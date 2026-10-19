@@ -13,6 +13,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_13_gui_shell import gui_environment, launch_key, produces_product, SAME_COMMAND  # noqa: E402
+from gui_entries_support import declared_params_of  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
 import tmp_root
@@ -779,7 +780,8 @@ class FileDialogInjectionTest(unittest.TestCase):
 
 
 RETIRED_FLAGS = ("--window-probe", "--window-op", "--window-shot")
-RETIRED_SYMBOLS = ("parse_window_args", "struct WindowArgs", "WindowArgs")
+#: 窗口探针那个入口的稳定名字（本模块有两族读它的入口表）
+PROBE_ENTRY = "window_probe"
 
 
 class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
@@ -832,15 +834,10 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
 
 
 class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
-
-    def gui_source(self, name):
-        with open(os.path.join(ROOT, "src", "gui", name), encoding="utf-8") as handle:
-            return handle.read()
-
-    def every_gui_source(self):
-        folder = os.path.join(ROOT, "src", "gui")
-        return {name: self.gui_source(name) for name in sorted(os.listdir(folder))
-                if name.endswith((".cpp", ".h"))}
+    #   这一族判什么：那三个旧拼写不许再被收下，也不许再出现在这台前台自己的帮助页里（一份退货单式的
+    #   条目会把它们重新变成产品面）。它判不了的：旧的那个 argv 解析器与它的请求结构（parse_window_args /
+    #   WindowArgs）是否还留在源码里 —— 那件事实今天没有判据，它的形式是链接期符号表，属票 10 那一族
+    #   （开符号表要单独的决定记录）。见本模块的迁移说明。
 
     def test_every_retired_spelling_is_refused_by_name(self):
         for spelling in RETIRED_FLAGS:
@@ -851,181 +848,36 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
                                  "the old spelling %r is still accepted: %s" % (spelling, blob))
                 self.assertIn(spelling, blob, blob)
 
-    def test_no_argv_source_still_names_a_retired_flag(self):
-        hits = []
-        for name, body in sorted(self.every_gui_source().items()):
-            hits += ["%s: %s" % (name, flag) for flag in RETIRED_FLAGS if '"%s"' % flag in body]
-        self.assertEqual(hits, [],
-                         "these names are still written as argv names (the criterion reads the source itself): %s" % hits)
-
-    def test_the_old_parser_and_its_request_structure_are_gone(self):
-        hits = []
-        for name, body in sorted(self.every_gui_source().items()):
-            hits += ["%s: %s" % (name, symbol) for symbol in RETIRED_SYMBOLS if symbol in body]
-        self.assertEqual(hits, [],
-                         "the old parser of this family (or its exclusion list) is still there: %s" % hits)
+    def test_no_retired_spelling_is_documented_any_more(self):
+        #   拒绝时这台前台会把自己的用法页整页念出来：所以同几次运行里就能读"帮助页还认不认得那几个名字"
+        for spelling in RETIRED_FLAGS:
+            with self.subTest(flag=spelling):
+                blob = text_of(run_raw(spelling, "trigger:mmdm_action_new_project"))
+                self.assertEqual(blob.count(spelling), 1,
+                                 "the retired spelling %r shows up %d time(s) in that run: the refusal has to name"
+                                 " the one it was given, and that is all -- the help page it prints must not"
+                                 " document it again (a retired argv name back in the usage text is a product face"
+                                 " nobody asked for): %s"
+                                 % (spelling, blob.count(spelling), blob))
 
     def test_the_entry_table_is_the_only_place_that_declares_this_family_s_parameters(self):
-        with open(os.path.join(ROOT, "src", "gui", "entries.cpp"), encoding="utf-8") as handle:
-            declaration = handle.read()
-        from_a_group = re.findall(r"member_param\([^)]*\)", declaration)
-        for param in ("op", "profile", "shot"):
-            own_row = ('{"%s", ' % param) in declaration
-            from_the_shared_group = any('"%s")' % param in call
-                                     for call in from_a_group)
-            self.assertTrue(own_row or from_the_shared_group,
-                            "the entry table does not declare %r (its own row, or the one taken from the shared parameter group)" % param)
-        body = self.gui_source("window_probe.cpp")
-        self.assertIn("window_probe_request_from", body,
-                      "the argument parsing of this family is supposed to go through the part after the entry declaration")
+        #   声明那一半读器械自报（入口表就三格）；"别的族那个参数真的被拒"由
+        #   FailurePathsTest.test_another_family_s_parameter_is_refused_by_name_and_nothing_happens 判
+        #   （同一条命令行再起一次窗口买不到新信息，冷启预算不付第二次）。
+        declared = declared_params_of(PROBE_ENTRY)
+        self.assertEqual(sorted(declared), ["op", "profile", "shot"],
+                         "the entry table of the window front end declares %r for that entry (expected exactly"
+                         " op / profile / shot: the shared parameter groups and nothing else)" % (sorted(declared),))
 
 
 
-HAND_OVER_CRITERION = (
-    "!viewport_->scene_dirty() &&",
-    "viewport_->scene().frame == next.frame",
-    "viewport_->scene().instances.size() == next.instances.size()",
-    "viewport_->scene().identity == next.identity",
-    "viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256",
-)
-HAND_OVER_FUNCTION = "hand_over_session_scene("
-HAND_OVER_DEFINITION = "void MainWindow::hand_over_session_scene("
-HAND_OVER_CALLERS = ("sync_viewport_to_session", "show_the_session_now", "resident_world_beat")
-PORT_ENTRY = "window->show_the_session_now()"
-
-
-def every_gui_source():
-    out = {}
-    for folder, _dirs, names in os.walk(os.path.join(ROOT, "src")):
-        for name in sorted(names):
-            if not name.endswith((".cpp", ".h")):
-                continue
-            path = os.path.join(folder, name)
-            with open(path, encoding="utf-8") as handle:
-                out[os.path.relpath(path, ROOT).replace("\\", "/")] = handle.read()
-    return out
-
-
-def slice_between(text, start, end):
-    begin = text.find(start)
-    if begin < 0:
-        return None
-    finish = text.find(end, begin + len(start))
-    if finish < 0:
-        return None
-    return text[begin:finish]
-
-
-MEMBER_HEAD = re.compile(r"\n[^\n]*?\bMainWindow::(\w+)\s*\(")
-
-
-def member_body(text, name, owner="MainWindow"):
-    head = "void %s::%s(" % (owner, name)
-    start = text.find(head)
-    if start < 0:
-        return None
-    finish = text.find("\nvoid %s::" % owner, start + len(head))
-    return text[start:] if finish < 0 else text[start:finish]
-
-
-def member_bodies(text, owner="MainWindow"):
-    heads = [(match.start() + 1, match.group(1)) for match in MEMBER_HEAD.finditer(text)]
-    out = {}
-    for index, (start, name) in enumerate(heads):
-        finish = heads[index + 1][0] if index + 1 < len(heads) else len(text)
-        out[name] = out.get(name, "") + text[start:finish]
-    return out
-
-
-def one_place_problems(sources):
-    problems = []
-    shell = sources.get("src/gui/shell.cpp", "")
-    header = sources.get("src/gui/shell.h", "")
-    port = sources.get("src/control/control_port_dispatch.cpp", "")
-    for needle in HAND_OVER_CRITERION:
-        hits = [name for name, body in sorted(sources.items()) if needle in body]
-        if hits != ["src/gui/shell.cpp"]:
-            problems.append("the 'same bytes, do not send them again' criterion %r lives in %s: only one copy "
-                            "is allowed and it belongs in the window's one place" % (needle, hits))
-    mentions = shell.count(HAND_OVER_FUNCTION)
-    expected = 1 + len(HAND_OVER_CALLERS)
-    if mentions != expected:
-        problems.append("shell.cpp names that one place %d time(s) (expected %d: one definition plus the %d "
-                        "callers %s - the scrub path's scene hand-over, the one that also moves the timeline "
-                        "panel which both routes go through, and the resident beat of the real-time preview)"
-                        % (mentions, expected, len(HAND_OVER_CALLERS), ", ".join(HAND_OVER_CALLERS)))
-    if shell.count(HAND_OVER_DEFINITION) != 1:
-        problems.append("shell.cpp defines that one place %d time(s) (expected exactly one %r)"
-                        % (shell.count(HAND_OVER_DEFINITION), HAND_OVER_DEFINITION))
-    bodies = member_bodies(shell)
-    for host in HAND_OVER_CALLERS:
-        body = bodies.get(host)
-        if body is None:
-            problems.append("the caller %s of that one place cannot be located in shell.cpp (did that function "
-                            "move or get renamed?)" % host)
-            continue
-        count = body.count(HAND_OVER_FUNCTION)
-        if count != 1:
-            problems.append("the caller %s names that one place %d time(s) (expected exactly one: the scrub "
-                            "path's hand-over, the one both routes go through, and the resident beat of the "
-                            "real-time preview)" % (host, count))
-    strays = []
-    for host, body in sorted(bodies.items()):
-        if host == "hand_over_session_scene" or host in HAND_OVER_CALLERS:
-            continue
-        count = body.count(HAND_OVER_FUNCTION)
-        if count:
-            strays.append("%s (%d time(s))" % (host, count))
-    if strays:
-        problems.append("shell.cpp calls that one place from %s: the only callers allowed are %s"
-                        % (", ".join(strays), ", ".join(HAND_OVER_CALLERS)))
-    for needle in ("attach_session(", "detach_session()"):
-        count = shell.count(needle)
-        if count != 1:
-            problems.append("shell.cpp attaches/detaches the timeline panel in %d place(s) (%r): hanging the "
-                            "panel on the live range and the current frame is part of the one place"
-                            % (count, needle))
-    if header.count(HAND_OVER_FUNCTION) != 1:
-        problems.append("shell.h declares that one place %d time(s) (expected exactly one declaration)"
-                        % header.count(HAND_OVER_FUNCTION))
-    bodies = {
-        "run_operator": slice_between(port, "PortOutcome ControlPort::Impl::run_operator(const JsonValue& root)",
-                                      "PortOutcome ControlPort::Impl::run_script(const JsonValue& root)"),
-        #   run_script 是 namespace 里最后一条，收尾就锚在 namespace 那个顶格的右括号上
-        #   （它原来的行尾注释已经不写了，字面量里不许再带着那条注释）。
-        "run_script": slice_between(port, "PortOutcome ControlPort::Impl::run_script(const JsonValue& root)",
-                                    "\n}"),
-        "run_request": slice_between(port, "PortOutcome ControlPort::Impl::run_request(const std::string& text)",
-                                     "PortOutcome ControlPort::Impl::run_operator(const JsonValue& root)"),
-    }
-    missing = [name for name, body in sorted(bodies.items()) if body is None]
-    if missing:
-        problems.append("the body of %s cannot be located in control_port_dispatch.cpp (did a signature change?)"
-                        % ", ".join(missing))
-    else:
-        count = bodies["run_script"].count(PORT_ENTRY)
-        if count != 1:
-            problems.append("the body of run_script reaches the window's one place %d time(s) (expected "
-                            "exactly one: it is the request that can carry a script naming the "
-                            "appearance)" % count)
-        count = bodies["run_operator"].count(PORT_ENTRY)
-        if count != 0:
-            problems.append("the body of run_operator reaches the window's one place %d time(s) (expected "
-                            "none: an operator call answers with the product it produced, not with the one "
-                            "the window draws)" % count)
-        if PORT_ENTRY in bodies["run_request"]:
-            problems.append("run_request itself hands the session over: then a status request - and every "
-                            "refusal - would move the widgets too")
-    if port.count(PORT_ENTRY) != 1:
-        problems.append("control_port_dispatch.cpp reaches the window's one place %d time(s) (expected exactly one: "
-                        "the request that ran a script naming the appearance; a status, a "
-                        "wire-layer refusal, a kill and an operator call must not)"
-                        % port.count(PORT_ENTRY))
-    if PORT_ENTRY not in port:
-        problems.append("the control port never calls the window's one place (%r): the window would not follow "
-                        "the port at all" % PORT_ENTRY)
-    return problems
-
+#   原来这里住着四件只对源码文本成立的形状判据：窗口那一处会话交接的"只有一处"（HAND_OVER_CRITERION /
+#   HAND_OVER_FUNCTION / one_place_problems）、它的调用者名单、控制端口那一处转发，以及把 src/gui 与
+#   src/control 全树读进来做的那张对账。它们判的是源码逐字的写法（函数名、几处调用、某一句条件长什么样）。
+#   判不了：今天没有判据读得了"这个窗口只有一处把会话交给视口"——产品的自报里没有这一格。
+#   现在由谁拦：窗口到视口的那一次交接的行为面在 test_56 / test_110 / test_117（产品的读数与像素）；
+#   "只有一处"这一形状的链接期形式（哪一份符号被谁链）属票 10 那一族，它要单独立一条带理由的决定
+#   （ADR-0045 的替代次序：产品读数 > 器械/编译期/链接期 > 产品新开关 > 删掉）。
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

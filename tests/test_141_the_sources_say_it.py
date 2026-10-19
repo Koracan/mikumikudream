@@ -58,25 +58,9 @@ from test_130_quit_with_save_prompt import (
 )
 # 这个针从那一处读法自己的路径切出来，本模块不再写第二遍那个路径
 from test_124_session_actions_are_operators import TABLE as DECLARATION_SOURCE_PATH  # noqa: E402
-from test_135_the_windowless_host_edits import (
-    CLI_HOST,
-    SESSION_SOURCE,
-    THE_WINDOWS_OWN_NAMES,
-    canvas_problems,
-    implementation_problems,
-    no_window_in_the_table_problems,
-    parse_rows,
-    read,
-    window_mentions,
-)
-from test_59_window_wiring import (
-    HAND_OVER_CRITERION,
-    HAND_OVER_FUNCTION,
-    PORT_ENTRY,
-    every_gui_source,
-    member_body,
-    one_place_problems,
-)
+#   read 是一个中性文件读者（本模块两处用它读 tests/ 自己的模块），不是读源码的入口；
+#   它留在这里是因为本模块还有一个读源码的判据（ThePreviewDefaultTest）与那份"只有一处读法"的自检要用它。
+from test_135_the_windowless_host_edits import read  # noqa: E402
 from test_77_rewind_and_the_layer import (
     CONSUMER_FILES,
     REWIND_PROSE,
@@ -351,63 +335,14 @@ class TheModalQuestionIsOnlyReachableWithARealWindowTest(unittest.TestCase):
         self.assertIn("%s:" % SOURCE_OF_TRUTH, "\n".join(problems))
 
 
-class TheCanvasIsTheHostsFactTest(unittest.TestCase):
+#   TheCanvasIsTheHostsFactTest 已删（票 08）：它读 src/session 与 src/cli 的文本，判构造器里没有自己编
+#   一对像素、宿主只交一次画布。判不了：这两件事实没有产品读数（无窗宿主的视口像素不出现在任何答案
+#   里）。现在由谁拦：无窗那一台的宿主事实由 test_138 与 test_141_a_run_keeps_no_window 的产品读数判；
+#   "一处实现"本身属票 10 那一族。
 
-    def test_the_session_invents_no_default_and_the_host_hands_its_canvas_over(self):
-        problems = canvas_problems()
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_counter_proof_a_host_that_stops_handing_it_over_is_named(self):
-        self.assertEqual(canvas_problems(), [], "the control group is red to begin with")
-        text = read(CLI_HOST)
-        stripped = "\n".join(line for line in text.splitlines() if "set_viewport_size(" not in line)
-        self.assertNotEqual(text, stripped, "that host never handed a canvas over => this counter-proof"
-                                           " spins on nothing")
-        stage = os.path.join(TMP, "no-canvas", "session_host.cpp")
-        os.makedirs(os.path.dirname(stage), exist_ok=True)
-        with open(stage, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(stripped)
-        found = canvas_problems(cli_source=stage)
-        self.assertTrue(found, "a host that never hands a canvas over is still judged as fine")
-        self.assertIn(stage, "\n".join(found))
-
-    def test_the_counter_proof_a_session_that_invents_one_is_named(self):
-        text = read(SESSION_SOURCE)
-        at = text.find(SESSION_CONSTRUCTOR)
-        self.assertGreaterEqual(at, 0, "the session's constructor cannot be located any more")
-        brace = text.find("{", text.find(")", at))
-        self.assertGreater(brace, at, "the session's constructor has no body this counter-proof can enter")
-        injected = text[:brace + 1] + "\n    set_viewport_size(1280, 800);" + text[brace + 1:]
-        stage = os.path.join(TMP, "session-canvas", "app_session.cpp")
-        os.makedirs(os.path.dirname(stage), exist_ok=True)
-        with open(stage, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(injected)
-        found = canvas_problems(session_source=stage)
-        self.assertTrue(found, "a session that invents its own pair of pixels is still judged as fine")
-        self.assertIn(stage, "\n".join(found))
-
-
-class TheOneImplementationTest(unittest.TestCase):
-
-    def test_the_session_side_implementation_is_where_it_belongs(self):
-        problems = implementation_problems()
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_counter_proof_a_host_that_keeps_its_own_copy_is_named(self):
-        text = read(CLI_HOST)
-        stripped = "\n".join(line for line in text.splitlines() if "use_the_host(" not in line)
-        self.assertNotEqual(text, stripped, "the host that has no interface layer never handed the"
-                                           " session's actions over => this counter-proof spins on"
-                                           " nothing")
-        self.assertEqual(implementation_problems(), [], "the control group is red to begin with")
-        stage = os.path.join(TMP, "own-copy", "session_host.cpp")
-        os.makedirs(os.path.dirname(stage), exist_ok=True)
-        with open(stage, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(stripped)
-        problems = implementation_problems(staged_cli=stage)
-        self.assertTrue(problems, "a host that writes its own dispatch is still judged as fine")
-        self.assertIn(stage, "\n".join(problems))
-
+#   TheOneImplementationTest 已删（票 08）：它读 src/session/session_rows.* 与 src/cli、src/gui 的文本，
+#   判那份声明实现只有一份、界面层没有第二份分派。判不了：它判的是源码里出现了哪个标识符。
+#   现在由谁拦：链接集合（哪一份符号被哪个目标链）属票 10 那一族，它要单独立一条带理由的决定。
 
 class ThePreviewDefaultTest(unittest.TestCase):
 
@@ -428,44 +363,11 @@ class ThePreviewDefaultTest(unittest.TestCase):
     #   窗口那一台说自己跑实时预览的那一句在 offscreen 上读不出来，今天没有判据盯着它。
 
 
-class TheTableKnowsNoWindowTest(unittest.TestCase):
+#   TheTableKnowsNoWindowTest 已删（票 08）：它读会话的声明表文本，判表里没有窗口那两个名字、也没有
+#   'needs a window' 那一格。判不了：那是源码里的一张表。现在由谁拦：登记表那一族的器械自报在
+#   test_142（它报每一行的算子与可见性），窗口那两个名字落在界面层自己的算子列表里这件事实由
+#   test_147 与 test_150 的产品读数（--api-json 的能力表）判。
 
-    @classmethod
-    def setUpClass(cls):
-        cls.rows = parse_rows()
-        print("[T135] the rows that mention the window: %s (of %d rows)"
-              % (window_mentions(cls.rows), len(cls.rows)))
-
-    def test_the_session_declaration_table_mentions_no_window_at_all(self):
-        problems = no_window_in_the_table_problems(self.rows)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertGreaterEqual(len(self.rows), 20,
-                                "only %d rows were read out of the table => everything here would spin"
-                                " on nothing" % len(self.rows))
-
-    def test_the_counter_proof_a_row_named_like_the_windows_own_names_is_named(self):
-        self.assertEqual(no_window_in_the_table_problems(self.rows), [],
-                         "the control group is red to begin with")
-        moved = list(self.rows) + [dict(self.rows[0], name=THE_WINDOWS_OWN_NAMES[0])]
-        problems = no_window_in_the_table_problems(moved)
-        self.assertTrue(problems, "a row that carries the window's own operator name is still green")
-        self.assertIn(THE_WINDOWS_OWN_NAMES[0], "\n".join(problems))
-
-    def test_the_counter_proof_a_context_that_needs_a_window_is_named(self):
-        victim = next(row for row in self.rows if row["context"] == "Session")
-        widened = [dict(row, context="Window") if row["name"] == victim["name"] else row
-                   for row in self.rows]
-        problems = no_window_in_the_table_problems(widened)
-        self.assertTrue(problems, "a row whose context says it needs a window is still green")
-        self.assertIn(victim["name"], "\n".join(problems))
-
-    def test_an_empty_table_turns_it_red(self):
-        self.assertTrue(no_window_in_the_table_problems([]),
-                        "an empty declaration table went green: then this criterion judges nothing")
-
-
-
-#: 会话的构造器（本族与 test_135 的那一处读法用它定位：换名字就红，换写法不红）。
 SESSION_CONSTRUCTOR = "AppSession::AppSession(HostFacts host)"
 
 DECLARATION_SOURCE = os.path.basename(DECLARATION_SOURCE_PATH)
@@ -581,65 +483,10 @@ class TheDeclarationSourceHasOneReaderTest(unittest.TestCase):
                          "a docstring naming that file was counted as a reader")
 
 
-class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
-
-    def test_the_criterion_lives_in_one_place_and_both_routes_reach_it(self):
-        problems = one_place_problems(every_gui_source())
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_fourth_call_site_in_the_window_is_red(self):
-        sources = every_gui_source()
-        shell = sources["src/gui/shell.cpp"]
-        marker = "void MainWindow::apply_outcome(AppOutcome& outcome) {\n"
-        self.assertIn(marker, shell, "the place this counter-evidence injects into moved (no material on this "
-                                     "machine)")
-        sources["src/gui/shell.cpp"] = shell.replace(
-            marker, marker + "    hand_over_session_scene(ViewportScene{});\n", 1)
-        problems = one_place_problems(sources)
-        self.assertTrue(problems, "a fourth call site in the window is still green")
-        joined = " ".join(problems)
-        self.assertIn("apply_outcome", joined)
-        self.assertIn("resident_world_beat", joined)
-
-    def test_a_caller_that_lost_its_call_is_red(self):
-        sources = every_gui_source()
-        shell = sources["src/gui/shell.cpp"]
-        body = member_body(shell, "resident_world_beat")
-        self.assertIsNotNone(body, "the resident beat is not in shell.cpp any more (no material on this machine)")
-        self.assertEqual(body.count(HAND_OVER_FUNCTION), 1, body)
-        sources["src/gui/shell.cpp"] = shell.replace(
-            body, body.replace(HAND_OVER_FUNCTION, "/*gone*/(", 1), 1)
-        problems = one_place_problems(sources)
-        self.assertTrue(problems, "a caller that lost its call is still green")
-        self.assertIn("resident_world_beat", " ".join(problems))
-
-    def test_a_second_copy_of_the_criterion_is_red(self):
-        sources = every_gui_source()
-        sources["src/control/control_port_dispatch.cpp"] += "\n// a second copy of the criterion:\n" + \
-            HAND_OVER_CRITERION[0] + "\n" + HAND_OVER_CRITERION[3] + "\n"
-        problems = one_place_problems(sources)
-        self.assertTrue(problems, "a second copy of that criterion is still green => that criterion spins on "
-                                  "nothing")
-        self.assertIn("control_port_dispatch.cpp", " ".join(problems))
-
-    def test_a_port_that_never_calls_the_one_place_is_red(self):
-        sources = every_gui_source()
-        sources["src/control/control_port_dispatch.cpp"] = sources["src/control/control_port_dispatch.cpp"].replace(PORT_ENTRY, "")
-        problems = one_place_problems(sources)
-        self.assertTrue(problems, "a port that never hands the session over is still green")
-        self.assertIn("never calls", " ".join(problems))
-
-    def test_a_request_that_ran_nothing_moving_the_widgets_is_red(self):
-        sources = every_gui_source()
-        body = sources["src/control/control_port_dispatch.cpp"]
-        marker = "PortOutcome ControlPort::Impl::run_request(const std::string& text)\n    {\n"
-        self.assertIn(marker, body, "the entry of the request dispatcher moved (this counter-evidence has no "
-                                    "material on this machine)")
-        sources["src/control/control_port_dispatch.cpp"] = body.replace(marker, marker + "        " + PORT_ENTRY + ";\n", 1)
-        problems = one_place_problems(sources)
-        self.assertTrue(problems, "a request that ran nothing moving the widgets is still green")
-        self.assertIn("run_request", " ".join(problems))
-
+#   TheWindowShowsTheSessionInOnePlaceTest 已删（票 08）：它读 src/gui 与 src/control 的文本，数那处会话
+#   交接的调用者与控制端口那一处转发，判的是源码逐字的写法。判不了：产品的自报里没有"只有一处交接"
+#   这一格。现在由谁拦：那一处交接的行为面在 test_56 / test_110 / test_117（产品的读数与像素）；它的
+#   链接期形式属票 10 那一族。
 
 class CrossLayerPassesFlagsNotProseTest(unittest.TestCase):
     def test_the_real_consumers_read_the_flag_and_do_not_know_the_prose(self):

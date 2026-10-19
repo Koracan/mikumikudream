@@ -4,7 +4,7 @@
 
 **Blocked by:** 02, 03
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 本族判据全部不再打开 `src/` 下任何文件
 - [ ] 每条换形判据都有「真弄坏 → 红并点名」的原始输出

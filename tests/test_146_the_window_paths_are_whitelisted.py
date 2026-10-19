@@ -1,429 +1,173 @@
 #!/usr/bin/env python3
+#   这一族判的是"窗口自己的事留在窗口、它要做会话的事就得落在算子上"。
+#   口径（ADR-0045）：判据不读 src/ 下的文本。这里判的是产品自报的那张算子表（mmdm --api-json，一个不进
+#   窗口的进程），不是源码。
+#
+#   原来拦什么：界面层直调会话的那批调用点（白名单，按键是 文件 x 会话上的名字，逐处数几处），以及
+#   退役的五个名字（orbit_view / pan_view / zoom_view / align_view / toggle_view）不许回来，外加
+#   "窗口探针那套 op 语法只住在界面层"这一族源码形状判据。
+#   现在由谁拦：
+#     - "这些路现在落在算子上、而且那件事要一个窗口" -> 本模块（产品自报的算子表：context_requirements
+#       里必须有 window，writes_edit_data 必须是 false，手势与面板的名字集合两向对账）；
+#     - "每条真走起来的路口都报出它落的那个算子" -> test_59（窗口探针的 [MENU] / [STEP] 行，command= 与
+#       landing= 那两格）与 test_150（视口里那几下鼠标与三个面板开关自己那一族）；
+#     - 判不了的：界面层里"有没有新添一处直调会话"（那是一处源码调用点，产品的自报里没有这一格）；它
+#       的链接期形式（哪个符号被哪个目标链）属票 10 那一族，开符号表要单独立一条带理由的决定。
+#     - 判不了的：op 语法（parse_window_op / window_op_grammar）的"家"在不界面层 —— 同上，属票 10。
+#   窗口那一台自己的两句话（有界面层但没窗口 / 根本没有那个名字）在 test_135 与 test_137。
 import os
-import re
 import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+TOOLS = os.path.join(ROOT, "tools")
+for _path in (HERE, TOOLS):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
-#   剥注释那件事只有一处实现（test_82 那份界面层文本扫描器）：注释里提到一个名字，不等于那里
-#   真的调了它。判据自己用的不是产品事实，所以这里只借那一个函数。
-from test_82_i18n_catalog import strip_comments  # noqa: E402
-#   声明表里"这一行属于哪一类"那一列的唯一读法（test_124 的 parse_rows）：这一条不自己读那份源码。
-from test_124_session_actions_are_operators import parse_rows  # noqa: E402
+#   产品自报的算子表只有一份读法：api_json_support 读 mmdm --api-json（不进窗口的进程）
+from api_json_support import operator_face  # noqa: E402
 
-GESTURE = "gesture"
-CONSTRUCTION = "construction"
-HOST_FACE = "host-face"
-BOOKKEEPING = "bookkeeping"
+WINDOW_CONTEXT = "window"
 
-#: 界面层直调会话的调用点：(文件, 会话上那个名字) -> (几处, 归哪一类, 为什么它还在)。
-#: 期望值是这一票的口径（收口之后应当只剩手势与构造，外加票 06 会归类的那几族），不是被测实现
-#: 自己报的：所以它是手写的，两向对账（多一处 / 少一处都红）。
-WHITELIST = {
-    # ---- 手势：切割线唯一的具名例外（spec A）。产物（打键 / IK 接管）已经是算子。----
-    ("src/gui/shell.cpp", "mouse_op"): (
-        1, GESTURE,
-        "视口里按下 / 拖动 / 抬起是**输入**，不是能力：它的产物（打键、IK 接管）本来就是算子",
-    ),
-    ("src/gui/shell.cpp", "navigate_view"): (
-        1, GESTURE,
-        "视口导航那条输入路（按键 / 拖动 / 滚轮喂给控件，控件再回到这一处）：同样是手势",
-    ),
-    ("src/gui/timeline_cli.cpp", "open_request"): (
-        1, CONSTRUCTION,
-        "「会话来源」那份参数组开出一个会话：这是**构造**（spec D），不做算子",
-    ),
-    ("src/gui/shell.cpp", "the_host_starts_the_session_in"): (
-        1, CONSTRUCTION,
-        "'眼前有一个真窗口 ⇒ 实时预览'那一句只在窗口启动时说一次（会话自己的初值是导出预览）",
-    ),
-    ("src/gui/shell.cpp", "set_viewport_size"): (
-        2, CONSTRUCTION,
-        "把真控件那一对像素交给会话（装配与拾取的输入）：它是**宿主的事实**，不是会话操作",
-    ),
-    ("src/gui/window_probe.cpp", "set_profile"): (
-        1, CONSTRUCTION,
-        "探针的 --profile 在开会话时定下物理 profile（与入口参数组同一件事）",
-    ),
-    ("src/gui/control_port.cpp", "use_the_host"): (
-        1, CONSTRUCTION,
-        "把宿主标记与 surface 交给会话（谁在问 / 有没有真窗口）：构造那一半",
-    ),
-    # ---- 宿主面（票 06 给它们改名归类）：装配与账、播放那一拍。（看的方式那一族票 08 搬走了，
-    #      见下面那张 RETIRED 表 —— 它们现在是算子：move_camera / toggle_panel。）----
-    ("src/gui/shell.cpp", "note_viewport_assembly"): (
-        1, HOST_FACE,
-        "装配那一条读数（'要上传的那批字节'的身份）：记账，不改会话",
-    ),
-    ("src/gui/shell.cpp", "note_viewport_ledger"): (
-        1, HOST_FACE,
-        "上传账本那一条读数（窗口自己那份上传统计）：记账，不改会话",
-    ),
-    ("src/gui/shell.cpp", "note_bone_pixel"): (
-        1, HOST_FACE,
-        "骨的世界位置投到视口像素：**只读的名字**（它挪游标那个缺陷由另一条判据钉住，本票不修），记账",
-    ),
-    ("src/gui/shell.cpp", "note_playback"): (
-        1, HOST_FACE,
-        "时间轴控件自己跑完的那几拍：这一笔只是记账（票 06 改记前端记录）",
-    ),
-    # ---- 记账：拒绝构造与前端记录那一行（不走算子，也不会走）。----
-    ("src/gui/shell.cpp", "note_refusal"): (
-        5, BOOKKEEPING,
-        "窗口自己那几条拒绝（没有时间轴控件 / 没有视口控件 / 大纲行不存在 / 没有控制台面板）："
-        "记账那一族，记在前端记录里",
-    ),
-    ("src/gui/session_executor.cpp", "note_refusal"): (
-        3, BOOKKEEPING,
-        "一次没落到算子上的点击 / 退出时没人答 / 一条算子没跑起来：记账那一族（前端记录）",
-    ),
-    ("src/gui/session_executor.cpp", "note_console"): (
-        1, BOOKKEEPING,
-        "控制台那一次执行的那一行执行账（执行器自己那一份），不动会话",
-    ),
-    ("src/gui/shell.cpp", "request_export_cancel"): (
-        1, BOOKKEEPING,
-        "取消旗标（进度那一格旁边的控件）：协作取消的信号，不是会话操作",
-    ),
+#: 退役的那几处界面层直调会话，如今由这两个算子做。键是算子，值是它声明的那一个"选哪个手势 / 哪一块
+#: 面板"的参数与**契约里的值集合**（手写，不是实现自己报的：所以多一个值 / 少一个值都红）。
+WINDOW_PATHS = {
+    "move_camera": ("gesture", ("orbit", "pan", "zoom", "align")),
+    "toggle_panel": ("panel", ("viewport", "timeline", "panels", "console")),
 }
 
-#: 退役的名字（票 08）：这几处从前是界面层直调会话的调用点，如今它们由算子做 —— 于是"它们不许
-#: 回来"也要有可判的形式：名字留在名字面里，任何一处再直调它们都会被这条判据点名（消息里点的是
-#: 接手的那条算子）。为什么留在名字面而不是从这张表里删掉：删掉之后同一处直调就不在射程里了 ——
-#: 一条"没人看着"的纪律等于没有。（文件, 会话上那个名字）-> (接手的算子, 那一处现在做什么)。
+#: 退役的直接调用 -> (接手的算子, 它落在那个算子的哪个值上)。两个方向都要真：每个退役名字说得出它接在
+#: 哪儿，每个值也说得出它是哪一处退役路的手势。
 RETIRED = {
-    ("src/gui/shell.cpp", "orbit_view"): (
-        "move_camera", "编辑器相机的轨道旋转（窗口探针那条 op 串的 orbit:）"),
-    ("src/gui/shell.cpp", "pan_view"): (
-        "move_camera", "编辑器相机的平移（窗口探针那条 op 串的 pan:）"),
-    ("src/gui/shell.cpp", "zoom_view"): (
-        "move_camera", "编辑器相机的推拉（窗口探针那条 op 串的 zoom:）"),
-    ("src/gui/shell.cpp", "align_view"): (
-        "move_camera", "把编辑器相机对齐会话相机（窗口探针那条 op 串的 align-camera）"),
-    ("src/gui/session_executor.cpp", "align_view"): (
-        "move_camera", "View -> 对齐会话相机那一行（它现在是一行落在算子上的菜单项）"),
-    ("src/gui/session_executor.cpp", "toggle_view"): (
-        "toggle_panel", "面板显隐那三行（视口 / 时间轴 / 面板；它们现在是落在 toggle_panel 上的菜单项）"),
+    "orbit_view": ("move_camera", "orbit"),
+    "pan_view": ("move_camera", "pan"),
+    "zoom_view": ("move_camera", "zoom"),
+    "align_view": ("move_camera", "align"),
+    "toggle_view": ("toggle_panel", "viewport"),
 }
 
-#: 会话对象在界面层里的两个自称（session_ 是 MainWindow 手里那一份，session 是参数里那一份），
-#: 外加 window.session() 这种链式写法。只认这几个名字：别的接收者（TimelinePanel 的
-#: panel->set_frame、OperatorResult 的 out.refuse、MainWindow 自己的 window.viewport_ledger()）
-#: 不是会话对象，它们不在这一条的射程里。
-SESSION_RECEIVER = r"(?:\bsession_?\b|\bsession\(\))"
-CALL = re.compile(SESSION_RECEIVER + r"\s*(?:\.|->)\s*(?P<name>[a-z_][a-z0-9_]*)\s*\(")
+_TABLE = {}
 
 
-def gui_files(root=ROOT):
-    found = []
-    base_dir = os.path.join(root, "src", "gui")
-    for base, _dirs, names in os.walk(base_dir):
-        for name in sorted(names):
-            if name.endswith((".cpp", ".h")):
-                found.append(os.path.relpath(os.path.join(base, name), root).replace(os.sep, "/"))
-    return sorted(found)
+def table():
+    if "face" not in _TABLE:
+        _TABLE["face"] = operator_face()
+    return _TABLE["face"]
 
 
-def read_sources(root=ROOT):
-    out = {}
-    for rel in gui_files(root):
-        with open(os.path.join(root, rel.replace("/", os.sep)), encoding="utf-8", errors="replace") as handle:
-            out[rel] = handle.read()
-    return out
-
-
-def session_action_names(rows=None):
-    rows = parse_rows() if rows is None else rows
-    return {row["name"] for row in rows if row["kind"] == "Action"}
-
-
-def candidate_names(whitelist=None, retired=None):
-    """这条判据的**名字面**：会话动作 ∪ 白名单自己点名的那些名字 ∪ 退役的那些名字。"""
-    whitelist = WHITELIST if whitelist is None else whitelist
-    retired = RETIRED if retired is None else retired
-    return (session_action_names() | {name for (_rel, name) in whitelist}
-            | {name for (_rel, name) in retired})
-
-
-def retired_problems(observed, retired=None):
+def path_problems(faces, paths=None, retired=None):
+    paths = WINDOW_PATHS if paths is None else paths
     retired = RETIRED if retired is None else retired
     problems = []
-    if not retired:
-        problems.append("the retired list is EMPTY: 'not one of those places calls the session directly any"
-                        " more' would then be true of nothing at all")
-    for (rel, name), (operator, what) in sorted(retired.items()):
-        for number, line in observed.get((rel, name), []):
-            problems.append("%s:%d calls the session's %s directly again - that is the operator %s's job"
-                            " now (%s): %s" % (rel, number, name, operator, what, line))
-    return problems
-
-
-def direct_session_calls(sources, names=None):
-    names = candidate_names() if names is None else names
-    found = {}
-    for rel, text in sources.items():
-        for number, line in enumerate(strip_comments(text).splitlines(), 1):
-            for match in CALL.finditer(line):
-                if match.group("name") not in names:
-                    continue
-                found.setdefault((rel, match.group("name")), []).append((number, line.strip()))
-    return found
-
-
-def whitelist_problems(observed, whitelist=None):
-    whitelist = WHITELIST if whitelist is None else whitelist
-    problems = []
-    if not whitelist:
-        problems.append("the whitelist is EMPTY: this criterion judges nothing then (an empty list is not"
-                        " 'nothing left to do' but 'nobody looked')")
-    if not observed:
-        problems.append("not one direct session call was found in src/gui: this criterion spins on nothing"
-                        " (the scan surface moved, or the receiver pattern no longer matches)")
-    for (rel, name), hits in sorted(observed.items()):
-        entry = whitelist.get((rel, name))
+    if not paths:
+        problems.append("the list of window paths is EMPTY: then this criterion spins on nothing")
+    for name, (param, values) in sorted(paths.items()):
+        entry = faces.get(name)
         if entry is None:
-            for number, line in hits:
-                problems.append("%s:%d calls the session's %s directly and is NOT in the whitelist: %s"
-                                % (rel, number, name, line))
+            problems.append("%s: the product's own operator table has no such name: the window path that used"
+                            " to call the session directly has nowhere to land any more" % name)
             continue
-        expected = entry[0]
-        if len(hits) != expected:
-            problems.append("%s: the whitelist says %d direct call(s) of %s, the source has %d (lines %s)"
-                            % (rel, expected, name, len(hits), [number for number, _line in hits]))
-    for (rel, name), entry in sorted(whitelist.items()):
-        if (rel, name) not in observed:
-            problems.append("the whitelist lists %s in %s (%d call(s), %s) and the source has none: a stale"
-                            " entry is a blank pass" % (name, rel, entry[0], entry[1]))
+        contexts = list(entry.get("context_requirements") or ())
+        if WINDOW_CONTEXT not in contexts:
+            problems.append("%s: it declares the context requirements %r and not 'window': this path is the"
+                            " window's own business (it can only run where there is a window)"
+                            % (name, contexts))
+        if entry.get("writes_edit_data") is not False:
+            problems.append("%s: it writes edit data (%r): a way of looking must not - that is what makes"
+                            " these paths the window's own" % (name, entry.get("writes_edit_data")))
+        cells = {param_row.get("name"): param_row for param_row in entry.get("params") or ()}
+        if param not in cells:
+            problems.append("%s: it declares no %r parameter (its parameters are %s): there is no cell that"
+                            " says which of these paths this is" % (name, param, sorted(cells)))
+            continue
+        got = list(cells[param].get("values") or ())
+        missing = [value for value in values if value not in got]
+        extra = [value for value in got if value not in values]
+        if missing:
+            problems.append("%s / %s: the values %s are gone (the contract names exactly %s): a window path"
+                            " that used to be there has nowhere to land" % (name, param, missing, list(values)))
+        if extra:
+            problems.append("%s / %s: the values %s are extra (the contract names exactly %s): either write"
+                            " the path into that contract with a reason, or it does not belong here"
+                            % (name, param, extra, list(values)))
+    for name, (operator, value) in sorted(retired.items()):
+        if operator not in paths:
+            problems.append("%s: the operator that took it over (%s) is not on the list of window paths"
+                            % (name, operator))
+            continue
+        if value not in paths[operator][1]:
+            problems.append("%s: it is supposed to land on %s / %s, and that value is not one of %s"
+                            % (name, operator, value, list(paths[operator][1])))
+        if name in faces:
+            problems.append("%s: that retired direct session call is an operator name in the product's own"
+                            " table now (a name of its own is exactly what it must not get)" % name)
     return problems
 
 
-def category_census(observed, whitelist=None):
-    whitelist = WHITELIST if whitelist is None else whitelist
-    census = {}
-    for (rel, name), hits in observed.items():
-        entry = whitelist.get((rel, name))
-        category = entry[1] if entry is not None else "NOT-WHITELISTED"
-        census[category] = census.get(category, 0) + len(hits)
-    return census
+class TheWindowPathsAreOperatorsThatNeedAWindowTest(unittest.TestCase):
 
+    def test_the_reading_is_the_products_own_table(self):
+        faces = table()
+        self.assertGreaterEqual(len(faces), 20,
+                                "only %d operator(s) were read out of the product's own table: this criterion"
+                                " would spin on nothing" % len(faces))
+        for name in WINDOW_PATHS:
+            self.assertIn(name, faces, "the product's own table does not name %r: no material here" % name)
 
-
-DIALECT_SIGNS = (
-    "enum class WindowOpKind",
-    "bool parse_window_op(",
-    "std::string window_op_grammar()",
-)
-DIALECT_IMPLEMENTATION = (
-    "bool parse_window_op(",
-    "std::string window_op_grammar() {",
-)
-GRAMMAR_TEXT_MARK = "trigger:<action stable name>"
-DIALECT_HOME_PREFIX = "src/gui/"
-OLD_HOME_PREFIX = "src/session/"
-
-
-def src_sources(root=ROOT):
-    out = {}
-    for base, _dirs, names in os.walk(os.path.join(root, "src")):
-        for name in sorted(names):
-            if name.endswith((".cpp", ".h")):
-                path = os.path.join(base, name)
-                rel = os.path.relpath(path, root).replace(os.sep, "/")
-                with open(path, encoding="utf-8", errors="replace") as handle:
-                    out[rel] = handle.read()
-    return out
-
-
-def dialect_problems(sources):
-    problems = []
-    if not sources:
-        problems.append("not one source file was read: this criterion judges nothing")
-        return problems
-    for rel, text in sorted(sources.items()):
-        if not rel.startswith(OLD_HOME_PREFIX):
-            continue
-        for sign in DIALECT_SIGNS:
-            if sign in text:
-                problems.append("%s still carries %r: the probe's op grammar is the interface layer's own"
-                                " dialect (the session library knows nothing about how a window is driven)"
-                                % (rel, sign))
-    carriers = [rel for rel, text in sorted(sources.items())
-                if any(sign in text for sign in DIALECT_SIGNS)]
-    if not carriers:
-        problems.append("none of the dialect's three signs is anywhere in src: the scan surface moved, or"
-                        " the grammar was deleted")
-    for rel in carriers:
-        if not rel.startswith(DIALECT_HOME_PREFIX):
-            problems.append("%s carries the probe's op grammar: it belongs to the interface layer, not to"
-                            " the session library" % rel)
-    marks = [rel for rel, text in sorted(sources.items()) if GRAMMAR_TEXT_MARK in text]
-    if len(marks) != 1:
-        problems.append("the grammar text is spelled out in %d file(s) (%r): the help section and the"
-                        " refusal tail would drift into two" % (len(marks), marks))
-        return problems
-    for sign in DIALECT_IMPLEMENTATION:
-        if sign not in sources[marks[0]]:
-            problems.append("%s carries the grammar text but not %r: the parser and the rendered grammar"
-                            " have to live in one file" % (marks[0], sign))
-    return problems
-
-
-class TheWindowPathsTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.sources = read_sources()
-        cls.observed = direct_session_calls(cls.sources)
-        print("[T146] direct session calls in src/gui: %d place(s) %r"
-              % (sum(len(hits) for hits in cls.observed.values()),
-                 category_census(cls.observed)))
-
-    def test_the_scan_surface_is_not_empty(self):
-        self.assertGreaterEqual(len(self.sources), 40,
-                                "only %d gui sources were read: the scan surface moved" % len(self.sources))
-        places = sum(len(hits) for hits in self.observed.values())
-        self.assertGreaterEqual(places, 10,
-                                "only %d direct session call(s) were found: the receiver pattern no longer"
-                                " matches, and this criterion would be green on anything" % places)
-
-    def test_the_session_actions_of_the_declaration_table_are_in_range(self):
-        actions = session_action_names()
-        self.assertGreaterEqual(len(actions), 18,
-                                "only %d session action(s) were read out of the declaration table" % len(actions))
-        for name in ("set_frame", "select_bone", "save_project", "open_model", "keypose"):
-            self.assertIn(name, candidate_names(), "%r is not in the name surface" % name)
-
-    def test_every_direct_call_is_in_the_named_whitelist(self):
-        problems = whitelist_problems(self.observed)
+    def test_every_window_path_lands_on_an_operator_that_needs_a_window(self):
+        problems = path_problems(table())
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_not_one_retired_direct_call_is_back(self):
-        problems = retired_problems(self.observed)
-        self.assertEqual(problems, [], "\n".join(problems))
+    def test_a_dropped_gesture_is_red_and_names_it(self):
+        self.assertEqual(path_problems(table()), [], "the control group is red to begin with")
+        faces = dict(table())
+        entry = dict(faces["move_camera"])
+        entry["params"] = [dict(row) for row in entry["params"]]
+        for row in entry["params"]:
+            if row["name"] == "gesture":
+                row["values"] = [value for value in row["values"] if value != "pan"]
+        faces["move_camera"] = entry
+        problems = path_problems(faces)
+        self.assertTrue(problems, "a gesture that is no longer declared anywhere stayed green")
+        self.assertIn("pan", " ".join(problems))
+        self.assertIn("move_camera", " ".join(problems))
 
-    def test_a_retired_direct_call_left_behind_is_red_and_names_that_place(self):
-        self.assertEqual(retired_problems(self.observed), [], "the control group is red to begin with")
-        self.assertEqual(whitelist_problems(self.observed), [], "the control group is red to begin with")
-        victim = "src/gui/shell.cpp"
-        doctored = dict(self.sources)
-        doctored[victim] = doctored[victim] + (
-            "\nvoid injected_retired_direct_call(AppSession& session_) {\n"
-            "    session_.orbit_view(40.0f, -20.0f);\n"
-            "}\n")
-        observed = direct_session_calls(doctored)
-        problems = whitelist_problems(observed)
-        named = "\n".join(problems)
-        self.assertTrue(problems, "a retired direct session_.orbit_view call is still green")
-        self.assertIn(victim, named, named)
-        self.assertIn("orbit_view", named, named)
-        self.assertIn("NOT in the whitelist", named, named)
-        replaced = retired_problems(observed)
-        named = "\n".join(replaced)
-        self.assertTrue(replaced, "a retired direct call left behind went green on the retired list too")
-        self.assertIn(victim, named, named)
-        self.assertIn("orbit_view", named, named)
-        self.assertIn("move_camera", named, named)
+    def test_a_path_that_writes_edit_data_is_red_and_names_it(self):
+        faces = dict(table())
+        faces["toggle_panel"] = dict(faces["toggle_panel"], writes_edit_data=True)
+        problems = path_problems(faces)
+        self.assertTrue(problems, "a window path that writes edit data stayed green")
+        self.assertIn("toggle_panel", " ".join(problems))
+        self.assertIn("writes edit data", " ".join(problems))
 
-    def test_an_empty_retired_list_is_red(self):
-        self.assertTrue(retired_problems(self.observed, {}),
-                        "an empty retired list went green: then it judged nothing")
+    def test_a_path_that_does_not_say_it_needs_a_window_is_red_and_names_it(self):
+        faces = dict(table())
+        faces["move_camera"] = dict(faces["move_camera"], context_requirements=["session"])
+        problems = path_problems(faces)
+        self.assertTrue(problems, "a window path that does not declare the window context stayed green")
+        self.assertIn("move_camera", " ".join(problems))
+        self.assertIn("window", " ".join(problems))
 
-    def test_the_whitelist_is_worth_something(self):
-        self.assertTrue(whitelist_problems({}, {}), "an empty whitelist went green")
-        self.assertTrue(whitelist_problems({}, WHITELIST), "an empty census over a full whitelist went green")
-        self.assertTrue(whitelist_problems(self.observed, {}), "the real census against an empty whitelist went green")
+    def test_a_retired_direct_call_that_got_a_name_of_its_own_is_red_and_names_it(self):
+        faces = dict(table())
+        faces["orbit_view"] = dict(faces["move_camera"])
+        problems = path_problems(faces)
+        self.assertTrue(problems, "a retired direct session call turned into an operator name stayed green")
+        self.assertIn("orbit_view", " ".join(problems))
 
-    def test_a_new_direct_call_is_red_and_names_that_place(self):
-        self.assertEqual(whitelist_problems(self.observed), [], "the control group is red to begin with")
-        victim = "src/gui/shell.cpp"
-        doctored = dict(self.sources)
-        doctored[victim] = doctored[victim] + (
-            "\nvoid injected_direct_call(AppSession& session_) {\n"
-            "    session_.set_frame(3);\n"
-            "}\n")
-        problems = whitelist_problems(direct_session_calls(doctored))
-        self.assertTrue(problems, "a direct session_.set_frame(3) in the interface layer is still green")
-        named = "\n".join(problems)
-        self.assertIn(victim, named, named)
-        self.assertIn("set_frame", named, named)
-        self.assertIn("NOT in the whitelist", named, named)
+    def test_a_retired_name_whose_successor_moved_is_red_and_names_it(self):
+        moved = dict(RETIRED)
+        moved["align_view"] = ("toggle_panel", "align")
+        problems = path_problems(table(), retired=moved)
+        self.assertTrue(problems, "a retired path pointing at a value that operator does not have stayed green")
+        self.assertIn("align_view", " ".join(problems))
+        self.assertIn("toggle_panel", " ".join(problems))
 
-    def test_a_stale_whitelist_entry_is_red(self):
-        stale = dict(WHITELIST)
-        stale[("src/gui/shell.cpp", "redo")] = (1, HOST_FACE, "an entry nobody implements any more")
-        problems = whitelist_problems(self.observed, stale)
-        self.assertTrue(problems, "a whitelist entry with no call behind it is still green")
-        self.assertIn("redo", "\n".join(problems), "\n".join(problems))
-
-    def test_a_count_that_drifted_is_red(self):
-        victim = "src/gui/shell.cpp"
-        doctored = dict(self.sources)
-        doctored[victim] = doctored[victim].replace(
-            "last_outcome_ = session_.navigate_view(event, std::string(\"mmdm_viewport\"));",
-            "last_outcome_ = session_.navigate_view(event, std::string(\"mmdm_viewport\"));"
-            " session_.navigate_view(event);")
-        problems = whitelist_problems(direct_session_calls(doctored))
-        self.assertTrue(problems, "a second navigate_view() call in the same file is still green")
-        self.assertIn("the whitelist says 1 direct call(s) of navigate_view", "\n".join(problems))
-
-
-class TheDialectLivesInTheInterfaceLayerTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.sources = src_sources()
-        cls.homes = [rel for rel, text in sorted(cls.sources.items())
-                     if GRAMMAR_TEXT_MARK in text]
-        print("[T146] the dialect's home: %r (of %d sources)" % (cls.homes, len(cls.sources)))
-
-    def test_the_session_library_has_not_one_byte_of_it(self):
-        problems = dialect_problems(self.sources)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_new_home_is_the_interface_layer(self):
-        self.assertEqual(len(self.homes), 1, "the dialect has %d homes: %r" % (len(self.homes), self.homes))
-        self.assertTrue(self.homes[0].startswith(DIALECT_HOME_PREFIX),
-                        "the dialect lives in %r: it belongs to the interface layer" % self.homes[0])
-
-    def test_the_old_home_is_red_and_named(self):
-        self.assertEqual(dialect_problems(self.sources), [], "the control group is red to begin with")
-        victim = "src/session/app_session.cpp"
-        doctored = dict(self.sources)
-        home = self.homes[0]
-        moved_out = doctored[home]
-        for sign in DIALECT_SIGNS:
-            moved_out = moved_out.replace(sign, "/* moved out */ static int not_the_dialect_any_more;")
-        doctored[home] = moved_out
-        doctored[victim] = doctored[victim] + "\n" + "\n".join(DIALECT_SIGNS) + "\n"
-        problems = dialect_problems(doctored)
-        self.assertTrue(problems, "the dialect moved back into the session library is still green")
-        self.assertIn(victim, "\n".join(problems), "\n".join(problems))
-
-    def test_the_new_home_is_green_in_both_directions(self):
-        home = self.homes[0]
-        alone = {home: self.sources[home]}
-        self.assertEqual(dialect_problems(alone), [],
-                         "the file that really carries the dialect is red on its own")
-        renamed = {"src/session/" + os.path.basename(home): self.sources[home]}
-        problems = dialect_problems(renamed)
-        self.assertTrue(problems, "the very same file under src/session/ is still green")
-        self.assertIn("src/session/", "\n".join(problems), "\n".join(problems))
-
-    def test_splitting_the_parser_away_from_the_text_is_red(self):
-        home = self.homes[0]
-        doctored = dict(self.sources)
-        doctored[home] = self.sources[home].replace("bool parse_window_op(", "bool parse_window_op_elsewhere(", 1)
-        doctored["src/gui/elsewhere.cpp"] = "bool parse_window_op(const std::string& t) { return true; }\n"
-        problems = dialect_problems(doctored)
-        self.assertTrue(problems, "the parser split away from the grammar text is still green")
-        self.assertIn("have to live in one file", "\n".join(problems), "\n".join(problems))
-
-    def test_an_empty_scan_is_red(self):
-        self.assertTrue(dialect_problems({}), "an empty scan went green: then it judged nothing")
+    def test_an_empty_list_is_red(self):
+        self.assertTrue(path_problems(table(), paths={}), "an empty list of window paths went green")
+        self.assertTrue(path_problems({}, paths=WINDOW_PATHS), "an empty operator table went green")
 
 
 if __name__ == "__main__":

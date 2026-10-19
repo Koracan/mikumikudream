@@ -32,7 +32,12 @@ EXTRA_LINKED_EXES = {
     "operator_answer_carries_data_test.exe": "ticket 01's instrument: it owns the operators whose answer carries the data half and drives the registry, the --api-json rendering and the Python exit end to end (it links the two front-end source files and Python, exactly like mmdm.exe). It does not go into the package",
     "operators_install_test.exe": "ticket 03's instrument: it installs the registry once (it links the composition root and nothing else of its own) and prints the problem list plus the registry it sees, so tests/test_142_operators_install.py can judge them. It does not go into the package",
     "cjk_literals_test.exe": "ticket 04's instrument: it links the table the build scanned out of src/ (cmake/mmdm_cjk_literals.cmake) and prints it as machine-readable rows, so tests/test_94_cjk_literals.py can reconcile it with the CJK allowlist without reading the source. It does not go into the package",
+    "window_entries_report.exe": "ticket 08's instrument: it compiles that front end's own two declaration files (entries.cpp / param_groups.cpp) and prints the entry table as machine-readable lines, so tests/test_87_gui_entries.py can reconcile what the program renders against what it declares. It does not go into the package",
 }
+
+#   这几个 exe 只在 GUI 那个配置里才有（它们的源码在 src/gui 下，那份 CMakeLists 要求 Qt）：
+#   GUI 关掉时它们不在图里，也就不是"陈旧条目"，与 expected_exe_names 对 mmdm_gui.exe 的处理同一条口径
+GUI_ONLY_LINKED_EXES = ("window_entries_report.exe",)
 
 
 def shipped_exe_names():
@@ -161,6 +166,8 @@ def graph_problems(graph_text, rules_text, expected):
         problems.append("%s, which this configuration should have, has **no** link.exe edge in this graph (is it "
                         "no longer linked?)" % name)
     explained = {os.path.normcase(name) for name in EXTRA_LINKED_EXES}
+    if not gui_build_enabled(BUILD_DIR):
+        explained -= {os.path.normcase(name) for name in GUI_ONLY_LINKED_EXES}
     for name, rule, _flags, _tools in edges:
         if name in expected or name in explained:
             continue

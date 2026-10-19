@@ -1,6 +1,6 @@
 # 器械自报行
 
-`src/` 里的内部事实（注册表装了哪几行、每行有几条声明、哪些算子带哪些参数）不靠判据打开源码读，靠一个测试档的器械 exe 在 stdout 上自报。器械不进包，所以这份出口不是产品面：它只对判据负责。
+`src/` 里的内部事实（注册表装了哪几行、每行有几条声明、哪些算子带哪些参数、这台前台的入口表有哪几行）不靠判据打开源码读，靠一个测试档的器械 exe 在 stdout 上自报。器械不进包，所以这份出口不是产品面：它只对判据负责。
 
 ## 行形
 
@@ -15,6 +15,8 @@ OPERATOR name=<算子> ways=<...> context=<n> visibility=<visible|internal> writ
 PARAM name=<参数> operator=<算子> required=<0|1> type=<参数类型> cells=4
 CJK_SCAN files=<扫了几个源文件> literals=<表里有几条> cells=2
 CJK_LITERAL path=<文件> line=<行> body=<字面量正文> cells=3
+ENTRY name=<入口> visibility=<visible|internal> params=<n> cells=3
+ENTRY_PARAM name=<参数> entry=<入口> required=<0|1> takes_value=<0|1> repeatable=<0|1> cells=5
 ```
 
 - 头一行先报这一次一共打了几行：读者拿它对账，短了一截的读数不会冒充完整的一份。
@@ -24,7 +26,7 @@ CJK_LITERAL path=<文件> line=<行> body=<字面量正文> cells=3
 
 ## 谁来读
 
-`tests/instrument_self_report.py` 是唯一读者。它把 stdout 解析成结构（行、模块表、声明、算子、参数、CJK 字面量表），并在这几件事上当场抛错、点名那一行：版本不是它读的那一版、格数与它面前几格对不上、多一格少一格、格不是 `key=value`。要读这些事实的模块 import 它，不另写正则。
+`tests/instrument_self_report.py` 是唯一读者。它把 stdout 解析成结构（行、模块表、声明、算子、参数、CJK 字面量表、入口表），并在这几件事上当场抛错、点名那一行：版本不是它读的那一版、格数与它面前几格对不上、多一格少一格、格不是 `key=value`。要读这些事实的模块 import 它，不另写正则。
 
 ## 谁能长
 
