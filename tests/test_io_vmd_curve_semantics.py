@@ -67,27 +67,6 @@ def angles_for(tag, block):
     return frames
 
 
-def real_witness_blocks(path):
-    with open(path, "rb") as handle:
-        data = handle.read()
-    offset = 30 + 20
-    count = struct.unpack_from("<i", data, offset)[0]
-    offset += 4
-    blocks = []
-    for _ in range(count):
-        name = data[offset:offset + 15].split(b"\x00")[0].decode("cp932", "replace")
-        offset += 15
-        frame = struct.unpack_from("<I", data, offset)[0]
-        offset += 4 + 12 + 16
-        blocks.append((name, frame, data[offset:offset + 64]))
-        offset += 64
-    return blocks
-
-
-def rotation_curve(block):
-    return (block[48], block[52], block[56], block[60])
-
-
 def io_text_files():
     for dirpath, _dirnames, filenames in os.walk(os.path.join(ROOT, "src", "io")):
         for name in sorted(filenames):
