@@ -1,33 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**一次**：整串 op 都跑在同一台窗口上），所以它在
-#   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的
-#   （数在 subprocess.Popen 那条缝上），不是按耗时估的。一台窗口跑完整串 op 是这笔预算小的原因。
-"""一次会话上的动作花在哪几相上：按需的读数按名字读得到、只增不减，别的答案一格都不带。
-
-判的是**行为与集合**，不判措辞：
-
-* **八个相位按名字读得到**：一台**没有真窗口**的会话（离屏窗口，state.has_window 为假）上，
-  那条按需的只读请求（op=phases）报出八个名字各自的**两条**读数 —— 跑过几次（calls）与一共多少
-  毫秒（ms）。名字是稳定名，判据按名字取值、不按位置。
-* **名字与声明逐字一致**：这一台会话答出来的名字、端口声明表（`mmdm --api-json` 的
-  `control_port.phase_fields`）里的名字、以及本模块写下的那份期望，三者是**同一组**。生成的端口
-  文档就是从这一份出口渲染的（包里那一份的逐字节对账由打包那一族判）。
-* **常规答案里一格都不带**：判的是**集合** —— 一条 run_script 答案与一条 phases 答案的顶层键集
-  之差**只有** phases 这一格；status 与 widgets 的答案里也没有它。
-* **累计，不是逐请求**：同一相位的两条读数在一串读取之间**只增不减**。
-* **（搬走了）同量级**：一个括号里那一条请求的 duration_ms 与那八个相位在这段区间里的差之和**同量级**
-  —— 那是一条只许跑内差分的计时判据，它连同控制臂与反证臂住在 `benchmarks/session_action_cost.py`。
-  留在这里的是**集合与计数**：八个名字一格不少、只有问它的那条答案带那一块、两条读数只增不减、
-  每个括号至少动了一条。
-* **无名那一段看得见新那一相**（纯函数 + 喂坏读数）：每拍**无名**那一段 = 每拍进程 CPU − 有名各相
-  之和；把 `viewport_beat_present` 记成 0 的那一份读数必须让这一相重新掉回无名里。它判的是**读数的
-  形状**（这一相真的在有名的那一半里，不是加了一格空读数），不是机器上那一段有多大 —— 那一段的大小
-  是墙钟结论，住 bench 与真资产括号（ADR-0037 / ADR-0040 决定 5），不进这条预算。
-
-harness 与别处共用：起窗口、发请求、收答案都是 tests/test_92_control_port.py 那个 Port（同一形状，
-一个窗口跑完整串 op）；真资产由 tests/ground_truth.py 定位（缺 ⇒ 红，不 skip）。
-"""
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
 import subprocess
@@ -40,33 +13,18 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import ground_truth                                   # noqa: E402 —— 真资产的定位与红契约
-from test_92_control_port import Port                  # noqa: E402 —— 既有那个起真窗口的 harness
+import ground_truth                                   # noqa: E402
+from test_92_control_port import Port                  # noqa: E402
 
-#: 那八个相位的稳定名（产品那边同一组名字；判据按名字取值，所以这里也按名字写一份期望）。
-#: 最后那一个就是常驻那一拍里"交给窗口 + 画出去"那半：它今天不再是无名的那一段，所以它有一个名字。
 PHASE_NAMES = ("edit_digest", "motion_encode", "viewport_assembly", "evaluation_replay",
                "state_and_log", "outline_and_live_range", "real_time_world_advance",
                "viewport_beat_present")
-#: 常驻那一拍里"交给窗口 + 画出去"那一半的名字（上面那份期望里最后那一个，单独取出来按名字用）。
 PRESENT_PHASE = "viewport_beat_present"
-#: 那条按需的只读请求，以及它多出来的那一格的名字。
 PHASES_OP = "phases"
-#: 那两条读数的名字（计数与毫秒）。
 CALLS_KEY = "calls"
 MS_KEY = "ms"
-#: 命令行那一侧（只读声明表，一个窗口都不起）：`mmdm --api-json` 是控制端口声明的机器可读出口，
-#: 生成的端口文档就是从它渲染的。
 CLI = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-#: 相位声明在出口里的位置：control_port → phase_fields（每条三格：name / required / meaning）。
 DECLARED_PHASE_TABLE = "phase_fields"
-#: 一个括号里那**一条**请求：先挪游标到 500，再点名要那一帧要画的那批字节（读那条路），
-#: 另一条括号改一个键（编辑命令）。
-#: 为什么括号里要带那条**点名**的读：挪游标那条路（set_frame）按规格**什么都不算** —— 世界只在
-#: 有人点名要一个需要它的读数时才走过去，所以只挪游标的括号里那一相一次都不会动。为什么擦到 500
-#: 而不是第 5 帧：一条**什么都没改**的命令不再重算整份编辑数据摘要，近处的擦洗里相里那几步也只剩
-#: 装配那几十毫秒；到第 500 帧时相里真的走了一步（连续重放到这一帧 + 装配），"每个括号至少动了一条
-#: 读数"这条判据才不是说空话。（这两笔账的**比**是搬走的那条判据，见模块 docstring。）
 READ_COMMAND = "mmdm.invoke_operator('set_frame', frame=500)['data']\nmmdm.invoke_operator('appearance')['data']"
 EDIT_COMMAND = "mmdm.invoke_operator('edit_pose', component='py', value=1.5)['data']"
 SELECT_BONE = "mmdm.invoke_operator('select_bone', index=0)['data']"
@@ -78,7 +36,6 @@ def fold(text, limit=1200):
 
 
 def reading_problems(block, label):
-    """一块相位读数：八个名字一个不少，每条两格（计数是不小于零的整数、毫秒是不小于零的数）。"""
     problems = []
     if not isinstance(block, dict):
         return ["%s: there is no phase block at all (%r)" % (label, block)]
@@ -104,7 +61,6 @@ def reading_problems(block, label):
 
 
 def delta_of(before, after):
-    """两次累计读数之差：按**名字**减，不假设顺序，也不假设一共几个名字。"""
     delta = {}
     for name in sorted(set(before) | set(after)):
         was = before.get(name) if isinstance(before.get(name), dict) else {}
@@ -117,7 +73,6 @@ def delta_of(before, after):
 
 
 def declared_phase_names_problems(label, declared, expected):
-    """声明表里的相位名单与这一份期望必须是**同一组**名字（少一个、多一个都点名）。空 = 一致。"""
     problems = []
     missing = sorted(set(expected) - set(declared))
     extra = sorted(set(declared) - set(expected))
@@ -131,7 +86,6 @@ def declared_phase_names_problems(label, declared, expected):
 
 
 def read_declared_phase_names():
-    """`mmdm --api-json` 里那一份相位声明（控制端口收什么，第一次不读实现就读得到）。"""
     proc = subprocess.run([CLI, "--api-json"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           encoding="utf-8", errors="replace")
     if proc.returncode != 0:
@@ -145,22 +99,14 @@ def read_declared_phase_names():
 
 
 def named_ms(delta):
-    """这一段读数里**有名**各相的毫秒和（按名字一个一个读；缺格当 0，不假设一共几个名字）。"""
     return sum(float((delta.get(name) or {}).get(MS_KEY) or 0.0) for name in delta)
 
 
 def unnamed_ms_per_beat(cpu_ms, delta, beats):
-    """每拍**无名**那一段 = 每拍进程 CPU − 有名各相之和。两个数都是喂进来的读数。"""
     return round((float(cpu_ms) - named_ms(delta)) / float(beats), 6)
 
 
 def the_present_half_names_money_problems(label, cpu_ms, beats, delta):
-    """把"画出去那半"那一相记成 0 之后，无名那一段必须**重新出现**它自己那一段大小。
-
-    射程：这条判的是**读数的形状**能看见这件事 —— 那一相真的被算进了有名的一半（不是加了一格空
-    读数），而且无名那一段真的因此变小。它不判机器上那一段有多大：那是墙钟结论，住 bench 与真资产
-    括号（ADR-0037 / ADR-0040 决定 5）。
-    """
     reading = delta.get(PRESENT_PHASE)
     if not isinstance(reading, dict):
         return ["%s: this reading carries no %s at all (it carries %s), so the half that hands the beat"
@@ -183,7 +129,6 @@ def the_present_half_names_money_problems(label, cpu_ms, beats, delta):
 
 
 def non_decreasing_problems(earlier, later, label):
-    """累计读数：后一次读到的每一个名字都不许比前一次小（计数与毫秒都是）。"""
     problems = []
     for name in sorted(set(earlier) | set(later)):
         was = earlier.get(name) if isinstance(earlier.get(name), dict) else {}
@@ -197,25 +142,19 @@ def non_decreasing_problems(earlier, later, label):
 
 
 class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
-    """一台无真窗口的会话上，八个相位按名字读得到；只有问它的那条答案带它；两条读数在一串读取之间只增不减；名字与声明同一组。"""
 
     @classmethod
     def setUpClass(cls):
-        #   真资产先定位：缺了要红，而红之前不该先付一次窗口冷启。
         cls.model = ground_truth.require_miku()
         cls.motion = ground_truth.require_lamb()
         cls.port = Port(label="t102-phases")
         if cls.port.port is None:
             raise AssertionError("the window opened no control port at all: %s"
                                  % fold("\n".join(cls.port.lines)))
-        #   单调那一条判的那些读取：**一个会话之内**按顺序的每一次（见下面为什么不含装载之前那一次）。
         cls.reads = []
-        cls.answers = {}        # op -> 那一封答案的顶层键集合
-        cls.brackets = {}       # 括号名 -> 那一段的读数
+        cls.answers = {}
+        cls.brackets = {}
 
-        #   一串 op 都在这一台窗口上：装载（模型 + 动作）、两条括号、若干次按需读数。
-        #   单调那一条只判**一个会话之内**的读取：会话被换上来时这份账要清零（它属于那个会话），
-        #   所以跨一次装载去比大小读的是清零，不是累计。
         before_any_session = cls.ask({"op": PHASES_OP})
         cls.answers[PHASES_OP] = set(before_any_session.keys())
         cls.before_any_session = before_any_session.get(PHASES_OP)
@@ -230,10 +169,9 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         cls.phase_block = with_a_session.get(PHASES_OP)
         cls.window_state = with_a_session.get("state") or {}
 
-        cls.run_command(SELECT_BONE)                       # 编辑那条命令要先有一根选中的骨（括号之外）
+        cls.run_command(SELECT_BONE)
         cls.brackets["read"] = cls.bracket("set_frame+appearance", READ_COMMAND)
         cls.brackets["edit"] = cls.bracket("edit_pose", EDIT_COMMAND)
-        #   普通答案那几封：一条跑了脚本的、一条按需的控件读数、一条控制类的。
         cls.answers["run_script"] = set(cls.run_command("mmdm.invoke_operator('state')['data']").keys())
         cls.answers["widgets"] = set(cls.ask({"op": "widgets"}).keys())
         cls.answers["status"] = set(cls.ask({"op": "status"}).keys())
@@ -243,7 +181,6 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         if getattr(cls, "port", None) is not None:
             cls.port.close()
 
-    # ---- 这一台窗口上的几件小事（只有一处实现，判据不自己拼请求）----
 
     @classmethod
     def ask(cls, request):
@@ -260,7 +197,6 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
 
     @classmethod
     def bracket(cls, label, code):
-        """一个括号：读一次、跑**一条**会话上的动作、再读一次。原始数字在这里就打出来。"""
         before = cls.phases()
         cls.reads.append(("%s: before" % label, before))
         answer = cls.run_command(code)
@@ -278,13 +214,8 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         return {"label": label, "code": code, "answer": answer, "delta": delta,
                 "duration_ms": answer.get("duration_ms")}
 
-    # ---- 判据 ----
 
     def test_a_session_without_a_real_window_reads_the_eight_phases_by_name(self):
-        #   读数取自**一次真跑**：这台窗口离屏（没有真窗口），会话就开在上面。
-        #   "有没有真窗口"**不在**会话状态里（它是**宿主**的事实）⇒ 这条判据问那个宿主：要宿主能力的
-        #   那条动作在离屏那个空壳上按**具名拒绝**（rc=2）—— 于是"这一台不是真窗口"是一格读数，
-        #   而不是少了一格。
         self.assertNotIn("has_window", self.window_state,
                          "the session state document still carries the window cell: %s"
                          % fold(json.dumps(self.window_state)))
@@ -296,7 +227,6 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
                       "there is no session to read phases for: %s" % fold(json.dumps(self.window_state)))
         problems = reading_problems(self.phase_block, "a phase reading on that session")
         self.assertEqual(problems, [], "\n".join(problems))
-        #   同一个形状在**没有会话**的时候也成立：那一块不是"会话开起来之后才长出来的一格"。
         problems = reading_problems(self.before_any_session, "a phase reading before any session")
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T102] the session reads the eight phases by name: %s" % json.dumps(self.phase_block))
@@ -335,8 +265,6 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
                             % (name, json.dumps(bracket["delta"])))
 
     def test_the_names_are_the_ones_the_declaration_declares(self):
-        #   三条缝上的同一组名字：这一份期望、端口声明表（--api-json，生成的端口文档就是从它渲染的）、
-        #   以及这一台会话真的答出来的那一块。反证臂：把声明里的新那一相拿掉，这条必须红并点名它。
         declared = read_declared_phase_names()
         print("[T102] the declaration declares these phase names: %s" % json.dumps(sorted(declared)))
         problems = declared_phase_names_problems("the port declaration (mmdm --api-json)",

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import os
 import re
 import sys
@@ -29,10 +28,9 @@ TMP = tmp_root.tmp_dir("t69-pointers")
 ABOUT_ACTION = "trigger:mmdm_action_help_about"
 
 SOURCE_OFFER = "licenses/Qt-SOURCE-OFFER.txt"
-#: 只判本仓库/包里那一类路径：上游源码树里的 LICENSES/… 不是要我们保证的东西。
 OUR_PATH_PREFIXES = ("assets/", "docs/", "licenses/", "profiles/", "scripts/", "src/", "tests/",
                      "third_party/", "tools/")
-#: 承诺「哈希记在某处」的字：生成的那一份按 LGPLv3 只承诺官方发布页与 git tag。
+# 生成的那一份按 LGPLv3 只承诺官方发布页与 git tag
 HASH_PROMISE = "md5"
 CODE_POINTER = re.compile(r"(?P<symbol>[A-Za-z_][A-Za-z0-9_]*)\(\) in\s*"
                           r"(?P<file>src/[A-Za-z0-9_./-]+\.(?:h|cpp))")
@@ -128,7 +126,6 @@ def offer_problems(offer_text):
 
 
 def timeline_run(name, argv):
-    #   那条读数是命令行那个程序的算子（不链 Qt）：换的是启动器，不是判据。
     os.makedirs(TMP, exist_ok=True)
     return run_cli("timeline_dump", "--output", os.path.join(TMP, name + ".json"), *argv)
 
@@ -181,7 +178,7 @@ class TheNonFiniteRefusalNamesItsOwnApplicabilityDomainTest(unittest.TestCase):
         for path in (cls.refused, cls.saved):
             if os.path.isfile(path):
                 os.remove(path)
-        # 1e999 落进 float32 就是 Inf：--camera-aspect 只要求 > 0 ⇒ 拒写发生在**写盘**那一步
+        # 1e999 落进 float32 就是 Inf：--camera-aspect 只要求 > 0，所以拒写发生在写盘那一步
         cls.refused_run = walkthrough("non-finite", ["--motion", REPRODUCIBLE_MOTION,
                                                      "--camera-aspect", "1e999",
                                                      "--project-save", cls.refused])

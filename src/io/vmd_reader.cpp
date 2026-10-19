@@ -40,7 +40,7 @@ bool is_valid_cp932(const std::uint8_t* data, std::size_t length) {
                                              static_cast<int>(length), nullptr, 0);
     return required > 0;
 #else
-    return true;   // 非 Windows 平台没有 CP932 表，这里不做判定（本项目的构建目标是 MSVC）
+    return true;
 #endif
 }
 
@@ -50,7 +50,6 @@ std::int32_t read_le_int32(const std::uint8_t* data) {
                                      (static_cast<std::uint32_t>(data[3]) << 24));
 }
 
-// 文件级失败**（那才是文件坏了）。
 bool check_fixed_names(const std::vector<std::uint8_t>& bytes, std::size_t* invalid_bone_names,
                        std::size_t* invalid_morph_names, std::string& error) {
     const struct {
@@ -106,17 +105,16 @@ bool check_fixed_names(const std::vector<std::uint8_t>& bytes, std::size_t* inva
     return true;
 }
 
-// 为什么不能直接用 nanoem 给的曲线：nanoem 读完前 16 字节就跳过第 16..63 字节，并且把前 16 字节按
-// 摆对，而平移 Z 与旋转通道的 x1 永远读到那个固定为 0 的填充字节 —— 默认曲线看不出来，
-// 任何非默认曲线就与真实 MMD 不同（实测样机 frame 5 的旋转：9.59° vs 应有 7.50°）。
+// nanoem 读完前 16 字节就跳过 16..63，且按 (x1,y1,x2,y2) 解释：曲线必须自己读。
+
 struct BoneInterpolationBlock {
-    std::string name;   // CP932 → UTF-8（与 nanoem 同一套解码，用来配对键）
+    std::string name;
     std::uint32_t frame = 0;
     std::array<std::uint8_t, 64> bytes{};
 };
 
 constexpr std::size_t kBoneKeyframeStride = 111;
-constexpr std::size_t kBoneInterpolationOffset = 47;   // 15 名字 + 4 帧 + 12 平移 + 16 旋转
+constexpr std::size_t kBoneInterpolationOffset = 47;
 
 std::vector<BoneInterpolationBlock> collect_bone_interpolation_blocks(const std::vector<std::uint8_t>& bytes) {
     std::vector<BoneInterpolationBlock> blocks;
@@ -129,7 +127,7 @@ std::vector<BoneInterpolationBlock> collect_bone_interpolation_blocks(const std:
     }
     const std::size_t base = kVmdHeaderSize + 4;
     if (static_cast<std::size_t>(count) * kBoneKeyframeStride > bytes.size() - base) {
-        return blocks;   // 键数与字节数不符：check_fixed_names 已经报错，这里不重复
+        return blocks;
     }
     blocks.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count; i++) {
@@ -156,11 +154,9 @@ InterpolationCurve curve_of_block(const std::array<std::uint8_t, 64>& block, std
     return curve;
 }
 
-// 字节 6*i + j 进通道 j 的第 i 个参数），于是通道 j 拿到 b_j, b_{6+j}, b_{12+j}, b_{18+j} 四个互不
-// 相邻的字节。默认块两种读法都得到恒等曲线、看不出来，任何非默认曲线就与真实 MMD 不同。
 constexpr std::size_t kMorphKeyframeStride = 23;
 constexpr std::size_t kCameraKeyframeStride = 61;
-constexpr std::size_t kCameraInterpolationOffset = 32;   // 4 帧 + 4 距离 + 12 位置 + 12 旋转
+constexpr std::size_t kCameraInterpolationOffset = 32;
 
 struct CameraInterpolationBlock {
     std::uint32_t frame = 0;
@@ -176,7 +172,6 @@ std::vector<CameraInterpolationBlock> collect_camera_interpolation_blocks(const 
     if (bone_count < 0) {
         return blocks;
     }
-    // 调用方退回 nanoem 的列读法（并记一次缺块），绝不假装拿到的是真实曲线。
     std::size_t offset = kVmdHeaderSize + 4 + static_cast<std::size_t>(bone_count) * kBoneKeyframeStride;
     if (offset + 4 > bytes.size()) {
         return blocks;
@@ -228,7 +223,6 @@ InterpolationCurve curve_of(const nanoem_u8_t* values) {
     return curve;
 }
 
-// 但保持出现顺序同样是可预期性的来源）。返回该名字对应的轨道下标。
 template <typename T, typename SetName>
 std::size_t track_index(std::vector<T>& tracks, std::map<std::string, std::size_t>& index_of, const std::string& name,
                         SetName set_name) {
@@ -244,12 +238,6 @@ std::size_t track_index(std::vector<T>& tracks, std::map<std::string, std::size_
     return index;
 }
 
-// 相机键的乱序（.dsh/ground/collect2/cam-authored.vmd：0,15,7,26,30）会被排成升序。
-// nanoemMotionKeyframeObjectGetIndex()。我们把它读回来当**定序依据**（不是接受 qsort 的结果），
-// 并用**我们自己的字节走法**（io::VmdFile 那份快照，见 vmd_reader.h）逐条核对「第 i 条记录是不是这一帧」——
-// 两个来源不一致就不用它，退回 nanoem 的顺序并记一次 warning（宁可不改顺序，也不假装知道）。
-// 序号在段内是**全序**（一一对应），所以「按序号排」等价于「按文件里的字节顺序排」，与帧号大小无关 ——
-// 这正是「不重排序」要的那件事（而「按帧号再排一次」是缺陷本身，不许用）。
 template <typename T, typename BaseObject, typename FrameObject>
 bool order_by_file_index(const std::vector<const T*>& objects, BaseObject base_object, FrameObject frame_object,
                          const std::vector<std::uint32_t>& file_frames, std::vector<const T*>& out) {
@@ -268,11 +256,11 @@ bool order_by_file_index(const std::vector<const T*>& objects, BaseObject base_o
         }
         const std::size_t at = static_cast<std::size_t>(index);
         if (out[at] != nullptr) {
-            out.clear();   // 同一序号出现两次：这份序号不是「文件里的第几条」
+            out.clear();
             return false;
         }
         if (verify && static_cast<std::uint32_t>(frame_object(objects[i])) != file_frames[at]) {
-            out.clear();   // 序号对上了、帧号对不上：两个来源不一致，宁可不改顺序
+            out.clear();
             return false;
         }
         out[at] = objects[i];
@@ -289,7 +277,6 @@ std::vector<std::uint32_t> file_frame_sequence(const std::vector<Key>& keys, boo
     return frames;
 }
 
-// 记录摆回文件顺序（collapse 的 VmdDraft::to_vmd_file 就按它排）。
 constexpr std::size_t kRawNameFieldSize = 15;
 constexpr std::size_t kRawModelNameFieldSize = 20;
 
@@ -299,7 +286,6 @@ std::vector<std::uint8_t> file_name_field(const std::vector<std::uint8_t>& raw, 
     return io::canonical_fixed_text_field(decoded, size, size);
 }
 
-// 残串），而内部名字来自 nanoem 的解码（到 NUL 为止）—— 两套解码对同一段字节可以给出不同的 UTF-8，
 void keep_raw_name_field(const std::vector<std::uint8_t>& raw, const std::string& decoded, const std::string& name,
                          std::vector<std::uint8_t>& out) {
     const std::vector<std::uint8_t> field = file_name_field(raw, decoded, kRawNameFieldSize);
@@ -335,7 +321,7 @@ void set_bone_track_name(BoneTrack& track, const std::string& name) { track.bone
 void set_morph_track_name(MorphTrack& track, const std::string& name) { track.morph_name = name; }
 void set_ik_track_name(IkTrack& track, const std::string& name) { track.bone_name = name; }
 
-}  // namespace
+}
 
 bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motion& camera_out, std::string& error,
                       MotionLoadStats* stats, io::VmdFile* file_out) {
@@ -399,8 +385,6 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
     }
     const auto t_parse = clock::now();
 
-    // VMD 读进来它永远是 NANOEM_MOTION_FORMAT_TYPE_UNKNOWN。文件身份由上面的 "Vocaloid Motion Data" 头保证。
-
     mmdm::Motion& result = model.motion;
     result = mmdm::Motion();
     camera_out = mmdm::Motion();
@@ -429,7 +413,6 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
     std::size_t interpolation_block_misses = 0;
     std::size_t raw_record_mismatches = 0;
 
-    // 文件里却可能不是）。同一帧出现两个相机键时第一个赢，第二个记一次缺块。
     const std::vector<CameraInterpolationBlock> camera_blocks = collect_camera_interpolation_blocks(bytes);
     std::map<std::uint32_t, std::size_t> camera_block_of;
     for (std::size_t i = 0; i < camera_blocks.size(); i++) {
@@ -458,7 +441,6 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
             bone_file_order ? bone_in_file_order[static_cast<std::size_t>(i)] : bone_keyframes[i];
         const std::string name = to_utf8(factory.get(), nanoemMotionBoneKeyframeGetName(source));
         if (name.empty()) {
-            // 名字字段全空的骨键是坏记录：MMD 也不会拿它去驱动骨骼。记数，最后一起警告（不因此拒绝整份文件）。
             empty_bone_names++;
             continue;
         }
@@ -482,10 +464,10 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
         const auto block_it = block_of.find(std::make_pair(name, static_cast<std::uint32_t>(keyframe.frame)));
         if (block_it != block_of.end()) {
             const std::array<std::uint8_t, 64>& block = interpolation_blocks[block_it->second].bytes;
-            keyframe.ix = curve_of_block(block, 0);          // 平移 X
-            keyframe.iy = curve_of_block(block, 1);          // 平移 Y
-            keyframe.iz = curve_of_block(block, 2);          // 平移 Z
-            keyframe.irotation = curve_of_block(block, 3);   // 旋转
+            keyframe.ix = curve_of_block(block, 0);
+            keyframe.iy = curve_of_block(block, 1);
+            keyframe.iz = curve_of_block(block, 2);
+            keyframe.irotation = curve_of_block(block, 3);
         } else {
             interpolation_block_misses++;
             keyframe.ix = curve_of(nanoemMotionBoneKeyframeGetInterpolation(source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_TRANSLATION_X));
@@ -568,12 +550,12 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
         const auto camera_block_it = camera_block_of.find(static_cast<std::uint32_t>(keyframe.frame));
         if (camera_block_it != camera_block_of.end()) {
             const std::array<std::uint8_t, 24>& block = camera_blocks[camera_block_it->second].bytes;
-            keyframe.ix = camera_curve_of_block(block, 0);          // 位置 X
-            keyframe.iy = camera_curve_of_block(block, 1);          // 位置 Y
-            keyframe.iz = camera_curve_of_block(block, 2);          // 位置 Z
-            keyframe.irotation = camera_curve_of_block(block, 3);   // 旋转
-            keyframe.idistance = camera_curve_of_block(block, 4);   // 距离
-            keyframe.ifov = camera_curve_of_block(block, 5);        // 视野角
+            keyframe.ix = camera_curve_of_block(block, 0);
+            keyframe.iy = camera_curve_of_block(block, 1);
+            keyframe.iz = camera_curve_of_block(block, 2);
+            keyframe.irotation = camera_curve_of_block(block, 3);
+            keyframe.idistance = camera_curve_of_block(block, 4);
+            keyframe.ifov = camera_curve_of_block(block, 5);
         } else {
             camera_interpolation_block_misses++;
             keyframe.ix = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_LOOKAT_X));
@@ -619,7 +601,7 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
         for (nanoem_rsize_t k = 0; k < num_states; k++) {
             const std::string name = to_utf8(factory.get(), nanoemMotionModelKeyframeConstraintStateGetBoneName(states[k]));
             if (name.empty()) {
-                continue;   // 解不到骨名（nanoem 用 20 字节定长字段解析）—— 跳过，不假装知道是哪根骨
+                continue;
             }
             const std::size_t ik_at = track_index(result.ik_tracks, ik_index_of, name, set_ik_track_name);
             IkKeyframe keyframe;
@@ -629,7 +611,6 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
         }
     }
 
-    // （或者快照没能读出来）。这时退回 nanoem 的顺序 —— 但要说出来，别让「顺序没保住」静默发生。
     if (order_fallbacks > 0) {
         model.warn("vmd.file_order_unavailable",
                    std::to_string(order_fallbacks) +
@@ -737,4 +718,4 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
     return true;
 }
 
-}  // namespace mmdm
+}

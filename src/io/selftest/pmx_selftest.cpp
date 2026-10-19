@@ -1,4 +1,3 @@
-// 校验器不经过写侧代码，所以这条链路能抓住「字段顺序写错、宽度写错、写未初始化字节」。
 #include "fixtures/probe.h"
 
 #include "io/pmx_file.h"
@@ -35,7 +34,7 @@ void make_mesh(mmdm::io::PmxFile& model) {
             v.position[0] = x; v.position[1] = y; v.position[2] = z;
             v.normal[0] = x; v.normal[1] = 0.0f; v.normal[2] = z;
             v.uv[0] = float(i) / float(segments); v.uv[1] = float(ring);
-            v.additional_uv = {0.1f, 0.2f, 0.3f, 0.4f};  // 追加 UV1
+            v.additional_uv = {0.1f, 0.2f, 0.3f, 0.4f};
             const std::size_t n = model.vertices.size();
             if (n % 3 == 0) {
                 v.skinning.type = mmdm::io::PmxSkinningType::BDef1;
@@ -71,7 +70,7 @@ mmdm::io::PmxFile make_spec() {
     model.version = 2.0f;
     model.setting.encoding = mmdm::io::PmxEncoding::Utf16Le;
     model.setting.additional_uv = 1;
-    model.setting.vertex_index_size = 2;  // 故意用 2 字节：验证宽度处理
+    model.setting.vertex_index_size = 2;
     model.setting.texture_index_size = 1;
     model.setting.material_index_size = 1;
     model.setting.bone_index_size = 1;
@@ -92,7 +91,7 @@ mmdm::io::PmxFile make_spec() {
     model.materials.push_back(m0);
     mmdm::io::PmxMaterial m1;
     m1.name = "材質1";
-    m1.common_toon = 1;  // 共享 toon：toon 索引字段变成 1 字节
+    m1.common_toon = 1;
     m1.toon_texture_index = 3;
     m1.index_count = 0;
     model.materials.push_back(m1);
@@ -113,8 +112,8 @@ mmdm::io::PmxFile make_spec() {
     spine.layer = 1;
     spine.flags = pmx_bone_flag::kRotatable | pmx_bone_flag::kMovable | pmx_bone_flag::kVisible |
                   pmx_bone_flag::kAppendRotate | pmx_bone_flag::kAppendMove | pmx_bone_flag::kDeformAfterPhysics;
-    spine.append_parent_index = 0;   // 付与親
-    spine.append_weight = 0.5f;      // 付与率 != 1：样机要能查出比值写错
+    spine.append_parent_index = 0;
+    spine.append_weight = 0.5f;
     spine.tail_bone_index = 2;
     spine.flags |= pmx_bone_flag::kTailIsBone;
     model.bones.push_back(spine);
@@ -153,7 +152,7 @@ mmdm::io::PmxFile make_spec() {
     ik.layer = 3;
     ik.flags = pmx_bone_flag::kRotatable | pmx_bone_flag::kMovable | pmx_bone_flag::kVisible |
                pmx_bone_flag::kIk;
-    ik.ik_target_bone_index = 4;  // 左足
+    ik.ik_target_bone_index = 4;
     ik.ik_loop = 40;
     ik.ik_angle_limit = 2.0f;
     PmxIkLink link;
@@ -179,7 +178,7 @@ mmdm::io::PmxFile make_spec() {
     PmxMorph flip;
     flip.name = "フリップ";
     flip.category = PmxMorphCategory::Other;
-    flip.type = PmxMorphType::Flip;  // PMX 2.1 的形态（2.0 里也存在，用于自检）
+    flip.type = PmxMorphType::Flip;
     flip.flip_offsets.push_back({0, 0.5f});
     model.morphs.push_back(flip);
 
@@ -254,7 +253,7 @@ mmdm::io::PmxFile make_spec() {
     return model;
 }
 
-}  // namespace
+}
 
 int pmx_selftest(const char* out_dir, int* ok, int* fail) {
     const mmdm::io::PmxFile spec = make_spec();
@@ -307,7 +306,7 @@ int pmx_selftest(const char* out_dir, int* ok, int* fail) {
     check(rejected, "truncated-in-bones PMX is rejected with a reason: " + trunc_err);
 
     mmdm::io::PmxFile bad = spec;
-    bad.rigid_bodies[1].bone_index = 200;  // 越界但能塞进 1 字节索引：测语义检查而不是宽度检查
+    bad.rigid_bodies[1].bone_index = 200;
     std::vector<std::uint8_t> bad_bytes;
     std::string bad_err;
     const bool wrote = mmdm::io::write_pmx_bytes(bad, bad_bytes, &bad_err, nullptr);

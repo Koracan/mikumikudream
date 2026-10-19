@@ -33,7 +33,7 @@ MODEL = os.path.join(FIXTURES, "pendulum-free.pmx")
 SIGNATURE = b"Vocaloid Motion Data 0002" + b"\x00" * 5
 SIGNATURE_0001 = b"Vocaloid Motion Data 0001" + b"\x00" * 5
 
-# 64 字节插值块的规范布局（VMD 格式；黄金字节同 src/io/selftest/io_selftest.cpp）
+# 64 字节插值块的规范布局（VMD 格式）
 DEFAULT_BONE_BLOCK = bytes([
     20, 20, 0, 0, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107,
     20, 20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0,
@@ -129,7 +129,7 @@ def run_selftest(out_dir, *files):
 def require_binaries(_case, *paths):
     missing = [p for p in paths if not os.path.isfile(p)]
     if missing:
-        # setUpClass 拿到的也是这个函数（只是第一个参数是类）：抛 SkipTest 才在两种调用点都成立。
+        # setUpClass 拿到的也是这个函数（第一个参数是类）：抛 SkipTest 才在两种调用点都成立
         raise unittest.SkipTest(
             "the build products are not on this machine: %s (looked at: %s; first mise run build; or point the MMDM_EXE environment"
             "variable at an mmdm.exe elsewhere)" % (", ".join(missing), "; ".join(paths)))

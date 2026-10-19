@@ -1,27 +1,4 @@
 #!/usr/bin/env python3
-"""旧面（那一族会话命令的名字）不见了：四类前端上都没有那套名字，而算子面一件不少地活着。
-
-判的是**行为与集合**，不判措辞：
-
-* **那个层的名字在四类前端上都不再存在**：
-  * **Python 出口**（脚本入口那条 `mmdm` 模块）：`dir(mmdm)` 里没有任何以 `session` 开头的名字，
-    而声明表里每一行的名字都不再是那个模块上的一格；
-  * **控制台**（窗口探针那条 `console:` op：同一个模块、另一个前端）与**控制端口**（run_script）：
-    同一份脚本在三个前端上给出同一个结论；
-  * **机读出口**：顶层键集合里没有 `session`，整份 `--api-json` 文本里也没有 `"session":` 那一行；
-  * **mcp**：动词表里没有 `session`，也没有拿它当捷径的 `shot`；`mmdm-mcp session state` 与
-    `mmdm-mcp shot x.png` 都是 rc=3（没有这一条）；
-  * **帮助**：`mmdm.exe --help` 里没有 `mmdm.session` 这个字符串。
-* **算子面活着**（正控）：同一个脚本里 `state` 答得出那份会话状态（今天 25 格）、`appearance` 答得出
-  它自己那几格 —— 于是"没有那一族"不是"整个会话面都没了"。
-* **具名拒绝里的名字就是算子名**：声明表里每一条在缺会话时给出的那句拒绝里，不许再出现
-  `session.<这条名字>` 这个串（那一族的叫法不许留在面向用户的话里）。
-* 判据自己带**反证**：把一份**假的**取数（顶层键里多出 `session`、那一族的名字里多出一格）喂给
-  同一组判据函数 ⇒ 必须红并点名。
-
-名字那一份不抄名录：读的是算子层那张声明表 —— 那份源码的读法只有一处（tests/test_124 的
-`parse_rows`，这一族 import 它），这里不自己解析一遍。
-"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import io
 import json
@@ -41,10 +18,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_59_window_wiring import gui_environment  # noqa: E402
-#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
-#   具名抛出，于是下面那些「帮助里没有这一串」说到的只可能是产品。
 from api_json_support import api_exit, operator_listing_text  # noqa: E402
-#   声明表每一行的名字只有一处读法（tests/test_124 的 parse_rows）：这一族不再自己解析那份源码。
 from test_124_session_actions_are_operators import parse_rows  # noqa: E402
 
 import tmp_root
@@ -52,11 +26,9 @@ import tmp_root
 TMP = tmp_root.tmp_dir("t131-old-face")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 def declared_names():
-    """声明表每一行的名字（顺序 = 表里的行序；读法是 tests/test_124 的 parse_rows，这里不解析源码）。"""
     return [row["name"] for row in parse_rows()]
 
 
-#: 那一族里每一条要一个刚才好的调用（参数名就是声明表里那些；这是调用约定，不是名字名录）。
 CALLS = {
     "digest": "scope='edit_data', frame='None', start_frame='None', preview='None'",
     "dump_bones": "output=WORK",
@@ -79,7 +51,6 @@ def read(path):
 
 
 def probe_script():
-    """喂给三个进程内前端的那段代码：只报**事实**，判在判据那一侧。"""
     lines = ["import json", "import os", "import mmdm", "",
              "WORK = os.path.join(os.environ['T08_OUT'], 'probe.out')", "",
              "print('HAS_SESSION', hasattr(mmdm, 'session'))",
@@ -104,7 +75,6 @@ def probe_script():
 
 
 def parameters():
-    """每一条要的参数表（值按调用约定给；WORK 用一段占位路径）。"""
     out = {}
     for name in declared_names():
         body = CALLS.get(name, "")
@@ -142,7 +112,6 @@ def run_cli(*argv):
 
 
 class Port(object):
-    """一台离屏控制端口（第三个前端）：它与控制台、脚本入口共用**那一个**执行器。"""
 
     def __init__(self, work):
         exe, env = environment({"T08_OUT": work})
@@ -153,8 +122,6 @@ class Port(object):
         self.port = None
         self.reader = threading.Thread(target=self._pump, daemon=True)
         self.reader.start()
-        #   票 06：等的事件是**产品自己那一行 [PORT]**，本身不设界 —— 等不到的结局是 runner 那道停滞
-        #   检测（整块记未判定），不再是"180 秒之后抛 RuntimeError"（那一段等待是这台机器忙不忙的镜像）。
         while self.port is None:
             for line in list(self.lines):
                 match = re.search(r"\[PORT\] (?P<body>.*)$", line)
@@ -190,10 +157,8 @@ class Port(object):
             self.proc.kill()
 
 
-# ---- 判据函数（反证喂的就是它们） ----
 
 def payload_problems(payload, text, names):
-    """机读出口里那一块不许在：顶层键、以及整份文本里那一行。"""
     problems = []
     keys = set(payload) if isinstance(payload, dict) else set()
     if "session" in keys:
@@ -206,7 +171,6 @@ def payload_problems(payload, text, names):
 
 
 def module_problems(has_session, session_names, names):
-    """Python 出口上那个命名空间不许在：一格都没有。"""
     problems = []
     if has_session:
         problems.append("module-session-attribute: the module still has the attribute 'session'")
@@ -217,7 +181,6 @@ def module_problems(has_session, session_names, names):
 
 
 def naming_problems(refusals, names):
-    """每一条的具名拒绝里不许再出现那一族的叫法（session.<名字>）。"""
     problems = []
     for name in names:
         text = refusals.get(name)
@@ -232,7 +195,6 @@ def naming_problems(refusals, names):
 
 
 def usage_verbs(usage):
-    """用法文本最后那一行报的动词表（"The verbs are: ..."）—— 判据按那一行读，不按整篇文本里出现过哪些词。"""
     for line in usage.splitlines():
         if line.startswith("The verbs are:"):
             return sorted(piece.strip().rstrip(".") for piece in line.split(":", 1)[1].split(",")
@@ -241,7 +203,6 @@ def usage_verbs(usage):
 
 
 def mcp_verb_problems(verbs, usage):
-    """mcp 那里动词表里没有它。"""
     problems = []
     if "session" in verbs:
         problems.append("mcp-session-verb: the mcp front end still declares a 'session' verb")
@@ -253,7 +214,6 @@ def mcp_verb_problems(verbs, usage):
 
 
 class TheOldFaceIsGoneTest(unittest.TestCase):
-    """四类前端上那套名字都不在了，而算子面还活着。"""
 
     @classmethod
     def setUpClass(cls):
@@ -264,16 +224,12 @@ class TheOldFaceIsGoneTest(unittest.TestCase):
         cls.script = os.path.join(cls.work, "probe.py")
         with io.open(cls.script, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(probe_script())
-        # 一、CLI 那一面：机读出口与帮助（出口的取数口只有一处：tests/api_json_support）
         cls.api, cls.payload = api_exit()
         cls.help = run_cli("--help")
-        # 二、脚本入口
         cls.entry = run_gui("python", "--script", cls.script, env={"T08_OUT": cls.work})
-        # 三、控制台（同一个模块、另一个前端）
         code = "exec(open(r'%s').read())" % cls.script
         cls.console = run_gui("window_probe", "--profile", "none", "--op", "console:" + code,
                               env={"T08_OUT": cls.work})
-        # 四、控制端口
         cls.port = Port(cls.work)
         try:
             cls.port_answer = cls.port.ask("exec(open(r'%s').read())" % cls.script)
@@ -281,7 +237,6 @@ class TheOldFaceIsGoneTest(unittest.TestCase):
             cls.port.stop()
 
     def readings(self, proc):
-        """跑出来的那几行 -> 一份取数（三行一段，前端自己报事实）。"""
         facts = {"has_session": None, "session_names": None, "state_keys": None, "appearance": None,
                  "refusals": {}, "done": False}
         for line in proc.stdout.splitlines():
@@ -301,7 +256,6 @@ class TheOldFaceIsGoneTest(unittest.TestCase):
         return facts
 
     def test_the_declaration_names_every_one_of_that_family(self):
-        # 名字那一份读的是声明表本身（判据不抄名录）——这一条不绿，后面几条都只是在空转。
         self.assertTrue(self.names, "the declaration table names not one row => this criterion spins on nothing")
         self.assertIn("state", self.names)
         self.assertIn("open_model", self.names)
@@ -314,8 +268,6 @@ class TheOldFaceIsGoneTest(unittest.TestCase):
         self.assertIn("python_module", self.payload)
 
     def test_the_help_does_not_offer_the_old_namespace(self):
-        #   这一页先证明自己成形（唯一实现住在 tests/api_json_support.py）：一份短清单会让下面两句
-        #   「不在」白白变绿 —— 读少了字节不是证据。
         page = operator_listing_text(self.help)
         self.assertNotIn("mmdm.session", page + self.help.stderr)
         self.assertNotIn("session." + "state", page)
@@ -336,13 +288,6 @@ class TheOldFaceIsGoneTest(unittest.TestCase):
         self.assertIn("DONE", text, "the control port's script did not finish: %r" % text[-400:])
 
     def test_the_operator_face_is_still_there(self):
-        # 正控：没有那一族 ≠ 整个会话面都没了。读到的是今天那份状态文档的格子数与外观多出来的那几格。
-        #   这个数是**跟着产品走**的：写这条判据时那份文档是 25 格（信封 3 格 + 会话自己 22 格），
-        #   后来是 26（多的是退出前询问保存那一支带进来的**会话保存点** `dirty`），今天 25 ——
-        #   信封那一格少过一个：从前还有一格"有没有窗口"，而那是**宿主**的事实，会话里没有"窗口"
-        #   这个概念（那一格整个收掉了）。
-        #   判法没变：**恰好**是今天那份文档的格数（少一格、多一格都红），下面那两条正控（脚本入口与
-        #   控制台）读的都是同一个数。
         for label, facts in (("script entry", self.readings(self.entry)),
                              ("console", self.readings(self.console))):
             self.assertEqual(facts["state_keys"], 26,
@@ -386,7 +331,6 @@ class TheOldFaceIsGoneTest(unittest.TestCase):
                          "the old 'session' verb is still answered: %s" % (session_verb.stderr,))
         self.assertEqual(shot_verb.returncode, 3,
                          "the old 'shot' verb is still answered: %s" % (shot_verb.stderr,))
-        # 正控：剩下的两条动词还在（list 不发请求、op/py 从动词表里报出来）。
         self.assertEqual(listing.returncode, 0, listing.stderr)
         self.assertIn("op", usage.stdout)
         self.assertIn("py", usage.stdout)

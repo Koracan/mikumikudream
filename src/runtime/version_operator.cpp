@@ -3,9 +3,8 @@
 #include <cstdio>
 #include <string>
 
-#include <btBulletDynamicsCommon.h>  // 提供 BT_BULLET_VERSION，并给 btBoxShape 等声明
+#include <btBulletDynamicsCommon.h>
 
-// 编进来的必须是 vendored 的 Bullet 2.76：物理真值全靠它的行为。
 static_assert(BT_BULLET_VERSION == 276, "MikuMikuDream only supports the vendored Bullet 2.76");
 
 #ifndef MMDM_VERSION
@@ -31,16 +30,15 @@ std::string compiler_text() {
 #endif
 }
 
-}  // namespace
+}
 
 Operator make_version_operator() {
-    Operator op{"version", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+    Operator op{"version", {kWayExecute, false, false,
                             OperatorVisibility::Visible}};
     op.summary = "print the tool version, the compiler it was built with, and the physics engine version";
     op.params = {};
     op.execute = [](const Params&) -> OperatorResult {
         OperatorResult r;
-        // 真的从 bullet276 里取一个符号：证明是链接进来的 2.76，而不是只有头文件。
         btBoxShape probe(btVector3(0.5f, 0.5f, 0.5f));
         btVector3 inertia(0.0f, 0.0f, 0.0f);
         probe.calculateLocalInertia(1.0f, inertia);
@@ -54,4 +52,4 @@ Operator make_version_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

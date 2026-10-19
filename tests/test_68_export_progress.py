@@ -1,22 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
-"""导出那条长活：真的进度、不冻结的界面，以及**这一次导出可以取消**。
-
-进度是旁听来的（跟着真帧数走）；取消在**进度边界**上生效 —— 这一次导出当场停住，盘上不留半个产物
-（目标位置原有的那个文件一个字节都不动）、会话里不留半个撤销点，而同一个会话里取消之后再导出一次
-得到的产物与**从不取消**时逐字节相同。三条判据函数（assert_cancel_is_written / cancel_verdict /
-assert_frame_progress）与两条反证共用：
-
-* 「把取消退回不提供」（导出跑到底、产物装盘 —— 翻转之前那个世界）必须红；
-* 「只是不写文件、活照跑完」（结论里根本不说在飞的算子那一次被丢掉）必须红 —— 换锚之后这一条判的是
-  **算子那一次的结果有没有真的被丢掉**，不再是「进度停在第几帧」（取消落在收尾那一段时，那一段一帧
-  都不报，帧读数本来就等于总数）。
-
-取消是**驱动的**：$MMDM_EXPORT_CANCEL_AFTER 让这一串 op 跑到第 5 条进度事件时按一下窗口里那个取消
-控件（走控件自己的 clicked，与用户按下它一模一样）。一串 op 一次窗口调用跑完（本模块的冷启预算
-要的就是这个形状）。
-"""
 import os
 import re
 import shutil
@@ -68,32 +51,23 @@ PROGRESS = re.compile(
     r"session_callback_errors=(?P<session_callback_errors>-?\d+) "
     r"session_callback_error='(?P<session_callback_error>.*)'$")
 
-# 控件那一格随语言变（目录里一行一种语言），而探针读回来的正是那一格：语言在这里点名，
-# 期望值从 i18n/catalog.tsv 这一份被声明的资产里取 —— 判据不许跟着跑它那台机器的区域走，
-# 也不许手抄一句中文、只因为这台机器的区域恰好是中文才匹配。
+# 控件文案随语言变：语言在这里点名，期望值只从 i18n/catalog.tsv 取，不跟机器区域走
 UI_LANGUAGE = "zh"
-# 取消那三处翻面后要读的东西（全部从目录那一份被声明的资产里读，不手抄；控件文案随语言变）。
-CANCEL_KEY = "export.progress.cancel"        # 进度条那一格里的尾注（界面）
-CANCEL_BUTTON_KEY = "export.cancel"          # 进度旁边那个取消控件自己那句
+CANCEL_KEY = "export.progress.cancel"
+CANCEL_BUTTON_KEY = "export.cancel"
 CANCEL_BUTTON_TIP_KEY = "export.cancel_tooltip"
-CANCEL_OUTCOME = "this export CAN BE CANCELLED"   # 接口文本：没取消的那一跑的结论
-CANCEL_RUN_OUTCOME = "CANCELLED "                 # 取消那一跑的结论（点名停在哪条边界上：帧 或 收尾那一段）
+CANCEL_OUTCOME = "this export CAN BE CANCELLED"
+CANCEL_RUN_OUTCOME = "CANCELLED "
 NOTHING_INSTALLED_OUTCOME = "NOTHING WAS INSTALLED"
-#: 结论里点名「**在飞的算子那一次被丢掉**」那一句：换锚之后判据的锚就是它（导出侧今天就知道这件事）。
 DISCARDED_OUTCOME = "operator call that was already in flight is discarded"
-#: 取消落在**帧那一趟**里时结论的形状（"at frame N of M"）。
 CANCELLED_AT_FRAME = re.compile(r"CANCELLED at frame (?P<frame>\d+) of (?P<total>\d+)")
-#: 取消落在**收尾那一段**时结论的形状：点名阶段与它在那一趟走到了哪里（帧读数只是"已经烘到哪儿"）。
 CANCELLED_AT_STAGE = re.compile(
     r"CANCELLED after frame (?P<frame>\d+) of (?P<total>\d+) \(the frame bake was complete\), "
     r"inside the '(?P<stage>[^']*)' stage at step (?P<step>\d+)/(?P<steps>\d+)")
-CANCEL_ENV = "MMDM_EXPORT_CANCEL_AFTER"      # 驱动：第 n 条进度事件之后按一下那个控件（只按一次）
+CANCEL_ENV = "MMDM_EXPORT_CANCEL_AFTER"
 CANCEL_AT = 5
-#: 收尾那一段（finalize）在进度里的位置：真资产 0..7191 ⇒ 帧事件恰好 7192 条（每帧一条），之后才是那一条
-#: 阶段事件 ⇒ 在第 7193 条之后按取消，落地就在收尾那一段里。判据自己核对"真的落在那里"（没落进去就红
-#: 并点名），所以这个数不是猜的：它只是把取消按在那一段刚报出自己的那一刻。
+# 真资产 0..7191 ⇒ 帧事件恰好 7192 条，之后才是收尾那一条阶段事件
 TAIL_CANCEL_AFTER = 7193
-#: 取消那一族共用的那一次窗口调用里，各条 op 的下标（判据读的是这一串的逐 op 读数）。
 NO_SESSION_STEP = 0
 NO_MOTION_STEP = 2
 MISSING_DIR_STEP = 7
@@ -118,7 +92,6 @@ def catalog_text(key, language=UI_LANGUAGE):
 
 
 def work(name):
-    # 交给 exe 的 op 文本按第一个 ':' 切分：路径不许带盘符（会被当成 op 名）。
     path = os.path.join(TMP, name.replace("/", os.sep))
     parent = os.path.dirname(path)
     if parent:
@@ -165,16 +138,6 @@ def fixture_cli_sha():
 
 
 def assert_responsive(test, proc, note=""):
-    """事件循环在**烘的过程中**真的转了 —— 判在 tick 与进度事件的**铺开**上，不判这一跑多长。
-
-    从前的下限是"这一跑必须够长"（op_ms >= 4000）。那是**这台机器这一刻多快**的代理，不是产品的事：
-    同一份资产、同一批字节、同一台机器上，op_ms 量到 3638 / 5247 / 6333 / 8601 ms 四次（产物 sha256
-    四次相同）—— 那个下限整个落在噪声里，绿与红之间隔着的是一次风扇转速。换成同一件事在产品里的
-    形状：进度是**铺在**这一段上来的（第一条在前半段就来了，之后一直报到后半晌），而不是最后一次性
-    倒出来 —— 窗口真被冻住时 tick 与进度都只会在结尾出现。两条都是"有 / 没有"的判，与机器快慢无关。
-
-    ticks 只可能来自探针自己的 QTimer（被测实现碰不到它）⇒ 这是证据，不是自报。
-    """
     prog = progress_of(proc)
     test.assertIsNotNone(prog, "no [PROGRESS] line:\n%s\n%s" % (note, text_of(proc)[-4000:]))
     ticks = int(prog["ticks"])
@@ -265,14 +228,8 @@ def assert_progress_closed(test, proc, index=None, note=""):
     return prog
 
 
-# ================================ 取消那一族的判据 ================================
 
 def assert_cancel_is_written(test, step, prog, note=""):
-    """「NO CANCEL」翻面之后的那两处：结论那一行 + 界面那一格（目录里那一列）。
-
-    控件文案从 i18n/catalog.tsv 这一份被声明的资产里取 —— 判据不许手抄一句中文，只因为这台机器的
-    区域恰好是中文才匹配（同一份读法 test_82 也用）。
-    """
     test.assertIn(CANCEL_OUTCOME, step["message"],
                   "the outcome does not state that this export can be cancelled: %s\n%s" % (step["raw"], note))
     during = prog["widget_during_text"] if prog["widget_seen"] == "1" else prog["widget_text"]
@@ -282,12 +239,10 @@ def assert_cancel_is_written(test, step, prog, note=""):
 
 
 def i18n_panels(proc, tag="window i18n after-ops"):
-    """探针那条 [I18N] 行里 panels= 的那几个**活控件**读数（test_82 那份解析器的第二次用法）。"""
     return i18n_blocks(proc)[tag]["panels"]
 
 
 def assert_the_cancel_control_is_the_catalog_row(test, proc, note=""):
-    """界面那一处：进度旁边那个控件真的在树上、印的是目录里那一列，而且导出完了不许留着亮。"""
     panels = i18n_panels(proc)
     test.assertEqual(catalog_text(CANCEL_BUTTON_KEY), panels.get("progress_cancel", "?"),
                      "the cancel control does not carry the catalog row %s (the interface copy has to come from the catalog): %r\n%s"
@@ -301,7 +256,6 @@ def assert_the_cancel_control_is_the_catalog_row(test, proc, note=""):
 
 
 def part_files(target):
-    """目标旁边有没有半成品：.part 的名字带唯一后缀，所以按目录列举判，不按算出来的名字判。"""
     parent = os.path.dirname(absolute(target))
     if not os.path.isdir(parent):
         return []
@@ -313,12 +267,6 @@ _CANCEL_RUN = {}
 
 
 def cancel_window_run():
-    """取消那一族共用的**一次**窗口调用 （一次窗口调用跑一串 op：冷启预算要的就是这个形状）。
-
-    这一串里同时有：三条具名拒绝（无会话 / 无动作 / 目标目录不存在）、取消那一跑、以及同一个会话里
-    取消之后再导出一次。下标见 NO_SESSION_STEP / NO_MOTION_STEP / MISSING_DIR_STEP / CANCELLED_STEP /
-    AFTER_CANCEL_STEP；取消那一跑的目标是**取消之前就存在**的那个文件（判「盘上原有的一字节没动」）。
-    """
     if "run" in _CANCEL_RUN:
         return _CANCEL_RUN["run"]
     paths = {
@@ -332,8 +280,6 @@ def cancel_window_run():
     os.makedirs(os.path.dirname(absolute(paths["kept"])), exist_ok=True)
     with open(absolute(paths["kept"]), "wb") as handle:
         handle.write(SENTINEL_BYTES)
-    #   取消之前那一刻的字节 ：它必须取在**这一跑之前**。取在跑完之后的话，「原有的文件一个字节没动」
-    #   这条判据是一句空话（导出真的装盘了，取到的也是装盘之后的那份）。
     kept_sha = sha256_of(paths["kept"])
     proc = run_probe(
         "export-baked-vmd:" + paths["no_session"],
@@ -352,7 +298,6 @@ def cancel_window_run():
 
 
 def cancel_where(message):
-    """结论把取消落在**哪条边界**上点名了没有：帧那一趟 ⇒ ("frame", 帧号)，收尾那一段 ⇒ ("stage", 阶段名)。"""
     stage = CANCELLED_AT_STAGE.search(message)
     if stage:
         return "stage", stage.group("stage"), stage
@@ -363,7 +308,6 @@ def cancel_where(message):
 
 
 def cancel_reading(proc, index, target, before_state):
-    """把**一次导出**收成一份读数：正控与两条反证喂的是同一个判据函数，读数形状因此只有这一份。"""
     step = step_of(proc, index)
     where, named, match = cancel_where(step["message"])
     return {
@@ -380,8 +324,8 @@ def cancel_reading(proc, index, target, before_state):
         "target_exists": os.path.isfile(absolute(target)),
         "target_sha": sha256_of(target) if os.path.isfile(absolute(target)) else "",
         "strays": part_files(target),
-        "where": where,          # "frame" / "stage" / "" —— 结论点名的是哪条边界
-        "named": named,          # 帧号 或 阶段名
+        "where": where,
+        "named": named,
         "frame": int(match.group("frame")) if match else None,
         "total": int(match.group("total")) if match else None,
         "stage": match.group("stage") if where == "stage" else None,
@@ -391,16 +335,6 @@ def cancel_reading(proc, index, target, before_state):
 
 
 def cancel_verdict(reading, target_sha_before, target_existed):
-    """取消是真的 三条一起成立：这一次导出没成、**算子那一次的结果真的被丢掉了**、盘上什么都没留。
-
-    换锚（原来中间那一条判的是「进度停在第几帧」，判词写着"跑到底就是假取消"）：取消落在**收尾那一段**
-    （finalize：派生曲线 → 编码 → 写 → 改名）时那一段一帧都不报 ⇒ 帧读数本来就等于总数，于是那条老判词
-    会把一次真的取消判成假的。现在判的是**算子那一次的结果有没有真的被丢掉** —— 导出侧今天就知道这件事：
-    目标路径上没有这一次导出的产物（装盘只有成功那一支里那一次改名会做），结论里也点名了在飞的算子那一次
-    被丢掉、它的产物被扔了。
-
-    同一个函数判正控与两条反证 —— 假取消的两种形状各自红在自己的那一条上，红里点名期望什么、拿到什么。
-    """
     problems = []
     prog = reading["progress"]
     if prog is None:
@@ -422,9 +356,6 @@ def cancel_verdict(reading, target_sha_before, target_existed):
                         % (NOTHING_INSTALLED_OUTCOME, reading["message"][:300]))
     if not frames:
         problems.append("not one progress event reached the front end: the cancel did not land on a boundary")
-    #   换锚 ：判的不是「进度停在第几帧」（取消落在收尾那一段时帧读数本来就等于总数），而是**算子那一次
-    #   的结果有没有真的被丢掉**：这一次导出没有把任何东西装到目标路径上（目标路径原有的文件一个字节没动，
-    #   或者那个文件根本没被建出来），旁边没有半个产物，而结论点名了在飞的算子那一次被丢掉。
     landed = reading["target_exists"] and (not target_existed or reading["target_sha"] != target_sha_before)
     discarded = (not landed) and not reading["strays"] and DISCARDED_OUTCOME in reading["message"]
     if not discarded:
@@ -438,8 +369,6 @@ def cancel_verdict(reading, target_sha_before, target_existed):
         problems.append("the outcome does not say where the cancel landed (neither the frame of the frame bake nor the"
                         " stage of the segment it landed in is named): %s" % reading["message"][:300])
     elif reading["where"] == "stage":
-        # 收尾那一段从「帧烘完」之后才开始：结论既然点名它，帧读数就必须真的走到头，而点名的那个阶段必须是
-        # 前端真的收到的最后一条阶段事件（阶段名不是自由文本）。
         if frame_last != frame_total:
             problems.append("the outcome says the cancel landed inside the %r stage, but the frame bake had only reached"
                             " frame %d of %d: that segment starts after the frame bake"
@@ -465,9 +394,6 @@ def cancel_verdict(reading, target_sha_before, target_existed):
         problems.append("the undo stack moved (depth %s->%s cursor %s->%s): a cancelled export must not leave a half undo point"
                         % (reading["before"].get("undo_depth"), reading["state"].get("undo_depth"),
                            reading["before"].get("undo_cursor"), reading["state"].get("undo_cursor")))
-    #   一次导出恰好写**一行**账（进度那一格不是一条命令，它一行都不该多出来）。那一行落在哪一列
-    #   看这一次导出真的做了什么：写成了（ok=1）就进**会话账**（导出真的动了会话手上的那份东西）；
-    #   被取消的那一次**什么都没落进会话**（产物没装上、撤销栈没动）⇒ 它那一行进**前端记录**。
     if reading["accounting_lines"] != 1:
         problems.append("this op wrote %d accounting line(s) altogether (expected exactly 1)"
                         % reading["accounting_lines"])
@@ -481,8 +407,6 @@ def cancel_verdict(reading, target_sha_before, target_existed):
 
 
 def with_message(reading, message):
-    """同一份读数、换一句结论：从新结论里重新解析「落在哪条边界上」（反证要的就是这个 ——
-    只换 message 而让 where/named/stage 停在上一次的解析结果上，反证就成了空转）。"""
     where, named, match = cancel_where(message)
     fake = dict(reading)
     fake["message"] = message
@@ -497,12 +421,6 @@ def with_message(reading, message):
 
 
 def tail_cancel_verdict(reading):
-    """取消落在**收尾那一段**时，结论有没有把那一段点名 ：要点名**阶段 + 它走到了哪一步**。
-
-    与 cancel_verdict 分开，因为两条判的是两件事：那一条判"算子那一次的结果有没有真的被丢掉"（取消成不
-    成立），这一条判"收尾那一段有没有被点名"。换锚之前那句话正是在这里变成假话的：那一段一帧都不报 ⇒
-    帧读数本来就等于总数（N of N），照旧写 "at frame N of N" 看上去就是"跑到了最后一帧"。
-    """
     problems = []
     if reading["where"] != "stage":
         problems.append("the outcome does not name the finalize segment the cancel landed in (it names the boundary"
@@ -588,7 +506,6 @@ class ProgressIsRealTest(unittest.TestCase):
         self.assertEqual(on_sha, self.cli_sha,
                          "both of the on/off pair differ from the CLI product:\n  GUI %s\n  CLI %s"
                          % (on_sha, self.cli_sha))
-        # 关必须是真的关，否则上面的字节比较是空转（事件 0 条、控件 0 次写入、回调没装）。
         off = progress_of(self.proc_off)
         self.assertEqual(int(off["events"]), 0, "after the progress was turned off the probe still received progress events: %s" % off)
         self.assertEqual(off["feedback_wired"], "0", "after the progress was turned off the callback is still installed: %s" % off)
@@ -599,7 +516,6 @@ class ProgressIsRealTest(unittest.TestCase):
               % (on_sha[:16], off_sha[:16], self.cli_sha[:16]))
 
     def test_the_cancel_decision_is_written_on_the_interface_and_in_the_outcome(self):
-        """翻转的那两处：结论那一行、以及**进度那一格**（界面）—— 都从目录那一列读，不手抄。"""
         step = step_of(self.proc)
         assert_cancel_is_written(self, step, progress_of(self.proc), note=self.note)
         assert_the_cancel_control_is_the_catalog_row(self, self.proc, note=self.note)
@@ -631,11 +547,6 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
         self.assertGreater(int(step["state_fields"]["end"]), 7000, step["raw"])
 
     def test_the_event_loop_really_turned_during_the_long_bake(self):
-        #   【2026-10-18 重锚】从前这里是"这一跑必须够长"（op_ms >= 4000，而更早是 30000）—— 一个
-        #   跟着实测反复往下挪的下限。全量档在同一台机器、同一批字节上量到 3638 / 5247 / 6333 / 8601 ms，
-        #   那个下限整个落在噪声里：它判的是这台机器这一刻多快，不是"窗口在烘的时候有没有转过"。
-        #   现在判的是产品里的那个形状（见 assert_responsive）：进度**铺在**这一段上，不是最后倒出来。
-        #   烘多长仍然印在读数里（`[T68] responsiveness:` 那一行），只是它不再是判据。
         assert_responsive(self, self.proc,
                           note="the real asset 0..7191 frames (profile none / physics off)")
 
@@ -668,11 +579,6 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
 
 
 class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
-    """三条拒绝路径：拒绝发生在建立产物**之前**，所以那三条的进度读数必须是零。
-
-    它们与取消那一族共用**同一次**窗口调用（见 cancel_window_run 的下标；冷启预算要的是「一次窗口调用
-    跑一串 op」）：三条都排在第一条真会报进度的导出之前，所以「控件一个字节都没写」这条读数是干净的。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -684,8 +590,6 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
 
     def test_without_a_session_is_refused_and_the_progress_never_moved(self):
         step = step_of(self.proc, NO_SESSION_STEP)
-        #   导出那条 op 走的是 export_baked_vmd 那一条算子 ⇒ "没有会话"是这一族**同一句**
-        #   （operators/registry.cpp 的 missing_context_reason）。判据不抄整句：谁在拒、缺的是哪一样。
         self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
         self.assertIn("carries no scene", step["message"], step["raw"])
         self.assertIn("no session to act on", step["message"], step["raw"])
@@ -730,12 +634,6 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
 
 
 class CancelStopsTheExportTest(unittest.TestCase):
-    """头号判据 导出期间按下取消：这一次导出在**进度边界**上停住，盘上不留半个产物、会话里不留半个撤销点。
-
-    读数来自**一次**窗口调用（cancel_window_run）：这一串里既有三条具名拒绝，也有取消那一跑，还有同一个
-    会话里取消之后再导出一次。取消是**驱动的**（$MMDM_EXPORT_CANCEL_AFTER）：跑到第 5 条进度事件时
-    按一下窗口里那个取消控件 —— 走的是控件自己的 clicked，与用户按下它一模一样。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -764,9 +662,6 @@ class CancelStopsTheExportTest(unittest.TestCase):
         self.assertGreaterEqual(int(prog["frames"]), CANCEL_AT,
                                 "the cancel was pressed after %d progress events but only %s were delivered: %s"
                                 % (CANCEL_AT, prog["frames"], prog))
-        # 这一跑是**驱动**的：取消在第 CANCEL_AT 条进度事件之后按下，而整段有 frame_total 条事件 ——
-        # 两者都不是"跑到底"。（判"结果有没有被丢掉"的是 cancel_verdict，不是这一条：收尾那一段不报帧，
-        # 取消落在那里时帧读数本来就等于总数，所以"帧数没走完"不能当成取消成立的判据。）
         self.assertLess(int(prog["frames"]), int(prog["frame_total"]),
                         "the cancel was pressed after event %d of a %s-event run, yet every frame was delivered"
                         " (%s of %s): the cancel changed nothing until the very end: %s"
@@ -826,16 +721,6 @@ class CancelStopsTheExportTest(unittest.TestCase):
 
 
 class CancelLandsInTheTailSegmentTest(unittest.TestCase):
-    """换锚的那一半 ：取消落在**收尾那一段**（finalize）时，结论点名阶段与那一趟走到了哪里。
-
-    真资产 0..7191：帧事件 7192 条（每帧一条），之后才是那一条阶段事件 ⇒ 在第 7193 条进度事件之后按
-    取消控件，按下去的那一刻那一段已经在报自己了。这一段一帧都不报，所以帧读数**本来就等于总数**：
-    结论要是照旧写 "at frame 7192 of 7192"，看上去就是"跑到了最后一帧"—— 那正是这次换锚要消灭的话。
-
-    取消落得进去的算术：这一段要编码 + 写盘 83 MB（秒级），而会话每 kExportPumpMillis(5) ms 查一次
-    旗标 ⇒ 它落在收尾里的余量是几百倍。万一没落进去（例如换了一份帧数不同的动作），下面第一条判据会
-    **响亮地点名**"结论没点名阶段"，不会静默滑过 —— 它红的时候先看 TAIL_CANCEL_AFTER 那个数。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -860,7 +745,6 @@ class CancelLandsInTheTailSegmentTest(unittest.TestCase):
                  self.reading["stage_steps"], self.reading["frame"], self.reading["total"]))
 
     def test_the_cancel_in_the_tail_is_a_real_cancel(self):
-        """同一个读数再过一遍"结果有没有真的被丢掉"：装盘不成立、没留半个产物、结论点名在飞的那一次被丢掉。"""
         prog = self.reading["progress"]
         self.assertIsNotNone(prog, step_of(self.proc)["raw"])
         self.assertEqual(prog["stage"], "finalize",
@@ -879,11 +763,6 @@ class CancelLandsInTheTailSegmentTest(unittest.TestCase):
                  prog["stage_step"], prog["stage_steps"]))
 
     def test_a_conclusion_that_falls_back_to_the_frame_number_goes_red(self):
-        """反证：把结论换成换锚之前的形状（"CANCELLED at frame 7192 of 7192"）⇒ 这一条判据必须红。
-
-        顺带把它与那条"结果有没有被丢掉"分开：老形状照样说清"什么都没装盘"，所以它在**那**条判据下仍然
-        是绿的 —— 两条判的是两件事，谁也不能替谁。
-        """
         reading = self.reading
         old = reading["message"].replace(
             "CANCELLED after frame %d of %d (the frame bake was complete), inside the '%s' stage at step %d/%d"
@@ -905,14 +784,6 @@ class CancelLandsInTheTailSegmentTest(unittest.TestCase):
 
 
 class TheCriterionGoesRedForFakeCancelsTest(unittest.TestCase):
-    """反证（在**读数**上做，不动工作树、不动产品的字节）：同一批判据函数喂两种假取消，必须红。
-
-    ① 「把取消退回不提供」：喂那一串里**没被取消**的那一跑（op 9：导出跑到底、产物真的装盘了）。
-       这一份读数是**真的**，不是造的 —— 它就是这个翻转之前的世界。
-    ② 「只是不写文件、活照跑完」：取取消那一跑的读数，只把结论里「在飞的算子那一次被丢掉」那句换成
-       那种实现会打印的话（活跑完了，结果不是被扔掉的，只是没装盘）—— 盘上一样没留东西，所以它红在
-       **算子那一次的结果有没有真的被丢掉**这一条上，而不是红在"进度停在第几帧"上。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -929,8 +800,6 @@ class TheCriterionGoesRedForFakeCancelsTest(unittest.TestCase):
         print("[T68] counter-proof 1 (the cancel is not offered at all): %s" % verdict["why"])
 
     def test_a_cancel_whose_result_is_never_discarded_goes_red(self):
-        """换锚后的反证：盘上一样没留东西，只有结论不再说「在飞的算子那一次被丢掉」——
-        「取消只压住装盘、活照跑完」那种实现打印出来的就是这一份读数。"""
         reading = cancel_reading(self.proc, CANCELLED_STEP, self.paths["kept"],
                                  step_of(self.proc, CANCELLED_STEP - 1)["state_fields"])
         control = cancel_verdict(reading, self.kept_sha, True)
@@ -952,12 +821,9 @@ class TheCriterionGoesRedForFakeCancelsTest(unittest.TestCase):
         print("[T68] counter-proof 2 (the bake is not thrown away, the work runs to completion): %s" % verdict["why"])
 
 
-# ============================ 反证：同一组判据喂上动过手脚的读数 ============================
 
 
 def progress_line(**overrides):
-    """一条 `[PROGRESS]` 行（字段一个不少）。默认那份是**健康**的：一段 5000 ms 的烘，进度从
-    100 ms 铺到 4600 ms。反证只换它要拆的那几格。"""
     fields = {
         "index": 1, "ticks": 4500, "op_ms": 5000, "events": 40, "frames": 40,
         "frame_first": 1, "frame_last": 40, "frame_total": 40, "per_frame": 1, "monotone": 1,
@@ -997,7 +863,6 @@ def progress_line(**overrides):
 
 
 class DoctoredReading(object):
-    """一份**只有**那条 `[PROGRESS]` 行的读数：这一族判据（`assert_responsive`）只看它。"""
 
     def __init__(self, line):
         self.stdout = line + "\n"
@@ -1005,10 +870,6 @@ class DoctoredReading(object):
 
 
 class TheResponsivenessCriterionCanGoRedTest(unittest.TestCase):
-    """把 `assert_responsive` 喂上动过手脚的读数：每只手拆掉一件事，它必须红并**点名**那件事。
-
-    这一族不起窗口（不起进程、不烘任何东西）：它判的是那条判据函数自己还判不判得动。
-    """
 
     def why_red(self, text):
         with self.assertRaises(AssertionError) as caught:
@@ -1016,7 +877,6 @@ class TheResponsivenessCriterionCanGoRedTest(unittest.TestCase):
         return str(caught.exception)
 
     def test_the_healthy_reading_is_green_first(self):
-        #   控制组：先证明这条判据不是"见谁都红"，否则下面五条什么都不判。
         assert_responsive(self, DoctoredReading(progress_line()), note="the control reading")
 
     def test_progress_dumped_at_the_end_goes_red_and_names_that(self):

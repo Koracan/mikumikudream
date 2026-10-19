@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""算子自己声明的那三件事（poll / 可见性 / 写编辑数据）与「执行路径是一次调用的参数」。
-
-判的是行为与集合，不是措辞：
-
-* 一个算子能在执行前被问「在这个上下文里能跑吗」；答否时给一行具名理由，**且不执行**
-  （退出码 2，磁盘上不留任何产物 —— 连半个文件都没有）。
-* 缺窗口 / 缺会话 / 缺约束图三种情形各有自己的理由，且三种都能被**同一个**前端 API 问到。
-* execute 与 invoke 是同一次调用的参数，默认 execute；两条路产出的编辑仍然逐位相同。
-* 交互上下文能复制成一份可变副本、改一个字段当这一次调用用，原上下文不受影响；副本**绕不过** poll。
-* 同一句拒绝只有一处实现（句子的原文从跑着的二进制里读回来，不在这个文件里抄一遍）。
-"""
 import os
 import shutil
 import subprocess
@@ -37,10 +26,8 @@ WORK = os.path.join(TMP, "unit")
 UNIT_HINT = ("build first (or set MMDM_BUILD): the target is motion_edit_invoke_identity_test, "
              "declared in src/operators/CMakeLists.txt")
 
-#: 该单测二进制的总检查数（与 tests/test_32_invoke_identity.py 里的那个数同源）。
 UNIT_CHECKS = 60
 
-#: 被判的三件事之所以必须可见的地方：单测二进制把它们一行一行打出来。
 DECL_PREFIX = "decl: "
 
 
@@ -59,13 +46,11 @@ def read(path):
 
 
 def locate(root, needle):
-    """这句拒绝写在哪些源文件里（相对路径）。"""
     return sorted(os.path.relpath(path, root).replace(os.sep, "/")
                   for path in source_files(root) if needle in read(path))
 
 
 def run_unit(name):
-    """跑单测二进制（它验的正是「真的交互入口」），返回它的输出与退出码。"""
     out_dir = os.path.join(WORK, name)
     shutil.rmtree(out_dir, ignore_errors=True)
     os.makedirs(out_dir, exist_ok=True)
@@ -76,7 +61,6 @@ def run_unit(name):
 
 
 def decl_lines(text):
-    """单测二进制打出来的那几行（不论过没过），每行剥掉 'decl: ' 前缀。"""
     out = []
     for line in text.splitlines():
         for tag in ("[ ok ] ", "[FAIL] "):
@@ -87,7 +71,6 @@ def decl_lines(text):
 
 
 def ran(text):
-    """其中**过了**的那几行。"""
     return [line[len("[ ok ] " + DECL_PREFIX):] for line in text.splitlines()
             if line.startswith("[ ok ] " + DECL_PREFIX)]
 
@@ -100,7 +83,6 @@ def reason_after(lines, marker):
 
 
 def sentence_of(reason):
-    """把 '<算子名>: refusing: …' 里的那半句取出来：那是**源码里那一个字面量**。"""
     at = reason.find(": refusing: ")
     return reason[at + len(": refusing: "):] if at >= 0 else ""
 
@@ -131,7 +113,6 @@ def edit_call(entry, output_path):
 
 
 class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
-    """Python 前端：它不自己判断「这个算子在这儿能不能用」，问算子的上下文规则。"""
 
     def test_the_positive_control_writes_the_product(self):
         out = os.path.join(TMP, "control.vmd")
@@ -156,9 +137,7 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
                          "the refused call left a product behind (not even half a file is allowed): %s" % out)
         self.assertIn("refusing", text_of(proc),
                       "the refusal has to be one named reason, not one vague refusal:\n%s" % text_of(proc))
-        #   这一串参数里有 --model/--motion/--output，而交互那条路不收这三个名字 ⇒ **先**开口的是算子的
-        #   路的规则（"路的规则"排在"上下文的规则"之前，见 registry.h 那张冻结的顺序）。它点名的是那条
-        #   参数与它为什么没有位置 —— 那一句话比"缺窗口"多一层信息，所以这里判的是它。
+        # 这一串参数带 --model/--motion/--output，交互那条路不收它们 ⇒ 先开口的是路的规则（registry.h 冻结的顺序）。
         self.assertIn("not accepted by the interactive entry", text_of(proc),
                       "this refusal has to name the parameter that has no place here:\n%s" % text_of(proc))
 
@@ -186,8 +165,6 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
             key, sep, value = line.partition(" ")
             if sep:
                 fields.setdefault(key, []).append(value)
-        #   同一串参数（带 --model/--motion/--output）在交互那条路上先撞上**路的规则**：于是它落在
-        #   FlagScopeError 那一档（机读出口的 python_module.refusals 里那一个，承诺 exit_code 2）。
         self.assertEqual(fields.get("EXC", ["<missing>"])[0], "FlagScopeError",
                          "a parameter the interactive way does not take names the flag-scope refusal class:\n%s"
                          % text_of(proc))
@@ -203,8 +180,6 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
         self.assertFalse(os.path.exists(out), "a refused call must not leave a product behind")
 
     def test_the_missing_window_is_still_answered_when_no_way_rule_speaks_first(self):
-        #   另一面：不带那三个名字时，交互那条路上没有路的规则可说 ⇒ 前端问的是算子自己的上下文规则，
-        #   答否的是"缺一个窗口"。与上面两条一起，"先问谁"这件事才真的是那个冻结的顺序。
         script = write_script("no_window_only.py", (
             "import mmdm\n"
             "try:\n"
@@ -231,7 +206,6 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
 
 
 class TheRegistryAsksAndRefuses(unittest.TestCase):
-    """注册表那一侧：三种缺上下文的具名理由、拒绝 = 什么都没做、执行路径参数、上下文副本。"""
 
     @classmethod
     def setUpClass(cls):
@@ -290,7 +264,6 @@ class TheRegistryAsksAndRefuses(unittest.TestCase):
 
 
 class OneSentencePerMissingThing(unittest.TestCase):
-    """同一句拒绝不许在前端各写一份：句子的原文从跑着的二进制里读回来，不在这个文件里抄一遍。"""
 
     @classmethod
     def setUpClass(cls):
@@ -315,7 +288,6 @@ class OneSentencePerMissingThing(unittest.TestCase):
         self.assertGreaterEqual(len(files), 150, "only %d source files were scanned" % len(files))
 
     def test_putting_a_second_copy_into_a_front_end_is_caught(self):
-        """反证：把那句拒绝复制进一个前端文件之后，这条判据必须点出它。"""
         stage = os.path.join(TMP, "src-copy")
         shutil.rmtree(stage, ignore_errors=True)
         shutil.copytree(os.path.join(ROOT, "src"), os.path.join(stage, "src"))

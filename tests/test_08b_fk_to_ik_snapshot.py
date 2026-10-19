@@ -92,7 +92,6 @@ def assert_identical_bytes(case, first_path, second_path, what):
                   % (what, at, a[at], b[at], len(a), len(b), sha256_file(first_path), sha256_file(second_path)))
 
 
-# VMD 的字节布局（同 src/io/vmd_file.cpp 的写侧与 src/io/vmd_reader.cpp 的重走原始字节那几段）
 VMD_BONE_STRIDE = 111
 
 

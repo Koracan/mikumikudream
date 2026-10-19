@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-#    票 05 起本模块**不起窗口进程**：它的每一次读数都是 gizmo_dump 那条读数（mmdm.exe 的算子面，住会话那个
-#   不链 Qt 的库），所以它不在 WINDOW_COLD_START_BUDGETS 里、也不在 WINDOW_HOST_REASONS 里（连那句声明一起删）。
 import json
 import math
 import os
@@ -45,7 +43,6 @@ DERIVED_MIKU = os.path.join(TMP, "derived-miku.ikgraph")
 
 
 def run_cli(*argv, env=None):
-    """一次命令行进程（票 05：这一族没有一条读数需要窗口了 —— gizmo_dump 是算子面）。"""
     if not os.path.isfile(CLI):
         raise unittest.SkipTest("the standalone producer %s is missing; build it with: mise run build" % CLI)
     base = dict(os.environ)

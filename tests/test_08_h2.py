@@ -301,8 +301,6 @@ class H2ExitCodePolicyTest(H2Case):
         self.assertIs(document["require_h2"], False)
 
     def test_a_bad_switch_value_is_rejected(self):
-        #   --require-h2 那一格在声明里是 switch：一段不是开关的文本由**参数表**具名拒绝
-        #   （rc=2：拒绝 = 什么都没做），不是跑到一半才发现。判的还是"写错要点名"。
         directory = self.fresh_dir()
         proc = run_mmdm("report", "--artifacts", os.path.join(directory, "manifest.json"), "--require-h2", "maybe")
         self.assertEqual(proc.returncode, 2)

@@ -1,18 +1,15 @@
 #include "session/phase_ledger.h"
 
-#include "io/json_writer.h"   // 读数的 JSON 形态（那一份拼 JSON 的实现）
+#include "io/json_writer.h"
 
 namespace mmdm {
 namespace gui {
 namespace {
 
-//   累加器**只**活在这里：外面拿不到这个结构，只能经下面那三处读 / 清 / 出 JSON。
 struct Accumulator {
     PhaseReading phase[kPhaseCount];
 };
 
-//   会话跑在窗口线程上，取这份读数的请求也由窗口线程答，所以这一段**没有锁**：它在结构上只被
-//   一条线程碰得到（计时点全在窗口线程的调用里）。加锁会把"读数"变成"同步"，而这里没有第二方。
 Accumulator &accumulator() {
     static Accumulator one;
     return one;
@@ -27,7 +24,7 @@ const char *const kPhaseNames[kPhaseCount] = {
 
 int index_of(Phase phase) { return static_cast<int>(phase); }
 
-}  // namespace
+}
 
 const char *phase_name(Phase phase) {
     const int index = index_of(phase);
@@ -68,5 +65,5 @@ PhaseTimer::~PhaseTimer() {
     reading.ms += ms;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

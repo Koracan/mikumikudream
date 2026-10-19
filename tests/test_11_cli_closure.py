@@ -14,8 +14,6 @@ if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
 import hashing  # noqa: E402
-#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
-#   具名抛出，于是下面那些「清单里没有某个名字」说到的只可能是产品。
 from api_json_support import operator_listing_text  # noqa: E402
 
 import tmp_root
@@ -195,7 +193,6 @@ class OperatorDualPathTest(unittest.TestCase):
     def test_the_three_operators_are_all_in_the_cli_registry(self):
         helped = run_mmdm("--help")
         self.assertEqual(helped.returncode, 0, helped.stdout + helped.stderr)
-        #   这一页先证明自己成形（唯一实现住在 tests/api_json_support.py）：短读在那一步具名抛出。
         listing = operator_listing_text(helped)
         for name in ("fk_to_ik", "ik_takeover", "collapse"):
             self.assertIn(name, listing, "the operator table of --help does not list %s" % name)
@@ -370,8 +367,7 @@ class ExampleScriptTest(unittest.TestCase):
                          "going through the entry task and running the script directly are not the same product")
 
     def test_the_entry_is_a_mise_file_task(self):
-        # 这条入口由 mise 发现并调用：shebang 与 #MISE 声明缺一不可 —— 少了 shebang，Windows 上
-        # mise 看不见这个文件；少了声明，mise tasks 里就没有它和它的说明。
+        # 这条入口由 mise 发现：少了 shebang，Windows 上 mise 看不见它；少了 #MISE 声明，mise tasks 里就没有它
         head = open(TASK, encoding="utf-8").read()
 
 

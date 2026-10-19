@@ -40,7 +40,6 @@ bool read_text_file(const std::string& path, std::string* out, std::string* err)
     return true;
 }
 
-// 它是 H2 只在稳态窗上判定的理由：帧 0 的绝对量在两侧不是同一种东西。
 const char* const kFrameZeroNote =
     "the absolute values of frame 0 are not comparable: our starting frame is the result of physics starting "
     "from that frame's pose at zero velocity and taking **N substeps inside that very frame** (the control "
@@ -61,7 +60,7 @@ H2Status not_executed(const std::string& path, const std::string& reason, const 
     return status;
 }
 
-}  // namespace
+}
 
 H2Status load_h2_status(const std::string& manifest_path, const std::string& h2_path_override) {
     std::string path = h2_path_override;
@@ -238,7 +237,6 @@ std::vector<std::string> h2_text_lines(const H2Status& status) {
                         "honest default and it is never rendered as pass");
         return lines;
     }
-    // 否则「报告里有没有出现未执行」就不能当作机器可判的信号（判据里没有数据的条数写成 "without data"）。
     std::string headline = "[OK] H2 " + status.verdict + ": " + std::to_string(status.passed) + " PASS / " +
                            std::to_string(status.failed) + " FAIL / " + std::to_string(status.not_executed_criteria) +
                            " criteria without data (of " + std::to_string(status.criteria_total) + ")";
@@ -282,4 +280,4 @@ std::vector<std::string> h2_text_lines(const H2Status& status) {
     return lines;
 }
 
-}  // namespace mmdm
+}

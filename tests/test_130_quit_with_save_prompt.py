@@ -1,51 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""退出前问一次保存，与那条内置脚本的第二个入口。
-
-判的是行为与集合，不判措辞：
-
-* **保存点那一格**（会话状态里那一格 dirty，探针的 state= 那一场上读得到）：装载之后不算脏、
-  存盘成功之后不算脏、改动之后算脏 —— 三条各判一次（依据是**编辑数据的版本号 vs 会话记下的存盘点**，
-  见这一票 Comments 里"选哪一条、为什么不选另外几条"那一段）。
-* **没有未保存的改动时一次都不问**：干净会话上退出（菜单那条与关窗那条各一次）**一个答复都不取** ——
-  队列**没装**（没人能答）那两次仍然是绿的，那是"没问"最硬的一条读数（问了就会变成具名拒绝）。
-* **有改动时问一次，三支各走到该走的地方**：save（跑那条脚本、写在答复给的那个路径上、窗口关）、
-  discard（一个字节都没写、窗口关）、cancel（窗口留下、会话一个字节没动）。
-* **保存支落到那条内置脚本上**：退出流程那一行报的落点名字 == 菜单里"保存工程"那一行的落点名
-  （同一个名字 = 同一条脚本、同一处实现）。这一事判的是**身份**不是措辞：两条读数各来自产品自己的
-  输出（[QUIT] 那一行与 [MENU] 那一行），判据读的是它们相等。
-* **那条脚本在探针下可被喂一个答复并判出它选了哪条路**：会话有落点时它一个路径答复都不取（存回原处），
-  没有落点时它才取一个（写在那条答复给的地方）—— 两次都由**取答复的序号**读出来（驱动方知道自己喂了
-  什么、按什么顺序喂）。
-* **问不出口的时候必须点名拒绝**：有未保存的改动 + **没装**答复队列 + 离屏（没有人能点）⇒ 那一下是
-  具名拒绝：窗口留下、一个答复都没取、会话一个字节没动，而那一跑**跑得完**（真开了一个模态 exec()
-  的话它永远不返回 —— "这一跑结束了"就是离屏下"没有模态"的那条读数）。
-* **模态那一支只在"有真窗口"为真时可达**（结构读数，一个窗口都不起）：问一句那条路的闸读的是那一处
-  has_a_real_window()，而"有没有真窗口"在 src/gui 里只有一处说出（比平台名那个判断只出现在它的定义里）。
-  真窗口下那一支真的会开一个模态（这是它存在的理由）；离屏下它走不到，所以判它的是**结构**：
-
-  反证（四条，各拆一处 —— 拆闸 / 把闸反过来 / 把模态建在闸前面 / 让那一处判断永远说有窗口，
-  外加一条：在别处再写一份平台判断）每一条都必须红并点名自己拆的那一处。
-
-反证（三条行为，各起一次窗口 —— 注入是进程启动时读一次的，所以每一支都要自己的那一台）：
-
-* $MMDM_QUIT_PROMPT=off：把"问一次"那一下摘掉（这一票之前的样子）⇒ 判"有改动 ⇒ 问一次"的那条必须红并点名 asked。
-* $MMDM_SESSION_DIRTY=off：把保存点算成"永远干净"（危险的那一头）⇒ 判"改动之后算脏"与"有改动 ⇒ 问一次"的两条必须红并点名那一格。
-* $MMDM_SESSION_DIRTY=on：把保存点算成"永远脏"⇒ 判"装载之后不算脏"的那条必须红并点名那一格。
-
-另外几条反证**不另起窗口**：把同一组判据函数喂上动过手脚的读数（把 branch 换成另一支、把 asked 折成 0、
-把 landed 换成另一条脚本），它们必须红并点名（见 QuitReadingCanGoRedTest）。
-"""
-# WINDOW-MODULE: 本模块起窗口进程（**八**次），所以它在 tests/window_ledger.py 的
-#   WINDOW_COLD_START_BUDGETS 里有一笔预算（那一笔里逐条写了这八次各买什么）：菜单那条路一次
-#   （干净不问 / 有改动问一次的 save、discard、cancel 三支 / 存回原处 / 保存点那一格的三次读数，
-#   全在**同一台**窗口上按顺序读 —— 每一条都要求是同一个会话上前后发生的事）、关窗那条路两次
-#   （取消与不保存各一次、干净时不问一次；"关窗真的把窗口关掉了吗"是**活控件读数**，所以每一条要
-#   自己的那一次关闭事件）、保存失败那一次（窗口留下）、问不出口那一次（离屏 + 没装队列：具名拒绝，
-#   而"这一跑跑得完"就是"没有模态"的读数）、三条行为反证各一次（注入是启动时读一次的，谁也搭不了
-#   谁的车）。结构那一条（模态那一支的可达性）一个窗口都不起。
-#   票 07 之后"保存支绕开那条脚本直接调会话保存"那条注入没有了：界面层够不到会话操作（那一条反证搬到
-#   了编译期，见 tests/test_148），所以这里少一台窗口。
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import os
 import re
 import sys
@@ -57,44 +12,35 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from test_59_window_wiring import (  # noqa: E402 —— 窗口探针那一族的唯一一份 harness
+from test_59_window_wiring import (  # noqa: E402
     menu_rows, run_probe, steps, text_of,
 )
 
-import hashing  # noqa: E402 —— 盘上那些字节的摘要只有一份实现
+import hashing  # noqa: E402
 
 import tmp_root  # noqa: E402
 
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
-#: 那个摆动模型上挨着支点的那根骨（编辑它一定是一次真的写回：一个姿态分量换成一个别的数）。
 PIVOT_BONE = 1
-#: 一次**真的改动**（写回那一步走的是编辑数据那条缝）。
 EDIT_OPS = ("select:%d" % PIVOT_BONE, "pose:pz:2")
-#: 菜单那一行（保存工程）与退出那一行的稳定名：两处报名都按它们读。
 SAVE_ROW = "mmdm_action_save_project"
 QUIT_ROW = "mmdm_action_quit"
 TMP = tmp_root.tmp_dir("t130-quit-with-save-prompt")
 
-#: 退出流程那一行（唯一一份格式在 src/gui/session_executor.cpp 的 QuitStep::report_line）。
 QUIT_LINE = re.compile(
     r"^\[QUIT\] quit dirty=(?P<dirty>[01]) asked=(?P<asked>[01]) branch=(?P<branch>\S+) "
     r"landed=(?P<landed>\S+) closes=(?P<closes>[01])$")
-#: 关窗那一路接上去的活控件读数（流程的判定 vs 控件真的关没关：两格一致才算接上）。
 CLOSE_LINE = re.compile(
     r"^\[CLOSE\] window close-event outcome_closes=(?P<outcome_closes>[01]) "
     r"window_visible=(?P<window_visible>[01])$")
-#: 取走一条答复那一下（注入队列的读者自己印出来的）：取了队列里第几个、取走的是什么。
 ANSWER_LINE = re.compile(
     r"^\[INFO\] (?P<label>[^:]+):(?P<what>.*) -> '(?P<answer>[^']*)' "
     r"\(answer (?P<index>\d+)/(?P<total>\d+) of \$MMDM_FILE_DIALOG_ANSWERS\)$")
-#: 那个文件对话框那一行（保存支要一个路径时留下的读数：路径从哪来、要的是哪一种）。
 DIALOG_LINE = re.compile(r"^\[DIALOG\] kind=(?P<kind>\S+) .* source=(?P<source>\S+) path=(?P<path>.*)$")
 STEP_LINE = re.compile(r"^\[STEP\] window op (?P<index>\d+) ")
 
-#: 没有未保存的改动时的那一支的名字（不是三个答案之一：那一支根本没有问过）。
 CLEAN = "clean"
-#: 驱动方喂进去的那三个答案（顺序 = 被取走的顺序）。它们同时是脚本与驱动方之间的机读值。
 SAVE, DISCARD, CANCEL = "save", "discard", "cancel"
 
 
@@ -111,7 +57,6 @@ def absolute(path):
 
 
 def sha256_of(path):
-    """盘上那些字节的摘要：**唯一**一份实现在 tools/hashing.py（判据不再抄一份裸的）。"""
     return hashing.sha256_file(absolute(path))
 
 
@@ -121,11 +66,6 @@ def fold(text, limit=1200):
 
 
 def notes_of(proc):
-    """探针印出来的每一个 op 与它**前面**那些行（[QUIT] / [CLOSE] / [INFO] / [DIALOG]）-> {op 序号: [行]}。
-
-    探针把一条 op 的报告行印在它自己那一行 [STEP] **之前**（同一次 printf 序列里），所以按出现顺序
-    归给下一条 [STEP] 就是"哪一行属于哪一条 op" —— 判据不必猜。
-    """
     out = {}
     pending = []
     for line in (proc.stdout or "").splitlines():
@@ -149,7 +89,6 @@ def one_of(pattern, lines):
 
 
 def quit_readings(proc):
-    """每一条退出读数（按 op 序号）-> {序号: 那几格}。"""
     out = {}
     for index, lines in notes_of(proc).items():
         found = one_of(QUIT_LINE, lines)
@@ -168,7 +107,6 @@ def close_readings(proc):
 
 
 def answers_taken(proc):
-    """按出现顺序：这几次取走答复的是哪几条 op、取走队列里第几条、取走的是什么。"""
     out = []
     found = notes_of(proc)
     for index in sorted(found):
@@ -182,7 +120,6 @@ def answers_taken(proc):
 
 
 def paths_asked(proc):
-    """按出现顺序：保存支问路径那几步留下的读数（哪一种对话框、路径从哪来）。"""
     out = []
     found = notes_of(proc)
     for index in sorted(found):
@@ -190,28 +127,21 @@ def paths_asked(proc):
             match = DIALOG_LINE.match(line)
             if match:
                 fields = match.groupdict()
-                fields["path"] = fields["path"].strip("'")   # 那一行里的路径是带引号的
+                fields["path"] = fields["path"].strip("'")
                 fields["op"] = index
                 out.append(fields)
     return out
 
 
 def state_of(proc, index):
-    """那一条 op 之后会话自己报的那一串（判据按名字读格子，不按位置）。"""
     for step in steps(proc):
         if int(step["index"]) == index:
             return step
     raise AssertionError("the probe printed no [STEP] line for op #%d:\n%s" % (index, fold(text_of(proc))))
 
 
-# ---------------------------------------------------------------- 判据（纯函数那一层）----
 
 def quit_problems(label, reading, state, want):
-    """一次退出该有的样子（**纯函数**：喂真读数必须绿，喂弄坏的读数必须红并点名）。
-
-    want 是**驱动方给的期望值**（喂进去的是哪一条答复、那一刻会话有没有未保存的改动，都是判据自己
-    定的）：{"dirty", "asked", "branch", "closes"} 四格。
-    """
     if reading is None:
         return ["%s: the quit flow left no [QUIT] reading at all - 'it asked once' cannot be read"
                 " (that is the shape this window had before this ticket)" % label]
@@ -235,9 +165,6 @@ def quit_problems(label, reading, state, want):
             extra = (" (there is nothing unsaved for that click: it must NOT be asked about - an answer taken"
                      " here shows up as one more answer index below)")
         problems.append("%s: %s reads %r, expected %r%s" % (label, what, reading[key], want[key], extra))
-    #   同一格的两个读者：流程读的那一格（这一条命令**开始之前**）与状态那一场（这一条命令**之后**，
-    #   [STEP] 那一行里 state= 就是它）。除了"那一支真的存了盘"以外两处必须一样；而存盘成功那一次，
-    #   "之后"必须是 0 —— 那正是"存盘成功之后不算脏"这一条在床上被读到的样子。
     wanted_after = want.get("after_dirty", want["dirty"])
     got_after = state.get("dirty") if state is not None else None
     if got_after is not None and got_after != wanted_after:
@@ -253,7 +180,6 @@ def quit_problems(label, reading, state, want):
 
 
 def save_point_problems(label, readings):
-    """保存点那三条（**纯函数**）：[(那一刻的名字, 读到的 dirty, 该是什么, 为什么)]。"""
     problems = []
     for what, got, want, why in readings:
         if got != want:
@@ -262,7 +188,6 @@ def save_point_problems(label, readings):
 
 
 def landed_problems(label, reading, save_target):
-    """保存支落到的名字 == 菜单里"保存工程"那一行的落点名（同一个名字 = 同一条脚本）。"""
     if reading is None:
         return ["%s: the quit flow left no [QUIT] reading, so the landing of its save branch cannot be read"
                 % label]
@@ -285,11 +210,6 @@ def landed_problems(label, reading, save_target):
 
 
 def question_plan_problems(label, taken, plan, total):
-    """取走答复的**计划**（**纯函数**）：哪几条 op 各取了哪几条、取走的顺序对不对。
-
-    plan = [(op 序号, 这一条 op 该取走的答复条数, 为什么)]；total = 这一次一共喂了几条。
-    干净的那几条退出必须**一条都不取**（次数 0）—— 那与"问了一次"是同一件事的两个读数。
-    """
     problems = []
     counts = {}
     for entry in taken:
@@ -304,9 +224,6 @@ def question_plan_problems(label, taken, plan, total):
             problems.append("%s: op #%d took %d answer(s) and this plan expects it to take none (did"
                             " something ask without anything being unsaved?)"
                             % (label, index, counts[index]))
-    #   取走的**序号集合**必须是队列的前 N 条（各一次）：谁多取一条、谁跳着取一条都露出来。
-    #   （序号出现的先后**不当判据**：产品里"那条脚本自己印的"与"流程附在结论上的"两处打印的先后
-    #   不等于取走的先后 —— 判据只读每一格自己的值。）
     indices = sorted(int(entry["index"]) for entry in taken)
     if indices != list(range(1, len(indices) + 1)):
         problems.append("%s: the answers taken are not the first %d of the queue (taken %r, %d were fed) -"
@@ -316,11 +233,6 @@ def question_plan_problems(label, taken, plan, total):
 
 
 def choice_problems(label, taken, quits, options=(SAVE, DISCARD, CANCEL)):
-    """问过的那些 op 各取走**恰好一条**三个答案之一，而且取走的那一条就是它报的那一支。
-
-    这一条把"它问了一次"与"它选了哪条路"扣在同一份读数上：只读 [QUIT] 那一行的话，一个把答复丢了、
-    自己编一支的坏法看不出来；只读答复的话，"它问了但没说它选了哪条路"看不出来。
-    """
     problems = []
     by_op = {}
     for entry in taken:
@@ -342,32 +254,27 @@ def choice_problems(label, taken, quits, options=(SAVE, DISCARD, CANCEL)):
     return problems
 
 
-#: 菜单那条路的那**一次**窗口调用。它是同一份读数，两个类共用
-#: （纯函数那一层那几条反证也读它）—— 同一个 argv 起两次窗口买不到新信息，
-#: 而且类的执行顺序（按类名）不该决定"哪一条判据能读到读数"。
+# 菜单那条路只起一次窗口、两个类共用：类的执行顺序不该决定谁能读到读数
 _MENU_PATH_RUN = {}
 
 
 def the_menu_path_run():
-    """-> {proc, blob, quits, taken, menu, saved, saved_sha256}。只起一次窗口。"""
     if _MENU_PATH_RUN:
         return _MENU_PATH_RUN
     saved = work("menu-path-saved.project.json")
-    #: 喂进去的五条答复（按被取走的顺序）：save 那一支的选择 + 它随后要的那个路径，
-    #: 然后 discard 与 cancel；最后一条喂给那一条收尾 op（谁多取一条一条，序号就露出来）。
     answers = (SAVE, saved, DISCARD, CANCEL, FIXTURE_MOTION)
     proc = run_probe(
             "open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-            "trigger:" + QUIT_ROW,   # 2 干净：一次都不问
-            *EDIT_OPS,               # 3 / 4 改动：从此算脏
-            "trigger:" + QUIT_ROW,   # 5 有改动：问一次 -> save（没有落点：脚本再要一个路径）
-            "trigger:" + QUIT_ROW,   # 6 刚存过：不问
-            "pose:pz:3",             # 7 再改一次
-            "trigger:" + QUIT_ROW,   # 8 discard
-            "trigger:" + QUIT_ROW,   # 9 cancel（窗口留下）
-            "trigger:" + SAVE_ROW,   # 10 菜单那一行：有落点，不问路径
-            "trigger:" + QUIT_ROW,   # 11 干净：不问
-            "open-motion:",          # 12 收尾：取走队列里最后那一条答复
+            "trigger:" + QUIT_ROW,
+            *EDIT_OPS,
+            "trigger:" + QUIT_ROW,
+            "trigger:" + QUIT_ROW,
+            "pose:pz:3",
+            "trigger:" + QUIT_ROW,
+            "trigger:" + QUIT_ROW,
+            "trigger:" + SAVE_ROW,
+            "trigger:" + QUIT_ROW,
+            "open-motion:",
             env={"MMDM_FILE_DIALOG_ANSWERS": ";".join(answers)})
     _MENU_PATH_RUN.update({
         "proc": proc,
@@ -383,12 +290,10 @@ def the_menu_path_run():
 
 
 class TheMenuPathTest(unittest.TestCase):
-    """菜单那条路：干净时不问、有改动时问一次、三支各走到该走的地方、保存支落在那条脚本上。"""
 
     @classmethod
     def setUpClass(cls):
-        #   注意：不许把它挂在 cls.run 上 —— TestCase.run 是 runner 自己调的那个方法，占掉它就是
-        #   "'dict' object is not callable"（一条与判据无关的崩）。
+        # 不许把夹具挂在 cls.run 上：TestCase.run 是 runner 自己调的方法，占掉它就会 dict object is not callable
         cls.reading = the_menu_path_run()
         cls.proc = cls.reading["proc"]
         cls.blob = cls.reading["blob"]
@@ -403,7 +308,6 @@ class TheMenuPathTest(unittest.TestCase):
         self.assertNotIn("[FAIL]", self.blob)
 
     def test_the_menu_row_names_the_entry_the_save_branch_lands_on(self):
-        #   两条读数都是产品自己的输出：菜单那一行说它落在谁身上、退出流程那一行报它真的落到了谁身上。
         self.assertIn(SAVE_ROW, self.menu, self.blob)
         target = self.menu[SAVE_ROW]["target"]
         self.assertTrue(target, self.menu[SAVE_ROW])
@@ -435,8 +339,6 @@ class TheMenuPathTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_answers_taken_are_exactly_the_planned_ones(self):
-        #   干净那几条一次都不取；有改动那三条各取一条（save 那一支多取一条 = 它要的那个路径）；
-        #   最后那一条收尾 op 取走队列里最后一条 —— 于是"谁多取了一条"在这个序号上露出来。
         plan = [(2, 0, "there is nothing unsaved: nothing may be asked about"),
                 (5, 2, "one question (the three branches) plus the one path the save branch asks for while"
                        " the session has no landing place yet"),
@@ -450,8 +352,6 @@ class TheMenuPathTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_save_script_asks_for_a_path_only_while_the_session_has_none(self):
-        #   那条脚本"选了哪条路"读的是**取答复的次序**与它留下的那一行 [DIALOG]：第一次存（还没有落点）
-        #   它是问了路径的；此后（退出那一支与菜单那一行）它一次都没问，写回的是原处。
         asked = [entry for entry in paths_asked(self.proc) if entry["kind"] == "save-project"]
         self.assertEqual([entry["op"] for entry in asked], [5],
                          "the save step asked for a path %d time(s) (%r); it has to ask on the first save"
@@ -461,14 +361,12 @@ class TheMenuPathTest(unittest.TestCase):
         self.assertEqual(asked[0]["source"], "queue", asked[0])
         self.assertEqual(asked[0]["path"], self.SAVED, asked[0])
         self.assertTrue(os.path.isfile(absolute(self.SAVED)), self.blob)
-        self.assertNotEqual(self.saved_sha256, "", self.blob)   # 那一份产物真的在盘上
+        self.assertNotEqual(self.saved_sha256, "", self.blob)
         for index in (5, 6, 10, 11):
             self.assertEqual(state_of(self.proc, index)["state_fields"]["project"], self.SAVED,
                              state_of(self.proc, index)["raw"])
 
     def test_the_discard_and_cancel_branches_touch_neither_the_file_nor_the_session(self):
-        #   discard：一个字节都没写（盘上还是 save 那一支写下的那一片字节）、会话照旧算脏；
-        #   cancel：会话照旧算脏，而且**没有再存一次**（文件还是同一份字节）。
         self.assertEqual(sha256_of(self.SAVED), self.saved_sha256, self.blob)
 
     def test_the_save_point_moves_where_it_should_and_nowhere_else(self):
@@ -491,7 +389,6 @@ class TheMenuPathTest(unittest.TestCase):
 
 
 class TheClosePathTest(unittest.TestCase):
-    """关窗那一路：同一条流程，只是最后那一步由 closeEvent 应用（活控件读数判它真的关了没有）。"""
 
     ANSWERS = (CANCEL, DISCARD)
 
@@ -499,9 +396,9 @@ class TheClosePathTest(unittest.TestCase):
     def setUpClass(cls):
         cls.proc = run_probe(
             "open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-            *EDIT_OPS,        # 2 / 3 改动：从此算脏
-            "close-window",   # 4 有改动：问一次 -> cancel（窗口留下）
-            "close-window",   # 5 还有改动：问一次 -> discard（窗口真的关掉）
+            *EDIT_OPS,
+            "close-window",
+            "close-window",
             env={"MMDM_FILE_DIALOG_ANSWERS": ";".join(cls.ANSWERS)})
         cls.blob = text_of(cls.proc)
         cls.quits = quit_readings(cls.proc)
@@ -543,10 +440,6 @@ class TheClosePathTest(unittest.TestCase):
 
 
 class TheCleanCloseIsNeverAskedAboutTest(unittest.TestCase):
-    """干净会话上关窗：**一个答复都不取** —— 队列根本没装，它照样是绿的。
-
-    这一条是"没问"最硬的那一个读数：只要它问了，那一次就是**具名拒绝**（没人能答），这一跑当场红。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -570,11 +463,6 @@ class TheCleanCloseIsNeverAskedAboutTest(unittest.TestCase):
 
 
 class TheSaveThatFailsKeepsTheWindowOpenTest(unittest.TestCase):
-    """保存那一支没成 ⇒ 窗口**留下**：一份没保存的改动不许被关掉（拒绝而不是猜）。
-
-    这一次是**期望中的红**：那一跑自己报具名拒绝（文件对话框那一层拒了那条答复 —— 它给的那个目录
-    不存在），所以进程码非零；判据读的是"窗口没有关、会话一个字节没动、没有半份产物"。
-    """
 
     MISSING_DIR = TMP + "/no-such-directory-anywhere"
     TARGET = MISSING_DIR + "/half.project.json"
@@ -606,7 +494,6 @@ class TheSaveThatFailsKeepsTheWindowOpenTest(unittest.TestCase):
 
 
 class TheCounterProofTest(unittest.TestCase):
-    """四条反证（各起一次窗口，注入是启动时读一次的）：产品被故意弄坏 ⇒ 上面那几条判据必须红并点名。"""
 
     def menu_target(self, proc):
         return menu_rows(proc)[SAVE_ROW]["target"]
@@ -639,7 +526,6 @@ class TheCounterProofTest(unittest.TestCase):
         self.assertTrue(problems, "the save point was folded to 'always clean' and the criterion is still green"
                                   " => the three rules of this ticket are not judged")
         self.assertIn("dirty", "\n".join(problems))
-        #   同一台窗口上另一条判据（有改动 ⇒ 问一次）也必须红：它是同一格的读者。
         reading = quit_readings(proc).get(4)
         self.assertIsNotNone(reading, blob)
         self.assertEqual(reading["asked"], "0",
@@ -662,14 +548,12 @@ class TheCounterProofTest(unittest.TestCase):
                                          "装载之后不算脏：存盘点就记在装载完成那一刻")])
         self.assertTrue(problems, "the save point was folded to 'always dirty' and the criterion is still green")
         self.assertIn("dirty", "\n".join(problems))
-        #   那一格真的驱动了流程：装载完就问了一次（这就是"永远脏"的样子）。
         reading = quit_readings(proc).get(2)
         self.assertIsNotNone(reading, blob)
         self.assertEqual(reading["asked"], "1", reading)
 
 
 class QuitReadingCanGoRedTest(unittest.TestCase):
-    """纯函数那一层的反证（**不另起窗口**）：把真读数动过手脚 ⇒ 那几条判据必须红并点名。"""
 
     @classmethod
     def setUpClass(cls):
@@ -722,22 +606,12 @@ class QuitReadingCanGoRedTest(unittest.TestCase):
         self.assertIn("dirty", "\n".join(problems))
 
 
-#   ------------------------------------------------------- 问一句那三条路的第二半 ----
-#
-#   队列那一条（探针喂答复）在菜单那条路上已经读过；有真窗口那一条在离屏下走不到，所以
-#   "模态那一支只在有真窗口时可达"这件事判的是**结构**：路本身 + 它用的那**一处**判断。
-#   这一组判据一个窗口都不起。
+# 有真窗口那一条离屏下走不到，所以模态可达性只能判结构
 
-#: 这条判据的扫面：这一票涉及的那**两份**文件（问一句那条路，与那唯一一处判断住着的那一份）。
-#: 界面层别处今天还各自比平台名（各有各的用途，与这一票无关），所以这条判据不扫成"整个 src/gui" ——
-#: 它判的是这一票**自己不添第二处**，而且问一句那条路读的是那一处。
 FILES_OF_THIS_CLAIM = ("src/gui/session_executor.cpp", "src/gui/file_dialogs.cpp")
-#: 「有没有真窗口」那一个判断：比平台名。
 PLATFORM_COMPARISON = re.compile(r"platformName\(\)\s*(==|!=)")
-#: 那一个判断唯一住着的地方，与它的签名。
 SOURCE_OF_TRUTH = "src/gui/session_executor.cpp"
 PREDICATE_SIGNATURE = "bool has_a_real_window()"
-#: 问一句那条路住着的地方、它的签名，以及"没有真窗口"那一支的闸。
 QUESTION_ROUTE = "src/gui/file_dialogs.cpp"
 QUESTION_SIGNATURE = "ChoiceAnswer ask_a_question(const std::string &question,"
 QUESTION_GUARD = "if (!has_a_real_window()) {"
@@ -745,20 +619,11 @@ GUI_SUFFIXES = (".cpp", ".h")
 
 
 def without_comments(text):
-    """判**代码**不判注释：注释里提到某个名字，不等于那里真的用了它。
-
-    （剥注释那件事**只有一处实现**：test_82 那份界面层文本扫描器；这里延迟导入 —— 判据自己要用的
-    不是产品事实，没有第二份判词。）
-    """
     from test_82_i18n_catalog import strip_comments
     return strip_comments(text)
 
 
 def function_body(text, signature):
-    """一个函数定义的正文 -> (签名那一行的行号, 正文)；找不到 -> None。
-
-    「正文的结尾」= 下一个**行首**的 '}'（这个仓库的函数体一律缩进，所以行首那个就是它自己的）。
-    """
     start = text.find(signature)
     if start < 0:
         return None
@@ -769,7 +634,6 @@ def function_body(text, signature):
 
 
 def gui_source_files(root):
-    """src/gui 下全部 *.cpp / *.h（"有没有真窗口"可能被写在哪儿的那个扫面）。"""
     found = []
     for base, _dirs, names in os.walk(os.path.join(root, "src", "gui")):
         for name in sorted(names):
@@ -779,12 +643,6 @@ def gui_source_files(root):
 
 
 def reachability_problems(root, texts=None):
-    """模态那一支只在"有真窗口"为真时可达，而这条路的"有没有真窗口"读的是那一处 -> 问题清单（空 = 绿）。
-
-    扫面 = 这一票涉及的那两份文件（见 FILES_OF_THIS_CLAIM）：扫的是**代码**（注释里提到那个名字不算），
-    判的是这一票**自己不添第二处**，以及那**一处**判断仍然说得出它自己的意思。
-    texts: {相对路径: 文本}（不给就自己读真树；反证臂喂动过手脚的那一份）。
-    """
     def text_of(rel):
         if texts is not None and rel in texts:
             return texts[rel]
@@ -849,7 +707,6 @@ def reachability_problems(root, texts=None):
 
 
 def patched(text, old, new):
-    """把一处换掉（反证臂自己写对锚点才算数：换不上就当场断言，不许静默变成绿）。"""
     assert old in text, "the counter-proof anchor is not in the file any more: %r" % old
     return text.replace(old, new, 1)
 
@@ -859,22 +716,16 @@ def read_source(rel):
         return handle.read()
 
 
-#: 那一跑：有未保存的改动 + **没装**答复队列 + 离屏 ⇒ 问不出口，那一下必须是具名拒绝。
 _HEADLESS_REFUSAL_RUN = {}
 
 
 def the_headless_refusal_run():
-    """-> {proc, blob, quits, taken}。只起一次窗口。
-
-    这一跑自己就是一条读数：**它跑完了**（真开了一个模态 exec() 的话它永远不会返回），而且退出那一条
-    之后的 op 照旧跑（窗口还在）。探针 run_probe 会把注入那几个变量清掉，所以"没装队列"是真的没装。
-    """
     if _HEADLESS_REFUSAL_RUN:
         return _HEADLESS_REFUSAL_RUN
     proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                     *EDIT_OPS,               # 3 / 4 改动：会话从此有未保存的改动
-                     "trigger:" + QUIT_ROW,   # 5 问不出口：没人能答
-                     "pose:pz:4")             # 6 窗口还在（这一条照旧跑）
+                     *EDIT_OPS,
+                     "trigger:" + QUIT_ROW,
+                     "pose:pz:4")
     _HEADLESS_REFUSAL_RUN.update({
         "proc": proc,
         "blob": text_of(proc),
@@ -885,7 +736,6 @@ def the_headless_refusal_run():
 
 
 class TheHeadlessQuestionIsANamedRefusalTest(unittest.TestCase):
-    """没装队列 + 离屏：不能问人 ⇒ 具名拒绝（什么都没做、窗口留下、绝不假装用户取消了）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -894,7 +744,6 @@ class TheHeadlessQuestionIsANamedRefusalTest(unittest.TestCase):
         cls.blob = cls.reading["blob"]
 
     def test_the_run_names_the_one_it_did_not_hold(self):
-        #   这一行是**期望中的**具名拒绝（ticket==0 的动作行被拒 ⇒ 探针 rc=1）；它必须点出是哪一条。
         self.assertEqual(self.proc.returncode, 1, self.blob)
         self.assertIn("[FAIL] window op 4 trigger:%s" % QUIT_ROW, self.blob)
         self.assertIn("named a refusal", self.blob)
@@ -926,8 +775,6 @@ class TheHeadlessQuestionIsANamedRefusalTest(unittest.TestCase):
         self.assertNotIn("[INFO] answer injection", self.blob)
 
     def test_pretending_the_person_cancelled_turns_that_criterion_red_and_names_it(self):
-        #   反证（不另起窗口）：同一份真读数，只把"问到没有"那一格换成 cancel —— 判"问不出口 ⇒ 具名拒绝"
-        #   的那条判据必须红并点名那一格（把具名拒绝当成"用户取消了"就是这个形状）。
         reading = dict(self.reading["quits"][4])
         reading["branch"] = CANCEL
         problems = quit_problems("the same run, pretending the person cancelled", reading,

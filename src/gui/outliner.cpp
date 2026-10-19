@@ -1,10 +1,10 @@
 #include "gui/outliner.h"
 
-#include "session/app_session.h"   // 行的名字与骨数**现读**会话（state() / timeline_session()）
+#include "session/app_session.h"
 #include "gui/i18n.h"
-#include "session/phase_ledger.h"   // 分相累计：整树重建记在大纲那一相里
+#include "session/phase_ledger.h"
 
-#include "core/scene.h"        // DeformSkeleton / Bone（行是从会话那份 Scene 现读的）
+#include "core/scene.h"
 
 #include <QtCore/QObject>
 #include <QtCore/QString>
@@ -20,7 +20,7 @@ std::string bone_kind_text(const Bone &bone) {
     return kind.toStdString();
 }
 
-}  // namespace
+}
 
 OutlinerPanel::OutlinerPanel(QTreeWidget *tree) : tree_(tree) {
     if (tree_ == nullptr) return;
@@ -34,7 +34,7 @@ OutlinerPanel::OutlinerPanel(QTreeWidget *tree) : tree_(tree) {
 std::vector<OutlinerPanel::Row> OutlinerPanel::list_rows(AppSession &session) {
     std::vector<Row> rows;
     const AppState state = session.state();
-    if (!state.has_model) return rows;   // 没有模型 ⇒ 没有行（"空大纲"是事实，不是缺陷）
+    if (!state.has_model) return rows;
     Row model;
     model.row = 0;
     model.bone = -1;
@@ -59,7 +59,6 @@ std::vector<OutlinerPanel::Row> OutlinerPanel::list_rows(AppSession &session) {
 
 void OutlinerPanel::refresh(AppSession &session) {
     if (tree_ == nullptr) return;
-    // 没有控件树就没有重建（上面那一句已经返回）⇒ 计时器摆在它之后，读到的次数与真的重建次数一致。
     PhaseTimer timer(Phase::OutlineAndLiveRange);
     const std::vector<Row> rows = list_rows(session);
     const int wanted = session.state().selected_bone >= 0 ? session.state().selected_bone + 1 : 0;
@@ -151,5 +150,5 @@ std::string OutlinerPanel::selected_name() const {
     return item == nullptr ? std::string() : item->text(0).toStdString();
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

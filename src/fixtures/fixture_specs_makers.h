@@ -1,5 +1,3 @@
-// 样机**目录**：哪一份样机由哪一口造出来。
-// 声明在这里，实现在各族的 fixture_specs_<族>.cpp；顺序的唯一出处是 make_fixtures()（fixture_specs.cpp）。
 #pragma once
 
 #include "fixtures/fixture_specs.h"
@@ -37,5 +35,5 @@ Fixture make_append_physics_host();
 Fixture make_two_material_faces();
 Fixture make_two_material_shared_vertex();
 
-}  // namespace fixtures
-}  // namespace mmdm
+}
+}

@@ -6,4 +6,4 @@ namespace mmdm {
 
 Operator make_generate_fixtures_operator();
 
-}  // namespace mmdm
+}

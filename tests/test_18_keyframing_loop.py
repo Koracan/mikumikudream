@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import json
 import math
 import os
@@ -22,8 +21,6 @@ import hashing  # noqa: E402
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
-#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
-#   具名抛出，于是下面那些「帮助里少了某一串」说到的只可能是产品。
 from api_json_support import entry_page_text  # noqa: E402
 
 import tmp_root
@@ -92,7 +89,6 @@ def gizmo_dump(name, ops, extra=(), env=None, frame=MOTION_FRAME, viewport="1280
     for op in ops:
         argv += ["--op", op]
     argv += list(extra)
-    #   票 05：手柄那条读数是 mmdm.exe 的算子面（换的是启动器，不是判据）。
     proc = run_cli(*argv, env=env)
     if proc.returncode == 0 and not os.path.isfile(path):
         raise AssertionError("gizmo_dump reported success but wrote nothing to %s:\n%s" % (path, text_of(proc)))
@@ -104,7 +100,6 @@ def gizmo_dump(name, ops, extra=(), env=None, frame=MOTION_FRAME, viewport="1280
 
 
 def viewport_dump(name, model, motion, frame):
-    #   这一族的读数（视口那一批字节）走命令行那个程序的算子面：它不链 Qt，一次窗口冷启都不占。
     path = os.path.join(TMP, name)
     proc = run_cli("viewport_dump", "--output", path, "--model", model, "--motion", motion, "--frame", str(frame))
     assert proc.returncode == 0, text_of(proc)
@@ -471,8 +466,6 @@ class WindowModeTest(unittest.TestCase):
         self.assertFalse(os.path.exists(shot), "on failure it must not leave half a PNG behind")
 
     def test_the_shot_parameter_belongs_to_the_window_entry_only(self):
-        #   互斥不再靠一张手抄的清单：那个参数只有真窗口那条入口声明，于是别的那几条点名拒绝它
-        #   （数据路径那条读数是命令行那个程序的算子，它在自己那个程序里同样没声明 --shot）。
         for entry in ("gizmo_dump", "gizmo_probe"):
             with self.subTest(entry=entry):
                 product = os.path.join(TMP, "refused-shot-%s.png" % entry)
@@ -492,8 +485,6 @@ class WindowModeTest(unittest.TestCase):
                                  "the refused run left a product behind: %s" % product)
 
     def test_the_form_is_given_by_the_entry_name(self):
-        #   形态由入口名给定：第二个入口名不是参数，于是按"入口只吃 --key value"点名拒绝；
-        #   别的族的 flag 同样点名拒绝（rc=2）。（数据路径那第三条是命令行那个程序的算子，不在这里。）
         proc = run_gui("gizmo_window", "gizmo_probe", "--model", MODEL)
         text = dump_text(proc)
         self.assertEqual(proc.returncode, 2, text)

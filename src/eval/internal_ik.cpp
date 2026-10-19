@@ -1,7 +1,3 @@
-//   * **共线退化是刻意的零位移**：当某一节的 (末端 − 本节原点) 与 (目标 − 本节原点) 共线时，
-//     不是「本次 IK 增量」—— 否则盒的语义会随初值漂移。
-//     每一份刚导入、还没摆过的模型都拖不动（实测：直腿 + 该盒 + 可达目标 = 零位移、残差 0.476340204）。
-//   而残差 0.23 这类数字必须能被表达式消费（把它压成退出码就丢了这个量）。
 #include "eval/internal_ik.h"
 
 #include <algorithm>
@@ -23,7 +19,7 @@ std::string text_number(float value) {
     return buffer;
 }
 
-float clampf(float v, float lo, float hi);   // 定义在下面（这里先用）
+float clampf(float v, float lo, float hi);
 
 int count_collinear_links(const std::vector<IkBoneTransform>& world, const IkConstraint& constraint,
                           std::size_t end_index, const Vec3& goal) {
@@ -36,7 +32,6 @@ int count_collinear_links(const std::vector<IkBoneTransform>& world, const IkCon
             ++collinear;
             continue;
         }
-        // 判定门槛与解算里「转不动」的那条**必须同一个**（kAngleEpsilon，用 atan2 算角度）：
         const Vec3 n1 = normalize(v1);
         const Vec3 n2 = normalize(v2);
         const float angle = std::atan2(length(cross(n1, n2)), clampf(dot(n1, n2), -1.0f, 1.0f));
@@ -172,7 +167,6 @@ Quat parent_rotation(const std::vector<IkBoneTransform>& world, const std::vecto
     return p < 0 ? Quat{} : world[static_cast<std::size_t>(p)].rotation;
 }
 
-// 位置绕 pivot 转，旋转前乘。**没有列在 subtree 里的骨一个字节都不动** ——
 void rotate_subtree(std::vector<IkBoneTransform>& world, const std::vector<BoneIndex>& subtree, BoneIndex root,
                     const Quat& delta) {
     const Vec3 pivot = world[static_cast<std::size_t>(root)].position;
@@ -183,7 +177,7 @@ void rotate_subtree(std::vector<IkBoneTransform>& world, const std::vector<BoneI
     }
 }
 
-}  // namespace
+}
 
 const char* ik_solve_outcome_name(IkSolveOutcome outcome) {
     switch (outcome) {
@@ -259,7 +253,7 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
                        "the end at all");
     }
 
-    result.bones = initial;   // 逐位复制：零位移时交出来的就是这一份
+    result.bones = initial;
     std::vector<IkBoneTransform>& world = result.bones;
 
     const std::size_t end_index = static_cast<std::size_t>(constraint.end_bone);
@@ -283,7 +277,7 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
     struct LinkState {
         std::vector<BoneIndex> subtree;
         Quat initial_local;
-        Vec3 euler;          // 夹取用的「上一次欧拉角」（万向锁消歧），初值是初值自己
+        Vec3 euler;
     };
     std::vector<LinkState> states(constraint.links.size());
     result.links.resize(constraint.links.size());
@@ -305,9 +299,6 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
     result.end_position = world[end_index].position;
     const float initial_distance = distance_between(result.end_position, result.goal);
 
-    //   * 调用方注入的初值（initial）本身**绝不参与夹取**：它只是起点，改它就是静默改作者写的姿势；
-    //   * 起点本来就在盒外这件事**一个字都不许省**：warning + result.initial_outside_limit + 逐节标志。
-    // 而静置姿态的膝角就是 0 度 —— (a) 之下「刚导入、还没摆过的模型」每一帧都零位移、拖不动，
     if (outside_any) {
         result.initial_outside_limit = true;
         std::string detail;
@@ -338,19 +329,20 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
         bool any_rotation = false;
         for (std::size_t k = constraint.links.size(); k-- > 0;) {
             const BoneIndex bone = constraint.links[k].bone;
-            if (bone == constraint.end_bone) continue;   // 本节就是末端时方向向量退化为 0（saba 同样跳过）
+            if (bone == constraint.end_bone) continue;
             const Vec3 origin = world[static_cast<std::size_t>(bone)].position;
             const Vec3 v1 = world[end_index].position - origin;
             const Vec3 v2 = result.goal - origin;
             if (length(v1) < kDirectionEpsilon || length(v2) < kDirectionEpsilon) continue;
             const Vec3 n1 = normalize(v1);
             const Vec3 n2 = normalize(v2);
-            //   会把 cosθ 舍成 1、acos 直接返回 0 ⇒ 解算卡在残差 ~1e-4 的假不动点上。实测（本样机的腿链、
+                        // acos 会把 cosθ≈1 舍成 0、直接返回 0：解算会卡在残差约 1e-4 的假不动点上。
+
             const Vec3 axis = cross(n1, n2);
             const float axis_length = length(axis);
             const float angle = std::atan2(axis_length, clampf(dot(n1, n2), -1.0f, 1.0f));
             if (angle < kAngleEpsilon) continue;
-            if (axis_length < kAxisEpsilon) continue;   // 共线：一阶信息退化 ⇒ 刻意不转
+            if (axis_length < kAxisEpsilon) continue;
             rotate_subtree(world, states[k].subtree, bone, quat_from_axis_angle(axis * (1.0f / axis_length), angle));
             any_rotation = true;
 
@@ -376,9 +368,9 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
             best = world;
         }
         if (best_distance <= kConvergedDistance) break;
-        if (!any_rotation) break;   // 一步都没动 ⇒ 停滞（共线等）
+        if (!any_rotation) break;
     }
-    world = best;   // 收尾回退到最好的一轮（与 saba 的收尾同一种做法）
+    world = best;
 
     result.iterations_used = iterations_used;
     result.end_position = world[end_index].position;
@@ -401,8 +393,8 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
         result.links[k].final_euler = clean(euler_xyz_from_quat(final_local, result.links[k].initial_euler));
     }
 
-    // 「共线」必须排在「可达」之后：链笔直朝下、目标正下方 0.90 时两者都成立，而那个残差 0.230000 的含义是
-    // 「目标根本够不到」（0.90 > 0.67），不是「一阶信息退化」。
+        // 「共线」判定必须排在「可达」之后：笔直朝下、目标正下方 0.90 时两者都成立，那个残差是够不到。
+
     if (result.residual <= kConvergedDistance) {
         result.outcome = IkSolveOutcome::kConverged;
     } else if (result.root_to_goal > result.chain_length + kConvergedDistance) {
@@ -446,4 +438,4 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
     return true;
 }
 
-}  // namespace mmdm
+}

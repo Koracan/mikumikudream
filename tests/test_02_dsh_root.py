@@ -68,13 +68,11 @@ GROUND_SAMPLE = ("ground", "sample.vmd")
 
 
 def ground_file(anchor):
-    """`.dsh/ground/sample.vmd` 的路径（解析到的那条资源根 + 文件名，与旧 require() 同形状）。"""
     resolved = dsh_root.site(GROUND, anchor=anchor)
     return os.path.join(resolved.root, GROUND_SAMPLE[-1]) if resolved.root else None
 
 
 def ground_message(anchor):
-    """ground 那条资源的候选表与结论，形状与 vendor / qt 那两个定位器的消息同族。"""
     resolved = dsh_root.site(GROUND, anchor=anchor)
     return ("%s; candidates searched (in lookup order): %s%s"
             % (resolved.root or "not found", resolved.render(), resolved.main_note()))

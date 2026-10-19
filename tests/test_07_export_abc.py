@@ -163,8 +163,6 @@ class ExportAbcFixtureTest(unittest.TestCase):
         worst_frame, worst = max(per_frame, key=lambda item: item[1])
         print("[INFO] chain-hang physics vs none: frame0=%g worst frame %d = %g (per frame %s)"
               % (per_frame[0][1], worst_frame, worst, ["%.4g" % d for _, d in per_frame]))
-        # 重锚（新契约：起始帧也推进 N 个子步）：帧 0 的导出顶点已经含它自己的物理，不再等于 --physics off；
-        # 帧 1 于是积累了起始帧与它自己那两帧的物理（实测 0.264948，旧语义下一帧的标定是 0.07476）。
         self.assertGreater(per_frame[0][1], 1e-3,
                            "the exported vertices of the start frame (frame 0) must already carry its own physics: measured difference %g" % per_frame[0][1])
         self.assertGreater(per_frame[1][1], per_frame[0][1],

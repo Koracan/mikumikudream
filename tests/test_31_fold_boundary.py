@@ -37,7 +37,7 @@ DRAGS_RE = re.compile(r"drags \[([^\]]*)\]")
 def require_binaries(_case, *paths):
     missing = [p for p in paths if not os.path.isfile(p)]
     if missing:
-        # setUpClass 拿到的也是这个函数（只是第一个参数是类）：抛 SkipTest 才在两种调用点都成立。
+        # 这个函数在 setUpClass 与实例两处都被调，只有抛 SkipTest 两处都成立
         raise unittest.SkipTest(
             "the build product is not on this machine: %s (looked for: %s; first run "
             "`mise run build`; or point the MMDM_EXE environment variable at an mmdm.exe somewhere else)"

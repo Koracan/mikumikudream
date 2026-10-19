@@ -1,16 +1,16 @@
 #include "gui/session_executor.h"
 
-#include "gui/file_dialogs.h"   // ask_a_question / ask_file：这一层问人的那两条路只有这一处实现
-#include "gui/i18n.h"           // not_implemented_text 里那两句显示文本（目录里那一份）
-#include "gui/interface_layer_operators.h"   // 这一层自己那两条算子的名字（唯一一处）
+#include "gui/file_dialogs.h"
+#include "gui/i18n.h"
+#include "gui/interface_layer_operators.h"
 #include "gui/screenshot.h"
 #include "gui/shell.h"
-#include "gui/usage_text.h"     // usage_text()：用法文本的唯一来源（宿主交给会话的那一格）
+#include "gui/usage_text.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>
 #include <QtCore/QString>
-#include <QtCore/qglobal.h>     // QT_VERSION_STR（"关于"框那两行里的编译期版本）
+#include <QtCore/qglobal.h>
 #include <QtGui/QGuiApplication>
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QWidget>
@@ -22,41 +22,29 @@
 #include <vector>
 
 #include "io/json_writer.h"
-#include "session/session_state.h"     // 会话状态那一份**唯一**的有类型的来源（窗口只负责填空）
+#include "session/session_state.h"
 
 namespace mmdm {
 namespace gui {
 namespace {
 
-//   [FAIL] 那个标记只加一次：一条结论里出现两个标记会读成两条结论（对话框那一层与这里各剥一次，
-//   两处读的是同一件事：这一个函数就是那**一处**）。
 std::string without_the_fail_mark(const std::string& text)
 {
     const std::string mark = "[FAIL] ";
     return text.compare(0, mark.size(), mark) == 0 ? text.substr(mark.size()) : text;
 }
 
+}
 
-
-}  // namespace
-
-//   内置脚本那一族里"保存工程"那一个的**名字**（唯一一处写着它的地方）：注册、菜单那一行
-//   （landing=Script 那一行的落点名）与退出流程的保存支读的都是它。于是改一次名只改这一处，
-//   改一次行为本来就只有一处（那条脚本自己）。
 const char *const kSaveProjectScriptName = "save_project";
 
 bool has_a_real_window()
 {
-    //   offscreen 是一个**空壳**：它把控件排好版，但一个像素也没画出来，也没有 RHI。
-    //   「眼前有没有一个窗口」这件事必须说真话，否则「缺窗口」那条拒绝在无头下会被绕过。
     return QGuiApplication::platformName() != QString::fromUtf8("offscreen");
 }
 
 namespace {
 
-//   "关于"框里那两行界面层的读数：Qt 的编译期 / 运行期版本与平台名。它们从前长在
-//   AppSession::about_text() 里（会话实现搬走那一次交出来的三处 Qt 用法之一）：会话库不链 Qt，
-//   所以它们住界面层，由主交给会话（HostFacts::about_environment_lines），那一段文本的布局不动。
 std::string about_environment_lines()
 {
     return std::string("  Qt: build ") + QT_VERSION_STR + " / runtime " + qVersion() +
@@ -64,18 +52,8 @@ std::string about_environment_lines()
            QGuiApplication::platformName().toStdString() + "\n";
 }
 
-}  // namespace
+}
 
-//   **界面层交付给会话的那几样**（逐格的理由见 session/app_session.h 的 HostFacts 那个注释）：
-//   ① 用法文本：gui/usage_text.cpp 那一份（与 mmdm_gui --help 逐字相同）。
-//   ② 关于框那两行：Qt 的编译期 / 运行期版本与平台名（上面那个函数）。
-//   ③ 问人要一个路径：gui/file_dialogs.cpp 的 ask_file（队列优先、真对话框次之、无头平台拒绝）。
-//
-//   这里**没有**"眼前有没有一个真窗口"，也没有平台名：会话里没有"窗口"这个概念 —— 那一格属于宿主。
-//   这个前端眼下有没有一个真的、画得出来的窗口仍然是**这一层**的事实（has_a_real_window() 与
-//   rhi_can_arrive() 那两处读数），而它的用处只剩两处：窗口那两条算子按它具名拒绝
-//   （WindowSessionAccess::the_window），以及**窗口启动时**按它把这一会话显式切到实时预览
-//   （gui/shell.cpp 的 MainWindow 构造）。
 HostFacts session_host_facts()
 {
     HostFacts facts;
@@ -85,8 +63,6 @@ HostFacts session_host_facts()
     return facts;
 }
 
-//   「这一条菜单项还没实现」那一句（显示文本 + 人话都走目录）：会话实现搬走那一次交出来的
-//   QString 那一处用法 —— 界面层的话住界面层。
 std::string not_implemented_text(const AppAction &action)
 {
     std::string number = std::to_string(action.ticket);
@@ -96,38 +72,26 @@ std::string not_implemented_text(const AppAction &action)
     return label.toStdString() + ": this is not implemented yet (ticket " + number + ") - " + what.toStdString();
 }
 
-//   哪几条会话动作点名要了外观：它们答的东西就是要上传的那一批字节（装配与它的身份），所以
-//   它们要的是那一处收尾。别的动作答的是会话状态 / 姿态 / 证据，与"窗口里画的那一份"无关。
-//   抓窗口那条动作也在这一组里（它要的就是那一批字节），但它**自己**手里就是那个窗口：它那一次
-//   交给窗口的时机与别处不同（见下面那条动作自己的分支），所以它不走端口那条收尾。
 bool names_the_appearance(const std::string& name)
 {
     return name == "appearance" || name == kTheWindowReadingOperatorName ||
            name == kTheScreenshotOperatorName;
 }
 
-
-
-// ---- 内置脚本那一族 + 一行菜单项落到落点上 ----
-
 namespace {
 
-//   这一行要一个路径：答案由**唯一**那个入口给（注入队列 / 真对话框），拒绝也由它点名。
-//   只有菜单那一行走这里：窗口那条逐 op 的路把 op 里写的那个路径**原样**交给会话，问人的那一处
-//   仍然是会话自己（于是"没有会话时先拒绝、不去问人"这条次序一条路都不动）。
 struct AskedPath {
     bool answered = false;
     std::string path;
-    std::string refusal;              // answered=false 时的具名拒绝
-    std::vector<std::string> notes;   // [DIALOG] 那一行 + 注入的 [INFO]（探针原样打印）
-    std::string source;               // 路径从哪来（结论里那一格）
+    std::string refusal;
+    std::vector<std::string> notes;
+    std::string source;
     bool from_queue = false;
 };
 
 AskedPath ask_for_a_path(AppSession& session, FileDialogKind kind) {
     const FileDialogResult answer = session.ask_the_user_for_a_path(kind);
     AskedPath out;
-    //   [DIALOG] 那一行 + 注入队列那条 [INFO]：两者都由对话框那一层给（探针原样打印它们）。
     if (!answer.report.empty()) out.notes.push_back(answer.report);
     for (const std::string& note : answer.notes) out.notes.push_back(note);
     out.source = answer.source;
@@ -141,11 +105,6 @@ AskedPath ask_for_a_path(AppSession& session, FileDialogKind kind) {
     return out;
 }
 
-//   界面层这一族按名字注册：第一条实例是"保存工程"（它被菜单项与退出流程的保存分支共用 ——
-//   "改名或改行为只改一处"那条要求靠的就是这一张表）。
-//
-//   脚本只**串算子、选路与提问**：它调的每一样东西都还是算子，"问一句"的答案由既有的那个入口喂
-//   （注入队列 / 真对话框），所以驱动它的方式与驱动任何一条探针 op 的方式同形。
 const std::vector<BuiltinScriptDecl>& script_table() {
     static const std::vector<BuiltinScriptDecl> table = {
         {kSaveProjectScriptName, OperatorVisibility::Visible,
@@ -169,8 +128,6 @@ const std::vector<BuiltinScriptDecl>& script_table() {
     return table;
 }
 
-//   菜单那一行的参数：按声明里的顺序逐格取（值从哪来由那一行说：字面值 / 用户给的路径 / 会话此刻
-//   那一帧）。缺一个值就是一次具名拒绝 —— 不许拿一个默认值顶过去。
 struct CollectedParams {
     bool ok = false;
     std::string refusal;
@@ -187,7 +144,6 @@ CollectedParams params_of_the_row(AppSession& session, const AppAction& row) {
         if (arg.from == AppArgFrom::Literal) {
             value = arg.value;
         } else if (arg.from == AppArgFrom::Frame) {
-            //   会话此刻站着的那一帧：现读（不缓存），"没有会话"由那条算子自己具名拒绝。
             value = std::to_string(session.state().frame);
         } else {
             FileDialogKind kind = FileDialogKind::OpenModel;
@@ -200,7 +156,7 @@ CollectedParams params_of_the_row(AppSession& session, const AppAction& row) {
             out.from_queue = asked.from_queue;
             if (!asked.answered) {
                 out.refusal = asked.refusal;
-                return out;   // 没拿到路径：什么都没做（这一下由外层记进前端记录）
+                return out;
             }
             value = asked.path;
         }
@@ -210,22 +166,17 @@ CollectedParams params_of_the_row(AppSession& session, const AppAction& row) {
     return out;
 }
 
-//   一次点击**恰好留一行账**：落到会话上的那些由那条动作自己的实现记（finish() 里那一处判定），
-//   什么都没落上去的那一下由这一处记（前端记录，说清这一下被拒了 / 什么都没做成）—— 两列都一动
-//   没动，说明这一下没留下任何一行，而那与"每一条命令恰好一行"是同一件事。
 bool the_click_left_no_line(const AppSession& session, std::size_t account_before,
                             std::size_t record_before) {
     return session.session_account().size() == account_before &&
            session.front_end_record().size() == record_before;
 }
 
-//   没有落到会话上的那一下：一条具名拒绝，落在**前端记录**里（这一格是"这个前端做了什么"）。
 AppOutcome refuse_the_click(AppSession& session, const AppAction& row, const std::string& reason) {
     AppOutcome outcome = session.note_refusal(row.command, row.name, reason);
     return outcome;
 }
 
-//   一条落在**算子**上的菜单项。
 AppOutcome run_the_operator_row(AppSession& session, WindowSessionAccess& binding,
                                 const AppAction& row) {
     const std::size_t account_before = session.session_account().size();
@@ -238,8 +189,6 @@ AppOutcome run_the_operator_row(AppSession& session, WindowSessionAccess& bindin
         outcome.file_from_queue = args.from_queue;
         return outcome;
     }
-    //   这一行声明的那个路径参数（装载 / 保存 / 导出才有）：它已经在手里，所以这一下不再问人 ——
-    //   但"这一下问来的路径"那一份仍要跟着结论走（[DIALOG] 行 / 路径从哪来 / 状态栏那一格）。
     AskedFile asked;
     const bool asked_a_path = args.values.count("path") != 0;
     if (asked_a_path) {
@@ -248,14 +197,9 @@ AppOutcome run_the_operator_row(AppSession& session, WindowSessionAccess& bindin
         asked.from_queue = args.from_queue;
         asked.notes = args.notes;
     }
-    //   跑它：**只有一处**（run_the_operator_call —— 借上下文与窗口自己那两件杂务都在
-    //   WindowSessionAccess::run_the_operator 里，折结论在 fold_the_answer 里）。
     AppOutcome outcome = run_the_operator_call(session, binding, row.command, args.values, row.name,
                                                asked_a_path ? &asked : nullptr);
-    //   落了账吗：这条动作自己的实现记过了（会话账或前端记录），所以这里一行都不再添。
     if (the_click_left_no_line(session, account_before, record_before)) {
-        //   到不了：跑过的会话动作都经过 finish()。真到了也只是账上少一行 —— 如实报出来而不是
-        //   静默补一行（补一行就是拿一个看起来对的数量顶掉一个缺陷）。
         std::fprintf(stderr,
                      "[FAIL] the menu row %s ran the operator %s and not one accounting line was written\n",
                      row.name, row.command);
@@ -264,9 +208,6 @@ AppOutcome run_the_operator_row(AppSession& session, WindowSessionAccess& bindin
     return outcome;
 }
 
-//   一份脚本报告 -> 这一下的结论那三格：拒绝句在 refusal、起不来在那句 problem、跑了就报它印出来的
-//   那一句（一行一条结论：多行压成一行）。**唯一**一处这个读法 —— 菜单那一行（Script 落点）与退出
-//   流程的保存支读的是同一处（同一条脚本、同一份读法）。
 void fill_the_verdict_of_a_script(AppOutcome *outcome, const mmdm::ScriptReport &report) {
     outcome->ok = report.ran && !report.refused && report.exit_code == mmdm::exit_code_judged(true);
     outcome->status = outcome->ok ? "ok" : "refused";
@@ -275,7 +216,6 @@ void fill_the_verdict_of_a_script(AppOutcome *outcome, const mmdm::ScriptReport 
                                                                          : report.problem);
 }
 
-//   一条落在**内置脚本**上的菜单项。
 AppOutcome run_the_script_row(AppSession& session, WindowSessionAccess& binding,
                               const AppAction& row) {
     const std::size_t account_before = session.session_account().size();
@@ -288,34 +228,11 @@ AppOutcome run_the_script_row(AppSession& session, WindowSessionAccess& binding,
     outcome.state = session.state();
     outcome.views = session.views();
     if (the_click_left_no_line(session, account_before, record_before)) {
-        //   这一下什么都没落到会话上（被拒 / 解释器起不来）：这一下是**前端**走的一步，
-        //   记在前端记录里。落到会话上的那几行由脚本自己串的那几步各记各的。
         return refuse_the_click(session, row, outcome.message);
     }
     return outcome;
 }
 
-//   ---- 退出那条流程（菜单那一项与关窗那一处共用这一条）----
-//
-//   三分支住**界面层**：问一句走的是界面层问人的那**一条**能力（答复与窗口自己点的那些对话框来自
-//   同一条 $MMDM_FILE_DIALOG_ANSWERS 队列），而"保存"那一支**落到那条内置脚本上**（那条脚本
-//   自己串算子：先问会话有没有落点、没有才向界面层要一个路径）。两件事因此同时成立：**问的住在
-//   界面层，保存的落在脚本上** —— 界面层只组合、选路与提问，业务还在算子那一侧。
-//
-//   没有未保存的改动时**一次都不问**；问的那一次三支各走到该走的地方：
-//     * save    —— 跑那条脚本；**跑成了才关窗**（保存没成 ⇒ 窗口留下：一份没保存的改动不许被关掉）；
-//     * discard —— 不存，关窗；
-//     * cancel  —— 什么都不做，窗口留下。
-//
-//   "有没有未保存的改动"这一格不是这里算的：它是会话自己的一格（AppSession::state().dirty），
-//   流程只是它的读者（与状态文档、状态栏、脚本读到的是同一格）。
-
-//   判据的**反证开关**（测试注入，不是产品行为）：一条判据要能红，就得有一条"故意弄坏"的路径。
-//     * $MMDM_QUIT_PROMPT=off —— 摘掉"问一次"那一下（有改动也直接关：那是"少了一步"的形状）。
-//
-//   从前这里还有一条 "保存那一支绕开脚本、界面层直接调会话保存" 的注入（"两个入口各调一条"的坏形）。
-//   它没有了，不是被删掉的：会话操作不在会话对象的公共面上（app_session.h 那一处 friend 是唯一一条边），
-//   所以界面层写不出那一句 —— 那条反证从运行时挪到了编译期（tests/test_148 的反证一臂）。
 const char *const kQuitPromptEnv = "MMDM_QUIT_PROMPT";
 
 std::string injected_quit_switch(const char *name) {
@@ -338,23 +255,19 @@ std::string injected_quit_switch(const char *name) {
     return std::string(value);
 }
 
-//   那三个答案：它们同时是**驱动方与这条流程之间的机读值**（注入队列里喂的就是这三个词），所以它们是
-//   稳定的英文小写词，不是显示文本（显示文本随语言走，而这三个词要能被逐字喂进来）。
 const std::vector<std::string> &quit_answers() {
     static const std::vector<std::string> answers = {"save", "discard", "cancel"};
     return answers;
 }
 
-//   问的那一句是接口文本（它出现在报告行与拒绝句里，与对话框那一层的 what 同一类）。
 const char *const kQuitQuestion = "Save before quitting?";
 
-//   这一次退出的**读数**：唯一一份 —— [QUIT] 那一行是它印出来的，结论那句人话也是它给的。
 struct QuitStep {
-    bool dirty = false;   // 流程看到的那一格（会话自己现读）
-    bool asked = false;   // 真的问了**一次**吗
-    std::string branch;   // clean / 三个答案之一 / "-"（该问而没问：注入把它摘掉了）
-    std::string landed;   // 保存落在哪：script:<名字> / operator:<名字> / "-"
-    bool closes = false;  // 这一下把窗口关掉吗
+    bool dirty = false;
+    bool asked = false;
+    std::string branch;
+    std::string landed;
+    bool closes = false;
 
     std::string report_line() const {
         return std::string("[QUIT] quit dirty=") + (dirty ? "1" : "0") + " asked=" + (asked ? "1" : "0") +
@@ -376,7 +289,6 @@ struct QuitStep {
     }
 };
 
-//   一次退出：问一句（界面层的能力）→ 三支里的一支 → 关窗或留下。返回值就是这一行的结论。
 AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
     const AppState state = session.state();
     QuitStep step;
@@ -385,9 +297,6 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
     if (step.dirty && injected_quit_switch(kQuitPromptEnv) == "off") {
         step.branch = "-";
     } else if (step.dirty) {
-        //   问一句：答复从**这一次会话**手上那条队列取（与窗口自己点对话框、与脚本 ask_choice 是同一条）。
-        //   没人能答 / 答复不在那一列里都是**具名拒绝**：这一次退出什么都没做，窗口留下（绝不猜成
-        //   "不保存"、也绝不静默当成用户取消了）。
         const ChoiceAnswer answer = ask_a_question(kQuitQuestion, quit_answers(), &session.dialogs());
         notes = answer.report;
         if (!answer.answered) {
@@ -404,23 +313,16 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
     }
 
     if (step.branch == "save") {
-        //   保存那一支：**落到那条内置脚本上** —— 与菜单里"保存工程"是同一个落点（同一个名字、同一个
-        //   注册项、同一处读法），所以改名或改行为只改一处。
         const std::size_t account_before = session.session_account().size();
         const std::size_t record_before = session.front_end_record().size();
         AppOutcome outcome;
         outcome.command = "quit";
         outcome.action = row.name;
-        //   这一支**只有一个入口**：那条内置脚本。绕开它直接调会话保存的那条路写不出来（界面层够
-        //   不到会话操作），所以这里没有第二条支路可走。
         step.landed = "script:" + std::string(kSaveProjectScriptName);
         const mmdm::ScriptReport report = run_builtin_script(kSaveProjectScriptName, binding);
         fill_the_verdict_of_a_script(&outcome, report);
-        //   保存没成 ⇒ 窗口**留下**（那一支自己的 ok 就是那个判定）：一份没保存的改动不许被关掉。
         step.closes = outcome.ok;
         if (the_click_left_no_line(session, account_before, record_before)) {
-            //   这一下什么都没落到会话上（那条脚本在碰会话之前就被拒了 / 解释器起不来）：这一下是
-            //   **前端**走的一步 —— 与 Script 落点那一行同一条规则：一次点击恰好留一行账。
             outcome = refuse_the_click(session, row, outcome.message);
         }
         outcome.window_closes = step.closes;
@@ -438,13 +340,6 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
     return outcome;
 }
 
-//   窗口自己那几条命令（帮助 / 退出）：一张表说"有哪些、各怎么做"，
-//   而"这一行现在能不能用"与"这一行怎么执行"问的是同一张表 —— 没有第二处名单。
-//
-//   它们是窗口自己的事：不问会话要什么都做不到（帮助的用法文本与退出那一次提问都是界面层的
-//   能力）。面板开关与视角是算子（toggle_panel / move_camera），窗口只是把菜单项指过去。
-//   签名的第二格是那个**绑定**：只有"退出"那一行看它（保存那一支要落到一条内置脚本上，
-//   而跑一条脚本要一个绑定）。别的几行不碰会话以外的东西，也不看它。
 struct WindowOwnCommand {
     const char* name;
     AppOutcome (*run)(AppSession& session, WindowSessionAccess& binding, const AppAction& row);
@@ -470,7 +365,6 @@ const WindowOwnCommand* find_window_own_command(const std::string& name) {
     return nullptr;
 }
 
-//   一条落在**窗口自己**身上的菜单项：它不碰会话（面板开关 / 帮助 / 退出 / 视角）。
 AppOutcome run_the_window_row(AppSession& session, WindowSessionAccess& binding, const AppAction& row) {
     const WindowOwnCommand* own = find_window_own_command(row.command);
     if (own != nullptr) return own->run(session, binding, row);
@@ -480,17 +374,12 @@ AppOutcome run_the_window_row(AppSession& session, WindowSessionAccess& binding,
                                 " and this window does not implement it (that is a defect, not not-done)");
 }
 
-}  // namespace
+}
 
-//   一条算子的**一次调用** -> 这一下的那份结论（见头文件那一格：菜单那一行与窗口那条逐 op 的路读的
-//   是**同一份**）。两条分支各自只有一句：跑过了 = 答案的 log 加上那一跑自己的状态；没跑 = 一句具名
-//   拒绝（落在前端记录里，什么都没做）。
 AppOutcome fold_the_answer(AppSession& session, const std::string& command, const std::string& action,
                            mmdm::CallStatus status, const mmdm::OperatorResult& result,
                            const std::string& problem) {
     if (status != mmdm::CallStatus::Ran) {
-        //   这条算子没跑（注册表里没有它 / 参数不对 / 上下文规则说这个上下文里不能跑）：
-        //   什么都没做，这一下记在前端记录里（答案里那一行是 problem 空时的兜底）。
         AppOutcome outcome =
             session.note_refusal(command, action, problem.empty() ? one_line_verdict(result.log) : problem);
         return outcome;
@@ -502,17 +391,13 @@ AppOutcome fold_the_answer(AppSession& session, const std::string& command, cons
     outcome.status = result.ok ? "ok" : "refused";
     outcome.message = one_line_verdict(result.log);
     if (!result.ok && outcome.message.empty()) {
-        //   跑了而判否、答案里却一句人话都没有：如实说出来（那正是"算子没有说清为什么"这件事本身）。
         outcome.message = command + ": the operator ran and judged it no; nothing was done";
     }
-    //   落了账吗：这条动作自己的实现记过了（会话账或前端记录），所以这里一行都不再添。
     outcome.state = session.state();
     outcome.views = session.views();
     return outcome;
 }
 
-//   一条算子的一次调用 -> 这一下的结论（见头文件那一格）：**"凑参数 + 跑 + 折"只有这一处**。
-//   跑之前先记下写回缝的世代号（见 AppWriteBack）：这一下到底有没有穿过缝，只有比它才知道。
 AppOutcome run_the_operator_call(AppSession& session, WindowSessionAccess& binding,
                                  const std::string& name, const mmdm::Params& params,
                                  const std::string& action, const AskedFile* asked,
@@ -524,8 +409,6 @@ AppOutcome run_the_operator_call(AppSession& session, WindowSessionAccess& bindi
     const mmdm::CallStatus status = binding.run_the_operator(name, params, result, &problem);
     if (status_out != nullptr) *status_out = status;
     AppOutcome outcome = fold_the_answer(session, name, action, status, result, problem);
-    //   这一行**自己**问来的那个路径（只有菜单那一行有）：**没跑**的那一次什么都不动，所以那几格
-    //   也不填（与改动前那一条路逐字相同）。
     if (asked != nullptr) {
         outcome.notes = asked->notes;
         if (status == mmdm::CallStatus::Ran) {
@@ -535,10 +418,6 @@ AppOutcome run_the_operator_call(AppSession& session, WindowSessionAccess& bindi
         }
     }
     if (status != mmdm::CallStatus::Ran) return outcome;
-    //   答案带不走的那几笔由**会话**留着（见 AppCarriedEvidence）：装载账 / 对话框那一行 / 产物那一
-    //   句 / 导出过程账，以及装载这一类**会话自己问来**的那条路径与它从哪来。世代号一动 = 这一条
-    //   命令刚写下它们，于是结论里那几格照会话上那一份填；号不动 = 这一条命令什么都没带出来
-    //   （"没带"与"带了但读数掉了"因此分得开）。
     const AppCarriedEvidence& carried = session.carried_evidence();
     if (carried.generation != carried_before) {
         //   算子回不了这一步的读数（答案只有文本与数据两半），所以它跟着世代号走这条既有的取法。
@@ -554,9 +433,6 @@ AppOutcome run_the_operator_call(AppSession& session, WindowSessionAccess& bindi
         outcome.log_line = carried.log_line;
         outcome.status = carried.status;
     }
-    //   写回缝那一笔：算子面拼出来的结论只有答案的文本与数据（它**看不见**缝），而窗口那条逐 op
-    //   的证据行（[GIZMO] 那几格）问的正是"谁写了编辑数据"。世代号一动 = 这一次调用真的穿过了缝，
-    //   于是那几格照着会话上那一笔填；没动 = 这一下没写编辑数据（"没写"与"写了但读数掉了"分得开）。
     const AppWriteBack& write_back = session.last_write_back();
     if (write_back.generation != write_back_before) {
         outcome.edit_attempted = write_back.attempted;
@@ -570,8 +446,6 @@ AppOutcome run_the_operator_call(AppSession& session, WindowSessionAccess& bindi
 }
 
 bool the_row_is_checkable(const AppAction& row) {
-    //   会话语义里只有"切值"那几行有勾选态：预览那两格与物理预览那一个开关。勾的是**会话那一格**，
-    //   所以勾不可能与状态栏 / 脚本 / 端口读到的那个值不一致。
     return std::string(row.command) == "set_preview" || std::string(row.command) == "toggle_physics";
 }
 
@@ -618,8 +492,7 @@ mmdm::ScriptReport run_builtin_script(const std::string& name, WindowSessionAcce
         report.text = report.refusal;
         return report;
     }
-    //   绑一次执行的会话 → 跑 → 解绑（与控制台、命令行上的脚本入口同一条路：执行器只有一份）。
-    mmdm::set_session_access(&binding);   // binding 是引用：这里要的是那个对象的地址
+    mmdm::set_session_access(&binding);
     report = binding.script_interpreter().run(script->source);
     mmdm::clear_session_access();
     return report;
@@ -627,7 +500,6 @@ mmdm::ScriptReport run_builtin_script(const std::string& name, WindowSessionAcce
 
 AppOutcome run_menu_action(AppSession& session, WindowSessionAccess& binding, const AppAction& row) {
     if (row.ticket != 0) {
-        //   还没实现的动作不许是死项：具名拒绝，说清是哪一项（这一条与从前逐字相同）。
         return refuse_the_click(session, row, not_implemented_text(row));
     }
     switch (row.landing) {
@@ -644,8 +516,6 @@ WindowSessionAccess::WindowSessionAccess(AppSession* session, MainWindow* window
       real_window_(real_window),
       session_(session),
       surface_(std::move(surface)),
-      //   交互上下文里那一格宿主标记就是**这一份**（这一台有没有真窗口 = 那一格是不是空）。
-      //   offscreen 那个空壳不算有窗口：那两条要真窗口的算子于是按具名拒绝结束。
       borrow_(session, as_a_host_marker(), surface_)
 {
 }
@@ -656,9 +526,6 @@ std::vector<std::string> WindowSessionAccess::session_account() const
     return session_->session_account();
 }
 
-//   脚本里跑过的那条名字点名要了外观吗：判定只有一处（names_the_appearance，"哪几条"就写在它那里），
-//   而这里只做一件事 —— 告诉这个前端"这一段脚本点了名"。只有**脚本**那条路问它：端口自己那条
-//   run_operator 不问，所以那个"点了名"的位不会被漏给下一条脚本。
 void WindowSessionAccess::the_script_named(const std::string& operator_name)
 {
     if (names_the_appearance(operator_name)) named_the_appearance_ = true;
@@ -676,15 +543,9 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string& operat
                                                       mmdm::OperatorResult& out,
                                                       std::string* problem)
 {
-    //   跑之前：点名要外观的那几条要的是**窗口自己的像素** —— 先把真控件的宽高交给会话（装配用的
-    //   相机矩阵按会话手上那一对算；没交过就是 0x0，装配会具名拒绝）。
     if (names_the_appearance(operator_name) && window_ != nullptr) window_->sync_viewport_size();
-    //   借上下文与跑那一处都走那一份默认的实现（借条那唯一一处、call_operator 那唯一一处）。
     const mmdm::CallStatus status =
         mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
-    //   跑完：一条会话动作就能把"这一拍该不该有常驻那一半"的答案改掉（set_preview / set_frame /
-    //   open_model / open_motion / undo…），窗口在这里重新问一次。控制台、探针、脚本出口、控制端口
-    //   与菜单那条路都经这一处，所以四条路都问到了 —— 而这一句**只有这一处**。
     if (window_ != nullptr) window_->sync_resident_beat();
     return status;
 }
@@ -707,8 +568,6 @@ mmdm::UiAskAnswer WindowSessionAccess::ask_choice(const std::string& question,
     mmdm::UiAskAnswer out;
     AppSession* session = session_;
     if (session == nullptr) {
-        //   这一次执行连会话对象都没有（没有窗口那一层）：这与"缺窗口"是**同一件事**，所以句子问
-        //   那唯一一份判词，不在这里另写一句。
         out.refused = true;
         out.refusal = mmdm::no_window_refusal("mmdm_gui.ask_choice");
         return out;
@@ -740,9 +599,6 @@ mmdm::UiAskAnswer WindowSessionAccess::ask_path(const std::string& kind)
                       "' (it declares: " + declared_file_dialog_kinds() + "); nothing was done";
         return out;
     }
-    //   路径那条路与窗口点菜单那条路是**同一个入口**（AppSession::ask_the_user_for_a_path → 宿主交进来
-    //   的那一半，即 gui/file_dialogs.cpp 的 ask_file）：过滤条件、默认文件名与"这条路径能不能用"
-    //   的判定都只有一处，所以脚本要到的路径与窗口要到的路径受同一套检查。
     const FileDialogResult answer = session->ask_the_user_for_a_path(dialog_kind);
     out.report.push_back(answer.report);
     out.report.insert(out.report.end(), answer.notes.begin(), answer.notes.end());
@@ -759,12 +615,9 @@ AppOutcome WindowSessionAccess::note(const std::string& code, const mmdm::Script
 {
     AppSession* session = session_;
     if (session == nullptr) return AppOutcome{};
-    //   这一行**不是**会话上的动作（那些是脚本自己调的那些），但每一次执行都要在前端记录里留下
-    //   **恰好一行** —— 否则「每条 op 恰好一行」那条契约有洞。挑那一段只有一处实现（执行器那一侧
-    //   那一份，控制端口那条收尾读的也是它），这一层只把挑回来的那两段交给会话。
     const mmdm::ScriptRecordLine line = mmdm::script_record_line(code, report);
     return session->note_console(line.code, line.verdict, line.judged_yes);
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

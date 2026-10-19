@@ -1,27 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   读那一批字节的三条判据走命令行那个程序（mmdm.exe，不链 Qt，一次冷启都不占）；
-#   只有"两个不同材质在成图上颜色不同"那一条要真窗口（mmdm_gui.exe 的 window_probe --shot），
-#   而且整条判据只起一次：同一次跑里抽样两簇像素，不与任何存盘基线比。
-"""材质色进顶点流（票 01）：装配层精确、公开读数自报九格、共享顶点的那一行警告、以及真窗口的成图。
-
-判的四件事，全部读产品自己的外部读数（既有 dump 那份 JSON、那几行日志、窗口写出的 PNG）：
-
-1. 每个顶点的颜色 == 它所在材质区间的 diffuse.rgb。期望值从 **PMX 自己**读出来（这份文件里那几段
-   字节：header 的宽度设置、索引流、每个材质的区间与 diffuse），不抄产品的任何中间量。
-2. 公开读数自报九格：vertex_format 说的是九个 float、vertex_stride_bytes 是 36、打出来的每个顶点
-   是九个格；而且它报的那枚顶点流摘要 == 判据自己按 float32 字节算的 sha256（整批与逐实例两档）。
-3. 跨材质共享的顶点：有那种顶点的资产上**恰好一行**带条数的警告，没有那种顶点的资产上**一行都没有**
-   （条数也由判据自己从 PMX 数出来，不抄产品那条警告里的数字）。
-4. 真窗口那一跑：同一模型的两个材质在成图上颜色不同。判据在**同一次跑**的 PNG 里抽两簇像素
-   （偏红的一簇 / 偏蓝的一簇），既不与存盘基线比，也不比别的机器的图。
-
-反证由人工跑、不进判据（票面第五条）：把装配的颜色来源改成固定值，第 1 条必须红并点名是哪个材质的
-哪个顶点。
-
-不判什么：不判措辞（那行警告只按它的机器可读标记认，加上判据自己数出来的条数）；不判"某台机器忙不忙"；
-不判存盘像素；不判 gpu 那一侧的真出图（那是产物，不是判据）。
-"""
 import hashlib
 import json
 import os
@@ -44,21 +22,18 @@ import tmp_root
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 TMP = tmp_root.tmp_dir("t149-material-colours")
 
-#: 两份样机：一份没有跨材质共享的顶点（干净的臂），一份恰好有两个（共享边的那两个端点）。
 CLEAN = "two-material-faces"
 SHARED = "two-material-shared-vertex"
 
 CLI_ENV = "MMDM_CLI_EXE"
 
-#: 那行警告的**机器可读**标记（判据按它与条数认，不按句子的措辞认）。
 SHARED_MARK = "material-shared-vertex"
 
-#: 顶点流的每一格：position.xyz normal.xyz color.rgb。
+# 顶点流每格是 position.xyz normal.xyz color.rgb
 VERTEX_FLOATS = 9
 VERTEX_STRIDE = VERTEX_FLOATS * 4
 
-#: 抽像素时"这一簇有多满"的下界：一块 4x4 的正方形在这个尺寸的视口里是上万个像素，500 判的是
-#: "有/没有"，不是"刚好多少"。
+# 像素簇的下界 500：一块 4x4 方块在这个尺寸的视口里是上万个像素，它判的是有没有
 MIN_GROUP_PIXELS = 500
 
 
@@ -84,7 +59,6 @@ def run_cli(*argv):
 
 
 def run_gui(*argv, **kwargs):
-    """真窗口那一跑：平台名由**判据**点名（windows = 真窗口；offscreen 是空壳，一个像素都没有）。"""
     platform = kwargs.pop("platform", "windows")
     if kwargs:
         raise TypeError("run_gui got surplus keyword arguments: %r" % (kwargs,))
@@ -104,7 +78,6 @@ def fixture(name, suffix=".pmx"):
 
 
 def dump(name):
-    """装配那一批字节的**公开读数**（既有那条算子，一次命令行进程）：它报格式、九格与摘要。"""
     path = os.path.join(TMP, name + ".json")
     if os.path.exists(path):
         os.remove(path)
@@ -119,12 +92,10 @@ def dump(name):
 
 
 def f32(value):
-    """把读回来的那个数按 float32 重新落一次（产品那一格是 float32，%.9g 打印能原样回得来）。"""
     return struct.unpack("<f", struct.pack("<f", value))[0]
 
 
 class PmxMaterialRanges(object):
-    """PMX 自己说了什么：每个材质的名字 / diffuse.rgb / 索引个数，连同那条索引流。"""
 
     __slots__ = ("materials", "indices", "vertex_count")
 
@@ -134,7 +105,6 @@ class PmxMaterialRanges(object):
         self.vertex_count = vertex_count
 
     def expected_colours(self):
-        """逐顶点的期望颜色（未被任何材质引用 = None），以及被两个以上材质引用的顶点。"""
         owners = [None] * self.vertex_count
         colours = [None] * self.vertex_count
         at = 0
@@ -165,7 +135,6 @@ class PmxMaterialRanges(object):
 
 
 def read_pmx_materials(path):
-    """从 PMX 的字节里读出这一份的材质区间与索引流（期望值的唯一来源）。"""
     with open(path, "rb") as handle:
         data = handle.read()
     if data[:4] != b"PMX ":
@@ -238,7 +207,6 @@ def read_pmx_materials(path):
 
 
 def vertex_bytes(vertices):
-    """这些顶点（每格九个数）按 float32 打包出来的字节 —— 产品的摘要喂的就是它们。"""
     packed = bytearray()
     for vertex in vertices:
         if len(vertex) != VERTEX_FLOATS:
@@ -249,7 +217,6 @@ def vertex_bytes(vertices):
 
 
 def shared_marked_lines(text):
-    """日志里那些按**机器可读标记**认出来的共享顶点警告（每一行与它的条数）。"""
     found = []
     pattern = re.compile(r"^\[WARN\].*" + re.escape(SHARED_MARK) + r".*?(\d+)")
     for line in text.splitlines():
@@ -266,7 +233,6 @@ class MaterialColoursInTheVertexStreamTest(unittest.TestCase):
         cls.dumps = {name: dump(name) for name in (CLEAN, SHARED)}
 
     def test_01_each_vertex_carries_the_diffuse_of_the_material_that_covers_it(self):
-        """装配层精确：判据自己从 PMX 读出每个顶点该是什么颜色，再逐顶点核对产品那一格。"""
         for name in (CLEAN, SHARED):
             proc, data, blob = self.dumps[name]
             self.assertEqual(proc.returncode, 0,
@@ -292,7 +258,6 @@ class MaterialColoursInTheVertexStreamTest(unittest.TestCase):
                                         [(m["name"], m["rgb"]) for m in asset.materials]))
 
     def test_02_the_reading_reports_nine_cells_and_the_digest_of_those_bytes(self):
-        """公开读数自报九格：格式文本、stride、格数，以及它报的摘要 == 判据自己按字节算的那一枚。"""
         for name in (CLEAN, SHARED):
             proc, data, blob = self.dumps[name]
             self.assertEqual(proc.returncode, 0, blob)
@@ -320,7 +285,6 @@ class MaterialColoursInTheVertexStreamTest(unittest.TestCase):
                              "dumped" % name)
 
     def test_03_the_shared_vertex_warning_appears_once_and_only_when_it_exists(self):
-        """跨材质共享的顶点：有就**恰好一行**带条数，没有就一行都没有（不撒谎）。"""
         for name in (CLEAN, SHARED):
             proc, _data, blob = self.dumps[name]
             self.assertEqual(proc.returncode, 0, blob)
@@ -341,7 +305,6 @@ class MaterialColoursInTheVertexStreamTest(unittest.TestCase):
                              % (name, lines[0][1], len(shared), lines[0][0]))
 
     def test_04_two_materials_of_one_model_differ_in_the_pixels_of_the_window_run(self):
-        """真窗口那一跑：同一模型的两个材质在成图上颜色不同（同一次跑里抽样像素，没有基线）。"""
         shot = os.path.join(TMP, CLEAN + "-window.png")
         if os.path.exists(shot):
             os.remove(shot)
@@ -377,7 +340,6 @@ class MaterialColoursInTheVertexStreamTest(unittest.TestCase):
                            "the warm cluster is not warm: means warm=%r cool=%r" % (warm, cool))
         self.assertGreater(cool[2], 2.0 * warm[2],
                            "the cool cluster is not cool: means warm=%r cool=%r" % (warm, cool))
-        #   两块的法线同向 ⇒ 明暗因子相同：两簇的亮度之和相等（若"颜色不同"其实来自明暗，这里会红）。
         warm_sum = sum(warm)
         cool_sum = sum(cool)
         self.assertLess(abs(warm_sum - cool_sum), 0.10 * max(warm_sum, cool_sum),

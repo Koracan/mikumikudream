@@ -1,31 +1,10 @@
 #!/usr/bin/env python3
-"""窗口那一侧的账：预算表、宿主分布那两张表与类别词表，连同判它们的那条判定。
-
-为什么它单独一份：账很长（三张表合起来几百行），而收集层其余的部分与它没有关系。于是这一份**自成
-一体**，`tests/run_all_collect.py` 把下面这些名字**再导出**一次 —— 既有读者（run_all / 报告层 /
-判据）一行都不用改，而表只在这里定义一份（一处事实一处来源）。
-
-四张表是**同一件事的四个面**：`WINDOW_COLD_START_BUDGETS`（谁起窗口、允许起几次）、
-`WINDOW_HOST_REASONS`（留下的那些为什么留在带窗口的宿主上）/ `WINDOWLESS_HOST_MODULES`（搬走的那
-些为什么在另一台宿主上照样读得出来），以及 `WINDOW_HOST_CLASSES`（留下的理由各自属于哪一类）。
-两向对账、类别的两向、以及「预算只数窗口那一台」由 host_distribution_problems() 与
-registry_problems() 判。
-"""
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-#: 窗口冷启**预算**：模块名 -> (这个模块允许起几次窗口进程, 为什么是这个数)。
-#:
-#: 一次「窗口调用」= 一次窗口二进制（mmdm_gui.exe）的进程启动。它不是按耗时估的：worker 进程
-#: 里数的是**真的** launch 次数（数 launch 的那个钩子就在窗口二进制被 spawn 的那条缝上），
-#: 父进程拿这个数与这里的预算比。超过 ⇒ **这个模块的结论作废**（记未判定，点名模块与两个数）。
-#: 名单的完整性由 registry_problems() 钉住（模块真实存在 + 预算与理由都非空）。
-#:
-#: 为什么要有预算：争用来自反复起**短命窗口进程**（进程创建 + 映像加载），不是 CPU 核数。
-#: 「一次窗口调用跑一串 op，断言读那一串的逐 op 读数」是省掉它的办法，而判据就是这张表 ——
-#: 把某个模块改回「每条断言起一次窗口」，它自己的那笔账立刻超过预算 ⇒ 整跑红并点名它。
+# 一次窗口调用 = 一次 mmdm_gui.exe 的进程启动，worker 在 spawn 那条缝上数真的 launch 次数，超预算即作废该模块结论
 WINDOW_COLD_START_BUDGETS = {
     "test_13_gui_shell": (7, "smoke plus five entry points, one each: version / smoke / screenshot / python script; byte-identical command lines share one launch"),
     "test_14_viewport": (13, "the viewport family's **window** half: the pixel and RHI readings (viewport_render draws a frame and writes a PNG, rhi_probe asks this machine's backend, --screenshot, --smoke-test) and those two entries' own --help renders. 12 is what the worker's own counter reads: the data-path reading (viewport_dump) is an operator of the command line program, so it assembles the same bytes with no widget attached and costs no window at all (mmdm.exe does not link Qt)"),
@@ -221,10 +200,6 @@ WINDOW_COLD_START_BUDGETS = {
     "test_68_export_progress": (6, "export progress: one window per family drives a string of ops; the point-by-point progress sampling shares that one launch. 6 is what the worker's own counter reads for this module (ticket 08's full-tier reading: measured 6, the table said 7 - the number is the counter's, not a hand-copied constant; one launch more and this module's verdict is void)"),
     "test_69_strings_point_at_real_things": (1, "the things the box names: 1 is what the worker's own counter reads -- the walkthrough rows are the command line program's timeline reading (an operator there: no window), and what is left of this program is one window run"),
     "test_70_atomic_bake_products": (3, "atomic write of bake products: one window per family drives a string of ops. 3 is what the worker's own counter reads: the motion bytes the command line bake needs are materialized by that program's timeline reading (an operator there: no window)"),
-    #   票 08 之后这一族的判据按概念切成五份（一份入口 + 四份模块），窗口冷启的账跟着**逐份**记：
-    #   4 + 3 + 4 + 4 + 7 = 22，与拆之前那一行那一个 22 逐条对上（拆之前那一行写的是 22 = 16 + 5 + 1，
-    #   并且记着票 02 从这里拿走过一次 mmdm_gui --help 的启动）。下面每一行的理由说的都是它自己那几次
-    #   各买什么 —— 一处事实一处来源，谁都不从别处抄一个数。
     "test_92_control_port": (4, "the port's own contract, one window per family: the three reporting places (the stdout line / the file in the portable data directory / the status-bar cell) and the field set of an ordinary answer are read on one window; the three refusals that have to have done nothing share one; the misspelled-field refusal is one; the loopback-only binding is one. The client-shape arm (the fake server that only reads) starts no window at all, so it buys nothing here"),
     "test_92_kill_and_the_control_class": (4, "the control-class answers and the two kill families. One window each: the control-class arm (a window whose session really had readings first, so 'that answer carries none' is judged and not accidental); the kill that ends a run-away script while the window's thread is wedged; the kill that stops a cancellable long export **held open on the product's own hold seam** ($MMDM_EXPORT_HOLD: that export parks at its first frame progress boundary and the criterion releases it, so nothing here races a short bake); and the send-fault arm - that one pays its own launch because the window has to be started with $MMDM_CONTROL_PORT_SEND_FAULT=error,zero (a switch the wire thread reads before it starts), so that a send() that fails with a Win32 code and a send() that returns 0 bytes each happen exactly once there"),
     "test_92_limits_and_preferences": (7, "the three limits, the preference switch, the long task's status bits and the large response. The three-limits arm is one window (the three limits it reports, the timeout refusal that has to reach the client, the four levels of concurrent connections and the partial-send continuation all share it). The preference switch is four launches that cannot share, because each is a different answer about the same one line: a fresh install with no preference file, the preference file saying off, a value the file does not recognize, and the command line switch --no-port. The long-task status arm is one and the large-response arm is one"),
@@ -372,6 +347,11 @@ WINDOW_COLD_START_BUDGETS = {
         " motion) and writes the window as a PNG, so every pixel reading of this module is that one run's."
         " The other three criteria are the assembly's own reading (viewport_dump), an operator of the"
         " command line program, which starts no window at all"),
+    "test_152_one_command_one_png": (1, "the two-arm reading: ONE window writes the whole window as a PNG"
+        " (window_probe, two ops), and that single picture is the second arm the model's own size is compared"
+        " against. Every other criterion of this module - the one command's own picture, the same command"
+        " twice, the two refusals, the grid, the background's commonest colour and the assembly's own report"
+        " (viewport_dump) - is an operator of the command line program, which starts no window at all"),
     "test_122_the_beat_clock_keeps_its_schedule": (1, "the beat clock after the window thread was held: ONE"
         " **real-display** control port carries **both** tiers (3 s and 6 s) -- the thing that holds the window"
         " thread is a script run on that window's own thread (a run_script with a time.sleep in it, the same"
@@ -383,21 +363,6 @@ WINDOW_COLD_START_BUDGETS = {
         " beat count) and the reading would be about that one instead"),
 }
 
-#: 判据的**宿主分布**（票 08 的迁移清单；**唯一一份**）。这两张表合起来 = 上面那张预算表的键集，
-#: 中间没有第三种去处：
-#:
-#:   * WINDOWLESS_HOST_MODULES：判的事**只碰会话**的那些模块 —— 它们开在一台**没有窗口**的宿主上
-#:     （`mmdm --session start` 起的 mmdm.exe，一个 Qt 进程都不起），所以预算表里没有它们。理由说的是
-#:     "这一族判据要的那条缝为什么在**另一台**宿主上照样成立"（口径一个字不改）。票 08 搬的是
-#:     "形状不变就能搬"的那一小撮；**票 14 把"跑了脚本才看得见"的那一族整个搬完了**（那一族从前一条条
-#:     都留在 [script-blocked] 那一类里）。
-#:   * WINDOW_HOST_REASONS：留在带窗口的宿主上的那些 —— 每条理由都**点名它属于哪一类**（以 [类别]
-#:     开头，那几类各自的定义见下面的 WINDOW_HOST_CLASSES）。今天只剩两条理由：判窗口那一跑的，
-#:     与判包里的产物的 —— 每一行都点名它判的是什么（窗口、活控件、像素、菜单、模态，或者被测对象
-#:     就是窗口那个程序），逐条非空，且那个类词在两张表里**两向**对得上。
-#:
-#: 这两张表怎么来的、以及那一族为什么搬得动，见票 11 的 Decision（用户拍 (A)：把脚本那条缝还给宿主）
-#: 与票 13 的收账（那条请求在那台上真的跑、拒绝落在**那一条能力**上）—— 这里不重复它们的证据。
 WINDOWLESS_HOST_MODULES = {
     "test_97_mcp_skeleton": "the mcp wrapper is a **client of the port**: the only host launch in this module is one live port it talks to through the wrapper, and the two requests it puts on that wire are op=status and one named operator (a refusal arm). A host with no window serves both (its table is status / run_operator / run_script / phases / kill / quit), the readings it takes are that answer's own cells (the same bytes on both hosts), and a host that is not a Qt process means this module starts no window at all - so the criterion reads exactly what it read before, one host over",
     "test_109_the_cost_stops_growing_with_the_project_size": "the behaviour half of this family is a"
@@ -445,19 +410,6 @@ WINDOWLESS_HOST_MODULES = {
         " starts no window at all",
 }
 
-#: 类别的**定义**（唯一一份）：每一条留下的理由都以 [类别] 开头，由 host_distribution_problems()
-#: 钉住**两向** —— 用了一个没定义的类，与定义了一条没有理由用的类，都红（没有行的类是对世界的一句
-#: 假话，所以它不留在表里当装饰）。
-#:
-#: 今天只剩这两类，因为只有这两句还成立：
-#:   * window-run：判窗口、活控件、像素、截图、菜单、模态、几何、RHI，或者被测对象就是窗口那个程序 ——
-#:     这几样东西在别处没有。**判答案形状本身**的那几条也在这里：它们判的答案只有窗口那一跑才给得出
-#:     （理由里各自点名），所以它们不是第三种去处。
-#:   * packaged-artifact：证据是包里的产物，不是一跑着的会话。
-#:
-#: **读数来自界面层专有的进程入口**那一类整条删掉了：它那句定义（"这些读数只有界面层专有的进程入口
-#: 给得出"）已经被证伪 —— 那几条读数要的东西全在会话层，它们今天是命令行那个程序的算子。
-#: **[script-blocked] 那一类也早已删掉**（随票 14：那一类里每一行都搬到了没有窗口的宿主上）。
 WINDOW_HOST_CLASSES = {
     "window-run": "what it judges is a window, a live widget, pixels, a screenshot, a menu, a modal, geometry or RHI - or the object under test is the window program itself",
     "packaged-artifact": "the evidence is the packaged artifact, not a running session",
@@ -509,6 +461,12 @@ WINDOW_HOST_REASONS = {
     "test_118_the_packaged_texts_say_which_copy": "[packaged-artifact] the three texts it judges are the ones the packager renders from the **window program's** machine-readable exit (tools/pack_portable.py's packaged_api_exit); every reading is those rendered bytes against that exit and against the closed set it declares -- so the launch behind them is the program whose exit ships with the package. The examples and the control host of this module are mmdm.exe runs and cost this row no window",
     "test_119_nothing_replays_unless_named_in_real_time": "[window-run] what it judges is the shape of the answer itself: every command of the small script is one request and the phase bracket is taken around exactly that request (ONE REQUEST PER COMMAND) - and that answer is only obtainable in the window run",
     "test_121_the_digest_operator": "[window-run] two launches: one offscreen window of that program whose whole string is run_script requests, and one window probe that runs the console face on its own session - the two faces cannot be one process, and each criterion reads its own launch's answers. The frame digest's own reading is an operator of the command line program and costs this row no window",
+    "test_152_one_command_one_png": "[window-run] what needs a window is one of the two arms of a"
+        " difference: the window program's probe writes the whole window as a PNG, and that picture is where"
+        " the model's own size is read to compare it with the same model in the one command's frame (a host"
+        " with no window writes no picture at all). The other arm and every other criterion of this module are"
+        " the command line program's own runs - the operator and the assembly's report - and cost this row no"
+        " window",
     "test_149_material_colours_in_the_vertex_stream": "[window-run] the one reading that needs a window is"
         " the picture itself: the window program's probe opens the two-material fixture and writes that"
         " window as a PNG, and the criterion samples two clusters of pixels out of that one run to see that"
@@ -551,36 +509,15 @@ WINDOW_HOST_REASONS = {
     "test_70_atomic_bake_products": "[window-run] the bake is driven through the window's entries and its status rows, plus the mid-way failure path of a real window run",
 }
 
-#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
-#: 环境变量），所以这条判据在任何机器上数的是同一件事。
+# 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事
 WINDOW_BINARY_NAME = "mmdm_gui.exe"
 
-#: 报告里最多带多少条窗口命令行样本（超预算时点名用；再多只是噪声，命令本身可以重跑复现）。
 COLD_START_COMMAND_SAMPLE = 12
 
-#: 模块源码里那一句「本模块起窗口」的声明（注释形式）。它让「哪些模块该在预算表里」这件事
-#: 由**模块自己**写出来，而不是由 runner 猜 —— 猜的那一版会把「import 了 launcher」与「真的起窗口」
-#: 混为一谈，而预算要管的是后者。
 WINDOW_MODULE_MARK = "WINDOW-MODULE:"
 
 
 def host_distribution_problems(windowless, reasons, budgets):
-    """判据的**宿主分布**那两张表（票 08 的迁移清单）：模块真实存在、理由非空、且与预算表**双向**。
-
-    这是那份迁移清单的机器判法 —— 光写在注释里的清单迟早会漂，而"哪些判据开在哪台宿主上"是这一票
-    的结论：
-
-    * WINDOWLESS_HOST_MODULES（**改走**没有窗口的宿主的那些）里的模块必须**不在**预算表里：它们一条
-      窗口冷启都不占，而预算表是"哪些模块起窗口"那份声明（两处都写上 = 一句话两个去向）；
-    * WINDOW_HOST_REASONS（**留下**的那些）必须与预算表**逐键对上**：漏登记的那个模块会从迁移清单里
-      悄悄消失，多登记的那个写着"我留在窗口宿主上"却没有冷启预算。
-
-    类别的两向也在这里判：理由开头那个 [类别] 必须是 WINDOW_HOST_CLASSES 里的一条（用了没定义的类
-    ⇒ 红），而 WINDOW_HOST_CLASSES 的每一条定义也必须至少有一条理由用它（定义了没有理由用的类 ⇒ 红
-    —— 一个没有行的类是对世界的一句假话，而这句话会让整张理由表读起来比事实更宽）。
-
-    理由为空与预算表那一条同一个口径（每一条都要说清为什么），措辞不判。
-    """
     problems = []
     for name in sorted(windowless):
         if not os.path.isfile(os.path.join(HERE, name + ".py")):
@@ -629,14 +566,6 @@ def host_distribution_problems(windowless, reasons, budgets):
 
 
 def declared_window_modules(names=None):
-    """哪些模块声明自己起窗口 —— 读的是各模块源码里那一句**结构化**声明，不猜它 import 了什么。
-
-    这份名单是预算表的**反向那一半**：某个模块开始起窗口却没登记预算 ⇒ 它不受任何约束 ⇒
-    「冷启次数是被判出来的」这句话对它是假的。
-
-    names 缺省时用收集层的 module_names（那一族 pattern 语义只有一份，不在这里另抄）；两份互为邻居，
-    所以在**调用时**取它，不让 import 打结。
-    """
     if names is None:
         from run_all_collect import module_names
         names = module_names("test_*.py")

@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
-#   票 06 起：**读数那一条**（viewport_dump 的产物）走命令行那个程序（不链 Qt，一次冷启都不占），
-#   留在窗口那一侧的是**像素与这台机器的 RHI**（viewport_render / rhi_probe / --screenshot /
-#   --smoke-test）与那几条入口自己的 --help 渲染。
 import hashlib
 import json
 import os
@@ -18,8 +14,6 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
-#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
-#   具名抛出，于是下面那些「帮助里没有这一串」说到的只可能是产品。
 from api_json_support import entry_listing_text, entry_page_text, operator_page_text  # noqa: E402
 
 import tmp_root
@@ -115,8 +109,6 @@ def run_cli(*argv, **kwargs):
 
 
 def dump_json(name, *extra_argv, **kwargs):
-    """视口那一批字节的**读数**（**算子面**，一次命令行进程）：它从前是窗口程序的一条内部入口 ——
-    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝，产物一个字节不变）。"""
     path = os.path.join(TMP, name)
     if os.path.exists(path):
         os.remove(path)
@@ -138,9 +130,7 @@ def apply_model_matrix(matrix, point):
             for r in range(3)]
 
 
-#: 顶点流每顶点几格（position.xyz normal.xyz color.rgb = 九个 float32，stride 36）。**不**在这里
-#: 手写就完了：这份文件按它打包算摘要，所以"产品报的那枚摘要 == 判据自己算的"这句话只有在两处
-#: 是同一格时才成立（格式那一格的版本由 dump 自己那句 vertex_format 报出来，判据读的是它）。
+# 顶点流每顶点九个 float32（position/normal/color，stride 36）；格式版本由 dump 的 vertex_format 报出
 VERTEX_CELLS = 9
 
 
@@ -330,9 +320,6 @@ class ViewportInjectionTest(unittest.TestCase):
         self.assertEqual(proc_b.returncode, 0, text_of(proc_b))
         self.assertIn("MMDM_VIEWPORT_CORRUPT_VERTEX", proc_b.stdout,
                       "the injection is a **test-only deviation** and has to be said out loud in the log:\n%s" % proc_b.stdout)
-        #   从前这里比的是 JSON 里的 identity；那一格现在是这一批的**身份**（一个字节都不喂给 sha256），
-        #   而一个顶点动了——身份不该跟着动。"这几个字节是什么"要**点名**问：这一条 dump
-        #   就是点名的人，它多答一格 batch_sha256（喂进去的就是下面那些顶点字节）。
         self.assertRegex(clean["batch_sha256"], "^[0-9a-f]{64}$", "the named digest is not a sha256: %r" % clean["batch_sha256"])
         self.assertRegex(dirty["batch_sha256"], "^[0-9a-f]{64}$", "the named digest is not a sha256: %r" % dirty["batch_sha256"])
         self.assertNotEqual(clean["batch_sha256"], dirty["batch_sha256"],
@@ -464,8 +451,6 @@ class ViewportRenderModeTest(unittest.TestCase):
         self.assertFalse(os.path.exists(shot), "on failure it must not leave half a PNG behind")
 
     def test_the_two_shapes_are_two_entries_and_each_takes_only_its_own(self):
-        #   旧形态里这条判决是「两个模式开关不能同时用」。新形态里同一件事由**入口**天然给出：
-        #   一条命令行只说得出一个入口，于是问另一个入口专有的参数就是点名拒绝（rc=2）。
         shot = os.path.join(TMP, "probe-shot-must-not-exist.png")
         if os.path.exists(shot):
             os.remove(shot)
@@ -489,8 +474,6 @@ class ViewportRenderModeTest(unittest.TestCase):
         self.assertIn("--model", blob, blob)
 
     def test_help_documents_the_viewport_entries(self):
-        #   新口径：--help 清单里是**入口**（只有用户自己会敲的那一条可见），每个入口的完整
-        #   参数表由 "--help <入口>" 给；旧的三个 flag 拼写不再是入口名。
         proc = run_gui("--help")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         listing = entry_listing_text(proc).split("entries:")[1]
@@ -500,8 +483,6 @@ class ViewportRenderModeTest(unittest.TestCase):
             self.assertNotIn(retired, listing,
                              "the internal entry %r may not appear in the --help listing (the whole point is "
                              "that it is not listed)" % retired)
-        #   那三条读数里只有 viewport_render 与 rhi_probe 还是这个程序的入口；数据路径那条
-        #   （viewport_dump）是命令行那个程序的算子 —— 它的参数表在那一边读（这个程序认不出它当入口）。
         for entry, needles in (("viewport_render", ("--shot", "--backend")),
                                ("rhi_probe", ("--backend", "d3d11", "d3d12", "metal", "vulkan",
                                               "opengl", "null"))):

@@ -1,32 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**五**次），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有
-#   一笔预算：一次离屏控制端口（这一格的缺省 / 切换 / 拒绝 / 不算一次编辑 / 与工程文件无关，全部在同一台窗口上）、
-#   一次**真显示**控制端口（真窗口缺省实时预览）、一次离屏窗口探针（GUI 菜单上那个动作 + 状态栏那一格）、以及两次
-#   脚本入口（--preview 点名的那一次、与它点名错的那一次）。冷启的数 worker 里真的数出来（数在 subprocess.Popen 那条缝上）。
-"""预览模式是**会话状态的一格**，切换它是会话上的一条动作（算子面那一条 set_preview）。
-
-判的是**行为与读数**，而且每一条读数都从**一次真跑**里取：控制端口那个窗口自己的答案、窗口探针自己印出来的
-状态行与状态栏那一行、脚本入口自己印出来的那一格、以及 --api-json 那一块。不读源码、不判措辞。
-
-这一族要买的东西：
-
-* **一格，三处读到的是同一个值**。端口答案里的 preview 一格、脚本里 mmdm.invoke_operator('state')['data'] 读到的同一格、
-  以及状态栏那一行 / 命令日志里印出来的同一格 —— 三处不可能给出两个答案（它们本来就走同一处实现）。
-* **缺省按平台挣**。没有真窗口的会话（离屏、数据路径）缺省**导出预览**：既有的无头判据一个数都不用改。
-  有真窗口**且**这个平台真的画得出来的会话缺省**实时预览**（一条单独的真显示窗口把它读出来）。
-* **切换是设值，不是取反**。set_preview(<名字>) 把那一格设成那个名字；不认识的名字**点名拒绝**、什么都不做、
-  **不退回缺省**（拒绝句里要点名的东西：那个坏名字、两个合法名字、以及这一格此刻还是什么）。
-* **切换不算一次编辑**。撤销深度与游标一格都不动；会话账只多一行（它是会话上的一条动作，不是一次手势）。
-* **这一格与工程文件无关**。写出来的工程文件里没有它；关掉工程再开，读到的是**缺省**，不是上一次切过的值
-  （编辑器相机那条先例的同一个形状）。
-* **三个入口是同一处实现**。入口参数 --preview（开场声明，名字与拒绝文本一字不改）、算子 set_preview
-  （它进声明表，于是随 --api-json 在算子面里自动可见，端口像跑别条会话动作一样跑它）、GUI 菜单上那个动作
-  （挂的是同一条声明，值写在动作声明里）。
-
-反证三问都答了：每一条判据都是一个纯函数，喂给真读数必须绿、喂给弄坏的读数必须红并点名它比的是什么；控制臂先
-自证真实读数本来是绿的。
-"""
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
 import json
 import os
@@ -41,35 +15,28 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
-from test_92_control_port import Port                 # noqa: E402 —— 既有那个起真窗口的 harness
+from test_92_control_port import Port                 # noqa: E402
 
 import tmp_root                                        # noqa: E402
 
 TMP = tmp_root.tmp_dir("t112-session-cell")
 
-#: 这一格的两个合法取值（期望值来自 session/preview_modes.h 那一份声明，不是被测代码自己造出来的）。
 EXPORT = "export"
 REAL_TIME = "real-time"
 LEGAL = (EXPORT, REAL_TIME)
 
-#: 夹具（仓里那份小的单关节摆）：这一票判的是模式这一格，不是资产。
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
-#: 那两个 GUI 菜单动作（挂的是同一条命令 set_preview）。
 MENU_EXPORT = "mmdm_action_view_preview_export"
 MENU_REAL_TIME = "mmdm_action_view_preview_real_time"
 SESSION_COMMAND = "set_preview"
 
-#: --api-json 那个二进制（只读注册表，一个窗口都不起）。
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build"), "mmdm.exe")
 
-#: 状态行 / 状态栏里这一格的样子。
 CELL = re.compile(r"\bpreview=(\S+)")
-#: 探针每一步印出来的那一行。
 STEP = re.compile(r"^\[STEP\] window op (\d+) (\S+) ")
-#: 探针印出来的菜单动作清单里那一行。
 ACTION = re.compile(r"\[OK\]\s+window action (\S+) .*command=(\S+)")
 
 
@@ -84,7 +51,6 @@ def state_of(answer):
 
 
 def cell_of(answer):
-    """这一格在一条端口答案里的读数（端口那一个面）。"""
     return str(state_of(answer).get("preview") or "")
 
 
@@ -93,11 +59,9 @@ def undo_of(answer):
     return (block.get("undo_depth"), block.get("undo_cursor"))
 
 
-# ---------------------------------------------------------------- 纯判据函数
 
 
 def default_cell_problems(label, reading, wanted):
-    """这一格的缺省：没有真窗口 ⇒ 导出预览；有真窗口且画得出来 ⇒ 实时预览。空 = 一致。"""
     problems = []
     got = str(reading.get("preview") or "")
     if not got:
@@ -114,7 +78,6 @@ def default_cell_problems(label, reading, wanted):
 
 
 def switch_problems(label, answer, wanted):
-    """set_preview(<名字>) 是**设值**：那一条成功，而且那一格就是那个名字。空 = 一致。"""
     problems = []
     if not answer.get("ok"):
         problems.append("%s: the switch was refused although %r is a legal name: %s"
@@ -127,7 +90,6 @@ def switch_problems(label, answer, wanted):
 
 
 def refusal_problems(label, answer, bad_name, before_cell):
-    """不认识的名字：**点名拒绝**、什么都不做、不退回缺省。空 = 一致。"""
     problems = []
     if answer.get("ok"):
         problems.append("%s: an unknown preview name (%r) was accepted" % (label, bad_name))
@@ -150,7 +112,6 @@ def refusal_problems(label, answer, bad_name, before_cell):
 
 
 def not_an_edit_problems(label, before, after):
-    """切换不算一次编辑：撤销深度与游标一格都不动。空 = 一致。"""
     problems = []
     if before.get("undo_depth") != after.get("undo_depth"):
         problems.append("%s: the undo stack moved %r -> %r over a mode switch (it is NOT an edit)"
@@ -162,7 +123,6 @@ def not_an_edit_problems(label, before, after):
 
 
 def key_names(node):
-    """一份 JSON 里出现过的所有键名（工程文件那一判据读的是它）。"""
     found = set()
     if isinstance(node, dict):
         for key, value in node.items():
@@ -175,7 +135,6 @@ def key_names(node):
 
 
 def project_file_problems(label, document):
-    """这一格与工程文件无关：写出来的文件里没有它。空 = 一致。"""
     problems = []
     if not isinstance(document, dict):
         return ["%s: the project file is not one JSON object: %s" % (label, fold(str(document)[:200]))]
@@ -191,7 +150,6 @@ def project_file_problems(label, document):
 
 
 def same_cell_problems(label, readings):
-    """三处读到的是**同一格**：任何一个面读出别的值都红。空 = 一致。"""
     problems = []
     seen = {}
     for where, value in readings:
@@ -207,11 +165,6 @@ def same_cell_problems(label, readings):
 
 
 def api_json_problems(label, payload):
-    """命令名进了声明表 ⇒ 算子面报得出它，而且报得出它的闭集。空 = 一致。
-
-    【票 08 重锚】从前这一格读的是出口里 `session` 那一块（旧面那套名字）；那一块没了 ⇒ 读的是
-    `operators` 里那一条算子 —— 它是**同一条声明**交出来的那一面：名字就是这一行的名字。
-    """
     problems = []
     block = payload.get("operators")
     if not isinstance(block, list) or not block:
@@ -235,7 +188,6 @@ def api_json_problems(label, payload):
 
 
 def probe_step(blob, op_text):
-    """探针为某一条 op 印出来的那一行（readings：state 与 statusbar 两段）。"""
     for line in (blob or "").split("\n"):
         if op_text in line and line.startswith("[STEP]"):
             return line
@@ -243,13 +195,11 @@ def probe_step(blob, op_text):
 
 
 def probe_index(step_line):
-    """那条 [STEP] 行为第几条 op 印的（[STATUS] 行按这个号找，它自己不带 op 文本）。"""
     match = STEP.match(step_line or "")
     return match.group(1) if match else ""
 
 
 def probe_status(blob, index):
-    """状态栏那一刻握着的那一行（探针为同一条 op 印的 [STATUS] 行）。"""
     for line in (blob or "").split("\n"):
         if line.startswith("[STATUS] window op %s " % index) and "statusbar=" in line:
             return line
@@ -262,7 +212,6 @@ def cell_in(text):
 
 
 def run_script_entry(argv):
-    """脚本入口一次真跑（离屏：把 Qt 的 bin 目录前置进 PATH）。"""
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -281,9 +230,6 @@ def run_api_json():
     return json.loads(proc.stdout)
 
 
-#   这一段只做一件事：把这一格**读出来印一行**，然后**点名**那一条动作（它真的动了一次会话 ⇒
-#   这一次执行在会话账上留下一行，而那一行就在这一跑的答案里 —— 整本账没有一个面向脚本的读者）。
-#   于是"三处读到同一格"的第三个面是**会话自己写的那一行**，不是判据复述一遍脚本手里的变量。
 SCRIPT_PRINTS_THE_CELL = (
     "import mmdm\n"
     "state = mmdm.invoke_operator('state')['data']\n"
@@ -293,7 +239,6 @@ SCRIPT_PRINTS_THE_CELL = (
 
 
 class TheHeadlessSessionTest(unittest.TestCase):
-    """一台**离屏**窗口（没有真窗口）：这一格缺省导出预览，切换它是设值，拒绝它点名，且不算一次编辑。"""
 
     @classmethod
     def setUpClass(cls):
@@ -307,12 +252,10 @@ class TheHeadlessSessionTest(unittest.TestCase):
             if not answer.get("ok"):
                 raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
         cls.opened = state_of(answer)
-        # 切换之前与之后各读一次会话状态：撤销那一判据比的就是这两份。
         cls.before = state_of(cls.run_script("mmdm.invoke_operator('state')['data']"))
         cls.switched = cls.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         cls.refused = cls.run_script("mmdm.invoke_operator('set_preview', name='nonsense')['data']")
         cls.after = state_of(cls.run_script("mmdm.invoke_operator('state')['data']"))
-        # 工程文件那一对判据读的是**同一份**盘上的文件：在这里存一次，两条判据各读一遍。
         cls.project = os.path.join(TMP, "cell-not-in-file.project.json")
         if os.path.isfile(cls.project):
             os.remove(cls.project)
@@ -342,7 +285,6 @@ class TheHeadlessSessionTest(unittest.TestCase):
                 return line[len(marker) + 1:]
         raise AssertionError("the script printed no %s line: %s" % (marker, fold(json.dumps(answer))))
 
-    # ---- 缺省按平台挣：没有真窗口 => 导出预览 ----
 
     def test_a_session_without_a_real_window_defaults_to_the_export_preview(self):
         problems = default_cell_problems("the offscreen session", self.opened, EXPORT)
@@ -359,7 +301,6 @@ class TheHeadlessSessionTest(unittest.TestCase):
         self.assertIn(REAL_TIME, joined)
         self.assertIn(EXPORT, joined)
 
-    # ---- 切换是设值 ----
 
     def test_the_switch_sets_the_cell(self):
         problems = switch_problems("the switch", self.switched, REAL_TIME)
@@ -376,7 +317,6 @@ class TheHeadlessSessionTest(unittest.TestCase):
         self.assertIn(EXPORT, "\n".join(problems))
         self.assertIn(REAL_TIME, "\n".join(problems))
 
-    # ---- 不认识的名字：点名拒绝、什么都不做、不退回缺省 ----
 
     def test_an_unknown_name_is_refused_by_name_and_changes_nothing(self):
         problems = refusal_problems("the refused name", self.refused, "nonsense", REAL_TIME)
@@ -398,7 +338,6 @@ class TheHeadlessSessionTest(unittest.TestCase):
         problems = refusal_problems("the refused name", accepted, "nonsense", REAL_TIME)
         self.assertTrue(problems, "an unknown name that was ACCEPTED is still judged as fine")
 
-    # ---- 切换不算一次编辑 ----
 
     def test_the_switch_is_not_an_edit(self):
         problems = not_an_edit_problems("the switch", self.before, self.after)
@@ -413,7 +352,6 @@ class TheHeadlessSessionTest(unittest.TestCase):
         self.assertTrue(problems, "a mode switch that pushed an undo-stack entry is still judged as fine")
         self.assertIn("undo", "\n".join(problems))
 
-    # ---- 这一格与工程文件无关 ----
 
     def test_the_cell_is_not_inside_the_project_file(self):
         project = self.project
@@ -448,10 +386,8 @@ class TheHeadlessSessionTest(unittest.TestCase):
         self.assertTrue(problems, "a cell that travelled with the project is still judged as fine")
         self.assertIn(REAL_TIME, "\n".join(problems))
 
-    # ---- 三处读到的是同一格 ----
 
     def test_the_port_the_script_and_the_account_line_read_the_same_cell(self):
-        # 这一条自己切一次：它因此不依赖用例顺序（撤销 / 工程那两条会把这一格带回缺省）。
         switched = self.run_script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         problems = switch_problems("the switch inside this criterion", switched, REAL_TIME)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -459,7 +395,6 @@ class TheHeadlessSessionTest(unittest.TestCase):
         if not answer.get("ok"):
             raise AssertionError("the script did not run: %s" % fold(json.dumps(answer)))
         by_script = self.printed(answer, "CELL").strip()
-        #   第三个面：**会话自己写的那一行**（这一次执行新增的会话账行）—— 它在答案里那一段切片里。
         lines = answer.get("log") or []
         self.assertEqual(len(lines), 1,
                          "the answer carries %d session-account line(s) for a run that ran exactly one"
@@ -492,7 +427,6 @@ class TheHeadlessSessionTest(unittest.TestCase):
 
 
 class TheRealWindowTest(unittest.TestCase):
-    """一台**真显示**窗口：这一格缺省实时预览（端口与脚本读到的是同一格）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -550,7 +484,6 @@ class TheRealWindowTest(unittest.TestCase):
 
 
 class TheMenuCarriesTheSameCommandTest(unittest.TestCase):
-    """GUI 菜单上那个动作挂的是**同一条命令名**，状态栏那一行读的是同一格。"""
 
     @classmethod
     def setUpClass(cls):
@@ -588,7 +521,6 @@ class TheMenuCarriesTheSameCommandTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertEqual(cell_in(self.step), REAL_TIME,
                          "triggering the menu action did not set the cell: %s" % fold(self.step))
-        # 同一台窗口上：菜单动作之前状态栏读到的是缺省（离屏 ⇒ 导出预览），之后是实时预览。
         self.assertEqual(cell_in(self.opened_status), EXPORT,
                          "the same status bar did not read the default before the menu action: %s"
                          % fold(self.opened_status))
@@ -620,7 +552,6 @@ class TheMenuCarriesTheSameCommandTest(unittest.TestCase):
 
 
 class TheEntryParameterStillOpensWithTheSameNameTest(unittest.TestCase):
-    """开场声明照旧：入口参数 --preview 的名字与拒绝文本一字不改。"""
 
     @classmethod
     def setUpClass(cls):

@@ -8,7 +8,6 @@ namespace {
 
 std::string flag(bool value) { return value ? "true" : "false"; }
 
-//   这一格在不在这一份答案里：**唯一**的分支点（四个时机就是声明表里那一列）。
 bool cell_is_there(const SessionCellDecl& decl, const SessionState& state)
 {
     switch (decl.when) {
@@ -28,8 +27,6 @@ bool cell_is_there(const SessionCellDecl& decl, const SessionState& state)
     return false;
 }
 
-//   一格那一份值（**已经**是 JSON 的写法：字符串带引号、布尔是 true/false、数按 json:: 那一套）。
-//   调用方只对 cell_is_there() 说了"在"的那些格子调它 —— 缺席由那一处决定，这里只回答值。
 std::string cell_value(const SessionCellDecl& decl, const SessionState& state, const SessionStateCells& cells)
 {
     switch (decl.cell) {
@@ -70,17 +67,13 @@ std::string cell_value(const SessionCellDecl& decl, const SessionState& state, c
         case SessionCell::DigestValue:        return json::quote(state.digest->value);
         case SessionCell::DigestFrame:        return json::integer(state.digest->frame);
     }
-    //   到不了：枚举与声明表一一对应。真漏了一格时，交出来的文本就与声明表对不上（判据按两向对账
-    //   点得出是哪一格），而不是这里静默编一个值。
     return {};
 }
 
-}  // namespace
+}
 
 const std::vector<SessionCellDecl>& session_state_cells()
 {
-    //   顺序**就是**交出去的那个键序（判据按它逐格对账：声明了的格子在文本里必须正好也在，反之
-    //   亦然）。四类前端读到的是同一串名字与同一串时机。
     static const std::vector<SessionCellDecl> table = {
         {SessionCell::Surface, "surface", SessionCellWhen::Always},
         {SessionCell::HasSession, "has_session", SessionCellWhen::Always},
@@ -129,7 +122,6 @@ std::string render_device_names_text(const std::string& separator)
 
 std::string session_state_text(const SessionState& state)
 {
-    //   没有会话对象时那 24 格一个都不看：给 cell_value() 一份空的，好让它按同一条路走。
     static const SessionStateCells kNoSessionObject;
     const SessionStateCells& cells = state.cells != nullptr ? *state.cells : kNoSessionObject;
     std::string out = "{";
@@ -144,4 +136,4 @@ std::string session_state_text(const SessionState& state)
     return out;
 }
 
-}  // namespace mmdm
+}

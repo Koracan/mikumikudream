@@ -1,4 +1,3 @@
-// 目标编辑」这条通道的判据必须打在**真的** `call_operator("ik_takeover", ..., Way::Invoke, ...)` 上。
 #include "core/scene.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/ik_derive.h"
@@ -77,12 +76,11 @@ struct Probe {
     }
 };
 
-}  // namespace
+}
 
 Operator make_ik_takeover_probe_operator() {
-    //   内部：自检用的验收器械，注册、判据可调，但不进帮助与搜索。
-    Operator op{"ik_takeover_probe", {kWayExecute, /*writes_edit_data=*/false,
-                                      /*answer_carries_data=*/false, OperatorVisibility::Internal}};
+    Operator op{"ik_takeover_probe", {kWayExecute, false,
+                                      false, OperatorVisibility::Internal}};
     op.summary =
         "self-check: run one IK takeover through the window's own entry point and compare what it produces with the command line's";
     op.params = {
@@ -345,4 +343,4 @@ Operator make_ik_takeover_probe_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

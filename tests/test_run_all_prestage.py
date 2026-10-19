@@ -15,9 +15,6 @@ import run_all_harness as harness  # noqa: E402
 
 PYTHON = sys.executable
 
-#: 每个模块落**自己那一份**文件：一个写入者一个文件，并发下不会丢行。
-#: （曾经是往同一个 ran.txt 追加行 —— 那是拿"共享文件的追加"当并发计数器，
-#:  -j 4 下真的丢过行，判据以 6 != 7 红过一次。见 docs/agents/test-disciplines.md §1.4。）
 MARKING_MODULE = '''import os
 import unittest
 
@@ -58,7 +55,6 @@ def consumer_modules():
 
 
 def consumer_repo(name):
-    # 消费者名单要真的在起作用：把它装回副本里（假仓库里的模块名与真名单同名）。
     return harness.make_repo(name, consumer_modules(),
                              registries={"PACKAGE_STAGE_CONSUMERS":
                                          run_all.PACKAGE_STAGE_CONSUMERS})
@@ -72,12 +68,10 @@ def write_script(repo, name, text):
 
 
 def invocations(repo):
-    """打包脚本被调了几次 —— 按**文件个数**数，不按共享文件里的行数（一行一个写入者）。"""
     return sorted(os.path.basename(p) for p in glob.glob(os.path.join(repo, "pack-invocation-*.txt")))
 
 
 def ran_modules(repo):
-    """自己跑过的那几个消费模块 —— 同样是**一个模块一份文件**，并发下不会丢。"""
     names = []
     for path in glob.glob(os.path.join(repo, "ran-*.txt")):
         names.append(os.path.basename(path)[len("ran-"):-len(".txt")])
@@ -98,16 +92,9 @@ class PackagingHappensOnceTest(unittest.TestCase):
         self.assertEqual(body.count("[STAGE] packaging happens exactly once"), 1, body[:2000])
         self.assertIn("[FAKE-PACK] staged", body)
         self.assertIn("prestage = ran once: %s" % pack, body)
-        # 计数取自那张表本身：消费者模块一个用例，正好是「每一个都跑到了」那一行的计数。
         self.assertIn("passed %d" % len(run_all.PACKAGE_STAGE_CONSUMERS), harness.result_line(proc))
 
     def test_a_failing_prestage_short_circuits_the_whole_run_and_names_itself(self):
-        """前置阶段失败 ⇒ 整跑短路、具名。
-
-        退出码是**没产出判定**那个（票 load/03）：它**不**借产品红那个码（1）—— 一个只看退出码的
-        调用者不该被告知「产品红了」，而这一跑**没有一条用例被判定过**（文件头那一格写的是事实
-        verdict = nothing-ran）。它也不是拒跑（2）：前置阶段**跑了**，结论是「这一次没有判定」。
-        """
         repo = consumer_repo("pack-fail")
         pack = write_script(repo, "fake_pack.py", FAKE_PACK_FAIL)
         proc = harness.run(repo, "-j", "4", env={"MMDM_TEST_PACK": pack})
@@ -125,7 +112,6 @@ class PackagingHappensOnceTest(unittest.TestCase):
         self.assertIn("[STAGE] prestage failed => short-circuiting the whole run: rc=7 command=%s" % pack, body)
         self.assertIn("not run everything", harness.result_line(proc))
         self.assertIn("prestage = failed => short-circuiting the whole run", body)
-        #   文件头那一格说的是同一个事实：一个模块都没跑、没判过任何东西（与那个码同源）。
         self.assertIn("verdict = nothing-ran", body, body[:1500])
         self.assertEqual(len(invocations(repo)), 1)
 

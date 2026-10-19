@@ -322,8 +322,6 @@ class WholeMotionConversionTest(MmdmTestCase):
         self.assertIn("--goal", mark.stdout)
 
     def test_frame_all_is_refused_by_the_single_frame_form(self):
-        #   --frame 那一格在声明里是整数：一段不是整数的文本由**参数表**在分路之前具名拒绝
-        #   （rc=2：拒绝 = 什么都没做 —— 而 rc=2 的那一行走 stderr，这是既有的那一条约定）。
         graph = build_graph("frame-all")
         mark = take_over(LEG_MODEL, graph, "--motion", LEG_MOTION, "--frame", "all")
         self.assertNotEqual(mark.returncode, 0, mark.stdout + mark.stderr)
@@ -488,9 +486,6 @@ class CounterProofTest(MmdmTestCase):
                         "the behaviour of ticket 08: outside the taken-over frames the IK keeps the shape of the source motion (so the consumer solves it)")
 
     def test_the_counter_proof_knob_rejects_a_bad_value(self):
-        #   --pmx_ik_fold 那一格在声明里是 switch：一段不是开关的文本由**参数表**在分路之前具名拒绝
-        #   （rc=2，走 stderr）。判的还是"写错要点名"，只是那句话的出处往前挪了一格：这一格收的是
-        #   哪一类值现在写在声明里，而"哪几个拼法算开关"仍由算子自己判（它更严：只收 on/off）。
         graph = build_graph("bad-fold-value")
         bad = collapse(LEG_MODEL, LEG_MOTION, tmp_path("bad-fold.vmd"), "--bindings", graph,
                        "--pmx_ik_fold", "maybe")
@@ -613,12 +608,6 @@ class BaselineNotRelaxedTest(MmdmTestCase):
 
 
 class MotionHarnessLeavesTheCallersDirectoryAloneTest(MmdmTestCase):
-    """harness 的落点都在 build/ 下，调用者目录一个字节都不许动。
-
-    cmd 那套「echo 里的 > 被当成重定向、在调用者目录里造出一个文件」的坑随 .bat 一起没了（入口迁到
-    mise 之后的直接结果），但这条要求还在：脚本化验收最容易被输出路径毁掉一次现场。这里让 Blender
-    指到一个不存在的路径 ⇒ 任务在第一道环境守卫就退（rc=4），判据跑得快，而它判的仍是「什么都没造」。
-    """
     TASK = os.path.join(ROOT, "mise-tasks", "blender_motion_check.py")
 
     def test_the_whole_harness_leaves_the_callers_directory_alone(self):
@@ -639,12 +628,9 @@ class MotionHarnessLeavesTheCallersDirectoryAloneTest(MmdmTestCase):
                          "the harness created files in the caller's directory: %s" % sorted(set(after) - set(before)))
 
     def test_every_output_path_of_the_harness_is_under_the_shared_temp_root(self):
-        # 落点都由 WORK 拼出来（WORK = build/test-tmp/blender-motion-check）：不许有绕开 WORK 的第二处
-        # 落点，也不许自己再拼一份 build/ 下的路径 —— 那个根只有 tests/tmp_root.py 一份实现。
         text = io.open(self.TASK, encoding="utf-8").read()
         hits = re.findall(r"os\.path\.join\(WORK, [^)]+\)", text)
         self.assertGreaterEqual(len(hits), 4, "no landing point was read back (was the entry point changed?): %s" % hits)
-        # build/ 下只允许一个拼法：产物 mmdm.exe。多出来的第二处就是一个会把文件写进调用者目录的落点。
         builders = sorted(line.strip() for line in text.splitlines()
                           if 'os.path.join(ROOT, "build"' in line)
         self.assertEqual(builders, ['mmdm = os.path.join(ROOT, "build", "mmdm.exe")'],
@@ -658,7 +644,7 @@ class MotionHarnessLeavesTheCallersDirectoryAloneTest(MmdmTestCase):
 
 
 APPEND_CHAIN, APPEND_END = "parent,rotate_child", "long_name"
-# 64 字节插值块的规范布局（VMD 格式；同 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block）
+# 64 字节插值块：VMD 规范的默认曲线 (20,20,107,107) 即线性，4 轴各一组
 DEFAULT_KEY_CURVES = ((20, 20, 107, 107), (20, 20, 107, 107), (20, 20, 107, 107), (20, 20, 107, 107))
 
 

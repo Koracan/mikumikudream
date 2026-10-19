@@ -19,7 +19,7 @@ inline std::uint32_t rotr(std::uint32_t value, int bits) {
     return (value >> bits) | (value << (32 - bits));
 }
 
-}  // namespace
+}
 
 Sha256::Sha256()
     : h_{0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au, 0x510e527fu, 0x9b05688cu, 0x1f83d9abu,
@@ -100,7 +100,6 @@ void Sha256::update(const void* data, std::size_t size) {
 std::string Sha256::hex_digest() {
     const std::uint64_t bits = total_bytes_ * 8u;
 
-    // 填充：0x80 + 若干个 0，使长度 ≡ 56 (mod 64)，再附 8 字节大端比特长度。
     unsigned char tail[128];
     std::size_t tail_size = 0;
     tail[tail_size++] = 0x80;
@@ -133,4 +132,4 @@ std::string Sha256::hex_digest() {
     return out;
 }
 
-}  // namespace mmdm
+}

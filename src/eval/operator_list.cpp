@@ -29,10 +29,8 @@ std::vector<Operator> eval_operators() {
         make_motion_delete_key_operator(),
         make_motion_restore_record_operator(),
         make_motion_set_key_operator(),
-        //   一个名字两条路：这一份只交**无头那一半**（名字、execute 与它自己的 flag 适用域），
-        //   交互那一半由会话那一份清单给 —— 两半在安装期按名字合成一条算子。
         dump_bones_headless_half(),
     };
 }
 
-}  // namespace mmdm
+}

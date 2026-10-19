@@ -1,32 +1,4 @@
 #!/usr/bin/env python3
-"""物理不变量（T01）：S2 = 报告接口上移到 core + rewind 走标志而不匹配散文。
-
-判什么（每条都有正控，和一条**真的会红**的反证）：
-
-1. rewind 握手（行为）。GUI 时间轴往回溯（--scrub 12,8）之后：
-   * 第二次请求必须 rewound=true，而且世界真的从 12 帧回到起点连续跑到 8 帧重建
-     （world_frame_before/world_frame_after + rewinds >= 1，同一帧的字节由 frame_mismatch 追认）；
-   * 一次**纯向前**的请求必须 rewound=false **而** physics_advanced=true。
-     这条负控是必要的：否则 rewound 可能只是「物理开着」的同义语，正控也就没有分辨力。
-   * profile=none 那一路必须给同一组键、明确的 false（「物理关」也有报告对象）。
-
-2. 跨层只传标志不传散文（形状）。src/session/timeline_world.cpp 与 src/eval/eval_probe_operator.cpp 的
-   rewind 结论只许读报告里的 world_rewound 标志。命中任一条即红，并点名 文件:行：
-   * 消费方在**代码或字符串**里出现散文 "physics world rewound"（注释里出现不算：判据不判措辞）；
-   * 消费方在**代码**里对 warnings 做子串搜索（find( / npos / strstr / std::search）——
-     这是同形状的另一种坏法：换一个针（例如 "world rebuilt"）也照样红。
-   反证是把散文匹配放回**真实文件**的文本里（在内存副本上做，不动工作树），两条都必须红。
-
-3. 物理开/关共用同一接口（形状）。src/physics/physics_stepper_impl.h 与类型名
-   BulletPhysicsStepper 只许出现在步进器自己那两个文件里（实现头 + 它的 .cpp）；
-   消费方一律走 core/physics_stepper.h 的接口与 physics/physics_stepper_factory.h 的工厂。
-   谁再加一次 include 或 downcast，就会重新长出「物理关那条路没有报告对象」那类分支。
-
-（本模块是那一份拆出来的一族：rewind 握手 + 跨层只传标志 + 物理开/关共用同一接口；
-共用的仪器与共用常量在 tests/physics_invariants_support.py 那唯一一份里。）
-"""
-# 不写 WINDOW-MODULE：本模块只起 mmdm.exe（时间轴那条读数的算子面，不链 Qt，一次窗口冷启都不占），
-#   所以它进默认的快档、也不占预算表那一笔（票 04 把那条读数的启动器换了，期望值一个字节没动）。
 import json
 import math
 import os
@@ -64,12 +36,8 @@ IMPL_ALLOWED = ("src/physics/bullet_physics_stepper.cpp", "src/physics/bullet_ph
                 "src/physics/bullet_physics_stepper_internal.h", "src/physics/physics_stepper_impl.h")
 
 SEARCH_TOKENS = ("find(", "npos", "strstr", "std::search")
-# 命中判定看的是「warnings 所在那一行 ±N 行」：真实的那两处坏法都写成
-#   for (const std::string &line : ...report().warnings) { if (line.find(...) != npos) ... }
-# 这种跨行形状，只判同一行会漏掉它们（这条判据的第一版就漏了，反证当场把它抓住）。
 SEARCH_WINDOW = 2
 
-# ------------------------------------------------------------------ 判据 2：只传标志
 
 def prose_conclusion_offenders(pairs):
     offenders = []
@@ -110,7 +78,6 @@ def missing_flag_readers(pairs):
     return problems
 
 
-# ------------------------------------------------------------------ 判据 3：同一接口
 
 def concrete_type_offenders(pairs):
     offenders = []
@@ -127,7 +94,6 @@ def concrete_type_offenders(pairs):
     return offenders
 
 
-# ------------------------------------------------------------------ 判据 1：rewind 是标志
 
 class RewindIsAFlagNotProseTest(unittest.TestCase):
     @classmethod

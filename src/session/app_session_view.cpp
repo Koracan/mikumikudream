@@ -1,21 +1,17 @@
-//
-//
-//
 #include "session/app_session.h"
 
 #include "core/file_ops.h"
-#include "eval/pose_components.h"   // 那七个分量名 -> 字段按槽位取（唯一那一份声明）
-#include "session/digest_sources.h"    // 摘要算子的宿主视图（三个作用域各自由谁喂字节）
-#include "session/edit_seam.h"          // 点名要来的产物读数（product_evidence：那**一个**编码器）
-#include "session/file_dialogs.h"      // 对话框那一族的两个类型 + "问人"那一半的签名（实现在界面层）
-#include "session/phase_ledger.h"   // 分相累计：状态与日志那一相，以及会话换上来时的清零
-// 预览模式那一格的缺省：会话自己那一格（初值 = 导出预览，见 AppSession）。
+#include "eval/pose_components.h"
+#include "session/digest_sources.h"
+#include "session/edit_seam.h"
+#include "session/file_dialogs.h"
+#include "session/phase_ledger.h"
 #include "session/preview_modes.h"
-#include "session/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
+#include "session/session_borrow.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
-#include "session/content_digest.h"   // 摘要算子的名字与作用域闭集（声明与实现读同一份）
-#include "session/session_decls.h"    // 会话上那些动作的唯一声明表：会话账与前端记录那条分界读它
+#include "session/content_digest.h"
+#include "session/session_decls.h"
 #include "operators/progress.h"
 #include "operators/registry.h"
 #include "report/digest.h"
@@ -31,8 +27,6 @@
 #include <thread>
 #include <utility>
 
-
-
 #include "session/app_session_internal.h"
 
 using namespace mmdm::gui::app_session_detail;
@@ -40,9 +34,6 @@ using namespace mmdm::gui::app_session_detail;
 namespace mmdm {
 namespace gui {
 
-
-//   常驻那一拍：会话这一侧只做"续走"那一半（一次续走），"点名"那一半由窗口做（这一拍的世界要交给
-//   窗口）。导出预览下没有它 —— 这也是"切到导出预览时循环必停"那一半。
 bool AppSession::resident_world_beat() {
     if (preview_ != kPreviewRealTime) return false;
     if (session_ == nullptr) return false;
@@ -57,11 +48,9 @@ bool AppSession::resident_loop_wanted() const {
 void AppSession::set_viewport_size(int width, int height) {
     viewport_width_ = width > 0 ? width : 0;
     viewport_height_ = height > 0 ? height : 0;
-    // 同一对像素同时给装配与拾取（一处读、两处用）⇒ 画出来的画面与点下去的射线不可能有两台相机。
     gizmo_.set_viewport_size(viewport_width_, viewport_height_);
 }
 
-//
 AppSession::AppViewport AppSession::assemble_viewport() {
     AppViewport result;
     result.width = viewport_width_;
@@ -94,7 +83,7 @@ AppSession::AppViewport AppSession::assemble_viewport() {
     request.height = viewport_height_;
     result.scene = build_viewport_scene_from_session(request, *session_);
     if (!result.scene.ok) {
-        result.problem = result.scene.error;   // 装配自己的点名（例如会话还没求值到那一帧）
+        result.problem = result.scene.error;
         return result;
     }
     result.ok = true;
@@ -105,35 +94,29 @@ void AppSession::fill_appearance_from(AppOutcome *outcome, const AppViewport &as
     outcome->viewport_size_known = viewport_size_known();
     outcome->viewport_width = viewport_width_;
     outcome->viewport_height = viewport_height_;
-    if (!assembly.attempted) return;   // 没有会话 / 没有模型：没东西可画（**不是**失败）
+    if (!assembly.attempted) return;
     outcome->upload_attempted = true;
     outcome->upload_frame = assembly.frame;
     if (!assembly.ok) {
-        outcome->upload_error = assembly.problem;   // 点名（尺寸没交进来 / 会话不在这一帧 / …）
+        outcome->upload_error = assembly.problem;
         return;
     }
     outcome->upload_ok = true;
-    //   身份：这一批是哪一批。它与内容摘要是两件事 —— 后者只在有人点名时算（见 appearance()）。
     outcome->upload_identity = assembly.scene.identity;
     outcome->upload_frame = assembly.scene.frame;
     if (!assembly.scene.instances.empty()) {
         outcome->upload_vertices = assembly.scene.instances[0].vertex_count;
         outcome->upload_indices = assembly.scene.instances[0].indices.size();
     }
-    outcome->upload_scene = assembly.scene;   // assembly 是 const（拷贝；widget 收的就是它）
+    outcome->upload_scene = assembly.scene;
 }
 
-//   要画的那一份（窗口）与要报的那一份（探针）走这里：它们**点名**要那一批字节，装配与它报出来
-//   的那几格（身份 / 帧号 / 顶点 / 索引）才产生。装配本身只有一处（assemble_viewport），这里只是
-//   把它写进这份结论 —— 于是"窗口里画的那一份"与"结论里报的那一份"是同一批字节。
 void AppSession::name_the_appearance(AppOutcome *outcome) {
     if (outcome == nullptr) return;
     const AppViewport assembly = assemble_viewport();
     fill_appearance_from(outcome, assembly);
 }
 
-//   点名要的那个读数（那条算子的答案读的是它）：与 name_the_appearance() 是同一次装配的两种
-//   用法 —— 一个写进结论的几格，一个交给调用方。
 AppAppearance AppSession::appearance() {
     AppAppearance reading;
     if (session_ == nullptr) return reading;
@@ -145,7 +128,6 @@ AppAppearance AppSession::appearance() {
     reading.problem = assembly.problem;
     if (!assembly.ok) return reading;
     reading.identity = assembly.scene.identity;
-    //   这一条命令就是点名要它的人 ⇒ 那 64 位在这里现算：喂进去的就是装配出来的那几个 vector。
     reading.batch_sha256 = viewport_scene_digest(assembly.scene);
     if (!assembly.scene.instances.empty()) {
         reading.vertices = assembly.scene.instances[0].vertex_count;
@@ -154,8 +136,6 @@ AppAppearance AppSession::appearance() {
     return reading;
 }
 
-//   那条算子：装配**现算**一次，读数交给调用方（好让它进这一条命令自己的答案），命令日志
-//   照常留**恰好一行**。
 AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::string &action) {
     AppOutcome outcome = begin("appearance", action);
     const AppAppearance found = appearance();
@@ -217,12 +197,10 @@ AppOutcome AppSession::note_viewport_assembly(const std::string &action) {
                       assembly.scene.identity + "; camera " + assembly.scene.camera_source +
                       " (from_track=" + (assembly.scene.camera_from_track ? "true" : "false") +
                       ", camera_matrix_sha256=" + assembly.scene.camera_matrix_sha256 + ")";
-    // 这一条命令就是"点名要外观"的那一条：它把**刚装出来的**那一批写进自己的结论（不重装一遍）。
     fill_appearance_from(&outcome, assembly);
     return finish(std::move(outcome));
 }
 
-//
 AppOutcome AppSession::note_playback(int ticks, int from_frame, int to_frame, int session_frame,
                                     const std::string &action) {
     AppOutcome outcome = begin("playback_ticks", action);
@@ -259,19 +237,14 @@ AppOutcome AppSession::note_console(const std::string &code, const std::string &
     return finish(std::move(outcome));
 }
 
-//
-// 无头下 QRhiWidget 拿不到 RHI ⇒ 一次上传都不会发生：空账本与画面没动在输出里一模一样 ⇒ 在这里点名说清要真窗口，不许当绿。
 AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::string &first_identity,
                                              const std::string &last_identity, int last_scene_frame,
                                              std::size_t last_vertex_bytes, const std::string &platform,
                                              const std::string &action) {
     AppOutcome outcome = begin("upload_ledger", action);
-    //   平台名是**调用方的参数**（读到它的那一侧自己读）：这一份读数（谁真的上传过几次）本来就是
-    //   窗口那一边的东西，所以没有界面层那一层的调用方给它空串 —— 那一格是**具名拒绝**，不当绿。
     outcome.upload_platform = platform;
     if (platform.empty()) {
         outcome.status = "refused";
-        //   那一句只有一处出处（算子层那一句具名理由）：这里只报"读的是哪一份账"。
         outcome.message = missing_interface_layer_reason("the upload ledger (Viewport::uploads())");
         last_error_ = outcome.message;
         return finish(std::move(outcome));
@@ -312,8 +285,6 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
     return finish(std::move(outcome));
 }
 
-//
-
 bool AppSession::view_gesture_ready(AppOutcome *outcome, const std::string &what) {
     if (session_ == nullptr || !gizmo_.has_session()) {
         outcome->status = "refused";
@@ -337,7 +308,6 @@ bool AppSession::view_gesture_ready(AppOutcome *outcome, const std::string &what
 EditorCamera AppSession::editor_camera_seeded() {
     const EditorCamera &current = session_->editor_camera();
     if (current.active) return current;
-    // 没导航过（或刚对齐过）：从会话相机此刻那一帧播种 ⇒ 第一下不跳变。
     const int frame = session_->display_frame() >= 0 ? session_->display_frame() : session_->meta().start_frame;
     return editor_camera_from(session_->session_camera_only(static_cast<FrameIndex>(frame)).camera);
 }
@@ -395,7 +365,7 @@ AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCamer
 AppOutcome AppSession::orbit_view(float dx, float dy, const std::string &action) {
     AppOutcome outcome = begin("orbit", action);
     outcome.view_nav.phase = "-";
-    outcome.view_nav.button = "middle";   // 无头 op 与"中键拖"**同一条数学**：这里如实说它是什么
+    outcome.view_nav.button = "middle";
     if (!view_gesture_ready(&outcome, "orbit")) return finish(std::move(outcome));
     EditorCamera editor = editor_camera_seeded();
     const EditorCameraStep step = editor_camera_orbit(&editor, dx, dy);
@@ -425,8 +395,6 @@ AppOutcome AppSession::zoom_view(int steps, const std::string &action) {
     return apply_view_gesture(&outcome, step, "-", "wheel");
 }
 
-//
-// 回去 = active=false（相机回到会话相机）+ 把编辑器状态重新播种成此刻的会话相机 ⇒ 下一次导航从你正在看的地方接着走。
 AppOutcome AppSession::align_view(const std::string &action) {
     AppOutcome outcome = begin("align_camera", action);
     outcome.view_nav.attempted = true;
@@ -438,11 +406,11 @@ AppOutcome AppSession::align_view(const std::string &action) {
     const SessionCamera session_view =
         session_->session_camera_only(static_cast<FrameIndex>(frame));
     EditorCamera editor = editor_camera_from(session_view.camera);
-    editor.active = false;       // ← 交出控制权：会话相机在赢（见 session/session_camera.h 的 view_camera_at）
+    editor.active = false;
     const float aspect = viewport_aspect();
     const bool was_active = session_->editor_camera().active;
     session_->set_editor_camera(editor);
-    outcome.view_nav.changed = was_active;   // 原来就是会话相机 ⇒ 这一次没换人（但仍然是成功的一条命令）
+    outcome.view_nav.changed = was_active;
     outcome.view_nav.handled = true;
     outcome.ok = true;
     outcome.status = "ok";
@@ -455,8 +423,6 @@ AppOutcome AppSession::align_view(const std::string &action) {
     return finish(std::move(outcome));
 }
 
-//
-// 导航真的改了会话的视图状态 ⇒ 每个鼠标事件都要有一条字据（左键不是 orbit 这句话就长在这条日志上）；代价是拖一次留下 n 行日志。
 AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, const std::string &action) {
     const ViewGesture gesture = view_navigation_gesture(event.button, event.shift, event.phase);
     const std::string phase = view_pointer_phase_name(event.phase);
@@ -580,8 +546,8 @@ AppViewCamera AppSession::view_camera() const {
     view.pitch = editor.pitch;
     view.distance = editor.distance;
     const FrameIndex frame = static_cast<FrameIndex>(view.frame >= 0 ? view.frame : session_->meta().start_frame);
-    const SessionCamera current = session_->camera_at(frame);              // ← 谁在赢（唯一一处）
-    const SessionCamera only = session_->session_camera_only(frame);      // ← 会话相机自己（没被污染的那一台）
+    const SessionCamera current = session_->camera_at(frame);
+    const SessionCamera only = session_->session_camera_only(frame);
     view.camera_source = current.source;
     view.session_camera_source = only.source;
     if (viewport_size_known()) {
@@ -670,6 +636,5 @@ AppOutcome AppSession::toggle_panel(AppPanel panel, const std::string &action) {
     return finish(std::move(outcome));
 }
 
-
-}  // namespace gui
-}  // namespace mmdm
+}
+}

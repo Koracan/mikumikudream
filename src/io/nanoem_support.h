@@ -1,8 +1,7 @@
-// 这是本仓库里**唯一**直接 #include <nanoem/nanoem.h> 的地方；内部场景模型（src/core）不引用 nanoem，
 #pragma once
 
 #ifndef NOMINMAX
-#define NOMINMAX          // nanoem.h 在 _WIN32 下会 #include <windows.h>
+#define NOMINMAX
 #endif
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -10,20 +9,18 @@
 
 #include <nanoem/nanoem.h>
 
-#include "core/scene.h"   // Vec3 / Vec4（nanoem 的 f32 数组 → 场景模型的量）
+#include "core/scene.h"
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
-// Win32 的 WideCharToMultiByte / MultiByteToWideChar 上 —— 读 PMX 名与 VMD 的 CP932 骨名都靠它。
 extern "C" nanoem_unicode_string_factory_t* nanoemUnicodeStringFactoryCreateEXT(nanoem_status_t* status);
 extern "C" void nanoemUnicodeStringFactoryDestroyEXT(nanoem_unicode_string_factory_t* factory);
 
 namespace mmdm {
 namespace nanoem_support {
 
-// 默认版本装的是「按字节原样拷贝」的假转换器，读 UTF-16/CP932 的名字会得到乱码。
 class Factory {
 public:
     Factory();
@@ -41,7 +38,6 @@ private:
 
 class Buffer {
 public:
-    // 注意：buffer **不拷贝** data，data 必须活到 buffer 销毁为止（nanoem.h:2988 附近）。
     Buffer(const std::uint8_t* data, std::size_t size);
     ~Buffer();
     Buffer(const Buffer&) = delete;
@@ -92,5 +88,5 @@ bool read_binary_file(const std::string& path, std::vector<std::uint8_t>& out, s
 mmdm::Vec3 to_vec3(const nanoem_f32_t* values);
 mmdm::Vec4 to_vec4(const nanoem_f32_t* values);
 
-}  // namespace nanoem_support
-}  // namespace mmdm
+}
+}

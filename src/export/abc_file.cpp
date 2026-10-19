@@ -82,17 +82,15 @@ bool validate(const AbcMeshSpec& spec, const std::vector<AbcMeshSample>& samples
     return true;
 }
 
-}  // namespace
+}
 
 std::vector<int> abc_face_indices_from_internal(const AbcMeshSpec& spec) {
-    // 而 Alembic 的 faceIndices 约定正是「从外面看顺时针」（右手定则朝内）—— 同一串索引搬过去就已经对上。
-    // 保留这个函数是为了「写出器」与「期望 JSON 的 abc_face_indices」共用同一处口径，不让两处漂移。
     std::vector<int> out;
     out.reserve(spec.face_indices.size());
     size_t offset = 0;
     for (size_t f = 0; f < spec.face_vertex_counts.size(); ++f) {
         const int n = spec.face_vertex_counts[f];
-        if (n <= 0) continue;  // 非法输入由 write_poly_mesh_abc 统一校验并报错
+        if (n <= 0) continue;
         for (int c = 0; c < n; ++c) out.push_back(spec.face_indices[offset + static_cast<size_t>(c)]);
         offset += static_cast<size_t>(n);
     }
@@ -117,8 +115,6 @@ bool write_poly_mesh_abc(const std::string& path, const AbcMeshSpec& spec,
     try {
         Abc::OArchive archive(Alembic::AbcCoreOgawa::WriteArchive(), path);
 
-        // 用 TimeSampling(timePerCycle, startTime) 这个「一个 cycle 一个采样」的构造，
-        // 绕开 cyclic 采样的两个坑（参数顺序、采样时间必须落在一个 cycle 内）。
         const AbcA::TimeSampling ts(1.0 / spec.fps, 0.0);
         const uint32_t ts_index = archive.addTimeSampling(ts);
 
@@ -127,7 +123,6 @@ bool write_poly_mesh_abc(const std::string& path, const AbcMeshSpec& spec,
         AbcG::OPolyMeshSchema& schema = mesh.getSchema();
         schema.setTimeSampling(ts_index);
 
-        // 固定拓扑：faceIndices / faceCounts 每帧都写同样的内容（reader 侧因此走 for_topology_check 的缓存路径）。
         std::vector<Abc::int32_t> face_counts(spec.face_vertex_counts.begin(), spec.face_vertex_counts.end());
 
         const std::vector<int> internal_order = abc_face_indices_from_internal(spec);
@@ -148,7 +143,7 @@ bool write_poly_mesh_abc(const std::string& path, const AbcMeshSpec& spec,
             schema.set(ps);
         }
     } catch (const std::exception& e) {
-        std::remove(path.c_str());  // 不留半截归档
+        std::remove(path.c_str());
         error = "write_poly_mesh_abc(" + path + "): Alembic threw: " + e.what();
         return false;
     } catch (...) {
@@ -159,4 +154,4 @@ bool write_poly_mesh_abc(const std::string& path, const AbcMeshSpec& spec,
     return true;
 }
 
-}  // namespace mmdm
+}

@@ -1,26 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""会话状态那一份（26 格 + 点名才给的三族读数）的**形状住在一处**：声明表与交出来的文本逐格对账。
-
-判的是行为与集合，不判措辞：
-
-* **两个方向**：有类型的来源里声明了哪几格（名字 + 时机 + 顺序）== 那个唯一序列化点真的交出来的
-  格子。多一格（有人绕过声明表手加一格）与少一格（声明丢了）都红并点名是哪一格，顺序变了也红。
-* **那份 26 格**：有会话对象时是 26 格，没有会话对象时只有信封那两格（"会话自己"那半**缺席**，
-  不是空串、不是 0）；点名要的三族读数（2 / 5 / 3 格）只在**点名要它那一条**答案里 ——
-  每一族各单独驱动一次：只点名一族时，别的族一格都不许有（这一票开发时正是"只点了外观"那份
-  答案去读了没被点名的证据，判据在这里点的就是它）。
-* **手拼作废**：渲染它的那个文件（src/session/session_state_json.cpp）里不再有那些格子名 ——
-  有就是同一个事实的第二处来源（反证：往一份副本里塞一格，那条扫描必须点出它）。
-* **形状住得很低**：交出来的是那一份文本，而**唯一**的序列化点住在会话那一层（不链 Qt）——
-  器械二进制只链 mmdm_session 就编得出来，所以"一个不起窗口的宿主读得到这份形状"是链接期
-  说了算的（谁把它搬进 src/gui，这条目标就编不出来）。
-
-声明表按**产品里那一份**读（与 tests/test_124_session_actions_are_operators.py 读
-src/session/session_decls.cpp 那张表同一种读法：判据不抄一份名录），文本取自器械
-（tests/test_123_session_state_shape.cpp）打出来的那几行；
-真实会话上那一份文本的**值**由既有判据（tests/test_59 / 60 / 92 / 102 / 105 / 106 / 112 / 115 / 121 …）读。
-"""
 import json
 import os
 import re
@@ -41,17 +20,13 @@ BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 UNIT = os.path.join(BUILD, "session_state_shape_test.exe")
 UNIT_HINT = ("build first (or set MMDM_BUILD): the target is session_state_shape_test,"
              " declared in src/operators/CMakeLists.txt")
-#: 那个唯一序列化点 + 它那张声明表住在哪里（有类型的来源），以及渲染那一侧（手拼必须已经不在）。
 DECLARATION = os.path.join(ROOT, "src", "session", "session_state.cpp")
 FRONT_END = os.path.join(ROOT, "src", "session", "session_state_json.cpp")
 TMP = tmp_root.tmp_dir("t123-session-state-shape")
 
-#: 声明表里一行的形状（枚举身份 / 交出去的名字 / 时机）；判据按它把产品那一份读回来。
 ROW = re.compile(r'\{\s*SessionCell::(?P<cell>[A-Za-z0-9_]+),\s*"(?P<name>[a-z0-9_]+)",'
                  r'\s*SessionCellWhen::(?P<when>[A-Za-z0-9_]+)\s*\}')
-#: 表里一行**看起来**该长什么样（不带名字那一格）：解析器悄悄跳过一行而判据照绿，是这条判据自己最坏的坏法。
 ROW_START = re.compile(r'^\s*\{SessionCell::')
-#: 六个时机（声明表那一列的全部取值；多出第七个 ⇒ 这条判据自己红并点名）。
 ALWAYS = "Always"
 WITH_THE_SESSION = "WithTheSession"
 WHEN_EVIDENCE = "WhenEvidenceIsNamed"
@@ -59,18 +34,11 @@ WHEN_APPEARANCE = "WhenAppearanceIsNamed"
 WHEN_DIGEST = "WhenDigestIsNamed"
 WHEN_ABOUT_A_FRAME = "WhenTheDigestIsAboutAFrame"
 TIMINGS = (ALWAYS, WITH_THE_SESSION, WHEN_EVIDENCE, WHEN_APPEARANCE, WHEN_DIGEST, WHEN_ABOUT_A_FRAME)
-#: 那一份点名的格数（信封 2 + 会话自己 24；其中一格是保存点 dirty，一格是会话自己那本账的行数，
-#: 还有一格是这一台宿主用哪个渲染器 render_device）。
-#:
-#: 改的只是**数**不是判法：这一条判的仍是"交出来的正好是声明表算出来的那几格"。信封那一格少过一个
-#: （从前还有一格"有没有窗口"）：那是**宿主**的事实，会话里没有"窗口"这个概念。
 SESSION_CELLS = 26
 ENVELOPE_CELLS = 2
 EVIDENCE_CELLS = 2
 APPEARANCE_CELLS = 5
 DIGEST_CELLS = 3
-#: 器械打出来的那几份文本的标记（顺序 = 器械里那几次序列化）。
-#: (名字, 标记, 有会话对象, 点名了证据, 点名了外观, 点名了摘要, 摘要关于某一帧)
 TEXTS = (("the ordinary answer", "SHAPE-FULL", True, False, False, False, False),
          ("no session object", "SHAPE-NO-SESSION", False, False, False, False, False),
          ("only the evidence named", "SHAPE-EVIDENCE-ONLY", True, True, False, False, False),
@@ -78,7 +46,6 @@ TEXTS = (("the ordinary answer", "SHAPE-FULL", True, False, False, False, False)
          ("only the digest named", "SHAPE-DIGEST-ONLY", True, False, False, True, False),
          ("every reading named, about a frame", "SHAPE-NAMED", True, True, True, True, True),
          ("every reading named, not about a frame", "SHAPE-NAMED-NOT-ABOUT-A-FRAME", True, True, True, True, False))
-#: 器械自己那份检查数（红里会把两个数都点出来）。
 UNIT_CHECKS = 3
 DECL_PREFIX = "decl: "
 EXPECTED_DECL_LINES = (
@@ -107,11 +74,6 @@ def run_unit():
 
 
 def read_declared_cells(path=DECLARATION):
-    """那份数据的**声明表**：[(名字, 时机, 这一行的原文)]，顺序就是交出去的键序。
-
-    读的是产品里那一份（有类型的来源里那张表），不是判据自己抄的名录。每一行都带原文：解析器
-    跳过一行时必须能点名（跳过一行而判据照绿 = 那几格在这条判据里根本没人管）。
-    """
     body = read(path)
     block = body.split("const std::vector<SessionCellDecl>& session_state_cells()", 1)[1]
     block = block.split("\n};", 1)[0]
@@ -126,7 +88,6 @@ def read_declared_cells(path=DECLARATION):
 
 
 def expected_cells(table, has_a_session_object, evidence, appearance, digest, about_a_frame):
-    """按声明表算出来：这一份答案里**该有**哪几格（顺序也在里面）。"""
     out = []
     for name, when, _line in table:
         if name is None:
@@ -154,7 +115,6 @@ def expected_cells(table, has_a_session_object, evidence, appearance, digest, ab
 
 
 def shape_problems(label, emitted, wanted):
-    """交出来的那份文本的格子 vs 声明表算出来的那几格（两向，顺序也算）。"""
     problems = []
     got = list(emitted)
     missing = [name for name in wanted if name not in got]
@@ -183,7 +143,6 @@ def declared_lines(text):
 
 
 def printed_texts(text):
-    """器械打出来的那几份文本（json 解析回来；它同时钉住"交出来的是一份对象"）。"""
     out = dict((label, None) for label, _marker, _s, _e, _a, _d, _f in TEXTS)
     for line in text.splitlines():
         for label, marker, _s, _e, _a, _d, _f in TEXTS:
@@ -193,17 +152,12 @@ def printed_texts(text):
 
 
 def hand_built_cells(path, names):
-    """这份源文件里手写的那几个格子名（作为字符串字面量出现 = 有人在手拼同一份数据）。
-
-    JSON 键在 C++ 里通常写成 "name"（或转义成 \"name\" 那一半）—— 判据找的是**没转义**的那一种：
-    手拼一份文档时键就是那么写的（见本次改动拆掉的那一处）。
-    """
+    """判据只认没转义的那种键写法：手拼一份文档时键就是那么写的，带转义的不算"""
     body = read(path)
     return [name for name in names if '"%s"' % name in body]
 
 
 class TheShapeLivesInOnePlaceTest(unittest.TestCase):
-    """声明表 ↔ 那个唯一序列化点交出来的文本（每一个时机各驱动一次）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -246,7 +200,6 @@ class TheShapeLivesInOnePlaceTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_reading_nobody_named_is_absent_and_the_ones_named_are_there(self):
-        #   每一族各单独驱动一次：只点名一族时，别的族一格都不许有，被点名的那一族必须齐。
         cases = (("only the evidence named", ("product_bytes", "product_sha256"),
                   ("upload_identity", "upload_batch_sha256", "upload_frame", "upload_vertices",
                    "upload_indices", "digest_scope", "digest_value", "digest_frame")),
@@ -265,13 +218,11 @@ class TheShapeLivesInOnePlaceTest(unittest.TestCase):
                 for cell in absent:
                     self.assertNotIn(cell, reading, "%s: a reading nobody named answered with %s"
                                      % (label, cell))
-        #   摘要那一格"这是哪一帧"：与某一帧无关的那一份**缺席**（不是 -1）。
         self.assertNotIn("digest_frame", self.emitted["only the digest named"])
         self.assertIn("digest_frame", self.emitted["every reading named, about a frame"])
         self.assertNotIn("digest_frame", self.emitted["every reading named, not about a frame"])
 
     def test_the_document_is_those_25_cells(self):
-        #   那一份点名的 25 格：信封 2 + 会话自己 23（含保存点那一格）。
         full = self.emitted["the ordinary answer"]
         self.assertIsNotNone(full)
         self.assertEqual(len(full), SESSION_CELLS, "the ordinary answer is not %d cells (the document grew"
@@ -286,7 +237,6 @@ class TheShapeLivesInOnePlaceTest(unittest.TestCase):
                          % (sorted(set(named) - set(full))))
 
     def test_the_front_end_no_longer_assembles_that_document(self):
-        #   手拼作废的正面证据：渲染那个文件里不再有那些格子名（作为键写出来就是第二处来源）。
         names = [name for name, _when, _line in self.table]
         found = hand_built_cells(FRONT_END, names)
         self.assertEqual(found, [], "src/session/session_state_json.cpp still writes %d of those cells by "
@@ -294,7 +244,6 @@ class TheShapeLivesInOnePlaceTest(unittest.TestCase):
 
 
 class TheShapeCriterionCanGoRedTest(unittest.TestCase):
-    """反证：同一条对账喂给"少声明一格 / 多声明一格 / 换序 / 手写一格"必须红并点名。"""
 
     @classmethod
     def setUpClass(cls):
@@ -335,8 +284,6 @@ class TheShapeCriterionCanGoRedTest(unittest.TestCase):
         self.assertIn("another order", "\n".join(problems))
 
     def test_a_cell_of_a_family_nobody_named_turns_it_red(self):
-        #   反证：把一族格子声明成"永远在"（笼统的时机就是这一票开发时炸过的那一版），那份只点了
-        #   别的族的答案就必须红并点名。
         wrong = [(name, ALWAYS if when == WHEN_EVIDENCE else when, line)
                  for name, when, line in self.table]
         self.assertNotEqual(wrong, self.table, "the control group: no cell declares the evidence family")
@@ -348,7 +295,6 @@ class TheShapeCriterionCanGoRedTest(unittest.TestCase):
         self.assertIn("product_bytes", "\n".join(problems))
 
     def test_a_cell_written_by_hand_in_the_front_end_is_caught(self):
-        #   反证（那条扫描）：往一份副本里塞回一格手拼的写法 ⇒ 扫描必须点出它。
         stage = os.path.join(TMP, "src-copy")
         shutil.rmtree(stage, ignore_errors=True)
         os.makedirs(stage)

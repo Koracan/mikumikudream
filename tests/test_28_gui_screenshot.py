@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import ast
 import os
 import re
@@ -21,8 +20,6 @@ if TOOLS not in sys.path:
 import hashing  # noqa: E402
 
 import dsh_root  # noqa: E402
-#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
-#   具名抛出，于是下面那些「帮助里没有这一串」说到的只可能是产品。
 from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
 
 import tmp_root
@@ -36,7 +33,6 @@ TASK = os.path.join(ROOT, "mise-tasks", "gui_screenshot.py")
 TMP = tmp_root.tmp_dir("t28-gui-screenshot")
 
 def default_screenshot_size():
-    """默认截图尺寸的唯一来源：src/gui/screenshot.h 里的那两个常量。"""
     with open(os.path.join(ROOT, "src", "gui", "screenshot.h"), encoding="utf-8") as handle:
         text = handle.read()
     found = []
@@ -257,12 +253,6 @@ def _p(*parts):
     return os.path.join(TMP, *parts)
 
 
-# ============================================================================
-# 算子 screenshot：把**用户眼前那个窗口**写成 PNG
-# ============================================================================
-#
-# 判据的两半都在**同一次运行**里读：窗口几何是窗口探针报的，像素是那一张图里的。窗口的布局
-# 变了之后那张图要跟着变 —— 判的是"抓的就是此刻这个窗口"，不是"盘上多了一个文件"。
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 SESSION_MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
@@ -277,12 +267,10 @@ PROBE_STEP = re.compile(
 PROBE_INFO = re.compile(
     r"^\[INFO\] gui window probe: platform=(?P<platform>\S+) window=(?P<width>\d+)x(?P<height>\d+) ")
 STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
-#: 「缺窗口」那一句具名拒绝只在 operators/registry.cpp 里写了一次（判据不抄它，只找这一句的标记）。
 MISSING_WINDOW_MARK = "needs a window to run in"
 
 
 def run_window(*ops, **kwargs):
-    """窗口探针跑一串 op —— 真窗口那两臂要的就是**这个**窗口自己的几何，所以走这条入口。"""
     platform = kwargs.pop("platform", "offscreen")
     cwd = kwargs.pop("cwd", ROOT)
     if kwargs:
@@ -293,12 +281,10 @@ def run_window(*ops, **kwargs):
     return run_gui(*argv, env={"QT_QPA_PLATFORM": platform}, cwd=cwd)
 
 
-#: 控制台那份命名空间是长活的，所以 import 只来一次（与那两条 console op 是同一份身份）。
 CONSOLE_IMPORT = "console:import mmdm"
 
 
 def session_shot_op(name):
-    """把会话上的动作交给窗口里那个控制台 —— 它就是那个执行器，会话上的动作只有这一个入口。"""
     return "console:mmdm.invoke_operator('screenshot', path=%r)['data']" % name
 
 
@@ -323,17 +309,11 @@ def step_rows(proc):
 
 
 def session_rows(proc):
-    """控制台上那几条**会话上的动作**的读数（import 那一条不是）。"""
     return [row for row in step_rows(proc)
             if row["op"].startswith("console:") and "screenshot" in row["op"]]
 
 
 def session_responses(proc):
-    """每一条会话上的动作拿到的响应（= 它返回的那个**对象**：面板上回显的是它的 repr），按 op 的顺序。
-
-    票 02 之后算子返回数据（不是那串 JSON 的文本），所以这里按 Python 的 repr 求值 ——
-    与 tests/test_15 那条包装程序路线的 literal_text() 是同一个读法。
-    """
     out = []
     for row in session_rows(proc):
         found = re.search(r"\{.*\}", row["message"])
@@ -343,7 +323,6 @@ def session_responses(proc):
 
 
 def png_pixels(path):
-    """整张 PNG 的像素（IHDR / IDAT + 反过滤）：判内容时才需要它，所以只在那一处解。"""
     with open(path, "rb") as handle:
         data = handle.read()
     if data[:8] != PNG_MAGIC:
@@ -403,11 +382,6 @@ def png_pixels(path):
 
 
 def picture_diff(first, second, step=3):
-    """两张图的差异：返回 (不同的像素占抽样的多少, 第一张图抽样到的颜色数)。
-
-    抽样（每 3 个像素取一个）是因为判的是"变没变、变在哪儿"，不是逐位相等；整张图的颜色数是
-    "这一张到底是不是一片空白"那件事的读数（一片空白 = 1 种颜色）。
-    """
     width, height, channels, left = first
     width2, height2, channels2, right = second
     if (width, height, channels) != (width2, height2, channels2):
@@ -428,13 +402,6 @@ def picture_diff(first, second, step=3):
 
 
 def normalization_problems(answer, window):
-    """「抓到的像素被归一化过没有」这一格与**同一次运行**里的两个尺寸读数对不对得上（空 = 一致）。
-
-    纯函数：同一条比较因此可以在两个方向、两种屏上各判一次（这条判据不空转，也不只判这一台机器）。
-    三个读数里有两个在响应里（产品那一对 = PNG 自己的尺寸，grab 那一对 = 取图交出来的原生像素），
-    窗口几何是探针在同一次运行里报的那一对 —— 于是"归一化过"这件事有得对账：
-    归一化 ⟺ grab 的那一对 != 窗口的那一对。
-    """
     problems = []
     for field in ("window_width", "window_height", "grab_width", "grab_height", "normalized"):
         if field not in answer:
@@ -465,11 +432,6 @@ def normalization_problems(answer, window):
 
 
 class SessionScreenshotTest(unittest.TestCase):
-    """真窗口那一臂：整个窗口写成 PNG，尺寸与内容都要与**这一次运行**里那个窗口对得上。
-
-    内容那一半是两个时刻：面板先亮着截一张，View 菜单把面板关掉再截一张 —— 窗口的布局真的变了，
-    图必须跟着变（一张空壳、一张别处的图、一张过期的缓存都不会跟着变）。
-    """
 
     PANELS_ON = "session-shot-panels-on.png"
     PANELS_OFF = "session-shot-panels-off.png"
@@ -521,7 +483,6 @@ class SessionScreenshotTest(unittest.TestCase):
                                  "the dimensions in the response are not the PNG's: %r" % (answer,))
 
     def test_the_png_is_the_window_of_the_same_run(self):
-        """窗口几何与 PNG 一起读：探针报的那个窗口尺寸就是这张图的尺寸。"""
         window = (int(self.info["width"]), int(self.info["height"]))
         for name, answer in self.answers():
             with self.subTest(shot=name):
@@ -531,10 +492,6 @@ class SessionScreenshotTest(unittest.TestCase):
                 self.assertEqual((self.pictures[name][0], self.pictures[name][1]), window)
 
     def test_the_response_carries_no_camera_parameters(self):
-        """这条命令回报的是产物（路径 / 字节数 / sha256 / 尺寸），不带相机参数。
-
-        正常顺序是先把相机调好再截图；把"当时那台相机"塞进响应里是另一件事，票面点名排除了它。
-        """
         forbidden = ("camera", "yaw", "pitch", "distance", "pivot", "fov", "aspect", "near", "far")
         for name, answer in self.answers():
             with self.subTest(shot=name):
@@ -544,11 +501,6 @@ class SessionScreenshotTest(unittest.TestCase):
                                      % (name, field, answer))
 
     def test_the_response_says_whether_the_pixels_were_normalised(self):
-        """缩放说出来了：那一格必须与同一次运行里的两个尺寸读数一致。
-
-        这条判据在**两种屏**上都成立（100% 的屏上 grab 的那一对就等于窗口的那一对；缩放的屏
-        上它就更大），所以它不是"这一台机器之外一律红"，也不是跳过 —— 另一臂由下面那条控制组判。
-        """
         window = (int(self.info["width"]), int(self.info["height"]))
         problems = []
         for name, answer in self.answers():
@@ -556,12 +508,6 @@ class SessionScreenshotTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_normalisation_reading_names_the_arm_and_tells_the_two_apart(self):
-        """这一台机器走了哪一臂要说出来；并且这条比较**两个方向**都判得出来。
-
-        125% 缩放的屏走"归一化过"那一臂（grab() 给的原生像素比窗口大），100% 的屏走另一臂；
-        所以控制组自己造两个方向的自洽读数（都必须是绿的）与两个方向的说反（都必须点名）——
-        这条控制组因此在这一台机器上判的是"判据判得动"，而不是"这台机器是 125%"。
-        """
         window = (int(self.info["width"]), int(self.info["height"]))
         answer = self.answers()[0][1]
         self.assertEqual(normalization_problems(answer, window), [])
@@ -588,7 +534,6 @@ class SessionScreenshotTest(unittest.TestCase):
                             " on nothing" % (where, flag))
 
     def test_the_picture_follows_the_window_at_that_moment(self):
-        """同一个窗口的两个时刻：面板关掉之后，图里那片地方必须真的变了。"""
         ratio, colors = picture_diff(self.pictures[self.PANELS_ON], self.pictures[self.PANELS_OFF])
         self.assertGreaterEqual(colors, 2,
                                 "the picture has exactly one colour => it is a fill, not a window")
@@ -597,7 +542,6 @@ class SessionScreenshotTest(unittest.TestCase):
                            " are not the window that is really in front of the user" % (ratio * 100.0))
 
     def test_the_path_is_the_callers_own(self):
-        """调用方给的那个相对路径就是落点：相对就是相对，不落进别处、也不多写东西。"""
         for name, answer in self.answers():
             with self.subTest(shot=name):
                 self.assertEqual(answer["path"], name,
@@ -610,7 +554,6 @@ class SessionScreenshotTest(unittest.TestCase):
 
 
 class SessionScreenshotWithoutAWindowTest(unittest.TestCase):
-    """没有真窗口（只有无头空壳）⇒ 按缺窗口**具名拒绝**、什么都没做、盘上不留半个文件。"""
 
     NAME = "must-not-exist-headless.png"
 
@@ -639,10 +582,7 @@ class SessionScreenshotWithoutAWindowTest(unittest.TestCase):
                       "the refusal does not name what is missing: %s" % self.row["message"])
 
     def test_nothing_was_done_and_no_half_file_is_left(self):
-        #   拒绝 = 什么都没做：命令日志只多了那**一行**账（控制台这一次执行不是会话上的动作），
-        #   会话没被动过，盘上一个字节都没有。
         self.assertIsNotNone(self.row, self.blob)
-        #   拒绝 = 什么都没做：会话账一行都不长（控制台这一次执行自己的那一笔账落在前端记录里）。
         self.assertEqual(self.row["account_delta"], "0",
                          "the refusal touched the session account: %s" % self.blob)
         self.assertEqual(self.row["record_delta"], "1", self.blob)
@@ -826,10 +766,6 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
                          "it failed yet left something in the target directory: %s" % blob)
 
     def test_illegal_sizes_are_red_and_named(self):
-        #   旧拼写（--screenshot / --screenshot-size）现在由**入口声明**翻译过去，所以走的是截图那条入口
-        #   自己的点名拒绝：拒绝 = 什么都没做 ⇒ rc=2（ADR-0024），文本要点名那个参数与那个尺寸，
-        #   stdout 空、磁盘上没有半个文件。原来判的是 rc=1 + 那句中文"尺寸非法"，那是尺寸校验自己
-        #   （parse_screenshot_size）那一半的措辞；现在由截图入口那句英文拒绝出面，所以判**行为**。
         for text in ("0x0", "320x0", "0x240", "-320x240", "abc", "320", "320x", "x240",
                      "16777216x10"):
             out = _p("size-%s.png" % re.sub(r"[^0-9a-zA-Z]", "_", text))
@@ -843,10 +779,6 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
             self.assertFalse(os.path.exists(out), "the size was illegal and it still wrote a file: %s" % out)
 
     def test_a_size_without_a_path_is_named(self):
-        #   "给了尺寸却没给去处"有两种拼法，两种都必须点名那条欠着的参数（新的那条是入口声明的
-        #   必填项，旧的那条同样走入口）：
-        #     · mmdm_gui screenshot --size 320x240   → 点名 --output
-        #     · mmdm_gui --screenshot-size 320x240   → 点名 --output（旧拼写翻译过去之后一样）
         for argv in (["screenshot", "--size", "320x240"], ["--screenshot-size", "320x240"]):
             with self.subTest(argv=argv):
                 proc = run_gui(*argv)
@@ -856,8 +788,6 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
                 self.assertEqual(proc.stdout, "", proc.stdout)
 
     def test_mixing_screenshot_with_another_mode_is_named(self):
-        #   互斥不再需要一份手抄的名单：截图那条入口没声明 --smoke-test，于是它被点名拒绝
-        #   （rc=2，什么都没做）—— 这就是 ADR-0025 的"未声明即拒绝"。
         out = _p("mixed-mode.png")
         _rm(out)
         proc = run_gui("--screenshot", out, "--smoke-test")
@@ -870,19 +800,11 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
 
 
 class HelpPinsTest(unittest.TestCase):
-    """帮助把截图那条入口的参数表指出来（旧拼写那一段已经整段删掉，票 09）。
-
-    重新锚定的理由：原来这里钉的是"第一段帮助里印着 --screenshot / --screenshot-size WxH"，
-    而那两行属于旧形态那段手工拼接的用法文字 —— 那四族都成了入口之后它不再有任何解析器会比，
-    却还印在帮助里（帮助对用户说了谎）。所以这条判据改钉两段帮助真正给出的那份事实：
-    第一段只列入口（不列任何旧 flag），截图那条入口的第二段参数表里点名它声明的那两个参数。
-    """
 
     def test_the_first_stage_lists_entries_and_no_legacy_flag(self):
         proc = run_gui("--help")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        #   这一页先证明自己成形：短读在那一步具名抛出 —— 否则一份短清单会让下面的「不在」全绿。
         first_stage = entry_listing_text(proc)
         for legacy in ("--screenshot ", "--screenshot-size WxH", "--rhi-probe", "--viewport-dump"):
             self.assertNotIn(legacy, first_stage,

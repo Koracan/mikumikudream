@@ -12,18 +12,16 @@
 namespace mmdm {
 namespace cpu_render {
 
-//   两个渲染器的名字（闭集）：会话那一格、render_frame 的参数表与渲染器表都读这里；
-//   这一版有哪一个由链接说。
+//   两个渲染器的名字（闭集）：会话那一格、render_frame 的参数表与渲染器表都读这里。
 constexpr const char *kCpuRendererName = "cpu";
 constexpr const char *kGpuRendererName = "gpu";
 
-// 借来的指针，调用期间有效。model_matrix 是行主序的十六个 float。
+// 借来的指针，调用期间有效。顶点已经是场景世界坐标（装配那一步把实例变换做过了）。
 struct RenderInstanceView {
     const float *vertices = nullptr;
     std::size_t vertex_count = 0;
     const std::uint32_t *indices = nullptr;
     std::size_t index_count = 0;
-    const float *model_matrix = nullptr;
 };
 
 struct RenderRequest {

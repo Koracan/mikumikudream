@@ -101,7 +101,7 @@ USAGE = """usage: mise run clean [--apply] [--keep GLOB]... [--purge GLOB]...
 
 whitelist (everything else under <repo>/.dsh and <repo>/build is deleted):
   .dsh/{tda,lamb,vendor,qt,embed,ground}                (the list comes from tools/dsh_root.py)
-  .dsh/{wt,skills} .dsh/tmp/bow.vmd
+  .dsh/{wt,skills}
   build/{CMakeCache.txt,build.ninja,rules.ninja,cmake_install.cmake,CPackConfig.cmake,
          CPackSourceConfig.cmake,compile_commands.json,.ninja_deps,.ninja_log}
   build/{CMakeFiles,.qt,src,third_party,_deps,i18n,config,projects,cache,dist,screenshots,
@@ -155,9 +155,6 @@ DSH_EXTRA_REASONS = {
     "skills":
         "the per-checkout agent skills: re-installing them costs a fetch, and a live session may be"
         " reading them right now",
-    "tmp/bow.vmd":
-        "a one-off scene with **no download source** (.dsh/tmp/bow.vmd): test_76 / test_77 read it and"
-        " ADR-0023 cites it, so it is not scratch -- the rest of .dsh/tmp/ is",
 }
 
 #: 显式覆盖（目录级那几个在 dsh_root.OVERRIDE_ENVS 里）指到**仓库里**时也算权威：用户指了它，
@@ -380,7 +377,7 @@ def plan_tree(root, rule, purge):
 # ==================================== 两棵树的白名单规则 ====================================
 
 def dsh_rule(extra_keep, keep_patterns, purge):
-    """`.dsh/` 的规则：六个资源子路径 + wt / skills / tmp/bow.vmd + 指到仓库里的显式覆盖 + --keep。"""
+    """`.dsh/` 的规则：六个资源子路径 + wt / skills + 指到仓库里的显式覆盖 + --keep。"""
     table = {}
     for sub in dsh_root.SUBS:
         table[sub] = DSH_RESOURCE_REASONS[sub]

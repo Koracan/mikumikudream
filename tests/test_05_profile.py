@@ -18,7 +18,6 @@ FRAME_RATE = 30.0
 
 
 def expected_steps(frames, substeps):
-    # 每一个可见帧都推进 N 个子步（起始帧也是），所以跑过的步数就是 frames x N。
     return frames * substeps
 
 
@@ -74,8 +73,6 @@ class ProfileFileTest(ProfileCase):
             cls.raw = json.load(fh)
 
     def test_schema_has_every_field_explicitly(self):
-        # 字段集就是契约：多一个键、少一个键都红。预滚把格式升到 /2 并加了 preroll（两段必填的步数），
-        # 所以这里「恰好相等」的那一套跟着换 —— 判据的作用不变（钉字段集），钉的对象是新的字段集。
         raw = self.raw
         self.assertEqual(raw["schema"], "mmdm.physics.profile/2")
         self.assertEqual(raw["name"], "stable")
@@ -106,13 +103,7 @@ class ProfileFileTest(ProfileCase):
         self.assertTrue(raw["sleeping"]["disable_deactivation"])
         self.assertTrue(raw["additional_damping"]["enabled"])
         self.assertTrue(raw["joints"]["disable_collisions_between_linked_bodies"])
-        # 重锚（预滚默认落地）：这里原来钉的是 0 + 0，那是"格式升版这一票不动任何产物字节"的前提。
-        # 现在仓库这份 profile 带的就是交付默认值 —— 混合 20 步 + 保持 200 步（两个数都是**物理步**），
-        # 于是"含姿态通道 + 物理开"的产物一律从**已经沉下来的**世界开始。20 + 200 不是随手挑的：
-        # 真资产 + 长动作上保持 20 步仍留下 9 个越界样本（最坏 46.460 度，余量 15 度），保持 200 步是
-        # 0 个（最坏 7.491 度）—— 实测表在 tests/test_73_mode2_angular_guard.py 的文件头。
-        # 0 + 0 仍然是合法的关闭值（它的行为由 test_75_preroll.py 的 ZeroZero 那一族与本模块的覆写
-        # 用例看着），只是不再是"仓库那份"。
+        # 混合 20 步 + 保持 200 步是实测挑的：真资产长动作上保持 20 步仍留 9 个越界样本（最坏 46.460 度），200 步是 0 个（最坏 7.491 度）
         self.assertEqual(raw["preroll"], {"blend_steps": 20, "hold_steps": 200})
 
     def test_notes_explain_the_non_composability_of_additional_damping(self):
@@ -156,12 +147,6 @@ class ProfileResolutionTest(ProfileCase):
                          "the starting frame no longer has a skip column: the accounting is frames x N")
 
     def test_env_profiles_dir_without_the_file_is_refused_by_name(self):
-        """重锚（T05）：环境目录里没有这一份 ⇒ 那条环境警告照旧，然后是**点名拒绝**。
-
-        原来这一条判的是"警告之后退回内置默认"。T05 之后"名字查不到"一律拒绝：静默退回内置默认会让
-        「名字打错」看起来像「跑成功了」，而且产物里会记着一个从来没被读过的 profile 名。
-        判的东西没有变窄：环境那一层的警告（找过哪里）仍然逐字要求。
-        """
         text = self.probe("res-env-missing", "--synthetic", "three-modes", "--frames", "5", "--profile", "testenv",
                           env={"MMDM_PROFILES_DIR": os.path.join(VARIANT_DIR, "no-such-dir")}, expect_ok=False)
         self.assertIn("MMDM_PROFILES_DIR is set to", text)
@@ -171,11 +156,6 @@ class ProfileResolutionTest(ProfileCase):
         self.assertIn("built-in default", text)
 
     def test_unknown_name_is_refused_by_name_not_replaced_by_the_builtin_default(self):
-        """重锚（T05）：查不到的名字 ⇒ 拒绝并点名（不许静默退回内置默认）。
-
-        另一半是正控：文档化的拼写 builtin 仍然允许**显式**用内置等价物（"除非显式说'用内置'"那条
-        豁免）—— 那条 [WARN] 与 origin=builtin-default 都还在。
-        """
         text = self.probe("res-unknown", "--synthetic", "three-modes", "--frames", "5", "--profile",
                           "does-not-exist-yet", expect_ok=False)
         self.assertIn("[FAIL]", text)
@@ -230,12 +210,8 @@ class ProfileStrictnessTest(ProfileCase):
 
 
 class ProfileVersionTest(ProfileCase):
-    """格式升版是一次**声明的 breaking change**：旧版文件被点名拒绝，载荷只走相等比较，没有迁移逻辑。"""
 
     def test_the_previous_profile_version_is_refused_by_name(self):
-        # 旧版文件 = 旧 schema/version + 没有 preroll（那正是这次升版之前仓库里那份）。
-        # 拒绝必须**点名版本**：只报「缺 preroll」不够 —— 缺字段是后果，不是死因；
-        # 调用方要能一眼看出「我的文件是旧版、这个构建要新版」，而不是去猜自己漏写了哪个字段。
         def previous_version(p):
             p["schema"] = "mmdm.physics.profile/1"
             p["version"] = "1.0.0"
@@ -250,7 +226,6 @@ class ProfileVersionTest(ProfileCase):
         self.assertIn("refused by name", text)
 
     def test_the_preroll_object_and_both_of_its_fields_are_required(self):
-        # 预滚与子步/重力同类：缺一整个对象、或只缺其中一段，都必须报错（不许静默吃默认值）。
         no_object = write_variant("no-preroll", lambda p: p.pop("preroll"))
         text = self.probe("strict-no-preroll", "--synthetic", "three-modes", "--frames", "5", "--profile", no_object,
                           expect_ok=False)
@@ -262,25 +237,18 @@ class ProfileVersionTest(ProfileCase):
         self.assertIn("profile.preroll.hold_steps is missing", text)
 
     def test_negative_preroll_steps_are_refused(self):
-        # 两段长度是**物理步数**：负值没有意义（0 合法，表示那一段不跑）。
         path = write_variant("preroll-negative", lambda p: p["preroll"].update({"blend_steps": -1}))
         text = self.probe("strict-preroll-negative", "--synthetic", "three-modes", "--frames", "5", "--profile", path,
                           expect_ok=False)
         self.assertIn("preroll.blend_steps must be >= 0", text)
 
     def test_the_probe_reads_the_preroll_out_with_the_other_parameters(self):
-        # 探针有**两条**通道，新字段必须在两条里都与其余参数并列可读：
-        #   人读的参数块（[INFO] 行）与机读的 --output profile 块（其余参数都在那里）。
-        # 正控：仓库里那份读出来就是它带着的那两个数（交付默认 = 混合 20 + 保持 200）。
         data = self.probe("preroll-readout", "--synthetic", "three-modes", "--frames", "5")
         self.assertIn("preroll: blend_steps=20 hold_steps=200", data["_stdout"])
         for key in ("name", "schema", "version", "origin", "named_file", "frame_rate", "substeps_default",
                     "substeps_allowed", "gravity", "preroll"):
             self.assertIn(key, data["profile"], "the profile block is missing the entry that must sit beside the other parameters: %s" % key)
         self.assertEqual(data["profile"]["preroll"], {"blend_steps": 20, "hold_steps": 200})
-        # 反证：换一份 profile（这里用关闭值 0 + 0，重锚前它就是仓库那份），两条通道里的数都必须跟着变
-        # —— 这条判据不是空转，而且"两条通道都能读出 0 + 0"这件事本身也是关闭值仍然可达的证据。
-        # （命令行覆写那条开关落在同一个字段上；开关的接线与覆写来源的记账是另一票的事。）
         path = write_variant("preroll-zero", lambda p: p["preroll"].update({"blend_steps": 0, "hold_steps": 0}))
         other = self.probe("preroll-readout-zero", "--synthetic", "three-modes", "--frames", "5", "--profile", path)
         self.assertIn("preroll: blend_steps=0 hold_steps=0", other["_stdout"])
@@ -289,24 +257,13 @@ class ProfileVersionTest(ProfileCase):
 
 
 class PrerollOverrideTest(ProfileCase):
-    """命令行那一个开关：--preroll <blend_steps>,<hold_steps>。
-
-    解析器是格式升版那一票留下来的（parse_preroll_override）：收两个非负十进制整数，失败时 error 里是
-    整句理由。这里判探针那条通道 —— 值、来源、以及它真的跑了多少步都必须在两条通道里读得出来。
-    """
 
     def test_the_override_reaches_the_probe_and_is_recorded_as_an_override(self):
-        # 正控：不给开关时来源是 profile 本身，跑的就是 profile 带着的那两段。
-        # 重锚（预滚默认落地）：这里原来是 0 + 0 —— 那时仓库那份 profile 就是关闭值，所以"不覆写"与
-        # "跑 0 步"是同一件事。现在不覆写跑的是 profile 的 20 + 200 = 220 步，而**覆写与不覆写仍然要
-        # 分得开**：来源那一栏是 profile 还是 override，跑过的步数也要对得上各自的长度。判据的作用没变
-        # （两条通道里的值、来源、步数记账都要与有效值一致），钉的对象从"关闭"变成"profile 自己的值"。
         plain = self.probe("preroll-override-plain", "--synthetic", "three-modes", "--frames", "5")
         self.assertEqual(plain["profile"]["preroll_source"], "profile")
         self.assertEqual(plain["profile"]["preroll"], {"blend_steps": 20, "hold_steps": 200})
         self.assertEqual(plain["run"]["preroll_steps"], 220, "both segments of the profile must go into the accounting verbatim")
         self.assertEqual(plain["run"]["stepper_steps"], plain["run"]["steps"] + 220)
-        # 反证：同一个 profile、只加一个开关，两段长度与"跑过的步数"都必须跟着动。
         data = self.probe("preroll-override", "--synthetic", "three-modes", "--frames", "5", "--preroll", "7,3")
         self.assertEqual(data["profile"]["preroll"], {"blend_steps": 7, "hold_steps": 3})
         self.assertEqual(data["profile"]["preroll_source"], "override")
@@ -319,16 +276,12 @@ class PrerollOverrideTest(ProfileCase):
                          "an override must not change the profile name (the source is recorded separately)")
 
     def test_the_override_value_really_moves_the_bodies(self):
-        """反证：同一个场景，跑预滚与不跑预滚必须得到不同的刚体状态。"""
         plain = self.probe("preroll-effect-plain", "--synthetic", "three-modes", "--frames", "1")
         with_preroll = self.probe("preroll-effect", "--synthetic", "three-modes", "--frames", "1",
                                   "--preroll", "20,20")
         self.assertNotEqual(plain["frames"][-1], with_preroll["frames"][-1],
                             "after 40 preroll steps the pose of the last frame is bit for bit identical to the one without the preroll => the override never entered the world")
 
-    #: 两族写错法各自的判处（与 test_75_preroll.py 同一个矩阵，这里判的是探针那条通道）：
-    #:   * **形状**那一族（不是"逗号分隔的整数"）由**参数表**在分路之前拒绝 —— 拒绝 = 什么都没做 ⇒ rc=2；
-    #:   * **意思**那一族（形状对了，但不是两段非负整数）由算子自己拒绝 ⇒ rc=1。
     SHAPE_BAD = ("20,", ",")
     MEANING_BAD = ("20", "7,-1", "1,2,3")
 
@@ -385,16 +338,6 @@ class SubstepsTest(ProfileCase):
 
 
 class ProfileFieldEffectTest(ProfileCase):
-    """profile 字段真的进到引擎里 —— 判法都是"从起始帧的姿态起，那颗球因为重力/ERP/休眠而离开它"。
-
-    这一族每一条都把预滚显式写成 0 + 0。重锚（预滚默认落地）：那个"离开作者起点"的观测量要求世界从
-    **起始帧的姿态、零速度**起跑，而默认的预滚把世界种子放在起始帧之前（从建模静置态缓动过来、再保持
-    200 步）。开着预滚时，单刚体下落的那 220 步在可见范围开始**之前**就走完了：实测
-    gravity-98 那一跑第 9 帧 y=0.200000003（已经落在地上），gravity-9.8 那一跑也是 0.200000003
-    —— 于是"重力的差别"和"ERP 的差别"在这几帧上都是 3e-08，量到的不是字段，是"已经停了"。
-    0 + 0 不是放宽任何一条容差：两个模型的数、帧号与断言一个字都没动，只是把前提写出来
-    （关闭预滚 = 从起始帧姿态起跑，这是它现在唯一的入口）。
-    """
 
     DROP = "--model"
 
@@ -415,10 +358,6 @@ class ProfileFieldEffectTest(ProfileCase):
         self.assertLess(y_fast, 0.21, y_fast)
         self.assertGreater(y_slow, 0.40, y_slow)
         self.assertAlmostEqual(slow["profile"]["gravity"][1], -9.8, places=5)
-        # 0 + 0：同一件事的自由落体读数（球从起始帧姿态、零速度落下）——见这个类开头那段理由。
-        # 重锚（隐式地面）：世界现在每个都有 y=0 的静态平面，球从 y=1 起落、0.13 秒就落地
-        # （实测末帧速率 3.57627869e-07 ⇒ 量到的不是重力，是「已经停了」）。把实例抬到 +200 单位
-        # （61 帧最多落 202.6 单位，末帧仍在空中：y = 6.0455、速率 192.060699）—— 判据与两个界没改。
         free = self.probe("gravity-freefall", "--synthetic", "collision-demo", "--frames", "60",
                           "--preroll", "0,0", "--instances", "1", "--instance_transform", "0:t=0,200,0")
         t = (free["frames"][-1]["frame"] - free["frames"][0]["frame"]) / FRAME_RATE
@@ -428,8 +367,6 @@ class ProfileFieldEffectTest(ProfileCase):
 
     def test_solver_iterations_reach_the_solver(self):
         many = write_variant("iterations-50", lambda p: p["solver"].update({"iterations": 50}))
-        # 0 + 0：同一个理由（见这个类开头）——判的是"这条链从起始帧姿态起怎么垂下来"，
-        # 预滚开着时它在可见范围之前就垂完了。
         base = self.probe("iter-10", "--model", os.path.join(FIXTURES, "chain-hang.pmx"), "--frames", "240",
                           "--preroll", "0,0")
         more = self.probe("iter-50", "--model", os.path.join(FIXTURES, "chain-hang.pmx"), "--frames", "240",
@@ -451,12 +388,6 @@ class ProfileFieldEffectTest(ProfileCase):
         self.assertGreater(y_hard, y_soft, (y_soft, y_hard))
 
     def test_additional_damping_reaches_apply_damping(self):
-        # 重锚（隐式地面）：这个样机自己的地面盒顶面正好也在 y=0，球于是坐在**两张重合的面**上，末 30
-        # 帧残差不再由这一格主导（实测 on = 2.65156393e-04、off = 1.06431162e-04 —— 方向反了）。
-        # 这条判据要的是「additional_damping 真的进到 apply_damping 里、把静止残差压下去」，那要求一个
-        # **单一面**的接触。所以这一跑把实例抬 +0.5（球落在样机自己的盒上，隐式地面在 0.5 单位之外、
-        # 超出接触距离），判据与阈值一个数都没改：实测 on = 2.86617101e-05、off = 1.28799604e-04
-        # （< off*0.5，与加地面之前逐位相同）。停住的位置跟着抬 0.5。
         off = write_variant("additional-damping-off", lambda p: p["additional_damping"].update({"enabled": False}))
         lift = ["--instance_transform", "0:t=0,0.5,0"]
         drop_model = os.path.join(FIXTURES, "single-body-drop.pmx")

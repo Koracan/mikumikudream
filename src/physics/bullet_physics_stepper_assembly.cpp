@@ -1,7 +1,7 @@
 #include "physics/physics_stepper_impl.h"
 
 #include "core/instance_transform.h"
-#include "operators/registry.h"   // log_line
+#include "operators/registry.h"
 #include "physics/math.h"
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"
@@ -18,7 +18,6 @@
 #include <cstring>
 #include <set>
 #include <string>
-
 
 #include "physics/bullet_physics_stepper_internal.h"
 
@@ -40,10 +39,6 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
     solver = std::make_unique<btSequentialImpulseConstraintSolver>();
     world = std::make_unique<btDiscreteDynamicsWorld>(dispatcher.get(), broadphase.get(), solver.get(), config.get());
 
-    // 世界的重力取**交给这个步进器的那一份 profile**（调用方已经把有效重力放进去：工程文件里那一格
-    // 优先，没有工程时才由 profile 提供默认值）。
-    // 这里**不**写 scene.physics.gravity：那一格是**工程状态**（用户输入），求值不许把它改成"最后一次
-    // profile 的重力" —— 那会让工程文件里那一格既不可信也不可编辑。
     world->setGravity(to_bt(profile.gravity));
 
     btContactSolverInfo& info = world->getSolverInfo();
@@ -52,13 +47,8 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
     info.m_splitImpulsePenetrationThreshold = profile.solver.split_impulse_penetration_threshold;
     info.m_erp = profile.erp;
     info.m_erp2 = profile.erp2;
-    // 顺序冲量求解器默认**不**随机化（SOLVER_RANDMIZE_ORDER 不在默认 m_solverMode 里）；
-    // 「同一输入连跑两次逐位相同」是硬要求，所以这里显式清掉这个开关（也防将来有人打开）。
     info.m_solverMode &= ~SOLVER_RANDMIZE_ORDER;
 
-    // 隐式地面（世界的一部分，不是任何资产的一部分）建在**所有模型刚体之前**：参考实现也是这个顺序
-    //（MMDPhysics::Create 先 addRigidBody(地面)，模型的刚体随后才加），broadphase 里的 proxy 顺序
-    // 因此与参考实现一致。
     build_ground(report);
 
     bone_pose.assign(scene.models.size(), {});
@@ -79,9 +69,6 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
         }
     }
 
-    // 预滚开着时，世界**从建模静置态**种下去：bone_pose 刻意留在静置态上（不 refresh），
-    // 刚体与关节因此建在静置位形上 —— 关节的参考位形就在那里。目标姿态（建世界那一刻的
-    // 姿态）先抓下来，缓动按它插值。预滚关闭时走的是原来那条路（通道姿态直接建世界），逐位不变。
     rest_pose = bone_pose;
     if (bullet_stepper_detail::no_pose_seed_red_arm()) {
         warn_once("no-pose-seed",
@@ -114,29 +101,9 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
     want_start_snapshot = true;
 }
 
+// 静态刚体不写 friction/restitution，让 Bullet 用默认 0.5/0（报告里的数必须从 Bullet 读）。
 
-// 隐式地面：**每个物理世界恰好一个**静态平面 body（法线 +Y、constant 0 ⇒ 就是 y = 0 平面），
-// 恒等变换、mass 0、localInertia 0 —— 它不来自任何 PMX、任何场景、任何 profile。
-//
-// 出处（这里是选它、以及选那两组系数的**理由**，逐行对应的参考实现都在本机 vendor 里）：
-//   * 形状：.dsh/vendor/saba/src/Saba/Model/MMD/MMDPhysics.cpp:84
-//     btStaticPlaneShape(btVector3(0, 1, 0), 0.0f)；:86-87 恒等变换；:89 btDefaultMotionState；
-//     :91 btRigidBodyConstructionInfo(0, ...)（mass 0）+ btVector3(0,0,0)（localInertia）；
-//     :94 world->addRigidBody(地面)。
-//   * 过滤器豁免：同文件 :96-98（MMDFilterCallback 的 m_nonFilterProxy）—— 理由见上面 GroundFilterCallback。
-//   * friction = 0.5、restitution = 0：参考实现那一行只给了 mass/motionState/shape/inertia 四项，其余走
-//     btRigidBodyConstructionInfo 的构造默认值，而第三方的默认值就在本机源码里：
-//     third_party/bullet-2.76/src/BulletDynamics/Dynamics/btRigidBody.h:149 m_friction(btScalar(0.5))、
-//     :150 m_restitution(btScalar(0.))。所以这里也**不写**这两个字段，让报告里的数就是从 Bullet 里
-//     读回来的那一份（report.implicit_ground 用的是 body->getFriction()/getRestitution()）。
-//
-// 为什么是"一个世界一个"：一个 BulletPhysicsStepper::Impl 只有一个 btDiscreteDynamicsWorld，而场景里的
-// **全部**实例（scene.models）都建在这一个 world 里（build_body 的 addRigidBody 用的是同一个 world）。
-// 所以地面属于世界、不属于实例：本函数在 build() 里被调用一次；世界被重建（帧回退 / 重跑，见
-// begin_frame 的 world-rewound）时它随整个世界一起从头再来，不会叠层。
 void BulletPhysicsStepper::Impl::build_ground(PhysicsRunReport& report) {
-    // 反证开关那一跑：整个世界一个地面都不建（开关自己点名，见下面那条 WARN）。它只让世界真的少一个
-    // body —— 判据于是必须红，这正是"地面那段代码去掉 ⇒ 刚体掉不下去"那条红臂的可复现版本。
     if (bullet_stepper_detail::no_ground_red_arm()) {
         warn_once("no-ground",
                   "$MMDM_PHYSICS_NO_GROUND=1: the implicit ground body (the static plane y=0) was deliberately "
@@ -151,8 +118,6 @@ void BulletPhysicsStepper::Impl::build_ground(PhysicsRunReport& report) {
     btRigidBody::btRigidBodyConstructionInfo ground_info(0.0f, ground_state.get(), ground_shape.get(),
                                                          btVector3(0.0f, 0.0f, 0.0f));
     ground_body = std::make_unique<btRigidBody>(ground_info);
-    // 单参数那个 addRigidBody：静态体的默认 group/mask（Bullet 的 StaticFilter / AllFilter^StaticFilter）。
-    // 这里**不**挑组号 —— "不被任何掩码排除"是下面那个回调负责的，两件事分别有各自的出处。
     world->addRigidBody(ground_body.get());
 
     ground_filter = std::make_unique<bullet_stepper_detail::GroundFilterCallback>();
@@ -162,8 +127,6 @@ void BulletPhysicsStepper::Impl::build_ground(PhysicsRunReport& report) {
     const btVector3& plane_normal = ground_shape->getPlaneNormal();
     report.implicit_ground.present = true;
     report.implicit_ground.normal = bullet_stepper_detail::to_vec3(plane_normal);
-    // Bullet 的平面常数约定：normal·x = constant（btConvexPlaneCollisionAlgorithm.cpp:76 就是
-    // distance = normal·dot(x) - planeConstant），constant 0 + 法线 +Y ⇒ 平面就是 y = 0。
     report.implicit_ground.offset = ground_shape->getPlaneConstant();
     report.implicit_ground.friction = ground_body->getFriction();
     report.implicit_ground.restitution = ground_body->getRestitution();
@@ -220,8 +183,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
             return;
         }
         if (rb.size.x == 0.0f || rb.size.y == 0.0f || rb.size.z == 0.0f) {
-            // btBoxShape（退化盒子）；我们也原样建（不悄悄填 epsilon、也不丢掉这个刚体），但要说明后果：
-            // 该轴上的转动惯量为 0 → 绕它转不了，碰撞是退化凸体，接触可能不稳。
             warn_once("degenerate-box:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index),
                       label + ": box half extents (" + std::to_string(rb.size.x) + ", " + std::to_string(rb.size.y) +
                           ", " + std::to_string(rb.size.z) + ") contain a zero: the box is degenerate (zero "
@@ -232,8 +193,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
         shape = std::make_unique<btBoxShape>(to_bt(rb.size));
         break;
     case RigidBodyShape::Capsule:
-        // 照 saba 直取：btCapsuleShape(radius = size.x, height = size.y)。
-        // 注意：core/scene.h 把 size.y 描述成「半高」，而 Bullet 的 height 参数是两半球心之间的距离
         if (!(rb.size.x > 0.0f && rb.size.y >= 0.0f)) {
             warn_once("shape:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index),
                       label + ": capsule radius must be > 0 and height >= 0, got (" + std::to_string(rb.size.x) +
@@ -244,17 +203,12 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
         shape = std::make_unique<btCapsuleShape>(rb.size.x, rb.size.y);
         break;
     case RigidBodyShape::Unknown:
-        // 从文件走不到这里：形状字节不是 sphere/box/capsule 时读侧拒绝整份资产（不产出场景），
-        // 所以判据该看的是那条拒绝。这里是一条**具名**兜底而不是 catch-all：枚举里有 Unknown，
-        // 放它漏过去就会拿空 shape 指针去算转动惯量。
         warn_once("shape:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index),
                   label + ": unknown shape byte (RigidBodyShape::Unknown) -- the rigid body is skipped. Consequence: "
                           "it does not participate in the simulation at all.");
         return;
     }
 
-    // offset = inverse(骨骼全局变换) * rbMat。骨骼全局变换用**建模姿态**（Bone::origin + 单位旋转），
-    // 注意这里的 bone_rest_world 是**静置**：它只是 offset 的基准，**不是**刚体初值。
     btTransform bone_rest_world;
     if (rb.bone >= 0 && static_cast<std::size_t>(rb.bone) < model.skeleton.bones.size()) {
         bone_rest_world = translation_transform(model.skeleton.bones[static_cast<std::size_t>(rb.bone)].origin);
@@ -266,12 +220,9 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
                       "pose, and there is nowhere to write the physics result back. Consequence: mode-1/2 results for "
                       "this body are visible in the physics report but not in the deform skeleton.");
     }
-    //   不进 offset —— 单位变换因此与「不乘」逐位相同，纯平移（--model2-offset）也不再改变 offset 的数值。
     const btTransform rb_mat_model = mmd_transform(rb.origin, rb.orientation);
     const btTransform offset = bone_rest_world.inverse() * rb_mat_model;
 
-    // body_world(起始帧) = bone_pose(起始帧) * offset，与模式 0 每帧的摆位（begin_frame 的 kinematic
-    // 没有宿主骨、或没有姿态通道（physics_probe 这类直接驱动物理世界的自检调用方）时退回
     const bool have_host_pose =
         rb.bone >= 0 && static_cast<std::size_t>(rb.bone) < model.skeleton.bones.size() &&
         static_cast<std::size_t>(rb.bone) < bone_pose[model_index].size();
@@ -280,8 +231,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
     entry.initial_position = bullet_stepper_detail::to_vec3(rb_mat.getOrigin());
     entry.initial_rotation = bullet_stepper_detail::to_vec4(rb_mat.getRotation());
 
-    // 模式 0（跟着骨走）的刚体一律按 0 质量建：它的位姿由动画给，质量对它是没有意义的字段，
-    // 所以文件里 mode 0 带一个非零质量不是错误 —— 报告里的 mass 记的是**交给 Bullet 的**那个值。
     btScalar mass = 0.0f;
     if (rb.mode != RigidBodyMode::FollowBone) {
         mass = rb.mass;
@@ -297,8 +246,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
         shape->calculateLocalInertia(mass, inertia);
     }
 
-    // 只有模式 0（follow bone）是运动学，模式 1/2 由物理算。模式字节不在 0..2 里时读侧拒绝整份资产，
-    // 所以这里没有"未知模式"这一支：给它留一个分支就是让代码假装那个状态走得到。
     const bool kinematic = rb.mode == RigidBodyMode::FollowBone;
     btMotionState* motion_state = nullptr;
     bullet_stepper_detail::BoneDrivenMotionState* kinematic_state = nullptr;
@@ -328,9 +275,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
     btRigidBody* body = bodies.back().get();
     shapes.push_back(std::move(shape));
 
-    // 它在这里是为了让「初态 = 该帧动画姿态 + 零速度」在代码里是一个**写明的事实**而不是引擎的默认值 ——
-    // 世界会被重建（帧回退 / 同一起始帧重跑，见 begin_frame 的 world-rewound），而"新建"这个前提一旦被
-    // 后来的预滚、世界复用或运动状态拷贝打破，少了这一行就会有速度从前一次运行里悄悄带进来，**且无人报错**。
     body->setLinearVelocity(btVector3(0.0f, 0.0f, 0.0f));
     body->setAngularVelocity(btVector3(0.0f, 0.0f, 0.0f));
     body->clearForces();
@@ -341,9 +285,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
         body->setCollisionFlags(body->getCollisionFlags() | btCollisionObject::CF_KINEMATIC_OBJECT);
     }
     if (profile.sleeping.disable_deactivation) {
-        // 注意这里必须包含运动学刚体：btSimulationIslandManager::updateActivationState
-        //（btSimulationIslandManager.cpp:194-201）规定「岛里只要有一个 DISABLE_DEACTIVATION 的物体，
-        // 整个岛永不休眠」，所以只给动力学刚体关、给支撑它的运动学地面开着，等于岛永远睡不着。
         body->setActivationState(DISABLE_DEACTIVATION);
     }
 
@@ -361,7 +302,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
                           "collide with) the body collides with nothing and will pass through everything. Consequence: "
                           "no contacts are generated for it.");
     }
-    // 注意：这里用 Bullet 的语义（mask = 可碰撞组的位集），与 saba 的 addRigidBody(body, 1 << group, mask) 一致；
     world->addRigidBody(body, 1 << group, rb.collision_mask);
 
     auto binding = std::make_unique<bullet_stepper_detail::BodyBinding>();
@@ -382,10 +322,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
     entry.friction_effective = body->getFriction();
     entry.restitution_effective = body->getRestitution();
 
-    // 非有限值的具名兜底（报告那一端）：这四个系数是「资产里的值直接交给 Bullet」的那一批，
-    // 而本报告对它们只有两条判定 —— 被夹了吗（不等于文件里的值）、合法但极端吗（等于 0）—— 两条
-    // 都是**比较**，而 NaN 与任何数的比较都是假：于是非有限值既不点名、也没有一句说法，还顺带让
-    // 「被 Bullet 夹了」这种**错**的说法冒出来（NaN 不等于 NaN 为真）。先判有限性，再谈夹取与极端。
     const bool linear_damping_finite = std::isfinite(entry.linear_damping_effective);
     const bool angular_damping_finite = std::isfinite(entry.angular_damping_effective);
     const bool friction_finite = std::isfinite(entry.friction_effective);
@@ -403,8 +339,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
     name_if_not_finite("restitution", entry.restitution_file, restitution_finite);
     name_if_not_finite("linear_damping", entry.linear_damping_file, linear_damping_finite);
     name_if_not_finite("angular_damping", entry.angular_damping_file, angular_damping_finite);
-    // 夹取判定只对**有限**值有意义：非有限的"有效值"不是被夹出来的（Bullet 的夹取也是比较），
-    // 说成"夹到 NaN"是错的。
     const bool linear_clamped = linear_damping_finite && entry.linear_damping_effective != entry.linear_damping_file;
     const bool angular_clamped =
         angular_damping_finite && entry.angular_damping_effective != entry.angular_damping_file;
@@ -513,37 +447,6 @@ void BulletPhysicsStepper::Impl::build_joint(Scene& scene, const PhysicsProfile&
         return;
     }
 
-    // 关节的两个 frame 是**资产**的属性，不是「建世界那一刻刚体在哪」的函数：
-    //
-    //     frame_a = inverse(A 的静置变换) * J        frame_b = inverse(B 的静置变换) * J
-    //
-    //   MMD/saba 就是这样定义的：saba 在 CreateJoint 里写
-    //   frameA = rbA.transform.worldToLocalMatrix * mat，用的正是刚体的**建库（静置）姿态**。
-    //
-    //   为什么必须这样：这两帧在**刚体各自的局部空间**里的位置决定了限位行（线性行的力臂与
-    //   ltd 耦合项）的长度 —— 一个 frame 的平移量就是「关节 origin 到该刚体原点」的距离。若改用
-    //   「建世界那一刻刚体的世界变换」反推（旧写法），那个距离会跟着起始帧的姿态跑：把姿态通道
-    //   发布进 bone_pose 之后再建世界时，它量的是关节 origin 到**那一刻刚体位置**的距离。
-    //   实测的就是这个距离（|frame 的平移|，MMD 单位）。recipe（可在命令行重跑）：取真资产
-    //   + lamb-long 第 0 帧、预滚关成 0 + 0（世界才会建在起始帧的姿态上），把 --physics off 的
-    //   第 0 帧骨世界矩阵当 bone_pose，按 A_build = bone_pose[宿主骨] * (T(该骨静置原点)^-1 *
-    //   A_静置) 算出刚体位置，再量它到关节 origin 的距离：
-    //     * 资产静置：69 个关节上 0.135~3.631，其中 しっぽ 那 13 节是 0.247~0.744；
-    //     * 世界建在 lamb-long 第 0 帧的姿态上（那一帧把整模平移出 +10.8 z）：2.276~15.553，
-    //       しっぽ 那 13 节是 2.276~6.491（最坏 しっぽ１ 6.491）。
-    //   零宽限位盒的等式约束在 10 次迭代下
-    //   数值上解不动：13 节链逐关节漏、重力荷载沿链累积，尾巴被拉到 y=-220。
-    //   「旧写法要不要重查字节」这个问题必须分三类回答，三类都实测过：
-    //     * **没有姿态通道**（physics_probe 这类）：bone_pose 就是 T(静置骨原点)，两套 frame
-    //       **逐位相同**（T(o)*T(-o) 是精确单位阵，实例变换在比值里精确约掉：
-    //       (I*A)^-1 * (I*J) = A^-1 * J）⇒ 产物逐字节不变；
-    //     * **有姿态通道、起始姿态 = 静置**：通道里那份姿态本身带浮点噪声（FK 沿层级累加出来的
-    //       世界位置与 Bone::origin 差最后一次舍入），两套 frame 差 **0.000959 单位**：206 根骨里
-    //       47 根不同、最大骨位差 **0.0698 单位且 120 帧内不增长** ⇒ 产物 sha256 会变，但只有
-    //       浮点级后果，**不是**语义差异（同一起始下关节限位残差两边都是 0.310）；
-    //     * **起始姿态 ≠ 静置**：两套 frame 差好几个单位（真资产 + lamb-long 上 0.135~3.631 对 2.276~15.553，见上），这才是崩坏。
-    //   所以只对**没有姿态通道**那条路径可以承诺逐位不变；有姿态通道的产物要重取。
-    //   关节的 origin/orientation 是**资产**数据，本行只读它、不改它。
     const RigidBody& body_a_asset = model.rigid_bodies[static_cast<std::size_t>(joint.rigid_body_a)];
     const RigidBody& body_b_asset = model.rigid_bodies[static_cast<std::size_t>(joint.rigid_body_b)];
     const btTransform joint_rest = mmd_transform(joint.origin, joint.orientation);
@@ -659,7 +562,7 @@ void BulletPhysicsStepper::Impl::build_joint(Scene& scene, const PhysicsProfile&
                   label + ": PMX type 4 (slider) is mapped to btSliderConstraint (approximate). Consequence: only the "
                           "frame's X axis can slide/rotate; Y and Z limits in the file are ignored; the axis mapping "
                           "is not verified against MMD.");
-    } else {  // joint.type_byte == 5
+    } else {
         mapping = "btHingeConstraint";
         approximate = true;
         note = "hinge: the frame's X axis is the hinge axis; the angular X limits are used as the hinge limits";
@@ -691,4 +594,4 @@ void BulletPhysicsStepper::Impl::build_joint(Scene& scene, const PhysicsProfile&
     entry.note = note;
     report.joints.push_back(std::move(entry));
 }
-}  // namespace mmdm
+}

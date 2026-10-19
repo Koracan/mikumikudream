@@ -42,8 +42,6 @@ NEW_VMD_ONLY = [
     "two-key-attribution",
     "shrinkable-tail",
 ]
-#: 目录里**人工维护**的文本：生成器不产出它，所以"提交的树 == 刚生成的树"这条比较要跳过它
-#: （它的内容由 tests/test_fixture_channel_discipline.py 与 manifest 逐条核对，不是没人管）。
 HAND_MAINTAINED = ("disciplines.md",)
 
 MALFORMED = [
@@ -419,7 +417,7 @@ class FixtureGenerationTest(unittest.TestCase):
         self.assertTrue(any(c["fov"] == 45 for c in cameras), "there is no non-default field of view 45")
         self.assertGreater(len({c["position"] for c in cameras}), 1, "the camera position does not change")
         self.assertGreater(len({c["rotation"] for c in cameras}), 1, "the camera rotation does not change")
-# 64 字节插值块的规范布局（VMD 格式；同 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block）
+# 64 字节插值块：VMD 规范的默认曲线 (20,20,107,107) 即线性，4 轴各一组
         default_block = bytes([20, 20, 107, 107] * 6)
         self.assertTrue(any(c["interp"] != default_block for c in cameras), "the camera interpolation blocks are all default values")
 

@@ -1,4 +1,4 @@
-// 故意不用 assert：Release 构建把它优化掉（判据改用 check() 累计失败数 + 退出码）。
+// 不用 assert：Release 构建会把它优化掉，改用 check() 累计失败数加退出码。
 #include "core/scene.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/motion_edit.h"
@@ -7,9 +7,9 @@
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
 #include "io/vmd_reader.h"
-#include "operators/interface_layer_operators.h"   // 界面层交进来的那一份清单（这个器械链的是空的那一份）
+#include "operators/interface_layer_operators.h"   // 这个器械链的是空的那一份界面层算子清单。
 #include "operators/registry.h"
-#include "session/session_decls.h"   // 那一族动作的算子面（声明表本身，不是这里抄的一份名单）
+#include "session/session_decls.h"
 #include "registration/registration.h"
 
 #include <algorithm>
@@ -48,7 +48,6 @@ bool read_bytes(const std::string& path, std::vector<std::uint8_t>& out) {
     return bool(file);
 }
 
-// 会话里那份动作**重新编码**出来的字节（Anchored 摆位 = 编辑算子写盘用的同一套）。
 std::vector<std::uint8_t> session_bytes(const mmdm::ModelInstance& model, const mmdm::Motion& camera) {
     std::vector<std::uint8_t> out;
     std::string error;
@@ -67,7 +66,7 @@ std::string bytes_report(const std::vector<std::uint8_t>& a, const std::vector<s
     return buffer;
 }
 
-// 同一锚组内必须是帧号升序（draft_from_motion 按帧号喂入 ⇒ stable_sort 保住）。
+// 同一锚组内按帧号升序：draft_from_motion 按帧号喂入，stable_sort 保住这个序。
 std::vector<unsigned> bone_frames_of(const std::string& bone, const std::vector<std::uint8_t>& blob) {
     std::vector<unsigned> frames;
     const std::string wanted = mmdm::io::utf8_to_ansi(bone);
@@ -86,8 +85,6 @@ std::vector<unsigned> bone_frames_of(const std::string& bone, const std::vector<
     return frames;
 }
 
-//   声明里这一条参数**在这条路上**吗（读的是声明自己那一格，不另抄一份名单）。kWaysNowhere 那一位不含
-//   任何一条路的位，所以它自然答"哪条路都不在"。
 bool the_declaration_honours(const std::string& operator_name, const std::string& param, mmdm::Way way) {
     const mmdm::Operator* op = mmdm::Registry::instance().find(operator_name);
     if (op == nullptr) return false;
@@ -100,16 +97,12 @@ bool the_declaration_honours(const std::string& operator_name, const std::string
     return false;
 }
 
-//   一个值，只要过得了参数表那一关（这一条判的是**路的规则**，值本身不参与）。
 std::string a_value_for(const std::string& param) {
     if (param == "frames") return "1-2";
     if (param == "goal") return "0.5,0.6,0.1";
     return "never/" + param;
 }
 
-//   「这条路不收这个参数」这一格的两半必须**在一起**：路的规则在跑之前按名拒它（拒绝 = rc=2 = 什么都没做），
-//   而参数表里那一格不许再写着这条路。缺了后半 = 声明乐观（票 05 记下的那个缺口）；缺了前半 = 声明说只有
-//   一条路、另一条路上没人拒它（那就是收下不动）。两半都读到这里：行为来自 call_operator，声明来自注册表。
 void refused_here_and_not_declared_here(const std::string& operator_name, const std::string& param,
                                         const mmdm::Params& base, mmdm::Way way,
                                         mmdm::InteractionContext* context) {
@@ -128,7 +121,6 @@ void refused_here_and_not_declared_here(const std::string& operator_name, const 
               (declared_here ? "yes" : "no") + "): " + result.refusal);
 }
 
-// 只数 delta 条数（撤销策略不在这里）。
 class CountingJournal : public mmdm::EditJournal {
 public:
     void record(const mmdm::EditDelta& delta) override { records.push_back(delta); }
@@ -136,8 +128,6 @@ public:
 };
 
 
-// 算子自己声明的那几件事（上下文的规则 / 可见性 / 写编辑数据）以及「执行路径是一次调用的参数」：
-// 全部在这里判，判的是行为与集合，不是措辞。
 void operator_declarations(const std::string& model_path, const std::string& motion_path,
                            const mmdm::Params& base_params, const std::string& out_dir) {
     mmdm::ModelInstance model;
@@ -173,42 +163,25 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     check(set_key != nullptr && delete_key != nullptr && takeover != nullptr && version != nullptr,
           "decl: the interactive entries are in the registry");
 
-    // 三件声明：集合是双向的（白名单 ⊆ 候选 + 候选 ⊆ 白名单）。
     std::vector<std::string> declared_context_rule;
     std::vector<std::string> declared_editors;
     std::vector<std::string> declared_internal;
     for (const std::string& name : mmdm::Registry::instance().names()) {
         const mmdm::Operator* op = mmdm::Registry::instance().find(name);
-        //   上下文的规则那一格是**装完之后**的那一条（安装期把"要什么上下文"与算子自己那一条接起来的
-        //   结果）：它非空就意味着这一条入口答得出"这个上下文够不够"。
         if (op->preflight.rules_of_the_context) declared_context_rule.push_back(name);
         if (op->declaration.writes_edit_data) declared_editors.push_back(name);
         if (op->declaration.visibility == mmdm::OperatorVisibility::Internal) declared_internal.push_back(name);
     }
-    //   这两份**不是**同一份：声明了上下文规则的都是要交互上下文的入口，而"改编辑数据"是另一件事 ——
-    //   摘要算子也要一个会话（它也有上下文规则），但它一个字节都不写。
-    //
-    //   会话上那一族动作**也是**要交互上下文的入口（它们要一个窗口的会话），而"哪些行有算子面"
-    //   读的是算子层那一张声明表本身：这里再抄一份名单就是第二份会漂的名单，而那张表就是这一族
-    //   唯一的声明。
-    //   render_frame 的两半都住在 src/render（它不在会话那张表里），所以它在这里点名。
+    //   render_frame 的两半都住在 src/render（它不在会话那张表里）。
     std::vector<std::string> want_context_rule = {"content_digest", "ik_takeover", "motion_delete_key",
                                                   "motion_restore_record", "motion_set_key", "render_frame"};
     for (const mmdm::SessionDecl& row : mmdm::session_decls()) {
         if (row.face_note.empty()) want_context_rule.push_back(row.name);
     }
-    //   这一张注册表里还有**第三个来源**：界面层自己那份算子清单（截图与窗口读数）。哪一份进来由
-    //   链接决定（这个器械链的是没有界面层的那一份：空表），所以这一句在两个前端上判的都是同一件
-    //   事 —— 注册表里答得出"这个上下文够不够"的入口 == 声明表里有面的那些行 + 界面层交进来的那些。
-    //   少了谁、多了谁都在这条等号上红：清单里有一条而注册表里没有（那一层没被链进来 / 装丢了），
-    //   与注册表里有一条而两处都没声明（谁悄悄注册了一条）。
     for (const mmdm::Operator& op : mmdm::interface_layer_operators()) want_context_rule.push_back(op.name);
     std::sort(want_context_rule.begin(), want_context_rule.end());
     const std::vector<std::string> want_editors = {"ik_takeover", "motion_delete_key",
                                                    "motion_restore_record", "motion_set_key"};
-    //   内部入口那一份（注册表按名字序报，所以这里也是名字序）：四条自检用的验收器械
-    //   （票 03 加了节拍日程那条小读数；票 04 / 05 / 06 把三条读数的入口面搬成了算子 —— 会话库
-    //   带来的这一份注册表因此是这五条）。
     const std::vector<std::string> want_internal = {"beat_schedule", "gizmo_dump", "ik_takeover_probe",
                                                    "timeline_dump", "viewport_dump"};
     check(declared_context_rule == want_context_rule,
@@ -219,8 +192,7 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     check(declared_internal == want_internal,
           "decl: exactly the acceptance instruments are internal (" + join(declared_internal) + ")");
 
-    // 退出码只有一份映射：0 / 1 / 2 / 3。跑过了那一格看的是**答案**里那两样（判得怎么样、
-    // 以及这一跑是不是拒绝）：判定否与拒绝都让 ok 为 false，而它们是 1 与 2 两档。
+    // 判定否 rc=1、拒绝 rc=2，两者都让 ok 为 false。
     const mmdm::OperatorResult judged_yes;
     mmdm::OperatorResult judged_no;
     judged_no.ok = false;
@@ -234,7 +206,6 @@ void operator_declarations(const std::string& model_path, const std::string& mot
               mmdm::exit_code_for(mmdm::CallStatus::NoInvoke, judged_no) == 3,
           "decl: one status -> exit code table (0 judged yes / 1 judged no / 2 refused / 3 no entry)");
 
-    // 三种「缺上下文」各有自己的具名理由，三种都能被**同一个**前端 API 问到。
     const std::string no_window = mmdm::poll_operator("motion_set_key", edit_params, mmdm::Way::Invoke,
                                                       nullptr);
     mmdm::InteractionContext no_scene;
@@ -259,7 +230,6 @@ void operator_declarations(const std::string& model_path, const std::string& mot
               mmdm::poll_operator("ik_takeover", takeover_params, mmdm::Way::Invoke, &full).empty(),
           "decl: a complete context makes both context rules say yes");
 
-    // 答否 = 拒绝 = 什么都没做：退出码 2、没跑算子、一个字节都没动。
     const std::vector<std::uint8_t> before_refusal = session_bytes(scene.models[0], camera);
     mmdm::OperatorResult refused_result;
     std::string problem;
@@ -275,7 +245,6 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     check(journal.records.empty() && session_bytes(scene.models[0], camera) == before_refusal,
           "decl: the refused call recorded nothing and changed no byte of the session");
 
-    // 「用哪条执行路径」是同一次调用的参数，默认 execute。
     const std::string set_output_default = out_dir + "/decl_default_path.vmd";
     mmdm::Params execute_params = edit_params;
     execute_params["model"] = model_path;
@@ -289,7 +258,7 @@ void operator_declarations(const std::string& model_path, const std::string& mot
           "decl: a call without an execution path runs the headless entry: " + join(execute_out.log));
 
     mmdm::InteractionContext invoke_view = full;
-    invoke_view.journal = nullptr;   // 这一臂只比字节，撤销由上面那一臂判
+    invoke_view.journal = nullptr;
     mmdm::OperatorResult invoke_out;
     const mmdm::CallStatus invoke_status =
         mmdm::call_operator("motion_set_key", edit_params, invoke_out, mmdm::Way::Invoke, &invoke_view);
@@ -298,8 +267,6 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     check(session_bytes(scene.models[0], camera) == execute_bytes,
           "decl: execute and invoke through the one call API still produce the same bytes");
 
-    //   票 08 那 15 处：这条路不收它 / 哪条路都不收它，而声明那格不再写着这条路。逐条走一遍 —— 两句都在
-    //   这里对账，所以"把某一处搬回 fail()"与"把某个参数的 ways 改回 both"各自红并点名到那一条参数。
     {
         mmdm::Params restore_params;
         restore_params["bone"] = base_params.at("bone");
@@ -320,7 +287,6 @@ void operator_declarations(const std::string& model_path, const std::string& mot
               " (records=" + std::to_string(journal.records.size()) + ")");
     }
 
-    // 交互上下文能被复制成一份可变副本：改一个字段，原上下文不受影响。
     const mmdm::FrameIndex host_frame = full.frame;
     mmdm::InteractionContext moved = mmdm::context_copy_at_frame(full, host_frame + 7);
     check(moved.frame == host_frame + 7 && full.frame == host_frame,
@@ -331,11 +297,9 @@ void operator_declarations(const std::string& model_path, const std::string& mot
           "decl: a copy of a session-less context is still refused (no override back door around the context rules)");
 }
 
-}  // namespace
+}
 
 int main(int argc, char** argv) {
-    //   产品注册表从这里来（与两个前端同一处）：清单装一次，那个名字下有什么由组合根说，而不是由
-    //   "这个器械恰好整档链了哪几个库"说。
     mmdm::install_the_operators_or_stop();
     if (argc != 13) {
         std::printf("usage: %s <model.pmx> <motion.vmd> <outdir> <bone> <frame> <tx> <ty> <tz> <qx> <qy> <qz> <qw>\n"
@@ -438,7 +402,7 @@ int main(int argc, char** argv) {
               "a second insert on the SAME track ran and judged ok:\n" + join(second_result.log));
         const unsigned first_frame = static_cast<unsigned>(std::stoul(params["frame"]));
         const std::vector<unsigned> frames = bone_frames_of(params["bone"], session_bytes(scene.models[1], camera1));
-        // 只判新插入那两条的先后：源文件自己那条轨可以不按帧号升序，拿整条轨判会红在源数据上。
+        // 只判新插入那两条的先后：源文件自己那条轨本来就不按帧号升序。
         std::size_t first_at = frames.size(), second_at = frames.size();
         for (std::size_t i = 0; i < frames.size(); i++) {
             if (frames[i] == first_frame && first_at == frames.size()) first_at = i;
@@ -450,7 +414,6 @@ int main(int argc, char** argv) {
               "the two inserted records sit in FRAME order (" + std::to_string(first_frame) + " at position " +
                   std::to_string(first_at) + ", " + std::to_string(second_frame) + " at position " +
                   std::to_string(second_at) + "; whole track:" + printed + ")");
-        // 复原：把第二次插入删回去（后面的检查要从「只插过第一条」的状态出发）
         mmdm::Params undo = second;
         undo.erase("translation");
         undo.erase("rotation");
@@ -494,7 +457,7 @@ int main(int argc, char** argv) {
     delete_params["frame"] = params["frame"];
     mmdm::Params delete_execute = delete_params;
     delete_execute["model"] = model_path;
-    delete_execute["motion"] = set_output;   // 从**编辑过的**文件出发
+    delete_execute["motion"] = set_output;
     delete_execute["output"] = delete_output;
     mmdm::OperatorResult delete_result;
     const mmdm::CallStatus delete_status =

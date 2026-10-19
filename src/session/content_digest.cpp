@@ -3,8 +3,6 @@
 namespace mmdm {
 
 const std::vector<DigestScopeDecl>& digest_scope_decls() {
-    //   这一行就是「摘要算子接受哪几个作用域」的唯一来源，住在这里的理由是结构上的：
-    //   会话上那些动作的声明表与摘要的实现那一半分住算子层与 gui 两层，而算子层读不到 gui 的头文件。
     static const std::vector<DigestScopeDecl> table = {
         {kDigestScopeEditData,
          "the whole edit data of the session (the source bytes, the vertices and the motion keys are all"
@@ -46,7 +44,6 @@ std::string digest_scope_names_text(const char* separator) {
 }
 
 std::string digest_scope_help_text() {
-    //   一个参数要同时说清三个作用域：声明里那一格与「不认识这个名字」那句拒绝读的是同一份文本。
     std::string out = "which bytes to digest (the values are a closed set: ";
     out += digest_scope_names_text(" / ");
     out += "). ";
@@ -57,4 +54,4 @@ std::string digest_scope_help_text() {
     return out;
 }
 
-}  // namespace mmdm
+}

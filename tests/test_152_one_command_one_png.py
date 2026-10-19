@@ -1,13 +1,24 @@
 #!/usr/bin/env python3
+# WINDOW-MODULE: 本模块起窗口进程（一次：window_probe 写一张整窗的 PNG），所以它在
+#   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。其余每一条判据都走命令行那个
+#   程序（mmdm.exe 不链 Qt，一次冷启都不占）。
 """一条命令出一张 PNG：退出码、答案里那几格读数、以及盘上那张图的像素。
 
 判的是 render_frame 的无头那一路（模型、动作、帧号、输出路径进，一张图出）：尺寸是宿主那一对画布像素
-的缺省值、四个角是中灰、同一份命令两趟逐字节相同、没有输出路径是一次拒绝且一个文件都不留、网格与
-坐标轴开在缺省上（三根轴的颜色各自在图上出现）。不判措辞，不与存盘基线比像素，也不判 gpu 那一侧
-（这一版的二进制里没有它）。
+的缺省值、背景色是众数色（中灰）、四个角是中灰、同一份命令两趟逐字节相同、没有输出路径是一次拒绝
+且一个文件都不留、网格与坐标轴开在缺省上（三根轴的颜色各自在图上出现）。
+
+还有两条跨读数的判据（同一次跑里两个读数之差，不与任何存盘基线比）。其一，窗口那一路的整窗 PNG
+与这条命令的 PNG：同一个模型占视口高度的那一份大小要对得上；整窗那张图里视口自己在窗口中的位置不是
+产品读数，所以比的是"模型占视口高度的比例"，不是绝对像素坐标。其二，这条命令的 PNG 与装配自己的
+报告（viewport_dump，同一份装配函数）：第二个实例那一份要落在报告说它被放到的那个偏移上，一个偏移
+不多不少；两个实例默认摆放在 0 与 +12，二次施加实例变换会把第二个副本推到 +24，那时这一条红。
+
+不判措辞，不与存盘基线比像素，也不判 gpu 那一侧（这一版的二进制里没有它）。
 """
 import collections
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -19,12 +30,13 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from test_28_gui_screenshot import png_ihdr, png_pixels  # noqa: E402
 
 import tmp_root  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-TMP = tmp_root.tmp_dir("t150-one-command-one-png")
+TMP = tmp_root.tmp_dir("t152-one-command-one-png")
 CLI_ENV = "MMDM_CLI_EXE"
 
 # 票面那一条的期望值：尺寸是宿主那一对画布像素的缺省值，背景是中灰。
@@ -47,6 +59,19 @@ MIN_AXIS_PIXELS = 16
 # 网格铺在画面下方那片地上（那一带没有模型），那里的灰色像素是网格真的画了的读数。
 FLOOR_BAND = 200
 MIN_GRID_PIXELS = 1000
+
+# 两条跨读数判据的那一份样机与帧：模型自带的那条动作没有相机关键帧，于是两个臂用的是同一台
+# 缺省相机，视口高度是它们唯一需要的比例尺。
+ARM_MOTION = "two-material-faces"
+ARM_FRAME = 0
+# 一块材质是上万像素的实心方块，一根坐标轴是几百像素的线：这道门槛只收前者。
+MIN_BLOCK_PIXELS = 2000
+# 同一个模型在两个臂里占视口高度的比例：容差 3%（今天量到的差是 0.3% 与 0.9%）。
+FOOTPRINT_TOLERANCE = 0.03
+# 第二个副本离第一个的偏移，以"一个副本的宽度"为单位：容差 3%（今天量到的差是 0.1%）。
+OFFSET_TOLERANCE = 0.03
+# 背景是众数色：它必须占画面的一半以上。
+BACKGROUND_SHARE = 0.5
 
 TOKENS = re.compile(r'([a-z0-9_]+)="([^"]*)"|([a-z0-9_]+)=(\S+)')
 
@@ -136,6 +161,107 @@ def floor_grey(picture):
             if (r, g, b) != BACKGROUND and r == g == b:
                 count += 1
     return count
+
+
+def run_gui(*argv, **kwargs):
+    """真窗口那一跑：平台名由判据点名（windows = 真窗口；offscreen 那张图一个像素都没有）。"""
+    platform = kwargs.pop("platform", "windows")
+    if kwargs:
+        raise TypeError("run_gui got surplus keyword arguments: %r" % (kwargs,))
+    environment = gui_environment()
+    env = dict(os.environ)
+    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+    for name in ("MMDM_RHI_BACKEND", "QT_WIDGETS_RHI_BACKEND", "QT_WIDGETS_RHI",
+                 "QSG_RHI_PREFER_SOFTWARE_RENDERER", "QT_D3D_ADAPTER_INDEX"):
+        env.pop(name, None)
+    env["QT_QPA_PLATFORM"] = platform
+    return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", env=env, cwd=ROOT)
+
+
+def viewport_size(text):
+    """探针报的那一格视口像素（整窗那张图里视口自己那一块的大小）。"""
+    for line in (text or "").splitlines():
+        if not line.startswith("[VIEWPORT]") or " viewport=" not in line:
+            continue
+        token = line.split(" viewport=", 1)[1].split()[0]
+        width, _, height = token.partition("x")
+        if width.isdigit() and height.isdigit():
+            return int(width), int(height)
+    raise AssertionError("the window run reported no viewport size, so the two arms share no ruler:\n%s" % text)
+
+
+def block_runs(picture):
+    """材质色的方块按列切成几段（每段 = 一块材质的横向跨度）：(宽, 高, 段, 竖着的跨度)。
+
+    只收够满的颜色（MIN_BLOCK_PIXELS）：一块材质是实心方块，坐标轴那条线不进这一族。
+    """
+    width, height, channels, data = picture
+    counts = colours_of(picture)
+    warm = set()
+    cool = set()
+    for colour, count in counts.items():
+        if count < MIN_BLOCK_PIXELS or max(colour) <= 60:
+            continue
+        if colour[0] > 1.5 * colour[2] and colour[0] > 1.5 * colour[1]:
+            warm.add(colour)
+        elif colour[2] > 1.5 * colour[0] and colour[2] > 1.5 * colour[1]:
+            cool.add(colour)
+    columns = {"warm": set(), "cool": set()}
+    rows = []
+    for y in range(height):
+        row = y * width * channels
+        for x in range(width):
+            at = row + x * channels
+            colour = (data[at], data[at + 1], data[at + 2])
+            side = "warm" if colour in warm else ("cool" if colour in cool else None)
+            if side is None:
+                continue
+            columns[side].add(x)
+            rows.append(y)
+    runs = []
+    for side, span in columns.items():
+        ordered = sorted(span)
+        if not ordered:
+            continue
+        start = previous = ordered[0]
+        for x in ordered[1:]:
+            if x != previous + 1:
+                runs.append((start, previous, side))
+                start = x
+            previous = x
+        runs.append((start, previous, side))
+    runs.sort()
+    return width, height, runs, ((min(rows), max(rows)) if rows else None)
+
+
+def copy_width(runs):
+    """一份副本的宽度：它第一块材质的左缘到第二块材质的右缘。"""
+    return runs[1][1] - runs[0][0] + 1
+
+
+
+def two_arms(name):
+    """同一次跑里的两个臂：窗口那一路写的整窗 PNG，与同一个模型同一帧的一条命令。"""
+    shot = os.path.join(fresh_dir(name + "-window"), "window.png")
+    if os.path.exists(shot):
+        os.remove(shot)
+    window = run_gui("window_probe", "--op", "open-model:" + fixture(MODEL),
+                     "--op", "open-motion:" + fixture(ARM_MOTION, ".vmd"), "--shot", shot)
+    frame, frame_proc = render(name + "-frame", MODEL, ARM_MOTION, ARM_FRAME)
+    return shot, window, frame, frame_proc
+
+
+def assembly_report(name):
+    """装配自己的报告（同一份装配函数的那条既有算子）：实例放在哪、模型本身有多宽。"""
+    path = os.path.join(fresh_dir(name + "-dump"), "scene.json")
+    proc = run_cli("viewport_dump", "--model", fixture(MODEL), "--motion", fixture(ARM_MOTION, ".vmd"),
+                   "--frame", str(ARM_FRAME), "--print-vertices", "0", "--output", path)
+    report = None
+    if proc.returncode == 0 and os.path.isfile(path):
+        with open(path, "r", encoding="utf-8") as handle:
+            report = json.load(handle)
+    return proc, report, text_of(proc)
 
 
 class AnImageOnDiskTest(unittest.TestCase):
@@ -298,6 +424,146 @@ class TheGridAndTheAxesAreDrawnTest(unittest.TestCase):
                                 "the bottom %d rows hold %d grey pixel(s): the grid is the only thing"
                                 " that paints grey there, and it is on by default"
                                 % (FLOOR_BAND, grey))
+
+
+class TheModelInTwoArmsTest(unittest.TestCase):
+    """窗口那一路与这条命令：同一个模型在两边的画面里占同一份大小，第二个副本落在装配说的偏移上。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.shot, cls.window_proc, cls.frame, cls.frame_proc = two_arms("two-arms")
+        cls.report_proc, cls.report, cls.report_text = assembly_report("two-arms")
+
+    def window_runs(self):
+        self.assertEqual(self.window_proc.returncode, 0,
+                         "the window run has to be green before its picture is read:\n%s"
+                         % text_of(self.window_proc))
+        self.assertTrue(os.path.isfile(self.shot),
+                        "the window wrote no picture, so there is no second arm to compare with:\n%s"
+                        % text_of(self.window_proc))
+        return block_runs(png_pixels(self.shot))
+
+    def frame_runs(self):
+        self.assertEqual(self.frame_proc.returncode, 0,
+                         "the one command has to be green before its picture is read:\n%s"
+                         % text_of(self.frame_proc))
+        return block_runs(png_pixels(self.frame))
+
+    def test_the_window_and_the_one_command_frame_give_the_model_the_same_size(self):
+        """两臂之差：模型自己那一份在两张图里占视口高度的那一份比例要一样（容差 3%）。"""
+        _w, _h, window_runs, window_rows = self.window_runs()
+        sides = [side for _start, _end, side in window_runs]
+        self.assertEqual(sides, ["warm", "cool"],
+                         "the window run shows one copy of the model (its session holds one instance), and this "
+                         "reading is stated in terms of that one copy; the picture has the blocks %r instead: %s"
+                         % (window_runs, self.shot))
+        _fw, frame_height, frame_runs, frame_rows = self.frame_runs()
+        frame_sides = [side for _start, _end, side in frame_runs]
+        self.assertGreaterEqual(len(frame_sides), 2,
+                                "the one command has to draw at least the model's own two material blocks; its "
+                                "picture has the blocks %r instead: %s" % (frame_runs, self.frame))
+        self.assertEqual(frame_sides[:2], ["warm", "cool"],
+                         "the first copy of the model in the one command's picture has to be its two material "
+                         "blocks, warm then cool; the picture has the blocks %r instead: %s"
+                         % (frame_runs, self.frame))
+        viewport_width, viewport_height = viewport_size(text_of(self.window_proc))
+        window_one = copy_width(window_runs)
+        frame_one = copy_width(frame_runs)
+        window_share = window_one / float(viewport_height)
+        frame_share = frame_one / float(frame_height)
+        print("[T152-arms] one copy of the model, as a share of the viewport height: window %.4f (%d px of "
+              "%dx%d), the one command %.4f (%d px of %dx%d), difference %.4f (tolerance %.3f)"
+              % (window_share, window_one, viewport_width, viewport_height, frame_share, frame_one,
+                 _fw, frame_height, abs(window_share - frame_share), FOOTPRINT_TOLERANCE))
+        self.assertLess(abs(window_share - frame_share), FOOTPRINT_TOLERANCE,
+                        "the same model takes %.4f of the viewport height in the window run and %.4f in the one "
+                        "command (difference %.4f, tolerance %.3f): the two arms drew the model at different "
+                        "sizes, so one of them moved it or scaled it twice (window %s, frame %s)"
+                        % (window_share, frame_share, abs(window_share - frame_share), FOOTPRINT_TOLERANCE,
+                           self.shot, self.frame))
+        window_tall = (window_rows[1] - window_rows[0] + 1) / float(viewport_height)
+        frame_tall = (frame_rows[1] - frame_rows[0] + 1) / float(frame_height)
+        print("[T152-arms] one copy of the model, tall: window %.4f, the one command %.4f, difference %.4f"
+              % (window_tall, frame_tall, abs(window_tall - frame_tall)))
+        self.assertLess(abs(window_tall - frame_tall), FOOTPRINT_TOLERANCE,
+                        "the model is %.4f of the viewport height tall in the window run and %.4f in the one "
+                        "command (difference %.4f, tolerance %.3f)"
+                        % (window_tall, frame_tall, abs(window_tall - frame_tall), FOOTPRINT_TOLERANCE))
+
+    def test_the_second_copy_sits_exactly_one_offset_past_the_first(self):
+        """第二个副本的位置：以"一个副本的宽度"为单位，它必须等于装配报告里的那个偏移（容差 3%）。"""
+        self.assertEqual(self.report_proc.returncode, 0,
+                         "the assembly's own report has to be readable before the picture is judged:\n%s"
+                         % self.report_text)
+        self.assertIsNotNone(self.report, "the assembly wrote no report (no file at all):\n%s"
+                             % self.report_text)
+        instances = self.report.get("instances") or []
+        self.assertEqual(len(instances), 2,
+                         "this reading needs the assembly's two instances; the report carries %d: %s"
+                         % (len(instances), self.report_text))
+        _fw, _fh, frame_runs, _rows = self.frame_runs()
+        self.assertGreaterEqual(len(frame_runs), 2,
+                                "the one command has to draw at least the model's own two material blocks; its "
+                                "picture has the blocks %r instead: %s" % (frame_runs, self.frame))
+        width_one = copy_width(frame_runs)
+        extent = frame_runs[-1][1] - frame_runs[0][0] + 1
+        xs = [vertex[0] for vertex in instances[0].get("vertices") or []]
+        self.assertTrue(xs, "the report prints no vertex of instance 0, so its width is unknown: %s"
+                        % self.report_text)
+        model_width = max(xs) - min(xs)
+        self.assertGreater(model_width, 0.0,
+                           "instance 0 has no width in the report (x from %r to %r): %s"
+                           % (min(xs), max(xs), self.report_text))
+        offset = float(instances[1]["model_matrix"][3])
+        wanted = (offset + model_width) / model_width
+        measured = extent / float(width_one)
+        print("[T152-arms] the material pixels, in units of one copy of the model: the picture spans %.4f "
+              "(%d px wide, a copy is %d px), the assembly says %.4f (its second instance sits %.3f to the "
+              "right of a model %.3f units wide), difference %.4f (tolerance %.4f)"
+              % (measured, extent, width_one, wanted, offset, model_width, abs(measured - wanted),
+                 OFFSET_TOLERANCE * wanted))
+        self.assertLess(abs(measured - wanted), OFFSET_TOLERANCE * wanted,
+                        "the material pixels of the one command's picture span %.4f copies of the model (%d px "
+                        "wide, a copy is %d px), while the assembly reports its second instance %.3f to the "
+                        "right of a model %.3f units wide, i.e. %.4f (difference %.4f, tolerance %.4f): the "
+                        "instance transform was applied to world-space vertices a second time, so the second "
+                        "copy is drawn twice as far out as the assembly put it - the picture is %s"
+                        % (measured, extent, width_one, offset, model_width, wanted,
+                           abs(measured - wanted), OFFSET_TOLERANCE * wanted, self.frame))
+
+
+class TheBackgroundIsTheMostCommonColourTest(unittest.TestCase):
+    """背景是众数色：任何取景下"背景是中灰"这件事都判得到（四个角那一条只在某一个取景下成立）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pictures = {}
+        for label, model, motion in (("the one command", MODEL, MOTION),
+                                     ("the overlays", OVERLAY_MODEL, OVERLAY_MOTION)):
+            cls.pictures[label] = render("background-" + label.split()[-1], model, motion)
+
+    def test_the_commonest_colour_of_the_picture_is_the_middle_grey(self):
+        for label, (path, proc) in sorted(self.pictures.items()):
+            with self.subTest(picture=label):
+                self.assertEqual(proc.returncode, 0,
+                                 "the run for %r has to be green before its pixels are read:\n%s"
+                                 % (label, text_of(proc)))
+                picture = png_pixels(path)
+                width, height, channels, data = picture
+                counts = colours_of(picture)
+                colour, count = counts.most_common(1)[0]
+                share = count / float(width * height)
+                print("[T152-background] %s: the commonest colour of %dx%d is %r on %.1f%% of the pixels"
+                      % (label, width, height, colour, 100.0 * share))
+                self.assertEqual(colour, BACKGROUND,
+                                 "the commonest colour of the picture for %r is %r, not the middle grey %r, so "
+                                 "'the background is the middle grey' is false for this framing (the four "
+                                 "corners are only a reading of one framing): %s"
+                                 % (label, colour, BACKGROUND, path))
+                self.assertGreater(share, BACKGROUND_SHARE,
+                                   "the middle grey covers %.1f%% of the picture for %r and this reading needs "
+                                   "more than %.0f%% (otherwise it is not the background, it is a patch): %s"
+                                   % (100.0 * share, label, 100.0 * BACKGROUND_SHARE, path))
 
 
 if __name__ == "__main__":

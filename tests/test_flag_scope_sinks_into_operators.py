@@ -315,11 +315,6 @@ class TableLocationTest(unittest.TestCase):
         self.assertIn("mmdm::call_operator(", text, "the CLI must go through that single entry point")
 
     def test_every_guarded_operator_declares_its_flag_scope(self):
-        #   dump_bones 是一个名字两条路那一条：它那一份声明是**无头那一半**（实现与它自己的 flag
-        #   适用域都住 src/eval/dump_bones_operator.cpp，判词仍住 src/core/flag_scope.cpp 唯一一处），
-        #   另一条路的声明（名字、一句话、并集参数表与上下文的规则）住在会话那张表那一行 —— 两半在
-        #   安装期按名字合成一条算子。所以这里读的是**那一半自己交出来的声明**：判的还是同一件事，
-        #   这条算子自己声明了属于它那半个"路的规则"（而不是由命令行那条路按名字查表）。
         for path, factory in (("src/report/report_operator.cpp", "report_flag_scope_error"),
                               ("src/bake/bake_operator.cpp", "bake_flag_scope_error"),
                               ("src/eval/dump_bones_operator.cpp", "dump_bones_flag_scope_error"),
@@ -335,10 +330,9 @@ class TableLocationTest(unittest.TestCase):
 
 
 
-#   ---- 开关那一类值的 off 那一半：期望值取自**出口**，不在这条判据里再手抄一份名单 ----
+# off 那一半的期望值取自出口，这里不再手抄一份名单
 
 
-#: "拒绝"那一档的码（与 CLI / Python 面同一个数）。
 REFUSED = 2
 
 
@@ -347,11 +341,6 @@ def fold(text, limit=220):
 
 
 def gate_switch_halves():
-    """这一类值的两支拼法，取自**闸那句人话**：一次真的 `bake --physics maybe --substeps 1`。
-
-    那句话的形状是 `--physics must be a switch (on/1/true/yes, or off/0/false/no) (got 'maybe')` ——
-    两支都在里面，所以"这一类值收什么"的读法只有一处：出口。-> (on 那一支, off 那一支)
-    """
     proc = run_mmdm("bake", "--model", DROP, "--physics", "maybe", "--substeps", "1")
     if proc.returncode != REFUSED:
         raise AssertionError("the parameter table did not refuse that text (rc=%d): %s"
@@ -374,7 +363,6 @@ def gate_switch_halves():
 
 
 def bake_with_physics_and_substeps(spelling):
-    """一次真的 bake：`--physics <那段文本>` 配 `--substeps 2`。-> (码, 那两行输出)"""
     target = out_path("scope-physics-%s" % spelling.replace("/", "_"))
     shutil.rmtree(target, ignore_errors=True)
     proc = run_mmdm("bake", "--model", DROP, "--output-dir", target, "--profile", PROFILE, "--end", "5",
@@ -383,11 +371,6 @@ def bake_with_physics_and_substeps(spelling):
 
 
 def off_half_problems(off_spellings, readings):
-    """off 那一半的每一个拼法配 `--substeps`：必须由**这条规则**具名拒掉（点名 `--physics` 与 `--substeps`）。
-
-    漏掉一个拼法的后果不是"少拒一次"：那一跑会按 physics off 走完，而 `--substeps` 只改记账、改不了
-    任何一帧 —— 绿码会被读成"这几个参数被用上了"（这条拒绝存在的理由正是这个）。
-    """
     problems = []
     if not off_spellings:
         problems.append("no off spelling was read from the exit => this criterion judges nothing")
@@ -414,7 +397,6 @@ def off_half_problems(off_spellings, readings):
 
 
 def on_half_problems(on_spellings, readings):
-    """on 那一半的每一个拼法配 `--substeps`：那一跑照旧能跑（`--substeps` 真的会被用上 ⇒ 不许拒绝）。"""
     problems = []
     if not on_spellings:
         problems.append("no on spelling was read from the exit => this criterion judges nothing")
@@ -431,13 +413,6 @@ def on_half_problems(on_spellings, readings):
 
 
 class TheOffHalfOfASwitchComesFromTheTypeTest(unittest.TestCase):
-    """off 那一半的拼法不许由这条规则自己抄一份：期望值取自**出口**，读法是把 `--substeps` 一起给。
-
-    这条规则（`src/core/flag_scope.cpp`）判的是"`--physics` 被点成 off 了、而 `--substeps` 因此没有任何
-    效果"。它抄一份 off 名单就会**漂**：表里多一个拼法而抄本没跟上 ⇒ `bake --physics <那个拼法> --substeps …`
-    过闸、按 physics off 跑完，把那几个参数静默丢掉。所以这一条的两支拼法从**闸那句人话**里读
-    （那句话是"这一类值收什么"的唯一出处），并逐个真的跑一次。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -463,8 +438,6 @@ class TheOffHalfOfASwitchComesFromTheTypeTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_half_list_missing_one_spelling_turns_it_red_and_names_it(self):
-        #   反证（纯函数那一层）：把某一段 off 拼法读成"跑完了"（= 这一处的名单少一个拼法的后果：
-        #   --substeps 被静默丢掉）⇒ 必须红并点名那一段文本。
         self.assertEqual(off_half_problems(self.off_spellings, self.readings), [],
                          "the positive control is not green => this counter-evidence proves nothing")
         spelling = self.off_spellings[-1]

@@ -73,14 +73,16 @@ QShader make_hlsl_shader(QShader::Stage stage, const char *source) {
 
 constexpr int kCameraUniformBytes = 256;
 
-}  // namespace
+} // namespace
 
 RenderCore::~RenderCore() { release(); }
 
 void RenderCore::drop_geometry() {
-    for (QRhiBuffer *buffer : vertex_buffers_) delete buffer;
+    for (QRhiBuffer *buffer : vertex_buffers_)
+        delete buffer;
     vertex_buffers_.clear();
-    for (QRhiBuffer *buffer : index_buffers_) delete buffer;
+    for (QRhiBuffer *buffer : index_buffers_)
+        delete buffer;
     index_buffers_.clear();
     index_counts_.clear();
 }
@@ -126,8 +128,8 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         return false;
     }
     shader_resources_ = graphics->newShaderResourceBindings();
-    shader_resources_->setBindings({QRhiShaderResourceBinding::uniformBuffer(
-        0, QRhiShaderResourceBinding::VertexStage, uniform_buffer_)});
+    shader_resources_->setBindings(
+        {QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage, uniform_buffer_)});
     if (!shader_resources_->create()) {
         *failure = "[FAIL] viewport: cannot create the shader resource bindings";
         return false;
@@ -144,10 +146,8 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     pipeline_ = graphics->newGraphicsPipeline();
     pipeline_->setTopology(QRhiGraphicsPipeline::Triangles);
     pipeline_->setShaderStages(
-        {QRhiShaderStage(QRhiShaderStage::Vertex,
-                         make_hlsl_shader(QShader::VertexStage, kVertexShaderHlsl)),
-         QRhiShaderStage(QRhiShaderStage::Fragment,
-                         make_hlsl_shader(QShader::FragmentStage, kFragmentShaderHlsl))});
+        {QRhiShaderStage(QRhiShaderStage::Vertex, make_hlsl_shader(QShader::VertexStage, kVertexShaderHlsl)),
+         QRhiShaderStage(QRhiShaderStage::Fragment, make_hlsl_shader(QShader::FragmentStage, kFragmentShaderHlsl))});
     pipeline_->setVertexInputLayout(layout);
     pipeline_->setShaderResourceBindings(shader_resources_);
     pipeline_->setRenderPassDescriptor(target_->renderPassDescriptor());
@@ -157,15 +157,15 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     pipeline_->setCullMode(QRhiGraphicsPipeline::None);
     pipeline_->setSampleCount(target_->sampleCount());
     if (!pipeline_->create()) {
-        *failure = "[FAIL] viewport: cannot create the graphics pipeline (D3DCompile rejected the vertex/fragment HLSL or the input layout)";
+        *failure = "[FAIL] viewport: cannot create the graphics pipeline (D3DCompile rejected the vertex/fragment HLSL "
+                   "or the input layout)";
         return false;
     }
     ready_ = true;
     return true;
 }
 
-bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upload *uploaded,
-                        std::string *failure) {
+bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upload *uploaded, std::string *failure) {
     if (!ready_ || graphics_ == nullptr) {
         *failure = "[FAIL] viewport: the render core was asked to upload a batch before its pipeline was built";
         return false;
@@ -184,20 +184,18 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         tally.index_bytes += instance.index_count * sizeof(std::uint32_t);
         tally.instances += 1;
         if (instance.vertices != nullptr && instance.vertex_floats > 0) {
-            QRhiBuffer *vertex_buffer = graphics_->newBuffer(
-                QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, static_cast<quint32>(vertex_bytes));
+            QRhiBuffer *vertex_buffer = graphics_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer,
+                                                             static_cast<quint32>(vertex_bytes));
             if (!vertex_buffer->create()) {
-                *failure = "[FAIL] viewport: cannot create the vertex buffer (" +
-                           std::to_string(vertex_bytes) + " bytes, instance " +
-                           std::to_string(instance.index) + ")";
+                *failure = "[FAIL] viewport: cannot create the vertex buffer (" + std::to_string(vertex_bytes) +
+                           " bytes, instance " + std::to_string(instance.index) + ")";
                 delete vertex_buffer;
                 return false;
             }
             if (static_cast<std::size_t>(vertex_buffer->size()) != vertex_bytes) {
-                *failure = "[FAIL] viewport: instance " + std::to_string(instance.index) +
-                           " has vertex buffer size " + std::to_string(vertex_buffer->size()) +
-                           " which does not match the " + std::to_string(vertex_bytes) +
-                           " bytes about to be uploaded";
+                *failure = "[FAIL] viewport: instance " + std::to_string(instance.index) + " has vertex buffer size " +
+                           std::to_string(vertex_buffer->size()) + " which does not match the " +
+                           std::to_string(vertex_bytes) + " bytes about to be uploaded";
                 delete vertex_buffer;
                 return false;
             }
@@ -208,20 +206,18 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         }
         const std::size_t index_bytes = instance.index_count * sizeof(std::uint32_t);
         if (instance.indices != nullptr && instance.index_count > 0) {
-            QRhiBuffer *index_buffer = graphics_->newBuffer(
-                QRhiBuffer::Immutable, QRhiBuffer::IndexBuffer, static_cast<quint32>(index_bytes));
+            QRhiBuffer *index_buffer =
+                graphics_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::IndexBuffer, static_cast<quint32>(index_bytes));
             if (!index_buffer->create()) {
-                *failure = "[FAIL] viewport: cannot create the index buffer (" +
-                           std::to_string(index_bytes) + " bytes, instance " +
-                           std::to_string(instance.index) + ")";
+                *failure = "[FAIL] viewport: cannot create the index buffer (" + std::to_string(index_bytes) +
+                           " bytes, instance " + std::to_string(instance.index) + ")";
                 delete index_buffer;
                 return false;
             }
             if (static_cast<std::size_t>(index_buffer->size()) != index_bytes) {
-                *failure = "[FAIL] viewport: instance " + std::to_string(instance.index) +
-                           " has index buffer size " + std::to_string(index_buffer->size()) +
-                           " which does not match the " + std::to_string(index_bytes) +
-                           " bytes about to be uploaded";
+                *failure = "[FAIL] viewport: instance " + std::to_string(instance.index) + " has index buffer size " +
+                           std::to_string(index_buffer->size()) + " which does not match the " +
+                           std::to_string(index_bytes) + " bytes about to be uploaded";
                 delete index_buffer;
                 return false;
             }
@@ -233,12 +229,14 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         index_counts_.push_back(static_cast<std::uint32_t>(instance.index_count));
     }
     cb->resourceUpdate(batch);
-    if (uploaded != nullptr) *uploaded = tally;
+    if (uploaded != nullptr)
+        *uploaded = tally;
     return true;
 }
 
 void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
-    if (!ready_ || cb == nullptr || pipeline_ == nullptr) return;
+    if (!ready_ || cb == nullptr || pipeline_ == nullptr)
+        return;
 
     float uniform[16];
     std::memcpy(uniform, frame.view_projection.m, sizeof(uniform));
@@ -248,8 +246,8 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
     cb->resourceUpdate(batch);
 
     cb->beginPass(target_, display_.clear_colour, {1.0f, 0});
-    cb->setViewport(QRhiViewport(0.0f, 0.0f, static_cast<float>(frame.pixels.width()),
-                                 static_cast<float>(frame.pixels.height())));
+    cb->setViewport(
+        QRhiViewport(0.0f, 0.0f, static_cast<float>(frame.pixels.width()), static_cast<float>(frame.pixels.height())));
     cb->setGraphicsPipeline(pipeline_);
     cb->setShaderResources(shader_resources_);
     for (std::size_t i = 0; i < vertex_buffers_.size(); i++) {
@@ -263,5 +261,5 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
     cb->endPass();
 }
 
-}  // namespace gui
-}  // namespace mmdm
+} // namespace gui
+} // namespace mmdm

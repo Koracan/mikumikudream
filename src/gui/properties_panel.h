@@ -30,14 +30,14 @@ public:
     bool commit_field(const std::string &component, double value);
 
     struct LiveFields {
-        bool has_bone = false;                     // 那些框现在是"有东西可显示"的状态吗（enabled）
+        bool has_bone = false;
         int bone = -1;
         std::string bone_name;
         int frame = -1;
-        std::size_t fields = 0;                    // 建出来的数值框个数（= pose_component_decls().size()）
-        std::vector<std::pair<std::string, double>> values;   // 按名字现读（与结论逐字可比）
-        std::string pose_line;                     // 位姿那一行的**原文**（"骨 #2 '支点' 第 0 帧…"）
-        std::string problem;                       // 读不出来时的点名（没选中骨时那一行就是它）
+        std::size_t fields = 0;
+        std::vector<std::pair<std::string, double>> values;
+        std::string pose_line;
+        std::string problem;
     };
     LiveFields live_fields() const;
 
@@ -54,7 +54,7 @@ private:
 
     QWidget *body_ = nullptr;
     QLabel *state_label_ = nullptr;
-    QLabel *pose_label_ = nullptr;       // 位姿那一行（"骨 #2 '支点' 第 0 帧" / "未选中骨"）
+    QLabel *pose_label_ = nullptr;
     std::map<std::string, QDoubleSpinBox *> fields_;
     std::size_t field_count_ = 0;
     int shown_bone_ = -1;
@@ -64,5 +64,5 @@ private:
     std::function<void(const std::string &, double)> callback_;
 };
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}
