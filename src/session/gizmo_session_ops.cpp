@@ -152,55 +152,46 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     return true;
 }
 
-GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, std::string *error) {
-    GizmoHitRequest request;
+bool GizmoSession::hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::string *error) {
     if (request_.width <= 0 || request_.height <= 0) {
-        GizmoHandleHit failed;
-        failed.attempted = true;
-        failed.px = px;
-        failed.py = py;
-        failed.error = "[FAIL] gizmo: the pixels used for handle hitting are " + std::to_string(request_.width) + "x" +
-                       std::to_string(request_.height) + " (both width and height must be > 0) - without pixels there is no screen geometry;"
-                       " the only source on the window path is the viewport widget's own width()/height().";
-        if (error != nullptr) *error = failed.error;
-        return failed;
+        *error = "[FAIL] gizmo: the pixels used for handle hitting are " + std::to_string(request_.width) + "x" +
+                 std::to_string(request_.height) + " (both width and height must be > 0) - without pixels there is no screen geometry;"
+                 " the only source on the window path is the viewport widget's own width()/height().";
+        return false;
     }
+    if (timeline_ == nullptr) {
+        *error = "[FAIL] gizmo hit: this session has not borrowed a timeline session yet (load one first) -"
+                 " without an evaluated result there is no handle geometry and nothing to hit";
+        return false;
+    }
+    GizmoHitRequest request;
     const CameraViewProjection matrices = camera_view_projection(camera_view().camera, viewport_aspect());
     request.view = matrices.view;
     request.projection = matrices.projection;
     request.width = request_.width;
     request.height = request_.height;
     request.mode = mode;
-    const auto fail = [error](GizmoHandleHit hit) {
-        hit.ok = false;
-        if (error != nullptr) *error = hit.error;
-        return hit;
-    };
     if (selection_.bones.empty()) {
-        GizmoHandleHit hit;
-        hit.error = "[FAIL] gizmo hit: no bone is selected yet - the origin of the handle is the world position of that bone,"
-                    " pick/select a bone first and only then grab a handle (without a bone there is no which-one-was-clicked)";
-        return fail(hit);
+        *error = "[FAIL] gizmo hit: no bone is selected yet - the origin of the handle is the world position of that bone,"
+                 " pick/select a bone first and only then grab a handle (without a bone there is no which-one-was-clicked)";
+        return false;
     }
     const std::vector<ModelEvaluation> &edit_poses = edit_pose_pass(timeline());
     if (edit_poses.empty()) {
-        GizmoHandleHit hit;
-        hit.error = "[FAIL] gizmo hit: the evaluator has no result yet (this frame has not been evaluated)";
-        return fail(hit);
+        *error = "[FAIL] gizmo hit: the evaluator has no result yet (this frame has not been evaluated)";
+        return false;
     }
     const Scene &scene = timeline().scene();
     if (scene.models.empty()) {
-        GizmoHandleHit hit;
-        hit.error = "[FAIL] gizmo hit: the session has no model instance";
-        return fail(hit);
+        *error = "[FAIL] gizmo hit: the session has no model instance";
+        return false;
     }
     const int selected = selection_.bones.front();
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
     if (static_cast<std::size_t>(selected) >= edit_poses[0].bones.size() ||
         static_cast<std::size_t>(selected) >= skeleton.bones.size()) {
-        GizmoHandleHit hit;
-        hit.error = "[FAIL] gizmo hit: the selected bone index " + std::to_string(selected) + " is out of range";
-        return fail(hit);
+        *error = "[FAIL] gizmo hit: the selected bone index " + std::to_string(selected) + " is out of range";
+        return false;
     }
     request.pivot = world_translation(edit_poses[0].bones[static_cast<std::size_t>(selected)].world);
     if (grab_spec_.space == GizmoSpace::Local) {
@@ -210,10 +201,43 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
                 quat_from_mat4(edit_poses[0].bones[static_cast<std::size_t>(bone.parent)].world));
         }
     }
+    *out = request;
+    return true;
+}
+
+GizmoHandleGeometry GizmoSession::handle_geometry(GizmoHandleMode mode, std::string *error) {
+    GizmoHitRequest request;
+    std::string why;
+    if (!hit_request(mode, &request, &why)) {
+        GizmoHandleGeometry failed;
+        failed.error = why;
+        if (error != nullptr) *error = why;
+        return failed;
+    }
+    GizmoHandleGeometry geometry = gizmo_handle_geometry(request);
+    if (!geometry.ok && error != nullptr) *error = geometry.error;
+    return geometry;
+}
+
+GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, std::string *error) {
+    GizmoHitRequest request;
+    const auto fail = [error](GizmoHandleHit hit) {
+        hit.ok = false;
+        if (error != nullptr) *error = hit.error;
+        return hit;
+    };
+    std::string why;
+    if (!hit_request(mode, &request, &why)) {
+        GizmoHandleHit hit;
+        hit.error = why;
+        return fail(hit);
+    }
     std::string injection_warning;
     if (gizmo_hit_injection_active(&injection_warning)) note(injection_warning);
     const GizmoHandleHit hit = gizmo_hit_handle(request, px, py);
     if (!hit.ok) return fail(hit);
+    const int selected = selection_.bones.front();
+    const DeformSkeleton &skeleton = timeline().scene().models[0].skeleton;
     note("[INFO] gizmo hit: mode=" + std::string(gizmo_handle_mode_name(mode)) + " pixels (" + float_text(px) + ", " +
          float_text(py) + ") bone #" + std::to_string(selected) + " '" + skeleton.bones[static_cast<std::size_t>(selected)].name +
          "' pivot=" + vec3_values_to_text(request.pivot) + " -> " +

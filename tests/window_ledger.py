@@ -361,6 +361,13 @@ WINDOW_COLD_START_BUDGETS = {
         " clock, held, comes back without making up the lost time' is one clock's own history, so the two tiers"
         " have to be the same process -- a second launch would be a different clock (a fresh anchor and a fresh"
         " beat count) and the reading would be about that one instead"),
+    "test_156_the_window_shows_the_grid_the_axes_and_the_handles": (7, "seven window launches, and no two of"
+        " them can share a window: one picture is one run (--shot writes the window once, at the end of that"
+        " run), so every arm of every difference is a launch of its own. THREE arms read the grid and the axes"
+        " (all switches on / grid off / axes off: each of the two switches is the other's control), THREE arms"
+        " read the handle (translate mode / rotate mode / the handles off: the three differ in one op each,"
+        " the grab that names the mode), and ONE arm is the window half of 'the same frame lands in the same"
+        " place', whose other half is a plain mmdm.exe run (the one command, which starts no window at all)"),
     "test_155_the_window_run_draws_with_the_gpu": (2, "two window launches, and neither can share the"
         " other's window: ONE real-display window with its control port carries the whole first half (the"
         " host's own default cell, the frame the gpu draws and the four corners of it, and the cpu arm of"
@@ -516,6 +523,11 @@ WINDOW_HOST_REASONS = {
     "test_68_export_progress": "[window-run] the progress the export reports is the window's own progress row sampled point by point while a live window really exports",
     "test_69_strings_point_at_real_things": "[packaged-artifact] the readings are the strings a real window names and the package's contents: the box is the window program and its menus",
     "test_70_atomic_bake_products": "[window-run] the bake is driven through the window's entries and its status rows, plus the mid-way failure path of a real window run",
+    "test_156_the_window_shows_the_grid_the_axes_and_the_handles": "[window-run] the readings are pixels of a"
+        " real window: the grid, the three axes and the handle exist only where a viewport widget really draws"
+        " (an offscreen window draws not one pixel, so --shot refuses there by name), and every criterion is a"
+        " difference between two of those pictures read inside the viewport rectangle the probe reports. One of"
+        " the two arms of the same-place reading is a plain mmdm.exe run, which costs this row no window",
     "test_155_the_window_run_draws_with_the_gpu": "[window-run] the object under test is which renderer this"
         " program draws a frame with, and that cell belongs to the host: a **real-display** window reports gpu"
         " and writes a frame with it (the pixels are that window's own session's), while its offscreen twin"

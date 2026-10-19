@@ -4,6 +4,8 @@
 #include "session/gizmo_session.h"
 
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace mmdm {
 namespace gui {
@@ -16,7 +18,8 @@ enum class WindowOpKind {
     DumpBones,
     CloseWindow,
     Console,
-    Orbit, Pan, Zoom, AlignCamera, PixelOf, ViewMouse
+    Orbit, Pan, Zoom, AlignCamera, PixelOf, ViewMouse,
+    Display
 };
 
 struct WindowOp {
@@ -33,6 +36,7 @@ struct WindowOp {
     double value = 0.0;
     GizmoOp gizmo;
     std::string code;
+    std::vector<std::pair<std::string, std::string>> switches;
     float dx = 0.0f;
     float dy = 0.0f;
     int steps = 0;

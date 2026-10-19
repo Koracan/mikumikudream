@@ -302,6 +302,11 @@ MainWindow::MainWindow(QWidget* parent)
     timeline->set_scrub_callback([this](int) { sync_viewport_to_session(); });
     viewport->set_view_navigation_callback(
         [this](const ViewNavigationEvent& event) { return this->navigate_view(event); });
+    viewport->set_handle_provider([this]() {
+        GizmoSession& gizmo = session_.gizmo();
+        std::string why;
+        return gizmo.handle_geometry(gizmo.grab_mode(), &why);
+    });
     viewport->set_gizmo_mouse_delivery(QGuiApplication::platformName() == QString::fromUtf8("offscreen")
                                            ? Viewport::GizmoMouseDelivery::Direct
                                            : Viewport::GizmoMouseDelivery::QtEvent);
@@ -738,6 +743,11 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
                                           " window_visible=" + (isVisible() ? "1" : "0"));
             return last_outcome_;
         }
+        case WindowOpKind::Display: {
+            mmdm::Params params;
+            for (const auto &switcher : op.switches) params[switcher.first] = switcher.second;
+            return run_the_session_operator("render_display", params);
+        }
         case WindowOpKind::Console: {
             if (console_ == nullptr) {
                 outcome = session_.note_refusal("console", "mmdm_dock_console",
@@ -897,6 +907,8 @@ void MainWindow::hand_over_session_scene(const ViewportScene& next) {
         ++scene_handovers_;
     }
     if (viewport_ != nullptr) {
+        //   三个显示开关随每次交画面一起交下去：会话是唯一来源，控件不自己留一份。
+        viewport_->set_display_options(session_.display_options());
                 // set_scene 会标脏，下一次 render 重建一整批 GPU 缓冲。
 
         const bool same = !viewport_->scene_dirty() &&

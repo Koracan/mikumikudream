@@ -29,12 +29,23 @@ struct RenderCoreInstance {
     std::size_t index = 0;
 };
 
+// 一帧里的一条线段。世界坐标的那一份过深度（会被模型挡住），像素坐标的那一份画在最上层。
+struct RenderCoreWire {
+    Vec3 from;
+    Vec3 to;
+    float colour[3] = {1.0f, 1.0f, 1.0f};
+};
+
 struct RenderCoreFrame {
     // 渲染目标那一对像素，即视口矩形。
     QSize pixels;
     // projection 乘 view，行主序，与着色器里 row_major mul(viewproj, p) 同一约定。
     Mat4 view_projection;
     std::vector<RenderCoreInstance> instances;
+    // 世界坐标的线：网格与坐标轴。
+    std::vector<RenderCoreWire> in_the_world;
+    // 像素坐标的线（左上角原点、y 向下）：手柄，不写也不看深度。
+    std::vector<RenderCoreWire> on_the_screen;
 };
 
 struct RenderCoreDisplay {
@@ -74,6 +85,14 @@ class RenderCore {
     QRhiBuffer *uniform_buffer_ = nullptr;
     QRhiShaderResourceBindings *shader_resources_ = nullptr;
     QRhiGraphicsPipeline *pipeline_ = nullptr;
+    // 世界的那些线（网格与坐标轴）读上面那一份相机；手柄那一份读像素矩阵，于是两处各有一份 uniform。
+    QRhiBuffer *pixel_uniform_buffer_ = nullptr;
+    QRhiShaderResourceBindings *pixel_shader_resources_ = nullptr;
+    QRhiGraphicsPipeline *world_wire_pipeline_ = nullptr;
+    QRhiGraphicsPipeline *screen_wire_pipeline_ = nullptr;
+    QRhiBuffer *world_wire_buffer_ = nullptr;
+    std::uint32_t world_wire_vertices_ = 0;
+    QRhiBuffer *screen_wire_buffer_ = nullptr;
     std::vector<QRhiBuffer *> vertex_buffers_;
     std::vector<QRhiBuffer *> index_buffers_;
     std::vector<std::uint32_t> index_counts_;

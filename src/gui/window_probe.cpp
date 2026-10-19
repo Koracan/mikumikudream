@@ -1,6 +1,8 @@
 #include <QtCore/QByteArray>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QEventLoop>
+#include <QtCore/QPoint>
+#include <QtCore/QEventLoop>
 #include <QtCore/QSize>
 #include <QtCore/QString>
 #include <QtCore/QTimer>
@@ -257,10 +259,14 @@ void print_viewport_evidence(mmdm::gui::MainWindow& window, std::size_t index,
     const std::string aspect = outcome.upload_scene.aspect > 0.0f ? number_text(outcome.upload_scene.aspect)
                                                                   : std::string();
     const std::string camera = outcome.upload_scene.camera_matrix_sha256;
-    std::printf("[VIEWPORT] window op %d viewport=%dx%d session_frame=%d scene_frame=%d scene_upload=%s "
+    //   视口在整窗那张图里的位置：整窗成图带面板，读视口那一片像素要先知道它落在哪。
+    const QPoint in_the_window =
+        viewport != nullptr ? viewport->mapTo(&window, QPoint(0, 0)) : QPoint(0, 0);
+    std::printf("[VIEWPORT] window op %d viewport=%dx%d viewport_at=%d,%d session_frame=%d scene_frame=%d scene_upload=%s "
                 "conclusion_frame=%d conclusion_upload=%s conclusion_batch_sha256=%s aspect=%s camera=%s uploads=%zu "
                 "upload_identity=%s upload_frame=%d upload_vertex_bytes=%zu dirty=%d ledger=%s flushed=%d\n",
-                static_cast<int>(index), width, height, window.session().state().frame, scene_frame,
+                static_cast<int>(index), width, height, in_the_window.x(), in_the_window.y(),
+                window.session().state().frame, scene_frame,
                 scene_upload.empty() ? "-" : scene_upload.c_str(), outcome.upload_frame,
                 outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(),
                 conclusion_batch_sha256.empty() ? "-" : conclusion_batch_sha256.c_str(),

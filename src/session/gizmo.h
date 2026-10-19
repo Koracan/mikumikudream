@@ -110,6 +110,24 @@ struct GizmoHitCandidate {
     bool degenerate = false;
 };
 
+// 一份屏幕空间的候选（定长与容差都在这一份里）：命中判定与画出来的手柄都只读它。
+struct GizmoHandleGeometry {
+    bool ok = false;
+    std::string error;
+    GizmoHandleMode mode = GizmoHandleMode::Translate;
+    int width = 0, height = 0;
+    float handle_pixels = kGizmoHandlePixels;
+    float tolerance_pixels = kGizmoHitTolerancePixels;
+    Vec3 pivot;
+    Quat basis;
+    Vec2 pivot_screen;
+    Vec3 view_forward;
+    std::vector<GizmoHitCandidate> candidates;
+    int degenerate_count = 0;
+};
+
+GizmoHandleGeometry gizmo_handle_geometry(const GizmoHitRequest &request);
+
 struct GizmoHandleHit {
     bool attempted = false;
     bool ok = false;

@@ -1,6 +1,7 @@
 #include "gui/gpu_frame.h"
 
 #include "cpu_render/display_options.h"
+#include "cpu_render/raster.h"
 #include "cpu_render/vertex_format.h"
 #include "gui/render_core.h"
 #include "gui/viewport_rhi.h"
@@ -78,6 +79,16 @@ RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request) {
     RenderCoreFrame frame;
     frame.pixels = QSize(request.width, request.height);
     frame.view_projection = mat4_mul(request.projection, request.view);
+    //   网格与坐标轴：与 cpu 渲染器同一份线段几何、同一份显示选项。手柄不在这里（离屏那一帧没有鼠标）。
+    for (const cpu_render::OverlaySegment &segment : cpu_render::overlay_segments(request.display)) {
+        RenderCoreWire wire;
+        wire.from = segment.from;
+        wire.to = segment.to;
+        wire.colour[0] = segment.colour[0];
+        wire.colour[1] = segment.colour[1];
+        wire.colour[2] = segment.colour[2];
+        frame.in_the_world.push_back(wire);
+    }
     frame.instances.reserve(request.instances.size());
     for (std::size_t index = 0; index < request.instances.size(); index++) {
         const cpu_render::RenderInstanceView &given = request.instances[index];

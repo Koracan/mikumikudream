@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cpu_render/display_options.h"
 #include "session/editor_camera.h"
 #include "session/gizmo_session.h"
 #include "gui/render_core.h"
@@ -26,6 +27,10 @@ public:
 
     void set_scene(ViewportScene scene);
     const ViewportScene &scene() const { return scene_; }
+
+    //   显示声明那一份：三个开关是会话的行，控件只读，不自己留一份偏好。
+    void set_display_options(const cpu_render::DisplayOptions &options);
+    const cpu_render::DisplayOptions &display_options() const { return display_; }
 
     void arm_beat_present() { beat_present_pending_ = true; }
 
@@ -56,7 +61,10 @@ public:
     const std::vector<UploadRecord> &uploads() const { return uploads_; }
     bool scene_dirty() const { return resources_dirty_; }
 
-    void set_gizmo_session(GizmoSession *session) { gizmo_ = session; }
+    void set_gizmo_session(GizmoSession *session);
+
+    //   手柄的那一份屏幕空间候选从会话来（选中骨头那条读数）：没有会话就一个手柄都不画。
+    void set_handle_provider(std::function<GizmoHandleGeometry()> provider) { handle_provider_ = std::move(provider); }
     GizmoSession *gizmo_session() const { return gizmo_; }
 
     struct GizmoEvents {
@@ -116,10 +124,12 @@ private:
     void reset_resources();
     bool build_resources(QRhiCommandBuffer *cb, std::string *failure);
     RenderCoreFrame render_core_frame();
+    std::vector<RenderCoreWire> handle_wires(float to_device_pixels);
     bool deliver_view_navigation(const ViewNavigationEvent &input);
     void deliver_view_event(QEvent *event);
 
     ViewportScene scene_;
+    cpu_render::DisplayOptions display_;
     RhiRequest request_;
     bool enforce_ = false;
     Report report_;
@@ -130,6 +140,7 @@ private:
     RenderCore core_;   // 画法与这一批几何的 buffer 都在它手里，控件不持有第二份
 
     GizmoSession *gizmo_ = nullptr;
+    std::function<GizmoHandleGeometry()> handle_provider_;
     GizmoEvents gizmo_events_;
     GizmoMouseDelivery gizmo_delivery_ = GizmoMouseDelivery::Direct;
     std::string delivery_failure_;

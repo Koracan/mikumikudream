@@ -1,6 +1,7 @@
 #include "gui/viewport.h"
 
 #include "cpu_render/display_options.h"
+#include "cpu_render/raster.h"
 #include "session/phase_ledger.h" // 常驻那一拍"画出去"那一段的计时（唯一那份计时帮手）
 
 #include <QtCore/QCoreApplication>
@@ -9,6 +10,7 @@
 #include <QtGui/QMouseEvent>
 #include <QtGui/QWheelEvent>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -23,6 +25,33 @@ QColor viewport_clear_colour() {
     return QColor(cpu_render::kBackgroundRed, cpu_render::kBackgroundGreen, cpu_render::kBackgroundBlue);
 }
 
+const float *handle_colour(GizmoHandle handle) {
+    switch (handle) {
+    case GizmoHandle::TranslateX:
+    case GizmoHandle::RotateX:
+        return cpu_render::kAxisXColour;
+    case GizmoHandle::TranslateY:
+    case GizmoHandle::RotateY:
+        return cpu_render::kAxisYColour;
+    case GizmoHandle::TranslateZ:
+    case GizmoHandle::RotateZ:
+        return cpu_render::kAxisZColour;
+    case GizmoHandle::RotateView:
+        break;
+    }
+    return cpu_render::kHandleViewColour;
+}
+
+RenderCoreWire wire_between(float from_x, float from_y, float to_x, float to_y, const float *colour) {
+    RenderCoreWire wire;
+    wire.from = vec3(from_x, from_y, 0.0f);
+    wire.to = vec3(to_x, to_y, 0.0f);
+    wire.colour[0] = colour[0];
+    wire.colour[1] = colour[1];
+    wire.colour[2] = colour[2];
+    return wire;
+}
+
 } // namespace
 
 Viewport::Viewport(QWidget *parent) : QRhiWidget(parent) {
@@ -33,8 +62,29 @@ Viewport::Viewport(QWidget *parent) : QRhiWidget(parent) {
 
 Viewport::~Viewport() {}
 
+void Viewport::set_gizmo_session(GizmoSession *session) {
+    gizmo_ = session;
+    if (session == nullptr) {
+        handle_provider_ = std::function<GizmoHandleGeometry()>();
+        return;
+    }
+    handle_provider_ = [session]() {
+        std::string why;
+        return session->handle_geometry(session->grab_mode(), &why);
+    };
+}
+
 void Viewport::set_scene(ViewportScene scene) {
     scene_ = std::move(scene);
+    resources_dirty_ = true;
+    update();
+}
+
+//   三个开关换了就要重交一遍：网格与坐标轴的线段是随这一批上传的，不是每帧现生成。
+void Viewport::set_display_options(const cpu_render::DisplayOptions &options) {
+    if (display_.gizmo == options.gizmo && display_.grid == options.grid && display_.axes == options.axes)
+        return;
+    display_ = options;
     resources_dirty_ = true;
     update();
 }
@@ -49,6 +99,57 @@ void Viewport::set_rhi_policy(const RhiRequest &request, bool enforce) {
 void Viewport::reset_resources() {
     resources_ready_ = false;
     core_.release();
+}
+
+//   手柄读会话那一份屏幕空间候选（选中骨头那条读数），不自己算一套长度与容差：画出来的与点得中的
+//   因此是同一段线。窗口这一份画它，无头那一份不画（那边没有鼠标，画出来只是一张没有人能点的图）。
+//   手柄的候选是控件的逻辑像素（点鼠标的那一份），核心的像素空间是渲染目标那一对设备像素：
+//   两者之间只差这一个比例，乘上去之后"画在哪"与"点在哪"是同一处。
+std::vector<RenderCoreWire> Viewport::handle_wires(float to_device_pixels) {
+    std::vector<RenderCoreWire> wires;
+    if (!display_.gizmo || !handle_provider_)
+        return wires;
+    const GizmoHandleGeometry geometry = handle_provider_();
+    if (!geometry.ok)
+        return wires;
+    for (const GizmoHitCandidate &candidate : geometry.candidates) {
+        if (candidate.degenerate)
+            continue;
+        const float *colour = handle_colour(candidate.handle);
+        if (candidate.radius > 0.0f) {
+            constexpr int kRingSegments = 48;
+            constexpr float kTurn = 2.0f * kPi;
+            float previous_x = candidate.screen_a.x + candidate.radius;
+            float previous_y = candidate.screen_a.y;
+            for (int at = 1; at <= kRingSegments; at++) {
+                const float angle = kTurn * static_cast<float>(at) / static_cast<float>(kRingSegments);
+                const float x = candidate.screen_a.x + candidate.radius * std::cos(angle);
+                const float y = candidate.screen_a.y + candidate.radius * std::sin(angle);
+                wires.push_back(wire_between(previous_x, previous_y, x, y, colour));
+                previous_x = x;
+                previous_y = y;
+            }
+            continue;
+        }
+        wires.push_back(wire_between(candidate.screen_a.x, candidate.screen_a.y, candidate.screen_b.x,
+                                     candidate.screen_b.y, colour));
+        if (!gizmo_handle_is_rotate(candidate.handle)) {
+            const float tip_x = candidate.screen_b.x;
+            const float tip_y = candidate.screen_b.y;
+            const float reach = cpu_render::kHandleTipPixels;
+            wires.push_back(wire_between(tip_x - reach, tip_y - reach, tip_x + reach, tip_y - reach, colour));
+            wires.push_back(wire_between(tip_x + reach, tip_y - reach, tip_x + reach, tip_y + reach, colour));
+            wires.push_back(wire_between(tip_x + reach, tip_y + reach, tip_x - reach, tip_y + reach, colour));
+            wires.push_back(wire_between(tip_x - reach, tip_y + reach, tip_x - reach, tip_y - reach, colour));
+        }
+    }
+    for (RenderCoreWire &wire : wires) {
+        wire.from.x *= to_device_pixels;
+        wire.from.y *= to_device_pixels;
+        wire.to.x *= to_device_pixels;
+        wire.to.y *= to_device_pixels;
+    }
+    return wires;
 }
 
 RenderCoreFrame Viewport::render_core_frame() {
@@ -66,6 +167,20 @@ RenderCoreFrame Viewport::render_core_frame() {
         instance.index = data.index;
         frame.instances.push_back(instance);
     }
+    //   网格与坐标轴就是 cpu 渲染器读的那一份线段几何（同一个生成处），这里只是把它交给核心。
+    for (const cpu_render::OverlaySegment &segment : cpu_render::overlay_segments(display_)) {
+        RenderCoreWire wire;
+        wire.from = segment.from;
+        wire.to = segment.to;
+        wire.colour[0] = segment.colour[0];
+        wire.colour[1] = segment.colour[1];
+        wire.colour[2] = segment.colour[2];
+        frame.in_the_world.push_back(wire);
+    }
+    const float to_device_pixels = width() > 0 && frame.pixels.width() > 0
+                                       ? static_cast<float>(frame.pixels.width()) / static_cast<float>(width())
+                                       : 1.0f;
+    frame.on_the_screen = handle_wires(to_device_pixels);
     return frame;
 }
 

@@ -73,11 +73,88 @@ QShader make_hlsl_shader(QShader::Stage stage, const char *source) {
 
 constexpr int kCameraUniformBytes = 256;
 
+// 手柄那一层的顶点数上限：三个轴向手柄各一段线加一个端点方块、加上一个视图环，一百多个顶点就够。
+constexpr std::size_t kMaxScreenWireVertices = 8192;
+
+const char *const kWireVertexShaderHlsl = R"Hlsl(
+cbuffer Camera : register(b0)
+{
+    row_major float4x4 viewproj;
+};
+
+struct VSInput
+{
+    float3 position : TEXCOORD0;
+    float3 color    : TEXCOORD2;
+};
+
+struct VSOutput
+{
+    float4 clip_pos : SV_Position;
+    float3 color    : TEXCOORD0;
+};
+
+VSOutput main(VSInput input)
+{
+    VSOutput output;
+    output.clip_pos = mul(viewproj, float4(input.position, 1.0));
+    output.color = input.color;
+    return output;
+}
+)Hlsl";
+
+const char *const kWireFragmentShaderHlsl = R"Hlsl(
+struct PSInput
+{
+    float4 clip_pos : SV_Position;
+    float3 color    : TEXCOORD0;
+};
+
+float4 main(PSInput input) : SV_Target0
+{
+    return float4(input.color, 1.0);
+}
+)Hlsl";
+
+// 线只读位置与颜色两格：法线那一格在同一个交错格式里，画线不读它。
+QRhiVertexInputLayout wire_layout() {
+    QRhiVertexInputLayout layout;
+    layout.setBindings({QRhiVertexInputBinding(cpu_render::kViewportVertexStride)});
+    layout.setAttributes({
+        QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float3, kPositionOffset),
+        QRhiVertexInputAttribute(0, 2, QRhiVertexInputAttribute::Float3, kColourOffset),
+    });
+    return layout;
+}
+
+std::vector<float> wire_stream(const std::vector<RenderCoreWire> &wires) {
+    std::vector<float> vertices;
+    vertices.reserve(wires.size() * 2 * cpu_render::kViewportVertexFloats);
+    for (const RenderCoreWire &wire : wires) {
+        const float ends[2][3] = {{wire.from.x, wire.from.y, wire.from.z}, {wire.to.x, wire.to.y, wire.to.z}};
+        for (const auto &end : ends) {
+            vertices.push_back(end[0]);
+            vertices.push_back(end[1]);
+            vertices.push_back(end[2]);
+            vertices.push_back(0.0f);
+            vertices.push_back(0.0f);
+            vertices.push_back(1.0f);
+            vertices.push_back(wire.colour[0]);
+            vertices.push_back(wire.colour[1]);
+            vertices.push_back(wire.colour[2]);
+        }
+    }
+    return vertices;
+}
+
 } // namespace
 
 RenderCore::~RenderCore() { release(); }
 
 void RenderCore::drop_geometry() {
+    delete world_wire_buffer_;
+    world_wire_buffer_ = nullptr;
+    world_wire_vertices_ = 0;
     for (QRhiBuffer *buffer : vertex_buffers_)
         delete buffer;
     vertex_buffers_.clear();
@@ -95,6 +172,16 @@ void RenderCore::release() {
     shader_resources_ = nullptr;
     delete pipeline_;
     pipeline_ = nullptr;
+    delete pixel_uniform_buffer_;
+    pixel_uniform_buffer_ = nullptr;
+    delete pixel_shader_resources_;
+    pixel_shader_resources_ = nullptr;
+    delete world_wire_pipeline_;
+    world_wire_pipeline_ = nullptr;
+    delete screen_wire_pipeline_;
+    screen_wire_pipeline_ = nullptr;
+    delete screen_wire_buffer_;
+    screen_wire_buffer_ = nullptr;
     graphics_ = nullptr;
     target_ = nullptr;
     display_ = RenderCoreDisplay();
@@ -117,6 +204,16 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     shader_resources_ = nullptr;
     delete pipeline_;
     pipeline_ = nullptr;
+    delete pixel_uniform_buffer_;
+    pixel_uniform_buffer_ = nullptr;
+    delete pixel_shader_resources_;
+    pixel_shader_resources_ = nullptr;
+    delete world_wire_pipeline_;
+    world_wire_pipeline_ = nullptr;
+    delete screen_wire_pipeline_;
+    screen_wire_pipeline_ = nullptr;
+    delete screen_wire_buffer_;
+    screen_wire_buffer_ = nullptr;
     ready_ = false;
     graphics_ = graphics;
     target_ = target;
@@ -159,6 +256,55 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     if (!pipeline_->create()) {
         *failure = "[FAIL] viewport: cannot create the graphics pipeline (D3DCompile rejected the vertex/fragment HLSL "
                    "or the input layout)";
+        return false;
+    }
+
+    pixel_uniform_buffer_ = graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, kCameraUniformBytes);
+    if (!pixel_uniform_buffer_->create()) {
+        *failure = "[FAIL] viewport: cannot create the pixel uniform buffer of the handle layer";
+        return false;
+    }
+    pixel_shader_resources_ = graphics->newShaderResourceBindings();
+    pixel_shader_resources_->setBindings(
+        {QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage, pixel_uniform_buffer_)});
+    if (!pixel_shader_resources_->create()) {
+        *failure = "[FAIL] viewport: cannot create the shader resource bindings of the handle layer";
+        return false;
+    }
+
+    const auto make_wire_pipeline = [&](QRhiShaderResourceBindings *resources, bool depth_test) {
+        QRhiGraphicsPipeline *pipeline = graphics->newGraphicsPipeline();
+        pipeline->setTopology(QRhiGraphicsPipeline::Lines);
+        pipeline->setShaderStages(
+            {QRhiShaderStage(QRhiShaderStage::Vertex, make_hlsl_shader(QShader::VertexStage, kWireVertexShaderHlsl)),
+             QRhiShaderStage(QRhiShaderStage::Fragment,
+                             make_hlsl_shader(QShader::FragmentStage, kWireFragmentShaderHlsl))});
+        pipeline->setVertexInputLayout(wire_layout());
+        pipeline->setShaderResourceBindings(resources);
+        pipeline->setRenderPassDescriptor(target_->renderPassDescriptor());
+        pipeline->setDepthTest(depth_test);
+        pipeline->setDepthWrite(depth_test);
+        pipeline->setDepthOp(QRhiGraphicsPipeline::Less);
+        pipeline->setCullMode(QRhiGraphicsPipeline::None);
+        pipeline->setSampleCount(target_->sampleCount());
+        if (!pipeline->create()) {
+            delete pipeline;
+            return static_cast<QRhiGraphicsPipeline *>(nullptr);
+        }
+        return pipeline;
+    };
+    world_wire_pipeline_ = make_wire_pipeline(shader_resources_, true);
+    screen_wire_pipeline_ = make_wire_pipeline(pixel_shader_resources_, false);
+    if (world_wire_pipeline_ == nullptr || screen_wire_pipeline_ == nullptr) {
+        *failure = "[FAIL] viewport: cannot create the two line pipelines of the overlays (D3DCompile rejected the "
+                   "line HLSL or the wire layout)";
+        return false;
+    }
+    screen_wire_buffer_ =
+        graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer,
+                            static_cast<quint32>(kMaxScreenWireVertices * cpu_render::kViewportVertexStride));
+    if (!screen_wire_buffer_->create()) {
+        *failure = "[FAIL] viewport: cannot create the vertex buffer of the handle layer";
         return false;
     }
     ready_ = true;
@@ -228,6 +374,22 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         }
         index_counts_.push_back(static_cast<std::uint32_t>(instance.index_count));
     }
+
+    const std::vector<float> wires = wire_stream(frame.in_the_world);
+    if (!wires.empty()) {
+        const std::size_t bytes = wires.size() * sizeof(float);
+        world_wire_buffer_ =
+            graphics_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, static_cast<quint32>(bytes));
+        if (!world_wire_buffer_->create()) {
+            *failure = "[FAIL] viewport: cannot create the vertex buffer of the grid and the axes (" +
+                       std::to_string(bytes) + " bytes)";
+            delete world_wire_buffer_;
+            world_wire_buffer_ = nullptr;
+            return false;
+        }
+        batch->uploadStaticBuffer(world_wire_buffer_, wires.data());
+        world_wire_vertices_ = static_cast<std::uint32_t>(wires.size() / cpu_render::kViewportVertexFloats);
+    }
     cb->resourceUpdate(batch);
     if (uploaded != nullptr)
         *uploaded = tally;
@@ -241,8 +403,28 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
     float uniform[16];
     std::memcpy(uniform, frame.view_projection.m, sizeof(uniform));
 
+    // 手柄那一层在像素坐标系里画：x 向右、y 向下，两格像素变成 NDC 的 -1..1。
+    float pixels[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
+    const float width = static_cast<float>(frame.pixels.width());
+    const float height = static_cast<float>(frame.pixels.height());
+    if (width > 0.0f && height > 0.0f) {
+        pixels[0] = 2.0f / width;
+        pixels[3] = -1.0f;
+        pixels[5] = -2.0f / height;
+        pixels[7] = 1.0f;
+        pixels[11] = 0.5f;
+    }
+    std::vector<float> handles = wire_stream(frame.on_the_screen);
+    if (handles.size() / cpu_render::kViewportVertexFloats > kMaxScreenWireVertices) {
+        handles.clear();
+    }
+
     QRhiResourceUpdateBatch *batch = graphics_->nextResourceUpdateBatch();
     batch->updateDynamicBuffer(uniform_buffer_, 0, sizeof(uniform), uniform);
+    if (pixel_uniform_buffer_ != nullptr)
+        batch->updateDynamicBuffer(pixel_uniform_buffer_, 0, sizeof(pixels), pixels);
+    if (screen_wire_buffer_ != nullptr && !handles.empty())
+        batch->updateDynamicBuffer(screen_wire_buffer_, 0, handles.size() * sizeof(float), handles.data());
     cb->resourceUpdate(batch);
 
     cb->beginPass(target_, display_.clear_colour, {1.0f, 0});
@@ -257,6 +439,20 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
         const QRhiCommandBuffer::VertexInput input(vertex_buffers_[i], 0);
         cb->setVertexInput(0, 1, &input, index_buffers_[i], 0, QRhiCommandBuffer::IndexUInt32);
         cb->drawIndexed(index_counts_[i]);
+    }
+    if (world_wire_pipeline_ != nullptr && world_wire_buffer_ != nullptr && world_wire_vertices_ > 0) {
+        cb->setGraphicsPipeline(world_wire_pipeline_);
+        cb->setShaderResources(shader_resources_);
+        const QRhiCommandBuffer::VertexInput input(world_wire_buffer_, 0);
+        cb->setVertexInput(0, 1, &input);
+        cb->draw(world_wire_vertices_);
+    }
+    if (screen_wire_pipeline_ != nullptr && screen_wire_buffer_ != nullptr && !handles.empty()) {
+        cb->setGraphicsPipeline(screen_wire_pipeline_);
+        cb->setShaderResources(pixel_shader_resources_);
+        const QRhiCommandBuffer::VertexInput input(screen_wire_buffer_, 0);
+        cb->setVertexInput(0, 1, &input);
+        cb->draw(static_cast<quint32>(handles.size() / cpu_render::kViewportVertexFloats));
     }
     cb->endPass();
 }
