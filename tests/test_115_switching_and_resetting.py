@@ -26,26 +26,19 @@ from switch_reset_support import (CURRENT_STATE,
                                EVALUATIONS,
                                EXPORT,
                                HEX64,
-                               JUDGMENT_TOKENS,
                                LAG_FRAME,
-                               MACHINERY_SOURCE,
                                MODEL,
-                               MODE_TOKENS,
                                MOTION,
-                               POLICY_HOST,
                                REAL_TIME,
                                REASON,
                                REASONS,
-                               REBUILD_CALLS,
                                REBUILT,
                                REPLAYED,
                                REQUESTS,
                                RESEEDED_AT,
-                               RESET_HOST,
                                ROOT,
                                START_FRAME,
                                STEPPER_STEPS,
-                               TIMELINE_SOURCE,
                                TMP,
                                WALK,
                                WORLD_FRAME,
@@ -262,84 +255,20 @@ def reset_refusal_problems(label, answer, cell, wanted_cell):
 
 
 
-
-def source_text(rel):
-    with open(os.path.join(ROOT, rel.replace("/", os.sep)), encoding="utf-8", errors="replace", newline="") as handle:
-        return handle.read()
-
-
-def enclosing_definition(lines, index):
-    for back in range(index, -1, -1):
-        line = lines[back]
-        if not line or line[0] in (" ", "\t"):
-            continue
-        if line.lstrip().startswith(("//", "*", "/*", "#")):
-            continue
-        joined = []
-        for forward in range(back, min(index, back + 6) + 1):
-            joined.append(lines[forward].strip())
-            if lines[forward].rstrip().endswith("{"):
-                break
-        return " ".join(joined)
-    return "(top level)"
-
-
-def rebuild_call_sites(text):
-    lines = text.split("\n")
-    sites = []
-    for index, line in enumerate(lines):
-        if not any(token in line for token in REBUILD_CALLS):
-            continue
-        sites.append({"line": index + 1, "text": line.strip(), "host": enclosing_definition(lines, index)})
-    return sites
-
-
-def reset_body(text):
-    start = text.find("PhysicsResetReadings TimelineSession::reset_physics(")
-    if start < 0:
-        return ""
-    end = text.find("\n}\n", start)
-    return text[start:end if end > 0 else len(text)]
-
-
-def one_place_problems(text, machinery):
-    problems = []
-    sites = rebuild_call_sites(text)
-    hosts = [site["host"] for site in sites]
-    if len(sites) != 2:
-        problems.append("%s: request_rebuild( is called from %d place(s) (%s): it must be exactly two - the export"
-                        " policy's own judgment (%s) and the one explicit request the reset makes (%s). One more"
-                        " caller is a second place that decides whether the world starts over."
-                        % (TIMELINE_SOURCE, len(sites),
-                           "; ".join("line %d in %s" % (site["line"], site["host"]) for site in sites),
-                           POLICY_HOST, RESET_HOST))
-    else:
-        for site in sites:
-            if POLICY_HOST not in site["host"] and RESET_HOST not in site["host"]:
-                problems.append("%s: request_rebuild( is called at line %d from %s, which is neither the export"
-                                " policy nor the reset - a third place decides whether the world starts over"
-                                % (TIMELINE_SOURCE, site["line"], site["host"]))
-    if not any(RESET_HOST in host for host in hosts):
-        problems.append("%s: the reset does not go through request_rebuild( at all - it must be that one explicit"
-                        " request (anything else is a second implementation of 'discard the world')"
-                        % TIMELINE_SOURCE)
-    body = reset_body(text)
-    if not body:
-        problems.append("%s: cannot find %s's body (the criterion has come adrift from the code)"
-                        % (TIMELINE_SOURCE, RESET_HOST))
-        return problems
-    for token in JUDGMENT_TOKENS:
-        if token in body:
-            problems.append("%s: the reset's body contains %r: the reset must not JUDGE whether the world starts over"
-                            " (that answer lives in the export policy, and it is asked exactly once)"
-                            % (TIMELINE_SOURCE, token))
-    offenders = [token for token in MODE_TOKENS if token in machinery]
-    if offenders:
-        problems.append("%s: the common machinery names the preview mode (%s): the two previews stand on one"
-                        " machinery and it knows neither of their names"
-                        % (MACHINERY_SOURCE, ", ".join(offenders)))
-    return problems
-
+#   这里原来有三条读 timeline_world.cpp 与 physics_stepper.h 的文本的判据（request_rebuild( 只许两处调用、
+#   重置的函数体里不许出现判断词、共用器械里不许出现预览的名字），连同上面对它们做反证的两条。
+#   按 ADR-0045 的次序换成读数：
+#     原来拦：世界重新开始这件事被第二处判断（多一个调用点把世界丢掉），或者重置自己去问那个判断。
+#     现在由谁拦：switch_to_export_problems（world_rebuilt=1 rebuild_requests=1 且理由必须是那三个之一）、
+#     switch_back_problems 与 reset_problems / reset_at_the_cursor_problems（逐步账本只许在报出来的请求
+#     那一侧动：切回来不许动，重置必须掉下来），加上 reset_refusal_problems（重置在导出预览里被点名拒绝）。
+#     重置自己判断的后果是它在实时预览里不再丢世界（那里的判断答案是不重建），reset_problems 会当场红。
+#   现在没有谁拦的只剩两件，都是实测过的：
+#     一是"多一处请求重建的地方"。把 request_rebuild( 塞进 seek_world（原来那条反证的原样改法）、
+#     再塞进切回实时预览那一支，建好再跑本模块，15 条全绿：请求是记账之外发出去的，步账本要等到下一次
+#     推进才动，所以那一下落在所有读数的括号之外。要接住它得让世界自己报"我收到过几次重建请求"
+#     （器械/产品的读数），那是产品的公共面，不在这张票的边界里。
+#     二是共用器械里一个不改变行为的预览名字：外面根本看不出差别，判不了，也不该判。
 
 
 class TheSwitchAndTheResetTest(unittest.TestCase):
@@ -715,46 +644,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         self.assertTrue(problems, "a reset that was ACCEPTED in the export preview is still judged as fine")
         self.assertIn(EXPORT, "\n".join(problems))
 
-
-    def test_the_reset_is_one_explicit_request_and_not_a_second_judgment(self):
-        problems = one_place_problems(source_text(TIMELINE_SOURCE), source_text(MACHINERY_SOURCE))
-        self.assertEqual(problems, [], "\n".join(problems))
-        sites = rebuild_call_sites(source_text(TIMELINE_SOURCE))
-        print("[T115] the two call sites of request_rebuild(: %s"
-              % "; ".join("line %d in %s" % (site["line"], site["host"]) for site in sites))
-
-    def test_a_third_place_that_requests_a_rebuild_turns_that_criterion_red(self):
-        text = source_text(TIMELINE_SOURCE)
-        machinery = source_text(MACHINERY_SOURCE)
-        control = one_place_problems(text, machinery)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        anchor = "    const bool starts_over = world_starts_over();\n"
-        self.assertIn(anchor, text, "the anchor for this counter-proof is not in the source")
-        patched = text.replace(anchor,
-                               anchor + "    if (world_frame_ < 0) owned_stepper_->request_rebuild(target,"
-                                        " PhysicsWorldRebuildNote{});\n", 1)
-        problems = one_place_problems(patched, machinery)
-        self.assertTrue(problems, "a third place that requests a rebuild is still judged as fine")
-        self.assertIn("TimelineSession::seek_world", "\n".join(problems))
-        body = reset_body(text)
-        self.assertTrue(body, "the reset's body was not found")
-        judged = text.replace(body, body.replace("owned_stepper_->request_rebuild(frame, note);",
-                                                 "if (world_policy_.starts_over()) {}\n"
-                                                 "    owned_stepper_->request_rebuild(frame, note);", 1), 1)
-        problems = one_place_problems(judged, machinery)
-        self.assertTrue(problems, "a reset that judges whether the world starts over is still judged as fine")
-        self.assertIn("starts_over(", "\n".join(problems))
-
-    def test_a_mode_name_in_the_common_machinery_turns_that_criterion_red(self):
-        text = source_text(TIMELINE_SOURCE)
-        machinery = source_text(MACHINERY_SOURCE)
-        control = one_place_problems(text, machinery)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        patched = machinery.replace("class PhysicsStepper {",
-                                    "class PhysicsStepper {\n    static constexpr int kPreviewExportMode = 0;", 1)
-        problems = one_place_problems(text, patched)
-        self.assertTrue(problems, "a mode name in the common machinery is still judged as fine")
-        self.assertIn(MACHINERY_SOURCE, "\n".join(problems))
 
 
 

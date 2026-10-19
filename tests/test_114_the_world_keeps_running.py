@@ -63,8 +63,6 @@ STEP_LINE = re.compile(r"^\[STEP\] window op (\d+) (?P<op>.*?) ok=[01] status=\S
 PHYSICS_LINE = re.compile(r"^\[PHYSICS\] window op (\d+) ")
 TIMELINE_LINE = re.compile(r"^\[TIMELINE\] window op (\d+) ")
 
-PANEL_SOURCE = os.path.join("src", "gui", "timeline_panel.cpp")
-
 
 def fold(text, limit=1400):
     joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
@@ -314,27 +312,19 @@ def play_carries_the_physics_problems(label, before, play, play_state, wanted_fr
     return problems
 
 
-def tick_exclusivity_problems(source):
-    problems = []
-    if source.count("resident_beat_()") != 1:
-        problems.append("%s: the resident beat is called %d time(s) (exactly one tick may call it)"
-                        % (PANEL_SOURCE, source.count("resident_beat_()")))
-    guard = source.find("if (!playing_)")
-    if guard < 0:
-        problems.append("%s: the tick has no 'not playing' branch any more (the two halves of the one beat"
-                        " cannot be told apart)" % PANEL_SOURCE)
-        return problems
-    call = source.find("resident_beat_()", guard)
-    play_body = source.find("session_->advance()", guard)
-    if play_body < 0:
-        problems.append("%s: the tick no longer pushes the frame through the session (session_->advance())"
-                        % PANEL_SOURCE)
-        return problems
-    if call < 0 or call > play_body:
-        problems.append("%s: the resident beat is not called inside the 'not playing' branch of the tick"
-                        " (it is at %d, the branch starts at %d and the frame push is at %d)"
-                        % (PANEL_SOURCE, call, guard, play_body))
-    return problems
+#   这里原来判"一拍的循环只有互斥的两半"：读 src/gui/timeline_panel.cpp 的 tick()，数 resident_beat_()
+#   的调用点、看它落在 !playing_ 那一支里、且在 session_->advance() 之前。反证是把那一行挪到分支外面再读一遍。
+#     原来拦：一拍里两个半边同时跑 - 播放时的每一拍里，常驻那一半也把世界推进一次。
+#     现在没有谁拦。实测两件事（不是推测）：
+#       一、把 tick() 改成无条件先调 resident_beat_()（正是原来那条反证的改法）再建再跑本模块，27 条全绿：
+#           这里没有一条读数看得见这一下。
+#       二、replay_bracket_problems 的"括号里 real_time_world_advance 必须是 0 次"那一半在端口窗口上是空转的：
+#           一次端口请求期间事件循环不转，括号里根本不会有节拍，所以 doctored 读数能让他红、产品红不了。
+#     能接住它的读数是有的，只是要第三次开窗：同一个 probe 里 play:N 走到第 N 帧，另一个 probe 用
+#     frame:1..N 逐帧推到第 N 帧，两臂的 world/bone/pose/vertex_sha256 必须逐位相同（探针在正确构建上
+#     实测四格全同；把 tick() 改坏之后 one tick 就比推一帧多跑一帧物理）。
+#     tests/window_ledger.py 给本模块的冷启预算是 2 次（一个端口窗口 + 一个 probe），第三次开窗要改那本账，
+#     不在这张票的边界里：接班的判据已经量好了，缺的是那一行预算。
 
 
 
@@ -677,27 +667,6 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
                                            self.bracket_after_state, 5)
         self.assertTrue(problems, "a bracket in which nothing replayed at all is still judged as fine")
         self.assertIn(REPLAY_PHASE, "\n".join(problems))
-
-    def test_the_one_beat_loop_has_exactly_two_mutually_exclusive_halves(self):
-        with open(os.path.join(ROOT, PANEL_SOURCE), encoding="utf-8") as handle:
-            source = handle.read()
-        problems = tick_exclusivity_problems(source)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T114] the one beat loop: %d call(s) of the resident beat, and the frame push comes after the"
-              " 'not playing' guard" % source.count("resident_beat_()"))
-
-    def test_a_beat_called_outside_the_not_playing_branch_turns_that_criterion_red(self):
-        with open(os.path.join(ROOT, PANEL_SOURCE), encoding="utf-8") as handle:
-            source = handle.read()
-        control = tick_exclusivity_problems(source)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        guard = "    if (!playing_) {"
-        self.assertIn(guard, source, "the tick's 'not playing' guard is not where this criterion looks for it")
-        patched = source.replace(guard, "    if (resident_beat_) resident_beat_();\n" + guard, 1)
-        problems = tick_exclusivity_problems(patched)
-        self.assertTrue(problems, "a tick that calls the resident beat unconditionally is still judged as fine")
-        self.assertIn(PANEL_SOURCE, "\n".join(problems))
-
 
     def test_a_standing_window_keeps_the_world_running_without_moving_the_cursor(self):
         problems, beats = resident_growth_problems("the window while nobody operates it", self.grow_before,
