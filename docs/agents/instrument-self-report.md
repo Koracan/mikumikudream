@@ -1,0 +1,30 @@
+# 器械自报行
+
+`src/` 里的内部事实（注册表装了哪几行、每行有几条声明、哪些算子带哪些参数）不靠判据打开源码读，靠一个测试档的器械 exe 在 stdout 上自报。器械不进包，所以这份出口不是产品面：它只对判据负责。
+
+## 行形
+
+一行一件事实，每行带名字与格数。下面这份是版本 1：
+
+```text
+INSTRUMENT version=1 lines=<这一次一共打了几行> cells=2
+PROBLEM <一句话>
+MODULE name=<模块> declarations=<这一份清单有几条声明> cells=2
+DECLARATION name=<算子> module=<模块> ways=<execute[,invoke]|none> cells=3
+OPERATOR name=<算子> ways=<...> context=<n> visibility=<visible|internal> writes_edit_data=<0|1> answer_carries_data=<0|1> params=<n> cells=7
+PARAM name=<参数> operator=<算子> required=<0|1> type=<参数类型> cells=4
+```
+
+- 头一行先报这一次一共打了几行：读者拿它对账，短了一截的读数不会冒充完整的一份。
+- 每行以 `cells=<n>` 收尾，数的是它前面的格。`PROBLEM` 是唯一没有格的行，它那件事实就是那整句话。
+- 行的先后不进判据：读者按键取，不按位置读。
+
+## 谁来读
+
+`tests/instrument_self_report.py` 是唯一读者。它把 stdout 解析成结构（行、模块表、声明、算子、参数），并在这几件事上当场抛错、点名那一行：版本不是它读的那一版、格数与它面前几格对不上、多一格少一格、格不是 `key=value`。要读这些事实的模块 import 它，不另写正则。
+
+## 谁能长
+
+加一件事实只有两条路：同一行上多一格，或者多一个 tag。两种情况都要在同一次改动里把读者跟上，并把上面那段行形改掉。动了名字、格数或顺序就是换了一版：`INSTRUMENT` 行的 `version` 加一，读者声明它读哪一版。
+
+这条通道只讲形状：判据该判什么、怎么反证，住在测试准则里。
