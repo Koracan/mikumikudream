@@ -48,7 +48,7 @@ const StatusName kStatusNames[] = {
     {NANOEM_STATUS_ERROR_MOTION_SELF_SHADOW_KEYFRAME_CORRUPTED, "NANOEM_STATUS_ERROR_MOTION_SELF_SHADOW_KEYFRAME_CORRUPTED"},
 };
 
-}  // namespace
+}
 
 Factory::Factory() {
     nanoem_status_t status = NANOEM_STATUS_SUCCESS;
@@ -123,7 +123,6 @@ std::string to_utf8(nanoem_unicode_string_factory_t* factory, const nanoem_unico
         return std::string();
     }
     std::size_t size = static_cast<std::size_t>(length);
-    // 有的回调把结尾的 NUL 也算进 length，有的不算 —— 统一裁掉一个。
     if (size > 0 && bytes[size - 1] == '\0') {
         size -= 1;
     }
@@ -194,5 +193,5 @@ mmdm::Vec4 to_vec4(const nanoem_f32_t* values) {
     return v;
 }
 
-}  // namespace nanoem_support
-}  // namespace mmdm
+}
+}

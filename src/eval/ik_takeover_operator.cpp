@@ -1,6 +1,3 @@
-//   * 本算子**不碰动作**：源 VMD 一个字节都不写（塌陷才是写动作的那一步）。
-//   * 与模型对账失败 ⇒ rc=1 且**不写**文件（把 A 的约束图套到 B 上会静默改坏 B 的动作）。
-//   --goal**，并且用它**不接受的 flag**（--model/--motion/--bindings/--output/--frames）做同一件事：
 #include "eval/ik_cli_text.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/ik_pose.h"
@@ -32,7 +29,6 @@ OperatorResult fail(const std::string& message) {
     return result;
 }
 
-// 由宿主转达（与 motion_edit_operator.cpp 的 invoke 同一个口径）。
 OperatorResult fail_quiet(const std::string& message) {
     OperatorResult result;
     result.ok = false;
@@ -73,17 +69,6 @@ const std::string* present(const Params& params, const char* key) {
     return &it->second;
 }
 
-//   「这条路不收这个名字」那一族在这一份算子里的**唯一**出处：六句话逐字就是从前实现里那六句 —— 五句
-//   在交互那条路上（--model / --motion / --bindings / --goal / --frames），一句在无头那条路上（--chain）。
-//   搬到这里只换了**归属**：由"路的规则"在跑之前答，于是它是一次**拒绝**（rc=2、什么都没做），而不是
-//   "跑了但判定否"（rc=1）—— 那一跑一个字节都没有动过，而从前同一份答案里那句话还在说 "would be
-//   silently ignored, so this refuses instead"（两格说反话）。
-//
-//   为什么归属必须是这里：参数表里的 ways 只能写诚实的（这五条只有 execute、--chain 只有 invoke），
-//   而"声明说只有一条路、另一条路上没人拒它"就是"收下不动"。两句住在一起，才对得起那一格声明。
-//
-//   次序照旧（与实现里从前那一段、以及参数表的次序都一致）：交互那条路上 model -> motion -> bindings ->
-//   goal -> frames；无头那条路上 chain 先生效。
 std::string ik_takeover_flag_scope_error(const Params& params, const Way way) {
     if (way == Way::Invoke) {
         for (const char* key : {"model", "motion", "bindings"}) {
@@ -118,14 +103,12 @@ std::string ik_takeover_flag_scope_error(const Params& params, const Way way) {
     return {};
 }
 
-//     恢复把记录里那几帧**逐帧经同一个核心**重新标上 —— 去重/升序/显式目标/幂等都由它写，这里不另判；
-//     **逐字节**对不上就拒绝，一个字节都不写（拒绝 = 什么都没做，与别的入口同一口径）；
-//   * 约束那一半**必须与当前一致**（恢复只动标记）：约束/模型身份对不上 = 这张记录不属于这个会话。
 OperatorResult run_ik_takeover_restore_invoke(const Params& params, InteractionContext& ctx) {
     OperatorResult result;
     const auto info = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Info, text)); };
 
-    // ① 恢复入口不吃 --chain / --frame（要什么全在记录里）：**静默忽略是禁止的** ⇒ 点名拒绝。
+        // 恢复入口不吃 --chain/--frame（要什么全在记录里）：静默忽略是禁止的，点名拒绝。
+
     for (const char* key : {"chain", "frame"}) {
         if (present(params, key) != nullptr) {
             return fail_quiet(std::string("ik_takeover: --") + key + " is not accepted by the RESTORE call: the state "
@@ -171,9 +154,7 @@ OperatorResult run_ik_takeover_restore_invoke(const Params& params, InteractionC
         ik_takeover_mark_frames(restored, std::vector<FrameIndex>{entry.frame}, entry.has_goal, entry.goal);
     }
     const std::string after = ik_constraint_graph_to_text(restored);
-    // 这一半真的改了图没有：图文本逐字节比（与写回缝那条判据同一把尺子）。
     result.changed_edit_data = (after != before);
-    // ⑤ 恢复的判据：结果必须**逐字节**等于记录 —— 差一位 = 拒绝 + 一个字节都不写。
     if (after != restore.graph_text) {
         std::size_t first = 0;
         const std::size_t common = std::min(after.size(), restore.graph_text.size());
@@ -186,7 +167,7 @@ OperatorResult run_ik_takeover_restore_invoke(const Params& params, InteractionC
                       restore.graph_text.size(), after.size(), first);
         return fail_quiet(buffer);
     }
-    *ctx.ik_graph = std::move(restored);   // 提交：此刻起这张图与记录**逐字节**相同
+    *ctx.ik_graph = std::move(restored);
 
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer),
@@ -205,9 +186,6 @@ OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& 
     OperatorResult result;
     const auto info = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Info, text)); };
 
-    //   --model / --motion / --bindings / --goal / --frames 这一入口都不收，而那一拒住在**路的规则**里
-    //   （ik_takeover_flag_scope_error）：一句话只有一个出处，否则"这条路不收它"就有两种说法，其中一种还会
-    //   把这次拒绝报成"跑了但判定否"。
     if (ctx.takeover_restore != nullptr) return run_ik_takeover_restore_invoke(params, ctx);
 
     const std::string* chain = present(params, "chain");
@@ -268,10 +246,8 @@ OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& 
     const IkTakeoverOutcome outcome = ik_takeover_mark_frames(*ctx.ik_graph, std::vector<FrameIndex>{frame}, false, Vec3{});
     const std::string text_after = ik_constraint_graph_to_text(*ctx.ik_graph);
 
-    // 这一半真的改了图没有：图文本逐字节比 —— 与"要不要记一笔"读的是同一个事实。
     result.changed_edit_data = (text_after != text_before);
 
-    // 契约同一形状（"没改动的调用一次都不调"）。
     if (ctx.journal != nullptr && text_after != text_before) {
         IkTakeoverDelta delta;
         delta.model = ctx.active_model;
@@ -317,8 +293,6 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
         return it == params.end() ? std::string() : it->second;
     };
     const auto info = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Info, text)); };
-
-    //   --chain 归交互那条路，那一拒住在路的规则里（ik_takeover_flag_scope_error）：这里不再有一份。
 
     const std::string model_path = param("model");
     const std::string bindings_path = param("bindings");
@@ -441,20 +415,13 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
     return result;
 }
 
-}  // namespace
+}
 
 Operator make_ik_takeover_operator() {
-    Operator op{"ik_takeover", {kWayExecute | kWayInvoke, /*writes_edit_data=*/true,
-                                /*answer_carries_data=*/false, OperatorVisibility::Visible}};
+    Operator op{"ik_takeover", {kWayExecute | kWayInvoke, true,
+                                false, OperatorVisibility::Visible}};
     op.summary =
         "mark frames of a constraint graph as taken over (optionally moving that frame's IK goal) without touching the motion";
-    //   适用域那一格写的是**诚实的**"这条参数在哪几条路上会被履行"：那五个只有无头那一跑收（交互那条路
-    //   上由 ik_takeover_flag_scope_error 具名拒绝，句子逐字不变），而 --chain 只有会话那条路收（无头那
-    //   一跑由同一条规则拒绝 --chain）。--frame 两条路都收，所以它仍是两位。
-    //
-    //   那五句为什么仍住在规则里而不是让框架那句通用的话顶掉：它们各自带着信息（--goal 那句说目标点其实
-    //   住在 IK 骨自己的键上），而路的规则**先于**框架那一句开口 —— 所以诚实的声明不会改变用户看得见的
-    //   那句话，只把它从"跑了但判定否"换成"拒绝"（rc=2）。
     op.params = {
         {"model", false, "PMX/PMD file to read: the graph is checked against this model before any frame is marked, so a graph built for another model is refused. Needed on the command line; the window takes the model from the session", "", ParamType::Text, kWayExecute},
         {"bindings", false, "the constraint graph to update (written by fk_to_ik or ik_graph_from_model). Needed on the command line; the window takes the graph from the session", "", ParamType::Text, kWayExecute},
@@ -469,11 +436,10 @@ Operator make_ik_takeover_operator() {
          "which chain this takeover is about (the window's grab-the-IK-bone-handle gesture): the IK bone's own name, a constraint name, or a constraint index. Only that gesture uses it", "", ParamType::Text, kWayInvoke},
     };
     op.rules_of_the_way = ik_takeover_flag_scope_error;
-    //   要哪几样交互上下文：机读出口（--api-json）报的就是这几位，而安装期正是拿它合成上下文的规则。
     op.context_requirements = kNeedsWindow | kNeedsSession | kNeedsIkConstraintGraph;
     op.execute = [](const Params& params) { return run_ik_takeover_execute(params); };
     op.invoke = [](const Params& params, InteractionContext& ctx) { return run_ik_takeover_invoke(params, ctx); };
     return op;
 }
 
-}  // namespace mmdm
+}

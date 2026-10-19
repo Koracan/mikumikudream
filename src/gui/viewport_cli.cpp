@@ -34,8 +34,8 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-constexpr int kRenderWaitMillis = 15000;   // initialize()+两帧的上限（真窗口下实测是毫秒级）
-constexpr int kRenderFrames = 2;           // 至少画两帧：第一帧建资源、第二帧证明稳态
+constexpr int kRenderWaitMillis = 15000;
+constexpr int kRenderFrames = 2;
 
 bool parse_int_arg(const std::string &text, long long *out) {
     if (text.empty()) return false;
@@ -64,7 +64,6 @@ bool write_text_file(const QString &path, const std::string &text, std::string *
     return true;
 }
 
-
 void print_scene_log(const ViewportScene &scene) {
     for (const std::string &line : scene.log) {
         std::printf("%s\n", line.c_str());
@@ -83,8 +82,6 @@ bool prepare_scene(const ViewportArgs &args, ViewportScene *scene) {
     return true;
 }
 
-//   拒绝的那一句只有一处措辞（gui/entries.cpp 的 refuse_entry），这里是它的一个薄壳：入口名、
-//   退出码与文本都从那一份来，本文件只负责说清「哪一个参数、为什么」。
 ViewportArgs refuse_for(const Entry& entry, const std::string& detail, const std::string& because)
 {
     const EntryArgs refused = refuse_entry(entry, detail, because);
@@ -96,8 +93,6 @@ ViewportArgs refuse_for(const Entry& entry, const std::string& detail, const std
     return args;
 }
 
-//   后端名的接受集合与判定读的是同一份名单（gui/rhi_names.h 的那一份实现），这里不抄第二遍；
-//   这一对函数只是把「它收不收这个名字」与「那一列长什么样」摆出来，好让拒绝文本按新口径渲染。
 bool backend_accepted(const std::string& name)
 {
     std::string wanted = name;
@@ -129,7 +124,7 @@ void print_backend_notes(const ViewportArgs &args) {
     }
 }
 
-}  // namespace
+}
 
 FramebufferShot save_framebuffer_png(const QImage &image, const QString &path,
                                           const QString &flag) {
@@ -204,8 +199,6 @@ FramebufferShot save_framebuffer_png(const QImage &image, const QString &path,
     return outcome;
 }
 
-//   argv 的这一段已经由**声明表**按声明收过（没声明的名字在解析期就 rc=2 了，退出码与那句
-//   点名问的是同一份映射）。这里做的是剩下的那半：取值合不合法、够不够用、够不够成一份场景。
 ViewportArgs viewport_args_from_entry(const Entry& entry, const EntryArgs& parsed) {
     ViewportArgs args;
     args.entry = entry.name;
@@ -219,11 +212,6 @@ ViewportArgs viewport_args_from_entry(const Entry& entry, const EntryArgs& parse
     args.dump_path = QString::fromStdString(parsed.value("output"));
     args.shot_path = QString::fromStdString(parsed.value("shot"));
     args.scene.model_path = parsed.value("model");
-    //   「这个入口没有模型就装不出场景」是**这个入口自己的事实**，所以它在这里点名拒绝，而不
-    //   是靠共享声明里那个所有族共用的 required bool（那句话说的是名字与含义，不是「这个入口
-    //   能不能没有它」）。视口这几条路都在装配之前，所以这是「什么都没做」那一档。
-    //   只判**声明了 --model 的那两条入口**：后端探针不声明它，也就不存在「缺了它」这件事
-    //   （这一段不靠入口名做判断 —— 读的是那张声明表）。
     bool declares_model = false;
     for (const EntryParam &param : entry.params) {
         if (param.name == "model") declares_model = true;
@@ -235,7 +223,6 @@ ViewportArgs viewport_args_from_entry(const Entry& entry, const EntryArgs& parse
     }
     args.scene.motion_path = parsed.value("motion");
     args.scene.camera_path = parsed.value("camera");
-    //   不给就是那一份默认值（kDefaultInstancesSpec：帮助句、装配与脚本读的是同一个常量）。
     if (!parsed.value("instances").empty()) args.scene.instances_spec = parsed.value("instances");
 
     long long number = 0;
@@ -283,8 +270,6 @@ ViewportArgs viewport_args_from_entry(const Entry& entry, const EntryArgs& parse
         }
     }
 
-    //   后端：判定问 resolve_rhi_request（渲染后端的选择逻辑不归这一段改），**文本**在这里按
-    //   新口径渲染：接受集合来自那一份名单，写错的名字点名拒绝，绝不静默退化成默认后端。
     const char *env_rhi = std::getenv("MMDM_RHI_BACKEND");
     const std::string env_name = env_rhi == nullptr ? std::string() : std::string(env_rhi);
     const std::string cli_name = parsed.value("backend");
@@ -310,7 +295,6 @@ ViewportArgs viewport_args_from_entry(const Entry& entry, const EntryArgs& parse
                               accepted + ")");
     }
     args.request = resolved.request;
-    //   来源那句也按新口径说（它会被打进 [INFO] 那一行：requested_backend=d3d11 (<source>)）。
     if (cli_given) args.request.source = "the --backend parameter";
     if (!cli_given && env_rhi != nullptr) args.request.explicit_request = true;
     return args;
@@ -348,16 +332,11 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
                      "[FAIL] gui viewport render: no viewport widget with objectName=mmdm_viewport in the main window\n");
         return 1;
     }
-    viewport->set_rhi_policy(args.request, /*enforce=*/true);
+    viewport->set_rhi_policy(args.request, true);
     viewport->set_scene(scene);
     window.resize(args.scene.width, args.scene.height);
     window.show();
 
-    //   「RHI 永远不会来」的**前置判断**（rhi_can_arrive）：平台集成自报没有 RhiBasedRendering
-    //   能力时，QRhiWidget 的 ensureRhi() 那一关就退回来，Viewport::initialize() 一次都不会跑
-    //   —— 下面那笔预算等的是一件**不会发生**的事，所以不进循环，直接落到下面那一段判否上。
-    //   **kRenderWaitMillis 一个字没动**：自报有能力的平台上一分不少地照等（那是给慢机器留的
-    //   余量，是产品行为）；判否的措辞 / rc=1 / 不留产物全部由下面那一段照旧负责。
     int submitted = 0;
     QObject::connect(viewport, &QRhiWidget::frameSubmitted, viewport, [&submitted] { submitted++; });
     if (rhi_can_arrive()) {
@@ -366,7 +345,7 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
         while (timer.elapsed() < kRenderWaitMillis) {
             app.processEvents(QEventLoop::AllEvents, 50);
             if (viewport->report().attempted && viewport->report().frames >= kRenderFrames) break;
-            viewport->update();   // 主动要下一帧（真窗口下 WM_PAINT 不是必然来的）
+            viewport->update();
             QThread::msleep(5);
         }
     }
@@ -437,5 +416,5 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
     return 0;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

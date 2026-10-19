@@ -15,16 +15,16 @@ static Mat4 perspective_matrix(float fov_degrees, float aspect) {
     if (fov > 179.0f) fov = 179.0f;
     if (!(aspect > 0.0f)) aspect = 1.0f;
 
-    const float f = 1.0f / std::tan(fov * kPi / 360.0f);   // 半角，度 -> 弧度
+    const float f = 1.0f / std::tan(fov * kPi / 360.0f);
     const float near_z = kCameraNearClip;
     const float far_z = kCameraFarClip;
 
-    Mat4 m;                       // 默认单位阵
+    Mat4 m;
     m.m[0] = f / aspect;
     m.m[5] = f;
     m.m[10] = far_z / (far_z - near_z);
     m.m[11] = -(near_z * far_z) / (far_z - near_z);
-    m.m[14] = 1.0f;               // w' = z（左手系）
+    m.m[14] = 1.0f;
     m.m[15] = 0.0f;
     return m;
 }
@@ -32,18 +32,19 @@ static Mat4 perspective_matrix(float fov_degrees, float aspect) {
 static Mat4 orthographic_matrix(float distance, float aspect) {
     if (!(aspect > 0.0f)) aspect = 1.0f;
     float height = kCameraOrthoHeightPerDistance * std::fabs(distance);
-    // |distance| = 0（或极小）时正交视野退化成一条线：夹到一个极小但非零的高度，避免除零出 inf/nan。
+        // 正交视野在 |distance|≈0 时退化成一条线：夹到极小非零高度，避免除零出 inf/nan。
+
     if (!(height > 1e-6f)) height = 1e-6f;
     const float width = height * aspect;
     const float near_z = kCameraNearClip;
     const float far_z = kCameraFarClip;
 
-    Mat4 m;                       // 默认单位阵
+    Mat4 m;
     m.m[0] = 2.0f / width;
     m.m[5] = 2.0f / height;
     m.m[10] = 1.0f / (far_z - near_z);
     m.m[11] = -near_z / (far_z - near_z);
-    m.m[14] = 0.0f;               // 平行投影 w' = 1
+    m.m[14] = 0.0f;
     m.m[15] = 1.0f;
     return m;
 }
@@ -51,10 +52,10 @@ static Mat4 orthographic_matrix(float distance, float aspect) {
 CameraViewProjection camera_view_projection(const CameraParameters& camera, float aspect) {
     CameraViewProjection out;
     const Mat4 world = mat4_from_trs(camera.eye, quat_from_euler_xyz(camera.angle));
-    out.view = mat4_inverse_rigid(world);   // 刚体逆：旋转转置 + 平移回代，不做一般 4x4 求逆
+    out.view = mat4_inverse_rigid(world);
     out.projection = camera.perspective ? perspective_matrix(camera.fov_degrees, aspect)
                                         : orthographic_matrix(camera.distance, aspect);
     return out;
 }
 
-}  // namespace mmdm
+}

@@ -6,8 +6,8 @@
 #include "gui/viewport_cli.h"
 #include "gui/viewport_rhi.h"
 #include "io/json_writer.h"
-#include "session/digest_sources.h"   // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
-#include "operators/registry.h"   // exit_code_refused()：拒绝 = 2 只有那一份定义
+#include "session/digest_sources.h"
+#include "operators/registry.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
@@ -113,26 +113,23 @@ void settle_layout(QApplication &app, QWidget &window) {
     }
 }
 
-}  // namespace
+}
 
 namespace {
 
-//   入口名**就是**这一族的形态（不再有"模式开关"那个概念）：每条入口一份声明，形态由名字给定。
-//   数据路径那第三条（整份 JSON 报告）是命令行那个程序的算子 gizmo_dump，不是这里的入口。
 bool gizmo_mode_for(const std::string &name, GizmoMode *mode) {
     if (name == "gizmo_probe") { *mode = GizmoMode::Probe; return true; }
     if (name == "gizmo_window") { *mode = GizmoMode::Window; return true; }
     return false;
 }
 
-//   数据路径那几个 op（会话级、没有鼠标那一路）—— 探针与真窗口两条路都不接它们。
 bool is_data_path_op(const GizmoOp &op) {
     return op.kind == GizmoOp::Kind::Scrub || op.kind == GizmoOp::Kind::SetKey ||
            op.kind == GizmoOp::Kind::DeleteKey || op.kind == GizmoOp::Kind::KeyPose ||
            op.kind == GizmoOp::Kind::Undo || op.kind == GizmoOp::Kind::Redo;
 }
 
-}  // namespace
+}
 
 bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *out, std::string *message) {
     *out = GizmoArgs();
@@ -147,7 +144,7 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
     };
     out->session.frame = 0;
     bool frame_given = false;
-    std::vector<std::string> op_texts;   // 与 session.ops 同一个下标：点名要念出那一条原文
+    std::vector<std::string> op_texts;
 
     for (const auto &given : args.params) {
         const std::string &name = given.first;
@@ -156,7 +153,6 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
             GizmoOp op;
             std::string why;
             if (!parse_gizmo_op(text, &op, &why)) {
-                //   语法文本不是第二份手抄：报错里印的那一段与入口参数表里的是同一个函数的产物。
                 return refuse("--op " + text + ": " + why + " (syntax: " + gizmo_op_syntax_text() + ")");
             }
             op_texts.push_back(text);
@@ -188,9 +184,6 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
             continue;
         }
         if (name == "preview") {
-            //   世界的起点：两个名字由**那一处**判定（session/timeline.h 的 world_start_point_for），
-            //   与时间轴那一族走的是同一个函数、同一句拒绝。不认识的名字**点名拒绝** —— 不退回缺省：
-            //   拼错一个字母就静默按导出预览跑，调用方会以为自己跑的是实时预览那一份。
             WorldStartPoint point = WorldStartPoint::StartFrame;
             if (!world_start_point_for(text, &point)) {
                 return refuse("needs --preview " + std::string(kPreviewExport) + " or " +
@@ -231,8 +224,6 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
             out->session.height = height;
             continue;
         }
-        //   声明里有、这里没有实现的名字：当场点名（绝不静默忽略 —— 那会让"少接了一个参数"
-        //   看起来像"跑成功了"）。
         return refuse("has no implementation for its own parameter --" + name);
     }
 
@@ -241,8 +232,6 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
         return refuse("--start must not be negative (frames are integers, got " +
                       std::to_string(out->session.start_frame) + ")");
     }
-    //   探针与真窗口这两条都靠鼠标那一路，所以数据路径那几条操作器在它们这里一律点名拒绝，
-    //   并说清该用哪一条（那个名字是命令行那个程序的算子）。
     for (std::size_t i = 0; i < out->session.ops.size(); i++) {
         if (!is_data_path_op(out->session.ops[i])) continue;
         return refuse("refuses the data-path operator " + op_texts[i] +
@@ -263,12 +252,12 @@ void print_op_results(const std::string &tag, const std::vector<GizmoOpResult> &
     }
 }
 
-}  // namespace
+}
 
 namespace {
 
-constexpr int kWindowWaitMillis = 20000;   // 真窗口下 initialize()/帧/上传都是毫秒级；这是上限
-constexpr int kWindowFrames = 1;           // 至少画一帧（资源建起来 + 第一次上传）
+constexpr int kWindowWaitMillis = 20000;
+constexpr int kWindowFrames = 1;
 
 bool wait_for_upload(Viewport *viewport, std::size_t want, QApplication &app, int timeout_ms) {
     QElapsedTimer timer;
@@ -323,19 +312,17 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
         std::fprintf(stderr, "[FAIL] gizmo window: the skeleton has no viewport widget (MainWindow::viewport() in shell.h)\n");
         return 1;
     }
-    // 后端策略必须在 show() 之前给 （QRhiWidget 把声明放进控件树，顶层窗口第一次 show 时按它建）。
     const char *env_rhi = std::getenv("MMDM_RHI_BACKEND");
     const std::string env_name = env_rhi == nullptr ? std::string() : std::string(env_rhi);
     const RhiArgs resolved = resolve_rhi_request(std::string(), false, env_name, env_rhi != nullptr);
     if (!resolved.ok) {
         std::fprintf(stderr, "%s\n", resolved.error.c_str());
-        //   印的是**这个入口自己**的参数表（声明表渲染的那一份），不是一份手抄的用法段落。
         std::fputs(entry_help_text(*find_entry("gizmo_window")).c_str(), stderr);
         return exit_code_refused();
     }
     RhiRequest rhi_request = resolved.request;
     if (env_rhi != nullptr) rhi_request.explicit_request = true;
-    viewport->set_rhi_policy(rhi_request, /*enforce=*/true);
+    viewport->set_rhi_policy(rhi_request, true);
     viewport->setFixedSize(args.session.width, args.session.height);
 
     GizmoSessionRequest request = args.session;
@@ -371,11 +358,6 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     }
     window.resize(args.session.width, args.session.height);
 
-    //   「RHI 永远不会来」的**前置判断**（rhi_can_arrive）：平台集成自报没有 RhiBasedRendering
-    //   能力时 QRhiWidget 的 ensureRhi() 那一关就退回来，Viewport::initialize() 一次都不会跑 ——
-    //   kWindowWaitMillis 那笔预算等的是一件**不会发生**的事，所以先问一句再进去。
-    //   **kWindowWaitMillis 一个字没动**：自报有能力的平台上一分不少地照等；判否的措辞 / rc=1 /
-    //   不留产物全部由下面那一段照旧负责（wait_for_upload 在这一段之后，无头下根本到不了）。
     const bool drew = rhi_can_arrive() && wait_for_frames(viewport, app, kWindowWaitMillis);
     if (!drew || !viewport->report().ok) {
         const Viewport::Report &report = viewport->report();
@@ -443,7 +425,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
             failed = true;
             continue;
         }
-        if (next.identity == viewport->scene().identity) continue;   // 这一条没改字节（例如拾取）
+        if (next.identity == viewport->scene().identity) continue;
         viewport->set_scene(next);
         if (!wait_for_upload(viewport, uploads_before + 1, app, kWindowWaitMillis)) {
             std::fprintf(stderr,
@@ -505,11 +487,10 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     return 0;
 }
 
-}  // namespace
+}
 
 int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     if (args.mode == GizmoMode::Window) return run_gizmo_window_mode(args, argc, argv);
-    //   「探针」这一档：同一个视口控件与一个无头孪生各自跑一遍同一串 op，逐条逐位比。
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
     }
@@ -523,8 +504,6 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
         return 1;
     }
 
-    // dock 的排布（实测自然尺寸是 790x665），拿它当"两条路一致"的前提等于把一个偶然值写进判据。
-    // 钉不住就**点名失败** —— 不许拿另一个尺寸悄悄跑。
     viewport->setFixedSize(args.session.width, args.session.height);
     settle_layout(app, window);
     if (viewport->width() != args.session.width || viewport->height() != args.session.height) {
@@ -546,9 +525,6 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
         return 1;
     }
     viewport->set_gizmo_session(&session);
-    //   一次一条 op（与 gizmo_window 那条路同一个形状）：每一条前后各**点名**求一次编辑数据摘要。
-    //   这两格缝自己一格都不带了，而"两条路交出来的读数逐位相同"这一条盖的正是它们 —— 所以两边
-    //   各自点名求自己那一份（widget 这一份问的是**这个**会话对象，headless 那一边问它自己那一个）。
     std::vector<GizmoOpResult> widget_results;
     std::string widget_digest = std::string();
     std::string widget_digest_problem;
@@ -561,8 +537,6 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
         const GizmoOp &op = request.ops[i];
         const std::vector<GizmoOpResult> one = viewport->run_gizmo_ops(std::vector<GizmoOp>{op});
         for (GizmoOpResult result : one) {
-            //   一次一条的走法里那一条的序号是 0；这一串 op 里的位置由这里补上（两者必须对得上：
-            //   探针比的正是"逐条逐位相同"）。
             result.index = static_cast<int>(i);
             std::string now;
             std::string why;
@@ -641,5 +615,5 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     return 0;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

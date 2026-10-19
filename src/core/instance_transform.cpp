@@ -1,6 +1,3 @@
-// 这里刻意不引用 eval/math.h 或 Bullet：core 是**最底层**（别人依赖它，它不依赖别人），
-// 而实例变换在求值（Mat4）、物理（btTransform）、自检算子（文本）三处都要用。三处都取
-// instance_transform_basis() 的同一组浮点值自己拼矩阵，所以「四元数 → 旋转矩阵」只有一份代码。
 #include "core/instance_transform.h"
 
 #include <cmath>
@@ -11,7 +8,6 @@
 namespace mmdm {
 namespace {
 
-// 归一化四元数；长度为 0 时退回单位旋转（解析层已经拒绝 0 长度，这里是直接 set 字段的调用方的兜底）。
 void normalized_quaternion(const Vec4& q, float out[4]) {
     const float length2 = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
     if (!(length2 > 0.0f)) {
@@ -54,8 +50,6 @@ bool split_numbers(const std::string& raw, int count, float* out, std::string& e
             return false;
         }
         out[i] = value;
-        // 最后一段是「剩下的一切」：多写一个逗号会让 strtof 停在 ',' 上，于是上面那条 non-finite 分支
-        // 报出 "'3,4' is not a finite number"（多余的数字不会被静默吃掉）。
         begin = comma == std::string::npos ? raw.size() : comma + 1;
     }
     return true;
@@ -78,7 +72,7 @@ std::string scale_refusal(std::size_t instance, const Vec3& scale) {
     return text;
 }
 
-}  // namespace
+}
 
 bool instance_transform_is_identity(const InstanceTransform& transform) {
     return transform.is_identity();
@@ -88,13 +82,11 @@ InstanceTransformBasis instance_transform_basis(const InstanceTransform& transfo
     InstanceTransformBasis basis;
     basis.translation = transform.translation;
     if (instance_transform_is_identity(transform)) {
-        // 精确单位矩阵（1/0 逐位）：「没有 transform」与「单位 transform」必须给出同一串浮点。
         return basis;
     }
     float q[4];
     normalized_quaternion(transform.rotation, q);
     const float x = q[0], y = q[1], z = q[2], w = q[3];
-    // 列向量约定下的四元数旋转矩阵（v' = q v q*），行主序。
     basis.rotation[0] = 1.0f - 2.0f * (y * y + z * z);
     basis.rotation[1] = 2.0f * (x * y - w * z);
     basis.rotation[2] = 2.0f * (x * z + w * y);
@@ -128,7 +120,7 @@ Vec3 instance_transform_direction(const InstanceTransform& transform, const Vec3
 Vec3 instance_transform_inverse_point(const InstanceTransform& transform, const Vec3& point) {
     if (instance_transform_is_identity(transform)) return point;
     const InstanceTransformBasis basis = instance_transform_basis(transform);
-    const float* r = basis.rotation;   // 归一化后的旋转矩阵的逆 = 它的转置（r[row*3+col] -> r[col*3+row]）
+    const float* r = basis.rotation;
     const Vec3 shifted{point.x - basis.translation.x, point.y - basis.translation.y, point.z - basis.translation.z};
     return Vec3{r[0] * shifted.x + r[3] * shifted.y + r[6] * shifted.z,
                 r[1] * shifted.x + r[4] * shifted.y + r[7] * shifted.z,
@@ -192,7 +184,7 @@ std::string instance_transform_parse(const std::string& text, std::size_t instan
         InstanceTransform transform = transforms[static_cast<std::size_t>(index)];
         std::vector<std::string> fields;
         const std::string body = entry.substr(colon + 1);
-        std::size_t field_begin = 0;   // 相对 body 的下标（不是 entry 的）
+        std::size_t field_begin = 0;
         if (body.empty()) {
             return "--instance_transform: entry '" + entry + "' has no fields (expected t=/r=/s=)";
         }
@@ -264,4 +256,4 @@ std::string instance_transform_parse(const std::string& text, std::size_t instan
     return std::string();
 }
 
-}  // namespace mmdm
+}

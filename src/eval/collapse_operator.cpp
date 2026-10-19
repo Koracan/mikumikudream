@@ -84,7 +84,7 @@ bool same_key(const io::VmdBoneKey& a, const io::VmdBoneKey& b) {
 struct BoneKeyChange {
     std::string bone;
     FrameIndex frame = 0;
-    const char* kind = "changed";   // "added" / "changed" / "removed"
+    const char* kind = "changed";
 };
 
 std::vector<BoneKeyChange> diff_bone_keys(const std::vector<BoneKeyGroup>& before,
@@ -150,7 +150,7 @@ bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation,
         return false;
     }
     DraftBoneKey entry;
-    entry.file_record = -1;                                    // 新插的键在源文件里没有记录下标
+    entry.file_record = -1;
     entry.order = draft_order_for_insert(group.keys, frame);
     io::VmdBoneKey& key = entry.key;
     key.bone_name = group.name;
@@ -177,24 +177,6 @@ bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation,
     return true;
 }
 
-//     local = ik_rotate * (anim_rotate * base_rotate) * append_rotate
-// 其中 base_rotate 是**骨骼形态**（Morph::Bone）攒出来的基础旋转，没有单独暴露出来。
-//     anim_new = local_new * conj(append_old) * conj(base_old)
-// 为什么 ik_old 出现在 **C_old** 里而不是 anim_new 里：源姿态在「模型自带 IK 开着」的帧上，链节的
-// local 里混着 MMD 解出来的那一份旋转；折叠（把它写进动画键、重放时 IK 关）正是「把求值结果固化为
-// 本算子**只动动画旋转**：CCD 绕链节原点刚性旋转整棵子树，链节自己的世界位置是旋转的支点（不动），
-//   子树里其他骨的世界变化由父链的旋转带出来 —— 所以平移（= 静止偏移 + 动画平移 + 付与平移）不必改。
-// 最后那一步（local_new ⊗ conj(append_old) ⊗ conj(base_old)）**不住在这里**：它是「键空间值」那条
-//   换算，只有一份实现（eval/key_space.h 的 key_space_rotation）。本算子**仍然自己反算 base_old**
-//   （上面那 6 行一个字不动）：这条路上形态 base 没有单独暴露出来，只能从求值结果里反推；把它当参数
-//   交出去之后，本算子的算术逐位不变。这是有意的 —— 折叠算子产物的 sha256 被钉着
-//   （tests/test_11_cli_closure.py），红了就是抬动改了算术。
-//   为什么**窗口编辑**那一份不并进来：控件给的是**动画通道**上的数（session/gizmo_session.cpp 的
-//   key_space_rotation/key_space_translation 直接返回 pose.anim_rotate/anim_translate，写回经
-//   session/edit_seam.cpp 落到 eval/motion_edit.cpp 的 key.rotation = edit.rotation），那是相反方向的
-//   题 —— 没有「要复现的源姿态」，所以既不反算 base 也不碰 IK，把付与量凑进去反而凭空多付与一次
-//   （gizmo_session.cpp 里记着实测的 16.339 个单位跳变）。本函数解的是「从一个已经合成好的局部姿态
-//   反推键里该写什么」，两条式子看着像，传进来的那一份 local 不是同一类数。
 Quat write_back_rotation(const BonePose& source_pose, const Quat& local_new) {
     const Quat ik_old = quat_normalize(source_pose.ik_rotate);
     const Quat append_old = quat_normalize(source_pose.append_rotate);
@@ -206,19 +188,14 @@ Quat write_back_rotation(const BonePose& source_pose, const Quat& local_new) {
     return key_space_rotation(local_new, append_old, base_old);
 }
 
-//     （`skeleton_evaluator.cpp` 的 `chain.links` 就是这一份；**不是**它自己的 target）；
-//     不是这条前提要拒的形状 —— 拒了会把本来能逐帧复现的产物弄红。
-// 贡献折进**动画键**；而键**只写给链节**。`b` 旋转的骨若不在链节集里，那份旋转就没有任何键承载 ⇒
-// 这里做的只是把「一个数字」换成「谁、转到谁、为什么、怎么办」。
 struct FoldBoundaryViolation {
     BoneIndex ik_bone = -1;
-    std::vector<BoneIndex> rotates_outside;   // joints(b) \ 链节集：这些骨各自的旋转没有键承载
-    std::vector<BoneIndex> cannot_reproduce;  // 上面这些骨的子树（含自己）+ 付与闭包：重放时对不上的骨
+    std::vector<BoneIndex> rotates_outside;
+    std::vector<BoneIndex> cannot_reproduce;
 };
 
 constexpr std::size_t kFoldBoundaryNameCap = 16;
 
-// 把它当成一条「只有一个链节」的约束传进去，不在本文件里再写一份父子遍历。
 std::vector<BoneIndex> subtree_including(const DeformSkeleton& skeleton, BoneIndex root) {
     IkConstraint probe;
     IkConstraintLink link;
@@ -243,7 +220,6 @@ std::string bone_name_list(const DeformSkeleton& skeleton, const std::vector<Bon
     return text;
 }
 
-// 点名的拒绝文本：**谁**（哪个 IK 骨）、**转到谁**（链外的骨名 + 复现不出的骨名）、**为什么**、**能怎么办**。
 std::string fold_boundary_message(const DeformSkeleton& skeleton, const std::string& chain_labels,
                                   const std::vector<FoldBoundaryViolation>& violations, FrameIndex max_frame) {
     std::string text =
@@ -276,10 +252,10 @@ std::string fold_boundary_message(const DeformSkeleton& skeleton, const std::str
     return text;
 }
 
-}  // namespace
+}
 
 Operator make_collapse_operator() {
-    Operator op{"collapse", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+    Operator op{"collapse", {kWayExecute, false, false,
                              OperatorVisibility::Visible}};
     op.summary =
         "turn a model, a motion and a constraint graph into a plain FK motion that plays the same without any IK";
@@ -304,7 +280,6 @@ Operator make_collapse_operator() {
         };
         const auto info = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Info, text)); };
         const auto warn = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Warn, text)); };
-        // （collapse.solve / collapse.key / collapse.selfcheck）。bake 的 fail() 是独立的一份结果，
         const auto fail_with = [&result](const std::string& message) {
             result.ok = false;
             const std::string line = log_line(LogLevel::Fail, message);
@@ -324,8 +299,6 @@ Operator make_collapse_operator() {
         if (initial_source != "source" && initial_source != "cleared") {
             return fail_with("--initial must be 'source' or 'cleared', got '" + initial_source + "'");
         }
-        //   --pmx_ik_fold 是**开关**：它收的字与闸放行的字是**同一个函数**（那个类型的那张表），
-        //   不再比闸窄。日志那一格报的仍是这一类值的**规范文本**（on/off）—— 写回只有那一处。
         Switch pmx_ik_fold_value = Switch::On;
         if (!parse_switch_or_default(param("pmx_ik_fold"), Switch::On, &pmx_ik_fold_value)) {
             return fail_with("--pmx_ik_fold must be 'on' or 'off', got '" + param("pmx_ik_fold") + "'");
@@ -411,7 +384,6 @@ Operator make_collapse_operator() {
         VmdDraft output = baseline;
         std::map<FrameIndex, std::vector<IkBoneTransform>> intended_poses;
         std::size_t solves = 0;
-        //   它们跟着父骨走，由「产物 vs 会话」那条判据管（tests/test_41_*），不在这里当自检。
         std::vector<BoneIndex> affected;
 
         if (!graph.takeover.empty()) {
@@ -437,7 +409,6 @@ Operator make_collapse_operator() {
                 if (intersects) conflicting_ik.push_back(static_cast<BoneIndex>(b));
             }
 
-            //   漏掉它的时候 16/17/20/22/25 帧的自检误差是 2.0e-4 ~ 4.9e-4 弧度（> 1e-4 门槛 ⇒ rc=1）。
             const auto concede_frame_ik = [&](FrameIndex frame) {
                 for (BoneIndex ik_bone : conflicting_ik) {
                     const std::string name = skeleton.bones[static_cast<std::size_t>(ik_bone)].name;
@@ -498,14 +469,13 @@ Operator make_collapse_operator() {
                     for (const IkJointLimit& limit : ik.joint_limits) {
                         const BoneIndex joint = limit.bone;
                         if (joint < 0 || static_cast<std::size_t>(joint) >= skeleton.bones.size()) continue;
-                        if (chain_links.count(joint) != 0) continue;   // 这一节会被折叠（键写给链节）⇒ 没问题
+                        if (chain_links.count(joint) != 0) continue;
                         if (std::find(violation.rotates_outside.begin(), violation.rotates_outside.end(), joint) ==
                             violation.rotates_outside.end()) {
                             violation.rotates_outside.push_back(joint);
                         }
                     }
-                    if (violation.rotates_outside.empty()) continue;   // joints(b) ⊆ 链节集 ⇒ 前提满足
-                    // 「相交」还必须是**真的**：这份动作整段都没开过这根 IK 时它一个骨都没转过。
+                    if (violation.rotates_outside.empty()) continue;
                     bool live = false;
                     for (FrameIndex frame = 0; frame <= max_frame && !live; frame++) {
                         live = sample_at(frame).ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
@@ -526,7 +496,6 @@ Operator make_collapse_operator() {
                     for (BoneIndex joint : violation.rotates_outside) {
                         for (BoneIndex dragged : subtree_including(skeleton, joint)) remember(dragged);
                     }
-                    // 付与率 1）：它不在 98 的骨架子树上，但消费者重放时同样对不上；它的子树（左足先EX）
                     bool grew = true;
                     while (grew) {
                         grew = false;
@@ -565,12 +534,12 @@ Operator make_collapse_operator() {
             scene.timeline.start = 0;
             scene.timeline.end = max_frame;
             scene.timeline.fps = kTimelineFPS;
-            scene.models.push_back(model);   // 求值器吃 Scene；这里拷一份，源数据在函数后面还要用
+            scene.models.push_back(model);
             SkeletonEvaluator evaluator(nullptr, 1, std::string());
             const std::vector<IkBoneTransform> rest_pose = ik_rest_world_pose(skeleton);
-            // 的世界里求值，所以「链上有物理驱动的骨」这类资产在本算子这里看到的是动画姿态 —— 让物理结果
             bool evaluator_warnings_logged = false;
-            // 静置姿态的膝角 0 度天然落在 PMX 的 [-180,-0.5] 盒外，逐帧重复同一条 WARN 会把每帧的数字埋掉。
+                        // 静置膝角 0 度天然落在限位盒 [-180,-0.5] 外，逐帧重复同一条 WARN 会把每帧数字埋掉。
+
             struct SolveWarningSeen {
                 FrameIndex first_frame;
                 std::size_t count;
@@ -611,8 +580,6 @@ Operator make_collapse_operator() {
                 }
                 const std::vector<IkBoneTransform> source_pose = ik_world_pose_from_evaluation(source_bones);
 
-                //（稠密动作的「其余帧逐字节相同」靠这一条）。没有键就插一个（值 = 该帧的采样值/折叠值）——
-                // 这样**每一帧的采样值都是意图值**，不会出现「新键成了那条轨的第一个键 ⇒ 整段被它牵着走」。
                 const auto fold_links = [&](FrameIndex fold_frame) {
                     for (const IkConstraint& constraint : graph.constraints) {
                         for (std::size_t k = 0; k < constraint.links.size(); k++) {
@@ -647,14 +614,11 @@ Operator make_collapse_operator() {
 
                 if (entry == nullptr || !entry->has_goal) {
                     fold_links(frame);
-                    if (!fold_pmx_ik) concede_frame_ik(frame);   // 逐帧让位与「走折叠还是走 CCD」无关
+                    if (!fold_pmx_ik) concede_frame_ik(frame);
                     intended_poses.emplace(frame, source_pose);
                     continue;
                 }
 
-
-                //   仍然由源动作驱动（写回的只有链节的键），把它们一起清掉就会让「解算的答案」描述一个任何文件
-                //   都产生不出来的姿态，自检于是（正确地）拒绝 —— 而它点名的是链外那根骨（复核撞到的就是这个：
                 std::vector<IkBoneTransform> pose = source_pose;
                 if (initial_source == "cleared") {
                     for (BoneIndex bone : affected) {
@@ -666,7 +630,6 @@ Operator make_collapse_operator() {
                 for (const IkConstraint& base_constraint : graph.constraints) {
                     IkConstraint constraint = base_constraint;
                     if (entry->has_goal) {
-                        // 用户动过这一帧的目标：显式点优先（goal_bone 必须是 -1，否则求解器会用骨的位置）。
                         constraint.goal_bone = -1;
                         constraint.goal_position = entry->goal;
                     } else {
@@ -709,7 +672,6 @@ Operator make_collapse_operator() {
                             seen->second.count++;
                         }
                     }
-                    // 链式：下一条约束以这一条的**解**为初值（约束集是「一套」，不是各自独立的一堆）。
                     pose = solved.bones;
 
                     for (std::size_t k = 0; k < constraint.links.size(); k++) {
@@ -752,7 +714,6 @@ Operator make_collapse_operator() {
                 if (!fold_pmx_ik) concede_frame_ik(frame);
             }
 
-            //     整段（含源动作一个记录都没有的那种动作）都不会解算它。
             if (fold_pmx_ik && !conflicting_ik.empty()) {
                 for (BoneIndex ik_bone : conflicting_ik) {
                     const std::string name = skeleton.bones[static_cast<std::size_t>(ik_bone)].name;
@@ -825,7 +786,6 @@ Operator make_collapse_operator() {
         }
         std::set<FrameIndex> expected_frames;
         for (const IkTakeoverFrame& entry : graph.takeover) expected_frames.insert(entry.frame);
-        // 折叠只动链节（值 = 该帧的源姿态 / 解算结果）：别的骨、别的段的记录一个字节都不许变。
         std::set<FrameIndex> allowed_frames = expected_frames;
         if (fold_pmx_ik && !expected_frames.empty()) {
             for (FrameIndex frame = 0; frame <= max_frame; frame++) allowed_frames.insert(frame);
@@ -862,8 +822,6 @@ Operator make_collapse_operator() {
                  "bytes (that is what 'convert then collapse is byte identical' means, ADR-0011)");
         }
 
-        // 原子改名），自检通过之后才改名到 --output；自检失败就把 .partial 删掉。理由：rc=1 的产物是我们
-        // **没验证过**的一份文件，留在盘上会被「忽略 rc」的下游脚本当成交付物。
         const std::string partial_path = output_path + ".partial";
         {
             std::string write_error;
@@ -878,7 +836,6 @@ Operator make_collapse_operator() {
             return fail_with("cannot read back the collapsed file '" + partial_path + "': " + error);
         }
 
-        //   逐骨含付与子）；这里只把超出范围的偏差**如实报出来**（WARN，不拦交付）——
         std::vector<char> in_scope(skeleton.bones.size(), 0);
         for (BoneIndex bone : affected) {
             if (static_cast<std::size_t>(bone) < in_scope.size()) in_scope[static_cast<std::size_t>(bone)] = 1;
@@ -1013,4 +970,4 @@ Operator make_collapse_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

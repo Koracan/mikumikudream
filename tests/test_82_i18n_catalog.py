@@ -140,8 +140,11 @@ ACTION_LINE = re.compile(r"^\[OK\]\s+window action (?P<name>\S+) found=1 ")
 PROPS_LIVE = re.compile(r"live=\[(?P<live>[^\]]*)\]")
 
 #: 防空洞下界：扫到的调用点 / 剥掉的注释字符至少要有这么多，否则「扫了个空」也算绿。
+#: MIN_STRIPPED_COMMENTS 的出处是保留集在册条数：注释清理之后 src/ 只剩 71 条推不出来的事实，
+#: 落在本模块这几份界面文本文件里的合计 176 个字符（一次实测普查）。下界取 170 留余量：
+#: 它判的是「保留条还在、剥注释还剥得动」，不再靠「树里注释多」成立；剥法本身由调用处那条注入样本判。
 MIN_SITES = 40
-MIN_STRIPPED_COMMENTS = 200
+MIN_STRIPPED_COMMENTS = 170
 
 TMP = tmp_root.tmp_dir("t82-i18n-catalog")
 

@@ -1,16 +1,3 @@
-//   摘要算子：**本仓唯一**按请求去算内容摘要（那 64 位 sha256）的地方。
-//
-//   它自己**不喂字节**：三个作用域今天各自产值的代码住在 gui（整份编辑数据的口径在
-//   TimelineSession::edit_digest_now，视口那一批在装配出来那一刻，某一帧在帧摘要里），算子层看不见
-//   会话（interaction_context.h 那条规矩）。所以字节由宿主借进来的 DigestSources 交（接口住在那
-//   一份里，实现住在 session/digest_sources.cpp）—— 照抄一遍喂法就是第二份定义，两处迟早会漂。
-//
-//   这个算子管的是**请求的形状**：
-//     * 作用域取值是闭集（只认 session/content_digest.h 那一份符号，不认识的名字具名拒绝）；
-//     * 上下文那三格是**钉子**：点名了就必须与会话说的一致，对不上就具名拒绝（静默用会话那一份
-//       顶替，调用方会以为自己要的那一份真的被算出来了）；
-//     * 交回来的必须真的是 sha256 的 64 位小写 hex，否则拒绝 —— 不许把一份不是摘要的东西
-//       当成摘要发出去（"实现被摘掉"那种局面的出口是**红并点名**，不是一份空值）。
 #include "session/content_digest.h"
 
 #include "operators/interaction_context.h"
@@ -22,7 +9,6 @@
 namespace mmdm {
 namespace {
 
-//   "没点名"这一格的写法：空串与 "None" 都算（会话上那些动作沿用 keypose 的 None 约定）。
 const std::string* present(const Params& params, const char* key) {
     const auto found = params.find(key);
     if (found == params.end()) return nullptr;
@@ -61,7 +47,6 @@ OperatorResult fail(const std::string& text) {
     return result;
 }
 
-//   上下文那三格：点名了就是钉子。对不上时那句话说出**两边**的值与下一步该做什么。
 std::string pin_problem(const std::string& what, const std::string& asked, const std::string& said) {
     return "refusing: " + what + " says " + asked + " but this session says " + said +
            " - the digest of a request is always the digest of the bytes THIS session is on"
@@ -146,18 +131,14 @@ OperatorResult run_content_digest_invoke(const Params& params, InteractionContex
     return result;
 }
 
-}  // namespace
+}
 
 Operator make_content_digest_operator() {
-    Operator op{kContentDigestOperatorName, {kWayInvoke, /*writes_edit_data=*/false,
-                                             /*answer_carries_data=*/false, OperatorVisibility::Visible}};
+    Operator op{kContentDigestOperatorName, {kWayInvoke, false,
+                                             false, OperatorVisibility::Visible}};
     op.summary =
         "compute the content digest (sha256, 64 hex digits) of the bytes of one scope of this session;"
         " the only place in this repository that computes a content digest on request";
-    //   声明写在工厂里（"我接受哪几个参数"是算子的事实）。scope 那一格的合法取值逐个来自
-    //   digest_scope_decls() —— 与实现认作用域、与会话上那些动作的声明表里那一格读的是同一份符号。
-    //   适用域：这一条只有交互那条路（下面那句注释解释了 execute 为什么故意留空），所以每个参数都是
-    //   它 —— 四个参数全在这条路上被履行（三个钉子也是：点名了就必须与会话说的一致）。
     op.params = {
         {"scope", true, digest_scope_help_text(), "", ParamType::Text, kWayInvoke},
         {"frame", false,
@@ -174,8 +155,6 @@ Operator make_content_digest_operator() {
          " It is a pin: the other one is refused by name (the two advance the world differently, so the"
          " bytes behind this digest differ)", "", ParamType::Text, kWayInvoke},
     };
-    //   要一个会话：三个作用域的字节都住在会话里。无头那一条路**故意不声明** ⇒ CLI 上得到 rc=3
-    //（这个前端没有这条入口），而不是一份看起来成功的空摘要。
     op.context_requirements = kNeedsSession;
     op.invoke = [](const Params& params, InteractionContext& ctx) {
         return run_content_digest_invoke(params, ctx);
@@ -183,4 +162,4 @@ Operator make_content_digest_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

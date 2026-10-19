@@ -5,24 +5,16 @@ endif()
 
 file(GLOB MMDM_GUI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
-#   嵌进来的那一组源文件是**两个前端共用**的那一半（不是第二份实现）：解释器的起停与那两个出口
-#   （src/cli/embedded_python*.cpp 那三份）与机器可读的那一份出口（api_json.cpp）。两者都只读注册表与那几张声明表，
-#   `mmdm_gui --api-json` 于是与 `mmdm --api-json` 是**同一份渲染**，差别只在"这个前端有哪几层"。
 add_executable(mmdm_gui ${MMDM_GUI_SOURCES}
   "${CMAKE_SOURCE_DIR}/src/cli/embedded_python.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/embedded_python_module.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/embedded_python_host.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/api_json.cpp")
-mmdm_apply_common_settings(mmdm_gui)  # /MD（MultiThreadedDLL）+ /utf-8，见 cmake/mmdm_common.cmake
+mmdm_apply_common_settings(mmdm_gui)
 
 target_compile_definitions(mmdm_gui PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 
-# 界面文案目录：tr() 在**运行期**按 exe 同级的 i18n/catalog.tsv 读它（不是编进去的字符串）。
-# 走一遍真实文件，构建图上就多了一条「目录变了要重建」的边。
-# 源文件在 <repo>/i18n/：src/ 下每个文件的后缀都必须已经分类，而 ADR-0016 要求行尾规则住在
-# 那棵树旁边（i18n/.gitattributes），两者相遇时搬的是目录，不是规则。
 set(MMDM_I18N_CATALOG "${CMAKE_SOURCE_DIR}/i18n/catalog.tsv")
-# 部署到**exe 同级**（tr() 按 applicationDirPath() 找它），不是 src/gui 的二进制目录。
 if(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
   set(MMDM_I18N_CATALOG_DEPLOYED "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/i18n/catalog.tsv")
 else()
@@ -36,10 +28,8 @@ add_custom_command(
 add_custom_target(mmdm_gui_i18n_catalog ALL DEPENDS "${MMDM_I18N_CATALOG_DEPLOYED}")
 add_dependencies(mmdm_gui mmdm_gui_i18n_catalog)
 
-# **动态链接**（静态链接 Qt 是发布阻断项）。链接 Qt6Core/Gui/Widgets 的导入库，
 target_link_libraries(mmdm_gui PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
 
-# 纪律：本目标只借它的 **include 路径**（这是有意识的披露）。
 if(NOT TARGET Qt6::GuiPrivate)
   get_filename_component(_mmdm_qt_cmake_dir "${Qt6_DIR}/.." ABSOLUTE)
   find_package(Qt6GuiPrivate REQUIRED PATHS "${_mmdm_qt_cmake_dir}/Qt6GuiPrivate" NO_DEFAULT_PATH)
@@ -47,9 +37,6 @@ endif()
 target_link_libraries(mmdm_gui PRIVATE Qt6::GuiPrivate)
 
 set(MMDM_GUI_ALL_LIBS mmdm_operators ${MMDM_MODULE_LIBS})
-# mmdm_registration 单独一条（与命令行那个程序同一处）：注册表从清单长出来，这个前端也在 main() 的
-# 第一句装一次。票 04 与命令行那一侧同时删掉了这一圈 /WHOLEARCHIVE：引用链已经在清单里，裁剪开关
-# 不再承担正确性（理由与证据见 src/cli/CMakeLists.txt 同一段）。
 target_link_libraries(mmdm_gui PRIVATE mmdm_registration ${MMDM_GUI_ALL_LIBS})
 
 find_package(Python3 COMPONENTS Development REQUIRED)

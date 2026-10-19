@@ -29,7 +29,7 @@ Vec3 canonical_direction(GizmoHandle handle) {
         case GizmoHandle::TranslateZ:
         case GizmoHandle::TranslateXY:
         case GizmoHandle::RotateZ:
-        case GizmoHandle::RotateView:   // 占位：RotateView 真正的轴是**视线**（在 gizmo_drag 里换掉）
+        case GizmoHandle::RotateView:
             return Vec3{0.0f, 0.0f, 1.0f};
     }
     return Vec3{0.0f, 0.0f, 1.0f};
@@ -76,7 +76,7 @@ Vec3 expected_axis(const GizmoDragRequest &request) {
     if (request.handle == GizmoHandle::RotateView) return forward;
     const Vec3 canonical = normalize(quat_rotate(request.basis, canonical_direction(request.handle)));
     if (request.constraint != GizmoConstraint::View) return canonical;
-    if (is_plane_handle(request.handle)) return forward;   // 面手柄在视平面里动 => 它的"轴"就是视线
+    if (is_plane_handle(request.handle)) return forward;
     const Vec3 projected = canonical - forward * dot(forward, canonical);
     return normalize(projected);
 }
@@ -85,7 +85,7 @@ std::string vec3_text(const Vec3 &value) {
     return "(" + float_text(value.x) + ", " + float_text(value.y) + ", " + float_text(value.z) + ")";
 }
 
-}  // namespace
+}
 
 bool parse_gizmo_handle(const std::string &text, GizmoHandle *out) {
     static const struct {
@@ -199,7 +199,7 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
                             " or switch to an axis handle (" + gizmo_handle_list() + ") - it must not silently degrade into another path.";
             return outcome;
         }
-        Vec3 displacement;      // 世界位移（未吸附）
+        Vec3 displacement;
         Vec3 used_axis = axis;
         if (effective == GizmoConstraint::Axis) {
             float u0 = 0.0f;
@@ -227,7 +227,7 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
                 return outcome;
             }
             displacement = p1 - p0;
-        } else {   // View
+        } else {
             const Vec3 forward = normalize(request.view_forward);
             if (is_plane_handle(request.handle)) {
                 Vec3 p0, p1;
@@ -355,7 +355,6 @@ std::string gizmo_transform_json(const GizmoTransform &transform) {
            "," + json::number(transform.rotate.z) + "," + json::number(transform.rotate.w) + "]}";
 }
 
-
 namespace {
 
 constexpr float kDegeneratePixels = 1.0f;
@@ -382,7 +381,7 @@ bool parse_bool_env(const char *name, bool *out) {
     if (text == nullptr || *text == '\0') return false;
     if (std::strcmp(text, "1") == 0 || std::strcmp(text, "true") == 0) { *out = true; return true; }
     if (std::strcmp(text, "0") == 0 || std::strcmp(text, "false") == 0) { *out = false; return true; }
-    return false;   // 拼错的注入值不许静默当成"开"
+    return false;
 }
 
 std::string decision_text(const GizmoHandleHit &hit) {
@@ -390,7 +389,7 @@ std::string decision_text(const GizmoHandleHit &hit) {
     return std::string(gizmo_handle_name(hit.handle)) + " d=" + float_text(hit.distance) + " pixels";
 }
 
-}  // namespace
+}
 
 bool parse_gizmo_handle_mode(const std::string &text, GizmoHandleMode *out) {
     if (text == "translate") { *out = GizmoHandleMode::Translate; return true; }
@@ -403,15 +402,11 @@ const char *gizmo_handle_mode_name(GizmoHandleMode mode) {
 std::string gizmo_handle_mode_list() { return "translate|rotate"; }
 
 std::string gizmo_drag_grab_syntax_text() {
-    //   drag / grab 那两条自己也是**唯一**的那一份：窗口那一路的 op 语法（界面层那一门方言，
-    //   gui/window_op_dialect.cpp 的 window_op_grammar）也要印它们，所以它们不能另写一份——否则字面上会有两个名字。
     return "drag:<handle>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1> "
            "grab:<mode>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>";
 }
 
 std::string gizmo_op_syntax_text() {
-    //   词汇表问那两个函数，drag/grab 那两条问上面那个函数，常量一个都不在这里重写；这一份是**唯一**的那一份
-    //   （入口帮助、解析器的点名拒绝、窗口那一路的 drag:/grab: 都读它）。
     return std::string(
                "pick:<x>,<y> select:<bone> hit:<mode>:<x>,<y>") +
         gizmo_drag_grab_syntax_text() + " " +
@@ -585,7 +580,7 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
         Vec2 endpoint;
         if (!project_world_to_pixel(request.view, request.projection, request.width, request.height,
                                     request.pivot + candidate.axis * handle_world_length, &endpoint, &why)) {
-            candidate.degenerate = true;   // 轴端点投不出来（例如枢轴贴边）⇒ 这根退场
+            candidate.degenerate = true;
             candidate.distance = -1.0f;
             hit.degenerate_count++;
             hit.candidates.push_back(candidate);
@@ -597,7 +592,6 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
         candidate.screen_a = hit.pivot_screen;
         candidate.screen_b = endpoint;
         if (length_pixels < kDegeneratePixels) {
-            // 放大成 90 像素（实测过：默认相机下 +Z 的 1.4 像素投影变成了与 +Y 一模一样的竖线，
             candidate.degenerate = true;
             candidate.distance = -1.0f;
             hit.degenerate_count++;
@@ -677,5 +671,5 @@ std::string gizmo_hit_json(const GizmoHandleHit &hit) {
     return out;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

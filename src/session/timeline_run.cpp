@@ -1,19 +1,18 @@
-//
 #include "session/timeline.h"
 
 #include "core/physics_stepper.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
-#include "session/digest_sources.h"   // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
-#include "session/phase_ledger.h"   // 分相累计（谁会出现在读数里由那八个相位名说完）
+#include "session/digest_sources.h"
+#include "session/phase_ledger.h"
 #include "io/json_writer.h"
-#include "io/nanoem_support.h"   // io::read_binary_file（读源动作的**原始字节**：自检的判据那一半）
+#include "io/nanoem_support.h"
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
-#include "report/manifest.h"   // profile_source_sha256：会话交给导出的那个摘要只有这一处实现
+#include "report/manifest.h"
 #include "report/digest.h"
 
 #include <algorithm>
@@ -25,15 +24,12 @@
 #include <string>
 #include <vector>
 
-
 #include "session/timeline_internal.h"
 
 using namespace mmdm::gui::timeline_detail;
 
 namespace mmdm {
 namespace gui {
-
-
 
 TimelineRun run_timeline(const TimelineRequest &request) {
     TimelineSession session;
@@ -44,14 +40,9 @@ TimelineRun run_timeline(const TimelineRequest &request) {
         run.error = error;
         return run;
     }
-    //   这一条就是"点名要这些帧的字节"的那条读数 —— 帧缓存那两条具名检查只在它上跑：
-    //   （缓存交回另一帧 / 回擦到任意帧必须与从起始帧连续跑到该帧逐位相同）。
-    //   常驻那一拍与普通命令不跑它们（它们不是为了自证那两条性质而存在的）。
     session.set_named_frame_checks(true);
     TimelineRun run = session.meta();
     run.log.clear();
-    //   这一族（数据路径 dump）**点名**要那两份编辑数据摘要：在这些请求的前后各求一次，经摘要算子。
-    //   装载不再顺手算一遍 —— 没被点名时那个值不存在，所以"要基准值"这件事只发生在点名这一族里。
     std::string named_digest_problem;
     if (!named_edit_data_digest(session, &run.edit_before_sha256, &named_digest_problem)) {
         run.ok = false;
@@ -155,7 +146,6 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     std::string after_digest_problem;
     const bool named_the_after_digest =
         named_edit_data_digest(session, &run.edit_after_sha256, &after_digest_problem);
-    //   求不出来就是**红并点名**：拿一份空值去跟 before 比会把"求不出来"读成"数据没变"。
     run.edit_unchanged = named_the_after_digest && run.edit_before_sha256 == run.edit_after_sha256;
     if (!named_the_after_digest && run.error.empty()) {
         run.error = "[FAIL] timeline: the edit-data digest this dump names after its requests cannot be"
@@ -167,7 +157,6 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     run.undo_cursor = session.undo_cursor();
     run.undo_record_calls = session.undo_record_calls();
     run.undo_dangling_deltas = session.undo_dangling_deltas();
-    // 栈顶字节现读；空串 = 没有栈顶（depth/cursor 为 0），不是「栈顶是空串」。
     {
         const std::string top = session.undo_top_serialized();
         run.undo_top_bytes = top.size();
@@ -220,7 +209,6 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     return run;
 }
 
-
 namespace {
 
 std::string frames_json(const TimelineFrameDigests &frames) {
@@ -263,7 +251,6 @@ std::string camera_json(const TimelineFrameSample &sample, float aspect) {
     out += ", \"aspect\": " + json::number(aspect);
     out += ", \"view\": [" + matrix_json(matrices.view) + "]";
     out += ", \"projection\": [" + matrix_json(matrices.projection) + "]";
-    //   这一行就是"点名要它"的那一处：现算（与 sample.camera 里那台相机、这个 aspect 逐位对应）。
     out += ", \"matrix_sha256\": " + json::quote(session_camera_matrix_sha256(camera, aspect));
     out += "}";
     return out;
@@ -277,7 +264,7 @@ std::string time_json(const TimelineFrameSample &sample) {
            ", \"seconds\": " + json::quote(sample.seconds_text) + "}";
 }
 
-}  // namespace
+}
 
 std::string timeline_run_json(const TimelineRun &run) {
     std::string out;
@@ -310,8 +297,6 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"instances\": 1,\n";
     out += "  \"frame_cache\": " + std::string(run.frame_cache ? "true" : "false") + ",\n";
     out += "  \"cache_corrupt\": " + json::quote(run.cache_corrupt) + ",\n";
-    // 世界的起点这一格如实回显两样：**问了什么**（preview = 那次请求的名字）与**答了什么**
-    // （world_start = 唯一的判定处给出的答案）。只有后者是结论，前者是输入。
     out += "  \"preview\": " + json::quote(run.preview) + ",\n";
     out += "  \"world_start\": " + json::quote(run.world_start) + ",\n";
     out += "  \"warn_codes\": [";
@@ -330,8 +315,6 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"substeps\": " + json::integer(run.substeps) + ",\n";
     out += "  \"step_seconds\": " + std::string(reading_text(run.step_seconds)) + ",\n";
     out += "  \"physics_advanced\": " + std::string(run.physics_advanced ? "true" : "false") + ",\n";
-    // 这一跑的世界走了多少步 + 这一次建世界带的那两段（种子的暂态）：放在一起读，"预滚只属于导出那份"
-    // 是一条算术（步数 = 可见帧的 N × 帧数 + 那两段），而不是一句要靠散文推的话。
     out += "  \"world_steps\": " + json::integer(run.world_steps) + ",\n";
     out += "  \"seed_preroll_blend_steps\": " + json::integer(run.seed_preroll_blend_steps) + ",\n";
     out += "  \"seed_preroll_hold_steps\": " + json::integer(run.seed_preroll_hold_steps) + ",\n";
@@ -460,7 +443,6 @@ std::string timeline_run_summary(const TimelineRun &run) {
     for (const TimelineFrameSample &sample : run.samples) {
         const CameraViewProjection camera_matrices =
             camera_view_projection(sample.camera.camera, run.camera_aspect);
-        //   文本报告这一行也是一个点名要它的读者 ⇒ 现算（与上面那对矩阵同一个相机、同一个 aspect）。
         const std::string camera_digest =
             session_camera_matrix_sha256(sample.camera.camera, run.camera_aspect);
         out += "[INFO] timeline: request " + std::to_string(sample.request_index) + " " + sample.kind +
@@ -498,6 +480,5 @@ std::string timeline_run_summary(const TimelineRun &run) {
     return out;
 }
 
-
-}  // namespace gui
-}  // namespace mmdm
+}
+}

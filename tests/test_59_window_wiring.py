@@ -1125,8 +1125,10 @@ def one_place_problems(sources):
     bodies = {
         "run_operator": slice_between(port, "PortOutcome ControlPort::Impl::run_operator(const JsonValue& root)",
                                       "PortOutcome ControlPort::Impl::run_script(const JsonValue& root)"),
+        #   run_script 是 namespace 里最后一条，收尾就锚在 namespace 那个顶格的右括号上
+        #   （它原来的行尾注释已经不写了，字面量里不许再带着那条注释）。
         "run_script": slice_between(port, "PortOutcome ControlPort::Impl::run_script(const JsonValue& root)",
-                                    "\n}  // namespace mmdm"),
+                                    "\n}"),
         "run_request": slice_between(port, "PortOutcome ControlPort::Impl::run_request(const std::string& text)",
                                      "PortOutcome ControlPort::Impl::run_operator(const JsonValue& root)"),
     }

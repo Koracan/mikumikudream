@@ -998,15 +998,16 @@ class LiteralScanTest(unittest.TestCase):
         for rel in SCAN_FILES:
             body = strip_comments(read_text(os.path.join(ROOT, rel)))
             sites += len(site_regions(body))
-            spans = comment_spans(os.path.join(ROOT, rel))
-            self.assertGreater(spans, 0, "%s has not a single comment: the comment-stripping step is spinning idle" % rel)
-            stripped += spans
+            stripped += comment_spans(os.path.join(ROOT, rel))
         self.assertGreaterEqual(sites, MIN_SITES,
                                 "only %d call sites were scanned (lower bound %d): the call-site list no longer matches these files"
                                 % (sites, MIN_SITES))
         self.assertGreaterEqual(stripped, MIN_STRIPPED_COMMENTS,
-                                "only %d characters of comments were stripped out of these files (lower bound %d): comment stripping did almost nothing"
-                                % (stripped, MIN_STRIPPED_COMMENTS))
+                                "only %d characters of comments were stripped out of these files (lower bound %d, "
+                                "the kept comments on record in these files): the kept comments are gone or "
+                                "comment stripping did almost nothing" % (stripped, MIN_STRIPPED_COMMENTS))
+        #   注释清理之后这几份文件里已经近乎没有注释，所以「剥注释这一步没空转」不能再靠逐文件数注释，
+        #   改由下面那份注入样本判：样本里那句注释必须被算进 comment_spans，它的正文必须被剥掉。
         with tempfile.TemporaryDirectory() as tmp:
             sample = os.path.join(tmp, "panel.cpp")
             with open(sample, "w", encoding="utf-8", newline="\n") as handle:
@@ -1014,6 +1015,11 @@ class LiteralScanTest(unittest.TestCase):
                              'void f() { data_label->setText(i18n::tr("timeline.hint"));\n'
                              '          label->setText(QString::fromUtf8("面板：还没有会话"));\n'
                              '          progress->setFormat(QString::fromUtf8("导出 %v 帧")); }\n')
+            self.assertEqual(comment_spans(sample), len("// 注释里的中文不算：新建工程"),
+                             "the injected comment was not counted as comment characters: the stripping step is idle")
+            self.assertNotIn("新建工程", strip_comments(read_text(sample)),
+                             "the comment body survived the stripping step: a comment with CJK would be read as "
+                             "interface copy")
             hits = cjk_literal_offenders(sample)
             self.assertEqual(2, len(hits), "the injected CJK literals were not picked up: %r" % hits)
             self.assertEqual([("setText", "面板：还没有会话"), ("setFormat", "导出 %v 帧")],

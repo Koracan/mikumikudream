@@ -26,4 +26,4 @@ Quat append_rotate_from(const AppendSourcePose& parent, const BoneAppend& append
     return quat_slerp(Quat{}, quat_normalize(source), append.ratio);
 }
 
-}  // namespace mmdm
+}

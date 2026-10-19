@@ -1,7 +1,7 @@
 #include "gui/properties_panel.h"
 
-#include "eval/pose_components.h"   // 那七个分量名：面板的字段名取自那一份唯一声明
-#include "session/app_session.h"    // 命令面（edit_pose）+ 会话状态（state_text / selected_pose）
+#include "eval/pose_components.h"
+#include "session/app_session.h"
 #include "gui/i18n.h"
 
 #include <QtCore/QObject>
@@ -19,7 +19,6 @@ namespace gui {
 
 namespace {
 
-// 面板宽度的定值：够放下最长的一句分量说明（中英都是），又不会把中央的视口挤太窄。
 constexpr int kPropertiesMinWidth = 320;
 
 std::string number_text(double value) {
@@ -28,7 +27,7 @@ std::string number_text(double value) {
     return std::string(buffer);
 }
 
-}  // namespace
+}
 
 std::string PropertiesPanel::field_object_name(const std::string &component) {
     return "mmdm_prop_" + component;
@@ -37,8 +36,6 @@ std::string PropertiesPanel::field_object_name(const std::string &component) {
 PropertiesPanel::PropertiesPanel(QWidget *body) : body_(body) {
     if (body_ == nullptr) return;
     QVBoxLayout *layout = new QVBoxLayout(body_);
-    // 面板的宽度是**布局的决定**，不是文案的决定：中文一句与英文一句长度不同，面板一宽一窄，
-    // 中央的视口就跟着变，于是「装配与拾取用同一批像素」那条契约会随语言漂。宽度钉在这里。
     body->setMinimumWidth(kPropertiesMinWidth);
     state_label_ = new QLabel(body_);
     state_label_->setObjectName(QString::fromUtf8(state_label_object_name()));
@@ -66,7 +63,7 @@ void PropertiesPanel::build_fields(QWidget *body) {
     for (const PoseComponentDecl &component : pose_component_decls()) {
         QLabel *label = new QLabel(i18n::tr(std::string("prop.component.") + component.name), body);
         label->setObjectName(QString::fromUtf8(("mmdm_prop_label_" + std::string(component.name)).c_str()));
-        label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);   // 同上：宽度不由文案定
+        label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         QDoubleSpinBox *box = new QDoubleSpinBox(body);
         box->setObjectName(QString::fromUtf8(field_object_name(component.name).c_str()));
         box->setRange(-1.0e6, 1.0e6);
@@ -74,7 +71,8 @@ void PropertiesPanel::build_fields(QWidget *body) {
         box->setSingleStep(0.1);
         box->setKeyboardTracking(false);
         const std::string name = component.name;
-        // 为什么不是 valueChanged：refresh() 会程序化地设值 —— 接 valueChanged 会把"刷新"变成
+                // 不用 valueChanged：refresh() 会程序化设值，接了会把「刷新」变成一次编辑。
+
         QObject::connect(box, &QDoubleSpinBox::editingFinished, body, [this, name, box]() {
             fire(name, box->value());
         });
@@ -116,7 +114,6 @@ void PropertiesPanel::refresh(AppSession &session) {
                           .arg(state.selected_bone)
                           .arg(QString::fromStdString(state.selected_bone_name))
                     : i18n::tr("prop.no_bone");
-            // 四行各自一条 key：目录是**逐行**的那种文本文件，换行不能编进值里。
             text = i18n::tr("prop.state.model").arg(QString::fromStdString(state.model_name))
                        + QChar('\n')
                        + i18n::tr("prop.state.frame")
@@ -165,7 +162,7 @@ void PropertiesPanel::refresh(AppSession &session) {
                                      : QString::fromStdString(pose.problem));
         }
     }
-    refreshing_ = false;   // 刷新结束；之后人来改数还是照常发命令
+    refreshing_ = false;
 }
 
 void PropertiesPanel::set_state_text(const QString &text) {
@@ -194,5 +191,5 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     return live;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

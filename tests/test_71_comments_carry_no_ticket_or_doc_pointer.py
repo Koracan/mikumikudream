@@ -11,6 +11,11 @@ MARKER = re.compile(r"票\s*[0-9A-Za-z/]*|ADR[-\s]*[0-9]*|docs/|\.scratch|§\s*[
                    r"|本轮|上一轮|当年|当时|那一轮")
 SOURCE_SUFFIXES = (".cpp", ".h")
 
+#: src/ 的注释在清理之后只剩保留集：在册 71 条（52 个文件 70 条 + src/io/vmd_file.h 那条 VMD
+#: 曲线读法）。下界取 60 是给保留条的措辞改动留余量 —— 它不是"注释很多"的凭证，而是
+#: "保留集还在册"的凭证：掉到 0 或者扫描器哪天不认注释了，这条就红。
+MIN_KEPT_COMMENTS = 60
+
 
 def comment_spans(text):
     spans = []
@@ -142,7 +147,16 @@ class NoCommentInTheSourceNamesATicketADocOrAnAdrTest(unittest.TestCase):
             self.assertIn(os.path.join(ROOT, rel.replace("/", os.sep)), files,
                           "%s is not in the scanned list: the scanner missed the directory it lives in" % rel)
         spans = sum(len(comment_spans(read(path))) for path in files)
-        self.assertGreater(spans, 2000, "only %d comment spans were read across the whole tree: the scanner has stopped working" % spans)
+        self.assertGreaterEqual(spans, MIN_KEPT_COMMENTS,
+                                "only %d comment spans were read across the whole tree (lower bound %d, the kept set "
+                                "on record): somebody deleted the kept comments, or the scanner cannot see a "
+                                "comment any more" % (spans, MIN_KEPT_COMMENTS))
+        #   正控：扫描器读一份真源码时，多一条注释就多一条 span —— 保留下界说不了"扫描器还认得注释"，
+        #   这一条说得了（注释几乎删干净的今天，上面那个计数离 0 不远，必须另有一条能判读法本身的）。
+        sample = read(os.path.join(ROOT, "src", "gui", "shell.cpp"))
+        self.assertEqual(len(comment_spans(sample + "// 注入的一条注释\n")), len(comment_spans(sample)) + 1,
+                         "a comment appended to a real source file did not become one more span: the scanner no "
+                         "longer reads comments")
 
 
 # ---- 另一半：那条路径本身，任何被 git 跟踪的文本文件都不许写出来 ----

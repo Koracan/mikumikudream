@@ -1,37 +1,9 @@
-//   手柄那一族的**读数**：在一个自己开的无窗口会话上按顺序跑一串手柄操作器（一条 --op 一个），
-//   把这一跑的每一步结果整份写成一个 JSON 报告，并报出它写出的那份文件的**身份**
-//   （路径 / 字节数 / sha256）。
-//
-//   它从前是窗口程序的一条内部入口（gui/entries.cpp 的 gizmo_dump + gui/gizmo_cli.cpp 的
-//   GizmoMode::Dump 那一支）。为什么搬到这里：算这条读数的代码早就不在界面层了（parse_gizmo_op /
-//   run_gizmo_session / gizmo_run_json 全都住这个不链 Qt 的库），界面层那一支只做了三件事 ——
-//   把参数翻成 GizmoSessionRequest、把报告的字节写进文件、把那句人话印出来。于是任何读它的判据都得
-//   为一个像素都不画的读数起一个 Qt 进程。
-//
-//   为什么工厂住会话这一侧（src/session）而不是 src/eval：src/session/CMakeLists.txt 让 mmdm_session
-//   链 mmdm_eval —— 一个去调 session/gizmo_session.h 符号的工厂如果住 src/eval，那条边就回过头来成了
-//   库循环（与 src/session/beat_schedule_operator.cpp、src/session/timeline_dump_operator.cpp 同一个理由）。
-//
-//   为什么是**内部**算子（OperatorVisibility::Internal）：它是自检 / 验收器械（判据按名调它），照样注册、
-//   照样可被点名调用，只是不进用户的清单。先例：src/eval/ik_takeover_probe_operator.cpp。
-//
-//   参数的名字 / 必填 / 收不收值 / 可不可重复 / 顺序**逐字沿用**入口那一份声明（gui/entries.cpp 的
-//   gizmo_dump 那一行 + gui/param_groups.cpp 那三层）：于是把启动器从窗口那个程序换成命令行那个程序，
-//   命令行只需要换程序名（argv 逐字不变）。说明文本是这里重写的（入口那份随入口一起走）。
-//
-//   出口形状：**整份 dump 走文件**（--output 照旧），不进答案的数据那一半（这一份可能很大）——
-//   answer_carries_data 是 false，答案里报出的是那几份文件的身份（OperatorResult::outputs）：
-//   前端拿它对账盘上那份，"输出目录里现成的那个文件就算结果"在并发或残留时会安装到别人的中间态。
-//   同一份对象只有**一条被读的渲染路径**：判据读那份文件，不拿答案与文件互相对账。
-//
-//   参数 -> GizmoSessionRequest 的映射与那几处具名拒绝逐条照 gui/gizmo_cli.cpp 的 gizmo_request_from
-//   （第 152 行起）：收下却不用的参数、静默退回缺省的参数，在这里一处都不许有。
 #include "io/json_writer.h"
 #include "operators/registry.h"
 #include "report/digest.h"
 #include "session/gizmo_session.h"
-#include "session/screenshot_limits.h"   // kMaxScreenshotSide：--viewport-size 的上界（与截图那条路同一份）
-#include "session/timeline_internal.h"   // write_binary_file：这个库把字节放到盘上的**那一条**路
+#include "session/screenshot_limits.h"
+#include "session/timeline_internal.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -82,8 +54,6 @@ std::string value_of(const Params& params, const char* name) {
 
 bool names(const Params& params, const char* name) { return params.find(name) != params.end(); }
 
-//   可重复的那一条参数：命令行前端按**给的顺序**把几次连成一份（换行分隔），这里按换行拆回去。
-//   端口与 python 那两个前端手里只有一个字符串 ⇒ 它们给的就是一条 op（能用；本条不为它们造数组）。
 std::vector<std::string> split_lines(const std::string& text) {
     std::vector<std::string> out;
     std::size_t begin = 0;
@@ -95,10 +65,6 @@ std::vector<std::string> split_lines(const std::string& text) {
     }
     return out;
 }
-
-//   --viewport-size 的**形状与上界**：形状照 gui/screenshot.cpp 的 parse_screenshot_size，上界读
-//   session/screenshot_limits.h 的那一份（界面层那条截图路读的是同一个符号，所以两条路对同一个尺寸
-//   给同一个结论）。默认值也不在这里写第二遍：GizmoSessionRequest 自己的缺省字段就是 1280x800。
 
 bool parse_viewport_size(const std::string& text, int* width, int* height, std::string* why) {
     const auto refuse = [&](const std::string& detail) {
@@ -134,16 +100,12 @@ bool parse_viewport_size(const std::string& text, int* width, int* height, std::
     return true;
 }
 
-//   参数 -> 这一跑的请求。空 = 收下了；非空 = **点名拒绝**的那一句（什么都没做）。
-//   逐条照 gui/gizmo_cli.cpp 的 gizmo_request_from：顺序也照它（拒绝先说的那一句不同会让同一份坏输入
-//   在两个入口上给两句理由），并且一条都不静默退回缺省。
 std::string request_from_params(const Params& params, GizmoSessionRequest& request) {
     if (names(params, "op")) {
         for (const std::string& text : split_lines(value_of(params, "op"))) {
             GizmoOp op;
             std::string why;
             if (!parse_gizmo_op(text, &op, &why)) {
-                //   语法文本不是第二份手抄：报错里印的那一段与入口参数表里的是同一个函数的产物。
                 return "gizmo_dump --op " + text + ": " + why + " (syntax: " + gizmo_op_syntax_text() +
                        "); nothing was done";
             }
@@ -157,8 +119,6 @@ std::string request_from_params(const Params& params, GizmoSessionRequest& reque
         }
     }
     if (names(params, "preview")) {
-        //   世界的起点：两个名字由**那一处**判定（world_start_point_for），这里只把不认识的名字点名拒绝。
-        //   不退回缺省 —— 拼错一个字母就静默按导出预览跑，调用方会以为自己跑的是实时预览那一份。
         const std::string text = value_of(params, "preview");
         WorldStartPoint point = WorldStartPoint::StartFrame;
         if (!world_start_point_for(text, &point)) {
@@ -192,7 +152,6 @@ std::string request_from_params(const Params& params, GizmoSessionRequest& reque
             return why + "; nothing was done";
         }
     }
-    //   --frame 不点名时就是这一跑的起始帧（与入口那一条同义，不是"第 0 帧"）。
     if (!names(params, "frame")) request.frame = request.start_frame;
     if (request.start_frame < 0) {
         return "gizmo_dump does not take a negative --start (frames are whole frames), got " +
@@ -201,16 +160,12 @@ std::string request_from_params(const Params& params, GizmoSessionRequest& reque
     return {};
 }
 
-//   写文件那一步（照入口今天那一支）：同一份字节，交给这个库把字节放到盘上的**那一条**路
-//  （timeline_detail::write_binary_file：路径按 UTF-8 走 u8path，非 ASCII 路径在 Windows 上也开得起来）。
 bool write_product(const std::string& path, const std::string& text, const char* what, std::string* problem) {
     std::string error;
     if (!gui::timeline_detail::write_binary_file(path, text.data(), text.size(), &error)) {
         *problem = std::string("gizmo_dump: ") + error;
         return false;
     }
-    //   刚写下去的那份必须真的落在盘上，而且是**这么多**字节：报出身份以前先自己核一遍，
-    //   否则答案里那一格就成了第二份"我以为写成了"的声明（入口那一支没有这一问，它只印人话）。
     std::error_code fs_error;
     const auto on_disk = std::filesystem::file_size(std::filesystem::u8path(path), fs_error);
     if (fs_error || on_disk != text.size()) {
@@ -230,7 +185,6 @@ void push_lines(const std::string& text, std::vector<std::string>& out) {
 }
 
 std::string radius_help() {
-    //   帮助句里的默认值**不是**第二份字面量：它从拾取自己那一格取（与 gui/entries.cpp 同一处来源）。
     return "bone capsule radius in MMD units (default " + json::number(GizmoSessionRequest().radius) + ")";
 }
 
@@ -243,7 +197,6 @@ std::string preview_help() {
 }
 
 std::string viewport_size_help() {
-    //   那一对默认像素同样不是第二份字面量：它从这一族请求自己的缺省字段取。
     char buffer[240];
     const GizmoSessionRequest request;
     std::snprintf(buffer, sizeof(buffer),
@@ -253,12 +206,10 @@ std::string viewport_size_help() {
     return std::string(buffer);
 }
 
-}  // namespace
+}
 
 Operator make_gizmo_dump_operator() {
-    //   内部：验收器械，注册、可点名调用，不进帮助与搜索。答案不带数据（它把报告写成文件，答案点名那份
-    //   文件的身份）。
-    Operator op{"gizmo_dump", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+    Operator op{"gizmo_dump", {kWayExecute, false, false,
                                OperatorVisibility::Internal}};
     op.summary =
         "run a string of gizmo operators (pick / select / hit / drag / grab / scrub / keypose / setkey / delkey /"
@@ -271,12 +222,10 @@ Operator make_gizmo_dump_operator() {
         {"ik-graph-out", false,
          "write this session's constraint graph here after the run (refused by name when the session holds no"
          " graph)", "", ParamType::Text},
-        //   可重复的那一条：它是 argv 上唯一能给多次的参数，而"它能给几次"是**声明**说的（见
-        //   OperatorParam::repeatable），命令行前端照它累积、按给的顺序交给这一跑。
         {"op", true,
          "one gizmo operator; give this parameter again for the next one and they run in the order written; " +
              gizmo_op_syntax_text(),
-         "", ParamType::Text, /*ways=*/kWaysNotWritten, /*repeatable=*/true},
+         "", ParamType::Text, kWaysNotWritten, true},
         {"frame", false, "the frame this run evaluates (default: the start frame)", "", ParamType::Integer},
         {"radius", false, radius_help(), "", ParamType::Number},
         {"preview", false, preview_help(), "", ParamType::Text},
@@ -317,10 +266,8 @@ Operator make_gizmo_dump_operator() {
 
         const GizmoRun run = run_gizmo_session(request);
         const std::string json = gizmo_run_json(run);
-        //   这一跑每一步的读数（会话层自己那份渲染：逐 op 一行 + 会话的日志行）。
         push_lines(gizmo_run_summary(run), result.log);
 
-        //   入口那条路在"跑红了但请求里有东西"时照样把 JSON 落下去（那是它红在哪里的证据）。
         std::string write_problem;
         if (!write_product(output->second, json, "report", &write_problem)) {
             result.log.push_back(log_line(LogLevel::Fail, write_problem));
@@ -335,7 +282,6 @@ Operator make_gizmo_dump_operator() {
         result.outputs.push_back(product);
         result.log.push_back(log_line(LogLevel::Info, "gizmo dump: the JSON landed in '" + output->second +
                                                           "' (schema " + std::string(gui::kGizmoSchema) + ")"));
-        //   约束图那一份产物：它排在 JSON 之后、判定之前（入口那一支就是这个次序），没图时**一个字节都不写**。
         const auto graph_out = params.find("ik-graph-out");
         if (graph_out != params.end() && !graph_out->second.empty()) {
             if (run.ik_graph_text.empty()) {
@@ -369,8 +315,6 @@ Operator make_gizmo_dump_operator() {
             return result;
         }
 
-        //   这一跑跑的是哪一份预览由它自己报出来（两格取自会话自己的读数）：两种模式各跑一遍同一个脚本时，
-        //   "这次跑的是哪一份"就在这一行里读，不必从别处推。
         char summary[1024];
         std::snprintf(summary, sizeof(summary),
                       "gizmo dump: wrote '%s' (%lld bytes, sha256 %s) | model='%s' frame=%d/%d..%d viewport=%dx%d"
@@ -386,4 +330,4 @@ Operator make_gizmo_dump_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

@@ -1,6 +1,6 @@
 #include "physics/physics_profile.h"
 
-#include "operators/registry.h"   // log_line（日志格式全仓库统一；符号在最终链接时由 mmdm_operators 提供）
+#include "operators/registry.h"
 #include "physics/json_value.h"
 
 #include <cstdlib>
@@ -38,7 +38,6 @@ bool file_exists(const std::string& path) {
     std::error_code code;
     return std::filesystem::is_regular_file(std::filesystem::path(path), code);
 }
-
 
 const pjson::Value* require_member(const pjson::Value& object, const std::string& path, const char* key,
                                    std::vector<std::string>& errors) {
@@ -147,7 +146,7 @@ void report_unknown_keys(const pjson::Value& object, const std::string& path,
     }
 }
 
-}  // namespace
+}
 
 const char* PhysicsProfile::origin_name() const {
     switch (origin) {
@@ -177,7 +176,6 @@ std::string PhysicsProfile::allowed_substeps_text() const {
 }
 
 double PhysicsProfile::step_seconds(int substeps_value) const {
-    // 时间永远由「整数帧 + 子步号」算出来：这里是一次除法，不做任何累加。
     return 1.0 / (static_cast<double>(frame_rate) * static_cast<double>(substeps_value));
 }
 
@@ -190,8 +188,6 @@ const PhysicsProfile& builtin_physics_profile() {
         p.notes = std::string("built-in default (its values are the ones of profiles/stable.json; it is compiled "
                               "into the binary, used only when --profile cannot be resolved, and it always emits a "
                               "[WARN]). ") + kNonComposableNote;
-        // 内置默认要与 profiles/stable.json 逐字等价（有一条判据按「同一份动作烘出的 VMD 逐位相同」钉着它）：
-        // 包括 solver.split_impulse —— Bullet 2.76 的引擎默认是 true，而那份文件写的是 false。
         p.solver.split_impulse = false;
         p.origin = PhysicsProfile::Origin::BuiltinDefault;
         return p;
@@ -202,7 +198,6 @@ const PhysicsProfile& builtin_physics_profile() {
 namespace {
 
 void validate_profile(const PhysicsProfile& profile, std::vector<std::string>& errors) {
-    // schema 不在这里判：它的相等比较在读的阶段做（见 load_from_text），否则旧文件的缺字段错误会先把它挡掉。
     if (profile.name.empty()) errors.push_back("name must not be empty");
     if (!(profile.frame_rate > 0.0f)) errors.push_back("frame_rate must be > 0");
     if (profile.allowed_substeps.empty()) {
@@ -231,7 +226,6 @@ void validate_profile(const PhysicsProfile& profile, std::vector<std::string>& e
     if (profile.additional_damping.angular_threshold_sqr < 0.0f) {
         errors.push_back("additional_damping.angular_threshold_sqr must be >= 0");
     }
-    // 两段长度都是**物理步数**，负值没有意义（0 是合法的：那一段就不跑）。
     if (profile.preroll.blend_steps < 0) errors.push_back("preroll.blend_steps must be >= 0");
     if (profile.preroll.hold_steps < 0) errors.push_back("preroll.hold_steps must be >= 0");
 }
@@ -255,9 +249,6 @@ PhysicsProfileLoad load_from_text(const std::string& text, const std::string& di
     p.source_path = origin == PhysicsProfile::Origin::BuiltinDefault ? std::string() : display_path;
 
     read_string(root, "profile", "schema", p.schema, result.errors);
-    // 格式升版是一次**声明的 breaking change**：schema 只做相等比较，没有迁移。
-    // 这一条必须在读的阶段就报，不能留到最后的统一校验：旧版文件同时还缺新字段，缺字段的错误会把
-    // 校验挡在门外，调用方看到的就不再是真正的死因（文件是旧版、这个构建要新版）。
     if (const pjson::Value* schema = root.find("schema");
         schema != nullptr && schema->is_string() && schema->text != kPhysicsProfileSchema) {
         result.errors.push_back("schema must be \"" + std::string(kPhysicsProfileSchema) + "\", got \"" +
@@ -366,7 +357,7 @@ PhysicsProfileLoad load_from_text(const std::string& text, const std::string& di
     return result;
 }
 
-}  // namespace
+}
 
 PhysicsProfileLoad load_physics_profile_file(const std::string& path) {
     PhysicsProfileLoad result;
@@ -446,8 +437,6 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string& name_or_path,
 
     result.profile = builtin_physics_profile();
     if (is_documented_builtin_profile_name(name_or_path)) {
-        // 文档化的拼写（stable / builtin / builtin-mmd）**就是**"用内置等价物"这句话：允许，但必须留一条
-        // [WARN] 说清"结果是二进制解释的、不是仓库里某个文件解释的"。
         result.log.push_back(log_line(
             LogLevel::Warn,
             "unknown physics profile '" + name_or_path + "': no " + file_name +
@@ -456,8 +445,6 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string& name_or_path,
                 "repo. Pass --profile <path/to/profile.json> or put " + file_name + " under profiles/."));
         return result;
     }
-    // 'none' 在别处是一个**有意义的拼写**（会话与 dump_bones 的"不要物理"），它不是一个 profile 名：
-    // 在只认 profile 的入口上它今天静默变成内置默认，那会让"不要物理"看起来像"跑了一个内置世界"。
     if (name_or_path == "none") {
         result.errors.push_back(
             "'none' is not a physics profile: it is the spelling for **no physics** in the session "
@@ -466,8 +453,6 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string& name_or_path,
             "none.json to look for.");
         return result;
     }
-    // 别的名字一律**点名拒绝**（T05）：静默退回内置默认会让「名字打错」看起来像「跑成功了」，而且产物里
-    // 会记着一个从来没被读过的 profile 名 —— "用内置"必须是一句显式的话（就是上面那几个拼写）。
     result.errors.push_back(
         "unknown physics profile '" + name_or_path + "': no " + file_name +
         " found (checked the executable directory's ../profiles/ and MMDM_PROFILES_DIR) -- a name that is not found "
@@ -478,10 +463,6 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string& name_or_path,
     return result;
 }
 
-// 两段之和的**实用上限**（不是引擎上限）：预滚是**建世界时同步跑掉**的物理步，实测最大的资产
-//（206 根骨 / 90 颗刚体 / 69 个关节）约 0.25 ms 一步，十万步已经是 25 秒的纯步进 —— 再长的话一次
-// 诊断调用与"卡死"在操作者眼里没有区别，而本仓库已记录的用法都不超过 250 步。超限**点名报错**，
-// 不静默接受：静默接受正是这个旋钮唯一能挂住 CI 的方式。
 constexpr int kMaxPracticalPrerollSteps = 100000;
 
 bool parse_preroll_override(const std::string& text, int& blend_steps, int& hold_steps, std::string& error) {
@@ -497,9 +478,9 @@ bool parse_preroll_override(const std::string& text, int& blend_steps, int& hold
         if (part.empty()) return false;
         long long value = 0;
         for (char c : part) {
-            if (c < '0' || c > '9') return false;   // 只收十进制非负整数：负数、空白、多余逗号都算写错
+            if (c < '0' || c > '9') return false;
             value = value * 10 + (c - '0');
-            if (value > 1000000000LL) return false;  // 上界只为不让累乘溢出：步数本身没有实际意义上的上限
+            if (value > 1000000000LL) return false;
         }
         out = static_cast<int>(value);
         return true;
@@ -538,9 +519,6 @@ std::string current_executable_dir() {
 #endif
 }
 
-// 内置默认那份 profile 的**规范文本**：字段全列、顺序固定，供"内置来源"的摘要用。
-// （内置默认不是文件，没有字节可 hash；这样「profile 变了 sha 就变」仍然成立，日志里也说清了这一点。）
-// 它只有这一份实现：会话（窗口）与烘焙各自算一次这个摘要，两处各写一遍就会漂。
 std::string builtin_profile_canonical_text(const PhysicsProfile& profile) {
     char buffer[1024];
     std::snprintf(buffer, sizeof(buffer),
@@ -570,8 +548,6 @@ std::string builtin_profile_canonical_text(const PhysicsProfile& profile) {
     return std::string(buffer);
 }
 
-// 文档化的"用内置等价物"拼写：名字查不到时**只有**这几个允许退回内置默认（命令行的 --profile 解析与
-// 所有入口共用这一份名单 —— 名单分两处就会漂）。
 bool is_documented_builtin_profile_name(const std::string& name_or_path) {
     return name_or_path == "stable" || name_or_path == "builtin" || name_or_path == "builtin-mmd";
 }
@@ -581,4 +557,4 @@ PhysicsProfileLoad resolve_physics_profile(const std::string& name_or_path) {
     return resolve_physics_profile_from(name_or_path, current_executable_dir(), env == nullptr ? std::string() : env);
 }
 
-}  // namespace mmdm
+}

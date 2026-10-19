@@ -1,8 +1,6 @@
-//
-//
 #include "session/project_file.h"
 
-#include "io/json_writer.h"   // json::number / json::integer（与既有出口同一把尺子：%.9g = float32 逐位往返）
+#include "io/json_writer.h"
 #include "report/digest.h"
 
 #include <cmath>
@@ -13,15 +11,12 @@
 #include <string>
 #include <vector>
 
-
 #include "session/project_file_internal.h"
 
 namespace mmdm {
 namespace gui {
 
 namespace project_file_detail {
-
-
 
 int hex_value(char c) {
     if (c >= '0' && c <= '9') return c - '0';
@@ -100,8 +95,6 @@ std::string quote_bytes(const std::string &bytes) {
 std::string indent_of(int depth) {
     return std::string(static_cast<std::size_t>(depth) * 2, ' ');
 }
-
-
 
 bool print_node(const JsonNode &node, int depth, std::string *out, std::string *error) {
     const auto fail = [&](const std::string &message) {
@@ -236,11 +229,9 @@ void add_vec4(JsonNode *object, const std::string &key, const Vec4 &value) {
 JsonNode j_curve(const InterpolationCurve &curve) {
     return j_inline({j_int(curve.x1), j_int(curve.y1), j_int(curve.x2), j_int(curve.y2)});
 }
-// 二进制字节一律 hex：JSON 字符串对任意字节不是逐字节的。
 void add_bytes_hex(JsonNode *object, const std::string &key, const std::string &bytes) {
     add_member(object, key, j_hex(bytes));
 }
-// 合法 UTF-8 就写逐字节文本，否则写 <key>_hex —— 两条路都必须逐字节，绝不出 U+FFFD。
 void add_text_or_hex(JsonNode *object, const std::string &key, const std::string &bytes) {
     if (utf8_is_valid(bytes)) {
         add_member(object, key, j_string(bytes));
@@ -314,7 +305,6 @@ bool document_is_finite(const ProjectDocument &doc, std::string *message) {
         if (!finite_or_fail(at + ".transform.rotation.w", model.transform.rotation.w, message)) return false;
         if (!motion_is_finite(model.motion, at + ".motion", message)) return false;
     }
-    // 场景级相机轨与模型动作同一套字段 ⇒ 借 Motion 走同一份有限性检查（一份实现两处调用）。
     Motion cameras;
     cameras.camera_keyframes = doc.scene_camera_keys;
     if (!motion_is_finite(cameras, "scene", message)) return false;
@@ -324,7 +314,6 @@ bool document_is_finite(const ProjectDocument &doc, std::string *message) {
     if (!finite_or_fail("viewport.camera_aspect", doc.viewport.camera_aspect, message)) return false;
     return true;
 }
-
 
 ObjReader child(const ObjReader &parent, const std::string &key, const JsonNode &value) {
     ObjReader out;
@@ -339,7 +328,6 @@ ObjReader at_path(const JsonNode &value, const std::string &path) {
     return out;
 }
 
-// known 必须把两种承载拼写与全部可选字段都列全：少列一个就会写出两个同名字段（JSON 直接不合法）。
 std::vector<ProjectUnknownMember> collect_unknown(const JsonNode &object,
                                                   const std::vector<std::string> &known) {
     std::vector<ProjectUnknownMember> out;
@@ -360,7 +348,6 @@ std::vector<ProjectUnknownMember> collect_unknown(const JsonNode &object,
     return out;
 }
 
-// motion 以下的层在 core 里没有放未知成员的地方 ⇒ 见到不认识的点名拒绝：宁可不打开，也不静默丢掉别人的编辑数据。
 bool refuse_unknown(const JsonNode &object, const std::vector<std::string> &known, const std::string &path,
                     std::string *message) {
     for (std::size_t i = 0; i < object.keys.size(); i++) {
@@ -382,7 +369,6 @@ bool refuse_unknown(const JsonNode &object, const std::vector<std::string> &know
     }
     return true;
 }
-
 
 JsonNode camera_key_to_json(const CameraKeyframe &key) {
     JsonNode node = j_object();
@@ -414,7 +400,6 @@ JsonNode motion_to_json(const Motion &motion) {
         add_bytes_hex(&node, "model_name_field_hex",
                       std::string(motion.raw_model_name_field.begin(), motion.raw_model_name_field.end()));
     }
-    // max_frame 不写：它是从键重算的派生量（VMD 里没有这个字段），写一份就是第二份真值。
     JsonNode bone_tracks = j_array();
     for (const BoneTrack &track : motion.bone_tracks) {
         JsonNode item = j_object();
@@ -483,7 +468,6 @@ JsonNode motion_to_json(const Motion &motion) {
     add_member(&node, "camera_keys", camera_keys_to_json(motion.camera_keyframes));
     return node;
 }
-
 
 const std::vector<std::string> &camera_key_keys() {
     static const std::vector<std::string> keys = {"frame", "look_at", "angle", "distance", "fov",
@@ -678,8 +662,7 @@ bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *ou
     return camera_keys_from_json(object, "camera_keys", &out->camera_keyframes, message);
 }
 
+}
 
-}  // namespace project_file_detail
-
-}  // namespace gui
-}  // namespace mmdm
+}
+}

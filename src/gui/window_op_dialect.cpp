@@ -1,7 +1,7 @@
 #include "gui/window_op_dialect.h"
 
-#include "session/app_session.h"   // app_actions() / panel_toggles()：trigger: 那一条按**稳定名**认动作
-#include "session/gizmo.h"         // gizmo_drag_grab_syntax_text（drag: / grab: 那两条的语法文字）
+#include "session/app_session.h"
+#include "session/gizmo.h"
 
 #include <cstdlib>
 #include <string>
@@ -11,9 +11,6 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-//   这一门方言自己那几个读法：一个非负数 / 一个有符号数 / 一个小数 / 按 ':' 切开的几段。它们与门
-//   本身住在一起 —— 会话库读不到这一门（它也不该读），所以这里的判定就是这一门唯一的判定。
-//   一条 op 里的那段文本在拒绝句里**原样点名**（两边各加一个引号）。
 std::string quote_text(const std::string& text) { return std::string("'") + text + "'"; }
 
 bool parse_float_text(const std::string& text, float* out) {
@@ -34,7 +31,6 @@ bool parse_double_text(const std::string& text, double* out) {
     return true;
 }
 
-//   帧号 / 骨下标：非负（越界由会话自己点名）。
 bool parse_int_text(const std::string& text, int* out) {
     if (text.empty()) return false;
     char* end = nullptr;
@@ -45,7 +41,6 @@ bool parse_int_text(const std::string& text, int* out) {
     return true;
 }
 
-//   滚轮的格数可以负（负 = 下滚 = 拉远），所以它与帧号 / 骨下标那个非负解析分开写。
 bool parse_signed_int_text(const std::string& text, int* out) {
     if (text.empty()) return false;
     char* end = nullptr;
@@ -71,12 +66,9 @@ std::vector<std::string> split_text(const std::string& text, char separator) {
     return parts;
 }
 
-}  // namespace
+}
 
 std::string window_op_grammar() {
-    //   drag: / grab: 那两条语法直接读手柄那一份（gizmo_drag_grab_syntax_text），不再写 "drag:..."
-    //   那个省略—— 它与真解析的那套语法会漂，而它却是用户在这一张面子里唯一能看到它的地方。
-    //   窗口这一族的**行为**（谁收 drag:/grab:、哪些动作属于鼠标那一路）一字未动。
     return "trigger:<action stable name> | open-model:<path> | open-motion:<path> | open-project:<path> | "
            "save-project:<path> | export-baked-vmd:<path> | frame:<n> | undo | redo | select:<bone index> | "
            "pick:<px>,<py> | outline:<line number> | pose:<component>:<value> | keypose[:<bone name>[:<frame>]] | " +
@@ -130,7 +122,7 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         else if (head == "open-project") op->kind = WindowOpKind::OpenProject;
         else if (head == "save-project") op->kind = WindowOpKind::SaveProject;
         else op->kind = WindowOpKind::ExportBakedVmd;
-        op->path = tail;   // 空 = 走对话框（$MMDM_FILE_DIALOG_ANSWERS / 真 QFileDialog）
+        op->path = tail;
         return true;
     }
     if (head == "frame") {
@@ -195,8 +187,6 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         return true;
     }
     if (head == "console") {
-        //   一段 Python 代码**原样**交给窗口里那个控制台（同一个执行器）。代码里可以带 ':'，
-        //   所以这里取的是第一个冒号之后的全部，不做二次拆分。
         if (tail.empty()) {
             return fail("console must be followed by a piece of Python: console:<code> (the code goes to that executor unchanged)");
         }
@@ -206,7 +196,7 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     }
     if (head == "keypose") {
         op->kind = WindowOpKind::KeyPose;
-        op->frame = -1;   // 默认 = 会话当前那一帧
+        op->frame = -1;
         op->name.clear();
         if (colon != std::string::npos && !tail.empty()) {
             const std::size_t second = tail.find(':');
@@ -280,8 +270,6 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         op->kind = WindowOpKind::AlignCamera;
         return true;
     }
-    //   关窗那条路：它真的发一个 Qt 关闭事件（用户按窗口那个 X 时走的就是同一条 closeEvent）——
-    //   探针由此能把"关窗"与"点菜单"两条入口分别驱动，读的是同一份流程读数。
     if (colon == std::string::npos && head == "close-window") {
         op->kind = WindowOpKind::CloseWindow;
         return true;
@@ -342,7 +330,7 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
                 return fail("view-mouse:move wants pixels: view-mouse:move:<x>,<y> (got " + quote_text(rest) + ")");
             }
             op->view_mouse.phase = ViewPointerPhase::Drag;
-            op->view_mouse.button = ViewPointerButton::Middle;   // 拖拽中的键由控件手里那一次按下决定
+            op->view_mouse.button = ViewPointerButton::Middle;
             op->view_mouse.x = px;
             op->view_mouse.y = py;
             op->kind = WindowOpKind::ViewMouse;
@@ -362,7 +350,6 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
             return true;
         }
         if (phase == "wheel") {
-            // 滚 0 格是空操作，会让 [NAV] 行看起来像推过了而相机没动 ⇒ 在这一层拒绝。
             const std::vector<std::string> parts = split_text(rest, ':');
             int steps = 0;
             if (parts.empty() || !parse_signed_int_text(parts.front(), &steps) || steps == 0) {
@@ -373,7 +360,6 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
             op->view_mouse.button = ViewPointerButton::Other;
             op->view_mouse.steps = steps;
             if (parts.size() > 1) {
-                // zoom 不看位置（推拉只改距离），不给就是 (0, 0) —— 照实印进 [NAV]。
                 if (parts.size() > 2) {
                     return fail("view-mouse:wheel:<notches>[:<x>,<y>] takes exactly two parts (got " + quote_text(rest) + ")");
                 }
@@ -404,5 +390,5 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     }
     return fail("only these prefixes are accepted");
 }
-}  // namespace gui
-}  // namespace mmdm
+}
+}

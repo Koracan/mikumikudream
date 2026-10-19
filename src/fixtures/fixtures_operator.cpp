@@ -41,7 +41,7 @@ std::string path_join(const std::string& dir, const std::string& name) {
 
 struct ManifestEntry {
     std::string logical_path;
-    std::string kind;  // pmx / vmd
+    std::string kind;
     std::string serves;
     std::string counts_json;
     std::string key_frames_json;
@@ -54,7 +54,7 @@ struct ManifestEntry {
 
 struct MalformedEntry {
     std::string file_name;
-    std::string expect;  // parse-error / semantic-problem
+    std::string expect;
     std::string observed;
 };
 
@@ -115,7 +115,6 @@ std::string escape_json(const std::string& s) {
     return out;
 }
 
-
 struct MalformedFixture {
     MalformedEntry entry;
     std::vector<std::uint8_t> bytes;
@@ -126,7 +125,7 @@ std::vector<MalformedFixture> make_malformed() {
 
     {
         const std::vector<Fixture> fixtures = make_fixtures();
-        const io::PmxFile& source = fixtures[3].pmx;  // single-leg-ik：6 根骨骼，截在中间
+        const io::PmxFile& source = fixtures[3].pmx;
         std::vector<std::uint8_t> bytes;
         io::PmxLayout layout;
         std::string err;
@@ -174,7 +173,7 @@ std::vector<MalformedFixture> make_malformed() {
         model.frames.push_back(frame);
         io::PmxRigidBody body;
         body.name = "壊れた剛体";
-        body.bone_index = 200;  // 越界：模型只有 2 根骨骼
+        body.bone_index = 200;
         body.shape = io::PmxShape::Sphere;
         body.size[0] = 0.1f;
         body.mass = 1.0f;
@@ -193,7 +192,7 @@ std::vector<MalformedFixture> make_malformed() {
 
     {
         const std::vector<Fixture> fixtures = make_fixtures();
-        const io::PmxFile& source = fixtures[6].pmx;  // pmx21-soft-body：软体段里的 material_index
+        const io::PmxFile& source = fixtures[6].pmx;
         std::vector<std::uint8_t> bytes;
         std::string err;
         if (io::write_pmx_bytes(source, bytes, &err, nullptr)) {
@@ -260,7 +259,6 @@ std::vector<MalformedFixture> make_malformed() {
     return out;
 }
 
-
 void verify_pmx_file(const std::string& real_path, const std::string& label, const io::PmxFile& spec,
                      const Counts& counts, OperatorResult* result) {
     std::vector<std::uint8_t> bytes;
@@ -326,12 +324,6 @@ void verify_vmd_file(const std::string& real_path, const std::string& label, con
                                                   " ik keys (field-by-field, real bezier curves)"));
 }
 
-
-
-// （sha256 被 manifest 与已入库的真值 provenance 钉着），重造会断掉「真值 ↔ 它消费的输入」这条链；
-// 而「相机段的**内容**是否也参与决定 MMD 的读取行为」至今**没有定论**（ikoff-goodcam 已取消），
-// 提交的字节按这里的值断言，不重造、不手工改字节。
-// （用例里不许再抄一份）。生成器侧对账：申报了 known_pollution 的条目必须在这里有锚、这里有的锚必须有
 struct FrozenAnchor {
     const char* logical_path;
     const char* sha256;
@@ -357,7 +349,6 @@ const FrozenAnchor* find_frozen_anchor(const std::string& logical_path) {
     return nullptr;
 }
 
-// 少一边都不写 manifest：锚没有条目 = 悬空的冻结值；条目没有锚 = 抓不到的漂移。
 bool frozen_anchors_match(const std::vector<ManifestEntry>& entries, std::string* error) {
     std::vector<std::string> declared;
     const auto add = [](std::vector<std::string>& list, const std::string& item) {
@@ -473,11 +464,11 @@ std::string readme_md(const std::vector<ManifestEntry>& entries, const std::vect
     return out;
 }
 
-}  // namespace
+}
 
 Operator make_generate_fixtures_operator() {
-    Operator op{"generate_fixtures", {kWayExecute, /*writes_edit_data=*/false,
-                                      /*answer_carries_data=*/false, OperatorVisibility::Visible}};
+    Operator op{"generate_fixtures", {kWayExecute, false,
+                                      false, OperatorVisibility::Visible}};
     op.summary = "write a set of small sample models and motions (plus a few deliberately broken files and a manifest)";
     op.params = {OperatorParam{"output-dir", true, "directory to write the samples into (created if it does not exist)", "", ParamType::Text}};
     op.execute = [](const Params& params) -> OperatorResult {
@@ -509,8 +500,6 @@ Operator make_generate_fixtures_operator() {
             for (const std::string& warning : warnings)
                 result.log.push_back(log_line(LogLevel::Warn, name + ": " + warning));
 
-            //   * 声明要测某段、却在它前面写了非空非必需段 ⇒ MMD 会读不到它
-            //     （于是「没被读到」伪装成「语义不同」）。
             const std::vector<VmdSegment> tracks = tracks_of(fixture.vmd);
             std::vector<std::string> violations;
             const std::string class_problem = vmd_class_problem(fixture.vmd_kind, fixture.vmd);
@@ -548,7 +537,6 @@ Operator make_generate_fixtures_operator() {
             std::string err;
             const std::string pmx_name = fixture.id + ".pmx";
             const std::string pmx_path = path_join(output_dir, pmx_name);
-            // 写出来的 VMD 必须与它有 PMX 时逐字节相同，否则「唯一差别是相机段 / IK 轨」就不成立。
             if (!fixture.has_pmx) {
                 record_vmd(fixture);
                 continue;
@@ -661,5 +649,5 @@ Operator make_generate_fixtures_operator() {
     return op;
 }
 
-}  // namespace fixtures
-}  // namespace mmdm
+}
+}
