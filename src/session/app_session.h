@@ -378,6 +378,8 @@ public:
     void request_export_cancel();
     void carry_session_log(AppOutcome &outcome);
     AppOutcome mouse_op(const GizmoOp& op, const std::string& action = std::string());
+    //   鼠标那条输入路：按下 / 拖动 / 滚轮是输入，不是能力，所以它留在公共面上；改相机与改面板
+    //   那两条是会话操作（声明表里 move_camera / toggle_panel 两行的实现），已经搬到私有那一侧。
     AppOutcome navigate_view(const ViewNavigationEvent& event, const std::string& action = std::string());
     AppOutcome note_refusal(const std::string& command, const std::string& action, const std::string& message);
     AppOutcome note_bone_pixel(int bone, const std::string& action = std::string());

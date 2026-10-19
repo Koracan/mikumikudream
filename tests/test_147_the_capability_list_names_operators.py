@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（一次 mmdm_gui.exe --api-json），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+# WINDOW-MODULE: 本模块起窗口进程（一次 mmdm_gui.exe --api-json），所以它在
+#   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。理由：清单里那几条只住在界面层
+#   的名字（set_language）只出现在链接了那一层的那个程序的算子表里 —— 那个 exe 的一张表只在它自己
+#   的进程里读得到。冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import json
 import os
 import subprocess
@@ -86,6 +89,10 @@ CAPABILITY_LIST = (
     Capability("edit.redo", "redo",
                "the Edit menu's redo row steps the session's undo stack forward one step: redo steps that"
                " same stack forward one step"),
+    # ---- 看的方式：编辑器相机的四条手势、面板与 dock 的显隐、界面语言（票 08）----
+    #   它们改的是"看的方式"，不进撤销栈、不进工程文件 —— 而它们仍然是改动：窗口里点得出来，
+    #   所以脚本也得叫得到。四条手势共享一条算子（move_camera），面板那几格共享一条（toggle_panel），
+    #   语言一条（set_language，它只住在有窗口的那一版里）。
     Capability("view.orbit_camera", "move_camera",
                "dragging with the middle button over the viewport turns the editor camera around its"
                " pivot: move_camera takes the orbit gesture and the pixel delta that drag produced"),
@@ -113,6 +120,7 @@ CAPABILITY_LIST = (
     Capability("ui.switch_language", "set_language",
                "clicking the language cell in the status bar puts the window into the other language and"
                " redraws its titles, menus and panels in place: set_language takes the language's code"),
+    # ---- View 菜单上那三行真的改会话的 ----
     Capability("view.export_preview", "set_preview",
                "the View menu's export-preview row puts the session in the export preview: set_preview"
                " takes the preview's name, and 'export' is that one"),
@@ -131,6 +139,9 @@ CAPABILITY_LIST = (
                " call names at least one of them"),
 )
 
+#: 清单不能少于这么多行。它守的是"清单被掏空了"（一整族被删掉），不是"少了某一行" —— 少一行由上面
+#: 那条逐条对账判（那一行还在，它的算子名照样得在出口里）。这一条只说这一份清单今天覆盖了"改动"
+#: 这一档的哪几族，删掉一族就会被它点名。
 MINIMUM_ROWS = 24
 
 

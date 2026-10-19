@@ -9,7 +9,10 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+#   剥注释那件事只有一处实现（test_82 那份界面层文本扫描器）：注释里提到一个名字，不等于那里
+#   真的调了它。判据自己用的不是产品事实，所以这里只借那一个函数。
 from test_82_i18n_catalog import strip_comments  # noqa: E402
+#   声明表里"这一行属于哪一类"那一列的唯一读法（test_124 的 parse_rows）：这一条不自己读那份源码。
 from test_124_session_actions_are_operators import parse_rows  # noqa: E402
 
 GESTURE = "gesture"
@@ -17,8 +20,11 @@ CONSTRUCTION = "construction"
 HOST_FACE = "host-face"
 BOOKKEEPING = "bookkeeping"
 
-# 白名单的期望值是手写的口径，不是被测实现报的；多一处少一处都红
+#: 界面层直调会话的调用点：(文件, 会话上那个名字) -> (几处, 归哪一类, 为什么它还在)。
+#: 期望值是这一票的口径（收口之后应当只剩手势与构造，外加票 06 会归类的那几族），不是被测实现
+#: 自己报的：所以它是手写的，两向对账（多一处 / 少一处都红）。
 WHITELIST = {
+    # ---- 手势：切割线唯一的具名例外（spec A）。产物（打键 / IK 接管）已经是算子。----
     ("src/gui/shell.cpp", "mouse_op"): (
         1, GESTURE,
         "视口里按下 / 拖动 / 抬起是**输入**，不是能力：它的产物（打键、IK 接管）本来就是算子",
@@ -47,6 +53,8 @@ WHITELIST = {
         1, CONSTRUCTION,
         "把宿主标记与 surface 交给会话（谁在问 / 有没有真窗口）：构造那一半",
     ),
+    # ---- 宿主面（票 06 给它们改名归类）：装配与账、播放那一拍。（看的方式那一族票 08 搬走了，
+    #      见下面那张 RETIRED 表 —— 它们现在是算子：move_camera / toggle_panel。）----
     ("src/gui/shell.cpp", "note_viewport_assembly"): (
         1, HOST_FACE,
         "装配那一条读数（'要上传的那批字节'的身份）：记账，不改会话",
@@ -63,6 +71,7 @@ WHITELIST = {
         1, HOST_FACE,
         "时间轴控件自己跑完的那几拍：这一笔只是记账（票 06 改记前端记录）",
     ),
+    # ---- 记账：拒绝构造与前端记录那一行（不走算子，也不会走）。----
     ("src/gui/shell.cpp", "note_refusal"): (
         5, BOOKKEEPING,
         "窗口自己那几条拒绝（没有时间轴控件 / 没有视口控件 / 大纲行不存在 / 没有控制台面板）："
@@ -82,6 +91,10 @@ WHITELIST = {
     ),
 }
 
+#: 退役的名字（票 08）：这几处从前是界面层直调会话的调用点，如今它们由算子做 —— 于是"它们不许
+#: 回来"也要有可判的形式：名字留在名字面里，任何一处再直调它们都会被这条判据点名（消息里点的是
+#: 接手的那条算子）。为什么留在名字面而不是从这张表里删掉：删掉之后同一处直调就不在射程里了 ——
+#: 一条"没人看着"的纪律等于没有。（文件, 会话上那个名字）-> (接手的算子, 那一处现在做什么)。
 RETIRED = {
     ("src/gui/shell.cpp", "orbit_view"): (
         "move_camera", "编辑器相机的轨道旋转（窗口探针那条 op 串的 orbit:）"),
@@ -97,6 +110,10 @@ RETIRED = {
         "toggle_panel", "面板显隐那三行（视口 / 时间轴 / 面板；它们现在是落在 toggle_panel 上的菜单项）"),
 }
 
+#: 会话对象在界面层里的两个自称（session_ 是 MainWindow 手里那一份，session 是参数里那一份），
+#: 外加 window.session() 这种链式写法。只认这几个名字：别的接收者（TimelinePanel 的
+#: panel->set_frame、OperatorResult 的 out.refuse、MainWindow 自己的 window.viewport_ledger()）
+#: 不是会话对象，它们不在这一条的射程里。
 SESSION_RECEIVER = r"(?:\bsession_?\b|\bsession\(\))"
 CALL = re.compile(SESSION_RECEIVER + r"\s*(?:\.|->)\s*(?P<name>[a-z_][a-z0-9_]*)\s*\(")
 
@@ -125,6 +142,7 @@ def session_action_names(rows=None):
 
 
 def candidate_names(whitelist=None, retired=None):
+    """这条判据的**名字面**：会话动作 ∪ 白名单自己点名的那些名字 ∪ 退役的那些名字。"""
     whitelist = WHITELIST if whitelist is None else whitelist
     retired = RETIRED if retired is None else retired
     return (session_action_names() | {name for (_rel, name) in whitelist}
@@ -191,6 +209,7 @@ def category_census(observed, whitelist=None):
         category = entry[1] if entry is not None else "NOT-WHITELISTED"
         census[category] = census.get(category, 0) + len(hits)
     return census
+
 
 
 DIALECT_SIGNS = (

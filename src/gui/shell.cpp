@@ -99,6 +99,7 @@ std::string parameter_number_text(double value) {
     return std::string(buffer, written.ptr);
 }
 
+//   只写这一条手势要的那几个参数：多写一个会被算子按名拒绝。
 mmdm::Params move_camera_params(EditorCameraGesture gesture, float dx, float dy, int steps) {
     mmdm::Params params;
     params["gesture"] = editor_camera_gesture_name(gesture);
@@ -108,6 +109,7 @@ mmdm::Params move_camera_params(EditorCameraGesture gesture, float dx, float dy,
     if (wanted.steps) params["steps"] = std::to_string(steps);
     return params;
 }
+
 
 QString language_status_text() {
     QString label = i18n::tr("status.language");

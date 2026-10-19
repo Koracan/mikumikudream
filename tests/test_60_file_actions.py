@@ -48,6 +48,7 @@ ACTIONS = {
     "mmdm_action_view_panels": ("mmdm_menu_view", "toggle_panel", 0),
     "mmdm_action_view_physics": ("mmdm_menu_view", "toggle_physics", 0),
     "mmdm_action_view_align_camera": ("mmdm_menu_view", "move_camera", 0),
+    #   票 02 加的两条预览格子动作 + 票 05 加的重置物理（票 02 漏更了这一份账，票 05 顺手改齐）。
     "mmdm_action_view_preview_export": ("mmdm_menu_view", "set_preview", 0),
     "mmdm_action_view_preview_real_time": ("mmdm_menu_view", "set_preview", 0),
     "mmdm_action_view_reset_physics": ("mmdm_menu_view", "reset_physics", 0),

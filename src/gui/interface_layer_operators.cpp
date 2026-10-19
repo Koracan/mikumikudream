@@ -3,9 +3,10 @@
 #include "gui/interface_layer_operators.h"
 #include "gui/i18n.h"
 
-#include "gui/screenshot.h"
-#include "gui/session_executor.h"
-#include "gui/shell.h"
+#include "gui/i18n.h"          // 语言目录与 set_language：换语言只有那一份实现
+#include "gui/screenshot.h"    // capture_screenshot：抓取只有那一份实现
+#include "gui/session_executor.h"   // WindowSessionAccess：交互上下文里那一格宿主标记就是它
+#include "gui/shell.h"             // MainWindow：那个窗口（show_the_session_now / 几何 / 控件的像素）
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>
@@ -97,6 +98,8 @@ std::string the_language_is_not_one_this_window_has(const std::string& label,
            "); nothing was done - the window keeps the language it is in";
 }
 
+//   抓窗口要一个路径，换语言要一个这一版有的语言码。算子自己那条上下文规则与它的实现问的是同一段。
+//   换语言不要真窗口：语言目录住在这个程序里，不在那扇窗口里，所以离屏的那一次窗口探针照样换得动它。
 bool needs_the_window(const std::string& name) { return name != kSetLanguageOperatorName; }
 
 std::string the_windows_own_refusal(const InteractionContext* ctx, const std::string& name,
@@ -110,7 +113,7 @@ std::string the_windows_own_refusal(const InteractionContext* ctx, const std::st
         }
         return {};
     }
-    if (ctx == nullptr) return std::string();
+    if (ctx == nullptr) return std::string();   // 框架那一位已经点过名了
     if (the_window_of(*ctx) == nullptr) return missing_context_reason(kNeedsWindow, name);
     if (name == kTheScreenshotOperatorName && param_text(params, "path").empty()) {
         return the_screenshot_needs_a_path(name);

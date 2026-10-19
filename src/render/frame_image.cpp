@@ -62,7 +62,6 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
         view.vertices = instance.vertices.data();
         view.index_count = instance.indices.size();
         view.indices = instance.indices.data();
-        view.model_matrix = instance.model_matrix.m;
         frame.instances.push_back(view);
     }
 

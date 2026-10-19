@@ -200,8 +200,3 @@ def patch_pairs(pairs, victim, anchor, replacement):
         out.append((rel, text.replace(anchor, replacement, 1)))
     return out
 
-
-
-def real_asset_scene():
-    import test_76_physics_hang as t76  # noqa: PLC0415（这个模块自己会补 tools/ 到 sys.path）
-    return t76.require_scene(anchor=ROOT)

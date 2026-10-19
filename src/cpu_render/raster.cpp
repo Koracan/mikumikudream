@@ -29,12 +29,6 @@ Vec4 transform4(const Mat4 &m, float x, float y, float z) {
     return out;
 }
 
-Vec3 turn(const Mat4 &m, float x, float y, float z) {
-    return vec3(cell(m, 0, 0) * x + cell(m, 0, 1) * y + cell(m, 0, 2) * z,
-                cell(m, 1, 0) * x + cell(m, 1, 1) * y + cell(m, 1, 2) * z,
-                cell(m, 2, 0) * x + cell(m, 2, 1) * y + cell(m, 2, 2) * z);
-}
-
 // 与窗口那一份着色器同一盏灯、同一对系数：这一版没有光照系统，两处必须一起动。
 constexpr float kAmbient = 0.28f;
 constexpr float kDiffuse = 0.85f;
@@ -321,13 +315,8 @@ RenderImage raster_the_frame(const RenderRequest &request) {
     }
     Canvas canvas(request.width, request.height);
 
-    const Mat4 identity;
     for (const RenderInstanceView &instance : request.instances) {
         if (instance.vertices == nullptr || instance.indices == nullptr) continue;
-        Mat4 model = identity;
-        if (instance.model_matrix != nullptr) {
-            for (int cell_at = 0; cell_at < 16; cell_at++) model.m[cell_at] = instance.model_matrix[cell_at];
-        }
         for (std::size_t at = 0; at + 2 < instance.index_count; at += 3) {
             ScreenVertex corners[3];
             bool on_screen = true;
@@ -339,12 +328,12 @@ RenderImage raster_the_frame(const RenderRequest &request) {
                 }
                 const float *vertex =
                     instance.vertices + static_cast<std::size_t>(index) * kViewportVertexFloats;
-                const Vec4 world = transform4(model, vertex[0], vertex[1], vertex[2]);
-                const Vec3 normal = normalize(turn(model, vertex[3], vertex[4], vertex[5]));
+                // 顶点与法线已经是场景世界坐标，这里一格变换都不做。
+                const Vec3 world = vec3(vertex[0], vertex[1], vertex[2]);
+                const Vec3 normal = normalize(vec3(vertex[3], vertex[4], vertex[5]));
                 const Vec3 colour = vec3(vertex[6], vertex[7], vertex[8]);
                 on_screen = to_screen(request.view, request.projection, request.width, request.height,
-                                      vec3(world.x, world.y, world.z), normal, colour,
-                                      corners[corner]);
+                                      world, normal, colour, corners[corner]);
             }
             if (!on_screen) continue;
             draw_triangle(canvas, corners[0], corners[1], corners[2]);

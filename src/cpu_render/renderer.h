@@ -12,13 +12,12 @@
 namespace mmdm {
 namespace cpu_render {
 
-// 借来的指针，调用期间有效。model_matrix 是行主序的十六个 float。
+// 借来的指针，调用期间有效。顶点已经是场景世界坐标（装配那一步把实例变换做过了）。
 struct RenderInstanceView {
     const float *vertices = nullptr;
     std::size_t vertex_count = 0;
     const std::uint32_t *indices = nullptr;
     std::size_t index_count = 0;
-    const float *model_matrix = nullptr;
 };
 
 struct RenderRequest {

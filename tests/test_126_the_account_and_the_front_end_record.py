@@ -49,6 +49,8 @@ def read(path):
         return handle.read()
 
 
+
+
 def rows_with_the_reader(rows):
     return [row["name"] for row in rows if row["kind"] == "Count" and row["face"]]
 
@@ -85,6 +87,8 @@ def trigger_column_problems(rows, expected):
     return problems
 
 
+#: 前端那几个自称（"谁在问"那一格）与旧那一族的前缀：账行说的是会话上发生了什么，不是哪条
+#: 前端在问 —— "谁在问"只有一个家（会话状态那份文档的 surface 那一格），账行正文里没有它。
 FRONT_LABELS = ("app-session", "console", "window_probe", "script_entry", "control_port")
 
 
@@ -390,6 +394,13 @@ def session_methods(texts=None):
 
 
 def view_state_naming_problems(methods, decl_names, operators=()):
+    """看的方式那一族：三条事实，两向对账。
+
+    * 那两条动作的**实现**就在会话对象上，而且它们是**声明表的行**（票 08 起：看的方式有算子名，
+      于是它们与别的动作同形；是不是会话语义的动作由那一行说，不由名字说）；
+    * 鼠标那条**输入路**也在会话对象上，而它**不是**声明表的行（按下 / 拖动 / 滚轮是输入，不是能力）；
+    * 名字带 view 的方法只有那四个相机分支与那条输入路（多一个就点名：这一族靠名字分得开）。
+    """
     problems = []
     if not methods:
         return ["not one AppSession method was read out of src/session: this criterion judges nothing"
@@ -589,6 +600,7 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
                          "the control group")
         self.assertEqual(bookkeeping_naming_problems(self.methods, self.decl_names, self.operators), [],
                          "the control group")
+        #   反证一：相机那一条动作改个名字（move_camera -> move_the_camera）⇒ 红并点名原来那一个。
         renamed = (set(self.methods) - {"move_camera"}) | {"move_the_camera"}
         problems = view_state_naming_problems(renamed, self.decl_names, self.operators)
         self.assertTrue(problems, "a view-state action that left the session object went green")
@@ -603,19 +615,23 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
         problems = view_state_naming_problems(self.methods, self.decl_names - {"toggle_panel"}, self.operators)
         self.assertTrue(problems, "a way of looking that is not a session action went green")
         self.assertIn("toggle_panel", "\n".join(problems), "\n".join(problems))
+        #   反证五：记账那一条改回不带 note_ 的名字（note_viewport_assembly -> assemble_viewport_command）。
         renamed = (set(self.methods) - {"note_viewport_assembly"}) | {"assemble_viewport_command"}
         problems = bookkeeping_naming_problems(renamed, self.decl_names, self.operators)
         self.assertTrue(problems, "a bookkeeping method whose name lost note_ went green")
         self.assertIn("note_viewport_assembly", "\n".join(problems), "\n".join(problems))
+        #   反证六：记账那一条长进声明表（当作一条会话操作）⇒ 红并点名那张表。
         problems = bookkeeping_naming_problems(self.methods, self.decl_names | {"note_playback"}, self.operators)
         self.assertTrue(problems, "a bookkeeping name that became a row of the declaration table went green")
         self.assertIn("session declaration table", "\n".join(problems), "\n".join(problems))
+        #   反证五：记账那一条长出算子面（脚本叫得到它）⇒ 红并点名那条算子。
         problems = bookkeeping_naming_problems(self.methods, self.decl_names, self.operators | {"note_console"})
         self.assertTrue(problems, "a bookkeeping name that grew an operator face went green")
         self.assertIn("note_console", "\n".join(problems), "\n".join(problems))
         self.assertIn("operator", "\n".join(problems), "\n".join(problems))
 
     def test_an_empty_name_set_is_red(self):
+        #   空集 = 那时这一条什么都没判（不是"没问题"）。
         self.assertTrue(view_state_naming_problems(set(), self.decl_names, self.operators))
         self.assertTrue(bookkeeping_naming_problems(set(), self.decl_names, self.operators))
         self.assertTrue(view_state_naming_problems(self.methods, set(), self.operators))

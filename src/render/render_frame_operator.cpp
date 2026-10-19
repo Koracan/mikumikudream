@@ -117,6 +117,8 @@ Operator make_render_frame_operator() {
         gui::ViewportSceneRequest scene_request;
         scene_request.model_path = param_text(params, "model");
         scene_request.motion_path = param_text(params, "motion");
+        // 装配的缺省摆放（第二个实例沿 x +12）：留空会让两个实例叠在同一处。
+        scene_request.instances_spec = gui::kDefaultInstancesSpec;
         for (const char *const name : {"start", "frame"}) {
             int frame = 0;
             if (const std::string why = param_integer(params, "render_frame", name, &frame);

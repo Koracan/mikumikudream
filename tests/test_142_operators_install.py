@@ -17,6 +17,10 @@ UNIT = os.path.join(BUILD, "operators_install_test.exe")
 UNIT_HINT = ("build first (or set MMDM_BUILD): the target is operators_install_test,"
              " declared in src/registration/CMakeLists.txt")
 
+#: 这一份交付的注册表（11 / 52 / 51）：模块表十一行、声明 52 条、装成 51 条算子（一个名字两条路
+#: 那一条由两份声明给）。加一条算子要连这三行一起看 —— 这个数是这一票交付的注册表本身，不是从别处
+#: 抄的期望值。界面层那一条在这个器械里交的是空表（它链的是没有界面层的那个前端），所以它那 0 条
+#: 同样是一个读数：那一份清单在这张表里，只是这一版没有东西可交。
 MODULE_COUNT = 11
 DECLARATION_COUNT = 52
 OPERATOR_COUNT = 51
@@ -216,6 +220,7 @@ class TheWaysAreTheFunctionPointersTest(unittest.TestCase):
 
 
 class TheModuleTableTest(unittest.TestCase):
+    """模块表：十一行、声明 52 条、装成 51 条算子。"""
 
     @classmethod
     def setUpClass(cls):
@@ -225,6 +230,8 @@ class TheModuleTableTest(unittest.TestCase):
         cls.operators = rows(cls.text, OPERATOR_TAG)
 
     def test_the_table_is_the_ten_modules(self):
+        #   其中一行不是模块：界面层交进来的那份算子清单（"哪一份进来"由链接决定，见
+        #   operators/interface_layer_operators.h）。它照样占一行 —— 装一次就把它一起装上。
         self.assertEqual(len(self.modules), MODULE_COUNT,
                          "the module table has %d rows and the registry is grown from %d lists"
                          % (len(self.modules), MODULE_COUNT))

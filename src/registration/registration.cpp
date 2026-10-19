@@ -235,6 +235,8 @@ void compose_the_preflight(Operator& op) {
     }
 }
 
+//   渲染器那张表也在这里装一次（同一个装法，同一个地方）：两份清单读进来，一个名字只装一格 ——
+//   重名与没有渲染函数的格子都进问题清单，而不是让一个画不出东西的名字留在表里。
 void install_the_renderers_once(std::vector<std::string>& problems) {
     for (const RendererModule& module : renderer_modules()) {
         for (const cpu_render::Renderer& renderer : module.renderers()) {
@@ -253,6 +255,7 @@ void install_the_renderers_once(std::vector<std::string>& problems) {
         }
     }
 }
+
 std::vector<std::string> install_the_lists_once() {
     std::vector<std::pair<std::string, std::vector<Operator>>> named;
     for (const OperatorModule& module : operator_modules()) {

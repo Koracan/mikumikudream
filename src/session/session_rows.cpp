@@ -5,6 +5,7 @@
 #include "operators/registry.h"
 #include "session/editor_camera.h"
 #include "session/app_session.h"
+#include "session/editor_camera.h"
 #include "session/session_action_door_internal.h"
 #include "session/session_state_json.h"
 

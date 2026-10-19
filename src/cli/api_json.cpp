@@ -16,6 +16,11 @@
 namespace mmdm {
 namespace {
 
+//   /8 → /9：算子面多了三个名字（move_camera / toggle_panel / set_language）。加法本身不算换号的理由
+//   （前面那几条补记都这么写），而这一版还有第二件事：三个名字里有一个只住在界面层那一半（set_language
+//   是一个没有窗口的前端根本没有的算子），于是同一个号底下的算子表在"有窗口的那一版"与"没有窗口的
+//   那一版"相差三行 —— 读 /8 的人从一个前端的出口读到的名字集合，到了这一版要按"这一版有没有界面层"
+//   再读一次。名字是兼容性承诺，所以算子面多出来的名字按约定带版本。
 const char kApiJsonSchema[] = "mmdm.api/9";
 
 std::string quoted(const std::string& value) { return json::quote(value); }

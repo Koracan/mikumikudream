@@ -292,6 +292,7 @@ const std::vector<AppAction> &app_actions() {
         {"mmdm_action_keypose", "mmdm_menu_edit", "打关键帧", AppActionLanding::Operator, "keypose",
          0, false, "Edit：打关键帧（把这一帧看见的姿态写成键）",
          {{"bone", AppArgFrom::Literal, "None"}, {"frame", AppArgFrom::Frame, ""}}},
+        //   菜单项只是把一个面板名字写成参数，跑的还是那条算子。
         {"mmdm_action_view_viewport", "mmdm_menu_view", "视口", AppActionLanding::Operator,
          "toggle_panel", 0, false, "View：视口的显隐",
          {{"panel", AppArgFrom::Literal, "viewport"}}},
@@ -307,6 +308,7 @@ const std::vector<AppAction> &app_actions() {
          "真的推进物理）；关 = none（纯 FK/IK）。当前状态见状态栏那一行的 profile= / physics= 两格，"
          "以及 Help → 关于。",
          {}},
+        //   视角归窗口：会话状态那一份里没有相机这一格；菜单这一行点的是那条算子的 align 手势。
         {"mmdm_action_view_align_camera", "mmdm_menu_view", "对齐会话相机", AppActionLanding::Operator,
          "move_camera", 0, false,
          "View：把视口的相机对齐到**会话相机**（动作里的相机轨 / 默认相机）—— 用鼠标转过/推过视图"
