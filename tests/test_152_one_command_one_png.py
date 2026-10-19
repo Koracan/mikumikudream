@@ -17,7 +17,6 @@
 不判措辞，不与存盘基线比像素，也不判 gpu 那一侧（这一版的二进制里没有它）。
 """
 import collections
-import hashlib
 import json
 import os
 import re
@@ -27,6 +26,9 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import hashing  # noqa: E402
+
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
@@ -108,8 +110,7 @@ def fresh_dir(name):
 
 
 def sha256_of(path):
-    with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+    return hashing.sha256_file(path)
 
 
 def render(name, model, motion, frame=FRAME):

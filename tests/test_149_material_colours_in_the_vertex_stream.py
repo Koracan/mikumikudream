@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-import hashlib
 import json
 import os
 import re
@@ -11,6 +10,9 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import hashing  # noqa: E402
+
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
@@ -272,7 +274,7 @@ class MaterialColoursInTheVertexStreamTest(unittest.TestCase):
                     self.assertEqual(len(vertex), VERTEX_FLOATS,
                                      "%s: a vertex has %d cells: %r" % (name, len(vertex), vertex))
                 self.assertEqual(instance["vertex_bytes_sha256"],
-                                 hashlib.sha256(vertex_bytes(instance["vertices"])).hexdigest(),
+                                 hashing.sha256_bytes(vertex_bytes(instance["vertices"])),
                                  "%s: the per-instance vertex digest is not the sha256 of the bytes it "
                                  "dumped (instance %d)" % (name, instance["index"]))
             every_vertex = [vertex for instance in data["instances"] for vertex in instance["vertices"]]
@@ -280,7 +282,7 @@ class MaterialColoursInTheVertexStreamTest(unittest.TestCase):
                              "%s: the reported vertex byte count is not %d per vertex over %d vertices"
                              % (name, VERTEX_STRIDE, len(every_vertex)))
             self.assertEqual(data["vertex_bytes_sha256"],
-                             hashlib.sha256(vertex_bytes(every_vertex)).hexdigest(),
+                             hashing.sha256_bytes(vertex_bytes(every_vertex)),
                              "%s: the batch's vertex digest is not the sha256 of the vertex bytes it "
                              "dumped" % name)
 
