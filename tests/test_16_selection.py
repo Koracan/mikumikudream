@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import hashlib
 import json
 import math
@@ -19,8 +18,6 @@ if HERE not in sys.path:
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
 from not_judged import NotJudged  # noqa: E402
-#   读一页帮助**先问它成形了没有**（唯一实现住在 tests/api_json_support.py）：短了一截的读数在那一步
-#   具名抛出（这一格记「这一次判不了」），于是下面那些「帮助里少了某一串字节」说到的只可能是产品。
 from api_json_support import entry_page_text, operator_page_text  # noqa: E402
 
 import tmp_root
@@ -100,16 +97,12 @@ def run_cli(*argv, **kwargs):
 
 def gizmo_dump(name, ops, extra=(), env=None, viewport="1280x800"):
     path = os.path.join(TMP, name)
-    #   这一跑**自己**那份答案的落点：跑之前那个名字上什么都不许有 —— 于是"跑完之后它在"这件事
-    #   只能由这一跑写下来。上一趟留下的同名报告不许被当成这一次的答案（同一个理由：报告是判据
-    #   读的那一份事实，它得能说清自己是谁写的）。
     if os.path.exists(path):
         os.remove(path)
     argv = ["gizmo_dump", "--output", path, "--model", MODEL, "--viewport-size", viewport]
     for op in ops:
         argv += ["--op", op]
     argv += list(extra)
-    #   票 05：手柄那条读数是 mmdm.exe 的算子面（换的是启动器，不是判据）。
     proc = run_cli(*argv, env=env)
     data = None
     if os.path.isfile(path):
@@ -119,7 +112,6 @@ def gizmo_dump(name, ops, extra=(), env=None, viewport="1280x800"):
 
 
 def reasons_of(data):
-    """报告里**产品自己写下的理由**：顶层与每条 op 的 error / violation（去重、保序）。"""
     out = []
     for cell in ("error", "violation"):
         text = (data.get(cell) or "").strip()
@@ -134,19 +126,7 @@ def reasons_of(data):
 
 
 def the_answer(proc, data, what):
-    """这一次调用**产品自报的答案**：(退出码, 报告里的理由)。
-
-    为什么读报告而不是 stdout + stderr（票 01）：产品把"这一跑判成了什么、为什么"写进它自己点名的
-    那份报告（--output），stdout 只是同一件事的另一份抄写；而抄写是这一跑唯一会**整段没到**的那条
-    通道。一份没送到的抄写与"产品什么都没说"在管子这一头逐格相同：子进程被收掉（内核给 1）与一次
-    判定否（产品给 1）都是 rc=1、两路零字节（实测：0.06 s 时收掉同一颗 exe、同一条请求，得到
-    rc=1、stdout 0 字符、stderr 0 字符、0.072 s）。把"没读到"当成"产品否了"就是那次负载红的来源。
-
-    报告写在印答案之前，所以三格分得开：
-      * 报告在        ⇒ 这一跑真的答了：理由从报告里读，退出码照旧是产品给的那个；
-      * 报告不在、两路都空 ⇒ **这一趟没有答案**（NotJudged：既不是绿，也不是产品红）；
-      * 报告不在、可是产品说了话 ⇒ 它的话没落地（答案不自洽）—— 那是产品红。
-    """
+    """答案读产品 --output 那份报告：stdout 只是抄写，而抄写可能整段没到，收掉进程与一次判定否在这头都是 rc=1 加两路零字节"""
     if data is not None:
         return proc.returncode, reasons_of(data)
     if proc.stdout or proc.stderr:
@@ -326,7 +306,6 @@ class PickTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.proc, cls.dump = gizmo_dump("pick.json", ["pick:%d,%d" % p for p in PICK_PIXELS])
         vp_path = os.path.join(TMP, "viewport.json")
-        #   视口那一批字节的读数走命令行那个程序的算子面（票 06 起；它不链 Qt，不占窗口冷启）。
         cls.vp_proc = run_cli("viewport_dump", "--output", vp_path, "--model", MODEL,
                               "--viewport-size", "1280x800", "--frame", "0")
         with open(vp_path, encoding="utf-8") as handle:
@@ -773,36 +752,23 @@ class WriteBackSeamTest(unittest.TestCase):
         self.assertFalse(dump["edit_unchanged"], "the bypassing run did not even change the edit data (did the injection not take?)")
 
 
-#   这一族的三个形态：数据路径那条**读数**是命令行那个程序的内部算子（算子面），另外两条是窗口这个
-#   程序的入口。下面的臂按名字点它们，启动器由 OPERATOR 决定（哪个名字走命令行那个程序）。
 GIZMO_ENTRIES = ("gizmo_dump", "gizmo_probe", "gizmo_window")
-OPERATOR = "gizmo_dump"   # 这三个名字里唯一一个是算子的那一个（其余两条是入口）
-#   两个面各自那句话怎么说"这一条可以给多次"：这一条判的是那句话**在不在**（"它真的能重复"由下面
-#   那条按行为判的臂钉着），不是哪一种写法。
+OPERATOR = "gizmo_dump"
 REPEAT_SAID = re.compile(r"repeat this parameter|give this parameter again")
-#   这一族认的那些操作器。每一对都是「喂一条 -> 真的过了解析期 / 被点名拒绝」，
-#   不是读帮助里那句话。
 GIZMO_OPS = ("pick:640,300", "select:3", "hit:translate:640,300",
              "drag:translate_x:world:axis:0:600,150:700,150",
              "grab:rotate:world:axis:0:723,489:723,589", "scrub:0",
              "keypose:\u652d\u70b9:0", "setkey:\u652d\u70b9:0:0,0,0:0,0,0,1", "delkey:\u652d\u70b9:0",
              "undo", "redo")
-#   探针与真窗口不接的那几个（会话级、没有鼠标那一路）。给它们一条必须是点名拒绝。
 MOUSE_ONLY_ENTRIES = ("gizmo_probe", "gizmo_window")
 DATA_PATH_OPS = ("scrub:0", "setkey:\u652d\u70b9:0:0,0,0:0,0,0,1", "delkey:\u652d\u70b9:0",
                  "keypose:\u652d\u70b9:0", "undo", "redo")
-#   故意不存在的模型：把「解析器认下了」与「会话开不起来」这两条臂分开。
 NO_SUCH_MODEL = "no-such-model.pmx"
 SYNTAX_MARK = "(syntax: "
 SYNTAX_TAIL = "); nothing was done"
 
 
 def entry_help(name):
-    """那个形态自己的参数表：算子面走命令行那个程序，入口走窗口那个程序（两段帮助都是真跑出来的）。
-
-    读数交给判据之前先问**这一页自己**成形了没有：短了一截的读数在这一步具名抛出一条
-    NotJudged，于是本模块那些「帮助里少了某一串字节」说到的只可能是产品。
-    """
     proc = run_cli("--help", name) if name == OPERATOR else run_gui("--help", name)
     if name == OPERATOR:
         return proc, operator_page_text(proc, name)
@@ -810,7 +776,6 @@ def entry_help(name):
 
 
 def op_grammar_row(help_text):
-    """--op 那一行的帮助句（声明表渲染的那一份，不是第二份手抄）。"""
     for line in help_text.split("\n"):
         if line.startswith("  --op "):
             return line
@@ -818,8 +783,6 @@ def op_grammar_row(help_text):
 
 
 def syntax_bytes():
-    """手柄操作器语法的**唯一一份**文本，就取命令自己打出来的那一串字节：
-    认不出一条 op 时的点名里印的那一段。判据从输出里读它，而不是从源码里抄它。"""
     proc = run_cli("gizmo_dump", "--output", os.path.join(TMP, "grammar.json"),
                    "--model", NO_SUCH_MODEL, "--op", "no-such-op:1")
     if proc.returncode != 2:
@@ -831,12 +794,10 @@ def syntax_bytes():
 
 
 def op_token(op):
-    """一个操作器在语法文本里出现的样子：带参的那种是 name:，undo/redo 那样的是裸名字。"""
     return op if ":" not in op else op.split(":")[0] + ":"
 
 
 def set_problems(wanted, got, what):
-    """双向：多出来的与少掉的都点名（判集合，不判顺序也不判措辞）。"""
     problems = []
     if sorted(set(wanted) - set(got)):
         problems.append("%s: should be there and is not: %s" % (what, sorted(set(wanted) - set(got))))
@@ -846,7 +807,6 @@ def set_problems(wanted, got, what):
 
 
 class GizmoEntryHelpTest(unittest.TestCase):
-    """三个入口各自的参数表 + 操作器语法：集合与字节都判。"""
 
     def test_each_entry_renders_its_own_parameter_table_and_the_op_grammar(self):
         for name in GIZMO_ENTRIES:
@@ -863,8 +823,6 @@ class GizmoEntryHelpTest(unittest.TestCase):
                     self.assertIn(needle, text, "the operator grammar of %s is missing %r: %s" % (name, needle, blob))
 
     def test_op_is_the_repeatable_one_and_the_others_are_not(self):
-        #   判**行为**，不判帮助里有没有某个标记：给两次 --op 被收下（按顺序跑一串），
-        #   给两次别的参数按"一个入口一个参数各一次"点名拒绝。
         for name in GIZMO_ENTRIES:
             with self.subTest(entry=name):
                 run = run_cli if name == OPERATOR else run_gui
@@ -873,8 +831,6 @@ class GizmoEntryHelpTest(unittest.TestCase):
                     argv = [OPERATOR, "--output", os.path.join(TMP, "twice.json")] + argv[1:]
                 twice_op = run(*argv)
                 blob = text_of(twice_op)
-                #   两个面各自那句话：入口说「got --op twice」，命令行那个程序说「duplicate parameter --op」。
-                #   判的是"第二次 --op 没有被拒"，不是哪一种写法。
                 self.assertNotIn("got --op twice", blob,
                                  "%s does not take a second op (it is the one repeatable parameter): %s" % (name, blob))
                 self.assertNotIn("duplicate parameter --op", blob,
@@ -886,8 +842,6 @@ class GizmoEntryHelpTest(unittest.TestCase):
                               "giving a non-repeatable parameter twice must be named as refused: %s" % blob)
 
     def test_the_syntax_bytes_come_from_one_definition(self):
-        #   手柄操作器语法的唯一一份文本 = 命令自己打出来的那一串字节（syntax_bytes()）。
-        #   三个入口的参数表里 --op 那一行都必须含着那同一串字节，不是三份看起来一样的手抄。
         syntax = syntax_bytes()
         self.assertTrue(syntax.startswith("pick:") and "undo redo" in syntax,
                         "the stretch of grammar read out of the command output does not look like grammar: %r" % syntax[:200])
@@ -895,14 +849,11 @@ class GizmoEntryHelpTest(unittest.TestCase):
             with self.subTest(entry=name):
                 _proc, text = entry_help(name)
                 row = op_grammar_row(text)
-                #   逐字相同 = **末尾就是那同一串字节**（声明把入口自己那句放在语法前面，
-                #   于是语法只能是尾巴）："含有"判不出"多打了一个字节"那种漂移。
                 self.assertTrue(row.endswith(syntax),
                                 "the --op line of %r does not end with the grammar bytes the command prints: %r"
                                 % (name, row[-160:]))
 
     def test_a_second_hand_written_copy_of_the_syntax_is_red(self):
-        #   反证：把帮助里那一段换成差一个字节的另一份手抄，同一个字节判定必须红。
         syntax = syntax_bytes()
         _proc, text = entry_help("gizmo_dump")
         row = op_grammar_row(text)
@@ -914,15 +865,10 @@ class GizmoEntryHelpTest(unittest.TestCase):
                          "the tail of the help and the one the command surface prints are no longer verbatim identical, yet the same criterion is still green => it spins on nothing")
 
     def test_the_declared_operator_set_is_exactly_what_the_parser_accepts(self):
-        #   集合双向：语法文本里点名的每一个操作器，真喂进去都被认下；再加两个谁都不认的名字，
-        #   它们必须被点名拒绝（于是「帮助里多写了一个」与「帮助里漏写了一个」都会红）。
         syntax = syntax_bytes()
         listed = [op for op in GIZMO_OPS if op_token(op) in syntax]
         problems = set_problems(sorted(GIZMO_OPS), sorted(listed), "the operators the syntax text names")
         self.assertEqual(problems, [], "%s" % problems)
-        #   对照用的模型故意不存在：于是「被解析器认下」的那一臂一定死在开不了会话上（rc=1、
-        #   点名那个模型），而「被解析器拒了」的那一臂死在解析期（rc=2、nothing was done）。
-        #   两臂的差别因此是解析器给的，不是模型给的。
         for op in GIZMO_OPS:
             with self.subTest(op=op):
                 parsed = run_cli("gizmo_dump", "--output", os.path.join(TMP, "op.json"),
@@ -943,7 +889,6 @@ class GizmoEntryHelpTest(unittest.TestCase):
                 self.assertIn("nothing was done", blob, "a refusal is nothing was done: %s" % blob)
 
     def test_dropping_one_operator_from_the_syntax_is_red_and_names_it(self):
-        #   反证：从语法文本里摘掉一个操作器的名字之后，同一个双向判定必须点名它。
         syntax = syntax_bytes()
         for victim in GIZMO_OPS:
             trimmed = syntax.replace(op_token(victim), "", 1)
@@ -956,7 +901,6 @@ class GizmoEntryHelpTest(unittest.TestCase):
 
 
 class GizmoEntryRefusalTest(unittest.TestCase):
-    """拒绝：点名、rc=2、stdout 什么都不许有、磁盘上不许留产物。"""
 
     def bad_arguments_are_named_with_a_nonzero_code(self):
         proc = run_cli("gizmo_dump", "--output", os.path.join(TMP, "nomodel.json"), "--op", "pick:1,1")
@@ -986,7 +930,6 @@ class GizmoEntryRefusalTest(unittest.TestCase):
         self.bad_arguments_are_named_with_a_nonzero_code()
 
     def test_the_mouse_entries_refuse_a_data_path_operator_by_name_and_name_the_entry(self):
-        #   票面的反证：给探针入口喂一个数据路径的操作器 ⇒ 点名拒绝，并说清该用哪个入口。
         for entry in MOUSE_ONLY_ENTRIES:
             for op in DATA_PATH_OPS:
                 with self.subTest(entry=entry, op=op):
@@ -1007,7 +950,6 @@ class GizmoEntryRefusalTest(unittest.TestCase):
                                      "the refused run left a product behind: %s" % product)
 
     def test_renaming_the_recommended_entry_makes_that_judgement_red(self):
-        #   反证：把「该用哪个入口」那一段换成别的名字，同一个判定必须红。
         blob = text_of(run_gui("gizmo_probe", "--model", NO_SUCH_MODEL, "--op", "scrub:0"))
         self.assertIn("gizmo_dump", blob, "the control group is already red => this criterion has no discriminating power")
         drifted = blob.replace("gizmo_dump", "gizmo_probe")
@@ -1016,8 +958,6 @@ class GizmoEntryRefusalTest(unittest.TestCase):
                          "the naming no longer holds that entry name, yet the same criterion is still green => it spins on nothing")
 
     def test_the_dump_entry_takes_the_data_path_operators_the_others_refuse(self):
-        #   对照臂：同一个操作器在数据路径那条入口上过了解析期（它死在开不了会话上，不是死在
-        #   「数据路径的操作器」那条拒绝上）—— 否则「点名拒绝」没有判别力。
         proc = run_cli("gizmo_dump", "--output", os.path.join(TMP, "accepted-on-the-data-path.json"),
                        "--model", NO_SUCH_MODEL, "--op", "undo")
         blob = text_of(proc)
@@ -1027,7 +967,6 @@ class GizmoEntryRefusalTest(unittest.TestCase):
 
 class GizmoCliContractTest(unittest.TestCase):
     def test_a_flag_from_the_deleted_spelling_is_no_longer_accepted(self):
-        #   旧形态在本票结束时删除：那些 flag 一个都不许再被认下（rc=2、点名）。
         for old in ("--gizmo-dump", "--gizmo-probe", "--gizmo-window", "--gizmo-op",
                     "--gizmo-shot", "--gizmo-shot-before", "--gizmo-radius"):
             with self.subTest(flag=old):

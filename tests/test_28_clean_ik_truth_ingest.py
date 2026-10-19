@@ -167,8 +167,7 @@ class CleanIkTruthCensusTest(unittest.TestCase):
             return copy
 
         def flipped(digest):
-            #   换**最高位**那个数字：写死成 "0"+rest 在某个哈希恰好以 0 开头时就等于没改
-            #   （这条反证会变成一条永远绿的空判据）。
+            # 反证要换哈希的最高位数字：写成 0+rest 在哈希以 0 开头时等于没改
             return ("1" if digest[0] != "1" else "2") + digest[1:]
 
         info = CLEAN_IK["ikoff-nocam"]

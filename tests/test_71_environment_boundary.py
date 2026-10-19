@@ -19,8 +19,7 @@ import tmp_root
 PYTHON = sys.executable
 TMP = tmp_root.tmp_dir("t71-env-boundary")
 
-# 这两个模块在同一个进程里 exec 采集器（假 mmdbridge），所以它们给采集器准备环境的方式
-# 决定了后面每个模块跑在什么环境里。
+# 这两个模块在同一个进程里 exec 采集器，它们准备环境的方式决定了后面模块跑在什么环境里。
 COLLECTOR_MODULES = ("test_09_oracle_vertices.py", "test_27_collect_semantics.py")
 
 ENV_PROBE = '''import importlib.util
@@ -119,12 +118,6 @@ def probe_report(proc, label):
 
 
 class ModuleBoundaryIsJudgedTest(unittest.TestCase):
-    """改了环境的那条用例要自己把环境放回去；判决落在**那条用例**身上。
-
-    逐用例判（不是借一条虚构用例的身份承载判决）：那条真用例的 [CASE] 行记失败。虚构名字不在
-    收集名单里，按名字查判决的那一层会把它记成「没有判决的用例 = 通过」，一条真的失败从账上
-    消失、只留在转录里 —— 按 [CASE] 行 grep 就漏了。
-    """
 
     LEAK_CASE = "test_aa_leaks_a_key.LeaksTest.test_leaves_a_key_behind"
     DROP_CASE = "test_aa_drops_a_key.DropsTest.test_drops_a_key_the_runner_set"
@@ -135,13 +128,11 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
 
     def leak_line(self, proc, blob):
-        """那条判决（stdout + stderr 里唯一的一行 [FAIL]）。"""
         lines = [line for line in blob.splitlines() if line.startswith("[FAIL] ")]
         self.assertEqual(len(lines), 1, "there has to be exactly one verdict line: %s" % blob)
         return lines[0]
 
     def assert_account_closes(self, proc):
-        """[CASE] 行的账必须与 [RUN] 的五个计数是**同一份账**（这一族修的就是这件事）。"""
         account = harness.account(result_body(proc))
         self.assertEqual(account["problems"], [],
                          "the [CASE] rows and the [RUN] counts are not one account: %s" % account["problems"])
@@ -161,12 +152,10 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
         self.assertNotIn("test_zzz_trivial_d3", leak,
                          "a module that changed nothing must not be named along with it: %s" % blob)
         body = result_body(proc)
-        # 一个模块一个进程之后没有一条 "Ran 2 tests" 了：改成点名两条真用例都跑了。
         for line in ("test_leaves_a_key_behind (test_aa_leaks_a_key.LeaksTest.test_leaves_a_key_behind) ... ok",
                      "test_trivial_runs (test_zzz_trivial_d3.D3TrivialTest.test_trivial_runs) ... ok"):
             self.assertIn(line, body, "judging the environment must not swallow the cases themselves: %s" % body)
         self.assertIn("[RESULT] passed 1, failed 1", proc.stdout, blob)
-        #   判决落在真凶那一条上：它自己那一行记 fail，另一条（环境放回去了的）记 pass。
         rows = {row["case"]: row["status"] for row in harness.case_rows(body)}
         self.assertEqual(rows.get(self.LEAK_CASE), "fail",
                          "the leaking case's own [CASE] line has to carry the verdict: %s" % rows)

@@ -18,11 +18,11 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 WORK = tmp_root.tmp_dir("t32-motion-edit")
 
-# VMD 的字节布局（同 src/io/vmd_file.cpp：签名 30 + 模型名 20 + 骨段计数 4 + 111/条）
+# VMD 字节布局：签名 30 + 模型名 20 + 骨段计数 4 + 111/条
 SIGNATURE = b"Vocaloid Motion Data 0002" + b"\x00" * 5
 HEADER = 30 + 20
 BONE_STRIDE = 111
-# 64 字节插值块的规范布局（VMD 格式；同 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block）
+# 64 字节插值块的规范布局（VMD 格式）
 DEFAULT_CURVES = ((20, 20, 107, 107), (20, 20, 107, 107), (20, 20, 107, 107), (20, 20, 107, 107))
 MORPH_STRIDE = 23
 CAMERA_STRIDE = 61

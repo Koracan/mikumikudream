@@ -18,8 +18,6 @@ UNIT = os.path.join(BUILD, "motion_edit_invoke_identity_test.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 WORK = tmp_root.tmp_dir("t32-invoke-identity")
 
-#: 26 条身份检查 + 34 条算子声明检查（上下文规则 / 可见性 / 写编辑数据 / 执行路径 / 上下文副本，
-#: 加上票 08 那 15 处"这条路不收它"的两半对账：路的规则按名拒它、而声明那格不写着这条路）。
 EXPECTED_CHECKS = 60
 
 BUILD_HINT = ("run mise run build first (or point MMDM_BUILD at another build directory); "

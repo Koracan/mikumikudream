@@ -20,16 +20,12 @@ HEAVY_ENTRY = ("FULL_TIER_ONLY = {}", 'FULL_TIER_ONLY = {\n'
                '    "test_zzz_heavy": "a heavy module in the fixture: it has to be named as moved out of the fast tier",\n}')
 
 
-#: 假档注入：把 TIER_FULL 那一整行换成它自己 + 一条假档行（假仓库夹具往 TIER_SCOPE 里插一个假档
-#: 就靠替换这一整行）。假档行形如判据钉的那样：一张具名表 + 一条命令。
 FAKE_TIER_ENTRY = ("    (TIER_FULL, (REST_GROUP, FULL_TIER_ONLY), FULL_TIER_HINT),",
                    "    (TIER_FULL, (REST_GROUP, FULL_TIER_ONLY), FULL_TIER_HINT),\n"
                    "    ('fake', ({'test_zzz_fake': 'the fixture put it in a fake tier'},),"
                    " 'mise run test --tier fake'),")
 
 
-#: 一个带 SELF-TEST-MODULE: 标记的假模块（标记是**注释**，所以扫描认它；正文里再出现这个串
-#: 不算 —— 扫描只认注释 token）。
 SELF_TEST_MARKED = "# SELF-TEST-MODULE: tests/run_all.py -- the fixture\n" + harness.trivial_module(cases=2)
 
 
@@ -61,15 +57,12 @@ class FastTierIsACollectionLayerTest(unittest.TestCase):
         body = harness.result_body(proc)
         self.assertIn("test_zzz_heavy", harness.section_names(body))
         self.assertIn("passed 5", harness.result_line(proc))
-        #   旧断言钉的是噪声：全量档跑今天会印一句退化的 "full tier 0 cases"（hidden 硬编码成空的产物，
-        #   不是信息）。泛化之后桶列表为空 ⇒ 那句整体不出现，剩下 foreign / prestage 两段照旧。
         self.assertNotIn("full tier 0 cases", harness.result_line(proc))
         self.assertRegex(harness.result_line(proc), r"not run foreign build 0 cases; prestage not run ")
         self.assertRegex(body, r"(?m)^tier = full$")
 
 
 class NotRunBucketsComeFromOneListTest(unittest.TestCase):
-    """未跑射程的三个使用点读的是同一份桶列表（TIER_SCOPE），不再各自硬编码档名。"""
 
     def test_an_injected_tier_shows_up_in_all_three_places_after_the_full_tier(self):
         repo = harness.make_repo("tier-fake", {
@@ -80,17 +73,14 @@ class NotRunBucketsComeFromOneListTest(unittest.TestCase):
         proc = harness.run(repo)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         line = harness.result_line(proc)
-        #   [RESULT] 从句：full 那句在前、fake 那句在后（顺序 = TIER_SCOPE 的顺序，用 index 比，不靠人眼看）。
         self.assertIn("full tier 3 cases (run them with: mise run test --tier full)", line)
         self.assertIn("fake tier 2 cases (run them with: mise run test --tier fake)", line)
         self.assertLess(line.index("full tier 3 cases"), line.index("fake tier 2 cases"),
                         "the buckets are reported in the declared order: fast -> full -> ...")
-        #   头部 not-run 键：同一份列表、带模块名的那一版。
         body = harness.result_body(proc)
         self.assertRegex(body, r"(?m)^not-run = full tier 3 cases \(modules: test_zzz_heavy\)"
                          r" \(run them with: mise run test --tier full\); "
                          r"fake tier 2 cases \(modules: test_zzz_fake\) \(run them with: mise run test --tier fake\)")
-        #   --list 的 [INFO] 行：同一份列表，逐桶一行，顺序同样在 full 之后。
         listing = harness.run(repo, "--list")
         self.assertEqual(listing.returncode, 0, listing.stdout + listing.stderr)
         self.assertIn("[INFO] 1 more modules belong to the full tier (not collected this time): test_zzz_heavy;"
@@ -101,7 +91,6 @@ class NotRunBucketsComeFromOneListTest(unittest.TestCase):
                         "the --list buckets are reported in the declared order too")
 
     def test_without_the_injected_tier_the_bucket_is_gone(self):
-        """反证：同一份仓库、不带那条假档行 ⇒ fake 那句在三处都不出现。"""
         repo = harness.make_repo("tier-fake-absent", {
             "test_aaa_light.py": harness.trivial_module(cases=2),
             "test_zzz_heavy.py": harness.trivial_module(cases=3),
@@ -116,7 +105,6 @@ class NotRunBucketsComeFromOneListTest(unittest.TestCase):
         self.assertNotIn("fake tier", listing.stdout)
 
     def test_with_no_declared_tier_beyond_the_run_the_bucket_sentence_is_gone(self):
-        """桶列表为空时三处都不出现（同一条规则，不是三个特例）；foreign / prestage 两段照旧。"""
         repo = harness.make_repo("tier-empty", {
             "test_aaa_light.py": harness.trivial_module(cases=2),
         })
@@ -189,25 +177,17 @@ class ListMatchesTheCollectedSetTest(unittest.TestCase):
         ids = [line for line in proc.stdout.splitlines() if not line.startswith("[INFO]")]
         reported = int(re.search(r"(?m)^\[INFO\] (\d+) cases", proc.stdout).group(1))
         suite = unittest.defaultTestLoader.discover(HERE, pattern="test_*.py", top_level_dir=HERE)
-        #   全量档 = 全集 − 自检档（自检族既不进快档也不进全量档）。
         self_test = 0
         for group in suite:
             if isinstance(group, unittest.TestSuite) and run_all.module_label(group) in run_all.SELF_TEST_ONLY:
                 self_test += group.countTestCases()
-        # --list 的条数就是 countTestCases()：旧实现只走一层，405 vs 真数。
         self.assertEqual(reported, suite.countTestCases() - self_test)
         self.assertEqual(len(ids), reported)
 
 
 class ThreeTiersCoverEverythingTest(unittest.TestCase):
-    """三档集合：快档 = 全集 −(FULL ∪ SELF)、全量档 = 全集 − SELF、自检档 = SELF；并集恰好覆盖全集（双向）。
-
-    比的是**模块集**（从真仓 --list 的用例 id 里取模块名）与进程内 discovery 出来的模块表，
-    多出来/漏掉的都点名。条数也在同一份上下文里对（discovery 的条数 == --list 的条数）。
-    """
 
     def discovered(self):
-        """进程内 discovery 出来的模块表：模块名 -> 用例数。"""
         suite = unittest.defaultTestLoader.discover(HERE, pattern="test_*.py", top_level_dir=HERE)
         table = {}
         for group in suite:
@@ -216,13 +196,7 @@ class ThreeTiersCoverEverythingTest(unittest.TestCase):
         return table
 
     def listed(self, tier, files):
-        '''真仓 --list 的某一档：-> (它报的条数, 它列出来的模块集)。
-
-        模块名从用例 id 的括号里取（method (module.Class.method)）。**这份环境里 import 不进来的
-        模块**在 --list 里只留下一行 _FailedTest（括号里是 unittest.loader...，不是一个真模块名），
-        那种行不算模块、它的那一条用例在下面按 unimportable 单独抵掉 —— 本判据判的是三档**集合**，
-        不是这台机器的可导入性（一份没有 build/ 的工作树里就有一个这样的模块）。
-        '''
+        """import 不进来的模块在 --list 里只留一行 _FailedTest（括号里是 unittest.loader 的路径），不算模块"""
         proc = subprocess.run([PYTHON, RUN_ALL, "--list", "--tier", tier], cwd=harness.ROOT,
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=900)
@@ -303,7 +277,6 @@ class ThreeTiersCoverEverythingTest(unittest.TestCase):
 
 
 class SelfTestTierReportsNoScopeTest(unittest.TestCase):
-    """自检档是显式窄跑，三处都不报射程。"""
 
     def repo(self):
         return harness.make_repo("tier-self-test", {
@@ -319,14 +292,12 @@ class SelfTestTierReportsNoScopeTest(unittest.TestCase):
         self.assertNotRegex(body, r"(?m)^not-run = ")
 
     def test_the_same_repo_as_a_fast_run_still_reports_the_not_run_key(self):
-        """正控：同一份仓库改成普通 fast 跑 ⇒ not-run 行在（自检桶被报出来）。"""
         proc = harness.run(self.repo(), "--tier", "fast")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertRegex(harness.result_body(proc), r"(?m)^not-run = ")
 
 
 class SelfTestMarkerAndRegistryTest(unittest.TestCase):
-    """标记 ↔ 登记表双向判：漏登记 / 多登记 / 被测入口为空，三者都红并点名。"""
 
     def test_the_real_markers_and_the_registry_agree(self):
         self.assertEqual(run_all.self_test_registry_problems(), [])
@@ -362,22 +333,15 @@ class SelfTestMarkerAndRegistryTest(unittest.TestCase):
 
 
 def collected_modules(pattern):
-    """一个用户会写出来的 pattern 收集到的模块表：归一化 + 收集（入口点走的就是这两步）。"""
     return run_all.module_names(run_all.normalize_pattern(pattern))
 
 
 class PatternNormalisationTest(unittest.TestCase):
-    """--pattern 的归一化：没写 .py 的段补上后缀，PATTERN_SEPARATOR 分隔的几段是并集。
-
-    这条病的老样子：`--pattern test_84_api_json_exit` 静默收集 0 个模块、rc 仍是 0（看起来像绿）。
-    归一化**只有一处实现**（tests/run_all_collect.py 的 normalize_pattern），两个入口点读同一份；
-    这里判的是那一份的行为与「已经带 .py 的输入逐字不变」。
-    """
+    """少写 .py 的 pattern 静默收 0 个模块而 rc 仍是 0（看起来像绿），所以归一化要判"""
 
     def test_a_segment_without_the_suffix_gets_the_suffix_filled_in(self):
         self.assertEqual(run_all.normalize_pattern("test_84_api_json_exit"),
                          "test_84_api_json_exit.py")
-        # 反证：已经带 .py 的段**一个字节都不动**（收集集与打出来的那个 pattern 都不跟着变）。
         for given in ("test_84_api_json_exit.py", "test_84_*.py", "test_*.py"):
             self.assertEqual(run_all.normalize_pattern(given), given)
 
@@ -397,9 +361,6 @@ class PatternNormalisationTest(unittest.TestCase):
         self.assertEqual(want, ["test_84_api_json_exit"],
                          "the module this ticket names has to really exist in tests/")
         self.assertEqual(collected_modules("test_84_api_json_exit"), want)
-        # 这一条判的是「glob 也收得到同一批」，所以 glob 要**恰好**只盖住这一个模块：
-        # 那一份按族切开之后 test_84_* 底下多了四份兄弟（split 那一票），于是把 glob 收窄到
-        # 这个名字自己的前缀 —— 判的东西（后缀不影响收集集）一个字没变。
         self.assertEqual(collected_modules("test_84_api_json_exit*"), want)
 
     def test_a_union_collects_every_named_module_and_counts_a_module_once(self):
@@ -412,7 +373,6 @@ class PatternNormalisationTest(unittest.TestCase):
 
 
 class PatternWithoutThePySuffixRunsTheSameCasesTest(unittest.TestCase):
-    """端到端那一半（假仓库里跑真的 runner）：少写后缀收集到的用例**逐字相同**，不是 0 条。"""
 
     def fixture(self, name):
         return harness.make_repo(name, {
@@ -437,7 +397,6 @@ class PatternWithoutThePySuffixRunsTheSameCasesTest(unittest.TestCase):
 
 
 class DefaultPatternRefusalTest(unittest.TestCase):
-    """默认 pattern 串在 runner 侧建之前被拒（与入口点那句判词同一口气）。"""
 
     def test_the_default_pattern_is_refused_before_anything_runs(self):
         proc = subprocess.run([PYTHON, RUN_ALL, "--tier", "fast", "--pattern", "test_*.py"],
@@ -451,7 +410,6 @@ class DefaultPatternRefusalTest(unittest.TestCase):
         self.assertNotIn("[RESULT]", proc.stdout)
 
     def test_a_suffixless_spelling_of_the_default_pattern_is_refused_too(self):
-        """少写后缀的 test_* 归一化之后就是默认那个串：同一条判词、同一个退出码，且两个都点名。"""
         proc = subprocess.run([PYTHON, RUN_ALL, "--tier", "fast", "--pattern", "test_*"],
                               cwd=harness.ROOT, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=900)

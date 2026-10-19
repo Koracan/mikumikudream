@@ -13,7 +13,7 @@ FIXTURES = os.path.join(REPO_ROOT, "assets", "fixtures")
 PROFILE = os.path.join(REPO_ROOT, "profiles", "stable.json")
 TMP = tmp_root.tmp_dir("t06")
 
-# 64 字节插值块的规范布局（VMD 格式；同 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block）
+# 64 字节插值块：VMD 规范的默认曲线 (20,20,107,107) 即线性，4 轴各一组
 DEFAULT_BLOCK = bytes(
     [20, 20, 0, 0, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107,
      20, 20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0,
@@ -184,21 +184,10 @@ def world_max_deviation(a, b):
 
 
 def world_sample_deviations(a, b):
-    """每一对同名样本（帧, 骨）的最大元素差，**升序**。
-
-    只有"这一条判据的余量到底是一个数还是少数离群点"那条诊断读它 —— 它不决定任何判据：
-    判据读的仍然是 world_max_deviation 给的那一个最坏值。
-    """
     return sorted(max(abs(x - y) for x, y in zip(a[key], b[key])) for key in sorted(set(a) & set(b)))
 
 
 def world_matrix_tolerance(truth):
-    """世界矩阵容差，按真值自己的 extent 定（唯一一份：夹具那条与真资产那条都用它）。
-
-    extent = 真值里所有世界矩阵的**平移分量**绝对值（行主序矩阵的平移在 3/7/11）的最大值；
-    容差 = 1e-5 * (1 + extent/10)。这个算式不是这里发明的，也不是为了迁就哪一次实测：
-    它是夹具那条判据一直在用的那个口径，抽出来只是为了让两处用同一份（改一处两边一起变）。
-    """
     extent = max(max(abs(m[3]), abs(m[7]), abs(m[11])) for m in truth.values())
     return 1e-5 * (1.0 + extent / 10.0)
 
@@ -370,12 +359,7 @@ class TestBakeOutputs(unittest.TestCase):
         off_dir = case_dir("physics-off")
         gt_on = os.path.join(on_dir, "gt.jsonl")
         gt_off = os.path.join(off_dir, "gt.jsonl")
-        # 重锚（默认预滚打开）：这一条判的是"物理开与关的差异**从起始帧起**长出来"—— 帧 0 积累这一帧
-        # 自己的 2 个子步、帧 1 积累 4 个、峰值落在前十帧，阈值 peak > 1.0 就是照那套标定的。
-        # 预滚开着时世界在起始帧之前就沉下来（混合 20 + 保持 200 步），可见范围一开始摆就已经在收尾，
-        # 实测 0..40 帧的最大差只有 0.922（< 1.0，判据因此红），"从起始帧起积累"这句话也没有定义了。
-        # 所以这一跑显式 0 + 0：它量的就是从起始帧姿态、零速度起跑的那条曲线（关闭预滚的意思），
-        # 容差与阈值一个数都没改。
+        # 预滚开着时 0..40 帧的最大差只有 0.922（低于阈值 1.0），所以这一跑显式把预滚关成 0+0，容差与阈值没改
         bake("physics-on", model, motion, 0, 40, "--ground-truth", gt_on, "--preroll", "0,0", profile=PROFILE)
         bake("physics-off", model, motion, 0, 40, "--ground-truth", gt_off, "--physics", "off", profile=PROFILE)
         on_bytes = open(os.path.join(on_dir, vmd_name(model)), "rb").read()
@@ -392,8 +376,7 @@ class TestBakeOutputs(unittest.TestCase):
         self.assertGreater(peak, 1.0,
                            "expected the physics to move a physics bone a lot; got %.3f at frame %d"
                            % (peak, peak_frame))
-        # 重锚（新契约：起始帧也推进 N 个子步）：帧 0 已经含物理，所以最早分歧帧就是起始帧自己；
-        # 帧 1 于是积累了**两帧**的物理（起始帧那 2 个子步 + 它自己那 2 个），实测 0.368236（旧语义 0.1078）。
+        # 起始帧也推进 N 个子步：帧 0 已含物理，帧 1 积累两帧的物理（实测 0.368236，旧语义 0.1078）
         self.assertGreater(frame0, 1e-3,
                            "the start frame (frame 0) must already carry its own physics: measured deviation %g" % frame0)
         self.assertLess(frame0, first_moving, "the deviation must grow with time: frame 0 = %g, frame 1 = %g" % (frame0, first_moving))
@@ -409,11 +392,7 @@ class TestBakeOutputs(unittest.TestCase):
         self.assertTrue(all(value > 1e-6 for frame, value in per_frame.items()),
                         "the physics must be visible in every frame of the product: only %d/%d frames differ"
                         % (sum(1 for value in per_frame.values() if value > 1e-6), len(per_frame)))
-        # 重锚（隐式地面）：单摆的棒现在会落到 y=0 的地面上。实测帧 0..22 与"没有地面"那一跑**逐位相同**
-        # （那条曲线在帧 6 有一个 1.14193 的摆动峰），从第 23 帧起地面接触把它托住、差量单调涨到末帧
-        # 1.4982 —— 于是"物理开/关差得最狠的那一刻"从第一次摆动的峰挪到了落地。原判据那一半仍然成立，
-        # 所以这里判两个形状之一：峰值要么在早期摆动里（<= 10），要么在落地那一段（>= 23，逐帧数在下面
-        # 那条 print 里）。中间那种"没有接触、也没有摆动峰"的形状照样红。
+        # 单摆的棒会落到 y=0 的隐式地面：帧 0..22 与没有地面那一跑逐位相同，落地后差量单调涨到 1.4982，峰值挪到落地
         self.assertTrue(peak_frame <= 10 or peak_frame >= 23,
                         "the peak is neither in the early swing nor in the landing stretch: measured "
                         "at frame %d (1.14193 @ frame 6 is the swing peak, the ground contact starts "
@@ -468,9 +447,7 @@ class TestBakeOutputs(unittest.TestCase):
 
         a = json.load(open(os.path.join(builtin_dir, "manifest.json"), encoding="utf-8"))
         b = json.load(open(os.path.join(named_dir, "manifest.json"), encoding="utf-8"))
-        # 重锚：有效输入集（physics_inputs）是新增的那一段，它记的正是**来源** —— "builtin" 与 "file"
-        # 按设计就是不同的两个来源（这也是为什么记账不能只记摘要：内置来源没有文件字节）。所以比较
-        # 两份 manifest 时把它摘出来单独判：**有效值**必须逐项相同，只有"从哪来"那一组允许不同。
+        # physics_inputs 记的是来源：builtin 与 file 按设计就是两个来源，所以只比有效值
         inputs_builtin = a["physics_inputs"]
         inputs_named = b["physics_inputs"]
         for manifest in (a, b):
@@ -493,8 +470,6 @@ class TestBakeOutputs(unittest.TestCase):
         cases = [
             (["bake"], "requires --model"),
             (["bake", "--model", model], "requires --output-dir"),
-            #   --physics 那一格在声明里是 switch：一段不是开关的文本由**参数表**在分路之前具名拒绝
-            #   （rc=2，什么都没做），落在哪一条路上都一样。判的还是"写错要点名"。
             (["bake", "--model", model, "--output-dir", TMP, "--physics", "maybe"],
              "--physics must be a switch"),
             (["bake", "--model", model, "--output-dir", TMP, "--start", "10", "--end", "5"], "before --start"),
@@ -509,24 +484,6 @@ class TestBakeOutputs(unittest.TestCase):
 
 
 class RealAssetReplayFidelityTest(unittest.TestCase):
-    """真资产上「产物复现真值」的那一半判据 —— 不要任何外部工具、也不会被跳过。
-
-    为什么要有这一条：`tests/test_74_mmd_tools_replay.py` 判的是**第三方消费者**（无头 Blender + mmd_tools）
-    拿着这份产物能不能重放出同一批世界矩阵。那条要 Blender，仪器不在时整类响亮跳过，而且它是先烘再挑仪器
-    —— 可能"付了钱、没拿到证明"。这一条走同一件事的另一半：把**这份产物**喂回我们自己的求值器
-    （`dump_bones`，不带 --profile ⇒ 纯 FK/IK，与"产物是纯 FK"一致），与**同一次**烘焙写出的
-    `--ground-truth` 逐帧逐骨比世界矩阵。判的是外部行为（产物在 MMD 空间里的世界矩阵），不判任何实现细节。
-
-    为什么缺资产是**红**而不是 skip：这两份是**产品自己所需的**真资产（完整角色模型 + 标准动作），本仓对它们
-    的口径在 `tests/ground_truth.py` 的 `require_miku()` / `require_lamb()`：抛 `RequiredAssetMissing`
-    （`AssertionError` ⇒ 算失败，不进 `[SKIP-CENSUS]`），红里带下载入口与密码所在的视频、按查找顺序标
-    存在/不存在的**全部候选**、以及"为什么不 skip"。所以这条判据的覆盖不会静默变成 0。
-
-    范围为什么是 0..120：这是"短范围"那一档（真资产动作用的是 `.dsh/lamb/lamb-long.vmd`，全段 0..7191）。
-    实测净增耗时写在用例末尾的注释里（本机是醒着的但同一条机器上还有另外两条轨道在跑，所以那是上限侧的数）。
-
-    容差沿用夹具那条判据的口径（按真值自己的 extent 定，见 `world_matrix_tolerance`）：一个数都没有放宽。
-    """
 
     def test_the_product_replays_into_the_same_world_matrices(self):
         model = ground_truth.require_miku()
@@ -537,14 +494,10 @@ class RealAssetReplayFidelityTest(unittest.TestCase):
         truth_path = os.path.join(out, "gt.jsonl")
         product = os.path.join(out, vmd_name(model))
 
-        # 与夹具那条判据**同一个调用形状**：同一个 bake() 帮手、同一段范围两端、同一次烘焙里把真值一并写出来
-        # （所以比的是"同一次烘焙"的产物与真值，不是两次跑）。显式给出的这四样与
-        # build/factprobe/small_timings.py 记的那条真资产命令行逐字相同（--profile stable / --physics on /
-        # --substeps 2；在数值上等同内置默认，见 test_builtin_default_matches_the_named_stable_profile）。
+        # 显式给出的 --profile stable / --physics on / --substeps 2 在数值上等同内置默认
         bake(name, model, motion, start, end, "--profile", "stable", "--physics", "on", "--substeps", "2",
              "--ground-truth", truth_path)
 
-        # 重放走夹具那条的同一个出口：dump_bones（不带 --profile ⇒ 不跑物理，就是把产物的键当动作读一遍）
         replay_path = os.path.join(out, "replay.jsonl")
         replay = run_mmdm("dump_bones", "--model", model, "--motion", product, "--output", replay_path,
                           "--start", str(start), "--end", str(end))
@@ -553,7 +506,6 @@ class RealAssetReplayFidelityTest(unittest.TestCase):
         truth = load_world_matrices(truth_path)
         played = load_world_matrices(replay_path)
         (worst, key), common = world_max_deviation(truth, played)
-        # 非真空：产物重放出来的样本必须覆盖真值里的每一个样本（漏帧 / 漏骨不许静默地比一个更小的交集）
         self.assertEqual(common, len(truth),
                          "the replay covers %d of the %d truth samples: the product is missing frames or bones"
                          % (common, len(truth)))
@@ -564,10 +516,6 @@ class RealAssetReplayFidelityTest(unittest.TestCase):
         def at(fraction):
             return deviations[min(len(deviations) - 1, int(fraction * len(deviations)))]
 
-        # 余量分布是**诊断，不是判据**（下面两条 print 一个数都不决定）。为什么要有它：夹具那几条今天读到
-        # 的是逐位 0.0，真资产这一条不是 0 —— "余量是一个数"和"少数离群点刚好顶到边上"都长成同一个最坏值，
-        # 只有分布能把这两种情形分开，也才答得出"以后会不会因为浮点噪声假红"。
-        # 两条 print 都放在断言**之前**：红了也要看得见这两个数。
         print("[T06-REAL] frames %d..%d, %d bones, %d samples compared, worst world-matrix deviation "
               "%.6e at %s (tol %.6e)"
               % (start, end, len({bone for _frame, bone in truth}), common, worst, key, tolerance))
@@ -580,40 +528,16 @@ class RealAssetReplayFidelityTest(unittest.TestCase):
                         "real asset: max world-matrix deviation %.3e at %s over %d samples (tol %.1e)"
                         % (worst, key, common, tolerance))
 
-        # 耗时账（本机 2026-10-07；前提：机器是醒着的，但同一条机器上还有另外两条轨道在并行跑 —— 所以下面
-        # 这些是**上限侧**的数，不是空载的数）：
-        #   * 这一条自己（同一天 7 次读数）：bake 0.54 ~ 0.96 s + 重放 0.38 ~ 0.63 s（121 帧 × 206 骨 =
-        #     24926 个样本；烘焙那一段里还含着读入模型与那份 15037 键的源动作的固定开销）；用例整条
-        #     1.80 ~ 2.66 s（差在比对上：真值 + 重放两份 JSONL 一共约 10 MB，逐行解析占了剩下的大头）。
-        #   * 本模块整块（窄跑 `--pattern 'test_06_bake.py'`、jobs=1）：改动前 13 条 4.0 s →
-        #     改动后 14 条 4.6 ~ 7.1 s（净增 0.6 ~ 3.1 s）；最慢那几次就是同一天另外两条轨道把机器占满的
-        #     时候。原来的夹具用例一条不少、一条没慢（逐条比过 elapsed：13 条全部 <= 改动前那一次的读数）。
-        # 范围为什么定 0..120：真资产动作（.dsh/lamb/lamb-long.vmd）的全段是 0..7191，票 02 那次改动记的
-        # 全段实测是 13.65 s ⇒ 121 帧是零点几秒那一档。票面写的"约 +2 s"是估的（其中的 0.89 s 是"源动作
-        # 扫描"那一步的耗时，不是烘焙），这里的数字是这一跑真量出来的。
-        #
-        # 余量的分布（同一次读数，就是上面那行 [T06-REAL-DIST]）：24926 个样本里**只有一个**超过 1e-5
-        #   —— 就是那个最坏值 1.001e-05；5614 个超过 1e-6，p99 = 3.81e-06、中位 2.30e-07。也就是说这
-        #   2.99 倍的余量是**一个离群点**的余量，分布主体（p99）比容差低约 8 倍、中位低约 130 倍。
-        #   （夹具那几条今天读到的是逐位 0.0；真资产不是 0，是因为产物的键走 float32，重放要把它们读回来。）
-        #   这个最坏值在同一天的 7 次读数里**逐位相同**（都是 1.001000e-05）⇒ 它不随机器负载漂。
+        # 真资产全段 0..7191 实测 13.65 s，所以这一段只取 0..120；最坏余量 1.001e-05 在 7 次读数里逐位相同
 
 
 class HandedOverProfileDigestTest(unittest.TestCase):
-    """T05：会话交过来的 sha256 必须与这一次真正读到的那一份逐位相同。
-
-    为什么要有这条：窗口可以开着很久，盘上那份 profile 在这期间被改过 —— 导出时"按路径再读一份"
-    会静默换成另一份内容（产物就不再是窗口里看见的那个世界）。摘要对不上就**点名拒绝**：宁可不出
-    产物，也不要出一份没人能解释的产物。
-    """
 
     @classmethod
     def setUpClass(cls):
         cls.model = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
         cls.motion = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
         cls.dir = case_dir("profile-sha")
-        # 一份**名字相同、值不同**的副本（证据里的构造）：它的字节摘要与仓库那份必然不同，否则
-        # "摘要对不上"那一臂就是空转。
         cls.profile = os.path.join(cls.dir, "copy-of-stable.json")
         with open(PROFILE, encoding="utf-8") as handle:
             document = json.load(handle)
@@ -626,7 +550,6 @@ class HandedOverProfileDigestTest(unittest.TestCase):
             raise AssertionError("the two profiles have the same digest => the premise of this criterion does not hold")
 
     def test_the_manifest_records_the_bytes_of_the_profile_that_was_read(self):
-        # 正控：摘要对上 ⇒ 绿；而且 manifest 记的就是**那份文件字节**的摘要（判据①的记账面）
         out, _ = bake("profile-sha-ok", self.model, self.motion, 0, 5, "--profile-sha256", self.profile_sha,
                       profile=self.profile)
         with open(os.path.join(out, "manifest.json"), encoding="utf-8") as handle:
@@ -636,7 +559,6 @@ class HandedOverProfileDigestTest(unittest.TestCase):
         self.assertEqual(manifest["physics_inputs"]["profile_source"], "file")
 
     def test_a_digest_that_does_not_match_is_refused_by_name(self):
-        # 反证：摘要对不上（这里给仓库那份的）⇒ 点名拒绝，且一个字节都不写
         out = case_dir("profile-sha-mismatch")
         for name in os.listdir(out):
             os.remove(os.path.join(out, name))

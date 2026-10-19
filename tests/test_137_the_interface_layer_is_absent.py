@@ -1,32 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""没有界面层的前端上，界面层那些能力给一句**具名**的话。
-
-判的是行为与集合，不判措辞：
-
-* **出口那一面**：一个没有界面层的前端里 import mmdm_gui 在 import 期就失败，给的是**具名**的话
-  （说清这个前端没有窗口那一层），而不是解释器那句 "No module named"；失败之后 import 后面那一句
-  没跑（当场失败 = 那一条路什么都没做）。同一件事在那台**没有界面层**的宿主上由**同一段代码**说：
-  那台宿主上跑脚本那条请求**真的跑**（跑脚本那一半是共享的），而这一段代码站到那个出口那一步时，
-  拒绝落在**那一条能力**上 —— import 那一步当场失败、它后面那一句一个字都没跑，而**请求本身不是
-  拒绝**（那一格是"跑了、判定否"：rc=1，不是 2）。
-* **那句话只有一处出处**：那句"这个前端没有窗口那一层"在 src/ 里只写了一次（算子层那一句具名
-  理由），界面层那个 Python 出口、用法文本、问人一个路径、上传账本这四个**回落**各自只报自己的名字。
-* **同一件请求在几条前端上同码同句**：界面层自己那几条算子在**命令行脚本**那一面与**没有界面层的
-  宿主**那一面给同一个码、同一句话 —— 而那句话是**注册表自己那句"没有这条算子"**：这一版程序里
-  这两个名字**根本不存在**（不是"有，但这台没有那种能力"）。带界面层那一台的逐字相同（那台端口的
-  run_operator 与同一个进程里那条 Python 出口，给的是**缺窗口**那一句）由 tests/test_135 的同一族
-  判着 —— 两处合起来是四条前端，而两档的话各自点名。
-* **要问路径那条动作自己收路径**：没有界面层的宿主上，收路径的动作给它路径就跑得通（真的装了模型、
-  骨数不为 0），不给路径是那一份声明自己的拒绝（点名它声明里那个必填参数）—— 所以"要问路径"不是它
-  的前提。
-
-本模块一个窗口进程都不起（起的那台宿主是 mmdm.exe，命令行那几跑也是）：窗口那两条路上的读数由
-tests/test_135 那两个进程给出，这里不重复起。
-
-反证：把那一句在别处再抄一份 / 把两条前端里的一条那一句弄歪 / 拿一份"没有路径也跑了"的读数喂进去
-⇒ 同一个判定必须红并点名（纯函数那一层喂坏读数；另加现场改产品那一趟，见收账）。
-"""
 import os
 import subprocess
 import sys
@@ -39,9 +12,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 import tmp_root                                        # noqa: E402
-import test_128_two_python_exports as two_exports      # noqa: E402 —— import 期那一次拒绝的读法只有那一份
-import test_135_the_windowless_host_edits as windowless  # noqa: E402 —— 那台没有界面层的宿主只有一个客户端
-#   算子面那几列（逐参数的名字与必填）问产品：取数口只有一处（tests/api_json_support）。
+import test_128_two_python_exports as two_exports      # noqa: E402
+import test_135_the_windowless_host_edits as windowless  # noqa: E402
 from api_json_support import operator_face  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -49,10 +21,7 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 TMP = tmp_root.tmp_dir("t137-absent-interface-layer")
 
-#: 那句"这个前端没有窗口那一层"的具名**事实**：判据按它读"说清了缺的是哪一层"，不抄整句话
-#: （与 tests/test_128 的 LAYER_MARK 是同一个字，两处读的是同一件事）。
 ABSENT_LAYER_MARK = two_exports.LAYER_MARK
-#: 那一句在 src/ 里的**载体**：多一处、少一处、理由为空都红（每个载体都要说清为什么它可以带着它）。
 FACT_CARRIERS = {
     "src/operators/registry.cpp":
         "算子层那一句具名理由的**唯一**实现：这句话就是从这里出去的（名字由调用方给）",
@@ -60,7 +29,6 @@ FACT_CARRIERS = {
         "界面层那个 Python 出口自己的模块文档：它说的是这个前端没有窗口那一层时 import 会怎样"
         "（散文，不是拒绝句，也不进任何答案）",
 }
-#: 那句话的四个**回落**：界面层交进来的东西这里没有时，各报自己的名字，措辞从上面那一处取。
 FACT_SITES = {
     "src/cli/embedded_python_module.cpp": "界面层那个 Python 出口（import 期那一次）",
     "src/session/app_session.cpp": "用法文本（Help -> Usage 那条读数）",
@@ -69,22 +37,14 @@ FACT_SITES = {
     "src/control/host_session_access.cpp":
         "宿主那一份会话访问里界面层那两条问法（问一句 / 要一个路径）的回落：没有视图时各报自己的名字",
 }
-#: 那一处实现的**函数名**：一个回落"从那一处来"读的就是它（每个回落各调一次）。
 ONE_SOURCE = "missing_interface_layer_reason("
-#: 界面层自己那几条算子的名字（唯一一处：tests/test_135 那一族；这里不抄一份）。
 THE_WINDOWS_OWN_NAMES = windowless.THE_WINDOWS_OWN_NAMES
-#: "这一版程序没有这条算子"那一句与"缺窗口"那一句的两个标记：判的是**说的是哪一件事**，不是措辞。
 UNKNOWN_OPERATOR_MARK = windowless.UNKNOWN_OPERATOR_MARK
-#: 拒绝那个码（全仓只有一份定义：算子层的退出码表）。
 REFUSED_CODE = 2
-#: 那一行标记（命令行那一面自己那个前缀；比的是剥掉它之后那句话本身）。
 FAIL_MARK = "[FAIL] "
-#: 那一段**在那台宿主上**跑的代码：站到界面层那个出口那一步。形状与命令行那一面**同一个** ——
-#: import 那一步**不接住**那次失败，所以"它后面那一句没跑"是可判的。
 HOST_IMPORT_PROBE = ("print('BEFORE')\n"
                      "import mmdm_gui\n"
                      "print('AFTER')\n")
-#: 那一段脚本的结局：跑了、判定否（rc=1）。它不是"整条请求被拒"（那是 2）—— 拒绝落在那一条能力上。
 IMPORT_STOPPED_CODE = 1
 
 
@@ -94,7 +54,6 @@ def read(path):
 
 
 def source_files():
-    """src/ 下面每一个 .cpp / .h —— 与全仓那一份扫描面同一片（扫描器住在 tests/test_71）。"""
     found = []
     for base, _dirs, names in os.walk(os.path.join(ROOT, "src")):
         for name in names:
@@ -137,7 +96,6 @@ def run_mmdm(*argv):
                           errors="replace", cwd=ROOT)
 
 
-# ---- 那一句话的出处（纯函数：喂真读数必须绿，喂弄坏的读数必须红并点名） ----
 
 
 def carries_the_fact(text):
@@ -145,7 +103,6 @@ def carries_the_fact(text):
 
 
 def carrier_problems(carriers, texts):
-    """那句话的载体：**两个方向**都判（声明了却没带 / 带着却没声明）+ 理由非空。"""
     problems = []
     if not carriers:
         problems.append("no carrier is declared at all => this criterion judges nothing")
@@ -167,7 +124,6 @@ def carrier_problems(carriers, texts):
 
 
 def site_problems(sites, texts):
-    """四个回落**从那一处来**：各调那一个函数恰好一次，而且自己不再带着那句话。"""
     problems = []
     if len(sites) < 4:
         problems.append("only %d fallback(s) are declared => 'every fallback borrows it' judges nothing"
@@ -187,21 +143,13 @@ def site_problems(sites, texts):
     return problems
 
 
-# ---- 出口那一面与那一台宿主（纯函数那一半） ----
 
 
 def absent_exit_problems(returncode, stdout, stderr):
-    """命令行那个脚本入口里 import mmdm_gui：当场失败 + 具名的话（读法只有一份，住 test_128）。"""
     return two_exports.import_refusal_problems(returncode, stdout, stderr)
 
 
 def host_exit_problems(answer):
-    """没有界面层的那台宿主上，脚本站到那个出口那一步的读数。
-
-    判两件事：① **请求本身不是拒绝** —— 那条请求真的跑了（跑脚本那一半是共享的），拒绝落在**那一条
-    能力**上；② 那一步给的是**同一句具名的话**（点名那个模块、点名缺的是哪一层，而不是解释器自己那句
-    "No module named"），而且它后面那一句一个字都没跑。
-    """
     problems = []
     if answer.get("refused"):
         problems.append("the whole request was refused on a host with no interface layer (exit_code=%r):"
@@ -232,7 +180,6 @@ def host_exit_problems(answer):
 
 
 def nothing_done_problems(before, after):
-    """拒绝 = 什么都没做：那几格在拒绝前后逐格相同。"""
     problems = []
     if not before:
         problems.append("the session state was empty => 'nothing was done' judges nothing")
@@ -244,7 +191,6 @@ def nothing_done_problems(before, after):
 
 
 def path_taking_problems(with_path, without_path, after, required_param):
-    """收路径的那条动作**自己收路径**：给了路径真的跑起来，不给路径是声明自己那句拒绝。"""
     problems = []
     if as_int(with_path.get("exit_code"), -1) != 0 or not with_path.get("ok"):
         problems.append("the action that takes a path did not run with an explicit path (exit=%r ok=%r):"
@@ -266,9 +212,7 @@ def path_taking_problems(with_path, without_path, after, required_param):
     return problems
 
 
-# ---- 现场：一台没有界面层的宿主（mmdm.exe）上把那几格一次读完 ----
 
-#: 命令行那一面的探针：每一行一条读数（那一句自己带出来；行名从声明表读，不在这里抄）。
 CAPABILITY_PROBE = ("import mmdm\n"
                     "CASES = %r\n"
                     "for _name, _params in CASES:\n"
@@ -281,17 +225,14 @@ CAPABILITY_PROBE = ("import mmdm\n"
 
 
 def table_rows():
-    """表里那几行（读法只有一处：tests/test_124 的 parse_rows —— 这一族不拿那份源码的路径）。"""
     return windowless.parse_rows()
 
 
 def wanted_names():
-    """这一族要问的那几个名字：界面层自己那几条（哪一版程序有它们由链接决定）。"""
     return sorted(THE_WINDOWS_OWN_NAMES)
 
 
 def required_params_of(rows, name):
-    """这一行那条算子的**必填**参数：问产品（机读出口把那个参数报成 required=True）。"""
     if not any(item["name"] == name and item["face"] for item in rows):
         return []
     entry = operator_face().get(name)
@@ -301,7 +242,6 @@ def required_params_of(rows, name):
 
 
 class TheFrontEndWithNoInterfaceLayerReadings(object):
-    """这一趟的读数：一次命令行脚本入口、一台没有界面层的宿主（起、问、收）、两条前端上那几行。"""
 
     cache = None
 
@@ -315,12 +255,10 @@ class TheFrontEndWithNoInterfaceLayerReadings(object):
         if not wants:
             raise AssertionError("this criterion names no operator of the interface layer => it would"
                                  " spin on nothing")
-        #   出口那一面（命令行那个脚本入口：这一路上没有会话）。
         imported = run_mmdm("-b", "--python", write_file("import_probe.py",
                                                         "print('BEFORE')\n"
                                                         "import mmdm_gui\n"
                                                         "print('AFTER')\n"))
-        #   命令行那一面上的那几行（同一件请求，另一条前端）。
         probe = write_file("capability_probe.py",
                            CAPABILITY_PROBE % [[name, windowless.params_for(name)] for name in wants])
         cli = run_mmdm("-b", "--python", probe)
@@ -331,8 +269,6 @@ class TheFrontEndWithNoInterfaceLayerReadings(object):
                 continue
             verdict, name = parts[0].split(" ", 1)
             cli_rows[name] = (0 if verdict == "RAN" else as_int(parts[1], -1), bare(parts[2]))
-        #   没有界面层的那台宿主：控制臂 -> 那几行 -> 同一份状态 -> 那一段站到出口那一步的脚本 ->
-        #   收路径的那条动作。
         host = windowless.WindowlessHost("t137-absent-interface-layer").start()
         try:
             control = host.action("state")
@@ -366,7 +302,6 @@ class TheFrontEndWithNoInterfaceLayerReadings(object):
 
 
 class ThisFrontEndHasNoInterfaceLayerAtItsExitTest(unittest.TestCase):
-    """出口那一面：命令行那个脚本入口上 import mmdm_gui 当场失败，那台宿主上的同一段代码也一样。"""
 
     @classmethod
     def setUpClass(cls):
@@ -390,20 +325,16 @@ class ThisFrontEndHasNoInterfaceLayerAtItsExitTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_control_arm_runs_where_the_row_only_needs_the_session(self):
-        #   对照臂：同一封请求形状下，只碰会话的那一行在那台宿主上跑（不是"什么都拒绝"）。
         self.assertEqual(as_int(self.data["control"].get("exit_code"), -1), 0,
                          "the state row was refused on the host with no interface layer: %s"
                          % fold(self.data["control"].get("refusal") or ""))
 
     def test_the_interpreter_sentence_and_a_toothless_refusal_turn_it_red_and_name_it(self):
-        #   反证（纯函数那一层）：把这两面各弄坏一处，同一个判定必须红并点名。
         problems = absent_exit_problems(1, "BEFORE\n", "ImportError: No module named 'mmdm_gui'\n")
         self.assertTrue(problems, "the interpreter's own no-such-name sentence passed for the named refusal")
         self.assertIn(two_exports.NOT_FOUND_MARK, "\n".join(problems))
         real = host_exit_problems(self.data["run_script"])
         self.assertEqual(real, [], "the control arm is red to begin with: %s" % real)
-        #   那一台宿主上：（a）那句话弄歪成解释器自己那句 /（b）整条请求被拒（这一票之前的形状）/
-        #   （c）import 后面那一句跑了 —— 三处都必须在同一个判定上红并点名。
         interpreter_sentence = host_exit_problems(dict(self.data["run_script"],
                                                        traceback="ImportError: No module named 'mmdm_gui'\n"))
         self.assertTrue(interpreter_sentence, "the interpreter's own no-such-name sentence passed on the"
@@ -421,7 +352,6 @@ class ThisFrontEndHasNoInterfaceLayerAtItsExitTest(unittest.TestCase):
 
 
 class TheSentenceHasOneSourceTest(unittest.TestCase):
-    """那句话在 src/ 里只写了一次，四个回落各自从那一处取（结构那一半的读数）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -447,7 +377,6 @@ class TheSentenceHasOneSourceTest(unittest.TestCase):
             self.assertIn(rel, self.texts, "%s was not in the scanned list" % rel)
 
     def test_a_second_copy_of_that_sentence_turns_it_red_and_names_the_file(self):
-        #   反证（纯函数那一层）：往另一个源文件里再抄一份 ⇒ 载体那条判定必须红并点名那个文件。
         victim = "src/session/app_session.h"
         texts = dict(self.texts)
         self.assertFalse(carries_the_fact(texts[victim]), "the victim already carries the sentence")
@@ -458,7 +387,6 @@ class TheSentenceHasOneSourceTest(unittest.TestCase):
         self.assertNotIn(victim, FACT_CARRIERS)
 
     def test_a_fallback_that_stops_borrowing_it_turns_it_red_and_names_it(self):
-        #   反证（纯函数那一层）：把某个回落换成自己写一份 ⇒ 出处那条判定必须红并点名。
         victim = sorted(FACT_SITES)[0]
         texts = dict(self.texts)
         patched = texts[victim].replace(ONE_SOURCE, "a_local_sentence(", 1)
@@ -478,11 +406,6 @@ class TheSentenceHasOneSourceTest(unittest.TestCase):
 
 
 def absence_problems(readings, rows):
-    """那几条名字在两面上的读数：同码、同句，而那句话是"这一版没有这条算子"。
-
-    readings[名字][前端] = (码, 那一句)。判的是**集合与行为**：那几条前端给的是不是同一个码、同一句
-    话，每一句点不点得出它问的那个名字，以及它说的是哪一件事（"没有这条算子"，不是"缺窗口"）。
-    """
     problems = []
     labels = sorted(set(label for row in readings for label in readings[row]))
     if len(labels) < 2:
@@ -529,7 +452,6 @@ def absence_problems(readings, rows):
 
 
 class TheSameRequestOnEveryFrontEndTest(unittest.TestCase):
-    """界面层那几条算子：命令行脚本那一面与没有界面层那台宿主给同码、同句（"没有这条算子"）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -565,7 +487,6 @@ class TheSameRequestOnEveryFrontEndTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_one_front_end_with_another_sentence_turns_it_red_and_names_it(self):
-        #   反证（纯函数那一层）：把两条前端里的一条那一句弄歪 ⇒ 同码同句那条判定必须红并点名。
         broken = dict((row, dict(table)) for row, table in self.readings.items())
         row = sorted(broken)[0]
         broken[row]["command-line-script"] = (broken[row]["command-line-script"][0],
@@ -576,7 +497,6 @@ class TheSameRequestOnEveryFrontEndTest(unittest.TestCase):
         self.assertIn(row, "\n".join(problems))
 
     def test_a_sentence_from_the_other_band_turns_it_red_and_names_it(self):
-        #   反证（纯函数那一层）：把"缺窗口"那一句（有界面层那一台的话）喂进来 ⇒ 必须红并点名。
         broken = dict((row, dict(table)) for row, table in self.readings.items())
         row = sorted(broken)[0]
         sentence = "%s: refusing: this entry needs a window to run in and this call carries no" \
@@ -596,7 +516,6 @@ class TheSameRequestOnEveryFrontEndTest(unittest.TestCase):
         self.assertIn(row, "\n".join(problems))
 
     def test_a_name_that_started_working_turns_it_red_and_names_it(self):
-        #   反证（纯函数那一层）：那一跑不再被拒（"有，而且答出来了"）⇒ 也要红。
         broken = dict((row, dict(table)) for row, table in self.readings.items())
         row = sorted(broken)[0]
         broken[row]["host-with-no-interface-layer"] = (0, "")
@@ -606,7 +525,6 @@ class TheSameRequestOnEveryFrontEndTest(unittest.TestCase):
 
 
 class ThePathTakingActionTakesItsOwnPathTest(unittest.TestCase):
-    """要问路径那条动作自己收路径：给了路径就跑得通，不给路径是声明自己那句拒绝。"""
 
     @classmethod
     def setUpClass(cls):
@@ -629,7 +547,6 @@ class ThePathTakingActionTakesItsOwnPathTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_refusal_that_swallowed_the_path_turns_it_red_and_names_it(self):
-        #   反证（纯函数那一层）：拿一份"没有路径也跑了"的读数喂进去 ⇒ 必须红并点名那个参数。
         problems = path_taking_problems(dict(self.data["with_path"], exit_code=0, ok=True),
                                         dict(self.data["without_path"], exit_code=0, refused=False,
                                              refusal=""), self.data["model_state"], "--path")

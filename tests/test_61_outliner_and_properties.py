@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import json
 import math
 import os
@@ -18,8 +17,8 @@ for _extra in (HERE, TOOLS):
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
-from test_59_window_wiring import account_line_of  # noqa: E402 —— 那一行账落在哪一列（唯一一张逐 op 表）
-import window_batch  # noqa: E402 —— 那批字节的两格（身份 / 内容摘要）只有一份解析实现
+from test_59_window_wiring import account_line_of  # noqa: E402
+import window_batch  # noqa: E402
 
 import tmp_root
 
@@ -129,14 +128,9 @@ ACTION_LINE = re.compile(
 STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
 
 
-# 同一串 op 只起一次进程，这本账只在模块内共享。
-# 能共用一次启动的只有两种请求：命令行逐字一样的，以及某一串**显式预热**过的 op 的前缀 ——
-# 前缀那几条本来就跑在那一次里，[STEP]/[OUTLINE] 的序号也一一对上。
-# 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
-# 落产物 / 截图的请求不进账：第二次调用要的是**新产物**，不是上一次那一个。
+# 会落产物的 op 不进账：第二次调用要的是新产物，不是上一次那一个。
 PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
-#   那三条读数的名字（timeline_dump / gizmo_dump / viewport_dump）不在这里：它们是命令行那个程序的
-#   算子，一次窗口都不起，也走不到这本账（run_cli 数不进 window 那一侧）。
+# timeline_dump / gizmo_dump / viewport_dump 是命令行算子，不起窗口，走不到这本账。
 PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "--project-save")
 LAUNCHES = {}
 
@@ -199,7 +193,6 @@ def run_raw(*argv, **kwargs):
 
 
 def run_cli(*argv, **kwargs):
-    """命令行那个程序（不链 Qt）：这一族的读数（手柄那条算子的几何）走它，一次窗口冷启都不占。"""
     if kwargs:
         raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
@@ -240,13 +233,6 @@ def steps(proc):
     return out
 
 def batch_digest(proc, index):
-    """那一条 op 的**内容摘要**（探针自己点名算出来的那 64 位），按 op 序号取。
-
-    为什么不是 [STEP] 行的 upload=（或 [VIEWPORT] 行的 viewport= / conclusion_upload / upload_identity）：
-    那几格是这一批字节的**身份**（帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数）—— 两个只增的
-    序号在里面，且两个会话的序号各走各的 —— 拿它判"字节是不是同一批"会恒真或恒假。读不到那一格就是一个
-    失败：缺格不许读成"通过"。
-    """
     row = window_batch.parse_batches(text_of(proc)).get(index) or {}
     value = row.get("conclusion_batch_sha256") or "-"
     if value == "-":
@@ -257,15 +243,8 @@ def batch_digest(proc, index):
 
 
 def assert_same_bytes_on_both_sides(test, proc, index, gizmo):
-    """会话那两侧（算子会话装的 / 窗口结论报的）必须是**同一批字节**。
-
-    两侧各读一枚**点名算出来**的内容摘要：算子会话那一枚是 [GIZMO] 行的 gizmo_upload=，
-    窗口结论那一枚是 [VIEWPORT] 行的 conclusion_batch_sha256。为什不读产品报的 upload_same：
-    那一格拿"身份"和"摘要"比，恒为 0（产品侧那处欠账见回报）；判的是同一件事，现在才判得动。
-    """
     step = steps(proc)[index]
     if step["upload"] == "-":
-        #   这一条 op 根本没有东西可交：两侧都是缺席，不是"读不到"。
         test.assertEqual(gizmo["gizmo_upload"], "-", gizmo["raw"])
         return
     test.assertRegex(step["upload"], window_batch.IDENTITY_RE,
@@ -318,21 +297,12 @@ def actions(proc):
 
 FIXTURE = ["open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION]
 
-#: 声明那一侧的名字从哪儿读：那个**非 Qt** 的二进制自己的机器可读出口（判据不抄一份名字）。
 CLI_EXE = os.path.join(ROOT, "build", "mmdm.exe")
-#: 拒绝文本里"只有这几个"那一段：拿一个不认识的名字调一次，读它印回来的那一句（**按行为**拿读数）。
 REFUSAL_NAMES = re.compile(r"\(only (?P<names>[^)]*)\)")
-#: 拿哪个名字去撞那面墙（它必须**不是**那几个分量名里的任何一个：撞得上，判据就变成空转）。
 UNKNOWN_COMPONENT = "zz"
 
 
 def declared_pose_component_values():
-    """edit_pose 的 component 声明的那几个**合法取值**（从 --api-json 读）。-> (名单, 点名的失败）
-
-    【票 08 重锚】这一行从前在 --api-json 的 'session' 那一族里读；那一族删掉了，会话上这些动作
-    今天就是算子面的那一行（同一个声明表的同一行，改名换姓到 operators 那一族），所以读数改走
-    operators —— 判的事没变：声明里那几个合法取值 = 拒绝文本列出的那几个 = 面板上那几个活字段。
-    """
     proc = subprocess.run([CLI_EXE, "--api-json"], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=ROOT)
     if proc.returncode != 0:
@@ -348,7 +318,6 @@ def declared_pose_component_values():
 
 
 def refusal_component_names(message):
-    """拒绝文本列出的那些名字；那一句里没有"(only ...)"就是 None（判据据此点名它读不到）。"""
     match = REFUSAL_NAMES.search(str(message))
     if match is None:
         return None
@@ -356,8 +325,6 @@ def refusal_component_names(message):
 
 
 def three_way_problems(declared, refused, panel):
-    """三份读数必须是**同一个集合**（名字双向、不含重复）：声明里的合法取值 / 拒绝文本列出的 /
-    属性面板上那七个**活**字段名。每一条都说清是哪一份读数里的哪个名字在另一份里没有。"""
     readings = (("the legal values the declaration carries", declared),
                 ("the names the refusal line lists", refused),
                 ("the live fields on the properties panel", panel))
@@ -394,8 +361,6 @@ class ProbeCase(unittest.TestCase):
         self.assertIsNotNone(panel, "the %d-th op is missing its [PROPS] line:\n%s" % (index, blob))
         self.assertIsNotNone(gizmo, "the %d-th op is missing its [GIZMO] line:\n%s" % (index, blob))
 
-        #   这一条 op 的那一行账落在哪一列（**计数差**，不读行文本）：会话账那一列说的是会话真的发生过
-        #   什么，窗口自己的事进前端记录；期望值来自 test_59 那张逐 op 的表，不来自实现。
         expected = account_line_of(step["op"], step["ok"] == "1") if account_delta is None else account_delta
         self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
                          "op '%s' wrote %s session-account line(s) and %s front-end-record line(s) (expected"
@@ -586,8 +551,6 @@ class PropertiesPanelTest(ProbeCase):
         self.assertEqual(panel["name"], "支点", panel["raw"])
         self.assertEqual(panel["frame"], "0", panel["raw"])
         self.assertEqual(panel["fields"], "7", panel["raw"])
-        # 那一行的措辞走语言目录（判据不钉措辞）：改判**稳定读数** —— 骨号与骨名都必须在，
-        # 而且这一行是活控件的文本，与结论里那一份同源（下面那一行已经在比这个）。
         self.assertIn("'支点'", panel["pose_line"], panel["raw"])
         self.assertIn("0", panel["pose_line"], panel["raw"])
 
@@ -771,14 +734,6 @@ class KeyposeTest(ProbeCase):
 
     def test_the_action_ledger_moved_exactly_the_one_cell(self):
         found = actions(self.proc)
-        #   20 = 19 + 1（来历与 test_62 同一份口径：逐个 commit 量出来的，逐条带短 sha）：
-        #     * 19：14（本模块建起来，gui-wiring 03 的 4ce30282）-> 15（物理预览那一行，gui-wiring 09 的
-        #       48b721b7）-> 16（对齐会话相机那一行，gui-wiring 10 的 51b73c2e）-> 18（预览那两格，
-        #       real-time-preview 04 的 cff1a9be）-> 19（重置物理，real-time-preview 05 的 64cb775a）；
-        #     * +1：菜单改接线那一票把"导入 PMX · VMD"拆成两项（open_model / open_motion，
-        #       session-command-layer-removal 06 的 cbc15fd0）。那一票把 test_59 / 60 / 64 / 82 改齐了，
-        #       本模块（与 test_62 / test_63）漏了 —— test_66 由同一 feature 的票 08（66cabea9）补齐，
-        #       这三条在 green/full-tier 上补齐。这一条判的是"名单还是那一份"，所以它当时就该红。
         self.assertEqual(len(found), 20, self.blob)
         self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
         self.assertEqual(found["mmdm_action_keypose"]["ticket"], "0",
@@ -816,18 +771,6 @@ class KeyposeTest(ProbeCase):
 
 
 class TheDeclaredPoseComponentsTest(ProbeCase):
-    """三份读数必须是同一个集合 声明里的合法取值 == 拒绝文本列出的名字（**按行为**拿）== 面板上
-    那七个活字段名。
-
-    为什么这一条要有：七个分量名此前住在 gui 里（cli 读不到），于是"声明说收哪些值"与"界面上印
-    哪些名字"是两份手抄的文本，谁也管不着谁。现在它们读同一份（eval/pose_components.h 的
-    pose_component_decls()），这条判据就是那件事的**证词**：三份读数里任意两份差一个名字就红。
-
-    这一趟**不再起一次窗口**：那条"拿一个不认识的名字调一次"的命令行与本文件 PropertiesPanelTest
-    里那条逐字相同（同一个 op 串），launch() 的账按逐字相同的命令行共用一次启动 —— 面板那七个
-    字段名与那一句拒绝文本因此都来自**同一个**窗口进程（预算表里那笔 22 不变；万一那条命令行将来
-    被改掉，这里会真的多起一次窗口，于是模块自己的冷启预算立刻点名它，不会静默）。
-    """
 
     OPS = FIXTURE + ["select:%d" % BONE_PIVOT, "pose:%s:1" % UNKNOWN_COMPONENT]
 
@@ -843,7 +786,6 @@ class TheDeclaredPoseComponentsTest(ProbeCase):
         cls.panel_names = sorted(field_map(cls.panel["live"])) if cls.panel else []
 
     def test_the_unknown_name_really_was_refused_by_that_line(self):
-        """控制组：那一次调用真的被拒了，而且拒的就是"这个名字不认识"。"""
         self.assertIsNotNone(self.steps.get(3), "the probe printed no [STEP] line for the unknown component:\n%s" % self.blob)
         self.assertEqual(self.steps[3]["ok"], "0", self.steps[3]["raw"])
         self.assertEqual(self.steps[3]["status"], "refused", self.steps[3]["raw"])
@@ -852,7 +794,6 @@ class TheDeclaredPoseComponentsTest(ProbeCase):
                              % self.steps[3]["raw"])
 
     def test_the_three_readings_are_not_empty(self):
-        """控制组：三份读数都读到了东西 —— 否则下面那条会变成空转。"""
         self.assertEqual(self.declared_problem, "", self.declared_problem)
         self.assertTrue(self.declared, "the declaration carries no legal value for edit_pose's component")
         self.assertTrue(self.refused, "the refusal line lists no component name at all")
@@ -860,12 +801,10 @@ class TheDeclaredPoseComponentsTest(ProbeCase):
                          "the properties panel does not show seven live fields: %r" % (self.panel_names,))
 
     def test_the_declaration_the_refusal_and_the_panel_are_one_and_the_same_set(self):
-        """本票第 4 条 三份读数同名同数（顺序不管：目录里的键序不是表序）。"""
         problems = three_way_problems(self.declared, self.refused, self.panel_names)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_changing_one_declared_value_turns_it_red_and_names_it(self):
-        """反证（声明那一侧）合法取值里换掉一个名字、界面不动 ⇒ 红并点名那个名字。"""
         injected = list(self.declared)
         injected[0] = "qq"
         problems = three_way_problems(injected, self.refused, self.panel_names)
@@ -876,11 +815,6 @@ class TheDeclaredPoseComponentsTest(ProbeCase):
         self.assertIn(self.declared[0], joined, "when it goes red it has to name the missing one:\n%s" % joined)
 
     def test_the_refusal_falling_behind_the_declaration_turns_it_red(self):
-        """反证（界面那一侧）拒绝文本还是上一次那一串名字 ⇒ 红并点名多的/少的名字。
-
-        "改了声明没界面跟着改"就是这条读数差——那一句话本来是**行为**（拿一个不认识的名字调一次），
-        所以这里注入在那份读数上，而不是在源码里（判据不许改源码再重建那个 exe）。
-        """
         falling_behind = [name for name in self.refused if name != self.declared[-1]]
         self.assertNotEqual(falling_behind, self.refused, "this injection changed nothing")
         problems = three_way_problems(self.declared, falling_behind, self.panel_names)

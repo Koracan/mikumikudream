@@ -19,7 +19,7 @@ MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 BONE = "支点"
 TMP = tmp_root.tmp_dir("vmd-curve-semantics")
 
-# MMD 的 64 字节插值块布局：4 通道滑窗（同 src/io/vmd_file.cpp 的 4x16 rows）
+# MMD 的 64 字节插值块是 4 通道 × 16 字节的滑窗。
 def default_block(x1, y1, x2, y2):
     rows = [
         [x1, y1, 0, 0, y1, y1, y1, y1, x2, x2, x2, x2, y2, y2, y2, y2],

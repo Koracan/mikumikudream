@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-#    票 04 / 05 起本模块**不起窗口进程**：它读的那两份读数是 mmdm.exe 的算子面（timeline_dump 与 gizmo_dump
-#   都住会话那个不链 Qt 的库），所以它不在 WINDOW_COLD_START_BUDGETS 里、也不在 WINDOW_HOST_REASONS 里。
+# 本模块不起窗口进程：读数走 mmdm.exe 的算子面，所以它不在 WINDOW_COLD_START_BUDGETS 与 WINDOW_HOST_REASONS 里
 import json
 import os
 import shutil
@@ -92,8 +91,6 @@ def file_sha256(path):
 
 
 def gizmo_dump(name, ops, model=None, motion=None, extra=(), env=None, frame=None):
-    """手柄那条读数（**算子面**，一次命令行进程）：它同样从前是窗口程序的一条内部入口 ——
-    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝、同一份产物字节）。"""
     path = os.path.join(TMP, name + ".json")
     if os.path.exists(path):
         os.remove(path)
@@ -110,8 +107,6 @@ def gizmo_dump(name, ops, model=None, motion=None, extra=(), env=None, frame=Non
 
 
 def timeline_dump(name, model, motion, *extra, env=None):
-    """时间轴那条读数（**算子面**，一次命令行进程）：它从前是窗口程序的一条内部入口 ——
-    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝）。"""
     path = os.path.join(TMP, name + ".json")
     if os.path.exists(path):
         os.remove(path)
@@ -226,7 +221,7 @@ def pick_delete_target(parsed, minimum_gap=50):
     return bone, frame, flat, slot, gap
 
 
-# 64 字节插值块的规范布局（VMD 格式；同 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block）
+# 64 字节插值块的规范布局（VMD 格式）
 def canonical_interpolation_block(block):
     curve = [(block[16 * ch], block[16 * ch + 4], block[16 * ch + 8], block[16 * ch + 12])
              for ch in range(4)]
@@ -267,7 +262,6 @@ def pick_non_canonical_key(parsed, model_bones, minimum_gap=50):
                          "original bytes has no target")
 
 
-# 同一份没变过的模型被几个用例各问一遍：起一次进程就够，键里带上它的 mtime/大小。
 INSPECTED = {}
 
 

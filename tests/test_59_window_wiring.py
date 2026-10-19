@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import json
 import os
 import re
@@ -48,12 +47,6 @@ ACTIONS = {
 }
 NOT_IMPLEMENTED = [name for name, spec in ACTIONS.items() if spec[2] != 0]
 
-#: 每一条窗口 op 的那一行账落在哪一列（1 = 会话账，0 = 前端记录）。按 op 文本的前缀判，
-#: 理由写在这张表里 —— 判据的期望值不许由被测实现自己造，所以这张表就是这一票的口径。
-#:
-#: 会话账那一列说的是**会话真的发生过什么**：装载 / 擦帧 / 选择 / 打键 / 编辑 / 导出（它们真的
-#: 动了会话或会话手上的那份东西）。窗口自己的事（帮助 / 退出 / 面板开关 / 视角 / 时间轴控件自己
-#: 跑的那一拍 / 上传账 / 点名才给的读数 / 控制台那一笔执行账）进**前端记录**。
 ACCOUNT_LINE_BY_OP = (
     ("open-model:", 1), ("open-motion:", 1), ("open-project:", 1), ("save-project:", 1),
     ("export-baked-vmd:", 1), ("dump-bones:", 1),
@@ -62,18 +55,11 @@ ACCOUNT_LINE_BY_OP = (
     ("assemble", 0), ("ledger", 0),
     ("orbit:", 0), ("pan:", 0), ("zoom:", 0), ("align-camera", 0), ("pixel-of:", 0),
     ("view-mouse:", 0),
-    # 时间轴控件自己跑完的那几拍是一笔**记账**（note_playback）：控件推帧那条路是实时预览的骨架，
-    # 而这一笔自己不改会话的任何一格 ⇒ 它在**前端记录**里（票 06 从会话账改到这一列）。
     ("play:", 0),
 )
 
 
 def account_line_of(op, ok=True):
-    """这一条 op 该往**会话账**里加几行。被拒的那一次一律 0（拒绝 = 什么都没做）。
-
-    `trigger:` 那一条按动作名问 ACCOUNT_LINE；`console:` 不在这张表里（那条 op 里跑了几条会话动作
-    由那段代码自己决定），调用方对它另判。
-    """
     if not ok:
         return 0
     if op.startswith("trigger:"):
@@ -85,12 +71,6 @@ def account_line_of(op, ok=True):
 
 
 def assert_one_accounting_line(case, step, *, account, why=""):
-    """这一条 op 恰好写**一行**账，并且那一行落在**指定的那一列**（计数差，不读行文本）。
-
-    `account` 是"这一条 op 真的动了会话"时该有的数（1 = 会话账 / 0 = 前端记录）；**被拒的那一次
-    一律 0** —— 拒绝 = 什么都没做（这一半与"这一项接上了没有"同一条判词）。`why` 是把这个数写在
-    这里的理由（期望值由判据给，不许由被测实现自己造）。
-    """
     what = step["op"]
     case.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
                      "op %s wrote %s session-account line(s) and %s front-end-record line(s) (expected exactly"
@@ -103,12 +83,7 @@ def assert_one_accounting_line(case, step, *, account, why=""):
                         "" if step["ok"] == "1" else ": this run was refused, and a refusal did nothing",
                         why or "the account is what the session records about itself"))
 
-#: 每一项触发**那一行账落在哪一列**（1 = 会话账，0 = 前端记录）。期望值在这里逐条钉死，
-#: 不由被测实现自己造：会话账那一列说的是**会话真的发生过什么**，所以窗口自己的事
-#: （帮助 / 退出 / 面板开关 / 视角）不进它，而真的动了会话的动作都进它。
-#: 一行一件事的判据是 "account_delta == 这一格"（触发被拒时那一格是 0：拒绝 = 什么都没做）。
 ACCOUNT_LINE = {
-    # 会话语义的那些动作：它们真的动了会话
     "mmdm_action_new_project": (1, "把会话清回空"),
     "mmdm_action_import_pmx": (1, "装上模型（新会话）"),
     "mmdm_action_import_vmd": (1, "把动作装进当前会话"),
@@ -122,7 +97,6 @@ ACCOUNT_LINE = {
     "mmdm_action_view_preview_export": (1, "会话在看哪一份预览（会话状态的一格）"),
     "mmdm_action_view_preview_real_time": (1, "会话在看哪一份预览（会话状态的一格）"),
     "mmdm_action_view_reset_physics": (1, "实时预览下重新播种会话的世界（导出预览下它具名拒绝 ⇒ 那一格是 0）"),
-    # 窗口自己的事：会话账一行都不长
     "mmdm_action_quit": (0, "退出是窗口的事"),
     "mmdm_action_view_viewport": (0, "面板开关"),
     "mmdm_action_view_timeline": (0, "面板开关"),
@@ -139,7 +113,6 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
 TMP = tmp_root.tmp_dir("t59-window-wiring")
 
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
-#: 要上传的那一批的**身份**（几格数出来的东西，一个字节都不喂给 sha256）。
 BATCH_IDENTITY = re.compile(
     r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+/vertices:\d+/indices:\d+$")
 HEX64 = r"[0-9a-f]{64}"
@@ -167,7 +140,6 @@ ACTION_COUNT = re.compile(r"^\[OK\] gui window probe: actions=(?P<actions>\d+) o
 
 
 def run_probe(*ops, **kwargs):
-    """一次窗口调用跑**一串** op（探针逐 op 打一行状态读数，断言读那一串的逐 op 读数）。"""
     extra = kwargs.pop("env", None) or {}
     profile = kwargs.pop("profile", "none")
     if kwargs:
@@ -181,13 +153,7 @@ def run_probe(*ops, **kwargs):
 
 
 def run_raw(*argv, **kwargs):
-    """起一次窗口进程。**只读**命令逐字一样就只起一次窗口（票 18 第 1 项）。
-
-    记忆的那本账在 `test_13_gui_shell` 里（全仓唯一一份实现，`test_91` 等模块也走它）：
-    读数只由被测二进制与那一行 argv 决定，同一个 argv 在一个模块里跑两次得到的是**同一份读数**，
-    第二次那一次冷启（进程创建 + 映像加载 ≈ 0.1-1.2s，且是并行争用的来源）买不到新信息。
-    **落产物 / 截图 / 写工程的那类不进记忆**：第二次调用要的是**新产物**（`PRODUCT_MODES`）。
-    """
+    """只读命令逐字相同才只起一次窗口（第二次冷启约 0.1-1.2 秒买不到新信息）；落产物 / 截图 / 写工程的不进这本账"""
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_raw got unexpected keyword arguments: %r" % (kwargs,))
@@ -210,7 +176,6 @@ def run_raw(*argv, **kwargs):
 
 
 def run_cli(*argv, **kwargs):
-    """起一次命令行那个程序（不链 Qt）。这一族的**读数**（会话读数的算子面）走它，一次窗口冷启都不占。"""
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_cli got unexpected keyword arguments: %r" % (kwargs,))
@@ -263,11 +228,7 @@ def panel_text(proc):
 
 
 def batch_digests(proc, index):
-    """那个 op 那一行里探针**自己点名算出来**的 64 位：要上传的那批字节的内容摘要。
-
-    为什么不读 [STEP] 行的 upload=：那是那一批的**身份**（帧号 / 起始帧 / 预览态 / 会话侧序号 /
-    编辑版本号 / 条数），里面两个序号只增不减 —— 同一帧读两次它也不一样，拿它判"字节变没变"永远为真。
-    """
+    """这一批字节的内容摘要：身份那几格含只增不减的序号，判不了字节变没变"""
     for line in proc.stdout.splitlines():
         match = VIEWPORT.match(line.strip())
         if match and int(match.group("index")) == index:
@@ -337,7 +298,6 @@ class ActionListContractTest(unittest.TestCase):
         self.assertTrue(all(n in self.proc.stdout for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), self.blob)
 
 
-#: 探针那两行菜单读数（建好之后一次、那一串 op 跑完之后再一次）：这一张表读得出来的每一格。
 MENU_ROW = re.compile(r"^\[MENU\] window menu (?:(?P<tag>after-ops) )?row (?P<name>\S+) "
                       r"landing=(?P<landing>\S+) target=(?P<target>\S+) args=(?P<args>\S+) "
                       r"checkable=(?P<checkable>[01]) checked=(?P<checked>[01]) enabled=(?P<enabled>[01])$")
@@ -346,7 +306,6 @@ MENU_SUMMARY = re.compile(r"^\[MENU\] window menu (?:(?P<tag>after-ops) )?rows=(
 
 
 def menu_rows(proc, after=False):
-    """菜单那一张表的逐行读数 -> {稳定名: 那一行的几格}。缺一行就是缺一行（由判据点名）。"""
     out = {}
     for line in proc.stdout.splitlines():
         match = MENU_ROW.match(line.strip())
@@ -360,7 +319,6 @@ def menu_rows(proc, after=False):
     return out
 
 
-#: 机读出口那份算子清单（**另一份读数**：菜单那一行说它落在一条算子上，那个名字就得真的在那份清单里）。
 REGISTRY_EXE = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 
 
@@ -381,18 +339,10 @@ def menu_summary(proc, after=False):
 
 
 class TheMenuIsOneReadableTableTest(unittest.TestCase):
-    """菜单是界面层**一张表**（与"每一项触发恰好写一行账"同一跑数据）：
-
-    * 每一行说得出它是**谁的事** —— 三类：指向算子 / 指向一条内置脚本入口 / 窗口自己的事；
-    * 落点叫什么名字（target）、递给它哪几个参数（args）也读得到；
-    * 一次触发报出来的 command **就是**那一行写的落点（"这一项真的落到那上面"不是靠读源码猜的）；
-    * 勾选态与可用性从**下层**读：勾的是**会话自己那一格**（切预览之后勾就跟着走），
-      可用性 = 落点在不在（指向不存在的东西的菜单项是灭的，点下去什么都不发生就是死项）。
-    """
 
     @classmethod
     def setUpClass(cls):
-        run = the_trigger_all_run()   # 与"每一项恰好一行账"那一条读的是**同一次**窗口调用
+        run = the_trigger_all_run()
         cls.proc = run["proc"]
         cls.blob = run["blob"]
         cls.before = menu_rows(cls.proc)
@@ -410,19 +360,14 @@ class TheMenuIsOneReadableTableTest(unittest.TestCase):
         self.assertEqual({key: int(value) for key, value in counted.items()},
                          {key: int(summary[key]) for key in counted},
                          "the summary counts and the rows do not agree: %s" % summary)
-        #   三类都真的有用例：这一列读不出三类就等于菜单这一张表还不是"谁的事"那一张（不是空判）。
         self.assertEqual(sorted(counted), ["operator", "script", "window"], counted)
         self.assertGreaterEqual(counted["operator"], 1, counted)
         self.assertEqual(counted["script"], 1,
                          "exactly one row lands on a built-in script entry (保存工程 —— 它要串几步): %s" % counted)
 
     def test_every_landing_is_really_there_and_every_row_is_usable(self):
-        #   可用性 = 落点在不在（这一个数是**下层**给的：算子在注册表里 / 脚本注册过 / 窗口认得那条命令）。
-        #   一个指向不存在的东西的菜单项必须是灭的 —— 点下去什么都不发生就是"死项"。
         for name, row in sorted(self.before.items()):
             self.assertEqual(row["enabled"], "1", "this row is disabled: %s" % row["raw"])
-        #   落点在不在这一格与机读出口那份算子清单对账（**另一份读数**，不是同一个函数再问一次）：
-        #   每一行说它落在一条**算子**上，那个名字就必须真的在那份清单里。
         listed = registry_operators()
         for name, row in sorted(self.before.items()):
             if row["landing"] != "operator":
@@ -443,9 +388,6 @@ class TheMenuIsOneReadableTableTest(unittest.TestCase):
                              % (name, step["command"], self.before[name]["target"], step["raw"]))
 
     def test_the_rows_that_take_a_parameter_say_which_ones(self):
-        #   收参数的那几行把参数名写在表里（args 那一格）：文件那四条要一个路径、打关键帧要骨与帧、
-        #   预览那两格要一个值。参数名与算子声明**一致**由行为判（多一个少一个都当场具名拒绝），
-        #   这一条读的是"这一行收了哪几个"这件事在表里读不读得出来。
         for name in ("mmdm_action_import_pmx", "mmdm_action_import_vmd",
                      "mmdm_action_open_project", "mmdm_action_export_baked_vmd"):
             self.assertEqual(self.before[name]["args"], "path", self.before[name]["raw"])
@@ -457,8 +399,6 @@ class TheMenuIsOneReadableTableTest(unittest.TestCase):
                          self.before["mmdm_action_new_project"]["raw"])
 
     def test_the_checked_state_is_read_from_the_session(self):
-        #   预览那两格勾的是**会话自己那一格**（窗口、面板、脚本与端口读的是同一格）：
-        #   这一个会话是从导出预览起步的（加载模型时定的），接着那一串 op 里切到了实时预览。
         self.assertEqual([self.before["mmdm_action_view_preview_export"]["checked"],
                           self.before["mmdm_action_view_preview_real_time"]["checked"]],
                          ["1", "0"], "the session starts in the export preview: %s"
@@ -468,13 +408,10 @@ class TheMenuIsOneReadableTableTest(unittest.TestCase):
                          ["0", "1"], "after switching to the real-time preview the check has to follow the"
                          " session's own cell (not the item's own bookkeeping): %s"
                          % self.after["mmdm_action_view_preview_real_time"]["raw"])
-        #   会话那一格自己说的是同一件事（同一个会话、同一次运行里读的）。
         switch = [step for step in steps(self.proc)
                   if step["op"] == "trigger:mmdm_action_view_preview_real_time"]
         self.assertTrue(switch, "the trigger-all string does not switch the preview: %s" % self.blob)
         self.assertEqual(switch[-1]["state_fields"]["preview"], "real-time", switch[-1]["raw"])
-        #   勾中的每一行都对得上**会话自己**报的那一格（不是"这一项被点过"）：预览那一格是
-        #   real-time（上一次切换的结论），物理那一格看会话此刻报的是 on 还是 off。
         last = steps(self.proc)[-1]
         want = {"mmdm_action_view_preview_real_time"}
         if last["state_fields"]["physics"] == "on":
@@ -487,14 +424,10 @@ class TheMenuIsOneReadableTableTest(unittest.TestCase):
                             [self.after[name]["raw"] for name in sorted(self.after)]))
 
 
-#: 一次跑完**所有**菜单项的那一次窗口调用。它是**同一份**读数，两个类共用（"每一项恰好写一行账"
-#: 与"菜单那一张表读得出来 / 那一次触发真的落在表里写的那条落点上"）；同一个 argv 起两次窗口
-#: 买不到新信息（模块的冷启预算就是这么算的）。
 _TRIGGER_ALL_RUN = {}
 
 
 def the_trigger_all_run():
-    """-> {proc, blob, ops, project, saved, baked}。只起一次窗口，其余调用复用那一份。"""
     if _TRIGGER_ALL_RUN:
         return _TRIGGER_ALL_RUN
     triggers = ["undo", "redo"] + [name.split("mmdm_action_")[1] for name in ACTIONS
@@ -508,10 +441,6 @@ def the_trigger_all_run():
                    "--scrub", "0", "--project-save", project)
     if seed.returncode != 0:
         raise AssertionError("could not build the project file that the open-project action needs:\n%s" % text_of(seed))
-    #   四个答案，按那一串 op 的**消耗顺序**：导入 PMX（#1 模型）、导入 VMD（#2 动作）、
-    #   打开工程（#3 工程文件）、导出烘焙 VMD（#4 产物）。
-    #   保存工程**不在这一串里消耗答案**：它是那一条内置脚本，先问会话自己有没有落点 ——
-    #   上一项"打开工程"刚给会话装上一个路径 ⇒ 它直接存回原处（这就是"只有第一次才问路径"）。
     answers = ";".join([FIXTURE_MODEL, FIXTURE_MOTION, project,
                         os.path.join(TMP, "trigger-all-baked.vmd")])
     proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, *ops,
@@ -547,7 +476,6 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
             name = step["op"].split(":", 1)[1]
             wanted, why = ACCOUNT_LINE[name]
             if step["ok"] != "1":
-                # 拒绝 = 什么都没做 ⇒ 会话账一行都不长（那条账照样有：它落在前端记录里）。
                 wanted = 0
                 why += "（这一次被拒：什么都没做）"
             account = int(step["account_delta"])
@@ -597,23 +525,14 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
         self.assertIsNotNone(match, self.blob)
         self.assertEqual(int(match.group("actions")), len(ACTIONS), self.blob)
         self.assertEqual(int(match.group("ops")), len(self.ops) + 2, self.blob)
-        # 每一条 op 恰好写**一行**账 —— 两列合起来数（哪一列由上面那张表逐条钉）。
         self.assertEqual(int(match.group("account_lines")) + int(match.group("record_lines")),
                          len(self.ops) + 2, self.blob)
-        # 会话账那一列 = 两个装载 + 每一条**真的动了会话**的 op（被拒的那些不进它）。
         expected_account = sum(account_line_of(step["op"], step["ok"] == "1")
                                for step in steps(self.proc))
         self.assertEqual(int(match.group("account_lines")), expected_account, self.blob)
 
 
 class TheRowLandsOnTheOperatorAndNotOnTheSessionItselfTest(unittest.TestCase):
-    """一行说它落在**算子**上，"这一项的结论是那条算子给的"要有**另一条**会红的路径。
-
-    没有会话时（这个窗口还没装载过任何东西）：那条算子自己的上下文规则按**缺会话**具名拒绝、
-    一个字节都没做 —— 会话账一行都不长，这一下记在前端记录里。界面层若是自己调一遍会话实现
-    （把接线摘回"菜单直调会话实现"），这一格会**静默落下去**（预览那一格本来就允许没有会话时
-    先落下），账上还会多一行 —— 那两条都让这一条红。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -673,8 +592,6 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
         self.assertEqual(first["state_fields"]["frame"], "0", first["raw"])
         self.assertEqual(second["state_fields"]["frame"], "5", second["raw"])
         for step in (first, second):
-            #   这一格从前是"那一批字节的 sha256"；现在它是那一批的**身份**（装配不再哈希）
-            #   —— 判据改判它的形状：帧 / 起始帧 / 预览态 / 序号 / 编辑版本号 / 条数 一格不能少。
             self.assertRegex(step["upload"], BATCH_IDENTITY, "the identity of the batch to upload is malformed: %s" % step["raw"])
             self.assertEqual(int(step["upload_frame"]), int(step["state_fields"]["frame"]),
                              "the bytes to upload must belong to the frame the session is currently on: %s" % step["raw"])
@@ -748,10 +665,6 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(last["state_fields"]["end"], str(FIXTURE_END), last["raw"])
 
     def test_a_frame_without_a_model_is_refused_by_name(self):
-        #   窗口这条逐 op 的路走的是**那一条算子**（set_frame）：于是"没有会话"那一句是这一族**同一句**
-        #   （operators/registry.cpp 的 missing_context_reason，四个前端逐字相同），不再是会话实现自己
-        #   那句老话。判据不抄整句：点的是哪条 op、谁在拒（command）、缺的是哪一样（"carries no scene"）、
-        #   以及"没有会话可动"这件事本身。
         proc = run_probe("frame:10")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "without a model, frame:10 must give a non-zero rc:\n%s" % blob)
@@ -805,8 +718,6 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn("mmdm_action_new_project", blob, "the error must list the catalogue:\n%s" % blob)
 
     def test_another_family_s_parameter_is_refused_by_name_and_nothing_happens(self):
-        #   互斥不再由一份手抄的名单表达：入口表里没声明的参数一律**点名拒绝**（rc=2），
-        #   拒绝 = 什么都没做（stdout 空、一个窗口都不建）。
         proc = run_raw("window_probe", "--op", "trigger:mmdm_action_new_project", "--smoke-test")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
@@ -824,7 +735,6 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(proc.stdout, "", proc.stdout)
 
     def test_the_old_window_flags_are_gone_and_say_so_by_name(self):
-        #   这一族的旧 flag 解析器连同它的互斥清单一起删掉了，所以旧拼写只能拿到一句点名拒绝。
         for spelling in ("--window-probe", "--window-op", "--window-shot"):
             with self.subTest(flag=spelling):
                 proc = run_raw(spelling, "trigger:mmdm_action_new_project")
@@ -845,7 +755,6 @@ class FileDialogInjectionTest(unittest.TestCase):
         self.assertEqual(one_step(proc, 0)["state_fields"]["model"], FIXTURE_MODEL_NAME, blob)
         self.assertEqual(one_step(proc, 1)["state_fields"]["has_motion"], "1", blob)
         for step in steps(proc):
-            # 两条 op 都是会话语义的动作（装 PMX / 装动作）⇒ 会话账各长一行。
             self.assertEqual(step["account_delta"], "1", step["raw"])
             self.assertEqual(step["record_delta"], "0", step["raw"])
 
@@ -868,16 +777,12 @@ class FileDialogInjectionTest(unittest.TestCase):
 
 
 
-# ---- 这一族迁成入口之后的样子：op 脚本是**一个可重复的参数**，旧 flag 解析器连同它的互斥清单已删 ----
 
-#   这一族的三个旧 flag 拼写：删掉解析器之后它们只能拿到一句点名拒绝（rc=2、什么都没做）。
 RETIRED_FLAGS = ("--window-probe", "--window-op", "--window-shot")
-#   旧解析器与它的互斥清单这两个符号：形状判据看的是它们**不再存在**（下面有反证）。
 RETIRED_SYMBOLS = ("parse_window_args", "struct WindowArgs", "WindowArgs")
 
 
 class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
-    """op 脚本是一个**可重复**的参数：给几次就按顺序跑几次，每条恰好一行命令日志。"""
 
     def test_the_ops_run_in_the_order_they_were_given(self):
         ops = ("trigger:mmdm_action_new_project", "trigger:mmdm_action_view_viewport",
@@ -893,7 +798,6 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
                          "the op numbers are not consecutive starting at 0: %s" % blob)
 
     def test_the_same_op_given_twice_runs_twice(self):
-        #   可重复是**声明自己**的事实（入口表里 op 那一行 repeatable），不是解析器里另列的名单。
         ops = ("trigger:mmdm_action_view_viewport", "trigger:mmdm_action_view_timeline",
                 "trigger:mmdm_action_view_viewport")
         proc = run_probe(*ops)
@@ -904,8 +808,6 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
         self.assertEqual(len(lines), 3, blob)
 
     def test_one_trigger_is_exactly_one_accounting_line(self):
-        #   一条触发恰好写**一行**账；那一行落在哪一列看它是不是会话语义的动作 —— 这里两条正好
-        #   各占一列：新建工程真的清了会话（会话账），视口开关是窗口自己的事（前端记录）。
         proc = run_probe("trigger:mmdm_action_new_project", "trigger:mmdm_action_view_viewport")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
@@ -921,7 +823,6 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
         self.assertEqual(lines[-1]["record_lines"], "1", lines[-1]["raw"])
 
     def test_a_parameter_that_is_not_declared_repeatable_is_refused_when_given_twice(self):
-        #   与上一条成对：op 可重复，别的参数给两次仍然点名拒绝（同一份声明说了算）。
         proc = run_raw("window_probe", "--op", "undo", "--op", "redo",
                        "--profile", "none", "--profile", "stable")
         blob = text_of(proc)
@@ -931,7 +832,6 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
 
 
 class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
-    """旧 flag 解析器与它手抄的互斥清单都删掉了：旧拼写只剩一句点名拒绝，源码里一个名字都不剩。"""
 
     def gui_source(self, name):
         with open(os.path.join(ROOT, "src", "gui", name), encoding="utf-8") as handle:
@@ -966,11 +866,6 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
                          "the old parser of this family (or its exclusion list) is still there: %s" % hits)
 
     def test_the_entry_table_is_the_only_place_that_declares_this_family_s_parameters(self):
-        #   「没有第二份别的族的参数名名单」这一条在**窗口这一族**上的读数：这一族的参数只有入口表
-        #   声明的那三条（--op / --profile / --shot），而 window_probe.cpp 里只剩"声明之后"的解析。
-        #   声明有两种拼法，都算数：入口自己写的那一行，或者 member_param(...) 从共享参数组里取的
-        #   那一项（--profile 走这一条：这一族实现了会话来源某一层里的 profile，没实现同一层的
-        #   substeps / end / ik-graph，所以接不了整层，但那句话仍然读那份共享声明）。
         with open(os.path.join(ROOT, "src", "gui", "entries.cpp"), encoding="utf-8") as handle:
             declaration = handle.read()
         from_a_group = re.findall(r"member_param\([^)]*\)", declaration)
@@ -985,9 +880,7 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
                       "the argument parsing of this family is supposed to go through the part after the entry declaration")
 
 
-# ============================ 「显示会话此刻的样子」在窗口上只有一处 ============================
 
-#: 「与手上那份一样就不重传」那一串判据的每一格（逐字）。它只许有**一份**。
 HAND_OVER_CRITERION = (
     "!viewport_->scene_dirty() &&",
     "viewport_->scene().frame == next.frame",
@@ -995,24 +888,13 @@ HAND_OVER_CRITERION = (
     "viewport_->scene().identity == next.identity",
     "viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256",
 )
-#: 那一处收尾的本体（shell.cpp 里：一个定义 + **三个**调用点）。
 HAND_OVER_FUNCTION = "hand_over_session_scene("
-#: 那一处的**定义**（唯一一行；调用点不带 "void MainWindow::" 这个头）。
 HAND_OVER_DEFINITION = "void MainWindow::hand_over_session_scene("
-#: 三个调用点各自的**宿主函数**（哪一个函数体里各一处 —— 只数"一共有几处"会把"第四处"藏进任何地方）：
-#:   · sync_viewport_to_session：擦洗那条路收场景。它**不**碰时间轴面板（面板可能挂在别处那个会话上）。
-#:   · show_the_session_now：连时间轴面板一起收的那一处 —— 窗口自己的命令路与控制端口那条路都从这儿进。
-#:   · resident_world_beat：实时预览那一拍的常驻推进按需把**这一拍**的世界交给窗口。它**不动**时间轴
-#:     面板、也**不刷**那两个面板（游标没动，面板上没有东西要跟着动），而且只在一拍真的走过世界时才
-#:     走到这一处（没走世界就直接返回）。
 HAND_OVER_CALLERS = ("sync_viewport_to_session", "show_the_session_now", "resident_world_beat")
-#: 控制端口那条路进那一处的唯一一个入口（**走进来的次数由点名决定**：一条请求里的算子
-#: 有没有点名要外观 —— 那是 test_92 那条活读数判的事，这一格只判"入口只有一个"）。
 PORT_ENTRY = "window->show_the_session_now()"
 
 
 def every_gui_source():
-    """src/ 下每一个 .cpp / .h 的源码（判"只有一份"时读的是全仓，不只是 src/gui 那一格）。"""
     out = {}
     for folder, _dirs, names in os.walk(os.path.join(ROOT, "src")):
         for name in sorted(names):
@@ -1025,7 +907,6 @@ def every_gui_source():
 
 
 def slice_between(text, start, end):
-    """start 那一处到 end 之前的这一段（找不到头或尾就是 None）。"""
     begin = text.find(start)
     if begin < 0:
         return None
@@ -1035,12 +916,10 @@ def slice_between(text, start, end):
     return text[begin:finish]
 
 
-#: shell.cpp 里那一个类每一个成员定义的头（返回值、名字、参数都在这一行里）。
 MEMBER_HEAD = re.compile(r"\n[^\n]*?\bMainWindow::(\w+)\s*\(")
 
 
 def member_body(text, name, owner="MainWindow"):
-    """那一个成员定义的函数体：从它的头起，到下一个成员定义之前。找不到 = None。"""
     head = "void %s::%s(" % (owner, name)
     start = text.find(head)
     if start < 0:
@@ -1050,7 +929,6 @@ def member_body(text, name, owner="MainWindow"):
 
 
 def member_bodies(text, owner="MainWindow"):
-    """每一个成员名字 -> 那一段（同一名字的多个定义拼在一起）。"""
     heads = [(match.start() + 1, match.group(1)) for match in MEMBER_HEAD.finditer(text)]
     out = {}
     for index, (start, name) in enumerate(heads):
@@ -1060,12 +938,6 @@ def member_bodies(text, owner="MainWindow"):
 
 
 def one_place_problems(sources):
-    """「显示会话此刻的样子」在窗口上只有一处、两条路都走它吗？（空 = 一致）
-
-    sources = {相对路径: 源码}。判的是**结构**：这件事在读数上正好不可见 —— 抄第二份判据会交出
-    同一批字节，所以「判据只有一份」只能从源码上判（「哪几条请求推它」那半由 test_92 那条读数判：
-    那一处收尾跑了几次，写在它报出来的读数里）。
-    """
     problems = []
     shell = sources.get("src/gui/shell.cpp", "")
     header = sources.get("src/gui/shell.h", "")
@@ -1075,11 +947,6 @@ def one_place_problems(sources):
         if hits != ["src/gui/shell.cpp"]:
             problems.append("the 'same bytes, do not send them again' criterion %r lives in %s: only one copy "
                             "is allowed and it belongs in the window's one place" % (needle, hits))
-    #   一处 = 一个定义 + **三个**调用点。三条一起判，缺一条都能藏住第四处：
-    #     ① 总数恰好是 1 + 3（第四个调用点无处可藏）；
-    #     ② 定义恰好一处；
-    #     ③ 三个调用点各在**点名**的那个函数体里（哪三个宿主函数的理由见 HAND_OVER_CALLERS 那一段）；
-    #     ④ 除了那三个宿主与那个定义，别处一个都不许有 —— 多出来的那一处**点名**它落在哪个函数体里。
     mentions = shell.count(HAND_OVER_FUNCTION)
     expected = 1 + len(HAND_OVER_CALLERS)
     if mentions != expected:
@@ -1105,14 +972,13 @@ def one_place_problems(sources):
     strays = []
     for host, body in sorted(bodies.items()):
         if host == "hand_over_session_scene" or host in HAND_OVER_CALLERS:
-            continue   # 定义本身那一行 / 那三个点名的调用点
+            continue
         count = body.count(HAND_OVER_FUNCTION)
         if count:
             strays.append("%s (%d time(s))" % (host, count))
     if strays:
         problems.append("shell.cpp calls that one place from %s: the only callers allowed are %s"
                         % (", ".join(strays), ", ".join(HAND_OVER_CALLERS)))
-    #   时间轴面板那一半也只有一处（擦洗那条路**不**碰面板：面板可能挂在别处那个会话上）。
     for needle in ("attach_session(", "detach_session()"):
         count = shell.count(needle)
         if count != 1:
@@ -1135,9 +1001,6 @@ def one_place_problems(sources):
         problems.append("the body of %s cannot be located in control_port_dispatch.cpp (did a signature change?)"
                         % ", ".join(missing))
     else:
-        #   入口只有**一个**：跑脚本那条路。它答的东西里有可能出现"要上传的那批字节"（哪条算子
-        #   点了名），所以它能走到那一处；算子那条路答的是这次跑出来的产物，不是窗口里画的那一份，
-        #   所以它一次都不许进（它进了，每一条 invoke 都会推一次控件）。
         count = bodies["run_script"].count(PORT_ENTRY)
         if count != 1:
             problems.append("the body of run_script reaches the window's one place %d time(s) (expected "

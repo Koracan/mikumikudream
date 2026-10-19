@@ -317,7 +317,6 @@ def canonical_bone_block(curves):
     return bytes(out)
 
 
-# 64 字节插值块的规范布局（VMD 格式；同 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block）
 def golden_default_block():
     return bytes([
         20, 20, 0, 0, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107,
@@ -424,8 +423,7 @@ def patched_body_floats(data, patches):
     return bytes(out)
 
 
-# 刚体/关节字段的字节宽度（patched_pmx 用它决定怎么把一个值写回去）。
-# "index" = PMX 的索引槽，宽度由文件头的 bone_index_size / rigidbody_index_size 决定，-1 写全 F。
+# PMX 索引槽的宽度由文件头的 bone_index_size / rigidbody_index_size 决定，-1 写成该宽度的全 F
 FIELD_KINDS = {
     "bone": "index", "group": "u8", "mask": "u16", "shape": "u8", "size": "vec3",
     "position": "vec3", "rotation": "vec3", "mass": "f32", "move_damping": "f32",
@@ -438,12 +436,6 @@ FIELD_KINDS = {
 
 
 def patched_pmx(data, body_patches=(), joint_patches=()):
-    """返回一份**新**字节：在副本上按字段改刚体 / 关节的数据（原 bytes 不动）。
-
-    每一项是 (名字或下标, 字段名, 值)：字段名取自 pmx() 返回的 offsets（如 "shape"/"group"/
-    "mask"/"mass"/"bone"/"type"/"rigid_body_a"/"linear_lower_limit"...）；值按 FIELD_KINDS 里的
-    宽度写回（u8/u16/f32/vec3/index）。索引槽写 -1 就是「无」（该宽度的全 F）。
-    """
     out = bytearray(data)
     parsed = pmx(bytes(out))
     widths = parsed["widths"]

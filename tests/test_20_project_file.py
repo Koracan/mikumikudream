@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-# 不写 WINDOW-MODULE：本模块一次窗口都不起了 —— 它唯一的窗口入口是时间轴那条读数（票 04 把它换成
-#   了算子面 `mmdm timeline_dump`），其余每一处本来就是 mmdm.exe（不链 Qt，不占冷启账）。
-#   所以它进默认的快档、也不占预算表那一笔。
 import json
 import os
 import shutil
@@ -123,7 +120,7 @@ def true_last_frame(sections):
     return max(frames) if frames else 0
 
 
-# 64 字节插值块的规范布局（VMD 格式；同 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block）
+# 64 字节插值块的规范布局（VMD 格式）
 def canonical_interpolation_block(block):
     curves = [tuple(block[ch * 16 + k] for k in (0, 4, 8, 12)) for ch in range(4)]
     xx1, yx1, zx1, rx1 = (c[0] for c in curves)
@@ -152,7 +149,6 @@ def cp932_decodes(field15):
 
 
 def run_cli_reading(*argv, **kwargs):
-    """起一次命令行那个程序，带上这一跑的注入与工作目录（时间轴那条读数走这一条缝）。"""
     extra = kwargs.pop("env", None) or {}
     cwd = kwargs.pop("cwd", ROOT)
     if kwargs:
@@ -181,8 +177,6 @@ def run_cli(*argv, **kwargs):
 
 
 def gui_dump(name, *argv, **kwargs):
-    """时间轴那条读数（**算子面**，一例一次命令行进程）：它从前是窗口程序的一条内部入口 ——
-    换的是启动器，不是判据（参数名与那几处具名拒绝逐字沿用那一份声明）。"""
     path = work(name + ".json")
     proc = run_cli_reading("timeline_dump", "--output", path, *argv, **kwargs)
     data = None
@@ -501,13 +495,6 @@ class ProjectRoundTripTest(ProjectFixture):
 
 
 class ProjectGravityIsAProjectInputTest(unittest.TestCase):
-    """T07：工程文件里那一格重力是**用户输入**，不是求值的副产品。
-
-    判据（票面）：载入工程 → 跑过物理 → 写出的工程文件里重力 == 载入时的值。今天 build_world 把它
-    覆写成 profile 的重力，于是「载入 -50、写回 -98」：那一格既不可信也不可编辑（它记的是"最后一次
-    profile 的重力"）。窗口今天没有编辑重力的界面，所以"用户输入"这条通道由文件本身承担 —— 这条判据
-    判的正是"文件里写下的那个值会不会被求值改掉"。
-    """
 
     def test_the_gravity_that_was_loaded_is_the_gravity_that_is_written_back(self):
         model = os.path.join(FIXTURES, "single-joint-pendulum.pmx")

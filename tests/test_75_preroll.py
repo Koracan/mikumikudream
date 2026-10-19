@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""预滚：世界种子、起始帧契约、完整有效输入集与两个快照（真资产 + 长动作 + 显式覆写）。
-
-这一票的机制判据都挂在这里（角限位盒那支按成因拆开的起始暂态半边在
-tests/test_73_mode2_angular_guard.py，关节限位那族在 tests/test_72_joint_limit_guard.py）：
-
-  1. **控制骨逐位不变**：从可见起始帧起，物理开与物理关（纯 FK）跑出来的**控制骨**世界矩阵逐字节
-     相同。控制骨 = 既不是模式 1/2 刚体的宿主、也不在它们的子树里、也不是 deform_after_physics 的骨
-     —— 集合由资产的 PMX 字节算出来（不是从产物反推），并且要点名「物理确实碰不到的骨」与
-     「物理碰得到的骨」两批都不为空，否则这条相等是空转的。
-  2. **完整有效输入集**：manifest 记 profile 的来源摘要与来源、子步、重力、起始帧、预滚两段长度，
-     以及每一项是从 profile 来还是被命令行覆写过；覆写不改变 profile 名。
-  3. **收敛诊断**：预滚结束时动态刚体的最大线/角速度与预滚期间逐帧最大位移出现在 manifest 里；
-     它只报不判（这一条只断言它被记下来、并且换输入时它的数会动）。
-  4. **两个单帧快照**：起始姿态可行性的两个口径分开记（平移盒判跟随骨的关节、角盒判含 mode 2 的
-     关节），零容差、只报不判；判到的关节数由资产算出来对账。
-  5. **一致性比较逐项比较**：只在预滚长度上不同的两份产物必须被判为不一致。
-  6. **关闭值只有一条世界**：0 + 0 的两条入口（一份写着 0 + 0 的 profile、与 --preroll 0,0）给出
-     同一批产物字节与同一行自检摘要；确实动起来的只有记账里的「这一次的预滚是从哪来的」。
-  7. **确定性**：同一起始帧 + 同一帧号逐位相同；回溯重建（同一条 stepper 重跑同一段帧）与连续跑
-     逐位相同 —— 预滚是世界种子的一部分，所以它必须被一起重放。
-  8. **覆写开关**：--preroll 只收 <blend_steps>,<hold_steps> 两个非负十进制整数，写错就点名拒绝；
-     而且覆写真的进到世界里（换值换产物）。
-"""
 import json
 import os
 import shutil
@@ -51,16 +28,10 @@ END = 120
 FIXTURE = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum")
 FIXTURE_END = 12
 
-#: 预滚长度（物理步）：混合 20 + 保持 200 —— 取值理由与实测表在 tests/test_73_mode2_angular_guard.py 的
-#: 文件头（保持段必须长到让尾巴链真的停下来）。
-#: 重锚（预滚默认落地）：这个数现在是 profile 的默认值，但本文件大多数用例**仍然显式给**它 —— 因为它们
-#: 判的是「这一次的运行被命令行覆写过」这条记账（physics_inputs.preroll_source = override、覆写值原样
-#: 进账、产物里看得出覆写发生过），而「不给覆写时来源是 profile」那一半由
-#: tests/test_73_mode2_angular_guard.py 的主判据判。两半合起来才是完整的来源面。
 PREROLL = "20,200"
 PREROLL_STEPS = 220
 
-#: 刚体模式字节：0 = follow-bone，1 = physics，2 = physics-and-bone。
+# 刚体模式字节：0 = follow-bone，1 = physics，2 = physics-and-bone。
 PHYSICS_MODES = (1, 2)
 
 TMP = tmp_root.tmp_dir("t75-preroll")
@@ -80,10 +51,6 @@ def workdir(name):
 
 
 def bake(tag, model, motion=None, physics=True, preroll=None, end=END, ground_truth=True, profile=None):
-    """跑一次 bake，取回 (proc, manifest, ground-truth 行) —— 产物面就是判据面。
-
-    profile=None 走仓库那份；给路径时走那一份（关闭预滚那条 profile 路线用它）。
-    """
     directory = workdir(tag)
     truth = os.path.join(directory, "gt.jsonl")
     argv = ["bake", "--model", model, "--output-dir", directory, "--start", "0", "--end", str(end),
@@ -118,7 +85,7 @@ def bake(tag, model, motion=None, physics=True, preroll=None, end=END, ground_tr
 
 
 def sha256_of(path):
-    # 唯一一份实现是 tools/hashing.py（本仓只有那一份 sha256 实现，见它的守卫）；这里不再自带一份。
+    # sha256 只有一份实现（tools/hashing.py），这里不自带一份。
     return hashing.sha256_file(path)
 
 
@@ -130,10 +97,6 @@ def ok_line(stdout):
 
 
 def physics_touched_bones(model):
-    """物理碰得到的骨：模式 1/2 刚体的宿主、它们的整棵子树、以及 deform_after_physics 的骨。
-
-    期望值来自**资产字节**（pmx_limits 从 PMX 段读出来的骨层级与刚体段），不是从产物反推。
-    """
     parent = [bone["parent"] for bone in model["bones"]]
     hosts = set()
     for body in model["rigid_bodies"]:
@@ -143,7 +106,7 @@ def physics_touched_bones(model):
             hosts.add(int(body["bone"]))
     touched = set(hosts)
     changed = True
-    while changed:   # 子树：物理写回会沿层级传下去
+    while changed:   # 子树：物理写回会沿骨层级传下去。
         changed = False
         for index, ancestor in enumerate(parent):
             if index in touched or ancestor is None:
@@ -158,7 +121,6 @@ def physics_touched_bones(model):
 
 
 class ControlBonesAreUntouchedTest(unittest.TestCase):
-    """① 控制骨在物理开与物理关两跑里逐位相同（ADR-0022 起始帧契约第 3 条）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -170,7 +132,6 @@ class ControlBonesAreUntouchedTest(unittest.TestCase):
         cls.touched = physics_touched_bones(cls.model)
 
     def test_the_two_sets_are_both_non_empty(self):
-        """前置：控制骨那批与物理碰得到的那批都不许为空，否则下面的相等是空转的。"""
         total = len(self.model["bones"])
         self.assertGreater(len(self.touched), 0, "not one bone was touched by the physics: this one has no resolving power")
         self.assertLess(len(self.touched), total, "every bone is counted as reachable by the physics: the control-bone batch is empty")
@@ -179,7 +140,6 @@ class ControlBonesAreUntouchedTest(unittest.TestCase):
                               total - len(self.touched)))
 
     def test_the_control_bones_are_bit_identical_to_the_pure_fk_run(self):
-        """判据本体 ：每一帧、每一根控制骨的 ground-truth 行逐字节相同。"""
         control = [index for index in range(len(self.model["bones"])) if index not in self.touched]
         frames = sorted(set(self.on["rows"]) & set(self.off["rows"]))
         self.assertEqual(frames, list(range(END + 1)), "the frame sets of the two runs are incomplete")
@@ -203,7 +163,6 @@ class ControlBonesAreUntouchedTest(unittest.TestCase):
                          self.on["rows"][frame][index], self.off["rows"][frame][index]))
 
     def test_the_physics_bones_do_move_between_the_two_runs(self):
-        """反证：物理碰得到的那批骨必须真的不同，否则上面那条相等只是因为物理没跑。"""
         moved = 0
         for frame in sorted(self.on["rows"]):
             for index in sorted(self.touched):
@@ -215,7 +174,6 @@ class ControlBonesAreUntouchedTest(unittest.TestCase):
 
 
 class ManifestAccountingTest(unittest.TestCase):
-    """②③④ 完整有效输入集、收敛诊断、两个快照。"""
 
     @classmethod
     def setUpClass(cls):
@@ -226,7 +184,6 @@ class ManifestAccountingTest(unittest.TestCase):
         cls.off = bake("accounting-off", cls.model_path, cls.motion, preroll="0,0")
 
     def test_the_effective_input_set_is_complete_and_itemised(self):
-        """判据本体 ：manifest 里那一段就是这一次模拟的有效输入，逐项点名，含来源。"""
         physics = self.on["manifest"]["physics"]
         inputs = self.on["manifest"]["physics_inputs"]
         self.assertEqual(sorted(inputs.keys()),
@@ -250,13 +207,11 @@ class ManifestAccountingTest(unittest.TestCase):
         self.assertEqual([inputs["preroll_blend_steps"], inputs["preroll_hold_steps"]], [20, 200])
         self.assertEqual(inputs["preroll_source"], "override")
         self.assertEqual(physics["profile_name"], "stable", "an override must not change the profile name")
-        # 反证：换掉覆写值，这一段必须跟着动。
         other = self.off["manifest"]["physics_inputs"]
         self.assertNotEqual([other["preroll_blend_steps"], other["preroll_hold_steps"]], [20, 200])
         self.assertEqual(other["preroll_source"], "override")
 
     def test_the_settling_diagnostic_carries_velocity_and_displacement(self):
-        """收敛诊断：两个速度 + 逐帧最大位移都记下来，且不自动延长预滚（长度就是给的那两段）。"""
         settling = self.on["manifest"]["settling"]
         self.assertEqual(sorted(settling.keys()),
                          sorted(["blend_steps", "hold_steps", "steps", "dynamic_bodies",
@@ -273,7 +228,6 @@ class ManifestAccountingTest(unittest.TestCase):
               "max per-frame displacement = %.6g"
               % (settling["dynamic_bodies"], settling["max_linear_velocity"], settling["max_angular_velocity"],
                  settling["max_step_displacement"]))
-        # 反证：预滚关闭时这些数必须是"没跑过"（步数 0、速度 0 —— 种子是零速度），而不是随手一个数。
         off = self.off["manifest"]["settling"]
         self.assertEqual(off["steps"], 0)
         self.assertEqual(off["blend_steps"], 0)
@@ -284,7 +238,6 @@ class ManifestAccountingTest(unittest.TestCase):
         self.assertGreater(off["dynamic_bodies"], 0, "under the off value the dynamic rigid body count must not be 0 (it simply did not run)")
 
     def test_the_two_feasibility_snapshots_are_itemised_and_scoped_by_the_asset(self):
-        """两个单帧快照：口径分开、零容差、判到的关节数由资产算出来对账。"""
         feasibility = self.on["manifest"]["start_pose_feasibility"]
         self.assertEqual(sorted(feasibility.keys()), ["preroll_end", "start_frame", "tolerance"])
         self.assertEqual(feasibility["tolerance"], 0, "the zero tolerance has to be written out")
@@ -297,7 +250,6 @@ class ManifestAccountingTest(unittest.TestCase):
                                  ["judged", "violating", "worst_axis", "worst_excess", "worst_joint"])
                 self.assertGreater(snapshot[family]["judged"], 0, "%s.%s did not judge a single joint" % (label, family))
                 self.assertLessEqual(snapshot[family]["violating"], snapshot[family]["judged"])
-        # 判到的关节数来自资产：平移盒判「两体都跟随骨（模式 0/1）」的关节、角盒判「含 mode 2」的关节。
         bodies = self.model["rigid_bodies"]
         translation_expected = 0
         angular_expected = 0
@@ -326,14 +278,12 @@ class ManifestAccountingTest(unittest.TestCase):
                  self.off["manifest"]["start_pose_feasibility"]["start_frame"]["angular"]["worst_excess"]
                  * 180.0 / 3.141592653589793,
                  self.off["manifest"]["start_pose_feasibility"]["start_frame"]["angular"]["worst_joint"]))
-        # 反证：预滚关闭时起始帧由作者写下的姿态起步，越界量必须更大（那正是预滚要消掉的东西）。
         self.assertGreater(
             self.off["manifest"]["start_pose_feasibility"]["preroll_end"]["angular"]["worst_excess"],
             angular["worst_excess"],
             "at the frame the author wrote down with the preroll off, the angular out-of-range is no bigger than after the preroll: the snapshot has no resolving power")
 
     def test_an_infeasible_start_pose_is_a_warning_never_a_failure(self):
-        """不可行的起始姿态只发 [WARN]，进程仍然 rc=0，产物照写（动作不可行不是软件的责任）。"""
         text = self.off["stdout"]
         self.assertIn("[WARN] bake.start_pose_infeasible", text)
         self.assertNotIn("[FAIL]", text)
@@ -341,7 +291,6 @@ class ManifestAccountingTest(unittest.TestCase):
 
 
 class ConsistencyTest(unittest.TestCase):
-    """⑤ 一致性比较逐项比较：只在预滚长度上不同的两份产物必须被判为不一致。"""
 
     @classmethod
     def setUpClass(cls):
@@ -358,7 +307,6 @@ class ConsistencyTest(unittest.TestCase):
         return proc, target
 
     def test_two_products_differing_only_in_the_preroll_length_are_inconsistent(self):
-        """判据本体 ：同一份 profile、同一模型/动作/起始帧，只有 --preroll 不同 ⇒ 不一致。"""
         left = os.path.join(self.a["dir"], "manifest.json")
         right = os.path.join(self.b["dir"], "manifest.json")
         self.assertEqual(self.a["manifest"]["physics"], self.b["manifest"]["physics"],
@@ -370,9 +318,8 @@ class ConsistencyTest(unittest.TestCase):
         self.assertFalse(os.path.isfile(target), "on failure it must not leave a half-written manifest behind")
 
     def test_the_same_manifest_composes_cleanly(self):
-        """正向控制：把同一份 manifest 当两个来源合一次，必须成功（否则上面那条红是仪器自己的）。"""
         left = os.path.join(self.a["dir"], "manifest.json")
-        # 副本必须留在**同一个目录**里：manifest 里的产物路径是相对它自己所在目录的。
+        # 副本必须留在同一个目录：manifest 里的产物路径是相对它所在目录的。
         copy = os.path.join(self.a["dir"], "manifest-copy.json")
         shutil.copyfile(left, copy)
         proc, target = self.compose([left, copy], "consistency-same")
@@ -381,7 +328,6 @@ class ConsistencyTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(target))
 
     def test_a_different_start_frame_is_compared_too(self):
-        """补上比较里漏掉的那一项：起始帧。篡改 physics.start_frame 必须被点名拒绝。"""
         left = os.path.join(self.a["dir"], "manifest.json")
         with open(left, encoding="utf-8") as handle:
             document = json.load(handle)
@@ -398,7 +344,6 @@ class ConsistencyTest(unittest.TestCase):
 
 
 def zero_preroll_profile():
-    """仓库那份 profile 的副本，只把预滚两段写成 0 + 0：关闭预滚的**文件路线**。"""
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, "zero-preroll-profile.json")
     with open(PROFILE, encoding="utf-8") as handle:
@@ -410,31 +355,17 @@ def zero_preroll_profile():
 
 
 class ZeroZeroLeavesTheProductsAloneTest(unittest.TestCase):
-    """⑥ 关闭值（0 + 0）：两条**到达关闭**的路给出同一个世界 —— 产物字节与自检摘要行逐字节相同，
-    记账里唯一不同的一项是「这一次的预滚是从 profile 来的，还是从命令行覆写来的」。
-
-    重锚（预滚默认落地）：这一条原来判的是"不覆写"与"显式 --preroll 0,0"给出同一批字节，前提是仓库
-    那份 profile 带的就是 0 + 0 —— 那时"不覆写"就等于关闭。现在仓库那份带的是交付默认值（混合 20 +
-    保持 200），"不覆写"跑的是 220 步预滚，那条等式随之作废（这也正是这一票要说的话：默认不再是关闭）。
-    关闭值仍然可达，而且一直有两条路：一份**写着 0 + 0 的 profile**，以及 **--preroll 0,0**。这一条改成
-    判这两条路一致 —— 判的还是同一件事（关闭值是一个不动的世界种子：同一个世界、同一批字节），
-    只是入口从"默认值"换成"显式写下的关闭值"。
-    """
 
     @classmethod
     def setUpClass(cls):
         cls.model_path = os.path.join(ROOT, "assets", "fixtures", "chain-pinned.pmx")
         cls.motion = os.path.join(ROOT, "assets", "fixtures", "chain-pinned.vmd")
-        # 两跑用的是**同一份** profile（它就是那份写着 0 + 0 的），差别只有一个开关：第二跑把同样的
-        # 0 + 0 再显式写一遍。这样"除了来源那一项，记账逐字段相同"这句话还能原样成立（profile 摘要
-        # 也一样，因为两份是同一个文件）。
         zero = zero_preroll_profile()
         cls.plain = bake("zero-plain", cls.model_path, cls.motion, end=20, profile=zero)
         cls.explicit = bake("zero-explicit", cls.model_path, cls.motion, preroll="0,0", end=20,
                             profile=zero)
 
     def test_the_baked_bytes_and_the_summary_line_do_not_move(self):
-        """同一个关闭值走两条路（profile 写 0 + 0 / --preroll 0,0）必须得到同一批字节。"""
         self.assertEqual(sha256_of(self.plain["vmd"]), sha256_of(self.explicit["vmd"]),
                          "the same off value took two paths, yet the product bytes differ")
         self.assertIsNotNone(ok_line(self.plain["stdout"]))
@@ -444,7 +375,6 @@ class ZeroZeroLeavesTheProductsAloneTest(unittest.TestCase):
               % (sha256_of(self.plain["vmd"])[:16], ok_line(self.plain["stdout"])))
 
     def test_only_the_accounting_moves(self):
-        """manifest 里动的必须只有「这一次的预滚是从命令行覆写的」这件事，其余逐字段相同。"""
         before = self.plain["manifest"]
         after = self.explicit["manifest"]
         for section in ("schema", "tool", "bullet", "conventions", "timeline", "physics", "settling",
@@ -460,7 +390,6 @@ class ZeroZeroLeavesTheProductsAloneTest(unittest.TestCase):
 
 
 class DeterminismTest(unittest.TestCase):
-    """⑦ 确定性：同一输入逐位相同；回溯重建与连续跑逐位相同。"""
 
     @classmethod
     def setUpClass(cls):
@@ -491,11 +420,6 @@ class DeterminismTest(unittest.TestCase):
         return proc, (proc.stdout or "") + (proc.stderr or "")
 
     def test_a_rewind_replays_the_preroll_bit_for_bit(self):
-        """判据本体 ：同一条 stepper 重跑同一段帧（世界回退重建）必须与第一遍逐位相同。
-
-        预滚是世界种子的一部分：重建时必须把它一起重跑，否则回溯会得到另一个世界。
-        eval_probe 的 repeat(same stepper) 这一条就是那个量。
-        """
         proc, text = self.probe()
         self.assertEqual(proc.returncode, 0, text)
         line = [item for item in text.splitlines() if "same stepper, bit-identical after rewind" in item]
@@ -506,14 +430,12 @@ class DeterminismTest(unittest.TestCase):
         print("[T75] rewind rebuild: %s" % line[0])
 
     def test_the_rewind_comparison_is_not_vacuous(self):
-        """反证：把比较错开一帧（--shift_compare 1），同一对数据必须红。"""
         proc, text = self.probe("--shift_compare", "1")
         self.assertNotEqual(proc.returncode, 0, "the comparison shifted by one frame was green anyway:\n%s" % text)
         self.assertIn("differing=", text)
 
 
 class PrerollOverrideTest(unittest.TestCase):
-    """⑧ 覆写开关：只收两个非负十进制整数；写错点名拒绝；值真的进到世界里。"""
 
     @classmethod
     def setUpClass(cls):
@@ -526,10 +448,6 @@ class PrerollOverrideTest(unittest.TestCase):
                         "--start", "0", "--end", "10", "--physics", "on", "--profile", PROFILE,
                         "--substeps", str(SUBSTEPS), "--preroll", preroll)
 
-    #: 两族写错法各自有它的判处，两族都要具名拒绝（这一条判的就是"写错要点名"）：
-    #:   * **形状**那一族（不是"逗号分隔的整数"）由**参数表**在分路之前拒绝 —— 拒绝 = 什么都没做 ⇒ rc=2；
-    #:   * **意思**那一族（形状对了，但不是两段非负整数 / 超了实用上限）由算子自己拒绝 ⇒ rc=1。
-    #: 分开读比"一律非零"强：它同时钉住"这一格收的是哪一类值"与"算子自己判的那一半还在"。
     SHAPE_BAD = ("20,", ",20", "a,b", "1 2,3")
     MEANING_BAD = ("20", "1,2,3", "-1,3")
 
@@ -551,7 +469,6 @@ class PrerollOverrideTest(unittest.TestCase):
                 self.assertIn("--preroll expects <blend_steps>,<hold_steps>", text, text)
 
     def test_it_needs_physics_on(self):
-        """没有 stepper 就没有世界可种：覆写在那时不会跑，所以点名拒绝而不是静默记账。"""
         directory = workdir("refused-off")
         proc = run_mmdm("bake", "--model", self.model_path, "--motion", self.motion, "--output-dir", directory,
                         "--start", "0", "--end", "10", "--physics", "off", "--profile", PROFILE,
@@ -561,17 +478,10 @@ class PrerollOverrideTest(unittest.TestCase):
         self.assertIn("--preroll", text)
         self.assertIn("no effect", text)
 
-    #: 实用上限（与 src/physics/physics_profile.cpp 的 kMaxPracticalPrerollSteps 同一件事）：两段之和。
-    #: 取值理由写在那边的注释里 —— 实测最大的资产约 0.25 ms/步，十万步已经是 25 秒的纯步进，
-    #: 而本仓已记录的用法都不超过 250 步；超过它的一次诊断调用与"卡死"没有区别。
+    # 实用上限是两段之和（kMaxPracticalPrerollSteps）：实测约 0.25 ms/步，十万步约 25 秒，已记录用法不超过 250 步。
     PREROLL_PRACTICAL_LIMIT = 100000
 
     def test_an_impractically_long_preroll_is_refused_by_name(self):
-        """判据 ：--preroll 的实用上限 —— 恰好到上限接受、多一步点名拒绝（拒绝就是红，不是记账）。
-
-        两条臂互为反证：同一句调用只差一个数，一条必须绿、一条必须红；拒绝发生在建世界之前
-        （所以没有 manifest），而且点名了它要多少步、上限是多少。
-        """
         limit = self.PREROLL_PRACTICAL_LIMIT
         over = self.bake_with("%d,%d" % (limit + 1, 0), "over-limit")
         over_text = (over.stdout or "") + (over.stderr or "")
@@ -595,7 +505,6 @@ class PrerollOverrideTest(unittest.TestCase):
         self.assertEqual(0, one_below.returncode, (one_below.stdout or "") + (one_below.stderr or ""))
 
     def test_the_override_really_reaches_the_world(self):
-        """反证：换掉覆写值，产物字节必须跟着换（否则覆写只是记了个账）。"""
         zero = self.bake_with("0,0", "reach-zero")
         full = self.bake_with(PREROLL, "reach-full")
         self.assertEqual(zero.returncode, 0, zero.stdout + zero.stderr)
