@@ -88,7 +88,8 @@ def trigger_column_problems(rows, expected):
     return problems
 
 
-# 账行正文里没有谁在问：它只有一个家，会话状态文档的 surface 那一格
+#: 前端那几个自称（"谁在问"那一格）与旧那一族的前缀：账行说的是会话上发生了什么，不是哪条
+#: 前端在问 —— "谁在问"只有一个家（会话状态那份文档的 surface 那一格），账行正文里没有它。
 FRONT_LABELS = ("app-session", "console", "window_probe", "script_entry", "control_port")
 
 
@@ -342,7 +343,11 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
                         "this run added no account line at all => the control arm spins on nothing")
 
 
-VIEW_STATE_METHODS = ("orbit_view", "pan_view", "zoom_view", "align_view", "navigate_view", "toggle_view")
+#: 看的方式那一族：两条动作（= 声明表的行 = 这一版的算子）、四个相机分支、一条输入路。
+VIEW_STATE_ACTIONS = ("move_camera", "toggle_panel")
+VIEW_STATE_BRANCHES = ("orbit_view", "pan_view", "zoom_view", "align_view")
+VIEW_STATE_INPUT = ("navigate_view",)
+VIEW_STATE_METHODS = VIEW_STATE_ACTIONS + VIEW_STATE_BRANCHES + VIEW_STATE_INPUT
 BOOKKEEPING_METHODS = ("note_refusal", "note_console", "note_viewport_ledger", "note_viewport_assembly",
                        "note_bone_pixel", "note_help_usage", "note_help_about", "note_quit", "note_playback")
 
@@ -352,12 +357,12 @@ SESSION_LAYER = ("src/session/app_session.cpp", "src/session/app_session_view.cp
 METHOD_DEFINITION = re.compile(r"\bAppSession::(?P<name>[a-z_][a-z0-9_]*)\s*\(")
 
 VIEW_STATE_OPS = (
-    ("orbit_view", "orbit:40,-20"),
-    ("pan_view", "pan:10,5"),
-    ("zoom_view", "zoom:2"),
-    ("align_view", "align-camera"),
+    ("move_camera", "orbit:40,-20"),
+    ("move_camera", "pan:10,5"),
+    ("move_camera", "zoom:2"),
+    ("move_camera", "align-camera"),
     ("navigate_view", "view-mouse:press:middle:100,100"),
-    ("toggle_view", "trigger:mmdm_action_view_panels"),
+    ("toggle_panel", "trigger:mmdm_action_view_panels"),
 )
 BOOKKEEPING_OPS = (
     ("note_refusal", "outline:9"),
@@ -391,32 +396,45 @@ def session_methods(texts=None):
     return names
 
 
-def view_state_naming_problems(methods, decl_names):
+def view_state_naming_problems(methods, decl_names, operators=()):
+    """看的方式那一族：三条事实，两向对账。
+
+    * 那两条动作的**实现**就在会话对象上，而且它们是**声明表的行**（票 08 起：看的方式有算子名，
+      于是它们与别的动作同形；是不是会话语义的动作由那一行说，不由名字说）；
+    * 鼠标那条**输入路**也在会话对象上，而它**不是**声明表的行（按下 / 拖动 / 滚轮是输入，不是能力）；
+    * 名字带 view 的方法只有那四个相机分支与那条输入路（多一个就点名：这一族靠名字分得开）。
+    """
     problems = []
     if not methods:
         return ["not one AppSession method was read out of src/session: this criterion judges nothing"
                 " (the reader moved, or the session layer is gone)"]
     if not decl_names:
-        problems.append("the declaration table has no name at all: 'the view state is not a session action'"
+        problems.append("the declaration table has no name at all: 'the view state is a session action'"
                         " would then be judged against an empty table")
     named = set(name for name in methods if name.endswith("_view"))
     if not named:
         problems.append("not one method on the session object carries view in its name: the view-state family"
                         " has no shape left to judge")
     for name in sorted(named - set(VIEW_STATE_METHODS)):
-        problems.append("the session has the method %r, whose name carries view, and it is not one of the six"
-                        " view-state methods: either it belongs to that family (name it in this criterion) or"
-                        " its name must not carry view" % name)
+        problems.append("the session has the method %r, whose name carries view, and it is not one of the"
+                        " view-state methods this criterion knows: either it belongs to that family (name it"
+                        " here) or its name must not carry view" % name)
     for name in VIEW_STATE_METHODS:
         if name not in methods:
             problems.append("%r is not a method on the session object any more: the view-state family lost one"
-                            " of its six (a rename has to be followed by this criterion)" % name)
-        elif not name.endswith("_view"):
-            problems.append("%r is a view-state method and its name does not carry view: this family is told"
-                            " apart by its name" % name)
+                            " of its methods (a rename has to be followed by this criterion)" % name)
+    for name in VIEW_STATE_ACTIONS:
+        if name not in decl_names:
+            problems.append("%r is not a row of the session declaration table: a way of looking is an"
+                            " operator (it is not an edit, so it is not on the session account either)" % name)
+        if operators and name not in operators:
+            problems.append("%r is not an operator of this version: the tool the window clicks and the tool a"
+                            " script calls would be two different things" % name)
+    for name in VIEW_STATE_INPUT:
         if name in decl_names:
-            problems.append("%r is a row of the session declaration table: the view state is not a session"
-                            " action (it changes the editor camera / panel cells, not the edit data)" % name)
+            problems.append("%r is a row of the session declaration table: the mouse path is input, not a"
+                            " capability (its produce is the camera step it computes, not a command a script"
+                            " sends with a pixel delta it would have to invent)" % name)
     return problems
 
 
@@ -511,7 +529,7 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
         self.assertTrue(self.ordered, "the probe printed no [STEP] line at all:\n%s" % fold(self.blob))
         self.assertEqual(sorted(self.rows), sorted(self.OPS), fold(self.blob))
 
-    def test_the_six_view_state_ops_land_in_the_front_end_record(self):
+    def test_the_view_state_ops_land_in_the_front_end_record(self):
         problems = host_face_column_problems(self.rows, VIEW_STATE_OPS, "view state")
         self.assertEqual(problems, [], "\n".join(problems))
 
@@ -535,8 +553,8 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
                          "the playback tick wrote %s session-account line(s) and %s front-end-record line(s):"
                          " %s" % (row["account_delta"], row["record_delta"], row["raw"]))
 
-    def test_the_six_view_state_names_carry_view(self):
-        problems = view_state_naming_problems(self.methods, self.decl_names)
+    def test_the_view_state_family_is_two_actions_and_one_input_path(self):
+        problems = view_state_naming_problems(self.methods, self.decl_names, self.operators)
         self.assertEqual(problems, [], "\n".join(problems))
         for name in VIEW_STATE_METHODS:
             self.assertIn(name, self.methods, "the control group is empty for %r" % name)
@@ -580,33 +598,50 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
         self.assertEqual(host_face_column_problems(self.rows, VIEW_STATE_OPS, "view state"), [])
         self.assertEqual(host_face_column_problems(self.rows, BOOKKEEPING_OPS, "bookkeeping"), [])
 
-    def test_a_name_that_loses_view_or_bookkeeping_is_red_and_named(self):
-        self.assertEqual(view_state_naming_problems(self.methods, self.decl_names), [], "the control group")
+    def test_a_name_that_loses_its_shape_is_red_and_named(self):
+        self.assertEqual(view_state_naming_problems(self.methods, self.decl_names, self.operators), [],
+                         "the control group")
         self.assertEqual(bookkeeping_naming_problems(self.methods, self.decl_names, self.operators), [],
                          "the control group")
-        renamed = (set(self.methods) - {"align_view"}) | {"align_camera"}
-        problems = view_state_naming_problems(renamed, self.decl_names)
-        self.assertTrue(problems, "a view-state method whose name lost the word view went green")
-        self.assertIn("align_view", "\n".join(problems), "\n".join(problems))
+        #   反证一：相机那一条动作改个名字（move_camera -> move_the_camera）⇒ 红并点名原来那一个。
+        renamed = (set(self.methods) - {"move_camera"}) | {"move_the_camera"}
+        problems = view_state_naming_problems(renamed, self.decl_names, self.operators)
+        self.assertTrue(problems, "a view-state action that left the session object went green")
+        self.assertIn("move_camera", "\n".join(problems), "\n".join(problems))
+        #   反证二（另一头）：面板那一条长回不带 view 的旧名字（toggle_panel -> toggle_view）⇒ 那个名字
+        #   带 view 而不在这一族里，红并点名它。
+        renamed = (set(self.methods) - {"toggle_panel"}) | {"toggle_view"}
+        problems = view_state_naming_problems(renamed, self.decl_names, self.operators)
+        self.assertTrue(problems, "a name that carries view outside the family went green")
+        self.assertIn("toggle_view", "\n".join(problems), "\n".join(problems))
+        #   反证三：鼠标那条输入路长进声明表（当作一条会话操作）⇒ 红并点名那张表。
+        problems = view_state_naming_problems(self.methods, self.decl_names | {"navigate_view"}, self.operators)
+        self.assertTrue(problems, "the input path that became a row of the declaration table went green")
+        self.assertIn("session declaration table", "\n".join(problems), "\n".join(problems))
+        #   反证四：面板那条动作在声明表里没有行（= 它不再是算子）⇒ 红并点名它。
+        problems = view_state_naming_problems(self.methods, self.decl_names - {"toggle_panel"}, self.operators)
+        self.assertTrue(problems, "a way of looking that is not a session action went green")
+        self.assertIn("toggle_panel", "\n".join(problems), "\n".join(problems))
+        #   反证五：记账那一条改回不带 note_ 的名字（note_viewport_assembly -> assemble_viewport_command）。
         renamed = (set(self.methods) - {"note_viewport_assembly"}) | {"assemble_viewport_command"}
         problems = bookkeeping_naming_problems(renamed, self.decl_names, self.operators)
         self.assertTrue(problems, "a bookkeeping method whose name lost note_ went green")
         self.assertIn("note_viewport_assembly", "\n".join(problems), "\n".join(problems))
+        #   反证六：记账那一条长进声明表（当作一条会话操作）⇒ 红并点名那张表。
         problems = bookkeeping_naming_problems(self.methods, self.decl_names | {"note_playback"}, self.operators)
         self.assertTrue(problems, "a bookkeeping name that became a row of the declaration table went green")
         self.assertIn("session declaration table", "\n".join(problems), "\n".join(problems))
-        problems = view_state_naming_problems(self.methods, self.decl_names | {"align_view"})
-        self.assertTrue(problems, "a view-state name that became a row of the declaration table went green")
-        self.assertIn("session declaration table", "\n".join(problems), "\n".join(problems))
+        #   反证五：记账那一条长出算子面（脚本叫得到它）⇒ 红并点名那条算子。
         problems = bookkeeping_naming_problems(self.methods, self.decl_names, self.operators | {"note_console"})
         self.assertTrue(problems, "a bookkeeping name that grew an operator face went green")
         self.assertIn("note_console", "\n".join(problems), "\n".join(problems))
         self.assertIn("operator", "\n".join(problems), "\n".join(problems))
 
     def test_an_empty_name_set_is_red(self):
-        self.assertTrue(view_state_naming_problems(set(), self.decl_names))
+        #   空集 = 那时这一条什么都没判（不是"没问题"）。
+        self.assertTrue(view_state_naming_problems(set(), self.decl_names, self.operators))
         self.assertTrue(bookkeeping_naming_problems(set(), self.decl_names, self.operators))
-        self.assertTrue(view_state_naming_problems(self.methods, set()))
+        self.assertTrue(view_state_naming_problems(self.methods, set(), self.operators))
         self.assertTrue(bookkeeping_naming_problems(self.methods, set(), self.operators))
         self.assertTrue(bookkeeping_naming_problems(self.methods, self.decl_names, set()))
         self.assertTrue(view_cell_problems([]))

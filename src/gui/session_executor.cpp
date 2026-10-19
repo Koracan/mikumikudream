@@ -345,20 +345,12 @@ struct WindowOwnCommand {
     AppOutcome (*run)(AppSession& session, WindowSessionAccess& binding, const AppAction& row);
 };
 
-AppOutcome do_toggle_viewport(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.toggle_view("viewport", row.name); }
-AppOutcome do_toggle_timeline(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.toggle_view("timeline", row.name); }
-AppOutcome do_toggle_panels(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.toggle_view("panels", row.name); }
-AppOutcome do_align_camera(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.align_view(row.name); }
 AppOutcome do_help_usage(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.note_help_usage(row.name); }
 AppOutcome do_help_about(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.note_help_about(row.name); }
 AppOutcome do_quit(AppSession& session, WindowSessionAccess& binding, const AppAction& row) { return quit_the_window(session, binding, row); }
 
 const std::vector<WindowOwnCommand>& window_own_commands() {
     static const std::vector<WindowOwnCommand> table = {
-        {"toggle_viewport", do_toggle_viewport},
-        {"toggle_timeline", do_toggle_timeline},
-        {"toggle_panels", do_toggle_panels},
-        {"align_camera", do_align_camera},
         {"help_usage", do_help_usage},
         {"help_about", do_help_about},
         {"quit", do_quit},
@@ -428,6 +420,8 @@ AppOutcome run_the_operator_call(AppSession& session, WindowSessionAccess& bindi
     if (status != mmdm::CallStatus::Ran) return outcome;
     const AppCarriedEvidence& carried = session.carried_evidence();
     if (carried.generation != carried_before) {
+        //   算子回不了这一步的读数（答案只有文本与数据两半），所以它跟着世代号走这条既有的取法。
+        outcome.view_nav = carried.view_nav;
         if (asked == nullptr) {
             outcome.file_path = carried.file_path;
             outcome.file_source = carried.file_source;

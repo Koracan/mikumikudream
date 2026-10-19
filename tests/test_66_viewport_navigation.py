@@ -674,12 +674,16 @@ class NavigationIsNotAnEditTest(ProbeCase):
 
 class FailurePathTest(ProbeCase):
     def test_navigating_without_a_session_is_refused_by_name(self):
+        #   没有会话时那一条拒绝问的是**会话那一族的同一句**（"要一个现成会话"那一位的唯一实现：
+        #   src/operators/registry.cpp 的 missing_context_reason）—— 票 08 之后相机也是会话上的一条
+        #   算子，所以它说的是家族那一句，而不是它自己另拼一句。
         proc = run_probe("orbit:10,0")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step, nav = self.assert_view_navigation_invariant(
-            proc, 0, ok=False, status="refused", words=("no session yet",), cameras_matched=False)
-        self.assertEqual(step["command"], "orbit", step["raw"])
+            proc, 0, ok=False, status="refused", words=("move_camera", "no session"),
+            cameras_matched=False)
+        self.assertEqual(step["command"], "move_camera", step["raw"])
         self.assertEqual(nav["active"], "0", nav["raw"])
 
     def test_a_zero_viewport_is_refused_by_name(self):
@@ -741,14 +745,14 @@ class ContractTest(ProbeCase):
         line = found.get("mmdm_action_view_align_camera")
         self.assertIsNotNone(line, sorted(found))
         self.assertIn("menu=mmdm_menu_view", line, line)
-        self.assertIn("command=align_camera", line, line)
+        self.assertIn("command=move_camera", line, line)
         self.assertIn("ticket=0", line, line)
 
     def test_the_alignment_action_is_the_same_command_as_the_op(self):
         proc = run_probe(*(FIXTURE + ["orbit:40,-20", "trigger:mmdm_action_view_align_camera"]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         step, nav = self.assert_view_navigation_invariant(proc, 3, gesture="align", active=False)
-        self.assertEqual(step["command"], "align_camera", step["raw"])
+        self.assertEqual(step["command"], "move_camera", step["raw"])
         self.assertEqual(nav["assembly"], navs(proc)[1]["assembly"], nav["raw"])
 
     def test_the_walkthrough_notes_name_the_navigation(self):

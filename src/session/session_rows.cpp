@@ -3,8 +3,9 @@
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "session/app_session.h"
-#include "session/session_action_door_internal.h"
-#include "session/session_state_json.h"
+#include "session/editor_camera.h"          // 四条导航手势的名字（move_camera 那一格的闭集）
+#include "session/session_action_door_internal.h"   // 会话操作那一族唯一的门（app_session.h 那一处 friend）
+#include "session/session_state_json.h"     // 那份文档唯一的渲染（这一族每条答案都交它）
 
 #include <string>
 
@@ -400,7 +401,110 @@ OperatorResult run_toggle_physics(SessionMarker& marker, const Params& params,
     return the_answer(session, "toggle_physics", SessionLibraryDoor::toggle_physics(session), surface);
 }
 
+
+bool param_is_given(const Params& params, const char* name) {
+    return params.find(name) != params.end();
 }
+
+std::string refusal_move_camera(const SessionMarker* session, const Params& params, const std::string&) {
+    if (const std::string early = before_touching_the_session(session, "move_camera"); !early.empty()) {
+        return early;
+    }
+    EditorCameraGesture gesture = EditorCameraGesture::Orbit;
+    if (!editor_camera_gesture_from(mmdm::param_text(params, "gesture"), &gesture)) {
+        return std::string("move_camera: refusing: --gesture '") + mmdm::param_text(params, "gesture") +
+               "' is not one of " + editor_camera_gesture_names_text(" / ") +
+               "; nothing was done";
+    }
+    const std::string which = editor_camera_gesture_name(gesture);
+    const EditorCameraGestureNumbers wanted = editor_camera_gesture_numbers(gesture);
+    const bool has_dx = param_is_given(params, "dx");
+    const bool has_dy = param_is_given(params, "dy");
+    const bool has_steps = param_is_given(params, "steps");
+    if (!wanted.dx && has_dx) {
+        return "move_camera: refusing: --dx belongs to orbit and to pan, and this is " + which +
+               "; nothing was done";
+    }
+    if (!wanted.dy && has_dy) {
+        return "move_camera: refusing: --dy belongs to orbit and to pan, and this is " + which +
+               "; nothing was done";
+    }
+    if (!wanted.steps && has_steps) {
+        return "move_camera: refusing: --steps belongs to zoom, and this is " + which +
+               "; nothing was done";
+    }
+    if (wanted.dx && !has_dx) {
+        return "move_camera: refusing: --gesture " + which + " needs --dx and --dy (the pixel delta that"
+               " was dragged); nothing was done";
+    }
+    if (wanted.dy && !has_dy) {
+        return "move_camera: refusing: --gesture " + which + " needs --dx and --dy (the pixel delta that"
+               " was dragged); nothing was done";
+    }
+    if (wanted.steps && !has_steps) {
+        return "move_camera: refusing: --gesture zoom needs --steps (the wheel notch count); nothing was"
+               " done";
+    }
+    double number = 0.0;
+    if (const std::string bad = mmdm::param_number(params, "move_camera", "dx", &number); !bad.empty()) {
+        return bad;
+    }
+    if (const std::string bad = mmdm::param_number(params, "move_camera", "dy", &number); !bad.empty()) {
+        return bad;
+    }
+    int steps = 0;
+    if (const std::string bad = mmdm::param_integer(params, "move_camera", "steps", &steps); !bad.empty()) {
+        return bad;
+    }
+    if (wanted.steps && steps == 0) {
+        return "move_camera: refusing: --steps 0 scrolls nowhere (a zero notch count is not a dolly);"
+               " nothing was done";
+    }
+    return {};
+}
+
+OperatorResult run_move_camera(SessionMarker& marker, const Params& params, const std::string& surface) {
+    const std::string early = refusal_move_camera(&marker, params, surface);
+    if (!early.empty()) return the_refusal(early);
+    AppSession& session = the_session(marker);
+    EditorCameraGesture gesture = EditorCameraGesture::Orbit;
+    (void)editor_camera_gesture_from(mmdm::param_text(params, "gesture"), &gesture);
+    double dx = 0.0;
+    double dy = 0.0;
+    int steps = 0;
+    (void)mmdm::param_number(params, "move_camera", "dx", &dx);
+    (void)mmdm::param_number(params, "move_camera", "dy", &dy);
+    (void)mmdm::param_integer(params, "move_camera", "steps", &steps);
+    return the_answer(session, "move_camera",
+                      SessionLibraryDoor::move_camera(session, gesture, static_cast<float>(dx),
+                                                      static_cast<float>(dy), steps),
+                      surface);
+}
+
+std::string refusal_toggle_panel(const SessionMarker* session, const Params& params, const std::string&) {
+    if (const std::string early = before_touching_the_session(session, "toggle_panel"); !early.empty()) {
+        return early;
+    }
+    AppPanel panel;
+    if (!app_panel_from_name(mmdm::param_text(params, "panel"), &panel)) {
+        return std::string("toggle_panel: refusing: --panel '") + mmdm::param_text(params, "panel") +
+               "' is not one of " + app_panel_names_text(" / ") + "; nothing was done";
+    }
+    return {};
+}
+
+OperatorResult run_toggle_panel(SessionMarker& marker, const Params& params,
+                                const std::string& surface) {
+    const std::string early = refusal_toggle_panel(&marker, params, surface);
+    if (!early.empty()) return the_refusal(early);
+    AppSession& session = the_session(marker);
+    AppPanel panel = AppPanel::Viewport;
+    (void)app_panel_from_name(mmdm::param_text(params, "panel"), &panel);
+    return the_answer(session, "toggle_panel", SessionLibraryDoor::toggle_panel(session, panel),
+                      surface);
+}
+
+}  // namespace
 
 const SessionDeclImpl kStateRow{run_state, refusal_state};
 const SessionDeclImpl kLogRow{run_log, refusal_log};
@@ -425,6 +529,8 @@ const SessionDeclImpl kRedoRow{run_redo, refusal_redo};
 const SessionDeclImpl kSetPreviewRow{run_set_preview, refusal_set_preview};
 const SessionDeclImpl kResetPhysicsRow{run_reset_physics, refusal_reset_physics};
 const SessionDeclImpl kTogglePhysicsRow{run_toggle_physics, refusal_toggle_physics};
+const SessionDeclImpl kMoveCameraRow{run_move_camera, refusal_move_camera};
+const SessionDeclImpl kTogglePanelRow{run_toggle_panel, refusal_toggle_panel};
 
 }
 }

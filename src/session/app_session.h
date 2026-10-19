@@ -60,7 +60,14 @@ struct AppViewFlags {
     bool viewport = true;
     bool timeline = true;
     bool panels = true;
+    bool console = false;
 };
+
+//   算子的闭集与分派读的是这一份表，于是"这一段文本翻哪一格"只有一处。
+enum class AppPanel { Viewport, Timeline, Panels, Console };
+const char* app_panel_name(AppPanel panel);
+bool app_panel_from_name(const std::string& name, AppPanel* out);
+std::string app_panel_names_text(const std::string& separator);
 
 struct AppState {
     bool has_session = false;
@@ -329,6 +336,8 @@ struct AppCarriedEvidence {
     bool file_from_queue = false;
     std::string log_line;
     std::string status;
+    //   这一步是哪条手势、挪了多少、有没有夹到界：算子面只有文本与数据两半，带不走它。
+    AppView view_nav;
 };
 
 class FileDialogAnswers {
@@ -368,12 +377,9 @@ public:
     void request_export_cancel();
     void carry_session_log(AppOutcome &outcome);
     AppOutcome mouse_op(const GizmoOp& op, const std::string& action = std::string());
-    AppOutcome orbit_view(float dx, float dy, const std::string& action = std::string());
-    AppOutcome pan_view(float dx, float dy, const std::string& action = std::string());
-    AppOutcome zoom_view(int steps, const std::string& action = std::string());
-    AppOutcome align_view(const std::string& action = std::string());
+    //   鼠标那条输入路：按下 / 拖动 / 滚轮是输入，不是能力，所以它留在公共面上；改相机与改面板
+    //   那两条是会话操作（声明表里 move_camera / toggle_panel 两行的实现），已经搬到私有那一侧。
     AppOutcome navigate_view(const ViewNavigationEvent& event, const std::string& action = std::string());
-    AppOutcome toggle_view(const std::string& which, const std::string& action = std::string());
     AppOutcome note_refusal(const std::string& command, const std::string& action, const std::string& message);
     AppOutcome note_bone_pixel(int bone, const std::string& action = std::string());
     AppOutcome note_help_usage(const std::string& action = std::string());
@@ -466,6 +472,14 @@ private:
     AppOutcome set_preview(const std::string& name, const std::string& action = std::string());
     AppOutcome reset_physics(const std::string& action = std::string());
     AppOutcome toggle_physics(const std::string& action = std::string());
+    //   move_camera 是四条手势的一处分派，四个 *_view 是它自己的分支（只看的方式，不看编辑数据）。
+    AppOutcome move_camera(EditorCameraGesture gesture, float dx, float dy, int steps,
+                           const std::string& action = std::string());
+    AppOutcome orbit_view(float dx, float dy, const std::string& action = std::string());
+    AppOutcome pan_view(float dx, float dy, const std::string& action = std::string());
+    AppOutcome zoom_view(int steps, const std::string& action = std::string());
+    AppOutcome align_view(const std::string& action = std::string());
+    AppOutcome toggle_panel(AppPanel panel, const std::string& action = std::string());
 
     AppOutcome begin(const char* command, const std::string& action) const;
     AppOutcome finish(AppOutcome outcome);
