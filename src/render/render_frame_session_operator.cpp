@@ -26,12 +26,12 @@ OperatorResult refuse_with_the_state(const gui::AppSession &session, const std::
     return result;
 }
 
-}  // namespace
+} // namespace
 
 Operator make_render_frame_session_operator() {
     //   不改编辑数据：它一个字节都不写回会话（借条因此只借只读视图），所以要 false。
-    Operator op{kName, {kWayInvoke, /*writes_edit_data=*/false, /*answer_carries_data=*/true,
-                        OperatorVisibility::Visible}};
+    Operator op{kName,
+                {kWayInvoke, /*writes_edit_data=*/false, /*answer_carries_data=*/true, OperatorVisibility::Visible}};
     op.summary = render::kRenderFrameSummary;
     op.params = render::render_frame_params();
     //   kNeedsWindow 说的是"有一个交互上下文"，不是"眼前有一个真窗口"。
@@ -55,16 +55,20 @@ Operator make_render_frame_session_operator() {
         if (!assembly.ok) {
             return refuse_with_the_state(session, ctx.surface,
                                          "render_frame: the frame this session stands on cannot be"
-                                         " assembled (" + assembly.problem + "), so no picture was written");
+                                         " assembled (" +
+                                             assembly.problem + "), so no picture was written");
         }
         render::FrameImageRequest request;
         request.scene = &assembly.scene;
         request.width = assembly.width;
         request.height = assembly.height;
         request.device = named.empty() ? session.render_device_cell() : named;
+        //   画什么读会话那一格：那三个开关是这一跑的显示事实，这里不另存一份。
+        request.display = session.display_options();
         request.path = output;
         const render::FrameImageOutcome outcome = render::render_a_frame(request);
-        if (outcome.refused) return refuse_with_the_state(session, ctx.surface, outcome.problem);
+        if (outcome.refused)
+            return refuse_with_the_state(session, ctx.surface, outcome.problem);
         if (!outcome.ok) {
             return refuse_with_the_state(session, ctx.surface,
                                          "render_frame: the frame was not written: " + outcome.problem);
@@ -77,7 +81,8 @@ Operator make_render_frame_session_operator() {
         product.sha256 = outcome.sha256;
         result.outputs.push_back(product);
         //   装配自己那几行读数原样带上（帧号 / 相机来源 / 矩阵摘要），与无头那一路同一个口径。
-        for (const std::string &line : assembly.scene.log) result.log.push_back(line);
+        for (const std::string &line : assembly.scene.log)
+            result.log.push_back(line);
         result.log.push_back(log_line(LogLevel::Ok, render::render_frame_answer_line(outcome)));
         result.data_json = gui::session_state_json(session, ctx.surface);
         result.ok = true;
@@ -86,4 +91,4 @@ Operator make_render_frame_session_operator() {
     return op;
 }
 
-}  // namespace mmdm
+} // namespace mmdm
