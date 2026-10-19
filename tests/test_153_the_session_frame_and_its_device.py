@@ -36,6 +36,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import hashing  # noqa: E402
 from api_json_support import WAYS_KEY, operator_face  # noqa: E402
 from test_28_gui_screenshot import png_ihdr, png_pixels  # noqa: E402
 #   那批灰格与它那条门槛只有一处口径（tests/test_152 的 [T152-overlays] 那一族），这里借它。

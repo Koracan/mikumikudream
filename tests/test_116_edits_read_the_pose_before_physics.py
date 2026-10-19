@@ -75,12 +75,13 @@ print("%(marker)s" + json.dumps({
 
 GIZMO_HALVES = ("src/session/gizmo_session.cpp", "src/session/gizmo_session_ops.cpp")
 
-EDIT_HOSTS = ("begin_drag", "hit_test", "run_keypose_op", "pose_fields", "edit_pose_component")
+EDIT_HOSTS = ("begin_drag", "hit_request", "run_keypose_op", "pose_fields", "edit_pose_component")
 DRAWN_HOSTS = ("project_bone_pixel", "pose_digest_at", "press")
 HOST_HEADS = (("project_bone_pixel", "GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone)"),
               ("pose_digest_at", "std::string GizmoSession::pose_digest_at("),
               ("press", "GizmoOpResult GizmoSession::press(float px, float py)"),
               ("begin_drag", "bool GizmoSession::begin_drag("),
+              ("hit_request", "bool GizmoSession::hit_request("),
               ("hit_test", "GizmoHandleHit GizmoSession::hit_test("),
               ("run_keypose_op", "GizmoOpResult GizmoSession::run_keypose_op("),
               ("pose_fields", "GizmoPoseFields GizmoSession::pose_fields("),
@@ -339,9 +340,9 @@ def one_pass_problems(sources):
         count = bodies[host].count(EDIT_CALL)
         if count != 1:
             problems.append("this family's %s reads the edit pose %d time(s) (expected exactly one: the"
-                            " handle's pivot/basis in begin_drag, the same in hit_test - the two places the grab"
-                            " path goes through - and the key-space numbers of keypose / the panel)"
-                            % (host, count))
+                            " handle's pivot/basis in begin_drag, the same in hit_request - the one request both"
+                            " the hit test and the drawn handle are built from - and the key-space numbers of"
+                            " keypose / the panel)" % (host, count))
     strays = [host for host, body in sorted(bodies.items()) if host not in EDIT_HOSTS and EDIT_CALL in body]
     if strays:
         problems.append("this family reads the edit pose from %s: the only places allowed are %s"

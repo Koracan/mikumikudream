@@ -277,6 +277,9 @@ public:
 
     GizmoHandleHit hit_test(float px, float py, GizmoHandleMode mode, std::string *error);
 
+    //   画出来的手柄读的也是这一份：与 hit_test() 同一个请求、同一个枚举函数，所以画与点不可能漂。
+    GizmoHandleGeometry handle_geometry(GizmoHandleMode mode, std::string *error);
+
     void set_grab_spec(const GizmoDragSpec &spec, GizmoHandleMode mode) {
         grab_spec_ = spec;
         grab_mode_ = mode;
@@ -302,6 +305,7 @@ public:
     void drain_timeline_log();
 
 private:
+    bool hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::string *error);
     GizmoOpResult run_op_inner(const GizmoOp &op, int index);
     GizmoOpResult run_undo_op(const GizmoOp &op, int index);
     void fill_stack_fields(GizmoOpResult &result) const;

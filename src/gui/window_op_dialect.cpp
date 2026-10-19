@@ -77,6 +77,7 @@ std::string window_op_grammar() {
            "orbit:<dx>,<dy> | pan:<dx>,<dy> | zoom:<notches> | align-camera | pixel-of:<bone index> | "
            "view-mouse:press:<left|middle|right>[:shift] | view-mouse:move:<x>,<y> | "
            "view-mouse:release[:<button>] | view-mouse:wheel:<notches>[:<x>,<y>] | "
+           "display:<gizmo|grid|axes>=<on|off>[,<one of those>=<on|off>] | "
            "console:<python code> | close-window";
 }
 
@@ -184,6 +185,24 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         }
         op->kind = WindowOpKind::DumpBones;
         op->path = tail;
+        return true;
+    }
+    if (head == "display") {
+        op->kind = WindowOpKind::Display;
+        for (const std::string &piece : split_text(tail, ',')) {
+            const std::size_t equals = piece.find('=');
+            const std::string name = equals == std::string::npos ? std::string() : piece.substr(0, equals);
+            const std::string value = equals == std::string::npos ? std::string() : piece.substr(equals + 1);
+            if (name.empty() || (value != "on" && value != "off")) {
+                return fail("display wants name=on / name=off pairs (the names are gizmo, grid, axes); got " +
+                            quote_text(piece));
+            }
+            op->switches.push_back(std::make_pair(name, value));
+        }
+        if (op->switches.empty()) {
+            return fail("display must name at least one switch (gizmo / grid / axes): a call that changes nothing"
+                        " is refused by the session's own row");
+        }
         return true;
     }
     if (head == "console") {

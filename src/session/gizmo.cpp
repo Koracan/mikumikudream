@@ -511,23 +511,19 @@ bool gizmo_hit_injection_active(std::string *warn_line) {
     return nearest;
 }
 
-GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float py) {
-    GizmoHandleHit hit;
-    hit.attempted = true;
-    hit.px = px;
-    hit.py = py;
-    hit.mode = request.mode;
-    hit.mode_name = gizmo_handle_mode_name(request.mode);
-    hit.width = request.width;
-    hit.height = request.height;
-    hit.handle_pixels = request.handle_pixels;
-    hit.tolerance_pixels = request.tolerance_pixels;
-    hit.pivot = request.pivot;
-    hit.basis = request.basis;
+GizmoHandleGeometry gizmo_handle_geometry(const GizmoHitRequest &request) {
+    GizmoHandleGeometry out;
+    out.mode = request.mode;
+    out.width = request.width;
+    out.height = request.height;
+    out.handle_pixels = request.handle_pixels;
+    out.tolerance_pixels = request.tolerance_pixels;
+    out.pivot = request.pivot;
+    out.basis = request.basis;
 
-    const auto fail = [&hit](const std::string &message) {
-        hit.error = message;
-        return hit;
+    const auto fail = [&out](const std::string &message) {
+        out.error = message;
+        return out;
     };
     if (!(request.handle_pixels > 0.0f)) {
         return fail("[FAIL] gizmo hit: the handle length must be > 0 pixels (got " + float_text(request.handle_pixels) + ")");
@@ -538,11 +534,11 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
     }
     std::string why;
     if (!project_world_to_pixel(request.view, request.projection, request.width, request.height,
-                                request.pivot, &hit.pivot_screen, &why)) {
+                                request.pivot, &out.pivot_screen, &why)) {
         return fail("[FAIL] gizmo hit: the pivot (" + vec3_text(request.pivot) + ") does not project to screen coordinates:" + why);
     }
     const Mat4 world = mat4_inverse_rigid(request.view);
-    hit.view_forward = normalize(mat4_transform_direction(world, Vec3{0.0f, 0.0f, 1.0f}));
+    out.view_forward = normalize(mat4_transform_direction(world, Vec3{0.0f, 0.0f, 1.0f}));
 
     const Vec3 pivot_camera = mat4_transform_point(request.view, request.pivot);
     const float p11 = request.projection.m[5];
@@ -565,15 +561,11 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
         candidate.handle = handle;
         candidate.name = gizmo_handle_name(handle);
         if (handle == GizmoHandle::RotateView) {
-            candidate.axis = hit.view_forward;
-            candidate.screen_a = hit.pivot_screen;
+            candidate.axis = out.view_forward;
+            candidate.screen_a = out.pivot_screen;
             candidate.radius = request.handle_pixels;
-            candidate.screen_b = Vec2{hit.pivot_screen.x + request.handle_pixels, hit.pivot_screen.y};
-            const float dx = px - hit.pivot_screen.x;
-            const float dy = py - hit.pivot_screen.y;
-            candidate.distance =
-                std::fabs(std::sqrt(dx * dx + dy * dy) - request.handle_pixels);
-            hit.candidates.push_back(candidate);
+            candidate.screen_b = Vec2{out.pivot_screen.x + request.handle_pixels, out.pivot_screen.y};
+            out.candidates.push_back(candidate);
             continue;
         }
         candidate.axis = gizmo_handle_axis(handle, request.basis);
@@ -582,24 +574,62 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
                                     request.pivot + candidate.axis * handle_world_length, &endpoint, &why)) {
             candidate.degenerate = true;
             candidate.distance = -1.0f;
-            hit.degenerate_count++;
-            hit.candidates.push_back(candidate);
+            out.degenerate_count++;
+            out.candidates.push_back(candidate);
             continue;
         }
-        const float dx = endpoint.x - hit.pivot_screen.x;
-        const float dy = endpoint.y - hit.pivot_screen.y;
+        const float dx = endpoint.x - out.pivot_screen.x;
+        const float dy = endpoint.y - out.pivot_screen.y;
         const float length_pixels = std::sqrt(dx * dx + dy * dy);
-        candidate.screen_a = hit.pivot_screen;
+        candidate.screen_a = out.pivot_screen;
         candidate.screen_b = endpoint;
         if (length_pixels < kDegeneratePixels) {
             candidate.degenerate = true;
             candidate.distance = -1.0f;
-            hit.degenerate_count++;
-            hit.candidates.push_back(candidate);
+            out.degenerate_count++;
+            out.candidates.push_back(candidate);
+            continue;
+        }
+        out.candidates.push_back(candidate);
+    }
+    out.ok = true;
+    return out;
+}
+
+GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float py) {
+    GizmoHandleHit hit;
+    hit.attempted = true;
+    hit.px = px;
+    hit.py = py;
+    hit.mode = request.mode;
+    hit.mode_name = gizmo_handle_mode_name(request.mode);
+    hit.width = request.width;
+    hit.height = request.height;
+    hit.handle_pixels = request.handle_pixels;
+    hit.tolerance_pixels = request.tolerance_pixels;
+    hit.pivot = request.pivot;
+    hit.basis = request.basis;
+
+    const auto fail = [&hit](const std::string &message) {
+        hit.error = message;
+        return hit;
+    };
+    const GizmoHandleGeometry geometry = gizmo_handle_geometry(request);
+    if (!geometry.ok) return fail(geometry.error);
+    hit.pivot_screen = geometry.pivot_screen;
+    hit.view_forward = geometry.view_forward;
+    hit.degenerate_count = geometry.degenerate_count;
+    hit.candidates = geometry.candidates;
+
+    for (GizmoHitCandidate &candidate : hit.candidates) {
+        if (candidate.degenerate) continue;
+        if (candidate.radius > 0.0f) {  // 视图旋转那一格是圆环：点得中的是环，不是半径那一段。
+            const float dx = px - candidate.screen_a.x;
+            const float dy = py - candidate.screen_a.y;
+            candidate.distance = std::fabs(std::sqrt(dx * dx + dy * dy) - candidate.radius);
             continue;
         }
         candidate.distance = distance_point_segment_pixels(Vec2{px, py}, candidate.screen_a, candidate.screen_b);
-        hit.candidates.push_back(candidate);
     }
 
     const GizmoHandleHit correct = decide_handle_hit_core(request, hit.candidates, false);

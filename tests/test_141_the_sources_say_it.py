@@ -193,7 +193,7 @@ class TheEditReadsOnePosePassTest(unittest.TestCase):
     def test_moving_one_half_of_the_duplicate_back_turns_that_criterion_red(self):
         control = one_pass_problems(source_files())
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        for host in ("begin_drag", "hit_test"):
+        for host in ("begin_drag", "hit_request"):
             with self.subTest(host=host):
                 sources = source_files()
                 session = sources["src/session/gizmo_session_ops.cpp"]
