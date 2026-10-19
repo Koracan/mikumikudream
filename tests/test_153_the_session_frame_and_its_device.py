@@ -23,7 +23,6 @@
 本模块只起 mmdm.exe（后台宿主与命令行那两条路），一个 mmdm_gui.exe 都不起 —— 所以它不占
 tests/window_ledger.py 那一张窗口冷启预算表。
 """
-import hashlib
 import json
 import os
 import re
@@ -82,7 +81,7 @@ def fold(text, limit=1400):
 
 def sha256_of(path):
     with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+        return hashing.sha256_file(path)
 
 
 def out_path(name):
