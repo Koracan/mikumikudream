@@ -57,6 +57,8 @@ STEP = re.compile(
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
 VIEWPORT = re.compile(
     r"^\[VIEWPORT\] window op (?P<index>\d+) viewport=(?P<width>\d+)x(?P<height>\d+) "
+    # 票 07 给这一行加了视口在整窗图里的位置：这一格本身由 test_156 判，这里只要求它还在、形状没变。
+    r"viewport_at=(?P<viewport_at>-?\d+,-?\d+) "
     r"session_frame=(?P<session_frame>-?\d+) scene_frame=(?P<scene_frame>-?\d+) "
     r"scene_upload=(?P<scene_upload>\S+) conclusion_frame=(?P<conclusion_frame>-?\d+) "
     r"conclusion_upload=(?P<conclusion_upload>\S+) "
