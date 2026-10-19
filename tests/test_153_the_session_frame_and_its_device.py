@@ -42,6 +42,7 @@ from test_28_gui_screenshot import png_ihdr, png_pixels  # noqa: E402
 from test_152_one_command_one_png import FLOOR_BAND, MIN_GRID_PIXELS, floor_grey  # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
 
+import hashing  # noqa: E402
 import tmp_root  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -80,8 +81,7 @@ def fold(text, limit=1400):
 
 
 def sha256_of(path):
-    with open(path, "rb") as handle:
-        return hashing.sha256_file(path)
+    return hashing.sha256_file(path)
 
 
 def out_path(name):
