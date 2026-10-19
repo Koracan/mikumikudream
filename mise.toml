@@ -15,6 +15,7 @@
 #   --no-build             -> 一次 configure 都不跑（--mmdm <exe> 隐含它）
 
 [tools]
+clang-format = "latest"
 # file task 的宿主解释器。它与 tools/verify_python_pin.py 的 PIN_SERIES 是同一条约束的两面：
 # 唯一来源仍是那个文件（tests/test_02_python_pin.py 钉住两边不漂），这里只保证任务脚本跑在同系列上。
 python = "3.14"
