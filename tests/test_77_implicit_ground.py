@@ -21,11 +21,7 @@ from test_13_gui_shell import (gui_environment, launch_key, produces_product,  #
 import tmp_root
 
 from physics_invariants_support import (TMP,
-                                        cli_exe,
-                                        real_asset_scene)
-
-# 真资产是 policy 模型 miku.pmx + 一次性现场动作 bow.vmd：定位与缺件时的 skip 口径落在 test_76_physics_hang.py 的 require_scene()
-
+                                        cli_exe)
 
 # 世界自带的 y=0 静态地面不参与 group/mask 过滤（参考实现 MMDPhysics.cpp:84-98）；去掉豁免实测 p1.y = -6181.411620。
 GROUND_SCENE = "collision-demo"
@@ -34,19 +30,17 @@ GROUND_FRAMES = 240
 BALL_REST_HEIGHT = 0.2                   # 球的形状半径 0.2 是场景里写死的那个数，不是物理算出来的。# ε = 0.05 单位 ≈ 4 毫米，是一次 60Hz 自由落体位移（0.0136）的 3.7 倍；实测最坏 +0.2，掉穿是几千单位。
 GROUND_EPS = 0.05
 GROUND_BAND = 1.0
-GROUND_REAL_FRAMES = 300
 GROUND_RED_ARM_Y = -1.0
 NO_GROUND_ENV = "MMDM_PHYSICS_NO_GROUND"
 
 
-def ground_probe(tag, scene=None, model=None, frames=GROUND_FRAMES, no_ground=False):
+def ground_probe(tag, scene, frames=GROUND_FRAMES, no_ground=False):
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, "ground-" + tag + ".json")
     if os.path.isfile(path):
         os.remove(path)
-    argv = [cli_exe(), "physics_probe"]
-    argv += ["--synthetic", scene] if scene is not None else ["--model", model]
-    argv += ["--frames", str(frames), "--bones", "0", "--output", path]
+    argv = [cli_exe(), "physics_probe", "--synthetic", scene, "--frames", str(frames), "--bones", "0",
+            "--output", path]
     env = dict(os.environ)
     env.pop(NO_GROUND_ENV, None)
     if no_ground:
@@ -183,57 +177,6 @@ class TheImplicitGroundIsNamedAndCatchesTest(unittest.TestCase):
               % (len(self.runs), worst[2], worst[0], worst[1], GROUND_EPS, GROUND_BAND, len(grounded),
                  " ".join(grounded[:6])))
 
-
-class TheRealAssetNeverDropsBelowThePlaneTest(unittest.TestCase):
-    """这个模型的尾巴（しっぽ１１/１２/１３）静置时会垂到 y<0（改动前实测 min y = -1.618061）。"""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.model, _motion = require_real_scene()
-        cls.proc, cls.data = ground_probe("real", model=cls.model, frames=GROUND_REAL_FRAMES)
-        cls.red_proc, cls.red_data = ground_probe("real-red", model=cls.model, frames=GROUND_REAL_FRAMES,
-                                                  no_ground=True)
-        for label, proc, data in (("the real-asset run", cls.proc, cls.data),
-                                  ("the counter-evidence run of the real asset", cls.red_proc, cls.red_data)):
-            if proc.returncode != 0 or data is None:
-                raise AssertionError("%s 失败：\n%s\n%s" % (label, text_of(proc), proc.stderr))
-
-    def test_every_mode_1_or_2_body_stays_above_the_plane(self):
-        ys = body_ys(self.data)
-        indices = dynamic_indices(self.data)
-        self.assertGreater(len(indices), 20,
-                           "this model has only %d mode 1/2 rigid bodies: that is not the chain being judged" % len(indices))
-        caught = [(min(ys[j]), j) for j in indices if min(ys[j]) <= GROUND_BAND]
-        self.assertGreaterEqual(len(caught), 1,
-                                "no mode 1/2 rigid body drops to y<=%.1f => this gate is spinning on nothing (did the tail not hang down?)"
-                                % GROUND_BAND)
-        worst = min(min(ys[j]) for j in indices)
-        for j in indices:
-            self.assertGreaterEqual(min(ys[j]), -GROUND_EPS,
-                                    "刚体 #%d '%s'（%s）sank below the y=0 plane: min y = %.6f (epsilon = %.3f)"
-                                    % (j, self.data["rigid_bodies"][j]["name"],
-                                       self.data["rigid_bodies"][j]["mode"], min(ys[j]), GROUND_EPS))
-        print("[T77] real asset %d frames: %d mode 1/2 bodies in total, worst min y = %.6f, %d of them caught by the ground (deepest %s)"
-              % (GROUND_REAL_FRAMES, len(indices), worst, len(caught),
-                 self.data["rigid_bodies"][min(caught)[1]]["name"]))
-
-    def test_without_the_ground_the_real_asset_falls_through(self):
-        ys = body_ys(self.red_data)
-        worst = min(min(ys[j]) for j in dynamic_indices(self.red_data))
-        self.assertLess(worst, GROUND_RED_ARM_Y,
-                        "with no ground the real asset worst min y = %.6f (it did not sink below %.1f) => the gate above will not go red"
-                        % (worst, GROUND_RED_ARM_Y))
-        print("[T77] real asset red arm (%s=1): worst min y = %.6f (the criterion upper bound is %.1f)"
-              % (NO_GROUND_ENV, worst, GROUND_RED_ARM_Y))
-
-
-def require_real_scene():
-    try:
-        return real_asset_scene()
-    except unittest.SkipTest as skip:
-        raise unittest.SkipTest(
-            "本模块还有一族不依赖 .dsh/ 的臂：六个合成场景上的地面 / 掉穿判据（TheImplicitGroundIsNamedAndCatchesTest 与它的反证），所以这条 skip 不会把这一族的判决变静音。"
-            "\n%s" % skip)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

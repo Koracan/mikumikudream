@@ -36,7 +36,6 @@ KEEP_FILES = (
     ".dsh/ground/collect/scene.vmd",
     ".dsh/wt/w1/keep.txt",
     ".dsh/skills/skill.md",
-    ".dsh/tmp/bow.vmd",
     "build/CMakeCache.txt",
     "build/build.ninja",
     "build/.ninja_deps",
@@ -72,6 +71,7 @@ SCENE_FILES = (
     ".dsh/probe.py",
     ".dsh/raw.json",
     ".dsh/t17/dump.jsonl",
+    ".dsh/tmp/bow.vmd",
     ".dsh/tmp/scratch/out.txt",
     ".dsh/evidence/t27.log",
     ".dsh/__pycache__/x.pyc",
@@ -211,14 +211,6 @@ class CleanPlanTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(repo, LOOK_ALIKE_BUILD_TREE.replace("/", os.sep))),
                          "a scene directory holding a fake build/ tree has to go whole:\n%s" % out)
         self.assertTrue(exists(repo, "build/CMakeCache.txt"))
-
-    def test_the_bow_scene_survives_while_the_rest_of_tmp_goes(self):
-        repo = make_fake_repo("bow")
-        rc, out = run_clean(repo, ("--apply",))
-        self.assertEqual(rc, 0, out)
-        self.assertTrue(exists(repo, ".dsh/tmp/bow.vmd"), out)
-        self.assertFalse(exists(repo, ".dsh/tmp/scratch/out.txt"), out)
-        self.assertFalse(os.path.exists(os.path.join(repo, ".dsh", "tmp", "scratch")), out)
 
     def test_a_tree_without_dsh_or_build_is_green(self):
         repo = make_fake_repo("empty", with_trees=False)

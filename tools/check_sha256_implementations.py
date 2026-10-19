@@ -96,12 +96,6 @@ EXEMPTIONS = [
                " the digest of any recorded file, and the planner has to stay importable in the fake repos the runner"
                "'s own criteria build (those trees hold no tools/ at all, so it cannot reach the one implementation).",
     ),
-    dict(
-        path="tests/test_76_physics_hang.py",
-        count=1,
-        reason="prose only: a retrieval message that tells the operator how to check a copy by hand, on their own interpreter and in their"
-               " own cwd -- nothing in this repository runs it (the copy lives outside the tree, where tools/hashing.py is not importable).",
-    ),
 ]
 
 #: 两个面：各自扫哪几棵树、什么后缀、按哪些形迹判、红的时候用哪个标号与哪句话收尾。
