@@ -21,7 +21,6 @@ struct RendererModule {
 
 const std::vector<OperatorModule>& operator_modules();
 
-//   渲染器那张表：与上面那张同形，也只在组合根装一次。
 const std::vector<RendererModule>& renderer_modules();
 
 std::vector<std::string> install_the_operators();

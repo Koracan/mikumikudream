@@ -1,11 +1,13 @@
 #include "session/session_rows.h"
 
+#include "core/switch.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
+#include "session/editor_camera.h"
 #include "session/app_session.h"
-#include "session/editor_camera.h"          // 四条导航手势的名字（move_camera 那一格的闭集）
-#include "session/session_action_door_internal.h"   // 会话操作那一族唯一的门（app_session.h 那一处 friend）
-#include "session/session_state_json.h"     // 那份文档唯一的渲染（这一族每条答案都交它）
+#include "session/editor_camera.h"
+#include "session/session_action_door_internal.h"
+#include "session/session_state_json.h"
 
 #include <string>
 
@@ -518,6 +520,43 @@ OperatorResult run_toggle_panel(SessionMarker& marker, const Params& params,
                       surface);
 }
 
+//   给了、而且读得出来才算点名（--grid 后面没跟值时读成空串，与"没给"同一支）。
+bool a_named_switch(const Params& params, const char* name, mmdm::Switch* value) {
+    const std::string text = mmdm::param_text(params, name);
+    if (text.empty()) return false;
+    return mmdm::parse_switch(text, value);
+}
+
+std::string refusal_render_display(const SessionMarker* session, const Params& params,
+                                   const std::string&) {
+    if (const std::string early = before_touching_the_session(session, "render_display");
+        !early.empty()) {
+        return early;
+    }
+    mmdm::Switch value;
+    if (!a_named_switch(params, "gizmo", &value) && !a_named_switch(params, "grid", &value) &&
+        !a_named_switch(params, "axes", &value)) {
+        return "render_display: refusing: it has to name at least one of --gizmo / --grid / --axes"
+               " (a call that changes nothing is refused rather than counted as a press); nothing"
+               " was done";
+    }
+    return {};
+}
+
+OperatorResult run_render_display(SessionMarker& marker, const Params& params,
+                                  const std::string& surface) {
+    const std::string early = refusal_render_display(&marker, params, surface);
+    if (!early.empty()) return the_refusal(early);
+    AppSession& session = the_session(marker);
+    cpu_render::DisplayOptions wanted = session.display_options();
+    mmdm::Switch value = mmdm::Switch::On;
+    if (a_named_switch(params, "gizmo", &value)) wanted.gizmo = value == mmdm::Switch::On;
+    if (a_named_switch(params, "grid", &value)) wanted.grid = value == mmdm::Switch::On;
+    if (a_named_switch(params, "axes", &value)) wanted.axes = value == mmdm::Switch::On;
+    return the_answer(session, "render_display",
+                      SessionLibraryDoor::render_display(session, wanted), surface);
+}
+
 }  // namespace
 
 const SessionDeclImpl kStateRow{run_state, refusal_state};
@@ -546,6 +585,7 @@ const SessionDeclImpl kResetPhysicsRow{run_reset_physics, refusal_reset_physics}
 const SessionDeclImpl kTogglePhysicsRow{run_toggle_physics, refusal_toggle_physics};
 const SessionDeclImpl kMoveCameraRow{run_move_camera, refusal_move_camera};
 const SessionDeclImpl kTogglePanelRow{run_toggle_panel, refusal_toggle_panel};
+const SessionDeclImpl kRenderDisplayRow{run_render_display, refusal_render_display};
 
 }
 }

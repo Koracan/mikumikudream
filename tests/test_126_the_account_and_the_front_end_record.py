@@ -67,7 +67,6 @@ def operators_from_the_exit():
     return sorted(operator_face())
 
 
-
 def trigger_column_problems(rows, expected):
     problems = []
     for op, (account, why) in expected.items():
@@ -295,7 +294,6 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
                          "this run's own declaration table already carries that face")
 
 
-
     def test_the_account_grew_by_exactly_one_line(self):
         self.assertEqual(self.open_report.get("exit_code"), 0, fold(json.dumps(self.open_report))[:600])
         grew = int(self.after) - int(self.before)
@@ -343,7 +341,6 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
                         "this run added no account line at all => the control arm spins on nothing")
 
 
-#: 看的方式那一族：两条动作（= 声明表的行 = 这一版的算子）、四个相机分支、一条输入路。
 VIEW_STATE_ACTIONS = ("move_camera", "toggle_panel")
 VIEW_STATE_BRANCHES = ("orbit_view", "pan_view", "zoom_view", "align_view")
 VIEW_STATE_INPUT = ("navigate_view",)
@@ -608,17 +605,13 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
         problems = view_state_naming_problems(renamed, self.decl_names, self.operators)
         self.assertTrue(problems, "a view-state action that left the session object went green")
         self.assertIn("move_camera", "\n".join(problems), "\n".join(problems))
-        #   反证二（另一头）：面板那一条长回不带 view 的旧名字（toggle_panel -> toggle_view）⇒ 那个名字
-        #   带 view 而不在这一族里，红并点名它。
         renamed = (set(self.methods) - {"toggle_panel"}) | {"toggle_view"}
         problems = view_state_naming_problems(renamed, self.decl_names, self.operators)
         self.assertTrue(problems, "a name that carries view outside the family went green")
         self.assertIn("toggle_view", "\n".join(problems), "\n".join(problems))
-        #   反证三：鼠标那条输入路长进声明表（当作一条会话操作）⇒ 红并点名那张表。
         problems = view_state_naming_problems(self.methods, self.decl_names | {"navigate_view"}, self.operators)
         self.assertTrue(problems, "the input path that became a row of the declaration table went green")
         self.assertIn("session declaration table", "\n".join(problems), "\n".join(problems))
-        #   反证四：面板那条动作在声明表里没有行（= 它不再是算子）⇒ 红并点名它。
         problems = view_state_naming_problems(self.methods, self.decl_names - {"toggle_panel"}, self.operators)
         self.assertTrue(problems, "a way of looking that is not a session action went green")
         self.assertIn("toggle_panel", "\n".join(problems), "\n".join(problems))

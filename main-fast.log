@@ -1,0 +1,14 @@
+[test] $ D:\Koracan\source\cpp\mikumikudream\mise-tasks\test.py --no-build -j 6
+[OK] embedded CPython pin OK: found 3.14.7 (series 3.14) == the pinned series 3.14 -- from C:\Users\korac\AppData\Local\mise\installs\python\3.14.7\python.exe (sys.prefix=C:\Users\korac\AppData\Local\mise\installs\python\3.14.7, MMDM_PYTHON_ROOT=C:\Users\korac\AppData\Local\mise\installs\python\3.14.7)
+[INFO] embedded CPython pin check: C:\Users\korac\AppData\Local\mise\installs\python\3.14.7\python.exe
+[INFO] --no-build: no configure, no build; the tests run on the exe already on disk
+[INFO]   the runner's stale guard still applies (only --allow-stale-binary lets a stale one through)
+[INFO] run tests
+[INFO] tier=fast jobs=6 pattern=test_*.py elapsed=234.5s perf=0
+[RESULT] passed 3002, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file); not run full tier 421 cases (run them with: mise run test --tier full); self-test tier 422 cases (run them with: mise run test --tier self-test); foreign build 0 cases; prestage not run (this run has no module that needs packaged artifacts)
+[FILE] D:\Koracan\source\cpp\mikumikudream\build\test-results\20261019T112557Z-fast-j6.txt (full result: one line per case [CASE] (stable prefix + verdict + elapsed), per-module [MODULE], per-block [BLOCK] (the elapsed of a module is no longer one number: its blocks run in parallel), whole-run [RUN], prestage [STAGE], and the tracebacks plus the per-item skip reasons (with the paths that were searched and the fetch-back command), sorted by module name)
+[FILE] D:\Koracan\source\cpp\mikumikudream\build\test-results\20261019T112557Z-fast-j6.jsonl (machine readable: produced by the same recorder as the one above, one record per line; the three questions -- slowest cases / failures and skips / per-block elapsed -- are answered by reading it directly)
+[INFO] verdict of this run, read back from D:\Koracan\source\cpp\mikumikudream\build\test-results\20261019T112557Z-fast-j6.txt:
+#20261019T112557Z-fast-j6 fast D:\Koracan\source\cpp\mikumikudream@365d9c12 D:\Koracan\source\cpp\mikumikudream\build\mmdm.exe (dirty=yes, branch=main, exe-sha256=469ed1006c7c35fc9472896428c63dd06cbf6ed83ec074ba17166327836f907a, cpus=14, stale=no)
+counts: cases=3002 passed=3002 failed=0 errored=0 skipped=0 unknown=0 => green
+[OK] tests

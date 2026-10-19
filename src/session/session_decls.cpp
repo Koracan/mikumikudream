@@ -2,10 +2,10 @@
 
 #include "session/session_rows.h"
 
-#include "eval/pose_components.h"        // 七个姿态分量名（唯一一份）：edit_pose 那一格的闭集就是它
-#include "session/app_session.h"        // 面板那四格的名字
-#include "session/editor_camera.h"      // editor_camera_gesture_names_text：move_camera 的闭集
-#include "session/content_digest.h"     // 摘要算子的三个作用域（唯一一份）：digest 的 scope
+#include "eval/pose_components.h"
+#include "session/app_session.h"
+#include "session/content_digest.h"
+#include "session/editor_camera.h"
 #include "operators/registry.h"
 #include "session/session_state.h"
 
@@ -262,6 +262,23 @@ const std::vector<SessionDecl>& session_decls() {
          " of looking, not the edit data: not one entry of the undo stack, not one byte of the project file",
          SessionDeclKind::Action, SessionDeclContext::None,
          false, "", SessionDeclFaceKind::Interactive, gui::kTogglePanelRow},
+        {"render_display", {
+             {"gizmo", "on = draw the handles over the selected bone, off = leave them out, and not naming"
+                       " it leaves the switch as it is; name at least one of the three",
+              "", "", false, kWayInvoke, ParamType::Switch},
+             {"grid", "on = draw the world grid, off = leave it out, and not naming it leaves the switch"
+                      " as it is; name at least one of the three",
+              "", "", false, kWayInvoke, ParamType::Switch},
+             {"axes", "on = draw the three world axes (red x, green y, blue z), off = leave them out, and"
+                      " not naming it leaves the switch as it is; name at least one of the three",
+              "", "", false, kWayInvoke, ParamType::Switch},
+         },
+         "switch the three display switches - the handles over the selected bone, the world grid and the"
+         " world axes - which is what drawing a frame looks like and not what the edit data is:"
+         " render_display(gizmo, grid, axes), where naming none of them is refused. It changes a way of"
+         " looking, not the edit data: not one entry of the undo stack, not one byte of the project file",
+         SessionDeclKind::Action, SessionDeclContext::Session,
+         false, "", SessionDeclFaceKind::Interactive, gui::kRenderDisplayRow},
     };
     return table;
 }

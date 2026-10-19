@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cpu_render/display_options.h"
 #include "operators/interaction_context.h"
 #include "session/file_dialogs.h"
 #include "session/gizmo_session.h"
@@ -412,6 +413,8 @@ public:
     const std::vector<std::string>& session_account() const { return account_; }
     const std::vector<std::string>& front_end_record() const { return record_; }
     AppViewFlags views() const { return views_; }
+    //   三个显示开关的读法（不进状态那几格）。
+    const cpu_render::DisplayOptions& display_options() const { return display_; }
     bool has_session() const { return session_ != nullptr; }
     TimelineSession* timeline_session() { return session_.get(); }
     const AppWriteBack& last_write_back() const { return write_back_; }
@@ -484,6 +487,8 @@ private:
     AppOutcome zoom_view(int steps, const std::string& action = std::string());
     AppOutcome align_view(const std::string& action = std::string());
     AppOutcome toggle_panel(AppPanel panel, const std::string& action = std::string());
+    AppOutcome render_display(const cpu_render::DisplayOptions& wanted,
+                              const std::string& action = std::string());
 
     AppOutcome begin(const char* command, const std::string& action) const;
     AppOutcome finish(AppOutcome outcome);
@@ -558,6 +563,7 @@ private:
     bool export_in_progress_ = false;
     std::atomic<bool> export_cancel_requested_{false};
     AppViewFlags views_;
+    cpu_render::DisplayOptions display_;
     std::string last_error_;
     FileDialogAnswers dialogs_;
     std::vector<std::string> account_;

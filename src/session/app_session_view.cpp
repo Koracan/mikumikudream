@@ -636,5 +636,16 @@ AppOutcome AppSession::toggle_panel(AppPanel panel, const std::string &action) {
     return finish(std::move(outcome));
 }
 
+AppOutcome AppSession::render_display(const cpu_render::DisplayOptions &wanted,
+                                      const std::string &action) {
+    AppOutcome outcome = begin("render_display", action);
+    display_ = wanted;
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "display: gizmo=" + std::string(display_.gizmo ? "on" : "off") + " grid=" +
+                      (display_.grid ? "on" : "off") + " axes=" + (display_.axes ? "on" : "off");
+    return finish(std::move(outcome));
+}
+
 }
 }

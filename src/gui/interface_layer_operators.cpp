@@ -1,6 +1,7 @@
 #include "operators/interface_layer_operators.h"
 
 #include "gui/interface_layer_operators.h"
+#include "gui/i18n.h"
 
 #include "gui/i18n.h"          // 语言目录与 set_language：换语言只有那一份实现
 #include "gui/screenshot.h"    // capture_screenshot：抓取只有那一份实现

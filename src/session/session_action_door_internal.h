@@ -63,6 +63,9 @@ struct SessionLibraryDoor {
     static AppOutcome toggle_panel(AppSession& session, AppPanel panel) {
         return session.toggle_panel(panel);
     }
+    static AppOutcome render_display(AppSession& session, const cpu_render::DisplayOptions& wanted) {
+        return session.render_display(wanted);
+    }
 };
 
 }

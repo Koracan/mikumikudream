@@ -150,10 +150,6 @@ def candidate_names(whitelist=None, retired=None):
 
 
 def retired_problems(observed, retired=None):
-    """那几处退役的直调点回来了吗？-> [问题]（空 = 一处都没有）。
-
-    两向都判：一处回来了就点名文件 + 行 + 接手的那条算子；而这张表本身是空的时它什么都没判（红）。
-    """
     retired = RETIRED if retired is None else retired
     problems = []
     if not retired:
@@ -306,13 +302,10 @@ class TheWindowPathsTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_not_one_retired_direct_call_is_back(self):
-        #   票 08：相机那四处与面板那三处从直调搬到了算子面（move_camera / toggle_panel）—— 它们不许
-        #   回来，而"不许回来"这件事实由下面那个判定函数说（空表也要红：那时它什么都没判）。
         problems = retired_problems(self.observed)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_retired_direct_call_left_behind_is_red_and_names_that_place(self):
-        """反证（票 08 的核心）：把一处直调留回来 ⇒ 判据必须红并点名那一处与接手的算子。"""
         self.assertEqual(retired_problems(self.observed), [], "the control group is red to begin with")
         self.assertEqual(whitelist_problems(self.observed), [], "the control group is red to begin with")
         victim = "src/gui/shell.cpp"
@@ -322,14 +315,12 @@ class TheWindowPathsTest(unittest.TestCase):
             "    session_.orbit_view(40.0f, -20.0f);\n"
             "}\n")
         observed = direct_session_calls(doctored)
-        #   出口一：那张白名单（它不在里面 ⇒ 点名文件 + 行 + 那个调用）。
         problems = whitelist_problems(observed)
         named = "\n".join(problems)
         self.assertTrue(problems, "a retired direct session_.orbit_view call is still green")
         self.assertIn(victim, named, named)
         self.assertIn("orbit_view", named, named)
         self.assertIn("NOT in the whitelist", named, named)
-        #   出口二：退役那张表（它点名接手的是哪条算子 —— 读的人不必自己去认）。
         replaced = retired_problems(observed)
         named = "\n".join(replaced)
         self.assertTrue(replaced, "a retired direct call left behind went green on the retired list too")

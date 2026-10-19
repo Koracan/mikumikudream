@@ -16,7 +16,6 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from api_json_support import operator_face  # noqa: E402
-#   窗口那个前端的起跑环境（Qt 的 bin 与那个 exe）：干净窗口冷启那一份账与它同一份来源。
 from test_13_gui_shell import gui_environment  # noqa: E402
 
 import tmp_root  # noqa: E402
@@ -134,6 +133,10 @@ CAPABILITY_LIST = (
     Capability("view.reset_physics", "reset_physics",
                "the View menu's reset-physics row discards the physics world's history and reseeds it on"
                " the frame the session stands on: reset_physics is that reset"),
+    Capability("view.display_switches", "render_display",
+               "the handles over the selected bone, the world grid and the world axes can each be"
+               " switched on and off for the viewport: render_display takes the three switches, and one"
+               " call names at least one of them"),
 )
 
 #: 清单不能少于这么多行。它守的是"清单被掏空了"（一整族被删掉），不是"少了某一行" —— 少一行由上面
@@ -143,13 +146,6 @@ MINIMUM_ROWS = 24
 
 
 def window_operator_face():
-    """窗口那个前端的算子表（`mmdm_gui.exe --api-json`）：**一次窗口冷启**，读的是它自己的注册表。
-
-    为什么清单要用它：算子面这一块不分层，而"这一版有哪些算子"由**链接期**拼出来的注册表说话 ——
-    界面层那几条（set_language，以及要真窗口的 window / screenshot）只住在链接了那一层的那个程序里。
-    清单里既有会话那一侧的名字（move_camera / toggle_panel），也有只住在界面层那一侧的名字，所以对账
-    读的是**两份出口的并集**：没有窗口的那一版答会话那一侧，有窗口的那一版答全部。
-    """
     environment = gui_environment()
     variables = dict(os.environ)
     variables["PATH"] = environment.qt_bin + os.pathsep + variables.get("PATH", "")
