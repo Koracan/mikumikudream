@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""界面层里画那一帧的地方只有一处（票 05 的形状判据）。
+"""界面层里画那一帧的地方只有一处。
 
-判什么：把视口控件那份画法抽成渲染到纹理核心之后，画法的每一格只在一份文件里，那一份是
-src/gui/render_core.cpp。每一格（着色器那两段字面量、编译它的那个键、管线、顶点布局的绑定与三条
-属性、相机 uniform 的缓冲与绑定、清屏开 pass、逐实例那次索引绘制）在下面那张表里写着它必须住在
-哪一份文件、那一份里有几处。多一处就红并点名 文件:行（在控件里又抄一份着色器、又建一条管线，
-两份画法就能各走各的）；少一处同样红（那一格被搬走或改名，这条判据在那儿什么也没判）。另有一条：
-核心不持有颜色字面量，清屏色是调用方交进来的那一格。
+判什么：画法抽成渲染到纹理核心之后，窗口那一条路与无头那一条路都从 src/gui/render_core.cpp 画。
+每一格画法（着色器文本、把文本编译成着色器的键、管线、顶点布局的绑定与属性、uniform 的缓冲与绑定、
+开 pass、那次索引绘制）只许在这一份文件里出现：别处出现一次就是第二份画法，窗口画的与渲染一帧画的
+就能各走各的。
+
+不判「某一格在这份文件里出现几次」：同一种画法在一份文件里可能今天一份、明天三份（多一条线管线、
+多一段线段着色器），那是这份文件内部的事，行为一个字节没变。这一层只判两件外部看不出来的事：这一份
+是不是唯一的一份（第二份出现就红，并点名 文件:行），以及这一份还在不在（一格都不在了，这条判据在那儿
+什么也没判，同样红）。
+
+另有一条：核心不持有颜色字面量，清屏色是调用方交进来的那一格。
 
 扫描面是 src/gui 下每一份 *.cpp / *.h。注释先剥掉（注释里提到一个记号不等于那里真的画了它），
 字符串与裸字符串原样留着（着色器就是字面量）。
 
-红臂都在内存副本上做，不动工作树：控件里再放一段着色器字面量、再建一条管线、核心那次索引绘制
-被删掉、空扫面、核心里写一个颜色字面量。
+红臂都在内存副本上做，不动工作树：控件里再放一段着色器字面量、再建一条管线、某格画法整段离开核心、
+核心里写一个颜色字面量、空扫面。
 """
 import os
 import re
@@ -26,27 +31,25 @@ HOME = "src/gui/render_core.cpp"
 GUI_PREFIX = "src/gui/"
 SOURCE_SUFFIXES = (".cpp", ".h")
 
-#: 记号, 必须住在哪一份文件, 那一份里应当有几处, 为什么（期望值手写，两向对账）。
+#: 记号, 为什么它只许在这一份文件里（不写「这里应当有几处」：那是这份文件内部的事）。
 SIGNS = (
-    ("the shader literal (vertex + fragment)", 'R"Hlsl(', HOME, 4,
-     "两对：三角形那一对（位置/法线/颜色，两面 lambert）与线段那一对（平涂颜色，网格、坐标轴与手柄）——"
-     "文本只许在一份文件里，第二份一出现，窗口画的与渲染一帧画的就能各走各的"),
-    ("the shader key that compiles it", "QShaderKey(QShader::HlslShader", HOME, 1,
+    ("the shader literal", 'R"Hlsl(',
+     "着色器文本只许在一份文件里：第二份一出现，窗口画的与渲染一帧画的就能各走各的"),
+    ("the shader key that compiles it", "QShaderKey(QShader::HlslShader",
      "把文本编译成着色器的那个键只许一处"),
-    ("the graphics pipeline", "newGraphicsPipeline(", HOME, 2,
-     "三角形一条，线段那一条工厂（同一份线着色器建两份：网格与坐标轴过深度，手柄那一层不过也不写）"
-     "——都建在这里，别处一条都不许"),
-    ("the vertex input binding", "QRhiVertexInputBinding(", HOME, 2,
-     "两份流：模型那一份与线段那一份，stride 都读 cpu_render 那一份声明"),
-    ("the vertex input attributes", "QRhiVertexInputAttribute::Float3", HOME, 5,
-     "九格交错顶点拆成三条属性（位置/法线/颜色），线段那一份只读位置与颜色两条：五条，且只在这里"),
-    ("the camera uniform buffer", "QRhiBuffer::UniformBuffer", HOME, 2,
-     "两份 uniform：相机那一格（世界里的线也读它）与手柄那一层的像素矩阵"),
-    ("the camera uniform binding", "QRhiShaderResourceBinding::uniformBuffer(", HOME, 2,
-     "上面那两份 uniform 各绑一次，绑定只许在这份文件里"),
-    ("the clear and the pass", "cb->beginPass(", HOME, 1,
+    ("the graphics pipeline", "newGraphicsPipeline(",
+     "管线只许建在这一份里：第二条画法一旦落在别处，两条路就走两条管线"),
+    ("the vertex input binding", "QRhiVertexInputBinding(",
+     "顶点布局的绑定只许一处，stride 读的是 cpu_render 那一份声明"),
+    ("the vertex input attributes", "QRhiVertexInputAttribute::Float3",
+     "交错顶点怎么拆成属性只在这里说"),
+    ("the uniform buffer", "QRhiBuffer::UniformBuffer",
+     "uniform 的缓冲只许在这里建"),
+    ("the uniform binding", "QRhiShaderResourceBinding::uniformBuffer(",
+     "一格 uniform 怎么绑上去也只许在这里说"),
+    ("the clear and the pass", "cb->beginPass(",
      "清屏（颜色由调用方交进来）与开 pass 只许一处"),
-    ("the indexed draw", "cb->drawIndexed(", HOME, 1,
+    ("the indexed draw", "cb->drawIndexed(",
      "真的把这一批画出去的那一次调用只许一处"),
 )
 
@@ -141,7 +144,7 @@ def carriers(observed):
 
 
 def problems(sources, signs=SIGNS, home=HOME):
-    """照那张表两向对账，返回问题列表（空 = 一处画法）。"""
+    """两向判：别处 0 处，这一份里至少 1 处。返回问题列表（空 = 一处画法）。"""
     out = []
     if len(sources) < MIN_SCAN_SURFACE:
         out.append("only %d source file(s) under %s were read (the criterion expects at least %d): the scan"
@@ -149,26 +152,22 @@ def problems(sources, signs=SIGNS, home=HOME):
                    % (len(sources), GUI_PREFIX, MIN_SCAN_SURFACE))
     if home not in sources:
         out.append("%s is not on the scan surface: the single home of the way to draw is gone" % home)
-    for name, mark, expected_home, expected_count, _why in signs:
-        hits = observed_marks(sources, (("name", mark, expected_home, expected_count, ""),)).get(mark, [])
+    observed = observed_marks(sources, signs)
+    for label, mark, why in signs:
+        hits = observed.get(mark, [])
         for rel, number, line in hits:
-            if rel != expected_home:
-                out.append("%s:%d carries %r (%s): the way to draw lives in %s alone, and a second copy"
-                           " is a second way to draw (expected count %d, 0 here) -- %s"
-                           % (rel, number, mark, name, expected_home, expected_count, line))
-        in_home = [hit for hit in hits if hit[0] == expected_home]
-        if not hits:
+            if rel != home:
+                out.append("%s:%d carries %r (%s): the way to draw lives in %s alone -- %s -- %s"
+                           % (rel, number, mark, label, home, why, line))
+        if not [hit for hit in hits if hit[0] == home]:
             out.append("not one place in %s carries %r (%s): that sign was renamed or moved, so this"
-                       " criterion judges nothing about it any more" % (GUI_PREFIX, mark, name))
-        elif len(in_home) != expected_count:
-            out.append("%s: the table says %d occurrence(s) of %r (%s), the source has %d (lines %s)"
-                       % (home, expected_count, mark, name, len(in_home),
-                          [number for _rel, number, _line in in_home]))
+                       " criterion judges nothing about it any more" % (home, mark, label))
     seen_carriers = carriers(observed_marks(sources, signs))
-    for rel in seen_carriers:
-        if rel != home:
-            out.append("%s carries part of the way to draw: the carriers of these signs must be exactly"
-                       " %s (they are %s)" % (rel, home, seen_carriers))
+    if seen_carriers:
+        for rel in seen_carriers:
+            if rel != home:
+                out.append("%s carries part of the way to draw: the carriers of these signs must be exactly"
+                           " %s (they are %s)" % (rel, home, seen_carriers))
     return out
 
 
@@ -182,6 +181,13 @@ def colour_literal_problems(sources, home=HOME, literal=COLOUR_LITERAL):
             out.append("%s:%d spells a colour (%s): the clear colour is the caller's cell, not the core's -- %s"
                        % (home, number, literal, line))
     return out
+
+
+def without_a_sign(sources, mark, home=HOME):
+    """把带着这一格的那些行从核心那一份里整段去掉（红臂就这样做，不锚在某一行的写法上）。"""
+    doctored = dict(sources)
+    doctored[home] = "".join(line for line in sources[home].splitlines(True) if mark not in line)
+    return doctored
 
 
 class TheWayToDrawLivesInOnePlaceTest(unittest.TestCase):
@@ -219,49 +225,48 @@ class TheWayToDrawLivesInOnePlaceTest(unittest.TestCase):
     def test_a_second_shader_literal_in_the_widget_is_red_and_names_that_place(self):
         self.assertEqual(problems(self.sources), [], "the control group is red to begin with")
         victim = "src/gui/viewport.cpp"
+        shader = next(sign for name, sign, _why in SIGNS if name == "the shader literal")
         doctored = dict(self.sources)
         doctored[victim] = doctored[victim] + (
-            "\nconst char *const kSecondShaderHlsl = R\"Hlsl(\n"
+            "\nconst char *const kSecondShader = " + shader + "\n"
             "float4 main() : SV_Target0 { return float4(0.1, 0.1, 0.1, 1.0); }\n"
-            ")Hlsl\";\n")
+            ')");\n')
         found = problems(doctored)
         named = "\n".join(found)
         self.assertTrue(found, "a second shader literal in the widget is still green")
         self.assertIn("%s:" % victim, named, named)
-        self.assertIn('R"Hlsl(', named, named)
-        self.assertIn("the way to draw lives in %s alone" % HOME, named, named)
+        self.assertIn(shader, named, named)
 
     def test_a_second_pipeline_in_the_widget_is_red_and_names_that_place(self):
         victim = "src/gui/viewport.cpp"
+        pipeline = next(sign for name, sign, _why in SIGNS if name == "the graphics pipeline")
         doctored = dict(self.sources)
         doctored[victim] = doctored[victim] + (
             "\nvoid build_a_second_pipeline(QRhi *graphics) {\n"
-            "    QRhiGraphicsPipeline *second = graphics->newGraphicsPipeline();\n"
+            "    QRhiGraphicsPipeline *second = graphics->" + pipeline + ");\n"
             "    (void)second;\n"
             "}\n")
         found = problems(doctored)
         named = "\n".join(found)
         self.assertTrue(found, "a second pipeline in the widget is still green")
         self.assertIn("%s:" % victim, named, named)
-        self.assertIn("newGraphicsPipeline(", named, named)
+        self.assertIn(pipeline, named, named)
 
-    def test_a_sign_that_left_the_core_is_red(self):
-        doctored = dict(self.sources)
-        doctored[HOME] = doctored[HOME].replace("cb->drawIndexed(index_counts_[i]);",
-                                                "// the draw went somewhere else")
-        found = problems(doctored)
-        named = "\n".join(found)
-        self.assertTrue(found, "the draw call vanished from the core and it is still green")
-        self.assertIn("cb->drawIndexed(", named, named)
-        self.assertIn("judges nothing", named, named)
+    def test_every_sign_that_leaves_the_core_is_red_and_named(self):
+        self.assertEqual(problems(self.sources), [], "the control group is red to begin with")
+        for name, mark, _why in SIGNS:
+            with self.subTest(sign=name):
+                found = problems(without_a_sign(self.sources, mark))
+                named = "\n".join(found)
+                self.assertTrue(found, "%s vanished from the core and it is still green" % name)
+                self.assertIn(mark, named, named)
+                self.assertIn("judges nothing", named, named)
 
     def test_the_core_that_spells_a_colour_is_red_and_named(self):
         self.assertEqual(colour_literal_problems(self.sources), [], "the control group is red to begin with")
         doctored = dict(self.sources)
-        doctored[HOME] = doctored[HOME].replace(
-            "    cb->beginPass(target_, display_.clear_colour, {1.0f, 0});",
-            "    display_.clear_colour = QColor::fromRgbF(0.09f, 0.10f, 0.12f, 1.0f);\n"
-            "    cb->beginPass(target_, display_.clear_colour, {1.0f, 0});")
+        doctored[HOME] = doctored[HOME] + (
+            "\nQColor background() { return " + COLOUR_LITERAL + "0.09f, 0.10f, 0.12f, 1.0f); }\n")
         found = colour_literal_problems(doctored)
         named = "\n".join(found)
         self.assertTrue(found, "a colour literal inside the core is still green")

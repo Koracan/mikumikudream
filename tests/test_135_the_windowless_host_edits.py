@@ -402,11 +402,8 @@ def canvas_problems(session_source=None, cli_source=None):
     if cli.count("set_viewport_size(") != 1:
         problems.append("%s: this host hands its canvas over %d time(s) (expected exactly one: it has no"
                         " widget, so that pair does not change)" % (cli_where, cli.count("set_viewport_size(")))
-    shell = read(GUI_SHELL)
-    for shape in ("set_viewport_size(0, 0)", "set_viewport_size(viewport_->width(), viewport_->height())"):
-        if shape not in shell:
-            problems.append("%s: the window no longer hands over %r (the interface layer's own path has"
-                            " to stay word for word the same)" % (GUI_SHELL, shape))
+    #   窗口那一台怎么把画布交过来不在这里判：它报出的那一块视口与它画出来的像素在 test_156 里判，
+    #   本文件只看无窗那一台（它没有控件，那一对像素不会变）。
     return problems
 
 

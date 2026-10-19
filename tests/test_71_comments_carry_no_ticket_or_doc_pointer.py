@@ -129,13 +129,19 @@ class NoCommentInTheSourceNamesATicketADocOrAnAdrTest(unittest.TestCase):
     def test_the_criterion_names_a_marker_put_back_into_a_real_source_file(self):
         path = os.path.join(ROOT, "src", "gui", "shell.cpp")
         text = read(path)
-        anchor = "void MainWindow::run_named_action(const QString& name) {"
-        self.assertIn(anchor, text, "the counter-proof anchor is not in %s" % path)
+        lines = text.splitlines(True)
+        #   材料按形状挑（第一行以 { 收尾的代码行），不按某一行怎么写挑：格式化器改的就是那一行的写法
+        opening = [index for index, line in enumerate(lines)
+                   if line.rstrip().endswith("{") and not line.strip().startswith(("//", "*", "#"))]
+        self.assertTrue(opening, "no code line opening a block was found in %s: this counter-proof has no"
+                                 " material on this machine" % path)
         self.assertEqual(comment_markers(text), [],
                          "the control group (the untouched file) is red to begin with: this criterion has no resolving power")
-        patched = text.replace(anchor, anchor + "   // 票 99", 1)
-        expected_line = text.count("\n", 0, text.find(anchor)) + 1
-        self.assertEqual(comment_markers(patched), [(expected_line, "票 99")],
+        index = opening[0]
+        body = lines[index].rstrip("\r\n")
+        patched = "".join(lines[:index] + [body + "   // 票 99" + lines[index][len(body):]]
+                          + lines[index + 1:])
+        self.assertEqual(comment_markers(patched), [(index + 1, "票 99")],
                          "after putting a ticket number back into the end-of-line comment of a real file the criterion named nothing")
 
     def test_the_scan_covered_every_source_file(self):

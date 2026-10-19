@@ -37,24 +37,31 @@ TYPE_NAMES = ("text", "integer", "number", "switch", "integers", "numbers")
 SWITCH_SPELLINGS = ("on", "1", "true", "yes", "off", "0", "false", "no")
 SWITCH_OTHER_TEXTS = ("ON", "TRUE", "Yes", "Off", "maybe", "2", "", " on")
 
-# 闸按「拼错的参数名 -> 必填 -> 每一格的形状」这个次序问，所以必填那一格空着就不是在判形状
-SWITCH_PROBE_FILLERS = {
-    "abc_selftest": {"output": os.path.join(TMP, "flip-winding.abc"),
-                     "expected-file": os.path.join(TMP, "no-such-expected.json"),
-                     "model": os.path.join(TMP, "no-such-model.pmx")},
-    "bake": {"model": os.path.join(TMP, "no-such-model.pmx")},
-    "collapse": {"model": os.path.join(TMP, "no-such-model.pmx"),
-                 "motion": os.path.join(TMP, "no-such-motion.vmd"),
-                 "output": os.path.join(TMP, "collapse-out.vmd")},
-    "eval_probe": {"model": os.path.join(TMP, "no-such-model.pmx")},
-    "internal_ik": {"model": os.path.join(TMP, "no-such-model.pmx"), "chain": "hip,knee", "end": "ankle"},
-    "physics_probe": {"model": os.path.join(TMP, "no-such-model.pmx")},
-    "render_display": {},
-    "render_frame": {"model": os.path.join(TMP, "no-such-model.pmx"),
-                     "output": os.path.join(TMP, "switch-probe-frame.png")},
-    "report": {"artifacts": os.path.join(TMP, "no-such-manifest.json")},
-    "timeline_dump": {"output": os.path.join(TMP, "timeline-dump.json")},
-}
+# 闸按「拼错的参数名 -> 必填 -> 每一格的形状」这个次序问，所以必填那几格空着就不是在判形状：
+# 探针照着声明把该算子的必填格填满（值由声明给，见 probe_value），探的仍是这一格。
+
+
+def probe_value(operator, param):
+    """填一格的探针值只由声明决定：闭集取第一格，数字类取 1，其余落在 TMP 下（跑不到真的文件）。"""
+    values = [str(value) for value in param.get("values") or []]
+    if values:
+        return values[0]
+    if str(param.get("type") or "") in ("integer", "number", "integers", "numbers"):
+        return "1"
+    return os.path.join(TMP, "probe-%s-%s" % (operator, param.get("name")))
+
+
+def probe_fillers(payload, operator, skip):
+    fillers = None
+    for entry in payload.get("operators") or []:
+        if str(entry.get("name")) != operator:
+            continue
+        fillers = {}
+        for param in entry.get("params") or []:
+            name = str(param.get("name"))
+            if param.get("required") and name != skip:
+                fillers[name] = probe_value(operator, param)
+    return fillers
 
 CASE_OPERATOR = "motion_set_key"
 CASE_PARAMS = {"bone": "head", "frame": "abc"}
@@ -279,22 +286,24 @@ def run_in_script(port, code):
 
 
 
-def switch_probe_cases(switch_params):
+def switch_probe_cases(payload, switch_params):
     cases, keys = [], {}
     for operator, param in sorted(switch_params):
-        if operator not in SWITCH_PROBE_FILLERS:
+        fillers = probe_fillers(payload, operator, param)
+        if fillers is None:
             raise AssertionError(
-                "no probe args are registered for %s --%s: the gate asks for a missing required argument"
-                " before it ever looks at this one, so the reading would judge nothing" % (operator, param))
+                "the exit declares no operator called %s, so %s --%s cannot be probed at all: the gate asks"
+                " for a missing required argument before it ever looks at this one, and the reading would"
+                " judge nothing" % (operator, operator, param))
         for text in SWITCH_SPELLINGS + SWITCH_OTHER_TEXTS:
-            params = dict(SWITCH_PROBE_FILLERS[operator], **{param: text})
+            params = dict(fillers, **{param: text})
             keys[len(cases)] = (operator, param, text)
             cases.append((operator, params))
     return cases, keys
 
 
-def switch_gate_readings(switch_params, root=TMP):
-    cases, keys = switch_probe_cases(switch_params)
+def switch_gate_readings(payload, switch_params, root=TMP):
+    cases, keys = switch_probe_cases(payload, switch_params)
     body = ["import mmdm", "CASES = []"]
     for operator, params in cases:
         body.append("CASES.append((%r, %r))" % (operator, params))

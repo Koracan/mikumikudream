@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -11,19 +12,19 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+from api_json_support import WAYS_KEY, api_json_payload  # noqa: E402
+
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
 UNIT = os.path.join(BUILD, "operators_install_test.exe")
 UNIT_HINT = ("build first (or set MMDM_BUILD): the target is operators_install_test,"
              " declared in src/registration/CMakeLists.txt")
 
-#: 这一份交付的注册表（11 / 54 / 52）：模块表十一行、声明 54 条、装成 52 条算子（一个名字两条路
-#: 那一条由两份声明给）。加一条算子要连这三行一起看 —— 这个数是这一票交付的注册表本身，不是从别处
-#: 抄的期望值。界面层那一条在这个器械里交的是空表（它链的是没有界面层的那个前端），所以它那 0 条
-#: 同样是一个读数：那一份清单在这张表里，只是这一版没有东西可交。
-MODULE_COUNT = 11
-DECLARATION_COUNT = 54
-OPERATOR_COUNT = 52
+#: 模块表的唯一来源。器械打出来的 MODULE 行与它两向对账 —— 添一份清单忘了登记、删了清单忘了收账，
+#: 两个方向都要红。没有它，一张空了半边的表与一张全的表在这里读数一样。
+MODULE_TABLE_SOURCE = "src/registration/registration.cpp"
+MODULE_TABLE_HEAD = "const std::vector<OperatorModule>& operator_modules() {"
+MODULE_TABLE_ROW = re.compile(r'\{\s*"(?P<name>[a-z_]+)"\s*,\s*[a-z_][a-z0-9_]*_operators\s*\}')
 
 WAY_TOKENS = ("execute", "invoke")
 VISIBILITY_TOKENS = ("visible", "internal")
@@ -40,6 +41,54 @@ def read_unit():
     proc = subprocess.run([UNIT], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=ROOT)
     return proc, proc.stdout + proc.stderr
+
+
+def read(path):
+    with open(path, encoding="utf-8", errors="replace", newline="") as handle:
+        return handle.read()
+
+
+def module_table_names(source_text):
+    at = source_text.find(MODULE_TABLE_HEAD)
+    if at < 0:
+        return None
+    return [match.group("name") for match in MODULE_TABLE_ROW.finditer(source_text[at:])]
+
+
+def module_table_problems(printed, declared):
+    if declared is None:
+        return ["%s no longer holds %r: this criterion would then judge an empty list of lists"
+                % (MODULE_TABLE_SOURCE, MODULE_TABLE_HEAD)]
+    if not declared:
+        return ["%s declares no module list at all (%s): the table this registry is grown from is gone"
+                % (MODULE_TABLE_SOURCE, MODULE_TABLE_ROW.pattern)]
+    problems = []
+    for name in sorted(set(declared) - set(printed)):
+        problems.append("%s declares the module list %s and the install printed no row for it"
+                        % (MODULE_TABLE_SOURCE, name))
+    for name in sorted(set(printed) - set(declared)):
+        problems.append("the install printed a row for the module list %s, which %s no longer declares"
+                        " (a list was removed and its row was left behind)" % (name, MODULE_TABLE_SOURCE))
+    return problems
+
+
+def exit_ways_problems(operators, payload):
+    """装出来的那一位（哪些前端叫得到它）与产品自己报的那一格逐条对账。"""
+    installed = installed_ways(operators)
+    reported = dict((str(entry.get("name", "")), set(str(way) for way in entry.get(WAYS_KEY) or []))
+                    for entry in payload.get("operators") or [])
+    if not reported:
+        return ["the shipped exit reports no operator at all => this pair judges nothing"]
+    problems = []
+    for name in sorted(set(installed) - set(reported)):
+        problems.append("the install carries %s and the shipped exit does not list it" % name)
+    for name in sorted(set(installed) & set(reported)):
+        if reported[name] != installed[name]:
+            problems.append("the shipped exit says %s is reachable over %s and the install put %s on it"
+                            " (the callable face moved between the two readings)"
+                            % (name, sorted(reported[name]) or "no way",
+                               sorted(installed[name]) or "no way"))
+    return problems
 
 
 def fold(text, limit=1600):
@@ -212,15 +261,15 @@ class TheWaysAreTheFunctionPointersTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_two_readings_really_cover_the_whole_registry(self):
-        self.assertEqual(len(self.operators), OPERATOR_COUNT,
-                         "the registry reading covers %d entries and the registry has %d"
-                         % (len(self.operators), OPERATOR_COUNT))
-        self.assertTrue(ways_by_name(self.declarations),
+        declared = ways_by_name(self.declarations)
+        self.assertTrue(declared,
                         "the declaration reading names nothing => the way check above spins on nothing")
+        self.assertEqual(sorted(declared), sorted(installed_ways(self.operators)),
+                         "the two readings of this install do not cover the same names (declarations: %d,"
+                         " installed entries: %d)" % (len(declared), len(self.operators)))
 
 
 class TheModuleTableTest(unittest.TestCase):
-    """模块表：十一行、声明 54 条、装成 52 条算子。"""
 
     @classmethod
     def setUpClass(cls):
@@ -228,36 +277,40 @@ class TheModuleTableTest(unittest.TestCase):
         cls.modules = rows(cls.text, MODULE_TAG)
         cls.declarations = rows(cls.text, DECLARATION_TAG)
         cls.operators = rows(cls.text, OPERATOR_TAG)
+        cls.declared_modules = module_table_names(read(os.path.join(ROOT, MODULE_TABLE_SOURCE)))
 
-    def test_the_table_is_the_ten_modules(self):
+    def test_the_module_rows_are_the_lists_the_registration_source_declares(self):
         #   其中一行不是模块：界面层交进来的那份算子清单（"哪一份进来"由链接决定，见
         #   operators/interface_layer_operators.h）。它照样占一行 —— 装一次就把它一起装上。
-        self.assertEqual(len(self.modules), MODULE_COUNT,
-                         "the module table has %d rows and the registry is grown from %d lists"
-                         % (len(self.modules), MODULE_COUNT))
-        names = [row.get("name") for row in self.modules]
-        self.assertEqual(len(set(names)), len(names), "two module rows share a name: %s" % sorted(names))
+        printed = [str(row.get("name")) for row in self.modules]
+        self.assertEqual(len(set(printed)), len(printed),
+                         "two module rows share a name: %s" % sorted(printed))
+        problems = module_table_problems(printed, self.declared_modules)
+        self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_declaration_count_is_the_fact_the_install_was_built_from(self):
+    def test_the_declaration_rows_are_the_rows_the_module_table_adds_up_to(self):
         added = sum(int(row.get("declarations") or 0) for row in self.modules)
-        self.assertEqual(added, DECLARATION_COUNT,
-                         "the module table adds up to %d declarations (the lists are: %s)"
-                         % (added, ", ".join("%s=%s" % (row.get("name"), row.get("declarations"))
-                                            for row in self.modules)))
-        self.assertEqual(len(self.declarations), DECLARATION_COUNT,
-                         "the instrument printed %d declaration rows and the table adds up to %d"
-                         % (len(self.declarations), DECLARATION_COUNT))
+        self.assertEqual(added, len(self.declarations),
+                         "the module table adds up to %d declarations and the instrument printed %d"
+                         " declaration rows (the lists are: %s)"
+                         % (added, len(self.declarations),
+                            ", ".join("%s=%s" % (row.get("name"), row.get("declarations"))
+                                      for row in self.modules)))
+        for row in self.modules:
+            mine = [decl for decl in self.declarations if decl.get("module") == row.get("name")]
+            self.assertEqual(int(row.get("declarations") or 0), len(mine),
+                             "the module row %s counts %s declarations and printed %d rows under that"
+                             " module" % (row.get("name"), row.get("declarations"), len(mine)))
 
     def test_the_declarations_installed_as_the_operators(self):
         names = ways_by_name(self.declarations)
-        self.assertEqual(len(names), OPERATOR_COUNT,
-                         "%d distinct names come out of %d declarations" % (len(names), DECLARATION_COUNT))
-        two_halves = sorted(name for name in names
-                            if sum(1 for row in self.declarations if row.get("name") == name) > 1)
-        self.assertEqual(len(two_halves), DECLARATION_COUNT - OPERATOR_COUNT,
-                         "the names carrying more than one declaration are %s" % two_halves)
-        self.assertEqual(len(self.operators), OPERATOR_COUNT,
-                         "the installed registry carries %d operators" % len(self.operators))
+        self.assertEqual(sorted(names), sorted(installed_ways(self.operators)),
+                         "%d distinct names come out of %d declarations and the registry carries %d"
+                         " entries" % (len(names), len(self.declarations), len(self.operators)))
+        halves = dict((name, sum(1 for row in self.declarations if row.get("name") == name))
+                      for name in names)
+        self.assertTrue(any(count > 1 for count in halves.values()),
+                        "not one name is declared twice => the one-name-two-ways case judges nothing")
 
 
 class TheShippedExitNamesTheSameOperatorsTest(unittest.TestCase):
@@ -266,19 +319,9 @@ class TheShippedExitNamesTheSameOperatorsTest(unittest.TestCase):
     def setUpClass(cls):
         cls.proc, cls.text = read_unit()
         cls.operators = rows(cls.text, OPERATOR_TAG)
-        cls.exit_proc = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True,
-                                       encoding="utf-8", errors="replace", cwd=ROOT)
-        cls.payload = json.loads(cls.exit_proc.stdout) if cls.exit_proc.returncode == 0 else None
-
-    def test_the_exit_ran(self):
-        self.assertEqual(self.exit_proc.returncode, 0,
-                         "mmdm --api-json did not run:\n%s"
-                         % fold(self.exit_proc.stdout + self.exit_proc.stderr))
+        cls.payload = api_json_payload()
 
     def test_the_two_readings_name_the_same_operators(self):
-        self.assertIsNotNone(self.payload,
-                             "the shipped exit produced no reading at all, so the two reads cannot be"
-                             " reconciled:\n%s" % fold(self.exit_proc.stdout + self.exit_proc.stderr))
         mine = sorted(row.get("name", "") for row in self.operators)
         theirs = sorted(str(entry.get("name", "")) for entry in (self.payload.get("operators") or []))
         self.assertEqual(sorted(set(theirs) - set(mine)), [],
@@ -286,6 +329,54 @@ class TheShippedExitNamesTheSameOperatorsTest(unittest.TestCase):
                          " front ends and this instrument do not read the same install")
         self.assertEqual(sorted(set(mine) - set(theirs)), [],
                          "the instrument's registry carries entries the shipped exit does not list")
+
+    def test_the_exit_reports_the_ways_the_install_put_on_each_entry(self):
+        problems = exit_ways_problems(self.operators, self.payload)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+
+class TheRegisterCanGoRedTest(unittest.TestCase):
+    """与产品读数对账的那几条各有一条会红的路径（判据自己那一半的反证）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc, cls.text = read_unit()
+        cls.operators = rows(cls.text, OPERATOR_TAG)
+        cls.printed = [str(row.get("name")) for row in rows(cls.text, MODULE_TAG)]
+        cls.declared = module_table_names(read(os.path.join(ROOT, MODULE_TABLE_SOURCE)))
+        cls.payload = api_json_payload()
+
+    def test_a_row_the_source_no_longer_declares_is_red_and_names_it(self):
+        self.assertEqual(module_table_problems(self.printed, self.declared), [],
+                         "the control arm (this tree's own reading) is red to begin with")
+        problems = module_table_problems(self.printed + ["a_list_nobody_declares"], self.declared)
+        self.assertTrue(problems, "a module row with no list behind it stayed green")
+        self.assertIn("a_list_nobody_declares", "\n".join(problems))
+
+    def test_a_list_whose_row_was_not_printed_is_red_and_names_it(self):
+        victim = sorted(self.declared)[0]
+        problems = module_table_problems([name for name in self.printed if name != victim], self.declared)
+        self.assertTrue(problems, "a declared list that printed no row stayed green")
+        self.assertIn(victim, "\n".join(problems))
+
+    def test_a_source_that_stopped_carrying_the_table_is_red(self):
+        self.assertTrue(module_table_problems(self.printed, None),
+                        "a registration source that no longer holds the table went green")
+        self.assertTrue(module_table_problems(self.printed, []), "an empty module table went green")
+
+    def test_a_way_the_exit_dropped_is_red_and_names_it(self):
+        self.assertEqual(exit_ways_problems(self.operators, self.payload), [],
+                         "the control arm is red to begin with")
+        doctored = json.loads(json.dumps(self.payload))
+        victim = doctored["operators"][0]
+        victim[WAYS_KEY] = []
+        problems = exit_ways_problems(self.operators, doctored)
+        self.assertTrue(problems, "an operator the exit reports no way for stayed green")
+        self.assertIn(str(victim.get("name")), "\n".join(problems))
+
+    def test_an_exit_that_reports_nothing_is_red(self):
+        self.assertTrue(exit_ways_problems(self.operators, {"operators": []}),
+                        "an exit with no operator at all went green => the pair judges nothing")
 
 
 class TheAgreementCanGoRedTest(unittest.TestCase):

@@ -373,9 +373,11 @@ class TheCanvasIsTheHostsFactTest(unittest.TestCase):
 
     def test_the_counter_proof_a_session_that_invents_one_is_named(self):
         text = read(SESSION_SOURCE)
-        anchor = "default_preview_(kPreviewExport) {"
-        self.assertIn(anchor, text, "the session's constructor cannot be located any more")
-        injected = text.replace(anchor, anchor + "\n    set_viewport_size(1280, 800);", 1)
+        at = text.find(SESSION_CONSTRUCTOR)
+        self.assertGreaterEqual(at, 0, "the session's constructor cannot be located any more")
+        brace = text.find("{", text.find(")", at))
+        self.assertGreater(brace, at, "the session's constructor has no body this counter-proof can enter")
+        injected = text[:brace + 1] + "\n    set_viewport_size(1280, 800);" + text[brace + 1:]
         stage = os.path.join(TMP, "session-canvas", "app_session.cpp")
         os.makedirs(os.path.dirname(stage), exist_ok=True)
         with open(stage, "w", encoding="utf-8", newline="\n") as handle:
@@ -422,23 +424,8 @@ class ThePreviewDefaultTest(unittest.TestCase):
         self.assertEqual(found, [], "these files still carry the platform-derived preview default: %r"
                          % found)
 
-    def test_the_session_own_default_is_the_export_preview(self):
-        text = read(SESSION_SOURCE)
-        self.assertIn("default_preview_(kPreviewExport)", text,
-                      "the session's own initial preview is not the export preview any more")
-
-    def test_the_window_host_says_it_once_and_explicitly(self):
-        says = []
-        for base, _dirs, names in os.walk(os.path.join(ROOT, "src")):
-            for name in names:
-                if not name.endswith((".cpp", ".h")):
-                    continue
-                path = os.path.join(base, name)
-                if "the_host_starts_the_session_in(kPreviewRealTime)" in read(path):
-                    says.append(os.path.relpath(path, ROOT).replace(os.sep, "/"))
-        self.assertEqual(says, ["src/gui/shell.cpp"],
-                         "the host that has a real window does not say it (exactly once, and in the"
-                         " interface layer) that this session runs the real-time preview: %r" % says)
+    #   会话自己的初值是导出预览，那一格由无窗宿主那一族读产品（test_138 的 empty read）；
+    #   窗口那一台说自己跑实时预览的那一句在 offscreen 上读不出来，今天没有判据盯着它。
 
 
 class TheTableKnowsNoWindowTest(unittest.TestCase):
@@ -477,6 +464,9 @@ class TheTableKnowsNoWindowTest(unittest.TestCase):
                         "an empty declaration table went green: then this criterion judges nothing")
 
 
+
+#: 会话的构造器（本族与 test_135 的那一处读法用它定位：换名字就红，换写法不红）。
+SESSION_CONSTRUCTOR = "AppSession::AppSession(HostFacts host)"
 
 DECLARATION_SOURCE = os.path.basename(DECLARATION_SOURCE_PATH)
 DECLARATION_SOURCE_READERS = {

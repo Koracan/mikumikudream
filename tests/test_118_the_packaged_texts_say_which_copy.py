@@ -163,18 +163,33 @@ def rendered_texts(payload):
     }
 
 
-def switch_command(payload):
+#: 预览开关在声明里的身份：算子名 + 参数名。认的是这两个名字，不是「恰好一个闭集参数」那个形状
+#: （换个参数名就绕过，加个新算子又误认）。
+MODE_SWITCH_OPERATOR = "set_preview"
+MODE_SWITCH_PARAM = "name"
+
+
+def switch_candidates(payload):
+    """出口里带着一个闭集参数 MODE_SWITCH_PARAM 的那些算子（名字与它的闭集一起报出来）。"""
     found = []
     for entry in payload.get("operators") or []:
         if not isinstance(entry, dict):
             continue
-        params = [param for param in (entry.get("params") or []) if isinstance(param, dict)]
-        if len(params) != 1 or params[0].get("name") != "name":
-            continue
-        values = [str(value) for value in (params[0].get("values") or [])]
-        if values:
-            found.append((str(entry.get("name", "")), values))
-    return found
+        for param in entry.get("params") or []:
+            if not isinstance(param, dict) or str(param.get("name")) != MODE_SWITCH_PARAM:
+                continue
+            values = [str(value) for value in (param.get("values") or [])]
+            if values:
+                found.append((str(entry.get("name", "")), values))
+    return sorted(found)
+
+
+def switch_command(payload):
+    """那一条开关按身份取；取不到返回 None（由调用点报出它找过的那几个候选）。"""
+    for command, values in switch_candidates(payload):
+        if command == MODE_SWITCH_OPERATOR:
+            return command, values
+    return None
 
 
 def mode_names_in(text):
@@ -184,11 +199,19 @@ def mode_names_in(text):
 
 def mode_name_problems(payload, texts):
     found = switch_command(payload)
-    if len(found) != 1:
-        return ["the exit declares %d operator(s) with exactly one value-taking parameter named"
-                " name, expected exactly one (the preview switch): %r" % (len(found), found)]
-    command, declared = found[0]
+    if found is None:
+        return ["the exit declares no operator %r carrying a closed value list under the parameter %r: the"
+                " preview switch these texts are reconciled against is gone. What the exit reports with a"
+                " closed list under %r is %r"
+                % (MODE_SWITCH_OPERATOR, MODE_SWITCH_PARAM, MODE_SWITCH_PARAM,
+                   switch_candidates(payload))]
+    command, declared = found
     problems = []
+    others = [row for row in switch_candidates(payload) if row[0] != command]
+    if others:
+        problems.append("the exit also declares a closed value list under the parameter %r for %r: two"
+                        " switches shaped the same way cannot be told apart by their declaration"
+                        % (MODE_SWITCH_PARAM, others))
     for path, text in sorted(texts.items()):
         named = mode_names_in(text)
         for name in sorted(set(named) - set(declared)):
@@ -237,7 +260,8 @@ def response_of(proc):
 
 
 DELETED_DOC_GROUP = "## Session commands"
-SET_PREVIEW_CALL = re.compile(r"invoke_operator\(\s*'set_preview'\s*,\s*name=\s*(['\"])(?P<name>[^'\"]+)\1\s*\)")
+SET_PREVIEW_CALL = re.compile(r"invoke_operator\(\s*'" + MODE_SWITCH_OPERATOR + r"'\s*,\s*"
+                             + MODE_SWITCH_PARAM + r"=\s*(['\"])(?P<name>[^'\"]+)\1\s*\)")
 PREVIEW_SCRIPT_LABEL = "the preview script this criterion drives"
 
 
@@ -352,7 +376,7 @@ def example_reading_problems(label, printed, before_cell, switches, after_cell, 
 
 def another_preview_name(payload):
     declared = set()
-    for _command, values in switch_command(payload):
+    for _command, values in switch_candidates(payload):
         declared |= set(values)
     for candidate in ("live", "realtime", "realtime-preview", "export-preview", "instant", "replay"):
         if candidate not in declared:
@@ -424,9 +448,9 @@ class TheNamesComeFromTheOneDeclarationTest(unittest.TestCase):
     @classmethod
     def one_declaration(cls, payload):
         found = switch_command(payload)
-        if len(found) != 1:
-            raise AssertionError("the exit declares %d preview switches: %r" % (len(found), found))
-        return found[0]
+        if found is None:
+            raise AssertionError("the exit declares no preview switch: %r" % (switch_candidates(payload),))
+        return found
 
     def test_the_two_names_in_the_three_texts_are_the_declared_closed_set(self):
         self.assertEqual(sorted(self.declared), sorted(set(self.declared)),
@@ -468,6 +492,20 @@ class TheNamesComeFromTheOneDeclarationTest(unittest.TestCase):
         for old in self.declared:
             self.assertIn(old, joined, "the red has to name the old name %r the text still writes: %s"
                           % (old, joined))
+
+    def test_a_second_switch_of_the_same_shape_turns_that_criterion_red_and_names_it(self):
+        control = mode_name_problems(self.payload, self.texts)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        doubled = json.loads(json.dumps(self.payload))
+        for entry in doubled["operators"]:
+            if entry.get("name") == self.command:
+                twin = json.loads(json.dumps(entry))
+                twin["name"] = twin["name"] + "-twin"
+                doubled["operators"].append(twin)
+        problems = mode_name_problems(doubled, rendered_texts(doubled))
+        self.assertTrue(problems, "a second operator with the same declared shape stayed green")
+        self.assertIn(self.command + "-twin", "\n".join(problems),
+                      "the red has to name the twin: %s" % "\n".join(problems))
 
     def test_a_switch_command_with_another_name_turns_that_criterion_red(self):
         control = mode_name_problems(self.payload, self.texts)

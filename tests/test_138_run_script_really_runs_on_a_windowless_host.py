@@ -289,6 +289,16 @@ class TheScriptRunsAndDrivesThisHostsSessionTest(unittest.TestCase):
                            "the motion the script loaded has no live range: %s"
                            % json.dumps(self.after, sort_keys=True))
 
+    def test_the_session_starts_in_the_export_preview(self):
+        #   会话自己的初值是导出预览，平台不参与：窗口那一台启动时自己说它跑实时预览，无窗这一台不说。
+        self.assertEqual(self.empty.get("preview"), PREVIEW,
+                         "a host with no window started its session in %r while the session's own initial"
+                         " preview is %r (that default must not be derived from the platform: a host that"
+                         " has a window says its own preview separately)" % (self.empty.get("preview"), PREVIEW))
+        self.assertFalse(self.empty.get("has_session"),
+                         "this reading is of a session that already had a model: it cannot say what the"
+                         " initial preview was")
+
     def test_a_script_that_printed_nothing_is_red(self):
         silent = dict(self.script, text="")
         problems = live_session_problems(silent, self.after, self.empty)

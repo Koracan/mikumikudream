@@ -160,15 +160,36 @@ def session_action_faces():
     return sorted(row["name"] for row in declaration_rows() if not row["face_note"])
 
 
-INTERNAL_DECLARERS = ("beat_schedule",)
-
-#: 产品侧既不是会话动作、也不是内部器械，却声明了数据那一半的那几条：答案带的是它们自己跑出来的
-#: 读数（render_frame 带的是它写下的那份文件与画它的那个渲染器）。
-OPERATOR_DECLARERS = ("render_frame",)
+#: 声明了数据那一半、却既不是会话动作也不是普通可见算子的那几条。三个方向一起判才拦得住真事：
+#: 每一条要有理由；入口要报它；出口报的可见/内部那一格要与这里写的一致。少一条、多一条、或那一格
+#: 变了都得有人重新决定 —— 不是把名单跟上就行。
+EXTRA_DECLARERS = (
+    ("beat_schedule", False,
+     "内部器械：答案是它这一次跑出来的排拍读数（不进算子清单，照样叫得到）"),
+    ("render_frame", True,
+     "可见算子：答案带的是它写下的那份文件与画它的那个渲染器"),
+)
 
 
 def product_declarers():
-    return sorted(list(session_action_faces()) + list(INTERNAL_DECLARERS) + list(OPERATOR_DECLARERS))
+    return sorted(list(session_action_faces()) + [name for name, _visible, _why in EXTRA_DECLARERS])
+
+
+def extra_declarer_problems(rows):
+    problems = []
+    reported = dict((str(entry.get("name", "")), entry) for entry in rows)
+    for name, visible, why in EXTRA_DECLARERS:
+        if not str(why or "").strip():
+            problems.append("%s is on the list of the ones that are neither a session action nor an operator"
+                            " and says nothing about why" % name)
+        entry = reported.get(name)
+        if entry is None:
+            problems.append("%s is on that list and the exit does not report it at all" % name)
+        elif bool(entry.get("visible")) != visible:
+            problems.append("%s is on that list as %s and the exit reports it as %s"
+                            % (name, "visible" if visible else "internal",
+                               "visible" if entry.get("visible") else "internal"))
+    return problems
 
 
 class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
@@ -208,16 +229,18 @@ class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
         self.assertEqual(declared_names(self.payload.get("operators") or []),
                          sorted(DECLARING_INSTRUMENTS + tuple(product_declarers())),
                          "the entries that declare the data half are neither this instrument's own three nor"
-                         " the product's (the session actions + the internal instruments + the operators)")
+                         " the product's (the session actions + the ones EXTRA_DECLARERS registers)")
+        problems = extra_declarer_problems(self.payload.get("operators") or [])
+        self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_product_declarers_are_the_session_actions(self):
         product = dict((name, value) for name, value in self.table.items() if name not in INSTRUMENTS)
         self.assertTrue(product, "the instrument's registry carries no product operator at all => this criterion"
                                  " would spin on nothing:\n%s" % fold(self.text))
         self.assertEqual([name for name, value in sorted(product.items()) if value], product_declarers(),
-                         "the product operators that declare the data half are not the session actions + the"
-                         " internal instruments + the operators (a VISIBLE operator that declared it without"
-                         " being any of those would be exactly this diff)")
+                         "the product operators that declare the data half are not the session actions +"
+                         " EXTRA_DECLARERS (a VISIBLE operator that declared it without being any of those"
+                         " would be exactly this diff)")
         self.assertTrue(session_action_faces(), "the declaration table declares no action face at all")
 
 
@@ -273,6 +296,15 @@ class TheAgreementCanGoRedTest(unittest.TestCase):
         problems = agreement_problems("the flipped exit", rows, self.table)
         self.assertTrue(problems, "one operator's cell was flipped and the criterion is still green => it spins on nothing")
         self.assertIn("version", "\n".join(problems))
+
+    def test_an_extra_declarer_the_exit_reports_differently_turns_it_red_and_names_it(self):
+        self.assertEqual(extra_declarer_problems(self.rows), [], "the control arm is red to begin with")
+        doctored = copy.deepcopy(self.rows)
+        victim = next(entry for entry in doctored if entry["name"] == "render_frame")
+        victim["visible"] = not victim["visible"]
+        problems = extra_declarer_problems(doctored)
+        self.assertTrue(problems, "a registered exception the exit reports the other way stayed green")
+        self.assertIn("render_frame", "\n".join(problems))
 
     def test_dropping_one_operators_cell_turns_it_red_and_names_it(self):
         rows = copy.deepcopy(self.rows)
