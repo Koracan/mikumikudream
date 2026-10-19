@@ -105,8 +105,8 @@ NUMBER_TABLE_HEADER = "| number | value | what it decides |"
 NUMBER_TABLE_RULE = "|---|---|---|"
 CONTROL_OP_TABLE_HEADER = "| op | takes | why it cannot wait for the host's thread |"
 CONTROL_OP_TABLE_RULE = "|---|---|---|"
-EXIT_CODE_TABLE_HEADER = "| code | outcomes | meaning |"
-EXIT_CODE_TABLE_RULE = "|---|---|---|"
+EXIT_CODE_TABLE_HEADER = "| code | name | outcomes | meaning |"
+EXIT_CODE_TABLE_RULE = "|---|---|---|---|"
 
 #: 逐 op 每一节的那几行：标题 = op 名，接着是出口那一句 summary（逐字），再是谁服务它（出口那两半的
 #: 结构）、它收哪几个请求字段、它走哪一封信封（control == true 的走控制类）。
@@ -374,8 +374,8 @@ def _exit_code_lines(payload):
     for entry in (payload or {}).get("exit_codes") or []:
         if not isinstance(entry, dict):
             continue
-        rows.append((str(entry.get("code", "")), str(entry.get("outcomes", "")),
-                     str(entry.get("meaning", ""))))
+        rows.append((str(entry.get("code", "")), str(entry.get("name", "")),
+                     str(entry.get("outcomes", "")), str(entry.get("meaning", ""))))
     return _table(EXIT_CODE_TABLE_HEADER, EXIT_CODE_TABLE_RULE, rows)
 
 
@@ -509,11 +509,12 @@ def field_table(text, key):
 
 
 def exit_code_rows(text):
-    """退出码那张表 -> [(code, outcomes, meaning)]；表头不在 -> None。"""
+    """退出码那张表 -> [(code, name, outcomes, meaning)]；表头不在 -> None。"""
     rows = table_by_header(text, EXIT_CODE_TABLE_HEADER)
     if rows is None:
         return None
-    return [(row[0], row[1] if len(row) > 1 else "", row[2] if len(row) > 2 else "")
+    return [(row[0], row[1] if len(row) > 1 else "", row[2] if len(row) > 2 else "",
+             row[3] if len(row) > 3 else "")
             for row in rows]
 
 
@@ -776,12 +777,12 @@ def _control_class_problems(payload, text):
 
 
 def _exit_code_problems(payload, text):
-    """退出码那张表：那四个码与每条的 outcomes / meaning 逐字（出口那一张就是它的唯一来源）。"""
+    """退出码那张表：那四个码与每条的 name / outcomes / meaning 逐字（出口那张是唯一来源）。"""
     wanted = []
     for entry in (payload or {}).get("exit_codes") or []:
         if isinstance(entry, dict):
-            wanted.append((str(entry.get("code", "")), str(entry.get("outcomes", "")),
-                           str(entry.get("meaning", ""))))
+            wanted.append((str(entry.get("code", "")), str(entry.get("name", "")),
+                           str(entry.get("outcomes", "")), str(entry.get("meaning", ""))))
     if not wanted:
         return ["control-port-exit-codes: the export reports no exit code at all"]
     rows = exit_code_rows(text)

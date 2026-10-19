@@ -38,15 +38,17 @@ BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
 TMP = tmp_root.tmp_dir("t84-api-json")
 
-API_SCHEMA = "mmdm.api/9"
-#: 退出码那四个值（判据自己写一份期望：它来自 ADR-0024 那张表，不是被测代码造出来的）。
-EXIT_CODES = (0, 1, 2, 3)
+API_SCHEMA = "mmdm.api/10"
+#: 退出码那四个名字与四个数。判据自己写这一份期望：数来自 ADR-0024 那张表，名字来自这一版给它们起
+#: 的那一组身份 —— 两样都不是被测代码造出来的。
+EXIT_CODE_IDENTITIES = (("judged_yes", 0), ("judged_no", 1), ("refused", 2), ("no_entry", 3))
+EXIT_CODES = tuple(code for _name, code in EXIT_CODE_IDENTITIES)
+#: `--help` 那一页上退出码那一节的标题（渲染器与读数读的是同一个常量）。
+EXIT_CODES_HEADING = "exit codes:"
 UNIT_DECL_MARKERS = {
     "context_rule": "exactly these entries answer whether the context is enough (",
     "internal": "exactly the acceptance instruments are internal (",
 }
-UNIT_CODES_LINE = "one status -> exit code table (0 judged yes / 1 judged no / 2 refused / 3 no entry)"
-
 
 def run_mmdm(*argv, cwd=None):
     os.makedirs(TMP, exist_ok=True)
@@ -141,6 +143,133 @@ def ways_cell_problems(payload):
                 problems += _one_ways_cell_problems(label, param[WAYS_KEY], allow_empty=True)
     return problems
 
+
+def exit_code_identity_problems(rows, label):
+    """出口报的那张退出码表 -> [点名的行]（空 = 四行、四个名字、四个数、每一行都带那两句话）。
+
+    它判的是**出口自己报的那张表**：四个身份名各占一行、各带 ADR-0024 那一个数、每一行都说得出
+    哪些状态给它，以及它自己那一句人话。第五个名字或第五个号在这条里就红（多一份表的意思）。
+    """
+    if not isinstance(rows, list) or not rows:
+        return ["%s: the exit reports no exit-code table at all (expected the four rows of %r)"
+                % (label, [name for name, _code in EXIT_CODE_IDENTITIES])]
+    problems, numbers = [], {}
+    for row in rows:
+        if not isinstance(row, dict):
+            problems.append("%s: a row is not an object: %r" % (label, row))
+            continue
+        name = row.get("name")
+        if not (isinstance(name, str) and name.strip()):
+            problems.append("%s: a row carries no identity name (it only says %r): the four codes are"
+                            " named, so a row without one cannot say which code it is"
+                            % (label, row.get("code")))
+            continue
+        if name in numbers:
+            problems.append("%s: the identity %s shows up twice (codes %r and %r)"
+                            % (label, name, numbers[name], row.get("code")))
+            continue
+        numbers[name] = row.get("code")
+        if not (isinstance(row.get("meaning"), str) and row["meaning"].strip()):
+            problems.append("%s: the code %s (%s) carries no one-line meaning"
+                            % (label, row.get("code"), name))
+        if not (isinstance(row.get("outcomes"), str) and row["outcomes"].strip()):
+            problems.append("%s: the code %s (%s) does not say which states give it"
+                            % (label, row.get("code"), name))
+    wanted = dict(EXIT_CODE_IDENTITIES)
+    for name, code in EXIT_CODE_IDENTITIES:
+        if name not in numbers:
+            problems.append("%s: no row carries the identity %s (this exit reports %r; the four are %r)"
+                            % (label, name, sorted(numbers), sorted(wanted)))
+        elif isinstance(numbers[name], bool) or numbers[name] != code:
+            problems.append("%s: the identity %s is numbered %r, the table of ADR-0024 numbers it %d"
+                            % (label, name, numbers[name], code))
+    for name in sorted(set(numbers) - set(wanted)):
+        problems.append("%s: the row %s is not one of the four identities %r (a fifth code is a second"
+                        " table)" % (label, name, sorted(wanted)))
+    return problems
+
+
+def exit_code_name_collision_problems(payload):
+    """那四个身份名不许已经是出口里某一格读数的名字 -> [点名的行]（空 = 没撞名）。"""
+    identities = [str(row.get("name", "")) for row in (payload or {}).get("exit_codes") or []]
+    if not identities:
+        return ["exit-code-names: the exit reports no identity name at all (this criterion would spin"
+                " on nothing)"]
+    taken = {}
+
+    def claim(name, what):
+        taken.setdefault(str(name), []).append(what)
+
+    for key in (payload or {}):
+        claim(key, "a top-level key of the exit")
+    for entry in (payload or {}).get("operators") or []:
+        claim(entry.get("name", ""), "an operator")
+        for param in entry.get("params") or []:
+            claim(param.get("name", ""), "a parameter of the operator %s" % entry.get("name"))
+            for value in param.get("values") or []:
+                claim(value, "a value the parameter %s declares" % param.get("name"))
+            for way in param.get("ways") or []:
+                claim(way, "a way of the parameter %s" % param.get("name"))
+        for way in entry.get("ways") or []:
+            claim(way, "a way of the operator %s" % entry.get("name"))
+    problems = []
+    for name in identities:
+        for what in taken.get(name, []):
+            problems.append("exit-code-names: the identity %s is already %s (one name, one reading)"
+                            % (name, what))
+    return problems
+
+
+def help_exit_code_rows(text):
+    """`--help` 那一页上的退出码表 -> (表, 读不成行的那些行)；那一节整个不在 -> (None, [])。
+
+    一行三格：号、名字、那一句（前两格被空白隔开，剩下整段就是那一句）。认不出的一行不许被跳过：
+    它进第二个返回值，由判据点名。
+    """
+    lines = str(text or "").splitlines()
+    stripped = [line.strip() for line in lines]
+    if EXIT_CODES_HEADING not in stripped:
+        return None, []
+    rows, unreadable = {}, []
+    for line in lines[stripped.index(EXIT_CODES_HEADING) + 1:]:
+        if not line.strip():
+            break
+        parts = line.strip().split(None, 2)
+        if len(parts) < 3 or not parts[0].isdigit():
+            unreadable.append(line)
+            continue
+        rows[parts[1]] = (int(parts[0]), parts[2])
+    return rows, unreadable
+
+
+def exit_code_agreement_problems(reported, helped):
+    """两向对账：机读出口报的那张表与 --help 渲染的那张表 -> [点名的行]（空 = 一张表两个出口）。
+
+    两向都判：出口报了而那一页没渲染、那一页渲染了而出口没报；同名那几行再比号与那一句。第二张
+    手抄的表若与这一张有一处不同，它就在那一处红并点名。
+    """
+    if not reported:
+        return ["exit-codes: the exit reports no identity at all (this criterion would spin on nothing)"]
+    if helped is None:
+        return ["exit-codes: the help page renders no %r section (the exit reports %r)"
+                % (EXIT_CODES_HEADING, sorted(reported))]
+    problems = []
+    for name in sorted(set(reported) - set(helped)):
+        problems.append("exit-codes: the exit reports the identity %s and the help page does not render"
+                        " it (that page renders %r)" % (name, sorted(helped)))
+    for name in sorted(set(helped) - set(reported)):
+        problems.append("exit-codes: the help page renders the identity %s and the exit reports no such"
+                        " row (the exit reports %r)" % (name, sorted(reported)))
+    for name in sorted(set(helped) & set(reported)):
+        wanted_code, wanted_meaning = reported[name]
+        got_code, got_meaning = helped[name]
+        if got_code != wanted_code:
+            problems.append("exit-codes: the help page numbers %s %r and the exit numbers it %r (one table,"
+                            " one number)" % (name, got_code, wanted_code))
+        if got_meaning != wanted_meaning:
+            problems.append("exit-codes: the help page gives %s the sentence %r and the exit gives it %r"
+                            % (name, got_meaning, wanted_meaning))
+    return problems
 
 CONTROL_PORT_OP_KEYS = ("op", "summary", "takes", "control", "why")
 CONTROL_PORT_FIELD_KEYS = ("name", "required", "meaning")

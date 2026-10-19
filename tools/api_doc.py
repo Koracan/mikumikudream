@@ -131,8 +131,8 @@ API_DOC_PARAM_RULE = "|---|---|---|---|---|---|"
 API_DOC_VALUES_SEPARATOR = ", "
 API_DOC_MODULE_HEADER = "| entry | needs an execution context | what it does |"
 API_DOC_MODULE_RULE = "|---|---|---|"
-API_DOC_CODE_HEADER = "| code | outcome | meaning |"
-API_DOC_CODE_RULE = "|---|---|---|"
+API_DOC_CODE_HEADER = "| code | name | outcome | meaning |"
+API_DOC_CODE_RULE = "|---|---|---|---|"
 API_DOC_REFUSAL_HEADER = "| exception | raised when | exit code |"
 API_DOC_REFUSAL_RULE = "|---|---|---|"
 #: 不收参数的那一节写什么：判据按它把一节读成'不收参数'。
@@ -378,7 +378,8 @@ def _marker_lines(payload, name, prose=None):
         return _table(API_DOC_MODULE_HEADER, API_DOC_MODULE_RULE, _module_rows(module))
     if name == MARKER_EXIT_CODES:
         return _table(API_DOC_CODE_HEADER, API_DOC_CODE_RULE,
-                      [(row.get("code", ""), row.get("outcomes", ""), row.get("meaning", ""))
+                      [(row.get("code", ""), row.get("name", ""), row.get("outcomes", ""),
+                        row.get("meaning", ""))
                        for row in (payload.get("exit_codes") or [])])
     if name == MARKER_MODULE_REFUSALS:
         return _table(API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE,
@@ -754,11 +755,13 @@ def _module_problems(payload, text):
             problems.append("exit-code-missing: the document has no row for exit code %s" % want)
             continue
         row = seen[0]
-        got = (row[1] if len(row) > 1 else "", row[2] if len(row) > 2 else "")
-        expected = (str(entry.get("outcomes", "")), str(entry.get("meaning", "")))
+        got = (row[1] if len(row) > 1 else "", row[2] if len(row) > 2 else "",
+               row[3] if len(row) > 3 else "")
+        expected = (str(entry.get("name", "")), str(entry.get("outcomes", "")),
+                    str(entry.get("meaning", "")))
         if got != expected:
-            problems.append("exit-code-meaning: exit code %s is documented as %r, expected %r"
-                             % (want, got, expected))
+            problems.append("exit-code-meaning: exit code %s is documented as (name, outcome, meaning)"
+                             " = %r, expected %r" % (want, got, expected))
     return problems
 
 

@@ -1,34 +1,29 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""全仓只有一份 sha256 实现 —— 这句话对**两个面**成立，所以这里有两条会失败的判据。
+"""Python 那一半只有一份 sha256 实现 —— 这句话在这里判，理由是它判的不是 src/。
 
-**Python 面**（tools/ + tests/ + scripts/ 下的 *.py）：唯一实现是 tools/hashing.py（只算字节、
-不提供归一化入口）。收编之前那三棵树里各自写了几十份 sha256_of / sha256_file / sha256_of_bytes，
-于是「这一处该按字节还是按内容判」每次都要**重新隐式决定**；本脚本挡住它再长回来。
+唯一实现是 tools/hashing.py（只算字节、不提供归一化入口）。收编之前那三棵树里各自写了几十份
+sha256_of / sha256_file / sha256_of_bytes，于是「这一处该按字节还是按内容判」每次都要**重新隐式决定**；
+本脚本挡住它再长回来。三面十条：
 
-**C++ 面**（src/ 下的 *.cpp / *.h）：**手写**的那份算法唯一 —— 它住在 src/core/sha256.{h,cpp}
-（从字节算那 64 位是一个纯函数，不依赖场景 / 会话 / 任何上下文，所以它住在最底下的那个公共叶子）。
-判它的形迹有三样：那份算法**自己的常量**（初值向量与轮常量）、**那个类名**，以及**另一个库/系统
-给的 sha256**（Qt 的 QCryptographicHash::Sha256、OpenSSL 的 EVP_sha256…）—— 后者也是一处
-**实现来源**（换实现时一样要改它），所以它不许顺手长在没登记的地方。
-
-两个面共用后三条规则，各面自己的命中分别用 A / E 点名：
-
-  A **Python 面的未登记裸调用**：扫描面上出现 hashlib.sha256(（或 from hashlib import sha256）
-    而它既不在 tools/hashing.py、也不在下面的 EXEMPTIONS 里 ⇒ **红**，并点名 "文件:行: 行内容"。
-  E **C++ 面的未登记实现**：src/ 下出现上面那三样形迹而它既不在 src/core/sha256.{h,cpp}、
-    也不在 EXEMPTIONS 里 ⇒ **红**，并点名 "文件:行: 行内容（哪一样形迹）"。
+  A **未登记的裸调用**：扫描面上出现 hashlib.sha256(（或 from hashlib import sha256）而它既不在
+    tools/hashing.py、也不在下面的 EXEMPTIONS 里 ⇒ **红**，并点名 "文件:行: 行内容"。
   B **登记的数量**：每条豁免登记了「允许几处」（count）。实测数与它不符 ⇒ **红**
     —— 多了 = 又长出实现；少了 = 那条登记已经陈旧（「登记表在说谎」）。这一条是**双向**的。
   C **登记的对象**：登记的文件必须在扫描面上**仍然存在**（且是文件）⇒ 不在 ⇒ **红**（陈旧条目）。
-  D **扫面为空**：某个面**一个文件都没扫到** ⇒ **红**（面没了，那一面的判据就在空转）。
+  D **扫面为空**：一个文件都没扫到 ⇒ **红**（面没了，这一面的判据就在空转）。
 
 扫描面 = 盘上的文件，**不是 git 索引**。为什么用盘而不是索引：要挡的正是「新写一处实现、
 还没进 git」这种增长；git ls-files 会让它**隐形**。
 
-它**不**判的：源文件里的一次**调用**（喂那几个字节给唯一那份实现）不是第二份实现 —— 那种
-一处调用换一个落点的收拢是另一件事；以及"有人把一份实现故意写成认不出来的样子"，这条守卫挡不住
-（没有任何一条判据挡得住），它挡的是"又照原样写了一份"这种最常发生的长回去。
+它**不**判的：源文件里的一次**调用**（喂那几个字节给唯一那份实现）不是第二份实现。
+
+C++ 那一半（src/ 下手写的那份算法）原来也在这里判：扫 src/ 下 300 多份 *.cpp / *.h，找那份算法自己的
+常量、那个类名、以及别的库的 sha256 形迹。判据不读源码之后那三样都不许再读，那一半改成链接集合里的
+事实，住在 tests/test_60_sha256_single_implementation.py：那份实现只被一个目标编译（mmdm_core），读到它
+声明的每个目标链接行上都有 mmdm_core 一条边。**那里判不了的**（票面登记的覆盖损失）：有人换一个名字手写
+一份同样的算法 —— 链接期看不见一个不同名的符号；同样，另一个库的 sha256（QCryptographicHash / OpenSSL）
+在同一份 Qt 链接行上看不出来。同名同符号的第二份由编译器与链接器当场拦（重复定义）。
 
 用法：
   <python> tools/check_sha256_implementations.py             # 判据（rc=0 绿 / 1 红）
@@ -44,22 +39,16 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-#: 两个面的**唯一**实现（以及**判据本体**：它必须点名它要挡的东西才挡得住它）。
-#: 这几份不受数量约束：它们的命中就是那份实现／那条判据自己。
+#: 这一面的**唯一**实现（以及**判据本体**：它必须点名它要挡的东西才挡得住它）。
+#: 这两份不受数量约束：它们的命中就是那份实现／那条判据自己。
 ALWAYS_ALLOWED = {
     "tools/hashing.py": "the single implementation on the Python surface (sha256_file / sha256_bytes, bytes only).",
     "tools/check_sha256_implementations.py": "the criterion itself: it has to spell hashlib.sha256( into the criterion and into the description, "
                                              "otherwise a reader cannot see what it is blocking (precedent: a criterion must name the thing it blocks).",
-    "src/core/sha256.h": "the single declaration of the one hand-written implementation on the C++ surface: the class name and its two methods "
-                         "(update / hex_digest) are what every caller under src/ uses.",
-    "src/core/sha256.cpp": "the single implementation on the C++ surface: it owns the algorithm's own constants (the initial vector and the round "
-                           "constant). Swapping in SHA-NI or a system implementation is an edit to this file and to nothing else.",
 }
 
 #: 扫描面里的**豁免**：每条都必须写 reason，并写清「允许几处」（count）。
 #: 这些**不是**"别的地方的实现"，而是**别的东西**（内存里的数、当场构造的 payload、别的解释器上的一行脚本）。
-#: C++ 面今天一条豁免都没有：那份算法的常量只在那一个文件里，另一个库的 sha256 一处都不许留 ——
-#: 于是"换实现只要改一个位置"是一句**在树上判得动的话**，不是一句愿望。
 EXEMPTIONS = [
     dict(
         path="tests/test_08_manifest.py",
@@ -98,8 +87,7 @@ EXEMPTIONS = [
     ),
 ]
 
-#: 两个面：各自扫哪几棵树、什么后缀、按哪些形迹判、红的时候用哪个标号与哪句话收尾。
-#: 面的名字会进判词与 --table 那一行，所以"这句话对哪几个面成立"读一次输出就看得见。
+#: 这一面扫哪几棵树、什么后缀、按哪些形迹判、红的时候用哪个标号与哪句话收尾。
 SURFACES = (
     dict(
         name="python",
@@ -111,21 +99,6 @@ SURFACES = (
         patterns=(
             ("hashlib.sha256(", re.compile(r"hashlib\.sha256\(")),
             ("from hashlib import sha256", re.compile(r"from\s+hashlib\s+import\s+[^\n]*\bsha256\b")),
-        ),
-    ),
-    dict(
-        name="cxx",
-        dirs=("src",),
-        suffixes=(".cpp", ".h"),
-        verdict="[E] an unregistered implementation on the C++ surface",
-        remedy="the one hand-written implementation is src/core/sha256.{h,cpp}; another library's sha256 counts as a second "
-               "implementation source; either use that one, or register this file in EXEMPTIONS with its reason and the allowed count",
-        patterns=(
-            ("the SHA-256 initial vector", re.compile(r"0x6a09e667")),
-            ("the SHA-256 round constant", re.compile(r"0x428a2f98")),
-            ("a class/struct of that name", re.compile(r"\b(?:struct|class)\s+Sha256\b")),
-            ("another library's sha256", re.compile(r"QCryptographicHash::|EVP_sha256|SHA256_Init|SHA256_Update|"
-                                                    r"SHA256_Final|CC_SHA256|mbedtls_sha256|Botan::|openssl/sha\.h|CryptoPP")),
         ),
     ),
 )
@@ -162,10 +135,7 @@ def hits_for(path, patterns):
 
 
 def scan(root):
-    """-> (dict(path -> [(行号, 行内容, 形迹, 面)])，{面的名字: 真读过的文件数})。
-
-    只含命中的文件；读过的文件数按面记，D 那一条判的是"这个面还在不在"。
-    """
+    """-> (dict(path -> [(行号, 行内容, 形迹, 面)])，{面的名字: 真读过的文件数})。"""
     found = {}
     seen = {surface["name"]: 0 for surface in SURFACES}
     for surface in SURFACES:
@@ -226,7 +196,7 @@ def problems(root):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="the uniqueness guard for sha256 implementations (both surfaces)")
+    parser = argparse.ArgumentParser(description="the uniqueness guard for the Python surface's sha256 implementation")
     parser.add_argument("--root", default=ROOT, help="judge another tree (the injection path used by tests)")
     parser.add_argument("--table", action="store_true", help="the per-file hit table (the evidence)")
     parser.add_argument("--list", action="store_true", help="the registry (one line per entry plus the allowed count)")
@@ -258,11 +228,11 @@ def main(argv=None):
     if bad:
         for item in bad:
             print("[RED] %s" % item)
-        print("[SUMMARY] %d red (the one implementation is tools/hashing.py on the Python surface and src/core/sha256.{h,cpp} on the "
-              "C++ one; the one-copy-per-place shape from before the consolidation must not come back)" % len(bad))
+        print("[SUMMARY] %d red (the one implementation on this surface is tools/hashing.py; the C++ half is judged by"
+              " the link set in tests/test_60_sha256_single_implementation.py)" % len(bad))
         return 1
-    print("[OK] sha256 has exactly one implementation per surface: tools/hashing.py (Python) and src/core/sha256.{h,cpp} (C++) "
-          "(%d files hit, all of them on the exemption list or the always-allowed list)" % len(found))
+    print("[OK] sha256 has exactly one implementation on the Python surface: tools/hashing.py"
+          " (%d files hit, all of them on the exemption list or the always-allowed list)" % len(found))
     return 0
 
 

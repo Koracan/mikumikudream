@@ -63,8 +63,6 @@ STEP_LINE = re.compile(r"^\[STEP\] window op (\d+) (?P<op>.*?) ok=[01] status=\S
 PHYSICS_LINE = re.compile(r"^\[PHYSICS\] window op (\d+) ")
 TIMELINE_LINE = re.compile(r"^\[TIMELINE\] window op (\d+) ")
 
-PANEL_SOURCE = os.path.join("src", "gui", "timeline_panel.cpp")
-
 
 def fold(text, limit=1400):
     joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
@@ -314,27 +312,14 @@ def play_carries_the_physics_problems(label, before, play, play_state, wanted_fr
     return problems
 
 
-def tick_exclusivity_problems(source):
-    problems = []
-    if source.count("resident_beat_()") != 1:
-        problems.append("%s: the resident beat is called %d time(s) (exactly one tick may call it)"
-                        % (PANEL_SOURCE, source.count("resident_beat_()")))
-    guard = source.find("if (!playing_)")
-    if guard < 0:
-        problems.append("%s: the tick has no 'not playing' branch any more (the two halves of the one beat"
-                        " cannot be told apart)" % PANEL_SOURCE)
-        return problems
-    call = source.find("resident_beat_()", guard)
-    play_body = source.find("session_->advance()", guard)
-    if play_body < 0:
-        problems.append("%s: the tick no longer pushes the frame through the session (session_->advance())"
-                        % PANEL_SOURCE)
-        return problems
-    if call < 0 or call > play_body:
-        problems.append("%s: the resident beat is not called inside the 'not playing' branch of the tick"
-                        " (it is at %d, the branch starts at %d and the frame push is at %d)"
-                        % (PANEL_SOURCE, call, guard, play_body))
-    return problems
+#   这里原来判"一拍的循环只有互斥的两半"：读 src/gui/timeline_panel.cpp 的 tick()，数 resident_beat_()
+#   的调用点、看它落在 !playing_ 那一支里、且在 session_->advance() 之前。反证是把那一行挪到分支外面再读一遍。
+#     原来拦：一拍里两个半边同时跑 - 播放时的每一拍里，常驻那一半也把世界推进一次。
+#     现在由谁拦：one_advance_per_tick_problems，两臂都是 probe 自己打印的读数 - 一臂用 play:<n> 走 n 拍，
+#     一臂用 frame:1..n 逐帧推到同一帧，两臂的 world/bone/pose/vertex_sha256 必须逐位相同。常驻那一半在
+#     播放里也跑时，计时的那一臂一拍多跑一帧物理，四个格子里当场有一个对不上。开窗从 2 次涨到 3 次（多一个
+#     probe），理由写在 tests/window_ledger.py 那一行里面。
+#     读数接不住的一半：调用点的个数与它们的先后（一个不改变行为的重复调用点外面看不出来，因此不判）。
 
 
 
@@ -678,27 +663,6 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         self.assertTrue(problems, "a bracket in which nothing replayed at all is still judged as fine")
         self.assertIn(REPLAY_PHASE, "\n".join(problems))
 
-    def test_the_one_beat_loop_has_exactly_two_mutually_exclusive_halves(self):
-        with open(os.path.join(ROOT, PANEL_SOURCE), encoding="utf-8") as handle:
-            source = handle.read()
-        problems = tick_exclusivity_problems(source)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T114] the one beat loop: %d call(s) of the resident beat, and the frame push comes after the"
-              " 'not playing' guard" % source.count("resident_beat_()"))
-
-    def test_a_beat_called_outside_the_not_playing_branch_turns_that_criterion_red(self):
-        with open(os.path.join(ROOT, PANEL_SOURCE), encoding="utf-8") as handle:
-            source = handle.read()
-        control = tick_exclusivity_problems(source)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        guard = "    if (!playing_) {"
-        self.assertIn(guard, source, "the tick's 'not playing' guard is not where this criterion looks for it")
-        patched = source.replace(guard, "    if (resident_beat_) resident_beat_();\n" + guard, 1)
-        problems = tick_exclusivity_problems(patched)
-        self.assertTrue(problems, "a tick that calls the resident beat unconditionally is still judged as fine")
-        self.assertIn(PANEL_SOURCE, "\n".join(problems))
-
-
     def test_a_standing_window_keeps_the_world_running_without_moving_the_cursor(self):
         problems, beats = resident_growth_problems("the window while nobody operates it", self.grow_before,
                                                    self.grow_after, self.grow_delta)
@@ -918,6 +882,27 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
 
 
 PLAY_TICKS = 5
+PUSH_OPS = ["frame:%d" % frame for frame in range(1, PLAY_TICKS + 1)]
+WORLD_IDENTITY_CELLS = ("world_sha256", "bone_sha256", "pose_sha256", "vertex_sha256")
+
+
+def one_advance_per_tick_problems(label, played, pushed, frame):
+    problems = []
+    for cell in WORLD_IDENTITY_CELLS:
+        left = (played or {}).get(cell)
+        right = (pushed or {}).get(cell)
+        if not left or not right or "-" in (left, right):
+            problems.append("%s: one of the two arms reports no %s (%r / %r): nothing was compared (a tick with no"
+                            " reading of its own would pass this criterion)" % (label, cell, left, right))
+            continue
+        if left != right:
+            problems.append("%s: the world %d tick(s) walked to reads %s %s while pushing the same %d frame(s)"
+                            " one by one reads %s: one tick advanced the world more than once (the resident beat ran"
+                            " inside the playing half)"
+                            % (label, frame, cell, str(left)[:12], frame, str(right)[:12]))
+    if not problems and not pushed:
+        problems.append("%s: the pushed arm printed no world readings at all: this criterion judged nothing" % label)
+    return problems
 
 
 class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
@@ -943,7 +928,19 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
         cls.index_of = {}
         for index, step in cls.steps.items():
             cls.index_of.setdefault(step["op"], index)
+        cls.push_ops = cls.printed_ops[:len(cls.printed_ops) - 1] + PUSH_OPS
+        cls.push_proc = run_probe(*cls.push_ops)
+        cls.push_blob = (cls.push_proc.stdout or "") + (cls.push_proc.stderr or "")
+        push_steps, cls.push_physics, _push_timelines = probe_lines(cls.push_blob)
+        cls.push_index_of = {}
+        for index, step in push_steps.items():
+            cls.push_index_of.setdefault(step["op"], index)
         print("[T114] the probe (rc=%d): %s" % (cls.proc.returncode, fold(cls.blob, 1200)))
+        print("[T114] the pushed arm (rc=%d) at frame %d: %s"
+              % (cls.push_proc.returncode, PLAY_TICKS,
+                 json.dumps({cell: str((cls.push_physics.get(cls.push_index_of.get("frame:%d" % PLAY_TICKS,
+                                                                      -1)) or {}).get(cell))[:12]
+                             for cell in WORLD_IDENTITY_CELLS}, sort_keys=True)))
 
     def test_the_probe_ran_the_whole_string_and_the_cell_is_real_time(self):
         self.assertEqual(self.proc.returncode, 0, "the window probe went red: %s" % fold(self.blob, 2000))
@@ -967,6 +964,35 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
         self.assertEqual(int(self.timelines[play].get("matched", "0")), 1,
                          "the timeline panel and the session do not stand on the same frame after the ticks: %s"
                          % self.timelines[play])
+
+    def test_one_tick_advances_the_world_once_and_not_twice(self):
+        played = self.physics[self.index_of["play:%d" % PLAY_TICKS]]
+        pushed = self.push_physics[self.push_index_of["frame:%d" % PLAY_TICKS]]
+        problems = one_advance_per_tick_problems("the %d ticks against the same frames pushed" % PLAY_TICKS,
+                                                 played, pushed, PLAY_TICKS)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T114] the clocked arm at frame %d: %s"
+              % (PLAY_TICKS, json.dumps({cell: str(played.get(cell))[:12] for cell in WORLD_IDENTITY_CELLS},
+                                        sort_keys=True)))
+
+    def test_a_tick_that_advanced_the_world_twice_turns_that_criterion_red(self):
+        played = self.physics[self.index_of["play:%d" % PLAY_TICKS]]
+        pushed = self.push_physics[self.push_index_of["frame:%d" % PLAY_TICKS]]
+        control = one_advance_per_tick_problems("the ticks against the pushed frames", played, pushed, PLAY_TICKS)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        doubled = dict(played)
+        doubled["world_sha256"] = "f" * 64
+        problems = one_advance_per_tick_problems("the ticks against the pushed frames", doubled, pushed, PLAY_TICKS)
+        self.assertTrue(problems, "a clocked arm that carries one frame's physics too many is still judged fine")
+        joined = "\n".join(problems)
+        self.assertIn("world_sha256", joined)
+        self.assertIn("f" * 12, joined)
+        self.assertIn(str(pushed["world_sha256"])[:12], joined)
+        empty = dict(played)
+        empty["vertex_sha256"] = "-"
+        problems = one_advance_per_tick_problems("the ticks against the pushed frames", empty, pushed, PLAY_TICKS)
+        self.assertTrue(problems, "an arm that reports no vertex identity is still judged as compared")
+        self.assertIn("nothing was compared", "\n".join(problems))
 
     def test_ticks_that_leave_the_physics_behind_turn_that_criterion_red(self):
         zero = self.index_of["frame:0"]

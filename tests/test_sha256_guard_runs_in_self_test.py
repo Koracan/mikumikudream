@@ -25,9 +25,6 @@ BARE = "hashlib." + "sha256("
 INJECTED = "tools/a-second-implementation.py"
 COPY = tmp_root.tmp_dir("sha256-guard")
 SURFACE_FLOOR = 150
-CXX_DIR = "src"
-CXX_SUFFIXES = (".cpp", ".h")
-CXX_SURFACE_FLOOR = 100
 
 
 SECOND = [
@@ -39,40 +36,6 @@ SECOND = [
     "    return " + BARE + "blob).hexdigest()",
 ]
 SECOND_LINE = len(SECOND)
-
-CXX_INJECTED = "src/gui/a-second-implementation.cpp"
-CXX_SECOND = [
-    "#include <cstdint>",
-    "",
-    "struct Sha256 {",
-    "    std::uint32_t h[8];",
-    "};",
-    "",
-    "static const std::uint32_t kInit[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,",
-    "                                         0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u};",
-]
-CXX_SECOND_LINE = next(number for number, line in enumerate(CXX_SECOND, 1) if "0x6a09e667" in line)
-LIB_INJECTED = "src/gui/a-borrowed-implementation.cpp"
-LIB_SECOND = [
-    "#include <QtCore/QCryptographicHash>",
-    "",
-    "QByteArray borrowed(const QByteArray& bytes) {",
-    "    return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();",
-    "}",
-]
-LIB_SECOND_LINE = next(number for number, line in enumerate(LIB_SECOND, 1) if "QCryptographicHash::hash" in line)
-CXX_FIXED = [
-    '#include "core/sha256.h"',
-    "",
-    "#include <string>",
-    "#include <vector>",
-    "",
-    "std::string digest_of(const std::vector<std::uint8_t>& bytes) {",
-    "    Sha256 hash;",
-    "    if (!bytes.empty()) hash.update(bytes.data(), bytes.size());",
-    "    return hash.hex_digest();",
-    "}",
-]
 
 
 def run_guard(root, *options):
@@ -104,15 +67,6 @@ def surface_files():
             for name in sorted(names):
                 if name.endswith(".py"):
                     found.append(os.path.relpath(os.path.join(base, name), ROOT).replace(os.sep, "/"))
-    return sorted(found)
-
-
-def cxx_surface_files():
-    found = []
-    for base, _dirnames, names in os.walk(os.path.join(ROOT, CXX_DIR)):
-        for name in sorted(names):
-            if name.endswith(CXX_SUFFIXES):
-                found.append(os.path.relpath(os.path.join(base, name), ROOT).replace(os.sep, "/"))
     return sorted(found)
 
 
@@ -183,13 +137,10 @@ class Sha256GuardOnTheTreeTest(unittest.TestCase):
 
     def test_the_guard_runs_on_this_tree_and_reports_what_it_scanned(self):
         surface = surface_files()
-        cxx_surface = cxx_surface_files()
-        print("[SHA-GUARD] the one implementation: tools/hashing.py (python surface) and src/core/sha256.{h,cpp} (cxx surface)")
+        print("[SHA-GUARD] the one implementation on this surface: tools/hashing.py")
         print("[SHA-GUARD] the criterion: %s" % GUARD)
         print("[SHA-GUARD] the surface: %s -> %d .py file(s) under %s"
               % (", ".join(SCAN_DIRS), len(surface), ROOT))
-        print("[SHA-GUARD] the surface: %s -> %d .cpp/.h file(s) under %s"
-              % (CXX_DIR, len(cxx_surface), ROOT))
         for path, count in self.exemptions:
             print("[SHA-GUARD] exemption: %s (count=%d)" % (path, count))
         for path in self.allowed:
@@ -206,17 +157,7 @@ class Sha256GuardOnTheTreeTest(unittest.TestCase):
         for directory in SCAN_DIRS:
             self.assertTrue(any(rel.startswith(directory + "/") for rel in surface),
                             "the surface holds nothing under %s/ (the guard scans three trees)" % directory)
-        self.assertGreaterEqual(len(cxx_surface), CXX_SURFACE_FLOOR,
-                                "the C++ scan surface shrank to %d .cpp/.h file(s): that half of this criterion would spin on nothing"
-                                % len(cxx_surface))
-        self.assertTrue(any(rel.startswith(CXX_DIR + "/") for rel in cxx_surface),
-                        "the C++ surface holds nothing under %s/ (the guard reads that tree)" % CXX_DIR)
-        self.assertIn("cxx: %s" % CXX_DIR, out, "the guard has to report which surfaces it read:%s%s" % (NL, out))
-        read = re.search("cxx read ([0-9]+) file", out)
-        self.assertIsNotNone(read, "the guard does not report how many files it read on the C++ surface:%s%s" % (NL, out))
-        self.assertGreaterEqual(int(read.group(1)), CXX_SURFACE_FLOOR,
-                                "the guard read only %s .cpp/.h file(s) under src/: it is not seeing the C++ surface"
-                                % (read.group(1) if read else "-"))
+        self.assertNotIn("cxx", out, "the guard still reports a C++ surface:%s%s" % (NL, out))
         self.assertTrue(self.exemptions, "the exemption registry came back empty (rule B/C would judge nothing)")
         rows = [line for line in out.splitlines() if line.startswith("[TABLE] ")]
         hits = [line for line in rows if " hit(s) " in line]
@@ -268,41 +209,21 @@ class Sha256GuardOnTheTreeTest(unittest.TestCase):
                       "if red, it has to name that entry and both numbers:%s%s" % (NL, out))
 
 
-    def test_a_second_hand_written_implementation_in_src_is_red_and_names_file_and_line(self):
-        self._inject(CXX_INJECTED, NL.join(CXX_SECOND) + NL)
+    def test_removing_the_one_python_implementation_is_red_and_names_it(self):
+        self._remove("tools/hashing.py")
         rc, out = run_guard(COPY)
-        self.assertNotEqual(0, rc, "a second hand-written implementation appeared under src/ and it did not turn red:%s%s"
+        self.assertNotEqual(0, rc, "the one implementation is gone from the copy and it did not turn red:%s%s"
                             % (NL, out))
-        self.assertIn("[E] an unregistered implementation on the C++ surface: %s:%d:" % (CXX_INJECTED, CXX_SECOND_LINE),
-                      out, "if red, it has to name file:line:%s%s" % (NL, out))
-        self.assertIn("the SHA-256 initial vector", out,
-                      "if red, it has to name which trace it matched:%s%s" % (NL, out))
-
-    def test_another_librarys_sha256_in_src_is_red_and_names_file_and_line(self):
-        self._inject(LIB_INJECTED, NL.join(LIB_SECOND) + NL)
-        rc, out = run_guard(COPY)
-        self.assertNotEqual(0, rc, "another library" + chr(39) + "s sha256 appeared under src/ and it did not turn red:%s%s" % (NL, out))
-        self.assertIn("[E] an unregistered implementation on the C++ surface: %s:%d:" % (LIB_INJECTED, LIB_SECOND_LINE),
-                      out, "if red, it has to name file:line:%s%s" % (NL, out))
-        self.assertIn("another library" + chr(39) + "s sha256", out,
-                      "if red, it has to name which trace it matched:%s%s" % (NL, out))
-
-    def test_that_same_file_written_against_the_one_implementation_stays_green(self):
-        self._inject(CXX_INJECTED, NL.join(CXX_SECOND) + NL)
-        rc, out = run_guard(COPY)
-        self.assertNotEqual(0, rc, "the injection has to be red first, otherwise this arm proves nothing:%s%s" % (NL, out))
-        self._write(CXX_INJECTED, NL.join(CXX_FIXED) + NL)
-        rc, out = run_guard(COPY)
-        self.assertEqual(0, rc, "it feeds the one implementation yet was judged red (false red):%s%s" % (NL, out))
-        self.assertNotIn("[E]", out)
-
-    def test_removing_the_one_cpp_implementation_is_red_and_names_it(self):
-        self._remove("src/core/sha256.cpp")
-        rc, out = run_guard(COPY)
-        self.assertNotEqual(0, rc, "the one implementation is gone from the copy and it did not turn red:%s%s" % (NL, out))
-        self.assertIn("[C] an always-allowed file is not on the scan surface: src/core/sha256.cpp", out,
+        self.assertIn("[C] an always-allowed file is not on the scan surface: tools/hashing.py", out,
                       "if red, it has to name that file:%s%s" % (NL, out))
 
+    def test_an_empty_tree_is_red_because_that_surface_is_gone(self):
+        empty = tmp_root.tmp_dir("sha256-guard-empty")
+        os.makedirs(empty, exist_ok=True)
+        rc, out = run_guard(empty)
+        self.assertNotEqual(0, rc, "an empty tree reads as 'one implementation': this criterion would be silent"
+                                   " about everything:%s%s" % (NL, out))
+        self.assertIn("[D] the python scan surface is **empty**", out, out)
 
     def test_an_exemption_whose_file_is_gone_is_red(self):
         victim = self.exemptions[-1][0]

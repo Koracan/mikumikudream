@@ -46,7 +46,6 @@ GUI_PACKAGE_NAME = "MikuMikuDream.exe"
 EXE_MAP = ((CLI_BUILD_NAME, CLI_PACKAGE_NAME), (GUI_BUILD_NAME, GUI_PACKAGE_NAME))
 
 PYTHON_DIR = "python"
-LICENSES_DIR = "licenses"
 MANIFEST_NAME = "manifest.json"
 README_NAME = "README.txt"
 #: 运行期自己会建的数据目录（解压之后的副本里出现它们是**对的**，不算多出来的文件）。
@@ -116,9 +115,6 @@ QT_DROPPED = {
 #: 包里**绝不许**出现的 Qt 文件/目录（白名单之外 + debug 构建的产物）。
 QT_FORBIDDEN_DIRS = ("sqldrivers", "translations", "qml", "scenegraph", "assetimporters")
 QT_FORBIDDEN_NAMES = ("dxcompiler.dll", "d3dcompiler_47.dll")
-#: Qt 的 debug DLL 一律不收：名字以 d.dll 结尾（Qt6Cored.dll / qwindowsd.dll …）。
-QT_DEBUG_SUFFIX = "d.dll"
-
 # ============================ VC++ 运行库（票 04） ============================
 
 #: app-local 的文件集（按实测依赖集合；出处见 docs/build/portable.md）。
@@ -356,21 +352,6 @@ def text_file_entry(rel):
         if entry["path"] == rel:
             return entry
     return None
-
-
-def text_file_problems(present):
-    """白名单与候选**双向**对账，外加「每一条都要有理由」。present = 包里实际有的那一份路径集合。"""
-    listed = {entry["path"] for entry in PACKAGE_TEXT_FILES}
-    problems = []
-    for entry in PACKAGE_TEXT_FILES:
-        if not str(entry.get("why") or "").strip():
-            problems.append("[FAIL] the deployment whitelist entry %s has no reason (every entry has to say why it earns a place in the package)" % entry["path"])
-    for rel in sorted(listed - present):
-        problems.append("[FAIL] the deployment whitelist lists %s and the package does not have it (the manifest and the whitelist have to change together)" % rel)
-    for rel in sorted(present - listed):
-        problems.append("[FAIL] the package has %s and the deployment whitelist does not list it (an extra thing also has to have a reason: "
-                         "tools/portable_common.py PACKAGE_TEXT_FILES has to follow)" % rel)
-    return problems
 
 
 def walk_files(root):

@@ -280,7 +280,7 @@ WINDOW_COLD_START_BUDGETS = {
         " the worker's own counter reads: the three geometry arms (two --profile stable, one per preview name, plus"
         " the no-world reference) and the two gesture arms are gizmo_dump runs, an operator of the command line"
         " program, which costs no window at all"),
-    "test_114_the_world_keeps_running": (2, "in the real-time preview the world keeps running on its own beats: ONE"
+    "test_114_the_world_keeps_running": (3, "in the real-time preview the world keeps running on its own beats: ONE"
         " **real-display** control port carries the whole family of readings -- it is built hidden for the first seconds"
         " (the named injection $MMDM_WINDOW_HIDDEN_MS), so 'it stops while the window is not visible' and 'it carries on"
         " once it is visible again, without making up the time it was stopped' are read on the SAME window, together with"
@@ -288,10 +288,12 @@ WINDOW_COLD_START_BUDGETS = {
         " it still, the scrub / edit / undo / redo that never reset the world, the session that is not there at all, and"
         " the resident beat's own phase name -- every one of them from that one window's own answers -- plus ONE offscreen"
         " window_probe that pushes frames with play:<n> and prints, op by op, that the frame moved and that each frame"
-        " carried its own physics. Two launches is the minimum: the phase block is only answered by the control port and"
-        " playback is only driven by the probe's play op, so the two halves of 'one beat, two mutually exclusive"
-        " branches' cannot be read on one window (the exclusive shape itself is pinned as a text criterion, with a"
-        " counter-proof)"),
+        " carried its own physics, plus a SECOND offscreen window_probe that pushes the same frames one by one instead"
+        " of playing them. Three launches is the minimum: the phase block is only answered by the control port and"
+        " playback is only driven by the probe's play op, and the third one buys the reading that catches the resident"
+        " beat running inside the playing half -- the world the ticks walked to must be the world pushing the same"
+        " frames gives (world / bone / pose / vertex identity, all four equal); with that beat also running the clocked"
+        " arm carries one frame's physics too many and the two arms part"),
     "test_117_the_real_time_criteria_and_their_anchors": (3, "the criteria of this family and their anchors: every"
         " criterion reads on-demand READINGS (the viewport identity, the hand-over count, the phase names, the world"
         " frame, the session state, and the two things a request can name -- appearance() and evidence()); not one of"
@@ -467,7 +469,7 @@ WINDOW_HOST_REASONS = {
     "test_111_one_world_machinery_two_policies": "[window-run] four of its arms are the window program's script entry (real-time / export / export-started-at-that-frame / the weakened counter-proof), one launch each because each injection is read from the environment once per process: the object under test is that entry's own process. The eight timeline reading arms of the same family are an operator of the command line program and cost this row no window",
     "test_112_the_mode_is_a_session_cell": "[window-run] five launches: a real-display port (a real window defaults to the real-time preview), a window_probe that clicks the menu action and reads the status bar, two script-entry runs for the entry parameter, and one offscreen port",
     "test_113_the_viewport_entries_take_the_preview": "[window-run] the three launches are --help renders of the window program's entries (the timeline family's reference entry and the two viewport entries left in that program): the criterion reads what each of those entries really prints about the parameters it takes. The two gizmo reading runs of the same viewport script and the refused --preview name are an operator of the command line program, which costs this row no window",
-    "test_114_the_world_keeps_running": "[window-run] a **real-display** control port carries the family (the hidden-window injection and the resident beat) and one the probe's own play op drives frames: the widgets block and a real display are exactly what a host with no window does not have",
+    "test_114_the_world_keeps_running": "[window-run] a **real-display** control port carries the family (the hidden-window injection and the resident beat) and two offscreen window_probe launches drive frames -- one plays them, one pushes the same frames one by one, and the two arms' world identities are the reading of 'one beat, two mutually exclusive branches': the widgets block and a real display are exactly what a host with no window does not have",
     "test_115_menu_face": "[window-run] the reading is a window_probe click on the menu item (that face is only readable through the probe)",
     "test_115_seed_transient": "[window-run] the two arms are the window program's script entry (the real-time world seeded at the start frame, and the reset whose world lagged its cursor): that entry is the process under test, and each arm's cells are read off the session and the world it builds. The two timeline reading runs of the same family are an operator of the command line program and cost this row no window",
     "test_115_start_frame_hint": "[window-run] the three arms are the window program's script entry with three different opening declarations (all-export / real-time + --start N / export + --start N): each arm's answer is read off the process that entry starts, the named hint is what that run prints, and no two arms are the same session",

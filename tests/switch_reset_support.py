@@ -54,13 +54,8 @@ SEED_HOLD = "seed_preroll_hold_steps"
 LAG_FRAME = DEEP
 REASONS = ("frame-rewound", "world-inputs-changed", "same-frame-rerun")
 
-TIMELINE_SOURCE = "src/session/timeline_world.cpp"
-MACHINERY_SOURCE = "src/core/physics_stepper.h"
-REBUILD_CALLS = (".request_rebuild(", "->request_rebuild(")
-POLICY_HOST = "ExportWorldPolicy::apply"
-RESET_HOST = "TimelineSession::reset_physics"
-JUDGMENT_TOKENS = ("rebuild_reason(", "advance_world_policy(", "WorldRebuildReason", "starts_over(")
-MODE_TOKENS = ("kPreviewExport", "kPreviewRealTime", "WorldStartPoint", "start-frame", "current-state")
+#   原来这里还导出 timeline_world.cpp / physics_stepper.h 的路径与它们的名字表（源码锚点）。
+#   读法换成读数后那两个判据搬进了 test_115_switching_and_resetting.py 的注释里：判什么、由谁接住。
 
 LOG_PREFIX = "LOG "
 CELL_PREFIX = "CELL "
