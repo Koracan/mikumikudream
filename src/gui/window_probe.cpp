@@ -2,7 +2,6 @@
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QEventLoop>
 #include <QtCore/QPoint>
-#include <QtCore/QEventLoop>
 #include <QtCore/QSize>
 #include <QtCore/QString>
 #include <QtCore/QTimer>
@@ -47,10 +46,8 @@ using namespace mmdm::gui::main_detail;
 namespace mmdm {
 namespace gui {
 namespace main_detail {
-bool window_probe_request_from(const mmdm::gui::EntryArgs& args, WindowProbeRequest* request,
-                               std::string* message)
-{
-    for (const std::string& text : args.values("op")) {
+bool window_probe_request_from(const mmdm::gui::EntryArgs &args, WindowProbeRequest *request, std::string *message) {
+    for (const std::string &text : args.values("op")) {
         mmdm::gui::WindowOp op;
         std::string why;
         if (!mmdm::gui::parse_window_op(text, &op, &why)) {
@@ -70,8 +67,9 @@ bool window_probe_request_from(const mmdm::gui::EntryArgs& args, WindowProbeRequ
             const mmdm::PhysicsProfileLoad loaded = mmdm::resolve_physics_profile(profile);
             if (!loaded.ok()) {
                 std::string joined;
-                for (const std::string& line : loaded.errors) {
-                    if (!joined.empty()) joined += " | ";
+                for (const std::string &line : loaded.errors) {
+                    if (!joined.empty())
+                        joined += " | ";
                     joined += line;
                 }
                 *message = "[FAIL] entry 'window_probe': nothing was done; --profile " + profile +
@@ -83,8 +81,10 @@ bool window_probe_request_from(const mmdm::gui::EntryArgs& args, WindowProbeRequ
                 *message = "[FAIL] entry 'window_probe': nothing was done; --profile " + profile +
                            ": no profile file with this name was found (looked for: $MMDM_PROFILES_DIR/<name>.json and "
                            "<mmdm_gui.exe>/../profiles/<name>.json) - "
-                           "a mistyped name must NOT silently fall back to the built-in default (that would make not-found look like it-ran-successfully)."
-                           " the documented names are only stable / builtin / builtin-mmd (the last one allows the built-in equivalent plus "
+                           "a mistyped name must NOT silently fall back to the built-in default (that would make "
+                           "not-found look like it-ran-successfully)."
+                           " the documented names are only stable / builtin / builtin-mmd (the last one allows the "
+                           "built-in equivalent plus "
                            "one [WARN]), or give the path of an existing .json; for pure FK/IK give none.";
                 return false;
             }
@@ -114,18 +114,14 @@ struct OpCheck {
     std::string failure;
 };
 
-OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::WindowOp& op,
-                        std::size_t account_before, std::size_t account_after,
-                        std::size_t record_before, std::size_t record_after,
-                        const std::string& conclusion_upload_sha256,
-                        const std::string& widget_upload_sha256)
-{
+OpCheck check_window_op(const mmdm::gui::MainWindow &window, const mmdm::gui::WindowOp &op, std::size_t account_before,
+                        std::size_t account_after, std::size_t record_before, std::size_t record_after,
+                        const std::string &conclusion_upload_sha256, const std::string &widget_upload_sha256) {
     OpCheck check;
     const long long account = static_cast<long long>(account_after) - static_cast<long long>(account_before);
     const long long record = static_cast<long long>(record_after) - static_cast<long long>(record_before);
-    const mmdm::gui::AppOutcome& outcome = window.last_outcome();
-    if (op.kind == mmdm::gui::WindowOpKind::Trigger &&
-        mmdm::gui::find_panel_toggle(op.name) != nullptr) {
+    const mmdm::gui::AppOutcome &outcome = window.last_outcome();
+    if (op.kind == mmdm::gui::WindowOpKind::Trigger && mmdm::gui::find_panel_toggle(op.name) != nullptr) {
         if (account != 0 || record != 1) {
             check.failure = "op '" + op.text + "' made the session account grow by " + std::to_string(account) +
                             " lines and the front-end record by " + std::to_string(record) +
@@ -147,16 +143,20 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
         return check;
     }
     if (account + record != 1) {
-        check.failure = "op '" + op.text + "' added " + std::to_string(account) + " lines to the session account"
-                        " and " + std::to_string(record) + " lines to the front-end record (together expected"
-                        " exactly 1): this one is NOT wired to the session"
-                        " (was the connect removed? wired to an empty lambda? did the command forget to account?)."
-                        " This is the top verdict of the window work - both counter-proof A (commenting out one connect)"
-                        " and counter-proof B (wiring it to an empty lambda) go red on it.";
+        check.failure =
+            "op '" + op.text + "' added " + std::to_string(account) +
+            " lines to the session account"
+            " and " +
+            std::to_string(record) +
+            " lines to the front-end record (together expected"
+            " exactly 1): this one is NOT wired to the session"
+            " (was the connect removed? wired to an empty lambda? did the command forget to account?)."
+            " This is the top verdict of the window work - both counter-proof A (commenting out one connect)"
+            " and counter-proof B (wiring it to an empty lambda) go red on it.";
         return check;
     }
     if (op.kind == mmdm::gui::WindowOpKind::Trigger) {
-        const mmdm::gui::AppAction* spec = mmdm::gui::find_app_action(op.name);
+        const mmdm::gui::AppAction *spec = mmdm::gui::find_app_action(op.name);
         if (spec == nullptr) {
             check.failure = "the action '" + op.name + "' is not in the action list (app_actions())";
             return check;
@@ -170,9 +170,8 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
             const std::string expected = mmdm::gui::not_implemented_text(*spec);
             if (outcome.ok || outcome.message.find(expected) == std::string::npos) {
                 check.failure = "the action '" + op.name + "' is one of the NOT IMPLEMENTED ones in the list (ticket " +
-                                std::to_string(spec->ticket) + "), so it must give ok=false and name " +
-                                expected + "; the actual ok=" + (outcome.ok ? "1" : "0") + " message='" +
-                                outcome.message + "'";
+                                std::to_string(spec->ticket) + "), so it must give ok=false and name " + expected +
+                                "; the actual ok=" + (outcome.ok ? "1" : "0") + " message='" + outcome.message + "'";
                 return check;
             }
         }
@@ -194,8 +193,10 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
             return check;
         }
         if (report.headless && (report.display != "log-only" || report.shown != 0 || report.panel_visible)) {
-            check.failure = "under a headless (offscreen) platform the display verdict of Help must be log-only and NOT ONE panel may be shown,"
-                            " the actual display='" + report.display + "' shown=" + std::to_string(report.shown) +
+            check.failure = "under a headless (offscreen) platform the display verdict of Help must be log-only and "
+                            "NOT ONE panel may be shown,"
+                            " the actual display='" +
+                            report.display + "' shown=" + std::to_string(report.shown) +
                             " panel_visible=" + (report.panel_visible ? "1" : "0") +
                             " - a modal exec() under a headless platform would wait forever";
             return check;
@@ -209,20 +210,22 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
         }
         const std::string panel_text = window.help_panel_text().toStdString();
         if (panel_text != outcome.help_payload) {
-            check.failure = "the live widget text in the help panel and the payload in the verdict are not the same one (panel " +
-                            std::to_string(panel_text.size()) + " bytes vs payload " +
-                            std::to_string(outcome.help_payload.size()) +
-                            " bytes) - the widget and the probe must read the SAME verdict";
+            check.failure =
+                "the live widget text in the help panel and the payload in the verdict are not the same one (panel " +
+                std::to_string(panel_text.size()) + " bytes vs payload " + std::to_string(outcome.help_payload.size()) +
+                " bytes) - the widget and the probe must read the SAME verdict";
             return check;
         }
-        QStatusBar* bar = window.findChild<QStatusBar*>(QString::fromUtf8("mmdm_statusbar"));
+        QStatusBar *bar = window.findChild<QStatusBar *>(QString::fromUtf8("mmdm_statusbar"));
         const std::string held = bar != nullptr ? bar->currentMessage().toStdString() : std::string();
         const std::string folded = mmdm::gui::one_line(outcome.help_payload);
         const bool has = !folded.empty() && held.size() >= folded.size() &&
                          held.compare(held.size() - folded.size(), folded.size(), folded) == 0;
         if (!has) {
-            check.failure = "the payload of Help cannot be read in the status bar line (the root cause: the verdict only reached the log and the probe) - "
-                            "the status bar currently holds " + std::to_string(held.size()) + " bytes, the payload folded onto one line is " +
+            check.failure = "the payload of Help cannot be read in the status bar line (the root cause: the verdict "
+                            "only reached the log and the probe) - "
+                            "the status bar currently holds " +
+                            std::to_string(held.size()) + " bytes, the payload folded onto one line is " +
                             std::to_string(folded.size()) + " bytes";
             return check;
         }
@@ -231,91 +234,78 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
     return check;
 }
 
-std::string viewport_identity(const mmdm::gui::MainWindow& window)
-{
-    if (window.viewport() == nullptr) return std::string();
+std::string viewport_identity(const mmdm::gui::MainWindow &window) {
+    if (window.viewport() == nullptr)
+        return std::string();
     return window.viewport()->scene().identity;
 }
 
 std::string number_text(double value);
 
-bool probe_is_headless()
-{
-    return QGuiApplication::platformName() == QString::fromUtf8("offscreen");
-}
+bool probe_is_headless() { return QGuiApplication::platformName() == QString::fromUtf8("offscreen"); }
 
-void print_viewport_evidence(mmdm::gui::MainWindow& window, std::size_t index,
-                             const mmdm::gui::AppOutcome& outcome, bool headless, bool flushed,
-                             const std::string& conclusion_batch_sha256)
-{
-    mmdm::gui::Viewport* viewport = window.viewport();
+void print_viewport_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome,
+                             bool headless, bool flushed, const std::string &conclusion_batch_sha256) {
+    mmdm::gui::Viewport *viewport = window.viewport();
     const mmdm::gui::MainWindow::ViewportLedger ledger = window.viewport_ledger();
     const int width = viewport != nullptr ? viewport->width() : 0;
     const int height = viewport != nullptr ? viewport->height() : 0;
     const int scene_frame = viewport != nullptr ? viewport->scene().frame : -1;
     const std::string scene_upload =
-        viewport != nullptr && !viewport->scene().identity.empty() ? viewport->scene().identity
-                                                                     : std::string();
-    const std::string aspect = outcome.upload_scene.aspect > 0.0f ? number_text(outcome.upload_scene.aspect)
-                                                                  : std::string();
+        viewport != nullptr && !viewport->scene().identity.empty() ? viewport->scene().identity : std::string();
+    const std::string aspect =
+        outcome.upload_scene.aspect > 0.0f ? number_text(outcome.upload_scene.aspect) : std::string();
     const std::string camera = outcome.upload_scene.camera_matrix_sha256;
     //   视口在整窗那张图里的位置：整窗成图带面板，读视口那一片像素要先知道它落在哪。
-    const QPoint in_the_window =
-        viewport != nullptr ? viewport->mapTo(&window, QPoint(0, 0)) : QPoint(0, 0);
-    std::printf("[VIEWPORT] window op %d viewport=%dx%d viewport_at=%d,%d session_frame=%d scene_frame=%d scene_upload=%s "
-                "conclusion_frame=%d conclusion_upload=%s conclusion_batch_sha256=%s aspect=%s camera=%s uploads=%zu "
-                "upload_identity=%s upload_frame=%d upload_vertex_bytes=%zu dirty=%d ledger=%s flushed=%d\n",
-                static_cast<int>(index), width, height, in_the_window.x(), in_the_window.y(),
-                window.session().state().frame, scene_frame,
-                scene_upload.empty() ? "-" : scene_upload.c_str(), outcome.upload_frame,
-                outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(),
-                conclusion_batch_sha256.empty() ? "-" : conclusion_batch_sha256.c_str(),
-                aspect.empty() ? "-" : aspect.c_str(), camera.empty() ? "-" : camera.c_str(),
-                ledger.uploads, ledger.last_identity.empty() ? "-" : ledger.last_identity.c_str(),
-                ledger.last_scene_frame, ledger.last_vertex_bytes,
-                viewport != nullptr && viewport->scene_dirty() ? 1 : 0,
-                headless ? "unavailable(offscreen)" : "real", flushed ? 1 : 0);
+    const QPoint in_the_window = viewport != nullptr ? viewport->mapTo(&window, QPoint(0, 0)) : QPoint(0, 0);
+    std::printf(
+        "[VIEWPORT] window op %d viewport=%dx%d viewport_at=%d,%d session_frame=%d scene_frame=%d scene_upload=%s "
+        "conclusion_frame=%d conclusion_upload=%s conclusion_batch_sha256=%s aspect=%s camera=%s uploads=%zu "
+        "upload_identity=%s upload_frame=%d upload_vertex_bytes=%zu dirty=%d ledger=%s flushed=%d\n",
+        static_cast<int>(index), width, height, in_the_window.x(), in_the_window.y(), window.session().state().frame,
+        scene_frame, scene_upload.empty() ? "-" : scene_upload.c_str(), outcome.upload_frame,
+        outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(),
+        conclusion_batch_sha256.empty() ? "-" : conclusion_batch_sha256.c_str(), aspect.empty() ? "-" : aspect.c_str(),
+        camera.empty() ? "-" : camera.c_str(), ledger.uploads,
+        ledger.last_identity.empty() ? "-" : ledger.last_identity.c_str(), ledger.last_scene_frame,
+        ledger.last_vertex_bytes, viewport != nullptr && viewport->scene_dirty() ? 1 : 0,
+        headless ? "unavailable(offscreen)" : "real", flushed ? 1 : 0);
 }
 
-QString live_label_text(const mmdm::gui::MainWindow& window, const char* object_name)
-{
-    QLabel* label = window.findChild<QLabel*>(QString::fromUtf8(object_name));
-    if (label == nullptr) return QString();
+QString live_label_text(const mmdm::gui::MainWindow &window, const char *object_name) {
+    QLabel *label = window.findChild<QLabel *>(QString::fromUtf8(object_name));
+    if (label == nullptr)
+        return QString();
     QString text = label->text();
     text.replace(QString::fromUtf8("\n"), QString::fromUtf8(" / "));
     return text;
 }
 
-void print_timeline_evidence(mmdm::gui::MainWindow& window, std::size_t index)
-{
-    const mmdm::gui::TimelinePanel* panel = window.timeline();
+void print_timeline_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
+    const mmdm::gui::TimelinePanel *panel = window.timeline();
     const mmdm::gui::AppState state = window.session().state();
     const int session_frame = state.frame;
-    const mmdm::gui::TimelinePanel::Report report = panel != nullptr ? panel->report()
-                                                                     : mmdm::gui::TimelinePanel::Report{};
+    const mmdm::gui::TimelinePanel::Report report =
+        panel != nullptr ? panel->report() : mmdm::gui::TimelinePanel::Report{};
     const int panel_frame = panel != nullptr ? panel->frame() : -1;
-    const bool live_says_no_session =
-        live_label_text(window, mmdm::gui::TimelinePanel::kFrameName) ==
-        mmdm::gui::i18n::tr("timeline.no_session_short");
-    const bool matched = panel != nullptr &&
-                         (report.has_session
-                              ? (panel_frame == session_frame)
-                              : (!state.has_session && !report.has_session && panel_frame == 0 &&
-                                 report.slider_value == 0 && report.start_frame == 0 && report.end_frame == 0 &&
-                                 live_says_no_session));
+    const bool live_says_no_session = live_label_text(window, mmdm::gui::TimelinePanel::kFrameName) ==
+                                      mmdm::gui::i18n::tr("timeline.no_session_short");
+    const bool matched =
+        panel != nullptr && (report.has_session ? (panel_frame == session_frame)
+                                                : (!state.has_session && !report.has_session && panel_frame == 0 &&
+                                                   report.slider_value == 0 && report.start_frame == 0 &&
+                                                   report.end_frame == 0 && live_says_no_session));
     std::printf("[TIMELINE] window op %d slider=%d frame=%d session_frame=%d matched=%d start=%d end=%d "
                 "load_end=%d playing=%d has_session=%d cache=%s error=%s\n",
                 static_cast<int>(index), report.slider_value, panel_frame, session_frame, matched ? 1 : 0,
                 report.start_frame, report.end_frame, report.load_end_frame, report.playing ? 1 : 0,
-                report.has_session ? 1 : 0, report.cache.c_str(),
-                report.error.empty() ? "-" : report.error.c_str());
+                report.has_session ? 1 : 0, report.cache.c_str(), report.error.empty() ? "-" : report.error.c_str());
 }
 
-void print_timeline_live_evidence(mmdm::gui::MainWindow& window, std::size_t index)
-{
-    const mmdm::gui::TimelinePanel* panel = window.timeline();
-    const mmdm::gui::TimelinePanel::Report report = panel != nullptr ? panel->report()
-                                                                     : mmdm::gui::TimelinePanel::Report{};
+void print_timeline_live_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
+    const mmdm::gui::TimelinePanel *panel = window.timeline();
+    const mmdm::gui::TimelinePanel::Report report =
+        panel != nullptr ? panel->report() : mmdm::gui::TimelinePanel::Report{};
     const QString frame_label = live_label_text(window, mmdm::gui::TimelinePanel::kFrameName);
     const QString time_label = live_label_text(window, mmdm::gui::TimelinePanel::kTimeName);
     const QString data_label = live_label_text(window, mmdm::gui::TimelinePanel::kDataName);
@@ -323,18 +313,15 @@ void print_timeline_live_evidence(mmdm::gui::MainWindow& window, std::size_t ind
     const bool no_session = says_no_session && !report.has_session;
     std::printf("[TIMELINE-LIVE] window op %d no_session=%d frame_label=%s time_label=%s data_label=%s "
                 "slider=%d range=%d..%d\n",
-                static_cast<int>(index), no_session ? 1 : 0, qPrintable(frame_label),
-                qPrintable(time_label), qPrintable(data_label), report.slider_value, report.start_frame,
-                report.end_frame);
+                static_cast<int>(index), no_session ? 1 : 0, qPrintable(frame_label), qPrintable(time_label),
+                qPrintable(data_label), report.slider_value, report.start_frame, report.end_frame);
 }
 
-void print_pixels_evidence(mmdm::gui::MainWindow& window, std::size_t index,
-                           const mmdm::gui::AppOutcome& outcome)
-{
-    const mmdm::gui::Viewport* viewport = window.viewport();
+void print_pixels_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome) {
+    const mmdm::gui::Viewport *viewport = window.viewport();
     const int widget_width = viewport != nullptr ? viewport->width() : 0;
     const int widget_height = viewport != nullptr ? viewport->height() : 0;
-    const mmdm::gui::AppSession& session = window.session();
+    const mmdm::gui::AppSession &session = window.session();
     const int assembly_width = outcome.viewport_width;
     const int assembly_height = outcome.viewport_height;
     const int picking_width = session.gizmo().viewport_width();
@@ -350,20 +337,17 @@ void print_pixels_evidence(mmdm::gui::MainWindow& window, std::size_t index,
             : std::string("-");
     std::printf("[PIXELS] window op %d widget=%dx%d assembly=%dx%d picking=%dx%d matched=%d "
                 "assembly_aspect=%s picking_aspect=%s\n",
-                static_cast<int>(index), widget_width, widget_height, assembly_width, assembly_height,
-                picking_width, picking_height, matched ? 1 : 0, assembly_aspect.c_str(),
-                picking_aspect.c_str());
+                static_cast<int>(index), widget_width, widget_height, assembly_width, assembly_height, picking_width,
+                picking_height, matched ? 1 : 0, assembly_aspect.c_str(), picking_aspect.c_str());
 }
 
-std::string number_text(double value)
-{
+std::string number_text(double value) {
     char buffer[64];
     std::snprintf(buffer, sizeof(buffer), "%.9g", value);
     return std::string(buffer);
 }
 
-bool same_as_displayed(double a, double b)
-{
+bool same_as_displayed(double a, double b) {
     char left[64];
     char right[64];
     std::snprintf(left, sizeof(left), "%.6f", a);
@@ -371,48 +355,48 @@ bool same_as_displayed(double a, double b)
     return std::strcmp(left, right) == 0;
 }
 
-std::string fields_text(const std::vector<std::pair<std::string, double>>& fields)
-{
+std::string fields_text(const std::vector<std::pair<std::string, double>> &fields) {
     std::string text;
-    for (const auto& field : fields) {
-        if (!text.empty()) text += ",";
+    for (const auto &field : fields) {
+        if (!text.empty())
+            text += ",";
         text += field.first + ":" + number_text(field.second);
     }
     return text;
 }
 
-void print_panel_evidence(mmdm::gui::MainWindow& window, std::size_t index,
-                          const mmdm::gui::AppOutcome& outcome)
-{
-    const mmdm::gui::PropertiesPanel* panel = window.properties();
+void print_panel_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome) {
+    const mmdm::gui::PropertiesPanel *panel = window.properties();
     mmdm::gui::PropertiesPanel::LiveFields live;
-    if (panel != nullptr) live = panel->live_fields();
+    if (panel != nullptr)
+        live = panel->live_fields();
     const std::vector<std::pair<std::string, double>> conclusion = outcome.pose.components();
     bool matched = (live.bone == outcome.pose.bone) && (live.bone_name == outcome.pose.bone_name) &&
                    (live.frame == outcome.pose.frame);
-    if (live.has_bone != outcome.pose.ok) matched = false;
-    const std::vector<std::pair<std::string, double>>& live_values = live.values;
-    if (live_values.size() != conclusion.size()) matched = false;
+    if (live.has_bone != outcome.pose.ok)
+        matched = false;
+    const std::vector<std::pair<std::string, double>> &live_values = live.values;
+    if (live_values.size() != conclusion.size())
+        matched = false;
     for (std::size_t k = 0; matched && k < conclusion.size(); k++) {
         if (live_values[k].first != conclusion[k].first) {
             matched = false;
             break;
         }
-        if (!outcome.pose.ok) continue;
-        if (!same_as_displayed(live_values[k].second, conclusion[k].second)) matched = false;
+        if (!outcome.pose.ok)
+            continue;
+        if (!same_as_displayed(live_values[k].second, conclusion[k].second))
+            matched = false;
     }
     std::printf("[PROPS] window op %zu bone=%d name='%s' frame=%d has_bone=%d fields=%zu matched=%d "
                 "live=[%s] conclusion=[%s] pose_line=%s\n",
-                index, outcome.pose.bone, outcome.pose.bone_name.c_str(), outcome.pose.frame,
-                live.has_bone ? 1 : 0, live.fields, matched ? 1 : 0, fields_text(live_values).c_str(),
-                fields_text(conclusion).c_str(),
+                index, outcome.pose.bone, outcome.pose.bone_name.c_str(), outcome.pose.frame, live.has_bone ? 1 : 0,
+                live.fields, matched ? 1 : 0, fields_text(live_values).c_str(), fields_text(conclusion).c_str(),
                 outcome.pose.problem.empty() ? live.pose_line.c_str() : outcome.pose.problem.c_str());
 }
 
-void print_outline_evidence(mmdm::gui::MainWindow& window, std::size_t index,
-                            const mmdm::gui::AppOutcome& outcome)
-{
-    const mmdm::gui::OutlinerPanel* panel = window.outliner();
+void print_outline_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome) {
+    const mmdm::gui::OutlinerPanel *panel = window.outliner();
     const mmdm::gui::AppState state = window.session().state();
     const int rows = panel != nullptr ? panel->rows_in_widget() : 0;
     const int selected_row = panel != nullptr ? panel->selected_row() : -1;
@@ -422,16 +406,14 @@ void print_outline_evidence(mmdm::gui::MainWindow& window, std::size_t index,
     const bool matched = row_bone == state.selected_bone;
     std::printf("[OUTLINE] window op %zu rows=%d session_bones=%zu rows_matched=%d selected_row=%d "
                 "row_bone=%d conclusion_bone=%d selected_name='%s' matched=%d\n",
-                index, rows, state.bones, rows_matched ? 1 : 0, selected_row, row_bone,
-                state.selected_bone, name.c_str(), matched ? 1 : 0);
+                index, rows, state.bones, rows_matched ? 1 : 0, selected_row, row_bone, state.selected_bone,
+                name.c_str(), matched ? 1 : 0);
 }
 
-void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
-                          const mmdm::gui::AppOutcome& outcome,
-                          const std::string& conclusion_upload_sha256)
-{
-    mmdm::gui::AppSession& session = window.session();
-    mmdm::gui::GizmoSession& gizmo = session.gizmo();
+void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome,
+                          const std::string &conclusion_upload_sha256) {
+    mmdm::gui::AppSession &session = window.session();
+    mmdm::gui::GizmoSession &gizmo = session.gizmo();
     std::string gizmo_digest;
     std::string gizmo_digest_problem;
     if (gizmo.has_session()) {
@@ -442,7 +424,8 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
     if (gizmo.has_session() && session.state().has_model) {
         const mmdm::gui::GizmoUploadEvidence evidence =
             gizmo.upload_evidence(frame, gizmo.viewport_width(), gizmo.viewport_height());
-        if (evidence.ok) gizmo_upload = evidence.digest;
+        if (evidence.ok)
+            gizmo_upload = evidence.digest;
     }
     std::string named_digest;
     std::string named_problem;
@@ -451,46 +434,38 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
     }
     const bool digest_same = !gizmo_digest.empty() && gizmo_digest == named_digest;
     const bool upload_same =
-        !gizmo_upload.empty() && !conclusion_upload_sha256.empty() &&
-        gizmo_upload == conclusion_upload_sha256;
+        !gizmo_upload.empty() && !conclusion_upload_sha256.empty() && gizmo_upload == conclusion_upload_sha256;
     std::printf("[GIZMO] window op %zu gizmo_digest=%s conclusion_digest=%s digest_same=%d "
                 "gizmo_upload=%s conclusion_upload=%s upload_same=%d edit_attempted=%d edit_wrote=%d "
                 "edit_bypassed=%d edit_operator=%s edit_translation=%d edit_rotation=%d\n",
                 index, gizmo_digest.empty() ? "-" : gizmo_digest.c_str(),
                 named_digest.empty() ? "-" : named_digest.c_str(), digest_same ? 1 : 0,
                 gizmo_upload.empty() ? "-" : gizmo_upload.c_str(),
-                outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(),
-                upload_same ? 1 : 0, outcome.edit_attempted ? 1 : 0, outcome.edit_wrote ? 1 : 0,
-                outcome.edit_bypassed ? 1 : 0,
+                outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(), upload_same ? 1 : 0,
+                outcome.edit_attempted ? 1 : 0, outcome.edit_wrote ? 1 : 0, outcome.edit_bypassed ? 1 : 0,
                 outcome.edit_operator.empty() ? "-" : outcome.edit_operator.c_str(),
                 outcome.edit_has_translation ? 1 : 0, outcome.edit_has_rotation ? 1 : 0);
 }
 
-void print_physics_evidence(mmdm::gui::MainWindow& window, std::size_t index)
-{
+void print_physics_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
     const mmdm::gui::AppPhysics physical = window.session().physics();
     std::printf("[PHYSICS] window op %zu has_session=%d profile=%s origin=%s substeps=%d step_seconds=%s "
                 "stepper=%d advanced=%d frame=%d bones=%zu world_sha256=%s bone_sha256=%s pose_sha256=%s "
                 "vertex_sha256=%s\n",
-                index, physical.has_session ? 1 : 0,
-                physical.profile.empty() ? "-" : physical.profile.c_str(),
-                physical.profile_origin.empty() ? "-" : physical.profile_origin.c_str(),
-                physical.substeps, number_text(physical.step_seconds).c_str(), physical.stepper ? 1 : 0,
-                physical.advanced ? 1 : 0, physical.frame, physical.bones,
-                physical.world_sha256.empty() ? "-" : physical.world_sha256.c_str(),
+                index, physical.has_session ? 1 : 0, physical.profile.empty() ? "-" : physical.profile.c_str(),
+                physical.profile_origin.empty() ? "-" : physical.profile_origin.c_str(), physical.substeps,
+                number_text(physical.step_seconds).c_str(), physical.stepper ? 1 : 0, physical.advanced ? 1 : 0,
+                physical.frame, physical.bones, physical.world_sha256.empty() ? "-" : physical.world_sha256.c_str(),
                 physical.bone_sha256.empty() ? "-" : physical.bone_sha256.c_str(),
                 physical.pose_sha256.empty() ? "-" : physical.pose_sha256.c_str(),
                 physical.vertex_sha256.empty() ? "-" : physical.vertex_sha256.c_str());
 }
-std::string vector3_text(const mmdm::Vec3& value)
-{
+std::string vector3_text(const mmdm::Vec3 &value) {
     return number_text(value.x) + ", " + number_text(value.y) + ", " + number_text(value.z);
 }
 
-void print_navigation_evidence(mmdm::gui::MainWindow& window, std::size_t index,
-                               const mmdm::gui::AppOutcome& outcome,
-                               const mmdm::gui::Viewport::ViewNavigationEvents& nav_before)
-{
+void print_navigation_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome,
+                               const mmdm::gui::Viewport::ViewNavigationEvents &nav_before) {
     const mmdm::gui::AppViewCamera view = window.session().view_camera();
     const mmdm::gui::AppState state = window.session().state();
     std::string named_digest;
@@ -498,50 +473,41 @@ void print_navigation_evidence(mmdm::gui::MainWindow& window, std::size_t index,
     if (window.session().timeline_session() != nullptr) {
         mmdm::gui::named_edit_data_digest(*window.session().timeline_session(), &named_digest, &named_problem);
     }
-    const mmdm::gui::Viewport* viewport = window.viewport();
+    const mmdm::gui::Viewport *viewport = window.viewport();
     const mmdm::gui::Viewport::ViewNavigationEvents nav =
-        viewport != nullptr ? viewport->view_navigation_events()
-                            : mmdm::gui::Viewport::ViewNavigationEvents{};
-    const std::string widget_camera =
-        viewport != nullptr && !viewport->scene().camera_matrix_sha256.empty()
-            ? viewport->scene().camera_matrix_sha256
-            : std::string();
-    const mmdm::gui::AppView& step = outcome.view_nav;
-    std::printf("[NAV] window op %zu has_session=%d active=%d source=%s session_source=%s frame=%d "
-                "pivot=(%s) yaw=%s pitch=%s distance=%s "
-                "gesture=%s phase=%s button=%s dx=%s dy=%s steps=%d clamped=%d clamp=%s "
-                "assembly=%s picking=%s session=%s cameras_matched=%d upload=%s widget_camera=%s "
-                "nav_events=%d handled=%d fell_through=%d delivery_failures=%d "
-                "undo_depth=%zu undo_cursor=%zu digest=%s\n",
-                index, view.has_session ? 1 : 0, view.editor_camera ? 1 : 0,
-                view.camera_source.empty() ? "-" : view.camera_source.c_str(),
-                view.session_camera_source.empty() ? "-" : view.session_camera_source.c_str(), view.frame,
-                vector3_text(view.pivot).c_str(), number_text(view.yaw).c_str(),
-                number_text(view.pitch).c_str(), number_text(view.distance).c_str(),
-                step.gesture.empty() ? "-" : step.gesture.c_str(),
-                step.phase.empty() ? "-" : step.phase.c_str(),
-                step.button.empty() ? "-" : step.button.c_str(), number_text(step.dx).c_str(),
-                number_text(step.dy).c_str(), step.steps, step.clamped ? 1 : 0,
-                step.clamp.empty() ? "-" : step.clamp.c_str(),
-                view.assembly_camera_sha256.empty() ? "-" : view.assembly_camera_sha256.c_str(),
-                view.picking_camera_sha256.empty() ? "-" : view.picking_camera_sha256.c_str(),
-                view.session_camera_sha256.empty() ? "-" : view.session_camera_sha256.c_str(),
-                view.cameras_matched ? 1 : 0,
-                outcome.upload_scene.camera_matrix_sha256.empty()
-                    ? "-"
-                    : outcome.upload_scene.camera_matrix_sha256.c_str(),
-                widget_camera.empty() ? "-" : widget_camera.c_str(),
-                nav.events - nav_before.events, nav.handled - nav_before.handled,
-                nav.fell_through - nav_before.fell_through, nav.delivery_failures,
-                state.undo_depth, state.undo_cursor,
-                named_digest.empty() ? "-" : named_digest.c_str());
+        viewport != nullptr ? viewport->view_navigation_events() : mmdm::gui::Viewport::ViewNavigationEvents{};
+    const std::string widget_camera = viewport != nullptr && !viewport->scene().camera_matrix_sha256.empty()
+                                          ? viewport->scene().camera_matrix_sha256
+                                          : std::string();
+    const mmdm::gui::AppView &step = outcome.view_nav;
+    std::printf(
+        "[NAV] window op %zu has_session=%d active=%d source=%s session_source=%s frame=%d "
+        "pivot=(%s) yaw=%s pitch=%s distance=%s "
+        "gesture=%s phase=%s button=%s dx=%s dy=%s steps=%d clamped=%d clamp=%s "
+        "assembly=%s picking=%s session=%s cameras_matched=%d upload=%s widget_camera=%s "
+        "nav_events=%d handled=%d fell_through=%d delivery_failures=%d "
+        "undo_depth=%zu undo_cursor=%zu digest=%s\n",
+        index, view.has_session ? 1 : 0, view.editor_camera ? 1 : 0,
+        view.camera_source.empty() ? "-" : view.camera_source.c_str(),
+        view.session_camera_source.empty() ? "-" : view.session_camera_source.c_str(), view.frame,
+        vector3_text(view.pivot).c_str(), number_text(view.yaw).c_str(), number_text(view.pitch).c_str(),
+        number_text(view.distance).c_str(), step.gesture.empty() ? "-" : step.gesture.c_str(),
+        step.phase.empty() ? "-" : step.phase.c_str(), step.button.empty() ? "-" : step.button.c_str(),
+        number_text(step.dx).c_str(), number_text(step.dy).c_str(), step.steps, step.clamped ? 1 : 0,
+        step.clamp.empty() ? "-" : step.clamp.c_str(),
+        view.assembly_camera_sha256.empty() ? "-" : view.assembly_camera_sha256.c_str(),
+        view.picking_camera_sha256.empty() ? "-" : view.picking_camera_sha256.c_str(),
+        view.session_camera_sha256.empty() ? "-" : view.session_camera_sha256.c_str(), view.cameras_matched ? 1 : 0,
+        outcome.upload_scene.camera_matrix_sha256.empty() ? "-" : outcome.upload_scene.camera_matrix_sha256.c_str(),
+        widget_camera.empty() ? "-" : widget_camera.c_str(), nav.events - nav_before.events,
+        nav.handled - nav_before.handled, nav.fell_through - nav_before.fell_through, nav.delivery_failures,
+        state.undo_depth, state.undo_cursor, named_digest.empty() ? "-" : named_digest.c_str());
 }
 
-void print_bone_pixel_evidence(mmdm::gui::MainWindow& window, std::size_t index,
-                               const mmdm::gui::AppOutcome& outcome)
-{
-    const mmdm::gui::GizmoSession::BonePixelProjection& p = outcome.bone_pixel;
-    if (!p.ok && p.error.empty()) return;
+void print_bone_pixel_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome) {
+    const mmdm::gui::GizmoSession::BonePixelProjection &p = outcome.bone_pixel;
+    if (!p.ok && p.error.empty())
+        return;
     std::string view_text;
     std::string projection_text;
     if (p.ok) {
@@ -557,49 +523,44 @@ void print_bone_pixel_evidence(mmdm::gui::MainWindow& window, std::size_t index,
     std::printf("[PIXEL-OF] window op %zu ok=%d bone=%d name='%s' frame=%d size=%dx%d world=(%s) "
                 "pixel=(%s) look_at=(%s) look_at_pixel=(%s) camera=%s view=[%s] projection=[%s] error=%s\n",
                 index, p.ok ? 1 : 0, p.bone, p.bone_name.c_str(), p.frame, p.width, p.height,
-                vector3_text(p.world).c_str(),
-                (number_text(p.pixel.x) + "," + number_text(p.pixel.y)).c_str(),
+                vector3_text(p.world).c_str(), (number_text(p.pixel.x) + "," + number_text(p.pixel.y)).c_str(),
                 vector3_text(p.look_at).c_str(),
                 (number_text(p.look_at_pixel.x) + "," + number_text(p.look_at_pixel.y)).c_str(),
-                p.camera_matrix_sha256.empty() ? "-" : p.camera_matrix_sha256.c_str(),
-                p.ok ? view_text.c_str() : "-", p.ok ? projection_text.c_str() : "-",
-                p.error.empty() ? "-" : p.error.c_str());
+                p.camera_matrix_sha256.empty() ? "-" : p.camera_matrix_sha256.c_str(), p.ok ? view_text.c_str() : "-",
+                p.ok ? projection_text.c_str() : "-", p.error.empty() ? "-" : p.error.c_str());
 }
 
-void print_console_evidence(const mmdm::gui::MainWindow& window, std::size_t index)
-{
-    const mmdm::gui::ConsolePanel* console = window.console();
+void print_console_evidence(const mmdm::gui::MainWindow &window, std::size_t index) {
+    const mmdm::gui::ConsolePanel *console = window.console();
     if (console == nullptr) {
         std::printf("[CONSOLE] window op %d found=0\n", static_cast<int>(index));
         return;
     }
     QString text = console->panel_text();
     text.replace(QString::fromUtf8("\n"), QString::fromUtf8(" | "));
-    std::printf("[CONSOLE] window op %d found=1 visible=%d executions=%lld text=%s\n",
-                static_cast<int>(index), console->visible() ? 1 : 0,
-                console->executions(), qPrintable(text));
+    std::printf("[CONSOLE] window op %d found=1 visible=%d executions=%lld text=%s\n", static_cast<int>(index),
+                console->visible() ? 1 : 0, console->executions(), qPrintable(text));
 }
 
-void print_help_evidence(const mmdm::gui::MainWindow& window, std::size_t index,
-                         const mmdm::gui::AppOutcome& outcome)
-{
-    if (outcome.help_payload.empty()) return;
+void print_help_evidence(const mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome) {
+    if (outcome.help_payload.empty())
+        return;
     const mmdm::gui::MainWindow::HelpDisplayReport report = window.help_display_report();
     const std::string payload = outcome.help_payload;
     const std::string payload_sha256 = mmdm::sha256_of_text(payload);
     const QString panel = window.help_panel_text();
     const std::string panel_text = panel.toStdString();
     const std::string panel_text_sha256 = mmdm::sha256_of_text(panel_text);
-    QStatusBar* bar = window.findChild<QStatusBar*>(QString::fromUtf8("mmdm_statusbar"));
+    QStatusBar *bar = window.findChild<QStatusBar *>(QString::fromUtf8("mmdm_statusbar"));
     const QString held = bar != nullptr ? bar->currentMessage() : QString();
     const std::string statusbar = held.toStdString();
     const std::string folded = mmdm::gui::one_line(payload);
     const bool statusbar_has_payload = !folded.empty() && statusbar.size() >= folded.size() &&
-                                       statusbar.compare(statusbar.size() - folded.size(), folded.size(),
-                                                         folded) == 0;
+                                       statusbar.compare(statusbar.size() - folded.size(), folded.size(), folded) == 0;
     std::size_t lines = 0;
     for (const char ch : payload) {
-        if (ch == '\n') ++lines;
+        if (ch == '\n')
+            ++lines;
     }
     const mmdm::gui::HelpDisplayDecision arm_headless = mmdm::gui::help_display_decision(true, true);
     const mmdm::gui::HelpDisplayDecision arm_hidden = mmdm::gui::help_display_decision(false, false);
@@ -609,21 +570,18 @@ void print_help_evidence(const mmdm::gui::MainWindow& window, std::size_t index,
                 "payload_bytes=%zu payload_lines=%zu payload_sha256=%s panel_text_bytes=%zu "
                 "panel_text_sha256=%s panel_text_matches_payload=%d statusbar_has_payload=%d "
                 "truth_table=headless:%s,hidden:%s,window:%s\n",
-                static_cast<int>(index), outcome.help_kind.c_str(),
-                qPrintable(QGuiApplication::platformName()), report.headless ? 1 : 0,
-                report.interactive ? 1 : 0, report.display.c_str(), report.reason.c_str(),
-                report.display_calls, report.shown, report.panel_found ? 1 : 0,
-                report.panel_visible ? 1 : 0, payload.size(), lines, payload_sha256.c_str(),
-                panel_text.size(), panel_text_sha256.c_str(),
-                panel_text == payload ? 1 : 0, statusbar_has_payload ? 1 : 0,
-                arm_headless.name.c_str(), arm_hidden.name.c_str(), arm_window.name.c_str());
-    std::printf("[HELP-PAYLOAD] window op %d kind=%s begin bytes=%zu lines=%zu sha256=%s\n",
-                static_cast<int>(index), outcome.help_kind.c_str(), payload.size(), lines,
-                payload_sha256.c_str());
+                static_cast<int>(index), outcome.help_kind.c_str(), qPrintable(QGuiApplication::platformName()),
+                report.headless ? 1 : 0, report.interactive ? 1 : 0, report.display.c_str(), report.reason.c_str(),
+                report.display_calls, report.shown, report.panel_found ? 1 : 0, report.panel_visible ? 1 : 0,
+                payload.size(), lines, payload_sha256.c_str(), panel_text.size(), panel_text_sha256.c_str(),
+                panel_text == payload ? 1 : 0, statusbar_has_payload ? 1 : 0, arm_headless.name.c_str(),
+                arm_hidden.name.c_str(), arm_window.name.c_str());
+    std::printf("[HELP-PAYLOAD] window op %d kind=%s begin bytes=%zu lines=%zu sha256=%s\n", static_cast<int>(index),
+                outcome.help_kind.c_str(), payload.size(), lines, payload_sha256.c_str());
     std::fputs(payload.c_str(), stdout);
-    if (payload.empty() || payload.back() != '\n') std::fputc('\n', stdout);
-    std::printf("[HELP-PAYLOAD] window op %d kind=%s end\n", static_cast<int>(index),
-                outcome.help_kind.c_str());
+    if (payload.empty() || payload.back() != '\n')
+        std::fputc('\n', stdout);
+    std::printf("[HELP-PAYLOAD] window op %d kind=%s end\n", static_cast<int>(index), outcome.help_kind.c_str());
 }
 }
 
@@ -688,15 +646,19 @@ struct ProgressInstrument {
     }
     void disarm() { timer.stop(); }
     long long op_ms() const { return clock.elapsed(); }
-    void observe(const mmdm::gui::AppExportProgress& event, const mmdm::gui::MainWindow& window) {
-        if (events.empty()) first_event_ms = clock.elapsed();
+    void observe(const mmdm::gui::AppExportProgress &event, const mmdm::gui::MainWindow &window) {
+        if (events.empty())
+            first_event_ms = clock.elapsed();
         last_event_ms = clock.elapsed();
         events.push_back(event);
         if (event.frame_kind) {
-            if (frames == 0) frame_first = event.done;
+            if (frames == 0)
+                frame_first = event.done;
             else {
-                if (event.done < frame_last) monotone = false;
-                if (event.done != frame_last + 1) per_frame = false;
+                if (event.done < frame_last)
+                    monotone = false;
+                if (event.done != frame_last + 1)
+                    per_frame = false;
             }
             ++frames;
             frame_last = event.done;
@@ -710,7 +672,8 @@ struct ProgressInstrument {
         }
         const mmdm::gui::MainWindow::ExportProgressFeedback feedback = window.export_progress_feedback();
         if (feedback.widget_writes > 0) {
-            if (!widget_seen) widget_low = feedback.widget_value;
+            if (!widget_seen)
+                widget_low = feedback.widget_value;
             widget_seen = true;
             widget_value = feedback.widget_value;
             widget_max = feedback.widget_max;
@@ -719,19 +682,22 @@ struct ProgressInstrument {
             if (event.frame_kind) {
                 const long long ahead = static_cast<long long>(feedback.widget_value) - event.done;
                 const long long behind = event.done - static_cast<long long>(feedback.widget_value);
-                if (ahead > widget_ahead_max) widget_ahead_max = ahead;
-                if (behind > widget_behind_max) widget_behind_max = behind;
-                if (feedback.widget_value < widget_low) widget_low = feedback.widget_value;
-                if (feedback.widget_value > widget_high) widget_high = feedback.widget_value;
+                if (ahead > widget_ahead_max)
+                    widget_ahead_max = ahead;
+                if (behind > widget_behind_max)
+                    widget_behind_max = behind;
+                if (feedback.widget_value < widget_low)
+                    widget_low = feedback.widget_value;
+                if (feedback.widget_value > widget_high)
+                    widget_high = feedback.widget_value;
             }
         }
     }
 };
 
-void print_progress_evidence(const mmdm::gui::MainWindow& window, const mmdm::gui::AppOutcome& outcome,
-                             std::size_t index, long long op_ms, const ProgressInstrument& instrument)
-{
-    const std::vector<long long>& sequence = instrument.sequence;
+void print_progress_evidence(const mmdm::gui::MainWindow &window, const mmdm::gui::AppOutcome &outcome,
+                             std::size_t index, long long op_ms, const ProgressInstrument &instrument) {
+    const std::vector<long long> &sequence = instrument.sequence;
     std::string seq_text;
     const std::size_t n = sequence.size();
     for (std::size_t k = 0; k < n; ++k) {
@@ -740,44 +706,44 @@ void print_progress_evidence(const mmdm::gui::MainWindow& window, const mmdm::gu
             const std::size_t stride = n / 8 == 0 ? 1 : n / 8;
             take = k < 4 || k + 4 >= n || (stride != 0 && k % stride == 0);
         }
-        if (!take) continue;
-        if (!seq_text.empty()) seq_text += ",";
+        if (!take)
+            continue;
+        if (!seq_text.empty())
+            seq_text += ",";
         seq_text += std::to_string(sequence[k]);
     }
-    if (!n) seq_text = "-";
-    if (n > 64) seq_text = seq_text + ",…(" + std::to_string(n) + " lines)";
+    if (!n)
+        seq_text = "-";
+    if (n > 64)
+        seq_text = seq_text + ",…(" + std::to_string(n) + " lines)";
 
     const mmdm::gui::MainWindow::ExportProgressFeedback feedback = window.export_progress_feedback();
     const std::string live_widget_text = feedback.widget_text.toStdString();
-    const mmdm::gui::AppExportProgressReport& report = outcome.export_progress;
-    std::printf("[PROGRESS] window op %d ticks=%lld op_ms=%lld events=%zu frames=%lld frame_first=%lld "
-                "frame_last=%lld frame_total=%lld per_frame=%d monotone=%d stages=%lld stage=%s "
-                "stage_step=%lld/%lld first_event_ms=%lld last_event_ms=%lld seq=%s "
-                "widget_seen=%d widget_visible_during=%d widget_ahead_max=%lld widget_behind_max=%lld "
-                "widget_low=%d widget_high=%d widget_during_value=%d "
-                "widget_during_max=%d widget_during_text='%s' widget_found=%d widget_value=%d "
-                "widget_max=%d widget_visible=%d widget_text='%s' feedback_wired=%d feedback_mode=%s "
-                "feedback_callbacks=%lld feedback_widget_writes=%lld feedback_thrown=%lld "
-                "session_frames=%lld session_first=%lld session_last=%lld session_total=%lld "
-                "session_per_frame=%d session_monotone=%d session_stages=%lld session_stage=%s "
-                "session_pumps=%lld session_callback_errors=%lld session_callback_error='%s'\n",
-                static_cast<int>(index), instrument.ticks, op_ms, instrument.events.size(),
-                instrument.frames, instrument.frame_first, instrument.frame_last, instrument.frame_total,
-                instrument.per_frame ? 1 : 0, instrument.monotone ? 1 : 0, instrument.stages,
-                instrument.stage.empty() ? "-" : instrument.stage.c_str(), instrument.stage_step,
-                instrument.stage_steps, instrument.first_event_ms, instrument.last_event_ms,
-                seq_text.c_str(), instrument.widget_seen ? 1 : 0,
-                instrument.widget_visible_during ? 1 : 0, instrument.widget_ahead_max,
-                instrument.widget_behind_max, instrument.widget_low, instrument.widget_high,
-                instrument.widget_value, instrument.widget_max,
-                instrument.widget_text.c_str(), feedback.widget_found ? 1 : 0, feedback.widget_value,
-                feedback.widget_max, feedback.widget_visible ? 1 : 0, live_widget_text.c_str(),
-                feedback.wired ? 1 : 0, feedback.mode.c_str(), feedback.callbacks,
-                feedback.widget_writes, feedback.thrown, report.frame_events, report.frame_first,
-                report.frame_done, report.frame_total, report.frame_per_frame ? 1 : 0,
-                report.frame_monotone ? 1 : 0, report.stage_events,
-                report.stage.empty() ? "-" : report.stage.c_str(), report.pumps,
-                report.callback_errors, report.callback_error.empty() ? "-" : report.callback_error.c_str());
+    const mmdm::gui::AppExportProgressReport &report = outcome.export_progress;
+    std::printf(
+        "[PROGRESS] window op %d ticks=%lld op_ms=%lld events=%zu frames=%lld frame_first=%lld "
+        "frame_last=%lld frame_total=%lld per_frame=%d monotone=%d stages=%lld stage=%s "
+        "stage_step=%lld/%lld first_event_ms=%lld last_event_ms=%lld seq=%s "
+        "widget_seen=%d widget_visible_during=%d widget_ahead_max=%lld widget_behind_max=%lld "
+        "widget_low=%d widget_high=%d widget_during_value=%d "
+        "widget_during_max=%d widget_during_text='%s' widget_found=%d widget_value=%d "
+        "widget_max=%d widget_visible=%d widget_text='%s' feedback_wired=%d feedback_mode=%s "
+        "feedback_callbacks=%lld feedback_widget_writes=%lld feedback_thrown=%lld "
+        "session_frames=%lld session_first=%lld session_last=%lld session_total=%lld "
+        "session_per_frame=%d session_monotone=%d session_stages=%lld session_stage=%s "
+        "session_pumps=%lld session_callback_errors=%lld session_callback_error='%s'\n",
+        static_cast<int>(index), instrument.ticks, op_ms, instrument.events.size(), instrument.frames,
+        instrument.frame_first, instrument.frame_last, instrument.frame_total, instrument.per_frame ? 1 : 0,
+        instrument.monotone ? 1 : 0, instrument.stages, instrument.stage.empty() ? "-" : instrument.stage.c_str(),
+        instrument.stage_step, instrument.stage_steps, instrument.first_event_ms, instrument.last_event_ms,
+        seq_text.c_str(), instrument.widget_seen ? 1 : 0, instrument.widget_visible_during ? 1 : 0,
+        instrument.widget_ahead_max, instrument.widget_behind_max, instrument.widget_low, instrument.widget_high,
+        instrument.widget_value, instrument.widget_max, instrument.widget_text.c_str(), feedback.widget_found ? 1 : 0,
+        feedback.widget_value, feedback.widget_max, feedback.widget_visible ? 1 : 0, live_widget_text.c_str(),
+        feedback.wired ? 1 : 0, feedback.mode.c_str(), feedback.callbacks, feedback.widget_writes, feedback.thrown,
+        report.frame_events, report.frame_first, report.frame_done, report.frame_total, report.frame_per_frame ? 1 : 0,
+        report.frame_monotone ? 1 : 0, report.stage_events, report.stage.empty() ? "-" : report.stage.c_str(),
+        report.pumps, report.callback_errors, report.callback_error.empty() ? "-" : report.callback_error.c_str());
 }
 
 constexpr int kWindowProbeWaitMillis = 20000;
@@ -786,26 +752,28 @@ constexpr int kWindowProbeWaitMillis = 20000;
 namespace mmdm {
 namespace gui {
 namespace main_detail {
-int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
-{
+int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv) {
     use_offscreen_unless_overridden();
     QApplication app(argc, argv);
 
     mmdm::gui::MainWindow window;
-    if (args.profile_given) window.session().set_profile(args.profile);
+    if (args.profile_given)
+        window.session().set_profile(args.profile);
     const bool headless = probe_is_headless();
     if (!headless) {
-        const char* env_rhi = std::getenv("MMDM_RHI_BACKEND");
+        const char *env_rhi = std::getenv("MMDM_RHI_BACKEND");
         const std::string env_name = env_rhi == nullptr ? std::string() : std::string(env_rhi);
         const mmdm::gui::RhiArgs resolved =
             mmdm::gui::resolve_rhi_request(std::string(), false, env_name, env_rhi != nullptr);
         if (!resolved.ok) {
             std::fprintf(stderr, "%s\n", resolved.error.c_str());
-            std::fprintf(stderr, "[FAIL] window_probe: the backend request of the real-window path is not recognised (rc=2)\n");
+            std::fprintf(stderr,
+                         "[FAIL] window_probe: the backend request of the real-window path is not recognised (rc=2)\n");
             return 2;
         }
         mmdm::gui::RhiRequest rhi_request = resolved.request;
-        if (env_rhi != nullptr) rhi_request.explicit_request = true;
+        if (env_rhi != nullptr)
+            rhi_request.explicit_request = true;
         if (window.viewport() != nullptr) {
             window.viewport()->set_rhi_policy(rhi_request, true);
         }
@@ -816,7 +784,9 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
     const QString report = mmdm::gui::smoke_report(window);
     if (!report.isEmpty()) {
         std::fprintf(stderr, "%s\n", qPrintable(report));
-        std::fprintf(stderr, "[FAIL] gui window probe: the shell smoke test went red first, so the wiring probe means nothing (rc=1)\n");
+        std::fprintf(
+            stderr,
+            "[FAIL] gui window probe: the shell smoke test went red first, so the wiring probe means nothing (rc=1)\n");
         std::fflush(stderr);
         return 1;
     }
@@ -825,12 +795,13 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
                 qPrintable(QGuiApplication::platformName()), window.width(), window.height(),
                 window.viewport() != nullptr ? window.viewport()->width() : 0,
                 window.viewport() != nullptr ? window.viewport()->height() : 0,
-                static_cast<int>(mmdm::gui::key_widgets().size()),
-                static_cast<int>(mmdm::gui::key_widgets().size()),
+                static_cast<int>(mmdm::gui::key_widgets().size()), static_cast<int>(mmdm::gui::key_widgets().size()),
                 qPrintable(mmdm::gui::menu_titles(window)));
 
-    std::printf("[INFO] gui window probe: the session profile selection is '%s' (--profile was given=%d; not given = the default '%s' -"
-                " the window default really advances physics. The physics preview item (View menu) can switch it in the session; the state is in the"
+    std::printf("[INFO] gui window probe: the session profile selection is '%s' (--profile was given=%d; not given = "
+                "the default '%s' -"
+                " the window default really advances physics. The physics preview item (View menu) can switch it in "
+                "the session; the state is in the"
                 " [PHYSICS] line of every op and in the profile= / physics= cells of state=)\n",
                 window.session().profile_choice().c_str(), args.profile_given ? 1 : 0,
                 mmdm::gui::kAppSessionProfileDefault);
@@ -840,10 +811,12 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
 
     const int clicks = language_clicks();
     for (int i = 0; i < clicks; ++i) {
-        QToolButton* cell = window.findChild<QToolButton*>(QString::fromUtf8("mmdm_statusbar_language"));
+        QToolButton *cell = window.findChild<QToolButton *>(QString::fromUtf8("mmdm_statusbar_language"));
         if (cell == nullptr) {
-            std::fprintf(stderr, "[FAIL] $MMDM_UI_LANG_CLICKS=%d: the language button cannot be found on the status bar"
-            " (mmdm_statusbar_language is not in the tree, rc=2)\n", clicks);
+            std::fprintf(stderr,
+                         "[FAIL] $MMDM_UI_LANG_CLICKS=%d: the language button cannot be found on the status bar"
+                         " (mmdm_statusbar_language is not in the tree, rc=2)\n",
+                         clicks);
             std::fflush(stderr);
             return 2;
         }
@@ -859,21 +832,24 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
 
     if (!headless) {
         const bool drew = window.wait_for_viewport_frames(kWindowProbeWaitMillis);
-        const mmdm::gui::Viewport::Report& viewport_report =
+        const mmdm::gui::Viewport::Report &viewport_report =
             window.viewport() != nullptr ? window.viewport()->report() : mmdm::gui::Viewport::Report{};
         if (!drew || !viewport_report.ok) {
             const std::string failure =
                 (viewport_report.attempted || !viewport_report.failure.empty())
                     ? viewport_report.failure
-                    : std::string("[FAIL] gui window probe: initialize() was never called before the timeout - the top-level window of platform ") +
+                    : std::string("[FAIL] gui window probe: initialize() was never called before the timeout - the "
+                                  "top-level window of platform ") +
                           QGuiApplication::platformName().toStdString() +
                           " has no RHI at all. The requested backend is in $MMDM_RHI_BACKEND (default d3d11). " +
                           mmdm::gui::rhi_environment_report();
             std::fprintf(stderr, "%s", failure.c_str());
-            if (!failure.empty() && failure.back() != '\n') std::fprintf(stderr, "\n");
-            std::fprintf(stderr,
-                         "[FAIL] gui window probe: the backend assertion of the real-window path did not hold => the viewport drew NOT ONE PIXEL and"
-                         " there was no upload at all (rc=1): that is the premise of the path that needs a real upload ledger\n");
+            if (!failure.empty() && failure.back() != '\n')
+                std::fprintf(stderr, "\n");
+            std::fprintf(stderr, "[FAIL] gui window probe: the backend assertion of the real-window path did not hold "
+                                 "=> the viewport drew NOT ONE PIXEL and"
+                                 " there was no upload at all (rc=1): that is the premise of the path that needs a "
+                                 "real upload ledger\n");
             std::fflush(stderr);
             return 1;
         }
@@ -881,7 +857,7 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
     }
 
     {
-        QLabel* properties = window.findChild<QLabel*>(QString::fromUtf8("mmdm_properties_state"));
+        QLabel *properties = window.findChild<QLabel *>(QString::fromUtf8("mmdm_properties_state"));
         QString properties_text;
         if (properties != nullptr) {
             properties_text = properties->text();
@@ -898,65 +874,62 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, QString::fromUtf8("window i18n"))));
     bool failed = false;
     if (!actions.ok) {
-        std::fprintf(stderr, "[FAIL] gui window probe: %zu menu actions did not pass (see the ones named above, one by one; rc=1)\n",
-                     actions.missing);
+        std::fprintf(
+            stderr,
+            "[FAIL] gui window probe: %zu menu actions did not pass (see the ones named above, one by one; rc=1)\n",
+            actions.missing);
         failed = true;
     }
 
     ProgressInstrument instrument;
     instrument.timer.setInterval(1);
     QObject::connect(&instrument.timer, &QTimer::timeout, [&instrument]() { ++instrument.ticks; });
-    window.set_export_progress_observer([&instrument, &window](const mmdm::gui::AppExportProgress& event) {
-        instrument.observe(event, window);
-    });
+    window.set_export_progress_observer(
+        [&instrument, &window](const mmdm::gui::AppExportProgress &event) { instrument.observe(event, window); });
 
     std::printf("[INFO] gui window probe: below are the RAW verdicts of every --op"
-    " (the probe only reports facts; the expected values are judged by the tests outside - only one-line-per-trigger"
-    " and a not-implemented item must name its ticket number are verdicts of the probe itself)\n");
+                " (the probe only reports facts; the expected values are judged by the tests outside - only "
+                "one-line-per-trigger"
+                " and a not-implemented item must name its ticket number are verdicts of the probe itself)\n");
     for (std::size_t i = 0; i < args.ops.size(); ++i) {
-        const mmdm::gui::WindowOp& op = args.ops[i];
+        const mmdm::gui::WindowOp &op = args.ops[i];
         const std::size_t account_before = window.session().session_account().size();
         const std::size_t record_before = window.session().front_end_record().size();
         instrument.reset();
         instrument.arm();
-        const mmdm::gui::Viewport::ViewNavigationEvents nav_before =
-            window.viewport() != nullptr ? window.viewport()->view_navigation_events()
-                                         : mmdm::gui::Viewport::ViewNavigationEvents{};
-        const mmdm::gui::AppOutcome& outcome = window.run_window_op(op);
-        const std::string widget_upload_sha256 =
-            outcome.upload_ok && window.viewport() != nullptr
-                ? viewport_scene_digest(window.viewport()->scene())
-                : std::string();
+        const mmdm::gui::Viewport::ViewNavigationEvents nav_before = window.viewport() != nullptr
+                                                                         ? window.viewport()->view_navigation_events()
+                                                                         : mmdm::gui::Viewport::ViewNavigationEvents{};
+        const mmdm::gui::AppOutcome &outcome = window.run_window_op(op);
+        const std::string widget_upload_sha256 = outcome.upload_ok && window.viewport() != nullptr
+                                                     ? viewport_scene_digest(window.viewport()->scene())
+                                                     : std::string();
         instrument.disarm();
         const long long op_ms = instrument.op_ms();
         const std::size_t account_after = window.session().session_account().size();
         const std::size_t record_after = window.session().front_end_record().size();
-        for (const std::string& note : outcome.notes) std::printf("%s\n", note.c_str());
-        std::printf("[STEP] window op %d %s ok=%d status=%s action=%s command=%s account_delta=%lld "
-                    "account_lines=%zu record_delta=%lld record_lines=%zu upload=%s viewport=%s "
-                    "upload_vertices=%zu upload_indices=%zu "
-                    "upload_frame=%d state=%s upload_error=%s message=%s\n",
-                    static_cast<int>(i), op.text.c_str(), outcome.ok ? 1 : 0, outcome.status.c_str(),
-                    outcome.action.c_str(), outcome.command.c_str(),
-                    static_cast<long long>(account_after) - static_cast<long long>(account_before),
-                    account_after,
-                    static_cast<long long>(record_after) - static_cast<long long>(record_before),
-                    record_after,
-                    outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(),
-                    viewport_identity(window).empty() ? "-" : viewport_identity(window).c_str(),
-                    outcome.upload_vertices, outcome.upload_indices, outcome.upload_frame,
-                    window.session().state_text().c_str(),
-                    outcome.upload_error.empty() ? "-" : outcome.upload_error.c_str(),
-                    outcome.message.c_str());
+        for (const std::string &note : outcome.notes)
+            std::printf("%s\n", note.c_str());
+        std::printf(
+            "[STEP] window op %d %s ok=%d status=%s action=%s command=%s account_delta=%lld "
+            "account_lines=%zu record_delta=%lld record_lines=%zu upload=%s viewport=%s "
+            "upload_vertices=%zu upload_indices=%zu "
+            "upload_frame=%d state=%s upload_error=%s message=%s\n",
+            static_cast<int>(i), op.text.c_str(), outcome.ok ? 1 : 0, outcome.status.c_str(), outcome.action.c_str(),
+            outcome.command.c_str(), static_cast<long long>(account_after) - static_cast<long long>(account_before),
+            account_after, static_cast<long long>(record_after) - static_cast<long long>(record_before), record_after,
+            outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(),
+            viewport_identity(window).empty() ? "-" : viewport_identity(window).c_str(), outcome.upload_vertices,
+            outcome.upload_indices, outcome.upload_frame, window.session().state_text().c_str(),
+            outcome.upload_error.empty() ? "-" : outcome.upload_error.c_str(), outcome.message.c_str());
         print_progress_evidence(window, outcome, i, op_ms, instrument);
         {
-            QStatusBar* bar = window.findChild<QStatusBar*>(QString::fromUtf8("mmdm_statusbar"));
+            QStatusBar *bar = window.findChild<QStatusBar *>(QString::fromUtf8("mmdm_statusbar"));
             QString held = bar != nullptr ? bar->currentMessage() : QString();
             held.replace(QString::fromUtf8("\n"), QString::fromUtf8(" / "));
-            std::printf("[STATUS] window op %d path=%s from_queue=%d statusbar=%s\n",
-                        static_cast<int>(i),
-                        outcome.file_path.empty() ? "-" : outcome.file_path.c_str(),
-                        outcome.file_from_queue ? 1 : 0, qPrintable(held));
+            std::printf("[STATUS] window op %d path=%s from_queue=%d statusbar=%s\n", static_cast<int>(i),
+                        outcome.file_path.empty() ? "-" : outcome.file_path.c_str(), outcome.file_from_queue ? 1 : 0,
+                        qPrintable(held));
         }
         print_console_evidence(window, i);
         print_help_evidence(window, i, outcome);
@@ -977,23 +950,21 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
         print_navigation_evidence(window, i, outcome, nav_before);
         print_bone_pixel_evidence(window, i, outcome);
         if (window.viewport() != nullptr &&
-            window.viewport()->view_navigation_events().delivery_failures >
-                nav_before.delivery_failures) {
+            window.viewport()->view_navigation_events().delivery_failures > nav_before.delivery_failures) {
             std::fprintf(stderr, "[FAIL] window op %d %s: %s\n", static_cast<int>(i), op.text.c_str(),
                          window.viewport()->view_navigation_events().last_failure.c_str());
             failed = true;
         }
-        if (!headless && !flushed && window.viewport() != nullptr &&
-            window.viewport()->scene_dirty()) {
-            std::fprintf(stderr,
-                         "[FAIL] window op %d %s: the widget did NOT hand over a new batch of bytes (the scene stayed dirty,"
-                         " uploads stayed at %zu) - that-the-picture-follows is broken at the real upload layer (rc=1)\n",
-                         static_cast<int>(i), op.text.c_str(), window.viewport_ledger().uploads);
+        if (!headless && !flushed && window.viewport() != nullptr && window.viewport()->scene_dirty()) {
+            std::fprintf(
+                stderr,
+                "[FAIL] window op %d %s: the widget did NOT hand over a new batch of bytes (the scene stayed dirty,"
+                " uploads stayed at %zu) - that-the-picture-follows is broken at the real upload layer (rc=1)\n",
+                static_cast<int>(i), op.text.c_str(), window.viewport_ledger().uploads);
             failed = true;
         }
-        const OpCheck check =
-            check_window_op(window, op, account_before, account_after, record_before, record_after,
-                            conclusion_upload_sha256, widget_upload_sha256);
+        const OpCheck check = check_window_op(window, op, account_before, account_after, record_before, record_after,
+                                              conclusion_upload_sha256, widget_upload_sha256);
         if (!check.ok) {
             std::fprintf(stderr, "[FAIL] window op %d %s: %s\n", static_cast<int>(i), op.text.c_str(),
                          check.failure.c_str());
@@ -1001,9 +972,8 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
             continue;
         }
         if (!outcome.ok) {
-            const mmdm::gui::AppAction* spec = op.kind == mmdm::gui::WindowOpKind::Trigger
-                                                   ? mmdm::gui::find_app_action(op.name)
-                                                   : nullptr;
+            const mmdm::gui::AppAction *spec =
+                op.kind == mmdm::gui::WindowOpKind::Trigger ? mmdm::gui::find_app_action(op.name) : nullptr;
             const bool designed_refusal = spec != nullptr && spec->ticket != 0;
             if (!designed_refusal) {
                 std::fprintf(stderr, "[FAIL] window op %d %s: the command named a refusal (rc=1): %s\n",
@@ -1030,16 +1000,21 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
         if (headless) {
             refusal = "--shot needs a REAL WINDOW: this is HEADLESS (platform=" +
                       QGuiApplication::platformName().toStdString() +
-                      ") - the offscreen platform plugin has no RhiBasedRendering capability => the viewport drew not one pixel,"
-                      " so what is captured is an empty shell. For a picture: set QT_QPA_PLATFORM=windows and run the same window_probe again.";
+                      ") - the offscreen platform plugin has no RhiBasedRendering capability => the viewport drew not "
+                      "one pixel,"
+                      " so what is captured is an empty shell. For a picture: set QT_QPA_PLATFORM=windows and run the "
+                      "same window_probe again.";
         } else if (shot_vw <= 0 || shot_vh <= 0) {
             refusal = "--shot: the real widget pixels of the viewport are " + std::to_string(shot_vw) + "x" +
-                      std::to_string(shot_vh) + " (size zero) - the widget has not been laid out yet => this picture means nothing."
-                      " (assembly and picking use the same pair; 0x0 is always a named refusal and a constant is never substituted.)";
+                      std::to_string(shot_vh) +
+                      " (size zero) - the widget has not been laid out yet => this picture means nothing."
+                      " (assembly and picking use the same pair; 0x0 is always a named refusal and a constant is never "
+                      "substituted.)";
         } else if (!window.session().has_session()) {
             refusal = "--shot: there is NO SESSION yet (first File -> New Project / Import PMX . VMD,"
                       " or --op open-model:<pmx> --op open-motion:<vmd>) - "
-                      "the gap registered in item 7 is exactly that there is no picture of a real window WITH a model loaded.";
+                      "the gap registered in item 7 is exactly that there is no picture of a real window WITH a model "
+                      "loaded.";
         }
         if (!refusal.empty()) {
             std::fprintf(stderr, "[FAIL] %s\n", refusal.c_str());
@@ -1050,19 +1025,23 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
             request.path = QString::fromUtf8(args.shot_path.c_str());
             request.width = window.width();
             request.height = window.height();
-            std::printf("[SHOT] --shot %s: the line below is the PRODUCT ITSELF (* not a verdict *: the pixels are not compared,"
-                        " no baseline is stored, it does not enter the tools\\test.bat judgement - it is only for checking that it looks right)\n",
+            std::printf("[SHOT] --shot %s: the line below is the PRODUCT ITSELF (* not a verdict *: the pixels are not "
+                        "compared,"
+                        " no baseline is stored, it does not enter the tools\\test.bat judgement - it is only for "
+                        "checking that it looks right)\n",
                         args.shot_path.c_str());
             const mmdm::gui::ScreenshotOutcome shot = mmdm::gui::capture_screenshot(window, request);
             if (!shot.ok) {
                 std::fprintf(stderr, "%s\n", qPrintable(shot.failure));
-                std::fprintf(stderr, "[FAIL] --shot: no product landed (rc=1; the kind of failure is in the previous line)\n");
+                std::fprintf(stderr,
+                             "[FAIL] --shot: no product landed (rc=1; the kind of failure is in the previous line)\n");
                 std::fflush(stderr);
                 failed = true;
             } else {
                 std::printf("%s\n", qPrintable(shot.line));
                 std::printf("[INFO] --shot is not a verdict (acceptance = smoke_test):"
-                            " this PNG is only for checking that it looks right; the pixels differ from machine to machine anyway -"
+                            " this PNG is only for checking that it looks right; the pixels differ from machine to "
+                            "machine anyway -"
                             " nothing is compared and there is no baseline.\n");
             }
             std::fflush(stdout);
@@ -1074,29 +1053,36 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
         return 1;
     }
     const mmdm::gui::MainWindow::ViewportLedger final_ledger = window.viewport_ledger();
-    std::printf("[OK] gui window probe: actions=%zu ops=%zu account_lines=%zu record_lines=%zu viewport=%dx%d uploads=%zu "
-                "ledger=%s (exactly one line per trigger, in the session's own account when the action really acted and in the front-end record otherwise; the session state, the sha256 of the bytes to upload and the real upload ledger are above)\n",
-                mmdm::gui::app_actions().size(), args.ops.size(),
-                window.session().session_account().size(), window.session().front_end_record().size(),
-                window.viewport() != nullptr ? window.viewport()->width() : 0,
-                window.viewport() != nullptr ? window.viewport()->height() : 0, final_ledger.uploads,
-                headless ? "unavailable(offscreen)" : "real");
+    std::printf(
+        "[OK] gui window probe: actions=%zu ops=%zu account_lines=%zu record_lines=%zu viewport=%dx%d uploads=%zu "
+        "ledger=%s (exactly one line per trigger, in the session's own account when the action really acted and in the "
+        "front-end record otherwise; the session state, the sha256 of the bytes to upload and the real upload ledger "
+        "are above)\n",
+        mmdm::gui::app_actions().size(), args.ops.size(), window.session().session_account().size(),
+        window.session().front_end_record().size(), window.viewport() != nullptr ? window.viewport()->width() : 0,
+        window.viewport() != nullptr ? window.viewport()->height() : 0, final_ledger.uploads,
+        headless ? "unavailable(offscreen)" : "real");
     if (headless) {
-        std::printf("[INFO] gui window probe: headless (offscreen) gets no RHI => the upload ledger is EMPTY (ledger="
-                    " unavailable); what is judged here is the sha256 of the bytes to upload (the same assembly implementation that set_scene()"
-                    " hands over in a real window). To read the real ledger: set QT_QPA_PLATFORM=windows and run the same command again"
-                    " (after every op the probe waits for a REAL upload, then prints a [VIEWPORT] line + the ledger op).\n");
+        std::printf(
+            "[INFO] gui window probe: headless (offscreen) gets no RHI => the upload ledger is EMPTY (ledger="
+            " unavailable); what is judged here is the sha256 of the bytes to upload (the same assembly implementation "
+            "that set_scene()"
+            " hands over in a real window). To read the real ledger: set QT_QPA_PLATFORM=windows and run the same "
+            "command again"
+            " (after every op the probe waits for a REAL upload, then prints a [VIEWPORT] line + the ledger op).\n");
     } else {
-        std::printf("[INFO] gui window probe: real window (platform=%s) - uploads=%zu, first identity %s,"
-                    " last identity %s (identities changed=%s). The ledger comes from Viewport::uploads(): every record is the"
-                    " sha256 computed over that same batch of bytes AT THE MOMENT OF UPLOAD.\n",
-                    qPrintable(QGuiApplication::platformName()), final_ledger.uploads,
-                    final_ledger.first_identity.empty() ? "-" : final_ledger.first_identity.c_str(),
-                    final_ledger.last_identity.empty() ? "-" : final_ledger.last_identity.c_str(),
-                    (!final_ledger.first_identity.empty() &&
-                     final_ledger.first_identity != final_ledger.last_identity)
-                        ? "true"
-                        : "false");
+        std::printf(
+            "[INFO] gui window probe: real window (platform=%s) - uploads=%zu, first identity %s,"
+            " last identity %s (identities changed=%s). The ledger comes from Viewport::uploads(): every record names"
+            " the batch the window handed over (its identity string, the instance count and the bytes that"
+            " batch carried), taken AT THE MOMENT OF UPLOAD. An empty identity is the empty scene the widget"
+            " uploads when it comes up, and that one carries no bytes.\n",
+            qPrintable(QGuiApplication::platformName()), final_ledger.uploads,
+            final_ledger.first_identity.empty() ? "-" : final_ledger.first_identity.c_str(),
+            final_ledger.last_identity.empty() ? "-" : final_ledger.last_identity.c_str(),
+            (!final_ledger.first_identity.empty() && final_ledger.first_identity != final_ledger.last_identity)
+                ? "true"
+                : "false");
     }
     std::fflush(stdout);
     return 0;
