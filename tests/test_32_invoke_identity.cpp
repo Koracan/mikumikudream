@@ -191,8 +191,9 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     //   会话上那一族动作**也是**要交互上下文的入口（它们要一个窗口的会话），而"哪些行有算子面"
     //   读的是算子层那一张声明表本身：这里再抄一份名单就是第二份会漂的名单，而那张表就是这一族
     //   唯一的声明。
+    //   render_frame 的两半都住在 src/render（它不在会话那张表里），所以它在这里点名。
     std::vector<std::string> want_context_rule = {"content_digest", "ik_takeover", "motion_delete_key",
-                                                  "motion_restore_record", "motion_set_key"};
+                                                  "motion_restore_record", "motion_set_key", "render_frame"};
     for (const mmdm::SessionDecl& row : mmdm::session_decls()) {
         if (row.face_note.empty()) want_context_rule.push_back(row.name);
     }

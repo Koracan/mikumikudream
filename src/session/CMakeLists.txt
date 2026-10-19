@@ -37,6 +37,10 @@ target_compile_definitions(mmdm_session PRIVATE MMDM_SESSION_LIBRARY)
 # （session_decls.*）与摘要算子的作用域表（content_digest.*）从算子层搬到**这里**：它们的读者是本库自己
 # 与界面层，而"算子层持有会话"这句话在库图里站不住（算子 API 不认识会话）。会话库因此只链算子 API，
 # 不链任何一个装着算子实现的库 —— 今天也没有那样一个库了：每个实现都在拥有它的模块里。
-target_link_libraries(mmdm_session PUBLIC mmdm_operators mmdm_core mmdm_io mmdm_eval mmdm_physics mmdm_report)
+#   票 03 起还链 mmdm_cpu_render：这一跑用哪个渲染器那一格落下去之前要问"这一版兑现得了吗 / 它此刻
+#   起得来吗"，而这件事的唯一答复是那张渲染器表（cpu_render/renderer_registry.h）。会话问的是**名字**，
+#   不是像素 —— 它一个字节的光栅化代码都不碰，方向也不成环（cpu_render 是叶子，它不认识会话）。
+target_link_libraries(mmdm_session PUBLIC mmdm_operators mmdm_core mmdm_io mmdm_eval mmdm_physics mmdm_report
+  mmdm_cpu_render)
 
 mmdm_register_module(session)

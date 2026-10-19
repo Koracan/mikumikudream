@@ -1,6 +1,7 @@
 #include "gui/shell.h"
 
 #include "gui/i18n.h"
+#include "cpu_render/renderer.h"   // 这一版程序有哪些渲染器（名字的唯一拼法）
 #include "session/phase_ledger.h"   // 常驻那一拍"交给窗口"那一段的计时（唯一那份计时帮手）
 #include "gui/session_executor.h"
 #include "gui/timeline_panel.h"
@@ -286,6 +287,8 @@ MainWindow::MainWindow(QWidget* parent)
     if (has_a_real_window() && rhi_can_arrive()) {
         session_.the_host_starts_the_session_in(kPreviewRealTime);
     }
+    //   窗口这一台缺省 gpu；兑现不了的名字什么都不改，所以那一格留在会话自己的初值（cpu）上。
+    session_.the_host_draws_with(cpu_render::kGpuRendererName);
     setObjectName(QString::fromUtf8("mmdm_main_window"));
     setWindowTitle(i18n::tr("window.title"));
     resize(1280, 800);

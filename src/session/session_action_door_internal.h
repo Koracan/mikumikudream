@@ -65,6 +65,9 @@ struct SessionLibraryDoor {
     static AppOutcome set_preview(AppSession& session, const std::string& name) {
         return session.set_preview(name);
     }
+    static AppOutcome set_render_device(AppSession& session, const std::string& name) {
+        return session.set_render_device(name);
+    }
     static AppOutcome reset_physics(AppSession& session) { return session.reset_physics(); }
     static AppOutcome toggle_physics(AppSession& session) { return session.toggle_physics(); }
     //   看的方式那两条（编辑器相机 / 面板显隐）：它们不改编辑数据，是会话上的动作（声明表里

@@ -14,6 +14,7 @@
 #include "io/json_writer.h"                    // 那份端口文件与窗口那一跑写的是同一个形状
 #include "operators/registry.h"                // exit_code_* / log_line / LogLevel（各只有一份）
 #include "runtime/data_dirs.h"                 // 数据根：那份端口文件住那里（写之前先 ensure_data_dirs）
+#include "cpu_render/renderer.h"               // 这一版程序有哪些渲染器（名字的唯一拼法）
 #include "session/app_session.h"               // HostFacts（缺省那一份 = 没有界面层的宿主）
 
 #include <chrono>
@@ -709,6 +710,9 @@ int run_the_host(const SessionGesture& gesture)
     //   这一台按多大的一块画布装配与拾取：由**宿主自己**交出去（上面那两个常量）。只交一次 —— 它
     //   没有控件，画布不会跟着谁变；窗口那一跑每一刻都可能变，所以那条路每条命令之前交一次。
     host.session().set_viewport_size(kCanvasWidth, kCanvasHeight);
+    //   这一台宿主缺省用哪个渲染器：cpu（它不需要任何图形后端，所以每一版程序里都兑现得了）。
+    //   会话自己的初值就是它 —— 这一句是**这一台宿主说的一次**（窗口那一跑说的是 gpu）。
+    host.session().the_host_draws_with(cpu_render::kCpuRendererName);
     mmdm::ControlPort& port = host.port();
 
     //   这个数据根上至多一台宿主：父进程已经问过一次，真正的收口在下面那一次**独占创建**里

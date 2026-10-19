@@ -4,6 +4,7 @@
 #include "session/app_session.h"
 
 #include "core/file_ops.h"
+#include "cpu_render/renderer_registry.h"   // 这一版有没有那个渲染器 / 它此刻兑现得了吗（唯一答复）
 #include "eval/pose_components.h"   // 那七个分量名 -> 字段按槽位取（唯一那一份声明）
 #include "session/digest_sources.h"    // 摘要算子的宿主视图（三个作用域各自由谁喂字节）
 #include "session/edit_seam.h"          // 点名要来的产物读数（product_evidence：那**一个**编码器）
@@ -284,6 +285,33 @@ AppOutcome AppSession::set_preview(const std::string &name, const std::string &a
                                               " (the cell decides what the next load runs)")) +
                       " | it is NOT an edit: no undo-stack entry, no dirty flag, and the cell does not travel"
                       " with the project (the next load runs this preview; reopening a project returns to the default).";
+    return finish(std::move(outcome));
+}
+
+//   宿主在自己启动时说的那一句（见 app_session.h）：这一台用哪个渲染器。兑现不了的名字什么都不改。
+void AppSession::the_host_draws_with(const std::string &render_device) {
+    if (!cpu_render::RendererRegistry::instance().why_not_available(render_device).empty()) return;
+    render_device_ = render_device;
+}
+
+// 设这一格（与 set_preview 同形：设值，不是取反）。落下去之前先问渲染器表"这一版兑现得了吗"。
+AppOutcome AppSession::set_render_device(const std::string &name, const std::string &action) {
+    AppOutcome outcome = begin("set_render_device", action);
+    const std::string from = render_device_;
+    if (const std::string why = cpu_render::RendererRegistry::instance().why_not_available(name);
+        !why.empty()) {
+        outcome.status = "refused";
+        outcome.message = "set_render_device: choosing '" + name + "' would not be honoured - " + why +
+                          " - nothing was done and the cell is STILL '" + from + "'.";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    render_device_ = name;
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "set_render_device: this session draws its frames with '" + name + "' (was '" + from +
+                      "') - it is NOT an edit (no undo-stack entry, no dirty flag) and the cell does not"
+                      " travel with the project (the next run takes the default of its host again).";
     return finish(std::move(outcome));
 }
 

@@ -5,9 +5,9 @@
 
 namespace mmdm {
 
-//   会话状态那一份（25 格，外加按请求点名才给的那三族读数）的**有类型的来源**。
+//   会话状态那一份（26 格，外加按请求点名才给的那三族读数）的**有类型的来源**。
 //
-//   那 25 格里有**一格**是会话自己那本账的行数（account_lines）：账的内容是会话发生过什么
+//   那 26 格里有**一格**是会话自己那本账的行数（account_lines）：账的内容是会话发生过什么
 //   （真的动了会话的动作各一行），而这一格里只有那个**数** —— 账那一列没有面向脚本的读者。
 //   另一格是**保存点**（dirty）：这份会话的编辑数据比上一次装载 / 上一次存盘时更靠后了没有。
 //   它落在**会话**这一侧，因为它是会话自己的事实（装了什么都不影响它）：装载与存盘成功各记一次
@@ -31,7 +31,7 @@ namespace mmdm {
 //   指针，这件事在构造上就不成立。
 enum class SessionCellWhen {
     Always,                       // 信封那两格：不管有没有会话都在
-    WithTheSession,               // 会话自己那 23 格：**没有会话对象**时整个缺席（不是空串、不是 0）
+    WithTheSession,               // 会话自己那 24 格：**没有会话对象**时整个缺席（不是空串、不是 0）
     WhenEvidenceIsNamed,          // 点名要证据那一条的答案
     WhenAppearanceIsNamed,        // 点名要外观那一条的答案
     WhenDigestIsNamed,            // 点名要摘要那一条的答案
@@ -46,7 +46,7 @@ enum class SessionCell {
     HasModel, HasMotion, ModelPath, MotionPath, ModelName,
     Frame, WorldFrame, StartFrame, EndFrame,
     UndoDepth, UndoCursor, SelectedBone, SelectedBoneName, Bones, AccountLines,
-    FromProject, ProjectPath, Profile, Substeps, StepSeconds, Physics, Preview, Dirty,
+    FromProject, ProjectPath, Profile, Substeps, StepSeconds, Physics, Preview, Dirty, RenderDevice,
     ProductBytes, ProductSha256,
     UploadIdentity, UploadBatchSha256, UploadFrame, UploadVertices, UploadIndices,
     DigestScope, DigestValue, DigestFrame,
@@ -67,7 +67,11 @@ const std::vector<SessionCellDecl>& session_state_cells();
 constexpr const char* kPreviewExport = "export";
 constexpr const char* kPreviewRealTime = "real-time";
 
-//   会话自己那 23 格的值（**现读**出来的一份，不是缓存的一份）。
+//   这一台宿主用哪个渲染器那一格的闭集文本；两个名字的拼法住在 cpu_render/renderer.h。
+//   这一层只借名字：会话不认识像素，它记的是"这一台宿主选了哪一个"。
+std::string render_device_names_text(const std::string& separator);
+
+//   会话自己那 24 格的值（**现读**出来的一份，不是缓存的一份）。
 struct SessionStateCells {
     bool has_model = false;
     bool has_motion = false;
@@ -93,9 +97,10 @@ struct SessionStateCells {
     std::string preview;            // 会话此刻在看哪一份预览
     //   保存点：编辑数据比上一次装载 / 上一次存盘时更靠后了没有（装载之后、存盘成功之后都是 false）。
     bool dirty = false;
+    std::string render_device;      // 这一跑用哪个渲染器（闭集见下面那两个名字）
 };
 
-//   点名要的那三族读数：它们**不是**那 25 格的一部分（状态每一份都一样，这三族只属于点了名的那条
+//   点名要的那三族读数：它们**不是**那 26 格的一部分（状态每一份都一样，这三族只属于点了名的那条
 //   请求）。没点名时对应的那个指针是空的 ⇒ 那几格**缺席**（不是空串、不是上一次装配出来的那几格）。
 struct SessionEvidence {
     long long product_bytes = 0;
@@ -121,7 +126,7 @@ struct SessionState {
     bool has_session = false;
     //   空 = 这个前端**没有会话对象**：这份答案只有信封那两格（今天 WindowSessionAccess 那条
     //   no-session 答案就是它）。它与"会话开着没有"（has_session）是两件事 —— 有会话对象但没
-    //   装载过模型时，那一格里别的 23 格照旧都在。
+    //   装载过模型时，那一格里别的 24 格照旧都在。
     const SessionStateCells* cells = nullptr;
     const SessionEvidence* evidence = nullptr;
     const SessionAppearance* appearance = nullptr;

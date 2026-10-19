@@ -34,6 +34,8 @@ const std::vector<SessionDecl>& session_decls() {
     //   上下文那一格的用法与 keypose 的 "None" 同一个约定：None = 这一格没点名（用会话此刻那一份）。
     static const std::string digest_preview_names = preview_names + ",None";
     static const std::string gesture_names = gui::editor_camera_gesture_names_text(",");
+    //   这一跑用哪个渲染器的闭集：两个名字的拼法住在渲染那一侧（cpu_render/renderer.h），这里只借它。
+    static const std::string render_device_names = render_device_names_text(",");
     static const std::string panel_names = gui::app_panel_names_text(",");
     static const std::vector<SessionDecl> table = {
         //   四条点名读数各一条算子：名字就是这一行的 name —— "点名"就是点这条算子的名字，不给算子
@@ -238,6 +240,17 @@ const std::vector<SessionDecl>& session_decls() {
          "set which preview this session is in: set_preview(name)",
          SessionDeclKind::Action, SessionDeclContext::Session,
          false, "", SessionDeclFaceKind::Interactive, gui::kSetPreviewRow},
+        //   这一跑用哪个渲染器：闭集两个名字，兑现不了的值当场具名拒绝。它改会话自己那一格，
+        //   不是编辑数据（不进撤销栈、不动存盘点、不跟工程文件走）。
+        {"set_render_device",
+         {{"device", "the renderer this session draws its frames with, one of the values cell (cpu or"
+                     " gpu); a name this build of the program does not carry, or cannot bring up right"
+                     " now, is refused by name",
+           render_device_names, "", true, kWayInvoke, ParamType::Text}},
+         "choose the renderer this session draws its frames with: set_render_device(device). It is not"
+         " an edit (no undo-stack entry, no dirty flag) and it does not travel with the project file",
+         SessionDeclKind::Action, SessionDeclContext::Session,
+         false, "", SessionDeclFaceKind::Interactive, gui::kSetRenderDeviceRow},
         //   重置物理：人点菜单与 agent 发命令是同一处实现。它只在实时预览下做事 —— 导出预览下具名
         //   拒绝，所以这里不必再声明一个"什么时候可用"的格子。
         {"reset_physics", {},

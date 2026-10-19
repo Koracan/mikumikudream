@@ -4,6 +4,7 @@
 #include "session/app_session.h"
 
 #include "core/file_ops.h"
+#include "cpu_render/renderer.h"   // 这一跑用哪个渲染器那一格的缺省（两个名字的唯一拼法）
 #include "eval/pose_components.h"   // 那七个分量名 -> 字段按槽位取（唯一那一份声明）
 #include "session/digest_sources.h"    // 摘要算子的宿主视图（三个作用域各自由谁喂字节）
 #include "session/edit_seam.h"          // 点名要来的产物读数（product_evidence：那**一个**编码器）
@@ -489,7 +490,11 @@ AppSession::AppSession(HostFacts host)
       // 画不画得出来。真有窗口的宿主在**自己启动时**显式说一次实时预览（the_host_starts_the_session_in）：
       // "眼前有一个真的、画得出来的窗口 ⇒ 实时预览"这条推理因此只住在界面层那一处，而这一格与
       // 此后每一次开新会话回到的那一份初值是同一个值（the_sessions_default_preview）。
-      preview_(kPreviewExport), default_preview_(kPreviewExport) {
+      preview_(kPreviewExport), render_device_(cpu_render::kCpuRendererName),
+      default_preview_(kPreviewExport) {
+    //   上面那一格（这一跑用哪个渲染器）的缺省同样是**会话自己的初值**：cpu 那一格不需要任何图形后端，
+    //   所以它在每一版程序里都兑现得了（哪一个渲染器进了这一版由链接说，见 RendererRegistry）。
+    //   两个宿主各自显式说一次自己的缺省（命令行 cpu、窗口 gpu）。
     //   这一份会话**没有**一对自己的像素：那一对是**宿主的事实**（谁画、按多大装配），所以它由宿主
     //   交进来 —— 窗口那一跑每条命令之前交真控件的宽高（MainWindow::sync_viewport_size），没有控件的
     //   宿主在自己起会话时交它装配用的那块画布。**没交过就是没交过**：装配 / 拾取 / 装载都具名拒绝
@@ -554,6 +559,8 @@ AppState AppSession::state() const {
     //   装载那一刻那一格决定（TimelineRequest::preview）。所以**没有会话时它照样答得出来** —— 这一步
     //   必须在"没有会话就返回"之前，否则空会话里这一格是空的。
     state.preview = preview_;
+    //   它与"装载过什么"无关，所以在没有会话对象的那次早退之前。
+    state.render_device = render_device_;
     if (session_ == nullptr) return state;
 
     const TimelineRun &meta = session_->meta();

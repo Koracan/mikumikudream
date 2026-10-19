@@ -345,7 +345,7 @@ class TheOldFaceIsGoneTest(unittest.TestCase):
         #   控制台）读的都是同一个数。
         for label, facts in (("script entry", self.readings(self.entry)),
                              ("console", self.readings(self.console))):
-            self.assertEqual(facts["state_keys"], 25,
+            self.assertEqual(facts["state_keys"], 26,
                              "%s: the state operator no longer answers the session state (%r)"
                              % (label, facts["state_keys"]))
             self.assertTrue(facts["appearance"],

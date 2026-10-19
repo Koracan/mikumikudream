@@ -1,5 +1,6 @@
 #include "session/session_state.h"
 
+#include "cpu_render/renderer.h"   // 渲染器那两个名字的拼法（闭集那一份的唯一出处）
 #include "io/json_writer.h"
 
 namespace mmdm {
@@ -57,6 +58,7 @@ std::string cell_value(const SessionCellDecl& decl, const SessionState& state, c
         case SessionCell::Physics:            return flag(cells.physics);
         case SessionCell::Preview:            return json::quote(cells.preview);
         case SessionCell::Dirty:              return flag(cells.dirty);
+        case SessionCell::RenderDevice:       return json::quote(cells.render_device);
         case SessionCell::ProductBytes:       return json::integer(state.evidence->product_bytes);
         case SessionCell::ProductSha256:      return json::quote(state.evidence->product_sha256);
         case SessionCell::UploadIdentity:     return json::quote(state.appearance->identity);
@@ -105,6 +107,7 @@ const std::vector<SessionCellDecl>& session_state_cells()
         {SessionCell::Physics, "physics", SessionCellWhen::WithTheSession},
         {SessionCell::Preview, "preview", SessionCellWhen::WithTheSession},
         {SessionCell::Dirty, "dirty", SessionCellWhen::WithTheSession},
+        {SessionCell::RenderDevice, "render_device", SessionCellWhen::WithTheSession},
         {SessionCell::ProductBytes, "product_bytes", SessionCellWhen::WhenEvidenceIsNamed},
         {SessionCell::ProductSha256, "product_sha256", SessionCellWhen::WhenEvidenceIsNamed},
         {SessionCell::UploadIdentity, "upload_identity", SessionCellWhen::WhenAppearanceIsNamed},
@@ -119,9 +122,14 @@ const std::vector<SessionCellDecl>& session_state_cells()
     return table;
 }
 
+std::string render_device_names_text(const std::string& separator)
+{
+    return std::string(cpu_render::kCpuRendererName) + separator + cpu_render::kGpuRendererName;
+}
+
 std::string session_state_text(const SessionState& state)
 {
-    //   没有会话对象时那 23 格一个都不看：给 cell_value() 一份空的，好让它按同一条路走。
+    //   没有会话对象时那 24 格一个都不看：给 cell_value() 一份空的，好让它按同一条路走。
     static const SessionStateCells kNoSessionObject;
     const SessionStateCells& cells = state.cells != nullptr ? *state.cells : kNoSessionObject;
     std::string out = "{";

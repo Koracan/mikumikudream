@@ -38,6 +38,7 @@ std::string session_state_json(const AppSession& session, const std::string& sur
     cells.step_seconds = state.step_seconds;
     cells.physics = state.physics;
     cells.preview = state.preview;
+    cells.render_device = state.render_device;
     cells.dirty = state.dirty;
     mmdm::SessionState answer;
     answer.surface = surface;

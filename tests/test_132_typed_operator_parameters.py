@@ -106,6 +106,8 @@ SWITCH_PROBE_FILLERS = {
     "eval_probe": {"model": os.path.join(TMP, "no-such-model.pmx")},
     "internal_ik": {"model": os.path.join(TMP, "no-such-model.pmx"), "chain": "hip,knee", "end": "ankle"},
     "physics_probe": {"model": os.path.join(TMP, "no-such-model.pmx")},
+    "render_frame": {"output": os.path.join(TMP, "switch-probe-frame.png"),
+                     "model": os.path.join(TMP, "no-such-model.pmx")},
     "report": {"artifacts": os.path.join(TMP, "no-such-manifest.json")},
     #   时间轴那条读数（票 04 的第一个开关型参数 --no-frame-cache）：它唯一的必填参数是 --output，
     #   闸放行之后**没有 --model 也没有 --project-load** ⇒ 算子自己具名拒绝（没有数据可读），

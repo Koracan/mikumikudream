@@ -123,6 +123,8 @@ struct AppState {
     //   初值是**导出预览**（会话自己的初值），只有一个真的有窗口的宿主会在自己启动时显式把它
     //   说成实时预览（the_host_starts_the_session_in）。
     std::string preview;
+    //   这一跑用哪个渲染器：会话的一格，缺省由宿主说；它不进工程文件。
+    std::string render_device;
     //   保存点：这份会话的**编辑数据**比上一次装载 / 上一次存盘成功时更靠后了没有。
     //   它是**现读**的一格（比较编辑数据的版本号与会话记下的那个存盘点），所以"看过"、"擦了帧"、
     //   "选了骨"都不算改动 —— 只有真的写到编辑数据的那些步算。
@@ -515,11 +517,17 @@ public:
     const std::string& profile_choice() const { return profile_choice_; }
     //   会话此刻跑哪一份预览（**这一格**本身）。端口 / 脚本 / 状态栏 / 菜单读写的都是它。
     const std::string& preview_cell() const { return preview_; }
+    //   这一跑用哪个渲染器那一格（**这一格**本身）：render_frame 没点名 --device 时读它。
+    const std::string& render_device_cell() const { return render_device_; }
     //   宿主在**自己启动时**显式说的那一句：这个会话跑哪一份预览，而且这就是它此后每一次开新会话
     //   （装载 / 新工程 / 开工程）回到的那一份初值。会话自己的初值是**导出预览**（会话里没有"窗口"
     //   这个概念），所以"眼前有一个真的、画得出来的窗口 ⇒ 实时预览"这条结论只住在界面层：那里在
     //   窗口造好之后说这一次。认识的名字之外一律不接受（与 set_preview 同一个闭集）。
     void the_host_starts_the_session_in(const std::string& preview);
+    //   同一族的另一句（也是宿主在**自己启动时**说的）：这一台宿主用哪个渲染器。会话自己的初值是 cpu，
+    //   窗口那一跑说 gpu（只有当这一版真的带得动它、此刻也起得来时那一格才落下去），命令行那一跑说 cpu。
+    //   兑现不了的名字什么都不改 —— 这一格留在原处，而不是落到一格认不出来的值上。
+    void the_host_draws_with(const std::string& render_device);
     //   宿主交给会话的那两格「这个前端是谁」：交互上下文里那一位**不透明的宿主标记**（要真窗口的
     //   算子问它；没有窗口的宿主交 nullptr），与这一台宿主答这一族时自称的名字（surface —— "谁在问"
     //   那一格，拒绝与那份文档都读它）。两台宿主各交一次，会话自己不当第二个来源。
@@ -643,6 +651,9 @@ private:
     //   切这一格：一条**设值**的命令（不是取反）。不认识的名字点名拒绝、什么都不做、不退回缺省。
     //   切换不算一次编辑：不进撤销栈、不改脏、也不跟工程走（重新装载回缺省）。
     AppOutcome set_preview(const std::string& name, const std::string& action = std::string());
+    //   设这一格（不是取反，与 set_preview 同形）：名字在闭集里**且**这一版兑现得了才落下去，
+    //   否则点名拒绝、什么都不做、不退回缺省。兑现不了 = 这一版没有那个渲染器，或它此刻起不来。
+    AppOutcome set_render_device(const std::string& name, const std::string& action = std::string());
     //   重置物理：在当前帧重新播种（丢弃历史）、接着往下走。它**不是**一次编辑（不进撤销栈、不改脏、
     //   动作的字节与摘要一个字节不变）、**不动帧号**，而且**只在实时预览下做事** —— 导出预览下点名拒绝
     //   （那条路上每一次"要世界的读"都是从起始帧重放，没有一份留有历史的世界可重置）。
@@ -732,6 +743,9 @@ private:
     //   会话此刻在看哪一份预览（kPreviewExport / kPreviewRealTime）。装载那一刻由缺省规则或开场
     //   声明定下来；此后只有 set_preview 改它。它**不是**编辑数据：不进撤销栈、不写进工程文件。
     std::string preview_;
+    //   这一跑用哪个渲染器（cpu_render/renderer.h 那两个名字之一）。会话库的缺省是 cpu；窗口那一跑在
+    //   自己启动时把缺省说成 gpu（这一版兑现得了它的时候），命令行那一跑说 cpu。
+    std::string render_device_;
     std::string model_path_;          // 已打开的模型（相对/绝对都原样留着）
     std::string motion_path_;         // 已打开的动作（"" = 没有）
     std::string project_path_;

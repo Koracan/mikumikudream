@@ -7,7 +7,7 @@ namespace cpu_render {
 
 std::vector<Renderer> cpu_renderers() {
     Renderer renderer;
-    renderer.name = "cpu";
+    renderer.name = kCpuRendererName;
     renderer.backend = "cpu-raster";
     renderer.adapter = "the host CPU (this renderer creates no graphics backend and no device)";
     renderer.render = [](const RenderRequest &request) { return raster_the_frame(request); };
@@ -29,6 +29,25 @@ bool RendererRegistry::add(const Renderer &renderer) {
 const Renderer *RendererRegistry::find(const std::string &name) const {
     const auto at = renderers_.find(name);
     return at == renderers_.end() ? nullptr : &at->second;
+}
+
+std::string RendererRegistry::why_not_available(const std::string &name) const {
+    const Renderer *renderer = find(name);
+    if (renderer == nullptr) {
+        std::string known;
+        for (const std::string &one : names()) {
+            if (!known.empty()) known += ", ";
+            known += one;
+        }
+        return "this build of the program has no renderer named '" + name + "' (it draws frames with " +
+               (known.empty() ? std::string("none") : known) +
+               "): which renderers a build carries is decided when it is linked";
+    }
+    if (renderer->why_it_cannot_draw_now) {
+        const std::string reason = renderer->why_it_cannot_draw_now();
+        if (!reason.empty()) return "'" + name + "' cannot draw right now: " + reason;
+    }
+    return {};
 }
 
 std::vector<std::string> RendererRegistry::names() const {

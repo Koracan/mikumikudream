@@ -51,6 +51,7 @@ mmdm::SessionStateCells filled_cells() {
     cells.physics = true;
     cells.preview = "real-time";
     cells.dirty = true;
+    cells.render_device = "cpu";
     return cells;
 }
 

@@ -12,6 +12,11 @@
 namespace mmdm {
 namespace cpu_render {
 
+//   两个渲染器的名字（闭集）：会话那一格、render_frame 的参数表与渲染器表都读这里；
+//   这一版有哪一个由链接说。
+constexpr const char *kCpuRendererName = "cpu";
+constexpr const char *kGpuRendererName = "gpu";
+
 // 借来的指针，调用期间有效。model_matrix 是行主序的十六个 float。
 struct RenderInstanceView {
     const float *vertices = nullptr;
@@ -44,6 +49,8 @@ struct Renderer {
     std::string backend;
     std::string adapter;
     std::function<RenderImage(const RenderRequest &)> render;
+    //   空 = 此刻兑现得了；非空 = 一句具名理由。空函数 = 只由"这一版有没有它"回答（cpu 就是这样）。
+    std::function<std::string()> why_it_cannot_draw_now;
 };
 
 }  // namespace cpu_render

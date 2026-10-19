@@ -424,7 +424,7 @@ class TheCanvasIsTheHostsFactTest(unittest.TestCase):
 
     def test_the_counter_proof_a_session_that_invents_one_is_named(self):
         text = read(SESSION_SOURCE)
-        anchor = "preview_(kPreviewExport), default_preview_(kPreviewExport) {"
+        anchor = "default_preview_(kPreviewExport) {"
         self.assertIn(anchor, text, "the session's constructor cannot be located any more")
         injected = text.replace(anchor, anchor + "\n    set_viewport_size(1280, 800);", 1)
         stage = os.path.join(TMP, "session-canvas", "app_session.cpp")
@@ -478,7 +478,7 @@ class ThePreviewDefaultTest(unittest.TestCase):
 
     def test_the_session_own_default_is_the_export_preview(self):
         text = read(SESSION_SOURCE)
-        self.assertIn("preview_(kPreviewExport), default_preview_(kPreviewExport)", text,
+        self.assertIn("default_preview_(kPreviewExport)", text,
                       "the session's own initial preview is not the export preview any more")
 
     def test_the_window_host_says_it_once_and_explicitly(self):
