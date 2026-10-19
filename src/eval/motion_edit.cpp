@@ -35,7 +35,6 @@ BoneTrack* find_track(Motion& motion, const std::string& name) {
     return nullptr;
 }
 
-// 该轨在 frame 上的键下标（>= 2 条就是歧义：locate_span 会静默取靠后的那条，motion_sampler.cpp:65-111）。
 std::vector<std::size_t> keys_at(const BoneTrack& track, FrameIndex frame) {
     std::vector<std::size_t> out;
     for (std::size_t i = 0; i < track.keyframes.size(); i++) {
@@ -44,7 +43,6 @@ std::vector<std::size_t> keys_at(const BoneTrack& track, FrameIndex frame) {
     return out;
 }
 
-// （右邻优先 → 左邻 → MMD 默认）。为什么右邻优先：eval/motion_sampler.h 的「插值曲线归属」——
 void fill_inserted_curves(BoneKeyframe& key, const BoneTrack& track, FrameIndex frame) {
     set_curves(key, inserted_key_curves(
                         track.keyframes.size(), frame,
@@ -68,11 +66,10 @@ bool same_keyframe(const BoneKeyframe& a, const BoneKeyframe& b) {
 }
 
 struct IkLocalOwner {
-    BoneIndex ik_bone = -1;              // 贡献 ik_rotate 的那条模型自带 IK（-1 = 这一帧没有 IK 贡献）
-    BoneIndex joint = -1;                // 那条 IK 的链节（付与链的尽头）
-    std::vector<BoneIndex> append_path;  // 付与链：骨自己的付与親 → … → 链节（骨自己就是链节时为空）
+    BoneIndex ik_bone = -1;
+    BoneIndex joint = -1;
+    std::vector<BoneIndex> append_path;
 };
-
 
 IkLocalOwner joint_of_enabled_ik(const DeformSkeleton& skeleton, const SampledMotion& sampled, BoneIndex bone) {
     IkLocalOwner out;
@@ -101,13 +98,12 @@ bool has_append_transform(const DeformSkeleton& skeleton, BoneIndex bone) {
 IkLocalOwner ik_local_owner(const DeformSkeleton& skeleton, const SampledMotion& sampled, BoneIndex bone,
                             std::size_t depth) {
     IkLocalOwner own = joint_of_enabled_ik(skeleton, sampled, bone);
-    if (own.ik_bone >= 0) return own;   // 自己就是链节
-    // 付与链的深度以骨数为界（付与链成环是畸变输入；这里只需要回答「有没有」，不需要求值顺序）。
+    if (own.ik_bone >= 0) return own;
     if (depth >= skeleton.bones.size()) return own;
     const BoneAppend& ap = skeleton.bones[static_cast<std::size_t>(bone)].append;
-    if (!ap.orientation) return own;    // 只有**旋转**付与会把 ik_rotate 带进局部旋转
-    if (ap.ratio == 0.0f) return own;   // 率 0 ⇒ 付与量恒为单位（apply_append 的 slerp(单位, source, 0)）
-    if (ap.external) return own;        // 外部親：求值器不算（skeleton_evaluator.cpp:178-182）
+    if (!ap.orientation) return own;
+    if (ap.ratio == 0.0f) return own;
+    if (ap.external) return own;
     if (!has_append_transform(skeleton, bone)) return own;
     const BoneIndex parent = ap.parent;
     IkLocalOwner source = joint_of_enabled_ik(skeleton, sampled, parent);
@@ -141,7 +137,6 @@ std::string ik_append_path_text(const DeformSkeleton& skeleton, const IkLocalOwn
     return text;
 }
 
-// 拒绝文本：**谁**（骨 + 下标 + 帧）、**哪条 IK**（名字 + 它的链节清单）、**为什么键写不下它**、
 std::string ik_solved_refusal_text(const DeformSkeleton& skeleton, const std::string& op, BoneKeyEditKind kind,
                                    const std::string& bone, BoneIndex bone_index, FrameIndex frame,
                                    const IkLocalOwner& owner) {
@@ -214,9 +209,9 @@ IkKeyVerdict judge_ik_solved_key(const DeformSkeleton& skeleton, const SampledMo
                                  const BoneKeyEdit& edit, bool will_insert) {
     IkKeyVerdict verdict;
     const BoneIndex bone = skeleton.find(edit.bone);
-    if (bone < 0) return verdict;   // 未知骨：核心更早就点名拒绝了，这里不重复判
+    if (bone < 0) return verdict;
     const IkLocalOwner owner = ik_local_owner(skeleton, sampled, bone, 0);
-    if (owner.ik_bone < 0) return verdict;   // 这一帧没有模型自带 IK 的贡献 ⇒ 允许
+    if (owner.ik_bone < 0) return verdict;
     if (kind == BoneKeyEditKind::Set && !edit.has_rotation) {
         verdict.note = ik_translation_only_note(skeleton, bone_key_edit_operator_name(kind), edit.bone, bone,
                                                 edit.frame, owner, will_insert);
@@ -228,7 +223,7 @@ IkKeyVerdict judge_ik_solved_key(const DeformSkeleton& skeleton, const SampledMo
     return verdict;
 }
 
-}  // namespace
+}
 
 const char* bone_key_edit_operator_name(BoneKeyEditKind kind) {
     return kind == BoneKeyEditKind::Set ? "motion_set_key" : "motion_delete_key";
@@ -272,7 +267,6 @@ std::string stale_max_frame_warning(const Motion& motion, const Motion& camera_m
         for (const IkKeyframe& key : track.keyframes) note(key.frame);
     }
     for (const CameraKeyframe& key : camera_motion.camera_keyframes) note(key.frame);
-    // 那时真实末帧按 0 算，而 max_frame 也是 0，两者相等 ⇒ **不许**报陈旧。
     if (true_max >= motion.max_frame) return {};
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer),
@@ -342,7 +336,6 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
     sampler.sample(edit.frame, sampled);
     const SampledBoneMotion& sampled_bone = sampled.bones[static_cast<std::size_t>(bone)];
 
-    // 位置：在所有「看数据就能判」的拒绝（未知骨 / 越界帧 / 同帧歧义）之后、任何改动之前 ——
     const IkKeyVerdict verdict = judge_ik_solved_key(model.skeleton, sampled, kind, edit, at.empty());
     if (verdict.refuse) return refuse(verdict.message);
     out.note = verdict.note;
@@ -373,7 +366,7 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
         out.delta.bone.model = edit.model;
         out.delta.bone.bone = edit.bone;
         out.delta.bone.frame = edit.frame;
-        out.delta.bone.track_created = false;   // 删键不建轨
+        out.delta.bone.track_created = false;
         out.delta.bone.had_key = true;
         out.delta.bone.has_key = false;
         out.delta.bone.before = track->keyframes[at[0]];
@@ -405,7 +398,7 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
             out.delta.bone.model = edit.model;
             out.delta.bone.bone = edit.bone;
             out.delta.bone.frame = edit.frame;
-            out.delta.bone.track_created = false;   // 替换不建轨（轨本来就在）
+            out.delta.bone.track_created = false;
             out.delta.bone.had_key = true;
             out.delta.bone.has_key = true;
             out.delta.bone.before = before;
@@ -413,7 +406,6 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
             out.ok = true;
             out.changed = changed;
         } else {
-            // 否则它只会删键、把空轨留在 bone_tracks 里，会话编辑状态摘要就回不来。
             const bool track_created = (track == nullptr);
             if (track == nullptr) {
                 motion.bone_tracks.push_back(BoneTrack{});
@@ -427,7 +419,7 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
                                              : Vec4{sampled_bone.rotate.x, sampled_bone.rotate.y,
                                                     sampled_bone.rotate.z, sampled_bone.rotate.w};
             fill_inserted_curves(key, *track, edit.frame);
-            key.file_record = -1;              // 源文件里没有这条记录（core/scene.h:357）
+            key.file_record = -1;
             out.delta.kind = EditDeltaKind::BoneKey;
             out.delta.bone.model = edit.model;
             out.delta.bone.bone = edit.bone;
@@ -500,8 +492,6 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
                       "you -- nothing was written");
     }
 
-    // 撤销"删掉末帧的键"时 max_frame 已经被上一次 refresh_after_edit() 重算**变小**了，恢复必须能把
-
     if (restore.record_present) {
         out.delta.kind = EditDeltaKind::BoneKey;
         out.delta.bone.model = restore.model;
@@ -518,7 +508,6 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
             out.delta.bone.after = slot;
             out.changed = !same_keyframe(before, slot);
         } else {
-            // ---- 插回：源槽位（file_record >= 0）按 file_record 还回去；否则追加（与 motion_set_key
             if (track == nullptr) {
                 motion.bone_tracks.push_back(BoneTrack{});
                 motion.bone_tracks.back().bone_name = restore.bone;
@@ -527,7 +516,6 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
             }
             std::size_t position = track->keyframes.size();
             if (restore.record.file_record >= 0) {
-                // 装载时轨内就是**文件顺序**（读侧按扁平记录逐个 push_back），所以"第一个 file_record
                 position = 0;
                 while (position < track->keyframes.size()) {
                     const int record = track->keyframes[position].file_record;
@@ -550,7 +538,6 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
                    " file_record=" + std::to_string(restore.record.file_record) +
                    " drop_track_if_empty=" + (restore.drop_track_if_empty ? "true" : "false");
     } else {
-        // ---- 该处**不许有**记录：撤销一次插入 ⇒ 删掉它（该处没有键 = 响亮拒绝，不静默成功）----
         if (at.empty()) {
             return refuse(op + ": bone '" + restore.bone + "' has no key at frame " + std::to_string(restore.frame) +
                           ", but the payload says record_present=false (the session must have had a key there "
@@ -569,7 +556,6 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
         track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(at[0]));
         bool dropped = false;
         if (restore.drop_track_if_empty && track->keyframes.empty()) {
-            // E2 的修法 ：这条轨是当初那次编辑**建出来**的 ⇒ 撤销要把它整个去掉，否则空轨留在
             for (std::size_t i = 0; i < motion.bone_tracks.size(); i++) {
                 if (&motion.bone_tracks[i] == track) {
                     motion.bone_tracks.erase(motion.bone_tracks.begin() + static_cast<std::ptrdiff_t>(i));
@@ -590,4 +576,4 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
     return out;
 }
 
-}  // namespace mmdm
+}

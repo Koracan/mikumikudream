@@ -1,4 +1,3 @@
-//     不改写链的 FK 值」不是一句承诺，而是**这个算子不存在那条路径**。
 #include "eval/ik_cli_text.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/ik_pose.h"
@@ -43,10 +42,10 @@ bool write_text_file(const std::string& path, const std::string& text, std::stri
     return true;
 }
 
-}  // namespace
+}
 
 Operator make_fk_to_ik_operator() {
-    Operator op{"fk_to_ik", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+    Operator op{"fk_to_ik", {kWayExecute, false, false,
                              OperatorVisibility::Visible}};
     op.summary =
         "build an IK constraint graph for a motion's bone chain without changing a single key";
@@ -191,7 +190,6 @@ Operator make_fk_to_ik_operator() {
 
         std::vector<IkBoneTransform> probe_initial;
         if (has_motion) {
-            // 搬家会把下面还要用的 skeleton 引用变成悬垂引用，而探针本来只需要一次求值。
             Scene scene;
             scene.timeline.start = 0;
             scene.timeline.end = 0;
@@ -256,4 +254,4 @@ Operator make_fk_to_ik_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

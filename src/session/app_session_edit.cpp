@@ -1,21 +1,17 @@
-//
-//
-//
 #include "session/app_session.h"
 
 #include "core/file_ops.h"
-#include "eval/pose_components.h"   // 那七个分量名 -> 字段按槽位取（唯一那一份声明）
-#include "session/digest_sources.h"    // 摘要算子的宿主视图（三个作用域各自由谁喂字节）
-#include "session/edit_seam.h"          // 点名要来的产物读数（product_evidence：那**一个**编码器）
-#include "session/file_dialogs.h"      // 对话框那一族的两个类型 + "问人"那一半的签名（实现在界面层）
-#include "session/phase_ledger.h"   // 分相累计：状态与日志那一相，以及会话换上来时的清零
-// 预览模式那一格的缺省：会话自己那一格（初值 = 导出预览，见 AppSession）。
+#include "eval/pose_components.h"
+#include "session/digest_sources.h"
+#include "session/edit_seam.h"
+#include "session/file_dialogs.h"
+#include "session/phase_ledger.h"
 #include "session/preview_modes.h"
-#include "session/session_borrow.h"   // 借哪一份场景由算子自己的声明决定（读的人只拿只读视图）
+#include "session/session_borrow.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
-#include "session/content_digest.h"   // 摘要算子的名字与作用域闭集（声明与实现读同一份）
-#include "session/session_decls.h"    // 会话上那些动作的唯一声明表：会话账与前端记录那条分界读它
+#include "session/content_digest.h"
+#include "session/session_decls.h"
 #include "operators/progress.h"
 #include "operators/registry.h"
 #include "report/digest.h"
@@ -30,8 +26,6 @@
 #include <mutex>
 #include <thread>
 #include <utility>
-
-
 
 #include "session/app_session_internal.h"
 
@@ -49,9 +43,6 @@ AppOutcome AppSession::set_frame(int frame, const std::string &action) {
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    //   挪游标**不动世界**：谁要这一帧的读数谁点名（要画的窗口点名装配、属身面板点名姿态、导出
-    //   那条路自己点名）。所以这一条命令的账里"求值重放"那一相一次都不增长 —— 规格里"端口那条路
-    //   默认什么都不算"说的就是它。越界判据照旧具名拒绝（跳过求值不跳过检查）。
     if (!session_->move_cursor(static_cast<FrameIndex>(frame))) {
         outcome.status = "refused";
         outcome.message = "set_frame(" + std::to_string(frame) + ") was refused:" + session_->last_error();
@@ -90,15 +81,11 @@ std::string AppSession::reevaluate_at_the_live_frame() {
     return note;
 }
 
-//   撤销那条路的收尾：帧缓存与世界已经在 TimelineSession::undo() 里作废过，这里只把那一帧重跑一遍。
 void AppSession::reevaluate_after_edit(AppOutcome *outcome) {
     if (outcome == nullptr) return;
     outcome->message += reevaluate_at_the_live_frame();
 }
 
-//   一次编辑之后的**收尾**（控制端口那条 invoke 路要的就是它）：活范围重算 + 帧缓存与世界作废，
-//   然后站在活范围里的那一帧上重新求值。窗口那几条编辑路各自做这两步（GizmoSession 在 seam 之后
-//   调 timeline 的 refresh_after_edit，再求值那一帧）—— 这一格是同一件事，只是不带命令日志。
 std::string AppSession::refresh_after_edit() {
     if (session_ == nullptr) return std::string();
     session_->refresh_after_edit();
@@ -137,7 +124,6 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
                       std::to_string(step.depth_before) + " -> " + std::to_string(step.depth_after) +
                       ", cursor " + std::to_string(step.cursor_before) + " -> " +
                       std::to_string(step.cursor_after) + " (one step = one gesture)";
-    // 编辑之后帧缓存与世界都作废 ⇒ 同一帧重跑求值，否则上传的是编辑前的字节。
     reevaluate_after_edit(&outcome);
     return finish(std::move(outcome));
 }
@@ -145,7 +131,6 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
 AppOutcome AppSession::undo(const std::string &action) { return undo_or_redo(true, action); }
 AppOutcome AppSession::redo(const std::string &action) { return undo_or_redo(false, action); }
 
-//
 AppOutcome AppSession::select_index(int index, const char *command, const std::string &action,
                                     const std::string &extra) {
     AppOutcome outcome = begin(command, action);
@@ -208,7 +193,6 @@ AppOutcome AppSession::select_model(const std::string &action) {
     return finish(std::move(outcome));
 }
 
-//
 AppOutcome AppSession::pick(float px, float py, const std::string &action) {
     AppOutcome outcome = begin("pick", action);
     if (session_ == nullptr || !gizmo_.has_session()) {
@@ -389,7 +373,6 @@ AppOutcome AppSession::note_refusal(const std::string &command, const std::strin
     return finish(std::move(outcome));
 }
 
-//
 void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
     outcome->edit_attempted = result.edit.attempted;
     outcome->edit_ok = result.edit.ok;
@@ -406,9 +389,6 @@ void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
     outcome->edit_pose_before_sha256 = result.pose_before_sha256;
     outcome->edit_pose_after_sha256 = result.pose_after_sha256;
     outcome->edit_upload_changed = result.upload_changed;
-    //   缝那一笔另外留在会话上（见 AppWriteBack）：真的要走到写回那一步才记，所以世代号一动就是
-    //   "这一次调用刚穿过缝"。菜单上一行的落点搬到算子面之后，那一下的结论由算子面拼（它看不见缝），
-    //   这一笔就是那条路把"谁写了编辑数据"取回去的地方。
     if (outcome->edit_attempted) {
         write_back_.generation += 1;
         write_back_.attempted = outcome->edit_attempted;
@@ -456,9 +436,6 @@ AppPose AppSession::selected_pose() { return read_pose(); }
 
 std::vector<std::pair<std::string, double>> AppPose::components() const {
     std::vector<std::pair<std::string, double>> out;
-    //   名字 -> 字段**按槽位取**：名字只用来问出槽位（唯一那一份表在 eval/pose_components.h），
-    //   前 pose_translation_component_count() 个槽位是平移、其余是四元数分量 —— 于是这里不再抄
-    //   第二份名字清单（"px" 到 "rw" 那串 if/else 就是漂的种子：表里改一个名字它不会跟着动）。
     const int translation_slots = pose_translation_component_count();
     for (std::size_t slot = 0; slot < pose_component_decls().size(); ++slot) {
         const PoseComponentDecl &component = pose_component_decls()[slot];
@@ -477,6 +454,5 @@ std::string AppSession::selected_bone_name() const {
     return gizmo_.has_session() ? gizmo_.selected_bone_name() : std::string();
 }
 
-
-}  // namespace gui
-}  // namespace mmdm
+}
+}

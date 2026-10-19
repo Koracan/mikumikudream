@@ -1,6 +1,3 @@
-//   * 「能不能写」**真的去写一次**（建一个临时文件、删掉）—— 属性位（FILE_ATTRIBUTE_READONLY）
-//     对目录不表示"不能在里面建文件"，看它会把"Program Files 可写"这种话说出口；
-//     再不行退 %TEMP% —— 每一级都写在 notice 里，不许静默换一个地方。
 #include "runtime/data_dirs.h"
 
 #include "core/app_paths.h"
@@ -81,7 +78,7 @@ bool make_directory(const std::string& path, std::string* error) {
     }
     if (CreateDirectoryW(wide.c_str(), nullptr) != 0) return true;
     const DWORD code = GetLastError();
-    if (code == ERROR_ALREADY_EXISTS) return true;   // 竞态：别人先建了，那就是成功
+    if (code == ERROR_ALREADY_EXISTS) return true;
     if (directory_exists(path)) return true;
     *error = "cannot create the directory: " + path + " (Win32 error " + std::to_string(code) + ")";
     return false;
@@ -91,7 +88,7 @@ bool make_directory(const std::string& path, std::string* error) {
 #endif
 }
 
-}  // namespace
+}
 
 const char* const kDataDirEnv = "MMDM_DATA_DIR";
 const char* const kDataModeEnv = "MMDM_DATA_MODE";
@@ -111,8 +108,6 @@ bool executable_dir_is_writable(std::string* why) {
         return false;
     }
 #ifdef _WIN32
-    // 真的写一次。名字里带 pid，避免与同机另一个进程撞上；DELETE_ON_CLOSE 保证不留垃圾
-    // （这条探测会被**每一次** CLI 调用走到，留下一个探针文件就是污染 build/）。
     const std::string probe = join_path(dir, ".mmdm-write-probe-" + std::to_string(GetCurrentProcessId()));
     const std::wstring wide = widen(probe);
     if (wide.empty()) {
@@ -183,7 +178,6 @@ DataDirs resolve_data_dirs() {
     }
     if (forced_mode != kPortableDataMode && forced_mode != kUserDataMode && !forced_mode.empty()
         && explicit_root.empty()) {
-        // 认不出的强制值**不许静默忽略**：它多半是打错了，而"按自动判"会让人的意图悄悄落空。
         dirs.error = std::string("$") + kDataModeEnv + " does not understand this value: " + forced_mode +
                      " (only portable / user are recognized; empty = decide automatically)";
     }
@@ -225,4 +219,4 @@ std::vector<std::string> render_data_dirs(const DataDirs& dirs) {
     return lines;
 }
 
-}  // namespace mmdm
+}

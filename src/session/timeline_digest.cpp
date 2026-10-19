@@ -1,19 +1,18 @@
-//
 #include "session/timeline.h"
 
 #include "core/physics_stepper.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
-#include "session/digest_sources.h"   // 点名要一份编辑数据摘要（经摘要算子：本仓唯一按请求算内容摘要的地方）
-#include "session/phase_ledger.h"   // 分相累计（谁会出现在读数里由那八个相位名说完）
+#include "session/digest_sources.h"
+#include "session/phase_ledger.h"
 #include "io/json_writer.h"
-#include "io/nanoem_support.h"   // io::read_binary_file（读源动作的**原始字节**：自检的判据那一半）
+#include "io/nanoem_support.h"
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
-#include "report/manifest.h"   // profile_source_sha256：会话交给导出的那个摘要只有这一处实现
+#include "report/manifest.h"
 #include "report/digest.h"
 
 #include <algorithm>
@@ -25,7 +24,6 @@
 #include <string>
 #include <vector>
 
-
 #include "session/timeline_internal.h"
 
 namespace mmdm {
@@ -33,7 +31,8 @@ namespace gui {
 
 namespace {
 
-// 摘要按字段逐个喂，绝不喂结构体的原始字节（那会带进填充字节）：整数按大端 8 字节、float 按它的位模式（逐位可比）、字符串/数组带长度前缀。
+// 摘要按字段逐个喂，绝不喂结构体原始字节（会带进填充）：整数大端 8 字节、float 按位模式、字符串/数组带长度前缀。
+
 class Digest {
 public:
     void u64(std::uint64_t value) {
@@ -157,7 +156,6 @@ void digest_vertices(Digest &digest, const std::vector<Vertex> &vertices) {
     }
 }
 
-// 模型动作那一份相机轨与场景那一份共用这一份字段清单（一份实现两处调用），否则两轨的摘要口径会漂。
 void digest_camera_keys(Digest &digest, const std::vector<CameraKeyframe> &keys) {
     digest.size(keys.size());
     for (const CameraKeyframe &key : keys) {
@@ -378,9 +376,8 @@ void digest_model(Digest &digest, const ModelInstance &model) {
     digest_motion(digest, model.motion);
 }
 
-}  // namespace
+}
 
-// 覆盖面变了就要升版本号：两份口径不同的摘要共用一个名字，同一个字符串会被读成同一件事。
 constexpr const char *kSceneEditDigestVersion = "mmdm.edit-digest/2";
 
 std::string scene_edit_digest(const Scene &scene) {
@@ -401,18 +398,15 @@ std::string scene_edit_digest(const Scene &scene) {
     return digest.hex();
 }
 
-
 constexpr const char *kSessionEditDigestVersion = "mmdm.edit-digest.session/1";
-// 没有图时也必须是一个点名的取值：空字节会把「没纳入」读成「纳入了、空的」。
 constexpr const char *kEditGraphAbsent = "graph=absent";
 
 std::string TimelineSession::ik_graph_text() const {
-    // 图文本现写一份，本类不缓存它的副本：缓存 = 第二份真值，哪条路改了图就可能漂。
     return has_ik_graph_ ? ik_constraint_graph_to_text(ik_graph_) : std::string();
 }
 
 std::string TimelineSession::ik_graph_sha256() const {
-    if (!has_ik_graph_) return std::string();   // 空串 = **没有这一格**（不是"摘要为空"）
+    if (!has_ik_graph_) return std::string();
     const std::string text = ik_graph_text();
     Sha256 hash;
     hash.update(reinterpret_cast<const std::uint8_t *>(text.data()), text.size());
@@ -437,7 +431,6 @@ bool TimelineSession::set_ik_graph_text(const std::string &text, std::string *er
     }
     ik_graph_ = std::move(graph);
     has_ik_graph_ = true;
-    // 图那一半换了 ⇒ 摘要里那一格也换了（这一段是这一半唯一的写点，所以这一笔就在这里记）。
     note_edit_data_may_have_changed();
     return true;
 }
@@ -447,22 +440,15 @@ std::string TimelineSession::edit_graph_slot() const {
     return "graph=" + ik_graph_sha256();
 }
 
-//   整份编辑数据摘要的**唯一**一处拼装：喂什么字节、什么顺序就是这一段 —— 一个字节都不许改。
-//   它是摘要算子点名时走的那一条，也是这一份数据被算出来的**唯一**入口（没有"记住的那一份"，
-//   也没有第二个算它的地方）。把它写第二遍（哪怕逐字照抄）就是第二份"值的定义"，两处迟早会漂。
 std::string TimelineSession::edit_digest_now() const {
-    // 每一次真的算都记一笔：走的是整份 Scene（源字节 / 顶点 / 动作键），是这里最贵的一件事。
     PhaseTimer timer(Phase::EditDigest);
     Digest digest;
     digest.text(kSessionEditDigestVersion);
-    digest.text(scene_edit_digest(scene_));   // ① Scene 那一半（含 Scene::camera_keyframes）
-    digest.text(edit_graph_slot());           // ② 图那一格（今天 = graph=absent，点名的）
+    digest.text(scene_edit_digest(scene_));
+    digest.text(edit_graph_slot());
     return digest.hex();
 }
 
-//   帧缓存条目与每条请求那一格的**身份**（不是内容摘要）：帧号 + 起始帧 + 预览态 + 会话序号 +
-//   编辑版本号。它回答"这一份是不是那一份" —— 缓存与失效靠的就是这个答案；"这几个字节是什么"
-//   是另一个问题，那个要有人点名求一份摘要。
 std::string TimelineSession::frame_identity(FrameIndex frame) const {
     return "frame=" + std::to_string(frame) + " start=" + std::to_string(request_.start_frame) +
            " preview=" + meta_.preview + " session=" + std::to_string(session_sequence_) +
@@ -490,9 +476,6 @@ TimelineFrameIdentity TimelineSession::frame_identity_cells(FrameIndex frame) co
 }
 
 TimelineFrameDigests TimelineSession::digest_frame() {
-    // **不带计时器**：这一笔算在哪一相上由调用方说（重放那两条路把它记在重放那一相里 ——
-    // 它是重放必然带来的下一笔，读的人看到的是"跑到这一帧要付多少"；实时预览那一拍把它记在
-    // 常驻推进那一相里，因为那一拍没有重放）。每个调用点只套一层计时器。
     TimelineFrameDigests digests;
     for (std::size_t i = 0; i < scene_.models.size(); i++) evaluator_->skin(scene_, i);
     const std::vector<ModelEvaluation> &results = evaluator_->results();
@@ -530,7 +513,6 @@ TimelineFrameDigests TimelineSession::digest_frame() {
             pose_hash.update(block, sizeof(block));
             const unsigned char driven = pose.physics_driven ? 1u : 0u;
             pose_hash.update(&driven, 1);
-            // 「写回的位置算不算权威」也是通道内容的一部分：模式 2 的骨位置来自父链，不写进摘要就漏了它
             const unsigned char position = pose.physics_position ? 1u : 0u;
             pose_hash.update(&position, 1);
         }
@@ -553,5 +535,5 @@ TimelineFrameDigests TimelineSession::digest_frame() {
     return digests;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

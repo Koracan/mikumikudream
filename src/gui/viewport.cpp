@@ -1,6 +1,6 @@
 #include "gui/viewport.h"
 
-#include "session/phase_ledger.h"   // 常驻那一拍"画出去"那一段的计时（唯一那份计时帮手）
+#include "session/phase_ledger.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QPoint>
@@ -73,7 +73,7 @@ QShader make_hlsl_shader(QShader::Stage stage, const char *source) {
     return shader;
 }
 
-}  // namespace
+}
 
 Viewport::Viewport(QWidget *parent) : QRhiWidget(parent) {
     setApi(QRhiWidget::Api::Direct3D11);
@@ -112,8 +112,6 @@ void Viewport::reset_resources() {
     pipeline_ = nullptr;
 }
 
-//   像素变了就**说一声**：窗口那一层据此把会话那一对像素重交一遍、并按新的一对重新装配。控件自己
-//   不去重新装配（装配是会话的事），它只负责让"手上那一批是拿哪一对像素算出来的"这件事有地方问。
 void Viewport::resizeEvent(QResizeEvent *event) {
     QRhiWidget::resizeEvent(event);
     if (pixels_moved_) pixels_moved_();
@@ -201,9 +199,9 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
     QRhiVertexInputLayout layout;
     layout.setBindings({QRhiVertexInputBinding(cpu_render::kViewportVertexStride)});
     layout.setAttributes({
-        QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float3, 0),                 // position
-        QRhiVertexInputAttribute(0, 1, QRhiVertexInputAttribute::Float3, 3 * sizeof(float)),  // normal
-        QRhiVertexInputAttribute(0, 2, QRhiVertexInputAttribute::Float3, 6 * sizeof(float)),  // material colour
+        QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float3, 0),
+        QRhiVertexInputAttribute(0, 1, QRhiVertexInputAttribute::Float3, 3 * sizeof(float)),
+        QRhiVertexInputAttribute(0, 2, QRhiVertexInputAttribute::Float3, 6 * sizeof(float)),
     });
 
     if (renderTarget() == nullptr) {
@@ -233,9 +231,6 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
     cb->resourceUpdate(batch);
     resources_ready_ = true;
 
-    //   这一批的身份**取装配交进来的那一格**：它就是刚才被交下来的那一批
-    //   （同一份数据、同一次装配）。从前这里把整份几何再哈希一遍，算出来的是同一个值
-    //   —— 那一笔与"这一批是不是刚交过来的那一批"毫无关系。
     UploadRecord record;
     record.identity = scene_.identity;
     record.instances = scene_.instances.size();
@@ -279,7 +274,7 @@ void Viewport::initialize(QRhiCommandBuffer *cb) {
     if (!failure.empty()) {
         failure += "       " + rhi_environment_report();
         report_.failure = failure;
-        return;   // **不建资源、不画一个像素**：不许在别的后端/软件光栅上假装成功
+        return;
     }
 
     if (!build_resources(cb, &failure)) {
@@ -303,11 +298,8 @@ void Viewport::initialize(QRhiCommandBuffer *cb) {
 }
 
 void Viewport::render(QRhiCommandBuffer *cb) {
-    //   常驻那一拍交下来的那一批：它被**画出去**是在这个回合里，不在那一拍自己那一次调用里
-    //   （交下去只是排队重画）。所以"画出去"那一段记在这里，而不是拿一次空的 update() 冒充。
     const bool presenting_the_beat = beat_present_pending_;
     beat_present_pending_ = false;
-    //   什么都没画出去（RHI 没起来 / 资源没建起来）：这一拍那一半没有发生，也就不记它。
     if (!report_.ok || !resources_ready_) return;
 
     std::optional<PhaseTimer> beat_present;
@@ -321,7 +313,7 @@ void Viewport::render(QRhiCommandBuffer *cb) {
         reset_resources();
         resources_ready_ = false;
         if (!build_resources(cb, &failure)) {
-            report_.ok = false;              // 重传失败 = 这一次渲染没成：调用方按已有的口径判红
+            report_.ok = false;
             report_.failure = failure + "\n       " + rhi_environment_report();
             return;
         }
@@ -362,7 +354,7 @@ bool widget_pixel_corrupt() {
     return std::strcmp(text, "off-by-one-pixel") == 0;
 }
 
-}  // namespace
+}
 
 void Viewport::deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pressed) {
     const QPointF local(static_cast<double>(x), static_cast<double>(y));
@@ -413,7 +405,7 @@ Qt::MouseButton qt_button_of(ViewPointerButton button) {
     return Qt::NoButton;
 }
 
-}  // namespace
+}
 
 bool Viewport::deliver_view_navigation(const ViewNavigationEvent &input) {
     view_nav_events_.has_callback = static_cast<bool>(view_navigation_);
@@ -443,7 +435,7 @@ void Viewport::deliver_view_mouse(const ViewNavigationEvent &input) {
     const Qt::KeyboardModifiers modifiers = input.shift ? Qt::ShiftModifier : Qt::NoModifier;
     if (input.phase == ViewPointerPhase::Wheel) {
         QWheelEvent wheel(local, global, QPoint(0, 0), QPoint(0, 120 * input.steps), Qt::NoButton,
-                          modifiers, Qt::NoScrollPhase, /*inverted=*/false);
+                          modifiers, Qt::NoScrollPhase, false);
         deliver_view_event(&wheel);
         return;
     }
@@ -495,7 +487,7 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
         nav_dragging_ = view_gesture_is_navigation(
             view_navigation_gesture(input.button, input.shift, ViewPointerPhase::Press));
         nav_button_ = input.button;
-        nav_shift_ = input.shift;   // 拖拽期间的手势由**按下那一刻**决定（见 mouseMoveEvent 的注）
+        nav_shift_ = input.shift;
         event->accept();
         return;
     }
@@ -503,7 +495,7 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
         QRhiWidget::mousePressEvent(event);
         return;
     }
-    const float offset = widget_pixel_corrupt() ? 1.0f : 0.0f;   // 测试注入（默认 0）
+    const float offset = widget_pixel_corrupt() ? 1.0f : 0.0f;
     gizmo_events_.has_session = true;
     gizmo_events_.width = width();
     gizmo_events_.height = height();
@@ -536,7 +528,7 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
         gizmo_events_.has_session = true;
         gizmo_events_.width = width();
         gizmo_events_.height = height();
-        const float offset = widget_pixel_corrupt() ? 1.0f : 0.0f;   // 测试注入（默认 0）
+        const float offset = widget_pixel_corrupt() ? 1.0f : 0.0f;
         gizmo_events_.move = gizmo_->move(static_cast<float>(position.x()) + offset,
                                           static_cast<float>(position.y()) + offset);
         gizmo_events_.events += 1;
@@ -549,7 +541,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent *event) {
         ViewNavigationEvent input;
         input.phase = ViewPointerPhase::Release;
         input.button = nav_button_;
-        input.shift = nav_shift_;   // 与 press / drag 同一个手势（见 mouseMoveEvent 的注）
+        input.shift = nav_shift_;
         const QPointF nav_position = event->position();
         input.x = static_cast<float>(nav_position.x());
         input.y = static_cast<float>(nav_position.y());
@@ -606,7 +598,7 @@ std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &o
         }
         if (op.kind == GizmoOp::Kind::Pick || op.kind == GizmoOp::Kind::Hit) {
             gizmo_->disarm_drag();
-            gizmo_->disarm_grab();   // 纯拾取/命中：不备手柄
+            gizmo_->disarm_grab();
             if (op.kind == GizmoOp::Kind::Hit) {
                 out.push_back(gizmo_->run_op(op, index));
                 continue;
@@ -679,5 +671,5 @@ std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &o
     return out;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

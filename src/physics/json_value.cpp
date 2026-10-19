@@ -121,7 +121,7 @@ private:
 
     bool parse_object(Value& out, int depth) {
         out.kind = Value::Kind::Object;
-        ++pos_;  // '{'
+        ++pos_;
         skip_space();
         if (peek() == '}') {
             ++pos_;
@@ -153,7 +153,7 @@ private:
 
     bool parse_array(Value& out, int depth) {
         out.kind = Value::Kind::Array;
-        ++pos_;  // '['
+        ++pos_;
         skip_space();
         if (peek() == ']') {
             ++pos_;
@@ -177,7 +177,7 @@ private:
     }
 
     bool parse_string(std::string& out) {
-        ++pos_;  // '"'
+        ++pos_;
         out.clear();
         while (!eof()) {
             const char c = text_[pos_++];
@@ -259,20 +259,18 @@ private:
     }
 };
 
-}  // namespace
+}
 
 bool parse(const std::string& text, Value& out, std::string& error) {
-    // UTF-8 BOM（有些编辑器会加）：允许并跳过。
     std::string body = text;
     if (body.size() >= 3 && static_cast<unsigned char>(body[0]) == 0xEF &&
         static_cast<unsigned char>(body[1]) == 0xBB && static_cast<unsigned char>(body[2]) == 0xBF) {
         body.erase(0, 3);
     }
-    // CRLF 也允许（文件可能被 Windows 编辑器存成 CRLF）。
     Parser parser(body);
     out = Value{};
     return parser.run(out, error);
 }
 
-}  // namespace pjson
-}  // namespace mmdm
+}
+}

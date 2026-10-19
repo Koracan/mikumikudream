@@ -14,13 +14,11 @@
 namespace mmdm {
 namespace {
 
-constexpr int kGrid = 3;          // 合成模式：每个轴 3 个采样点 -> 3x3x3 的盒子，只保留表面 = 26 顶点
-constexpr int kFrames = 5;        // 合成模式的采样数（帧 0..4）
-// 对「所有采样都相同」的物体直接当静态处理（不建 MeshSequenceCache、不设场景帧范围）——
-// 实测 3 个完全相同的采样与 1 个采样在 Blender 里表现一致，所以不写无意义的重复采样。
+constexpr int kGrid = 3;
+constexpr int kFrames = 5;
 constexpr int kStaticFrames = 1;
-constexpr double kFps = 30.0;     // 30fps 整数帧
-constexpr float kSpan[3] = {1.0f, 1.0f, 0.9f};      // 每格的边长（三轴不同 = 被拉伸的盒子）
+constexpr double kFps = 30.0;
+constexpr float kSpan[3] = {1.0f, 1.0f, 0.9f};
 constexpr float kOrigin[3] = {-1.2f, -0.5f, -0.7f};
 
 std::string fmt3(const char* format, double a, double b, double c) {
@@ -29,13 +27,12 @@ std::string fmt3(const char* format, double a, double b, double c) {
     return std::string(buf);
 }
 
-
 std::array<float, 3> corner(int i, int j, int k) {
     float x = kOrigin[0] + kSpan[0] * static_cast<float>(i);
     const float y = kOrigin[1] + kSpan[1] * static_cast<float>(j);
     float z = kOrigin[2] + kSpan[2] * static_cast<float>(k);
-    x += 0.35f * y;              // 剪切：x 依赖 y
-    z += 0.18f * x - 0.11f * y;  // 剪切：z 依赖 x、y（保证 z 方向不可由对称性掩盖）
+    x += 0.35f * y;
+    z += 0.18f * x - 0.11f * y;
     return {x, y, z};
 }
 
@@ -51,7 +48,7 @@ std::array<float, 3> displacement(int f, int v) {
 
 struct MeshData {
     std::vector<std::array<float, 3>> vertices;
-    std::vector<std::array<float, 3>> normals;   // 合成模式为空；真模型模式是 PMX 法线
+    std::vector<std::array<float, 3>> normals;
     std::vector<int> face_vertex_counts;
     std::vector<int> face_indices;
 };
@@ -77,7 +74,6 @@ MeshData build_synthetic_mesh() {
             const int w = side == 0 ? 0 : kGrid - 1;
             for (int a = 0; a + 1 < kGrid; ++a)
                 for (int b = 0; b + 1 < kGrid; ++b) {
-                    // -axis 那一面（side 0）把次序反过来。
                     const int corners[4][2] = {{a, b}, {a + 1, b}, {a + 1, b + 1}, {a, b + 1}};
                     const int reversed[4] = {0, 3, 2, 1};
                     std::vector<int> quad(4);
@@ -103,8 +99,6 @@ MeshData build_synthetic_mesh() {
     return m;
 }
 
-// 依据：src/io/pmx_reader.cpp convert_indices() 把 nanoem 的索引缓冲直接 assign，没有任何重排 ——
-// 所以场景模型里的面顺序就是 PMX 文件里的面顺序。
 bool build_model_mesh(const std::string& path, MeshData& m, std::string& error) {
     ModelInstance model;
     LoadStats stats;
@@ -210,7 +204,6 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
         out << "],\n";
     }
 
-    // Blender 侧期望 = copy_zup_from_yup(abc) = (x, z, y)：这是 Blender 5.2.1 硬编码的导入变换
     out << "  \"frames\": [";
     for (int f = 0; f < spec.frame_count; ++f) {
         out << (f ? ",\n" : "\n");
@@ -231,10 +224,10 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
     return true;
 }
 
-}  // namespace
+}
 
 Operator make_abc_selftest_operator() {
-    Operator op{"abc_selftest", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+    Operator op{"abc_selftest", {kWayExecute, false, false,
                                  OperatorVisibility::Visible}};
     op.summary = "self-check: write a mesh (built-in, or a model's rest pose) to .abc and dump the vertices it should have";
     op.params = {
@@ -250,9 +243,6 @@ Operator make_abc_selftest_operator() {
         std::vector<std::string> log;
         const std::string output = params.at("output");
         const std::string expected_file = params.at("expected-file");
-        //   --flip-winding 是**开关**：值由那个类型读（这里不再自己判真假 —— 那会与闸分成两份）。
-        //   "这一格没点名"（缺席 / 空串 / 保留字 None）走默认那一支 —— 假。读不出来的文本到不了这
-        //   里：闸按同一个类型收或拒（这一条参数的声明就是开关）。
         Switch flip_winding = Switch::Off;
         parse_switch_or_default(params.count("flip-winding") != 0 ? params.at("flip-winding") : std::string(),
                                 Switch::Off, &flip_winding);
@@ -292,7 +282,7 @@ Operator make_abc_selftest_operator() {
             s.vertices.reserve(mesh.vertices.size());
             for (std::size_t v = 0; v < mesh.vertices.size(); ++v) {
                 if (model_mode) {
-                    s.vertices.push_back(mesh.vertices[v]);  // 静置姿态：所有帧相同
+                    s.vertices.push_back(mesh.vertices[v]);
                 } else {
                     const std::array<float, 3> d = displacement(f, static_cast<int>(v));
                     s.vertices.push_back({mesh.vertices[v][0] + d[0], mesh.vertices[v][1] + d[1],
@@ -339,4 +329,4 @@ Operator make_abc_selftest_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

@@ -15,7 +15,7 @@ constexpr float kEpsilon = 1e-12f;
 std::string float_text(float value) { return json::number(value); }
 
 struct Closest {
-    float t = 0.0f;        // 射线参数（>= 0）
+    float t = 0.0f;
     float distance = 0.0f;
 };
 
@@ -33,25 +33,25 @@ Closest closest_ray_segment(const Ray &ray, const Vec3 &a, const Vec3 &b) {
     float t = 0.0f;
     float s = 0.0f;
     if (e1 <= kEpsilon) {
-        s = 0.0f;                                  // 线段退化成一个点
+        s = 0.0f;
         t = -c1;
     } else if (std::fabs(denom) > kEpsilon * a1 * e1) {
         t = (b1 * f1 - c1 * e1) / denom;
         s = (a1 * f1 - b1 * c1) / denom;
     } else {
-        s = 0.0f;                                  // 平行：取线段起点那一侧
+        s = 0.0f;
         t = -c1;
     }
     if (s < 0.0f) {
         s = 0.0f;
-        t = -c1 / a1;                              // 从 a1 t - b1 s + c1 = 0 在 s = 0 处解出
+        t = -c1 / a1;
     } else if (s > 1.0f) {
         s = 1.0f;
-        t = (b1 - c1) / a1;                        // 同一式在 s = 1 处
+        t = (b1 - c1) / a1;
     }
     if (t < 0.0f) {
         t = 0.0f;
-        s = (e1 > kEpsilon) ? (f1 / e1) : 0.0f;    // 从 -b1 t + e1 s - f1 = 0 在 t = 0 处解出
+        s = (e1 > kEpsilon) ? (f1 / e1) : 0.0f;
         if (s < 0.0f) s = 0.0f;
         if (s > 1.0f) s = 1.0f;
     }
@@ -68,7 +68,7 @@ bool parse_bool_env(const char *name, bool *out) {
     if (text == nullptr || *text == '\0') return false;
     if (std::strcmp(text, "1") == 0 || std::strcmp(text, "true") == 0) { *out = true; return true; }
     if (std::strcmp(text, "0") == 0 || std::strcmp(text, "false") == 0) { *out = false; return true; }
-    return false;   // 拼错的注入值不许静默当成"开"
+    return false;
 }
 
 std::string jvec3(const Vec3 &v) {
@@ -79,7 +79,7 @@ bool same_decision(const PickDecision &a, const PickDecision &b) {
     return a.hit == b.hit && a.bone == b.bone && a.source == b.source && a.t == b.t;
 }
 
-}  // namespace
+}
 
 bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width, int height, float px,
                         float py, Ray *out, std::string *error) {
@@ -100,7 +100,7 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
 
     const bool orthographic = (cvp.projection.m[15] != 0.0f);
     const float ndc_x = 2.0f * px / static_cast<float>(width) - 1.0f;
-    const float ndc_y = 1.0f - 2.0f * py / static_cast<float>(height);   // 像素 y 向下
+    const float ndc_y = 1.0f - 2.0f * py / static_cast<float>(height);
 
     Vec3 origin_cam;
     Vec3 direction_cam;
@@ -108,7 +108,7 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
         origin_cam = Vec3{ndc_x / p00, ndc_y / p11, 0.0f};
         direction_cam = Vec3{0.0f, 0.0f, 1.0f};
     } else {
-        origin_cam = Vec3{0.0f, 0.0f, 0.0f};   // 透视：射线从眼出发
+        origin_cam = Vec3{0.0f, 0.0f, 0.0f};
         direction_cam = Vec3{ndc_x / p00, ndc_y / p11, 1.0f};
     }
     out->origin = mat4_transform_point(world, origin_cam);
@@ -153,7 +153,7 @@ bool ray_aabb_hit(const Ray &ray, const Vec3 &mn, const Vec3 &mx, float *t) {
 PickDecision decide_pick_core(const std::vector<PickCandidate> &candidates, int dropped) {
     PickDecision best;
     for (const PickCandidate &candidate : candidates) {
-        if (!candidate.pickable) continue;   // 操作不可 / 不表示的骨永不返回（资产标志说了算）
+        if (!candidate.pickable) continue;
         const float t_bone = (dropped == 2) ? -1.0f : candidate.t_bone;
         const float t_bounds = (dropped == 1 || !candidate.has_bounds) ? -1.0f : candidate.t_bounds;
         if (t_bone < 0.0f && t_bounds < 0.0f) continue;
@@ -314,7 +314,6 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         }
     }
 
-    // 不变量 ：注入之后的判定必须与**正确判定**一致 —— 不一致就当场点名（rc 由调用方判红）。
     if (result.injection.active() && !same_decision(result.decision, correct)) {
         result.violation = "[FAIL] pick: the injection made the verdict deviate from the correct verdict ($MMDM_PICK_IGNORE_BOUNDS / "
                            "$MMDM_PICK_NEAREST_BONE): correct verdict = " +
@@ -337,7 +336,7 @@ std::string pick_candidates_json(const std::vector<PickCandidate> &candidates) {
     std::string out = "[";
     bool first = true;
     for (const PickCandidate &candidate : candidates) {
-        if (!candidate.pickable) continue;   // 判定只用可拾取的骨；候选集就是它们
+        if (!candidate.pickable) continue;
         if (!first) out += ",";
         first = false;
         out += "{\"bone\":" + json::integer(candidate.bone);
@@ -400,5 +399,5 @@ std::string pick_result_json(const PickResult &result) {
     return out;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

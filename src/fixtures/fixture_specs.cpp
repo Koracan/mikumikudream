@@ -23,10 +23,6 @@
 namespace mmdm {
 namespace fixtures {
 
-
-
-//   这份夹具文件的 64 位：走 core 那一份**唯一**的实现（本仓手写的 sha256 只有它一份）。
-//   这个模块够不到 report 那一层的四种切法（它只链 io），所以这里直接喂那几个字节。
 std::string sha256_hex(const std::vector<std::uint8_t>& data) {
     Sha256 hash;
     if (!data.empty()) hash.update(data.data(), data.size());
@@ -57,14 +53,13 @@ std::string truncate_name(const std::string& utf8, std::size_t limit) {
 
 io::VmdFile expected_vmd(const io::VmdFile& spec) {
     io::VmdFile out = spec;
-    out.model_name = truncate_name(out.model_name, 20);  // 模型名字段也是定长 20 字节
+    out.model_name = truncate_name(out.model_name, 20);
     for (io::VmdBoneKey& key : out.bone_keys) key.bone_name = truncate_name(key.bone_name, 15);
     for (io::VmdMorphKey& key : out.morph_keys) key.morph_name = truncate_name(key.morph_name, 15);
     for (io::VmdIkKey& key : out.ik_keys)
         for (io::VmdIkEnable& entry : key.ik_enables) entry.bone_name = truncate_name(entry.bone_name, 15);
     return out;
 }
-
 
 const char* segment_name(VmdSegment segment) {
     switch (segment) {
@@ -162,9 +157,7 @@ std::string vmd_class_problem(VmdKind kind, const io::VmdFile& vmd) {
     return {};
 }
 
-
 std::vector<Fixture> make_fixtures() {
-    // 前 7 条是既有的（顺序**不能动**：make_malformed() 用下标 3 / 6 定位它们的字节）；
     return {make_single_body_drop(),  make_single_joint_pendulum(), make_chain_hang(),
             make_single_leg_ik(),     make_append_chain(),         make_collision_pair(),
             make_pmx21_soft_body(),
@@ -192,5 +185,5 @@ std::vector<Fixture> make_fixtures() {
             make_two_material_faces(), make_two_material_shared_vertex()};
 }
 
-}  // namespace fixtures
-}  // namespace mmdm
+}
+}

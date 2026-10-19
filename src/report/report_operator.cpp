@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-#include <btBulletDynamicsCommon.h>   // BT_BULLET_VERSION：manifest 的 bullet 段来自真正链接进来的 Bullet
+#include <btBulletDynamicsCommon.h>
 
 static_assert(BT_BULLET_VERSION == 276, "MikuMikuDream only supports the vendored Bullet 2.76");
 
@@ -105,7 +105,6 @@ bool parse_artifacts(const std::string& spec, const char* what, std::vector<Mani
     return true;
 }
 
-// 哈希是 --verify 的活；摘要不该悄悄做一遍全量哈希。
 std::vector<std::string> collect_warnings(const std::string& manifest_path, const Manifest& manifest) {
     std::vector<std::string> warnings;
     const auto check = [&](const char* group, const std::vector<ManifestEntry>& entries) {
@@ -149,7 +148,7 @@ std::string operators_text(const std::vector<ManifestOperator>& operators) {
         if (!operators[i].params.empty()) {
             out += "(";
             bool first = true;
-            for (const auto& kv : operators[i].params) {   // std::map：顺序稳定
+            for (const auto& kv : operators[i].params) {
                 if (!first) out += ",";
                 first = false;
                 out += kv.first + "=" + kv.second;
@@ -187,7 +186,6 @@ void push_summary_text(OperatorResult& result, const std::string& manifest_path,
                                       " gravity=(" + number_text(manifest.physics.gravity[0]) + "," +
                                       number_text(manifest.physics.gravity[1]) + "," +
                                       number_text(manifest.physics.gravity[2]) + ")"));
-    // 起始帧不再是例外：世界仍在它上面从该帧的姿态、零速度建起来，但这一帧照常推进 N 个子步。
     if (manifest.physics.has_start_frame) {
         result.log.push_back(log_line(LogLevel::Info,
                                       "physics.start_frame=" + std::to_string(manifest.physics.start_frame) +
@@ -219,7 +217,6 @@ void push_summary_text(OperatorResult& result, const std::string& manifest_path,
     }
 }
 
-// 失败：人读行一律进 stderr；text 模式再进 stdout 的 log，json 模式下 stdout 只留一份 JSON。
 void push_fail(OperatorResult& result, bool json_mode, const std::string& message) {
     std::cerr << log_line(LogLevel::Fail, message) << std::endl;
     if (!json_mode) result.log.push_back(log_line(LogLevel::Fail, message));
@@ -231,10 +228,10 @@ void push_json_failure(OperatorResult& result, const std::string& mode, const st
                          ",\"ok\":false,\"error\":" + json::quote(message) + "}");
 }
 
-}  // namespace
+}
 
 Operator make_report_operator() {
-    Operator op{"report", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+    Operator op{"report", {kWayExecute, false, false,
                            OperatorVisibility::Visible}};
     op.summary = "read, verify, compare or write a manifest.json (the record of what a bake read and wrote)";
     op.params = {
@@ -426,7 +423,6 @@ Operator make_report_operator() {
                 return result;
             }
             if (has("operators")) options.extra_operators = split_csv(get("operators"));
-            //   --stamp 是**开关**：值由那个类型读；"这一格没点名"走默认值（假），与缺席 / 空串同一条规矩。
             Switch stamp_value = Switch::Off;
             if (has("stamp") && !parse_switch_or_default(get("stamp"), Switch::Off, &stamp_value)) {
                 const std::string message = "--stamp expects 1 or 0, got '" + get("stamp") + "'";
@@ -447,7 +443,6 @@ Operator make_report_operator() {
                 result.log.push_back(log_line(LogLevel::Info, line));
             }
 
-            // 不通过说明路径重定位写错了 —— 那就不能对外声称"这份 manifest 可用"。
             std::vector<VerifyIssue> issues;
             std::string verify_error;
             Manifest composed;
@@ -605,7 +600,6 @@ Operator make_report_operator() {
             }
             options.rig_relative = absolute_speed != Switch::On;
 
-            // "会停/穿透不持续"两条物理稳定性判据不参与判定（报告里仍然如实列出，绝不显示成 PASS）。
             if (has("h1-mode")) {
                 const std::string mode = get("h1-mode");
                 if (mode != "stability" && mode != "replay") {
@@ -637,7 +631,6 @@ Operator make_report_operator() {
             const bool require_h2 = require_h2_value == Switch::On;
             const H2Status h2 = load_h2_status(manifest_path, has("h2") ? get("h2") : std::string());
 
-            // NOT_EXECUTED 都要把 rc 打非零（"没执行"最容易被误当成"没问题"，所以它也算失败）。
             const bool h1_pass = h1.verdict == "PASS";
             const bool h2_gate_failed = require_h2 && !(h2.status == "EXECUTED" && h2.verdict == "PASS");
             const bool overall_ok = h1_pass && !h2_gate_failed;
@@ -648,7 +641,6 @@ Operator make_report_operator() {
                                    std::string(overall_ok ? "true" : "false") +
                                    ",\"manifest_path\":" + json::quote(manifest_path) +
                                    ",\"manifest_sha256\":" + json::quote(digest) +
-                                   // 读的人必须能分辨「这次 rc=0 是因为没问题」还是「因为没开 --require-h2」。
                                    ",\"require_h2\":" + std::string(require_h2 ? "true" : "false") +
                                    ",\"exit_code_policy\":" +
                                    json::quote(require_h2 ? "h1 and h2 (--require-h2)"
@@ -713,7 +705,6 @@ Operator make_report_operator() {
 
         const std::string path = get("write-manifest");
         Manifest manifest;
-        // manifest 记录的是"谁产生了这份产物"，两边各写各的名字就会漂。
         manifest.tool.name = kToolName;
         manifest.tool.version = MMDM_VERSION;
         manifest.tool.build_kind = build_kind_text();
@@ -860,4 +851,4 @@ Operator make_report_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

@@ -39,8 +39,8 @@ SessionCamera view_camera_at(const std::vector<CameraKeyframe> &keys, const std:
     if (!editor.active) return session_camera_at(keys, source_label, frame);
     SessionCamera out;
     out.camera = editor_camera_parameters(editor, frame);
-    out.from_track = false;          // 它**不是**从相机轨读来的（这一点必须说出来）
-    out.source = "editor-camera";    // 点名的来源：导航之后赢的那一台
+    out.from_track = false;
+    out.source = "editor-camera";
     return out;
 }
 
@@ -54,5 +54,5 @@ std::string session_camera_matrix_sha256(const CameraParameters &camera, float a
     return sha256_of_floats(block, 32);
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

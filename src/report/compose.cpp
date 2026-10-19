@@ -81,16 +81,11 @@ bool same_manifest_header(const Manifest& a, const Manifest& b, std::string* err
             return fail("physics.gravity", number_text(a.physics.gravity[i]), number_text(b.physics.gravity[i]));
         }
     }
-    // 起始帧是**每一次调用的输入**，所以它也是"这两份是不是同一次运行"的一部分。两边都记了就必须
-    // 一致；只有一边记了不算矛盾 —— 不记 = 没声称（export_abc 的 manifest 就不记它，理由在 manifest.h：
-    // 让不认识的写入方写个 0 才是把"没记过"伪装成"起始帧是 0"）。
     if (a.physics.has_start_frame && b.physics.has_start_frame &&
         a.physics.start_frame != b.physics.start_frame) {
         return fail("physics.start_frame", std::to_string(a.physics.start_frame),
                     std::to_string(b.physics.start_frame));
     }
-    // **完整有效输入集**逐项比较：只在预滚长度上（或只在任何一项上）不同的两份产物不是同一份产物。
-    // 同样只比两边都记过的那一份：没记过的 manifest 没声称过这些值。
     if (a.physics_inputs.recorded && b.physics_inputs.recorded) {
         const ManifestPhysicsInputs& left = a.physics_inputs;
         const ManifestPhysicsInputs& right = b.physics_inputs;
@@ -147,11 +142,11 @@ bool same_manifest_header(const Manifest& a, const Manifest& b, std::string* err
 }
 
 struct MergeState {
-    std::string base_dir;                              // 新 manifest 所在目录 = 相对路径的基准
+    std::string base_dir;
     std::vector<ManifestEntry> inputs;
     std::vector<ManifestEntry> outputs;
-    std::set<std::string> seen;                        // "inputs\0role\0abs"
-    std::vector<std::string> provenance;               // "role path <- source manifest"
+    std::set<std::string> seen;
+    std::vector<std::string> provenance;
 };
 
 bool rebase_entry(const std::string& source_manifest, const ManifestEntry& entry, bool is_input, MergeState* state,
@@ -174,7 +169,7 @@ bool rebase_entry(const std::string& source_manifest, const ManifestEntry& entry
     }
     const std::string absolute = path_absolute(cwd_text(), resolved);
     const std::string key = (is_input ? "in|" : "out|") + entry.role + "|" + absolute;
-    if (state->seen.count(key) != 0) return true;   // 同一份输入被上游重复记录：留下第一条
+    if (state->seen.count(key) != 0) return true;
     state->seen.insert(key);
 
     ManifestEntry out_entry = fresh;
@@ -214,7 +209,7 @@ bool add_extra(const std::string& base_dir, const ManifestEntry& entry, bool is_
     return true;
 }
 
-}  // namespace
+}
 
 bool compose_manifest(const ComposeOptions& options, std::string* err, std::string* info) {
     if (options.sources.empty()) {
@@ -245,8 +240,8 @@ bool compose_manifest(const ComposeOptions& options, std::string* err, std::stri
         }
         source_list.push_back(source);
         if (!have_header) {
-            merged = manifest;                 // tool/bullet/conventions/timeline/physics 以第一份为准
-            merged.inputs.clear();             // 条目在下面统一重定位后重建，不从任何一份原样照抄
+            merged = manifest;
+            merged.inputs.clear();
             merged.outputs.clear();
             merged.operators.clear();
             merged.generated_at_utc.clear();
@@ -290,7 +285,8 @@ bool compose_manifest(const ComposeOptions& options, std::string* err, std::stri
 
     merged.inputs = state.inputs;
     merged.outputs = state.outputs;
-    // 合成的时间戳由调用方决定：这里绝不自己塞墙钟（确定性）。
+        // 合成时间戳由调用方决定：这里绝不自己塞墙钟（确定性）。
+
     merged.generated_at_utc.clear();
 
     std::string write_error;
@@ -311,4 +307,4 @@ bool compose_manifest(const ComposeOptions& options, std::string* err, std::stri
     return true;
 }
 
-}  // namespace mmdm
+}

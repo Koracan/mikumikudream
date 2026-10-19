@@ -34,7 +34,7 @@ io::VmdFile make_basic_motion(const std::string& model_name, const std::string& 
     vmd.model_name = model_name;
     io::VmdBoneKey k0 = bone_key(bone, 0, 0.0f, 0.0f, 0.0f);
     k0.curve[io::kVmdChannelX] = curve(20, 20, 107, 107);
-    k0.curve[io::kVmdChannelY] = curve(64, 8, 95, 96);  // 自定义缓入缓出
+    k0.curve[io::kVmdChannelY] = curve(64, 8, 95, 96);
     k0.curve[io::kVmdChannelZ] = curve(20, 20, 107, 107);
     k0.curve[io::kVmdChannelRotation] = curve(20, 20, 107, 107);
     vmd.bone_keys.push_back(k0);
@@ -65,7 +65,7 @@ io::VmdFile make_translation_motion(const std::string& model_name, const std::st
     io::VmdFile vmd;
     vmd.version = 2;
     vmd.model_name = model_name;
-    io::VmdBoneKey k0 = bone_key(bone, 0, 0.0f, 0.0f, 0.0f);  // 旋转保持单位四元数
+    io::VmdBoneKey k0 = bone_key(bone, 0, 0.0f, 0.0f, 0.0f);
     for (int c = 0; c < 4; ++c) k0.curve[c] = curve(20, 20, 107, 107);
     vmd.bone_keys.push_back(k0);
     io::VmdBoneKey k1 = bone_key(bone, last_frame, x, y, z);
@@ -87,16 +87,12 @@ io::VmdFile make_translation_motion(const std::string& model_name, const std::st
     return vmd;
 }
 
-}  // namespace
-
+}
 
 Fixture make_single_body_drop() {
     Fixture f;
     f.id = "single-body-drop";
     f.serves = "05,06";
-    //   地面骨的静止是**构造**上的：它是 全ての親 的直接子骨且局部原点为 (0,0,0)，动作又只有平移
-    //   （旋转是单位四元数）⇒ ground_bone_world ≡ root_world 是恒等式，不是物理的巧合。H1 的判据是
-    //   **相对根骨**的：任何在世界里静止的刚体，其相对速度恰好等于根骨速度。
     io::PmxFile& m = f.pmx;
     m.model_name = "単体落下";
     m.model_name_en = f.id;
@@ -126,7 +122,7 @@ Fixture make_single_body_drop() {
     io::PmxRigidBody faller;
     faller.name = "落下物";
     faller.name_en = "faller";
-    faller.bone_index = 2;  // 物理骨骼
+    faller.bone_index = 2;
     faller.group = 1;
     faller.mask = 0x0001;
     faller.shape = io::PmxShape::Sphere;
@@ -141,7 +137,7 @@ Fixture make_single_body_drop() {
     m.rigid_bodies.push_back(faller);
     f.known_pollution = kLegacyCameraViolation;
     f.vmd = make_translation_motion(m.model_name, original_bone_name(m, "root"), 30, 0.0f, 0.7f, 0.0f,
-                                   true);  // 历史相机轨（字节冻结）
+                                   true);
     return f;
 }
 
@@ -149,13 +145,10 @@ Fixture make_single_joint_pendulum() {
     Fixture f;
     f.id = "single-joint-pendulum";
     f.serves = "05,06";
-    //   支点 必须是**静态**刚体（模式 0、质量 0、跟骨骼）：两个动态刚体只用 P2P 互相钉住的话，
-    //   整条“摆”会自由落体，摆不起来。P2P 把 棒 的支点钉在 支点 上，摆长 0.424264，
-    //   从 45 度静止释放（解析周期 2*pi*sqrt(I/(m*g*d)) ≈ 12.7 帧）。
     io::PmxFile& m = f.pmx;
     m.model_name = "単関節振り子";
     m.model_name_en = f.id;
-    m.setting.vertex_index_size = 2;  // 故意用 2 字节：覆盖索引宽度
+    m.setting.vertex_index_size = 2;
     m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
     m.bones.push_back(make_bone("支点", "pivot", 0, 0.0f, 1.0f, 0.0f));
     m.bones.push_back(make_bone("棒", "rod", 1, 0.3f, 0.7f, 0.0f));
@@ -188,7 +181,7 @@ Fixture make_single_joint_pendulum() {
     rod.size[1] = 0.2f;
     rod.position[0] = 0.3f;
     rod.position[1] = 0.7f;
-    rod.rotation[2] = -0.7853981f;   // 摆线从支点指向 -45 度：从 45 度静止释放
+    rod.rotation[2] = -0.7853981f;
     rod.mass = 1.0f;
     rod.move_damping = 0.01f;
     rod.rotation_damping = 0.02f;
@@ -200,7 +193,7 @@ Fixture make_single_joint_pendulum() {
     joint.type = io::PmxJointType::Point2Point;
     joint.rigidbody_a = 0;
     joint.rigidbody_b = 1;
-    joint.position[1] = 1.0f;   // 关节在支点骨上（修前写在 (0.3, 1.0, 0)，离支点 0.3）
+    joint.position[1] = 1.0f;
     m.joints.push_back(joint);
     f.known_pollution = kLegacyCameraViolation;
     f.vmd = make_basic_motion(m.model_name, original_bone_name(m, "pivot"), 40, true);
@@ -211,12 +204,10 @@ Fixture make_chain_hang() {
     Fixture f;
     f.id = "chain-hang";
     f.serves = "05,06";
-    //   4 个 6DOF 弹簧的**平移**刚度必须给在受载（竖直）方向上：给在 X 轴上而载荷在竖直方向，
-    //   竖直方向就只剩平移限位硬撑，是物理上不可静态支撑的参数组合（粘滑极限环，240 帧也不静止）。
     io::PmxFile& m = f.pmx;
     m.model_name = "鎖";
     m.model_name_en = f.id;
-    m.setting.bone_index_size = 2;  // 故意用 2 字节
+    m.setting.bone_index_size = 2;
     m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
     m.bones.push_back(make_bone("アンカー", "anchor", 0, 0.0f, 2.0f, 0.0f));
     for (int i = 0; i < 5; ++i) {
@@ -252,7 +243,7 @@ Fixture make_chain_hang() {
         link.size[0] = 0.03f;
         link.size[1] = 0.15f;
         link.position[1] = 1.85f - 0.3f * float(i);
-        link.mass = 0.1f;   // 与合成的 chain-clean 同量级：弹簧要能静态撑住这个载荷
+        link.mass = 0.1f;
         link.move_damping = 0.05f;
         link.rotation_damping = 0.05f;
         link.friction = 0.2f;
@@ -281,7 +272,7 @@ Fixture make_chain_hang() {
             spring.rotation_limit_max[axis] = 0.3f;
         }
         spring.spring_translation[0] = 0.0f;
-        spring.spring_translation[1] = 20000.0f;   // 与合成的 chain-clean 同量级（静态可支撑）
+        spring.spring_translation[1] = 20000.0f;
         spring.spring_translation[2] = 0.0f;
         spring.spring_rotation[0] = 100.0f;
         spring.spring_rotation[1] = 100.0f;
@@ -289,7 +280,7 @@ Fixture make_chain_hang() {
         m.joints.push_back(spring);
     }
     f.known_pollution = kLegacyCameraViolation;
-    f.vmd = make_basic_motion(m.model_name, original_bone_name(m, "anchor"), 60, true);  // 历史相机轨
+    f.vmd = make_basic_motion(m.model_name, original_bone_name(m, "anchor"), 60, true);
     return f;
 }
 
@@ -306,15 +297,15 @@ Fixture make_single_leg_ik() {
     m.bones.push_back(make_bone("左ひざ", "knee", 1, 0.5f, 0.42f, 0.0f));
     m.bones.push_back(make_bone("左足首", "ankle", 2, 0.5f, 0.08f, 0.0f));
     m.bones.push_back(make_bone("左つま先", "toe", 3, 0.5f, 0.02f, 0.15f));
-    io::PmxBone ik = make_bone("左足ＩＫ", "leg_ik", 0, 0.5f, 0.75f, 0.0f);  // IK 骨与髋同位置
+    io::PmxBone ik = make_bone("左足ＩＫ", "leg_ik", 0, 0.5f, 0.75f, 0.0f);
     ik.flags |= io::pmx_bone_flag::kIk;
-    ik.ik_target_bone_index = 3;  // 目标 = 左足首
+    ik.ik_target_bone_index = 3;
     ik.ik_loop = 40;
-    ik.ik_angle_limit = 2.0f;  // 弧度
+    ik.ik_angle_limit = 2.0f;
     io::PmxIkLink knee_link;
     knee_link.bone_index = 2;
     knee_link.angle_limit = true;
-    knee_link.limit_min[0] = -3.1415927f;  // 规范：先最小
+    knee_link.limit_min[0] = -3.1415927f;
     knee_link.limit_min[1] = 0.0f;
     knee_link.limit_min[2] = 0.0f;
     knee_link.limit_max[0] = -0.0087f;
@@ -332,25 +323,23 @@ Fixture make_single_leg_ik() {
     add_test_vertex_morph(m);
     add_root_frame(m, true);
     f.measures = VmdSegment::kIk;
-    //   本份的 IK 段在相机段**之后** ⇒ 真实 MMD 读不到它；要判 IK 轨是否有效请用
-    //   ik-toggle-*-nocam.vmd（与它除相机段外逐字节相同）。
     f.known_pollution = legacy_camera_violation_with_ik();
-    io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "leg_ik"), 30, true);  // 历史相机轨
+    io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "leg_ik"), 30, true);
     vmd.bone_keys[1].position[0] = 0.1f;
     vmd.bone_keys[1].position[1] = -0.3f;
     vmd.bone_keys[1].position[2] = 0.25f;
     std::vector<io::VmdIkKey> ik_keys;
     io::VmdIkKey off_at_zero = vmd.ik_keys[0];
     off_at_zero.frame = 0;
-    off_at_zero.ik_enables[0].enabled = false;  // 帧 0：IK 关
+    off_at_zero.ik_enables[0].enabled = false;
     ik_keys.push_back(off_at_zero);
     io::VmdIkKey on_mid = off_at_zero;
     on_mid.frame = 15;
-    on_mid.ik_enables[0].enabled = true;        // 帧 15：IK 开
+    on_mid.ik_enables[0].enabled = true;
     ik_keys.push_back(on_mid);
     io::VmdIkKey off_at_end = vmd.ik_keys[1];
     off_at_end.frame = 30;
-    off_at_end.ik_enables[0].enabled = false;   // 帧 30：IK 关
+    off_at_end.ik_enables[0].enabled = false;
     ik_keys.push_back(off_at_end);
     vmd.ik_keys = ik_keys;
     f.vmd = vmd;
@@ -368,26 +357,23 @@ Fixture make_append_chain() {
     m.bones.push_back(make_bone("親", "parent", 0, 0.0f, 0.5f, 0.0f));
     io::PmxBone rotate_child = make_bone("回転付与子", "rotate_child", 1, 0.0f, 1.0f, 0.0f);
     rotate_child.flags |= io::pmx_bone_flag::kAppendRotate;
-    rotate_child.append_parent_index = 1;  // 付与親
-    rotate_child.append_weight = 0.6f;     // 付与率 != 1
+    rotate_child.append_parent_index = 1;
+    rotate_child.append_weight = 0.6f;
     m.bones.push_back(rotate_child);
     io::PmxBone move_child = make_bone("移動付与子", "move_child", 2, 0.0f, 1.5f, 0.0f);
     move_child.flags |= io::pmx_bone_flag::kAppendMove | io::pmx_bone_flag::kAppendRotate;
     move_child.append_parent_index = 2;
     move_child.append_weight = 0.35f;
     m.bones.push_back(move_child);
-    //   20 字节 CP932（4 + 6 + 4 + 6），超过 VMD 骨名字段的 15 字节上限 ⇒ VMD 里只可能出现它的前
-    //   若干字节（按字符边界截断，放不下的双字节字符整个丢掉），于是这根骨**无法被任何 VMD 引用**
-    //   （VMD 表达能力的真实限制，不是缺陷）。付与链的动作由 親 的原名承载。
     const std::string long_name = "abcd日本語ですテスト";
     m.bones.push_back(make_bone(long_name, "long_name", 3, 0.0f, 2.0f, 0.0f));
-    make_tube(m, 1, 4, 0.2f);  // 第 1..4 根骨骼可用（0 是 root）
+    make_tube(m, 1, 4, 0.2f);
     m.textures.push_back("tex/fixture.png");
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
     f.known_pollution = kLegacyCameraViolation;
-    io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "parent"), 20, true);  // 历史相机轨
+    io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "parent"), 20, true);
     io::VmdBoneKey long_key = bone_key(long_name, 10, 0.0f, 0.2f, 0.0f);
     long_key.curve[io::kVmdChannelY] = curve(50, 30, 90, 70);
     vmd.bone_keys.push_back(long_key);
@@ -399,15 +385,12 @@ Fixture make_collision_pair() {
     Fixture f;
     f.id = "collision-pair";
     f.serves = "05,06";
-    //   两个实例的方块在**出厂位置**就重叠（中心距 0.20、半宽 0.15）⇒ 装进同一个物理世界就立刻撞上。
-    //   锥形关节帧也落在 B 自己的方块中心上：关节缺 position 时它的世界位置是 (0,0,0)，
-    //   方块会绕着模型原点摆下去。
     for (int which = 0; which < 2; ++which) {
         io::PmxFile& m = which == 0 ? f.pmx : f.pmx_second;
         const std::string suffix = which == 0 ? "a" : "b";
         m.model_name = which == 0 ? "衝突対A" : "衝突対B";
         m.model_name_en = f.id + "." + suffix;
-        m.setting.vertex_index_size = which == 0 ? 4 : 1;  // a 故意用 4 字节索引
+        m.setting.vertex_index_size = which == 0 ? 4 : 1;
         m.setting.rigidbody_index_size = which == 0 ? 2 : 1;
         m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
         m.bones.push_back(make_bone("アンカー", "anchor", 0, 0.0f, 1.0f, 0.0f));
@@ -437,7 +420,7 @@ Fixture make_collision_pair() {
         block.name = "ブロック";
         block.bone_index = 2;
         block.group = 1;
-        block.mask = 0xffff;  // 两份模型都取 0xffff：能互相撞
+        block.mask = 0xffff;
         block.shape = io::PmxShape::Box;
         block.size[0] = 0.15f;
         block.size[1] = 0.15f;
@@ -482,7 +465,7 @@ Fixture make_collision_pair() {
     }
     f.has_second_pmx = true;
     f.known_pollution = kLegacyCameraViolation;
-    f.vmd = make_basic_motion(f.pmx.model_name, original_bone_name(f.pmx, "root"), 30, true);  // 历史相机轨
+    f.vmd = make_basic_motion(f.pmx.model_name, original_bone_name(f.pmx, "root"), 30, true);
     io::VmdMorphKey morph_key;
     morph_key.morph_name = "にっこり";
     morph_key.frame = 15;
@@ -499,7 +482,7 @@ Fixture make_pmx21_soft_body() {
     m.version = 2.1f;
     m.model_name = "軟体21";
     m.model_name_en = f.id;
-    m.setting.encoding = io::PmxEncoding::Utf8;  // 覆盖 UTF-8 编码分支
+    m.setting.encoding = io::PmxEncoding::Utf8;
     m.setting.additional_uv = 2;
     m.setting.vertex_index_size = 2;
     m.setting.bone_index_size = 2;
@@ -524,7 +507,7 @@ Fixture make_pmx21_soft_body() {
     flip.name = "フリップ";
     flip.category = io::PmxMorphCategory::Other;
     flip.type = io::PmxMorphType::Flip;
-    flip.flip_offsets.push_back(io::PmxMorphFlipOffset{0, 0.5f});  // 2.1 的 Flip
+    flip.flip_offsets.push_back(io::PmxMorphFlipOffset{0, 0.5f});
     m.morphs.push_back(flip);
     io::PmxMorph impulse;
     impulse.name = "インパルス";
@@ -536,9 +519,9 @@ Fixture make_pmx21_soft_body() {
     offset.velocity[0] = 1.0f;
     offset.velocity[1] = 2.0f;
     offset.torque[1] = 0.5f;
-    impulse.impulse_offsets.push_back(offset);  // 2.1 的 Impulse
+    impulse.impulse_offsets.push_back(offset);
     m.morphs.push_back(impulse);
-    add_root_frame(m, true);  // Root + 表情（2 个元素 == 2 个形态）
+    add_root_frame(m, true);
     io::PmxSoftBody soft;
     soft.name = "軟体";
     soft.name_en = "soft";
@@ -584,7 +567,7 @@ Fixture make_pmx21_soft_body() {
     soft.pinned_vertices.push_back(1);
     m.soft_bodies.push_back(soft);
     f.known_pollution = kLegacyCameraViolation;
-    io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "cloth"), 30, true);  // 历史相机轨
+    io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "cloth"), 30, true);
     io::VmdMorphKey morph_key;
     morph_key.morph_name = "フリップ";
     morph_key.frame = 10;
@@ -594,5 +577,5 @@ Fixture make_pmx21_soft_body() {
     return f;
 }
 
-}  // namespace fixtures
-}  // namespace mmdm
+}
+}

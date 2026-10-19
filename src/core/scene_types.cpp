@@ -77,4 +77,4 @@ const char* rigid_body_shape_name(RigidBodyShape shape) {
     }
 }
 
-}  // namespace mmdm
+}

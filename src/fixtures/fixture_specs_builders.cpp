@@ -125,9 +125,6 @@ io::PmxMorphVertexOffset vtx_offset(std::int32_t index, float x, float y, float 
 
 constexpr float kFixtureMorphOffset = 0.05f;
 
-//   每份样机都必须有 >= 1 个顶点形态 + 一个 表情 表示枠（元素数 == 形态数）：真实 MMD 9.32 对
-//   「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（实测；
-//   mmd_tools 独立导出的同形状文件一样崩）。这是模型**内容完整性**的问题，不是编码问题。
 void add_test_vertex_morph(io::PmxFile& model) {
     io::PmxMorph morph;
     morph.name = kFixtureMorphName;
@@ -157,7 +154,7 @@ std::string original_bone_name(const io::PmxFile& model, const std::string& name
     for (const io::PmxBone& bone : model.bones) {
         if (bone.name_en == name_en) return bone.name;
     }
-    return name_en;  // 兜底：找不到就把英语名原样用（测试会抓出来）
+    return name_en;
 }
 
 std::string legacy_camera_violation_with_ik() {
@@ -182,14 +179,14 @@ void add_camera_track(io::VmdFile& vmd, std::uint32_t last_frame) {
     const std::uint32_t mid = last_frame >= 2 ? last_frame / 2 : last_frame;
     io::VmdCameraKey middle;
     middle.frame = mid;
-    middle.distance = -40.0f;  // 非默认距离
+    middle.distance = -40.0f;
     middle.position[0] = 5.5f;
     middle.position[1] = 3.0f;
     middle.position[2] = -12.0f;
     middle.rotation[0] = 0.25f;
     middle.rotation[1] = 0.75f;
     middle.rotation[2] = -0.05f;
-    middle.fov_degrees = 45;  // 非默认视野角
+    middle.fov_degrees = 45;
     middle.curve[0] = curve(8, 12, 96, 100);
     middle.curve[1] = curve(30, 5, 118, 90);
     middle.curve[2] = curve(20, 20, 107, 107);
@@ -217,7 +214,6 @@ void add_camera_track(io::VmdFile& vmd, std::uint32_t last_frame) {
     vmd.camera_keys.push_back(last);
 }
 
-
 io::VmdFile make_host_motion(const std::string& model_name, const std::string& bone,
                              std::uint32_t last_frame, float step_x, float degrees_per_frame) {
     io::VmdFile vmd;
@@ -234,7 +230,5 @@ io::VmdFile make_host_motion(const std::string& model_name, const std::string& b
     return vmd;
 }
 
-//      摆臂**正好水平**（离重力方向 90°），刚体胶囊也绕 Z 转 -90° 与摆臂同向。
-//      若真值仍只有几度，那就是「这条链在 MMD 里没有被推进」的直接证据。
-}  // namespace fixtures
-}  // namespace mmdm
+}
+}
