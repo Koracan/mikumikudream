@@ -1,0 +1,10 @@
+# 与仓库的代码风格一起走：LLVM 作底，缩进 4 空格，行宽 120。
+# LineEnding 钉 LF：src/.gitattributes 的 text eol=lf 已经这么要求，格式化器不许把 CRLF 写回去。
+# SortIncludes 关掉：#include 的次序在这个仓库里有话要说（唯一来源那一族），重排是语义编辑，不是格式化。
+# FixNamespaceComments 关掉：它给每个 namespace 的收尾大括号补一句注释，而这个仓库正在把注释压到最少。
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 120
+LineEnding: LF
+SortIncludes: Never
+FixNamespaceComments: false
