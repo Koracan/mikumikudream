@@ -31,6 +31,7 @@ EXTRA_LINKED_EXES = {
     "session_state_shape_test.exe": "ticket 02's instrument: it links the session library (which links no Qt, ticket 04 moved the shape there) and drives the one session-state serializer, so \"the shape lives in a unit a windowless host can link\" is a link-time fact. It does not go into the package",
     "operator_answer_carries_data_test.exe": "ticket 01's instrument: it owns the operators whose answer carries the data half and drives the registry, the --api-json rendering and the Python exit end to end (it links the two front-end source files and Python, exactly like mmdm.exe). It does not go into the package",
     "operators_install_test.exe": "ticket 03's instrument: it installs the registry once (it links the composition root and nothing else of its own) and prints the problem list plus the registry it sees, so tests/test_142_operators_install.py can judge them. It does not go into the package",
+    "cjk_literals_test.exe": "ticket 04's instrument: it links the table the build scanned out of src/ (cmake/mmdm_cjk_literals.cmake) and prints it as machine-readable rows, so tests/test_94_cjk_literals.py can reconcile it with the CJK allowlist without reading the source. It does not go into the package",
 }
 
 

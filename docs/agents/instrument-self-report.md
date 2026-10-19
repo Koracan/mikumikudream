@@ -13,15 +13,18 @@ MODULE name=<模块> declarations=<这一份清单有几条声明> cells=2
 DECLARATION name=<算子> module=<模块> ways=<execute[,invoke]|none> cells=3
 OPERATOR name=<算子> ways=<...> context=<n> visibility=<visible|internal> writes_edit_data=<0|1> answer_carries_data=<0|1> params=<n> cells=7
 PARAM name=<参数> operator=<算子> required=<0|1> type=<参数类型> cells=4
+CJK_SCAN files=<扫了几个源文件> literals=<表里有几条> cells=2
+CJK_LITERAL path=<文件> line=<行> body=<字面量正文> cells=3
 ```
 
 - 头一行先报这一次一共打了几行：读者拿它对账，短了一截的读数不会冒充完整的一份。
 - 每行以 `cells=<n>` 收尾，数的是它前面的格。`PROBLEM` 是唯一没有格的行，它那件事实就是那整句话。
+- `path` 与 `body` 两格带转义（反斜杠 `\\`、空格 `\s`、制表 `\t`、回车 `\r`、换行 `\n`，别的字节原样）：一行是空格分隔的 `key=value`，而一条中文正文里就有空格。其余格不带转义。
 - 行的先后不进判据：读者按键取，不按位置读。
 
 ## 谁来读
 
-`tests/instrument_self_report.py` 是唯一读者。它把 stdout 解析成结构（行、模块表、声明、算子、参数），并在这几件事上当场抛错、点名那一行：版本不是它读的那一版、格数与它面前几格对不上、多一格少一格、格不是 `key=value`。要读这些事实的模块 import 它，不另写正则。
+`tests/instrument_self_report.py` 是唯一读者。它把 stdout 解析成结构（行、模块表、声明、算子、参数、CJK 字面量表），并在这几件事上当场抛错、点名那一行：版本不是它读的那一版、格数与它面前几格对不上、多一格少一格、格不是 `key=value`。要读这些事实的模块 import 它，不另写正则。
 
 ## 谁能长
 

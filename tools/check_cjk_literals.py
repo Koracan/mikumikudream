@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Ticket 23: the string literals under src/ carry no CJK characters (against a justified allowlist).
+"""The CJK literal scan (ticket 04): what the string literals under a tree carry, as facts.
 
-What it judges
---------------
-The **string literals** of every C++ source / header under src/, in two directions
-(docs/agents/test-disciplines.md 3.2 -- a list-shaped criterion has to judge both ways, or the list
-just grows):
+What it produces, and what it does not
+--------------------------------------
+Every double-quoted **string literal** of every C++ source / header under the root whose body carries
+CJK (or the full-width / punctuation forms that come with it), as (path, line, body) -- plus how many
+source files the scan read. That is the whole of it: **this file decides nothing**. There is no
+allowlist here, no verdict, and no "a literal was found => rc=1": a tree with one CJK literal and a
+tree with none are both a scan that came out.
 
-* forward -- a CJK literal that the allowlist does not cover is red, and the red names file and line;
-* reverse -- every allowlist entry has to **still match**: translate that literal into English (or
-  delete it) and the entry becomes an empty entry and the criterion is red. That is the half that
-  keeps tickets 20/21/22 from quietly drifting back.
+The judgement lives in tests/test_94_cjk_literals.py, and it reads the machine-readable lines an
+instrument exe prints (docs/agents/instrument-self-report.md), never this file's stdout. The build runs
+--emit once (cmake/mmdm_cjk_literals.cmake), the table it writes is compiled into that instrument, and
+the criterion reconciles the instrument's rows with tools/cjk_literal_allowlist.jsonl in both
+directions. ADR-0045 is the reason for the split: a build step may exist and produce facts, a criterion
+may not open the text under src/.
 
 The algorithm, and what it does not do
 --------------------------------------
@@ -27,26 +31,29 @@ smoothed over:
   -- raw strings R"( ... )" / R"tag( ... )tag": an HLSL body carries quotes and //.
 * a literal whose closing quote is missing (a phantom quote in a comment, or a file that is not C++)
   stops at the end of the line and the scan carries on. src/ today has 2 raw strings and neither
-  carries CJK; a case in tests/test_94_cjk_literals.py re-measures that, so the skip cannot start
-  hiding something.
-* what is NOT judged: comments -- Chinese comments are this repository's convention
-  (tests/test_71_comments_carry_no_ticket_or_doc_pointer.py scans exactly those) -- and the language
-  catalogue, which is data **outside** src/ whose Chinese is the point (i18n/catalog.tsv).
+  carries CJK; the three boundaries above are pinned by sample-string cases in
+  tests/test_94_cjk_literals.py, so none of them can start hiding something.
+* what is NOT scanned for: comments -- Chinese comments are this repository's convention (their
+  hygiene is judged in scripts/githooks/pre-commit) -- and the language catalogue, which is data
+  **outside** src/ whose Chinese is the point (i18n/catalog.tsv).
 * line endings do not change the scan (a literal stops at CR or LF alike), but the paths it reads are
   pinned to a fixed line-ending rule by ADR-0016 and tools/check_recorded_bytes_eol.py.
 
 Dependencies: the standard library and the repository itself. No PATH, no environment variable, no
-git: the criterion must give the same verdict on the machine that runs it as on any other one.
+git: the same tree gives the same facts on any machine.
 
 Usage
 -----
-  <python> tools/check_cjk_literals.py            # the criterion (rc=0 green / 1 red)
-  <python> tools/check_cjk_literals.py --scan     # every CJK literal as file:line + body
-  <python> tools/check_cjk_literals.py --list     # the allowlist, kind by kind, with the hit counts
-  <python> tools/check_cjk_literals.py --kinds   # the kinds and why each one is allowed to stay
+  <python> tools/check_cjk_literals.py --scan           # the facts on stdout: path<TAB>line<TAB>body
+  <python> tools/check_cjk_literals.py --emit <base>    # <base>.h + <base>.cpp: the table the
+                                                        # instrument carries (what the build runs)
+  <python> tools/check_cjk_literals.py --scan --root <dir>
+
+Exit code 0 = the facts came out. 2 = they did not, and the reason is on stderr: a scan that could not
+be produced has to stop the build instead of leaving an empty table behind, because an empty table says
+"this tree carries no CJK literal" -- a fact a failed scan cannot have measured.
 """
 import argparse
-import json
 import os
 import re
 import sys
@@ -54,9 +61,6 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SRC = os.path.join(ROOT, "src")
-
-#: Where the entries live: one JSON object per line, so the diff of "one name changed" is one line.
-ALLOWLIST_PATH = os.path.join(HERE, "cjk_literal_allowlist.jsonl")
 
 #: The suffixes the scan covers -- the ticket says "C++ sources and headers under src".
 SOURCE_SUFFIXES = (".cpp", ".h")
@@ -75,6 +79,10 @@ CJK = re.compile(
     "\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\U00020000-\U0002fa1f]")
 
 RAW_START = re.compile(r'R"([^()\\\x00-\x20]{0,16})\(')
+
+
+class ScanFailed(Exception):
+    """The facts could not be produced. Never a silent empty table: the caller turns this into rc=2."""
 
 
 class Literal(object):
@@ -168,7 +176,7 @@ def string_literals(text):
     """Stage 2: the double-quoted literals of already-stripped text, with the line each starts on.
 
     The body is the text **as written** between the quotes (escapes untouched): that is the spelling
-    a reader can find in the file, and the allowlist is keyed by it.
+    a reader can find in the file, and it is the spelling the allowlist is keyed by.
     """
     out = []
     i, n, line = 0, len(text), 1
@@ -222,7 +230,7 @@ def source_files(root=SRC):
 
 
 def scan_text(rel, text, strip=True):
-    """The hits of one file's text under one path -- the seam a test injects a patched file through."""
+    """The hits of one text under one path -- the seam a case injects a sample string through."""
     return [(rel, lit.line, lit.body) for lit in literals_of(text, strip=strip)
             if CJK.search(lit.body)]
 
@@ -236,164 +244,119 @@ def scan(root=SRC, strip=True):
     return hits
 
 
-# ============================================================ the allowlist
+# ============================================================ the two shapes of "the facts came out"
 
-#: Why each kind of entry is allowed to stay Chinese. Every entry names one of these; an entry whose
-#: kind is missing here, or whose why is empty, is red -- a whitelist entry without a reason is a hole.
-KINDS = {
-    "fixture-data-name":
-        "ticket 22 D1-D11: a name that is written into the bytes of assets/fixtures/** -- bone names, "
-        "PMX name fields (model / display slot / grant / joint type), material names, rigid-body and "
-        "joint names, VMD track names, morph names, the malformed samples' names, plus the README's own "
-        "section and column headings. MMD matches bones and materials by their original names, and "
-        "manifest.json records a sha256 per product, so one character translated = different product "
-        "bytes and a re-anchor of every recorded hash. Data, not text. (The descriptive prose that used "
-        "to be registered here -- a fixture's purpose / notes, the malformed samples' purposes -- no "
-        "longer exists: nothing of that kind is written into a product or into the table.)",
-    "product-byte-name":
-        "ticket 21 A: a name written into the product bytes of the PMX / VMD write-side selftest "
-        "(model_name, model_comment, material, bone, morph, rigid-body and joint names). Same "
-        "reasoning as the fixtures: it is the name the reader side has to recognise. Data, not text.",
-    "mmd-fallback-name":
-        "ticket 21 B: not written into a product byte, but translating it replaces the thing it names "
-        "-- an MMD save-dialog menu label, a PMX 2.0 external-parent field name, the fixture bone name "
-        "--chain takes, the bone a WARN names, the flagship model's bone / rigid-body pair that goes "
-        "into the H1 report. The CJK part is **data** (a name), not text: the English sentence around "
-        "it is interface text and has already been translated by ticket 21.",
-    "gui-widget-copy":
-        "ticket 13: window widget copy -- the QFileDialog titles / filters / default file names, and the "
-        "label + what columns of app_actions() (those 35 are **dead data**: the display text already "
-        "comes from i18n::action_label() / action_tip()). Neither data nor interface text: this is the "
-        "language catalogue's turf. **This kind has to end up empty once ticket 13 closes** -- the 14 "
-        "dialog strings move into i18n/, and the 35 dead columns are deleted or become the display "
-        "source. Until then they are registered here rather than quietly exempted.",
+def facts(root=SRC):
+    """(hits, how many source files were read) -- or ScanFailed when the tree gave no scan at all."""
+    if not os.path.isdir(root):
+        raise ScanFailed("the tree to scan is not a directory: %s" % root)
+    files = source_files(root)
+    if not files:
+        raise ScanFailed("the scan found no source file under %s (a suffix the scan covers: %s): with no "
+                         "input the table would say \"this tree carries no CJK literal\", which is a fact "
+                         "this scan cannot have measured" % (root, ", ".join(SOURCE_SUFFIXES)))
+    return scan(root), len(files)
+
+
+#: The table the instrument carries. The body is written byte for byte (octal escapes: at most three
+#: digits, so the escape can never swallow the character after it), and the two counts below are the
+#: facts a reader reconciles against the rows it got.
+TABLE_HEADER = """\
+// Generated by tools/check_cjk_literals.py from %(rows)d CJK string literals in %(files)d source files.
+// Do not edit: the build writes this file (cmake/mmdm_cjk_literals.cmake), and this is a fact table,
+// not a verdict -- tests/test_94_cjk_literals.py reconciles it with tools/cjk_literal_allowlist.jsonl.
+#pragma once
+#include <cstddef>
+
+namespace mmdm {
+
+struct CjkLiteralRow {
+    const char* path;
+    unsigned line;
+    const char* body;
+};
+
+extern const CjkLiteralRow kCjkLiteralRows[];
+extern const std::size_t kCjkLiteralRowCount;
+extern const std::size_t kCjkScannedFileCount;
+
 }
+"""
+
+TABLE_SOURCE = """\
+// Generated by tools/check_cjk_literals.py -- do not edit (see cjk_literal_table.h).
+#include "cjk_literal_table.h"
+
+namespace mmdm {
+
+const CjkLiteralRow kCjkLiteralRows[] = {
+%(rows)s\
+};
+
+const std::size_t kCjkLiteralRowCount = %(count)d;
+const std::size_t kCjkScannedFileCount = %(files)d;
+
+}
+"""
 
 
-def load_allowlist(path=ALLOWLIST_PATH):
-    """The registry, one JSON object per line. A missing file is loud, never a silent empty list."""
-    if not os.path.isfile(path):
-        raise SystemExit("[RED] the allowlist file is missing: %s -- an empty registry would make every "
-                         "criterion below it vacuous" % path)
-    entries = []
-    with open(path, encoding="utf-8") as handle:
-        for number, line in enumerate(handle, 1):
-            line = line.strip()
-            if not line or line.startswith("//"):
-                continue
-            try:
-                entries.append(json.loads(line))
-            except ValueError as exc:
-                raise SystemExit("[RED] %s:%d is not one JSON object: %s" % (path, number, exc))
-    return entries
+def cpp_text(text):
+    """One C++ string literal holding exactly these bytes (the body as written, UTF-8 as read)."""
+    out = ['"']
+    for byte in text.encode("utf-8"):
+        out.append("\\%03o" % byte if byte in (0x22, 0x5C) or byte < 0x20 or byte > 0x7E else chr(byte))
+    out.append('"')
+    return "".join(out)
 
 
-def reason_of(entry):
-    return KINDS.get(entry.get("kind"), "")
+def table_row(path, line, body):
+    return "    {%s, %d, %s},\n" % (cpp_text(path), line, cpp_text(body))
 
 
-def judge(hits, allowlist):
-    """(problem list, hit table). Pure: no filesystem, no git, no environment.
-
-    hits is what scan() found and allowlist is the registry to judge it against; both are arguments,
-    which is what lets a test inject a broken tree without touching the repository.
-    """
-    bad, table = [], {}
-    if not allowlist:
-        return ["[D] the allowlist is empty: this criterion would then spin on nothing (the registry has "
-                "to spell out, entry by entry, which CJK literal is data)"], table
-
-    registry = {}
-    for entry in allowlist:
-        key = (entry.get("path"), entry.get("text"))
-        if not entry.get("path") or not entry.get("text"):
-            bad.append("[D] an allowlist entry names no path or no text: %r" % (entry,))
-            continue
-        if not reason_of(entry):
-            bad.append("[D] an allowlist entry has no reason: %s kind=%s %r -- every entry has to say "
-                       "why it is data and not text (is its kind in KINDS?)"
-                       % (entry["path"], entry.get("kind"), entry["text"][:40]))
-        if key in registry:
-            bad.append("[DUPLICATE] two allowlist entries for the same literal: %s %r -- the second one "
-                       "books the same name twice and the count comparison stops meaning anything"
-                       % (entry["path"], entry["text"][:40]))
-        registry[key] = entry
-
-    seen = {}
-    for rel, line, body in hits:
-        key = (rel, body)
-        seen[key] = seen.get(key, 0) + 1
-        table.setdefault(key, []).append(line)
-
-    for key, entry in sorted(registry.items(), key=lambda kv: kv[0][0]):
-        want = entry.get("count", 1)
-        got = seen.get(key, 0)
-        if got < want:
-            bad.append("[EMPTY] an allowlist entry matches nothing any more: %s kind=%s %r expected "
-                       "%d, found %d -- somebody translated that literal into English or deleted it; "
-                       "for the data kinds the CJK literal **is** the name in the product, so it has to "
-                       "be a deliberate decision (change the registry in the same commit), not a drift"
-                       % (key[0], entry.get("kind"), key[1][:40], want, got))
-        elif got > want:
-            bad.append("[DRIFT] an allowlist entry does not match the tree: %s kind=%s %r declared %d, "
-                       "found %d at %s -- whoever added the literal has to add the entry at the same time"
-                       % (key[0], entry.get("kind"), key[1][:40], want, got, table[key]))
-
-    for key in sorted(seen, key=lambda k: (k[0], table[k][0])):
-        if key not in registry:
-            for line in table[key]:
-                bad.append("[CJK] %s:%d: a string literal carries CJK (%s) and the allowlist does not "
-                           "cover it: %r"
-                           % (key[0], line, " ".join(cjk_chars(key[1])), key[1][:60]))
-    return bad, table
-
-
-def problems(root=SRC, allowlist=None):
-    """(problem list, hit table) for a tree."""
-    return judge(scan(root), load_allowlist() if allowlist is None else allowlist)
+def emit(base, root=SRC):
+    """Write <base>.h and <base>.cpp. Returns (rows, files); raises ScanFailed instead of an empty table."""
+    hits, files = facts(root)
+    rows = "".join(table_row(path, line, body) for path, line, body in hits)
+    if not rows:
+        # An array of unknown size cannot be empty in C++; nothing reads past kCjkLiteralRowCount.
+        rows = "    {\"\", 0, \"\"},  // the scan found no CJK literal\n"
+    for path, text in ((base + ".h", TABLE_HEADER % {"rows": len(hits), "files": files}),
+                       (base + ".cpp", TABLE_SOURCE % {"rows": rows, "count": len(hits), "files": files})):
+        folder = os.path.dirname(os.path.abspath(path))
+        try:
+            os.makedirs(folder, exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
+        except OSError as exc:
+            raise ScanFailed("could not write %s: %s" % (path, exc))
+    return len(hits), files
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="no CJK in the string literals under src/ (ticket 23)")
-    parser.add_argument("--list", action="store_true", help="the allowlist, kind by kind, with hit counts")
-    parser.add_argument("--scan", action="store_true", help="every CJK literal as file:line + body")
-    parser.add_argument("--kinds", action="store_true", help="the kinds and why each may stay CJK")
+    parser = argparse.ArgumentParser(
+        description="the CJK string literals under a tree, as facts (ticket 04: this decides nothing)")
+    parser.add_argument("--root", default=SRC, help="the tree to scan (default: src/ of this repository)")
+    parser.add_argument("--scan", action="store_true",
+                        help="the facts on stdout, one per line: path<TAB>line<TAB>body")
+    parser.add_argument("--emit", metavar="BASE",
+                        help="write BASE.h and BASE.cpp: the table compiled into the instrument")
     args = parser.parse_args(argv)
 
-    if args.scan:
-        hits = scan()
+    try:
+        if args.emit:
+            rows, files = emit(args.emit, args.root)
+            print("[TABLE] %d CJK literals in %d source files -> %s.{h,cpp}" % (rows, files, args.emit))
+            return 0
+        hits, files = facts(args.root)
         for rel, line, body in hits:
-            print("%s:%d\t%s" % (rel, line, body.replace("\n", "\\n")))
-        print("[SCAN] %d CJK literals in %d source files" % (len(hits), len(source_files())))
+            print("%s\t%d\t%s" % (rel, line, body))
+        print("[SCAN] %d CJK literals in %d source files" % (len(hits), files))
         return 0
-
-    if args.kinds:
-        for kind in sorted(KINDS):
-            print("[KIND ] %-20s %s" % (kind, KINDS[kind]))
-        return 0
-
-    allowlist = load_allowlist()
-    if args.list:
-        kinds, files = {}, {}
-        for entry in allowlist:
-            kinds[entry["kind"]] = kinds.get(entry["kind"], 0) + 1
-            files.setdefault(entry["kind"], set()).add(entry["path"])
-        for kind in sorted(kinds):
-            print("[LIST ] %-20s %-4d entries in %d files" % (kind, kinds[kind], len(files[kind])))
-        print("[LIST ] TOTAL %d entries" % len(allowlist))
-        return 0
-
-    bad, table = problems()
-    if bad:
-        for item in bad:
-            print("[RED] %s" % item)
-        print("[SUMMARY] %d red (a string literal under src/ may only carry CJK if the allowlist says why)"
-              % len(bad))
-        return 1
-    print("[OK] %d CJK literals under src/, all of them covered by the %d allowlist entries, and every "
-          "entry still matches (%d source files scanned)"
-          % (len(table), len(allowlist), len(source_files())))
-    return 0
+    except (ScanFailed, OSError) as exc:
+        sys.stderr.write("[FAIL] the CJK literal scan could not be produced: %s\n" % exc)
+        sys.stderr.write("[FAIL] the build has to stop here: an empty table would say \"this tree carries no "
+                         "CJK literal\" instead of \"the scan did not run\"\n")
+        return 2
 
 
 if __name__ == "__main__":
