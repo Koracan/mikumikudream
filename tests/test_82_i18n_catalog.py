@@ -4,10 +4,8 @@ import ast
 import io
 import os
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 import tokenize
 import unittest
 
@@ -25,45 +23,17 @@ import portable_common as common  # noqa: E402
 
 import tmp_root
 
-GUI = os.path.join(ROOT, "src", "gui")
 CATALOG_REL = os.path.join("i18n", "catalog.tsv")
 CATALOG = os.path.join(ROOT, CATALOG_REL)
 CATALOG_RULES = os.path.join("i18n", ".gitattributes")
 
-UI_TEXT_SITES = (
-    "setWindowTitle", "addMenu", "new QMenu", "add_menu",
-    "addAction", "new QAction",
-    "addDockWidget", "new QDockWidget",
-    "new QPushButton", "new QLabel", "setText", "setHeaderLabels",
-    "setStatusTip", "setToolTip", "setFormat",
-)
-
 README_SOURCES = (os.path.join("tools", "pack_portable.py"),
                   os.path.join("tools", "portable_common.py"))
 
-SCAN_FILES = (
-    os.path.join("src", "gui", "control_port.cpp"),
-    os.path.join("src", "gui", "file_dialogs.cpp"),
-    os.path.join("src", "gui", "console_panel.cpp"),
-    os.path.join("src", "gui", "entry_commands.cpp"),
-    os.path.join("src", "gui", "outliner.cpp"),
-    os.path.join("src", "gui", "properties_panel.cpp"),
-    os.path.join("src", "gui", "shell.cpp"),
-    os.path.join("src", "gui", "timeline_panel.cpp"),
-)
-
-# 这几个文件里文案先落成值、后面才 setText，所以按整文件扫（剥注释后带中日韩字符的字面量都红）。
-WHOLE_FILE_FILES = (
-    os.path.join("src", "gui", "outliner.cpp"),
-    os.path.join("src", "gui", "properties_panel.cpp"),
-    os.path.join("src", "gui", "timeline_panel.cpp"),
-)
-
-EXEMPT_UI_TEXT = ()
 CODE_LANGUAGES = ("en", "zh")
 
-CJK = re.compile("[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]")
 KEY_CHARSET = re.compile(r"^[A-Za-z0-9_.-]+$")
+KEY_TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+")
 ACTION_PREFIX = "mmdm_action_"
 MENU_PREFIX = "mmdm_menu_"
 MENU_NAMES = ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")
@@ -86,13 +56,6 @@ I18N_TIP = re.compile(r'^\[I18N\] (?P<tag>.+?) tip (?P<name>\S+)="(?P<text>[^"]*
 PANEL_FIELD = re.compile(r'(?P<key>[a-z_]+)="(?P<value>[^"]*)"')
 ACTION_LINE = re.compile(r"^\[OK\]\s+window action (?P<name>\S+) found=1 ")
 PROPS_LIVE = re.compile(r"live=\[(?P<live>[^\]]*)\]")
-
-#: 防空洞下界：扫到的调用点 / 剥掉的注释字符至少要有这么多，否则「扫了个空」也算绿。
-#: MIN_STRIPPED_COMMENTS 的出处是保留集在册条数：注释清理之后 src/ 只剩 71 条推不出来的事实，
-#: 落在本模块这几份界面文本文件里的合计 176 个字符（一次实测普查）。下界取 170 留余量：
-#: 它判的是「保留条还在、剥注释还剥得动」，不再靠「树里注释多」成立；剥法本身由调用处那条注入样本判。
-MIN_SITES = 40
-MIN_STRIPPED_COMMENTS = 170
 
 TMP = tmp_root.tmp_dir("t82-i18n-catalog")
 
@@ -172,28 +135,6 @@ def strip_comments(text):
     return "".join(out)
 
 
-def read_text(path):
-    with open(path, "r", encoding="utf-8") as handle:
-        return handle.read()
-
-
-def comment_spans(path):
-    body = read_text(path)
-    return len(body) - len(strip_comments(body))
-
-
-def source_tr_keys(root=GUI):
-    keys = set()
-    for dirpath, _dirnames, filenames in os.walk(root):
-        for name in sorted(filenames):
-            if not name.endswith((".cpp", ".h")):
-                continue
-            body = strip_comments(read_text(os.path.join(dirpath, name)))
-            for match in re.finditer(r"(?<![\w])tr\(\s*\"([^\"]*)\"", body):
-                keys.add(match.group(1))
-    return keys
-
-
 def key_suffix(name, prefix):
     return name[len(prefix):] if name.startswith(prefix) else name
 
@@ -243,20 +184,35 @@ def packager_readme_keys(root=ROOT):
     return keys - PREFIX_KEYS
 
 
-def key_set_verdict(asked, present):
-    return sorted(asked - present), sorted(present - asked)
+def missing_keys(asked, present):
+    return sorted(asked - present)
 
 
-def describe_key_set(asked, present):
-    missing, extra = key_set_verdict(asked, present)
-    if not missing and not extra:
-        return "the key sets are equal in both directions (%d keys)" % len(asked)
-    parts = []
-    if missing:
-        parts.append("keys the code asks for and the catalog does not have: %s" % ", ".join(missing))
-    if extra:
-        parts.append("keys the catalog has but no call site asks for: %s" % ", ".join(extra))
-    return "; ".join(parts)
+def rendered_cells(block):
+    """产品自己渲染出来的那几格：(哪一格, 那一格的文本)。"""
+    cells = []
+    titles = block.get("titles") or {}
+    for field in ("window_title", "menu_titles", "docks", "status_label", "action_labels"):
+        for piece in re.split(r"[|,]", titles.get(field) or ""):
+            if piece.strip():
+                cells.append((field, piece.strip()))
+    for name, text in sorted((block.get("tips") or {}).items()):
+        cells.append(("tip " + str(name), str(text)))
+    for key, value in sorted((block.get("panels") or {}).items()):
+        cells.append(("panel " + str(key), str(value)))
+    return cells
+
+
+def raw_key_problems(cells, keys):
+    """渲染出来的那一格不许就是目录里的键：tr() 在目录里找不到那一行时渲染的就是键本身。"""
+    problems = []
+    for where, text in cells:
+        for token in KEY_TOKEN.findall(text or ""):
+            if token in keys:
+                problems.append("%s renders the key itself (%r): the window asked for that key and the"
+                                " catalog had no row for it, so a reader sees a dot-path instead of a sentence"
+                                % (where, token))
+    return problems
 
 
 def describe(block):
@@ -268,104 +224,6 @@ def describe(block):
                head["catalog"], head["entries"], head["skipped"], head["notice"],
                titles.get("window_title"), titles.get("menu_titles"), titles.get("docks"),
                titles.get("status_label"), block.get("panels", {})))
-
-
-
-def string_literals(text):
-    found = []
-    index = 0
-    size = len(text)
-    while index < size:
-        char = text[index]
-        if char in ('"', "'"):
-            start = index
-            index += 1
-            pieces = []
-            while index < size:
-                if text[index] == "\\" and index + 1 < size:
-                    pieces.append(text[index + 1])
-                    index += 2
-                    continue
-                if text[index] == char or text[index] == "\n":
-                    index += 1
-                    break
-                pieces.append(text[index])
-                index += 1
-            found.append((start, "".join(pieces)))
-            continue
-        if char == "/" and index + 1 < size and text[index + 1] in "/*":
-            marker = text[index + 1]
-            index += 2
-            if marker == "/":
-                while index < size and text[index] != "\n":
-                    index += 1
-            else:
-                while index + 1 < size and not (text[index] == "*" and text[index + 1] == "/"):
-                    index += 1
-                index += 2
-            continue
-        index += 1
-    return found
-
-
-def site_regions(body, sites=UI_TEXT_SITES):
-    regions = []
-    for site in sites:
-        needle = site + "("
-        index = body.find(needle)
-        while index >= 0:
-            open_at = index + len(site)
-            depth = 0
-            cursor = open_at
-            while cursor < len(body):
-                if body[cursor] == "(":
-                    depth += 1
-                elif body[cursor] == ")":
-                    depth -= 1
-                    if depth == 0:
-                        break
-                cursor += 1
-            regions.append((site, open_at, cursor))
-            index = body.find(needle, cursor if cursor > index else index + 1)
-    return regions
-
-
-def cjk_literal_offenders(path):
-    body = strip_comments(read_text(path))
-    offenders = []
-    for site, open_at, close_at in site_regions(body):
-        for start, literal in string_literals(body[open_at:close_at]):
-            if CJK.search(literal):
-                offenders.append((body.count("\n", 0, open_at + start) + 1, site, literal))
-    return offenders
-
-
-def whole_file_cjk_literals(path):
-    body = strip_comments(read_text(path))
-    offsets = [0]
-    for line in read_text(path).splitlines(keepends=True):
-        offsets.append(offsets[-1] + len(line))
-    del offsets
-    found = []
-    raw = read_text(path)
-    offsets = [0]
-    for line in raw.splitlines(keepends=True):
-        offsets.append(offsets[-1] + len(line))
-    for start, literal in string_literals(body):
-        if CJK.search(literal):
-            found.append((body.count("\n", 0, start) + 1, literal))
-    return found
-
-
-def gui_files_with_sites():
-    names = []
-    for entry in sorted(os.listdir(GUI)):
-        if not entry.endswith(".cpp"):
-            continue
-        body = strip_comments(read_text(os.path.join(GUI, entry)))
-        if site_regions(body):
-            names.append(os.path.join("src", "gui", entry))
-    return names
 
 
 
@@ -440,6 +298,13 @@ def status_label_expected(table, code):
         "%1", text_of(table, "language." + code, code))
 
 class KeySetTest(unittest.TestCase):
+    """对账只剩一向：产品自报的那几族键都要有目录行。
+
+    换形前它还有反向那一向——「目录里有、但没有调用点要用」——那一向的另一边是 src/gui 里 tr("...") 的
+    调用点，读源码（ADR-0045）。换形后判不了什么：一条没人用的目录行不再被任何判据点名。正向这一向的
+    两项来源都还在射程内：探针自报的名字族（动作、菜单、分量、语言、提示行）与本机工具里的登记；而窗口
+    真的把某个键渲染到屏幕上这件事，由 LanguageSelectionTest 里那条 raw-key 判据点名。
+    """
 
     @classmethod
     def setUpClass(cls):
@@ -450,24 +315,20 @@ class KeySetTest(unittest.TestCase):
         cls.component_names = component_names_of(cls.proc)
 
     def asked_keys(self):
-        return ((source_tr_keys() - PREFIX_KEYS)
-                | action_keys_from_names(self.action_names)
+        return (action_keys_from_names(self.action_names)
                 | menu_keys_from_names()
                 | component_keys_from_names(self.component_names)
                 | {"language." + code for code in CODE_LANGUAGES}
                 | packager_readme_keys()
                 | walkthrough_note_keys(self.action_names)
                 | control_port_note_keys(NOTICE_IDS))
-    def test_every_asked_key_is_in_the_catalog_and_no_catalog_key_is_unused(self):
+
+    def test_every_asked_key_is_in_the_catalog(self):
         asked = self.asked_keys()
         present = catalog_keys(self.table)
-        missing, extra = key_set_verdict(asked, present)
+        missing = missing_keys(asked, present)
         self.assertEqual([], missing,
                          "keys the code asks for and the catalog does not have (tr() renders the key itself for them): %s" % missing)
-        self.assertEqual([], extra,
-                         "keys in the catalog that no call site asks for (unused entries: delete them or use them): %s" % extra)
-        self.assertEqual(describe_key_set(asked, present),
-                         "the key sets are equal in both directions (%d keys)" % len(asked), "only when both directions are empty does it pass")
         self.assertGreaterEqual(len(asked), 70,
                                 "too few keys were picked up (%d): the scan or the action/component list came back empty, this criterion would spin idle"
                                 % len(asked))
@@ -481,21 +342,17 @@ class KeySetTest(unittest.TestCase):
     def test_deleting_one_key_from_the_catalog_names_that_key(self):
         asked = self.asked_keys()
         present = catalog_keys(self.table)
-        for victim in sorted(present):
+        for victim in sorted(asked):
             trimmed = {key for key in present if key != victim}
-            missing, extra = key_set_verdict(asked, trimmed)
-            self.assertEqual([victim], missing,
-                             "after deleting %s from the catalog, this verdict did not name it (missing=%s extra=%s)"
-                             % (victim, missing, extra))
-            self.assertEqual([], extra, "deleting only %s must not produce an 'nobody asks' direction" % victim)
+            self.assertEqual([victim], missing_keys(asked, trimmed),
+                             "after deleting %s from the catalog, this verdict did not name it" % victim)
 
     def test_a_missing_language_row_is_a_separate_verdict(self):
         asked = self.asked_keys()
         without_en_row = {(key, lang) for key, lang in self.table
                           if not (key == "dock.help" and lang == "en")}
-        missing, extra = key_set_verdict(asked, {key for key, _lang in without_en_row})
-        self.assertEqual([], missing, "when one language row is missing the key is still in the set (this criterion does not own that half): %s" % missing)
-        self.assertEqual([], extra, extra)
+        self.assertEqual([], missing_keys(asked, {key for key, _lang in without_en_row}),
+                         "when one language row is missing the key is still in the set (this criterion does not own that half)")
         self.assertEqual(["dock.help"], sorted(keys_without_english(without_en_row)),
                          "the entry that lost its en row has to be named here: %s"
                          % sorted(keys_without_english(without_en_row)))
@@ -566,6 +423,10 @@ class LanguageSelectionTest(unittest.TestCase):
             case.assertEqual(wanted, shown,
                              "the status tip of action %s is not the %s column of the catalog: %r != %r"
                              % (name, code, shown, wanted))
+        problems = raw_key_problems(rendered_cells(block), catalog_keys(case.table))
+        case.assertEqual(problems, [],
+                         "the window rendered keys instead of sentences (a key it asks for has no row in the"
+                         " catalog):\n" + "\n".join(problems))
 
     def test_each_requested_language_renders_that_column(self):
         for code in ("zh", "en"):
@@ -674,9 +535,9 @@ class LanguageSelectionTest(unittest.TestCase):
         self.assertEqual("timeline.no_session", panels["timeline_data"],
                          "when the catalog cannot be read, the timeline cell has to render the key itself: %r" % panels["timeline_data"])
 
-    def test_a_key_missing_from_the_catalog_renders_the_key_itself(self):
+    def catalog_without(self, victim):
+        """把那一行从目录的副本里删掉：产品照常读一份目录，只是少了这一行。"""
         os.makedirs(TMP, exist_ok=True)
-        victim = "dock.help"
         trimmed = os.path.join(TMP, "catalog-without-%s.tsv" % victim)
         with open(CATALOG, "r", encoding="utf-8") as handle:
             everything = handle.readlines()
@@ -686,6 +547,11 @@ class LanguageSelectionTest(unittest.TestCase):
                          % (victim, len(everything) - len(kept)))
         with open(trimmed, "w", encoding="utf-8", newline="\n") as handle:
             handle.writelines(kept)
+        return trimmed
+
+    def test_a_key_missing_from_the_catalog_renders_the_key_itself(self):
+        victim = "dock.help"
+        trimmed = self.catalog_without(victim)
         _proc, block = self.loaded(**env_for("en", trimmed))
         docks = block["titles"]["docks"].split("|")
         self.assertEqual(victim, docks[2],
@@ -694,6 +560,15 @@ class LanguageSelectionTest(unittest.TestCase):
                          docks[:2], "deleting one key must not move the other two docks: %s" % docks)
         self.assertEqual(str(len(self.table) - 2), block["head"]["entries"],
                          "after deleting the two rows of %s the entry count of the catalog has to drop by 2: %s" % (victim, describe(block)))
+        # 上面那一格是「这一行真的没了」，这里是它的后果：窗口渲染出来的那一格不许是键本身。同一个读数既
+        # 当反证（键表里有 victim ⇒ 红并点名）又当对照臂（把 victim 从键表里拿掉 ⇒ 一声不响）。
+        problems = raw_key_problems(rendered_cells(block), catalog_keys(self.table))
+        self.assertTrue(problems, "a key the window asks for and the catalog no longer has stayed green")
+        self.assertIn(victim, "\n".join(problems))
+        self.assertEqual(raw_key_problems(rendered_cells(block),
+                                          {key for key in catalog_keys(self.table) if key != victim}),
+                         [], "the control arm: with the victim out of the key table nothing is named, so what"
+                         " the arm above names is that one missing row")
 
     def test_clicking_the_language_cell_repaints_with_no_restart(self):
         proc, blocks = self.probe(**env_for("zh", clicks=1))

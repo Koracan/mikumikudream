@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 # 本模块只起 mmdm.exe，不起窗口，所以不写窗口声明、也不占冷启预算那一笔。
+# 删掉的判据：hand_rolled_dt_offenders 与那张 DT_ENTRY_FILES 清单（在 13 份入口文件里找「自己算 dt」的
+# 记号）。它判不了什么：哪些行写了 1.0 / frame_rate，是源码文本的形状，判据不许读源码（ADR-0045），而本
+# 模块自己没有调用者。它原来拦的那件事——两个入口给同一份 profile 两个离散化——由下面这条用例按产品自己
+# 报的 N 判：六个入口各自报的 substeps 必须彼此相等、且在 --substeps 显式给出时都跟着它走。
 import json
 import math
 import os
@@ -23,37 +27,10 @@ from physics_invariants_support import (MODEL,
                                         MOTION,
                                         TMP,
                                         cli_exe,
-                                        lex_lines,
-                                        load_pairs,
-                                        patch_pairs,
                                         probe_cli,
                                         run_cli,
                                         text_of,
                                         timeline_dump)
-
-
-DT_ENTRY_FILES = ("src/eval/skeleton_evaluator.cpp", "src/eval/dump_bones_operator.cpp",
-                  "src/eval/eval_probe_operator.cpp", "src/export/export_abc_operator.cpp",
-                  "src/bake/bake_operator.cpp",
-                  "src/session/timeline.cpp", "src/session/timeline_world.cpp",
-                  "src/session/timeline_edit.cpp", "src/session/timeline_digest.cpp",
-                  "src/session/timeline_run.cpp", "src/session/timeline_internal.h",
-                  "src/physics/physics_driver.h", "src/physics/physics_probe_operator.cpp")
-DT_DIVISION = re.compile(r"1\.0?\s*/")
-
-
-def hand_rolled_dt_offenders(pairs):
-    offenders = []
-    for rel, text in pairs:
-        _no_comments, code_only = lex_lines(text)
-        for index, line in enumerate(code_only):
-            if "frame_rate" not in line and "substep" not in line:
-                continue
-            if DT_DIVISION.search(line):
-                offenders.append("%s:%d computed dt itself again (dt may only be computed by resolve_physics_inputs()): %s"
-                                 % (rel, index + 1, line.strip()))
-    return offenders
-
 
 
 SUBSTEPS_PROBE_DEFAULT = 4

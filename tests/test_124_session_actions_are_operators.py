@@ -28,6 +28,10 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 TMP = tmp_root.tmp_dir("t124-session-actions")
+#  这份表格读数（TABLE + parse_rows）本模块自己的判据一条也不调用（它们读的是两个前端与产品自己的
+#  机读出口）。它还留在这里是因为别的几族 import 它：test_122 / 125 / 126 / 131 / 135 / 141 / 146 /
+#  148 / 150。判据不读源码这条口径要落到这里，得先让那几族搬到器械自报（这一票只搬了自己那几族，
+#  所以 export 先留着）。
 TABLE = os.path.join(ROOT, "src", "session", "session_decls.cpp")
 SCRIPT_ENTRY = "python"
 

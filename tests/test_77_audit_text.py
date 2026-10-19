@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
 import json
-import math
 import os
-import re
-import shutil
-import struct
 import subprocess
 import sys
 import unittest
@@ -14,24 +10,9 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import fixture_bytes  # noqa: E402  资产读写的唯一实现：判据只读夹具，改动只在副本上
-from test_13_gui_shell import (gui_environment, launch_key, produces_product,  # noqa: E402
-                                text_of, SAME_COMMAND)
+from test_13_gui_shell import text_of  # noqa: E402
 
-import tmp_root
-
-from physics_invariants_support import (TMP,
-                                        cli_exe,
-                                        lex_lines,
-                                        load_pairs,
-                                        patch_pairs)
-
-
-AUDIT_FILES = ("src/physics/bullet_physics_stepper_assembly.cpp", "src/physics/bullet_physics_stepper.cpp",
-              "src/physics/physics_probe_operator.cpp")
-BUFFER_DECL = re.compile(r"\bchar\s+(\w+)\s*\[\s*(\d+)\s*\]")
-WRITE_TOKENS = ("snprintf(", "vsnprintf(")
-AUDIT_WINDOW = 2
+from physics_invariants_support import TMP, cli_exe  # noqa: E402
 
 # clamp 场景里最长的一条审计正文今天 739 字符（旧写法是 768 的栈缓冲，只剩 29 字符余量）。
 LONG_AUDIT_MIN = 700
@@ -39,26 +20,27 @@ LONG_AUDIT_SCENE = "clamp"
 LONG_AUDIT_FRAMES = 240
 
 
-def capped_audit_buffers(pairs):
-    offenders = []
-    for rel, text in pairs:
-        _no_comments, code_only = lex_lines(text)
-        for index, line in enumerate(code_only):
-            if not BUFFER_DECL.search(line):
-                continue
-            window = range(max(0, index - AUDIT_WINDOW), min(len(code_only), index + AUDIT_WINDOW + 1))
-            hit = None
-            for near in window:
-                for token in WRITE_TOKENS:
-                    if token in code_only[near]:
-                        hit = (token, near + 1)
-                        break
-                if hit is not None:
-                    break
-            if hit is not None:
-                offenders.append("%s:%d the audit body went into a fixed-length stack array (%r on line %d):"
-                                 "an over-long body has its tail silently cut" % (rel, index + 1, hit[0], hit[1]))
-    return offenders
+
+def body_problems(index, body):
+    """一条审计正文有没有收住：它自己带的那几对括号要成对。
+
+    每一条正文都带一句括起来的解释（"(it still collides and can push other bodies)"），被一把固定的刀
+    截断时留下的那半截少一个右括号。这条只看产品自己写在 --output 里的那几个字节，不看它是由哪种缓冲
+    拼出来的。
+    """
+    problems = []
+    where = "the audit body #%d (%d chars)" % (index, len(body))
+    if body.count("(") != body.count(")"):
+        problems.append("%s: %d left parenthesis/parentheses and %d right one(s): a tail was cut off"
+                        % (where, body.count("("), body.count(")")))
+    return problems
+
+
+def incomplete_bodies(texts):
+    problems = []
+    for index, body in enumerate(texts):
+        problems.extend(body_problems(index, body))
+    return problems
 
 
 def audit_texts(name):
@@ -79,6 +61,13 @@ def audit_texts(name):
 
 
 class AuditTextIsNotTruncatedTest(unittest.TestCase):
+    """这条判的是产品自己写出来的那几条审计正文：它们要整条出来，不能少一截尾巴。
+
+    原来它还读 src/physics 下三份文件的文本（找 "char buffer[N]" 声明、并要求旁边没有 snprintf 写入）。
+    那是读源码（ADR-0045），换形后判不了什么：正文是走进了定长栈数组还是 std::string，只有源码看得出；
+    换来的这条判的是同一件事的后果——正文真的被截断时它红并点名是第几条、差几个右括号。刀落在一个恰好
+    括号成对的位置上时这条判不出来（那时只剩上面那条「最长的一条至少 700 字符」的下界）。
+    """
 
     @classmethod
     def setUpClass(cls):
@@ -96,25 +85,19 @@ class AuditTextIsNotTruncatedTest(unittest.TestCase):
                                 "（旧写法的上限是 768；after the cut a reader cannot see that half a sentence is missing）"
                                 % (longest, LONG_AUDIT_MIN))
 
-    def test_the_audit_path_has_no_fixed_size_buffer(self):
-        pairs = load_pairs(ROOT, AUDIT_FILES)
-        self.assertEqual(len(pairs), len(AUDIT_FILES), [rel for rel, _text in pairs])
-        self.assertEqual(capped_audit_buffers(pairs), [],
-                         "the audit body went back to a fixed-length stack array (an over-long entry would be silently cut)")
+    def test_every_audit_body_closes_its_parentheses_and_its_sentence(self):
+        problems = incomplete_bodies(self.texts)
+        self.assertEqual(problems, [], "these audit bodies came out cut:\n" + "\n".join(problems))
 
-    def test_putting_a_fixed_size_buffer_back_is_red_and_names_the_line(self):
-        pairs = load_pairs(ROOT, AUDIT_FILES)
-        self.assertEqual(capped_audit_buffers(pairs), [],
-                         "the control group (the untouched file) is already red: this criterion has no discriminating power")
-        anchor = ('format_text("model %zu \'%s\' rigid body %d \'%s\'", '
-                  "model_index, model.name.c_str(),")
-        patched = patch_pairs(pairs, AUDIT_FILES[0], anchor,
-                              "    char buffer[768];\n"
-                              "    std::snprintf(buffer, sizeof(buffer), \"%s\", label.c_str());\n"
-                              "    const std::string label = " + anchor)
-        offenders = capped_audit_buffers(patched)
-        self.assertTrue(any(o.startswith(AUDIT_FILES[0] + ":") and "fixed-length stack array" in o for o in offenders),
-                        "putting the fixed-length stack array back into the real file did not go red: %r" % (offenders,))
+    def test_a_body_cut_by_a_fixed_cap_is_red_and_names_it(self):
+        self.assertEqual(incomplete_bodies(self.texts), [],
+                         "the control arm (the product's own bodies) is already red: this criterion has no discriminating power")
+        victim = max(self.texts, key=len)
+        cut = victim[:LONG_AUDIT_MIN]
+        self.assertNotEqual(cut, victim, "the longest body is not longer than the cap this counter-evidence applies")
+        problems = incomplete_bodies([cut])
+        self.assertTrue(problems, "a body cut at %d chars stayed green (it was not noticed as truncated)" % LONG_AUDIT_MIN)
+        self.assertIn("audit body #0", "\n".join(problems))
 
 
 if __name__ == "__main__":

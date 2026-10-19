@@ -35,6 +35,7 @@ PIN_ENTRY_POINTS = ("build.py", "test.py", "fetch_qt.py", "fetch_python_embed.py
 PYTHON_ROOT_ENV = "MMDM_PYTHON_ROOT"
 MACHINE_PYTHON_PATH = re.compile(rb"Programs[\\/]Python[\\/]Python3\d\d")
 HARDCODE_EXCEPTIONS = ("docs/adr/0015-*.md", "third_party/nanoem/README.md")
+SRC_PREFIX = "src"
 
 
 def in_excluded_dir(rel):
@@ -58,12 +59,18 @@ def tracked_files():
 
 
 def machine_python_path_hits():
+    """被跟踪的文本文件里不许写出谁那台机器的 Python 安装路径。
+
+    src/ 下的文件不在这条判据的射程里：判据不许打开并读取那里的文本（ADR-0045）。换形后判不了的那一半
+    写在这里——源文件里写出这种路径不再被任何判据点名；留在射程里的仍然是文档、构建描述、脚本、配置与
+    工具这几类（它们是把这种路径带进别人机器的地方）。嵌入解释器的系列与去处由 BakedPythonHomeTest 判。
+    """
     hits = []
     read_count = 0
     skipped = []
     files = tracked_files()
     for rel in files:
-        if in_excluded_dir(rel) or any(
+        if in_excluded_dir(rel) or rel.startswith(SRC_PREFIX + "/") or any(
                 fnmatch.fnmatch(rel, pat) for pat in HARDCODE_EXCEPTIONS):
             skipped.append(rel)
             continue

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 import os
-import re
 import sys
 import unittest
 
@@ -13,17 +12,23 @@ for _path in (HERE, TOOLS):
         sys.path.insert(0, _path)
 
 import cmake_driver  # noqa: E402
+import instrument_self_report as instrument  # noqa: E402
 import tmp_root  # noqa: E402
-from test_82_i18n_catalog import strip_comments  # noqa: E402
-from test_124_session_actions_are_operators import parse_rows  # noqa: E402
 import test_144_the_internal_headers_are_guarded as guarded  # noqa: E402
 
-HEADER = os.path.join(ROOT, "src", "session", "app_session.h")
+BUILD_DIR = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
+UNIT = os.path.join(BUILD_DIR, "session_state_shape_test.exe")
+UNIT_HINT = ("build first (or set MMDM_BUILD): the target is session_state_shape_test,"
+             " declared in the test tier of src/operators/CMakeLists.txt")
 WITNESS_ACTION = os.path.join(HERE, "witness_outside_calls_a_session_action.cpp")
 WITNESSED_ACTION = "set_frame"
 FAMILY_KIND = "Action"
-# MSVC / clang / gcc 的诊断都带着「私有」这个词，判据只要求这一个词出现，不判整句措辞
+#  MSVC / clang / gcc 都把「够不到」报成一个带 private 这个词的错误；判据只要求这一个词与那个名字
 ACCESS_FACT = "private"
+#  语言无关的那一半：C2248 是「不能访问私有成员」，C2039 是「没有这个成员」（名字已经不在类上了）
+PRIVATE_CODE = "c2248"
+NO_SUCH_MEMBER_CODE = "c2039"
+LEAST_FAMILY = 18
 TMP = tmp_root.tmp_dir("t148-session-actions-are-private")
 
 ALLOWED_FACE = (
@@ -96,145 +101,30 @@ def fold(text, limit=500):
     return joined[:limit]
 
 
-
-CLASS_HEAD = re.compile(r"^\s*class\s+AppSession\b")
-ACCESS_LINE = re.compile(r"^(public|private|protected)\s*:\s*$")
-DECLARATION = re.compile(r"(?<![A-Za-z0-9_])([a-z_][a-z0-9_]*)\s*\(")
-
-
-def header_text():
-    with open(HEADER, encoding="utf-8", errors="replace") as handle:
-        return handle.read()
+def read_family():
+    """这一族（会话动作）的名字：器械自报的声明表里的 Action 行，判据不打开 src/ 下的任何文件。"""
+    if not os.path.isfile(UNIT):
+        raise AssertionError("%s was not built (%s)" % (UNIT, UNIT_HINT))
+    reading = instrument.read(UNIT, cwd=ROOT)
+    return [row["name"] for row in reading.session_decls() if row["kind"] == FAMILY_KIND]
 
 
-def class_faces(text):
-    public = {}
-    private = {}
-    problems = []
-    depth = 0
-    section = None
-    started = False
-    opening = 0
-    for number, line in enumerate(strip_comments(text).splitlines(), 1):
-        if not started:
-            if CLASS_HEAD.match(line):
-                started = True
-                opening = number
-                depth = line.count("{") - line.count("}")
-            continue
-        if depth == 1:
-            match = ACCESS_LINE.match(line.strip())
-            if match:
-                section = match.group(1)
-                continue
-            if section in ("public", "private"):
-                target = public if section == "public" else private
-                for declaration in DECLARATION.finditer(line):
-                    target.setdefault(declaration.group(1), number)
-        depth += line.count("{") - line.count("}")
-        if depth <= 0:
-            return public, private, problems
-    problems.append("the body of class AppSession never closes in %s (it starts at line %d): this criterion"
-                    " cannot tell which side of it a name is declared on" % (HEADER, opening))
-    return public, private, problems
-
-
-def session_action_names(rows=None):
-    rows = parse_rows() if rows is None else rows
-    return {row["name"] for row in rows if row["kind"] == FAMILY_KIND}
-
-
-def allowed_names():
-    names = []
-    for _category, calls in ALLOWED_FACE:
-        for call in calls:
-            match = re.search(r"\.([a-z_][a-z0-9_]*)\s*\(", call)
-            if match:
-                names.append(match.group(1))
-    return names
-
-
-def face_problems(public, private, family, problems=None):
-    problems = list(problems or [])
-    if not family:
-        problems.append("the declaration table yielded not one %s row: 'no session action is on the public face'"
-                        " would be true of an empty family (this criterion judges nothing)" % FAMILY_KIND)
-    if not public:
-        problems.append("AppSession's public face was read as empty: 'not one session action is on it' is then"
-                        " true of nothing at all (the reader moved, or the class body changed shape)")
-    if not private:
-        problems.append("AppSession's private side was read as empty: 'they are still declared, just not out here'"
-                        " cannot be judged against nothing")
-    for name in sorted(family):
-        if name in public:
-            problems.append("%s is on AppSession's public face (line %d of src/session/app_session.h): it is a"
-                            " session action, so a translation unit outside the session library must not be able"
-                            " to call it - the window, the ports and the scripts reach it through its operator"
-                            % (name, public[name]))
-        elif name not in private:
-            problems.append("%s is neither on the public face nor on the private side of AppSession: it left the"
-                            " class, so 'it is not public' is true of a method nobody has" % name)
-    return problems
-
-
-def allowed_face_problems(public, problems=None):
-    problems = list(problems or [])
-    if not public:
-        problems.append("AppSession's public face was read as empty: the allowed face below is judged against"
-                        " nothing")
-        return problems
-    for name in allowed_names():
-        if name not in public:
-            problems.append("%s is not on AppSession's public face any more: the host face lost one of its names"
-                            " - what outside code may still call is exactly this list" % name)
-    return problems
-
-
-def declaration_lines(text, name):
-    pattern = re.compile(r"^[ \t]+[^\n]*\b%s\s*\([^\n]*;[ \t]*$" % re.escape(name), re.M)
-    return [match.group(0) for match in pattern.finditer(text)]
-
-
-def _the_one_declaration(name):
-    lines = declaration_lines(header_text(), name)
-    if len(lines) != 1:
-        raise AssertionError("the declaration of %r is not exactly one line in %s (%d found): this counter-proof"
-                             " has no reading" % (name, HEADER, len(lines)))
-    return lines[0]
-
-
-def became_public(name):
-    line = _the_one_declaration(name)
-
-    def patch(text):
-        return text.replace(line, "public:\n" + line + "\nprivate:", 1)
-
-    return patch
-
-
-def became_private(name):
-    line = _the_one_declaration(name)
-
-    def patch(text):
-        return text.replace(line, "private:\n" + line + "\npublic:", 1)
-
-    return patch
-
-
-
-
-def shadow_header(name, patch):
-    text = header_text()
-    patched = patch(text)
-    if patched == text:
-        raise AssertionError("the shadow copy of %s was not patched: this counter-proof would have no reading"
-                             % HEADER)
-    root = os.path.join(TMP, name)
-    os.makedirs(os.path.join(root, "session"), exist_ok=True)
-    path = os.path.join(root, "session", "app_session.h")
+def family_witness_unit(directory):
+    """库外的一份翻译单元：它逐个拿起每个会话动作的地址，一个也没打算调用。"""
+    os.makedirs(directory, exist_ok=True)
+    lines = ["//   generated by tests/test_148_the_session_actions_are_the_library_private.py",
+             "//   one address of one session action per family row: not one of them may be reachable",
+             "//   from a translation unit outside the session library",
+             '#include "session/app_session.h"', "",
+             "void witness_outside_reaches_every_session_action(mmdm::gui::AppSession& session_) {",
+             "    (void)session_;"]
+    for name in read_family():
+        lines.append("    auto p_%s = &mmdm::gui::AppSession::%s;" % (name, name))
+    lines.extend(["}", ""])
+    path = os.path.join(directory, "unit_outside_reaches_every_action.cpp")
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(patched)
-    return root
+        handle.write("\n".join(lines))
+    return path
 
 
 def host_face_unit(directory):
@@ -254,17 +144,43 @@ def host_face_unit(directory):
     return path
 
 
+def family_problems(result, family):
+    """一次编译的读数：这一族里每一个名字都必须被判成「够不到」，而「没有这个成员」是另一件事。"""
+    if not family:
+        return ["the family read out of the declaration table is empty: 'not one session action is reachable"
+                " from outside' would then be true of nothing at all (this criterion judges nothing)"]
+    if result.returncode == 0:
+        return ["the witness compiles in a translation unit outside the session library: not one session"
+                " action of %d is closed to outside code (%s)"
+                % (len(family), ", ".join(family))]
+    text = ((result.stdout or "") + (result.stderr or "")).lower()
+    lines = text.splitlines()
+    problems = []
+    for name in family:
+        mine = [line for line in lines if name.lower() in line]
+        if not mine:
+            problems.append("%s: this witness does not name it at all, so the compile says nothing about it"
+                            % name)
+        elif any(NO_SUCH_MEMBER_CODE in line for line in mine):
+            problems.append("%s: it is not declared on AppSession at all (the diagnostic says there is no such"
+                            " member): it left the class, so 'it is not public' is true of a method nobody has"
+                            % name)
+        elif not any(PRIVATE_CODE in line or ACCESS_FACT in line for line in mine):
+            problems.append("%s: the compile refused it for some other reason and does not say it is %s"
+                            " (got: %s)" % (name, ACCESS_FACT, fold(mine[0])))
+    return problems
+
+
 def access_problems(result, name, extra=""):
     if result.returncode == 0:
         return ["%s compiles in a translation unit outside the session library: nothing stops an outside"
                 " translation unit from calling a session action%s" % (name, extra)]
-    text = (result.stdout or "") + (result.stderr or "")
-    lowered = text.lower()
-    missing = [fact for fact in (name.lower(), ACCESS_FACT) if fact not in lowered]
-    if missing:
+    text = ((result.stdout or "") + (result.stderr or "")).lower()
+    missing = [fact for fact in (name.lower(),) if fact not in text]
+    if missing or ACCESS_FACT not in text:
         return ["%s does not compile outside the session library, but that reading does not say %s: the"
                 " diagnostic has to name the method and say it is not public%s (got: %s)"
-                % (name, " and ".join(repr(fact) for fact in missing), extra, fold(text))]
+                % (name, " and ".join(repr(fact) for fact in (name.lower(), ACCESS_FACT)), extra, fold(text))]
     return []
 
 
@@ -312,88 +228,28 @@ def world():
     return WORLD
 
 
-
-
-class TheSessionActionsAreOffThePublicFaceTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.text = header_text()
-        cls.public, cls.private, cls.shape = class_faces(cls.text)
-        cls.family = session_action_names()
-        print("[T148] the public face: %d name(s); the private side: %d name(s); the session actions read out of"
-              " the declaration table: %d" % (len(cls.public), len(cls.private), len(cls.family)))
-
-    def test_00_the_family_is_read_out_of_the_declaration_table(self):
-        self.assertEqual(self.shape, [], "\n".join(self.shape))
-        self.assertGreaterEqual(len(self.family), 18,
-                                "only %d %s row(s) were read out of the declaration table: 'not one session"
-                                " action is on the public face' would then be true of almost nothing"
-                                % (len(self.family), FAMILY_KIND))
-        for name in ("set_frame", "select_bone", "save_project", "pick", "set_preview"):
-            self.assertIn(name, self.family, "%r is not in the family read out of the table" % name)
-
-    def test_01_not_one_session_action_is_on_the_public_face(self):
-        problems = face_problems(self.public, self.private, self.family, self.shape)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_02_every_session_action_is_still_declared_on_the_private_side(self):
-        problems = [problem for problem in face_problems(self.public, self.private, self.family, self.shape)
-                    if "left the class" in problem]
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_03_the_host_face_is_still_on_the_public_face(self):
-        problems = allowed_face_problems(self.public, self.shape)
-        self.assertEqual(problems, [], "\n".join(problems))
-        categories = [category for category, _calls in ALLOWED_FACE]
-        self.assertGreaterEqual(len(categories), 8,
-                                "the allowed face has only %d category(ies): it is a sample, not the list of"
-                                " what is left" % len(categories))
-        self.assertGreaterEqual(len(allowed_names()), 30,
-                                "the allowed face table reads only %d name(s): it would be a sample, not the list"
-                                % len(allowed_names()))
-
-    def test_04_a_session_action_moved_back_to_the_public_face_is_red_and_named(self):
-        self.assertEqual(face_problems(self.public, self.private, self.family, self.shape), [],
-                         "the control group is red to begin with")
-        public, private, shape = class_faces(became_public("set_frame")(self.text))
-        problems = face_problems(public, private, self.family, shape)
-        self.assertTrue(problems, "a public set_frame reads as 'the session actions are private': this criterion"
-                                  " cannot see the door open")
-        self.assertIn("set_frame is on AppSession's public face", "\n".join(problems), "\n".join(problems))
-
-    def test_05_a_reading_hidden_on_the_private_side_is_red_and_named(self):
-        self.assertEqual(allowed_face_problems(self.public, self.shape), [],
-                         "the control group is red to begin with")
-        public, _private, shape = class_faces(became_private("state")(self.text))
-        problems = allowed_face_problems(public, shape)
-        self.assertTrue(problems, "a private state() reads as 'the readings are still reachable': this criterion"
-                                  " cannot see a method that left the host face")
-        self.assertIn("state is not on AppSession's public face", "\n".join(problems), "\n".join(problems))
-
-    def test_06_empty_faces_and_an_empty_family_are_red(self):
-        self.assertTrue(face_problems(self.public, self.private, set(), self.shape), "an empty family went green")
-        self.assertTrue(face_problems({}, self.private, self.family, self.shape),
-                        "an empty public face went green")
-        self.assertTrue(face_problems(self.public, {}, self.family, self.shape),
-                        "an empty private side went green")
-        self.assertTrue(allowed_face_problems({}, []), "an empty public face went green on the allowed list")
-        _public, _private, shape = class_faces("int not_the_class() { return 0; }\n")
-        self.assertTrue(shape, "a text without class AppSession reads as a clean face")
-
-
-
-
 class TheCompilerTestifiesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         cls.compile = world()["compile"]
+        cls.family = read_family()
+        cls.family_unit = family_witness_unit(os.path.join(TMP, "units"))
         cls.unit = host_face_unit(os.path.join(TMP, "units"))
+        print("[T148] the session actions read out of the declaration table: %d (%s)"
+              % (len(cls.family), ", ".join(cls.family)))
 
-    def test_01_an_outside_call_of_a_session_action_does_not_compile(self):
-        result = self.compile.run(WITNESS_ACTION, "outside-action", macro=False)
-        problems = access_problems(result, WITNESSED_ACTION)
+    def test_00_the_family_is_read_out_of_the_declaration_table(self):
+        self.assertGreaterEqual(len(self.family), LEAST_FAMILY,
+                                "only %d %s row(s) came out of the reading: 'not one session action is"
+                                " reachable from outside' would then be true of almost nothing"
+                                % (len(self.family), FAMILY_KIND))
+        for name in ("set_frame", "select_bone", "save_project", "pick", "set_preview"):
+            self.assertIn(name, self.family, "%r is not in the family read out of the reading" % name)
+
+    def test_01_not_one_session_action_is_reachable_from_outside(self):
+        result = self.compile.run(self.family_unit, "outside-every-action", macro=False)
+        problems = family_problems(result, self.family)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_02_the_host_face_compiles_for_an_outside_translation_unit(self):
@@ -403,49 +259,71 @@ class TheCompilerTestifiesTest(unittest.TestCase):
         print("[T148] the allowed face that compiles from outside: %s"
               % ", ".join("%s (%d)" % (category, len(calls)) for category, calls in ALLOWED_FACE))
 
-    def test_03_a_public_session_action_compiles_and_that_judgement_turns_red(self):
-        control = self.compile.run(WITNESS_ACTION, "outside-action-again", macro=False)
-        self.assertEqual(access_problems(control, WITNESSED_ACTION), [],
-                         "the control arm is red: the real tree does not refuse that call")
-        shadow = shadow_header("shadow-action-public", became_public(WITNESSED_ACTION))
-        result = self.compile.run(WITNESS_ACTION, "outside-action-public", macro=False, include_first=shadow)
-        self.assertEqual(result.returncode, 0,
-                         "the witness still does not compile with %s on the public side of a shadow copy of"
-                         " app_session.h (%s): this counter-proof did not reach the door, so it says nothing (%s)"
-                         % (WITNESSED_ACTION, shadow, fold((result.stderr or "") + (result.stdout or ""))))
-        problems = access_problems(result, WITNESSED_ACTION,
-                                   extra=" (fed the shadow copy where it is public: %s)" % shadow)
-        self.assertTrue(problems, "with that declaration public again the call compiles just as well and the"
-                                  " judgement stays green: this criterion cannot see an open door")
-        self.assertIn(WITNESSED_ACTION, "\n".join(problems), "\n".join(problems))
+    def test_03_the_one_call_witness_is_still_refused(self):
+        result = self.compile.run(WITNESS_ACTION, "outside-action", macro=False)
+        problems = access_problems(result, WITNESSED_ACTION)
+        self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_04_hiding_one_reading_stops_that_witness(self):
-        shadow = shadow_header("shadow-state-private", became_private("state"))
-        result = self.compile.run(self.unit, "outside-host-face-state-private", macro=False, include_first=shadow)
-        self.assertNotEqual(result.returncode, 0,
-                            "the host-face witness still compiles with state() hidden on the private side of a"
-                            " shadow copy of app_session.h (%s): that witness does not really walk the host face,"
-                            " so the list of what is left would be a guess" % shadow)
-        text = ((result.stdout or "") + (result.stderr or "")).lower()
-        for fact in ("state", ACCESS_FACT):
-            self.assertIn(fact, text, "that reading does not name %r, so it is not the reading this arm is about:"
-                                      " %s" % (fact, fold(text)))
-        control = self.compile.run(self.unit, "outside-host-face-control", macro=False)
-        self.assertEqual(control.returncode, 0,
-                         "the real header does not compile that witness: this counter-proof cannot tell the shadow"
-                         " from the real one (%s)" % fold((control.stderr or "") + (control.stdout or "")))
 
-    def test_05_a_failure_that_names_no_private_member_is_red(self):
+class TheReadingCanGoRedTest(unittest.TestCase):
+    """判据自己那一半：不是编译器坏了，是这份读数读得出「门开着」。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.family = read_family()
+
+    def closed(self, names):
+        return CompletedReading(2, "", "\n".join("unit(%d): error C2248: '%s': cannot access private member"
+                                                 % (number, name) for number, name in enumerate(names, 1)))
+
+    def test_the_control_arm_is_silent(self):
+        self.assertEqual(family_problems(self.closed(self.family), self.family), [])
+
+    def test_a_public_action_reads_as_an_open_door_and_is_named(self):
+        problems = family_problems(CompletedReading(0, "", ""), self.family)
+        self.assertTrue(problems, "a successful compile reads as 'the actions are private': this criterion"
+                                  " cannot see the door open")
+        self.assertIn(self.family[0], "\n".join(problems))
+
+    def test_a_member_that_left_the_class_is_named_as_such(self):
+        silent = CompletedReading(2, "", "unit(3): error C2039: '" + self.family[0]
+                                  + "': is not a member of 'mmdm::gui::AppSession'")
+        problems = family_problems(silent, self.family)
+        self.assertTrue(problems, "a name that is no member at all reads as 'not public': this criterion cannot"
+                                  " tell a shut door from a door that is not there")
+        self.assertIn(self.family[0], "\n".join(problems))
+
+    def test_a_name_the_compile_never_mentions_is_named(self):
+        silent = CompletedReading(2, "", "unit(3): error C2065: 'x': undeclared identifier")
+        problems = family_problems(silent, self.family)
+        self.assertEqual(len(problems), len(self.family),
+                         "a compile that names none of the family read as a verdict about it")
+        self.assertIn(self.family[0], "\n".join(problems))
+
+    def test_an_empty_family_is_red(self):
+        self.assertTrue(family_problems(CompletedReading(2, "", ""), []),
+                        "an empty family went green: then this criterion judged nothing")
+
+    def test_a_failure_that_names_no_private_member_is_red(self):
         silent = CompletedReading(2, "", "witness(3): error C2065: 'x': undeclared identifier")
         problems = access_problems(silent, WITNESSED_ACTION)
         self.assertTrue(problems, "a typo reads as 'the door is shut': this criterion cannot tell a door from a typo")
-        self.assertIn(WITNESSED_ACTION, "\n".join(problems), "\n".join(problems))
-        self.assertIn(ACCESS_FACT, "\n".join(problems), "\n".join(problems))
+        self.assertIn(WITNESSED_ACTION, "\n".join(problems))
+        self.assertIn(ACCESS_FACT, "\n".join(problems))
         accepted = CompletedReading(0, "", "")
         problems = access_problems(accepted, WITNESSED_ACTION)
         self.assertTrue(problems, "a successful compile reads as 'the door is shut'")
-        self.assertIn("compiles in a translation unit outside the session library", "\n".join(problems),
-                      "\n".join(problems))
+        self.assertIn("compiles in a translation unit outside the session library", "\n".join(problems))
+
+
+#  这一格判不了的事（2026-10，判据不读源码之后）：这里原来还读 src/session/app_session.h 的文本，
+#  判两件事 ——「这一族一个也不在 public 段里」（今天由上面那次编译守着，并且守的是全部 22 行而不是
+#  文本里能认出来的那些）与「宿主面那批名字仍然在 public 段里」（今天由 test_02 那次编译守着）。
+#  随文本一起删掉的是两样东西：把真实头文件拷一份、改成 public / private 再编的对照臂（那要读头文件
+#  的字节），以及「public / private 段本身被读成空」那几条自检。对照臂换成了不读源码的形状：
+#  上面 TheReadingCanGoRedTest 用三份手写的编译读数证明「门开着 / 没有这个成员 / 一个字也没点到」都红。
+#  仍然没人守的那半：这个类的某一段是不是写成了 public: —— 只要那一族的名字都够不到，段怎么划不再进
+#  判据（那本来就是写法，不是行为）。
 
 
 if __name__ == "__main__":
