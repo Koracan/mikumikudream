@@ -1,11 +1,16 @@
 #include "cpu_render/interface_layer_renderers.h"
 
-// 这个前端此刻没有自己的渲染器。
+#include "gui/gpu_frame.h"
+
 namespace mmdm {
 
-std::vector<cpu_render::Renderer> interface_layer_renderers()
-{
-    return {};
+// 有界面层的那一版多一格 gpu：设备与画法都在 gui/ 这一侧，所以它由界面层交，别的前端交空表。
+std::vector<cpu_render::Renderer> interface_layer_renderers() {
+    cpu_render::Renderer gpu;
+    gpu.name = cpu_render::kGpuRendererName;
+    gpu.render = [](const cpu_render::RenderRequest &request) { return gui::draw_the_frame_with_the_gpu(request); };
+    gpu.why_it_cannot_draw_now = [] { return gui::the_gpu_cannot_draw_now(); };
+    return {gpu};
 }
 
-}  // namespace mmdm
+} // namespace mmdm

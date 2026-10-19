@@ -23,12 +23,10 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
     if (const std::string why = cpu_render::RendererRegistry::instance().why_not_available(outcome.device);
         !why.empty()) {
         outcome.refused = true;
-        outcome.problem = "render_frame cannot draw with '" + outcome.device + "': " + why +
-                          "; nothing was done";
+        outcome.problem = "render_frame cannot draw with '" + outcome.device + "': " + why + "; nothing was done";
         return outcome;
     }
-    const cpu_render::Renderer *renderer =
-        cpu_render::RendererRegistry::instance().find(outcome.device);
+    const cpu_render::Renderer *renderer = cpu_render::RendererRegistry::instance().find(outcome.device);
     if (request.scene == nullptr) {
         outcome.problem = "render_frame was handed no assembly to draw; nothing was done";
         return outcome;
@@ -56,8 +54,7 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
         return outcome;
     }
     std::string write_problem;
-    if (!cpu_render::write_png_rgb8(request.path, image.width, image.height, image.rgba8,
-                                    &write_problem)) {
+    if (!cpu_render::write_png_rgb8(request.path, image.width, image.height, image.rgba8, &write_problem)) {
         outcome.problem = "the frame was drawn but not written: " + write_problem;
         return outcome;
     }
@@ -66,14 +63,15 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
     std::string hash_problem;
     const std::string digest = sha256_file(request.path, &hash_problem);
     if (io_error || digest.empty()) {
-        outcome.problem = "the picture on disk cannot be read back ('" + request.path + "': " +
-                          (io_error ? io_error.message() : hash_problem) + ")";
+        outcome.problem = "the picture on disk cannot be read back ('" + request.path +
+                          "': " + (io_error ? io_error.message() : hash_problem) + ")";
         return outcome;
     }
     outcome.ok = true;
     outcome.renderer = renderer->name;
-    outcome.backend = renderer->backend;
-    outcome.adapter = renderer->adapter;
+    //   画这一帧的设备自己报了就用它报的；没建设备的渲染器由表里那两格说它是谁。
+    outcome.backend = image.backend.empty() ? renderer->backend : image.backend;
+    outcome.adapter = image.adapter.empty() ? renderer->adapter : image.adapter;
     outcome.path = request.path;
     outcome.bytes = static_cast<long long>(on_disk);
     outcome.sha256 = digest;
@@ -82,5 +80,5 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
     return outcome;
 }
 
-}  // namespace render
-}  // namespace mmdm
+} // namespace render
+} // namespace mmdm
