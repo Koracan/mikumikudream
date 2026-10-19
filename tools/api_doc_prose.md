@@ -83,7 +83,8 @@ print(mmdm.invoke_operator("state")["data"]["frame"])
 ### Exit codes
 
 One table, every front end: the code a caller reads does not depend on which front
-end produced it.
+end produced it. The name in each row is how this table calls that code: match on it when
+you would rather not remember a number.
 
 {{exit_codes}}
 
