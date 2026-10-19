@@ -24,30 +24,11 @@ TRANSLATION = "0.25,-0.5,0.125"
 TMP = tmp_root.tmp_dir("t83-operator-declarations")
 WORK = os.path.join(TMP, "unit")
 UNIT_HINT = ("build first (or set MMDM_BUILD): the target is motion_edit_invoke_identity_test, "
-             "declared in src/operators/CMakeLists.txt")
+             "declared in the test tier of src/operators/CMakeLists.txt")
 
 UNIT_CHECKS = 60
 
 DECL_PREFIX = "decl: "
-
-
-def source_files(root):
-    found = []
-    for base, _dirs, names in os.walk(os.path.join(root, "src")):
-        for name in names:
-            if name.endswith((".cpp", ".h")):
-                found.append(os.path.join(base, name))
-    return sorted(found)
-
-
-def read(path):
-    with open(path, encoding="utf-8", errors="replace", newline="") as handle:
-        return handle.read()
-
-
-def locate(root, needle):
-    return sorted(os.path.relpath(path, root).replace(os.sep, "/")
-                  for path in source_files(root) if needle in read(path))
 
 
 def run_unit(name):
@@ -80,11 +61,6 @@ def reason_after(lines, marker):
         if line.startswith(marker):
             return line[len(marker):].strip()
     return ""
-
-
-def sentence_of(reason):
-    at = reason.find(": refusing: ")
-    return reason[at + len(": refusing: "):] if at >= 0 else ""
 
 
 def run_mmdm(*argv):
@@ -263,43 +239,12 @@ class TheRegistryAsksAndRefuses(unittest.TestCase):
             self.assert_ran(check)
 
 
-class OneSentencePerMissingThing(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        _proc, text = run_unit("sentences")
-        lines = decl_lines(text)
-        cls.reasons = [
-            reason_after(lines, "no window is a named reason of its own: "),
-            reason_after(lines, "no session is a named reason of its own: "),
-            reason_after(lines, "no constraint graph is a named reason of its own: "),
-        ]
-
-    def test_each_refusal_sentence_is_written_in_exactly_one_source_file(self):
-        sentences = [sentence_of(r) for r in self.reasons]
-        self.assertEqual(len([r for r in sentences if r]), 3, sentences)
-        for sentence in sentences:
-            files = locate(ROOT, sentence)
-            self.assertEqual(files, ["src/operators/registry.cpp"],
-                             "this refusal sentence was written in %s: one copy per front end drifts into two versions of the same thing" % files)
-
-    def test_the_scan_really_covered_the_source_tree(self):
-        files = source_files(ROOT)
-        self.assertGreaterEqual(len(files), 150, "only %d source files were scanned" % len(files))
-
-    def test_putting_a_second_copy_into_a_front_end_is_caught(self):
-        stage = os.path.join(TMP, "src-copy")
-        shutil.rmtree(stage, ignore_errors=True)
-        shutil.copytree(os.path.join(ROOT, "src"), os.path.join(stage, "src"))
-        reason = sentence_of(self.reasons[0])
-        self.assertTrue(reason)
-        self.assertEqual(locate(stage, reason), ["src/operators/registry.cpp"],
-                         "the control group (the unmodified copy) is red to begin with: this criterion has no resolving power")
-        with open(os.path.join(stage, "src", "cli", "main.cpp"), "a",
-                  encoding="utf-8", newline="\n") as handle:
-            handle.write("\n// %s\n" % reason)
-        self.assertEqual(locate(stage, reason), ["src/cli/main.cpp", "src/operators/registry.cpp"],
-                         "after copying that refusal into the front end the criterion did not go red: it did not find the second one")
+#  这一格判不了的事（2026-10，判据不读源码之后）：这里原来把三句拒绝腔逐句当成针，在 src/ 全树里数
+#  它在几个文件里出现过。它拦的是「同一句拒绝被前端又抄了一份，两份从此各自漂移」。抄没抄只有源码文本
+#  说得清：两份一模一样的副本在前端打出来的每一个字都与一份实现打出来的一样，没有任何读数能分开它们。
+#  所以那一族判据（三句各在哪几个文件里 + 扫描面自身的那条自检 + 往前端抄一份的控制臂）随扫描一起删掉。
+#  仍然由读数守着的那半：三句是三个不同的句子、每句点名它缺的那一样（上面那条，读的是器械打出来的
+#  那几行）。这里从此没人守「这三句只在算子层写了一份」。
 
 
 if __name__ == "__main__":

@@ -11,6 +11,10 @@
     OPERATOR name=<算子> ways=<...> context=<n> visibility=<visible|internal>
              writes_edit_data=<0|1> answer_carries_data=<0|1> params=<n> cells=7
     PARAM name=<参数> operator=<算子> required=<0|1> type=<参数类型> cells=4
+    SESSIONCHECK name=<这一条自检> ok=<0|1> cells=2
+    SESSIONCELL name=<会话状态那一格的格名> when=<Always|...> cells=2
+    SESSIONDECL name=<会话动作> kind=<Action|NamedReading|Count>
+             context=<None|Session> creates=<0|1> face=<算子名|-> params=<n> impl=<n> cells=7
 
 每一行以 cells= 收尾，数的是它前面的格；PROBLEM 是唯一没有格的行，它那件事实就是一整句。
 一条行要么整份认得、要么整份拒绝：版本不是本读者读的那一版、格数与格对不上、多一格少一格，
@@ -27,13 +31,22 @@ TAG_MODULE = "MODULE"
 TAG_DECLARATION = "DECLARATION"
 TAG_OPERATOR = "OPERATOR"
 TAG_PARAM = "PARAM"
+TAG_SESSIONCHECK = "SESSIONCHECK"
+TAG_SESSIONCELL = "SESSIONCELL"
+TAG_SESSIONDECL = "SESSIONDECL"
 
 WAY_TOKENS = ("execute", "invoke")
 VISIBILITY_TOKENS = ("visible", "internal")
-COUNT_CELLS = ("version", "lines", "declarations", "context", "params")
-FLAG_CELLS = ("writes_edit_data", "answer_carries_data", "required")
+WHEN_TOKENS = ("Always", "WithTheSession", "WhenEvidenceIsNamed", "WhenAppearanceIsNamed",
+              "WhenDigestIsNamed", "WhenTheDigestIsAboutAFrame")
+KIND_TOKENS = ("Action", "NamedReading", "Count")
+CONTEXT_TOKENS = ("None", "Session")
+COUNT_CELLS = ("version", "lines", "declarations", "context", "params", "impl")
+FLAG_CELLS = ("writes_edit_data", "answer_carries_data", "required", "ok", "creates")
 WAYS_CELLS = ("ways",)
-ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS}
+ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
+#  context 这一格在 OPERATOR 行上是数、在 SESSIONDECL 行上是闭集里的一个词：按行分开读
+ONE_OF_BY_TAG = {(TAG_SESSIONDECL, "context"): CONTEXT_TOKENS}
 
 ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
@@ -42,6 +55,9 @@ ROW_CELLS = {
     TAG_OPERATOR: ("name", "ways", "context", "visibility", "writes_edit_data",
                    "answer_carries_data", "params"),
     TAG_PARAM: ("name", "operator", "required", "type"),
+    TAG_SESSIONCHECK: ("name", "ok"),
+    TAG_SESSIONCELL: ("name", "when"),
+    TAG_SESSIONDECL: ("name", "kind", "context", "creates", "face", "params", "impl"),
 }
 
 
@@ -73,6 +89,12 @@ def _ways(line, tag, value):
 
 
 def cell_value(line, key, tag, text):
+    if (tag, key) in ONE_OF_BY_TAG:
+        allowed = ONE_OF_BY_TAG[(tag, key)]
+        if text not in allowed:
+            raise AssertionError("a %s line carries %r where this reader reads %s: %r"
+                                 % (tag, text, "/".join(allowed), line))
+        return text
     if key in COUNT_CELLS:
         return _counted(line, tag, text)
     if key in FLAG_CELLS:
@@ -173,6 +195,15 @@ class Reading(object):
     def operators(self):
         return self.rows(TAG_OPERATOR)
 
+    def session_checks(self):
+        return self.rows(TAG_SESSIONCHECK)
+
+    def session_cells(self):
+        return self.rows(TAG_SESSIONCELL)
+
+    def session_decls(self):
+        return self.rows(TAG_SESSIONDECL)
+
     def params(self, operator=None):
         rows = self.rows(TAG_PARAM)
         if operator is None:
@@ -180,11 +211,11 @@ class Reading(object):
         return [row for row in rows if row["operator"] == operator]
 
 
-def read(exe, cwd=None):
+def read(exe, cwd=None, args=()):
     """跑一次器械，把它的 stdout 解析成 Reading（器械没建出来就是红：没有读数可判）。"""
     if not os.path.isfile(exe):
         raise AssertionError("%s was not built: there is no instrument to read" % exe)
-    proc = subprocess.run([exe], capture_output=True, text=True, encoding="utf-8",
+    proc = subprocess.run([exe] + list(args), capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=cwd)
     reading = parse(proc.stdout)
     reading.returncode = proc.returncode

@@ -12,14 +12,13 @@ if HERE not in sys.path:
 
 from test_59_window_wiring import gui_environment, run_raw as run_gui, text_of  # noqa: E402
 from test_14_viewport import run_cli  # noqa: E402
-from test_87_gui_entries import (  # noqa: E402
-    GROUP_CALL, GROUP_DECLARATION, PARAM_DECL_ROW, block_after, read_declaration, read_group)
 # 帮助页先过成形检查（唯一实现在 api_json_support），短读具名抛出，少一行只可能是产品
 from api_json_support import entry_listing_text, entry_page_text, operator_page_text  # noqa: E402
 
 import tmp_root
 
 PARAMS_HEADING = "params:"
+LIST_HEADING = "entries:"
 TMP = tmp_root.tmp_dir("t89-session-source-group")
 
 TIERS = ("session_source_params", "session_range_params", "session_load_params")
@@ -125,8 +124,21 @@ READING_TAIL = {
 ROW = re.compile(r"^ {2}(?P<token>--[a-z][a-z0-9-]* <value>|--[a-z][a-z0-9-]* \(flag\))"
                   r" +(?P<state>required|optional)(?: {2}(?P<help>.*))?$")
 
-ENTRY_ROW = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)",\s*EntryVisibility::(?P<visibility>Visible|Internal),')
-DECLARATION = os.path.join(ROOT, "src", "gui", "entries.cpp")
+LIST_NAME_ROW = re.compile(r"^ {2}(?P<name>[a-z][a-z0-9_]*)$")
+
+
+def block_after(text, heading):
+    """帮助页里 heading 这一段之后的行，遇到第一个空行为止：本模块只读产品打出来的帮助页。"""
+    lines = (text or "").split("\n")
+    if heading not in [line.strip() for line in lines]:
+        raise AssertionError("this help page carries no %r section: %s" % (heading, (text or "")[:2000]))
+    at = [position for position, line in enumerate(lines) if line.strip() == heading][0]
+    out = []
+    for line in lines[at + 1:]:
+        if not line.strip():
+            break
+        out.append(line)
+    return out
 
 
 def rendered_param_lines(entry_help):
@@ -174,44 +186,35 @@ def set_problems(wanted, got, what):
     return problems
 
 
-def splices_by_entry(path=DECLARATION):
-    with open(path, encoding="utf-8") as handle:
-        lines = handle.read().split("\n")
-    out = {}
-    entry = None
-    for line in lines:
-        row = ENTRY_ROW.match(line)
-        if row is not None:
-            entry = row.group("name")
-            out.setdefault(entry, [])
-            continue
-        if entry is None:
-            continue
-        for call in GROUP_CALL.finditer(line):
-            if call.group("group") not in out[entry]:
-                out[entry].append(call.group("group"))
-    return out
-
-
 RENDERED = {}
 
 
-def declared_params_of(entry):
-    for name, _visibility, params in read_declaration():
-        if name == entry:
-            return params
-    return []
-
-
 def rendered_table(name):
+    """这个入口自己的帮助页声明的参数表：产品自报的读数，判据不打开 src/ 下的任何文件。"""
     if name not in RENDERED:
         proc = run_gui("--help", name)
-        assert proc.returncode == 0, "cannot render the --help of %s: %s" % (name, proc.stderr)
-        RENDERED[name] = rendered_param_lines(entry_page_text(proc, name, declared_params_of(name)))
+        if proc.returncode != 0:
+            raise AssertionError("cannot render the --help of the entry %r (%s): the name lists of this"
+                                 " criterion have fallen behind the program, so the verdict would spin"
+                                 " on nothing" % (name, text_of(proc)))
+        RENDERED[name] = rendered_param_lines(entry_page_text(proc, name))
     return RENDERED[name]
 
 
-NL = chr(10)
+def candidate_entries():
+    """本模块点得到名字的那些入口：本模块那几张名单上写下的名字。
+
+    名单之外还有没有别的入口，这里判不了：程序的 --help 只列可见的那些，而把每一个都问一遍是
+    一次窗口冷启一份账单（本模块的窗口预算是按字节相同的命令算一份的）。所以「每一个入口」这一层
+    覆盖换成了「本模块写过名字的每一个入口」—— 少掉的是没人写下名字的那些。"""
+    names = set(NO_MODEL_VERDICT) | set(NOT_JOINED_YET) | {name for name, _tier in NOT_A_TIER}
+    for tier in TIERS:
+        names |= set(JOINED[tier])
+    return sorted(names)
+
+
+def all_entry_params():
+    return {name: list(rendered_table(name)) for name in candidate_entries()}
 
 
 def one_sentence_per_member(tables):
@@ -229,14 +232,13 @@ def one_sentence_per_member(tables):
 
 
 def members_of(tier):
-    return read_group(tier)
+    """这一层有哪几个参数：本模块自己那份带理由的名单（资产），不是从源码里抄的。"""
+    return [member for member, (mine, _reason) in sorted(EXPECTED_MEMBERS.items()) if mine == tier]
 
 
 def declared_of(name, declared=None):
-    for entry, _visibility, params in (declared if declared is not None else read_declaration()):
-        if entry == name:
-            return params
-    return []
+    params = (declared if declared is not None else all_entry_params()).get(name)
+    return list(params or [])
 
 
 def rm(path):
@@ -246,22 +248,13 @@ def rm(path):
         pass
 
 
-def takes_value(tier, member):
-    with open(GROUP_DECLARATION, encoding="utf-8") as handle:
-        body = handle.read().split(NL)
-    inside = False
-    for line in body:
-        if line.startswith("const std::vector<EntryParam>& %s(" % tier):
-            inside = True
-            continue
-        if not inside:
-            continue
-        if line.strip() == "};":
-            break
-        row = PARAM_DECL_ROW.match(line)
-        if row is not None and row.group("name") == member:
-            return row.group("takes_value") == "true"
-    raise AssertionError("%s does not hold %s" % (tier, member))
+def takes_value(entry, member):
+    """那个参数在那个入口的帮助页上是要一个值还是一个开关：行形 `--x <value>` 对 `--x (flag)`。
+    这个入口不声明它时带一个值去问：它照样会因为不认识这个名字而拒绝，并点名它。"""
+    row = rendered_table(entry).get(member)
+    if row is None:
+        return True
+    return row[0].endswith("<value>")
 
 
 def argv_for(member, eats_value):
@@ -273,39 +266,25 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.members = {tier: members_of(tier) for tier in TIERS}
-        cls.splices = splices_by_entry()
-        cls.entries = read_declaration()
-        cls.by_name = {name: params for name, _visibility, params in cls.entries}
+        cls.by_name = all_entry_params()
         cls.joined = {tier: [name for name in JOINED[tier] if name in cls.by_name] for tier in TIERS}
         cls.partly = sorted(name for name, params in cls.by_name.items()
-                            if any(tier not in cls.splices.get(name, [])
-                                   and not set(params).isdisjoint(set(cls.members[tier]))
+                            if any(0 < len(set(params) & set(cls.members[tier])) < len(cls.members[tier])
                                    for tier in TIERS))
         cls.tables = {}
         for tier in TIERS:
             for name in cls.joined[tier]:
-                if name in cls.tables:
-                    continue
-                proc = run_gui("--help", name)
-                assert proc.returncode == 0, "cannot render the --help of %s: %s" % (name, proc.stderr)
-                cls.tables[name] = rendered_param_lines(proc.stdout)
+                cls.tables[name] = rendered_table(name)
 
     @classmethod
     def every_member(cls):
         return {member for tier in TIERS for member in cls.members[tier]}
 
-    def test_the_nine_names_live_in_the_declared_tiers(self):
-        declared = {member: tier for tier in TIERS for member in self.members[tier]}
+    def test_the_member_list_is_shaped_and_says_why_each_one_belongs(self):
         problems = []
-        for name in sorted(set(EXPECTED_MEMBERS) - set(declared)):
-            problems.append("%s: the expected member list names it as one of the session-source tiers but the three-tier declaration does not hold it" % name)
-        for name in sorted(set(declared) - set(EXPECTED_MEMBERS)):
-            problems.append("%s: %s holds it but the expected member list does not name it (either add it there with a reason, or drop it from that tier)"
-                            % (name, [tier for tier in TIERS if name in self.members[tier]][0]))
         for name, (tier, reason) in sorted(EXPECTED_MEMBERS.items()):
-            if declared.get(name) != tier:
-                problems.append("%s: the expected member list puts it in %s, the declaration puts it in %r"
-                                % (name, tier, declared.get(name)))
+            if tier not in TIERS:
+                problems.append("%s: it is put in %r, which is not one of the three tiers" % (name, tier))
             if not reason.strip():
                 problems.append("%s: this row does not say why it belongs to the session source" % name)
         self.assertEqual(problems, [], "the members of the three session-source tiers: %s" % problems)
@@ -323,13 +302,6 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         for name in sorted(joined_names):
             self.assertTrue(self.tables[name], "the parameter table of entry %s came out empty" % name)
 
-    def test_every_tier_is_spliced_by_exactly_the_entries_the_table_says(self):
-        problems = []
-        for tier in TIERS:
-            got = sorted(name for name, groups in self.splices.items() if tier in groups)
-            problems += set_problems(JOINED[tier], got, "the entries joined for %s" % tier)
-        self.assertEqual(problems, [], "which family takes which tier: %s" % problems)
-
     def test_every_joined_entry_declares_that_whole_tier(self):
         problems = []
         for tier in TIERS:
@@ -340,10 +312,10 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_the_entries_that_have_not_joined_yet_are_the_declared_ones(self):
-        problems = ["%s: it takes every session-source tier yet is still on the 'not joined yet' list (cross it off)" % name
+        problems = ["%s: it declares every session-source tier yet is still on the 'not joined yet' list (cross it off)" % name
                     for name in sorted(NOT_JOINED_YET)
                     if name in self.by_name
-                    and all(tier in self.splices.get(name, []) for tier in TIERS)]
+                    and all(not set(self.members[tier]) - set(self.by_name[name]) for tier in TIERS)]
         problems += ["%s: it declares something from the session source (%s) yet is not on the 'not joined yet' list: either take the whole tier, "
                      "or write down why it does not count" % (name, sorted(set(self.by_name[name])
                                                             & set(self.every_member())))
@@ -355,14 +327,12 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
                      for name in sorted(NOT_JOINED_YET) if not NOT_JOINED_YET[name].strip()]
         self.assertEqual(problems, [], "the 'not joined yet' list: %s" % problems)
 
-    def test_the_tiers_nobody_spliced_are_named_with_a_reason(self):
+    def test_the_tiers_an_entry_does_not_take_are_named_with_a_reason(self):
         touching = sorted(name for name, params in self.by_name.items()
                           if not set(params).isdisjoint(self.every_member()))
         wanted = set()
         for name in touching:
             for tier in TIERS:
-                if tier in self.splices.get(name, []):
-                    continue
                 if set(self.by_name[name]).isdisjoint(self.members[tier]):
                     wanted.add((name, tier))
         problems = []
@@ -400,9 +370,6 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         for name in declaring:
             rendered = rendered_table(name)
             wanted = sorted(set(self.by_name[name]) & set(self.every_member()))
-            missing = [member for member in wanted if member not in rendered]
-            self.assertEqual(missing, [],
-                             "entry %r declares %s but the help does not have it" % (name, missing))
             tables[name] = {member: rendered[member] for member in wanted}
         problems = one_sentence_per_member(tables)
         self.assertEqual(problems, [], "one and the same group member is not one and the same sentence across several entries: %s" % problems)
@@ -488,7 +455,7 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         self.assertNotIn(entry, self.joined[tier], "the counter-evidence has to land on a family that takes nothing")
         verdicts = {}
         for member in members:
-            proc = run_gui(entry, *argv_for(member, takes_value(tier, member)))
+            proc = run_gui(entry, *argv_for(member, takes_value(entry, member)))
             blob = (proc.stdout or "") + (proc.stderr or "")
             self.assertEqual(proc.returncode, 2,
                              "%s accepted %r which it does not declare (rc=%d): %s"
@@ -508,9 +475,9 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
                                        "accepts it" if accepts else "refuses it by name"))
             return problems
 
-        self.assertEqual(acceptance_problems(declared_of(entry, self.entries)), [],
+        self.assertEqual(acceptance_problems(declared_of(entry)), [],
                          "positive control: this family currently declares no rejected argument")
-        smuggled = set(declared_of(entry, self.entries)) | {members[0]}
+        smuggled = set(declared_of(entry)) | {members[0]}
         problems = acceptance_problems(smuggled)
         self.assertTrue(problems, "after making that family declare one more rejected argument the verdict is still green => it spins on nothing")
         self.assertIn(members[0], problems[0])
@@ -521,8 +488,8 @@ class TheRequirednessIsAPerEntryFactTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
-        cls.declared = read_declaration()
-        cls.declares_model = {name: params for name, _visibility, params in cls.declared
+        cls.declared = all_entry_params()
+        cls.declares_model = {name: params for name, params in cls.declared.items()
                               if "model" in params}
 
     def test_every_entry_that_declares_the_model_has_a_written_verdict(self):
@@ -584,13 +551,6 @@ class TheRequirednessIsAPerEntryFactTest(unittest.TestCase):
 
 
 class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        os.makedirs(TMP, exist_ok=True)
-        every = {member for tier in TIERS for member in read_group(tier)}
-        cls.users = [name for name, _visibility, params in read_declaration()
-                     if any(param in every for param in params)]
 
     def test_a_parameter_of_another_entry_is_refused_with_its_name(self):
         product = os.path.join(TMP, "refused.json")
@@ -679,11 +639,16 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
                       "the operator's own parameter table does not render: %s" % text_of(named))
 
 
-ENTRY_ROW_INLINE = ENTRY_ROW
+#  这一份读的是 src/gui/entries.cpp 的入口表：本模块自己的判据一条也不调用它，它留在这里是因为
+#  test_141_the_sources_say_it 的那条「每个声明过的参数要么来自一个组、要么是入口自己写的那一行」
+#  用它。判据不读源码这条口径要落到这里，得先让那一族搬走（票 07 只搬了自己那几族，所以留着）。
+ENTRY_ROW_INLINE = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)",\s*EntryVisibility::(?P<visibility>Visible|Internal),')
+ENTRY_TABLE = os.path.join(ROOT, "src", "gui", "entries.cpp")
+PARAM_ROW = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_-]*)",\s*(?P<required>true|false),\s*(?P<takes_value>true|false),')
 
 
 def inline_entry_params():
-    with open(DECLARATION, encoding="utf-8") as handle:
+    with open(ENTRY_TABLE, encoding="utf-8") as handle:
         lines = handle.read().split("\n")
     out = {}
     entry = None
@@ -695,7 +660,7 @@ def inline_entry_params():
             continue
         if entry is None:
             continue
-        param = PARAM_DECL_ROW.match(line)
+        param = PARAM_ROW.match(line)
         if param is not None:
             out[entry].append(param.group("name"))
     return out

@@ -110,14 +110,10 @@ from test_82_i18n_catalog import (
     strip_comments,
     whole_file_cjk_literals,
 )
-from test_89_session_source_group import (
-    GROUP_DECLARATION,
-    PARAM_DECL_ROW,
-    TIERS,
-    inline_entry_params,
-    read_declaration,
-    read_group,
-)
+#  这三个名字（组声明、参数行、入口表读数）现在直接问它们住的那份 support；test_89 只留
+#  TIERS 与 inline_entry_params 两个名字（票 07 把那几族的判据搬到了产品自己的帮助页上）
+from gui_entries_support import GROUP_DECLARATION, PARAM_DECL_ROW, read_declaration, read_group  # noqa: E402
+from test_89_session_source_group import TIERS, inline_entry_params  # noqa: E402
 from test_92_what_the_port_runs import (EXECUTOR_BINDING, EXECUTOR_CALL, EXECUTOR_TYPE, fold)
 
 

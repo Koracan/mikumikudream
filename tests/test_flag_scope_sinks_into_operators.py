@@ -295,10 +295,7 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
 
 
 class TableLocationTest(unittest.TestCase):
-    def read(self, relative):
-        with open(os.path.join(ROOT, relative), encoding="utf-8") as handle:
-            return handle.read()
-
+    #  这一格判的是「那份表住哪儿」：哪几个路径在、哪几个不在。文件清单不是读源码，所以留着。
     def test_the_scope_table_lives_in_mmdm_core_and_nowhere_else(self):
         for path in ("src/core/flag_scope.h", "src/core/flag_scope.cpp"):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, path)), path)
@@ -306,27 +303,15 @@ class TableLocationTest(unittest.TestCase):
             self.assertFalse(os.path.isfile(os.path.join(ROOT, path)),
                              "%s must already have been moved away: two lists that can drift apart are exactly what this rule exists to eliminate" % path)
 
-    def test_the_cli_front_end_no_longer_looks_the_table_up_by_operator_name(self):
-        text = self.read("src/cli/main.cpp")
-        for name in ("report_flag_scope_error", "bake_flag_scope_error", "dump_bones_flag_scope_error",
-                     "physics_probe_flag_scope_error", 'name == "report"', 'name == "dump_bones"',
-                     'name == "physics_probe"', 'name == "bake"'):
-            self.assertNotIn(name, text, "the CLI front end must no longer dispatch on the operator name: %s" % name)
-        self.assertIn("mmdm::call_operator(", text, "the CLI must go through that single entry point")
 
-    def test_every_guarded_operator_declares_its_flag_scope(self):
-        for path, factory in (("src/report/report_operator.cpp", "report_flag_scope_error"),
-                              ("src/bake/bake_operator.cpp", "bake_flag_scope_error"),
-                              ("src/eval/dump_bones_operator.cpp", "dump_bones_flag_scope_error"),
-                              ("src/physics/physics_probe_operator.cpp", "physics_probe_flag_scope_error")):
-            text = self.read(path)
-            self.assertIn("op.rules_of_the_way = %s;" % factory, text,
-                          "%s must declare %s" % (path, factory))
-
-    def test_physics_selftest_deliberately_declares_nothing(self):
-        text = self.read("src/physics/physics_selftest_operator.cpp")
-        self.assertNotIn("op.rules_of_the_way =", text,
-                         "the --profile of physics_selftest is a named WARN (rc=0); declaring it a refusal would break the existing cases")
+#  这一格判不了的事（2026-10，判据不读源码之后）：这里原来读三处源码文本，判两件事 ——
+#  「CLI 不再按算子名去查那张表、而是走唯一的 call_operator」与「四个受管的算子各自声明自己的
+#  旗标作用域、physics_selftest 偏偏不声明」。它们拦的是「某个算子的旗标作用域悄悄没了，于是它
+#  开始接受本不该接受的旗标」。那件事仍然由行为守着，而且守的是同一个名单：PythonPathRefusalTest
+#  对四个算子各拒绝一次、CliAndPythonAgreeTest 逐字节比对两个前端打出的同一句、PositiveControlTest
+#  里 physics_selftest 的 --profile 仍然是 rc=0 的具名警告。删掉的是「源码里那行赋值还在不在」这一半：
+#  一个算子没有声明作用域、而它的旗标恰好合规矩时，运行期与文本扫描都看不见 —— 那一半从来没有被
+#  这条判据真正拦过，它拦的是「声明那行被删了」，而那件事今天的四个拒绝用例已经拦住了。
 
 
 

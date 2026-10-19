@@ -3,7 +3,6 @@
 import copy
 import json
 import os
-import shutil
 import subprocess
 import sys
 import unittest
@@ -14,24 +13,24 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+import instrument_self_report as instrument  # noqa: E402
 import tmp_root   # noqa: E402
-from test_124_session_actions_are_operators import parse_rows as declaration_rows  # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
 UNIT = os.path.join(BUILD, "operator_answer_carries_data_test.exe")
 UNIT_CHECKS = 11
 UNIT_HINT = ("build first (or set MMDM_BUILD): the target is operator_answer_carries_data_test,"
-             " declared in src/operators/CMakeLists.txt")
+             " declared in the test tier of src/operators/CMakeLists.txt")
+SESSION_UNIT = os.path.join(BUILD, "session_state_shape_test.exe")
+SESSION_UNIT_HINT = ("build first (or set MMDM_BUILD): the target is session_state_shape_test,"
+                     " declared in the test tier of src/operators/CMakeLists.txt")
 TMP = tmp_root.tmp_dir("t122-answer-carries-data")
 
 INSTRUMENTS = ("answer_probe", "answer_probe_bad", "answer_probe_undeclared")
 DECLARING_INSTRUMENTS = ("answer_probe", "answer_probe_bad")
 CELL = "answer_carries_data"
 DECL_PREFIX = "decl: "
-SENTENCE_PREFIX = "SENTENCE "
-SOURCE_SUFFIXES = (".cpp", ".h")
-SENTENCE_HOME = "src/operators/registry.cpp"
 TABLE_MARKER = "every entry's answer carries data, read off the registry ("
 API_BEGIN = "----- api-json of this process -----"
 API_END = "----- end of api-json -----"
@@ -48,11 +47,6 @@ EXPECTED_DECL_LINES = (
     "the declaration decides, not the slot (a filled slot is not handed out without it)",
     "a declared answer whose text is not one JSON object is the same named refusal (ContextRefusedError, exit_code 2), and it is that one sentence word for word",
 )
-
-
-def read(path):
-    with open(path, encoding="utf-8", errors="replace", newline="") as handle:
-        return handle.read()
 
 
 def fold(text, limit=1400):
@@ -82,27 +76,6 @@ def decl_lines(text):
 def ran_green(text):
     return [line.strip()[len("[ ok ] " + DECL_PREFIX):] for line in text.splitlines()
             if line.strip().startswith("[ ok ] " + DECL_PREFIX)]
-
-
-def shared_sentence(text):
-    for line in text.splitlines():
-        if line.startswith(SENTENCE_PREFIX):
-            return line[len(SENTENCE_PREFIX):]
-    return None
-
-
-def source_files(root):
-    found = []
-    for base, _dirs, names in os.walk(os.path.join(root, "src")):
-        for name in names:
-            if name.endswith(SOURCE_SUFFIXES):
-                found.append(os.path.join(base, name))
-    return sorted(found)
-
-
-def locate(root, needle):
-    return sorted(os.path.relpath(path, root).replace(os.sep, "/")
-                  for path in source_files(root) if needle in read(path))
 
 
 def declared_table(text):
@@ -157,12 +130,18 @@ def declared_names(rows):
 
 
 def session_action_faces():
-    return sorted(row["name"] for row in declaration_rows() if not row["face_note"])
+    """会话声明表里带算子面的那些行：由器械自报，判据不打开 src/ 下的任何文件。"""
+    if not os.path.isfile(SESSION_UNIT):
+        raise AssertionError("%s was not built (%s)" % (SESSION_UNIT, SESSION_UNIT_HINT))
+    reading = instrument.read(SESSION_UNIT, cwd=ROOT)
+    return sorted(row["name"] for row in reading.session_decls() if row["face"] != NO_FACE)
 
 
 #: 声明了数据那一半、却既不是会话动作也不是普通可见算子的那几条。三个方向一起判才拦得住真事：
 #: 每一条要有理由；入口要报它；出口报的可见/内部那一格要与这里写的一致。少一条、多一条、或那一格
 #: 变了都得有人重新决定 —— 不是把名单跟上就行。
+NO_FACE = "-"
+
 EXTRA_DECLARERS = (
     ("beat_schedule", False,
      "内部器械：答案是它这一次跑出来的排拍读数（不进算子清单，照样叫得到）"),
@@ -319,49 +298,15 @@ class TheAgreementCanGoRedTest(unittest.TestCase):
         self.assertIn("version", "\n".join(problems))
 
 
-class TheRefusalSentenceLivesInOnePlaceTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        _proc, cls.text = run_unit()
-        cls.sentence = shared_sentence(cls.text)
-        cls.needle = cls.sentence[cls.sentence.index(": "):] if cls.sentence else None
-        cls.files = source_files(ROOT)
-
-    def test_the_instrument_printed_the_sentence_it_got(self):
-        self.assertIsNotNone(self.sentence, "the instrument printed no %r line:\n%s"
-                             % (SENTENCE_PREFIX, fold(self.text)))
-        self.assertTrue(self.needle and len(self.needle) > 40,
-                        "the sentence the instrument got is too short to be a needle: %r" % self.sentence)
-
-    def test_that_refusal_is_written_in_exactly_one_source_file(self):
-        found = locate(ROOT, self.needle)
-        self.assertEqual(found, [SENTENCE_HOME],
-                         "that refusal is not written exactly once (expected it in %s): %s"
-                         % (SENTENCE_HOME, found))
-
-    def test_the_scan_really_covered_the_source_tree(self):
-        self.assertGreaterEqual(len(self.files), 150,
-                                "the scan surface is too small to be a verdict: %d source file(s)"
-                                % len(self.files))
-        for name in (SENTENCE_HOME, "src/cli/embedded_python.cpp", "src/gui/control_port.cpp"):
-            with self.subTest(file=name):
-                self.assertIn(os.path.join(ROOT, name.replace("/", os.sep)), self.files)
-
-    def test_a_second_copy_of_that_sentence_turns_it_red_and_names_it(self):
-        stage = os.path.join(TMP, "sentence-copy")
-        shutil.rmtree(stage, ignore_errors=True)
-        shutil.copytree(os.path.join(ROOT, "src"), os.path.join(stage, "src"))
-        self.assertEqual(locate(stage, self.needle), [SENTENCE_HOME],
-                         "the control group (a copy of this tree) is red to begin with: this criterion has no"
-                         " resolving power")
-        victim = os.path.join(stage, "src", "cli", "embedded_python.cpp")
-        with open(victim, "a", encoding="utf-8", newline="\n") as handle:
-            handle.write('\nstd::string local_copy() { return "%s"; }\n' % self.needle)
-        self.assertEqual(locate(stage, self.needle), ["src/cli/embedded_python.cpp", SENTENCE_HOME],
-                         "after copying that sentence into a front end the criterion did not go red: it did not"
-                         " find the second one")
+#  这一格判不了的事（2026-10，判据不读源码之后）：原来那条判据把器械打出来的那句拒绝当成针，
+#  在 src/ 全树里数它在几个文件里出现过一次。它拦的是「同一句话在前端里又被抄了一份，两份从此各自漂移」。
+#  这句话抄没抄是源码文本的事实，没有一条读数说得出它：两个前端把同一句打出来，无论是同一份实现
+#  写的还是两份一模一样的副本写的。仍然守着的只有那一半 —— 器械自报的那条检查把 Python 前端收到的
+#  拒绝句子与算子层算出来的那一句逐字比过（"that one sentence word for word"），所以一份**改过**的
+#  副本会红；一份没改过的副本不会。
 
 
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
 if __name__ == "__main__":
     unittest.main(verbosity=2)
