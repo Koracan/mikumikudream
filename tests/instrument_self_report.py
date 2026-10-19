@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""器械自报行的唯一读者：把器械 stdout 解析成结构（行、模块表、声明、算子、参数）。
+
+行形是固定的，一行一件事实：
+
+    INSTRUMENT version=<n> lines=<这一次一共打了几行> cells=2
+    PROBLEM <一句话>
+    MODULE name=<模块> declarations=<这一份清单有几条声明> cells=2
+    DECLARATION name=<算子> module=<模块> ways=<execute[,invoke]|none> cells=3
+    OPERATOR name=<算子> ways=<...> context=<n> visibility=<visible|internal>
+             writes_edit_data=<0|1> answer_carries_data=<0|1> params=<n> cells=7
+    PARAM name=<参数> operator=<算子> required=<0|1> type=<参数类型> cells=4
+
+每一行以 cells= 收尾，数的是它前面的格；PROBLEM 是唯一没有格的行，它那件事实就是一整句。
+一条行要么整份认得、要么整份拒绝：版本不是本读者读的那一版、格数与格对不上、多一格少一格，
+都当场抛 AssertionError 并点名那一行（期望什么 / 拿到什么）。判据只 import 这一份，不另写正则。
+"""
+import os
+import subprocess
+
+LINE_VERSION = 1
+
+TAG_INSTRUMENT = "INSTRUMENT"
+TAG_PROBLEM = "PROBLEM"
+TAG_MODULE = "MODULE"
+TAG_DECLARATION = "DECLARATION"
+TAG_OPERATOR = "OPERATOR"
+TAG_PARAM = "PARAM"
+
+WAY_TOKENS = ("execute", "invoke")
+VISIBILITY_TOKENS = ("visible", "internal")
+COUNT_CELLS = ("version", "lines", "declarations", "context", "params")
+FLAG_CELLS = ("writes_edit_data", "answer_carries_data", "required")
+WAYS_CELLS = ("ways",)
+ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS}
+
+ROW_CELLS = {
+    TAG_INSTRUMENT: ("version", "lines"),
+    TAG_MODULE: ("name", "declarations"),
+    TAG_DECLARATION: ("name", "module", "ways"),
+    TAG_OPERATOR: ("name", "ways", "context", "visibility", "writes_edit_data",
+                   "answer_carries_data", "params"),
+    TAG_PARAM: ("name", "operator", "required", "type"),
+}
+
+
+def _counted(line, tag, value):
+    if not value.isdigit():
+        raise AssertionError("a %s line carries %r where this reader reads a whole number: %r"
+                             % (tag, value, line))
+    return int(value)
+
+
+def _flagged(line, tag, value):
+    if value not in ("0", "1"):
+        raise AssertionError("a %s line carries %r where this reader reads 0 or 1: %r" % (tag, value, line))
+    return int(value)
+
+
+def _ways(line, tag, value):
+    if value == "none":
+        return frozenset()
+    tokens = value.split(",")
+    for token in tokens:
+        if token not in WAY_TOKENS:
+            raise AssertionError("a %s line carries the way %r, this reader reads %s (or none): %r"
+                                 % (tag, token, "/".join(WAY_TOKENS), line))
+    if tokens != [token for token in WAY_TOKENS if token in tokens]:
+        raise AssertionError("a %s line carries the ways %r, the fixed order is %s: %r"
+                             % (tag, tokens, " then ".join(WAY_TOKENS), line))
+    return frozenset(tokens)
+
+
+def cell_value(line, key, tag, text):
+    if key in COUNT_CELLS:
+        return _counted(line, tag, text)
+    if key in FLAG_CELLS:
+        return _flagged(line, tag, text)
+    if key in WAYS_CELLS:
+        return _ways(line, tag, text)
+    if key in ONE_OF_CELLS:
+        if text not in ONE_OF_CELLS[key]:
+            raise AssertionError("a %s line carries %r where this reader reads %s: %r"
+                                 % (tag, text, "/".join(ONE_OF_CELLS[key]), line))
+        return text
+    return text
+
+
+def row_of(line):
+    """把一行拆成 {tag, <格>: 值}，顺手判它的形状（格数、顺序、每一格的取值形态）。"""
+    tag, _, rest = line.strip().partition(" ")
+    if tag == TAG_PROBLEM:
+        text = rest.strip()
+        if not text:
+            raise AssertionError("a %s line carries no sentence at all: %r" % (tag, line))
+        return {"tag": tag, "line": line, "text": text}
+    if tag not in ROW_CELLS:
+        raise AssertionError("this reader reads the tags %s and this line starts with %r: %r"
+                             % (", ".join(sorted(ROW_CELLS) + [TAG_PROBLEM]), tag, line))
+    wanted = ROW_CELLS[tag]
+    pairs = []
+    for token in rest.split():
+        key, sep, value = token.partition("=")
+        if not sep or not key or not value:
+            raise AssertionError("a %s line carries the token %r, which is not key=value: %r"
+                                 % (tag, token, line))
+        pairs.append((key, value))
+    if not pairs or pairs[-1][0] != "cells":
+        raise AssertionError("a %s line does not end in cells=<n> (the last cell is %r): %r"
+                             % (tag, pairs[-1][0] if pairs else None, line))
+    counted = _counted(line, tag, pairs[-1][1])
+    cells = pairs[:-1]
+    if counted != len(cells):
+        raise AssertionError("a %s line says cells=%d and carries %d cell(s) before it: %r"
+                             % (tag, counted, len(cells), line))
+    if tuple(key for key, _value in cells) != wanted:
+        raise AssertionError("a %s line carries the cells %s, this reader reads %s: %r"
+                             % (tag, [key for key, _value in cells], list(wanted), line))
+    row = {"tag": tag, "line": line}
+    for key, value in cells:
+        row[key] = cell_value(line, key, tag, value)
+    return row
+
+
+def parse(text):
+    """一份 stdout 进来，一份 Reading 出去；短了一截或换了版本都在这里红。"""
+    lines = [line for line in (text or "").splitlines() if line.strip()]
+    if not lines:
+        raise AssertionError("the instrument printed nothing at all: this run has no reading to judge")
+    head = row_of(lines[0])
+    if head["tag"] != TAG_INSTRUMENT:
+        raise AssertionError("the first line of the reading is not the %s line but %r: %r"
+                             % (TAG_INSTRUMENT, head["tag"], lines[0]))
+    if head["version"] != LINE_VERSION:
+        raise AssertionError("this reader reads version %d of these lines and the instrument printed"
+                             " version %r (%r)" % (LINE_VERSION, head["version"], lines[0]))
+    body = [row_of(line) for line in lines[1:]]
+    if len(body) != head["lines"]:
+        raise AssertionError("this run's reading came up short: the %s line says lines=%d and %d line(s)"
+                             " followed it" % (TAG_INSTRUMENT, head["lines"], len(body)))
+    reading = Reading(text)
+    reading.version = head["version"]
+    reading.rows_all = body
+    reading.problems = [row["text"] for row in reading.rows(TAG_PROBLEM)]
+    return reading
+
+
+class Reading(object):
+    """一份器械读数：PROBLEM 行是它报的问题，其余按 tag 取。"""
+
+    def __init__(self, text, returncode=0, stderr=""):
+        self.text = text or ""
+        self.stderr = stderr or ""
+        self.returncode = returncode
+        self.version = None
+        self.rows_all = []
+        self.problems = []
+
+    @property
+    def all_text(self):
+        return self.text + self.stderr
+
+    def rows(self, tag):
+        return [row for row in self.rows_all if row["tag"] == tag]
+
+    def modules(self):
+        return self.rows(TAG_MODULE)
+
+    def declarations(self):
+        return self.rows(TAG_DECLARATION)
+
+    def operators(self):
+        return self.rows(TAG_OPERATOR)
+
+    def params(self, operator=None):
+        rows = self.rows(TAG_PARAM)
+        if operator is None:
+            return rows
+        return [row for row in rows if row["operator"] == operator]
+
+
+def read(exe, cwd=None):
+    """跑一次器械，把它的 stdout 解析成 Reading（器械没建出来就是红：没有读数可判）。"""
+    if not os.path.isfile(exe):
+        raise AssertionError("%s was not built: there is no instrument to read" % exe)
+    proc = subprocess.run([exe], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", cwd=cwd)
+    reading = parse(proc.stdout)
+    reading.returncode = proc.returncode
+    reading.stderr = proc.stderr or ""
+    return reading
