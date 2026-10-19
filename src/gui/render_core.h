@@ -43,7 +43,7 @@ struct RenderCoreDisplay {
 };
 
 class RenderCore {
-public:
+  public:
     // 这一次上传的账；身份不在这里，那是调用方自己那一批的事。
     struct Upload {
         std::size_t instances = 0;
@@ -56,10 +56,8 @@ public:
     RenderCore(const RenderCore &) = delete;
     RenderCore &operator=(const RenderCore &) = delete;
 
-    bool prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderCoreDisplay &display,
-                 std::string *failure);
-    bool upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upload *uploaded,
-                std::string *failure);
+    bool prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderCoreDisplay &display, std::string *failure);
+    bool upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upload *uploaded, std::string *failure);
     void draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame);
     void release();
 
@@ -67,11 +65,11 @@ public:
     QRhiGraphicsPipeline *pipeline() const { return pipeline_; }
     const RenderCoreDisplay &display() const { return display_; }
 
-private:
+  private:
     void drop_geometry();
 
     QRhi *graphics_ = nullptr;
-    QRhiRenderTarget *target_ = nullptr;   // 借来的，不释放
+    QRhiRenderTarget *target_ = nullptr; // 借来的，不释放
     RenderCoreDisplay display_;
     QRhiBuffer *uniform_buffer_ = nullptr;
     QRhiShaderResourceBindings *shader_resources_ = nullptr;

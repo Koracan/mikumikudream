@@ -28,8 +28,7 @@ Viewport::Viewport(QWidget *parent) : QRhiWidget(parent) {
     request_.api = QRhiWidget::Api::Direct3D11;
 }
 
-Viewport::~Viewport() {
-}
+Viewport::~Viewport() {}
 
 void Viewport::set_scene(ViewportScene scene) {
     scene_ = std::move(scene);
@@ -69,7 +68,8 @@ RenderCoreFrame Viewport::render_core_frame() {
 
 void Viewport::resizeEvent(QResizeEvent *event) {
     QRhiWidget::resizeEvent(event);
-    if (pixels_moved_) pixels_moved_();
+    if (pixels_moved_)
+        pixels_moved_();
 }
 
 void Viewport::releaseResources() {
@@ -83,21 +83,25 @@ void Viewport::releaseResources() {
 bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
     QRhi *graphics = rhi();
     if (graphics == nullptr) {
-        *failure = "[FAIL] viewport: rhi() became nullptr again while building the resources (is the RHI lifetime shorter than the widget?)";
+        *failure = "[FAIL] viewport: rhi() became nullptr again while building the resources (is the RHI lifetime "
+                   "shorter than the widget?)";
         return false;
     }
     if (renderTarget() == nullptr) {
-        *failure = "[FAIL] viewport: renderTarget() is nullptr (the QRhiWidget automatic render target did not come up)";
+        *failure =
+            "[FAIL] viewport: renderTarget() is nullptr (the QRhiWidget automatic render target did not come up)";
         return false;
     }
 
     RenderCoreDisplay display;
     display.clear_colour = kViewportClearColour;
-    if (!core_.prepare(graphics, renderTarget(), display, failure)) return false;
+    if (!core_.prepare(graphics, renderTarget(), display, failure))
+        return false;
 
     const RenderCoreFrame frame = render_core_frame();
     RenderCore::Upload uploaded;
-    if (!core_.upload(cb, frame, &uploaded, failure)) return false;
+    if (!core_.upload(cb, frame, &uploaded, failure))
+        return false;
     resources_ready_ = true;
 
     UploadRecord record;
@@ -128,16 +132,20 @@ void Viewport::initialize(QRhiCommandBuffer *cb) {
             "[FAIL] viewport: rhi() == nullptr - not a single RHI came up (requested backend '" + request_.name +
             "', source " + request_.source +
             "'). Possible causes: the platform plugin has no RhiBasedRendering capability (offscreen is one of them,"
-            " so real rendering can only be judged under a real window), the top-level window already uses another composition backend, or device creation failed.\n"
-            "       " + rhi_environment_report();
+            " so real rendering can only be judged under a real window), the top-level window already uses another "
+            "composition backend, or device creation failed.\n"
+            "       " +
+            rhi_environment_report();
         return;
     }
 
     std::string failure;
     const std::string env_error = rhi_environment_error(request_.api);
     const std::string device_error = validate_rhi(graphics, request_.api);
-    if (!env_error.empty()) failure += env_error + "\n";
-    if (!device_error.empty()) failure += device_error + "\n";
+    if (!env_error.empty())
+        failure += env_error + "\n";
+    if (!device_error.empty())
+        failure += device_error + "\n";
     if (!failure.empty()) {
         failure += "       " + rhi_environment_report();
         report_.failure = failure;
@@ -150,8 +158,8 @@ void Viewport::initialize(QRhiCommandBuffer *cb) {
     }
 
     report_.ok = true;
-    std::string line = "[OK] gui viewport: requested=" + request_.name + " " +
-                       rhi_description(graphics) + " " + rhi_environment_report();
+    std::string line = "[OK] gui viewport: requested=" + request_.name + " " + rhi_description(graphics) + " " +
+                       rhi_environment_report();
     line += " instances=" + std::to_string(scene_.instances.size());
     std::size_t vertices = 0;
     std::size_t triangles = 0;
@@ -167,13 +175,16 @@ void Viewport::initialize(QRhiCommandBuffer *cb) {
 void Viewport::render(QRhiCommandBuffer *cb) {
     const bool presenting_the_beat = beat_present_pending_;
     beat_present_pending_ = false;
-    if (!report_.ok || !resources_ready_) return;
+    if (!report_.ok || !resources_ready_)
+        return;
 
     std::optional<PhaseTimer> beat_present;
-    if (presenting_the_beat) beat_present.emplace(Phase::ViewportBeatPresent);
+    if (presenting_the_beat)
+        beat_present.emplace(Phase::ViewportBeatPresent);
 
     QRhi *graphics = rhi();
-    if (graphics == nullptr || renderTarget() == nullptr || core_.pipeline() == nullptr) return;
+    if (graphics == nullptr || renderTarget() == nullptr || core_.pipeline() == nullptr)
+        return;
 
     if (resources_dirty_) {
         std::string failure;
@@ -195,7 +206,8 @@ namespace {
 
 bool widget_pixel_corrupt() {
     const char *text = std::getenv("MMDM_GIZMO_WIDGET_CORRUPT");
-    if (text == nullptr || *text == '\0') return false;
+    if (text == nullptr || *text == '\0')
+        return false;
     return std::strcmp(text, "off-by-one-pixel") == 0;
 }
 
@@ -214,18 +226,26 @@ void Viewport::deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pre
             gizmo_events_.delivery_failures += 1;
             delivery_failure_ =
                 std::string("[FAIL] viewport: Qt did not deliver the synthesized mouse event to the widget (type=") +
-                std::to_string(static_cast<int>(type)) + ", pixel (" + std::to_string(x) + ", " +
-                std::to_string(y) + ")): the event counters in the widget's own record did not move at all."
-                " Either use another platform plugin, or go through GizmoMouseDelivery::Direct (the --gizmo-probe path)."
+                std::to_string(static_cast<int>(type)) + ", pixel (" + std::to_string(x) + ", " + std::to_string(y) +
+                ")): the event counters in the widget's own record did not move at all."
+                " Either use another platform plugin, or go through GizmoMouseDelivery::Direct (the --gizmo-probe "
+                "path)."
                 " No silent fallback: the delivery mode is named by the caller.";
         }
         return;
     }
     switch (type) {
-        case QEvent::MouseButtonPress: mousePressEvent(&event); break;
-        case QEvent::MouseMove: mouseMoveEvent(&event); break;
-        case QEvent::MouseButtonRelease: mouseReleaseEvent(&event); break;
-        default: break;
+    case QEvent::MouseButtonPress:
+        mousePressEvent(&event);
+        break;
+    case QEvent::MouseMove:
+        mouseMoveEvent(&event);
+        break;
+    case QEvent::MouseButtonRelease:
+        mouseReleaseEvent(&event);
+        break;
+    default:
+        break;
     }
 }
 
@@ -233,19 +253,27 @@ namespace {
 
 ViewPointerButton view_button_of(Qt::MouseButton button) {
     switch (button) {
-        case Qt::LeftButton: return ViewPointerButton::Left;
-        case Qt::MiddleButton: return ViewPointerButton::Middle;
-        case Qt::RightButton: return ViewPointerButton::Right;
-        default: return ViewPointerButton::Other;
+    case Qt::LeftButton:
+        return ViewPointerButton::Left;
+    case Qt::MiddleButton:
+        return ViewPointerButton::Middle;
+    case Qt::RightButton:
+        return ViewPointerButton::Right;
+    default:
+        return ViewPointerButton::Other;
     }
 }
 
 Qt::MouseButton qt_button_of(ViewPointerButton button) {
     switch (button) {
-        case ViewPointerButton::Left: return Qt::LeftButton;
-        case ViewPointerButton::Middle: return Qt::MiddleButton;
-        case ViewPointerButton::Right: return Qt::RightButton;
-        case ViewPointerButton::Other: break;
+    case ViewPointerButton::Left:
+        return Qt::LeftButton;
+    case ViewPointerButton::Middle:
+        return Qt::MiddleButton;
+    case ViewPointerButton::Right:
+        return Qt::RightButton;
+    case ViewPointerButton::Other:
+        break;
     }
     return Qt::NoButton;
 }
@@ -258,8 +286,7 @@ bool Viewport::deliver_view_navigation(const ViewNavigationEvent &input) {
     view_nav_events_.last_event = std::string(view_pointer_phase_name(input.phase)) + ":" +
                                   view_pointer_button_name(input.button) +
                                   (input.shift ? std::string(":shift") : std::string());
-    view_nav_events_.last_gesture = view_gesture_name(
-        view_navigation_gesture(input.button, input.shift, input.phase));
+    view_nav_events_.last_gesture = view_gesture_name(view_navigation_gesture(input.button, input.shift, input.phase));
     if (!view_navigation_) {
         view_nav_events_.fell_through += 1;
         return false;
@@ -279,20 +306,18 @@ void Viewport::deliver_view_mouse(const ViewNavigationEvent &input) {
     const QPointF global(mapToGlobal(local.toPoint()));
     const Qt::KeyboardModifiers modifiers = input.shift ? Qt::ShiftModifier : Qt::NoModifier;
     if (input.phase == ViewPointerPhase::Wheel) {
-        QWheelEvent wheel(local, global, QPoint(0, 0), QPoint(0, 120 * input.steps), Qt::NoButton,
-                          modifiers, Qt::NoScrollPhase, false);
+        QWheelEvent wheel(local, global, QPoint(0, 0), QPoint(0, 120 * input.steps), Qt::NoButton, modifiers,
+                          Qt::NoScrollPhase, false);
         deliver_view_event(&wheel);
         return;
     }
-    const QEvent::Type type = input.phase == ViewPointerPhase::Press
-                                  ? QEvent::MouseButtonPress
-                                  : (input.phase == ViewPointerPhase::Drag ? QEvent::MouseMove
-                                                                          : QEvent::MouseButtonRelease);
-    const Qt::MouseButton button = input.phase == ViewPointerPhase::Drag ? Qt::NoButton
-                                                                        : qt_button_of(input.button);
-    const Qt::MouseButtons buttons = input.phase == ViewPointerPhase::Release
-                                         ? Qt::NoButton
-                                         : qt_button_of(input.button);
+    const QEvent::Type type =
+        input.phase == ViewPointerPhase::Press
+            ? QEvent::MouseButtonPress
+            : (input.phase == ViewPointerPhase::Drag ? QEvent::MouseMove : QEvent::MouseButtonRelease);
+    const Qt::MouseButton button = input.phase == ViewPointerPhase::Drag ? Qt::NoButton : qt_button_of(input.button);
+    const Qt::MouseButtons buttons =
+        input.phase == ViewPointerPhase::Release ? Qt::NoButton : qt_button_of(input.button);
     QMouseEvent event(type, local, global, button, buttons, modifiers);
     deliver_view_event(&event);
 }
@@ -304,19 +329,31 @@ void Viewport::deliver_view_event(QEvent *event) {
         if (view_nav_events_.attempted == before) {
             view_nav_events_.delivery_failures += 1;
             view_nav_events_.last_failure =
-                std::string("[FAIL] viewport: Qt did not deliver the synthesized mouse/wheel event to the widget (type=") +
-                std::to_string(static_cast<int>(event->type())) + "): the event counters in the widget's own record did not move at all."
-                " Either use another platform plugin, or go through GizmoMouseDelivery::Direct (the default for the window_probe entry)."
+                std::string(
+                    "[FAIL] viewport: Qt did not deliver the synthesized mouse/wheel event to the widget (type=") +
+                std::to_string(static_cast<int>(event->type())) +
+                "): the event counters in the widget's own record did not move at all."
+                " Either use another platform plugin, or go through GizmoMouseDelivery::Direct (the default for the "
+                "window_probe entry)."
                 " No silent fallback: the delivery mode is named by the caller.";
         }
         return;
     }
     switch (event->type()) {
-        case QEvent::MouseButtonPress: mousePressEvent(static_cast<QMouseEvent *>(event)); break;
-        case QEvent::MouseMove: mouseMoveEvent(static_cast<QMouseEvent *>(event)); break;
-        case QEvent::MouseButtonRelease: mouseReleaseEvent(static_cast<QMouseEvent *>(event)); break;
-        case QEvent::Wheel: wheelEvent(static_cast<QWheelEvent *>(event)); break;
-        default: break;
+    case QEvent::MouseButtonPress:
+        mousePressEvent(static_cast<QMouseEvent *>(event));
+        break;
+    case QEvent::MouseMove:
+        mouseMoveEvent(static_cast<QMouseEvent *>(event));
+        break;
+    case QEvent::MouseButtonRelease:
+        mouseReleaseEvent(static_cast<QMouseEvent *>(event));
+        break;
+    case QEvent::Wheel:
+        wheelEvent(static_cast<QWheelEvent *>(event));
+        break;
+    default:
+        break;
     }
 }
 
@@ -329,8 +366,8 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
     input.x = static_cast<float>(position.x());
     input.y = static_cast<float>(position.y());
     if (deliver_view_navigation(input)) {
-        nav_dragging_ = view_gesture_is_navigation(
-            view_navigation_gesture(input.button, input.shift, ViewPointerPhase::Press));
+        nav_dragging_ =
+            view_gesture_is_navigation(view_navigation_gesture(input.button, input.shift, ViewPointerPhase::Press));
         nav_button_ = input.button;
         nav_shift_ = input.shift;
         event->accept();
@@ -374,8 +411,8 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
         gizmo_events_.width = width();
         gizmo_events_.height = height();
         const float offset = widget_pixel_corrupt() ? 1.0f : 0.0f;
-        gizmo_events_.move = gizmo_->move(static_cast<float>(position.x()) + offset,
-                                          static_cast<float>(position.y()) + offset);
+        gizmo_events_.move =
+            gizmo_->move(static_cast<float>(position.x()) + offset, static_cast<float>(position.y()) + offset);
         gizmo_events_.events += 1;
     }
     event->accept();
@@ -432,7 +469,8 @@ void Viewport::wheelEvent(QWheelEvent *event) {
 
 std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &ops) {
     std::vector<GizmoOpResult> out;
-    if (gizmo_ == nullptr) return out;
+    if (gizmo_ == nullptr)
+        return out;
     for (std::size_t i = 0; i < ops.size(); i++) {
         const GizmoOp &op = ops[i];
         const int index = static_cast<int>(i);
@@ -506,10 +544,11 @@ std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &o
         combined.py2 = op.y1;
         if (grab && !combined.handle_hit.hit) {
             combined.ok = false;
-            combined.error = press.error.empty()
-                                 ? ("[FAIL] viewport grab: pixel (" + std::to_string(op.x0) + ", " +
-                                    std::to_string(op.y0) + ") grabbed no handle at all (the script wants press then grab handle)")
-                                 : press.error;
+            combined.error =
+                press.error.empty()
+                    ? ("[FAIL] viewport grab: pixel (" + std::to_string(op.x0) + ", " + std::to_string(op.y0) +
+                       ") grabbed no handle at all (the script wants press then grab handle)")
+                    : press.error;
         }
         out.push_back(combined);
     }
