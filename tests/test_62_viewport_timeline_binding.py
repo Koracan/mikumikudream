@@ -82,6 +82,12 @@ ACTION_LINE = re.compile(
     r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=(?P<objectName>\S+) "
     r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
 
+# 「这一行是不是我这一族」与「这一行长什么样」分开：前者认得出来、后者读不懂的时候要红。
+STEP_SIG = re.compile(r"^\[STEP\] ")
+VIEWPORT_SIG = re.compile(r"^\[VIEWPORT\] ")
+TIMELINE_SIG = re.compile(r"^\[TIMELINE\] ")
+ACTION_SIG = re.compile(r"^\[OK\]\s+window action ")
+
 
 # 会落产物的 op 不进账：第二次调用要的是新产物。
 PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
@@ -181,23 +187,30 @@ def text_of(proc):
     return proc.stdout + proc.stderr
 
 
-def _line_map(proc, pattern):
+#   行在、模式读不懂 = 仪器坏了，不是这一格没有：读不懂的那一行原文必须出现在红里。
+def _line_map(proc, signature, pattern, key="index"):
     out = {}
     for line in proc.stdout.splitlines():
-        match = pattern.match(line.strip())
-        if match:
-            fields = match.groupdict()
-            fields["raw"] = line.strip()
-            out[int(fields["index"])] = fields
+        row = line.strip()
+        if not signature.match(row):
+            continue
+        match = pattern.match(row)
+        if match is None:
+            raise AssertionError(
+                "a line of this kind exists but this module's pattern cannot read it - the INSTRUMENT is broken"
+                " (a cell was added, renamed or moved on the product's side), not the product; the line is:\n%s" % row)
+        fields = match.groupdict()
+        fields["raw"] = row
+        out[int(fields[key]) if fields[key].isdigit() else fields[key]] = fields
     return out
 
 
 def steps(proc):
-    return _line_map(proc, STEP)
+    return _line_map(proc, STEP_SIG, STEP)
 
 
 def viewports(proc):
-    return _line_map(proc, VIEWPORT)
+    return _line_map(proc, VIEWPORT_SIG, VIEWPORT)
 
 
 def batch_digest(proc, index):
@@ -210,7 +223,7 @@ def batch_digest(proc, index):
 
 
 def timelines(proc):
-    return _line_map(proc, TIMELINE)
+    return _line_map(proc, TIMELINE_SIG, TIMELINE)
 
 
 def probe_info(proc):
@@ -230,12 +243,7 @@ def smoke_viewport_size(proc):
 
 
 def actions(proc):
-    out = {}
-    for line in proc.stdout.splitlines():
-        match = ACTION_LINE.match(line.strip())
-        if match:
-            out[match.group("name")] = match.groupdict()
-    return out
+    return _line_map(proc, ACTION_SIG, ACTION_LINE, key="name")
 
 
 def dump_camera(proc):
