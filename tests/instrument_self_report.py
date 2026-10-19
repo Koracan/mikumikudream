@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""器械自报行的唯一读者：把器械 stdout 解析成结构（行、模块表、声明、算子、参数）。
+"""器械自报行的唯一读者：把器械 stdout 解析成结构（行、模块表、声明、算子、参数、CJK 字面量表）。
 
 行形是固定的，一行一件事实：
 
@@ -11,8 +11,12 @@
     OPERATOR name=<算子> ways=<...> context=<n> visibility=<visible|internal>
              writes_edit_data=<0|1> answer_carries_data=<0|1> params=<n> cells=7
     PARAM name=<参数> operator=<算子> required=<0|1> type=<参数类型> cells=4
+    CJK_SCAN files=<扫了几个源文件> literals=<表里有几条> cells=2
+    CJK_LITERAL path=<文件> line=<行> body=<字面量正文> cells=3
 
 每一行以 cells= 收尾，数的是它前面的格；PROBLEM 是唯一没有格的行，它那件事实就是一整句。
+path 与 body 这两格带转义（反斜杠 \\、空格 \s、制表 \t、回车 \r、换行 \n，别的字节原样），
+因为一行是空格分隔的 key=value，而一条中文正文里就有空格；其余格原样，不解转义。
 一条行要么整份认得、要么整份拒绝：版本不是本读者读的那一版、格数与格对不上、多一格少一格，
 都当场抛 AssertionError 并点名那一行（期望什么 / 拿到什么）。判据只 import 这一份，不另写正则。
 """
@@ -27,13 +31,19 @@ TAG_MODULE = "MODULE"
 TAG_DECLARATION = "DECLARATION"
 TAG_OPERATOR = "OPERATOR"
 TAG_PARAM = "PARAM"
+TAG_CJK_SCAN = "CJK_SCAN"
+TAG_CJK_LITERAL = "CJK_LITERAL"
 
 WAY_TOKENS = ("execute", "invoke")
 VISIBILITY_TOKENS = ("visible", "internal")
-COUNT_CELLS = ("version", "lines", "declarations", "context", "params")
+COUNT_CELLS = ("version", "lines", "declarations", "context", "params", "line", "files", "literals")
 FLAG_CELLS = ("writes_edit_data", "answer_carries_data", "required")
 WAYS_CELLS = ("ways",)
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS}
+
+#: 这两格按行形转义（空格分隔的一行里放不下一句带空格的中文）；解转义只有这一份实现。
+ESCAPED_CELLS = ("path", "body")
+ESCAPES = {"\\": "\\", "s": " ", "t": "\t", "r": "\r", "n": "\n"}
 
 ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
@@ -42,6 +52,8 @@ ROW_CELLS = {
     TAG_OPERATOR: ("name", "ways", "context", "visibility", "writes_edit_data",
                    "answer_carries_data", "params"),
     TAG_PARAM: ("name", "operator", "required", "type"),
+    TAG_CJK_SCAN: ("files", "literals"),
+    TAG_CJK_LITERAL: ("path", "line", "body"),
 }
 
 
@@ -72,7 +84,26 @@ def _ways(line, tag, value):
     return frozenset(tokens)
 
 
+def _unescaped(line, tag, text):
+    out, index = [], 0
+    while index < len(text):
+        char = text[index]
+        if char != "\\":
+            out.append(char)
+            index += 1
+            continue
+        token = text[index + 1:index + 2]
+        if token not in ESCAPES:
+            raise AssertionError("a %s line carries the escape \\%s, this reader knows %s: %r"
+                                 % (tag, token, " ".join("\\" + key for key in ESCAPES), line))
+        out.append(ESCAPES[token])
+        index += 2
+    return "".join(out)
+
+
 def cell_value(line, key, tag, text):
+    if key in ESCAPED_CELLS:
+        return _unescaped(line, tag, text)
     if key in COUNT_CELLS:
         return _counted(line, tag, text)
     if key in FLAG_CELLS:
@@ -172,6 +203,12 @@ class Reading(object):
 
     def operators(self):
         return self.rows(TAG_OPERATOR)
+
+    def cjk_scan(self):
+        return self.rows(TAG_CJK_SCAN)
+
+    def cjk_literals(self):
+        return self.rows(TAG_CJK_LITERAL)
 
     def params(self, operator=None):
         rows = self.rows(TAG_PARAM)
