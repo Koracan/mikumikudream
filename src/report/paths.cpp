@@ -12,7 +12,6 @@ bool is_drive_root(const std::string& path) {
 
 char lower_ascii(char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
 
-// 盘符/UNC 的 root 比较：只在这里做一次大小写不敏感（Windows 的 'D:' 与 'd:' 是同一个卷）。
 bool same_root(const std::string& a, const std::string& b) {
     if (a.size() != b.size()) return false;
     for (std::size_t i = 0; i < a.size(); ++i) {
@@ -27,7 +26,7 @@ std::string lower_ascii_copy(const std::string& text) {
     return out;
 }
 
-}  // namespace
+}
 
 SplitPath split_path(const std::string& path) {
     std::string text;
@@ -67,7 +66,6 @@ SplitPath split_path(const std::string& path) {
             } else if (out.root.empty()) {
                 out.parts.push_back("..");
             }
-            // root 存在时 '..' 到顶就丢弃（'/..' == '/'）。
         } else if (!part.empty() && part != ".") {
             out.parts.push_back(part);
         }
@@ -99,7 +97,7 @@ std::string path_absolute(const std::string& base_dir, const std::string& path) 
 std::string path_relative(const std::string& from_dir, const std::string& to_path) {
     const SplitPath from = split_path(from_dir);
     const SplitPath to = split_path(path_is_absolute(to_path) ? to_path : path_join_text(from_dir, to_path));
-    if (!same_root(from.root, to.root)) return join_path(to);   // 跨盘：没有相对形式
+    if (!same_root(from.root, to.root)) return join_path(to);
     std::size_t common = 0;
     while (common < from.parts.size() && common < to.parts.size() && from.parts[common] == to.parts[common]) {
         ++common;
@@ -136,4 +134,4 @@ std::string path_join_text(const std::string& a, const std::string& b) {
     return out;
 }
 
-}  // namespace mmdm
+}

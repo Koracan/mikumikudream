@@ -52,6 +52,7 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
     cpu_render::RenderRequest frame;
     frame.width = request.width;
     frame.height = request.height;
+    frame.display = request.display;
     frame.view = request.scene->matrices.view;
     frame.projection = request.scene->matrices.projection;
     frame.instances.reserve(request.scene->instances.size());

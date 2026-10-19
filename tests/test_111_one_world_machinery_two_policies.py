@@ -1,28 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""世界怎么推进是一套公共结构，两条预览平等站在上面（real-time-preview 票 01）。
-
-判什么（每条都有正控，和一条**真的会红**的反证）：
-
-1. **公共结构里没有模式**（文本判据）：src/core/physics_stepper.h 与 src/physics/** 里不出现任何一个
-   模式名或模式值。反证：把一个模式名注入那份文本 => 红，并点名文件、行与那个词。
-2. **三条重建判定各一条判据**：帧号倒回 / 世界输入水印换了 / 同一帧重跑。三条都从物理层搬到了导出
-   预览那条策略（src/session/timeline_world.cpp 的 ExportWorldPolicy），搬完之后一条都不许弱。每条都有：
-   * 正控（一次真跑的读数：world_rebuild_reason / rewinds / 帧摘要 / 骨矩阵 sha256）；
-   * 反证（$MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT 点名那一条 => 同一条读数必须变，红里点名判什么）。
-3. **"在同一帧上续走"那一条口**：continue_substeps 在世界已经在的那一帧上再走 k 个子步，**不重置**。
-   反证：$MMDM_PHYSICS_CONTINUE_RESETS=1 把这一口退化成"重置 + 重放" => 红。
-4. **形状那一半**：三条判定的源码文本里必须看得见世界输入水印与严格的时间回溯比较
-   （把"改回只看帧号"写回去 => 红）。
-
-读数全部从**一次真跑**里取：timeline_dump 的 JSON、脚本入口写下来的骨矩阵、physics_probe 的 --output。
-不读内部类、不判私有顺序。
-
-前置：真资产 miku.pmx + lamb-long.vmd（缺 => 红，不是 skip —— 这一族判的是产品，不是工具链）。
-"""
-# WINDOW-MODULE: 本模块起窗口进程（timeline_dump 与 python 两个入口都起 mmdm_gui.exe），所以它在
-#   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。冷启的数是真的数出来的
-#   （数在 subprocess.Popen 那条缝上），不是按耗时估的；逐字一样的命令行共享一次启动。
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
 import subprocess
@@ -45,25 +23,19 @@ import tmp_root  # noqa: E402
 TMP = tmp_root.tmp_dir("t111-one-world-machinery")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 
-#: 导出预览那条策略的源码：三条重建判定只住在这里。
 POLICY_SOURCE = "src/session/timeline_world.cpp"
 
-#: 模式的名字与取值（两个入口名字 + 世界起点的两个取值 + 那个枚举的名字）。判据只认这些**英文**名字：
-#: 注释里的中文说法由评审管，判据不判措辞。
 MODE_TOKENS = ("kPreviewExport", "kPreviewRealTime", "WorldStartPoint", "WorldStart",
                "start-frame", "current-state", "real-time", "preview", "export")
 
 WEAKEN_ENV = "MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT"
 WEAKEN_VALUES = ("frame-rewound", "world-inputs-changed", "same-frame-rerun")
 
-#: 注入世界输入的那条缝（判据的开关，不是产品行为）。
 INJECT_ENV = "MMDM_TIMELINE_INJECT_WORLD_INPUT"
 INJECT_FRAME_ENV = "MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME"
 
-#: 续走那一口的反证开关。
 CONTINUE_RESET_ENV = "MMDM_PHYSICS_CONTINUE_RESETS"
 
-#: 注入是判据的自变量：运行必须从"没有注入"出发，否则读到的读数不是产品自己的。
 INJECT_ENV_ALL = ("MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
                   "MMDM_TIMELINE_WRITE_EDIT", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
                   WEAKEN_ENV, INJECT_ENV, INJECT_FRAME_ENV, CONTINUE_RESET_ENV)
@@ -76,7 +48,6 @@ EDIT_FRAME = 20
 
 
 def gui_env(**extra):
-    """窗口进程的环境：Qt 的 bin 进 PATH、离屏平台、注入全部摘干净。"""
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -99,10 +70,6 @@ def run_gui(*argv, **kwargs):
 
 
 def run_cli(*argv, **kwargs):
-    """起一次命令行那个程序（mmdm.exe 不链 Qt，所以它一次窗口冷启都不占）：时间轴那条读数走这一条缝。
-
-    环境与窗口那一条缝同形（注入全部摘干净、由调用方点名的那几项再放回去）—— 换的只是启动器。
-    """
     extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
@@ -126,7 +93,6 @@ def rm(path):
 
 
 def timeline_dump(name, *argv, **kwargs):
-    """一次 timeline_dump：那一跑自己的 JSON 报告就是这里的唯一读数来源。"""
     path = os_path(name + ".json")
     rm(path)
     full = ["timeline_dump", "--output", path, "--model", require_miku(), "--motion", require_lamb()]
@@ -150,12 +116,10 @@ def reasons(data):
 
 
 def evaluations_delta(data):
-    """最后一条请求**自己**做了几次求值（两条累计读数相减）。"""
     return data["requests"][-1]["evaluations"] - data["requests"][0]["evaluations"]
 
 
 def source_pairs(rels):
-    """把仓库里的源码读成 (相对路径, 文本) 一对一对（判据只读，不改工作树）。"""
     pairs = []
     for rel in rels:
         path = os.path.join(ROOT, rel.replace("/", os.sep))
@@ -167,22 +131,10 @@ def source_pairs(rels):
 
 
 def carries_the_operator_surface(text):
-    """这一份源码是不是**交出算子声明**的那一面（算子的工厂与这一模块的清单）。
-
-    它不进公共结构那片扫面：一条算子的声明当然会说"这一跑是哪个模式的一跑"（模式是那条算子的事实），
-    而这里判的是**两条预览共用的那套结构**不许认得模式。分开的判据是内容而不是文件名 —— 交出一个
-    make_*_operator（或者它就是这一模块的算子清单）的文件属于算子面，其余属于世界机械。
-    """
     return ("Operator make_" in text) or ("std::vector<Operator> physics_operators()" in text)
 
 
 def machinery_pairs():
-    """公共结构的源码：src/physics 下那些**不交出算子声明**的 .h/.cpp + 接口那一个文件。
-
-    漏一个就是漏一片，所以这里只按"它是不是算子面"这一条事实排除，不按文件名点将；那一边的
-    正控是 tests/test_141 的 TheCommonStructureNamesNoMode：它点名三份文件必须在扫面上，于是
-    "排除"吞不掉机械那一半。
-    """
     base = os.path.join(ROOT, "src", "physics")
     rels = []
     for name in sorted(os.listdir(base)):
@@ -198,7 +150,6 @@ def machinery_pairs():
 
 
 def patch_pairs(pairs, victim, anchor, replacement):
-    """把 anchor 换成 replacement（只换一次），其余原样 —— 反证就在真实文件的文本上做。"""
     out = []
     for rel, text in pairs:
         if rel != victim:
@@ -212,7 +163,6 @@ def patch_pairs(pairs, victim, anchor, replacement):
 
 
 def code_lines(text):
-    """去掉 // 注释之后的那些行（判"文本里有没有某个词"时不判注释：注释的措辞由评审管）。"""
     out = []
     for line in text.split("\n"):
         cut = line.find("//")
@@ -239,18 +189,9 @@ def offenders_of(lines, tokens):
     return found
 
 
-# ------------------------------------------------------------------ 判据 1：公共结构里没有模式
 
-# ------------------------------------------------------------------ 判据 2-1：帧号倒回
 
 class TheFrameRewoundJudgmentTest(unittest.TestCase):
-    """判据 ：往回擦（世界从起始帧那条路）必须重建世界。
-
-    正控读四个互相独立的见证：重建理由那一格、回溯计数、这一趟做了几次求值（从起始帧连续跑）、以及
-    "同一个帧号的字节与直接擦到它逐位相同"（回溯重建的全部意义）。
-    反证把这一条判定关掉：同一个 Run 上理由变成 none、计数归零、帧字节与直接擦到它的那一份**不同**
-    （世界带着上一段的历史走了）—— 三条里任意一条都够红。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -290,7 +231,6 @@ class TheFrameRewoundJudgmentTest(unittest.TestCase):
                          "reproduce a first pass")
 
     def test_the_realtime_path_does_not_rebuild_when_the_scrub_goes_backwards(self):
-        """对照臂：世界的起点是当前状态时，往回擦**不是**回溯（这一条判据不能把那条路判红）。"""
         self.assertEqual(self.rt["world_start"], "current-state", self.rt["world_start"])
         self.assertEqual(reasons(self.rt), ["none"] * len(self.rt["requests"]), reasons(self.rt))
         self.assertEqual(self.rt["rewinds"], 0, self.rt.get("log"))
@@ -300,7 +240,6 @@ class TheFrameRewoundJudgmentTest(unittest.TestCase):
                             "the real-time path reproduced the export path bytes: the world did not keep going")
 
     def test_weakening_this_one_judgment_is_red_and_names_what_it_judged(self):
-        """反证：只把"帧号倒回"这一条判定关掉，上面每一条读数都必须变。"""
         self.assertEqual(reasons(self.weak), ["none"] * len(self.weak["requests"]), reasons(self.weak))
         self.assertEqual(self.weak["rewinds"], 0,
                          "weakening the frame-rewound judgment still rebuilt the world: %r"
@@ -313,16 +252,8 @@ class TheFrameRewoundJudgmentTest(unittest.TestCase):
                             "world was rebuilt after all, so the criterion cannot see the weakening")
 
 
-# ------------------------------------------------------------------ 判据 2-2：世界输入水印换了
 
 class TheWorldInputsChangedJudgmentTest(unittest.TestCase):
-    """判据 ：同一帧号换一处世界输入必须重建世界（漏掉它，世界会带着上一份输入的动量继续跑）。
-
-    生产路径上换一处世界输入 = 换一次会话，所以这条判定**不可达** —— 判据的自变量由一条注入缝给
-    （$MMDM_TIMELINE_INJECT_WORLD_INPUT），而判定仍然是策略自己做的：策略看到的水印变了，才请求重建。
-    三条见证：理由那一格、注入之前的帧与不给缝的对照臂逐位相同、注入之后的帧与对照臂不同。
-    反证只把这一条判定关掉：注入之后的帧与对照臂**逐位相同**（输入换了而世界没换）=> 红。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -363,21 +294,18 @@ class TheWorldInputsChangedJudgmentTest(unittest.TestCase):
                             "world was not rebuilt under the new input")
 
     def test_the_injection_with_a_none_mode_moves_nothing(self):
-        """注入缝的正控：mode=none 那一跑与不给缝的对照臂逐位相同（缝自己不许动世界）。"""
         self.assertEqual(digests(self.none), digests(self.control),
                          "the mode=none injection moved the world")
         self.assertEqual(reasons(self.none), ["none"] * len(self.none["requests"]), reasons(self.none))
         self.assertEqual(self.none["rewinds"], 0, self.none.get("log"))
 
     def test_weakening_this_one_judgment_is_red_and_names_what_it_judged(self):
-        """反证：只把"世界输入换了"这一条判定关掉 => 输入换了而世界没换。"""
         self.assertEqual(reasons(self.weak)[INJECT_AT_FRAME], "none",
                          "weakening the world-input judgment still rebuilt the world: %r" % reasons(self.weak))
         self.assertEqual(digests(self.weak), digests(self.control),
                          "weakening the world-input judgment changed the bytes: the world was rebuilt after "
                          "all, so the criterion cannot see the weakening")
 
-# ------------------------------------------------------------------ 判据 2-3：同一帧重跑
 
 EDIT_SCRIPT = "\n".join([
     "import os",
@@ -399,16 +327,11 @@ EDIT_SCRIPT = "\n".join([
 
 
 def sha256_file(path):
-    #   盘上那些字节的 sha256（唯一一份实现在 tools/hashing.py；只算字节，不做行尾归一化）。
+    # 盘上那些字节的 sha256 只算字节，不做行尾归一化
     return hashing.sha256_file(path)
 
 
 def edit_arm(name, *, preview, start=None, env=None):
-    """script entry arm: stand on frame N, read one bone dump, change one component, read it again.
-
-    The readings are those two files (this session evaluator per-bone world matrices right now) --
-    what one real run wrote down.
-    """
     script = os_path("edit-script.py")
     with open(script, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(EDIT_SCRIPT)
@@ -427,21 +350,6 @@ def edit_arm(name, *, preview, start=None, env=None):
 
 
 class TheSameFrameRerunJudgmentTest(unittest.TestCase):
-    """Criterion: the same frame number asked again, and the world already stepped it, must be rebuilt.
-
-    Shape: four arms of the same string of session actions, one word apart (--preview / --start).
-    After the edit the world stands on the frame it is on, and re-reading that frame is the same frame
-    number asked again:
-      * export (start 0): the edit invalidates the world, so it replays continuously from the start frame;
-      * real-time (start 0): the world stays, and the same-frame-rerun judgment re-seeds it ON THAT FRAME;
-      * real-time (start = that frame): a world seeded on that frame to begin with, so it is the byte-for-byte
-        twin of the real-time arm after the edit.
-    The twin is a **real-time** arm, not an export one: the real-time copy carries no seed transient while the
-    export copy runs the profile's pre-roll from the start frame (spec section 2), so the two previews are two
-    worlds from the first frame -- an export arm seeded on that frame would differ for a reason that has nothing
-    to do with this judgment. The counter-proof weakens only that one judgment: the real-time arm no longer
-    re-seeds, so its bytes differ from the twin -- red.
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -464,15 +372,11 @@ class TheSameFrameRerunJudgmentTest(unittest.TestCase):
                                     "%s: the frame still holds the bytes from before the edit" % name)
 
     def test_the_two_previews_are_two_worlds_from_the_first_frame(self):
-        #   实时那份没有播种暂态，导出那份跑完 profile 的预滚 ⇒ 两条路从第一帧起就是两份世界（规格 §二）。
-        #   这条读数也是下面那条判据为什么拿**实时**那一臂当孪生、而不拿导出那一臂当孪生的原因。
         self.assertNotEqual(self.rt["before_sha256"], self.ex["before_sha256"],
                             "the real-time copy and the export copy came out the same before the edit: one of "
                             "the two is not doing what it says (the real-time world carries no seed transient)")
 
     def test_the_twin_arm_is_not_trivially_the_same_world(self):
-        #   控制组：改之前，"从起始帧跑过来"那一份与"站在那一帧起跑"那一份**不是**同一批字节 ——
-        #   否则改之后那句"等于站在那一帧起跑的那一份"是在空转。
         self.assertNotEqual(self.rt["before_sha256"], self.here["before_sha256"],
                             "the replayed world and the world seeded on that frame are the same before the "
                             "edit, so the equality after it would not mean anything")
@@ -497,7 +401,6 @@ if __name__ == "__main__":
     unittest.main(verbosity=2)
 
 
-# ------------------------------------------------------------------ 判据 3：在同一帧上续走
 
 CLI_EXE = os.path.join(ROOT, "build", "mmdm.exe")
 CONTINUE_K = 3
@@ -506,7 +409,6 @@ CONTINUE_SUBSTEPS = 2
 
 
 def continue_probe(env=None):
-    """跑一次 physics_probe（合成场景 chain-clean）：可见帧跑完之后在同一帧上再走 k 个子步。"""
     out = os_path("continue.json")
     rm(out)
     argv = [CLI_EXE, "physics_probe", "--synthetic", "chain-clean",
@@ -522,7 +424,6 @@ def continue_probe(env=None):
     return proc, data
 
 
-# ------------------------------------------------------------------ 判据 4：形状那一半
 
 POLICY_BODY_START = "WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepper, FrameIndex target,"
 POLICY_BODY_END = "WorldRebuildReason ExportWorldPolicy::apply(PhysicsStepper &stepper, Scene &scene, FrameIndex target,"
@@ -541,7 +442,6 @@ def policy_body(pairs):
 
 
 def policy_offenders(pairs):
-    """三条判定都必须写在策略的源码里：世界输入水印、严格的时间回溯、以及"同一帧 + 已经走过"。"""
     body = policy_body(pairs)
     problems = []
     if DIGEST_ANCHOR not in body:

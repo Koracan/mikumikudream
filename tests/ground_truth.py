@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""必需但**不可提交**的资产的定位与红契约：`.dsh/tda/miku.pmx` 与 `.dsh/lamb/lamb-long.vmd`。
-
-它们的再分发条件不允许入库，所以只能待在各机的 `.dsh/` 下；需要它们的用例走
-`require_miku()` / `require_lamb()`（缺 ⇒ **红** + 取回入口 + 全部候选，**不许** skip）。
-寻址顺序唯一的实现是 `tools/dsh_root.py`，这里只把结论翻译成红 / 不红。
-"""
 import os
 import sys
 
@@ -20,7 +14,6 @@ ANCESTOR_LOOKUPS = 6
 
 
 def dsh_dir(anchor=REPO_ROOT):
-    """`.dsh/` 本身（不是它下面的某一类资源）：寻址顺序的第一条自动候选所在的那棵树。"""
     anchor = os.path.abspath(anchor)
     main_root, _why = dsh_root.main_checkout(anchor)
     return os.path.join(main_root or anchor, ".dsh")

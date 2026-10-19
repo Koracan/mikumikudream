@@ -21,14 +21,13 @@ namespace {
 
 using json::Value;
 
-constexpr std::size_t kHashChunk = 1u << 20;   // 1 MiB：真实 VMD 与 ABC 都可能远大于它（体量按政策移除），绝不整读进内存
+constexpr std::size_t kHashChunk = 1u << 20;
 
 void set_err(std::string* err, const std::string& message) {
     if (err != nullptr) *err = message;
 }
 
 std::filesystem::path fs_path(const std::string& path) {
-    // 路径按 UTF-8 解释（Windows 的窄字符 API 用 ANSI 代码页，会把非 ASCII 路径解错）。
     return std::filesystem::u8path(path);
 }
 
@@ -46,7 +45,6 @@ bool fail_type(const std::string& manifest_path, const std::string& dotted, cons
     set_err(err, "manifest '" + manifest_path + "' field '" + dotted + "' must be " + expected);
     return false;
 }
-
 
 bool take_string(const Value& object, const std::string& dotted, const std::string& manifest_path, bool required,
                  std::string* out, std::string* err) {
@@ -355,7 +353,7 @@ std::string entry_json(const ManifestEntry& entry) {
 std::string operator_json(const ManifestOperator& op) {
     std::string params = "{";
     bool first = true;
-    for (const auto& kv : op.params) {   // std::map：key 已排序 -> 顺序稳定
+    for (const auto& kv : op.params) {
         if (!first) params += ",";
         first = false;
         params += json::quote(kv.first) + ":" + json::quote(kv.second);
@@ -375,7 +373,7 @@ std::string list_json(const std::vector<T>& items, Fn fn) {
     return out;
 }
 
-}  // namespace
+}
 
 std::string forward_slashes(const std::string& path) {
     std::string out = path;
@@ -390,12 +388,11 @@ bool is_sha256_hex(const std::string& value) {
     for (char c : value) {
         const bool digit = c >= '0' && c <= '9';
         const bool lower = c >= 'a' && c <= 'f';
-        if (!digit && !lower) return false;   // 大写也不接受：哈希文本是逐位比较的
+        if (!digit && !lower) return false;
     }
     return true;
 }
 
-// std::ifstream 失败之后 Win32 的 last-error 已经被 CRT 覆盖，errno 是这一刻唯一还活着的系统层原因。
 std::string errno_detail() {
     const int code = errno;
     if (code == 0) return "the system left no error code";
@@ -426,8 +423,6 @@ std::string profile_source_sha256(const PhysicsProfile& profile, std::string* er
     if (profile.origin != PhysicsProfile::Origin::BuiltinDefault && !profile.source_path.empty()) {
         return sha256_file(profile.source_path, err);
     }
-    // 内置默认：没有文件字节可 hash，摘要取那份规范文本（数值等价的两个来源**不是**同一个来源，
-    // 所以这个数与 profiles/stable.json 的字节摘要不同 —— 这是设计，不是缺陷）。
     return sha256_of_text(builtin_profile_canonical_text(profile));
 }
 
@@ -674,8 +669,6 @@ bool read_manifest(const std::string& path, Manifest* out, std::string* err) {
         }
     }
 
-    // 有效输入集 / 收敛残差 / 起始姿态可行性的两个快照：**可选**段。没记过与记了 0 是两件事，
-    // 所以缺席时不填默认值（recorded 保持 false），合成时"两份都记了"才逐项比较。
     if (const Value* effective = root.find("physics_inputs"); effective != nullptr) {
         if (!effective->is_object()) {
             set_err(err, "manifest '" + path + "' field 'physics_inputs' must be an object");
@@ -819,7 +812,6 @@ bool read_manifest(const std::string& path, Manifest* out, std::string* err) {
         manifest.operators.push_back(std::move(op));
     }
 
-    // 可选字段，但**存在就必须是字符串**：类型不对不能悄悄放过（读侧不猜）。
     if (!take_string(root, "generated_at_utc", path, false, &manifest.generated_at_utc, err)) return false;
 
     *out = std::move(manifest);
@@ -833,7 +825,6 @@ std::vector<std::string> manifest_path_candidates(const std::string& manifest_pa
         candidates.push_back(forward_slashes(entry_path));
         return candidates;
     }
-    // 顺序 = manifest 所在目录优先（文档跟着产物走），cwd 只作兜底（manifest 与产物不在一起时）。
     std::error_code ec;
     const std::filesystem::path parent = fs_path(manifest_path).parent_path();
     if (!parent.empty()) {
@@ -930,4 +921,4 @@ std::string utc_now_iso8601() {
     return buffer;
 }
 
-}  // namespace mmdm
+}

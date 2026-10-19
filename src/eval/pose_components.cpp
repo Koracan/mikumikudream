@@ -3,9 +3,6 @@
 namespace mmdm {
 
 const std::vector<PoseComponentDecl>& pose_component_decls() {
-    //   这一行就是「七个分量名」的唯一来源，住在这里的理由是结构上的：cli 读不到 gui 的头文件，
-    //   名单住在 gui 里就只能被两边各抄一份（抄出来的两处一定会漂）。放在 Qt 无关层之后，声明、
-    //   拒绝文本、面板字段与名字->字段那条链读的是同一个符号。
     static const std::vector<PoseComponentDecl> table = {
         {"px", false},
         {"py", false},
@@ -51,4 +48,4 @@ std::string pose_component_names_text(const char* separator) {
     return out;
 }
 
-}  // namespace mmdm
+}

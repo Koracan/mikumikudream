@@ -1,6 +1,6 @@
 #include "session/undo.h"
 
-#include "io/json_writer.h"   // json::number（%.9g：float32 逐位往返，与别处的键值文本同一把尺子）
+#include "io/json_writer.h"
 #include "report/digest.h"
 
 #include <cstdio>
@@ -45,7 +45,7 @@ std::string key_text(const BoneKeyframe &key) {
 
 std::string bool_text(bool value) { return value ? "1" : "0"; }
 
-}  // namespace
+}
 
 std::string graph_delta_text(const IkTakeoverDelta &graph) {
     return "delta[kind=ik_takeover,model=" + std::to_string(graph.model) + ",chain='" + graph.chain +
@@ -57,7 +57,7 @@ std::string graph_delta_text(const IkTakeoverDelta &graph) {
 
 std::string edit_delta_text(const EditDelta &delta) {
     if (delta.kind == EditDeltaKind::IkTakeover) return graph_delta_text(delta.graph);
-    if (delta.kind != EditDeltaKind::BoneKey) return "delta[kind=?]";   // 未知种类：不许静默当成键
+    if (delta.kind != EditDeltaKind::BoneKey) return "delta[kind=?]";
     const BoneKeyDelta &bone = delta.bone;
     return "delta[kind=bone_key,model=" + std::to_string(bone.model) + ",bone='" + bone.bone +
            "',frame=" + std::to_string(static_cast<long long>(bone.frame)) +
@@ -75,7 +75,6 @@ std::string UndoEntry::serialized() const {
 
 void EditStack::begin_gesture(const std::string &label) {
     if (gesture_open_) {
-        // 为什么不是"开一个新事务"：那会把一次手势的记录切成两条条目（撤销要按两次），
         nested_gestures_++;
         if (nested_problem_.empty()) {
             nested_problem_ = "undo stack: a gesture was opened inside a gesture (outer '" + gesture_label_ + "', inner '" + label +
@@ -91,10 +90,11 @@ void EditStack::begin_gesture(const std::string &label) {
 }
 
 void EditStack::end_gesture() {
-    if (!gesture_open_) return;   // 没开就关：静默无事（RAII 的析构在早退路径上会走到这里）
+    if (!gesture_open_) return;
     gesture_open_ = false;
     if (pending_.empty()) {
-        // 0 条 delta 的事务**不压栈** （一次"拖了没动"不许在历史里留一条空记录 ——
+                // 0 条 delta 的事务不压栈：一次「拖了没动」不许在历史里留空记录。
+
         pending_label_.clear();
         return;
     }
@@ -111,7 +111,6 @@ void EditStack::end_gesture() {
 void EditStack::record(const EditDelta &delta) {
     record_calls_++;
     if (!gesture_open_) {
-        // 事务外收到 delta ⇒ 点名 + 计数，**绝不**静默并入上一个事务 
         dangling_deltas_++;
         if (dangling_problem_.empty()) {
             dangling_problem_ = "undo stack: a delta arrived OUTSIDE any transaction (nothing wrapped it in begin_gesture/end_gesture)"
@@ -156,5 +155,5 @@ void EditStack::clear() {
     nested_problem_.clear();
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

@@ -1,4 +1,3 @@
-//   ① **0 条 delta 的事务不压栈**：一次"拖了没动"（no-op）不许在栈里留一条空记录 ——
 #pragma once
 
 #include "operators/interaction_context.h"
@@ -13,15 +12,15 @@ namespace gui {
 std::string edit_delta_text(const EditDelta &delta);
 
 struct UndoEntry {
-    std::string label;                    // 这一次手势是什么（"drag-release" / "setkey" / …）
-    std::vector<EditDelta> deltas;        // 异构 delta 列表（今天全是 BoneKey）
-    std::string serialized() const;       // label + 逐条 delta 的规范化文本
+    std::string label;
+    std::vector<EditDelta> deltas;
+    std::string serialized() const;
 };
 
 class EditStack : public EditJournal {
 public:
     void begin_gesture(const std::string &label);
-    void end_gesture();                   // 0 条 delta ⇒ **不压栈**（空事务不进历史）
+    void end_gesture();
     void record(const EditDelta &delta) override;
 
     std::size_t depth() const { return entries_.size(); }
@@ -30,14 +29,14 @@ public:
     const std::string &pending_label() const { return pending_label_; }
     std::size_t pending_deltas() const { return pending_.size(); }
     std::string top_serialized() const;
-    long long record_calls() const { return record_calls_; }          // record() 被叫了几次（含事务外）
-    long long dangling_deltas() const { return dangling_deltas_; }    // 事务外收到的 delta 条数
-    long long nested_gestures() const { return nested_gestures_; }    // 手势里又开手势的次数（应为 0）
+    long long record_calls() const { return record_calls_; }
+    long long dangling_deltas() const { return dangling_deltas_; }
+    long long nested_gestures() const { return nested_gestures_; }
     const std::string &dangling_problem() const { return dangling_problem_; }
     const std::string &nested_problem() const { return nested_problem_; }
 
-    const UndoEntry *entry_above() const;   // cursor == 0 ⇒ nullptr（没有可撤销的）
-    const UndoEntry *entry_below() const;   // cursor == depth ⇒ nullptr（没有可重做的）
+    const UndoEntry *entry_above() const;
+    const UndoEntry *entry_below() const;
     void set_cursor(std::size_t cursor);
 
     void clear();
@@ -71,5 +70,5 @@ private:
     std::string label_;
 };
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

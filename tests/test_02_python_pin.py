@@ -22,34 +22,22 @@ TMP = tmp_root.tmp_dir("python-pin")
 MISE_TOML = os.path.join(ROOT, "mise.toml")
 MISE_TASKS = os.path.join(ROOT, "mise-tasks")
 PIN_LINE = re.compile(r'^PIN_SERIES = "[^"]*"', re.M)
-#: pin 的系列写成**自己的一个字面量**（不是某个完整版本的前缀）时的形状：反证与"唯一来源"都按它判。
 PIN_AS_A_LITERAL = re.compile(r"(?<![\d.])" + re.escape(pin.PIN_SERIES) + r"(?![\d.])")
 REAL_VERSION = "%d.%d.%d" % sys.version_info[:3]
 REAL_SERIES = "%d.%d" % sys.version_info[:2]
-#: 反证用的「另一个系列」：3.13 是真实存在的邻居 ABI（python313.dll），拿它当错误系列最有分辨力。
 WRONG_SERIES = "3.13" if pin.PIN_SERIES != "3.13" else "3.12"
 
-#: 每条入口都真的用那个解释器 ⇒ 都得先过 pin。判据是「它引的是那一份实现」，不是「它抄了一遍」。
 PIN_ENTRY_POINTS = ("build.py", "test.py", "fetch_qt.py", "fetch_python_embed.py",
                    "fetch_vendor_refs.py", "fetch_saba_harness.py", "saba_harness_build.py",
                    "blender_motion_check.py")
 
 
 PYTHON_ROOT_ENV = "MMDM_PYTHON_ROOT"
-#: 「某一台机器上的 python 安装」的形状（...\Programs\Python\Python3xx\python.exe）。只用来认路径，
-#: 不参与任何版本判断：判据问的是「这份写死的路径还在不在被跟踪的文件里」。
 MACHINE_PYTHON_PATH = re.compile(rb"Programs[\\/]Python[\\/]Python3\d\d")
-#: 命中它只允许这两处**具名**例外（fnmatch 形状，不是手写名单）：ADR 0015 是**举例**说明
-#: 「会被烘进去的那类路径」，third_party/nanoem/README.md 那条是**给第三方跑的命令示例**。
-#: 两处都不参与本仓解析解释器；除此之外任何命中即红并点名文件 + 行。
 HARDCODE_EXCEPTIONS = ("docs/adr/0015-*.md", "third_party/nanoem/README.md")
-#: 仓库根下的**点目录**就是 issue tracker 住的地方（见 docs/agents/issue-tracker.md）：里面是各票的工作笔记
-#: 与 spec，它们**记录**「当时那台机器上是什么」正是本意（连票面自己引用的就是那条旧代码）。改写它们等于
-#: 改历史，所以判据跳过这一类**目录**（不是文件名单，里面任何文件都不扫）。真要收口它得另开一张票。
 
 
 def in_excluded_dir(rel):
-    """仓库根下的点目录（issue tracker 住那儿）整棵跳过；根上的**点文件**（.clangd 等）仍然要扫。"""
     head, _, rest = rel.partition("/")
     return bool(rest) and head.startswith(".")
 
@@ -60,7 +48,6 @@ def read(path):
 
 
 def tracked_files():
-    """**被跟踪**的文件（git ls-files），不是手写名单：名单会漏掉后来新增的那棵树。"""
     try:
         proc = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True)
     except OSError as exc:
@@ -71,7 +58,6 @@ def tracked_files():
 
 
 def machine_python_path_hits():
-    """扫整棵被跟踪的树。返回 (被跟踪的文件数, 真正读过的, 落在例外/排除里的, [(文件, 行号, 那一行), ...])。"""
     hits = []
     read_count = 0
     skipped = []
@@ -95,7 +81,6 @@ def format_hits(hits):
 
 
 def squash(text):
-    """把 cmake 的 FATAL_ERROR 折行折掉再做子串断言（它按 ~70 列硬折，会拆开'系列 3.14'这种词组）。"""
     return re.sub(r"\s+", " ", text)
 
 
@@ -105,7 +90,6 @@ def run(argv, **kwargs):
 
 
 def mise_env(name):
-    """mise.toml 的 [env] 里那一条声明的默认值（读它，不抄一份 —— 抄了就会漂）。"""
     found = re.search(r"^" + re.escape(name) + r" = .*?:-(.*)}", read(MISE_TOML), re.M)
     return found.group(1).strip() if found else None
 
@@ -263,14 +247,10 @@ class EntriesAndCmakeShareOneDisciplineTest(unittest.TestCase):
                       "the configure stage does not wire this assertion up")
 
     def test_the_default_prefix_is_declared_exactly_once(self):
-        # 默认前缀只住在 mise.toml 的 [env]；别的地方只许**读**它（tools/check_portable.py 拿**解析后**的值当针），
-        # 抄一份就等于两份各自会漂。
         toml = read(MISE_TOML)
         self.assertRegex(toml, r"(?m)^MMDM_PYTHON_ROOT = ",
                          "there is no MMDM_PYTHON_ROOT declaration in the [env] of mise.toml")
-        # 有意补的三条：默认值不是**某台机器上的绝对路径**，而是 mise 自己解析出来的那份工具 python。
-        # tools = true 就是那个机制本身（值在**工具解析之后**才求值）：少了它模板只能看到 mise 启动前
-        # 的进程环境，于是会解析到恰好在那份 PATH/env 里的**另一份**同系列安装（反证：去掉它当场变错）。
+        # mise 的 tools = true 让模板在工具解析之后求值：少了它只能看到启动前的环境，会解析到 PATH 里另一份同系列安装
         declared = re.search(r"(?m)^MMDM_PYTHON_ROOT = .*$", toml).group(0)
         self.assertIn("{{ tools.python.path }}", declared,
                       "the default prefix has to be derived from the python mise resolved, not written down: %s" % declared)
@@ -286,17 +266,12 @@ class EntriesAndCmakeShareOneDisciplineTest(unittest.TestCase):
         self.assertEqual(offenders, [], "these places copied the default value and each of them will drift: %s" % offenders)
 
     def test_the_host_interpreter_is_of_the_pinned_series(self):
-        # mise 的 [tools] python 是同一条 pin 的另一面：它保证**任务脚本本身**跑在同系列上。
-        # 这一条的反证（失败路径）：把 mise.toml 里的规格改成别的系列，必须当场红。
         spec = re.search(r'^python = "([^"]+)"', read(MISE_TOML), re.M)
         self.assertTrue(spec, "there is no python spec in the [tools] of mise.toml")
         self.assertEqual(pin.series_of(spec.group(1)), pin.PIN_SERIES,
                          "the task host interpreter is %s while the pin series is %s" % (spec.group(1), pin.PIN_SERIES))
 
     def test_the_pin_series_is_not_written_anywhere_else(self):
-        # pin 的**系列**（X.Y）不许作为**自己的字面量**出现在别处：它们要么引那一份实现，要么读
-        # mise.toml 的 [tools]（上面那条已经钉住它与 pin 同系列）。同一个文件里写「3.14.6」那种完整
-        # 版本不算（那是**事实**的写法，不是把系列抄成判据），所以用两侧都带边界的形状。
         offenders = [
             "mise-tasks/" + name for name in os.listdir(MISE_TASKS)
             if name.endswith(".py")
@@ -309,18 +284,12 @@ class EntriesAndCmakeShareOneDisciplineTest(unittest.TestCase):
 
 
 class NoMachinePythonPathTest(unittest.TestCase):
-    """仓库里不许再有「某一台机器上的 python 安装」那种写死的路径（票 03）。
-
-    扫的是**被跟踪**的文件（git ls-files），不是手写名单：名单只会漏掉后来新增的那棵树。
-    """
 
     def test_no_tracked_file_hardcodes_someones_python_install(self):
         tracked, read, skipped, hits = machine_python_path_hits()
-        # 正控①：每一个被跟踪的文件要么真被读了，要么落在**具名**的例外/排除里（没有第三种悄悄溜过去的）。
         self.assertEqual(read + len(skipped), tracked,
                          "%d tracked files, but %d read + %d skipped -- a file falls through without"
                          " being scanned or named" % (tracked, read, len(skipped)))
-        # 正控②：它扫的是整棵树，不是手写名单里那几个。
         self.assertGreater(read, 500,
                            "only %d of %d tracked files were read; this criterion is looking at a"
                            " sliver of the tree, so a green verdict would mean nothing" % (read, tracked))
@@ -333,8 +302,6 @@ class NoMachinePythonPathTest(unittest.TestCase):
             % (PYTHON_ROOT_ENV, PYTHON_ROOT_ENV, ", ".join(HARDCODE_EXCEPTIONS), format_hits(hits)))
 
     def test_the_named_exceptions_are_still_real_exceptions(self):
-        # 例外不是一张可以随便加的名单：它指着的那个例子要是没了，例外就得跟着删，否则它会退化成
-        # 一句「反正有例外」，下一次真正的硬编码就混进来了。
         for pattern in HARDCODE_EXCEPTIONS:
             files = [rel for rel in tracked_files() if fnmatch.fnmatch(rel, pattern)]
             self.assertTrue(files, "the named exception %s matches no tracked file any more: delete it"

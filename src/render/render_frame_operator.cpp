@@ -1,4 +1,5 @@
 // render_frame 的无头那一路：模型、动作、起始帧、帧号与输出路径进，盘上一张 PNG 出。
+#include "core/switch.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"
 #include "render/frame_image.h"
@@ -29,6 +30,29 @@ bool device_accepted(const std::string &name) {
         begin = comma + 1;
     }
     return false;
+}
+
+std::string display_help(const char *what) {
+    return std::string("whether this run draws ") + what + " (default on, the value the display"
+           " declaration itself carries); a pin for this one run only, exactly like --device - the"
+           " session's own switch is set by render_display";
+}
+
+//   不给就是 cpu_render 那份声明自己的缺省（三个都是 on），所以不带这三个参数的旧命令字节不变。
+bool read_display(const Params &params, cpu_render::DisplayOptions *out, std::string *why) {
+    const char *const names[3] = {"gizmo", "grid", "axes"};
+    bool *const cells[3] = {&out->gizmo, &out->grid, &out->axes};
+    for (int i = 0; i < 3; ++i) {
+        mmdm::Switch value = *cells[i] ? mmdm::Switch::On : mmdm::Switch::Off;
+        if (!mmdm::parse_switch_or_default(mmdm::param_text(params, names[i]), value, &value)) {
+            *why = std::string("render_frame: --") + names[i] + " takes " + mmdm::switch_expectation() +
+                   " and '" + mmdm::param_text(params, names[i]) +
+                   "' is neither; nothing was done";
+            return false;
+        }
+        *cells[i] = value == mmdm::Switch::On;
+    }
+    return true;
 }
 
 std::string answer_line(const render::FrameImageOutcome &outcome) {
@@ -67,6 +91,11 @@ Operator make_render_frame_operator() {
         {"frame", false, "the frame to draw (default 0)", "", ParamType::Integer},
         {"output", true, "where the PNG is written (an empty path writes nothing)", "", ParamType::Text},
         {"device", false, device_help(), render::kRenderDeviceNames, ParamType::Text},
+        {"gizmo", false, display_help("the handles over the selected bone"), "", ParamType::Switch,
+         kWayExecute},
+        {"grid", false, display_help("the world grid"), "", ParamType::Switch, kWayExecute},
+        {"axes", false, display_help("the three world axes (red x, green y, blue z)"), "",
+         ParamType::Switch, kWayExecute},
     };
     op.execute = [](const Params &params) -> OperatorResult {
         OperatorResult result;
@@ -124,6 +153,11 @@ Operator make_render_frame_operator() {
 
         render::FrameImageRequest request;
         request.scene = &scene;
+        std::string display_problem;
+        if (!read_display(params, &request.display, &display_problem)) {
+            result.refuse(display_problem);
+            return result;
+        }
         // 一帧的尺寸就是装配那一份请求的缺省那一对，这里不写第二份字面量。
         request.width = scene_request.width;
         request.height = scene_request.height;

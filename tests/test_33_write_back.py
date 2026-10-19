@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import json
 import os
 import re
@@ -100,7 +99,6 @@ def gizmo_dump(name, ops, extra=(), env=None, motion=None, frame=None):
     for op in ops:
         argv += ["--op", op]
     argv += list(extra)
-    #   票 05：手柄那条读数是 mmdm.exe 的算子面（换的是启动器，不是判据）。
     proc = run_cli(*argv, env=env)
     data = None
     if os.path.isfile(path):

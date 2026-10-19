@@ -1,9 +1,3 @@
-//   ③ 受付与/付与親影响的骨骼写**键空间值**（消费者那条合成式的反解）：VMD 关键帧的语义是「付与之
-//      前的局部变换」，而消费者总会重新施加付与（付与没有开关）——所以键里存的是「减掉消费者将要
-//      施加的付与量」之后的数，写它的那一步是**一次解析式换算**（src/eval/key_space.h）：base 用的是
-//      同一次求值交出来的真字段，而付与量用的是**消费者会算的那个量**（src/eval/append_source.h）——
-//      付与源自己也被写回时，消费者的源是产物里的键，不是真值那一趟的动画通道。少减一次就是
-//      MMDBridge issue #3 的双重变换。
 #include "core/file_ops.h"
 #include "core/flag_scope.h"
 #include "core/switch.h"
@@ -59,7 +53,6 @@ OperatorResult fail(const std::string& message) {
     return result;
 }
 
-// --gravity 收 "x,y,z"（每段周围允许空白）。写法与 report --write-manifest 的 --gravity 同义。
 bool parse_gravity_text(const std::string& text, Vec3& out, std::string& error) {
     const auto bad = [&]() {
         error = "--gravity expects x,y,z (MMD units), got '" + text + "'";
@@ -88,8 +81,8 @@ bool parse_gravity_text(const std::string& text, Vec3& out, std::string& error) 
         const double value = std::strtod(part.c_str(), &end);
         if (end == nullptr || *end != '\0') return bad();
         if (!std::isfinite(value)) {
-            // profile 是 JSON，写不出 nan/inf；这一条命令行通道能 —— 非有限的重力会一路变成 NaN 姿态，
-            // 所以在这里就拒绝（拒绝要早于任何一步物理）。
+                        // JSON profile 写不出 nan/inf，命令行通道能：非有限的重力会一路变成 NaN 姿态。
+
             error = "--gravity expects three **finite** numbers (MMD units), got '" + text + "'";
             return false;
         }
@@ -149,9 +142,6 @@ std::string jmatrix(const Mat4& m) {
     return out;
 }
 
-// 两个单位四元数之间的旋转角（弧度）。数值上**不用** 2*acos(|dot|)：dot 在 1 附近时
-// float32 的 1e-7 噪声会被 acos 放大成 ~1e-3 弧度的假误差，把它当成"不收敛"会误导。
-// 先按符号对齐，再用 |q1 - sign*q2| = 2*sin(theta/4) 反解 theta —— 小角度下是线性的。
 float quat_angle_between(const Quat& a, const Quat& b) {
     const float dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
     const float sign = dot < 0.0f ? -1.0f : 1.0f;
@@ -181,8 +171,6 @@ ManifestJointBoxSnapshot to_manifest_snapshot(const PhysicsFeasibilitySnapshot& 
     return out;
 }
 
-// 产物字节要落在暂存名上，正式名由收尾那一次改名一次性建立 —— 读正式路径的人要么看不见文件，
-// 要么看见的就是最终字节：任何"完整但不是最终"的中间态都不会出现在正式名上。
 bool write_staging_file(const std::string& path, const void* data, std::size_t size, std::string* error) {
     std::ofstream out(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
     if (!out) {
@@ -203,21 +191,6 @@ void remove_staging_file(const std::string& path) {
     std::filesystem::remove(std::filesystem::path(io::utf8_to_wide(path)), ignored);
 }
 
-// 内置默认的规范文本（`builtin_profile_canonical_text`）住在 physics_profile.cpp：
-// 会话（窗口）与这里各自要算一次同一个摘要，两处各写一份就会漂。
-
-
-// ---- 非有限闸门（求值范围那一端）用的判据与反证开关 ----
-//
-// 为什么闸门落在 evaluate_range：它是 bake **唯一**一段「帧 → 姿态」的求值范围（可见帧那一趟走它，
-// 而且只有它），任何非有限姿态都在这里生出来；再往下就是产物那一侧
-//（baked VMD 的浮点字节、--ground-truth 的 JSON、manifest 的数）。
-//
-// 为什么是**拒绝**而不是「把非有限值换成一个有限值再往下写」：JSON 那一端本来就把非有限值印成 0
-//（src/io/json_writer.cpp 的 json::number：非有限值走 return "0"; 那一支），所以「换一个数」=
-// 把一件非有限的事写成一个看起来正常的 0 —— 产物会带着一个没人知道是假的动作出门。拒绝 = 没有
-// 产物，而故障在 stdout 上点名（哪一帧、哪根骨、哪一半）。这也正是这条不变量要的东西：
-// 非有限值**不许静默通过**。
 bool no_nonfinite_gate_red_arm() {
     static const bool set = [] {
         const char* text = std::getenv("MMDM_BAKE_NO_NONFINITE_GATE");
@@ -241,12 +214,8 @@ inline bool finite_of(const Mat4& value) {
     return true;
 }
 
-//: 判词里最多列出几处越界处（一帧一根骨一条；全列出来会把 stdout 淹掉，总数另行给出）。
 constexpr std::size_t kMaxNonFiniteNames = 4;
 
-// 一帧一根骨的局部姿态。前两个字段就是求值结果本身；后四个是**消费者会再加一次**的项（静止偏移 +
-// 骨骼形态、付与平移、付与旋转）—— 它们在这里只为一件事：写键那一步要把它们反解掉，而反解用的必须
-// 是**同一次**求值交出来的真字段（事后另算一份、或从 translate/rotate 反推，都会多一次舍入）。
 struct LocalPose {
     Vec3 translate;
     Quat rotate;
@@ -256,32 +225,26 @@ struct LocalPose {
     Quat append_rotate;
 };
 
-// 一根骨**写下去的**付与量。写键的人自己也是别人的付与親时，子骨要按消费者会算的那个量写，
-// 而消费者算它用的就是写下去的那一份（eval/append_source.h 那条式子）。
 struct WrittenAppend {
     Vec3 translate;
     Quat rotate;
 };
 
 struct EvalOutput {
-    std::vector<std::vector<LocalPose>> poses;   // [frame - start][bone]
-    std::vector<std::vector<Mat4>> worlds;       // 只在 want_worlds 时填
+    std::vector<std::vector<LocalPose>> poses;
+    std::vector<std::vector<Mat4>> worlds;
     std::vector<EvalWarning> warnings;
     std::vector<std::string> stepper_warnings;
     long long physics_steps = 0;
-    PhysicsSettlingReport settling;              // 步进器报的收敛残差（预滚没跑时 steps = 0）
+    PhysicsSettlingReport settling;
     bool has_preroll_end = false;
-    PhysicsFeasibilitySnapshot preroll_end;      // 预滚结束帧的单帧快照
+    PhysicsFeasibilitySnapshot preroll_end;
     bool has_start_frame = false;
-    PhysicsFeasibilitySnapshot start_frame;      // 可见起始帧的单帧快照
-    // 非有限闸门的读数：空 = 这一段求值里没有出现过非有限值。每一项是「哪一帧、哪根骨、哪一半」
-    // 的人话；non_finite_values 是总数（判词要给数量，而不是只给第一处）。
+    PhysicsFeasibilitySnapshot start_frame;
     std::vector<std::string> non_finite;
     long long non_finite_values = 0;
 };
 
-// 非有限闸门的判词只有一处（那唯一一个调用点用它）：点名第一处（帧号 + 骨名 + 哪一半）、给出总数，
-// 并说清为什么是拒绝而不是「换成 0 往下写」。
 std::string non_finite_eval_error(const EvalOutput& out, const char* pass) {
     std::string text = std::string("bake: the evaluation range (") + pass +
                        ") produced non-finite numbers: " + out.non_finite.front();
@@ -296,8 +259,6 @@ std::string non_finite_eval_error(const EvalOutput& out, const char* pass) {
     return text;
 }
 
-//   * 只有**烘焙那一趟**报 —— 它是"帧真的被烘了"这件事唯一的地方；帧号因此恰好 1..总数各一次。
-//   * 没人装出口 ⇒ report_operator_progress 只判一个线程局部变量：CLI 那条路因此一个字都不变。
 EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedPhysicsInputs& inputs,
                           const std::string& profile_name, long long start, long long end, bool want_worlds,
                           bool report_progress = false) {
@@ -308,20 +269,14 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedP
     SkeletonEvaluator evaluator(stepper, inputs.substeps, profile_name, inputs.step_seconds);
     evaluator.set_start_frame(static_cast<FrameIndex>(start));
     const long long total_frames = end - start + 1;
-    // 「物理关」这条路上也有报告对象：没有步进器时读一份稳定的空步进器，于是 report()/steps() 这份
-    // 接口在两条路上都存在，「报告缺席」不是一个状态（空报告的每个字段都等于 EvalOutput 的默认值）。
     NullPhysicsStepper null_stepper;
     PhysicsStepper& physics = stepper != nullptr ? *stepper : null_stepper;
-    // 这一趟走的是**唯一那条世界循环**（physics_driver.h 的 drive_physics）：求值器先发布本帧的
-    // 姿态通道（世界种子 = 建世界那一刻的姿态），再由它推进这一帧的 N 个子步。physics_probe 走的是
-    // 同一条循环、同一个种子。
     PhysicsDriverConfig config;
     config.frames = static_cast<int>(total_frames);
     config.start_frame = static_cast<FrameIndex>(start);
     config.inputs = inputs;
     config.drive_frame = [&evaluator](Scene& target, FrameIndex frame) { evaluator.evaluate(target, frame); };
     config.on_frame_end = [&](FrameIndex frame, int, double) {
-        // **每帧**一条（"已烘焙帧 / 总帧数"）。每帧而不是每 N 帧：判据要能判"进度真的跟着
         if (report_progress) {
             report_operator_progress(static_cast<long long>(frame) - start + 1, total_frames);
         }
@@ -329,11 +284,6 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedP
         const std::vector<BonePose>& bones = evaluator.results().front().bones;
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - start);
         std::vector<LocalPose>& row = out.poses[at];
-        // 非有限闸门（求值范围）：每一帧每一根骨在**进入求值结果之前**判一次有限性。
-        // 非有限 ⇒ ① 记下来（帧号 + 骨名 + 哪一半，判词与总数由调用方说）② **不写进结果**
-        // —— 于是就算有人把调用方那道拒绝删掉，产物里也不会是"一个看起来正常的数"。
-        // 反证开关（$MMDM_BAKE_NO_NONFINITE_GATE=1）关掉这两条：行为退回到"照抄下去"，
-        // 判据的"去掉门就红"因此可以在同一个二进制上复现。
         const bool gate_on = !no_nonfinite_gate_red_arm();
         for (std::size_t i = 0; i < bone_count && i < bones.size(); i++) {
             const BonePose& bone = bones[i];
@@ -355,15 +305,11 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedP
                         if (!finite_world) what += " world";
                         out.non_finite.push_back(what);
                     }
-                    continue;   // 非有限值不进求值结果（连"洗成 0"的机会都不给）
+                    continue;
                 }
             }
             row[i].translate = bone.translate;
             row[i].rotate = bone.rotate;
-            // 同一帧、同一次求值的**同一根骨**：这四个量与上面两个一起拷，形态与付与那一趟的结果
-            // 从此没有第二个来源。为什么不额外过一道有限闸门：它们只要有一个非有限，上面那两条就
-            // 先非有限（translate 是它们的和、rotate 是它们的积再归一化）⇒ 既有那道门已经盖住它们，
-            // 多判一次只会改闸门的读数。既有两个字段的值与语义不变。
             row[i].base_translate = bone.base_translate;
             row[i].base_rotate = bone.base_rotate;
             row[i].append_translate = bone.append_translate;
@@ -377,9 +323,6 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedP
     out.stepper_warnings = report.warnings;
     out.physics_steps = physics.steps();
     out.settling = report.settling;
-    // 收敛残差也要过同一道门：它们进 manifest（产物那一侧），而 manifest 的 JSON 打印器同样会把
-    // 非有限值印成 0。max_of 的那笔账（NaN 不许被后面的有限操作数顶掉）在步进器那一端修，
-    // 这里判的是"交到产物手上的那份读数是不是有限的"。
     if (!no_nonfinite_gate_red_arm()) {
         const auto note_settling = [&out](const char* field, double value) {
             if (finite_of(value)) return;
@@ -398,7 +341,6 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedP
     out.start_frame = report.start_frame;
     return out;
 }
-
 
 struct BakedKey {
     FrameIndex frame = 0;
@@ -431,15 +373,14 @@ std::uint8_t quantize_unit(float value) {
     return static_cast<std::uint8_t>(rounded < 0 ? 0 : (rounded > 127 ? 127 : rounded));
 }
 
-// 由轨迹的两端归一化切线造一条**真实贝塞尔**：控制点 (0,0) (1/3, t0/3) (2/3, 1-t1/3) (1,1)，
-// 再按 VMD 的 8 位量化落字节。x/127、y/127 是读侧 motion_sampler 与 mmd_tools importer 的同一套读法；
-// t0=t1=1 给出严格线性（42,42,85,85），t0=t1=0 给出「起步就到位再平走」的那一端。
+// VMD 旋转按 8 位量化落字节：x/127、y/127，与读侧（motion_sampler、mmd_tools）同一套。
+
 io::VmdBezier curve_from_tangents(float t0, float t1) {
     const float y1 = std::fmax(0.0f, std::fmin(1.0f, t0 / 3.0f));
     const float y2 = std::fmax(0.0f, std::fmin(1.0f, 1.0f - t1 / 3.0f));
     io::VmdBezier curve;
-    curve.x1 = 42;   // (1/3) * 127 = 42.3
-    curve.x2 = 85;   // (2/3) * 127 = 84.7
+    curve.x1 = 42;
+    curve.x2 = 85;
     curve.y1 = quantize_unit(y1);
     curve.y2 = quantize_unit(y2);
     return curve;
@@ -460,7 +401,6 @@ float slope_at(const std::vector<float>& values, const std::vector<BakedKey>& ke
     return 0.5f * (back + fwd);
 }
 
-// 逐帧稠密的骨骼：插值曲线从**实际轨迹**推出来，而不是常量默认块。
 void derive_dense_curves(std::vector<BakedKey>& keys) {
     const std::size_t n = keys.size();
     if (n == 0) return;
@@ -484,7 +424,6 @@ void derive_dense_curves(std::vector<BakedKey>& keys) {
         }
         keys[n - 1].curve[axis] = keys[n - 2].curve[axis];
     }
-    // 旋转通道：被插值的标量是相邻两键的 slerp 参数，所以轨迹量取「相邻键之间的夹角」（逐区间一条）。
     std::vector<float> angles(n - 1);
     for (std::size_t i = 0; i + 1 < n; i++) angles[i] = quat_angle_between(keys[i].rot, keys[i + 1].rot);
     for (std::size_t i = 0; i + 1 < n; i++) {
@@ -535,10 +474,10 @@ void fill_bone_key(io::VmdBoneKey& key, const std::string& name, const BakedKey&
     for (int channel = 0; channel < 4; channel++) key.curve[channel] = source.curve[channel];
 }
 
-}  // namespace
+}
 
 Operator make_bake_operator() {
-    Operator op{"bake", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+    Operator op{"bake", {kWayExecute, false, false,
                          OperatorVisibility::Visible}};
     op.summary =
         "bake a model, a motion and physics into a plain FK motion (VMD) plus a manifest";
@@ -581,7 +520,6 @@ Operator make_bake_operator() {
         {"stamp", false,
          "off (default) = the manifest carries no timestamp; on = also record generated_at_utc in the manifest (for people, never part of the determinism check)", "", ParamType::Switch},
     };
-    // （所以像 --output/--output-dir 同时给那样"拒绝 = 什么都没做"，连目录都不会被建出来）。
     op.rules_of_the_way = bake_flag_scope_error;
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
@@ -600,8 +538,6 @@ Operator make_bake_operator() {
         if (output_dir.empty()) output_dir = get("output");
         if (output_dir.empty()) return fail("bake requires --output-dir <dir> (or --output <dir>)");
 
-        //   --physics 与 --stamp 是**开关**：值由那个类型读（拼法只有那一处）。"这一格没点名"
-        //   （缺席 / 空串 / 保留字 None）走各自的默认值 —— 那条规矩也只有那一处实现。
         Switch physics_value = Switch::On;
         if (!parse_switch_or_default(get("physics"), Switch::On, &physics_value)) {
             return fail("--physics expects on/off (or 1/0), got '" + get("physics") + "'");
@@ -671,9 +607,6 @@ Operator make_bake_operator() {
                  "' could not be located as a file, so the built-in default was used instead (see the WARN above)");
         }
 
-        // 调用方交过来的**身份**（T05）：这一趟真正读到的那一份必须与它给的那个摘要逐位相同。窗口可以在
-        // 盘上那份 profile 被改过之后才导出 —— 那时"按路径再读一份"会静默换成另一份内容，产物就不再是
-        // 窗口里看见的那个世界。对不上就点名拒绝，一个字节都不写。
         const std::string expected_profile_sha = get("profile-sha256");
         if (!expected_profile_sha.empty()) {
             std::string digest_error;
@@ -704,11 +637,6 @@ Operator make_bake_operator() {
             }
             substeps = static_cast<int>(value);
         }
-        // 越权的 N 与别的入口同一个结论：**拒绝**，不是「发一条 WARN 再往下跑」—— 后者会让同一个非法组合
-        // 在 bake 上是 rc=0、在 probe/eval_probe/export_abc/GUI 上是 rc≠0，于是「入口之间可以互相替代」
-        // 这个假设还站得住。manifest 记了覆写不等于允许造一个「与任何记录过的东西都不可比」的产品
-        // （profile 的 notes 自己写着附加阻尼与子步数不可复合），而拒绝是唯一能让人当场知道的形状。
-        // 判词与 probe/eval_probe/export_abc 逐字同一条：换一个入口就要重读一遍才算数。
         if (!profile.allows_substeps(substeps)) {
             return fail("--substeps " + std::to_string(substeps) + " is not allowed by the profile '" +
                         profile.name + "' (allowed " + profile.allowed_substeps_text() +
@@ -716,8 +644,6 @@ Operator make_bake_operator() {
                         "would make the result incomparable with anything recorded");
         }
 
-        // --preroll 覆写的是这一次运行的**有效值**：它不改 profile 名、不写回文件，
-        // 「覆写发生过」由 manifest 的有效输入集记下来（名字一样但值不同是合法的）。
         std::string preroll_source = "profile";
         if (!get("preroll").empty()) {
             int blend_steps = 0;
@@ -730,8 +656,6 @@ Operator make_bake_operator() {
             profile.preroll.hold_steps = hold_steps;
             preroll_source = "override";
         }
-        // --gravity 覆写的同样是**有效值**（T07）：工程文件里那一格是用户输入，会话把有效重力交到这里，
-        // 于是"窗口里跑的"与"导出烘的"是同一个世界。manifest 记有效值 + 它是从哪来的。
         std::string gravity_source = "profile";
         if (!get("gravity").empty()) {
             Vec3 gravity;
@@ -772,7 +696,7 @@ Operator make_bake_operator() {
                        : resolve_physics_inputs_without_physics(substeps);
         const EvalOutput ground_truth =
             evaluate_range(scene, stepper.get(), inputs, profile.name, start, end, !ground_truth_path.empty(),
-                           /*report_progress=*/true);
+                           true);
         if (!ground_truth.non_finite.empty()) {
             return fail(non_finite_eval_error(ground_truth, "the baked frames"));
         }
@@ -814,9 +738,6 @@ Operator make_bake_operator() {
             warn(warning.code + ": " + warning.message);
         }
 
-        // 起始姿态可行性：两个单帧快照、两个口径分开，**零容差**（盒子直接来自资产字节）。
-        // 只报不判：动作不可行或动作与模型不适配不是软件的责任，所以既不发 FAIL，
-        // 也不会因此自动延长预滚。
         if (physics_on) {
             const auto family_text = [](const char* family_label, const JointBoxFamily& family, bool angular) {
                 const char* axis_name = family.worst_axis == 0 ? "x" : (family.worst_axis == 1 ? "y" : "z");
@@ -870,7 +791,6 @@ Operator make_bake_operator() {
             }
         }
 
-        // 静止偏移（本骨原点 - 父骨原点）：付与源那条平移式子里要减掉的就是它，读法与求值器同一份。
         std::vector<Vec3> rest_offset(bone_count);
         for (std::size_t i = 0; i < bone_count; i++) {
             const BoneIndex parent = skeleton.bones[i].parent;
@@ -965,7 +885,7 @@ Operator make_bake_operator() {
         std::size_t sparse_keys_out = 0;
         for (std::size_t i = 0; i < bone_count; i++) {
             std::vector<BakedKey>& keys = baked[i];
-            if (dense[i].any()) continue;   // 密密骨在下面按求值顺序写：付与親的键必须先算出来
+            if (dense[i].any()) continue;
             const int track = source_track[i];
             if (track < 0 || baked_model.motion.bone_tracks[static_cast<std::size_t>(track)].keyframes.empty()) {
                 empty_bones++;
@@ -989,13 +909,6 @@ Operator make_bake_operator() {
             sparse_keys_out += keys.size();
         }
 
-        // 一条式子管所有密骨 ：写下去的不是「合成好的局部姿态」，而是消费者那条合成式的反解。
-        // base 取的是**同一趟求值**、**同一根骨**交出来的真字段；付与量取的是**消费者会算的那个量**
-        // （eval/append_source.h 那一份算术）：付与親的键先算出来，子骨再照它写。
-        // 源骨自己也被写回时（物理写回的骨、或任何写密键的骨），真值那一趟的动画通道与产物里的键
-        // 是两个数 —— 消费者手里只有后者，所以这里读的必须是**正在写的那批键**。
-        // 这一条替换掉的是"写候选 → 重读 → 全范围重放 → 逐键比残差 → 回写修正"那种数值迭代：
-        // 代数上它每一步减掉的正是这里的同一个量，一次写对就不必再量残差。
         std::vector<BoneIndex> write_order(bone_count);
         std::iota(write_order.begin(), write_order.end(), 0);
         std::stable_sort(write_order.begin(), write_order.end(), [&skeleton](BoneIndex a, BoneIndex b) {
@@ -1013,8 +926,6 @@ Operator make_bake_operator() {
             const BoneAppend& append = skeleton.bones[i].append;
             const std::size_t append_parent =
                 append.parent >= 0 ? static_cast<std::size_t>(append.parent) : 0;
-            // 只有「付与親是密骨、而且它的键已经写完了」时才改用正在写的键：顺序不是父先于子时，
-            // 求值器自己也只看得见付与親那一刻（还没算出来的）量，所以退回真值那一趟的值。
             const bool read_written_parent = append.parent >= 0 && append_parent < bone_count &&
                                              dense[append_parent].any() && written[append_parent] != 0;
             if (eats_append(skeleton, i)) {
@@ -1029,7 +940,7 @@ Operator make_bake_operator() {
                 if (read_written_parent) {
                     const LocalPose& parent_truth = ground_truth.poses[at][append_parent];
                     AppendSourcePose source;
-                    source.anim_translate = baked[append_parent][at].pos;   // 消费者读到的那两个键
+                    source.anim_translate = baked[append_parent][at].pos;
                     source.anim_rotate = baked[append_parent][at].rot;
                     source.base_translate = parent_truth.base_translate;
                     source.base_rotate = parent_truth.base_rotate;
@@ -1040,7 +951,6 @@ Operator make_bake_operator() {
                     source.append_rotate = written_append[append_parent].empty()
                                                ? Quat{}
                                                : written_append[append_parent][at].rotate;
-                    // 产物那一侧 IK 是关的（帧 0 的 IK-off 键把每条链关掉）：消费者拿到的是单位旋转。
                     source.ik_rotate = Quat{};
                     source.parent_has_append = eats_append(skeleton, append_parent);
                     source.parent_is_ik_link = dense[append_parent].ik_link;
@@ -1049,14 +959,13 @@ Operator make_bake_operator() {
                 }
                 keys[at].pos = key_space_translate(truth.translate, truth.base_translate, append_translate);
                 keys[at].rot = key_space_rotation(truth.rotate, append_rotate, truth.base_rotate);
-                // 曲线先置默认块，收尾那一段再按**定稿后的键值**逐骨派生（顺序不许反）。
                 for (int channel = 0; channel < 4; channel++) keys[at].curve[channel] = io::VmdBezier{};
                 if (!written_append[i].empty()) {
                     written_append[i][at].translate = append_translate;
                     written_append[i][at].rotate = append_rotate;
                 }
             }
-            written[i] = 1;   // 这根骨的键全部定稿：后面的骨现在可以读它
+            written[i] = 1;
         }
         std::snprintf(buffer, sizeof(buffer),
                       "bake: key layout: %zu of %zu bones need per-frame keys (physics driver %zu, physics child "
@@ -1095,8 +1004,6 @@ Operator make_bake_operator() {
                     file.bone_keys.push_back(out);
                 }
             }
-            // 形态键原样搬：形态是稀疏的，而骨骼形态会改变静止姿态（base TRS），
-            // 所以消费端必须能等价重放它们，否则「按纯 FK 播放得到同样结果」不成立。
             for (const MorphTrack& track : baked_model.motion.morph_tracks) {
                 for (const MorphKeyframe& key : track.keyframes) {
                     io::VmdMorphKey out;
@@ -1106,7 +1013,6 @@ Operator make_bake_operator() {
                     file.morph_keys.push_back(out);
                 }
             }
-            // 帧 0 的 IK 关闭键：消费者不再自己解 IK。相机/光照键不写：烘的是模型的动作。
             if (!ik_bone_names.empty()) {
                 io::VmdIkKey ik;
                 ik.frame = 0;
@@ -1122,14 +1028,8 @@ Operator make_bake_operator() {
             return file;
         };
 
-        //   收尾那一段（派生逐帧稠密骨的插值曲线 → 编码 → 写暂存 → 改名）**有名字**：那个数字与进度条
-        //   量的都是**帧**，而这一段一帧都不报 —— 所以它报的是**阶段名 + 第几步**（"finalize" 1/1：这一
-        //   阶段只有这一步，它知道自己在哪一步），不是帧的百分比。这一段的花销与帧数不成比例（一次编码
-        //   + 一次写盘，83 MB 的产物也不例外），硬摊到帧上就是编一个假百分比。
         report_operator_stage("finalize", 1, 1);
         for (std::size_t b = 0; b < bone_count; b++) {
-            // 只对**逐帧稠密**的骨派生（稀疏骨搬的是源动作自己的曲线，上面那一支已经写好了），而且必须
-            // 落在**唯一那一次编码之前**、在键值定稿之后：它读的是相邻键之间的差。
             if (dense[b].any()) derive_dense_curves(baked[b]);
         }
         std::vector<std::uint8_t> final_bytes;
@@ -1145,14 +1045,10 @@ Operator make_bake_operator() {
             }
         }
 
-        // 摘要算在**改名之前**、算在**手里这批字节**上：算子已经不重新打开自己的产物了，
-        // 所以"另一个进程恰好占着它"能影响的只剩下面这一次改名。
         const std::string vmd_sha = sha256_of_bytes(final_bytes);
         const long long vmd_bytes = static_cast<long long>(final_bytes.size());
         std::string hash_error;
 
-        // 正式路径由**这一次**改名一次性建立：这批字节此前只存在于暂存名上（产物只有**一次**写），
-        // 所以读正式路径的人要么看不见文件，要么看见的就是上面这批 final_bytes。
         std::error_code install_error;
         std::filesystem::rename(std::filesystem::path(io::utf8_to_wide(vmd_staging_path)),
                                 std::filesystem::path(io::utf8_to_wide(vmd_path)), install_error);
@@ -1160,9 +1056,6 @@ Operator make_bake_operator() {
             return fail_bake("cannot install the baked VMD as '" + vmd_path + "': renaming '" + vmd_staging_path +
                              "' failed: " + system_error_text(install_error));
         }
-        //   判据那条自报出口（见 operators/export_report.h）：**做这次 rename 的这一处**报出
-        //   提交那一刻 —— 哪条路径、多少字节、摘要是什么、这一趟报了几条进度事件。缺省不存在（不设那个
-        //   变量时这一句是一个空判断，产品逐字不变）。
         report_export_commit(vmd_path, vmd_bytes, vmd_sha, export_report_events());
 
         std::size_t baked_bone_keys = 0;
@@ -1177,8 +1070,6 @@ Operator make_bake_operator() {
                       ik_bone_names.size());
         info(buffer);
 
-        // 报出**自己刚写的**那一份（摘要与字节数取自内存里的 final_bytes），前端拿它对账盘上那份：
-        // 只凭"输出目录里现成的那个文件"会在并发或残留时安装到别人的中间态。
         OperatorOutput baked_output;
         baked_output.role = "baked_vmd";
         baked_output.path = vmd_path;
@@ -1251,8 +1142,6 @@ Operator make_bake_operator() {
         manifest.physics.has_start_frame = true;
         manifest.physics.start_frame = start;
 
-        // 摘要只有一处实现（report/manifest.cpp 的 profile_source_sha256）：会话交过来的那个数与这里
-        // 记下的那个数必须是同一条规则算出来的。
         std::string profile_sha = profile_source_sha256(profile, &hash_error);
         if (profile_sha.empty()) {
             return fail_bake("cannot hash the physics profile '" +
@@ -1266,8 +1155,6 @@ Operator make_bake_operator() {
         }
         manifest.physics.profile_sha256 = profile_sha;
 
-        // **完整有效输入集**：值 + 来源。Profile 的摘要是**来源**的摘要、不是数值的摘要，
-        // 所以"这一次模拟的有效值是什么、它从哪来"只能在这里记全（覆写不改变 profile 名）。
         manifest.physics_inputs.recorded = true;
         manifest.physics_inputs.profile_name = profile.name;
         manifest.physics_inputs.profile_version = profile_version;
@@ -1280,8 +1167,6 @@ Operator make_bake_operator() {
         manifest.physics_inputs.gravity[0] = static_cast<double>(profile.gravity.x);
         manifest.physics_inputs.gravity[1] = static_cast<double>(profile.gravity.y);
         manifest.physics_inputs.gravity[2] = static_cast<double>(profile.gravity.z);
-        // gravity_source = override ⇒ 有效重力是调用方交过来的（窗口会话交的是**工程文件里那一格**）；
-        // = profile ⇒ 就是 profile 自己那一份。值本身记在上面三行。
         manifest.physics_inputs.gravity_source = gravity_source;
         manifest.physics_inputs.start_frame = start;
         manifest.physics_inputs.start_frame_source = "invocation";
@@ -1289,8 +1174,6 @@ Operator make_bake_operator() {
         manifest.physics_inputs.preroll_hold_steps = profile.preroll.hold_steps;
         manifest.physics_inputs.preroll_source = preroll_source;
 
-        // 收敛残差与起始姿态可行性的两个快照：都从**步进器**来（世界里的真值），
-        // 只报不判，也绝不自动延长预滚。
         manifest.settling.recorded = physics_on;
         manifest.settling.blend_steps = ground_truth.settling.blend_steps;
         manifest.settling.hold_steps = ground_truth.settling.hold_steps;
@@ -1312,14 +1195,9 @@ Operator make_bake_operator() {
             if (!make_entry("motion", motion_path, &entry, &error)) return fail_bake("manifest: " + error);
             manifest.inputs.push_back(entry);
         }
-        // 产物那一格用手里的摘要：它刚被写出去，再打开一次只是为了重算一个已经有的数，
-        // 而重开的那一下正是"别人恰好占着它"的窗口。
         entry.role = "baked_motion";
         entry.sha256 = vmd_sha;
         entry.bytes = vmd_bytes;
-        // 产物的 path 改写为**相对于 manifest 所在目录**的形式（就是文件名）：这样「同一输入 + 同一二进制，
-        // 跑到两个不同目录」得到的 manifest 才可能逐位相同（tools/check_determinism.py 正是这么比的），
-        // 绝对路径只用于哈希与统计字节数，写出去的永远是相对形式。
         entry.path = vmd_name;
         manifest.outputs.push_back(entry);
 
@@ -1337,8 +1215,6 @@ Operator make_bake_operator() {
         bake_op.params["start"] = std::to_string(start);
         bake_op.params["end"] = std::to_string(end);
         bake_op.params["physics"] = physics_on ? "on" : "off";
-        // 注意：**不**记录 --output-dir —— 它是目的地，不是输入；记进 params 会让「跑到两个不同目录」
-        // 的 manifest 文本不同，直接把确定性验收项做废（见上面 outputs 的相对路径说明）。
         manifest.operators.push_back(bake_op);
 
         const std::string manifest_path = join_path(output_dir, kManifestFileName);
@@ -1359,4 +1235,4 @@ Operator make_bake_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

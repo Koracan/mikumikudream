@@ -23,7 +23,7 @@ import portable_common as common   # noqa: E402
 import portable_support as support  # noqa: E402
 import python_embed            # noqa: E402
 import verify_qt               # noqa: E402
-from run_all import block      # noqa: E402 —— 块声明的唯一入口（声明住在模块源码里）
+from run_all import block      # noqa: E402
 
 FIXTURE_MODEL = "single-body-drop.pmx"
 FIXTURE_MOTION = "single-body-drop.vmd"
@@ -310,13 +310,6 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         return None
 
     def test_the_unpacked_command_line_program_really_is_a_host(self):
-        """票 07：解压出来的那个**命令行**程序在净化环境里真的能当宿主。
-
-        整条路（起会话 -> 经控制端口读一次会话、含装载一个包外带进来的测试样机 -> 把它收掉）
-        判在 tools/check_portable.py 的 check_the_windowless_host_in_a_purified_env() 里，
-        与上面那条窗口路径同一个净化环境、同一份"cwd 与输入都在包外"的纪律，判的是会话读数与
-        端口状态（不看像素、不截图）。它同时是**打包门槛**：这一条不成立，pack_portable 不会打 zip。
-        """
         rc, lines = check_portable.check_the_windowless_host_in_a_purified_env(
             self.pkg, work_root=os.path.join(self.clean, "host-path"))
         self.assertEqual(rc, 0, "\n".join(lines))
@@ -377,7 +370,6 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
                          "the window path criterion read something out of the repository:\n%s" % blob)
         self.assertTrue(os.path.isfile(os.path.join(work, "out", "window-path.project.json")),
                         "the save-project entry did not write the file into the working directory outside the package")
-        # 逐语言：包里每一种语言都要有一份 README，且那一节与**用这一种语言**读回来的菜单逐字相同。
         rc, more = check_portable.check_readmes(self.pkg)
         self.assertEqual(rc, 0, "\n".join(more))
 
@@ -490,7 +482,7 @@ class TheCounterProofSetTest(unittest.TestCase):
         self.assert_red_then_green(rename, python_embed.dll_name())
 
     def test_proof_4_swapping_the_runtime_series(self):
-        # 判据是**系列**：同一系列里的另一个 patch 必须放行（patch 是事实，不是判据）。
+        # 判据是系列：同一系列里的另一个 patch 必须放行（patch 是事实，不是判据）
         rc, lines = python_embed.check_package_runtime(self.stage, expect=python_embed.SERIES + ".5")
         self.assertEqual(rc, 0, "another patch of the same series must be let through:\n" + "\n".join(lines))
         wrong_series = "3.13" if python_embed.SERIES != "3.13" else "3.12"
@@ -551,16 +543,6 @@ class TheCounterProofSetTest(unittest.TestCase):
         self.assertEqual(rc, 0, "the untouched package tree has to turn green:\n%s" % "\n".join(lines))
 
     def test_proof_9_blocking_the_data_root_turns_the_windowless_host_criterion_red(self):
-        """票 07 的反证：把包副本的 `config` 那一格堵住（一个同名文件）⇒ 宿主写不了它那份端口文件、起不来。
-
-        `config` 是运行期目录，**不进**文件集合那一张表（见 check_portable.check_tree_matches_manifest
-        的 RUNTIME_DIRS），所以这处坏法只有那条"这个 exe 真的能当宿主"的判据看得见 —— 那正是它要顶着的
-        东西。反证三问：① 它真的动到被测那个数（宿主起不来）；② 只动这一样（别的判据一个都不碰）；
-        ③ 不写那一段判定，这条反证撞不红。
-
-        注意"把 config/ 目录整个**去掉**"**不是**这条反证：产品自己会建它（实测照旧绿），所以这里
-        堵的是"这一格写不进去"，不是"它不在"。
-        """
         tmp, copy = copy_stage(self.stage)
         try:
             with open(os.path.join(copy, "config"), "w", encoding="utf-8", newline="\n") as handle:
@@ -582,12 +564,6 @@ class TheCounterProofSetTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_proof_12_a_reading_the_script_arm_cannot_be_green_on(self):
-        """票 13 的反证⑫：那条"随包那个命令行程序真的跑得动一条脚本"的读数，喂坏一份 ⇒ 必须点名。
-
-        同一个判定函数（check_portable.packaged_script_problems 就是正控读的那一个）喂三份坏读数：
-        ① 那条请求没跑（rc=2）；② 脚本自己印的游标不是它擦洗到的那一帧；③ 脚本跑**之前**端口读到
-        的那一格就已经站在那一帧上（"游标真的动了"这条读数空转）。控制组：正控那一份读数必须绿。
-        """
         model = {"bones": 3}
         motion = {"end_frame": 40}
         now = {"exit_code": 0, "refused": False, "log": ["[OK] set_frame: ..."],
@@ -629,18 +605,6 @@ class TheCounterProofSetTest(unittest.TestCase):
 
 
 def block_partition():
-    """本模块的 37 条用例划成九块：读那棵包 / 许可与打包拒绝 / 字节可复现 / 净化环境验收 / 四条
-    各自复制一棵树的反证（各一块）/ 两包与运行时系列 / 跑那个包里的程序那几条。
-
-    这份声明只说**独立性**（哪些用例可以重叠），不说调度 —— 块数固定是九、不跟随 -j。
-    它跑在规划阶段，所以**纯且廉价**：没有进程、没有文件，只有方法对象引用（改名 / 删用例会在这里
-    当场炸）与每块一条理由。
-
-    九块为什么彼此独立：那一份包（zip 与 stage 目录）由整跑的前置阶段打一次、经环境交过来，每一块
-    只**读**它 —— 没有一块往那棵树里写一个字节；每块要写的东西全落在**它自己那条臂**的地方
-    （一个 tempfile.mkdtemp 一个，或者那一块自己那个解包根），所以块与块之间没有共享的可变状态，
-    也没有共享的产物路径；也没有一块在等同一个钟界。
-    """
     return (
         block("the-manifest-and-the-layout",
               "这 8 条只**读**交过来的那份 zip 与 stage：整棵树过一遍判定、顶层目录那一条、三处版本号、"

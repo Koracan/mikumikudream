@@ -8,7 +8,6 @@
 namespace mmdm {
 namespace {
 
-// internal_ik.cpp:152-177 同一套防御（畸变骨架不能把这条路径挂死）。
 std::vector<BoneIndex> sanitized_parents(const DeformSkeleton& skeleton) {
     const std::size_t count = skeleton.bones.size();
     std::vector<BoneIndex> parent(count, -1);
@@ -32,7 +31,7 @@ std::vector<BoneIndex> sanitized_parents(const DeformSkeleton& skeleton) {
     return parent;
 }
 
-}  // namespace
+}
 
 std::vector<IkBoneTransform> ik_world_pose_from_evaluation(const std::vector<BonePose>& bones) {
     std::vector<IkBoneTransform> pose(bones.size());
@@ -52,7 +51,6 @@ std::vector<IkBoneTransform> ik_rest_world_pose(const DeformSkeleton& skeleton) 
         pose[i].position = skeleton.bones[i].origin;
         pose[i].rotation = Quat{};
     }
-    // 世界旋转摆到世界位置；静置没有旋转，所以世界旋转全是单位四元数）。
     for (std::size_t i = 0; i < count; i++) {
         std::vector<std::size_t> chain;
         std::size_t walk = i;
@@ -70,7 +68,7 @@ std::vector<IkBoneTransform> ik_rest_world_pose(const DeformSkeleton& skeleton) 
                 const IkBoneTransform& parent_pose = pose[static_cast<std::size_t>(p)];
                 const Vec3 local = skeleton.bones[index].origin - skeleton.bones[static_cast<std::size_t>(p)].origin;
                 pose[index].position = parent_pose.position + quat_rotate(parent_pose.rotation, local);
-                pose[index].rotation = parent_pose.rotation;   // 静置没有旋转：世界旋转沿父链原样传下去
+                pose[index].rotation = parent_pose.rotation;
             } else {
                 pose[index].position = skeleton.bones[index].origin;
                 pose[index].rotation = Quat{};
@@ -130,4 +128,4 @@ float ik_rotation_angle(const Quat& a, const Quat& b) {
     return 4.0f * std::asin(std::fmin(1.0f, 0.5f * distance));
 }
 
-}  // namespace mmdm
+}

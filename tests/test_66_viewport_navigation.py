@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import os
 import re
 import struct
@@ -17,9 +16,9 @@ for _path in (HERE, TOOLS):
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 import hashing  # noqa: E402
-from test_59_window_wiring import account_line_of  # noqa: E402 —— 那一行账落在哪一列（唯一一张逐 op 表）
-import window_batch  # noqa: E402 —— 那批字节的两格（身份 / 内容摘要）只有一份解析实现
-import portable_common as common  # noqa: E402 —— 那一节散文的 key 与按语言取法（唯一一份）
+from test_59_window_wiring import account_line_of  # noqa: E402
+import window_batch  # noqa: E402
+import portable_common as common  # noqa: E402
 
 import tmp_root
 
@@ -115,10 +114,7 @@ def run_probe(*ops, **kwargs):
         env.pop(name, None)
     for name, value in extra.items():
         env[name] = value
-    # 界面语言在这里点名：这一族判据读的是像素与几何，
-    # 而窗口的布局会随文案长度不同而不同（中文一句、英文一句）。
-    # 判据不许跟着跑它那台机器的区域走，所以这一族统一在中文下量；
-    # 文案本身由 tests/test_82_i18n_catalog.py 那一族按语言分别判。
+    # 这一族判据读像素与几何，布局随文案长度变，所以统一在中文下量。
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
@@ -169,13 +165,7 @@ def physics(proc):
 
 
 def batch_digest(proc, index):
-    """那一条 op 的**内容摘要**（探针自己点名算出来的那 64 位），按 op 序号取。
-
-
-    为什么不是 [STEP] 行的 upload=（或同一行上的 viewport=）：那几格是这一批字节的**身份**
-    （帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数）—— 两个只增的序号在里面，每个会话还不一样，
-    拿它判"字节是不是同一批"会恒真或恒假。读不到那一格就是一个失败：缺格不许读成"通过"。
-    """
+    """这一批字节的内容摘要：身份那几格含只增不减的序号，判不了字节变没变"""
     row = window_batch.parse_batches(text_of(proc)).get(index) or {}
     value = row.get("conclusion_batch_sha256") or "-"
     if value == "-":
@@ -226,7 +216,6 @@ def png_ihdr(path):
 
 
 def sha256_of(path):
-    #   盘上那些字节的 sha256（唯一一份实现在 tools/hashing.py；只算字节，不做行尾归一化）。
     return hashing.sha256_file(path)
 
 
@@ -262,8 +251,6 @@ class ProbeCase(unittest.TestCase):
         self.assertIsNotNone(step, "the probe printed no [STEP] line for op %d:\n%s" % (index, blob))
         nav = navs(proc).get(index)
         self.assertIsNotNone(nav, "op %d has no [NAV] line (the ticket 10 evidence):\n%s" % (index, blob))
-        #   这一条 op 的那一行账落在哪一列（**计数差**，不读行文本）：会话账那一列说的是会话真的发生过
-        #   什么，窗口自己的事进前端记录；期望值来自 test_59 那张逐 op 的表，不来自实现。
         expected = account_line_of(step["op"], step["ok"] == "1") if account_delta is None else account_delta
         self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
                          "op '%s' wrote %s session-account line(s) and %s front-end-record line(s) (expected"
@@ -391,9 +378,7 @@ class GestureTest(ProbeCase):
         seeded = navs(self.proc)[1]
         self.assertAlmostEqual((float(nav["yaw"]) - float(seeded["yaw"]))
                                - 40 * ORBIT_RADIANS_PER_PIXEL, 0.0, delta=1e-4, msg=nav["raw"])
-        # 上下与左右**同号**（同一套手感）：dy 是控件局部像素（y 向下），往下拖（dy > 0）= 看到顶面
-        # ⇒ pitch 变大；这里 dy = -20（往上拖）⇒ pitch 走 -20 * 0.01 —— 一横一竖反号就是
-        # "上下拖动的效果是反的"。
+        # dy 是控件局部像素（y 向下）：往下拖 dy>0 ⇒ pitch 变大，往上拖 dy<0 ⇒ pitch 变小
         self.assertAlmostEqual((float(nav["pitch"]) - float(seeded["pitch"]))
                                - (-20) * ORBIT_RADIANS_PER_PIXEL, 0.0, delta=1e-4,
                                msg="the vertical direction of orbit has the same sign as dy (dragging down = pitch grows):\n%s\n%s"
@@ -732,7 +717,6 @@ class FailurePathTest(ProbeCase):
                          "a refused move nevertheless changed the camera: %s" % nav["raw"])
 
     def test_the_refusal_names_the_new_ops_and_the_help_does_not(self):
-        #   同上：op 语法在解析期的点名拒绝里（内部入口），不在面向用户的帮助里。
         refused = run_gui("window_probe", "--op", "no-such-op:text")
         blob = text_of(refused)
         self.assertEqual(refused.returncode, 2, blob)
@@ -757,16 +741,6 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         found = action_names(proc)
-        #   20 = 19 + 1（来历与 test_61 / test_62 / test_63 同一份口径；每一截都逐个 commit 量过，
-        #   本文件自己那条链是）：
-        #     * 19：16（本模块建起来时就是它，gui-wiring 10 的 51b73c2e —— 物理预览那一行更早就已经在
-        #       里面了：test_61 / test_62 是在 gui-wiring 09 的 48b721b7 上把它从 14 改到 15 的）-> 18
-        #       （预览那两格，real-time-preview 04 的 cff1a9be）-> 19（重置物理，real-time-preview 05 的
-        #       64cb775a）；
-        #     * +1：菜单改接线那一票把“导入 PMX · VMD”拆成两项（open_model / open_motion，
-        #       session-command-layer-removal 06 的 cbc15fd0）—— 本模块由同一 feature 的票 08（66cabea9）
-        #       跟着它补齐，test_61 / test_62 / test_63 在 green/full-tier 上补齐。
-        #   （这一句原来把 +1 说成物理预览那一行：不是 —— 那一行早在 19 里，见上面那几个 commit。）
         self.assertEqual(len(found), 20, sorted(found))
         line = found.get("mmdm_action_view_align_camera")
         self.assertIsNotNone(line, sorted(found))
@@ -782,12 +756,6 @@ class ContractTest(ProbeCase):
         self.assertEqual(nav["assembly"], navs(proc)[1]["assembly"], nav["raw"])
 
     def test_the_walkthrough_notes_name_the_navigation(self):
-        """这个动作在「怎么用」那一节里有它自己那一句话（票 02 起那一族文案住在目录里）。
-
-        原来这一条读的是 tools/portable_common.py 的 WALKTHROUGH_NOTES（键是稳定名）；票 02 把那些
-        句子按语言搬进 i18n/catalog.tsv，键仍从**稳定名**长出来。判的还是同一件事：少一句 ⇒ 打包红
-        （pack_portable 的 walkthrough_notes_problems），而这里点的是这个动作那一句在不在。
-        """
         key = common.walkthrough_note_key("mmdm_action_view_align_camera")
         for language in common.package_languages():
             with self.subTest(language=language):
@@ -798,18 +766,12 @@ class ContractTest(ProbeCase):
 
 
 class RealWindowTest(ProbeCase):
-    #: 这一串 op 的下标（0 起）：0 = open-model、1 = open-motion、2 = 声明导出预览、3..7 = 五个鼠标动作。
     OPEN_MOTION, DECLARE, PRESS, MOVE, RELEASE, WHEEL, LEFT_PRESS = 1, 2, 3, 4, 5, 6, 7
     @classmethod
     def setUpClass(cls):
         cls.out = tmp_path("navigation-frame.png")
         _rm(cls.out)
-        #   这一族要读的是**导出那一份**，显式说出来、不靠缺省值（real-time-preview 票 07 的规矩）：
-        #   这是一台**真窗口**，它缺省跑实时预览 —— 那一份的世界按节拍自己交给窗口，于是"op 说该上传的
-        #   那一批"与"窗口此刻真的攥着的那一批"可以在一拍之间错开（下面那条一致性判据要的是同一批字节）：
-        #   实测这一串 op 在实时预览下稳定红（窗口 0caae47b… vs 判词 ec1b0af6…），而在这一条点名要
-        #   set_preview（控制台那条 console: 路，走的是算子面）之后两次都绿。声明**排在装载之后** ——
-        #   每一次装载都会把那一格翻回缺省。
+        # 实时预览下世界每拍交给窗口，这一串 op 会稳定红；声明要排在装载之后（每次装载把那格翻回缺省）
         cls.ops = FIXTURE + ['console:import mmdm;mmdm.invoke_operator("set_preview", name="export")["data"]',
                              "view-mouse:press:middle:320,260", "view-mouse:move:430,290",
                              "view-mouse:release:middle", "view-mouse:wheel:3:400,330",
@@ -826,8 +788,6 @@ class RealWindowTest(ProbeCase):
 
     def test_the_real_mouse_events_really_reach_the_widget(self):
         self.assertIn("ledger=real", self.blob, self.blob)
-        #   op 号是**下标**（0 起、含装载与那一条声明）：0 = open-model、1 = open-motion、
-        #   2 = 声明导出预览、3..7 = 五个鼠标动作。按名字取，别拿手数出来的数当常量。
         press = self.assert_view_navigation_invariant(
             self.proc, self.PRESS, gesture="orbit", phase="press", button="middle", handled=1,
             delivery_failures="0", cameras_matched=True)[1]
@@ -843,8 +803,6 @@ class RealWindowTest(ProbeCase):
         self.assertNotEqual(press["assembly"], moved["assembly"], moved["raw"])
         self.assertNotEqual(moved["assembly"], wheeled["assembly"], wheeled["raw"])
         self.assertEqual(wheeled["assembly"], left["assembly"], left["raw"])
-        #   这一按把视口切到编辑器相机（source=editor-camera），而**会话自己那一份**没被动过：
-        #   所以拿它跟声明那一笔的 source（还停在会话那一份上）比。
         self.assertEqual(navs(self.proc)[self.PRESS]["session_source"], navs(self.proc)[self.DECLARE]["source"],
                          navs(self.proc)[self.PRESS]["raw"])
 

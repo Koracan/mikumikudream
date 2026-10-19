@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""菜单那一面：**人点得到同一条命令名**，而且它在导出预览下同样具名拒绝（一张声明表不能按时态
-变化）。
-
-拆自 tests/test_115_switching_and_resetting.py（1501 行）：共用的起跑口与臂在
-tests/switch_reset_support.py。
-
-这一面只有窗口探针那条路读得到：菜单那一项挂的是同一条命令名，点了真的做事，不在实时预览下
-同样具名拒绝。
-"""
-# WINDOW-MODULE: 本模块起窗口进程（一次窗口探针（菜单那一面）），所以它在 tests/window_ledger.py 的
-#   WINDOW_COLD_START_BUDGETS 里有一笔预算；那个数由 worker 真的数出来（数在 subprocess.Popen
-#   那条缝上），不是按耗时估的。
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
 import re
@@ -28,7 +17,7 @@ for _extra in (HERE, TOOLS):
 
 import hashing  # noqa: E402
 from test_13_gui_shell import gui_environment   # noqa: E402
-from test_92_control_port import Port           # noqa: E402 —— 既有那个起窗口的 harness
+from test_92_control_port import Port           # noqa: E402
 
 import tmp_root                                 # noqa: E402
 
@@ -38,7 +27,6 @@ from switch_reset_support import (MODEL,
                                ROOT,
                                fold)
 
-# ------------------------------------------------------------------ 菜单那一面（GUI 动作表）
 
 PROBE_STEP = re.compile(
     r"^\[STEP\] window op (?P<index>\d+) (?P<op>\S+) ok=(?P<ok>[01]) status=(?P<status>\S+) "
@@ -52,7 +40,6 @@ PROBE_ACTION = re.compile(
     r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=\S+ menu=(?P<menu>\S+) "
     r"command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
 
-#: 菜单那一项（人点得到的那一条）与它挂的命令名。
 RESET_ACTION = "mmdm_action_view_reset_physics"
 RESET_COMMAND = "reset_physics"
 RESET_MENU = "mmdm_menu_view"
@@ -89,7 +76,6 @@ def probe_actions(proc):
 
 
 def menu_face_problems(label, action, ran, refused):
-    """菜单那一面：那一项挂的是同一条命令名；点了真的做事；不在实时预览下具名拒绝。空 = 一致。"""
     problems = []
     if action is None:
         problems.append("%s: the window has no %s menu item at all (the action table must carry it: people"
@@ -111,7 +97,6 @@ def menu_face_problems(label, action, ran, refused):
         if ran.get("action") != RESET_ACTION or ran.get("command") != RESET_COMMAND:
             problems.append("%s: the step after clicking the menu item reports action=%r command=%r, not %r/%r"
                             % (label, ran.get("action"), ran.get("command"), RESET_ACTION, RESET_COMMAND))
-        #   重置物理真的动了会话（在世界里重新播种）⇒ 那一行账在**会话账**里，而且恰好一行。
         account = int(ran.get("account_delta") or 0)
         record = int(ran.get("record_delta") or 0)
         if ran.get("status") != "ok" or account != 1 or account + record != 1:
@@ -139,7 +124,6 @@ def menu_face_problems(label, action, ran, refused):
 
 
 class TheMenuFaceTest(unittest.TestCase):
-    """菜单那一面：**人点得到同一条命令名**，而且它在导出预览下同样具名拒绝（一张声明表不能按时态变化）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -152,11 +136,8 @@ class TheMenuFaceTest(unittest.TestCase):
         cls.blob = (cls.proc.stdout or "") + (cls.proc.stderr or "")
         cls.actions = probe_actions(cls.proc)
         cls.steps = probe_steps(cls.proc)
-        #   op 0/1 = 装载，op 2 = 切到实时，op 3 = 点那一项（真的做事），op 4 = 切回导出，op 5 = 再点一次（具名拒绝）。
         cls.ran = cls.steps.get(3)
         cls.refused = cls.steps.get(5)
-        #   这一跑**故意**以一条具名拒绝收尾（导出预览下点那一项），所以探针自己的退出码是 1：这一条判据要的
-        #   读数就是那条拒绝本身（每一条 op 的 status 都在下面逐一比）。缺 op / 崩掉 ⇒ 步骤表里少东西 ⇒ 红。
         missing = [index for index in (0, 1, 2, 3, 4, 5) if index not in cls.steps]
         if missing:
             raise AssertionError("the probe run did not produce the op readings %s (rc=%d): %s"

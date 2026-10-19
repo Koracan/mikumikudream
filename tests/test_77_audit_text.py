@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""审计正文不许被静默截断（T77 拆出的一族）。
-
-形状那一半（固定长度的栈数组，容量与写入一起判）+ 真跑那一半：一次重活的最长审计正文
-不许被截短。反证在真实文件的文本上做（内存副本，不动工作树）。
-"""
 import json
 import math
 import os
@@ -31,28 +26,20 @@ from physics_invariants_support import (TMP,
                                         load_pairs,
                                         patch_pairs)
 
-# ------------------------------------------------------------------ 判据：审计正文不许被静默截断
 
-#: 审计正文（报告里的 warnings / extreme_values）在 src/physics 这两处组装：文字由 format_text 拼。
-#: 命中的形状 = 一个**栈上的定长数组** + 往它里面 snprintf/vsnprintf —— 超长的正文会被静默砍掉尾巴，
-#: 读的人不会知道自己少了半句。
 AUDIT_FILES = ("src/physics/bullet_physics_stepper_assembly.cpp", "src/physics/bullet_physics_stepper.cpp",
               "src/physics/physics_probe_operator.cpp")
 BUFFER_DECL = re.compile(r"\bchar\s+(\w+)\s*\[\s*(\d+)\s*\]")
 WRITE_TOKENS = ("snprintf(", "vsnprintf(")
-#: 命中判定看「这个栈数组所在那一行 ±N 行」：真实的写法是声明与写入各占一行。
 AUDIT_WINDOW = 2
 
-#: 「正文长到需要动态长度」的实证：clamp 这个合成场景里最长的一条正文今天有 **739** 字符
-#: （旧写法是 768 的栈缓冲，只剩 29 字符余量）。上限只要被压到 739 以下，这条判据立刻红 ——
-#: 这就是它要求的反证形状（票面：把上限压小必须红）。
+# clamp 场景里最长的一条审计正文今天 739 字符（旧写法是 768 的栈缓冲，只剩 29 字符余量）。
 LONG_AUDIT_MIN = 700
 LONG_AUDIT_SCENE = "clamp"
 LONG_AUDIT_FRAMES = 240
 
 
 def capped_audit_buffers(pairs):
-    """审计正文里还有没有「定长栈数组 + snprintf」这种会砍正文的写法。"""
     offenders = []
     for rel, text in pairs:
         _no_comments, code_only = lex_lines(text)
@@ -75,7 +62,6 @@ def capped_audit_buffers(pairs):
 
 
 def audit_texts(name):
-    """跑一次 clamp 合成场景，把产物 --output 里的审计正文读回来（warnings + extreme_values）。"""
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, name + ".json")
     if os.path.isfile(path):
@@ -93,14 +79,6 @@ def audit_texts(name):
 
 
 class AuditTextIsNotTruncatedTest(unittest.TestCase):
-    """审计正文的长短由内容决定，不由一个栈上的常量决定。
-
-    正控（行为）：clamp 场景里最长的那条正文必须整条出来 —— 它的长度今天远在一个 768 的栈缓冲之上
-    能看见的地方（739 字符），所以「上限压低」这件事会立刻被这一条抓住。
-
-    形状（代码）：那两个组装审计正文的文件里，没有「定长栈数组 + snprintf/vsnprintf」。
-    它的反证在内存副本上做（不动工作树）：把这种写法塞回真实文件的文本里，扫描器必须点名 文件:行。
-    """
 
     @classmethod
     def setUpClass(cls):

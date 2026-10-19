@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""出口里 `control_port` 那一块：控制端口自己的词汇表，形状与自洽在这里判。
-
-拆自 tests/test_84_api_json_exit.py（2009 行）：共用的起跑口与共用常量在
-tests/api_json_support.py。
-
-判的是形状：协议号 / 逐 op 表 / 请求与响应字段表 / 六张块表 / 三条限额与那两个只在实现里
-存在过的常量（同时在挂的连接上限与轮询间隔）—— 线那一侧的行为由 tests/test_92 判，名字的
-另一份期望值不在这里抄。反证：把那一块里的一格改坏 ⇒ 判据红并点名改坏的是哪一格。
-"""
 import ast
 import copy
 import json
@@ -32,7 +23,6 @@ import prose_forms   # noqa: E402
 import skill_doc     # noqa: E402
 import hashing       # noqa: E402
 
-# 判据自己那两条共用读法（帮助的入口清单与逐算子参数表）：从既有模块借，**不抄一份**。
 from test_27_invalid_params_exit_code import global_help_operators  # noqa: E402
 from test_27_invalid_params_exit_code import help_param_table  # noqa: E402
 from test_83_operator_declarations import run_unit  # noqa: E402
@@ -44,9 +34,6 @@ from api_json_support import (CONTROL_PORT_TABLES,
                           control_port_problems)
 
 class TheControlPortIsDeclaredOnceTest(unittest.TestCase):
-    """出口里 control_port 那一块：控制端口自己的词汇表（协议号 / 逐 op 表 / 请求与响应字段 /
-    六张块表 / 三条限额与那两个只在实现里存在过的常量 —— 同时在挂的连接上限与轮询间隔）。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -57,7 +44,6 @@ class TheControlPortIsDeclaredOnceTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_readings_are_not_empty(self):
-        """控制组：这一块不是一具空壳（文档与别处的判据都从它读，空壳会把它们全变成空转）。"""
         block = self.payload["control_port"]
         self.assertGreaterEqual(len(block["ops"]), 5,
                                 "only %d ops were reported: 'what can this port take' would still be a"
@@ -76,7 +62,6 @@ class TheControlPortIsDeclaredOnceTest(unittest.TestCase):
 
 
 class TheControlPortBlockCounterProofTest(unittest.TestCase):
-    """反证：把那一块里的一格改坏 ⇒ 上面那条判据红并点名改坏的是哪一格。"""
 
     @classmethod
     def setUpClass(cls):

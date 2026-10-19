@@ -240,11 +240,6 @@ class IngestCensusTest(unittest.TestCase):
                  ", ".join(sorted(names))))
 
     def test_the_ingested_provenance_carries_no_ingest_block(self):
-        # 采集现场（.dsh/ground/collect/<样本>/out）入库后就清掉了：这条原来先比「仓库那份 == 现场那份」，
-        # 而材料**就是**现场那份拷贝 —— 现场不存在了，那种比对在任何机器上都再也比不出东西（原来「不在本机就
-        # 打印一行返回」是最坏的那种绿）。留下仓库里那一半，它仍有牙：零改动入库的语义面就是
-        # 「provenance 里没有 ingest 块」。逐字节那一半由同模块
-        # test_the_ingested_bytes_are_pinned_and_the_shape_is_v2 的两处 sha256 判着（牙齿没松）。
         provenance = oc.load_json(os.path.join(DIR, "provenance.json"))
         self.assertNotIn("ingest", provenance, "the ingest changed nothing => there must be no ingest block")
         print("[t58] %s: the ingested provenance carries no ingest block (the zero-edit ingest)" % SAMPLE)

@@ -9,7 +9,7 @@ namespace mmdm {
 namespace json {
 namespace {
 
-constexpr int kMaxDepth = 64;   // manifest 只有几层；超过就是恶意/损坏输入，直接拒绝
+constexpr int kMaxDepth = 64;
 
 class Parser {
 public:
@@ -45,7 +45,7 @@ private:
 
     bool parse_object(Value* out, int depth, std::string* err) {
         out->kind = Value::Kind::Object;
-        ++pos_;  // '{'
+        ++pos_;
         skip_whitespace();
         if (pos_ < text_.size() && text_[pos_] == '}') {
             ++pos_;
@@ -79,7 +79,7 @@ private:
 
     bool parse_array(Value* out, int depth, std::string* err) {
         out->kind = Value::Kind::Array;
-        ++pos_;  // '['
+        ++pos_;
         skip_whitespace();
         if (pos_ < text_.size() && text_[pos_] == ']') {
             ++pos_;
@@ -105,7 +105,7 @@ private:
 
     bool parse_string(std::string* out, std::string* err) {
         out->clear();
-        ++pos_;  // '"'
+        ++pos_;
         while (true) {
             if (pos_ >= text_.size()) return fail(err, "unexpected end of input inside a string");
             const unsigned char c = static_cast<unsigned char>(text_[pos_]);
@@ -119,7 +119,7 @@ private:
                 ++pos_;
                 continue;
             }
-            ++pos_;  // '\\'
+            ++pos_;
             if (pos_ >= text_.size()) return fail(err, "unexpected end of input inside an escape");
             const char escape = text_[pos_++];
             switch (escape) {
@@ -134,7 +134,7 @@ private:
             case 'u': {
                 unsigned int code = 0;
                 if (!parse_hex4(&code, err)) return false;
-                if (code >= 0xD800 && code <= 0xDBFF) {   // 代理对
+                if (code >= 0xD800 && code <= 0xDBFF) {
                     if (pos_ + 1 >= text_.size() || text_[pos_] != '\\' || text_[pos_ + 1] != 'u')
                         return fail(err, "lone high surrogate in \\u escape");
                     pos_ += 2;
@@ -223,7 +223,6 @@ private:
             errno = 0;
             char* int_end = nullptr;
             const long long as_int = std::strtoll(token.c_str(), &int_end, 10);
-            // 只有精确落进 long long 的整数才允许走整数路径（bytes / frames / substeps 要精确比较）。
             if (errno != ERANGE && int_end != nullptr && *int_end == '\0') {
                 out->integral = true;
                 out->integer = as_int;
@@ -282,7 +281,7 @@ private:
     std::size_t pos_ = 0;
 };
 
-}  // namespace
+}
 
 const Value* Value::find(const std::string& key) const {
     if (kind != Kind::Object) return nullptr;
@@ -303,5 +302,5 @@ bool parse(const std::string& text, Value* out, std::string* err) {
     return parser.parse_document(out, err);
 }
 
-}  // namespace json
-}  // namespace mmdm
+}
+}

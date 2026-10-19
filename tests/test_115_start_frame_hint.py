@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""实时预览下改起始帧**照旧成功**，并给一句具名提示（它此刻不改变你看见的那一份）。
-
-拆自 tests/test_115_switching_and_resetting.py（1501 行）：共用的起跑口与臂在
-tests/switch_reset_support.py。
-
-三条臂各自点名：全程导出预览（「从会话一开始就在导出」那一份，也是切换那族的参照）、实时预览
-+ `--start N`（既是起始帧那条具名提示的一臂，也是「一个在那一帧被种下的实时世界」那份孪生
-参照）、导出预览 + `--start N`（提示的反向那一臂）。判的是那三个脚本入口自己写下来的读数。
-"""
-# WINDOW-MODULE: 本模块起窗口进程（三条脚本入口（全程导出 / 实时 + --start N / 导出 + --start N）），所以它在 tests/window_ledger.py 的
-#   WINDOW_COLD_START_BUDGETS 里有一笔预算；那个数由 worker 真的数出来（数在 subprocess.Popen
-#   那条缝上），不是按耗时估的。
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
 import re
@@ -28,7 +17,7 @@ for _extra in (HERE, TOOLS):
 
 import hashing  # noqa: E402
 from test_13_gui_shell import gui_environment   # noqa: E402
-from test_92_control_port import Port           # noqa: E402 —— 既有那个起窗口的 harness
+from test_92_control_port import Port           # noqa: E402
 
 import tmp_root                                 # noqa: E402
 
@@ -48,7 +37,6 @@ from switch_reset_support import (CURRENT_STATE,
                                the_real_time_world_seeded_at_start_arm)
 
 def start_frame_hint_problems(label, blob, cell, named_start):
-    """实时下改起始帧照旧成功，且给一句**具名**提示（它此刻不改变你看见的那一份）。空 = 一致。"""
     problems = []
     lines = [line for line in (blob or "").splitlines() if HINT in line]
     if cell == REAL_TIME:
@@ -78,11 +66,6 @@ def start_frame_hint_problems(label, blob, cell, named_start):
 
 
 class TheStartFrameInTheRealTimePreviewTest(unittest.TestCase):
-    """实时预览下改起始帧**照旧成功**，并给一句具名提示：它此刻不改变你看见的那一份。
-
-    三条臂：全程导出预览（"从会话一开始就在导出"那一份，也是判据 2 的参照）；实时预览 + --start N
-    （提示的那一臂）；导出预览 + --start N（反向那一臂：同一条声明，那条提示**不出现**）。
-    """
 
     @classmethod
     def setUpClass(cls):

@@ -25,9 +25,9 @@ const char* const kDefaultLanguage = "en";
 
 struct State {
     Language language = Language::English;
-    std::string request;    // 点名的那个：$MMDM_UI_LANG，没给就是系统区域名
-    std::string locale;     // QLocale::system().name()
-    std::string fallback;   // 为什么落到英文（认出中文/英文时为空）
+    std::string request;
+    std::string locale;
+    std::string fallback;
     bool request_known = false;
     std::map<std::pair<std::string, std::string>, std::string> table;
     std::vector<std::pair<int, std::function<void()>>> hooks;
@@ -89,8 +89,6 @@ std::string catalog_path() {
 
 void parse_catalog(State& state) {
     state.catalog = Catalog{};
-    // 报出去的是**相对写法**：这一句会进探针输出，而探针输出要在净化环境里被读、被对账，
-    // 所以不带构建机的绝对前缀。
     const std::string given = trimmed(qEnvironmentVariable(kCatalogEnv));
     state.catalog.candidate = given.empty() ? std::string(kCatalogSubdir) + "/" + kCatalogName : given;
     QFile file(QString::fromStdString(catalog_path()));
@@ -108,7 +106,7 @@ void parse_catalog(State& state) {
         QString line = lines.at(index);
         if (line.endsWith(QLatin1Char('\r'))) {
             line.chop(1);
-            ++bad;   // 行尾规则说这里是 LF：带着 CR 的行按坏行记（判据另有一条单独钉行尾）
+            ++bad;
         }
         if (line.isEmpty() || line.startsWith(QLatin1Char('#'))) continue;
         const QStringList fields = line.split(QLatin1Char('\t'));
@@ -121,7 +119,7 @@ void parse_catalog(State& state) {
         const std::string value = fields.at(2).toStdString();
         if (!good_key(key) || !good_language(code) || value.empty() ||
             !state.table.emplace(std::make_pair(key, code), value).second) {
-            ++bad;   // 坏字段 / 重复的 (key, 语言)：后者留第一条
+            ++bad;
         }
     }
     state.catalog.loaded = true;
@@ -130,7 +128,6 @@ void parse_catalog(State& state) {
     if (bad > 0) {
         state.catalog.problem = std::to_string(bad) + " unusable line(s) in " +
                                 state.catalog.candidate;
-        // 读到了但读坏了与读不到一样要看得见：坏掉的行对应的 key 会走回落，文案会变得不一样。
         state.notice = "[!] i18n catalog loaded with " + state.catalog.problem;
     }
 }
@@ -151,7 +148,7 @@ State& state() {
     return instance;
 }
 
-}  // namespace
+}
 
 Language language() { return state().language; }
 
@@ -173,8 +170,6 @@ QString tr(const std::string& key) {
 
 QString tr(const char* key) { return tr(std::string(key != nullptr ? key : "")); }
 
-// 动作那一族的 key 从稳定名长出来：app_actions() 的 name 是**唯一**那份来源，菜单项上印的、
-// 报告里"还没做"那一行、以及打包器读到的 therefore 是同一份查表（不许两边各写一份文案）。
 std::string action_key_suffix(const std::string& name) {
     const std::string prefix = "mmdm_action_";
     return name.rfind(prefix, 0) == 0 ? name.substr(prefix.size()) : name;
@@ -241,6 +236,6 @@ std::string system_locale() { return state().locale; }
 
 std::string language_fallback() { return state().fallback; }
 
-}  // namespace i18n
-}  // namespace gui
-}  // namespace mmdm
+}
+}
+}

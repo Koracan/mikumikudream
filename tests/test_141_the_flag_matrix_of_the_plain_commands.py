@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""不带窗口的那几个入口的旗标矩阵：越界组合具名拒绝、改结果的旗标真的改结果（bake / dump_bones / export_abc / physics_probe / eval_spect / selftest）。
-
-搬自下列窗口侧模块（搬的是位置：类、断言、期望值一个字没动）：
-  * tests/test_29_silent_flags.py: BakeDestinationConflict, BakeGravityWithPhysicsOff, BakeSubstepsWithPhysicsOff, DumpBonesSubstepsWithoutProfile, ExportAbcSubstepsKept, PhysicsProbeFlagScope, PhysicsSelftestProfile
-"""
 import os
 import sys
 import json
@@ -61,11 +56,6 @@ class BakeDestinationConflictTest(unittest.TestCase):
 
 
 class BakeGravityWithPhysicsOffTest(unittest.TestCase):
-    """T07：--gravity 与 --physics off 同时给 ⇒ 拒绝（重力改不了没有世界的那一跑的任何一帧）。
-
-    与 --substeps / --preroll 同一个形状：没有 stepper 时它只会进记账，改不了结果 —— 那种"给了却什么
-    都没发生"的 flag 一律点名拒绝，不许静默收下。
-    """
 
     def test_gravity_with_physics_off_is_refused(self):
         target = out_path("gravity-phys-off")
@@ -80,7 +70,6 @@ class BakeGravityWithPhysicsOffTest(unittest.TestCase):
         self.assertFalse(os.path.exists(target), "a run refused at the entry point must not leave a product directory behind")
 
     def test_a_non_finite_gravity_is_refused_before_any_physics(self):
-        """profile 是 JSON（写不出 nan/inf），命令行这一条通道能 —— 非有限的重力会一路变成 NaN 姿态。"""
         target = out_path("gravity-nan")
         shutil.rmtree(target, ignore_errors=True)
         proc = run_mmdm("bake", "--model", DROP, "--output-dir", target, "--profile", PROFILE,

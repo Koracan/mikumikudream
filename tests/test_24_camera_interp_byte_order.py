@@ -74,7 +74,7 @@ def hexx(data):
     return " ".join("%02x" % b for b in data)
 
 
-# 相机插值的打包规则（同 mmd_tools 的 exporter.__exportCameraAnimation：(x1,y1),(x2,y2) -> x1,x2,y1,y2）
+# 相机插值的打包规则：mmd_tools exporter 的 (x1,y1),(x2,y2) 打成 x1,x2,y1,y2
 def mmd_tools_pack(curves):
     out = bytearray()
     for (x1, y1, x2, y2) in curves:

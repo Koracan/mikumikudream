@@ -44,22 +44,11 @@ def saba_oracle_paths():
     if not os.path.isfile(compare):
         raise AssertionError("the comparator is not there: %s (fetch it: %s)" % (compare, vendor_refs.fetch_hint("saba-harness")))
     return dump, compare
-#: 需要 CPython 的地方**只认**这一个变量（mise.toml 的 [env] 声明它；没显式给时取 mise 解析出来的那份工具 python）。
 PYTHON_ROOT_ENV = "MMDM_PYTHON_ROOT"
-#: 显式给的**解释器**（env 级别的，与 tools/saba_harness/selftest.py 的 --python 同级）。它优先，但
-#: mise.toml 里**没有**声明它 ⇒ 它不是默认来源，只是显式覆盖那条口。
 PYTHON_EXE_ENV = "MMDM_PYTHON"
 
 
 def saba_python():
-    """saba 的比较器要一份 CPython（vendor 侧那个 compare_bone_dumps.py）。
-
-    拿不到就**点名报错**，不猜第二份解释器：写死的回落每次都会被走到，于是这条链跑的解释器
-    与仓库其余部分（pin 系列那一份）根本不是同一份，而没有任何一条用例会红。
-
-    在**调用时**解析而不是 import 时：缺这个变量时模块照样收集、`--list` 照样能列，红的是**用例**
-    （用例级的判词见 SabaPythonResolutionTest）。
-    """
     explicit = os.environ.get(PYTHON_EXE_ENV)
     if explicit:
         return explicit
@@ -386,7 +375,7 @@ PMX_FLAG_APPEND_ROTATE = 0x0100
 PMX_FLAG_APPEND_MOVE = 0x0200
 PMX_FLAG_AFTER_PHYSICS = 0x1000
 
-# 64 字节插值块的规范布局（VMD 格式；同 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block）
+# 64 字节插值块：VMD 规范的默认曲线 (20,20,107,107) 即线性，4 轴各一组
 DEFAULT_CURVES = ((20, 20, 107, 107),) * 4
 
 
@@ -1247,7 +1236,6 @@ class DualReadBlockTest(unittest.TestCase):
 
 @contextlib.contextmanager
 def env_temporarily(**values):
-    """临时改这几个环境变量（值给 None = 删掉），出来时**原样**还原（run_all 的环境边界判据盯着这个）。"""
     saved = {name: os.environ.get(name) for name in values}
     try:
         for name, value in values.items():
@@ -1265,10 +1253,6 @@ def env_temporarily(**values):
 
 
 class SabaPythonResolutionTest(unittest.TestCase):
-    """「需要 CPython 的地方只认 $MMDM_PYTHON_ROOT，拿不到就点名报错」这一条，红在**用例**上。
-
-    import 期不许炸：模块还得能被收集、--list 还得能列（那两样都可能跑在没有 mise 环境的进程里）。
-    """
 
     def test_the_comparator_runs_the_interpreter_under_the_declared_prefix(self):
         exe = saba_python()

@@ -1,4 +1,3 @@
-// 这一份是**唯一**的派生：算子 `ik_graph_from_model` 调它，判据与将来的 GUI 会话调它；不许在别处
 #include "eval/ik_derive.h"
 
 #include <string>
@@ -47,7 +46,8 @@ bool ik_derive_constraints(const DeformSkeleton& skeleton, std::vector<IkConstra
         constraint.goal_position = Vec3{};
         constraint.iteration_count = ik.iteration_count;
 
-        // 链序反转 PMX 的关节表是末端在前（见 ik_derive.h），IkConstraint::links 要求根在前。
+                // PMX 关节表末端在前（编辑器产物），links 要求根在前：派生时必须反转。
+
         constraint.links.reserve(ik.joint_limits.size());
         for (std::size_t k = ik.joint_limits.size(); k-- > 0;) {
             const IkJointLimit& joint = ik.joint_limits[k];
@@ -90,4 +90,4 @@ bool ik_derive_constraints(const DeformSkeleton& skeleton, std::vector<IkConstra
     return true;
 }
 
-}  // namespace mmdm
+}

@@ -28,24 +28,18 @@ MISE = "mise"
 TMP = tmp_root.tmp_dir("portable")
 STAGE_ROOT = os.path.join(TMP, "stage")
 DIST = os.path.join(TMP, "dist")
-CLEAN_ROOT = tmp_root.outside_tmp_dir("mmdm-portable-accept")  # 每次整跑唯一的落点（两条树同时跑档位不再互删现场），见 tmp_root.outside_tmp_dir
-#: 便携 exe 目录与打包脚本认同一个覆盖变量（理由行里已经在说"$…可以覆盖"，这里要真的认它）。
-#:   判据拿它去和 exe 自己报出来的数据根**逐字**比（那个根是绝对的），所以这里交给调用方的
-#:   必须是绝对路径：mise.toml 里那个默认值是相对的（build/portable-build），相对值按仓库根解析。
+CLEAN_ROOT = tmp_root.outside_tmp_dir("mmdm-portable-accept")
 PORTABLE_EXE_DIR = os.path.abspath(os.path.join(
     ROOT, os.environ.get(pack_portable.EXE_DIR_ENV) or os.path.join("build", "portable-build")))
 
 PACK_TIMEOUT = 1800
 BUILD_TIMEOUT = 3600
 
-#: 整跑的前置阶段打完包后，用这两个变量把产物交给各模块（模块只读它，不再各打一份）。
 PACKAGE_ZIP_ENV = "MMDM_TEST_PACKAGE_ZIP"
 PACKAGE_STAGE_ENV = "MMDM_TEST_PACKAGE_STAGE"
 
 
 def _skip(reason):
-    # skipTest() 只有绑在实例上才存在：从 setUpClass 那类“类上的调用点”调它拿到的是函数本身，
-    # 于是 TypeError 而不是跳过。抛 SkipTest 两头都对。
     raise unittest.SkipTest(reason)
 
 
@@ -66,7 +60,6 @@ def portable_build_reason(missing):
 
 
 def package_prerequisites():
-    """共享前置阶段能不能打这个包：(ok, 不能的理由)。**缺件不是失败** —— 由模块自己 skip 并说清缺什么。"""
     ok, missing = portable_build_available()
     if not ok:
         return False, portable_build_reason(missing)
@@ -115,7 +108,6 @@ def require_portable_build(_testcase=None):
 
 
 def build_portable():
-    """走 mise 那条便携构建任务（tools/pack_portable.py 之前必须先有便携构建的产物）。"""
     argv = [MISE, "run", "portable-build"]
     env = dict(os.environ)
     env["MISE_TRUSTED_CONFIG_PATHS"] = ROOT
@@ -128,7 +120,6 @@ def build_portable():
 
 
 def package_paths(exe_dir=None, stage_root=None, dist=None):
-    """默认那份包的 (zip, 解包目录)：前置阶段与消费者说的必须是同一份。"""
     version = common.project_version() or "0.0.0"
     name = pack_portable.package_name(version)
     return (os.path.join(dist or DIST, name + ".zip"),
@@ -143,7 +134,6 @@ def pack_argv(exe_dir=None, stage_root=None, dist=None, extra=()):
 
 
 def package_handoff():
-    """整跑的前置阶段有没有把包交过来：(zip, stage) 或 None。"""
     zip_path = os.environ.get(PACKAGE_ZIP_ENV)
     stage = os.environ.get(PACKAGE_STAGE_ENV)
     if not zip_path or not stage:

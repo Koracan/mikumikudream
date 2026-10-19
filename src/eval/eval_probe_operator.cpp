@@ -1,5 +1,3 @@
-//     一行一个 (frame, instance)；用例据此断言「都经过实例变换」与「改一个实例不影响另一个（逐位）」。
-//   --shift-compare K>0  故意拿第一遍的第 i 帧与第二遍的第 i+K 帧比 → 比较器必须报出差异（检查会 FAIL）；
 #include "eval/skeleton_evaluator.h"
 
 #include "core/instance_transform.h"
@@ -45,9 +43,6 @@ double vec_distance(const Vec3& a, const Vec3& b) {
 
 Vec3 translation_of(const Mat4& m) { return Vec3{m.m[3], m.m[7], m.m[11]}; }
 
-// 两份旋转（世界矩阵的左上 3x3）的逐元素最大差。**不比四元数夹角**：求值那一侧的世界旋转是
-// mat4_from_trs(位置, normalize(通道四元数)) 出来的矩阵，把它再抽回四元数会多一趟来回转换
-// （实测那样能到 0.039 度），于是判据的分辨力被那趟转换吃掉。矩阵对矩阵只差归一化那一步。
 double rotation_matrix_distance(const Mat4& a, const Mat4& b) {
     double worst = 0.0;
     for (int row = 0; row < 3; row++) {
@@ -59,7 +54,6 @@ double rotation_matrix_distance(const Mat4& a, const Mat4& b) {
     return worst;
 }
 
-// 那条路径删掉之后，这里留一条**会失败**的检查（--corrupt_rest 反证）：骨、刚体、关节三样都要逐位不变。
 struct RestOrigins {
     std::vector<Vec3> bones, bodies, joints;
 };
@@ -81,7 +75,7 @@ struct RestDiff {
 void diff_origin_list(const std::vector<Vec3>& current, const std::vector<Vec3>& reference, int& changed,
                       double& worst) {
     if (current.size() != reference.size()) {
-        ++changed;                    // 数量都变了：必然不是「逐位相同」
+        ++changed;
         worst = max_of(worst, 1.0);
         return;
     }
@@ -109,7 +103,6 @@ void accumulate_rest_diff(RestDiff& into, const RestDiff& from) {
     into.joints_worst = max_of(into.joints_worst, from.joints_worst);
 }
 
-// 直接读绝对 origin，在 float32 里**不**等于（每次减法与加法各舍入一次）—— 它是仓库里第三条
 std::vector<Vec3> rest_world_positions(const DeformSkeleton& skeleton) {
     std::vector<Vec3> origins;
     origins.reserve(skeleton.bones.size());
@@ -120,8 +113,6 @@ std::vector<Vec3> rest_world_positions(const DeformSkeleton& skeleton) {
     return out;
 }
 
-// 建场景时抓的 bind 快照。于是这条自检剩下的唯一差别只可能是**数据**被改写（这正是它要钉的东西）。
-// max|delta| / worst_vertex=1）——成因的逐位证据（哪根骨、哪个分量、几次舍入）写在 skinning.h。
 std::vector<Mat4> rest_world_matrices(const DeformSkeleton& skeleton) {
     std::vector<Vec3> origins;
     origins.reserve(skeleton.bones.size());
@@ -139,11 +130,11 @@ bool parse_int(const std::string& text, long long& out) {
 }
 
 struct FrameSample {
-    std::vector<std::vector<Mat4>> worlds;     // [实例][骨] 逐骨场景世界矩阵（含实例变换）
-    std::vector<PhysicsBodySample> bodies;     // 物理世界里的刚体
-    std::vector<PhysicsBonePose> physics_bones;  // 物理报告的逐骨姿态
-    FrameIndex pose_frame = -1;                // 本帧结束时姿态通道属于哪一帧（实例 0）
-    std::vector<Vec3> pose_positions;          // 本帧结束时姿态通道里的位置（逐骨，实例 0；通道是模型空间）
+    std::vector<std::vector<Mat4>> worlds;
+    std::vector<PhysicsBodySample> bodies;
+    std::vector<PhysicsBonePose> physics_bones;
+    FrameIndex pose_frame = -1;
+    std::vector<Vec3> pose_positions;
 };
 
 struct CompareResult {
@@ -171,7 +162,6 @@ CompareResult compare_passes(const std::vector<FrameSample>& a, const std::vecto
     return result;
 }
 
-// 刻意**复用**同一次求值的结果，不另起一套蒙皮/矩阵算法 —— 「所见即所烘」的前提。
 void dump_frame_line(std::string& buffer, const Scene& scene, SkeletonEvaluator& evaluator, FrameIndex frame,
                      const std::vector<std::vector<Mat4>>& worlds) {
     for (std::size_t m = 0; m < scene.models.size(); m++) {
@@ -248,8 +238,8 @@ struct WritebackReport {
     std::string body_name;
     std::string bone_name;
     std::string mode;
-    double worst_distance = 0.0;    // |求值输出的世界位置 - 物理报告的位置|
-    double worst_rotation = 0.0;    // 求值输出的世界旋转 与 物理报告的旋转 的 3x3 逐元素最大差
+    double worst_distance = 0.0;
+    double worst_rotation = 0.0;
 };
 
 std::string jchecks(const std::vector<Check>& checks) {
@@ -263,10 +253,10 @@ std::string jchecks(const std::vector<Check>& checks) {
     return out;
 }
 
-}  // namespace
+}
 
 Operator make_eval_probe_operator() {
-    Operator op{"eval_probe", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+    Operator op{"eval_probe", {kWayExecute, false, false,
                                OperatorVisibility::Visible}};
     op.summary =
         "self-check: evaluating the same thing twice gives the same result, and the model's rest data is not modified";
@@ -294,7 +284,7 @@ Operator make_eval_probe_operator() {
         const auto fail = [&log](const std::string& message) {
             const std::string line = log_line(LogLevel::Fail, message);
             log.push_back(line);
-            std::fprintf(stderr, "%s\n", line.c_str());   // 失败必须在 stderr 留话（与 dump_bones 同一约定）
+            std::fprintf(stderr, "%s\n", line.c_str());
             return OperatorResult{false, log};
         };
 
@@ -319,8 +309,6 @@ Operator make_eval_probe_operator() {
                 return fail("--shift_compare must be a non-negative integer, got '" + it->second + "'");
             }
         }
-        //   --corrupt_rest 是**开关**：值由那个类型读；"这一格没点名"走默认值（假），与缺席 / 空串
-        //   是同一条规矩（那一条只有 core 那一处实现）。
         Switch corrupt_rest_value = Switch::Off;
         if (const auto it = params.find("corrupt_rest"); it != params.end() && !it->second.empty()) {
             if (!parse_switch_or_default(it->second, Switch::Off, &corrupt_rest_value)) {
@@ -371,7 +359,6 @@ Operator make_eval_probe_operator() {
 
         Scene scene;
         scene.models.push_back(std::move(model));
-        // 场景里只有实例 0 会动，「两个实例各自变换」就退化成一个有动作、一个停在静置。
         if (const auto it = params.find("model2"); it != params.end() && !it->second.empty()) {
             ModelInstance second;
             LoadStats second_stats;
@@ -422,7 +409,6 @@ Operator make_eval_probe_operator() {
                                    "construction"));
         }
 
-        // 动画骨位移 —— 这条是等式，不是上界）。
         struct FollowBinding {
             std::size_t body = 0;
             int bone = -1;
@@ -440,14 +426,13 @@ Operator make_eval_probe_operator() {
             }
             follow.push_back(binding);
         }
-        std::vector<std::size_t> physics_bones;   // 模式 1/2 的宿主骨
+        std::vector<std::size_t> physics_bones;
         for (const RigidBody& rb : instance.rigid_bodies) {
             if (rb.mode != RigidBodyMode::Physics && rb.mode != RigidBodyMode::PhysicsAndBone) continue;
             if (rb.bone < 0 || static_cast<std::size_t>(rb.bone) >= bone_count) continue;
             physics_bones.push_back(static_cast<std::size_t>(rb.bone));
         }
 
-        // physics_probe translate_instance() 正是把这三样一起改写的，所以三者都要被钉住。
         std::vector<RestOrigins> rest_before;
         for (const ModelInstance& candidate : scene.models) rest_before.push_back(snapshot_rest_origins(candidate));
 
@@ -456,7 +441,7 @@ Operator make_eval_probe_operator() {
 
         auto stepper_a = make_bullet_physics_stepper(profile);
         SkeletonEvaluator evaluator_a(stepper_a.get(), inputs.substeps, profile.name,
-                                      inputs.step_seconds);   // bind 快照在这一遍里被抓
+                                      inputs.step_seconds);
         std::vector<FrameSample> pass1;
         run_pass(scene, evaluator_a, *stepper_a, static_cast<int>(start), static_cast<int>(frames), pass1,
                  dump_frames ? &dump_buffer : nullptr);
@@ -515,7 +500,7 @@ Operator make_eval_probe_operator() {
                 worst = max_of(worst, vec_distance(body_delta, bone_delta));
             }
             report.mismatch = worst;
-            report.asserted = binding.offset_translation <= 1.0e-6;   // 偏移平移为 0 才能要求位移逐位相等
+            report.asserted = binding.offset_translation <= 1.0e-6;
             follow_reports.push_back(report);
         }
 
@@ -553,9 +538,6 @@ Operator make_eval_probe_operator() {
         run_pass(scene, evaluator_b, *stepper_b, static_cast<int>(start), static_cast<int>(frames), pass2);
         const CompareResult fresh = compare_passes(pass1, pass2, static_cast<int>(shift_compare));
 
-        // 第三遍用**同一个**步进器重跑同一段帧：帧号倒回去了，所以世界必须重建 —— 而"要不要
-        // 重建"不住在步进器里（公共结构没有那条判定），**调用方**显式请求它。请求不带，第三遍就会
-        // 带着前两遍的物理状态跑，下面的逐位比对当场红。
         {
             const PhysicsWorldReadings before = stepper_a->readings();
             PhysicsWorldRebuildNote note;
@@ -568,11 +550,9 @@ Operator make_eval_probe_operator() {
         std::vector<FrameSample> pass3;
         run_pass(scene, evaluator_c, *stepper_a, static_cast<int>(start), static_cast<int>(frames), pass3);
         const CompareResult same = compare_passes(pass1, pass3, static_cast<int>(shift_compare));
-        // 世界重建了没有：读步进器报告里的**标志**（散文只负责报，不参与结论）。
         const bool rewound = stepper_a->report().world_rewound;
 
         if (corrupt_rest) {
-            // 只改一根不够：静置局部偏移是 origin - parent_origin，改父骨会在子骨里抵消掉，
             for (ModelInstance& candidate : scene.models) {
                 for (Bone& bone : candidate.skeleton.bones) bone.origin.x += 1.0f;
                 if (!candidate.rigid_bodies.empty()) candidate.rigid_bodies[0].origin.x += 1.0f;
@@ -593,7 +573,7 @@ Operator make_eval_probe_operator() {
             std::vector<Vec3> mine;
             std::vector<Vec3> mine_normals;
             skin_vertices(instance, skin_matrix, evaluator_a.results().front().morph_weights, mine, &mine_normals);
-            evaluator_a.skin(scene, 0);   // 内部 bind 快照那条路
+            evaluator_a.skin(scene, 0);
             const std::vector<Vec3>& snapshot = evaluator_a.results().front().skinned_positions;
             if (mine.size() == snapshot.size()) {
                 bind_checked = true;
@@ -686,16 +666,8 @@ Operator make_eval_probe_operator() {
                                    asserted == 0 || worst <= 1.0e-5, buffer});
         }
         {
-            // 写回到求值的那一步，两种模式**归属不同**：
-            //   * **旋转**：模式 1 与模式 2 都由刚体给（通道里的 rotation）⇒ 它必须与求值输出的世界旋转同帧相同
-            //     （判据，两种模式一视同仁：写回迟到一帧或者丢了，这里就红）；
-            //   * **位置**：只有模式 1（physics）由刚体给。模式 2（physics-and-bone）按 saba 的
-            //     DynamicAndBoneMergeMotionState::ReflectGlobalTransform 只把**旋转**写进骨骼，位置由求值从
-            //     「物理旋转后的父链」求（父骨世界 × 自己的局部平移，见 skeleton_evaluator 的 update_globals_from）
-            //     —— 所以模式 2 的位置与物理报告里的位置**必然**分开：报告里那份是这一帧发布的 FK 位置。
-            //     这里对它不设判据（判它等于把两种模式的语义混为一谈），但照样量出来，写进 detail 与 JSON。
-            double worst_position = 0.0;        // 模式 1 的位置（判据）
-            double worst_merge_position = 0.0;  // 模式 2 的位置（信息，不判）
+            double worst_position = 0.0;
+            double worst_merge_position = 0.0;
             double worst_rotation = 0.0;
             for (const WritebackReport& report : writeback_reports) {
                 worst_rotation = max_of(worst_rotation, report.worst_rotation);
@@ -723,7 +695,6 @@ Operator make_eval_probe_operator() {
             checks.push_back(Check{"physics world is rewound when the frame goes backwards", rewound, buffer});
         }
 
-        // 物理侧的警告（含「世界被回退重建」）照实带出来：它们是判定的一部分，不该只留在 JSON 里。
         for (const std::string& warning : stepper_a->report().warnings) log.push_back(warning);
 
         bool ok = true;
@@ -856,4 +827,4 @@ Operator make_eval_probe_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

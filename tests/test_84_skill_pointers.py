@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""SKILL：与那份文档同一趟、同一个出口渲染出来，只写简介与**指向文档的行号区间**。
-
-拆自 tests/test_84_api_json_exit.py（2009 行）：共用的起跑口与共用常量在
-tests/api_json_support.py。
-
-这里判的是**指针**（不需要包）：每条指针的区间首行就是那一节的标题、区间数 == 文档里那几节
-的数量、每一条都带文档里那一句摘要，两份读数从**同一份文档**数出来并逐项对齐。反证（验收
-清单上那条「落点指错不许静默通过」）：文档挪一行 / 挪走一节、SKILL 少一条名字 / 多一条
-名字 ⇒ 红并点名它。
-"""
 import ast
 import copy
 import json
@@ -33,7 +23,6 @@ import prose_forms   # noqa: E402
 import skill_doc     # noqa: E402
 import hashing       # noqa: E402
 
-# 判据自己那两条共用读法（帮助的入口清单与逐算子参数表）：从既有模块借，**不抄一份**。
 from test_27_invalid_params_exit_code import global_help_operators  # noqa: E402
 from test_27_invalid_params_exit_code import help_param_table  # noqa: E402
 from test_83_operator_declarations import run_unit  # noqa: E402
@@ -45,25 +34,11 @@ from api_json_support import (DELETED_DOC_GROUP,
                           api_exit)
 
 def skill_text_of(payload):
-    """从出口渲染出来的那份 SKILL —— 与那份 Python API 文档**同一次渲染**的另一个产物。
-
-    两者读的是同一个 payload：文档是 api_doc.api_doc_text(payload)，SKILL 数的是**这一串字节**的
-    行号，所以这里不给 SKILL 留"自己读一次文档"的余地。
-    """
     return skill_doc.skill_doc_text(payload, api_doc.api_doc_text(payload))
 
 
 
 class TheSkillDocumentTest(unittest.TestCase):
-    """SKILL：与那份文档同一趟、同一个出口渲染出来，只写简介与**指向文档的行号区间**。
-
-    这里判的是**指针**（不需要包）。两条"双向"是同一件事的两面：
-
-      * SKILL 里出现的名字集合 == 出口**经那一个渲染器**产出的那一节的集合；
-      * 每条指针的区间首行就是那一节的标题（原文），且区间数 == 文档里那几节的数量。
-
-    判据**不是**"两份文档互相对账"：两份是同一次渲染的两个产物。能漂的只有指针，而指针正是这里判的。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -72,7 +47,6 @@ class TheSkillDocumentTest(unittest.TestCase):
         cls.text = skill_text_of(cls.payload)
 
     def test_the_readings_are_not_empty(self):
-        """控制组：三份读数都读到了东西 —— 否则下面几条都会变成空转。"""
         sections = skill_doc.doc_sections(self.doc)
         self.assertGreaterEqual(len(sections), 8,
                                 "only %d sections were read out of the document: this criterion is scanning an empty thing"
@@ -107,11 +81,6 @@ class TheSkillDocumentTest(unittest.TestCase):
                          "the names in the skill are not the sections that export renders (both directions matter)")
 
     def pointers_with_their_groups(self):
-        """每一条指针 + 它在文档里的**哪一组**（两份读数都是从**同一份文档**数出来的，逐项对齐）。
-
-        为什么必须有"组"：`### dump_bones` 这个名字**两处都用**（`## Operators` 之下一节、
-        `## Session commands` 之下一节），只按标题字符串分辨的话，命令那一行会被当成算子那一节。
-        """
         sections = skill_doc.doc_sections(self.doc)
         groups = skill_doc.doc_section_groups(self.doc)
         pointers = skill_doc.skill_pointers(self.text)
@@ -121,11 +90,6 @@ class TheSkillDocumentTest(unittest.TestCase):
         return list(zip(pointers, groups))
 
     def test_every_operator_pointer_carries_the_summary_the_document_shows(self):
-        """一句话摘要 算子那一节索引行上的那一句 == **文档自己显示的那一句**（逐字，逐算子）。
-
-        判据解析的是**渲染出来的那份文档**（api_doc.py 的解析），不是从出口另取一份 —— "两份文档互相
-        对账"那种东西不做。固定那五节没有可解析的算子 summary，它们的那一句由生成器写死（另判）。
-        """
         shown = api_doc.api_doc_sections(self.doc)
         wanted = {str(entry.get("name", "")) for entry in api_doc.visible_operators(self.payload)}
         self.assertTrue(wanted, "that export point reports no visible operator: this criterion would spin on nothing")
@@ -147,14 +111,6 @@ class TheSkillDocumentTest(unittest.TestCase):
                          "this criterion has to check one summary per visible operator (checked %r)" % sorted(checked))
 
     def test_the_skill_points_at_no_deleted_session_section(self):
-        """那一族那一组今天在那份文档里不存在 ⇒ 那份 SKILL 里也不许有一条指着它的指针。
-
-        【票 08 重锚】从前这一条判的是"那一族的每一条指针都带文档那一节**自己**显示的那一句"
-        （`dump_bones` 曾两处同名，命令那一节与算子那一节各有一句）。那一组的主体没了
-        （`## Session commands` 那一节不再渲染）⇒ 主张换成**没有那一组**：文档里没有它，那份 SKILL
-        里也没有它。而"每一条指针带的是**它自己那一组**的那一句"仍由上面那条算子判据与
-        pointers_with_their_groups 的逐项对齐钉着。
-        """
         groups = skill_doc.doc_section_groups(self.doc)
         self.assertTrue(groups, "the document has no group at all => this criterion would spin on nothing")
         self.assertNotIn(DELETED_DOC_GROUP, groups,
@@ -163,7 +119,6 @@ class TheSkillDocumentTest(unittest.TestCase):
                          "the skill points at the %r group the document does not have" % DELETED_DOC_GROUP)
 
     def test_it_carries_no_second_table(self):
-        """第二份算子表不许在这里长出来：表只住在那份文档里。"""
         for number, line in enumerate(self.text.splitlines(), 1):
             self.assertFalse(line.strip().startswith("|"),
                              "line %d of the skill is a table row: the operator table lives in the document"
@@ -194,11 +149,6 @@ class TheSkillDocumentTest(unittest.TestCase):
         self.assertNotIn("\r", self.text, "the skill holds a CR: the line endings have to stay LF (ADR-0016)")
 
     def test_the_prose_source_sits_under_a_deterministic_line_ending_rule(self):
-        """散文源住在 tools/ 下：那条 \"* text eol=lf\" 就是它的规则（ADR-0016，规则住在被管的那棵树旁边）。
-
-        渲染器另外还把它的行尾归一化一次（splitlines + LF 拼回去），所以包内那一份的字节不随检出配置
-        变；这条判据钉的是"规则真的在"这件事。包内那一份的规则是**暂存根**那条（tests/test_84b...py）。
-        """
         proc = subprocess.run(["git", "-C", ROOT, "check-attr", "text", "eol", "--", skill_doc.PROSE_PATH],
                               capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(proc.returncode, 0,
@@ -225,11 +175,6 @@ class TheSkillDocumentTest(unittest.TestCase):
 
 
 class TheSkillPointerCounterProofTest(unittest.TestCase):
-    """反证：文档挪一行 / 挪走一节，SKILL 少一条名字 / 多一条名字 ⇒ 指针判据必须红并点名它。
-
-    这就是本票验收清单上那条反证（**落点指错不许静默通过**）：注入落在**文档**那一侧 —— 数据挪了、
-    指针没跟着重排 —— 因为判据不许改源码再重建那个 exe。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -244,12 +189,6 @@ class TheSkillPointerCounterProofTest(unittest.TestCase):
                                             self.text if text is None else text)
 
     def one_pointer_name(self):
-        """挑一节**名字唯一**的当那一条指针的落点。
-
-        有的名字两处都用（会话那一族的 `dump_bones` / `window` 与算子各有一节），它们本来就有两条
-        指针 —— 拿它们当"一条指针"的反证会一次删掉两行，判的就不是这件事了。所以这里**先自证**
-        这个名字只有一条指针，再把它交给注入。
-        """
         counts = {}
         for heading, _start, _end in self.sections:
             counts[heading] = counts.get(heading, 0) + 1
@@ -262,7 +201,6 @@ class TheSkillPointerCounterProofTest(unittest.TestCase):
         self.assertEqual(self.problems(), [])
 
     def test_inserting_one_line_into_the_document_shifts_every_range_and_turns_it_red(self):
-        """验收清单上那一条 文档里多一行 ⇒ 区间整体偏移 ⇒ 红，并点名那条指针。"""
         lines = self.doc.splitlines()
         shifted = "\n".join(lines[:1] + ["a line that was not there when the skill was rendered"] + lines[1:]) + "\n"
         problems = self.problems(doc=shifted)
@@ -275,7 +213,6 @@ class TheSkillPointerCounterProofTest(unittest.TestCase):
                       "when it goes red it has to name that pointer (the section and the line it claims): %s" % joined)
 
     def test_moving_one_section_away_turns_it_red_and_names_that_section(self):
-        """把某一节从文档里挪走 ⇒ 红，并点名那一条指着它的指针。"""
         start = self.doc.index(api_doc.API_DOC_SECTION_PREFIX + "bake")
         end = self.doc.index(api_doc.API_DOC_SECTION_PREFIX, start + 10)
         problems = self.problems(doc=self.doc[:start] + self.doc[end:])
@@ -306,17 +243,11 @@ class TheSkillPointerCounterProofTest(unittest.TestCase):
         self.assertIn("skill-table", joined)
 
     def test_a_line_that_looks_like_a_pointer_but_is_not_turns_it_red(self):
-        """一行像指针却不是那个形状 ⇒ 红（不然判据读漏一行也是绿）。"""
         joined = "\n".join(self.problems(text=self.text + "- `### bake` -> %s 97-120, a sentence\n"
                                        % skill_doc.SKILL_REFERENCE))
         self.assertIn("skill-pointer-shape", joined)
 
     def test_changing_one_summary_in_the_skill_turns_it_red_and_names_that_section(self):
-        """反证 把 SKILL 里某一节的摘要改掉 ⇒ 红，并点名**那一节**（摘要必须来自文档自己）。
-
-        注入落在 SKILL 那一侧：区间没动、名字也没动，动的只有那一句话 —— 于是红的必须是摘要那一条，
-        不是落点或集合那几条。
-        """
         victim = self.one_pointer_name()
         found = [item for item in skill_doc.skill_pointers(self.text) if item[0] == victim]
         self.assertEqual(len(found), 1, "the skill has no single pointer for %r: %r" % (victim, found))

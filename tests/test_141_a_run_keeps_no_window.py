@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""跑起来才有读数的那一族：驱动一台不带窗口的进程（命令行程序、后台宿主，或判据自己造的一台假端口），读数落在它们的答案与产物上。
-
-搬自下列窗口侧模块（搬的是位置：类、断言、期望值一个字没动）：
-  * tests/test_111_one_world_machinery_two_policies.py: TheContinueOnTheSameFrameEntry
-  * tests/test_134_the_port_declares_what_this_host_serves.py: TheWindowlessHostServesTheSharedHalfOnly
-  * tests/test_135_the_windowless_host_edits.py: TheWholeChain
-  * tests/test_28_gui_screenshot.py: GuiScreenshotTask
-  * tests/test_77_world_advance.py: TheWorldIsRebuiltByItsInputsNotByTheFrameNumber, TheWorldProvesHowFarTheFrameAdvanced
-  * tests/test_92_control_port.py: TheClientKeepsTheConnectionOpenUntilTheAnswer
-  * tests/test_99_mcp_kill.py: TheKillVerbIsOneCommandOnTheWire
-"""
 import os
 import sys
 import json
@@ -28,9 +17,7 @@ import tmp_root
 import test_123_session_state_shape as shape
 
 TMP = tmp_root.tmp_dir("test_141_a_run_keeps_no_window")
-#: 包装程序那一族要的那棵"包形状的树"：**本模块**自己那一棵（test_99 那一棵归它自己）。
-#: 两个模块在 -j8 下并发跑，所以根由这边给、树由这边建：谁也不删对方的 scratch，
-#: 也不假设"反正别人替我建好了"。
+# 两个模块在 -j8 下并发跑：根由这边给、树由这边建，谁也不删对方的 scratch
 PACKAGE = os.path.join(TMP, "package")
 
 from test_111_one_world_machinery_two_policies import (
@@ -99,24 +86,16 @@ from test_99_mcp_kill import wrapper_call as _wrapper_call_in
 
 
 def stage_package():
-    """本模块自己那棵包形状的树（根是这一份的 TMP）。"""
     return _stage_package_in(TMP)
 
 
 def wrapper_call(argv, data, stdin=None):
-    """跑一次包装程序：树在本模块的 scratch 里，缺了就先建（不靠别的模块的 setUpModule）。"""
     if not os.path.isfile(os.path.join(PACKAGE, "mcp", "mmdm-mcp.py")):
         stage_package()
     return _wrapper_call_in(argv, data, stdin, root=TMP)
 
 
 class TheContinueOnTheSameFrameEntryTest(unittest.TestCase):
-    """判据 ：「在同一帧上再走 k 个子步」那一条口不重置世界。
-
-    这是实时那条路真正需要的东西：它对"再要一次同一帧"的答案是接着走，而不是把世界扔掉重建。
-    三条见证：世界帧号那一格不动、世界的步数恰好 +k、世界没有报回溯。
-    反证把这一口退化成"重置 + 重放"：步数会多出整整一段预滚，且世界报出回溯 => 红。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -151,7 +130,6 @@ class TheContinueOnTheSameFrameEntryTest(unittest.TestCase):
                          "the continue entry reported a rewind: %s" % self.proc.stdout)
 
     def test_the_reset_counter_proof_is_red_on_the_same_readings(self):
-        """反证：把这一口换成"重置 + 重放"，上面两条读数都必须变。"""
         run = self.reset["run"]
         self.assertNotEqual(run["continue_steps_delta"], CONTINUE_K,
                             "the reset counter-proof still took exactly k steps: the criterion cannot see "
@@ -164,7 +142,6 @@ class TheContinueOnTheSameFrameEntryTest(unittest.TestCase):
 
 
 class TheWindowlessHostServesTheSharedHalfOnlyTest(unittest.TestCase):
-    """一台真的跑着的后台宿主：它服务哪些请求由端口状态报出，而界面层那两条不在它的表里。"""
 
     @classmethod
     def setUpClass(cls):
@@ -177,11 +154,7 @@ class TheWindowlessHostServesTheSharedHalfOnlyTest(unittest.TestCase):
             cls.status = host.ask({"op": "status"})
             cls.ordinary = host.ask({"op": "run_operator", "operator": "version"})
             cls.refusals = dict((op, host.ask({"op": op})) for op, _block in INTERFACE_BLOCKS)
-            #   共享那一半里那条**答一块读数**的请求（分相累计）：它读的是会话那一侧的账，不需要
-            #   界面层 —— 这台宿主上它真的答得出来（读数里的细节住在 tests/test_133）。
             cls.phases = host.ask({"op": "phases"})
-            #   对照臂：同一条**在表里**的请求在这台宿主上真的跑（那几句的句子是"没有这条请求"，而
-            #   这一条有它自己的结局）—— 两种结局在这一模块里分得开。
             cls.script = host.ask({"op": "run_script", "script": "print(1)"})
 
     def test_the_status_names_exactly_what_the_two_tables_declare(self):
@@ -189,8 +162,6 @@ class TheWindowlessHostServesTheSharedHalfOnlyTest(unittest.TestCase):
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_the_one_on_demand_request_of_the_shared_half_really_answers_here(self):
-        #   共享那一半里那条按需 op 与界面层那两条走同一条路（都在组合表里），但**它不需要界面层**
-        #   —— 这台没有窗口的宿主上它答得出它那一块（那几格的数住在 tests/test_133 那些判据里）。
         self.assertIs(self.phases.get("refused"), False,
                       "phases was refused on a host without an interface layer, although it reads the"
                       " session's own account and needs no view: %s"
@@ -229,7 +200,6 @@ class TheWindowlessHostServesTheSharedHalfOnlyTest(unittest.TestCase):
                               " but refuses): %s" % (op, fold(sentence)))
 
     def test_the_refusal_reports_the_same_list_the_status_reports(self):
-        #   同一处来源：那句拒绝报出的"它收哪几条"就是端口状态报出的那一格（逐条、顺序也一样）。
         served = self.status.get(SERVES_CELL) or []
         for op, answer in sorted(self.refusals.items()):
             with self.subTest(op=op):
@@ -240,8 +210,6 @@ class TheWindowlessHostServesTheSharedHalfOnlyTest(unittest.TestCase):
                                   " serves: %s" % (op, name, fold(sentence)))
 
     def test_a_request_that_is_in_the_table_really_runs_here(self):
-        #   对照臂：run_script 在表里（上面那一格里有它），而它在这一台上**真的跑** —— 它那一句与
-        #   "没有这条请求"不是同一句，所以"不在表里"这个结论有分辨力（那两条的结局不是同一件事）。
         self.assertIn("run_script", self.status.get(SERVES_CELL) or [])
         self.assertIs(self.script.get("refused"), False,
                       "run_script was refused on a host without an interface layer: %s"
@@ -256,13 +224,11 @@ class TheWindowlessHostServesTheSharedHalfOnlyTest(unittest.TestCase):
                          % fold(self.script.get("refusal") or ""))
 
     def test_a_status_that_names_a_request_this_host_does_not_serve_is_red(self):
-        #   反证：把那一格与那两张表弄不同步（多报一条界面层的请求）⇒ 判定必须红并点名它。
         served = list(self.status.get(SERVES_CELL) or []) + [INTERFACE_BLOCKS[0][0]]
         problems = served_problems(served, self.cli_payload, "mmdm.exe")
         self.assertTrue(problems, "a served list with an extra name passed => that reconciliation spins on"
                         " nothing")
         self.assertIn(INTERFACE_BLOCKS[0][0], " ".join(problems))
-        #   另一头：少报一条 ⇒ 同样红并点名。
         dropped = (self.status.get(SERVES_CELL) or [])[1:]
         problems = served_problems(dropped, self.cli_payload, "mmdm.exe")
         self.assertTrue(problems, "a served list missing a name passed => that reconciliation spins on nothing")
@@ -273,14 +239,12 @@ class TheWindowlessHostServesTheSharedHalfOnlyTest(unittest.TestCase):
                         % fold(self.ordinary.get("refusal") or ""))
         problems = ordinary_leaves_the_blocks_out_problems(self.ordinary, "an ordinary answer")
         self.assertEqual(problems, [], "%s" % problems)
-        #   控制组：它带着会话读数那一块（所以"没有那三块"不是"什么都没带"）。
         self.assertIsInstance(self.ordinary.get("state"), dict,
                               "that ordinary answer carries no state block at all: %s"
                               % fold(json.dumps(sorted(self.ordinary))))
 
 
 class TheWholeChainTest(unittest.TestCase):
-    """没有窗口的宿主上：装模型与动作、擦洗、编辑、撤销、导出 —— 每一条读数都从端口答案读。"""
 
     @classmethod
     def setUpClass(cls):
@@ -291,8 +255,6 @@ class TheWholeChainTest(unittest.TestCase):
         cls.opened_motion = ran(cls.host.action("open_motion", {"path": MOTION}), "open_motion")
         cls.scrubbed = ran(cls.host.action("set_frame", {"frame": 5}), "set_frame")
         cls.selected = ran(cls.host.action("select_bone", {"index": 1}), "select_bone")
-        #   一条**只碰会话**的按需读数：装配（那批"要上传的字节"）。它要**同一对像素**（相机矩阵的
-        #   aspect 与拾取用的是同一对，而那一对是这一台宿主自己交的）—— 没交过的话它会具名拒绝。
         cls.appearance = ran(cls.host.action("appearance"), "appearance")
         cls.before_edit = ran(cls.host.action("evidence"), "evidence (before the edit)")
         cls.edited = ran(cls.host.action("edit_pose", {"component": "rx", "value": 0.25}), "edit_pose")
@@ -354,7 +316,6 @@ class TheWholeChainTest(unittest.TestCase):
                          % (len(account_lines_of(self.edited)), account_lines_of(self.edited)))
 
     def test_the_assembly_runs_on_the_canvas_this_host_handed_over(self):
-        """装配在这台上跑得起来：那一对像素是**这一台宿主自己交的**（没交过 ⇒ 那句话会是具名拒绝）。"""
         self.assertGreater(as_int(data_of(self.appearance).get("upload_vertices"), 0), 0,
                            "the assembly produced no vertices on a host with no window: %s"
                            % fold(json.dumps(data_of(self.appearance))[:300]))
@@ -395,7 +356,6 @@ class TheWholeChainTest(unittest.TestCase):
                          "the sha256 the export reported is not the one on disk: %s" % fold(text))
 
     def test_the_state_document_lost_the_window_cell_and_kept_the_rest_in_order(self):
-        """那一格不在（它是**宿主**的事实），而其余每一格与声明表逐格对得上（两向、顺序也算）。"""
         self.assertNotIn("has_window", self.the_state,
                          "the session state document still carries the window cell: %s"
                          % json.dumps(self.the_state, sort_keys=True))
@@ -410,7 +370,6 @@ class TheWholeChainTest(unittest.TestCase):
                          % json.dumps(self.the_state, sort_keys=True))
 
     def test_the_counter_proof_the_chain_moved_the_session_at_all(self):
-        """反证（这一段读数不是空转的）：装的不是空会话、编辑真的动了字节、缺省预览不是随手一个值。"""
         control = []
         if self.the_state.get("has_model") is not True:
             control.append("the session has no model => every reading above would be about an empty one")
@@ -431,18 +390,9 @@ class GuiScreenshotTaskTest(unittest.TestCase):
     def test_bat_writes_the_default_product_without_any_qt_on_path(self):
         out = _p("bat-default.png")
         _rm(out)
-        #   这一栏藏的是 **Qt**，不是整台机器。Qt 自动寻找的**第一自动候选是主检出**：
-        #   `<git-common-dir>/..` + `/.dsh/qt/<版本>/<arch>`（tools/dsh_root.py 的寻址顺序 ②，
-        #   也就是 `.git` 所在的那棵树），而把它算出来要跑一次 `git rev-parse`。所以**找到 git 的
-        #   那个目录必须留在 PATH 上** —— 连 git 一起擦掉，这条用例在**工作树**里判的就不是
-        #   "Qt 不在 PATH 上"，而是"没有 git 时能不能找到 Qt"，那是一次与它要判的事无关的红。
-        #   Qt 仍然不在这一栏上：_subprocess_env() 会先把测试自己解析到的 qt_bin 顶到 PATH 上，
-        #   这一栏（作为覆盖）把它整条顶掉。
+        # Qt 自动寻找的第一候选是主检出（<git-common-dir>/.. 与 /.dsh/qt/<版本>/<arch>），算它要跑一次 git rev-parse，所以那个 git 必须留在 PATH 上
         git_exe = shutil.which("git")
         if git_exe is None:
-            #   找不到 git 就如实说清，**不许**悄悄退回旧行为（那等于把这条用例换成它不想判的那件事）：
-            #   照旧跑下去，红的话还是那同一句判词（"Qt 找不到 … fetch it with: mise run fetch_qt"），
-            #   只是它此刻说的是"没有 git"，不是"没有 Qt"。
             print("[INFO] no git on PATH: this fixture cannot keep the first automatic Qt candidate "
                   "(the main checkout's .dsh/qt, computed with git) reachable -- a red from here is "
                   "about git, not about Qt", file=sys.stderr)
@@ -459,8 +409,6 @@ class GuiScreenshotTaskTest(unittest.TestCase):
                       "without QT_QPA_PLATFORM set the bat defaults to offscreen:\n%s" % blob)
 
     def test_bat_passes_the_exe_exit_code_through(self):
-        #   尺寸不合法现在是**入口的拒绝**（rc=2），不是 1：bat 只负责把 exe 的码原样传出来，
-        #   所以这里判的是"传出来的那个码与 exe 自己的一致"，以及失败不留产物。
         out = _p("bat-bad-size.png")
         _rm(out)
         proc = run_task("--screenshot-size", "0x0", env={"MMDM_SCREENSHOT_OUT": out})
@@ -487,26 +435,6 @@ class GuiScreenshotTaskTest(unittest.TestCase):
 
 
 class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
-    """判据 ：重建世界看的是**世界输入水印**，不是帧号。
-
-    缝的形状（`--inject_input_change`，见 src/physics/physics_probe_internal.h 的 InputChangeInjector）：
-    在第 INJECT_INDEX 帧先走一次正常的 begin_frame()，然后在**不改帧号**的前提下换一处输入，再对
-    **同一个帧号**调一次 begin_frame()。结论读步进器报告里的 `PhysicsRunReport.world_rewound` 标志与两个
-    世界水印（`physics_world_digest`，来源是 `ResolvedPhysicsInputs`）—— 都读字段，不读散文。
-
-    四条臂：
-      * `none`：同帧号 + 同水印 + 世界一步都没走 ⇒ **不许**重建（「只看帧号」的旧判据
-        `frame <= last_frame` 会把它当成回溯，红臂就落在这一条上）；
-      * `gravity`：换重力 ⇒ **必须**重建，而且注入那一帧之后的轨迹要与 none 那一跑不同
-        （否则缝没接到世界上，判据是空转），注入之前的帧必须**逐位相同**（注入只从那帧起生效）；
-      * `substeps` / `profile-identity`：各换一处输入 ⇒ 都必须重建（水印前后不同）；
-      * 记账：重建会重置步进器自己的步数账（预滚重跑），所以 stepper_steps 必须恰好等于
-        preroll + (frames - 注入下标) x N —— 这是「重建恰好发生在那一帧」的第二条独立见证。
-
-    红臂（真的会红）：把 begin_frame 的重建判据改回「只看帧号」（`frame <= impl_->last_frame`）⇒
-    none 那一跑也报 world_rewound，第一条判据当场红（一次实验的原始输出在回报里；可重放的形状那一半
-    而**形状那一半**搬到 tests/test_111_one_world_machinery_two_policies.py（三条判定现在住在导出策略里）。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -529,14 +457,11 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
         return self.runs[mode][2]
 
     def _stepper_steps(self, data, rebuilt_at_index):
-        """步进器自己的步数账：预滚 + 可见帧的 N 个子步。在 rebuilt_at_index 重建过一次时，
-        那一帧之前的账被重置（预滚重跑），所以只剩从那一帧起的那几帧。"""
         run = data["run"]
         visible = SEAM_FRAMES if rebuilt_at_index is None else SEAM_FRAMES - rebuilt_at_index
         return run["preroll_steps"] + visible * SEAM_SUBSTEPS
 
     def test_the_seam_really_fires_on_the_frame_it_names(self):
-        """正控（非空转）：四个 mode 都真的落在 INJECT_INDEX 那一帧上，水印也真的是个数。"""
         for mode in INPUT_CHANGE_MODES:
             seam = self._seam(mode)
             self.assertEqual(seam["mode"], mode, seam)
@@ -548,13 +473,6 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
                          "the seam line showed up even without --inject_input_change: the default path was touched")
 
     def test_the_same_frame_with_the_same_inputs_is_not_rebuilt(self):
-        """判据 ：同一帧号、同一输入、世界一步都没走 ⇒ 不重建（「同一帧再来一次」不是回溯）。
-
-        三条互相独立的见证：
-          * 步进器报告里的 world_rewound = 0（结论的唯一来源）；
-          * 两个水印相同（这一次确实没换输入），而且步数账是「没重建过」那一份；
-          * 这一跑与**完全不给缝**的对照组逐字节相同（缝本身不许动世界）。
-        """
         _proc, data, seam, path = self.runs["none"]
         self.assertEqual(seam["rewound"], "0",
                          "same frame number, same input, the world did not move, yet it was treated as a rewind rebuild: %r" % (seam,))
@@ -569,13 +487,6 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
                          "the mode=none seam moved the world: this run is not the same bytes as the control group without a seam")
 
     def test_a_changed_world_input_rebuilds_the_world_while_the_frame_number_stands_still(self):
-        """判据 ：同一帧号换一处世界输入 ⇒ **必须**重建，而且轨迹真的跟着变。
-
-        两条来源互相追认：
-          * world_rewound = 1（步进器报告的标志）且两个水印不同（这一次真的换了输入）；
-          * 注入那一帧**之后**的刚体位姿与 mode=none 那一跑不同，而注入**之前**的帧逐位相同
-            （注入只从那一帧起生效 —— 否则「重建发生在哪一帧」就说不清了）。
-        """
         _proc, data, seam, _path = self.runs["gravity"]
         self.assertEqual(seam["rewound"], "1",
                          "the same frame number with a changed gravity did not rebuild the world (the world keeps running with the old input momentum): %r" % (seam,))
@@ -593,7 +504,6 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
         print("[T77] input seam gravity: injected frame %d, the trajectory of these frames changed after it: %s" % (INJECT_INDEX, changed))
 
     def test_every_seam_mode_that_changes_an_input_rebuilds_the_world(self):
-        """判据 ：另外两处输入（N 与 profile 身份）各自也必须触发重建（水印前后不同）。"""
         for mode in ("substeps", "profile-identity"):
             _proc, data, seam, _path = self.runs[mode]
             self.assertNotEqual(seam["before"], seam["after"], "%s: the watermark did not change: %r" % (mode, seam))
@@ -603,7 +513,6 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
                              "%s：the number of rebuilds is not exactly one (the stepper accounting does not line up): %r" % (mode, data["run"]))
 
     def test_the_seam_says_out_loud_that_it_is_an_injection_off_the_production_path(self):
-        """缝必须老实说自己是注入、不在生产路径上，而且不许动 --output 的 JSON 键集。"""
         control_keys = sorted(self.control.keys())
         for mode in INPUT_CHANGE_MODES:
             proc, data, _seam, _path = self.runs[mode]
@@ -616,7 +525,6 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
                              "%s: the injection changed the key set of the --output JSON (that would move the synthetic-scenario product in the byte wall)" % mode)
 
     def test_a_misspelled_mode_or_an_unreachable_frame_is_refused_by_name(self):
-        """判据 ：拼错的 mode、跑不到那一帧、以及「点了名却没有人用」的帧号都必须点名拒绝。"""
         bogus_proc, _d, _s, _p = seam_probe("bogus", "bogus")
         self.assertEqual(bogus_proc.returncode, 1, text_of(bogus_proc))
         self.assertIn("--inject_input_change 'bogus' is not one of: none | gravity | substeps | profile-identity",
@@ -633,12 +541,6 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
 
 
 class TheWorldProvesHowFarTheFrameAdvancedTest(unittest.TestCase):
-    """帧内推进量由世界证明：请求了几步不算数，世界积分了几步才算。
-
-    「请求的步数」始终是 frames*N（驱动器自己的账），「世界走的步数」是 stepSimulation 的返回值
-    之和（maxSubSteps=1 夹取）；报告里的 run.stepper_steps 记的是后者（含预滚那一栏）。两条账只在
-    「世界真的没走」时允许分岔 —— 这正是注入 dt=0 那一次要看见的东西。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -659,7 +561,6 @@ class TheWorldProvesHowFarTheFrameAdvancedTest(unittest.TestCase):
         self.assertEqual(requested, PROBE_FRAMES * PROBE_SUBSTEPS,
                          "the driver's own accounting is frames*N: %r" % (requested,))
         self.assertGreater(walked, requested, "stepper_steps holds the preroll column: %r" % (walked,))
-        # 正控的另一半：dt = 固定步 + 1ulp 不许把这一步吃掉（边界上世界仍然恰好走一步）。
         self.assertEqual(self._counters("plus-one-ulp")[1], walked,
                          "one digit past the fixed step makes the world take one step fewer: the accounting is sensitive to the fixed-step boundary")
 
@@ -676,21 +577,9 @@ class TheWorldProvesHowFarTheFrameAdvancedTest(unittest.TestCase):
 
 
 class TheClientKeepsTheConnectionOpenUntilTheAnswerTest(unittest.TestCase):
-    # 票 01（裸 socket 那一半）/ ADR-0034：一次请求 = 连上、发"请求 + NUL"、**不半关**、读到 EOF。
-    #
-    # 票 08：判法不再是"观测一小段、看那一段里有没有 EOF"（忙的时候看不见 ⇒ 假绿），而是两件都可判的
-    # 事：①假服务端那一侧等两个可判事件（请求收全 / 对端把连接关掉），读的是"那条请求整个到了、NUL
-    # 之后没有别的东西"；②客户端那一侧按**调用顺序**读它有没有做那次 shutdown(SHUT_WR)
-    # （RecordingSocket：同一进程、按程序顺序，与机器忙闲无关）。
-    #
-    # 它不起窗口，所以进快档。
+    # 一次请求 = 连上、发请求 + NUL、不半关、读到 EOF
 
     def observe(self, ask):
-        """跑一次客户端（后台线程）-> (那条连接上的调用顺序, 那台假服务端, 客户端收回来的字节)。
-
-        等的事件：①客户端那条连接**收掉了**（它自己的线程走完 —— 请求发出去、答案读完、连接关掉）；
-        ②假服务端那一侧也读到那个关闭（同一个事实的另一端）。两样都不设界、不看钟。
-        """
         with LateAnsweringPort() as server:
             got = {}
             recorder = recording_the_clients_socket()
@@ -710,7 +599,6 @@ class TheClientKeepsTheConnectionOpenUntilTheAnswerTest(unittest.TestCase):
 
     @staticmethod
     def ask_the_way_this_family_does(port):
-        """**这一族共用的那一个**客户端（Port.ask_raw 的实现），不跑 __init__（这一条不起窗口）。"""
         probe = Port.__new__(Port)
         probe.port = port
         return probe.ask_raw(b'{"op": "status"}')
@@ -720,7 +608,6 @@ class TheClientKeepsTheConnectionOpenUntilTheAnswerTest(unittest.TestCase):
         self.assertIsNotNone(body, "the client never got an answer back from the fake server")
         problems = client_shape_problems(calls, len(body))
         self.assertEqual(problems, [], "\n".join(problems))
-        #   而那台假服务端那一侧的两条事实也对得上：请求整个到了（NUL 结尾），NUL 之后**一个字节都没有**。
         self.assertTrue(server.received.endswith(b"\x00"),
                         "the request the fake server received does not end at its NUL byte: %r"
                         % server.received[-40:])
@@ -730,8 +617,6 @@ class TheClientKeepsTheConnectionOpenUntilTheAnswerTest(unittest.TestCase):
                          "the client sent bytes after the NUL that ends its request: %r" % server.after_nul)
 
     def test_a_client_that_half_closes_is_red(self):
-        #   反证（同一条判据的负控）：只把那一次 shutdown(SHUT_WR) 加回来（exchange 的 half_close=True）
-        #   ⇒ 同一个判定必须红并点名那次半关。所以上面那条判的正是那一次系统调用，不是别的什么。
         calls, _server, body = self.observe(lambda port: exchange(port, b'{"op": "status"}', half_close=True))
         self.assertIsNotNone(body, "the half-closing client never got an answer either")
         problems = client_shape_problems(calls, len(body))
@@ -740,8 +625,6 @@ class TheClientKeepsTheConnectionOpenUntilTheAnswerTest(unittest.TestCase):
         self.assertIn("shutdown", "\n".join(problems))
 
     def test_the_shape_judgement_has_teeth_on_a_connection_closed_early(self):
-        #   反证（另两种坏法）：把连接提前收掉（没读到那个 0 字节）/ 读到一半就停 —— 都必须红。
-        #   对照：一条正常的顺序（发、读整条、读到 0、关）是空的。
         self.assertEqual(client_shape_problems([("sendall", 17), ("recv", 20), ("recv", 0), ("close",)], 20),
                          [], "the control group is red to begin with")
         self.assertTrue(client_shape_problems([("sendall", 17), ("close",)], 21),
@@ -753,10 +636,6 @@ class TheClientKeepsTheConnectionOpenUntilTheAnswerTest(unittest.TestCase):
 
 
 class TheKillVerbIsOneCommandOnTheWireTest(unittest.TestCase):
-    """`mmdm-mcp kill` 的线上形状：就是一格 `{"op":"kill"}`，多给的参数是这条动词自己的具名拒绝。
-
-    这一组不需要窗口：判据自己造一台假端口，于是**发出去**与**收回来**的两串字节都在手里。
-    """
 
     def setUp(self):
         self.data = os.path.join(TMP, "stub", self._testMethodName)
@@ -797,7 +676,6 @@ class TheKillVerbIsOneCommandOnTheWireTest(unittest.TestCase):
                                  "the exit code and the answer disagree about the verdict")
 
     def test_killing_nothing_is_not_a_silent_success(self):
-        # 「什么都没在跑」那一条必须**说出来**：stdout 上有那串字节、退出码 1，而不是空 stdout + 0。
         answer = fixed_answer(1, killed=None)
         with StubPort(answer=answer) as stub:
             write_port_file(self.data, stub.port)
@@ -813,7 +691,6 @@ class TheKillVerbIsOneCommandOnTheWireTest(unittest.TestCase):
                         "the answer says nothing about what happened: %r" % response)
 
     def test_a_kill_with_an_argument_is_refused_here_and_sends_nothing(self):
-        # `kill` 不带参数（恐慌出口只做一件事）：多给的词是**这条动词自己的**具名拒绝，rc=2，不发请求。
         with StubPort(answer=fixed_answer(0, killed=VICTIM)) as stub:
             write_port_file(self.data, stub.port)
             for argv in (["kill", "now"], ["kill", "--all"], ["kill", "{}"]):
@@ -826,8 +703,6 @@ class TheKillVerbIsOneCommandOnTheWireTest(unittest.TestCase):
             self.assertEqual(stub.requests, [], "a refused kill still went on the wire: %r" % stub.requests)
 
     def test_a_kill_request_with_an_extra_field_is_the_ports_business(self):
-        # 边界：这**一条动词**只发那一格；表外字段那件拒绝由**端口**具名给出（票 06 判那一句），
-        # 所以这一份用 request 那根管子证明包装程序不自己发明第二句。
         request = request_bytes({"op": "kill", "script": "1 + 1"})
         answer = fixed_answer(2)
         with StubPort(answer=answer) as stub:
@@ -846,15 +721,12 @@ class TheKillVerbIsOneCommandOnTheWireTest(unittest.TestCase):
             proc = wrapper_call(["kill"], self.data)
         self.assertEqual(transparency_problems(proc, answer), [],
                          "control group: a faithful pass-through has to be green")
-        # 反证①：stdout 少一个字节
         self.assertTrue(transparency_problems(Said(proc.stdout[:-1], proc.returncode), answer),
                         "a rewritten answer is still green => that criterion spins on nothing")
-        # 反证②：退出码与响应里的 exit_code 不一致
         self.assertTrue(transparency_problems(Said(proc.stdout, 7), answer),
                         "an exit code that disagrees with the answer is still green")
 
     def test_a_kill_that_names_no_victim_is_red(self):
-        # 反证：「什么都没在跑」那一条在「点名它杀掉了什么」这条判据上必须红。
         nothing = parse_json(fixed_answer(1, killed=None)[:-1])
         problems = victim_problems(nothing)
         self.assertTrue(problems, "a kill that names no victim is still green => that criterion spins on "

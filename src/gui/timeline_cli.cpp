@@ -53,8 +53,6 @@ void settle(QApplication &app) {
     for (int round = 0; round < 8; round++) app.processEvents(QEventLoop::AllEvents, 50);
 }
 
-//   节拍钟的日程算术：**只用那条纯函数** —— 不碰控件、不碰定时器，所以它不需要真窗口；
-//   打印出来的就是钟自己调的那一个算式（这里没有第二份）。判据按名字取值（nominal_period_ns / due_ns）。
 void print_beat_schedule() {
     constexpr int kOrdinals = 30;
     std::printf("[BEAT] nominal_period_ns=%lld interval_ms=%s ordinals=0..%d anchor_ns=0\n",
@@ -67,26 +65,20 @@ void print_beat_schedule() {
     std::printf("[BEAT] due_ns=%s\n", dues.c_str());
 }
 
-// 拒绝的那一句只有这一处：入口名、判的是什么、以及「什么都没做」都在这里成型，
-// 退出码由派发处问注册表那唯一一份映射要（拒绝 = 2）。
 bool refuse(std::string *message, std::string text) {
     *message = std::move(text);
     return false;
 }
 
-}  // namespace
+}
 
 bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
                               TimelineArgs *args, std::string *message) {
-    //   入口名就是形态：「二选一」不是一份手抄的模式清单 —— 敲了哪个入口就跑哪个形态，
-    //   而「两个形态一次都用」是敲不出来的（入口名后面只跟 --key value）。
     if (entry == "timeline_window") {
         args->mode = TimelineMode::Window;
     } else if (entry == "timeline_probe") {
         args->mode = TimelineMode::Probe;
     } else if (entry == "python") {
-        //   脚本入口：与时间轴那三个入口共用**这一份**会话来源解析（含「工程装载与其余会话
-        //   来源参数互斥」那条判决），所以它声明的那十项在每个入口里都是同一个意思。
         args->mode = TimelineMode::Script;
         args->script_path = QString::fromStdString(parsed.value("script"));
         if (args->script_path.isEmpty()) {
@@ -99,16 +91,12 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
 
     TimelineRequest &request = args->request;
 
-    //   会话来源那十项：入口表已经保证「哪个入口收哪个名字」（没声明的一律点名拒绝，退出码 2），
-    //   这里只把文本变成请求字段。含义与默认值住在那一份参数组声明里，不在这里重写一遍。
     if (parsed.has("model")) request.model_path = parsed.value("model");
     if (parsed.has("motion")) request.motion_path = parsed.value("motion");
     if (parsed.has("project-load")) request.project_load_path = parsed.value("project-load");
     if (parsed.has("profile")) request.profile = parsed.value("profile");
     if (parsed.has("ik-graph")) request.ik_graph_path = parsed.value("ik-graph");
     if (parsed.has("no-frame-cache")) request.frame_cache = false;
-    //   世界的起点：两个名字由**那一处**判定（world_start_point_for），这里只把不认识的名字点名拒绝。
-    //   不退回缺省 —— 拼错一个字母就静默按导出预览跑，调用方会以为自己读的是实时预览那一份。
     if (parsed.has("preview")) {
         const std::string text = parsed.value("preview");
         WorldStartPoint point = WorldStartPoint::StartFrame;
@@ -119,8 +107,6 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
         }
         request.preview = text;
     } else if (entry == "python") {
-        //   脚本入口把这一格**空着**交给会话：没点名时由会话那一格自己定（构造时按"有没有真窗口且画得
-        //   出来"定下来）。数据 / 探针 / 真窗口那三条路没有会话那一格可问，所以它们的缺省仍是导出预览。
         request.preview.clear();
     }
 
@@ -204,7 +190,6 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
         args->shot_path = QString::fromStdString(parsed.value("shot"));
     }
 
-    //   验收注入（只改"这一跑"的世界，不改产品）：三项各自只有一份认得出的取值。
     if (const char *corrupt = std::getenv("MMDM_TIMELINE_CACHE_CORRUPT");
         corrupt != nullptr && *corrupt != '\0') {
         request.cache_corrupt = corrupt;
@@ -233,11 +218,6 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
         request.write_edit_frame = static_cast<int>(frame);
     }
 
-    //   「工程装载与其余会话来源参数互斥」这条判决仍然在（两个来源必然漂）：点名那个撞上的参数，
-    //   什么都没做，退出码 2 —— 与「参数不合法」是同一件事、同一码。
-    //   这里记的是**不带 "--" 的参数名**：拼写在下面一次性加前缀（与入口表 refuse() 同一套写法）。
-    //   差别不是口味 —— 一个入口的参数**不是 flag 拼写**，所以它不该以「一个 flag 字面量」的形状
-    //   出现在源码里（帮助的第一段只列 flag 拼写，判据按那个集合逐名核对）。
     if (!request.project_load_path.empty()) {
         const char *conflict = nullptr;
         if (!request.model_path.empty()) conflict = "model";
@@ -323,8 +303,6 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
     for (const TimelineRequestStep &step : args.request.steps) script.push_back(step.first);
     if (script.empty()) script.push_back(static_cast<FrameIndex>(args.request.start_frame));
 
-    //   会话只有两个来源：模型或工程装载。数据路径 / 探针 / 真窗口三条路都看这一句，
-    //   所以「没有会话」这三个字在这三处是同一句话。
     if (!args.request.model_path.empty() || !args.request.project_load_path.empty()) {
         std::string error;
         session = std::make_unique<TimelineSession>();
@@ -419,8 +397,6 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
         return 1;
     }
     std::unique_ptr<TimelineSession> session;
-    //   会话只有两个来源：模型或工程装载。数据路径 / 探针 / 真窗口三条路都看这一句，
-    //   所以「没有会话」这三个字在这三处是同一句话。
     if (!args.request.model_path.empty() || !args.request.project_load_path.empty()) {
         std::string error;
         session = std::make_unique<TimelineSession>();
@@ -463,15 +439,9 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
         return 0;
     }
     std::fflush(stdout);
-    return app.exec();   // 人拖滑块 / 点播放（真窗口手工那半）
+    return app.exec();
 }
 
-//   脚本入口：开一个会话（会话来源那份参数组解析出来的那一份请求），把 --script 指向的
-//   那一段 Python 交给**那个**执行器（窗口里的控制台、控制端口与它共用）。
-//
-//   「无头还是真窗口」**不是**两种代码：这一段只建一次 QApplication 与一个 MainWindow，
-//   平台是 offscreen 就是无头，平台给成 windows 就是真窗口 —— 区别由 has_a_real_window()
-//   读出来，脚本问「窗口在不在」时读的是那个事实。
 int run_script_mode(const TimelineArgs &args, int argc, char **argv) {
     QApplication app(argc, argv);
     MainWindow window;
@@ -487,9 +457,6 @@ int run_script_mode(const TimelineArgs &args, int argc, char **argv) {
         return 1;
     }
 
-    //   **构造**那一半（把参数组说出来的那个会话开出来）住会话自己：spec 把它划在算子面之外。
-    //   它之后那一步 --frame 是一条**会话操作**（擦洗），所以那一步走算子 —— 与窗口探针的 frame:、
-    //   菜单那一行读的是同一条 set_frame。
     WindowSessionAccess binding(&window.session(), &window, has_a_real_window(),
                                  std::string("script_entry"));
     if (!args.request.model_path.empty() || !args.request.project_load_path.empty()) {
@@ -539,11 +506,7 @@ int run_script_mode(const TimelineArgs &args, int argc, char **argv) {
     const std::string source = QString::fromUtf8(file.readAll()).toStdString();
     file.close();
 
-    //   同一个绑定也交给脚本那一段执行（上面 --frame 那一步已经用过它一次：绑定只是"这一次执行
-    //   绑哪一个会话"，两处用的是同一份）。
     ScriptInterpreter interpreter;
-    //   「起没起来」是**这一次执行**的读数（report.ready），不是一个预先的属性：解释器是懒
-    //   启动的，预先问只会问出一个「还没起」。
     set_session_access(&binding);
     const ScriptReport report = interpreter.run(source);
     clear_session_access();
@@ -576,7 +539,7 @@ int run_script_mode(const TimelineArgs &args, int argc, char **argv) {
     }
     return report.exit_code;
 }
-}  // namespace
+}
 
 int run_timeline_mode(const TimelineArgs &args, int argc, char **argv) {
     if (args.mode == TimelineMode::Probe) return run_probe(args, argc, argv);
@@ -584,5 +547,5 @@ int run_timeline_mode(const TimelineArgs &args, int argc, char **argv) {
     return run_window_mode(args, argc, argv);
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

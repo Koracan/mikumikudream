@@ -18,6 +18,8 @@ struct FrameImageRequest {
     int height = 0;
     std::string device;
     std::string path;
+    //   这一次怎么画：缺省 = cpu_render 那份声明自己的值。
+    cpu_render::DisplayOptions display;
 };
 
 struct FrameImageOutcome {

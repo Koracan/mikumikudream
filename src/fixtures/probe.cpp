@@ -21,7 +21,6 @@ std::string str_of(unsigned v) { return std::to_string(v); }
 std::string str_of(bool v) { return v ? "true" : "false"; }
 std::string str_of(const std::string& v) { return "\"" + v + "\""; }
 
-// 只按字节走的读取器：越界/数据不合理一律置 bad + 写明原因，绝不未定义行为。
 struct Reader {
     const std::vector<std::uint8_t>& d;
     std::size_t o = 0;
@@ -129,8 +128,6 @@ void eq_floats(std::vector<std::string>& p, const std::string& ctx, const char* 
     for (int i = 0; i < n; ++i) eq(p, ctx, (std::string(what) + "[" + std::to_string(i) + "]").c_str(), got[i], want[i]);
 }
 
-// 逐字节等于 spec 的」—— 而不是「解码出来的名字相等」：那种样机的名字段**故意不是合法 CP932**
-// 文件里却没带（读出来是空）⇒ 这条红。
 std::string hex_of_bytes(const std::vector<std::uint8_t>& bytes) {
     static const char* kDigits = "0123456789abcdef";
     std::string out;
@@ -152,7 +149,7 @@ bool eq_size(std::vector<std::string>& p, const std::string& ctx, const char* wh
 
 const std::size_t kMaxReasonableCount = 20'000'000;
 
-}  // namespace
+}
 
 bool read_file_bytes(const std::string& path, std::vector<std::uint8_t>& out, std::string* err) {
     std::ifstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary);
@@ -167,7 +164,6 @@ bool read_file_bytes(const std::string& path, std::vector<std::uint8_t>& out, st
     if (!out.empty()) file.read(reinterpret_cast<char*>(out.data()), std::streamsize(out.size()));
     return true;
 }
-
 
 bool parse_pmx(const std::vector<std::uint8_t>& bytes, io::PmxFile& out, std::string* err) {
     if (bytes.size() < 4 || bytes[0] != 'P' || bytes[1] != 'M' || bytes[2] != 'X' || bytes[3] != ' ') {
@@ -503,7 +499,6 @@ bool parse_pmx(const std::vector<std::uint8_t>& bytes, io::PmxFile& out, std::st
             body.name = r.text(enc, "name");
             body.name_en = r.text(enc, "name_en");
             body.shape = r.u8("shape");
-            // 按头部声明的宽度解析 —— 绝不复制写侧的宽度假设。
             body.material_index = r.index(out.setting.material_index_size, "material_index");
             body.group = r.u8("group");
             body.mask = r.u16("mask");
@@ -566,7 +561,6 @@ bool parse_pmx(const std::vector<std::uint8_t>& bytes, io::PmxFile& out, std::st
     }
     return true;
 }
-
 
 bool parse_vmd(const std::vector<std::uint8_t>& bytes, io::VmdFile& out, std::string* err) {
     static const char kSignature[] = "Vocaloid Motion Data 0002";
@@ -694,7 +688,6 @@ bool parse_vmd(const std::vector<std::uint8_t>& bytes, io::VmdFile& out, std::st
     }
     return true;
 }
-
 
 bool compare_pmx(const io::PmxFile& g, const io::PmxFile& w, std::vector<std::string>& p) {
     eq(p, "pmx", "version", g.version, w.version);
@@ -1113,5 +1106,5 @@ bool validate_vmd(const io::VmdFile& m, std::vector<std::string>& p) {
     return p.empty();
 }
 
-}  // namespace fixtures
-}  // namespace mmdm
+}
+}

@@ -1,7 +1,5 @@
-// **给了 --profile 才有物理**；不给时求值器走 NullPhysicsStepper（并发出一条说明后果的警告），
-// MMD/PMX 的蒙皮矩阵是 `骨骼世界矩阵 × bind 姿态的逆`，参考实现逐字可查：
-//                                                              * nodes[i]->GetInverseInitTransform();
-//   saba/src/Saba/Model/MMD/MMDNode.cpp:111   m_inverseInit = glm::inverse(m_global);   // 静置姿态
+// MMD/PMX 蒙皮矩阵 = 骨骼世界矩阵 × bind 姿态的逆（参考 saba MMDNode.cpp:111）。
+
 #include "eval/skeleton_evaluator.h"
 #include "export/abc_file.h"
 #include "io/json_writer.h"
@@ -14,7 +12,7 @@
 #include "report/manifest.h"
 #include "report/digest.h"
 
-#include <btBulletDynamicsCommon.h>   // BT_BULLET_VERSION：manifest 的 bullet 段来自真正链接进来的 Bullet
+#include <btBulletDynamicsCommon.h>
 
 #include <array>
 #include <cstdint>
@@ -41,9 +39,8 @@ namespace {
 
 constexpr const char* kExpectedSchema = "mmdm-abc-export-expected/1";
 
-// 写出器要一次性拿到全部采样（12 字节/顶点）：超过下面第一档就提醒，超过第二档就明确失败
-constexpr long long kSampleWarnVertices = 32000000;    // ~384 MB
-constexpr long long kSampleLimitVertices = 250000000;  // ~3.0 GB
+constexpr long long kSampleWarnVertices = 32000000;
+constexpr long long kSampleLimitVertices = 250000000;
 
 constexpr const char* kNoPhysicsName = "none";
 
@@ -72,7 +69,6 @@ std::string param_or(const Params& params, const char* name, const char* fallbac
     return value != nullptr ? *value : std::string(fallback);
 }
 
-// 取前导十进制数字（"1.0.0" -> 1）。取不到时返回 0 并让调用方失败 —— 不许伪造一个版本号。
 long long leading_integer(const std::string& text) {
     std::size_t i = 0;
     while (i < text.size() && (text[i] == ' ' || text[i] == 'v' || text[i] == 'V')) i++;
@@ -116,8 +112,6 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
     for (std::size_t i = 0; i < abc_faces.size(); ++i) out << (i ? ", " : "") << abc_faces[i];
     out << "],\n";
 
-    // （没有动作、也没有物理）时才拿它当绕向真值；动画/物理的帧只比位置（Blender 里的网格逐帧变形，
-    // 但资产法线不跟着变，拿它算出来的比例没有意义）。
     out << "  \"winding_check\": " << json::quote(with_asset_normals ? "asset_normals" : "none") << ",\n";
     out << "  \"winding_check_note\": " << json::quote(winding_note) << ",\n";
     if (with_asset_normals) {
@@ -174,10 +168,10 @@ std::string file_stem(const std::string& path) {
     return stem.empty() ? std::string("mesh") : stem;
 }
 
-}  // namespace
+}
 
 Operator make_export_abc_operator() {
-    Operator op{"export_abc", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/false,
+    Operator op{"export_abc", {kWayExecute, false, false,
                                OperatorVisibility::Visible}};
     op.summary = "evaluate a model and write the deformed mesh frame by frame as Alembic (.abc), plus a manifest";
     op.params = {
@@ -211,7 +205,6 @@ Operator make_export_abc_operator() {
         if (model_path.empty()) return fail("export_abc requires --model <pmx>");
         const std::string output_path = param_or(params, "output", "");
         if (output_path.empty()) return fail("export_abc requires --output <abc>");
-
 
         ModelInstance model;
         std::string error;
@@ -374,7 +367,7 @@ Operator make_export_abc_operator() {
         samples.reserve(static_cast<std::size_t>(frame_count));
         for (long long frame = start; frame <= end; frame++) {
             evaluator.evaluate(scene, static_cast<FrameIndex>(frame));
-            evaluator.skin(scene, 0);   // 唯一的蒙皮实现：world × inverse(bind)，见文件头与 src/eval
+            evaluator.skin(scene, 0);
             const std::vector<Vec3>& positions = evaluator.results().front().skinned_positions;
             if (positions.size() != vertex_count) {
                 return fail("internal error: skinning produced " + std::to_string(positions.size()) +
@@ -441,9 +434,6 @@ Operator make_export_abc_operator() {
             manifest.physics.gravity[1] = profile.gravity.y;
             manifest.physics.gravity[2] = profile.gravity.z;
         } else {
-            // profile 文件可摘要：所以名字写 kNoPhysicsName（"none"），摘要写**字符串 "none" 的 sha256**
-            // （tests/test_07_export_abc.py 里锁死这个值），版本只能写 1；gravity 写 [0,0,0] 表示
-            // 这个世界根本没有被推进过。消费方看到 profile_name == "none" 就不该去找同名 profile 文件。
             manifest.physics.profile_name = kNoPhysicsName;
             manifest.physics.profile_version = 1;
             manifest.physics.profile_sha256 = sha256_of_text(kNoPhysicsName);
@@ -504,4 +494,4 @@ Operator make_export_abc_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

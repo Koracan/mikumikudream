@@ -1,28 +1,5 @@
 #!/usr/bin/env python3
-"""切模式与重置物理（一台离屏控制端口窗口上的那一族）：切到导出**同步**重建、切回实时接着走、
-重置物理在当前帧重新播种。
-
-拆自原来那一份 tests/test_115_switching_and_resetting.py（1501 行）：其余几族各自成模块，
-共用的起跑口与臂在 tests/switch_reset_support.py。判的是**行为与读数**：控制端口那条按需的
-只读 op（state）、点名的算子（dump_bones 写下来的骨矩阵、evidence 的编辑摘要与产物 sha256）、
-以及那两条命令**自己的命令日志那一行**里的具名读数（world_rebuilt= / rebuild_requests= /
-rebuild_reason= / replayed= / world_frame= / stepper_steps= / world_start= / reseeded_at= /
-start_frame_hint=）。
-
-这一份买的东西：
-* 切到导出：同步完成，切完那一格就是导出、世界真的站在你站的那一帧上，而那一行日志当下给出
-  读数（世界真的被丢掉了、从起始帧连续跑到你这一帧、走了几笔求值）—— 不静默卡住；
-* 切到导出之后，点名读到的证据与「从会话一开始就在导出预览」逐位相同（产物与模式无关）；
-* 切回实时接着走、切来切去幂等：第三次与第一次**逐位相同**；
-* 重置物理：动作的字节与它的摘要一个字节都不变（摘要那条请求点名去问）、帧号不变、而世界确实
-  变了（步数账当场落回去、那一帧的字节换了）；
-* 重置物理不进撤销栈、不改脏；它只在实时预览下出现（导出预览下具名拒绝、什么都不做）；
-* 重置物理是「一条请求重建」流过那一条缝（**形状**判据 + 反证：读源码的只有这一条）；
-* 世界落后游标（只挪了游标、还没点名要过读）时重置落在**游标那一帧**上：不重放中间那些帧。
-"""
-# WINDOW-MODULE: 本模块起窗口进程（一台离屏控制端口窗口，同一条会话上跑一串切换 / 重置 op），所以它在 tests/window_ledger.py 的
-#   WINDOW_COLD_START_BUDGETS 里有一笔预算；那个数由 worker 真的数出来（数在 subprocess.Popen
-#   那条缝上），不是按耗时估的。
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
 import re
@@ -40,7 +17,7 @@ for _extra in (HERE, TOOLS):
 
 import hashing  # noqa: E402
 from test_13_gui_shell import gui_environment   # noqa: E402
-from test_92_control_port import Port           # noqa: E402 —— 既有那个起窗口的 harness
+from test_92_control_port import Port           # noqa: E402
 
 import tmp_root                                 # noqa: E402
 
@@ -84,10 +61,8 @@ from switch_reset_support import (CURRENT_STATE,
                                step_pair,
                                the_from_the_start_arm)
 
-# ------------------------------------------------------------------ 纯判据函数
 
 def switch_to_export_problems(label, log, state, wanted_frame, start_frame):
-    """切到导出：**同步**完成（世界真的被丢掉、从起始帧连续跑到你站的这一帧），而且给出读数。空 = 一致。"""
     problems = []
     got = fields(log)
     if state.get("preview") != EXPORT:
@@ -122,7 +97,6 @@ def switch_to_export_problems(label, log, state, wanted_frame, start_frame):
 
 
 def switch_back_problems(label, log, before_state, after_state):
-    """切回实时：**接着**那份世界继续走（不重建、不重新播种、世界帧号不动）。空 = 一致。"""
     problems = []
     got = fields(log)
     before_world = number_of(before_state, "world_frame", -2)
@@ -153,7 +127,6 @@ def switch_back_problems(label, log, before_state, after_state):
 
 
 def must_differ_problems(label, left, right, what, why):
-    """两份点名读到的字节必须**不同**（否则那条判据是在空转）。空 = 一致。"""
     if not left or not right:
         return ["%s: one of the two %s readings is empty (%r / %r): nothing was compared"
                 % (label, what, str(left)[:16], str(right)[:16])]
@@ -165,12 +138,6 @@ def must_differ_problems(label, left, right, what, why):
 
 
 def reset_at_the_cursor_problems(label, log, before_state, after_state, cursor, substeps):
-    """世界**落后游标**时的重置：种在**游标那一帧**上、不重放中间那些帧、不带种子的暂态。空 = 一致。
-
-    比的是：`reseeded_at` 与游标那一帧、`world_frame` 那对（旧世界那一帧 -> 游标那一帧）、
-    `evaluations` 那对（必须只多一次 —— 一次求值就是"在这一帧重新种下"，重放 0..F 会多出 F+1 次）、
-    以及 `stepper_steps` 那对（落地那一个数必须**恰好是 N**：实时那份不跑预滚，220+N 就是跑过了）。
-    """
     problems = []
     got = fields(log)
     world_before = number_of(before_state, "world_frame", -2)
@@ -232,7 +199,6 @@ def reset_at_the_cursor_problems(label, log, before_state, after_state, cursor, 
 
 def reset_problems(label, log, before_state, after_state, digest_before, digest_after,
                    product_before, product_after, sha_before, sha_after):
-    """重置物理：当前帧重新播种（世界真的被丢掉、接着往下走），动作与帧号一个字节都不动。空 = 一致。"""
     problems = []
     got = fields(log)
     frame = number_of(before_state, "frame", -1)
@@ -276,7 +242,6 @@ def reset_problems(label, log, before_state, after_state, digest_before, digest_
 
 
 def reset_refusal_problems(label, answer, cell, wanted_cell):
-    """重置物理**只在实时预览下出现**：别处具名拒绝、什么都不做。空 = 一致。"""
     problems = []
     if answer.get("ok"):
         problems.append("%s: the reset was ACCEPTED in the %r preview (it must only do anything in the %r one)"
@@ -297,7 +262,6 @@ def reset_refusal_problems(label, answer, cell, wanted_cell):
 
 
 
-# ------------------------------------------------------------------ 形状那一条（"只有一处"）
 
 def source_text(rel):
     with open(os.path.join(ROOT, rel.replace("/", os.sep)), encoding="utf-8", errors="replace", newline="") as handle:
@@ -305,7 +269,6 @@ def source_text(rel):
 
 
 def enclosing_definition(lines, index):
-    """调用点外面那个**顶层定义**（签名可能占好几行，所以拼起来看）：定义从第 0 列开始。"""
     for back in range(index, -1, -1):
         line = lines[back]
         if not line or line[0] in (" ", "\t"):
@@ -322,7 +285,6 @@ def enclosing_definition(lines, index):
 
 
 def rebuild_call_sites(text):
-    """`request_rebuild(` 的**调用点**（.request_rebuild( / ->request_rebuild(），带宿主的函数签名。"""
     lines = text.split("\n")
     sites = []
     for index, line in enumerate(lines):
@@ -333,7 +295,6 @@ def rebuild_call_sites(text):
 
 
 def reset_body(text):
-    """重置那一段的函数体（从它的签名到它自己的收尾大括号）。"""
     start = text.find("PhysicsResetReadings TimelineSession::reset_physics(")
     if start < 0:
         return ""
@@ -342,7 +303,6 @@ def reset_body(text):
 
 
 def one_place_problems(text, machinery):
-    """重置物理是**一条请求流过那条缝**，不是第二处判定。空 = 一致。"""
     problems = []
     sites = rebuild_call_sites(text)
     hosts = [site["host"] for site in sites]
@@ -383,7 +343,6 @@ def one_place_problems(text, machinery):
 
 
 class TheSwitchAndTheResetTest(unittest.TestCase):
-    """**一台**离屏控制端口窗口：切到导出 / 切回实时 / 切来切去 / 重置物理 / 具名拒绝，全在同一条会话上。"""
 
     @classmethod
     def setUpClass(cls):
@@ -399,7 +358,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
             path = os.path.join(TMP, tag + ".jsonl")
             return cls.script("mmdm.invoke_operator('dump_bones', output=%r)['data']" % path), path
 
-        # ---- 实时：那一串走法（世界带着它自己的历史走），然后读这一帧的字节 ----
         cls.to_real_time = cls.script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         for frame in WALK:
             cls.script("mmdm.invoke_operator('set_frame', frame=%d)['data']\nmmdm.invoke_operator('appearance')['data']" % frame)
@@ -409,7 +367,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         cls.rt_digest = cls.edit_digest()
         cls.rt_product = cls.rt_evidence.get("product_sha256")
 
-        # ---- 切到导出（同步）：读数 + 那一帧的字节 ----
         cls.to_export = cls.script("mmdm.invoke_operator('set_preview', name=%r)['data']" % EXPORT)
         cls.to_export_log = log_line(cls.to_export)
         cls.after_export = cls.to_export.get("state") or {}
@@ -418,17 +375,14 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         cls.switched_digest = cls.edit_digest()
         cls.switched_product = cls.switched_evidence.get("product_sha256")
 
-        # ---- 切回实时：读数（接着走、不重建） ----
         cls.back = cls.script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         cls.back_log = log_line(cls.back)
         cls.after_back = cls.back.get("state") or {}
 
-        # ---- 再切到导出：第三次与第一次逐位相同 ----
         cls.to_export_again = cls.script("mmdm.invoke_operator('set_preview', name=%r)['data']" % EXPORT)
         cls.to_export_again_log = log_line(cls.to_export_again)
         cls.switched_again_dump, cls.switched_again_path = dump("switched-twice")
 
-        # ---- 切回实时，然后**重置物理** ----
         cls.back_again = cls.script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         cls.back_again_log = log_line(cls.back_again)
         cls.before_reset = cls.script("mmdm.invoke_operator('state')['data']").get("state") or {}
@@ -441,14 +395,11 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         cls.reset_product = cls.reset_evidence.get("product_sha256")
         cls.undo_after_reset = cls.script("mmdm.invoke_operator('undo')['data']")
 
-        # ---- 导出预览下：同一条命令**具名拒绝** ----
         cls.to_export_for_the_refusal = cls.script("mmdm.invoke_operator('set_preview', name=%r)['data']" % EXPORT)
         cls.refusal_state = cls.to_export_for_the_refusal.get("state") or {}
         cls.refused = cls.script("mmdm.invoke_operator('reset_physics')['data']")
         cls.after_refusal = cls.script("mmdm.invoke_operator('state')['data']").get("state") or {}
 
-        # ---- 世界**落后游标**那一格：只挪游标、世界还在原处 —— 重置要种在**游标那一帧**上 ----
-        #   先把世界摆到第 0 帧（点名读一次），再只挪游标：这一步之后 cursor=5 而 world=0，正是那一格。
         cls.back_for_the_lag = cls.script("mmdm.invoke_operator('set_preview', name=%r)['data']" % REAL_TIME)
         cls.read_at_the_world_frame = cls.script("mmdm.invoke_operator('set_frame', frame=0)['data']\nmmdm.invoke_operator('appearance')['data']")
         cls.lag_world_state = cls.script("mmdm.invoke_operator('state')['data']").get("state") or {}
@@ -496,7 +447,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
 
     @classmethod
     def edit_digest(cls):
-        """编辑数据的那 64 位：**点名**问一次（那一次点名走摘要算子）—— 证据里没有这一格。"""
         answer = cls.named("mmdm.invoke_operator('digest', scope='edit_data', frame='None', start_frame='None', preview='None')['data']")
         value = str(answer.get("digest_value") or "")
         if not HEX64.match(value):
@@ -506,7 +456,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
 
     @classmethod
     def named(cls, code):
-        """某个算子**自己交出来的那份对象**（脚本把它原样印出来，判据读的就是它）。"""
         answer = cls.script("import json\nprint('NAMED ' + json.dumps(%s, sort_keys=True))" % code)
         if not answer.get("ok"):
             raise AssertionError("the named command did not run: %s" % fold(json.dumps(answer)))
@@ -518,7 +467,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
     def sha(self, path):
         return sha256_file(path)
 
-    # ---- 判据 1：切到导出同步完成，当下给一句具名的话 ----
 
     def test_switching_to_the_export_preview_rebuilds_the_world_synchronously(self):
         problems = switch_to_export_problems("the switch to the export preview", self.to_export_log,
@@ -544,7 +492,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         self.assertTrue(problems, "a switch that does not say where the replay ran is still judged as fine")
         self.assertIn(REPLAYED, "\n".join(problems))
 
-    # ---- 判据 2：切到导出之后点名读到的证据与"从会话一开始就在导出"逐位相同 ----
 
     def test_the_switched_session_reads_bit_for_bit_what_an_export_session_reads(self):
         self.assertTrue(os.path.isfile(self.switched_path), "the switched session wrote no bone dump")
@@ -553,13 +500,11 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
                                         reference["sha256"],
                                         "bone dumps (this family's frame digest)")
         self.assertEqual(problems, [], "\n".join(problems))
-        #   控制组：实时那一份在同一个帧号上**不是**这一份（否则上面那条比的是同一个世界，什么都没判）。
         problems = must_differ_problems("the frame-%d bytes" % DEEP, self.sha(self.rt_path),
                                         self.sha(self.switched_path), "bone dumps",
                                         "the real-time world carried its own history, so a switch that did nothing"
                                         " would leave these two identical")
         self.assertEqual(problems, [], "\n".join(problems))
-        #   点名证据那两条（编辑摘要与产物 sha256）**前后不变**：产物与模式无关，那正是它们的意义。
         problems = bit_for_bit_problems("the named evidence", self.rt_digest, self.switched_digest,
                                         "edit-data digests")
         problems += bit_for_bit_problems("the named evidence", self.rt_product, self.switched_product,
@@ -582,7 +527,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
                                         self.sha(self.switched_path), "bone dumps", "control arm")
         self.assertTrue(problems, "two identical readings pass the 'these two must differ' arm")
 
-    # ---- 判据 3：切回实时接着走；切来切去幂等 ----
 
     def test_switching_back_keeps_the_world_it_has(self):
         problems = switch_back_problems("the switch back to the real-time preview", self.back_log,
@@ -635,7 +579,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
                             "the two readings this counter-proof compares do not actually differ")
 
 
-    # ---- 判据 4 的另一半：世界**落后游标**时，重置种在**游标那一帧**上 ----
 
     def test_the_reset_seeds_on_the_frame_the_session_stands_on(self):
         problems = reset_at_the_cursor_problems("the reset with the world lagging the cursor", self.lag_reset_log,
@@ -698,7 +641,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         self.assertTrue(problems_named(problems, STEPPER_STEPS), "the red does not name %s: %r"
                         % (STEPPER_STEPS, problems))
 
-    # ---- 判据 4/5：重置物理 ----
 
     def test_the_reset_reseeds_in_place_and_moves_nothing_else(self):
         problems = reset_problems("the reset", self.reset_log, self.before_reset, self.after_reset,
@@ -706,7 +648,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
                                   self.switched_product, self.reset_product,
                                   self.sha(self.switched_again_path), self.sha(self.reset_path))
         self.assertEqual(problems, [], "\n".join(problems))
-        #   撤销栈那一格**另有一条**读数：重置之后撤销**什么都没有**（拒绝），所以它没有留下可撤销的条目。
         self.assertFalse(self.undo_after_reset.get("ok"),
                          "the reset left something on the undo stack: %s"
                          % fold(json.dumps(self.undo_after_reset)))
@@ -774,7 +715,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         self.assertTrue(problems, "a reset that was ACCEPTED in the export preview is still judged as fine")
         self.assertIn(EXPORT, "\n".join(problems))
 
-    # ---- 判据 6：重置物理是"一条请求流过那条缝"（形状 + 反证） ----
 
     def test_the_reset_is_one_explicit_request_and_not_a_second_judgment(self):
         problems = one_place_problems(source_text(TIMELINE_SOURCE), source_text(MACHINERY_SOURCE))
@@ -796,7 +736,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
         problems = one_place_problems(patched, machinery)
         self.assertTrue(problems, "a third place that requests a rebuild is still judged as fine")
         self.assertIn("TimelineSession::seek_world", "\n".join(problems))
-        #   反证二：让重置自己判一次"要不要"（那就是第二处判定）。
         body = reset_body(text)
         self.assertTrue(body, "the reset's body was not found")
         judged = text.replace(body, body.replace("owned_stepper_->request_rebuild(frame, note);",

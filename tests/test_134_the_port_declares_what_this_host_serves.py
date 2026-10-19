@@ -1,34 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（**两次**：一次 `mmdm_gui --api-json` —— 它不建窗口，但它是一次
-#   mmdm_gui.exe 的进程启动；一次离屏窗口 + 它的控制端口），所以它在 tests/window_ledger.py 的
-#   WINDOW_COLD_START_BUDGETS 里有一笔预算 —— 那次冷启数是 worker 数出来的（数在 subprocess.Popen
-#   那条缝上），不是按耗时估的。没有界面层那一台宿主与命令行那一份出口都只起 mmdm.exe，不进这笔预算。
-"""一台宿主能收什么，由它自己那一侧声明：机读出口报**两份表**，端口状态报出它服务哪些请求（票 04）。
-
-判的是**行为与集合**，不判措辞：
-
-* **两份表**：出口里 `control_port.ops` 是**算子层那一半**（每个前端都有），`control_port_interface.ops`
-  是**界面层那一半**（哪几条请求是这一层加的、每条带哪一块）。两半**不相交**，合起来才是这台宿主服务
-  哪些请求。没有界面层的前端里第二张表**整个缺席** —— 缺席就是"没有这一层"，不是一张空表（空表说的是
-  另一件事，所以它被点名）。
-* **信封的块词汇**（`control_port.blocks`）是**共享**的那一半：一份答案在固定那几格之外还可能带哪几块
-  读数、每块的形状报在哪张表里 —— 两份出口里逐条相同（"这个协议的信封能带哪几块"是线那一侧的事实），
-  而每一条指向的那张形状表在同一份出口里真的在、真的非空。它是"线那一侧的字汇"，**不是**"这台宿主收了
-  什么"：后者由 op 表说（所以没有界面层的宿主上那份词汇照旧在，而那几条**请求**不在表里）。
-* **同一处来源**：端口状态报出的那一格（`status.ops`）与那两份表**双向**逐条对账：名字集合、条数
-  （不重复）、每一条都在对方那里。它是端口自己的账，而派发用的是同一张表。
-* **没有界面层的那台宿主上，那一层那几条请求不在表里**：问它们得到的是"没有这条请求"那句**具名
-  拒绝**（判出来的：rc=2、refused=true、点名那条 op、并报出这台宿主真的服务哪些）—— 不是空值、
-  不是沉默的默认、也不是"在但拒绝"。同一台宿主上 `run_script` 走的是另一条路（跑脚本那一半是共享
-  的，它在表里、而且真的跑），两种结局在这一模块里分得开。
-* **有界面层的那台宿主上它们照旧答得出**：那几条**按需**的请求各答出**它自己那一块**，而普通答案里
-  那些块一格都不带（读它们要钱，所以只有点名的那一条带）。
-* **反证成对**（每条都点名判什么 / 期望什么 / 实际拿到什么，而且与正控共用同一个判定函数）：第二张表
-  被换成一张空表 / 少了 / 多了 / 那一格里多一条少一条名字 ⇒ 同一个判定必须红并点名是哪一处。
-
-读数只来自这一跑自己交出来的东西（两份出口的字节、两条真宿主的答案），不读源码。
-"""
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
 import sys
@@ -40,25 +12,19 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from test_59_window_wiring import run_raw as run_gui   # noqa: E402 —— 窗口那条路的启动器只有这一份
-from test_92_control_port import Port, set_problems    # noqa: E402 —— 起离屏窗口 + 控制端口那个既有
-#   harness，以及那条两向集合判定（不在这里抄第二份）
-from test_133_the_first_windowless_host import a_running_host, run_mmdm   # noqa: E402 —— 后台宿主那条路
+from test_59_window_wiring import run_raw as run_gui   # noqa: E402
+from test_92_control_port import Port, set_problems    # noqa: E402
+from test_133_the_first_windowless_host import a_running_host, run_mmdm   # noqa: E402
 
 import tmp_root    # noqa: E402
 
 TMP = tmp_root.tmp_dir("t134-port-declares")
 
-#: 端口状态那一格的名字：**本宿主服务哪些请求**（一列 op 名）。
 SERVES_CELL = "ops"
-#: 出口里那两份表：算子层那一半与界面层那一半。
 OPERATOR_TABLE = "control_port"
 INTERFACE_TABLE = "control_port_interface"
-#: 算子层那一半那几条（每一个宿主都有；phases 是这一半里答一块读数的那一条），以及界面层那一半
-#: 那两条（每条带它自己那一块）。
 SHARED_OPS = ("status", "run_operator", "run_script", "phases", "kill", "quit")
 INTERFACE_BLOCKS = (("widgets", "widgets"), ("window", "window"))
-#: 信封的块词汇那三块（两半各有一条请求带它们：phases 在共享那一半，widgets / window 在界面层）。
 BLOCK_VOCABULARY = ("widgets", "phases", "window")
 
 
@@ -68,23 +34,16 @@ def fold(text, limit=600):
 
 
 def op_rows(payload, key):
-    """出口里那一张 op 表 -> 那几行（不是列表 -> 空）。"""
     table = (payload or {}).get(key)
     rows = table.get("ops") if isinstance(table, dict) else None
     return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
 
 
 def declared_served(payload):
-    """两份表合起来的名字（顺序 = 出口报出来的顺序：算子层那一半，再接上界面层那一半）。"""
     return ([row.get("op") for row in op_rows(payload, OPERATOR_TABLE)] +
             [row.get("op") for row in op_rows(payload, INTERFACE_TABLE)])
 
 def table_problems(payload, want_interface, front_end):
-    """两份表对着**这一个前端**应有的形状。空 = 一致。
-
-    `want_interface` 说的是"这个前端有没有界面层"—— 那是**这个前端**的事实，所以同一个判定函数喂给
-    两份出口必须给出两个不同的结论（反证臂就是拿另一份去喂它）。
-    """
     problems = []
     if OPERATOR_TABLE not in (payload or {}):
         problems.append("%s: the exit reports no %s table at all (%r)"
@@ -120,16 +79,6 @@ def table_problems(payload, want_interface, front_end):
 
 
 def carried_block_problems(payload, want_interface, front_end):
-    """词汇里那一块 ↔ "哪一条请求带它"。空 = 一致。
-
-    协议那一条约定是"一条请求答一块，而且块的名字就是那条请求的名字"，所以这一处对账把一个块与
-    一条请求连起来：块名要么在**算子层那一半**的 op 表里（共享那一半服务它：今天是 phases），要么
-    在**界面层**那一张里（那里的每一行还写着它带哪一块，逐条要相等）。
-
-    一个前端**没有**界面层的时候，界面层那两条请求连一行都没有（那一张表整个缺席）—— 于是带那两块
-    的请求在这份出口里根本不存在，而块词汇照旧在（它是线那一侧的字汇）。那种形状下这里判的是：
-    那些块**没有被当成这台宿主的一条请求**报出来（多报一条 = 红）。
-    """
     problems = []
     block = (payload or {}).get(OPERATOR_TABLE)
     rows = block.get("blocks") if isinstance(block, dict) else None
@@ -158,7 +107,6 @@ def carried_block_problems(payload, want_interface, front_end):
 
 
 def served_problems(served, payload, front_end):
-    """端口状态那一格 ↔ 出口那两份表：**双向**逐条对账（同一个前端、同一处来源）。空 = 一致。"""
     if not isinstance(served, list) or not served:
         return ["%s: the status answer carries no %r list (that cell is where a host says what it serves):"
                 " %r" % (front_end, SERVES_CELL, served)]
@@ -170,7 +118,6 @@ def served_problems(served, payload, front_end):
     duplicated = sorted(set(name for name in served if served.count(name) > 1))
     if duplicated:
         problems.append("%s: the status answer names %s twice" % (front_end, duplicated))
-    #   两向：端口状态报了而出口没声明的、出口声明了而端口状态没报的，两头都点名。
     problems += set_problems(declared_served(payload), served,
                              "the requests this host serves (the status answer vs the exit's two tables,"
                              " %s)" % front_end)
@@ -178,12 +125,6 @@ def served_problems(served, payload, front_end):
 
 
 def vocabulary_problems(payload, want_blocks, front_end):
-    """信封的**块词汇**（`control_port.blocks`）对着这一个前端应有的形状。空 = 一致。
-
-    词汇是**共享**的那一半：两份出口里逐条相同（"这个协议的信封能带哪几块"是线那一侧的事实），
-    而且每一条指的那张形状表在**同一份出口**里真的在、真的非空（块名与键名只在一处写，所以这里的
-    对账就是"它们没有漂"）。它**不是**"这台宿主收了什么" —— 那一件由 op 表说。
-    """
     problems = []
     rows = (payload or {}).get(OPERATOR_TABLE, {}).get("blocks") \
         if isinstance((payload or {}).get(OPERATOR_TABLE), dict) else None
@@ -210,7 +151,6 @@ def vocabulary_problems(payload, want_blocks, front_end):
 
 
 def block_problems(op, block, answer):
-    """一条**按需**的请求：它答出**它自己那一块**，而别的块一格都不带。空 = 一致。"""
     problems = []
     if answer.get("refused") or answer.get("exit_code") != 0:
         problems.append("%s was refused on a host that has an interface layer: %s"
@@ -228,7 +168,6 @@ def block_problems(op, block, answer):
 
 
 def ordinary_leaves_the_blocks_out_problems(answer, label):
-    """一条普通答案：那三块**一格都不带**（它们是按需的读数）。空 = 一致。"""
     problems = []
     for name, _block in INTERFACE_BLOCKS:
         if name in answer:
@@ -236,11 +175,9 @@ def ordinary_leaves_the_blocks_out_problems(answer, label):
                             " does not ask for it leaves it out" % (label, name))
     return problems
 
-# ============================ 两份表（机读出口） ============================
 
 
 class TheExitReportsTwoTablesTest(unittest.TestCase):
-    """同一个出口在两个 exe 上答的东西不同：命令行那一份只有算子层那一半，窗口那一份两张都有。"""
 
     @classmethod
     def setUpClass(cls):
@@ -269,7 +206,6 @@ class TheExitReportsTwoTablesTest(unittest.TestCase):
                          " layer: %s" % sorted(self.gui_payload))
 
     def test_the_shared_half_is_the_same_one_in_both_exits(self):
-        #   算子层那一半**共享**：它在两份出口里逐条相同（同一个前端有哪一层不改变这一半）。
         self.assertEqual([row.get("op") for row in op_rows(self.cli_payload, OPERATOR_TABLE)],
                          [row.get("op") for row in op_rows(self.gui_payload, OPERATOR_TABLE)],
                          "the operator layer's half is not the same table in the two exits")
@@ -289,7 +225,6 @@ class TheExitReportsTwoTablesTest(unittest.TestCase):
                          "a request is named twice in the two halves: %r" % (served,))
 
     def test_each_front_end_is_judged_by_its_own_half(self):
-        #   反证：拿另一份出口去喂同一个判定函数 ⇒ 必须红并点名缺的是哪一半。
         problems = table_problems(self.cli_payload, True, "mmdm.exe --api-json")
         self.assertTrue(problems, "a front end without an interface layer passed the judgement for one with"
                         " it => that criterion spins on nothing")
@@ -300,17 +235,14 @@ class TheExitReportsTwoTablesTest(unittest.TestCase):
         self.assertIn(INTERFACE_TABLE, " ".join(problems))
 
     def test_an_empty_second_table_is_not_the_same_as_an_absent_one(self):
-        #   反证：把第二张表换成一张**空表**（"有这一层，里面什么都没有"）⇒ 必须红并点名那一张表。
         empty = json.loads(json.dumps(self.gui_payload))
         empty[INTERFACE_TABLE] = {"ops": []}
         problems = table_problems(empty, True, "mmdm_gui.exe --api-json")
         self.assertTrue(problems, "an empty second table passed => 'absent' and 'empty' are not told apart")
         self.assertIn("empty", " ".join(problems))
-        #   控制组：那一份干净的出口本来就是绿的（反证判的是那一处，不是别的东西）。
         self.assertEqual(table_problems(self.gui_payload, True, "mmdm_gui.exe --api-json"), [])
 
     def test_the_block_vocabulary_is_the_same_in_both_exits(self):
-        #   信封的块词汇是**共享**的那一半：两份出口里逐条相同 —— 换一台宿主不改变"信封能带哪几块"。
         for payload, front_end in ((self.cli_payload, "mmdm.exe --api-json"),
                                    (self.gui_payload, "mmdm_gui.exe --api-json")):
             with self.subTest(front_end=front_end):
@@ -323,7 +255,6 @@ class TheExitReportsTwoTablesTest(unittest.TestCase):
                          "the block vocabulary moved between the two exits: it is the wire's, not a host's")
 
     def test_a_vocabulary_that_points_at_no_shape_table_is_red(self):
-        #   反证：块词汇里那一条指向一张**不在这份出口里**的表 ⇒ 同一个判定必须红并点名那一块。
         broken = json.loads(json.dumps(self.gui_payload))
         broken[OPERATOR_TABLE]["blocks"][0]["fields"] = "no_such_fields"
         problems = vocabulary_problems(broken, list(BLOCK_VOCABULARY), "mmdm_gui.exe --api-json")
@@ -332,7 +263,6 @@ class TheExitReportsTwoTablesTest(unittest.TestCase):
         self.assertIn(INTERFACE_BLOCKS[0][0], " ".join(problems))
 
     def test_a_request_that_is_not_named_by_its_own_block_is_red(self):
-        #   反证：把界面层那一条请求的 block 那一格改成一个别的名字 ⇒ 同一处对账必须红。
         broken = json.loads(json.dumps(self.gui_payload))
         broken[INTERFACE_TABLE]["ops"][0]["block"] = "phases"
         problems = carried_block_problems(broken, True, "mmdm_gui.exe --api-json")
@@ -341,7 +271,6 @@ class TheExitReportsTwoTablesTest(unittest.TestCase):
         self.assertIn(INTERFACE_BLOCKS[0][0], " ".join(problems))
 
     def test_each_interface_request_carries_a_block_from_that_vocabulary(self):
-        #   两半之间的那一处对账：界面层每一条请求说它带哪一块，那一块必须是共享词汇里报过的名字。
         vocabulary = set(row.get("name") for row in
                          (self.gui_payload[OPERATOR_TABLE] or {}).get("blocks") or [])
         for row in op_rows(self.gui_payload, INTERFACE_TABLE):
@@ -359,14 +288,11 @@ class TheExitReportsTwoTablesTest(unittest.TestCase):
                         " reconciliation red => it judges nothing")
         self.assertIn(INTERFACE_BLOCKS[-1][0], " ".join(problems))
 
-# ============================ 没有界面层的那台宿主：那几条不在表里 ============================
 
 
-# ============================ 有界面层的那台宿主：那几条照旧答得出 ============================
 
 
 class TheWindowHostServesTheInterfaceHalfTooTest(unittest.TestCase):
-    """同一份核心、另一台宿主：那几条按需的请求各答出它自己那一块，普通答案里一格都不带。"""
 
     @classmethod
     def setUpClass(cls):
@@ -399,7 +325,6 @@ class TheWindowHostServesTheInterfaceHalfTooTest(unittest.TestCase):
                 self.assertEqual(problems, [], "%s" % problems)
 
     def test_the_blocks_are_real_readings_not_an_empty_object(self):
-        #   控制组：那三块都真的读到了东西（空对象 = "有这一块但里面什么都没有"，那是另一件事）。
         for op, block in INTERFACE_BLOCKS:
             with self.subTest(op=op):
                 body = self.blocks[op].get(block)
@@ -415,7 +340,6 @@ class TheWindowHostServesTheInterfaceHalfTooTest(unittest.TestCase):
                               % fold(json.dumps(sorted(self.ordinary))))
 
     def test_a_reading_that_lost_its_block_is_red(self):
-        #   反证：把那一块从它自己的答案里拿掉（贴成 empty 也不行 —— 那是"有这一块但里面没有"）。
         op, block = INTERFACE_BLOCKS[0]
         stripped = dict(self.blocks[op])
         stripped.pop(block, None)
@@ -423,12 +347,9 @@ class TheWindowHostServesTheInterfaceHalfTooTest(unittest.TestCase):
         self.assertTrue(problems, "a reading with its own block taken out passed => that criterion spins on"
                         " nothing")
         self.assertIn(block, " ".join(problems))
-        #   控制组：那一份干净的答案本来就是绿的。
         self.assertEqual(block_problems(op, block, self.blocks[op]), [])
 
     def test_the_counter_proof_for_the_ordinary_answer_is_red_with_a_window_block_pasted_in(self):
-        #   反证：把窗口读数那一块贴进一条普通答案（"每封答案都带窗口那几格"那是搬走之前的形状）
-        #   ⇒ 上面那条集合判定必须红并点名它。
         pasted = dict(self.ordinary)
         pasted["window"] = self.blocks["window"].get("window")
         problems = ordinary_leaves_the_blocks_out_problems(pasted, "an ordinary answer")

@@ -469,11 +469,6 @@ class SeparationFromPmxIkTest(unittest.TestCase):
         self.assertGreater(len(data_on["result"]["bones"]), 0)
 
     def test_a_spelling_other_than_on_off_is_taken_and_the_canonical_text_is_what_is_reported(self):
-        """闸放行的每一个拼法都收下，而答案与日志里那一格报的仍是这一类值的**规范文本**（on/off）。
-
-        票 02 之前这条参数只收 on/off（比闸窄），实现自己把它当文本比；现在两侧读的是同一个类型。
-        判的是行为：--pmx_ik no 跑完（rc=0）、那一跑真的清了模型自带的 IK，而报出来的那一格是 off。
-        """
         args = ("--chain", "hip,knee", "--end", "ankle", "--goal", GOAL_OFF_AXIS)
         proc, data, _ = run_internal_ik("pmx-ik-no", *args, "--pmx_ik", "no")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -482,11 +477,6 @@ class SeparationFromPmxIkTest(unittest.TestCase):
         self.assertEqual(data["model"]["pmx_ik"], "off")
 
     def test_a_value_that_is_not_a_spelling_of_that_type_is_refused_by_the_declaration(self):
-        """一段不是这一类值的文本落在**闸**上：拒绝（rc=2，什么都没做）并点名那条参数。
-
-        这条是"某条实现只与 off 比较"那条**源码**读法的行为那一半（票 02 删掉了那条读法：它钉的
-        正是被删掉的那次比较）。
-        """
         args = ("--chain", "hip,knee", "--end", "ankle", "--goal", GOAL_OFF_AXIS)
         proc = run_mmdm("internal_ik", "--model", LEG_MODEL, "--output", os.path.join(TMP, "bad-pmx-ik.json"),
                         *args, "--pmx_ik", "maybe")

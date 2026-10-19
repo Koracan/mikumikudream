@@ -26,7 +26,6 @@ void append_utf8(std::string& out, std::uint32_t code) {
     }
 }
 
-// 严格 UTF-8 解码：遇到非法序列时整个序列替换成一个 U+FFFD（与 Unicode 的「最大子部分」策略一致）。
 void append_sanitized(std::string& out, const std::string& value) {
     const auto* bytes = reinterpret_cast<const unsigned char*>(value.data());
     const std::size_t size = value.size();
@@ -62,7 +61,6 @@ void append_sanitized(std::string& out, const std::string& value) {
                 code = (code << 6) | (bytes[i + k] & 0x3F);
             }
         }
-        // 拒绝过长编码、代理区与越界码位。
         if (ok && ((extra == 1 && code < 0x80) || (extra == 2 && code < 0x800) || (extra == 3 && code < 0x10000) ||
                    code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF))) {
             ok = false;
@@ -77,7 +75,7 @@ void append_sanitized(std::string& out, const std::string& value) {
     }
 }
 
-}  // namespace
+}
 
 std::string quote(const std::string& value) {
     std::string sanitized;
@@ -113,7 +111,7 @@ std::string quote(const std::string& value) {
 
 std::string number(double value) {
     if (!std::isfinite(value)) {
-        return "0";   // JSON 没有 nan/inf
+        return "0";
     }
     char buffer[64];
     std::snprintf(buffer, sizeof(buffer), "%.9g", value);
@@ -130,5 +128,5 @@ std::string integer(long long value) {
     return buffer;
 }
 
-}  // namespace json
-}  // namespace mmdm
+}
+}

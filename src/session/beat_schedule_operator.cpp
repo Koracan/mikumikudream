@@ -1,19 +1,3 @@
-//   节拍日程那一份**小读数**：名义节拍周期、它的毫秒文本、以及
-//   "拍号 -> 到点时刻"那一串。
-//
-//   那三样事实的**唯一**出处是会话层：kBeatPeriodNs 住 session/timeline.h，nominal_beat_period_ms_text()
-//   与 beat_due_ns() 住 session/timeline.cpp（钟与读数走的是同一个算式，这里不抄第二份）。
-//   为什么这条算子的工厂也住会话这一侧（src/session）：src/session/CMakeLists.txt 让 mmdm_session 链
-//   mmdm_eval —— 一个去调会话层符号的工厂如果住 src/eval，那条边就回过头来成了库循环。
-//
-//   为什么是**内部**算子（OperatorVisibility::Internal）：它是自检 / 验收器械（从前它是窗口探针那两行
-//   [BEAT] 的读数），照样注册、照样可被点名调用，只是不进用户的清单。先例：
-//   src/eval/ik_takeover_probe_operator.cpp 的那一行。判"这条读数对不对"的判据在
-//   tests/test_15_timeline.py（它的期望值从定义来，不从这份实现现读）。
-//
-//   纯算式、不需要会话、**不写文件**：这是一条小读数，走答案的 data 那一半
-//   （Operator::answer_carries_data）。入口那一侧写死的两个**展示格**不进口 —— 收多少拍、锚在哪一刻是
-//   **调用方**的事实（条数与锚点由参数给），产品的事实只有上面那三样。
 #include "io/json_writer.h"
 #include "operators/registry.h"
 #include "session/timeline.h"
@@ -27,9 +11,6 @@
 namespace mmdm {
 namespace {
 
-//   那三样事实的**唯一**出处就在隔壁那个头 / 那个实现（session/timeline.h / timeline.cpp）。
-//   它们的命名空间叫 gui 是历史（那一批符号是从界面层搬进这个不链 Qt 的库里的），这里用同一份定义，
-//   不抄第二份常量、也不抄第二份算式。
 using gui::beat_due_ns;
 using gui::kBeatPeriodNs;
 using gui::nominal_beat_period_ms_text;
@@ -43,11 +24,10 @@ bool parse_int(const std::string& text, long long& out) {
     return true;
 }
 
-}  // namespace
+}
 
 Operator make_beat_schedule_operator() {
-    //   内部：自检用的验收器械，注册、可点名调用，不进帮助与搜索。答案带数据（下面那些读数就是数据）。
-    Operator op{"beat_schedule", {kWayExecute, /*writes_edit_data=*/false, /*answer_carries_data=*/true,
+    Operator op{"beat_schedule", {kWayExecute, false, true,
                                   OperatorVisibility::Internal}};
     op.summary =
         "the beat clock's own schedule arithmetic: the nominal beat period, its millisecond text, and the due"
@@ -83,14 +63,11 @@ Operator make_beat_schedule_operator() {
             result.refuse("--ordinals must be a whole number, got '" + ordinals_param->second + "'");
             return result;
         }
-        //   一条日程没有"负数拍"：那是调用方写错了，不是一个更小的日程（点名拒绝，什么都不做）。
         if (ordinals < 0) {
             result.refuse("--ordinals must not be negative (it is how many beats the schedule covers), got '" +
                           ordinals_param->second + "'");
             return result;
         }
-        //   到点时刻是"锚 + 拍号 x 名义周期"：乘出来放不进 64 位就不是一条日程，而是一个溢出的数
-        //   （静默回绕会把读数变成一个看不见的谎）。
         const long long room = (std::numeric_limits<long long>::max() - anchor_ns) / kBeatPeriodNs;
         if (anchor_ns > 0 && ordinals > room) {
             result.refuse("--anchor_ns " + anchor_param->second + " with --ordinals " + ordinals_param->second +
@@ -122,4 +99,4 @@ Operator make_beat_schedule_operator() {
     return op;
 }
 
-}  // namespace mmdm
+}

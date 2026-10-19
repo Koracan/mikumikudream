@@ -35,7 +35,6 @@ void sdef_load_transform(const Vertex& vertex, Vec3& center, Vec3& cr0, Vec3& cr
     cr1 = (c + r1) * 0.5f;
 }
 
-// 「绝对世界旋转」逐位同义（乘单位旋转不产生任何浮点误差：mat4_mul 里加的全是精确的 0/自身）。
 Quat sdef_rotation(const Mat4& m0, const Mat4& m1, float w0) {
     return quat_slerp(quat_from_mat4(m0), quat_from_mat4(m1), 1.0f - w0);
 }
@@ -49,9 +48,8 @@ Vec3 sdef_point(const Vertex& vertex, const Vec3& position, const Mat4& m0, cons
            mat4_transform_point(m1, cr1) * w1;
 }
 
-}  // namespace
+}
 
-// 在 float32 里为什么与它不等（single-leg-ik 实测 1.49011612e-08），见 skinning.h 的说明。
 std::vector<Mat4> bind_world_matrices(const std::vector<Vec3>& bind_origins) {
     std::vector<Mat4> out;
     out.reserve(bind_origins.size());
@@ -151,4 +149,4 @@ void skin_vertices(const ModelInstance& model, const std::vector<Mat4>& worlds,
     }
 }
 
-}  // namespace mmdm
+}

@@ -1,4 +1,3 @@
-// 输出里**不放绝对路径**（只放模型名），这样同一份输入在不同 checkout 里跑出的 JSON 可以逐字节比对。
 #include "physics/physics_driver.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_stepper_factory.h"
@@ -62,7 +61,7 @@ RigidBody make_body(const std::string& name, BoneIndex bone, int group, unsigned
 
 constexpr float kTilt30Deg = 0.5235987755982988f;
 
-}  // namespace
+}
 
 void build_three_modes_scene(Scene& scene) {
     ModelInstance model;
@@ -146,8 +145,6 @@ void build_extremes_scene(Scene& scene) {
     scene.models.push_back(std::move(model));
 }
 
-
-// 静态可支撑的量级）。存在理由：chain-hang.pmx 的弹簧刚度 100 放在 X 轴、质量 0.5、重力 -98，
 void build_chain_clean_scene(Scene& scene) {
     ModelInstance model;
     model.name = "chain-clean";
@@ -194,7 +191,6 @@ void build_chain_clean_scene(Scene& scene) {
     scene.models.push_back(std::move(model));
 }
 
-// 存在理由：样机 single-joint-pendulum.pmx 的两个刚体都是动态的、也没有初速，所以它是「自由落体的刚体对」，
 void build_pendulum_static_scene(Scene& scene) {
     ModelInstance model;
     model.name = "pendulum-static";
@@ -220,9 +216,6 @@ void build_pendulum_static_scene(Scene& scene) {
     scene.models.push_back(std::move(model));
 }
 
-
-// 重叠（0.25 < 2*0.2），掩码让它们只与彼此碰撞（group 1 & mask 0x0002）。配合 --instances 1 就是「只有一半
-// 模型」的对照：对照里球自由落体、x 不变；两个实例时球互相推开、x 明显分开。
 void build_collision_demo_scene(Scene& scene) {
     for (int which = 0; which < 2; ++which) {
         ModelInstance model;
@@ -239,4 +232,4 @@ void build_collision_demo_scene(Scene& scene) {
     }
 }
 
-}  // namespace mmdm
+}

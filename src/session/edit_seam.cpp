@@ -2,10 +2,10 @@
 
 #include "eval/ik_constraint_graph.h"
 #include "eval/vmd_draft.h"
-#include "session/phase_ledger.h"      // 分相累计：这一缝里记的是产物那笔账
-#include "session/timeline.h"          // TimelineSession（唯一的可变 Scene 出口）
+#include "session/phase_ledger.h"
+#include "session/timeline.h"
 #include "io/json_writer.h"
-#include "io/vmd_file.h"           // io::write_vmd_bytes（写字节的唯一实现）
+#include "io/vmd_file.h"
 #include "operators/registry.h"
 #include "report/digest.h"
 
@@ -35,8 +35,6 @@ std::string status_text(CallStatus status, bool ok) {
         case CallStatus::InvalidParams: return "invalid-params";
         case CallStatus::FlagScopeRefused: return "flag-scope-refused";
         case CallStatus::NoInvoke: return "no-invoke";
-        //   上下文的规则说这里不能跑：这一档从前折进"跑过了"、宿主读的是 ok（它已经是 false），
-        //   所以这一句与"跑了但判定否"相同。NoExecute 在交互这条路上到不了，落在同一档。
         case CallStatus::ContextRefused:
         case CallStatus::NoExecute:
             return "operator-failed";
@@ -165,7 +163,7 @@ void bypass_direct_takeover(TimelineSession &session, const std::string &chain, 
     }
     graph->mark(static_cast<FrameIndex>(frame), false, Vec3{});
 }
-}  // namespace
+}
 
 std::string carrier_not_reproducible_text(const CarrierVerdict &verdict) {
     char buffer[2048];
@@ -199,8 +197,6 @@ const char *edit_operator_name(EditKind kind) {
     return kind == EditKind::Set ? kEditOperatorSetName : kEditOperatorDeleteName;
 }
 
-// 编码与它的 sha256 是同一笔账的两半，所以它们记在**同一相**里：一次点名算一次，分成两次记会把
-// "编了几遍"读成两倍。这条路上没有第二份编码器 —— 用的就是写回那一刻用的那一个。
 EditProductEvidence product_evidence(const TimelineSession &session) {
     PhaseTimer timer(Phase::MotionEncode);
     EditProductEvidence evidence;
@@ -296,18 +292,16 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     ctx.active_model = 0;
     ctx.frame = static_cast<FrameIndex>(request.frame);
     ctx.journal = &session.undo_stack();
-    ctx.selection = selection;                  // 宿主的选择状态（只读视图；两个编辑算子不读它）
+    ctx.selection = selection;
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
 
-    // "数据变了没有"的答案来自**算子自己**：只有真的改了值它才会把这一笔记进撤销栈，所以这件事
-    // 它本来就判过。这一条缝上一次内容摘要都不算 —— 要那 64 位的人走摘要算子（与产物那两格同一个口径）。
     bool ran_operator = false;
     if (bypass) {
         bypass_direct_write(scene, request);
         outcome.status = "bypassed";
         outcome.ok = false;
-        outcome.wrote_edit = true;   // 这一支真的把字节写进去了（下面那句点名说的就是这件事）
+        outcome.wrote_edit = true;
     } else {
         OperatorResult result;
         std::string problem;
@@ -323,8 +317,6 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     outcome.changed = outcome.wrote_edit;
     outcome.bypassed = bypass;
 
-    //（实测踩过：$MMDM_EDIT_BYPASS 一度因为算子已存在而溜过去，rc=0）。这一支自己知道它绕过了算子：
-    // 写进去的不是算子写的那一份，所以判词、rc 与 bypassed 都在这条支里定下来，不靠摘要差值去推。
     if (outcome.bypassed) {
         outcome.problem = "the edit data CHANGED after the write-back, and someone bypassed the only"
                           " write-back seam to do it ($MMDM_EDIT_BYPASS=direct-write): expected the operator '"
@@ -338,12 +330,8 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
         return outcome;
     }
 
-    // 产物字节**不在这里编**：走这条路的调用方没有点名要它。要它的人走 product_evidence()（那一个
-    // 编码器），于是"谁为这笔钱付过"在代码里看得见 —— 顺手替每一次真改动算一遍，正是这一族要摘掉的
-    // 那笔与工程规模成正比的固定开销。
     return outcome;
 }
-
 
 EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore &restore,
                                   const mmdm::BoneSelection *selection, const CarrierVerdict *carrier) {
@@ -374,7 +362,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     ctx.scene = &scene;
     ctx.active_model = restore.model;
     ctx.frame = restore.frame;
-    ctx.journal = nullptr;          // 恢复不压栈 （栈动的是游标；见头文件）
+    ctx.journal = nullptr;
     ctx.selection = selection;
     ctx.restore = &restore;
 
@@ -385,7 +373,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
         bypass_direct_restore(scene, restore);
         outcome.status = "bypassed";
         outcome.ok = false;
-        outcome.wrote_edit = true;   // 这一支真的把字节写进去了（下面那句点名说的就是这件事）
+        outcome.wrote_edit = true;
     } else {
         OperatorResult result;
         std::string problem;
@@ -414,7 +402,6 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
         return outcome;
     }
 
-    // 与写回那条路同一个口径：恢复也不顺手编产物（没点名就不算）。
     return outcome;
 }
 
@@ -457,17 +444,15 @@ EditOutcome apply_takeover_call(TimelineSession &session, const Params &params, 
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kTakeoverOperatorName;
-    // 打一行"已注入"会让读日志的人以为这一跑也绕过了）。
     const bool bypass_here = (bypass == TakeoverBypass::Both) ||
                              (bypass == TakeoverBypass::Mark && journal_edit) ||
                              (bypass == TakeoverBypass::Restore && !journal_edit);
-    // （Bypass::None + 非空 warning = "认不出来"）—— 后者若被吞掉，拼错的注入就成了静默无操作。
     if (!bypass_warning.empty() && (bypass_here || bypass == TakeoverBypass::None)) {
         outcome.log = bypass_warning;
     }
 
     InteractionContext ctx;
-    ctx.scene = &session.scene_for_write_back();   // 借用视图（ik_takeover 不读动作，但"非空 = 会话可用"）
+    ctx.scene = &session.scene_for_write_back();
     ctx.active_model = 0;
     ctx.frame = static_cast<FrameIndex>(frame);
     ctx.journal = journal_edit ? &session.undo_stack() : nullptr;
@@ -482,7 +467,7 @@ EditOutcome apply_takeover_call(TimelineSession &session, const Params &params, 
         bypass_direct_takeover(session, chain, frame, restore);
         outcome.status = "bypassed";
         outcome.ok = false;
-        outcome.wrote_edit = true;   // 这一支真的把图写进去了（下面那句点名说的就是这件事）
+        outcome.wrote_edit = true;
     } else {
         OperatorResult result;
         std::string problem;
@@ -512,7 +497,6 @@ EditOutcome apply_takeover_call(TimelineSession &session, const Params &params, 
         return outcome;
     }
 
-    // 为什么不是动作字节：这一半改的不是动作（动作那一半的产品由 apply_edit_request 编）。
     if (outcome.ok) {
         const std::string text = session.ik_graph_text();
         outcome.product_bytes = text.size();
@@ -520,7 +504,7 @@ EditOutcome apply_takeover_call(TimelineSession &session, const Params &params, 
     }
     return outcome;
 }
-}  // namespace
+}
 
 EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverRequest &request,
                                    const mmdm::BoneSelection *selection) {
@@ -529,7 +513,7 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     Params params;
     params["chain"] = request.chain;
     params["frame"] = std::to_string(request.frame);
-    return apply_takeover_call(session, params, request.frame, nullptr, /*journal_edit=*/true, selection, bypass,
+    return apply_takeover_call(session, params, request.frame, nullptr, true, selection, bypass,
                                bypass_warning);
 }
 
@@ -538,7 +522,7 @@ EditOutcome apply_takeover_restore_request(TimelineSession &session, const IkTak
     std::string bypass_warning;
     const TakeoverBypass bypass = takeover_bypass_from_environment(&bypass_warning);
     const Params params;
-    return apply_takeover_call(session, params, static_cast<int>(restore.frame), &restore, /*journal_edit=*/false,
+    return apply_takeover_call(session, params, static_cast<int>(restore.frame), &restore, false,
                                selection, bypass, bypass_warning);
 }
 
@@ -573,5 +557,5 @@ std::string edit_outcome_json(const EditOutcome &outcome) {
            ",\"log\":" + json::quote(outcome.log) + "}";
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

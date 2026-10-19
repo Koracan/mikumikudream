@@ -1,13 +1,13 @@
 #include "gui/shell.h"
 
 #include "gui/i18n.h"
-#include "session/phase_ledger.h"   // 常驻那一拍"交给窗口"那一段的计时（唯一那份计时帮手）
+#include "session/phase_ledger.h"
 #include "gui/session_executor.h"
 #include "gui/timeline_panel.h"
 #include "gui/usage_text.h"
 #include "gui/viewport.h"
-#include "gui/viewport_rhi.h"   // rhi_can_arrive()：这个平台真的画得出来（"有真窗口 ⇒ 实时预览"那一句的另一半）
-#include "io/json_writer.h"   // live_widgets_json()：那几格读数按 JSON 交出去（唯一一份拼 JSON 的实现）
+#include "gui/viewport_rhi.h"
+#include "io/json_writer.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
@@ -53,7 +53,6 @@ namespace {
 
 constexpr int kExportPumpMillis = 5;
 
-// 大纲两列的定宽（理由见构造函数里那一句）：列宽不由表头文案定。
 constexpr int kOutlinerNameWidth = 150;
 constexpr int kOutlinerKindWidth = 100;
 
@@ -76,7 +75,6 @@ QMenu* add_menu(QMenuBar* bar, const char* object_name, const QString& title) {
     return menu;
 }
 
-// 菜单标题的 key 从 objectName 长出来（动作那一族在 i18n 里：渲染、报告与打包器共用一份查表）。
 QString menu_label(const std::string& object_name) {
     const std::string prefix = "mmdm_menu_";
     const std::string suffix = object_name.rfind(prefix, 0) == 0 ? object_name.substr(prefix.size())
@@ -84,11 +82,6 @@ QString menu_label(const std::string& object_name) {
     return i18n::tr("menu." + suffix);
 }
 
-//   两条测试注入（不是产品行为，缺省都不存在 ⇒ 与从前逐字相同）：
-//     · $MMDM_VIEWPORT_IGNORE_GEOMETRY=1 —— 控件自己那一对像素变了也不重新装配（修复之前那条路）；
-//     · $MMDM_WINDOW_PANE_STEP=<px>      —— 第一批字节交上去之后，把大纲那条分隔线推开 <px>
-//       （用户拖那条线做的是同一件事）：于是"控件自己那一对像素"在装配**之后**变了。
-//   两个合起来就是那条反证臂：把"像素变了"这件事造出来，再让产品不去理它 ⇒ 判据必须红。
 bool pixel_moves_are_ignored() {
     const QString text = qEnvironmentVariable("MMDM_VIEWPORT_IGNORE_GEOMETRY");
     return text == QString::fromUtf8("1");
@@ -100,15 +93,12 @@ int pane_step_pixels() {
     return ok && pixels > 0 ? pixels : 0;
 }
 
-//   一个数写成**参数文本**：要逐位往返（读回来必须是同一个 double），所以用 to_chars 那个最短且
-//   无损的写法 —— 结论里印数的 %.9g 是**读数**的写法，不是交出去的那个值的写法。
 std::string parameter_number_text(double value) {
     char buffer[64];
     const std::to_chars_result written = std::to_chars(buffer, buffer + sizeof(buffer), value);
     return std::string(buffer, written.ptr);
 }
 
-//   只写这一条手势要的那几个参数：多写一个会被算子按名拒绝。
 mmdm::Params move_camera_params(EditorCameraGesture gesture, float dx, float dy, int steps) {
     mmdm::Params params;
     params["gesture"] = editor_camera_gesture_name(gesture);
@@ -119,8 +109,6 @@ mmdm::Params move_camera_params(EditorCameraGesture gesture, float dx, float dy,
     return params;
 }
 
-
-// 状态栏那一格永远说得出「现在用的是哪一种语言」；目录没读到时同一格里再补一句点名。
 QString language_status_text() {
     QString label = i18n::tr("status.language");
     if (label.contains(QLatin1String("%1"))) label = label.arg(i18n::language_name(i18n::language()));
@@ -129,7 +117,6 @@ QString language_status_text() {
     return QString::fromStdString(notice) + QLatin1Char(' ') + label;
 }
 
-// 为什么需要这一条：**有 parent ≠ 进了布局**。Qt 会给一个"造出来、挂了 parent、但没人
 bool layout_tree_contains(QLayout* layout, const QWidget* widget) {
     if (layout == nullptr) return false;
     for (int i = 0; i < layout->count(); ++i) {
@@ -148,7 +135,7 @@ bool window_zero_viewport() {
 
 bool managed_by_parent_layout(const QWidget* widget) {
     const QWidget* parent = widget->parentWidget();
-    if (parent == nullptr || parent->layout() == nullptr) return true;   // 没有布局就没什么可判的
+    if (parent == nullptr || parent->layout() == nullptr) return true;
     return layout_tree_contains(parent->layout(), widget);
 }
 
@@ -205,8 +192,6 @@ Check check_key_widget(const QMainWindow& window, const KeyWidget& key) {
         check.line = failure(name, what, QString::fromUtf8("there is an object with the same name, but it is not a QWidget"));
         return check;
     }
-    //   默认隐藏的面板：契约是「在树上**且此刻不亮**」。它亮着不是缺陷（用户开了它），
-    //   但判据读的就是默认状态，所以这一档判 default-hidden 那一格。
     if (key.kind == KeyKind::HiddenPanel) {
         if (widget->isVisible()) {
             check.line = failure(name, what,
@@ -243,8 +228,7 @@ Check check_key_widget(const QMainWindow& window, const KeyWidget& key) {
     return check;
 }
 
-}  // namespace
-
+}
 
 const QVector<KeyWidget>& key_widgets() {
     static const QVector<KeyWidget> keys = {
@@ -261,28 +245,16 @@ const QVector<KeyWidget>& key_widgets() {
         {"mmdm_dock_properties", KeyKind::Widget, "panel: properties (dock)"},
         {"mmdm_properties_body", KeyKind::Widget, "panel content: the properties body"},
         {"mmdm_statusbar", KeyKind::Widget, "status bar"},
-        //   Python 控制台：默认**隐藏**的可停靠面板（View 菜单开合）。它进这张表是因为它必须
-        //   按 objectName 可认；HiddenPanel 那一档判的是「在树上**且此刻不亮**」—— 默认隐藏
-        //   本身就是契约，所以它不能按「可见 + 非零尺寸」那一档判（那样它一开就红）。
         {"mmdm_dock_console", KeyKind::HiddenPanel, "panel: Python console (hidden by default)"},
         {"mmdm_console_output", KeyKind::HiddenPanel, "panel content: the console output"},
     };
     return keys;
 }
 
-//   会话是**宿主**（窗口那一跑）构造的：界面层那几样读数与那一半实现在这一处交进去
-//   （session_host_facts()：有没有真窗口、平台名、用法文本、关于框那两行、问人要一个路径）。
-//   宿主是那个"一个进程里至多一台"的东西（SessionHost::the_one，见 control/host.h）：
-//   **窗口在它上面当一个视图**，手里只有它那一份会话的引用 —— "谁持有会话"由类型说，不由窗口说。
 MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent),
       host_(mmdm::SessionHost::the_one(mmdm::gui::session_host_facts())),
       session_(host_.session()) {
-    //   窗口宿主在**自己启动时**显式说一次："这个会话跑实时预览"。会话自己的初值是导出预览（会话
-    //   里没有"窗口"这个概念，它不知道宿主画不画得出来），所以"眼前有一个真的、画得出来的窗口 ⇒
-    //   实时预览"这条推理**只住在这里**：那两处读数（有没有真窗口、这个平台画不画得出来）都是界面层
-    //   自己的事实。没有真窗口（离屏那个空壳）或平台画不出来时什么都不说 —— 会话留在它自己的初值上，
-    //   那条路上的既有判据因此一个数都不用改。
     if (has_a_real_window() && rhi_can_arrive()) {
         session_.the_host_starts_the_session_in(kPreviewRealTime);
     }
@@ -298,9 +270,6 @@ MainWindow::MainWindow(QWidget* parent)
         std::fflush(stderr);
     }
 
-    //   Python 控制台：可停靠面板，**默认隐藏**，View 菜单开合，跑在眼前这个会话上。
-    //   绑定是**一次执行**里的事，所以这里给的是一个「这一次绑谁」的提供器；面板与执行器
-    //   都在（面板自己不依赖会话怎么来的）。
     console_.reset(new ConsolePanel(this));
     console_binding_ = std::make_unique<WindowSessionAccess>(&session_, this, has_a_real_window(),
                                                               std::string("console"));
@@ -321,14 +290,11 @@ MainWindow::MainWindow(QWidget* parent)
     viewport->setMinimumSize(64, 64);
     central_layout->addWidget(viewport, 1);
     viewport_ = viewport;
-    //   控件自己那一对像素一变就回到这儿：会话那一对要重交、控件手上那一批要按新的一对重装。
-    //   装配出来的相机是拿那一刻的像素算的 ⇒ 这一处不做，"画面"就取决于布局什么时候生效。
     viewport->set_pixels_moved_callback([this]() { this->the_viewport_pixels_moved(); });
 
     TimelinePanel* timeline = new TimelinePanel(central);
     timeline->setObjectName(QString::fromUtf8("mmdm_timeline"));
     timeline->set_scrub_callback([this](int) { sync_viewport_to_session(); });
-    //      投递没进 handler 时**不静默退回** —— 控件把它记成 delivery_failures，探针的 [NAV] 行印出来
     viewport->set_view_navigation_callback(
         [this](const ViewNavigationEvent& event) { return this->navigate_view(event); });
     viewport->set_gizmo_mouse_delivery(QGuiApplication::platformName() == QString::fromUtf8("offscreen")
@@ -343,25 +309,18 @@ MainWindow::MainWindow(QWidget* parent)
     QTreeWidget* tree = new QTreeWidget(outliner);
     tree->setObjectName(QString::fromUtf8("mmdm_outliner_tree"));
     tree->setHeaderLabels({i18n::tr("outliner.column.object"), i18n::tr("outliner.column.type")});
-    // 列宽也是布局的决定：表头那两句（对象 / 类型 vs Object / Type）长度不同，列宽跟着变，
-    // 这个 dock 就一宽一窄，中央的视口跟着变 —— 于是「装配与拾取用同一批像素」会随语言漂。
     tree->header()->setSectionResizeMode(QHeaderView::Fixed);
     tree->header()->resizeSection(0, kOutlinerNameWidth);
     tree->header()->resizeSection(1, kOutlinerKindWidth);
     tree->setMinimumWidth(kOutlinerNameWidth + kOutlinerKindWidth);
-    //   这个 dock 的宽度同样是**布局的决定**，不是内容的决定：树里一多出几行，竖向滚动条与表头就把
-    //   它撑宽几格，中央的视口跟着变窄 —— 于是"装配与拾取用同一批像素"会随会话里有什么而漂。
-    //   所以树的尺寸建议不参与布局：宽度只由上面那两个列宽与这一处的最小宽度定。
     tree->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     outliner->setWidget(tree);
     addDockWidget(Qt::LeftDockWidgetArea, outliner);
     dock_outliner_ = outliner;
     outliner_tree_ = tree;
     outliner_.reset(new OutlinerPanel(tree));
-    //   大纲里点一行 = 选骨（row 0 = 模型本身 ⇒ select_model）：**同一个形状**（名字 + 参数），
-    //   与窗口探针那条 outline: 走的是同一条算子。
     outliner_->set_row_callback([this](int bone) {
-        sync_viewport_size();   // 命令之前先把真控件的像素交给会话（装配的输入）
+        sync_viewport_size();
         if (bone < 0) {
             run_the_session_operator("select_model", mmdm::Params(),
                                      std::string("mmdm_outliner_tree"));
@@ -380,9 +339,8 @@ MainWindow::MainWindow(QWidget* parent)
     addDockWidget(Qt::RightDockWidgetArea, properties);
     dock_properties_ = properties;
     properties_.reset(new PropertiesPanel(body));
-    //   属性面板改一个数 = edit_pose（两个参数：哪一个分量、新值）：与窗口探针那条 pose: 同一条算子。
     properties_->set_edit_callback([this](const std::string& component, double value) {
-        sync_viewport_size();   // 命令之前先把真控件的像素交给会话（装配的输入）
+        sync_viewport_size();
         mmdm::Params params;
         params["component"] = component;
         params["value"] = parameter_number_text(value);
@@ -393,23 +351,16 @@ MainWindow::MainWindow(QWidget* parent)
     status->setObjectName(QString::fromUtf8("mmdm_statusbar"));
     status_ = status;
 
-    //   控制端口那一格（**报出点之一**）：常驻件，所以它不会与会话那一行抢位置。
-    //   端口还没开起来时它是空的（空 = 还没有端口，不是「端口号是 0」）。
     QLabel* port_cell = new QLabel(status);
     port_cell->setObjectName(QString::fromUtf8("mmdm_statusbar_port"));
     port_cell->setText(QString());
     status->addPermanentWidget(port_cell);
     status_port_ = port_cell;
 
-    // 状态栏那一格**点一下就换语言**（zh <-> en）：用户要的「改语言不用重启」就是这一下。
     QToolButton* language = new QToolButton(status);
     language->setObjectName(QString::fromUtf8("mmdm_statusbar_language"));
-    // 不吃焦点：它只是个开关。抢焦点会把「隐藏面板 ⇒ 焦点离开数字框 ⇒ editingFinished 多记
-    // 一条 edit_pose」那条老路重新点亮（那是窗口既有行为，不归这里改）。
     language->setFocusPolicy(Qt::NoFocus);
     language->setAutoRaise(true);
-    // 状态栏的高度取常驻件里最大的 sizeHint，而这个按钮比一个普通标签高 1px：中央区就被挤矮
-    // 一格（冒烟与探针两次量到的视口高度会差一格）。按「一行文字」的高度钉住它。
     language->setFixedHeight(QFontMetrics(status->font()).height());
     status->addPermanentWidget(language);
     status_language_ = language;
@@ -449,17 +400,12 @@ MainWindow::MainWindow(QWidget* parent)
         progress_ = progress;
     }
     {
-        //   长活唯一的出口（这一族要的就是它）：导出期间进度那一格旁边亮起这一个控件。它只做一件事 ——
-        //   把「这一次导出该停了」告诉会话（request_export_cancel）；停不停、停在哪儿由会话在进度边界上判。
         QToolButton* cancel = new QToolButton(status);
         cancel->setObjectName(QString::fromUtf8("mmdm_progress_cancel"));
         cancel->setText(i18n::tr("export.cancel"));
         cancel->setToolTip(i18n::tr("export.cancel_tooltip"));
         cancel->setAutoRaise(true);
-        // 不吃焦点：与状态栏那一格语言按钮同一条理由（抢焦点会把面板里那几个数字框的编辑多记一条）。
         cancel->setFocusPolicy(Qt::NoFocus);
-        // 状态栏的高度取常驻件里最大的 sizeHint：它一闪出来就把中央区挤矮一格的话，视口像素会在导出
-        // **中间**变一次（装配与拾取用的是同一对像素）。按「一行文字」钉住高度。
         cancel->setFixedHeight(QFontMetrics(status->font()).height());
         cancel->setVisible(false);
         QObject::connect(cancel, &QToolButton::clicked, this, [this]() { session_.request_export_cancel(); });
@@ -467,8 +413,6 @@ MainWindow::MainWindow(QWidget* parent)
         progress_cancel_ = cancel;
     }
     {
-        //   判据侧的**驱动**（不是被测实现的一条路）：第 n 条进度事件之后按一下上面那个控件 —— 走的是
-        //   控件自己的 clicked 那条路，与用户用鼠标按下它一模一样；只按一次（同一个进程里第二次导出不按）。
         const char* env = std::getenv("MMDM_EXPORT_CANCEL_AFTER");
         cancel_after_events_ = env == nullptr ? 0 : std::atoi(env);
         if (cancel_after_events_ > 0) {
@@ -479,9 +423,6 @@ MainWindow::MainWindow(QWidget* parent)
         }
     }
     {
-        //   测试注入（判据的开关，不是产品行为）：$MMDM_WINDOW_HIDDEN_MS=<n> 让窗口**先隐藏 n 毫秒**再
-        //   显示回来 —— 「不可见即停 / 重新可见后接着走（不追补）」这两半因此能在同一台窗口上判到。
-        //   窗口建好时读一次；n <= 0 / 没设 / 读不成整数 ⇒ 什么都不做（与从前逐字相同）。
         const char* env = std::getenv("MMDM_WINDOW_HIDDEN_MS");
         if (env != nullptr && *env != '\0') {
             char* end = nullptr;
@@ -510,30 +451,26 @@ MainWindow::MainWindow(QWidget* parent)
         export_feedback_.mode = export_progress_mode_;
     }
     session_.set_event_loop_pump([]() {
-        //   为什么不直接 processEvents(AllEvents, 5ms)：实测它**不保证**等满 —— 无事件可处理时它
+                // processEvents(AllEvents, 5ms) 不保证等满（无事件时提前返回）。
+
         QEventLoop loop;
         QTimer::singleShot(kExportPumpMillis, &loop, &QEventLoop::quit);
         loop.exec();
     });
 
     AppOutcome opened_with_no_session;
-    apply_outcome(opened_with_no_session);   // 建完面板摆一次样子（还没有会话：一份空场景）
+    apply_outcome(opened_with_no_session);
     language_hook_ = i18n::on_language_changed([this] { this->retranslate_ui(); });
     retranslate_ui();
 }
 
 MainWindow::~MainWindow() {
-    //   先断掉"面板可见性变了 ⇒ 重画勾选态"那条线：面板是这个窗口的成员（`console_`），
-    //   它析构时 Qt 还会再发一次 visibilityChanged，而那时 `console_` 已经被销毁了 ——
-    //   回调再读它就是撞在一块已经自由的内存上（退场时崩，正是这一条）。
     if (console_ != nullptr && console_->dock() != nullptr) {
         QObject::disconnect(console_->dock(), nullptr, this, nullptr);
     }
     i18n::forget_language_hook(language_hook_);
 }
 
-// 窗口标题、菜单标题、动作文本、面板标题、树表头、状态栏那一格都是 Qt 自己管的：
-// 建好之后要改语言，只能把它们逐个重新写一遍 —— 这一遍就是「改语言不用重启」的全部。
 void MainWindow::retranslate_ui() {
     setWindowTitle(i18n::tr("window.title"));
     if (QMenuBar* bar = menuBar(); bar != nullptr) {
@@ -562,10 +499,7 @@ void MainWindow::retranslate_ui() {
             {i18n::tr("outliner.column.object"), i18n::tr("outliner.column.type")});
     }
     if (status_language_ != nullptr) status_language_->setText(language_status_text());
-    // 面板里那几句是**每次刷新时**从会话现读的：语言变了要把它们重新读一遍，否则停在旧语言。
     if (timeline_ != nullptr) {
-        // set_range() 会把那几个标签重刷一遍，而它**不**动会话（set_frame() 会再走一次 go_to，
-        // 那是一次真正的求值：改语言不该顺手多记一条命令）。
         timeline_->set_range(timeline_->start_frame(), timeline_->end_frame());
         if (auto* play = timeline_->findChild<QToolButton*>(
                 QString::fromUtf8("mmdm_timeline_play"))) {
@@ -598,8 +532,6 @@ void MainWindow::build_menus() {
         QAction* action = menu->addAction(i18n::action_label(spec.name));
         action->setObjectName(QString::fromUtf8(spec.name));
         action->setStatusTip(i18n::action_tip(spec.name));
-        //   有没有勾选态由那一行自己说（the_row_is_checkable），勾成什么样由**下层**说
-        //   （sync_menu_states 一处读它）。这一条回调不判任何值。
         if (the_row_is_checkable(spec)) action->setCheckable(true);
         const QString name = action->objectName();
         QObject::connect(action, &QAction::triggered, this, [this, name]() {
@@ -607,9 +539,6 @@ void MainWindow::build_menus() {
         });
     }
 
-    //   View → 控制台：开合那个可停靠的面板。它**不是**会话语义的一行（面板开关是窗口自己的事），
-    //   所以它是菜单上自己建的那一个 QAction。它的勾选态**也**从下层读：读的是那个面板此刻亮不亮
-    //   （面板自己改了可见性也走同一处），不是"这一下被点过没有"。
     if (QMenu* view = menus.value(QString::fromUtf8("mmdm_menu_view"), nullptr);
         view != nullptr) {
         QAction* toggle = view->addAction(i18n::tr("view.console"));
@@ -631,12 +560,6 @@ void MainWindow::build_menus() {
     sync_menu_states();
 }
 
-//   勾选态与可用性**只有这一处写**，而且两样都从**下层读**：
-//     * 会话语义的那几行勾的是**会话自己那一格**（预览 / 物理 profile）—— 窗口、面板、脚本与端口
-//       读的是同一格，所以勾不可能与它不一致；
-//     * 窗口自己的那一行勾的是那个面板此刻亮不亮；
-//     * 可用性 = 落点在不在（算子真的在注册表里 / 脚本真的注册了 / 窗口真的认得那条命令）。
-//       指向不存在的东西的菜单项是**灭的**，而不是点下去什么都不发生。
 void MainWindow::sync_menu_states() {
     for (const AppAction& spec : app_actions()) {
         QAction* action = findChild<QAction*>(QString::fromUtf8(spec.name));
@@ -650,10 +573,9 @@ void MainWindow::sync_menu_states() {
 }
 
 void MainWindow::run_named_action(const QString& name) {
-    sync_viewport_size();   // 命令之前先把真控件的像素交给会话（装配的输入）
+    sync_viewport_size();
     const AppAction* spec = find_app_action(name.toStdString());
     if (spec == nullptr) {
-        // 走不到这里（每个 QAction 都是从清单里建的）；走不到也要**点名**，不许静默。
         AppOutcome missing;
         missing.action = name.toStdString();
         missing.command = name.toStdString();
@@ -664,17 +586,11 @@ void MainWindow::run_named_action(const QString& name) {
         apply_outcome(last_outcome_);
         return;
     }
-    //   这一行**是谁的事**由表里那一列说：会话语义的行落在那条算子上（界面层不再直调会话实现），
-    //   内置脚本的行落在那条脚本上，窗口自己的事留在窗口里。三类的公共收尾是下面那两步。
     last_outcome_ = mmdm::gui::run_menu_action(session_, *console_binding_, *spec);
     apply_outcome(last_outcome_);
-    //   这一下要不要关窗由**那条流程的判定**说（[OK] / [FAIL] 与它无关：取消也是判定成立的一支）：
-    //   菜单那一下把判定应用成"退出事件循环"，关窗那一下应用成"接受那个关闭事件"（见 closeEvent）。
     if (last_outcome_.window_closes) qApp->quit();
 }
 
-//   改会话的那一下只有这一个形状（见头文件里那一格）：名字 + 参数递给**算子**那一条入口，结论
-//   落到这一下的 last_outcome_ 并应用出去 —— 窗口里每一条改会话的支都只给它名字与参数。
 const AppOutcome& MainWindow::run_the_session_operator(const char* name, const mmdm::Params& params,
                                                        const std::string& action) {
     last_outcome_ = mmdm::gui::run_the_operator_call(session_, *console_binding_, name, params,
@@ -683,8 +599,6 @@ const AppOutcome& MainWindow::run_the_session_operator(const char* name, const m
     return last_outcome_;
 }
 
-//   一条**要一个路径**的支（装载 / 保存 / 导出）：op 里写的那个路径**原样**交给那条算子，空 =
-//   由会话自己问人（于是"没有会话时先具名拒绝、不去问人"这条次序一条路都不动）。
 const AppOutcome& MainWindow::run_the_path_operator(const char* name, const std::string& path) {
     mmdm::Params params;
     params["path"] = path;
@@ -701,14 +615,12 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
     }
     AppOutcome outcome;
     switch (op.kind) {
-        // ---- 改会话的那些支：凑 Params -> 跑那条 invoke 算子 -> 折成结论（一处：上面那个 helper）----
         case WindowOpKind::OpenModel: return run_the_path_operator("open_model", op.path);
         case WindowOpKind::OpenMotion: return run_the_path_operator("open_motion", op.path);
         case WindowOpKind::OpenProject: return run_the_path_operator("open_project", op.path);
         case WindowOpKind::SaveProject: return run_the_path_operator("save_project", op.path);
         case WindowOpKind::ExportBakedVmd: return run_the_path_operator("export_baked_vmd", op.path);
         case WindowOpKind::DumpBones: {
-            //   dump-bones 的路径是**必填**的（解析期就拒了空），所以它不问人：位置参数落在 output 上。
             mmdm::Params params;
             params["output"] = op.path;
             return run_the_session_operator("dump_bones", params);
@@ -725,7 +637,6 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
             params["index"] = std::to_string(op.bone);
             return run_the_session_operator("select_bone", params);
         }
-        // ---- 宿主面：这些**不走**算子（视图状态 / 装配与账 / 播放那一拍 / 记账：它们不改会话）----
         case WindowOpKind::Assemble: outcome = session_.note_viewport_assembly(); break;
         case WindowOpKind::Play: {
             if (timeline_ == nullptr) {
@@ -744,7 +655,6 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
         }
         case WindowOpKind::ViewportLedger: {
             const ViewportLedger ledger = viewport_ledger();
-            //   平台名是**这一侧**的事（会话库不链 Qt、也不自己问平台）：读它的人就在这里。
             outcome = session_.note_viewport_ledger(ledger.uploads, ledger.first_identity,
                                                     ledger.last_identity, ledger.last_scene_frame,
                                                     ledger.last_vertex_bytes,
@@ -786,19 +696,15 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
                 outcome = session_.note_refusal("view_navigation", "mmdm_viewport", failure);
                 break;
             }
-            return last_outcome_;   // 结论由控件那条线（回调 -> 命令 -> apply_outcome）产生
+            return last_outcome_;
         }
         case WindowOpKind::Pick: {
-            //   视口里点一下是一条**算子**（pick，两格像素）。两格像素写成参数文本用的是 %.9g 那个
-            //   写法（json::number，仓库里"一个数写成文本"的那一份）：读回来还是同一对像素，
-            //   与结论里印出来的是同一个写法。
             mmdm::Params params;
             params["x"] = mmdm::json::number(op.px);
             params["y"] = mmdm::json::number(op.py);
             return run_the_session_operator("pick", params);
         }
         case WindowOpKind::KeyPose: {
-            //   骨名空 = 会话此刻选中那根（算子面同一个约定）；帧号 -1 = 会话当前那一帧。
             mmdm::Params params;
             params["bone"] = op.name;
             params["frame"] = std::to_string(op.frame);
@@ -807,7 +713,7 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
         case WindowOpKind::Mouse: outcome = session_.mouse_op(op.gizmo); break;
         case WindowOpKind::Pose: {
             if (properties_ != nullptr) properties_->commit_field(op.component, op.value);
-            return last_outcome_;   // 结论 = 控件那条线里那条命令的结论
+            return last_outcome_;
         }
         case WindowOpKind::OutlineRow: {
             if (outliner_ != nullptr && outliner_->activate_row(op.row)) return last_outcome_;
@@ -821,9 +727,6 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
             return last_outcome_;
         }
         case WindowOpKind::CloseWindow: {
-            //   关窗那一路**真的**发一个 Qt 关闭事件（closeEvent 里跑的就是用户按那个 X 时那一条）。
-            //   这一格的结论 = 那条流程的结论（它已经写进 last_outcome_ 了），这里再把"窗口真的关了
-            //   没有"接上去：那是**活控件读数** —— 流程的判定与控件的实际状态是两件事，判据读两格一致。
             this->close();
             last_outcome_.notes.push_back(std::string("[CLOSE] window close-event outcome_closes=") +
                                           (last_outcome_.window_closes ? "1" : "0") +
@@ -831,8 +734,6 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
             return last_outcome_;
         }
         case WindowOpKind::Console: {
-            //   这一条**就是控制台**：窗口探针把代码交给面板，面板交给那**一个**执行器。
-            //   所以「控制台那条判据」判的确实是控制台 —— 换成执行器，它就红。
             if (console_ == nullptr) {
                 outcome = session_.note_refusal("console", "mmdm_dock_console",
                                                 "console: this window has no console panel (mmdm_dock_console "
@@ -843,7 +744,7 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
             if (console_binding_ != nullptr) outcome = console_binding_->note(op.code, report);
             break;
         }
-        case WindowOpKind::Trigger: break;   // 上面已经返回
+        case WindowOpKind::Trigger: break;
     }
     last_outcome_ = std::move(outcome);
     apply_outcome(last_outcome_);
@@ -857,10 +758,6 @@ bool MainWindow::navigate_view(const ViewNavigationEvent& event) {
     return last_outcome_.view_nav.handled;
 }
 
-//   关窗那一路：真的发一个关闭事件时（用户按那个 X、Alt+F4、或者任何人调 close()）走的就是这里。
-//   它与菜单里那一项**是同一件事**（同一条流程、同一处提问、同一条内置脚本、同一行账），只是最后
-//   那一步由这里应用：判定说关 ⇒ accept（Qt 于是隐藏窗口，最后一个窗口关掉时进程按 Qt 自己的规则退出）；
-//   判定说留下（取消 / 保存没成）⇒ ignore，**窗口与那份改动一个字节都没动**。
 void MainWindow::closeEvent(QCloseEvent* event) {
     run_named_action(QString::fromUtf8("mmdm_action_quit"));
     if (last_outcome_.window_closes) {
@@ -892,13 +789,7 @@ void MainWindow::sync_viewport_size() {
     pixels_height_ = viewport_->height();
 }
 
-//   一对像素变了以后要做的事只有一件：**按新的一对重新装配并交上去**。走的是既有那条入口
-//   （show_the_session_now）：尺寸 → 装配 → 交给控件 → 刷面板，与每一条命令同一条路，没有第二份。
-//   三处早退各有理由：控件还没有像素（隐藏 / 尚未布局）时没有东西可装；这一对已经交过就不重复装；
-//   重装这一趟自己引起的那次重排不再进第二趟（它会自己收敛 —— 交上去的那一批相机没变就不再重传）。
 void MainWindow::the_viewport_pixels_moved() {
-    //   测试注入（不是产品行为）：$MMDM_VIEWPORT_IGNORE_GEOMETRY=1 —— 像素变了也不重装（修复前那条路）。
-    //   它的用处只有一个：证明"控件手上那一批必须配得上它自己那一对像素"那条判据真的会红。
     if (pixel_moves_are_ignored()) return;
     if (viewport_ == nullptr || resyncing_pixels_) return;
     const int width = viewport_->width();
@@ -921,9 +812,6 @@ void MainWindow::sync_viewport_to_session() {
     refresh_panels();
 }
 
-//   同一条收尾，只是"这一批字节从哪来"换成**会话此刻**那一份 —— 控制端口那条路手里没有算子的
-//   结论（它只有会话）。装配不出来（没有会话 / 尺寸还不知道）时交下去的是一份空场景，与窗口
-//   自己的命令路在 upload_ok=false 时做的事逐条相同。
 void MainWindow::show_the_session_now() {
     sync_viewport_size();
     if (viewport_ == nullptr) return;
@@ -943,41 +831,25 @@ void MainWindow::show_the_session_now(const ViewportScene& next) {
     }
     hand_over_session_scene(next);
     refresh_panels();
-    //   会话被交上来之后"这一拍该不该有常驻那一半"的答案可能变了（装载了模型 / 换了模式 / 世界刚站到
-    //   游标那一帧上）：装 / 卸只有 sync_resident_beat 那一处判。
     sync_resident_beat();
 }
 
-//   常驻那一拍（实时预览）。形状是「**一次续走 + 一次点名**」：
-//     * 续走在会话里发生（TimelineSession::continue_the_world_one_beat：同一帧上再走一帧的物理量，
-//       不推播放头、不换世界帧号、不重置世界）；
-//     * 点名就是下面这一次装配 —— 窗口**按需**收下这一拍的世界（与别处同一条移交路、同一个计数）。
-//   为什么这一拍不重复做"推帧"那一半：它只在这一个节拍器的**没播放**分支里被叫到（见 TimelinePanel::tick），
-//   而推帧那条路本身已经把那一帧的物理量带上了 —— 同一个 tick 里两件只会发生一件。
 void MainWindow::resident_world_beat() {
-    if (!session_.resident_world_beat()) return;   // 这一拍什么都没走（不在实时预览 / 世界不在游标那一帧上）
-    sync_viewport_size();                          // 装配要的那一对像素（与每一条命令同一条路）
+    if (!session_.resident_world_beat()) return;
+    sync_viewport_size();
     if (viewport_ == nullptr) return;
     const AppSession::AppViewport assembly = session_.assemble_viewport();
     if (!assembly.ok) return;
-    //   这一拍的后半段（《交给窗口 + 画出去》）：上面那一次装配是它自己的那一相，这里是剩下那一半 ——
-    //   交给视口控件，以及它触发的那一次真的画（那一次在**后面**的事件循环回合里，由 render 记）。
-    //   这一拍刚把世界走了一格、身份跟着走了一格，所以交下去的必定是另一批（不是"同一批"）。
     viewport_->arm_beat_present();
     PhaseTimer timer(Phase::ViewportBeatPresent);
     hand_over_session_scene(assembly.scene);
 }
 
-//   「窗口不可见即停」的判据落在这里：隐藏与最小化**都算不可见**（最小化时 isVisible() 仍为真，
-//   所以两个都要问 —— 只问其中一个就是把"最小化即停"漏掉）。重新可见之后照常接着走：节拍器漏掉的那
-//   一段现实时间不会被补回来（Qt 只把"该滴答了"交一次，每一拍只走一拍 ⇒ 不追补）。
 bool MainWindow::resident_beat_wanted() const {
     if (!isVisible() || isMinimized()) return false;
     return session_.resident_loop_wanted();
 }
 
-//   装 / 卸常驻那一拍只有这一处："这一拍该不该轮到它"的答案变了才动节拍器。卸掉 ⇒ 没播放时节拍器
-//   停转 —— 「切到导出预览循环必停」「没有会话 / 没有模型没有循环」都是这一条。
 void MainWindow::sync_resident_beat() {
     if (timeline_ == nullptr) return;
     const bool wanted = resident_beat_wanted();
@@ -990,13 +862,11 @@ void MainWindow::sync_resident_beat() {
     }
 }
 
-//   可见性变了（show / hide / 最小化还原）与"这一拍该不该有"的答案变了是同一个问题：两者都走这一处。
 void MainWindow::showEvent(QShowEvent* event) {
     QMainWindow::showEvent(event);
     if (hidden_for_ms_ > 0 && !hidden_scheduled_) {
         hidden_scheduled_ = true;
         const int span = hidden_for_ms_;
-        //   这次 show 已经落地之后才隐藏（排在事件循环里），再按那一格定时显示回来。
         QTimer::singleShot(0, this, [this, span]() {
             hide();
             QTimer::singleShot(span, this, [this]() { show(); });
@@ -1016,19 +886,14 @@ void MainWindow::changeEvent(QEvent* event) {
 }
 
 void MainWindow::hand_over_session_scene(const ViewportScene& next) {
-    //   两本账分开：**有人点名**那一次（"交了几次"= 点名请求几次）与**控件自己像素变了**那一次
-    //   （同一份会话状态按另一对宽高比重装一遍）。混成一本，"一条请求恰好交一次"就判不清了。
     if (resyncing_pixels_) {
         ++geometry_handovers_;
     } else {
         ++scene_handovers_;
     }
     if (viewport_ != nullptr) {
-        // 为什么：set_scene() 会标脏 ⇒ 下一次 render 重建一整批 GPU 缓冲。每一条命令都来一次的话，
-        // 那一批缓冲每一条命令都要重建；这几格一样就说明**手上那份就是这一份**（不比指针）。
-        //   这一比的前提是**身份**（帧号 / 起始帧 / 预览态 / 会话侧序号 / 编辑版本号 / 条数）：
-        //   它回答的是"是不是刚交过来的那一批"。"这几个字节是什么"是另一件事，
-        //   要确认"字节一模一样"就得点名（探针那一行自己现算一把才能回答）。
+                // set_scene 会标脏，下一次 render 重建一整批 GPU 缓冲。
+
         const bool same = !viewport_->scene_dirty() &&
                           viewport_->scene().frame == next.frame &&
                           viewport_->scene().instances.size() == next.instances.size() &&
@@ -1036,12 +901,9 @@ void MainWindow::hand_over_session_scene(const ViewportScene& next) {
                           viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256;
         if (!same) {
             viewport_->set_scene(next);
-            //   控件手上那一批从此是**拿这一对像素**装配出来的（装配刚用过的那一对就是会话手上那一对）。
             batch_width_ = pixels_width_;
             batch_height_ = pixels_height_;
         }
-        //   测试注入：装配完了之后把那条分隔线推开 —— 控件自己那一对像素从此与手上这一批对不上，
-        //   一直到（修复之后）上面那一处重装把它追平。缺省不存在 ⇒ 这一段一个动作都没有。
         if (pane_step_ > 0 && !pane_step_fired_ && !next.instances.empty() && dock_outliner_ != nullptr) {
             pane_step_fired_ = true;
             const int width = dock_outliner_->width() + pane_step_;
@@ -1114,22 +976,14 @@ void MainWindow::apply_outcome(AppOutcome& outcome) {
             std::fflush(stderr);
         }
     }
-    //   窗口**要画**：所以它点名要那一批字节（装配与那几格读数只对点了名的调用方产生）；已经
-    //   点名要过的那份结论（命令自己就是"谁在问"）不重复装配。窗口自己的命令路交给那一处的就是
-    //   这批判定好的字节（装配没成功 ⇒ 一份空场景）。
     if (!outcome.upload_attempted) session_.name_the_appearance(&outcome);
-    //   属性面板要报的那个姿态读数同理：窗口这一条命令路**当场**问一次（现算），于是"这一条命令
-    //   之后的读音"照旧拿得到，而别的调用方（端口、脚本、命令行）不会被顺手收一笔。
     outcome.pose = session_.selected_pose();
     show_the_session_now(outcome.upload_ok ? outcome.upload_scene : ViewportScene{});
     apply_view_flags(outcome.views);
-    //   每一条命令之后的重画：勾选态与可用性都从**下层**现读（那一处只有一份说法）。
     sync_menu_states();
     if (progress_ != nullptr && !session_.export_in_progress()) progress_->setVisible(false);
-    // 导出结束了（成了、被拒了、或者被取消了）⇒ 那一格连同取消控件一起收起来：留着它就是一个死按钮。
     if (progress_cancel_ != nullptr && !session_.export_in_progress()) progress_cancel_->setVisible(false);
     show_help_payload(outcome);
-    //   每一条命令之后都问一次"这一拍该不该有常驻那一半"（装载 / 切模式 / 挪游标 / 编辑都会改答案）。
     sync_resident_beat();
 }
 
@@ -1178,7 +1032,6 @@ void MainWindow::on_export_progress(const AppExportProgress& event) {
     }
     if (progress_ != nullptr) {
         if (event.frame_kind) {
-            //   为什么：实测每一次 setValue/setFormat（文本变了 ⇒ 状态栏重新布局）≈1ms ——
             const long long stride = event.total > 100 ? event.total / 100 : 1;
             const bool draw = event.done <= 1 || event.done >= event.total ||
                               event.done - export_feedback_.last_frame_drawn >= stride;
@@ -1201,12 +1054,12 @@ void MainWindow::on_export_progress(const AppExportProgress& event) {
             progress_->setVisible(true);
         }
     }
-    if (progress_cancel_ != nullptr) progress_cancel_->setVisible(true);   // 进度与取消同时亮（这一块就是「进度 + 取消」）
+    if (progress_cancel_ != nullptr) progress_cancel_->setVisible(true);
     if (cancel_after_events_ > 0 && export_feedback_.callbacks == cancel_after_events_ &&
         progress_cancel_ != nullptr) {
-        progress_cancel_->click();   // $MMDM_EXPORT_CANCEL_AFTER 的驱动：与鼠标按下它同一条路
+        progress_cancel_->click();
     }
-    if (export_progress_observer_) export_progress_observer_(event);   // 探针那一份（同一条事件）
+    if (export_progress_observer_) export_progress_observer_(event);
 }
 
 void MainWindow::set_control_port_text(const QString& text) {
@@ -1223,9 +1076,6 @@ QString MainWindow::statusbar_message() const {
     return bar != nullptr ? bar->currentMessage() : QString();
 }
 
-//   那一条按需的只读 op 报的**活控件读数**（见 shell.h）。它现读，不问会话要一份：问的就是
-//   "这两个控件此刻手上拿的是不是会话此刻那份"。widget 不在（窗口树里没有它）就报 null ——
-//   "没有这一格"与"这一格是 0"不是一回事。
 std::string MainWindow::live_widgets_json() const {
     std::string out = "{";
     out += json::quote("handovers") + ":" + json::integer(static_cast<long long>(scene_handovers_)) +
@@ -1242,8 +1092,6 @@ std::string MainWindow::live_widgets_json() const {
                json::integer(static_cast<long long>(scene.instances.size())) +
                "," + json::quote("camera_matrix_sha256") + ":" +
                json::quote(scene.camera_matrix_sha256) +
-               //   控件此刻自己那一对像素，与**手上那一批是拿哪一对装配的**：两格相等 = 这一批配得上
-               //   它自己的像素（相机是按那一对算的）。不相等 = 中间有一次布局重排被吞掉了。
                "," + json::quote("pixel_width") + ":" +
                json::integer(static_cast<long long>(viewport_->width())) +
                "," + json::quote("pixel_height") + ":" +
@@ -1252,9 +1100,6 @@ std::string MainWindow::live_widgets_json() const {
                json::integer(static_cast<long long>(batch_width_)) +
                "," + json::quote("batch_height") + ":" +
                json::integer(static_cast<long long>(batch_height_));
-        //   这一条 op 就是"点名要这些字节"的那一类入口（按需的只读读数），所以它自己付这一份：
-        //   **控件手上那一批**的内容摘要，值就是它自己那份场景里的顶点流 + 索引流。
-        //   身份（identity 那一格）只回答"是不是刚交过来的那一批" —— 要问"字节一模一样"就读这一格。
         out += "," + json::quote("batch_sha256") + ":" +
                json::quote(viewport_scene_digest(scene)) + "}";
     }
@@ -1269,8 +1114,6 @@ std::string MainWindow::live_widgets_json() const {
                "," + json::quote("start_frame") + ":" + json::integer(report.start_frame) +
                "," + json::quote("end_frame") + ":" + json::integer(report.end_frame) +
                "," + json::quote("slider_value") + ":" + json::integer(report.slider_value) +
-               //   钟自己的三个数（与面板那一行同名同义）：名义节拍周期 / 已走拍数 / 日程落后。
-               //   后两个现问钟要 —— 它们不是"上一帧画了什么"，抄一份就会在没重画的那一段里说旧话。
                "," + json::quote("interval_ms") + ":" + json::quote(nominal_beat_period_ms_text()) +
                "," + json::quote("beat_count") + ":" + json::integer(timeline_->beat_count()) +
                "," + json::quote("schedule_lag_ms") + ":" + json::integer(timeline_->schedule_lag_ms()) +
@@ -1314,16 +1157,14 @@ QString menu_titles(const QMainWindow& window) {
     if (bar == nullptr) return QString();
     QStringList titles;
     for (QAction* action : bar->actions()) {
-        if (action->menu() == nullptr) continue;   // 非菜单项（理论上不会有）不算标题
+        if (action->menu() == nullptr) continue;
         QString title = action->text();
-        title.remove(QLatin1Char('&'));            // 助记符不属于标题
+        title.remove(QLatin1Char('&'));
         titles << title;
     }
     return titles.join(QLatin1Char(','));
 }
 
-// 探针读数：现在用的是哪一种语言、目录读到了没有、窗口上**真的**印着的那几句。
-// 它报的是活控件的文本，不是目录的内容 —— 所以它能抓住「代码取到的 key 与目录对不上」。
 QString i18n_report(const QMainWindow& window, const QString& tag) {
     const i18n::Catalog& catalog = i18n::catalog();
     const auto flat = [](QString text) {
@@ -1343,8 +1184,6 @@ QString i18n_report(const QMainWindow& window, const QString& tag) {
         const QWidget* widget = window.findChild<QWidget*>(QString::fromUtf8(name));
         return flat(widget != nullptr ? widget->toolTip() : QString::fromUtf8("-"));
     };
-    //   取消控件「此刻亮不亮」也要报（引号与别的 child_* 读数同一套）：导出一完它就收起来 ——
-    //   留一个按下去没用的按钮比没有它更坏。
     const auto child_visible = [&window, &flat](const char* name) {
         const QWidget* widget = window.findChild<QWidget*>(QString::fromUtf8(name));
         return flat(widget != nullptr && widget->isVisible() ? QString::fromUtf8("1") : QString::fromUtf8("0"));
@@ -1404,8 +1243,6 @@ QString i18n_report(const QMainWindow& window, const QString& tag) {
     return QStringList{head, titles}.join(QLatin1Char('\n'));
 }
 
-// 状态提示**一行一个动作**，单独一份：探针把它打在动作清单**之后**（按动作名找行时先撞上的
-// 仍然是 [OK] window action 那一行）。
 QString i18n_tip_report(const QMainWindow& window, const QString& tag) {
     const auto quoted = [](QString text) {
         text.replace(QLatin1Char('\n'), QLatin1Char('|'));
@@ -1445,8 +1282,6 @@ QString smoke_report(const QMainWindow& window) {
            + failures.join(QString::fromUtf8("\n"));
 }
 
-//   菜单那一张表读得出来的那几格：每一行**是谁的事**、它的落点叫什么名字、它的勾选态与可用性。
-//   行的声明（app_actions()）与这里的读数都是"这一个窗口此刻"的事实 —— 判据不读措辞，只读这几格。
 QString menu_state_report(const QMainWindow& window, const QString& tag) {
     QStringList lines;
     QStringList summary;
@@ -1456,8 +1291,6 @@ QString menu_state_report(const QMainWindow& window, const QString& tag) {
         if (spec.landing == AppActionLanding::Script) landing = "script";
         if (spec.landing == AppActionLanding::Window) landing = "window";
         summary << QString::fromUtf8(landing);
-        //   这一行递给落点的那几个参数名（按声明顺序；空 = 它不收参数）。它与算子自己声明的参数表
-        //   一致靠**行为**判（多一个少一个都当场具名拒绝），这里报的是这一行的读数。
         QStringList args;
         for (const AppActionArg& arg : spec.args) args << QString::fromUtf8(arg.name);
         const QAction* action = window.findChild<QAction*>(QString::fromUtf8(spec.name));
@@ -1468,8 +1301,6 @@ QString menu_state_report(const QMainWindow& window, const QString& tag) {
                           args.isEmpty() ? QString::fromUtf8("-") : args.join(QString::fromUtf8(",")))
                      .arg(checkable ? 1 : 0)
                      .arg(action != nullptr && action->isChecked() ? 1 : 0)
-                     //   可用性读的是**落点在不在**（不是那个控件此刻亮不亮）：指向不存在的东西的
-                     //   菜单项是灭的，点下去什么都不发生就是死项。
                      .arg(action != nullptr && action->isEnabled() ? 1 : 0);
     }
     const int operators = summary.count(QString::fromUtf8("operator"));
@@ -1515,8 +1346,6 @@ ActionReport action_report(const QMainWindow& window) {
         fields << QString::fromUtf8("menu=%1").arg(menu->objectName());
         fields << QString::fromUtf8("command=%1").arg(QString::fromUtf8(spec.command));
         fields << QString::fromUtf8("ticket=%1").arg(spec.ticket);
-        // label 是**显示文本**（app_session.h 里就是这么写的）⇒ 走目录，读的是控件上印的那一句；
-        // spec.what 才是报告里点名用的那一段人话，它留在 app_session.cpp 不动（接口文本）。
         fields << QString::fromUtf8("label=%1").arg(action->text());
         lines << QString::fromUtf8("[OK]   ") + fields.join(QLatin1Char(' '));
     }
@@ -1525,5 +1354,5 @@ ActionReport action_report(const QMainWindow& window) {
     return report;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-#    票 05 起本模块**不起窗口进程**：它读的那三跑是 mmdm.exe 的算子面（gizmo_dump 住会话那个不链 Qt 的库），
-#   所以它不在 WINDOW_COLD_START_BUDGETS 里、也不在 WINDOW_HOST_REASONS 里（连 WINDOW-MODULE 那句声明一起删）。
 import json
 import math
 import os
@@ -99,8 +97,6 @@ def run_cli(*argv):
 
 
 def gizmo_dump(name, ops, extra=()):
-    """一次 gizmo_dump（**算子面**，一次命令行进程）：它从前是窗口程序的一条内部入口 ——
-    换的是启动器，不是判据（同一个名字、同一份声明、同一组具名拒绝、同一份产物字节）。"""
     path = os.path.join(TMP, name)
     argv = ["gizmo_dump", "--output", path, "--model", MODEL, "--motion", MOTION,
             "--frame", str(FRAME)]

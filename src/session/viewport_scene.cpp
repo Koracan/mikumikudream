@@ -1,7 +1,7 @@
 #include "session/viewport_scene.h"
 
 #include "eval/skeleton_evaluator.h"
-#include "session/phase_ledger.h"   // 分相累计：装配记在装配那一相里，它顺手触发的那一次重放另记一相
+#include "session/phase_ledger.h"
 #include "session/timeline.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
@@ -41,7 +41,7 @@ std::string jmatrix(const Mat4 &matrix) {
 
 Mat4 instance_matrix(const InstanceTransform &transform) {
     const InstanceTransformBasis basis = instance_transform_basis(transform);
-    Mat4 matrix;   // 默认单位阵
+    Mat4 matrix;
     for (int row = 0; row < 3; row++) {
         for (int col = 0; col < 3; col++) {
             matrix.m[row * 4 + col] = basis.rotation[row * 3 + col];
@@ -119,7 +119,7 @@ CorruptSpec parse_corrupt_vertex(const std::string &text) {
         return spec;
     }
     for (const float component : {spec.delta.x, spec.delta.y, spec.delta.z}) {
-        if (!(component == component)) {   // NaN
+        if (!(component == component)) {
             spec.ok = false;
             spec.error = std::string("[FAIL] viewport: $") + kCorruptEnv + "='" + text +
                          "' has a NaN in the delta - " + syntax;
@@ -145,12 +145,9 @@ std::string sha256_of_instance_indices(const ViewportScene &scene) {
     return digest.hex();
 }
 
-//   顶点色 = 它所在材质区间的 diffuse.rgb：材质是索引流上的连续区间，一个顶点属于**最先**引用它的
-//   那个材质（后出现的材质不再改它的颜色）。被两个以上材质引用的顶点是资产缺陷，只把条数数出来 ——
-//   由调用方报一行 [WARN]，不在这里静默挑一个了事。
 struct VertexColours {
-    std::vector<Vec3> values;      // 与蒙皮结果逐条对齐
-    std::size_t shared = 0;        // 被两个以上材质引用的顶点数
+    std::vector<Vec3> values;
+    std::size_t shared = 0;
 };
 
 VertexColours material_colours(const ModelInstance &instance, std::size_t vertex_count) {
@@ -167,7 +164,7 @@ VertexColours material_colours(const ModelInstance &instance, std::size_t vertex
         const int slot = static_cast<int>(m);
         for (; at < end; at++) {
             const std::size_t vertex = instance.indices[at];
-            if (vertex >= vertex_count) continue;   // 越界索引是读入侧校验那一格的事，这里不造第二份判决
+            if (vertex >= vertex_count) continue;
             if (owner[vertex] < 0) {
                 owner[vertex] = slot;
                 out.values[vertex] =
@@ -181,7 +178,6 @@ VertexColours material_colours(const ModelInstance &instance, std::size_t vertex
     return out;
 }
 
-//   一行，按**模型**报一次（两个实例是同一份 PMX：按实例报会让同一件事出现两遍）。
 void note_shared_material_vertices(ViewportScene *scene) {
     std::size_t shared = 0;
     for (const ViewportInstanceData &data : scene->instances) {
@@ -232,8 +228,6 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance,
     data->vertex_count = positions.size();
     data->triangle_count = instance.indices.size() / 3;
     data->shared_material_vertices = colours.shared;
-    //   这两份内容摘要**不在这里算**：这是每一拍都要走的装配，而它们的读者只有"点名要这两枚值"
-    //   的那两条路（--viewport-dump 与 gizmo 的证据）—— 谁要谁现算，值与这里那批字节逐位对应。
     return true;
 }
 
@@ -244,8 +238,6 @@ void fill_camera(ViewportScene *scene, const SessionCamera &session_camera, floa
     scene->matrices = camera_view_projection(scene->camera, aspect);
 }
 
-//   这一批的**身份**：几格数出来的东西，一个字节都不喂给 sha256（"字节一模一样"是另一件事，
-//   由点名的那条入口现算）。
 ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string &preview,
                                   long long sequence, long long edit_version) {
     ViewportBatchIdentity identity;
@@ -262,7 +254,7 @@ ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string 
     return identity;
 }
 
-}  // namespace
+}
 
 std::string ViewportBatchIdentity::text() const {
     return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" +
@@ -429,7 +421,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
 
         std::string fill_error;
         if (!fill_instance_data(i, instance, vertex_positions, normals, &data, &fill_error)) {
-            scene.error = fill_error;      // 装配只有一份实现 ⇒ 两条路报的是同一句话
+            scene.error = fill_error;
             return scene;
         }
         scene.vertex_bytes += data.vertices.size() * sizeof(float);
@@ -450,8 +442,6 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     fill_camera(&scene, session_camera, scene.aspect);
     scene.camera_matrix_sha256 = session_camera_matrix_sha256(scene.camera, scene.aspect);
 
-    //   这条路没有会话（"预览态"与"编辑版本号"对它不是一回事）⇒ 身份里那两格
-    //   写它自己的名字，其余几格照数（帧 / 起始帧 / 条数）。
     scene.identity = identity_of(scene, "data-path", 0, 0).text();
 
     scene.log.push_back("[INFO] viewport: model '" + model.name + "' (" +
@@ -525,8 +515,6 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
         out += ", \"vertex_count\": " + json::integer(static_cast<long long>(data.vertex_count));
         out += ", \"triangle_count\": " + json::integer(static_cast<long long>(data.triangle_count));
         out += ", \"index_count\": " + json::integer(static_cast<long long>(data.indices.size()));
-        //   这两枚是**点名才算**的：这一条 dump 就是点名要它们的那条路，值现算（与下面打出来的
-        //   顶点文本逐位对应）。
         out += ", \"vertex_bytes_sha256\": " + json::quote(viewport_instance_vertex_sha256(data));
         out += ", \"index_bytes_sha256\": " + json::quote(viewport_instance_index_sha256(data));
         const std::size_t limit = request.print_vertices > 0
@@ -552,8 +540,6 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
     out += "  \"index_bytes\": " + json::integer(static_cast<long long>(scene.index_bytes)) + ",\n";
     out += "  \"vertex_bytes_sha256\": " + json::quote(sha256_of_instance_vertices(scene)) + ",\n";
     out += "  \"index_bytes_sha256\": " + json::quote(sha256_of_instance_indices(scene)) + ",\n";
-    //   identity = 这一批的**身份**；batch_sha256 = 它的**内容摘要**（这一条 dump 点名要的那一份，
-    //   值就是喂进去的顶点流 + 索引流）。两者刻意分开：身份回答"是不是同一批"，摘要回答"是哪几个字节"。
     out += "  \"batch_sha256\": " + json::quote(viewport_scene_digest(scene)) + ",\n";
     out += "  \"identity\": " + json::quote(scene.identity) + "\n";
     out += "}\n";
@@ -561,9 +547,6 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
 }
 
 ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session) {
-    // 这一相盖的是整段装配：蒙皮、填缓冲，以及这一批的**身份**（几格数出来的东西，一个字节都不喂给
-    // sha256）。"会话还没站在这一帧上"时它会顺手触发一次重放，那一次另记在重放那一相里 —— 两笔账
-    // 各自成立，读的人两边都看得到。
     PhaseTimer timer(Phase::ViewportAssembly);
     ViewportScene scene;
     scene.frame = request.frame;
@@ -605,7 +588,7 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
         std::string fill_error;
         if (!fill_instance_data(i, world.models[i], evaluation.skinned_positions,
                                 evaluation.skinned_normals, &data, &fill_error)) {
-            scene.error = fill_error;   // 装配只有一份实现 ⇒ 两条路报的是同一句话
+            scene.error = fill_error;
             return scene;
         }
         scene.vertex_bytes += data.vertices.size() * sizeof(float);
@@ -622,9 +605,6 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
                             " (viewport_default_camera). This is not a default camera that was read, it is no camera that was read"
                             "- the camera_source field and this line both say so.");
     }
-    //   装配到这里就完了：这一批字节的**身份**是几格数（帧号 + 起始帧 + 预览态 + 会话侧序号 +
-    //   编辑版本号 + 条数）。装配**不算**任何内容摘要 —— 谁要那 64 位谁点名（摘要算子的 viewport_batch
-    //   作用域、appearance 那条命令里的 batch_sha256、gizmo 的证据、--viewport-dump 的 batch_sha256）。
     scene.identity =
         identity_of(scene, session.preview_text(), session.content_sequence(), session.edit_version()).text();
     scene.log.push_back("[INFO] viewport(session): the CURRENT evaluation of session frame " + std::to_string(request.frame) + " of the session"
@@ -643,5 +623,5 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
     return scene;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

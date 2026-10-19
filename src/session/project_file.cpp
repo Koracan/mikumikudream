@@ -1,8 +1,6 @@
-//
-//
 #include "session/project_file.h"
 
-#include "io/json_writer.h"   // json::number / json::integer（与既有出口同一把尺子：%.9g = float32 逐位往返）
+#include "io/json_writer.h"
 #include "report/digest.h"
 
 #include <cmath>
@@ -13,15 +11,12 @@
 #include <string>
 #include <vector>
 
-
 #include "session/project_file_internal.h"
 
 using namespace mmdm::gui::project_file_detail;
 
 namespace mmdm {
 namespace gui {
-
-
 
 std::string project_hex_encode(const std::string &bytes) {
     std::string out;
@@ -57,17 +52,11 @@ bool project_hex_decode(const std::string &text, std::string *bytes, std::string
 
 const char *project_blob_carrier(const std::string &bytes) { return utf8_is_valid(bytes) ? "text" : "hex"; }
 
-//   两个路径换算（工程文件里"模型引用"那一格就是它们的产物 / 读者）。会话库不链 Qt ⇒ 走
-//   std::filesystem：这是**纯路径算术**，不是界面层的读数，所以它不进 HostFacts。
-//   与从前那两行（QFileInfo + QDir）逐件事对齐：两边都按**当前目录**取绝对路径、都清理成没有多余
-//   分隔符的形状；工程文件里那一格是接口文本 ⇒ 一律写成 '/'（相对的那条与"不同盘根退化成绝对"的
-//   那条都一样）；解析那一条交回**本机**分隔符（Windows 上是 '\\'），因为它的读者是文件系统。
 std::string project_relative_reference(const std::string &from_file, const std::string &target) {
     const std::filesystem::path from_dir =
         std::filesystem::absolute(from_file).lexically_normal().parent_path();
     const std::filesystem::path absolute = std::filesystem::absolute(target).lexically_normal();
     const std::filesystem::path relative = absolute.lexically_relative(from_dir);
-    //   两个根对不上（不同盘）时 relative 是空的 ⇒ 给绝对路径：那一格因此仍然指得到那份文件。
     return (relative.empty() ? absolute : relative).generic_string();
 }
 
@@ -123,7 +112,6 @@ bool project_write(const ProjectDocument &doc, std::string *out, std::string *er
     JsonNode timeline = j_object();
     add_member(&timeline, "fps", j_int(doc.fps));
     add_member(&timeline, "start", j_int(doc.start_frame));
-    // end / end_live 只是装载记录：活值由会话从键重算，不许被这两个数覆盖。
     add_member(&timeline, "end", j_int(doc.end_record));
     add_member(&timeline, "end_live", j_int(doc.end_live));
     add_unknowns(&timeline, doc.timeline_unknown);
@@ -187,7 +175,6 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
     ProjectDocument doc;
     ObjReader top = at_path(root, "project");
 
-    // 比本程序新的版本一律拒绝：把未来当今天读会静默丢字段。
     std::string format;
     if (!top.get_text("format", &format)) return fail("required field 'project.format' is missing");
     const std::size_t slash = format.rfind('/');
@@ -356,7 +343,6 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
         doc.session.unknown = collect_unknown(*session_value, session_keys);
     }
 
-    // ik_graph 是不透明 blob：这里只搬运字节，绝不解析内容。
     const JsonNode *graph_value = top.get_object("ik_graph", nullptr);
     if (graph_value == nullptr) return fail("required field 'project.ik_graph' is missing (or it is not an object)");
     {
@@ -412,5 +398,5 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
     return true;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

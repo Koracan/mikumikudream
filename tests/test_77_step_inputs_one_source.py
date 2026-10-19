@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""step 的输入各自只有一个来源（T77 拆出的一族）。
-
-  * dt：只许由 resolve_physics_inputs() 算出来 —— 哪个入口再自己写一遍 1/(frame_rate*N) 就红；
-  * N：同一份具名 profile 在**六个**入口（dump_bones / bake / export_abc / physics_probe /
-    eval_probe / timeline_dump）必须给出同一个数（不给 --substeps 时 = profile 自己的默认）。
-"""
-# 不写 WINDOW-MODULE：本模块只起 mmdm.exe（六个入口全是命令行那一侧，时间轴那条读数的启动器也在那里），
-#   所以它进默认的快档、也不占预算表那一笔（票 04 换的只是启动器，期望值一个字节没动）。
+# 本模块只起 mmdm.exe，不起窗口，所以不写窗口声明、也不占冷启预算那一笔。
 import json
 import math
 import os
@@ -38,16 +31,10 @@ from physics_invariants_support import (MODEL,
                                         text_of,
                                         timeline_dump)
 
-# ------------------------------------------------------------------ 判据：dt 只有一个来源
 
-#: 「这一次模拟的 dt」只许由 resolve_physics_inputs()（src/physics/physics_inputs.h）算出来：
-#: 谁再自己写一遍 1/(frame_rate*N) 或 1/(30*N)，frame_rate != 30 的 profile 就会在两条路上给出两个时间。
-#: 唯一的例外是那两处**定义**（physics_profile.cpp 的 step_seconds、physics_inputs.h 自己）。
 DT_ENTRY_FILES = ("src/eval/skeleton_evaluator.cpp", "src/eval/dump_bones_operator.cpp",
                   "src/eval/eval_probe_operator.cpp", "src/export/export_abc_operator.cpp",
                   "src/bake/bake_operator.cpp",
-                  #   时间轴那一族拆开之后，这一族里的文本住在这几份文件里 —— 判的还是同一批文本
-                  #   （谁再手写一遍 1/(frame_rate*N) 就点名 文件:行）。
                   "src/session/timeline.cpp", "src/session/timeline_world.cpp",
                   "src/session/timeline_edit.cpp", "src/session/timeline_digest.cpp",
                   "src/session/timeline_run.cpp", "src/session/timeline_internal.h",
@@ -61,23 +48,14 @@ def hand_rolled_dt_offenders(pairs):
         _no_comments, code_only = lex_lines(text)
         for index, line in enumerate(code_only):
             if "frame_rate" not in line and "substep" not in line:
-                continue   # dt 的形状是 1/(frame_rate*N)：帧号->时刻那一类除法没有 N，不是它
+                continue
             if DT_DIVISION.search(line):
                 offenders.append("%s:%d computed dt itself again (dt may only be computed by resolve_physics_inputs()): %s"
                                  % (rel, index + 1, line.strip()))
     return offenders
 
 
-# ------------------------------------------------------------------ 判据：同一个 profile 在四个入口给出同一个 N
 
-#: 「同一个具名 profile ⇒ 同一个离散化」：不给 --substeps 时，N 必须是**profile 自己的默认**
-#: （profiles/stable.json 的 notes 自己写着「换了 --substeps 就不要指望与 stable 的逐帧结果一致」，
-#: 所以 N 是 profile 的一部分，不是各入口自己的常量）。
-#:
-#: 拿 stock stable（默认 2）判不出这条：谁写死 2，看起来都是对的 —— GUI 就写死过 2，而
-#: dump_bones 写死的是 1。所以这条判据的探针 profile **默认值刻意不等于 2**（default=4，
-#: allowed 仍是 [1, 2, 4]）：任何入口自己写一个常量都会当场分岔。正控是同一份 profile 加
-#: --substeps 2 —— 显式给的值必须仍然赢（否则这条判据读的就不是这一次运行的 N，而是别的东西）。
 SUBSTEPS_PROBE_DEFAULT = 4
 SUBSTEPS_PROBE_EXPLICIT = 2
 SUBSTEPS_PROBE_FRAMES = 5
@@ -86,7 +64,6 @@ SUBSTEPS_PROBE_PROFILE = os.path.join(SUBSTEPS_PROBE_DIR, "profiles", "sub4.json
 
 
 def substeps_probe_profile():
-    """把 profiles/stable.json 拷一份、**只**把 substeps.default 改成 4：allowed 与别的字段一个都不动。"""
     os.makedirs(os.path.dirname(SUBSTEPS_PROBE_PROFILE), exist_ok=True)
     with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
         document = json.load(handle)
@@ -97,13 +74,11 @@ def substeps_probe_profile():
 
 
 def substeps_probe_cli(name, *argv):
-    """跑一次 CLI 入口（这一节自己的一份：模块里已有的 probe_cli 是 physics_probe 专用的形状）。"""
     return subprocess.run([cli_exe(), name, *argv], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", cwd=ROOT)
 
 
 def probe_timeline_dump(name, *argv):
-    """时间轴那条读数（**算子面**）：它从前是窗口程序的一条内部入口，现在换的是启动器，不是判据。"""
     path = os.path.join(SUBSTEPS_PROBE_DIR, name + ".json")
     if os.path.isfile(path):
         os.remove(path)
@@ -122,16 +97,6 @@ def read_json(path):
 
 
 def entry_substeps(profile, substeps=None, tag="probe"):
-    """跑一遍**每一个**入口，把各入口自己写下来的那格 N 读回来：{入口: N}。
-
-    读的都是机读字段（不是我们从日志里猜的）：
-      * dump_bones    -> the "N substep(s)"
-      * bake          -> <output-dir>/manifest.json 的 physics.substeps
-      * export_abc    -> --manifest physics.substeps
-      * physics_probe -> --output JSON 的 run.substeps
-      * eval_probe    -> --output JSON 的 run.substeps
-      * timeline_dump -> 那条读数自己写出来的 JSON 的 substeps
-    """
     os.makedirs(SUBSTEPS_PROBE_DIR, exist_ok=True)
     extra = ["--substeps", str(substeps)] if substeps is not None else []
     frames = str(SUBSTEPS_PROBE_FRAMES - 1)
@@ -188,11 +153,6 @@ def entry_substeps(profile, substeps=None, tag="probe"):
 
 
 class OneProfileOneSubstepCountAtEveryEntryTest(unittest.TestCase):
-    """判据 ：同一个具名 profile 在所有入口给出同一个 N（不给 --substeps 时 = profile 的默认）。
-
-    症状：dump_bones 把默认写成 1 而 bake/GUI 用 2/4 —— 同一份 profile 走两个入口是两个物理
-    离散化，于是「用 dump_bones 当烘焙的真值来对账」这条工作方式今天就是错的。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -219,7 +179,6 @@ class OneProfileOneSubstepCountAtEveryEntryTest(unittest.TestCase):
                          "the N differs across entry points: %s" % sorted(self.default_runs.items()))
 
     def test_an_explicit_substeps_still_wins_at_every_entry(self):
-        """正控：显式给的值必须仍然赢 —— 否则上面那条判的就不是「这一次运行的 N」。"""
         wrong = {entry: value for entry, value in self.explicit_runs.items()
                  if value != SUBSTEPS_PROBE_EXPLICIT}
         self.assertEqual(wrong, {},

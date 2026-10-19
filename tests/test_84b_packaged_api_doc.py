@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""包里那份 Python API 文档：它在包里、在清单里、在部署白名单的双向核对里，行尾有确定规则，
-以及它与**包里那个窗口程序**的 --api-json 逐字节一致（那三份文档由打包那一趟从它渲染 ——
-它是包内那两份模块块的超集，判据这一侧与打包那一侧读的是同一份出口）。
-
-判据的分层（与 spec 的「档位」一致）：
-
-* 快档（这个模块）：需要打包产物，所以缺便携构建时响亮 skip（理由带全部候选路径与取回命令，
-  由 tests/portable_support.py 给）。
-* 文档 == 出口那条**集合 + 逐字节**判据在这里跑；渲染器那一半（版本只有一处、没有绝对路径、
-  没有生成时间、行尾恒 LF）不需要包，在 tests/test_84_api_json_documents.py 里判。
-"""
 import io
 import json
 import os
@@ -34,7 +23,6 @@ import portable_common as common   # noqa: E402
 import portable_support as support  # noqa: E402
 import skill_doc     # noqa: E402
 
-#: 单测二进制那句「可判的记法」：git check-attr 报出来的那一格必须**完全确定**。
 VALID_TEXT = ("set", "unset")
 VALID_EOL = ("lf", "crlf")
 
@@ -95,10 +83,6 @@ def write_control_port(tree, text):
 
 
 def check_attr(root, rel):
-    """git check-attr text eol -- <path> -> {"text":…, "eol":…}（git 自己说的，不是猜的）。
-
-    git 一行报一个属性（"<path>: text: set" / "<path>: eol: lf"），所以逐行读。
-    """
     full = os.path.join(root, rel.replace("/", os.sep))
     proc = subprocess.run(["git", "-C", ROOT, "check-attr", "text", "eol", "--", full],
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -114,11 +98,6 @@ def check_attr(root, rel):
 
 
 class hostile_environment(object):
-    """临时改环境变量，退出时**逐个还原**（原本不存在的键要删回去）。
-
-    为什么必须还原：tests/run_all.py 在每个模块边界判「环境有没有回到跑之前」（改过环境却不
-    还原的模块会被判红），而这里恰恰是故意要改环境的用例。
-    """
 
     def __init__(self, values):
         self.values = dict(values)
@@ -140,7 +119,6 @@ class hostile_environment(object):
 
 
 class TheCatalogTravelsWithThePackageTest(unittest.TestCase):
-    """界面文案目录要随包走：staged 副本、包内清单、部署白名单、两棵树的行尾规则。"""
 
     @classmethod
     def setUpClass(cls):
@@ -159,7 +137,6 @@ class TheCatalogTravelsWithThePackageTest(unittest.TestCase):
                          "the copy in the package is not the same bytes as the copy in the repository")
 
     def test_the_packaged_binary_can_actually_find_it(self):
-        """它必须落在 <exe 目录>/i18n/catalog.tsv —— 位置错了窗口就回落成 key。"""
         expected = os.path.join(os.path.dirname(os.path.join(self.stage, common.GUI_PACKAGE_NAME)),
                                 common.I18N_CATALOG_REL.replace("/", os.sep))
         self.assertTrue(os.path.isfile(expected),
@@ -180,7 +157,6 @@ class TheCatalogTravelsWithThePackageTest(unittest.TestCase):
                         "that entry in the manifest carries no reason")
 
     def test_both_copies_have_a_deterministic_line_ending_rule(self):
-        """仓库里那一份与暂存区里那一份**各有一条**规则：它们是两棵树，字节都被记账。"""
         for root, rel in ((ROOT, common.I18N_CATALOG_REL),
                           (self.stage, common.I18N_CATALOG_REL)):
             attrs, problem = check_attr(root, rel)
@@ -196,7 +172,6 @@ class TheCatalogTravelsWithThePackageTest(unittest.TestCase):
         self.assertNotIn(b"\r", raw, "the copy in the package has CRs: its bytes must not vary with the platform")
 
 class TheDocumentIsInThePackageTest(unittest.TestCase):
-    """它进包、进包内清单、进部署白名单的双向核对；行尾落在一条确定规则上。"""
 
     @classmethod
     def setUpClass(cls):
@@ -258,7 +233,6 @@ class TheDocumentIsInThePackageTest(unittest.TestCase):
 
 
 class TheDocumentMatchesTheExitTest(unittest.TestCase):
-    """包里那份文档 == **包里那个窗口程序**的 --api-json（逐字节 + 集合双向）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -277,11 +251,6 @@ class TheDocumentMatchesTheExitTest(unittest.TestCase):
                          "the document in the package is not the one that export point rendered")
 
     def test_the_values_column_of_the_packaged_document_holds_what_that_exit_declares(self):
-        """包里那份文档的取值那一栏：逐格来自**包里那个**程序的出口（闭集逐个列出，其余是那一句）。
-
-        这一条是票 08 那条判据在**包内那份字节**上的读数：读的是真正发出去的那一份，不是仓库里
-        渲染的那一份。
-        """
         text = read_doc(self.stage)
         lines = text.splitlines()
         self.assertIn(api_doc.API_DOC_PARAM_HEADER, lines,
@@ -317,7 +286,6 @@ class TheDocumentMatchesTheExitTest(unittest.TestCase):
 
 
 class EveryLanguageIsRenderedExplicitlyTest(unittest.TestCase):
-    """包里每一种语言都要有一份 README；那次读的语言是**显式点名**的，不从环境继承。"""
 
     HOSTILE = {"LANG": "zh_CN.UTF-8", "LC_ALL": "zh_CN.UTF-8", "LANGUAGE": "zh_CN"}
 
@@ -355,7 +323,6 @@ class EveryLanguageIsRenderedExplicitlyTest(unittest.TestCase):
                                             "the copy of %s for language %s is not in the package" % (language, name))
 
     def test_the_language_set_is_two_way_and_names_what_is_missing(self):
-        """少渲染一种语言 / 多渲染一种语言，两边都红，并点名是哪一种语言。"""
         zip_path, stage, _blob = package_parts(self)
         languages = common.package_languages()
         real = common.package_languages
@@ -376,7 +343,6 @@ class EveryLanguageIsRenderedExplicitlyTest(unittest.TestCase):
 
 
 class TheSkillIsInThePackageTest(unittest.TestCase):
-    """SKILL 进包、进包内清单、进随包文本的双向核对；行尾落在与那份文档**同一条**确定规则上。"""
 
     @classmethod
     def setUpClass(cls):
@@ -405,7 +371,6 @@ class TheSkillIsInThePackageTest(unittest.TestCase):
                         "that entry in the manifest carries no reason")
 
     def test_it_sits_next_to_the_document_it_points_into(self):
-        """被复制出去的是**这两份一起**：同层，指针写的是相对路径（./PYTHON-API.md）。"""
         self.assertTrue(os.path.isfile(doc_path(self.stage)),
                         "the package has no %s: the skill points into it" % common.api_doc.API_DOC_PATH)
         self.assertTrue(os.path.isfile(skill_path(self.stage)),
@@ -441,10 +406,6 @@ class TheSkillIsInThePackageTest(unittest.TestCase):
 
 
 class TheAgentFrontEndTravelsWithThePackageTest(unittest.TestCase):
-    """mcp 那一层（包装程序 + 两个 shim）随包走：staged 副本**逐字节**、包内清单、部署白名单。
-
-    它**不是**第三方文件：Qt 的部署白名单一个字都不动，走的是同一张随包文本表。
-    """
 
     @classmethod
     def setUpClass(cls):
@@ -488,7 +449,6 @@ class TheAgentFrontEndTravelsWithThePackageTest(unittest.TestCase):
 
 
 class TheSkillMatchesTheExitTest(unittest.TestCase):
-    """包里那份 SKILL == **包里那个窗口程序**的出口（逐字节 + 指针双向），指针指着包里那份文档。"""
 
     @classmethod
     def setUpClass(cls):
@@ -510,14 +470,6 @@ class TheSkillMatchesTheExitTest(unittest.TestCase):
                          "against the document that sits beside it)")
 
     def test_every_operator_pointer_carries_the_summary_the_packaged_document_shows(self):
-        """一句话摘要 包里那份 SKILL 给算子那一节的摘要 == 包里那份文档自己显示的那一句（逐字）。
-
-        解析的是**包里那份文档的字节**（api_doc.py 的解析），所以这一条判的是真正发出去的那一对
-        文件，而不是仓库里渲染出来的那一份。
-
-        这一节现在**按组**读：`### dump_bones` 这个名字会话命令那一组也用（会话命令那一族
-        也各占一行），只按标题字符串分辨的话，命令那一行会被当成算子那一节。
-        """
         doc = read_doc(self.stage)
         shown = api_doc.api_doc_sections(doc)
         wanted = {str(entry.get("name", "")) for entry in api_doc.visible_operators(self.payload)}
@@ -561,7 +513,6 @@ class TheSkillMatchesTheExitTest(unittest.TestCase):
 
 
 class TheControlPortDocumentIsInThePackageTest(unittest.TestCase):
-    """控制端口那一份文档进包（与另两份同层）、进包内清单、进部署白名单的双向核对；行尾落在暂存根那条规则上。"""
 
     @classmethod
     def setUpClass(cls):
@@ -633,7 +584,6 @@ class TheControlPortDocumentIsInThePackageTest(unittest.TestCase):
 
 
 class TheControlPortDocumentMatchesTheExitTest(unittest.TestCase):
-    """包里那份控制端口文档 == **包里那个窗口程序**的 --api-json（逐字节 + 集合双向）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -680,7 +630,6 @@ class TheControlPortDocumentMatchesTheExitTest(unittest.TestCase):
                              "the %s table of the document in the package and the exit point do not hold the same names" % key)
 
     def test_a_cr_in_the_packaged_document_is_red_and_names_it(self):
-        """含 CR 即红：渲染出来的那一份恒 LF，所以带 CR 的字节既不是同一串字节、也不许进包。"""
         rel = control_port_doc.CONTROL_PORT_DOC_PATH
         tmp, copy = copy_stage(self.stage)
         try:
@@ -697,11 +646,6 @@ class TheControlPortDocumentMatchesTheExitTest(unittest.TestCase):
 
 
 def refresh_manifest(tree, rel):
-    """改了包里某个文件的字节之后，把清单里那一项的大小与 sha 跟上。
-
-    不跟上的话判据先卡在「sha 对不上」——那是**另一条**判据，于是这条反证红得不是地方
-    （tests/test_06_portable_package.py 的反证②写的是同一件事）。
-    """
     path = os.path.join(tree, rel.replace("/", os.sep))
     manifest_file = os.path.join(tree, common.MANIFEST_NAME)
     manifest = common.read_json(manifest_file)
@@ -713,7 +657,6 @@ def refresh_manifest(tree, rel):
 
 
 class TheCounterProofSetTest(unittest.TestCase):
-    """反证：包里那份文档与那份清单，各有一个方向真的坏掉。"""
 
     @classmethod
     def setUpClass(cls):
@@ -738,7 +681,6 @@ class TheCounterProofSetTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_proof_a_deleting_one_operator_section_turns_the_judgement_red(self):
-        """往注册表里加一个假算子、文档没跟着长的等价形态：文档里少一节 ⇒ 红，并点名是哪一个算子。"""
 
         def delete_section(copy):
             text = read_doc(copy)
@@ -760,11 +702,6 @@ class TheCounterProofSetTest(unittest.TestCase):
                                    lambda tree: check_portable.check_api_doc(tree))
 
     def test_proof_n_the_values_column_deleted_from_the_document_turns_the_judgement_red(self):
-        """反证：把包里那份文档的**取值那一栏**整栏删掉 ⇒ 红并点名那是哪个算子哪个参数。
-
-        注入落在**包里那一份**上：表头与分隔行跟着少一格、每一条参数行少掉第四格 —— 读的人手里那
-        一份于是又答不出"这个参数收什么"（那正是这一票补上的那一栏）。
-        """
 
         def drop_the_values_column(copy):
             kept = []
@@ -793,7 +730,6 @@ class TheCounterProofSetTest(unittest.TestCase):
                                    lambda tree: check_portable.check_api_doc(tree))
 
     def test_proof_f_the_deleted_section_coming_back_turns_the_judgement_red(self):
-        """票 08 删掉的那一组塞回包里那份文档 ⇒ 红，并点名那一组（消极判词也有反证）。"""
 
         def put_the_group_back(copy):
             text = read_doc(copy)
@@ -816,7 +752,6 @@ class TheCounterProofSetTest(unittest.TestCase):
                                    lambda tree: check_portable.check_text_files(tree))
 
     def test_proof_e_the_catalog_missing_from_the_package_turns_the_whitelist_red(self):
-        """反证：包里少了那份目录（窗口会回落成 key）⇒ 白名单那条判据红并点名它。"""
         self.assert_red_then_green(
             lambda tree: os.remove(os.path.join(tree, common.I18N_CATALOG_REL.replace("/", os.sep))),
             common.I18N_CATALOG_REL,
@@ -828,7 +763,6 @@ class TheCounterProofSetTest(unittest.TestCase):
             lambda tree: check_portable.check_text_files(tree))
 
     def test_proof_f_shifting_a_line_in_the_packaged_document_turns_the_pointer_criterion_red(self):
-        """验收清单上那条反证，落在**包里**那一份上 文档多一行 ⇒ 区间整体偏移 ⇒ 红并点名那条指针。"""
 
         def shift(copy):
             lines = read_doc(copy).splitlines()
@@ -840,11 +774,6 @@ class TheCounterProofSetTest(unittest.TestCase):
                                    lambda tree: check_portable.check_skill_doc(tree))
 
     def test_proof_i_a_changed_summary_in_the_packaged_skill_turns_it_red(self):
-        """反证 把包里那份 SKILL 里某一节的摘要改掉 ⇒ 那份 SKILL 的判据红，并点名那一节。
-
-        改的是**包里**那一份（一份副本）：区间与名字都没动，动的只有那一句话 —— 摘要那一格必须来自
-        文档本身，手写的句子不许通过。
-        """
         victim = api_doc.API_DOC_SECTION_PREFIX + "bake"
 
         def change_one_summary(copy):
@@ -878,10 +807,6 @@ class TheCounterProofSetTest(unittest.TestCase):
                                    lambda tree: check_portable.check_text_files(tree))
 
     def test_proof_j_the_whitelist_line_removed_turns_the_two_way_check_red(self):
-        """拿掉随包文本表里那一行 ⇒ 包里有而白名单里没有 ⇒ 红并**点名**那份文档；复原后转绿。
-
-        这一条改的是白名单（不是那棵树）：包里的字节没动，动的是"它还算不算随包文本"。
-        """
         rel = control_port_doc.CONTROL_PORT_DOC_PATH
         saved = common.PACKAGE_TEXT_FILES
         kept = tuple(entry for entry in saved if entry["path"] != rel)
@@ -901,7 +826,6 @@ class TheCounterProofSetTest(unittest.TestCase):
         self.assertEqual(rc, 0, "after restoring that line the two-way check has to turn green:\n%s" % chr(10).join(lines))
 
     def test_proof_k_the_control_port_document_missing_turns_the_whitelist_red(self):
-        """删掉包里那份文档 ⇒ 白名单有而包里没有 ⇒ 红并点名它；复原后（那份副本等价于复原）转绿。"""
         self.assert_red_then_green(lambda tree: os.remove(control_port_path(tree)),
                                    control_port_doc.CONTROL_PORT_DOC_PATH,
                                    lambda tree: check_portable.check_text_files(tree))

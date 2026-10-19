@@ -18,14 +18,11 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-//   label 是**那一处**的名字：命令行那条入口是 --screenshot，会话上那条动作是 screenshot
-//   （ScreenshotRequest::label 的默认值就是入口那一个）。
 QString fail(const QString& label, const QString& kind, const QString& detail)
 {
     return QString::fromUtf8("[FAIL] %1 %2: %3").arg(label).arg(kind).arg(detail);
 }
 
-//   尺寸解析（parse_screenshot_size）只服务命令行那条入口，所以它的名字是默认的那一个。
 QString fail(const QString& kind, const QString& detail)
 {
     return fail(ScreenshotRequest().label, kind, detail);
@@ -36,7 +33,6 @@ QString size_text(int width, int height)
     return QString::fromUtf8("%1x%2").arg(width).arg(height);
 }
 
-// 为什么要有它：截图最容易的坏法是"一片空白 / 一片灰"，肉眼翻图之前先有个数。但它**不是**验收判据
 struct ColorStats {
     int colors = 0;
     bool nonblank = false;
@@ -57,7 +53,7 @@ ColorStats count_colors(const QImage& image)
     return stats;
 }
 
-}  // namespace
+}
 
 bool parse_screenshot_size(const QString& text, int* width, int* height, QString* failure)
 {
@@ -124,7 +120,6 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
         return outcome;
     }
     QImage image = pixmap.toImage();
-    //   grab() 交出来的那一对原生像素：归一化之后，它就是"没有别处可查"的那个来源。
     const int grab_width = image.width();
     const int grab_height = image.height();
     bool scaled = false;
@@ -153,7 +148,7 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
         return outcome;
     }
     if (file.write(bytes) != static_cast<qint64>(bytes.size()) || !file.commit()) {
-        file.cancelWriting();   // 半成品丢掉（0 字节 / 1x1 的假货比"没有文件"更坏）
+        file.cancelWriting();
         outcome.failure = fail(request.label, QString::fromUtf8("cannot write"),
                                QString::fromUtf8("%1 (%2; the damaged temporary file has been discarded)")
                                    .arg(display, file.errorString()));
@@ -162,7 +157,7 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
 
     QFile readback(absolute);
     if (!readback.open(QIODevice::ReadOnly)) {
-        QFile::remove(absolute);   // 读不回来 = 留着一个没人算过的东西没有意义
+        QFile::remove(absolute);
         outcome.failure = fail(request.label, QString::fromUtf8("the product cannot be read back"),
                                QString::fromUtf8("%1 (%2)").arg(display, readback.errorString()));
         return outcome;
@@ -206,5 +201,5 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
     return outcome;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+}
+}

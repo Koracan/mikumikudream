@@ -1,31 +1,5 @@
 #!/usr/bin/env python3
-"""Two processes exporting the same repo-relative target: can they share anything on disk, and can a
-reader of the final path ever see a "complete but not final" product?
-
-The window that makes this judgeable comes from the real assets: the bake encodes and writes its
-product exactly once - into a staging name (83 MB on the real asset), never into the final path - and
-the final path is established by a single rename at the very end. The poller samples that final path,
-so a product that showed up there before it was final (a write without the staging name, or a second
-write to the same path) would be seen and judged; and a run that fails anywhere before that rename has
-to leave neither a product nor half a product behind.
-
-**判据"看几眼"这件事由产品说，不由判据自己睡（load 族票 13）**：以前那个探针每 10 ms 睡一眼，"我
-看了多少眼"的数是判据自己睡出来的 —— 机器一忙它就变小，于是那条"我有没有够多的眼"的判据**会**因
-负载变红（census A12 / E2）；"写完立刻读回来"那条读回靠重试磨机器（睡一觉再试 + 一个上界），忙的时候
-一样把负载报成"产物长时间读不回来"。
-
-所以产品自己报出它那一侧的事实（src/operators/export_report.h，$MMDM_EXPORT_PROGRESS=stdout）：
-
-    [PROGRESS] export event=<n> frame=<done>/<total>        每一条进度事件一行，序号由产品自己编（1 起）
-    [COMMIT] export event=rename path=… bytes=… sha256=… events=…
-        提交那一刻（**那一次 rename**）：它正在写哪条路径、写出来多少字节、摘要是什么、这一趟报了几条事件
-
-判据于是按「产品报一条事件，我就看那条最终路径一眼」说话 —— **一眼不落**：看几次由产品的条数决定，
-与这台机器忙不忙无关。而"该读到什么"也有证人（产品自报的路径与摘要）：读回只有**一次**，读一次就下
-结论，不再靠重试。
-"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import ctypes
 import os
 import re
@@ -63,24 +37,16 @@ SCRATCH_PREFIX = "mmdm-export-baked-vmd-"
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 SYSTEM_CODE = re.compile(r"(system error code|Win32 error|win32 error|errno)[^0-9]{0,4}\d+")
 
-#   产品那条**自报**出口（本模块的证人开关）。字面量的主人是产品那一侧
-#   （src/operators/export_report.h 的 export_report_env / export_report_value）；判据不读产品源码，
-#   只在这里写同一对值并注明出处。缺省不存在：不设它时产品逐字不变（那一条另有判据）。
+# MMDM_EXPORT_PROGRESS=stdout 是产品的自报出口：不设它时产品逐字不变
 REPORT_SEAM = "MMDM_EXPORT_PROGRESS"
 REPORT_MODE = "stdout"
-#   它印出来的那两行的形状（行格式的主人同样是那个头文件；判据只读产品写下的字面量）：
-#     [PROGRESS] export event=<n> frame=<done>/<total>
-#     [PROGRESS] export event=<n> stage=<名> step=<s>/<ss>
-#     [COMMIT] export event=rename path=<绝对路径> bytes=<n> sha256=<64 位十六进制> events=<这一趟报了几条>
+# [PROGRESS] export event=<n> frame=<done>/<total>；[COMMIT] export event=rename path=… bytes=… sha256=… events=…
 PROGRESS_EVENT = re.compile(r"^\[PROGRESS\] export event=(?P<index>\d+) (?P<detail>\S.*)$")
 COMMIT_EVENT = re.compile(r"^\[COMMIT\] export event=(?P<event>\S+) path=(?P<path>.+?) bytes=(?P<bytes>\d+) "
                           r"sha256=(?P<sha256>[0-9a-f]{64}) events=(?P<events>\d+)$")
 
-#: 判据那一侧的记号：开始那一眼与提交那一眼（别的记号就是产品自报的事件序号）。
 START = "start"
 COMMIT = "commit"
-#: 采样那份临时根（"两个导出同时出现过几个 scratch 目录"）的眼距：每 N 条事件采一次就够（那两个目录在
-#: 整个并行窗口里都在），每条事件都去 listdir 一次只是白花时间。
 SCRATCH_SAMPLE_EVERY = 50
 
 OBSERVED_ABSENT = "absent"
@@ -92,13 +58,9 @@ VERDICT_UNREADABLE = "unreadable"
 VERDICT_FINAL = "final"
 VERDICT_NOT_FINAL = "not-final"
 
-# 改名那一瞬间 Windows 会拒绝打开目标路径（读到的人正好撞上持有它的那一下），所以「这一刻读不到」
-# 是环境给的，不是产物给的内容。它是噪声，但必须被数出来、并且有上界：产物要是一直读不回来，
-# 这条判据必须自己红 —— 否则「把读不到当成噪声」就变成把真问题盖住的洞。
-#   票 13 之后这个数**更**是产品的事实：判据看的几眼由产品自报的事件决定，于是「连续几次读不到」
-#   量的是"那条路径在产品的第几条到第几条事件之间一直读不回来"，与这台机器忙不忙无关。
-UNREADABLE_LIMIT = 20           # 一次导出里允许出现的「读不到」次数
-UNREADABLE_RUN_LIMIT = 5        # 连续「读不到」次数的上界（按产品自报的事件条数数）
+# 改名那一刻 Windows 会拒绝打开目标路径：读不到是环境给的，要数出来并设上界
+UNREADABLE_LIMIT = 20
+UNREADABLE_RUN_LIMIT = 5
 
 INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
@@ -118,16 +80,10 @@ def one_line(text, limit=200):
 
 
 def same_path(path):
-    """两条路径是不是同一条（产品报的是绝对路径，判据手里也是绝对的：只比大小写与分隔符的差别）。"""
     return os.path.normcase(os.path.normpath(os.path.abspath(path)))
 
 
 def observe_product(path, with_blob=False):
-    """读一次产物，返回一次**观测**：(种类, 载荷)。
-
-    读到 ⇒ ('bytes', (字节数, sha256))，with_blob=True 再多带一项字节本身（小文件那几处要内容）；
-    读不到 ⇒ ('unreadable', 原因)；路径不在 ⇒ ('absent', None)。
-    """
     try:
         with open(path, "rb") as handle:
             blob = handle.read()
@@ -142,8 +98,6 @@ def observe_product(path, with_blob=False):
 
 
 def classify_observation(observation, final_sha):
-    """一次观测相对**最终字节**的判决。三类：读到最终字节 / 读到了但不是最终（真缺陷形状）/
-    这一刻读不到（**不是**观测）。把「读不到」算成「读到了坏东西」，判决就会随机器负载翻转。"""
     kind, payload = observation
     if kind == OBSERVED_ABSENT:
         return VERDICT_ABSENT
@@ -153,7 +107,6 @@ def classify_observation(observation, final_sha):
 
 
 def unreadable_account(observations):
-    """只数「读不到」：次数与最长连续次数。跑动期间那几眼与读一次那条路用**同一个**数法。"""
     account = {"unreadable": 0, "longest_unreadable_run": 0}
     run = 0
     for _, observation in observations:
@@ -167,7 +120,6 @@ def unreadable_account(observations):
 
 
 def unreadable_excuse(unreadable, longest_unreadable_run):
-    """「读不到」超过上界就不是噪声了：返回判词（空串 = 没超）。"""
     if unreadable <= UNREADABLE_LIMIT and longest_unreadable_run <= UNREADABLE_RUN_LIMIT:
         return ""
     return ("产物长时间读不回来：%d 次读不到（上界 %d）、最长连续 %d 次（上界 %d）"
@@ -175,8 +127,6 @@ def unreadable_excuse(unreadable, longest_unreadable_run):
 
 
 def tally_observations(observations, final_sha):
-    """一串观测的账：「非最终现场」只收**读到过**的字节（同一种只记第一次见到），
-    「读不到」由 unreadable_account 单独数，不进那一栏。记号是产品自报的事件序号（或起点/提交）。"""
     account = dict(unreadable_account(observations))
     account.update({"states": [], "not_final": [], "read": 0, "absent": 0})
     seen = set()
@@ -199,16 +149,6 @@ def tally_observations(observations, final_sha):
 
 
 def read_once(path, with_blob=False):
-    """把刚写下的产物读**一次** —— 本模块所有这类读盘（含 CLI 那份 83 MB 产物）都走这一条。
-
-    一次就是一次：没有重试、没有睡眠、不看钟（票 13：判据里一律不取时间，也不靠重试磨机器 —— 一条
-    "睡一会儿再试"的读回把它的结论交给了这台机器当时有多忙）。产品那一侧自报的路径与摘要
-    （[COMMIT] 那一行）才是"该读到什么"的证人，判据读一次就能下结论。
-
-    「读不到」因此不是噪声、也不再是重试的借口：它是这一次**给出的事实**，当场点名（哪条路径、系统
-    那一层说什么）——而不是把它算成产物坏了。读的时候那一趟已经结束（不再有"正好撞上改名那一刻"
-    的窗口），所以这一次读到的就是产品最后留在盘上的那份。
-    """
     observation = observe_product(path, with_blob)
     kind, payload = observation
     if kind == OBSERVED_BYTES:
@@ -221,30 +161,24 @@ def read_once(path, with_blob=False):
 
 
 def read_once_text(path):
-    """读完一次之后的文本（同一套读法，只是要的是内容）。"""
     return read_once(path, with_blob=True)[1][2].decode("utf-8")
 
 
 def digest_on_disk(path):
-    """盘上那一份的摘要（读**一次**）。"""
     return read_once(path)[1][1]
 
 
 def progress_event(line):
-    """产品自报的一条进度事件 -> {"index": "3", "detail": "frame=3/41"}；不是那一行 -> None。"""
     match = PROGRESS_EVENT.match(line.strip())
     return match.groupdict() if match is not None else None
 
 
 def commit_event(line):
-    """产品自报的提交那一刻（那一次 rename）；不是那一行 -> None。"""
     match = COMMIT_EVENT.match(line.strip())
     return match.groupdict() if match is not None else None
 
 
 def commit_of(commits, path):
-    """那一组自报的提交里**这一条路径**上的那一个 —— 别的路径上的提交不算（一次导出里算子自己也装过
-    一次盘：它装进自己的临时目录，那一条路径不是判据盯的这一条）。"""
     wanted = same_path(path)
     for row in commits:
         if same_path(row["path"]) == wanted:
@@ -253,13 +187,11 @@ def commit_of(commits, path):
 
 
 def commit_line(text, path):
-    """在**一段被打出来的输出**里找产品自报的那个提交（同一条路径）。"""
     rows = [row for row in (commit_event(line) for line in (text or "").splitlines()) if row is not None]
     return commit_of(rows, path)
 
 
 def strip_own_report(text):
-    """把产品自报的那几行拿掉：缝只开窗口 —— 拿掉之后，答案应当与不设缝那一跑逐行相同。"""
     return "".join(line for line in (text or "").splitlines(True)
                    if not line.startswith("[PROGRESS] export ") and not line.startswith("[COMMIT] export "))
 
@@ -291,8 +223,6 @@ def probe_env(extra=None):
     env["QT_QPA_PLATFORM"] = "offscreen"
     for name in INJECTIONS:
         env.pop(name, None)
-    #   本模块的证人开关（缺省不存在的那条缝）：产品因此报出它自己的进度与提交。
-    #   要"不设它"那一跑就把它覆盖成空串（空串 != stdout ⇒ 那一段一步都不走）。
     env[REPORT_SEAM] = REPORT_MODE
     for name, value in (extra or {}).items():
         env[name] = value
@@ -307,8 +237,6 @@ def gui_argv(ops, profile="none"):
 
 
 def start_gui_probe(cwd, ops, profile="none", extra_env=None):
-    """起一次窗口探针。它的 stdout/stderr 走**管子**：产品自报的进度事件就是从那里一行一行读出来的
-    （谁看谁收，见 Drain / ProductWatcher）。"""
     return subprocess.Popen([gui_environment().exe] + gui_argv(ops, profile), cwd=cwd,
                             env=probe_env(extra_env), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, encoding="utf-8", errors="replace")
@@ -350,11 +278,6 @@ def scratch_names(root):
 
 
 class Drain(threading.Thread):
-    """把一条子进程的 stdout 收干：行就是**产品自己印的读数**（一次一行、阻塞读、本身不设界）。
-
-    收下来的行同时留一份现场（log_path）：这一跑里产品说了什么，出问题时按原文贴出来。这是本模块
-    **唯一**一条"等"的形状 —— 等下一行（对端写、我读）；它到不了就是 runner 那道停滞检测的事。
-    """
 
     def __init__(self, stream, log_path=None):
         threading.Thread.__init__(self)
@@ -379,28 +302,18 @@ class Drain(threading.Thread):
 
 
 class ProductWatcher(Drain):
-    """一边导出、一边按**产品自报的进度事件**看那条最终路径：产品报一条事件，判据就看一眼。
-
-    为什么不是"睡 10 ms 看一眼"：那个"我看了多少眼"的数是判据自己睡出来的 —— 机器一忙它就变小，
-    于是判据会因为负载变红（census A12）。产品自报的条数是**产品的**事实：一条事件一眼，看几次与
-    这台机器忙不忙无关，而"一眼不落"这句话因此是可判的（序号 1..N 无缺无重）。
-
-    产品还在 [COMMIT] 那一行里说清它正在写哪条路径、提交是哪个事件（那一次 rename）、写出来的摘要
-    是什么 —— 判据读一次就能下结论（不必重试，也不必赌那一瞬间读得到）。
-    """
 
     def __init__(self, stream, product, scratch_root=None, log_path=None):
         Drain.__init__(self, stream, log_path)
         self.product = product
         self.scratch_root = scratch_root
-        self.events = []            # 产品自报的进度事件（按到达顺序）
-        self.looks = []             # (记号, 观测)：记号 = 事件序号 / START / COMMIT
-        self.commits = []           # 产品自报的每一个提交（一次导出里算子自己也装过一次盘）
+        self.events = []
+        self.looks = []
+        self.commits = []
         self.scratch_seen = set()
         self.scratch_simultaneous_max = 0
 
     def look(self, marker):
-        """看一眼那条最终路径（一次观测；「读不到」也在里面，不静默丢掉）。"""
         observation = observe_product(self.product)
         self.looks.append((marker, observation))
         return observation
@@ -423,15 +336,11 @@ class ProductWatcher(Drain):
         if commit is not None:
             self.commits.append(commit)
             if same_path(commit["path"]) == same_path(self.product):
-                #   提交那一刻之后那一瞬也看一眼：之后那条路径上就该是这份字节了（"读不到"照样只是
-                #   这一刻读不到，不在这里下判决）。
                 self.look(COMMIT)
                 if self.scratch_root is not None:
                     self.sample_scratch()
 
     def run(self):
-        #   起点：产品还没报出任何事件。那一刻那条路径上什么都没有 —— 这是判据**按构造**开的局
-        #   （路径是它自己清出来的一份新目录），也是"从空到产物只有一步"这句话的起点。
         self.look(START)
         if self.scratch_root is not None:
             self.sample_scratch()
@@ -439,14 +348,6 @@ class ProductWatcher(Drain):
 
 
 def the_reading(watcher, path):
-    """一份读数：**产品自报的事实** + 判据自己那几眼 + 读**一次**读回来的那一份。
-
-    path   判据盯的那条最终路径
-    events 产品自报的进度事件序号（按到达顺序；判据为每一条看了一眼睛，所以两者一一对应）
-    looks  (记号, 观测)：记号 = 事件序号 / START / COMMIT
-    commit 产品自报的、这一条路径上的那个提交（那一次 rename），没有就是 None
-    disk   读一次读到的那一份 (字节数, 摘要)；读不回来 ⇒ None，理由在 disk_note 里
-    """
     reading = {"path": path,
                "events": [int(event["index"]) for event in watcher.events],
                "looks": list(watcher.looks),
@@ -461,19 +362,11 @@ def the_reading(watcher, path):
     return reading
 
 
-#: 两条点名的红线（票 13 的验收）：缺了提交那一行是**前提**没到位；盘上那份不是产品自报的那一份是
-#: **证据**不是这一趟的。两条都不是"产品坏了"。
 COMMIT_MISSING = "the premise did not hold: that event was never reported"
 DIGEST_NOT_THIS_RUN = "this digest is not this run's"
 
 
 def watched_path_problems(reading, path):
-    """判「那条最终路径从来没出现过半份文件」+「产品自报的提交与摘要就是那条路径上那一份」。
-
-    -> [点名的行]（空 = 成立）。每一条红都说清它是什么：**前提/证据**没到位（那个事件从没报出来 /
-    这份摘要不是这一趟的），或者真的看到了坏东西（读到过的字节不是最终那一份）。判的全部是产品自报
-    的事实与判据自己那几眼，不判时间、不判"我看了多少眼"（那个数由产品自报的条数给）。
-    """
     problems = []
     commit = reading["commit"]
     events = reading["events"]
@@ -483,17 +376,14 @@ def watched_path_problems(reading, path):
                 " can tell 'the product was installed by one rename' from 'something is on that path'; the"
                 " export's own report of its progress is in the run's stdout: %s"
                 % (COMMIT_MISSING, path, one_line(reading.get("report_tail", "")))]
-    #  ⓪ 至少得真看过：一眼都没有的读数判不出任何东西（空列表不是绿）。
     if not looks:
         problems.append("this criterion never looked at the product path at all: it consumed %d progress"
                         " event(s) of the export's own report and took not one look at %s -- a verdict from"
                         " no look judges nothing" % (len(events), path))
-    #  ① 产品自报的序号必须恰好是 1..N：缺一条、重一条、乱一条，"我一眼不落地看着"就不是真的。
     if events != list(range(1, len(events) + 1)):
         problems.append("the export's own numbering of its progress events is not 1..N without a gap or a"
                         " repeat: %s -- an event the export never let out leaves this criterion without"
                         " its witness (it watched %d event(s))" % (short_list(events), len(events)))
-    #  ② 一眼一条：产品报了几条事件，判据就看了几眼（看几次由产品的条数决定，不由判据自己睡了几觉决定）。
     per_event = [marker for marker, _ in looks if isinstance(marker, int)]
     if per_event != events:
         problems.append("this criterion looked at the product path %d time(s) while the export reported %d"
@@ -503,20 +393,14 @@ def watched_path_problems(reading, path):
         problems.append("the export's commit line says it reported %s progress event(s), %d of them reached"
                         " this criterion: the product's own count and what it let out do not agree"
                         % (commit["events"], len(events)))
-    #  ③ 起点：那条路径在导出报出任何事件之前是空的（判据按构造开的局 —— 它自己清出来的新目录）。
     if looks and looks[0][1][0] != OBSERVED_ABSENT:
         problems.append("the premise did not hold: %s was not empty before the export reported anything"
                         " (the first look saw %s)" % (path, describe_observation(looks[0][1])))
-    #  ④ 读到过字节的那几眼必须是最终那一份（"半份文件被看见"就在这里红）。
-    #     **不**判"提交之前那条路径上一定没有字节"：产品在最后一条进度事件之后才改名，而判据那一眼
-    #     可能被调度到晚于改名那一刻 —— 那种说法会把负载写进判决（机器一忙就变红），而它本来也不在
-    #     这条判据要证的事情里：要证的是"读到的东西要么没有、要么就是最终那一份"。
     account = tally_observations(looks, commit["sha256"])
     if account["not_final"]:
         problems.append("the poll saw a product that exists but is not the final bytes: %s (the export"
                         " reported sha256=%s for that path)"
                         % (short_list(account["not_final"]), commit["sha256"]))
-    #  ⑤ 产品自报的那份摘要是不是那条路径上那一份：读**一次**就对账。
     disk = reading["disk"]
     if disk is None:
         problems.append("the path the export reported it installed could not be read back at all: %s"
@@ -525,7 +409,6 @@ def watched_path_problems(reading, path):
         problems.append("%s: the export reported %s byte(s) sha256=%s for %s, the bytes on that path are"
                         " %d byte(s) sha256=%s" % (DIGEST_NOT_THIS_RUN, commit["bytes"], commit["sha256"],
                                                    path, disk[0], disk[1]))
-    #  ⑥ 「读不到」超过上界就不是噪声了（账单来自跑动期间那几眼，按产品自报的事件条数数）。
     excuse = unreadable_excuse(account["unreadable"], account["longest_unreadable_run"])
     if excuse:
         problems.append("%s: %s" % (path, excuse))
@@ -549,7 +432,6 @@ def short_list(items, limit=12):
 
 
 def reading_line(reading):
-    """一行读数（红绿都在这一行里看得见）：产品报了几条事件、判据看了几眼、提交那一刻、盘上那一份。"""
     commit = reading["commit"] or {}
     account = tally_observations(reading["looks"], commit.get("sha256") or "")
     chain = " -> ".join(state[2][:8] for state in account["states"]) or "(never read at all)"
@@ -567,11 +449,6 @@ def reading_line(reading):
 
 
 class ObservationClassifierTest(unittest.TestCase):
-    """分类函数自己的判据：喂构造出来的观测（读不到 / 中间态 / 最终态），不靠偶发。
-
-    记号在真读数里是**产品自报的事件序号**（或起点/提交那两眼）—— 这里喂构造出来的号：本模块里
-    没有一处取时间，所以观测的记号也从来不是时刻。
-    """
 
     FINAL_SHA = "f" * 64
     OTHER_SHA = "0" * 64
@@ -622,7 +499,6 @@ class ObservationClassifierTest(unittest.TestCase):
         self.assertIn("产物长时间读不回来", unreadable_excuse(**account))
 
     def test_the_read_back_is_one_read(self):
-        """读回那条路是**一次**：注进去计数一次，看到的就是一次读 —— 重试没有了（票 13）。"""
         path = work("read-once/one-read.vmd")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         payload = b"read back once, no retry"
@@ -647,16 +523,9 @@ class ObservationClassifierTest(unittest.TestCase):
 
 
 class TheExportsOwnReportTest(unittest.TestCase):
-    """产品那条**自报**出口自己的判据（$MMDM_EXPORT_PROGRESS=stdout，见 src/operators/export_report.h）。
-
-    缝的纪律是三条（spec §Implementation Decisions 8）：① 设了它那个局面一定开出来；② 只开窗口，
-    不改答案与产物字节；③ 缺省不存在（不设它时产品逐字不变）。三条都在这里判。
-    """
 
     @classmethod
     def setUpClass(cls):
-        #   两跑写**同一个输出目录**（同一条命令逐字一样那一次）：这样"拿掉自报那几行之后答案逐行
-        #   相同"这句话才是逐字可比的。产物被第二跑覆盖，而两份字节本来就必须相同。
         cls.out_dir = work_dir("report-same-target")
         cls.seamed = cli_bake(FIXTURE_MODEL, FIXTURE_MOTION, cls.out_dir, env={REPORT_SEAM: REPORT_MODE})
         cls.plain = cli_bake(FIXTURE_MODEL, FIXTURE_MOTION, cls.out_dir, env={REPORT_SEAM: ""})
@@ -699,11 +568,9 @@ class TheExportsOwnReportTest(unittest.TestCase):
                          "the seam was not set and the export wrote progress lines anyway:\n%s" % tail(plain))
         self.assertNotIn("[COMMIT] export", plain,
                          "the seam was not set and the export wrote its commit line anyway:\n%s" % tail(plain))
-        #   只开窗口：同一条命令、同一个输出目录，把自报那几行拿掉之后答案逐行相同。
         self.assertEqual(self.plain.stdout, strip_own_report(self.seamed.stdout),
                          "the seam changed the answer (not only the window):\n  without: %r\n  cleared: %r"
                          % (tail(self.plain.stdout, 1200), tail(strip_own_report(self.seamed.stdout), 1200)))
-        #   产物逐字节不变（第二跑覆盖了第一跑那份）：盘上那份就是产品自报的那一份。
         commit = commit_line(text_of(self.seamed), self.product)
         self.assertIsNotNone(commit, COMMIT_MISSING)
         self.assertEqual(digest_on_disk(self.product), commit["sha256"],
@@ -711,11 +578,6 @@ class TheExportsOwnReportTest(unittest.TestCase):
 
 
 class TheExportsOwnAccountTest(unittest.TestCase):
-    """那条判定函数自己的判据（喂**构造出来的**读数，不靠偶发）：正控是空的，反证各自点名。
-
-    反证的形状与票面要求的一致：缺了提交那一行要点"那个事件从没报出来"；换掉那份摘要要点"这份摘要
-    不是这一趟的" —— 两条都不是"产品坏了"。
-    """
 
     PATH = "C:/somewhere-out/out.vmd"
     FINAL_SHA = "f" * 64
@@ -742,7 +604,6 @@ class TheExportsOwnAccountTest(unittest.TestCase):
         self.assertTrue(problems, "no commit event was reported and the judgement is still green: it has no teeth")
         self.assertTrue(all(COMMIT_MISSING in line for line in problems),
                         "that red does not name the premise: %s" % "\n".join(problems))
-        #   同一份读数里产品那一半没有坏（事件与那几眼都在）⇒ 这条红点的只能是前提。
         self.assertEqual(reading["events"], [1, 2, 3])
 
     def test_a_digest_that_is_not_this_runs_names_the_digest(self):
@@ -764,8 +625,6 @@ class TheExportsOwnAccountTest(unittest.TestCase):
                         "an event the export never let out is not named: %s" % "\n".join(problems))
 
     def test_a_start_that_was_not_empty_names_the_premise(self):
-        #   起点那一眼睛（产品还没报出任何事件）看到那条路径上已经有东西了 ⇒ 这一局不是按构造开出来的
-        #   （"从空到产物只有一步"这句话无从判起）—— 那条红必须点名**前提**，不是"产品坏了"。
         reading = self.healthy()
         reading["looks"] = [(START, (OBSERVED_BYTES, (4096, "1" * 64)))] + reading["looks"][1:]
         problems = watched_path_problems(reading, self.PATH)
@@ -773,7 +632,6 @@ class TheExportsOwnAccountTest(unittest.TestCase):
                         "a start that was not empty is not named as a premise: %s" % "\n".join(problems))
 
     def test_a_look_that_read_something_else_is_named(self):
-        #   "半份文件被看见"：某一眼读到的字节既不是最终那一份、路径也不是空的 ⇒ 那一条必须点名。
         reading = self.healthy()
         reading["looks"] = [(START, (OBSERVED_ABSENT, None)),
                             (1, (OBSERVED_BYTES, (1234, "1" * 64))),
@@ -785,7 +643,6 @@ class TheExportsOwnAccountTest(unittest.TestCase):
                         "a half-written product that was really seen is not named: %s" % "\n".join(problems))
 
     def test_a_reading_that_was_never_taken_is_named(self):
-        #   一眼都没看：这份读数判不出任何东西 —— 那条"最少看几眼"的红必须点名，而不是把空列表当绿。
         reading = self.healthy()
         reading["events"] = []
         reading["looks"] = []
@@ -796,7 +653,6 @@ class TheExportsOwnAccountTest(unittest.TestCase):
 
 
 class ProductLandsAtomicallyTest(unittest.TestCase):
-    """夹具够快：判的是「产物被占着时怎么点名」与「算子判失败时谁来说清为什么」。"""
 
     @classmethod
     def setUpClass(cls):
@@ -818,7 +674,6 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         self.assertIn(self.reference_sha, document,
                       "the manifest cell and the digest the export reported it wrote are not the same batch"
                       " of bytes:\n%s" % document[:4000])
-        #   那份摘要是不是落在盘上那一份上：读**一次**就对账（产品自报的路径与摘要就是"该读到什么"）。
         disk = read_once(self.reference_product)[1][:2]
         self.assertEqual((disk[0], disk[1]),
                          (int(self.reference_commit["bytes"]), self.reference_commit["sha256"]),
@@ -828,12 +683,6 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
                                                     disk[0], disk[1]))
 
     def test_a_product_somebody_else_holds_open_is_never_read_back(self):
-        """产物被另一个句柄占着时跑一次烘焙（Win32 共享模式注入）。
-
-        正当的结局只有两种：要么仍然成功（字节与参考逐字节相同），要么失败，但失败必须点名
-        「哪一步、哪个文件、为什么（系统那一层的原因）」，而且**不许**是「把自己的产物重新
-        打开来读」那一步 —— 算子手里就有那些字节。
-        """
         out_dir = work_dir("held-open-out")
         product = os.path.join(out_dir, FIXTURE_PRODUCT)
         token = hold_open(product)
@@ -848,22 +697,13 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         print("[T70] with the product held open exclusively: rc=%s; verdict=%s" % (proc.returncode, verdict["why"]))
 
     def test_a_failing_operator_that_names_nothing_is_a_named_defect(self):
-        """算子判失败却没给出 problem 时，GUI 不许把它渲染成一句没有名字的「内部错误」。
-
-        重锚（T05）：原来这条的触发器是一个 **name 字段带路径分隔符** 的 profile（'no/such/profile'）：
-        会话按名字解析到那一份文件，导出却按**名字**再解析一次 ⇒ 算子装不进来、problem 是空的。T05
-        之后会话交给导出的是**解析到的路径**，那一份装得进来 ⇒ 那个构造不再让算子失败（它现在是一条
-        合法的导出）。判的东西一个字没变（空 problem 的算子失败必须点名），触发器换成一个仍然可达的：
-        **交给算子的模型文件在会话装载之后被改写**（save-project 写同一个路径）—— 算子重开模型时读不
-        回来，它自己那一行 [FAIL] 里有点名的路径与原因，而 problem 仍然是空的。
-        """
         os.makedirs(TMP, exist_ok=True)
         model = os.path.join(TMP, "clobbered-model.pmx")
         shutil.copy2(absolute(FIXTURE_MODEL), model)
         relative_model = os.path.relpath(model, ROOT).replace(os.sep, "/")
         product = work("clobbered.vmd")
         proc = run_probe("open-model:" + relative_model, "open-motion:" + FIXTURE_MOTION,
-                         "save-project:" + relative_model,   # 把模型文件覆盖成一份工程文件
+                         "save-project:" + relative_model,
                          "export-baked-vmd:" + product)
         blob = text_of(proc)
         step = steps(proc)[-1]
@@ -882,7 +722,6 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
 
 
 class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
-    """① + ②：真资产、两个进程、**同一个仓库相对目标**（工作目录不同 ⇒ 绝对目标是两个）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -911,15 +750,12 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
         shutil.rmtree(cls.cli_dir, ignore_errors=True)
         os.makedirs(cls.cli_dir, exist_ok=True)
         cls.cli_product = os.path.join(cls.cli_dir, REAL_PRODUCT)
-        # ② 盯的是**算子自己的产物路径**（它今天只有**一次**写：字节先落在暂存名上，正式名由收尾那
-        # 一次改名建立）；GUI 的目标路径另开一个，两类现场分别判（GUI 那条路是 .part + 改名）。
+        # 算子那次写：字节先落暂存名、收尾那一次改名建正式名；GUI 那条路是 .part + 改名
         cls.cli = subprocess.Popen(
             [cli_exe(), "bake", "--model", cls.model, "--motion", cls.materialized,
              "--output-dir", cls.cli_dir, "--physics", "off"],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
             errors="replace", env=probe_env(), cwd=ROOT)
-        #   判据"看哪几眼"由**产品自报的事件**决定：这一条收的就是那趟 CLI 命令的 stdout（一次一行）。
-        #   那条临时根只由它采（"两个导出同时出现过几个 scratch 目录"判的就是它）。
         cls.watcher = ProductWatcher(cls.cli.stdout, cls.cli_product, cls.temp_root,
                                      os.path.join(TMP, "cli-report.log"))
         cls.cli.reader = cls.watcher
@@ -929,7 +765,6 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
                                           "export-baked-vmd:out.vmd"])
             cls.probes.append(proc)
             proc.reader = Drain(proc.stdout, os.path.join(TMP, "probe-%d.log" % index))
-        # ① 盯的是**GUI 那条目标路径**：它的产品由会话那一次 rename 建立（.part + 改名）。
         cls.gui_watcher = ProductWatcher(cls.probes[0].stdout, cls.products[0], None,
                                          os.path.join(TMP, "probe-0.log"))
         cls.probes[0].reader = cls.gui_watcher
@@ -940,15 +775,12 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
             proc.wait()
         for thread in (cls.watcher, cls.probes[1].reader, cls.gui_watcher):
             thread.join()
-        #   收干净：管子读到头、现场也写完了，句柄就不再留着（留着只会在退出时报一次没人要的警告）。
         for reader in (cls.watcher, cls.probes[1].reader, cls.gui_watcher):
             if reader.handle is not None:
                 reader.handle.close()
         for proc in (cls.cli, *cls.probes):
             if proc.stdout is not None:
                 proc.stdout.close()
-        #   产品那一侧自报的摘要：本模块的参照值取自**产品自己**写下的那一行（它装盘时算在手里那批
-        #   字节上），而"盘上那份就是这一份"由判据读**一次**对账（见下面那条判据）。
         cls.cli_report = commit_of(cls.watcher.commits, cls.cli_product)
         cls.cli_sha = cls.cli_report["sha256"] if cls.cli_report else ""
         cls.cli_size = int(cls.cli_report["bytes"]) if cls.cli_report else 0
@@ -965,7 +797,6 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
               % (self.cli_product, self.cli_size, self.cli_sha))
 
     def test_the_two_runs_ask_for_one_and_the_same_relative_target(self):
-        """两跑用的是**同一个仓库相对目标**，各自落在自己的工作目录里 —— 这就是「两个 checkout」。"""
         targets = [probe_steps(proc)[-1]["op"] for proc in self.probes]
         self.assertEqual(targets, ["export-baked-vmd:out.vmd"] * 2, targets)
         self.assertEqual(len(set(os.path.abspath(root) for root in self.roots)), 2,
@@ -1012,14 +843,6 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
                  sorted(fresh)))
 
     def test_the_poller_never_saw_a_complete_but_not_final_product(self):
-        """那条最终路径从来没出现过半份文件 —— 而"我看了多少眼"由**产品自报的进度事件条数**决定。
-
-        判据等的是产品自己报出来的事件（一条事件一行、序号 1..N），每一条看一眼；产品还在 [COMMIT]
-        那一行里说清它写的是哪条路径、提交是哪个事件（那一次 rename）、写出来的摘要是什么。它把两种
-        结局分开 —— **绿**：那条路径在导出报出任何事件之前是空的（起点按构造开出来），此后每一眼读到
-        的东西要么"没有"、要么就是产品自报的那一份字节（读一次对账）；**红**：读到过不是最终那一份的
-        字节，或者产品自报的那个事件/摘要根本没到位（后两种红点的是**前提/证据**，不是"产品坏了"）。
-        """
         for watcher, path in ((self.watcher, self.cli_product), (self.gui_watcher, self.products[0])):
             reading = the_reading(watcher, path)
             reading["report_tail"] = watcher.text or ""
@@ -1029,7 +852,6 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
 
 
 def hold_open(path):
-    """用 Win32 的共享模式占住那个路径：别的进程可以写它，但**读不回来**。"""
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateFileW.restype = wintypes.HANDLE
     kernel32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
@@ -1046,7 +868,6 @@ def release(token):
 
 
 def locked_product_verdict(proc, blob, product, reference_sha):
-    """同一个判据函数判正控与反证：成功要给字节，失败要给名字（哪一步 / 哪个文件 / 为什么）。"""
     normalized = blob.replace(os.sep, "/")
     if proc.returncode == 0:
         if not os.path.isfile(product):
