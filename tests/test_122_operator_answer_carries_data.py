@@ -207,7 +207,7 @@ def declared_names(rows):
 
 
 def session_action_faces():
-    """会话上那一族动作的算子面（表里**有算子面**的那些行）：这一族是本仓唯一的产品声明者。
+    """会话上那一族动作的算子面（表里**有算子面**的那些行）：这一族是产品声明者里的主体。
 
     一个动作只有一个叫法，所以算子面的名字就是那一行的 name；而"这一行没有算子面"由 face_note
     那一格表达（非空 = 没有面，为什么没有写在那里）。
@@ -220,6 +220,10 @@ def session_action_faces():
 #: （每一条入口都自己说自己要不要带这一半）。今天只有一条：节拍日程那条纯算式的小读数。
 INTERNAL_DECLARERS = ("beat_schedule",)
 
+#: 产品侧既不是会话动作、也不是内部器械，却声明了数据那一半的那几条：答案带的是它们自己跑出来的
+#: 读数（render_frame 带的是它写下的那份文件与画它的那个渲染器）。
+OPERATOR_DECLARERS = ("render_frame",)
+
 
 def product_declarers():
     """产品侧声明了数据那一半的那些（名字序）：会话动作那一族 + 内部器械那几条。
@@ -227,7 +231,7 @@ def product_declarers():
     这一份是**期望值**，拼的是两处声明：会话动作那一族读算子层那张表（session_action_faces），
     内部那几条只有它们自己说得出（它们不占那张表的行）。
     """
-    return sorted(list(session_action_faces()) + list(INTERNAL_DECLARERS))
+    return sorted(list(session_action_faces()) + list(INTERNAL_DECLARERS) + list(OPERATOR_DECLARERS))
 
 
 class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
@@ -269,7 +273,7 @@ class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
         self.assertEqual(declared_names(self.payload.get("operators") or []),
                          sorted(DECLARING_INSTRUMENTS + tuple(product_declarers())),
                          "the entries that declare the data half are neither this instrument's own three nor"
-                         " the product's (the session actions + the internal instruments)")
+                         " the product's (the session actions + the internal instruments + the operators)")
 
     def test_the_product_declarers_are_the_session_actions(self):
         #   产品侧那一份声明：带数据那一半的**就是**会话上那一族动作（表里有算子面的那些行）——
@@ -279,8 +283,8 @@ class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
                                  " would spin on nothing:\n%s" % fold(self.text))
         self.assertEqual([name for name, value in sorted(product.items()) if value], product_declarers(),
                          "the product operators that declare the data half are not the session actions + the"
-                         " internal instruments (a VISIBLE operator that declared it without being a session"
-                         " action would be exactly this diff)")
+                         " internal instruments + the operators (a VISIBLE operator that declared it without"
+                         " being any of those would be exactly this diff)")
         self.assertTrue(session_action_faces(), "the declaration table declares no action face at all")
 
 

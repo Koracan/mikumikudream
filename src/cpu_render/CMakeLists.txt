@@ -1,7 +1,7 @@
-#   cpu_render：渲染器那一侧的声明（ADR-0044）。这一版只有交错顶点格式那一处声明：位置、法线、
-#   材质色的九个 float 与那一句格式文本。它不链 Qt、不依赖会话（方向是 render → session），
-#   而装配（src/session）与两个渲染器读的是同一份 —— 所以它挂在模块库列表上，两个程序都链它。
-add_library(mmdm_cpu_render STATIC vertex_format.cpp)
+# 渲染那一侧的显示声明、渲染器接口、CPU 光栅化与 PNG 编码。不链 Qt，不依赖会话，也不链算子 API。
+file(GLOB MMDM_CPU_RENDER_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+
+add_library(mmdm_cpu_render STATIC ${MMDM_CPU_RENDER_SOURCES})
 
 mmdm_apply_common_settings(mmdm_cpu_render)
 

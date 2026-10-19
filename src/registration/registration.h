@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "cpu_render/renderer.h"
 #include "operators/registry.h"
 
 namespace mmdm {
@@ -20,10 +21,19 @@ struct OperatorModule {
     std::vector<Operator> (*operators)();
 };
 
+//   渲染器那张表的一行 —— 与上面的算子清单同形：模块名（问题清单点名用）+ 返回这一份渲染器的函数。
+struct RendererModule {
+    const char* module;
+    std::vector<cpu_render::Renderer> (*renderers)();
+};
+
 //   十份清单，顺序固定（按模块名字母序）。想知道"一共有哪几条算子"的只有这一处。
 //   其中一份不是模块：界面层交进来的那一条（哪一层交进来的那一份由链接决定，见
 //   operators/interface_layer_operators.h）。
 const std::vector<OperatorModule>& operator_modules();
+
+//   渲染器那张表：与上面那张同形，也只在组合根装一次。
+const std::vector<RendererModule>& renderer_modules();
 
 //   照表把每一份清单装一次，返回**问题清单**（空 = 全装上了）。
 //

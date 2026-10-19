@@ -31,6 +31,7 @@ target_link_libraries(operator_answer_carries_data_test PRIVATE mmdm_registratio
 #  源文件里那一份 interface_layer_operators.cpp：这个器械**没有界面层**，与 mmdm.exe 一样交空表
 #  （组合根引用它，所以它必须拿到恰好一份定义）。
 add_executable(operators_install_test "${CMAKE_SOURCE_DIR}/tests/test_142_operators_install.cpp"
-  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp")
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_renderers.cpp")
 mmdm_apply_common_settings(operators_install_test)
 target_link_libraries(operators_install_test PRIVATE mmdm_registration)

@@ -41,7 +41,8 @@ target_link_libraries(session_state_shape_test PRIVATE mmdm_session)
 #   源文件里那一份 interface_layer_operators.cpp：这个器械**没有界面层**，与 mmdm.exe 一样交的是
 #   空的那一份（组合根引用它，所以每一个链组合根的目标都得拿到恰好一份定义）。
 add_executable(motion_edit_invoke_identity_test "${CMAKE_SOURCE_DIR}/tests/test_32_invoke_identity.cpp"
-  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp")
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_renderers.cpp")
 mmdm_apply_common_settings(motion_edit_invoke_identity_test)
 target_link_libraries(motion_edit_invoke_identity_test PRIVATE mmdm_operators mmdm_eval mmdm_session)
 
@@ -71,7 +72,8 @@ add_executable(operator_answer_carries_data_test
   "${CMAKE_SOURCE_DIR}/src/cli/embedded_python_host.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/api_json.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/control_port_interface.cpp"
-  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp")
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_renderers.cpp")
 mmdm_apply_common_settings(operator_answer_carries_data_test)
 target_compile_definitions(operator_answer_carries_data_test PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 target_link_libraries(operator_answer_carries_data_test PRIVATE ${MMDM_T122_LIBS})

@@ -234,6 +234,8 @@ def reader_table():
         "src\\runtime\\mmdm_runtime.lib": "version 那条算子的声明（它报的是这一份安装自己的事实）",
         "src\\session\\mmdm_session.lib": "会话上那一族动作的声明、算子入口与那几句唯一的拒绝文案",
         "src\\control\\mmdm_control.lib": "call_operator / exit_code_for：与命令行同一个入口",
+        "src\\render\\mmdm_render.lib":
+            "render_frame 那一条算子的声明（它自己那一半）与 log_line",
         "src\\registration\\mmdm_registration.lib": "安装入口收的就是算子 API 的那些声明",
     }
 

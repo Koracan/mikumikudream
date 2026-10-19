@@ -10,7 +10,7 @@
 #   空表。窗口那个前端链的是 src/gui 那一份，于是"这一版程序有哪些算子"由**链进哪一个前端**决定。
 add_executable(mmdm main.cpp embedded_python.cpp api_json.cpp session_host.cpp
   embedded_python_module.cpp embedded_python_host.cpp control_port_interface.cpp
-  interface_layer_operators.cpp)
+  interface_layer_operators.cpp interface_layer_renderers.cpp)
 
 mmdm_apply_common_settings(mmdm)
 

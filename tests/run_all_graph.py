@@ -89,6 +89,10 @@ SOURCE_DIR_OWNERS = {
     "cpu_render": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
                    "operator_answer_carries_data_test.exe", "operators_install_test.exe",
                    "session_state_shape_test.exe"),
+    #   src/render 是 render_frame 那一条与渲染器表的读者：产品模块，与两个程序同进同出；
+    #   三个器械经组合根读它，session_state_shape_test 只链会话库所以不读它。
+    "render": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
+               "operator_answer_carries_data_test.exe", "operators_install_test.exe"),
 }
 
 NINJA_ENV = "MMDM_NINJA"
