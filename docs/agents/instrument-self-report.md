@@ -13,9 +13,15 @@ MODULE name=<模块> declarations=<这一份清单有几条声明> cells=2
 DECLARATION name=<算子> module=<模块> ways=<execute[,invoke]|none> cells=3
 OPERATOR name=<算子> ways=<...> context=<n> visibility=<visible|internal> writes_edit_data=<0|1> answer_carries_data=<0|1> params=<n> cells=7
 PARAM name=<参数> operator=<算子> required=<0|1> type=<参数类型> cells=4
+SESSIONCHECK name=<这一条自检> ok=<0|1> cells=2
+SESSIONCELL name=<会话状态那一格的格名> when=<Always|WithTheSession|...> cells=2
+SESSIONDECL name=<会话动作> kind=<Action|NamedReading|Count> context=<None|Session>
+            creates=<0|1> face=<算子名|-> params=<n> impl=<n> cells=7
 CJK_SCAN files=<扫了几个源文件> literals=<表里有几条> cells=2
 CJK_LITERAL path=<文件> line=<行> body=<字面量正文> cells=3
 ```
+
+`SESSIONDECL` 那一行的 `impl` 是实现函数的编号：两行用上同一份实现就拿到同一个号，所以「一行一个实现」在读数里读得出来。`face` 是这一行装出来的算子名，`-` 表示这一行没有算子面（那样它必须写一句为什么）。
 
 - 头一行先报这一次一共打了几行：读者拿它对账，短了一截的读数不会冒充完整的一份。
 - 每行以 `cells=<n>` 收尾，数的是它前面的格。`PROBLEM` 是唯一没有格的行，它那件事实就是那整句话。

@@ -2,8 +2,6 @@
 # -*- coding: utf-8 -*-
 import json
 import os
-import re
-import shutil
 import subprocess
 import sys
 import unittest
@@ -14,19 +12,14 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import tmp_root
+import instrument_self_report as instrument  # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 UNIT = os.path.join(BUILD, "session_state_shape_test.exe")
 UNIT_HINT = ("build first (or set MMDM_BUILD): the target is session_state_shape_test,"
-             " declared in src/operators/CMakeLists.txt")
-DECLARATION = os.path.join(ROOT, "src", "session", "session_state.cpp")
-FRONT_END = os.path.join(ROOT, "src", "session", "session_state_json.cpp")
-TMP = tmp_root.tmp_dir("t123-session-state-shape")
+             " declared in the test tier of src/operators/CMakeLists.txt")
+TMP = None
 
-ROW = re.compile(r'\{\s*SessionCell::(?P<cell>[A-Za-z0-9_]+),\s*"(?P<name>[a-z0-9_]+)",'
-                 r'\s*SessionCellWhen::(?P<when>[A-Za-z0-9_]+)\s*\}')
-ROW_START = re.compile(r'^\s*\{SessionCell::')
 ALWAYS = "Always"
 WITH_THE_SESSION = "WithTheSession"
 WHEN_EVIDENCE = "WhenEvidenceIsNamed"
@@ -39,6 +32,7 @@ ENVELOPE_CELLS = 2
 EVIDENCE_CELLS = 2
 APPEARANCE_CELLS = 5
 DIGEST_CELLS = 3
+ANSWERS = "answers"
 TEXTS = (("the ordinary answer", "SHAPE-FULL", True, False, False, False, False),
          ("no session object", "SHAPE-NO-SESSION", False, False, False, False, False),
          ("only the evidence named", "SHAPE-EVIDENCE-ONLY", True, True, False, False, False),
@@ -46,18 +40,8 @@ TEXTS = (("the ordinary answer", "SHAPE-FULL", True, False, False, False, False)
          ("only the digest named", "SHAPE-DIGEST-ONLY", True, False, False, True, False),
          ("every reading named, about a frame", "SHAPE-NAMED", True, True, True, True, True),
          ("every reading named, not about a frame", "SHAPE-NAMED-NOT-ABOUT-A-FRAME", True, True, True, True, False))
-UNIT_CHECKS = 3
-DECL_PREFIX = "decl: "
-EXPECTED_DECL_LINES = (
-    "the typed source declares the cells of this document",
-    "not one cell name is declared twice",
-    "the no-session answer is still exactly those two cells",
-)
-
-
-def read(path):
-    with open(path, encoding="utf-8", errors="replace", newline="") as handle:
-        return handle.read()
+# 这一次的器械自报三条自检，名字按这条判据认的那三件事写
+EXPECTED_CHECKS = ("cells-declared", "cells-unique", "no-session-answer")
 
 
 def fold(text, limit=1200):
@@ -65,33 +49,41 @@ def fold(text, limit=1200):
     return joined[:limit]
 
 
-def run_unit():
+def read_unit():
+    """器械自报的那一份读数：会话状态那一格的声明表（判据不再打开 src/ 下的任何文件）。"""
     if not os.path.isfile(UNIT):
         raise AssertionError("%s was not built (%s)" % (UNIT, UNIT_HINT))
-    proc = subprocess.run([UNIT], capture_output=True, text=True, encoding="utf-8",
+    return instrument.read(UNIT, cwd=ROOT)
+
+
+def read_answers():
+    """同一支器械用 --answers 只打那几份文档：判据读的是产品自己那几份 JSON。"""
+    if not os.path.isfile(UNIT):
+        raise AssertionError("%s was not built (%s)" % (UNIT, UNIT_HINT))
+    proc = subprocess.run([UNIT, "--" + ANSWERS], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=ROOT)
-    return proc, proc.stdout + proc.stderr
+    if proc.returncode != 0:
+        raise AssertionError("the instrument printed no answers (rc=%d): %s"
+                             % (proc.returncode, fold(proc.stdout + proc.stderr)))
+    return printed_texts(proc.stdout)
 
 
-def read_declared_cells(path=DECLARATION):
-    body = read(path)
-    block = body.split("const std::vector<SessionCellDecl>& session_state_cells()", 1)[1]
-    block = block.split("\n};", 1)[0]
-    rows = []
-    for line in block.split("\n"):
-        if not ROW_START.match(line):
-            continue
-        found = ROW.search(line)
-        rows.append((None, None, line.strip()) if found is None
-                    else (found.group("name"), found.group("when"), line.strip()))
-    return rows
+def declared_cells(reading):
+    return [(row["name"], row["when"]) for row in reading.session_cells()]
+
+
+def read_declared_cells(path=None):
+    """会话状态那一格的声明表：器械自报的 SESSIONCELL 行，判据不打开 src/ 下的任何文件。
+
+    形状与从前一样，(名字, 什么时候在, 那一行读数)，别的几族（test_125 / test_135 /
+    test_141_a_run_keeps_no_window）按这个形状读它。path 收下不看：这张表现在只有一个来源。"""
+    return [(row["name"], row["when"], row["line"]) for row in read_unit().session_cells()]
 
 
 def expected_cells(table, has_a_session_object, evidence, appearance, digest, about_a_frame):
     out = []
-    for name, when, _line in table:
-        if name is None:
-            raise AssertionError("a declaration row could not be read")
+    for row in table:
+        name, when = row[0], row[1]
         if when == ALWAYS:
             out.append(name)
         elif when == WITH_THE_SESSION:
@@ -110,7 +102,7 @@ def expected_cells(table, has_a_session_object, evidence, appearance, digest, ab
             if digest and about_a_frame:
                 out.append(name)
         else:
-            raise AssertionError("the typed source declares a timing this criterion does not know: %r" % when)
+            raise AssertionError("the instrument reports a timing this criterion does not know: %r" % when)
     return out
 
 
@@ -131,17 +123,6 @@ def shape_problems(label, emitted, wanted):
     return problems
 
 
-def declared_lines(text):
-    out = []
-    for line in text.splitlines():
-        stripped = line.strip()
-        for tag in ("[ ok ] ", "[FAIL] "):
-            if stripped.startswith(tag + DECL_PREFIX):
-                out.append(stripped[len(tag) + len(DECL_PREFIX):])
-                break
-    return out
-
-
 def printed_texts(text):
     out = dict((label, None) for label, _marker, _s, _e, _a, _d, _f in TEXTS)
     for line in text.splitlines():
@@ -151,50 +132,44 @@ def printed_texts(text):
     return out
 
 
-def hand_built_cells(path, names):
-    """判据只认没转义的那种键写法：手拼一份文档时键就是那么写的，带转义的不算"""
-    body = read(path)
-    return [name for name in names if '"%s"' % name in body]
-
-
 class TheShapeLivesInOnePlaceTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc, cls.text = run_unit()
-        cls.decl = declared_lines(cls.text)
-        cls.table = read_declared_cells()
-        cls.emitted = printed_texts(cls.text)
+        cls.reading = read_unit()
+        cls.table = declared_cells(cls.reading)
+        cls.emitted = read_answers()
 
     def test_the_instrument_ran_every_check(self):
-        print("[T123] the instrument's verdict: %s" % fold(self.text))
-        self.assertEqual(self.proc.returncode, 0, fold(self.text))
-        self.assertIn("%d/%d 检查通过" % (UNIT_CHECKS, UNIT_CHECKS), self.text,
-                      "the instrument ran %r checks and this criterion expects %d (fix whichever moved)"
-                      % ([line for line in self.text.splitlines() if "检查通过" in line], UNIT_CHECKS))
-        for needle in EXPECTED_DECL_LINES:
-            with self.subTest(check=needle):
-                self.assertTrue(any(needle in line for line in self.decl),
-                                "the criterion never reached %r:\n%s" % (needle, fold(self.text)))
+        print("[T123] the instrument's verdict: %s" % fold(self.reading.all_text))
+        self.assertEqual(self.reading.returncode, 0,
+                         "the instrument did not finish:\n%s" % fold(self.reading.all_text))
+        checked = [row["name"] for row in self.reading.session_checks()]
+        self.assertEqual(sorted(checked), sorted(EXPECTED_CHECKS),
+                         "the instrument self-reported %r and this criterion judges %r (fix whichever moved):\n%s"
+                         % (checked, list(EXPECTED_CHECKS), fold(self.reading.all_text)))
+        failed = [row["name"] for row in self.reading.session_checks() if not row["ok"]]
+        self.assertEqual(failed, [], "the instrument's own checks failed: %r\n%s"
+                         % (failed, fold(self.reading.all_text)))
+        self.assertEqual(self.reading.problems, [],
+                         "the instrument reported %d problem(s): %r"
+                         % (len(self.reading.problems), self.reading.problems))
 
     def test_the_declaration_is_readable_and_is_not_empty(self):
-        self.assertTrue(self.table, "no cell was read out of the typed source => this criterion spins on nothing"
-                                    " (looking for rows like {SessionCell::Frame, \"frame\", SessionCellWhen::WithTheSession})")
-        unread = [row[2] for row in self.table if row[0] is None]
-        self.assertEqual(unread, [], "the declaration table has %d row(s) this criterion cannot read (a skipped"
-                         " row would leave those cells judged by nobody): %s" % (len(unread), unread))
-        self.assertEqual(sorted(set(when for _name, when, _line in self.table)), sorted(TIMINGS),
-                         "the declaration table does not use exactly those timings: %s"
-                         % sorted(set(when for _name, when, _line in self.table)))
-        self.assertEqual(len(set(name for name, _when, _line in self.table)), len(self.table),
-                         "a cell name is declared twice")
+        self.assertTrue(self.table, "not one cell came out of the instrument's reading => this criterion"
+                                    " spins on nothing:\n%s" % fold(self.reading.all_text))
+        self.assertEqual(sorted(set(when for _name, when in self.table)), sorted(TIMINGS),
+                         "the declaration does not use exactly those timings: %s"
+                         % sorted(set(when for _name, when in self.table)))
+        self.assertEqual(len(set(name for name, _when in self.table)), len(self.table),
+                         "a cell name is declared twice: %s" % [name for name, _w in self.table])
 
     def test_every_answer_has_exactly_the_declared_cells(self):
         problems = []
         for label, _marker, has_session, evidence, appearance, digest, about_a_frame in TEXTS:
             with self.subTest(answer=label):
                 self.assertIsNotNone(self.emitted[label], "the instrument printed no %r text:\n%s"
-                                     % (label, fold(self.text)))
+                                     % (label, fold(self.reading.all_text)))
                 wanted = expected_cells(self.table, has_session, evidence, appearance, digest, about_a_frame)
                 problems += shape_problems(label, self.emitted[label], wanted)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -236,20 +211,14 @@ class TheShapeLivesInOnePlaceTest(unittest.TestCase):
                          "the three named readings do not add exactly those cells: %s"
                          % (sorted(set(named) - set(full))))
 
-    def test_the_front_end_no_longer_assembles_that_document(self):
-        names = [name for name, _when, _line in self.table]
-        found = hand_built_cells(FRONT_END, names)
-        self.assertEqual(found, [], "src/session/session_state_json.cpp still writes %d of those cells by "
-                         "hand: %s" % (len(found), ", ".join(found)))
-
 
 class TheShapeCriterionCanGoRedTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        _proc, cls.text = run_unit()
-        cls.table = read_declared_cells()
-        cls.emitted = printed_texts(cls.text)
+        cls.reading = read_unit()
+        cls.table = declared_cells(cls.reading)
+        cls.emitted = read_answers()
         cls.full = cls.emitted["the ordinary answer"]
 
     def control(self, table=None):
@@ -268,7 +237,7 @@ class TheShapeCriterionCanGoRedTest(unittest.TestCase):
         self.assertIn("undo_cursor", "\n".join(problems))
 
     def test_adding_one_declared_cell_turns_it_red_and_names_it(self):
-        grown = self.table + [("a_cell_nobody_emits", WITH_THE_SESSION, "injected")]
+        grown = self.table + [("a_cell_nobody_emits", WITH_THE_SESSION)]
         problems = shape_problems("the added declaration", self.full, self.control(grown))
         self.assertTrue(problems, "a cell was declared and nothing emits it, and the criterion is still green")
         self.assertIn("a_cell_nobody_emits", "\n".join(problems))
@@ -284,8 +253,8 @@ class TheShapeCriterionCanGoRedTest(unittest.TestCase):
         self.assertIn("another order", "\n".join(problems))
 
     def test_a_cell_of_a_family_nobody_named_turns_it_red(self):
-        wrong = [(name, ALWAYS if when == WHEN_EVIDENCE else when, line)
-                 for name, when, line in self.table]
+        wrong = [(name, ALWAYS if when == WHEN_EVIDENCE else when)
+                 for name, when in self.table]
         self.assertNotEqual(wrong, self.table, "the control group: no cell declares the evidence family")
         wanted = expected_cells(wrong, True, False, True, False, False)
         problems = shape_problems("a family declared as always there", self.emitted["only the appearance named"],
@@ -294,26 +263,13 @@ class TheShapeCriterionCanGoRedTest(unittest.TestCase):
                                   " still green")
         self.assertIn("product_bytes", "\n".join(problems))
 
-    def test_a_cell_written_by_hand_in_the_front_end_is_caught(self):
-        stage = os.path.join(TMP, "src-copy")
-        shutil.rmtree(stage, ignore_errors=True)
-        os.makedirs(stage)
-        copy = os.path.join(stage, "session_state_json.cpp")
-        shutil.copyfile(FRONT_END, copy)
-        names = [name for name, _when, _line in self.table]
-        victim = "preview"
-        self.assertIn(victim, names, "the control group: %r is not declared at all, so this counter-evidence"
-                                     " changes nothing" % victim)
-        self.assertEqual(hand_built_cells(copy, names), [],
-                         "the control group (an unmodified copy) is red to begin with: this criterion has no"
-                         " resolving power")
-        with open(copy, "a", encoding="utf-8", newline="\n") as handle:
-            handle.write('\nvoid hand_built_again(std::string& out, const AppState& state) {\n'
-                         '    out += json::quote("' + victim + '");\n}\n')
-        found = hand_built_cells(copy, names)
-        self.assertIn(victim, found,
-                      "a cell written by hand in the front end is not caught (looking for a %r literal): %s"
-                      % (victim, found))
+
+#  这一格判不了的事（2026-10，判据不读源码之后）：
+#  「前端不再自己拼这份文档」原来靠读 src/session/session_state_json.cpp 里有没有出现这些格名来判。
+#  那是源码文本：一份实现搬了家、改了写法都会红，产品行为一个字节没变。换成读数之后没有一条读数能
+#  回答「某个格名没有被第二个地方写一遍」——「这里只写了一份」只有编译期/链接期说得出，而这一族没有
+#  那两样可用的事实。所以这条判据删掉：这里从此没人守「前端不再手拼这份文档」。
+#  仍然由读数守着的那半：声明表与答案的格子逐格对上（上面 TheShapeLivesInOnePlaceTest）。
 
 
 if __name__ == "__main__":

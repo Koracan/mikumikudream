@@ -555,32 +555,15 @@ class PositiveControlTest(unittest.TestCase):
         self.assertFalse(os.path.exists(out), "a refused run must not leave half a product behind")
 
 
-class StructureTest(unittest.TestCase):
-    def read(self, relative):
-        with open(os.path.join(ROOT, relative), encoding="utf-8") as handle:
-            return handle.read()
-
-    def test_the_unknown_operator_text_is_built_once_in_the_entry(self):
-        entry = self.read("src/operators/registry.cpp")
-        cli = self.read("src/cli/main.cpp")
-        self.assertIn('"unknown operator: " + name', entry,
-                      "the naming text of an unknown operator must be assembled by the single entry point (ticket 27: before the change the two front ends each assembled one)")
-        self.assertNotIn('"unknown operator: " + name', cli,
-                         "the CLI front end must not assemble that text itself any more (translating it into the rc and the output is enough)")
-
-    def test_every_refusal_of_the_python_front_end_is_the_same_expression(self):
-        text = self.read("src/cli/embedded_python_module.cpp")
-        refusals = ("raise_refusal(g_unknown_operator_error, name, result);",
-                    "raise_refusal(g_invalid_params_error, name, result);",
-                    "raise_refusal(g_flag_scope_error, name, result);",
-                    "raise_refusal(g_context_refused_error, name, result);")
-        for needle in refusals:
-            self.assertIn(needle, text, "every kind of refusal has to be the same expression: %s" % needle)
-        for name in ("class FlagScopeError(RuntimeError):", "class InvalidParamsError(KeyError):",
-                     "class UnknownOperatorError(KeyError):", "class ContextRefusedError(RuntimeError):"):
-            self.assertIn(name, text, "the definitions of the refusal classes have to be in the embedded Python front end: %s" % name)
-        self.assertEqual(text.count("exit_code = 2"), len(refusals),
-                         "the code of every kind of refusal must be the same number (rc=2)")
+#  这一格判不了的事（2026-10，判据不读源码之后）：这里原来读两份源码文本，判两件事 ——
+#  「未知算子那句话只在入口里拼」与「Python 前端的四种拒绝是同一个表达式、类定义在那儿、四处的
+#  exit_code 都是 2」。它们拦的是「前端各自又拼一遍同一句话 / 某一种拒绝的码悄悄不一样」。
+#  前一件（那句话只拼一次）是源码文本的事实：两份一模一样的副本跑出来的每个字节都一样，读数分不开；
+#  后一半仍然由行为守着，而且守得更宽（不是一遍正则，是四种拒绝各跑一次）：
+#  PythonRefusalExpressionTest（每种拒绝的类名、exit_code=2、ok=false、一句 bare text）、
+#  UncaughtRefusalExitCodeTest（不接住的拒绝让进程退 2）、
+#  CliAndPythonAgreeTest（两个前端逐字节同一行、同一个码）。
+#  删掉的那一半从此没人守：前端里多出一份没有人用的拒绝表达式，运行期看不见。
 
 
 if __name__ == "__main__":
