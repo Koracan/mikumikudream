@@ -74,8 +74,8 @@ def python_refusal_reading(code):
     return _python_refusal_reading_in(code, root=TMP)
 
 
-def switch_gate_readings(switch_params):
-    return _switch_gate_readings_in(switch_params, root=TMP)
+def switch_gate_readings(payload, switch_params):
+    return _switch_gate_readings_in(payload, switch_params, root=TMP)
 
 
 def switch_writeback_readings():
@@ -457,10 +457,11 @@ class TheGateTakesEverySpellingOfASwitchTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.declared = declared_params(api_json_payload())
+        cls.payload = api_json_payload()
+        cls.declared = declared_params(cls.payload)
         cls.switch_params = sorted(key for key, row in cls.declared.items() if row[0] == "switch")
         cls.type_name = cls.declared[cls.switch_params[0]][0] if cls.switch_params else "switch"
-        cls.readings = switch_gate_readings(cls.switch_params) if cls.switch_params else {}
+        cls.readings = switch_gate_readings(cls.payload, cls.switch_params) if cls.switch_params else {}
         print("[T132] %d switch parameter(s) x %d text(s) were read at the gate (the type that says %r)"
               % (len(cls.switch_params), len(SWITCH_SPELLINGS) + len(SWITCH_OTHER_TEXTS), cls.type_name))
 
