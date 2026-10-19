@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 判据不再打开 `src/` 下任何文件；真源码只被构建步骤读到
 - [ ] allowlist 的内容一字不动（清理属于另一件事）
