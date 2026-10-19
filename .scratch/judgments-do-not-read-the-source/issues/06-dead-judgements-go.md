@@ -4,7 +4,7 @@
 
 **Blocked by:** 无（可立即开始）
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 两处未被调用的扫描常量与 helper 删除
 - [ ] 两档 verdict 与删除前一致
