@@ -28,6 +28,8 @@ from physics_invariants_support import (PROBE_FRAMES,
                                         patch_pairs,
                                         real_asset_scene)
 
+# real_asset_scene() 是两跳的壳：真资产的定位与缺件时的 skip 口径落在 test_76_physics_hang.py 的 require_scene()
+
 # $MMDM_PHYSICS_NO_POSE_SEED=1 让步进器假装没有姿态通道，世界退回建模静置态。
 PROBE_WORLD_FRAMES = 121                 # 帧范围 0..120，与真资产 dump/bake 那一段同一批帧。
 PROBE_WORLD_END = 120

@@ -24,6 +24,8 @@ from physics_invariants_support import (TMP,
                                         cli_exe,
                                         real_asset_scene)
 
+# 真资产是 policy 模型 miku.pmx + 一次性现场动作 bow.vmd：定位与缺件时的 skip 口径落在 test_76_physics_hang.py 的 require_scene()
+
 
 # 读数走已有的 eval_probe（它接受 --motion）那条 check 的 detail 与 --output 的 JSON，不动 src/、不给 physics_probe 加旗标。
 WRITEBACK_FRAMES = 121

@@ -24,6 +24,8 @@ from physics_invariants_support import (TMP,
                                         cli_exe,
                                         real_asset_scene)
 
+# 真资产是 policy 模型 miku.pmx + 一次性现场动作 bow.vmd：定位与缺件时的 skip 口径落在 test_76_physics_hang.py 的 require_scene()
+
 
 # 世界自带的 y=0 静态地面不参与 group/mask 过滤（参考实现 MMDPhysics.cpp:84-98）；去掉豁免实测 p1.y = -6181.411620。
 GROUND_SCENE = "collision-demo"
