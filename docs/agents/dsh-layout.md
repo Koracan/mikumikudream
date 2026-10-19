@@ -38,6 +38,6 @@
 ## 2. 例外
 
 - 主树 `build/**` 属 (a)，但陈旧守卫依赖主树 `build/*.exe`（守卫的职责正是发现它旧了）。
-- (a) 的清理入口是 `mise run clean`（`mise-tasks/clean.py`，默认只打印计划）：白名单之外全删。表里除了上面那六类资源，还有 `.dsh/wt`、`.dsh/skills`、`.dsh/tmp/bow.vmd`（没有下载源的一次性现场），以及 `build/` 的构建状态与产物、便携包（`dist`、`portable-build`）与运行期数据（`config` `projects` `cache`）。
+- (a) 的清理入口是 `mise run clean`（`mise-tasks/clean.py`，默认只打印计划）：白名单之外全删。表里除了上面那六类资源，还有 `.dsh/wt`、`.dsh/skills`，以及 `build/` 的构建状态与产物、便携包（`dist`、`portable-build`）与运行期数据（`config` `projects` `cache`）。
 - (c) 现在没有契约消费者，树里也没有一条判据读它：`tests/test_58_real_mmd_attribution.py` 那条现场比对已随现场一起删掉（它要的真值不可入库）。
 - `.dsh/` 里现在有什么：看盘（`ls .dsh`）；取回命令与 pin 见 `docs/build/vendor-refs.md`。

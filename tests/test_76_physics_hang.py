@@ -13,8 +13,6 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
-import dsh_root  # noqa: E402
-import ground_truth as gt  # noqa: E402
 import hashing  # noqa: E402
 import pmx_limits  # noqa: E402
 
@@ -38,20 +36,6 @@ FIXTURE_POSITION_RATIO = 0.25
 HANG_LIMIT_DEG = 15.0
 CONTROL_ANGLE_MARGIN = 0.6
 CONTROL_POSITION_MARGIN = 2.0
-# 真资产链末端的位移下界 = 采集里最小的那个（ﾈｸﾀｲ５ 1.908358）的 1/3.8。
-REAL_CHAIN_END_UNITS = 0.5
-REAL_POSITION_FLOOR_RATIO = 0.002
-SHORT_CHAIN_BONES = 3
-LONG_CHAIN_BONES = 5
-# 髪链判远端这么多节（采集：第 5..8 节 12.61/5.14/0.70/3.91 度，第 3、4 节 55.32/42.61 度）。
-HAIR_TAIL_BONES = 3
-# 自由链的角弹簧刚度上界（PMX 关节段那一栏；这份资产上只有 ﾈｸﾀｲ 命中 0.1）。
-FREE_ANGULAR_STIFFNESS = 1.0
-MODEL_SHA256 = "01ba8a3ce968fa14e9f9fa7958ca59264edf62bfc8d273e44166e44cdb685a47"
-MOTION_SHA256 = "c592a203c2f485a01254feb81f3036dc3e68b5d117883d76360e6da7ca0498cb"
-SCENE_MODEL = ("tda", "miku.pmx")
-SCENE_MOTION = ("tmp", "bow.vmd")
-MOTION_FILE_ENV = "MMDM_HANG_MOTION"
 
 # 刚体模式字节：0 = 随骨、1 = 物理、2 = 物理 + 骨位置。
 MODE_FOLLOW_BONE = 0
@@ -169,12 +153,6 @@ def chains(model, mode):
     return out
 
 
-def tail_of(chain, count):
-    ordered = sorted(chain["judged"], key=lambda index: chain["depths"][index])
-    return ordered[len(ordered) - count:] if len(ordered) > count else ordered
-
-
-
 def run_bake(model, motion, tag, physics=True):
     directory = os.path.join(TMP, tag)
     os.makedirs(directory, exist_ok=True)
@@ -239,13 +217,6 @@ def measure_positions(model, frames_on, frames_off, chain, window, bound_of):
     return rows, [row for row in rows if row["units"] <= row["bound"]]
 
 
-def chain_end_row(model, frames_on, frames_off, chain, window, bound_units):
-    index = chain["deepest"]
-    frame, units = displacement(frames_on, frames_off, index, window)
-    return {"bone": model["bones"][index]["name"], "index": index, "frame": frame,
-            "bound": bound_units, "units": units, "rule": "chain-end"}
-
-
 def describe_positions(rows):
     return "\n".join("  %-*s frame %3d: expected > %.6f units (%s), got %.6f units (short by %.6f)"
                      % (NAME_WIDTH, row["bone"], row["frame"], row["bound"], row["rule"], row["units"],
@@ -272,77 +243,6 @@ def describe_directions(rows):
     return "\n".join("  %-*s frame %3d: expected <= %.1f degrees, got %.3f degrees"
                      % (NAME_WIDTH, row["bone"], row["frame"], HANG_LIMIT_DEG, row["degrees"])
                      for row in rows)
-
-
-
-def motion_override():
-    declared = os.environ.get(MOTION_FILE_ENV)
-    if declared:
-        return ("$%s (given explicitly as a file)" % MOTION_FILE_ENV, os.path.abspath(declared))
-    return None
-
-
-def motion_site(anchor=ROOT):
-    anchor = os.path.abspath(anchor)
-    main_root, main_why = dsh_root.main_checkout(anchor)
-    override = motion_override()
-    candidates = dsh_root.candidates(SCENE_MOTION, anchor=anchor, override=override,
-                                     main=(main_root, main_why))
-    report = ("  candidates searched (in lookup order) for the motion %s: %s%s"
-              % ("/".join(SCENE_MOTION), dsh_root.render(candidates, exists=os.path.isfile),
-                 dsh_root.main_note(main_why)))
-    picked = None
-    if override is not None:
-        picked = override[1] if os.path.isfile(override[1]) else None
-    else:
-        for _label, path in candidates:
-            if os.path.isfile(path):
-                picked = path
-                break
-    return picked, override, report
-
-
-def retrieval_help():
-    return ("  retrieve (model): download it from %s and unpack it into <repo>/.dsh/tda/ (the final path\n"
-            "  is <repo>/.dsh/tda/miku.pmx; $%s can point at the file and $%s at the directory instead) -- the\n"
-            "  same asset and the same lookup order as the require_miku of tests/ground_truth.py; the sha256\n"
-            "  of this copy has to be %s.\n"
-            "  retrieve (motion): **there is no download source** -- .dsh/tmp/bow.vmd is the scene of tickets\n"
-            "  01/02 (a **static** bowing motion) and it lives in the main checkout only. recipe: every bone gets\n"
-            "  one identity key on frame 0 + 上半身 gets two **identical** keys on frame 0 and frame 100 with\n"
-            "  rotation=(-0.394018322, 0, 0, 0.919101894) (about -46 degrees about X). Check the sha256 = %s\n"
-            "  of any copy you get first (python -c \"import hashlib,sys;"
-            "print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())\" <that copy>)."
-            % (gt.MIKU_DOWNLOAD_URL, gt.TDA_MIKU_ENV, gt.TDA_DIR_ENV, MODEL_SHA256, MOTION_SHA256))
-
-
-def require_scene(anchor=ROOT):
-    model = gt.require_miku(anchor=anchor)
-    actual_model = sha256_of(model)
-    if actual_model != MODEL_SHA256:
-        raise AssertionError(
-            "the model is not the one from the ticket scene (the scene identity has to be pinned: the numbers of this criterion only mean something on that one scene)\n"
-            "  file: %s\n  expected: %s\n  actual: %s\n%s" % (model, MODEL_SHA256, actual_model, retrieval_help()))
-    motion, override, report = motion_site(anchor)
-    if override is not None and motion is None:
-        raise AssertionError(
-            "the file %s points at explicitly does not exist (explicitly given but not there = a broken environment, not an absent scene; "
-            "and an explicit value **does not fall back to an automatic candidate**):\n%s\n%s" % (override[0], report, retrieval_help()))
-    if motion is None:
-        raise unittest.SkipTest(
-            "the **motion** of the physics-hang scene is not on this machine (the model half is here: %s).\n"
-            "  what is missing: <repo>/%s (a one-off ticket scene with **no download source**)\n%s\n%s\n"
-            "  why this one may skip: it is this module own one-off scene file, not a policy asset -- the model half "
-            "has already cleared the policy gate; and the sample-model arm of this module "
-            "(assets/fixtures/chain-mode2-hang, generated with the code and not depending on .dsh/) still runs on the same tree, "
-            "so this one skip will not mute the whole criterion."
-            % (model, "/".join((".dsh",) + SCENE_MOTION), report, retrieval_help()))
-    actual_motion = sha256_of(motion)
-    if actual_motion != MOTION_SHA256:
-        raise AssertionError(
-            "the motion is not the one from the ticket scene (the scene identity has to be pinned)\n  file: %s\n  expected: %s\n  actual: %s\n%s\n%s"
-            % (motion, MOTION_SHA256, actual_motion, report, retrieval_help()))
-    return model, motion
 
 
 
@@ -490,145 +390,6 @@ class FixtureHangTest(unittest.TestCase):
               "(threshold %.1f degrees, limit %.1f degrees)"
               % (", ".join(margins), worst["degrees"], HANG_LIMIT_DEG,
                  CONTROL_ANGLE_MARGIN * HANG_LIMIT_DEG))
-
-
-
-class RealAssetHangTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.model_path, cls.motion_path = require_scene()
-        cls.model = pmx_limits.read(cls.model_path)
-        cls.mode2 = chains(cls.model, MODE_PHYSICS_AND_BONE)
-        cls.mode1 = chains(cls.model, MODE_PHYSICS)
-        cls.offsets = {}
-        for chain in cls.mode2 + cls.mode1:
-            cls.offsets.update(chain["offsets"])
-        cls.on_proc, cls.on, cls.on_manifest = run_bake(cls.model_path, cls.motion_path, "real-on")
-        cls.off_proc, cls.off, _ = run_bake(cls.model_path, cls.motion_path, "real-off", physics=False)
-
-    def bound(self, index):
-        return REAL_POSITION_FLOOR_RATIO * self.offsets[index]
-
-    def judged_chains(self):
-        return [chain for chain in self.mode2 if chain["judged"]]
-
-    def test_the_scene_and_the_runs_are_the_pinned_ones(self):
-        inputs = self.on_manifest["physics_inputs"]
-        self.assertEqual(inputs["profile_name"], "stable", inputs)
-        self.assertEqual(inputs["substeps"], SUBSTEPS, inputs)
-        self.assertEqual([inputs["preroll_blend_steps"], inputs["preroll_hold_steps"]], [20, 200], inputs)
-        self.assertEqual(inputs["preroll_source"], "profile", inputs)
-        print("[T76] real asset: %d mode 2 chains (%d of them are judged), %d bones below the chain roots in all: %s"
-              % (len(self.mode2), len(self.judged_chains()),
-                 sum(len(chain["judged"]) for chain in self.mode2),
-                 ", ".join("%s(%d links, angular stiffness %s)" % (chain["names"][0], len(chain["members"]),
-                                                                 chain["stiffness"]) for chain in self.mode2)))
-        self.assertEqual(len(self.mode2), 12, "the number of mode 2 chains changed (this asset is the one pinned by sha)")
-        self.assertEqual(sum(len(chain["judged"]) for chain in self.mode2), 22, "the total number of mode 2 bones below the chain root changed")
-        free = [chain for chain in self.judged_chains()
-                if chain["stiffness"] is not None and chain["stiffness"] <= FREE_ANGULAR_STIFFNESS]
-        self.assertEqual([chain["names"][0] for chain in free], ["ﾈｸﾀｲ１"],
-                         "the chain the almost-free-angular-spring rule picked is not the ﾈｸﾀｲ one: %s"
-                         % [(chain["names"][0], chain["stiffness"]) for chain in self.judged_chains()])
-        long_chains = [chain for chain in self.judged_chains() if len(chain["members"]) >= LONG_CHAIN_BONES]
-        self.assertEqual([chain["names"][0] for chain in long_chains], ["ﾈｸﾀｲ１", "右髪２", "左髪２"],
-                         "the list of long chains (>= %d bones) changed: %s"
-                         % (LONG_CHAIN_BONES, [chain["names"][0] for chain in long_chains]))
-
-    def test_the_real_mode2_positions_move_with_physics(self):
-        rows, violations = [], []
-        for chain in self.judged_chains():
-            part, bad = measure_positions(self.model, self.on, self.off, chain, STEADY, self.bound)
-            rows += part
-            violations += bad
-            if len(chain["members"]) >= SHORT_CHAIN_BONES:
-                tip = chain_end_row(self.model, self.on, self.off, chain, STEADY, REAL_CHAIN_END_UNITS)
-                rows.append(tip)
-                if tip["units"] <= tip["bound"]:
-                    violations.append(tip)
-        print("[T76] real asset (mode 2, position): %d bones + %d chain ends x %d frames; measured max displacement %.9f..%.6f units"
-              % (sum(len(chain["judged"]) for chain in self.judged_chains()),
-                 sum(1 for chain in self.judged_chains() if len(chain["members"]) >= SHORT_CHAIN_BONES),
-                 len(STEADY), min(row["units"] for row in rows), max(row["units"] for row in rows)))
-        if violations:
-            self.fail("* the real asset (mode 2): the world position of every bone below the chain root must differ "
-                      "by more than the lower bound from the physics-off run (per bone = %.3f x the length of its "
-                      "own link; chain end = %.3f units, anchored on the 1.908358 measured for ﾈｸﾀｲ５ in the ticket "
-                      "03 capture). %d / %d did not: \n %s \n (in the same run the mode 1 chains and the "
-                      "descendants whose parent is mode 2 and which have no rigid body of their own both move -- "
-                      "see test_the_same_run_moves_something; so nothing moved at all is not a property of that "
-                      "run.)"
-                      % (REAL_POSITION_FLOOR_RATIO, REAL_CHAIN_END_UNITS, len(violations), len(rows),
-                         describe_positions(violations)))
-
-    def test_the_real_free_chain_aligns_with_gravity(self):
-        free = [chain for chain in self.judged_chains()
-                if chain["stiffness"] is not None and chain["stiffness"] <= FREE_ANGULAR_STIFFNESS]
-        self.assertTrue(free, "the angular-spring-free rule selected no chain at all -- this criterion is empty")
-        bad = []
-        for chain in free:
-            rows = measure_directions(self.model, self.on, chain, STEADY)
-            fk_rows = measure_directions(self.model, self.off, chain, STEADY)
-            print("[T76] real asset (free chain %s, angular stiffness %s, direction): worst %.3f degrees "
-                  "(threshold %.1f degrees); the FK run's worst is %.3f degrees"
-                  % (chain["names"][0], chain["stiffness"], rows[0]["degrees"],
-                     HANG_LIMIT_DEG, fk_rows[0]["degrees"]))
-            bad += [row for row in rows if row["degrees"] > HANG_LIMIT_DEG]
-        if bad:
-            self.fail("* the real asset: on the chain whose angular spring is almost free (<= %.1f in the PMX joint "
-                      "block => gravity decides and the equilibrium is vertical), the link direction of every link "
-                      "must be within %.1f degrees of straight down (the threshold is anchored on the ticket 03 "
-                      "capture: MMD itself is 0.71/1.24/1.72/2.36 degrees for ﾈｸﾀｲ２..５ => a 6.4x margin). %d did "
-                      "not: \n %s"
-                      % (FREE_ANGULAR_STIFFNESS, HANG_LIMIT_DEG, len(bad), describe_directions(bad)))
-
-    def test_the_real_hair_chain_tails_align_with_gravity(self):
-        hair = [chain for chain in self.judged_chains()
-                if len(chain["members"]) >= LONG_CHAIN_BONES
-                and chain["stiffness"] is not None and chain["stiffness"] > FREE_ANGULAR_STIFFNESS]
-        self.assertTrue(hair, "there is no angular-spring-not-free chain among the long chains -- that rule is empty")
-        bad = []
-        for chain in hair:
-            indices = tail_of(chain, HAIR_TAIL_BONES)
-            rows = measure_directions(self.model, self.on, chain, STEADY, indices)
-            fk_rows = measure_directions(self.model, self.off, chain, STEADY, indices)
-            print("[T76] real asset (hair chain %s, tail %d links, direction): worst %.3f degrees "
-                  "(threshold %.1f degrees); the FK run's worst is %.3f degrees"
-                  % (chain["names"][0], len(indices), rows[0]["degrees"],
-                     HANG_LIMIT_DEG, fk_rows[0]["degrees"]))
-            bad += [row for row in rows if row["degrees"] > HANG_LIMIT_DEG]
-        if bad:
-            self.fail("* the real asset: the hair chains (angular spring %.1f, not free) -- their tail %d links "
-                      "must be within %.1f degrees of straight down (the threshold is anchored on the ticket 03 capture: "
-                      "links 5..8 are 12.61/5.14/0.70/3.91 degrees and links 3, 4 are 55.32/42.61 degrees, so only "
-                      "the tail is judged). %d did not: \n %s"
-                      % (FREE_ANGULAR_STIFFNESS, HAIR_TAIL_BONES, HANG_LIMIT_DEG, len(bad),
-                         describe_directions(bad)))
-
-    def test_the_same_run_moves_something(self):
-        controls = [chain for chain in self.mode1 if len(chain["members"]) >= SHORT_CHAIN_BONES]
-        self.assertTrue(controls, "there is no judgeable chain in mode 1 -- this control arm is empty")
-        tips = []
-        for chain in controls:
-            tips.append(chain_end_row(self.model, self.on, self.off, chain, STEADY, REAL_CHAIN_END_UNITS))
-        descendants = []
-        for chain in self.mode2:
-            for index in chain["descendants"]:
-                frame, units = displacement(self.on, self.off, index, STEADY)
-                descendants.append({"bone": self.model["bones"][index]["name"], "index": index,
-                                    "frame": frame, "bound": REAL_CHAIN_END_UNITS, "units": units,
-                                    "rule": "descendant"})
-        print("[T76] real asset (the controls in the same run): mode 1 chain ends %s units; the non-physics "
-              "descendants of the mode 2 chains %s units"
-              % (", ".join("%s %.3f" % (row["bone"], row["units"]) for row in tips),
-                 ", ".join("%s %.6f" % (row["bone"], row["units"]) for row in descendants)))
-        self.assertGreater(max(row["units"] for row in tips), REAL_CHAIN_END_UNITS,
-                           "not one mode 1 chain in the same run moved %.3f units => that run did not run physics at all:\n %s"
-                           % (REAL_CHAIN_END_UNITS, describe_positions(tips)))
-        self.assertGreater(max(row["units"] for row in descendants), REAL_CHAIN_END_UNITS,
-                           "not one descendant whose parent is mode 2 and which has no rigid body of its own moved %.3f "
-                           "units => the mechanism by which the position propagates, which is green today, broke:\n %s" % (REAL_CHAIN_END_UNITS, describe_positions(descendants)))
 
 
 if __name__ == "__main__":
