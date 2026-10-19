@@ -17,6 +17,9 @@ Language language();
 const char* language_code(Language language);
 QString language_name(Language language);
 
+bool language_named(const std::string& code, Language* out);
+std::string language_codes_text(const std::string& separator);
+
 QString tr(const char* key);
 QString tr(const std::string& key);
 

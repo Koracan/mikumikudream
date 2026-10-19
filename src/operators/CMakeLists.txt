@@ -13,7 +13,8 @@ mmdm_apply_common_settings(session_state_shape_test)
 target_link_libraries(session_state_shape_test PRIVATE mmdm_session)
 
 add_executable(motion_edit_invoke_identity_test "${CMAKE_SOURCE_DIR}/tests/test_32_invoke_identity.cpp"
-  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp")
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_renderers.cpp")
 mmdm_apply_common_settings(motion_edit_invoke_identity_test)
 target_link_libraries(motion_edit_invoke_identity_test PRIVATE mmdm_operators mmdm_eval mmdm_session)
 
@@ -26,7 +27,8 @@ add_executable(operator_answer_carries_data_test
   "${CMAKE_SOURCE_DIR}/src/cli/embedded_python_host.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/api_json.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/control_port_interface.cpp"
-  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp")
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_renderers.cpp")
 mmdm_apply_common_settings(operator_answer_carries_data_test)
 target_compile_definitions(operator_answer_carries_data_test PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 target_link_libraries(operator_answer_carries_data_test PRIVATE ${MMDM_T122_LIBS})

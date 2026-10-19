@@ -38,8 +38,8 @@ BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
 TMP = tmp_root.tmp_dir("t84-api-json")
 
-API_SCHEMA = "mmdm.api/8"
-# 退出码那四个值判据自己写一份期望，不是被测代码造出来的
+API_SCHEMA = "mmdm.api/9"
+#: 退出码那四个值（判据自己写一份期望：它来自 ADR-0024 那张表，不是被测代码造出来的）。
 EXIT_CODES = (0, 1, 2, 3)
 UNIT_DECL_MARKERS = {
     "context_rule": "exactly these entries answer whether the context is enough (",

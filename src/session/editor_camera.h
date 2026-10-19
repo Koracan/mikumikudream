@@ -58,6 +58,19 @@ enum class ViewGesture { Select, Orbit, Pan, Zoom, None };
 
 ViewGesture view_navigation_gesture(ViewPointerButton button, bool shift, ViewPointerPhase phase);
 const char *view_gesture_name(ViewGesture gesture);
+
+//   move_camera 的 --gesture 闭集就是这四个；三个名字取自 view_gesture_name，只有 align 是新的词。
+enum class EditorCameraGesture { Orbit, Pan, Zoom, Align };
+//   这一条手势要哪几个数值参数：算子的拒绝与界面层的 op 串读的都是这一份。
+struct EditorCameraGestureNumbers {
+    bool dx = false;
+    bool dy = false;
+    bool steps = false;
+};
+EditorCameraGestureNumbers editor_camera_gesture_numbers(EditorCameraGesture gesture);
+const char *editor_camera_gesture_name(EditorCameraGesture gesture);
+bool editor_camera_gesture_from(const std::string &name, EditorCameraGesture *out);
+std::string editor_camera_gesture_names_text(const std::string &separator);
 const char *view_pointer_button_name(ViewPointerButton button);
 const char *view_pointer_phase_name(ViewPointerPhase phase);
 bool view_gesture_is_navigation(ViewGesture gesture);

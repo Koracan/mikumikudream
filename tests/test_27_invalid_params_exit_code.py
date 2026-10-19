@@ -174,10 +174,11 @@ OPERATOR_NAMES = (
     "fk_to_ik", "generate_fixtures", "gizmo_dump", "ik_graph_from_model", "ik_takeover",
     "ik_takeover_probe",
     "inspect", "internal_ik", "keypose", "motion_delete_key", "motion_restore_record",
-    "motion_set_key", "new_project", "open_model", "open_motion", "open_project",
-    "physics_probe", "physics_selftest", "pick", "redo", "report", "reset_physics",
+    "motion_set_key", "move_camera", "new_project", "open_model", "open_motion", "open_project",
+    "physics_probe", "physics_selftest", "pick", "redo", "render_frame", "report", "reset_physics",
     "save_project", "select_bone", "select_model", "set_frame",
-    "set_preview", "state", "timeline_dump", "toggle_physics", "undo", "version", "viewport_dump",
+    "set_preview", "state", "timeline_dump", "toggle_panel", "toggle_physics", "undo", "version",
+    "viewport_dump",
 )
 
 PROBE_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")

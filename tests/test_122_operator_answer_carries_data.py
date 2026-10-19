@@ -162,9 +162,13 @@ def session_action_faces():
 
 INTERNAL_DECLARERS = ("beat_schedule",)
 
+#: 产品侧既不是会话动作、也不是内部器械，却声明了数据那一半的那几条：答案带的是它们自己跑出来的
+#: 读数（render_frame 带的是它写下的那份文件与画它的那个渲染器）。
+OPERATOR_DECLARERS = ("render_frame",)
+
 
 def product_declarers():
-    return sorted(list(session_action_faces()) + list(INTERNAL_DECLARERS))
+    return sorted(list(session_action_faces()) + list(INTERNAL_DECLARERS) + list(OPERATOR_DECLARERS))
 
 
 class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
@@ -204,7 +208,7 @@ class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
         self.assertEqual(declared_names(self.payload.get("operators") or []),
                          sorted(DECLARING_INSTRUMENTS + tuple(product_declarers())),
                          "the entries that declare the data half are neither this instrument's own three nor"
-                         " the product's (the session actions + the internal instruments)")
+                         " the product's (the session actions + the internal instruments + the operators)")
 
     def test_the_product_declarers_are_the_session_actions(self):
         product = dict((name, value) for name, value in self.table.items() if name not in INSTRUMENTS)
@@ -212,8 +216,8 @@ class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
                                  " would spin on nothing:\n%s" % fold(self.text))
         self.assertEqual([name for name, value in sorted(product.items()) if value], product_declarers(),
                          "the product operators that declare the data half are not the session actions + the"
-                         " internal instruments (a VISIBLE operator that declared it without being a session"
-                         " action would be exactly this diff)")
+                         " internal instruments + the operators (a VISIBLE operator that declared it without"
+                         " being any of those would be exactly this diff)")
         self.assertTrue(session_action_faces(), "the declaration table declares no action face at all")
 
 

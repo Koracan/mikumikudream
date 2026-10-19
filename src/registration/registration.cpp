@@ -5,12 +5,15 @@
 #include <utility>
 
 #include "bake/operator_list.h"
+#include "cpu_render/interface_layer_renderers.h"
+#include "cpu_render/renderer_registry.h"
 #include "eval/operator_list.h"
 #include "export/operator_list.h"
 #include "fixtures/operator_list.h"
 #include "io/operator_list.h"
 #include "operators/interface_layer_operators.h"
 #include "physics/operator_list.h"
+#include "render/operator_list.h"
 #include "report/operator_list.h"
 #include "runtime/operator_list.h"
 #include "session/operator_list.h"
@@ -232,6 +235,27 @@ void compose_the_preflight(Operator& op) {
     }
 }
 
+//   渲染器那张表也在这里装一次（同一个装法，同一个地方）：两份清单读进来，一个名字只装一格 ——
+//   重名与没有渲染函数的格子都进问题清单，而不是让一个画不出东西的名字留在表里。
+void install_the_renderers_once(std::vector<std::string>& problems) {
+    for (const RendererModule& module : renderer_modules()) {
+        for (const cpu_render::Renderer& renderer : module.renderers()) {
+            if (renderer.name.empty()) {
+                problems.push_back(std::string(module.module) +
+                                   ": it contributes a renderer with no name at all (nobody could ever ask"
+                                   " for it)");
+                continue;
+            }
+            if (!cpu_render::RendererRegistry::instance().add(renderer)) {
+                problems.push_back(std::string(module.module) + ": the renderer table did not take '" +
+                                   renderer.name +
+                                   "' (that name is already in the table, or the entry carries no render"
+                                   " function; the first one is kept)");
+            }
+        }
+    }
+}
+
 std::vector<std::string> install_the_lists_once() {
     std::vector<std::pair<std::string, std::vector<Operator>>> named;
     for (const OperatorModule& module : operator_modules()) {
@@ -257,6 +281,8 @@ std::vector<std::string> install_the_lists_once() {
                                              " and the first one is kept)");
         }
     }
+    //   渲染器那张表在同一步装一次：这两张表说的是同一件事的两半 —— "这一版程序有什么"。
+    install_the_renderers_once(problems);
     return problems;
 }
 
@@ -271,9 +297,19 @@ const std::vector<OperatorModule>& operator_modules() {
         {"interface", interface_layer_operators},
         {"io", io_operators},
         {"physics", physics_operators},
+        {"render", render_operators},
         {"report", report_operators},
         {"runtime", runtime_operators},
         {"session", session_operators},
+    };
+    return table;
+}
+
+//   渲染器那张表：cpu 那一格由渲染器库交，界面层那一格由每个前端各定义一次。
+const std::vector<RendererModule>& renderer_modules() {
+    static const std::vector<RendererModule> table = {
+        {"cpu", cpu_render::cpu_renderers},
+        {"interface", interface_layer_renderers},
     };
     return table;
 }
