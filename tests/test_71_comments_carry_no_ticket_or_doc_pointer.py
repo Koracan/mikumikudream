@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# 这条模块只剩一件事：任何被跟踪的文本文件都不许写出过程记录的路径。src/ 注释的卫生（票号、文档指针）
-# 不在这里判 —— 它跟着被改的文件走，住在 pre-commit 钩子里，不进任何档位。
+# 这条模块只剩一件事：任何被跟踪的文本文件都不许写出过程记录的路径。src/ 下的文件整棵不在射程里，两个
+# 理由各自的归属写清楚：注释的卫生（票号、文档指针）跟着被改的文件走，住在 pre-commit 钩子里，不进任何档
+# 位；而那底下字符串字面量里写这条路径的那一半，换形之后不再由任何判据点名（判据不许读源码，ADR-0045）。
 import os
 import re
 import subprocess
@@ -17,7 +18,9 @@ def read(path):
 
 HISTORY_DIR_MARKER = re.compile(r"\.scratch(?![A-Za-z0-9_])")
 
+#: 三份都得写出这条路径才说得清自己：那份讲过程记录住哪的文档、那份讲这条规则本身的文档、以及本模块。
 MARKER_EXEMPT_FILES = ("docs/agents/issue-tracker.md",
+                       "docs/agents/comment-hygiene.md",
                        "tests/test_71_comments_carry_no_ticket_or_doc_pointer.py")
 
 
@@ -34,6 +37,9 @@ def tracked_files(root):
 
 _SCANS = {}
 
+#: 判据不打开 src/ 下的文本（ADR-0045）；注释那一半由 pre-commit 钩子按本次提交的文件判。
+OUT_OF_REACH = "src"
+
 
 def scan_tree(root):
     """根下的点目录记的是过程记录，整棵跳过不扫；含 NUL 的是二进制，不是文本"""
@@ -43,6 +49,8 @@ def scan_tree(root):
             head, _sep, rest = rel.partition("/")
             if rest and head.startswith("."):
                 skipped.append(rel)
+                continue
+            if rel.startswith(OUT_OF_REACH + "/"):
                 continue
             with open(os.path.join(root, rel), "rb") as handle:
                 blob = handle.read()
@@ -99,7 +107,6 @@ class NoTrackedTextFileNamesWhereTheHistoryLivesTest(unittest.TestCase):
             ("docs/build/some-guide.md", "过程与历史在 `.scratch/`。\n"),
             ("CMakeLists.txt", "# 约定见 .scratch/feature/plan.md\n"),
             ("tools/some_tool.py", chr(34) * 3 + "背景：观测报告 `.scratch/feature/research.md`。" + chr(34) * 3 + "\n"),
-            ("src/eval/some_operator.cpp", '    return fail("split the file first: .scratch/feature/issues/01.md");\n'),
             ("assets/oracle/.gitattributes", "# 机制表见 .scratch/feature/spec.md\n"),
         )
         for rel, sample in samples:
@@ -109,8 +116,8 @@ class NoTrackedTextFileNamesWhereTheHistoryLivesTest(unittest.TestCase):
         self.assertEqual(history_marker_hits("        self.scratch_root = scratch_root\n"), [],
                          "an identifier holding the same letters was read as a path")
 
-    def test_the_exemption_list_is_two_files_and_both_earn_their_place(self):
-        self.assertEqual(len(MARKER_EXEMPT_FILES), 2,
+    def test_the_exemption_list_is_short_and_every_entry_earns_its_place(self):
+        self.assertEqual(len(MARKER_EXEMPT_FILES), 3,
                          "the exemption list grew to %d entries: it is supposed to stay short enough "
                          "to read at a glance" % len(MARKER_EXEMPT_FILES))
         for rel in MARKER_EXEMPT_FILES:
@@ -129,10 +136,14 @@ class NoTrackedTextFileNamesWhereTheHistoryLivesTest(unittest.TestCase):
                         "the skip rule reached outside the root dot directories: %s"
                         % [rel for rel in skipped if not rel.split("/", 1)[0].startswith(".")])
         scanned = set(rel for rel, _text in files)
-        for rel in ("AGENTS.md", "CMakeLists.txt", "src/eval/camera_dump_operator.cpp",
+        for rel in ("AGENTS.md", "CMakeLists.txt",
                     "docs/adr/summary.md", "tests/test_71_comments_carry_no_ticket_or_doc_pointer.py",
                     "tools/mmd_harness/README.md", "assets/oracle/.gitattributes"):
             self.assertIn(rel, scanned, "%s is not in the scanned list: the scanner missed its directory" % rel)
+        inside = sorted(rel for rel in scanned if rel.startswith(OUT_OF_REACH + "/"))
+        self.assertEqual(inside, [],
+                         "these files under %r were read: a judgement does not open the source (ADR-0045)"
+                         % OUT_OF_REACH)
 
 
 if __name__ == "__main__":

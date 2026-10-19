@@ -77,38 +77,18 @@ from test_59_window_wiring import (
     member_body,
     one_place_problems,
 )
-from test_77_rewind_and_the_layer import (
-    CONSUMER_FILES,
-    REWIND_PROSE,
-    lex_lines,
-    load_pairs,
-    missing_flag_readers,
-    prose_conclusion_offenders,
-)
-from test_77_step_inputs_one_source import (DT_ENTRY_FILES, hand_rolled_dt_offenders)
 from test_82_i18n_catalog import (
     CATALOG,
     CATALOG_REL,
     CATALOG_RULES,
     CODE_LANGUAGES,
-    EXEMPT_UI_TEXT,
     KEY_CHARSET,
-    MIN_SITES,
-    MIN_STRIPPED_COMMENTS,
-    SCAN_FILES,
-    WHOLE_FILE_FILES,
     catalog_keys,
     catalog_line_ending_problems,
-    cjk_literal_offenders,
-    comment_spans,
     gui_environment,
-    gui_files_with_sites,
     keys_without_english,
     read_catalog,
-    read_text,
-    site_regions,
     strip_comments,
-    whole_file_cjk_literals,
 )
 from test_89_session_source_group import (
     GROUP_DECLARATION,
@@ -641,69 +621,14 @@ class TheWindowShowsTheSessionInOnePlaceTest(unittest.TestCase):
         self.assertIn("run_request", " ".join(problems))
 
 
-class CrossLayerPassesFlagsNotProseTest(unittest.TestCase):
-    def test_the_real_consumers_read_the_flag_and_do_not_know_the_prose(self):
-        pairs = load_pairs(ROOT, CONSUMER_FILES)
-        self.assertEqual(len(pairs), len(CONSUMER_FILES), [rel for rel, _t in pairs])
-        self.assertEqual(prose_conclusion_offenders(pairs), [])
-        self.assertEqual(missing_flag_readers(pairs), [])
-        for rel, text in pairs:
-            self.assertGreater(len("".join(lex_lines(text)[1])), 5000,
-                               "%s it read too little code, the scanner may have read the wrong file" % rel)
-
-    def test_putting_the_prose_match_back_into_the_gui_is_red_and_names_the_line(self):
-        pairs = load_pairs(ROOT, CONSUMER_FILES)
-        self.assertEqual(prose_conclusion_offenders(pairs), [],
-                         "the control group (the untouched file) is already red: this criterion has no discriminating power")
-        patched = patch_pairs(pairs, "src/session/timeline_world.cpp",
-                              "        if (!owned_stepper_->report().world_rewound) {",
-                              '        bool reported = false;\n'
-                              '        for (const std::string &line : owned_stepper_->report().warnings) {\n'
-                              '            if (line.find("' + REWIND_PROSE + '") != std::string::npos) reported = true;\n'
-                              '        }\n'
-                              '        if (!reported) {')
-        offenders = prose_conclusion_offenders(patched)
-        self.assertTrue(any(o.startswith("src/session/timeline_world.cpp:") and REWIND_PROSE in o
-                            for o in offenders),
-                        "putting the prose match back into the GUI did not go red: %r" % (offenders,))
-
-    def test_a_paraphrased_needle_is_red_too(self):
-        pairs = load_pairs(ROOT, CONSUMER_FILES)
-        patched = patch_pairs(pairs, "src/eval/eval_probe_operator.cpp",
-                              "        const bool rewound = stepper_a->report().world_rewound;",
-                              '        bool rewound = false;\n'
-                              '        for (const std::string &line : stepper_a->report().warnings) {\n'
-                              '            if (line.find("world rebuilt") != std::string::npos) rewound = true;\n'
-                              '        }')
-        offenders = prose_conclusion_offenders(patched)
-        self.assertTrue(any(o.startswith("src/eval/eval_probe_operator.cpp:") and "warnings" in o
-                            for o in offenders),
-                        "the prose conclusion under a different needle was not caught (the criterion only knows that one sentence): %r" % (offenders,))
-
-
-class OneSourceForTheStepSecondsTest(unittest.TestCase):
-
-    def test_no_entry_point_computes_its_own_dt(self):
-        pairs = load_pairs(ROOT, DT_ENTRY_FILES)
-        self.assertEqual(len(pairs), len(DT_ENTRY_FILES), [rel for rel, _text in pairs])
-        offenders = hand_rolled_dt_offenders(pairs)
-        self.assertEqual(offenders, [],
-                         "the entry point grew a second authority on time (a profile with another frame_rate diverges from the profile):\n"
-                         + "\n".join(offenders))
-
-    def test_putting_a_hand_rolled_dt_back_is_red_and_names_the_line(self):
-        pairs = load_pairs(ROOT, DT_ENTRY_FILES)
-        self.assertEqual(hand_rolled_dt_offenders(pairs), [],
-                         "the control group (the untouched file) is already red: this criterion has no discriminating power")
-        patched = patch_pairs(pairs, "src/physics/physics_driver.h",
-                              "    result.step_seconds = config.inputs.step_seconds;",
-                              "    result.step_seconds = 1.0 / (static_cast<double>(config.frame_rate) * "
-                              "static_cast<double>(config.substeps));")
-        offenders = hand_rolled_dt_offenders(patched)
-        self.assertTrue(any(o.startswith("src/physics/physics_driver.h:") for o in offenders),
-                        "computing dt back in itself did not go red: %r" % (offenders,))
-
-
+# 删掉的两族判据（它们读 src/ 文本，ADR-0045）：
+# * CrossLayerPassesFlagsNotProseTest —— 原来判「消费方读的是 world_rewound 那一格，不是 warnings 里那句
+#   散文」。它判不了什么：某句散文出现在哪个文件、某个记号出现几次，只有读源码看得出。它原来拦的那件事
+#   由 tests/test_77_rewind_and_the_layer.py 按产品读数判：往回溯 / 纯向前 / physics off 三种情形下产品自报的
+#   rewound 与 physics_advanced 各自取值。
+# * OneSourceForTheStepSecondsTest —— 原来判「没有入口自己算 dt」。同上，它判不了什么；它原来拦的那件事
+#   由 tests/test_77_step_inputs_one_source.py 按六个入口自报的 substeps 判（彼此相等，且 --substeps 一给
+#   就都跟着它走）。
 class CatalogFileTest(unittest.TestCase):
 
     def setUp(self):
@@ -823,79 +748,12 @@ class CatalogFileTest(unittest.TestCase):
                       "the side of the control tree that has no rule has to report unspecified: %s" % sibling)
 
 
-class LiteralScanTest(unittest.TestCase):
-
-    def test_the_scanned_file_set_is_exactly_the_files_that_hold_ui_text_sites(self):
-        found = gui_files_with_sites()
-        missing = sorted(set(found) - set(SCAN_FILES))
-        stale = sorted(set(SCAN_FILES) - set(found))
-        self.assertEqual([], missing,
-                         "these files hold interface-text call sites but were not scanned (the file set of criterion 2 has to follow the code): %s"
-                         % missing)
-        self.assertEqual([], stale,
-                         "the files in the set no longer have interface-text call sites (either delete them or this criterion is already spinning idle): %s"
-                         % stale)
-
-    def test_no_ui_text_site_carries_an_unexempted_cjk_literal(self):
-        found = []
-        for rel in SCAN_FILES:
-            path = os.path.join(ROOT, rel)
-            if rel in WHOLE_FILE_FILES:
-                found += [(rel, "(whole file)", literal)
-                          for _line, literal in whole_file_cjk_literals(path)]
-                continue
-            for _line, site, literal in cjk_literal_offenders(path):
-                found.append((rel, site, literal))
-        declared = {(rel, site, literal) for rel, site, literal, _why in EXEMPT_UI_TEXT}
-        unexempted = sorted(set(found) - declared)
-        self.assertEqual([], unexempted,
-                         "the CJK literals at those call sites neither go through tr() nor are on the exemption list (an inline literal is completely invisible to the key-set criterion):\n"
-                         + "\n".join("%s [%s] %r" % row for row in unexempted))
-        stale = sorted(declared - set(found))
-        self.assertEqual([], stale,
-                         "some entries of the exemption list no longer hold (the sentence was routed away or deleted):\n"
-                         + "\n".join("%s [%s] %r" % row for row in stale))
-
-    def test_the_exempt_list_is_empty(self):
-        self.assertEqual((), EXEMPT_UI_TEXT,
-                         "the exemption list is not empty: interface copy must not stay in the code. If a sentence really has to stay, first turn the criterion that pins it into a stable reading (objectName / boolean / key name / count) or into a read from the catalog, and write the reason down here.")
-        for rel, site, literal, why in EXEMPT_UI_TEXT:
-            self.assertTrue(str(why).strip(), "%s [%s] %r: the exemption has no reason written down" % (rel, site, literal))
-
-    def test_the_scan_is_not_scanning_nothing(self):
-        sites = 0
-        stripped = 0
-        for rel in SCAN_FILES:
-            body = strip_comments(read_text(os.path.join(ROOT, rel)))
-            sites += len(site_regions(body))
-            stripped += comment_spans(os.path.join(ROOT, rel))
-        self.assertGreaterEqual(sites, MIN_SITES,
-                                "only %d call sites were scanned (lower bound %d): the call-site list no longer matches these files"
-                                % (sites, MIN_SITES))
-        self.assertGreaterEqual(stripped, MIN_STRIPPED_COMMENTS,
-                                "only %d characters of comments were stripped out of these files (lower bound %d, "
-                                "the kept comments on record in these files): the kept comments are gone or "
-                                "comment stripping did almost nothing" % (stripped, MIN_STRIPPED_COMMENTS))
-        #   注释清理之后这几份文件里已经近乎没有注释，所以「剥注释这一步没空转」不能再靠逐文件数注释，
-        #   改由下面那份注入样本判：样本里那句注释必须被算进 comment_spans，它的正文必须被剥掉。
-        with tempfile.TemporaryDirectory() as tmp:
-            sample = os.path.join(tmp, "panel.cpp")
-            with open(sample, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write('// 注释里的中文不算：新建工程\n'
-                             'void f() { data_label->setText(i18n::tr("timeline.hint"));\n'
-                             '          label->setText(QString::fromUtf8("面板：还没有会话"));\n'
-                             '          progress->setFormat(QString::fromUtf8("导出 %v 帧")); }\n')
-            self.assertEqual(comment_spans(sample), len("// 注释里的中文不算：新建工程"),
-                             "the injected comment was not counted as comment characters: the stripping step is idle")
-            self.assertNotIn("新建工程", strip_comments(read_text(sample)),
-                             "the comment body survived the stripping step: a comment with CJK would be read as "
-                             "interface copy")
-            hits = cjk_literal_offenders(sample)
-            self.assertEqual(2, len(hits), "the injected CJK literals were not picked up: %r" % hits)
-            self.assertEqual([("setText", "面板：还没有会话"), ("setFormat", "导出 %v 帧")],
-                             [(site, literal) for _line, site, literal in hits])
-            self.assertEqual([3, 4], [line for line, _site, _literal in hits],
-                             "when it goes red it has to name the line numbers: %r" % (hits,))
+# 删掉的一族判据（LiteralScanTest）：它读 src/gui 下那几份文件的文本，在界面文本的调用点上找中日韩字面
+# 量、并数剥注释剥掉的字符。它判不了什么：某个字面量出现在哪个调用点、目录里有哪几行没人用，是源码文本的
+# 形状，判据不许读源码（ADR-0045），它读的那几张扫描面（SCAN_FILES / EXEMPT_UI_TEXT / comment_spans）也
+# 随之从 tests/test_82_i18n_catalog.py 删掉。它原来拦的两件事现在各有接班人：窗口真的把某个键渲染成点路径
+# 时，tests/test_82_i18n_catalog.py 那条 raw-key 判据在读数上点名它；字面量清点由构建期的 CJK 表与
+# tools/cjk_literal_allowlist.jsonl 的两向对账判（票 04）。
 
 
 class CatalogReachabilityTest(unittest.TestCase):

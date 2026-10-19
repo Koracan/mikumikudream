@@ -294,10 +294,15 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
         self.assertIn("ValueError", proc.stderr)
 
 
+# 这里只剩判形状的那一半：那张表在哪个目录里、旧的那一份还在不在。文件在不在、目录里有什么，不是读源码
+# （ADR-0045 划的射程）。删掉的三条读源码文本的判据与它们原来拦的事：
+# * 前端不再按算子名查那张表 —— 它拦的是「CLI 自己再写一份按名字分派」，于是新加一条受管的算子会被漏掉。
+#   现在由 CliAndPythonAgreeTest 判：report / bake / dump_bones / physics_probe 四条各自在 CLI 上被拒
+#   （rc=2、点名那个旗），且与 Python 侧的拒绝逐字相同；漏掉一条就红在那一条上。
+# * 每条受管的算子在自己的实现里声明 rules_of_the_way —— 同上，四条拒绝的读数就是「它真的声明了」的证据。
+# * physics_selftest 故意什么都不声明 —— 由 PositiveControlTest 里那条判：--substeps 2 + --profile builtin
+#   给一条 [WARN] --profile ... NO effect、rc=0、且不携带 exit_code。
 class TableLocationTest(unittest.TestCase):
-    def read(self, relative):
-        with open(os.path.join(ROOT, relative), encoding="utf-8") as handle:
-            return handle.read()
 
     def test_the_scope_table_lives_in_mmdm_core_and_nowhere_else(self):
         for path in ("src/core/flag_scope.h", "src/core/flag_scope.cpp"):
@@ -305,28 +310,6 @@ class TableLocationTest(unittest.TestCase):
         for path in ("src/report/flag_scope.h", "src/report/flag_scope.cpp"):
             self.assertFalse(os.path.isfile(os.path.join(ROOT, path)),
                              "%s must already have been moved away: two lists that can drift apart are exactly what this rule exists to eliminate" % path)
-
-    def test_the_cli_front_end_no_longer_looks_the_table_up_by_operator_name(self):
-        text = self.read("src/cli/main.cpp")
-        for name in ("report_flag_scope_error", "bake_flag_scope_error", "dump_bones_flag_scope_error",
-                     "physics_probe_flag_scope_error", 'name == "report"', 'name == "dump_bones"',
-                     'name == "physics_probe"', 'name == "bake"'):
-            self.assertNotIn(name, text, "the CLI front end must no longer dispatch on the operator name: %s" % name)
-        self.assertIn("mmdm::call_operator(", text, "the CLI must go through that single entry point")
-
-    def test_every_guarded_operator_declares_its_flag_scope(self):
-        for path, factory in (("src/report/report_operator.cpp", "report_flag_scope_error"),
-                              ("src/bake/bake_operator.cpp", "bake_flag_scope_error"),
-                              ("src/eval/dump_bones_operator.cpp", "dump_bones_flag_scope_error"),
-                              ("src/physics/physics_probe_operator.cpp", "physics_probe_flag_scope_error")):
-            text = self.read(path)
-            self.assertIn("op.rules_of_the_way = %s;" % factory, text,
-                          "%s must declare %s" % (path, factory))
-
-    def test_physics_selftest_deliberately_declares_nothing(self):
-        text = self.read("src/physics/physics_selftest_operator.cpp")
-        self.assertNotIn("op.rules_of_the_way =", text,
-                         "the --profile of physics_selftest is a named WARN (rc=0); declaring it a refusal would break the existing cases")
 
 
 

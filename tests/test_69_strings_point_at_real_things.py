@@ -73,24 +73,24 @@ def missing_named_paths(text, stage, in_package_only=False):
     return problems
 
 
-def pointer_problems(text, emitter):
+def pointer_problems(text):
+    """产品自己那句日志里的代码指针：指名要有一个，指名的那份文件要在盘上。
+
+    换形之前它还在被指名的那份 src/ 文件里找那个符号、并要求打印这句话的那份文件里也有它 —— 那是读源码
+    文本（ADR-0045），换形后判不了，写在这里：符号还在不在它指的那份文件里、这句话是不是由那份文件打印
+    的，从此没有判据点名。指名的文件在不在盘上是文件清单，仍在射程内。
+    """
     problems = []
     for match in SECTION_NUMBER.finditer(text):
         problems.append("cites the document section number %r: it drifts with every doc revision, so a reader cannot find anything by it" % match.group(0))
     matches = list(CODE_POINTER.finditer(text))
     if not matches:
         problems.append("this sentence has no code pointer at all (point at a symbol in the code, or say the whole thing)")
-    emitter_body = read_text(os.path.join(ROOT, emitter))
     for match in matches:
         path = match.group("file")
-        symbol = match.group("symbol")
         full = os.path.join(ROOT, path.replace("/", os.sep))
         if not os.path.isfile(full):
             problems.append("%s (the file it points at is not there)" % path)
-        elif symbol not in read_text(full):
-            problems.append("%s does not contain %s (it points at something that does not exist in there)" % (path, symbol))
-        elif symbol not in emitter_body:
-            problems.append("%s, which prints this sentence, does not contain %s: the pointer does not point at this sentence's implementation" % (emitter, symbol))
     return problems
 
 
@@ -156,16 +156,27 @@ class TheLoadLogsPointAtTheirOwnImplementationTest(unittest.TestCase):
         self.assertEqual(log_lines(self.control_run, "deliberate difference"), [],
                          "the 'not reproducible' sentence is printed on a reproducible action too:\n%s" % text_of(self.control_run))
 
-    def test_the_motion_path_sentence_points_at_its_implementation(self):
+    def test_the_motion_path_sentence_points_at_a_file_that_is_there(self):
         for line in log_lines(self.motion_run, "deliberate difference"):
-            problems = pointer_problems(line, "src/session/timeline.cpp")
+            problems = pointer_problems(line)
             self.assertEqual(problems, [], "the pointer in the load log points at nothing: %s\nthe original sentence: %s" % (problems, line))
 
-    def test_the_project_path_sentence_points_at_its_implementation(self):
+    def test_the_project_path_sentence_points_at_a_file_that_is_there(self):
         for line in log_lines(self.load_run, "deliberate difference"):
-            problems = pointer_problems(line, "src/session/timeline.cpp")
+            problems = pointer_problems(line)
             self.assertEqual(problems, [], "the pointer in the project-file log points at nothing: %s\nthe original sentence: %s"
                              % (problems, line))
+
+    def test_a_pointer_at_a_file_that_is_not_there_is_red_and_names_it(self):
+        line = log_lines(self.motion_run, "deliberate difference")[0]
+        self.assertEqual(pointer_problems(line), [], "the control arm (the sentence the product printed) is red to begin with")
+        named = CODE_POINTER.search(line)
+        self.assertIsNotNone(named, "the sentence the product printed carries no code pointer at all: %s" % line)
+        patched = line.replace(named.group("file"), "src/session/no-such-unit.cpp", 1)
+        self.assertNotEqual(patched, line, "the sentence names no source path this counter-evidence can move")
+        problems = pointer_problems(patched)
+        self.assertTrue(problems, "a pointer at a file that is not there stayed green")
+        self.assertIn("src/session/no-such-unit.cpp", "\n".join(problems))
 
 
 class TheNonFiniteRefusalNamesItsOwnApplicabilityDomainTest(unittest.TestCase):
@@ -196,15 +207,13 @@ class TheNonFiniteRefusalNamesItsOwnApplicabilityDomainTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(self.saved),
                         "the same session only has a legal aspect, so it must be writable:\n%s" % text_of(self.saved_run))
 
-    def test_the_refusal_points_at_the_gate_that_defines_the_domain(self):
+    def test_the_refusal_points_at_a_file_that_is_there(self):
         lines = log_lines(self.refused_run, "is not a finite float")
-        problems = pointer_problems(lines[0], "src/session/project_file_json.cpp")
+        problems = pointer_problems(lines[0])
         self.assertEqual(problems, [], "the pointer in the refusal points at nothing: %s\nthe original sentence: %s" % (problems, lines[0]))
-        body = read_text(os.path.join(ROOT, "src", "session", "project_file.cpp"))
-        write_at = body.find("bool project_write(")
-        self.assertNotEqual(write_at, -1, "there is no project_write() in src/session/project_file.cpp")
-        self.assertNotEqual(body.find("document_is_finite(doc", write_at), -1,
-                            "the gate it points at is not on the write-to-disk path (project_write does not call it)")
+        # 删掉的一半：原来它还打开 src/session/project_file.cpp，断言那个门就在写盘那条路上（project_write
+        # 里调了 document_is_finite）。换形后判不了什么：门在不在那条路上，只有读源码看得出（ADR-0045）。
+        # 它原来拦的那件事——一个非有限值照样被写到盘上——由上面这条用例按产物判：那份文件必须没有被写出来。
 
 
 class TheAboutBoxOnlyNamesWhatThePackageHasTest(unittest.TestCase):
