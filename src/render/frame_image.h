@@ -16,12 +16,11 @@ struct FrameImageRequest {
     const gui::ViewportScene *scene = nullptr;
     int width = 0;
     int height = 0;
-    //   画什么：缺省是显示声明那一份（三项全 on），两条路各自决定它。
+    //   画什么：缺省是显示声明那一份（三项全 on），两条路各自决定它（无头那一路读三个钉子，
+    //   会话那一路读会话那一格）。
     cpu_render::DisplayOptions display;
     std::string device;
     std::string path;
-    //   这一次怎么画：缺省 = cpu_render 那份声明自己的值。
-    cpu_render::DisplayOptions display;
 };
 
 struct FrameImageOutcome {
@@ -42,5 +41,5 @@ struct FrameImageOutcome {
 
 FrameImageOutcome render_a_frame(const FrameImageRequest &request);
 
-}  // namespace render
-}  // namespace mmdm
+} // namespace render
+} // namespace mmdm
