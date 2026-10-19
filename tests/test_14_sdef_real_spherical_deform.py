@@ -24,7 +24,7 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "sdef-skin.pmx")
 MOTION = os.path.join(FIXTURES, "sdef-skin.vmd")
 
-MODEL_SHA256 = "2e2feea9dbc4379468b4baf84f85f761d65af99098731486b9cb63d81a4bd09e"
+MODEL_SHA256 = "05b8700c788f2b61363da8e2052b09124b3fe5e1ef263563c2b9873a33a7fef4"
 MOTION_SHA256 = "d8dcf289db147ac409010bdb942b1fee119efc1898e6b92c48499df28a4fb35e"
 TRUTH_SOURCE = os.path.join(ROOT, "assets", "oracle", "sdef-skin", "oracle.vertices.jsonl")
 TRUTH_SOURCE_SHA256 = "7f5247a7c21f0d5fb4f9d49cf2a13972e6571ab09713543bc152b7b6344065aa"

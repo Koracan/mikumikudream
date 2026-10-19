@@ -242,13 +242,14 @@ def scan(root=SRC, strip=True):
 #: kind is missing here, or whose why is empty, is red -- a whitelist entry without a reason is a hole.
 KINDS = {
     "fixture-data-name":
-        "ticket 22 D1-D11: a name or a piece of prose that is written into the bytes of "
-        "assets/fixtures/** -- bone names, PMX name fields (model / display slot / grant / joint "
-        "type), material names, rigid-body and joint names, VMD track names, morph names, the malformed "
-        "samples' names and purposes, the README / discipline prose, the purpose and notes of every "
-        "fixture. MMD matches bones and materials by their original names, and manifest.json records a "
-        "sha256 per product, so one character translated = different product bytes and a re-anchor of "
-        "every recorded hash. Data, not text.",
+        "ticket 22 D1-D11: a name that is written into the bytes of assets/fixtures/** -- bone names, "
+        "PMX name fields (model / display slot / grant / joint type), material names, rigid-body and "
+        "joint names, VMD track names, morph names, the malformed samples' names, plus the README's own "
+        "section and column headings. MMD matches bones and materials by their original names, and "
+        "manifest.json records a sha256 per product, so one character translated = different product "
+        "bytes and a re-anchor of every recorded hash. Data, not text. (The descriptive prose that used "
+        "to be registered here -- a fixture's purpose / notes, the malformed samples' purposes -- no "
+        "longer exists: nothing of that kind is written into a product or into the table.)",
     "product-byte-name":
         "ticket 21 A: a name written into the product bytes of the PMX / VMD write-side selftest "
         "(model_name, model_comment, material, bone, morph, rigid-body and joint names). Same "

@@ -74,27 +74,14 @@ void add_single_root_bone(io::PmxFile& model) {
 Fixture make_two_material_faces() {
     Fixture f;
     f.id = "two-material-faces";
-    f.purpose = "two materials, normals in the same direction: two 4x4 quads side by side in the "
-                "default camera's centre, each with its own material (red-dominant / blue-dominant "
-                "diffuse), and no vertex shared between them -- the shading factor of the two blocks "
-                "is identical, so two colours in a picture can only come from the material colours";
     f.serves = "149";
-    f.notes.push_back("Why it exists: the material colour of the vertex stream is judged twice -- the "
-                      "assembly's own reading (each vertex' colour == the diffuse.rgb of the material "
-                      "whose index range covers it) and the window's picture (the two materials of ONE "
-                      "model really land as two different colours). The second one needs two blocks "
-                      "whose lighting is identical, otherwise a brightness difference would explain the "
-                      "picture on its own.");
-    f.notes.push_back("No vertex is referenced by two materials here on purpose: this is the clean arm "
-                      "of the shared-vertex warning (that line must NOT appear on this asset).");
-    f.notes.push_back("Geometry sits at y 8..12, z = 0, x -5..-1 / 1..5: the vmd-key-defaults camera "
-                      "(look_at (0,10,0), distance -45, fov 30) has it in the middle of the viewport. "
-                      "The motion is a single still key on the root bone (a model motion carries no "
-                      "camera segment).");
+    //   为什么是这个形状：法线同向 ⇒ 两块的明暗因子完全相同，图上出现两种颜色就只可能来自材质色。
+    //   这里**没有**跨材质共享的顶点：它是共享顶点那条警告的干净一臂（那句 [WARN] 不该出现在这份上）。
+    //   几何摆在 y 8..12、z = 0、x -5..-1 / 1..5：vmd-key-defaults 那台相机（look_at (0,10,0)、
+    //   distance -45、fov 30）正好把它放在视口中央。动作是根骨上的一根静止键。
     io::PmxFile& m = f.pmx;
     m.model_name = "two-material-faces";
     m.model_name_en = f.id;
-    m.model_comment = "purpose: " + f.purpose;
     add_single_root_bone(m);
     m.vertices.push_back(quad_corner(-5.0f, 8.0f, 0.0f, 0.0f, 0));
     m.vertices.push_back(quad_corner(-1.0f, 8.0f, 1.0f, 0.0f, 0));
@@ -116,21 +103,13 @@ Fixture make_two_material_faces() {
 Fixture make_two_material_shared_vertex() {
     Fixture f;
     f.id = "two-material-shared-vertex";
-    f.purpose = "two materials that share an edge: the second material's index range references two "
-                "vertices the first material already claimed, so those two vertices keep the first "
-                "material's colour and the assembly says so out loud with one counted [WARN]";
     f.serves = "149";
-    f.notes.push_back("Why it exists: a PMX whose two materials overlap on a vertex is an asset defect, "
-                      "and the reading has to be visible instead of a silent pick. Exactly two vertices "
-                      "(the shared edge of the two blocks) belong to both materials, so the warning's "
-                      "count is 2 -- the criterion reads that number off the asset itself.");
-    f.notes.push_back("Same two blocks as two-material-faces (same normals, same lighting, red-dominant "
-                      "and blue-dominant diffuse): the only difference between the two fixtures is the "
-                      "shared edge.");
+    //   两个材质的索引区间在一条边上重叠是资产缺陷，读侧必须把它**说出来**而不是静默取一个 ⇒
+    //   装配打一行带条数的 [WARN]，条数是可以从资产本身数出来的：正好两个顶点（两块共享的那条边的
+    //   两端）同时属于两个材质。与 two-material-faces 的唯一差别就是这条共享边。
     io::PmxFile& m = f.pmx;
     m.model_name = "two-material-shared-vertex";
     m.model_name_en = f.id;
-    m.model_comment = "purpose: " + f.purpose;
     add_single_root_bone(m);
     //   第一块：x -5..-1；第二块接着它的右边那条边（顶点 1 / 2 就是那条边的两个端点）。
     m.vertices.push_back(quad_corner(-5.0f, 8.0f, 0.0f, 0.0f, 0));

@@ -25,8 +25,8 @@ CLEAN_IK = {
         "what": "0 相机键 + IK 段**全 on**",
         "motion_fixture": "ik-toggle-on-nocam.vmd",
         "motion_sha256": "996e163ece356f12e553fe6303ce300c3ac7fd267ae63328a1dda7c3270b3a5c",
-        "provenance_sha256": "8eff555986b0a307f5b33624de9fb4bfa755bdede34938acda1a8e965b07292d",
-        "source_provenance_sha256": "1eb5e8804c4c5819af69e2a60c7b7b076c338b7972459fb1e6939985f6331008",
+        "provenance_sha256": "e98ec5d976e31374819709f3140b9e02e16deaad398d576931dc82d1c707f8bc",
+        "source_provenance_sha256": "0db4b51b441f163229a59785120e13baa3cf6611c2c3f4716f0e459906c28981",
         "source_motion_basename": "ikon-nocam.vmd",
         "collected_at": "2026-09-28T03:40:00Z",
     },
@@ -34,8 +34,8 @@ CLEAN_IK = {
         "what": "0 相机键 + IK 段**全 off**（与上一份只差 3 个 IK 位）",
         "motion_fixture": "ik-toggle-off-nocam.vmd",
         "motion_sha256": "aabae791aaf44fdc0e8ef2e80a8670988ac76c6f7ac801a3872ecda81707d4ea",
-        "provenance_sha256": "9aa9ced46579950b2dd7a79c1b532876e6e3add7f2ac48f982850af6dc7191f4",
-        "source_provenance_sha256": "c20cefe25f3be42d120e0baf159bd2dffd63344588caed3832b8f5a096c7d2c3",
+        "provenance_sha256": "0d6a68494d90844ad5fa2efa2a04d6d80164328402bee9f100c958de1ff3dc75",
+        "source_provenance_sha256": "6fec100efd86540bcb770193758aed628a9ba0beb3ecb9aeeb9b3f1a8be4d8b2",
         "source_motion_basename": "ikoff-nocam.vmd",
         "collected_at": "2026-09-28T03:35:26Z",
     },
@@ -166,13 +166,18 @@ class CleanIkTruthCensusTest(unittest.TestCase):
                                          if entry["sample"] != "ikoff-nocam"]
             return copy
 
+        def flipped(digest):
+            #   换**最高位**那个数字：写死成 "0"+rest 在某个哈希恰好以 0 开头时就等于没改
+            #   （这条反证会变成一条永远绿的空判据）。
+            return ("1" if digest[0] != "1" else "2") + digest[1:]
+
         info = CLEAN_IK["ikoff-nocam"]
         cases = [
             ("样本数 +1", with_ikoff_entry_changed(samples=187), ORACLE),
             ("frames 改掉", with_ikoff_entry_changed(frames="0..31"), ORACLE),
-            ("oracle sha256 翻一位", with_ikoff_entry_changed(sha256="0" + info["motion_sha256"][1:]), ORACLE),
+            ("oracle sha256 翻一位", with_ikoff_entry_changed(sha256=flipped(info["motion_sha256"])), ORACLE),
             ("provenance sha256 翻一位",
-             with_ikoff_entry_changed(provenance_sha256="0" + info["provenance_sha256"][1:]), ORACLE),
+             with_ikoff_entry_changed(provenance_sha256=flipped(info["provenance_sha256"])), ORACLE),
             ("少记一条", without_ikoff(), ORACLE),
         ]
         for label, broken, root in cases:

@@ -35,7 +35,9 @@ mise run clean              # 清理 .dsh/ 与 build/ 下的临时文件（白�
 - 无人值守驱动真实 MikuMikuDance 取观测：`docs/agents/mmd-harness.md`
 - 需要了解构建系统: `docs/build/`.
 - 除必要情况外，代码中的字符串字面量一律使用英文；注释、docstring 不做要求。
+- 少些或不写注释，每处注释或 docstring 都要上报必须写的理由。
 - 源文件长度限制：代码文件（`.py` / `.cpp` / `.h` 等）一律 ≤1500 行，超了就按概念拆；文档（`docs/**`、`*.md`）不受这条约束。
+- 禁止在非 `.md` 文件（注释, 字符串字面量，`.txt`，etc）中使用 MarkDown 语法。在 `.md` 文件中对 MarkDown 语法保持克制，不要每个专有名词都用粗体。
 - 保持 docs 整洁且极简，不要在其中记录历史
 
 ## Agent skills

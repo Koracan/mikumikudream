@@ -27,7 +27,7 @@ TMP = tmp_root.tmp_dir("c3")
 MODEL = os.path.join(FIXTURES, "append-translate.pmx")
 MOTION = os.path.join(FIXTURES, "append-translate.vmd")
 
-MODEL_SHA256 = "cda86219d76119d9a7edeb4af87a78f0afae4892727f85592e169c3b344c648e"
+MODEL_SHA256 = "a5969239e2cdb14e2f095fc7c52dca701f21476c9aaf640cc8d984502faffa16"
 MOTION_SHA256 = "c32657511611a90af3601919c0e11dc10641dafe4362fa74d5e4a8e1096ff303"
 
 PARENT = "付与親"
