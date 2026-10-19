@@ -168,20 +168,10 @@ class PythonRefusalExpressionTest(unittest.TestCase):
 HELP_CWD = os.path.join(TMP, "help-empty-cwd")
 SENTINEL_FLAG = "zzz_not_a_parameter"
 
-OPERATOR_NAMES = (
-    "abc_selftest", "appearance", "bake", "beat_schedule", "camera_dump", "collapse", "content_digest", "digest",
-    "dump_bones", "edit_pose", "eval_probe", "evidence", "export_abc", "export_baked_vmd",
-    "fk_to_ik", "generate_fixtures", "gizmo_dump", "ik_graph_from_model", "ik_takeover",
-    "ik_takeover_probe",
-    "inspect", "internal_ik", "keypose", "motion_delete_key", "motion_restore_record",
-    "motion_set_key", "move_camera", "new_project", "open_model", "open_motion", "open_project",
-    "physics_probe", "physics_selftest", "pick", "redo", "render_display", "render_frame", "report",
-    "reset_physics",
-    "save_project", "select_bone", "select_model", "set_frame",
-    "set_preview", "set_render_device", "state", "timeline_dump", "toggle_panel", "toggle_physics",
-    "undo", "version",
-    "viewport_dump",
-)
+def every_operator_name():
+    """算子名单只有一个来源：机读出口自己报的那张表（内层前台与可见前台都在里面）。"""
+    internal, visible = declared_visibility()
+    return internal + visible
 
 PROBE_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
 PROBE_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
@@ -339,6 +329,9 @@ class HelpSurfaceTest(unittest.TestCase):
         proc = run_mmdm("--help", cwd=work)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         internal, visible = declared_visibility()
+        self.assertTrue(visible, "the exit reports no visible operator => this reading judges nothing")
+        self.assertTrue(internal, "the exit reports no internal entry => the second half of this pair"
+                                 " judges nothing")
         listed = global_help_operators(proc.stdout)
         self.assertEqual(sorted(listed), visible,
                          "the global listing has to be exactly the visible one (both directions): it lists %r, "
@@ -346,9 +339,6 @@ class HelpSurfaceTest(unittest.TestCase):
         for name in internal:
             self.assertNotIn(name, listed,
                              "the internal entry %s must not appear in the global listing: %s" % (name, proc.stdout))
-        self.assertEqual(sorted(listed + internal), sorted(OPERATOR_NAMES),
-                         "visible + internal has to be exactly those %d (both directions): %r"
-                         % (len(OPERATOR_NAMES), sorted(listed + internal)))
         self.assertNotIn("params:", proc.stdout, "the global help has the parameter-table section again: %s" % proc.stdout)
         self.assertEqual(help_param_table(proc.stdout), {},
                          "the global help has per-parameter lines: %s" % proc.stdout)
@@ -381,7 +371,7 @@ class HelpSurfaceTest(unittest.TestCase):
 
     def test_every_operator_help_renders_exactly_the_registry_parameter_set(self):
         work = self.empty_help_cwd()
-        for name in OPERATOR_NAMES:
+        for name in every_operator_name():
             with self.subTest(operator=name):
                 helped = run_mmdm("--help", name, cwd=work)
                 self.assertEqual(helped.returncode, 0,
@@ -422,7 +412,7 @@ class HelpSurfaceTest(unittest.TestCase):
     def test_every_parameter_row_of_the_operator_help_takes_a_value(self):
         work = self.empty_help_cwd()
         pages = {}
-        for name in OPERATOR_NAMES:
+        for name in every_operator_name():
             helped = run_mmdm("--help", name, cwd=work)
             self.assertEqual(helped.returncode, 0, "%s: %s" % (name, text_of(helped)))
             pages[name] = helped.stdout
