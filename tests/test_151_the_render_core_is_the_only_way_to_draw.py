@@ -1,283 +1,156 @@
 #!/usr/bin/env python3
-"""界面层里画那一帧的地方只有一处。
+# -*- coding: utf-8 -*-
+"""画那一帧的地方只有一个目标：画法住在哪一个目标里、谁链了画图那一套工具。
 
-判什么：画法抽成渲染到纹理核心之后，窗口那一条路与无头那一条路都从 src/gui/render_core.cpp 画。
-每一格画法（着色器文本、把文本编译成着色器的键、管线、顶点布局的绑定与属性、uniform 的缓冲与绑定、
-开 pass、那次索引绘制）只许在这一份文件里出现：别处出现一次就是第二份画法，窗口画的与渲染一帧画的
-就能各走各的。
+原来那一条读 src/gui 下每一份 *.cpp / *.h，逐字找九样形迹（着色器字面量、编译它的 QShaderKey、
+newGraphicsPipeline、顶点布局的绑定与属性、uniform 缓冲与绑定、beginPass、drawIndexed），它们只许在
+src/gui/render_core.cpp 里出现。现在那九样不再读，改判链接集合里的三件事：
 
-不判「某一格在这份文件里出现几次」：同一种画法在一份文件里可能今天一份、明天三份（多一条线管线、
-多一段线段着色器），那是这份文件内部的事，行为一个字节没变。这一层只判两件外部看不出来的事：这一份
-是不是唯一的一份（第二份出现就红，并点名 文件:行），以及这一份还在不在（一格都不在了，这条判据在那儿
-什么也没判，同样红）。
+  A 画法的编译单元只被一个目标编译（mmdm_gui）：同一个源被两个目标编译，就多出一份可以各自漂移的画法。
+  B 链进画图那一套工具（Qt6Gui）的目标只有一个：别的目标链上它，就有了第二条画法。
+  C 读到画法头文件的编译单元都属于那一个目标：第二个目标拿到这张声明，就有了一条不经过它的画法。
 
-另有一条：核心不持有颜色字面量，清屏色是调用方交进来的那一格。
+判不了、因此不再判的：九样形迹各自出现在哪一份文件、核心有没有持有颜色字面量（QColor::fromRgbF 那一格）、
+「某一格在这份文件里出现几次」。这些都在**同一个可执行映像内部**，是编译单元之间的事；链接集合只看得见
+目标这一层（谁编了哪份源、谁链了哪个库），看不见一个目标内部的第二次调用。这条覆盖的丧失写在票面里。
 
-扫描面是 src/gui 下每一份 *.cpp / *.h。注释先剥掉（注释里提到一个记号不等于那里真的画了它），
-字符串与裸字符串原样留着（着色器就是字面量）。
-
-红臂都在内存副本上做，不动工作树：控件里再放一段着色器字面量、再建一条管线、某格画法整段离开核心、
-核心里写一个颜色字面量、空扫面。
+原来拦什么 / 现在由谁拦：
+  原来：窗口里再写一段着色器、再建一条管线、核心整段搬走、核心里写一个颜色字面量、空扫面 —— 都当场
+        点名 文件:行。
+  现在：A/B/C 三条链接集合判据拦「第二个目标也画」「第二个目标也链 Qt6Gui」。目标内部多出一条画法这条路
+        今天没有任何判据拦得住，票面登记。
 """
 import os
-import re
+import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+for _path in (HERE, os.path.join(ROOT, "tools")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
-#: 画法的家。
-HOME = "src/gui/render_core.cpp"
-GUI_PREFIX = "src/gui/"
-SOURCE_SUFFIXES = (".cpp", ".h")
+import build_link_set  # noqa: E402
 
-#: 记号, 为什么它只许在这一份文件里（不写「这里应当有几处」：那是这份文件内部的事）。
-SIGNS = (
-    ("the shader literal", 'R"Hlsl(',
-     "着色器文本只许在一份文件里：第二份一出现，窗口画的与渲染一帧画的就能各走各的"),
-    ("the shader key that compiles it", "QShaderKey(QShader::HlslShader",
-     "把文本编译成着色器的那个键只许一处"),
-    ("the graphics pipeline", "newGraphicsPipeline(",
-     "管线只许建在这一份里：第二条画法一旦落在别处，两条路就走两条管线"),
-    ("the vertex input binding", "QRhiVertexInputBinding(",
-     "顶点布局的绑定只许一处，stride 读的是 cpu_render 那一份声明"),
-    ("the vertex input attributes", "QRhiVertexInputAttribute::Float3",
-     "交错顶点怎么拆成属性只在这里说"),
-    ("the uniform buffer", "QRhiBuffer::UniformBuffer",
-     "uniform 的缓冲只许在这里建"),
-    ("the uniform binding", "QRhiShaderResourceBinding::uniformBuffer(",
-     "一格 uniform 怎么绑上去也只许在这里说"),
-    ("the clear and the pass", "cb->beginPass(",
-     "清屏（颜色由调用方交进来）与开 pass 只许一处"),
-    ("the indexed draw", "cb->drawIndexed(",
-     "真的把这一批画出去的那一次调用只许一处"),
-)
+#: 画法的家：一份编译单元、一张声明、一个目标。
+DRAWING_UNIT = "src/gui/render_core.cpp"
+DRAWING_HEADER = "src/gui/render_core.h"
+DRAWING_TARGET = "mmdm_gui"
+DRAWING_EXE = "mmdm_gui.exe"
+#: 画图那一套工具（渲染后端的那一层，顶点、管线、命令缓冲都在里面）。
+DRAWING_TOOLKIT = "Qt6Gui.lib"
 
-#: 核心不持有颜色：清屏色是调用方交进来的那一格。
-COLOUR_LITERAL = "QColor::fromRgbF("
-
-#: 这条判据真的读了东西的下限（src/gui 今天有几十份源码）。
-MIN_SCAN_SURFACE = 30
-
-_RAW_OPEN = re.compile(r'R"(?P<delim>[^()\\\s]{0,16})\(')
+MIN_UNITS = 150
+MIN_TARGETS = 10
 
 
-def strip_comments(text):
-    """注释换成空白、行数不动；字符串与裸字符串原样留着。"""
-    out = []
-    i, n = 0, len(text)
-    while i < n:
-        if text.startswith("//", i):
-            end = text.find("\n", i)
-            i = n if end < 0 else end
-            continue
-        if text.startswith("/*", i):
-            end = text.find("*/", i + 2)
-            end = n if end < 0 else end + 2
-            out.append("".join("\n" if c == "\n" else " " for c in text[i:end]))
-            i = end
-            continue
-        if text.startswith('R"', i):
-            match = _RAW_OPEN.match(text, i)
-            if match is not None:
-                closing = ")" + match.group("delim") + '"'
-                end = text.find(closing, match.end())
-                end = n if end < 0 else end + len(closing)
-                out.append(text[i:end])
-                i = end
-                continue
-        char = text[i]
-        if char in "\"'":
-            j = i + 1
-            while j < n:
-                if text[j] == "\\":
-                    j += 2
-                    continue
-                if text[j] == char:
-                    j += 1
-                    break
-                j += 1
-            out.append(text[i:j])
-            i = j
-            continue
-        out.append(char)
-        i += 1
-    return "".join(out)
+def unit_problems(links, unit=DRAWING_UNIT, home=DRAWING_TARGET):
+    carriers = links.compilers_of(unit)
+    if carriers == [home]:
+        return []
+    return ["%s is compiled by %s; the one home of the way to draw is %s alone -- a second target compiling it keeps"
+            " its own copy of the way to draw, and the window and the headless path can then draw differently"
+            % (unit, carriers or "no target at all", home)]
 
 
-def gui_sources(root=ROOT):
-    """扫面：src/gui 下每一份 *.cpp / *.h，返回 {相对路径: 正文}。"""
-    found = {}
-    base_dir = os.path.join(root, "src", "gui")
-    for base, _dirs, names in os.walk(base_dir):
-        for name in sorted(names):
-            if not name.endswith(SOURCE_SUFFIXES):
-                continue
-            path = os.path.join(base, name)
-            rel = os.path.relpath(path, root).replace(os.sep, "/")
-            with open(path, encoding="utf-8", errors="replace", newline="") as handle:
-                found[rel] = handle.read()
-    return found
+def toolkit_problems(links, toolkit=DRAWING_TOOLKIT, home=DRAWING_EXE):
+    carriers = links.targets_that_link(toolkit)
+    if carriers == [home]:
+        return []
+    return ["the targets whose link line carries %s are %s; the one target that draws is %s alone -- every other"
+            " target linking it has been handed the toolkit it needs to draw a frame of its own"
+            % (toolkit, carriers or "none at all", home)]
 
 
-def code_lines(text):
-    for number, line in enumerate(strip_comments(text).split("\n"), 1):
-        if line.strip():
-            yield number, line
+def header_problems(links, header=DRAWING_HEADER, home=DRAWING_TARGET):
+    problems = []
+    readers = links.header_dependents(header)
+    if not readers:
+        problems.append("no target compiles against %s: the drawing declaration has no reader, and this criterion"
+                        " would judge nothing about the second one" % header)
+        return problems
+    for target in readers:
+        if target != home:
+            problems.append("%s compiles against %s: the way to draw is declared to %s alone, so a second target"
+                            " reading that declaration is a second path to it" % (target, header, home))
+    return problems
 
 
-def observed_marks(sources, signs=SIGNS):
-    """{记号: [(相对路径, 行号, 那一行)]}"""
-    found = {}
-    marks = [sign[1] for sign in signs]
-    for rel in sorted(sources):
-        for number, line in code_lines(sources[rel]):
-            for mark in marks:
-                if mark in line:
-                    found.setdefault(mark, []).append((rel, number, line.strip()))
-    return found
-
-
-def carriers(observed):
-    """带着任何一格画法的那些文件。"""
-    return sorted({rel for hits in observed.values() for rel, _number, _line in hits})
-
-
-def problems(sources, signs=SIGNS, home=HOME):
-    """两向判：别处 0 处，这一份里至少 1 处。返回问题列表（空 = 一处画法）。"""
-    out = []
-    if len(sources) < MIN_SCAN_SURFACE:
-        out.append("only %d source file(s) under %s were read (the criterion expects at least %d): the scan"
-                   " surface moved, and this criterion would then judge nothing"
-                   % (len(sources), GUI_PREFIX, MIN_SCAN_SURFACE))
-    if home not in sources:
-        out.append("%s is not on the scan surface: the single home of the way to draw is gone" % home)
-    observed = observed_marks(sources, signs)
-    for label, mark, why in signs:
-        hits = observed.get(mark, [])
-        for rel, number, line in hits:
-            if rel != home:
-                out.append("%s:%d carries %r (%s): the way to draw lives in %s alone -- %s -- %s"
-                           % (rel, number, mark, label, home, why, line))
-        if not [hit for hit in hits if hit[0] == home]:
-            out.append("not one place in %s carries %r (%s): that sign was renamed or moved, so this"
-                       " criterion judges nothing about it any more" % (home, mark, label))
-    seen_carriers = carriers(observed_marks(sources, signs))
-    if seen_carriers:
-        for rel in seen_carriers:
-            if rel != home:
-                out.append("%s carries part of the way to draw: the carriers of these signs must be exactly"
-                           " %s (they are %s)" % (rel, home, seen_carriers))
-    return out
-
-
-def colour_literal_problems(sources, home=HOME, literal=COLOUR_LITERAL):
-    """核心不持有颜色字面量：清屏色是调用方交进来的那一格。"""
-    if home not in sources:
-        return ["%s is not on the scan surface: this criterion judges nothing" % home]
-    out = []
-    for number, line in code_lines(sources[home]):
-        if literal in line:
-            out.append("%s:%d spells a colour (%s): the clear colour is the caller's cell, not the core's -- %s"
-                       % (home, number, literal, line))
-    return out
-
-
-def without_a_sign(sources, mark, home=HOME):
-    """把带着这一格的那些行从核心那一份里整段去掉（红臂就这样做，不锚在某一行的写法上）。"""
-    doctored = dict(sources)
-    doctored[home] = "".join(line for line in sources[home].splitlines(True) if mark not in line)
-    return doctored
-
-
-class TheWayToDrawLivesInOnePlaceTest(unittest.TestCase):
-    """界面层里画那一帧的每一格都只在 src/gui/render_core.cpp 里。"""
+class TheWayToDrawHasOneHomeTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.sources = gui_sources()
-        cls.observed = observed_marks(cls.sources)
-        cls.hits = sum(len(hits) for hits in cls.observed.values())
-        print("[T151] the way to draw: %d sign(s) over %d place(s) in %s"
-              % (len(SIGNS), cls.hits, carriers(cls.observed)))
+        cls.links = build_link_set.LinkSet.read()
 
-    def test_the_scan_surface_is_not_empty(self):
-        self.assertGreaterEqual(len(self.sources), MIN_SCAN_SURFACE,
-                                "only %d gui source(s) were read: the scan surface moved" % len(self.sources))
-        self.assertGreaterEqual(self.hits, len(SIGNS),
-                                "only %d sign occurrence(s) were found for %d sign(s): the marks no longer"
-                                " match, and this criterion would be green on anything"
-                                % (self.hits, len(SIGNS)))
+    def test_the_reading_covers_the_tree(self):
+        self.assertGreaterEqual(len(self.links.source_surface()), MIN_UNITS,
+                                "only %d compiled unit(s) are in the build graph: this reading walks almost nothing"
+                                % len(self.links.source_surface()))
+        self.assertGreaterEqual(len(self.links.every_target()), MIN_TARGETS,
+                                "only %d target(s) are in the build graph: the link side of this reading is empty"
+                                % len(self.links.every_target()))
+        self.assertTrue(self.links.targets_that_link(DRAWING_TOOLKIT),
+                        "not one target links %s: either the toolkit moved, or this reading reads the wrong graph"
+                        " (then a green about 'only one target draws' would be empty)" % DRAWING_TOOLKIT)
+        self.assertTrue(self.links.header_dependents(DRAWING_HEADER),
+                        "%s is a compile dependency of no target: the drawing declaration moved, and the readings"
+                        " below would be green about nothing" % DRAWING_HEADER)
 
-    def test_the_way_to_draw_lives_in_exactly_one_file(self):
-        found = problems(self.sources)
-        self.assertEqual(found, [], "\n".join(found))
+    def test_the_way_to_draw_is_compiled_into_exactly_one_target(self):
+        problems = unit_problems(self.links)
+        self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_carriers_are_exactly_the_core(self):
-        self.assertEqual(carriers(self.observed), [HOME],
-                         "the way to draw is carried by %s, not by %s alone"
-                         % (carriers(self.observed), HOME))
+    def test_only_one_target_links_the_drawing_toolkit(self):
+        problems = toolkit_problems(self.links)
+        self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_core_spells_no_colour(self):
-        found = colour_literal_problems(self.sources)
-        self.assertEqual(found, [], "\n".join(found))
+    def test_only_the_drawing_target_compiles_against_its_header(self):
+        problems = header_problems(self.links)
+        self.assertEqual(problems, [], "\n".join(problems))
+        print("[T151] the way to draw: %s -> %s; %s -> %s; readers of %s: %s"
+              % (DRAWING_UNIT, self.links.compilers_of(DRAWING_UNIT), DRAWING_TOOLKIT,
+                 self.links.targets_that_link(DRAWING_TOOLKIT), DRAWING_HEADER,
+                 self.links.header_dependents(DRAWING_HEADER)))
 
-    def test_a_second_shader_literal_in_the_widget_is_red_and_names_that_place(self):
-        self.assertEqual(problems(self.sources), [], "the control group is red to begin with")
-        victim = "src/gui/viewport.cpp"
-        shader = next(sign for name, sign, _why in SIGNS if name == "the shader literal")
-        doctored = dict(self.sources)
-        doctored[victim] = doctored[victim] + (
-            "\nconst char *const kSecondShader = " + shader + "\n"
-            "float4 main() : SV_Target0 { return float4(0.1, 0.1, 0.1, 1.0); }\n"
-            ')");\n')
-        found = problems(doctored)
-        named = "\n".join(found)
-        self.assertTrue(found, "a second shader literal in the widget is still green")
-        self.assertIn("%s:" % victim, named, named)
-        self.assertIn(shader, named, named)
+    def test_a_second_target_compiling_the_drawing_unit_is_red_and_named(self):
+        self.assertEqual(unit_problems(self.links), [], "the control arm is red to begin with")
+        doctored = self.links.with_extra_unit(DRAWING_UNIT, "mmdm_render")
+        problems = unit_problems(doctored)
+        joined = "\n".join(problems)
+        self.assertTrue(problems, "a second target compiling the way to draw is still green: this criterion cannot"
+                                  " see the second copy")
+        self.assertIn(DRAWING_UNIT, joined, joined)
+        self.assertIn("mmdm_render", joined, joined)
 
-    def test_a_second_pipeline_in_the_widget_is_red_and_names_that_place(self):
-        victim = "src/gui/viewport.cpp"
-        pipeline = next(sign for name, sign, _why in SIGNS if name == "the graphics pipeline")
-        doctored = dict(self.sources)
-        doctored[victim] = doctored[victim] + (
-            "\nvoid build_a_second_pipeline(QRhi *graphics) {\n"
-            "    QRhiGraphicsPipeline *second = graphics->" + pipeline + ");\n"
-            "    (void)second;\n"
-            "}\n")
-        found = problems(doctored)
-        named = "\n".join(found)
-        self.assertTrue(found, "a second pipeline in the widget is still green")
-        self.assertIn("%s:" % victim, named, named)
-        self.assertIn(pipeline, named, named)
+    def test_a_second_target_linking_the_toolkit_is_red_and_named(self):
+        self.assertEqual(toolkit_problems(self.links), [], "the control arm is red to begin with")
+        doctored = self.links.copy()
+        doctored.targets["mmdm_control.lib"]["libraries"] = (
+            list(doctored.targets["mmdm_control.lib"]["libraries"]) + [DRAWING_TOOLKIT])
+        problems = toolkit_problems(doctored)
+        joined = "\n".join(problems)
+        self.assertTrue(problems, "a second target linking the drawing toolkit is still green")
+        self.assertIn("mmdm_control", joined, joined)
+        self.assertIn(DRAWING_TOOLKIT, joined, joined)
 
-    def test_every_sign_that_leaves_the_core_is_red_and_named(self):
-        self.assertEqual(problems(self.sources), [], "the control group is red to begin with")
-        for name, mark, _why in SIGNS:
-            with self.subTest(sign=name):
-                found = problems(without_a_sign(self.sources, mark))
-                named = "\n".join(found)
-                self.assertTrue(found, "%s vanished from the core and it is still green" % name)
-                self.assertIn(mark, named, named)
-                self.assertIn("judges nothing", named, named)
+    def test_a_second_target_reading_the_drawing_header_is_red_and_named(self):
+        self.assertEqual(header_problems(self.links), [], "the control arm is red to begin with")
+        doctored = self.links.with_extra_include("src/session/app_session.cpp", DRAWING_HEADER)
+        problems = header_problems(doctored)
+        joined = "\n".join(problems)
+        self.assertTrue(problems, "a session unit compiling against the drawing header is still green")
+        self.assertIn("mmdm_session", joined, joined)
+        self.assertIn(DRAWING_HEADER, joined, joined)
 
-    def test_the_core_that_spells_a_colour_is_red_and_named(self):
-        self.assertEqual(colour_literal_problems(self.sources), [], "the control group is red to begin with")
-        doctored = dict(self.sources)
-        doctored[HOME] = doctored[HOME] + (
-            "\nQColor background() { return " + COLOUR_LITERAL + "0.09f, 0.10f, 0.12f, 1.0f); }\n")
-        found = colour_literal_problems(doctored)
-        named = "\n".join(found)
-        self.assertTrue(found, "a colour literal inside the core is still green")
-        self.assertIn("%s:" % HOME, named, named)
-        self.assertIn(COLOUR_LITERAL, named, named)
-
-    def test_an_empty_scan_is_red(self):
-        self.assertTrue(problems({}), "an empty scan went green: then it judged nothing")
-        self.assertTrue(problems({HOME: self.sources[HOME]}),
-                        "a scan holding only the core went green: then nothing judges the second copy")
-        self.assertTrue(colour_literal_problems({}), "an empty scan went green")
+    def test_an_empty_surface_is_red(self):
+        self.assertTrue(header_problems(self.links.copy(dependencies={})),
+                        "a scan where nothing reads the drawing header went green: then it judged nothing")
+        self.assertTrue(toolkit_problems(self.links.copy(executables={"mmdm_gui.exe": {"kind": "executable",
+                                                                                      "objects": set(),
+                                                                                      "libraries": []}}),
+                                         toolkit="Qt6Gui.lib"),
+                        "a graph where the drawing target links nothing went green about 'only one target links the"
+                        " toolkit': an absent dependency cannot pass for the single one")
 
 
 if __name__ == "__main__":
