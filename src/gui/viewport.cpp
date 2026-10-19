@@ -17,8 +17,7 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-//   **清屏色**在这一处只有一个出处，而且它由**调用方**交给核心（画法那一半不持有颜色）。
-//   今天这一份是窗口原来那份深色底；把它改成中灰 63,63,63 是票 06 的事 —— 本票一个像素都不动。
+// 清屏色由调用方交给核心，画法那一半不持有颜色：换成别的背景只改这一格。
 const QColor kViewportClearColour = QColor::fromRgbF(0.09f, 0.10f, 0.12f, 1.0f);
 
 }  // namespace
@@ -47,14 +46,9 @@ void Viewport::set_rhi_policy(const RhiRequest &request, bool enforce) {
 
 void Viewport::reset_resources() {
     resources_ready_ = false;
-    //   画法（管线 / uniform / 着色器绑定）与这一批几何的 buffer 全是核心的：控件不持有它们，
-    //   只把"这一份设备上的画法该重来了"这件事交给它。
     core_.release();
 }
 
-//   这一批帧视图：装配交过来的那一批逐实例（九格交错顶点 + 索引 + 模型矩阵）叠上会话相机那一份
-//   矩阵与渲染目标那一对像素。**不**在这里另算一份顶点或相机：这份视图只是把已经有的那几样摆到
-//   画法要的那个形状上。
 RenderCoreFrame Viewport::render_core_frame() {
     RenderCoreFrame frame;
     frame.pixels = renderTarget() != nullptr ? renderTarget()->pixelSize() : QSize();
@@ -99,13 +93,10 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
         return false;
     }
 
-    //   画法那一半（uniform / 着色器绑定 / 顶点布局 / 管线）交给核心建：控件不再持有它的任何一格。
     RenderCoreDisplay display;
     display.clear_colour = kViewportClearColour;
     if (!core_.prepare(graphics, renderTarget(), display, failure)) return false;
 
-    //   几何那一半（每个实例的顶点 / 索引 buffer 与那一次上传）同样交给核心：它建、它管、它释放，
-    //   只把"这一批上去了几个实例、多少字节"这一笔账交回来。
     const RenderCoreFrame frame = render_core_frame();
     RenderCore::Upload uploaded;
     if (!core_.upload(cb, frame, &uploaded, failure)) return false;
@@ -114,8 +105,7 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
     //   这一批的身份**取装配交进来的那一格**：它就是刚才被交下来的那一批
     //   （同一份数据、同一次装配）。从前这里把整份几何再哈希一遍，算出来的是同一个值
     //   —— 那一笔与"这一批是不是刚交过来的那一批"毫无关系。
-    //   身份仍然记在**控件**这一侧（装配交给窗口的那一格在这里，核心造不出它），核心交回来的是
-    //   "这一批上去了多少"那几个数：账本的读法一处一变都没有。
+    // 身份记在控件这一侧（装配交给窗口的那一格在这里），核心只交回这一批的条数与字节数。
     UploadRecord record;
     record.identity = scene_.identity;
     record.instances = uploaded.instances;
@@ -205,7 +195,6 @@ void Viewport::render(QRhiCommandBuffer *cb) {
         }
     }
 
-    //   这一帧的画法（相机 uniform / 清屏 / 视口 / 管线 / 逐实例 drawIndexed）只在核心那一处。
     core_.draw(cb, render_core_frame());
 
     report_.frames += 1;

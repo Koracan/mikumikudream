@@ -123,7 +123,6 @@ protected:
 private:
     void reset_resources();
     bool build_resources(QRhiCommandBuffer *cb, std::string *failure);
-    //   这一批帧视图（装配交过来的那一批 + 会话相机 + 渲染目标那一对像素）：画法与上传都吃这一份。
     RenderCoreFrame render_core_frame();
     bool deliver_view_navigation(const ViewNavigationEvent &input);
     void deliver_view_event(QEvent *event);
@@ -136,9 +135,7 @@ private:
     bool resources_dirty_ = true;
     bool beat_present_pending_ = false;   // 常驻那一拍交下来的那一批还没画出去
     std::vector<UploadRecord> uploads_;
-    //   画法（着色器 / 顶点布局 / 管线 / 相机 uniform / 清屏那一步）与这一批几何的 buffer 都在这里：
-    //   控件不持有第二份，它只是这个核心的第一个调用方。
-    RenderCore core_;
+    RenderCore core_;   // 画法与这一批几何的 buffer 都在它手里，控件不持有第二份
 
     GizmoSession *gizmo_ = nullptr;
     GizmoEvents gizmo_events_;

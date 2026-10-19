@@ -6,8 +6,7 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-//   顶点流是**三组三格**（position.xyz / normal.xyz / color.rgb）：格数从 cpu_render 那一份声明来
-//   （kViewportVertexFloats == 9），这里不另写一个 9。属性偏移按同一份推出来。
+// 顶点流是三组三格（position.xyz / normal.xyz / color.rgb）：格数从 cpu_render 那份声明来。
 constexpr int kComponentsPerAttribute = 3;
 constexpr int kPositionOffset = 0;
 constexpr int kNormalOffset = kComponentsPerAttribute * static_cast<int>(sizeof(float));
@@ -16,7 +15,6 @@ static_assert(kComponentsPerAttribute * 3 == cpu_render::kViewportVertexFloats,
               "the interleaved format is three 3-component attributes; change cpu_render/vertex_format.h and this"
               " layout together");
 
-//   着色器那一份字面量**只在这里**。两面 lambert（abs(dot)）保留既有那一份，基色是顶点流里的材质色。
 const char *const kVertexShaderHlsl = R"Hlsl(
 cbuffer Camera : register(b0)
 {
@@ -73,7 +71,6 @@ QShader make_hlsl_shader(QShader::Stage stage, const char *source) {
     return shader;
 }
 
-//   相机那一格进 cbuffer 的字节：一份 4x4 原样（shader 里是 row_major）。
 constexpr int kCameraUniformBytes = 256;
 
 }  // namespace
@@ -112,7 +109,6 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         *failure = "[FAIL] viewport: the render core was given no render target (there is nothing to render into)";
         return false;
     }
-    //   同一份设备 / 目标上再 prepare 一次 = 重建那一份画法：先放掉旧的（几何由 upload 自己管）。
     delete uniform_buffer_;
     uniform_buffer_ = nullptr;
     delete shader_resources_;
@@ -140,9 +136,9 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     QRhiVertexInputLayout layout;
     layout.setBindings({QRhiVertexInputBinding(cpu_render::kViewportVertexStride)});
     layout.setAttributes({
-        QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float3, kPositionOffset),   // position
-        QRhiVertexInputAttribute(0, 1, QRhiVertexInputAttribute::Float3, kNormalOffset),     // normal
-        QRhiVertexInputAttribute(0, 2, QRhiVertexInputAttribute::Float3, kColourOffset),     // material colour
+        QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float3, kPositionOffset),
+        QRhiVertexInputAttribute(0, 1, QRhiVertexInputAttribute::Float3, kNormalOffset),
+        QRhiVertexInputAttribute(0, 2, QRhiVertexInputAttribute::Float3, kColourOffset),
     });
 
     pipeline_ = graphics->newGraphicsPipeline();
@@ -178,7 +174,6 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         *failure = "[FAIL] viewport: the render core was asked to upload a batch outside a command buffer";
         return false;
     }
-    //   这一批取代上一批：几何 buffer 是核心自己的，先放掉旧的。
     drop_geometry();
 
     QRhiResourceUpdateBatch *batch = graphics_->nextResourceUpdateBatch();
