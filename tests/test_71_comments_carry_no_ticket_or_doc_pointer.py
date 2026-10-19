@@ -18,9 +18,8 @@ def read(path):
 
 HISTORY_DIR_MARKER = re.compile(r"\.scratch(?![A-Za-z0-9_])")
 
-#: 三份都得写出这条路径才说得清自己：那份讲过程记录住哪的文档、那份讲这条规则本身的文档、以及本模块。
+#: 两份都得写出这条路径才说得清自己：那份讲过程记录住哪的文档，以及本模块。
 MARKER_EXEMPT_FILES = ("docs/agents/issue-tracker.md",
-                       "docs/agents/comment-hygiene.md",
                        "tests/test_71_comments_carry_no_ticket_or_doc_pointer.py")
 
 
@@ -117,7 +116,7 @@ class NoTrackedTextFileNamesWhereTheHistoryLivesTest(unittest.TestCase):
                          "an identifier holding the same letters was read as a path")
 
     def test_the_exemption_list_is_short_and_every_entry_earns_its_place(self):
-        self.assertEqual(len(MARKER_EXEMPT_FILES), 3,
+        self.assertEqual(len(MARKER_EXEMPT_FILES), 2,
                          "the exemption list grew to %d entries: it is supposed to stay short enough "
                          "to read at a glance" % len(MARKER_EXEMPT_FILES))
         for rel in MARKER_EXEMPT_FILES:
