@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 本族判据全部不再打开 `src/` 下任何文件
 - [ ] 每条换成链接期或编译期形状的判据，报告里写清它拦的是哪件真会出错的事
