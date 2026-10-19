@@ -2,6 +2,7 @@
 
 #include "session/editor_camera.h"
 #include "session/gizmo_session.h"
+#include "gui/render_core.h"
 #include "gui/viewport_rhi.h"
 #include "session/viewport_scene.h"
 
@@ -122,6 +123,7 @@ protected:
 private:
     void reset_resources();
     bool build_resources(QRhiCommandBuffer *cb, std::string *failure);
+    RenderCoreFrame render_core_frame();
     bool deliver_view_navigation(const ViewNavigationEvent &input);
     void deliver_view_event(QEvent *event);
 
@@ -133,12 +135,7 @@ private:
     bool resources_dirty_ = true;
     bool beat_present_pending_ = false;   // 常驻那一拍交下来的那一批还没画出去
     std::vector<UploadRecord> uploads_;
-    std::vector<QRhiBuffer *> vertex_buffers_;
-    std::vector<QRhiBuffer *> index_buffers_;
-    std::vector<std::uint32_t> index_counts_;
-    QRhiBuffer *uniform_buffer_ = nullptr;
-    QRhiShaderResourceBindings *shader_resources_ = nullptr;
-    QRhiGraphicsPipeline *pipeline_ = nullptr;
+    RenderCore core_;   // 画法与这一批几何的 buffer 都在它手里，控件不持有第二份
 
     GizmoSession *gizmo_ = nullptr;
     GizmoEvents gizmo_events_;
