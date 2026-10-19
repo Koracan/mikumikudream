@@ -188,8 +188,8 @@ class TheAllowlistTest(unittest.TestCase):
     def test_the_real_tree_is_green(self):
         bad, table = guard.problems()
         self.assertEqual([], bad, "on the real tree it has to be green:\n" + "\n".join(bad))
-        self.assertGreaterEqual(len(table), 240, "only %d distinct CJK literals were read: the scanner is missing some" % len(table))
-        self.assertGreaterEqual(len(guard.scan()), 320, "the whole tree reads fewer than 320 entries: the scanner is missing some")
+        self.assertGreaterEqual(len(table), 185, "only %d distinct CJK literals were read: the scanner is missing some" % len(table))
+        self.assertGreaterEqual(len(guard.scan()), 260, "the whole tree reads fewer than 260 entries: the scanner is missing some")
 
     def test_a_chinese_literal_put_back_into_a_real_source_file_is_red_and_names_the_line(self):
         """反证一：往 src/ 里塞一个字面量中文 ⇒ 红，红里点名文件与**那一行**。"""
@@ -224,7 +224,7 @@ class TheAllowlistTest(unittest.TestCase):
 
     def test_every_entry_has_a_kind_and_a_reason(self):
         allowlist = guard.load_allowlist()
-        self.assertGreaterEqual(len(allowlist), 240, "the manifest holds only %d entries: who emptied it?" % len(allowlist))
+        self.assertGreaterEqual(len(allowlist), 185, "the manifest holds only %d entries: who emptied it?" % len(allowlist))
         for entry in allowlist:
             reason = guard.reason_of(entry)
             self.assertTrue(reason.strip(), "this entry carries no reason (why it is data and not text): %r" % (entry,))
@@ -291,7 +291,7 @@ class TheAllowlistTest(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, rel.replace("/", os.sep))),
                             "%s does not exist: the sample path of the scanner is out of date" % rel)
         hits = guard.scan()
-        self.assertGreaterEqual(len(hits), 320, "the whole tree reads only %d CJK literals" % len(hits))
+        self.assertGreaterEqual(len(hits), 260, "the whole tree reads only %d CJK literals" % len(hits))
         covered = {entry["path"] for entry in guard.load_allowlist()}
         self.assertEqual(sorted({hit[0] for hit in hits}), sorted(covered),
                          "the set of files carrying CJK literals differs from the set of paths in the manifest")

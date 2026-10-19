@@ -52,13 +52,6 @@ struct ManifestEntry {
     std::string sha256;
 };
 
-struct AffectedRow {
-    std::string path;
-    std::string kind;       // 声明的类（model_motion / camera_motion）—— 违规与合法一眼可分
-    std::string camera;     // 相机段本身，如 "3 帧 [0, 15, 30]"
-    std::string blocked;    // 被相机段挡住的段（真实 MMD 读不到它）
-};
-
 struct MalformedEntry {
     std::string file_name;
     std::string expect;  // parse-error / semantic-problem
@@ -102,27 +95,6 @@ std::string vmd_key_frames_json(const io::VmdFile& v) {
     for (const io::VmdIkKey& k : v.ik_keys) ik.push_back(k.frame);
     return std::string("{\"bone\": ") + frame_list(bone) + ", \"morph\": " + frame_list(morph) +
            ", \"camera\": " + frame_list(camera) + ", \"ik\": " + frame_list(ik) + "}";
-}
-
-// 这些段 —— 这句话必须从**内容**自动推出来（README 的受影响清单靠它，不靠人抄）。
-std::string blocked_by_camera_text(const io::VmdFile& vmd) {
-    if (vmd.camera_keys.empty()) return "";
-    std::string out;
-    const auto append = [&out](const std::string& name, const std::vector<std::uint32_t>& frames) {
-        if (!out.empty()) out += "；";
-        out += name + " 段 " + frame_list(frames);
-    };
-    if (!vmd.light_keys.empty()) {
-        std::vector<std::uint32_t> frames;
-        for (const io::VmdLightKey& key : vmd.light_keys) frames.push_back(key.frame);
-        append("light", frames);
-    }
-    if (!vmd.ik_keys.empty()) {
-        std::vector<std::uint32_t> frames;
-        for (const io::VmdIkKey& key : vmd.ik_keys) frames.push_back(key.frame);
-        append("ik", frames);
-    }
-    return out.empty() ? "（相机段之后没有别的段）" : out;
 }
 
 std::string escape_json(const std::string& s) {
@@ -475,74 +447,7 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
     return out;
 }
 
-std::string discipline_md(const std::vector<ManifestEntry>& entries, const std::vector<AffectedRow>& affected) {
-    std::string out;
-    out += "## 纪律：模型动作与相机动作**分成两个文件**（plan §21.4 第 8 条 + 票 24 的更正）\n\n";
-    out += "**这条纪律的来由（实测，不是推断）**：`ik-toggle-off.vmd`（模型动作里带 3 键相机段）在真实\n";
-    out += "MikuMikuDance v9.32 里**照解 IK**，而 `ikoff-nocam.vmd`（只去掉那 3 键相机段，其余逐字节相同）\n";
-    out += "**遵守了 IK-off** ⇒ 非空的相机段让它**后面的段没被读到**（骨键在相机段之前，所以照常生效）。\n\n";
-    out += "正确解读**不是**「MMD 有个怪癖」，而是**样机生成器违反了 MMD 的用法约定**：\n";
-    out += "**相机动作与模型动作本来就是两个文件，模型动作里根本不该有相机帧**（「模型动作加相机帧\n";
-    out += "无论如何都不合理」）—— MMD 在相机段处不再往后读是**符合约定**的行为。\n\n";
-    out += "⇒ **一个文件里混装多个待测通道，会让「没被读到」伪装成「语义不同」**。\n";
-    out += "⇒ 样机按**待测通道**拆分，且**测某段时必须让它前面没有别的非必需段**：\n";
-    out += "   * 模型动作（`vmd_kind=model_motion`）：有骨键/形态键，**不许**有相机/光照帧；\n";
-    out += "   * 相机动作（`vmd_kind=camera_motion`）：只给相机打键，**不许**有骨/形态/IK 段\n";
-    out += "     （合法样本：`camera-only.vmd`）。\n\n";
-    out += "这条纪律是**可判定**的：每个 `Fixture` 显式声明自己的类（`vmd_kind`）与要测哪一段\n";
-    out += "（`measures`），`tracks_of()` 从实际内容推出本份含哪些段；违反时 `generate_fixtures`\n";
-    out += "**当场失败**。manifest 逐条记着 `vmd_kind` / `tracks` / `measures` / `pollution`，\n";
-    out += "由 `tests/test_fixture_channel_discipline.py` 独立断言（含反证：给模型动作加相机键必须红）。\n\n";
-    out += "### 含相机段的 VMD（清单）\n\n";
-    out += "下表列出**所有**含非空相机段的 VMD：违规的（模型动作里带相机帧）与合法的（相机动作单独成一份）\n";
-    out += "都在这里，一眼可分。违规的那些就是「模型动作里带相机帧」的混装，它们的字节被 manifest 与\n";
-    out += "**已入库的真值 provenance** 钉着，重造会同时动 manifest 与 provenance ⇒ 本轮**登记而不重造**\n";
-    out += "（要不要重造由 tech lead 定）。**新样机不再允许这么写**：生成器会当场失败。\n\n";
-    out += "| 文件 | 类 | 相机段 | 被相机段挡住的段（真实 MMD 读不到） |\n|---|---|---|---|\n";
-    for (const AffectedRow& row : affected) {
-        out += "| " + row.path + " | " + row.kind + " | " + row.camera + " | " + row.blocked + " |\n";
-    }
-    out += "\n### 冻结值锚定：这 9 份是**历史负例**，不是模板（票 26）\n\n";
-    out += "上表里那些 model_motion 带相机段的（7 份老样机 + `ik-toggle-on.vmd` / `ik-toggle-off.vmd`）是**已知违规**，\n";
-    out += "它们的字节**不许变**，判据是**按值锚定**、不是「等于生成器的输出」：\n\n";
-    out += "* 它们的字节是**当时真正喂给 MMD 的字节** —— sha256 同时被 manifest 的 `pollution.frozen_sha256`\n";
-    out += "  与已入库的真值 provenance（`assets/oracle/**/provenance.json`）钉着。重造会断掉「真值 ↔ 它当时\n";
-    out += "  消费的输入」这条链；而且「相机段的**内容**是否也参与决定 MMD 的读取行为」至今**没有定论**\n";
-    out += "  （plan §21.5：`ikoff-goodcam` 实验已取消），所以连「重造不影响采集结果」这句话都不能说。\n";
-    out += "* ⇒ 票 24 修好相机键 24 字节插值块的组内字节序之后，「提交的样机 == 当前生成器的输出」这条**前提\n";
-    out += "  本身不再成立**：这 9 份与生成器输出不再逐字节相同（每份差 32 字节、**全部**落在相机 24 字节块内，\n";
-    out += "  PMX 与其余段一字未动）。判据因此改成「**提交的字节 == 登记表里的冻结值**」——漂移照样被抓，\n";
-    out += "  只是锚从「生成器输出」换成了「冻结常量」。\n";
-    out += "* ⚠️ 这 9 份**不是模板**：它们相机块里是**旧字节序**（`(x1, y1, x2, y2)`，票 24 之前的写法）。照抄它们\n";
-    out += "  的形状写新样机会写出 MMD 不认的相机段；写侧现在的正确顺序见\n";
-    out += "  `tests/test_24_camera_interp_byte_order.py`。\n";
-    out += "* **每份的原因写在它自己的登记条目里**（manifest 的 `pollution.note`）：本节只做索引，\n";
-    out += "  理由不在这一层再抄一份。\n";
-    out += "* 登记表（manifest 的 `pollution.frozen_sha256`）是**唯一活副本**：用例从它读，测试里不许再写\n";
-    out += "  一份哈希清单。\n\n";
-    out += "顺带钉住的一条（同样决定「真值是否还适用」）：`ik-toggle-on-nocam.vmd` / `ik-toggle-off-nocam.vmd`\n";
-    out += "**不在**冻结名单里（生成器能逐字节重现它们），但它们的字节**就是那两次采集真正消费的输入** ——\n";
-    out += "与采集当时记下的 `motion.sha256` **逐字节相同**（= manifest 里这两条各自的 `sha256`）。\n";
-    out += "真值「腿动 / 腿不动」对仓库样机适用，靠的就是这条字节同一性；生成器一旦改了 IK 段的形状，\n";
-    out += "这条同一性就会断（那时真值不再适用）⇒ 判它的是 `tests/test_28_clean_ik_truth_ingest.py` 的\n";
-    out += "`CleanIkTruthPinTest`：读已入库的 `assets/oracle/<run>/provenance.json` 里采集当时记下的\n";
-    out += "`motion.sha256`，与仓库里那份样机逐字节比 —— 正控绿，翻一位必红（反证就在同一个类里）。\n\n";
-    out += "另外记一笔：`camera-only.vmd` **不是**历史负例 —— 它是票 25 在票 24 修好写侧**之前**生成的（生成\n";
-    out += "时机早于写侧修复），从未被 MMD 消费过（`assets/oracle/**` 与 `.dsh/ground/**` 都搜不到它），也没有\n";
-    out += "任何真值钉它的 sha256 ⇒ 本轮**重新生成**成写侧现在的正确字节（它就是「合法用法」的样本）。\n\n";
-    out += "**已知违规清单**（`pollution` 非空、登记在案、按冻结值锚定）—— 值 = 冻结的 sha256\n";
-    for (const ManifestEntry& e : entries) {
-        if (e.kind != "vmd" || e.pollution.empty()) continue;
-        const FrozenAnchor* anchor = find_frozen_anchor(e.logical_path);
-        out += "   * `" + e.logical_path + "` — 冻结 sha256 `" +
-               (anchor != nullptr ? std::string(anchor->sha256) : std::string("（登记表里缺锚）")) + "`\n";
-    }
-    out += "\n";
-    return out;
-}
-
-std::string readme_md(const std::vector<ManifestEntry>& entries, const std::vector<MalformedEntry>& malformed,
-                      const std::vector<AffectedRow>& affected) {
+std::string readme_md(const std::vector<ManifestEntry>& entries, const std::vector<MalformedEntry>& malformed) {
     std::string out;
     out += "# 测试样机（自动生成，勿手改）\n\n";
     out += "由 mmdm generate_fixtures --output-dir assets/fixtures 生成：幂等、确定性\n";
@@ -550,7 +455,7 @@ std::string readme_md(const std::vector<ManifestEntry>& entries, const std::vect
     out += "通道声明与冻结值）；描述性的说明不进产物、也不进这张表。\n\n";
     out += "样机都是自造的极小模型（顶点几十、骨骼 ≤ 12、刚体 ≤ 6），不含任何第三方 EULA 资产，\n";
     out += "因此可以进仓库（ADR-0005 的「模型资产不进仓库」说的是作者 EULA 的第三方资产）。\n\n";
-    out += discipline_md(entries, affected);
+    out += "通道纪律、含相机段的 VMD 清单与冻结值锚定的理由见 `disciplines.md`（人工维护，不是生成的）。\n\n";
     out += "## 全部样机\n\n";
     out += "| 文件 | 类型 | 服务票 | 计数 | 关键帧（bone/morph/camera/ik） |\n";
     out += "|---|---|---|---|---|\n";
@@ -590,7 +495,6 @@ Operator make_generate_fixtures_operator() {
         result.log.push_back(log_line(LogLevel::Info, "output dir: " + output_dir));
 
         std::vector<ManifestEntry> entries;
-        std::vector<AffectedRow> affected;
 
         auto record_vmd = [&](const Fixture& fixture) {
             const std::string name = fixture.id + ".vmd";
@@ -637,17 +541,6 @@ Operator make_generate_fixtures_operator() {
                                             vmd_counts_json(fixture.vmd),
                                             vmd_key_frames_json(fixture.vmd), fixture.vmd_kind, tracks,
                                             fixture.measures, fixture.known_pollution, fresh_sha256});
-            bool has_camera = false;
-            for (VmdSegment segment : tracks)
-                if (segment == VmdSegment::kCamera) has_camera = true;
-            if (has_camera) {
-                std::vector<std::uint32_t> frames;
-                for (const io::VmdCameraKey& key : fixture.vmd.camera_keys) frames.push_back(key.frame);
-                affected.push_back(AffectedRow{std::string(kLogicalPrefix) + name,
-                                               vmd_kind_name(fixture.vmd_kind),
-                                               std::to_string(frames.size()) + " 帧 " + frame_list(frames),
-                                               blocked_by_camera_text(fixture.vmd)});
-            }
             verify_vmd_file(path, "fixtures/" + name, fixture.vmd, &result);
         };
 
@@ -748,7 +641,7 @@ Operator make_generate_fixtures_operator() {
             }
         }
         const std::string manifest = manifest_json(entries, malformed_entries);
-        const std::string readme = readme_md(entries, malformed_entries, affected);
+        const std::string readme = readme_md(entries, malformed_entries);
         std::string err;
         const std::vector<std::uint8_t> manifest_bytes(manifest.begin(), manifest.end());
         const std::vector<std::uint8_t> readme_bytes(readme.begin(), readme.end());

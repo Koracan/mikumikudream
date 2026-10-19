@@ -42,6 +42,10 @@ NEW_VMD_ONLY = [
     "two-key-attribution",
     "shrinkable-tail",
 ]
+#: 目录里**人工维护**的文本：生成器不产出它，所以"提交的树 == 刚生成的树"这条比较要跳过它
+#: （它的内容由 tests/test_fixture_channel_discipline.py 与 manifest 逐条核对，不是没人管）。
+HAND_MAINTAINED = ("disciplines.md",)
+
 MALFORMED = [
     "truncated-bone.pmx",
     "bad-bone-ref.pmx",
@@ -310,8 +314,12 @@ class FixtureGenerationTest(unittest.TestCase):
         self.assertTrue(os.path.isdir(COMMITTED), "there is no assets/fixtures in the repository")
         tree_committed = [f for f in self._tree(COMMITTED) if not f.startswith(".")]
         tree_fresh = self._tree(self.out_a)
-        self.assertEqual(sorted(tree_committed), sorted(tree_fresh),
+        committed_generated = [f for f in tree_committed if f not in HAND_MAINTAINED]
+        self.assertEqual(sorted(committed_generated), sorted(tree_fresh),
                          "assets/fixtures and the file set just generated differ (it has to be regenerated and committed)")
+        for name in HAND_MAINTAINED:
+            self.assertIn(name, tree_committed, "the hand-maintained %s is missing from assets/fixtures" % name)
+            self.assertNotIn(name, tree_fresh, "%s must stay hand-maintained: the generator started producing it" % name)
         frozen = frozen_fixture_registry(COMMITTED)
         registered = polluted_entries(COMMITTED)
         self.assertEqual(sorted(frozen), sorted(registered),

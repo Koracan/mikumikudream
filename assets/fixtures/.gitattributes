@@ -2,7 +2,9 @@
 # 那样票 03 按 manifest.json 的 sha256 对账就会全错。
 *.pmx binary
 *.vmd binary
-# 这两份文本**被记账**（manifest.json 的 sha 进 README 与测试；README 给读者的复算配方指向它）：
+# 这些文本**被记账**或被用例逐行读（manifest.json 的 sha 进 README 与测试；README 给读者的复算配方
+# 指向它；disciplines.md 的表格由 tests/test_fixture_channel_discipline.py 与 manifest 逐条对账）：
 # `text eol=lf` 让 blob 与检出都恒为 LF；原来的 `-text` 只保 blob，不管检出（见 ADR-0016）。
 manifest.json text eol=lf
 README.md text eol=lf
+disciplines.md text eol=lf

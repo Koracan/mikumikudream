@@ -3,6 +3,7 @@ import copy
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -390,22 +391,79 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
                              name + " bytes changed -- it is a finalized historical negative case (not a template), it is only registered, never remade")
 
 
-    def test_readme_documents_the_discipline_and_the_known_violations(self):
+    def _camera_rows(self, document):
+        """disciplines.md 里那张表 -> {文件名: (类, 相机段单元格, 被挡住段单元格)}。"""
+        rows = {}
+        for line in document.splitlines():
+            if not line.startswith("| assets/fixtures/"):
+                continue
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            self.assertEqual(4, len(cells), "a table row of disciplines.md is not four cells: " + line)
+            rows[os.path.basename(cells[0])] = (cells[1], cells[2], cells[3])
+        return rows
+
+    def _documented_violations(self, document):
+        """已知违规清单 -> {文件名: 冻结 sha256}（手抄的那一份，用来与 manifest 对账）。"""
+        pattern = re.compile(TICK + "(assets/fixtures/[^" + TICK + "]+)" + TICK
+                             + r"\s*—\s*冻结 sha256\s*" + TICK + "([0-9a-f]{64})" + TICK)
+        found = {}
+        for match in pattern.finditer(document):
+            found[os.path.basename(match.group(1))] = match.group(2)
+        return found
+
+    def test_readme_points_at_the_hand_maintained_disciplines_document(self):
+        """README 是**生成的**，纪律与理由不进它：它只留一行指路，正文在 disciplines.md。"""
         readme = read_file_text(os.path.join(COMMITTED, "README.md"))
+        self.assertIn("disciplines.md", readme, "the README has to say where the discipline lives")
+        for gone in ("分成两个文件", "混装多个待测通道", "模型动作里根本不该有相机帧"):
+            self.assertNotIn(gone, readme,
+                             "this sentence is back inside the generated README (it belongs to disciplines.md): " + gone)
+
+    def test_disciplines_document_holds_the_discipline_and_matches_the_bytes(self):
+        """disciplines.md 的人工维护面：纪律的句子必须还在，表与清单必须与该份样机的字节一致。
+
+        双向：manifest 里带相机段的每一行都要在表里（少一行红），表里多出一行也红
+        （那一行要么写的是一个不再带相机段的样机，要么是一个不存在的名字）。"""
+        document = read_file_text(os.path.join(COMMITTED, "disciplines.md"))
         for fragment in ("模型动作与相机动作", "分成两个文件",
                          "混装多个待测通道，会让「没被读到」伪装成「语义不同」",
                          "测某段时必须让它前面没有别的非必需段",
                          "相机动作与模型动作本来就是两个文件，模型动作里根本不该有相机帧",
                          "camera-only.vmd", "登记而不重造"):
-            self.assertIn(fragment, readme, "the README is missing this sentence: " + fragment)
-        for name in sorted(KNOWN_VIOLATIONS):
-            self.assertIn("| assets/fixtures/" + name + " |", readme, "the README list has no " + name)
-            self.assertIn(TICK + "assets/fixtures/" + name + TICK, readme,
-                          "the README known-violations list has no " + name)
-        self.assertIn("| assets/fixtures/camera-only.vmd | camera_motion |", readme,
-                      "the camera-only row has to say which class it is (that is what tells a legal camera motion "
-                      "apart from a model motion that drags camera frames along)")
+            self.assertIn(fragment, document, "disciplines.md is missing this sentence: " + fragment)
 
+        entries = {name: entry for name, entry in vmd_entries(self.committed_manifest).items()}
+        with_camera = {name: entry for name, entry in entries.items() if "camera" in entry["tracks"]}
+        rows = self._camera_rows(document)
+        self.assertEqual(sorted(with_camera), sorted(rows),
+                         "the camera-carrying list in disciplines.md disagrees with the manifest: a sample is "
+                         "missing from the table or the table names one that carries no camera segment")
+        for name, entry in sorted(with_camera.items()):
+            declared_class, camera_cell, blocked_cell = rows[name]
+            self.assertEqual(entry["vmd_kind"], declared_class, name + ": the class cell disagrees with the manifest")
+            frames = entry["key_frames"]["camera"]
+            self.assertIn("%d 帧 [" % len(frames), camera_cell,
+                          "%s: the camera cell does not count the camera keys the bytes carry (%s)" % (name, camera_cell))
+            self.assertEqual("[" + ", ".join(str(frame) for frame in frames) + "]" in camera_cell, True,
+                             "%s: the camera cell does not list the frames the bytes carry (%s)" % (name, camera_cell))
+            tracks = entry["tracks"]
+            after = tracks[tracks.index("camera") + 1:]
+            if after:
+                for segment in after:
+                    self.assertIn(segment, blocked_cell,
+                                  "%s: the table does not say the camera segment blocks the %s segment" % (name, segment))
+            else:
+                self.assertIn("相机段之后没有别的段", blocked_cell,
+                              "%s: nothing follows the camera segment, the table has to say so" % name)
+
+        documented = self._documented_violations(document)
+        frozen = frozen_registry(self.committed_manifest)
+        self.assertEqual(sorted(frozen), sorted(documented),
+                         "the known-violations list in disciplines.md disagrees with the manifest: a registered "
+                         "historical negative case is missing (or the list names one that is not registered)")
+        for name, expected in sorted(frozen.items()):
+            self.assertEqual(expected, documented[name],
+                             name + ": disciplines.md quotes a frozen sha256 that is not the registered one")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
