@@ -40,6 +40,8 @@ TAG_SESSIONCELL = "SESSIONCELL"
 TAG_SESSIONDECL = "SESSIONDECL"
 TAG_CJK_SCAN = "CJK_SCAN"
 TAG_CJK_LITERAL = "CJK_LITERAL"
+TAG_ENTRY = "ENTRY"
+TAG_ENTRY_PARAM = "ENTRY_PARAM"
 
 WAY_TOKENS = ("execute", "invoke")
 VISIBILITY_TOKENS = ("visible", "internal")
@@ -49,7 +51,8 @@ KIND_TOKENS = ("Action", "NamedReading", "Count")
 CONTEXT_TOKENS = ("None", "Session")
 COUNT_CELLS = ("version", "lines", "declarations", "context", "params", "impl", "line", "files",
                "literals")
-FLAG_CELLS = ("writes_edit_data", "answer_carries_data", "required", "ok", "creates")
+FLAG_CELLS = ("writes_edit_data", "answer_carries_data", "required", "ok", "creates",
+              "takes_value", "repeatable")
 WAYS_CELLS = ("ways",)
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 #  context 这一格在 OPERATOR 行上是数、在 SESSIONDECL 行上是闭集里的一个词：按行分开读
@@ -71,6 +74,8 @@ ROW_CELLS = {
     TAG_SESSIONDECL: ("name", "kind", "context", "creates", "face", "params", "impl"),
     TAG_CJK_SCAN: ("files", "literals"),
     TAG_CJK_LITERAL: ("path", "line", "body"),
+    TAG_ENTRY: ("name", "visibility", "params"),
+    TAG_ENTRY_PARAM: ("name", "entry", "required", "takes_value", "repeatable"),
 }
 
 
@@ -242,6 +247,15 @@ class Reading(object):
     def cjk_literals(self):
         return self.rows(TAG_CJK_LITERAL)
 
+    def entries(self):
+        return self.rows(TAG_ENTRY)
+
+    def entry_params(self, entry=None):
+        rows = self.rows(TAG_ENTRY_PARAM)
+        if entry is None:
+            return rows
+        return [row for row in rows if row["entry"] == entry]
+
     def params(self, operator=None):
         rows = self.rows(TAG_PARAM)
         if operator is None:
@@ -249,12 +263,17 @@ class Reading(object):
         return [row for row in rows if row["operator"] == operator]
 
 
-def read(exe, cwd=None, args=()):
-    """跑一次器械，把它的 stdout 解析成 Reading（器械没建出来就是红：没有读数可判）。"""
+def read(exe, cwd=None, args=(), env=None, hint=""):
+    """跑一次器械，把它的 stdout 解析成 Reading（器械没建出来就是红：没有读数可判）。
+
+    args 是给那几个要参数才有读数的器械的；env 是给链接了 Qt 的器械用的（它们要 <Qt>/bin 在 PATH 上）；
+    hint 是"怎么把它建出来"那一句。
+    """
     if not os.path.isfile(exe):
-        raise AssertionError("%s was not built: there is no instrument to read" % exe)
+        raise AssertionError("%s was not built: there is no instrument to read%s"
+                             % (exe, (" (" + hint + ")") if hint else ""))
     proc = subprocess.run([exe] + list(args), capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=cwd)
+                          errors="replace", cwd=cwd, env=env)
     reading = parse(proc.stdout)
     reading.returncode = proc.returncode
     reading.stderr = proc.stderr or ""

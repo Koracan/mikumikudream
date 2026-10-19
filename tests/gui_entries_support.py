@@ -1,29 +1,36 @@
 #!/usr/bin/env python3
 import os
 import re
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
 
-DECLARATION = os.path.join(ROOT, "src", "gui", "entries.cpp")
+import instrument_self_report  # noqa: E402
+from test_13_gui_shell import gui_environment  # noqa: E402
+
+BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
+REPORT_EXE = os.path.join(BUILD, "window_entries_report.exe")
+REPORT_HINT = ("build first (or set MMDM_BUILD): the target is window_entries_report, the instrument that"
+               " prints the entry table of that front end as machine-readable lines")
+
+#   这一份仍然读源码文本：它只剩一个读者 —— test_89 那一族（参数组的声明文本），它的退役坐在票 07 把
+#   test_89 迁走这件事上。本项目其余模块读的是器械自报的入口表（declared_entries）或产品自己的 --help。
 GROUP_DECLARATION = os.path.join(ROOT, "src", "gui", "param_groups.cpp")
+PARAM_DECL_ROW = re.compile(
+    r'^\s*\{"(?P<name>[a-z][a-z0-9_-]*)",\s*(?P<required>true|false),\s*(?P<takes_value>true|false),')
+GROUP_CALL = re.compile(
+    r"\b(?P<group>session_source_params|session_range_params|session_load_params|scrub_params|viewport_params)\(")
 
 LIST_HEADING = "entries:"
 PARAMS_HEADING = "params:"
 LIST_NAME_ROW = re.compile(r"^ {2}(?P<name>[a-z][a-z0-9_]*)$")
 LIST_SUMMARY_ROW = re.compile(r"^ {8}(?P<summary>\S.*)$")
 PARAM_ROW = re.compile(r"^ {2}(?P<name>--[a-z][a-z0-9-]*) ")
-ENTRY_LINE = re.compile(r"^[ \t]+(?P<name>--[a-z][a-z0-9-]*)\b")
 
-ENTRY_ROW = re.compile(
-    r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)",\s*EntryVisibility::(?P<visibility>Visible|Internal),')
-PARAM_DECL_ROW = re.compile(
-    r'^\s*\{"(?P<name>[a-z][a-z0-9_-]*)",\s*(?P<required>true|false),\s*(?P<takes_value>true|false),')
-MEMBER_CALL = re.compile(r'member_param\("(?P<tier>[a-z_]+)",\s*"(?P<member>[a-z0-9-]+)"\)')
-# 组名词表要与 src/gui/param_groups.cpp 的声明一一对上：漏一个组，那份声明读数就少掉拼进来的参数
-GROUP_CALL = re.compile(
-    r"\b(?P<group>session_source_params|session_range_params|session_load_params|scrub_params|viewport_params)\(")
-LEGACY_ROW = re.compile(r'\{"(?P<flag>--[a-z][a-z0-9-]*)",\s*"(?P<parameter>[a-z0-9-]*)",')
+_DECLARED = {}
 
 
 def fold(text):
@@ -55,47 +62,47 @@ def read_group(name, path=GROUP_DECLARATION):
     return [param for param, _takes_value in read_group_rows(name, path)]
 
 
-def declaration_rows(path=DECLARATION, groups=GROUP_DECLARATION):
-    with open(path, encoding="utf-8") as handle:
-        body = handle.read()
-    rows = []
-    tiers = {}
-    for line in body.split("\n"):
-        entry = ENTRY_ROW.match(line)
-        if entry is not None:
-            rows.append([entry.group("name"), entry.group("visibility"), []])
-            continue
-        if not rows:
-            continue
-        for group in GROUP_CALL.finditer(line):
-            rows[-1][2].extend(read_group_rows(group.group("group"), groups))
-        for one in MEMBER_CALL.finditer(line):
-            tier, member = one.group("tier"), one.group("member")
-            if tier not in tiers:
-                tiers[tier] = dict(read_group_rows(tier, groups))
-            if member not in tiers[tier]:
-                raise AssertionError("the parameter %r is not declared in the group %r of %s"
-                                     % (member, tier, groups))
-            rows[-1][2].append((member, tiers[tier][member]))
-        param = PARAM_DECL_ROW.match(line)
-        if param is not None:
-            rows[-1][2].append((param.group("name"), param.group("takes_value") == "true"))
-    return [(name, visibility, params) for name, visibility, params in rows]
+def report_reading():
+    """器械自报的入口表：ENTRY / ENTRY_PARAM 那些行，读者是 instrument_self_report（唯一解析器）。"""
+    if "reading" not in _DECLARED:
+        environment = gui_environment()
+        env = dict(os.environ)
+        env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+        _DECLARED["reading"] = instrument_self_report.read(REPORT_EXE, cwd=ROOT, env=env, hint=REPORT_HINT)
+    return _DECLARED["reading"]
 
 
-def read_declaration(path=DECLARATION, groups=GROUP_DECLARATION):
-    return [(name, visibility, [param for param, _takes_value in params])
-            for name, visibility, params in declaration_rows(path, groups)]
+def declared_entries():
+    """产品声明的那张入口表：[(入口, Visible|Internal, [参数])]，参数按声明顺序。"""
+    if "entries" not in _DECLARED:
+        reading = report_reading()
+        rows = []
+        for entry in reading.entries():
+            params = [row["name"] for row in reading.entry_params(entry["name"])]
+            if len(params) != entry["params"]:
+                raise AssertionError("the instrument reports %d parameter(s) for the entry %r and prints %d"
+                                     " ENTRY_PARAM row(s) for it: this reading came up short"
+                                     % (entry["params"], entry["name"], len(params)))
+            rows.append((entry["name"], entry["visibility"].title(), params))
+        _DECLARED["entries"] = rows
+    return _DECLARED["entries"]
 
 
-def declared_flags(path=DECLARATION, groups=GROUP_DECLARATION):
-    return {param for _name, _visibility, params in declaration_rows(path, groups)
-            for param, takes_value in params if not takes_value}
+def read_declaration():
+    return declared_entries()
 
 
-def declared_legacy_flags(path=DECLARATION):
-    with open(path, encoding="utf-8") as handle:
-        return [match.group("flag") for match in LEGACY_ROW.finditer(handle.read())]
+def declared_flags(reading=None):
+    """声明里不吃值的那些名字：器械自报的 takes_value 那一格（reading 给反证换一份读数用）。"""
+    reading = report_reading() if reading is None else reading
+    return {row["name"] for row in reading.entry_params() if row["takes_value"] == 0}
+
+
+def declared_params_of(entry):
+    for name, _visibility, params in declared_entries():
+        if name == entry:
+            return params
+    return []
 
 
 def block_after(text, heading):

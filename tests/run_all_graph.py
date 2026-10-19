@@ -10,56 +10,98 @@ BUILD_DESCRIPTION_NAMES = ("cmakelists.txt",)
 BUILD_DESCRIPTION_SUFFIXES = (".cmake",)
 NINJA_STAMP = "build.ninja"
 
-#  cjk_literals_test.exe（票 04 的器械）出现在每一个目录下：它的输入是 src/ 下每一个 .cpp 与 .h
-#  —— 那张表是构建扫整棵树得来的，所以任何一处源码改动都让它的读数变旧。
+#  cjk_literals_test.exe（票 04 的器械）与 window_entries_report.exe（票 08 的器械）出现在每一个目录下：
+#  前者扫整棵 src/ 的 .cpp 与 .h，后者编译 src/gui 的两份声明并链产品模块库 —— 任何一处源码改动都让
+#  它们的读数变旧。只有 registration 那一行没有后者：它不链组合根。
 SOURCE_DIR_OWNERS = {
-    "bake": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
-             "operator_answer_carries_data_test.exe", "operators_install_test.exe", "cjk_literals_test.exe"),
-    "cli": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
-            "operator_answer_carries_data_test.exe", "operators_install_test.exe", "cjk_literals_test.exe"),
-    "control": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
-                "operator_answer_carries_data_test.exe", "operators_install_test.exe", "cjk_literals_test.exe"),
-    "core": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
-             "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
-             "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
-             "operators_install_test.exe", "cjk_literals_test.exe"),
-    "eval": ("mmdm.exe", "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe",
-             "mmdm_gui.exe", "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
-             "operators_install_test.exe", "cjk_literals_test.exe"),
-    "export": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
-               "operator_answer_carries_data_test.exe", "operators_install_test.exe", "cjk_literals_test.exe"),
-    "fixtures": ("mmdm.exe", "mmdm_io_selftest.exe", "mmdm_gui.exe",
-                 "motion_edit_invoke_identity_test.exe", "operator_answer_carries_data_test.exe",
-                 "operators_install_test.exe", "cjk_literals_test.exe"),
-    "gui": ("mmdm_gui.exe", "cjk_literals_test.exe"),
-    "io": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
-           "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
-           "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
-           "operators_install_test.exe", "cjk_literals_test.exe"),
-    "operators": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
-                  "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
-                  "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
-                  "operators_install_test.exe", "cjk_literals_test.exe"),
-    "physics": ("mmdm.exe", "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe",
-                "mmdm_gui.exe", "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
-                "operators_install_test.exe", "cjk_literals_test.exe"),
-    "registration": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
-                     "operator_answer_carries_data_test.exe", "operators_install_test.exe", "cjk_literals_test.exe"),
-    "report": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe",
-               "motion_edit_invoke_identity_test.exe", "operators_install_test.exe",
-               "session_state_shape_test.exe", "cjk_literals_test.exe"),
-    "runtime": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
-                "operator_answer_carries_data_test.exe", "operators_install_test.exe", "cjk_literals_test.exe"),
-    "session": ("mmdm.exe", "mmdm_gui.exe", "operator_answer_carries_data_test.exe",
-                "motion_edit_invoke_identity_test.exe", "operators_install_test.exe",
-                "session_state_shape_test.exe", "cjk_literals_test.exe"),
-    "cpu_render": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
-                   "operator_answer_carries_data_test.exe", "operators_install_test.exe",
-                   "session_state_shape_test.exe", "cjk_literals_test.exe"),
-    #   src/render 是 render_frame 那一条与渲染器表的读者：产品模块，与两个程序同进同出；
-    #   三个器械经组合根读它，session_state_shape_test 只链会话库所以不读它。
-    "render": ("mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
-               "operator_answer_carries_data_test.exe", "operators_install_test.exe", "cjk_literals_test.exe"),
+    "bake": (
+        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "motion_edit_invoke_identity_test.exe", "operator_answer_carries_data_test.exe",
+        "operators_install_test.exe", "cjk_literals_test.exe",
+    ),
+    "cli": (
+        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "motion_edit_invoke_identity_test.exe", "operator_answer_carries_data_test.exe",
+        "operators_install_test.exe", "cjk_literals_test.exe",
+    ),
+    "control": (
+        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "motion_edit_invoke_identity_test.exe", "operator_answer_carries_data_test.exe",
+        "operators_install_test.exe", "cjk_literals_test.exe",
+    ),
+    "core": (
+        "window_entries_report.exe", "mmdm.exe", "mmdm_io_selftest.exe",
+        "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
+        "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
+        "operators_install_test.exe", "cjk_literals_test.exe",
+    ),
+    "eval": (
+        "window_entries_report.exe", "mmdm.exe", "motion_sampler_key_order_test.exe",
+        "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
+        "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
+        "operators_install_test.exe", "cjk_literals_test.exe",
+    ),
+    "export": (
+        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "motion_edit_invoke_identity_test.exe", "operator_answer_carries_data_test.exe",
+        "operators_install_test.exe", "cjk_literals_test.exe",
+    ),
+    "fixtures": (
+        "window_entries_report.exe", "mmdm.exe", "mmdm_io_selftest.exe", "mmdm_gui.exe",
+        "motion_edit_invoke_identity_test.exe", "operator_answer_carries_data_test.exe",
+        "operators_install_test.exe", "cjk_literals_test.exe",
+    ),
+    "gui": (
+        "window_entries_report.exe", "mmdm_gui.exe", "cjk_literals_test.exe",
+    ),
+    "io": (
+        "window_entries_report.exe", "mmdm.exe", "mmdm_io_selftest.exe",
+        "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
+        "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
+        "operators_install_test.exe", "cjk_literals_test.exe",
+    ),
+    "operators": (
+        "window_entries_report.exe", "mmdm.exe", "mmdm_io_selftest.exe",
+        "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
+        "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
+        "operators_install_test.exe", "cjk_literals_test.exe",
+    ),
+    "physics": (
+        "window_entries_report.exe", "mmdm.exe", "motion_sampler_key_order_test.exe",
+        "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
+        "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
+        "operators_install_test.exe", "cjk_literals_test.exe",
+    ),
+    "registration": (
+        "mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
+        "operator_answer_carries_data_test.exe", "operators_install_test.exe",
+        "cjk_literals_test.exe",
+    ),
+    "report": (
+        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "operator_answer_carries_data_test.exe", "motion_edit_invoke_identity_test.exe",
+        "operators_install_test.exe", "session_state_shape_test.exe", "cjk_literals_test.exe",
+    ),
+    "runtime": (
+        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "motion_edit_invoke_identity_test.exe", "operator_answer_carries_data_test.exe",
+        "operators_install_test.exe", "cjk_literals_test.exe",
+    ),
+    "session": (
+        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "operator_answer_carries_data_test.exe", "motion_edit_invoke_identity_test.exe",
+        "operators_install_test.exe", "session_state_shape_test.exe", "cjk_literals_test.exe",
+    ),
+    "cpu_render": (
+        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "motion_edit_invoke_identity_test.exe", "operator_answer_carries_data_test.exe",
+        "operators_install_test.exe", "session_state_shape_test.exe", "cjk_literals_test.exe",
+    ),
+    "render": (
+        "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
+        "motion_edit_invoke_identity_test.exe", "operator_answer_carries_data_test.exe",
+        "operators_install_test.exe", "cjk_literals_test.exe",
+    ),
 }
 
 NINJA_ENV = "MMDM_NINJA"

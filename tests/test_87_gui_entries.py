@@ -16,13 +16,13 @@ from test_28_gui_screenshot import png_ihdr  # noqa: E402
 from test_59_window_wiring import run_raw as run_gui  # noqa: E402
 from run_all import block  # noqa: E402
 
+import instrument_self_report  # noqa: E402
 import tmp_root
 
 # 这几个名字本模块不直接用，是 test_88 / test_89 从这一层拿的，所以在这里再导出一次。
 from gui_entries_support import (  # noqa: E402
-    DECLARATION, ENTRY_LINE, GROUP_CALL, GROUP_DECLARATION, PARAM_DECL_ROW, PARAM_ROW, PARAMS_HEADING,
-    block_after, declared_flags, declared_legacy_flags, fold, listed_entries, read_declaration,
-    read_group, rendered_params)
+    GROUP_CALL, GROUP_DECLARATION, PARAM_DECL_ROW, PARAM_ROW, PARAMS_HEADING, block_after, declared_flags,
+    fold, listed_entries, read_declaration, read_group, rendered_params, report_reading)
 from api_json_support import ENTRIES_CLOSING_NOTE  # noqa: E402
 from api_json_support import ENTRIES_HEADING  # noqa: E402
 from api_json_support import FedReading  # noqa: E402
@@ -34,6 +34,8 @@ from api_json_support import require_well_formed, short_reading_report  # noqa: 
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = tmp_root.tmp_dir("t87-gui-entries")
+#: 帮助页里那一行"这里开始一个长名字"的形状（只读产品打印的文本）
+ENTRY_LINE = re.compile(r"^[ \t]+(?P<name>--[a-z][a-z0-9-]*)\b")
 QT_LINE = re.compile(r"^Qt: build (?P<build>\S+) / runtime (?P<runtime>\S+)$")
 WINDOW_FACT = re.compile(r"window=(?P<w>\d+)x(?P<h>\d+)")
 KEY_WIDGET_FACT = re.compile(r"key widgets=(?P<found>\d+)/(?P<total>\d+)")
@@ -360,8 +362,7 @@ def undeclared_probe(entry, params, name, product=None):
 
 
 def borrowed_probe(declared, entry, index):
-    every = sorted({param for _name, _visibility, params in declared for param in params}
-                   | {flag.lstrip("-") for flag in declared_legacy_flags()})
+    every = sorted({param for _name, _visibility, params in declared for param in params})
     own = set()
     for name, _visibility, params in declared:
         if name == entry:
@@ -388,22 +389,20 @@ def declared_params(name, declared=None):
     return []
 
 
-def flipped_declaration_copy(name):
-    os.makedirs(TMP, exist_ok=True)
-    pattern = re.compile(r'\{"%s",\s*(?:true|false),\s*(?P<takes_value>true|false),' % re.escape(name))
-    for source, keyword in ((DECLARATION, "path"), (GROUP_DECLARATION, "groups")):
-        with open(source, encoding="utf-8") as handle:
-            body = handle.read()
-        row = pattern.search(body)
-        if row is None:
-            continue
-        flipped = "false" if row.group("takes_value") == "true" else "true"
-        copy_path = tmp_path("flipped-%s-%s" % (name, os.path.basename(source)))
-        with open(copy_path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(body[:row.start("takes_value")] + flipped + body[row.end("takes_value"):])
-        return {keyword: copy_path}
-    raise AssertionError("the parameter %r has no row of its own in %s / %s: this arm lost its material"
-                         % (name, DECLARATION, GROUP_DECLARATION))
+def flipped_declaration_reading(name):
+    """把器械自报的那一行 takes_value 翻过来的一份读数：判据读的就是那一格，不是它自己的样本。"""
+    lines = []
+    flipped = 0
+    for line in report_reading().text.splitlines():
+        row = instrument_self_report.row_of(line) if line.strip() else None
+        if row is not None and row["tag"] == instrument_self_report.TAG_ENTRY_PARAM and row["name"] == name:
+            was = "0" if row["takes_value"] == 1 else "1"
+            line = re.sub(r"takes_value=[01]", "takes_value=" + was, line)
+            flipped += 1
+        lines.append(line)
+    if not flipped:
+        raise AssertionError("the instrument prints no parameter row for %r: this arm lost its material" % name)
+    return instrument_self_report.parse("\n".join(lines) + "\n")
 
 
 def derived_graph(path):
@@ -575,7 +574,7 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
         self.assertTrue(flags, "the declaration names no parameter that takes no value: this arm has no material")
         for name in sorted(flags):
             with self.subTest(parameter=name):
-                flipped = declared_flags(**flipped_declaration_copy(name))
+                flipped = declared_flags(flipped_declaration_reading(name))
                 self.assertNotIn(name, flipped,
                                  "after flipping its takes_value cell the reader still calls %r a flag =>"
                                  " this reading is not the declaration's own" % name)

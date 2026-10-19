@@ -27,8 +27,6 @@ import tmp_root
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "chain-hang.pmx")
 TMP = tmp_root.tmp_dir("t88-viewport-entries")
-DECLARATION = os.path.join(ROOT, "src", "gui", "entries.cpp")
-RHI_SOURCE = os.path.join(ROOT, "src", "session", "viewport_backends.cpp")
 
 DUMP = "viewport_dump"
 RENDER = "viewport_render"
@@ -45,7 +43,8 @@ ONLY_IN_ONE = {
 }
 
 BACKEND_LIST = re.compile(r"one of: (?P<names>[a-z0-9]+(?: / [a-z0-9]+)*)")
-RHI_NAMES = re.compile(r'static const std::vector<std::string> names = \{(?P<body>[^}]*)\};')
+#: 一个拼错的 backend 被拒时，产品把自己接受的那一列念出来：这是那条声明的第二份产品渲染
+ACCEPTED_LIST = re.compile(r"it accepts (?P<names>[a-z0-9]+(?: / [a-z0-9]+)*), and a misspelled name")
 REFUSAL = re.compile(r"^\[FAIL\] (?:entry '(?P<entry>[a-z_]+)'|operator '(?P<operator>[a-z_]+)':?|(?P<bare>[a-z_]+)) (?P<rest>.*); nothing was done$")
 
 
@@ -59,7 +58,8 @@ def declared_of(name):
     for entry, _visibility, params in read_declaration():
         if entry == name:
             return params
-    raise AssertionError("entry %r is not in the declaration table" % name)
+    raise AssertionError("the instrument prints no entry %r (the entry table it reports is the product's own)"
+                         % name)
 
 
 def rendered_table(entry_help):
@@ -86,12 +86,19 @@ def set_problems(wanted, got, what):
     return problems
 
 
+_ACCEPTED = {}
+
+
 def accepted_backend_names():
-    with open(RHI_SOURCE, encoding="utf-8") as handle:
-        body = RHI_NAMES.search(handle.read())
-    if body is None:
-        raise AssertionError("the accepted-set line cannot be read out of src/session/viewport_backends.cpp")
-    return re.findall(r'"([^"]+)"', body.group("body"))
+    """产品自报的那一列：那条拒绝里点名的集合（与帮助页那一列是同一份声明的两次渲染）。"""
+    if "names" not in _ACCEPTED:
+        proc = run_gui(PROBE, "--backend", "d3d99")
+        match = ACCEPTED_LIST.search(proc.stderr or "")
+        if match is None:
+            raise AssertionError("the refusal of a misspelled backend names no accepted column (rc=%d): %s"
+                                 % (proc.returncode, fold((proc.stdout or "") + (proc.stderr or ""))))
+        _ACCEPTED["names"] = [name for name in match.group("names").split(" / ")]
+    return _ACCEPTED["names"]
 
 
 def rendered_backend_names(help_text):
@@ -220,7 +227,7 @@ class TheViewportParamGroupIsOneDeclarationTest(unittest.TestCase):
         self.assertIn("newcomer", " ".join(problems))
 
 
-class TheBackendNameSetIsTheOneInTheCodeTest(unittest.TestCase):
+class TheBackendNameSetIsTheOneTheProductNamesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
@@ -231,12 +238,14 @@ class TheBackendNameSetIsTheOneInTheCodeTest(unittest.TestCase):
     def test_the_help_renders_exactly_the_accepted_set(self):
         self.assertEqual(self.help.returncode, 0, fold(self.help.stdout + self.help.stderr))
         rendered = rendered_backend_names(self.text)
-        problems = set_problems(self.accepted, rendered, "the \"which backends are accepted\" column of the rhi_probe help")
+        problems = set_problems(self.accepted, rendered,
+                                "the column the rhi_probe help renders against the one its refusal names")
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_the_reading_is_not_vacuous(self):
         self.assertGreaterEqual(len(self.accepted), 3,
-                                "only %d backend names were read out of the code, the scan fell behind" % len(self.accepted))
+                                "only %d backend names were read out of the product's own refusal: the reading"
+                                " fell behind (it lists the column it accepts)" % len(self.accepted))
 
     def test_dropping_one_accepted_name_from_the_help_is_red_and_names_it(self):
         rendered = rendered_backend_names(self.text)

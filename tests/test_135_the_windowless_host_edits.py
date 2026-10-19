@@ -18,6 +18,8 @@ import hashing                                    # noqa: E402
 import tmp_root                                   # noqa: E402
 from test_92_control_port import Port             # noqa: E402
 import test_123_session_state_shape as shape      # noqa: E402
+#   这几个名字本模块不直接用，是 test_137 / test_141 从这一层拿的，所以在这里再导出一次：
+#   parse_rows 是声明表那一列的读数（test_137 用它），THE_WINDOWS_OWN_NAMES / read 同理。
 from test_124_session_actions_are_operators import parse_rows   # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -31,14 +33,6 @@ THE_CAPABILITY_WIDTH = 1
 THE_WINDOWS_OWN_NAMES = ("window", "screenshot")
 UNKNOWN_OPERATOR_MARK = "unknown operator"
 MISSING_WINDOW_MARK = "needs a window"
-SHARED_HOST_HEAD = os.path.join(ROOT, "src", "session", "session_rows.h")
-SHARED_HOST_CPP = os.path.join(ROOT, "src", "session", "session_rows.cpp")
-CLI_HOST = os.path.join(ROOT, "src", "cli", "session_host.cpp")
-GUI_EXECUTOR = os.path.join(ROOT, "src", "gui", "session_executor.cpp")
-GUI_SHELL = os.path.join(ROOT, "src", "gui", "shell.cpp")
-SESSION_SOURCE = os.path.join(ROOT, "src", "session", "app_session.cpp")
-HOST_LINE = "the session declaration table"
-
 
 def read(path):
     with open(path, encoding="utf-8", errors="replace", newline="") as handle:
@@ -314,98 +308,12 @@ class TheTwoSentencesTest(unittest.TestCase):
 
 
 
-TABLE_CONTEXTS = ("None", "Session")
-
-
-def window_mentions(rows):
-    found = []
-    for row in rows:
-        if row["name"] in THE_WINDOWS_OWN_NAMES:
-            found.append(row["name"])
-        elif row["context"] not in TABLE_CONTEXTS:
-            found.append("%s (%s)" % (row["name"], row["context"]))
-    return sorted(found)
-
-
-def no_window_in_the_table_problems(rows):
-    problems = []
-    if len(rows) < 20:
-        problems.append("%s: only %d row(s) were read => this reading would spin on nothing"
-                        % (HOST_LINE, len(rows)))
-        return problems
-    found = window_mentions(rows)
-    if found:
-        problems.append("%s: the session declaration table still carries %r; the names and the"
-                        " 'needs a window' context cell belong to the interface layer's own operator"
-                        " list (operators/interface_layer_operators.h) now"
-                        % (HOST_LINE, found))
-    return problems
-
-
-HOST_HANDS_OVER = "use_the_host("
-
-
-def install_problems(text, path):
-    problems = []
-    if text.count(HOST_HANDS_OVER) != 1:
-        problems.append("%s: it says who this front is %d time(s) (expected exactly one: this host has"
-                        " exactly one session)" % (path, text.count(HOST_HANDS_OVER)))
-    if "use_the_host(nullptr," not in text:
-        problems.append("%s: this host has no window, so the host marker it hands over must be null"
-                        " (that is how 'this build has no window' is said)" % path)
-    return problems
-
-
-
-
-NAME_DISPATCH = 'if (name == "'
-
-
-def implementation_problems(staged_cli=None):
-    problems = []
-    header = read(SHARED_HOST_HEAD)
-    if "SessionDeclImpl" not in header:
-        problems.append("%s: the rows' implementation is not declared there any more"
-                        % SHARED_HOST_HEAD)
-    source = read(SHARED_HOST_CPP)
-    if "#include <Qt" in source or "#include \"gui/" in source:
-        problems.append("%s: the session-side implementation reaches into the interface layer or Qt"
-                        % SHARED_HOST_CPP)
-    if NAME_DISPATCH in source:
-        problems.append("%s: the implementation dispatches on the name again (%r) - a name is a label,"
-                        " not a switch" % (SHARED_HOST_CPP, NAME_DISPATCH))
-    problems.extend(install_problems(read(staged_cli) if staged_cli else read(CLI_HOST),
-                                     staged_cli or CLI_HOST))
-    executor = read(GUI_EXECUTOR)
-    if "session_side_.run(" in executor or 'else if (name == "open_model")' in executor:
-        problems.append("%s: the interface layer carries a copy of the dispatch again" % GUI_EXECUTOR)
-    return problems
-
-
-
-
-
-
-def canvas_problems(session_source=None, cli_source=None):
-    problems = []
-    session = read(session_source) if session_source else read(SESSION_SOURCE)
-    where = session_source or SESSION_SOURCE
-    head = session.find("AppSession::AppSession(HostFacts host)")
-    tail = session.find("AppSession::~AppSession")
-    if head < 0 or tail < head:
-        problems.append("%s: the session's constructor / destructor cannot be located any more" % where)
-    elif "set_viewport_size" in session[head:tail]:
-        problems.append("%s: the session invents a pair of pixels in its own constructor (that silently"
-                        " disarms the guard which catches a caller that forgot to hand one in)" % where)
-    cli = read(cli_source) if cli_source else read(CLI_HOST)
-    cli_where = cli_source or CLI_HOST
-    if cli.count("set_viewport_size(") != 1:
-        problems.append("%s: this host hands its canvas over %d time(s) (expected exactly one: it has no"
-                        " widget, so that pair does not change)" % (cli_where, cli.count("set_viewport_size(")))
-    #   窗口那一台怎么把画布交过来不在这里判：它报出的那一块视口与它画出来的像素在 test_156 里判，
-    #   本文件只看无窗那一台（它没有控件，那一对像素不会变）。
-    return problems
-
+#   原来这里住着三族只对源码文本成立的判据：声明表里没有窗口那一行（no_window_in_the_table_problems /
+#   window_mentions）、无窗宿主那份实现只有一份（implementation_problems / install_problems）、以及画布
+#   那对像素由宿主交过来（canvas_problems）。它们读的是 src/ 下的文本，判据与产品共享同一份错误。
+#   判不了：今天没有判据读得出"那一份实现只被一个目标链"与"构造器没有自己编一对像素"。
+#   现在由谁拦：无窗宿主与有窗宿主那两句点名拒绝的产品读数就在本模块上面那一族（TheTwoSentencesTest）与
+#   test_137 / test_138；"只有一份实现"的链接期形式属票 10 那一族（它要单独立一条带理由的决定）。
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
