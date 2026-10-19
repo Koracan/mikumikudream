@@ -16,34 +16,19 @@ namespace render {
 const char *const kRenderDeviceNames = "cpu,gpu";
 const char *const kDefaultRenderDevice = "cpu";
 
-namespace {
-
-std::string names_text() {
-    std::string text;
-    for (const std::string &name : cpu_render::RendererRegistry::instance().names()) {
-        if (!text.empty()) text += ", ";
-        text += name;
-    }
-    return text.empty() ? std::string("none") : text;
-}
-
-}  // namespace
-
 FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
     FrameImageOutcome outcome;
     outcome.device = request.device.empty() ? std::string(kDefaultRenderDevice) : request.device;
-    const cpu_render::Renderer *renderer =
-        cpu_render::RendererRegistry::instance().find(outcome.device);
-    if (renderer == nullptr) {
-        // 这一版有没有那个渲染器由链接回答，所以表里没有它就是具名拒绝。
+    //   这里不判第二遍：有没有 gpu 由渲染器表那一个答复说。
+    if (const std::string why = cpu_render::RendererRegistry::instance().why_not_available(outcome.device);
+        !why.empty()) {
         outcome.refused = true;
-        outcome.problem = "render_frame has no renderer named '" + outcome.device +
-                          "': this build of the program draws frames with " + names_text() +
-                          " (which renderers a build carries is decided when it is linked, so a name"
-                          " this one does not have is refused here instead of writing an empty picture);"
-                          " nothing was done";
+        outcome.problem = "render_frame cannot draw with '" + outcome.device + "': " + why +
+                          "; nothing was done";
         return outcome;
     }
+    const cpu_render::Renderer *renderer =
+        cpu_render::RendererRegistry::instance().find(outcome.device);
     if (request.scene == nullptr) {
         outcome.problem = "render_frame was handed no assembly to draw; nothing was done";
         return outcome;
@@ -52,6 +37,7 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
     cpu_render::RenderRequest frame;
     frame.width = request.width;
     frame.height = request.height;
+    frame.display = request.display;
     frame.view = request.scene->matrices.view;
     frame.projection = request.scene->matrices.projection;
     frame.instances.reserve(request.scene->instances.size());

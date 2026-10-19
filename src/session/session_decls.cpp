@@ -25,6 +25,8 @@ const std::vector<SessionDecl>& session_decls() {
     static const std::string digest_scopes = digest_scope_names_text(",");
     static const std::string digest_preview_names = preview_names + ",None";
     static const std::string gesture_names = gui::editor_camera_gesture_names_text(",");
+    //   这一跑用哪个渲染器的闭集：两个名字的拼法住在渲染那一侧（cpu_render/renderer.h），这里只借它。
+    static const std::string render_device_names = render_device_names_text(",");
     static const std::string panel_names = gui::app_panel_names_text(",");
     static const std::vector<SessionDecl> table = {
         {"state", {}, "the live state of this session, read now (not a cached copy)",
@@ -209,6 +211,17 @@ const std::vector<SessionDecl>& session_decls() {
          "set which preview this session is in: set_preview(name)",
          SessionDeclKind::Action, SessionDeclContext::Session,
          false, "", SessionDeclFaceKind::Interactive, gui::kSetPreviewRow},
+        //   这一跑用哪个渲染器：闭集两个名字，兑现不了的值当场具名拒绝。它改会话自己那一格，
+        //   不是编辑数据（不进撤销栈、不动存盘点、不跟工程文件走）。
+        {"set_render_device",
+         {{"device", "the renderer this session draws its frames with, one of the values cell (cpu or"
+                     " gpu); a name this build of the program does not carry, or cannot bring up right"
+                     " now, is refused by name",
+           render_device_names, "", true, kWayInvoke, ParamType::Text}},
+         "choose the renderer this session draws its frames with: set_render_device(device). It is not"
+         " an edit (no undo-stack entry, no dirty flag) and it does not travel with the project file",
+         SessionDeclKind::Action, SessionDeclContext::Session,
+         false, "", SessionDeclFaceKind::Interactive, gui::kSetRenderDeviceRow},
         {"reset_physics", {},
          "discard the physics world's history and reseed it on the frame the session stands on, then carry on:"
          " the frame number does not move, the motion is untouched, and it is not an edit (no undo entry)."

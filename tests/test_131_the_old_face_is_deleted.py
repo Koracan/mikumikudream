@@ -290,7 +290,7 @@ class TheOldFaceIsGoneTest(unittest.TestCase):
     def test_the_operator_face_is_still_there(self):
         for label, facts in (("script entry", self.readings(self.entry)),
                              ("console", self.readings(self.console))):
-            self.assertEqual(facts["state_keys"], 25,
+            self.assertEqual(facts["state_keys"], 26,
                              "%s: the state operator no longer answers the session state (%r)"
                              % (label, facts["state_keys"]))
             self.assertTrue(facts["appearance"],

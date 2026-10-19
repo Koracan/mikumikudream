@@ -1,6 +1,7 @@
 #include "gui/shell.h"
 
 #include "gui/i18n.h"
+#include "cpu_render/renderer.h"
 #include "session/phase_ledger.h"
 #include "gui/session_executor.h"
 #include "gui/timeline_panel.h"
@@ -260,6 +261,8 @@ MainWindow::MainWindow(QWidget* parent)
     if (has_a_real_window() && rhi_can_arrive()) {
         session_.the_host_starts_the_session_in(kPreviewRealTime);
     }
+    //   窗口这一台缺省 gpu；兑现不了的名字什么都不改，所以那一格留在会话自己的初值（cpu）上。
+    session_.the_host_draws_with(cpu_render::kGpuRendererName);
     setObjectName(QString::fromUtf8("mmdm_main_window"));
     setWindowTitle(i18n::tr("window.title"));
     resize(1280, 800);

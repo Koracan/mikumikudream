@@ -177,7 +177,8 @@ OPERATOR_NAMES = (
     "motion_set_key", "move_camera", "new_project", "open_model", "open_motion", "open_project",
     "physics_probe", "physics_selftest", "pick", "redo", "render_frame", "report", "reset_physics",
     "save_project", "select_bone", "select_model", "set_frame",
-    "set_preview", "state", "timeline_dump", "toggle_panel", "toggle_physics", "undo", "version",
+    "set_preview", "set_render_device", "state", "timeline_dump", "toggle_panel", "toggle_physics",
+    "undo", "version",
     "viewport_dump",
 )
 

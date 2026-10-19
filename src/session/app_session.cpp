@@ -1,6 +1,7 @@
 #include "session/app_session.h"
 
 #include "core/file_ops.h"
+#include "cpu_render/renderer.h"
 #include "eval/pose_components.h"
 #include "session/digest_sources.h"
 #include "session/edit_seam.h"
@@ -410,7 +411,8 @@ bool FileDialogAnswers::next_answer(const std::string &label, const std::string 
 AppSession::AppSession(HostFacts host)
     : host_(std::move(host)), profile_choice_(kAppSessionProfileDefault),
       physics_profile_(kAppSessionProfileDefault),
-      preview_(kPreviewExport), default_preview_(kPreviewExport) {
+      preview_(kPreviewExport), render_device_(cpu_render::kCpuRendererName),
+      default_preview_(kPreviewExport) {
 }
 AppSession::~AppSession() = default;
 
@@ -452,6 +454,8 @@ AppState AppSession::state() const {
     state.selected_bone = selected_bone_index();
     state.selected_bone_name = selected_bone_name();
     state.preview = preview_;
+    //   它与"装载过什么"无关，所以在没有会话对象的那次早退之前。
+    state.render_device = render_device_;
     if (session_ == nullptr) return state;
 
     const TimelineRun &meta = session_->meta();

@@ -95,6 +95,7 @@ struct AppState {
     double step_seconds = 0.0;
     bool physics = false;
     std::string preview;
+    std::string render_device;
     bool dirty = false;
 };
 
@@ -400,7 +401,9 @@ public:
     void set_profile(const std::string& name);
     const std::string& profile_choice() const { return profile_choice_; }
     const std::string& preview_cell() const { return preview_; }
+    const std::string& render_device_cell() const { return render_device_; }
     void the_host_starts_the_session_in(const std::string& preview);
+    void the_host_draws_with(const std::string& render_device);
     void use_the_host(mmdm::HostMarker* host, std::string surface);
     void borrow_interaction_context(const std::string& operator_name, mmdm::InteractionContext* context);
     bool resident_world_beat();
@@ -470,6 +473,7 @@ private:
     AppOutcome undo(const std::string& action = std::string());
     AppOutcome redo(const std::string& action = std::string());
     AppOutcome set_preview(const std::string& name, const std::string& action = std::string());
+    AppOutcome set_render_device(const std::string& name, const std::string& action = std::string());
     AppOutcome reset_physics(const std::string& action = std::string());
     AppOutcome toggle_physics(const std::string& action = std::string());
     //   move_camera 是四条手势的一处分派，四个 *_view 是它自己的分支（只看的方式，不看编辑数据）。
@@ -534,6 +538,7 @@ private:
     std::string profile_choice_;
     std::string physics_profile_;
     std::string preview_;
+    std::string render_device_;
     std::string model_path_;
     std::string motion_path_;
     std::string project_path_;

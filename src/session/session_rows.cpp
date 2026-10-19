@@ -379,6 +379,20 @@ OperatorResult run_set_preview(SessionMarker& marker, const Params& params,
                       SessionLibraryDoor::set_preview(session, mmdm::param_text(params, "name")), surface);
 }
 
+//   这一跑用哪个渲染器（设值，不是取反）：落不落得下去由会话那一侧问渲染器表，这一行只转名字。
+std::string refusal_set_render_device(const SessionMarker* session, const Params&, const std::string&) {
+    return before_touching_the_session(session, "set_render_device");
+}
+OperatorResult run_set_render_device(SessionMarker& marker, const Params& params,
+                                     const std::string& surface) {
+    const std::string early = refusal_set_render_device(&marker, params, surface);
+    if (!early.empty()) return the_refusal(early);
+    AppSession& session = the_session(marker);
+    return the_answer(session, "set_render_device",
+                      SessionLibraryDoor::set_render_device(session, mmdm::param_text(params, "device")),
+                      surface);
+}
+
 std::string refusal_reset_physics(const SessionMarker* session, const Params&, const std::string&) {
     return before_touching_the_session(session, "reset_physics");
 }
@@ -527,6 +541,7 @@ const SessionDeclImpl kKeyposeRow{run_keypose, refusal_keypose};
 const SessionDeclImpl kUndoRow{run_undo, refusal_undo};
 const SessionDeclImpl kRedoRow{run_redo, refusal_redo};
 const SessionDeclImpl kSetPreviewRow{run_set_preview, refusal_set_preview};
+const SessionDeclImpl kSetRenderDeviceRow{run_set_render_device, refusal_set_render_device};
 const SessionDeclImpl kResetPhysicsRow{run_reset_physics, refusal_reset_physics};
 const SessionDeclImpl kTogglePhysicsRow{run_toggle_physics, refusal_toggle_physics};
 const SessionDeclImpl kMoveCameraRow{run_move_camera, refusal_move_camera};

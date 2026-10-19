@@ -49,6 +49,8 @@ SWITCH_PROBE_FILLERS = {
     "eval_probe": {"model": os.path.join(TMP, "no-such-model.pmx")},
     "internal_ik": {"model": os.path.join(TMP, "no-such-model.pmx"), "chain": "hip,knee", "end": "ankle"},
     "physics_probe": {"model": os.path.join(TMP, "no-such-model.pmx")},
+    "render_frame": {"output": os.path.join(TMP, "switch-probe-frame.png"),
+                     "model": os.path.join(TMP, "no-such-model.pmx")},
     "report": {"artifacts": os.path.join(TMP, "no-such-manifest.json")},
     "timeline_dump": {"output": os.path.join(TMP, "timeline-dump.json")},
 }

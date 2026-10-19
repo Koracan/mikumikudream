@@ -22,8 +22,8 @@ UNIT_HINT = ("build first (or set MMDM_BUILD): the target is operators_install_t
 #: 抄的期望值。界面层那一条在这个器械里交的是空表（它链的是没有界面层的那个前端），所以它那 0 条
 #: 同样是一个读数：那一份清单在这张表里，只是这一版没有东西可交。
 MODULE_COUNT = 11
-DECLARATION_COUNT = 51
-OPERATOR_COUNT = 50
+DECLARATION_COUNT = 53
+OPERATOR_COUNT = 51
 
 WAY_TOKENS = ("execute", "invoke")
 VISIBILITY_TOKENS = ("visible", "internal")

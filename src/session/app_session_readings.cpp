@@ -1,6 +1,7 @@
 #include "session/app_session.h"
 
 #include "core/file_ops.h"
+#include "cpu_render/renderer_registry.h"
 #include "eval/pose_components.h"
 #include "session/digest_sources.h"
 #include "session/edit_seam.h"
@@ -241,6 +242,38 @@ AppOutcome AppSession::set_preview(const std::string &name, const std::string &a
     return finish(std::move(outcome));
 }
 
+//   宿主在自己启动时说的那一句（见 app_session.h）：这一台用哪个渲染器。兑现不了的名字什么都不改。
+void AppSession::the_host_draws_with(const std::string &render_device) {
+    if (!cpu_render::RendererRegistry::instance().why_not_available(render_device).empty()) return;
+    render_device_ = render_device;
+}
+
+// 设这一格（与 set_preview 同形：设值，不是取反）。落下去之前先问渲染器表"这一版兑现得了吗"。
+AppOutcome AppSession::set_render_device(const std::string &name, const std::string &action) {
+    AppOutcome outcome = begin("set_render_device", action);
+    const std::string from = render_device_;
+    if (const std::string why = cpu_render::RendererRegistry::instance().why_not_available(name);
+        !why.empty()) {
+        outcome.status = "refused";
+        outcome.message = "set_render_device: choosing '" + name + "' would not be honoured - " + why +
+                          " - nothing was done and the cell is STILL '" + from + "'.";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    render_device_ = name;
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "set_render_device: this session draws its frames with '" + name + "' (was '" + from +
+                      "') - it is NOT an edit (no undo-stack entry, no dirty flag) and the cell does not"
+                      " travel with the project (the next run takes the default of its host again).";
+    return finish(std::move(outcome));
+}
+
+// 重置物理 = 一条**会话上的动作**（人点菜单与 agent 发命令走的是同一处实现）：在当前帧重新播种（丢弃历史）、
+// 接着往下走。动作的字节与它的摘要一个字节都不变、帧号不变、不进撤销栈、不改脏。
+//
+// **只在实时预览下做事**：导出预览里每一次"要世界的读"都是从起始帧重放出来的那一份，它没有"自己的历史"
+// 可言 —— 那里点名拒绝（说清这一格此刻是什么、以及那个名字），什么都不做。
 AppOutcome AppSession::reset_physics(const std::string &action) {
     AppOutcome outcome = begin("reset_physics", action);
     if (session_ == nullptr) {
