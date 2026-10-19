@@ -17,61 +17,9 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-const char *const kVertexShaderHlsl = R"Hlsl(
-cbuffer Camera : register(b0)
-{
-    row_major float4x4 viewproj;
-};
-
-struct VSInput
-{
-    float3 position : TEXCOORD0;
-    float3 normal   : TEXCOORD1;
-    float3 color    : TEXCOORD2;
-};
-
-struct VSOutput
-{
-    float4 clip_pos     : SV_Position;
-    float3 world_normal : TEXCOORD0;
-    float3 color        : TEXCOORD1;
-};
-
-VSOutput main(VSInput input)
-{
-    VSOutput output;
-    output.clip_pos = mul(viewproj, float4(input.position, 1.0));
-    output.world_normal = input.normal;
-    output.color = input.color;
-    return output;
-}
-)Hlsl";
-
-const char *const kFragmentShaderHlsl = R"Hlsl(
-struct PSInput
-{
-    float4 clip_pos     : SV_Position;
-    float3 world_normal : TEXCOORD0;
-    float3 color        : TEXCOORD1;
-};
-
-float4 main(PSInput input) : SV_Target0
-{
-    float3 normal = normalize(input.world_normal);
-    float3 light = normalize(float3(0.35, 0.80, -0.45));
-    float lambert = abs(dot(normal, light));
-    float3 base = input.color;
-    return float4(saturate(base * (0.28 + 0.85 * lambert)), 1.0);
-}
-)Hlsl";
-
-QShader make_hlsl_shader(QShader::Stage stage, const char *source) {
-    QShader shader;
-    shader.setStage(stage);
-    shader.setShader(QShaderKey(QShader::HlslShader, QShaderVersion(50)),
-                     QShaderCode(QByteArray(source), QByteArrayLiteral("main")));
-    return shader;
-}
+//   **清屏色**在这一处只有一个出处，而且它由**调用方**交给核心（画法那一半不持有颜色）。
+//   今天这一份是窗口原来那份深色底；把它改成中灰 63,63,63 是票 06 的事 —— 本票一个像素都不动。
+const QColor kViewportClearColour = QColor::fromRgbF(0.09f, 0.10f, 0.12f, 1.0f);
 
 }  // namespace
 
@@ -99,17 +47,30 @@ void Viewport::set_rhi_policy(const RhiRequest &request, bool enforce) {
 
 void Viewport::reset_resources() {
     resources_ready_ = false;
-    for (QRhiBuffer *buffer : vertex_buffers_) delete buffer;
-    vertex_buffers_.clear();
-    for (QRhiBuffer *buffer : index_buffers_) delete buffer;
-    index_buffers_.clear();
-    index_counts_.clear();
-    delete uniform_buffer_;
-    uniform_buffer_ = nullptr;
-    delete shader_resources_;
-    shader_resources_ = nullptr;
-    delete pipeline_;
-    pipeline_ = nullptr;
+    //   画法（管线 / uniform / 着色器绑定）与这一批几何的 buffer 全是核心的：控件不持有它们，
+    //   只把"这一份设备上的画法该重来了"这件事交给它。
+    core_.release();
+}
+
+//   这一批帧视图：装配交过来的那一批逐实例（九格交错顶点 + 索引 + 模型矩阵）叠上会话相机那一份
+//   矩阵与渲染目标那一对像素。**不**在这里另算一份顶点或相机：这份视图只是把已经有的那几样摆到
+//   画法要的那个形状上。
+RenderCoreFrame Viewport::render_core_frame() {
+    RenderCoreFrame frame;
+    frame.pixels = renderTarget() != nullptr ? renderTarget()->pixelSize() : QSize();
+    frame.view_projection = mat4_mul(scene_.matrices.projection, scene_.matrices.view);
+    frame.instances.reserve(scene_.instances.size());
+    for (const ViewportInstanceData &data : scene_.instances) {
+        RenderCoreInstance instance;
+        instance.vertices = data.vertices.data();
+        instance.vertex_floats = data.vertices.size();
+        instance.indices = data.indices.data();
+        instance.index_count = data.indices.size();
+        instance.model_matrix = &data.model_matrix;
+        instance.index = data.index;
+        frame.instances.push_back(instance);
+    }
+    return frame;
 }
 
 //   像素变了就**说一声**：窗口那一层据此把会话那一对像素重交一遍、并按新的一对重新装配。控件自己
@@ -133,117 +94,34 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
         *failure = "[FAIL] viewport: rhi() became nullptr again while building the resources (is the RHI lifetime shorter than the widget?)";
         return false;
     }
-
-    QRhiResourceUpdateBatch *batch = graphics->nextResourceUpdateBatch();
-    for (const ViewportInstanceData &data : scene_.instances) {
-        if (!data.vertices.empty()) {
-            QRhiBuffer *vertex_buffer = graphics->newBuffer(
-                QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer,
-                static_cast<quint32>(data.vertices.size() * sizeof(float)));
-            if (!vertex_buffer->create()) {
-                *failure = "[FAIL] viewport: cannot create the vertex buffer (" +
-                           std::to_string(data.vertices.size() * sizeof(float)) + " bytes, instance " +
-                           std::to_string(data.index) + ")";
-                delete vertex_buffer;
-                return false;
-            }
-            if (static_cast<std::size_t>(vertex_buffer->size()) != data.vertices.size() * sizeof(float)) {
-                *failure = "[FAIL] viewport: instance " + std::to_string(data.index) + " has vertex buffer size " +
-                           std::to_string(vertex_buffer->size()) + " which does not match the " +
-                           std::to_string(data.vertices.size() * sizeof(float)) + " bytes about to be uploaded";
-                delete vertex_buffer;
-                return false;
-            }
-            batch->uploadStaticBuffer(vertex_buffer, data.vertices.data());
-            vertex_buffers_.push_back(vertex_buffer);
-        } else {
-            vertex_buffers_.push_back(nullptr);
-        }
-        if (!data.indices.empty()) {
-            QRhiBuffer *index_buffer = graphics->newBuffer(
-                QRhiBuffer::Immutable, QRhiBuffer::IndexBuffer,
-                static_cast<quint32>(data.indices.size() * sizeof(std::uint32_t)));
-            if (!index_buffer->create()) {
-                *failure = "[FAIL] viewport: cannot create the index buffer (" +
-                           std::to_string(data.indices.size() * sizeof(std::uint32_t)) + " bytes, instance " +
-                           std::to_string(data.index) + ")";
-                delete index_buffer;
-                return false;
-            }
-            if (static_cast<std::size_t>(index_buffer->size()) != data.indices.size() * sizeof(std::uint32_t)) {
-                *failure = "[FAIL] viewport: instance " + std::to_string(data.index) + " has index buffer size " +
-                           std::to_string(index_buffer->size()) + " which does not match the " +
-                           std::to_string(data.indices.size() * sizeof(std::uint32_t)) + " bytes about to be uploaded";
-                delete index_buffer;
-                return false;
-            }
-            batch->uploadStaticBuffer(index_buffer, data.indices.data());
-            index_buffers_.push_back(index_buffer);
-        } else {
-            index_buffers_.push_back(nullptr);
-        }
-        index_counts_.push_back(static_cast<std::uint32_t>(data.indices.size()));
-    }
-
-    uniform_buffer_ = graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, 256);
-    if (!uniform_buffer_->create()) {
-        *failure = "[FAIL] viewport: cannot create the camera uniform buffer";
-        return false;
-    }
-    shader_resources_ = graphics->newShaderResourceBindings();
-    shader_resources_->setBindings({QRhiShaderResourceBinding::uniformBuffer(
-        0, QRhiShaderResourceBinding::VertexStage, uniform_buffer_)});
-    if (!shader_resources_->create()) {
-        *failure = "[FAIL] viewport: cannot create the shader resource bindings";
-        return false;
-    }
-
-    QRhiVertexInputLayout layout;
-    layout.setBindings({QRhiVertexInputBinding(cpu_render::kViewportVertexStride)});
-    layout.setAttributes({
-        QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float3, 0),                 // position
-        QRhiVertexInputAttribute(0, 1, QRhiVertexInputAttribute::Float3, 3 * sizeof(float)),  // normal
-        QRhiVertexInputAttribute(0, 2, QRhiVertexInputAttribute::Float3, 6 * sizeof(float)),  // material colour
-    });
-
     if (renderTarget() == nullptr) {
         *failure = "[FAIL] viewport: renderTarget() is nullptr (the QRhiWidget automatic render target did not come up)";
         return false;
     }
-    pipeline_ = graphics->newGraphicsPipeline();
-    pipeline_->setTopology(QRhiGraphicsPipeline::Triangles);
-    pipeline_->setShaderStages(
-        {QRhiShaderStage(QRhiShaderStage::Vertex,
-                         make_hlsl_shader(QShader::VertexStage, kVertexShaderHlsl)),
-         QRhiShaderStage(QRhiShaderStage::Fragment,
-                         make_hlsl_shader(QShader::FragmentStage, kFragmentShaderHlsl))});
-    pipeline_->setVertexInputLayout(layout);
-    pipeline_->setShaderResourceBindings(shader_resources_);
-    pipeline_->setRenderPassDescriptor(renderTarget()->renderPassDescriptor());
-    pipeline_->setDepthTest(true);
-    pipeline_->setDepthWrite(true);
-    pipeline_->setDepthOp(QRhiGraphicsPipeline::Less);
-    pipeline_->setCullMode(QRhiGraphicsPipeline::None);
-    pipeline_->setSampleCount(renderTarget()->sampleCount());
-    if (!pipeline_->create()) {
-        *failure = "[FAIL] viewport: cannot create the graphics pipeline (D3DCompile rejected the vertex/fragment HLSL or the input layout)";
-        return false;
-    }
 
-    cb->resourceUpdate(batch);
+    //   画法那一半（uniform / 着色器绑定 / 顶点布局 / 管线）交给核心建：控件不再持有它的任何一格。
+    RenderCoreDisplay display;
+    display.clear_colour = kViewportClearColour;
+    if (!core_.prepare(graphics, renderTarget(), display, failure)) return false;
+
+    //   几何那一半（每个实例的顶点 / 索引 buffer 与那一次上传）同样交给核心：它建、它管、它释放，
+    //   只把"这一批上去了几个实例、多少字节"这一笔账交回来。
+    const RenderCoreFrame frame = render_core_frame();
+    RenderCore::Upload uploaded;
+    if (!core_.upload(cb, frame, &uploaded, failure)) return false;
     resources_ready_ = true;
 
     //   这一批的身份**取装配交进来的那一格**：它就是刚才被交下来的那一批
     //   （同一份数据、同一次装配）。从前这里把整份几何再哈希一遍，算出来的是同一个值
     //   —— 那一笔与"这一批是不是刚交过来的那一批"毫无关系。
+    //   身份仍然记在**控件**这一侧（装配交给窗口的那一格在这里，核心造不出它），核心交回来的是
+    //   "这一批上去了多少"那几个数：账本的读法一处一变都没有。
     UploadRecord record;
     record.identity = scene_.identity;
-    record.instances = scene_.instances.size();
+    record.instances = uploaded.instances;
     record.frame = scene_.frame;
-    for (const ViewportInstanceData &data : scene_.instances) {
-        record.vertex_bytes += data.vertices.size() * sizeof(float);
-        record.index_bytes += data.indices.size() * sizeof(std::uint32_t);
-    }
+    record.vertex_bytes = uploaded.vertex_bytes;
+    record.index_bytes = uploaded.index_bytes;
     uploads_.push_back(record);
     report_.uploads = uploads_.size();
     report_.identity = record.identity;
@@ -314,7 +192,7 @@ void Viewport::render(QRhiCommandBuffer *cb) {
     if (presenting_the_beat) beat_present.emplace(Phase::ViewportBeatPresent);
 
     QRhi *graphics = rhi();
-    if (graphics == nullptr || renderTarget() == nullptr || pipeline_ == nullptr) return;
+    if (graphics == nullptr || renderTarget() == nullptr || core_.pipeline() == nullptr) return;
 
     if (resources_dirty_) {
         std::string failure;
@@ -327,29 +205,8 @@ void Viewport::render(QRhiCommandBuffer *cb) {
         }
     }
 
-    const Mat4 view_projection = mat4_mul(scene_.matrices.projection, scene_.matrices.view);
-    float uniform[16];
-    std::memcpy(uniform, view_projection.m, sizeof(uniform));
-
-    QRhiResourceUpdateBatch *batch = graphics->nextResourceUpdateBatch();
-    batch->updateDynamicBuffer(uniform_buffer_, 0, sizeof(uniform), uniform);
-    cb->resourceUpdate(batch);
-
-    const QSize pixel_size = renderTarget()->pixelSize();
-    cb->beginPass(renderTarget(), QColor::fromRgbF(0.09f, 0.10f, 0.12f, 1.0f), {1.0f, 0});
-    cb->setViewport(QRhiViewport(0.0f, 0.0f, static_cast<float>(pixel_size.width()),
-                                 static_cast<float>(pixel_size.height())));
-    cb->setGraphicsPipeline(pipeline_);
-    cb->setShaderResources(shader_resources_);
-    for (std::size_t i = 0; i < vertex_buffers_.size(); i++) {
-        if (vertex_buffers_[i] == nullptr || index_buffers_[i] == nullptr || index_counts_[i] == 0) {
-            continue;
-        }
-        const QRhiCommandBuffer::VertexInput input(vertex_buffers_[i], 0);
-        cb->setVertexInput(0, 1, &input, index_buffers_[i], 0, QRhiCommandBuffer::IndexUInt32);
-        cb->drawIndexed(index_counts_[i]);
-    }
-    cb->endPass();
+    //   这一帧的画法（相机 uniform / 清屏 / 视口 / 管线 / 逐实例 drawIndexed）只在核心那一处。
+    core_.draw(cb, render_core_frame());
 
     report_.frames += 1;
 }
