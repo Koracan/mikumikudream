@@ -6,7 +6,7 @@
 
 **Blocked by:** None（可以立刻开始）
 
-**Status:** ready-for-agent
+**Status:** landed（083ddf8c（并为主干 b3072aa8））
 
 - [ ] 装配出来的每个顶点颜色等于它所在材质区间的 `diffuse.rgb`（判据自己从 PMX 读期望值，不抄产品的中间量）
 - [ ] 视口那份 dump 的格式文本与顶点数组都是九格，且它报的顶点流摘要与判据自己算的一致

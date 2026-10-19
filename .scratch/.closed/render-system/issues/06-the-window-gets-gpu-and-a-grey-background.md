@@ -6,7 +6,7 @@
 
 **Blocked by:** 02（一条命令出一张 PNG）、03（会话里的那一帧与那一格）、05（渲染核心）
 
-**Status:** ready-for-agent
+**Status:** landed（315f98cd）
 
 - [ ] 窗口那一跑：`render_frame --device gpu` 写出图，答案报得出后端、适配器与设备类型
 - [ ] 没有图形后端的平台上，选 `gpu` 是具名拒绝且不留 PNG（与既有截图同一条口径）
