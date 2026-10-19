@@ -1,4 +1,0 @@
-# 只给需要确定行尾的那几样加规则：根通配会一次动整棵树的检出字节，而这里只需要管住这两处。
-# 钩子靠 shebang 执行，行尾一旦变成 CRLF 就跑不起来。
-.githooks/** text eol=lf
-.clang-format text eol=lf
