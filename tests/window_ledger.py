@@ -361,6 +361,15 @@ WINDOW_COLD_START_BUDGETS = {
         " clock, held, comes back without making up the lost time' is one clock's own history, so the two tiers"
         " have to be the same process -- a second launch would be a different clock (a fresh anchor and a fresh"
         " beat count) and the reading would be about that one instead"),
+    "test_155_the_window_run_draws_with_the_gpu": (2, "two window launches, and neither can share the"
+        " other's window: ONE real-display window with its control port carries the whole first half (the"
+        " host's own default cell, the frame the gpu draws and the four corners of it, and the cpu arm of"
+        " that same frame with the three overlay switches off, so that where the two renderers put it is one"
+        " run's own difference) - a real window is the only host where this program may build a graphics"
+        " device at all. ONE offscreen window with its control port is the other half: the named refusal of"
+        " 'gpu' on a host that has no graphics backend, and the very same request without the device. 2 is"
+        " what the worker's own counter reads: the third reading (what the command line host's cell says) is"
+        " a background host (mmdm.exe) and starts no window at all"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -507,6 +516,12 @@ WINDOW_HOST_REASONS = {
     "test_68_export_progress": "[window-run] the progress the export reports is the window's own progress row sampled point by point while a live window really exports",
     "test_69_strings_point_at_real_things": "[packaged-artifact] the readings are the strings a real window names and the package's contents: the box is the window program and its menus",
     "test_70_atomic_bake_products": "[window-run] the bake is driven through the window's entries and its status rows, plus the mid-way failure path of a real window run",
+    "test_155_the_window_run_draws_with_the_gpu": "[window-run] the object under test is which renderer this"
+        " program draws a frame with, and that cell belongs to the host: a **real-display** window reports gpu"
+        " and writes a frame with it (the pixels are that window's own session's), while its offscreen twin"
+        " reports that gpu cannot be honoured here and refuses it by name - the two arms need the two kinds of"
+        " window, and no host that has no window can answer either of them. The command line host's cell"
+        " (still cpu) is read on a background host (mmdm.exe), which costs this row no window",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事

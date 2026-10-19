@@ -5,6 +5,7 @@
 #include <QRhiWidget>
 #include <rhi/qrhi.h>
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -20,16 +21,14 @@ struct RhiRequest {
     QRhiWidget::Api api = QRhiWidget::Api::Direct3D11;
 };
 
-bool rhi_request_from_name(const std::string &name, const std::string &source, RhiRequest *out,
-                           std::string *error);
+bool rhi_request_from_name(const std::string &name, const std::string &source, RhiRequest *out, std::string *error);
 
 struct RhiArgs {
     bool ok = true;
     RhiRequest request;
     std::string error;
 };
-RhiArgs resolve_rhi_request(const std::string &cli_name, bool cli_given, const std::string &env_name,
-                            bool env_given);
+RhiArgs resolve_rhi_request(const std::string &cli_name, bool cli_given, const std::string &env_name, bool env_given);
 
 const char *rhi_api_name(QRhiWidget::Api api);
 QRhi::Implementation rhi_implementation(QRhiWidget::Api api);
@@ -41,6 +40,17 @@ std::string rhi_environment_report();
 bool rhi_can_arrive();
 
 std::string validate_rhi(QRhi *rhi, QRhiWidget::Api requested);
+
+//   建一次设备并过完那几条判（环境、建出来的这一个是不是要的那一个、设备是不是软件光栅器）。失败时
+//   *failure 是整句理由（可能不止一行），成功时交回一个建好的设备。
+std::unique_ptr<QRhi> make_verified_rhi(const RhiRequest &request, std::string *failure);
+
+std::string rhi_backend_name(QRhi *rhi);
+
+//   哪一块适配器、哪一种设备：名字与那几格事实各只有一份拼法，adapter="名字" vendor=.. 那一行由它们拼。
+std::string rhi_adapter_name(QRhi *rhi);
+std::string rhi_device_facts(QRhi *rhi);
+std::string rhi_adapter_line(QRhi *rhi);
 
 std::string rhi_description(QRhi *rhi);
 

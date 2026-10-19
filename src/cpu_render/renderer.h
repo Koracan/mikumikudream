@@ -39,6 +39,9 @@ struct RenderImage {
     int width = 0;
     int height = 0;
     std::vector<std::uint8_t> rgba8;
+    //   这一次是哪一块设备画的（空 = 这个渲染器建了设备才说得出来，由它自己的两格说）。
+    std::string backend;
+    std::string adapter;
 };
 
 // 按值放进一张向量，所以只装可拷贝的东西。
@@ -51,5 +54,5 @@ struct Renderer {
     std::function<std::string()> why_it_cannot_draw_now;
 };
 
-}  // namespace cpu_render
-}  // namespace mmdm
+} // namespace cpu_render
+} // namespace mmdm
