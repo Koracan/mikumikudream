@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-import ast
+"""i18n 目录那一份（以及它的行尾规则）的判据。
+
+这个模块原来叫 the sources say it：它读 src/ 下的文本，判「公共机器里不出现 mode 字样」「产品路径读不到
+mode 那一格」「某件事只有一处实现」这几族。判据不读源码之后，那几族各自换形或删掉，每条都留了话（见
+下面）；留在这里的是读 i18n 数据的那两族 —— 那不是源码文本，是产品要照着说的那一份数据。
+"""
 import os
 import sys
-import re
 import shutil
 import subprocess
 import tempfile
@@ -15,52 +19,8 @@ for _path in (HERE, TOOLS):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import tmp_root
 import portable_common as common
 
-TMP = tmp_root.tmp_dir("test_141_the_sources_say_it")
-
-from test_111_one_world_machinery_two_policies import (
-    FRAME_ONLY_ANCHOR,
-    MODE_TOKENS,
-    POLICY_SOURCE,
-    machinery_pairs,
-    patch_pairs,
-    policy_offenders,
-    source_pairs,
-    token_offenders,
-)
-from test_116_edits_read_the_pose_before_physics import (
-    DRAWN_CALL,
-    EDIT_CALL,
-    HOST_HEADS,
-    one_pass_problems,
-    source_files,
-)
-from test_117_the_real_time_criteria_and_their_anchors import (
-    PRODUCT_BODIES,
-    PRODUCT_FILES,
-    mode_read_offenders,
-    patch_after,
-    product_path_pairs,
-)
-from test_130_quit_with_save_prompt import (
-    PLATFORM_COMPARISON,
-    PREDICATE_SIGNATURE,
-    QUESTION_GUARD,
-    QUESTION_ROUTE,
-    SOURCE_OF_TRUTH,
-    function_body,
-    gui_source_files,
-    patched,
-    reachability_problems,
-    read_source,
-)
-# 这个针从那一处读法自己的路径切出来，本模块不再写第二遍那个路径
-from test_124_session_actions_are_operators import TABLE as DECLARATION_SOURCE_PATH  # noqa: E402
-#   read 是一个中性文件读者（本模块两处用它读 tests/ 自己的模块），不是读源码的入口；
-#   它留在这里是因为本模块还有一个读源码的判据（ThePreviewDefaultTest）与那份"只有一处读法"的自检要用它。
-from test_135_the_windowless_host_edits import read  # noqa: E402
 from test_82_i18n_catalog import (
     CATALOG,
     CATALOG_REL,
@@ -72,395 +32,51 @@ from test_82_i18n_catalog import (
     gui_environment,
     keys_without_english,
     read_catalog,
-    strip_comments,
 )
-#  这三个名字（组声明、参数行、入口表读数）现在直接问它们住的那份 support；test_89 只留
-#  TIERS 与 inline_entry_params 两个名字（票 07 把那几族的判据搬到了产品自己的帮助页上）
-from gui_entries_support import GROUP_DECLARATION, PARAM_DECL_ROW, read_declaration, read_group  # noqa: E402
-from test_89_session_source_group import TIERS, inline_entry_params  # noqa: E402
-from test_92_what_the_port_runs import (EXECUTOR_BINDING, EXECUTOR_CALL, EXECUTOR_TYPE, fold)
 
+#   TheCommonStructureNamesNoModeTest 已删（票 12）：它读 src/core/physics_stepper.h 与 src/physics 下每一份
+#   文件，判那台公共机器里不出现任何一个预览 mode 的字样。判不了：那是源码里的拼法，它本来也只判得出「这个
+#   词没写在那里」，判不出「两条预览真的走同一台机器」。现在由谁拦：test_111 按产品读数判（两条预览下同一
+#   帧的 digest、rewind 与 evaluations 各自是什么），test_113 判 --preview 那一格流到世界里去的起点。
 
-class TheCommonStructureNamesNoModeTest(unittest.TestCase):
+#   TheRebuildRuleIsWrittenOnTheWorldInputsTest 已删（票 12）：它读 src/session/timeline_world.cpp 的文本，
+#   判重建规则写在「世界输入」上而不是帧号上。判不了：源码文本的形状。现在由谁拦：test_111 的 timeline_dump
+#   读数 —— 三条重建理由（frame-rewound / world-inputs-changed / same-frame-rerun）各由一条用例按行为判，
+#   并且带 MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT 那条注入缝做反证。
 
-    def test_the_common_structure_names_no_mode(self):
-        pairs = machinery_pairs()
-        self.assertGreaterEqual(len(pairs), 8,
-                                "it only scanned %d files of the common structure: the directory moved?"
-                                % len(pairs))
-        for rel in ("src/core/physics_stepper.h", "src/physics/bullet_physics_stepper.cpp",
-                    "src/physics/physics_stepper_factory.h"):
-            self.assertIn(rel, [rel for rel, _t in pairs], "%s is not on the scan surface" % rel)
-        offenders = token_offenders(pairs, MODE_TOKENS)
-        self.assertEqual(offenders, [],
-                         "the common structure names a mode (the two previews would no longer stand on one "
-                         "machinery):\n" + "\n".join(offenders))
+#   TheEditReadsOnePosePassTest 已删（票 12）：它读 src/session/gizmo_session*.cpp 与 src/eval 的两份文本，
+#   数那一处编辑读数出现在几个函数里。判不了：源码文本。现在由谁拦：test_116 按产品读数判（两个预览下的
+#   edit_digest / product_bytes / 画出来的字节摘要各自是什么，以及改的是同一个骨、同一帧）。
 
-    def test_a_mode_name_injected_into_the_common_structure_is_red_and_names_it(self):
-        pairs = machinery_pairs()
-        self.assertEqual(token_offenders(pairs, MODE_TOKENS), [],
-                         "the control group (the untouched sources) is already red: this criterion has no "
-                         "discriminating power")
-        patched = patch_pairs(pairs, "src/core/physics_stepper.h",
-                              "class PhysicsStepper {",
-                              "class PhysicsStepper {\n"
-                              "    static constexpr int kPreviewExportMode = 0;")
-        offenders = token_offenders(patched, MODE_TOKENS)
-        self.assertTrue(any(o.startswith("src/core/physics_stepper.h:") and "kPreviewExport" in o
-                            for o in offenders),
-                        "putting a mode name back into the common structure did not go red: %r" % (offenders,))
+#   TheProductPathCannotReadTheModeCellTest 已删（票 12）：它读产品路径那几份文件的文本，判那条路不出现
+#   mode 那一格。判不了：产品自报里没有「这条路读不到那一格」这一格，读文本又正是被禁的那件事。现在由谁拦：
+#   「实时预览不污染产品」由 test_116 与 test_115 的行为读数判（两个预览下的产物字节、世界起点）。
 
-    def test_the_two_world_start_values_live_on_the_policy_side(self):
-        policy = source_pairs((POLICY_SOURCE,))
-        self.assertEqual(len(policy), 1, "the export policy source is not on the scan surface")
-        text = dict(policy)[POLICY_SOURCE]
-        for token in ("WorldStartPoint", "start-frame", "current-state"):
-            self.assertIn(token, text,
-                          "%s no longer holds the world start point value %r -- the name and its two values "
-                          "must be kept, held by the export policy" % (POLICY_SOURCE, token))
-        self.assertEqual(token_offenders(machinery_pairs(), ("WorldStartPoint", "start-frame",
-                                                             "current-state")), [],
-                         "the common structure still knows where the world starts")
+#   TheModalQuestionIsOnlyReachableWithARealWindowTest 已删（票 12）：它读 src/gui 的文本，判那个模态问题
+#   被 has_a_real_window() 那道守卫挡住。判不了：离屏下那条路走不到，产品也没有读数说出「谁挡住了它」——
+#   这一族从此没人守（test_130 里那一句注释写着同一件事）。
 
+#   ThePreviewDefaultTest 已删（票 12）：它读 src/ 全树，判里面不再出现 default_preview_name /
+#   host_.real_window 这两个拼法。判不了：源码文本。现在由谁拦：会话自己的初值（导出预览）由 test_138 的
+#   empty read 判；窗口那一台说自己跑实时预览的那一句在离屏上读不出来，今天没有判据盯着它。
 
-class TheRebuildRuleIsWrittenOnTheWorldInputsTest(unittest.TestCase):
+#   TheDeclarationSourceHasOneReaderTest 已删（票 12）：它读 tests/ 自己的模块，判会话声明表那份源码文本
+#   只有一个读者。现在不需要了：那份文本一条判据都不读（会话声明改由 session_state_shape_test 的 SESSIONDECL
+#   行自报），所以「有几个读者」这件事没有对象了。
 
-    def test_the_three_judgments_are_written_in_the_policy_source(self):
-        pairs = source_pairs((POLICY_SOURCE,))
-        self.assertEqual(len(pairs), 1, "the export policy source is not on the scan surface")
-        self.assertEqual(policy_offenders(pairs), [],
-                         "the rebuild rule in the export policy is not what it must be:\n"
-                         + "\n".join(policy_offenders(pairs)))
+#   TheGroupLivesInExactlyOnePlaceTest 已删（票 12）：它读 src/gui/param_groups.cpp 与 src/gui/entries.cpp
+#   的文本，判每个声明过的参数要么来自一个参数组、要么是入口自己写的那一行。判不了：源码文本的拼法。现在由
+#   谁拦：入口表本身由 window_entries_report 的 ENTRY / ENTRY_PARAM 行自报，test_87 / test_88 / test_89 拿它
+#   与产品自己的 --help 两向对账（一个入口声明了哪个参数，帮助页上就渲染得出哪一个，反之亦然）。
 
-    def test_writing_the_frame_number_only_rule_back_is_red_and_names_the_line(self):
-        pairs = source_pairs((POLICY_SOURCE,))
-        self.assertEqual(policy_offenders(pairs), [],
-                         "the control group (the untouched file) is already red: this criterion has no "
-                         "discriminating power")
-        patched = patch_pairs(pairs, POLICY_SOURCE, FRAME_ONLY_ANCHOR,
-                              "target <= readings.world_frame")
-        self.assertTrue(any("strict backwards" in item for item in policy_offenders(patched)),
-                        "putting the frame-number-only rule back into the policy did not go red: %r"
-                        % policy_offenders(patched))
+#   ThePortUsesTheOneExecutorTest 已删（票 12）：它读 src/ 全树，判那个执行器只有一份实现、控制端口只经它
+#   跑。判不了：源码文本。现在由谁拦：链接集合那一族（test_143 / test_144）判哪一份被链进哪个目标，产品那
+#   一侧由 test_92 与控制端口的答案读数判（port 那条路上的答案与命令行的答案逐字相同）。
+#   同一条承诺的另一半（tests/test_141_the_executor_and_the_stepper_are_named_once.py 的
+#   ThereIsExactlyOneExecutorTest 与 TheCounterProofTest：一份实现、每个调用点都经它、绑定只有一个入口）随
+#   之整份模块删掉，理由同上 —— 它读的是 src/ 的文本，而「哪一份被链进来」由链接集合说，「这条路上的答案
+#   与那条路上的答案是否逐字相同」由产品读数说。
 
-
-class TheEditReadsOnePosePassTest(unittest.TestCase):
-
-    def test_the_edit_pose_has_one_entry_and_one_pass(self):
-        problems = one_pass_problems(source_files())
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_moving_one_half_of_the_duplicate_back_turns_that_criterion_red(self):
-        control = one_pass_problems(source_files())
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        for host in ("begin_drag", "hit_request"):
-            with self.subTest(host=host):
-                sources = source_files()
-                session = sources["src/session/gizmo_session_ops.cpp"]
-                head = dict(HOST_HEADS)[host]
-                at = session.find(head)
-                self.assertTrue(at >= 0, "the host %s cannot be located any more" % host)
-                inside = session.find(EDIT_CALL, at)
-                self.assertTrue(inside >= 0, "this counter-evidence has no material on this machine")
-                sources["src/session/gizmo_session_ops.cpp"] = (session[:inside] + DRAWN_CALL
-                                                        + session[inside + len(EDIT_CALL):])
-                problems = one_pass_problems(sources)
-                self.assertTrue(problems, "a half-moved duplicate (%s) is still judged as one place" % host)
-                self.assertIn(host, " ".join(problems))
-
-    def test_a_third_place_reading_the_edit_pose_turns_that_criterion_red(self):
-        sources = source_files()
-        session = sources["src/session/gizmo_session_ops.cpp"]
-        marker = "GizmoOpResult GizmoSession::run_hit_op(const GizmoOp &op, int index) {\n"
-        self.assertIn(marker, session, "the function this counter-evidence injects into moved")
-        sources["src/session/gizmo_session_ops.cpp"] = session.replace(
-            marker, marker + "    const auto &extra = " + EDIT_CALL + ";\n", 1)
-        problems = one_pass_problems(sources)
-        self.assertTrue(problems, "a third place reading the edit pose is still judged as one place")
-        self.assertIn("run_hit_op", " ".join(problems))
-
-    def test_a_drawn_pass_read_left_in_an_edit_host_turns_that_criterion_red(self):
-        sources = source_files()
-        session = sources["src/session/gizmo_session_ops.cpp"]
-        marker = "    drag_request_.pivot = world_translation(pose.world);\n"
-        self.assertIn(marker, session, "the pivot line this counter-evidence injects next to moved")
-        sources["src/session/gizmo_session_ops.cpp"] = session.replace(
-            marker, "    const auto &drawn = " + DRAWN_CALL + ";\n" + marker, 1)
-        problems = one_pass_problems(sources)
-        self.assertTrue(problems, "a drawn-pass read left in begin_drag is still judged as fine")
-        joined = " ".join(problems)
-        self.assertIn("begin_drag", joined)
-        self.assertIn("the drawn pass", joined)
-
-    def test_a_per_bone_classification_in_the_collection_turns_that_criterion_red(self):
-        sources = source_files()
-        evaluator = sources["src/eval/skeleton_evaluator.cpp"]
-        marker = "        BonePose& pose = out[i];\n"
-        self.assertIn(marker, evaluator, "the per-bone collection's loop body moved")
-        sources["src/eval/skeleton_evaluator.cpp"] = evaluator.replace(
-            marker, marker + "        if (state[i].has_physics_world) continue;\n", 1)
-        problems = one_pass_problems(sources)
-        self.assertTrue(problems, "a per-bone classification inside the one collection is still judged fine")
-        self.assertIn("has_physics_world", " ".join(problems))
-
-
-class TheProductPathCannotReadTheModeCellTest(unittest.TestCase):
-
-    def test_the_scan_surface_is_the_product_path(self):
-        pairs = product_path_pairs()
-        names = [rel for rel, _text in pairs]
-        for rel in PRODUCT_FILES:
-            self.assertIn(rel, names, "%s is not on the product-path scan surface" % rel)
-        for rel, _start_anchor, _end, why in PRODUCT_BODIES:
-            self.assertTrue(any(name.startswith(rel + " [") for name in names),
-                            "the product-path passage of %s (%s) is not on the scan surface" % (rel, why))
-        self.assertGreaterEqual(len(pairs), len(PRODUCT_FILES) + len(PRODUCT_BODIES), names)
-
-    def test_the_product_path_names_no_mode(self):
-        offenders = mode_read_offenders(product_path_pairs())
-        self.assertEqual(offenders, [],
-                         "the path that writes what is delivered can read the mode cell (then 'the real-time"
-                         " preview never pollutes the product' is a promise instead of an unreachable path):\n"
-                         + "\n".join(offenders))
-
-    def test_a_mode_read_in_the_product_evidence_turns_that_criterion_red(self):
-        pairs = product_path_pairs()
-        self.assertEqual(mode_read_offenders(pairs), [],
-                         "the control group (the untouched sources) is already red: this criterion has no"
-                         " discriminating power")
-        patched = patch_after(pairs, "src/session/edit_seam.cpp",
-                              "EditProductEvidence product_evidence(const TimelineSession &session) {",
-                              "    const bool unused = (session.meta().preview == kPreviewRealTime);")
-        offenders = mode_read_offenders(patched)
-        self.assertTrue(any(item.startswith("src/session/edit_seam.cpp:") and "preview" in item
-                            for item in offenders),
-                        "reading the mode cell inside the product evidence did not go red: %r" % (offenders,))
-
-    def test_a_mode_read_in_the_materialised_motion_turns_that_criterion_red(self):
-        pairs = product_path_pairs()
-        patched = patch_after(pairs, "src/session/timeline_edit.cpp",
-                              "bool TimelineSession::write_motion_bytes(",
-                              "    const bool unused = world_policy_.starts_over();")
-        offenders = mode_read_offenders(patched)
-        self.assertTrue(any("src/session/timeline_edit.cpp [" in item and "world_policy" in item for item in offenders),
-                        "reading the session's world policy inside the materialised motion did not go red: %r"
-                        % (offenders,))
-
-
-class TheModalQuestionIsOnlyReachableWithARealWindowTest(unittest.TestCase):
-
-    def sources(self, **replacements):
-        out = {}
-        for rel in (SOURCE_OF_TRUTH, QUESTION_ROUTE):
-            out[rel] = replacements.get(rel, read_source(rel))
-        return out
-
-    def test_the_real_tree_is_silent(self):
-        problems = reachability_problems(ROOT)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_scan_covered_the_layer(self):
-        files = gui_source_files(ROOT)
-        self.assertGreaterEqual(len(files), 20,
-                                "only %d src/gui files were scanned: the reading would spin on nothing: %r"
-                                % (len(files), files))
-        self.assertTrue(any(PLATFORM_COMPARISON.search(line)
-                            for rel in files for line in read_source(rel).splitlines()),
-                        "no file under src/gui compares the platform name: 'is there a real window' would be"
-                        " nowhere")
-
-    def test_a_guard_that_stops_reading_the_predicate_turns_it_red_and_names_the_route(self):
-        problems = reachability_problems(
-            ROOT, self.sources(**{QUESTION_ROUTE: patched(read_source(QUESTION_ROUTE),
-                                                           QUESTION_GUARD, "if (true) {")}))
-        self.assertTrue(problems, "a guard that always says 'there is a window' stayed green")
-        self.assertIn(QUESTION_GUARD, "\n".join(problems))
-
-    def test_a_guard_turned_around_turns_it_red_and_names_it(self):
-        problems = reachability_problems(
-            ROOT, self.sources(**{QUESTION_ROUTE: patched(read_source(QUESTION_ROUTE),
-                                                           QUESTION_GUARD, "if (has_a_real_window()) {")}))
-        self.assertTrue(problems, "a guard turned around stayed green")
-        self.assertIn(QUESTION_GUARD, "\n".join(problems))
-
-    def test_a_modal_built_before_the_guard_turns_it_red_and_names_it(self):
-        before = "if (false) { QMessageBox box; box.exec(); }\n    " + QUESTION_GUARD
-        problems = reachability_problems(
-            ROOT, self.sources(**{QUESTION_ROUTE: patched(read_source(QUESTION_ROUTE),
-                                                           QUESTION_GUARD, before)}))
-        self.assertTrue(problems, "a modal built before the guard stayed green")
-        self.assertIn("BEFORE", "\n".join(problems))
-
-    def test_a_predicate_that_always_says_yes_turns_it_red_and_names_it(self):
-        source = read_source(SOURCE_OF_TRUTH)
-        _line, body = function_body(source, PREDICATE_SIGNATURE)
-        told_yes = re.sub(r"return .*;", "return true;", body, count=1)
-        problems = reachability_problems(ROOT,
-                                        self.sources(**{SOURCE_OF_TRUTH: source.replace(body, told_yes, 1)}))
-        self.assertTrue(problems, "a predicate that always says 'yes, there is a window' stayed green")
-        self.assertIn(PREDICATE_SIGNATURE, "\n".join(problems))
-
-    def test_a_second_platform_check_turns_it_red_and_names_the_file_and_the_line(self):
-        source = read_source(SOURCE_OF_TRUTH)
-        anchor = "const char *const kQuitPromptEnv"
-        twice = "const bool real_window_again = QGuiApplication::platformName() != QString::fromUtf8(\"offscreen\");\n" + anchor
-        problems = reachability_problems(ROOT,
-                                        self.sources(**{SOURCE_OF_TRUTH: patched(source, anchor, twice)}))
-        self.assertTrue(problems, "a second spelling of 'is there a real window' stayed green")
-        self.assertIn("spelled twice", "\n".join(problems))
-        self.assertIn("%s:" % SOURCE_OF_TRUTH, "\n".join(problems))
-
-
-#   TheCanvasIsTheHostsFactTest 已删（票 08）：它读 src/session 与 src/cli 的文本，判构造器里没有自己编
-#   一对像素、宿主只交一次画布。判不了：这两件事实没有产品读数（无窗宿主的视口像素不出现在任何答案
-#   里）。现在由谁拦：无窗那一台的宿主事实由 test_138 与 test_141_a_run_keeps_no_window 的产品读数判；
-#   "一处实现"本身属票 10 那一族。
-
-#   TheOneImplementationTest 已删（票 08）：它读 src/session/session_rows.* 与 src/cli、src/gui 的文本，
-#   判那份声明实现只有一份、界面层没有第二份分派。判不了：它判的是源码里出现了哪个标识符。
-#   现在由谁拦：链接集合（哪一份符号被哪个目标链）属票 10 那一族，它要单独立一条带理由的决定。
-
-class ThePreviewDefaultTest(unittest.TestCase):
-
-    def test_no_platform_rule_survives_anywhere_in_the_product(self):
-        found = []
-        for base, _dirs, names in os.walk(os.path.join(ROOT, "src")):
-            for name in names:
-                if not name.endswith((".cpp", ".h")):
-                    continue
-                path = os.path.join(base, name)
-                text = read(path)
-                if "default_preview_name" in text or "host_.real_window" in text:
-                    found.append(os.path.relpath(path, ROOT).replace(os.sep, "/"))
-        self.assertEqual(found, [], "these files still carry the platform-derived preview default: %r"
-                         % found)
-
-    #   会话自己的初值是导出预览，那一格由无窗宿主那一族读产品（test_138 的 empty read）；
-    #   窗口那一台说自己跑实时预览的那一句在 offscreen 上读不出来，今天没有判据盯着它。
-
-
-DECLARATION_SOURCE = os.path.basename(DECLARATION_SOURCE_PATH)
-DECLARATION_SOURCE_READERS = {
-    "test_124_session_actions_are_operators":
-        "私有列的唯一读法（parse_rows）住在这里：那份源码文本只有这一个读者，其余几族 import 它",
-}
-
-
-def criterion_sources():
-    found = {}
-    for name in sorted(os.listdir(HERE)):
-        if not name.endswith(".py"):
-            continue
-        found[name[: -len(".py")]] = read(os.path.join(HERE, name))
-    return found
-
-
-def literal_lines(text, needle):
-    try:
-        tree = ast.parse(text)
-    except SyntaxError:
-        return []
-    docstrings = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            body = getattr(node, "body", [])
-            if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
-                    and isinstance(body[0].value.value, str):
-                docstrings.add(id(body[0].value))
-    lines = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) \
-                and needle in node.value and id(node) not in docstrings:
-            lines.append(node.lineno)
-    return sorted(set(lines))
-
-
-def declaration_readers(sources):
-    found = {}
-    for name in sorted(sources):
-        lines = literal_lines(sources[name], DECLARATION_SOURCE)
-        if lines:
-            found[name] = lines
-    return found
-
-
-def reader_problems(readers):
-    problems = []
-    for name in sorted(readers):
-        if name not in DECLARATION_SOURCE_READERS:
-            problems.append("%s reads %s (line(s) %s): the columns of that table have exactly one reader"
-                            " (%s) -- a second reading of that text is how one column becomes two"
-                            % (name, DECLARATION_SOURCE,
-                               ", ".join(str(line) for line in readers[name]),
-                               " / ".join(sorted(DECLARATION_SOURCE_READERS))))
-    for name in sorted(DECLARATION_SOURCE_READERS):
-        if name not in readers:
-            problems.append("%s is registered as the one reader of %s and carries no path to it any more"
-                            " (the table moved, or that reader was renamed)"
-                            % (name, DECLARATION_SOURCE))
-    if not readers:
-        problems.append("not one module of this criterion half reads %s: this criterion judged an empty"
-                        " set" % DECLARATION_SOURCE)
-    return problems
-
-
-#   TheTableKnowsNoWindowTest 已删（票 08）：它读会话的声明表文本，判表里没有窗口那两个名字、也没有
-#   'needs a window' 那一格。判不了：那是源码里的一张表。现在由谁拦：登记表那一族的器械自报在
-#   test_142（它报每一行的算子与可见性），窗口那两个名字落在界面层自己的算子列表里这件事实由
-#   test_147 与 test_150 的产品读数（--api-json 的能力表）判。
-
-class TheDeclarationSourceHasOneReaderTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.sources = criterion_sources()
-        cls.readers = declaration_readers(cls.sources)
-        print("[T124-reader] the modules that carry the path of %s: %r"
-              % (DECLARATION_SOURCE, dict((name, lines) for name, lines in cls.readers.items())))
-
-    def test_exactly_one_criterion_module_reads_the_declaration_source(self):
-        self.assertGreaterEqual(len(self.sources), 100,
-                                "the scan surface is %d module(s): tests/ is the criteria half, it cannot"
-                                " be this small" % len(self.sources))
-        problems = reader_problems(self.readers)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_second_reader_is_named(self):
-        self.assertEqual(reader_problems(self.readers), [],
-                         "the control arm (this tree's own modules) is not green: this criterion has no"
-                         " discriminating power")
-        doctored = dict(self.sources)
-        doctored["test_999_a_second_reader"] = (
-            "import io\n"
-            "\n"
-            "PATH = 'src/session/%s'\n"
-            "\n"
-            "\n"
-            "def rows():\n"
-            "    return io.open(PATH, encoding='utf-8').read()\n" % DECLARATION_SOURCE)
-        problems = reader_problems(declaration_readers(doctored))
-        self.assertTrue(problems, "a second reader of the declaration source stayed green")
-        self.assertIn("test_999_a_second_reader", " ".join(problems))
-
-    def test_the_one_reader_that_stops_reading_is_named(self):
-        doctored = dict(self.sources)
-        for name in DECLARATION_SOURCE_READERS:
-            doctored.pop(name, None)
-        problems = reader_problems(declaration_readers(doctored))
-        self.assertTrue(problems, "the registered reader stopped reading and this criterion stayed green")
-        self.assertIn(sorted(DECLARATION_SOURCE_READERS)[0], " ".join(problems))
-
-    def test_a_docstring_that_talks_about_the_file_is_not_a_reader(self):
-        doctored = dict(self.sources)
-        doctored["test_999_the_talker"] = '"""A note about src/session/%s."""\n' % DECLARATION_SOURCE
-        self.assertEqual(declaration_readers(doctored), self.readers,
-                         "a docstring naming that file was counted as a reader")
-
-
-#   TheWindowShowsTheSessionInOnePlaceTest 已删（票 08）：它读 src/gui 与 src/control 的文本，数那处会话
-#   交接的调用者与控制端口那一处转发，判的是源码逐字的写法。判不了：产品的自报里没有"只有一处交接"
-#   这一格。现在由谁拦：那一处交接的行为面在 test_56 / test_110 / test_117（产品的读数与像素）；它的
-#   链接期形式属票 10 那一族。
 
 class CatalogFileTest(unittest.TestCase):
 
@@ -517,7 +133,6 @@ class CatalogFileTest(unittest.TestCase):
             self.assertTrue(any(key == "language." + code for key, _lang in self.table),
                             "the language.%s entry is not in the catalog: then the status bar cell cannot report which language it is using" % code)
 
-
     def test_every_readme_sentence_has_a_row_for_every_language(self):
         keys = sorted(key for key in catalog_keys(self.table) if key.startswith(common.README_KEY_PREFIX))
         self.assertGreaterEqual(len(keys), 30,
@@ -526,8 +141,8 @@ class CatalogFileTest(unittest.TestCase):
                    if (key, code) not in self.table]
         self.assertEqual([], missing,
                          "these README sentences have no row in that language (that copy of the README would fall back "
-
                          "to English, while one README per language is the whole point): %s" % missing)
+
     def test_dropping_one_key_names_it_and_a_dropped_english_row_names_it(self):
         for victim in sorted(catalog_keys(self.table)):
             trimmed = {(key, lang): value for (key, lang), value in self.table.items()
@@ -586,7 +201,8 @@ class CatalogFileTest(unittest.TestCase):
 # 形状，判据不许读源码（ADR-0045），它读的那几张扫描面（SCAN_FILES / EXEMPT_UI_TEXT / comment_spans）也
 # 随之从 tests/test_82_i18n_catalog.py 删掉。它原来拦的两件事现在各有接班人：窗口真的把某个键渲染成点路径
 # 时，tests/test_82_i18n_catalog.py 那条 raw-key 判据在读数上点名它；字面量清点由构建期的 CJK 表与
-# tools/cjk_literal_allowlist.jsonl 的两向对账判（票 04）。
+# tools/cjk_literal_allowlist.jsonl 的单向对账判（票 04）：扫出来的字面量没被 allowlist 盖住就红，反过来
+# 「条目变空」不是缺陷 —— CJK 越少越好，条目以后还要删。
 
 
 class CatalogReachabilityTest(unittest.TestCase):
@@ -604,103 +220,5 @@ class CatalogReachabilityTest(unittest.TestCase):
                          "the deployed copy and the committed copy are not the same bytes: a copy change will show no effect (or the old effect)")
 
 
-class TheGroupLivesInExactlyOnePlaceTest(unittest.TestCase):
-
-    def test_every_tier_is_declared_in_the_shared_declaration_file(self):
-        self.assertTrue(os.path.isfile(GROUP_DECLARATION),
-                        "the declaration of the parameter groups is not in %s" % GROUP_DECLARATION)
-        with open(GROUP_DECLARATION, encoding="utf-8") as handle:
-            body = handle.read()
-        for tier in TIERS:
-            with self.subTest(tier=tier):
-                self.assertTrue(read_group(tier), "%s yields no parameters" % tier)
-                block = body.split("const std::vector<EntryParam>& %s()" % tier)[1].split("\n};")[0]
-                names = [row[0] for row in PARAM_DECL_ROW.findall(block)]
-                self.assertEqual(len(names), len(set(names)),
-                                 "%s has a duplicate name (one name in one declaration must have exactly one row): %s" % (tier, names))
-
-    def test_the_entry_parameters_are_the_groups_plus_what_that_entry_adds(self):
-        declared = {name: params for name, _visibility, params in read_declaration()}
-        groups = set()
-        for tier in TIERS:
-            groups |= set(read_group(tier))
-        for entry, params in declared.items():
-            with self.subTest(entry=entry):
-                shared = [param for param in params if param in groups]
-                self.assertEqual(len(shared), len(set(shared)),
-                                 "entry %r declares the same group member twice: %s" % (entry, shared))
-
-    def test_every_declared_parameter_comes_from_a_group_or_from_the_entry_itself(self):
-        declared = {name: params for name, _visibility, params in read_declaration()}
-        groups = set(read_group("session_source_params") + read_group("session_range_params")
-                     + read_group("session_load_params") + read_group("scrub_params")
-                     + read_group("viewport_params"))
-        own = inline_entry_params()
-        problems = []
-        for entry, params in sorted(declared.items()):
-            for param in params:
-                if param in groups or param in own.get(entry, []):
-                    continue
-                problems.append("%s / %s: it comes from no parameter group and is not a row the entry wrote itself"
-                                % (entry, param))
-        for entry, params in sorted(own.items()):
-            for param in params:
-                if param not in declared.get(entry, []):
-                    problems.append("%s wrote %s in the table itself but the spliced table does not have it"
-                                    % (entry, param))
-        self.assertEqual(problems, [], "the entry table holds items that have no source: %s" % problems)
-
-
-class ThePortUsesTheOneExecutorTest(unittest.TestCase):
-
-    EXECUTOR_DEFINITION = "ScriptReport ScriptInterpreter::run("
-
-    def source_files(self):
-        out = []
-        for dirpath, _dirnames, filenames in os.walk(os.path.join(ROOT, "src")):
-            for name in sorted(filenames):
-                if name.endswith((".cpp", ".h")):
-                    path = os.path.join(dirpath, name)
-                    with open(path, encoding="utf-8") as handle:
-                        out.append((os.path.relpath(path, ROOT).replace("\\", "/"), handle.read()))
-        return out
-
-    def test_the_executor_still_has_exactly_one_implementation(self):
-        defined = sorted(rel for rel, body in self.source_files()
-                         if self.EXECUTOR_DEFINITION in body)
-        self.assertEqual(defined, ["src/cli/embedded_python.cpp"],
-                         "that executor has %d implementations (one implementation, not three paths): %s"
-                         % (len(defined), defined))
-
-    def test_the_port_reaches_that_executor_and_binds_the_session_through_it(self):
-        sources = dict(self.source_files())
-        body = sources.get("src/control/control_port_dispatch.cpp", "")
-        self.assertIn(EXECUTOR_TYPE, body,
-                      "the port does not use that one executor type (did it grow an execution path of its own?)")
-        self.assertIn(EXECUTOR_CALL, body,
-                      "the port does not reach that one executor (did it grow an execution path of its own?)")
-        self.assertIn(EXECUTOR_BINDING, body,
-                      "the port does not bind the session through that one entry point: %s" % fold(body[:200]))
-
-    def test_the_port_does_not_build_its_own_interpreter_besides_the_executor_one(self):
-        sources = dict(self.source_files())
-        body = sources["src/control/control_port_dispatch.cpp"]
-        made = re.findall(r"new " + re.escape(EXECUTOR_TYPE) + r"\(\)", body)
-        self.assertTrue(made,
-                        "the namespace arm of the port is gone: %s" % fold(body[-2000:]))
-        self.assertEqual(len(made), 2,
-                         "the port constructs that executor in %d places (the namespace has only two arms, fresh / reuse): %s"
-                         % (len(made), fold(body[-2000:])))
-        self.assertEqual(body.count(EXECUTOR_CALL), 1,
-                         "more than one place executes the port code (so there is more than one execution path)")
-
-    def test_swapping_the_executor_for_a_headless_path_is_red(self):
-        sources = dict(self.source_files())
-        original = sources["src/control/control_port_dispatch.cpp"]
-        swapped = original.replace(EXECUTOR_CALL, "run_headless_operators_only(")
-        self.assertNotEqual(swapped, original, "this sample shows no change => the counter-evidence spins on nothing")
-        problems = []
-        if EXECUTOR_CALL not in swapped:
-            problems.append("the port no longer goes through that one executor (it was swapped for the old "
-                            "headless-operators-only path)")
-        self.assertTrue(problems, "after switching to the old path that criterion is still green => it spins on nothing")
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

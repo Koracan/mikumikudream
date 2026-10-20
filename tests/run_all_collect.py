@@ -292,6 +292,13 @@ SELF_TEST_ONLY = {
         " call (the two known traps); it carries a named exemption per site, reconciles its three registries two-way (a carve-out or an exemption"
         " that covers nothing any more is red), and falsifies every rule on a doctored module in a copy. It judges the **test machine** (the"
         " criteria half's own source, on disk), not the product, so it belongs to the self-test tier and not to the fast one",
+    "test_158_the_source_read_audit": "the audit hook the test machine's own entry installs: a criterion that opens a"
+        " file under src/ has to turn the whole run red and name the module, the file and the line, in every one of the"
+        " three tiers and in a --pattern narrow run, while a criterion that reads tests/, tools/, i18n/, vendor/, build/ or"
+        " a temp dir stays green. It judges the test machine itself (the hook every case now runs under), its evidence is a"
+        " throwaway repository per case that really runs the whole runner, and the whole point of the hook is that it is"
+        " always on -- so the half that can be judged is the half a fake repo can drive, and it belongs to the self-test"
+        " tier with the rest of the fake-repo family rather than to the fast one",
     "test_run_all_not_judged": "the runner's own per-case 'I cannot judge this run' cell (ticket 14): a criterion that"
         " says NotJudged (the shared exception in tests/not_judged.py, which the machine half imports to catch it --"
         " criteria never import the machine half) has to land in its own cell: that one case is recorded as"

@@ -15,11 +15,10 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import ground_truth                                   # noqa: E402
 from windowless_host_support import PortOnAHostWithNoWindow   # noqa: E402
-from test_124_session_actions_are_operators import parse_rows as declaration_rows  # noqa: E402
 from api_json_support import operator_face  # noqa: E402
 from test_123_session_state_shape import (             # noqa: E402
     ALWAYS, WHEN_ABOUT_A_FRAME, WHEN_APPEARANCE, WHEN_DIGEST, WHEN_EVIDENCE, WITH_THE_SESSION,
-    read_declared_cells,
+    read_declaration_rows as declaration_rows, read_declared_cells,
 )
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")

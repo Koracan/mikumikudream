@@ -16,14 +16,10 @@ REPORT_EXE = os.path.join(BUILD, "window_entries_report.exe")
 REPORT_HINT = ("build first (or set MMDM_BUILD): the target is window_entries_report, the instrument that"
                " prints the entry table of that front end as machine-readable lines")
 
-#   这一份仍然读源码文本：它只剩一个读者 —— test_89 那一族（参数组的声明文本），它的退役坐在票 07 把
-#   test_89 迁走这件事上。本项目其余模块读的是器械自报的入口表（declared_entries）或产品自己的 --help。
-GROUP_DECLARATION = os.path.join(ROOT, "src", "gui", "param_groups.cpp")
-PARAM_DECL_ROW = re.compile(
-    r'^\s*\{"(?P<name>[a-z][a-z0-9_-]*)",\s*(?P<required>true|false),\s*(?P<takes_value>true|false),')
-GROUP_CALL = re.compile(
-    r"\b(?P<group>session_source_params|session_range_params|session_load_params|scrub_params|viewport_params)\(")
-
+#  参数组那几行（read_group / read_group_rows / GROUP_DECLARATION / PARAM_DECL_ROW / GROUP_CALL）随票 12
+#  删掉：它们打开 src/gui/param_groups.cpp 读文本，而唯一的读者是 test_141 那条「每个声明过的参数要么来自
+#  一个组、要么是入口自己写的那一行」。判据不读源码之后，入口表由下面这份器械自报的 ENTRY / ENTRY_PARAM
+#  行说，参数来自哪一组不是任何读数里的一格。
 LIST_HEADING = "entries:"
 PARAMS_HEADING = "params:"
 LIST_NAME_ROW = re.compile(r"^ {2}(?P<name>[a-z][a-z0-9_]*)$")
@@ -36,30 +32,6 @@ _DECLARED = {}
 def fold(text):
     joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
     return joined[:600]
-
-
-def read_group_rows(name, path=GROUP_DECLARATION):
-    with open(path, encoding="utf-8") as handle:
-        lines = handle.read().split("\n")
-    start = None
-    for index, line in enumerate(lines):
-        if line.startswith("const std::vector<EntryParam>& %s(" % name):
-            start = index
-            break
-    if start is None:
-        raise AssertionError("the parameter group %s is not declared in %s" % (name, path))
-    rows = []
-    for line in lines[start + 1:]:
-        if line.strip() == "};":
-            break
-        param = PARAM_DECL_ROW.match(line)
-        if param is not None:
-            rows.append((param.group("name"), param.group("takes_value") == "true"))
-    return rows
-
-
-def read_group(name, path=GROUP_DECLARATION):
-    return [param for param, _takes_value in read_group_rows(name, path)]
 
 
 def report_reading():
