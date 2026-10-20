@@ -27,6 +27,7 @@
 #include "gui/entries.h"
 #include "gui/gizmo_cli.h"
 #include "gui/i18n.h"
+#include "gui/platform_plugin.h"
 #include "gui/screenshot.h"
 #include "gui/session_executor.h"
 #include "gui/timeline_cli.h"
@@ -46,6 +47,9 @@ namespace mmdm {
 namespace gui {
 namespace main_detail {
 int runWindow(int argc, char **argv, const mmdm::gui::ControlPortRequest &port_request) {
+    if (const std::string refusal = mmdm::gui::platform_plugin_refusal(); !refusal.empty())
+        return mmdm::gui::say_platform_refusal(refusal);
+
     const mmdm::gui::ControlPortPlan plan = mmdm::gui::plan_control_port(port_request);
     if (plan.refused) {
         std::fprintf(stderr, "%s\n", plan.message.c_str());
@@ -145,7 +149,7 @@ int run_gui_entry(const mmdm::gui::Entry &entry, const std::vector<std::string> 
             std::fflush(stderr);
             return viewport.exit_code;
         }
-        use_offscreen_unless_overridden();
+        use_offscreen_unless_overridden_or_stop();
         return mmdm::gui::run_viewport_mode(viewport, argc, argv);
     }
     if (entry.name == "python") {
@@ -156,7 +160,7 @@ int run_gui_entry(const mmdm::gui::Entry &entry, const std::vector<std::string> 
             std::fflush(stderr);
             return mmdm::exit_code_refused();
         }
-        use_offscreen_unless_overridden();
+        use_offscreen_unless_overridden_or_stop();
         return mmdm::gui::run_timeline_mode(script, argc, argv);
     }
     if (entry.name == "timeline_window" || entry.name == "timeline_probe") {
@@ -167,7 +171,7 @@ int run_gui_entry(const mmdm::gui::Entry &entry, const std::vector<std::string> 
             std::fflush(stderr);
             return mmdm::exit_code_refused();
         }
-        use_offscreen_unless_overridden();
+        use_offscreen_unless_overridden_or_stop();
         return mmdm::gui::run_timeline_mode(timeline, argc, argv);
     }
     if (entry.name == "window_probe") {

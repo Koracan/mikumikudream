@@ -1,5 +1,6 @@
 #include "gui/gizmo_cli.h"
 
+#include "gui/platform_plugin.h"
 #include "gui/screenshot.h"
 #include "gui/shell.h"
 #include "gui/viewport.h"
@@ -322,9 +323,7 @@ std::string window_op_line(const GizmoOpResult &result) {
 }
 
 int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
-    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
-        qputenv("QT_QPA_PLATFORM", "offscreen");
-    }
+    mmdm::gui::use_offscreen_unless_overridden_or_stop();
     QApplication app(argc, argv);
     MainWindow window;
     Viewport *viewport = window.viewport();
@@ -523,9 +522,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
 int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     if (args.mode == GizmoMode::Window)
         return run_gizmo_window_mode(args, argc, argv);
-    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
-        qputenv("QT_QPA_PLATFORM", "offscreen");
-    }
+    mmdm::gui::use_offscreen_unless_overridden_or_stop();
     QApplication app(argc, argv);
     MainWindow window;
     window.show();

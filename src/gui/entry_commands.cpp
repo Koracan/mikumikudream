@@ -27,6 +27,7 @@
 #include "gui/entries.h"
 #include "gui/gizmo_cli.h"
 #include "gui/i18n.h"
+#include "gui/platform_plugin.h"
 #include "gui/screenshot.h"
 #include "gui/session_executor.h"
 #include "gui/timeline_cli.h"
@@ -61,12 +62,6 @@ int count_size_checked() {
 namespace mmdm {
 namespace gui {
 namespace main_detail {
-void use_offscreen_unless_overridden() {
-    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
-        qputenv("QT_QPA_PLATFORM", "offscreen");
-    }
-}
-
 int language_clicks() {
     const QByteArray raw = qgetenv("MMDM_UI_LANG_CLICKS");
     if (raw.isEmpty())
@@ -91,7 +86,7 @@ int printVersion() {
 }
 
 int runSelfTest(int argc, char **argv) {
-    use_offscreen_unless_overridden();
+    use_offscreen_unless_overridden_or_stop();
     QApplication app(argc, argv);
 
     QMainWindow window;
@@ -116,7 +111,7 @@ int runSelfTest(int argc, char **argv) {
 }
 
 int runSmokeTest(int argc, char **argv) {
-    use_offscreen_unless_overridden();
+    use_offscreen_unless_overridden_or_stop();
     QApplication app(argc, argv);
 
     mmdm::gui::MainWindow window;
@@ -142,7 +137,7 @@ int runSmokeTest(int argc, char **argv) {
 }
 
 int runPythonScript(const std::string &script, const std::vector<std::string> &script_args) {
-    use_offscreen_unless_overridden();
+    use_offscreen_unless_overridden_or_stop();
     int fake_argc = 1;
     char program[] = "mmdm_gui";
     char *fake_argv[] = {program, nullptr};
@@ -181,7 +176,7 @@ int settle_layout(QApplication &app, QWidget &window) {
 }
 
 int runScreenshot(const mmdm::gui::ScreenshotRequest &request, int argc, char **argv) {
-    use_offscreen_unless_overridden();
+    use_offscreen_unless_overridden_or_stop();
     QApplication app(argc, argv);
 
     mmdm::gui::MainWindow window;
