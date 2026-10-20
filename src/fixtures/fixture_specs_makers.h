@@ -36,6 +36,8 @@ Fixture make_two_material_faces();
 Fixture make_two_material_shared_vertex();
 Fixture make_material_facts();
 Fixture make_two_facing_quads();
+Fixture make_blend_back_to_front();
+Fixture make_blend_front_to_back();
 
 }
 }

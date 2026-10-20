@@ -389,6 +389,14 @@ WINDOW_COLD_START_BUDGETS = {
         " which block belongs in a view are read out of the fixture's PMX bytes by the criterion itself, and the"
         " camera's eye / look_at is the command line program's viewport reading (that program links no Qt, so it"
         " starts no window at all); every counter-proof is arithmetic over readings it builds"),
+    "test_167_the_blend_and_the_draw_order": (1, "ONE real-display window with its control port carries"
+        " the whole module: the two samples are opened one after the other on that one session, and the four"
+        " pictures (two samples x the gpu arm / the cpu arm) are four render_frame requests on it - the two"
+        " samples have to be drawn by the same session's camera and their overlap colours are each other's"
+        " control arm, so a second launch would only buy another camera. 1 is what the worker's own counter"
+        " reads. The camera those readings are measured against is the command line program's viewport"
+        " reading (mmdm.exe links no Qt, so it starts no window at all), and every counter-proof is arithmetic"
+        " over readings the criterion builds itself"),
     "test_166_the_textures_alpha_test_and_the_cannot_draw_gate": (2, "two window launches, and neither can"
         " share the other's window: ONE real-display window with its control port carries the nine copies of"
         " the sample (nine open_model / open_motion pairs on that one session, one render_frame request each),"
@@ -573,6 +581,15 @@ WINDOW_HOST_REASONS = {
         " real-display window can build a graphics backend to draw with - an offscreen window refuses gpu by"
         " name and leaves no picture. ONE launch runs the whole module: one session, two views of it (the"
         " second one is a camera orbit), four render_frame requests",
+    "test_167_the_blend_and_the_draw_order": "[window-run] what it judges is the pixels the gpu renderer"
+        " writes where two blocks overlap in depth: one of them is translucent, and the drawing order is the"
+        " order the materials sit in the asset - gpu only exists in the program that links the interface"
+        " layer (mmdm.exe has none of it, which is a link-time fact), and only a real-display window can"
+        " build a graphics backend to draw with (an offscreen window refuses gpu by name and leaves no"
+        " picture). ONE launch runs the whole module: one session, two samples, four render_frame requests."
+        " 1 is what the worker's own counter reads: the camera the pictures are measured against is the"
+        " command line program's viewport reading, and every counter-proof is arithmetic over readings the"
+        " criterion builds",
     "test_166_the_textures_alpha_test_and_the_cannot_draw_gate": "[window-run] what it judges is the pixels"
         " the gpu renderer writes when a material carries a diffuse texture: the texture is sampled, the final"
         " alpha goes through the 0.5 test, and a texture that cannot be decoded is drawn as the 1x1 magenta"

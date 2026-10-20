@@ -72,6 +72,10 @@
 | assets/fixtures/material-facts.vmd | vmd(model_motion) | 162 | {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0} | {"bone": [0], "morph": [], "camera": [], "ik": []} |
 | assets/fixtures/two-facing-quads.pmx | pmx | 165 | {"vertices": 12, "indices": 18, "materials": 3, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0} | {} |
 | assets/fixtures/two-facing-quads.vmd | vmd(model_motion) | 165 | {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0} | {"bone": [0], "morph": [], "camera": [], "ik": []} |
+| assets/fixtures/blend-back-to-front.pmx | pmx | 167 | {"vertices": 8, "indices": 12, "materials": 2, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0} | {} |
+| assets/fixtures/blend-back-to-front.vmd | vmd(model_motion) | 167 | {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0} | {"bone": [0], "morph": [], "camera": [], "ik": []} |
+| assets/fixtures/blend-front-to-back.pmx | pmx | 167 | {"vertices": 8, "indices": 12, "materials": 2, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0} | {} |
+| assets/fixtures/blend-front-to-back.vmd | vmd(model_motion) | 167 | {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0} | {"bone": [0], "morph": [], "camera": [], "ik": []} |
 
 ## 畸变样本（触发解析失败与警告路径）
 

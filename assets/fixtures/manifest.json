@@ -640,6 +640,46 @@
       "measures": "none",
       "pollution": "",
       "sha256": "6a10dcf5857156bce8c6170e96f2d218f2a4671861216cd2910563583c3f190e"
+    },
+    {
+      "path": "assets/fixtures/blend-back-to-front.pmx",
+      "kind": "pmx",
+      "serves": "167",
+      "counts": {"vertices": 8, "indices": 12, "materials": 2, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "69cff2a57293a5eab5504c0b9c27d7099a0dc6606f7369d37463270ffbfb8a05"
+    },
+    {
+      "path": "assets/fixtures/blend-back-to-front.vmd",
+      "kind": "vmd",
+      "serves": "167",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "sha256": "c767565cd199033b0b2b882e1d14e7edd21a4f75db75cf44b386efd343c48805"
+    },
+    {
+      "path": "assets/fixtures/blend-front-to-back.pmx",
+      "kind": "pmx",
+      "serves": "167",
+      "counts": {"vertices": 8, "indices": 12, "materials": 2, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "21e746bd6eb7e41c958b12b2d3caad2f08345cd6ca3f1db475b8c9183ee8493a"
+    },
+    {
+      "path": "assets/fixtures/blend-front-to-back.vmd",
+      "kind": "vmd",
+      "serves": "167",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "sha256": "146d6ca4fcc9051f4b6cc098e833a82ac2f2cbf985a637f0d71142c8a636acc9"
     }
   ],
   "malformed": [
