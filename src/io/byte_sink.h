@@ -10,7 +10,7 @@ namespace mmdm {
 namespace io {
 
 class ByteSink {
-public:
+  public:
     void u8(std::uint8_t v) { buf_.push_back(v); }
     void i8(std::int8_t v) { buf_.push_back(static_cast<std::uint8_t>(v)); }
 
@@ -21,7 +21,8 @@ public:
     void i16(std::int16_t v) { u16(static_cast<std::uint16_t>(v)); }
 
     void u32(std::uint32_t v) {
-        for (int i = 0; i < 4; ++i) u8(static_cast<std::uint8_t>((v >> (8 * i)) & 0xffu));
+        for (int i = 0; i < 4; ++i)
+            u8(static_cast<std::uint8_t>((v >> (8 * i)) & 0xffu));
     }
     void i32(std::int32_t v) { u32(static_cast<std::uint32_t>(v)); }
 
@@ -31,28 +32,41 @@ public:
         u32(bits);
     }
 
-    void bytes(const void* p, std::size_t n) {
-        const std::uint8_t* q = static_cast<const std::uint8_t*>(p);
+    void bytes(const void *p, std::size_t n) {
+        const std::uint8_t *q = static_cast<const std::uint8_t *>(p);
         buf_.insert(buf_.end(), q, q + n);
     }
-    void bytes(const std::string& s) { bytes(s.data(), s.size()); }
+    void bytes(const std::string &s) { bytes(s.data(), s.size()); }
     void zeros(std::size_t n) { buf_.insert(buf_.end(), n, static_cast<std::uint8_t>(0)); }
 
-    void vec3(const float* v) { f32(v[0]); f32(v[1]); f32(v[2]); }
-    void vec4(const float* v) { f32(v[0]); f32(v[1]); f32(v[2]); f32(v[3]); }
+    void vec3(const float *v) {
+        f32(v[0]);
+        f32(v[1]);
+        f32(v[2]);
+    }
+    void vec4(const float *v) {
+        f32(v[0]);
+        f32(v[1]);
+        f32(v[2]);
+        f32(v[3]);
+    }
 
-        // PMX 变宽索引：-1 写成全 1，否则按 size 字节小端写。
+    // PMX 变宽索引：-1 写成全 1，否则按 size 字节小端写。
 
     bool index(std::int32_t index, int size) {
-        if (size != 1 && size != 2 && size != 4) return false;
+        if (size != 1 && size != 2 && size != 4)
+            return false;
         if (index < 0) {
             const std::size_t base = buf_.size();
             zeros(static_cast<std::size_t>(size));
-            for (int i = 0; i < size; ++i) buf_[base + static_cast<std::size_t>(i)] = 0xff;
+            for (int i = 0; i < size; ++i)
+                buf_[base + static_cast<std::size_t>(i)] = 0xff;
             return true;
         }
-        if (size == 1 && index > 0xff) return false;
-        if (size == 2 && index > 0xffff) return false;
+        if (size == 1 && index > 0xff)
+            return false;
+        if (size == 2 && index > 0xffff)
+            return false;
         if (size == 1) {
             u8(static_cast<std::uint8_t>(index));
         } else if (size == 2) {
@@ -63,11 +77,11 @@ public:
         return true;
     }
 
-    const std::vector<std::uint8_t>& data() const { return buf_; }
+    const std::vector<std::uint8_t> &data() const { return buf_; }
     std::size_t size() const { return buf_.size(); }
     void clear() { buf_.clear(); }
 
-private:
+  private:
     std::vector<std::uint8_t> buf_;
 };
 

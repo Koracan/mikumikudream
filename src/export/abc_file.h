@@ -20,9 +20,9 @@ struct AbcMeshSpec {
     std::vector<int> face_indices;
 };
 
-std::vector<int> abc_face_indices_from_internal(const AbcMeshSpec& spec);
+std::vector<int> abc_face_indices_from_internal(const AbcMeshSpec &spec);
 
-bool write_poly_mesh_abc(const std::string& path, const AbcMeshSpec& spec,
-                         const std::vector<AbcMeshSample>& samples, std::string& error);
+bool write_poly_mesh_abc(const std::string &path, const AbcMeshSpec &spec, const std::vector<AbcMeshSample> &samples,
+                         std::string &error);
 
 }

@@ -21,8 +21,8 @@ struct SessionCamera {
 SessionCamera session_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label,
                                 FrameIndex frame);
 
-SessionCamera view_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label,
-                             FrameIndex frame, const EditorCamera &editor);
+SessionCamera view_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label, FrameIndex frame,
+                             const EditorCamera &editor);
 
 std::string session_camera_matrix_sha256(const CameraParameters &camera, float aspect);
 

@@ -24,11 +24,11 @@ struct Value {
     bool is_array() const { return kind == Kind::Array; }
     bool is_object() const { return kind == Kind::Object; }
 
-    const Value* find(const std::string& key) const;
-    const char* kind_name() const;
+    const Value *find(const std::string &key) const;
+    const char *kind_name() const;
 };
 
-bool parse(const std::string& text, Value& out, std::string& error);
+bool parse(const std::string &text, Value &out, std::string &error);
 
 }
 }

@@ -23,7 +23,7 @@
 namespace mmdm {
 namespace fixtures {
 
-void make_tube(io::PmxFile& model, int first_bone, int bone_count, float height) {
+void make_tube(io::PmxFile &model, int first_bone, int bone_count, float height) {
     const int segments = 12;
     for (int ring = 0; ring < 2; ++ring) {
         for (int i = 0; i < segments; ++i) {
@@ -72,20 +72,22 @@ void make_tube(io::PmxFile& model, int first_bone, int bone_count, float height)
     }
 }
 
-io::PmxBone make_bone(const std::string& name, const std::string& name_en, std::int32_t parent,
-                      float x, float y, float z) {
+io::PmxBone make_bone(const std::string &name, const std::string &name_en, std::int32_t parent, float x, float y,
+                      float z) {
     io::PmxBone bone;
     bone.name = name;
     bone.name_en = name_en;
     bone.parent_index = parent;
-    bone.position[0] = x; bone.position[1] = y; bone.position[2] = z;
+    bone.position[0] = x;
+    bone.position[1] = y;
+    bone.position[2] = z;
     bone.tail_offset[1] = 0.2f;
     bone.flags = io::pmx_bone_flag::kRotatable | io::pmx_bone_flag::kMovable | io::pmx_bone_flag::kVisible |
                  io::pmx_bone_flag::kControllable;
     return bone;
 }
 
-void add_material(io::PmxFile& model, const std::string& name, std::int32_t index_count) {
+void add_material(io::PmxFile &model, const std::string &name, std::int32_t index_count) {
     io::PmxMaterial m;
     m.name = name;
     m.index_count = index_count;
@@ -93,7 +95,7 @@ void add_material(io::PmxFile& model, const std::string& name, std::int32_t inde
     model.materials.push_back(m);
 }
 
-void add_root_frame(io::PmxFile& model, bool with_exp) {
+void add_root_frame(io::PmxFile &model, bool with_exp) {
     io::PmxFrame root;
     root.name = "Root";
     root.special_flag = 1;
@@ -119,13 +121,15 @@ void add_root_frame(io::PmxFile& model, bool with_exp) {
 io::PmxMorphVertexOffset vtx_offset(std::int32_t index, float x, float y, float z) {
     io::PmxMorphVertexOffset o;
     o.vertex_index = index;
-    o.offset[0] = x; o.offset[1] = y; o.offset[2] = z;
+    o.offset[0] = x;
+    o.offset[1] = y;
+    o.offset[2] = z;
     return o;
 }
 
 constexpr float kFixtureMorphOffset = 0.05f;
 
-void add_test_vertex_morph(io::PmxFile& model) {
+void add_test_vertex_morph(io::PmxFile &model) {
     io::PmxMorph morph;
     morph.name = kFixtureMorphName;
     morph.name_en = "test-push";
@@ -138,21 +142,27 @@ void add_test_vertex_morph(io::PmxFile& model) {
 
 io::VmdBezier curve(std::uint8_t x1, std::uint8_t y1, std::uint8_t x2, std::uint8_t y2) {
     io::VmdBezier c;
-    c.x1 = x1; c.y1 = y1; c.x2 = x2; c.y2 = y2;
+    c.x1 = x1;
+    c.y1 = y1;
+    c.x2 = x2;
+    c.y2 = y2;
     return c;
 }
 
-io::VmdBoneKey bone_key(const std::string& name, std::uint32_t frame, float x, float y, float z) {
+io::VmdBoneKey bone_key(const std::string &name, std::uint32_t frame, float x, float y, float z) {
     io::VmdBoneKey key;
     key.bone_name = name;
     key.frame = frame;
-    key.position[0] = x; key.position[1] = y; key.position[2] = z;
+    key.position[0] = x;
+    key.position[1] = y;
+    key.position[2] = z;
     return key;
 }
 
-std::string original_bone_name(const io::PmxFile& model, const std::string& name_en) {
-    for (const io::PmxBone& bone : model.bones) {
-        if (bone.name_en == name_en) return bone.name;
+std::string original_bone_name(const io::PmxFile &model, const std::string &name_en) {
+    for (const io::PmxBone &bone : model.bones) {
+        if (bone.name_en == name_en)
+            return bone.name;
     }
     return name_en;
 }
@@ -161,7 +171,7 @@ std::string legacy_camera_violation_with_ik() {
     return std::string(kLegacyCameraViolation) + ", and the IK segment sits after it, so real MMD never reads it";
 }
 
-void add_camera_track(io::VmdFile& vmd, std::uint32_t last_frame) {
+void add_camera_track(io::VmdFile &vmd, std::uint32_t last_frame) {
     io::VmdCameraKey first;
     first.frame = 0;
     first.distance = -25.0f;
@@ -172,7 +182,8 @@ void add_camera_track(io::VmdFile& vmd, std::uint32_t last_frame) {
     first.rotation[1] = 0.0f;
     first.rotation[2] = 0.0f;
     first.fov_degrees = 30;
-    for (int c = 0; c < 6; ++c) first.curve[c] = curve(20, 20, 107, 107);
+    for (int c = 0; c < 6; ++c)
+        first.curve[c] = curve(20, 20, 107, 107);
     first.curve[io::kVmdCameraDistance] = curve(12, 44, 88, 100);
     vmd.camera_keys.push_back(first);
 
@@ -214,8 +225,8 @@ void add_camera_track(io::VmdFile& vmd, std::uint32_t last_frame) {
     vmd.camera_keys.push_back(last);
 }
 
-io::VmdFile make_host_motion(const std::string& model_name, const std::string& bone,
-                             std::uint32_t last_frame, float step_x, float degrees_per_frame) {
+io::VmdFile make_host_motion(const std::string &model_name, const std::string &bone, std::uint32_t last_frame,
+                             float step_x, float degrees_per_frame) {
     io::VmdFile vmd;
     vmd.version = 2;
     vmd.model_name = model_name;
@@ -224,7 +235,8 @@ io::VmdFile make_host_motion(const std::string& model_name, const std::string& b
         io::VmdBoneKey key = bone_key(bone, frame, step_x * float(frame), 0.0f, 0.0f);
         key.rotation[2] = std::sin(half);
         key.rotation[3] = std::cos(half);
-        for (int c = 0; c < 4; ++c) key.curve[c] = curve(20, 20, 107, 107);
+        for (int c = 0; c < 4; ++c)
+            key.curve[c] = curve(20, 20, 107, 107);
         vmd.bone_keys.push_back(key);
     }
     return vmd;

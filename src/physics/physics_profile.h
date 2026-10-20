@@ -35,7 +35,7 @@ struct PhysicsPrerollSettings {
     int hold_steps = 200;
 };
 
-extern const char* const kPhysicsProfileSchema;
+extern const char *const kPhysicsProfileSchema;
 
 struct PhysicsProfile {
     std::string schema;
@@ -65,7 +65,7 @@ struct PhysicsProfile {
     Origin origin = Origin::BuiltinDefault;
     std::string source_path;
 
-    const char* origin_name() const;
+    const char *origin_name() const;
     bool is_named_file() const { return origin != Origin::BuiltinDefault; }
 
     bool allows_substeps(int substeps_value) const;
@@ -73,11 +73,11 @@ struct PhysicsProfile {
     double step_seconds(int substeps_value) const;
 };
 
-const PhysicsProfile& builtin_physics_profile();
+const PhysicsProfile &builtin_physics_profile();
 
-std::string builtin_profile_canonical_text(const PhysicsProfile& profile);
+std::string builtin_profile_canonical_text(const PhysicsProfile &profile);
 
-bool is_documented_builtin_profile_name(const std::string& name_or_path);
+bool is_documented_builtin_profile_name(const std::string &name_or_path);
 
 struct PhysicsProfileLoad {
     PhysicsProfile profile;
@@ -86,14 +86,14 @@ struct PhysicsProfileLoad {
     bool ok() const { return errors.empty(); }
 };
 
-PhysicsProfileLoad resolve_physics_profile(const std::string& name_or_path);
+PhysicsProfileLoad resolve_physics_profile(const std::string &name_or_path);
 
-PhysicsProfileLoad resolve_physics_profile_from(const std::string& name_or_path, const std::string& exe_dir,
-                                                const std::string& env_profiles_dir);
+PhysicsProfileLoad resolve_physics_profile_from(const std::string &name_or_path, const std::string &exe_dir,
+                                                const std::string &env_profiles_dir);
 
-PhysicsProfileLoad load_physics_profile_file(const std::string& path);
+PhysicsProfileLoad load_physics_profile_file(const std::string &path);
 
-bool parse_preroll_override(const std::string& text, int& blend_steps, int& hold_steps, std::string& error);
+bool parse_preroll_override(const std::string &text, int &blend_steps, int &hold_steps, std::string &error);
 
 std::string current_executable_dir();
 

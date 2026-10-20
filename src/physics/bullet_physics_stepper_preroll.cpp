@@ -23,8 +23,7 @@
 
 namespace mmdm {
 
-void BulletPhysicsStepper::Impl::preroll(Scene& scene, const PhysicsProfile& profile,
-                                         PhysicsRunReport& report) {
+void BulletPhysicsStepper::Impl::preroll(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report) {
     const bool preroll_on = profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0;
     if (preroll_on) {
         run_preroll(scene, profile, report);
@@ -33,7 +32,7 @@ void BulletPhysicsStepper::Impl::preroll(Scene& scene, const PhysicsProfile& pro
     report.settling.blend_steps = 0;
     report.settling.hold_steps = 0;
     report.settling.steps = 0;
-    for (const auto& binding : bindings) {
+    for (const auto &binding : bindings) {
         if (binding->mode != RigidBodyMode::Physics && binding->mode != RigidBodyMode::PhysicsAndBone) {
             continue;
         }
@@ -44,11 +43,12 @@ void BulletPhysicsStepper::Impl::preroll(Scene& scene, const PhysicsProfile& pro
     report.has_preroll_end = true;
 }
 
-void BulletPhysicsStepper::preroll(Scene& scene) { impl_->preroll(scene, seeded_profile(), report_); }
+void BulletPhysicsStepper::preroll(Scene &scene) { impl_->preroll(scene, seeded_profile(), report_); }
 
 void BulletPhysicsStepper::Impl::place_kinematic_bodies() {
-    for (const auto& binding : bindings) {
-        if (binding->kinematic_state == nullptr) continue;
+    for (const auto &binding : bindings) {
+        if (binding->kinematic_state == nullptr)
+            continue;
         if (binding->bone < 0 || static_cast<std::size_t>(binding->bone) >= bone_pose[binding->model].size()) {
             continue;
         }
@@ -57,12 +57,13 @@ void BulletPhysicsStepper::Impl::place_kinematic_bodies() {
     }
 }
 
-void BulletPhysicsStepper::Impl::capture_blend_target(Scene& scene) {
+void BulletPhysicsStepper::Impl::capture_blend_target(Scene &scene) {
     blend_target = rest_pose;
     for (std::size_t model = 0; model < scene.models.size() && model < rest_pose.size(); ++model) {
-        const ModelInstance& instance = scene.models[model];
-        const PoseChannel& channel = instance.pose;
-        if (bullet_stepper_detail::no_pose_seed_red_arm() || !channel.aligned(instance.skeleton.bones.size())) continue;
+        const ModelInstance &instance = scene.models[model];
+        const PoseChannel &channel = instance.pose;
+        if (bullet_stepper_detail::no_pose_seed_red_arm() || !channel.aligned(instance.skeleton.bones.size()))
+            continue;
         for (std::size_t bone = 0; bone < rest_pose[model].size() && bone < channel.bones.size(); ++bone) {
             blend_target[model][bone] = bullet_stepper_detail::channel_bone_world(instance, bone);
         }
@@ -73,8 +74,8 @@ void BulletPhysicsStepper::Impl::apply_blend_pose(double progress) {
     const btScalar t = static_cast<btScalar>(progress);
     for (std::size_t model = 0; model < bone_pose.size(); ++model) {
         for (std::size_t bone = 0; bone < bone_pose[model].size(); ++bone) {
-            const btTransform& from = rest_pose[model][bone];
-            const btTransform& to = blend_target[model][bone];
+            const btTransform &from = rest_pose[model][bone];
+            const btTransform &to = blend_target[model][bone];
             btTransform pose;
             pose.setOrigin(from.getOrigin().lerp(to.getOrigin(), t));
             pose.setRotation(from.getRotation().slerp(to.getRotation(), t));
@@ -83,14 +84,13 @@ void BulletPhysicsStepper::Impl::apply_blend_pose(double progress) {
     }
 }
 
-void BulletPhysicsStepper::Impl::run_preroll(Scene& scene, const PhysicsProfile& profile,
-                                             PhysicsRunReport& report) {
+void BulletPhysicsStepper::Impl::run_preroll(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report) {
     const int blend_steps = profile.preroll.blend_steps;
     const int hold_steps = profile.preroll.hold_steps;
     const double dt = profile.step_seconds(substeps > 0 ? substeps : 1);
 
-    std::vector<const bullet_stepper_detail::BodyBinding*> dynamic;
-    for (const auto& binding : bindings) {
+    std::vector<const bullet_stepper_detail::BodyBinding *> dynamic;
+    for (const auto &binding : bindings) {
         if (binding->mode == RigidBodyMode::Physics || binding->mode == RigidBodyMode::PhysicsAndBone) {
             dynamic.push_back(binding.get());
         }
@@ -132,9 +132,9 @@ void BulletPhysicsStepper::Impl::run_preroll(Scene& scene, const PhysicsProfile&
     apply_blend_pose(1.0);
     place_kinematic_bodies();
 
-    for (const bullet_stepper_detail::BodyBinding* binding : dynamic) {
-        settling.max_linear_velocity =
-            bullet_stepper_detail::max_of(settling.max_linear_velocity, static_cast<float>(binding->body->getLinearVelocity().length()));
+    for (const bullet_stepper_detail::BodyBinding *binding : dynamic) {
+        settling.max_linear_velocity = bullet_stepper_detail::max_of(
+            settling.max_linear_velocity, static_cast<float>(binding->body->getLinearVelocity().length()));
         settling.max_angular_velocity = bullet_stepper_detail::max_of(
             settling.max_angular_velocity, static_cast<float>(binding->body->getAngularVelocity().length()));
     }
@@ -145,19 +145,20 @@ void BulletPhysicsStepper::Impl::run_preroll(Scene& scene, const PhysicsProfile&
     report.has_preroll_end = true;
 }
 
-JointBoxSnapshot BulletPhysicsStepper::Impl::current_box_snapshot(Scene& scene) {
+JointBoxSnapshot BulletPhysicsStepper::Impl::current_box_snapshot(Scene &scene) {
     box_bodies.assign(scene.models.size(), {});
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
         box_bodies[model].assign(scene.models[model].rigid_bodies.size(), JointBoxBody{});
     }
-    for (const auto& binding : bindings) {
-        if (binding->model >= box_bodies.size()) continue;
+    for (const auto &binding : bindings) {
+        if (binding->model >= box_bodies.size())
+            continue;
         if (binding->rigid_body_index < 0 ||
             static_cast<std::size_t>(binding->rigid_body_index) >= box_bodies[binding->model].size()) {
             continue;
         }
-        const btTransform& world = binding->body->getWorldTransform();
-        JointBoxBody& entry = box_bodies[binding->model][static_cast<std::size_t>(binding->rigid_body_index)];
+        const btTransform &world = binding->body->getWorldTransform();
+        JointBoxBody &entry = box_bodies[binding->model][static_cast<std::size_t>(binding->rigid_body_index)];
         entry.present = true;
         entry.position = bullet_stepper_detail::to_vec3(world.getOrigin());
         entry.rotation = bullet_stepper_detail::to_vec4(world.getRotation());
@@ -165,21 +166,21 @@ JointBoxSnapshot BulletPhysicsStepper::Impl::current_box_snapshot(Scene& scene) 
     return joint_box_snapshot(scene, box_bodies);
 }
 
-void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene& scene) {
+void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene &scene) {
     for (std::size_t model = 0; model < scene.models.size() && model < bone_pose.size(); ++model) {
-        const DeformSkeleton& skeleton = scene.models[model].skeleton;
-        const PoseChannel& channel = scene.models[model].pose;
+        const DeformSkeleton &skeleton = scene.models[model].skeleton;
+        const PoseChannel &channel = scene.models[model].pose;
         const bool posed = !bullet_stepper_detail::no_pose_seed_red_arm() && channel.aligned(skeleton.bones.size());
         for (std::size_t bone = 0; bone < skeleton.bones.size() && bone < bone_pose[model].size(); ++bone) {
-            btTransform& pose = bone_pose[model][bone];
+            btTransform &pose = bone_pose[model][bone];
             if (posed) {
                 pose = bullet_stepper_detail::channel_bone_world(scene.models[model], bone);
                 driven_position[model][bone] = 0;
                 driven_rotation[model][bone] = 0;
             } else {
                 if (!driven_position[model][bone]) {
-                    pose.setOrigin(to_bt(instance_transform_point(scene.models[model].transform,
-                                                                  skeleton.bones[bone].origin)));
+                    pose.setOrigin(
+                        to_bt(instance_transform_point(scene.models[model].transform, skeleton.bones[bone].origin)));
                 }
                 if (!driven_rotation[model][bone]) {
                     if (instance_transform_is_identity(scene.models[model].transform)) {

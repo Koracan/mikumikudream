@@ -8,7 +8,7 @@
 namespace mmdm {
 namespace {
 
-void normalized_quaternion(const Vec4& q, float out[4]) {
+void normalized_quaternion(const Vec4 &q, float out[4]) {
     const float length2 = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
     if (!(length2 > 0.0f)) {
         out[0] = 0.0f;
@@ -30,11 +30,11 @@ std::string number_text(float value) {
     return std::string(buffer);
 }
 
-std::string vec3_text(const Vec3& value) {
+std::string vec3_text(const Vec3 &value) {
     return "(" + number_text(value.x) + ", " + number_text(value.y) + ", " + number_text(value.z) + ")";
 }
 
-bool split_numbers(const std::string& raw, int count, float* out, std::string& error) {
+bool split_numbers(const std::string &raw, int count, float *out, std::string &error) {
     std::size_t begin = 0;
     for (int i = 0; i < count; ++i) {
         const std::size_t comma = raw.find(',', begin);
@@ -43,7 +43,7 @@ bool split_numbers(const std::string& raw, int count, float* out, std::string& e
             error = "'" + raw + "' has " + std::to_string(i + 1) + " number(s), expected " + std::to_string(count);
             return false;
         }
-        char* end = nullptr;
+        char *end = nullptr;
         const float value = std::strtof(token.c_str(), &end);
         if (token.empty() || end == nullptr || *end != '\0' || !std::isfinite(value)) {
             error = "'" + token + "' is not a finite number";
@@ -55,30 +55,27 @@ bool split_numbers(const std::string& raw, int count, float* out, std::string& e
     return true;
 }
 
-std::string scale_refusal(std::size_t instance, const Vec3& scale) {
+std::string scale_refusal(std::size_t instance, const Vec3 &scale) {
     const bool uniform = scale.x == scale.y && scale.y == scale.z;
-    std::string text = "--instance_transform: instance " + std::to_string(instance) + " asks for scale " +
-                       vec3_text(scale) +
-                       ", and an instance transform is a translation + a rotation quaternion with no scale channel "
-                       "at all: " +
-                       (uniform ? "even a uniform scale is unsupported here"
-                                : "non-uniform scale in particular is unsupported") +
-                       ". A non-uniform scale is not a rigid transform (it shears the model), and the skinning "
-                       "matrix (BonePose::world x bind-inverse) has no channel that could carry it, so the geometry "
-                       "would silently disagree with the rest data. It is refused instead of being silently averaged "
-                       "to (1, 1, 1) or truncated to x, because either of those would put the model somewhere the "
-                       "caller never asked for and still exit 0. Consequence: nothing was moved. Give scale "
-                       "(1, 1, 1) or drop the s= field.";
+    std::string text =
+        "--instance_transform: instance " + std::to_string(instance) + " asks for scale " + vec3_text(scale) +
+        ", and an instance transform is a translation + a rotation quaternion with no scale channel "
+        "at all: " +
+        (uniform ? "even a uniform scale is unsupported here" : "non-uniform scale in particular is unsupported") +
+        ". A non-uniform scale is not a rigid transform (it shears the model), and the skinning "
+        "matrix (BonePose::world x bind-inverse) has no channel that could carry it, so the geometry "
+        "would silently disagree with the rest data. It is refused instead of being silently averaged "
+        "to (1, 1, 1) or truncated to x, because either of those would put the model somewhere the "
+        "caller never asked for and still exit 0. Consequence: nothing was moved. Give scale "
+        "(1, 1, 1) or drop the s= field.";
     return text;
 }
 
 }
 
-bool instance_transform_is_identity(const InstanceTransform& transform) {
-    return transform.is_identity();
-}
+bool instance_transform_is_identity(const InstanceTransform &transform) { return transform.is_identity(); }
 
-InstanceTransformBasis instance_transform_basis(const InstanceTransform& transform) {
+InstanceTransformBasis instance_transform_basis(const InstanceTransform &transform) {
     InstanceTransformBasis basis;
     basis.translation = transform.translation;
     if (instance_transform_is_identity(transform)) {
@@ -99,51 +96,55 @@ InstanceTransformBasis instance_transform_basis(const InstanceTransform& transfo
     return basis;
 }
 
-Vec3 instance_transform_point(const InstanceTransform& transform, const Vec3& point) {
-    if (instance_transform_is_identity(transform)) return point;
+Vec3 instance_transform_point(const InstanceTransform &transform, const Vec3 &point) {
+    if (instance_transform_is_identity(transform))
+        return point;
     const InstanceTransformBasis basis = instance_transform_basis(transform);
-    const float* r = basis.rotation;
+    const float *r = basis.rotation;
     return Vec3{r[0] * point.x + r[1] * point.y + r[2] * point.z + basis.translation.x,
                 r[3] * point.x + r[4] * point.y + r[5] * point.z + basis.translation.y,
                 r[6] * point.x + r[7] * point.y + r[8] * point.z + basis.translation.z};
 }
 
-Vec3 instance_transform_direction(const InstanceTransform& transform, const Vec3& direction) {
-    if (instance_transform_is_identity(transform)) return direction;
+Vec3 instance_transform_direction(const InstanceTransform &transform, const Vec3 &direction) {
+    if (instance_transform_is_identity(transform))
+        return direction;
     const InstanceTransformBasis basis = instance_transform_basis(transform);
-    const float* r = basis.rotation;
+    const float *r = basis.rotation;
     return Vec3{r[0] * direction.x + r[1] * direction.y + r[2] * direction.z,
                 r[3] * direction.x + r[4] * direction.y + r[5] * direction.z,
                 r[6] * direction.x + r[7] * direction.y + r[8] * direction.z};
 }
 
-Vec3 instance_transform_inverse_point(const InstanceTransform& transform, const Vec3& point) {
-    if (instance_transform_is_identity(transform)) return point;
+Vec3 instance_transform_inverse_point(const InstanceTransform &transform, const Vec3 &point) {
+    if (instance_transform_is_identity(transform))
+        return point;
     const InstanceTransformBasis basis = instance_transform_basis(transform);
-    const float* r = basis.rotation;
+    const float *r = basis.rotation;
     const Vec3 shifted{point.x - basis.translation.x, point.y - basis.translation.y, point.z - basis.translation.z};
     return Vec3{r[0] * shifted.x + r[3] * shifted.y + r[6] * shifted.z,
                 r[1] * shifted.x + r[4] * shifted.y + r[7] * shifted.z,
                 r[2] * shifted.x + r[5] * shifted.y + r[8] * shifted.z};
 }
 
-Vec3 instance_transform_inverse_direction(const InstanceTransform& transform, const Vec3& direction) {
-    if (instance_transform_is_identity(transform)) return direction;
+Vec3 instance_transform_inverse_direction(const InstanceTransform &transform, const Vec3 &direction) {
+    if (instance_transform_is_identity(transform))
+        return direction;
     const InstanceTransformBasis basis = instance_transform_basis(transform);
-    const float* r = basis.rotation;
+    const float *r = basis.rotation;
     return Vec3{r[0] * direction.x + r[3] * direction.y + r[6] * direction.z,
                 r[1] * direction.x + r[4] * direction.y + r[7] * direction.z,
                 r[2] * direction.x + r[5] * direction.y + r[8] * direction.z};
 }
 
-std::string instance_transform_text(const InstanceTransform& transform) {
+std::string instance_transform_text(const InstanceTransform &transform) {
     return "translation=" + vec3_text(transform.translation) + " rotation=(" + number_text(transform.rotation.x) +
            ", " + number_text(transform.rotation.y) + ", " + number_text(transform.rotation.z) + ", " +
            number_text(transform.rotation.w) + ")";
 }
 
-std::string instance_transform_parse(const std::string& text, std::size_t instance_count,
-                                    std::vector<InstanceTransform>& transforms) {
+std::string instance_transform_parse(const std::string &text, std::size_t instance_count,
+                                     std::vector<InstanceTransform> &transforms) {
     if (text.empty()) {
         return "--instance_transform was given an empty value: the spec is <index>:t=x,y,z[;r=x,y,z,w][;s=x,y,z] "
                "with entries separated by '|' (e.g. \"1:t=0.85,0,0\"), so no instance was transformed";
@@ -163,16 +164,17 @@ std::string instance_transform_parse(const std::string& text, std::size_t instan
             return "--instance_transform: entry '" + entry +
                    "' has no instance index (expected <index>:<fields>, e.g. \"1:t=0.85,0,0\")";
         }
-        char* index_end = nullptr;
+        char *index_end = nullptr;
         const long index = std::strtol(entry.substr(0, colon).c_str(), &index_end, 10);
         if (index_end == nullptr || *index_end != '\0' || entry.substr(0, colon).empty()) {
             return "--instance_transform: '" + entry.substr(0, colon) +
-                   "' is not an instance index (expected an integer 0.." + std::to_string(instance_count - 1) +
-                   ")";
+                   "' is not an instance index (expected an integer 0.." + std::to_string(instance_count - 1) + ")";
         }
         if (index < 0 || static_cast<std::size_t>(index) >= instance_count) {
-            return "--instance_transform: instance index " + std::to_string(index) + " is out of range: this scene "
-                   "has " + std::to_string(instance_count) + " instance(s) (0.." + std::to_string(instance_count - 1) +
+            return "--instance_transform: instance index " + std::to_string(index) +
+                   " is out of range: this scene "
+                   "has " +
+                   std::to_string(instance_count) + " instance(s) (0.." + std::to_string(instance_count - 1) +
                    "), so the entry '" + entry + "' would be dropped silently; it is refused instead";
         }
         if (seen[static_cast<std::size_t>(index)]) {
@@ -190,14 +192,16 @@ std::string instance_transform_parse(const std::string& text, std::size_t instan
         }
         while (true) {
             const std::size_t semi = body.find(';', field_begin);
-            fields.push_back(semi == std::string::npos ? body.substr(field_begin) : body.substr(field_begin, semi - field_begin));
-            if (semi == std::string::npos) break;
+            fields.push_back(semi == std::string::npos ? body.substr(field_begin)
+                                                       : body.substr(field_begin, semi - field_begin));
+            if (semi == std::string::npos)
+                break;
             field_begin = semi + 1;
         }
         bool has_scale = false;
         Vec3 scale{1.0f, 1.0f, 1.0f};
         bool has_translation = false, has_rotation = false;
-        for (const std::string& field : fields) {
+        for (const std::string &field : fields) {
             const std::size_t equals = field.find('=');
             if (equals == std::string::npos) {
                 return "--instance_transform: field '" + field + "' in entry '" + entry +
@@ -212,7 +216,8 @@ std::string instance_transform_parse(const std::string& text, std::size_t instan
                 }
                 float values[3];
                 if (!split_numbers(raw, 3, values, problem)) {
-                    return "--instance_transform: field 't' of entry '" + entry + "' needs 3 numbers (x,y,z) but " + problem;
+                    return "--instance_transform: field 't' of entry '" + entry + "' needs 3 numbers (x,y,z) but " +
+                           problem;
                 }
                 transform.translation = Vec3{values[0], values[1], values[2]};
                 has_translation = true;
@@ -222,10 +227,12 @@ std::string instance_transform_parse(const std::string& text, std::size_t instan
                 }
                 float values[4];
                 if (!split_numbers(raw, 4, values, problem)) {
-                    return "--instance_transform: field 'r' of entry '" + entry + "' needs 4 numbers (x,y,z,w) but " + problem;
+                    return "--instance_transform: field 'r' of entry '" + entry + "' needs 4 numbers (x,y,z,w) but " +
+                           problem;
                 }
                 if (!(values[0] != 0.0f || values[1] != 0.0f || values[2] != 0.0f || values[3] != 0.0f)) {
-                    return "--instance_transform: instance " + std::to_string(index) + " rotation (0, 0, 0, 0) has "
+                    return "--instance_transform: instance " + std::to_string(index) +
+                           " rotation (0, 0, 0, 0) has "
                            "length 0, which is not a rotation (it cannot be normalised and would silently act as "
                            "the identity): give a non-zero quaternion (x, y, z, w) or drop the r= field";
                 }
@@ -237,7 +244,8 @@ std::string instance_transform_parse(const std::string& text, std::size_t instan
                 }
                 float values[3];
                 if (!split_numbers(raw, 3, values, problem)) {
-                    return "--instance_transform: field 's' of entry '" + entry + "' needs 3 numbers (x,y,z) but " + problem;
+                    return "--instance_transform: field 's' of entry '" + entry + "' needs 3 numbers (x,y,z) but " +
+                           problem;
                 }
                 scale = Vec3{values[0], values[1], values[2]};
                 has_scale = true;
@@ -250,7 +258,8 @@ std::string instance_transform_parse(const std::string& text, std::size_t instan
             return scale_refusal(static_cast<std::size_t>(index), scale);
         }
         transforms[static_cast<std::size_t>(index)] = transform;
-        if (bar == std::string::npos) break;
+        if (bar == std::string::npos)
+            break;
         entry_begin = bar + 1;
     }
     return std::string();

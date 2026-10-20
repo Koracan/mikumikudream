@@ -41,66 +41,57 @@ using namespace mmdm::control_port_detail;
 
 namespace control_port_detail {
 
-std::string trim(const std::string& text)
-{
+std::string trim(const std::string &text) {
     std::size_t begin = 0;
     std::size_t end = text.size();
-    while (begin < end && (text[begin] == ' ' || text[begin] == '\t' || text[begin] == '\r' ||
-                           text[begin] == '\n')) {
+    while (begin < end && (text[begin] == ' ' || text[begin] == '\t' || text[begin] == '\r' || text[begin] == '\n')) {
         ++begin;
     }
-    while (end > begin && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r' ||
-                           text[end - 1] == '\n')) {
+    while (end > begin &&
+           (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r' || text[end - 1] == '\n')) {
         --end;
     }
     return text.substr(begin, end - begin);
 }
 
-std::string declared_field_names(const std::vector<ControlPortField>& fields)
-{
+std::string declared_field_names(const std::vector<ControlPortField> &fields) {
     std::string out;
-    for (const ControlPortField& field : fields) {
-        if (!out.empty()) out += ", ";
+    for (const ControlPortField &field : fields) {
+        if (!out.empty())
+            out += ", ";
         out += field.name;
     }
     return out;
 }
 
-std::string declared_op_names_text()
-{
+std::string declared_op_names_text() {
     std::string out;
-    for (const ControlPortOpDecl& op : control_port_ops()) {
-        if (!out.empty()) out += " / ";
+    for (const ControlPortOpDecl &op : control_port_ops()) {
+        if (!out.empty())
+            out += " / ";
         out += op.op;
     }
     return out;
 }
 
-long long now_ms()
-{
+long long now_ms() {
     using namespace std::chrono;
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
-long long process_id()
-{
-    return static_cast<long long>(GetCurrentProcessId());
-}
+long long process_id() { return static_cast<long long>(GetCurrentProcessId()); }
 
-bool declares_edit_writes(const std::string& name)
-{
-    const mmdm::Operator* op = mmdm::Registry::instance().find(name);
+bool declares_edit_writes(const std::string &name) {
+    const mmdm::Operator *op = mmdm::Registry::instance().find(name);
     return op != nullptr && op->declaration.writes_edit_data;
 }
 
-bool declares_data_answer(const std::string& name)
-{
-    const mmdm::Operator* op = mmdm::Registry::instance().find(name);
+bool declares_data_answer(const std::string &name) {
+    const mmdm::Operator *op = mmdm::Registry::instance().find(name);
     return op != nullptr && op->declaration.answer_carries_data;
 }
 
-std::string peer_name(const sockaddr_in& peer)
-{
+std::string peer_name(const sockaddr_in &peer) {
     char host[64] = {0};
     if (::inet_ntop(AF_INET, &peer.sin_addr, host, sizeof(host)) == nullptr) {
         std::snprintf(host, sizeof(host), "(unreadable address)");
@@ -108,56 +99,54 @@ std::string peer_name(const sockaddr_in& peer)
     return std::string(host) + ":" + std::to_string(ntohs(peer.sin_port));
 }
 
-const JsonValue* member_of(const JsonValue& object, const std::string& name)
-{
-    for (const auto& pair : object.members) {
-        if (pair.first == name) return &pair.second;
+const JsonValue *member_of(const JsonValue &object, const std::string &name) {
+    for (const auto &pair : object.members) {
+        if (pair.first == name)
+            return &pair.second;
     }
     return nullptr;
 }
 
-bool is_one_json_object(const std::string& text)
-{
+bool is_one_json_object(const std::string &text) {
     JsonValue value;
     std::string problem;
     JsonReader reader(text);
     return reader.parse(&value, &problem) && value.kind == JsonValue::Kind::Object;
 }
 
-std::string string_array_json(const std::vector<std::string>& lines)
-{
+std::string string_array_json(const std::vector<std::string> &lines) {
     std::string out = "[";
     for (std::size_t i = 0; i < lines.size(); ++i) {
-        if (i != 0) out += ",";
+        if (i != 0)
+            out += ",";
         out += json::quote(lines[i]);
     }
     out += "]";
     return out;
 }
 
-std::string first_line_of(const std::string& text, std::size_t limit)
-{
+std::string first_line_of(const std::string &text, std::size_t limit) {
     std::size_t begin = 0;
     for (;;) {
         const std::size_t end = text.find('\n', begin);
-        const std::string line =
-            trim(text.substr(begin, end == std::string::npos ? std::string::npos : end - begin));
+        const std::string line = trim(text.substr(begin, end == std::string::npos ? std::string::npos : end - begin));
         if (!line.empty()) {
             return line.size() > limit ? line.substr(0, limit) + "..." : line;
         }
-        if (end == std::string::npos) return std::string();
+        if (end == std::string::npos)
+            return std::string();
         begin = end + 1;
     }
 }
 
-std::string undeclared_field_refusal(const JsonValue& root)
-{
-    for (const auto& pair : root.members) {
+std::string undeclared_field_refusal(const JsonValue &root) {
+    for (const auto &pair : root.members) {
         bool declared = false;
-        for (const ControlPortField& field : control_port_request_fields()) {
+        for (const ControlPortField &field : control_port_request_fields()) {
             declared = declared || field.name == pair.first;
         }
-        if (declared) continue;
+        if (declared)
+            continue;
         return "control_port: refusing: the request has no field named '" + pair.first +
                "' (it declares: " + declared_field_names(control_port_request_fields()) +
                "); an undeclared field would be silently ignored, so it is refused; nothing was done";
@@ -165,19 +154,20 @@ std::string undeclared_field_refusal(const JsonValue& root)
     return std::string();
 }
 
-RequestName name_of(const std::string& text)
-{
+RequestName name_of(const std::string &text) {
     RequestName name;
     JsonValue root;
     std::string problem;
     JsonReader reader(text);
-    if (!reader.parse(&root, &problem) || root.kind != JsonValue::Kind::Object) return name;
-    const JsonValue* op = member_of(root, "op");
-    if (op == nullptr || op->kind != JsonValue::Kind::String) return name;
+    if (!reader.parse(&root, &problem) || root.kind != JsonValue::Kind::Object)
+        return name;
+    const JsonValue *op = member_of(root, "op");
+    if (op == nullptr || op->kind != JsonValue::Kind::String)
+        return name;
     name.op = op->text;
     if (name.op == "run_script") {
-        const JsonValue* code = member_of(root, "script");
-        const JsonValue* path = member_of(root, "script_path");
+        const JsonValue *code = member_of(root, "script");
+        const JsonValue *path = member_of(root, "script_path");
         if (code != nullptr && code->kind == JsonValue::Kind::String) {
             name.summary = "run_script: " + first_line_of(code->text, 60);
         } else if (path != nullptr && path->kind == JsonValue::Kind::String) {
@@ -186,20 +176,19 @@ RequestName name_of(const std::string& text)
             name.summary = "run_script";
         }
     } else if (name.op == "run_operator") {
-        const JsonValue* which = member_of(root, "operator");
-        name.summary = which != nullptr && which->kind == JsonValue::Kind::String
-                           ? "run_operator: " + which->text
-                           : std::string("run_operator");
+        const JsonValue *which = member_of(root, "operator");
+        name.summary = which != nullptr && which->kind == JsonValue::Kind::String ? "run_operator: " + which->text
+                                                                                  : std::string("run_operator");
     } else {
         name.summary = name.op;
     }
     return name;
 }
 
-bool is_control_request(const RequestName& name, std::string* op)
-{
-    if (name.op.empty()) return false;
-    for (const ControlPortControlRequest& request : control_port_control_requests()) {
+bool is_control_request(const RequestName &name, std::string *op) {
+    if (name.op.empty())
+        return false;
+    for (const ControlPortControlRequest &request : control_port_control_requests()) {
         if (name.op == request.op) {
             *op = name.op;
             return true;
@@ -208,43 +197,41 @@ bool is_control_request(const RequestName& name, std::string* op)
     return false;
 }
 
-bool control_request_takes(const std::string& op, const std::string& field)
-{
-    for (const ControlPortControlRequest& request : control_port_control_requests()) {
-        if (op != request.op) continue;
+bool control_request_takes(const std::string &op, const std::string &field) {
+    for (const ControlPortControlRequest &request : control_port_control_requests()) {
+        if (op != request.op)
+            continue;
         const std::string list = request.takes;
         std::size_t begin = 0;
         for (;;) {
             const std::size_t comma = list.find(',', begin);
             const std::string token =
                 trim(list.substr(begin, comma == std::string::npos ? std::string::npos : comma - begin));
-            if (!token.empty() && token == field) return true;
-            if (comma == std::string::npos) return false;
+            if (!token.empty() && token == field)
+                return true;
+            if (comma == std::string::npos)
+                return false;
             begin = comma + 1;
         }
     }
     return false;
 }
 
-std::string control_request_takes_text(const std::string& op)
-{
-    for (const ControlPortControlRequest& request : control_port_control_requests()) {
-        if (op != request.op) continue;
+std::string control_request_takes_text(const std::string &op) {
+    for (const ControlPortControlRequest &request : control_port_control_requests()) {
+        if (op != request.op)
+            continue;
         const std::string takes = request.takes;
         return takes.empty() ? std::string("no argument at all") : ("these fields: " + takes);
     }
     return "no argument at all";
 }
 
-bool outcome_judged_yes(const PortOutcome& outcome)
-{
-    return outcome.exit_code == 0 && !outcome.refused;
-}
+bool outcome_judged_yes(const PortOutcome &outcome) { return outcome.exit_code == 0 && !outcome.refused; }
 
-const char* ok_json(const PortOutcome& outcome) { return outcome_judged_yes(outcome) ? "true" : "false"; }
+const char *ok_json(const PortOutcome &outcome) { return outcome_judged_yes(outcome) ? "true" : "false"; }
 
-std::string status_bits_json()
-{
+std::string status_bits_json() {
     std::string out = "{";
     out += json::quote("state") + ":\"finished\",";
     out += json::quote("complete") + ":true,";
@@ -253,8 +240,7 @@ std::string status_bits_json()
     return out;
 }
 
-std::string queue_json(const PortQueue& queue)
-{
+std::string queue_json(const PortQueue &queue) {
     std::string out = "{";
     out += json::quote("polls") + ":" + json::integer(queue.polls);
     out += "," + json::quote("accepted") + ":" + json::integer(queue.accepted);
@@ -272,26 +258,25 @@ std::string queue_json(const PortQueue& queue)
     out += "," + json::quote("depth") + ":" + json::integer(queue.depth);
     out += "," + json::quote("waited_ms") + ":" + json::integer(queue.waited_ms);
     out += "," + json::quote("waited_polls") + ":" + json::integer(queue.waited_polls);
-    out += "," + json::quote("modal_when_read") + ":" +
-           std::string(queue.modal_when_read ? "true" : "false");
+    out += "," + json::quote("modal_when_read") + ":" + std::string(queue.modal_when_read ? "true" : "false");
     out += "}";
     return out;
 }
 
-std::string state_block_json(HostView* view, const mmdm::gui::AppSession* session)
-{
-    if (view != nullptr) return view->session_state_json();
-    if (session == nullptr) return "{}";
-    return mmdm::gui::session_state_json(*session, std::string(kControlPortSurface), nullptr, nullptr,
-                                         nullptr);
+std::string state_block_json(HostView *view, const mmdm::gui::AppSession *session) {
+    if (view != nullptr)
+        return view->session_state_json();
+    if (session == nullptr)
+        return "{}";
+    return mmdm::gui::session_state_json(*session, std::string(kControlPortSurface), nullptr, nullptr, nullptr);
 }
 
-std::string served_ops_json()
-{
+std::string served_ops_json() {
     std::string out = "[";
     bool first = true;
-    for (const ControlPortOpDecl& op : control_port_ops()) {
-        if (!first) out += ",";
+    for (const ControlPortOpDecl &op : control_port_ops()) {
+        if (!first)
+            out += ",";
         first = false;
         out += json::quote(op.op);
     }
@@ -299,28 +284,25 @@ std::string served_ops_json()
     return out;
 }
 
-const ControlPortOpDecl* declared_on_demand_op(const std::string& op)
-{
-    for (const ControlPortOpDecl& row : control_port_ops()) {
-        if (op == row.op && row.block != nullptr && row.block->declared != nullptr) return &row;
+const ControlPortOpDecl *declared_on_demand_op(const std::string &op) {
+    for (const ControlPortOpDecl &row : control_port_ops()) {
+        if (op == row.op && row.block != nullptr && row.block->declared != nullptr)
+            return &row;
     }
     return nullptr;
 }
 
-const ControlPortOpBlock* declared_block_reader(const std::string& block)
-{
-    for (const ControlPortOpDecl& row : control_port_ops()) {
-        if (row.block != nullptr && row.block->declared != nullptr &&
-            block == row.block->declared->block) {
+const ControlPortOpBlock *declared_block_reader(const std::string &block) {
+    for (const ControlPortOpDecl &row : control_port_ops()) {
+        if (row.block != nullptr && row.block->declared != nullptr && block == row.block->declared->block) {
             return row.block;
         }
     }
     return nullptr;
 }
 
-std::string response_json(HostView* view, const mmdm::gui::AppSession* session, const PortOutcome& outcome,
-                          long long duration_ms, int port, const PortQueue& queue)
-{
+std::string response_json(HostView *view, const mmdm::gui::AppSession *session, const PortOutcome &outcome,
+                          long long duration_ms, int port, const PortQueue &queue) {
     std::string out = "{";
     out += json::quote("protocol") + ":" + json::quote(control_port_protocol());
     out += "," + json::quote("op") + ":" + json::quote(outcome.op);
@@ -335,7 +317,8 @@ std::string response_json(HostView* view, const mmdm::gui::AppSession* session, 
     out += "," + json::quote("log") + ":" + string_array_json(outcome.log);
     out += "," + json::quote("outputs") + ":[";
     for (std::size_t i = 0; i < outcome.outputs.size(); ++i) {
-        if (i != 0) out += ",";
+        if (i != 0)
+            out += ",";
         out += "{" + json::quote("role") + ":" + json::quote(outcome.outputs[i].role);
         out += "," + json::quote("path") + ":" + json::quote(outcome.outputs[i].path);
         out += "," + json::quote("bytes") + ":" + json::integer(outcome.outputs[i].bytes);
@@ -360,8 +343,7 @@ std::string response_json(HostView* view, const mmdm::gui::AppSession* session, 
     return out;
 }
 
-PortOutcome refusal_outcome(const std::string& op, const std::string& context, const std::string& line)
-{
+PortOutcome refusal_outcome(const std::string &op, const std::string &context, const std::string &line) {
     PortOutcome outcome;
     outcome.op = op;
     outcome.context = context;
@@ -372,9 +354,8 @@ PortOutcome refusal_outcome(const std::string& op, const std::string& context, c
     return outcome;
 }
 
-std::string control_response_json(const PortOutcome& outcome, long long duration_ms, const PortQueue& queue,
-                                  const ControlFacts& facts, int port)
-{
+std::string control_response_json(const PortOutcome &outcome, long long duration_ms, const PortQueue &queue,
+                                  const ControlFacts &facts, int port) {
     std::string out = "{";
     out += json::quote("protocol") + ":" + json::quote(control_port_protocol());
     out += "," + json::quote("op") + ":" + json::quote(outcome.op);
@@ -392,8 +373,7 @@ std::string control_response_json(const PortOutcome& outcome, long long duration
     out += "," + json::quote("control") + ":{" + json::quote("killed") + ":";
     if (facts.killed) {
         out += "{" + json::quote("op") + ":" + json::quote(facts.killed_op);
-        out += "," + json::quote("connection") + ":" +
-               json::integer(static_cast<long long>(facts.killed_connection));
+        out += "," + json::quote("connection") + ":" + json::integer(static_cast<long long>(facts.killed_connection));
         out += "," + json::quote("peer") + ":" + json::quote(facts.killed_peer);
         out += "," + json::quote("running_ms") + ":" + json::integer(facts.killed_running_ms);
         out += "}";
@@ -405,8 +385,7 @@ std::string control_response_json(const PortOutcome& outcome, long long duration
     out += "," + json::quote("running") + ":";
     if (facts.running.active) {
         out += "{" + json::quote("op") + ":" + json::quote(facts.running.op);
-        out += "," + json::quote("connection") + ":" +
-               json::integer(static_cast<long long>(facts.running.sequence));
+        out += "," + json::quote("connection") + ":" + json::integer(static_cast<long long>(facts.running.sequence));
         out += "," + json::quote("peer") + ":" + json::quote(facts.running.peer);
         out += "," + json::quote("running_ms") + ":" + json::integer(facts.running_ms);
         out += "}";

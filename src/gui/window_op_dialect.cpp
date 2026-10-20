@@ -11,47 +11,57 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-std::string quote_text(const std::string& text) { return std::string("'") + text + "'"; }
+std::string quote_text(const std::string &text) { return std::string("'") + text + "'"; }
 
-bool parse_float_text(const std::string& text, float* out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_float_text(const std::string &text, float *out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const double value = std::strtod(text.c_str(), &end);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     *out = static_cast<float>(value);
     return true;
 }
 
-bool parse_double_text(const std::string& text, double* out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_double_text(const std::string &text, double *out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const double value = std::strtod(text.c_str(), &end);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     *out = value;
     return true;
 }
 
-bool parse_int_text(const std::string& text, int* out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_int_text(const std::string &text, int *out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
-    if (value < 0 || value > 1000000000LL) return false;
+    if (end == nullptr || *end != '\0')
+        return false;
+    if (value < 0 || value > 1000000000LL)
+        return false;
     *out = static_cast<int>(value);
     return true;
 }
 
-bool parse_signed_int_text(const std::string& text, int* out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_signed_int_text(const std::string &text, int *out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
-    if (value < -1000000000LL || value > 1000000000LL) return false;
+    if (end == nullptr || *end != '\0')
+        return false;
+    if (value < -1000000000LL || value > 1000000000LL)
+        return false;
     *out = static_cast<int>(value);
     return true;
 }
 
-std::vector<std::string> split_text(const std::string& text, char separator) {
+std::vector<std::string> split_text(const std::string &text, char separator) {
     std::vector<std::string> parts;
     std::string current;
     for (char piece : text) {
@@ -95,47 +105,59 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     };
 
     if (head == "trigger") {
-        if (tail.empty()) return fail("trigger must be followed by an ACTION STABLE NAME (not the display text)");
+        if (tail.empty())
+            return fail("trigger must be followed by an ACTION STABLE NAME (not the display text)");
         if (find_app_action(tail) == nullptr && find_panel_toggle(tail) == nullptr) {
             std::string names;
             for (const AppAction &action : app_actions()) {
-                if (!names.empty()) names += ", ";
+                if (!names.empty())
+                    names += ", ";
                 names += action.name;
             }
             for (const PanelToggle &toggle : panel_toggles()) {
-                if (!names.empty()) names += ", ";
+                if (!names.empty())
+                    names += ", ";
                 names += toggle.name;
             }
-            return fail("the action stable name " + quote_text(tail) + " is not in the action list (app_actions()) nor in the panel toggles"
-                        " (panel_toggles()); the list is:" + names);
+            return fail("the action stable name " + quote_text(tail) +
+                        " is not in the action list (app_actions()) nor in the panel toggles"
+                        " (panel_toggles()); the list is:" +
+                        names);
         }
         op->kind = WindowOpKind::Trigger;
         op->name = tail;
         return true;
     }
-    if (head == "open-model" || head == "open-motion" || head == "open-project" ||
-        head == "save-project" || head == "export-baked-vmd") {
+    if (head == "open-model" || head == "open-motion" || head == "open-project" || head == "save-project" ||
+        head == "export-baked-vmd") {
         if (colon == std::string::npos) {
             return fail(head + " must be followed by a ':' (the path may be EMPTY = open the file dialog)");
         }
-        if (head == "open-model") op->kind = WindowOpKind::OpenModel;
-        else if (head == "open-motion") op->kind = WindowOpKind::OpenMotion;
-        else if (head == "open-project") op->kind = WindowOpKind::OpenProject;
-        else if (head == "save-project") op->kind = WindowOpKind::SaveProject;
-        else op->kind = WindowOpKind::ExportBakedVmd;
+        if (head == "open-model")
+            op->kind = WindowOpKind::OpenModel;
+        else if (head == "open-motion")
+            op->kind = WindowOpKind::OpenMotion;
+        else if (head == "open-project")
+            op->kind = WindowOpKind::OpenProject;
+        else if (head == "save-project")
+            op->kind = WindowOpKind::SaveProject;
+        else
+            op->kind = WindowOpKind::ExportBakedVmd;
         op->path = tail;
         return true;
     }
     if (head == "frame") {
         int frame = 0;
-        if (!parse_int_text(tail, &frame)) return fail("frame wants a non-negative decimal integer (got " + quote_text(tail) + ")");
+        if (!parse_int_text(tail, &frame))
+            return fail("frame wants a non-negative decimal integer (got " + quote_text(tail) + ")");
         op->kind = WindowOpKind::SetFrame;
         op->frame = frame;
         return true;
     }
     if (head == "select") {
         int bone = 0;
-        if (!parse_int_text(tail, &bone)) return fail("select wants a non-negative decimal index (got " + quote_text(tail) + ")");
+        if (!parse_int_text(tail, &bone))
+            return fail("select wants a non-negative decimal index (got " + quote_text(tail) + ")");
         op->kind = WindowOpKind::SelectBone;
         op->bone = bone;
         return true;
@@ -145,8 +167,10 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         float px = 0.0f, py = 0.0f;
         if (comma == std::string::npos || !parse_float_text(tail.substr(0, comma), &px) ||
             !parse_float_text(tail.substr(comma + 1), &py)) {
-            return fail("pick wants two pixel numbers: pick:<px>,<py> (the same coordinate system as the viewport widget: origin top left, y downwards;"
-                        " got " + quote_text(tail) + ")");
+            return fail(
+                "pick wants two pixel numbers: pick:<px>,<py> (the same coordinate system as the viewport widget: origin top left, y downwards;"
+                " got " +
+                quote_text(tail) + ")");
         }
         op->kind = WindowOpKind::Pick;
         op->px = px;
@@ -165,8 +189,10 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     if (head == "pose") {
         const std::size_t second = tail.find(':');
         if (second == std::string::npos) {
-            return fail("pose wants two parts: pose:<component>:<value> (the components are listed by pose_component_decls() in eval/pose_components.h,"
-                        " got " + quote_text(tail) + ")");
+            return fail(
+                "pose wants two parts: pose:<component>:<value> (the components are listed by pose_component_decls() in eval/pose_components.h,"
+                " got " +
+                quote_text(tail) + ")");
         }
         const std::string component = tail.substr(0, second);
         const std::string value_text = tail.substr(second + 1);
@@ -207,7 +233,8 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     }
     if (head == "console") {
         if (tail.empty()) {
-            return fail("console must be followed by a piece of Python: console:<code> (the code goes to that executor unchanged)");
+            return fail(
+                "console must be followed by a piece of Python: console:<code> (the code goes to that executor unchanged)");
         }
         op->kind = WindowOpKind::Console;
         op->code = tail;
@@ -234,9 +261,11 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     if (head == "drag" || head == "grab") {
         GizmoOp gizmo;
         std::string gizmo_error;
-        if (!parse_gizmo_op(text, &gizmo, &gizmo_error)) return fail(gizmo_error);
+        if (!parse_gizmo_op(text, &gizmo, &gizmo_error))
+            return fail(gizmo_error);
         if (gizmo.kind != GizmoOp::Kind::Drag && gizmo.kind != GizmoOp::Kind::Grab) {
-            return fail("the window mouse path only accepts drag: / grab: (" + quote_text(head) + " parsed to neither of them)");
+            return fail("the window mouse path only accepts drag: / grab: (" + quote_text(head) +
+                        " parsed to neither of them)");
         }
         op->kind = WindowOpKind::Mouse;
         op->gizmo = gizmo;
@@ -278,8 +307,9 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
                         quote_text(tail) + ")");
         }
         if (steps == 0) {
-            return fail("zoom:0 is a NO-OP and is not accepted (it would make the [NAV] line look like it dollied while not a single number of the camera moved):"
-                        " zoom:<-n> or zoom:<n>");
+            return fail(
+                "zoom:0 is a NO-OP and is not accepted (it would make the [NAV] line look like it dollied while not a single number of the camera moved):"
+                " zoom:<-n> or zoom:<n>");
         }
         op->kind = WindowOpKind::Zoom;
         op->steps = steps;
@@ -296,7 +326,8 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     if (head == "pixel-of") {
         int bone = 0;
         if (!parse_int_text(tail, &bone)) {
-            return fail("pixel-of wants a non-negative bone index: pixel-of:<bone index> (got " + quote_text(tail) + ")");
+            return fail("pixel-of wants a non-negative bone index: pixel-of:<bone index> (got " + quote_text(tail) +
+                        ")");
         }
         op->kind = WindowOpKind::PixelOf;
         op->bone = bone;
@@ -310,7 +341,8 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
             const std::vector<std::string> parts = split_text(rest, ':');
             const std::string button = parts.empty() ? std::string() : parts.front();
             if (button != "left" && button != "middle" && button != "right") {
-                return fail("the button of view-mouse:press must be left / middle / right (got " + quote_text(button) + ")");
+                return fail("the button of view-mouse:press must be left / middle / right (got " + quote_text(button) +
+                            ")");
             }
             bool shift = false;
             bool has_position = false;
@@ -328,11 +360,13 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
                     has_position = true;
                     continue;
                 }
-                return fail("after view-mouse:press:<button> only an optional ':shift' and an optional ':<x>,<y>' are accepted"
-                " (got " + quote_text(piece) + ")");
+                return fail(
+                    "after view-mouse:press:<button> only an optional ':shift' and an optional ':<x>,<y>' are accepted"
+                    " (got " +
+                    quote_text(piece) + ")");
             }
             op->view_mouse.phase = ViewPointerPhase::Press;
-            op->view_mouse.button = button == "left"    ? ViewPointerButton::Left
+            op->view_mouse.button = button == "left"     ? ViewPointerButton::Left
                                     : button == "middle" ? ViewPointerButton::Middle
                                                          : ViewPointerButton::Right;
             op->view_mouse.shift = shift;
@@ -358,10 +392,15 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         if (phase == "release") {
             ViewPointerButton button = ViewPointerButton::Middle;
             if (!rest.empty()) {
-                if (rest == "left") button = ViewPointerButton::Left;
-                else if (rest == "middle") button = ViewPointerButton::Middle;
-                else if (rest == "right") button = ViewPointerButton::Right;
-                else return fail("the button of view-mouse:release must be left / middle / right (got " + quote_text(rest) + ")");
+                if (rest == "left")
+                    button = ViewPointerButton::Left;
+                else if (rest == "middle")
+                    button = ViewPointerButton::Middle;
+                else if (rest == "right")
+                    button = ViewPointerButton::Right;
+                else
+                    return fail("the button of view-mouse:release must be left / middle / right (got " +
+                                quote_text(rest) + ")");
             }
             op->view_mouse.phase = ViewPointerPhase::Release;
             op->view_mouse.button = button;
@@ -373,22 +412,25 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
             int steps = 0;
             if (parts.empty() || !parse_signed_int_text(parts.front(), &steps) || steps == 0) {
                 return fail("view-mouse:wheel wants a NON-ZERO notch count: view-mouse:wheel:<notches>[:<x>,<y>]"
-                " (got " + quote_text(rest) + ")");
+                            " (got " +
+                            quote_text(rest) + ")");
             }
             op->view_mouse.phase = ViewPointerPhase::Wheel;
             op->view_mouse.button = ViewPointerButton::Other;
             op->view_mouse.steps = steps;
             if (parts.size() > 1) {
                 if (parts.size() > 2) {
-                    return fail("view-mouse:wheel:<notches>[:<x>,<y>] takes exactly two parts (got " + quote_text(rest) + ")");
+                    return fail("view-mouse:wheel:<notches>[:<x>,<y>] takes exactly two parts (got " +
+                                quote_text(rest) + ")");
                 }
                 const std::string &pair = parts[1];
                 const std::size_t comma = pair.find(',');
                 float px = 0.0f, py = 0.0f;
                 if (comma == std::string::npos || !parse_float_text(pair.substr(0, comma), &px) ||
                     !parse_float_text(pair.substr(comma + 1), &py)) {
-                    return fail("the position of view-mouse:wheel wants two numbers: view-mouse:wheel:<notches>:<x>,<y> (got " +
-                                quote_text(rest) + ")");
+                    return fail(
+                        "the position of view-mouse:wheel wants two numbers: view-mouse:wheel:<notches>:<x>,<y> (got " +
+                        quote_text(rest) + ")");
                 }
                 op->view_mouse.x = px;
                 op->view_mouse.y = py;
@@ -396,7 +438,8 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
             op->kind = WindowOpKind::ViewMouse;
             return true;
         }
-        return fail("the first part of view-mouse must be press / move / release / wheel (got " + quote_text(phase) + ")");
+        return fail("the first part of view-mouse must be press / move / release / wheel (got " + quote_text(phase) +
+                    ")");
     }
     if (head == "play") {
         int count = 0;

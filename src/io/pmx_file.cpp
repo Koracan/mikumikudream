@@ -22,40 +22,41 @@ struct Writer {
     std::string err;
     bool ok = true;
 
-    void fail(const std::string& message) {
+    void fail(const std::string &message) {
         if (ok) {
             ok = false;
             err = message;
         }
     }
 
-    void text(const std::string& s) {
+    void text(const std::string &s) {
         const std::string raw = (setting.encoding == PmxEncoding::Utf16Le) ? utf8_to_utf16le(s) : s;
         out.i32(static_cast<std::int32_t>(raw.size()));
         out.bytes(raw);
     }
 
-    void index(std::int32_t value, std::uint8_t size, const char* what) {
+    void index(std::int32_t value, std::uint8_t size, const char *what) {
         if (size != 1 && size != 2 && size != 4) {
             fail(std::string(what) + ": index size must be 1, 2 or 4");
             return;
         }
         if (!out.index(value, static_cast<int>(size))) {
-            fail(std::string(what) + ": index " + std::to_string(value) + " does not fit in " +
-                 std::to_string(size) + " bytes");
+            fail(std::string(what) + ": index " + std::to_string(value) + " does not fit in " + std::to_string(size) +
+                 " bytes");
         }
     }
 
-    void count(std::size_t n, const char* what) {
-        if (n > 0x7fffffffu) fail(std::string(what) + ": count too large");
+    void count(std::size_t n, const char *what) {
+        if (n > 0x7fffffffu)
+            fail(std::string(what) + ": count too large");
         out.i32(static_cast<std::int32_t>(n));
     }
 
-    void vec3(const float* v) { out.vec3(v); }
-    void vec4(const float* v) { out.vec4(v); }
+    void vec3(const float *v) { out.vec3(v); }
+    void vec4(const float *v) { out.vec4(v); }
 };
 
-void put_vertex(Writer& w, const PmxVertex& vertex, std::size_t vertex_index) {
+void put_vertex(Writer &w, const PmxVertex &vertex, std::size_t vertex_index) {
     std::string where = "vertex " + std::to_string(vertex_index);
     w.vec3(vertex.position);
     w.vec3(vertex.normal);
@@ -63,44 +64,46 @@ void put_vertex(Writer& w, const PmxVertex& vertex, std::size_t vertex_index) {
     w.out.f32(vertex.uv[1]);
     const std::size_t expected_uv = std::size_t(w.setting.additional_uv) * 4;
     if (vertex.additional_uv.size() != expected_uv) {
-        w.fail(where + ": additional_uv has " + std::to_string(vertex.additional_uv.size()) +
-               " floats, expected " + std::to_string(expected_uv) + " (setting.additional_uv * 4)");
+        w.fail(where + ": additional_uv has " + std::to_string(vertex.additional_uv.size()) + " floats, expected " +
+               std::to_string(expected_uv) + " (setting.additional_uv * 4)");
         return;
     }
-    for (float value : vertex.additional_uv) w.out.f32(value);
+    for (float value : vertex.additional_uv)
+        w.out.f32(value);
 
-    const PmxSkinning& skin = vertex.skinning;
+    const PmxSkinning &skin = vertex.skinning;
     w.out.u8(static_cast<std::uint8_t>(skin.type));
     switch (skin.type) {
-        case PmxSkinningType::BDef1:
-            w.index(skin.bone_index[0], w.setting.bone_index_size, "BDEF1 bone");
-            break;
-        case PmxSkinningType::BDef2:
-            w.index(skin.bone_index[0], w.setting.bone_index_size, "BDEF2 bone 1");
-            w.index(skin.bone_index[1], w.setting.bone_index_size, "BDEF2 bone 2");
-            w.out.f32(skin.bone_weight[0]);
-            break;
-        case PmxSkinningType::BDef4:
-            for (int i = 0; i < 4; ++i)
-                w.index(skin.bone_index[i], w.setting.bone_index_size, "BDEF4 bone");
-            for (int i = 0; i < 4; ++i) w.out.f32(skin.bone_weight[i]);
-            break;
-        case PmxSkinningType::SDef:
-            w.index(skin.bone_index[0], w.setting.bone_index_size, "SDEF bone 1");
-            w.index(skin.bone_index[1], w.setting.bone_index_size, "SDEF bone 2");
-            w.out.f32(skin.bone_weight[0]);
-            w.vec3(skin.sdef_c);
-            w.vec3(skin.sdef_r0);
-            w.vec3(skin.sdef_r1);
-            break;
-        case PmxSkinningType::QDef:
-            w.fail(where + ": QDEF skinning is read-only; the write side refuses to emit it");
-            break;
+    case PmxSkinningType::BDef1:
+        w.index(skin.bone_index[0], w.setting.bone_index_size, "BDEF1 bone");
+        break;
+    case PmxSkinningType::BDef2:
+        w.index(skin.bone_index[0], w.setting.bone_index_size, "BDEF2 bone 1");
+        w.index(skin.bone_index[1], w.setting.bone_index_size, "BDEF2 bone 2");
+        w.out.f32(skin.bone_weight[0]);
+        break;
+    case PmxSkinningType::BDef4:
+        for (int i = 0; i < 4; ++i)
+            w.index(skin.bone_index[i], w.setting.bone_index_size, "BDEF4 bone");
+        for (int i = 0; i < 4; ++i)
+            w.out.f32(skin.bone_weight[i]);
+        break;
+    case PmxSkinningType::SDef:
+        w.index(skin.bone_index[0], w.setting.bone_index_size, "SDEF bone 1");
+        w.index(skin.bone_index[1], w.setting.bone_index_size, "SDEF bone 2");
+        w.out.f32(skin.bone_weight[0]);
+        w.vec3(skin.sdef_c);
+        w.vec3(skin.sdef_r0);
+        w.vec3(skin.sdef_r1);
+        break;
+    case PmxSkinningType::QDef:
+        w.fail(where + ": QDEF skinning is read-only; the write side refuses to emit it");
+        break;
     }
     w.out.f32(vertex.edge);
 }
 
-void put_material(Writer& w, const PmxMaterial& material) {
+void put_material(Writer &w, const PmxMaterial &material) {
     w.text(material.name);
     w.text(material.name_en);
     w.vec4(material.diffuse);
@@ -123,7 +126,7 @@ void put_material(Writer& w, const PmxMaterial& material) {
     w.out.i32(material.index_count);
 }
 
-void put_bone(Writer& w, const PmxBone& bone, std::size_t index) {
+void put_bone(Writer &w, const PmxBone &bone, std::size_t index) {
     const std::string where = "bone " + std::to_string(index);
     w.text(bone.name);
     w.text(bone.name_en);
@@ -140,19 +143,21 @@ void put_bone(Writer& w, const PmxBone& bone, std::size_t index) {
         w.index(bone.append_parent_index, w.setting.bone_index_size, "bone append parent");
         w.out.f32(bone.append_weight);
     }
-    if ((bone.flags & pmx_bone_flag::kFixedAxis) != 0) w.vec3(bone.fixed_axis);
+    if ((bone.flags & pmx_bone_flag::kFixedAxis) != 0)
+        w.vec3(bone.fixed_axis);
     if ((bone.flags & pmx_bone_flag::kLocalAxis) != 0) {
         w.vec3(bone.local_axis_x);
         w.vec3(bone.local_axis_y);
     }
-    if ((bone.flags & pmx_bone_flag::kExternalParent) != 0) w.out.i32(bone.external_key);
+    if ((bone.flags & pmx_bone_flag::kExternalParent) != 0)
+        w.out.i32(bone.external_key);
     if ((bone.flags & pmx_bone_flag::kIk) != 0) {
         w.index(bone.ik_target_bone_index, w.setting.bone_index_size, "IK target");
         w.out.i32(bone.ik_loop);
         w.out.f32(bone.ik_angle_limit);
         w.count(bone.ik_links.size(), "IK link count");
         for (std::size_t i = 0; i < bone.ik_links.size(); ++i) {
-            const PmxIkLink& link = bone.ik_links[i];
+            const PmxIkLink &link = bone.ik_links[i];
             w.index(link.bone_index, w.setting.bone_index_size, "IK link bone");
             w.out.u8(link.angle_limit ? 1 : 0);
             if (link.angle_limit) {
@@ -164,74 +169,74 @@ void put_bone(Writer& w, const PmxBone& bone, std::size_t index) {
     }
 }
 
-void put_morph(Writer& w, const PmxMorph& morph, std::size_t index) {
+void put_morph(Writer &w, const PmxMorph &morph, std::size_t index) {
     w.text(morph.name);
     w.text(morph.name_en);
     w.out.u8(static_cast<std::uint8_t>(morph.category));
     w.out.u8(static_cast<std::uint8_t>(morph.type));
     const std::string where = "morph " + std::to_string(index);
     switch (morph.type) {
-        case PmxMorphType::Group:
-            w.count(morph.group_offsets.size(), "group morph offset count");
-            for (const PmxMorphGroupOffset& o : morph.group_offsets) {
-                w.index(o.morph_index, w.setting.morph_index_size, "group morph index");
-                w.out.f32(o.weight);
-            }
-            break;
-        case PmxMorphType::Vertex:
-            w.count(morph.vertex_offsets.size(), "vertex morph offset count");
-            for (const PmxMorphVertexOffset& o : morph.vertex_offsets) {
-                w.index(o.vertex_index, w.setting.vertex_index_size, "vertex morph index");
-                w.vec3(o.offset);
-            }
-            break;
-        case PmxMorphType::Bone:
-            w.count(morph.bone_offsets.size(), "bone morph offset count");
-            for (const PmxMorphBoneOffset& o : morph.bone_offsets) {
-                w.index(o.bone_index, w.setting.bone_index_size, "bone morph index");
-                w.vec3(o.translation);
-                w.vec4(o.rotation);
-            }
-            break;
-        case PmxMorphType::Uv:
-        case PmxMorphType::AdditionalUv1:
-        case PmxMorphType::AdditionalUv2:
-        case PmxMorphType::AdditionalUv3:
-        case PmxMorphType::AdditionalUv4:
-            w.count(morph.uv_offsets.size(), "uv morph offset count");
-            for (const PmxMorphUvOffset& o : morph.uv_offsets) {
-                w.index(o.vertex_index, w.setting.vertex_index_size, "uv morph index");
-                w.vec4(o.offset);
-            }
-            break;
-        case PmxMorphType::Flip:
-            w.count(morph.flip_offsets.size(), "flip morph offset count");
-            for (const PmxMorphFlipOffset& o : morph.flip_offsets) {
-                w.index(o.morph_index, w.setting.morph_index_size, "flip morph index");
-                w.out.f32(o.value);
-            }
-            break;
-        case PmxMorphType::Impulse:
-            w.count(morph.impulse_offsets.size(), "impulse morph offset count");
-            for (const PmxMorphImpulseOffset& o : morph.impulse_offsets) {
-                w.index(o.rigidbody_index, w.setting.rigidbody_index_size, "impulse rigid body index");
-                w.out.u8(o.local ? 1 : 0);
-                w.vec3(o.velocity);
-                w.vec3(o.torque);
-            }
-            break;
-        case PmxMorphType::Material:
-            w.fail(where + ": material morphs are not supported by the write side");
-            break;
+    case PmxMorphType::Group:
+        w.count(morph.group_offsets.size(), "group morph offset count");
+        for (const PmxMorphGroupOffset &o : morph.group_offsets) {
+            w.index(o.morph_index, w.setting.morph_index_size, "group morph index");
+            w.out.f32(o.weight);
+        }
+        break;
+    case PmxMorphType::Vertex:
+        w.count(morph.vertex_offsets.size(), "vertex morph offset count");
+        for (const PmxMorphVertexOffset &o : morph.vertex_offsets) {
+            w.index(o.vertex_index, w.setting.vertex_index_size, "vertex morph index");
+            w.vec3(o.offset);
+        }
+        break;
+    case PmxMorphType::Bone:
+        w.count(morph.bone_offsets.size(), "bone morph offset count");
+        for (const PmxMorphBoneOffset &o : morph.bone_offsets) {
+            w.index(o.bone_index, w.setting.bone_index_size, "bone morph index");
+            w.vec3(o.translation);
+            w.vec4(o.rotation);
+        }
+        break;
+    case PmxMorphType::Uv:
+    case PmxMorphType::AdditionalUv1:
+    case PmxMorphType::AdditionalUv2:
+    case PmxMorphType::AdditionalUv3:
+    case PmxMorphType::AdditionalUv4:
+        w.count(morph.uv_offsets.size(), "uv morph offset count");
+        for (const PmxMorphUvOffset &o : morph.uv_offsets) {
+            w.index(o.vertex_index, w.setting.vertex_index_size, "uv morph index");
+            w.vec4(o.offset);
+        }
+        break;
+    case PmxMorphType::Flip:
+        w.count(morph.flip_offsets.size(), "flip morph offset count");
+        for (const PmxMorphFlipOffset &o : morph.flip_offsets) {
+            w.index(o.morph_index, w.setting.morph_index_size, "flip morph index");
+            w.out.f32(o.value);
+        }
+        break;
+    case PmxMorphType::Impulse:
+        w.count(morph.impulse_offsets.size(), "impulse morph offset count");
+        for (const PmxMorphImpulseOffset &o : morph.impulse_offsets) {
+            w.index(o.rigidbody_index, w.setting.rigidbody_index_size, "impulse rigid body index");
+            w.out.u8(o.local ? 1 : 0);
+            w.vec3(o.velocity);
+            w.vec3(o.torque);
+        }
+        break;
+    case PmxMorphType::Material:
+        w.fail(where + ": material morphs are not supported by the write side");
+        break;
     }
 }
 
-void put_frame(Writer& w, const PmxFrame& frame) {
+void put_frame(Writer &w, const PmxFrame &frame) {
     w.text(frame.name);
     w.text(frame.name_en);
     w.out.u8(frame.special_flag);
     w.count(frame.elements.size(), "frame element count");
-    for (const PmxFrameElement& element : frame.elements) {
+    for (const PmxFrameElement &element : frame.elements) {
         w.out.u8(element.target);
         if (element.target == 0) {
             w.index(element.index, w.setting.bone_index_size, "frame bone element");
@@ -241,7 +246,7 @@ void put_frame(Writer& w, const PmxFrame& frame) {
     }
 }
 
-void put_rigid_body(Writer& w, const PmxRigidBody& body) {
+void put_rigid_body(Writer &w, const PmxRigidBody &body) {
     w.text(body.name);
     w.text(body.name_en);
     w.index(body.bone_index, w.setting.bone_index_size, "rigid body bone");
@@ -259,7 +264,7 @@ void put_rigid_body(Writer& w, const PmxRigidBody& body) {
     w.out.u8(static_cast<std::uint8_t>(body.mode));
 }
 
-void put_joint(Writer& w, const PmxJoint& joint) {
+void put_joint(Writer &w, const PmxJoint &joint) {
     w.text(joint.name);
     w.text(joint.name_en);
     w.out.u8(static_cast<std::uint8_t>(joint.type));
@@ -275,7 +280,7 @@ void put_joint(Writer& w, const PmxJoint& joint) {
     w.vec3(joint.spring_rotation);
 }
 
-void put_soft_body(Writer& w, const PmxSoftBody& body) {
+void put_soft_body(Writer &w, const PmxSoftBody &body) {
     w.text(body.name);
     w.text(body.name_en);
     w.out.u8(body.shape);
@@ -314,7 +319,7 @@ void put_soft_body(Writer& w, const PmxSoftBody& body) {
     w.out.f32(body.ast);
     w.out.f32(body.vst);
     w.count(body.anchors.size(), "soft body anchor count");
-    for (const PmxSoftBodyAnchor& anchor : body.anchors) {
+    for (const PmxSoftBodyAnchor &anchor : body.anchors) {
         w.index(anchor.rigidbody_index, w.setting.rigidbody_index_size, "soft body anchor rigid body");
         w.index(anchor.vertex_index, w.setting.vertex_index_size, "soft body anchor vertex");
         w.out.u8(anchor.near_mode ? 1 : 0);
@@ -326,17 +331,18 @@ void put_soft_body(Writer& w, const PmxSoftBody& body) {
 
 }
 
-bool write_pmx_bytes(const PmxFile& model, std::vector<std::uint8_t>& out, std::string* err,
-                     PmxLayout* layout) {
+bool write_pmx_bytes(const PmxFile &model, std::vector<std::uint8_t> &out, std::string *err, PmxLayout *layout) {
     Writer w;
     w.setting = model.setting;
 
     if (model.version != kVersion20 && model.version != kVersion21) {
-        if (err != nullptr) *err = "PMX version must be 2.0 or 2.1";
+        if (err != nullptr)
+            *err = "PMX version must be 2.0 or 2.1";
         return false;
     }
     if (model.version == kVersion20 && !model.soft_bodies.empty()) {
-        if (err != nullptr) *err = "soft bodies require PMX 2.1";
+        if (err != nullptr)
+            *err = "soft bodies require PMX 2.1";
         return false;
     }
 
@@ -364,7 +370,8 @@ bool write_pmx_bytes(const PmxFile& model, std::vector<std::uint8_t>& out, std::
     w.count(model.vertices.size(), "vertex count");
     for (std::size_t i = 0; i < model.vertices.size(); ++i) {
         put_vertex(w, model.vertices[i], i);
-        if (!w.ok) break;
+        if (!w.ok)
+            break;
     }
 
     offsets.indices = w.out.size();
@@ -374,68 +381,82 @@ bool write_pmx_bytes(const PmxFile& model, std::vector<std::uint8_t>& out, std::
 
     offsets.textures = w.out.size();
     w.count(model.textures.size(), "texture count");
-    for (const std::string& texture : model.textures) w.text(texture);
+    for (const std::string &texture : model.textures)
+        w.text(texture);
 
     offsets.materials = w.out.size();
     w.count(model.materials.size(), "material count");
-    for (const PmxMaterial& material : model.materials) put_material(w, material);
+    for (const PmxMaterial &material : model.materials)
+        put_material(w, material);
 
     offsets.bones = w.out.size();
     w.count(model.bones.size(), "bone count");
     for (std::size_t i = 0; i < model.bones.size(); ++i) {
         put_bone(w, model.bones[i], i);
-        if (!w.ok) break;
+        if (!w.ok)
+            break;
     }
 
     offsets.morphs = w.out.size();
     w.count(model.morphs.size(), "morph count");
     for (std::size_t i = 0; i < model.morphs.size(); ++i) {
         put_morph(w, model.morphs[i], i);
-        if (!w.ok) break;
+        if (!w.ok)
+            break;
     }
 
     offsets.frames = w.out.size();
     w.count(model.frames.size(), "display frame count");
-    for (const PmxFrame& frame : model.frames) put_frame(w, frame);
+    for (const PmxFrame &frame : model.frames)
+        put_frame(w, frame);
 
     offsets.rigid_bodies = w.out.size();
     w.count(model.rigid_bodies.size(), "rigid body count");
-    for (const PmxRigidBody& body : model.rigid_bodies) put_rigid_body(w, body);
+    for (const PmxRigidBody &body : model.rigid_bodies)
+        put_rigid_body(w, body);
 
     offsets.joints = w.out.size();
     w.count(model.joints.size(), "joint count");
-    for (const PmxJoint& joint : model.joints) put_joint(w, joint);
+    for (const PmxJoint &joint : model.joints)
+        put_joint(w, joint);
 
     if (model.version == kVersion21) {
         offsets.soft_bodies = w.out.size();
         w.count(model.soft_bodies.size(), "soft body count");
-        for (const PmxSoftBody& body : model.soft_bodies) put_soft_body(w, body);
+        for (const PmxSoftBody &body : model.soft_bodies)
+            put_soft_body(w, body);
     } else {
         offsets.soft_bodies = w.out.size();
     }
     offsets.end = w.out.size();
 
     if (!w.ok) {
-        if (err != nullptr) *err = w.err;
+        if (err != nullptr)
+            *err = w.err;
         return false;
     }
     out.assign(w.out.data().begin(), w.out.data().end());
-    if (layout != nullptr) *layout = offsets;
+    if (layout != nullptr)
+        *layout = offsets;
     return true;
 }
 
-bool write_pmx(const std::string& path, const PmxFile& model, std::string* err, PmxLayout* layout) {
+bool write_pmx(const std::string &path, const PmxFile &model, std::string *err, PmxLayout *layout) {
     std::vector<std::uint8_t> bytes;
-    if (!write_pmx_bytes(model, bytes, err, layout)) return false;
+    if (!write_pmx_bytes(model, bytes, err, layout))
+        return false;
     std::ofstream file(std::filesystem::path(utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
     if (!file) {
-        if (err != nullptr) *err = "cannot open for writing: " + path;
+        if (err != nullptr)
+            *err = "cannot open for writing: " + path;
         return false;
     }
-    if (!bytes.empty()) file.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+    if (!bytes.empty())
+        file.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
     file.close();
     if (!file) {
-        if (err != nullptr) *err = "write failed: " + path;
+        if (err != nullptr)
+            *err = "write failed: " + path;
         return false;
     }
     return true;

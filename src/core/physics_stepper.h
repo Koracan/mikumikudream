@@ -16,7 +16,7 @@ struct PhysicsStepContext {
     double step_seconds = 0.0;
 };
 
-inline const PhysicsRunReport& empty_physics_run_report() {
+inline const PhysicsRunReport &empty_physics_run_report() {
     static const PhysicsRunReport report;
     return report;
 }
@@ -43,52 +43,55 @@ struct PhysicsWorldRebuildNote {
 };
 
 class PhysicsStepper {
-public:
+  public:
     virtual ~PhysicsStepper() = default;
 
-    virtual void build_world(Scene& scene, FrameIndex seed_frame) = 0;
+    virtual void build_world(Scene &scene, FrameIndex seed_frame) = 0;
 
-    virtual void request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote& note) = 0;
+    virtual void request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote &note) = 0;
 
     virtual void reset_world() = 0;
 
-    virtual void preroll(Scene& scene) = 0;
+    virtual void preroll(Scene &scene) = 0;
 
-    virtual void begin_frame(Scene& scene, FrameIndex frame) = 0;
+    virtual void begin_frame(Scene &scene, FrameIndex frame) = 0;
 
-    virtual void substep(Scene& scene, const PhysicsStepContext& context) = 0;
+    virtual void substep(Scene &scene, const PhysicsStepContext &context) = 0;
 
-    virtual void end_frame(Scene& scene, FrameIndex frame) = 0;
+    virtual void end_frame(Scene &scene, FrameIndex frame) = 0;
 
-    virtual void continue_substeps(Scene& scene, int count, double step_seconds) = 0;
+    virtual void continue_substeps(Scene &scene, int count, double step_seconds) = 0;
 
-    virtual const PhysicsRunReport& report() const = 0;
+    virtual const PhysicsRunReport &report() const = 0;
     virtual PhysicsWorldReadings readings() const = 0;
 
     virtual void set_substeps(int substeps) { (void)substeps; }
 
-    virtual void set_seed_preroll(int blend_steps, int hold_steps) { (void)blend_steps; (void)hold_steps; }
+    virtual void set_seed_preroll(int blend_steps, int hold_steps) {
+        (void)blend_steps;
+        (void)hold_steps;
+    }
 
-    virtual void inject_world_inputs(const PhysicsWorldInputSwap& swap) { (void)swap; }
+    virtual void inject_world_inputs(const PhysicsWorldInputSwap &swap) { (void)swap; }
 
     virtual long long steps() const { return 0; }
     virtual bool last_frame_advanced() const { return false; }
     virtual PhysicsContactStats contacts() const { return PhysicsContactStats{}; }
-    virtual void current_body_samples(std::vector<PhysicsBodySample>& out) const { out.clear(); }
+    virtual void current_body_samples(std::vector<PhysicsBodySample> &out) const { out.clear(); }
 };
 
 class NullPhysicsStepper final : public PhysicsStepper {
-public:
-    void build_world(Scene&, FrameIndex) override {}
-    void request_rebuild(FrameIndex, const PhysicsWorldRebuildNote&) override {}
+  public:
+    void build_world(Scene &, FrameIndex) override {}
+    void request_rebuild(FrameIndex, const PhysicsWorldRebuildNote &) override {}
     void reset_world() override {}
-    void preroll(Scene&) override {}
+    void preroll(Scene &) override {}
     void set_substeps(int) override {}
-    void begin_frame(Scene&, FrameIndex) override {}
-    void substep(Scene&, const PhysicsStepContext&) override {}
-    void end_frame(Scene&, FrameIndex) override {}
-    void continue_substeps(Scene&, int, double) override {}
-    const PhysicsRunReport& report() const override { return empty_physics_run_report(); }
+    void begin_frame(Scene &, FrameIndex) override {}
+    void substep(Scene &, const PhysicsStepContext &) override {}
+    void end_frame(Scene &, FrameIndex) override {}
+    void continue_substeps(Scene &, int, double) override {}
+    const PhysicsRunReport &report() const override { return empty_physics_run_report(); }
     PhysicsWorldReadings readings() const override { return PhysicsWorldReadings{}; }
 };
 

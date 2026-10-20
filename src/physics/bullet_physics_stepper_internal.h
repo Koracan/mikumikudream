@@ -25,11 +25,11 @@ namespace bullet_stepper_detail {
 
 inline double abs_of(double value) { return value < 0.0 ? -value : value; }
 inline float abs_of(float value) { return value < 0.0f ? -value : value; }
-template <typename T>
-inline T max_of(T a, T b) {
-        // max_of 里 NaN 不许被后面的有限数顶掉：三目在 a 为 NaN 时返回 b。
+template <typename T> inline T max_of(T a, T b) {
+    // max_of 里 NaN 不许被后面的有限数顶掉：三目在 a 为 NaN 时返回 b。
 
-    if (std::isnan(a)) return a;
+    if (std::isnan(a))
+        return a;
     return a > b ? a : b;
 }
 
@@ -37,17 +37,17 @@ inline T max_of(T a, T b) {
 
 inline bool finite_of(float value) { return std::isfinite(value); }
 inline bool finite_of(double value) { return std::isfinite(value); }
-inline bool finite_of(const btVector3& value) {
+inline bool finite_of(const btVector3 &value) {
     return finite_of(value.x()) && finite_of(value.y()) && finite_of(value.z());
 }
-inline bool finite_of(const btQuaternion& value) {
+inline bool finite_of(const btQuaternion &value) {
     return finite_of(value.x()) && finite_of(value.y()) && finite_of(value.z()) && finite_of(value.w());
 }
-inline bool finite_of(const btTransform& value) {
+inline bool finite_of(const btTransform &value) {
     return finite_of(value.getOrigin()) && finite_of(value.getRotation());
 }
 
-inline btQuaternion quaternion_from_vec4(const Vec4& value) {
+inline btQuaternion quaternion_from_vec4(const Vec4 &value) {
     btQuaternion quaternion(value.x, value.y, value.z, value.w);
     if (quaternion.length2() > 0.0f) {
         quaternion.normalize();
@@ -56,10 +56,10 @@ inline btQuaternion quaternion_from_vec4(const Vec4& value) {
     }
     return quaternion;
 }
-inline Vec3 to_vec3(const btVector3& value) { return Vec3{value.x(), value.y(), value.z()}; }
-inline Vec4 to_vec4(const btQuaternion& value) { return Vec4{value.x(), value.y(), value.z(), value.w()}; }
+inline Vec3 to_vec3(const btVector3 &value) { return Vec3{value.x(), value.y(), value.z()}; }
+inline Vec4 to_vec4(const btQuaternion &value) { return Vec4{value.x(), value.y(), value.z(), value.w()}; }
 
-inline btTransform instance_bt_transform(const InstanceTransform& transform) {
+inline btTransform instance_bt_transform(const InstanceTransform &transform) {
     const InstanceTransformBasis basis = instance_transform_basis(transform);
     btTransform out;
     out.setBasis(btMatrix3x3(basis.rotation[0], basis.rotation[1], basis.rotation[2], basis.rotation[3],
@@ -69,15 +69,15 @@ inline btTransform instance_bt_transform(const InstanceTransform& transform) {
     return out;
 }
 
-inline btTransform pose_sample_to_world(const InstanceTransform& transform, const BonePoseSample& sample) {
+inline btTransform pose_sample_to_world(const InstanceTransform &transform, const BonePoseSample &sample) {
     btTransform local;
     local.setOrigin(to_bt(sample.position));
     local.setRotation(quaternion_from_vec4(sample.rotation));
     return instance_bt_transform(transform) * local;
 }
 
-inline btTransform channel_bone_world(const ModelInstance& model, std::size_t bone) {
-    const BonePoseSample& sample = model.pose.bones[bone];
+inline btTransform channel_bone_world(const ModelInstance &model, std::size_t bone) {
+    const BonePoseSample &sample = model.pose.bones[bone];
     if (instance_transform_is_identity(model.transform)) {
         btTransform pose;
         pose.setOrigin(to_bt(sample.position));
@@ -87,65 +87,77 @@ inline btTransform channel_bone_world(const ModelInstance& model, std::size_t bo
     return pose_sample_to_world(model.transform, sample);
 }
 
-inline float axis_value(const Vec3& value, int axis) {
+inline float axis_value(const Vec3 &value, int axis) {
     switch (axis) {
-    case 0: return value.x;
-    case 1: return value.y;
-    default: return value.z;
+    case 0:
+        return value.x;
+    case 1:
+        return value.y;
+    default:
+        return value.z;
     }
 }
 
-inline const char* mode_byte_name(RigidBodyMode mode) {
+inline const char *mode_byte_name(RigidBodyMode mode) {
     switch (mode) {
-    case RigidBodyMode::FollowBone: return "follow-bone";
-    case RigidBodyMode::Physics: return "physics";
-    case RigidBodyMode::PhysicsAndBone: return "physics-and-bone";
-    default: return "unknown";
+    case RigidBodyMode::FollowBone:
+        return "follow-bone";
+    case RigidBodyMode::Physics:
+        return "physics";
+    case RigidBodyMode::PhysicsAndBone:
+        return "physics-and-bone";
+    default:
+        return "unknown";
     }
 }
 
 inline int mode_byte(RigidBodyMode mode) {
     switch (mode) {
-    case RigidBodyMode::FollowBone: return 0;
-    case RigidBodyMode::Physics: return 1;
-    case RigidBodyMode::PhysicsAndBone: return 2;
-    default: return -1;
+    case RigidBodyMode::FollowBone:
+        return 0;
+    case RigidBodyMode::Physics:
+        return 1;
+    case RigidBodyMode::PhysicsAndBone:
+        return 2;
+    default:
+        return -1;
     }
 }
 
 class BoneDrivenMotionState : public btMotionState {
-public:
-    void set_world(const btTransform& transform) { transform_ = transform; }
-    void getWorldTransform(btTransform& out) const override { out = transform_; }
-    void setWorldTransform(const btTransform&) override {}
+  public:
+    void set_world(const btTransform &transform) { transform_ = transform; }
+    void getWorldTransform(btTransform &out) const override { out = transform_; }
+    void setWorldTransform(const btTransform &) override {}
 
-private:
+  private:
     btTransform transform_;
 };
 
 struct GroundFilterCallback : public btOverlapFilterCallback {
-    btBroadphaseProxy* ground = nullptr;
+    btBroadphaseProxy *ground = nullptr;
 
-    bool needBroadphaseCollision(btBroadphaseProxy* proxy0, btBroadphaseProxy* proxy1) const override {
-        if (proxy0 == ground || proxy1 == ground) return true;
+    bool needBroadphaseCollision(btBroadphaseProxy *proxy0, btBroadphaseProxy *proxy1) const override {
+        if (proxy0 == ground || proxy1 == ground)
+            return true;
         const bool collides = (proxy0->m_collisionFilterGroup & proxy1->m_collisionFilterMask) != 0;
         return collides && (proxy1->m_collisionFilterGroup & proxy0->m_collisionFilterMask) != 0;
     }
 };
 
 inline bool no_ground_red_arm() {
-    const char* text = std::getenv("MMDM_PHYSICS_NO_GROUND");
+    const char *text = std::getenv("MMDM_PHYSICS_NO_GROUND");
     return text != nullptr && std::strcmp(text, "1") == 0;
 }
 
 inline bool no_pose_seed_red_arm() {
-    const char* text = std::getenv("MMDM_PHYSICS_NO_POSE_SEED");
+    const char *text = std::getenv("MMDM_PHYSICS_NO_POSE_SEED");
     return text != nullptr && std::strcmp(text, "1") == 0;
 }
 
 inline bool no_writeback_gate_red_arm() {
     static const bool set = [] {
-        const char* text = std::getenv("MMDM_PHYSICS_NO_WRITEBACK_GATE");
+        const char *text = std::getenv("MMDM_PHYSICS_NO_WRITEBACK_GATE");
         return text != nullptr && std::strcmp(text, "1") == 0;
     }();
     return set;
@@ -156,21 +168,28 @@ struct BodyBinding {
     int rigid_body_index = -1;
     int bone = -1;
     RigidBodyMode mode = RigidBodyMode::Unknown;
-    btRigidBody* body = nullptr;
-    BoneDrivenMotionState* kinematic_state = nullptr;
+    btRigidBody *body = nullptr;
+    BoneDrivenMotionState *kinematic_state = nullptr;
     btTransform offset;
     btTransform inverse_offset;
 };
 
 inline JointType spec_joint_type(int type_byte) {
     switch (type_byte) {
-    case 0: return JointType::Spring6Dof;
-    case 1: return JointType::Dof6;
-    case 2: return JointType::P2P;
-    case 3: return JointType::ConeTwist;
-    case 4: return JointType::Slider;
-    case 5: return JointType::Hinge;
-    default: return JointType::Unknown;
+    case 0:
+        return JointType::Spring6Dof;
+    case 1:
+        return JointType::Dof6;
+    case 2:
+        return JointType::P2P;
+    case 3:
+        return JointType::ConeTwist;
+    case 4:
+        return JointType::Slider;
+    case 5:
+        return JointType::Hinge;
+    default:
+        return JointType::Unknown;
     }
 }
 
@@ -220,7 +239,7 @@ struct BulletPhysicsStepper::Impl {
     std::vector<std::string> warnings;
     std::set<std::string> warned;
 
-        // 析构顺序：先 bodies/constraints 再 world，反序会让世界握着已释放的指针（实测）。
+    // 析构顺序：先 bodies/constraints 再 world，反序会让世界握着已释放的指针（实测）。
 
     void reset_world() {
         world.reset();
@@ -251,34 +270,34 @@ struct BulletPhysicsStepper::Impl {
 
     ~Impl() { reset_world(); }
 
-    void warn_once(const std::string& key, const std::string& message) {
+    void warn_once(const std::string &key, const std::string &message) {
         if (warned.insert(key).second) {
             warnings.push_back(log_line(LogLevel::Warn, message));
         }
     }
 
-    void build(Scene& scene, const PhysicsProfile& profile, PhysicsRunReport& report);
-    void build_ground(PhysicsRunReport& report);
-    void refresh_bone_poses(Scene& scene);
+    void build(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report);
+    void build_ground(PhysicsRunReport &report);
+    void refresh_bone_poses(Scene &scene);
     void place_kinematic_bodies();
-    void capture_blend_target(Scene& scene);
+    void capture_blend_target(Scene &scene);
     void apply_blend_pose(double progress);
-    void run_preroll(Scene& scene, const PhysicsProfile& profile, PhysicsRunReport& report);
-    void preroll(Scene& scene, const PhysicsProfile& profile, PhysicsRunReport& report);
-    JointBoxSnapshot current_box_snapshot(Scene& scene);
-    void build_body(Scene& scene, const PhysicsProfile& profile, std::size_t model_index, int rigid_body_index,
-                    PhysicsRunReport& report);
-    void build_joint(Scene& scene, const PhysicsProfile& profile, std::size_t model_index, int joint_index,
-                     PhysicsRunReport& report);
-    btRigidBody* find_body(std::size_t model_index, int rigid_body_index) const;
+    void run_preroll(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report);
+    void preroll(Scene &scene, const PhysicsProfile &profile, PhysicsRunReport &report);
+    JointBoxSnapshot current_box_snapshot(Scene &scene);
+    void build_body(Scene &scene, const PhysicsProfile &profile, std::size_t model_index, int rigid_body_index,
+                    PhysicsRunReport &report);
+    void build_joint(Scene &scene, const PhysicsProfile &profile, std::size_t model_index, int joint_index,
+                     PhysicsRunReport &report);
+    btRigidBody *find_body(std::size_t model_index, int rigid_body_index) const;
 
-    std::uint64_t current_world_digest(const Scene& scene, const PhysicsProfile& profile) const;
+    std::uint64_t current_world_digest(const Scene &scene, const PhysicsProfile &profile) const;
 
-    const btTransform& instance_of(std::size_t model) const {
+    const btTransform &instance_of(std::size_t model) const {
         static const btTransform identity = btTransform::getIdentity();
         return model < instance_world.size() ? instance_world[model] : identity;
     }
-    const btTransform& instance_inverse_of(std::size_t model) const {
+    const btTransform &instance_inverse_of(std::size_t model) const {
         static const btTransform identity = btTransform::getIdentity();
         return model < instance_world_inverse.size() ? instance_world_inverse[model] : identity;
     }

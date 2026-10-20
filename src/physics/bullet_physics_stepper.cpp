@@ -23,12 +23,12 @@
 
 namespace mmdm {
 
-std::uint64_t BulletPhysicsStepper::Impl::current_world_digest(const Scene& scene,
-                                                                  const PhysicsProfile& profile) const {
+std::uint64_t BulletPhysicsStepper::Impl::current_world_digest(const Scene &scene,
+                                                               const PhysicsProfile &profile) const {
     return physics_world_digest(resolve_physics_inputs(profile, substeps), scene);
 }
 
-BulletPhysicsStepper::BulletPhysicsStepper(const PhysicsProfile& profile) : impl_(new Impl()), profile_(profile) {
+BulletPhysicsStepper::BulletPhysicsStepper(const PhysicsProfile &profile) : impl_(new Impl()), profile_(profile) {
     impl_->substeps = profile_.substeps;
     step_seconds_ = profile_.step_seconds(impl_->substeps);
     report_.substeps = impl_->substeps;
@@ -62,16 +62,16 @@ PhysicsProfile BulletPhysicsStepper::seeded_profile() const {
     return seeded;
 }
 
-void BulletPhysicsStepper::inject_world_inputs(const PhysicsWorldInputSwap& swap) {
-    if (swap.has_gravity) profile_.gravity = swap.gravity;
-    if (swap.has_profile_identity) profile_.name = swap.profile_identity;
+void BulletPhysicsStepper::inject_world_inputs(const PhysicsWorldInputSwap &swap) {
+    if (swap.has_gravity)
+        profile_.gravity = swap.gravity;
+    if (swap.has_profile_identity)
+        profile_.name = swap.profile_identity;
 }
 
-bool BulletPhysicsStepper::last_frame_advanced() const {
-    return impl_ != nullptr && impl_->advanced_this_frame;
-}
+bool BulletPhysicsStepper::last_frame_advanced() const { return impl_ != nullptr && impl_->advanced_this_frame; }
 
-void BulletPhysicsStepper::build_world(Scene& scene, FrameIndex seed_frame) {
+void BulletPhysicsStepper::build_world(Scene &scene, FrameIndex seed_frame) {
     report_ = PhysicsRunReport{};
     report_.substeps = impl_->substeps;
     report_.step_seconds = step_seconds_;
@@ -80,8 +80,7 @@ void BulletPhysicsStepper::build_world(Scene& scene, FrameIndex seed_frame) {
     impl_->built_digest = impl_->current_world_digest(scene, profile_);
 }
 
-void BulletPhysicsStepper::perform_rebuild(Scene& scene, FrameIndex seed_frame,
-                                          const PhysicsWorldRebuildNote& note) {
+void BulletPhysicsStepper::perform_rebuild(Scene &scene, FrameIndex seed_frame, const PhysicsWorldRebuildNote &note) {
     impl_->reset_world();
     impl_->has_last_frame = false;
     report_ = PhysicsRunReport{};
@@ -114,14 +113,13 @@ void BulletPhysicsStepper::perform_rebuild(Scene& scene, FrameIndex seed_frame,
                         "backwards, it was %d), so the world was discarded and rebuilt from its initial state "
                         "under the new inputs -- this pass therefore reproduces a first pass under them "
                         "bit-for-bit",
-                        static_cast<int>(seed_frame),
-                        static_cast<unsigned long long>(note.previous_inputs_digest),
+                        static_cast<int>(seed_frame), static_cast<unsigned long long>(note.previous_inputs_digest),
                         static_cast<unsigned long long>(note.wanted_inputs_digest),
                         static_cast<int>(note.previous_frame)));
     }
 }
 
-void BulletPhysicsStepper::request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote& note) {
+void BulletPhysicsStepper::request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote &note) {
     rebuild_pending_ = true;
     rebuild_seed_frame_ = seed_frame;
     rebuild_note_ = note;
@@ -129,7 +127,7 @@ void BulletPhysicsStepper::request_rebuild(FrameIndex seed_frame, const PhysicsW
 
 void BulletPhysicsStepper::reset_world() { impl_->reset_world(); }
 
-void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
+void BulletPhysicsStepper::begin_frame(Scene &scene, FrameIndex frame) {
     if (rebuild_pending_) {
         rebuild_pending_ = false;
         perform_rebuild(scene, rebuild_seed_frame_, rebuild_note_);
@@ -147,14 +145,15 @@ void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
 
 bool continue_resets_red_arm() {
     static const bool set = [] {
-        const char* text = std::getenv("MMDM_PHYSICS_CONTINUE_RESETS");
+        const char *text = std::getenv("MMDM_PHYSICS_CONTINUE_RESETS");
         return text != nullptr && std::strcmp(text, "1") == 0;
     }();
     return set;
 }
 
-void BulletPhysicsStepper::continue_substeps(Scene& scene, int count, double step_seconds) {
-    if (count <= 0) return;
+void BulletPhysicsStepper::continue_substeps(Scene &scene, int count, double step_seconds) {
+    if (count <= 0)
+        return;
     if (continue_resets_red_arm()) {
         const FrameIndex seed = impl_->has_last_frame ? impl_->last_frame : 0;
         PhysicsWorldRebuildNote note;
@@ -181,7 +180,8 @@ void BulletPhysicsStepper::continue_substeps(Scene& scene, int count, double ste
 
 PhysicsWorldReadings BulletPhysicsStepper::readings() const {
     PhysicsWorldReadings out;
-    if (impl_ == nullptr) return out;
+    if (impl_ == nullptr)
+        return out;
     out.has_world = impl_->built;
     out.world_frame = impl_->has_last_frame ? impl_->last_frame : -1;
     out.steps = impl_->steps;
@@ -190,7 +190,7 @@ PhysicsWorldReadings BulletPhysicsStepper::readings() const {
     return out;
 }
 
-void BulletPhysicsStepper::substep(Scene& scene, const PhysicsStepContext& context) {
+void BulletPhysicsStepper::substep(Scene &scene, const PhysicsStepContext &context) {
     if (!impl_->built) {
         impl_->warn_once("no-begin-frame",
                          "substep() was called before begin_frame(); the world is built on the fly and mode-0 bodies "
@@ -198,15 +198,15 @@ void BulletPhysicsStepper::substep(Scene& scene, const PhysicsStepContext& conte
         begin_frame(scene, context.frame);
     }
 
-    if (context.substep_count < 1 || context.substep_index < 0 ||
-        context.substep_index >= context.substep_count) {
+    if (context.substep_count < 1 || context.substep_index < 0 || context.substep_index >= context.substep_count) {
         impl_->warn_once("bad-substep-range",
                          format_text("invalid substep range: index %d of count %d -- the physics step is still taken "
                                      "exactly once with the given step_seconds",
                                      context.substep_index, context.substep_count));
     }
     const double expected = profile_.step_seconds(context.substep_count > 0 ? context.substep_count : 1);
-    if (!(bullet_stepper_detail::abs_of(context.step_seconds - expected) <= 1e-12 * bullet_stepper_detail::max_of(1.0, bullet_stepper_detail::abs_of(expected)))) {
+    if (!(bullet_stepper_detail::abs_of(context.step_seconds - expected) <=
+          1e-12 * bullet_stepper_detail::max_of(1.0, bullet_stepper_detail::abs_of(expected)))) {
         impl_->warn_once("bad-step-seconds",
                          format_text("the evaluator asked for step_seconds=%.17g but the profile says 1/(%g fps * %d) "
                                      "= %.17g; the physics advances exactly step_seconds per substep, so the simulated "
@@ -231,12 +231,14 @@ void BulletPhysicsStepper::substep(Scene& scene, const PhysicsStepContext& conte
     report_.steps = impl_->steps;
 }
 
-void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
-    if (!impl_->built) return;
+void BulletPhysicsStepper::end_frame(Scene &scene, FrameIndex frame) {
+    if (!impl_->built)
+        return;
 
     const bool advanced = impl_->advanced_this_frame;
-    for (const auto& binding : impl_->bindings) {
-        if (!advanced) break;
+    for (const auto &binding : impl_->bindings) {
+        if (!advanced)
+            break;
         if (binding->mode != RigidBodyMode::Physics && binding->mode != RigidBodyMode::PhysicsAndBone) {
             continue;
         }
@@ -246,8 +248,9 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
             continue;
         }
         const std::size_t bone = static_cast<std::size_t>(binding->bone);
-        if (!bullet_stepper_detail::no_writeback_gate_red_arm() && (!bullet_stepper_detail::finite_of(body_world) || !bullet_stepper_detail::finite_of(bone_world))) {
-            const ModelInstance& host = scene.models[binding->model];
+        if (!bullet_stepper_detail::no_writeback_gate_red_arm() &&
+            (!bullet_stepper_detail::finite_of(body_world) || !bullet_stepper_detail::finite_of(bone_world))) {
+            const ModelInstance &host = scene.models[binding->model];
             const std::string body_name =
                 static_cast<std::size_t>(binding->rigid_body_index) < host.rigid_bodies.size()
                     ? host.rigid_bodies[static_cast<std::size_t>(binding->rigid_body_index)].name
@@ -265,16 +268,16 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
                             "evaluator published, and physics_driven stays 0 for that bone, so the non-finite input "
                             "is named here and is NOT passed into the channel",
                             static_cast<int>(frame), binding->model, host.name.c_str(), binding->rigid_body_index,
-                            body_name.c_str(), bullet_stepper_detail::mode_byte_name(binding->mode), bone, bone_name.c_str(),
-                            bullet_stepper_detail::finite_of(body_world) ? "finite" : "NOT finite",
+                            body_name.c_str(), bullet_stepper_detail::mode_byte_name(binding->mode), bone,
+                            bone_name.c_str(), bullet_stepper_detail::finite_of(body_world) ? "finite" : "NOT finite",
                             bullet_stepper_detail::finite_of(bone_world) ? "finite" : "NOT finite"));
             continue;
         }
-        btTransform& pose = impl_->bone_pose[binding->model][bone];
+        btTransform &pose = impl_->bone_pose[binding->model][bone];
         pose.setRotation(bone_world.getRotation());
         impl_->driven_rotation[binding->model][bone] = 1;
 
-        PoseChannel& channel = scene.models[binding->model].pose;
+        PoseChannel &channel = scene.models[binding->model].pose;
         const bool posed = channel.aligned(impl_->bone_pose[binding->model].size());
         const btTransform in_model = impl_->instance_inverse_of(binding->model) * bone_world;
         btTransform model_bone;
@@ -283,7 +286,8 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
         if (binding->mode == RigidBodyMode::Physics) {
             pose.setOrigin(bone_world.getOrigin());
             impl_->driven_position[binding->model][bone] = 1;
-            if (posed) channel.bones[bone].position = bullet_stepper_detail::to_vec3(model_bone.getOrigin());
+            if (posed)
+                channel.bones[bone].position = bullet_stepper_detail::to_vec3(model_bone.getOrigin());
         }
         if (posed) {
             channel.bones[bone].rotation = bullet_stepper_detail::to_vec4(model_bone.getRotation());
@@ -307,7 +311,7 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
             if (model < scene.models.size() && bone < scene.models[model].skeleton.bones.size()) {
                 entry.name = scene.models[model].skeleton.bones[bone].name;
             }
-            const btTransform& pose = impl_->bone_pose[model][bone];
+            const btTransform &pose = impl_->bone_pose[model][bone];
             entry.position = bullet_stepper_detail::to_vec3(pose.getOrigin());
             entry.rotation = bullet_stepper_detail::to_vec4(pose.getRotation());
             entry.physics_driven = impl_->driven_rotation[model][bone] != 0;
@@ -317,13 +321,14 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
     report_.warnings = impl_->warnings;
 }
 
-void BulletPhysicsStepper::current_body_samples(std::vector<PhysicsBodySample>& out) const {
+void BulletPhysicsStepper::current_body_samples(std::vector<PhysicsBodySample> &out) const {
     out.clear();
-    if (!impl_ || !impl_->built) return;
+    if (!impl_ || !impl_->built)
+        return;
     out.reserve(impl_->bindings.size());
-    for (const auto& binding : impl_->bindings) {
+    for (const auto &binding : impl_->bindings) {
         PhysicsBodySample sample;
-        const btTransform& transform = binding->body->getWorldTransform();
+        const btTransform &transform = binding->body->getWorldTransform();
         sample.position = bullet_stepper_detail::to_vec3(transform.getOrigin());
         sample.rotation = bullet_stepper_detail::to_vec4(transform.getRotation());
         sample.linear_velocity = bullet_stepper_detail::to_vec3(binding->body->getLinearVelocity());
@@ -335,16 +340,19 @@ void BulletPhysicsStepper::current_body_samples(std::vector<PhysicsBodySample>& 
 
 PhysicsContactStats BulletPhysicsStepper::contacts() const {
     PhysicsContactStats stats;
-    if (!impl_ || !impl_->built) return stats;
+    if (!impl_ || !impl_->built)
+        return stats;
     const int count = impl_->dispatcher->getNumManifolds();
     for (int i = 0; i < count; ++i) {
-        const btPersistentManifold* manifold = impl_->dispatcher->getManifoldByIndexInternal(i);
-        const auto* body_a = btRigidBody::upcast(static_cast<const btCollisionObject*>(manifold->getBody0()));
-        const auto* body_b = btRigidBody::upcast(static_cast<const btCollisionObject*>(manifold->getBody1()));
-        if (body_a == nullptr || body_b == nullptr) continue;
-        const auto* tag_a = static_cast<const bullet_stepper_detail::BodyBinding*>(body_a->getUserPointer());
-        const auto* tag_b = static_cast<const bullet_stepper_detail::BodyBinding*>(body_b->getUserPointer());
-        if (tag_a == nullptr || tag_b == nullptr) continue;
+        const btPersistentManifold *manifold = impl_->dispatcher->getManifoldByIndexInternal(i);
+        const auto *body_a = btRigidBody::upcast(static_cast<const btCollisionObject *>(manifold->getBody0()));
+        const auto *body_b = btRigidBody::upcast(static_cast<const btCollisionObject *>(manifold->getBody1()));
+        if (body_a == nullptr || body_b == nullptr)
+            continue;
+        const auto *tag_a = static_cast<const bullet_stepper_detail::BodyBinding *>(body_a->getUserPointer());
+        const auto *tag_b = static_cast<const bullet_stepper_detail::BodyBinding *>(body_b->getUserPointer());
+        if (tag_a == nullptr || tag_b == nullptr)
+            continue;
         const bool cross = tag_a->model != tag_b->model;
         if (cross) {
             ++stats.manifolds_cross_model;
@@ -353,7 +361,8 @@ PhysicsContactStats BulletPhysicsStepper::contacts() const {
         }
         for (int point = 0; point < manifold->getNumContacts(); ++point) {
             if (manifold->getContactPoint(point).getDistance() <= 0.0f) {
-                if (cross) ++stats.contact_points_cross_model;
+                if (cross)
+                    ++stats.contact_points_cross_model;
                 break;
             }
         }
@@ -361,7 +370,7 @@ PhysicsContactStats BulletPhysicsStepper::contacts() const {
     return stats;
 }
 
-std::unique_ptr<PhysicsStepper> make_bullet_physics_stepper(const PhysicsProfile& profile) {
+std::unique_ptr<PhysicsStepper> make_bullet_physics_stepper(const PhysicsProfile &profile) {
     return std::unique_ptr<PhysicsStepper>(new BulletPhysicsStepper(profile));
 }
 }

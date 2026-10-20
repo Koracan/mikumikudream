@@ -4,16 +4,19 @@
 
 namespace mmdm {
 
-Vec3 camera_eye(const Vec3& look_at, const Vec3& angle, float distance) {
+Vec3 camera_eye(const Vec3 &look_at, const Vec3 &angle, float distance) {
     const Quat rotation = quat_from_euler_xyz(angle);
     return look_at + quat_rotate(rotation, Vec3{0.0f, 0.0f, distance});
 }
 
 static Mat4 perspective_matrix(float fov_degrees, float aspect) {
     float fov = fov_degrees;
-    if (!(fov > 0.1f)) fov = 0.1f;
-    if (fov > 179.0f) fov = 179.0f;
-    if (!(aspect > 0.0f)) aspect = 1.0f;
+    if (!(fov > 0.1f))
+        fov = 0.1f;
+    if (fov > 179.0f)
+        fov = 179.0f;
+    if (!(aspect > 0.0f))
+        aspect = 1.0f;
 
     const float f = 1.0f / std::tan(fov * kPi / 360.0f);
     const float near_z = kCameraNearClip;
@@ -30,11 +33,13 @@ static Mat4 perspective_matrix(float fov_degrees, float aspect) {
 }
 
 static Mat4 orthographic_matrix(float distance, float aspect) {
-    if (!(aspect > 0.0f)) aspect = 1.0f;
+    if (!(aspect > 0.0f))
+        aspect = 1.0f;
     float height = kCameraOrthoHeightPerDistance * std::fabs(distance);
-        // 正交视野在 |distance|≈0 时退化成一条线：夹到极小非零高度，避免除零出 inf/nan。
+    // 正交视野在 |distance|≈0 时退化成一条线：夹到极小非零高度，避免除零出 inf/nan。
 
-    if (!(height > 1e-6f)) height = 1e-6f;
+    if (!(height > 1e-6f))
+        height = 1e-6f;
     const float width = height * aspect;
     const float near_z = kCameraNearClip;
     const float far_z = kCameraFarClip;
@@ -49,7 +54,7 @@ static Mat4 orthographic_matrix(float distance, float aspect) {
     return m;
 }
 
-CameraViewProjection camera_view_projection(const CameraParameters& camera, float aspect) {
+CameraViewProjection camera_view_projection(const CameraParameters &camera, float aspect) {
     CameraViewProjection out;
     const Mat4 world = mat4_from_trs(camera.eye, quat_from_euler_xyz(camera.angle));
     out.view = mat4_inverse_rigid(world);

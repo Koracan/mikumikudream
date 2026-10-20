@@ -24,7 +24,7 @@ struct ControlPortRequestParse {
     std::string message;
 };
 
-ControlPortRequestParse parse_control_port_request(const std::vector<std::string>& args);
+ControlPortRequestParse parse_control_port_request(const std::vector<std::string> &args);
 
 struct ControlPortPlan {
     bool enabled = true;
@@ -35,7 +35,7 @@ struct ControlPortPlan {
     int exit_code = 0;
     std::string message;
 };
-ControlPortPlan plan_control_port(const ControlPortRequest& request);
+ControlPortPlan plan_control_port(const ControlPortRequest &request);
 
 struct ControlPortStart {
     bool listening = false;
@@ -60,13 +60,13 @@ struct ControlPortPreference {
 ControlPortPreference read_control_port_preference();
 
 class ControlPort {
-public:
+  public:
     ControlPort();
     ~ControlPort();
-    ControlPort(const ControlPort&) = delete;
-    ControlPort& operator=(const ControlPort&) = delete;
+    ControlPort(const ControlPort &) = delete;
+    ControlPort &operator=(const ControlPort &) = delete;
 
-    ControlPortStart start(MainWindow& window, const ControlPortPlan& plan);
+    ControlPortStart start(MainWindow &window, const ControlPortPlan &plan);
     void stop();
 
     bool listening() const;
@@ -80,7 +80,7 @@ public:
     bool modal_up() const;
     long long wire_polls() const;
 
-private:
+  private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

@@ -10,7 +10,7 @@
 namespace mmdm {
 namespace {
 
-const char* joint_type_consequence(JointType type) {
+const char *joint_type_consequence(JointType type) {
     switch (type) {
     case JointType::Spring6Dof:
         return "a 6DOF spring (btGeneric6DofSpringConstraint): the file's limits and stiffness are used as-is";
@@ -48,12 +48,12 @@ struct PmxHeader {
     std::string format;
 };
 
-bool parse_header(const std::vector<std::uint8_t>& bytes, PmxHeader& header, std::string& error) {
+bool parse_header(const std::vector<std::uint8_t> &bytes, PmxHeader &header, std::string &error) {
     if (bytes.size() < 4) {
         error = "file is too short to carry a model signature (" + std::to_string(bytes.size()) + " bytes)";
         return false;
     }
-    const std::uint8_t* p = bytes.data();
+    const std::uint8_t *p = bytes.data();
     const bool pmx = std::memcmp(p, "PMX ", 4) == 0;
     const bool pmd = std::memcmp(p, "Pmd", 3) == 0;
     if (!pmx && !pmd) {
@@ -76,7 +76,7 @@ bool parse_header(const std::vector<std::uint8_t>& bytes, PmxHeader& header, std
         return false;
     }
     header.info_length = p[8];
-        // nanoem 对畸形 PMX（info_length != 8）会返回成功却给出空模型：必须自检。
+    // nanoem 对畸形 PMX（info_length != 8）会返回成功却给出空模型：必须自检。
 
     if (header.info_length != 8) {
         error = "PMX header info_length is " + std::to_string(header.info_length) +
@@ -94,12 +94,13 @@ bool parse_header(const std::vector<std::uint8_t>& bytes, PmxHeader& header, std
         error = "PMX header additional UV count is " + std::to_string(header.additional_uv_count) + ", expected 0..4";
         return false;
     }
-    const char* names[6] = {"vertex", "texture", "material", "bone", "morph", "rigid body"};
+    const char *names[6] = {"vertex", "texture", "material", "bone", "morph", "rigid body"};
     for (int i = 0; i < 6; i++) {
         const int size = p[11 + i];
         header.index_size[i] = size;
         if (size < 1 || size > 4) {
-            error = std::string("PMX header ") + names[i] + " index size is " + std::to_string(size) + ", expected 1..4";
+            error =
+                std::string("PMX header ") + names[i] + " index size is " + std::to_string(size) + ", expected 1..4";
             return false;
         }
     }
@@ -107,51 +108,51 @@ bool parse_header(const std::vector<std::uint8_t>& bytes, PmxHeader& header, std
     return true;
 }
 
-int object_index(const nanoem_model_object_t* object) {
+int object_index(const nanoem_model_object_t *object) {
     if (object == nullptr) {
         return -1;
     }
     return static_cast<int>(nanoemModelObjectGetIndex(object));
 }
 
-int bone_index(const nanoem_model_bone_t* bone) {
+int bone_index(const nanoem_model_bone_t *bone) {
     return bone != nullptr ? object_index(nanoemModelBoneGetModelObject(bone)) : -1;
 }
 
-int rigid_body_index(const nanoem_model_rigid_body_t* body) {
+int rigid_body_index(const nanoem_model_rigid_body_t *body) {
     return body != nullptr ? object_index(nanoemModelRigidBodyGetModelObject(body)) : -1;
 }
 
-int morph_index(const nanoem_model_morph_t* morph) {
+int morph_index(const nanoem_model_morph_t *morph) {
     return morph != nullptr ? object_index(nanoemModelMorphGetModelObject(morph)) : -1;
 }
 
-int material_index(const nanoem_model_material_t* material) {
+int material_index(const nanoem_model_material_t *material) {
     return material != nullptr ? object_index(nanoemModelMaterialGetModelObject(material)) : -1;
 }
 
-int vertex_index(const nanoem_model_vertex_t* vertex) {
+int vertex_index(const nanoem_model_vertex_t *vertex) {
     return vertex != nullptr ? object_index(nanoemModelVertexGetModelObject(vertex)) : -1;
 }
 
-int texture_index(const nanoem_model_texture_t* texture) {
+int texture_index(const nanoem_model_texture_t *texture) {
     return texture != nullptr ? object_index(nanoemModelTextureGetModelObject(texture)) : -1;
 }
 
-void convert_vertices(nanoem_model_t* model, ModelInstance& out, std::string& error) {
+void convert_vertices(nanoem_model_t *model, ModelInstance &out, std::string &error) {
     nanoem_rsize_t count = 0;
-    const auto* vertices = nanoemModelGetAllVertexObjects(model, &count);
+    const auto *vertices = nanoemModelGetAllVertexObjects(model, &count);
     out.additional_uv_count = static_cast<std::size_t>(nanoemModelGetAdditionalUVSize(model));
     out.vertices.resize(static_cast<std::size_t>(count));
     if (out.additional_uv_count > 0) {
         out.additional_uvs.resize(static_cast<std::size_t>(count) * out.additional_uv_count);
     }
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_model_vertex_t* source = vertices[i];
-        Vertex& vertex = out.vertices[static_cast<std::size_t>(i)];
+        const nanoem_model_vertex_t *source = vertices[i];
+        Vertex &vertex = out.vertices[static_cast<std::size_t>(i)];
         vertex.origin = to_vec3(nanoemModelVertexGetOrigin(source));
         vertex.normal = to_vec3(nanoemModelVertexGetNormal(source));
-        const nanoem_f32_t* uv = nanoemModelVertexGetTexCoord(source);
+        const nanoem_f32_t *uv = nanoemModelVertexGetTexCoord(source);
         if (uv != nullptr) {
             vertex.texcoord.x = uv[0];
             vertex.texcoord.y = uv[1];
@@ -162,11 +163,21 @@ void convert_vertices(nanoem_model_t* model, ModelInstance& out, std::string& er
         }
         vertex.edge_scale = nanoemModelVertexGetEdgeSize(source);
         switch (nanoemModelVertexGetType(source)) {
-        case NANOEM_MODEL_VERTEX_TYPE_BDEF1: vertex.bone_type = VertexBoneType::Bdef1; break;
-        case NANOEM_MODEL_VERTEX_TYPE_BDEF2: vertex.bone_type = VertexBoneType::Bdef2; break;
-        case NANOEM_MODEL_VERTEX_TYPE_BDEF4: vertex.bone_type = VertexBoneType::Bdef4; break;
-        case NANOEM_MODEL_VERTEX_TYPE_SDEF: vertex.bone_type = VertexBoneType::Sdef; break;
-        case NANOEM_MODEL_VERTEX_TYPE_QDEF: vertex.bone_type = VertexBoneType::Qdef; break;
+        case NANOEM_MODEL_VERTEX_TYPE_BDEF1:
+            vertex.bone_type = VertexBoneType::Bdef1;
+            break;
+        case NANOEM_MODEL_VERTEX_TYPE_BDEF2:
+            vertex.bone_type = VertexBoneType::Bdef2;
+            break;
+        case NANOEM_MODEL_VERTEX_TYPE_BDEF4:
+            vertex.bone_type = VertexBoneType::Bdef4;
+            break;
+        case NANOEM_MODEL_VERTEX_TYPE_SDEF:
+            vertex.bone_type = VertexBoneType::Sdef;
+            break;
+        case NANOEM_MODEL_VERTEX_TYPE_QDEF:
+            vertex.bone_type = VertexBoneType::Qdef;
+            break;
         default:
             vertex.bone_type = VertexBoneType::Unknown;
             error = "vertex " + std::to_string(i) + " has an unknown skinning type";
@@ -193,19 +204,19 @@ void convert_vertices(nanoem_model_t* model, ModelInstance& out, std::string& er
     }
 }
 
-void convert_indices(nanoem_model_t* model, ModelInstance& out) {
+void convert_indices(nanoem_model_t *model, ModelInstance &out) {
     nanoem_rsize_t count = 0;
-    const nanoem_u32_t* indices = nanoemModelGetAllVertexIndices(model, &count);
+    const nanoem_u32_t *indices = nanoemModelGetAllVertexIndices(model, &count);
     out.indices.assign(indices, indices + static_cast<std::size_t>(count));
 }
 
-void convert_bones(nanoem_unicode_string_factory_t* factory, nanoem_model_t* model, ModelInstance& out) {
+void convert_bones(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
     nanoem_rsize_t count = 0;
-    const auto* bones = nanoemModelGetAllBoneObjects(model, &count);
+    const auto *bones = nanoemModelGetAllBoneObjects(model, &count);
     out.skeleton.bones.resize(static_cast<std::size_t>(count));
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_model_bone_t* source = bones[i];
-        Bone& bone = out.skeleton.bones[static_cast<std::size_t>(i)];
+        const nanoem_model_bone_t *source = bones[i];
+        Bone &bone = out.skeleton.bones[static_cast<std::size_t>(i)];
         bone.index = static_cast<BoneIndex>(i);
         bone.name = to_utf8(factory, nanoemModelBoneGetName(source, NANOEM_LANGUAGE_TYPE_JAPANESE));
         bone.name_en = to_utf8(factory, nanoemModelBoneGetName(source, NANOEM_LANGUAGE_TYPE_ENGLISH));
@@ -242,7 +253,7 @@ void convert_bones(nanoem_unicode_string_factory_t* factory, nanoem_model_t* mod
             bone.local_z_axis = to_vec3(nanoemModelBoneGetLocalZAxis(source));
         }
         if (nanoemModelBoneHasConstraint(source)) {
-            const nanoem_model_constraint_t* constraint = nanoemModelBoneGetConstraintObject(source);
+            const nanoem_model_constraint_t *constraint = nanoemModelBoneGetConstraintObject(source);
             bone.ik.enabled = true;
             bone.ik.target = bone_index(nanoemModelConstraintGetEffectorBoneObject(constraint));
             bone.ik.iteration_count = nanoemModelConstraintGetNumIterations(constraint);
@@ -251,10 +262,10 @@ void convert_bones(nanoem_unicode_string_factory_t* factory, nanoem_model_t* mod
             }
             bone.ik.angle_limit = nanoemModelConstraintGetAngleLimit(constraint);
             nanoem_rsize_t num_joints = 0;
-            const auto* joints = nanoemModelConstraintGetAllJointObjects(constraint, &num_joints);
+            const auto *joints = nanoemModelConstraintGetAllJointObjects(constraint, &num_joints);
             bone.ik.joint_limits.resize(static_cast<std::size_t>(num_joints));
             for (nanoem_rsize_t k = 0; k < num_joints; k++) {
-                IkJointLimit& limit = bone.ik.joint_limits[static_cast<std::size_t>(k)];
+                IkJointLimit &limit = bone.ik.joint_limits[static_cast<std::size_t>(k)];
                 limit.bone = bone_index(nanoemModelConstraintJointGetBoneObject(joints[k]));
                 limit.has_angle_limit = nanoemModelConstraintJointHasAngleLimit(joints[k]) != 0;
                 limit.lower_limit = to_vec3(nanoemModelConstraintJointGetLowerLimit(joints[k]));
@@ -264,13 +275,13 @@ void convert_bones(nanoem_unicode_string_factory_t* factory, nanoem_model_t* mod
     }
 }
 
-void convert_materials(nanoem_unicode_string_factory_t* factory, nanoem_model_t* model, ModelInstance& out) {
+void convert_materials(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
     nanoem_rsize_t count = 0;
-    const auto* materials = nanoemModelGetAllMaterialObjects(model, &count);
+    const auto *materials = nanoemModelGetAllMaterialObjects(model, &count);
     out.materials.resize(static_cast<std::size_t>(count));
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_model_material_t* source = materials[i];
-        Material& material = out.materials[static_cast<std::size_t>(i)];
+        const nanoem_model_material_t *source = materials[i];
+        Material &material = out.materials[static_cast<std::size_t>(i)];
         material.name = to_utf8(factory, nanoemModelMaterialGetName(source, NANOEM_LANGUAGE_TYPE_JAPANESE));
         material.name_en = to_utf8(factory, nanoemModelMaterialGetName(source, NANOEM_LANGUAGE_TYPE_ENGLISH));
         material.diffuse = to_vec4(nanoemModelMaterialGetDiffuseColor(source));
@@ -297,56 +308,93 @@ void convert_materials(nanoem_unicode_string_factory_t* factory, nanoem_model_t*
     }
 }
 
-void convert_textures(nanoem_unicode_string_factory_t* factory, nanoem_model_t* model, ModelInstance& out) {
+void convert_textures(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
     nanoem_rsize_t count = 0;
-    const auto* textures = nanoemModelGetAllTextureObjects(model, &count);
+    const auto *textures = nanoemModelGetAllTextureObjects(model, &count);
     out.textures.resize(static_cast<std::size_t>(count));
     for (nanoem_rsize_t i = 0; i < count; i++) {
         out.textures[static_cast<std::size_t>(i)].path = to_utf8(factory, nanoemModelTextureGetPath(textures[i]));
     }
 }
 
-void convert_morphs(nanoem_unicode_string_factory_t* factory, nanoem_model_t* model, ModelInstance& out) {
+void convert_morphs(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
     nanoem_rsize_t count = 0;
-    const auto* morphs = nanoemModelGetAllMorphObjects(model, &count);
+    const auto *morphs = nanoemModelGetAllMorphObjects(model, &count);
     out.morphs.resize(static_cast<std::size_t>(count));
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_model_morph_t* source = morphs[i];
-        Morph& morph = out.morphs[static_cast<std::size_t>(i)];
+        const nanoem_model_morph_t *source = morphs[i];
+        Morph &morph = out.morphs[static_cast<std::size_t>(i)];
         morph.name = to_utf8(factory, nanoemModelMorphGetName(source, NANOEM_LANGUAGE_TYPE_JAPANESE));
         morph.name_en = to_utf8(factory, nanoemModelMorphGetName(source, NANOEM_LANGUAGE_TYPE_ENGLISH));
         switch (nanoemModelMorphGetCategory(source)) {
-        case NANOEM_MODEL_MORPH_CATEGORY_BASE: morph.category = MorphCategory::System; break;
-        case NANOEM_MODEL_MORPH_CATEGORY_EYEBROW: morph.category = MorphCategory::Eyebrow; break;
-        case NANOEM_MODEL_MORPH_CATEGORY_EYE: morph.category = MorphCategory::Eye; break;
-        case NANOEM_MODEL_MORPH_CATEGORY_LIP: morph.category = MorphCategory::Mouth; break;
-        case NANOEM_MODEL_MORPH_CATEGORY_OTHER: morph.category = MorphCategory::Other; break;
-        default: morph.category = MorphCategory::Unknown; break;
+        case NANOEM_MODEL_MORPH_CATEGORY_BASE:
+            morph.category = MorphCategory::System;
+            break;
+        case NANOEM_MODEL_MORPH_CATEGORY_EYEBROW:
+            morph.category = MorphCategory::Eyebrow;
+            break;
+        case NANOEM_MODEL_MORPH_CATEGORY_EYE:
+            morph.category = MorphCategory::Eye;
+            break;
+        case NANOEM_MODEL_MORPH_CATEGORY_LIP:
+            morph.category = MorphCategory::Mouth;
+            break;
+        case NANOEM_MODEL_MORPH_CATEGORY_OTHER:
+            morph.category = MorphCategory::Other;
+            break;
+        default:
+            morph.category = MorphCategory::Unknown;
+            break;
         }
         switch (nanoemModelMorphGetType(source)) {
-        case NANOEM_MODEL_MORPH_TYPE_GROUP: morph.type = MorphType::Group; break;
-        case NANOEM_MODEL_MORPH_TYPE_VERTEX: morph.type = MorphType::Vertex; break;
-        case NANOEM_MODEL_MORPH_TYPE_BONE: morph.type = MorphType::Bone; break;
-        case NANOEM_MODEL_MORPH_TYPE_TEXTURE: morph.type = MorphType::Texture; break;
-        case NANOEM_MODEL_MORPH_TYPE_UVA1: morph.type = MorphType::Uv1; break;
-        case NANOEM_MODEL_MORPH_TYPE_UVA2: morph.type = MorphType::Uv2; break;
-        case NANOEM_MODEL_MORPH_TYPE_UVA3: morph.type = MorphType::Uv3; break;
-        case NANOEM_MODEL_MORPH_TYPE_UVA4: morph.type = MorphType::Uv4; break;
-        case NANOEM_MODEL_MORPH_TYPE_MATERIAL: morph.type = MorphType::Material; break;
-        case NANOEM_MODEL_MORPH_TYPE_FLIP: morph.type = MorphType::Flip; break;
-        case NANOEM_MODEL_MORPH_TYPE_IMPULUSE: morph.type = MorphType::Impulse; break;
-        default: morph.type = MorphType::Unknown; break;
+        case NANOEM_MODEL_MORPH_TYPE_GROUP:
+            morph.type = MorphType::Group;
+            break;
+        case NANOEM_MODEL_MORPH_TYPE_VERTEX:
+            morph.type = MorphType::Vertex;
+            break;
+        case NANOEM_MODEL_MORPH_TYPE_BONE:
+            morph.type = MorphType::Bone;
+            break;
+        case NANOEM_MODEL_MORPH_TYPE_TEXTURE:
+            morph.type = MorphType::Texture;
+            break;
+        case NANOEM_MODEL_MORPH_TYPE_UVA1:
+            morph.type = MorphType::Uv1;
+            break;
+        case NANOEM_MODEL_MORPH_TYPE_UVA2:
+            morph.type = MorphType::Uv2;
+            break;
+        case NANOEM_MODEL_MORPH_TYPE_UVA3:
+            morph.type = MorphType::Uv3;
+            break;
+        case NANOEM_MODEL_MORPH_TYPE_UVA4:
+            morph.type = MorphType::Uv4;
+            break;
+        case NANOEM_MODEL_MORPH_TYPE_MATERIAL:
+            morph.type = MorphType::Material;
+            break;
+        case NANOEM_MODEL_MORPH_TYPE_FLIP:
+            morph.type = MorphType::Flip;
+            break;
+        case NANOEM_MODEL_MORPH_TYPE_IMPULUSE:
+            morph.type = MorphType::Impulse;
+            break;
+        default:
+            morph.type = MorphType::Unknown;
+            break;
         }
         nanoem_rsize_t n = 0;
-        if (const auto* items = nanoemModelMorphGetAllVertexMorphObjects(source, &n)) {
+        if (const auto *items = nanoemModelMorphGetAllVertexMorphObjects(source, &n)) {
             morph.vertices.resize(static_cast<std::size_t>(n));
             for (nanoem_rsize_t k = 0; k < n; k++) {
                 morph.vertices[static_cast<std::size_t>(k)].vertex =
                     static_cast<std::uint32_t>(vertex_index(nanoemModelMorphVertexGetVertexObject(items[k])));
-                morph.vertices[static_cast<std::size_t>(k)].offset = to_vec3(nanoemModelMorphVertexGetPosition(items[k]));
+                morph.vertices[static_cast<std::size_t>(k)].offset =
+                    to_vec3(nanoemModelMorphVertexGetPosition(items[k]));
             }
         }
-        if (const auto* items = nanoemModelMorphGetAllUVMorphObjects(source, &n)) {
+        if (const auto *items = nanoemModelMorphGetAllUVMorphObjects(source, &n)) {
             morph.uvs.resize(static_cast<std::size_t>(n));
             for (nanoem_rsize_t k = 0; k < n; k++) {
                 morph.uvs[static_cast<std::size_t>(k)].vertex =
@@ -354,44 +402,46 @@ void convert_morphs(nanoem_unicode_string_factory_t* factory, nanoem_model_t* mo
                 morph.uvs[static_cast<std::size_t>(k)].offset = to_vec4(nanoemModelMorphUVGetPosition(items[k]));
             }
         }
-        if (const auto* items = nanoemModelMorphGetAllBoneMorphObjects(source, &n)) {
+        if (const auto *items = nanoemModelMorphGetAllBoneMorphObjects(source, &n)) {
             morph.bones.resize(static_cast<std::size_t>(n));
             for (nanoem_rsize_t k = 0; k < n; k++) {
-                MorphBoneOffset& item = morph.bones[static_cast<std::size_t>(k)];
+                MorphBoneOffset &item = morph.bones[static_cast<std::size_t>(k)];
                 item.bone = bone_index(nanoemModelMorphBoneGetBoneObject(items[k]));
                 item.translation = to_vec3(nanoemModelMorphBoneGetTranslation(items[k]));
                 item.orientation = to_vec4(nanoemModelMorphBoneGetOrientation(items[k]));
             }
         }
-        if (const auto* items = nanoemModelMorphGetAllGroupMorphObjects(source, &n)) {
+        if (const auto *items = nanoemModelMorphGetAllGroupMorphObjects(source, &n)) {
             morph.groups.resize(static_cast<std::size_t>(n));
             for (nanoem_rsize_t k = 0; k < n; k++) {
-                morph.groups[static_cast<std::size_t>(k)].morph = morph_index(nanoemModelMorphGroupGetMorphObject(items[k]));
+                morph.groups[static_cast<std::size_t>(k)].morph =
+                    morph_index(nanoemModelMorphGroupGetMorphObject(items[k]));
                 morph.groups[static_cast<std::size_t>(k)].weight = nanoemModelMorphGroupGetWeight(items[k]);
             }
         }
-        if (const auto* items = nanoemModelMorphGetAllFlipMorphObjects(source, &n)) {
+        if (const auto *items = nanoemModelMorphGetAllFlipMorphObjects(source, &n)) {
             morph.flips.resize(static_cast<std::size_t>(n));
             for (nanoem_rsize_t k = 0; k < n; k++) {
-                morph.flips[static_cast<std::size_t>(k)].morph = morph_index(nanoemModelMorphFlipGetMorphObject(items[k]));
+                morph.flips[static_cast<std::size_t>(k)].morph =
+                    morph_index(nanoemModelMorphFlipGetMorphObject(items[k]));
                 morph.flips[static_cast<std::size_t>(k)].weight = nanoemModelMorphFlipGetWeight(items[k]);
             }
         }
-        if (const auto* items = nanoemModelMorphGetAllImpulseMorphObjects(source, &n)) {
+        if (const auto *items = nanoemModelMorphGetAllImpulseMorphObjects(source, &n)) {
             morph.impulses.resize(static_cast<std::size_t>(n));
             for (nanoem_rsize_t k = 0; k < n; k++) {
-                MorphImpulseOffset& impulse = morph.impulses[static_cast<std::size_t>(k)];
+                MorphImpulseOffset &impulse = morph.impulses[static_cast<std::size_t>(k)];
                 impulse.rigid_body = rigid_body_index(nanoemModelMorphImpulseGetRigidBodyObject(items[k]));
                 impulse.local = nanoemModelMorphImpulseIsLocal(items[k]) != 0;
                 impulse.velocity = to_vec3(nanoemModelMorphImpulseGetVelocity(items[k]));
                 impulse.torque = to_vec3(nanoemModelMorphImpulseGetTorque(items[k]));
             }
         }
-        if (const auto* items = nanoemModelMorphGetAllMaterialMorphObjects(source, &n)) {
+        if (const auto *items = nanoemModelMorphGetAllMaterialMorphObjects(source, &n)) {
             morph.materials.resize(static_cast<std::size_t>(n));
             for (nanoem_rsize_t k = 0; k < n; k++) {
-                const nanoem_model_morph_material_t* item = items[k];
-                MorphMaterialOffset& material = morph.materials[static_cast<std::size_t>(k)];
+                const nanoem_model_morph_material_t *item = items[k];
+                MorphMaterialOffset &material = morph.materials[static_cast<std::size_t>(k)];
                 material.material = material_index(nanoemModelMorphMaterialGetMaterialObject(item));
                 material.operation = static_cast<int>(nanoemModelMorphMaterialGetOperationType(item));
                 material.ambient = to_vec3(nanoemModelMorphMaterialGetAmbientColor(item));
@@ -410,21 +460,21 @@ void convert_morphs(nanoem_unicode_string_factory_t* factory, nanoem_model_t* mo
     }
 }
 
-void convert_display_frames(nanoem_unicode_string_factory_t* factory, nanoem_model_t* model, ModelInstance& out) {
+void convert_display_frames(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
     nanoem_rsize_t count = 0;
-    const auto* labels = nanoemModelGetAllLabelObjects(model, &count);
+    const auto *labels = nanoemModelGetAllLabelObjects(model, &count);
     out.display_frames.resize(static_cast<std::size_t>(count));
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_model_label_t* source = labels[i];
-        DisplayFrame& frame = out.display_frames[static_cast<std::size_t>(i)];
+        const nanoem_model_label_t *source = labels[i];
+        DisplayFrame &frame = out.display_frames[static_cast<std::size_t>(i)];
         frame.name = to_utf8(factory, nanoemModelLabelGetName(source, NANOEM_LANGUAGE_TYPE_JAPANESE));
         frame.name_en = to_utf8(factory, nanoemModelLabelGetName(source, NANOEM_LANGUAGE_TYPE_ENGLISH));
         frame.special = nanoemModelLabelIsSpecial(source) != 0;
         nanoem_rsize_t n = 0;
-        const auto* items = nanoemModelLabelGetAllItemObjects(source, &n);
+        const auto *items = nanoemModelLabelGetAllItemObjects(source, &n);
         frame.items.resize(static_cast<std::size_t>(n));
         for (nanoem_rsize_t k = 0; k < n; k++) {
-            DisplayFrameItem& item = frame.items[static_cast<std::size_t>(k)];
+            DisplayFrameItem &item = frame.items[static_cast<std::size_t>(k)];
             switch (nanoemModelLabelItemGetType(items[k])) {
             case NANOEM_MODEL_LABEL_ITEM_TYPE_BONE:
                 item.type = DisplayFrameItemType::Bone;
@@ -442,29 +492,45 @@ void convert_display_frames(nanoem_unicode_string_factory_t* factory, nanoem_mod
     }
 }
 
-void convert_rigid_bodies(nanoem_unicode_string_factory_t* factory, nanoem_model_t* model, ModelInstance& out) {
+void convert_rigid_bodies(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
     nanoem_rsize_t count = 0;
-    const auto* bodies = nanoemModelGetAllRigidBodyObjects(model, &count);
+    const auto *bodies = nanoemModelGetAllRigidBodyObjects(model, &count);
     out.rigid_bodies.resize(static_cast<std::size_t>(count));
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_model_rigid_body_t* source = bodies[i];
-        RigidBody& body = out.rigid_bodies[static_cast<std::size_t>(i)];
+        const nanoem_model_rigid_body_t *source = bodies[i];
+        RigidBody &body = out.rigid_bodies[static_cast<std::size_t>(i)];
         body.name = to_utf8(factory, nanoemModelRigidBodyGetName(source, NANOEM_LANGUAGE_TYPE_JAPANESE));
         body.name_en = to_utf8(factory, nanoemModelRigidBodyGetName(source, NANOEM_LANGUAGE_TYPE_ENGLISH));
         body.bone = bone_index(nanoemModelRigidBodyGetBoneObject(source));
         body.collision_group = nanoemModelRigidBodyGetCollisionGroupId(source);
         body.collision_mask = static_cast<std::uint16_t>(nanoemModelRigidBodyGetCollisionMask(source) & 0xFFFF);
         switch (nanoemModelRigidBodyGetShapeType(source)) {
-        case NANOEM_MODEL_RIGID_BODY_SHAPE_TYPE_SPHERE: body.shape = RigidBodyShape::Sphere; break;
-        case NANOEM_MODEL_RIGID_BODY_SHAPE_TYPE_BOX: body.shape = RigidBodyShape::Box; break;
-        case NANOEM_MODEL_RIGID_BODY_SHAPE_TYPE_CAPSULE: body.shape = RigidBodyShape::Capsule; break;
-        default: body.shape = RigidBodyShape::Unknown; break;
+        case NANOEM_MODEL_RIGID_BODY_SHAPE_TYPE_SPHERE:
+            body.shape = RigidBodyShape::Sphere;
+            break;
+        case NANOEM_MODEL_RIGID_BODY_SHAPE_TYPE_BOX:
+            body.shape = RigidBodyShape::Box;
+            break;
+        case NANOEM_MODEL_RIGID_BODY_SHAPE_TYPE_CAPSULE:
+            body.shape = RigidBodyShape::Capsule;
+            break;
+        default:
+            body.shape = RigidBodyShape::Unknown;
+            break;
         }
         switch (nanoemModelRigidBodyGetTransformType(source)) {
-        case NANOEM_MODEL_RIGID_BODY_TRANSFORM_TYPE_FROM_BONE_TO_SIMULATION: body.mode = RigidBodyMode::FollowBone; break;
-        case NANOEM_MODEL_RIGID_BODY_TRANSFORM_TYPE_FROM_SIMULATION_TO_BONE: body.mode = RigidBodyMode::Physics; break;
-        case NANOEM_MODEL_RIGID_BODY_TRANSFORM_TYPE_FROM_BONE_ORIENTATION_AND_SIMULATION_TO_BONE: body.mode = RigidBodyMode::PhysicsAndBone; break;
-        default: body.mode = RigidBodyMode::Unknown; break;
+        case NANOEM_MODEL_RIGID_BODY_TRANSFORM_TYPE_FROM_BONE_TO_SIMULATION:
+            body.mode = RigidBodyMode::FollowBone;
+            break;
+        case NANOEM_MODEL_RIGID_BODY_TRANSFORM_TYPE_FROM_SIMULATION_TO_BONE:
+            body.mode = RigidBodyMode::Physics;
+            break;
+        case NANOEM_MODEL_RIGID_BODY_TRANSFORM_TYPE_FROM_BONE_ORIENTATION_AND_SIMULATION_TO_BONE:
+            body.mode = RigidBodyMode::PhysicsAndBone;
+            break;
+        default:
+            body.mode = RigidBodyMode::Unknown;
+            break;
         }
         body.size = to_vec3(nanoemModelRigidBodyGetShapeSize(source));
         body.origin = to_vec3(nanoemModelRigidBodyGetOrigin(source));
@@ -478,13 +544,13 @@ void convert_rigid_bodies(nanoem_unicode_string_factory_t* factory, nanoem_model
     }
 }
 
-void convert_joints(nanoem_unicode_string_factory_t* factory, nanoem_model_t* model, ModelInstance& out) {
+void convert_joints(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
     nanoem_rsize_t count = 0;
-    const auto* joints = nanoemModelGetAllJointObjects(model, &count);
+    const auto *joints = nanoemModelGetAllJointObjects(model, &count);
     out.joints.resize(static_cast<std::size_t>(count));
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_model_joint_t* source = joints[i];
-        Joint& joint = out.joints[static_cast<std::size_t>(i)];
+        const nanoem_model_joint_t *source = joints[i];
+        Joint &joint = out.joints[static_cast<std::size_t>(i)];
         joint.name = to_utf8(factory, nanoemModelJointGetName(source, NANOEM_LANGUAGE_TYPE_JAPANESE));
         joint.name_en = to_utf8(factory, nanoemModelJointGetName(source, NANOEM_LANGUAGE_TYPE_ENGLISH));
         joint.rigid_body_a = rigid_body_index(nanoemModelJointGetRigidBodyAObject(source));
@@ -500,12 +566,24 @@ void convert_joints(nanoem_unicode_string_factory_t* factory, nanoem_model_t* mo
         const int joint_type_byte = static_cast<int>(nanoemModelJointGetType(source));
         joint.type_byte = joint_type_byte;
         switch (joint_type_byte) {
-        case NANOEM_MODEL_JOINT_TYPE_GENERIC_6DOF_SPRING_CONSTRAINT: joint.type = JointType::Spring6Dof; break;
-        case NANOEM_MODEL_JOINT_TYPE_GENERIC_6DOF_CONSTRAINT: joint.type = JointType::Dof6; break;
-        case NANOEM_MODEL_JOINT_TYPE_POINT2POINT_CONSTRAINT: joint.type = JointType::P2P; break;
-        case NANOEM_MODEL_JOINT_TYPE_CONE_TWIST_CONSTRAINT: joint.type = JointType::ConeTwist; break;
-        case NANOEM_MODEL_JOINT_TYPE_SLIDER_CONSTRAINT: joint.type = JointType::Slider; break;
-        case NANOEM_MODEL_JOINT_TYPE_HINGE_CONSTRAINT: joint.type = JointType::Hinge; break;
+        case NANOEM_MODEL_JOINT_TYPE_GENERIC_6DOF_SPRING_CONSTRAINT:
+            joint.type = JointType::Spring6Dof;
+            break;
+        case NANOEM_MODEL_JOINT_TYPE_GENERIC_6DOF_CONSTRAINT:
+            joint.type = JointType::Dof6;
+            break;
+        case NANOEM_MODEL_JOINT_TYPE_POINT2POINT_CONSTRAINT:
+            joint.type = JointType::P2P;
+            break;
+        case NANOEM_MODEL_JOINT_TYPE_CONE_TWIST_CONSTRAINT:
+            joint.type = JointType::ConeTwist;
+            break;
+        case NANOEM_MODEL_JOINT_TYPE_SLIDER_CONSTRAINT:
+            joint.type = JointType::Slider;
+            break;
+        case NANOEM_MODEL_JOINT_TYPE_HINGE_CONSTRAINT:
+            joint.type = JointType::Hinge;
+            break;
         default:
             joint.type = JointType::Unknown;
             break;
@@ -513,13 +591,13 @@ void convert_joints(nanoem_unicode_string_factory_t* factory, nanoem_model_t* mo
     }
 }
 
-void convert_soft_bodies(nanoem_unicode_string_factory_t* factory, nanoem_model_t* model, ModelInstance& out) {
+void convert_soft_bodies(nanoem_unicode_string_factory_t *factory, nanoem_model_t *model, ModelInstance &out) {
     nanoem_rsize_t count = 0;
-    const auto* bodies = nanoemModelGetAllSoftBodyObjects(model, &count);
+    const auto *bodies = nanoemModelGetAllSoftBodyObjects(model, &count);
     out.soft_bodies.resize(static_cast<std::size_t>(count));
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_model_soft_body_t* source = bodies[i];
-        SoftBody& body = out.soft_bodies[static_cast<std::size_t>(i)];
+        const nanoem_model_soft_body_t *source = bodies[i];
+        SoftBody &body = out.soft_bodies[static_cast<std::size_t>(i)];
         body.name = to_utf8(factory, nanoemModelSoftBodyGetName(source, NANOEM_LANGUAGE_TYPE_JAPANESE));
         body.name_en = to_utf8(factory, nanoemModelSoftBodyGetName(source, NANOEM_LANGUAGE_TYPE_ENGLISH));
         body.shape = static_cast<int>(nanoemModelSoftBodyGetShapeType(source));
@@ -539,22 +617,23 @@ void convert_soft_bodies(nanoem_unicode_string_factory_t* factory, nanoem_model_
         body.clusters_enabled = nanoemModelSoftBodyIsClustersEnabled(source) != 0;
         body.randomize_constraints = nanoemModelSoftBodyIsRandomizeConstraintsNeeded(source) != 0;
         nanoem_rsize_t n = 0;
-        if (const auto* anchors = nanoemModelSoftBodyGetAllAnchorObjects(source, &n)) {
+        if (const auto *anchors = nanoemModelSoftBodyGetAllAnchorObjects(source, &n)) {
             body.anchors.resize(static_cast<std::size_t>(n));
             for (nanoem_rsize_t k = 0; k < n; k++) {
-                SoftBodyAnchor& anchor = body.anchors[static_cast<std::size_t>(k)];
+                SoftBodyAnchor &anchor = body.anchors[static_cast<std::size_t>(k)];
                 anchor.rigid_body = rigid_body_index(nanoemModelSoftBodyAnchorGetRigidBodyObject(anchors[k]));
-                anchor.vertex = static_cast<std::uint32_t>(vertex_index(nanoemModelSoftBodyAnchorGetVertexObject(anchors[k])));
+                anchor.vertex =
+                    static_cast<std::uint32_t>(vertex_index(nanoemModelSoftBodyAnchorGetVertexObject(anchors[k])));
                 anchor.near_enabled = nanoemModelSoftBodyAnchorIsNearEnabled(anchors[k]) != 0;
             }
         }
-        if (const nanoem_u32_t* pinned = nanoemModelSoftBodyGetAllPinnedVertexIndices(source, &n)) {
+        if (const nanoem_u32_t *pinned = nanoemModelSoftBodyGetAllPinnedVertexIndices(source, &n)) {
             body.pinned_vertices.assign(pinned, pinned + static_cast<std::size_t>(n));
         }
     }
 }
 
-bool check_reference(int value, std::size_t limit, const char* what, std::string& error) {
+bool check_reference(int value, std::size_t limit, const char *what, std::string &error) {
     if (value < -1 || (value >= 0 && static_cast<std::size_t>(value) >= limit)) {
         error = std::string(what) + " refers to index " + std::to_string(value) + ", but that array has " +
                 std::to_string(limit) + " entries";
@@ -563,7 +642,7 @@ bool check_reference(int value, std::size_t limit, const char* what, std::string
     return true;
 }
 
-bool validate_model(const ModelInstance& model, std::string& error) {
+bool validate_model(const ModelInstance &model, std::string &error) {
     const std::size_t num_bones = model.skeleton.bones.size();
     const std::size_t num_vertices = model.vertices.size();
     const std::size_t num_morphs = model.morphs.size();
@@ -590,13 +669,18 @@ bool validate_model(const ModelInstance& model, std::string& error) {
         }
     }
     for (std::size_t i = 0; i < num_bones; i++) {
-        const Bone& bone = model.skeleton.bones[i];
-        if (!check_reference(bone.parent, num_bones, "bone.parent", error)) return false;
-        if (!check_reference(bone.append.parent, num_bones, "bone.append.parent", error)) return false;
-        if (!check_reference(bone.connection_bone, num_bones, "bone.connection_bone", error)) return false;
-        if (!check_reference(bone.ik.target, num_bones, "bone.ik.target", error)) return false;
-        for (const auto& limit : bone.ik.joint_limits) {
-            if (!check_reference(limit.bone, num_bones, "bone.ik.joint_limits[].bone", error)) return false;
+        const Bone &bone = model.skeleton.bones[i];
+        if (!check_reference(bone.parent, num_bones, "bone.parent", error))
+            return false;
+        if (!check_reference(bone.append.parent, num_bones, "bone.append.parent", error))
+            return false;
+        if (!check_reference(bone.connection_bone, num_bones, "bone.connection_bone", error))
+            return false;
+        if (!check_reference(bone.ik.target, num_bones, "bone.ik.target", error))
+            return false;
+        for (const auto &limit : bone.ik.joint_limits) {
+            if (!check_reference(limit.bone, num_bones, "bone.ik.joint_limits[].bone", error))
+                return false;
         }
         if (bone.name.empty()) {
             error = "bone #" + std::to_string(i) + " has an empty name";
@@ -604,7 +688,7 @@ bool validate_model(const ModelInstance& model, std::string& error) {
         }
     }
     for (std::size_t i = 0; i < num_vertices; i++) {
-        const Vertex& vertex = model.vertices[i];
+        const Vertex &vertex = model.vertices[i];
         if (vertex.bone_type == VertexBoneType::Unknown) {
             error = "vertex #" + std::to_string(i) + " has an unknown skinning type";
             return false;
@@ -617,8 +701,9 @@ bool validate_model(const ModelInstance& model, std::string& error) {
         }
     }
     for (std::size_t i = 0; i < model.rigid_bodies.size(); i++) {
-        const RigidBody& body = model.rigid_bodies[i];
-        if (!check_reference(body.bone, num_bones, "rigid_body.bone", error)) return false;
+        const RigidBody &body = model.rigid_bodies[i];
+        if (!check_reference(body.bone, num_bones, "rigid_body.bone", error))
+            return false;
         if (body.shape == RigidBodyShape::Unknown) {
             error = "rigid body #" + std::to_string(i) + " has an unknown shape type";
             return false;
@@ -629,47 +714,54 @@ bool validate_model(const ModelInstance& model, std::string& error) {
         }
     }
     for (std::size_t i = 0; i < model.joints.size(); i++) {
-        if (!check_reference(model.joints[i].rigid_body_a, num_rigid_bodies, "joint.rigid_body_a", error)) return false;
-        if (!check_reference(model.joints[i].rigid_body_b, num_rigid_bodies, "joint.rigid_body_b", error)) return false;
+        if (!check_reference(model.joints[i].rigid_body_a, num_rigid_bodies, "joint.rigid_body_a", error))
+            return false;
+        if (!check_reference(model.joints[i].rigid_body_b, num_rigid_bodies, "joint.rigid_body_b", error))
+            return false;
     }
     for (std::size_t i = 0; i < num_morphs; i++) {
-        const Morph& morph = model.morphs[i];
+        const Morph &morph = model.morphs[i];
         if (morph.type == MorphType::Unknown) {
             error = "morph #" + std::to_string(i) + " has an unknown type";
             return false;
         }
-        for (const auto& offset : morph.vertices) {
+        for (const auto &offset : morph.vertices) {
             if (offset.vertex >= num_vertices) {
                 error = "morph '" + morph.name + "' offsets vertex #" + std::to_string(offset.vertex) +
                         ", but the model has only " + std::to_string(num_vertices) + " vertices";
                 return false;
             }
         }
-        for (const auto& offset : morph.uvs) {
+        for (const auto &offset : morph.uvs) {
             if (offset.vertex >= num_vertices) {
                 error = "morph '" + morph.name + "' offsets the UV of vertex #" + std::to_string(offset.vertex) +
                         ", but the model has only " + std::to_string(num_vertices) + " vertices";
                 return false;
             }
         }
-        for (const auto& offset : morph.bones) {
-            if (!check_reference(offset.bone, num_bones, "morph.bones[].bone", error)) return false;
+        for (const auto &offset : morph.bones) {
+            if (!check_reference(offset.bone, num_bones, "morph.bones[].bone", error))
+                return false;
         }
-        for (const auto& offset : morph.groups) {
-            if (!check_reference(offset.morph, num_morphs, "morph.groups[].morph", error)) return false;
+        for (const auto &offset : morph.groups) {
+            if (!check_reference(offset.morph, num_morphs, "morph.groups[].morph", error))
+                return false;
         }
-        for (const auto& offset : morph.flips) {
-            if (!check_reference(offset.morph, num_morphs, "morph.flips[].morph", error)) return false;
+        for (const auto &offset : morph.flips) {
+            if (!check_reference(offset.morph, num_morphs, "morph.flips[].morph", error))
+                return false;
         }
-        for (const auto& offset : morph.materials) {
-            if (!check_reference(offset.material, num_materials, "morph.materials[].material", error)) return false;
+        for (const auto &offset : morph.materials) {
+            if (!check_reference(offset.material, num_materials, "morph.materials[].material", error))
+                return false;
         }
-        for (const auto& offset : morph.impulses) {
-            if (!check_reference(offset.rigid_body, num_rigid_bodies, "morph.impulses[].rigid_body", error)) return false;
+        for (const auto &offset : morph.impulses) {
+            if (!check_reference(offset.rigid_body, num_rigid_bodies, "morph.impulses[].rigid_body", error))
+                return false;
         }
     }
-    for (const auto& frame : model.display_frames) {
-        for (const auto& item : frame.items) {
+    for (const auto &frame : model.display_frames) {
+        for (const auto &item : frame.items) {
             if (item.type == DisplayFrameItemType::Bone &&
                 !check_reference(item.bone, num_bones, "display_frame.bone", error)) {
                 return false;
@@ -680,10 +772,12 @@ bool validate_model(const ModelInstance& model, std::string& error) {
             }
         }
     }
-    for (const auto& body : model.soft_bodies) {
-        if (!check_reference(body.material, num_materials, "soft_body.material", error)) return false;
-        for (const auto& anchor : body.anchors) {
-            if (!check_reference(anchor.rigid_body, num_rigid_bodies, "soft_body.anchors[].rigid_body", error)) return false;
+    for (const auto &body : model.soft_bodies) {
+        if (!check_reference(body.material, num_materials, "soft_body.material", error))
+            return false;
+        for (const auto &anchor : body.anchors) {
+            if (!check_reference(anchor.rigid_body, num_rigid_bodies, "soft_body.anchors[].rigid_body", error))
+                return false;
             if (anchor.vertex >= num_vertices) {
                 error = "soft body '" + body.name + "' anchors vertex #" + std::to_string(anchor.vertex) +
                         ", but the model has only " + std::to_string(num_vertices) + " vertices";
@@ -701,11 +795,12 @@ bool validate_model(const ModelInstance& model, std::string& error) {
     return true;
 }
 
-void collect_warnings(ModelInstance& out) {
+void collect_warnings(ModelInstance &out) {
     constexpr std::size_t kMaxPerKind = 5;
     std::size_t shown = 0;
-    for (const auto& body : out.soft_bodies) {
-        if (++shown > kMaxPerKind) break;
+    for (const auto &body : out.soft_bodies) {
+        if (++shown > kMaxPerKind)
+            break;
         out.warn("pmx21.soft_body",
                  "PMX 2.1 soft body '" + body.name + "' (" + std::to_string(body.anchors.size()) + " anchors, " +
                      std::to_string(body.pinned_vertices.size()) +
@@ -717,18 +812,22 @@ void collect_warnings(ModelInstance& out) {
                  std::to_string(out.soft_bodies.size() - kMaxPerKind) + " more soft bodies are not listed");
     }
     shown = 0;
-    for (const auto& morph : out.morphs) {
-        if (morph.type != MorphType::Flip) continue;
-        if (++shown > kMaxPerKind) break;
+    for (const auto &morph : out.morphs) {
+        if (morph.type != MorphType::Flip)
+            continue;
+        if (++shown > kMaxPerKind)
+            break;
         out.warn("pmx21.flip_morph",
                  "PMX 2.1 flip morph '" + morph.name +
                      "': this build does not evaluate flip morphs, so a weight on it has no effect on the deform "
                      "skeleton (its sub-morphs are kept for inspection only)");
     }
     shown = 0;
-    for (const auto& morph : out.morphs) {
-        if (morph.type != MorphType::Impulse) continue;
-        if (++shown > kMaxPerKind) break;
+    for (const auto &morph : out.morphs) {
+        if (morph.type != MorphType::Impulse)
+            continue;
+        if (++shown > kMaxPerKind)
+            break;
         out.warn("pmx21.impulse_morph",
                  "PMX 2.1 impulse morph '" + morph.name +
                      "': this build does not apply physics impulses from morphs, so the driven rigid bodies are not "
@@ -737,10 +836,12 @@ void collect_warnings(ModelInstance& out) {
     shown = 0;
     std::size_t joint_total = 0;
     for (std::size_t i = 0; i < out.joints.size(); i++) {
-        const Joint& joint = out.joints[i];
-        if (joint.type == JointType::Spring6Dof) continue;
+        const Joint &joint = out.joints[i];
+        if (joint.type == JointType::Spring6Dof)
+            continue;
         joint_total++;
-        if (shown >= kMaxPerKind) continue;
+        if (shown >= kMaxPerKind)
+            continue;
         shown++;
         if (joint.type == JointType::Unknown) {
             out.warn("joint.type_unknown",
@@ -749,10 +850,11 @@ void collect_warnings(ModelInstance& out) {
                          "and falls back to a 6DOF spring constraint (the same mapping as type 0) -- the constraint "
                          "is NOT dropped");
         } else {
-            out.warn("joint.type_not_evaluated",
-                     "joint '" + joint.name + "' is a " + joint_type_name(joint.type) + " (type byte " +
-                         std::to_string(joint.type_byte) + "), not the usual 6DOF spring; the physics layer handles "
-                         "it as: " + joint_type_consequence(joint.type));
+            out.warn("joint.type_not_evaluated", "joint '" + joint.name + "' is a " + joint_type_name(joint.type) +
+                                                     " (type byte " + std::to_string(joint.type_byte) +
+                                                     "), not the usual 6DOF spring; the physics layer handles "
+                                                     "it as: " +
+                                                     joint_type_consequence(joint.type));
         }
     }
     if (joint_total > kMaxPerKind) {
@@ -763,10 +865,12 @@ void collect_warnings(ModelInstance& out) {
     }
     shown = 0;
     std::size_t external_total = 0;
-    for (const auto& bone : out.skeleton.bones) {
-        if (!bone.append.external) continue;
+    for (const auto &bone : out.skeleton.bones) {
+        if (!bone.append.external)
+            continue;
         external_total++;
-        if (++shown > kMaxPerKind) continue;
+        if (++shown > kMaxPerKind)
+            continue;
         out.warn("pmx.external_parent",
                  "bone '" + bone.name +
                      "' has an external parent (the append parent bone lives in another model): this build evaluates "
@@ -780,7 +884,7 @@ void collect_warnings(ModelInstance& out) {
 
 }
 
-bool load_model_file(const std::string& path, ModelInstance& out, std::string& error, LoadStats* stats) {
+bool load_model_file(const std::string &path, ModelInstance &out, std::string &error, LoadStats *stats) {
     using clock = std::chrono::steady_clock;
     const auto t_start = clock::now();
 

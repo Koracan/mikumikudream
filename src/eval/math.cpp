@@ -2,14 +2,14 @@
 
 namespace mmdm {
 
-Quat quat_from_axis_angle(const Vec3& axis, float radians) {
+Quat quat_from_axis_angle(const Vec3 &axis, float radians) {
     const Vec3 n = normalize(axis);
     const float half = radians * 0.5f;
     const float s = std::sin(half);
     return Quat{n.x * s, n.y * s, n.z * s, std::cos(half)};
 }
 
-Quat quat_mul(const Quat& a, const Quat& b) {
+Quat quat_mul(const Quat &a, const Quat &b) {
     return Quat{
         a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
         a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
@@ -18,25 +18,29 @@ Quat quat_mul(const Quat& a, const Quat& b) {
     };
 }
 
-Quat quat_conjugate(const Quat& q) { return Quat{-q.x, -q.y, -q.z, q.w}; }
+Quat quat_conjugate(const Quat &q) { return Quat{-q.x, -q.y, -q.z, q.w}; }
 
-Quat quat_normalize(const Quat& q) {
+Quat quat_normalize(const Quat &q) {
     const float n = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
-    if (n <= 0.0f) return Quat{};
+    if (n <= 0.0f)
+        return Quat{};
     const float inv = 1.0f / n;
     return Quat{q.x * inv, q.y * inv, q.z * inv, q.w * inv};
 }
 
-Quat quat_slerp(const Quat& a, const Quat& b, float t) {
+Quat quat_slerp(const Quat &a, const Quat &b, float t) {
     float bx = b.x, by = b.y, bz = b.z, bw = b.w;
     float cos_theta = a.x * bx + a.y * by + a.z * bz + a.w * bw;
     if (cos_theta < 0.0f) {
         cos_theta = -cos_theta;
-        bx = -bx; by = -by; bz = -bz; bw = -bw;
+        bx = -bx;
+        by = -by;
+        bz = -bz;
+        bw = -bw;
     }
     if (cos_theta > 0.9995f) {
-        return quat_normalize(Quat{a.x + (bx - a.x) * t, a.y + (by - a.y) * t, a.z + (bz - a.z) * t,
-                                   a.w + (bw - a.w) * t});
+        return quat_normalize(
+            Quat{a.x + (bx - a.x) * t, a.y + (by - a.y) * t, a.z + (bz - a.z) * t, a.w + (bw - a.w) * t});
     }
     const float theta = std::acos(cos_theta);
     const float sin_theta = std::sin(theta);
@@ -45,20 +49,20 @@ Quat quat_slerp(const Quat& a, const Quat& b, float t) {
     return Quat{a.x * wa + bx * wb, a.y * wa + by * wb, a.z * wa + bz * wb, a.w * wa + bw * wb};
 }
 
-Vec3 quat_rotate(const Quat& q, const Vec3& v) {
+Vec3 quat_rotate(const Quat &q, const Vec3 &v) {
     const Vec3 u{q.x, q.y, q.z};
     const Vec3 t = cross(u, v) + v * q.w;
     return v + cross(u, t) * 2.0f;
 }
 
-Quat quat_from_euler_xyz(const Vec3& euler) {
+Quat quat_from_euler_xyz(const Vec3 &euler) {
     const Quat rx = quat_from_axis_angle(Vec3{1.0f, 0.0f, 0.0f}, euler.x);
     const Quat ry = quat_from_axis_angle(Vec3{0.0f, 1.0f, 0.0f}, euler.y);
     const Quat rz = quat_from_axis_angle(Vec3{0.0f, 0.0f, 1.0f}, euler.z);
     return quat_mul(quat_mul(rx, ry), rz);
 }
 
-Vec3 euler_xyz_from_quat(const Quat& q, const Vec3& hint) {
+Vec3 euler_xyz_from_quat(const Quat &q, const Vec3 &hint) {
     const Mat4 m = mat4_from_quat(q);
     const float r02 = mat4_at(m, 0, 2);
     Vec3 r;
@@ -67,8 +71,10 @@ Vec3 euler_xyz_from_quat(const Quat& q, const Vec3& hint) {
         r.y = (r02 > 0.0f ? 1.0f : -1.0f) * (kPi * 0.5f);
         r.z = 0.0f;
         r.x = std::atan2(mat4_at(m, 2, 1), mat4_at(m, 1, 1));
-        while (r.x - hint.x > kPi) r.x -= 2.0f * kPi;
-        while (hint.x - r.x > kPi) r.x += 2.0f * kPi;
+        while (r.x - hint.x > kPi)
+            r.x -= 2.0f * kPi;
+        while (hint.x - r.x > kPi)
+            r.x += 2.0f * kPi;
     } else {
         r.y = std::asin(sy);
         r.x = std::atan2(-mat4_at(m, 1, 2), mat4_at(m, 2, 2));
@@ -79,19 +85,25 @@ Vec3 euler_xyz_from_quat(const Quat& q, const Vec3& hint) {
 
 Mat4 mat4_identity() { return Mat4{}; }
 
-Mat4 mat4_from_quat(const Quat& q) {
+Mat4 mat4_from_quat(const Quat &q) {
     const float x = q.x, y = q.y, z = q.z, w = q.w;
     const float xx = x * x, yy = y * y, zz = z * z;
     const float xy = x * y, xz = x * z, yz = y * z;
     const float wx = w * x, wy = w * y, wz = w * z;
     Mat4 r;
-    r.m[0] = 1.0f - 2.0f * (yy + zz);  r.m[1] = 2.0f * (xy - wz);       r.m[2] = 2.0f * (xz + wy);
-    r.m[4] = 2.0f * (xy + wz);         r.m[5] = 1.0f - 2.0f * (xx + zz); r.m[6] = 2.0f * (yz - wx);
-    r.m[8] = 2.0f * (xz - wy);         r.m[9] = 2.0f * (yz + wx);        r.m[10] = 1.0f - 2.0f * (xx + yy);
+    r.m[0] = 1.0f - 2.0f * (yy + zz);
+    r.m[1] = 2.0f * (xy - wz);
+    r.m[2] = 2.0f * (xz + wy);
+    r.m[4] = 2.0f * (xy + wz);
+    r.m[5] = 1.0f - 2.0f * (xx + zz);
+    r.m[6] = 2.0f * (yz - wx);
+    r.m[8] = 2.0f * (xz - wy);
+    r.m[9] = 2.0f * (yz + wx);
+    r.m[10] = 1.0f - 2.0f * (xx + yy);
     return r;
 }
 
-Mat4 mat4_from_trs(const Vec3& translation, const Quat& rotation) {
+Mat4 mat4_from_trs(const Vec3 &translation, const Quat &rotation) {
     Mat4 r = mat4_from_quat(rotation);
     r.m[3] = translation.x;
     r.m[7] = translation.y;
@@ -99,19 +111,20 @@ Mat4 mat4_from_trs(const Vec3& translation, const Quat& rotation) {
     return r;
 }
 
-Mat4 mat4_mul(const Mat4& a, const Mat4& b) {
+Mat4 mat4_mul(const Mat4 &a, const Mat4 &b) {
     Mat4 r;
     for (int row = 0; row < 4; row++) {
         for (int col = 0; col < 4; col++) {
             float sum = 0.0f;
-            for (int k = 0; k < 4; k++) sum += mat4_at(a, row, k) * mat4_at(b, k, col);
+            for (int k = 0; k < 4; k++)
+                sum += mat4_at(a, row, k) * mat4_at(b, k, col);
             r.m[row * 4 + col] = sum;
         }
     }
     return r;
 }
 
-Vec3 mat4_transform_point(const Mat4& m, const Vec3& p) {
+Vec3 mat4_transform_point(const Mat4 &m, const Vec3 &p) {
     return Vec3{
         mat4_at(m, 0, 0) * p.x + mat4_at(m, 0, 1) * p.y + mat4_at(m, 0, 2) * p.z + mat4_at(m, 0, 3),
         mat4_at(m, 1, 0) * p.x + mat4_at(m, 1, 1) * p.y + mat4_at(m, 1, 2) * p.z + mat4_at(m, 1, 3),
@@ -119,7 +132,7 @@ Vec3 mat4_transform_point(const Mat4& m, const Vec3& p) {
     };
 }
 
-Vec3 mat4_transform_direction(const Mat4& m, const Vec3& v) {
+Vec3 mat4_transform_direction(const Mat4 &m, const Vec3 &v) {
     return Vec3{
         mat4_at(m, 0, 0) * v.x + mat4_at(m, 0, 1) * v.y + mat4_at(m, 0, 2) * v.z,
         mat4_at(m, 1, 0) * v.x + mat4_at(m, 1, 1) * v.y + mat4_at(m, 1, 2) * v.z,
@@ -127,10 +140,11 @@ Vec3 mat4_transform_direction(const Mat4& m, const Vec3& v) {
     };
 }
 
-Mat4 mat4_inverse_rigid(const Mat4& m) {
+Mat4 mat4_inverse_rigid(const Mat4 &m) {
     Mat4 r;
     for (int row = 0; row < 3; row++) {
-        for (int col = 0; col < 3; col++) r.m[row * 4 + col] = mat4_at(m, col, row);
+        for (int col = 0; col < 3; col++)
+            r.m[row * 4 + col] = mat4_at(m, col, row);
     }
     const Vec3 t{mat4_at(m, 0, 3), mat4_at(m, 1, 3), mat4_at(m, 2, 3)};
     const Vec3 rt = mat4_transform_direction(r, t);
@@ -140,7 +154,7 @@ Mat4 mat4_inverse_rigid(const Mat4& m) {
     return r;
 }
 
-Quat quat_from_mat4(const Mat4& m) {
+Quat quat_from_mat4(const Mat4 &m) {
     const float trace = mat4_at(m, 0, 0) + mat4_at(m, 1, 1) + mat4_at(m, 2, 2);
     Quat q;
     if (trace > 0.0f) {
@@ -171,6 +185,6 @@ Quat quat_from_mat4(const Mat4& m) {
     return quat_normalize(q);
 }
 
-Vec3 mat4_rotation_axis(const Mat4& m, const Vec3& axis) { return mat4_transform_direction(m, axis); }
+Vec3 mat4_rotation_axis(const Mat4 &m, const Vec3 &axis) { return mat4_transform_direction(m, axis); }
 
 }

@@ -1,5 +1,6 @@
 #if !defined(MMDM_SESSION_LIBRARY)
-#error "session/session_action_door_internal.h is internal to the session library: only the session library may include it"
+#error                                                                                                                 \
+    "session/session_action_door_internal.h is internal to the session library: only the session library may include it"
 #endif
 #ifndef MMDM_SESSION_SESSION_ACTION_DOOR_INTERNAL_H
 #define MMDM_SESSION_SESSION_ACTION_DOOR_INTERNAL_H
@@ -12,58 +13,42 @@ namespace mmdm {
 namespace gui {
 
 struct SessionLibraryDoor {
-    static AppOutcome new_project(AppSession& session) { return session.new_project(); }
-    static AppOutcome open_model(AppSession& session, const std::string& path) {
-        return session.open_model(path);
-    }
-    static AppOutcome open_motion(AppSession& session, const std::string& path) {
-        return session.open_motion(path);
-    }
-    static AppOutcome open_project(AppSession& session, const std::string& path) {
-        return session.open_project(path);
-    }
-    static AppOutcome save_project(AppSession& session, const std::string& path) {
-        return session.save_project(path);
-    }
-    static AppOutcome export_baked_vmd(AppSession& session, const std::string& path) {
+    static AppOutcome new_project(AppSession &session) { return session.new_project(); }
+    static AppOutcome open_model(AppSession &session, const std::string &path) { return session.open_model(path); }
+    static AppOutcome open_motion(AppSession &session, const std::string &path) { return session.open_motion(path); }
+    static AppOutcome open_project(AppSession &session, const std::string &path) { return session.open_project(path); }
+    static AppOutcome save_project(AppSession &session, const std::string &path) { return session.save_project(path); }
+    static AppOutcome export_baked_vmd(AppSession &session, const std::string &path) {
         return session.export_baked_vmd(path);
     }
-    static AppOutcome dump_bones(AppSession& session, const std::string& path,
-                                 const std::string& model_pin) {
+    static AppOutcome dump_bones(AppSession &session, const std::string &path, const std::string &model_pin) {
         return session.dump_bones(path, std::string(), model_pin);
     }
-    static AppOutcome set_frame(AppSession& session, int frame) { return session.set_frame(frame); }
-    static AppOutcome select_bone(AppSession& session, int index) { return session.select_bone(index); }
-    static AppOutcome pick(AppSession& session, float px, float py) {
-        return session.pick(px, py);
-    }
-    static AppOutcome select_model(AppSession& session) { return session.select_model(); }
-    static AppOutcome edit_pose(AppSession& session, const std::string& component, double value) {
+    static AppOutcome set_frame(AppSession &session, int frame) { return session.set_frame(frame); }
+    static AppOutcome select_bone(AppSession &session, int index) { return session.select_bone(index); }
+    static AppOutcome pick(AppSession &session, float px, float py) { return session.pick(px, py); }
+    static AppOutcome select_model(AppSession &session) { return session.select_model(); }
+    static AppOutcome edit_pose(AppSession &session, const std::string &component, double value) {
         return session.edit_pose(component, value);
     }
-    static AppOutcome keypose(AppSession& session, const std::string& bone_name, int frame) {
+    static AppOutcome keypose(AppSession &session, const std::string &bone_name, int frame) {
         return session.keypose(bone_name, frame);
     }
-    static AppOutcome undo(AppSession& session) { return session.undo(); }
-    static AppOutcome redo(AppSession& session) { return session.redo(); }
-    static AppOutcome set_preview(AppSession& session, const std::string& name) {
-        return session.set_preview(name);
-    }
-    static AppOutcome set_render_device(AppSession& session, const std::string& name) {
+    static AppOutcome undo(AppSession &session) { return session.undo(); }
+    static AppOutcome redo(AppSession &session) { return session.redo(); }
+    static AppOutcome set_preview(AppSession &session, const std::string &name) { return session.set_preview(name); }
+    static AppOutcome set_render_device(AppSession &session, const std::string &name) {
         return session.set_render_device(name);
     }
-    static AppOutcome reset_physics(AppSession& session) { return session.reset_physics(); }
-    static AppOutcome toggle_physics(AppSession& session) { return session.toggle_physics(); }
+    static AppOutcome reset_physics(AppSession &session) { return session.reset_physics(); }
+    static AppOutcome toggle_physics(AppSession &session) { return session.toggle_physics(); }
     //   看的方式那两条（编辑器相机 / 面板显隐）：它们不改编辑数据，是会话上的动作（声明表里
     //   move_camera 与 toggle_panel 那两行）—— 于是外面照样只能经算子够到它们。
-    static AppOutcome move_camera(AppSession& session, EditorCameraGesture gesture, float dx, float dy,
-                                  int steps) {
+    static AppOutcome move_camera(AppSession &session, EditorCameraGesture gesture, float dx, float dy, int steps) {
         return session.move_camera(gesture, dx, dy, steps);
     }
-    static AppOutcome toggle_panel(AppSession& session, AppPanel panel) {
-        return session.toggle_panel(panel);
-    }
-    static AppOutcome render_display(AppSession& session, const cpu_render::DisplayOptions& wanted) {
+    static AppOutcome toggle_panel(AppSession &session, AppPanel panel) { return session.toggle_panel(panel); }
+    static AppOutcome render_display(AppSession &session, const cpu_render::DisplayOptions &wanted) {
         return session.render_display(wanted);
     }
 };

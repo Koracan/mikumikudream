@@ -19,9 +19,12 @@ namespace gui {
 namespace project_file_detail {
 
 int hex_value(char c) {
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F')
+        return c - 'A' + 10;
     return -1;
 }
 
@@ -49,9 +52,11 @@ bool utf8_is_valid(const std::string &bytes) {
         } else {
             return false;
         }
-        if (i + extra >= size) return false;
+        if (i + extra >= size)
+            return false;
         for (std::size_t k = 1; k <= extra; k++) {
-            if ((p[i + k] & 0xC0) != 0x80) return false;
+            if ((p[i + k] & 0xC0) != 0x80)
+                return false;
             code = (code << 6) | (p[i + k] & 0x3Fu);
         }
         if ((extra == 1 && code < 0x80) || (extra == 2 && code < 0x800) || (extra == 3 && code < 0x10000) ||
@@ -70,13 +75,27 @@ std::string quote_bytes(const std::string &bytes) {
     for (char raw : bytes) {
         const unsigned char c = static_cast<unsigned char>(raw);
         switch (c) {
-        case '"': out += "\\\""; break;
-        case '\\': out += "\\\\"; break;
-        case '\b': out += "\\b"; break;
-        case '\f': out += "\\f"; break;
-        case '\n': out += "\\n"; break;
-        case '\r': out += "\\r"; break;
-        case '\t': out += "\\t"; break;
+        case '"':
+            out += "\\\"";
+            break;
+        case '\\':
+            out += "\\\\";
+            break;
+        case '\b':
+            out += "\\b";
+            break;
+        case '\f':
+            out += "\\f";
+            break;
+        case '\n':
+            out += "\\n";
+            break;
+        case '\r':
+            out += "\\r";
+            break;
+        case '\t':
+            out += "\\t";
+            break;
         default:
             if (c < 0x20) {
                 char buffer[8];
@@ -92,25 +111,30 @@ std::string quote_bytes(const std::string &bytes) {
     return out;
 }
 
-std::string indent_of(int depth) {
-    return std::string(static_cast<std::size_t>(depth) * 2, ' ');
-}
+std::string indent_of(int depth) { return std::string(static_cast<std::size_t>(depth) * 2, ' '); }
 
 bool print_node(const JsonNode &node, int depth, std::string *out, std::string *error) {
     const auto fail = [&](const std::string &message) {
-        if (error != nullptr) *error = message;
+        if (error != nullptr)
+            *error = message;
         return false;
     };
     switch (node.kind) {
-    case JsonNode::Kind::Null: *out += "null"; return true;
-    case JsonNode::Kind::Bool: *out += node.boolean ? "true" : "false"; return true;
+    case JsonNode::Kind::Null:
+        *out += "null";
+        return true;
+    case JsonNode::Kind::Bool:
+        *out += node.boolean ? "true" : "false";
+        return true;
     case JsonNode::Kind::Number:
-        if (node.number.empty()) return fail("internal error: a number node has no text");
+        if (node.number.empty())
+            return fail("internal error: a number node has no text");
         *out += node.number;
         return true;
     case JsonNode::Kind::String:
         if (!utf8_is_valid(node.text)) {
-            return fail("internal error: the string to write is not valid UTF-8 (it should go through the *_hex carrier)");
+            return fail(
+                "internal error: the string to write is not valid UTF-8 (it should go through the *_hex carrier)");
         }
         *out += quote_bytes(node.text);
         return true;
@@ -122,8 +146,10 @@ bool print_node(const JsonNode &node, int depth, std::string *out, std::string *
         if (node.inline_array) {
             *out += "[";
             for (std::size_t i = 0; i < node.items.size(); i++) {
-                if (i != 0) *out += ", ";
-                if (!print_node(node.items[i], depth + 1, out, error)) return false;
+                if (i != 0)
+                    *out += ", ";
+                if (!print_node(node.items[i], depth + 1, out, error))
+                    return false;
             }
             *out += "]";
             return true;
@@ -131,7 +157,8 @@ bool print_node(const JsonNode &node, int depth, std::string *out, std::string *
         *out += "[\n";
         for (std::size_t i = 0; i < node.items.size(); i++) {
             *out += indent_of(depth + 1);
-            if (!print_node(node.items[i], depth + 1, out, error)) return false;
+            if (!print_node(node.items[i], depth + 1, out, error))
+                return false;
             *out += (i + 1 == node.items.size()) ? "\n" : ",\n";
         }
         *out += indent_of(depth);
@@ -154,7 +181,8 @@ bool print_node(const JsonNode &node, int depth, std::string *out, std::string *
                 }
                 *out += quote_bytes(node.keys[i]);
                 *out += ": ";
-                if (!print_node(node.values[i], depth + 1, out, error)) return false;
+                if (!print_node(node.values[i], depth + 1, out, error))
+                    return false;
             }
             *out += (i + 1 == node.keys.size()) ? "\n" : ",\n";
         }
@@ -223,8 +251,7 @@ void add_vec3(JsonNode *object, const std::string &key, const Vec3 &value) {
     add_member(object, key, j_inline({j_float(value.x), j_float(value.y), j_float(value.z)}));
 }
 void add_vec4(JsonNode *object, const std::string &key, const Vec4 &value) {
-    add_member(object, key,
-               j_inline({j_float(value.x), j_float(value.y), j_float(value.z), j_float(value.w)}));
+    add_member(object, key, j_inline({j_float(value.x), j_float(value.y), j_float(value.z), j_float(value.w)}));
 }
 JsonNode j_curve(const InterpolationCurve &curve) {
     return j_inline({j_int(curve.x1), j_int(curve.y1), j_int(curve.x2), j_int(curve.y2)});
@@ -240,33 +267,44 @@ void add_text_or_hex(JsonNode *object, const std::string &key, const std::string
     }
 }
 void add_unknowns(JsonNode *object, const std::vector<ProjectUnknownMember> &unknown) {
-    for (const ProjectUnknownMember &member : unknown) add_raw_member(object, member.text);
+    for (const ProjectUnknownMember &member : unknown)
+        add_raw_member(object, member.text);
 }
 
 bool finite_or_fail(const std::string &path, float value, std::string *message) {
-    if (std::isfinite(value)) return true;
+    if (std::isfinite(value))
+        return true;
     if (message != nullptr) {
-        *message = "the field '" + path + "' is not a finite float (NaN/Inf): JSON cannot hold it, so the project file would rather not write it than" +
-                   " silently turn it into 0 (the domain is every floating point field that document_is_finite()"
-                   " in src/session/project_file_json.cpp checks)";
+        *message =
+            "the field '" + path +
+            "' is not a finite float (NaN/Inf): JSON cannot hold it, so the project file would rather not write it than" +
+            " silently turn it into 0 (the domain is every floating point field that document_is_finite()"
+            " in src/session/project_file_json.cpp checks)";
     }
     return false;
 }
 bool motion_is_finite(const Motion &motion, const std::string &path, std::string *message) {
-    if (!finite_or_fail(path + ".preferred_fps", motion.preferred_fps, message)) return false;
+    if (!finite_or_fail(path + ".preferred_fps", motion.preferred_fps, message))
+        return false;
     for (std::size_t t = 0; t < motion.bone_tracks.size(); t++) {
         const BoneTrack &track = motion.bone_tracks[t];
         for (std::size_t k = 0; k < track.keyframes.size(); k++) {
             const BoneKeyframe &key = track.keyframes[k];
-            const std::string at = path + ".bone_tracks[" + std::to_string(t) + "].keys[" +
-                                   std::to_string(k) + "]";
-            if (!finite_or_fail(at + ".translation.x", key.translation.x, message)) return false;
-            if (!finite_or_fail(at + ".translation.y", key.translation.y, message)) return false;
-            if (!finite_or_fail(at + ".translation.z", key.translation.z, message)) return false;
-            if (!finite_or_fail(at + ".rotation.x", key.rotation.x, message)) return false;
-            if (!finite_or_fail(at + ".rotation.y", key.rotation.y, message)) return false;
-            if (!finite_or_fail(at + ".rotation.z", key.rotation.z, message)) return false;
-            if (!finite_or_fail(at + ".rotation.w", key.rotation.w, message)) return false;
+            const std::string at = path + ".bone_tracks[" + std::to_string(t) + "].keys[" + std::to_string(k) + "]";
+            if (!finite_or_fail(at + ".translation.x", key.translation.x, message))
+                return false;
+            if (!finite_or_fail(at + ".translation.y", key.translation.y, message))
+                return false;
+            if (!finite_or_fail(at + ".translation.z", key.translation.z, message))
+                return false;
+            if (!finite_or_fail(at + ".rotation.x", key.rotation.x, message))
+                return false;
+            if (!finite_or_fail(at + ".rotation.y", key.rotation.y, message))
+                return false;
+            if (!finite_or_fail(at + ".rotation.z", key.rotation.z, message))
+                return false;
+            if (!finite_or_fail(at + ".rotation.w", key.rotation.w, message))
+                return false;
         }
     }
     for (std::size_t t = 0; t < motion.morph_tracks.size(); t++) {
@@ -282,13 +320,20 @@ bool motion_is_finite(const Motion &motion, const std::string &path, std::string
     for (std::size_t k = 0; k < motion.camera_keyframes.size(); k++) {
         const CameraKeyframe &key = motion.camera_keyframes[k];
         const std::string at = path + ".camera_keys[" + std::to_string(k) + "]";
-        if (!finite_or_fail(at + ".look_at.x", key.look_at.x, message)) return false;
-        if (!finite_or_fail(at + ".look_at.y", key.look_at.y, message)) return false;
-        if (!finite_or_fail(at + ".look_at.z", key.look_at.z, message)) return false;
-        if (!finite_or_fail(at + ".angle.x", key.angle.x, message)) return false;
-        if (!finite_or_fail(at + ".angle.y", key.angle.y, message)) return false;
-        if (!finite_or_fail(at + ".angle.z", key.angle.z, message)) return false;
-        if (!finite_or_fail(at + ".distance", key.distance, message)) return false;
+        if (!finite_or_fail(at + ".look_at.x", key.look_at.x, message))
+            return false;
+        if (!finite_or_fail(at + ".look_at.y", key.look_at.y, message))
+            return false;
+        if (!finite_or_fail(at + ".look_at.z", key.look_at.z, message))
+            return false;
+        if (!finite_or_fail(at + ".angle.x", key.angle.x, message))
+            return false;
+        if (!finite_or_fail(at + ".angle.y", key.angle.y, message))
+            return false;
+        if (!finite_or_fail(at + ".angle.z", key.angle.z, message))
+            return false;
+        if (!finite_or_fail(at + ".distance", key.distance, message))
+            return false;
     }
     return true;
 }
@@ -296,22 +341,35 @@ bool document_is_finite(const ProjectDocument &doc, std::string *message) {
     for (std::size_t i = 0; i < doc.models.size(); i++) {
         const ProjectModel &model = doc.models[i];
         const std::string at = "scene.models[" + std::to_string(i) + "]";
-        if (!finite_or_fail(at + ".transform.translation.x", model.transform.translation.x, message)) return false;
-        if (!finite_or_fail(at + ".transform.translation.y", model.transform.translation.y, message)) return false;
-        if (!finite_or_fail(at + ".transform.translation.z", model.transform.translation.z, message)) return false;
-        if (!finite_or_fail(at + ".transform.rotation.x", model.transform.rotation.x, message)) return false;
-        if (!finite_or_fail(at + ".transform.rotation.y", model.transform.rotation.y, message)) return false;
-        if (!finite_or_fail(at + ".transform.rotation.z", model.transform.rotation.z, message)) return false;
-        if (!finite_or_fail(at + ".transform.rotation.w", model.transform.rotation.w, message)) return false;
-        if (!motion_is_finite(model.motion, at + ".motion", message)) return false;
+        if (!finite_or_fail(at + ".transform.translation.x", model.transform.translation.x, message))
+            return false;
+        if (!finite_or_fail(at + ".transform.translation.y", model.transform.translation.y, message))
+            return false;
+        if (!finite_or_fail(at + ".transform.translation.z", model.transform.translation.z, message))
+            return false;
+        if (!finite_or_fail(at + ".transform.rotation.x", model.transform.rotation.x, message))
+            return false;
+        if (!finite_or_fail(at + ".transform.rotation.y", model.transform.rotation.y, message))
+            return false;
+        if (!finite_or_fail(at + ".transform.rotation.z", model.transform.rotation.z, message))
+            return false;
+        if (!finite_or_fail(at + ".transform.rotation.w", model.transform.rotation.w, message))
+            return false;
+        if (!motion_is_finite(model.motion, at + ".motion", message))
+            return false;
     }
     Motion cameras;
     cameras.camera_keyframes = doc.scene_camera_keys;
-    if (!motion_is_finite(cameras, "scene", message)) return false;
-    if (!finite_or_fail("scene.physics.gravity.x", doc.gravity.x, message)) return false;
-    if (!finite_or_fail("scene.physics.gravity.y", doc.gravity.y, message)) return false;
-    if (!finite_or_fail("scene.physics.gravity.z", doc.gravity.z, message)) return false;
-    if (!finite_or_fail("viewport.camera_aspect", doc.viewport.camera_aspect, message)) return false;
+    if (!motion_is_finite(cameras, "scene", message))
+        return false;
+    if (!finite_or_fail("scene.physics.gravity.x", doc.gravity.x, message))
+        return false;
+    if (!finite_or_fail("scene.physics.gravity.y", doc.gravity.y, message))
+        return false;
+    if (!finite_or_fail("scene.physics.gravity.z", doc.gravity.z, message))
+        return false;
+    if (!finite_or_fail("viewport.camera_aspect", doc.viewport.camera_aspect, message))
+        return false;
     return true;
 }
 
@@ -328,8 +386,7 @@ ObjReader at_path(const JsonNode &value, const std::string &path) {
     return out;
 }
 
-std::vector<ProjectUnknownMember> collect_unknown(const JsonNode &object,
-                                                  const std::vector<std::string> &known) {
+std::vector<ProjectUnknownMember> collect_unknown(const JsonNode &object, const std::vector<std::string> &known) {
     std::vector<ProjectUnknownMember> out;
     for (std::size_t i = 0; i < object.keys.size(); i++) {
         bool recognized = false;
@@ -360,9 +417,10 @@ bool refuse_unknown(const JsonNode &object, const std::vector<std::string> &know
         }
         if (!recognized) {
             if (message != nullptr) {
-                *message = "the field '" + path + "." + object.keys[i] +
-                           "' is not recognised: the level below motion cannot HOLD an unknown member (the struct has nowhere to put it),"
-                           " so reading is refused - rather fail to open than silently drop edit data that is not recognised";
+                *message =
+                    "the field '" + path + "." + object.keys[i] +
+                    "' is not recognised: the level below motion cannot HOLD an unknown member (the struct has nowhere to put it),"
+                    " so reading is refused - rather fail to open than silently drop edit data that is not recognised";
             }
             return false;
         }
@@ -388,7 +446,8 @@ JsonNode camera_key_to_json(const CameraKeyframe &key) {
 }
 JsonNode camera_keys_to_json(const std::vector<CameraKeyframe> &keys) {
     JsonNode node = j_array();
-    for (const CameraKeyframe &key : keys) node.items.push_back(camera_key_to_json(key));
+    for (const CameraKeyframe &key : keys)
+        node.items.push_back(camera_key_to_json(key));
     return node;
 }
 
@@ -470,34 +529,47 @@ JsonNode motion_to_json(const Motion &motion) {
 }
 
 const std::vector<std::string> &camera_key_keys() {
-    static const std::vector<std::string> keys = {"frame", "look_at", "angle", "distance", "fov",
-                                                  "perspective", "ix", "iy", "iz", "irotation",
-                                                  "idistance", "ifov"};
+    static const std::vector<std::string> keys = {"frame", "look_at", "angle", "distance",  "fov",       "perspective",
+                                                  "ix",    "iy",      "iz",    "irotation", "idistance", "ifov"};
     return keys;
 }
 bool camera_key_from_json(const ObjReader &object, CameraKeyframe *out, std::string *message) {
-    if (!refuse_unknown(*object.node, camera_key_keys(), object.path, message)) return false;
+    if (!refuse_unknown(*object.node, camera_key_keys(), object.path, message))
+        return false;
     long long number = 0;
-    if (!object.get_int("frame", &number, message)) return false;
+    if (!object.get_int("frame", &number, message))
+        return false;
     out->frame = static_cast<FrameIndex>(number);
-    if (!object.get_vec3("look_at", &out->look_at, message)) return false;
-    if (!object.get_vec3("angle", &out->angle, message)) return false;
-    if (!object.get_float("distance", &out->distance, message)) return false;
-    if (!object.get_int("fov", &number, message)) return false;
+    if (!object.get_vec3("look_at", &out->look_at, message))
+        return false;
+    if (!object.get_vec3("angle", &out->angle, message))
+        return false;
+    if (!object.get_float("distance", &out->distance, message))
+        return false;
+    if (!object.get_int("fov", &number, message))
+        return false;
     out->fov = static_cast<int>(number);
-    if (!object.get_bool("perspective", &out->perspective, message)) return false;
-    if (!object.get_curve("ix", &out->ix, message)) return false;
-    if (!object.get_curve("iy", &out->iy, message)) return false;
-    if (!object.get_curve("iz", &out->iz, message)) return false;
-    if (!object.get_curve("irotation", &out->irotation, message)) return false;
-    if (!object.get_curve("idistance", &out->idistance, message)) return false;
-    if (!object.get_curve("ifov", &out->ifov, message)) return false;
+    if (!object.get_bool("perspective", &out->perspective, message))
+        return false;
+    if (!object.get_curve("ix", &out->ix, message))
+        return false;
+    if (!object.get_curve("iy", &out->iy, message))
+        return false;
+    if (!object.get_curve("iz", &out->iz, message))
+        return false;
+    if (!object.get_curve("irotation", &out->irotation, message))
+        return false;
+    if (!object.get_curve("idistance", &out->idistance, message))
+        return false;
+    if (!object.get_curve("ifov", &out->ifov, message))
+        return false;
     return true;
 }
 bool camera_keys_from_json(const ObjReader &reader, const std::string &key, std::vector<CameraKeyframe> *out,
                            std::string *message) {
     const JsonNode *array = nullptr;
-    if (!reader.get_array(key, &array, message)) return false;
+    if (!reader.get_array(key, &array, message))
+        return false;
     const std::string path = reader.path + "." + key;
     out->clear();
     out->reserve(array->items.size());
@@ -505,12 +577,14 @@ bool camera_keys_from_json(const ObjReader &reader, const std::string &key, std:
         const std::string at = path + "[" + std::to_string(i) + "]";
         const JsonNode &value = array->items[i];
         if (value.kind != JsonNode::Kind::Object) {
-            if (message != nullptr) *message = "the field '" + at + "' wants an object";
+            if (message != nullptr)
+                *message = "the field '" + at + "' wants an object";
             return false;
         }
         ObjReader object = at_path(value, at);
         CameraKeyframe parsed;
-        if (!camera_key_from_json(object, &parsed, message)) return false;
+        if (!camera_key_from_json(object, &parsed, message))
+            return false;
         out->push_back(parsed);
     }
     return true;
@@ -519,142 +593,186 @@ bool camera_keys_from_json(const ObjReader &reader, const std::string &key, std:
 bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *out, std::string *message) {
     static const std::vector<std::string> motion_keys = {
         "target_model_name", "target_model_name_hex", "preferred_fps", "model_name_field_hex",
-        "bone_tracks",       "morph_tracks",           "ik_tracks",     "camera_keys"};
+        "bone_tracks",       "morph_tracks",          "ik_tracks",     "camera_keys"};
     ObjReader object = child(reader, "motion", value);
-    if (!refuse_unknown(value, motion_keys, object.path, message)) return false;
+    if (!refuse_unknown(value, motion_keys, object.path, message))
+        return false;
     *out = Motion{};
-    if (!object.get_text_or_hex("target_model_name", &out->target_model_name, message)) return false;
-    if (!object.get_float("preferred_fps", &out->preferred_fps, message)) return false;
+    if (!object.get_text_or_hex("target_model_name", &out->target_model_name, message))
+        return false;
+    if (!object.get_float("preferred_fps", &out->preferred_fps, message))
+        return false;
     bool has_model_field = false;
     std::string bytes;
-    if (!object.get_bytes_hex("model_name_field_hex", &bytes, &has_model_field, message)) return false;
-    if (has_model_field) out->raw_model_name_field.assign(bytes.begin(), bytes.end());
+    if (!object.get_bytes_hex("model_name_field_hex", &bytes, &has_model_field, message))
+        return false;
+    if (has_model_field)
+        out->raw_model_name_field.assign(bytes.begin(), bytes.end());
 
     const JsonNode *bone_tracks = nullptr;
-    if (!object.get_array("bone_tracks", &bone_tracks, message)) return false;
+    if (!object.get_array("bone_tracks", &bone_tracks, message))
+        return false;
     for (std::size_t t = 0; t < bone_tracks->items.size(); t++) {
         const std::string track_path = object.path + ".bone_tracks[" + std::to_string(t) + "]";
         const JsonNode &track_value = bone_tracks->items[t];
         if (track_value.kind != JsonNode::Kind::Object) {
-            if (message != nullptr) *message = "the field '" + track_path + "' wants an object";
+            if (message != nullptr)
+                *message = "the field '" + track_path + "' wants an object";
             return false;
         }
         ObjReader track = at_path(track_value, track_path);
         static const std::vector<std::string> track_keys = {"name", "name_hex", "keys"};
-        if (!refuse_unknown(track_value, track_keys, track_path, message)) return false;
+        if (!refuse_unknown(track_value, track_keys, track_path, message))
+            return false;
         BoneTrack parsed;
-        if (!track.get_text_or_hex("name", &parsed.bone_name, message)) return false;
+        if (!track.get_text_or_hex("name", &parsed.bone_name, message))
+            return false;
         const JsonNode *keys = nullptr;
-        if (!track.get_array("keys", &keys, message)) return false;
+        if (!track.get_array("keys", &keys, message))
+            return false;
         for (std::size_t k = 0; k < keys->items.size(); k++) {
             const std::string key_path = track_path + ".keys[" + std::to_string(k) + "]";
             const JsonNode &key_value = keys->items[k];
             if (key_value.kind != JsonNode::Kind::Object) {
-                if (message != nullptr) *message = "the field '" + key_path + "' wants an object";
+                if (message != nullptr)
+                    *message = "the field '" + key_path + "' wants an object";
                 return false;
             }
             ObjReader key = at_path(key_value, key_path);
             static const std::vector<std::string> key_keys = {
-                "frame",     "translation",     "rotation",   "ix",           "iy",
-                "iz",        "irotation",       "physics",    "file_record",  "raw_name_field",
-                "raw_interpolation"};
-            if (!refuse_unknown(key_value, key_keys, key_path, message)) return false;
+                "frame",       "translation",    "rotation",         "ix", "iy", "iz", "irotation", "physics",
+                "file_record", "raw_name_field", "raw_interpolation"};
+            if (!refuse_unknown(key_value, key_keys, key_path, message))
+                return false;
             BoneKeyframe record;
             long long number = 0;
-            if (!key.get_int("frame", &number, message)) return false;
+            if (!key.get_int("frame", &number, message))
+                return false;
             record.frame = static_cast<FrameIndex>(number);
-            if (!key.get_vec3("translation", &record.translation, message)) return false;
-            if (!key.get_vec4("rotation", &record.rotation, message)) return false;
-            if (!key.get_curve("ix", &record.ix, message)) return false;
-            if (!key.get_curve("iy", &record.iy, message)) return false;
-            if (!key.get_curve("iz", &record.iz, message)) return false;
-            if (!key.get_curve("irotation", &record.irotation, message)) return false;
-            if (!key.get_bool("physics", &record.physics_simulation_enabled, message)) return false;
-            if (!key.get_int("file_record", &number, message)) return false;
+            if (!key.get_vec3("translation", &record.translation, message))
+                return false;
+            if (!key.get_vec4("rotation", &record.rotation, message))
+                return false;
+            if (!key.get_curve("ix", &record.ix, message))
+                return false;
+            if (!key.get_curve("iy", &record.iy, message))
+                return false;
+            if (!key.get_curve("iz", &record.iz, message))
+                return false;
+            if (!key.get_curve("irotation", &record.irotation, message))
+                return false;
+            if (!key.get_bool("physics", &record.physics_simulation_enabled, message))
+                return false;
+            if (!key.get_int("file_record", &number, message))
+                return false;
             record.file_record = static_cast<int>(number);
             bool found = false;
-            if (!key.get_bytes_hex("raw_name_field", &bytes, &found, message)) return false;
-            if (found) record.raw_name_field.assign(bytes.begin(), bytes.end());
-            if (!key.get_bytes_hex("raw_interpolation", &bytes, &found, message)) return false;
-            if (found) record.raw_interpolation.assign(bytes.begin(), bytes.end());
+            if (!key.get_bytes_hex("raw_name_field", &bytes, &found, message))
+                return false;
+            if (found)
+                record.raw_name_field.assign(bytes.begin(), bytes.end());
+            if (!key.get_bytes_hex("raw_interpolation", &bytes, &found, message))
+                return false;
+            if (found)
+                record.raw_interpolation.assign(bytes.begin(), bytes.end());
             parsed.keyframes.push_back(std::move(record));
         }
         out->bone_tracks.push_back(std::move(parsed));
     }
 
     const JsonNode *morph_tracks = nullptr;
-    if (!object.get_array("morph_tracks", &morph_tracks, message)) return false;
+    if (!object.get_array("morph_tracks", &morph_tracks, message))
+        return false;
     for (std::size_t t = 0; t < morph_tracks->items.size(); t++) {
         const std::string track_path = object.path + ".morph_tracks[" + std::to_string(t) + "]";
         const JsonNode &track_value = morph_tracks->items[t];
         if (track_value.kind != JsonNode::Kind::Object) {
-            if (message != nullptr) *message = "the field '" + track_path + "' wants an object";
+            if (message != nullptr)
+                *message = "the field '" + track_path + "' wants an object";
             return false;
         }
         ObjReader track = at_path(track_value, track_path);
         static const std::vector<std::string> track_keys = {"name", "name_hex", "keys"};
-        if (!refuse_unknown(track_value, track_keys, track_path, message)) return false;
+        if (!refuse_unknown(track_value, track_keys, track_path, message))
+            return false;
         MorphTrack parsed;
-        if (!track.get_text_or_hex("name", &parsed.morph_name, message)) return false;
+        if (!track.get_text_or_hex("name", &parsed.morph_name, message))
+            return false;
         const JsonNode *keys = nullptr;
-        if (!track.get_array("keys", &keys, message)) return false;
+        if (!track.get_array("keys", &keys, message))
+            return false;
         for (std::size_t k = 0; k < keys->items.size(); k++) {
             const std::string key_path = track_path + ".keys[" + std::to_string(k) + "]";
             const JsonNode &key_value = keys->items[k];
             if (key_value.kind != JsonNode::Kind::Object) {
-                if (message != nullptr) *message = "the field '" + key_path + "' wants an object";
+                if (message != nullptr)
+                    *message = "the field '" + key_path + "' wants an object";
                 return false;
             }
             ObjReader key = at_path(key_value, key_path);
-            static const std::vector<std::string> key_keys = {"frame", "weight", "file_record",
-                                                              "raw_name_field"};
-            if (!refuse_unknown(key_value, key_keys, key_path, message)) return false;
+            static const std::vector<std::string> key_keys = {"frame", "weight", "file_record", "raw_name_field"};
+            if (!refuse_unknown(key_value, key_keys, key_path, message))
+                return false;
             MorphKeyframe record;
             long long number = 0;
-            if (!key.get_int("frame", &number, message)) return false;
+            if (!key.get_int("frame", &number, message))
+                return false;
             record.frame = static_cast<FrameIndex>(number);
-            if (!key.get_float("weight", &record.weight, message)) return false;
-            if (!key.get_int("file_record", &number, message)) return false;
+            if (!key.get_float("weight", &record.weight, message))
+                return false;
+            if (!key.get_int("file_record", &number, message))
+                return false;
             record.file_record = static_cast<int>(number);
             bool found = false;
-            if (!key.get_bytes_hex("raw_name_field", &bytes, &found, message)) return false;
-            if (found) record.raw_name_field.assign(bytes.begin(), bytes.end());
+            if (!key.get_bytes_hex("raw_name_field", &bytes, &found, message))
+                return false;
+            if (found)
+                record.raw_name_field.assign(bytes.begin(), bytes.end());
             parsed.keyframes.push_back(std::move(record));
         }
         out->morph_tracks.push_back(std::move(parsed));
     }
 
     const JsonNode *ik_tracks = nullptr;
-    if (!object.get_array("ik_tracks", &ik_tracks, message)) return false;
+    if (!object.get_array("ik_tracks", &ik_tracks, message))
+        return false;
     for (std::size_t t = 0; t < ik_tracks->items.size(); t++) {
         const std::string track_path = object.path + ".ik_tracks[" + std::to_string(t) + "]";
         const JsonNode &track_value = ik_tracks->items[t];
         if (track_value.kind != JsonNode::Kind::Object) {
-            if (message != nullptr) *message = "the field '" + track_path + "' wants an object";
+            if (message != nullptr)
+                *message = "the field '" + track_path + "' wants an object";
             return false;
         }
         ObjReader track = at_path(track_value, track_path);
         static const std::vector<std::string> track_keys = {"name", "name_hex", "keys"};
-        if (!refuse_unknown(track_value, track_keys, track_path, message)) return false;
+        if (!refuse_unknown(track_value, track_keys, track_path, message))
+            return false;
         IkTrack parsed;
-        if (!track.get_text_or_hex("name", &parsed.bone_name, message)) return false;
+        if (!track.get_text_or_hex("name", &parsed.bone_name, message))
+            return false;
         const JsonNode *keys = nullptr;
-        if (!track.get_array("keys", &keys, message)) return false;
+        if (!track.get_array("keys", &keys, message))
+            return false;
         for (std::size_t k = 0; k < keys->items.size(); k++) {
             const std::string key_path = track_path + ".keys[" + std::to_string(k) + "]";
             const JsonNode &key_value = keys->items[k];
             if (key_value.kind != JsonNode::Kind::Object) {
-                if (message != nullptr) *message = "the field '" + key_path + "' wants an object";
+                if (message != nullptr)
+                    *message = "the field '" + key_path + "' wants an object";
                 return false;
             }
             ObjReader key = at_path(key_value, key_path);
             static const std::vector<std::string> key_keys = {"frame", "enabled"};
-            if (!refuse_unknown(key_value, key_keys, key_path, message)) return false;
+            if (!refuse_unknown(key_value, key_keys, key_path, message))
+                return false;
             IkKeyframe record;
             long long number = 0;
-            if (!key.get_int("frame", &number, message)) return false;
+            if (!key.get_int("frame", &number, message))
+                return false;
             record.frame = static_cast<FrameIndex>(number);
-            if (!key.get_bool("enabled", &record.enabled, message)) return false;
+            if (!key.get_bool("enabled", &record.enabled, message))
+                return false;
             parsed.keyframes.push_back(record);
         }
         out->ik_tracks.push_back(std::move(parsed));

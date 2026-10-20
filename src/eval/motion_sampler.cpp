@@ -19,15 +19,15 @@ float quantized(std::uint8_t v) { return static_cast<float>(v) / 127.0f; }
 
 }
 
-float vmd_bezier_eval_x(const InterpolationCurve& curve, float t) {
+float vmd_bezier_eval_x(const InterpolationCurve &curve, float t) {
     return cubic_x(quantized(curve.x1), quantized(curve.x2), t);
 }
 
-float vmd_bezier_eval_y(const InterpolationCurve& curve, float t) {
+float vmd_bezier_eval_y(const InterpolationCurve &curve, float t) {
     return cubic_y(quantized(curve.y1), quantized(curve.y2), t);
 }
 
-float vmd_bezier_find_x(const InterpolationCurve& curve, float time) {
+float vmd_bezier_find_x(const InterpolationCurve &curve, float time) {
     const float target = std::fmax(0.0f, std::fmin(1.0f, time));
     const float e = 0.00001f;
     float start = 0.0f;
@@ -46,9 +46,11 @@ float vmd_bezier_find_x(const InterpolationCurve& curve, float time) {
     return t;
 }
 
-float vmd_bezier_eval(const InterpolationCurve& curve, float time) {
-    if (time <= 0.0f) return 0.0f;
-    if (time >= 1.0f) return 1.0f;
+float vmd_bezier_eval(const InterpolationCurve &curve, float time) {
+    if (time <= 0.0f)
+        return 0.0f;
+    if (time >= 1.0f)
+        return 1.0f;
     return vmd_bezier_eval_y(curve, vmd_bezier_find_x(curve, time));
 }
 
@@ -62,8 +64,7 @@ struct KeySpan {
     bool has_right = false;
 };
 
-template <typename Keys>
-KeySpan locate_span_by_scan(const Keys& keys, FrameIndex frame) {
+template <typename Keys> KeySpan locate_span_by_scan(const Keys &keys, FrameIndex frame) {
     KeySpan span;
     bool have_first = false;
     FrameIndex first_frame = 0;
@@ -91,10 +92,9 @@ KeySpan locate_span_by_scan(const Keys& keys, FrameIndex frame) {
     return span;
 }
 
-template <typename Keys>
-TrackKeyIndex build_key_index(const Keys& keys) {
+template <typename Keys> TrackKeyIndex build_key_index(const Keys &keys) {
     TrackKeyIndex index;
-    index.table = static_cast<const void*>(keys.data());
+    index.table = static_cast<const void *>(keys.data());
     index.ordered.resize(keys.size());
     for (std::size_t i = 0; i < keys.size(); i++) {
         index.ordered[i] = std::make_pair(keys[i].frame, static_cast<std::uint32_t>(i));
@@ -103,10 +103,11 @@ TrackKeyIndex build_key_index(const Keys& keys) {
     return index;
 }
 
-KeySpan locate_span(const TrackKeyIndex& index, FrameIndex frame) {
+KeySpan locate_span(const TrackKeyIndex &index, FrameIndex frame) {
     KeySpan span;
     const std::size_t size = index.ordered.size();
-    if (size == 0) return span;
+    if (size == 0)
+        return span;
     std::size_t lo = 0;
     std::size_t hi = size;
     while (lo < hi) {
@@ -129,9 +130,8 @@ KeySpan locate_span(const TrackKeyIndex& index, FrameIndex frame) {
     return span;
 }
 
-template <typename Keys>
-KeySpan locate_span_in(const TrackKeyIndex& index, const Keys& keys, FrameIndex frame) {
-    if (index.table == static_cast<const void*>(keys.data()) && index.ordered.size() == keys.size()) {
+template <typename Keys> KeySpan locate_span_in(const TrackKeyIndex &index, const Keys &keys, FrameIndex frame) {
+    if (index.table == static_cast<const void *>(keys.data()) && index.ordered.size() == keys.size()) {
         return locate_span(index, frame);
     }
     return locate_span_by_scan(keys, frame);
@@ -139,12 +139,12 @@ KeySpan locate_span_in(const TrackKeyIndex& index, const Keys& keys, FrameIndex 
 
 }
 
-MotionSampler::MotionSampler(const ModelInstance& model) : model_(model) {
-    const Motion& motion = model.motion;
+MotionSampler::MotionSampler(const ModelInstance &model) : model_(model) {
+    const Motion &motion = model.motion;
 
     bone_track_bone_.reserve(motion.bone_tracks.size());
     bone_track_index_.reserve(motion.bone_tracks.size());
-    for (const BoneTrack& track : motion.bone_tracks) {
+    for (const BoneTrack &track : motion.bone_tracks) {
         const BoneIndex bone = model.skeleton.find(track.bone_name);
         bone_track_bone_.push_back(bone);
         bone_track_index_.push_back(build_key_index(track.keyframes));
@@ -158,7 +158,7 @@ MotionSampler::MotionSampler(const ModelInstance& model) : model_(model) {
 
     morph_track_morph_.reserve(motion.morph_tracks.size());
     morph_track_index_.reserve(motion.morph_tracks.size());
-    for (const MorphTrack& track : motion.morph_tracks) {
+    for (const MorphTrack &track : motion.morph_tracks) {
         int index = -1;
         for (std::size_t i = 0; i < model.morphs.size(); i++) {
             if (model.morphs[i].name == track.morph_name) {
@@ -168,32 +168,36 @@ MotionSampler::MotionSampler(const ModelInstance& model) : model_(model) {
         }
         morph_track_morph_.push_back(index);
         morph_track_index_.push_back(build_key_index(track.keyframes));
-        if (index < 0) stats_.morph_tracks_unmatched++;
+        if (index < 0)
+            stats_.morph_tracks_unmatched++;
     }
     stats_.morph_tracks = motion.morph_tracks.size();
 
     ik_track_bone_.reserve(motion.ik_tracks.size());
     ik_track_index_.reserve(motion.ik_tracks.size());
-    for (const IkTrack& track : motion.ik_tracks) {
+    for (const IkTrack &track : motion.ik_tracks) {
         const BoneIndex bone = model.skeleton.find(track.bone_name);
         ik_track_bone_.push_back(bone);
         ik_track_index_.push_back(build_key_index(track.keyframes));
-        if (bone < 0) stats_.ik_tracks_unmatched++;
+        if (bone < 0)
+            stats_.ik_tracks_unmatched++;
     }
     stats_.ik_tracks = motion.ik_tracks.size();
 }
 
-void MotionSampler::sample(FrameIndex frame, SampledMotion& out) const {
+void MotionSampler::sample(FrameIndex frame, SampledMotion &out) const {
     out.resize(model_);
-    const Motion& motion = model_.motion;
+    const Motion &motion = model_.motion;
 
     for (std::size_t t = 0; t < motion.bone_tracks.size(); t++) {
         const BoneIndex bone = bone_track_bone_[t];
-        if (bone < 0) continue;
-        const std::vector<BoneKeyframe>& keys = motion.bone_tracks[t].keyframes;
-        if (keys.empty()) continue;
+        if (bone < 0)
+            continue;
+        const std::vector<BoneKeyframe> &keys = motion.bone_tracks[t].keyframes;
+        if (keys.empty())
+            continue;
 
-        SampledBoneMotion& dst = out.bones[static_cast<std::size_t>(bone)];
+        SampledBoneMotion &dst = out.bones[static_cast<std::size_t>(bone)];
         dst.has_keys = true;
 
         const KeySpan span = locate_span_in(bone_track_index_[t], keys, frame);
@@ -210,8 +214,8 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion& out) const {
             continue;
         }
 
-        const BoneKeyframe& k0 = keys[span.left];
-        const BoneKeyframe& k1 = keys[span.right];
+        const BoneKeyframe &k0 = keys[span.left];
+        const BoneKeyframe &k1 = keys[span.right];
         const float range = static_cast<float>(k1.frame - k0.frame);
         const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
         const float yx = vmd_bezier_eval(k1.ix, time);
@@ -230,9 +234,11 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion& out) const {
 
     for (std::size_t t = 0; t < motion.morph_tracks.size(); t++) {
         const int morph = morph_track_morph_[t];
-        if (morph < 0) continue;
-        const std::vector<MorphKeyframe>& keys = motion.morph_tracks[t].keyframes;
-        if (keys.empty()) continue;
+        if (morph < 0)
+            continue;
+        const std::vector<MorphKeyframe> &keys = motion.morph_tracks[t].keyframes;
+        if (keys.empty())
+            continue;
 
         const KeySpan span = locate_span_in(morph_track_index_[t], keys, frame);
         float weight = 0.0f;
@@ -241,8 +247,8 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion& out) const {
         } else if (!span.has_right) {
             weight = keys[span.left].weight;
         } else {
-            const MorphKeyframe& k0 = keys[span.left];
-            const MorphKeyframe& k1 = keys[span.right];
+            const MorphKeyframe &k0 = keys[span.left];
+            const MorphKeyframe &k1 = keys[span.right];
             const float range = static_cast<float>(k1.frame - k0.frame);
             const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
             weight = k0.weight + (k1.weight - k0.weight) * time;
@@ -252,9 +258,11 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion& out) const {
 
     for (std::size_t t = 0; t < motion.ik_tracks.size(); t++) {
         const BoneIndex bone = ik_track_bone_[t];
-        if (bone < 0) continue;
-        const std::vector<IkKeyframe>& keys = motion.ik_tracks[t].keyframes;
-        if (keys.empty()) continue;
+        if (bone < 0)
+            continue;
+        const std::vector<IkKeyframe> &keys = motion.ik_tracks[t].keyframes;
+        if (keys.empty())
+            continue;
 
         const KeySpan span = locate_span_in(ik_track_index_[t], keys, frame);
         const bool enabled = span.has_left ? keys[span.left].enabled : keys[span.first].enabled;
@@ -262,7 +270,7 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion& out) const {
     }
 }
 
-SampledCamera sample_camera(const std::vector<CameraKeyframe>& keys, FrameIndex frame) {
+SampledCamera sample_camera(const std::vector<CameraKeyframe> &keys, FrameIndex frame) {
     SampledCamera out;
     out.camera.frame = frame;
     if (keys.empty()) {
@@ -271,8 +279,8 @@ SampledCamera sample_camera(const std::vector<CameraKeyframe>& keys, FrameIndex 
     out.has_keys = true;
 
     const KeySpan span = locate_span_by_scan(keys, frame);
-    const CameraKeyframe* k0 = nullptr;
-    const CameraKeyframe* k1 = nullptr;
+    const CameraKeyframe *k0 = nullptr;
+    const CameraKeyframe *k1 = nullptr;
     if (!span.has_left) {
         k0 = &keys[span.first];
     } else if (!span.has_right) {
@@ -313,13 +321,15 @@ SampledCamera sample_camera(const std::vector<CameraKeyframe>& keys, FrameIndex 
         k0->angle.z + (k1->angle.z - k0->angle.z) * yr,
     };
     out.camera.distance = k0->distance + (k1->distance - k0->distance) * yd;
-    out.camera.fov_degrees = static_cast<float>(k0->fov) + (static_cast<float>(k1->fov) - static_cast<float>(k0->fov)) * yf;
+    out.camera.fov_degrees =
+        static_cast<float>(k0->fov) + (static_cast<float>(k1->fov) - static_cast<float>(k0->fov)) * yf;
     out.camera.eye = camera_eye(out.camera.look_at, out.camera.angle, out.camera.distance);
     return out;
 }
 
-bool ik_switch_on(const SampledMotion& sampled, BoneIndex ik_bone) {
-    if (ik_bone < 0 || static_cast<std::size_t>(ik_bone) >= sampled.ik_enabled.size()) return false;
+bool ik_switch_on(const SampledMotion &sampled, BoneIndex ik_bone) {
+    if (ik_bone < 0 || static_cast<std::size_t>(ik_bone) >= sampled.ik_enabled.size())
+        return false;
     return sampled.ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
 }
 

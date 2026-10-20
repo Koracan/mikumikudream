@@ -45,8 +45,7 @@ using namespace mmdm::gui::main_detail;
 namespace mmdm {
 namespace gui {
 namespace main_detail {
-int runWindow(int argc, char** argv, const mmdm::gui::ControlPortRequest& port_request)
-{
+int runWindow(int argc, char **argv, const mmdm::gui::ControlPortRequest &port_request) {
     const mmdm::gui::ControlPortPlan plan = mmdm::gui::plan_control_port(port_request);
     if (plan.refused) {
         std::fprintf(stderr, "%s\n", plan.message.c_str());
@@ -77,15 +76,14 @@ int runWindow(int argc, char** argv, const mmdm::gui::ControlPortRequest& port_r
 }
 
 namespace {
-bool screenshot_request_from(const mmdm::gui::EntryArgs& args, mmdm::gui::ScreenshotRequest* request,
-                             std::string* message)
-{
+bool screenshot_request_from(const mmdm::gui::EntryArgs &args, mmdm::gui::ScreenshotRequest *request,
+                             std::string *message) {
     request->path = QString::fromStdString(args.value("output"));
     const std::string size = args.value("size");
-    if (size.empty()) return true;
+    if (size.empty())
+        return true;
     QString why;
-    if (mmdm::gui::parse_screenshot_size(QString::fromStdString(size), &request->width, &request->height,
-                                          &why)) {
+    if (mmdm::gui::parse_screenshot_size(QString::fromStdString(size), &request->width, &request->height, &why)) {
         return true;
     }
     char buffer[256];
@@ -102,8 +100,7 @@ bool screenshot_request_from(const mmdm::gui::EntryArgs& args, mmdm::gui::Screen
 namespace mmdm {
 namespace gui {
 namespace main_detail {
-std::string render_entry_help(const mmdm::gui::Entry& entry)
-{
+std::string render_entry_help(const mmdm::gui::Entry &entry) {
     std::string text = mmdm::gui::entry_help_text(entry);
     if (entry.name == "window_probe") {
         text += "\nop grammar (one --op per operation, run in the order given):\n  ";
@@ -113,8 +110,7 @@ std::string render_entry_help(const mmdm::gui::Entry& entry)
     return text;
 }
 
-int run_gui_entry(const mmdm::gui::Entry& entry, const std::vector<std::string>& args, int argc, char** argv)
-{
+int run_gui_entry(const mmdm::gui::Entry &entry, const std::vector<std::string> &args, int argc, char **argv) {
     const mmdm::gui::EntryArgs parsed = mmdm::gui::parse_entry_args(entry, args, 1);
     if (parsed.refused) {
         std::fprintf(stderr, "%s\n", parsed.message.c_str());
@@ -126,9 +122,12 @@ int run_gui_entry(const mmdm::gui::Entry& entry, const std::vector<std::string>&
         std::fflush(stdout);
         return mmdm::exit_code_judged(true);
     }
-    if (entry.name == "version") return printVersion();
-    if (entry.name == "self_test") return runSelfTest(argc, argv);
-    if (entry.name == "smoke_test") return runSmokeTest(argc, argv);
+    if (entry.name == "version")
+        return printVersion();
+    if (entry.name == "self_test")
+        return runSelfTest(argc, argv);
+    if (entry.name == "smoke_test")
+        return runSmokeTest(argc, argv);
     if (entry.name == "screenshot") {
         mmdm::gui::ScreenshotRequest request;
         std::string message;

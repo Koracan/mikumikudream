@@ -27,20 +27,21 @@ namespace fixtures {
 
 namespace {
 
-io::VmdFile make_dense_translation_motion(const std::string& model_name, const std::string& bone,
+io::VmdFile make_dense_translation_motion(const std::string &model_name, const std::string &bone,
                                           std::uint32_t last_frame, float sx, float sy, float sz) {
     io::VmdFile vmd;
     vmd.version = 2;
     vmd.model_name = model_name;
     for (std::uint32_t frame = 0; frame <= last_frame; ++frame) {
         io::VmdBoneKey key = bone_key(bone, frame, sx * float(frame), sy * float(frame), sz * float(frame));
-        for (int c = 0; c < 4; ++c) key.curve[c] = curve(20, 20, 107, 107);
+        for (int c = 0; c < 4; ++c)
+            key.curve[c] = curve(20, 20, 107, 107);
         vmd.bone_keys.push_back(key);
     }
     return vmd;
 }
 
-io::VmdFile make_dense_z_rotation_motion(const std::string& model_name, const std::string& bone,
+io::VmdFile make_dense_z_rotation_motion(const std::string &model_name, const std::string &bone,
                                          std::uint32_t last_frame, float degrees_per_frame) {
     io::VmdFile vmd;
     vmd.version = 2;
@@ -50,7 +51,8 @@ io::VmdFile make_dense_z_rotation_motion(const std::string& model_name, const st
         io::VmdBoneKey key = bone_key(bone, frame, 0.0f, 0.0f, 0.0f);
         key.rotation[2] = std::sin(half);
         key.rotation[3] = std::cos(half);
-        for (int c = 0; c < 4; ++c) key.curve[c] = curve(20, 20, 107, 107);
+        for (int c = 0; c < 4; ++c)
+            key.curve[c] = curve(20, 20, 107, 107);
         vmd.bone_keys.push_back(key);
     }
     return vmd;
@@ -106,16 +108,17 @@ io::PmxFile make_pendulum_model() {
     return m;
 }
 
-io::VmdFile make_pendulum_motion(const std::string& model_name, const std::string& pivot,
-                                 const std::string& rod) {
+io::VmdFile make_pendulum_motion(const std::string &model_name, const std::string &pivot, const std::string &rod) {
     io::VmdFile vmd;
     vmd.version = 2;
     vmd.model_name = model_name;
     io::VmdBoneKey hold = bone_key(rod, 0, 0.0f, 0.0f, 0.0f);
-    for (int c = 0; c < 4; ++c) hold.curve[c] = curve(20, 20, 107, 107);
+    for (int c = 0; c < 4; ++c)
+        hold.curve[c] = curve(20, 20, 107, 107);
     vmd.bone_keys.push_back(hold);
     io::VmdBoneKey still = bone_key(pivot, 0, 0.0f, 0.0f, 0.0f);
-    for (int c = 0; c < 4; ++c) still.curve[c] = curve(20, 20, 107, 107);
+    for (int c = 0; c < 4; ++c)
+        still.curve[c] = curve(20, 20, 107, 107);
     vmd.bone_keys.push_back(still);
     return vmd;
 }
@@ -126,7 +129,7 @@ Fixture make_append_translate() {
     Fixture f;
     f.id = "append-translate";
     f.serves = "C3";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m.model_name = "移動付与";
     m.model_name_en = f.id;
     m.setting.bone_index_size = 1;
@@ -148,8 +151,7 @@ Fixture make_append_translate() {
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
-    f.vmd = make_dense_translation_motion(m.model_name, original_bone_name(m, "append_parent"), 30, 0.3f,
-                                          0.0f, 0.0f);
+    f.vmd = make_dense_translation_motion(m.model_name, original_bone_name(m, "append_parent"), 30, 0.3f, 0.0f, 0.0f);
     return f;
 }
 
@@ -157,7 +159,7 @@ Fixture make_append_keys() {
     Fixture f;
     f.id = "append-keys";
     f.serves = "19,38,39";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m.model_name = "付与鍵";
     m.model_name_en = f.id;
     m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
@@ -209,7 +211,7 @@ Fixture make_append_keys() {
     return f;
 }
 
-Fixture make_ik_toggle(bool enabled, bool with_camera, const std::string& id) {
+Fixture make_ik_toggle(bool enabled, bool with_camera, const std::string &id) {
     Fixture f = make_single_leg_ik();
     f.id = id;
     f.has_pmx = false;
@@ -221,8 +223,9 @@ Fixture make_ik_toggle(bool enabled, bool with_camera, const std::string& id) {
         f.vmd.camera_keys.clear();
         f.known_pollution.clear();
     }
-    for (io::VmdIkKey& key : f.vmd.ik_keys)
-        for (io::VmdIkEnable& entry : key.ik_enables) entry.enabled = enabled;
+    for (io::VmdIkKey &key : f.vmd.ik_keys)
+        for (io::VmdIkEnable &entry : key.ik_enables)
+            entry.enabled = enabled;
     return f;
 }
 
@@ -230,7 +233,7 @@ Fixture make_deform_after_physics() {
     Fixture f;
     f.id = "deform-after-physics";
     f.serves = "C5";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m.model_name = "物理後変形";
     m.model_name_en = f.id;
     m.setting.bone_index_size = 1;
@@ -296,7 +299,7 @@ Fixture make_sdef_skin() {
     Fixture f;
     f.id = "sdef-skin";
     f.serves = "14";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m.model_name = "SDEF肘";
     m.model_name_en = f.id;
     m.setting.bone_index_size = 1;
@@ -308,7 +311,7 @@ Fixture make_sdef_skin() {
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
     const float shared_position[3] = {0.35f, 1.0f, 0.0f};
     for (int which = 0; which < 2; ++which) {
-        io::PmxVertex& v = m.vertices[21 + std::size_t(which)];
+        io::PmxVertex &v = m.vertices[21 + std::size_t(which)];
         v.position[0] = shared_position[0];
         v.position[1] = shared_position[1];
         v.position[2] = shared_position[2];
@@ -321,9 +324,15 @@ Fixture make_sdef_skin() {
         v.skinning.bone_weight[0] = 0.5f;
         v.skinning.bone_weight[1] = 0.5f;
         if (which == 1) {
-            v.skinning.sdef_c[0] = 0.5f;   v.skinning.sdef_c[1] = 1.0f;   v.skinning.sdef_c[2] = 0.0f;
-            v.skinning.sdef_r0[0] = 0.35f; v.skinning.sdef_r0[1] = 1.0f;  v.skinning.sdef_r0[2] = 0.0f;
-            v.skinning.sdef_r1[0] = 0.35f; v.skinning.sdef_r1[1] = 1.0f;  v.skinning.sdef_r1[2] = 0.0f;
+            v.skinning.sdef_c[0] = 0.5f;
+            v.skinning.sdef_c[1] = 1.0f;
+            v.skinning.sdef_c[2] = 0.0f;
+            v.skinning.sdef_r0[0] = 0.35f;
+            v.skinning.sdef_r0[1] = 1.0f;
+            v.skinning.sdef_r0[2] = 0.0f;
+            v.skinning.sdef_r1[0] = 0.35f;
+            v.skinning.sdef_r1[1] = 1.0f;
+            v.skinning.sdef_r1[2] = 0.0f;
         }
     }
     add_test_vertex_morph(m);
@@ -336,7 +345,7 @@ Fixture make_pendulum_tilt() {
     Fixture f;
     f.id = "pendulum-tilt";
     f.serves = "C5";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m = make_pendulum_model();
     m.model_name_en = f.id;
     io::PmxJoint joint;
@@ -355,7 +364,7 @@ Fixture make_pendulum_free() {
     Fixture f;
     f.id = "pendulum-free";
     f.serves = "C5";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m = make_pendulum_model();
     m.model_name_en = f.id;
     f.vmd = make_pendulum_motion(m.model_name, original_bone_name(m, "pivot"), original_bone_name(m, "rod"));

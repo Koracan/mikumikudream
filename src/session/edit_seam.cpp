@@ -24,20 +24,24 @@ std::string vec3_text(const Vec3 &value) {
 }
 
 std::string quat_text(const Quat &value) {
-    return float_text(value.x) + "," + float_text(value.y) + "," + float_text(value.z) + "," +
-           float_text(value.w);
+    return float_text(value.x) + "," + float_text(value.y) + "," + float_text(value.z) + "," + float_text(value.w);
 }
 
 std::string status_text(CallStatus status, bool ok) {
     switch (status) {
-        case CallStatus::Ran: return ok ? "ok" : "operator-failed";
-        case CallStatus::UnknownOperator: return "unknown-operator";
-        case CallStatus::InvalidParams: return "invalid-params";
-        case CallStatus::FlagScopeRefused: return "flag-scope-refused";
-        case CallStatus::NoInvoke: return "no-invoke";
-        case CallStatus::ContextRefused:
-        case CallStatus::NoExecute:
-            return "operator-failed";
+    case CallStatus::Ran:
+        return ok ? "ok" : "operator-failed";
+    case CallStatus::UnknownOperator:
+        return "unknown-operator";
+    case CallStatus::InvalidParams:
+        return "invalid-params";
+    case CallStatus::FlagScopeRefused:
+        return "flag-scope-refused";
+    case CallStatus::NoInvoke:
+        return "no-invoke";
+    case CallStatus::ContextRefused:
+    case CallStatus::NoExecute:
+        return "operator-failed";
     }
     return "?";
 }
@@ -56,7 +60,8 @@ std::string first_fail_text(const std::vector<std::string> &lines) {
 std::string joined_log(const std::vector<std::string> &lines) {
     std::string out;
     for (const std::string &line : lines) {
-        if (!out.empty()) out += "\n";
+        if (!out.empty())
+            out += "\n";
         out += line;
     }
     return out;
@@ -69,8 +74,7 @@ bool encode_product(const Scene &scene, std::vector<std::uint8_t> &bytes, std::s
     }
     Motion camera_motion;
     camera_motion.camera_keyframes = scene.camera_keyframes;
-    const VmdDraft draft =
-        draft_from_motion(scene.models[0], camera_motion, UnkeyedPlacement::Anchored);
+    const VmdDraft draft = draft_from_motion(scene.models[0], camera_motion, UnkeyedPlacement::Anchored);
     std::string write_error;
     std::vector<std::string> write_warnings;
     if (!io::write_vmd_bytes(draft.to_vmd_file(), bytes, &write_error, &write_warnings)) {
@@ -81,7 +85,8 @@ bool encode_product(const Scene &scene, std::vector<std::uint8_t> &bytes, std::s
 }
 
 void bypass_direct_write(Scene &scene, const EditRequest &request) {
-    if (scene.models.empty()) return;
+    if (scene.models.empty())
+        return;
     Motion &motion = scene.models[0].motion;
     BoneTrack *track = nullptr;
     for (BoneTrack &candidate : motion.bone_tracks) {
@@ -91,7 +96,8 @@ void bypass_direct_write(Scene &scene, const EditRequest &request) {
         }
     }
     if (request.kind == EditKind::Delete) {
-        if (track == nullptr) return;
+        if (track == nullptr)
+            return;
         for (std::size_t i = 0; i < track->keyframes.size(); i++) {
             if (track->keyframes[i].frame == static_cast<FrameIndex>(request.frame)) {
                 track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(i));
@@ -109,13 +115,14 @@ void bypass_direct_write(Scene &scene, const EditRequest &request) {
     BoneKeyframe key;
     key.frame = static_cast<FrameIndex>(request.frame);
     key.translation = request.transform.translate;
-    key.rotation = Vec4{request.transform.rotate.x, request.transform.rotate.y,
-                        request.transform.rotate.z, request.transform.rotate.w};
+    key.rotation = Vec4{request.transform.rotate.x, request.transform.rotate.y, request.transform.rotate.z,
+                        request.transform.rotate.w};
     track->keyframes.push_back(key);
 }
 
 void bypass_direct_restore(Scene &scene, const BoneKeyRestore &restore) {
-    if (scene.models.empty() || restore.model >= scene.models.size()) return;
+    if (scene.models.empty() || restore.model >= scene.models.size())
+        return;
     Motion &motion = scene.models[restore.model].motion;
     BoneTrack *track = nullptr;
     for (BoneTrack &candidate : motion.bone_tracks) {
@@ -125,7 +132,8 @@ void bypass_direct_restore(Scene &scene, const BoneKeyRestore &restore) {
         }
     }
     if (!restore.record_present) {
-        if (track == nullptr) return;
+        if (track == nullptr)
+            return;
         for (std::size_t i = 0; i < track->keyframes.size(); i++) {
             if (track->keyframes[i].frame == restore.frame) {
                 track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(i));
@@ -153,11 +161,13 @@ void bypass_direct_takeover(TimelineSession &session, const std::string &chain, 
                             const IkTakeoverRestore *restore) {
     (void)chain;
     IkConstraintGraph *graph = session.ik_graph_for_write_back();
-    if (graph == nullptr) return;
+    if (graph == nullptr)
+        return;
     if (restore != nullptr) {
         IkConstraintGraph recorded;
         std::string error;
-        if (!ik_constraint_graph_from_text(restore->graph_text, recorded, error)) return;
+        if (!ik_constraint_graph_from_text(restore->graph_text, recorded, error))
+            return;
         graph->takeover = recorded.takeover;
         return;
     }
@@ -228,12 +238,14 @@ bool restore_bypass_from_environment(std::string *warn_line) {
     if (warn_line != nullptr) {
         warn_line->clear();
         if (bypass) {
-            *warn_line = "[WARN] edit seam: $MMDM_RESTORE_BYPASS=direct-write is injected: the motion is modified DIRECTLY, BYPASSING the operator"
-            " (the restore path of undo was written directly). This is a TEST INJECTION (counter-proof: bypassing the operator to modify data must go"
-            " red - the same guard as $MMDM_EDIT_BYPASS), not a normal path.";
+            *warn_line =
+                "[WARN] edit seam: $MMDM_RESTORE_BYPASS=direct-write is injected: the motion is modified DIRECTLY, BYPASSING the operator"
+                " (the restore path of undo was written directly). This is a TEST INJECTION (counter-proof: bypassing the operator to modify data must go"
+                " red - the same guard as $MMDM_EDIT_BYPASS), not a normal path.";
         } else if (text != nullptr && *text != '\0') {
-            *warn_line = std::string("[WARN] edit seam: $MMDM_RESTORE_BYPASS='") + text +
-                         "' is not recognised (only 'direct-write' is); treated as NOT injected - a mistyped injection must never take effect silently.";
+            *warn_line =
+                std::string("[WARN] edit seam: $MMDM_RESTORE_BYPASS='") + text +
+                "' is not recognised (only 'direct-write' is); treated as NOT injected - a mistyped injection must never take effect silently.";
         }
     }
     return bypass;
@@ -245,31 +257,31 @@ bool edit_bypass_from_environment(std::string *warn_line) {
     if (warn_line != nullptr) {
         warn_line->clear();
         if (bypass) {
-            *warn_line = "[WARN] edit seam: $MMDM_EDIT_BYPASS=direct-write is injected: a key is put into the motion DIRECTLY, BYPASSING the seam"
-            " (the path the ticket forbids in item 4). This is a TEST INJECTION (counter-proof:"
-                         " bypassing the operator to modify data must go red), not a normal path.";
+            *warn_line =
+                "[WARN] edit seam: $MMDM_EDIT_BYPASS=direct-write is injected: a key is put into the motion DIRECTLY, BYPASSING the seam"
+                " (the path the ticket forbids in item 4). This is a TEST INJECTION (counter-proof:"
+                " bypassing the operator to modify data must go red), not a normal path.";
         } else if (text != nullptr && *text != '\0') {
-            *warn_line = std::string("[WARN] edit seam: $MMDM_EDIT_BYPASS='") + text +
-                         "' is not recognised (only 'direct-write' is); treated as NOT injected - a mistyped injection must never take effect silently.";
+            *warn_line =
+                std::string("[WARN] edit seam: $MMDM_EDIT_BYPASS='") + text +
+                "' is not recognised (only 'direct-write' is); treated as NOT injected - a mistyped injection must never take effect silently.";
         }
     }
     return bypass;
 }
 
 EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request,
-                               const mmdm::BoneSelection *selection,
-                               const CarrierVerdict *carrier) {
+                               const mmdm::BoneSelection *selection, const CarrierVerdict *carrier) {
     Scene &scene = session.scene_for_write_back();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.carrier_checked = carrier != nullptr && carrier->checked;
     outcome.carrier_not_reproducible = carrier != nullptr && carrier->not_reproducible();
     if (carrier != nullptr && carrier->checked) {
-        outcome.carrier_problem = outcome.carrier_not_reproducible
-                                      ? carrier_not_reproducible_text(*carrier)
-                                      : carrier_identical_text(*carrier);
-        outcome.log = log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info,
-                               outcome.carrier_problem);
+        outcome.carrier_problem = outcome.carrier_not_reproducible ? carrier_not_reproducible_text(*carrier)
+                                                                   : carrier_identical_text(*carrier);
+        outcome.log =
+            log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info, outcome.carrier_problem);
     }
     outcome.operator_name = edit_operator_name(request.kind);
 
@@ -283,8 +295,10 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     params["bone"] = request.bone_name;
     params["frame"] = std::to_string(request.frame);
     if (request.kind == EditKind::Set) {
-        if (request.has_translation) params["translation"] = vec3_text(request.transform.translate);
-        if (request.has_rotation) params["rotation"] = quat_text(request.transform.rotate);
+        if (request.has_translation)
+            params["translation"] = vec3_text(request.transform.translate);
+        if (request.has_rotation)
+            params["rotation"] = quat_text(request.transform.rotate);
     }
 
     InteractionContext ctx;
@@ -305,8 +319,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     } else {
         OperatorResult result;
         std::string problem;
-        const CallStatus status =
-            call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
+        const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
         outcome.status = status_text(status, result.ok);
         outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
         outcome.log = joined_log(result.log);
@@ -318,14 +331,14 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     outcome.bypassed = bypass;
 
     if (outcome.bypassed) {
-        outcome.problem = "the edit data CHANGED after the write-back, and someone bypassed the only"
-                          " write-back seam to do it ($MMDM_EDIT_BYPASS=direct-write): expected the operator '"
-                          + outcome.operator_name + "' to be the one that writes (it is " +
-                          (outcome.operator_found ? "in the registry, but this run never reached it"
-                                                  : "not in the registry") +
-                          "), actual = the Motion/Scene was written directly without it. The ticket forbids"
-                          " this in item 4 (ADR-0007: the GUI layer holds no business logic, only operators"
-                          " may change data).";
+        outcome.problem =
+            "the edit data CHANGED after the write-back, and someone bypassed the only"
+            " write-back seam to do it ($MMDM_EDIT_BYPASS=direct-write): expected the operator '" +
+            outcome.operator_name + "' to be the one that writes (it is " +
+            (outcome.operator_found ? "in the registry, but this run never reached it" : "not in the registry") +
+            "), actual = the Motion/Scene was written directly without it. The ticket forbids"
+            " this in item 4 (ADR-0007: the GUI layer holds no business logic, only operators"
+            " may change data).";
         outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
         return outcome;
     }
@@ -343,9 +356,9 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     outcome.carrier_not_reproducible = carrier != nullptr && carrier->not_reproducible();
     if (carrier != nullptr && carrier->checked) {
         outcome.carrier_problem = outcome.carrier_not_reproducible ? carrier_not_reproducible_text(*carrier)
-                                                                  : carrier_identical_text(*carrier);
-        outcome.log = log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info,
-                               outcome.carrier_problem);
+                                                                   : carrier_identical_text(*carrier);
+        outcome.log =
+            log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info, outcome.carrier_problem);
     }
 
     std::string bypass_warning;
@@ -377,8 +390,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     } else {
         OperatorResult result;
         std::string problem;
-        const CallStatus status =
-            call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
+        const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
         outcome.status = status_text(status, result.ok);
         outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
         outcome.log = joined_log(result.log);
@@ -391,13 +403,14 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     outcome.bypassed = bypass;
 
     if (outcome.bypassed) {
-        outcome.problem = "the edit data CHANGED after the restore, and someone bypassed the only"
-                          " write-back seam to do it ($MMDM_RESTORE_BYPASS=direct-write): expected the"
-                          " operator '" + outcome.operator_name + "' to be the one that writes (it is " +
-                          (outcome.operator_found ? "in the registry, but this run never reached it"
-                                                  : "not in the registry") +
-                          "), actual = the Motion/Scene was written directly without it. Undo and edit share"
-                          " the SAME seam and the same guard (ADR-0007 / ADR-0012).";
+        outcome.problem =
+            "the edit data CHANGED after the restore, and someone bypassed the only"
+            " write-back seam to do it ($MMDM_RESTORE_BYPASS=direct-write): expected the"
+            " operator '" +
+            outcome.operator_name + "' to be the one that writes (it is " +
+            (outcome.operator_found ? "in the registry, but this run never reached it" : "not in the registry") +
+            "), actual = the Motion/Scene was written directly without it. Undo and edit share"
+            " the SAME seam and the same guard (ADR-0007 / ADR-0012).";
         outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
         return outcome;
     }
@@ -424,9 +437,13 @@ TakeoverBypass takeover_bypass_from_environment(std::string *warn_line) {
     if (warn_line != nullptr) {
         warn_line->clear();
         if (bypass != TakeoverBypass::None) {
-            *warn_line = "[WARN] edit seam: $MMDM_TAKEOVER_BYPASS=" + std::string(text) + " is injected: BYPASSING the operator"
-            " to change the graph directly" + why + ". This is a TEST INJECTION (counter-proof: bypassing the operator to modify data must go red - the same guard as"
-            " $MMDM_EDIT_BYPASS and $MMDM_RESTORE_BYPASS), not a normal path.";
+            *warn_line =
+                "[WARN] edit seam: $MMDM_TAKEOVER_BYPASS=" + std::string(text) +
+                " is injected: BYPASSING the operator"
+                " to change the graph directly" +
+                why +
+                ". This is a TEST INJECTION (counter-proof: bypassing the operator to modify data must go red - the same guard as"
+                " $MMDM_EDIT_BYPASS and $MMDM_RESTORE_BYPASS), not a normal path.";
         } else if (text != nullptr && *text != '\0') {
             *warn_line = std::string("[WARN] edit seam: $MMDM_TAKEOVER_BYPASS='") + text +
                          "' is not recognised (only 'direct-write' / 'direct-write-mark' / 'direct-write-restore' are);"
@@ -444,8 +461,7 @@ EditOutcome apply_takeover_call(TimelineSession &session, const Params &params, 
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.operator_name = kTakeoverOperatorName;
-    const bool bypass_here = (bypass == TakeoverBypass::Both) ||
-                             (bypass == TakeoverBypass::Mark && journal_edit) ||
+    const bool bypass_here = (bypass == TakeoverBypass::Both) || (bypass == TakeoverBypass::Mark && journal_edit) ||
                              (bypass == TakeoverBypass::Restore && !journal_edit);
     if (!bypass_warning.empty() && (bypass_here || bypass == TakeoverBypass::None)) {
         outcome.log = bypass_warning;
@@ -471,8 +487,7 @@ EditOutcome apply_takeover_call(TimelineSession &session, const Params &params, 
     } else {
         OperatorResult result;
         std::string problem;
-        const CallStatus status =
-            call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
+        const CallStatus status = call_operator(outcome.operator_name, params, result, Way::Invoke, &ctx, &problem);
         outcome.status = status_text(status, result.ok);
         outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
         outcome.log += (outcome.log.empty() ? "" : "\n") + joined_log(result.log);
@@ -485,14 +500,15 @@ EditOutcome apply_takeover_call(TimelineSession &session, const Params &params, 
     outcome.bypassed = bypass_here;
 
     if (outcome.bypassed) {
-        outcome.problem = "the graph the session holds CHANGED, and someone bypassed the only write-back"
-                          " seam to do it (the $MMDM_TAKEOVER_BYPASS injection): expected the graph half to go"
-                          " through the operator '" + outcome.operator_name + "' (it is " +
-                          (outcome.operator_found ? "in the registry, but this run never reached it"
-                                                  : "not in the registry") +
-                          "), actual = the IK takeover marker was written into the graph directly. The note in"
-                          " ADR-0011: writing the graph and writing the motion are the same invariant - one"
-                          " state has one writer.";
+        outcome.problem =
+            "the graph the session holds CHANGED, and someone bypassed the only write-back"
+            " seam to do it (the $MMDM_TAKEOVER_BYPASS injection): expected the graph half to go"
+            " through the operator '" +
+            outcome.operator_name + "' (it is " +
+            (outcome.operator_found ? "in the registry, but this run never reached it" : "not in the registry") +
+            "), actual = the IK takeover marker was written into the graph directly. The note in"
+            " ADR-0011: writing the graph and writing the motion are the same invariant - one"
+            " state has one writer.";
         outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
         return outcome;
     }
@@ -513,8 +529,7 @@ EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverReq
     Params params;
     params["chain"] = request.chain;
     params["frame"] = std::to_string(request.frame);
-    return apply_takeover_call(session, params, request.frame, nullptr, true, selection, bypass,
-                               bypass_warning);
+    return apply_takeover_call(session, params, request.frame, nullptr, true, selection, bypass, bypass_warning);
 }
 
 EditOutcome apply_takeover_restore_request(TimelineSession &session, const IkTakeoverRestore &restore,
@@ -522,15 +537,13 @@ EditOutcome apply_takeover_restore_request(TimelineSession &session, const IkTak
     std::string bypass_warning;
     const TakeoverBypass bypass = takeover_bypass_from_environment(&bypass_warning);
     const Params params;
-    return apply_takeover_call(session, params, static_cast<int>(restore.frame), &restore, false,
-                               selection, bypass, bypass_warning);
+    return apply_takeover_call(session, params, static_cast<int>(restore.frame), &restore, false, selection, bypass,
+                               bypass_warning);
 }
 
 std::string edit_request_json(const EditRequest &request) {
-    return "{\"kind\":" + json::quote(edit_kind_name(request.kind)) +
-           ",\"frame\":" + json::integer(request.frame) +
-           ",\"bone\":" + json::integer(request.bone) +
-           ",\"bone_name\":" + json::quote(request.bone_name) +
+    return "{\"kind\":" + json::quote(edit_kind_name(request.kind)) + ",\"frame\":" + json::integer(request.frame) +
+           ",\"bone\":" + json::integer(request.bone) + ",\"bone_name\":" + json::quote(request.bone_name) +
            ",\"has_translation\":" + std::string(request.has_translation ? "true" : "false") +
            ",\"has_rotation\":" + std::string(request.has_rotation ? "true" : "false") +
            ",\"transform\":" + gizmo_transform_json(request.transform) + "}";
@@ -540,10 +553,8 @@ std::string edit_outcome_json(const EditOutcome &outcome) {
     return "{\"attempted\":" + std::string(outcome.attempted ? "true" : "false") +
            ",\"operator\":" + json::quote(outcome.operator_name) +
            ",\"operator_found\":" + std::string(outcome.operator_found ? "true" : "false") +
-           ",\"ok\":" + std::string(outcome.ok ? "true" : "false") +
-           ",\"status\":" + json::quote(outcome.status) +
-           ",\"problem\":" + json::quote(outcome.problem) +
-           ",\"before_sha256\":" + json::quote(outcome.before_sha256) +
+           ",\"ok\":" + std::string(outcome.ok ? "true" : "false") + ",\"status\":" + json::quote(outcome.status) +
+           ",\"problem\":" + json::quote(outcome.problem) + ",\"before_sha256\":" + json::quote(outcome.before_sha256) +
            ",\"after_sha256\":" + json::quote(outcome.after_sha256) +
            ",\"carrier_checked\":" + std::string(outcome.carrier_checked ? "true" : "false") +
            ",\"carrier_not_reproducible\":" + std::string(outcome.carrier_not_reproducible ? "true" : "false") +
@@ -553,8 +564,7 @@ std::string edit_outcome_json(const EditOutcome &outcome) {
            ",\"bypassed\":" + std::string(outcome.bypassed ? "true" : "false") +
            ",\"product_bytes\":" + json::integer(static_cast<long long>(outcome.product_bytes)) +
            ",\"product_sha256\":" + json::quote(outcome.product_sha256) +
-           ",\"product_error\":" + json::quote(outcome.product_error) +
-           ",\"log\":" + json::quote(outcome.log) + "}";
+           ",\"product_error\":" + json::quote(outcome.product_error) + ",\"log\":" + json::quote(outcome.log) + "}";
 }
 
 }

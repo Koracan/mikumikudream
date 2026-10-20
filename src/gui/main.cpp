@@ -46,10 +46,7 @@ using namespace mmdm::gui::main_detail;
 namespace mmdm {
 namespace gui {
 namespace main_detail {
-void printUsage()
-{
-    std::fputs(mmdm::gui::usage_text().c_str(), stdout);
-}
+void printUsage() { std::fputs(mmdm::gui::usage_text().c_str(), stdout); }
 }
 }
 }
@@ -64,8 +61,7 @@ struct HelpRequest {
     std::string message;
 };
 
-HelpRequest refuse_help_argument(HelpRequest request, const std::string& argument)
-{
+HelpRequest refuse_help_argument(HelpRequest request, const std::string &argument) {
     request.exit_code = mmdm::exit_code_refused();
     request.message = "[FAIL] unexpected argument after --help: " + argument +
                       " (--help takes at most one entry name; an extra argument would be silently "
@@ -73,8 +69,7 @@ HelpRequest refuse_help_argument(HelpRequest request, const std::string& argumen
     return request;
 }
 
-HelpRequest parse_help_request(const std::vector<std::string>& args)
-{
+HelpRequest parse_help_request(const std::vector<std::string> &args) {
     HelpRequest request;
     std::size_t asked_at = args.size();
     for (std::size_t i = 0; i < args.size(); ++i) {
@@ -83,12 +78,14 @@ HelpRequest parse_help_request(const std::vector<std::string>& args)
             break;
         }
     }
-    if (asked_at == args.size()) return request;
+    if (asked_at == args.size())
+        return request;
     request.asked = true;
 
     for (std::size_t i = asked_at + 1; i < args.size(); ++i) {
-        const std::string& arg = args[i];
-        if (arg == "--") break;
+        const std::string &arg = args[i];
+        if (arg == "--")
+            break;
         if (!request.for_entry && mmdm::gui::find_entry(arg) != nullptr) {
             request.for_entry = true;
             request.entry = arg;
@@ -100,13 +97,12 @@ HelpRequest parse_help_request(const std::vector<std::string>& args)
 }
 }
 
-int main(int argc, char** argv)
-{
+int main(int argc, char **argv) {
     mmdm::install_the_operators_or_stop();
     const std::vector<std::string> args(argv + 1, argv + argc);
 
     if (!args.empty()) {
-        if (const mmdm::gui::Entry* entry = mmdm::gui::find_entry(args.front())) {
+        if (const mmdm::gui::Entry *entry = mmdm::gui::find_entry(args.front())) {
             return run_gui_entry(*entry, args, argc, argv);
         }
         if (args.front()[0] != '-') {
@@ -147,25 +143,29 @@ int main(int argc, char** argv)
         return mmdm::exit_code_judged(true);
     }
 
-        // 不接走的话 vector 上 front() 是未定义行为（实测：双击 exe 直接崩在读 front() 上）。
+    // 不接走的话 vector 上 front() 是未定义行为（实测：双击 exe 直接崩在读 front() 上）。
 
-    if (args.empty()) return runWindow(argc, argv, mmdm::gui::ControlPortRequest{});
+    if (args.empty())
+        return runWindow(argc, argv, mmdm::gui::ControlPortRequest{});
 
-    const mmdm::gui::EntryLegacyFlag* legacy = nullptr;
-    if (const mmdm::gui::Entry* spelled = mmdm::gui::find_legacy_flag(args.front(), &legacy)) {
+    const mmdm::gui::EntryLegacyFlag *legacy = nullptr;
+    if (const mmdm::gui::Entry *spelled = mmdm::gui::find_legacy_flag(args.front(), &legacy)) {
         std::vector<std::string> translated;
         translated.push_back(spelled->name);
         std::size_t start = 1;
         if (!legacy->parameter.empty()) {
             translated.push_back("--" + legacy->parameter);
-            if (start < args.size()) translated.push_back(args[start++]);
+            if (start < args.size())
+                translated.push_back(args[start++]);
         }
         for (std::size_t i = start; i < args.size(); ++i) {
-            const mmdm::gui::EntryLegacyFlag* again = nullptr;
+            const mmdm::gui::EntryLegacyFlag *again = nullptr;
             if (mmdm::gui::find_legacy_flag(args[i], &again) == spelled) {
-                if (again->parameter.empty()) continue;
+                if (again->parameter.empty())
+                    continue;
                 translated.push_back("--" + again->parameter);
-                if (i + 1 < args.size()) translated.push_back(args[++i]);
+                if (i + 1 < args.size())
+                    translated.push_back(args[++i]);
                 continue;
             }
             translated.push_back(args[i]);
@@ -181,16 +181,16 @@ int main(int argc, char** argv)
         }
         std::vector<std::string> script_args;
         for (std::size_t j = 2; j < args.size(); ++j) {
-            if (args[j] == "--") continue;
+            if (args[j] == "--")
+                continue;
             script_args.push_back(args[j]);
         }
         return runPythonScript(args[1], script_args);
     }
 
-    for (const std::string& arg : args) {
+    for (const std::string &arg : args) {
         if (arg == "--port" || arg == "--no-port" || arg.compare(0, 7, "--port=") == 0) {
-            const mmdm::gui::ControlPortRequestParse parsed =
-                mmdm::gui::parse_control_port_request(args);
+            const mmdm::gui::ControlPortRequestParse parsed = mmdm::gui::parse_control_port_request(args);
             if (parsed.refused) {
                 std::fprintf(stderr, "%s\n", parsed.message.c_str());
                 std::fflush(stderr);

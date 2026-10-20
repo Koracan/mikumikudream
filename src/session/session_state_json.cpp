@@ -5,10 +5,8 @@
 namespace mmdm {
 namespace gui {
 
-std::string session_state_json(const AppSession& session, const std::string& surface,
-                               const AppEvidence* evidence, const AppAppearance* appearance,
-                               const AppDigest* digest)
-{
+std::string session_state_json(const AppSession &session, const std::string &surface, const AppEvidence *evidence,
+                               const AppAppearance *appearance, const AppDigest *digest) {
     const AppState state = session.state();
     mmdm::SessionStateCells cells;
     cells.has_model = state.has_model;

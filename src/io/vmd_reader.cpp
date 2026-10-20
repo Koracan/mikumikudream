@@ -18,7 +18,7 @@ namespace {
 using namespace mmdm::nanoem_support;
 
 constexpr std::size_t kVmdHeaderSize = 30 + 20;
-bool check_header(const std::vector<std::uint8_t>& bytes, std::string& error) {
+bool check_header(const std::vector<std::uint8_t> &bytes, std::string &error) {
     if (bytes.size() < kVmdHeaderSize) {
         error = "file is shorter than a VMD header (" + std::to_string(bytes.size()) + " bytes, need " +
                 std::to_string(kVmdHeaderSize) + ")";
@@ -31,12 +31,12 @@ bool check_header(const std::vector<std::uint8_t>& bytes, std::string& error) {
     return true;
 }
 
-bool is_valid_cp932(const std::uint8_t* data, std::size_t length) {
+bool is_valid_cp932(const std::uint8_t *data, std::size_t length) {
     if (length == 0) {
         return true;
     }
 #if defined(_WIN32)
-    const int required = MultiByteToWideChar(932, MB_ERR_INVALID_CHARS, reinterpret_cast<const char*>(data),
+    const int required = MultiByteToWideChar(932, MB_ERR_INVALID_CHARS, reinterpret_cast<const char *>(data),
                                              static_cast<int>(length), nullptr, 0);
     return required > 0;
 #else
@@ -44,22 +44,22 @@ bool is_valid_cp932(const std::uint8_t* data, std::size_t length) {
 #endif
 }
 
-std::int32_t read_le_int32(const std::uint8_t* data) {
+std::int32_t read_le_int32(const std::uint8_t *data) {
     return static_cast<std::int32_t>(static_cast<std::uint32_t>(data[0]) | (static_cast<std::uint32_t>(data[1]) << 8) |
                                      (static_cast<std::uint32_t>(data[2]) << 16) |
                                      (static_cast<std::uint32_t>(data[3]) << 24));
 }
 
-bool check_fixed_names(const std::vector<std::uint8_t>& bytes, std::size_t* invalid_bone_names,
-                       std::size_t* invalid_morph_names, std::string& error) {
+bool check_fixed_names(const std::vector<std::uint8_t> &bytes, std::size_t *invalid_bone_names,
+                       std::size_t *invalid_morph_names, std::string &error) {
     const struct {
-        const char* what;
+        const char *what;
         std::size_t stride;
         std::size_t name_offset;
         std::size_t name_length;
     } sections[2] = {{"bone", 111, 0, 15}, {"morph", 23, 0, 15}};
     std::size_t offset = kVmdHeaderSize;
-    for (const auto& section : sections) {
+    for (const auto &section : sections) {
         if (offset + 4 > bytes.size()) {
             error = "the file ends before the " + std::string(section.what) + " keyframe count";
             return false;
@@ -73,15 +73,15 @@ bool check_fixed_names(const std::vector<std::uint8_t>& bytes, std::size_t* inva
         }
         const std::size_t needed = static_cast<std::size_t>(count) * section.stride;
         if (needed > bytes.size() - offset) {
-            error = "the file declares " + std::to_string(count) + " " + std::string(section.what) +
-                    " keyframes (" + std::to_string(needed) + " bytes) but only " + std::to_string(bytes.size() - offset) +
+            error = "the file declares " + std::to_string(count) + " " + std::string(section.what) + " keyframes (" +
+                    std::to_string(needed) + " bytes) but only " + std::to_string(bytes.size() - offset) +
                     " bytes are left: the keyframe count does not match the file size";
             return false;
         }
         std::size_t invalid = 0;
         for (std::int32_t i = 0; i < count; i++) {
-            const std::uint8_t* record = bytes.data() + offset + static_cast<std::size_t>(i) * section.stride;
-            const std::uint8_t* name = record + section.name_offset;
+            const std::uint8_t *record = bytes.data() + offset + static_cast<std::size_t>(i) * section.stride;
+            const std::uint8_t *name = record + section.name_offset;
             std::size_t used = 0;
             while (used < section.name_length && name[used] != 0) {
                 used++;
@@ -116,7 +116,7 @@ struct BoneInterpolationBlock {
 constexpr std::size_t kBoneKeyframeStride = 111;
 constexpr std::size_t kBoneInterpolationOffset = 47;
 
-std::vector<BoneInterpolationBlock> collect_bone_interpolation_blocks(const std::vector<std::uint8_t>& bytes) {
+std::vector<BoneInterpolationBlock> collect_bone_interpolation_blocks(const std::vector<std::uint8_t> &bytes) {
     std::vector<BoneInterpolationBlock> blocks;
     if (bytes.size() < kVmdHeaderSize + 4) {
         return blocks;
@@ -131,13 +131,13 @@ std::vector<BoneInterpolationBlock> collect_bone_interpolation_blocks(const std:
     }
     blocks.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count; i++) {
-        const std::uint8_t* record = bytes.data() + base + static_cast<std::size_t>(i) * kBoneKeyframeStride;
+        const std::uint8_t *record = bytes.data() + base + static_cast<std::size_t>(i) * kBoneKeyframeStride;
         std::size_t used = 0;
         while (used < 15 && record[used] != 0) {
             used++;
         }
         BoneInterpolationBlock block;
-        block.name = io::ansi_to_utf8(std::string(reinterpret_cast<const char*>(record), used));
+        block.name = io::ansi_to_utf8(std::string(reinterpret_cast<const char *>(record), used));
         block.frame = static_cast<std::uint32_t>(read_le_int32(record + 15));
         std::memcpy(block.bytes.data(), record + kBoneInterpolationOffset, block.bytes.size());
         blocks.push_back(block);
@@ -145,7 +145,7 @@ std::vector<BoneInterpolationBlock> collect_bone_interpolation_blocks(const std:
     return blocks;
 }
 
-InterpolationCurve curve_of_block(const std::array<std::uint8_t, 64>& block, std::size_t channel) {
+InterpolationCurve curve_of_block(const std::array<std::uint8_t, 64> &block, std::size_t channel) {
     InterpolationCurve curve;
     curve.x1 = block[16 * channel];
     curve.y1 = block[16 * channel + 4];
@@ -163,7 +163,7 @@ struct CameraInterpolationBlock {
     std::array<std::uint8_t, 24> bytes{};
 };
 
-std::vector<CameraInterpolationBlock> collect_camera_interpolation_blocks(const std::vector<std::uint8_t>& bytes) {
+std::vector<CameraInterpolationBlock> collect_camera_interpolation_blocks(const std::vector<std::uint8_t> &bytes) {
     std::vector<CameraInterpolationBlock> blocks;
     if (bytes.size() < kVmdHeaderSize + 4) {
         return blocks;
@@ -203,7 +203,7 @@ std::vector<CameraInterpolationBlock> collect_camera_interpolation_blocks(const 
     return blocks;
 }
 
-InterpolationCurve camera_curve_of_block(const std::array<std::uint8_t, 24>& block, std::size_t channel) {
+InterpolationCurve camera_curve_of_block(const std::array<std::uint8_t, 24> &block, std::size_t channel) {
     InterpolationCurve curve;
     curve.x1 = block[4 * channel + 0];
     curve.x2 = block[4 * channel + 1];
@@ -212,7 +212,7 @@ InterpolationCurve camera_curve_of_block(const std::array<std::uint8_t, 24>& blo
     return curve;
 }
 
-InterpolationCurve curve_of(const nanoem_u8_t* values) {
+InterpolationCurve curve_of(const nanoem_u8_t *values) {
     InterpolationCurve curve;
     if (values != nullptr) {
         curve.x1 = values[0];
@@ -224,7 +224,7 @@ InterpolationCurve curve_of(const nanoem_u8_t* values) {
 }
 
 template <typename T, typename SetName>
-std::size_t track_index(std::vector<T>& tracks, std::map<std::string, std::size_t>& index_of, const std::string& name,
+std::size_t track_index(std::vector<T> &tracks, std::map<std::string, std::size_t> &index_of, const std::string &name,
                         SetName set_name) {
     const auto it = index_of.find(name);
     if (it != index_of.end()) {
@@ -239,8 +239,8 @@ std::size_t track_index(std::vector<T>& tracks, std::map<std::string, std::size_
 }
 
 template <typename T, typename BaseObject, typename FrameObject>
-bool order_by_file_index(const std::vector<const T*>& objects, BaseObject base_object, FrameObject frame_object,
-                         const std::vector<std::uint32_t>& file_frames, std::vector<const T*>& out) {
+bool order_by_file_index(const std::vector<const T *> &objects, BaseObject base_object, FrameObject frame_object,
+                         const std::vector<std::uint32_t> &file_frames, std::vector<const T *> &out) {
     const std::size_t count = objects.size();
     out.clear();
     if (count == 0) {
@@ -268,36 +268,41 @@ bool order_by_file_index(const std::vector<const T*>& objects, BaseObject base_o
     return true;
 }
 
-template <typename Key>
-std::vector<std::uint32_t> file_frame_sequence(const std::vector<Key>& keys, bool usable) {
+template <typename Key> std::vector<std::uint32_t> file_frame_sequence(const std::vector<Key> &keys, bool usable) {
     std::vector<std::uint32_t> frames;
-    if (!usable) return frames;
+    if (!usable)
+        return frames;
     frames.reserve(keys.size());
-    for (const Key& key : keys) frames.push_back(key.frame);
+    for (const Key &key : keys)
+        frames.push_back(key.frame);
     return frames;
 }
 
 constexpr std::size_t kRawNameFieldSize = 15;
 constexpr std::size_t kRawModelNameFieldSize = 20;
 
-std::vector<std::uint8_t> file_name_field(const std::vector<std::uint8_t>& raw, const std::string& decoded,
+std::vector<std::uint8_t> file_name_field(const std::vector<std::uint8_t> &raw, const std::string &decoded,
                                           std::size_t size) {
-    if (!raw.empty()) return raw;
+    if (!raw.empty())
+        return raw;
     return io::canonical_fixed_text_field(decoded, size, size);
 }
 
-void keep_raw_name_field(const std::vector<std::uint8_t>& raw, const std::string& decoded, const std::string& name,
-                         std::vector<std::uint8_t>& out) {
+void keep_raw_name_field(const std::vector<std::uint8_t> &raw, const std::string &decoded, const std::string &name,
+                         std::vector<std::uint8_t> &out) {
     const std::vector<std::uint8_t> field = file_name_field(raw, decoded, kRawNameFieldSize);
-    if (field.size() != kRawNameFieldSize) return;
-    if (field == io::canonical_fixed_text_field(name, kRawNameFieldSize, kRawNameFieldSize)) return;
+    if (field.size() != kRawNameFieldSize)
+        return;
+    if (field == io::canonical_fixed_text_field(name, kRawNameFieldSize, kRawNameFieldSize))
+        return;
     out = field;
 }
 
-void carry_raw_bone_record(const io::VmdFile& snapshot, bool snapshot_ok, std::size_t at, const std::string& name,
-                           BoneKeyframe& keyframe, std::size_t& mismatches) {
-    if (!snapshot_ok || at >= snapshot.bone_keys.size()) return;
-    const io::VmdBoneKey& record = snapshot.bone_keys[at];
+void carry_raw_bone_record(const io::VmdFile &snapshot, bool snapshot_ok, std::size_t at, const std::string &name,
+                           BoneKeyframe &keyframe, std::size_t &mismatches) {
+    if (!snapshot_ok || at >= snapshot.bone_keys.size())
+        return;
+    const io::VmdBoneKey &record = snapshot.bone_keys[at];
     if (record.frame != static_cast<std::uint32_t>(keyframe.frame)) {
         mismatches++;
         return;
@@ -306,10 +311,11 @@ void carry_raw_bone_record(const io::VmdFile& snapshot, bool snapshot_ok, std::s
     keyframe.raw_interpolation = record.raw_interpolation;
 }
 
-void carry_raw_morph_record(const io::VmdFile& snapshot, bool snapshot_ok, std::size_t at, const std::string& name,
-                            MorphKeyframe& keyframe, std::size_t& mismatches) {
-    if (!snapshot_ok || at >= snapshot.morph_keys.size()) return;
-    const io::VmdMorphKey& record = snapshot.morph_keys[at];
+void carry_raw_morph_record(const io::VmdFile &snapshot, bool snapshot_ok, std::size_t at, const std::string &name,
+                            MorphKeyframe &keyframe, std::size_t &mismatches) {
+    if (!snapshot_ok || at >= snapshot.morph_keys.size())
+        return;
+    const io::VmdMorphKey &record = snapshot.morph_keys[at];
     if (record.frame != static_cast<std::uint32_t>(keyframe.frame)) {
         mismatches++;
         return;
@@ -317,14 +323,14 @@ void carry_raw_morph_record(const io::VmdFile& snapshot, bool snapshot_ok, std::
     keep_raw_name_field(record.raw_name_field, record.morph_name, name, keyframe.raw_name_field);
 }
 
-void set_bone_track_name(BoneTrack& track, const std::string& name) { track.bone_name = name; }
-void set_morph_track_name(MorphTrack& track, const std::string& name) { track.morph_name = name; }
-void set_ik_track_name(IkTrack& track, const std::string& name) { track.bone_name = name; }
+void set_bone_track_name(BoneTrack &track, const std::string &name) { track.bone_name = name; }
+void set_morph_track_name(MorphTrack &track, const std::string &name) { track.morph_name = name; }
+void set_ik_track_name(IkTrack &track, const std::string &name) { track.bone_name = name; }
 
 }
 
-bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motion& camera_out, std::string& error,
-                      MotionLoadStats* stats, io::VmdFile* file_out) {
+bool load_motion_file(const std::string &path, ModelInstance &model, mmdm::Motion &camera_out, std::string &error,
+                      MotionLoadStats *stats, io::VmdFile *file_out) {
     using clock = std::chrono::steady_clock;
     const auto t_start = clock::now();
 
@@ -385,7 +391,7 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
     }
     const auto t_parse = clock::now();
 
-    mmdm::Motion& result = model.motion;
+    mmdm::Motion &result = model.motion;
     result = mmdm::Motion();
     camera_out = mmdm::Motion();
     result.target_model_name = to_utf8(factory.get(), nanoemMotionGetTargetModelName(nanoem_motion.get()));
@@ -394,7 +400,8 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
             file_name_field(file_snapshot.raw_model_name_field, file_snapshot.model_name, kRawModelNameFieldSize);
         const std::vector<std::uint8_t> rebuilt =
             io::canonical_fixed_text_field(result.target_model_name, kRawModelNameFieldSize, kRawModelNameFieldSize);
-        if (field.size() == kRawModelNameFieldSize && field != rebuilt) result.raw_model_name_field = field;
+        if (field.size() == kRawModelNameFieldSize && field != rebuilt)
+            result.raw_model_name_field = field;
     }
     result.preferred_fps = nanoemMotionGetPreferredFPS(nanoem_motion.get());
     result.max_frame = nanoemMotionGetMaxFrameIndex(nanoem_motion.get());
@@ -422,22 +429,23 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
 
     std::map<std::string, std::size_t> bone_index_of;
     nanoem_rsize_t count = 0;
-    const auto* bone_keyframes = nanoemMotionGetAllBoneKeyframeObjects(nanoem_motion.get(), &count);
+    const auto *bone_keyframes = nanoemMotionGetAllBoneKeyframeObjects(nanoem_motion.get(), &count);
     const std::vector<std::uint32_t> file_frames = file_frame_sequence(file_snapshot.bone_keys, snapshot_ok);
-    const std::vector<const nanoem_motion_bone_keyframe_t*> bone_source_order(bone_keyframes, bone_keyframes + count);
-    std::vector<const nanoem_motion_bone_keyframe_t*> bone_in_file_order;
+    const std::vector<const nanoem_motion_bone_keyframe_t *> bone_source_order(bone_keyframes, bone_keyframes + count);
+    std::vector<const nanoem_motion_bone_keyframe_t *> bone_in_file_order;
     const bool bone_file_order = order_by_file_index(
         bone_source_order,
-        [](const nanoem_motion_bone_keyframe_t* keyframe) {
+        [](const nanoem_motion_bone_keyframe_t *keyframe) {
             return nanoemMotionBoneKeyframeGetKeyframeObject(keyframe);
         },
-        [](const nanoem_motion_bone_keyframe_t* keyframe) {
+        [](const nanoem_motion_bone_keyframe_t *keyframe) {
             return nanoemMotionKeyframeObjectGetFrameIndex(nanoemMotionBoneKeyframeGetKeyframeObject(keyframe));
         },
         file_frames, bone_in_file_order);
-    if (!bone_file_order) order_fallbacks++;
+    if (!bone_file_order)
+        order_fallbacks++;
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_motion_bone_keyframe_t* source =
+        const nanoem_motion_bone_keyframe_t *source =
             bone_file_order ? bone_in_file_order[static_cast<std::size_t>(i)] : bone_keyframes[i];
         const std::string name = to_utf8(factory.get(), nanoemMotionBoneKeyframeGetName(source));
         if (name.empty()) {
@@ -447,55 +455,61 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
         const std::size_t bone_at = track_index(result.bone_tracks, bone_index_of, name, set_bone_track_name);
         BoneKeyframe keyframe;
         keyframe.file_record = bone_file_order ? static_cast<int>(i) : -1;
-        keyframe.frame = static_cast<FrameIndex>(nanoemMotionKeyframeObjectGetFrameIndex(
-            nanoemMotionBoneKeyframeGetKeyframeObject(source)));
+        keyframe.frame = static_cast<FrameIndex>(
+            nanoemMotionKeyframeObjectGetFrameIndex(nanoemMotionBoneKeyframeGetKeyframeObject(source)));
         if (keyframe.file_record >= 0) {
             carry_raw_bone_record(file_snapshot, snapshot_ok, static_cast<std::size_t>(i), name, keyframe,
                                   raw_record_mismatches);
         }
-        const nanoem_f32_t* translation = nanoemMotionBoneKeyframeGetTranslation(source);
+        const nanoem_f32_t *translation = nanoemMotionBoneKeyframeGetTranslation(source);
         if (translation != nullptr) {
             keyframe.translation = Vec3{translation[0], translation[1], translation[2]};
         }
-        const nanoem_f32_t* orientation = nanoemMotionBoneKeyframeGetOrientation(source);
+        const nanoem_f32_t *orientation = nanoemMotionBoneKeyframeGetOrientation(source);
         if (orientation != nullptr) {
             keyframe.rotation = Vec4{orientation[0], orientation[1], orientation[2], orientation[3]};
         }
         const auto block_it = block_of.find(std::make_pair(name, static_cast<std::uint32_t>(keyframe.frame)));
         if (block_it != block_of.end()) {
-            const std::array<std::uint8_t, 64>& block = interpolation_blocks[block_it->second].bytes;
+            const std::array<std::uint8_t, 64> &block = interpolation_blocks[block_it->second].bytes;
             keyframe.ix = curve_of_block(block, 0);
             keyframe.iy = curve_of_block(block, 1);
             keyframe.iz = curve_of_block(block, 2);
             keyframe.irotation = curve_of_block(block, 3);
         } else {
             interpolation_block_misses++;
-            keyframe.ix = curve_of(nanoemMotionBoneKeyframeGetInterpolation(source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_TRANSLATION_X));
-            keyframe.iy = curve_of(nanoemMotionBoneKeyframeGetInterpolation(source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_TRANSLATION_Y));
-            keyframe.iz = curve_of(nanoemMotionBoneKeyframeGetInterpolation(source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_TRANSLATION_Z));
-            keyframe.irotation = curve_of(nanoemMotionBoneKeyframeGetInterpolation(source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_ORIENTATION));
+            keyframe.ix = curve_of(nanoemMotionBoneKeyframeGetInterpolation(
+                source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_TRANSLATION_X));
+            keyframe.iy = curve_of(nanoemMotionBoneKeyframeGetInterpolation(
+                source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_TRANSLATION_Y));
+            keyframe.iz = curve_of(nanoemMotionBoneKeyframeGetInterpolation(
+                source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_TRANSLATION_Z));
+            keyframe.irotation = curve_of(nanoemMotionBoneKeyframeGetInterpolation(
+                source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_ORIENTATION));
         }
         keyframe.physics_simulation_enabled = nanoemMotionBoneKeyframeIsPhysicsSimulationEnabled(source) != 0;
         result.bone_tracks[bone_at].keyframes.push_back(keyframe);
     }
 
     std::map<std::string, std::size_t> morph_index_of;
-    const auto* morph_keyframes = nanoemMotionGetAllMorphKeyframeObjects(nanoem_motion.get(), &count);
+    const auto *morph_keyframes = nanoemMotionGetAllMorphKeyframeObjects(nanoem_motion.get(), &count);
     const std::vector<std::uint32_t> morph_file_frames = file_frame_sequence(file_snapshot.morph_keys, snapshot_ok);
-    const std::vector<const nanoem_motion_morph_keyframe_t*> morph_source_order(morph_keyframes, morph_keyframes + count);
-    std::vector<const nanoem_motion_morph_keyframe_t*> morph_in_file_order;
+    const std::vector<const nanoem_motion_morph_keyframe_t *> morph_source_order(morph_keyframes,
+                                                                                 morph_keyframes + count);
+    std::vector<const nanoem_motion_morph_keyframe_t *> morph_in_file_order;
     const bool morph_file_order = order_by_file_index(
         morph_source_order,
-        [](const nanoem_motion_morph_keyframe_t* keyframe) {
+        [](const nanoem_motion_morph_keyframe_t *keyframe) {
             return nanoemMotionMorphKeyframeGetKeyframeObject(keyframe);
         },
-        [](const nanoem_motion_morph_keyframe_t* keyframe) {
+        [](const nanoem_motion_morph_keyframe_t *keyframe) {
             return nanoemMotionKeyframeObjectGetFrameIndex(nanoemMotionMorphKeyframeGetKeyframeObject(keyframe));
         },
         morph_file_frames, morph_in_file_order);
-    if (!morph_file_order) order_fallbacks++;
+    if (!morph_file_order)
+        order_fallbacks++;
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_motion_morph_keyframe_t* source =
+        const nanoem_motion_morph_keyframe_t *source =
             morph_file_order ? morph_in_file_order[static_cast<std::size_t>(i)] : morph_keyframes[i];
         const std::string name = to_utf8(factory.get(), nanoemMotionMorphKeyframeGetName(source));
         if (name.empty()) {
@@ -505,8 +519,8 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
         const std::size_t morph_at = track_index(result.morph_tracks, morph_index_of, name, set_morph_track_name);
         MorphKeyframe keyframe;
         keyframe.file_record = morph_file_order ? static_cast<int>(i) : -1;
-        keyframe.frame = static_cast<FrameIndex>(nanoemMotionKeyframeObjectGetFrameIndex(
-            nanoemMotionMorphKeyframeGetKeyframeObject(source)));
+        keyframe.frame = static_cast<FrameIndex>(
+            nanoemMotionKeyframeObjectGetFrameIndex(nanoemMotionMorphKeyframeGetKeyframeObject(source)));
         keyframe.weight = nanoemMotionMorphKeyframeGetWeight(source);
         if (keyframe.file_record >= 0) {
             carry_raw_morph_record(file_snapshot, snapshot_ok, static_cast<std::size_t>(i), name, keyframe,
@@ -515,32 +529,33 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
         result.morph_tracks[morph_at].keyframes.push_back(keyframe);
     }
 
-    const auto* camera_keyframes = nanoemMotionGetAllCameraKeyframeObjects(nanoem_motion.get(), &count);
+    const auto *camera_keyframes = nanoemMotionGetAllCameraKeyframeObjects(nanoem_motion.get(), &count);
     const std::vector<std::uint32_t> camera_file_frames = file_frame_sequence(file_snapshot.camera_keys, snapshot_ok);
-    const std::vector<const nanoem_motion_camera_keyframe_t*> camera_source_order(camera_keyframes,
-                                                                                camera_keyframes + count);
-    std::vector<const nanoem_motion_camera_keyframe_t*> camera_in_file_order;
+    const std::vector<const nanoem_motion_camera_keyframe_t *> camera_source_order(camera_keyframes,
+                                                                                   camera_keyframes + count);
+    std::vector<const nanoem_motion_camera_keyframe_t *> camera_in_file_order;
     const bool camera_file_order = order_by_file_index(
         camera_source_order,
-        [](const nanoem_motion_camera_keyframe_t* keyframe) {
+        [](const nanoem_motion_camera_keyframe_t *keyframe) {
             return nanoemMotionCameraKeyframeGetKeyframeObject(keyframe);
         },
-        [](const nanoem_motion_camera_keyframe_t* keyframe) {
+        [](const nanoem_motion_camera_keyframe_t *keyframe) {
             return nanoemMotionKeyframeObjectGetFrameIndex(nanoemMotionCameraKeyframeGetKeyframeObject(keyframe));
         },
         camera_file_frames, camera_in_file_order);
-    if (!camera_file_order) order_fallbacks++;
+    if (!camera_file_order)
+        order_fallbacks++;
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_motion_camera_keyframe_t* source =
+        const nanoem_motion_camera_keyframe_t *source =
             camera_file_order ? camera_in_file_order[static_cast<std::size_t>(i)] : camera_keyframes[i];
         CameraKeyframe keyframe;
-        keyframe.frame = static_cast<FrameIndex>(nanoemMotionKeyframeObjectGetFrameIndex(
-            nanoemMotionCameraKeyframeGetKeyframeObject(source)));
-        const nanoem_f32_t* look_at = nanoemMotionCameraKeyframeGetLookAt(source);
+        keyframe.frame = static_cast<FrameIndex>(
+            nanoemMotionKeyframeObjectGetFrameIndex(nanoemMotionCameraKeyframeGetKeyframeObject(source)));
+        const nanoem_f32_t *look_at = nanoemMotionCameraKeyframeGetLookAt(source);
         if (look_at != nullptr) {
             keyframe.look_at = Vec3{look_at[0], look_at[1], look_at[2]};
         }
-        const nanoem_f32_t* angle = nanoemMotionCameraKeyframeGetAngle(source);
+        const nanoem_f32_t *angle = nanoemMotionCameraKeyframeGetAngle(source);
         if (angle != nullptr) {
             keyframe.angle = Vec3{angle[0], angle[1], angle[2]};
         }
@@ -549,7 +564,7 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
         keyframe.perspective = nanoemMotionCameraKeyframeIsPerspectiveView(source) != 0;
         const auto camera_block_it = camera_block_of.find(static_cast<std::uint32_t>(keyframe.frame));
         if (camera_block_it != camera_block_of.end()) {
-            const std::array<std::uint8_t, 24>& block = camera_blocks[camera_block_it->second].bytes;
+            const std::array<std::uint8_t, 24> &block = camera_blocks[camera_block_it->second].bytes;
             keyframe.ix = camera_curve_of_block(block, 0);
             keyframe.iy = camera_curve_of_block(block, 1);
             keyframe.iz = camera_curve_of_block(block, 2);
@@ -558,12 +573,18 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
             keyframe.ifov = camera_curve_of_block(block, 5);
         } else {
             camera_interpolation_block_misses++;
-            keyframe.ix = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_LOOKAT_X));
-            keyframe.iy = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_LOOKAT_Y));
-            keyframe.iz = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_LOOKAT_Z));
-            keyframe.irotation = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_ANGLE));
-            keyframe.idistance = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_DISTANCE));
-            keyframe.ifov = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_FOV));
+            keyframe.ix = curve_of(nanoemMotionCameraKeyframeGetInterpolation(
+                source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_LOOKAT_X));
+            keyframe.iy = curve_of(nanoemMotionCameraKeyframeGetInterpolation(
+                source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_LOOKAT_Y));
+            keyframe.iz = curve_of(nanoemMotionCameraKeyframeGetInterpolation(
+                source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_LOOKAT_Z));
+            keyframe.irotation = curve_of(nanoemMotionCameraKeyframeGetInterpolation(
+                source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_ANGLE));
+            keyframe.idistance = curve_of(nanoemMotionCameraKeyframeGetInterpolation(
+                source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_DISTANCE));
+            keyframe.ifov = curve_of(nanoemMotionCameraKeyframeGetInterpolation(
+                source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_FOV));
         }
         camera_out.camera_keyframes.push_back(keyframe);
     }
@@ -577,29 +598,31 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
     }
 
     std::map<std::string, std::size_t> ik_index_of;
-    const auto* model_keyframes = nanoemMotionGetAllModelKeyframeObjects(nanoem_motion.get(), &count);
+    const auto *model_keyframes = nanoemMotionGetAllModelKeyframeObjects(nanoem_motion.get(), &count);
     const std::vector<std::uint32_t> ik_file_frames = file_frame_sequence(file_snapshot.ik_keys, snapshot_ok);
-    const std::vector<const nanoem_motion_model_keyframe_t*> ik_source_order(model_keyframes, model_keyframes + count);
-    std::vector<const nanoem_motion_model_keyframe_t*> ik_in_file_order;
+    const std::vector<const nanoem_motion_model_keyframe_t *> ik_source_order(model_keyframes, model_keyframes + count);
+    std::vector<const nanoem_motion_model_keyframe_t *> ik_in_file_order;
     const bool ik_file_order = order_by_file_index(
         ik_source_order,
-        [](const nanoem_motion_model_keyframe_t* keyframe) {
+        [](const nanoem_motion_model_keyframe_t *keyframe) {
             return nanoemMotionModelKeyframeGetKeyframeObject(keyframe);
         },
-        [](const nanoem_motion_model_keyframe_t* keyframe) {
+        [](const nanoem_motion_model_keyframe_t *keyframe) {
             return nanoemMotionKeyframeObjectGetFrameIndex(nanoemMotionModelKeyframeGetKeyframeObject(keyframe));
         },
         ik_file_frames, ik_in_file_order);
-    if (!ik_file_order) order_fallbacks++;
+    if (!ik_file_order)
+        order_fallbacks++;
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_motion_model_keyframe_t* source =
+        const nanoem_motion_model_keyframe_t *source =
             ik_file_order ? ik_in_file_order[static_cast<std::size_t>(i)] : model_keyframes[i];
         const FrameIndex frame = static_cast<FrameIndex>(
             nanoemMotionKeyframeObjectGetFrameIndex(nanoemMotionModelKeyframeGetKeyframeObject(source)));
         nanoem_rsize_t num_states = 0;
-        const auto* states = nanoemMotionModelKeyframeGetAllConstraintStateObjects(source, &num_states);
+        const auto *states = nanoemMotionModelKeyframeGetAllConstraintStateObjects(source, &num_states);
         for (nanoem_rsize_t k = 0; k < num_states; k++) {
-            const std::string name = to_utf8(factory.get(), nanoemMotionModelKeyframeConstraintStateGetBoneName(states[k]));
+            const std::string name =
+                to_utf8(factory.get(), nanoemMotionModelKeyframeConstraintStateGetBoneName(states[k]));
             if (name.empty()) {
                 continue;
             }
@@ -635,8 +658,8 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
         error = "the motion has no bone, morph or camera tracks at all";
         return false;
     }
-    for (const auto& track : result.bone_tracks) {
-        for (const auto& keyframe : track.keyframes) {
+    for (const auto &track : result.bone_tracks) {
+        for (const auto &keyframe : track.keyframes) {
             if (keyframe.frame < 0) {
                 error = "bone track '" + track.bone_name + "' has a negative frame index";
                 return false;
@@ -673,7 +696,7 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
                        "where the Z translation and rotation x1 are not stored, so their curves are not the real ones");
     }
     std::size_t unmatched_bones = 0;
-    for (const auto& track : result.bone_tracks) {
+    for (const auto &track : result.bone_tracks) {
         if (model.skeleton.find(track.bone_name) < 0) {
             unmatched_bones++;
         }
@@ -685,9 +708,9 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
                        "(evaluation is name indexed) but they cannot affect this instance");
     }
     std::size_t unmatched_morphs = 0;
-    for (const auto& track : result.morph_tracks) {
+    for (const auto &track : result.morph_tracks) {
         bool found = false;
-        for (const auto& morph : model.morphs) {
+        for (const auto &morph : model.morphs) {
             if (morph.name == track.morph_name) {
                 found = true;
                 break;
@@ -699,12 +722,13 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
     }
     if (unmatched_morphs > 0) {
         model.warn("vmd.morph_tracks_not_in_model",
-                   std::to_string(unmatched_morphs) + " morph tracks name a morph that this model instance does not have");
+                   std::to_string(unmatched_morphs) +
+                       " morph tracks name a morph that this model instance does not have");
     }
     if (!result.target_model_name.empty() && !model.name.empty() && result.target_model_name != model.name) {
-        model.warn("vmd.target_model_name_mismatch",
-                   "the motion was recorded for model '" + result.target_model_name + "' but this instance is '" +
-                       model.name + "'; tracks are matched by bone and morph name only");
+        model.warn("vmd.target_model_name_mismatch", "the motion was recorded for model '" + result.target_model_name +
+                                                         "' but this instance is '" + model.name +
+                                                         "'; tracks are matched by bone and morph name only");
     }
     if (!model.skeleton.bones.empty() && result.bone_tracks.empty() && !camera_out.camera_keyframes.empty()) {
         model.warn("vmd.camera_only", "this motion only carries camera keyframes; the model instance is unaffected");

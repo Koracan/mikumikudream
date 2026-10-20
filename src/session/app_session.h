@@ -20,42 +20,42 @@ namespace gui {
 class SessionBorrow;
 struct SessionLibraryDoor;
 
-extern const char* const kAppSessionProfileDefault;
+extern const char *const kAppSessionProfileDefault;
 
 enum class AppActionLanding { Operator, Script, Window };
 
 enum class AppArgFrom { Literal, Path, Frame };
 
 struct AppActionArg {
-    const char* name;
+    const char *name;
     AppArgFrom from = AppArgFrom::Literal;
-    const char* value = "";
+    const char *value = "";
 };
 
 struct AppAction {
-    const char* name;
-    const char* menu;
-    const char* label;
+    const char *name;
+    const char *menu;
+    const char *label;
     AppActionLanding landing;
-    const char* command;
+    const char *command;
     int ticket;
     bool separator_before;
-    const char* what;
+    const char *what;
     std::vector<AppActionArg> args;
 };
 
-const std::vector<AppAction>& app_actions();
-const AppAction* find_app_action(const std::string& name);
-std::string not_implemented_text(const AppAction& action);
+const std::vector<AppAction> &app_actions();
+const AppAction *find_app_action(const std::string &name);
+std::string not_implemented_text(const AppAction &action);
 
-std::string one_line_verdict(const std::vector<std::string>& lines);
+std::string one_line_verdict(const std::vector<std::string> &lines);
 
 struct PanelToggle {
-    const char* name;
-    const char* menu;
+    const char *name;
+    const char *menu;
 };
-const std::vector<PanelToggle>& panel_toggles();
-const PanelToggle* find_panel_toggle(const std::string& name);
+const std::vector<PanelToggle> &panel_toggles();
+const PanelToggle *find_panel_toggle(const std::string &name);
 
 struct AppViewFlags {
     bool viewport = true;
@@ -66,9 +66,9 @@ struct AppViewFlags {
 
 //   算子的闭集与分派读的是这一份表，于是"这一段文本翻哪一格"只有一处。
 enum class AppPanel { Viewport, Timeline, Panels, Console };
-const char* app_panel_name(AppPanel panel);
-bool app_panel_from_name(const std::string& name, AppPanel* out);
-std::string app_panel_names_text(const std::string& separator);
+const char *app_panel_name(AppPanel panel);
+bool app_panel_from_name(const std::string &name, AppPanel *out);
+std::string app_panel_names_text(const std::string &separator);
 
 struct AppState {
     bool has_session = false;
@@ -343,16 +343,16 @@ struct AppCarriedEvidence {
 };
 
 class FileDialogAnswers {
-public:
+  public:
     FileDialogAnswers();
     bool armed() const { return armed_; }
     std::size_t remaining() const { return queue_.size() - taken_; }
     std::size_t total() const { return queue_.size(); }
-    const std::string& raw() const { return raw_; }
-    bool next_answer(const std::string& label, const std::string& what, std::string* answer,
-                     std::string* note, std::string* error);
+    const std::string &raw() const { return raw_; }
+    bool next_answer(const std::string &label, const std::string &what, std::string *answer, std::string *note,
+                     std::string *error);
 
-private:
+  private:
     bool armed_ = false;
     std::string raw_;
     std::vector<std::string> queue_;
@@ -366,61 +366,61 @@ struct HostFacts {
 };
 
 class AppSession : public mmdm::SessionMarker {
-public:
+  public:
     explicit AppSession(HostFacts host = HostFacts());
     ~AppSession();
 
     FileDialogResult ask_the_user_for_a_path(FileDialogKind kind);
-    AppOutcome open_request(const TimelineRequest& request, const std::string& action = std::string());
+    AppOutcome open_request(const TimelineRequest &request, const std::string &action = std::string());
     using ExportProgressCallback = std::function<void(const AppExportProgress &)>;
     void set_export_progress_callback(ExportProgressCallback callback);
     void set_event_loop_pump(std::function<void()> pump);
     bool export_in_progress() const { return export_in_progress_; }
     void request_export_cancel();
     void carry_session_log(AppOutcome &outcome);
-    AppOutcome mouse_op(const GizmoOp& op, const std::string& action = std::string());
+    AppOutcome mouse_op(const GizmoOp &op, const std::string &action = std::string());
     //   鼠标那条输入路：按下 / 拖动 / 滚轮是输入，不是能力，所以它留在公共面上；改相机与改面板
     //   那两条是会话操作（声明表里 move_camera / toggle_panel 两行的实现），已经搬到私有那一侧。
-    AppOutcome navigate_view(const ViewNavigationEvent& event, const std::string& action = std::string());
-    AppOutcome note_refusal(const std::string& command, const std::string& action, const std::string& message);
-    AppOutcome note_bone_pixel(int bone, const std::string& action = std::string());
-    AppOutcome note_help_usage(const std::string& action = std::string());
-    AppOutcome note_help_about(const std::string& action = std::string());
-    AppOutcome note_quit(bool closes, const std::string& note, const std::string& action = std::string());
+    AppOutcome navigate_view(const ViewNavigationEvent &event, const std::string &action = std::string());
+    AppOutcome note_refusal(const std::string &command, const std::string &action, const std::string &message);
+    AppOutcome note_bone_pixel(int bone, const std::string &action = std::string());
+    AppOutcome note_help_usage(const std::string &action = std::string());
+    AppOutcome note_help_about(const std::string &action = std::string());
+    AppOutcome note_quit(bool closes, const std::string &note, const std::string &action = std::string());
 
     AppState state() const;
     AppPhysics physics();
     AppEvidence evidence();
-    AppOutcome evidence_command(AppEvidence* reading, const std::string& action = std::string());
+    AppOutcome evidence_command(AppEvidence *reading, const std::string &action = std::string());
     AppAppearance appearance();
-    AppOutcome appearance_command(AppAppearance* reading, const std::string& action = std::string());
-    AppOutcome digest_command(const std::string& scope, const std::string& frame,
-                              const std::string& start_frame, const std::string& preview,
-                              AppDigest* reading, const std::string& action = std::string());
-    void name_the_appearance(AppOutcome* outcome);
+    AppOutcome appearance_command(AppAppearance *reading, const std::string &action = std::string());
+    AppOutcome digest_command(const std::string &scope, const std::string &frame, const std::string &start_frame,
+                              const std::string &preview, AppDigest *reading,
+                              const std::string &action = std::string());
+    void name_the_appearance(AppOutcome *outcome);
     AppViewCamera view_camera() const;
-    void set_profile(const std::string& name);
-    const std::string& profile_choice() const { return profile_choice_; }
-    const std::string& preview_cell() const { return preview_; }
-    const std::string& render_device_cell() const { return render_device_; }
-    void the_host_starts_the_session_in(const std::string& preview);
-    void the_host_draws_with(const std::string& render_device);
-    void use_the_host(mmdm::HostMarker* host, std::string surface);
-    void borrow_interaction_context(const std::string& operator_name, mmdm::InteractionContext* context);
+    void set_profile(const std::string &name);
+    const std::string &profile_choice() const { return profile_choice_; }
+    const std::string &preview_cell() const { return preview_; }
+    const std::string &render_device_cell() const { return render_device_; }
+    void the_host_starts_the_session_in(const std::string &preview);
+    void the_host_draws_with(const std::string &render_device);
+    void use_the_host(mmdm::HostMarker *host, std::string surface);
+    void borrow_interaction_context(const std::string &operator_name, mmdm::InteractionContext *context);
     bool resident_world_beat();
     bool resident_loop_wanted() const;
     std::string state_text() const;
-    const std::vector<std::string>& session_account() const { return account_; }
-    const std::vector<std::string>& front_end_record() const { return record_; }
+    const std::vector<std::string> &session_account() const { return account_; }
+    const std::vector<std::string> &front_end_record() const { return record_; }
     AppViewFlags views() const { return views_; }
     //   三个显示开关的读法（不进状态那几格）。
-    const cpu_render::DisplayOptions& display_options() const { return display_; }
+    const cpu_render::DisplayOptions &display_options() const { return display_; }
     bool has_session() const { return session_ != nullptr; }
-    TimelineSession* timeline_session() { return session_.get(); }
-    const AppWriteBack& last_write_back() const { return write_back_; }
-    const AppCarriedEvidence& carried_evidence() const { return carried_; }
-    GizmoSession& gizmo() { return gizmo_; }
-    const GizmoSession& gizmo() const { return gizmo_; }
+    TimelineSession *timeline_session() { return session_.get(); }
+    const AppWriteBack &last_write_back() const { return write_back_; }
+    const AppCarriedEvidence &carried_evidence() const { return carried_; }
+    GizmoSession &gizmo() { return gizmo_; }
+    const GizmoSession &gizmo() const { return gizmo_; }
     AppPose selected_pose();
     void set_viewport_size(int width, int height);
     int viewport_width() const { return viewport_width_; }
@@ -438,83 +438,77 @@ public:
     };
     AppViewport assemble_viewport();
 
-    AppOutcome note_viewport_assembly(const std::string& action = std::string());
+    AppOutcome note_viewport_assembly(const std::string &action = std::string());
 
     AppOutcome note_playback(int ticks, int from_frame, int to_frame, int session_frame,
-                             const std::string& action = std::string());
+                             const std::string &action = std::string());
 
-    AppOutcome note_console(const std::string& code, const std::string& verdict, bool ok,
-                            const std::string& action = std::string());
+    AppOutcome note_console(const std::string &code, const std::string &verdict, bool ok,
+                            const std::string &action = std::string());
 
-    AppOutcome note_viewport_ledger(std::size_t uploads, const std::string& first_identity,
-                                    const std::string& last_identity, int last_scene_frame,
-                                    std::size_t last_vertex_bytes, const std::string& platform,
-                                    const std::string& action = std::string());
+    AppOutcome note_viewport_ledger(std::size_t uploads, const std::string &first_identity,
+                                    const std::string &last_identity, int last_scene_frame,
+                                    std::size_t last_vertex_bytes, const std::string &platform,
+                                    const std::string &action = std::string());
 
-    const std::string& last_error() const { return last_error_; }
-    FileDialogAnswers& dialogs() { return dialogs_; }
-    const std::string& project_path() const { return project_path_; }
+    const std::string &last_error() const { return last_error_; }
+    FileDialogAnswers &dialogs() { return dialogs_; }
+    const std::string &project_path() const { return project_path_; }
 
     std::string refresh_after_edit();
 
-private:
+  private:
     friend struct SessionLibraryDoor;
-    AppOutcome new_project(const std::string& action = std::string());
-    AppOutcome open_model(const std::string& path, const std::string& action = std::string());
-    AppOutcome open_motion(const std::string& path, const std::string& action = std::string());
-    AppOutcome open_project(const std::string& path, const std::string& action = std::string());
-    AppOutcome save_project(const std::string& path, const std::string& action = std::string());
-    AppOutcome export_baked_vmd(const std::string& path, const std::string& action = std::string());
-    AppOutcome dump_bones(const std::string& path, const std::string& action = std::string(),
-                          const std::string& model_pin = std::string());
-    AppOutcome set_frame(int frame, const std::string& action = std::string());
-    AppOutcome select_bone(int index, const std::string& action = std::string());
-    AppOutcome pick(float px, float py, const std::string& action = std::string());
-    AppOutcome select_model(const std::string& action = std::string());
-    AppOutcome edit_pose(const std::string& component, double value, const std::string& action = std::string());
-    AppOutcome keypose(const std::string& bone_name, int frame, const std::string& action = std::string());
-    AppOutcome undo(const std::string& action = std::string());
-    AppOutcome redo(const std::string& action = std::string());
-    AppOutcome set_preview(const std::string& name, const std::string& action = std::string());
-    AppOutcome set_render_device(const std::string& name, const std::string& action = std::string());
-    AppOutcome reset_physics(const std::string& action = std::string());
-    AppOutcome toggle_physics(const std::string& action = std::string());
+    AppOutcome new_project(const std::string &action = std::string());
+    AppOutcome open_model(const std::string &path, const std::string &action = std::string());
+    AppOutcome open_motion(const std::string &path, const std::string &action = std::string());
+    AppOutcome open_project(const std::string &path, const std::string &action = std::string());
+    AppOutcome save_project(const std::string &path, const std::string &action = std::string());
+    AppOutcome export_baked_vmd(const std::string &path, const std::string &action = std::string());
+    AppOutcome dump_bones(const std::string &path, const std::string &action = std::string(),
+                          const std::string &model_pin = std::string());
+    AppOutcome set_frame(int frame, const std::string &action = std::string());
+    AppOutcome select_bone(int index, const std::string &action = std::string());
+    AppOutcome pick(float px, float py, const std::string &action = std::string());
+    AppOutcome select_model(const std::string &action = std::string());
+    AppOutcome edit_pose(const std::string &component, double value, const std::string &action = std::string());
+    AppOutcome keypose(const std::string &bone_name, int frame, const std::string &action = std::string());
+    AppOutcome undo(const std::string &action = std::string());
+    AppOutcome redo(const std::string &action = std::string());
+    AppOutcome set_preview(const std::string &name, const std::string &action = std::string());
+    AppOutcome set_render_device(const std::string &name, const std::string &action = std::string());
+    AppOutcome reset_physics(const std::string &action = std::string());
+    AppOutcome toggle_physics(const std::string &action = std::string());
     //   move_camera 是四条手势的一处分派，四个 *_view 是它自己的分支（只看的方式，不看编辑数据）。
     AppOutcome move_camera(EditorCameraGesture gesture, float dx, float dy, int steps,
-                           const std::string& action = std::string());
-    AppOutcome orbit_view(float dx, float dy, const std::string& action = std::string());
-    AppOutcome pan_view(float dx, float dy, const std::string& action = std::string());
-    AppOutcome zoom_view(int steps, const std::string& action = std::string());
-    AppOutcome align_view(const std::string& action = std::string());
-    AppOutcome toggle_panel(AppPanel panel, const std::string& action = std::string());
-    AppOutcome render_display(const cpu_render::DisplayOptions& wanted,
-                              const std::string& action = std::string());
+                           const std::string &action = std::string());
+    AppOutcome orbit_view(float dx, float dy, const std::string &action = std::string());
+    AppOutcome pan_view(float dx, float dy, const std::string &action = std::string());
+    AppOutcome zoom_view(int steps, const std::string &action = std::string());
+    AppOutcome align_view(const std::string &action = std::string());
+    AppOutcome toggle_panel(AppPanel panel, const std::string &action = std::string());
+    AppOutcome render_display(const cpu_render::DisplayOptions &wanted, const std::string &action = std::string());
 
-    AppOutcome begin(const char* command, const std::string& action) const;
+    AppOutcome begin(const char *command, const std::string &action) const;
     AppOutcome finish(AppOutcome outcome);
-    FileDialogResult ask_for_a_path(const FileDialogRequest& request);
-    AppOutcome undo_or_redo(bool undo_direction, const std::string& action);
-    bool load(const std::string& model_path, const std::string& motion_path, std::string* error);
-    bool load_request(const TimelineRequest& request, const std::string& model_path, std::string* error);
-    bool reload_with_profile(const std::string& profile, std::string* error);
-    bool load_project(const std::string& path, std::string* error,
-                      const std::string& profile_override = std::string());
-    AppOutcome do_open_model(const std::string& resolved, const std::string& action,
-                             const FileDialogResult& origin);
-    AppOutcome do_open_motion(const std::string& resolved, const std::string& action,
-                              const FileDialogResult& origin);
-    AppOutcome dialog_outcome(const char* command, const std::string& action,
-                              const struct FileDialogResult& answer);
+    FileDialogResult ask_for_a_path(const FileDialogRequest &request);
+    AppOutcome undo_or_redo(bool undo_direction, const std::string &action);
+    bool load(const std::string &model_path, const std::string &motion_path, std::string *error);
+    bool load_request(const TimelineRequest &request, const std::string &model_path, std::string *error);
+    bool reload_with_profile(const std::string &profile, std::string *error);
+    bool load_project(const std::string &path, std::string *error, const std::string &profile_override = std::string());
+    AppOutcome do_open_model(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
+    AppOutcome do_open_motion(const std::string &resolved, const std::string &action, const FileDialogResult &origin);
+    AppOutcome dialog_outcome(const char *command, const std::string &action, const struct FileDialogResult &answer);
     std::string suggested_project_name() const;
-    AppOutcome do_export_baked_vmd(const std::string& resolved, const std::string& action,
-                                   const FileDialogResult& origin);
+    AppOutcome do_export_baked_vmd(const std::string &resolved, const std::string &action,
+                                   const FileDialogResult &origin);
     std::string suggested_export_name() const;
     std::string reevaluate_at_the_live_frame();
-    void reevaluate_after_edit(AppOutcome* outcome);
-    void fill_appearance_from(AppOutcome* outcome, const AppViewport& assembly);
-    void fill_edit(AppOutcome* outcome, const GizmoOpResult& result);
-    AppOutcome select_index(int index, const char* command, const std::string& action,
-                            const std::string& extra);
+    void reevaluate_after_edit(AppOutcome *outcome);
+    void fill_appearance_from(AppOutcome *outcome, const AppViewport &assembly);
+    void fill_edit(AppOutcome *outcome, const GizmoOpResult &result);
+    AppOutcome select_index(int index, const char *command, const std::string &action, const std::string &extra);
     AppPose read_pose();
     std::string about_text();
     std::string physics_state_text();
@@ -522,18 +516,18 @@ private:
         return viewport_size_known() ? static_cast<float>(viewport_width_) / static_cast<float>(viewport_height_)
                                      : 0.0f;
     }
-    bool view_gesture_ready(AppOutcome* outcome, const std::string& what);
+    bool view_gesture_ready(AppOutcome *outcome, const std::string &what);
     EditorCamera editor_camera_seeded();
-    AppOutcome apply_view_gesture(AppOutcome* outcome, const EditorCameraStep& step,
-                                  const std::string& phase, const std::string& button);
+    AppOutcome apply_view_gesture(AppOutcome *outcome, const EditorCameraStep &step, const std::string &phase,
+                                  const std::string &button);
     int selected_bone_index() const;
     std::string selected_bone_name() const;
 
-    const std::string& the_sessions_default_preview() const { return default_preview_; }
+    const std::string &the_sessions_default_preview() const { return default_preview_; }
 
     HostFacts host_;
     std::string default_preview_;
-    mmdm::HostMarker* host_marker_ = nullptr;
+    mmdm::HostMarker *host_marker_ = nullptr;
     std::string surface_;
     std::unique_ptr<SessionBorrow> borrow_;
     std::unique_ptr<TimelineSession> session_;

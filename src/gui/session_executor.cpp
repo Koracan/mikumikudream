@@ -28,8 +28,7 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-std::string without_the_fail_mark(const std::string& text)
-{
+std::string without_the_fail_mark(const std::string &text) {
     const std::string mark = "[FAIL] ";
     return text.compare(0, mark.size(), mark) == 0 ? text.substr(mark.size()) : text;
 }
@@ -38,15 +37,11 @@ std::string without_the_fail_mark(const std::string& text)
 
 const char *const kSaveProjectScriptName = "save_project";
 
-bool has_a_real_window()
-{
-    return QGuiApplication::platformName() != QString::fromUtf8("offscreen");
-}
+bool has_a_real_window() { return QGuiApplication::platformName() != QString::fromUtf8("offscreen"); }
 
 namespace {
 
-std::string about_environment_lines()
-{
+std::string about_environment_lines() {
     return std::string("  Qt: build ") + QT_VERSION_STR + " / runtime " + qVersion() +
            " (dynamically linked: an end user can replace the Qt libraries)\n  platform: " +
            QGuiApplication::platformName().toStdString() + "\n";
@@ -54,8 +49,7 @@ std::string about_environment_lines()
 
 }
 
-HostFacts session_host_facts()
-{
+HostFacts session_host_facts() {
     HostFacts facts;
     facts.usage_text = []() { return usage_text(); };
     facts.about_environment_lines = []() { return about_environment_lines(); };
@@ -63,19 +57,17 @@ HostFacts session_host_facts()
     return facts;
 }
 
-std::string not_implemented_text(const AppAction &action)
-{
+std::string not_implemented_text(const AppAction &action) {
     std::string number = std::to_string(action.ticket);
-    if (number.size() < 2) number = "0" + number;
+    if (number.size() < 2)
+        number = "0" + number;
     const QString label = i18n::action_label(action.name);
     const QString what = i18n::action_tip(action.name);
     return label.toStdString() + ": this is not implemented yet (ticket " + number + ") - " + what.toStdString();
 }
 
-bool names_the_appearance(const std::string& name)
-{
-    return name == "appearance" || name == kTheWindowReadingOperatorName ||
-           name == kTheScreenshotOperatorName;
+bool names_the_appearance(const std::string &name) {
+    return name == "appearance" || name == kTheWindowReadingOperatorName || name == kTheScreenshotOperatorName;
 }
 
 namespace {
@@ -89,11 +81,13 @@ struct AskedPath {
     bool from_queue = false;
 };
 
-AskedPath ask_for_a_path(AppSession& session, FileDialogKind kind) {
+AskedPath ask_for_a_path(AppSession &session, FileDialogKind kind) {
     const FileDialogResult answer = session.ask_the_user_for_a_path(kind);
     AskedPath out;
-    if (!answer.report.empty()) out.notes.push_back(answer.report);
-    for (const std::string& note : answer.notes) out.notes.push_back(note);
+    if (!answer.report.empty())
+        out.notes.push_back(answer.report);
+    for (const std::string &note : answer.notes)
+        out.notes.push_back(note);
     out.source = answer.source;
     out.from_queue = answer.from_queue;
     if (answer.answered) {
@@ -105,7 +99,7 @@ AskedPath ask_for_a_path(AppSession& session, FileDialogKind kind) {
     return out;
 }
 
-const std::vector<BuiltinScriptDecl>& script_table() {
+const std::vector<BuiltinScriptDecl> &script_table() {
     static const std::vector<BuiltinScriptDecl> table = {
         {kSaveProjectScriptName, OperatorVisibility::Visible,
          "save the session into its project file, asking for a path only when it has none yet",
@@ -137,9 +131,9 @@ struct CollectedParams {
     bool from_queue = false;
 };
 
-CollectedParams params_of_the_row(AppSession& session, const AppAction& row) {
+CollectedParams params_of_the_row(AppSession &session, const AppAction &row) {
     CollectedParams out;
-    for (const AppActionArg& arg : row.args) {
+    for (const AppActionArg &arg : row.args) {
         std::string value;
         if (arg.from == AppArgFrom::Literal) {
             value = arg.value;
@@ -147,9 +141,12 @@ CollectedParams params_of_the_row(AppSession& session, const AppAction& row) {
             value = std::to_string(session.state().frame);
         } else {
             FileDialogKind kind = FileDialogKind::OpenModel;
-            if (std::string(row.command) == "open_motion") kind = FileDialogKind::OpenMotion;
-            if (std::string(row.command) == "open_project") kind = FileDialogKind::OpenProject;
-            if (std::string(row.command) == "export_baked_vmd") kind = FileDialogKind::ExportBakedVmd;
+            if (std::string(row.command) == "open_motion")
+                kind = FileDialogKind::OpenMotion;
+            if (std::string(row.command) == "open_project")
+                kind = FileDialogKind::OpenProject;
+            if (std::string(row.command) == "export_baked_vmd")
+                kind = FileDialogKind::ExportBakedVmd;
             const AskedPath asked = ask_for_a_path(session, kind);
             out.notes = asked.notes;
             out.source = asked.source;
@@ -166,19 +163,16 @@ CollectedParams params_of_the_row(AppSession& session, const AppAction& row) {
     return out;
 }
 
-bool the_click_left_no_line(const AppSession& session, std::size_t account_before,
-                            std::size_t record_before) {
-    return session.session_account().size() == account_before &&
-           session.front_end_record().size() == record_before;
+bool the_click_left_no_line(const AppSession &session, std::size_t account_before, std::size_t record_before) {
+    return session.session_account().size() == account_before && session.front_end_record().size() == record_before;
 }
 
-AppOutcome refuse_the_click(AppSession& session, const AppAction& row, const std::string& reason) {
+AppOutcome refuse_the_click(AppSession &session, const AppAction &row, const std::string &reason) {
     AppOutcome outcome = session.note_refusal(row.command, row.name, reason);
     return outcome;
 }
 
-AppOutcome run_the_operator_row(AppSession& session, WindowSessionAccess& binding,
-                                const AppAction& row) {
+AppOutcome run_the_operator_row(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
     const std::size_t account_before = session.session_account().size();
     const std::size_t record_before = session.front_end_record().size();
     const CollectedParams args = params_of_the_row(session, row);
@@ -197,11 +191,10 @@ AppOutcome run_the_operator_row(AppSession& session, WindowSessionAccess& bindin
         asked.from_queue = args.from_queue;
         asked.notes = args.notes;
     }
-    AppOutcome outcome = run_the_operator_call(session, binding, row.command, args.values, row.name,
-                                               asked_a_path ? &asked : nullptr);
+    AppOutcome outcome =
+        run_the_operator_call(session, binding, row.command, args.values, row.name, asked_a_path ? &asked : nullptr);
     if (the_click_left_no_line(session, account_before, record_before)) {
-        std::fprintf(stderr,
-                     "[FAIL] the menu row %s ran the operator %s and not one accounting line was written\n",
+        std::fprintf(stderr, "[FAIL] the menu row %s ran the operator %s and not one accounting line was written\n",
                      row.name, row.command);
         std::fflush(stderr);
     }
@@ -211,13 +204,12 @@ AppOutcome run_the_operator_row(AppSession& session, WindowSessionAccess& bindin
 void fill_the_verdict_of_a_script(AppOutcome *outcome, const mmdm::ScriptReport &report) {
     outcome->ok = report.ran && !report.refused && report.exit_code == mmdm::exit_code_judged(true);
     outcome->status = outcome->ok ? "ok" : "refused";
-    outcome->message = !report.refusal.empty() ? report.refusal
-                                               : (report.problem.empty() ? mmdm::one_line(report.text)
-                                                                         : report.problem);
+    outcome->message = !report.refusal.empty()
+                           ? report.refusal
+                           : (report.problem.empty() ? mmdm::one_line(report.text) : report.problem);
 }
 
-AppOutcome run_the_script_row(AppSession& session, WindowSessionAccess& binding,
-                              const AppAction& row) {
+AppOutcome run_the_script_row(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
     const std::size_t account_before = session.session_account().size();
     const std::size_t record_before = session.front_end_record().size();
     const mmdm::ScriptReport report = run_builtin_script(row.command, binding);
@@ -237,11 +229,13 @@ const char *const kQuitPromptEnv = "MMDM_QUIT_PROMPT";
 
 std::string injected_quit_switch(const char *name) {
     const char *value = std::getenv(name);
-    if (value == nullptr || *value == '\0') return std::string();
+    if (value == nullptr || *value == '\0')
+        return std::string();
     static std::vector<std::string> warned;
     bool seen = false;
     for (const std::string &line : warned) {
-        if (line == name) seen = true;
+        if (line == name)
+            seen = true;
     }
     if (!seen) {
         warned.push_back(name);
@@ -271,8 +265,8 @@ struct QuitStep {
 
     std::string report_line() const {
         return std::string("[QUIT] quit dirty=") + (dirty ? "1" : "0") + " asked=" + (asked ? "1" : "0") +
-               " branch=" + (branch.empty() ? std::string("-") : branch) + " landed=" +
-               (landed.empty() ? std::string("-") : landed) + " closes=" + (closes ? "1" : "0");
+               " branch=" + (branch.empty() ? std::string("-") : branch) +
+               " landed=" + (landed.empty() ? std::string("-") : landed) + " closes=" + (closes ? "1" : "0");
     }
     std::string sentence() const {
         if (branch == "cancel") {
@@ -341,15 +335,21 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
 }
 
 struct WindowOwnCommand {
-    const char* name;
-    AppOutcome (*run)(AppSession& session, WindowSessionAccess& binding, const AppAction& row);
+    const char *name;
+    AppOutcome (*run)(AppSession &session, WindowSessionAccess &binding, const AppAction &row);
 };
 
-AppOutcome do_help_usage(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.note_help_usage(row.name); }
-AppOutcome do_help_about(AppSession& session, WindowSessionAccess&, const AppAction& row) { return session.note_help_about(row.name); }
-AppOutcome do_quit(AppSession& session, WindowSessionAccess& binding, const AppAction& row) { return quit_the_window(session, binding, row); }
+AppOutcome do_help_usage(AppSession &session, WindowSessionAccess &, const AppAction &row) {
+    return session.note_help_usage(row.name);
+}
+AppOutcome do_help_about(AppSession &session, WindowSessionAccess &, const AppAction &row) {
+    return session.note_help_about(row.name);
+}
+AppOutcome do_quit(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
+    return quit_the_window(session, binding, row);
+}
 
-const std::vector<WindowOwnCommand>& window_own_commands() {
+const std::vector<WindowOwnCommand> &window_own_commands() {
     static const std::vector<WindowOwnCommand> table = {
         {"help_usage", do_help_usage},
         {"help_about", do_help_about},
@@ -358,16 +358,18 @@ const std::vector<WindowOwnCommand>& window_own_commands() {
     return table;
 }
 
-const WindowOwnCommand* find_window_own_command(const std::string& name) {
-    for (const WindowOwnCommand& row : window_own_commands()) {
-        if (name == row.name) return &row;
+const WindowOwnCommand *find_window_own_command(const std::string &name) {
+    for (const WindowOwnCommand &row : window_own_commands()) {
+        if (name == row.name)
+            return &row;
     }
     return nullptr;
 }
 
-AppOutcome run_the_window_row(AppSession& session, WindowSessionAccess& binding, const AppAction& row) {
-    const WindowOwnCommand* own = find_window_own_command(row.command);
-    if (own != nullptr) return own->run(session, binding, row);
+AppOutcome run_the_window_row(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
+    const WindowOwnCommand *own = find_window_own_command(row.command);
+    if (own != nullptr)
+        return own->run(session, binding, row);
     return refuse_the_click(session, row,
                             "the menu row " + std::string(row.name) + " names the window's own command " +
                                 std::string(row.command) +
@@ -376,9 +378,8 @@ AppOutcome run_the_window_row(AppSession& session, WindowSessionAccess& binding,
 
 }
 
-AppOutcome fold_the_answer(AppSession& session, const std::string& command, const std::string& action,
-                           mmdm::CallStatus status, const mmdm::OperatorResult& result,
-                           const std::string& problem) {
+AppOutcome fold_the_answer(AppSession &session, const std::string &command, const std::string &action,
+                           mmdm::CallStatus status, const mmdm::OperatorResult &result, const std::string &problem) {
     if (status != mmdm::CallStatus::Ran) {
         AppOutcome outcome =
             session.note_refusal(command, action, problem.empty() ? one_line_verdict(result.log) : problem);
@@ -398,16 +399,16 @@ AppOutcome fold_the_answer(AppSession& session, const std::string& command, cons
     return outcome;
 }
 
-AppOutcome run_the_operator_call(AppSession& session, WindowSessionAccess& binding,
-                                 const std::string& name, const mmdm::Params& params,
-                                 const std::string& action, const AskedFile* asked,
-                                 mmdm::CallStatus* status_out) {
+AppOutcome run_the_operator_call(AppSession &session, WindowSessionAccess &binding, const std::string &name,
+                                 const mmdm::Params &params, const std::string &action, const AskedFile *asked,
+                                 mmdm::CallStatus *status_out) {
     const std::size_t write_back_before = session.last_write_back().generation;
     const long long carried_before = session.carried_evidence().generation;
     mmdm::OperatorResult result;
     std::string problem;
     const mmdm::CallStatus status = binding.run_the_operator(name, params, result, &problem);
-    if (status_out != nullptr) *status_out = status;
+    if (status_out != nullptr)
+        *status_out = status;
     AppOutcome outcome = fold_the_answer(session, name, action, status, result, problem);
     if (asked != nullptr) {
         outcome.notes = asked->notes;
@@ -417,8 +418,9 @@ AppOutcome run_the_operator_call(AppSession& session, WindowSessionAccess& bindi
             outcome.file_from_queue = asked->from_queue;
         }
     }
-    if (status != mmdm::CallStatus::Ran) return outcome;
-    const AppCarriedEvidence& carried = session.carried_evidence();
+    if (status != mmdm::CallStatus::Ran)
+        return outcome;
+    const AppCarriedEvidence &carried = session.carried_evidence();
     if (carried.generation != carried_before) {
         //   算子回不了这一步的读数（答案只有文本与数据两半），所以它跟着世代号走这条既有的取法。
         outcome.view_nav = carried.view_nav;
@@ -433,7 +435,7 @@ AppOutcome run_the_operator_call(AppSession& session, WindowSessionAccess& bindi
         outcome.log_line = carried.log_line;
         outcome.status = carried.status;
     }
-    const AppWriteBack& write_back = session.last_write_back();
+    const AppWriteBack &write_back = session.last_write_back();
     if (write_back.generation != write_back_before) {
         outcome.edit_attempted = write_back.attempted;
         outcome.edit_wrote = write_back.wrote;
@@ -445,45 +447,48 @@ AppOutcome run_the_operator_call(AppSession& session, WindowSessionAccess& bindi
     return outcome;
 }
 
-bool the_row_is_checkable(const AppAction& row) {
+bool the_row_is_checkable(const AppAction &row) {
     return std::string(row.command) == "set_preview" || std::string(row.command) == "toggle_physics";
 }
 
-bool the_row_is_checked(AppSession& session, const AppAction& row) {
+bool the_row_is_checked(AppSession &session, const AppAction &row) {
     const std::string command = row.command;
     if (command == "set_preview") {
-        for (const AppActionArg& arg : row.args) {
-            if (std::string(arg.name) == "name") return session.preview_cell() == arg.value;
+        for (const AppActionArg &arg : row.args) {
+            if (std::string(arg.name) == "name")
+                return session.preview_cell() == arg.value;
         }
         return false;
     }
-    if (command == "toggle_physics") return session.physics().stepper;
+    if (command == "toggle_physics")
+        return session.physics().stepper;
     return false;
 }
 
-bool the_landing_is_there(const AppAction& row) {
+bool the_landing_is_there(const AppAction &row) {
     switch (row.landing) {
-        case AppActionLanding::Operator:
-            return Registry::instance().find(row.command) != nullptr;
-        case AppActionLanding::Script:
-            return find_builtin_script(row.command) != nullptr;
-        case AppActionLanding::Window:
-            return find_window_own_command(row.command) != nullptr;
+    case AppActionLanding::Operator:
+        return Registry::instance().find(row.command) != nullptr;
+    case AppActionLanding::Script:
+        return find_builtin_script(row.command) != nullptr;
+    case AppActionLanding::Window:
+        return find_window_own_command(row.command) != nullptr;
     }
     return false;
 }
 
-const std::vector<BuiltinScriptDecl>& builtin_scripts() { return script_table(); }
+const std::vector<BuiltinScriptDecl> &builtin_scripts() { return script_table(); }
 
-const BuiltinScriptDecl* find_builtin_script(const std::string& name) {
-    for (const BuiltinScriptDecl& script : script_table()) {
-        if (script.name == name) return &script;
+const BuiltinScriptDecl *find_builtin_script(const std::string &name) {
+    for (const BuiltinScriptDecl &script : script_table()) {
+        if (script.name == name)
+            return &script;
     }
     return nullptr;
 }
 
-mmdm::ScriptReport run_builtin_script(const std::string& name, WindowSessionAccess& binding) {
-    const BuiltinScriptDecl* script = find_builtin_script(name);
+mmdm::ScriptReport run_builtin_script(const std::string &name, WindowSessionAccess &binding) {
+    const BuiltinScriptDecl *script = find_builtin_script(name);
     mmdm::ScriptReport report;
     if (script == nullptr) {
         report.refused = true;
@@ -498,75 +503,69 @@ mmdm::ScriptReport run_builtin_script(const std::string& name, WindowSessionAcce
     return report;
 }
 
-AppOutcome run_menu_action(AppSession& session, WindowSessionAccess& binding, const AppAction& row) {
+AppOutcome run_menu_action(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
     if (row.ticket != 0) {
         return refuse_the_click(session, row, not_implemented_text(row));
     }
     switch (row.landing) {
-        case AppActionLanding::Operator: return run_the_operator_row(session, binding, row);
-        case AppActionLanding::Script:   return run_the_script_row(session, binding, row);
-        case AppActionLanding::Window:   return run_the_window_row(session, binding, row);
+    case AppActionLanding::Operator:
+        return run_the_operator_row(session, binding, row);
+    case AppActionLanding::Script:
+        return run_the_script_row(session, binding, row);
+    case AppActionLanding::Window:
+        return run_the_window_row(session, binding, row);
     }
     return refuse_the_click(session, row, "the menu row " + std::string(row.name) + " declares no landing");
 }
 
-WindowSessionAccess::WindowSessionAccess(AppSession* session, MainWindow* window, bool real_window,
-                                         std::string surface)
-    : window_(window),
-      real_window_(real_window),
-      session_(session),
-      surface_(std::move(surface)),
-      borrow_(session, as_a_host_marker(), surface_)
-{
-}
+WindowSessionAccess::WindowSessionAccess(AppSession *session, MainWindow *window, bool real_window, std::string surface)
+    : window_(window), real_window_(real_window), session_(session), surface_(std::move(surface)),
+      borrow_(session, as_a_host_marker(), surface_) {}
 
-std::vector<std::string> WindowSessionAccess::session_account() const
-{
-    if (session_ == nullptr) return std::vector<std::string>();
+std::vector<std::string> WindowSessionAccess::session_account() const {
+    if (session_ == nullptr)
+        return std::vector<std::string>();
     return session_->session_account();
 }
 
-void WindowSessionAccess::the_script_named(const std::string& operator_name)
-{
-    if (names_the_appearance(operator_name)) named_the_appearance_ = true;
+void WindowSessionAccess::the_script_named(const std::string &operator_name) {
+    if (names_the_appearance(operator_name))
+        named_the_appearance_ = true;
 }
 
-bool WindowSessionAccess::take_the_naming()
-{
+bool WindowSessionAccess::take_the_naming() {
     const bool named = named_the_appearance_;
     named_the_appearance_ = false;
     return named;
 }
 
-mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string& operator_name,
-                                                      const mmdm::Params& params,
-                                                      mmdm::OperatorResult& out,
-                                                      std::string* problem)
-{
-    if (names_the_appearance(operator_name) && window_ != nullptr) window_->sync_viewport_size();
-    const mmdm::CallStatus status =
-        mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
-    if (window_ != nullptr) window_->sync_resident_beat();
+mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operator_name, const mmdm::Params &params,
+                                                       mmdm::OperatorResult &out, std::string *problem) {
+    if (names_the_appearance(operator_name) && window_ != nullptr)
+        window_->sync_viewport_size();
+    const mmdm::CallStatus status = mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
+    if (window_ != nullptr)
+        window_->sync_resident_beat();
     return status;
 }
 
-void WindowSessionAccess::borrow_interaction_context(const std::string& operator_name,
-                                                    mmdm::InteractionContext* context)
-{
-    if (context == nullptr) return;
+void WindowSessionAccess::borrow_interaction_context(const std::string &operator_name,
+                                                     mmdm::InteractionContext *context) {
+    if (context == nullptr)
+        return;
     *context = borrow_.borrow(operator_name);
 }
 
-mmdm::ScriptInterpreter& WindowSessionAccess::script_interpreter() {
-    if (scripts_ == nullptr) scripts_ = std::make_unique<mmdm::ScriptInterpreter>();
+mmdm::ScriptInterpreter &WindowSessionAccess::script_interpreter() {
+    if (scripts_ == nullptr)
+        scripts_ = std::make_unique<mmdm::ScriptInterpreter>();
     return *scripts_;
 }
 
-mmdm::UiAskAnswer WindowSessionAccess::ask_choice(const std::string& question,
-                                                    const std::vector<std::string>& options)
-{
+mmdm::UiAskAnswer WindowSessionAccess::ask_choice(const std::string &question,
+                                                  const std::vector<std::string> &options) {
     mmdm::UiAskAnswer out;
-    AppSession* session = session_;
+    AppSession *session = session_;
     if (session == nullptr) {
         out.refused = true;
         out.refusal = mmdm::no_window_refusal("mmdm_gui.ask_choice");
@@ -583,10 +582,9 @@ mmdm::UiAskAnswer WindowSessionAccess::ask_choice(const std::string& question,
     return out;
 }
 
-mmdm::UiAskAnswer WindowSessionAccess::ask_path(const std::string& kind)
-{
+mmdm::UiAskAnswer WindowSessionAccess::ask_path(const std::string &kind) {
     mmdm::UiAskAnswer out;
-    AppSession* session = session_;
+    AppSession *session = session_;
     if (session == nullptr) {
         out.refused = true;
         out.refusal = mmdm::no_window_refusal("mmdm_gui.ask_path");
@@ -611,10 +609,10 @@ mmdm::UiAskAnswer WindowSessionAccess::ask_path(const std::string& kind)
     return out;
 }
 
-AppOutcome WindowSessionAccess::note(const std::string& code, const mmdm::ScriptReport& report)
-{
-    AppSession* session = session_;
-    if (session == nullptr) return AppOutcome{};
+AppOutcome WindowSessionAccess::note(const std::string &code, const mmdm::ScriptReport &report) {
+    AppSession *session = session_;
+    if (session == nullptr)
+        return AppOutcome{};
     const mmdm::ScriptRecordLine line = mmdm::script_record_line(code, report);
     return session->note_console(line.code, line.verdict, line.judged_yes);
 }

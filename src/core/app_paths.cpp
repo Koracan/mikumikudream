@@ -13,31 +13,38 @@ namespace {
 
 #ifdef _WIN32
 
-std::wstring widen(const std::string& text) {
-    if (text.empty()) return std::wstring();
+std::wstring widen(const std::string &text) {
+    if (text.empty())
+        return std::wstring();
     const int wide_len = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0);
-    if (wide_len <= 0) return std::wstring();
+    if (wide_len <= 0)
+        return std::wstring();
     std::wstring wide(static_cast<std::size_t>(wide_len), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), wide.data(), wide_len);
     return wide;
 }
 
-std::string narrow(const std::wstring& wide) {
-    if (wide.empty()) return std::string();
-    const int utf8_len = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()),
-                                             nullptr, 0, nullptr, nullptr);
-    if (utf8_len <= 0) return std::string();
+std::string narrow(const std::wstring &wide) {
+    if (wide.empty())
+        return std::string();
+    const int utf8_len =
+        WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
+    if (utf8_len <= 0)
+        return std::string();
     std::string utf8(static_cast<std::size_t>(utf8_len), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()), utf8.data(), utf8_len,
-                        nullptr, nullptr);
+    WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()), utf8.data(), utf8_len, nullptr,
+                        nullptr);
     return utf8;
 }
 
-std::wstring directory_of(const std::wstring& path) {
+std::wstring directory_of(const std::wstring &path) {
     const std::size_t slash = path.find_last_of(L"\\/");
-    if (slash == std::wstring::npos) return std::wstring();
-    if (slash == 0) return path.substr(0, 1);
-    if (slash == 2 && path[1] == L':') return path.substr(0, 3);
+    if (slash == std::wstring::npos)
+        return std::wstring();
+    if (slash == 0)
+        return path.substr(0, 1);
+    if (slash == 2 && path[1] == L':')
+        return path.substr(0, 3);
     return path.substr(0, slash);
 }
 
@@ -50,11 +57,13 @@ std::string executable_dir() {
     std::vector<wchar_t> buffer(MAX_PATH);
     for (;;) {
         const DWORD written = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
-        if (written == 0) return std::string();
+        if (written == 0)
+            return std::string();
         if (written < buffer.size()) {
             return narrow(directory_of(std::wstring(buffer.data(), written)));
         }
-        if (buffer.size() >= 32768) return std::string();
+        if (buffer.size() >= 32768)
+            return std::string();
         buffer.resize(buffer.size() * 2);
     }
 #else
@@ -62,11 +71,13 @@ std::string executable_dir() {
 #endif
 }
 
-bool directory_exists(const std::string& path) {
-    if (path.empty()) return false;
+bool directory_exists(const std::string &path) {
+    if (path.empty())
+        return false;
 #ifdef _WIN32
     const std::wstring wide = widen(path);
-    if (wide.empty()) return false;
+    if (wide.empty())
+        return false;
     const DWORD attrs = GetFileAttributesW(wide.c_str());
     return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
 #else
@@ -74,11 +85,13 @@ bool directory_exists(const std::string& path) {
 #endif
 }
 
-bool file_exists(const std::string& path) {
-    if (path.empty()) return false;
+bool file_exists(const std::string &path) {
+    if (path.empty())
+        return false;
 #ifdef _WIN32
     const std::wstring wide = widen(path);
-    if (wide.empty()) return false;
+    if (wide.empty())
+        return false;
     const DWORD attrs = GetFileAttributesW(wide.c_str());
     return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0;
 #else
@@ -86,14 +99,16 @@ bool file_exists(const std::string& path) {
 #endif
 }
 
-bool add_process_dll_directory(const std::string& dir) {
-    if (dir.empty()) return false;
+bool add_process_dll_directory(const std::string &dir) {
+    if (dir.empty())
+        return false;
 #ifdef _WIN32
     std::string native = dir;
     std::transform(native.begin(), native.end(), native.begin(),
                    [](char c) { return c == '/' ? static_cast<char>(0x5C) : c; });
     const std::wstring wide = widen(native);
-    if (wide.empty()) return false;
+    if (wide.empty())
+        return false;
     return AddDllDirectory(wide.c_str()) != nullptr;
 #else
     (void)dir;

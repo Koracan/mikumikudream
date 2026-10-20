@@ -15,64 +15,58 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-std::string no_session(const char* name) {
-    return mmdm::missing_context_reason(kNeedsSession, name);
-}
+std::string no_session(const char *name) { return mmdm::missing_context_reason(kNeedsSession, name); }
 
-bool wants_a_live_session(const char* name) {
-    const SessionDecl* row = find_session_decl(name);
+bool wants_a_live_session(const char *name) {
+    const SessionDecl *row = find_session_decl(name);
     return row != nullptr && row->context == SessionDeclContext::Session;
 }
 
-std::string before_touching_the_session(const SessionMarker* session, const char* name) {
-    if (session == nullptr) return no_session(name);
-    if (wants_a_live_session(name) && !static_cast<const AppSession*>(session)->has_session()) {
+std::string before_touching_the_session(const SessionMarker *session, const char *name) {
+    if (session == nullptr)
+        return no_session(name);
+    if (wants_a_live_session(name) && !static_cast<const AppSession *>(session)->has_session()) {
         return no_session(name);
     }
     return {};
 }
 
-AppSession& the_session(SessionMarker& marker) { return static_cast<AppSession&>(marker); }
-const AppSession* the_session(const SessionMarker* marker) {
-    return static_cast<const AppSession*>(marker);
-}
+AppSession &the_session(SessionMarker &marker) { return static_cast<AppSession &>(marker); }
+const AppSession *the_session(const SessionMarker *marker) { return static_cast<const AppSession *>(marker); }
 
-OperatorResult the_answer(AppSession& session, const char* name, const AppOutcome& outcome,
-                          const std::string& surface, const AppEvidence* evidence = nullptr,
-                          const AppAppearance* appearance = nullptr,
-                          const AppDigest* digest = nullptr) {
+OperatorResult the_answer(AppSession &session, const char *name, const AppOutcome &outcome, const std::string &surface,
+                          const AppEvidence *evidence = nullptr, const AppAppearance *appearance = nullptr,
+                          const AppDigest *digest = nullptr) {
     OperatorResult result;
     if (!outcome.ok) {
-        result.refuse(outcome.message.empty()
-                          ? std::string(name) +
-                                ": the action on this session refused it (status " + outcome.status +
-                                "); nothing was done"
-                          : mmdm::one_line(outcome.message));
+        result.refuse(outcome.message.empty() ? std::string(name) + ": the action on this session refused it (status " +
+                                                    outcome.status + "); nothing was done"
+                                              : mmdm::one_line(outcome.message));
     } else {
         result.ok = true;
         result.log.assign(1, mmdm::log_line(LogLevel::Ok, mmdm::one_line(outcome.message)));
     }
-    result.data_json = session_state_json(
-        session, surface, (evidence != nullptr && outcome.ok) ? evidence : nullptr,
-        (appearance != nullptr && outcome.ok) ? appearance : nullptr,
-        (digest != nullptr && outcome.ok) ? digest : nullptr);
+    result.data_json = session_state_json(session, surface, (evidence != nullptr && outcome.ok) ? evidence : nullptr,
+                                          (appearance != nullptr && outcome.ok) ? appearance : nullptr,
+                                          (digest != nullptr && outcome.ok) ? digest : nullptr);
     return result;
 }
 
-OperatorResult the_refusal(const std::string& why) {
+OperatorResult the_refusal(const std::string &why) {
     OperatorResult result;
     result.refuse(mmdm::one_line(why));
     return result;
 }
 
-std::string refusal_state(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_state(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "state");
 }
-OperatorResult run_state(SessionMarker& marker, const Params&, const std::string& surface) {
+OperatorResult run_state(SessionMarker &marker, const Params &, const std::string &surface) {
     const std::string early = refusal_state(&marker, Params(), surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
-    const SessionDecl* row = find_session_decl("state");
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
+    const SessionDecl *row = find_session_decl("state");
     AppOutcome outcome;
     outcome.ok = true;
     outcome.status = "ok";
@@ -81,130 +75,130 @@ OperatorResult run_state(SessionMarker& marker, const Params&, const std::string
     return the_answer(session, "state", outcome, surface);
 }
 
-std::string refusal_log(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_log(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "log");
 }
-OperatorResult run_log(SessionMarker& marker, const Params& params, const std::string& surface) {
+OperatorResult run_log(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_log(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
+    if (!early.empty())
+        return the_refusal(early);
     return the_refusal("log: this row has no operator face (it is only that one count of the "
                        "session's own account); nothing was done");
 }
 
-std::string refusal_evidence(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_evidence(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "evidence");
 }
-OperatorResult run_evidence(SessionMarker& marker, const Params& params, const std::string& surface) {
+OperatorResult run_evidence(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_evidence(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     AppEvidence evidence;
     const AppOutcome outcome = session.evidence_command(&evidence);
     return the_answer(session, "evidence", outcome, surface, &evidence);
 }
 
-std::string refusal_appearance(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_appearance(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "appearance");
 }
-OperatorResult run_appearance(SessionMarker& marker, const Params& params,
-                              const std::string& surface) {
+OperatorResult run_appearance(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_appearance(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     AppAppearance appearance;
     const AppOutcome outcome = session.appearance_command(&appearance);
     return the_answer(session, "appearance", outcome, surface, nullptr, &appearance);
 }
 
-std::string refusal_digest(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_digest(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "digest");
 }
-OperatorResult run_digest(SessionMarker& marker, const Params& params, const std::string& surface) {
+OperatorResult run_digest(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_digest(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     AppDigest digest;
     const AppOutcome outcome =
         session.digest_command(mmdm::param_text(params, "scope"), mmdm::param_text(params, "frame"),
-                               mmdm::param_text(params, "start_frame"),
-                               mmdm::param_text(params, "preview"), &digest);
+                               mmdm::param_text(params, "start_frame"), mmdm::param_text(params, "preview"), &digest);
     return the_answer(session, "digest", outcome, surface, nullptr, nullptr, &digest);
 }
 
-std::string refusal_new_project(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_new_project(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "new_project");
 }
-OperatorResult run_new_project(SessionMarker& marker, const Params& params,
-                               const std::string& surface) {
+OperatorResult run_new_project(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_new_project(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     return the_answer(session, "new_project", SessionLibraryDoor::new_project(session), surface);
 }
 
-std::string refusal_open_model(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_open_model(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "open_model");
 }
-OperatorResult run_open_model(SessionMarker& marker, const Params& params, const std::string& surface) {
+OperatorResult run_open_model(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_open_model(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
-    return the_answer(session, "open_model",
-                      SessionLibraryDoor::open_model(session, mmdm::param_text(params, "path")), surface);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
+    return the_answer(session, "open_model", SessionLibraryDoor::open_model(session, mmdm::param_text(params, "path")),
+                      surface);
 }
 
-std::string refusal_open_motion(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_open_motion(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "open_motion");
 }
-OperatorResult run_open_motion(SessionMarker& marker, const Params& params,
-                               const std::string& surface) {
+OperatorResult run_open_motion(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_open_motion(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     return the_answer(session, "open_motion",
                       SessionLibraryDoor::open_motion(session, mmdm::param_text(params, "path")), surface);
 }
 
-std::string refusal_open_project(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_open_project(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "open_project");
 }
-OperatorResult run_open_project(SessionMarker& marker, const Params& params,
-                                const std::string& surface) {
+OperatorResult run_open_project(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_open_project(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     return the_answer(session, "open_project",
                       SessionLibraryDoor::open_project(session, mmdm::param_text(params, "path")), surface);
 }
 
-std::string refusal_save_project(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_save_project(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "save_project");
 }
-OperatorResult run_save_project(SessionMarker& marker, const Params& params,
-                                const std::string& surface) {
+OperatorResult run_save_project(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_save_project(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     return the_answer(session, "save_project",
                       SessionLibraryDoor::save_project(session, mmdm::param_text(params, "path")), surface);
 }
 
-std::string refusal_export_baked_vmd(const SessionMarker* session, const Params&,
-                                     const std::string&) {
+std::string refusal_export_baked_vmd(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "export_baked_vmd");
 }
-OperatorResult run_export_baked_vmd(SessionMarker& marker, const Params& params,
-                                    const std::string& surface) {
+OperatorResult run_export_baked_vmd(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_export_baked_vmd(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     return the_answer(session, "export_baked_vmd",
-                      SessionLibraryDoor::export_baked_vmd(session, mmdm::param_text(params, "path")),
-                      surface);
+                      SessionLibraryDoor::export_baked_vmd(session, mmdm::param_text(params, "path")), surface);
 }
 
-std::string refusal_dump_bones(const SessionMarker* session, const Params& params,
-                               const std::string&) {
+std::string refusal_dump_bones(const SessionMarker *session, const Params &params, const std::string &) {
     if (const std::string early = before_touching_the_session(session, "dump_bones"); !early.empty()) {
         return early;
     }
@@ -217,220 +211,212 @@ std::string refusal_dump_bones(const SessionMarker* session, const Params& param
     }
     return {};
 }
-OperatorResult run_dump_bones(SessionMarker& marker, const Params& params,
-                              const std::string& surface) {
+OperatorResult run_dump_bones(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_dump_bones(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
-    return the_answer(session, "dump_bones",
-                      SessionLibraryDoor::dump_bones(session, mmdm::param_text(params, "output"),
-                                                     mmdm::param_text(params, "model")),
-                      surface);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
+    return the_answer(
+        session, "dump_bones",
+        SessionLibraryDoor::dump_bones(session, mmdm::param_text(params, "output"), mmdm::param_text(params, "model")),
+        surface);
 }
 
-std::string refusal_set_frame(const SessionMarker* session, const Params& params,
-                              const std::string&) {
+std::string refusal_set_frame(const SessionMarker *session, const Params &params, const std::string &) {
     if (const std::string early = before_touching_the_session(session, "set_frame"); !early.empty()) {
         return early;
     }
     int frame = 0;
     return mmdm::param_integer(params, "set_frame", "frame", &frame);
 }
-OperatorResult run_set_frame(SessionMarker& marker, const Params& params, const std::string& surface) {
+OperatorResult run_set_frame(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_set_frame(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
+    if (!early.empty())
+        return the_refusal(early);
     int frame = 0;
     (void)mmdm::param_integer(params, "set_frame", "frame", &frame);
-    AppSession& session = the_session(marker);
+    AppSession &session = the_session(marker);
     return the_answer(session, "set_frame", SessionLibraryDoor::set_frame(session, frame), surface);
 }
 
-std::string refusal_select_bone(const SessionMarker* session, const Params& params,
-                                const std::string&) {
-    if (const std::string early = before_touching_the_session(session, "select_bone");
-        !early.empty()) {
+std::string refusal_select_bone(const SessionMarker *session, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(session, "select_bone"); !early.empty()) {
         return early;
     }
     int index = 0;
-    if (const std::string bad = mmdm::param_integer(params, "select_bone", "index", &index);
-        !bad.empty()) {
+    if (const std::string bad = mmdm::param_integer(params, "select_bone", "index", &index); !bad.empty()) {
         return bad;
     }
     if (index < 0) {
         return std::string("operator 'select_bone': refusing: --index must be a non-negative integer"
-                           " (got '") + mmdm::param_text(params, "index") +
-               "'); nothing was done";
+                           " (got '") +
+               mmdm::param_text(params, "index") + "'); nothing was done";
     }
     return {};
 }
-OperatorResult run_select_bone(SessionMarker& marker, const Params& params,
-                               const std::string& surface) {
+OperatorResult run_select_bone(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_select_bone(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
+    if (!early.empty())
+        return the_refusal(early);
     int index = 0;
     (void)mmdm::param_integer(params, "select_bone", "index", &index);
-    AppSession& session = the_session(marker);
+    AppSession &session = the_session(marker);
     return the_answer(session, "select_bone", SessionLibraryDoor::select_bone(session, index), surface);
 }
 
-float pick_pixel_of(const Params& params, const char* name) {
+float pick_pixel_of(const Params &params, const char *name) {
     double value = 0.0;
     (void)mmdm::param_number(params, "pick", name, &value);
     return static_cast<float>(value);
 }
 
-std::string refusal_pick(const SessionMarker* session, const Params& params, const std::string&) {
+std::string refusal_pick(const SessionMarker *session, const Params &params, const std::string &) {
     if (const std::string early = before_touching_the_session(session, "pick"); !early.empty()) {
         return early;
     }
     double x = 0.0;
-    if (const std::string bad = mmdm::param_number(params, "pick", "x", &x); !bad.empty()) return bad;
+    if (const std::string bad = mmdm::param_number(params, "pick", "x", &x); !bad.empty())
+        return bad;
     double y = 0.0;
     return mmdm::param_number(params, "pick", "y", &y);
 }
-OperatorResult run_pick(SessionMarker& marker, const Params& params, const std::string& surface) {
+OperatorResult run_pick(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_pick(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     return the_answer(session, "pick",
-                      SessionLibraryDoor::pick(session, pick_pixel_of(params, "x"),
-                                               pick_pixel_of(params, "y")),
+                      SessionLibraryDoor::pick(session, pick_pixel_of(params, "x"), pick_pixel_of(params, "y")),
                       surface);
 }
 
-std::string refusal_select_model(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_select_model(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "select_model");
 }
-OperatorResult run_select_model(SessionMarker& marker, const Params& params,
-                                const std::string& surface) {
+OperatorResult run_select_model(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_select_model(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     return the_answer(session, "select_model", SessionLibraryDoor::select_model(session), surface);
 }
 
-std::string refusal_edit_pose(const SessionMarker* session, const Params& params,
-                              const std::string&) {
+std::string refusal_edit_pose(const SessionMarker *session, const Params &params, const std::string &) {
     if (const std::string early = before_touching_the_session(session, "edit_pose"); !early.empty()) {
         return early;
     }
     double value = 0.0;
     return mmdm::param_number(params, "edit_pose", "value", &value);
 }
-OperatorResult run_edit_pose(SessionMarker& marker, const Params& params, const std::string& surface) {
+OperatorResult run_edit_pose(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_edit_pose(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
+    if (!early.empty())
+        return the_refusal(early);
     double value = 0.0;
     (void)mmdm::param_number(params, "edit_pose", "value", &value);
-    AppSession& session = the_session(marker);
+    AppSession &session = the_session(marker);
     return the_answer(session, "edit_pose",
-                      SessionLibraryDoor::edit_pose(session, mmdm::param_text(params, "component"),
-                                                   value),
-                      surface);
+                      SessionLibraryDoor::edit_pose(session, mmdm::param_text(params, "component"), value), surface);
 }
 
-std::string refusal_keypose(const SessionMarker* session, const Params& params,
-                            const std::string&) {
+std::string refusal_keypose(const SessionMarker *session, const Params &params, const std::string &) {
     if (const std::string early = before_touching_the_session(session, "keypose"); !early.empty()) {
         return early;
     }
     int frame = 0;
     return mmdm::param_integer(params, "keypose", "frame", &frame);
 }
-OperatorResult run_keypose(SessionMarker& marker, const Params& params, const std::string& surface) {
+OperatorResult run_keypose(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_keypose(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
+    if (!early.empty())
+        return the_refusal(early);
     int frame = 0;
     (void)mmdm::param_integer(params, "keypose", "frame", &frame);
-    AppSession& session = the_session(marker);
+    AppSession &session = the_session(marker);
     const std::string bone = mmdm::param_text(params, "bone");
     return the_answer(session, "keypose",
-                      SessionLibraryDoor::keypose(session, bone == "None" ? std::string() : bone, frame),
-                      surface);
+                      SessionLibraryDoor::keypose(session, bone == "None" ? std::string() : bone, frame), surface);
 }
 
-std::string refusal_undo(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_undo(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "undo");
 }
-OperatorResult run_undo(SessionMarker& marker, const Params& params, const std::string& surface) {
+OperatorResult run_undo(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_undo(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     return the_answer(session, "undo", SessionLibraryDoor::undo(session), surface);
 }
 
-std::string refusal_redo(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_redo(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "redo");
 }
-OperatorResult run_redo(SessionMarker& marker, const Params& params, const std::string& surface) {
+OperatorResult run_redo(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_redo(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     return the_answer(session, "redo", SessionLibraryDoor::redo(session), surface);
 }
 
-std::string refusal_set_preview(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_set_preview(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "set_preview");
 }
-OperatorResult run_set_preview(SessionMarker& marker, const Params& params,
-                               const std::string& surface) {
+OperatorResult run_set_preview(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_set_preview(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     return the_answer(session, "set_preview",
                       SessionLibraryDoor::set_preview(session, mmdm::param_text(params, "name")), surface);
 }
 
 //   这一跑用哪个渲染器（设值，不是取反）：落不落得下去由会话那一侧问渲染器表，这一行只转名字。
-std::string refusal_set_render_device(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_set_render_device(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "set_render_device");
 }
-OperatorResult run_set_render_device(SessionMarker& marker, const Params& params,
-                                     const std::string& surface) {
+OperatorResult run_set_render_device(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_set_render_device(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     return the_answer(session, "set_render_device",
-                      SessionLibraryDoor::set_render_device(session, mmdm::param_text(params, "device")),
-                      surface);
+                      SessionLibraryDoor::set_render_device(session, mmdm::param_text(params, "device")), surface);
 }
 
-std::string refusal_reset_physics(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_reset_physics(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "reset_physics");
 }
-OperatorResult run_reset_physics(SessionMarker& marker, const Params& params,
-                                 const std::string& surface) {
+OperatorResult run_reset_physics(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_reset_physics(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     return the_answer(session, "reset_physics", SessionLibraryDoor::reset_physics(session), surface);
 }
 
-std::string refusal_toggle_physics(const SessionMarker* session, const Params&, const std::string&) {
+std::string refusal_toggle_physics(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "toggle_physics");
 }
-OperatorResult run_toggle_physics(SessionMarker& marker, const Params& params,
-                                  const std::string& surface) {
+OperatorResult run_toggle_physics(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_toggle_physics(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     return the_answer(session, "toggle_physics", SessionLibraryDoor::toggle_physics(session), surface);
 }
 
+bool param_is_given(const Params &params, const char *name) { return params.find(name) != params.end(); }
 
-bool param_is_given(const Params& params, const char* name) {
-    return params.find(name) != params.end();
-}
-
-std::string refusal_move_camera(const SessionMarker* session, const Params& params, const std::string&) {
+std::string refusal_move_camera(const SessionMarker *session, const Params &params, const std::string &) {
     if (const std::string early = before_touching_the_session(session, "move_camera"); !early.empty()) {
         return early;
     }
     EditorCameraGesture gesture = EditorCameraGesture::Orbit;
     if (!editor_camera_gesture_from(mmdm::param_text(params, "gesture"), &gesture)) {
         return std::string("move_camera: refusing: --gesture '") + mmdm::param_text(params, "gesture") +
-               "' is not one of " + editor_camera_gesture_names_text(" / ") +
-               "; nothing was done";
+               "' is not one of " + editor_camera_gesture_names_text(" / ") + "; nothing was done";
     }
     const std::string which = editor_camera_gesture_name(gesture);
     const EditorCameraGestureNumbers wanted = editor_camera_gesture_numbers(gesture);
@@ -438,23 +424,22 @@ std::string refusal_move_camera(const SessionMarker* session, const Params& para
     const bool has_dy = param_is_given(params, "dy");
     const bool has_steps = param_is_given(params, "steps");
     if (!wanted.dx && has_dx) {
-        return "move_camera: refusing: --dx belongs to orbit and to pan, and this is " + which +
-               "; nothing was done";
+        return "move_camera: refusing: --dx belongs to orbit and to pan, and this is " + which + "; nothing was done";
     }
     if (!wanted.dy && has_dy) {
-        return "move_camera: refusing: --dy belongs to orbit and to pan, and this is " + which +
-               "; nothing was done";
+        return "move_camera: refusing: --dy belongs to orbit and to pan, and this is " + which + "; nothing was done";
     }
     if (!wanted.steps && has_steps) {
-        return "move_camera: refusing: --steps belongs to zoom, and this is " + which +
-               "; nothing was done";
+        return "move_camera: refusing: --steps belongs to zoom, and this is " + which + "; nothing was done";
     }
     if (wanted.dx && !has_dx) {
-        return "move_camera: refusing: --gesture " + which + " needs --dx and --dy (the pixel delta that"
+        return "move_camera: refusing: --gesture " + which +
+               " needs --dx and --dy (the pixel delta that"
                " was dragged); nothing was done";
     }
     if (wanted.dy && !has_dy) {
-        return "move_camera: refusing: --gesture " + which + " needs --dx and --dy (the pixel delta that"
+        return "move_camera: refusing: --gesture " + which +
+               " needs --dx and --dy (the pixel delta that"
                " was dragged); nothing was done";
     }
     if (wanted.steps && !has_steps) {
@@ -479,10 +464,11 @@ std::string refusal_move_camera(const SessionMarker* session, const Params& para
     return {};
 }
 
-OperatorResult run_move_camera(SessionMarker& marker, const Params& params, const std::string& surface) {
+OperatorResult run_move_camera(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_move_camera(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     EditorCameraGesture gesture = EditorCameraGesture::Orbit;
     (void)editor_camera_gesture_from(mmdm::param_text(params, "gesture"), &gesture);
     double dx = 0.0;
@@ -491,13 +477,13 @@ OperatorResult run_move_camera(SessionMarker& marker, const Params& params, cons
     (void)mmdm::param_number(params, "move_camera", "dx", &dx);
     (void)mmdm::param_number(params, "move_camera", "dy", &dy);
     (void)mmdm::param_integer(params, "move_camera", "steps", &steps);
-    return the_answer(session, "move_camera",
-                      SessionLibraryDoor::move_camera(session, gesture, static_cast<float>(dx),
-                                                      static_cast<float>(dy), steps),
-                      surface);
+    return the_answer(
+        session, "move_camera",
+        SessionLibraryDoor::move_camera(session, gesture, static_cast<float>(dx), static_cast<float>(dy), steps),
+        surface);
 }
 
-std::string refusal_toggle_panel(const SessionMarker* session, const Params& params, const std::string&) {
+std::string refusal_toggle_panel(const SessionMarker *session, const Params &params, const std::string &) {
     if (const std::string early = before_touching_the_session(session, "toggle_panel"); !early.empty()) {
         return early;
     }
@@ -509,28 +495,26 @@ std::string refusal_toggle_panel(const SessionMarker* session, const Params& par
     return {};
 }
 
-OperatorResult run_toggle_panel(SessionMarker& marker, const Params& params,
-                                const std::string& surface) {
+OperatorResult run_toggle_panel(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_toggle_panel(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     AppPanel panel = AppPanel::Viewport;
     (void)app_panel_from_name(mmdm::param_text(params, "panel"), &panel);
-    return the_answer(session, "toggle_panel", SessionLibraryDoor::toggle_panel(session, panel),
-                      surface);
+    return the_answer(session, "toggle_panel", SessionLibraryDoor::toggle_panel(session, panel), surface);
 }
 
 //   给了、而且读得出来才算点名（--grid 后面没跟值时读成空串，与"没给"同一支）。
-bool a_named_switch(const Params& params, const char* name, mmdm::Switch* value) {
+bool a_named_switch(const Params &params, const char *name, mmdm::Switch *value) {
     const std::string text = mmdm::param_text(params, name);
-    if (text.empty()) return false;
+    if (text.empty())
+        return false;
     return mmdm::parse_switch(text, value);
 }
 
-std::string refusal_render_display(const SessionMarker* session, const Params& params,
-                                   const std::string&) {
-    if (const std::string early = before_touching_the_session(session, "render_display");
-        !early.empty()) {
+std::string refusal_render_display(const SessionMarker *session, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(session, "render_display"); !early.empty()) {
         return early;
     }
     mmdm::Switch value;
@@ -543,21 +527,23 @@ std::string refusal_render_display(const SessionMarker* session, const Params& p
     return {};
 }
 
-OperatorResult run_render_display(SessionMarker& marker, const Params& params,
-                                  const std::string& surface) {
+OperatorResult run_render_display(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_render_display(&marker, params, surface);
-    if (!early.empty()) return the_refusal(early);
-    AppSession& session = the_session(marker);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
     cpu_render::DisplayOptions wanted = session.display_options();
     mmdm::Switch value = mmdm::Switch::On;
-    if (a_named_switch(params, "gizmo", &value)) wanted.gizmo = value == mmdm::Switch::On;
-    if (a_named_switch(params, "grid", &value)) wanted.grid = value == mmdm::Switch::On;
-    if (a_named_switch(params, "axes", &value)) wanted.axes = value == mmdm::Switch::On;
-    return the_answer(session, "render_display",
-                      SessionLibraryDoor::render_display(session, wanted), surface);
+    if (a_named_switch(params, "gizmo", &value))
+        wanted.gizmo = value == mmdm::Switch::On;
+    if (a_named_switch(params, "grid", &value))
+        wanted.grid = value == mmdm::Switch::On;
+    if (a_named_switch(params, "axes", &value))
+        wanted.axes = value == mmdm::Switch::On;
+    return the_answer(session, "render_display", SessionLibraryDoor::render_display(session, wanted), surface);
 }
 
-}  // namespace
+} // namespace
 
 const SessionDeclImpl kStateRow{run_state, refusal_state};
 const SessionDeclImpl kLogRow{run_log, refusal_log};

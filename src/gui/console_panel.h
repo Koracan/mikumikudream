@@ -17,17 +17,17 @@ namespace mmdm {
 namespace gui {
 
 class ConsolePanel {
-public:
-    explicit ConsolePanel(QWidget* parent);
+  public:
+    explicit ConsolePanel(QWidget *parent);
     ~ConsolePanel();
 
-    QDockWidget* dock() const { return dock_; }
+    QDockWidget *dock() const { return dock_; }
 
-    void set_target_provider(std::function<mmdm::SessionAccess*()> provider);
+    void set_target_provider(std::function<mmdm::SessionAccess *()> provider);
 
-    mmdm::ScriptReport run(const std::string& code);
+    mmdm::ScriptReport run(const std::string &code);
 
-    const mmdm::ScriptReport& last() const { return last_; }
+    const mmdm::ScriptReport &last() const { return last_; }
     long long executions() const;
     QString panel_text() const;
     bool visible() const;
@@ -35,14 +35,14 @@ public:
     void set_visible(bool on);
     void retranslate();
 
-private:
-    void append(const QString& line);
+  private:
+    void append(const QString &line);
 
-    QDockWidget* dock_ = nullptr;
-    QPlainTextEdit* output_ = nullptr;
-    QLineEdit* input_ = nullptr;
-    QToolButton* run_button_ = nullptr;
-    std::function<mmdm::SessionAccess*()> target_provider_;
+    QDockWidget *dock_ = nullptr;
+    QPlainTextEdit *output_ = nullptr;
+    QLineEdit *input_ = nullptr;
+    QToolButton *run_button_ = nullptr;
+    std::function<mmdm::SessionAccess *()> target_provider_;
     mmdm::ScriptInterpreter interpreter_;
     mmdm::ScriptReport last_;
 };

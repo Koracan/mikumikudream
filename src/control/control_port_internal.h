@@ -51,11 +51,10 @@ struct JsonValue {
 };
 
 class JsonReader {
-public:
-    explicit JsonReader(const std::string& source) : text_(source) {}
+  public:
+    explicit JsonReader(const std::string &source) : text_(source) {}
 
-    bool parse(JsonValue* out, std::string* error)
-    {
+    bool parse(JsonValue *out, std::string *error) {
         skip_space();
         if (!value(out, 0)) {
             *error = problem_;
@@ -69,28 +68,27 @@ public:
         return true;
     }
 
-private:
+  private:
     static constexpr int kMaxDepth = 32;
 
-    void skip_space()
-    {
+    void skip_space() {
         while (at_ < text_.size()) {
             const char c = text_[at_];
-            if (c != ' ' && c != '\t' && c != '\n' && c != '\r') break;
+            if (c != ' ' && c != '\t' && c != '\n' && c != '\r')
+                break;
             ++at_;
         }
     }
 
-    bool literal(const char* word)
-    {
+    bool literal(const char *word) {
         const std::size_t size = std::char_traits<char>::length(word);
-        if (text_.compare(at_, size, word) != 0) return false;
+        if (text_.compare(at_, size, word) != 0)
+            return false;
         at_ += size;
         return true;
     }
 
-    static void append_utf8(std::string& out, std::uint32_t code)
-    {
+    static void append_utf8(std::string &out, std::uint32_t code) {
         if (code <= 0x7F) {
             out.push_back(static_cast<char>(code));
         } else if (code <= 0x7FF) {
@@ -103,9 +101,9 @@ private:
         }
     }
 
-    bool hex4(std::uint32_t* out)
-    {
-        if (at_ + 4 > text_.size()) return false;
+    bool hex4(std::uint32_t *out) {
+        if (at_ + 4 > text_.size())
+            return false;
         std::uint32_t code = 0;
         for (int i = 0; i < 4; ++i) {
             const char c = text_[at_++];
@@ -124,56 +122,75 @@ private:
         return true;
     }
 
-    bool string_value(std::string* out)
-    {
-        if (at_ >= text_.size() || text_[at_] != '"') return false;
+    bool string_value(std::string *out) {
+        if (at_ >= text_.size() || text_[at_] != '"')
+            return false;
         ++at_;
         out->clear();
         while (at_ < text_.size()) {
             const char c = text_[at_++];
-            if (c == '"') return true;
+            if (c == '"')
+                return true;
             if (c != '\\') {
                 out->push_back(c);
                 continue;
             }
-            if (at_ >= text_.size()) return false;
+            if (at_ >= text_.size())
+                return false;
             const char escape = text_[at_++];
             switch (escape) {
-                case '"': out->push_back('"'); break;
-                case '\\': out->push_back('\\'); break;
-                case '/': out->push_back('/'); break;
-                case 'b': out->push_back('\b'); break;
-                case 'f': out->push_back('\f'); break;
-                case 'n': out->push_back('\n'); break;
-                case 'r': out->push_back('\r'); break;
-                case 't': out->push_back('\t'); break;
-                case 'u': {
-                    std::uint32_t code = 0;
-                    if (!hex4(&code)) return false;
-                    if (code >= 0xD800 && code <= 0xDBFF && at_ + 1 < text_.size() &&
-                        text_[at_] == '\\' && text_[at_ + 1] == 'u') {
-                        at_ += 2;
-                        std::uint32_t low = 0;
-                        if (!hex4(&low)) return false;
-                        if (low >= 0xDC00 && low <= 0xDFFF) {
-                            code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
-                        } else {
-                            append_utf8(*out, 0xFFFD);
-                            code = low;
-                        }
-                    }
-                    append_utf8(*out, code);
-                    break;
-                }
-                default:
+            case '"':
+                out->push_back('"');
+                break;
+            case '\\':
+                out->push_back('\\');
+                break;
+            case '/':
+                out->push_back('/');
+                break;
+            case 'b':
+                out->push_back('\b');
+                break;
+            case 'f':
+                out->push_back('\f');
+                break;
+            case 'n':
+                out->push_back('\n');
+                break;
+            case 'r':
+                out->push_back('\r');
+                break;
+            case 't':
+                out->push_back('\t');
+                break;
+            case 'u': {
+                std::uint32_t code = 0;
+                if (!hex4(&code))
                     return false;
+                if (code >= 0xD800 && code <= 0xDBFF && at_ + 1 < text_.size() && text_[at_] == '\\' &&
+                    text_[at_ + 1] == 'u') {
+                    at_ += 2;
+                    std::uint32_t low = 0;
+                    if (!hex4(&low))
+                        return false;
+                    if (low >= 0xDC00 && low <= 0xDFFF) {
+                        code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                    } else {
+                        append_utf8(*out, 0xFFFD);
+                        code = low;
+                    }
+                }
+                append_utf8(*out, code);
+                break;
+            }
+            default:
+                return false;
             }
         }
         return false;
     }
 
-    bool value(JsonValue* out, int depth)
-    {
+    bool value(JsonValue *out, int depth) {
         if (depth > kMaxDepth) {
             problem_ = "it nests deeper than " + std::to_string(kMaxDepth) + " levels";
             return false;
@@ -195,8 +212,7 @@ private:
                 skip_space();
                 std::string key;
                 if (!string_value(&key)) {
-                    problem_ = "an object key at byte " + std::to_string(at_) +
-                               " is not a quoted name";
+                    problem_ = "an object key at byte " + std::to_string(at_) + " is not a quoted name";
                     return false;
                 }
                 skip_space();
@@ -207,7 +223,8 @@ private:
                 ++at_;
                 skip_space();
                 JsonValue member;
-                if (!value(&member, depth + 1)) return false;
+                if (!value(&member, depth + 1))
+                    return false;
                 out->members.emplace_back(key, std::move(member));
                 skip_space();
                 if (at_ < text_.size() && text_[at_] == ',') {
@@ -233,7 +250,8 @@ private:
             for (;;) {
                 skip_space();
                 JsonValue item;
-                if (!value(&item, depth + 1)) return false;
+                if (!value(&item, depth + 1))
+                    return false;
                 out->items.push_back(std::move(item));
                 skip_space();
                 if (at_ < text_.size() && text_[at_] == ',') {
@@ -272,19 +290,24 @@ private:
         }
         if (c == '-' || (c >= '0' && c <= '9')) {
             std::size_t end = at_;
-            if (text_[end] == '-') ++end;
-            while (end < text_.size() && text_[end] >= '0' && text_[end] <= '9') ++end;
+            if (text_[end] == '-')
+                ++end;
+            while (end < text_.size() && text_[end] >= '0' && text_[end] <= '9')
+                ++end;
             if (end < text_.size() && text_[end] == '.') {
                 ++end;
-                while (end < text_.size() && text_[end] >= '0' && text_[end] <= '9') ++end;
+                while (end < text_.size() && text_[end] >= '0' && text_[end] <= '9')
+                    ++end;
             }
             if (end < text_.size() && (text_[end] == 'e' || text_[end] == 'E')) {
                 ++end;
-                if (end < text_.size() && (text_[end] == '+' || text_[end] == '-')) ++end;
-                while (end < text_.size() && text_[end] >= '0' && text_[end] <= '9') ++end;
+                if (end < text_.size() && (text_[end] == '+' || text_[end] == '-'))
+                    ++end;
+                while (end < text_.size() && text_[end] >= '0' && text_[end] <= '9')
+                    ++end;
             }
             const std::string token = text_.substr(at_, end - at_);
-            char* stop = nullptr;
+            char *stop = nullptr;
             const double number = std::strtod(token.c_str(), &stop);
             if (stop == nullptr || *stop != '\0') {
                 problem_ = "'" + token + "' is not a number";
@@ -299,7 +322,7 @@ private:
         return false;
     }
 
-    const std::string& text_;
+    const std::string &text_;
     std::size_t at_ = 0;
     std::string problem_;
 };
@@ -435,34 +458,36 @@ struct PortCounters {
     long long abandoned = 0;
 };
 
-PortOutcome refusal_outcome(const std::string& op, const std::string& context, const std::string& line);
-RequestName name_of(const std::string& text);
-bool control_request_takes(const std::string& op, const std::string& field);
-bool declares_data_answer(const std::string& name);
-bool declares_edit_writes(const std::string& name);
-bool is_control_request(const RequestName& name, std::string* op);
-bool is_one_json_object(const std::string& text);
-const ControlPortOpBlock* declared_block_reader(const std::string& block);
-const ControlPortOpDecl* declared_on_demand_op(const std::string& op);
-const JsonValue* member_of(const JsonValue& object, const std::string& name);
+PortOutcome refusal_outcome(const std::string &op, const std::string &context, const std::string &line);
+RequestName name_of(const std::string &text);
+bool control_request_takes(const std::string &op, const std::string &field);
+bool declares_data_answer(const std::string &name);
+bool declares_edit_writes(const std::string &name);
+bool is_control_request(const RequestName &name, std::string *op);
+bool is_one_json_object(const std::string &text);
+const ControlPortOpBlock *declared_block_reader(const std::string &block);
+const ControlPortOpDecl *declared_on_demand_op(const std::string &op);
+const JsonValue *member_of(const JsonValue &object, const std::string &name);
 long long now_ms();
-std::string control_request_takes_text(const std::string& op);
-std::string control_response_json(const PortOutcome& outcome, long long duration_ms, const PortQueue& queue, const ControlFacts& facts, int port);
+std::string control_request_takes_text(const std::string &op);
+std::string control_response_json(const PortOutcome &outcome, long long duration_ms, const PortQueue &queue,
+                                  const ControlFacts &facts, int port);
 std::string declared_op_names_text();
-std::string peer_name(const sockaddr_in& peer);
-std::string response_json(HostView* view, const mmdm::gui::AppSession* session, const PortOutcome& outcome, long long duration_ms, int port, const PortQueue& queue);
+std::string peer_name(const sockaddr_in &peer);
+std::string response_json(HostView *view, const mmdm::gui::AppSession *session, const PortOutcome &outcome,
+                          long long duration_ms, int port, const PortQueue &queue);
 std::string served_ops_json();
-std::string undeclared_field_refusal(const JsonValue& root);
+std::string undeclared_field_refusal(const JsonValue &root);
 
 struct BusyFlag {
-    bool* flag;
-    explicit BusyFlag(bool* target) : flag(target) { *flag = true; }
+    bool *flag;
+    explicit BusyFlag(bool *target) : flag(target) { *flag = true; }
     ~BusyFlag() { *flag = false; }
 };
 
 struct ScriptRunningFlag {
-    std::atomic<bool>* flag;
-    explicit ScriptRunningFlag(std::atomic<bool>* target) : flag(target) { flag->store(true); }
+    std::atomic<bool> *flag;
+    explicit ScriptRunningFlag(std::atomic<bool> *target) : flag(target) { flag->store(true); }
     ~ScriptRunningFlag() { flag->store(false); }
 };
 
@@ -471,14 +496,14 @@ struct ScriptRunningFlag {
 using namespace control_port_detail;
 
 struct ControlPort::Impl {
-    HostView* window = nullptr;
-    mmdm::gui::AppSession* session = nullptr;
-    mmdm::SessionAccess* session_access = nullptr;
+    HostView *window = nullptr;
+    mmdm::gui::AppSession *session = nullptr;
+    mmdm::SessionAccess *session_access = nullptr;
     std::unique_ptr<mmdm::ScriptInterpreter> interpreter;
     bool busy = false;
     std::atomic<bool> modal{false};
     std::atomic<bool> script_running{false};
-    std::atomic<mmdm::gui::AppSession*> session_for_cancel{nullptr};
+    std::atomic<mmdm::gui::AppSession *> session_for_cancel{nullptr};
     enum class SendFault { Error, Zero };
     std::vector<SendFault> send_faults;
 
@@ -512,44 +537,44 @@ struct ControlPort::Impl {
 
     void set_non_blocking(SOCKET socket);
     void stop_thread();
-    PortQueue readings_of(const PendingRequest& item) const;
+    PortQueue readings_of(const PendingRequest &item) const;
     PortQueue wire_readings() const;
-    PortQueue killed_wait_readings(const PendingRequest& queued) const;
-    void finish(const PendingRequest& item, const PortOutcome& outcome, long long duration_ms);
+    PortQueue killed_wait_readings(const PendingRequest &queued) const;
+    void finish(const PendingRequest &item, const PortOutcome &outcome, long long duration_ms);
     void answer_wire_refusals();
     void answer_one_request();
     void drain_once();
-    std::string cannot_listen_message(int port_number, const std::string& why) const;
-    void publish_startup_failure(const std::string& message);
+    std::string cannot_listen_message(int port_number, const std::string &why) const;
+    void publish_startup_failure(const std::string &message);
     bool open_listener();
     void close_all();
     void wire_loop();
     void wire_tick();
     void accept_new();
     void read_clients();
-    void read_client(Client& client);
-    void drain_client(Client& client);
+    void read_client(Client &client);
+    void drain_client(Client &client);
     void hand_requests_over();
     void notice_abandoned_requests();
     void mark_abandoned(unsigned long long sequence);
     void timeout_clients();
     void collect_answers();
-    bool take_injected_send(int* result);
+    bool take_injected_send(int *result);
     void write_clients();
     void apply_send_timeout();
     void reap_dead();
     bool nothing_is_going_out() const;
     void mark_the_quit_answer_as_out(unsigned long long sequence);
-    void deliver_on_wire(unsigned long long sequence, const std::string& body);
-    PortOutcome do_status(const PendingRequest& item);
-    ClearedWork clear_the_running_one_and_the_queue(const std::string& why, ControlFacts* facts);
-    PortOutcome do_quit(const PendingRequest& item, ControlFacts* facts);
-    PortOutcome do_kill(const PendingRequest& item, ControlFacts* facts);
-    void answer_control_request(const std::string& text, const PendingRequest& item);
-    PortOutcome run_request(const std::string& text);
-    bool context_of(const JsonValue& root, std::string* context, std::string* problem);
-    PortOutcome run_operator(const JsonValue& root);
-    PortOutcome run_script(const JsonValue& root);
+    void deliver_on_wire(unsigned long long sequence, const std::string &body);
+    PortOutcome do_status(const PendingRequest &item);
+    ClearedWork clear_the_running_one_and_the_queue(const std::string &why, ControlFacts *facts);
+    PortOutcome do_quit(const PendingRequest &item, ControlFacts *facts);
+    PortOutcome do_kill(const PendingRequest &item, ControlFacts *facts);
+    void answer_control_request(const std::string &text, const PendingRequest &item);
+    PortOutcome run_request(const std::string &text);
+    bool context_of(const JsonValue &root, std::string *context, std::string *problem);
+    PortOutcome run_operator(const JsonValue &root);
+    PortOutcome run_script(const JsonValue &root);
 };
 
 }

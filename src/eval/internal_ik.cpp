@@ -21,8 +21,8 @@ std::string text_number(float value) {
 
 float clampf(float v, float lo, float hi);
 
-int count_collinear_links(const std::vector<IkBoneTransform>& world, const IkConstraint& constraint,
-                          std::size_t end_index, const Vec3& goal) {
+int count_collinear_links(const std::vector<IkBoneTransform> &world, const IkConstraint &constraint,
+                          std::size_t end_index, const Vec3 &goal) {
     int collinear = 0;
     for (std::size_t k = 0; k < constraint.links.size(); k++) {
         const Vec3 origin = world[static_cast<std::size_t>(constraint.links[k].bone)].position;
@@ -35,58 +35,57 @@ int count_collinear_links(const std::vector<IkBoneTransform>& world, const IkCon
         const Vec3 n1 = normalize(v1);
         const Vec3 n2 = normalize(v2);
         const float angle = std::atan2(length(cross(n1, n2)), clampf(dot(n1, n2), -1.0f, 1.0f));
-        if (angle < kAngleEpsilon) ++collinear;
+        if (angle < kAngleEpsilon)
+            ++collinear;
     }
     return collinear;
 }
 
 float no_negative_zero(float v) { return v == 0.0f ? 0.0f : v; }
-Vec3 clean(const Vec3& v) { return Vec3{no_negative_zero(v.x), no_negative_zero(v.y), no_negative_zero(v.z)}; }
+Vec3 clean(const Vec3 &v) { return Vec3{no_negative_zero(v.x), no_negative_zero(v.y), no_negative_zero(v.z)}; }
 
-bool same_bits(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
-bool same_bits(const Quat& a, const Quat& b) {
-    return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w;
-}
+bool same_bits(const Vec3 &a, const Vec3 &b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+bool same_bits(const Quat &a, const Quat &b) { return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w; }
 
 float clampf(float v, float lo, float hi) { return std::fmax(lo, std::fmin(hi, v)); }
 
-float distance_between(const Vec3& a, const Vec3& b) { return length(a - b); }
+float distance_between(const Vec3 &a, const Vec3 &b) { return length(a - b); }
 
-float angle_between_rotations(const Quat& a, const Quat& b) {
+float angle_between_rotations(const Quat &a, const Quat &b) {
     const float d = clampf(std::fabs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w), 0.0f, 1.0f);
     return 2.0f * std::acos(d);
 }
 
-Vec3 clamp_into_box(const Vec3& euler, const IkLinkLimit& limit) {
+Vec3 clamp_into_box(const Vec3 &euler, const IkLinkLimit &limit) {
     return Vec3{clampf(euler.x, limit.lower.x, limit.upper.x), clampf(euler.y, limit.lower.y, limit.upper.y),
                 clampf(euler.z, limit.lower.z, limit.upper.z)};
 }
 
-bool inside_box(const Vec3& euler, const IkLinkLimit& limit) {
+bool inside_box(const Vec3 &euler, const IkLinkLimit &limit) {
     return euler.x >= limit.lower.x - kBoxEpsilon && euler.x <= limit.upper.x + kBoxEpsilon &&
            euler.y >= limit.lower.y - kBoxEpsilon && euler.y <= limit.upper.y + kBoxEpsilon &&
            euler.z >= limit.lower.z - kBoxEpsilon && euler.z <= limit.upper.z + kBoxEpsilon;
 }
 
-Vec3 outside_distance(const Vec3& euler, const IkLinkLimit& limit) {
+Vec3 outside_distance(const Vec3 &euler, const IkLinkLimit &limit) {
     return Vec3{std::fmax(0.0f, std::fmax(limit.lower.x - euler.x, euler.x - limit.upper.x)),
                 std::fmax(0.0f, std::fmax(limit.lower.y - euler.y, euler.y - limit.upper.y)),
                 std::fmax(0.0f, std::fmax(limit.lower.z - euler.z, euler.z - limit.upper.z))};
 }
 
-std::string vec_text(const Vec3& v, const char* format = "%.9g,%.9g,%.9g") {
+std::string vec_text(const Vec3 &v, const char *format = "%.9g,%.9g,%.9g") {
     char buffer[160];
     std::snprintf(buffer, sizeof(buffer), format, static_cast<double>(v.x), static_cast<double>(v.y),
                   static_cast<double>(v.z));
     return buffer;
 }
 
-Vec3 radians_to_degrees(const Vec3& radians) {
+Vec3 radians_to_degrees(const Vec3 &radians) {
     const float scale = 180.0f / kPi;
     return Vec3{radians.x * scale, radians.y * scale, radians.z * scale};
 }
 
-std::string box_text(const IkLinkLimit& limit) {
+std::string box_text(const IkLinkLimit &limit) {
     char buffer[192];
     std::snprintf(buffer, sizeof(buffer), "degrees [%.6g,%.6g]x[%.6g,%.6g]x[%.6g,%.6g]",
                   static_cast<double>(limit.lower.x) * 180.0 / static_cast<double>(kPi),
@@ -98,19 +97,20 @@ std::string box_text(const IkLinkLimit& limit) {
     return buffer;
 }
 
-std::string bone_label(const SkeletonLike& skeleton, BoneIndex bone) {
-    const std::string& name = skeleton.bones[static_cast<std::size_t>(bone)].name;
+std::string bone_label(const SkeletonLike &skeleton, BoneIndex bone) {
+    const std::string &name = skeleton.bones[static_cast<std::size_t>(bone)].name;
     return "'" + (name.empty() ? std::string("(unnamed)") : name) + "' (index " + std::to_string(bone) + ")";
 }
 
-void build_hierarchy(const SkeletonLike& skeleton, std::vector<BoneIndex>& parent,
-                     std::vector<std::vector<BoneIndex>>& children) {
+void build_hierarchy(const SkeletonLike &skeleton, std::vector<BoneIndex> &parent,
+                     std::vector<std::vector<BoneIndex>> &children) {
     const std::size_t count = skeleton.bones.size();
     parent.assign(count, -1);
     children.assign(count, {});
     for (std::size_t i = 0; i < count; i++) {
         const BoneIndex p = skeleton.bones[i].parent;
-        if (p < 0 || static_cast<std::size_t>(p) >= count || static_cast<std::size_t>(p) == i) continue;
+        if (p < 0 || static_cast<std::size_t>(p) >= count || static_cast<std::size_t>(p) == i)
+            continue;
         bool loop = false;
         BoneIndex walk = p;
         for (std::size_t step = 0; step <= count; step++) {
@@ -119,59 +119,63 @@ void build_hierarchy(const SkeletonLike& skeleton, std::vector<BoneIndex>& paren
                 break;
             }
             const BoneIndex next = skeleton.bones[static_cast<std::size_t>(walk)].parent;
-            if (next < 0 || static_cast<std::size_t>(next) >= count || next == walk) break;
+            if (next < 0 || static_cast<std::size_t>(next) >= count || next == walk)
+                break;
             walk = next;
         }
-        if (loop) continue;
+        if (loop)
+            continue;
         parent[i] = p;
     }
     for (std::size_t i = 0; i < count; i++) {
-        if (parent[i] >= 0) children[static_cast<std::size_t>(parent[i])].push_back(static_cast<BoneIndex>(i));
+        if (parent[i] >= 0)
+            children[static_cast<std::size_t>(parent[i])].push_back(static_cast<BoneIndex>(i));
     }
 }
 
-bool is_descendant(const std::vector<BoneIndex>& parent, BoneIndex bone, BoneIndex ancestor) {
-    if (bone == ancestor) return false;
+bool is_descendant(const std::vector<BoneIndex> &parent, BoneIndex bone, BoneIndex ancestor) {
+    if (bone == ancestor)
+        return false;
     BoneIndex walk = parent[static_cast<std::size_t>(bone)];
     for (std::size_t step = 0; walk >= 0 && step <= parent.size(); step++) {
-        if (walk == ancestor) return true;
+        if (walk == ancestor)
+            return true;
         walk = parent[static_cast<std::size_t>(walk)];
     }
     return false;
 }
 
-void collect_subtree(BoneIndex root, const std::vector<std::vector<BoneIndex>>& children,
-                     std::vector<BoneIndex>& out) {
+void collect_subtree(BoneIndex root, const std::vector<std::vector<BoneIndex>> &children, std::vector<BoneIndex> &out) {
     out.clear();
     std::vector<BoneIndex> stack{root};
     while (!stack.empty()) {
         const BoneIndex bone = stack.back();
         stack.pop_back();
         out.push_back(bone);
-        const std::vector<BoneIndex>& kids = children[static_cast<std::size_t>(bone)];
-        for (std::size_t i = kids.size(); i-- > 0;) stack.push_back(kids[i]);
+        const std::vector<BoneIndex> &kids = children[static_cast<std::size_t>(bone)];
+        for (std::size_t i = kids.size(); i-- > 0;)
+            stack.push_back(kids[i]);
     }
 }
 
-Quat local_rotation(const std::vector<IkBoneTransform>& world, const std::vector<BoneIndex>& parent,
-                    BoneIndex bone) {
+Quat local_rotation(const std::vector<IkBoneTransform> &world, const std::vector<BoneIndex> &parent, BoneIndex bone) {
     const BoneIndex p = parent[static_cast<std::size_t>(bone)];
-    const Quat& own = world[static_cast<std::size_t>(bone)].rotation;
-    if (p < 0) return own;
+    const Quat &own = world[static_cast<std::size_t>(bone)].rotation;
+    if (p < 0)
+        return own;
     return quat_mul(quat_conjugate(world[static_cast<std::size_t>(p)].rotation), own);
 }
 
-Quat parent_rotation(const std::vector<IkBoneTransform>& world, const std::vector<BoneIndex>& parent,
-                     BoneIndex bone) {
+Quat parent_rotation(const std::vector<IkBoneTransform> &world, const std::vector<BoneIndex> &parent, BoneIndex bone) {
     const BoneIndex p = parent[static_cast<std::size_t>(bone)];
     return p < 0 ? Quat{} : world[static_cast<std::size_t>(p)].rotation;
 }
 
-void rotate_subtree(std::vector<IkBoneTransform>& world, const std::vector<BoneIndex>& subtree, BoneIndex root,
-                    const Quat& delta) {
+void rotate_subtree(std::vector<IkBoneTransform> &world, const std::vector<BoneIndex> &subtree, BoneIndex root,
+                    const Quat &delta) {
     const Vec3 pivot = world[static_cast<std::size_t>(root)].position;
     for (BoneIndex index : subtree) {
-        IkBoneTransform& bone = world[static_cast<std::size_t>(index)];
+        IkBoneTransform &bone = world[static_cast<std::size_t>(index)];
         bone.position = pivot + quat_rotate(delta, bone.position - pivot);
         bone.rotation = quat_normalize(quat_mul(delta, bone.rotation));
     }
@@ -179,27 +183,33 @@ void rotate_subtree(std::vector<IkBoneTransform>& world, const std::vector<BoneI
 
 }
 
-const char* ik_solve_outcome_name(IkSolveOutcome outcome) {
+const char *ik_solve_outcome_name(IkSolveOutcome outcome) {
     switch (outcome) {
-        case IkSolveOutcome::kConverged: return "converged";
-        case IkSolveOutcome::kUnreachable: return "unreachable";
-        case IkSolveOutcome::kSingularCollinear: return "singular_collinear";
-        case IkSolveOutcome::kStalled: return "stalled";
-        case IkSolveOutcome::kInvalid: return "invalid";
+    case IkSolveOutcome::kConverged:
+        return "converged";
+    case IkSolveOutcome::kUnreachable:
+        return "unreachable";
+    case IkSolveOutcome::kSingularCollinear:
+        return "singular_collinear";
+    case IkSolveOutcome::kStalled:
+        return "stalled";
+    case IkSolveOutcome::kInvalid:
+        return "invalid";
     }
     return "invalid";
 }
 
-bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constraint,
-                       const std::vector<IkBoneTransform>& initial, IkSolveResult& result) {
+bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constraint,
+                       const std::vector<IkBoneTransform> &initial, IkSolveResult &result) {
     result = IkSolveResult{};
     result.zero_displacement = true;
     result.bones = initial;
     result.links.resize(constraint.links.size());
-    for (std::size_t k = 0; k < constraint.links.size(); k++) result.links[k].bone = constraint.links[k].bone;
+    for (std::size_t k = 0; k < constraint.links.size(); k++)
+        result.links[k].bone = constraint.links[k].bone;
 
     const std::size_t bone_count = skeleton.bones.size();
-    const auto invalid = [&result](const std::string& message) {
+    const auto invalid = [&result](const std::string &message) {
         result.ok = false;
         result.outcome = IkSolveOutcome::kInvalid;
         result.warnings.push_back(IkSolveWarning{"internal_ik.invalid_constraint", message});
@@ -221,8 +231,8 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
                        "result)");
     }
     if (constraint.end_bone < 0 || static_cast<std::size_t>(constraint.end_bone) >= bone_count) {
-        return invalid("the end bone index (" + std::to_string(constraint.end_bone) +
-                       ") is not in this model (bones " + std::to_string(bone_count) + ")");
+        return invalid("the end bone index (" + std::to_string(constraint.end_bone) + ") is not in this model (bones " +
+                       std::to_string(bone_count) + ")");
     }
     if (constraint.has_goal_bone() && static_cast<std::size_t>(constraint.goal_bone) >= bone_count) {
         return invalid("the goal bone index (" + std::to_string(constraint.goal_bone) + ") is not in this model");
@@ -254,7 +264,7 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
     }
 
     result.bones = initial;
-    std::vector<IkBoneTransform>& world = result.bones;
+    std::vector<IkBoneTransform> &world = result.bones;
 
     const std::size_t end_index = static_cast<std::size_t>(constraint.end_bone);
     if (constraint.has_goal_bone()) {
@@ -287,7 +297,7 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
         collect_subtree(bone, children, states[k].subtree);
         states[k].initial_local = quat_normalize(local_rotation(world, parent, bone));
         states[k].euler = clean(euler_xyz_from_quat(states[k].initial_local, Vec3{}));
-        IkLinkSolution& solution = result.links[k];
+        IkLinkSolution &solution = result.links[k];
         solution.bone = bone;
         solution.initial_euler = states[k].euler;
         solution.final_euler = states[k].euler;
@@ -303,8 +313,9 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
         result.initial_outside_limit = true;
         std::string detail;
         for (std::size_t k = 0; k < constraint.links.size(); k++) {
-            if (!result.links[k].initial_outside_limit) continue;
-            const IkLinkLimit& limit = constraint.links[k].limit;
+            if (!result.links[k].initial_outside_limit)
+                continue;
+            const IkLinkLimit &limit = constraint.links[k].limit;
             const Vec3 out = outside_distance(states[k].euler, limit);
             detail += (detail.empty() ? "" : "; ") + bone_label(skeleton, constraint.links[k].bone) +
                       " initial euler " + vec_text(radians_to_degrees(states[k].euler), "%.6g,%.6g,%.6g") +
@@ -329,27 +340,32 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
         bool any_rotation = false;
         for (std::size_t k = constraint.links.size(); k-- > 0;) {
             const BoneIndex bone = constraint.links[k].bone;
-            if (bone == constraint.end_bone) continue;
+            if (bone == constraint.end_bone)
+                continue;
             const Vec3 origin = world[static_cast<std::size_t>(bone)].position;
             const Vec3 v1 = world[end_index].position - origin;
             const Vec3 v2 = result.goal - origin;
-            if (length(v1) < kDirectionEpsilon || length(v2) < kDirectionEpsilon) continue;
+            if (length(v1) < kDirectionEpsilon || length(v2) < kDirectionEpsilon)
+                continue;
             const Vec3 n1 = normalize(v1);
             const Vec3 n2 = normalize(v2);
-                        // acos 会把 cosθ≈1 舍成 0、直接返回 0：解算会卡在残差约 1e-4 的假不动点上。
+            // acos 会把 cosθ≈1 舍成 0、直接返回 0：解算会卡在残差约 1e-4 的假不动点上。
 
             const Vec3 axis = cross(n1, n2);
             const float axis_length = length(axis);
             const float angle = std::atan2(axis_length, clampf(dot(n1, n2), -1.0f, 1.0f));
-            if (angle < kAngleEpsilon) continue;
-            if (axis_length < kAxisEpsilon) continue;
+            if (angle < kAngleEpsilon)
+                continue;
+            if (axis_length < kAxisEpsilon)
+                continue;
             rotate_subtree(world, states[k].subtree, bone, quat_from_axis_angle(axis * (1.0f / axis_length), angle));
             any_rotation = true;
 
-            const IkLinkLimit& limit = constraint.links[k].limit;
-            if (!limit.enabled) continue;
-            const Vec3 euler = clean(euler_xyz_from_quat(quat_normalize(local_rotation(world, parent, bone)),
-                                                        states[k].euler));
+            const IkLinkLimit &limit = constraint.links[k].limit;
+            if (!limit.enabled)
+                continue;
+            const Vec3 euler =
+                clean(euler_xyz_from_quat(quat_normalize(local_rotation(world, parent, bone)), states[k].euler));
             const Vec3 clamped = clean(clamp_into_box(euler, limit));
             if (!same_bits(clamped, euler)) {
                 const Quat target_world =
@@ -367,8 +383,10 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
             best_distance = distance;
             best = world;
         }
-        if (best_distance <= kConvergedDistance) break;
-        if (!any_rotation) break;
+        if (best_distance <= kConvergedDistance)
+            break;
+        if (!any_rotation)
+            break;
     }
     world = best;
 
@@ -393,7 +411,7 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
         result.links[k].final_euler = clean(euler_xyz_from_quat(final_local, result.links[k].initial_euler));
     }
 
-        // 「共线」判定必须排在「可达」之后：笔直朝下、目标正下方 0.90 时两者都成立，那个残差是够不到。
+    // 「共线」判定必须排在「可达」之后：笔直朝下、目标正下方 0.90 时两者都成立，那个残差是够不到。
 
     if (result.residual <= kConvergedDistance) {
         result.outcome = IkSolveOutcome::kConverged;
@@ -415,9 +433,12 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
                 text_number(result.root_to_goal) + " <= chain length " + text_number(result.chain_length) +
                 ") but every chain link is collinear with the goal (cross length exactly 0), so the first order "
                 "information is degenerate and CCD cannot leave the line. This is DELIBERATE, not a wrong answer: "
-                "zero displacement = " + std::string(result.zero_displacement ? "true" : "false") +
-                ", residual " + text_number(result.residual) + " (= |chain length - root to goal| when the chain is "
-                "straight and aimed), iterations used " + std::to_string(iterations_used) +
+                "zero displacement = " +
+                std::string(result.zero_displacement ? "true" : "false") + ", residual " +
+                text_number(result.residual) +
+                " (= |chain length - root to goal| when the chain is "
+                "straight and aimed), iterations used " +
+                std::to_string(iterations_used) +
                 (initial_collinear_links == static_cast<int>(constraint.links.size())
                      ? std::string("; the injected initial value was already collinear")
                      : std::string("; the solver pulled the chain into the collinear configuration")) +

@@ -8,7 +8,7 @@ namespace mmdm {
 namespace json {
 namespace {
 
-void append_utf8(std::string& out, std::uint32_t code) {
+void append_utf8(std::string &out, std::uint32_t code) {
     if (code <= 0x7F) {
         out.push_back(static_cast<char>(code));
     } else if (code <= 0x7FF) {
@@ -26,8 +26,8 @@ void append_utf8(std::string& out, std::uint32_t code) {
     }
 }
 
-void append_sanitized(std::string& out, const std::string& value) {
-    const auto* bytes = reinterpret_cast<const unsigned char*>(value.data());
+void append_sanitized(std::string &out, const std::string &value) {
+    const auto *bytes = reinterpret_cast<const unsigned char *>(value.data());
     const std::size_t size = value.size();
     std::size_t i = 0;
     while (i < size) {
@@ -77,7 +77,7 @@ void append_sanitized(std::string& out, const std::string& value) {
 
 }
 
-std::string quote(const std::string& value) {
+std::string quote(const std::string &value) {
     std::string sanitized;
     sanitized.reserve(value.size());
     append_sanitized(sanitized, value);
@@ -87,13 +87,27 @@ std::string quote(const std::string& value) {
     for (char raw : sanitized) {
         const unsigned char c = static_cast<unsigned char>(raw);
         switch (c) {
-        case '"': out += "\\\""; break;
-        case '\\': out += "\\\\"; break;
-        case '\b': out += "\\b"; break;
-        case '\f': out += "\\f"; break;
-        case '\n': out += "\\n"; break;
-        case '\r': out += "\\r"; break;
-        case '\t': out += "\\t"; break;
+        case '"':
+            out += "\\\"";
+            break;
+        case '\\':
+            out += "\\\\";
+            break;
+        case '\b':
+            out += "\\b";
+            break;
+        case '\f':
+            out += "\\f";
+            break;
+        case '\n':
+            out += "\\n";
+            break;
+        case '\r':
+            out += "\\r";
+            break;
+        case '\t':
+            out += "\\t";
+            break;
         default:
             if (c < 0x20) {
                 char buffer[8];
@@ -118,9 +132,7 @@ std::string number(double value) {
     return buffer;
 }
 
-std::string number(float value) {
-    return number(static_cast<double>(value));
-}
+std::string number(float value) { return number(static_cast<double>(value)); }
 
 std::string integer(long long value) {
     char buffer[32];

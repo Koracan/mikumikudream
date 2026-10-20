@@ -8,24 +8,24 @@
 namespace mmdm {
 
 class BulletPhysicsStepper final : public PhysicsStepper {
-public:
-    explicit BulletPhysicsStepper(const PhysicsProfile& profile);
+  public:
+    explicit BulletPhysicsStepper(const PhysicsProfile &profile);
     ~BulletPhysicsStepper() override;
 
-    void build_world(Scene& scene, FrameIndex seed_frame) override;
-    void request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote& note) override;
+    void build_world(Scene &scene, FrameIndex seed_frame) override;
+    void request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote &note) override;
     void reset_world() override;
-    void preroll(Scene& scene) override;
-    void begin_frame(Scene& scene, FrameIndex frame) override;
-    void substep(Scene& scene, const PhysicsStepContext& context) override;
-    void end_frame(Scene& scene, FrameIndex frame) override;
-    void continue_substeps(Scene& scene, int count, double step_seconds) override;
-    const PhysicsRunReport& report() const override { return report_; }
+    void preroll(Scene &scene) override;
+    void begin_frame(Scene &scene, FrameIndex frame) override;
+    void substep(Scene &scene, const PhysicsStepContext &context) override;
+    void end_frame(Scene &scene, FrameIndex frame) override;
+    void continue_substeps(Scene &scene, int count, double step_seconds) override;
+    const PhysicsRunReport &report() const override { return report_; }
     PhysicsWorldReadings readings() const override;
 
     void set_substeps(int substeps) override;
     void set_seed_preroll(int blend_steps, int hold_steps) override;
-    void inject_world_inputs(const PhysicsWorldInputSwap& swap) override;
+    void inject_world_inputs(const PhysicsWorldInputSwap &swap) override;
 
     int substeps() const;
     long long steps() const override;
@@ -33,11 +33,11 @@ public:
 
     bool last_frame_advanced() const override;
 
-    void current_body_samples(std::vector<PhysicsBodySample>& out) const override;
+    void current_body_samples(std::vector<PhysicsBodySample> &out) const override;
     PhysicsContactStats contacts() const override;
 
-private:
-    void perform_rebuild(Scene& scene, FrameIndex seed_frame, const PhysicsWorldRebuildNote& note);
+  private:
+    void perform_rebuild(Scene &scene, FrameIndex seed_frame, const PhysicsWorldRebuildNote &note);
     PhysicsProfile seeded_profile() const;
     struct Impl;
     std::unique_ptr<Impl> impl_;

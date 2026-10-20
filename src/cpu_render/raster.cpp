@@ -40,9 +40,7 @@ Vec3 the_light() {
 
 float clamped(float value) { return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value); }
 
-std::uint8_t to_byte(float value) {
-    return static_cast<std::uint8_t>(clamped(value) * 255.0f + 0.5f);
-}
+std::uint8_t to_byte(float value) { return static_cast<std::uint8_t>(clamped(value) * 255.0f + 0.5f); }
 
 struct Canvas {
     int width = 0;
@@ -51,8 +49,7 @@ struct Canvas {
     std::vector<float> depth;
 
     Canvas(int the_width, int the_height)
-        : width(the_width),
-          height(the_height),
+        : width(the_width), height(the_height),
           rgba8(static_cast<std::size_t>(the_width) * static_cast<std::size_t>(the_height) * 4),
           depth(static_cast<std::size_t>(the_width) * static_cast<std::size_t>(the_height), 1.0f) {
         for (std::size_t at = 0; at < depth.size(); at++) {
@@ -65,11 +62,14 @@ struct Canvas {
     }
 
     void put(int x, int y, float z, float red, float green, float blue) {
-        if (x < 0 || y < 0 || x >= width || y >= height) return;
-        if (!(z >= 0.0f) || z > 1.0f) return;
-        const std::size_t at = static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
-                               static_cast<std::size_t>(x);
-        if (z >= depth[at]) return;
+        if (x < 0 || y < 0 || x >= width || y >= height)
+            return;
+        if (!(z >= 0.0f) || z > 1.0f)
+            return;
+        const std::size_t at =
+            static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x);
+        if (z >= depth[at])
+            return;
         depth[at] = z;
         std::uint8_t *pixel = rgba8.data() + at * 4;
         pixel[0] = to_byte(red);
@@ -89,14 +89,16 @@ struct ScreenVertex {
 };
 
 // 假 = 这个顶点在相机后面或近远平面之外，调用方丢掉整块三角面。
-bool to_screen(const Mat4 &view, const Mat4 &projection, int width, int height, const Vec3 &world,
-               const Vec3 &normal, const Vec3 &colour, ScreenVertex &out) {
+bool to_screen(const Mat4 &view, const Mat4 &projection, int width, int height, const Vec3 &world, const Vec3 &normal,
+               const Vec3 &colour, ScreenVertex &out) {
     const Vec4 eye = transform4(view, world.x, world.y, world.z);
     const Vec4 clip = transform4(projection, eye.x, eye.y, eye.z);
-    if (!(clip.w > 1e-6f)) return false;
+    if (!(clip.w > 1e-6f))
+        return false;
     const float inverse_w = 1.0f / clip.w;
     const float ndc_z = clip.z * inverse_w;
-    if (!(ndc_z >= 0.0f) || ndc_z > 1.0f) return false;
+    if (!(ndc_z >= 0.0f) || ndc_z > 1.0f)
+        return false;
     out.x = (clip.x * inverse_w * 0.5f + 0.5f) * static_cast<float>(width);
     out.y = (0.5f - clip.y * inverse_w * 0.5f) * static_cast<float>(height);
     out.z = ndc_z;
@@ -112,7 +114,8 @@ float triangle_edge(const ScreenVertex &from, const ScreenVertex &to, float px, 
 
 void draw_triangle(Canvas &canvas, const ScreenVertex &a, const ScreenVertex &b, const ScreenVertex &c) {
     float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-    if (!(std::fabs(area) > 1e-9f)) return;
+    if (!(std::fabs(area) > 1e-9f))
+        return;
     ScreenVertex v0 = a;
     ScreenVertex v1 = b;
     ScreenVertex v2 = c;
@@ -128,7 +131,8 @@ void draw_triangle(Canvas &canvas, const ScreenVertex &a, const ScreenVertex &b,
     const float max_y = std::fmax(std::fmax(v0.y, v1.y), v2.y);
     const float right = static_cast<float>(canvas.width - 1);
     const float bottom = static_cast<float>(canvas.height - 1);
-    if (max_x < 0.0f || max_y < 0.0f || min_x > right || min_y > bottom) return;
+    if (max_x < 0.0f || max_y < 0.0f || min_x > right || min_y > bottom)
+        return;
     const int x0 = static_cast<int>(std::floor(min_x < 0.0f ? 0.0f : min_x));
     const int x1 = static_cast<int>(std::ceil(max_x > right ? right : max_x));
     const int y0 = static_cast<int>(std::floor(min_y < 0.0f ? 0.0f : min_y));
@@ -141,17 +145,19 @@ void draw_triangle(Canvas &canvas, const ScreenVertex &a, const ScreenVertex &b,
             const float w0 = triangle_edge(v1, v2, px, py) / area;
             const float w1 = triangle_edge(v2, v0, px, py) / area;
             const float w2 = triangle_edge(v0, v1, px, py) / area;
-            if (w0 < -1e-6f || w1 < -1e-6f || w2 < -1e-6f) continue;
+            if (w0 < -1e-6f || w1 < -1e-6f || w2 < -1e-6f)
+                continue;
             const float z = w0 * v0.z + w1 * v1.z + w2 * v2.z;
             const float inverse_w = w0 * v0.inverse_w + w1 * v1.inverse_w + w2 * v2.inverse_w;
-            if (!(inverse_w > 0.0f)) continue;
+            if (!(inverse_w > 0.0f))
+                continue;
             const float scale = 1.0f / inverse_w;
-            const Vec3 normal = (v0.normal * (w0 * v0.inverse_w) + v1.normal * (w1 * v1.inverse_w) +
-                                 v2.normal * (w2 * v2.inverse_w)) *
-                               scale;
-            const Vec3 colour = (v0.colour * (w0 * v0.inverse_w) + v1.colour * (w1 * v1.inverse_w) +
-                                 v2.colour * (w2 * v2.inverse_w)) *
-                               scale;
+            const Vec3 normal =
+                (v0.normal * (w0 * v0.inverse_w) + v1.normal * (w1 * v1.inverse_w) + v2.normal * (w2 * v2.inverse_w)) *
+                scale;
+            const Vec3 colour =
+                (v0.colour * (w0 * v0.inverse_w) + v1.colour * (w1 * v1.inverse_w) + v2.colour * (w2 * v2.inverse_w)) *
+                scale;
             const float lambert = std::fabs(dot(normalize(normal), light));
             const float factor = kAmbient + kDiffuse * lambert;
             canvas.put(x, y, z, colour.x * factor, colour.y * factor, colour.z * factor);
@@ -175,17 +181,23 @@ bool clip_to_the_canvas(ScreenSpan &span, int width, int height) {
     const float bottom = static_cast<float>(height - 1);
     const auto outcode = [&](float x, float y) {
         int code = 0;
-        if (x < 0.0f) code |= 1;
-        else if (x > right) code |= 2;
-        if (y < 0.0f) code |= 4;
-        else if (y > bottom) code |= 8;
+        if (x < 0.0f)
+            code |= 1;
+        else if (x > right)
+            code |= 2;
+        if (y < 0.0f)
+            code |= 4;
+        else if (y > bottom)
+            code |= 8;
         return code;
     };
     int code0 = outcode(span.x0, span.y0);
     int code1 = outcode(span.x1, span.y1);
     for (int guard = 0; guard < 24; guard++) {
-        if ((code0 | code1) == 0) return true;
-        if ((code0 & code1) != 0) return false;
+        if ((code0 | code1) == 0)
+            return true;
+        if ((code0 & code1) != 0)
+            return false;
         const bool first = code0 != 0;
         const int code = first ? code0 : code1;
         const float x0 = first ? span.x0 : span.x1;
@@ -230,15 +242,15 @@ bool clip_to_the_canvas(ScreenSpan &span, int width, int height) {
     return false;
 }
 
-void draw_segment(Canvas &canvas, const Mat4 &view, const Mat4 &projection,
-                  const OverlaySegment &segment) {
+void draw_segment(Canvas &canvas, const Mat4 &view, const Mat4 &projection, const OverlaySegment &segment) {
     // 相机 z 就是透视投影的 w。裁在眼前极近处，剩下的交给深度：NDC z 在 [0,1] 之外的像素写不进来。
     constexpr float kInFrontOfTheEye = 1e-3f;
     Vec4 eye0 = transform4(view, segment.from.x, segment.from.y, segment.from.z);
     Vec4 eye1 = transform4(view, segment.to.x, segment.to.y, segment.to.z);
     const bool front0 = eye0.z > kInFrontOfTheEye;
     const bool front1 = eye1.z > kInFrontOfTheEye;
-    if (!front0 && !front1) return;
+    if (!front0 && !front1)
+        return;
     if (!front0) {
         const float t = (kInFrontOfTheEye - eye0.z) / (eye1.z - eye0.z);
         eye0.x += (eye1.x - eye0.x) * t;
@@ -252,7 +264,8 @@ void draw_segment(Canvas &canvas, const Mat4 &view, const Mat4 &projection,
     }
     const Vec4 clip0 = transform4(projection, eye0.x, eye0.y, eye0.z);
     const Vec4 clip1 = transform4(projection, eye1.x, eye1.y, eye1.z);
-    if (!(clip0.w > 1e-6f) || !(clip1.w > 1e-6f)) return;
+    if (!(clip0.w > 1e-6f) || !(clip1.w > 1e-6f))
+        return;
     const float iw0 = 1.0f / clip0.w;
     const float iw1 = 1.0f / clip1.w;
     ScreenSpan span;
@@ -262,32 +275,32 @@ void draw_segment(Canvas &canvas, const Mat4 &view, const Mat4 &projection,
     span.x1 = (clip1.x * iw1 * 0.5f + 0.5f) * static_cast<float>(canvas.width);
     span.y1 = (0.5f - clip1.y * iw1 * 0.5f) * static_cast<float>(canvas.height);
     span.z1 = clip1.z * iw1;
-    if (!clip_to_the_canvas(span, canvas.width, canvas.height)) return;
+    if (!clip_to_the_canvas(span, canvas.width, canvas.height))
+        return;
     const float dx = span.x1 - span.x0;
     const float dy = span.y1 - span.y0;
     const float dz = span.z1 - span.z0;
     const int steps = static_cast<int>(std::ceil(std::fmax(std::fabs(dx), std::fabs(dy)))) + 1;
     for (int step = 0; step <= steps; step++) {
         const float t = static_cast<float>(step) / static_cast<float>(steps);
-        canvas.put(static_cast<int>(std::lround(span.x0 + dx * t)),
-                   static_cast<int>(std::lround(span.y0 + dy * t)), span.z0 + dz * t,
-                   segment.colour[0], segment.colour[1], segment.colour[2]);
+        canvas.put(static_cast<int>(std::lround(span.x0 + dx * t)), static_cast<int>(std::lround(span.y0 + dy * t)),
+                   span.z0 + dz * t, segment.colour[0], segment.colour[1], segment.colour[2]);
     }
 }
 
-}  // namespace
+} // namespace
 
 std::vector<OverlaySegment> overlay_segments(const DisplayOptions &display) {
     std::vector<OverlaySegment> segments;
     // 先坐标轴后网格：两根轴与网格 i = 0 那两条线重合，先画的留在画面上。
     if (display.axes) {
         const float span = static_cast<float>(kGridMajorExtent) * kGridMajorStep;
-        segments.push_back(OverlaySegment{vec3(-span, 0.0f, 0.0f), vec3(span, 0.0f, 0.0f),
-                                          {kAxisXColour[0], kAxisXColour[1], kAxisXColour[2]}});
-        segments.push_back(OverlaySegment{vec3(0.0f, -span, 0.0f), vec3(0.0f, span, 0.0f),
-                                          {kAxisYColour[0], kAxisYColour[1], kAxisYColour[2]}});
-        segments.push_back(OverlaySegment{vec3(0.0f, 0.0f, -span), vec3(0.0f, 0.0f, span),
-                                          {kAxisZColour[0], kAxisZColour[1], kAxisZColour[2]}});
+        segments.push_back(OverlaySegment{
+            vec3(-span, 0.0f, 0.0f), vec3(span, 0.0f, 0.0f), {kAxisXColour[0], kAxisXColour[1], kAxisXColour[2]}});
+        segments.push_back(OverlaySegment{
+            vec3(0.0f, -span, 0.0f), vec3(0.0f, span, 0.0f), {kAxisYColour[0], kAxisYColour[1], kAxisYColour[2]}});
+        segments.push_back(OverlaySegment{
+            vec3(0.0f, 0.0f, -span), vec3(0.0f, 0.0f, span), {kAxisZColour[0], kAxisZColour[1], kAxisZColour[2]}});
     }
     if (display.grid) {
         const int minor_per_major = static_cast<int>(std::lround(kGridMajorStep / kGridMinorStep));
@@ -297,10 +310,10 @@ std::vector<OverlaySegment> overlay_segments(const DisplayOptions &display) {
         for (int i = -steps; i <= steps; i++) {
             const float offset = static_cast<float>(i) * kGridMinorStep;
             const float level = (i % minor_per_major) == 0 ? kGridMajorLevel : kGridMinorLevel;
-            segments.push_back(OverlaySegment{vec3(-span, 0.0f, offset), vec3(span, 0.0f, offset),
-                                              {level, level, level}});
-            segments.push_back(OverlaySegment{vec3(offset, 0.0f, -span), vec3(offset, 0.0f, span),
-                                              {level, level, level}});
+            segments.push_back(
+                OverlaySegment{vec3(-span, 0.0f, offset), vec3(span, 0.0f, offset), {level, level, level}});
+            segments.push_back(
+                OverlaySegment{vec3(offset, 0.0f, -span), vec3(offset, 0.0f, span), {level, level, level}});
         }
     }
     return segments;
@@ -309,14 +322,15 @@ std::vector<OverlaySegment> overlay_segments(const DisplayOptions &display) {
 RenderImage raster_the_frame(const RenderRequest &request) {
     RenderImage image;
     if (request.width <= 0 || request.height <= 0) {
-        image.problem = "a picture needs two positive sides, and this run asked for " +
-                        std::to_string(request.width) + "x" + std::to_string(request.height);
+        image.problem = "a picture needs two positive sides, and this run asked for " + std::to_string(request.width) +
+                        "x" + std::to_string(request.height);
         return image;
     }
     Canvas canvas(request.width, request.height);
 
     for (const RenderInstanceView &instance : request.instances) {
-        if (instance.vertices == nullptr || instance.indices == nullptr) continue;
+        if (instance.vertices == nullptr || instance.indices == nullptr)
+            continue;
         for (std::size_t at = 0; at + 2 < instance.index_count; at += 3) {
             ScreenVertex corners[3];
             bool on_screen = true;
@@ -326,16 +340,16 @@ RenderImage raster_the_frame(const RenderRequest &request) {
                     on_screen = false;
                     break;
                 }
-                const float *vertex =
-                    instance.vertices + static_cast<std::size_t>(index) * kViewportVertexFloats;
+                const float *vertex = instance.vertices + static_cast<std::size_t>(index) * kViewportVertexFloats;
                 // 顶点与法线已经是场景世界坐标，这里一格变换都不做。
                 const Vec3 world = vec3(vertex[0], vertex[1], vertex[2]);
                 const Vec3 normal = normalize(vec3(vertex[3], vertex[4], vertex[5]));
                 const Vec3 colour = vec3(vertex[6], vertex[7], vertex[8]);
-                on_screen = to_screen(request.view, request.projection, request.width, request.height,
-                                      world, normal, colour, corners[corner]);
+                on_screen = to_screen(request.view, request.projection, request.width, request.height, world, normal,
+                                      colour, corners[corner]);
             }
-            if (!on_screen) continue;
+            if (!on_screen)
+                continue;
             draw_triangle(canvas, corners[0], corners[1], corners[2]);
         }
     }
@@ -351,5 +365,5 @@ RenderImage raster_the_frame(const RenderRequest &request) {
     return image;
 }
 
-}  // namespace cpu_render
-}  // namespace mmdm
+} // namespace cpu_render
+} // namespace mmdm

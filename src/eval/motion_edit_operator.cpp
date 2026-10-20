@@ -18,14 +18,14 @@
 namespace mmdm {
 namespace {
 
-OperatorResult fail(const std::string& message) {
+OperatorResult fail(const std::string &message) {
     OperatorResult result;
     result.ok = false;
     result.log.push_back(log_line(LogLevel::Fail, message));
     return result;
 }
 
-bool read_binary_file(const std::string& path, std::vector<std::uint8_t>& out, std::string& error) {
+bool read_binary_file(const std::string &path, std::vector<std::uint8_t> &out, std::string &error) {
     std::ifstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary);
     if (!file) {
         error = "cannot open for reading: " + path;
@@ -39,7 +39,8 @@ bool read_binary_file(const std::string& path, std::vector<std::uint8_t>& out, s
         return false;
     }
     out.resize(static_cast<std::size_t>(size));
-    if (size > 0) file.read(reinterpret_cast<char*>(out.data()), size);
+    if (size > 0)
+        file.read(reinterpret_cast<char *>(out.data()), size);
     if (!file) {
         error = "read failed: " + path;
         return false;
@@ -59,31 +60,32 @@ struct EditRequest {
     Vec4 rotation;
 };
 
-const std::string* present(const Params& params, const char* key) {
+const std::string *present(const Params &params, const char *key) {
     const auto it = params.find(key);
-    if (it == params.end() || it->second.empty()) return nullptr;
+    if (it == params.end() || it->second.empty())
+        return nullptr;
     return &it->second;
 }
 
-bool parse_edit_request(BoneKeyEditKind kind, const Params& params, EditRequest& out, std::string& error) {
+bool parse_edit_request(BoneKeyEditKind kind, const Params &params, EditRequest &out, std::string &error) {
     const std::string op = bone_key_edit_operator_name(kind);
-    if (const std::string* value = present(params, "model")) {
+    if (const std::string *value = present(params, "model")) {
         out.has_model = true;
         out.model_path = *value;
     }
-    if (const std::string* value = present(params, "motion")) {
+    if (const std::string *value = present(params, "motion")) {
         out.has_motion = true;
         out.motion_path = *value;
     }
-    if (const std::string* value = present(params, "output")) {
+    if (const std::string *value = present(params, "output")) {
         out.has_output = true;
         out.output_path = *value;
     }
-    if (const std::string* value = present(params, "bone")) {
+    if (const std::string *value = present(params, "bone")) {
         out.has_bone = true;
         out.bone = *value;
     }
-    if (const std::string* value = present(params, "frame")) {
+    if (const std::string *value = present(params, "frame")) {
         long long frame = 0;
         if (!ik_parse_int(*value, frame)) {
             error = op + ": --frame must be an integer, got '" + *value + "'";
@@ -97,7 +99,7 @@ bool parse_edit_request(BoneKeyEditKind kind, const Params& params, EditRequest&
         out.frame = static_cast<FrameIndex>(frame);
     }
     if (kind == BoneKeyEditKind::Set) {
-        if (const std::string* value = present(params, "translation")) {
+        if (const std::string *value = present(params, "translation")) {
             std::string parse_error;
             if (!ik_parse_triple(*value, out.translation, parse_error)) {
                 error = op + ": --translation: " + parse_error;
@@ -105,7 +107,7 @@ bool parse_edit_request(BoneKeyEditKind kind, const Params& params, EditRequest&
             }
             out.has_translation = true;
         }
-        if (const std::string* value = present(params, "rotation")) {
+        if (const std::string *value = present(params, "rotation")) {
             const std::vector<std::string> parts = ik_split(*value, ',');
             if (parts.size() != 4) {
                 error = op + ": --rotation expects four comma separated numbers (x,y,z,w), got '" + *value + "'";
@@ -127,18 +129,19 @@ bool parse_edit_request(BoneKeyEditKind kind, const Params& params, EditRequest&
     return true;
 }
 
-std::string not_accepted_by_the_interactive_entry(const std::string& op, const Params& params) {
-    for (const char* key : {"model", "motion", "output"}) {
+std::string not_accepted_by_the_interactive_entry(const std::string &op, const Params &params) {
+    for (const char *key : {"model", "motion", "output"}) {
         if (present(params, key) != nullptr) {
-            return op + ": --" + key + " is not accepted by the interactive entry: the scene comes from the "
-                        "session and the product is the host's to save, so the file you named would be silently "
-                        "ignored -- refusing instead";
+            return op + ": --" + key +
+                   " is not accepted by the interactive entry: the scene comes from the "
+                   "session and the product is the host's to save, so the file you named would be silently "
+                   "ignored -- refusing instead";
         }
     }
     return {};
 }
 
-std::string motion_set_key_flag_scope_error(const Params& params, const Way way) {
+std::string motion_set_key_flag_scope_error(const Params &params, const Way way) {
     const bool has_translation = present(params, "translation") != nullptr;
     const bool has_rotation = present(params, "rotation") != nullptr;
     if (!has_translation && !has_rotation) {
@@ -147,51 +150,56 @@ std::string motion_set_key_flag_scope_error(const Params& params, const Way way)
                "the green exit code would then be read as an edit that never happened. Pass --translation x,y,z and/or "
                "--rotation x,y,z,w. The CLI exits 2: rc is the judgement, not 'the run finished'.";
     }
-    if (way != Way::Invoke) return {};
+    if (way != Way::Invoke)
+        return {};
     return not_accepted_by_the_interactive_entry(bone_key_edit_operator_name(BoneKeyEditKind::Set), params);
 }
 
-std::string motion_delete_key_flag_scope_error(const Params& params, const Way way) {
-    if (way != Way::Invoke) return {};
+std::string motion_delete_key_flag_scope_error(const Params &params, const Way way) {
+    if (way != Way::Invoke)
+        return {};
     return not_accepted_by_the_interactive_entry(bone_key_edit_operator_name(BoneKeyEditKind::Delete), params);
 }
 
-std::string motion_restore_record_flag_scope_error(const Params& params, const Way way) {
-    if (way != Way::Invoke) return {};
+std::string motion_restore_record_flag_scope_error(const Params &params, const Way way) {
+    if (way != Way::Invoke)
+        return {};
     return not_accepted_by_the_interactive_entry(kMotionRestoreRecordOperatorName, params);
 }
 
-std::string text_vec4(const Vec4& v) {
+std::string text_vec4(const Vec4 &v) {
     char buffer[160];
     std::snprintf(buffer, sizeof(buffer), "%.9g,%.9g,%.9g,%.9g", static_cast<double>(v.x), static_cast<double>(v.y),
                   static_cast<double>(v.z), static_cast<double>(v.w));
     return buffer;
 }
 
-std::string text_vec3(const Vec3& v) {
+std::string text_vec3(const Vec3 &v) {
     char buffer[128];
     std::snprintf(buffer, sizeof(buffer), "%.9g,%.9g,%.9g", static_cast<double>(v.x), static_cast<double>(v.y),
                   static_cast<double>(v.z));
     return buffer;
 }
 
-std::string text_mat4(const Mat4& m) {
+std::string text_mat4(const Mat4 &m) {
     std::string text;
     char buffer[64];
     for (int i = 0; i < 16; i++) {
-        if (i != 0) text += ",";
+        if (i != 0)
+            text += ",";
         std::snprintf(buffer, sizeof(buffer), "%.9g", static_cast<double>(m.m[i]));
         text += buffer;
     }
     return text;
 }
 
-OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params& params, InteractionContext& ctx) {
+OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params &params, InteractionContext &ctx) {
     OperatorResult result;
     const std::string op = bone_key_edit_operator_name(kind);
     EditRequest request;
     std::string error;
-    if (!parse_edit_request(kind, params, request, error)) return fail(error);
+    if (!parse_edit_request(kind, params, request, error))
+        return fail(error);
     BoneKeyEdit edit;
     edit.model = ctx.active_model;
     edit.bone = request.bone;
@@ -202,48 +210,54 @@ OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params& params
     edit.rotation = request.rotation;
 
     const EditOutcome outcome = apply_bone_key_edit(ctx, kind, edit);
-    if (!outcome.ok) return fail(outcome.message);
+    if (!outcome.ok)
+        return fail(outcome.message);
     result.changed_edit_data = outcome.changed;
     if (!outcome.changed) {
-        result.log.push_back(log_line(LogLevel::Warn,
-                                      op + ".unchanged: bone '" + edit.bone + "' frame " + std::to_string(edit.frame) +
-                                          " already had exactly these values; nothing was written and no edit was "
-                                          "recorded"));
+        result.log.push_back(
+            log_line(LogLevel::Warn, op + ".unchanged: bone '" + edit.bone + "' frame " + std::to_string(edit.frame) +
+                                         " already had exactly these values; nothing was written and no edit was "
+                                         "recorded"));
     } else if (outcome.removed()) {
         result.log.push_back(log_line(LogLevel::Info, op + ": model=" + std::to_string(edit.model) + " bone='" +
-                                                           edit.bone + "' frame=" + std::to_string(edit.frame) +
-                                                           " kind=removed"));
+                                                          edit.bone + "' frame=" + std::to_string(edit.frame) +
+                                                          " kind=removed"));
     } else {
-        result.log.push_back(log_line(LogLevel::Info,
-                                      op + ": model=" + std::to_string(edit.model) + " bone='" + edit.bone +
-                                          "' frame=" + std::to_string(edit.frame) + " kind=" +
-                                          (outcome.inserted() ? "added" : "changed") +
-                                          " file_record=" + std::to_string(outcome.delta.bone.after.file_record) +
-                                          (outcome.delta.bone.after.file_record < 0
-                                               ? " (a record with no source slot: it is spliced by the frame-neighbour rule)"
-                                               : "")));
+        result.log.push_back(log_line(
+            LogLevel::Info, op + ": model=" + std::to_string(edit.model) + " bone='" + edit.bone + "' frame=" +
+                                std::to_string(edit.frame) + " kind=" + (outcome.inserted() ? "added" : "changed") +
+                                " file_record=" + std::to_string(outcome.delta.bone.after.file_record) +
+                                (outcome.delta.bone.after.file_record < 0
+                                     ? " (a record with no source slot: it is spliced by the frame-neighbour rule)"
+                                     : "")));
     }
     if (request.has_rotation) {
         const std::string warning = rotation_norm_warning(request.rotation);
-        if (!warning.empty()) result.log.push_back(log_line(LogLevel::Warn, warning));
+        if (!warning.empty())
+            result.log.push_back(log_line(LogLevel::Warn, warning));
     }
-    if (!outcome.note.empty()) result.log.push_back(log_line(LogLevel::Info, outcome.note));
+    if (!outcome.note.empty())
+        result.log.push_back(log_line(LogLevel::Info, outcome.note));
     result.log.push_back(log_line(LogLevel::Ok, op + " (interactive entry)"));
     return result;
 }
 
-OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& params) {
+OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params &params) {
     OperatorResult result;
     const std::string op = bone_key_edit_operator_name(kind);
     EditRequest request;
     std::string error;
-    if (!parse_edit_request(kind, params, request, error)) return fail(error);
+    if (!parse_edit_request(kind, params, request, error))
+        return fail(error);
 
     if (!request.has_model || !request.has_motion || !request.has_output) {
         std::string missing;
-        if (!request.has_model) missing += " --model <pmx>";
-        if (!request.has_motion) missing += " --motion <vmd>";
-        if (!request.has_output) missing += " --output <vmd>";
+        if (!request.has_model)
+            missing += " --model <pmx>";
+        if (!request.has_motion)
+            missing += " --motion <vmd>";
+        if (!request.has_output)
+            missing += " --output <vmd>";
         return fail(op + ": the headless entry needs" + missing +
                     " (the interactive entry takes the model and the motion from the session and leaves saving to "
                     "the host, which is why these three cannot be 'required' in the shared parameter table); "
@@ -264,14 +278,15 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
     if (!load_motion_file(request.motion_path, model, camera_motion, error, &motion_stats)) {
         return fail(op + ": cannot read motion '" + request.motion_path + "': " + error);
     }
-    for (const SceneWarning& warning : model.warnings) {
+    for (const SceneWarning &warning : model.warnings) {
         result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
     }
 
-    const MotionReproduction carrier =
-        reproduce_motion(model, camera_motion, source_bytes, UnkeyedPlacement::Anchored);
-    if (!carrier.ok) return fail(op + ": cannot re-encode the source motion: " + carrier.error);
-    for (const std::string& text : carrier.warnings) result.log.push_back(log_line(LogLevel::Warn, "vmd: " + text));
+    const MotionReproduction carrier = reproduce_motion(model, camera_motion, source_bytes, UnkeyedPlacement::Anchored);
+    if (!carrier.ok)
+        return fail(op + ": cannot re-encode the source motion: " + carrier.error);
+    for (const std::string &text : carrier.warnings)
+        result.log.push_back(log_line(LogLevel::Warn, "vmd: " + text));
     if (!carrier.matches_source) {
         char buffer[1024];
         std::snprintf(buffer, sizeof(buffer),
@@ -312,7 +327,7 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
     bool have_before = false;
     if (bone >= 0) {
         evaluator.evaluate(scene, request.frame);
-        for (const EvalWarning& warning : evaluator.warnings()) {
+        for (const EvalWarning &warning : evaluator.warnings()) {
             result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
         }
         before_pose = evaluator.results()[0].bones[static_cast<std::size_t>(bone)];
@@ -329,50 +344,49 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
     edit.rotation = request.rotation;
 
     const EditOutcome outcome = apply_bone_key_edit(ctx, kind, edit);
-    if (!outcome.ok) return fail(outcome.message);
+    if (!outcome.ok)
+        return fail(outcome.message);
     result.changed_edit_data = outcome.changed;
 
     if (have_before && outcome.changed) {
         evaluator.evaluate(scene, request.frame);
         const BonePose after_pose = evaluator.results()[0].bones[static_cast<std::size_t>(bone)];
         const bool pose_changed = text_mat4(before_pose.world) != text_mat4(after_pose.world);
-        result.log.push_back(log_line(LogLevel::Info,
-                                      "motion_edit.eval: frame=" + std::to_string(request.frame) + " bone='" +
-                                          request.bone + "' idx=" + std::to_string(bone) + " kind=" +
-                                          (outcome.removed() ? "removed"
-                                                             : (outcome.inserted() ? "added" : "changed")) +
-                                          " anim_rotate=(" + text_vec4(Vec4{before_pose.anim_rotate.x,
-                                                                            before_pose.anim_rotate.y,
-                                                                            before_pose.anim_rotate.z,
-                                                                            before_pose.anim_rotate.w}) +
-                                          ") -> (" + text_vec4(Vec4{after_pose.anim_rotate.x, after_pose.anim_rotate.y,
-                                                                    after_pose.anim_rotate.z,
-                                                                    after_pose.anim_rotate.w}) +
-                                          ") anim_translate=(" + text_vec3(before_pose.anim_translate) + ") -> (" +
-                                          text_vec3(after_pose.anim_translate) + ") world=(" +
-                                          text_mat4(before_pose.world) + ") -> (" + text_mat4(after_pose.world) +
-                                          ") pose_changed=" + (pose_changed ? "true" : "false")));
+        result.log.push_back(log_line(
+            LogLevel::Info,
+            "motion_edit.eval: frame=" + std::to_string(request.frame) + " bone='" + request.bone +
+                "' idx=" + std::to_string(bone) + " kind=" +
+                (outcome.removed() ? "removed" : (outcome.inserted() ? "added" : "changed")) + " anim_rotate=(" +
+                text_vec4(Vec4{before_pose.anim_rotate.x, before_pose.anim_rotate.y, before_pose.anim_rotate.z,
+                               before_pose.anim_rotate.w}) +
+                ") -> (" +
+                text_vec4(Vec4{after_pose.anim_rotate.x, after_pose.anim_rotate.y, after_pose.anim_rotate.z,
+                               after_pose.anim_rotate.w}) +
+                ") anim_translate=(" + text_vec3(before_pose.anim_translate) + ") -> (" +
+                text_vec3(after_pose.anim_translate) + ") world=(" + text_mat4(before_pose.world) + ") -> (" +
+                text_mat4(after_pose.world) + ") pose_changed=" + (pose_changed ? "true" : "false")));
     }
     if (!outcome.changed) {
-        result.log.push_back(log_line(LogLevel::Warn,
-                                      op + ".unchanged: bone '" + request.bone + "' frame " +
-                                          std::to_string(request.frame) + " already had exactly these values; the "
-                                          "output is the source file's own bytes and no edit was recorded"));
+        result.log.push_back(log_line(
+            LogLevel::Warn, op + ".unchanged: bone '" + request.bone + "' frame " + std::to_string(request.frame) +
+                                " already had exactly these values; the "
+                                "output is the source file's own bytes and no edit was recorded"));
     } else {
-        result.log.push_back(log_line(LogLevel::Info,
-                                      op + ": bone='" + request.bone + "' frame=" + std::to_string(request.frame) +
-                                          " kind=" + (outcome.removed() ? "removed"
-                                                                        : (outcome.inserted() ? "added"
-                                                                                              : "changed"))));
+        result.log.push_back(log_line(
+            LogLevel::Info, op + ": bone='" + request.bone + "' frame=" + std::to_string(request.frame) + " kind=" +
+                                (outcome.removed() ? "removed" : (outcome.inserted() ? "added" : "changed"))));
     }
     if (request.has_rotation) {
         const std::string warning = rotation_norm_warning(request.rotation);
-        if (!warning.empty()) result.log.push_back(log_line(LogLevel::Warn, warning));
+        if (!warning.empty())
+            result.log.push_back(log_line(LogLevel::Warn, warning));
     }
-    if (!outcome.note.empty()) result.log.push_back(log_line(LogLevel::Info, outcome.note));
+    if (!outcome.note.empty())
+        result.log.push_back(log_line(LogLevel::Info, outcome.note));
 
     const std::string stale = stale_max_frame_warning(scene.models[0].motion, camera_motion);
-    if (!stale.empty()) result.log.push_back(log_line(LogLevel::Warn, stale));
+    if (!stale.empty())
+        result.log.push_back(log_line(LogLevel::Warn, stale));
 
     const VmdDraft draft = draft_from_motion(scene.models[0], camera_motion, UnkeyedPlacement::Anchored);
     std::string write_error;
@@ -380,39 +394,40 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
     if (!io::write_vmd(request.output_path, draft.to_vmd_file(), &write_error, &write_warnings)) {
         return fail(op + ": cannot write '" + request.output_path + "': " + write_error);
     }
-    for (const std::string& text : write_warnings) result.log.push_back(log_line(LogLevel::Warn, "vmd: " + text));
+    for (const std::string &text : write_warnings)
+        result.log.push_back(log_line(LogLevel::Warn, "vmd: " + text));
 
     const io::VmdFile written = draft.to_vmd_file();
     char summary[512];
     std::snprintf(summary, sizeof(summary),
                   "%s: bone='%s' frame=%d kind=%s bone_keys=%zu morph_keys=%zu camera_keys=%zu ik_frames=%zu -> '%s'",
                   op.c_str(), request.bone.c_str(), static_cast<int>(request.frame),
-                  outcome.removed() ? "removed" : (outcome.inserted() ? "added" : "changed"),
-                  written.bone_keys.size(), written.morph_keys.size(), written.camera_keys.size(),
-                  written.ik_keys.size(), request.output_path.c_str());
+                  outcome.removed() ? "removed" : (outcome.inserted() ? "added" : "changed"), written.bone_keys.size(),
+                  written.morph_keys.size(), written.camera_keys.size(), written.ik_keys.size(),
+                  request.output_path.c_str());
     result.log.push_back(log_line(LogLevel::Ok, summary));
     return result;
 }
 
-OperatorResult run_motion_restore_invoke(const Params& params, InteractionContext& ctx) {
+OperatorResult run_motion_restore_invoke(const Params &params, InteractionContext &ctx) {
     OperatorResult result;
     const std::string op = kMotionRestoreRecordOperatorName;
-    const std::string* bone = present(params, "bone");
-    const std::string* frame_text = present(params, "frame");
+    const std::string *bone = present(params, "bone");
+    const std::string *frame_text = present(params, "frame");
     long long frame = 0;
     if (bone == nullptr || frame_text == nullptr) {
         return fail(op + ": --bone and --frame are both required (the parameter table is the public promise and "
-                    "these two are what it names)");
+                         "these two are what it names)");
     }
     if (!ik_parse_int(*frame_text, frame) || frame < 0 || frame > 0x7fffffffLL) {
         return fail(op + ": --frame must be an integer in [0, 2147483647], got '" + *frame_text + "'");
     }
     if (ctx.restore == nullptr) {
         return fail(op + ": the interactive context carries no restore payload (ctx.restore == nullptr). "
-                    "motion_restore_record is an INVOKE-ONLY verb: the record it puts back is a whole "
-                    "BoneKeyframe (its raw bytes do not fit the string parameter table), so it cannot be driven "
-                    "by --flags -- the host session hands it in through InteractionContext::restore. Nothing was "
-                    "written");
+                         "motion_restore_record is an INVOKE-ONLY verb: the record it puts back is a whole "
+                         "BoneKeyframe (its raw bytes do not fit the string parameter table), so it cannot be driven "
+                         "by --flags -- the host session hands it in through InteractionContext::restore. Nothing was "
+                         "written");
     }
     if (*bone != ctx.restore->bone || static_cast<FrameIndex>(frame) != ctx.restore->frame) {
         return fail(op + ": the parameter table and the payload DISAGREE: --bone/--frame say '" + *bone + "'/" +
@@ -423,25 +438,25 @@ OperatorResult run_motion_restore_invoke(const Params& params, InteractionContex
     }
 
     const EditOutcome outcome = apply_bone_key_restore(ctx, *ctx.restore);
-    if (!outcome.ok) return fail(outcome.message);
+    if (!outcome.ok)
+        return fail(outcome.message);
     result.changed_edit_data = outcome.changed;
     if (!outcome.changed) {
-        result.log.push_back(log_line(LogLevel::Warn,
-                                      op + ".unchanged: bone '" + ctx.restore->bone + "' frame " +
-                                          std::to_string(ctx.restore->frame) +
-                                          " already held exactly this record; nothing was written and no edit was "
-                                          "recorded"));
+        result.log.push_back(
+            log_line(LogLevel::Warn, op + ".unchanged: bone '" + ctx.restore->bone + "' frame " +
+                                         std::to_string(ctx.restore->frame) +
+                                         " already held exactly this record; nothing was written and no edit was "
+                                         "recorded"));
     } else {
-        result.log.push_back(log_line(LogLevel::Info,
-                                      op + ": model=" + std::to_string(ctx.restore->model) + " bone='" +
-                                          ctx.restore->bone + "' frame=" + std::to_string(ctx.restore->frame) +
-                                          " record_present=" +
-                                          (ctx.restore->record_present ? "true" : "false") +
-                                          " drop_track_if_empty=" +
-                                          (ctx.restore->drop_track_if_empty ? "true" : "false") +
-                                          " file_record=" + std::to_string(ctx.restore->record.file_record)));
+        result.log.push_back(log_line(
+            LogLevel::Info, op + ": model=" + std::to_string(ctx.restore->model) + " bone='" + ctx.restore->bone +
+                                "' frame=" + std::to_string(ctx.restore->frame) +
+                                " record_present=" + (ctx.restore->record_present ? "true" : "false") +
+                                " drop_track_if_empty=" + (ctx.restore->drop_track_if_empty ? "true" : "false") +
+                                " file_record=" + std::to_string(ctx.restore->record.file_record)));
     }
-    if (!outcome.note.empty()) result.log.push_back(log_line(LogLevel::Info, outcome.note));
+    if (!outcome.note.empty())
+        result.log.push_back(log_line(LogLevel::Info, outcome.note));
     result.log.push_back(log_line(LogLevel::Ok, op + " (interactive entry)"));
     return result;
 }
@@ -449,72 +464,83 @@ OperatorResult run_motion_restore_invoke(const Params& params, InteractionContex
 }
 
 Operator make_motion_set_key_operator() {
-    Operator op{"motion_set_key", {kWayExecute | kWayInvoke, true,
-                                   false, OperatorVisibility::Visible}};
-    op.summary =
-        "insert or replace one bone key at (--bone, --frame), leaving every other key untouched";
+    Operator op{"motion_set_key", {kWayExecute | kWayInvoke, true, false, OperatorVisibility::Visible}};
+    op.summary = "insert or replace one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
         {"model", false,
-         "PMX/PMD file to read: needed to name an unknown bone and to evaluate the pose. Required on the command line; the window takes the model from the session", "", ParamType::Text, kWayExecute},
+         "PMX/PMD file to read: needed to name an unknown bone and to evaluate the pose. Required on the command line; the window takes the model from the session",
+         "", ParamType::Text, kWayExecute},
         {"motion", false,
-         "the source VMD motion. Required on the command line; the window takes the motion from the session", "", ParamType::Text, kWayExecute},
+         "the source VMD motion. Required on the command line; the window takes the motion from the session", "",
+         ParamType::Text, kWayExecute},
         {"output", false,
-         "write the edited motion here. Required on the command line; the window leaves saving to the host", "", ParamType::Text, kWayExecute},
+         "write the edited motion here. Required on the command line; the window leaves saving to the host", "",
+         ParamType::Text, kWayExecute},
         {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayExecute | kWayInvoke},
-        {"frame", true, "the frame to key (0 up to the motion's last frame; making a motion longer is a separate operation)", "", ParamType::Integer, kWayExecute | kWayInvoke},
+        {"frame", true,
+         "the frame to key (0 up to the motion's last frame; making a motion longer is a separate operation)", "",
+         ParamType::Integer, kWayExecute | kWayInvoke},
         {"translation", false,
-         "x,y,z in MMD units, written exactly as given. On an existing key only this part changes; on a new key the rotation is taken from the motion's value at that frame", "", ParamType::Numbers, kWayExecute | kWayInvoke},
+         "x,y,z in MMD units, written exactly as given. On an existing key only this part changes; on a new key the rotation is taken from the motion's value at that frame",
+         "", ParamType::Numbers, kWayExecute | kWayInvoke},
         {"rotation", false,
-         "x,y,z,w quaternion in VMD order, written exactly as given: a degenerate quaternion is refused and one that is not unit length is only warned about. On a new key the translation is taken from the motion's value at that frame. A bone whose rotation comes from the model's own IK at that frame is refused: key the IK bone's handle instead, or fold the segment into plain FK", "", ParamType::Numbers, kWayExecute | kWayInvoke},
+         "x,y,z,w quaternion in VMD order, written exactly as given: a degenerate quaternion is refused and one that is not unit length is only warned about. On a new key the translation is taken from the motion's value at that frame. A bone whose rotation comes from the model's own IK at that frame is refused: key the IK bone's handle instead, or fold the segment into plain FK",
+         "", ParamType::Numbers, kWayExecute | kWayInvoke},
     };
     op.rules_of_the_way = motion_set_key_flag_scope_error;
     op.context_requirements = kNeedsWindow | kNeedsSession;
-    op.execute = [](const Params& params) { return run_motion_edit_execute(BoneKeyEditKind::Set, params); };
-    op.invoke = [](const Params& params, InteractionContext& ctx) {
+    op.execute = [](const Params &params) { return run_motion_edit_execute(BoneKeyEditKind::Set, params); };
+    op.invoke = [](const Params &params, InteractionContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Set, params, ctx);
     };
     return op;
 }
 
 Operator make_motion_delete_key_operator() {
-    Operator op{"motion_delete_key", {kWayExecute | kWayInvoke, true,
-                                      false, OperatorVisibility::Visible}};
-    op.summary =
-        "delete one bone key at (--bone, --frame), leaving every other key untouched";
+    Operator op{"motion_delete_key", {kWayExecute | kWayInvoke, true, false, OperatorVisibility::Visible}};
+    op.summary = "delete one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
-        {"model", false, "PMX/PMD file to read. Required on the command line; the window takes the model from the session", "", ParamType::Text, kWayExecute},
-        {"motion", false, "the source VMD motion. Required on the command line; the window takes the motion from the session", "", ParamType::Text, kWayExecute},
-        {"output", false, "write the edited motion here. Required on the command line; the window leaves saving to the host", "", ParamType::Text, kWayExecute},
+        {"model", false,
+         "PMX/PMD file to read. Required on the command line; the window takes the model from the session", "",
+         ParamType::Text, kWayExecute},
+        {"motion", false,
+         "the source VMD motion. Required on the command line; the window takes the motion from the session", "",
+         ParamType::Text, kWayExecute},
+        {"output", false,
+         "write the edited motion here. Required on the command line; the window leaves saving to the host", "",
+         ParamType::Text, kWayExecute},
         {"bone", true, "the bone name, matched the way MMD matches it", "", ParamType::Text, kWayExecute | kWayInvoke},
-        {"frame", true, "the frame whose key is deleted (0 up to the motion's last frame)", "", ParamType::Integer, kWayExecute | kWayInvoke},
+        {"frame", true, "the frame whose key is deleted (0 up to the motion's last frame)", "", ParamType::Integer,
+         kWayExecute | kWayInvoke},
     };
     op.rules_of_the_way = motion_delete_key_flag_scope_error;
     op.context_requirements = kNeedsWindow | kNeedsSession;
-    op.execute = [](const Params& params) { return run_motion_edit_execute(BoneKeyEditKind::Delete, params); };
-    op.invoke = [](const Params& params, InteractionContext& ctx) {
+    op.execute = [](const Params &params) { return run_motion_edit_execute(BoneKeyEditKind::Delete, params); };
+    op.invoke = [](const Params &params, InteractionContext &ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Delete, params, ctx);
     };
     return op;
 }
 
 Operator make_motion_restore_record_operator() {
-    Operator op{kMotionRestoreRecordOperatorName, {kWayInvoke, true,
-                                                   false,
-                                                   OperatorVisibility::Visible}};
-    op.summary =
-        "put one recorded bone key back exactly as it was recorded";
+    Operator op{kMotionRestoreRecordOperatorName, {kWayInvoke, true, false, OperatorVisibility::Visible}};
+    op.summary = "put one recorded bone key back exactly as it was recorded";
     op.params = {
-        {"bone", true, "the bone name; it must agree with the recorded key, otherwise the restore is refused", "", ParamType::Text, kWayInvoke},
-        {"frame", true, "the frame being restored; it must agree with the recorded key. Unlike motion_set_key there is no upper bound here, because undoing the deletion of a last key has to be able to grow the motion again", "", ParamType::Integer, kWayInvoke},
-        {"model", false, "not accepted by the window: it takes the model from the session", "", ParamType::Text, kWaysNowhere},
-        {"motion", false, "not accepted by the window: it takes the motion from the session", "", ParamType::Text, kWaysNowhere},
-        {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text, kWaysNowhere},
+        {"bone", true, "the bone name; it must agree with the recorded key, otherwise the restore is refused", "",
+         ParamType::Text, kWayInvoke},
+        {"frame", true,
+         "the frame being restored; it must agree with the recorded key. Unlike motion_set_key there is no upper bound here, because undoing the deletion of a last key has to be able to grow the motion again",
+         "", ParamType::Integer, kWayInvoke},
+        {"model", false, "not accepted by the window: it takes the model from the session", "", ParamType::Text,
+         kWaysNowhere},
+        {"motion", false, "not accepted by the window: it takes the motion from the session", "", ParamType::Text,
+         kWaysNowhere},
+        {"output", false, "not accepted by the window: it leaves saving to the host", "", ParamType::Text,
+         kWaysNowhere},
     };
     op.rules_of_the_way = motion_restore_record_flag_scope_error;
     op.context_requirements = kNeedsWindow | kNeedsSession;
-    op.invoke = [](const Params& params, InteractionContext& ctx) {
-        return run_motion_restore_invoke(params, ctx);
-    };
+    op.invoke = [](const Params &params, InteractionContext &ctx) { return run_motion_restore_invoke(params, ctx); };
     return op;
 }
 

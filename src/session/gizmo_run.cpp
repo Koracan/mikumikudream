@@ -71,26 +71,30 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     bool named_before = named_edit_data_digest(timeline, &run.edit_before_sha256, &named_digest_problem);
     std::string naming_error;
     if (!named_before) {
-        naming_error = "the edit-data digest this probe names before its first op cannot be computed: " +
-                       named_digest_problem;
+        naming_error =
+            "the edit-data digest this probe names before its first op cannot be computed: " + named_digest_problem;
     }
     run.upload_before = session.upload_evidence(request.frame, request.width, request.height);
     if (run.upload_before.attempted && !run.upload_before.ok && run.violation.empty()) {
-        run.violation = "cannot assemble the bytes-to-upload (the closed loop is built on it):" + run.upload_before.error;
+        run.violation =
+            "cannot assemble the bytes-to-upload (the closed loop is built on it):" + run.upload_before.error;
     }
     std::string first_error;
     const auto note_naming_failure = [&](const std::string &text) {
-        if (run.violation.empty()) run.violation = text;
-        if (first_error.empty()) first_error = text;
+        if (run.violation.empty())
+            run.violation = text;
+        if (first_error.empty())
+            first_error = text;
     };
-    if (!naming_error.empty()) note_naming_failure(naming_error);
+    if (!naming_error.empty())
+        note_naming_failure(naming_error);
     std::string named_value = run.edit_before_sha256;
     const auto name_the_digest_after = [&](GizmoOpResult &result) {
         std::string now;
         std::string why;
         if (!named_edit_data_digest(timeline, &now, &why)) {
-            note_naming_failure("the edit-data digest this probe names after op " +
-                                std::to_string(result.index) + " cannot be computed: " + why);
+            note_naming_failure("the edit-data digest this probe names after op " + std::to_string(result.index) +
+                                " cannot be computed: " + why);
             return;
         }
         if (result.edit.attempted) {
@@ -107,20 +111,24 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
         GizmoOpResult result = session.run_op(request.ops[i], static_cast<int>(i));
         name_the_digest_after(result);
         fill_probe_product_evidence(result, timeline);
-        if (!result.ok && first_error.empty()) first_error = result.error;
+        if (!result.ok && first_error.empty())
+            first_error = result.error;
         if (result.upload_after.attempted && !result.upload_after.ok && run.violation.empty()) {
             run.violation = "after the edit the bytes-to-upload cannot be assembled:" + result.upload_after.error;
         }
         if (result.upload_before.attempted && !result.upload_before.ok && run.violation.empty()) {
             run.violation = "before the edit the bytes-to-upload cannot be assembled:" + result.upload_before.error;
         }
-        if (result.edit.bypassed && run.violation.empty()) run.violation = result.edit.problem;
-        if (result.takeover.bypassed && run.violation.empty()) run.violation = result.takeover.problem;
+        if (result.edit.bypassed && run.violation.empty())
+            run.violation = result.edit.problem;
+        if (result.takeover.bypassed && run.violation.empty())
+            run.violation = result.takeover.problem;
         if (!result.handle_hit.violation.empty() && run.violation.empty()) {
             run.violation = result.handle_hit.violation;
         }
         if (!result.stale_max_frame_after.empty() && run.violation.empty()) {
-            run.violation = "after the edit max_frame is still stale (the session did not recompute it correctly):" + result.stale_max_frame_after;
+            run.violation = "after the edit max_frame is still stale (the session did not recompute it correctly):" +
+                            result.stale_max_frame_after;
         }
         if (!result.edit.product_error.empty() && run.violation.empty()) {
             run.violation = result.edit.product_error;
@@ -132,8 +140,7 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.timeline_end = static_cast<int>(session.timeline_end());
     const int last_frame = session.display_frame() >= 0 ? session.display_frame() : request.frame;
     run.upload_after = session.upload_evidence(last_frame, request.width, request.height);
-    run.upload_changed = (run.upload_before.ok && run.upload_after.ok &&
-                          !run.upload_before.digest.empty() &&
+    run.upload_changed = (run.upload_before.ok && run.upload_after.ok && !run.upload_before.digest.empty() &&
                           run.upload_before.digest != run.upload_after.digest);
     if (run.upload_after.attempted && !run.upload_after.ok && run.violation.empty()) {
         run.violation = "after the run the bytes-to-upload cannot be assembled:" + run.upload_after.error;
@@ -158,8 +165,10 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.undo_dangling_deltas = session.undo_stack().dangling_deltas();
     run.undo_dangling_problem = session.undo_stack().dangling_problem();
     run.undo_nested_problem = session.undo_stack().nested_problem();
-    if (!run.undo_dangling_problem.empty() && run.violation.empty()) run.violation = run.undo_dangling_problem;
-    if (!run.undo_nested_problem.empty() && run.violation.empty()) run.violation = run.undo_nested_problem;
+    if (!run.undo_dangling_problem.empty() && run.violation.empty())
+        run.violation = run.undo_dangling_problem;
+    if (!run.undo_nested_problem.empty() && run.violation.empty())
+        run.violation = run.undo_nested_problem;
     run.log = session.log();
     run.ok = true;
     if (!first_error.empty()) {
@@ -181,17 +190,17 @@ std::string gizmo_run_json(const GizmoRun &run) {
     out += ",\"profile\":" + json::quote(run.profile);
     out += ",\"preview\":" + json::quote(run.preview);
     out += ",\"world_start\":" + json::quote(run.world_start);
-    out += ",\"viewport\":{\"width\":" + json::integer(run.width) + ",\"height\":" +
-           json::integer(run.height) + ",\"aspect\":" + json::number(run.aspect) + "}";
+    out += ",\"viewport\":{\"width\":" + json::integer(run.width) + ",\"height\":" + json::integer(run.height) +
+           ",\"aspect\":" + json::number(run.aspect) + "}";
     out += ",\"radius\":" + json::number(run.radius);
     out += ",\"camera_source\":" + json::quote(run.camera_source);
     out += ",\"camera_from_track\":" + std::string(run.camera_from_track ? "true" : "false");
     out += ",\"camera_matrix_sha256\":" + json::quote(run.camera_matrix_sha256);
     out += ",\"camera\":{\"frame\":" + json::integer(run.camera.frame);
-    out += ",\"look_at\":[" + json::number(run.camera.look_at.x) + "," + json::number(run.camera.look_at.y) +
-           "," + json::number(run.camera.look_at.z) + "]";
-    out += ",\"angle\":[" + json::number(run.camera.angle.x) + "," + json::number(run.camera.angle.y) +
-           "," + json::number(run.camera.angle.z) + "]";
+    out += ",\"look_at\":[" + json::number(run.camera.look_at.x) + "," + json::number(run.camera.look_at.y) + "," +
+           json::number(run.camera.look_at.z) + "]";
+    out += ",\"angle\":[" + json::number(run.camera.angle.x) + "," + json::number(run.camera.angle.y) + "," +
+           json::number(run.camera.angle.z) + "]";
     out += ",\"distance\":" + json::number(run.camera.distance);
     out += ",\"fov_degrees\":" + json::number(run.camera.fov_degrees);
     out += ",\"perspective\":" + std::string(run.camera.perspective ? "true" : "false");
@@ -211,14 +220,14 @@ std::string gizmo_run_json(const GizmoRun &run) {
     out += ",\"results\":[";
     for (std::size_t i = 0; i < run.results.size(); i++) {
         const GizmoOpResult &result = run.results[i];
-        if (i != 0) out += ",";
+        if (i != 0)
+            out += ",";
         out += "{\"index\":" + json::integer(result.index);
         out += ",\"kind\":" + json::quote(result.kind);
         out += ",\"frame\":" + json::integer(result.frame);
-        out += ",\"ray\":{\"origin\":[" + json::number(result.ray.origin.x) + "," +
-               json::number(result.ray.origin.y) + "," + json::number(result.ray.origin.z) +
-               "],\"direction\":[" + json::number(result.ray.direction.x) + "," +
-               json::number(result.ray.direction.y) + "," + json::number(result.ray.direction.z) + "]}";
+        out += ",\"ray\":{\"origin\":[" + json::number(result.ray.origin.x) + "," + json::number(result.ray.origin.y) +
+               "," + json::number(result.ray.origin.z) + "],\"direction\":[" + json::number(result.ray.direction.x) +
+               "," + json::number(result.ray.direction.y) + "," + json::number(result.ray.direction.z) + "]}";
         out += ",\"px\":" + json::number(result.px);
         out += ",\"py\":" + json::number(result.py);
         out += ",\"px2\":" + json::number(result.px2);
@@ -240,16 +249,16 @@ std::string gizmo_run_json(const GizmoRun &run) {
         out += ",\"amount\":" + json::number(result.amount);
         out += ",\"snapped\":" + std::string(result.snapped ? "true" : "false");
         out += ",\"transform\":" + gizmo_transform_json(result.transform);
-        out += ",\"drag\":{\"pivot\":[" + json::number(result.pivot.x) + "," +
-               json::number(result.pivot.y) + "," + json::number(result.pivot.z) + "]";
+        out += ",\"drag\":{\"pivot\":[" + json::number(result.pivot.x) + "," + json::number(result.pivot.y) + "," +
+               json::number(result.pivot.z) + "]";
         out += ",\"basis\":[" + json::number(result.basis.x) + "," + json::number(result.basis.y) + "," +
                json::number(result.basis.z) + "," + json::number(result.basis.w) + "]";
-        out += ",\"view_forward\":[" + json::number(result.view_forward.x) + "," +
-               json::number(result.view_forward.y) + "," + json::number(result.view_forward.z) + "]";
+        out += ",\"view_forward\":[" + json::number(result.view_forward.x) + "," + json::number(result.view_forward.y) +
+               "," + json::number(result.view_forward.z) + "]";
         out += ",\"start\":" + gizmo_transform_json(result.start_transform);
         out += ",\"snap\":" + json::number(result.snap);
-        out += ",\"axis_vector\":[" + json::number(result.axis_vector.x) + "," +
-               json::number(result.axis_vector.y) + "," + json::number(result.axis_vector.z) + "]}";
+        out += ",\"axis_vector\":[" + json::number(result.axis_vector.x) + "," + json::number(result.axis_vector.y) +
+               "," + json::number(result.axis_vector.z) + "]}";
         out += ",\"transform_sha256\":" + json::quote(result.transform_sha256);
         out += ",\"edit\":" + edit_outcome_json(result.edit);
         out += ",\"takeover_considered\":" + std::string(result.takeover_considered ? "true" : "false");
@@ -289,8 +298,8 @@ std::string gizmo_run_json(const GizmoRun &run) {
             out += "{\"transform\":" + gizmo_transform_json(result.edit_transform) +
                    ",\"has_translation\":" + std::string(result.edit_has_translation ? "true" : "false") +
                    ",\"has_rotation\":" + std::string(result.edit_has_rotation ? "true" : "false") +
-                   ",\"frame\":" + json::integer(result.frame) + ",\"bone\":" +
-                   json::integer(result.bone) + ",\"bone_name\":" + json::quote(result.bone_name) + "}";
+                   ",\"frame\":" + json::integer(result.frame) + ",\"bone\":" + json::integer(result.bone) +
+                   ",\"bone_name\":" + json::quote(result.bone_name) + "}";
         } else {
             out += "null";
         }
@@ -345,8 +354,8 @@ std::string gizmo_run_summary(const GizmoRun &run) {
     for (const GizmoOpResult &result : run.results) {
         std::string line;
         if (!result.ok) {
-            line = log_line(LogLevel::Fail, "gizmo op " + std::to_string(result.index) + " " + result.kind +
-                                               ": " + result.error);
+            line = log_line(LogLevel::Fail,
+                            "gizmo op " + std::to_string(result.index) + " " + result.kind + ": " + result.error);
         } else if (result.kind == "pick" || (result.kind == "drag" && !result.transform_sha256.empty())) {
             std::string pick_text;
             if (result.picked && !result.source.empty()) {
@@ -359,105 +368,94 @@ std::string gizmo_run_summary(const GizmoRun &run) {
             } else {
                 pick_text = "miss";
             }
-            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " " + result.kind +
-                                             ": " + pick_text + " (candidates " +
-                                             std::to_string(result.candidates) + " candidates, " +
-                                             std::to_string(result.hits) + " degenerate retirements)" +
-                                             (result.transform_sha256.empty()
-                                                  ? std::string()
-                                                  : (" transform_sha256=" + result.transform_sha256 +
-                                                     " write-back[operator " + result.edit.operator_name + " found=" +
-                                                     (result.edit.operator_found ? "1" : "0") + " status=" +
-                                                     result.edit.status + " wrote_edit=" +
-                                                     (result.edit.wrote_edit ? "1" : "0") + "]")));
+            line =
+                log_line(LogLevel::Ok,
+                         "gizmo op " + std::to_string(result.index) + " " + result.kind + ": " + pick_text +
+                             " (candidates " + std::to_string(result.candidates) + " candidates, " +
+                             std::to_string(result.hits) + " degenerate retirements)" +
+                             (result.transform_sha256.empty()
+                                  ? std::string()
+                                  : (" transform_sha256=" + result.transform_sha256 + " write-back[operator " +
+                                     result.edit.operator_name + " found=" + (result.edit.operator_found ? "1" : "0") +
+                                     " status=" + result.edit.status +
+                                     " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") + "]")));
         } else if (result.kind == "keypose") {
-            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " keypose: bone #" +
-                                              std::to_string(result.bone) + " '" + result.bone_name +
-                                              "' frame=" + std::to_string(result.frame) + " key space numbers " +
-                                              gizmo_transform_json(result.transform) + " write-back[operator " +
-                                              result.edit.operator_name + " status=" + result.edit.status +
-                                              " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
-                                              "] pose unchanged=" +
-                                              (result.pose_before_sha256 == result.pose_after_sha256 ? "true"
-                                                                                                     : "false") +
-                                              " upload " + result.upload_before.digest + " -> " +
-                                              result.upload_after.digest + " changed=" +
-                                              (result.upload_changed ? "true" : "false"));
+            line = log_line(
+                LogLevel::Ok,
+                "gizmo op " + std::to_string(result.index) + " keypose: bone #" + std::to_string(result.bone) + " '" +
+                    result.bone_name + "' frame=" + std::to_string(result.frame) + " key space numbers " +
+                    gizmo_transform_json(result.transform) + " write-back[operator " + result.edit.operator_name +
+                    " status=" + result.edit.status + " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
+                    "] pose unchanged=" + (result.pose_before_sha256 == result.pose_after_sha256 ? "true" : "false") +
+                    " upload " + result.upload_before.digest + " -> " + result.upload_after.digest +
+                    " changed=" + (result.upload_changed ? "true" : "false"));
         } else if (result.kind == "hit") {
             const GizmoHandleHit &hit = result.handle_hit;
-            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " hit: mode=" +
-                                              hit.mode_name + " pixel(" + float_text(result.px) + ", " +
-                                              float_text(result.py) + ") -> " +
-                                              (hit.hit ? ("grabbed " + hit.handle_name + " (distance " +
-                                                          float_text(hit.distance) + " pixels / tolerance " +
-                                                          float_text(hit.tolerance_pixels) + ")")
-                                                       : ("miss (nearest " +
-                                                          (hit.winner_index >= 0
-                                                               ? (hit.candidates[static_cast<std::size_t>(hit.winner_index)].name +
-                                                                  " is at distance " + float_text(hit.distance))
-                                                               : std::string("——")) +
-                                                          " pixels / tolerance " + float_text(hit.tolerance_pixels) + ")")) +
-                                              "; candidates " + std::to_string(hit.candidates.size()) + " bones");
+            line = log_line(LogLevel::Ok,
+                            "gizmo op " + std::to_string(result.index) + " hit: mode=" + hit.mode_name + " pixel(" +
+                                float_text(result.px) + ", " + float_text(result.py) + ") -> " +
+                                (hit.hit ? ("grabbed " + hit.handle_name + " (distance " + float_text(hit.distance) +
+                                            " pixels / tolerance " + float_text(hit.tolerance_pixels) + ")")
+                                         : ("miss (nearest " +
+                                            (hit.winner_index >= 0
+                                                 ? (hit.candidates[static_cast<std::size_t>(hit.winner_index)].name +
+                                                    " is at distance " + float_text(hit.distance))
+                                                 : std::string("——")) +
+                                            " pixels / tolerance " + float_text(hit.tolerance_pixels) + ")")) +
+                                "; candidates " + std::to_string(hit.candidates.size()) + " bones");
         } else if (result.kind == "grab") {
             const GizmoHandleHit &hit = result.handle_hit;
-            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " grab: bone #" +
-                                              std::to_string(result.bone) + " '" + result.bone_name +
-                                              "' grabbed " + hit.handle_name + " (distance " + float_text(hit.distance) +
-                                              " pixels) transform_sha256=" + result.transform_sha256 +
-                                              " write-back[operator " + result.edit.operator_name + " status=" +
-                                              result.edit.status + " wrote_edit=" +
-                                              (result.edit.wrote_edit ? "1" : "0") + "]" + " upload " +
-                                              result.upload_before.digest + " -> " +
-                                              result.upload_after.digest + " changed=" +
-                                              (result.upload_changed ? "true" : "false") + " visible=" +
-                                              (result.pose_changed ? "true" : "false"));
+            line = log_line(LogLevel::Ok,
+                            "gizmo op " + std::to_string(result.index) + " grab: bone #" + std::to_string(result.bone) +
+                                " '" + result.bone_name + "' grabbed " + hit.handle_name + " (distance " +
+                                float_text(hit.distance) + " pixels) transform_sha256=" + result.transform_sha256 +
+                                " write-back[operator " + result.edit.operator_name + " status=" + result.edit.status +
+                                " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") + "]" + " upload " +
+                                result.upload_before.digest + " -> " + result.upload_after.digest +
+                                " changed=" + (result.upload_changed ? "true" : "false") +
+                                " visible=" + (result.pose_changed ? "true" : "false"));
         } else if (result.kind == "undo" || result.kind == "redo") {
-            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " " + result.kind +
-                                              ": label='" + result.undo_label + "' deltas=" +
-                                              std::to_string(result.undo_deltas) + " digest " +
-                                              result.undo_digest_before + " -> " + result.undo_digest_after +
-                                              " stack depth " + std::to_string(result.undo_depth_before) + "->" +
-                                              std::to_string(result.undo_depth_after) + " cursor " +
-                                              std::to_string(result.undo_cursor_before) + "->" +
-                                              std::to_string(result.undo_cursor_after) + " range " +
-                                              std::to_string(result.max_frame_before) + "->" +
-                                              std::to_string(result.max_frame_after) + " visible=" +
-                                              (result.pose_changed ? "true" : "false") + " product " +
-                                              std::to_string(result.undo_product_bytes) + " bytes sha256=" +
-                                              result.undo_product_sha256 + " upload " +
-                                              result.upload_before.digest + " -> " +
-                                              result.upload_after.digest + " changed=" +
-                                              (result.upload_changed ? "true" : "false"));
+            line = log_line(
+                LogLevel::Ok,
+                "gizmo op " + std::to_string(result.index) + " " + result.kind + ": label='" + result.undo_label +
+                    "' deltas=" + std::to_string(result.undo_deltas) + " digest " + result.undo_digest_before + " -> " +
+                    result.undo_digest_after + " stack depth " + std::to_string(result.undo_depth_before) + "->" +
+                    std::to_string(result.undo_depth_after) + " cursor " + std::to_string(result.undo_cursor_before) +
+                    "->" + std::to_string(result.undo_cursor_after) + " range " +
+                    std::to_string(result.max_frame_before) + "->" + std::to_string(result.max_frame_after) +
+                    " visible=" + (result.pose_changed ? "true" : "false") + " product " +
+                    std::to_string(result.undo_product_bytes) + " bytes sha256=" + result.undo_product_sha256 +
+                    " upload " + result.upload_before.digest + " -> " + result.upload_after.digest +
+                    " changed=" + (result.upload_changed ? "true" : "false"));
         } else if (result.kind == "scrub") {
-            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " scrub: frame=" +
-                                              std::to_string(result.frame) + " pose_sha256=" +
-                                              result.pose_after_sha256 + " (motion end frame " +
+            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) +
+                                              " scrub: frame=" + std::to_string(result.frame) +
+                                              " pose_sha256=" + result.pose_after_sha256 + " (motion end frame " +
                                               std::to_string(result.max_frame_after) + ", timeline end frame " +
                                               std::to_string(result.timeline_end_after) + ")");
         } else if (result.kind == "set_key" || result.kind == "delete_key") {
-            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " " + result.kind +
-                                              ": bone #" + std::to_string(result.bone) + " '" +
-                                              result.bone_name + "' frame=" + std::to_string(result.frame) +
-                                              " write-back[operator " + result.edit.operator_name + " status=" +
-                                              result.edit.status + " wrote_edit=" +
-                                              (result.edit.wrote_edit ? "1" : "0") + " product " +
-                                              std::to_string(result.edit.product_bytes) + " bytes sha256=" +
-                                              result.edit.product_sha256 + "]" + " range " +
+            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " " + result.kind + ": bone #" +
+                                              std::to_string(result.bone) + " '" + result.bone_name +
+                                              "' frame=" + std::to_string(result.frame) + " write-back[operator " +
+                                              result.edit.operator_name + " status=" + result.edit.status +
+                                              " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") + " product " +
+                                              std::to_string(result.edit.product_bytes) +
+                                              " bytes sha256=" + result.edit.product_sha256 + "]" + " range " +
                                               std::to_string(result.max_frame_before) + "->" +
-                                              std::to_string(result.max_frame_after) + " visible=" +
-                                              (result.pose_changed ? "true" : "false")) + " upload " +
-                                               result.upload_before.digest + " -> " +
-                                               result.upload_after.digest + " changed=" +
-                                               (result.upload_changed ? "true" : "false");
+                                              std::to_string(result.max_frame_after) +
+                                              " visible=" + (result.pose_changed ? "true" : "false")) +
+                   " upload " + result.upload_before.digest + " -> " + result.upload_after.digest +
+                   " changed=" + (result.upload_changed ? "true" : "false");
         } else {
-            line = log_line(LogLevel::Info, "gizmo op " + std::to_string(result.index) + " " + result.kind +
-                                                ": ok");
+            line = log_line(LogLevel::Info, "gizmo op " + std::to_string(result.index) + " " + result.kind + ": ok");
         }
-        if (!out.empty()) out += "\n";
+        if (!out.empty())
+            out += "\n";
         out += line;
     }
     for (const std::string &log : run.log) {
-        if (!out.empty()) out += "\n";
+        if (!out.empty())
+            out += "\n";
         out += log;
     }
     return out;

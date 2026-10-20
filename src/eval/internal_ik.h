@@ -42,12 +42,12 @@ struct IkConstraint {
 enum class IkSolveOutcome {
     kConverged = 0,
     kUnreachable,
-    kSingularCollinear,      // 共线（每节 cross 恰为 0）是刻意的零位移：一阶信息退化，盒语义不随初值漂移。
+    kSingularCollinear, // 共线（每节 cross 恰为 0）是刻意的零位移：一阶信息退化，盒语义不随初值漂移。
 
     kStalled,
     kInvalid,
 };
-const char* ik_solve_outcome_name(IkSolveOutcome outcome);
+const char *ik_solve_outcome_name(IkSolveOutcome outcome);
 
 struct IkLinkSolution {
     BoneIndex bone = -1;
@@ -88,7 +88,7 @@ struct IkSolveResult {
 
 // 初值绝不参与夹取；盒外只记 warning 与标志：夹回去会让静置膝角 0 度的模型永远拖不动。
 
-bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constraint,
-                       const std::vector<IkBoneTransform>& initial, IkSolveResult& result);
+bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constraint,
+                       const std::vector<IkBoneTransform> &initial, IkSolveResult &result);
 
 }

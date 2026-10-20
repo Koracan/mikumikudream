@@ -27,12 +27,12 @@ struct Value {
     bool is_bool() const { return kind == Kind::Bool; }
     bool is_null() const { return kind == Kind::Null; }
 
-    const Value* find(const std::string& key) const;
+    const Value *find(const std::string &key) const;
     std::size_t size() const { return kind == Kind::Array ? array.size() : object.size(); }
-    const Value* at(std::size_t index) const;
+    const Value *at(std::size_t index) const;
 };
 
-bool parse(const std::string& text, Value* out, std::string* err);
+bool parse(const std::string &text, Value *out, std::string *err);
 
 }
 }

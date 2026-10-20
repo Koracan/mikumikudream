@@ -23,7 +23,7 @@ namespace {
 
 const char kSignature[kSignatureSize] = "Vocaloid Motion Data 0002";
 
-void put_signature(ByteSink& out, int version) {
+void put_signature(ByteSink &out, int version) {
     if (version != 2) {
         out.bytes(kSignature, kSignatureSize);
         return;
@@ -31,14 +31,15 @@ void put_signature(ByteSink& out, int version) {
     out.bytes(kSignature, kSignatureSize);
 }
 
-void put_bone_interpolation(ByteSink& out, const VmdBezier curve[4]) {
+void put_bone_interpolation(ByteSink &out, const VmdBezier curve[4]) {
     const std::array<std::uint8_t, kVmdBoneInterpolationSize> block = canonical_bone_interpolation_block(curve);
-    for (std::size_t i = 0; i < block.size(); ++i) out.u8(block[i]);
+    for (std::size_t i = 0; i < block.size(); ++i)
+        out.u8(block[i]);
 }
 
 // 真实 MMD v9.32 的线性相机曲线字节是 14 6b 14 6b，按 (x1,x2,y1,y2) 读；顺序写反会得到 14 14 6b 6b，MMD 读到的曲线就不是线性。
 
-void put_camera_interpolation(ByteSink& out, const VmdBezier curve[6]) {
+void put_camera_interpolation(ByteSink &out, const VmdBezier curve[6]) {
     for (int i = 0; i < 6; ++i) {
         out.u8(curve[i].x1);
         out.u8(curve[i].x2);
@@ -47,9 +48,10 @@ void put_camera_interpolation(ByteSink& out, const VmdBezier curve[6]) {
     }
 }
 
-void note_truncation(std::vector<std::string>* warnings, const char* field, const std::string& name,
-                     std::size_t limit, std::size_t bytes) {
-    if (warnings == nullptr || bytes <= limit) return;
+void note_truncation(std::vector<std::string> *warnings, const char *field, const std::string &name, std::size_t limit,
+                     std::size_t bytes) {
+    if (warnings == nullptr || bytes <= limit)
+        return;
     const std::size_t kept = cp932_prefix_bytes(utf8_to_ansi(name), limit);
     char buf[320];
     std::snprintf(buf, sizeof(buf),
@@ -62,7 +64,7 @@ void note_truncation(std::vector<std::string>* warnings, const char* field, cons
 
 }
 
-std::vector<std::uint8_t> canonical_fixed_text_field(const std::string& utf8, std::size_t limit,
+std::vector<std::uint8_t> canonical_fixed_text_field(const std::string &utf8, std::size_t limit,
                                                      std::size_t field_size) {
     ByteSink sink;
     put_fixed_text(sink, utf8, limit, field_size);
@@ -83,23 +85,27 @@ std::array<std::uint8_t, kVmdBoneInterpolationSize> canonical_bone_interpolation
     };
     std::array<std::uint8_t, kVmdBoneInterpolationSize> out{};
     for (int r = 0; r < 4; ++r)
-        for (int c = 0; c < 16; ++c) out[static_cast<std::size_t>(r * 16 + c)] = rows[r][c];
+        for (int c = 0; c < 16; ++c)
+            out[static_cast<std::size_t>(r * 16 + c)] = rows[r][c];
     return out;
 }
 
-std::string vmd_bone_name_bytes(const std::string& utf8_name) {
+std::string vmd_bone_name_bytes(const std::string &utf8_name) {
     const std::string code = utf8_to_ansi(utf8_name);
-    if (code.size() <= kBoneNameSize) return code;
+    if (code.size() <= kBoneNameSize)
+        return code;
     return code.substr(0, cp932_prefix_bytes(code, kBoneNameSize));
 }
 
-bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std::string* err,
-                     std::vector<std::string>* warnings) {
-    auto fail = [&](const std::string& message) {
-        if (err != nullptr) *err = message;
+bool write_vmd_bytes(const VmdFile &motion, std::vector<std::uint8_t> &out, std::string *err,
+                     std::vector<std::string> *warnings) {
+    auto fail = [&](const std::string &message) {
+        if (err != nullptr)
+            *err = message;
         return false;
     };
-    if (motion.version != 2) return fail("VMD version must be 2 (\"Vocaloid Motion Data 0002\")");
+    if (motion.version != 2)
+        return fail("VMD version must be 2 (\"Vocaloid Motion Data 0002\")");
 
     ByteSink sink;
     put_signature(sink, motion.version);
@@ -114,7 +120,7 @@ bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std:
     }
 
     sink.i32(static_cast<std::int32_t>(motion.bone_keys.size()));
-    for (const VmdBoneKey& key : motion.bone_keys) {
+    for (const VmdBoneKey &key : motion.bone_keys) {
         const std::string name = utf8_to_ansi(key.bone_name);
         note_truncation(warnings, "bone name", key.bone_name, kBoneNameSize, name.size());
         if (key.raw_name_field.size() == kBoneNameSize) {
@@ -133,7 +139,7 @@ bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std:
     }
 
     sink.i32(static_cast<std::int32_t>(motion.morph_keys.size()));
-    for (const VmdMorphKey& key : motion.morph_keys) {
+    for (const VmdMorphKey &key : motion.morph_keys) {
         const std::string name = utf8_to_ansi(key.morph_name);
         note_truncation(warnings, "morph name", key.morph_name, kBoneNameSize, name.size());
         if (key.raw_name_field.size() == kBoneNameSize) {
@@ -146,7 +152,7 @@ bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std:
     }
 
     sink.i32(static_cast<std::int32_t>(motion.camera_keys.size()));
-    for (const VmdCameraKey& key : motion.camera_keys) {
+    for (const VmdCameraKey &key : motion.camera_keys) {
         sink.u32(key.frame);
         sink.f32(key.distance);
         sink.vec3(key.position);
@@ -157,25 +163,25 @@ bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std:
     }
 
     sink.i32(static_cast<std::int32_t>(motion.light_keys.size()));
-    for (const VmdLightKey& key : motion.light_keys) {
+    for (const VmdLightKey &key : motion.light_keys) {
         sink.u32(key.frame);
         sink.vec3(key.color);
         sink.vec3(key.position);
     }
 
     sink.i32(static_cast<std::int32_t>(motion.self_shadow_keys.size()));
-    for (const VmdSelfShadowKey& key : motion.self_shadow_keys) {
+    for (const VmdSelfShadowKey &key : motion.self_shadow_keys) {
         sink.u32(key.frame);
         sink.u8(key.mode);
         sink.f32(key.distance);
     }
 
     sink.i32(static_cast<std::int32_t>(motion.ik_keys.size()));
-    for (const VmdIkKey& key : motion.ik_keys) {
+    for (const VmdIkKey &key : motion.ik_keys) {
         sink.u32(key.frame);
         sink.u8(key.visible ? 1 : 0);
         sink.i32(static_cast<std::int32_t>(key.ik_enables.size()));
-        for (const VmdIkEnable& entry : key.ik_enables) {
+        for (const VmdIkEnable &entry : key.ik_enables) {
             const std::string name = utf8_to_ansi(entry.bone_name);
             note_truncation(warnings, "ik name", entry.bone_name, kIkNameLimit, name.size());
             put_fixed_text(sink, entry.bone_name, kIkNameLimit, kIkNameFieldSize);
@@ -187,19 +193,22 @@ bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std:
     return true;
 }
 
-bool write_vmd(const std::string& path, const VmdFile& motion, std::string* err,
-               std::vector<std::string>* warnings) {
+bool write_vmd(const std::string &path, const VmdFile &motion, std::string *err, std::vector<std::string> *warnings) {
     std::vector<std::uint8_t> bytes;
-    if (!write_vmd_bytes(motion, bytes, err, warnings)) return false;
+    if (!write_vmd_bytes(motion, bytes, err, warnings))
+        return false;
     std::ofstream file(std::filesystem::path(utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
     if (!file) {
-        if (err != nullptr) *err = "cannot open for writing: " + path;
+        if (err != nullptr)
+            *err = "cannot open for writing: " + path;
         return false;
     }
-    if (!bytes.empty()) file.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+    if (!bytes.empty())
+        file.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
     file.close();
     if (!file) {
-        if (err != nullptr) *err = "write failed: " + path;
+        if (err != nullptr)
+            *err = "write failed: " + path;
         return false;
     }
     return true;
@@ -207,14 +216,15 @@ bool write_vmd(const std::string& path, const VmdFile& motion, std::string* err,
 
 namespace {
 
-std::string read_fixed_text(const std::uint8_t* data, std::size_t size) {
-    return ansi_to_utf8(std::string(reinterpret_cast<const char*>(data), size));
+std::string read_fixed_text(const std::uint8_t *data, std::size_t size) {
+    return ansi_to_utf8(std::string(reinterpret_cast<const char *>(data), size));
 }
 
-void keep_raw_fixed_name(const std::uint8_t* field, std::size_t size, std::size_t limit,
-                         const std::string& utf8_name, std::vector<std::uint8_t>& raw) {
+void keep_raw_fixed_name(const std::uint8_t *field, std::size_t size, std::size_t limit, const std::string &utf8_name,
+                         std::vector<std::uint8_t> &raw) {
     const std::vector<std::uint8_t> canonical = canonical_fixed_text_field(utf8_name, limit, size);
-    if (canonical.size() == size && std::memcmp(canonical.data(), field, size) == 0) return;
+    if (canonical.size() == size && std::memcmp(canonical.data(), field, size) == 0)
+        return;
     raw.assign(field, field + size);
 }
 
@@ -228,13 +238,14 @@ constexpr std::size_t kIkRecordStride = 9;
 constexpr std::size_t kIkEnableStride = 21;
 
 struct VmdCursor {
-    const std::uint8_t* data = nullptr;
+    const std::uint8_t *data = nullptr;
     std::size_t size = 0;
     std::size_t offset = 0;
     std::string error;
 
-    bool need(std::size_t n, const char* what) {
-        if (offset + n <= size) return true;
+    bool need(std::size_t n, const char *what) {
+        if (offset + n <= size)
+            return true;
         if (error.empty()) {
             error = std::string("the file ends inside ") + what + " (offset " + std::to_string(offset) + ", " +
                     std::to_string(n) + " bytes needed, " + std::to_string(size - offset) + " left)";
@@ -242,11 +253,13 @@ struct VmdCursor {
         return false;
     }
     std::uint8_t u8() {
-        if (!need(1, "a byte")) return 0;
+        if (!need(1, "a byte"))
+            return 0;
         return data[offset++];
     }
     std::uint32_t u32() {
-        if (!need(4, "a 32 bit field")) return 0;
+        if (!need(4, "a 32 bit field"))
+            return 0;
         std::uint32_t v = 0;
         for (int i = 0; i < 4; ++i) {
             v |= static_cast<std::uint32_t>(data[offset + static_cast<std::size_t>(i)]) << (8 * i);
@@ -261,21 +274,25 @@ struct VmdCursor {
         std::memcpy(&v, &bits, sizeof(v));
         return v;
     }
-    void vec3(float* out) {
-        for (int i = 0; i < 3; ++i) out[i] = f32();
+    void vec3(float *out) {
+        for (int i = 0; i < 3; ++i)
+            out[i] = f32();
     }
-    void vec4(float* out) {
-        for (int i = 0; i < 4; ++i) out[i] = f32();
+    void vec4(float *out) {
+        for (int i = 0; i < 4; ++i)
+            out[i] = f32();
     }
     std::string fixed(std::size_t n) {
-        if (!need(n, "a fixed size text field")) return std::string();
+        if (!need(n, "a fixed size text field"))
+            return std::string();
         const std::string text = read_fixed_text(data + offset, n);
         offset += n;
         return text;
     }
-    bool fits(std::size_t stride, const char* what, std::int32_t declared) {
+    bool fits(std::size_t stride, const char *what, std::int32_t declared) {
         if (declared < 0) {
-            if (error.empty()) error = std::string("the declared ") + what + " count is negative";
+            if (error.empty())
+                error = std::string("the declared ") + what + " count is negative";
             return false;
         }
         const std::size_t n = static_cast<std::size_t>(declared);
@@ -289,15 +306,15 @@ struct VmdCursor {
         }
         return true;
     }
-    bool count(std::size_t stride, const char* what, std::int32_t& out_count) {
+    bool count(std::size_t stride, const char *what, std::int32_t &out_count) {
         out_count = i32();
         return fits(stride, what, out_count);
     }
 };
 
-void read_bone_interpolation(const std::uint8_t* block, VmdBezier curve[4]) {
+void read_bone_interpolation(const std::uint8_t *block, VmdBezier curve[4]) {
     for (int ch = 0; ch < 4; ++ch) {
-        const std::uint8_t* values = block + static_cast<std::size_t>(ch) * 16;
+        const std::uint8_t *values = block + static_cast<std::size_t>(ch) * 16;
         curve[ch].x1 = values[0];
         curve[ch].y1 = values[4];
         curve[ch].x2 = values[8];
@@ -305,9 +322,9 @@ void read_bone_interpolation(const std::uint8_t* block, VmdBezier curve[4]) {
     }
 }
 
-void read_camera_interpolation(const std::uint8_t* block, VmdBezier curve[6]) {
+void read_camera_interpolation(const std::uint8_t *block, VmdBezier curve[6]) {
     for (int ch = 0; ch < 6; ++ch) {
-        const std::uint8_t* values = block + static_cast<std::size_t>(ch) * 4;
+        const std::uint8_t *values = block + static_cast<std::size_t>(ch) * 4;
         curve[ch].x1 = values[0];
         curve[ch].x2 = values[1];
         curve[ch].y1 = values[2];
@@ -317,10 +334,11 @@ void read_camera_interpolation(const std::uint8_t* block, VmdBezier curve[6]) {
 
 }
 
-bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, std::string* err,
-                     std::vector<std::string>* warnings) {
-    const auto fail = [err](const std::string& message) {
-        if (err != nullptr) *err = message;
+bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, std::string *err,
+                     std::vector<std::string> *warnings) {
+    const auto fail = [err](const std::string &message) {
+        if (err != nullptr)
+            *err = message;
         return false;
     };
     out = VmdFile();
@@ -337,51 +355,60 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
     c.data = data;
     c.size = size;
     c.offset = kSignatureSize;
-    if (!c.need(kModelNameSize, "the model name field")) return fail(c.error);
-    const std::uint8_t* model_name_field = c.data + c.offset;
+    if (!c.need(kModelNameSize, "the model name field"))
+        return fail(c.error);
+    const std::uint8_t *model_name_field = c.data + c.offset;
     out.model_name = c.fixed(kModelNameSize);
-    if (!c.error.empty()) return fail(c.error);
+    if (!c.error.empty())
+        return fail(c.error);
     keep_raw_fixed_name(model_name_field, kModelNameSize, kModelNameSize, out.model_name, out.raw_model_name_field);
 
     std::int32_t count = 0;
     const auto section_failed = [&]() { return !c.error.empty(); };
 
-    if (!c.count(kBoneKeyStride, "bone keyframe", count)) return fail(c.error);
+    if (!c.count(kBoneKeyStride, "bone keyframe", count))
+        return fail(c.error);
     out.bone_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
         VmdBoneKey key;
-        const std::uint8_t* record = c.data + c.offset;
+        const std::uint8_t *record = c.data + c.offset;
         key.bone_name = c.fixed(kBoneNameSize);
         keep_raw_fixed_name(record, kBoneNameSize, kBoneNameSize, key.bone_name, key.raw_name_field);
         key.frame = c.u32();
         c.vec3(key.position);
         c.vec4(key.rotation);
-        if (!c.need(kBoneInterpolationSize, "a bone interpolation block")) break;
-        const std::uint8_t* block = c.data + c.offset;
+        if (!c.need(kBoneInterpolationSize, "a bone interpolation block"))
+            break;
+        const std::uint8_t *block = c.data + c.offset;
         read_bone_interpolation(block, key.curve);
-        const std::array<std::uint8_t, kBoneInterpolationSize> canonical = canonical_bone_interpolation_block(key.curve);
+        const std::array<std::uint8_t, kBoneInterpolationSize> canonical =
+            canonical_bone_interpolation_block(key.curve);
         if (std::memcmp(canonical.data(), block, canonical.size()) != 0) {
             key.raw_interpolation.assign(block, block + canonical.size());
         }
         c.offset += kBoneInterpolationSize;
         out.bone_keys.push_back(key);
     }
-    if (section_failed()) return fail(c.error);
+    if (section_failed())
+        return fail(c.error);
 
-    if (!c.count(kMorphKeyStride, "morph keyframe", count)) return fail(c.error);
+    if (!c.count(kMorphKeyStride, "morph keyframe", count))
+        return fail(c.error);
     out.morph_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
         VmdMorphKey key;
-        const std::uint8_t* record = c.data + c.offset;
+        const std::uint8_t *record = c.data + c.offset;
         key.morph_name = c.fixed(kBoneNameSize);
         keep_raw_fixed_name(record, kBoneNameSize, kBoneNameSize, key.morph_name, key.raw_name_field);
         key.frame = c.u32();
         key.weight = c.f32();
         out.morph_keys.push_back(key);
     }
-    if (section_failed()) return fail(c.error);
+    if (section_failed())
+        return fail(c.error);
 
-    if (!c.count(kCameraKeyStride, "camera keyframe", count)) return fail(c.error);
+    if (!c.count(kCameraKeyStride, "camera keyframe", count))
+        return fail(c.error);
     out.camera_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
         VmdCameraKey key;
@@ -389,16 +416,19 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
         key.distance = c.f32();
         c.vec3(key.position);
         c.vec3(key.rotation);
-        if (!c.need(24, "a camera interpolation block")) break;
+        if (!c.need(24, "a camera interpolation block"))
+            break;
         read_camera_interpolation(c.data + c.offset, key.curve);
         c.offset += 24;
         key.fov_degrees = c.i32();
         key.projection = c.u8();
         out.camera_keys.push_back(key);
     }
-    if (section_failed()) return fail(c.error);
+    if (section_failed())
+        return fail(c.error);
 
-    if (!c.count(kLightKeyStride, "light keyframe", count)) return fail(c.error);
+    if (!c.count(kLightKeyStride, "light keyframe", count))
+        return fail(c.error);
     out.light_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
         VmdLightKey key;
@@ -407,9 +437,11 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
         c.vec3(key.position);
         out.light_keys.push_back(key);
     }
-    if (section_failed()) return fail(c.error);
+    if (section_failed())
+        return fail(c.error);
 
-    if (!c.count(kSelfShadowKeyStride, "self shadow keyframe", count)) return fail(c.error);
+    if (!c.count(kSelfShadowKeyStride, "self shadow keyframe", count))
+        return fail(c.error);
     out.self_shadow_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
         VmdSelfShadowKey key;
@@ -418,9 +450,11 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
         key.distance = c.f32();
         out.self_shadow_keys.push_back(key);
     }
-    if (section_failed()) return fail(c.error);
+    if (section_failed())
+        return fail(c.error);
 
-    if (!c.count(kIkRecordStride, "ik keyframe", count)) return fail(c.error);
+    if (!c.count(kIkRecordStride, "ik keyframe", count))
+        return fail(c.error);
     out.ik_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
         VmdIkKey key;
@@ -428,10 +462,12 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
         key.visible = c.u8() != 0;
         const std::int32_t enables = c.i32();
         if (enables < 0) {
-            if (c.error.empty()) c.error = "the declared ik enable count is negative";
+            if (c.error.empty())
+                c.error = "the declared ik enable count is negative";
             break;
         }
-        if (!c.fits(kIkEnableStride, "ik enable", enables)) break;
+        if (!c.fits(kIkEnableStride, "ik enable", enables))
+            break;
         key.ik_enables.reserve(static_cast<std::size_t>(enables));
         for (std::int32_t k = 0; k < enables && !section_failed(); ++k) {
             VmdIkEnable entry;
@@ -441,7 +477,8 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
         }
         out.ik_keys.push_back(key);
     }
-    if (section_failed()) return fail(c.error);
+    if (section_failed())
+        return fail(c.error);
 
     if (c.offset != size) {
         return fail("trailing bytes: parsed " + std::to_string(c.offset) + " of " + std::to_string(size) +
@@ -454,16 +491,22 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
         std::string write_error;
         std::vector<std::string> write_warnings;
         if (!write_vmd_bytes(out, again, &write_error, &write_warnings)) {
-            warnings->push_back("cannot re-encode this file (" + write_error + "): 'load then write' is not a byte "
-                                "for byte copy of it (VMD version " + std::to_string(out.version) + " is not the one "
+            warnings->push_back("cannot re-encode this file (" + write_error +
+                                "): 'load then write' is not a byte "
+                                "for byte copy of it (VMD version " +
+                                std::to_string(out.version) +
+                                " is not the one "
                                 "this writer produces)");
         } else if (again.size() != size || std::memcmp(again.data(), data, size) != 0) {
             std::size_t at = 0;
             const std::size_t common = again.size() < size ? again.size() : size;
-            while (at < common && again[at] == data[at]) ++at;
-            warnings->push_back("re-encoding this file gives " + std::to_string(again.size()) + " bytes against the "
-                                "source file's " + std::to_string(size) + " and the first difference is at byte " +
-                                std::to_string(at) + ": 'load then write' is NOT byte for byte here. The 64 byte bone "
+            while (at < common && again[at] == data[at])
+                ++at;
+            warnings->push_back("re-encoding this file gives " + std::to_string(again.size()) +
+                                " bytes against the "
+                                "source file's " +
+                                std::to_string(size) + " and the first difference is at byte " + std::to_string(at) +
+                                ": 'load then write' is NOT byte for byte here. The 64 byte bone "
                                 "interpolation block, the fixed name fields and the model name field are carried "
                                 "verbatim (ticket 25), so what is left is: the VMD version (0001 is not the one this "
                                 "writer produces) and a non 0/1 visible/enabled byte in the model section, which the "
@@ -473,23 +516,27 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
     return true;
 }
 
-bool read_vmd_file(const std::string& path, VmdFile& out, std::string* err, std::vector<std::string>* warnings) {
+bool read_vmd_file(const std::string &path, VmdFile &out, std::string *err, std::vector<std::string> *warnings) {
     std::ifstream file(std::filesystem::path(utf8_to_wide(path)), std::ios::binary);
     if (!file) {
-        if (err != nullptr) *err = "cannot open for reading: " + path;
+        if (err != nullptr)
+            *err = "cannot open for reading: " + path;
         return false;
     }
     file.seekg(0, std::ios::end);
     const std::streamoff length = file.tellg();
     file.seekg(0, std::ios::beg);
     if (length < 0) {
-        if (err != nullptr) *err = "cannot measure the size of " + path;
+        if (err != nullptr)
+            *err = "cannot measure the size of " + path;
         return false;
     }
     std::vector<std::uint8_t> bytes(static_cast<std::size_t>(length));
-    if (length > 0) file.read(reinterpret_cast<char*>(bytes.data()), length);
+    if (length > 0)
+        file.read(reinterpret_cast<char *>(bytes.data()), length);
     if (!file) {
-        if (err != nullptr) *err = "read failed: " + path;
+        if (err != nullptr)
+            *err = "read failed: " + path;
         return false;
     }
     return parse_vmd_bytes(bytes.data(), bytes.size(), out, err, warnings);

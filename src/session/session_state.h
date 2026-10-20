@@ -15,28 +15,56 @@ enum class SessionCellWhen {
 };
 
 enum class SessionCell {
-    Surface, HasSession,
-    HasModel, HasMotion, ModelPath, MotionPath, ModelName,
-    Frame, WorldFrame, StartFrame, EndFrame,
-    UndoDepth, UndoCursor, SelectedBone, SelectedBoneName, Bones, AccountLines,
-    FromProject, ProjectPath, Profile, Substeps, StepSeconds, Physics, Preview, Dirty, RenderDevice,
-    ProductBytes, ProductSha256,
-    UploadIdentity, UploadBatchSha256, UploadFrame, UploadVertices, UploadIndices,
-    DigestScope, DigestValue, DigestFrame,
+    Surface,
+    HasSession,
+    HasModel,
+    HasMotion,
+    ModelPath,
+    MotionPath,
+    ModelName,
+    Frame,
+    WorldFrame,
+    StartFrame,
+    EndFrame,
+    UndoDepth,
+    UndoCursor,
+    SelectedBone,
+    SelectedBoneName,
+    Bones,
+    AccountLines,
+    FromProject,
+    ProjectPath,
+    Profile,
+    Substeps,
+    StepSeconds,
+    Physics,
+    Preview,
+    Dirty,
+    RenderDevice,
+    ProductBytes,
+    ProductSha256,
+    UploadIdentity,
+    UploadBatchSha256,
+    UploadFrame,
+    UploadVertices,
+    UploadIndices,
+    DigestScope,
+    DigestValue,
+    DigestFrame,
 };
 
 struct SessionCellDecl {
     SessionCell cell;
-    const char* name;
+    const char *name;
     SessionCellWhen when;
 };
-const std::vector<SessionCellDecl>& session_state_cells();
+const std::vector<SessionCellDecl> &session_state_cells();
 
-constexpr const char* kPreviewExport = "export";
-constexpr const char* kPreviewRealTime = "real-time";
+constexpr const char *kPreviewExport = "export";
+constexpr const char *kPreviewRealTime = "real-time";
 
 //   这一台宿主用哪个渲染器那一格的闭集文本；两个名字的拼法住在 cpu_render/renderer.h。
-std::string render_device_names_text(const std::string& separator);
+std::string render_device_names_text(const std::string &separator);
 
 struct SessionStateCells {
     bool has_model = false;
@@ -62,7 +90,7 @@ struct SessionStateCells {
     bool physics = false;
     std::string preview;
     bool dirty = false;
-    std::string render_device;      // 这一跑用哪个渲染器（闭集见 render_device_names_text；不进工程文件）
+    std::string render_device; // 这一跑用哪个渲染器（闭集见 render_device_names_text；不进工程文件）
 };
 
 struct SessionEvidence {
@@ -87,12 +115,12 @@ struct SessionDigest {
 struct SessionState {
     std::string surface;
     bool has_session = false;
-    const SessionStateCells* cells = nullptr;
-    const SessionEvidence* evidence = nullptr;
-    const SessionAppearance* appearance = nullptr;
-    const SessionDigest* digest = nullptr;
+    const SessionStateCells *cells = nullptr;
+    const SessionEvidence *evidence = nullptr;
+    const SessionAppearance *appearance = nullptr;
+    const SessionDigest *digest = nullptr;
 };
 
-std::string session_state_text(const SessionState& state);
+std::string session_state_text(const SessionState &state);
 
 }

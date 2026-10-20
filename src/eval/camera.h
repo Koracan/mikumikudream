@@ -17,7 +17,7 @@ struct CameraParameters {
     Vec3 eye;
 };
 
-Vec3 camera_eye(const Vec3& look_at, const Vec3& angle, float distance);
+Vec3 camera_eye(const Vec3 &look_at, const Vec3 &angle, float distance);
 
 constexpr float kCameraNearClip = 1.25f;
 constexpr float kCameraFarClip = 500.0f;
@@ -28,6 +28,6 @@ struct CameraViewProjection {
     Mat4 projection;
 };
 
-CameraViewProjection camera_view_projection(const CameraParameters& camera, float aspect);
+CameraViewProjection camera_view_projection(const CameraParameters &camera, float aspect);
 
 }

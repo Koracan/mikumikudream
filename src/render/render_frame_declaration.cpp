@@ -3,7 +3,7 @@
 #include "core/switch.h"
 #include "cpu_render/display_options.h"
 #include "cpu_render/renderer.h"
-#include "render/frame_image.h"   // FrameImageOutcome：那一行答案读的就是它（会话那一路也交它）
+#include "render/frame_image.h" // FrameImageOutcome：那一行答案读的就是它（会话那一路也交它）
 
 namespace mmdm {
 namespace render {
@@ -44,23 +44,22 @@ std::vector<OperatorParam> render_frame_params() {
          "draw the three world axes (default on); the headless entry only: the interactive entry draws"
          " the session's own display switches, so it refuses --axes by name instead of ignoring it",
          "", ParamType::Switch, kWayExecute},
-        {"output", true,
-         "where the PNG is written (an empty path writes nothing); both entries write it",
-         "", ParamType::Text, kWayInvoke | kWayExecute},
+        {"output", true, "where the PNG is written (an empty path writes nothing); both entries write it", "",
+         ParamType::Text, kWayInvoke | kWayExecute},
         {"device", false,
          "the renderer this run draws with, one of the values cell (cpu or gpu); without it the headless"
          " entry draws with cpu and the interactive entry draws with the renderer the session carries,"
          " and an override changes nothing outside this one run",
-         std::string(std::string(cpu_render::kCpuRendererName) + "," + cpu_render::kGpuRendererName),
-         ParamType::Text, kWayInvoke | kWayExecute},
+         std::string(std::string(cpu_render::kCpuRendererName) + "," + cpu_render::kGpuRendererName), ParamType::Text,
+         kWayInvoke | kWayExecute},
     };
 }
 
 std::string render_frame_answer_line(const FrameImageOutcome &outcome) {
     return "render_frame: path=\"" + outcome.path + "\" bytes=" + std::to_string(outcome.bytes) +
            " sha256=" + outcome.sha256 + " width=" + std::to_string(outcome.width) +
-           " height=" + std::to_string(outcome.height) + " renderer=\"" + outcome.renderer +
-           "\" backend=\"" + outcome.backend + "\" adapter=\"" + outcome.adapter + "\"";
+           " height=" + std::to_string(outcome.height) + " renderer=\"" + outcome.renderer + "\" backend=\"" +
+           outcome.backend + "\" adapter=\"" + outcome.adapter + "\"";
 }
 
 std::string render_frame_display_options(const Params &params, cpu_render::DisplayOptions *out) {
@@ -76,13 +75,13 @@ std::string render_frame_display_options(const Params &params, cpu_render::Displ
         const std::string given = at == params.end() ? std::string() : at->second;
         Switch value = Switch::On;
         if (!parse_switch_or_default(given, Switch::On, &value)) {
-            return std::string("render_frame takes ") + switch_expectation() + " for --" + one.name +
-                   ", and '" + given + "' is not one of them; nothing was done";
+            return std::string("render_frame takes ") + switch_expectation() + " for --" + one.name + ", and '" +
+                   given + "' is not one of them; nothing was done";
         }
         *one.cell = value == Switch::On;
     }
     return {};
 }
 
-}  // namespace render
-}  // namespace mmdm
+} // namespace render
+} // namespace mmdm

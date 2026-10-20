@@ -18,7 +18,7 @@
 namespace mmdm {
 namespace {
 
-OperatorResult fail(const std::string& message) {
+OperatorResult fail(const std::string &message) {
     OperatorResult result;
     result.ok = false;
     const std::string line = log_line(LogLevel::Fail, message);
@@ -27,13 +27,14 @@ OperatorResult fail(const std::string& message) {
     return result;
 }
 
-bool write_text_file(const std::string& path, const std::string& text, std::string& error) {
+bool write_text_file(const std::string &path, const std::string &text, std::string &error) {
     std::ofstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
     if (!file) {
         error = "cannot open for writing: " + path;
         return false;
     }
-    if (!text.empty()) file.write(text.data(), static_cast<std::streamsize>(text.size()));
+    if (!text.empty())
+        file.write(text.data(), static_cast<std::streamsize>(text.size()));
     file.close();
     if (!file) {
         error = "write failed: " + path;
@@ -45,49 +46,56 @@ bool write_text_file(const std::string& path, const std::string& text, std::stri
 }
 
 Operator make_fk_to_ik_operator() {
-    Operator op{"fk_to_ik", {kWayExecute, false, false,
-                             OperatorVisibility::Visible}};
-    op.summary =
-        "build an IK constraint graph for a motion's bone chain without changing a single key";
+    Operator op{"fk_to_ik", {kWayExecute, false, false, OperatorVisibility::Visible}};
+    op.summary = "build an IK constraint graph for a motion's bone chain without changing a single key";
     op.params = {
-        {"model", true, "PMX/PMD file to read (the chain needs the bone hierarchy and the rest origins)", "", ParamType::Text},
+        {"model", true, "PMX/PMD file to read (the chain needs the bone hierarchy and the rest origins)", "",
+         ParamType::Text},
         {"motion", false,
-         "VMD motion file to read (optional; it is only read, for the probe at frame 0 and for the last-frame report). Without it the probe starts from the rest pose", "", ParamType::Text},
-        {"chain", true,
-         "the constraint's bones from root to tip, comma separated names or indices (e.g. hip,knee)", "", ParamType::Text},
-        {"end", true,
-         "the chain's end bone (the effector, e.g. ankle); it must be a descendant of the last chain link", "", ParamType::Text},
+         "VMD motion file to read (optional; it is only read, for the probe at frame 0 and for the last-frame report). Without it the probe starts from the rest pose",
+         "", ParamType::Text},
+        {"chain", true, "the constraint's bones from root to tip, comma separated names or indices (e.g. hip,knee)", "",
+         ParamType::Text},
+        {"end", true, "the chain's end bone (the effector, e.g. ankle); it must be a descendant of the last chain link",
+         "", ParamType::Text},
         {"goal", false,
-         "default goal point in world coordinates (MMD units) as x,y,z; give at most one of --goal and --goal_bone", "", ParamType::Numbers},
+         "default goal point in world coordinates (MMD units) as x,y,z; give at most one of --goal and --goal_bone", "",
+         ParamType::Numbers},
         {"goal_bone", false,
-         "default goal bone: its world position becomes the goal point. Giving neither means the goal sits on the frame's own end bone position", "", ParamType::Text},
+         "default goal bone: its world position becomes the goal point. Giving neither means the goal sits on the frame's own end bone position",
+         "", ParamType::Text},
         {"limits", false,
-         "per link limit boxes in degrees: semicolon separated bone=lx,ly,lz,ux,uy,uz (three lower bounds then three upper bounds) or bone=off. Naming a bone outside the chain is refused", "", ParamType::Text},
-        {"iterations", false, "solver iterations (default 40); our own number, it does not have to match PMX", "", ParamType::Integer},
+         "per link limit boxes in degrees: semicolon separated bone=lx,ly,lz,ux,uy,uz (three lower bounds then three upper bounds) or bone=off. Naming a bone outside the chain is refused",
+         "", ParamType::Text},
+        {"iterations", false, "solver iterations (default 40); our own number, it does not have to match PMX", "",
+         ParamType::Integer},
         {"bindings", true,
-         "write the constraint graph here. It is this tool's own project file (never a PMX or VMD), and deleting it changes nothing: collapsing without it hands the source motion back verbatim", "", ParamType::Text},
+         "write the constraint graph here. It is this tool's own project file (never a PMX or VMD), and deleting it changes nothing: collapsing without it hands the source motion back verbatim",
+         "", ParamType::Text},
     };
-    op.execute = [](const Params& params) -> OperatorResult {
+    op.execute = [](const Params &params) -> OperatorResult {
         OperatorResult result;
-        const auto param = [&params](const char* name) -> std::string {
+        const auto param = [&params](const char *name) -> std::string {
             const auto it = params.find(name);
             return it == params.end() ? std::string() : it->second;
         };
-        const auto info = [&result](const std::string& text) {
-            result.log.push_back(log_line(LogLevel::Info, text));
-        };
+        const auto info = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Info, text)); };
 
         const std::string model_path = param("model");
-        if (model_path.empty()) return fail("fk_to_ik requires --model <pmx>");
+        if (model_path.empty())
+            return fail("fk_to_ik requires --model <pmx>");
         const std::string chain_text = param("chain");
-        if (chain_text.empty()) return fail("fk_to_ik requires --chain <root bone, ..., tip bone>");
+        if (chain_text.empty())
+            return fail("fk_to_ik requires --chain <root bone, ..., tip bone>");
         const std::string end_text = param("end");
-        if (end_text.empty()) return fail("fk_to_ik requires --end <bone>");
+        if (end_text.empty())
+            return fail("fk_to_ik requires --end <bone>");
         const std::string bindings_path = param("bindings");
         if (bindings_path.empty()) {
-            return fail("fk_to_ik requires --bindings <path>: the conversion's only product is the constraint graph "
-                        "(this operator deliberately has no --output, so 'it only builds constraints and never rewrites "
-                        "a FK value' cannot be violated through a flag)");
+            return fail(
+                "fk_to_ik requires --bindings <path>: the conversion's only product is the constraint graph "
+                "(this operator deliberately has no --output, so 'it only builds constraints and never rewrites "
+                "a FK value' cannot be violated through a flag)");
         }
         long long iterations = 40;
         if (!param("iterations").empty() && !ik_parse_int(param("iterations"), iterations)) {
@@ -105,7 +113,8 @@ Operator make_fk_to_ik_operator() {
         Vec3 goal_position;
         if (have_goal) {
             std::string parse_error;
-            if (!ik_parse_triple(param("goal"), goal_position, parse_error)) return fail("--goal: " + parse_error);
+            if (!ik_parse_triple(param("goal"), goal_position, parse_error))
+                return fail("--goal: " + parse_error);
         }
 
         ModelInstance model;
@@ -114,7 +123,7 @@ Operator make_fk_to_ik_operator() {
         if (!load_model_file(model_path, model, error, &load_stats)) {
             return fail("cannot read model '" + model_path + "': " + error);
         }
-        const DeformSkeleton& skeleton = model.skeleton;
+        const DeformSkeleton &skeleton = model.skeleton;
         if (skeleton.bones.empty()) {
             return fail("model '" + model_path + "' has no bones: there is no chain to constrain");
         }
@@ -122,21 +131,25 @@ Operator make_fk_to_ik_operator() {
         IkConstraint constraint;
         constraint.name = "cli";
         constraint.iteration_count = static_cast<int>(iterations);
-        for (const std::string& token : ik_split(chain_text, ',')) {
-            if (ik_trim(token).empty()) return fail("--chain has an empty entry: '" + chain_text + "'");
+        for (const std::string &token : ik_split(chain_text, ',')) {
+            if (ik_trim(token).empty())
+                return fail("--chain has an empty entry: '" + chain_text + "'");
             IkConstraintLink link;
             link.bone = ik_resolve_bone(skeleton, token, error);
-            if (link.bone < 0) return fail("--chain: " + error);
+            if (link.bone < 0)
+                return fail("--chain: " + error);
             link.bone_name = skeleton.bones[static_cast<std::size_t>(link.bone)].name;
             constraint.links.push_back(link);
         }
         constraint.end_bone = ik_resolve_bone(skeleton, end_text, error);
-        if (constraint.end_bone < 0) return fail("--end: " + error);
+        if (constraint.end_bone < 0)
+            return fail("--end: " + error);
         constraint.end_name = skeleton.bones[static_cast<std::size_t>(constraint.end_bone)].name;
         std::string goal_source;
         if (have_goal_bone) {
             constraint.goal_bone = ik_resolve_bone(skeleton, param("goal_bone"), error);
-            if (constraint.goal_bone < 0) return fail("--goal_bone: " + error);
+            if (constraint.goal_bone < 0)
+                return fail("--goal_bone: " + error);
             goal_source = "goal_bone";
         } else if (have_goal) {
             constraint.goal_bone = -1;
@@ -163,8 +176,8 @@ Operator make_fk_to_ik_operator() {
         info(buffer);
         std::snprintf(buffer, sizeof(buffer),
                       "fk_to_ik.constraint: name=%s chain=%s end=%s(%d) goal_source=%s goal_bone=%d limits=%s",
-                      constraint.name.c_str(), chain_readable.c_str(), constraint.end_name.c_str(),
-                      constraint.end_bone, goal_source.c_str(), constraint.goal_bone,
+                      constraint.name.c_str(), chain_readable.c_str(), constraint.end_name.c_str(), constraint.end_bone,
+                      goal_source.c_str(), constraint.goal_bone,
                       param("limits").empty() ? "(none)" : param("limits").c_str());
         info(buffer);
 
@@ -177,7 +190,7 @@ Operator make_fk_to_ik_operator() {
                 return fail("cannot read motion '" + motion_path + "': " + error);
             }
             has_motion = true;
-            for (const SceneWarning& warning : model.warnings) {
+            for (const SceneWarning &warning : model.warnings) {
                 result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
             }
             std::snprintf(buffer, sizeof(buffer),
@@ -209,22 +222,23 @@ Operator make_fk_to_ik_operator() {
         const bool probe_ran = solve_internal_ik(skeleton, constraint, probe_initial, probe);
         if (!probe_ran) {
             std::string detail;
-            for (const IkSolveWarning& warning : probe.warnings) {
+            for (const IkSolveWarning &warning : probe.warnings) {
                 detail += (detail.empty() ? "" : "; ") + warning.code + ": " + warning.message;
             }
             return fail("the constraint is not usable on this model/motion (" + detail +
                         "): the conversion refuses to write a constraint graph the solver cannot even run "
                         "(nothing was written)");
         }
-        std::snprintf(buffer, sizeof(buffer),
-                      "fk_to_ik.probe: frame=0 initial=%s outcome=%s residual=%.9g zero_displacement=%s chain_length=%.9g "
-                      "(a DRY solve: the result is written nowhere -- the conversion's product is the constraint graph, "
-                      "not a pose)",
-                      has_motion ? "source_fk_pose" : "rest_pose", ik_solve_outcome_name(probe.outcome),
-                      static_cast<double>(probe.residual), probe.zero_displacement ? "true" : "false",
-                      static_cast<double>(probe.chain_length));
+        std::snprintf(
+            buffer, sizeof(buffer),
+            "fk_to_ik.probe: frame=0 initial=%s outcome=%s residual=%.9g zero_displacement=%s chain_length=%.9g "
+            "(a DRY solve: the result is written nowhere -- the conversion's product is the constraint graph, "
+            "not a pose)",
+            has_motion ? "source_fk_pose" : "rest_pose", ik_solve_outcome_name(probe.outcome),
+            static_cast<double>(probe.residual), probe.zero_displacement ? "true" : "false",
+            static_cast<double>(probe.chain_length));
         info(buffer);
-        for (const IkSolveWarning& warning : probe.warnings) {
+        for (const IkSolveWarning &warning : probe.warnings) {
             result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
         }
 

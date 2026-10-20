@@ -34,9 +34,9 @@ struct ScreenshotOutcome {
     bool normalized = false;
 };
 
-bool parse_screenshot_size(const QString& text, int* width, int* height, QString* failure);
+bool parse_screenshot_size(const QString &text, int *width, int *height, QString *failure);
 
-ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& request);
+ScreenshotOutcome capture_screenshot(QWidget &window, const ScreenshotRequest &request);
 
 }
 }

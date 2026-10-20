@@ -32,5 +32,5 @@ struct DisplayOptions {
     bool axes = true;
 };
 
-}  // namespace cpu_render
-}  // namespace mmdm
+} // namespace cpu_render
+} // namespace mmdm

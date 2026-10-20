@@ -214,7 +214,7 @@ struct GizmoRun {
 bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error);
 
 class GizmoSession {
-public:
+  public:
     GizmoSession();
     ~GizmoSession();
 
@@ -237,8 +237,12 @@ public:
     int timeline_end() const { return static_cast<int>(timeline().timeline_end()); }
     const Scene &scene() const { return timeline().scene(); }
     bool has_ik_graph() const { return timeline().has_ik_graph(); }
-    std::size_t ik_graph_constraints() const { return timeline().has_ik_graph() ? timeline().ik_graph().constraints.size() : 0; }
-    std::size_t ik_graph_taken_over() const { return timeline().has_ik_graph() ? timeline().ik_graph().takeover.size() : 0; }
+    std::size_t ik_graph_constraints() const {
+        return timeline().has_ik_graph() ? timeline().ik_graph().constraints.size() : 0;
+    }
+    std::size_t ik_graph_taken_over() const {
+        return timeline().has_ik_graph() ? timeline().ik_graph().takeover.size() : 0;
+    }
     std::string ik_graph_text() const { return timeline().ik_graph_text(); }
     std::string ik_graph_sha256() const { return timeline().ik_graph_sha256(); }
     std::string ik_graph_slot() const { return timeline().edit_graph_slot(); }
@@ -271,7 +275,10 @@ public:
     GizmoOpResult move(float px, float py);
     GizmoOpResult release();
 
-    void set_drag_spec(const GizmoDragSpec &spec) { drag_spec_ = spec; drag_armed_ = true; }
+    void set_drag_spec(const GizmoDragSpec &spec) {
+        drag_spec_ = spec;
+        drag_armed_ = true;
+    }
     void disarm_drag() { drag_armed_ = false; }
     bool dragging() const { return dragging_; }
 
@@ -304,7 +311,7 @@ public:
     GizmoOpResult run_op(const GizmoOp &op, int index);
     void drain_timeline_log();
 
-private:
+  private:
     bool hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::string *error);
     GizmoOpResult run_op_inner(const GizmoOp &op, int index);
     GizmoOpResult run_undo_op(const GizmoOp &op, int index);
@@ -368,8 +375,8 @@ GizmoUploadEvidence upload_evidence_of(const ViewportScene &scene);
 
 TimelineRequest timeline_request_of(const GizmoSessionRequest &request);
 
-bool open_own_gizmo_session(TimelineSession &timeline, GizmoSession &session,
-                            const GizmoSessionRequest &request, std::string *error);
+bool open_own_gizmo_session(TimelineSession &timeline, GizmoSession &session, const GizmoSessionRequest &request,
+                            std::string *error);
 
 GizmoRun run_gizmo_session(const GizmoSessionRequest &request);
 

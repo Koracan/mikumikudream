@@ -48,15 +48,14 @@ std::string start_frame_hint(const AppState &state);
 std::string without_fail_prefix(const std::string &text);
 std::string one_line_verdict_text(const std::vector<std::string> &lines);
 std::vector<std::string> dialog_notes(const FileDialogResult &answer);
-GizmoSessionRequest gizmo_request_for(const TimelineSession &session, const std::string &model_path,
-                                      int viewport_width, int viewport_height);
+GizmoSessionRequest gizmo_request_for(const TimelineSession &session, const std::string &model_path, int viewport_width,
+                                      int viewport_height);
 std::string number_text(double value);
 std::string vec3_text(const Vec3 &value);
 bool parse_float_text(const std::string &text, float *out);
 bool window_no_frame_cache();
 bool the_model_pin_is_live();
-bool write_binary_bytes(const std::string &path, const void *data, std::size_t size,
-                        std::string *error);
+bool write_binary_bytes(const std::string &path, const void *data, std::size_t size, std::string *error);
 std::string unnamed_operator_failure(const OperatorResult &result);
 std::string file_stem(const std::string &path);
 bool parse_double_text(const std::string &text, double *out);

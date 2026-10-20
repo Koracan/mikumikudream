@@ -39,8 +39,7 @@ GizmoOpResult GizmoSession::press(float px, float py) {
     const Scene &scene = timeline().scene();
     const ModelEvaluation &eval = timeline().evaluator().results().front();
     const CameraParameters camera = camera_view().camera;
-    const PickResult pick =
-        pick_bone(scene, eval, camera, request_.width, request_.height, px, py, request_.radius);
+    const PickResult pick = pick_bone(scene, eval, camera, request_.width, request_.height, px, py, request_.radius);
     result.candidates = pick.pickable_count;
     result.hits = pick.hit_count;
     result.pick_detail = pick.candidates;
@@ -55,25 +54,29 @@ GizmoOpResult GizmoSession::press(float px, float py) {
     }
     selection_.model = 0;
     selection_.bones.clear();
-    if (pick.decision.hit) selection_.bones.push_back(pick.decision.bone);
+    if (pick.decision.hit)
+        selection_.bones.push_back(pick.decision.bone);
     result.ok = true;
-    if (!drag_armed_) return result;
+    if (!drag_armed_)
+        return result;
 
     if (selection_.bones.empty()) {
         result.ok = false;
-        result.error = "[FAIL] gizmo: pixel (" + float_text(px) + ", " + float_text(py) +
-                       ") has no pickable bone (" + std::to_string(pick.pickable_count) + " candidates, " +
-                       std::to_string(pick.hit_count) + " hits): a drag must pick the skeleton bone first.";
+        result.error = "[FAIL] gizmo: pixel (" + float_text(px) + ", " + float_text(py) + ") has no pickable bone (" +
+                       std::to_string(pick.pickable_count) + " candidates, " + std::to_string(pick.hit_count) +
+                       " hits): a drag must pick the skeleton bone first.";
         return result;
     }
 
-    if (!begin_drag(drag_spec_, ray, &result)) return result;
+    if (!begin_drag(drag_spec_, ray, &result))
+        return result;
     result.ok = true;
     return result;
 }
 
 bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOpResult *result) {
-    if (result == nullptr) return false;
+    if (result == nullptr)
+        return false;
     if (selection_.bones.empty()) {
         result->error = "[FAIL] gizmo: no bone is selected at begin_drag (the state machine is out of step)";
         return false;
@@ -108,8 +111,8 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     drag_request_.view_forward = camera_forward(camera_view().camera, viewport_aspect());
     if (spec.space == GizmoSpace::Local) {
         if (selected_bone.parent >= 0 && static_cast<std::size_t>(selected_bone.parent) < eval[0].bones.size()) {
-            drag_request_.basis = quat_normalize(
-                quat_from_mat4(eval[0].bones[static_cast<std::size_t>(selected_bone.parent)].world));
+            drag_request_.basis =
+                quat_normalize(quat_from_mat4(eval[0].bones[static_cast<std::size_t>(selected_bone.parent)].world));
         }
     }
     std::string injected_seams;
@@ -117,18 +120,22 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
         drag_request_.flip_axis = flip;
         const std::string seam = "$MMDM_GIZMO_FLIP_AXIS=" + std::string(flip);
         injected_seams += seam;
-        note("[WARN] gizmo: " + seam +
-             " is injected: the axis of that handle is negated (counter-proof: a swapped axis must go red). This is a TEST INJECTION, not a normal path.");
+        note(
+            "[WARN] gizmo: " + seam +
+            " is injected: the axis of that handle is negated (counter-proof: a swapped axis must go red). This is a TEST INJECTION, not a normal path.");
     }
     bool ignore = false;
     env_bool("MMDM_GIZMO_IGNORE_CONSTRAINT", &ignore);
     drag_request_.ignore_constraint = ignore;
     if (ignore) {
         const std::string seam = "$MMDM_GIZMO_IGNORE_CONSTRAINT=1";
-        if (!injected_seams.empty()) injected_seams += " and ";
+        if (!injected_seams.empty())
+            injected_seams += " and ";
         injected_seams += seam;
-        note("[WARN] gizmo: " + seam + " is injected: the constraint mode is ignored (always Axis)"
-        " (counter-proof: ignoring the constraint mode must go red). This is a TEST INJECTION, not a normal path.");
+        note(
+            "[WARN] gizmo: " + seam +
+            " is injected: the constraint mode is ignored (always Axis)"
+            " (counter-proof: ignoring the constraint mode must go red). This is a TEST INJECTION, not a normal path.");
     }
     drag_request_.injected_seams = injected_seams;
 
@@ -143,19 +150,20 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     result->transform_sha256 = gizmo_transform_sha256(transform_);
     result->axis_name = gizmo_handle_name(drag_request_.handle);
     note("[INFO] gizmo: drag start bone #" + std::to_string(selected) + " '" + result->bone_name +
-         "' handle=" + gizmo_handle_name(drag_request_.handle) + " space=" +
-         gizmo_space_name(drag_request_.space) + " constraint=" +
-         gizmo_constraint_name(drag_request_.constraint) + " pivot=(" + vec3_values_to_text(drag_request_.pivot) +
-         ") initial transform translate=(" + vec3_values_to_text(drag_start_.translate) + ") rotate=(" +
-         float_text(drag_start_.rotate.x) + ", " + float_text(drag_start_.rotate.y) + ", " +
-         float_text(drag_start_.rotate.z) + ", " + float_text(drag_start_.rotate.w) + ")");
+         "' handle=" + gizmo_handle_name(drag_request_.handle) + " space=" + gizmo_space_name(drag_request_.space) +
+         " constraint=" + gizmo_constraint_name(drag_request_.constraint) + " pivot=(" +
+         vec3_values_to_text(drag_request_.pivot) + ") initial transform translate=(" +
+         vec3_values_to_text(drag_start_.translate) + ") rotate=(" + float_text(drag_start_.rotate.x) + ", " +
+         float_text(drag_start_.rotate.y) + ", " + float_text(drag_start_.rotate.z) + ", " +
+         float_text(drag_start_.rotate.w) + ")");
     return true;
 }
 
 bool GizmoSession::hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::string *error) {
     if (request_.width <= 0 || request_.height <= 0) {
         *error = "[FAIL] gizmo: the pixels used for handle hitting are " + std::to_string(request_.width) + "x" +
-                 std::to_string(request_.height) + " (both width and height must be > 0) - without pixels there is no screen geometry;"
+                 std::to_string(request_.height) +
+                 " (both width and height must be > 0) - without pixels there is no screen geometry;"
                  " the only source on the window path is the viewport widget's own width()/height().";
         return false;
     }
@@ -172,8 +180,9 @@ bool GizmoSession::hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::
     request.height = request_.height;
     request.mode = mode;
     if (selection_.bones.empty()) {
-        *error = "[FAIL] gizmo hit: no bone is selected yet - the origin of the handle is the world position of that bone,"
-                 " pick/select a bone first and only then grab a handle (without a bone there is no which-one-was-clicked)";
+        *error =
+            "[FAIL] gizmo hit: no bone is selected yet - the origin of the handle is the world position of that bone,"
+            " pick/select a bone first and only then grab a handle (without a bone there is no which-one-was-clicked)";
         return false;
     }
     const std::vector<ModelEvaluation> &edit_poses = edit_pose_pass(timeline());
@@ -197,8 +206,8 @@ bool GizmoSession::hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::
     if (grab_spec_.space == GizmoSpace::Local) {
         const Bone &bone = skeleton.bones[static_cast<std::size_t>(selected)];
         if (bone.parent >= 0 && static_cast<std::size_t>(bone.parent) < edit_poses[0].bones.size()) {
-            request.basis = quat_normalize(
-                quat_from_mat4(edit_poses[0].bones[static_cast<std::size_t>(bone.parent)].world));
+            request.basis =
+                quat_normalize(quat_from_mat4(edit_poses[0].bones[static_cast<std::size_t>(bone.parent)].world));
         }
     }
     *out = request;
@@ -211,11 +220,13 @@ GizmoHandleGeometry GizmoSession::handle_geometry(GizmoHandleMode mode, std::str
     if (!hit_request(mode, &request, &why)) {
         GizmoHandleGeometry failed;
         failed.error = why;
-        if (error != nullptr) *error = why;
+        if (error != nullptr)
+            *error = why;
         return failed;
     }
     GizmoHandleGeometry geometry = gizmo_handle_geometry(request);
-    if (!geometry.ok && error != nullptr) *error = geometry.error;
+    if (!geometry.ok && error != nullptr)
+        *error = geometry.error;
     return geometry;
 }
 
@@ -223,7 +234,8 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
     GizmoHitRequest request;
     const auto fail = [error](GizmoHandleHit hit) {
         hit.ok = false;
-        if (error != nullptr) *error = hit.error;
+        if (error != nullptr)
+            *error = hit.error;
         return hit;
     };
     std::string why;
@@ -233,24 +245,29 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
         return fail(hit);
     }
     std::string injection_warning;
-    if (gizmo_hit_injection_active(&injection_warning)) note(injection_warning);
+    if (gizmo_hit_injection_active(&injection_warning))
+        note(injection_warning);
     const GizmoHandleHit hit = gizmo_hit_handle(request, px, py);
-    if (!hit.ok) return fail(hit);
+    if (!hit.ok)
+        return fail(hit);
     const int selected = selection_.bones.front();
     const DeformSkeleton &skeleton = timeline().scene().models[0].skeleton;
     note("[INFO] gizmo hit: mode=" + std::string(gizmo_handle_mode_name(mode)) + " pixels (" + float_text(px) + ", " +
-         float_text(py) + ") bone #" + std::to_string(selected) + " '" + skeleton.bones[static_cast<std::size_t>(selected)].name +
-         "' pivot=" + vec3_values_to_text(request.pivot) + " -> " +
+         float_text(py) + ") bone #" + std::to_string(selected) + " '" +
+         skeleton.bones[static_cast<std::size_t>(selected)].name + "' pivot=" + vec3_values_to_text(request.pivot) +
+         " -> " +
          (hit.hit ? ("grabbed " + hit.handle_name + " (distance " + float_text(hit.distance) + " pixels, tolerance " +
                      float_text(hit.tolerance_pixels) + ")")
                   : ("grabbed NO handle at all (the nearest " +
                      (hit.winner_index >= 0 ? (hit.candidates[static_cast<std::size_t>(hit.winner_index)].name +
                                                " is at distance " + float_text(hit.distance) + " pixels > tolerance " +
                                                float_text(hit.tolerance_pixels) + " pixels")
-                                            : std::string("- there was no candidate")) + ")")) +
-         "; candidates " + std::to_string(hit.candidates.size()) + " bones (" +
-         std::to_string(hit.degenerate_count) + " degenerate retirements)");
-    if (!hit.violation.empty()) note(hit.violation);
+                                            : std::string("- there was no candidate")) +
+                     ")")) +
+         "; candidates " + std::to_string(hit.candidates.size()) + " bones (" + std::to_string(hit.degenerate_count) +
+         " degenerate retirements)");
+    if (!hit.violation.empty())
+        note(hit.violation);
     return hit;
 }
 
@@ -282,7 +299,8 @@ GizmoOpResult GizmoSession::press_grab(float px, float py) {
             const int selected = selection_.bones.front();
             result.bone = selected;
             result.bone_name = timeline().scene().models[0].skeleton.bones[static_cast<std::size_t>(selected)].name;
-            if (!begin_drag(spec, ray, &result)) return result;
+            if (!begin_drag(spec, ray, &result))
+                return result;
             result.ok = true;
             return result;
         }
@@ -299,7 +317,8 @@ GizmoOpResult GizmoSession::move(float px, float py) {
     result.px2 = px;
     result.py2 = py;
     if (!dragging_) {
-        result.error = "[FAIL] gizmo: no drag is in progress - a handle must be pressed before a move (the state machine of GizmoSession)";
+        result.error =
+            "[FAIL] gizmo: no drag is in progress - a handle must be pressed before a move (the state machine of GizmoSession)";
         return result;
     }
     Ray ray;
@@ -332,9 +351,9 @@ GizmoOpResult GizmoSession::move(float px, float py) {
         result.error = outcome.violation;
         return result;
     }
-    note("[INFO] gizmo: drag update pixel(" + float_text(px) + ", " + float_text(py) + ") axis=" +
-         outcome.axis_name + " amount=" + float_text(outcome.amount) +
-         (outcome.snapped ? " (snapped)" : "") + " -> transform_sha256=" + result.transform_sha256);
+    note("[INFO] gizmo: drag update pixel(" + float_text(px) + ", " + float_text(py) + ") axis=" + outcome.axis_name +
+         " amount=" + float_text(outcome.amount) + (outcome.snapped ? " (snapped)" : "") +
+         " -> transform_sha256=" + result.transform_sha256);
     return result;
 }
 
@@ -368,7 +387,8 @@ GizmoOpResult GizmoSession::release() {
     result.takeover_considered = subject.is_ik_bone;
     result.takeover_ik_off = subject.is_ik_bone && !subject.ik_on_at_frame;
     if (subject.is_ik_bone && rotates) {
-        refuse_takeover(result, rotate_handle_refusal_text(skeleton, subject.ik_bone, static_cast<FrameIndex>(request_.frame)));
+        refuse_takeover(result,
+                        rotate_handle_refusal_text(skeleton, subject.ik_bone, static_cast<FrameIndex>(request_.frame)));
         fill_range_after_edit(result);
         return result;
     }
@@ -394,9 +414,10 @@ GizmoOpResult GizmoSession::release() {
     if (result.edit.ok && subject.is_graph_chain) {
         run_takeover_for(result, subject, request_.frame, view);
     } else if (result.edit.ok && subject.is_ik_bone) {
-        note("[INFO] gizmo: this grab is on an IK BONE THE MODEL ITSELF CARRIES ('" + bone_name +
-             "'), but this session's graph has no such chain => only the key is written, no takeover marker (without a graph there is no takeover at all;"
-             "--ik-graph is the entry point of that graph)");
+        note(
+            "[INFO] gizmo: this grab is on an IK BONE THE MODEL ITSELF CARRIES ('" + bone_name +
+            "'), but this session's graph has no such chain => only the key is written, no takeover marker (without a graph there is no takeover at all;"
+            "--ik-graph is the entry point of that graph)");
     }
     fill_range_after_edit(result);
     result.amount = move_amount_;
@@ -406,16 +427,17 @@ GizmoOpResult GizmoSession::release() {
     result.ok = !drag_violated_ && result.edit.ok && (result.takeover_attempted ? result.takeover.ok : true);
     result.constraint = gizmo_constraint_name(drag_spec_.constraint);
     note("[INFO] gizmo: drag end bone #" + std::to_string(selected) + " '" + bone_name +
-         "' transform_sha256=" + result.transform_sha256 + "; write-back seam: operator '" +
-         result.edit.operator_name + "' found=" + (result.edit.operator_found ? "1" : "0") +
-         " status=" + result.edit.status + " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
-         " (edit data digest " + result.edit.before_sha256 + " -> " + result.edit.after_sha256 + ")");
+         "' transform_sha256=" + result.transform_sha256 + "; write-back seam: operator '" + result.edit.operator_name +
+         "' found=" + (result.edit.operator_found ? "1" : "0") + " status=" + result.edit.status +
+         " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") + " (edit data digest " + result.edit.before_sha256 +
+         " -> " + result.edit.after_sha256 + ")");
     if (result.edit.bypassed) {
         result.ok = false;
         result.error = result.edit.problem;
     }
     for (const std::string &line : split(result.edit.log, '\n')) {
-        if (!line.empty()) note(line);
+        if (!line.empty())
+            note(line);
     }
     return result;
 }
@@ -436,7 +458,8 @@ void GizmoSession::fill_stack_fields(GizmoOpResult &result) const {
 }
 
 GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
-    if (op.kind == GizmoOp::Kind::Undo || op.kind == GizmoOp::Kind::Redo) return run_undo_op(op, index);
+    if (op.kind == GizmoOp::Kind::Undo || op.kind == GizmoOp::Kind::Redo)
+        return run_undo_op(op, index);
     if (op.kind == GizmoOp::Kind::Pick) {
         disarm_drag();
         GizmoOpResult result = press(op.px, op.py);
@@ -447,7 +470,8 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
     if (op.kind == GizmoOp::Kind::SelectBone) {
         GizmoOpResult result = prepare_result("select_bone", index);
         if (!has_session()) {
-            result.error = "[FAIL] gizmo: there is no session yet - selecting a bone reads the skeleton of the open model";
+            result.error =
+                "[FAIL] gizmo: there is no session yet - selecting a bone reads the skeleton of the open model";
             return result;
         }
         const DeformSkeleton &skeleton = timeline().scene().models[0].skeleton;
@@ -464,13 +488,17 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
         result.bone_name = skeleton.bones[static_cast<std::size_t>(op.bone)].name;
         return result;
     }
-    if (op.kind == GizmoOp::Kind::Scrub) return run_scrub_op(op, index);
+    if (op.kind == GizmoOp::Kind::Scrub)
+        return run_scrub_op(op, index);
     if (op.kind == GizmoOp::Kind::SetKey || op.kind == GizmoOp::Kind::DeleteKey) {
         return run_edit_op(op, index);
     }
-    if (op.kind == GizmoOp::Kind::Hit) return run_hit_op(op, index);
-    if (op.kind == GizmoOp::Kind::Grab) return run_grab_op(op, index);
-    if (op.kind == GizmoOp::Kind::KeyPose) return run_keypose_op(op, index);
+    if (op.kind == GizmoOp::Kind::Hit)
+        return run_hit_op(op, index);
+    if (op.kind == GizmoOp::Kind::Grab)
+        return run_grab_op(op, index);
+    if (op.kind == GizmoOp::Kind::KeyPose)
+        return run_keypose_op(op, index);
     GizmoDragSpec spec;
     spec.handle = op.handle;
     spec.space = op.space;
@@ -520,8 +548,8 @@ GizmoOpResult GizmoSession::run_scrub_op(const GizmoOp &op, int index) {
     result.max_frame_after = result.max_frame_before;
     result.timeline_end_after = result.timeline_end_before;
     result.ok = true;
-    note("[INFO] gizmo: scrubbed to frame " + std::to_string(op.edit_frame) + ", pose_sha256=" +
-         result.pose_after_sha256 + " (motion end frame " + std::to_string(timeline().motion_end()) +
+    note("[INFO] gizmo: scrubbed to frame " + std::to_string(op.edit_frame) +
+         ", pose_sha256=" + result.pose_after_sha256 + " (motion end frame " + std::to_string(timeline().motion_end()) +
          ", timeline end frame " + std::to_string(timeline().timeline_end()) + ")");
     return result;
 }
@@ -535,22 +563,23 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     UndoSubject subject;
     if (entry != nullptr) {
         subject = undo_subject(*entry);
-        if (subject.present) target_frame = static_cast<int>(subject.frame);
+        if (subject.present)
+            target_frame = static_cast<int>(subject.frame);
     }
     result.frame = target_frame;
     std::string error;
     if (!evaluate_at(target_frame, &error)) {
-        note("[INFO] gizmo: " + std::string(redo ? "redo" : "undo") + " cannot be read before undoing: frame " +
-             std::to_string(target_frame) + " (" + error +
-             ") - the pose copy from before the undo is left empty (that is exactly what this step repairs), it is read after the undo");
+        note(
+            "[INFO] gizmo: " + std::string(redo ? "redo" : "undo") + " cannot be read before undoing: frame " +
+            std::to_string(target_frame) + " (" + error +
+            ") - the pose copy from before the undo is left empty (that is exactly what this step repairs), it is read after the undo");
     } else {
         if (subject.present && !subject.bone.empty() && !timeline().scene().models.empty()) {
             const BoneIndex bone = timeline().scene().models[0].skeleton.find(subject.bone);
             result.bone = static_cast<int>(bone);
             result.bone_name = subject.bone;
             if (bone >= 0) {
-                result.pose_before_sha256 =
-                    pose_digest_at(target_frame, result.bone, &result.bone_world_before);
+                result.pose_before_sha256 = pose_digest_at(target_frame, result.bone, &result.bone_world_before);
             }
         }
         capture_upload_before(result);
@@ -571,10 +600,10 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     result.restore_problem = outcome.restore_problem;
     result.graph_sha_before = outcome.graph_sha256_before;
     result.graph_sha_after = outcome.graph_sha256_after;
-    result.graph_slot_before = outcome.graph_sha256_before.empty() ? std::string("graph=absent")
-                                                                   : ("graph=" + outcome.graph_sha256_before);
-    result.graph_slot_after = outcome.graph_sha256_after.empty() ? std::string("graph=absent")
-                                                                 : ("graph=" + outcome.graph_sha256_after);
+    result.graph_slot_before =
+        outcome.graph_sha256_before.empty() ? std::string("graph=absent") : ("graph=" + outcome.graph_sha256_before);
+    result.graph_slot_after =
+        outcome.graph_sha256_after.empty() ? std::string("graph=absent") : ("graph=" + outcome.graph_sha256_after);
     result.graph_restored = outcome.graph_restored;
     result.graph_problem = outcome.graph_problem;
     result.range_recomputed = outcome.ok;
@@ -586,7 +615,8 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     result.stale_max_frame_before = outcome.range.stale_before;
     result.stale_max_frame_after = outcome.range.stale_after;
     for (const std::string &line : split(outcome.log, '\n')) {
-        if (!line.empty()) note(line);
+        if (!line.empty())
+            note(line);
     }
     if (!outcome.ok) {
         result.ok = false;
@@ -603,32 +633,33 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
                            result.pose_before_sha256 != result.pose_after_sha256);
     note(std::string("[INFO] gizmo: ") + (redo ? "redo" : "undo") + " '" + outcome.label + "' (" +
          std::to_string(outcome.deltas) + " deltas): range max_frame " +
-         std::to_string(outcome.range.max_frame_before) + " -> " +
-         std::to_string(outcome.range.max_frame_after) + ", timeline end frame " +
-         std::to_string(outcome.range.timeline_end_before) + " -> " +
+         std::to_string(outcome.range.max_frame_before) + " -> " + std::to_string(outcome.range.max_frame_after) +
+         ", timeline end frame " + std::to_string(outcome.range.timeline_end_before) + " -> " +
          std::to_string(outcome.range.timeline_end_after) + " (one refresh_after_edit, with " +
-         (timeline().world_starts_over() ? "world_frame_=-1" : "the world kept and only this frame recomputed") + ");"
-         " stack depth " + std::to_string(outcome.depth_before) + " -> " + std::to_string(outcome.depth_after) +
-         ", cursor " + std::to_string(outcome.cursor_before) + " -> " + std::to_string(outcome.cursor_after) +
-         "; visible " + std::to_string(target_frame) + " frames pose " + result.pose_before_sha256 + " -> " +
-         result.pose_after_sha256 + " changed=" + (result.pose_changed ? "true" : "false") +
-         "; the graph half " + (result.graph_sha_before.empty() ? std::string("absent") : result.graph_sha_before) +
-         " -> " + (result.graph_sha_after.empty() ? std::string("absent") : result.graph_sha_after) +
+         (timeline().world_starts_over() ? "world_frame_=-1" : "the world kept and only this frame recomputed") +
+         ");"
+         " stack depth " +
+         std::to_string(outcome.depth_before) + " -> " + std::to_string(outcome.depth_after) + ", cursor " +
+         std::to_string(outcome.cursor_before) + " -> " + std::to_string(outcome.cursor_after) + "; visible " +
+         std::to_string(target_frame) + " frames pose " + result.pose_before_sha256 + " -> " +
+         result.pose_after_sha256 + " changed=" + (result.pose_changed ? "true" : "false") + "; the graph half " +
+         (result.graph_sha_before.empty() ? std::string("absent") : result.graph_sha_before) + " -> " +
+         (result.graph_sha_after.empty() ? std::string("absent") : result.graph_sha_after) +
          " (restored through the operator=" + (result.graph_restored ? "true" : "false") +
          (result.graph_problem.empty() ? std::string() : (", named:" + result.graph_problem)) + ")");
     result.ok = true;
     const auto finish_upload = [&]() {
         result.upload_after = upload_evidence(target_frame, request_.width, request_.height);
-        result.upload_changed = (result.upload_before.ok && result.upload_after.ok &&
-                                 !result.upload_before.digest.empty() &&
-                                 result.upload_before.digest != result.upload_after.digest);
+        result.upload_changed =
+            (result.upload_before.ok && result.upload_after.ok && !result.upload_before.digest.empty() &&
+             result.upload_before.digest != result.upload_after.digest);
         if (result.upload_after.attempted && !result.upload_after.ok) {
             note("[FAIL] gizmo: after the undo the bytes-to-upload cannot be assembled:" + result.upload_after.error);
             return;
         }
-        note("[INFO] gizmo: the uploaded bytes frame=" + std::to_string(result.upload_after.frame) + " sha256=" +
-             result.upload_before.digest + " -> " + result.upload_after.digest + " changed=" +
-             (result.upload_changed ? "true" : "false"));
+        note("[INFO] gizmo: the uploaded bytes frame=" + std::to_string(result.upload_after.frame) +
+             " sha256=" + result.upload_before.digest + " -> " + result.upload_after.digest +
+             " changed=" + (result.upload_changed ? "true" : "false"));
     };
     finish_upload();
     return result;
@@ -652,8 +683,8 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
     const BoneIndex bone = skeleton.find(op.edit_bone);
     if (bone < 0) {
-        result.error = "[FAIL] gizmo: the bone named by the edit '" + op.edit_bone + "' is not in the model (this model has " +
-                       std::to_string(skeleton.bones.size()) + " bones)";
+        result.error = "[FAIL] gizmo: the bone named by the edit '" + op.edit_bone +
+                       "' is not in the model (this model has " + std::to_string(skeleton.bones.size()) + " bones)";
         return result;
     }
     result.bone = static_cast<int>(bone);
@@ -664,8 +695,7 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     result.pose_before_sha256 = pose_digest_at(op.edit_frame, result.bone, &result.bone_world_before);
     capture_upload_before(result);
 
-    const TakeoverSubject subject =
-        removing ? TakeoverSubject{} : takeover_subject_of(op.edit_bone, op.edit_frame);
+    const TakeoverSubject subject = removing ? TakeoverSubject{} : takeover_subject_of(op.edit_bone, op.edit_frame);
     result.takeover_considered = subject.is_ik_bone;
     result.takeover_ik_off = subject.is_ik_bone && !subject.ik_on_at_frame;
     if (subject.is_ik_bone && !subject.ik_on_at_frame) {
@@ -692,13 +722,13 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     if (result.edit.ok && subject.is_graph_chain) {
         run_takeover_for(result, subject, op.edit_frame, view);
     } else if (result.edit.ok && subject.is_ik_bone) {
-        note("[INFO] gizmo: this key write lands on an IK BONE THE MODEL ITSELF CARRIES ('" + op.edit_bone +
-             "'), but this session's graph has no such chain => only the key is written, no takeover marker (without a graph there is no takeover at all)");
+        note(
+            "[INFO] gizmo: this key write lands on an IK BONE THE MODEL ITSELF CARRIES ('" + op.edit_bone +
+            "'), but this session's graph has no such chain => only the key is written, no takeover marker (without a graph there is no takeover at all)");
     }
     fill_range_after_edit(result);
 
-    result.ok = result.edit.ok && !result.edit.bypassed &&
-                (result.takeover_attempted ? result.takeover.ok : true);
+    result.ok = result.edit.ok && !result.edit.bypassed && (result.takeover_attempted ? result.takeover.ok : true);
     if (result.ok) {
         result.error.clear();
     } else if (result.takeover_attempted && !result.takeover.ok) {
@@ -708,11 +738,12 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     }
     note(std::string("[INFO] gizmo: ") + (removing ? "delete key" : "write key") + " bone #" +
          std::to_string(result.bone) + " '" + result.bone_name + "' frame=" + std::to_string(op.edit_frame) +
-         "; write-back seam: operator '" + result.edit.operator_name + "' found=" +
-         (result.edit.operator_found ? "1" : "0") + " status=" + result.edit.status + " wrote_edit=" +
-         (result.edit.wrote_edit ? "1" : "0"));
+         "; write-back seam: operator '" + result.edit.operator_name +
+         "' found=" + (result.edit.operator_found ? "1" : "0") + " status=" + result.edit.status +
+         " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0"));
     for (const std::string &line : split(result.edit.log, '\n')) {
-        if (!line.empty()) note(line);
+        if (!line.empty())
+            note(line);
     }
     return result;
 }
@@ -734,13 +765,14 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
     const BoneIndex bone = skeleton.find(op.edit_bone);
     if (bone < 0) {
-        result.error = "[FAIL] gizmo: the bone named by keypose '" + op.edit_bone + "' is not in the model (this model has " +
-                       std::to_string(skeleton.bones.size()) + " bones)";
+        result.error = "[FAIL] gizmo: the bone named by keypose '" + op.edit_bone +
+                       "' is not in the model (this model has " + std::to_string(skeleton.bones.size()) + " bones)";
         return result;
     }
     const std::vector<ModelEvaluation> &results = edit_pose_pass(timeline());
     if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
-        result.error = "[FAIL] gizmo: keypose cannot get the evaluated result of frame " + std::to_string(op.edit_frame) + "";
+        result.error =
+            "[FAIL] gizmo: keypose cannot get the evaluated result of frame " + std::to_string(op.edit_frame) + "";
         return result;
     }
     result.bone = static_cast<int>(bone);
@@ -778,16 +810,17 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
 
     result.ok = result.edit.ok && !result.edit.bypassed;
     result.error = result.ok ? std::string() : result.edit.problem;
-    note("[INFO] gizmo: keypose bone #" + std::to_string(result.bone) + " '" + result.bone_name + "' frame=" +
-         std::to_string(op.edit_frame) + " seen pose translate=(" +
-         vec3_values_to_text(pose.translate) + ") -> key space numbers (" + vec3_values_to_text(key_space.translate) +
-         ")" + " (bone origin (" + vec3_values_to_text(selected_bone.origin) + "), rest local translation (" +
+    note("[INFO] gizmo: keypose bone #" + std::to_string(result.bone) + " '" + result.bone_name +
+         "' frame=" + std::to_string(op.edit_frame) + " seen pose translate=(" + vec3_values_to_text(pose.translate) +
+         ") -> key space numbers (" + vec3_values_to_text(key_space.translate) + ")" + " (bone origin (" +
+         vec3_values_to_text(selected_bone.origin) + "), rest local translation (" +
          vec3_values_to_text(rest_local_translation(skeleton, bone)) +
-         "), the key space takes the animated translation; write-back seam:" +
-         " the operator '" + result.edit.operator_name + "' status=" + result.edit.status + " wrote_edit=" +
-         (result.edit.wrote_edit ? "1" : "0"));
+         "), the key space takes the animated translation; write-back seam:" + " the operator '" +
+         result.edit.operator_name + "' status=" + result.edit.status +
+         " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0"));
     for (const std::string &line : split(result.edit.log, '\n')) {
-        if (!line.empty()) note(line);
+        if (!line.empty())
+            note(line);
     }
     return result;
 }
@@ -799,14 +832,18 @@ GizmoPoseFields GizmoSession::pose_fields(int bone, int frame, std::string *erro
     const auto fail = [&](const std::string &why) {
         fields.ok = false;
         fields.problem = why;
-        if (error != nullptr) *error = why;
+        if (error != nullptr)
+            *error = why;
         return fields;
     };
-    if (timeline_ == nullptr) return fail("[FAIL] gizmo: there is no session yet - the pose is computed by the evaluator");
+    if (timeline_ == nullptr)
+        return fail("[FAIL] gizmo: there is no session yet - the pose is computed by the evaluator");
     std::string why;
-    if (!evaluate_at(frame, &why)) return fail(why);
+    if (!evaluate_at(frame, &why))
+        return fail(why);
     const Scene &scene = timeline().scene();
-    if (scene.models.empty()) return fail("[FAIL] gizmo: the session has no model instance");
+    if (scene.models.empty())
+        return fail("[FAIL] gizmo: the session has no model instance");
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
     if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size()) {
         return fail("[FAIL] gizmo: the bone index " + std::to_string(bone) + " is out of range (this model has " +
@@ -832,11 +869,11 @@ GizmoPoseFields GizmoSession::pose_fields(int bone, int frame, std::string *erro
 }
 
 std::string GizmoSession::selected_bone_name() const {
-    if (timeline_ == nullptr || selection_.bones.empty()) return std::string();
+    if (timeline_ == nullptr || selection_.bones.empty())
+        return std::string();
     const Scene &scene = timeline().scene();
     const int bone = selection_.bones.front();
-    if (scene.models.empty() || bone < 0 ||
-        static_cast<std::size_t>(bone) >= scene.models[0].skeleton.bones.size()) {
+    if (scene.models.empty() || bone < 0 || static_cast<std::size_t>(bone) >= scene.models[0].skeleton.bones.size()) {
         return std::string();
     }
     return scene.models[0].skeleton.bones[static_cast<std::size_t>(bone)].name;
@@ -852,7 +889,8 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
         result.error = why;
         return result;
     };
-    if (timeline_ == nullptr) return fail("[FAIL] gizmo: there is no session yet - changing a number writes into a motion");
+    if (timeline_ == nullptr)
+        return fail("[FAIL] gizmo: there is no session yet - changing a number writes into a motion");
     const int slot = pose_component_slot(request.component);
     if (slot < 0) {
         return fail("[FAIL] gizmo: the component name '" + request.component + "' is not recognised (only " +
@@ -860,14 +898,16 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
     }
     EditGesture gesture(timeline().undo_stack(), "panel-edit");
     std::string error;
-    if (!evaluate_at(request.frame, &error)) return fail(error);
+    if (!evaluate_at(request.frame, &error))
+        return fail(error);
     const Scene &scene = timeline().scene();
-    if (scene.models.empty()) return fail("[FAIL] gizmo: the session has no model instance");
+    if (scene.models.empty())
+        return fail("[FAIL] gizmo: the session has no model instance");
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
     const BoneIndex bone = skeleton.find(request.bone_name);
     if (bone < 0) {
-        return fail("[FAIL] gizmo: the bone named by the number change '" + request.bone_name + "' is not in the model (this model has " +
-                    std::to_string(skeleton.bones.size()) + " bones)");
+        return fail("[FAIL] gizmo: the bone named by the number change '" + request.bone_name +
+                    "' is not in the model (this model has " + std::to_string(skeleton.bones.size()) + " bones)");
     }
     const std::vector<ModelEvaluation> &results = edit_pose_pass(timeline());
     if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
@@ -917,11 +957,12 @@ GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &requ
          float_text(static_cast<float>(request.value)) + " (the pose seen on this frame translate=(" +
          vec3_values_to_text(key_space.translate) + ") rotate=(" + float_text(key_space.rotate.x) + ", " +
          float_text(key_space.rotate.y) + ", " + float_text(key_space.rotate.z) + ", " +
-         float_text(key_space.rotate.w) + ")" + "); write-back seam: operator '" + result.edit.operator_name + "' found=" +
-         (result.edit.operator_found ? "1" : "0") + " status=" + result.edit.status + " wrote_edit=" +
-         (result.edit.wrote_edit ? "1" : "0"));
+         float_text(key_space.rotate.w) + ")" + "); write-back seam: operator '" + result.edit.operator_name +
+         "' found=" + (result.edit.operator_found ? "1" : "0") + " status=" + result.edit.status +
+         " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0"));
     for (const std::string &line : split(result.edit.log, '\n')) {
-        if (!line.empty()) note(line);
+        if (!line.empty())
+            note(line);
     }
     return result;
 }
@@ -976,7 +1017,8 @@ GizmoOpResult GizmoSession::run_grab_op(const GizmoOp &op, int index) {
     if (!result.handle_hit.attempted) {
         return fail("[FAIL] gizmo: grab at pixel (" + float_text(op.x0) + ", " + float_text(op.y0) +
                     ") grabbed no handle and picked no bone (" + std::to_string(result.candidates) + " candidates, " +
-                    std::to_string(result.hits) + " bones): grab wants the press then grab-handle chain -"
+                    std::to_string(result.hits) +
+                    " bones): grab wants the press then grab-handle chain -"
                     " put the pixel on a bone first (selecting it), or put the pixel on a handle.");
     }
     if (!result.handle_hit.hit) {
@@ -984,15 +1026,17 @@ GizmoOpResult GizmoSession::run_grab_op(const GizmoOp &op, int index) {
         if (result.handle_hit.winner_index >= 0) {
             nearest = &result.handle_hit.candidates[static_cast<std::size_t>(result.handle_hit.winner_index)];
         }
-        return fail("[FAIL] gizmo: grab at pixel (" + float_text(op.x0) + ", " + float_text(op.y0) +
-                    ") grabbed no handle at all: the nearest is " +
-                    (nearest != nullptr ? (nearest->name + " (distance " + float_text(result.handle_hit.distance) +
-                                          " pixels > tolerance " + float_text(result.handle_hit.tolerance_pixels) + " pixels)")
-                                        : std::string("- there was not a single candidate")) +
-                    ". What grab requires is that the mouse really grabbed that handle (the tolerance and the handle length are both printed in the dump).");
+        return fail(
+            "[FAIL] gizmo: grab at pixel (" + float_text(op.x0) + ", " + float_text(op.y0) +
+            ") grabbed no handle at all: the nearest is " +
+            (nearest != nullptr ? (nearest->name + " (distance " + float_text(result.handle_hit.distance) +
+                                   " pixels > tolerance " + float_text(result.handle_hit.tolerance_pixels) + " pixels)")
+                                : std::string("- there was not a single candidate")) +
+            ". What grab requires is that the mouse really grabbed that handle (the tolerance and the handle length are both printed in the dump).");
     }
     const GizmoOpResult moved = move(op.x1, op.y1);
-    if (!moved.ok) return fail(moved.error);
+    if (!moved.ok)
+        return fail(moved.error);
     const GizmoOpResult released = release();
     disarm_grab();
     GizmoOpResult combined = combine_drag_results(result, released, index);

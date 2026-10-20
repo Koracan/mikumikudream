@@ -18,19 +18,19 @@ std::string float_text(float value) { return json::number(value); }
 
 Vec3 canonical_direction(GizmoHandle handle) {
     switch (handle) {
-        case GizmoHandle::TranslateX:
-        case GizmoHandle::TranslateYZ:
-        case GizmoHandle::RotateX:
-            return Vec3{1.0f, 0.0f, 0.0f};
-        case GizmoHandle::TranslateY:
-        case GizmoHandle::TranslateZX:
-        case GizmoHandle::RotateY:
-            return Vec3{0.0f, 1.0f, 0.0f};
-        case GizmoHandle::TranslateZ:
-        case GizmoHandle::TranslateXY:
-        case GizmoHandle::RotateZ:
-        case GizmoHandle::RotateView:
-            return Vec3{0.0f, 0.0f, 1.0f};
+    case GizmoHandle::TranslateX:
+    case GizmoHandle::TranslateYZ:
+    case GizmoHandle::RotateX:
+        return Vec3{1.0f, 0.0f, 0.0f};
+    case GizmoHandle::TranslateY:
+    case GizmoHandle::TranslateZX:
+    case GizmoHandle::RotateY:
+        return Vec3{0.0f, 1.0f, 0.0f};
+    case GizmoHandle::TranslateZ:
+    case GizmoHandle::TranslateXY:
+    case GizmoHandle::RotateZ:
+    case GizmoHandle::RotateView:
+        return Vec3{0.0f, 0.0f, 1.0f};
     }
     return Vec3{0.0f, 0.0f, 1.0f};
 }
@@ -40,8 +40,8 @@ bool is_plane_handle(GizmoHandle handle) {
            handle == GizmoHandle::TranslateXY;
 }
 bool is_rotate_handle(GizmoHandle handle) {
-    return handle == GizmoHandle::RotateX || handle == GizmoHandle::RotateY ||
-           handle == GizmoHandle::RotateZ || handle == GizmoHandle::RotateView;
+    return handle == GizmoHandle::RotateX || handle == GizmoHandle::RotateY || handle == GizmoHandle::RotateZ ||
+           handle == GizmoHandle::RotateView;
 }
 
 bool closest_axis_param(const Ray &ray, const Vec3 &pivot, const Vec3 &axis, float *u_out) {
@@ -52,31 +52,38 @@ bool closest_axis_param(const Ray &ray, const Vec3 &pivot, const Vec3 &axis, flo
     const float d = dot(axis, w0);
     const float e = dot(ray.direction, w0);
     const float denom = a * c - b * b;
-    if (std::fabs(denom) < kEpsilon * a * c) return false;
+    if (std::fabs(denom) < kEpsilon * a * c)
+        return false;
     *u_out = (b * e - c * d) / denom;
     return true;
 }
 
 bool plane_hit(const Ray &ray, const Vec3 &point, const Vec3 &normal, Vec3 *out) {
     const float denom = dot(normal, ray.direction);
-    if (std::fabs(denom) < kEpsilon) return false;
+    if (std::fabs(denom) < kEpsilon)
+        return false;
     const float t = dot(normal, point - ray.origin) / denom;
-    if (!(t > 0.0f)) return false;
+    if (!(t > 0.0f))
+        return false;
     *out = ray.origin + ray.direction * t;
     return true;
 }
 
 float snap_value(float value, float step) {
-    if (!(step > 0.0f)) return value;
+    if (!(step > 0.0f))
+        return value;
     return std::round(value / step) * step;
 }
 
 Vec3 expected_axis(const GizmoDragRequest &request) {
     const Vec3 forward = normalize(request.view_forward);
-    if (request.handle == GizmoHandle::RotateView) return forward;
+    if (request.handle == GizmoHandle::RotateView)
+        return forward;
     const Vec3 canonical = normalize(quat_rotate(request.basis, canonical_direction(request.handle)));
-    if (request.constraint != GizmoConstraint::View) return canonical;
-    if (is_plane_handle(request.handle)) return forward;
+    if (request.constraint != GizmoConstraint::View)
+        return canonical;
+    if (is_plane_handle(request.handle))
+        return forward;
     const Vec3 projected = canonical - forward * dot(forward, canonical);
     return normalize(projected);
 }
@@ -107,54 +114,82 @@ bool parse_gizmo_handle(const std::string &text, GizmoHandle *out) {
     return false;
 }
 bool parse_gizmo_space(const std::string &text, GizmoSpace *out) {
-    if (text == "world") { *out = GizmoSpace::World; return true; }
-    if (text == "local") { *out = GizmoSpace::Local; return true; }
+    if (text == "world") {
+        *out = GizmoSpace::World;
+        return true;
+    }
+    if (text == "local") {
+        *out = GizmoSpace::Local;
+        return true;
+    }
     return false;
 }
 bool parse_gizmo_constraint(const std::string &text, GizmoConstraint *out) {
-    if (text == "axis") { *out = GizmoConstraint::Axis; return true; }
-    if (text == "plane") { *out = GizmoConstraint::Plane; return true; }
-    if (text == "view") { *out = GizmoConstraint::View; return true; }
+    if (text == "axis") {
+        *out = GizmoConstraint::Axis;
+        return true;
+    }
+    if (text == "plane") {
+        *out = GizmoConstraint::Plane;
+        return true;
+    }
+    if (text == "view") {
+        *out = GizmoConstraint::View;
+        return true;
+    }
     return false;
 }
 const char *gizmo_handle_name(GizmoHandle handle) {
     switch (handle) {
-        case GizmoHandle::TranslateX: return "translate_x";
-        case GizmoHandle::TranslateY: return "translate_y";
-        case GizmoHandle::TranslateZ: return "translate_z";
-        case GizmoHandle::TranslateYZ: return "translate_yz";
-        case GizmoHandle::TranslateZX: return "translate_zx";
-        case GizmoHandle::TranslateXY: return "translate_xy";
-        case GizmoHandle::RotateX: return "rotate_x";
-        case GizmoHandle::RotateY: return "rotate_y";
-        case GizmoHandle::RotateZ: return "rotate_z";
-        case GizmoHandle::RotateView: return "rotate_view";
+    case GizmoHandle::TranslateX:
+        return "translate_x";
+    case GizmoHandle::TranslateY:
+        return "translate_y";
+    case GizmoHandle::TranslateZ:
+        return "translate_z";
+    case GizmoHandle::TranslateYZ:
+        return "translate_yz";
+    case GizmoHandle::TranslateZX:
+        return "translate_zx";
+    case GizmoHandle::TranslateXY:
+        return "translate_xy";
+    case GizmoHandle::RotateX:
+        return "rotate_x";
+    case GizmoHandle::RotateY:
+        return "rotate_y";
+    case GizmoHandle::RotateZ:
+        return "rotate_z";
+    case GizmoHandle::RotateView:
+        return "rotate_view";
     }
     return "?";
 }
 bool gizmo_handle_is_rotate(GizmoHandle handle) {
     switch (handle) {
-        case GizmoHandle::RotateX:
-        case GizmoHandle::RotateY:
-        case GizmoHandle::RotateZ:
-        case GizmoHandle::RotateView: return true;
-        case GizmoHandle::TranslateX:
-        case GizmoHandle::TranslateY:
-        case GizmoHandle::TranslateZ:
-        case GizmoHandle::TranslateYZ:
-        case GizmoHandle::TranslateZX:
-        case GizmoHandle::TranslateXY: return false;
+    case GizmoHandle::RotateX:
+    case GizmoHandle::RotateY:
+    case GizmoHandle::RotateZ:
+    case GizmoHandle::RotateView:
+        return true;
+    case GizmoHandle::TranslateX:
+    case GizmoHandle::TranslateY:
+    case GizmoHandle::TranslateZ:
+    case GizmoHandle::TranslateYZ:
+    case GizmoHandle::TranslateZX:
+    case GizmoHandle::TranslateXY:
+        return false;
     }
     return false;
 }
-const char *gizmo_space_name(GizmoSpace space) {
-    return space == GizmoSpace::World ? "world" : "local";
-}
+const char *gizmo_space_name(GizmoSpace space) { return space == GizmoSpace::World ? "world" : "local"; }
 const char *gizmo_constraint_name(GizmoConstraint constraint) {
     switch (constraint) {
-        case GizmoConstraint::Axis: return "axis";
-        case GizmoConstraint::Plane: return "plane";
-        case GizmoConstraint::View: return "view";
+    case GizmoConstraint::Axis:
+        return "axis";
+    case GizmoConstraint::Plane:
+        return "plane";
+    case GizmoConstraint::View:
+        return "view";
     }
     return "?";
 }
@@ -175,12 +210,12 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
     const bool rotate = is_rotate_handle(request.handle);
 
     GizmoConstraint effective = request.constraint;
-    if (request.ignore_constraint) effective = GizmoConstraint::Axis;
+    if (request.ignore_constraint)
+        effective = GizmoConstraint::Axis;
     outcome.used_constraint = effective;
 
-    Vec3 axis = (request.handle == GizmoHandle::RotateView)
-                    ? normalize(request.view_forward)
-                    : gizmo_handle_axis(request.handle, request.basis);
+    Vec3 axis = (request.handle == GizmoHandle::RotateView) ? normalize(request.view_forward)
+                                                            : gizmo_handle_axis(request.handle, request.basis);
 
     bool axis_injected = false;
     if (!request.flip_axis.empty() && request.handle != GizmoHandle::RotateView) {
@@ -194,9 +229,11 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
 
     if (!rotate) {
         if (is_plane_handle(request.handle) && effective == GizmoConstraint::Axis) {
-            outcome.error = "[FAIL] gizmo: the translation handle " + std::string(gizmo_handle_name(request.handle)) +
-                            " with constraint=axis is undefined (a plane handle has no single axis). Either use constraint=plane,"
-                            " or switch to an axis handle (" + gizmo_handle_list() + ") - it must not silently degrade into another path.";
+            outcome.error =
+                "[FAIL] gizmo: the translation handle " + std::string(gizmo_handle_name(request.handle)) +
+                " with constraint=axis is undefined (a plane handle has no single axis). Either use constraint=plane,"
+                " or switch to an axis handle (" +
+                gizmo_handle_list() + ") - it must not silently degrade into another path.";
             return outcome;
         }
         Vec3 displacement;
@@ -206,8 +243,9 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
             float u1 = 0.0f;
             if (!closest_axis_param(request.start_ray, request.pivot, axis, &u0) ||
                 !closest_axis_param(ray, request.pivot, axis, &u1)) {
-                outcome.error = "[FAIL] gizmo: the handle axis " + vec3_text(axis) +
-                                " is parallel to the ray - the handle parameter cannot be computed (drag from another angle). No delta is guessed.";
+                outcome.error =
+                    "[FAIL] gizmo: the handle axis " + vec3_text(axis) +
+                    " is parallel to the ray - the handle parameter cannot be computed (drag from another angle). No delta is guessed.";
                 return outcome;
             }
             float amount = u1 - u0;
@@ -220,10 +258,10 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
             displacement = axis * amount;
         } else if (effective == GizmoConstraint::Plane) {
             Vec3 p0, p1;
-            if (!plane_hit(request.start_ray, request.pivot, axis, &p0) ||
-                !plane_hit(ray, request.pivot, axis, &p1)) {
-                outcome.error = "[FAIL] gizmo: the handle plane (normal " + vec3_text(axis) +
-                                ") is parallel to the ray or its intersection is behind - no point on the plane can be obtained.";
+            if (!plane_hit(request.start_ray, request.pivot, axis, &p0) || !plane_hit(ray, request.pivot, axis, &p1)) {
+                outcome.error =
+                    "[FAIL] gizmo: the handle plane (normal " + vec3_text(axis) +
+                    ") is parallel to the ray or its intersection is behind - no point on the plane can be obtained.";
                 return outcome;
             }
             displacement = p1 - p0;
@@ -233,7 +271,8 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
                 Vec3 p0, p1;
                 if (!plane_hit(request.start_ray, request.pivot, forward, &p0) ||
                     !plane_hit(ray, request.pivot, forward, &p1)) {
-                    outcome.error = "[FAIL] gizmo: the view plane is parallel to the ray - no point on the plane can be obtained.";
+                    outcome.error =
+                        "[FAIL] gizmo: the view plane is parallel to the ray - no point on the plane can be obtained.";
                     return outcome;
                 }
                 displacement = p1 - p0;
@@ -241,8 +280,9 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
             } else {
                 const Vec3 projected = axis - forward * dot(forward, axis);
                 if (length(projected) < kEpsilon) {
-                    outcome.error = "[FAIL] gizmo: the handle axis " + vec3_text(axis) +
-                                    " is parallel to the line of sight - projecting onto the view plane degenerates to a point (constraint=view is undefined here).";
+                    outcome.error =
+                        "[FAIL] gizmo: the handle axis " + vec3_text(axis) +
+                        " is parallel to the line of sight - projecting onto the view plane degenerates to a point (constraint=view is undefined here).";
                     return outcome;
                 }
                 used_axis = normalize(projected);
@@ -250,7 +290,8 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
                 float u1 = 0.0f;
                 if (!closest_axis_param(request.start_ray, request.pivot, used_axis, &u0) ||
                     !closest_axis_param(ray, request.pivot, used_axis, &u1)) {
-                    outcome.error = "[FAIL] gizmo: the handle axis projected onto the view plane is parallel to the ray - the handle parameter cannot be computed.";
+                    outcome.error =
+                        "[FAIL] gizmo: the handle axis projected onto the view plane is parallel to the ray - the handle parameter cannot be computed.";
                     return outcome;
                 }
                 float amount = u1 - u0;
@@ -278,8 +319,8 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
         if (request.handle == GizmoHandle::RotateView) {
             if (request.constraint != GizmoConstraint::View) {
                 outcome.error = "[FAIL] gizmo: rotate_view only accepts constraint=view (it rotates the line of sight);"
-                                " constraint=" + std::string(gizmo_constraint_name(request.constraint)) +
-                                " is undefined here.";
+                                " constraint=" +
+                                std::string(gizmo_constraint_name(request.constraint)) + " is undefined here.";
                 return outcome;
             }
             world_axis = normalize(request.view_forward);
@@ -298,7 +339,8 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
         const Vec3 r0 = v0 - request.pivot;
         const Vec3 r1 = v1 - request.pivot;
         if (length(r0) < kEpsilon || length(r1) < kEpsilon) {
-            outcome.error = "[FAIL] gizmo: the intersection of the ray with the rotation plane lies on the pivot - no angle can be determined (is the pivot outside the view frustum?)";
+            outcome.error =
+                "[FAIL] gizmo: the intersection of the ray with the rotation plane lies on the pivot - no angle can be determined (is the pivot outside the view frustum?)";
             return outcome;
         }
         float angle = std::atan2(dot(world_axis, cross(r0, r1)), dot(r0, r1));
@@ -322,17 +364,17 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
 
     if (axis_injected || request.ignore_constraint) {
         const Vec3 expected = expected_axis(request);
-        const bool axis_matches = (outcome.axis.x == expected.x && outcome.axis.y == expected.y &&
-                                   outcome.axis.z == expected.z);
+        const bool axis_matches =
+            (outcome.axis.x == expected.x && outcome.axis.y == expected.y && outcome.axis.z == expected.z);
         const bool constraint_matches = (outcome.used_constraint == request.constraint);
         if (!axis_matches || !constraint_matches) {
             outcome.violation =
                 "[FAIL] gizmo: the injection made the drag deviate from the REQUESTED mathematics: requested handle=" +
-                std::string(gizmo_handle_name(request.handle)) + " space=" +
-                std::string(gizmo_space_name(request.space)) + " constraint=" +
-                std::string(gizmo_constraint_name(request.constraint)) + ", but the axis actually used is axis=" +
-                vec3_text(outcome.axis) + " (expected " + vec3_text(expected) + ") constraint=" +
-                std::string(gizmo_constraint_name(outcome.used_constraint)) +
+                std::string(gizmo_handle_name(request.handle)) +
+                " space=" + std::string(gizmo_space_name(request.space)) +
+                " constraint=" + std::string(gizmo_constraint_name(request.constraint)) +
+                ", but the axis actually used is axis=" + vec3_text(outcome.axis) + " (expected " +
+                vec3_text(expected) + ") constraint=" + std::string(gizmo_constraint_name(outcome.used_constraint)) +
                 " (this run was told to open: " + request.injected_seams +
                 "). The ticket (counter-proof of acceptance 2: a swapped axis / an ignored constraint mode) requires that both injections MUST be caught.";
             outcome.error = outcome.violation;
@@ -342,17 +384,16 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
 }
 
 std::string gizmo_transform_sha256(const GizmoTransform &transform) {
-    const float values[7] = {transform.translate.x, transform.translate.y, transform.translate.z,
-                             transform.rotate.x,    transform.rotate.y,    transform.rotate.z,
-                             transform.rotate.w};
+    const float values[7] = {transform.translate.x, transform.translate.y, transform.translate.z, transform.rotate.x,
+                             transform.rotate.y,    transform.rotate.z,    transform.rotate.w};
     return sha256_of_floats(values, 7);
 }
 
 std::string gizmo_transform_json(const GizmoTransform &transform) {
-    return "{\"translate\":[" + json::number(transform.translate.x) + "," +
-           json::number(transform.translate.y) + "," + json::number(transform.translate.z) +
-           "],\"rotate\":[" + json::number(transform.rotate.x) + "," + json::number(transform.rotate.y) +
-           "," + json::number(transform.rotate.z) + "," + json::number(transform.rotate.w) + "]}";
+    return "{\"translate\":[" + json::number(transform.translate.x) + "," + json::number(transform.translate.y) + "," +
+           json::number(transform.translate.z) + "],\"rotate\":[" + json::number(transform.rotate.x) + "," +
+           json::number(transform.rotate.y) + "," + json::number(transform.rotate.z) + "," +
+           json::number(transform.rotate.w) + "]}";
 }
 
 namespace {
@@ -368,8 +409,10 @@ float distance_point_segment_pixels(const Vec2 &p, const Vec2 &a, const Vec2 &b)
     float s = 0.0f;
     if (vv > kEpsilon) {
         s = (wx * vx + wy * vy) / vv;
-        if (s < 0.0f) s = 0.0f;
-        if (s > 1.0f) s = 1.0f;
+        if (s < 0.0f)
+            s = 0.0f;
+        if (s > 1.0f)
+            s = 1.0f;
     }
     const float dx = p.x - (a.x + vx * s);
     const float dy = p.y - (a.y + vy * s);
@@ -378,22 +421,36 @@ float distance_point_segment_pixels(const Vec2 &p, const Vec2 &a, const Vec2 &b)
 
 bool parse_bool_env(const char *name, bool *out) {
     const char *text = std::getenv(name);
-    if (text == nullptr || *text == '\0') return false;
-    if (std::strcmp(text, "1") == 0 || std::strcmp(text, "true") == 0) { *out = true; return true; }
-    if (std::strcmp(text, "0") == 0 || std::strcmp(text, "false") == 0) { *out = false; return true; }
+    if (text == nullptr || *text == '\0')
+        return false;
+    if (std::strcmp(text, "1") == 0 || std::strcmp(text, "true") == 0) {
+        *out = true;
+        return true;
+    }
+    if (std::strcmp(text, "0") == 0 || std::strcmp(text, "false") == 0) {
+        *out = false;
+        return true;
+    }
     return false;
 }
 
 std::string decision_text(const GizmoHandleHit &hit) {
-    if (!hit.hit) return "miss";
+    if (!hit.hit)
+        return "miss";
     return std::string(gizmo_handle_name(hit.handle)) + " d=" + float_text(hit.distance) + " pixels";
 }
 
 }
 
 bool parse_gizmo_handle_mode(const std::string &text, GizmoHandleMode *out) {
-    if (text == "translate") { *out = GizmoHandleMode::Translate; return true; }
-    if (text == "rotate") { *out = GizmoHandleMode::Rotate; return true; }
+    if (text == "translate") {
+        *out = GizmoHandleMode::Translate;
+        return true;
+    }
+    if (text == "rotate") {
+        *out = GizmoHandleMode::Rotate;
+        return true;
+    }
     return false;
 }
 const char *gizmo_handle_mode_name(GizmoHandleMode mode) {
@@ -407,14 +464,11 @@ std::string gizmo_drag_grab_syntax_text() {
 }
 
 std::string gizmo_op_syntax_text() {
-    return std::string(
-               "pick:<x>,<y> select:<bone> hit:<mode>:<x>,<y>") +
-        gizmo_drag_grab_syntax_text() + " " +
-        std::string(
-            "scrub:<frame> keypose:<bone>:<frame> "
-            "setkey:<bone>:<frame>:<tx>,<ty>,<tz>:<rx>,<ry>,<rz>,<rw> delkey:<bone>:<frame> undo redo; ") +
-        "mode=" + gizmo_handle_mode_list() + " handle=" + gizmo_handle_list() +
-        " space=world|local constraint=axis|plane|view snap=0 means no snapping";
+    return std::string("pick:<x>,<y> select:<bone> hit:<mode>:<x>,<y>") + gizmo_drag_grab_syntax_text() + " " +
+           std::string("scrub:<frame> keypose:<bone>:<frame> "
+                       "setkey:<bone>:<frame>:<tx>,<ty>,<tz>:<rx>,<ry>,<rz>,<rw> delkey:<bone>:<frame> undo redo; ") +
+           "mode=" + gizmo_handle_mode_list() + " handle=" + gizmo_handle_list() +
+           " space=world|local constraint=axis|plane|view snap=0 means no snapping";
 }
 
 std::vector<GizmoHandle> gizmo_handle_mode_handles(GizmoHandleMode mode) {
@@ -424,18 +478,21 @@ std::vector<GizmoHandle> gizmo_handle_mode_handles(GizmoHandleMode mode) {
     return {GizmoHandle::RotateX, GizmoHandle::RotateY, GizmoHandle::RotateZ, GizmoHandle::RotateView};
 }
 
-bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width, int height,
-                            const Vec3 &point, Vec2 *out, std::string *error) {
+bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width, int height, const Vec3 &point,
+                            Vec2 *out, std::string *error) {
     const auto fail = [error](const std::string &message) {
-        if (error != nullptr) *error = message;
+        if (error != nullptr)
+            *error = message;
         return false;
     };
-    if (out == nullptr) return fail("no output pixel given");
+    if (out == nullptr)
+        return fail("no output pixel given");
     if (width <= 0 || height <= 0)
         return fail("viewport pixels must be non-zero, got " + std::to_string(width) + "x" + std::to_string(height));
     const float p00 = projection.m[0];
     const float p11 = projection.m[5];
-    if (p00 == 0.0f || p11 == 0.0f) return fail("the projection matrix is degenerate (m[0] or m[5] is 0): it cannot be projected");
+    if (p00 == 0.0f || p11 == 0.0f)
+        return fail("the projection matrix is degenerate (m[0] or m[5] is 0): it cannot be projected");
 
     const Vec3 camera = mat4_transform_point(view, point);
     const bool orthographic = (projection.m[15] != 0.0f);
@@ -446,8 +503,8 @@ bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width,
         ndc_y = p11 * camera.y;
     } else {
         if (!(camera.z > 0.0f)) {
-            return fail("the point (" + float_text(point.x) + ", " + float_text(point.y) + ", " +
-                        float_text(point.z) + ") is BEHIND the camera (camera space z = " + float_text(camera.z) +
+            return fail("the point (" + float_text(point.x) + ", " + float_text(point.y) + ", " + float_text(point.z) +
+                        ") is BEHIND the camera (camera space z = " + float_text(camera.z) +
                         " <= 0): under a perspective projection it has no pixel");
         }
         ndc_x = p00 * camera.x / camera.z;
@@ -458,8 +515,7 @@ bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width,
     return true;
 }
 
-GizmoHandleHit decide_handle_hit_core(const GizmoHitRequest &request,
-                                      const std::vector<GizmoHitCandidate> &candidates,
+GizmoHandleHit decide_handle_hit_core(const GizmoHitRequest &request, const std::vector<GizmoHitCandidate> &candidates,
                                       bool ignore_tolerance) {
     GizmoHandleHit out;
     out.attempted = true;
@@ -478,7 +534,8 @@ GizmoHandleHit decide_handle_hit_core(const GizmoHitRequest &request,
     float best_distance = 0.0f;
     for (std::size_t i = 0; i < candidates.size(); i++) {
         const GizmoHitCandidate &candidate = candidates[i];
-        if (candidate.degenerate || candidate.distance < 0.0f) continue;
+        if (candidate.degenerate || candidate.distance < 0.0f)
+            continue;
         if (best < 0 || candidate.distance < best_distance) {
             best = static_cast<int>(i);
             best_distance = candidate.distance;
@@ -503,9 +560,10 @@ bool gizmo_hit_injection_active(std::string *warn_line) {
     if (warn_line != nullptr) {
         warn_line->clear();
         if (nearest) {
-            *warn_line = "[WARN] gizmo hit: $MMDM_GIZMO_HIT_NEAREST=1 is injected: the verdict IGNORES the tolerance and"
-            " always returns the nearest handle (even grabbing no handle at all is ignored). This is a TEST INJECTION"
-            " (counter-proof: always returning the nearest handle must go red), not a normal path.";
+            *warn_line =
+                "[WARN] gizmo hit: $MMDM_GIZMO_HIT_NEAREST=1 is injected: the verdict IGNORES the tolerance and"
+                " always returns the nearest handle (even grabbing no handle at all is ignored). This is a TEST INJECTION"
+                " (counter-proof: always returning the nearest handle must go red), not a normal path.";
         }
     }
     return nearest;
@@ -526,16 +584,18 @@ GizmoHandleGeometry gizmo_handle_geometry(const GizmoHitRequest &request) {
         return out;
     };
     if (!(request.handle_pixels > 0.0f)) {
-        return fail("[FAIL] gizmo hit: the handle length must be > 0 pixels (got " + float_text(request.handle_pixels) + ")");
+        return fail("[FAIL] gizmo hit: the handle length must be > 0 pixels (got " + float_text(request.handle_pixels) +
+                    ")");
     }
     if (!(request.tolerance_pixels >= 0.0f)) {
         return fail("[FAIL] gizmo hit: the hit tolerance must be >= 0 pixels (got " +
                     float_text(request.tolerance_pixels) + ")");
     }
     std::string why;
-    if (!project_world_to_pixel(request.view, request.projection, request.width, request.height,
-                                request.pivot, &out.pivot_screen, &why)) {
-        return fail("[FAIL] gizmo hit: the pivot (" + vec3_text(request.pivot) + ") does not project to screen coordinates:" + why);
+    if (!project_world_to_pixel(request.view, request.projection, request.width, request.height, request.pivot,
+                                &out.pivot_screen, &why)) {
+        return fail("[FAIL] gizmo hit: the pivot (" + vec3_text(request.pivot) +
+                    ") does not project to screen coordinates:" + why);
     }
     const Mat4 world = mat4_inverse_rigid(request.view);
     out.view_forward = normalize(mat4_transform_direction(world, Vec3{0.0f, 0.0f, 1.0f}));
@@ -545,14 +605,15 @@ GizmoHandleGeometry gizmo_handle_geometry(const GizmoHitRequest &request) {
     const bool orthographic = (request.projection.m[15] != 0.0f);
     const float height_f = static_cast<float>(request.height);
     if (p11 == 0.0f || height_f <= 0.0f) {
-        return fail("[FAIL] gizmo hit: the projection matrix / viewport height is degenerate (p11 = " + float_text(p11) + ", height = " +
-                    std::to_string(request.height) + "): the world length of the handle cannot be computed");
+        return fail(
+            "[FAIL] gizmo hit: the projection matrix / viewport height is degenerate (p11 = " + float_text(p11) +
+            ", height = " + std::to_string(request.height) + "): the world length of the handle cannot be computed");
     }
-    const float world_per_pixel =
-        orthographic ? (2.0f / (p11 * height_f)) : (2.0f * pivot_camera.z / (p11 * height_f));
+    const float world_per_pixel = orthographic ? (2.0f / (p11 * height_f)) : (2.0f * pivot_camera.z / (p11 * height_f));
     if (!(world_per_pixel > 0.0f)) {
-        return fail("[FAIL] gizmo hit: the pivot is BEHIND the camera (camera space z = " + float_text(pivot_camera.z) +
-                    " <= 0): under a perspective projection the world length of the handle cannot be computed and there is no pixel to click");
+        return fail(
+            "[FAIL] gizmo hit: the pivot is BEHIND the camera (camera space z = " + float_text(pivot_camera.z) +
+            " <= 0): under a perspective projection the world length of the handle cannot be computed and there is no pixel to click");
     }
     const float handle_world_length = request.handle_pixels * world_per_pixel;
 
@@ -615,15 +676,17 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
         return hit;
     };
     const GizmoHandleGeometry geometry = gizmo_handle_geometry(request);
-    if (!geometry.ok) return fail(geometry.error);
+    if (!geometry.ok)
+        return fail(geometry.error);
     hit.pivot_screen = geometry.pivot_screen;
     hit.view_forward = geometry.view_forward;
     hit.degenerate_count = geometry.degenerate_count;
     hit.candidates = geometry.candidates;
 
     for (GizmoHitCandidate &candidate : hit.candidates) {
-        if (candidate.degenerate) continue;
-        if (candidate.radius > 0.0f) {  // 视图旋转那一格是圆环：点得中的是环，不是半径那一段。
+        if (candidate.degenerate)
+            continue;
+        if (candidate.radius > 0.0f) { // 视图旋转那一格是圆环：点得中的是环，不是半径那一段。
             const float dx = px - candidate.screen_a.x;
             const float dy = py - candidate.screen_a.y;
             candidate.distance = std::fabs(std::sqrt(dx * dx + dy * dy) - candidate.radius);
@@ -636,18 +699,20 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
     std::string injection_warning;
     const bool nearest = gizmo_hit_injection_active(&injection_warning);
     hit.injected = nearest;
-    const GizmoHandleHit decided =
-        nearest ? decide_handle_hit_core(request, hit.candidates, true) : correct;
+    const GizmoHandleHit decided = nearest ? decide_handle_hit_core(request, hit.candidates, true) : correct;
     hit.hit = decided.hit;
     hit.handle = decided.handle;
     hit.handle_name = decided.handle_name;
     hit.distance = decided.distance;
     hit.winner_index = decided.winner_index;
     if (nearest && (decided.hit != correct.hit || decided.handle != correct.handle)) {
-        hit.violation = "[FAIL] gizmo hit: the injection made the verdict deviate from the correct verdict ($MMDM_GIZMO_HIT_NEAREST):"
-                        " correct verdict = " + decision_text(correct) + ", verdict after the injection = " + decision_text(decided) +
-                        " (tolerance " + float_text(request.tolerance_pixels) + " pixels)."
-                        " The ticket (counter-proof of acceptance 5b: always returning the nearest handle) requires that this injection MUST be caught.";
+        hit.violation =
+            "[FAIL] gizmo hit: the injection made the verdict deviate from the correct verdict ($MMDM_GIZMO_HIT_NEAREST):"
+            " correct verdict = " +
+            decision_text(correct) + ", verdict after the injection = " + decision_text(decided) + " (tolerance " +
+            float_text(request.tolerance_pixels) +
+            " pixels)."
+            " The ticket (counter-proof of acceptance 5b: always returning the nearest handle) requires that this injection MUST be caught.";
         hit.error = hit.violation;
     }
     hit.ok = true;
@@ -664,10 +729,9 @@ std::string gizmo_hit_json(const GizmoHandleHit &hit) {
     out += ",\"tolerance_pixels\":" + json::number(hit.tolerance_pixels);
     out += ",\"pivot\":[" + json::number(hit.pivot.x) + "," + json::number(hit.pivot.y) + "," +
            json::number(hit.pivot.z) + "]";
-    out += ",\"pivot_screen\":[" + json::number(hit.pivot_screen.x) + "," +
-           json::number(hit.pivot_screen.y) + "]";
-    out += ",\"view_forward\":[" + json::number(hit.view_forward.x) + "," +
-           json::number(hit.view_forward.y) + "," + json::number(hit.view_forward.z) + "]";
+    out += ",\"pivot_screen\":[" + json::number(hit.pivot_screen.x) + "," + json::number(hit.pivot_screen.y) + "]";
+    out += ",\"view_forward\":[" + json::number(hit.view_forward.x) + "," + json::number(hit.view_forward.y) + "," +
+           json::number(hit.view_forward.z) + "]";
     out += ",\"hit\":" + std::string(hit.hit ? "true" : "false");
     out += ",\"handle\":" + json::quote(hit.hit ? hit.handle_name : std::string());
     out += ",\"distance\":";
@@ -678,15 +742,14 @@ std::string gizmo_hit_json(const GizmoHandleHit &hit) {
     out += ",\"candidates\":[";
     for (std::size_t i = 0; i < hit.candidates.size(); i++) {
         const GizmoHitCandidate &candidate = hit.candidates[i];
-        if (i != 0) out += ",";
+        if (i != 0)
+            out += ",";
         out += "{\"name\":" + json::quote(candidate.name);
         out += ",\"index\":" + json::integer(static_cast<long long>(i));
-        out += ",\"axis\":[" + json::number(candidate.axis.x) + "," + json::number(candidate.axis.y) +
-               "," + json::number(candidate.axis.z) + "]";
-        out += ",\"screen_a\":[" + json::number(candidate.screen_a.x) + "," +
-               json::number(candidate.screen_a.y) + "]";
-        out += ",\"screen_b\":[" + json::number(candidate.screen_b.x) + "," +
-               json::number(candidate.screen_b.y) + "]";
+        out += ",\"axis\":[" + json::number(candidate.axis.x) + "," + json::number(candidate.axis.y) + "," +
+               json::number(candidate.axis.z) + "]";
+        out += ",\"screen_a\":[" + json::number(candidate.screen_a.x) + "," + json::number(candidate.screen_a.y) + "]";
+        out += ",\"screen_b\":[" + json::number(candidate.screen_b.x) + "," + json::number(candidate.screen_b.y) + "]";
         out += ",\"radius\":";
         out += (candidate.radius >= 0.0f) ? json::number(candidate.radius) : std::string("null");
         out += ",\"distance\":";

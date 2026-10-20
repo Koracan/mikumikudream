@@ -52,10 +52,14 @@ CameraParameters editor_camera_parameters(const EditorCamera &editor, FrameIndex
 
 const char *editor_camera_clamp_name(EditorCameraClamp clamp) {
     switch (clamp) {
-        case EditorCameraClamp::Pitch: return "pitch";
-        case EditorCameraClamp::DistanceNear: return "distance-near";
-        case EditorCameraClamp::DistanceFar: return "distance-far";
-        case EditorCameraClamp::None: break;
+    case EditorCameraClamp::Pitch:
+        return "pitch";
+    case EditorCameraClamp::DistanceNear:
+        return "distance-near";
+    case EditorCameraClamp::DistanceFar:
+        return "distance-far";
+    case EditorCameraClamp::None:
+        break;
     }
     return "none";
 }
@@ -77,8 +81,9 @@ EditorCameraStep editor_camera_orbit(EditorCamera *editor, float dx, float dy) {
         editor->pitch = kEditorCameraPitchLimit;
         step.clamped = true;
         step.clamp = EditorCameraClamp::Pitch;
-        step.clamp_text = "pitch is already at its upper bound (pitch=" + std::to_string(kEditorCameraPitchLimit) +
-                          " radians, about 85.94 deg): dragging further down moves nothing - it must never flip over (a flip turns up into down)";
+        step.clamp_text =
+            "pitch is already at its upper bound (pitch=" + std::to_string(kEditorCameraPitchLimit) +
+            " radians, about 85.94 deg): dragging further down moves nothing - it must never flip over (a flip turns up into down)";
     } else if (editor->pitch < -kEditorCameraPitchLimit) {
         editor->pitch = -kEditorCameraPitchLimit;
         step.clamped = true;
@@ -102,9 +107,11 @@ EditorCameraStep editor_camera_pan(EditorCamera *editor, float dx, float dy, int
     }
     if (height <= 0) {
         step.ok = false;
-        step.problem = "[FAIL] view navigation (pan) refused: the real widget height of the viewport is " + std::to_string(height) +
-                       " (<= 0) - the pan scale is how long one pixel is in the world (2*tan(fov/2)*|distance|/height),"
-                       " without pixels there is no such scale (the same discipline as the viewport work: substituting a constant would be a second source).";
+        step.problem =
+            "[FAIL] view navigation (pan) refused: the real widget height of the viewport is " +
+            std::to_string(height) +
+            " (<= 0) - the pan scale is how long one pixel is in the world (2*tan(fov/2)*|distance|/height),"
+            " without pixels there is no such scale (the same discipline as the viewport work: substituting a constant would be a second source).";
         return step;
     }
     const EditorCamera before = *editor;
@@ -138,15 +145,17 @@ EditorCameraStep editor_camera_zoom(EditorCamera *editor, int steps) {
         next = kEditorCameraMinDistance;
         step.clamped = true;
         step.clamp = EditorCameraClamp::DistanceNear;
-        step.clamp_text = "already dollied in as far as it goes (distance=" + std::to_string(kEditorCameraMinDistance) +
-                          " MMD units): scrolling up does not get closer - the lower bound is > 0, so it never passes the pivot and never flips";
+        step.clamp_text =
+            "already dollied in as far as it goes (distance=" + std::to_string(kEditorCameraMinDistance) +
+            " MMD units): scrolling up does not get closer - the lower bound is > 0, so it never passes the pivot and never flips";
     } else if (next > kEditorCameraMaxDistance) {
         next = kEditorCameraMaxDistance;
         step.clamped = true;
         step.clamp = EditorCameraClamp::DistanceFar;
-        step.clamp_text = "already dollied out as far as it goes (distance=" + std::to_string(kEditorCameraMaxDistance) +
-                          " MMD units, still below the far clip plane " + std::to_string(kCameraFarClip) +
-                          "): scrolling down does not get further";
+        step.clamp_text =
+            "already dollied out as far as it goes (distance=" + std::to_string(kEditorCameraMaxDistance) +
+            " MMD units, still below the far clip plane " + std::to_string(kCameraFarClip) +
+            "): scrolling down does not get further";
     }
     editor->distance = next;
     fill_step(&step, before, *editor);
@@ -154,46 +163,60 @@ EditorCameraStep editor_camera_zoom(EditorCamera *editor, int steps) {
 }
 
 ViewGesture view_navigation_gesture(ViewPointerButton button, bool shift, ViewPointerPhase phase) {
-    if (phase == ViewPointerPhase::Wheel) return ViewGesture::Zoom;
+    if (phase == ViewPointerPhase::Wheel)
+        return ViewGesture::Zoom;
     switch (button) {
-        case ViewPointerButton::Middle:
-            return shift ? ViewGesture::Pan : ViewGesture::Orbit;
-        case ViewPointerButton::Left:
-            return ViewGesture::Select;
-        case ViewPointerButton::Right:
-        case ViewPointerButton::Other:
-            return ViewGesture::None;
+    case ViewPointerButton::Middle:
+        return shift ? ViewGesture::Pan : ViewGesture::Orbit;
+    case ViewPointerButton::Left:
+        return ViewGesture::Select;
+    case ViewPointerButton::Right:
+    case ViewPointerButton::Other:
+        return ViewGesture::None;
     }
     return ViewGesture::None;
 }
 
 const char *view_gesture_name(ViewGesture gesture) {
     switch (gesture) {
-        case ViewGesture::Select: return "select";
-        case ViewGesture::Orbit: return "orbit";
-        case ViewGesture::Pan: return "pan";
-        case ViewGesture::Zoom: return "zoom";
-        case ViewGesture::None: break;
+    case ViewGesture::Select:
+        return "select";
+    case ViewGesture::Orbit:
+        return "orbit";
+    case ViewGesture::Pan:
+        return "pan";
+    case ViewGesture::Zoom:
+        return "zoom";
+    case ViewGesture::None:
+        break;
     }
     return "none";
 }
 
 const char *view_pointer_button_name(ViewPointerButton button) {
     switch (button) {
-        case ViewPointerButton::Left: return "left";
-        case ViewPointerButton::Middle: return "middle";
-        case ViewPointerButton::Right: return "right";
-        case ViewPointerButton::Other: break;
+    case ViewPointerButton::Left:
+        return "left";
+    case ViewPointerButton::Middle:
+        return "middle";
+    case ViewPointerButton::Right:
+        return "right";
+    case ViewPointerButton::Other:
+        break;
     }
     return "other";
 }
 
 const char *view_pointer_phase_name(ViewPointerPhase phase) {
     switch (phase) {
-        case ViewPointerPhase::Press: return "press";
-        case ViewPointerPhase::Drag: return "drag";
-        case ViewPointerPhase::Release: return "release";
-        case ViewPointerPhase::Wheel: break;
+    case ViewPointerPhase::Press:
+        return "press";
+    case ViewPointerPhase::Drag:
+        return "drag";
+    case ViewPointerPhase::Release:
+        return "release";
+    case ViewPointerPhase::Wheel:
+        break;
     }
     return "wheel";
 }
@@ -211,27 +234,31 @@ const EditorCameraGesture kTheGestures[] = {
     EditorCameraGesture::Align,
 };
 
-}  // namespace
+} // namespace
 
 EditorCameraGestureNumbers editor_camera_gesture_numbers(EditorCameraGesture gesture) {
     switch (gesture) {
-        case EditorCameraGesture::Orbit:
-        case EditorCameraGesture::Pan:
-            return EditorCameraGestureNumbers{true, true, false};
-        case EditorCameraGesture::Zoom:
-            return EditorCameraGestureNumbers{false, false, true};
-        case EditorCameraGesture::Align:
-            break;
+    case EditorCameraGesture::Orbit:
+    case EditorCameraGesture::Pan:
+        return EditorCameraGestureNumbers{true, true, false};
+    case EditorCameraGesture::Zoom:
+        return EditorCameraGestureNumbers{false, false, true};
+    case EditorCameraGesture::Align:
+        break;
     }
     return EditorCameraGestureNumbers{};
 }
 
 const char *editor_camera_gesture_name(EditorCameraGesture gesture) {
     switch (gesture) {
-        case EditorCameraGesture::Orbit: return view_gesture_name(ViewGesture::Orbit);
-        case EditorCameraGesture::Pan: return view_gesture_name(ViewGesture::Pan);
-        case EditorCameraGesture::Zoom: return view_gesture_name(ViewGesture::Zoom);
-        case EditorCameraGesture::Align: break;
+    case EditorCameraGesture::Orbit:
+        return view_gesture_name(ViewGesture::Orbit);
+    case EditorCameraGesture::Pan:
+        return view_gesture_name(ViewGesture::Pan);
+    case EditorCameraGesture::Zoom:
+        return view_gesture_name(ViewGesture::Zoom);
+    case EditorCameraGesture::Align:
+        break;
     }
     return "align";
 }
@@ -239,7 +266,8 @@ const char *editor_camera_gesture_name(EditorCameraGesture gesture) {
 bool editor_camera_gesture_from(const std::string &name, EditorCameraGesture *out) {
     for (EditorCameraGesture gesture : kTheGestures) {
         if (name == editor_camera_gesture_name(gesture)) {
-            if (out != nullptr) *out = gesture;
+            if (out != nullptr)
+                *out = gesture;
             return true;
         }
     }
@@ -249,11 +277,12 @@ bool editor_camera_gesture_from(const std::string &name, EditorCameraGesture *ou
 std::string editor_camera_gesture_names_text(const std::string &separator) {
     std::string text;
     for (EditorCameraGesture gesture : kTheGestures) {
-        if (!text.empty()) text += separator;
+        if (!text.empty())
+            text += separator;
         text += editor_camera_gesture_name(gesture);
     }
     return text;
 }
 
-}  // namespace gui
-}  // namespace mmdm
+} // namespace gui
+} // namespace mmdm

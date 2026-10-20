@@ -13,25 +13,24 @@
 
 namespace mmdm {
 
-void build_three_modes_scene(Scene& scene);
-void build_clamp_scene(Scene& scene);
-void build_extremes_scene(Scene& scene);
-void build_chain_clean_scene(Scene& scene);
-void build_pendulum_static_scene(Scene& scene);
-void build_collision_demo_scene(Scene& scene);
+void build_three_modes_scene(Scene &scene);
+void build_clamp_scene(Scene &scene);
+void build_extremes_scene(Scene &scene);
+void build_chain_clean_scene(Scene &scene);
+void build_pendulum_static_scene(Scene &scene);
+void build_collision_demo_scene(Scene &scene);
 
 class SubstepInjector final : public PhysicsStepper {
-public:
-    SubstepInjector(PhysicsStepper& inner, std::string mode, int substeps, double step_seconds)
-        : inner_(inner), mode_(std::move(mode)), substeps_(substeps > 0 ? substeps : 1),
-          step_seconds_(step_seconds) {}
+  public:
+    SubstepInjector(PhysicsStepper &inner, std::string mode, int substeps, double step_seconds)
+        : inner_(inner), mode_(std::move(mode)), substeps_(substeps > 0 ? substeps : 1), step_seconds_(step_seconds) {}
 
     void set_substeps(int substeps) override {
         substeps_ = substeps > 0 ? substeps : 1;
         inner_.set_substeps(substeps);
     }
 
-    void begin_frame(Scene& scene, FrameIndex frame) override {
+    void begin_frame(Scene &scene, FrameIndex frame) override {
         if (mode_ == "no-begin-frame" && !injected_) {
             injected_ = true;
             PhysicsStepContext context;
@@ -44,7 +43,7 @@ public:
         inner_.begin_frame(scene, frame);
     }
 
-    void substep(Scene& scene, const PhysicsStepContext& context) override {
+    void substep(Scene &scene, const PhysicsStepContext &context) override {
         if (!injected_ && mode_ != "none") {
             injected_ = true;
             PhysicsStepContext illegal = context;
@@ -55,8 +54,7 @@ public:
             } else if (mode_ == "zero-step-seconds") {
                 illegal.step_seconds = 0.0;
             } else if (mode_ == "plus-one-ulp") {
-                illegal.step_seconds = std::nextafter(context.step_seconds,
-                                                     std::numeric_limits<double>::infinity());
+                illegal.step_seconds = std::nextafter(context.step_seconds, std::numeric_limits<double>::infinity());
             }
             inner_.substep(scene, illegal);
             return;
@@ -64,29 +62,27 @@ public:
         inner_.substep(scene, context);
     }
 
-    void end_frame(Scene& scene, FrameIndex frame) override { inner_.end_frame(scene, frame); }
-    void continue_substeps(Scene& scene, int count, double step_seconds) override {
+    void end_frame(Scene &scene, FrameIndex frame) override { inner_.end_frame(scene, frame); }
+    void continue_substeps(Scene &scene, int count, double step_seconds) override {
         inner_.continue_substeps(scene, count, step_seconds);
     }
 
-    void build_world(Scene& scene, FrameIndex seed_frame) override { inner_.build_world(scene, seed_frame); }
-    void request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote& note) override {
+    void build_world(Scene &scene, FrameIndex seed_frame) override { inner_.build_world(scene, seed_frame); }
+    void request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote &note) override {
         inner_.request_rebuild(seed_frame, note);
     }
     void reset_world() override { inner_.reset_world(); }
-    void preroll(Scene& scene) override { inner_.preroll(scene); }
+    void preroll(Scene &scene) override { inner_.preroll(scene); }
     PhysicsWorldReadings readings() const override { return inner_.readings(); }
 
-    const PhysicsRunReport& report() const override { return inner_.report(); }
+    const PhysicsRunReport &report() const override { return inner_.report(); }
     long long steps() const override { return inner_.steps(); }
     bool last_frame_advanced() const override { return inner_.last_frame_advanced(); }
     PhysicsContactStats contacts() const override { return inner_.contacts(); }
-    void current_body_samples(std::vector<PhysicsBodySample>& out) const override {
-        inner_.current_body_samples(out);
-    }
+    void current_body_samples(std::vector<PhysicsBodySample> &out) const override { inner_.current_body_samples(out); }
 
-private:
-    PhysicsStepper& inner_;
+  private:
+    PhysicsStepper &inner_;
     std::string mode_;
     int substeps_ = 2;
     double step_seconds_ = 0.0;
@@ -94,9 +90,9 @@ private:
 };
 
 class InputChangeInjector final : public PhysicsStepper {
-public:
-    InputChangeInjector(PhysicsStepper& inner, std::string mode, FrameIndex inject_frame,
-                        const PhysicsProfile& profile, int substeps, const Scene& scene)
+  public:
+    InputChangeInjector(PhysicsStepper &inner, std::string mode, FrameIndex inject_frame, const PhysicsProfile &profile,
+                        int substeps, const Scene &scene)
         : inner_(inner), mode_(std::move(mode)), inject_frame_(inject_frame), profile_(profile),
           substeps_(substeps > 0 ? substeps : 1) {
         before_digest_ = physics_world_digest(resolve_physics_inputs(profile_, substeps_), scene);
@@ -116,12 +112,14 @@ public:
     }
 
     void set_substeps(int substeps) override {
-        if (mode_ != "substeps") substeps_ = substeps > 0 ? substeps : 1;
+        if (mode_ != "substeps")
+            substeps_ = substeps > 0 ? substeps : 1;
         inner_.set_substeps(substeps);
     }
 
-    void begin_frame(Scene& scene, FrameIndex frame) override {
-        if (applied_) apply_once();
+    void begin_frame(Scene &scene, FrameIndex frame) override {
+        if (applied_)
+            apply_once();
         inner_.begin_frame(scene, frame);
         if (!applied_ && frame >= inject_frame_) {
             applied_ = true;
@@ -140,28 +138,26 @@ public:
         }
     }
 
-    void substep(Scene& scene, const PhysicsStepContext& context) override { inner_.substep(scene, context); }
+    void substep(Scene &scene, const PhysicsStepContext &context) override { inner_.substep(scene, context); }
 
-    void end_frame(Scene& scene, FrameIndex frame) override { inner_.end_frame(scene, frame); }
-    void continue_substeps(Scene& scene, int count, double step_seconds) override {
+    void end_frame(Scene &scene, FrameIndex frame) override { inner_.end_frame(scene, frame); }
+    void continue_substeps(Scene &scene, int count, double step_seconds) override {
         inner_.continue_substeps(scene, count, step_seconds);
     }
 
-    void build_world(Scene& scene, FrameIndex seed_frame) override { inner_.build_world(scene, seed_frame); }
-    void request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote& note) override {
+    void build_world(Scene &scene, FrameIndex seed_frame) override { inner_.build_world(scene, seed_frame); }
+    void request_rebuild(FrameIndex seed_frame, const PhysicsWorldRebuildNote &note) override {
         inner_.request_rebuild(seed_frame, note);
     }
     void reset_world() override { inner_.reset_world(); }
-    void preroll(Scene& scene) override { inner_.preroll(scene); }
+    void preroll(Scene &scene) override { inner_.preroll(scene); }
     PhysicsWorldReadings readings() const override { return inner_.readings(); }
 
-    const PhysicsRunReport& report() const override { return inner_.report(); }
+    const PhysicsRunReport &report() const override { return inner_.report(); }
     long long steps() const override { return inner_.steps(); }
     bool last_frame_advanced() const override { return inner_.last_frame_advanced(); }
     PhysicsContactStats contacts() const override { return inner_.contacts(); }
-    void current_body_samples(std::vector<PhysicsBodySample>& out) const override {
-        inner_.current_body_samples(out);
-    }
+    void current_body_samples(std::vector<PhysicsBodySample> &out) const override { inner_.current_body_samples(out); }
 
     bool observed() const { return observed_; }
     bool rewound() const { return rewound_; }
@@ -169,16 +165,17 @@ public:
     std::uint64_t before_digest() const { return before_digest_; }
     std::uint64_t after_digest() const { return after_digest_; }
 
-private:
+  private:
     void apply_once() {
         if (mode_ == "substeps") {
             inner_.set_substeps(substeps_);
             return;
         }
-        if (mode_ != "none") inner_.inject_world_inputs(swap_);
+        if (mode_ != "none")
+            inner_.inject_world_inputs(swap_);
     }
 
-    PhysicsStepper& inner_;
+    PhysicsStepper &inner_;
     std::string mode_;
     FrameIndex inject_frame_ = 0;
     PhysicsProfile profile_;

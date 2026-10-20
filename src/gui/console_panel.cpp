@@ -16,13 +16,12 @@
 namespace mmdm {
 namespace gui {
 
-ConsolePanel::ConsolePanel(QWidget* parent)
-{
+ConsolePanel::ConsolePanel(QWidget *parent) {
     dock_ = new QDockWidget(i18n::tr("dock.console"), parent);
     dock_->setObjectName(QString::fromUtf8("mmdm_dock_console"));
 
-    QWidget* body = new QWidget(dock_);
-    QVBoxLayout* column = new QVBoxLayout(body);
+    QWidget *body = new QWidget(dock_);
+    QVBoxLayout *column = new QVBoxLayout(body);
     column->setContentsMargins(4, 4, 4, 4);
     column->setSpacing(2);
 
@@ -32,10 +31,10 @@ ConsolePanel::ConsolePanel(QWidget* parent)
     output_->setPlaceholderText(i18n::tr("console.hint"));
     column->addWidget(output_, 1);
 
-    QWidget* row = new QWidget(body);
-    QHBoxLayout* line = new QHBoxLayout(row);
+    QWidget *row = new QWidget(body);
+    QHBoxLayout *line = new QHBoxLayout(row);
     line->setContentsMargins(0, 0, 0, 0);
-    QLabel* prompt = new QLabel(row);
+    QLabel *prompt = new QLabel(row);
     prompt->setObjectName(QString::fromUtf8("mmdm_console_prompt"));
     prompt->setText(QString::fromUtf8(">>>"));
     line->addWidget(prompt, 0);
@@ -54,39 +53,35 @@ ConsolePanel::ConsolePanel(QWidget* parent)
 
     QObject::connect(run_button_, &QToolButton::clicked, dock_, [this]() {
         const QString code = input_->text();
-        if (code.trimmed().isEmpty()) return;
+        if (code.trimmed().isEmpty())
+            return;
         input_->clear();
         this->run(code.toStdString());
     });
     QObject::connect(input_, &QLineEdit::returnPressed, dock_, [this]() {
         const QString code = input_->text();
-        if (code.trimmed().isEmpty()) return;
+        if (code.trimmed().isEmpty())
+            return;
         input_->clear();
         this->run(code.toStdString());
     });
 }
 
-ConsolePanel::~ConsolePanel()
-{
-}
+ConsolePanel::~ConsolePanel() {}
 
-void ConsolePanel::set_target_provider(std::function<mmdm::SessionAccess*()> provider)
-{
+void ConsolePanel::set_target_provider(std::function<mmdm::SessionAccess *()> provider) {
     target_provider_ = std::move(provider);
 }
 
 long long ConsolePanel::executions() const { return interpreter_.executions(); }
 
-QString ConsolePanel::panel_text() const
-{
-    return output_ != nullptr ? output_->toPlainText() : QString();
-}
+QString ConsolePanel::panel_text() const { return output_ != nullptr ? output_->toPlainText() : QString(); }
 
 bool ConsolePanel::visible() const { return dock_ != nullptr && dock_->isVisible(); }
 
-void ConsolePanel::set_visible(bool on)
-{
-    if (dock_ == nullptr) return;
+void ConsolePanel::set_visible(bool on) {
+    if (dock_ == nullptr)
+        return;
     if (on) {
         dock_->show();
     } else {
@@ -94,19 +89,21 @@ void ConsolePanel::set_visible(bool on)
     }
 }
 
-void ConsolePanel::retranslate()
-{
-    if (dock_ != nullptr) dock_->setWindowTitle(i18n::tr("dock.console"));
-    if (run_button_ != nullptr) run_button_->setText(i18n::tr("console.run"));
-    if (output_ != nullptr) output_->setPlaceholderText(i18n::tr("console.hint"));
-    if (input_ != nullptr) input_->setPlaceholderText(i18n::tr("console.hint"));
+void ConsolePanel::retranslate() {
+    if (dock_ != nullptr)
+        dock_->setWindowTitle(i18n::tr("dock.console"));
+    if (run_button_ != nullptr)
+        run_button_->setText(i18n::tr("console.run"));
+    if (output_ != nullptr)
+        output_->setPlaceholderText(i18n::tr("console.hint"));
+    if (input_ != nullptr)
+        input_->setPlaceholderText(i18n::tr("console.hint"));
 }
 
-void ConsolePanel::append(const QString& line) { output_->appendPlainText(line); }
+void ConsolePanel::append(const QString &line) { output_->appendPlainText(line); }
 
-mmdm::ScriptReport ConsolePanel::run(const std::string& code)
-{
-    mmdm::SessionAccess* binding = target_provider_ ? target_provider_() : nullptr;
+mmdm::ScriptReport ConsolePanel::run(const std::string &code) {
+    mmdm::SessionAccess *binding = target_provider_ ? target_provider_() : nullptr;
     set_session_access(binding);
     last_ = interpreter_.run(code);
     clear_session_access();
@@ -120,16 +117,18 @@ mmdm::ScriptReport ConsolePanel::run(const std::string& code)
         append(QString::fromUtf8("[REFUSED] exit_code=") + QString::number(last_.exit_code));
     } else {
         if (!last_.text.empty()) {
-            for (const QString& piece : QString::fromUtf8(last_.text.c_str()).split('\n')) {
-                if (!piece.isEmpty()) append(piece);
+            for (const QString &piece : QString::fromUtf8(last_.text.c_str()).split('\n')) {
+                if (!piece.isEmpty())
+                    append(piece);
             }
         }
         const QByteArray text_bytes = QByteArray::fromStdString(last_.text);
         const QByteArray crash_bytes = QByteArray::fromStdString(last_.traceback);
         const bool already_shown = !crash_bytes.isEmpty() && text_bytes.endsWith(crash_bytes);
         if (!last_.traceback.empty() && !already_shown) {
-            for (const QString& piece : QString::fromUtf8(last_.traceback.c_str()).split('\n')) {
-                if (!piece.isEmpty()) append(piece);
+            for (const QString &piece : QString::fromUtf8(last_.traceback.c_str()).split('\n')) {
+                if (!piece.isEmpty())
+                    append(piece);
             }
         }
         const bool judged_yes = last_.exit_code == mmdm::exit_code_judged(true);

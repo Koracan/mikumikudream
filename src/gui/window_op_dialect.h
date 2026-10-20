@@ -11,14 +11,33 @@ namespace mmdm {
 namespace gui {
 
 enum class WindowOpKind {
-    Trigger, OpenModel, OpenMotion, OpenProject, SaveProject, SetFrame, Undo, Redo, SelectBone,
-    Pick, OutlineRow, Pose, KeyPose, Mouse,
-    Assemble, ViewportLedger, Play,
+    Trigger,
+    OpenModel,
+    OpenMotion,
+    OpenProject,
+    SaveProject,
+    SetFrame,
+    Undo,
+    Redo,
+    SelectBone,
+    Pick,
+    OutlineRow,
+    Pose,
+    KeyPose,
+    Mouse,
+    Assemble,
+    ViewportLedger,
+    Play,
     ExportBakedVmd,
     DumpBones,
     CloseWindow,
     Console,
-    Orbit, Pan, Zoom, AlignCamera, PixelOf, ViewMouse,
+    Orbit,
+    Pan,
+    Zoom,
+    AlignCamera,
+    PixelOf,
+    ViewMouse,
     Display
 };
 
@@ -43,7 +62,7 @@ struct WindowOp {
     ViewNavigationEvent view_mouse;
 };
 
-bool parse_window_op(const std::string& text, WindowOp* op, std::string* error);
+bool parse_window_op(const std::string &text, WindowOp *op, std::string *error);
 std::string window_op_grammar();
 
 }

@@ -18,10 +18,10 @@ struct AppendSourcePose {
     bool parent_is_ik_link = false;
 };
 
-bool eats_append(const DeformSkeleton& skeleton, std::size_t bone);
+bool eats_append(const DeformSkeleton &skeleton, std::size_t bone);
 
-Vec3 append_translate_from(const AppendSourcePose& parent, const BoneAppend& append);
+Vec3 append_translate_from(const AppendSourcePose &parent, const BoneAppend &append);
 
-Quat append_rotate_from(const AppendSourcePose& parent, const BoneAppend& append);
+Quat append_rotate_from(const AppendSourcePose &parent, const BoneAppend &append);
 
 }

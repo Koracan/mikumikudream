@@ -96,22 +96,23 @@ struct VmdFile {
     std::vector<VmdIkKey> ik_keys;
 };
 
-bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std::string* err = nullptr,
-                     std::vector<std::string>* warnings = nullptr);
+bool write_vmd_bytes(const VmdFile &motion, std::vector<std::uint8_t> &out, std::string *err = nullptr,
+                     std::vector<std::string> *warnings = nullptr);
 
-bool write_vmd(const std::string& path, const VmdFile& motion, std::string* err = nullptr,
-               std::vector<std::string>* warnings = nullptr);
+bool write_vmd(const std::string &path, const VmdFile &motion, std::string *err = nullptr,
+               std::vector<std::string> *warnings = nullptr);
 
-std::string vmd_bone_name_bytes(const std::string& utf8_name);
+std::string vmd_bone_name_bytes(const std::string &utf8_name);
 
-std::vector<std::uint8_t> canonical_fixed_text_field(const std::string& utf8, std::size_t limit, std::size_t field_size);
+std::vector<std::uint8_t> canonical_fixed_text_field(const std::string &utf8, std::size_t limit,
+                                                     std::size_t field_size);
 
 std::array<std::uint8_t, kVmdBoneInterpolationSize> canonical_bone_interpolation_block(const VmdBezier curve[4]);
 
-bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, std::string* err = nullptr,
-                     std::vector<std::string>* warnings = nullptr);
-bool read_vmd_file(const std::string& path, VmdFile& out, std::string* err = nullptr,
-                   std::vector<std::string>* warnings = nullptr);
+bool parse_vmd_bytes(const std::uint8_t *data, std::size_t size, VmdFile &out, std::string *err = nullptr,
+                     std::vector<std::string> *warnings = nullptr);
+bool read_vmd_file(const std::string &path, VmdFile &out, std::string *err = nullptr,
+                   std::vector<std::string> *warnings = nullptr);
 
 }
 }

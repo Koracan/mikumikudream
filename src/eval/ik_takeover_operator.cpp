@@ -20,7 +20,7 @@
 namespace mmdm {
 namespace {
 
-OperatorResult fail(const std::string& message) {
+OperatorResult fail(const std::string &message) {
     OperatorResult result;
     result.ok = false;
     const std::string line = log_line(LogLevel::Fail, message);
@@ -29,14 +29,14 @@ OperatorResult fail(const std::string& message) {
     return result;
 }
 
-OperatorResult fail_quiet(const std::string& message) {
+OperatorResult fail_quiet(const std::string &message) {
     OperatorResult result;
     result.ok = false;
     result.log.push_back(log_line(LogLevel::Fail, message));
     return result;
 }
 
-bool read_text_file(const std::string& path, std::string& text, std::string& error) {
+bool read_text_file(const std::string &path, std::string &text, std::string &error) {
     std::ifstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary);
     if (!file) {
         error = "cannot open for reading: " + path;
@@ -48,13 +48,14 @@ bool read_text_file(const std::string& path, std::string& text, std::string& err
     return true;
 }
 
-bool write_text_file(const std::string& path, const std::string& text, std::string& error) {
+bool write_text_file(const std::string &path, const std::string &text, std::string &error) {
     std::ofstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
     if (!file) {
         error = "cannot open for writing: " + path;
         return false;
     }
-    if (!text.empty()) file.write(text.data(), static_cast<std::streamsize>(text.size()));
+    if (!text.empty())
+        file.write(text.data(), static_cast<std::streamsize>(text.size()));
     file.close();
     if (!file) {
         error = "write failed: " + path;
@@ -63,94 +64,102 @@ bool write_text_file(const std::string& path, const std::string& text, std::stri
     return true;
 }
 
-const std::string* present(const Params& params, const char* key) {
+const std::string *present(const Params &params, const char *key) {
     const auto it = params.find(key);
-    if (it == params.end() || it->second.empty()) return nullptr;
+    if (it == params.end() || it->second.empty())
+        return nullptr;
     return &it->second;
 }
 
-std::string ik_takeover_flag_scope_error(const Params& params, const Way way) {
+std::string ik_takeover_flag_scope_error(const Params &params, const Way way) {
     if (way == Way::Invoke) {
-        for (const char* key : {"model", "motion", "bindings"}) {
+        for (const char *key : {"model", "motion", "bindings"}) {
             if (present(params, key) != nullptr) {
-                return std::string("ik_takeover: --") + key + " is not accepted by the interactive entry: the model, "
-                            "the motion and the constraint graph come from the SESSION (the graph is the session's own "
-                            "object -- ADR-0011's addendum says the session holds it, not the Scene and not the seam), "
-                            "and the product is the host's to save. The file you named would be silently ignored, so this "
-                            "refuses instead";
+                return std::string("ik_takeover: --") + key +
+                       " is not accepted by the interactive entry: the model, "
+                       "the motion and the constraint graph come from the SESSION (the graph is the session's own "
+                       "object -- ADR-0011's addendum says the session holds it, not the Scene and not the seam), "
+                       "and the product is the host's to save. The file you named would be silently ignored, so this "
+                       "refuses instead";
             }
         }
         if (present(params, "goal") != nullptr) {
             return "ik_takeover: --goal is not accepted by the interactive entry, and that is the point of the "
-                        "channel: the goal point already lives in the IK bone's OWN key (MMD's own semantics: the target "
-                        "IS the world position of that bone), so a second copy in the request would be a second source of "
-                        "truth. Key the IK bone (motion_set_key on it) and take the frame over here; the mark this entry "
-                        "writes is the snapshot semantics (collapse takes the goal from that frame's own pose)";
+                   "channel: the goal point already lives in the IK bone's OWN key (MMD's own semantics: the target "
+                   "IS the world position of that bone), so a second copy in the request would be a second source of "
+                   "truth. Key the IK bone (motion_set_key on it) and take the frame over here; the mark this entry "
+                   "writes is the snapshot semantics (collapse takes the goal from that frame's own pose)";
         }
         if (present(params, "frames") != nullptr) {
             return "ik_takeover: --frames is not accepted by the interactive entry: one grab is ONE frame (the "
-                        "gesture's granularity is the frame the user is on). Range/whole-motion takeovers go through the "
-                        "headless entry, which owns the file";
+                   "gesture's granularity is the frame the user is on). Range/whole-motion takeovers go through the "
+                   "headless entry, which owns the file";
         }
         return {};
     }
     if (present(params, "chain") != nullptr) {
         return "ik_takeover: --chain belongs to the INTERACTIVE entry (one grabbed IK bone on one frame). The "
-                    "headless entry takes frames over for the WHOLE graph (which is what makes 'carry every "
-                    "intersecting constraint' a construction property); naming one chain here would be silently "
-                    "ignored, so this refuses instead";
+               "headless entry takes frames over for the WHOLE graph (which is what makes 'carry every "
+               "intersecting constraint' a construction property); naming one chain here would be silently "
+               "ignored, so this refuses instead";
     }
     return {};
 }
 
-OperatorResult run_ik_takeover_restore_invoke(const Params& params, InteractionContext& ctx) {
+OperatorResult run_ik_takeover_restore_invoke(const Params &params, InteractionContext &ctx) {
     OperatorResult result;
-    const auto info = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Info, text)); };
+    const auto info = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Info, text)); };
 
-        // 恢复入口不吃 --chain/--frame（要什么全在记录里）：静默忽略是禁止的，点名拒绝。
+    // 恢复入口不吃 --chain/--frame（要什么全在记录里）：静默忽略是禁止的，点名拒绝。
 
-    for (const char* key : {"chain", "frame"}) {
+    for (const char *key : {"chain", "frame"}) {
         if (present(params, key) != nullptr) {
-            return fail_quiet(std::string("ik_takeover: --") + key + " is not accepted by the RESTORE call: the state "
-                        "to restore comes from the RECORD (InteractionContext::takeover_restore), so this flag would "
-                        "be silently ignored -- refusing instead (the restore is not 'mark this frame again')");
+            return fail_quiet(
+                std::string("ik_takeover: --") + key +
+                " is not accepted by the RESTORE call: the state "
+                "to restore comes from the RECORD (InteractionContext::takeover_restore), so this flag would "
+                "be silently ignored -- refusing instead (the restore is not 'mark this frame again')");
         }
     }
     if (ctx.ik_graph == nullptr) {
-        return fail_quiet("ik_takeover: this session carries NO constraint graph (InteractionContext::ik_graph == "
-                    "nullptr), so there is no graph to restore: the graph is the SESSION's object (ADR-0011's "
-                    "addendum: held next to the Scene, persisted as the existing .ikgraph text). Refusing instead of "
-                    "reporting a restore that never happened");
+        return fail_quiet(
+            "ik_takeover: this session carries NO constraint graph (InteractionContext::ik_graph == "
+            "nullptr), so there is no graph to restore: the graph is the SESSION's object (ADR-0011's "
+            "addendum: held next to the Scene, persisted as the existing .ikgraph text). Refusing instead of "
+            "reporting a restore that never happened");
     }
     if (ctx.takeover_restore == nullptr) {
-        return fail_quiet("ik_takeover: the restore call carries NO record (InteractionContext::takeover_restore == "
-                    "nullptr): this entry restores the graph from the RECORDED BYTES (ADR-0012's shape: restore = "
-                    "write the recorded bytes back, not an inverse transform), never from a frame list");
+        return fail_quiet(
+            "ik_takeover: the restore call carries NO record (InteractionContext::takeover_restore == "
+            "nullptr): this entry restores the graph from the RECORDED BYTES (ADR-0012's shape: restore = "
+            "write the recorded bytes back, not an inverse transform), never from a frame list");
     }
-    const IkTakeoverRestore& restore = *ctx.takeover_restore;
+    const IkTakeoverRestore &restore = *ctx.takeover_restore;
 
     IkConstraintGraph recorded;
     std::string error;
     if (!ik_constraint_graph_from_text(restore.graph_text, recorded, error)) {
-        return fail_quiet("ik_takeover: the recorded graph image cannot be parsed (" + error +
-                    "): refusing to restore anything from a record this build cannot read -- NOTHING was written");
+        return fail_quiet(
+            "ik_takeover: the recorded graph image cannot be parsed (" + error +
+            "): refusing to restore anything from a record this build cannot read -- NOTHING was written");
     }
     if (recorded.model_name != ctx.ik_graph->model_name ||
         recorded.model_bone_count != ctx.ik_graph->model_bone_count ||
         recorded.constraints.size() != ctx.ik_graph->constraints.size()) {
-        return fail_quiet("ik_takeover: the recorded graph image does not describe THIS session's graph (record: '" +
-                    recorded.model_name + "' with " + std::to_string(recorded.model_bone_count) + " bones and " +
-                    std::to_string(recorded.constraints.size()) + " constraint(s); session: '" +
-                    ctx.ik_graph->model_name + "' with " + std::to_string(ctx.ik_graph->model_bone_count) +
-                    " bones and " + std::to_string(ctx.ik_graph->constraints.size()) +
-                    " constraint(s)): a restore only moves the takeover marks, so the constraints must be the same "
-                    "-- NOTHING was written");
+        return fail_quiet(
+            "ik_takeover: the recorded graph image does not describe THIS session's graph (record: '" +
+            recorded.model_name + "' with " + std::to_string(recorded.model_bone_count) + " bones and " +
+            std::to_string(recorded.constraints.size()) + " constraint(s); session: '" + ctx.ik_graph->model_name +
+            "' with " + std::to_string(ctx.ik_graph->model_bone_count) + " bones and " +
+            std::to_string(ctx.ik_graph->constraints.size()) +
+            " constraint(s)): a restore only moves the takeover marks, so the constraints must be the same "
+            "-- NOTHING was written");
     }
 
     const std::string before = ik_constraint_graph_to_text(*ctx.ik_graph);
     IkConstraintGraph restored = *ctx.ik_graph;
     restored.takeover.clear();
-    for (const IkTakeoverFrame& entry : recorded.takeover) {
+    for (const IkTakeoverFrame &entry : recorded.takeover) {
         ik_takeover_mark_frames(restored, std::vector<FrameIndex>{entry.frame}, entry.has_goal, entry.goal);
     }
     const std::string after = ik_constraint_graph_to_text(restored);
@@ -158,7 +167,8 @@ OperatorResult run_ik_takeover_restore_invoke(const Params& params, InteractionC
     if (after != restore.graph_text) {
         std::size_t first = 0;
         const std::size_t common = std::min(after.size(), restore.graph_text.size());
-        while (first < common && after[first] == restore.graph_text[first]) first++;
+        while (first < common && after[first] == restore.graph_text[first])
+            first++;
         char buffer[512];
         std::snprintf(buffer, sizeof(buffer),
                       "ik_takeover: restoring the recorded graph image did NOT reproduce it byte for byte (record "
@@ -182,19 +192,21 @@ OperatorResult run_ik_takeover_restore_invoke(const Params& params, InteractionC
     result.log.push_back(log_line(LogLevel::Ok, buffer));
     return result;
 }
-OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& ctx) {
+OperatorResult run_ik_takeover_invoke(const Params &params, InteractionContext &ctx) {
     OperatorResult result;
-    const auto info = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Info, text)); };
+    const auto info = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Info, text)); };
 
-    if (ctx.takeover_restore != nullptr) return run_ik_takeover_restore_invoke(params, ctx);
+    if (ctx.takeover_restore != nullptr)
+        return run_ik_takeover_restore_invoke(params, ctx);
 
-    const std::string* chain = present(params, "chain");
+    const std::string *chain = present(params, "chain");
     if (chain == nullptr) {
-        return fail_quiet("ik_takeover: the interactive entry needs --chain <the IK bone you grabbed>: name the IK bone "
-                    "itself (or the constraint's name / index). Without it there is no way to tell which chain this "
-                    "gesture is about");
+        return fail_quiet(
+            "ik_takeover: the interactive entry needs --chain <the IK bone you grabbed>: name the IK bone "
+            "itself (or the constraint's name / index). Without it there is no way to tell which chain this "
+            "gesture is about");
     }
-    const std::string* frame_text = present(params, "frame");
+    const std::string *frame_text = present(params, "frame");
     if (frame_text == nullptr) {
         return fail_quiet("ik_takeover: the interactive entry needs --frame <N> (the frame the user is on)");
     }
@@ -205,25 +217,29 @@ OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& 
     const FrameIndex frame = static_cast<FrameIndex>(frame_value);
 
     if (ctx.scene == nullptr) {
-        return fail_quiet("ik_takeover: the interactive context carries no scene (ctx.scene == nullptr), so there is nothing "
-                    "to take over -- refusing instead of exiting 0 on a takeover that never happened");
+        return fail_quiet(
+            "ik_takeover: the interactive context carries no scene (ctx.scene == nullptr), so there is nothing "
+            "to take over -- refusing instead of exiting 0 on a takeover that never happened");
     }
     if (ctx.active_model >= ctx.scene->models.size()) {
-        return fail_quiet("ik_takeover: model index " + std::to_string(ctx.active_model) + " is out of range: the scene has " +
-                    std::to_string(ctx.scene->models.size()) + " model instance(s)");
+        return fail_quiet("ik_takeover: model index " + std::to_string(ctx.active_model) +
+                          " is out of range: the scene has " + std::to_string(ctx.scene->models.size()) +
+                          " model instance(s)");
     }
     if (ctx.ik_graph == nullptr) {
-        return fail_quiet("ik_takeover: this session carries NO constraint graph (InteractionContext::ik_graph == nullptr): "
-                    "the graph is the SESSION's object (ADR-0011's addendum: held next to the Scene, persisted as the "
-                    "existing .ikgraph text, never inside the Scene and never inside the edit request). Derive one "
-                    "with ik_graph_from_model / fk_to_ik and hand it to the session; refusing instead of pretending "
-                    "the frame was taken over");
+        return fail_quiet(
+            "ik_takeover: this session carries NO constraint graph (InteractionContext::ik_graph == nullptr): "
+            "the graph is the SESSION's object (ADR-0011's addendum: held next to the Scene, persisted as the "
+            "existing .ikgraph text, never inside the Scene and never inside the edit request). Derive one "
+            "with ik_graph_from_model / fk_to_ik and hand it to the session; refusing instead of pretending "
+            "the frame was taken over");
     }
-    ModelInstance& model = ctx.scene->models[ctx.active_model];
+    ModelInstance &model = ctx.scene->models[ctx.active_model];
     if (frame > model.motion.max_frame) {
         return fail_quiet("ik_takeover: frame " + std::to_string(frame) + " is outside [0, " +
-                    std::to_string(model.motion.max_frame) + "] (the session motion's max frame): extending a motion's "
-                    "span is a separate operation -- nothing was written");
+                          std::to_string(model.motion.max_frame) +
+                          "] (the session motion's max frame): extending a motion's "
+                          "span is a separate operation -- nothing was written");
     }
 
     std::size_t constraint = 0;
@@ -243,7 +259,8 @@ OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& 
 
     const std::size_t before = ctx.ik_graph->takeover.size();
     const std::string text_before = ik_constraint_graph_to_text(*ctx.ik_graph);
-    const IkTakeoverOutcome outcome = ik_takeover_mark_frames(*ctx.ik_graph, std::vector<FrameIndex>{frame}, false, Vec3{});
+    const IkTakeoverOutcome outcome =
+        ik_takeover_mark_frames(*ctx.ik_graph, std::vector<FrameIndex>{frame}, false, Vec3{});
     const std::string text_after = ik_constraint_graph_to_text(*ctx.ik_graph);
 
     result.changed_edit_data = (text_after != text_before);
@@ -286,20 +303,22 @@ OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& 
     return result;
 }
 
-OperatorResult run_ik_takeover_execute(const Params& params) {
+OperatorResult run_ik_takeover_execute(const Params &params) {
     OperatorResult result;
-    const auto param = [&params](const char* name) -> std::string {
+    const auto param = [&params](const char *name) -> std::string {
         const auto it = params.find(name);
         return it == params.end() ? std::string() : it->second;
     };
-    const auto info = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Info, text)); };
+    const auto info = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Info, text)); };
 
     const std::string model_path = param("model");
     const std::string bindings_path = param("bindings");
     if (model_path.empty() || bindings_path.empty()) {
         std::string missing;
-        if (model_path.empty()) missing += " --model <pmx>";
-        if (bindings_path.empty()) missing += " --bindings <path> (written by fk_to_ik / ik_graph_from_model)";
+        if (model_path.empty())
+            missing += " --model <pmx>";
+        if (bindings_path.empty())
+            missing += " --bindings <path> (written by fk_to_ik / ik_graph_from_model)";
         return fail("ik_takeover: the headless entry needs" + missing +
                     ". (They are optional in the shared parameter table because the INTERACTIVE entry takes the "
                     "model and the constraint graph from the session and refuses these flags; nothing was written.)");
@@ -315,7 +334,8 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
     std::vector<FrameIndex> frames;
     std::string parse_error;
     if (!frame_text.empty()) {
-        if (!ik_parse_frame_spec(frame_text, frames, parse_error)) return fail("--frame: " + parse_error);
+        if (!ik_parse_frame_spec(frame_text, frames, parse_error))
+            return fail("--frame: " + parse_error);
         if (frames.size() != 1) {
             return fail("--frame expects exactly one frame number, got '" + frame_text + "'");
         }
@@ -328,14 +348,17 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
     } else if (!ik_parse_frame_spec(frames_text, frames, parse_error)) {
         return fail("--frames: " + parse_error);
     }
-    if (frames.empty() && frames_text != "all") return fail("--frames: no frame was given");
+    if (frames.empty() && frames_text != "all")
+        return fail("--frames: no frame was given");
     const bool have_goal = !ik_trim(param("goal")).empty();
     Vec3 goal;
     if (have_goal) {
-        if (!ik_parse_triple(param("goal"), goal, parse_error)) return fail("--goal: " + parse_error);
+        if (!ik_parse_triple(param("goal"), goal, parse_error))
+            return fail("--goal: " + parse_error);
         if (frames.size() != 1) {
             return fail("--goal can only be combined with a single frame: the goal point is a per frame quantity, "
-                        "and giving " + std::to_string(frames.size()) +
+                        "and giving " +
+                        std::to_string(frames.size()) +
                         " frames the same point is a different intent (take them over one at a time if that is "
                         "what you mean)");
         }
@@ -349,13 +372,15 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
     }
 
     std::string text;
-    if (!read_text_file(bindings_path, text, error)) return fail(error);
+    if (!read_text_file(bindings_path, text, error))
+        return fail(error);
     IkConstraintGraph graph;
     if (!ik_constraint_graph_from_text(text, graph, error)) {
         return fail("cannot read the constraint graph '" + bindings_path + "': " + error);
     }
     if (graph.constraints.empty()) {
-        return fail("the constraint graph '" + bindings_path + "' has no constraint at all: there is nothing to "
+        return fail("the constraint graph '" + bindings_path +
+                    "' has no constraint at all: there is nothing to "
                     "take a frame over on (run fk_to_ik / ik_graph_from_model first)");
     }
     if (!ik_constraint_graph_matches_model(graph, model, error)) {
@@ -369,15 +394,17 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
         if (!load_motion_file(motion_path, model, camera_motion, error, &motion_stats)) {
             return fail("cannot read the motion '" + motion_path + "': " + error);
         }
-        for (const SceneWarning& warning : model.warnings) {
+        for (const SceneWarning &warning : model.warnings) {
             result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
         }
         const FrameIndex last_frame = model.motion.max_frame;
         if (last_frame < 0) {
-            return fail("--frames all: the motion '" + motion_path + "' carries no keyframe at all, so there is "
+            return fail("--frames all: the motion '" + motion_path +
+                        "' carries no keyframe at all, so there is "
                         "no frame to take over");
         }
-        for (FrameIndex frame = 0; frame <= last_frame; frame++) frames.push_back(frame);
+        for (FrameIndex frame = 0; frame <= last_frame; frame++)
+            frames.push_back(frame);
         char buffer[1024];
         std::snprintf(buffer, sizeof(buffer),
                       "ik_takeover.all: motion='%s' max_frame=%d -> frames=[0..%d] (%zu frame(s), every one of "
@@ -387,7 +414,7 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
     }
 
     const IkTakeoverOutcome outcome = ik_takeover_mark_frames(graph, frames, have_goal, goal);
-    for (const IkTakeoverFrameState& state : outcome.frames) {
+    for (const IkTakeoverFrameState &state : outcome.frames) {
         char buffer[512];
         std::snprintf(buffer, sizeof(buffer), "ik_takeover.frame: frame=%d goal=%s already_taken_over=%s", state.frame,
                       have_goal ? ("explicit(" + ik_text_vec(goal) + ")").c_str() : "snapshot(end_effector)",
@@ -395,10 +422,11 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
         info(buffer);
     }
     const std::string updated = ik_constraint_graph_to_text(graph);
-    if (!write_text_file(bindings_path, updated, error)) return fail(error);
+    if (!write_text_file(bindings_path, updated, error))
+        return fail(error);
 
     std::string list;
-    for (const IkTakeoverFrame& entry : graph.takeover) {
+    for (const IkTakeoverFrame &entry : graph.takeover) {
         list += (list.empty() ? "" : ",") + std::to_string(entry.frame);
     }
     char buffer[1024];
@@ -418,27 +446,35 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
 }
 
 Operator make_ik_takeover_operator() {
-    Operator op{"ik_takeover", {kWayExecute | kWayInvoke, true,
-                                false, OperatorVisibility::Visible}};
+    Operator op{"ik_takeover", {kWayExecute | kWayInvoke, true, false, OperatorVisibility::Visible}};
     op.summary =
         "mark frames of a constraint graph as taken over (optionally moving that frame's IK goal) without touching the motion";
     op.params = {
-        {"model", false, "PMX/PMD file to read: the graph is checked against this model before any frame is marked, so a graph built for another model is refused. Needed on the command line; the window takes the model from the session", "", ParamType::Text, kWayExecute},
-        {"bindings", false, "the constraint graph to update (written by fk_to_ik or ik_graph_from_model). Needed on the command line; the window takes the graph from the session", "", ParamType::Text, kWayExecute},
+        {"model", false,
+         "PMX/PMD file to read: the graph is checked against this model before any frame is marked, so a graph built for another model is refused. Needed on the command line; the window takes the model from the session",
+         "", ParamType::Text, kWayExecute},
+        {"bindings", false,
+         "the constraint graph to update (written by fk_to_ik or ik_graph_from_model). Needed on the command line; the window takes the graph from the session",
+         "", ParamType::Text, kWayExecute},
         {"motion", false,
-         "the source VMD motion; only needed with --frames all, to learn how long the motion is. It is never written", "", ParamType::Text, kWayExecute},
-        {"frame", false, "one frame to take over, e.g. 12; give exactly one of --frame and --frames", "", ParamType::Integer, kWayExecute | kWayInvoke},
+         "the source VMD motion; only needed with --frames all, to learn how long the motion is. It is never written",
+         "", ParamType::Text, kWayExecute},
+        {"frame", false, "one frame to take over, e.g. 12; give exactly one of --frame and --frames", "",
+         ParamType::Integer, kWayExecute | kWayInvoke},
         {"frames", false,
-         "a frame list or range: 0-30, 3,5,7-9 (sorted and deduplicated), or all for every frame of the motion given to --motion. Give exactly one of --frame and --frames, and --goal cannot be combined with a multi-frame list", "", ParamType::Text, kWayExecute},
+         "a frame list or range: 0-30, 3,5,7-9 (sorted and deduplicated), or all for every frame of the motion given to --motion. Give exactly one of --frame and --frames, and --goal cannot be combined with a multi-frame list",
+         "", ParamType::Text, kWayExecute},
         {"goal", false,
-         "the goal point for that one frame, x,y,z in world coordinates (MMD units). Without it the goal is that frame's own end bone position", "", ParamType::Numbers, kWayExecute},
+         "the goal point for that one frame, x,y,z in world coordinates (MMD units). Without it the goal is that frame's own end bone position",
+         "", ParamType::Numbers, kWayExecute},
         {"chain", false,
-         "which chain this takeover is about (the window's grab-the-IK-bone-handle gesture): the IK bone's own name, a constraint name, or a constraint index. Only that gesture uses it", "", ParamType::Text, kWayInvoke},
+         "which chain this takeover is about (the window's grab-the-IK-bone-handle gesture): the IK bone's own name, a constraint name, or a constraint index. Only that gesture uses it",
+         "", ParamType::Text, kWayInvoke},
     };
     op.rules_of_the_way = ik_takeover_flag_scope_error;
     op.context_requirements = kNeedsWindow | kNeedsSession | kNeedsIkConstraintGraph;
-    op.execute = [](const Params& params) { return run_ik_takeover_execute(params); };
-    op.invoke = [](const Params& params, InteractionContext& ctx) { return run_ik_takeover_invoke(params, ctx); };
+    op.execute = [](const Params &params) { return run_ik_takeover_execute(params); };
+    op.invoke = [](const Params &params, InteractionContext &ctx) { return run_ik_takeover_invoke(params, ctx); };
     return op;
 }
 

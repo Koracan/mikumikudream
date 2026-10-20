@@ -29,45 +29,50 @@ using gui::run_gizmo_session;
 using gui::WorldStartPoint;
 using gui::world_start_point_for;
 
-bool parse_int(const std::string& text, long long& out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_int(const std::string &text, long long &out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     out = value;
     return true;
 }
 
-bool parse_float(const std::string& text, float& out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_float(const std::string &text, float &out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const float value = std::strtof(text.c_str(), &end);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     out = value;
     return true;
 }
 
-std::string value_of(const Params& params, const char* name) {
+std::string value_of(const Params &params, const char *name) {
     const auto it = params.find(name);
     return it == params.end() ? std::string() : it->second;
 }
 
-bool names(const Params& params, const char* name) { return params.find(name) != params.end(); }
+bool names(const Params &params, const char *name) { return params.find(name) != params.end(); }
 
-std::vector<std::string> split_lines(const std::string& text) {
+std::vector<std::string> split_lines(const std::string &text) {
     std::vector<std::string> out;
     std::size_t begin = 0;
     while (begin <= text.size()) {
         const std::size_t newline = text.find('\n', begin);
         out.push_back(text.substr(begin, newline == std::string::npos ? std::string::npos : newline - begin));
-        if (newline == std::string::npos) break;
+        if (newline == std::string::npos)
+            break;
         begin = newline + 1;
     }
     return out;
 }
 
-bool parse_viewport_size(const std::string& text, int* width, int* height, std::string* why) {
-    const auto refuse = [&](const std::string& detail) {
+bool parse_viewport_size(const std::string &text, int *width, int *height, std::string *why) {
+    const auto refuse = [&](const std::string &detail) {
         *why = "gizmo_dump --viewport-size " + text + ": " + detail;
         return false;
     };
@@ -75,7 +80,8 @@ bool parse_viewport_size(const std::string& text, int* width, int* height, std::
     std::size_t separator = std::string::npos;
     int separators = 0;
     for (std::size_t i = 0; i < text.size(); i++) {
-        if (text[i] != 'x' && text[i] != 'X') continue;
+        if (text[i] != 'x' && text[i] != 'X')
+            continue;
         separator = i;
         separators++;
     }
@@ -84,8 +90,7 @@ bool parse_viewport_size(const std::string& text, int* width, int* height, std::
     }
     long long parsed_width = 0;
     long long parsed_height = 0;
-    if (!parse_int(text.substr(0, separator), parsed_width) ||
-        !parse_int(text.substr(separator + 1), parsed_height)) {
+    if (!parse_int(text.substr(0, separator), parsed_width) || !parse_int(text.substr(separator + 1), parsed_height)) {
         return refuse(shape);
     }
     if (parsed_width <= 0 || parsed_height <= 0) {
@@ -100,9 +105,9 @@ bool parse_viewport_size(const std::string& text, int* width, int* height, std::
     return true;
 }
 
-std::string request_from_params(const Params& params, GizmoSessionRequest& request) {
+std::string request_from_params(const Params &params, GizmoSessionRequest &request) {
     if (names(params, "op")) {
-        for (const std::string& text : split_lines(value_of(params, "op"))) {
+        for (const std::string &text : split_lines(value_of(params, "op"))) {
             GizmoOp op;
             std::string why;
             if (!parse_gizmo_op(text, &op, &why)) {
@@ -127,23 +132,32 @@ std::string request_from_params(const Params& params, GizmoSessionRequest& reque
         }
         request.preview = text;
     }
-    if (names(params, "model")) request.model_path = value_of(params, "model");
-    if (names(params, "motion")) request.motion_path = value_of(params, "motion");
-    if (names(params, "profile")) request.profile = value_of(params, "profile");
-    if (names(params, "ik-graph")) request.ik_graph_path = value_of(params, "ik-graph");
+    if (names(params, "model"))
+        request.model_path = value_of(params, "model");
+    if (names(params, "motion"))
+        request.motion_path = value_of(params, "motion");
+    if (names(params, "profile"))
+        request.profile = value_of(params, "profile");
+    if (names(params, "ik-graph"))
+        request.ik_graph_path = value_of(params, "ik-graph");
     if (names(params, "start") || names(params, "end") || names(params, "frame") || names(params, "substeps")) {
-        for (const char* const name : {"start", "end", "frame", "substeps"}) {
-            if (!names(params, name)) continue;
+        for (const char *const name : {"start", "end", "frame", "substeps"}) {
+            if (!names(params, name))
+                continue;
             const std::string text = value_of(params, name);
             long long number = 0;
             if (!parse_int(text, number)) {
                 return "gizmo_dump needs a decimal integer after --" + std::string(name) + ", got '" + text +
                        "'; nothing was done";
             }
-            if (std::string(name) == "start") request.start_frame = static_cast<int>(number);
-            if (std::string(name) == "end") request.end_frame = static_cast<int>(number);
-            if (std::string(name) == "frame") request.frame = static_cast<int>(number);
-            if (std::string(name) == "substeps") request.substeps = static_cast<int>(number);
+            if (std::string(name) == "start")
+                request.start_frame = static_cast<int>(number);
+            if (std::string(name) == "end")
+                request.end_frame = static_cast<int>(number);
+            if (std::string(name) == "frame")
+                request.frame = static_cast<int>(number);
+            if (std::string(name) == "substeps")
+                request.substeps = static_cast<int>(number);
         }
     }
     if (names(params, "viewport-size")) {
@@ -152,7 +166,8 @@ std::string request_from_params(const Params& params, GizmoSessionRequest& reque
             return why + "; nothing was done";
         }
     }
-    if (!names(params, "frame")) request.frame = request.start_frame;
+    if (!names(params, "frame"))
+        request.frame = request.start_frame;
     if (request.start_frame < 0) {
         return "gizmo_dump does not take a negative --start (frames are whole frames), got " +
                std::to_string(request.start_frame) + "; nothing was done";
@@ -160,7 +175,7 @@ std::string request_from_params(const Params& params, GizmoSessionRequest& reque
     return {};
 }
 
-bool write_product(const std::string& path, const std::string& text, const char* what, std::string* problem) {
+bool write_product(const std::string &path, const std::string &text, const char *what, std::string *problem) {
     std::string error;
     if (!gui::timeline_detail::write_binary_file(path, text.data(), text.size(), &error)) {
         *problem = std::string("gizmo_dump: ") + error;
@@ -169,18 +184,19 @@ bool write_product(const std::string& path, const std::string& text, const char*
     std::error_code fs_error;
     const auto on_disk = std::filesystem::file_size(std::filesystem::u8path(path), fs_error);
     if (fs_error || on_disk != text.size()) {
-        *problem = std::string("gizmo_dump wrote '") + path + "' but the " + what + " on disk is " +
-                   (fs_error ? std::string("unreadable (" + fs_error.message() + ")")
-                             : std::to_string(on_disk) + " bytes") +
-                   " while the report it wrote is " + std::to_string(text.size()) + " bytes";
+        *problem =
+            std::string("gizmo_dump wrote '") + path + "' but the " + what + " on disk is " +
+            (fs_error ? std::string("unreadable (" + fs_error.message() + ")") : std::to_string(on_disk) + " bytes") +
+            " while the report it wrote is " + std::to_string(text.size()) + " bytes";
         return false;
     }
     return true;
 }
 
-void push_lines(const std::string& text, std::vector<std::string>& out) {
-    for (const std::string& line : split_lines(text)) {
-        if (!line.empty()) out.push_back(line);
+void push_lines(const std::string &text, std::vector<std::string> &out) {
+    for (const std::string &line : split_lines(text)) {
+        if (!line.empty())
+            out.push_back(line);
     }
 }
 
@@ -191,7 +207,8 @@ std::string radius_help() {
 std::string preview_help() {
     return std::string("which preview this session is in: '") + kPreviewExport +
            "' runs the world continuously from the start frame to the frame asked for (bit-for-bit reproducible;"
-           " what delivery and criteria read), '" + kPreviewRealTime +
+           " what delivery and criteria read), '" +
+           kPreviewRealTime +
            "' continues from the state it has and no scrub resets it, backwards included (the one you look at)."
            " Not given: the export preview (this run opens its own session: there is no host's live cell to read)";
 }
@@ -209,8 +226,7 @@ std::string viewport_size_help() {
 }
 
 Operator make_gizmo_dump_operator() {
-    Operator op{"gizmo_dump", {kWayExecute, false, false,
-                               OperatorVisibility::Internal}};
+    Operator op{"gizmo_dump", {kWayExecute, false, false, OperatorVisibility::Internal}};
     op.summary =
         "run a string of gizmo operators (pick / select / hit / drag / grab / scrub / keypose / setkey / delkey /"
         " undo / redo) over one session with no window and write every result as one JSON report: each operator's"
@@ -221,7 +237,8 @@ Operator make_gizmo_dump_operator() {
         {"output", true, "where the JSON report is written", "", ParamType::Text},
         {"ik-graph-out", false,
          "write this session's constraint graph here after the run (refused by name when the session holds no"
-         " graph)", "", ParamType::Text},
+         " graph)",
+         "", ParamType::Text},
         {"op", true,
          "one gizmo operator; give this parameter again for the next one and they run in the order written; " +
              gizmo_op_syntax_text(),
@@ -231,27 +248,26 @@ Operator make_gizmo_dump_operator() {
         {"preview", false, preview_help(), "", ParamType::Text},
         {"model", false,
          "the model (.pmx) the geometry comes from; the evaluator's own skinning produces every vertex, normal and"
-         " bone position this run reports", "", ParamType::Text},
-        {"motion", false,
-         "the motion (.vmd) to play; a camera track inside it is the session's camera source too", "",
+         " bone position this run reports",
+         "", ParamType::Text},
+        {"motion", false, "the motion (.vmd) to play; a camera track inside it is the session's camera source too", "",
          ParamType::Text},
         {"start", false,
          "the first frame of the range this run evaluates (default: the session request's own start frame)", "",
          ParamType::Integer},
-        {"profile", false,
-         "the physics profile by name or path, or none for pure FK/IK with no stepping at all", "",
+        {"profile", false, "the physics profile by name or path, or none for pure FK/IK with no stepping at all", "",
          ParamType::Text},
         {"substeps", false,
          "physics substeps per frame; not given means the profile's own default, and a profile of none steps"
-         " nothing at all", "", ParamType::Integer},
-        {"end", false, "the last frame of the range (default: the motion's last frame)", "",
-         ParamType::Integer},
+         " nothing at all",
+         "", ParamType::Integer},
+        {"end", false, "the last frame of the range (default: the motion's last frame)", "", ParamType::Integer},
         {"ik-graph", false,
          "the constraint graph (.ikgraph) this session holds; without it there is no IK grab takeover", "",
          ParamType::Text},
         {"viewport-size", false, viewport_size_help(), "", ParamType::Text},
     };
-    op.execute = [](const Params& params) -> OperatorResult {
+    op.execute = [](const Params &params) -> OperatorResult {
         OperatorResult result;
         const auto output = params.find("output");
         if (output == params.end() || output->second.empty()) {
@@ -304,14 +320,15 @@ Operator make_gizmo_dump_operator() {
             graph.bytes = static_cast<long long>(run.ik_graph_text.size());
             graph.sha256 = run.ik_graph_text_sha256;
             result.outputs.push_back(graph);
-            result.log.push_back(log_line(LogLevel::Info,
-                                          "gizmo dump: the constraint graph of the session (" +
-                                              std::to_string(run.ik_graph_text.size()) + " bytes, sha256=" +
-                                              run.ik_graph_text_sha256 + ") landed in '" + graph_out->second + "'"));
+            result.log.push_back(log_line(LogLevel::Info, "gizmo dump: the constraint graph of the session (" +
+                                                              std::to_string(run.ik_graph_text.size()) +
+                                                              " bytes, sha256=" + run.ik_graph_text_sha256 +
+                                                              ") landed in '" + graph_out->second + "'"));
         }
         if (!run.ok) {
             result.ok = false;
-            if (!run.error.empty()) result.log.push_back(log_line(LogLevel::Fail, run.error));
+            if (!run.error.empty())
+                result.log.push_back(log_line(LogLevel::Fail, run.error));
             return result;
         }
 
@@ -319,10 +336,10 @@ Operator make_gizmo_dump_operator() {
         std::snprintf(summary, sizeof(summary),
                       "gizmo dump: wrote '%s' (%lld bytes, sha256 %s) | model='%s' frame=%d/%d..%d viewport=%dx%d"
                       " ops=%d write_back_operator=%s preview=%s world_start=%s",
-                      output->second.c_str(), static_cast<long long>(json.size()),
-                      product.sha256.c_str(), run.model_name.c_str(), run.frame, run.start_frame, run.end_frame,
-                      run.width, run.height, static_cast<int>(run.results.size()), kEditOperatorName,
-                      run.preview.c_str(), run.world_start.c_str());
+                      output->second.c_str(), static_cast<long long>(json.size()), product.sha256.c_str(),
+                      run.model_name.c_str(), run.frame, run.start_frame, run.end_frame, run.width, run.height,
+                      static_cast<int>(run.results.size()), kEditOperatorName, run.preview.c_str(),
+                      run.world_start.c_str());
         result.log.push_back(log_line(LogLevel::Ok, summary));
         result.ok = true;
         return result;

@@ -21,7 +21,7 @@ namespace mmdm {
 namespace gui {
 
 class Viewport : public QRhiWidget {
-public:
+  public:
     explicit Viewport(QWidget *parent = nullptr);
     ~Viewport() override;
 
@@ -110,7 +110,7 @@ public:
 
     void deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pressed);
 
-protected:
+  protected:
     void initialize(QRhiCommandBuffer *cb) override;
     void render(QRhiCommandBuffer *cb) override;
     void releaseResources() override;
@@ -120,7 +120,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
 
-private:
+  private:
     void reset_resources();
     bool build_resources(QRhiCommandBuffer *cb, std::string *failure);
     RenderCoreFrame render_core_frame();
@@ -137,7 +137,7 @@ private:
     bool resources_dirty_ = true;
     bool beat_present_pending_ = false;
     std::vector<UploadRecord> uploads_;
-    RenderCore core_;   // 画法与这一批几何的 buffer 都在它手里，控件不持有第二份
+    RenderCore core_; // 画法与这一批几何的 buffer 都在它手里，控件不持有第二份
 
     GizmoSession *gizmo_ = nullptr;
     std::function<GizmoHandleGeometry()> handle_provider_;

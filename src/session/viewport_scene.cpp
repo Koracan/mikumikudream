@@ -20,19 +20,19 @@ namespace {
 constexpr const char *kCorruptEnv = "MMDM_VIEWPORT_CORRUPT_VERTEX";
 
 std::string jvec3(const Vec3 &value) {
-    return "[" + json::number(value.x) + "," + json::number(value.y) + "," + json::number(value.z) +
-           "]";
+    return "[" + json::number(value.x) + "," + json::number(value.y) + "," + json::number(value.z) + "]";
 }
 
 std::string jquat(const Vec4 &value) {
-    return "[" + json::number(value.x) + "," + json::number(value.y) + "," + json::number(value.z) +
-           "," + json::number(value.w) + "]";
+    return "[" + json::number(value.x) + "," + json::number(value.y) + "," + json::number(value.z) + "," +
+           json::number(value.w) + "]";
 }
 
 std::string jmatrix(const Mat4 &matrix) {
     std::string out = "[";
     for (int i = 0; i < 16; i++) {
-        if (i != 0) out += ",";
+        if (i != 0)
+            out += ",";
         out += json::number(matrix.m[i]);
     }
     out += "]";
@@ -63,34 +63,39 @@ struct CorruptSpec {
 };
 
 bool parse_size(const std::string &text, std::size_t *out) {
-    if (text.empty()) return false;
+    if (text.empty())
+        return false;
     char *end = nullptr;
     const unsigned long long value = std::strtoull(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     *out = static_cast<std::size_t>(value);
     return true;
 }
 
 bool parse_float(const std::string &text, float *out) {
-    if (text.empty()) return false;
+    if (text.empty())
+        return false;
     char *end = nullptr;
     const float value = std::strtof(text.c_str(), &end);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     *out = value;
     return true;
 }
 
 CorruptSpec parse_corrupt_vertex(const std::string &text) {
     CorruptSpec spec;
-    if (text.empty()) return spec;
+    if (text.empty())
+        return spec;
     spec.present = true;
     const std::string syntax = "syntax <instance>:<vertex>:<dx>,<dy>,<dz> (for example 0:17:100,0,0)";
     const std::size_t first = text.find(':');
     const std::size_t second = first == std::string::npos ? std::string::npos : text.find(':', first + 1);
     if (first == std::string::npos || second == std::string::npos) {
         spec.ok = false;
-        spec.error = std::string("[FAIL] viewport: $") + kCorruptEnv + "='" + text +
-                     "' does not contain two ':' - " + syntax;
+        spec.error =
+            std::string("[FAIL] viewport: $") + kCorruptEnv + "='" + text + "' does not contain two ':' - " + syntax;
         return spec;
     }
     const std::string head = text.substr(0, first);
@@ -121,8 +126,8 @@ CorruptSpec parse_corrupt_vertex(const std::string &text) {
     for (const float component : {spec.delta.x, spec.delta.y, spec.delta.z}) {
         if (!(component == component)) {
             spec.ok = false;
-            spec.error = std::string("[FAIL] viewport: $") + kCorruptEnv + "='" + text +
-                         "' has a NaN in the delta - " + syntax;
+            spec.error =
+                std::string("[FAIL] viewport: $") + kCorruptEnv + "='" + text + "' has a NaN in the delta - " + syntax;
             return spec;
         }
     }
@@ -159,16 +164,16 @@ VertexColours material_colours(const ModelInstance &instance, std::size_t vertex
     for (std::size_t m = 0; m < instance.materials.size() && at < instance.indices.size(); m++) {
         const Material &material = instance.materials[m];
         const std::size_t declared = static_cast<std::size_t>(material.vertex_index_count);
-        const std::size_t end = at + (declared < instance.indices.size() - at ? declared
-                                                                             : instance.indices.size() - at);
+        const std::size_t end =
+            at + (declared < instance.indices.size() - at ? declared : instance.indices.size() - at);
         const int slot = static_cast<int>(m);
         for (; at < end; at++) {
             const std::size_t vertex = instance.indices[at];
-            if (vertex >= vertex_count) continue;
+            if (vertex >= vertex_count)
+                continue;
             if (owner[vertex] < 0) {
                 owner[vertex] = slot;
-                out.values[vertex] =
-                    Vec3{material.diffuse.x, material.diffuse.y, material.diffuse.z};
+                out.values[vertex] = Vec3{material.diffuse.x, material.diffuse.y, material.diffuse.z};
             } else if (owner[vertex] != slot && counted[vertex] == 0) {
                 counted[vertex] = 1;
                 out.shared += 1;
@@ -181,23 +186,25 @@ VertexColours material_colours(const ModelInstance &instance, std::size_t vertex
 void note_shared_material_vertices(ViewportScene *scene) {
     std::size_t shared = 0;
     for (const ViewportInstanceData &data : scene->instances) {
-        if (data.shared_material_vertices > shared) shared = data.shared_material_vertices;
+        if (data.shared_material_vertices > shared)
+            shared = data.shared_material_vertices;
     }
-    if (shared == 0) return;
+    if (shared == 0)
+        return;
     scene->log.push_back("[WARN] viewport: material-shared-vertex: " + std::to_string(shared) +
                          " vertices of this model are referenced by more than one material; each of them"
                          " keeps the colour of the first material that references it (this is a PMX asset"
                          " defect, said out loud here instead of silently picking one of the two colours)");
 }
 
-bool fill_instance_data(std::size_t index, const ModelInstance &instance,
-                        const std::vector<Vec3> &positions, const std::vector<Vec3> &normals,
-                        ViewportInstanceData *data, std::string *error) {
+bool fill_instance_data(std::size_t index, const ModelInstance &instance, const std::vector<Vec3> &positions,
+                        const std::vector<Vec3> &normals, ViewportInstanceData *data, std::string *error) {
     if (positions.size() != instance.vertices.size() || normals.size() != positions.size()) {
         *error = "[FAIL] viewport: instance " + std::to_string(index) +
-                 " has a skinned result whose vertex count differs from the asset (the asset has " + std::to_string(instance.vertices.size()) +
-                 " vertices, skinned positions " + std::to_string(positions.size()) + ", normals " +
-                 std::to_string(normals.size()) + "): refuse to upload half a geometry";
+                 " has a skinned result whose vertex count differs from the asset (the asset has " +
+                 std::to_string(instance.vertices.size()) + " vertices, skinned positions " +
+                 std::to_string(positions.size()) + ", normals " + std::to_string(normals.size()) +
+                 "): refuse to upload half a geometry";
         return false;
     }
     if (instance.indices.size() % 3 != 0) {
@@ -238,8 +245,8 @@ void fill_camera(ViewportScene *scene, const SessionCamera &session_camera, floa
     scene->matrices = camera_view_projection(scene->camera, aspect);
 }
 
-ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string &preview,
-                                  long long sequence, long long edit_version) {
+ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string &preview, long long sequence,
+                                  long long edit_version) {
     ViewportBatchIdentity identity;
     identity.frame = scene.frame;
     identity.start_frame = scene.start_frame;
@@ -257,8 +264,8 @@ ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string 
 }
 
 std::string ViewportBatchIdentity::text() const {
-    return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" +
-           preview + "/sequence:" + std::to_string(sequence) + "/edit:" + std::to_string(edit_version) +
+    return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" + preview +
+           "/sequence:" + std::to_string(sequence) + "/edit:" + std::to_string(edit_version) +
            "/instances:" + std::to_string(instances) + "/vertices:" + std::to_string(vertices) +
            "/indices:" + std::to_string(indices);
 }
@@ -291,8 +298,9 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                        : 1.6f;
 
     if (request.model_path.empty()) {
-        scene.error = "[FAIL] viewport: --model <pmx> is required (the geometry of the viewport comes from the evaluator's own skinning result,"
-                      " without a model there is no geometry)";
+        scene.error =
+            "[FAIL] viewport: --model <pmx> is required (the geometry of the viewport comes from the evaluator's own skinning result,"
+            " without a model there is no geometry)";
         return scene;
     }
 
@@ -313,7 +321,8 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
             scene.error = "[FAIL] viewport: cannot read motion '" + request.motion_path + "':" + motion_error;
             return scene;
         }
-        if (!camera_motion.camera_keyframes.empty()) camera_source = "motion(" + request.motion_path + ")";
+        if (!camera_motion.camera_keyframes.empty())
+            camera_source = "motion(" + request.motion_path + ")";
         scene.log.push_back("[INFO] viewport: motion '" + request.motion_path + "' parsed in " +
                             std::to_string(motion_stats.total_ms()) + " ms | camera keyframes " +
                             std::to_string(camera_motion.camera_keyframes.size()));
@@ -324,30 +333,30 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         MotionLoadStats camera_stats;
         std::string camera_error;
         if (!load_motion_file(request.camera_path, camera_host, loaded_camera, camera_error, &camera_stats)) {
-            scene.error = "[FAIL] viewport: cannot read the camera motion '" + request.camera_path + "':" + camera_error;
+            scene.error =
+                "[FAIL] viewport: cannot read the camera motion '" + request.camera_path + "':" + camera_error;
             return scene;
         }
         if (loaded_camera.camera_keyframes.empty()) {
-            scene.error = "[FAIL] viewport: --camera '" + request.camera_path +
-                          "' contains no camera key at all (this is not no-camera, the file simply carries no camera track)"
-                          ": refuse to silently switch to another camera source.";
+            scene.error =
+                "[FAIL] viewport: --camera '" + request.camera_path +
+                "' contains no camera key at all (this is not no-camera, the file simply carries no camera track)"
+                ": refuse to silently switch to another camera source.";
             return scene;
         }
         camera_motion = loaded_camera;
         camera_source = "camera(" + request.camera_path + ")";
-        scene.log.push_back("[INFO] viewport: camera motion '" + request.camera_path +
-                            "' camera keyframes " +
+        scene.log.push_back("[INFO] viewport: camera motion '" + request.camera_path + "' camera keyframes " +
                             std::to_string(loaded_camera.camera_keyframes.size()));
     }
 
     constexpr std::size_t kInstanceCount = 2;
     std::vector<InstanceTransform> transforms(kInstanceCount);
     if (!request.instances_spec.empty()) {
-        const std::string parse_error =
-            instance_transform_parse(request.instances_spec, kInstanceCount, transforms);
+        const std::string parse_error = instance_transform_parse(request.instances_spec, kInstanceCount, transforms);
         if (!parse_error.empty()) {
-            scene.error = "[FAIL] viewport: --instances '" + request.instances_spec + "' failed to parse:" +
-                          parse_error;
+            scene.error =
+                "[FAIL] viewport: --instances '" + request.instances_spec + "' failed to parse:" + parse_error;
             return scene;
         }
     }
@@ -372,13 +381,12 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         return scene;
     }
     if (corrupt.present) {
-        scene.log.push_back(std::string("[WARN] viewport: $") + kCorruptEnv + "='" +
-                            request.corrupt_vertex +
-                            "' is injected: instance " + std::to_string(corrupt.instance) + ", the " +
-                            std::to_string(corrupt.vertex) + "-th skinned vertex += (" +
-                            std::to_string(corrupt.delta.x) + ", " + std::to_string(corrupt.delta.y) +
-                            ", " + std::to_string(corrupt.delta.z) +
-                            "). This is a TEST INJECTION (counter-proof: perturbing one skinned vertex must go red), not a normal path.");
+        scene.log.push_back(
+            std::string("[WARN] viewport: $") + kCorruptEnv + "='" + request.corrupt_vertex +
+            "' is injected: instance " + std::to_string(corrupt.instance) + ", the " + std::to_string(corrupt.vertex) +
+            "-th skinned vertex += (" + std::to_string(corrupt.delta.x) + ", " + std::to_string(corrupt.delta.y) +
+            ", " + std::to_string(corrupt.delta.z) +
+            "). This is a TEST INJECTION (counter-proof: perturbing one skinned vertex must go red), not a normal path.");
     }
 
     SkeletonEvaluator evaluator(nullptr, 1, std::string());
@@ -431,43 +439,38 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     note_shared_material_vertices(&scene);
 
     const SessionCamera session_camera =
-        session_camera_at(camera_motion.camera_keyframes, camera_source,
-                          static_cast<FrameIndex>(request.frame));
+        session_camera_at(camera_motion.camera_keyframes, camera_source, static_cast<FrameIndex>(request.frame));
     if (!session_camera.from_track) {
-        scene.log.push_back("[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"
-                            " (nanoem document.c:549-556: look_at=(0,10,0) angle=0 distance=-45 fov=30 "
-                            " perspective=true). This is not a default camera that was read, it is no camera that was read -"
-                            " the camera_source field and this line both say so.");
+        scene.log.push_back(
+            "[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"
+            " (nanoem document.c:549-556: look_at=(0,10,0) angle=0 distance=-45 fov=30 "
+            " perspective=true). This is not a default camera that was read, it is no camera that was read -"
+            " the camera_source field and this line both say so.");
     }
     fill_camera(&scene, session_camera, scene.aspect);
     scene.camera_matrix_sha256 = session_camera_matrix_sha256(scene.camera, scene.aspect);
 
     scene.identity = identity_of(scene, "data-path", 0, 0).text();
 
-    scene.log.push_back("[INFO] viewport: model '" + model.name + "' (" +
-                        std::to_string(model.vertices.size()) + " vertices, " +
-                        std::to_string(model.skeleton.bones.size()) + " bones) x " +
-                        std::to_string(kInstanceCount) + " instances, frames " +
-                        std::to_string(request.start_frame) + ".." + std::to_string(request.frame) +
-                        ", skin=SkeletonEvaluator::skin (read " + std::to_string(load_stats.total_ms()) +
-                        " ms)");
-    scene.log.push_back("[INFO] viewport: camera source=" + scene.camera_source + " from_track=" +
-                        (scene.camera_from_track ? "true" : "false") + " frame=" +
-                        std::to_string(scene.camera.frame) + " look_at=" + jvec3(scene.camera.look_at) +
-                        " angle=" + jvec3(scene.camera.angle) + " distance=" +
-                        json::number(scene.camera.distance) + " fov=" +
-                        json::number(scene.camera.fov_degrees) + " perspective=" +
-                        (scene.camera.perspective ? "true" : "false") + " eye=" + jvec3(scene.camera.eye) +
-                        " aspect=" + json::number(scene.aspect) +
-                        " camera_matrix_sha256=" + scene.camera_matrix_sha256 +
-                        " (the viewport and the pick use the same session camera; this identity is the one reconciled against the pick)");
-    scene.log.push_back(std::string("[INFO] viewport: vertex format=") +
-                        cpu_render::kViewportVertexFormat + " stride=" +
-                        std::to_string(cpu_render::kViewportVertexStride) + " bytes, vertices " +
+    scene.log.push_back("[INFO] viewport: model '" + model.name + "' (" + std::to_string(model.vertices.size()) +
+                        " vertices, " + std::to_string(model.skeleton.bones.size()) + " bones) x " +
+                        std::to_string(kInstanceCount) + " instances, frames " + std::to_string(request.start_frame) +
+                        ".." + std::to_string(request.frame) + ", skin=SkeletonEvaluator::skin (read " +
+                        std::to_string(load_stats.total_ms()) + " ms)");
+    scene.log.push_back(
+        "[INFO] viewport: camera source=" + scene.camera_source +
+        " from_track=" + (scene.camera_from_track ? "true" : "false") + " frame=" + std::to_string(scene.camera.frame) +
+        " look_at=" + jvec3(scene.camera.look_at) + " angle=" + jvec3(scene.camera.angle) +
+        " distance=" + json::number(scene.camera.distance) + " fov=" + json::number(scene.camera.fov_degrees) +
+        " perspective=" + (scene.camera.perspective ? "true" : "false") + " eye=" + jvec3(scene.camera.eye) +
+        " aspect=" + json::number(scene.aspect) + " camera_matrix_sha256=" + scene.camera_matrix_sha256 +
+        " (the viewport and the pick use the same session camera; this identity is the one reconciled against the pick)");
+    scene.log.push_back(std::string("[INFO] viewport: vertex format=") + cpu_render::kViewportVertexFormat +
+                        " stride=" + std::to_string(cpu_render::kViewportVertexStride) + " bytes, vertices " +
                         std::to_string(scene.vertex_bytes / sizeof(float) / cpu_render::kViewportVertexFloats) +
-                        " + indices " + std::to_string(scene.index_bytes / sizeof(std::uint32_t)) +
-                        " (" + std::to_string(scene.vertex_bytes) + " + " +
-                        std::to_string(scene.index_bytes) + " bytes), identity=" + scene.identity);
+                        " + indices " + std::to_string(scene.index_bytes / sizeof(std::uint32_t)) + " (" +
+                        std::to_string(scene.vertex_bytes) + " + " + std::to_string(scene.index_bytes) +
+                        " bytes), identity=" + scene.identity);
 
     scene.ok = true;
     return scene;
@@ -485,8 +488,7 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
     out += "  \"aspect\": " + json::number(scene.aspect) + ",\n";
     out += "  \"vertex_format\": " + json::quote(cpu_render::kViewportVertexFormat) + ",\n";
     out += "  \"vertex_stride_bytes\": " + json::integer(cpu_render::kViewportVertexStride) + ",\n";
-    out += "  \"instance_count\": " + json::integer(static_cast<long long>(scene.instances.size())) +
-           ",\n";
+    out += "  \"instance_count\": " + json::integer(static_cast<long long>(scene.instances.size())) + ",\n";
     out += "  \"camera_source\": " + json::quote(scene.camera_source) + ",\n";
     out += "  \"camera_from_track\": " + std::string(scene.camera_from_track ? "true" : "false") + ",\n";
     out += "  \"camera_matrix_sha256\": " + json::quote(scene.camera_matrix_sha256) + ",\n";
@@ -505,7 +507,8 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
     out += "  \"instances\": [";
     for (std::size_t i = 0; i < scene.instances.size(); i++) {
         const ViewportInstanceData &data = scene.instances[i];
-        if (i != 0) out += ",";
+        if (i != 0)
+            out += ",";
         out += "\n    {\"index\": " + json::integer(static_cast<long long>(data.index));
         out += ", \"name\": " + json::quote(data.name);
         out += ", \"transform\": " + json::quote(instance_transform_text(data.transform));
@@ -517,18 +520,19 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
         out += ", \"index_count\": " + json::integer(static_cast<long long>(data.indices.size()));
         out += ", \"vertex_bytes_sha256\": " + json::quote(viewport_instance_vertex_sha256(data));
         out += ", \"index_bytes_sha256\": " + json::quote(viewport_instance_index_sha256(data));
-        const std::size_t limit = request.print_vertices > 0
-                                      ? static_cast<std::size_t>(request.print_vertices)
-                                      : data.vertex_count;
+        const std::size_t limit =
+            request.print_vertices > 0 ? static_cast<std::size_t>(request.print_vertices) : data.vertex_count;
         out += ", \"printed_vertices\": " +
                json::integer(static_cast<long long>(limit < data.vertex_count ? limit : data.vertex_count));
         out += ", \"vertices\": [";
         for (std::size_t v = 0; v < data.vertex_count && v < limit; v++) {
-            if (v != 0) out += ",";
+            if (v != 0)
+                out += ",";
             const float *value = data.vertices.data() + v * cpu_render::kViewportVertexFloats;
             out += "[";
             for (int k = 0; k < cpu_render::kViewportVertexFloats; k++) {
-                if (k != 0) out += ",";
+                if (k != 0)
+                    out += ",";
                 out += json::number(value[k]);
             }
             out += "]";
@@ -561,11 +565,12 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
         return scene;
     }
     if (session.display_frame() != request.frame) {
-        scene.error = "[FAIL] viewport: the session currently stands at " +
-                      (session.display_frame() < 0 ? std::string("(no frame has been evaluated yet)")
-                                                   : ("line " + std::to_string(session.display_frame()) + " frame")) +
-                      ", but what has to be assembled is frame " + std::to_string(request.frame) +
-                      ": evaluate the session to the target frame (go_to) before assembling - uploading the bytes of another frame is the hardest kind of false green.";
+        scene.error =
+            "[FAIL] viewport: the session currently stands at " +
+            (session.display_frame() < 0 ? std::string("(no frame has been evaluated yet)")
+                                         : ("line " + std::to_string(session.display_frame()) + " frame")) +
+            ", but what has to be assembled is frame " + std::to_string(request.frame) +
+            ": evaluate the session to the target frame (go_to) before assembling - uploading the bytes of another frame is the hardest kind of false green.";
         return scene;
     }
     const Scene &world = session.scene();
@@ -576,8 +581,8 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
     const std::size_t instance_count = world.models.size();
     if (session.evaluator().results().size() != instance_count) {
         scene.error = "[FAIL] viewport: the evaluated result does not line up with the scene instance (" +
-                      std::to_string(session.evaluator().results().size()) + " vs " +
-                      std::to_string(instance_count) + "): refuse to upload misaligned geometry";
+                      std::to_string(session.evaluator().results().size()) + " vs " + std::to_string(instance_count) +
+                      "): refuse to upload misaligned geometry";
         return scene;
     }
 
@@ -586,8 +591,8 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
         const ModelEvaluation &evaluation = session.evaluator().results()[i];
         ViewportInstanceData data;
         std::string fill_error;
-        if (!fill_instance_data(i, world.models[i], evaluation.skinned_positions,
-                                evaluation.skinned_normals, &data, &fill_error)) {
+        if (!fill_instance_data(i, world.models[i], evaluation.skinned_positions, evaluation.skinned_normals, &data,
+                                &fill_error)) {
             scene.error = fill_error;
             return scene;
         }
@@ -601,19 +606,23 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
     fill_camera(&scene, camera, scene.aspect);
     scene.camera_matrix_sha256 = session.camera_matrix_sha256(static_cast<FrameIndex>(request.frame), scene.aspect);
     if (!camera.from_track) {
-        scene.log.push_back("[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"
-                            " (viewport_default_camera). This is not a default camera that was read, it is no camera that was read"
-                            "- the camera_source field and this line both say so.");
+        scene.log.push_back(
+            "[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"
+            " (viewport_default_camera). This is not a default camera that was read, it is no camera that was read"
+            "- the camera_source field and this line both say so.");
     }
     scene.identity =
         identity_of(scene, session.preview_text(), session.content_sequence(), session.edit_version()).text();
-    scene.log.push_back("[INFO] viewport(session): the CURRENT evaluation of session frame " + std::to_string(request.frame) + " of the session"
-                        " (model '" + world.models[0].name + "', instances " +
-                        std::to_string(instance_count) + "); the strips and the identity come from the same assembly implementation"
+    scene.log.push_back("[INFO] viewport(session): the CURRENT evaluation of session frame " +
+                        std::to_string(request.frame) +
+                        " of the session"
+                        " (model '" +
+                        world.models[0].name + "', instances " + std::to_string(instance_count) +
+                        "); the strips and the identity come from the same assembly implementation"
                         " (fill_instance_data)");
     scene.log.push_back("[INFO] viewport(session): camera source=" + scene.camera_source + " from_track=" +
-                        (scene.camera_from_track ? "true" : "false") + " aspect=" +
-                        json::number(scene.aspect) + " camera_matrix_sha256=" + scene.camera_matrix_sha256);
+                        (scene.camera_from_track ? "true" : "false") + " aspect=" + json::number(scene.aspect) +
+                        " camera_matrix_sha256=" + scene.camera_matrix_sha256);
     scene.log.push_back("[INFO] viewport(session): vertices " +
                         std::to_string(scene.vertex_bytes / sizeof(float) / cpu_render::kViewportVertexFloats) +
                         " + indices " + std::to_string(scene.index_bytes / sizeof(std::uint32_t)) + " (" +

@@ -20,7 +20,7 @@
 namespace mmdm {
 namespace {
 
-OperatorResult fail(const std::string& message) {
+OperatorResult fail(const std::string &message) {
     OperatorResult result;
     result.ok = false;
     const std::string line = log_line(LogLevel::Fail, message);
@@ -29,33 +29,39 @@ OperatorResult fail(const std::string& message) {
     return result;
 }
 
-bool read_bytes(const std::string& path, std::vector<std::uint8_t>& out) {
+bool read_bytes(const std::string &path, std::vector<std::uint8_t> &out) {
     std::ifstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary);
-    if (!file) return false;
+    if (!file)
+        return false;
     file.seekg(0, std::ios::end);
     const std::streamoff size = file.tellg();
     file.seekg(0, std::ios::beg);
-    if (size < 0) return false;
+    if (size < 0)
+        return false;
     out.resize(static_cast<std::size_t>(size));
-    if (size > 0) file.read(reinterpret_cast<char*>(out.data()), size);
+    if (size > 0)
+        file.read(reinterpret_cast<char *>(out.data()), size);
     return bool(file);
 }
 
-bool write_text(const std::string& path, const std::string& text) {
+bool write_text(const std::string &path, const std::string &text) {
     std::ofstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
-    if (!file) return false;
-    if (!text.empty()) file.write(text.data(), static_cast<std::streamsize>(text.size()));
+    if (!file)
+        return false;
+    if (!text.empty())
+        file.write(text.data(), static_cast<std::streamsize>(text.size()));
     file.close();
     return bool(file);
 }
 
-std::string join(const std::vector<std::string>& lines) {
+std::string join(const std::vector<std::string> &lines) {
     std::string text;
-    for (const std::string& line : lines) text += line + "\n";
+    for (const std::string &line : lines)
+        text += line + "\n";
     return text;
 }
 
-std::vector<std::uint8_t> session_bytes(const ModelInstance& model, const Motion& camera) {
+std::vector<std::uint8_t> session_bytes(const ModelInstance &model, const Motion &camera) {
     std::vector<std::uint8_t> out;
     std::string error;
     io::write_vmd_bytes(draft_from_motion(model, camera, UnkeyedPlacement::Anchored).to_vmd_file(), out, &error,
@@ -68,9 +74,10 @@ struct Probe {
     int checks = 0;
     int failures = 0;
 
-    void check(bool ok, const std::string& what) {
+    void check(bool ok, const std::string &what) {
         checks++;
-        if (!ok) failures++;
+        if (!ok)
+            failures++;
         log.push_back(log_line(ok ? LogLevel::Info : LogLevel::Warn,
                                std::string("ik_takeover_probe.check: ") + (ok ? "ok " : "FAIL ") + what));
     }
@@ -79,29 +86,34 @@ struct Probe {
 }
 
 Operator make_ik_takeover_probe_operator() {
-    Operator op{"ik_takeover_probe", {kWayExecute, false,
-                                      false, OperatorVisibility::Internal}};
+    Operator op{"ik_takeover_probe", {kWayExecute, false, false, OperatorVisibility::Internal}};
     op.summary =
         "self-check: run one IK takeover through the window's own entry point and compare what it produces with the command line's";
     op.params = {
         {"model", true, "PMX/PMD file to read: the graph is derived from its own IK bones", "", ParamType::Text},
-        {"motion", true, "VMD motion for the session (read only); it must switch the grabbed IK off on --off_frame and on on --frame", "", ParamType::Text},
+        {"motion", true,
+         "VMD motion for the session (read only); it must switch the grabbed IK off on --off_frame and on on --frame",
+         "", ParamType::Text},
         {"chain", true, "the IK bone whose translate handle is grabbed", "", ParamType::Text},
         {"frame", true, "a frame where that IK is on: the takeover must show up in the graph", "", ParamType::Integer},
-        {"off_frame", true, "a frame where that IK is off: the takeover must be refused by name", "", ParamType::Integer},
+        {"off_frame", true, "a frame where that IK is off: the takeover must be refused by name", "",
+         ParamType::Integer},
         {"pre_graph", true, "write the derived graph here, before any takeover", "", ParamType::Text},
         {"invoke_graph", true, "write the graph the window's entry point produced here", "", ParamType::Text},
-        {"execute_graph", true, "write the graph the command line produced here: the two files must be identical byte for byte", "", ParamType::Text},
+        {"execute_graph", true,
+         "write the graph the command line produced here: the two files must be identical byte for byte", "",
+         ParamType::Text},
     };
-    op.execute = [](const Params& params) -> OperatorResult {
+    op.execute = [](const Params &params) -> OperatorResult {
         Probe probe;
-        const auto param = [&params](const char* name) -> std::string {
+        const auto param = [&params](const char *name) -> std::string {
             const auto it = params.find(name);
             return it == params.end() ? std::string() : it->second;
         };
-        for (const char* key : {"model", "motion", "chain", "frame", "off_frame", "pre_graph", "invoke_graph",
-                                "execute_graph"}) {
-            if (param(key).empty()) return fail(std::string("ik_takeover_probe requires --") + key);
+        for (const char *key :
+             {"model", "motion", "chain", "frame", "off_frame", "pre_graph", "invoke_graph", "execute_graph"}) {
+            if (param(key).empty())
+                return fail(std::string("ik_takeover_probe requires --") + key);
         }
         const std::string model_path = param("model");
         const std::string motion_path = param("motion");
@@ -127,8 +139,9 @@ Operator make_ik_takeover_probe_operator() {
         const bool derived_ok = ik_derive_constraints(scene.models[0].skeleton, derived, report, derive_error);
         probe.check(derived_ok, "ik_derive_constraints ran (" + derive_error + ")");
         std::size_t enabled_ik = 0;
-        for (const Bone& bone : scene.models[0].skeleton.bones) {
-            if (bone.ik.enabled) enabled_ik++;
+        for (const Bone &bone : scene.models[0].skeleton.bones) {
+            if (bone.ik.enabled)
+                enabled_ik++;
         }
         probe.check(derived_ok && !derived.empty() && derived.size() == enabled_ik,
                     "the derivation gives one constraint per ENABLED model IK (" + std::to_string(derived.size()) +
@@ -160,7 +173,8 @@ Operator make_ik_takeover_probe_operator() {
         invoke_params["frame"] = on_frame;
         OperatorResult invoke_result;
         std::string problem;
-        const CallStatus invoke_status = call_operator("ik_takeover", invoke_params, invoke_result, Way::Invoke, &ctx, &problem);
+        const CallStatus invoke_status =
+            call_operator("ik_takeover", invoke_params, invoke_result, Way::Invoke, &ctx, &problem);
         probe.check(invoke_status == CallStatus::Ran && invoke_result.ok,
                     "invoke ik_takeover ran and judged ok (status=" + std::to_string(static_cast<int>(invoke_status)) +
                         ", problem='" + problem + "'): " + join(invoke_result.log));
@@ -170,8 +184,8 @@ Operator make_ik_takeover_probe_operator() {
 
         const std::string graph_after = ik_constraint_graph_to_text(graph);
         probe.check(graph_after != graph_before,
-                    "the graph text really changed (before=" + std::to_string(graph_before.size()) + " bytes, after=" +
-                        std::to_string(graph_after.size()) + " bytes)");
+                    "the graph text really changed (before=" + std::to_string(graph_before.size()) +
+                        " bytes, after=" + std::to_string(graph_after.size()) + " bytes)");
         probe.check(graph.takeover.size() == 1 && graph.takeover[0].frame == std::stoi(on_frame),
                     "the graph carries exactly ONE taken over frame and it is " + on_frame);
         probe.check(graph_after.find("takeover.count=1") != std::string::npos &&
@@ -187,7 +201,8 @@ Operator make_ik_takeover_probe_operator() {
                     "the session's MOTION is byte for byte the source file (the takeover touched only the graph)");
 
         OperatorResult repeat_result;
-        const CallStatus repeat_status = call_operator("ik_takeover", invoke_params, repeat_result, Way::Invoke, &ctx, &problem);
+        const CallStatus repeat_status =
+            call_operator("ik_takeover", invoke_params, repeat_result, Way::Invoke, &ctx, &problem);
         probe.check(repeat_status == CallStatus::Ran && repeat_result.ok,
                     "repeating the same grab is a no-op that still judges ok: " + join(repeat_result.log));
         probe.check(ik_constraint_graph_to_text(graph) == graph_after, "the repeat did not change a byte of the graph");
@@ -203,10 +218,12 @@ Operator make_ik_takeover_probe_operator() {
         execute_params["bindings"] = param("execute_graph");
         execute_params["frame"] = on_frame;
         OperatorResult execute_result;
-        const CallStatus execute_status = call_operator("ik_takeover", execute_params, execute_result, Way::Execute, nullptr, &problem);
-        probe.check(execute_status == CallStatus::Ran && execute_result.ok,
-                    "execute ik_takeover ran and judged ok (status=" + std::to_string(static_cast<int>(execute_status)) +
-                        ", problem='" + problem + "'): " + join(execute_result.log));
+        const CallStatus execute_status =
+            call_operator("ik_takeover", execute_params, execute_result, Way::Execute, nullptr, &problem);
+        probe.check(
+            execute_status == CallStatus::Ran && execute_result.ok,
+            "execute ik_takeover ran and judged ok (status=" + std::to_string(static_cast<int>(execute_status)) +
+                ", problem='" + problem + "'): " + join(execute_result.log));
         std::vector<std::uint8_t> execute_bytes;
         read_bytes(param("execute_graph"), execute_bytes);
         const std::string execute_text(execute_bytes.begin(), execute_bytes.end());
@@ -232,7 +249,8 @@ Operator make_ik_takeover_probe_operator() {
             Params with_goal = invoke_params;
             with_goal["goal"] = "0.5,0.6,0.1";
             OperatorResult goal_result;
-            const CallStatus goal_status = call_operator("ik_takeover", with_goal, goal_result, Way::Invoke, &ctx, &problem);
+            const CallStatus goal_status =
+                call_operator("ik_takeover", with_goal, goal_result, Way::Invoke, &ctx, &problem);
             const std::string goal_log = join(goal_result.log);
             probe.check(goal_status == CallStatus::FlagScopeRefused && !goal_result.ok && goal_result.refused,
                         "the interactive entry REFUSES --goal (a refusal: nothing was done): " + goal_log);
@@ -242,7 +260,7 @@ Operator make_ik_takeover_probe_operator() {
             probe.check(ik_constraint_graph_to_text(graph) == graph_after, "the --goal refusal left the graph alone");
         }
 
-        for (const char* key : {"model", "motion", "bindings", "frames"}) {
+        for (const char *key : {"model", "motion", "bindings", "frames"}) {
             Params bad = invoke_params;
             bad[key] = std::string(key) == "frames" ? std::string("1-2") : std::string("never/") + key;
             OperatorResult bad_result;
@@ -251,8 +269,9 @@ Operator make_ik_takeover_probe_operator() {
             probe.check(bad_status == CallStatus::FlagScopeRefused && !bad_result.ok && bad_result.refused &&
                             bad_log.find(std::string("--") + key) != std::string::npos &&
                             bad_log.find("not accepted by the interactive entry") != std::string::npos,
-                        std::string("the interactive entry refuses --") + key + " by name, as a refusal (the"
-                        " operator's own rule, not a silent ignore)");
+                        std::string("the interactive entry refuses --") + key +
+                            " by name, as a refusal (the"
+                            " operator's own rule, not a silent ignore)");
         }
         {
             Params bad = invoke_params;
@@ -279,7 +298,7 @@ Operator make_ik_takeover_probe_operator() {
         }
 
         {
-            for (const std::string& token : {chain, graph.constraints[0].name, std::string("0")}) {
+            for (const std::string &token : {chain, graph.constraints[0].name, std::string("0")}) {
                 Params by = invoke_params;
                 by["chain"] = token;
                 OperatorResult by_result;
@@ -318,26 +337,27 @@ Operator make_ik_takeover_probe_operator() {
             chain_on_execute["bindings"] = param("execute_graph");
             chain_on_execute["chain"] = chain;
             OperatorResult refused;
-            const CallStatus status = call_operator("ik_takeover", chain_on_execute, refused, Way::Execute, nullptr, &problem);
+            const CallStatus status =
+                call_operator("ik_takeover", chain_on_execute, refused, Way::Execute, nullptr, &problem);
             probe.check(status == CallStatus::FlagScopeRefused && !refused.ok && refused.refused &&
                             join(refused.log).find("--chain") != std::string::npos,
                         "the headless entry refuses --chain by name, as a refusal (it takes the WHOLE graph over)");
         }
 
         OperatorResult result;
-        for (const std::string& line : probe.log) result.log.push_back(line);
+        for (const std::string &line : probe.log)
+            result.log.push_back(line);
         if (probe.failures != 0) {
             result.ok = false;
-            result.log.push_back(log_line(LogLevel::Fail,
-                                          "ik_takeover_probe: " + std::to_string(probe.checks - probe.failures) + "/" +
-                                              std::to_string(probe.checks) +
-                                              " checks passed -- the interactive entry's contract is NOT met"));
+            result.log.push_back(
+                log_line(LogLevel::Fail, "ik_takeover_probe: " + std::to_string(probe.checks - probe.failures) + "/" +
+                                             std::to_string(probe.checks) +
+                                             " checks passed -- the interactive entry's contract is NOT met"));
             return result;
         }
-        result.log.push_back(log_line(LogLevel::Ok,
-                                      "ik_takeover_probe: " + std::to_string(probe.checks) + "/" +
-                                          std::to_string(probe.checks) +
-                                          " checks passed (the real interactive entry was driven)"));
+        result.log.push_back(log_line(LogLevel::Ok, "ik_takeover_probe: " + std::to_string(probe.checks) + "/" +
+                                                        std::to_string(probe.checks) +
+                                                        " checks passed (the real interactive entry was driven)"));
         return result;
     };
     return op;

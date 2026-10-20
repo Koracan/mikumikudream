@@ -20,8 +20,10 @@ RendererRegistry &RendererRegistry::instance() {
 }
 
 bool RendererRegistry::add(const Renderer &renderer) {
-    if (renderer.name.empty() || !renderer.render) return false;
-    if (renderers_.find(renderer.name) != renderers_.end()) return false;
+    if (renderer.name.empty() || !renderer.render)
+        return false;
+    if (renderers_.find(renderer.name) != renderers_.end())
+        return false;
     renderers_.emplace(renderer.name, renderer);
     return true;
 }
@@ -36,7 +38,8 @@ std::string RendererRegistry::why_not_available(const std::string &name) const {
     if (renderer == nullptr) {
         std::string known;
         for (const std::string &one : names()) {
-            if (!known.empty()) known += ", ";
+            if (!known.empty())
+                known += ", ";
             known += one;
         }
         return "this build of the program has no renderer named '" + name + "' (it draws frames with " +
@@ -45,7 +48,8 @@ std::string RendererRegistry::why_not_available(const std::string &name) const {
     }
     if (renderer->why_it_cannot_draw_now) {
         const std::string reason = renderer->why_it_cannot_draw_now();
-        if (!reason.empty()) return "'" + name + "' cannot draw right now: " + reason;
+        if (!reason.empty())
+            return "'" + name + "' cannot draw right now: " + reason;
     }
     return {};
 }
@@ -53,9 +57,10 @@ std::string RendererRegistry::why_not_available(const std::string &name) const {
 std::vector<std::string> RendererRegistry::names() const {
     std::vector<std::string> out;
     out.reserve(renderers_.size());
-    for (const auto &entry : renderers_) out.push_back(entry.first);
+    for (const auto &entry : renderers_)
+        out.push_back(entry.first);
     return out;
 }
 
-}  // namespace cpu_render
-}  // namespace mmdm
+} // namespace cpu_render
+} // namespace mmdm

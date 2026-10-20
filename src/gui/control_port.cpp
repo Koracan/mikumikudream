@@ -27,78 +27,76 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-std::string join_path(const std::string& dir, const std::string& name)
-{
-    if (dir.empty()) return std::string();
-    if (name.empty()) return dir;
+std::string join_path(const std::string &dir, const std::string &name) {
+    if (dir.empty())
+        return std::string();
+    if (name.empty())
+        return dir;
     const char last = dir.back();
-    if (last == '/' || last == static_cast<char>(0x5C)) return dir + name;
+    if (last == '/' || last == static_cast<char>(0x5C))
+        return dir + name;
     return dir + "/" + name;
 }
 
-std::string trim(const std::string& text)
-{
+std::string trim(const std::string &text) {
     std::size_t begin = 0;
     std::size_t end = text.size();
-    while (begin < end && (text[begin] == ' ' || text[begin] == '\t' || text[begin] == '\r' ||
-                           text[begin] == '\n')) {
+    while (begin < end && (text[begin] == ' ' || text[begin] == '\t' || text[begin] == '\r' || text[begin] == '\n')) {
         ++begin;
     }
-    while (end > begin && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r' ||
-                           text[end - 1] == '\n')) {
+    while (end > begin &&
+           (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r' || text[end - 1] == '\n')) {
         --end;
     }
     return text.substr(begin, end - begin);
 }
 
-std::vector<std::string> wrap_lines(const std::string& text, std::size_t width)
-{
+std::vector<std::string> wrap_lines(const std::string &text, std::size_t width) {
     std::vector<std::string> lines;
     std::string line;
     std::size_t begin = 0;
     for (;;) {
         const std::size_t space = text.find(' ', begin);
-        const std::string word =
-            text.substr(begin, space == std::string::npos ? std::string::npos : space - begin);
+        const std::string word = text.substr(begin, space == std::string::npos ? std::string::npos : space - begin);
         if (!word.empty()) {
             if (!line.empty() && line.size() + 1 + word.size() > width) {
                 lines.push_back(line);
                 line.clear();
             }
-            if (!line.empty()) line += " ";
+            if (!line.empty())
+                line += " ";
             line += word;
         }
-        if (space == std::string::npos) break;
+        if (space == std::string::npos)
+            break;
         begin = space + 1;
     }
-    if (!line.empty()) lines.push_back(line);
-    if (lines.empty()) lines.push_back(std::string());
+    if (!line.empty())
+        lines.push_back(line);
+    if (lines.empty())
+        lines.push_back(std::string());
     return lines;
 }
 
-std::string data_root()
-{
-    return mmdm::resolve_data_dirs().root;
-}
+std::string data_root() { return mmdm::resolve_data_dirs().root; }
 
-std::string port_file_path()
-{
+std::string port_file_path() {
     const std::string root = data_root();
-    if (root.empty()) return std::string();
+    if (root.empty())
+        return std::string();
     return join_path(join_path(root, "config"), control_port_published_file_name());
 }
 
-std::string preference_file_path()
-{
+std::string preference_file_path() {
     const std::string root = data_root();
-    if (root.empty()) return std::string();
+    if (root.empty())
+        return std::string();
     return join_path(join_path(root, "config"), control_port_preference_file_name());
 }
 
 }
 
-ControlPortPreference read_control_port_preference()
-{
+ControlPortPreference read_control_port_preference() {
     ControlPortPreference preference;
     const std::string path = preference_file_path();
     preference.source = "default";
@@ -139,11 +137,10 @@ ControlPortPreference read_control_port_preference()
     return preference;
 }
 
-ControlPortRequestParse parse_control_port_request(const std::vector<std::string>& args)
-{
+ControlPortRequestParse parse_control_port_request(const std::vector<std::string> &args) {
     ControlPortRequestParse parsed;
     for (std::size_t i = 0; i < args.size(); ++i) {
-        const std::string& token = args[i];
+        const std::string &token = args[i];
         std::string key = token;
         std::string value;
         bool value_in_token = false;
@@ -185,7 +182,7 @@ ControlPortRequestParse parse_control_port_request(const std::vector<std::string
             }
             value = args[++i];
         }
-        char* end = nullptr;
+        char *end = nullptr;
         const long number = std::strtol(value.c_str(), &end, 10);
         if (value.empty() || end == nullptr || *end != '\0' || number < 0 || number > 65535) {
             parsed.refused = true;
@@ -208,8 +205,7 @@ ControlPortRequestParse parse_control_port_request(const std::vector<std::string
     return parsed;
 }
 
-ControlPortPlan plan_control_port(const ControlPortRequest& request)
-{
+ControlPortPlan plan_control_port(const ControlPortRequest &request) {
     ControlPortPlan plan;
     if (request.no_port) {
         plan.enabled = false;
@@ -237,22 +233,19 @@ ControlPortPlan plan_control_port(const ControlPortRequest& request)
 
 namespace {
 
-bool live_modal_up()
-{
-    for (QWidget* widget : QApplication::topLevelWidgets()) {
-        if (widget == nullptr || !widget->isVisible()) continue;
-        if (widget->isModal() || widget->testAttribute(Qt::WA_ShowModal) ||
-            widget->windowModality() != Qt::NonModal) {
+bool live_modal_up() {
+    for (QWidget *widget : QApplication::topLevelWidgets()) {
+        if (widget == nullptr || !widget->isVisible())
+            continue;
+        if (widget->isModal() || widget->testAttribute(Qt::WA_ShowModal) || widget->windowModality() != Qt::NonModal) {
             return true;
         }
     }
-    return QApplication::activeModalWidget() != nullptr ||
-           QApplication::activePopupWidget() != nullptr;
+    return QApplication::activeModalWidget() != nullptr || QApplication::activePopupWidget() != nullptr;
 }
 
-std::string window_readings_json(const MainWindow& window, long long polls, long long served,
-                                long long dropped, bool modal)
-{
+std::string window_readings_json(const MainWindow &window, long long polls, long long served, long long dropped,
+                                 bool modal) {
     std::string out = "{";
     out += json::quote("width") + ":" + json::integer(window.width());
     out += "," + json::quote("height") + ":" + json::integer(window.height());
@@ -261,15 +254,13 @@ std::string window_readings_json(const MainWindow& window, long long polls, long
     out += "," + json::quote("dropped") + ":" + json::integer(dropped);
     out += "," + json::quote("modal") + ":" + std::string(modal ? "true" : "false");
     out += "," + json::quote("statusbar") + ":" + json::quote(window.statusbar_message().toStdString());
-    out += "," + json::quote("statusbar_port") + ":" +
-           json::quote(window.control_port_text().toStdString());
+    out += "," + json::quote("statusbar_port") + ":" + json::quote(window.control_port_text().toStdString());
     out += "}";
     return out;
 }
 
-std::string report_line(bool listening, const std::string& address, int port, const std::string& source,
-                        const std::string& reason, const std::string& file, const std::string& warning)
-{
+std::string report_line(bool listening, const std::string &address, int port, const std::string &source,
+                        const std::string &reason, const std::string &file, const std::string &warning) {
     char pid[32];
     std::snprintf(pid, sizeof(pid), "%lld", static_cast<long long>(QCoreApplication::applicationPid()));
     std::string line = "[PORT] listening=" + std::string(listening ? "1" : "0");
@@ -282,28 +273,25 @@ std::string report_line(bool listening, const std::string& address, int port, co
     line += " file=" + (file.empty() ? std::string("(none)") : file);
     line += " source=" + source;
     line += " reason=\"" + reason + "\"";
-    if (!warning.empty()) line += " [WARN] " + warning;
+    if (!warning.empty())
+        line += " [WARN] " + warning;
     return line;
 }
 
 }
 
 class WindowPortView final : public mmdm::HostView {
-public:
-    explicit WindowPortView(MainWindow& window)
-        : window_(window),
-          binding_(new WindowSessionAccess(&window.session(), &window, has_a_real_window(),
-                                           std::string(kControlPortSurface))) {}
+  public:
+    explicit WindowPortView(MainWindow &window)
+        : window_(window), binding_(new WindowSessionAccess(&window.session(), &window, has_a_real_window(),
+                                                            std::string(kControlPortSurface))) {}
 
-    std::string session_state_json() override
-    {
-        return mmdm::gui::session_state_json(window_.session(), std::string(kControlPortSurface),
-                                             nullptr, nullptr, nullptr);
+    std::string session_state_json() override {
+        return mmdm::gui::session_state_json(window_.session(), std::string(kControlPortSurface), nullptr, nullptr,
+                                             nullptr);
     }
 
-    std::string window_readings_json(long long polls, long long served, long long dropped,
-                                     bool modal) override
-    {
+    std::string window_readings_json(long long polls, long long served, long long dropped, bool modal) override {
         return mmdm::gui::window_readings_json(window_, polls, served, dropped, modal);
     }
 
@@ -313,61 +301,57 @@ public:
 
     void show_the_session_now() override { window_.show_the_session_now(); }
 
-    void ask_choice(const std::string& question, const std::vector<std::string>& options,
-                    mmdm::UiAskAnswer* answer) override
-    {
-        if (answer != nullptr) *answer = binding_->ask_choice(question, options);
+    void ask_choice(const std::string &question, const std::vector<std::string> &options,
+                    mmdm::UiAskAnswer *answer) override {
+        if (answer != nullptr)
+            *answer = binding_->ask_choice(question, options);
     }
 
-    void ask_path(const std::string& kind, mmdm::UiAskAnswer* answer) override
-    {
-        if (answer != nullptr) *answer = binding_->ask_path(kind);
+    void ask_path(const std::string &kind, mmdm::UiAskAnswer *answer) override {
+        if (answer != nullptr)
+            *answer = binding_->ask_path(kind);
     }
 
-    void the_script_named(const std::string& operator_name) override
-    {
-        binding_->the_script_named(operator_name);
-    }
+    void the_script_named(const std::string &operator_name) override { binding_->the_script_named(operator_name); }
 
     bool take_the_naming() override { return binding_->take_the_naming(); }
 
-    mmdm::CallStatus run_the_operator(const std::string& operator_name, const mmdm::Params& params,
-                                      mmdm::OperatorResult& out, std::string* problem) override
-    {
+    mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
+                                      mmdm::OperatorResult &out, std::string *problem) override {
         return binding_->run_the_operator(operator_name, params, out, problem);
     }
 
-    mmdm::HostMarker* host_marker() { return binding_->as_a_host_marker(); }
+    mmdm::HostMarker *host_marker() { return binding_->as_a_host_marker(); }
 
-private:
-    MainWindow& window_;
+  private:
+    MainWindow &window_;
     std::unique_ptr<WindowSessionAccess> binding_;
 };
 
 class WindowDrain final : public mmdm::HostDrain {
-public:
-    void begin(mmdm::QueueDrainer& queue) override
-    {
+  public:
+    void begin(mmdm::QueueDrainer &queue) override {
         queue_ = &queue;
-        QObject::connect(&timer_, &QTimer::timeout, &timer_,
-                         [this]() { if (queue_ != nullptr) queue_->drain_once(); });
+        QObject::connect(&timer_, &QTimer::timeout, &timer_, [this]() {
+            if (queue_ != nullptr)
+                queue_->drain_once();
+        });
         timer_.start(control_port_poll_interval_ms());
     }
 
-    void end() override
-    {
+    void end() override {
         timer_.stop();
         queue_ = nullptr;
     }
 
-private:
+  private:
     QTimer timer_;
-    mmdm::QueueDrainer* queue_ = nullptr;
+    mmdm::QueueDrainer *queue_ = nullptr;
 };
 
 struct ControlPort::Impl {
-    mmdm::SessionHost* host = nullptr;
-    MainWindow* window = nullptr;
+    mmdm::SessionHost *host = nullptr;
+    MainWindow *window = nullptr;
     std::unique_ptr<WindowPortView> view;
     WindowDrain drain;
     std::string file;
@@ -378,53 +362,52 @@ ControlPort::ControlPort() : impl_(new Impl()) {}
 
 ControlPort::~ControlPort() { stop(); }
 
-bool ControlPort::listening() const
-{
-    if (impl_ == nullptr || impl_->host == nullptr) return false;
+bool ControlPort::listening() const {
+    if (impl_ == nullptr || impl_->host == nullptr)
+        return false;
     return impl_->host->port().listening();
 }
-int ControlPort::port() const
-{
-    if (impl_ == nullptr || impl_->host == nullptr) return 0;
+int ControlPort::port() const {
+    if (impl_ == nullptr || impl_->host == nullptr)
+        return 0;
     return impl_->host->port().port();
 }
-std::string ControlPort::address() const
-{
-    if (impl_ == nullptr || impl_->host == nullptr) return std::string();
+std::string ControlPort::address() const {
+    if (impl_ == nullptr || impl_->host == nullptr)
+        return std::string();
     return impl_->host->port().address();
 }
 std::string ControlPort::file() const { return impl_ != nullptr ? impl_->file : std::string(); }
 std::string ControlPort::source() const { return impl_ != nullptr ? impl_->source : std::string(); }
-long long ControlPort::polls() const
-{
-    if (impl_ == nullptr || impl_->host == nullptr) return 0;
+long long ControlPort::polls() const {
+    if (impl_ == nullptr || impl_->host == nullptr)
+        return 0;
     return impl_->host->port().polls();
 }
-long long ControlPort::served() const
-{
-    if (impl_ == nullptr || impl_->host == nullptr) return 0;
+long long ControlPort::served() const {
+    if (impl_ == nullptr || impl_->host == nullptr)
+        return 0;
     return impl_->host->port().served();
 }
-long long ControlPort::dropped() const
-{
-    if (impl_ == nullptr || impl_->host == nullptr) return 0;
+long long ControlPort::dropped() const {
+    if (impl_ == nullptr || impl_->host == nullptr)
+        return 0;
     return impl_->host->port().dropped();
 }
-long long ControlPort::wire_polls() const
-{
-    if (impl_ == nullptr || impl_->host == nullptr) return 0;
+long long ControlPort::wire_polls() const {
+    if (impl_ == nullptr || impl_->host == nullptr)
+        return 0;
     return impl_->host->port().wire_polls();
 }
-bool ControlPort::modal_up() const
-{
-    if (impl_ == nullptr || impl_->host == nullptr) return false;
+bool ControlPort::modal_up() const {
+    if (impl_ == nullptr || impl_->host == nullptr)
+        return false;
     return impl_->host->port().modal_up();
 }
 
-ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& plan)
-{
+ControlPortStart ControlPort::start(MainWindow &window, const ControlPortPlan &plan) {
     ControlPortStart started;
-    Impl& impl = *impl_;
+    Impl &impl = *impl_;
     impl.host = &window.host();
     impl.window = &window;
     impl.source = plan.source;
@@ -433,9 +416,8 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
 
     if (!plan.enabled) {
         window.set_control_port_text(i18n::tr("status.control_port_off").arg(plan.reason.c_str()));
-        started.report_line =
-            report_line(false, control_port_loopback_address(), 0, plan.source, plan.reason,
-                        std::string(), std::string());
+        started.report_line = report_line(false, control_port_loopback_address(), 0, plan.source, plan.reason,
+                                          std::string(), std::string());
         return started;
     }
 
@@ -448,8 +430,7 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
     }
 
     impl.view.reset(new WindowPortView(window));
-    impl.host->session().use_the_host(impl.view->host_marker(),
-                                      std::string(kControlPortSurface));
+    impl.host->session().use_the_host(impl.view->host_marker(), std::string(kControlPortSurface));
     impl.host->attach_the_view(*impl.view);
 
     impl.drain.begin(impl.host->port());
@@ -489,16 +470,15 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
     started.address = wire.address;
     started.port = wire.port;
     started.file = impl.file;
-    started.report_line =
-        report_line(true, wire.address, wire.port, plan.source, plan.reason, impl.file, warning);
+    started.report_line = report_line(true, wire.address, wire.port, plan.source, plan.reason, impl.file, warning);
 
     const std::string shown = wire.address + ":" + std::to_string(wire.port);
     window.set_control_port_text(i18n::tr("status.control_port").arg(shown.c_str()));
 
-    const char* injection = std::getenv("MMDM_CONTROL_PORT_MODAL");
+    const char *injection = std::getenv("MMDM_CONTROL_PORT_MODAL");
     if (injection != nullptr && *injection != '\0' && std::string(injection) != "0") {
         const long long stays_up_ms = std::strtoll(injection, nullptr, 10);
-        QDialog* dialog = new QDialog(&window);
+        QDialog *dialog = new QDialog(&window);
         dialog->setObjectName(QString::fromUtf8("mmdm_control_port_modal"));
         dialog->setWindowTitle(QString::fromUtf8("control port busy (acceptance injection)"));
         dialog->setModal(true);
@@ -513,18 +493,20 @@ ControlPortStart ControlPort::start(MainWindow& window, const ControlPortPlan& p
     return started;
 }
 
-void ControlPort::stop()
-{
-    if (impl_ == nullptr) return;
-    Impl& impl = *impl_;
+void ControlPort::stop() {
+    if (impl_ == nullptr)
+        return;
+    Impl &impl = *impl_;
     impl.drain.end();
-    if (impl.host != nullptr) impl.host->port().stop();
+    if (impl.host != nullptr)
+        impl.host->port().stop();
     if (!impl.file.empty()) {
         std::remove(impl.file.c_str());
         impl.file.clear();
     }
     impl.view.reset();
-    if (impl.window != nullptr) impl.window->set_control_port_text(QString());
+    if (impl.window != nullptr)
+        impl.window->set_control_port_text(QString());
     impl.window = nullptr;
 }
 

@@ -41,11 +41,10 @@ struct ModelEvaluation {
 };
 
 class SkeletonEvaluator {
-public:
+  public:
     static constexpr double kStepSecondsAuto = -1.0;
-    explicit SkeletonEvaluator(PhysicsStepper* stepper = nullptr, int substeps = 1,
-                               std::string profile_name = std::string(),
-                               double step_seconds = kStepSecondsAuto);
+    explicit SkeletonEvaluator(PhysicsStepper *stepper = nullptr, int substeps = 1,
+                               std::string profile_name = std::string(), double step_seconds = kStepSecondsAuto);
 
     static constexpr FrameIndex kStartFrameAuto = -1;
 
@@ -53,40 +52,40 @@ public:
     FrameIndex start_frame() const { return start_frame_; }
     bool start_frame_explicit() const { return start_frame_explicit_; }
 
-    void evaluate(Scene& scene, FrameIndex frame);
+    void evaluate(Scene &scene, FrameIndex frame);
 
-    void republish_after_physics(Scene& scene, FrameIndex frame);
+    void republish_after_physics(Scene &scene, FrameIndex frame);
 
-    void skin(const Scene& scene, std::size_t model_index);
+    void skin(const Scene &scene, std::size_t model_index);
 
-    const std::vector<ModelEvaluation>& results() const { return results_; }
-    const std::vector<ModelEvaluation>& poses_before_write_back() const { return before_write_back_; }
-    const std::vector<EvalWarning>& warnings() const { return warnings_; }
-    void add_warning(const std::string& code, const std::string& message);
+    const std::vector<ModelEvaluation> &results() const { return results_; }
+    const std::vector<ModelEvaluation> &poses_before_write_back() const { return before_write_back_; }
+    const std::vector<EvalWarning> &warnings() const { return warnings_; }
+    void add_warning(const std::string &code, const std::string &message);
 
     bool physics_advanced() const { return stepper_ != nullptr; }
     int substeps() const { return substeps_; }
     double step_seconds() const;
-    const std::string& profile_name() const { return profile_; }
+    const std::string &profile_name() const { return profile_; }
 
-private:
+  private:
     FrameIndex resolve_start_frame(FrameIndex frame);
 
     struct SamplerCache {
-        explicit SamplerCache(const ModelInstance& instance);
+        explicit SamplerCache(const ModelInstance &instance);
 
         MotionSampler sampler;
-        const ModelInstance* instance = nullptr;
+        const ModelInstance *instance = nullptr;
         std::vector<std::string> names;
-        std::vector<std::pair<const void*, std::size_t>> key_tables;
+        std::vector<std::pair<const void *, std::size_t>> key_tables;
 
-        void snapshot(const ModelInstance& instance);
-        bool matches(const ModelInstance& instance) const;
+        void snapshot(const ModelInstance &instance);
+        bool matches(const ModelInstance &instance) const;
     };
-    MotionSampler& sampler_for(std::size_t model_index, const ModelInstance& instance);
+    MotionSampler &sampler_for(std::size_t model_index, const ModelInstance &instance);
     std::vector<std::unique_ptr<SamplerCache>> samplers_;
 
-    PhysicsStepper* stepper_ = nullptr;
+    PhysicsStepper *stepper_ = nullptr;
     int substeps_ = 1;
     double step_seconds_ = kStepSecondsAuto;
     std::string profile_;

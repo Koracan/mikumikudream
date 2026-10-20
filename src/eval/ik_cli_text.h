@@ -12,14 +12,16 @@ namespace mmdm {
 
 inline constexpr double kIkDegreesToRadians = 3.14159265358979323846 / 180.0;
 
-inline std::string ik_trim(const std::string& text) {
+inline std::string ik_trim(const std::string &text) {
     std::size_t begin = 0, end = text.size();
-    while (begin < end && (text[begin] == ' ' || text[begin] == '\t' || text[begin] == '\r')) ++begin;
-    while (end > begin && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r')) --end;
+    while (begin < end && (text[begin] == ' ' || text[begin] == '\t' || text[begin] == '\r'))
+        ++begin;
+    while (end > begin && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\r'))
+        --end;
     return text.substr(begin, end - begin);
 }
 
-inline std::vector<std::string> ik_split(const std::string& text, char separator) {
+inline std::vector<std::string> ik_split(const std::string &text, char separator) {
     std::vector<std::string> out;
     std::string current;
     for (char c : text) {
@@ -34,27 +36,31 @@ inline std::vector<std::string> ik_split(const std::string& text, char separator
     return out;
 }
 
-inline bool ik_parse_int(const std::string& text, long long& out) {
+inline bool ik_parse_int(const std::string &text, long long &out) {
     const std::string trimmed = ik_trim(text);
-    if (trimmed.empty()) return false;
-    char* end = nullptr;
+    if (trimmed.empty())
+        return false;
+    char *end = nullptr;
     const long long value = std::strtoll(trimmed.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     out = value;
     return true;
 }
 
-inline bool ik_parse_float(const std::string& text, double& out) {
+inline bool ik_parse_float(const std::string &text, double &out) {
     const std::string trimmed = ik_trim(text);
-    if (trimmed.empty()) return false;
-    char* end = nullptr;
+    if (trimmed.empty())
+        return false;
+    char *end = nullptr;
     const double value = std::strtod(trimmed.c_str(), &end);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     out = value;
     return true;
 }
 
-inline bool ik_parse_triple(const std::string& text, Vec3& out, std::string& error) {
+inline bool ik_parse_triple(const std::string &text, Vec3 &out, std::string &error) {
     const std::vector<std::string> parts = ik_split(text, ',');
     if (parts.size() != 3) {
         error = "expected three comma separated numbers, got '" + text + "'";
@@ -71,36 +77,37 @@ inline bool ik_parse_triple(const std::string& text, Vec3& out, std::string& err
     return true;
 }
 
-inline Vec3 ik_degrees_to_radians(const Vec3& degrees) {
+inline Vec3 ik_degrees_to_radians(const Vec3 &degrees) {
     return Vec3{static_cast<float>(degrees.x * kIkDegreesToRadians),
                 static_cast<float>(degrees.y * kIkDegreesToRadians),
                 static_cast<float>(degrees.z * kIkDegreesToRadians)};
 }
 
-inline Vec3 ik_radians_to_degrees(const Vec3& radians) {
+inline Vec3 ik_radians_to_degrees(const Vec3 &radians) {
     return Vec3{static_cast<float>(radians.x / kIkDegreesToRadians),
                 static_cast<float>(radians.y / kIkDegreesToRadians),
                 static_cast<float>(radians.z / kIkDegreesToRadians)};
 }
 
-inline std::string ik_text_vec(const Vec3& v, const char* format = "%.9g,%.9g,%.9g") {
+inline std::string ik_text_vec(const Vec3 &v, const char *format = "%.9g,%.9g,%.9g") {
     char buffer[192];
     std::snprintf(buffer, sizeof(buffer), format, static_cast<double>(v.x), static_cast<double>(v.y),
                   static_cast<double>(v.z));
     return buffer;
 }
 
-inline std::string ik_text_number(double value, const char* format = "%.9g") {
+inline std::string ik_text_number(double value, const char *format = "%.9g") {
     char buffer[64];
     std::snprintf(buffer, sizeof(buffer), format, value);
     return buffer;
 }
 
-inline bool ik_parse_frame_spec(const std::string& text, std::vector<FrameIndex>& out, std::string& error) {
+inline bool ik_parse_frame_spec(const std::string &text, std::vector<FrameIndex> &out, std::string &error) {
     out.clear();
-    for (const std::string& raw_entry : ik_split(text, ',')) {
+    for (const std::string &raw_entry : ik_split(text, ',')) {
         const std::string entry = ik_trim(raw_entry);
-        if (entry.empty()) continue;
+        if (entry.empty())
+            continue;
         const std::size_t dash = entry.find('-');
         if (dash == std::string::npos) {
             long long frame = 0;
@@ -124,7 +131,8 @@ inline bool ik_parse_frame_spec(const std::string& text, std::vector<FrameIndex>
             error = "a range must satisfy 0 <= first <= last, got '" + entry + "'";
             return false;
         }
-        for (long long frame = first; frame <= last; frame++) out.push_back(static_cast<FrameIndex>(frame));
+        for (long long frame = first; frame <= last; frame++)
+            out.push_back(static_cast<FrameIndex>(frame));
     }
     std::sort(out.begin(), out.end());
     out.erase(std::unique(out.begin(), out.end()), out.end());

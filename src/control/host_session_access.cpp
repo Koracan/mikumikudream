@@ -3,8 +3,7 @@
 namespace mmdm {
 namespace {
 
-mmdm::UiAskAnswer no_view_layer(const char* entry)
-{
+mmdm::UiAskAnswer no_view_layer(const char *entry) {
     mmdm::UiAskAnswer out;
     out.refused = true;
     out.refusal = mmdm::missing_interface_layer_reason(entry);
@@ -13,43 +12,36 @@ mmdm::UiAskAnswer no_view_layer(const char* entry)
 
 }
 
-std::vector<std::string> HostSessionAccess::session_account() const
-{
-    return session_.session_account();
+std::vector<std::string> HostSessionAccess::session_account() const { return session_.session_account(); }
+
+void HostSessionAccess::the_script_named(const std::string &operator_name) {
+    if (view_ != nullptr)
+        view_->the_script_named(operator_name);
 }
 
-void HostSessionAccess::the_script_named(const std::string& operator_name)
-{
-    if (view_ != nullptr) view_->the_script_named(operator_name);
-}
-
-void HostSessionAccess::borrow_interaction_context(const std::string& operator_name,
-                                                   mmdm::InteractionContext* context)
-{
+void HostSessionAccess::borrow_interaction_context(const std::string &operator_name,
+                                                   mmdm::InteractionContext *context) {
     session_.borrow_interaction_context(operator_name, context);
 }
 
-mmdm::CallStatus HostSessionAccess::run_the_operator(const std::string& operator_name,
-                                                     const mmdm::Params& params,
-                                                     mmdm::OperatorResult& out,
-                                                     std::string* problem)
-{
-    if (view_ != nullptr) return view_->run_the_operator(operator_name, params, out, problem);
+mmdm::CallStatus HostSessionAccess::run_the_operator(const std::string &operator_name, const mmdm::Params &params,
+                                                     mmdm::OperatorResult &out, std::string *problem) {
+    if (view_ != nullptr)
+        return view_->run_the_operator(operator_name, params, out, problem);
     return mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
 }
 
-mmdm::UiAskAnswer HostSessionAccess::ask_choice(const std::string& question,
-                                                const std::vector<std::string>& options)
-{
-    if (view_ == nullptr) return no_view_layer("mmdm_gui.ask_choice");
+mmdm::UiAskAnswer HostSessionAccess::ask_choice(const std::string &question, const std::vector<std::string> &options) {
+    if (view_ == nullptr)
+        return no_view_layer("mmdm_gui.ask_choice");
     mmdm::UiAskAnswer out;
     view_->ask_choice(question, options, &out);
     return out;
 }
 
-mmdm::UiAskAnswer HostSessionAccess::ask_path(const std::string& kind)
-{
-    if (view_ == nullptr) return no_view_layer("mmdm_gui.ask_path");
+mmdm::UiAskAnswer HostSessionAccess::ask_path(const std::string &kind) {
+    if (view_ == nullptr)
+        return no_view_layer("mmdm_gui.ask_path");
     mmdm::UiAskAnswer out;
     view_->ask_path(kind, &out);
     return out;

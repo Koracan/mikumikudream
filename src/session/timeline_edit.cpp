@@ -34,7 +34,8 @@ namespace gui {
 UndoSubject undo_subject(const UndoEntry &entry) {
     UndoSubject subject;
     for (const EditDelta &delta : entry.deltas) {
-        if (delta.kind != EditDeltaKind::BoneKey) continue;
+        if (delta.kind != EditDeltaKind::BoneKey)
+            continue;
         subject.present = true;
         subject.model = delta.bone.model;
         subject.bone = delta.bone.bone;
@@ -42,7 +43,8 @@ UndoSubject undo_subject(const UndoEntry &entry) {
         return subject;
     }
     for (const EditDelta &delta : entry.deltas) {
-        if (delta.kind != EditDeltaKind::IkTakeover) continue;
+        if (delta.kind != EditDeltaKind::IkTakeover)
+            continue;
         subject.present = true;
         subject.model = delta.graph.model;
         subject.bone = delta.graph.chain;
@@ -93,9 +95,10 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
     const UndoEntry *entry = undo_direction ? undo_stack_.entry_above() : undo_stack_.entry_below();
     const std::string action = undo_direction ? "undo" : "redo";
     if (entry == nullptr) {
-        out.problem = std::string("undo stack: there is nothing to ") + action + " (depth=" + std::to_string(out.depth_before) +
-                      ", cursor=" + std::to_string(out.cursor_before) +
-                      "). Note: what is undone is an EDIT (one gesture = one step), and scrubbing does not go on the stack - so after a scrub the stack is of course unchanged";
+        out.problem =
+            std::string("undo stack: there is nothing to ") + action + " (depth=" + std::to_string(out.depth_before) +
+            ", cursor=" + std::to_string(out.cursor_before) +
+            "). Note: what is undone is an EDIT (one gesture = one step), and scrubbing does not go on the stack - so after a scrub the stack is of course unchanged";
         out.depth_after = out.depth_before;
         out.cursor_after = out.cursor_before;
         out.top_after = out.top_before;
@@ -122,19 +125,22 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
             out.graph_problem = seam.ok ? std::string() : seam.problem;
             out.graph_restored = seam.ok;
             if (!seam.ok) {
-                out.problem = std::string("undo stack: ") + action + " was refused while restoring the " + std::to_string(step + 1) + "/" +
-                              std::to_string(count) + "-th delta (the graph half) (operator '" +
-                              seam.operator_name + "' status=" + seam.status + "): " + seam.problem +
-                              ". The cursor does NOT move (this step did not happen); the ones already applied stay in the data truthfully";
+                out.problem =
+                    std::string("undo stack: ") + action + " was refused while restoring the " +
+                    std::to_string(step + 1) + "/" + std::to_string(count) + "-th delta (the graph half) (operator '" +
+                    seam.operator_name + "' status=" + seam.status + "): " + seam.problem +
+                    ". The cursor does NOT move (this step did not happen); the ones already applied stay in the data truthfully";
                 break;
             }
-            if (step + 1 == count) out.ok = true;
+            if (step + 1 == count)
+                out.ok = true;
             continue;
         }
         if (delta.kind != EditDeltaKind::BoneKey) {
-            out.problem = std::string("undo stack: one delta in this transaction has a kind with no restore path (kind=") +
-                          std::to_string(static_cast<int>(delta.kind)) + ")." + action +
-                          " stopping here: THE ONES ALREADY APPLIED STAY IN THE DATA, and this function does not pretend to be atomic";
+            out.problem =
+                std::string("undo stack: one delta in this transaction has a kind with no restore path (kind=") +
+                std::to_string(static_cast<int>(delta.kind)) + ")." + action +
+                " stopping here: THE ONES ALREADY APPLIED STAY IN THE DATA, and this function does not pretend to be atomic";
             break;
         }
         const BoneKeyRestore restore = restore_target(delta.bone, undo_direction);
@@ -142,13 +148,15 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
         out.log = seam.log;
         if (!seam.ok) {
             out.restore_problem = seam.problem;
-            out.problem = std::string("undo stack: ") + action + " was refused while restoring the " + std::to_string(step + 1) + "/" +
-                          std::to_string(count) + " deltas (operator '" + seam.operator_name + "' status=" +
-                          seam.status + "): " + seam.problem +
-                          ". The cursor does NOT move (this step did not happen); the ones already applied stay in the data truthfully";
+            out.problem =
+                std::string("undo stack: ") + action + " was refused while restoring the " + std::to_string(step + 1) +
+                "/" + std::to_string(count) + " deltas (operator '" + seam.operator_name + "' status=" + seam.status +
+                "): " + seam.problem +
+                ". The cursor does NOT move (this step did not happen); the ones already applied stay in the data truthfully";
             break;
         }
-        if (step + 1 == count) out.ok = true;
+        if (step + 1 == count)
+            out.ok = true;
     }
 
     if (out.ok) {
@@ -179,16 +187,20 @@ FrameIndex TimelineSession::true_max_key_frame() const {
     };
     if (!scene_.models.empty()) {
         for (const BoneTrack &track : scene_.models[0].motion.bone_tracks) {
-            for (const BoneKeyframe &key : track.keyframes) note(key.frame);
+            for (const BoneKeyframe &key : track.keyframes)
+                note(key.frame);
         }
         for (const MorphTrack &track : scene_.models[0].motion.morph_tracks) {
-            for (const MorphKeyframe &key : track.keyframes) note(key.frame);
+            for (const MorphKeyframe &key : track.keyframes)
+                note(key.frame);
         }
         for (const IkTrack &track : scene_.models[0].motion.ik_tracks) {
-            for (const IkKeyframe &key : track.keyframes) note(key.frame);
+            for (const IkKeyframe &key : track.keyframes)
+                note(key.frame);
         }
     }
-    for (const CameraKeyframe &key : scene_.camera_keyframes) note(key.frame);
+    for (const CameraKeyframe &key : scene_.camera_keyframes)
+        note(key.frame);
     return true_max;
 }
 
@@ -206,11 +218,13 @@ MotionRange TimelineSession::refresh_after_edit() {
 
     range.max_frame_after = true_max;
     range.timeline_end_after = true_max;
-    range.changed = (range.max_frame_after != range.max_frame_before ||
-                     range.timeline_end_after != range.timeline_end_before);
-    if (!scene_.models.empty()) scene_.models[0].motion.max_frame = true_max;
+    range.changed =
+        (range.max_frame_after != range.max_frame_before || range.timeline_end_after != range.timeline_end_before);
+    if (!scene_.models.empty())
+        scene_.models[0].motion.max_frame = true_max;
     scene_.timeline.end = true_max;
-    if (range.changed) note_edit_data_may_have_changed();
+    if (range.changed)
+        note_edit_data_may_have_changed();
 
     range.cache_entries_dropped = cache_.size();
     cache_.clear();
@@ -226,7 +240,8 @@ MotionRange TimelineSession::refresh_after_edit() {
                    std::to_string(range.max_frame_before) + " -> " + std::to_string(range.max_frame_after) +
                    "; timeline end frame " + std::to_string(range.timeline_end_before) + " -> " +
                    std::to_string(range.timeline_end_after) + "; frame cache invalidated " +
-                   std::to_string(range.cache_entries_dropped) + " entries"
+                   std::to_string(range.cache_entries_dropped) +
+                   " entries"
                    " (max_frame is a derived quantity: this function recomputes it and stores no second true value)" +
                    (range.stale_before.empty() ? "" : "; the naming before the recompute: " + range.stale_before));
     return range;
@@ -237,7 +252,8 @@ namespace {
 std::size_t count_unknown_members(const ProjectDocument &doc) {
     std::size_t count = doc.unknown.size() + doc.scene_unknown.size() + doc.viewport.unknown.size() +
                         doc.session.unknown.size() + doc.graph.unknown.size();
-    for (const ProjectModel &model : doc.models) count += model.unknown.size();
+    for (const ProjectModel &model : doc.models)
+        count += model.unknown.size();
     return count;
 }
 
@@ -272,23 +288,25 @@ void TimelineSession::fill_project_document(const std::string &path, ProjectDocu
     ProjectModel &model = doc->models[0];
     if (model.reference.empty()) {
         model.reference = project_relative_reference(path, request_.model_path);
-        model.motion_source = request_.motion_path.empty()
-                                  ? std::string()
-                                  : project_relative_reference(path, request_.motion_path);
+        model.motion_source =
+            request_.motion_path.empty() ? std::string() : project_relative_reference(path, request_.motion_path);
     }
-    if (scene_.models.empty()) return;
+    if (scene_.models.empty())
+        return;
     model.transform = scene_.models[0].transform;
     model.motion = scene_.models[0].motion;
 }
 
 bool TimelineSession::save_project(const std::string &path, ProjectEvidence *evidence) {
-    if (evidence != nullptr) evidence->error.clear();
+    if (evidence != nullptr)
+        evidence->error.clear();
     ProjectDocument doc = project_;
     fill_project_document(path, &doc);
     std::string text;
     std::string error;
     if (!project_write(doc, &text, &error)) {
-        if (evidence != nullptr) evidence->error = error;
+        if (evidence != nullptr)
+            evidence->error = error;
         log_.push_back(error);
         last_error_ = error;
         return false;
@@ -302,7 +320,8 @@ bool TimelineSession::save_project(const std::string &path, ProjectEvidence *evi
     const std::size_t cursor_after = undo_stack_.cursor();
     const std::string top_after = undo_stack_.top_serialized();
     if (!wrote) {
-        if (evidence != nullptr) evidence->error = write_error;
+        if (evidence != nullptr)
+            evidence->error = write_error;
         log_.push_back(write_error);
         last_error_ = write_error;
         return false;
@@ -329,39 +348,40 @@ bool TimelineSession::save_project(const std::string &path, ProjectEvidence *evi
         evidence->record_end = doc.end_record;
         evidence->live_end = doc.end_live;
     }
-    log_.push_back("[INFO] timeline: the project file was written: '" + path + "' " + std::to_string(text.size()) +
-                   " bytes sha256=" + sha256_of_text(text) + "; the edit data is EMBEDDED (bone keys " +
-                   std::to_string(scene_.models.empty() ? 0 : scene_.models[0].motion.bone_keyframe_count()) +
-                   " / morph keys " +
-                   std::to_string(scene_.models.empty() ? 0 : scene_.models[0].motion.morph_keyframe_count()) +
-                   " / camera keys " + std::to_string(scene_.camera_keyframes.size()) + "); the graph blob " +
-                   (doc.graph.present ? (std::to_string(doc.graph.bytes.size()) + " bytes (carrier " +
-                                         std::string(project_blob_carrier(doc.graph.bytes)) + ")")
-                                      : std::string("absent")) +
-                   "; end frame: the load record end=" + std::to_string(doc.end_record) + " the live value end_live=" +
-                   std::to_string(doc.end_live) +
-                   "; * saving is NOT an undoable action: depth=" + std::to_string(depth_before) + " cursor=" +
-                   std::to_string(cursor_before) + " top of stack " + std::to_string(top_before.size()) + " bytes sha256=" +
-                   (top_before.empty() ? std::string("<no top of stack>") : sha256_of_text(top_before)) +
-                   " - bit-for-bit unchanged before and after the write (the stack does NOT go into the project file) *");
+    log_.push_back(
+        "[INFO] timeline: the project file was written: '" + path + "' " + std::to_string(text.size()) +
+        " bytes sha256=" + sha256_of_text(text) + "; the edit data is EMBEDDED (bone keys " +
+        std::to_string(scene_.models.empty() ? 0 : scene_.models[0].motion.bone_keyframe_count()) + " / morph keys " +
+        std::to_string(scene_.models.empty() ? 0 : scene_.models[0].motion.morph_keyframe_count()) + " / camera keys " +
+        std::to_string(scene_.camera_keyframes.size()) + "); the graph blob " +
+        (doc.graph.present ? (std::to_string(doc.graph.bytes.size()) + " bytes (carrier " +
+                              std::string(project_blob_carrier(doc.graph.bytes)) + ")")
+                           : std::string("absent")) +
+        "; end frame: the load record end=" + std::to_string(doc.end_record) + " the live value end_live=" +
+        std::to_string(doc.end_live) + "; * saving is NOT an undoable action: depth=" + std::to_string(depth_before) +
+        " cursor=" + std::to_string(cursor_before) + " top of stack " + std::to_string(top_before.size()) +
+        " bytes sha256=" + (top_before.empty() ? std::string("<no top of stack>") : sha256_of_text(top_before)) +
+        " - bit-for-bit unchanged before and after the write (the stack does NOT go into the project file) *");
     return true;
 }
 
 bool TimelineSession::write_motion_bytes(std::vector<std::uint8_t> *out, std::string *error) {
     if (scene_.models.empty()) {
-        if (error != nullptr) *error = "the session has no model instance (no motion to encode)";
+        if (error != nullptr)
+            *error = "the session has no model instance (no motion to encode)";
         return false;
     }
     Motion camera_motion;
     camera_motion.camera_keyframes = scene_.camera_keyframes;
     const MotionReproduction reproduction =
-        reproduce_motion(scene_.models[0], camera_motion, std::vector<std::uint8_t>(),
-                         UnkeyedPlacement::Anchored);
+        reproduce_motion(scene_.models[0], camera_motion, std::vector<std::uint8_t>(), UnkeyedPlacement::Anchored);
     if (!reproduction.ok) {
-        if (error != nullptr) *error = "encoding the motion of the session into VMD failed:" + reproduction.error;
+        if (error != nullptr)
+            *error = "encoding the motion of the session into VMD failed:" + reproduction.error;
         return false;
     }
-    for (const std::string &line : reproduction.warnings) log_.push_back("[WARN] vmd: " + line);
+    for (const std::string &line : reproduction.warnings)
+        log_.push_back("[WARN] vmd: " + line);
     *out = reproduction.bytes;
     return true;
 }
@@ -391,16 +411,20 @@ ProjectEvidence TimelineSession::project_evidence() const {
         const Motion &motion = scene_.models[0].motion;
         out.bone_keys = motion.bone_keyframe_count();
         out.morph_keys = motion.morph_keyframe_count();
-        for (const IkTrack &track : motion.ik_tracks) out.ik_keys += track.keyframes.size();
+        for (const IkTrack &track : motion.ik_tracks)
+            out.ik_keys += track.keyframes.size();
         for (const BoneTrack &track : motion.bone_tracks) {
             for (const BoneKeyframe &key : track.keyframes) {
-                if (!key.raw_name_field.empty()) out.raw_name_fields++;
-                if (!key.raw_interpolation.empty()) out.raw_interpolations++;
+                if (!key.raw_name_field.empty())
+                    out.raw_name_fields++;
+                if (!key.raw_interpolation.empty())
+                    out.raw_interpolations++;
             }
         }
         for (const MorphTrack &track : motion.morph_tracks) {
             for (const MorphKeyframe &key : track.keyframes) {
-                if (!key.raw_name_field.empty()) out.raw_name_fields++;
+                if (!key.raw_name_field.empty())
+                    out.raw_name_fields++;
             }
         }
     }
@@ -408,12 +432,14 @@ ProjectEvidence TimelineSession::project_evidence() const {
     return out;
 }
 
-MotionRange TimelineSession::shrink_last_frame_keys(std::vector<std::string> *deleted_bones,
-                                                         std::string *problem) {
-    if (problem != nullptr) problem->clear();
-    if (deleted_bones != nullptr) deleted_bones->clear();
+MotionRange TimelineSession::shrink_last_frame_keys(std::vector<std::string> *deleted_bones, std::string *problem) {
+    if (problem != nullptr)
+        problem->clear();
+    if (deleted_bones != nullptr)
+        deleted_bones->clear();
     if (scene_.models.empty()) {
-        if (problem != nullptr) *problem = "the session has no model instance (no end frame to delete)";
+        if (problem != nullptr)
+            *problem = "the session has no model instance (no end frame to delete)";
         return refresh_after_edit();
     }
     const FrameIndex last = scene_.models[0].motion.max_frame;
@@ -438,10 +464,12 @@ MotionRange TimelineSession::shrink_last_frame_keys(std::vector<std::string> *de
         if (outcome.ok) {
             removed++;
             edit_records_written_++;
-            if (deleted_bones != nullptr) deleted_bones->push_back(name);
+            if (deleted_bones != nullptr)
+                deleted_bones->push_back(name);
         } else {
             refused++;
-            if (problem != nullptr && problem->empty()) *problem = outcome.problem;
+            if (problem != nullptr && problem->empty())
+                *problem = outcome.problem;
         }
     }
     const MotionRange range = refresh_after_edit();
@@ -451,15 +479,17 @@ MotionRange TimelineSession::shrink_last_frame_keys(std::vector<std::string> *de
     return range;
 }
 
-std::string TimelineSession::shrink_line(FrameIndex last, int removed, int refused,
-                                         const MotionRange &range) {
+std::string TimelineSession::shrink_line(FrameIndex last, int removed, int refused, const MotionRange &range) {
     return "[WARN] timeline: $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 is injected: the keys on the end frame (frame " +
-           std::to_string(last) + ") were deleted" + std::to_string(removed) + " bone keys deleted"
+           std::to_string(last) + ") were deleted" + std::to_string(removed) +
+           " bone keys deleted"
            " (through the ONLY write-back seam, apply_edit_request in session/edit_seam.h)" +
-           (refused != 0 ? "; another " + std::to_string(refused) + " entries were refused by the operator (named above)" : "") +
+           (refused != 0
+                ? "; another " + std::to_string(refused) + " entries were refused by the operator (named above)"
+                : "") +
            " => the live range timeline_end " + std::to_string(range.timeline_end_before) + " -> " +
-           std::to_string(range.timeline_end_after) + "; the LOAD RECORD end_frame=" +
-           std::to_string(meta_.end_frame) + " was not touched by a single character (it is the diagnostic one)."
+           std::to_string(range.timeline_end_after) + "; the LOAD RECORD end_frame=" + std::to_string(meta_.end_frame) +
+           " was not touched by a single character (it is the diagnostic one)."
            " This is a TEST INJECTION (counter-proof (ii): make the play still stop by the load record => the case must go red),"
            " not a normal path.";
 }

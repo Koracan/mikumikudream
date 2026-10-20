@@ -12,7 +12,7 @@ namespace cpu_render {
 std::vector<Renderer> cpu_renderers();
 
 class RendererRegistry {
-public:
+  public:
     static RendererRegistry &instance();
 
     bool add(const Renderer &renderer);
@@ -22,9 +22,9 @@ public:
     //   会话那一格与 render_frame 都问这里，两处各判一次就会漂成两个结论。
     std::string why_not_available(const std::string &name) const;
 
-private:
+  private:
     std::map<std::string, Renderer> renderers_;
 };
 
-}  // namespace cpu_render
-}  // namespace mmdm
+} // namespace cpu_render
+} // namespace mmdm

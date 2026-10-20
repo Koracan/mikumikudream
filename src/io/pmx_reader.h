@@ -13,6 +13,6 @@ struct LoadStats {
     double total_ms() const { return read_ms + parse_ms + convert_ms; }
 };
 
-bool load_model_file(const std::string& path, ModelInstance& out, std::string& error, LoadStats* stats = nullptr);
+bool load_model_file(const std::string &path, ModelInstance &out, std::string &error, LoadStats *stats = nullptr);
 
 }

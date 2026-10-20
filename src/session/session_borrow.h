@@ -11,18 +11,17 @@ namespace gui {
 class AppSession;
 class TimelineSession;
 
-void borrow_session_for_operator(const std::string& operator_name, TimelineSession* session,
-                                 InteractionContext* ctx);
+void borrow_session_for_operator(const std::string &operator_name, TimelineSession *session, InteractionContext *ctx);
 
 class SessionBorrow {
-public:
-    SessionBorrow(AppSession* session, mmdm::HostMarker* host, std::string surface);
+  public:
+    SessionBorrow(AppSession *session, mmdm::HostMarker *host, std::string surface);
 
-    mmdm::InteractionContext& borrow(const std::string& operator_name);
+    mmdm::InteractionContext &borrow(const std::string &operator_name);
 
-private:
-    AppSession* session_ = nullptr;
-    mmdm::HostMarker* host_ = nullptr;
+  private:
+    AppSession *session_ = nullptr;
+    mmdm::HostMarker *host_ = nullptr;
     std::string surface_;
     AppSessionDigests digests_;
     mmdm::BoneSelection selection_;

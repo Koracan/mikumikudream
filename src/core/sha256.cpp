@@ -15,27 +15,21 @@ constexpr std::uint32_t kTable[64] = {
     0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
     0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u, 0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u};
 
-inline std::uint32_t rotr(std::uint32_t value, int bits) {
-    return (value >> bits) | (value << (32 - bits));
-}
+inline std::uint32_t rotr(std::uint32_t value, int bits) { return (value >> bits) | (value << (32 - bits)); }
 
 }
 
 Sha256::Sha256()
-    : h_{0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au, 0x510e527fu, 0x9b05688cu, 0x1f83d9abu,
-         0x5be0cd19u},
-      buffered_(0),
-      total_bytes_(0) {
+    : h_{0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au, 0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u},
+      buffered_(0), total_bytes_(0) {
     std::memset(buffer_, 0, sizeof(buffer_));
 }
 
-void Sha256::transform(const unsigned char* block) {
+void Sha256::transform(const unsigned char *block) {
     std::uint32_t w[64];
     for (int i = 0; i < 16; ++i) {
-        w[i] = (static_cast<std::uint32_t>(block[i * 4]) << 24) |
-               (static_cast<std::uint32_t>(block[i * 4 + 1]) << 16) |
-               (static_cast<std::uint32_t>(block[i * 4 + 2]) << 8) |
-               static_cast<std::uint32_t>(block[i * 4 + 3]);
+        w[i] = (static_cast<std::uint32_t>(block[i * 4]) << 24) | (static_cast<std::uint32_t>(block[i * 4 + 1]) << 16) |
+               (static_cast<std::uint32_t>(block[i * 4 + 2]) << 8) | static_cast<std::uint32_t>(block[i * 4 + 3]);
     }
     for (int i = 16; i < 64; ++i) {
         const std::uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
@@ -71,8 +65,8 @@ void Sha256::transform(const unsigned char* block) {
     h_[7] += hh;
 }
 
-void Sha256::update(const void* data, std::size_t size) {
-    const auto* bytes = static_cast<const unsigned char*>(data);
+void Sha256::update(const void *data, std::size_t size) {
+    const auto *bytes = static_cast<const unsigned char *>(data);
     total_bytes_ += size;
 
     if (buffered_ != 0) {
@@ -103,10 +97,12 @@ std::string Sha256::hex_digest() {
     unsigned char tail[128];
     std::size_t tail_size = 0;
     tail[tail_size++] = 0x80;
-    while ((buffered_ + tail_size) % 64 != 56) tail[tail_size++] = 0x00;
-    for (int i = 7; i >= 0; --i) tail[tail_size++] = static_cast<unsigned char>((bits >> (8 * i)) & 0xFFu);
+    while ((buffered_ + tail_size) % 64 != 56)
+        tail[tail_size++] = 0x00;
+    for (int i = 7; i >= 0; --i)
+        tail[tail_size++] = static_cast<unsigned char>((bits >> (8 * i)) & 0xFFu);
 
-    const unsigned char* cursor = tail;
+    const unsigned char *cursor = tail;
     std::size_t remaining = tail_size;
     if (buffered_ != 0) {
         const std::size_t take = 64 - buffered_;

@@ -17,11 +17,11 @@ namespace gui {
 namespace i18n {
 namespace {
 
-const char* const kLanguageEnv = "MMDM_UI_LANG";
-const char* const kCatalogEnv = "MMDM_I18N_CATALOG";
-const char* const kCatalogSubdir = "i18n";
-const char* const kCatalogName = "catalog.tsv";
-const char* const kDefaultLanguage = "en";
+const char *const kLanguageEnv = "MMDM_UI_LANG";
+const char *const kCatalogEnv = "MMDM_I18N_CATALOG";
+const char *const kCatalogSubdir = "i18n";
+const char *const kCatalogName = "catalog.tsv";
+const char *const kDefaultLanguage = "en";
 
 struct State {
     Language language = Language::English;
@@ -42,60 +42,65 @@ std::string lower_ascii(std::string value) {
     return value;
 }
 
-std::string trimmed(const QString& text) { return text.trimmed().toStdString(); }
+std::string trimmed(const QString &text) { return text.trimmed().toStdString(); }
 
-bool good_key(const std::string& key) {
-    if (key.empty()) return false;
+bool good_key(const std::string &key) {
+    if (key.empty())
+        return false;
     for (char c : key) {
-        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-                        c == '.' || c == '_' || c == '-';
-        if (!ok) return false;
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' ||
+                        c == '_' || c == '-';
+        if (!ok)
+            return false;
     }
     return true;
 }
 
-bool good_language(const std::string& code) {
-    if (code.size() < 2 || code.size() > 5) return false;
+bool good_language(const std::string &code) {
+    if (code.size() < 2 || code.size() > 5)
+        return false;
     for (char c : code) {
-        if (c < 'a' || c > 'z') return false;
+        if (c < 'a' || c > 'z')
+            return false;
     }
     return true;
 }
 
-std::string base_language(const std::string& name) {
+std::string base_language(const std::string &name) {
     const std::size_t cut = name.find_first_of("_-");
     return lower_ascii(cut == std::string::npos ? name : name.substr(0, cut));
 }
 
-Language language_from_name(const std::string& name, bool* known) {
+Language language_from_name(const std::string &name, bool *known) {
     *known = true;
     const std::string base = base_language(name);
-    if (base == "zh") return Language::Chinese;
-    if (base == "en") return Language::English;
+    if (base == "zh")
+        return Language::Chinese;
+    if (base == "en")
+        return Language::English;
     *known = false;
     return Language::English;
 }
 
 std::string catalog_path() {
     const std::string given = trimmed(qEnvironmentVariable(kCatalogEnv));
-    if (!given.empty()) return given;
-    const QString dir = QCoreApplication::instance() != nullptr
-                            ? QCoreApplication::applicationDirPath()
-                            : QString::fromUtf8(".");
-    const QString relative = QString::fromUtf8("%1/%2").arg(QString::fromUtf8(kCatalogSubdir),
-                                                             QString::fromUtf8(kCatalogName));
+    if (!given.empty())
+        return given;
+    const QString dir =
+        QCoreApplication::instance() != nullptr ? QCoreApplication::applicationDirPath() : QString::fromUtf8(".");
+    const QString relative =
+        QString::fromUtf8("%1/%2").arg(QString::fromUtf8(kCatalogSubdir), QString::fromUtf8(kCatalogName));
     return QDir(dir).filePath(relative).toStdString();
 }
 
-void parse_catalog(State& state) {
+void parse_catalog(State &state) {
     state.catalog = Catalog{};
     const std::string given = trimmed(qEnvironmentVariable(kCatalogEnv));
     state.catalog.candidate = given.empty() ? std::string(kCatalogSubdir) + "/" + kCatalogName : given;
     QFile file(QString::fromStdString(catalog_path()));
     if (!file.open(QIODevice::ReadOnly)) {
         state.catalog.problem = "cannot open " + state.catalog.candidate;
-        state.notice = "[!] i18n catalog not loaded (tried " + state.catalog.candidate +
-                       "): " + state.catalog.problem;
+        state.notice = "[!] i18n catalog not loaded (tried " + state.catalog.candidate + "): " + state.catalog.problem;
         return;
     }
     const QString text = QString::fromUtf8(file.readAll());
@@ -108,7 +113,8 @@ void parse_catalog(State& state) {
             line.chop(1);
             ++bad;
         }
-        if (line.isEmpty() || line.startsWith(QLatin1Char('#'))) continue;
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
+            continue;
         const QStringList fields = line.split(QLatin1Char('\t'));
         if (fields.size() != 3) {
             ++bad;
@@ -126,18 +132,18 @@ void parse_catalog(State& state) {
     state.catalog.entries = state.table.size();
     state.catalog.skipped = bad;
     if (bad > 0) {
-        state.catalog.problem = std::to_string(bad) + " unusable line(s) in " +
-                                state.catalog.candidate;
+        state.catalog.problem = std::to_string(bad) + " unusable line(s) in " + state.catalog.candidate;
         state.notice = "[!] i18n catalog loaded with " + state.catalog.problem;
     }
 }
 
-State& state() {
+State &state() {
     static State instance = [] {
         State built;
         built.locale = QLocale::system().name().toStdString();
         built.request = trimmed(qEnvironmentVariable(kLanguageEnv));
-        if (built.request.empty()) built.request = built.locale;
+        if (built.request.empty())
+            built.request = built.locale;
         built.language = language_from_name(built.request, &built.request_known);
         if (!built.request_known) {
             built.fallback = "no catalog language for " + built.request + " (English)";
@@ -152,81 +158,88 @@ State& state() {
 
 Language language() { return state().language; }
 
-const char* language_code(Language value) {
-    return value == Language::Chinese ? "zh" : kDefaultLanguage;
-}
+const char *language_code(Language value) { return value == Language::Chinese ? "zh" : kDefaultLanguage; }
 
 QString language_name(Language value) { return tr(std::string("language.") + language_code(value)); }
 
-QString tr(const std::string& key) {
-    if (key.empty()) return QString();
-    State& current = state();
+QString tr(const std::string &key) {
+    if (key.empty())
+        return QString();
+    State &current = state();
     const auto found = current.table.find(std::make_pair(key, std::string(language_code(current.language))));
-    if (found != current.table.end()) return QString::fromStdString(found->second);
+    if (found != current.table.end())
+        return QString::fromStdString(found->second);
     const auto fallback = current.table.find(std::make_pair(key, std::string(kDefaultLanguage)));
-    if (fallback != current.table.end()) return QString::fromStdString(fallback->second);
+    if (fallback != current.table.end())
+        return QString::fromStdString(fallback->second);
     return QString::fromStdString(key);
 }
 
-QString tr(const char* key) { return tr(std::string(key != nullptr ? key : "")); }
+QString tr(const char *key) { return tr(std::string(key != nullptr ? key : "")); }
 
-std::string action_key_suffix(const std::string& name) {
+std::string action_key_suffix(const std::string &name) {
     const std::string prefix = "mmdm_action_";
     return name.rfind(prefix, 0) == 0 ? name.substr(prefix.size()) : name;
 }
 
-QString action_label(const std::string& name) { return tr("action." + action_key_suffix(name)); }
+QString action_label(const std::string &name) { return tr("action." + action_key_suffix(name)); }
 
-QString action_tip(const std::string& name) { return tr("action_tip." + action_key_suffix(name)); }
+QString action_tip(const std::string &name) { return tr("action_tip." + action_key_suffix(name)); }
 
 std::vector<std::string> supported_languages() { return {kDefaultLanguage, "zh"}; }
 
-bool language_named(const std::string& code, Language* out) {
-    for (const std::string& name : supported_languages()) {
-        if (code != name) continue;
+bool language_named(const std::string &code, Language *out) {
+    for (const std::string &name : supported_languages()) {
+        if (code != name)
+            continue;
         bool known = false;
         const Language value = language_from_name(name, &known);
-        if (!known) return false;
-        if (out != nullptr) *out = value;
+        if (!known)
+            return false;
+        if (out != nullptr)
+            *out = value;
         return true;
     }
     return false;
 }
 
-std::string language_codes_text(const std::string& separator) {
+std::string language_codes_text(const std::string &separator) {
     std::string text;
-    for (const std::string& name : supported_languages()) {
-        if (!text.empty()) text += separator;
+    for (const std::string &name : supported_languages()) {
+        if (!text.empty())
+            text += separator;
         text += name;
     }
     return text;
 }
 
 void set_language(Language value) {
-    State& current = state();
-    if (current.language == value) return;
+    State &current = state();
+    if (current.language == value)
+        return;
     current.language = value;
     current.fallback.clear();
-    for (const auto& hook : current.hooks) {
-        if (hook.second) hook.second();
+    for (const auto &hook : current.hooks) {
+        if (hook.second)
+            hook.second();
     }
 }
 
 int on_language_changed(std::function<void()> hook) {
-    State& current = state();
+    State &current = state();
     const int handle = current.next_hook++;
     current.hooks.emplace_back(handle, std::move(hook));
     return handle;
 }
 
 void forget_language_hook(int handle) {
-    State& current = state();
+    State &current = state();
     current.hooks.erase(std::remove_if(current.hooks.begin(), current.hooks.end(),
-                                       [handle](const auto& hook) { return hook.first == handle; }),
-                         current.hooks.end());
+                                       [handle](const auto &hook) { return hook.first == handle; }),
+                        current.hooks.end());
 }
 
-const Catalog& catalog() { return state().catalog; }
+const Catalog &catalog() { return state().catalog; }
 
 std::string catalog_notice() { return state().notice; }
 

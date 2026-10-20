@@ -5,7 +5,7 @@
 
 namespace mmdm {
 
-extern const char* const kPortablePythonDirName;
+extern const char *const kPortablePythonDirName;
 
 struct PythonCandidate {
     std::string path;
@@ -28,12 +28,12 @@ std::string baked_python_home();
 
 std::string baked_python_abi();
 
-std::vector<std::string> render_python_candidates(const std::vector<PythonCandidate>& candidates);
+std::vector<std::string> render_python_candidates(const std::vector<PythonCandidate> &candidates);
 
-std::vector<std::string> render_python_runtime(const PythonRuntime& runtime);
+std::vector<std::string> render_python_runtime(const PythonRuntime &runtime);
 
 // 便携构建不许有构建机绝对路径：python3XX.dll 必须在 exe 旁边（DELAYLOAD 走不通，实测 LNK1194）。
 
-bool register_python_runtime_dll_dir(const PythonRuntime& runtime);
+bool register_python_runtime_dll_dir(const PythonRuntime &runtime);
 
 }

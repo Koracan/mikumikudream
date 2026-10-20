@@ -9,7 +9,7 @@
 namespace mmdm {
 namespace {
 
-std::string jstr(const std::string& value) { return "\"" + value + "\""; }
+std::string jstr(const std::string &value) { return "\"" + value + "\""; }
 
 std::string number_text(double value) {
     char buffer[64];
@@ -20,21 +20,26 @@ std::string number_text(double value) {
 std::string cwd_text() {
     std::error_code ec;
     const std::filesystem::path cwd = std::filesystem::current_path(ec);
-    if (ec) return std::string(".");
+    if (ec)
+        return std::string(".");
     return path_normalize(cwd.generic_string());
 }
 
-bool same_manifest_header(const Manifest& a, const Manifest& b, std::string* err) {
-    const auto fail = [&](const std::string& field, const std::string& left, const std::string& right) {
+bool same_manifest_header(const Manifest &a, const Manifest &b, std::string *err) {
+    const auto fail = [&](const std::string &field, const std::string &left, const std::string &right) {
         *err = "compose: the source manifests disagree on " + field + ": " + jstr(left) + " vs " + jstr(right) +
                " -- they do not describe one run, so merging them would produce a manifest that is false about "
                "at least one of them. Re-run the pipeline from a single set of inputs instead.";
         return false;
     };
-    if (a.tool.name != b.tool.name) return fail("tool.name", a.tool.name, b.tool.name);
-    if (a.tool.version != b.tool.version) return fail("tool.version", a.tool.version, b.tool.version);
-    if (a.tool.build_kind != b.tool.build_kind) return fail("tool.build_kind", a.tool.build_kind, b.tool.build_kind);
-    if (a.bullet.version != b.bullet.version) return fail("bullet.version", a.bullet.version, b.bullet.version);
+    if (a.tool.name != b.tool.name)
+        return fail("tool.name", a.tool.name, b.tool.name);
+    if (a.tool.version != b.tool.version)
+        return fail("tool.version", a.tool.version, b.tool.version);
+    if (a.tool.build_kind != b.tool.build_kind)
+        return fail("tool.build_kind", a.tool.build_kind, b.tool.build_kind);
+    if (a.bullet.version != b.bullet.version)
+        return fail("bullet.version", a.bullet.version, b.bullet.version);
     if (a.bullet.bt_bullet_version != b.bullet.bt_bullet_version) {
         return fail("bullet.bt_bullet_version", std::to_string(a.bullet.bt_bullet_version),
                     std::to_string(b.bullet.bt_bullet_version));
@@ -45,9 +50,10 @@ bool same_manifest_header(const Manifest& a, const Manifest& b, std::string* err
     if (a.conventions.handedness != b.conventions.handedness) {
         return fail("conventions.handedness", a.conventions.handedness, b.conventions.handedness);
     }
-    if (a.conventions.up_axis != b.conventions.up_axis) return fail("conventions.up_axis", a.conventions.up_axis,
-                                                                   b.conventions.up_axis);
-    if (a.conventions.unit != b.conventions.unit) return fail("conventions.unit", a.conventions.unit, b.conventions.unit);
+    if (a.conventions.up_axis != b.conventions.up_axis)
+        return fail("conventions.up_axis", a.conventions.up_axis, b.conventions.up_axis);
+    if (a.conventions.unit != b.conventions.unit)
+        return fail("conventions.unit", a.conventions.unit, b.conventions.unit);
     if (a.conventions.fps != b.conventions.fps) {
         return fail("conventions.fps", number_text(a.conventions.fps), number_text(b.conventions.fps));
     }
@@ -81,14 +87,13 @@ bool same_manifest_header(const Manifest& a, const Manifest& b, std::string* err
             return fail("physics.gravity", number_text(a.physics.gravity[i]), number_text(b.physics.gravity[i]));
         }
     }
-    if (a.physics.has_start_frame && b.physics.has_start_frame &&
-        a.physics.start_frame != b.physics.start_frame) {
+    if (a.physics.has_start_frame && b.physics.has_start_frame && a.physics.start_frame != b.physics.start_frame) {
         return fail("physics.start_frame", std::to_string(a.physics.start_frame),
                     std::to_string(b.physics.start_frame));
     }
     if (a.physics_inputs.recorded && b.physics_inputs.recorded) {
-        const ManifestPhysicsInputs& left = a.physics_inputs;
-        const ManifestPhysicsInputs& right = b.physics_inputs;
+        const ManifestPhysicsInputs &left = a.physics_inputs;
+        const ManifestPhysicsInputs &right = b.physics_inputs;
         if (left.profile_name != right.profile_name) {
             return fail("physics_inputs.profile_name", left.profile_name, right.profile_name);
         }
@@ -149,27 +154,29 @@ struct MergeState {
     std::vector<std::string> provenance;
 };
 
-bool rebase_entry(const std::string& source_manifest, const ManifestEntry& entry, bool is_input, MergeState* state,
-                  std::string* err) {
+bool rebase_entry(const std::string &source_manifest, const ManifestEntry &entry, bool is_input, MergeState *state,
+                  std::string *err) {
     const std::string resolved = resolve_manifest_path(source_manifest, entry.path);
     ManifestEntry fresh;
     std::string entry_error;
     if (!make_entry(entry.role, resolved, &fresh, &entry_error)) {
-        *err = "compose: cannot re-hash " + std::string(is_input ? "inputs" : "outputs") + " entry role=" +
-               entry.role + " path=" + entry.path + " (from " + source_manifest + "): " + entry_error;
+        *err = "compose: cannot re-hash " + std::string(is_input ? "inputs" : "outputs") + " entry role=" + entry.role +
+               " path=" + entry.path + " (from " + source_manifest + "): " + entry_error;
         return false;
     }
     if (fresh.sha256 != entry.sha256 || fresh.bytes != entry.bytes) {
         *err = "compose: " + std::string(is_input ? "inputs" : "outputs") + " entry role=" + entry.role +
                " path=" + entry.path + " (from " + source_manifest +
-               ") does not match the bytes on disk: recorded sha256=" + entry.sha256 + " bytes=" +
-               std::to_string(entry.bytes) + ", actual sha256=" + fresh.sha256 + " bytes=" +
-               std::to_string(fresh.bytes) + " -- one of the upstream manifests is stale or the file changed";
+               ") does not match the bytes on disk: recorded sha256=" + entry.sha256 +
+               " bytes=" + std::to_string(entry.bytes) + ", actual sha256=" + fresh.sha256 +
+               " bytes=" + std::to_string(fresh.bytes) +
+               " -- one of the upstream manifests is stale or the file changed";
         return false;
     }
     const std::string absolute = path_absolute(cwd_text(), resolved);
     const std::string key = (is_input ? "in|" : "out|") + entry.role + "|" + absolute;
-    if (state->seen.count(key) != 0) return true;
+    if (state->seen.count(key) != 0)
+        return true;
     state->seen.insert(key);
 
     ManifestEntry out_entry = fresh;
@@ -184,8 +191,8 @@ bool rebase_entry(const std::string& source_manifest, const ManifestEntry& entry
     return true;
 }
 
-bool add_extra(const std::string& base_dir, const ManifestEntry& entry, bool is_input, MergeState* state,
-               std::string* err) {
+bool add_extra(const std::string &base_dir, const ManifestEntry &entry, bool is_input, MergeState *state,
+               std::string *err) {
     const std::string absolute = path_absolute(cwd_text(), entry.path);
     ManifestEntry fresh;
     std::string entry_error;
@@ -195,7 +202,8 @@ bool add_extra(const std::string& base_dir, const ManifestEntry& entry, bool is_
         return false;
     }
     const std::string key = (is_input ? "in|" : "out|") + entry.role + "|" + absolute;
-    if (state->seen.count(key) != 0) return true;
+    if (state->seen.count(key) != 0)
+        return true;
     state->seen.insert(key);
     ManifestEntry out_entry = fresh;
     out_entry.path = path_relative(base_dir, absolute);
@@ -211,7 +219,7 @@ bool add_extra(const std::string& base_dir, const ManifestEntry& entry, bool is_
 
 }
 
-bool compose_manifest(const ComposeOptions& options, std::string* err, std::string* info) {
+bool compose_manifest(const ComposeOptions &options, std::string *err, std::string *info) {
     if (options.sources.empty()) {
         *err = "compose needs at least one source manifest (--from <a.json[,b.json...]> or a directory)";
         return false;
@@ -226,7 +234,7 @@ bool compose_manifest(const ComposeOptions& options, std::string* err, std::stri
     bool have_header = false;
     std::vector<std::string> source_list;
 
-    for (const std::string& raw_source : options.sources) {
+    for (const std::string &raw_source : options.sources) {
         std::string source = path_normalize(raw_source);
         std::error_code ec;
         if (std::filesystem::is_directory(std::filesystem::u8path(source), ec)) {
@@ -249,24 +257,28 @@ bool compose_manifest(const ComposeOptions& options, std::string* err, std::stri
         } else if (!same_manifest_header(merged, manifest, err)) {
             return false;
         }
-        for (const ManifestEntry& entry : manifest.inputs) {
-            if (!rebase_entry(source, entry, true, &state, err)) return false;
+        for (const ManifestEntry &entry : manifest.inputs) {
+            if (!rebase_entry(source, entry, true, &state, err))
+                return false;
         }
-        for (const ManifestEntry& entry : manifest.outputs) {
-            if (!rebase_entry(source, entry, false, &state, err)) return false;
+        for (const ManifestEntry &entry : manifest.outputs) {
+            if (!rebase_entry(source, entry, false, &state, err))
+                return false;
         }
-        for (const ManifestOperator& op : manifest.operators) {
+        for (const ManifestOperator &op : manifest.operators) {
             merged.operators.push_back(op);
         }
     }
 
-    for (const ManifestEntry& entry : options.extra_inputs) {
-        if (!add_extra(base_dir, entry, true, &state, err)) return false;
+    for (const ManifestEntry &entry : options.extra_inputs) {
+        if (!add_extra(base_dir, entry, true, &state, err))
+            return false;
     }
-    for (const ManifestEntry& entry : options.extra_outputs) {
-        if (!add_extra(base_dir, entry, false, &state, err)) return false;
+    for (const ManifestEntry &entry : options.extra_outputs) {
+        if (!add_extra(base_dir, entry, false, &state, err))
+            return false;
     }
-    for (const std::string& name : options.extra_operators) {
+    for (const std::string &name : options.extra_operators) {
         ManifestOperator op;
         op.name = name;
         merged.operators.push_back(op);
@@ -285,12 +297,13 @@ bool compose_manifest(const ComposeOptions& options, std::string* err, std::stri
 
     merged.inputs = state.inputs;
     merged.outputs = state.outputs;
-        // 合成时间戳由调用方决定：这里绝不自己塞墙钟（确定性）。
+    // 合成时间戳由调用方决定：这里绝不自己塞墙钟（确定性）。
 
     merged.generated_at_utc.clear();
 
     std::string write_error;
-    if (options.stamp) merged.generated_at_utc = utc_now_iso8601();
+    if (options.stamp)
+        merged.generated_at_utc = utc_now_iso8601();
     if (!write_manifest(output_path, merged, options.stamp, &write_error)) {
         *err = "compose: cannot write '" + output_path + "': " + write_error;
         return false;
@@ -301,7 +314,8 @@ bool compose_manifest(const ComposeOptions& options, std::string* err, std::stri
                            output_path + " (inputs " + std::to_string(merged.inputs.size()) + ", outputs " +
                            std::to_string(merged.outputs.size()) + ", operators " +
                            std::to_string(merged.operators.size()) + ")";
-        for (const std::string& line : state.provenance) text += "\n  " + line;
+        for (const std::string &line : state.provenance)
+            text += "\n  " + line;
         *info = text;
     }
     return true;

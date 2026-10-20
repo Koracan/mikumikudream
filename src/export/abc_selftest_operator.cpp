@@ -21,7 +21,7 @@ constexpr double kFps = 30.0;
 constexpr float kSpan[3] = {1.0f, 1.0f, 0.9f};
 constexpr float kOrigin[3] = {-1.2f, -0.5f, -0.7f};
 
-std::string fmt3(const char* format, double a, double b, double c) {
+std::string fmt3(const char *format, double a, double b, double c) {
     char buf[160];
     std::snprintf(buf, sizeof(buf), format, a, b, c);
     return std::string(buf);
@@ -61,7 +61,8 @@ MeshData build_synthetic_mesh() {
             for (int k = 0; k < kGrid; ++k) {
                 const bool interior = i > 0 && i < kGrid - 1 && j > 0 && j < kGrid - 1 && k > 0 && k < kGrid - 1;
                 index[i][j][k] = -1;
-                if (interior) continue;
+                if (interior)
+                    continue;
                 index[i][j][k] = static_cast<int>(m.vertices.size());
                 m.vertices.push_back(corner(i, j, k));
             }
@@ -92,17 +93,19 @@ MeshData build_synthetic_mesh() {
 
     m.face_vertex_counts.reserve(quads.size());
     m.face_indices.reserve(quads.size() * 4);
-    for (const std::vector<int>& q : quads) {
+    for (const std::vector<int> &q : quads) {
         m.face_vertex_counts.push_back(4);
-        for (int c = 0; c < 4; ++c) m.face_indices.push_back(q[c]);
+        for (int c = 0; c < 4; ++c)
+            m.face_indices.push_back(q[c]);
     }
     return m;
 }
 
-bool build_model_mesh(const std::string& path, MeshData& m, std::string& error) {
+bool build_model_mesh(const std::string &path, MeshData &m, std::string &error) {
     ModelInstance model;
     LoadStats stats;
-    if (!load_model_file(path, model, error, &stats)) return false;
+    if (!load_model_file(path, model, error, &stats))
+        return false;
     if (model.vertices.empty()) {
         error = "model has no vertices: " + path;
         return false;
@@ -113,7 +116,7 @@ bool build_model_mesh(const std::string& path, MeshData& m, std::string& error) 
     }
     m.vertices.reserve(model.vertices.size());
     m.normals.reserve(model.vertices.size());
-    for (const Vertex& v : model.vertices) {
+    for (const Vertex &v : model.vertices) {
         m.vertices.push_back({v.origin.x, v.origin.y, v.origin.z});
         m.normals.push_back({v.normal.x, v.normal.y, v.normal.z});
     }
@@ -123,7 +126,7 @@ bool build_model_mesh(const std::string& path, MeshData& m, std::string& error) 
     return true;
 }
 
-void reverse_each_face(MeshData& m) {
+void reverse_each_face(MeshData &m) {
     std::size_t offset = 0;
     for (int n : m.face_vertex_counts) {
         for (int i = 0, j = n - 1; i < j; ++i, --j)
@@ -133,15 +136,25 @@ void reverse_each_face(MeshData& m) {
     }
 }
 
-std::string json_quote(const std::string& s) {
+std::string json_quote(const std::string &s) {
     std::string out = "\"";
     for (unsigned char ch : s) {
         switch (ch) {
-        case '"': out += "\\\""; break;
-        case '\\': out += "\\\\"; break;
-        case '\n': out += "\\n"; break;
-        case '\r': out += "\\r"; break;
-        case '\t': out += "\\t"; break;
+        case '"':
+            out += "\\\"";
+            break;
+        case '\\':
+            out += "\\\\";
+            break;
+        case '\n':
+            out += "\\n";
+            break;
+        case '\r':
+            out += "\\r";
+            break;
+        case '\t':
+            out += "\\t";
+            break;
         default:
             if (ch < 0x20) {
                 char buf[8];
@@ -156,9 +169,9 @@ std::string json_quote(const std::string& s) {
     return out;
 }
 
-bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const MeshData& mesh,
-                         const std::vector<AbcMeshSample>& samples, const std::string& source_model,
-                         std::string& error) {
+bool write_expected_json(const std::string &path, const AbcMeshSpec &spec, const MeshData &mesh,
+                         const std::vector<AbcMeshSample> &samples, const std::string &source_model,
+                         std::string &error) {
     std::ofstream out(path, std::ios::binary);
     if (!out) {
         error = "cannot open --expected-file for writing: " + path;
@@ -166,12 +179,13 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
     }
     char buf[160];
     const bool with_normals = !mesh.normals.empty();
-    const char* schema = with_normals ? "mmdm-abc-selftest-expected/2" : "mmdm-abc-selftest-expected/1";
+    const char *schema = with_normals ? "mmdm-abc-selftest-expected/2" : "mmdm-abc-selftest-expected/1";
     std::snprintf(buf, sizeof(buf), "%.9g", spec.fps);
     out << "{\n";
     out << "  \"schema\": \"" << schema << "\",\n";
     out << "  \"object_name\": " << json_quote(spec.object_name) << ",\n";
-    if (with_normals) out << "  \"source_model\": " << json_quote(source_model) << ",\n";
+    if (with_normals)
+        out << "  \"source_model\": " << json_quote(source_model) << ",\n";
     out << "  \"fps\": " << buf << ",\n";
     out << "  \"frame_count\": " << spec.frame_count << ",\n";
     out << "  \"vertex_count\": " << samples[0].vertices.size() << ",\n";
@@ -180,17 +194,19 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
         out << (i ? ", " : "") << mesh.face_vertex_counts[i];
     out << "],\n";
     out << "  \"face_indices\": [";
-    for (std::size_t i = 0; i < mesh.face_indices.size(); ++i) out << (i ? ", " : "") << mesh.face_indices[i];
+    for (std::size_t i = 0; i < mesh.face_indices.size(); ++i)
+        out << (i ? ", " : "") << mesh.face_indices[i];
     out << "],\n";
 
     const std::vector<int> abc_faces = abc_face_indices_from_internal(spec);
     out << "  \"abc_face_indices\": [";
-    for (std::size_t i = 0; i < abc_faces.size(); ++i) out << (i ? ", " : "") << abc_faces[i];
+    for (std::size_t i = 0; i < abc_faces.size(); ++i)
+        out << (i ? ", " : "") << abc_faces[i];
     out << "],\n";
 
     out << "  \"abc_vertices_frame0\": [";
     for (std::size_t v = 0; v < samples[0].vertices.size(); ++v) {
-        const auto& p = samples[0].vertices[v];
+        const auto &p = samples[0].vertices[v];
         out << (v ? ", " : "") << fmt3("[%.9g, %.9g, %.9g]", p[0], p[1], -p[2]);
     }
     out << "],\n";
@@ -198,7 +214,7 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
     if (with_normals) {
         out << "  \"blender_normals\": [";
         for (std::size_t v = 0; v < mesh.normals.size(); ++v) {
-            const auto& n = mesh.normals[v];
+            const auto &n = mesh.normals[v];
             out << (v ? ", " : "") << fmt3("[%.9g, %.9g, %.9g]", n[0], n[2], n[1]);
         }
         out << "],\n";
@@ -208,10 +224,9 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
     for (int f = 0; f < spec.frame_count; ++f) {
         out << (f ? ",\n" : "\n");
         out << "    {\"frame\": " << f << ", \"blender_vertices\": [";
-        const auto& verts = samples[f].vertices;
+        const auto &verts = samples[f].vertices;
         for (std::size_t v = 0; v < verts.size(); ++v) {
-            out << (v ? ", " : "")
-                << fmt3("[%.9g, %.9g, %.9g]", verts[v][0], verts[v][2], verts[v][1]);
+            out << (v ? ", " : "") << fmt3("[%.9g, %.9g, %.9g]", verts[v][0], verts[v][2], verts[v][1]);
         }
         out << "]}";
     }
@@ -227,19 +242,21 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
 }
 
 Operator make_abc_selftest_operator() {
-    Operator op{"abc_selftest", {kWayExecute, false, false,
-                                 OperatorVisibility::Visible}};
-    op.summary = "self-check: write a mesh (built-in, or a model's rest pose) to .abc and dump the vertices it should have";
+    Operator op{"abc_selftest", {kWayExecute, false, false, OperatorVisibility::Visible}};
+    op.summary =
+        "self-check: write a mesh (built-in, or a model's rest pose) to .abc and dump the vertices it should have";
     op.params = {
         {"output", true, "path of the .abc file to write (Ogawa, one sample per 1/30 s)", "", ParamType::Text},
-        {"expected-file", true,
-         "path of the JSON file with the expected vertices (and, with --model, the normals)", "", ParamType::Text},
+        {"expected-file", true, "path of the JSON file with the expected vertices (and, with --model, the normals)", "",
+         ParamType::Text},
         {"model", false,
-         "optional PMX path: write the model's rest pose (every frame the same undeformed vertices) instead of the built-in mesh, and add its vertex normals to the JSON", "", ParamType::Text},
+         "optional PMX path: write the model's rest pose (every frame the same undeformed vertices) instead of the built-in mesh, and add its vertex normals to the JSON",
+         "", ParamType::Text},
         {"flip-winding", false,
-         "off (default) = write the mesh as it is; on = deliberately write the opposite winding, so that the winding check has something to catch (the output is then not a correct mesh)", "", ParamType::Switch},
+         "off (default) = write the mesh as it is; on = deliberately write the opposite winding, so that the winding check has something to catch (the output is then not a correct mesh)",
+         "", ParamType::Switch},
     };
-    op.execute = [](const Params& params) -> OperatorResult {
+    op.execute = [](const Params &params) -> OperatorResult {
         std::vector<std::string> log;
         const std::string output = params.at("output");
         const std::string expected_file = params.at("expected-file");
@@ -261,7 +278,8 @@ Operator make_abc_selftest_operator() {
         } else {
             mesh = build_synthetic_mesh();
         }
-        if (flip) reverse_each_face(mesh);
+        if (flip)
+            reverse_each_face(mesh);
 
         AbcMeshSpec spec;
         spec.object_name = "selftest_mesh";
@@ -285,8 +303,8 @@ Operator make_abc_selftest_operator() {
                     s.vertices.push_back(mesh.vertices[v]);
                 } else {
                     const std::array<float, 3> d = displacement(f, static_cast<int>(v));
-                    s.vertices.push_back({mesh.vertices[v][0] + d[0], mesh.vertices[v][1] + d[1],
-                                          mesh.vertices[v][2] + d[2]});
+                    s.vertices.push_back(
+                        {mesh.vertices[v][0] + d[0], mesh.vertices[v][1] + d[1], mesh.vertices[v][2] + d[2]});
                 }
             }
             samples.push_back(std::move(s));
@@ -298,11 +316,12 @@ Operator make_abc_selftest_operator() {
             head += ", " + std::to_string(mesh.vertices.size()) + " verts / " +
                     std::to_string(mesh.face_vertex_counts.size()) + " faces / " + std::to_string(frames) +
                     " frames @30fps object=" + spec.object_name;
-            if (flip) head += " [FLIP-WINDING A/B CONTROL]";
+            if (flip)
+                head += " [FLIP-WINDING A/B CONTROL]";
             log.push_back(log_line(LogLevel::Info, head));
             if (model_mode)
-                log.push_back(log_line(LogLevel::Info, "read model: " + source_model +
-                                                             " (rest pose; no animation/physics applied)"));
+                log.push_back(log_line(LogLevel::Info,
+                                       "read model: " + source_model + " (rest pose; no animation/physics applied)"));
             log.push_back(log_line(LogLevel::Info,
                                    "coords: internal MMD (left-handed, +Z into the screen) -> ABC (x, y, -z); "
                                    "Blender shows (x, z, y)"));

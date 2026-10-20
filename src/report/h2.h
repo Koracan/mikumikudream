@@ -44,9 +44,9 @@ struct H2Status {
     std::string frame_zero_note;
 };
 
-H2Status load_h2_status(const std::string& manifest_path, const std::string& h2_path_override);
+H2Status load_h2_status(const std::string &manifest_path, const std::string &h2_path_override);
 
-std::string h2_json(const H2Status& status);
-std::vector<std::string> h2_text_lines(const H2Status& status);
+std::string h2_json(const H2Status &status);
+std::vector<std::string> h2_text_lines(const H2Status &status);
 
 }

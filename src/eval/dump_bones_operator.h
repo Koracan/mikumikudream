@@ -4,7 +4,7 @@
 
 namespace mmdm {
 
-OperatorResult dump_bones_execute(const Params& params);
+OperatorResult dump_bones_execute(const Params &params);
 
 Operator dump_bones_headless_half();
 

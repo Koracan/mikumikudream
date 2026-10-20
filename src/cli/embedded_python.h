@@ -21,50 +21,49 @@ struct PythonEntryDecl {
     bool needs_context;
     std::string summary;
 };
-const std::vector<PythonEntryDecl>& python_module_entries();
+const std::vector<PythonEntryDecl> &python_module_entries();
 
 struct PythonRefusalDecl {
     std::string exception_name;
     std::string base_class;
     CallStatus status;
 };
-const std::vector<PythonRefusalDecl>& python_module_refusals();
+const std::vector<PythonRefusalDecl> &python_module_refusals();
 
-const char* python_module_name();
+const char *python_module_name();
 
-typedef PyObject* (*PythonModuleInit)(void);
+typedef PyObject *(*PythonModuleInit)(void);
 
-const char* ui_python_module_name();
-void register_ui_python_module(PythonModuleInit init,
-                               const std::vector<PythonEntryDecl>& entries,
-                               const std::vector<PythonRefusalDecl>& refusals);
+const char *ui_python_module_name();
+void register_ui_python_module(PythonModuleInit init, const std::vector<PythonEntryDecl> &entries,
+                               const std::vector<PythonRefusalDecl> &refusals);
 bool ui_python_module_present();
 PythonModuleInit ui_python_module_init();
-const std::vector<PythonEntryDecl>& ui_python_module_entries();
-const std::vector<PythonRefusalDecl>& ui_python_module_refusals();
-const PythonRefusalDecl& python_module_refusal(CallStatus status);
+const std::vector<PythonEntryDecl> &ui_python_module_entries();
+const std::vector<PythonRefusalDecl> &ui_python_module_refusals();
+const PythonRefusalDecl &python_module_refusal(CallStatus status);
 
-int run_python_script(const std::string& script_path, const std::vector<std::string>& script_args);
+int run_python_script(const std::string &script_path, const std::vector<std::string> &script_args);
 
-std::string prepare_python_config(PyConfig* config, const PythonRuntime& runtime);
+std::string prepare_python_config(PyConfig *config, const PythonRuntime &runtime);
 
-int print_python_info(std::ostream& out, std::ostream& err);
+int print_python_info(std::ostream &out, std::ostream &err);
 
 class PythonHost {
-public:
+  public:
     PythonHost();
     ~PythonHost();
-    PythonHost(const PythonHost&) = delete;
-    PythonHost& operator=(const PythonHost&) = delete;
+    PythonHost(const PythonHost &) = delete;
+    PythonHost &operator=(const PythonHost &) = delete;
 
     bool ok() const { return problem_.empty(); }
-    const std::string& problem() const { return problem_; }
-    PyObject* main_module() const { return main_module_; }
-    PyObject* fresh_globals() const;
+    const std::string &problem() const { return problem_; }
+    PyObject *main_module() const { return main_module_; }
+    PyObject *fresh_globals() const;
 
-private:
+  private:
     std::string problem_;
-    PyObject* main_module_ = nullptr;
+    PyObject *main_module_ = nullptr;
 };
 
 struct UiAskAnswer {
@@ -74,35 +73,31 @@ struct UiAskAnswer {
     std::vector<std::string> report;
 };
 class SessionAccess {
-public:
+  public:
     virtual ~SessionAccess() = default;
     virtual std::vector<std::string> session_account() const = 0;
 
-    virtual void the_script_named(const std::string& operator_name) = 0;
+    virtual void the_script_named(const std::string &operator_name) = 0;
 
-    virtual void borrow_interaction_context(const std::string& operator_name,
-                                           InteractionContext* context) = 0;
+    virtual void borrow_interaction_context(const std::string &operator_name, InteractionContext *context) = 0;
 
-    virtual mmdm::CallStatus run_the_operator(const std::string& operator_name,
-                                              const mmdm::Params& params,
-                                              mmdm::OperatorResult& out, std::string* problem);
+    virtual mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
+                                              mmdm::OperatorResult &out, std::string *problem);
 
-    virtual UiAskAnswer ask_choice(const std::string& question,
-                                   const std::vector<std::string>& options) = 0;
-    virtual UiAskAnswer ask_path(const std::string& kind) = 0;
+    virtual UiAskAnswer ask_choice(const std::string &question, const std::vector<std::string> &options) = 0;
+    virtual UiAskAnswer ask_path(const std::string &kind) = 0;
 };
 
-mmdm::CallStatus run_the_operator_here(SessionAccess* access, const std::string& operator_name,
-                                       const mmdm::Params& params, mmdm::OperatorResult& out,
-                                       std::string* problem);
+mmdm::CallStatus run_the_operator_here(SessionAccess *access, const std::string &operator_name,
+                                       const mmdm::Params &params, mmdm::OperatorResult &out, std::string *problem);
 
-void set_session_access(SessionAccess* access);
+void set_session_access(SessionAccess *access);
 void clear_session_access();
 
-SessionAccess* bound_session_access();
+SessionAccess *bound_session_access();
 
-std::string no_session_refusal(const std::string& what);
-std::string no_window_refusal(const std::string& what);
+std::string no_session_refusal(const std::string &what);
+std::string no_window_refusal(const std::string &what);
 
 struct ScriptReport {
     bool ready = false;
@@ -123,23 +118,23 @@ struct ScriptRecordLine {
     std::string verdict;
     bool judged_yes = false;
 };
-ScriptRecordLine script_record_line(const std::string& code, const ScriptReport& report);
+ScriptRecordLine script_record_line(const std::string &code, const ScriptReport &report);
 
 class ScriptInterpreter {
-public:
+  public:
     ScriptInterpreter();
     ~ScriptInterpreter();
-    ScriptInterpreter(const ScriptInterpreter&) = delete;
-    ScriptInterpreter& operator=(const ScriptInterpreter&) = delete;
+    ScriptInterpreter(const ScriptInterpreter &) = delete;
+    ScriptInterpreter &operator=(const ScriptInterpreter &) = delete;
 
     bool ready() const;
-    const std::string& problem() const;
-    ScriptReport run(const std::string& code);
+    const std::string &problem() const;
+    ScriptReport run(const std::string &code);
     long long executions() const { return executions_; }
 
-private:
+  private:
     std::unique_ptr<PythonHost> host_;
-    PyObject* globals_ = nullptr;
+    PyObject *globals_ = nullptr;
     long long executions_ = 0;
 };
 

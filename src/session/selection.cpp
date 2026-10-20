@@ -52,8 +52,10 @@ Closest closest_ray_segment(const Ray &ray, const Vec3 &a, const Vec3 &b) {
     if (t < 0.0f) {
         t = 0.0f;
         s = (e1 > kEpsilon) ? (f1 / e1) : 0.0f;
-        if (s < 0.0f) s = 0.0f;
-        if (s > 1.0f) s = 1.0f;
+        if (s < 0.0f)
+            s = 0.0f;
+        if (s > 1.0f)
+            s = 1.0f;
     }
     const Vec3 p = ray.origin + d1 * t;
     const Vec3 q = a + d2 * s;
@@ -65,9 +67,16 @@ Closest closest_ray_segment(const Ray &ray, const Vec3 &a, const Vec3 &b) {
 
 bool parse_bool_env(const char *name, bool *out) {
     const char *text = std::getenv(name);
-    if (text == nullptr || *text == '\0') return false;
-    if (std::strcmp(text, "1") == 0 || std::strcmp(text, "true") == 0) { *out = true; return true; }
-    if (std::strcmp(text, "0") == 0 || std::strcmp(text, "false") == 0) { *out = false; return true; }
+    if (text == nullptr || *text == '\0')
+        return false;
+    if (std::strcmp(text, "1") == 0 || std::strcmp(text, "true") == 0) {
+        *out = true;
+        return true;
+    }
+    if (std::strcmp(text, "0") == 0 || std::strcmp(text, "false") == 0) {
+        *out = false;
+        return true;
+    }
     return false;
 }
 
@@ -81,14 +90,17 @@ bool same_decision(const PickDecision &a, const PickDecision &b) {
 
 }
 
-bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width, int height, float px,
-                        float py, Ray *out, std::string *error) {
+bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width, int height, float px, float py,
+                        Ray *out, std::string *error) {
     const auto fail = [error](const std::string &message) {
-        if (error != nullptr) *error = message;
+        if (error != nullptr)
+            *error = message;
         return false;
     };
-    if (out == nullptr) return fail("no output ray given");
-    if (!(aspect > 0.0f)) return fail("aspect must be > 0 (viewport width / height), got " + float_text(aspect));
+    if (out == nullptr)
+        return fail("no output ray given");
+    if (!(aspect > 0.0f))
+        return fail("aspect must be > 0 (viewport width / height), got " + float_text(aspect));
     if (width <= 0 || height <= 0)
         return fail("viewport pixels must be non-zero, got " + std::to_string(width) + "x" + std::to_string(height));
 
@@ -96,7 +108,8 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
     const Mat4 world = mat4_inverse_rigid(cvp.view);
     const float p00 = cvp.projection.m[0];
     const float p11 = cvp.projection.m[5];
-    if (p00 == 0.0f || p11 == 0.0f) return fail("the projection matrix is degenerate (m[0] or m[5] is 0): it cannot be inverted");
+    if (p00 == 0.0f || p11 == 0.0f)
+        return fail("the projection matrix is degenerate (m[0] or m[5] is 0): it cannot be inverted");
 
     const bool orthographic = (cvp.projection.m[15] != 0.0f);
     const float ndc_x = 2.0f * px / static_cast<float>(width) - 1.0f;
@@ -118,8 +131,10 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
 
 bool ray_capsule_hit(const Ray &ray, const Vec3 &a, const Vec3 &b, float radius, float *t) {
     const Closest closest = closest_ray_segment(ray, a, b);
-    if (closest.distance > radius) return false;
-    if (t != nullptr) *t = closest.t;
+    if (closest.distance > radius)
+        return false;
+    if (t != nullptr)
+        *t = closest.t;
     return true;
 }
 
@@ -132,7 +147,8 @@ bool ray_aabb_hit(const Ray &ray, const Vec3 &mn, const Vec3 &mx, float *t) {
     const float upper[3] = {mx.x, mx.y, mx.z};
     for (int axis = 0; axis < 3; axis++) {
         if (std::fabs(direction[axis]) <= kEpsilon) {
-            if (origin[axis] < lower[axis] || origin[axis] > upper[axis]) return false;
+            if (origin[axis] < lower[axis] || origin[axis] > upper[axis])
+                return false;
             continue;
         }
         float ta = (lower[axis] - origin[axis]) / direction[axis];
@@ -142,21 +158,27 @@ bool ray_aabb_hit(const Ray &ray, const Vec3 &mn, const Vec3 &mx, float *t) {
             ta = tb;
             tb = swap;
         }
-        if (ta > t0) t0 = ta;
-        if (tb < t1) t1 = tb;
-        if (t0 > t1) return false;
+        if (ta > t0)
+            t0 = ta;
+        if (tb < t1)
+            t1 = tb;
+        if (t0 > t1)
+            return false;
     }
-    if (t != nullptr) *t = t0;
+    if (t != nullptr)
+        *t = t0;
     return true;
 }
 
 PickDecision decide_pick_core(const std::vector<PickCandidate> &candidates, int dropped) {
     PickDecision best;
     for (const PickCandidate &candidate : candidates) {
-        if (!candidate.pickable) continue;
+        if (!candidate.pickable)
+            continue;
         const float t_bone = (dropped == 2) ? -1.0f : candidate.t_bone;
         const float t_bounds = (dropped == 1 || !candidate.has_bounds) ? -1.0f : candidate.t_bounds;
-        if (t_bone < 0.0f && t_bounds < 0.0f) continue;
+        if (t_bone < 0.0f && t_bounds < 0.0f)
+            continue;
         const bool use_bone = (t_bone >= 0.0f) && (t_bounds < 0.0f || t_bone <= t_bounds);
         const float t = use_bone ? t_bone : t_bounds;
         const char *source = use_bone ? "bone" : "bounds";
@@ -182,21 +204,24 @@ PickInjection pick_injection_from_environment(std::string *warn_line) {
     PickInjection injection;
     parse_bool_env("MMDM_PICK_IGNORE_BOUNDS", &injection.ignore_bounds);
     parse_bool_env("MMDM_PICK_NEAREST_BONE", &injection.nearest_bone);
-    if (warn_line != nullptr) warn_line->clear();
+    if (warn_line != nullptr)
+        warn_line->clear();
     if (injection.ignore_bounds && warn_line != nullptr) {
-        *warn_line = "[WARN] pick: $MMDM_PICK_IGNORE_BOUNDS is injected: the bounds criterion is DROPPED from the verdict"
-        " (the ray only intersects the bone capsules). This is a TEST INJECTION (counter-proof: ignoring the bounds must go red),"
-                     " not a normal path.";
+        *warn_line =
+            "[WARN] pick: $MMDM_PICK_IGNORE_BOUNDS is injected: the bounds criterion is DROPPED from the verdict"
+            " (the ray only intersects the bone capsules). This is a TEST INJECTION (counter-proof: ignoring the bounds must go red),"
+            " not a normal path.";
     } else if (injection.nearest_bone && warn_line != nullptr) {
-        *warn_line = "[WARN] pick: $MMDM_PICK_NEAREST_BONE is injected: it ALWAYS returns the nearest bone"
-        " (even a miss is ignored). This is a TEST INJECTION (counter-proof: always returning the nearest bone must go red),"
-                     " not a normal path.";
+        *warn_line =
+            "[WARN] pick: $MMDM_PICK_NEAREST_BONE is injected: it ALWAYS returns the nearest bone"
+            " (even a miss is ignored). This is a TEST INJECTION (counter-proof: always returning the nearest bone must go red),"
+            " not a normal path.";
     }
     return injection;
 }
 
-PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const CameraParameters &camera,
-                     int width, int height, float px, float py, float radius) {
+PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const CameraParameters &camera, int width,
+                     int height, float px, float py, float radius) {
     PickResult result;
     result.px = px;
     result.py = py;
@@ -204,17 +229,14 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
     result.height = height;
     result.radius = radius;
     result.camera = camera;
-    result.aspect = (width > 0 && height > 0)
-                        ? static_cast<float>(width) / static_cast<float>(height)
-                        : 1.6f;
+    result.aspect = (width > 0 && height > 0) ? static_cast<float>(width) / static_cast<float>(height) : 1.6f;
 
     std::string injection_warning;
     result.injection = pick_injection_from_environment(&injection_warning);
 
     std::string error;
     if (!viewport_pixel_ray(camera, result.aspect, width, height, px, py, &result.ray, &error)) {
-        result.error = "[FAIL] pick: no ray for pixel (" + float_text(px) + ", " + float_text(py) +
-                       "): " + error;
+        result.error = "[FAIL] pick: no ray for pixel (" + float_text(px) + ", " + float_text(py) + "): " + error;
         return result;
     }
     if (scene.models.empty()) {
@@ -223,8 +245,9 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
     }
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
     if (eval.bones.size() != skeleton.bones.size()) {
-        result.error = "[FAIL] pick: the evaluated result does not line up with the skeleton (" + std::to_string(eval.bones.size()) +
-                       " vs " + std::to_string(skeleton.bones.size()) + "): a misaligned pose is worse than no pose at all";
+        result.error = "[FAIL] pick: the evaluated result does not line up with the skeleton (" +
+                       std::to_string(eval.bones.size()) + " vs " + std::to_string(skeleton.bones.size()) +
+                       "): a misaligned pose is worse than no pose at all";
         return result;
     }
     if (eval.skinned_positions.size() != scene.models[0].vertices.size()) {
@@ -261,20 +284,28 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         const Vec3 &position = eval.skinned_positions[v];
         for (int k = 0; k < vertex.num_bone_weights && k < kMaxVertexBoneWeights; k++) {
             const VertexBoneWeight &weight = vertex.bone_weights[static_cast<std::size_t>(k)];
-            if (!(weight.weight > 0.0f)) continue;
-            if (weight.bone < 0 || static_cast<std::size_t>(weight.bone) >= bone_count) continue;
+            if (!(weight.weight > 0.0f))
+                continue;
+            if (weight.bone < 0 || static_cast<std::size_t>(weight.bone) >= bone_count)
+                continue;
             PickCandidate &candidate = result.candidates[static_cast<std::size_t>(weight.bone)];
             if (!candidate.has_bounds) {
                 candidate.has_bounds = true;
                 candidate.bounds_min = position;
                 candidate.bounds_max = position;
             } else {
-                if (position.x < candidate.bounds_min.x) candidate.bounds_min.x = position.x;
-                if (position.y < candidate.bounds_min.y) candidate.bounds_min.y = position.y;
-                if (position.z < candidate.bounds_min.z) candidate.bounds_min.z = position.z;
-                if (position.x > candidate.bounds_max.x) candidate.bounds_max.x = position.x;
-                if (position.y > candidate.bounds_max.y) candidate.bounds_max.y = position.y;
-                if (position.z > candidate.bounds_max.z) candidate.bounds_max.z = position.z;
+                if (position.x < candidate.bounds_min.x)
+                    candidate.bounds_min.x = position.x;
+                if (position.y < candidate.bounds_min.y)
+                    candidate.bounds_min.y = position.y;
+                if (position.z < candidate.bounds_min.z)
+                    candidate.bounds_min.z = position.z;
+                if (position.x > candidate.bounds_max.x)
+                    candidate.bounds_max.x = position.x;
+                if (position.y > candidate.bounds_max.y)
+                    candidate.bounds_max.y = position.y;
+                if (position.z > candidate.bounds_max.z)
+                    candidate.bounds_max.z = position.z;
             }
             candidate.influence++;
         }
@@ -293,7 +324,8 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
                 }
             }
         }
-        if (candidate.t_bone >= 0.0f || candidate.t_bounds >= 0.0f) result.hit_count++;
+        if (candidate.t_bone >= 0.0f || candidate.t_bounds >= 0.0f)
+            result.hit_count++;
     }
 
     const PickDecision correct = decide_pick_core(result.candidates, 0);
@@ -301,7 +333,8 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
     if (result.injection.nearest_bone) {
         float best_distance = 0.0f;
         for (const PickCandidate &candidate : result.candidates) {
-            if (!candidate.pickable) continue;
+            if (!candidate.pickable)
+                continue;
             const Closest closest = closest_ray_segment(result.ray, candidate.head, candidate.tail);
             if (result.decision.bone < 0 || closest.t < best_distance) {
                 best_distance = closest.t;
@@ -315,17 +348,17 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
     }
 
     if (result.injection.active() && !same_decision(result.decision, correct)) {
-        result.violation = "[FAIL] pick: the injection made the verdict deviate from the correct verdict ($MMDM_PICK_IGNORE_BOUNDS / "
-                           "$MMDM_PICK_NEAREST_BONE): correct verdict = " +
-                           (correct.hit ? ("bone#" + std::to_string(correct.bone) + " '" + correct.name +
-                                           "' via " + correct.source + " t=" + float_text(correct.t))
-                                        : std::string("miss")) +
-                           ", verdict after the injection = " +
-                           (result.decision.hit ? ("bone#" + std::to_string(result.decision.bone) + " '" +
-                                                   result.decision.name + "' via " + result.decision.source +
-                                                   " t=" + float_text(result.decision.t))
-                                                : std::string("miss")) +
-                           ". The ticket requires that both injections MUST be caught.";
+        result.violation =
+            "[FAIL] pick: the injection made the verdict deviate from the correct verdict ($MMDM_PICK_IGNORE_BOUNDS / "
+            "$MMDM_PICK_NEAREST_BONE): correct verdict = " +
+            (correct.hit ? ("bone#" + std::to_string(correct.bone) + " '" + correct.name + "' via " + correct.source +
+                            " t=" + float_text(correct.t))
+                         : std::string("miss")) +
+            ", verdict after the injection = " +
+            (result.decision.hit ? ("bone#" + std::to_string(result.decision.bone) + " '" + result.decision.name +
+                                    "' via " + result.decision.source + " t=" + float_text(result.decision.t))
+                                 : std::string("miss")) +
+            ". The ticket requires that both injections MUST be caught.";
         result.error = result.violation;
     }
     result.ok = true;
@@ -336,8 +369,10 @@ std::string pick_candidates_json(const std::vector<PickCandidate> &candidates) {
     std::string out = "[";
     bool first = true;
     for (const PickCandidate &candidate : candidates) {
-        if (!candidate.pickable) continue;
-        if (!first) out += ",";
+        if (!candidate.pickable)
+            continue;
+        if (!first)
+            out += ",";
         first = false;
         out += "{\"bone\":" + json::integer(candidate.bone);
         out += ",\"name\":" + json::quote(candidate.name);
@@ -370,11 +405,9 @@ std::string pick_result_json(const PickResult &result) {
     out += ",\"height\":" + json::integer(result.height);
     out += ",\"aspect\":" + json::number(result.aspect);
     out += ",\"radius\":" + json::number(result.radius);
-    out += ",\"ray\":{\"origin\":" + jvec3(result.ray.origin) +
-           ",\"direction\":" + jvec3(result.ray.direction) + "}";
+    out += ",\"ray\":{\"origin\":" + jvec3(result.ray.origin) + ",\"direction\":" + jvec3(result.ray.direction) + "}";
     out += ",\"camera\":{\"frame\":" + json::integer(result.camera.frame) +
-           ",\"look_at\":" + jvec3(result.camera.look_at) +
-           ",\"angle\":" + jvec3(result.camera.angle) +
+           ",\"look_at\":" + jvec3(result.camera.look_at) + ",\"angle\":" + jvec3(result.camera.angle) +
            ",\"distance\":" + json::number(result.camera.distance) +
            ",\"fov_degrees\":" + json::number(result.camera.fov_degrees) +
            ",\"perspective\":" + std::string(result.camera.perspective ? "true" : "false") +
@@ -384,14 +417,12 @@ std::string pick_result_json(const PickResult &result) {
            ",\"hits\":" + json::integer(static_cast<long long>(result.hit_count)) + "}";
     out += ",\"candidates\":" + pick_candidates_json(result.candidates);
     out += ",\"decision\":{\"hit\":" + std::string(result.decision.hit ? "true" : "false") +
-           ",\"bone\":" + json::integer(result.decision.bone) +
-           ",\"name\":" + json::quote(result.decision.name) +
+           ",\"bone\":" + json::integer(result.decision.bone) + ",\"name\":" + json::quote(result.decision.name) +
            ",\"source\":" + json::quote(result.decision.source);
     out += ",\"t\":";
     out += (result.decision.t >= 0.0f) ? json::number(result.decision.t) : std::string("null");
     out += "}";
-    out += ",\"injection\":{\"ignore_bounds\":" +
-           std::string(result.injection.ignore_bounds ? "true" : "false") +
+    out += ",\"injection\":{\"ignore_bounds\":" + std::string(result.injection.ignore_bounds ? "true" : "false") +
            ",\"nearest_bone\":" + std::string(result.injection.nearest_bone ? "true" : "false") + "}";
     out += ",\"error\":" + json::quote(result.error);
     out += ",\"violation\":" + json::quote(result.violation);

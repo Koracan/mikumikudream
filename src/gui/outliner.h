@@ -16,7 +16,7 @@ namespace gui {
 class AppSession;
 
 class OutlinerPanel {
-public:
+  public:
     explicit OutlinerPanel(QTreeWidget *tree);
 
     struct Row {
@@ -43,7 +43,7 @@ public:
 
     static int bone_for_row(int row) { return row <= 0 ? -1 : row - 1; }
 
-private:
+  private:
     int row_of_item(const QTreeWidgetItem *item) const;
     void notify_row(int row);
 

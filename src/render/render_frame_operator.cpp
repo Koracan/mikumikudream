@@ -13,21 +13,18 @@ namespace mmdm {
 namespace {
 
 std::string answer_data(const render::FrameImageOutcome &outcome) {
-    return std::string("{\"path\":") + json::quote(outcome.path) +
-           ",\"bytes\":" + json::integer(outcome.bytes) +
-           ",\"sha256\":" + json::quote(outcome.sha256) +
-           ",\"width\":" + json::integer(outcome.width) +
-           ",\"height\":" + json::integer(outcome.height) +
-           ",\"renderer\":" + json::quote(outcome.renderer) +
-           ",\"backend\":" + json::quote(outcome.backend) +
-           ",\"adapter\":" + json::quote(outcome.adapter) + "}";
+    return std::string("{\"path\":") + json::quote(outcome.path) + ",\"bytes\":" + json::integer(outcome.bytes) +
+           ",\"sha256\":" + json::quote(outcome.sha256) + ",\"width\":" + json::integer(outcome.width) +
+           ",\"height\":" + json::integer(outcome.height) + ",\"renderer\":" + json::quote(outcome.renderer) +
+           ",\"backend\":" + json::quote(outcome.backend) + ",\"adapter\":" + json::quote(outcome.adapter) + "}";
 }
 
-}  // namespace
+} // namespace
 
 Operator make_render_frame_operator() {
-    Operator op{"render_frame", {kWayExecute, /*writes_edit_data=*/false,
-                                 /*answer_carries_data=*/true, OperatorVisibility::Visible}};
+    Operator op{"render_frame",
+                {kWayExecute, /*writes_edit_data=*/false,
+                 /*answer_carries_data=*/true, OperatorVisibility::Visible}};
     op.summary = render::kRenderFrameSummary;
     //   参数表与交互那一半是同一份（render_frame_params()）。
     op.params = render::render_frame_params();
@@ -60,8 +57,7 @@ Operator make_render_frame_operator() {
         scene_request.instances_spec = gui::kDefaultInstancesSpec;
         for (const char *const name : {"start", "frame"}) {
             int frame = 0;
-            if (const std::string why = param_integer(params, "render_frame", name, &frame);
-                !why.empty()) {
+            if (const std::string why = param_integer(params, "render_frame", name, &frame); !why.empty()) {
                 result.refuse(why);
                 return result;
             }
@@ -71,8 +67,10 @@ Operator make_render_frame_operator() {
                               " nothing was done");
                 return result;
             }
-            if (std::string(name) == "start") scene_request.start_frame = frame;
-            else scene_request.frame = frame;
+            if (std::string(name) == "start")
+                scene_request.start_frame = frame;
+            else
+                scene_request.frame = frame;
         }
         if (scene_request.frame < scene_request.start_frame) {
             result.refuse("render_frame cannot draw frame " + std::to_string(scene_request.frame) +
@@ -82,12 +80,13 @@ Operator make_render_frame_operator() {
         }
 
         const gui::ViewportScene scene = gui::build_viewport_scene(scene_request);
-        for (const std::string &line : scene.log) result.log.push_back(line);
+        for (const std::string &line : scene.log)
+            result.log.push_back(line);
         if (!scene.ok) {
-            if (!scene.error.empty()) result.log.push_back(log_line(LogLevel::Fail, scene.error));
-            result.log.push_back(log_line(LogLevel::Fail,
-                                          "render_frame: the frame cannot be assembled (the reason is"
-                                          " named above), so no picture was written"));
+            if (!scene.error.empty())
+                result.log.push_back(log_line(LogLevel::Fail, scene.error));
+            result.log.push_back(log_line(LogLevel::Fail, "render_frame: the frame cannot be assembled (the reason is"
+                                                          " named above), so no picture was written"));
             result.ok = false;
             return result;
         }
@@ -125,4 +124,4 @@ Operator make_render_frame_operator() {
     return op;
 }
 
-}  // namespace mmdm
+} // namespace mmdm
