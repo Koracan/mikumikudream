@@ -219,7 +219,8 @@ std::vector<Fixture> make_fixtures() {
             make_append_physics_host(),
             make_two_material_faces(),
             make_two_material_shared_vertex(),
-            make_material_facts()};
+            make_material_facts(),
+            make_two_facing_quads()};
 }
 
 }

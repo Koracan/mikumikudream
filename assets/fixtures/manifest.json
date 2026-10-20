@@ -620,6 +620,26 @@
       "measures": "none",
       "pollution": "",
       "sha256": "f2fcd5a3d9dcdda92b24f4e67ddb4d48914be325dde92294073504e8dc3e2075"
+    },
+    {
+      "path": "assets/fixtures/two-facing-quads.pmx",
+      "kind": "pmx",
+      "serves": "165",
+      "counts": {"vertices": 12, "indices": 18, "materials": 3, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "c6a96ecb669fac95fe5e43f41a95d1a9c04e2e3219be10066d3ae2d66cf93d3f"
+    },
+    {
+      "path": "assets/fixtures/two-facing-quads.vmd",
+      "kind": "vmd",
+      "serves": "165",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "sha256": "6a10dcf5857156bce8c6170e96f2d218f2a4671861216cd2910563583c3f190e"
     }
   ],
   "malformed": [
