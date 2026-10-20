@@ -28,8 +28,9 @@ static_assert(kMaterialUniformStride % kMaterialUniformBytes == 0,
               "one material segment owns a whole stride of the uniform buffer");
 
 //   哪一边算正面是真资产上量出来的结论，不是从左手法与屏幕 y 的翻转推出来的：同一条管线固定成不剔除画一张
-//   miku 的第 0 帧，再分别用 CCW 与 CW 剔除各画一张，CW 那张与不剔除那张只差 0.09% 的像素（开放的面片与
-//   轮廓边），CCW 那张差 6.8%（留下的是远侧表面，也就是模型内壁）。这一处翻过来，两个视角的取舍整体对调。
+//   miku 的第 0 帧，再分别用 CCW 与 CW 剔除各画一张（702x643，逐像素每通道差 2 以内不算不同），CW 那张与
+//   不剔除那张只差 7 个像素（0.0016%），CCW 那张差 32726 个（7.25%；留下的是远侧表面，也就是模型内壁）。
+//   这一处翻过来，两个视角的取舍整体对调。
 constexpr QRhiGraphicsPipeline::FrontFace kFrontFace = QRhiGraphicsPipeline::CW;
 
 const char *const kVertexShaderHlsl = R"Hlsl(
