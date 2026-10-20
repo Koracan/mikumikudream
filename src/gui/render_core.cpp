@@ -12,8 +12,9 @@ constexpr int kNormalComponents = 3;
 constexpr int kUvComponents = 2;
 constexpr int kPositionOffset = 0;
 constexpr int kNormalOffset = kPositionComponents * static_cast<int>(sizeof(float));
+constexpr int kUvOffset = (kPositionComponents + kNormalComponents) * static_cast<int>(sizeof(float));
 static_assert(kPositionComponents + kNormalComponents + kUvComponents == cpu_render::kViewportVertexFloats,
-              "the interleaved stream is position, normal and uv and this layout reads the first two of them;"
+              "the interleaved stream is position, normal and uv and this layout reads all three of them;"
               " change cpu_render/vertex_format.h and this layout together");
 
 // 线自己的一组六格（position.xyz / colour.rgb）：模型顶点流没有颜色，线的颜色只属于线。
@@ -21,8 +22,9 @@ constexpr int kWireFloats = 6;
 constexpr int kWireStride = kWireFloats * static_cast<int>(sizeof(float));
 constexpr int kWireColourOffset = 3 * static_cast<int>(sizeof(float));
 
-// 每段材质的 uniform：一段占一条 256 字节的边界（常量缓冲视图的偏移要对齐到这个数）。
-constexpr quint32 kMaterialUniformBytes = 16;
+//   每段材质的 uniform：漫反射那四格 + alpha test 的阈值 + 三格对齐，一段占一条 256 字节的边界（常量
+//   缓冲视图的偏移要对齐到这个数）。
+constexpr quint32 kMaterialUniformBytes = 32;
 constexpr quint32 kMaterialUniformStride = 256;
 static_assert(kMaterialUniformStride % kMaterialUniformBytes == 0,
               "one material segment owns a whole stride of the uniform buffer");
@@ -43,12 +45,14 @@ struct VSInput
 {
     float3 position : TEXCOORD0;
     float3 normal   : TEXCOORD1;
+    float2 uv       : TEXCOORD2;
 };
 
 struct VSOutput
 {
     float4 clip_pos     : SV_Position;
     float3 world_normal : TEXCOORD0;
+    float2 uv           : TEXCOORD1;
 };
 
 VSOutput main(VSInput input)
@@ -56,6 +60,7 @@ VSOutput main(VSInput input)
     VSOutput output;
     output.clip_pos = mul(viewproj, float4(input.position, 1.0));
     output.world_normal = input.normal;
+    output.uv = input.uv;
     return output;
 }
 )Hlsl";
@@ -64,12 +69,17 @@ const char *const kFragmentShaderHlsl = R"Hlsl(
 cbuffer Material : register(b1)
 {
     float4 diffuse;
+    float alpha_test;
 };
+
+Texture2D    diffuse_texture : register(t2);
+SamplerState diffuse_sampler : register(s2);
 
 struct PSInput
 {
     float4 clip_pos     : SV_Position;
     float3 world_normal : TEXCOORD0;
+    float2 uv           : TEXCOORD1;
 };
 
 float4 main(PSInput input) : SV_Target0
@@ -77,7 +87,12 @@ float4 main(PSInput input) : SV_Target0
     float3 normal = normalize(input.world_normal);
     float3 light = normalize(float3(0.35, 0.80, -0.45));
     float lambert = abs(dot(normal, light));
-    return float4(saturate(diffuse.rgb * (0.28 + 0.85 * lambert)), 1.0);
+    float4 texel = diffuse_texture.Sample(diffuse_sampler, input.uv);
+    //   基色是材质色乘贴图色，最终 alpha 是贴图 alpha 乘材质不透明度；低于阈值的片元整个丢弃。
+    float alpha = texel.a * diffuse.a;
+    if (alpha < alpha_test)
+        discard;
+    return float4(saturate(diffuse.rgb * texel.rgb * (0.28 + 0.85 * lambert)), alpha);
 }
 )Hlsl";
 
@@ -211,6 +226,8 @@ void RenderCore::release() {
     screen_wire_pipeline_ = nullptr;
     delete screen_wire_buffer_;
     screen_wire_buffer_ = nullptr;
+    //   贴图与采样器是这台设备的资源：核心放下它们之前，逐段的着色资源（引用它们的那一批）已经在上一步删掉了。
+    textures_.release();
     graphics_ = nullptr;
     target_ = nullptr;
     display_ = RenderCoreDisplay();
@@ -254,6 +271,10 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     target_ = target;
     display_ = display;
 
+    //   贴图表先建：下面两种着色资源都要绑一格"漫反射贴图"，建管线时还需要其中一张标记在那儿。
+    if (!textures_.prepare(graphics, failure))
+        return false;
+
     uniform_buffer_ = graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, kCameraUniformBytes);
     if (!uniform_buffer_->create()) {
         *failure = "[FAIL] viewport: cannot create the camera uniform buffer";
@@ -279,7 +300,9 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     placeholder_material_resources_->setBindings(
         {QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage, uniform_buffer_),
          QRhiShaderResourceBinding::uniformBuffer(1, QRhiShaderResourceBinding::FragmentStage,
-                                                  placeholder_material_buffer_, 0, kMaterialUniformStride)});
+                                                  placeholder_material_buffer_, 0, kMaterialUniformStride),
+         QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage, textures_.white(),
+                                                   textures_.sampler())});
     if (!placeholder_material_resources_->create()) {
         *failure = "[FAIL] viewport: cannot create the shader resource bindings of the material uniform";
         return false;
@@ -290,6 +313,7 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     layout.setAttributes({
         QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float3, kPositionOffset),
         QRhiVertexInputAttribute(0, 1, QRhiVertexInputAttribute::Float3, kNormalOffset),
+        QRhiVertexInputAttribute(0, 2, QRhiVertexInputAttribute::Float2, kUvOffset),
     });
 
     //   两条管线只差剔除这一格：同一条 srb 布局、同一份着色器，逐段按材质的声明挑一条。
@@ -374,7 +398,8 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     return true;
 }
 
-bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upload *uploaded, std::string *failure) {
+bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upload *uploaded, std::string *failure,
+                        std::vector<std::string> *log) {
     if (!ready_ || graphics_ == nullptr) {
         *failure = "[FAIL] viewport: the render core was asked to upload a batch before its pipeline was built";
         return false;
@@ -453,17 +478,48 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
             return false;
         }
         std::size_t at = 0;
+        std::vector<std::string> said;
         for (const RenderCoreInstance &instance : frame.instances) {
             for (std::size_t slot = 0; slot < segment_count_of(instance); slot++, at++) {
                 const cpu_render::MaterialSegment &material = instance.materials[slot];
                 const quint32 offset = static_cast<quint32>(at * kMaterialUniformStride);
-                batch->updateDynamicBuffer(material_buffer_, offset, kMaterialUniformBytes, material.diffuse);
+                float uniform[kMaterialUniformBytes / sizeof(float)] = {};
+                for (int cell = 0; cell < 4; cell++)
+                    uniform[cell] = material.diffuse[cell];
+                uniform[4] = kAlphaTestThreshold;
+                batch->updateDynamicBuffer(material_buffer_, offset, kMaterialUniformBytes, uniform);
+                //   这张材质挂的那一格贴图：没挂 = 1x1 白，挂了解不开 = 1x1 品红 + 一句点名理由。
+                const std::string declared =
+                    material.diffuse_texture >= 0 &&
+                            static_cast<std::size_t>(material.diffuse_texture) < instance.texture_count &&
+                            instance.textures != nullptr
+                        ? std::string(instance.textures[material.diffuse_texture])
+                        : std::string();
+                const TextureTable::Lookup texture = textures_.acquire(
+                    batch, instance.model_path == nullptr ? std::string() : std::string(instance.model_path), declared,
+                    failure);
+                if (texture.texture == nullptr)
+                    return false;
+                if (!texture.problem.empty() && log != nullptr) {
+                    const std::string line = "[WARN] render: material '" + material.name + "' texture '" + declared +
+                                             "' cannot be decoded: " + texture.problem +
+                                             "; this material is drawn magenta";
+                    bool repeated = false;
+                    for (const std::string &kept : said)
+                        repeated = repeated || kept == line;
+                    if (!repeated) {
+                        said.push_back(line);
+                        log->push_back(line);
+                    }
+                }
                 QRhiShaderResourceBindings *resources = graphics_->newShaderResourceBindings();
                 resources->setBindings(
                     {QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage,
                                                               uniform_buffer_),
                      QRhiShaderResourceBinding::uniformBuffer(1, QRhiShaderResourceBinding::FragmentStage,
-                                                              material_buffer_, offset, kMaterialUniformStride)});
+                                                              material_buffer_, offset, kMaterialUniformStride),
+                     QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage,
+                                                               texture.texture, textures_.sampler())});
                 if (!resources->create()) {
                     *failure = "[FAIL] viewport: cannot create the shader resource bindings of material segment " +
                                std::to_string(at) + " (instance " + std::to_string(instance.index) + ", material " +

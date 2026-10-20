@@ -78,6 +78,7 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
         return outcome;
     }
     outcome.ok = true;
+    outcome.log = image.log;
     outcome.renderer = renderer->name;
     //   画这一帧的设备自己报了就用它报的；没建设备的渲染器由表里那两格说它是谁。
     outcome.backend = image.backend.empty() ? renderer->backend : image.backend;

@@ -5,6 +5,8 @@
 #include <utility>
 
 #include "bake/operator_list.h"
+#include "cpu_render/image_decode.h"
+#include "cpu_render/interface_layer_image_decoder.h"
 #include "cpu_render/interface_layer_renderers.h"
 #include "cpu_render/renderer_registry.h"
 #include "eval/operator_list.h"
@@ -240,6 +242,9 @@ void compose_the_preflight(Operator &op) {
     }
 }
 
+//   贴图解码器那张表与渲染器表同一件事的另一半：宿主自带的那一套认得哪些格式，也是"这一版程序有什么"。
+void install_the_image_decoder_once() { cpu_render::set_host_image_decoder(interface_layer_image_decoder()); }
+
 //   渲染器那张表也在这里装一次（同一个装法，同一个地方）：两份清单读进来，一个名字只装一格 ——
 //   重名与没有渲染函数的格子都进问题清单，而不是让一个画不出东西的名字留在表里。
 void install_the_renderers_once(std::vector<std::string> &problems) {
@@ -288,6 +293,7 @@ std::vector<std::string> install_the_lists_once() {
         }
     }
     //   渲染器那张表在同一步装一次：这两张表说的是同一件事的两半 —— "这一版程序有什么"。
+    install_the_image_decoder_once();
     install_the_renderers_once(problems);
     return problems;
 }

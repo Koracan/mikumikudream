@@ -116,6 +116,9 @@ Operator make_render_frame_operator() {
         product.bytes = outcome.bytes;
         product.sha256 = outcome.sha256;
         result.outputs.push_back(product);
+        //   画这一帧时画不出来的那几张贴图（每材质一行，带材质名、路径与原因）原样进答案。
+        for (const std::string &line : outcome.log)
+            result.log.push_back(line);
         result.log.push_back(log_line(LogLevel::Ok, render::render_frame_answer_line(outcome)));
         result.data_json = answer_data(outcome);
         result.ok = true;

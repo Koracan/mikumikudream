@@ -3,6 +3,7 @@
 #include "cpu_render/material_segment.h"
 #include "cpu_render/vertex_format.h"
 #include "eval/math.h"
+#include "gui/texture_table.h"
 
 #include <QtCore/QSize>
 #include <QtGui/QColor>
@@ -15,6 +16,10 @@
 
 namespace mmdm {
 namespace gui {
+
+//   最终 alpha 低于这个数的片元丢弃（最终 alpha = 贴图 alpha × 材质不透明度）。0.5 是本仓的选择，
+//   不是 MMD 的数：MMD 没有这个阈值，硬边与半透明的分界由资产作者写在贴图的 alpha 里。
+constexpr float kAlphaTestThreshold = 0.5f;
 
 // 渲染到纹理核心：设备、渲染目标、一对像素、一批帧视图、一份显示选项进来，这一帧就画出去。
 // 视口控件是它的第一个调用方。它不拥有调用方的渲染目标，只拥有自己建的管线、uniform 与几何 buffer。
@@ -78,7 +83,9 @@ class RenderCore {
     RenderCore &operator=(const RenderCore &) = delete;
 
     bool prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderCoreDisplay &display, std::string *failure);
-    bool upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upload *uploaded, std::string *failure);
+    //   log 收这一帧里画不出来的那几张贴图（每材质一行，同一帧里只报一次）；nullptr = 调用方不要这些行。
+    bool upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upload *uploaded, std::string *failure,
+                std::vector<std::string> *log = nullptr);
     void draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame);
     void release();
 
@@ -97,6 +104,8 @@ class RenderCore {
     // 模型管线的着色资源布局要一份"有一段材质"的样子，建管线时还不知道这一帧有几段：这一份占位。
     QRhiBuffer *placeholder_material_buffer_ = nullptr;
     QRhiShaderResourceBindings *placeholder_material_resources_ = nullptr;
+    //   一台设备一张贴图表：白 = 没挂贴图、品红 = 挂了解不开，两张标记与采样器都随它一起建、一起删。
+    TextureTable textures_;
     // 一帧的每段材质 uniform 与逐段的着色资源（绘制时只切换这一族）。
     QRhiBuffer *material_buffer_ = nullptr;
     std::vector<QRhiShaderResourceBindings *> material_resources_;

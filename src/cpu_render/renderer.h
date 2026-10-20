@@ -47,6 +47,8 @@ struct RenderImage {
     int width = 0;
     int height = 0;
     std::vector<std::uint8_t> rgba8;
+    //   画这一帧时说不出口的那些事（一行一条，已成形如 [WARN] ... 的那一句）：调用方把它搬进答案里。
+    std::vector<std::string> log;
     //   这一次是哪一块设备画的（空 = 这个渲染器建了设备才说得出来，由它自己的两格说）。
     std::string backend;
     std::string adapter;

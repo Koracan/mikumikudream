@@ -83,6 +83,9 @@ Operator make_render_frame_session_operator() {
         //   装配自己那几行读数原样带上（帧号 / 相机来源 / 矩阵摘要），与无头那一路同一个口径。
         for (const std::string &line : assembly.scene.log)
             result.log.push_back(line);
+        //   画这一帧时画不出来的那几张贴图（每材质一行，带材质名、路径与原因）原样进答案。
+        for (const std::string &line : outcome.log)
+            result.log.push_back(line);
         result.log.push_back(log_line(LogLevel::Ok, render::render_frame_answer_line(outcome)));
         result.data_json = gui::session_state_json(session, ctx.surface);
         result.ok = true;

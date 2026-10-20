@@ -1,0 +1,145 @@
+#include "gui/texture_table.h"
+
+#include "cpu_render/texture_cache.h"
+
+#include <QtGui/QColor>
+#include <QtGui/QImage>
+
+#include <cstddef>
+#include <string>
+
+namespace mmdm {
+namespace gui {
+namespace {
+
+QImage picture_of(const cpu_render::TexturePixels &pixels) {
+    return QImage(pixels.rgba8.data(), pixels.width, pixels.height, pixels.width * 4, QImage::Format_RGBA8888);
+}
+
+QImage solid(std::uint8_t red, std::uint8_t green, std::uint8_t blue) {
+    QImage image(1, 1, QImage::Format_RGBA8888);
+    image.setPixelColor(0, 0, QColor(red, green, blue, 255));
+    return image;
+}
+
+} // namespace
+
+TextureTable::~TextureTable() { release(); }
+
+void TextureTable::release_textures() {
+    for (auto &entry : entries_) {
+        //   解不开的那几格指向两张 1x1 标记：它们由下面那两行删，这里删一次就是第二次 delete。
+        if (entry.second.texture != white_ && entry.second.texture != magenta_)
+            delete entry.second.texture;
+    }
+    entries_.clear();
+    delete white_;
+    white_ = nullptr;
+    delete magenta_;
+    magenta_ = nullptr;
+    delete sampler_;
+    sampler_ = nullptr;
+    markers_uploaded_ = false;
+}
+
+void TextureTable::release() {
+    release_textures();
+    graphics_ = nullptr;
+}
+
+bool TextureTable::prepare(QRhi *graphics, std::string *failure) {
+    if (graphics == nullptr) {
+        *failure = "[FAIL] viewport: the texture table was given no graphics device";
+        return false;
+    }
+    if (graphics_ != graphics)
+        release_textures();
+    graphics_ = graphics;
+    if (sampler_ != nullptr)
+        return true;
+    //   采样：线性过滤、wrap 寻址、不生成 mipmap。后两件事与"不做 sRGB 线性化"一起记在射程里。
+    sampler_ = graphics->newSampler(QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None, QRhiSampler::Repeat,
+                                    QRhiSampler::Repeat);
+    if (sampler_ == nullptr || !sampler_->create()) {
+        *failure = "[FAIL] viewport: cannot create the sampler the diffuse texture is read through";
+        return false;
+    }
+    //   两张 1x1 的标记：白 = 没挂贴图（于是着色那句只有一份），品红 = 挂了解不开。
+    const auto make = [&](const QImage &image, const char *what) -> QRhiTexture * {
+        QRhiTexture *texture = graphics->newTexture(QRhiTexture::RGBA8, image.size());
+        if (texture == nullptr || !texture->create()) {
+            delete texture;
+            *failure = std::string("[FAIL] viewport: cannot create the 1x1 ") + what + " texture";
+            return nullptr;
+        }
+        return texture;
+    };
+    white_ = make(solid(255, 255, 255), "white");
+    if (white_ == nullptr)
+        return false;
+    magenta_ = make(solid(255, 0, 255), "magenta");
+    if (magenta_ == nullptr)
+        return false;
+    return true;
+}
+
+bool TextureTable::make_markers(QRhiResourceUpdateBatch *batch, std::string *failure) {
+    if (markers_uploaded_ || batch == nullptr)
+        return true;
+    if (white_ == nullptr || magenta_ == nullptr) {
+        *failure = "[FAIL] viewport: the texture table has no 1x1 marker texture";
+        return false;
+    }
+    const QImage white_picture = solid(255, 255, 255);
+    const QImage magenta_picture = solid(255, 0, 255);
+    batch->uploadTexture(white_, white_picture);
+    batch->uploadTexture(magenta_, magenta_picture);
+    markers_uploaded_ = true;
+    return true;
+}
+
+TextureTable::Lookup TextureTable::acquire(QRhiResourceUpdateBatch *batch, const std::string &model_path,
+                                           const std::string &texture_path, std::string *failure) {
+    Lookup lookup;
+    if (!make_markers(batch, failure))
+        return lookup;
+    if (texture_path.empty()) {
+        lookup.texture = white_;
+        return lookup;
+    }
+    const std::string absolute = cpu_render::resolve_texture_path(model_path, texture_path);
+    const auto known = entries_.find(absolute);
+    if (known != entries_.end()) {
+        lookup.texture = known->second.texture;
+        lookup.problem = known->second.problem;
+        return lookup;
+    }
+    Entry entry;
+    const cpu_render::TexturePixels &pixels = cpu_render::TextureCache::instance().load(absolute);
+    if (!pixels.ok) {
+        entry.texture = magenta_;
+        entry.problem = pixels.problem;
+        lookup.texture = entry.texture;
+        lookup.problem = entry.problem;
+        entries_.emplace(absolute, entry);
+        return lookup;
+    }
+    QRhiTexture *texture = graphics_->newTexture(QRhiTexture::RGBA8, QSize(pixels.width, pixels.height));
+    if (texture == nullptr || !texture->create()) {
+        delete texture;
+        *failure = "[FAIL] viewport: cannot create a " + std::to_string(pixels.width) + "x" +
+                   std::to_string(pixels.height) + " texture for '" + absolute + "'";
+        return lookup;
+    }
+    if (batch != nullptr) {
+        const QImage picture = picture_of(pixels);
+        batch->uploadTexture(texture, picture);
+    }
+    entry.texture = texture;
+    lookup.texture = texture;
+    entries_.emplace(absolute, entry);
+    return lookup;
+}
+
+} // namespace gui
+} // namespace mmdm

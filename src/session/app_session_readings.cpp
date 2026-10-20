@@ -18,6 +18,7 @@
 #include "report/digest.h"
 
 #include <cctype>
+#include <cstdio>
 #include <chrono>
 #include <cstdlib>
 #include <deque>
@@ -257,10 +258,18 @@ AppOutcome AppSession::set_preview(const std::string &name, const std::string &a
     return finish(std::move(outcome));
 }
 
-//   宿主在自己启动时说的那一句（见 app_session.h）：这一台用哪个渲染器。兑现不了的名字什么都不改。
+//   宿主在自己启动时说的那一句（见 app_session.h）：这一台用哪个渲染器。兑现不了的名字什么都不改，
+//   但不许静默：那一行点名是哪个渲染器、为什么兑现不了、以及这一台留在哪一个上。
 void AppSession::the_host_draws_with(const std::string &render_device) {
-    if (!cpu_render::RendererRegistry::instance().why_not_available(render_device).empty())
+    const std::string why = cpu_render::RendererRegistry::instance().why_not_available(render_device);
+    if (!why.empty()) {
+        std::fprintf(stderr,
+                     "[WARN] the host asked for the renderer '%s' and cannot honour it: %s; the session keeps"
+                     " drawing with '%s'\n",
+                     render_device.c_str(), why.c_str(), render_device_.c_str());
+        std::fflush(stderr);
         return;
+    }
     render_device_ = render_device;
 }
 

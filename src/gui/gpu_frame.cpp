@@ -124,6 +124,18 @@ std::string the_gpu_cannot_draw_now() {
     const std::unique_ptr<QRhi> graphics = make_verified_rhi(backend, &failure);
     if (!graphics)
         return failure;
+    //   建得起设备还不够：贴着图的这条管线在这台设备上到底建不建得起来，只有真建一次才说得出来。一个
+    //   最小的离屏目标加一份核心，建成的管线当场丢掉——这一格问的是"兑现得了吗"，不是"画一张"。
+    const QSize pixels(8, 8);
+    OffscreenTarget target;
+    if (!open_target(graphics.get(), pixels, &target, &failure))
+        return failure;
+    RenderCoreDisplay display;
+    display.clear_colour =
+        QColor(cpu_render::kBackgroundRed, cpu_render::kBackgroundGreen, cpu_render::kBackgroundBlue);
+    RenderCore core;
+    if (!core.prepare(graphics.get(), target.target, display, &failure))
+        return failure;
     return {};
 }
 
@@ -172,7 +184,7 @@ cpu_render::RenderImage draw_the_frame_with_the_gpu(const cpu_render::RenderRequ
         return image;
     }
     RenderCore::Upload uploaded;
-    if (!core.upload(cb, frame, &uploaded, &failure)) {
+    if (!core.upload(cb, frame, &uploaded, &failure, &image.log)) {
         graphics->endOffscreenFrame();
         image.problem = failure;
         return image;
