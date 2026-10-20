@@ -13,8 +13,9 @@ tree with none are both a scan that came out.
 The judgement lives in tests/test_94_cjk_literals.py, and it reads the machine-readable lines an
 instrument exe prints (docs/agents/instrument-self-report.md), never this file's stdout. The build runs
 --emit once (cmake/mmdm_cjk_literals.cmake), the table it writes is compiled into that instrument, and
-the criterion reconciles the instrument's rows with tools/cjk_literal_allowlist.jsonl in both
-directions. ADR-0045 is the reason for the split: a build step may exist and produce facts, a criterion
+the criterion reconciles the instrument's rows with tools/cjk_literal_allowlist.jsonl in one
+direction only (a literal the allowlist does not cover is red; an entry whose literal is gone is
+not -- fewer CJK literals is the direction we want). ADR-0045 is the reason for the split: a build step may exist and produce facts, a criterion
 may not open the text under src/.
 
 The algorithm, and what it does not do

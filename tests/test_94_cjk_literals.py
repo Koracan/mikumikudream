@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""判据：构建期扫出的 CJK 字面量，与 tools/cjk_literal_allowlist.jsonl 两向对账。
+"""判据：构建期扫出的 CJK 字面量，与 tools/cjk_literal_allowlist.jsonl 单向对账。
 
 事实从哪儿来
 ------------
@@ -9,11 +9,21 @@
 文件 —— 这正是 ADR-0045 要的事：判据读产品自己报的事实，不读产品写自己的那份文本，所以一句措辞挪
 了、src/ 全树格式化过，它都不会跟着红。
 
-两向对账（docs/agents/test-disciplines.md 第 3.2 条）
---------------------------------------------------
-- 正向：扫出来的每条带 CJK 的字面量都得有一条 allowlist 条目盖住它，否则红，红里点名文件、行与正文；
-- 反向：每条 allowlist 条目都得仍然被扫到（条目的 count 逐条对数），否则红，红里点名那条条目 ——
-  把一条这样的字面量译成英文或删掉，是决定，不是漂移。
+只判一个方向：白名单得盖住扫描
+---------------
+- 判的那一向：扫出来的每条带 CJK 的字面量都得有一条 allowlist 条目盖住它，否则红，红里点名文件、行与
+  正文（扫出来的 ⊆ 白名单）。
+- 不判的那一向：某条条目的字面量不在了 —— 译成英文、删掉，或者那条条目本身被删掉 —— 是绿的。
+  用户的规矩：CJK 越少越好，条目以后还要删，陈旧的条目是一件杂事，不是缺陷。把「条目还在、字面量没
+  了」判红，罚的恰好是我们要的那个方向。
+- 所以本模块里没有任何一条判断会让「删一条 allowlist 条目」或者「把某条条目指的那个字面量译走 / 删
+  掉」变成失败，条目的 count 也不再被读。
+
+读数自己的形状（「这一趟读全了没有」，不是对账）
+------------------------
+器械报 CJK_SCAN files=… literals=…。本模块只数 src/ 下有几份 .cpp / .h，与那个 files= 比：files= 对
+不上、literals=0、literals= 与它自己打的行数对不上，这一趟的读数就不可信，走具名红并在理由里写清它
+没读全。这里只列文件名单，不打开任何一份 —— 文件清单不是读源码（docs/agents/test-disciplines.md §7）。
 
 扫描器那套启发式的边界（字符字面量、raw string、缺引号停在行尾）仍有用例盯着，但那些用例只喂样本
 字符串：启发式是这份判据自己的那一半，喂真源码就又变成读 src/ 了。
@@ -38,10 +48,10 @@ UNIT_HINT = ("build first (or set MMDM_BUILD): the target is cjk_literals_test, 
 ALLOWLIST = os.path.join(ROOT, "tools", "cjk_literal_allowlist.jsonl")
 SCANNER = os.path.join(ROOT, "tools", "check_cjk_literals.py")
 
-#: 这三条地板回答的是「这一次扫描真的读到了整棵树」：一份只读了半个 src/ 的读数也比 0 大。
-FLOOR_LITERALS = 260
-FLOOR_DISTINCT = 185
-FLOOR_FILES = 150
+#: src/ 下被构建期扫描覆盖的那两种后缀（cmake/mmdm_cjk_literals.cmake 就 glob 这两个）。写在这里
+#: 是故意的：读数形状那一半自己数树的文件名，借扫描器的 walk 就成了拿扫描器判扫描器自己。
+SOURCE_SUFFIXES = (".cpp", ".h")
+SRC = os.path.join(ROOT, "src")
 
 #: Why each kind of entry is allowed to stay Chinese. Every entry names one of these; an entry whose
 #: kind is missing here, or whose why is empty, is red -- a whitelist entry without a reason is a hole.
@@ -69,9 +79,9 @@ KINDS = {
         "ticket 13: window widget copy -- the QFileDialog titles / filters / default file names, and the "
         "label + what columns of app_actions() (those 35 are dead data: the display text already comes "
         "from i18n::action_label() / action_tip()). Neither data nor interface text: this is the "
-        "language catalogue's turf. This kind has to end up empty once ticket 13 closes -- the 14 "
-        "dialog strings move into i18n/, and the 35 dead columns are deleted or become the display "
-        "source. Until then they are registered here rather than quietly exempted.",
+        "language catalogue's turf, so these are the entries that should be translated away first (the "
+        "14 dialog strings move into i18n/, the 35 dead columns are deleted or become the display "
+        "source); while they are still here the registry names them instead of exempting them quietly.",
 }
 
 
@@ -127,17 +137,32 @@ def scan_counts(reading):
     return rows[0]["files"], rows[0]["literals"]
 
 
-def count_problems(reading):
-    """这份读数自己跟自己：扫了几个文件、表里有几条、实际来了几行。"""
+def source_file_count(root=SRC):
+    """src/ 下有几份 .cpp / .h：只列名单，不打开任何一份（ADR-0045：文件清单不是读源码）。"""
+    found = 0
+    for base, dirs, names in os.walk(root):
+        dirs[:] = [name for name in dirs if name not in (".git", "build", "__pycache__")]
+        found += sum(1 for name in names if name.endswith(SOURCE_SUFFIXES))
+    return found
+
+
+def shape_problems(reading, tree_files):
+    """这一趟读全了没有：扫描自报的规模 vs src/ 的名单 vs 它自己打的行数。只比数，不看源码文本。"""
     files, literals = scan_counts(reading)
     rows = reading.cjk_literals()
     problems = []
+    if files != tree_files:
+        problems.append(
+            "[SHAPE] the CJK_SCAN row says files=%d and src/ holds %d source file(s) (%s): this reading did"
+            " not read the whole tree, so whether the allowlist covers what the tree carries is not"
+            " something this reading can answer"
+            % (files, tree_files, "/".join(SOURCE_SUFFIXES)))
     if literals != len(rows):
         problems.append("the scan row says literals=%d and the instrument printed %d CJK_LITERAL row(s):"
                         " the same reading disagrees with itself" % (literals, len(rows)))
-    if files == 0:
-        problems.append("the scan row says files=0: not one source file was read, so this table cannot"
-                        " say anything about the tree it was supposed to cover")
+    if literals == 0:
+        problems.append("the scan row says literals=0: a table with no row at all cannot be told apart"
+                        " from a scan that read nothing, so this run has nothing to judge")
     return problems
 
 
@@ -147,6 +172,11 @@ def reconcile(hits, entries):
     hits is what the build-time scan found (the instrument's rows) and entries is the registry to judge
     it against; both are arguments, which is what lets a case inject a broken reading without touching
     the repository (and without reading src/).
+
+    One way only: a hit with no entry is red; an entry with no hit is not judged at all. Deleting a CJK
+    literal -- or the entry that named it -- is the direction this table exists to reward, so nothing
+    here may make that red. An entry that no longer matches anything is a chore to delete later, not a
+    defect.
     """
     bad, table = [], {}
     if not entries:
@@ -164,32 +194,15 @@ def reconcile(hits, entries):
                        "why it is data and not text (is its kind in KINDS?)"
                        % (entry["path"], entry.get("kind"), entry["text"][:40]))
         if key in registry:
-            bad.append("[DUPLICATE] two allowlist entries for the same literal: %s %r -- the second one "
-                       "books the same name twice and the count comparison stops meaning anything"
+            bad.append("[DUPLICATE] two allowlist entries for the same literal: %s %r -- one literal is one"
+                       " entry; two of them say the same thing twice and hide which one is meant"
                        % (entry["path"], entry["text"][:40]))
         registry[key] = entry
 
-    seen = {}
     for path, line, body in hits:
-        key = (path, body)
-        seen[key] = seen.get(key, 0) + 1
-        table.setdefault(key, []).append(line)
+        table.setdefault((path, body), []).append(line)
 
-    for key, entry in sorted(registry.items(), key=lambda kv: kv[0][0]):
-        want = entry.get("count", 1)
-        got = seen.get(key, 0)
-        if got < want:
-            bad.append("[EMPTY] an allowlist entry matches nothing the build-time scan found: %s kind=%s %r"
-                       " expected %d, found %d -- somebody translated that literal into English or deleted"
-                       " it; for the data kinds the CJK literal is the name in the product, so it has to be"
-                       " a deliberate decision (change the registry in the same commit), not a drift"
-                       % (key[0], entry.get("kind"), key[1][:40], want, got))
-        elif got > want:
-            bad.append("[DRIFT] an allowlist entry does not match the tree: %s kind=%s %r declared %d, found"
-                       " %d at %s -- whoever added the literal has to add the entry at the same time"
-                       % (key[0], entry.get("kind"), key[1][:40], want, got, table[key]))
-
-    for key in sorted(seen, key=lambda k: (k[0], table[k][0])):
+    for key in sorted(table, key=lambda k: (k[0], table[k][0])):
         if key not in registry:
             for line in table[key]:
                 bad.append("[CJK] %s:%d: a string literal carries CJK (%s) and the allowlist does not cover"
@@ -202,6 +215,33 @@ def reds(case, bad, needle):
     joined = "\n".join(bad)
     case.assertIn(needle, joined, "the red has to name %r:\n%s" % (needle, joined))
     return joined
+
+
+def covered_hits(hits, entries):
+    """被条目盖住、且正文短到 [CJK] 那句红会原样点名它的那几条 (文件, 行, 正文)。"""
+    registry = {(entry["path"], entry["text"]) for entry in entries}
+    return [hit for hit in hits if (hit[0], hit[2]) in registry and len(hit[2]) <= 60]
+
+
+def doctored(reading, files=None, literals=None, drop=None):
+    """同一份读数改一处、再让读者读一遍：drop 挑出要剪掉的行，files / literals 改它自称的规模。
+
+    改文本而不是手写一份假的：器械那种行形（含转义）只有 tests/instrument_self_report.py 一份实现。
+    """
+    lines = [line for line in reading.text.splitlines() if not (drop and drop(line))]
+    scanned_files, scanned_literals = scan_counts(reading)
+    if files is None:
+        files = scanned_files
+    if literals is None:
+        literals = scanned_literals - (len(reading.text.splitlines()) - len(lines))
+    out = []
+    for line in lines:
+        if line.startswith(instrument.TAG_CJK_SCAN + " "):
+            line = "CJK_SCAN files=%d literals=%d cells=2" % (files, literals)
+        elif line.startswith(instrument.TAG_INSTRUMENT + " "):
+            line = "INSTRUMENT version=%d lines=%d cells=2" % (instrument.LINE_VERSION, len(lines) - 1)
+        out.append(line)
+    return instrument.parse("\n".join(out))
 
 
 class TheScanBoundariesTest(unittest.TestCase):
@@ -274,7 +314,7 @@ class TheScanBoundariesTest(unittest.TestCase):
     def test_stripping_comments_is_what_keeps_a_quote_inside_one_out(self):
         sample = ("// 说明里带一个引号 \"，后面跟着一句中文\n"
                   "const char *label = \"全ての親\";\n")
-        registry = [dict(path="x.cpp", kind="fixture-data-name", text="全ての親", count=1)]
+        registry = [dict(path="x.cpp", kind="fixture-data-name", text="全ての親")]
         bad, _table = reconcile(scanner.scan_text("x.cpp", sample), registry)
         self.assertEqual([], bad, "the control group does not hold (it went red although the comments were"
                                   " stripped):\n" + "\n".join(bad))
@@ -294,7 +334,7 @@ class TheScanBoundariesTest(unittest.TestCase):
 
 
 class TheReadingTest(unittest.TestCase):
-    """器械报的那张表：先证明它读全了，再与 allowlist 两向对账。"""
+    """器械报的那张表：先证明它读全了，再判白名单盖住了它（扫出来的 ⊆ 白名单那一向）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -302,6 +342,7 @@ class TheReadingTest(unittest.TestCase):
         cls.hits = hits_of(cls.reading)
         cls.files, cls.literals = scan_counts(cls.reading)
         cls.entries = load_allowlist()
+        cls.tree_files = source_file_count()
 
     def test_the_instrument_ran_and_reported_its_table(self):
         self.assertEqual(self.reading.returncode, 0,
@@ -310,42 +351,22 @@ class TheReadingTest(unittest.TestCase):
         self.assertTrue(self.hits, "the table carries no CJK literal at all: this criterion would then spin"
                                    " on nothing (%s)" % UNIT_HINT)
 
-    def test_the_reading_agrees_with_itself_about_how_much_it_read(self):
-        self.assertEqual([], count_problems(self.reading), "\n".join(count_problems(self.reading)))
+    def test_the_reading_says_how_much_of_the_tree_it_read(self):
+        problems = shape_problems(self.reading, self.tree_files)
+        self.assertEqual([], problems, "\n".join(problems))
 
-    def test_the_two_sides_cover_the_same_literals(self):
+    def test_every_scanned_literal_is_covered_by_an_entry(self):
         bad, _table = reconcile(self.hits, self.entries)
         self.assertEqual([], bad, "on the real tree it has to be green:\n" + "\n".join(bad))
         print("[T94] %d CJK literal rows out of %d source files, all of them covered by %d allowlist"
               " entries" % (len(self.hits), self.files, len(self.entries)))
-
-    def test_the_scan_reached_the_whole_tree(self):
-        self.assertGreaterEqual(self.files, FLOOR_FILES,
-                                "the scan read only %d source files under src/: the table is missing some"
-                                " (the build step's glob is narrower than the tree)" % self.files)
-        self.assertGreaterEqual(len(self.hits), FLOOR_LITERALS,
-                                "the table carries only %d CJK literals: the scan is missing some"
-                                % len(self.hits))
-        distinct = {(path, body) for path, _line, body in self.hits}
-        self.assertGreaterEqual(len(distinct), FLOOR_DISTINCT,
-                                "only %d distinct CJK literals were read: the scan is missing some"
-                                % len(distinct))
-
-    def test_the_files_carrying_a_cjk_literal_are_the_files_in_the_allowlist(self):
-        self.assertEqual(sorted({path for path, _line, _body in self.hits}),
-                         sorted({entry["path"] for entry in self.entries}),
-                         "the set of files carrying CJK literals differs from the set of paths in the"
-                         " allowlist (one side of this pair moved)")
 
 
 class TheAllowlistItselfTest(unittest.TestCase):
     """登记表自己的形状：每条都得说得清为什么那一条是数据而不是文本。这半边读的是 allowlist。"""
 
     def test_every_entry_has_a_kind_and_a_reason(self):
-        entries = load_allowlist()
-        self.assertGreaterEqual(len(entries), 185,
-                                "the registry holds only %d entries: who emptied it?" % len(entries))
-        for entry in entries:
+        for entry in load_allowlist():
             reason = reason_of(entry)
             self.assertTrue(reason.strip(),
                             "this entry carries no reason (why it is data and not text): %r" % (entry,))
@@ -353,13 +374,13 @@ class TheAllowlistItselfTest(unittest.TestCase):
                           "the reason has to say why it is data and not text: %r" % (entry,))
 
     def test_an_entry_without_a_reason_is_red(self):
-        entry = dict(path="x.cpp", kind="a-kind-nobody-wrote-down", text="全ての親", count=1)
+        entry = dict(path="x.cpp", kind="a-kind-nobody-wrote-down", text="全ての親")
         bad, _table = reconcile([("x.cpp", 1, "全ての親")], [entry])
         joined = reds(self, bad, "[D]")
         self.assertIn("a-kind-nobody-wrote-down", joined)
 
     def test_a_duplicated_entry_is_red(self):
-        entry = dict(path="x.cpp", kind="fixture-data-name", text="全ての親", count=1)
+        entry = dict(path="x.cpp", kind="fixture-data-name", text="全ての親")
         bad, _table = reconcile([("x.cpp", 1, "全ての親")], [entry, dict(entry)])
         reds(self, bad, "[DUPLICATE]")
 
@@ -367,27 +388,9 @@ class TheAllowlistItselfTest(unittest.TestCase):
         bad, _table = reconcile([("x.cpp", 1, "全ての親")], [])
         reds(self, bad, "the allowlist is empty")
 
-    def test_the_window_widget_copy_is_its_own_kind_and_goes_empty_with_ticket_13(self):
-        entries = [entry for entry in load_allowlist() if entry["kind"] == "gui-widget-copy"]
-        self.assertEqual({"src/session/app_session.cpp", "src/session/app_session_load.cpp",
-                          "src/session/file_dialogs.cpp"},
-                         {entry["path"] for entry in entries},
-                         "where this category lands has changed: either it became empty (ticket 13 closed"
-                         " it) or the registry has to follow")
-        occurrences = sum(entry.get("count", 1) for entry in entries)
-        self.assertEqual(48, occurrences,
-                         "ticket 20 registered 49 interface texts (ticket 06 removed 5 of them and added"
-                         " 4): the measurement is %d (after ticket 13 closes this number has to get"
-                         " smaller, and what changes then is this one assertion, not hiding the"
-                         " difference)" % occurrences)
-        why = KINDS["gui-widget-copy"]
-        self.assertIn("13", why, "the reason of this category has to name ticket 13: %s" % why)
-        self.assertIn("empty", why, "the reason of this category has to state that it becomes empty once"
-                                    " ticket 13 closes: %s" % why)
 
-
-class TheReconciliationGoesRedTest(unittest.TestCase):
-    """两向都要能红：注入的是读数（器械会报什么），不是源码。"""
+class TheReconciliationJudgesOneWayTest(unittest.TestCase):
+    """只判一个方向：红只从「扫出来的有一条没被盖住」那一向来。注入的是读数，不是源码。"""
 
     @classmethod
     def setUpClass(cls):
@@ -405,38 +408,68 @@ class TheReconciliationGoesRedTest(unittest.TestCase):
         self.assertIn("src/core/flag_scope.cpp:361", joined, "the red has to name which line:\n" + joined)
         self.assertIn(body, joined, "the red has to name the literal:\n" + joined)
 
-    def test_a_literal_the_scan_stopped_finding_is_red_and_names_the_entry(self):
-        path, body = next((entry["path"], entry["text"]) for entry in self.entries
-                          if entry.get("count", 1) == 1
-                          and sum(1 for hit in self.hits
-                                  if (hit[0], hit[2]) == (entry["path"], entry["text"])) == 1)
+    def test_a_covered_literal_that_is_gone_is_green_not_red(self):
+        """用户那条决定：CJK 少了是我们要的方向，条目陈旧是杂事 —— 剪掉一条被盖住的字面量仍旧绿。"""
+        hits = covered_hits(self.hits, self.entries)
+        self.assertTrue(hits, "no covered literal to prune: this case would then judge nothing")
+        path, _line, body = hits[0]
         pruned = [hit for hit in self.hits if (hit[0], hit[2]) != (path, body)]
         bad, _table = reconcile(pruned, self.entries)
-        joined = reds(self, bad, "[EMPTY]")
-        self.assertIn(path, joined, "the red has to name the file the entry points at:\n" + joined)
-        self.assertIn(body, joined, "the red has to name which literal was translated away:\n" + joined)
+        self.assertEqual([], bad,
+                         "fewer CJK literals than entries must be green (%s %r is now a stale entry:"
+                         " deleting it later is a chore, not a defect):\n%s"
+                         % (path, body, "\n".join(bad)))
 
-    def test_one_copy_too_many_of_a_covered_literal_is_red_as_drift(self):
-        path, body = next((entry["path"], entry["text"]) for entry in self.entries
-                          if entry.get("count", 1) == 1)
-        bad, _table = reconcile(self.hits + [(path, 1, body)], self.entries)
-        joined = reds(self, bad, "[DRIFT]")
+    def test_deleting_the_entry_while_its_literal_is_still_there_is_red(self):
+        """白名单那一向仍然咬人：条目被删、字面量还在 -> [CJK] 点名文件与正文。"""
+        hits = covered_hits(self.hits, self.entries)
+        self.assertTrue(hits, "no covered literal to un-cover: this case would then judge nothing")
+        path, _line, body = hits[0]
+        kept = [entry for entry in self.entries if (entry["path"], entry["text"]) != (path, body)]
+        self.assertEqual(len(self.entries) - 1, len(kept),
+                         "one entry was meant to be dropped and the registry did not lose exactly one")
+        bad, _table = reconcile(self.hits, kept)
+        joined = reds(self, bad, "[CJK]")
         self.assertIn(path, joined, "the red has to name the file:\n" + joined)
         self.assertIn(body, joined, "the red has to name the literal:\n" + joined)
 
-    def test_a_table_that_came_out_empty_is_red_not_green(self):
+    def test_a_table_with_no_row_at_all_does_not_turn_the_entries_red(self):
+        """空表不该靠条目来红：拿条目跟扫描对数是反方向，反方向不是缺陷。"""
         bad, _table = reconcile([], self.entries)
-        joined = reds(self, bad, "[EMPTY]")
-        self.assertEqual(len(self.entries),
-                         sum(1 for line in joined.splitlines() if line.startswith("[EMPTY]")),
-                         "an empty table has to make every entry red (a table that came out empty cannot"
-                         " be read as the tree carrying nothing):\n" + joined)
+        self.assertEqual([], bad,
+                         "an empty table made %d entries red: judging entries against the scan is the"
+                         " reverse direction, and a stale entry is not a defect:\n%s"
+                         % (len(self.entries), "\n".join(bad)))
 
-    def test_an_entry_asking_for_more_copies_than_the_scan_found_is_red(self):
-        doctored = [dict(entry) for entry in self.entries]
-        doctored[0]["count"] = doctored[0].get("count", 1) + 3
-        bad, _table = reconcile(self.hits, doctored)
-        reds(self, bad, "[EMPTY]")
+
+class TheReadingShapeGoesRedTest(unittest.TestCase):
+    """这一族不是对账：它判「这一趟读全了没有」，红走具名红（[SHAPE]）；NotJudged 不在这份判据里。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.reading = read_unit()
+        cls.files, cls.literals = scan_counts(cls.reading)
+        cls.tree_files = source_file_count()
+
+    def test_a_reading_that_read_fewer_files_than_src_holds_is_not_green(self):
+        self.assertGreater(self.tree_files, 0, "src/ holds no .cpp/.h at all: %s" % SRC)
+        short = doctored(self.reading, files=self.tree_files - 1)
+        joined = reds(self, shape_problems(short, self.tree_files), "[SHAPE]")
+        self.assertIn("says files=%d" % (self.tree_files - 1), joined,
+                      "the red has to name what the reading claims (files=%d):\n%s"
+                      % (self.tree_files - 1, joined))
+        self.assertIn("src/ holds %d" % self.tree_files, joined,
+                      "the red has to name what src/ holds:\n" + joined)
+
+    def test_a_reading_with_no_literal_row_at_all_is_not_green(self):
+        empty = doctored(self.reading, drop=lambda line: line.startswith(instrument.TAG_CJK_LITERAL + " "))
+        joined = reds(self, shape_problems(empty, self.tree_files), "literals=0")
+        self.assertIn("has nothing to judge", joined,
+                      "the red has to say this run has nothing to judge:\n" + joined)
+
+    def test_a_reading_that_disagrees_with_itself_is_not_green(self):
+        inflated = doctored(self.reading, literals=self.literals + 1)
+        reds(self, shape_problems(inflated, self.tree_files), "disagrees with itself")
 
 
 if __name__ == "__main__":

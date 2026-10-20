@@ -68,8 +68,8 @@ RECORDED = [
     # ---- 3. the side ticket 23 records verbatim (the whole-tree CJK literal criterion) ---------------
     dict(pattern="src/**", expect="lf",
          why="ticket 23 records the exact body of every CJK string literal under src/ in "
-             "tools/cjk_literal_allowlist.jsonl and judges both ways (a literal the registry does not cover is red, "
-             "and so is an entry that no longer matches anything). That is a byte-for-byte comparison, so the "
+             "tools/cjk_literal_allowlist.jsonl and judges one way (a literal the registry does not cover is red; "
+             "an entry whose literal is gone is not). That is a byte-for-byte comparison, so the "
              "checkout has to be fixed (ADR-0016): without the rule the same content checks out as CRLF under "
              "core.autocrlf=true and the input of that criterion would depend on the machine. The blobs are "
              "already LF, so this adds no history rewrite"),
