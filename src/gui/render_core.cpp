@@ -6,15 +6,17 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-// 顶点流仍是三组三格（position.xyz / normal.xyz / color.rgb）：第三格这一版不读，但步长仍按三组算。
-constexpr int kComponentsPerAttribute = 3;
+// 顶点流是三组（position.xyz / normal.xyz / uv.xy）：模型管线只声明前两组，uv 留给贴图那一份。
+constexpr int kPositionComponents = 3;
+constexpr int kNormalComponents = 3;
+constexpr int kUvComponents = 2;
 constexpr int kPositionOffset = 0;
-constexpr int kNormalOffset = kComponentsPerAttribute * static_cast<int>(sizeof(float));
-static_assert(kComponentsPerAttribute * 3 == cpu_render::kViewportVertexFloats,
-              "the interleaved stream is three 3-component groups and this layout reads the first two of them;"
+constexpr int kNormalOffset = kPositionComponents * static_cast<int>(sizeof(float));
+static_assert(kPositionComponents + kNormalComponents + kUvComponents == cpu_render::kViewportVertexFloats,
+              "the interleaved stream is position, normal and uv and this layout reads the first two of them;"
               " change cpu_render/vertex_format.h and this layout together");
 
-// 线自己的一组六格（position.xyz / colour.rgb）：模型顶点流里的颜色那一格不参与线的颜色。
+// 线自己的一组六格（position.xyz / colour.rgb）：模型顶点流没有颜色，线的颜色只属于线。
 constexpr int kWireFloats = 6;
 constexpr int kWireStride = kWireFloats * static_cast<int>(sizeof(float));
 constexpr int kWireColourOffset = 3 * static_cast<int>(sizeof(float));

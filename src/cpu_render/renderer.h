@@ -23,7 +23,7 @@ struct RenderInstanceView {
     std::size_t vertex_count = 0;
     const std::uint32_t *indices = nullptr;
     std::size_t index_count = 0;
-    // 这个实例的材质段：gpu 按段逐段画，cpu 一个字段都不读（它按顶点色画）。
+    // 这个实例的材质段：gpu 按段逐段画，cpu 一个字段都不读（它按中性灰画）。
     const MaterialSegment *materials = nullptr;
     std::size_t material_count = 0;
     // 这个实例的贴图表与贴图的解析根，原样带过去。

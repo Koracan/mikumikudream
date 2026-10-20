@@ -27,7 +27,6 @@ struct ViewportInstanceData {
     std::vector<std::uint32_t> indices;
     std::size_t vertex_count = 0;
     std::size_t triangle_count = 0;
-    std::size_t shared_material_vertices = 0;
     std::string vertex_bytes_sha256;
     std::string index_bytes_sha256;
     std::string model_path;

@@ -161,53 +161,6 @@ std::string sha256_of_instance_indices(const ViewportScene &scene) {
     return digest.hex();
 }
 
-struct VertexColours {
-    std::vector<Vec3> values;
-    std::size_t shared = 0;
-};
-
-VertexColours material_colours(const ModelInstance &instance, std::size_t vertex_count) {
-    VertexColours out;
-    out.values.assign(vertex_count, Vec3{});
-    std::vector<int> owner(vertex_count, -1);
-    std::vector<char> counted(vertex_count, 0);
-    std::size_t at = 0;
-    for (std::size_t m = 0; m < instance.materials.size() && at < instance.indices.size(); m++) {
-        const Material &material = instance.materials[m];
-        const std::size_t declared = static_cast<std::size_t>(material.vertex_index_count);
-        const std::size_t end =
-            at + (declared < instance.indices.size() - at ? declared : instance.indices.size() - at);
-        const int slot = static_cast<int>(m);
-        for (; at < end; at++) {
-            const std::size_t vertex = instance.indices[at];
-            if (vertex >= vertex_count)
-                continue;
-            if (owner[vertex] < 0) {
-                owner[vertex] = slot;
-                out.values[vertex] = Vec3{material.diffuse.x, material.diffuse.y, material.diffuse.z};
-            } else if (owner[vertex] != slot && counted[vertex] == 0) {
-                counted[vertex] = 1;
-                out.shared += 1;
-            }
-        }
-    }
-    return out;
-}
-
-void note_shared_material_vertices(ViewportScene *scene) {
-    std::size_t shared = 0;
-    for (const ViewportInstanceData &data : scene->instances) {
-        if (data.shared_material_vertices > shared)
-            shared = data.shared_material_vertices;
-    }
-    if (shared == 0)
-        return;
-    scene->log.push_back("[WARN] viewport: material-shared-vertex: " + std::to_string(shared) +
-                         " vertices of this model are referenced by more than one material; each of them"
-                         " keeps the colour of the first material that references it (this is a PMX asset"
-                         " defect, said out loud here instead of silently picking one of the two colours)");
-}
-
 void fill_materials(const ModelInstance &instance, ViewportInstanceData *data) {
     data->model_path = instance.source_path;
     data->textures.reserve(instance.textures.size());
@@ -267,7 +220,6 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance, const 
     data->name = instance.name + " #" + std::to_string(index);
     data->transform = instance.transform;
     data->model_matrix = instance_matrix(instance.transform);
-    const VertexColours colours = material_colours(instance, positions.size());
     data->vertices.resize(positions.size() * cpu_render::kViewportVertexFloats);
     for (std::size_t v = 0; v < positions.size(); v++) {
         float *out = data->vertices.data() + v * cpu_render::kViewportVertexFloats;
@@ -277,15 +229,14 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance, const 
         out[3] = normals[v].x;
         out[4] = normals[v].y;
         out[5] = normals[v].z;
-        out[6] = colours.values[v].x;
-        out[7] = colours.values[v].y;
-        out[8] = colours.values[v].z;
+        // 求值器只产出位置与法线：uv 是资产自带的，这里不做任何变形。
+        out[6] = instance.vertices[v].texcoord.x;
+        out[7] = instance.vertices[v].texcoord.y;
     }
     data->indices = instance.indices;
     fill_materials(instance, data);
     data->vertex_count = positions.size();
     data->triangle_count = instance.indices.size() / 3;
-    data->shared_material_vertices = colours.shared;
     return true;
 }
 
@@ -487,7 +438,6 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
         scene.instances.push_back(std::move(data));
     }
-    note_shared_material_vertices(&scene);
 
     const SessionCamera session_camera =
         session_camera_at(camera_motion.camera_keyframes, camera_source, static_cast<FrameIndex>(request.frame));
@@ -681,7 +631,6 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
         scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
         scene.instances.push_back(std::move(data));
     }
-    note_shared_material_vertices(&scene);
 
     const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
     fill_camera(&scene, camera, scene.aspect);
