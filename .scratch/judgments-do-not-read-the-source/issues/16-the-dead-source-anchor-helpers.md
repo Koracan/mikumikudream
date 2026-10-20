@@ -4,7 +4,7 @@
 
 **Blocked by:** 12
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] 四个模块里那几族 helper 删除，没有留下悬空 import
 - [ ] 快档与自检档仍绿（这两条判据不再存在，删的是死代码）

@@ -6,7 +6,7 @@
 
 **Blocked by:** 无
 
-**Status:** done（分支 `fix/the-window-program-refuses-a-broken-platform`；读数见下面的 Comments）
+**Status:** done
 
 - [x] 反证：`QT_QPA_PLATFORM=no-such-platform-at-all` 下窗口程序立即退出（非零）并打出那句话，不出现任何窗口；把 stdout/stderr 重定向到管道也一样
 - [x] 正控：正常平台下窗口程序照旧起来；`--api-json` 那一半的读数一个字节不变
