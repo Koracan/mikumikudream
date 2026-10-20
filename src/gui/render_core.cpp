@@ -22,9 +22,9 @@ constexpr int kWireFloats = 6;
 constexpr int kWireStride = kWireFloats * static_cast<int>(sizeof(float));
 constexpr int kWireColourOffset = 3 * static_cast<int>(sizeof(float));
 
-//   每段材质的 uniform：漫反射那四格 + alpha test 的阈值 + 三格对齐，一段占一条 256 字节的边界（常量
-//   缓冲视图的偏移要对齐到这个数）。
-constexpr quint32 kMaterialUniformBytes = 32;
+//   每段材质的 uniform：漫反射四格（rgb 是材质色、a 是不透明度）+ 阈值与标记两格 + 标记色三格，
+//   一段占一条 256 字节的边界（常量缓冲视图的偏移要对齐到这个数）。
+constexpr quint32 kMaterialUniformBytes = 64;
 constexpr quint32 kMaterialUniformStride = 256;
 static_assert(kMaterialUniformStride % kMaterialUniformBytes == 0,
               "one material segment owns a whole stride of the uniform buffer");
@@ -69,7 +69,11 @@ const char *const kFragmentShaderHlsl = R"Hlsl(
 cbuffer Material : register(b1)
 {
     float4 diffuse;
-    float alpha_test;
+    //   x = alpha test 的阈值，y = 1 表示这一格贴图是"解不开"的替代品
+    float4 alpha_and_marker;
+    //   替代品的那个颜色（1x1 贴图上的字节与这里取的是同一份常量）
+    float4 marker_rgb;
+    float4 spare;
 };
 
 Texture2D    diffuse_texture : register(t2);
@@ -88,11 +92,13 @@ float4 main(PSInput input) : SV_Target0
     float3 light = normalize(float3(0.35, 0.80, -0.45));
     float lambert = abs(dot(normal, light));
     float4 texel = diffuse_texture.Sample(diffuse_sampler, input.uv);
-    //   基色是材质色乘贴图色，最终 alpha 是贴图 alpha 乘材质不透明度；低于阈值的片元整个丢弃。
-    float alpha = texel.a * diffuse.a;
-    if (alpha < alpha_test)
+    //   alpha test 比的是贴图自己的 alpha：材质不透明度不参与这一比，它留给混合。
+    if (texel.a < alpha_and_marker.x)
         discard;
-    return float4(saturate(diffuse.rgb * texel.rgb * (0.28 + 0.85 * lambert)), alpha);
+    //   能解开的贴图：基色是材质色乘贴图色。解不开的那一格：基色直接是标记色，不乘材质色。
+    float3 base = alpha_and_marker.y > 0.5 ? marker_rgb.rgb : diffuse.rgb * texel.rgb;
+    //   最终 alpha = 贴图 alpha × 材质不透明度：这一版只把它交给输出，混合还没来。
+    return float4(saturate(base * (0.28 + 0.85 * lambert)), texel.a * diffuse.a);
 }
 )Hlsl";
 
@@ -487,7 +493,9 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 for (int cell = 0; cell < 4; cell++)
                     uniform[cell] = material.diffuse[cell];
                 uniform[4] = kAlphaTestThreshold;
-                batch->updateDynamicBuffer(material_buffer_, offset, kMaterialUniformBytes, uniform);
+                uniform[8] = kMarkerRgba[0] / 255.0f;
+                uniform[9] = kMarkerRgba[1] / 255.0f;
+                uniform[10] = kMarkerRgba[2] / 255.0f;
                 //   这张材质挂的那一格贴图：没挂 = 1x1 白，挂了解不开 = 1x1 品红 + 一句点名理由。
                 const std::string declared =
                     material.diffuse_texture >= 0 &&
@@ -500,6 +508,8 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                     failure);
                 if (texture.texture == nullptr)
                     return false;
+                uniform[5] = texture.marker ? 1.0f : 0.0f;
+                batch->updateDynamicBuffer(material_buffer_, offset, kMaterialUniformBytes, uniform);
                 if (!texture.problem.empty() && log != nullptr) {
                     const std::string line = "[WARN] render: material '" + material.name + "' texture '" + declared +
                                              "' cannot be decoded: " + texture.problem +

@@ -77,7 +77,7 @@ bool TextureTable::prepare(QRhi *graphics, std::string *failure) {
     white_ = make(solid(255, 255, 255), "white");
     if (white_ == nullptr)
         return false;
-    magenta_ = make(solid(255, 0, 255), "magenta");
+    magenta_ = make(solid(kMarkerRgba[0], kMarkerRgba[1], kMarkerRgba[2]), "magenta");
     if (magenta_ == nullptr)
         return false;
     return true;
@@ -91,7 +91,7 @@ bool TextureTable::make_markers(QRhiResourceUpdateBatch *batch, std::string *fai
         return false;
     }
     const QImage white_picture = solid(255, 255, 255);
-    const QImage magenta_picture = solid(255, 0, 255);
+    const QImage magenta_picture = solid(kMarkerRgba[0], kMarkerRgba[1], kMarkerRgba[2]);
     batch->uploadTexture(white_, white_picture);
     batch->uploadTexture(magenta_, magenta_picture);
     markers_uploaded_ = true;
@@ -119,8 +119,10 @@ TextureTable::Lookup TextureTable::acquire(QRhiResourceUpdateBatch *batch, const
     if (!pixels.ok) {
         entry.texture = magenta_;
         entry.problem = pixels.problem;
+        entry.marker = true;
         lookup.texture = entry.texture;
         lookup.problem = entry.problem;
+        lookup.marker = true;
         entries_.emplace(absolute, entry);
         return lookup;
     }

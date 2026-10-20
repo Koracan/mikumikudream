@@ -2,11 +2,16 @@
 
 #include <rhi/qrhi.h>
 
+#include <cstdint>
 #include <map>
 #include <string>
 
 namespace mmdm {
 namespace gui {
+
+//   挂着但解不开的那一格画成这个颜色：1x1 贴图上的字节与着色取的那三格是这一份常量的两个读者。
+//   它绕开材质的漫反射色——深色材质乘上来会把标记乘成一团近黑，"哪一块坏了"就不再是一眼可见的。
+constexpr std::uint8_t kMarkerRgba[4] = {255, 0, 255, 255};
 
 //   一台设备一张贴图表：解析后的绝对路径 -> 一张 RGBA8 纹理，采样器只有一份（线性过滤、wrap 寻址、
 //   不生成 mipmap）。设备释放时整张一起删。
@@ -16,6 +21,8 @@ class TextureTable {
         QRhiTexture *texture = nullptr;
         // 非空 = 这张贴图解不开（画的是 1x1 品红），这一句点名为什么。
         std::string problem;
+        // true = 这一格贴图是"解不开"的替代品：着色时基色取标记色本身，不乘材质色。
+        bool marker = false;
     };
 
     TextureTable() = default;
@@ -36,6 +43,7 @@ class TextureTable {
     struct Entry {
         QRhiTexture *texture = nullptr;
         std::string problem;
+        bool marker = false;
     };
 
     bool make_markers(QRhiResourceUpdateBatch *batch, std::string *failure);
