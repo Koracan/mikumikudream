@@ -19,7 +19,11 @@ import run_all_harness as harness           # noqa: E402
 
 READING_MODULE = "test_aaa_reads_the_source.py"
 CLEAN_MODULE = "test_bbb_reads_the_test_tree.py"
+#  registry 表记的是模块名（runner 自己补 .py），文件名带后缀：两处各写对的那一半
+READING_NAME = READING_MODULE[: -len(".py")]
+CLEAN_NAME = CLEAN_MODULE[: -len(".py")]
 PROBE = "test_aaa_reads_the_source.ProbeTest.test_a_reads_a_source_file"
+PROBE_BYSTANDER = "test_aaa_reads_the_source.ProbeTest.test_b_judges_the_product"
 SOURCE_FILE = "src/main.cpp"
 THE_READ = 'open(os.path.join(ROOT, "src", "main.cpp")).read()'
 
@@ -37,8 +41,8 @@ class ProbeTest(unittest.TestCase):
 A_CLEAN_CASE = "    def test_b_judges_the_product(self):\n        self.assertTrue(True)\n"
 
 
-def reading_module():
-    return HEADER + "    def test_a_reads_a_source_file(self):\n        %s\n" % THE_READ + A_CLEAN_CASE
+def reading_module(suffix=""):
+    return HEADER + "    def test_a_reads_a_source_file(self):\n        %s\n" % THE_READ + A_CLEAN_CASE + suffix
 
 
 def line_of_the_read():
@@ -56,14 +60,15 @@ OUTSIDE_FILES = (("tests/a_fixture.txt", "a fixture of the criteria half\n"),
                  ("tools/a_reader.txt", "a tool's own text\n"),
                  ("i18n/catalog.tsv", "key\tlang\ttext\n"),
                  ("vendor/a_source.cpp", "// a vendored source\n"),
-                 ("build/a_product.txt", "a product of this build\n"))
+                 ("build/test-results/a_product.txt", "a product of this build\n"))
 
 
 def outside_module():
     """读 tests/ tools/ i18n/ vendor/ build/ 与临时目录的模块：钩子不该碰它。"""
     body = [HEADER]
     for index, (rel, text) in enumerate(OUTSIDE_FILES):
-        body.append("    def test_c%d_reads_%s(self):" % (index, rel.replace("/", "_").replace(".", "_")))
+        body.append("    def test_c%d_reads_%s(self):"
+                    % (index, rel.replace("/", "_").replace(".", "_").replace("-", "_")))
         body.append("        with open(os.path.join(ROOT, %r), encoding='utf-8') as handle:" % rel)
         body.append("            self.assertEqual(handle.read(), %r)" % text)
     body.append("    def test_d_reads_a_temp_file(self):")
@@ -119,15 +124,16 @@ class TheReadingCaseTurnsTheWholeRunRedTest(unittest.TestCase):
         self.assertIn("verdict = green", harness.result_body(proc), blob)
 
     def test_the_self_test_tier_run_is_red_too(self):
-        repo = harness.make_repo("src-read-audit-self", {READING_MODULE: reading_module()},
-                                 registries={"SELF_TEST_ONLY": {READING_MODULE: "a criterion of the test machine"}})
+        repo = harness.make_repo("src-read-audit-self", {READING_MODULE: reading_module(
+            "# SELF-TEST-MODULE: a criterion of the test machine\n")},
+                                 registries={"SELF_TEST_ONLY": {READING_NAME: "a criterion of the test machine"}})
         proc = harness.run(repo, "--tier", "self-test", "-j", "2")
         self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, proc.stdout + proc.stderr)
         self.failed_rows(proc)
 
     def test_the_full_tier_run_is_red_too(self):
         repo = harness.make_repo("src-read-audit-full", {READING_MODULE: reading_module()},
-                                 registries={"FULL_TIER_ONLY": {READING_MODULE: "a criterion of the full tier"}})
+                                 registries={"FULL_TIER_ONLY": {READING_NAME: "a criterion of the full tier"}})
         proc = harness.run(repo, "--tier", "full", "-j", "2")
         self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, proc.stdout + proc.stderr)
         self.failed_rows(proc)
@@ -139,8 +145,8 @@ class TheReadingCaseTurnsTheWholeRunRedTest(unittest.TestCase):
         self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, proc.stdout + proc.stderr)
         body = harness.result_body(proc)
         self.assertEqual([row["case"] for row in rows_named(body)],
-                         [PROBE],
-                         "a narrow run collects exactly what the pattern names:\n%s" % body)
+                         [PROBE, PROBE_BYSTANDER],
+                         "a narrow run collects the whole module the pattern names:\n%s" % body)
         self.failed_rows(proc)
 
 

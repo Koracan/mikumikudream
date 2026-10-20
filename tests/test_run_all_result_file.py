@@ -508,11 +508,11 @@ NORMAL_EXIT_AFTER_THE_SCENE = (
     "    _the_arm.exit(7)\n")
 
 DIES_AT_ITS_VERY_START = (
-    "def worker_main(args):\n    index, total = parse_shard(args._shard)",
+    "def worker_main(args):\n    audit = src_read_audit.install(ROOT)\n",
     "def worker_main(args):\n"
     "    #   反证臂：这一块在写下任何东西之前就死。\n"
     "    raise SystemExit(9)\n"
-    "    index, total = parse_shard(args._shard)")
+    "    audit = src_read_audit.install(ROOT)\n")
 
 UNCAUGHT_AFTER_THE_SCENE = (
     "    scene.start(payload)\n",
