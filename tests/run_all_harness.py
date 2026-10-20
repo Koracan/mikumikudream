@@ -193,7 +193,7 @@ def apply_registry(text, table, mapping):
 
 RUNNER_PARTS = ("run_all.py", "run_all_graph.py", "run_all_collect.py", "run_all_plan.py",
                 "run_all_worker.py", "run_all_report.py", "run_all_lock.py", "tmp_root.py",
-                "not_judged.py", "run_all_subtree.py", "window_ledger.py")
+                "not_judged.py", "run_all_subtree.py", "window_ledger.py", "src_read_audit.py")
 
 
 def runner_family_texts():

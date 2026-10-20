@@ -81,6 +81,60 @@ def duration_name(node):
     return None
 
 
+def number_of(node, declared):
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, (int, float)) and not isinstance(node.value, bool)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        return number_of(node.operand, declared)
+    if isinstance(node, ast.BinOp):
+        return number_of(node.left, declared) and number_of(node.right, declared)
+    return isinstance(node, ast.Name) and node.id in declared
+
+
+def declared_numbers(tree):
+    """the numbers this module declares at module level: a budget, not a reading"""
+    names = set()
+    for _pass in range(len(tree.body) + 1):
+        grown = False
+        for node in tree.body:
+            targets, value = (), None
+            if isinstance(node, ast.Assign):
+                targets, value = node.targets, node.value
+            elif isinstance(node, ast.AnnAssign) and node.value is not None:
+                targets, value = (node.target,), node.value
+            for target in targets:
+                if isinstance(target, ast.Name) and target.id not in names:
+                    if number_of(value, names):
+                        names.add(target.id)
+                        grown = True
+        if not grown:
+            break
+    return names
+
+
+def two_readings(left, right, declared):
+    """both sides are duration-shaped readings of this run, neither a declared number"""
+    if number_of(left, declared) or number_of(right, declared):
+        return False
+    return duration_name(left) is not None and duration_name(right) is not None
+
+
+def a_ceiling(left, right, declared):
+    if two_readings(left, right, declared):
+        return None
+    for side in (left, right):
+        shaped = None if isinstance(side, ast.Constant) else duration_name(side)
+        if shaped:
+            return shaped
+    return None
+
+
+def a_bound_below(left, right, declared):
+    if two_readings(left, right, declared):
+        return None
+    return None if isinstance(left, ast.Constant) else duration_name(left)
+
+
 def attribute_chain(node):
     parts = []
     while isinstance(node, ast.Attribute):
@@ -153,17 +207,16 @@ def assert_operands(node):
     return named if len(named) == 2 else None
 
 
-def ceiling_why(node):
+def ceiling_why(node, declared):
     chain = attribute_chain(node.func)
     name = chain[-1] if chain else None
     if name in UPPER_BOUND_ASSERTS:
         operands = assert_operands(node)
         if not operands:
             return None
-        for operand in operands:
-            shaped = None if isinstance(operand, ast.Constant) else duration_name(operand)
-            if shaped:
-                return "%s puts an upper bound on the duration-shaped reading %r" % (name, shaped)
+        shaped = a_ceiling(operands[0], operands[1], declared)
+        if shaped:
+            return "%s puts an upper bound on the duration-shaped reading %r" % (name, shaped)
         return None
     if name is None or not name.startswith("assert") or not node.args:
         return None
@@ -181,13 +234,12 @@ def ceiling_why(node):
                 continue
             operator = type(NEGATED[operator]())
         if operator in (ast.Lt, ast.LtE):
-            for operand in (item.left, item.comparators[0]):
-                shaped = None if isinstance(operand, ast.Constant) else duration_name(operand)
-                if shaped:
-                    return ("%s puts an upper bound on the duration-shaped reading %r (the requirement"
-                            " is the negation)" % (name, shaped))
+            shaped = a_ceiling(item.left, item.comparators[0], declared)
+            if shaped:
+                return ("%s puts an upper bound on the duration-shaped reading %r (the requirement"
+                        " is the negation)" % (name, shaped))
         elif operator in (ast.Gt, ast.GtE):
-            shaped = None if isinstance(item.left, ast.Constant) else duration_name(item.left)
+            shaped = a_bound_below(item.left, item.comparators[0], declared)
             if shaped:
                 return ("%s demands the duration-shaped reading %r come in *over* a bound" % (name,
                                                                                             shaped))
@@ -215,7 +267,7 @@ def verdict_bodies(tree):
     return found
 
 
-def failure_ceiling_why(node):
+def failure_ceiling_why(node, declared):
     tested = node.test
     flip = False
     if isinstance(tested, ast.UnaryOp) and isinstance(tested.op, ast.Not):
@@ -229,7 +281,7 @@ def failure_ceiling_why(node):
         operator = type(NEGATED[operator]())
     if operator not in (ast.Gt, ast.GtE):
         return None
-    shaped = None if isinstance(tested.left, ast.Constant) else duration_name(tested.left)
+    shaped = a_bound_below(tested.left, tested.comparators[0], declared)
     if shaped:
         return ("the failure condition bounds the duration-shaped reading %r above" % shaped)
     return None
@@ -242,6 +294,7 @@ def module_findings(rel, text):
         return [("PARSE", exc.lineno or 1, "", "cannot be parsed: %s" % exc)]
     modules, names = imports_of(tree)
     verdict = verdict_bodies(tree)
+    declared = declared_numbers(tree)
     found = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
@@ -249,11 +302,11 @@ def module_findings(rel, text):
             if why is None:
                 why, rule = timeout_why(node), "TIMEOUT"
             if why is None:
-                why, rule = ceiling_why(node), "CEILING"
+                why, rule = ceiling_why(node, declared), "CEILING"
             if why is not None:
                 found.append((rule, node.lineno, "", why))
         elif isinstance(node, ast.If) and id(node) in verdict:
-            why = failure_ceiling_why(node)
+            why = failure_ceiling_why(node, declared)
             if why is not None:
                 found.append(("CEILING", node.test.lineno, "", why))
     return sorted(found, key=lambda item: (item[1], item[0]))
@@ -492,6 +545,10 @@ class TheCriteriaHalfTest(unittest.TestCase):
          'enough = seen["held"] and seen["running_ms"] >= int(want_running_ms)'),
     )
 
+    RATIO_SHAPED = (
+        ("tests/test_68_export_progress.py", "test.assertLessEqual(first_ms * 2, op_ms,"),
+    )
+
     @classmethod
     def setUpClass(cls):
         # 真树只扫一遍（两百多个模块，一次约四秒）：两条腿判的是同一份读数
@@ -505,7 +562,9 @@ class TheCriteriaHalfTest(unittest.TestCase):
         print("[T140] the rules: [CLOCK] a clock or a sleep / [TIMEOUT] a duration handed to a timeout"
               " parameter / [CEILING] an upper bound on a duration-shaped reading (assertLess* / a"
               " < comparison in an assertion / a > or >= failure condition whose left side is a"
-              " duration-shaped reading)")
+              " duration-shaped reading) -- against a number this module declares, never against another"
+              " duration-shaped reading: two readings of one run are a ratio, and load lifts both sides"
+              " together")
         print("[T140] the name convention: a name is a duration reading when its first word is one of"
               " %s, or its last word is one of %s -- and the reading is the LEFT side of a comparison"
               " (names that do not say what they are are not judged)"
@@ -582,6 +641,21 @@ class TheCriteriaHalfTest(unittest.TestCase):
                              % (rel, number))
 
 
+    def test_a_ratio_between_two_readings_is_not_reported(self):
+        for rel, needle in self.RATIO_SHAPED:
+            self.assertIn(rel, self.scanned, "%s is a premise of this arm and it is not on the surface"
+                          % rel)
+            text = read_module(ROOT, rel)
+            stripped = [line.strip() for line in text.splitlines()]
+            self.assertIn(needle, stripped,
+                          "%s no longer carries %r: this premise has to move with it" % (rel, needle))
+            number = stripped.index(needle) + 1
+            found = [line for _rule, _file, line, _source, _why in scan_of_one(rel, text)]
+            self.assertNotIn(number, found,
+                             "%s:%d compares two duration-shaped readings of one run, and a ratio is not"
+                             " an upper bound: %s" % (rel, number, found))
+
+
 class DoctoredCopyTest(unittest.TestCase):
 
     VICTIMS = ("tests/test_122_the_beat_clock_keeps_its_schedule.py",
@@ -627,6 +701,20 @@ class DoctoredCopyTest(unittest.TestCase):
         "        problems.append('too slow')",
         "    if measured_ms >= 900:",
         "        problems.append('way too slow')",
+        "",
+        "",
+        "TIME_BUDGET_MS = 3000",
+        "",
+        "",
+        "def bounded_by_a_declared_budget(case, op_ms):",
+        "    case.assertLessEqual(op_ms, TIME_BUDGET_MS)",
+        "",
+        "",
+        "def two_readings_of_one_run(case, first_ms, op_ms, problems):",
+        "    case.assertLessEqual(first_ms * 2, op_ms)",
+        "    case.assertLess(first_ms, op_ms)",
+        "    if first_ms * 2 > op_ms:",
+        "        problems.append('the progress was dumped at the end')",
     ]
     FLOOR_NAME = "tests/test_997_only_floors.py"
     FLOOR = [
@@ -757,6 +845,8 @@ class DoctoredCopyTest(unittest.TestCase):
                                  numbers["    case.assertTrue(duration_ms < 900, 'too slow')"]),
             "[CEILING] %s:%d" % (self.DOCTORED_NAME, numbers["    if waited_ms > 50.0:"]),
             "[CEILING] %s:%d" % (self.DOCTORED_NAME, numbers["    if measured_ms >= 900:"]),
+            "[CEILING] %s:%d" % (self.DOCTORED_NAME,
+                                 numbers["    case.assertLessEqual(op_ms, TIME_BUDGET_MS)"]),
         ]
         found, _problems = self._violations()
         self.assertEqual(expected, [item.split(": ", 1)[0] for item in found],

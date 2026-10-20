@@ -11,6 +11,7 @@ from run_all_collect import (COLD_START_COMMAND_SAMPLE, DEFAULT_PATTERN, FOREIGN
                              TimedTextResult, WINDOW_BINARY_NAME, case_name, guarded_suite,
                              class_id, holder_cases, iter_cases, module_names, module_suite,
                              subtest_of, tier_modules, transcript_of)
+import src_read_audit
 from run_all_plan import (declaration_of, partition_digest, partition_problems, sources_digest)
 from run_all_report import flat_reason, reason_first_line
 from run_all_subtree import subtree_line, this_block_is_held
@@ -268,13 +269,40 @@ def partition_drift(module_name, expected, outcome):
             for problem in problems]
 
 
+def audited_scene(scene, audit):
+    """这一块跑的每一条用例都先报到审计钩子那里：被吞掉的红要能落到它当时在跑的那一条上。"""
+    noted = scene.note_case
+
+    def note_case(name):
+        audit.note_case(name)
+        noted(name)
+
+    scene.note_case = note_case
+    return scene
+
+
+def swallowed_source_reads(audit, text, ran):
+    """读源码的红若被读它的人自己吞了（没进这一块的文字），这里补一条失败，落在当时那条用例上。"""
+    records = []
+    for item in audit.violations():
+        if item["message"] in (text or ""):
+            continue
+        case = item["case"] or (ran[0] if ran else "")
+        if not case:
+            continue
+        records.append({"case": case, "subtest": "", "reason": item["message"]})
+    return records
+
+
 def worker_main(args):
+    audit = src_read_audit.install(ROOT)
+
     index, total = parse_shard(args._shard)
     if index is None or total is None or index < 1 or total < 1:
         print("[FAIL] --_shard has the shape i/n (i-th of n): %r" % (args._shard,), file=sys.stderr)
         return 2
     # 块自己那份现场要在下面任何一处可能死的地方之前开出来：死得看得见要的正是死之前已经写下的东西
-    scene = SceneWriter(args._report, args._run)
+    scene = audited_scene(SceneWriter(args._report, args._run), audit)
     scene.begin()
     pattern = args.pattern or DEFAULT_PATTERN
     base = module_names(pattern) if args._pattern_override else tier_modules(pattern, args.tier)
@@ -361,6 +389,7 @@ def worker_main(args):
         "text": stream.getvalue(),
         "scene_problems": list(scene.problems),
     })
+    payload["failures"] = payload["failures"] + swallowed_source_reads(audit, payload["text"], ran)
     scene.finish(payload)
     scene.close()
     return 0

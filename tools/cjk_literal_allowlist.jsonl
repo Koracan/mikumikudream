@@ -1,8 +1,9 @@
 // The allowlist for tools/check_cjk_literals.py (ticket 23): one JSON object per line --
 // {path, kind, text, count}. kind says why the literal may stay CJK (see KINDS in the tool).
 // text is the literal body **as written between the quotes**; count is how many times that
-// exact literal appears in that file. Both directions are judged: a literal that is not here
-// is red, and an entry that no longer matches anything (translated or deleted) is red too.
+// exact literal appears in that file. One direction is judged: a literal that is not here is red.
+// An entry that no longer matches anything (its literal was translated or deleted) is NOT red --
+// fewer CJK literals is the direction we want, and entries are deleted as that happens.
 // Generated once with --scan and reviewed by hand; after that it is hand-maintained.
 {"path": "src/eval/camera_dump_operator.cpp", "kind": "mmd-fallback-name", "text": "'カメラ・照明・セルフ影を保存')", "count": 1}
 {"path": "src/eval/collapse_operator.cpp", "kind": "mmd-fallback-name", "text": "左足D / 左ひざD / 左足首D)", "count": 1}

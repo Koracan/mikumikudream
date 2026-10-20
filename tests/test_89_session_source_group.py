@@ -639,31 +639,9 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
                       "the operator's own parameter table does not render: %s" % text_of(named))
 
 
-#  这一份读的是 src/gui/entries.cpp 的入口表：本模块自己的判据一条也不调用它，它留在这里是因为
-#  test_141_the_sources_say_it 的那条「每个声明过的参数要么来自一个组、要么是入口自己写的那一行」
-#  用它。判据不读源码这条口径要落到这里，得先让那一族搬走（票 07 只搬了自己那几族，所以留着）。
-ENTRY_ROW_INLINE = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)",\s*EntryVisibility::(?P<visibility>Visible|Internal),')
-ENTRY_TABLE = os.path.join(ROOT, "src", "gui", "entries.cpp")
-PARAM_ROW = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_-]*)",\s*(?P<required>true|false),\s*(?P<takes_value>true|false),')
-
-
-def inline_entry_params():
-    with open(ENTRY_TABLE, encoding="utf-8") as handle:
-        lines = handle.read().split("\n")
-    out = {}
-    entry = None
-    for line in lines:
-        row = ENTRY_ROW_INLINE.match(line)
-        if row is not None:
-            entry = row.group("name")
-            out.setdefault(entry, [])
-            continue
-        if entry is None:
-            continue
-        param = PARAM_ROW.match(line)
-        if param is not None:
-            out[entry].append(param.group("name"))
-    return out
+#  inline_entry_params（读 src/gui/entries.cpp 的入口表）随票 12 删掉：它唯一的读者是
+#  test_141_the_sources_say_it 那条「每个声明过的参数要么来自一个组、要么是入口自己写的那一行」，而
+#  「入口自己写了哪些参数」现在由 window_entries_report 的 ENTRY_PARAM 行说，本模块读的是产品自己的 --help。
 
 
 class TheReadingsDeclareTheSameTiersTest(unittest.TestCase):

@@ -18,9 +18,9 @@ import hashing                                    # noqa: E402
 import tmp_root                                   # noqa: E402
 from test_92_control_port import Port             # noqa: E402
 import test_123_session_state_shape as shape      # noqa: E402
-#   这几个名字本模块不直接用，是 test_137 / test_141 从这一层拿的，所以在这里再导出一次：
-#   parse_rows 是声明表那一列的读数（test_137 用它），THE_WINDOWS_OWN_NAMES / read 同理。
-from test_124_session_actions_are_operators import parse_rows   # noqa: E402
+#   THE_WINDOWS_OWN_NAMES 本模块不直接用，是 test_137 从这一层拿的，所以在这里再导出一次；
+#   声明表那一列的读数（parse_rows）随票 12 搬到 tests/test_123_session_state_shape.py 的自报上，
+#   这一层不再转手。
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
