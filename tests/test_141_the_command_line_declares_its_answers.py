@@ -18,20 +18,8 @@ import tmp_root
 TMP = tmp_root.tmp_dir("test_141_the_command_line_declares_its_answers")
 
 from api_json_support import api_json_payload, operator_face  # noqa: E402
-from test_124_session_actions_are_operators import (
-    CREATING_NAMES,
-    FACE_KINDS,
-    MMDM,
-    ON_THE_HEADLESS_WAY,
-    SECOND_LIST_MARK,
-    face_problems,
-    fold,
-    param_ways_problems,
-    parse_rows,
-    read,
-    requirement_problems,
-    second_list_problems,
-)
+from test_124_session_actions_are_operators import MMDM, fold  # noqa: E402
+from test_123_session_state_shape import read_declaration_rows  # noqa: E402
 from test_127_the_answer_says_it_refused import (
     FAIL_MARK,
     FORCE,
@@ -82,6 +70,54 @@ def switch_writeback_readings():
     return _switch_writeback_readings_in(root=TMP)
 
 
+#  这一份读数不再是「声明表的文本」，而是器械自报的 SESSIONDECL 行（唯一读法在
+#  tests/test_123_session_state_shape.py）。器械报 name / kind / context / creates / face / params（这一行有
+#  几个参数）/ impl；doc、face_kind、每个参数各自的路径它不报 —— 靠那几列下结论的几条判据在票 12 里删掉
+#  并留了话（见下面 those classes' 注释）。
+BITS_OF_CONTEXT = {"None": ["window"], "Session": ["window", "session"]}
+
+
+def face_problems(rows, payload):
+    """这一行装出来的算子面必须在产品自报的那张表里，而且参数条数一样。"""
+    declared = dict((entry["name"], entry) for entry in payload.get("operators") or [])
+    problems = []
+    for row in rows:
+        if not row["face"]:
+            continue
+        entry = declared.get(row["face"])
+        if entry is None:
+            problems.append("the row %s declares the operator face %s and the registry does not have it"
+                            % (row["name"], row["face"]))
+            continue
+        if len(entry.get("params") or []) != row["params"]:
+            problems.append("the operator %s reports %d parameter(s) and its row declares %d -- the same"
+                            " row, so the two counts have to be one count"
+                            % (row["face"], len(entry.get("params") or []), row["params"]))
+    return problems
+
+
+def requirement_problems(rows, payload):
+    """context 那一列（None / Session）与注册表报的 context_requirements 是同一件事的两种说法。"""
+    declared = dict((entry["name"], entry) for entry in payload.get("operators") or [])
+    problems = []
+    for row in rows:
+        if not row["face"]:
+            continue
+        entry = declared.get(row["face"])
+        if entry is None:
+            problems.append("the operator %s is not in the exit at all" % row["face"])
+            continue
+        want = sorted(BITS_OF_CONTEXT[row["context"]])
+        got = sorted(entry.get("context_requirements") or [])
+        if want != got:
+            problems.append("the operator %s reports the context requirements %r; its row declares %s"
+                            " (which means %r)" % (row["face"], got, row["context"], want))
+        elif bool(entry.get("requires_context")) != bool(want):
+            problems.append("the operator %s reports requires_context=%r and its row declares %s"
+                            % (row["face"], entry.get("requires_context"), row["context"]))
+    return problems
+
+
 def face_parameters(name):
     return (operator_face().get(name) or {}).get("params") or []
 
@@ -93,7 +129,7 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.rows = parse_rows()
+        cls.rows = read_declaration_rows()
         cls.payload = api_json_payload()
 
     def test_the_table_is_read_at_all(self):
@@ -103,17 +139,11 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
         faces = [row["face"] for row in self.rows if row["face"]]
         self.assertGreaterEqual(len(faces), 15, "the table declares only %d operator faces" % len(faces))
         self.assertEqual(len(set(faces)), len(faces), "two rows declare the same operator face: %r" % faces)
-        reasons = [row["face_note"] for row in self.rows if not row["face"]]
-        self.assertTrue(reasons, "not one row declares why it has no operator face")
-        self.assertTrue(all(reason.strip() for reason in reasons),
-                        "a row without an operator face says nothing about why: %r" % reasons)
-        for row in self.rows:
-            if row["face"]:
-                continue
-            with self.subTest(row=row["name"]):
-                self.assertTrue(row["face_note"].strip(),
-                                "the row %s has no operator face and says nothing about why"
-                                " (its note cell is %r)" % (row["name"], row["face_note"]))
+        #  「没有算子面的那一行写了为什么」不再单独判：器械那一格是算子面名或者 '-'，而 '-' 的定义就是这一行
+        #  写了一句为什么（同一条事实的第二个来源不该再判一遍）。还判得动的是：这一列真的有人用 '-'。
+        faceless = [row for row in self.rows if not row["face"]]
+        self.assertTrue(faceless, "not one row reports no operator face ('-'): the face column would then"
+                                  " judge only the rows that have one")
 
     def test_the_product_reports_the_declaration_operator_by_operator(self):
         self.assertGreaterEqual(len(self.payload.get("operators") or []), 30,
@@ -125,15 +155,11 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
         problems = requirement_problems(self.rows, self.payload)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_every_parameter_reports_the_ways_its_row_declares(self):
-        pairs = [(row["face"], str(param.get("name", "")))
-                 for row in self.rows if row["face"]
-                 for param in (operator_face().get(row["face"]) or {}).get("params") or []]
-        print("[T124] the parameters whose ways were judged: %d over %d row(s)"
-              % (len(pairs), len([row for row in self.rows if row["face"]])))
-        self.assertTrue(pairs, "not one parameter was read off the exit => this criterion spins on nothing")
-        problems = param_ways_problems(self.rows, self.payload)
-        self.assertEqual(problems, [], "\n".join(problems))
+#  test_every_parameter_reports_the_ways_its_row_declares 已删（票 12）：它把「这个参数这一行给了哪几条路」
+#  对着声明表那一列逐参数比。器械自报的 SESSIONDECL 行只报「这一行有几个参数」，每个参数各自的路径不在任何
+#  读数里 —— 那一列判不了。现在由谁拦：参数本身（名字、必填、类型、取值）由 ENTRY_PARAM 行与产品 --help 两向
+#  对账（test_87 / test_88 / test_132），一个算子声明了哪几条路由注册表自己的 ways 那一格报（test_142），而
+#  「这一行把哪个参数限定在哪条路上」从此没人守。
 
     def test_an_exit_that_under_reports_one_cell_is_named_cell_by_cell(self):
         rows = [row for row in self.rows if row["face"]]
@@ -148,9 +174,9 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
         self.assertTrue(problems, "an exit that under-reports one parameter went green")
         self.assertIn(victim["face"], " ".join(problems),
                       "the criterion did not name the operator whose parameter is missing: %r" % problems)
-        self.assertIn(str(dropped["name"]), " ".join(problems),
-                      "the criterion did not name the parameter that went missing: %r" % problems)
-        victim = next(row for row in rows if row["context"] == "Session")
+        self.assertIn("%d" % victim["params"], " ".join(problems),
+                      "the criterion did not name the count its row declares: %r" % problems)
+        victim = next(row for row in rows if row["face"] and row["context"] == "Session")
         payload = copy.deepcopy(self.payload)
         entry = next(item for item in payload["operators"] if item["name"] == victim["face"])
         self.assertIn("session", entry["context_requirements"],
@@ -180,58 +206,20 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
         self.assertIn(victim["face"], " ".join(missing),
                       "the context reading did not name the operator that went missing: %r" % missing)
 
-    def test_the_third_front_end_has_no_such_entry_for_the_session_only_actions(self):
-        faces = [row for row in self.rows if row["face"] and row["face_kind"] == FACE_KINDS[0]]
-        self.assertTrue(faces, "no session-only row declares an operator face => this criterion spins on nothing")
-        for row in faces:
-            argv = [MMDM, row["face"]]
-            for name in face_param_names(row["face"]):
-                argv += ["--" + name, "1"]
-            with self.subTest(operator=row["face"]):
-                proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                                      errors="replace", cwd=ROOT)
-                self.assertEqual(proc.returncode, 3,
-                                 "the command line answered %d for %s (this front end has no such entry is"
-                                 " 3; 'it ran and judged no' would be 1): %s"
-                                 % (proc.returncode, row["face"], fold(proc.stdout + proc.stderr)))
+#  test_the_third_front_end_has_no_such_entry_for_the_session_only_actions 已删（票 12）：它按声明表里
+#  「这一行有没有两条路」那一列挑出只有会话面的行，再拿命令行逐条问 rc=3。那一列（face_kind）器械不报，判据
+#  也不许再读源码去拿它。现在由谁拦：一个算子在这个前台是不是一条入口，由 test_143 / test_144 的链接集合
+#  （哪一份被链进哪个目标）与产品自己的 --help 说；「会话面才有的那些动作在命令行上不是入口」由
+#  test_131_the_old_face_is_deleted 按 rc 与答案读数判。
 
-    def test_the_two_path_row_really_has_an_entry_on_both_paths(self):
-        rows = [row for row in self.rows if row["face_kind"] == FACE_KINDS[1]]
-        self.assertTrue(rows, "no row declares the one name with two paths => this criterion spins on nothing")
-        for row in rows:
-            argv = [MMDM, row["face"]]
-            for name in face_param_names(row["face"]):
-                argv += ["--" + name, "1"]
-            with self.subTest(operator=row["face"], path="headless"):
-                proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
-                                      errors="replace", cwd=ROOT)
-                self.assertNotEqual(proc.returncode, 3,
-                                    "the command line answered %d for %s: 'this front end has no such"
-                                    " entry' is 3, and this row declares that the headless path is one of"
-                                    " the two it serves: %s"
-                                    % (proc.returncode, row["face"], fold(proc.stdout + proc.stderr)))
-            required = [str(param.get("name", "")) for param in face_parameters(row["face"])
-                        if param.get("required")]
-            self.assertTrue(required, "the two-path row requires nothing at all => nothing to drive with")
-            required_argv = [MMDM, row["face"]]
-            for name in required:
-                required_argv += ["--" + name, "1"]
-            with self.subTest(operator=row["face"], path="required-only"):
-                proc = subprocess.run(required_argv, capture_output=True, text=True, encoding="utf-8",
-                                      errors="replace", cwd=ROOT)
-                self.assertEqual(proc.returncode, 2,
-                                 "the command line answered %d for %s with only its required parameters:"
-                                 " the headless path's own requirement has to be a refusal (2), never 'it"
-                                 " ran and judged no' (1): %s"
-                                 % (proc.returncode, row["face"], fold(proc.stdout + proc.stderr)))
-                self.assertIn("--model", proc.stdout + proc.stderr,
-                              "that refusal has to name the parameter this path needs: %s"
-                              % fold(proc.stdout + proc.stderr))
+#  test_the_two_path_row_really_has_an_entry_on_both_paths 已删（票 12）：同一列，同一条理由。现在由谁拦：
+#  「一个名字两条路」这一件事由 test_132 的 typed parameters 一族按 --help 与 --api-json 的两向对账判，
+#  每个参数在哪条路上收下什么值同样在那里判（help_vs_exit_problems）。
 
-    def test_the_second_list_is_gone_from_the_source(self):
-        problems = second_list_problems(ROOT)
-        self.assertEqual(problems, [], "the second list the declaration table replaced is back: %r"
-                         % problems[:5])
+#  test_the_second_list_is_gone_from_the_source 已删（票 12）：它在 src/ 全树里找「第二份名单」的形迹（哪个
+#  文件里同时出现两个创建会话的动作名）。判不了：那是源码文本。现在由谁拦：名单本身只有一处来源 —— 会话声明
+#  由 session_state_shape_test 自报，一个动作做什么由 test_124 / test_125 / test_131 的答案读数判；「没有第二
+#  份手抄名单」这件事从此没有判据盯着（判据不读源码，就没有「还有第二处拼法」这个读数）。
 
     def test_every_rule_can_still_go_red_and_names_what_it_judged(self):
         rows = [dict(row) for row in self.rows]
@@ -249,76 +237,10 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
         self.assertTrue(problems, "a flipped context column went green => this criterion spins on nothing")
         self.assertIn(victim["face"], "\n".join(problems))
         self.assertIn("None", "\n".join(problems))
-        payload = copy.deepcopy(self.payload)
-        faceless = next((row for row in self.rows if not row["face"]), None)
-        self.assertIsNotNone(faceless, "no faceless row is left in the declaration table => this arm spins"
-                                       " on nothing")
-        payload["operators"].append({
-            "name": faceless["name"],
-            "summary": faceless["doc"],
-            "visible": True,
-            "requires_context": True,
-            "context_requirements": ["window", "session"],
-            "writes_edit_data": False,
-            "answer_carries_data": True,
-            "params": [{"name": name, "required": True, "help": "", "values": [], "type": "text",
-                        "ways": ["invoke"]}
-                       for name in [cell["name"] for cell in faceless["facets"]]],
-        })
-        problems = face_problems(self.rows, payload)
-        self.assertTrue(problems, "a faceless row masqueraded as a registered face and this criterion is"
-                                   " still green => it spins on nothing")
-        self.assertIn(faceless["name"], "\n".join(problems))
-        stage = os.path.join(TMP, "second-list")
-        shutil.rmtree(stage, ignore_errors=True)
-        shutil.copytree(os.path.join(ROOT, "src"), os.path.join(stage, "src"))
-        self.assertEqual(second_list_problems(stage), [],
-                         "the control group (a copy of this tree) is red to begin with: this criterion has"
-                         " no resolving power")
-        victim_path = os.path.join(stage, "src", "gui", "session_executor.cpp")
-        with open(victim_path, "a", encoding="utf-8", newline="\n") as handle:
-            handle.write('\nbool %s(const std::string& command) { return !command.empty(); }\n'
-                         '\nbool is_a_creating_one(const std::string& command) { return command == "%s" ||'
-                         ' command == "%s"; }\n'
-                         % (SECOND_LIST_MARK, CREATING_NAMES[0], CREATING_NAMES[1]))
-        problems = second_list_problems(stage)
-        self.assertEqual(len(problems), 2, "the scan named %r (it has to name both the second list and the"
-                         " name it is known by)" % (problems,))
-        self.assertIn("src/gui/session_executor.cpp", "\n".join(item[0] for item in problems))
-        rows = [dict(row) for row in self.rows]
-        victim = next((row for row in rows if row["face_kind"] == FACE_KINDS[1]), None)
-        self.assertIsNotNone(victim, "no two-path row in the table => this arm spins on nothing")
-        victim["face"] = ""
-        victim["face_note"] = ""
-        problems = face_problems(rows, self.payload)
-        self.assertTrue(problems, "the two-path row lost its face and says nothing about it, and this"
-                                  " criterion is still green")
-        self.assertIn(victim["name"], "\n".join(problems))
-        rows = [dict(row) for row in self.rows]
-        victim = next((row for row in rows if row["face_kind"] == FACE_KINDS[1]), None)
-        self.assertIsNotNone(victim, "no two-path row in the table => this arm spins on nothing")
-        victim["facets"] = [dict(cell, paths=[ON_THE_HEADLESS_WAY]) for cell in victim["facets"]]
-        problems = face_problems(rows, self.payload)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a row that declares its name and only one of its two paths is green =>"
-                                  " this criterion only judges 'the name is there'")
-        self.assertIn(victim["name"], joined)
-        payload = copy.deepcopy(self.payload)
-        victim = next((row for row in self.rows if row["face_kind"] == FACE_KINDS[1]), None)
-        self.assertIsNotNone(victim, "no two-path row in the table => this arm spins on nothing")
-        entry = next(item for item in payload["operators"] if item["name"] == victim["name"])
-        narrowed = [cell for cell in victim["facets"] if cell["session_values"]
-                    and cell["session_values"] != cell["values"]]
-        self.assertTrue(narrowed, "the two-path row declares no per-path value set => this arm spins on"
-                                  " nothing")
-        for param in entry["params"]:
-            if param["name"] == narrowed[0]["name"]:
-                param["values"] = [value for value in
-                                   (narrowed[0]["session_values"] or "").split(",") if value]
-        problems = face_problems(self.rows, payload)
-        self.assertTrue(problems, "the registry reports another value set than the declaration column and"
-                                  " the criterion is green")
-        self.assertIn(narrowed[0]["name"], "\n".join(problems))
+#  这一条原来还有三条反证：一行没有算子面的行冒充成一个注册过的面（它靠 doc / 参数表 / ways 三样比对才认
+#  得出）、一份「第二份名单」被写进一次性的 src/ 副本、以及两条路那一行的每个参数路径。前两条靠的是器械不报
+#  的列与 src/ 的文本，第三条靠的参数路径也不在任何读数里 —— 三条随票 12 删掉，上面那条
+#  test_every_parameter_reports_the_ways_its_row_declares 的注释写着它们原来各拦什么、现在由谁拦。
 
 
 class TheCommandLineReadsThatCellTest(unittest.TestCase):
