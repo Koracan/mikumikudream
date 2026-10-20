@@ -26,7 +26,6 @@ struct WindowProbeRequest {
 };
 
 void printUsage();
-void use_offscreen_unless_overridden();
 int language_clicks();
 int printVersion();
 int runSelfTest(int argc, char **argv);

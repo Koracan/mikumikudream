@@ -28,6 +28,7 @@
 #include "gui/entries.h"
 #include "gui/gizmo_cli.h"
 #include "gui/i18n.h"
+#include "gui/platform_plugin.h"
 #include "gui/screenshot.h"
 #include "gui/session_executor.h"
 #include "gui/timeline_cli.h"
@@ -753,7 +754,7 @@ namespace mmdm {
 namespace gui {
 namespace main_detail {
 int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv) {
-    use_offscreen_unless_overridden();
+    use_offscreen_unless_overridden_or_stop();
     QApplication app(argc, argv);
 
     mmdm::gui::MainWindow window;
