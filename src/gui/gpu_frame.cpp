@@ -79,6 +79,8 @@ RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request) {
     RenderCoreFrame frame;
     frame.pixels = QSize(request.width, request.height);
     frame.view_projection = mat4_mul(request.projection, request.view);
+    frame.view = request.view;
+    frame.eye = request.eye;
     //   网格与坐标轴：与 cpu 渲染器同一份线段几何、同一份显示选项。手柄不在这里（离屏那一帧没有鼠标）。
     for (const cpu_render::OverlaySegment &segment : cpu_render::overlay_segments(request.display)) {
         RenderCoreWire wire;

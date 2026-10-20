@@ -5,6 +5,7 @@
 #include <QtGui/QColor>
 #include <QtGui/QImage>
 
+#include <cmath>
 #include <cstddef>
 #include <string>
 
@@ -22,14 +23,26 @@ QImage solid(std::uint8_t red, std::uint8_t green, std::uint8_t blue) {
     return image;
 }
 
+//   那张渐变：一列、kGeneratedRampRows 行，第 0 行（v = 0 那一端）是地板，最后一行是白。
+QImage rendered_ramp() {
+    QImage image(1, kGeneratedRampRows, QImage::Format_RGBA8888);
+    for (int row = 0; row < kGeneratedRampRows; row++) {
+        const double at = (static_cast<double>(row) + 0.5) / static_cast<double>(kGeneratedRampRows);
+        const double floor = static_cast<double>(kGeneratedRampFloor) / 255.0;
+        const auto level = static_cast<std::uint8_t>(std::lround(255.0 * (floor + (1.0 - floor) * at)));
+        image.setPixelColor(0, row, QColor(level, level, level, 255));
+    }
+    return image;
+}
+
 } // namespace
 
 TextureTable::~TextureTable() { release(); }
 
 void TextureTable::release_textures() {
     for (auto &entry : entries_) {
-        //   解不开的那几格指向两张 1x1 标记：它们由下面那两行删，这里删一次就是第二次 delete。
-        if (entry.second.texture != white_ && entry.second.texture != magenta_)
+        //   解不开的那几格指向两张 1x1 标记：它们由下面那几行删，这里删一次就是第二次 delete。
+        if (entry.second.texture != white_ && entry.second.texture != magenta_ && entry.second.texture != ramp_)
             delete entry.second.texture;
     }
     entries_.clear();
@@ -37,9 +50,13 @@ void TextureTable::release_textures() {
     white_ = nullptr;
     delete magenta_;
     magenta_ = nullptr;
+    delete ramp_;
+    ramp_ = nullptr;
     delete sampler_;
     sampler_ = nullptr;
-    markers_uploaded_ = false;
+    delete ramp_sampler_;
+    ramp_sampler_ = nullptr;
+    built_ins_uploaded_ = false;
 }
 
 void TextureTable::release() {
@@ -64,6 +81,13 @@ bool TextureTable::prepare(QRhi *graphics, std::string *failure) {
         *failure = "[FAIL] viewport: cannot create the sampler the diffuse texture is read through";
         return false;
     }
+    //   toon ramp 的采样器与贴图那个只差寻址：夹取，于是 v = 1 是最亮那一行，不会绕回最暗那一行。
+    ramp_sampler_ = graphics->newSampler(QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None,
+                                         QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge);
+    if (ramp_sampler_ == nullptr || !ramp_sampler_->create()) {
+        *failure = "[FAIL] viewport: cannot create the sampler the toon ramp is read through";
+        return false;
+    }
     //   两张 1x1 的标记：白 = 没挂贴图（于是着色那句只有一份），品红 = 挂了解不开。
     const auto make = [&](const QImage &image, const char *what) -> QRhiTexture * {
         QRhiTexture *texture = graphics->newTexture(QRhiTexture::RGBA8, image.size());
@@ -80,28 +104,34 @@ bool TextureTable::prepare(QRhi *graphics, std::string *failure) {
     magenta_ = make(solid(kMarkerRgba[0], kMarkerRgba[1], kMarkerRgba[2]), "magenta");
     if (magenta_ == nullptr)
         return false;
+    ramp_ = graphics->newTexture(QRhiTexture::RGBA8, QSize(1, kGeneratedRampRows));
+    if (ramp_ == nullptr || !ramp_->create()) {
+        delete ramp_;
+        ramp_ = nullptr;
+        *failure = "[FAIL] viewport: cannot create the generated toon ramp texture";
+        return false;
+    }
     return true;
 }
 
-bool TextureTable::make_markers(QRhiResourceUpdateBatch *batch, std::string *failure) {
-    if (markers_uploaded_ || batch == nullptr)
+bool TextureTable::upload_the_built_in_textures(QRhiResourceUpdateBatch *batch, std::string *failure) {
+    if (built_ins_uploaded_ || batch == nullptr)
         return true;
-    if (white_ == nullptr || magenta_ == nullptr) {
-        *failure = "[FAIL] viewport: the texture table has no 1x1 marker texture";
+    if (white_ == nullptr || magenta_ == nullptr || ramp_ == nullptr) {
+        *failure = "[FAIL] viewport: the texture table has no 1x1 marker texture or no generated toon ramp";
         return false;
     }
-    const QImage white_picture = solid(255, 255, 255);
-    const QImage magenta_picture = solid(kMarkerRgba[0], kMarkerRgba[1], kMarkerRgba[2]);
-    batch->uploadTexture(white_, white_picture);
-    batch->uploadTexture(magenta_, magenta_picture);
-    markers_uploaded_ = true;
+    batch->uploadTexture(white_, solid(255, 255, 255));
+    batch->uploadTexture(magenta_, solid(kMarkerRgba[0], kMarkerRgba[1], kMarkerRgba[2]));
+    batch->uploadTexture(ramp_, rendered_ramp());
+    built_ins_uploaded_ = true;
     return true;
 }
 
 TextureTable::Lookup TextureTable::acquire(QRhiResourceUpdateBatch *batch, const std::string &model_path,
                                            const std::string &texture_path, std::string *failure) {
     Lookup lookup;
-    if (!make_markers(batch, failure))
+    if (!upload_the_built_in_textures(batch, failure))
         return lookup;
     if (texture_path.empty()) {
         lookup.texture = white_;

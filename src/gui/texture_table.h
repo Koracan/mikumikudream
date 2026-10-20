@@ -13,6 +13,12 @@ namespace gui {
 //   它绕开材质的漫反射色——深色材质乘上来会把标记乘成一团近黑，"哪一块坏了"就不再是一眼可见的。
 constexpr std::uint8_t kMarkerRgba[4] = {255, 0, 255, 255};
 
+//   toon ramp 的替代：PMX 的共享 toon 那一格是 0..9 的内建编号（盘上没有文件），没挂 toon 的材质也没有 ramp。
+//   两者都用这张程序生成的渐变，它沿 v 从暗到亮，列只有一格。低端不是纯黑：MMD 的内建 ramp 也都在黑之上留了
+//   一档，背光的那一面因此仍然看得见它自己的材质色（0.2 是本仓的选择，没有出处）。
+constexpr int kGeneratedRampRows = 64;
+constexpr std::uint8_t kGeneratedRampFloor = 51;
+
 //   一台设备一张贴图表：解析后的绝对路径 -> 一张 RGBA8 纹理，采样器只有一份（线性过滤、wrap 寻址、
 //   不生成 mipmap）。设备释放时整张一起删。
 class TextureTable {
@@ -38,6 +44,9 @@ class TextureTable {
     QRhiTexture *white() const { return white_; }
     QRhiTexture *magenta() const { return magenta_; }
     QRhiSampler *sampler() const { return sampler_; }
+    //   程序生成的那条渐变与它自己的采样器：寻址夹取，于是 v = 1 落在最亮那一行上，不会绕回最暗那一行。
+    QRhiTexture *generated_ramp() const { return ramp_; }
+    QRhiSampler *ramp_sampler() const { return ramp_sampler_; }
 
   private:
     struct Entry {
@@ -46,14 +55,16 @@ class TextureTable {
         bool marker = false;
     };
 
-    bool make_markers(QRhiResourceUpdateBatch *batch, std::string *failure);
+    bool upload_the_built_in_textures(QRhiResourceUpdateBatch *batch, std::string *failure);
     void release_textures();
 
     QRhi *graphics_ = nullptr;
     QRhiSampler *sampler_ = nullptr;
+    QRhiSampler *ramp_sampler_ = nullptr;
     QRhiTexture *white_ = nullptr;
     QRhiTexture *magenta_ = nullptr;
-    bool markers_uploaded_ = false;
+    QRhiTexture *ramp_ = nullptr;
+    bool built_ins_uploaded_ = false;
     std::map<std::string, Entry> entries_;
 };
 

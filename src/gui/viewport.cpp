@@ -175,6 +175,8 @@ RenderCoreFrame Viewport::render_core_frame() {
     RenderCoreFrame frame;
     frame.pixels = renderTarget() != nullptr ? renderTarget()->pixelSize() : QSize();
     frame.view_projection = mat4_mul(scene_.matrices.projection, scene_.matrices.view);
+    frame.view = scene_.matrices.view;
+    frame.eye = scene_.camera.eye;
     frame.instances.reserve(scene_.instances.size());
     frame.texture_tables.resize(scene_.instances.size());
     for (std::size_t at = 0; at < scene_.instances.size(); at++) {

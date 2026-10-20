@@ -37,6 +37,8 @@ struct RenderRequest {
     int height = 0;
     Mat4 view;
     Mat4 projection;
+    //   相机在世界空间里的位置（高光那一项要的那一支"表面指向相机"由它算）；两个渲染器里只有 gpu 读它。
+    Vec3 eye;
     std::vector<RenderInstanceView> instances;
     DisplayOptions display;
 };

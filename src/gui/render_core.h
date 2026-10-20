@@ -22,6 +22,11 @@ namespace gui {
 //   MMD 没有这个阈值，硬边与半透明的分界由资产作者写在贴图的 alpha 里。
 constexpr float kAlphaTestThreshold = 0.5f;
 
+//   toon ramp 的取样轴没有出处：一个坐标钉在纹理的正中一列，另一个坐标就是夹取后的 N·L，ramp 沿 v 变化。
+//   这两支常量是标准资产上肉眼比对之后定的（那十张内建 ramp 的亮端都在 v=1 那一侧）。
+constexpr float kToonRampPinnedCoordinate = 0.5f;
+constexpr bool kToonRampBrightAtHighV = true;
+
 // 渲染到纹理核心：设备、渲染目标、一对像素、一批帧视图、一份显示选项进来，这一帧就画出去。
 // 视口控件是它的第一个调用方。它不拥有调用方的渲染目标，只拥有自己建的管线、uniform 与几何 buffer。
 struct RenderCoreInstance {
@@ -53,8 +58,11 @@ struct RenderCoreWire {
 struct RenderCoreFrame {
     // 渲染目标那一对像素，即视口矩形。
     QSize pixels;
-    // projection 乘 view，行主序，与着色器里 row_major mul(viewproj, p) 同一约定。
+    // projection 乘 view，行主序，与着色器里 row_major mul(viewproj, p) 同一约定；view 自己与相机 eye 位置
+    // 走同一份对齐（高光要的那一支"表面指向相机"由 eye 与那一格的世界坐标算）。
     Mat4 view_projection;
+    Mat4 view;
+    Vec3 eye;
     std::vector<RenderCoreInstance> instances;
     // 实例那一格借出去的贴图表指向这里：帧活多久，这些指针表就活多久。
     std::vector<std::vector<const char *>> texture_tables;

@@ -38,6 +38,7 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
     frame.display = request.display;
     frame.view = request.scene->matrices.view;
     frame.projection = request.scene->matrices.projection;
+    frame.eye = request.scene->camera.eye;
     //   贴图表在核心那边是指针表：转换出来的这一份要活到 render() 返回。
     std::vector<std::vector<const char *>> texture_tables(request.scene->instances.size());
     frame.instances.reserve(request.scene->instances.size());
