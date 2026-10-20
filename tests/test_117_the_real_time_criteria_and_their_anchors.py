@@ -1,13 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""实时预览的判据与它们的锚：一条真的窗口进程，以及同一个脚本在两个预览下的两条入口臂。
+
+这里删掉过一族读 src/ 文本的 helper（判据不读源码）：它读 src/eval、src/session、src/bake、src/export 底
+下一列产品路径的文件，剥掉 // 之后的行，判那条产品路径不出现 kPreviewExport / preview / world_start 之类
+的 mode 字样，还按两处函数的起止行切出一段正文当锚。判不了：源码文本的形状；而且产品自报里本来就没有
+「这条路读不到那一格」这一格，读文本正是被禁的那件事。
+今天由两条臂的产品读数判：同一个脚本在两个预览下各报一次 state / appearance / evidence，逐格比
+appearance_in_the_export_state 与那三格 evidence，并要求两条臂在自己的副本里交接的字节不是同一批（「实时
+预览不污染产品」）。两个预览的起点与切换的读数由 test_115 判。
+"""
 
 import json
 import os
 import re
 import subprocess
 import sys
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -79,107 +88,9 @@ ARM_SCRIPT = "\n".join([
 ])
 
 
-PRODUCT_FILES = (
-    "src/eval/vmd_draft.h",
-    "src/eval/vmd_draft.cpp",
-    "src/session/edit_seam.h",
-    "src/session/edit_seam.cpp",
-    "src/bake/bake_operator.cpp",
-    "src/export/abc_file.h",
-    "src/export/abc_file.cpp",
-    "src/export/export_abc_operator.cpp",
-    "src/export/abc_selftest_operator.cpp",
-)
-
-PRODUCT_BODIES = (
-    ("src/session/timeline_edit.cpp",
-     "bool TimelineSession::write_motion_bytes(",
-     "ProjectEvidence TimelineSession::project_evidence() const {",
-     "把这一份会话的动作物化成算子吃的那批字节"),
-    # 起点与终点取的是同一份文件里相邻的两个函数，取出的文本与拆分前逐字相同
-    ("src/session/app_session_load.cpp",
-     "AppOutcome AppSession::do_export_baked_vmd(",
-     "std::string AppSession::suggested_export_name() const {",
-     "导出那条命令：把物化出来的动作交给算子，再把产物装上盘"),
-)
-
-# 读源码前先切掉 // 之后的部分，只认这些英文名字
-MODE_TOKENS = ("kPreviewExport", "kPreviewRealTime", "preview", "WorldStartPoint",
-               "world_start", "world_policy", "starts_over")
-
-
 def fold(text, limit=1200):
     joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
     return joined[:limit]
-
-
-def code_lines(text):
-    out = []
-    for line in text.split("\n"):
-        cut = line.find("//")
-        if cut >= 0:
-            line = line[:cut]
-        out.append(line)
-    return out
-
-
-def source_pairs(rels):
-    pairs = []
-    for rel in rels:
-        path = os.path.join(ROOT, rel.replace("/", os.sep))
-        if not os.path.isfile(path):
-            continue
-        with open(path, encoding="utf-8", errors="replace", newline="") as handle:
-            pairs.append((rel, handle.read()))
-    return pairs
-
-
-def body_between(text, rel, start_anchor, end_anchor):
-    start = text.find(start_anchor)
-    end = text.find(end_anchor)
-    if start < 0 or end <= start:
-        raise AssertionError("cannot find the product-path passage %r .. %r in %s (this criterion has come"
-                             " adrift from the code: the passage moved or was renamed)"
-                             % (start_anchor, end_anchor, rel))
-    return text[start:end]
-
-
-def product_path_pairs():
-    pairs = list(source_pairs(PRODUCT_FILES))
-    for rel, start_anchor, end_anchor, _why in PRODUCT_BODIES:
-        text = dict(source_pairs((rel,))).get(rel)
-        if text is None:
-            continue
-        pairs.append((rel + " [" + start_anchor + " ... ]", body_between(text, rel, start_anchor, end_anchor)))
-    return pairs
-
-
-def offenders_of(lines, tokens):
-    found = []
-    for index, line in enumerate(lines, start=1):
-        for token in tokens:
-            if token in line:
-                found.append((index, token, line.strip()[:120]))
-    return found
-
-
-def mode_read_offenders(pairs):
-    found = []
-    for rel, text in pairs:
-        for index, token, excerpt in offenders_of(code_lines(text), MODE_TOKENS):
-            found.append("%s:%d reads the mode cell (it names %r): %s" % (rel, index, token, excerpt))
-    return found
-
-
-def patch_after(pairs, victim, anchor, injected):
-    out = []
-    for rel, text in pairs:
-        if not rel.startswith(victim) or anchor not in text:
-            out.append((rel, text))
-            continue
-        out.append((rel, text.replace(anchor, anchor + "\n" + injected, 1)))
-    return out
-
 
 
 def viewport_of(widgets):

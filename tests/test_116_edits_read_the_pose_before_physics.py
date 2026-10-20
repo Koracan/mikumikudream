@@ -1,6 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""两个预览下的编辑读数：手柄读到的是物理写回之前那一份姿态。
+
+这里删掉过一族读 src/ 文本的 helper（判据不读源码）：它把 src/session/gizmo_session*.cpp 与
+src/eval/skeleton_evaluator.{h,cpp} 读进来，按函数签名切出每一具身体，数 edit_pose_pass(timeline()) /
+poses_before_write_back / timeline().evaluator().results() / collect_poses( 各出现几次，还逐骨查一遍
+有没有 per-bone 分类。判不了：那是源码里的拼法，它数得出某个名字写了几遍，数不出读的是哪一份姿态。
+今天由本模块的产品读数判：gizmo_dump 报的那一手柄落点与画面画的那一份在两条预览下各是什么、同一个手势
+在两个预览下写出的字节摘要是否相同、面板那一路的 edit_digest / product_bytes / product_sha256，加上
+「关掉物理时手柄与画面是同一份姿态」那条对照臂（它是原来自造骨名表想表达的那件事的产品读者）。
+"""
 
 import json
 import os
@@ -72,32 +82,6 @@ print("%(marker)s" + json.dumps({
 }, sort_keys=True))
 """ % {"bone": PANEL_BONE, "frame": FRAME, "component": PANEL_COMPONENT, "value": PANEL_VALUE,
        "marker": PANEL_MARKER}
-
-GIZMO_HALVES = ("src/session/gizmo_session.cpp", "src/session/gizmo_session_ops.cpp")
-
-EDIT_HOSTS = ("begin_drag", "hit_request", "run_keypose_op", "pose_fields", "edit_pose_component")
-DRAWN_HOSTS = ("project_bone_pixel", "pose_digest_at", "press")
-HOST_HEADS = (("project_bone_pixel", "GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone)"),
-              ("pose_digest_at", "std::string GizmoSession::pose_digest_at("),
-              ("press", "GizmoOpResult GizmoSession::press(float px, float py)"),
-              ("begin_drag", "bool GizmoSession::begin_drag("),
-              ("hit_request", "bool GizmoSession::hit_request("),
-              ("hit_test", "GizmoHandleHit GizmoSession::hit_test("),
-              ("run_keypose_op", "GizmoOpResult GizmoSession::run_keypose_op("),
-              ("pose_fields", "GizmoPoseFields GizmoSession::pose_fields("),
-              ("edit_pose_component", "GizmoOpResult GizmoSession::edit_pose_component("),
-              ("run_hit_op", "GizmoOpResult GizmoSession::run_hit_op("))
-EDIT_CALL = "edit_pose_pass(timeline())"
-EDIT_ENTRY = "const std::vector<ModelEvaluation> &edit_pose_pass(TimelineSession &session) {"
-EDIT_READ = "session.evaluator().poses_before_write_back()"
-ACCESSOR = "poses_before_write_back"
-DRAWN_CALL = "timeline().evaluator().results()"
-COLLECT_ENTRY = "void collect_poses(std::vector<Runtime>& runtimes,"
-COLLECT_CALL = "collect_poses("
-BONE_COLLECT_CALL = "runtimes[i].collect("
-RUNTIME_COLLECT = "void collect(std::vector<BonePose>& out) const {"
-CLASSIFY_TOKENS = ("has_physics_world", "physics_driven", "deform_after_physics", "after_physics",
-                   "skeleton.bones", "bone.name", "ifstream", "if (", "if(")
 
 
 def os_path(name):
@@ -283,120 +267,6 @@ def panel_problems(label, left, right):
                         " worlds did not diverge, so this comparison means nothing"
                         % (label, left.get("assembly_digest")))
     return problems
-
-
-def source_files():
-    out = {}
-    for folder, _dirs, names in os.walk(os.path.join(ROOT, "src")):
-        for name in sorted(names):
-            if not name.endswith((".cpp", ".h")):
-                continue
-            path = os.path.join(folder, name)
-            with open(path, encoding="utf-8") as handle:
-                out[os.path.relpath(path, ROOT).replace("\\", "/")] = handle.read()
-    return out
-
-
-def slice_body(text, head, stop):
-    start = text.find(head)
-    if start < 0:
-        return None
-    finish = text.find(stop, start + len(head))
-    return text[start:] if finish < 0 else text[start:finish]
-
-
-def host_bodies(session_source):
-    positions = [(session_source.find(head), name) for name, head in HOST_HEADS]
-    bodies = {}
-    for at, name in positions:
-        if at < 0:
-            bodies[name] = None
-            continue
-        following = [position for position, _ in positions if position > at]
-        finish = min(following) if following else len(session_source)
-        bodies[name] = session_source[at:finish]
-    return bodies
-
-
-def one_pass_problems(sources):
-    problems = []
-    session = "".join(sources.get(path, "") for path in GIZMO_HALVES)
-    evaluator = sources.get("src/eval/skeleton_evaluator.cpp", "")
-    header = sources.get("src/eval/skeleton_evaluator.h", "")
-
-    if session.count(EDIT_ENTRY) != 1:
-        problems.append("this family defines the edit-side entry of the pose %d time(s) (expected exactly"
-                        " one: %r)" % (session.count(EDIT_ENTRY), EDIT_ENTRY))
-    if session.count(EDIT_READ) != 1:
-        problems.append("this family reads %r %d time(s) (expected exactly one: that entry is the only"
-                        " place that says WHICH pass the edit reads)" % (EDIT_READ, session.count(EDIT_READ)))
-    bodies = host_bodies(session)
-    missing = [name for name in EDIT_HOSTS + DRAWN_HOSTS if bodies.get(name) is None]
-    if missing:
-        problems.append("these functions cannot be located in gizmo_session.cpp any more: %s (did one of them"
-                        " move or get renamed?)" % ", ".join(sorted(missing)))
-        return problems
-    for host in EDIT_HOSTS:
-        count = bodies[host].count(EDIT_CALL)
-        if count != 1:
-            problems.append("this family's %s reads the edit pose %d time(s) (expected exactly one: the"
-                            " handle's pivot/basis in begin_drag, the same in hit_request - the one request both"
-                            " the hit test and the drawn handle are built from - and the key-space numbers of"
-                            " keypose / the panel)" % (host, count))
-    strays = [host for host, body in sorted(bodies.items()) if host not in EDIT_HOSTS and EDIT_CALL in body]
-    if strays:
-        problems.append("this family reads the edit pose from %s: the only places allowed are %s"
-                        % (", ".join(strays), ", ".join(EDIT_HOSTS)))
-    if session.count(DRAWN_CALL) != len(DRAWN_HOSTS):
-        problems.append("this family reads the drawn pass (%r) %d time(s) (expected exactly %d: %s -"
-                        " every other pose read in this file is the edit side)"
-                        % (DRAWN_CALL, session.count(DRAWN_CALL), len(DRAWN_HOSTS), ", ".join(DRAWN_HOSTS)))
-    for host in DRAWN_HOSTS:
-        if bodies[host].count(DRAWN_CALL) < 1:
-            problems.append("the drawn pass is not read from %s any more: that function describes what you SEE"
-                            " (the drawn pose), so it must read %r" % (host, DRAWN_CALL))
-    for host, body in sorted(bodies.items()):
-        if host not in DRAWN_HOSTS and DRAWN_CALL in body:
-            problems.append("gizmo_session.cpp's %s reads the drawn pass (%r): the edit side must read the pose"
-                            " from before physics writes back, not the one the picture is drawn from"
-                            % (host, DRAWN_CALL))
-    if header.count(ACCESSOR) != 1:
-        problems.append("skeleton_evaluator.h names %r %d time(s) (expected exactly one: the declaration of the"
-                        " accessor that says WHICH pass the edit reads)" % (ACCESSOR, header.count(ACCESSOR)))
-    if evaluator.count(COLLECT_ENTRY) != 1:
-        problems.append("skeleton_evaluator.cpp defines the shared collection %d time(s) (expected exactly one:"
-                        " both passes are collected by it)" % evaluator.count(COLLECT_ENTRY))
-    if evaluator.count(COLLECT_CALL) != 4:
-        problems.append("skeleton_evaluator.cpp calls the shared collection %d time(s) (expected exactly four:"
-                        " the definition plus the three places that fill a pass - the write-back half, and the two"
-                        " frames that take the pose before the write-back, evaluate() and"
-                        " republish_after_physics())" % evaluator.count(COLLECT_CALL))
-    if evaluator.count(BONE_COLLECT_CALL) != 1:
-        problems.append("skeleton_evaluator.cpp collects a bone pass %d time(s) (expected exactly one: %r) - a"
-                        " second one is where a per-bone policy would live"
-                        % (evaluator.count(BONE_COLLECT_CALL), BONE_COLLECT_CALL))
-    collect_body = slice_body(evaluator, COLLECT_ENTRY, "\n}")
-    bone_body = slice_body(evaluator, RUNTIME_COLLECT, "\n    }")
-    if collect_body is None:
-        problems.append("the body of the shared collection cannot be located in skeleton_evaluator.cpp")
-    else:
-        hits = [token for token in CLASSIFY_TOKENS if token in collect_body]
-        if hits:
-            problems.append("the shared collection (%r) carries %s: it must collect the same bones, field for"
-                            " field, for both passes - a per-bone test or a bone-name table here IS the"
-                            " classification ADR-0036 forbids" % (COLLECT_ENTRY, ", ".join(hits)))
-    if bone_body is None:
-        problems.append("the body of the per-bone collection (%r) cannot be located in skeleton_evaluator.cpp"
-                        % RUNTIME_COLLECT)
-    else:
-        hits = [token for token in CLASSIFY_TOKENS if token in bone_body]
-        if hits:
-            problems.append("the per-bone collection (%r) carries %s: every bone of the model goes into both"
-                            " passes (the world is what differs, not the membership)"
-                            % (RUNTIME_COLLECT, ", ".join(hits)))
-    return problems
-
-
 
 
 GEOMETRY_ARMS = {}
