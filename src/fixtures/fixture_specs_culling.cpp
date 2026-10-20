@@ -34,8 +34,8 @@ void add_quad_indices(io::PmxFile &model, std::int32_t a, std::int32_t b, std::i
     model.indices.insert(model.indices.end(), {a, b, c, a, c, d});
 }
 
-// 三块并排、互不重叠的方块，其中两块是同一块方块的两种写法：一块法线朝 +z、四角从 +z 看逆时针，
-// 一块法线朝 -z、四角从 +z 看顺时针。哪一块被画出来只能由像素回答，这两种写法就是那一问的两边。
+// 三块并排、互不重叠的方块：一块法线朝 +z、四角从 +z 看逆时针，一块法线朝 -z、四角从 +z 看顺时针。
+// 两块各自自洽（声明的法线就在它被看见的那一面），它们是同一块方块的两面，正是"哪一面算正面"那一问的两边。
 void add_quad_facing_plus_z(io::PmxFile &model, float left, float right, float bottom, float top) {
     const std::int32_t base = static_cast<std::int32_t>(model.vertices.size());
     model.vertices.push_back(quad_corner(left, bottom, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f));
