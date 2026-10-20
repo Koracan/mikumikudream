@@ -7,6 +7,7 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QPoint>
 #include <QtGui/QColor>
+#include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
 #include <QtGui/QWheelEvent>
 
@@ -42,6 +43,22 @@ const float *handle_colour(GizmoHandle handle) {
     return cpu_render::kHandleViewColour;
 }
 
+GizmoHandle translate_handle_of(char axis) {
+    if (axis == 'y')
+        return GizmoHandle::TranslateY;
+    if (axis == 'z')
+        return GizmoHandle::TranslateZ;
+    return GizmoHandle::TranslateX;
+}
+
+GizmoHandle rotate_handle_of(char axis) {
+    if (axis == 'y')
+        return GizmoHandle::RotateY;
+    if (axis == 'z')
+        return GizmoHandle::RotateZ;
+    return GizmoHandle::RotateX;
+}
+
 RenderCoreWire wire_between(float from_x, float from_y, float to_x, float to_y, const float *colour) {
     RenderCoreWire wire;
     wire.from = vec3(from_x, from_y, 0.0f);
@@ -58,6 +75,8 @@ Viewport::Viewport(QWidget *parent) : QRhiWidget(parent) {
     setApi(QRhiWidget::Api::Direct3D11);
     request_.name = kDefaultRhiName;
     request_.api = QRhiWidget::Api::Direct3D11;
+    setFocusPolicy(Qt::StrongFocus); // G / R 要拿到按键：点过视口，视口就是焦点
+    setMouseTracking(true);          // 模态拖拽里没有按键按着，指针的移动也要来
 }
 
 Viewport::~Viewport() {}
@@ -485,6 +504,11 @@ void Viewport::deliver_view_event(QEvent *event) {
 }
 
 void Viewport::mousePressEvent(QMouseEvent *event) {
+    if (modal_dragging_) {
+        confirm_modal_gizmo(); // 模态拖拽里的一次点击就是确认（Blender 那一路）
+        event->accept();
+        return;
+    }
     const QPointF position = event->position();
     ViewNavigationEvent input;
     input.phase = ViewPointerPhase::Press;
@@ -500,6 +524,10 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
         event->accept();
         return;
     }
+    if (event->button() != Qt::LeftButton) {
+        event->accept(); // 这里没有上下文菜单：右键不落到拾取上
+        return;
+    }
     if (gizmo_ == nullptr) {
         QRhiWidget::mousePressEvent(event);
         return;
@@ -510,12 +538,24 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
     gizmo_events_.height = height();
     const float px = static_cast<float>(position.x()) + offset;
     const float py = static_cast<float>(position.y()) + offset;
-    gizmo_events_.press = gizmo_->grab_armed() ? gizmo_->press_grab(px, py) : gizmo_->press(px, py);
+    if (pixels_moved_ != nullptr)
+        pixels_moved_(); // 会话读的像素就是控件自己的那两个数（手柄的定长与容差按它算）
+    setFocus(Qt::MouseFocusReason);
+    last_px_ = px;
+    last_py_ = py;
+    gizmo_events_.press = gizmo_->grab_armed() ? gizmo_->press_grab(px, py) : gizmo_->press_pointer(px, py);
     gizmo_events_.events += 1;
+    report_gizmo_outcome(gizmo_events_.press);
     event->accept();
 }
 
 void Viewport::mouseMoveEvent(QMouseEvent *event) {
+    {
+        //   指针停在哪就是 G / R 的起点：不按键的移动也要记下来（setMouseTracking 让它们真的到达）。
+        const float offset = widget_pixel_corrupt() ? 1.0f : 0.0f; // 测试注入（默认 0）
+        last_px_ = static_cast<float>(event->position().x()) + offset;
+        last_py_ = static_cast<float>(event->position().y()) + offset;
+    }
     if (nav_dragging_) {
         const QPointF nav_position = event->position();
         ViewNavigationEvent input;
@@ -537,10 +577,9 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
         gizmo_events_.has_session = true;
         gizmo_events_.width = width();
         gizmo_events_.height = height();
-        const float offset = widget_pixel_corrupt() ? 1.0f : 0.0f; // 测试注入（默认 0）
-        gizmo_events_.move =
-            gizmo_->move(static_cast<float>(position.x()) + offset, static_cast<float>(position.y()) + offset);
+        gizmo_events_.move = gizmo_->move(last_px_, last_py_);
         gizmo_events_.events += 1;
+        report_gizmo_outcome(gizmo_events_.move);
     }
     event->accept();
 }
@@ -569,6 +608,7 @@ void Viewport::mouseReleaseEvent(QMouseEvent *event) {
         gizmo_events_.height = height();
         gizmo_events_.release = gizmo_->release();
         gizmo_events_.events += 1;
+        report_gizmo_outcome(gizmo_events_.release);
     }
     event->accept();
 }
@@ -680,6 +720,88 @@ std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &o
         out.push_back(combined);
     }
     return out;
+}
+
+void Viewport::start_modal_gizmo(bool rotate) {
+    if (gizmo_ == nullptr || !gizmo_->has_session())
+        return;
+    GizmoDragSpec spec;
+    spec.space = GizmoSpace::World;
+    if (modal_axis_ == 0) {
+        spec.constraint = GizmoConstraint::View; // 没有说轴：在视平面上拖 / 绕视线转
+        spec.handle = rotate ? GizmoHandle::RotateView : GizmoHandle::TranslateXY;
+    } else {
+        spec.constraint = GizmoConstraint::Axis;
+        spec.handle = rotate ? rotate_handle_of(modal_axis_) : translate_handle_of(modal_axis_);
+    }
+    modal_rotate_ = rotate;
+    const GizmoOpResult result =
+        gizmo_->begin_modal(rotate ? GizmoHandleMode::Rotate : GizmoHandleMode::Translate, spec, last_px_, last_py_);
+    modal_dragging_ = result.ok;
+    gizmo_events_.press = result;
+    gizmo_events_.events += 1;
+    report_gizmo_outcome(result);
+}
+
+void Viewport::confirm_modal_gizmo() {
+    if (gizmo_ == nullptr)
+        return;
+    const GizmoOpResult result = gizmo_->dragging() ? gizmo_->release() : GizmoOpResult{};
+    modal_dragging_ = false;
+    gizmo_events_.release = result;
+    gizmo_events_.events += 1;
+    report_gizmo_outcome(result);
+}
+
+void Viewport::cancel_modal_gizmo() {
+    if (gizmo_ == nullptr)
+        return;
+    const GizmoOpResult result = gizmo_->cancel_drag();
+    modal_dragging_ = false;
+    gizmo_events_.release = result;
+    gizmo_events_.events += 1;
+    report_gizmo_outcome(result);
+}
+
+void Viewport::report_gizmo_outcome(const GizmoOpResult &result) {
+    if (gizmo_outcome_)
+        gizmo_outcome_(result);
+}
+
+void Viewport::keyPressEvent(QKeyEvent *event) {
+    if (gizmo_ == nullptr || !gizmo_->has_session()) {
+        QRhiWidget::keyPressEvent(event);
+        return;
+    }
+    const int key = event->key();
+    if (key == Qt::Key_G || key == Qt::Key_R) {
+        if (gizmo_->dragging())
+            gizmo_->cancel_drag(); // 再按一次是换成另一种拖拽，不是叠上去
+        modal_axis_ = 0;
+        start_modal_gizmo(key == Qt::Key_R);
+        event->accept();
+        return;
+    }
+    if (modal_dragging_) {
+        if (key == Qt::Key_Escape) {
+            cancel_modal_gizmo();
+            event->accept();
+            return;
+        }
+        if (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Space) {
+            confirm_modal_gizmo();
+            event->accept();
+            return;
+        }
+        if (key == Qt::Key_X || key == Qt::Key_Y || key == Qt::Key_Z) {
+            modal_axis_ = key == Qt::Key_X ? 'x' : (key == Qt::Key_Y ? 'y' : 'z');
+            gizmo_->cancel_drag();
+            start_modal_gizmo(modal_rotate_);
+            event->accept();
+            return;
+        }
+    }
+    QRhiWidget::keyPressEvent(event);
 }
 
 } // namespace gui

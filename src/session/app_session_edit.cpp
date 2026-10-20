@@ -380,6 +380,61 @@ AppOutcome AppSession::mouse_op(const GizmoOp &op, const std::string &action) {
     return finish(std::move(outcome));
 }
 
+AppOutcome AppSession::note_gizmo_outcome(const GizmoOpResult &result, const std::string &command,
+                                          const std::string &action) {
+    AppOutcome outcome = begin(command.c_str(), action);
+    fill_edit(&outcome, result);
+    const std::string where = "pixel (" + number_text(result.px) + ", " + number_text(result.py) + ")";
+    if (!result.ok) {
+        outcome.status = "refused";
+        outcome.message =
+            "viewport " + command + " at " + where + " was refused:" +
+            (result.error.empty() ? std::string(" the pointer event produced no verdict at all") : result.error);
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    if (result.kind == "press") {
+        outcome.view_nav.attempted = true;
+        outcome.view_nav.gesture = "select";
+        outcome.view_nav.phase = "press";
+        outcome.view_nav.button = "left";
+    }
+    std::string what;
+    std::string at; // 只有"按在哪一个像素"的那两条带着它
+    if (result.kind == "move") {
+        what = "drag update to pixel (" + number_text(result.px2) + ", " + number_text(result.py2) +
+               ") axis=" + (result.axis_name.empty() ? std::string("-") : result.axis_name) +
+               " amount=" + number_text(result.amount);
+    } else if (result.kind == "cancel") {
+        what = "the modal drag was cancelled: nothing was written, the pose is what it was before the grab";
+    } else if (result.kind == "grab") {
+        at = " at " + where;
+        what = "a modal drag was started on bone #" + std::to_string(result.bone) + " " + quote(result.bone_name) +
+               " (move the pointer, then Return / left button confirms and Esc cancels)";
+    } else if (result.edit.attempted) {
+        what = "bone #" + std::to_string(result.bone) + " " + quote(result.bone_name) + " handle " +
+               (result.axis_name.empty() ? std::string("-") : result.axis_name) + " transform " +
+               result.transform_sha256 + "; write-back seam: operator '" + result.edit.operator_name +
+               "' status=" + result.edit.status + " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") + " (pose " +
+               result.pose_before_sha256 + " -> " + result.pose_after_sha256 + ")";
+    } else if (result.handle_hit.hit) {
+        at = " at " + where;
+        what = std::string("the left button is NOT navigation (as in Blender: left = select / grab) - ") +
+               "grabbed handle " + result.handle_hit.handle_name + " of bone #" + std::to_string(result.bone) + " " +
+               quote(result.bone_name) + " (the drag follows the pointer until the release)";
+    } else {
+        at = " at " + where;
+        what = std::string("the left button is NOT navigation (as in Blender: left = select / grab) - ") + "bone #" +
+               std::to_string(result.bone) + " " + quote(result.bone_name) +
+               (result.picked ? std::string(" picked")
+                              : std::string(" (no bone under this pixel: the selection is cleared)"));
+    }
+    outcome.message = "viewport " + command + at + ": " + what;
+    return finish(std::move(outcome));
+}
+
 AppOutcome AppSession::note_refusal(const std::string &command, const std::string &action, const std::string &message) {
     AppOutcome outcome = begin(command.c_str(), action);
     outcome.status = "refused";

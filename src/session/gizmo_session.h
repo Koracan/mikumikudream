@@ -298,6 +298,13 @@ class GizmoSession {
     const GizmoDragSpec &grab_spec() const { return grab_spec_; }
     GizmoOpResult press_grab(float px, float py);
 
+    //   窗口里的一次点击：手柄优先（命中就拖），手柄之外才是拾取骨头。
+    GizmoOpResult press_pointer(float px, float py);
+    //   键盘那条模态拖拽（G / R）：不需要手柄，从指针当前那一像素起拖。
+    GizmoOpResult begin_modal(GizmoHandleMode mode, const GizmoDragSpec &spec, float px, float py);
+    //   取消这次拖拽：什么都不写，姿态停在拖拽之前。
+    GizmoOpResult cancel_drag();
+
     ViewportScene assemble_upload_scene(int frame, int width, int height, std::string *error);
     GizmoUploadEvidence upload_evidence(int frame, int width, int height);
     GizmoPoseFields pose_fields(int bone, int frame, std::string *error);

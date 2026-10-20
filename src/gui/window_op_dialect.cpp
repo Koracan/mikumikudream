@@ -76,6 +76,17 @@ std::vector<std::string> split_text(const std::string &text, char separator) {
     return parts;
 }
 
+const char *key_name_list() { return "g / r / x / y / z / escape / return / space"; }
+
+bool known_key_name(const std::string &name) {
+    const char *names[] = {"g", "r", "x", "y", "z", "escape", "return", "space"};
+    for (const char *candidate : names) {
+        if (name == candidate)
+            return true;
+    }
+    return false;
+}
+
 }
 
 std::string window_op_grammar() {
@@ -87,6 +98,8 @@ std::string window_op_grammar() {
            "orbit:<dx>,<dy> | pan:<dx>,<dy> | zoom:<notches> | align-camera | pixel-of:<bone index> | "
            "view-mouse:press:<left|middle|right>[:shift] | view-mouse:move:<x>,<y> | "
            "view-mouse:release[:<button>] | view-mouse:wheel:<notches>[:<x>,<y>] | "
+           "gizmo-mouse:press:<x>,<y> | gizmo-mouse:move:<x>,<y> | gizmo-mouse:release:<x>,<y> | "
+           "key:<g|r|x|y|z|escape|return|space> | "
            "display:<gizmo|grid|axes>=<on|off>[,<one of those>=<on|off>] | "
            "console:<python code> | close-window";
 }
@@ -440,6 +453,37 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         }
         return fail("the first part of view-mouse must be press / move / release / wheel (got " + quote_text(phase) +
                     ")");
+    }
+    if (head == "gizmo-mouse") {
+        const std::size_t colon2 = tail.find(':');
+        const std::string phase = colon2 == std::string::npos ? tail : tail.substr(0, colon2);
+        const std::string rest = colon2 == std::string::npos ? std::string() : tail.substr(colon2 + 1);
+        if (phase != "press" && phase != "move" && phase != "release") {
+            return fail("the first part of gizmo-mouse must be press / move / release (got " + quote_text(phase) + ")");
+        }
+        const std::size_t comma = rest.find(',');
+        float px = 0.0f, py = 0.0f;
+        if (comma == std::string::npos || !parse_float_text(rest.substr(0, comma), &px) ||
+            !parse_float_text(rest.substr(comma + 1), &py)) {
+            return fail("gizmo-mouse wants the pixel after the phase: gizmo-mouse:<press|move|release>:<x>,<y> (got " +
+                        quote_text(rest) + ")");
+        }
+        op->view_mouse.phase = phase == "press"  ? ViewPointerPhase::Press
+                               : phase == "move" ? ViewPointerPhase::Drag
+                                                 : ViewPointerPhase::Release;
+        op->view_mouse.button = ViewPointerButton::Left;
+        op->view_mouse.x = px;
+        op->view_mouse.y = py;
+        op->kind = WindowOpKind::GizmoMouse;
+        return true;
+    }
+    if (head == "key") {
+        if (!known_key_name(tail)) {
+            return fail("key wants one of " + std::string(key_name_list()) + " (got " + quote_text(tail) + ")");
+        }
+        op->kind = WindowOpKind::Key;
+        op->key_name = tail;
+        return true;
     }
     if (head == "play") {
         int count = 0;

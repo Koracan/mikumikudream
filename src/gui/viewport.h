@@ -10,6 +10,7 @@
 #include <functional>
 
 #include <QtCore/QEvent>
+#include <QtGui/QKeyEvent>
 #include <QRhiWidget>
 #include <rhi/qrhi.h>
 
@@ -86,6 +87,11 @@ class Viewport : public QRhiWidget {
 
     void set_pixels_moved_callback(std::function<void()> callback) { pixels_moved_ = std::move(callback); }
 
+    //   一条指针 / 键盘事件的结果交回窗口：状态栏、面板与重画都在窗口那一层（控件只跑状态机）。
+    void set_gizmo_outcome_callback(std::function<void(const GizmoOpResult &)> callback) {
+        gizmo_outcome_ = std::move(callback);
+    }
+
     void set_view_navigation_callback(std::function<bool(const ViewNavigationEvent &)> callback) {
         view_navigation_ = std::move(callback);
     }
@@ -119,6 +125,7 @@ class Viewport : public QRhiWidget {
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
 
   private:
     void reset_resources();
@@ -127,6 +134,10 @@ class Viewport : public QRhiWidget {
     std::vector<RenderCoreWire> handle_wires(float to_device_pixels);
     bool deliver_view_navigation(const ViewNavigationEvent &input);
     void deliver_view_event(QEvent *event);
+    void start_modal_gizmo(bool rotate);
+    void confirm_modal_gizmo();
+    void cancel_modal_gizmo();
+    void report_gizmo_outcome(const GizmoOpResult &result);
 
     ViewportScene scene_;
     cpu_render::DisplayOptions display_;
@@ -144,6 +155,12 @@ class Viewport : public QRhiWidget {
     GizmoEvents gizmo_events_;
     GizmoMouseDelivery gizmo_delivery_ = GizmoMouseDelivery::Direct;
     std::string delivery_failure_;
+    std::function<void(const GizmoOpResult &)> gizmo_outcome_;
+    bool modal_dragging_ = false;
+    bool modal_rotate_ = false;
+    char modal_axis_ = 0;
+    float last_px_ = 0.0f;
+    float last_py_ = 0.0f;
 
     std::function<void()> pixels_moved_;
     std::function<bool(const ViewNavigationEvent &)> view_navigation_;
