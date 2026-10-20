@@ -363,6 +363,13 @@ WINDOW_COLD_START_BUDGETS = {
         " clock, held, comes back without making up the lost time' is one clock's own history, so the two tiers"
         " have to be the same process -- a second launch would be a different clock (a fresh anchor and a fresh"
         " beat count) and the reading would be about that one instead"),
+    "test_160_the_viewport_takes_the_pointer_and_the_gizmo_keys": (3, "three window launches and no two of them"
+        " can share a window: ONE only reads the pixel of the bone the handles are drawn over (the drag op string"
+        " has to be built after that reading, so it cannot ride along with the arm that presses there), ONE drives"
+        " the pointer arm (press on the handle, move, release, and then a press on empty pixels as the"
+        " counter-proof of the same run), and ONE drives the keyboard arm (G, R and Esc in one session, because"
+        " each confirm writes a key and only that running session carries the history the three arms compare)."
+        " The readings are the probe's own op-by-op cells, which only that program prints"),
     "test_156_the_window_shows_the_grid_the_axes_and_the_handles": (7, "seven window launches, and no two of"
         " them can share a window: one picture is one run (--shot writes the window once, at the end of that"
         " run), so every arm of every difference is a launch of its own. THREE arms read the grid and the axes"
@@ -525,6 +532,12 @@ WINDOW_HOST_REASONS = {
     "test_68_export_progress": "[window-run] the progress the export reports is the window's own progress row sampled point by point while a live window really exports",
     "test_69_strings_point_at_real_things": "[packaged-artifact] the readings are the strings a real window names and the package's contents: the box is the window program and its menus",
     "test_70_atomic_bake_products": "[window-run] the bake is driven through the window's entries and its status rows, plus the mid-way failure path of a real window run",
+    "test_160_the_viewport_takes_the_pointer_and_the_gizmo_keys": "[window-run] the object under test is the"
+        " viewport widget's own pointer and keyboard path: the probe hands a real mouse event / a real key event"
+        " to mmdm_viewport and reads the session's edit-data digest back per event. Press / move / release and"
+        " the key handler live in that widget, so no host without a widget can produce or read them. Three"
+        " launches: one reads the pivot pixel the drag has to land on, one drives the pointer arm and one the"
+        " keyboard arm",
     "test_156_the_window_shows_the_grid_the_axes_and_the_handles": "[window-run] the readings are pixels of a"
         " real window: the grid, the three axes and the handle exist only where a viewport widget really draws"
         " (an offscreen window draws not one pixel, so --shot refuses there by name), and every criterion is a"

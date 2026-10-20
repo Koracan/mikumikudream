@@ -72,6 +72,7 @@ class MainWindow : public QMainWindow {
 
     void sync_viewport_size();
     void sync_viewport_to_session();
+    void the_pointer_outcome_arrived(const GizmoOpResult &result);
     void show_the_session_now();
     void the_viewport_pixels_moved();
     bool flush_viewport_uploads(int timeout_ms);

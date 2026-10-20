@@ -133,6 +133,14 @@ OpCheck check_window_op(const mmdm::gui::MainWindow &window, const mmdm::gui::Wi
         check.ok = true;
         return check;
     }
+    if (op.kind == mmdm::gui::WindowOpKind::GizmoMouse && op.view_mouse.phase == mmdm::gui::ViewPointerPhase::Press &&
+        window.viewport() != nullptr && window.viewport()->gizmo_session() == nullptr) {
+        check.failure = "op '" + op.text +
+                        "' reached a viewport widget that holds no gizmo session"
+                        " (Viewport::set_gizmo_session is what attaches one) - the pointer could neither pick a"
+                        " bone nor drag a handle";
+        return check;
+    }
     if (op.kind == mmdm::gui::WindowOpKind::Console) {
         if (record < 1) {
             check.failure = "op '" + op.text + "' made the front-end record grow by " + std::to_string(record) +

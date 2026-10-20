@@ -379,6 +379,9 @@ class AppSession : public mmdm::SessionMarker {
     void request_export_cancel();
     void carry_session_log(AppOutcome &outcome);
     AppOutcome mouse_op(const GizmoOp &op, const std::string &action = std::string());
+    //   视口那条指针 / 键盘输入路：一次点击、一次移动、一次松开各是一条（不攒成一个 GizmoOp）。
+    AppOutcome note_gizmo_outcome(const GizmoOpResult &result, const std::string &command,
+                                  const std::string &action = std::string());
     //   鼠标那条输入路：按下 / 拖动 / 滚轮是输入，不是能力，所以它留在公共面上；改相机与改面板
     //   那两条是会话操作（声明表里 move_camera / toggle_panel 两行的实现），已经搬到私有那一侧。
     AppOutcome navigate_view(const ViewNavigationEvent &event, const std::string &action = std::string());

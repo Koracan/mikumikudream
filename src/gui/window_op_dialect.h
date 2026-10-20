@@ -38,6 +38,8 @@ enum class WindowOpKind {
     AlignCamera,
     PixelOf,
     ViewMouse,
+    GizmoMouse,
+    Key,
     Display
 };
 
@@ -60,6 +62,7 @@ struct WindowOp {
     float dy = 0.0f;
     int steps = 0;
     ViewNavigationEvent view_mouse;
+    std::string key_name;
 };
 
 bool parse_window_op(const std::string &text, WindowOp *op, std::string *error);

@@ -312,6 +312,77 @@ GizmoOpResult GizmoSession::press_grab(float px, float py) {
     return picked;
 }
 
+GizmoOpResult GizmoSession::press_pointer(float px, float py) {
+    if (drag_armed_) // 调用者已经点名了这次拖拽（探针的 drag op、脚本那一路）：照它说的拖
+        return press(px, py);
+    if (!selection_.bones.empty()) {
+        std::string why;
+        const GizmoHandleHit hit = hit_test(px, py, grab_mode_, &why);
+        if (hit.ok && hit.hit) {
+            GizmoDragSpec spec = grab_spec_;
+            spec.handle = hit.handle;
+            set_grab_spec(spec, grab_mode_);
+            GizmoOpResult grabbed = press_grab(px, py);
+            disarm_grab();
+            return grabbed;
+        }
+    }
+    disarm_grab();
+    GizmoOpResult picked = press(px, py);
+    picked.kind = "press";
+    return picked;
+}
+
+GizmoOpResult GizmoSession::begin_modal(GizmoHandleMode mode, const GizmoDragSpec &spec, float px, float py) {
+    GizmoOpResult result = prepare_result("grab", -1);
+    result.px = px;
+    result.py = py;
+    result.handle = gizmo_handle_mode_name(mode);
+    std::string error;
+    if (!ensure_frame(&error)) {
+        result.error = error;
+        return result;
+    }
+    Ray ray;
+    if (!pixel_ray(px, py, &ray, &error)) {
+        result.error = error;
+        return result;
+    }
+    result.ray = ray;
+    if (selection_.bones.empty()) {
+        result.error =
+            "[FAIL] gizmo: no bone is selected yet - a grab writes the pose of the bone that is selected (click one"
+            " first; the handles are drawn over it)";
+        return result;
+    }
+    result.bone = selection_.bones.front();
+    if (timeline_ != nullptr && !timeline().scene().models.empty()) {
+        const DeformSkeleton &skeleton = timeline().scene().models[0].skeleton;
+        if (static_cast<std::size_t>(result.bone) < skeleton.bones.size())
+            result.bone_name = skeleton.bones[static_cast<std::size_t>(result.bone)].name;
+    }
+    if (!begin_drag(spec, ray, &result))
+        return result;
+    result.ok = true;
+    return result;
+}
+
+GizmoOpResult GizmoSession::cancel_drag() {
+    GizmoOpResult result = prepare_result("cancel", -1);
+    result.bone = selected_bone();
+    result.bone_name = selected_bone_name();
+    if (!dragging_) {
+        result.error = "[FAIL] gizmo: no drag is in progress - there is nothing to cancel";
+        return result;
+    }
+    dragging_ = false;
+    drag_violated_ = false;
+    transform_ = drag_start_;
+    result.ok = true;
+    note("[INFO] gizmo: the drag was cancelled - nothing was written, the pose is what it was before the press");
+    return result;
+}
+
 GizmoOpResult GizmoSession::move(float px, float py) {
     GizmoOpResult result = prepare_result("move", -1);
     result.px2 = px;

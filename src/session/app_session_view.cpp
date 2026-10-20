@@ -454,6 +454,7 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, const std
     outcome.view_nav.gesture = view_gesture_name(gesture);
     outcome.view_nav.phase = phase;
     outcome.view_nav.button = button;
+    //   没接住的输入这里不记账：一次输入一条判词，判词由接住它的那条路给（左键 = 拾取 / 手柄）。
     if (gesture == ViewGesture::Select) {
         outcome.view_nav.handled = false;
         outcome.ok = true;
@@ -461,9 +462,10 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, const std
         outcome.message =
             std::string("view navigation:") + phase + ":" + button +
             " is NOT navigation (as in Blender: the left button = select / operator) - this event goes to"
-            " the old pick / operator path (the press/move/release bytes are untouched);"
+            " the pick / handle path, and the verdict of it is that path's own (one input, one verdict:"
+            " this layer records nothing for a press it did not handle);"
             " not a single number of the camera changed (navigation is: middle button orbit / Shift+middle button pan / wheel zoom)";
-        return finish(std::move(outcome));
+        return outcome;
     }
     if (gesture == ViewGesture::None) {
         outcome.view_nav.handled = false;
@@ -472,7 +474,7 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, const std
         outcome.message =
             std::string("view navigation:") + phase + ":" + button +
             " is consumed by nobody (there is no context menu today) - the camera did not move and this does not go down the pick path either";
-        return finish(std::move(outcome));
+        return outcome;
     }
     if (!view_gesture_ready(&outcome, "view navigation (" + phase + ":" + button + ")")) {
         return finish(std::move(outcome));

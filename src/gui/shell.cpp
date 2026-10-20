@@ -21,6 +21,7 @@
 #include <QtGui/QAction>
 #include <QtGui/QCloseEvent>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QKeyEvent>
 #include <QtGui/QPaintEvent>
 #include <QtGui/QResizeEvent>
 #include <QtWidgets/QAbstractButton>
@@ -328,6 +329,10 @@ MainWindow::MainWindow(QWidget *parent)
     viewport->set_gizmo_mouse_delivery(QGuiApplication::platformName() == QString::fromUtf8("offscreen")
                                            ? Viewport::GizmoMouseDelivery::Direct
                                            : Viewport::GizmoMouseDelivery::QtEvent);
+    //   视口和会话是同一份：点骨头、拖手柄、按 G / R 都走这条指针路（探针那两个入口也走同一个控件）。
+    viewport->set_gizmo_session(&session_.gizmo());
+    viewport->set_gizmo_outcome_callback(
+        [this](const GizmoOpResult &result) { this->the_pointer_outcome_arrived(result); });
     central_layout->addWidget(timeline, 0);
     timeline_ = timeline;
     setCentralWidget(central);
@@ -638,6 +643,42 @@ const AppOutcome &MainWindow::run_the_path_operator(const char *name, const std:
     return run_the_session_operator(name, params);
 }
 
+namespace {
+
+QEvent::Type pointer_type_of(ViewPointerPhase phase) {
+    switch (phase) {
+    case ViewPointerPhase::Press:
+        return QEvent::MouseButtonPress;
+    case ViewPointerPhase::Drag:
+        return QEvent::MouseMove;
+    case ViewPointerPhase::Release:
+        return QEvent::MouseButtonRelease;
+    case ViewPointerPhase::Wheel:
+        break;
+    }
+    return QEvent::MouseMove;
+}
+
+int qt_key_of(const std::string &name) {
+    if (name == "g")
+        return Qt::Key_G;
+    if (name == "r")
+        return Qt::Key_R;
+    if (name == "x")
+        return Qt::Key_X;
+    if (name == "y")
+        return Qt::Key_Y;
+    if (name == "z")
+        return Qt::Key_Z;
+    if (name == "escape")
+        return Qt::Key_Escape;
+    if (name == "return")
+        return Qt::Key_Return;
+    return Qt::Key_Space;
+}
+
+} // namespace
+
 const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
     sync_viewport_size();
     if (op.kind == WindowOpKind::Trigger) {
@@ -780,6 +821,50 @@ const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
                                       " window_visible=" + (isVisible() ? "1" : "0"));
         return last_outcome_;
     }
+    case WindowOpKind::GizmoMouse: {
+        if (viewport_ == nullptr) {
+            outcome = session_.note_refusal(
+                "gizmo_mouse", "mmdm_viewport",
+                "viewport gizmo mouse: this window has no viewport widget (mmdm_viewport is gone from the skeleton)"
+                " - there is nothing to press");
+            break;
+        }
+        const int before = viewport_->gizmo_events().events;
+        viewport_->deliver_gizmo_mouse(pointer_type_of(op.view_mouse.phase), op.view_mouse.x, op.view_mouse.y,
+                                       op.view_mouse.phase != ViewPointerPhase::Release);
+        if (viewport_->gizmo_events().events == before) {
+            outcome = session_.note_refusal(
+                "gizmo_mouse", "mmdm_viewport",
+                "viewport gizmo mouse (" + std::string(view_pointer_phase_name(op.view_mouse.phase)) + " at pixel (" +
+                    std::to_string(op.view_mouse.x) + ", " + std::to_string(op.view_mouse.y) +
+                    ")): the widget did NOT hand over this event (its own record stayed at " + std::to_string(before) +
+                    " gizmo events) - the widget holds no gizmo session, so it can neither pick a bone nor drag a"
+                    " handle; Viewport::set_gizmo_session is what attaches one");
+            break;
+        }
+        return last_outcome_;
+    }
+    case WindowOpKind::Key: {
+        if (viewport_ == nullptr) {
+            outcome = session_.note_refusal(
+                "gizmo_key", "mmdm_viewport",
+                "viewport key: this window has no viewport widget (mmdm_viewport is gone from the skeleton)"
+                " - there is nothing to type at");
+            break;
+        }
+        const int before = viewport_->gizmo_events().events;
+        QKeyEvent key_event(QEvent::KeyPress, qt_key_of(op.key_name), Qt::NoModifier);
+        QCoreApplication::sendEvent(viewport_, &key_event);
+        if (viewport_->gizmo_events().events == before) {
+            outcome = session_.note_refusal(
+                "gizmo_key", "mmdm_viewport",
+                "viewport key '" + op.key_name + "': the widget did NOT handle this key (its own record stayed at " +
+                    std::to_string(before) +
+                    " gizmo events) - the viewport widget has no keyboard path at all, so no key can start a grab");
+            break;
+        }
+        return last_outcome_;
+    }
     case WindowOpKind::Display: {
         mmdm::Params params;
         for (const auto &switcher : op.switches)
@@ -809,8 +894,10 @@ const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
 bool MainWindow::navigate_view(const ViewNavigationEvent &event) {
     sync_viewport_size();
     last_outcome_ = session_.navigate_view(event, std::string("mmdm_viewport"));
+    if (!last_outcome_.view_nav.handled)
+        return false; // 不是导航：这次的判词由指针那条路给（它自己记账、自己重画）
     apply_outcome(last_outcome_);
-    return last_outcome_.view_nav.handled;
+    return true;
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {
@@ -860,6 +947,17 @@ void MainWindow::the_viewport_pixels_moved() {
     resyncing_pixels_ = true;
     show_the_session_now();
     resyncing_pixels_ = false;
+}
+
+void MainWindow::the_pointer_outcome_arrived(const GizmoOpResult &result) {
+    const std::string command = "pointer_" + (result.kind.empty() ? std::string("event") : result.kind);
+    last_outcome_ = session_.note_gizmo_outcome(result, command, "mmdm_viewport");
+    if (result.kind == "move") {
+        if (status_ != nullptr)
+            status_->showMessage(QString::fromUtf8(("session:" + session_.state_text()).c_str()));
+        return; // 拖拽过程里没有新键：重装配留到松开 / 确认那一下
+    }
+    apply_outcome(last_outcome_);
 }
 
 void MainWindow::sync_viewport_to_session() {
