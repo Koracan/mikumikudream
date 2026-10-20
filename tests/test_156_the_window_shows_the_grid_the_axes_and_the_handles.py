@@ -37,6 +37,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from control_port_support import window_environment  # noqa: E402
 from test_13_gui_shell import text_of  # noqa: E402
 from test_152_one_command_one_png import fixture, gui_environment, png_pixels, run_cli  # noqa: E402
 
@@ -78,7 +79,9 @@ def shot_path(name):
 def run_window_probe(name, ops):
     """一次真窗口的那一跑：一串 op 之后写一张整窗 PNG，返回 (那一跑, 图路径)。"""
     environment = gui_environment()
-    env = dict(os.environ)
+    #  这扇窗的几何跟着界面语言走（中文 1280x800、英文 1345x800），而这一族判的是绝对像素：语言由调用者的
+    #  shell 决定时，结论就取决于你从哪个终端跑的。用同一张写下来的表把语言与 locale 钉住。
+    env = window_environment()
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     for variable in ("MMDM_RHI_BACKEND", "QT_WIDGETS_RHI_BACKEND", "QT_WIDGETS_RHI",
                      "QSG_RHI_PREFER_SOFTWARE_RENDERER", "QT_D3D_ADAPTER_INDEX"):
@@ -499,6 +502,35 @@ class TheCriteriaCanGoRedTest(unittest.TestCase):
         problems = same_place_problems("an empty arm", window, None)
         self.assertTrue(problems, "an arm with nothing in it went green")
         self.assertIn("drew nothing but the background", "\n".join(problems))
+
+
+class TheWindowIgnoresTheCallersShellTest(unittest.TestCase):
+    """这扇窗按写下来的那一种语言起来，所以上面的绝对像素不取决于你从哪个终端跑。
+
+    它不多起一次窗口：读的就是 handles-on 那一臂已经跑过的那一次（窗口冷启动预算不涨）。
+    从英文终端跑这一档时，这条绿正是"钉住的那一层赢了"的证据——那时调用者的 shell 说的是 en，
+    而窗口仍然报 zh 与 1280x800（英文文案更宽，同构窗口是 1345x800，绝对像素全都会移位）。
+    """
+
+    def test_the_window_came_up_in_the_stated_language_and_geometry(self):
+        arm = TheHandleSitsOnTheSelectedBonesPixelTest.arms["handles-on"]
+        text = text_of(arm["proc"])
+        self.assertEqual(arm["proc"].returncode, 0,
+                         "the arm has to be green before its geometry is read:\n%s" % text)
+        geometry = re.search(r"window=(\d+)x(\d+)", text)
+        language = re.search(r"language=(\S+) requested=(\S*)", text)
+        self.assertIsNotNone(geometry, "the probe's [INFO] line has to report the window geometry:\n%s" % text)
+        self.assertIsNotNone(language, "the probe's [I18N] line has to report the language:\n%s" % text)
+        print("[T156-shell] the caller's shell said %r; the window came up %sx%s in %s"
+              % (os.environ.get("MMDM_UI_LANG", "(empty)"), geometry.group(1), geometry.group(2),
+                 language.group(1)))
+        self.assertEqual((geometry.group(1), geometry.group(2)), ("1280", "800"),
+                         "the window's geometry follows the stated language, not the caller's shell (English"
+                         " text is wider, so an English window is 1345x800 and every absolute pixel in this"
+                         " module moves): %s" % geometry.group(0))
+        self.assertEqual(language.group(1), "zh",
+                         "the window's language is stated by the layer that launches it, not inherited from"
+                         " the shell this run was started in: %s" % language.group(0))
 
 
 if __name__ == "__main__":
