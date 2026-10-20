@@ -1,6 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""退出与关窗：一条 [QUIT] / [CLOSE] 读数、被答过的问句、以及走到的那一支。
+
+这里删掉过一族读 src/ 文本的 helper（判据不读源码）：它剥掉注释后读 src/gui/session_executor.cpp 与
+src/gui/file_dialogs.cpp，判 platformName() 的比较只在 has_a_real_window() 那一处、判那个模态问题在「有没有
+真窗口」那道守卫之后才建、判那道守卫的 else 支是一句具名拒绝。判不了：那是源码里的拼法，而它本来也只判得出
+「这个词写在那里」。
+今天由本模块最后一个类判：离屏跑一次脏会话上的退出，产品自己报出 [FAIL] question (Save before quitting?)
+那句具名拒绝，并且队列里一个答案都没被取走 —— 守卫挡住了模态，这件事由产品自报说，不由读文本说。
+「platformName() 只写一处」那一半从此没人守。
+"""
 import os
 import re
 import sys
@@ -604,116 +614,6 @@ class QuitReadingCanGoRedTest(unittest.TestCase):
                                          "改动之后算脏")])
         self.assertTrue(problems, "a save point read the other way round stayed green")
         self.assertIn("dirty", "\n".join(problems))
-
-
-# 有真窗口那一条离屏下走不到，所以模态可达性只能判结构
-
-FILES_OF_THIS_CLAIM = ("src/gui/session_executor.cpp", "src/gui/file_dialogs.cpp")
-PLATFORM_COMPARISON = re.compile(r"platformName\(\)\s*(==|!=)")
-SOURCE_OF_TRUTH = "src/gui/session_executor.cpp"
-PREDICATE_SIGNATURE = "bool has_a_real_window()"
-QUESTION_ROUTE = "src/gui/file_dialogs.cpp"
-QUESTION_SIGNATURE = "ChoiceAnswer ask_a_question(const std::string &question,"
-QUESTION_GUARD = "if (!has_a_real_window()) {"
-GUI_SUFFIXES = (".cpp", ".h")
-
-
-def without_comments(text):
-    from test_82_i18n_catalog import strip_comments
-    return strip_comments(text)
-
-
-def function_body(text, signature):
-    start = text.find(signature)
-    if start < 0:
-        return None
-    end = text.find("\n}", start)
-    if end < 0:
-        return None
-    return text.count("\n", 0, start) + 1, text[start:end]
-
-
-def gui_source_files(root):
-    found = []
-    for base, _dirs, names in os.walk(os.path.join(root, "src", "gui")):
-        for name in sorted(names):
-            if name.endswith(GUI_SUFFIXES):
-                found.append(os.path.relpath(os.path.join(base, name), root).replace(os.sep, "/"))
-    return sorted(found)
-
-
-def reachability_problems(root, texts=None):
-    def text_of(rel):
-        if texts is not None and rel in texts:
-            return texts[rel]
-        with open(os.path.join(root, rel.replace("/", os.sep)), encoding="utf-8", errors="replace") as handle:
-            return handle.read()
-
-    problems = []
-    sources = {rel: without_comments(text_of(rel)) for rel in gui_source_files(root)}
-    sources[SOURCE_OF_TRUTH] = without_comments(text_of(SOURCE_OF_TRUTH))
-    sources[QUESTION_ROUTE] = without_comments(text_of(QUESTION_ROUTE))
-    predicate = function_body(sources[SOURCE_OF_TRUTH], PREDICATE_SIGNATURE)
-    if predicate is None:
-        return ["%s: the one source of truth %r is gone: nothing says what a real window is"
-                % (SOURCE_OF_TRUTH, PREDICATE_SIGNATURE)]
-    predicate_line, predicate_body = predicate
-    hits = []
-    for rel in FILES_OF_THIS_CLAIM:
-        for number, line in enumerate(sources[rel].splitlines(), 1):
-            if PLATFORM_COMPARISON.search(line):
-                hits.append((rel, number))
-    inside = [(rel, number) for rel, number in hits
-              if rel == SOURCE_OF_TRUTH
-              and predicate_line <= number <= predicate_line + predicate_body.count("\n")]
-    if not inside:
-        problems.append("nothing in the files of this claim compares the platform name any more (hits: %r): %s"
-                        " has stopped"
-                        " saying what it means, so 'there is a real window' can be true where nobody can click"
-                        % (hits, PREDICATE_SIGNATURE))
-    for rel, number in hits:
-        if (rel, number) not in inside:
-            problems.append("%s:%d compares the platform name outside %s: 'is there a real window' would then be"
-                            " spelled twice" % (rel, number, PREDICATE_SIGNATURE))
-    if "offscreen" not in predicate_body:
-        problems.append("%s: %s no longer names the headless platform" % (SOURCE_OF_TRUTH, PREDICATE_SIGNATURE))
-
-    route = function_body(sources[QUESTION_ROUTE], QUESTION_SIGNATURE)
-    if route is None:
-        return problems + ["%s: the question route %r is gone" % (QUESTION_ROUTE, QUESTION_SIGNATURE)]
-    _route_line, route_body = route
-    guard_at = route_body.find(QUESTION_GUARD)
-    reads = route_body.count("has_a_real_window()")
-    if reads != 1:
-        problems.append("%s: the question route reads has_a_real_window() %d time(s), expected exactly one guard"
-                        % (QUESTION_ROUTE, reads))
-    if guard_at < 0:
-        problems.append("%s: the question route no longer guards the modal branch with %r - a modal question"
-                        " could then be opened where nobody can click it" % (QUESTION_ROUTE, QUESTION_GUARD))
-        return problems
-    question_at = route_body.find("QMessageBox")
-    if question_at < 0:
-        problems.append("%s: the question route never builds a QMessageBox (the real window's own question is"
-                        " gone)" % QUESTION_ROUTE)
-    elif question_at < guard_at:
-        problems.append("%s: the modal question is built BEFORE the %s guard, so it also runs where nobody can"
-                        " click it" % (QUESTION_ROUTE, QUESTION_GUARD))
-    else_at = route_body.find("} else {", guard_at)
-    headless = route_body[guard_at:else_at if else_at > guard_at else len(route_body)]
-    if "[FAIL]" not in headless:
-        problems.append("%s: the no-real-window branch of the question route is not a NAMED refusal"
-                        % QUESTION_ROUTE)
-    return problems
-
-
-def patched(text, old, new):
-    assert old in text, "the counter-proof anchor is not in the file any more: %r" % old
-    return text.replace(old, new, 1)
-
-
-def read_source(rel):
-    with open(os.path.join(ROOT, rel.replace("/", os.sep)), encoding="utf-8", errors="replace") as handle:
-        return handle.read()
 
 
 _HEADLESS_REFUSAL_RUN = {}

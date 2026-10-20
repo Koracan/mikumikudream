@@ -1,6 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""一条世界推进机器、两条政策：重建的理由与「在同一帧上续走」都由 timeline_dump 的读数判。
+
+这里删掉过两族读 src/ 文本的 helper（判据不读源码）。第一族数 mode 字样：它把 src/physics 下每一份文件
+与 src/core/physics_stepper.h 读进来、剥掉 // 之后的行，逐行找 kPreviewExport / WorldStartPoint /
+real-time 这些拼法，判那台公共机器里不出现任何一条预览 mode 的字样。它只判得出「这个词没写在那里」，
+判不出「两条预览真的走同一台机器」；今天那件事由本模块的读数判（同一帧在两个预览下的 digest、rewinds 与
+evaluations 各自是什么），--preview 那一格流到世界里去的起点由 test_113 判。
+第二族读 src/session/timeline_world.cpp 里导出策略那一段正文：它要求那段文字读着世界输入的水位、有严格
+向后的比较、还看得见「这一帧的世界已经走过」。判不了：那是源码文本的形状。今天由 timeline_dump 自报的
+world_rebuild_reason / rewinds / evaluations / digest 那几格判，反证是 $MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT
+那三条注入（frame-rewound / world-inputs-changed / same-frame-rerun）。
+"""
 import json
 import os
 import subprocess
@@ -22,11 +34,6 @@ import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t111-one-world-machinery")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
-
-POLICY_SOURCE = "src/session/timeline_world.cpp"
-
-MODE_TOKENS = ("kPreviewExport", "kPreviewRealTime", "WorldStartPoint", "WorldStart",
-               "start-frame", "current-state", "real-time", "preview", "export")
 
 WEAKEN_ENV = "MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT"
 WEAKEN_VALUES = ("frame-rewound", "world-inputs-changed", "same-frame-rerun")
@@ -117,78 +124,6 @@ def reasons(data):
 
 def evaluations_delta(data):
     return data["requests"][-1]["evaluations"] - data["requests"][0]["evaluations"]
-
-
-def source_pairs(rels):
-    pairs = []
-    for rel in rels:
-        path = os.path.join(ROOT, rel.replace("/", os.sep))
-        if not os.path.isfile(path):
-            continue
-        with open(path, encoding="utf-8", errors="replace", newline="") as handle:
-            pairs.append((rel, handle.read()))
-    return pairs
-
-
-def carries_the_operator_surface(text):
-    return ("Operator make_" in text) or ("std::vector<Operator> physics_operators()" in text)
-
-
-def machinery_pairs():
-    base = os.path.join(ROOT, "src", "physics")
-    rels = []
-    for name in sorted(os.listdir(base)):
-        if not name.endswith((".h", ".cpp")):
-            continue
-        path = os.path.join(base, name)
-        with open(path, encoding="utf-8", errors="replace", newline="") as handle:
-            if carries_the_operator_surface(handle.read()):
-                continue
-        rels.append("src/physics/" + name)
-    rels.append("src/core/physics_stepper.h")
-    return source_pairs(rels)
-
-
-def patch_pairs(pairs, victim, anchor, replacement):
-    out = []
-    for rel, text in pairs:
-        if rel != victim:
-            out.append((rel, text))
-            continue
-        if anchor not in text:
-            raise AssertionError("the counter-evidence anchor is not in %s (the criterion has come adrift "
-                                 "from the code): %r" % (victim, anchor))
-        out.append((rel, text.replace(anchor, replacement, 1)))
-    return out
-
-
-def code_lines(text):
-    out = []
-    for line in text.split("\n"):
-        cut = line.find("//")
-        if cut >= 0:
-            line = line[:cut]
-        out.append(line)
-    return out
-
-
-def token_offenders(pairs, tokens):
-    found = []
-    for rel, text in pairs:
-        for index, token, excerpt in offenders_of(code_lines(text), tokens):
-            found.append("%s:%d names the mode word %r (%s)" % (rel, index, token, excerpt))
-    return found
-
-
-def offenders_of(lines, tokens):
-    found = []
-    for index, line in enumerate(lines, start=1):
-        for token in tokens:
-            if token in line:
-                found.append((index, token, line.strip()[:120]))
-    return found
-
-
 
 
 class TheFrameRewoundJudgmentTest(unittest.TestCase):
@@ -424,33 +359,3 @@ def continue_probe(env=None):
     return proc, data
 
 
-
-POLICY_BODY_START = "WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepper, FrameIndex target,"
-POLICY_BODY_END = "WorldRebuildReason ExportWorldPolicy::apply(PhysicsStepper &stepper, Scene &scene, FrameIndex target,"
-FRAME_ONLY_ANCHOR = "target < readings.world_frame"
-DIGEST_ANCHOR = "readings.built_inputs_digest"
-
-
-def policy_body(pairs):
-    text = dict(pairs)[POLICY_SOURCE]
-    start = text.find(POLICY_BODY_START)
-    end = text.find(POLICY_BODY_END)
-    if start < 0 or end <= start:
-        raise AssertionError("cannot find the export policy passage in %s (the criterion has come adrift from "
-                             "the code)" % POLICY_SOURCE)
-    return text[start:end]
-
-
-def policy_offenders(pairs):
-    body = policy_body(pairs)
-    problems = []
-    if DIGEST_ANCHOR not in body:
-        problems.append("%s: the export policy does not read the world-input watermark (%r): the rebuild "
-                        "rule went back to the frame number only" % (POLICY_SOURCE, DIGEST_ANCHOR))
-    if FRAME_ONLY_ANCHOR not in body:
-        problems.append("%s: the export policy has no strict backwards comparison (%r)"
-                        % (POLICY_SOURCE, FRAME_ONLY_ANCHOR))
-    if "steps != readings.steps_at_frame_begin" not in body:
-        problems.append("%s: the export policy no longer sees that the world already stepped this frame"
-                        % POLICY_SOURCE)
-    return problems
