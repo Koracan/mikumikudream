@@ -2,6 +2,7 @@
 
 #include "core/instance_transform.h"
 #include "core/scene.h"
+#include "cpu_render/material_segment.h"
 #include "cpu_render/vertex_format.h"
 #include "eval/camera.h"
 #include "eval/math.h"
@@ -29,6 +30,9 @@ struct ViewportInstanceData {
     std::size_t shared_material_vertices = 0;
     std::string vertex_bytes_sha256;
     std::string index_bytes_sha256;
+    std::string model_path;
+    std::vector<std::string> textures;
+    std::vector<cpu_render::MaterialSegment> materials;
 };
 
 struct ViewportBatchIdentity {
