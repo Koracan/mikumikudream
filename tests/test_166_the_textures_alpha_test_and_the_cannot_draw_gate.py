@@ -18,14 +18,20 @@ RLE 压缩的 bmp / RLE 压缩的 tga / 32 位 bmp / origin 位 0 的 tga / orig
 一、四象限那条判的是"贴图色与材质色相乘"，不是"贴图色出现了"：像素等于同一个标量乘 材质色 × 贴图色
     （那个标量是这一块的光照项，四个象限共用，因为这一块的顶点法线相同），四个象限各用一种贴图色且不重样。
 二、alpha 那条判的是"该丢的那一半被丢了、该留的那一半是材质色"。
-三、没挂贴图的材质画材质色、不品红、无日志；挂着但文件不在的画品红（1×1 的 品红 乘上材质色，于是绿通道
-    整个没有），答案里有一行点名"材质名 + 路径 + 原因"的日志。
+三、没挂贴图的材质画材质色、不品红、无日志；挂着但文件不在的画品红：基色直接取那个标记色（不乘材质色，
+    否则一块深色材质会把标记乘成一团近黑），于是那一块绿通道为 0、红与蓝相等、而且够满；答案里有一行点名
+    "材质名 + 路径 + 原因"的日志。
 四、解不开的形状（16 位 tga、RLE 压缩的 bmp）画品红加点名日志，不崩、不猜、不拒绝整帧（画面里别的块照画）；
     正控是 RLE 压缩的 tga（type 10）与 32 位 bmp 解得开，且与 24 位那张逐像素相同。
 五、上下方向：同一张图按 origin 位的两种取值各写一份，两张成图逐像素相同；而且成图上"贴图第一行落在
     哪一边"由 PMX 自己写的 uv 定（v=0 那一对顶点在画面上那一侧，贴图第一行就在那一侧），不靠事先知道。
 六、门：一台离屏窗口上选 gpu 是具名拒绝、一个文件都不留，而且这台宿主启动时留一行点名日志（点名那个
     渲染器、理由与它留在 cpu 这件事），会话那一格仍是 cpu；真窗口那台同一处没有这一行（门在那儿兑现了）。
+七、alpha test 比的是贴图自己的 alpha：样机里不透明度 0.4 的那一块（translucent-edge）这一版仍是实心的，
+    没有被丢弃。那个样机的八块横排比这台窗口的视口宽，第八块整个在画外（实测列 724..804 对 702 宽的
+    画面），所以这条判在一个只改了"某一块材质的漫反射 alpha"的拷贝上：同一份 PMX、同一块能看见的方块、
+    不透明度写成 0.4、贴图不透明，它必须仍然有像素、而且画的是材质色。混合是下一张票的事。
+    射程：它判的是"没被 alpha test 丢掉"，不是"混合对了"。
 它不判：光照公式、半透明与绘制顺序、球面 / toon / 轮廓、mipmap 与 sRGB（这两条是本仓明写的欠账）、
 逐点像素、GPU 的过滤边界（采样点在每一块的中间，离边界远）、以及"整张画面没有上下颠倒"（这一条要另一处
 约定，见下面第六段的 premise）。
@@ -81,6 +87,12 @@ TOLERANCE = 0.12
 MIN_LEVEL = 6.0
 #: 贴图色的某一格是 0（品红那一路的绿）时，画面那一格只许这么多。
 ZERO_LEVEL = 2
+#: 标记色那一块的形状：绿通道是 0，红与蓝相等（同一个标量乘同一个基色），而且它得够满。
+MARKER_GREEN = 2
+MARKER_BALANCE = 0.10
+MIN_MARKER_PIXELS = 200
+#: 不透明度低于阈值的那一块这一版仍是实心的：它得够满。
+MIN_BLOCK_PIXELS = 200
 #: 四个象限的光照项是同一个数：它们允许分开多少。
 SHARE_TOLERANCE = 0.05
 
@@ -92,8 +104,6 @@ BOTTOM_HALF = (80, 120, 250)
 #: 带 alpha 的那张图：左两格 alpha=0（该被丢），右两格 alpha=255（该留下），留下的是白。
 ALPHA_CLEAR = (255, 255, 255, 0)
 ALPHA_SET = (255, 255, 255, 255)
-#: 1×1 品红：产品给"挂了解不开"的那一格。
-MAGENTA = (1.0, 0.0, 1.0)
 
 #: 一行日志里那几格（与 render_frame 的答案行同形）。
 QUOTED_FIELD = re.compile(r'([a-z_]+)="([^"]*)"')
@@ -124,6 +134,18 @@ def copy_the_model(case):
     with open(path, "wb") as handle:
         handle.write(data)
     return path
+
+
+def copy_the_model_with_alpha(case, diffuse_offset, alpha):
+    """拷一份 PMX，只把某一块材质的漫反射 alpha 写成一个数（这一份样机字节是判据自己造的）。"""
+    with open(fixture(FIXTURE), "rb") as handle:
+        data = bytearray(handle.read())
+    at = diffuse_offset + 12
+    data[at:at + 4] = struct.pack("<f", alpha)
+    path = os.path.join(case_dir(case), FIXTURE + ".pmx")
+    with open(path, "wb") as handle:
+        handle.write(data)
+    return path, struct.unpack_from("<f", data, at)[0]
 
 
 def write_the_texture(case, data):
@@ -285,6 +307,7 @@ def read_pmx_geometry(path):
     for _ in range(material_count):
         name, off = read_text(data, off, encoding)
         _name_en, off = read_text(data, off, encoding)
+        diffuse_offset = off
         off += 16 + 12 + 4 + 12 + 1 + 16 + 4
         _diffuse_texture, off = read_nullable_index(data, off, data[12])
         _sphere_texture, off = read_nullable_index(data, off, data[12])
@@ -299,7 +322,8 @@ def read_pmx_geometry(path):
         at += count
         blocks.append({"name": name,
                        "vertices": [vertices[slot] for slot in slots],
-                       "index_count": count})
+                       "index_count": count,
+                       "diffuse_offset": diffuse_offset})
     return {"textures": textures, "materials": blocks}
 
 
@@ -418,9 +442,74 @@ def best_texel(label, pixel, diffuse, texels):
                                                              [slot for slot, _scale in fits])]
 
 
-def magenta_problems(label, pixel, diffuse):
-    """pixel 是不是 标量 × 材质色 × (255,0,255)（那一格贴图的绿是 0）-> [问题]。"""
-    return material_times(label, pixel, diffuse, MAGENTA)[0]
+def drawn_pixels(picture, rect, inset=0.1):
+    """矩形里画了东西的像素数（背景色不算）：这一块的"够满"就是它。"""
+    width, height, channels, data = picture
+    left = max(0, int(rect[0] + (rect[2] - rect[0]) * inset))
+    right = min(width - 1, int(rect[2] - (rect[2] - rect[0]) * inset))
+    top = max(0, int(rect[1] + (rect[3] - rect[1]) * inset))
+    bottom = min(height - 1, int(rect[3] - (rect[3] - rect[1]) * inset))
+    drawn = 0
+    for y in range(top, bottom + 1):
+        for x in range(left, right + 1):
+            at = (y * width + x) * channels
+            if (data[at], data[at + 1], data[at + 2]) != BACKGROUND:
+                drawn += 1
+    return drawn
+
+
+def marker_problems(label, picture, rect, minimum=MIN_MARKER_PIXELS):
+    """挂着但解不开的那一块：基色直接是那个标记色（绕开材质色），过同一份光照。
+
+    于是绿通道是 0，红与蓝相等，而且这一块够满：判的是这个形状，不是某个 RGB 三元组。
+    """
+    width, height, channels, data = picture
+    left = max(0, int(rect[0] + (rect[2] - rect[0]) * 0.1))
+    right = min(width - 1, int(rect[2] - (rect[2] - rect[0]) * 0.1))
+    top = max(0, int(rect[1] + (rect[3] - rect[1]) * 0.1))
+    bottom = min(height - 1, int(rect[3] - (rect[3] - rect[1]) * 0.1))
+    drawn = 0
+    problems = []
+    for y in range(top, bottom + 1):
+        for x in range(left, right + 1):
+            at = (y * width + x) * channels
+            pixel = (data[at], data[at + 1], data[at + 2])
+            if pixel == BACKGROUND:
+                continue
+            drawn += 1
+            if len(problems) >= 2:
+                continue
+            if pixel[1] > MARKER_GREEN:
+                problems.append("%s: the pixel %s at (%d, %d) has green %d and the marker's green is 0: this"
+                                " block is the material's own colour multiplied by something, not the marker"
+                                % (label, pixel, x, y, pixel[1]))
+            elif pixel[0] <= 20 or pixel[2] <= 20:
+                problems.append("%s: the pixel %s at (%d, %d) is too dark to be the marker: the marker must"
+                                " stand out on its own instead of being multiplied by a dark material colour"
+                                % (label, pixel, x, y))
+            elif abs(pixel[0] - pixel[2]) > MARKER_BALANCE * max(pixel[0], pixel[2]):
+                problems.append("%s: the pixel %s at (%d, %d) has red %d and blue %d, and the marker's red and"
+                                " blue are the same number multiplied by one scalar (allowed apart %.0f%%):"
+                                " the material's colour is multiplying the marker"
+                                % (label, pixel, x, y, pixel[0], pixel[2], 100.0 * MARKER_BALANCE))
+    if drawn < minimum:
+        problems.append("%s: only %d pixel(s) of that block are not the background (at least %d are expected):"
+                        " nothing of the marker reached the picture" % (label, drawn, minimum))
+    return problems
+
+
+def low_opacity_problems(label, picture, rect, diffuse, minimum=MIN_BLOCK_PIXELS):
+    """不透明度低于阈值的那一块这一版仍是实心的：alpha test 比的是贴图 alpha，混合还没来。"""
+    drawn = drawn_pixels(picture, rect)
+    problems = []
+    if drawn < minimum:
+        problems.append("%s: only %d pixel(s) of that block are not the background (at least %d are expected):"
+                        " the fragment was dropped even though the texture itself is opaque - the alpha test"
+                        " read the material's opacity instead of the texture's alpha"
+                        % (label, drawn, minimum))
+    problems += material_colour_problems("%s, the middle patch" % label,
+                                         patch_colour(picture, rect, 0.5, 0.5), diffuse)
+    return problems
 
 
 def material_colour_problems(label, pixel, diffuse):
@@ -716,12 +805,18 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
             ("bmp-32", bmp_bytes([[pixel + (255,) for pixel in row] for row in quadrants], bits=32)),
             ("origin-top", tga_bytes(halves, origin_top=True)),
             ("origin-bottom", tga_bytes(halves, origin_top=False)),
+            ("opacity", tga_bytes(rows_of(32, 32, lambda x, y: (255, 255, 255)))),
         )
 
     @classmethod
     def render_every_case(cls):
         for name, data in cls.the_sample():
-            model = copy_the_model(name)
+            #   那一份把漫反射 alpha 写成 0.4 的拷贝：同一个 PMX、只改一个浮点，方块在画里。
+            if name == "opacity":
+                model, written = copy_the_model_with_alpha(name, cls.blocks[MAPPED]["diffuse_offset"], 0.4)
+                cls.opacity_written = written
+            else:
+                model = copy_the_model(name)
             if data is not None:
                 write_the_texture(name, data)
             loaded = cls.script("mmdm.invoke_operator('open_model', path=%r)\n"
@@ -833,10 +928,11 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
         picture = self.picture("missing")
         text = str(self.cases["missing"]["answer"].get("text") or "")
         colour = patch_colour(picture, self.rect(), 0.5, 0.5)
-        print("[T166-missing] %s=%s (the 1x1 magenta times the material's %s)"
-              % (MAPPED, tuple(colour), tuple(round(value, 3) for value in self.diffuse[MAPPED][:3])))
-        problems = magenta_problems("the gpu arm on the material whose texture file is not there", colour,
-                                    self.diffuse[MAPPED])
+        print("[T166-missing] %s centre=%s, drawn pixels=%d (the material's own colour is %s)"
+              % (MAPPED, tuple(colour), drawn_pixels(picture, self.rect()),
+                 tuple(round(value, 3) for value in self.diffuse[MAPPED][:3])))
+        problems = marker_problems("the gpu arm on the material whose texture file is not there", picture,
+                                   self.rect())
         problems += decode_warning_problems("the frame whose texture file is not there", text, MAPPED, TEXTURE,
                                             MISSING_NEEDLES)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -848,9 +944,10 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
         for case, needles in (("refused-16bit", BITS_NEEDLES), ("refused-rle-bmp", RLE_NEEDLES)):
             picture = self.picture(case)
             text = str(self.cases[case]["answer"].get("text") or "")
-            colour = patch_colour(picture, self.rect(), 0.5, 0.5)
-            print("[T166-refused] %s: %s=%s" % (case, MAPPED, tuple(colour)))
-            problems += magenta_problems("the gpu arm on %r" % case, colour, self.diffuse[MAPPED])
+            print("[T166-refused] %s: %s centre=%s, drawn pixels=%d"
+                  % (case, MAPPED, tuple(patch_colour(picture, self.rect(), 0.5, 0.5)),
+                     drawn_pixels(picture, self.rect())))
+            problems += marker_problems("the gpu arm on %r" % case, picture, self.rect())
             problems += decode_warning_problems("the frame of %r" % case, text, MAPPED, TEXTURE, needles)
             for name in ("sphere-multiply", "sphere-add"):
                 other = patch_colour(picture, self.rect(name), 0.5, 0.5)
@@ -888,6 +985,18 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
         print("[T166-origin-side] uv.v=0 lands at rows %s of the picture" % (rows,))
         problems += orientation_problems("the gpu arm on the texture with two halves", top, self.rect(),
                                          self.diffuse[MAPPED], side, TOP_HALF, BOTTOM_HALF)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    # ------------------------------------------------------------ 七、alpha test 比的是贴图 alpha
+
+    def test_09_a_material_below_the_threshold_keeps_its_pixels(self):
+        picture = self.picture("opacity")
+        rect = self.rect()
+        print("[T166-opacity] the copy's %s material carries opacity %.3f and an opaque texture; drawn pixels=%d,"
+              " centre=%s" % (MAPPED, self.opacity_written, drawn_pixels(picture, rect),
+                              tuple(patch_colour(picture, rect, 0.5, 0.5))))
+        problems = low_opacity_problems("the gpu arm on the material whose opacity is 0.4", picture, rect,
+                                        self.diffuse[MAPPED])
         self.assertEqual(problems, [], "\n".join(problems))
 
     # ------------------------------------------------------------ 六、门（真窗口这一侧）
@@ -1067,16 +1176,29 @@ class TheGateSaysNoWhenThePipelineCannotBeBuiltTest(unittest.TestCase):
         self.assertIn("background", "\n".join(problems))
         print("[T166-reverse-alpha] %s" % problems[0].replace("\n", " "))
 
-    def test_a_material_that_should_be_magenta_turns_the_marker_criterion_red(self):
-        marked = [int(round(255.0 * self.LIGHT * self.DIFFUSE[0])), 0,
-                  int(round(255.0 * self.LIGHT * self.DIFFUSE[2]))]
-        self.assertEqual(magenta_problems("the control arm, the marker", marked, self.DIFFUSE), [],
+    def test_a_marker_that_the_material_colour_multiplies_turns_the_criterion_red(self):
+        self.assertEqual(marker_problems("the control arm", self.block(self.marked()), self.RECT), [],
                          "the control arm is red to begin with")
-        own = [int(round(255.0 * self.LIGHT * value)) for value in self.DIFFUSE[:3]]
-        problems = magenta_problems("a frame whose marked material was drawn in its own colour", own, self.DIFFUSE)
-        self.assertTrue(problems, "a material that should be magenta but carries its own colour went green")
-        self.assertIn(str(tuple(own)), "\n".join(problems))
-        print("[T166-reverse-magenta] %s" % problems[0].replace("\n", " "))
+        problems = marker_problems("a frame whose marker went through the material's colour",
+                                   self.block(self.multiplied()), self.RECT)
+        self.assertTrue(problems, "a marker that was multiplied by the material's colour (green 0 but red and"
+                                  " blue no longer equal) went green")
+        self.assertIn("multipl", "\n".join(problems))
+        print("[T166-reverse-marker] %s" % problems[0].replace("\n", " "))
+        own = self.block([int(round(255.0 * self.LIGHT * value)) for value in self.DIFFUSE[:3]])
+        problems = marker_problems("a frame whose marker carries the material's own colour", own, self.RECT)
+        self.assertTrue(problems, "a block in the material's own colour went green as a marker")
+        print("[T166-reverse-marker-own] %s" % problems[0].replace("\n", " "))
+
+    def test_a_block_that_the_alpha_test_dropped_turns_the_low_opacity_criterion_red(self):
+        kept = self.block([int(round(255.0 * self.LIGHT * value)) for value in self.DIFFUSE[:3]])
+        self.assertEqual(low_opacity_problems("the control arm", kept, self.RECT, self.DIFFUSE), [],
+                         "the control arm is red to begin with")
+        problems = low_opacity_problems("a frame whose low-opacity block was dropped",
+                                        self.block(BACKGROUND, fill=BACKGROUND), self.RECT, self.DIFFUSE)
+        self.assertTrue(problems, "a block that the alpha test dropped went green")
+        self.assertIn("0 pixel(s)", "\n".join(problems))
+        print("[T166-reverse-opacity] %s" % problems[0].replace("\n", " "))
 
     def test_two_origin_values_that_disagree_turn_the_orientation_criterion_red(self):
         one = self.halves("top")
@@ -1096,6 +1218,24 @@ class TheGateSaysNoWhenThePipelineCannotBeBuiltTest(unittest.TestCase):
         self.assertTrue(problems, "a frame whose first row landed on the wrong side went green")
         self.assertIn("uv.v=0", "\n".join(problems))
         print("[T166-reverse-orientation] %s" % problems[0].replace("\n", " "))
+
+    def block(self, colour, fill=None, size=64):
+        """画面那一格整块涂成一种颜色（fill=None = 只有中间那一条，四周是背景）。"""
+        data = bytearray()
+        for y in range(size):
+            for _x in range(size):
+                inside = fill is None or (size // 4 <= y < 3 * size // 4)
+                data += bytes(colour if inside else fill)
+        return (size, size, 3, bytes(data))
+
+    def marked(self):
+        """标记色过同一份光照：绿 0、红蓝相等。"""
+        return [int(round(255.0 * self.LIGHT)), 0, int(round(255.0 * self.LIGHT))]
+
+    def multiplied(self):
+        """同一档标记，但被材质色乘过（今天这一版的画法）。"""
+        return [int(round(255.0 * self.LIGHT * self.DIFFUSE[0])), 0,
+                int(round(255.0 * self.LIGHT * self.DIFFUSE[2]))]
 
     def lit(self, texel, diffuse=None):
         """材质色 × 贴图色 × 那个标量，落成 8 位。"""
