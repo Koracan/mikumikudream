@@ -97,7 +97,7 @@ float4 main(PSInput input) : SV_Target0
         discard;
     //   能解开的贴图：基色是材质色乘贴图色。解不开的那一格：基色直接是标记色，不乘材质色。
     float3 base = alpha_and_marker.y > 0.5 ? marker_rgb.rgb : diffuse.rgb * texel.rgb;
-    //   最终 alpha = 贴图 alpha × 材质不透明度：这一版只把它交给输出，混合还没来。
+    //   最终 alpha = 贴图 alpha × 材质不透明度：它就是这一格输出的 alpha，混合那一档拿它当权重。
     return float4(saturate(base * (0.28 + 0.85 * lambert)), texel.a * diffuse.a);
 }
 )Hlsl";
@@ -188,6 +188,10 @@ std::size_t segment_count_of(const RenderCoreInstance &instance) {
 
 } // namespace
 
+QRhiGraphicsPipeline *RenderCore::model_pipeline(bool culling_disabled, bool translucent) const {
+    return model_pipelines_.cells[culling_disabled ? 1 : 0][translucent ? 1 : 0];
+}
+
 RenderCore::~RenderCore() { release(); }
 
 void RenderCore::drop_geometry() {
@@ -218,10 +222,12 @@ void RenderCore::release() {
     placeholder_material_buffer_ = nullptr;
     delete placeholder_material_resources_;
     placeholder_material_resources_ = nullptr;
-    delete pipeline_;
-    pipeline_ = nullptr;
-    delete pipeline_cull_none_;
-    pipeline_cull_none_ = nullptr;
+    for (auto &row : model_pipelines_.cells) {
+        for (QRhiGraphicsPipeline *&pipeline : row)
+            delete pipeline;
+        for (QRhiGraphicsPipeline *&pipeline : row)
+            pipeline = nullptr;
+    }
     delete pixel_uniform_buffer_;
     pixel_uniform_buffer_ = nullptr;
     delete pixel_shader_resources_;
@@ -258,10 +264,12 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     placeholder_material_buffer_ = nullptr;
     delete placeholder_material_resources_;
     placeholder_material_resources_ = nullptr;
-    delete pipeline_;
-    pipeline_ = nullptr;
-    delete pipeline_cull_none_;
-    pipeline_cull_none_ = nullptr;
+    for (auto &row : model_pipelines_.cells) {
+        for (QRhiGraphicsPipeline *&pipeline : row)
+            delete pipeline;
+        for (QRhiGraphicsPipeline *&pipeline : row)
+            pipeline = nullptr;
+    }
     delete pixel_uniform_buffer_;
     pixel_uniform_buffer_ = nullptr;
     delete pixel_shader_resources_;
@@ -322,8 +330,10 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         QRhiVertexInputAttribute(0, 2, QRhiVertexInputAttribute::Float2, kUvOffset),
     });
 
-    //   两条管线只差剔除这一格：同一条 srb 布局、同一份着色器，逐段按材质的声明挑一条。
-    const auto make_model_pipeline = [&](QRhiGraphicsPipeline::CullMode cull, const char *what) {
+    //   四格：(剔除 / 不剔除) × (不透明 / 半透明)。四格共用同一份 srb 布局与同一份着色器，只差剔除与
+    //   "深度写开不开、混合开不开"。半透明那一格深度测试仍是 Less，但深度写关、混合开——混合式是标准的
+    //   src-alpha / one-minus-src-alpha，于是着色器输出的 alpha（贴图 alpha × 材质不透明度）就是它的权重。
+    const auto make_model_pipeline = [&](QRhiGraphicsPipeline::CullMode cull, bool translucent) {
         QRhiGraphicsPipeline *pipeline = graphics->newGraphicsPipeline();
         pipeline->setTopology(QRhiGraphicsPipeline::Triangles);
         pipeline->setShaderStages(
@@ -334,8 +344,17 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         pipeline->setShaderResourceBindings(placeholder_material_resources_);
         pipeline->setRenderPassDescriptor(target_->renderPassDescriptor());
         pipeline->setDepthTest(true);
-        pipeline->setDepthWrite(true);
+        pipeline->setDepthWrite(!translucent);
         pipeline->setDepthOp(QRhiGraphicsPipeline::Less);
+        if (translucent) {
+            QRhiGraphicsPipeline::TargetBlend blend;
+            blend.enable = true;
+            blend.srcColor = QRhiGraphicsPipeline::SrcAlpha;
+            blend.dstColor = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+            blend.srcAlpha = QRhiGraphicsPipeline::SrcAlpha;
+            blend.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+            pipeline->setTargetBlends({blend});
+        }
         pipeline->setCullMode(cull);
         pipeline->setFrontFace(kFrontFace);
         pipeline->setSampleCount(target_->sampleCount());
@@ -345,9 +364,15 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         }
         return pipeline;
     };
-    pipeline_ = make_model_pipeline(QRhiGraphicsPipeline::Back, "back-face culling");
-    pipeline_cull_none_ = make_model_pipeline(QRhiGraphicsPipeline::None, "two-sided");
-    if (pipeline_ == nullptr || pipeline_cull_none_ == nullptr) {
+    for (auto &row : model_pipelines_.cells)
+        for (QRhiGraphicsPipeline *&pipeline : row)
+            pipeline = nullptr;
+    model_pipelines_.cells[0][0] = make_model_pipeline(QRhiGraphicsPipeline::Back, false);
+    model_pipelines_.cells[0][1] = make_model_pipeline(QRhiGraphicsPipeline::Back, true);
+    model_pipelines_.cells[1][0] = make_model_pipeline(QRhiGraphicsPipeline::None, false);
+    model_pipelines_.cells[1][1] = make_model_pipeline(QRhiGraphicsPipeline::None, true);
+    if (model_pipelines_.cells[0][0] == nullptr || model_pipelines_.cells[0][1] == nullptr ||
+        model_pipelines_.cells[1][0] == nullptr || model_pipelines_.cells[1][1] == nullptr) {
         *failure = "[FAIL] viewport: cannot create the graphics pipeline (D3DCompile rejected the vertex/fragment HLSL "
                    "or the input layout)";
         return false;
@@ -564,7 +589,9 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
 }
 
 void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
-    if (!ready_ || cb == nullptr || pipeline_ == nullptr || pipeline_cull_none_ == nullptr)
+    if (!ready_ || cb == nullptr || model_pipelines_.cells[0][0] == nullptr ||
+        model_pipelines_.cells[0][1] == nullptr || model_pipelines_.cells[1][0] == nullptr ||
+        model_pipelines_.cells[1][1] == nullptr)
         return;
 
     float uniform[16];
@@ -597,7 +624,8 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
     cb->beginPass(target_, display_.clear_colour, {1.0f, 0});
     cb->setViewport(
         QRhiViewport(0.0f, 0.0f, static_cast<float>(frame.pixels.width()), static_cast<float>(frame.pixels.height())));
-    //   逐段挑管线：声明了禁用剔除的那一段两面都画，其余段剔除背面。选中的那一条只在换段时才重新绑定。
+    //   逐段挑管线：剔除看这一段自己的禁用剔除开关，混合看它的不透明度（小于 1 才走混合且不写深度）。
+    //   选中的那一条只在换段时才重新绑定；段与段之间不排序，画的顺序就是资产里材质的顺序。
     QRhiGraphicsPipeline *bound = nullptr;
     std::size_t segment = 0;
     for (std::size_t i = 0; i < vertex_buffers_.size() && i < frame.instances.size(); i++) {
@@ -612,7 +640,8 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
             const cpu_render::MaterialSegment &material = instance.materials[slot];
             if (material.index_count == 0)
                 continue;
-            QRhiGraphicsPipeline *wanted = material.culling_disabled ? pipeline_cull_none_ : pipeline_;
+            const bool translucent = material.diffuse[3] < 1.0f;
+            QRhiGraphicsPipeline *wanted = model_pipeline(material.culling_disabled, translucent);
             if (wanted != bound) {
                 cb->setGraphicsPipeline(wanted);
                 bound = wanted;

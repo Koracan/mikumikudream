@@ -18,8 +18,8 @@ namespace mmdm {
 namespace gui {
 
 //   比的是**贴图自己的 alpha**：低于这个数的片元丢弃（硬边是贴图的硬边）。材质不透明度不参与这一比：
-//   它只进最终 alpha = 贴图 alpha × 材质不透明度，那一格是混合的事，混合还没来。0.5 是本仓的选择，不是
-//   MMD 的数：MMD 没有这个阈值，硬边与半透明的分界由资产作者写在贴图的 alpha 里。
+//   它只进最终 alpha = 贴图 alpha × 材质不透明度，那一格是混合的权重。0.5 是本仓的选择，不是 MMD 的数：
+//   MMD 没有这个阈值，硬边与半透明的分界由资产作者写在贴图的 alpha 里。
 constexpr float kAlphaTestThreshold = 0.5f;
 
 // 渲染到纹理核心：设备、渲染目标、一对像素、一批帧视图、一份显示选项进来，这一帧就画出去。
@@ -91,7 +91,7 @@ class RenderCore {
     void release();
 
     bool ready() const { return ready_; }
-    QRhiGraphicsPipeline *pipeline() const { return pipeline_; }
+    QRhiGraphicsPipeline *pipeline() const { return model_pipelines_.cells[0][0]; }
     const RenderCoreDisplay &display() const { return display_; }
 
   private:
@@ -110,9 +110,13 @@ class RenderCore {
     // 一帧的每段材质 uniform 与逐段的着色资源（绘制时只切换这一族）。
     QRhiBuffer *material_buffer_ = nullptr;
     std::vector<QRhiShaderResourceBindings *> material_resources_;
-    //   两条模型管线只差剔除这一格；绘制时按段的声明挑一条。
-    QRhiGraphicsPipeline *pipeline_ = nullptr;
-    QRhiGraphicsPipeline *pipeline_cull_none_ = nullptr;
+    //   模型管线的四格：[剔除 / 不剔除][不透明 / 半透明]。同一份 srb 布局、同一份着色器，只差剔除与
+    //   "深度写开不开、混合开不开"；绘制时按段自己的字段挑一格。
+    struct ModelPipelines {
+        QRhiGraphicsPipeline *cells[2][2] = {{nullptr, nullptr}, {nullptr, nullptr}};
+    };
+    ModelPipelines model_pipelines_;
+    QRhiGraphicsPipeline *model_pipeline(bool culling_disabled, bool translucent) const;
     // 世界的那些线（网格与坐标轴）读上面那一份相机；手柄那一份读像素矩阵，于是两处各有一份 uniform。
     QRhiBuffer *pixel_uniform_buffer_ = nullptr;
     QRhiShaderResourceBindings *pixel_shader_resources_ = nullptr;
