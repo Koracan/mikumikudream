@@ -680,6 +680,26 @@
       "measures": "none",
       "pollution": "",
       "sha256": "146d6ca4fcc9051f4b6cc098e833a82ac2f2cbf985a637f0d71142c8a636acc9"
+    },
+    {
+      "path": "assets/fixtures/toon-ramps.pmx",
+      "kind": "pmx",
+      "serves": "168",
+      "counts": {"vertices": 28, "indices": 42, "materials": 5, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "3b9c265f02fc08584d7f4cd89c052001e44290f58d8d75ea707730409ff80712"
+    },
+    {
+      "path": "assets/fixtures/toon-ramps.vmd",
+      "kind": "vmd",
+      "serves": "168",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "sha256": "2d83cf891a7d182887d9d0b466d83fc3a3030cc6bfc3570ff9e50283c655ce1f"
     }
   ],
   "malformed": [

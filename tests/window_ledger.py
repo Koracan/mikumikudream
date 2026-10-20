@@ -406,6 +406,14 @@ WINDOW_COLD_START_BUDGETS = {
         " the camera the pictures are measured against is the command line program's viewport reading"
         " (mmdm.exe links no Qt, so it starts no window at all), and every counter-proof is arithmetic over"
         " readings the criterion builds itself"),
+    "test_168_the_toon_ramp_and_the_specular": (1, "ONE real-display window with its control port carries the"
+        " whole module: two copies of the sample are opened one after the other on that one session, and the two"
+        " pictures (the sample as authored / the same sample with one more built-in toon slot) are two"
+        " render_frame requests on it - the second copy's log count has to be read against the first one's on"
+        " the SAME session, so a second launch would only buy another camera. 1 is what the worker's own counter"
+        " reads. The camera the pictures are measured against is the command line program's viewport reading"
+        " (mmdm.exe links no Qt, so it starts no window at all), and every counter-proof is arithmetic over"
+        " readings the criterion builds itself"),
     "test_155_the_window_run_draws_with_the_gpu": (2, "two window launches, and neither can share the"
         " other's window: ONE real-display window with its control port carries the whole first half (the"
         " host's own default cell, the frame the gpu draws and the four corners of it, and the cpu arm of"
@@ -599,6 +607,16 @@ WINDOW_HOST_REASONS = {
         " window, whose startup line and session cell are the reading of 'this host cannot honour it and says"
         " so'. 2 is what the worker's own counter reads: the camera the nine pictures are measured against is"
         " the command line program's viewport reading, and every counter-proof is arithmetic over readings the"
+        " criterion builds",
+    "test_168_the_toon_ramp_and_the_specular": "[window-run] what it judges is the pixels the gpu renderer"
+        " writes when a material carries a toon ramp and a highlight: the ramp is sampled at the clamped N.L, a"
+        " built-in toon slot (a number, not a file) falls back to a generated ramp, and the highlight is the"
+        " Blinn-Phong term of the one world-space light - gpu only exists in the program that links the"
+        " interface layer (mmdm.exe has none of it, which is a link-time fact), and only a real-display window"
+        " can build a graphics backend to draw with (an offscreen window refuses gpu by name and leaves no"
+        " picture). ONE launch runs the whole module: one session, two copies, two render_frame requests."
+        " 1 is what the worker's own counter reads: the camera the pictures are measured against is the"
+        " command line program's viewport reading, and every counter-proof is arithmetic over readings the"
         " criterion builds",
     "test_155_the_window_run_draws_with_the_gpu": "[window-run] the object under test is which renderer this"
         " program draws a frame with, and that cell belongs to the host: a **real-display** window reports gpu"

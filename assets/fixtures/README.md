@@ -76,6 +76,8 @@
 | assets/fixtures/blend-back-to-front.vmd | vmd(model_motion) | 167 | {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0} | {"bone": [0], "morph": [], "camera": [], "ik": []} |
 | assets/fixtures/blend-front-to-back.pmx | pmx | 167 | {"vertices": 8, "indices": 12, "materials": 2, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0} | {} |
 | assets/fixtures/blend-front-to-back.vmd | vmd(model_motion) | 167 | {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0} | {"bone": [0], "morph": [], "camera": [], "ik": []} |
+| assets/fixtures/toon-ramps.pmx | pmx | 168 | {"vertices": 28, "indices": 42, "materials": 5, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0} | {} |
+| assets/fixtures/toon-ramps.vmd | vmd(model_motion) | 168 | {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0} | {"bone": [0], "morph": [], "camera": [], "ik": []} |
 
 ## 畸变样本（触发解析失败与警告路径）
 

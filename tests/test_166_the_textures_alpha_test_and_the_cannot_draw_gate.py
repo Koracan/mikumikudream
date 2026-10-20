@@ -59,6 +59,7 @@ from test_162_the_material_segments_of_an_instance import (  # noqa: E402
     read_text,
 )
 
+import toon_lighting_support as lighting  # noqa: E402
 import tmp_root  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -119,6 +120,14 @@ RLE_NEEDLES = ("rle", "run-length", "compressed")
 
 def fixture(name, suffix=".pmx"):
     return os.path.join(FIXTURES, name + suffix)
+
+
+def material_named(asset, name):
+    for material in asset["materials"]:
+        if material["name"] == name:
+            return material
+    raise AssertionError("the sample has no material named %r (it carries %s)"
+                         % (name, [material["name"] for material in asset["materials"]]))
 
 
 def case_dir(name):
@@ -245,7 +254,7 @@ def bmp_rle8_bytes(width=8, height=8):
 # ---------------------------------------------------------------- 资产的字节
 
 def read_pmx_geometry(path):
-    """每一块材质那一圈顶点的位置与 uv：全从资产字节读，不抄产品的中间量。"""
+    """每一块材质那一圈顶点的位置、法线与 uv：全从资产字节读，不抄产品的中间量。"""
     with open(path, "rb") as handle:
         data = handle.read()
     if data[:4] != b"PMX ":
@@ -264,6 +273,7 @@ def read_pmx_geometry(path):
     for _ in range(vertex_count):
         position = struct.unpack_from("<3f", data, off)
         off += 12
+        normal = struct.unpack_from("<3f", data, off)
         off += 12
         uv = struct.unpack_from("<2f", data, off)
         off += 8
@@ -283,7 +293,7 @@ def read_pmx_geometry(path):
         else:
             raise AssertionError("unknown skinning type %d in %s" % (skin_type, path))
         off += 4
-        vertices.append({"position": position, "uv": uv})
+        vertices.append({"position": position, "uv": uv, "normal": normal})
     index_count = int.from_bytes(data[off:off + 4], "little")
     off += 4
     indices = []
@@ -376,6 +386,31 @@ def background_problems(label, colour):
             " sample says nothing may be" % (label, tuple(colour), BACKGROUND)]
 
 
+# ---------------------------------------------------------------- 光照的那两项
+
+def block_normal(block):
+    """这一块声明的法线（四个角必须一致，否则插值出来的法线就不是一个方向）。"""
+    normals = {tuple(round(value, 6) for value in vertex["normal"]) for vertex in block["vertices"]}
+    if len(normals) != 1:
+        raise AssertionError("the corners of %r do not agree on one normal (%s)"
+                             % (block.get("name"), sorted(normals)))
+    return lighting.normalized(normals.pop())
+
+
+def block_reading(picture, rect, material, block, eye, fx, fy, half=4):
+    """一块上那一格的读数：量到的颜色，以及扣掉"不乘材质色的那两项"之后的残差。
+
+    出射 = 环境色 + 基色 × toon 采样 + 高光色 × pow(N·H, 幂)。后两项之间只有高光那一项与材质色无关，
+    所以先把它减掉，剩下的就是"某个标量 × 基色"，下面几条判据判的都是这个残差。
+    """
+    seen = patch_colour(picture, rect, fx, fy, half=half)
+    additive = lighting.additive_term(material, block_normal(block), lighting.world_point(block, fx, fy), eye)
+    offset = [255.0 * value for value in additive]
+    return {"seen": tuple(seen),
+            "offset": offset,
+            "residual": tuple(seen[channel] - offset[channel] for channel in range(3))}
+
+
 # ---------------------------------------------------------------- 判定函数
 
 def scaled_fit(pixel, wanted):
@@ -403,43 +438,48 @@ def zero_channel_problems(label, pixel, wanted, level=ZERO_LEVEL):
     return problems
 
 
-def material_times(label, pixel, diffuse, texel):
-    """pixel 是不是 标量 × 材质色 × 贴图色 -> [问题]（红里点名每一格）。"""
+def material_times(label, reading, diffuse, texel):
+    """残差是不是 标量 × 材质色 × 贴图色 -> [问题]（红里点名每一格）。"""
+    pixel = reading["residual"]
     wanted = [diffuse[channel] * texel[channel] for channel in range(3)]
     problems = zero_channel_problems(label, pixel, wanted)
     fit = scaled_fit(pixel, wanted)
     if fit is None:
-        problems.append("%s: the pixel %s carries too few channels to compare with 材质色 %s × 贴图色 %s"
-                        % (label, tuple(pixel), tuple(diffuse[:3]), tuple(texel)))
+        problems.append("%s: the pixel %s minus the ambient and the highlight is %s, which carries too few"
+                        " channels to compare with 材质色 %s × 贴图色 %s"
+                        % (label, tuple(reading["seen"]), tuple(round(value, 1) for value in pixel),
+                           tuple(diffuse[:3]), tuple(texel)))
         return problems, None
     scale, worst, used = fit
     if worst > TOLERANCE:
-        problems.append("%s: the pixel %s is not one scalar times 材质色 %s × 贴图色 %s (the per-channel"
-                        " scalars %s differ by %.0f%%, allowed %.0f%%): the texture's colour and the material's"
-                        " colour do not multiply the way the sample says"
-                        % (label, tuple(pixel), tuple(round(value, 4) for value in diffuse[:3]),
+        problems.append("%s: the pixel %s minus the ambient and the highlight is %s, which is not one scalar"
+                        " times 材质色 %s × 贴图色 %s (the per-channel scalars %s differ by %.0f%%, allowed"
+                        " %.0f%%): the texture's colour and the material's colour do not multiply the way the"
+                        " sample says"
+                        % (label, tuple(reading["seen"]), tuple(round(value, 1) for value in pixel),
+                           tuple(round(value, 4) for value in diffuse[:3]),
                            tuple(round(value, 4) for value in texel),
                            [round(pixel[channel] / wanted[channel], 3) if wanted[channel] > 0 else None
                             for channel in range(3)], 100.0 * worst, 100.0 * TOLERANCE))
     return problems, scale
 
 
-def best_texel(label, pixel, diffuse, texels):
+def best_texel(label, reading, diffuse, texels):
     """这一格最像哪一张贴图色（唯一）-> (序号, 标量, [问题])。"""
     fits = []
     for slot, texel in enumerate(texels):
-        _problems, scale = material_times(label, pixel, diffuse, texel)
+        _problems, scale = material_times(label, reading, diffuse, texel)
         wanted = [diffuse[channel] * texel[channel] for channel in range(3)]
-        fit = scaled_fit(pixel, wanted)
+        fit = scaled_fit(reading["residual"], wanted)
         if fit is not None and fit[1] <= TOLERANCE:
             fits.append((slot, scale))
     if len(fits) == 1:
         return fits[0][0], fits[0][1], []
     if not fits:
-        problems, _scale = material_times(label, pixel, diffuse, texels[0])
+        problems, _scale = material_times(label, reading, diffuse, texels[0])
         return None, None, problems
     return None, None, ["%s: the pixel %s fits %d of the sample's texture colours at once (%s): the sample's"
-                        " colours do not tell them apart" % (label, tuple(pixel), len(fits),
+                        " colours do not tell them apart" % (label, tuple(reading["seen"]), len(fits),
                                                              [slot for slot, _scale in fits])]
 
 
@@ -459,50 +499,42 @@ def drawn_pixels(picture, rect, inset=0.1):
     return drawn
 
 
-def marker_problems(label, picture, rect, minimum=MIN_MARKER_PIXELS):
+def marker_problems(label, picture, rect, reading, minimum=MIN_MARKER_PIXELS):
     """挂着但解不开的那一块：基色直接是那个标记色（绕开材质色），过同一份光照。
 
-    于是绿通道是 0，红与蓝相等，而且这一块够满：判的是这个形状，不是某个 RGB 三元组。
+    扣掉环境色与高光之后，残差是"一个标量 × 标记色"：绿 0、红与蓝相等，而且这一块够满。判的是这个形状，
+    不是某个 RGB 三元组；材质色乘上去之后红与蓝就不再相等（那一格的材质色两支不同）。
     """
-    width, height, channels, data = picture
-    left = max(0, int(rect[0] + (rect[2] - rect[0]) * 0.1))
-    right = min(width - 1, int(rect[2] - (rect[2] - rect[0]) * 0.1))
-    top = max(0, int(rect[1] + (rect[3] - rect[1]) * 0.1))
-    bottom = min(height - 1, int(rect[3] - (rect[3] - rect[1]) * 0.1))
-    drawn = 0
+    drawn = drawn_pixels(picture, rect)
+    pixel = reading["residual"]
     problems = []
-    for y in range(top, bottom + 1):
-        for x in range(left, right + 1):
-            at = (y * width + x) * channels
-            pixel = (data[at], data[at + 1], data[at + 2])
-            if pixel == BACKGROUND:
-                continue
-            drawn += 1
-            if len(problems) >= 2:
-                continue
-            if pixel[1] > MARKER_GREEN:
-                problems.append("%s: the pixel %s at (%d, %d) has green %d and the marker's green is 0: this"
-                                " block is the material's own colour multiplied by something, not the marker"
-                                % (label, pixel, x, y, pixel[1]))
-            elif pixel[0] <= 20 or pixel[2] <= 20:
-                problems.append("%s: the pixel %s at (%d, %d) is too dark to be the marker: the marker must"
-                                " stand out on its own instead of being multiplied by a dark material colour"
-                                % (label, pixel, x, y))
-            elif abs(pixel[0] - pixel[2]) > MARKER_BALANCE * max(pixel[0], pixel[2]):
-                problems.append("%s: the pixel %s at (%d, %d) has red %d and blue %d, and the marker's red and"
-                                " blue are the same number multiplied by one scalar (allowed apart %.0f%%):"
-                                " the material's colour is multiplying the marker"
-                                % (label, pixel, x, y, pixel[0], pixel[2], 100.0 * MARKER_BALANCE))
+    if reading["seen"] == BACKGROUND:
+        problems.append("%s: the patch is the background %s: nothing of the marker reached the picture"
+                        % (label, BACKGROUND))
+    elif pixel[1] > MARKER_GREEN:
+        problems.append("%s: the pixel %s minus the ambient and the highlight is %s and its green is %.1f where"
+                        " the marker's green is 0: this block is the material's own colour multiplied by"
+                        " something, not the marker" % (label, tuple(reading["seen"]), tuple(pixel), pixel[1]))
+    elif pixel[0] <= 20 or pixel[2] <= 20:
+        problems.append("%s: the pixel %s minus the ambient and the highlight is %s and it is too dark to be the"
+                        " marker: the marker must stand out on its own instead of being multiplied by a dark"
+                        " material colour" % (label, tuple(reading["seen"]), tuple(pixel)))
+    elif abs(pixel[0] - pixel[2]) > MARKER_BALANCE * max(pixel[0], pixel[2]):
+        problems.append("%s: the pixel %s minus the ambient and the highlight is %s: its red %.1f and blue %.1f"
+                        " are apart by more than %.0f%%, and the marker's red and blue are the same number"
+                        " multiplied by one scalar - the material's colour is multiplying the marker"
+                        % (label, tuple(reading["seen"]), tuple(pixel), pixel[0], pixel[2],
+                           100.0 * MARKER_BALANCE))
     if drawn < minimum:
         problems.append("%s: only %d pixel(s) of that block are not the background (at least %d are expected):"
                         " nothing of the marker reached the picture" % (label, drawn, minimum))
     return problems
 
 
-def low_opacity_problems(label, picture, rect, diffuse, opacity, background=BACKGROUND,
+def low_opacity_problems(label, picture, rect, diffuse, opacity, reading, background=BACKGROUND,
                          minimum=MIN_BLOCK_PIXELS):
     """不透明度小于 1 的那一块没被 alpha test 丢掉，而且权重是那个不透明度：
-    像素 = opacity × 材质色 × 光照 + 其余是背景，反解回去就是一个标量乘材质色。"""
+    像素 = opacity × (环境色 + 基色 × ramp + 高光) + 其余是背景，反解回去就是一个标量乘材质色。"""
     drawn = drawn_pixels(picture, rect)
     problems = []
     if drawn < minimum:
@@ -510,34 +542,40 @@ def low_opacity_problems(label, picture, rect, diffuse, opacity, background=BACK
                         " the fragment was dropped even though the texture itself is opaque - the alpha test"
                         " read the material's opacity instead of the texture's alpha"
                         % (label, drawn, minimum))
-    observed = patch_colour(picture, rect, 0.5, 0.5)
-    own = [(observed[channel] - (1.0 - opacity) * background[channel]) / opacity for channel in range(3)]
+    seen = patch_colour(picture, rect, 0.5, 0.5)
+    own = [(seen[channel] - (1.0 - opacity) * background[channel]) / opacity for channel in range(3)]
+    scaled = {"seen": tuple(seen),
+              "offset": reading["offset"],
+              "residual": tuple(own[channel] - reading["offset"][channel] for channel in range(3))}
     problems += material_colour_problems("%s, the middle patch scaled back by the opacity %.2f" % (label, opacity),
-                                         own, diffuse)
+                                         scaled, diffuse)
     return problems
 
 
-def material_colour_problems(label, pixel, diffuse):
-    """pixel 是不是 标量 × 材质色（没挂贴图，或者贴图的 alpha 高过阈值、贴图是白的）-> [问题]。"""
+def material_colour_problems(label, reading, diffuse):
+    """残差是不是 标量 × 材质色（没挂贴图，或者贴图的 alpha 高过阈值、贴图是白的）-> [问题]。"""
     problems = []
-    if tuple(pixel) == BACKGROUND:
+    pixel = reading["residual"]
+    if tuple(reading["seen"]) == BACKGROUND:
         return ["%s: the patch is the background %s: the material's own colour never reached the picture"
                 % (label, BACKGROUND)]
     if pixel[1] <= ZERO_LEVEL and pixel[0] > MIN_LEVEL and pixel[2] > MIN_LEVEL:
-        problems.append("%s: the pixel %s has no green at all, which is the 1×1 品红 marker's signature -"
-                        " this material was drawn as a texture that cannot be decoded"
-                        % (label, tuple(pixel)))
+        problems.append("%s: the pixel %s minus the ambient and the highlight is %s, which has no green at all -"
+                        " that is the 1×1 品红 marker's signature, so this material was drawn as a texture that"
+                        " cannot be decoded" % (label, tuple(reading["seen"]), tuple(pixel)))
     fit = scaled_fit(pixel, [float(value) for value in diffuse[:3]])
     if fit is None:
-        problems.append("%s: the pixel %s carries too few channels to compare with the material's colour %s"
-                        % (label, tuple(pixel), tuple(diffuse[:3])))
+        problems.append("%s: the pixel %s minus the ambient and the highlight is %s, which carries too few"
+                        " channels to compare with the material's colour %s"
+                        % (label, tuple(reading["seen"]), tuple(pixel), tuple(diffuse[:3])))
         return problems
     scale, worst, used = fit
     if worst > TOLERANCE:
-        problems.append("%s: the pixel %s is not one scalar times the material's colour %s (the per-channel"
-                        " scalars differ by %.0f%%, allowed %.0f%%)"
-                        % (label, tuple(pixel), tuple(round(value, 4) for value in diffuse[:3]),
-                           100.0 * worst, 100.0 * TOLERANCE))
+        problems.append("%s: the pixel %s minus the ambient and the highlight is %s, which is not one scalar"
+                        " times the material's colour %s (the per-channel scalars differ by %.0f%%, allowed"
+                        " %.0f%%)" % (label, tuple(reading["seen"]), tuple(pixel),
+                                      tuple(round(value, 4) for value in diffuse[:3]),
+                                      100.0 * worst, 100.0 * TOLERANCE))
     return problems
 
 
@@ -555,7 +593,7 @@ def shared_scale_problems(label, scales):
             % (label, [round(value, 3) for value in values], 100.0 * SHARE_TOLERANCE)]
 
 
-def quadrant_problems(label, picture, rect, diffuse, texels=QUADRANTS):
+def quadrant_problems(label, picture, rect, diffuse, reading_at, texels=QUADRANTS):
     """四象限：每一格都是 标量 × 材质色 × 某一格贴图色，四种贴图色各用到一次，四格的标量相同 -> [问题]。"""
     fractions = (("top-left", 0.35, 0.3), ("top-right", 0.72, 0.3),
                  ("bottom-left", 0.35, 0.7), ("bottom-right", 0.72, 0.7))
@@ -565,12 +603,13 @@ def quadrant_problems(label, picture, rect, diffuse, texels=QUADRANTS):
     scales = []
     print_lines = []
     for name, fx, fy in fractions:
-        pixel = patch_colour(picture, rect, fx, fy)
+        reading = reading_at(fx, fy)
         where = "%s (%s)" % (label, name)
-        slot, scale, found = best_texel(where, pixel, diffuse, as_text)
+        slot, scale, found = best_texel(where, reading, diffuse, as_text)
         problems += found
-        print_lines.append("%s=%s -> texel %s, scalar %s"
-                           % (name, tuple(pixel), slot, None if scale is None else round(scale, 3)))
+        print_lines.append("%s=%s (minus the ambient %s and the highlight) -> texel %s, scalar %s"
+                           % (name, tuple(reading["seen"]), tuple(round(value, 1) for value in reading["offset"]),
+                              slot, None if scale is None else round(scale, 3)))
         if found:
             continue
         seen.append(slot)
@@ -585,7 +624,7 @@ def quadrant_problems(label, picture, rect, diffuse, texels=QUADRANTS):
     return problems
 
 
-def alpha_problems(label, picture, rect, diffuse):
+def alpha_problems(label, picture, rect, diffuse, reading_at):
     """左两格 alpha=0 该被丢（背景），右两格 alpha=255 该是材质色 -> [问题]。"""
     problems = []
     for name, fx, fy in (("left-top", 0.35, 0.25), ("left-middle", 0.42, 0.5), ("left-bottom", 0.35, 0.75)):
@@ -593,13 +632,14 @@ def alpha_problems(label, picture, rect, diffuse):
         problems += background_problems("%s, the %s patch" % (label, name), colour)
     scales = []
     for name, fx, fy in (("right-top", 0.62, 0.25), ("right-middle", 0.68, 0.5), ("right-bottom", 0.62, 0.75)):
-        colour = patch_colour(picture, rect, fx, fy)
-        found = material_colour_problems("%s, the %s patch" % (label, name), colour, diffuse)
+        reading = reading_at(fx, fy)
+        found = material_colour_problems("%s, the %s patch" % (label, name), reading, diffuse)
         problems += found
-        fit = scaled_fit(colour, [float(value) for value in diffuse[:3]])
+        fit = scaled_fit(reading["residual"], [float(value) for value in diffuse[:3]])
         if not found and fit is not None:
             scales.append(fit[0])
-        print("[T166-alpha] %s %s=%s" % (label, name, tuple(colour)))
+        print("[T166-alpha] %s %s=%s (minus the ambient %s)"
+              % (label, name, tuple(reading["seen"]), tuple(round(value, 1) for value in reading["offset"])))
     problems += shared_scale_problems(label, scales)
     return problems
 
@@ -621,17 +661,17 @@ def orientation_halves(camera, block, size):
     return ("top" if low_y < high_y else "bottom"), (low_y, high_y), []
 
 
-def orientation_problems(label, picture, rect, diffuse, first_side, top_half, bottom_half):
+def orientation_problems(label, picture, rect, diffuse, first_side, top_half, bottom_half, reading_at):
     """贴图第一行该落在 v=0 那一侧；上下两半的颜色各是 材质色 × 那一半 -> [问题]。"""
     if first_side is None:
         return ["%s: where the texture's first row belongs could not be read from the sample" % label]
-    upper = patch_colour(picture, rect, 0.5, 0.22)
-    lower = patch_colour(picture, rect, 0.5, 0.78)
+    upper = reading_at(0.5, 0.22)
+    lower = reading_at(0.5, 0.78)
     #   贴图第一行落在 uv.v=0 那一侧，最后一行落在 v=1 那一侧；v=0 在画面哪一边由上面算出来的 first_side 说。
     at_the_first_edge = upper if first_side == "top" else lower
     at_the_last_edge = lower if first_side == "top" else upper
     print("[T166-orientation] %s: uv.v=0 is on the picture's %s, patches upper=%s lower=%s"
-          % (label, first_side, tuple(upper), tuple(lower)))
+          % (label, first_side, tuple(upper["seen"]), tuple(lower["seen"])))
     problems = material_times("%s, the patch at the uv.v=0 side" % label, at_the_first_edge, diffuse,
                               [value / 255.0 for value in top_half])[0]
     problems += material_times("%s, the patch at the uv.v=1 side" % label, at_the_last_edge, diffuse,
@@ -750,7 +790,11 @@ def read_the_camera(size):
         raise AssertionError("the camera reading did not come out: rc=%r, %s" % (proc.returncode, fold(blob, 900)))
     with open(path, "r", encoding="utf-8") as handle:
         document = json.load(handle)
-    return {"view": document["view"], "projection": document["projection"],
+    camera = document.get("camera") or {}
+    if not camera.get("eye"):
+        raise AssertionError("the camera reading names no eye at all, so the highlight cannot be computed: %s"
+                             % fold(json.dumps(camera), 400))
+    return {"view": document["view"], "projection": document["projection"], "eye": camera["eye"],
             "sha": document.get("camera_matrix_sha256") or "", "blob": blob}
 
 
@@ -856,6 +900,14 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
     def rect(self, name=MAPPED):
         return block_rect(self.camera, self.blocks[name], self.size)
 
+    def reading_at(self, name, case="quadrants"):
+        """这一块上的一个读数函数：给画面里的两个分数，量那一格并扣掉环境色与高光。"""
+        material = material_named(self.asset, name)
+        picture = self.picture(case)
+        rect = self.rect(name)
+        return lambda fx, fy, half=4: block_reading(picture, rect, material, self.blocks[name],
+                                                    self.camera_reading["eye"], fx, fy, half=half)
+
     # ------------------------------------------------------------ 前提
 
     def test_00_the_camera_the_product_reports_is_the_one_that_drew_these_pictures(self):
@@ -894,7 +946,7 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
     def test_01_the_four_quadrants_are_the_texture_colour_times_the_material_colour(self):
         picture = self.picture("quadrants")
         problems = quadrant_problems("the gpu arm on the four-quadrant texture", picture, self.rect(),
-                                     self.diffuse[MAPPED])
+                                     self.diffuse[MAPPED], self.reading_at(MAPPED))
         self.assertEqual(problems, [], "\n".join(problems))
 
     # ------------------------------------------------------------ 二、alpha test
@@ -902,7 +954,7 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
     def test_02_the_half_below_the_threshold_is_dropped_and_the_other_half_is_the_material(self):
         picture = self.picture("alpha")
         problems = alpha_problems("the gpu arm on the texture with an alpha=0 half", picture, self.rect(),
-                                  self.diffuse[MAPPED])
+                                  self.diffuse[MAPPED], self.reading_at(MAPPED, "alpha"))
         self.assertEqual(problems, [], "\n".join(problems))
 
     # ------------------------------------------------------------ 三、没挂贴图 / 文件不在
@@ -915,18 +967,22 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
         for name in JUDGED:
             if name == MAPPED:
                 continue
-            colour = patch_colour(picture, self.rect(name), 0.5, 0.5)
-            found = material_colour_problems("the gpu arm, the material %r" % name, colour, self.diffuse[name])
+            reading = self.reading_at(name, "missing")(0.5, 0.5)
+            found = material_colour_problems("the gpu arm, the material %r" % name, reading, self.diffuse[name])
             problems += found
-            fit = scaled_fit(colour, [float(value) for value in self.diffuse[name][:3]])
+            fit = scaled_fit(reading["residual"], [float(value) for value in self.diffuse[name][:3]])
             if not found and fit is not None:
                 scales.append(fit[0])
-            print("[T166-no-texture] %r: %s" % (name, tuple(colour)))
+            print("[T166-no-texture] %r: %s (minus the ambient %s)"
+                  % (name, tuple(reading["seen"]), tuple(round(value, 1) for value in reading["offset"])))
         problems += shared_scale_problems("the materials without a texture", scales)
-        stray = [line for name in JUDGED if name != MAPPED for line in warnings_about(text, name)]
+        #   这一条判的是"没有贴图就没有贴图那一条日志"：toon 那一族的行不是它，别把别的行算进来。
+        stray = [line for name in JUDGED if name != MAPPED for line in warnings_about(text, name)
+                 if " texture '" in line]
         if stray:
-            problems.append("a material without a texture has to say nothing at all, and this answer carries %d"
-                            " [WARN] line(s) naming a material: %s" % (len(stray), fold(" / ".join(stray), 600)))
+            problems.append("a material without a texture has to say nothing about a texture, and this answer"
+                            " carries %d [WARN] line(s) naming a material: %s"
+                            % (len(stray), fold(" / ".join(stray), 600)))
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_04_the_material_whose_texture_is_not_there_is_drawn_magenta_and_names_it(self):
@@ -937,7 +993,7 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
               % (MAPPED, tuple(colour), drawn_pixels(picture, self.rect()),
                  tuple(round(value, 3) for value in self.diffuse[MAPPED][:3])))
         problems = marker_problems("the gpu arm on the material whose texture file is not there", picture,
-                                   self.rect())
+                                   self.rect(), self.reading_at(MAPPED, "missing")(0.5, 0.5))
         problems += decode_warning_problems("the frame whose texture file is not there", text, MAPPED, TEXTURE,
                                             MISSING_NEEDLES)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -952,10 +1008,11 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
             print("[T166-refused] %s: %s centre=%s, drawn pixels=%d"
                   % (case, MAPPED, tuple(patch_colour(picture, self.rect(), 0.5, 0.5)),
                      drawn_pixels(picture, self.rect())))
-            problems += marker_problems("the gpu arm on %r" % case, picture, self.rect())
+            problems += marker_problems("the gpu arm on %r" % case, picture, self.rect(),
+                                        self.reading_at(MAPPED, case)(0.5, 0.5))
             problems += decode_warning_problems("the frame of %r" % case, text, MAPPED, TEXTURE, needles)
             for name in ("sphere-multiply", "sphere-add"):
-                other = patch_colour(picture, self.rect(name), 0.5, 0.5)
+                other = self.reading_at(name, case)(0.5, 0.5)
                 problems += material_colour_problems("the gpu arm on %r, the material %r" % (case, name), other,
                                                      self.diffuse[name])
         self.assertEqual(problems, [], "\n".join(problems))
@@ -989,7 +1046,8 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
         problems += found
         print("[T166-origin-side] uv.v=0 lands at rows %s of the picture" % (rows,))
         problems += orientation_problems("the gpu arm on the texture with two halves", top, self.rect(),
-                                         self.diffuse[MAPPED], side, TOP_HALF, BOTTOM_HALF)
+                                         self.diffuse[MAPPED], side, TOP_HALF, BOTTOM_HALF,
+                                         self.reading_at(MAPPED, "origin-top"))
         self.assertEqual(problems, [], "\n".join(problems))
 
     # ------------------------------------------------------------ 七、alpha test 比的是贴图 alpha
@@ -1001,7 +1059,8 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
               " centre=%s" % (MAPPED, self.opacity_written, drawn_pixels(picture, rect),
                               tuple(patch_colour(picture, rect, 0.5, 0.5))))
         problems = low_opacity_problems("the gpu arm on the material whose opacity is 0.4", picture, rect,
-                                        self.diffuse[MAPPED], self.opacity_written)
+                                        self.diffuse[MAPPED], self.opacity_written,
+                                        self.reading_at(MAPPED, "opacity")(0.5, 0.5))
         self.assertEqual(problems, [], "\n".join(problems))
 
     # ------------------------------------------------------------ 六、门（真窗口这一侧）
@@ -1108,8 +1167,10 @@ class TheGateSaysNoWhenThePipelineCannotBeBuiltTest(unittest.TestCase):
     """反证（不需要窗口）：把坏读数喂进上面那同一个判定函数，它们必须红并点名。"""
 
     DIFFUSE = [0.9, 0.4, 0.2, 1.0]
-    #: 这一块的光照项（判据自己搭图时用的那个标量；产品那一侧是它自己的事）。
-    LIGHT = 0.6694
+    #: 这一块公式里不乘材质色的那两项：环境色 + 高光色 × pow(N·H, 幂)（判据自己搭图时用的三个数）。
+    ADDITIVE = [12.8, 25.5, 38.3]
+    #: toon 采样给的那个标量（同一块上处处一样，因为这一块的四个角共用一个法线）。
+    RAMP = 0.5
     RECT = (0, 0, 64, 64)
 
     def test_a_warning_that_names_nothing_turns_the_gate_criterion_red(self):
@@ -1145,68 +1206,78 @@ class TheGateSaysNoWhenThePipelineCannotBeBuiltTest(unittest.TestCase):
         print("[T166-reverse-log] %s" % problems[0].replace("\n", " "))
 
     def test_a_quadrant_that_repeats_another_one_turns_the_multiply_criterion_red(self):
-        picture = self.four_quadrants(self.DIFFUSE)
-        self.assertEqual(quadrant_problems("the control arm", picture, self.RECT, self.DIFFUSE), [],
+        picture, colours = self.four_quadrants(self.DIFFUSE)
+        self.assertEqual(quadrant_problems("the control arm", picture, self.RECT, self.DIFFUSE,
+                                           self.quadrant_reading(colours)), [],
                          "the control arm is red to begin with, so the counter-proof below proves nothing")
-        repeated = self.four_quadrants(self.DIFFUSE, texel_of={0: 1})
-        problems = quadrant_problems("a doctored frame", repeated, self.RECT, self.DIFFUSE)
+        repeated, other = self.four_quadrants(self.DIFFUSE, texel_of={0: 1})
+        problems = quadrant_problems("a doctored frame", repeated, self.RECT, self.DIFFUSE,
+                                     self.quadrant_reading(other))
         self.assertTrue(problems, "a picture whose first quadrant repeats the second one's colour went green")
         print("[T166-reverse-quadrants] %s" % problems[0].replace("\n", " "))
 
     def test_a_colour_that_is_nothing_of_the_sample_turns_it_red(self):
-        scarred = self.four_quadrants(self.DIFFUSE, scar={2: (0, 255, 0)})
-        problems = quadrant_problems("a doctored frame", scarred, self.RECT, self.DIFFUSE)
+        scarred, colours = self.four_quadrants(self.DIFFUSE, scar={2: (0, 255, 0)})
+        problems = quadrant_problems("a doctored frame", scarred, self.RECT, self.DIFFUSE,
+                                     self.quadrant_reading(colours))
         self.assertTrue(problems, "a quadrant of a colour that fits nothing the sample wrote went green")
         self.assertIn("bottom-left", "\n".join(problems))
         print("[T166-reverse-scar] %s" % problems[0].replace("\n", " "))
 
     def test_a_texture_that_is_not_multiplied_by_the_material_turns_it_red(self):
-        picture = self.four_quadrants(self.DIFFUSE)
-        self.assertEqual(quadrant_problems("the control arm", picture, self.RECT, self.DIFFUSE), [],
+        picture, colours = self.four_quadrants(self.DIFFUSE)
+        self.assertEqual(quadrant_problems("the control arm", picture, self.RECT, self.DIFFUSE,
+                                           self.quadrant_reading(colours)), [],
                          "the control arm is red to begin with")
-        only_texture = self.four_quadrants([1.0, 1.0, 1.0, 1.0])
+        only_texture, plain = self.four_quadrants([1.0, 1.0, 1.0, 1.0])
         problems = quadrant_problems("a frame that carries the texture colour alone", only_texture, self.RECT,
-                                     self.DIFFUSE)
+                                     self.DIFFUSE, self.quadrant_reading(plain))
         self.assertTrue(problems, "a frame whose colours are the texture's colour without the material's went"
                                   " green: the criterion would then only judge 'a texture colour appeared'")
         print("[T166-reverse-multiply] %s" % problems[0].replace("\n", " "))
 
     def test_an_alpha_half_that_was_not_dropped_turns_the_alpha_criterion_red(self):
         cleared = self.alpha_frame(dropped="left")
-        self.assertEqual(alpha_problems("the control arm", cleared, self.RECT, self.DIFFUSE), [],
+        self.assertEqual(alpha_problems("the control arm", cleared, self.RECT, self.DIFFUSE,
+                                        self.one_colour_reading(self.lit((255, 255, 255)))), [],
                          "the control arm is red to begin with")
         both = self.alpha_frame(dropped=None)
-        problems = alpha_problems("a frame whose transparent half was drawn anyway", both, self.RECT, self.DIFFUSE)
+        problems = alpha_problems("a frame whose transparent half was drawn anyway", both, self.RECT, self.DIFFUSE,
+                                  self.one_colour_reading(self.lit((255, 255, 255))))
         self.assertTrue(problems, "a frame where the alpha=0 half is still drawn went green")
         self.assertIn("background", "\n".join(problems))
         print("[T166-reverse-alpha] %s" % problems[0].replace("\n", " "))
 
     def test_a_marker_that_the_material_colour_multiplies_turns_the_criterion_red(self):
-        self.assertEqual(marker_problems("the control arm", self.block(self.marked()), self.RECT), [],
+        self.assertEqual(marker_problems("the control arm", self.block(self.marked()), self.RECT,
+                                         self.reading(self.marked())), [],
                          "the control arm is red to begin with")
         problems = marker_problems("a frame whose marker went through the material's colour",
-                                   self.block(self.multiplied()), self.RECT)
+                                   self.block(self.multiplied()), self.RECT, self.reading(self.multiplied()))
         self.assertTrue(problems, "a marker that was multiplied by the material's colour (green 0 but red and"
                                   " blue no longer equal) went green")
         self.assertIn("multipl", "\n".join(problems))
         print("[T166-reverse-marker] %s" % problems[0].replace("\n", " "))
-        own = self.block([int(round(255.0 * self.LIGHT * value)) for value in self.DIFFUSE[:3]])
-        problems = marker_problems("a frame whose marker carries the material's own colour", own, self.RECT)
+        own = self.lit((255, 255, 255))
+        problems = marker_problems("a frame whose marker carries the material's own colour", self.block(own),
+                                   self.RECT, self.reading(own))
         self.assertTrue(problems, "a block in the material's own colour went green as a marker")
         print("[T166-reverse-marker-own] %s" % problems[0].replace("\n", " "))
 
     def test_a_block_that_the_alpha_test_dropped_turns_the_low_opacity_criterion_red(self):
         kept = self.block(self.blended())
-        self.assertEqual(low_opacity_problems("the control arm", kept, self.RECT, self.DIFFUSE, self.OPACITY), [],
+        self.assertEqual(low_opacity_problems("the control arm", kept, self.RECT, self.DIFFUSE, self.OPACITY,
+                                              self.reading(self.blended())), [],
                          "the control arm is red to begin with")
         problems = low_opacity_problems("a frame whose low-opacity block was dropped",
-                                        self.block(BACKGROUND, fill=BACKGROUND), self.RECT, self.DIFFUSE, self.OPACITY)
+                                        self.block(BACKGROUND, fill=BACKGROUND), self.RECT, self.DIFFUSE, self.OPACITY,
+                                        self.reading(self.blended()))
         self.assertTrue(problems, "a block that the alpha test dropped went green")
         self.assertIn("0 pixel(s)", "\n".join(problems))
         print("[T166-reverse-opacity] %s" % problems[0].replace("\n", " "))
-        solid = self.block([int(round(255.0 * self.LIGHT * value)) for value in self.DIFFUSE[:3]])
-        problems = low_opacity_problems("a frame whose low-opacity block is solid", solid, self.RECT, self.DIFFUSE,
-                                        self.OPACITY)
+        solid = self.lit((255, 255, 255))
+        problems = low_opacity_problems("a frame whose low-opacity block is solid", self.block(solid), self.RECT,
+                                        self.DIFFUSE, self.OPACITY, self.reading(solid))
         self.assertTrue(problems, "a block painted solid went green: the criterion would not see a material that"
                                   " ignored its own opacity")
         print("[T166-reverse-opacity-solid] %s" % problems[0].replace("\n", " "))
@@ -1222,10 +1293,11 @@ class TheGateSaysNoWhenThePipelineCannotBeBuiltTest(unittest.TestCase):
 
     def test_the_first_row_on_the_wrong_side_turns_the_orientation_criterion_red(self):
         self.assertEqual(orientation_problems("the control arm", self.halves("top"), self.RECT, self.DIFFUSE,
-                                              "top", TOP_HALF, BOTTOM_HALF), [],
+                                              "top", TOP_HALF, BOTTOM_HALF, self.halves_reading("top")), [],
                          "the control arm is red to begin with")
         problems = orientation_problems("a frame that is up and down of the sample", self.halves("bottom"),
-                                        self.RECT, self.DIFFUSE, "top", TOP_HALF, BOTTOM_HALF)
+                                        self.RECT, self.DIFFUSE, "top", TOP_HALF, BOTTOM_HALF,
+                                        self.halves_reading("bottom"))
         self.assertTrue(problems, "a frame whose first row landed on the wrong side went green")
         self.assertIn("uv.v=0", "\n".join(problems))
         print("[T166-reverse-orientation] %s" % problems[0].replace("\n", " "))
@@ -1239,32 +1311,54 @@ class TheGateSaysNoWhenThePipelineCannotBeBuiltTest(unittest.TestCase):
                 data += bytes(colour if inside else fill)
         return (size, size, 3, bytes(data))
 
+    def reading(self, pixel):
+        """自己搭的一格读数：量到的颜色，以及扣掉那两项之后的残差。"""
+        return {"seen": tuple(pixel), "offset": list(self.ADDITIVE),
+                "residual": tuple(pixel[channel] - self.ADDITIVE[channel] for channel in range(3))}
+
+    def lit(self, texel, diffuse=None):
+        """环境色与高光那一项，加上 材质色 × 贴图色 × ramp，落成 8 位。"""
+        material = self.DIFFUSE if diffuse is None else diffuse
+        return tuple(int(round(self.ADDITIVE[channel] + 255.0 * self.RAMP * material[channel] * texel[channel] / 255.0))
+                     for channel in range(3))
+
     def marked(self):
-        """标记色过同一份光照：绿 0、红蓝相等。"""
-        return [int(round(255.0 * self.LIGHT)), 0, int(round(255.0 * self.LIGHT))]
+        """标记色过同一份光照（基色直接是标记色、不乘材质色）：扣掉那两项之后绿 0、红蓝相等。"""
+        return self.lit((255, 0, 255), diffuse=[1.0, 1.0, 1.0, 1.0])
 
     def multiplied(self):
-        """同一档标记，但被材质色乘过（今天这一版的画法）。"""
-        return [int(round(255.0 * self.LIGHT * self.DIFFUSE[0])), 0,
-                int(round(255.0 * self.LIGHT * self.DIFFUSE[2]))]
+        """同一档标记，但被材质色乘过（那样红与蓝不再相等）。"""
+        return self.lit((255, 0, 255), diffuse=self.DIFFUSE)
 
     #: 那一份拷贝写进 PMX 的材质不透明度。
     OPACITY = 0.4
 
-    def blended(self, texel=(1.0, 1.0, 1.0)):
-        """材质色 × 贴图色 × 那个标量，按不透明度压到背景上。"""
-        lit = self.lit(tuple(255.0 * value for value in texel))
+    def blended(self, texel=(255, 255, 255)):
+        """那一格的颜色按不透明度压到背景上。"""
+        lit = self.lit(texel)
         return tuple(int(round(self.OPACITY * lit[channel] + (1.0 - self.OPACITY) * BACKGROUND[channel]))
                      for channel in range(3))
 
-    def lit(self, texel, diffuse=None):
-        """材质色 × 贴图色 × 那个标量，落成 8 位。"""
-        material = self.DIFFUSE if diffuse is None else diffuse
-        return tuple(int(round(255.0 * self.LIGHT * material[channel] * texel[channel] / 255.0))
-                     for channel in range(3))
+    def one_colour_reading(self, colour):
+        """整块都是同一种颜色的图上的读数。"""
+        return lambda fx, fy, half=4: self.reading(colour)
+
+    def quadrant_reading(self, colours, size=64):
+        """四象限图上的读数：给两个分数，落在哪一格就是哪一种颜色。"""
+        def at(fx, fy, half=4):
+            x = min(max(int(round(size * fx)), 0), size - 1)
+            y = min(max(int(round(size * fy)), 0), size - 1)
+            return self.reading(colours[(1 if x >= size // 2 else 0) + (2 if y >= size // 2 else 0)])
+        return at
+
+    def halves_reading(self, first_row_side="top"):
+        """上下两半那张图上的读数。"""
+        upper = self.lit(TOP_HALF if first_row_side == "top" else BOTTOM_HALF)
+        lower = self.lit(BOTTOM_HALF if first_row_side == "top" else TOP_HALF)
+        return lambda fx, fy, half=4: self.reading(upper if fy < 0.5 else lower)
 
     def four_quadrants(self, diffuse, texel_of=None, scar=None, size=64):
-        """自己搭的一张四象限图：每一格是 材质色 × 那一格的贴图色 × 同一个标量。"""
+        """自己搭的一张四象限图：每一格是 材质色 × 那一格的贴图色 × ramp 加那两项。"""
         texel_of = texel_of or {}
         scar = scar or {}
         colours = []
@@ -1273,9 +1367,10 @@ class TheGateSaysNoWhenThePipelineCannotBeBuiltTest(unittest.TestCase):
                 colours.append(tuple(scar[slot]))
             else:
                 colours.append(self.lit(QUADRANTS[texel_of.get(slot, slot)], diffuse))
-        return (size, size, 3, bytes(value for y in range(size) for x in range(size)
-                                     for value in colours[(1 if x >= size // 2 else 0) +
-                                                          (2 if y >= size // 2 else 0)]))
+        picture = (size, size, 3, bytes(value for y in range(size) for x in range(size)
+                                        for value in colours[(1 if x >= size // 2 else 0) +
+                                                             (2 if y >= size // 2 else 0)]))
+        return picture, colours
 
     def alpha_frame(self, dropped="left", size=64):
         """自己搭的一张"左半 alpha=0、右半 alpha=255"的图；dropped=None = 两半都画了。"""
