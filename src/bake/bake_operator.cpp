@@ -44,7 +44,7 @@
 namespace mmdm {
 namespace {
 
-OperatorResult fail(const std::string& message) {
+OperatorResult fail(const std::string &message) {
     OperatorResult result;
     result.ok = false;
     const std::string line = log_line(LogLevel::Fail, message);
@@ -53,7 +53,7 @@ OperatorResult fail(const std::string& message) {
     return result;
 }
 
-bool parse_gravity_text(const std::string& text, Vec3& out, std::string& error) {
+bool parse_gravity_text(const std::string &text, Vec3 &out, std::string &error) {
     const auto bad = [&]() {
         error = "--gravity expects x,y,z (MMD units), got '" + text + "'";
         return false;
@@ -69,19 +69,22 @@ bool parse_gravity_text(const std::string& text, Vec3& out, std::string& error) 
         }
     }
     parts.push_back(current);
-    if (parts.size() != 3) return bad();
+    if (parts.size() != 3)
+        return bad();
     float values[3] = {0.0f, 0.0f, 0.0f};
     for (int i = 0; i < 3; i++) {
         std::string part = parts[i];
         const std::size_t first = part.find_first_not_of(" \t");
         const std::size_t last = part.find_last_not_of(" \t");
-        if (first == std::string::npos) return bad();
+        if (first == std::string::npos)
+            return bad();
         part = part.substr(first, last - first + 1);
-        char* end = nullptr;
+        char *end = nullptr;
         const double value = std::strtod(part.c_str(), &end);
-        if (end == nullptr || *end != '\0') return bad();
+        if (end == nullptr || *end != '\0')
+            return bad();
         if (!std::isfinite(value)) {
-                        // JSON profile 写不出 nan/inf，命令行通道能：非有限的重力会一路变成 NaN 姿态。
+            // JSON profile 写不出 nan/inf，命令行通道能：非有限的重力会一路变成 NaN 姿态。
 
             error = "--gravity expects three **finite** numbers (MMD units), got '" + text + "'";
             return false;
@@ -92,11 +95,13 @@ bool parse_gravity_text(const std::string& text, Vec3& out, std::string& error) 
     return true;
 }
 
-bool parse_int(const std::string& text, long long& out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_int(const std::string &text, long long &out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     out = value;
     return true;
 }
@@ -106,43 +111,48 @@ std::string build_kind_text() {
     return kind.empty() ? std::string("unknown") : kind;
 }
 
-long long leading_int(const std::string& text) {
+long long leading_int(const std::string &text) {
     long long value = 0;
     bool any = false;
     for (char c : text) {
-        if (c < '0' || c > '9') break;
+        if (c < '0' || c > '9')
+            break;
         value = value * 10 + (c - '0');
         any = true;
     }
     return any ? value : 0;
 }
 
-std::string file_stem(const std::string& path) {
+std::string file_stem(const std::string &path) {
     const std::size_t slash = path.find_last_of("/\\");
     std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
     const std::size_t dot = name.find_last_of('.');
-    if (dot != std::string::npos && dot > 0) name = name.substr(0, dot);
+    if (dot != std::string::npos && dot > 0)
+        name = name.substr(0, dot);
     return name.empty() ? std::string("model") : name;
 }
 
-std::string join_path(const std::string& dir, const std::string& name) {
-    if (dir.empty()) return name;
+std::string join_path(const std::string &dir, const std::string &name) {
+    if (dir.empty())
+        return name;
     const char last = dir[dir.size() - 1];
-    if (last == '/' || last == '\\') return dir + name;
+    if (last == '/' || last == '\\')
+        return dir + name;
     return dir + "/" + name;
 }
 
-std::string jmatrix(const Mat4& m) {
+std::string jmatrix(const Mat4 &m) {
     std::string out = "[";
     for (int i = 0; i < 16; i++) {
-        if (i != 0) out += ",";
+        if (i != 0)
+            out += ",";
         out += json::number(m.m[i]);
     }
     out += "]";
     return out;
 }
 
-float quat_angle_between(const Quat& a, const Quat& b) {
+float quat_angle_between(const Quat &a, const Quat &b) {
     const float dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
     const float sign = dot < 0.0f ? -1.0f : 1.0f;
     const float dx = a.x - sign * b.x;
@@ -153,7 +163,7 @@ float quat_angle_between(const Quat& a, const Quat& b) {
     return 4.0f * std::asin(std::fmin(1.0f, 0.5f * distance));
 }
 
-ManifestJointBoxFamily to_manifest_family(const JointBoxFamily& family) {
+ManifestJointBoxFamily to_manifest_family(const JointBoxFamily &family) {
     ManifestJointBoxFamily out;
     out.judged = family.judged;
     out.violating = family.violating;
@@ -163,7 +173,7 @@ ManifestJointBoxFamily to_manifest_family(const JointBoxFamily& family) {
     return out;
 }
 
-ManifestJointBoxSnapshot to_manifest_snapshot(const PhysicsFeasibilitySnapshot& snapshot) {
+ManifestJointBoxSnapshot to_manifest_snapshot(const PhysicsFeasibilitySnapshot &snapshot) {
     ManifestJointBoxSnapshot out;
     out.frame = snapshot.frame;
     out.translation = to_manifest_family(snapshot.boxes.translation);
@@ -171,29 +181,32 @@ ManifestJointBoxSnapshot to_manifest_snapshot(const PhysicsFeasibilitySnapshot& 
     return out;
 }
 
-bool write_staging_file(const std::string& path, const void* data, std::size_t size, std::string* error) {
+bool write_staging_file(const std::string &path, const void *data, std::size_t size, std::string *error) {
     std::ofstream out(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
     if (!out) {
-        if (error != nullptr) *error = "cannot open the staging file '" + path + "' for writing";
+        if (error != nullptr)
+            *error = "cannot open the staging file '" + path + "' for writing";
         return false;
     }
-    if (size != 0) out.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
+    if (size != 0)
+        out.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
     out.flush();
     if (!out) {
-        if (error != nullptr) *error = "failed while writing the staging file '" + path + "'";
+        if (error != nullptr)
+            *error = "failed while writing the staging file '" + path + "'";
         return false;
     }
     return true;
 }
 
-void remove_staging_file(const std::string& path) {
+void remove_staging_file(const std::string &path) {
     std::error_code ignored;
     std::filesystem::remove(std::filesystem::path(io::utf8_to_wide(path)), ignored);
 }
 
 bool no_nonfinite_gate_red_arm() {
     static const bool set = [] {
-        const char* text = std::getenv("MMDM_BAKE_NO_NONFINITE_GATE");
+        const char *text = std::getenv("MMDM_BAKE_NO_NONFINITE_GATE");
         return text != nullptr && std::strcmp(text, "1") == 0;
     }();
     return set;
@@ -201,15 +214,14 @@ bool no_nonfinite_gate_red_arm() {
 
 inline bool finite_of(float value) { return std::isfinite(value); }
 inline bool finite_of(double value) { return std::isfinite(value); }
-inline bool finite_of(const Vec3& value) {
-    return finite_of(value.x) && finite_of(value.y) && finite_of(value.z);
-}
-inline bool finite_of(const Quat& value) {
+inline bool finite_of(const Vec3 &value) { return finite_of(value.x) && finite_of(value.y) && finite_of(value.z); }
+inline bool finite_of(const Quat &value) {
     return finite_of(value.x) && finite_of(value.y) && finite_of(value.z) && finite_of(value.w);
 }
-inline bool finite_of(const Mat4& value) {
+inline bool finite_of(const Mat4 &value) {
     for (int i = 0; i < 16; i++) {
-        if (!finite_of(value.m[i])) return false;
+        if (!finite_of(value.m[i]))
+            return false;
     }
     return true;
 }
@@ -245,9 +257,9 @@ struct EvalOutput {
     long long non_finite_values = 0;
 };
 
-std::string non_finite_eval_error(const EvalOutput& out, const char* pass) {
-    std::string text = std::string("bake: the evaluation range (") + pass +
-                       ") produced non-finite numbers: " + out.non_finite.front();
+std::string non_finite_eval_error(const EvalOutput &out, const char *pass) {
+    std::string text =
+        std::string("bake: the evaluation range (") + pass + ") produced non-finite numbers: " + out.non_finite.front();
     for (std::size_t i = 1; i < out.non_finite.size(); i++) {
         text += " | " + out.non_finite[i];
     }
@@ -259,34 +271,36 @@ std::string non_finite_eval_error(const EvalOutput& out, const char* pass) {
     return text;
 }
 
-EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedPhysicsInputs& inputs,
-                          const std::string& profile_name, long long start, long long end, bool want_worlds,
+EvalOutput evaluate_range(Scene &scene, PhysicsStepper *stepper, const ResolvedPhysicsInputs &inputs,
+                          const std::string &profile_name, long long start, long long end, bool want_worlds,
                           bool report_progress = false) {
     EvalOutput out;
     const std::size_t bone_count = scene.models.empty() ? 0 : scene.models[0].skeleton.bones.size();
     out.poses.assign(static_cast<std::size_t>(end - start + 1), std::vector<LocalPose>(bone_count));
-    if (want_worlds) out.worlds.assign(static_cast<std::size_t>(end - start + 1), std::vector<Mat4>(bone_count));
+    if (want_worlds)
+        out.worlds.assign(static_cast<std::size_t>(end - start + 1), std::vector<Mat4>(bone_count));
     SkeletonEvaluator evaluator(stepper, inputs.substeps, profile_name, inputs.step_seconds);
     evaluator.set_start_frame(static_cast<FrameIndex>(start));
     const long long total_frames = end - start + 1;
     NullPhysicsStepper null_stepper;
-    PhysicsStepper& physics = stepper != nullptr ? *stepper : null_stepper;
+    PhysicsStepper &physics = stepper != nullptr ? *stepper : null_stepper;
     PhysicsDriverConfig config;
     config.frames = static_cast<int>(total_frames);
     config.start_frame = static_cast<FrameIndex>(start);
     config.inputs = inputs;
-    config.drive_frame = [&evaluator](Scene& target, FrameIndex frame) { evaluator.evaluate(target, frame); };
+    config.drive_frame = [&evaluator](Scene &target, FrameIndex frame) { evaluator.evaluate(target, frame); };
     config.on_frame_end = [&](FrameIndex frame, int, double) {
         if (report_progress) {
             report_operator_progress(static_cast<long long>(frame) - start + 1, total_frames);
         }
-        if (evaluator.results().empty()) return;
-        const std::vector<BonePose>& bones = evaluator.results().front().bones;
+        if (evaluator.results().empty())
+            return;
+        const std::vector<BonePose> &bones = evaluator.results().front().bones;
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - start);
-        std::vector<LocalPose>& row = out.poses[at];
+        std::vector<LocalPose> &row = out.poses[at];
         const bool gate_on = !no_nonfinite_gate_red_arm();
         for (std::size_t i = 0; i < bone_count && i < bones.size(); i++) {
-            const BonePose& bone = bones[i];
+            const BonePose &bone = bones[i];
             const bool finite_position = finite_of(bone.translate);
             const bool finite_rotation = finite_of(bone.rotate);
             const bool finite_world = !want_worlds || finite_of(bone.world);
@@ -300,9 +314,12 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedP
                                 : std::string("(out of range)");
                         std::string what = "frame " + std::to_string(static_cast<long long>(frame)) + " bone " +
                                            std::to_string(i) + " '" + bone_name + "'";
-                        if (!finite_position) what += " position";
-                        if (!finite_rotation) what += " rotation";
-                        if (!finite_world) what += " world";
+                        if (!finite_position)
+                            what += " position";
+                        if (!finite_rotation)
+                            what += " rotation";
+                        if (!finite_world)
+                            what += " world";
                         out.non_finite.push_back(what);
                     }
                     continue;
@@ -314,18 +331,20 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedP
             row[i].base_rotate = bone.base_rotate;
             row[i].append_translate = bone.append_translate;
             row[i].append_rotate = bone.append_rotate;
-            if (want_worlds) out.worlds[at][i] = bone.world;
+            if (want_worlds)
+                out.worlds[at][i] = bone.world;
         }
     };
     drive_physics(physics, scene, config);
     out.warnings = evaluator.warnings();
-    const PhysicsRunReport& report = physics.report();
+    const PhysicsRunReport &report = physics.report();
     out.stepper_warnings = report.warnings;
     out.physics_steps = physics.steps();
     out.settling = report.settling;
     if (!no_nonfinite_gate_red_arm()) {
-        const auto note_settling = [&out](const char* field, double value) {
-            if (finite_of(value)) return;
+        const auto note_settling = [&out](const char *field, double value) {
+            if (finite_of(value))
+                return;
             out.non_finite_values++;
             if (out.non_finite.size() < kMaxNonFiniteNames) {
                 out.non_finite.push_back(std::string("settling ") + field + " (reported and never judged)");
@@ -358,17 +377,22 @@ struct DenseReasons {
     bool any() const { return physics_driver || physics_child || ik_link || after_physics || append; }
 };
 
-float axis_value(const Vec3& value, int axis) {
+float axis_value(const Vec3 &value, int axis) {
     switch (axis) {
-    case 0: return value.x;
-    case 1: return value.y;
-    default: return value.z;
+    case 0:
+        return value.x;
+    case 1:
+        return value.y;
+    default:
+        return value.z;
     }
 }
 
 std::uint8_t quantize_unit(float value) {
-    if (!(value > 0.0f)) return 0;
-    if (value >= 1.0f) return 127;
+    if (!(value > 0.0f))
+        return 0;
+    if (value >= 1.0f)
+        return 127;
     const long long rounded = std::lround(static_cast<double>(value) * 127.0);
     return static_cast<std::uint8_t>(rounded < 0 ? 0 : (rounded > 127 ? 127 : rounded));
 }
@@ -386,9 +410,10 @@ io::VmdBezier curve_from_tangents(float t0, float t1) {
     return curve;
 }
 
-float slope_at(const std::vector<float>& values, const std::vector<BakedKey>& keys, std::size_t i) {
+float slope_at(const std::vector<float> &values, const std::vector<BakedKey> &keys, std::size_t i) {
     const std::size_t n = values.size();
-    if (n < 2) return 0.0f;
+    if (n < 2)
+        return 0.0f;
     if (i == 0 || i + 1 >= n) {
         const std::size_t at = i == 0 ? 0 : n - 2;
         const float span = static_cast<float>(keys[at + 1].frame - keys[at].frame);
@@ -401,16 +426,19 @@ float slope_at(const std::vector<float>& values, const std::vector<BakedKey>& ke
     return 0.5f * (back + fwd);
 }
 
-void derive_dense_curves(std::vector<BakedKey>& keys) {
+void derive_dense_curves(std::vector<BakedKey> &keys) {
     const std::size_t n = keys.size();
-    if (n == 0) return;
+    if (n == 0)
+        return;
     if (n == 1) {
-        for (int channel = 0; channel < 4; channel++) keys[0].curve[channel] = io::VmdBezier{};
+        for (int channel = 0; channel < 4; channel++)
+            keys[0].curve[channel] = io::VmdBezier{};
         return;
     }
     for (int axis = 0; axis < 3; axis++) {
         std::vector<float> values(n);
-        for (std::size_t i = 0; i < n; i++) values[i] = axis_value(keys[i].pos, axis);
+        for (std::size_t i = 0; i < n; i++)
+            values[i] = axis_value(keys[i].pos, axis);
         for (std::size_t i = 0; i + 1 < n; i++) {
             const float span = static_cast<float>(keys[i + 1].frame - keys[i].frame);
             const float delta = values[i + 1] - values[i];
@@ -425,7 +453,8 @@ void derive_dense_curves(std::vector<BakedKey>& keys) {
         keys[n - 1].curve[axis] = keys[n - 2].curve[axis];
     }
     std::vector<float> angles(n - 1);
-    for (std::size_t i = 0; i + 1 < n; i++) angles[i] = quat_angle_between(keys[i].rot, keys[i + 1].rot);
+    for (std::size_t i = 0; i + 1 < n; i++)
+        angles[i] = quat_angle_between(keys[i].rot, keys[i + 1].rot);
     for (std::size_t i = 0; i + 1 < n; i++) {
         const float span = static_cast<float>(keys[i + 1].frame - keys[i].frame);
         const float delta = angles[i];
@@ -452,7 +481,7 @@ void derive_dense_curves(std::vector<BakedKey>& keys) {
     keys[n - 1].curve[3] = keys[n - 2].curve[3];
 }
 
-io::VmdBezier to_vmd_curve(const InterpolationCurve& curve) {
+io::VmdBezier to_vmd_curve(const InterpolationCurve &curve) {
     io::VmdBezier out;
     out.x1 = curve.x1;
     out.y1 = curve.y1;
@@ -461,7 +490,7 @@ io::VmdBezier to_vmd_curve(const InterpolationCurve& curve) {
     return out;
 }
 
-void fill_bone_key(io::VmdBoneKey& key, const std::string& name, const BakedKey& source) {
+void fill_bone_key(io::VmdBoneKey &key, const std::string &name, const BakedKey &source) {
     key.bone_name = name;
     key.frame = static_cast<std::uint32_t>(source.frame);
     key.position[0] = source.pos.x;
@@ -471,72 +500,82 @@ void fill_bone_key(io::VmdBoneKey& key, const std::string& name, const BakedKey&
     key.rotation[1] = source.rot.y;
     key.rotation[2] = source.rot.z;
     key.rotation[3] = source.rot.w;
-    for (int channel = 0; channel < 4; channel++) key.curve[channel] = source.curve[channel];
+    for (int channel = 0; channel < 4; channel++)
+        key.curve[channel] = source.curve[channel];
 }
 
 }
 
 Operator make_bake_operator() {
-    Operator op{"bake", {kWayExecute, false, false,
-                         OperatorVisibility::Visible}};
-    op.summary =
-        "bake a model, a motion and physics into a plain FK motion (VMD) plus a manifest";
+    Operator op{"bake", {kWayExecute, false, false, OperatorVisibility::Visible}};
+    op.summary = "bake a model, a motion and physics into a plain FK motion (VMD) plus a manifest";
     op.params = {
         {"model", true, "PMX/PMD file to read (one model instance per run)", "", ParamType::Text},
-        {"motion", false, "VMD motion file to read (optional; without it the model stays at its rest pose)", "", ParamType::Text},
+        {"motion", false, "VMD motion file to read (optional; without it the model stays at its rest pose)", "",
+         ParamType::Text},
         {"output-dir", false,
-         "directory for the baked motion and its manifest (give exactly one of --output-dir and --output)", "", ParamType::Text},
+         "directory for the baked motion and its manifest (give exactly one of --output-dir and --output)", "",
+         ParamType::Text},
         {"output", false, "alias of --output-dir (at most one of the two)", "", ParamType::Text},
         {"profile", false,
-         "physics profile name or .json path (default: the built-in equivalent of profiles/stable.json, with a warning)", "", ParamType::Text},
+         "physics profile name or .json path (default: the built-in equivalent of profiles/stable.json, with a warning)",
+         "", ParamType::Text},
         {"profile-sha256", false,
          "the caller's expectation for the profile's digest (the sha256 of the file's bytes, or of the built-in "
          "values' canonical text): it must equal the digest of the profile this run actually read, else the bake "
          "refuses instead of baking with a profile nobody asked for. This is how a session hands its profile over "
-         "(path + digest + effective values), so a file that changed since the session resolved it is caught here", "", ParamType::Text},
-        {"substeps", false,
-         "physics substeps per frame (default: the profile's own default); needs --physics on", "", ParamType::Integer},
+         "(path + digest + effective values), so a file that changed since the session resolved it is caught here",
+         "", ParamType::Text},
+        {"substeps", false, "physics substeps per frame (default: the profile's own default); needs --physics on", "",
+         ParamType::Integer},
         {"start", false,
          "first frame of the bake (default 0): the physics world is seeded for this frame and this frame then advances its "
          "substeps like every other visible frame, so it means start simulating here, not clip out a range -- to clip, bake "
          "0..end and cut afterwards. How it is seeded depends on the pre-roll: with the pre-roll on, the world is seeded at "
          "the modeling rest pose, eased to this frame's animated pose and held for the profile's hold steps; with it off "
          "(0,0), the world is built straight from this frame's pose with zero velocities. The start frame is recorded in the "
-         "manifest", "", ParamType::Integer},
+         "manifest",
+         "", ParamType::Integer},
         {"end", false, "last frame to bake (default: the motion's last key)", "", ParamType::Integer},
         {"physics", false,
-         "on (default) = run the physics stepper, so the baked motion carries what the physics did; off = drop the stepper, so the baked motion carries the FK/IK pose only", "", ParamType::Switch},
+         "on (default) = run the physics stepper, so the baked motion carries what the physics did; off = drop the stepper, so the baked motion carries the FK/IK pose only",
+         "", ParamType::Switch},
         {"gravity", false,
          "override the profile's gravity for this run: x,y,z in MMD units (default: the profile's own gravity). The "
          "session hands its **effective** gravity over this way -- the project file's gravity is a real project input, "
          "so the window and the export must eat the same one -- and the manifest then records the effective value plus "
-         "the fact that it came from outside the profile", "", ParamType::Numbers},
+         "the fact that it came from outside the profile",
+         "", ParamType::Numbers},
         {"preroll", false,
          "override the profile's pre-roll lengths for this run: <blend_steps>,<hold_steps>, both counted in physics "
          "steps and both >= 0 (0,0 = off). The override does not change the profile's name, and the manifest records "
-         "both the effective lengths and that they came from the command line; needs --physics on", "", ParamType::Integers},
+         "both the effective lengths and that they came from the command line; needs --physics on",
+         "", ParamType::Integers},
         {"ground-truth", false,
-         "also write the evaluated bone world matrices per frame as JSONL (the same layout as dump_bones --format json): what the bake has to reproduce", "", ParamType::Text},
+         "also write the evaluated bone world matrices per frame as JSONL (the same layout as dump_bones --format json): what the bake has to reproduce",
+         "", ParamType::Text},
         {"stamp", false,
-         "off (default) = the manifest carries no timestamp; on = also record generated_at_utc in the manifest (for people, never part of the determinism check)", "", ParamType::Switch},
+         "off (default) = the manifest carries no timestamp; on = also record generated_at_utc in the manifest (for people, never part of the determinism check)",
+         "", ParamType::Switch},
     };
     op.rules_of_the_way = bake_flag_scope_error;
-    op.execute = [](const Params& params) -> OperatorResult {
+    op.execute = [](const Params &params) -> OperatorResult {
         OperatorResult result;
-        auto get = [&params](const char* key) -> std::string {
+        auto get = [&params](const char *key) -> std::string {
             const auto it = params.find(key);
             return it == params.end() ? std::string() : it->second;
         };
-        auto info = [&result](const std::string& text) {
-            result.log.push_back(log_line(LogLevel::Info, text));
-        };
-        auto warn = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Warn, text)); };
+        auto info = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Info, text)); };
+        auto warn = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Warn, text)); };
 
         const std::string model_path = get("model");
-        if (model_path.empty()) return fail("bake requires --model <pmx>");
+        if (model_path.empty())
+            return fail("bake requires --model <pmx>");
         std::string output_dir = get("output-dir");
-        if (output_dir.empty()) output_dir = get("output");
-        if (output_dir.empty()) return fail("bake requires --output-dir <dir> (or --output <dir>)");
+        if (output_dir.empty())
+            output_dir = get("output");
+        if (output_dir.empty())
+            return fail("bake requires --output-dir <dir> (or --output <dir>)");
 
         Switch physics_value = Switch::On;
         if (!parse_switch_or_default(get("physics"), Switch::On, &physics_value)) {
@@ -578,7 +617,7 @@ Operator make_bake_operator() {
                       motion_path.empty() ? "(none)" : motion_path.c_str(), source_bone_keys,
                       model.motion.morph_keyframe_count());
         info(buffer);
-        for (const SceneWarning& warning : model.warnings) {
+        for (const SceneWarning &warning : model.warnings) {
             warn(warning.code + ": " + warning.message);
         }
 
@@ -594,10 +633,13 @@ Operator make_bake_operator() {
         } else {
             profile_load = resolve_physics_profile(profile_param);
         }
-        for (const std::string& line : profile_load.log) result.log.push_back(line);
+        for (const std::string &line : profile_load.log)
+            result.log.push_back(line);
         if (!profile_load.ok()) {
-            for (const std::string& line : profile_load.errors) result.log.push_back(log_line(LogLevel::Fail, line));
-            for (const std::string& line : profile_load.errors) std::cerr << "[FAIL] " << line << std::endl;
+            for (const std::string &line : profile_load.errors)
+                result.log.push_back(log_line(LogLevel::Fail, line));
+            for (const std::string &line : profile_load.errors)
+                std::cerr << "[FAIL] " << line << std::endl;
             result.ok = false;
             return result;
         }
@@ -638,8 +680,8 @@ Operator make_bake_operator() {
             substeps = static_cast<int>(value);
         }
         if (!profile.allows_substeps(substeps)) {
-            return fail("--substeps " + std::to_string(substeps) + " is not allowed by the profile '" +
-                        profile.name + "' (allowed " + profile.allowed_substeps_text() +
+            return fail("--substeps " + std::to_string(substeps) + " is not allowed by the profile '" + profile.name +
+                        "' (allowed " + profile.allowed_substeps_text() +
                         "): the substep count is the physical discretisation, so a value outside the profile "
                         "would make the result incomparable with anything recorded");
         }
@@ -660,7 +702,8 @@ Operator make_bake_operator() {
         if (!get("gravity").empty()) {
             Vec3 gravity;
             std::string gravity_error;
-            if (!parse_gravity_text(get("gravity"), gravity, gravity_error)) return fail(gravity_error);
+            if (!parse_gravity_text(get("gravity"), gravity, gravity_error))
+                return fail(gravity_error);
             profile.gravity = gravity;
             gravity_source = "override";
         }
@@ -674,13 +717,15 @@ Operator make_bake_operator() {
         if (!get("end").empty() && !parse_int(get("end"), end)) {
             return fail("--end must be an integer, got '" + get("end") + "'");
         }
-        if (start < 0 || end < 0) return fail("--start/--end must not be negative");
+        if (start < 0 || end < 0)
+            return fail("--start/--end must not be negative");
         if (end < start) {
             return fail("--end (" + std::to_string(end) + ") is before --start (" + std::to_string(start) + ")");
         }
         const long long frame_count = end - start + 1;
         const std::size_t bone_count = model.skeleton.bones.size();
-        if (bone_count == 0) return fail("bake: model '" + model_path + "' has no bones, there is nothing to bake");
+        if (bone_count == 0)
+            return fail("bake: model '" + model_path + "' has no bones, there is nothing to bake");
 
         Scene scene;
         scene.models.push_back(std::move(model));
@@ -689,30 +734,28 @@ Operator make_bake_operator() {
         scene.timeline.fps = kTimelineFPS;
 
         std::unique_ptr<PhysicsStepper> stepper;
-        if (physics_on) stepper = make_bullet_physics_stepper(profile);
+        if (physics_on)
+            stepper = make_bullet_physics_stepper(profile);
         const Vec3 *gravity_override = gravity_source == "override" ? &profile.gravity : nullptr;
         const ResolvedPhysicsInputs inputs =
             physics_on ? resolve_physics_inputs(profile, substeps, gravity_override, "override")
                        : resolve_physics_inputs_without_physics(substeps);
         const EvalOutput ground_truth =
-            evaluate_range(scene, stepper.get(), inputs, profile.name, start, end, !ground_truth_path.empty(),
-                           true);
+            evaluate_range(scene, stepper.get(), inputs, profile.name, start, end, !ground_truth_path.empty(), true);
         if (!ground_truth.non_finite.empty()) {
             return fail(non_finite_eval_error(ground_truth, "the baked frames"));
         }
-        const ModelInstance& baked_model = scene.models[0];
-        const DeformSkeleton& skeleton = baked_model.skeleton;
+        const ModelInstance &baked_model = scene.models[0];
+        const DeformSkeleton &skeleton = baked_model.skeleton;
 
-        std::snprintf(buffer, sizeof(buffer),
-                      "bake: evaluated frames %lld..%lld (%lld frames) x %zu bones | physics %s (profile '%s', %d "
-                      "substep(s), %lld step(s), gravity %.6g/%.6g/%.6g)",
-                      start, end, frame_count, bone_count,
-                      physics_on
-                          ? "on"
-                          : "OFF: no stepper was supplied, so physics driven bones stay at their animated pose",
-                      profile.name.c_str(), substeps, ground_truth.physics_steps,
-                      static_cast<double>(profile.gravity.x), static_cast<double>(profile.gravity.y),
-                      static_cast<double>(profile.gravity.z));
+        std::snprintf(
+            buffer, sizeof(buffer),
+            "bake: evaluated frames %lld..%lld (%lld frames) x %zu bones | physics %s (profile '%s', %d "
+            "substep(s), %lld step(s), gravity %.6g/%.6g/%.6g)",
+            start, end, frame_count, bone_count,
+            physics_on ? "on" : "OFF: no stepper was supplied, so physics driven bones stay at their animated pose",
+            profile.name.c_str(), substeps, ground_truth.physics_steps, static_cast<double>(profile.gravity.x),
+            static_cast<double>(profile.gravity.y), static_cast<double>(profile.gravity.z));
         info(buffer);
         if (profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0) {
             std::snprintf(buffer, sizeof(buffer),
@@ -733,14 +776,15 @@ Operator make_bake_operator() {
                           start, start);
         }
         info(buffer);
-        for (const std::string& line : ground_truth.stepper_warnings) result.log.push_back(line);
-        for (const EvalWarning& warning : ground_truth.warnings) {
+        for (const std::string &line : ground_truth.stepper_warnings)
+            result.log.push_back(line);
+        for (const EvalWarning &warning : ground_truth.warnings) {
             warn(warning.code + ": " + warning.message);
         }
 
         if (physics_on) {
-            const auto family_text = [](const char* family_label, const JointBoxFamily& family, bool angular) {
-                const char* axis_name = family.worst_axis == 0 ? "x" : (family.worst_axis == 1 ? "y" : "z");
+            const auto family_text = [](const char *family_label, const JointBoxFamily &family, bool angular) {
+                const char *axis_name = family.worst_axis == 0 ? "x" : (family.worst_axis == 1 ? "y" : "z");
                 char text[320];
                 if (family.violating == 0) {
                     std::snprintf(text, sizeof(text), "%s %d/%d in range", family_label, family.judged, family.judged);
@@ -760,7 +804,7 @@ Operator make_bake_operator() {
                 return std::string(text);
             };
             std::string feasibility_worst;
-            const auto snapshot_report = [&](const char* label, const PhysicsFeasibilitySnapshot& snapshot) {
+            const auto snapshot_report = [&](const char *label, const PhysicsFeasibilitySnapshot &snapshot) {
                 const std::string line =
                     std::string("bake: start pose feasibility (zero tolerance, the boxes come from the asset), ") +
                     label + " frame " + std::to_string(snapshot.frame) + ": " +
@@ -768,10 +812,11 @@ Operator make_bake_operator() {
                     family_text("angular", snapshot.boxes.angular, true);
                 info(line);
                 if (snapshot.boxes.translation.violating > 0 || snapshot.boxes.angular.violating > 0) {
-                    if (!feasibility_worst.empty()) feasibility_worst += " | ";
+                    if (!feasibility_worst.empty())
+                        feasibility_worst += " | ";
                     feasibility_worst += std::string(label) + ": " +
-                                        family_text("translation", snapshot.boxes.translation, false) + ", " +
-                                        family_text("angular", snapshot.boxes.angular, true);
+                                         family_text("translation", snapshot.boxes.translation, false) + ", " +
+                                         family_text("angular", snapshot.boxes.angular, true);
                 }
             };
             if (ground_truth.has_preroll_end) {
@@ -782,7 +827,8 @@ Operator make_bake_operator() {
             }
             if (!feasibility_worst.empty()) {
                 warn("bake.start_pose_infeasible: at least one joint is outside its own limit box at zero "
-                     "tolerance -- " + feasibility_worst +
+                     "tolerance -- " +
+                     feasibility_worst +
                      ". A WARNING, never a failure: an infeasible start pose is the motion's or the model's "
                      "business, and the pre-roll is never extended automatically. The two box families are judged "
                      "separately on purpose: the translation box covers the joints whose two bodies follow bones, "
@@ -794,16 +840,17 @@ Operator make_bake_operator() {
         std::vector<Vec3> rest_offset(bone_count);
         for (std::size_t i = 0; i < bone_count; i++) {
             const BoneIndex parent = skeleton.bones[i].parent;
-            const bool has_parent = parent >= 0 && static_cast<std::size_t>(parent) < bone_count &&
-                                    parent != static_cast<BoneIndex>(i);
+            const bool has_parent =
+                parent >= 0 && static_cast<std::size_t>(parent) < bone_count && parent != static_cast<BoneIndex>(i);
             const Vec3 parent_origin = has_parent ? skeleton.bones[static_cast<std::size_t>(parent)].origin : Vec3{};
             rest_offset[i] = skeleton.bones[i].origin - parent_origin;
         }
 
         std::vector<DenseReasons> dense(bone_count);
         std::vector<char> host_physics_mode1(bone_count, 0);
-        for (const RigidBody& body : baked_model.rigid_bodies) {
-            if (body.bone < 0 || static_cast<std::size_t>(body.bone) >= bone_count) continue;
+        for (const RigidBody &body : baked_model.rigid_bodies) {
+            if (body.bone < 0 || static_cast<std::size_t>(body.bone) >= bone_count)
+                continue;
             const std::size_t at = static_cast<std::size_t>(body.bone);
             if (body.mode == RigidBodyMode::Physics) {
                 host_physics_mode1[at] = 1;
@@ -821,22 +868,24 @@ Operator make_bake_operator() {
         }
         std::vector<std::string> ik_bone_names;
         for (std::size_t i = 0; i < bone_count; i++) {
-            const Bone& bone = skeleton.bones[i];
-            if (bone.deform_after_physics) dense[i].after_physics = true;
-            const BoneAppend& append = bone.append;
+            const Bone &bone = skeleton.bones[i];
+            if (bone.deform_after_physics)
+                dense[i].after_physics = true;
+            const BoneAppend &append = bone.append;
             if (append.parent >= 0 && static_cast<std::size_t>(append.parent) < bone_count && !append.external &&
                 (append.translation || append.orientation) && append.ratio != 0.0f) {
                 dense[i].append = true;
             }
-            if (!bone.ik.enabled) continue;
+            if (!bone.ik.enabled)
+                continue;
             ik_bone_names.push_back(bone.name);
-            for (const IkJointLimit& limit : bone.ik.joint_limits) {
+            for (const IkJointLimit &limit : bone.ik.joint_limits) {
                 if (limit.bone >= 0 && static_cast<std::size_t>(limit.bone) < bone_count) {
                     dense[static_cast<std::size_t>(limit.bone)].ik_link = true;
                 }
             }
         }
-        for (const std::string& name : ik_bone_names) {
+        for (const std::string &name : ik_bone_names) {
             const std::size_t bytes = io::utf8_to_ansi(name).size();
             if (bytes > 15) {
                 warn("bake.ik_bone_name_too_long: the IK bone '" + name + "' needs " + std::to_string(bytes) +
@@ -871,11 +920,16 @@ Operator make_bake_operator() {
         std::size_t count_after_physics = 0;
         std::size_t count_append = 0;
         for (std::size_t i = 0; i < bone_count; i++) {
-            if (dense[i].physics_driver) count_physics_driver++;
-            if (dense[i].physics_child) count_physics_child++;
-            if (dense[i].ik_link) count_ik_link++;
-            if (dense[i].after_physics) count_after_physics++;
-            if (dense[i].append) count_append++;
+            if (dense[i].physics_driver)
+                count_physics_driver++;
+            if (dense[i].physics_child)
+                count_physics_child++;
+            if (dense[i].ik_link)
+                count_ik_link++;
+            if (dense[i].after_physics)
+                count_after_physics++;
+            if (dense[i].append)
+                count_append++;
         }
 
         std::vector<std::vector<BakedKey>> baked(bone_count);
@@ -884,23 +938,24 @@ Operator make_bake_operator() {
         std::size_t empty_bones = 0;
         std::size_t sparse_keys_out = 0;
         for (std::size_t i = 0; i < bone_count; i++) {
-            std::vector<BakedKey>& keys = baked[i];
-            if (dense[i].any()) continue;
+            std::vector<BakedKey> &keys = baked[i];
+            if (dense[i].any())
+                continue;
             const int track = source_track[i];
             if (track < 0 || baked_model.motion.bone_tracks[static_cast<std::size_t>(track)].keyframes.empty()) {
                 empty_bones++;
                 continue;
             }
             sparse_bones++;
-            const BoneTrack& source = baked_model.motion.bone_tracks[static_cast<std::size_t>(track)];
+            const BoneTrack &source = baked_model.motion.bone_tracks[static_cast<std::size_t>(track)];
             keys.resize(source.keyframes.size());
             for (std::size_t k = 0; k < source.keyframes.size(); k++) {
-                const BoneKeyframe& keyframe = source.keyframes[k];
-                BakedKey& key = keys[k];
+                const BoneKeyframe &keyframe = source.keyframes[k];
+                BakedKey &key = keys[k];
                 key.frame = keyframe.frame;
                 key.pos = keyframe.translation;
-                key.rot = quat_normalize(Quat{keyframe.rotation.x, keyframe.rotation.y, keyframe.rotation.z,
-                                              keyframe.rotation.w});
+                key.rot = quat_normalize(
+                    Quat{keyframe.rotation.x, keyframe.rotation.y, keyframe.rotation.z, keyframe.rotation.w});
                 key.curve[io::kVmdChannelX] = to_vmd_curve(keyframe.ix);
                 key.curve[io::kVmdChannelY] = to_vmd_curve(keyframe.iy);
                 key.curve[io::kVmdChannelZ] = to_vmd_curve(keyframe.iz);
@@ -919,13 +974,13 @@ Operator make_bake_operator() {
         std::vector<char> written(bone_count, 0);
         for (BoneIndex ordered : write_order) {
             const std::size_t i = static_cast<std::size_t>(ordered);
-            if (!dense[i].any()) continue;
-            std::vector<BakedKey>& keys = baked[i];
+            if (!dense[i].any())
+                continue;
+            std::vector<BakedKey> &keys = baked[i];
             dense_bones++;
             keys.resize(static_cast<std::size_t>(frame_count));
-            const BoneAppend& append = skeleton.bones[i].append;
-            const std::size_t append_parent =
-                append.parent >= 0 ? static_cast<std::size_t>(append.parent) : 0;
+            const BoneAppend &append = skeleton.bones[i].append;
+            const std::size_t append_parent = append.parent >= 0 ? static_cast<std::size_t>(append.parent) : 0;
             const bool read_written_parent = append.parent >= 0 && append_parent < bone_count &&
                                              dense[append_parent].any() && written[append_parent] != 0;
             if (eats_append(skeleton, i)) {
@@ -933,24 +988,22 @@ Operator make_bake_operator() {
             }
             for (long long f = start; f <= end; f++) {
                 const std::size_t at = static_cast<std::size_t>(f - start);
-                const LocalPose& truth = ground_truth.poses[at][i];
+                const LocalPose &truth = ground_truth.poses[at][i];
                 keys[at].frame = static_cast<FrameIndex>(f);
                 Vec3 append_translate = truth.append_translate;
                 Quat append_rotate = truth.append_rotate;
                 if (read_written_parent) {
-                    const LocalPose& parent_truth = ground_truth.poses[at][append_parent];
+                    const LocalPose &parent_truth = ground_truth.poses[at][append_parent];
                     AppendSourcePose source;
                     source.anim_translate = baked[append_parent][at].pos;
                     source.anim_rotate = baked[append_parent][at].rot;
                     source.base_translate = parent_truth.base_translate;
                     source.base_rotate = parent_truth.base_rotate;
                     source.initial_translate = rest_offset[append_parent];
-                    source.append_translate = written_append[append_parent].empty()
-                                                  ? Vec3{}
-                                                  : written_append[append_parent][at].translate;
-                    source.append_rotate = written_append[append_parent].empty()
-                                               ? Quat{}
-                                               : written_append[append_parent][at].rotate;
+                    source.append_translate =
+                        written_append[append_parent].empty() ? Vec3{} : written_append[append_parent][at].translate;
+                    source.append_rotate =
+                        written_append[append_parent].empty() ? Quat{} : written_append[append_parent][at].rotate;
                     source.ik_rotate = Quat{};
                     source.parent_has_append = eats_append(skeleton, append_parent);
                     source.parent_is_ik_link = dense[append_parent].ik_link;
@@ -959,7 +1012,8 @@ Operator make_bake_operator() {
                 }
                 keys[at].pos = key_space_translate(truth.translate, truth.base_translate, append_translate);
                 keys[at].rot = key_space_rotation(truth.rotate, append_rotate, truth.base_rotate);
-                for (int channel = 0; channel < 4; channel++) keys[at].curve[channel] = io::VmdBezier{};
+                for (int channel = 0; channel < 4; channel++)
+                    keys[at].curve[channel] = io::VmdBezier{};
                 if (!written_append[i].empty()) {
                     written_append[i][at].translate = append_translate;
                     written_append[i][at].rotate = append_rotate;
@@ -983,29 +1037,30 @@ Operator make_bake_operator() {
 
         std::error_code ec;
         std::filesystem::create_directories(std::filesystem::path(io::utf8_to_wide(output_dir)), ec);
-        if (ec) return fail("cannot create output directory '" + output_dir + "': " + ec.message());
+        if (ec)
+            return fail("cannot create output directory '" + output_dir + "': " + ec.message());
         const std::string vmd_name = file_stem(model_path) + "_baked.vmd";
         const std::string vmd_path = join_path(output_dir, vmd_name);
         const std::string vmd_staging_path = vmd_path + "." + unique_suffix("staging");
-        auto fail_bake = [&](const std::string& message) {
+        auto fail_bake = [&](const std::string &message) {
             remove_staging_file(vmd_staging_path);
             return fail(message);
         };
         const std::string model_display_name = baked_model.name.empty() ? file_stem(model_path) : baked_model.name;
 
-        auto build_file = [&](const std::vector<std::vector<BakedKey>>& tracks) {
+        auto build_file = [&](const std::vector<std::vector<BakedKey>> &tracks) {
             io::VmdFile file;
             file.version = 2;
             file.model_name = model_display_name;
             for (std::size_t b = 0; b < bone_count; b++) {
-                for (const BakedKey& key : tracks[b]) {
+                for (const BakedKey &key : tracks[b]) {
                     io::VmdBoneKey out;
                     fill_bone_key(out, skeleton.bones[b].name, key);
                     file.bone_keys.push_back(out);
                 }
             }
-            for (const MorphTrack& track : baked_model.motion.morph_tracks) {
-                for (const MorphKeyframe& key : track.keyframes) {
+            for (const MorphTrack &track : baked_model.motion.morph_tracks) {
+                for (const MorphKeyframe &key : track.keyframes) {
                     io::VmdMorphKey out;
                     out.morph_name = track.morph_name;
                     out.frame = static_cast<std::uint32_t>(key.frame);
@@ -1017,7 +1072,7 @@ Operator make_bake_operator() {
                 io::VmdIkKey ik;
                 ik.frame = 0;
                 ik.visible = true;
-                for (const std::string& name : ik_bone_names) {
+                for (const std::string &name : ik_bone_names) {
                     io::VmdIkEnable entry;
                     entry.bone_name = name;
                     entry.enabled = false;
@@ -1030,7 +1085,8 @@ Operator make_bake_operator() {
 
         report_operator_stage("finalize", 1, 1);
         for (std::size_t b = 0; b < bone_count; b++) {
-            if (dense[b].any()) derive_dense_curves(baked[b]);
+            if (dense[b].any())
+                derive_dense_curves(baked[b]);
         }
         std::vector<std::uint8_t> final_bytes;
         {
@@ -1039,7 +1095,8 @@ Operator make_bake_operator() {
             if (!io::write_vmd_bytes(build_file(baked), final_bytes, &write_error, &write_warnings)) {
                 return fail_bake("cannot encode the baked VMD for '" + vmd_path + "': " + write_error);
             }
-            for (const std::string& text : write_warnings) warn("vmd: " + text);
+            for (const std::string &text : write_warnings)
+                warn("vmd: " + text);
             if (!write_staging_file(vmd_staging_path, final_bytes.data(), final_bytes.size(), &write_error)) {
                 return fail_bake("cannot write '" + vmd_path + "': " + write_error);
             }
@@ -1059,7 +1116,8 @@ Operator make_bake_operator() {
         report_export_commit(vmd_path, vmd_bytes, vmd_sha, export_report_events());
 
         std::size_t baked_bone_keys = 0;
-        for (const std::vector<BakedKey>& keys : baked) baked_bone_keys += keys.size();
+        for (const std::vector<BakedKey> &keys : baked)
+            baked_bone_keys += keys.size();
         const std::size_t dense_key_count = baked_bone_keys - sparse_keys_out;
         std::snprintf(buffer, sizeof(buffer),
                       "bake: wrote %s (%lld bytes, sha256 %s): %zu bone keys (%zu on %zu per-frame-dense bones, %zu on "
@@ -1105,8 +1163,7 @@ Operator make_bake_operator() {
             }
             std::error_code truth_install_error;
             std::filesystem::rename(std::filesystem::path(io::utf8_to_wide(truth_staging_path)),
-                                    std::filesystem::path(io::utf8_to_wide(ground_truth_path)),
-                                    truth_install_error);
+                                    std::filesystem::path(io::utf8_to_wide(ground_truth_path)), truth_install_error);
             if (truth_install_error) {
                 remove_staging_file(truth_staging_path);
                 return fail_bake("cannot install the ground truth as '" + ground_truth_path + "': renaming '" +
@@ -1189,10 +1246,12 @@ Operator make_bake_operator() {
         }
 
         ManifestEntry entry;
-        if (!make_entry("model", model_path, &entry, &error)) return fail_bake("manifest: " + error);
+        if (!make_entry("model", model_path, &entry, &error))
+            return fail_bake("manifest: " + error);
         manifest.inputs.push_back(entry);
         if (has_motion) {
-            if (!make_entry("motion", motion_path, &entry, &error)) return fail_bake("manifest: " + error);
+            if (!make_entry("motion", motion_path, &entry, &error))
+                return fail_bake("manifest: " + error);
             manifest.inputs.push_back(entry);
         }
         entry.role = "baked_motion";
@@ -1204,13 +1263,14 @@ Operator make_bake_operator() {
         ManifestOperator bake_op;
         bake_op.name = "bake";
         bake_op.params["model"] = forward_slashes(model_path);
-        if (has_motion) bake_op.params["motion"] = forward_slashes(motion_path);
+        if (has_motion)
+            bake_op.params["motion"] = forward_slashes(motion_path);
         bake_op.params["profile"] = profile.name;
         bake_op.params["profile_origin"] = profile.origin_name();
         bake_op.params["substeps"] = std::to_string(substeps);
         if (preroll_source == "override") {
-            bake_op.params["preroll"] = std::to_string(profile.preroll.blend_steps) + "," +
-                                        std::to_string(profile.preroll.hold_steps);
+            bake_op.params["preroll"] =
+                std::to_string(profile.preroll.blend_steps) + "," + std::to_string(profile.preroll.hold_steps);
         }
         bake_op.params["start"] = std::to_string(start);
         bake_op.params["end"] = std::to_string(end);
@@ -1226,8 +1286,8 @@ Operator make_bake_operator() {
         info(buffer);
         std::snprintf(buffer, sizeof(buffer),
                       "bake (model '%s', %zu bones, frames %lld..%lld, profile '%s' v%lld, %d substep(s), physics %s)",
-                      baked_model.name.c_str(), bone_count, start, end, profile.name.c_str(), profile_version,
-                      substeps, physics_on ? "on" : "off");
+                      baked_model.name.c_str(), bone_count, start, end, profile.name.c_str(), profile_version, substeps,
+                      physics_on ? "on" : "off");
         result.log.push_back(log_line(LogLevel::Ok, buffer));
         result.ok = true;
         return result;

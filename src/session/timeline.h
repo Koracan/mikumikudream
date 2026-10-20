@@ -83,27 +83,26 @@ enum class WorldRebuildReason {
 std::string world_rebuild_reason_text(WorldRebuildReason reason);
 
 class ExportWorldPolicy {
-public:
+  public:
     explicit ExportWorldPolicy(WorldStartPoint start);
 
     WorldStartPoint start() const { return start_; }
     bool starts_over() const { return start_ == WorldStartPoint::StartFrame; }
 
     WorldRebuildReason rebuild_reason(const PhysicsStepper &stepper, FrameIndex target,
-                                     std::uint64_t wanted_inputs_digest) const;
+                                      std::uint64_t wanted_inputs_digest) const;
 
     WorldRebuildReason apply(PhysicsStepper &stepper, Scene &scene, FrameIndex target,
                              std::uint64_t wanted_inputs_digest);
 
-private:
+  private:
     WorldStartPoint start_;
     WorldRebuildReason weakened_ = WorldRebuildReason::None;
 };
 
 struct FrameTime {
     long long numerator = 0;
-    int denominator = kTimelineFPS;       // MMD 时间基：整数帧 + 30fps（core/scene.h 的 kTimelineFPS）。
-
+    int denominator = kTimelineFPS; // MMD 时间基：整数帧 + 30fps（core/scene.h 的 kTimelineFPS）。
 };
 
 FrameTime frame_time(FrameIndex frame);
@@ -343,7 +342,7 @@ struct UndoSubject {
 UndoSubject undo_subject(const UndoEntry &entry);
 
 class TimelineSession {
-public:
+  public:
     TimelineSession();
     ~TimelineSession();
 
@@ -409,7 +408,8 @@ public:
     const SkeletonEvaluator &evaluator() const { return *evaluator_; }
 
     void skin_for_render(std::size_t instance) {
-        if (evaluator_ != nullptr) evaluator_->skin(scene_, instance);
+        if (evaluator_ != nullptr)
+            evaluator_->skin(scene_, instance);
     }
 
     SessionCamera camera_at(FrameIndex frame) const;
@@ -424,7 +424,7 @@ public:
     std::size_t camera_keyframes() const { return scene_.camera_keyframes.size(); }
     float camera_aspect() const { return request_.camera_aspect; }
 
-        // 只许一个世界：GUI 里直接改 Scene/Motion/BoneTrack 的代码都是缺陷。
+    // 只许一个世界：GUI 里直接改 Scene/Motion/BoneTrack 的代码都是缺陷。
 
     Scene &scene_for_write_back() {
         note_edit_data_may_have_changed();
@@ -446,9 +446,7 @@ public:
 
     MotionRange shrink_last_frame_keys(std::vector<std::string> *deleted_bones, std::string *problem);
 
-    FrameIndex motion_end() const {
-        return scene_.models.empty() ? 0 : scene_.models[0].motion.max_frame;
-    }
+    FrameIndex motion_end() const { return scene_.models.empty() ? 0 : scene_.models[0].motion.max_frame; }
     FrameIndex timeline_end() const { return scene_.timeline.end; }
 
     const CarrierVerdict &carrier() const { return carrier_; }
@@ -462,7 +460,7 @@ public:
     bool write_motion_bytes(std::vector<std::uint8_t> *out, std::string *error);
     ProjectEvidence project_evidence() const;
 
-private:
+  private:
     std::string shrink_line(FrameIndex last, int removed, int refused, const MotionRange &range);
     bool frame_in_live_range(FrameIndex frame) const;
     std::string out_of_range_text(FrameIndex frame) const;

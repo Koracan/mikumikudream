@@ -86,8 +86,7 @@ enum class TakeoverBypass { None, Mark, Restore, Both };
 TakeoverBypass takeover_bypass_from_environment(std::string *warn_line);
 
 EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request,
-                               const mmdm::BoneSelection *selection = nullptr,
-                               const CarrierVerdict *carrier = nullptr);
+                               const mmdm::BoneSelection *selection = nullptr, const CarrierVerdict *carrier = nullptr);
 
 EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore &restore,
                                   const mmdm::BoneSelection *selection = nullptr,

@@ -45,29 +45,31 @@ inline void export_report_emit(const std::string &line) {
 }
 
 inline void report_export_frame_event(long long done, long long total) {
-    if (!export_report_to_stdout()) return;
+    if (!export_report_to_stdout())
+        return;
     const long long index = ++export_report_events();
-    export_report_emit(std::string("[PROGRESS] export event=") + std::to_string(index) + " frame=" +
-                       std::to_string(done) + "/" + std::to_string(total) + "\n");
+    export_report_emit(std::string("[PROGRESS] export event=") + std::to_string(index) +
+                       " frame=" + std::to_string(done) + "/" + std::to_string(total) + "\n");
 }
 
 inline void report_export_stage_event(const std::string &stage, long long step, long long steps) {
-    if (!export_report_to_stdout()) return;
+    if (!export_report_to_stdout())
+        return;
     const long long index = ++export_report_events();
-    export_report_emit(std::string("[PROGRESS] export event=") + std::to_string(index) + " stage=" +
-                       (stage.empty() ? std::string("-") : stage) + " step=" + std::to_string(step) + "/" +
+    export_report_emit(std::string("[PROGRESS] export event=") + std::to_string(index) +
+                       " stage=" + (stage.empty() ? std::string("-") : stage) + " step=" + std::to_string(step) + "/" +
                        std::to_string(steps) + "\n");
 }
 
 inline void report_export_commit(const std::string &path, long long bytes, const std::string &sha256,
-                                long long events) {
-    if (!export_report_to_stdout()) return;
+                                 long long events) {
+    if (!export_report_to_stdout())
+        return;
     std::error_code error;
     const std::filesystem::path absolute = std::filesystem::absolute(std::filesystem::u8path(path), error);
     const std::string reported = error ? path : absolute.u8string();
     export_report_emit(std::string("[COMMIT] export event=rename path=") + reported + " bytes=" +
-                       std::to_string(bytes) + " sha256=" + sha256 + " events=" +
-                       std::to_string(events) + "\n");
+                       std::to_string(bytes) + " sha256=" + sha256 + " events=" + std::to_string(events) + "\n");
     export_report_events() = 0;
 }
 

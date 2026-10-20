@@ -21,7 +21,7 @@
 namespace mmdm {
 namespace {
 
-OperatorResult fail(const std::string& message) {
+OperatorResult fail(const std::string &message) {
     OperatorResult result;
     result.ok = false;
     const std::string line = log_line(LogLevel::Fail, message);
@@ -30,35 +30,42 @@ OperatorResult fail(const std::string& message) {
     return result;
 }
 
-bool parse_int(const std::string& text, long long& out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_int(const std::string &text, long long &out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     out = value;
     return true;
 }
 
-std::string jmatrix(const Mat4& m) {
+std::string jmatrix(const Mat4 &m) {
     std::string out = "[";
     for (int i = 0; i < 16; i++) {
-        if (i != 0) out += ",";
+        if (i != 0)
+            out += ",";
         out += json::number(m.m[i]);
     }
     out += "]";
     return out;
 }
 
-std::string csv_field(const std::string& value) {
+std::string csv_field(const std::string &value) {
     bool needs_quote = false;
     for (char c : value) {
-        if (c == ',' || c == '"' || c == '\n' || c == '\r') needs_quote = true;
+        if (c == ',' || c == '"' || c == '\n' || c == '\r')
+            needs_quote = true;
     }
-    if (!needs_quote) return value;
+    if (!needs_quote)
+        return value;
     std::string out = "\"";
     for (char c : value) {
-        if (c == '"') out += "\"\"";
-        else out.push_back(c);
+        if (c == '"')
+            out += "\"\"";
+        else
+            out.push_back(c);
     }
     out += "\"";
     return out;
@@ -76,7 +83,7 @@ std::string csv_header() {
     return out;
 }
 
-std::string csv_matrix(const Mat4& m) {
+std::string csv_matrix(const Mat4 &m) {
     std::string out;
     for (int i = 0; i < 16; i++) {
         out += ",";
@@ -87,15 +94,14 @@ std::string csv_matrix(const Mat4& m) {
 
 }
 
-OperatorResult dump_bones_execute(const Params& params) {
+OperatorResult dump_bones_execute(const Params &params) {
     OperatorResult result;
 
     const auto model_param = params.find("model");
     if (model_param == params.end() || model_param->second.empty()) {
-        result.refuse(
-            "dump_bones: the headless entry needs --model <pmx>: it reads that model file and walks it"
-            " through the motion, while the interactive entry takes the model from the session; without it"
-            " there is no skeleton to walk, so nothing was written");
+        result.refuse("dump_bones: the headless entry needs --model <pmx>: it reads that model file and walks it"
+                      " through the motion, while the interactive entry takes the model from the session; without it"
+                      " there is no skeleton to walk, so nothing was written");
         return result;
     }
     const auto output_param = params.find("output");
@@ -104,7 +110,8 @@ OperatorResult dump_bones_execute(const Params& params) {
     }
 
     std::string format = "json";
-    if (const auto it = params.find("format"); it != params.end() && !it->second.empty()) format = it->second;
+    if (const auto it = params.find("format"); it != params.end() && !it->second.empty())
+        format = it->second;
     if (format != "json" && format != "csv") {
         return fail("unknown --format '" + format + "': expected json or csv");
     }
@@ -120,7 +127,8 @@ OperatorResult dump_bones_execute(const Params& params) {
         substeps_given = true;
     }
     std::string profile = "none";
-    if (const auto it = params.find("profile"); it != params.end() && !it->second.empty()) profile = it->second;
+    if (const auto it = params.find("profile"); it != params.end() && !it->second.empty())
+        profile = it->second;
     std::string vertices_path;
     if (const auto it = params.find("vertices"); it != params.end() && !it->second.empty()) {
         vertices_path = it->second;
@@ -148,20 +156,24 @@ OperatorResult dump_bones_execute(const Params& params) {
     long long start = 0;
     long long end = has_motion ? static_cast<long long>(model.motion.max_frame) : 0;
     if (const auto it = params.find("start"); it != params.end() && !it->second.empty()) {
-        if (!parse_int(it->second, start)) return fail("--start must be an integer, got '" + it->second + "'");
+        if (!parse_int(it->second, start))
+            return fail("--start must be an integer, got '" + it->second + "'");
     }
     if (const auto it = params.find("end"); it != params.end() && !it->second.empty()) {
-        if (!parse_int(it->second, end)) return fail("--end must be an integer, got '" + it->second + "'");
+        if (!parse_int(it->second, end))
+            return fail("--end must be an integer, got '" + it->second + "'");
     }
-    if (start < 0 || end < 0) return fail("--start/--end must not be negative");
-    if (end < start) return fail("--end (" + std::to_string(end) + ") is before --start (" + std::to_string(start) + ")");
+    if (start < 0 || end < 0)
+        return fail("--start/--end must not be negative");
+    if (end < start)
+        return fail("--end (" + std::to_string(end) + ") is before --start (" + std::to_string(start) + ")");
 
     const std::size_t bone_count = model.skeleton.bones.size();
     const std::size_t frame_count = static_cast<std::size_t>(end - start + 1);
     char summary[640];
-    std::snprintf(summary, sizeof(summary),
-                  "evaluating model '%s' (%zu bones) frames %lld..%lld (%zu frames)%s", model.name.c_str(),
-                  bone_count, start, end, frame_count, has_motion ? "" : " with no motion (rest pose + no IK keys)");
+    std::snprintf(summary, sizeof(summary), "evaluating model '%s' (%zu bones) frames %lld..%lld (%zu frames)%s",
+                  model.name.c_str(), bone_count, start, end, frame_count,
+                  has_motion ? "" : " with no motion (rest pose + no IK keys)");
     result.log.push_back(log_line(LogLevel::Info, summary));
     if (has_motion) {
         std::snprintf(summary, sizeof(summary), "motion file '%s' parsed in %.1f ms | camera keyframes %zu",
@@ -169,7 +181,7 @@ OperatorResult dump_bones_execute(const Params& params) {
         result.log.push_back(log_line(LogLevel::Info, summary));
     }
 
-    for (const SceneWarning& warning : model.warnings) {
+    for (const SceneWarning &warning : model.warnings) {
         result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
     }
 
@@ -180,18 +192,21 @@ OperatorResult dump_bones_execute(const Params& params) {
     scene.timeline.fps = kTimelineFPS;
 
     std::unique_ptr<PhysicsStepper> owned_stepper;
-    PhysicsStepper* stepper = nullptr;
+    PhysicsStepper *stepper = nullptr;
     std::string profile_label = profile;
     ResolvedPhysicsInputs inputs = resolve_physics_inputs_without_physics(substeps);
     if (profile != "none") {
         PhysicsProfileLoad loaded = resolve_physics_profile(profile);
-        for (const std::string& line : loaded.log) result.log.push_back(line);
+        for (const std::string &line : loaded.log)
+            result.log.push_back(line);
         if (!loaded.ok()) {
-            for (const std::string& error : loaded.errors) result.log.push_back(log_line(LogLevel::Fail, error));
+            for (const std::string &error : loaded.errors)
+                result.log.push_back(log_line(LogLevel::Fail, error));
             result.ok = false;
             return result;
         }
-        if (!substeps_given) substeps = loaded.profile.substeps;
+        if (!substeps_given)
+            substeps = loaded.profile.substeps;
         if (!loaded.profile.allows_substeps(substeps)) {
             return fail("--substeps " + std::to_string(substeps) + " is not allowed by the profile '" +
                         loaded.profile.name + "' (allowed " + loaded.profile.allowed_substeps_text() +
@@ -206,8 +221,7 @@ OperatorResult dump_bones_execute(const Params& params) {
         std::snprintf(physics_summary, sizeof(physics_summary),
                       "physics: profile '%s' (%s), %d substep(s), step_seconds=%.10g -> rigid bodies and joints "
                       "are advanced and the physics bones are written back",
-                      loaded.profile.name.c_str(), loaded.profile.origin_name(), inputs.substeps,
-                      inputs.step_seconds);
+                      loaded.profile.name.c_str(), loaded.profile.origin_name(), inputs.substeps, inputs.step_seconds);
         result.log.push_back(log_line(LogLevel::Info, physics_summary));
     }
 
@@ -221,9 +235,9 @@ OperatorResult dump_bones_execute(const Params& params) {
     }
     for (long long frame = start; frame <= end; frame++) {
         evaluator.evaluate(scene, static_cast<FrameIndex>(frame));
-        const std::vector<BonePose>& bones = evaluator.results().front().bones;
+        const std::vector<BonePose> &bones = evaluator.results().front().bones;
         for (std::size_t i = 0; i < bones.size(); i++) {
-            const std::string& name = scene.models[0].skeleton.bones[i].name;
+            const std::string &name = scene.models[0].skeleton.bones[i].name;
             if (format == "json") {
                 buffer += "{\"frame\":";
                 buffer += json::integer(frame);
@@ -246,14 +260,15 @@ OperatorResult dump_bones_execute(const Params& params) {
         }
         if (!vertices_path.empty()) {
             evaluator.skin(scene, 0);
-            const std::vector<Vec3>& positions = evaluator.results().front().skinned_positions;
+            const std::vector<Vec3> &positions = evaluator.results().front().skinned_positions;
             vertex_buffer += "{\"frame\":";
             vertex_buffer += json::integer(frame);
             vertex_buffer += ",\"count\":";
             vertex_buffer += json::integer(static_cast<long long>(positions.size()));
             vertex_buffer += ",\"v\":[";
             for (std::size_t v = 0; v < positions.size(); v++) {
-                if (v != 0) vertex_buffer += ",";
+                if (v != 0)
+                    vertex_buffer += ",";
                 vertex_buffer += "[";
                 vertex_buffer += json::number(positions[v].x);
                 vertex_buffer += ",";
@@ -268,30 +283,33 @@ OperatorResult dump_bones_execute(const Params& params) {
 
     {
         std::ofstream out(output_param->second, std::ios::binary | std::ios::trunc);
-        if (!out) return fail("cannot open output file '" + output_param->second + "' for writing");
+        if (!out)
+            return fail("cannot open output file '" + output_param->second + "' for writing");
         out.write(buffer.data(), static_cast<std::streamsize>(buffer.size()));
         out.flush();
-        if (!out) return fail("failed to write output file '" + output_param->second + "'");
+        if (!out)
+            return fail("failed to write output file '" + output_param->second + "'");
     }
     if (!vertices_path.empty()) {
         std::ofstream out(vertices_path, std::ios::binary | std::ios::trunc);
-        if (!out) return fail("cannot open vertices output file '" + vertices_path + "' for writing");
+        if (!out)
+            return fail("cannot open vertices output file '" + vertices_path + "' for writing");
         out.write(vertex_buffer.data(), static_cast<std::streamsize>(vertex_buffer.size()));
         out.flush();
-        if (!out) return fail("failed to write vertices output file '" + vertices_path + "'");
+        if (!out)
+            return fail("failed to write vertices output file '" + vertices_path + "'");
         std::snprintf(summary, sizeof(summary), "wrote %zu skinned vertex frames to %s", frame_count,
                       vertices_path.c_str());
         result.log.push_back(log_line(LogLevel::Info, summary));
     }
 
-    for (const EvalWarning& warning : evaluator.warnings()) {
+    for (const EvalWarning &warning : evaluator.warnings()) {
         result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
     }
 
     const std::size_t sample_count = frame_count * bone_count;
-    std::snprintf(summary, sizeof(summary),
-                  "wrote %zu samples (%zu frames x %zu bones) to %s as %s (%zu bytes)", sample_count,
-                  frame_count, bone_count, output_param->second.c_str(), format.c_str(), buffer.size());
+    std::snprintf(summary, sizeof(summary), "wrote %zu samples (%zu frames x %zu bones) to %s as %s (%zu bytes)",
+                  sample_count, frame_count, bone_count, output_param->second.c_str(), format.c_str(), buffer.size());
     result.log.push_back(log_line(LogLevel::Info, summary));
     std::snprintf(summary, sizeof(summary), "dump_bones (read %.1f ms, %zu bones)", load_stats.total_ms(), bone_count);
     result.log.push_back(log_line(LogLevel::Ok, summary));
@@ -306,8 +324,7 @@ OperatorResult dump_bones_execute(const Params& params) {
     data += "," + json::quote("bytes") + ":" + json::integer(static_cast<long long>(buffer.size()));
     if (!vertices_path.empty()) {
         data += "," + json::quote("vertices") + ":" + json::quote(vertices_path);
-        data += "," + json::quote("vertex_bytes") + ":" +
-                json::integer(static_cast<long long>(vertex_buffer.size()));
+        data += "," + json::quote("vertex_bytes") + ":" + json::integer(static_cast<long long>(vertex_buffer.size()));
     }
     data += "}";
     result.data_json = data;
@@ -315,8 +332,7 @@ OperatorResult dump_bones_execute(const Params& params) {
 }
 
 Operator dump_bones_headless_half() {
-    Operator op{"dump_bones", {kWayExecute, false, false,
-                               OperatorVisibility::Visible}};
+    Operator op{"dump_bones", {kWayExecute, false, false, OperatorVisibility::Visible}};
     op.execute = dump_bones_execute;
     op.rules_of_the_way = dump_bones_flag_scope_error;
     return op;

@@ -6,7 +6,7 @@
 namespace mmdm {
 namespace gui {
 
-const std::vector<std::string>& rhi_names();
+const std::vector<std::string> &rhi_names();
 
 }
 }

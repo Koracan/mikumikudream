@@ -31,11 +31,13 @@ namespace gui {
 
 bool world_start_point_for(const std::string &preview, WorldStartPoint *out) {
     if (preview == kPreviewExport) {
-        if (out != nullptr) *out = WorldStartPoint::StartFrame;
+        if (out != nullptr)
+            *out = WorldStartPoint::StartFrame;
         return true;
     }
     if (preview == kPreviewRealTime) {
-        if (out != nullptr) *out = WorldStartPoint::CurrentState;
+        if (out != nullptr)
+            *out = WorldStartPoint::CurrentState;
         return true;
     }
     return false;
@@ -47,10 +49,14 @@ std::string world_start_point_text(WorldStartPoint point) {
 
 std::string world_rebuild_reason_text(WorldRebuildReason reason) {
     switch (reason) {
-    case WorldRebuildReason::FrameRewound: return std::string("frame-rewound");
-    case WorldRebuildReason::InputsChanged: return std::string("world-inputs-changed");
-    case WorldRebuildReason::SameFrameRerun: return std::string("same-frame-rerun");
-    case WorldRebuildReason::None: break;
+    case WorldRebuildReason::FrameRewound:
+        return std::string("frame-rewound");
+    case WorldRebuildReason::InputsChanged:
+        return std::string("world-inputs-changed");
+    case WorldRebuildReason::SameFrameRerun:
+        return std::string("same-frame-rerun");
+    case WorldRebuildReason::None:
+        break;
     }
     return std::string("none");
 }
@@ -59,23 +65,27 @@ namespace {
 
 WorldRebuildReason weakened_rebuild_judgment() {
     const char *text = std::getenv("MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT");
-    if (text == nullptr) return WorldRebuildReason::None;
+    if (text == nullptr)
+        return WorldRebuildReason::None;
     const std::string name(text);
-    if (name == "frame-rewound") return WorldRebuildReason::FrameRewound;
-    if (name == "world-inputs-changed") return WorldRebuildReason::InputsChanged;
-    if (name == "same-frame-rerun") return WorldRebuildReason::SameFrameRerun;
+    if (name == "frame-rewound")
+        return WorldRebuildReason::FrameRewound;
+    if (name == "world-inputs-changed")
+        return WorldRebuildReason::InputsChanged;
+    if (name == "same-frame-rerun")
+        return WorldRebuildReason::SameFrameRerun;
     return WorldRebuildReason::None;
 }
 
 }
 
-ExportWorldPolicy::ExportWorldPolicy(WorldStartPoint start)
-    : start_(start), weakened_(weakened_rebuild_judgment()) {}
+ExportWorldPolicy::ExportWorldPolicy(WorldStartPoint start) : start_(start), weakened_(weakened_rebuild_judgment()) {}
 
 WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepper, FrameIndex target,
-                                                    std::uint64_t wanted_inputs_digest) const {
+                                                     std::uint64_t wanted_inputs_digest) const {
     const PhysicsWorldReadings readings = stepper.readings();
-    if (readings.world_frame < 0) return WorldRebuildReason::None;
+    if (readings.world_frame < 0)
+        return WorldRebuildReason::None;
     WorldRebuildReason reason = WorldRebuildReason::None;
     if (starts_over() && target < readings.world_frame) {
         reason = WorldRebuildReason::FrameRewound;
@@ -84,14 +94,16 @@ WorldRebuildReason ExportWorldPolicy::rebuild_reason(const PhysicsStepper &stepp
     } else if (target == readings.world_frame && readings.steps != readings.steps_at_frame_begin) {
         reason = WorldRebuildReason::SameFrameRerun;
     }
-    if (reason != WorldRebuildReason::None && reason == weakened_) return WorldRebuildReason::None;
+    if (reason != WorldRebuildReason::None && reason == weakened_)
+        return WorldRebuildReason::None;
     return reason;
 }
 
 WorldRebuildReason ExportWorldPolicy::apply(PhysicsStepper &stepper, Scene &scene, FrameIndex target,
                                             std::uint64_t wanted_inputs_digest) {
     const WorldRebuildReason reason = rebuild_reason(stepper, target, wanted_inputs_digest);
-    if (reason == WorldRebuildReason::None) return reason;
+    if (reason == WorldRebuildReason::None)
+        return reason;
     const PhysicsWorldReadings before = stepper.readings();
     PhysicsWorldRebuildNote note;
     note.previous_frame = before.world_frame;
@@ -102,10 +114,13 @@ WorldRebuildReason ExportWorldPolicy::apply(PhysicsStepper &stepper, Scene &scen
 }
 
 void TimelineSession::apply_world_input_injection(FrameIndex frame) {
-    if (inject_world_input_frame_ < 0 || frame != inject_world_input_frame_) return;
-    if (injected_world_input_) return;
+    if (inject_world_input_frame_ < 0 || frame != inject_world_input_frame_)
+        return;
+    if (injected_world_input_)
+        return;
     injected_world_input_ = true;
-    if (inject_world_input_mode_ == "none") return;
+    if (inject_world_input_mode_ == "none")
+        return;
     PhysicsWorldInputSwap swap;
     if (inject_world_input_mode_ == "gravity") {
         swap.has_gravity = true;
@@ -137,23 +152,27 @@ SeedPreroll seed_preroll_for(WorldStartPoint start, const PhysicsProfile &profil
 }
 
 void TimelineSession::apply_seed_preroll() {
-    if (owned_stepper_ == nullptr) return;
+    if (owned_stepper_ == nullptr)
+        return;
     const SeedPreroll seed = seed_preroll_for(world_policy_.start(), world_profile_);
     owned_stepper_->set_seed_preroll(seed.blend_steps, seed.hold_steps);
 }
 
 std::uint64_t TimelineSession::wanted_world_inputs_digest() const {
-    if (owned_stepper_ == nullptr) return 0;
+    if (owned_stepper_ == nullptr)
+        return 0;
     return physics_world_digest(resolve_physics_inputs(world_profile_, request_.substeps), scene_);
 }
 
 WorldRebuildReason TimelineSession::advance_world_policy(FrameIndex seed_frame) {
-    if (owned_stepper_ == nullptr) return WorldRebuildReason::None;
+    if (owned_stepper_ == nullptr)
+        return WorldRebuildReason::None;
     apply_world_input_injection(seed_frame);
     apply_seed_preroll();
     const WorldRebuildReason reason =
         world_policy_.apply(*owned_stepper_, scene_, seed_frame, wanted_world_inputs_digest());
-    if (reason != WorldRebuildReason::None) rebuild_requests_++;
+    if (reason != WorldRebuildReason::None)
+        rebuild_requests_++;
     return reason;
 }
 
@@ -165,8 +184,7 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
         readings.problem = "[FAIL] timeline: there is no session to switch the preview of (open it first)";
         return readings;
     }
-    const FrameIndex frame =
-        static_cast<FrameIndex>(display_frame_ >= 0 ? display_frame_ : request_.start_frame);
+    const FrameIndex frame = static_cast<FrameIndex>(display_frame_ >= 0 ? display_frame_ : request_.start_frame);
     if (!frame_in_live_range(frame)) {
         readings.problem = out_of_range_text(frame);
         return readings;
@@ -178,7 +196,8 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
     readings.evaluations_before = evaluations_;
     readings.rewinds_before = rewinds_;
     const long long requests_before = rebuild_requests_;
-    if (owned_stepper_ != nullptr) readings.steps_before = owned_stepper_->readings().steps;
+    if (owned_stepper_ != nullptr)
+        readings.steps_before = owned_stepper_->readings().steps;
 
     world_policy_ = ExportWorldPolicy(point);
     meta_.world_start = world_start_point_text(point);
@@ -204,7 +223,8 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
     readings.rewinds_after = rewinds_;
     readings.rebuild_requests = rebuild_requests_ - requests_before;
     readings.rebuilt = readings.rebuild_requests > 0;
-    if (owned_stepper_ != nullptr) readings.steps_after = owned_stepper_->readings().steps;
+    if (owned_stepper_ != nullptr)
+        readings.steps_after = owned_stepper_->readings().steps;
     readings.ok = true;
     readings.text =
         std::string(point == WorldStartPoint::StartFrame
@@ -215,22 +235,17 @@ PreviewSwitchReadings TimelineSession::switch_preview(WorldStartPoint point) {
                           " replayed, the world frame did not move)") +
         " | world_rebuilt=" + (readings.rebuilt ? "1" : "0") +
         " rebuild_requests=" + std::to_string(readings.rebuild_requests) +
-        " rebuild_reason=" + readings.rebuild_reason +
-        " replayed=" + (readings.replayed
-                            ? (std::to_string(readings.replay_from) + "->" + std::to_string(readings.replay_to))
-                            : std::string("none")) +
+        " rebuild_reason=" + readings.rebuild_reason + " replayed=" +
+        (readings.replayed ? (std::to_string(readings.replay_from) + "->" + std::to_string(readings.replay_to))
+                           : std::string("none")) +
         " world_frame=" + std::to_string(readings.world_frame_before) + "->" +
-        std::to_string(readings.world_frame_after) +
-        " stepper_steps=" + std::to_string(readings.steps_before) + "->" +
-        std::to_string(readings.steps_after) +
-        " evaluations=" + std::to_string(readings.evaluations_before) + "->" +
-        std::to_string(readings.evaluations_after) +
-        " rewinds=" + std::to_string(readings.rewinds_before) + "->" +
-        std::to_string(readings.rewinds_after) +
-        " has_world=" + (readings.has_world ? "1" : "0") +
+        std::to_string(readings.world_frame_after) + " stepper_steps=" + std::to_string(readings.steps_before) + "->" +
+        std::to_string(readings.steps_after) + " evaluations=" + std::to_string(readings.evaluations_before) + "->" +
+        std::to_string(readings.evaluations_after) + " rewinds=" + std::to_string(readings.rewinds_before) + "->" +
+        std::to_string(readings.rewinds_after) + " has_world=" + (readings.has_world ? "1" : "0") +
         " world_start=" + readings.to;
-    log_.push_back("[INFO] timeline: preview switch (world start " + readings.from + " -> " + readings.to + "): " +
-                   readings.text);
+    log_.push_back("[INFO] timeline: preview switch (world start " + readings.from + " -> " + readings.to +
+                   "): " + readings.text);
     return readings;
 }
 
@@ -281,30 +296,28 @@ PhysicsResetReadings TimelineSession::reset_physics() {
     readings.requests_total = rebuild_requests_;
     readings.steps_after = owned_stepper_->readings().steps;
     readings.ok = true;
-    readings.text = "the world was DISCARDED and reseeded at frame " + std::to_string(frame) +
-                    " (from that frame's own pose - the frame the session stands on, frame number unchanged)" +
-                    " and it carried on: this frame's physics was taken on that frame again" +
-                    " | reseeded_at=" + std::to_string(frame) +
-                    " rebuild_requests=" + std::to_string(readings.rebuild_requests) +
-                    " requests_total=" + std::to_string(readings.requests_total) +
-                    " world_frame=" + std::to_string(readings.world_frame_before) + "->" +
-                    std::to_string(readings.world_frame_after) +
-                    " stepper_steps=" + std::to_string(readings.steps_before) + "->" +
-                    std::to_string(readings.steps_after) +
-                    " evaluations=" + std::to_string(readings.evaluations_before) + "->" +
-                    std::to_string(readings.evaluations_after) +
-                    " world_start=" + world_start_point_text(world_policy_.start());
+    readings.text =
+        "the world was DISCARDED and reseeded at frame " + std::to_string(frame) +
+        " (from that frame's own pose - the frame the session stands on, frame number unchanged)" +
+        " and it carried on: this frame's physics was taken on that frame again" +
+        " | reseeded_at=" + std::to_string(frame) + " rebuild_requests=" + std::to_string(readings.rebuild_requests) +
+        " requests_total=" + std::to_string(readings.requests_total) +
+        " world_frame=" + std::to_string(readings.world_frame_before) + "->" +
+        std::to_string(readings.world_frame_after) + " stepper_steps=" + std::to_string(readings.steps_before) + "->" +
+        std::to_string(readings.steps_after) + " evaluations=" + std::to_string(readings.evaluations_before) + "->" +
+        std::to_string(readings.evaluations_after) + " world_start=" + world_start_point_text(world_policy_.start());
     log_.push_back("[INFO] timeline: reset physics: " + readings.text);
     return readings;
 }
 
 bool TimelineSession::world_stands_on_the_cursor() const {
-    return owned_stepper_ != nullptr && !scene_.models.empty() && world_frame_ >= 0 &&
-           world_frame_ == display_frame_ && !world_results_stale_;
+    return owned_stepper_ != nullptr && !scene_.models.empty() && world_frame_ >= 0 && world_frame_ == display_frame_ &&
+           !world_results_stale_;
 }
 
 bool TimelineSession::continue_the_world_one_beat() {
-    if (!world_stands_on_the_cursor()) return false;
+    if (!world_stands_on_the_cursor())
+        return false;
     const FrameIndex frame = static_cast<FrameIndex>(world_frame_);
     bool advanced = false;
     {
@@ -335,8 +348,9 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
     } else if (starts_over) {
         from = start;
         log_.push_back("[INFO] timeline: scrubbing backwards (the world is at " + std::to_string(world_frame_) +
-                            " frames, the target " + std::to_string(target) + "): the physics world is REBUILT from the start frame (" +
-                            std::to_string(start) + ") and runs continuously to the target frame");
+                       " frames, the target " + std::to_string(target) +
+                       "): the physics world is REBUILT from the start frame (" + std::to_string(start) +
+                       ") and runs continuously to the target frame");
     } else {
         from = target;
     }
@@ -353,9 +367,10 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
             const WorldRebuildReason rebuilt = advance_world_policy(frame);
             if (rebuilt != WorldRebuildReason::None) {
                 rewinds_++;
-                log_.push_back("[INFO] timeline: the physics world was rebuilt at frame " +
-                               std::to_string(frame) + " (" + world_rebuild_reason_text(rebuilt) + ")");
-                if (sample != nullptr) sample->world_rebuild_reason = world_rebuild_reason_text(rebuilt);
+                log_.push_back("[INFO] timeline: the physics world was rebuilt at frame " + std::to_string(frame) +
+                               " (" + world_rebuild_reason_text(rebuilt) + ")");
+                if (sample != nullptr)
+                    sample->world_rebuild_reason = world_rebuild_reason_text(rebuilt);
             }
             evaluator_->evaluate(scene_, frame);
             evaluations_++;
@@ -367,10 +382,12 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
     world_results_stale_ = false;
     if (was_backwards && starts_over && owned_stepper_ != nullptr) {
         if (!owned_stepper_->report().world_rewound) {
-            note_warning("timeline.rewind_not_reported",
-                         "scrubbed back to frame " + std::to_string(target) + ", but the physics stepper did NOT report "
-                         "world-rewound - the world may keep running with the history of the previous segment (the rebuild-from-the-start-frame"
-                         " required by ADR-0009 did not happen). The retroactive byte acceptance for the same frame is in the frame_mismatch below.");
+            note_warning(
+                "timeline.rewind_not_reported",
+                "scrubbed back to frame " + std::to_string(target) +
+                    ", but the physics stepper did NOT report "
+                    "world-rewound - the world may keep running with the history of the previous segment (the rebuild-from-the-start-frame"
+                    " required by ADR-0009 did not happen). The retroactive byte acceptance for the same frame is in the frame_mismatch below.");
         } else if (sample != nullptr) {
             sample->rewound = true;
         }

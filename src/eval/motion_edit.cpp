@@ -15,11 +15,12 @@
 namespace mmdm {
 namespace {
 
-std::string bone_name_list(const DeformSkeleton& skeleton, std::size_t cap = 16) {
+std::string bone_name_list(const DeformSkeleton &skeleton, std::size_t cap = 16) {
     std::string text;
     const std::size_t shown = std::min(cap, skeleton.bones.size());
     for (std::size_t i = 0; i < shown; i++) {
-        if (i != 0) text += ", ";
+        if (i != 0)
+            text += ", ";
         text += "'" + skeleton.bones[i].name + "'";
     }
     if (skeleton.bones.size() > shown) {
@@ -28,36 +29,37 @@ std::string bone_name_list(const DeformSkeleton& skeleton, std::size_t cap = 16)
     return text;
 }
 
-BoneTrack* find_track(Motion& motion, const std::string& name) {
-    for (BoneTrack& track : motion.bone_tracks) {
-        if (track.bone_name == name) return &track;
+BoneTrack *find_track(Motion &motion, const std::string &name) {
+    for (BoneTrack &track : motion.bone_tracks) {
+        if (track.bone_name == name)
+            return &track;
     }
     return nullptr;
 }
 
-std::vector<std::size_t> keys_at(const BoneTrack& track, FrameIndex frame) {
+std::vector<std::size_t> keys_at(const BoneTrack &track, FrameIndex frame) {
     std::vector<std::size_t> out;
     for (std::size_t i = 0; i < track.keyframes.size(); i++) {
-        if (track.keyframes[i].frame == frame) out.push_back(i);
+        if (track.keyframes[i].frame == frame)
+            out.push_back(i);
     }
     return out;
 }
 
-void fill_inserted_curves(BoneKeyframe& key, const BoneTrack& track, FrameIndex frame) {
+void fill_inserted_curves(BoneKeyframe &key, const BoneTrack &track, FrameIndex frame) {
     set_curves(key, inserted_key_curves(
-                        track.keyframes.size(), frame,
-                        [&](std::size_t i) { return track.keyframes[i].frame; },
+                        track.keyframes.size(), frame, [&](std::size_t i) { return track.keyframes[i].frame; },
                         [&](std::size_t i) { return curves_of_key(track.keyframes[i]); }));
 }
 
-bool same_vec3(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
-bool same_vec4(const Vec4& a, const Vec4& b) { return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w; }
+bool same_vec3(const Vec3 &a, const Vec3 &b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+bool same_vec4(const Vec4 &a, const Vec4 &b) { return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w; }
 
-bool same_curve(const InterpolationCurve& a, const InterpolationCurve& b) {
+bool same_curve(const InterpolationCurve &a, const InterpolationCurve &b) {
     return a.x1 == b.x1 && a.y1 == b.y1 && a.x2 == b.x2 && a.y2 == b.y2;
 }
 
-bool same_keyframe(const BoneKeyframe& a, const BoneKeyframe& b) {
+bool same_keyframe(const BoneKeyframe &a, const BoneKeyframe &b) {
     return a.frame == b.frame && same_vec3(a.translation, b.translation) && same_vec4(a.rotation, b.rotation) &&
            same_curve(a.ix, b.ix) && same_curve(a.iy, b.iy) && same_curve(a.iz, b.iz) &&
            same_curve(a.irotation, b.irotation) && a.physics_simulation_enabled == b.physics_simulation_enabled &&
@@ -71,15 +73,19 @@ struct IkLocalOwner {
     std::vector<BoneIndex> append_path;
 };
 
-IkLocalOwner joint_of_enabled_ik(const DeformSkeleton& skeleton, const SampledMotion& sampled, BoneIndex bone) {
+IkLocalOwner joint_of_enabled_ik(const DeformSkeleton &skeleton, const SampledMotion &sampled, BoneIndex bone) {
     IkLocalOwner out;
-    if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size()) return out;
+    if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
+        return out;
     for (std::size_t i = 0; i < skeleton.bones.size(); i++) {
-        const BoneIk& ik = skeleton.bones[i].ik;
-        if (!ik.enabled) continue;
-        if (!ik_switch_on(sampled, static_cast<BoneIndex>(i))) continue;
-        for (const IkJointLimit& limit : ik.joint_limits) {
-            if (limit.bone != bone) continue;
+        const BoneIk &ik = skeleton.bones[i].ik;
+        if (!ik.enabled)
+            continue;
+        if (!ik_switch_on(sampled, static_cast<BoneIndex>(i)))
+            continue;
+        for (const IkJointLimit &limit : ik.joint_limits) {
+            if (limit.bone != bone)
+                continue;
             out.ik_bone = static_cast<BoneIndex>(i);
             out.joint = bone;
             return out;
@@ -88,35 +94,43 @@ IkLocalOwner joint_of_enabled_ik(const DeformSkeleton& skeleton, const SampledMo
     return out;
 }
 
-bool has_append_transform(const DeformSkeleton& skeleton, BoneIndex bone) {
-    if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size()) return false;
-    const BoneAppend& ap = skeleton.bones[static_cast<std::size_t>(bone)].append;
+bool has_append_transform(const DeformSkeleton &skeleton, BoneIndex bone) {
+    if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size())
+        return false;
+    const BoneAppend &ap = skeleton.bones[static_cast<std::size_t>(bone)].append;
     return (ap.translation || ap.orientation) && !ap.external && ap.parent >= 0 &&
            static_cast<std::size_t>(ap.parent) < skeleton.bones.size();
 }
 
-IkLocalOwner ik_local_owner(const DeformSkeleton& skeleton, const SampledMotion& sampled, BoneIndex bone,
+IkLocalOwner ik_local_owner(const DeformSkeleton &skeleton, const SampledMotion &sampled, BoneIndex bone,
                             std::size_t depth) {
     IkLocalOwner own = joint_of_enabled_ik(skeleton, sampled, bone);
-    if (own.ik_bone >= 0) return own;
-    if (depth >= skeleton.bones.size()) return own;
-    const BoneAppend& ap = skeleton.bones[static_cast<std::size_t>(bone)].append;
-    if (!ap.orientation) return own;
-    if (ap.ratio == 0.0f) return own;
-    if (ap.external) return own;
-    if (!has_append_transform(skeleton, bone)) return own;
+    if (own.ik_bone >= 0)
+        return own;
+    if (depth >= skeleton.bones.size())
+        return own;
+    const BoneAppend &ap = skeleton.bones[static_cast<std::size_t>(bone)].append;
+    if (!ap.orientation)
+        return own;
+    if (ap.ratio == 0.0f)
+        return own;
+    if (ap.external)
+        return own;
+    if (!has_append_transform(skeleton, bone))
+        return own;
     const BoneIndex parent = ap.parent;
     IkLocalOwner source = joint_of_enabled_ik(skeleton, sampled, parent);
     if (source.ik_bone < 0 && !ap.local && has_append_transform(skeleton, parent)) {
         source = ik_local_owner(skeleton, sampled, parent, depth + 1);
     }
-    if (source.ik_bone < 0) return own;
+    if (source.ik_bone < 0)
+        return own;
     IkLocalOwner out = source;
     out.append_path.insert(out.append_path.begin(), parent);
     return out;
 }
 
-std::string ik_joint_list(const DeformSkeleton& skeleton, const BoneIk& ik, std::size_t cap = 16) {
+std::string ik_joint_list(const DeformSkeleton &skeleton, const BoneIk &ik, std::size_t cap = 16) {
     std::string text;
     for (std::size_t i = 0; i < ik.joint_limits.size(); i++) {
         if (i == cap) {
@@ -128,35 +142,38 @@ std::string ik_joint_list(const DeformSkeleton& skeleton, const BoneIk& ik, std:
     return text.empty() ? std::string("(none)") : text;
 }
 
-std::string ik_append_path_text(const DeformSkeleton& skeleton, const IkLocalOwner& owner) {
+std::string ik_append_path_text(const DeformSkeleton &skeleton, const IkLocalOwner &owner) {
     std::string text;
     for (std::size_t i = 0; i < owner.append_path.size(); i++) {
         text += (i == 0 ? "" : " -> ") + ik_bone_label(skeleton, owner.append_path[i]);
-        if (owner.append_path[i] == owner.joint) text += " (the link that IK rotates)";
+        if (owner.append_path[i] == owner.joint)
+            text += " (the link that IK rotates)";
     }
     return text;
 }
 
-std::string ik_solved_refusal_text(const DeformSkeleton& skeleton, const std::string& op, BoneKeyEditKind kind,
-                                   const std::string& bone, BoneIndex bone_index, FrameIndex frame,
-                                   const IkLocalOwner& owner) {
-    const BoneIk& ik = skeleton.bones[static_cast<std::size_t>(owner.ik_bone)].ik;
+std::string ik_solved_refusal_text(const DeformSkeleton &skeleton, const std::string &op, BoneKeyEditKind kind,
+                                   const std::string &bone, BoneIndex bone_index, FrameIndex frame,
+                                   const IkLocalOwner &owner) {
+    const BoneIk &ik = skeleton.bones[static_cast<std::size_t>(owner.ik_bone)].ik;
     const std::string ik_label = ik_bone_label(skeleton, owner.ik_bone);
-    std::string text = op + ": refusing to " + (kind == BoneKeyEditKind::Delete ? "delete" : "write") +
-                       " a key on " + ik_bone_label(skeleton, bone_index) + " at frame " + std::to_string(frame) +
+    std::string text = op + ": refusing to " + (kind == BoneKeyEditKind::Delete ? "delete" : "write") + " a key on " +
+                       ik_bone_label(skeleton, bone_index) + " at frame " + std::to_string(frame) +
                        ": its LOCAL ROTATION at THIS frame is produced by the model's own IK " + ik_label;
     text += " (target " + ik_bone_label(skeleton, ik.target) + ", joints: " + ik_joint_list(skeleton, ik) +
             "), which THIS motion has SWITCHED ON at frame " + std::to_string(frame);
     if (owner.append_path.empty()) {
         text += " -- the bone is one of that IK's links.";
     } else {
-        text += " -- and " + bone + " is not the link itself: it takes that IK's rotation in through append "
-                "(the PMX append term), via " + ik_append_path_text(skeleton, owner) + ".";
+        text += " -- and " + bone +
+                " is not the link itself: it takes that IK's rotation in through append "
+                "(the PMX append term), via " +
+                ik_append_path_text(skeleton, owner) + ".";
     }
     text += " WHY a key cannot carry it: the evaluator builds local = ik_rotate * (anim * base) * append "
             "(skeleton_evaluator.cpp:261-265) and ik_rotate is SOLVED from the IK goal on every frame this IK is "
-            "on (skeleton_evaluator.cpp:432-434), so the rotation you see at (" + bone + ", " +
-            std::to_string(frame) +
+            "on (skeleton_evaluator.cpp:432-434), so the rotation you see at (" +
+            bone + ", " + std::to_string(frame) +
             ") is decided by the file's IK section, not by any key you can put there -- a consumer RE-SOLVES it "
             "with ITS OWN solver. Ticket 19 measured exactly this on this fixture: a sparse link key with the IK "
             "left on moved 31/31 frames, worst 0.791981596 MMD units.";
@@ -188,10 +205,9 @@ struct IkKeyVerdict {
     std::string note;
 };
 
-std::string ik_translation_only_note(const DeformSkeleton& skeleton, const std::string& op, const std::string& bone,
-                                     BoneIndex bone_index, FrameIndex frame, const IkLocalOwner& owner,
-                                     bool inserted) {
-    const BoneIk& ik = skeleton.bones[static_cast<std::size_t>(owner.ik_bone)].ik;
+std::string ik_translation_only_note(const DeformSkeleton &skeleton, const std::string &op, const std::string &bone,
+                                     BoneIndex bone_index, FrameIndex frame, const IkLocalOwner &owner, bool inserted) {
+    const BoneIk &ik = skeleton.bones[static_cast<std::size_t>(owner.ik_bone)].ik;
     return op + ".ik_link_translation_only: " + ik_bone_label(skeleton, bone_index) + " at frame " +
            std::to_string(frame) + " belongs to the model's own IK " + ik_bone_label(skeleton, owner.ik_bone) +
            " (target " + ik_bone_label(skeleton, ik.target) + ", joints: " + ik_joint_list(skeleton, ik) +
@@ -205,13 +221,15 @@ std::string ik_translation_only_note(const DeformSkeleton& skeleton, const std::
            "'s OWN translate handle, or fold this segment into pure FK (fk_to_ik + ik_takeover + collapse/bake)";
 }
 
-IkKeyVerdict judge_ik_solved_key(const DeformSkeleton& skeleton, const SampledMotion& sampled, BoneKeyEditKind kind,
-                                 const BoneKeyEdit& edit, bool will_insert) {
+IkKeyVerdict judge_ik_solved_key(const DeformSkeleton &skeleton, const SampledMotion &sampled, BoneKeyEditKind kind,
+                                 const BoneKeyEdit &edit, bool will_insert) {
     IkKeyVerdict verdict;
     const BoneIndex bone = skeleton.find(edit.bone);
-    if (bone < 0) return verdict;
+    if (bone < 0)
+        return verdict;
     const IkLocalOwner owner = ik_local_owner(skeleton, sampled, bone, 0);
-    if (owner.ik_bone < 0) return verdict;
+    if (owner.ik_bone < 0)
+        return verdict;
     if (kind == BoneKeyEditKind::Set && !edit.has_rotation) {
         verdict.note = ik_translation_only_note(skeleton, bone_key_edit_operator_name(kind), edit.bone, bone,
                                                 edit.frame, owner, will_insert);
@@ -225,20 +243,21 @@ IkKeyVerdict judge_ik_solved_key(const DeformSkeleton& skeleton, const SampledMo
 
 }
 
-const char* bone_key_edit_operator_name(BoneKeyEditKind kind) {
+const char *bone_key_edit_operator_name(BoneKeyEditKind kind) {
     return kind == BoneKeyEditKind::Set ? "motion_set_key" : "motion_delete_key";
 }
 
-bool rotation_is_degenerate(const Vec4& q) {
+bool rotation_is_degenerate(const Vec4 &q) {
     const double norm = std::sqrt(static_cast<double>(q.x) * q.x + static_cast<double>(q.y) * q.y +
                                   static_cast<double>(q.z) * q.z + static_cast<double>(q.w) * q.w);
     return norm < kRotationDegenerateNorm;
 }
 
-std::string rotation_norm_warning(const Vec4& q) {
+std::string rotation_norm_warning(const Vec4 &q) {
     const double norm = std::sqrt(static_cast<double>(q.x) * q.x + static_cast<double>(q.y) * q.y +
                                   static_cast<double>(q.z) * q.z + static_cast<double>(q.w) * q.w);
-    if (std::fabs(norm - 1.0) <= kRotationNormWarningDelta) return {};
+    if (std::fabs(norm - 1.0) <= kRotationNormWarningDelta)
+        return {};
     char buffer[256];
     std::snprintf(buffer, sizeof(buffer),
                   "motion_set_key.rotation_not_unit: the rotation was written VERBATIM (this operator never "
@@ -248,7 +267,7 @@ std::string rotation_norm_warning(const Vec4& q) {
     return buffer;
 }
 
-std::string stale_max_frame_warning(const Motion& motion, const Motion& camera_motion) {
+std::string stale_max_frame_warning(const Motion &motion, const Motion &camera_motion) {
     FrameIndex true_max = 0;
     bool any = false;
     const auto note = [&](FrameIndex frame) {
@@ -257,17 +276,22 @@ std::string stale_max_frame_warning(const Motion& motion, const Motion& camera_m
             any = true;
         }
     };
-    for (const BoneTrack& track : motion.bone_tracks) {
-        for (const BoneKeyframe& key : track.keyframes) note(key.frame);
+    for (const BoneTrack &track : motion.bone_tracks) {
+        for (const BoneKeyframe &key : track.keyframes)
+            note(key.frame);
     }
-    for (const MorphTrack& track : motion.morph_tracks) {
-        for (const MorphKeyframe& key : track.keyframes) note(key.frame);
+    for (const MorphTrack &track : motion.morph_tracks) {
+        for (const MorphKeyframe &key : track.keyframes)
+            note(key.frame);
     }
-    for (const IkTrack& track : motion.ik_tracks) {
-        for (const IkKeyframe& key : track.keyframes) note(key.frame);
+    for (const IkTrack &track : motion.ik_tracks) {
+        for (const IkKeyframe &key : track.keyframes)
+            note(key.frame);
     }
-    for (const CameraKeyframe& key : camera_motion.camera_keyframes) note(key.frame);
-    if (true_max >= motion.max_frame) return {};
+    for (const CameraKeyframe &key : camera_motion.camera_keyframes)
+        note(key.frame);
+    if (true_max >= motion.max_frame)
+        return {};
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer),
                   "motion_edit.stale_max_frame: the motion's keys now end at frame %d but Motion::max_frame is still "
@@ -279,10 +303,10 @@ std::string stale_max_frame_warning(const Motion& motion, const Motion& camera_m
     return buffer;
 }
 
-EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, const BoneKeyEdit& edit) {
+EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, const BoneKeyEdit &edit) {
     EditOutcome out;
     const std::string op = bone_key_edit_operator_name(kind);
-    const auto refuse = [&](const std::string& text) {
+    const auto refuse = [&](const std::string &text) {
         out.ok = false;
         out.refused = true;
         out.changed = false;
@@ -298,7 +322,7 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
         return refuse(op + ": model index " + std::to_string(edit.model) + " is out of range: the scene has " +
                       std::to_string(ctx.scene->models.size()) + " model instance(s)");
     }
-    ModelInstance& model = ctx.scene->models[edit.model];
+    ModelInstance &model = ctx.scene->models[edit.model];
     const BoneIndex bone = model.skeleton.find(edit.bone);
     if (bone < 0) {
         return refuse(op + ": bone '" + edit.bone + "' is not in model '" + model.name + "' (" +
@@ -306,25 +330,28 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
                       "); refusing instead of writing a key nothing can reach (VMD tracks are matched by name)");
     }
 
-    Motion& motion = model.motion;
+    Motion &motion = model.motion;
     if (edit.frame < 0 || edit.frame > motion.max_frame) {
         return refuse(op + ": frame " + std::to_string(edit.frame) + " is outside [0, " +
-                      std::to_string(motion.max_frame) + "] (the motion's max frame): extending a motion's span is a "
+                      std::to_string(motion.max_frame) +
+                      "] (the motion's max frame): extending a motion's span is a "
                       "separate operation, not this one -- nothing was written");
     }
 
-    BoneTrack* track = find_track(motion, edit.bone);
+    BoneTrack *track = find_track(motion, edit.bone);
     std::vector<std::size_t> at;
-    if (track != nullptr) at = keys_at(*track, edit.frame);
+    if (track != nullptr)
+        at = keys_at(*track, edit.frame);
     if (at.size() >= 2) {
         std::string indices;
         for (std::size_t i = 0; i < at.size(); i++) {
-            if (i != 0) indices += ", ";
+            if (i != 0)
+                indices += ", ";
             const int file_record = track->keyframes[at[i]].file_record;
             indices += file_record >= 0 ? ("record " + std::to_string(file_record)) : "record (inserted)";
         }
-        return refuse(op + ": bone '" + edit.bone + "' has " + std::to_string(at.size()) +
-                      " records at frame " + std::to_string(edit.frame) + " (" + indices +
+        return refuse(op + ": bone '" + edit.bone + "' has " + std::to_string(at.size()) + " records at frame " +
+                      std::to_string(edit.frame) + " (" + indices +
                       "). The key at this frame is AMBIGUOUS: the evaluator would silently pick the later one "
                       "(motion_sampler.cpp locate_span), so this operator refuses instead of picking for you -- "
                       "nothing was written");
@@ -334,10 +361,11 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
     SampledMotion sampled;
     sampled.resize(model);
     sampler.sample(edit.frame, sampled);
-    const SampledBoneMotion& sampled_bone = sampled.bones[static_cast<std::size_t>(bone)];
+    const SampledBoneMotion &sampled_bone = sampled.bones[static_cast<std::size_t>(bone)];
 
     const IkKeyVerdict verdict = judge_ik_solved_key(model.skeleton, sampled, kind, edit, at.empty());
-    if (verdict.refuse) return refuse(verdict.message);
+    if (verdict.refuse)
+        return refuse(verdict.message);
     out.note = verdict.note;
 
     if (kind == BoneKeyEditKind::Delete) {
@@ -346,9 +374,11 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
             std::size_t count = 0;
             if (track != nullptr) {
                 count = track->keyframes.size();
-                for (const BoneKeyframe& key : track->keyframes) {
-                    if (key.frame < edit.frame && (previous < 0 || key.frame > previous)) previous = key.frame;
-                    if (key.frame > edit.frame && (next < 0 || key.frame < next)) next = key.frame;
+                for (const BoneKeyframe &key : track->keyframes) {
+                    if (key.frame < edit.frame && (previous < 0 || key.frame > previous))
+                        previous = key.frame;
+                    if (key.frame > edit.frame && (next < 0 || key.frame < next))
+                        next = key.frame;
                 }
             }
             std::string nearest = "the track has no keys at all";
@@ -357,8 +387,8 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
                           (previous >= 0 ? std::to_string(previous) : std::string("(none below)")) + " and " +
                           (next >= 0 ? std::to_string(next) : std::string("(none above)"));
             }
-            return refuse(op + ": bone '" + edit.bone + "' has no key at frame " + std::to_string(edit.frame) +
-                          " (" + std::to_string(count) + " key(s) in this track; " + nearest +
+            return refuse(op + ": bone '" + edit.bone + "' has no key at frame " + std::to_string(edit.frame) + " (" +
+                          std::to_string(count) + " key(s) in this track; " + nearest +
                           "), so there is nothing to delete -- refusing instead of exiting 0 on a deletion that "
                           "never happened");
         }
@@ -380,18 +410,21 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
             std::snprintf(buffer, sizeof(buffer),
                           "%s: --rotation is degenerate (norm %.9g < %.3g): a zero quaternion is not an orientation, "
                           "and this operator never silently normalizes or substitutes one -- nothing was written",
-                          op.c_str(), std::sqrt(static_cast<double>(edit.rotation.x) * edit.rotation.x +
-                                                static_cast<double>(edit.rotation.y) * edit.rotation.y +
-                                                static_cast<double>(edit.rotation.z) * edit.rotation.z +
-                                                static_cast<double>(edit.rotation.w) * edit.rotation.w),
+                          op.c_str(),
+                          std::sqrt(static_cast<double>(edit.rotation.x) * edit.rotation.x +
+                                    static_cast<double>(edit.rotation.y) * edit.rotation.y +
+                                    static_cast<double>(edit.rotation.z) * edit.rotation.z +
+                                    static_cast<double>(edit.rotation.w) * edit.rotation.w),
                           kRotationDegenerateNorm);
             return refuse(buffer);
         }
         if (!at.empty()) {
-            BoneKeyframe& key = track->keyframes[at[0]];
+            BoneKeyframe &key = track->keyframes[at[0]];
             const BoneKeyframe before = key;
-            if (edit.has_translation) key.translation = edit.translation;
-            if (edit.has_rotation) key.rotation = edit.rotation;
+            if (edit.has_translation)
+                key.translation = edit.translation;
+            if (edit.has_rotation)
+                key.rotation = edit.rotation;
             const bool changed = (edit.has_translation && !same_vec3(before.translation, key.translation)) ||
                                  (edit.has_rotation && !same_vec4(before.rotation, key.rotation));
             out.delta.kind = EditDeltaKind::BoneKey;
@@ -416,8 +449,8 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
             key.frame = edit.frame;
             key.translation = edit.has_translation ? edit.translation : sampled_bone.translate;
             key.rotation = edit.has_rotation ? edit.rotation
-                                             : Vec4{sampled_bone.rotate.x, sampled_bone.rotate.y,
-                                                    sampled_bone.rotate.z, sampled_bone.rotate.w};
+                                             : Vec4{sampled_bone.rotate.x, sampled_bone.rotate.y, sampled_bone.rotate.z,
+                                                    sampled_bone.rotate.w};
             fill_inserted_curves(key, *track, edit.frame);
             key.file_record = -1;
             out.delta.kind = EditDeltaKind::BoneKey;
@@ -435,14 +468,15 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
         }
     }
 
-    if (out.changed && ctx.journal != nullptr) ctx.journal->record(out.delta);
+    if (out.changed && ctx.journal != nullptr)
+        ctx.journal->record(out.delta);
     return out;
 }
 
-EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore& restore) {
+EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore &restore) {
     EditOutcome out;
     const std::string op = kMotionRestoreRecordOperatorName;
-    const auto refuse = [&](const std::string& text) {
+    const auto refuse = [&](const std::string &text) {
         out.ok = false;
         out.refused = true;
         out.changed = false;
@@ -459,7 +493,7 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
         return refuse(op + ": model index " + std::to_string(restore.model) + " is out of range: the scene has " +
                       std::to_string(ctx.scene->models.size()) + " model instance(s)");
     }
-    ModelInstance& model = ctx.scene->models[restore.model];
+    ModelInstance &model = ctx.scene->models[restore.model];
     const BoneIndex bone = model.skeleton.find(restore.bone);
     if (bone < 0) {
         return refuse(op + ": bone '" + restore.bone + "' is not in model '" + model.name + "' (" +
@@ -470,23 +504,26 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
     if (restore.record_present && restore.record.frame != restore.frame) {
         return refuse(op + ": the payload contradicts itself: record_present=true but the record's own frame is " +
                       std::to_string(restore.record.frame) + " while this restore targets frame " +
-                      std::to_string(restore.frame) + ". The record would land on a different frame than the "
+                      std::to_string(restore.frame) +
+                      ". The record would land on a different frame than the "
                       "one the payload names -- refusing instead of guessing which of the two is meant");
     }
 
-    Motion& motion = model.motion;
-    BoneTrack* track = find_track(motion, restore.bone);
+    Motion &motion = model.motion;
+    BoneTrack *track = find_track(motion, restore.bone);
     std::vector<std::size_t> at;
-    if (track != nullptr) at = keys_at(*track, restore.frame);
+    if (track != nullptr)
+        at = keys_at(*track, restore.frame);
     if (at.size() >= 2) {
         std::string indices;
         for (std::size_t i = 0; i < at.size(); i++) {
-            if (i != 0) indices += ", ";
+            if (i != 0)
+                indices += ", ";
             const int file_record = track->keyframes[at[i]].file_record;
             indices += file_record >= 0 ? ("record " + std::to_string(file_record)) : "record (inserted)";
         }
-        return refuse(op + ": bone '" + restore.bone + "' has " + std::to_string(at.size()) +
-                      " records at frame " + std::to_string(restore.frame) + " (" + indices +
+        return refuse(op + ": bone '" + restore.bone + "' has " + std::to_string(at.size()) + " records at frame " +
+                      std::to_string(restore.frame) + " (" + indices +
                       "). The slot to restore into is AMBIGUOUS (the evaluator would silently pick the later "
                       "one, motion_sampler.cpp locate_span), so this operator refuses instead of picking for "
                       "you -- nothing was written");
@@ -499,7 +536,7 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
         out.delta.bone.frame = restore.frame;
         out.delta.bone.track_created = false;
         if (at.size() == 1) {
-            BoneKeyframe& slot = track->keyframes[at[0]];
+            BoneKeyframe &slot = track->keyframes[at[0]];
             const BoneKeyframe before = slot;
             slot = restore.record;
             out.delta.bone.had_key = true;
@@ -519,12 +556,12 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
                 position = 0;
                 while (position < track->keyframes.size()) {
                     const int record = track->keyframes[position].file_record;
-                    if (record >= 0 && record > restore.record.file_record) break;
+                    if (record >= 0 && record > restore.record.file_record)
+                        break;
                     position++;
                 }
             }
-            track->keyframes.insert(track->keyframes.begin() + static_cast<std::ptrdiff_t>(position),
-                                    restore.record);
+            track->keyframes.insert(track->keyframes.begin() + static_cast<std::ptrdiff_t>(position), restore.record);
             out.delta.bone.had_key = false;
             out.delta.bone.has_key = true;
             out.delta.bone.before = BoneKeyframe{};
@@ -533,8 +570,8 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
         }
         out.ok = true;
         out.note = op + ".restored: bone '" + restore.bone + "' frame " + std::to_string(restore.frame) +
-                   " record_present=" + (out.delta.bone.had_key ? "true (overwrote the key that was there)"
-                                                                : "true (put the record back)") +
+                   " record_present=" +
+                   (out.delta.bone.had_key ? "true (overwrote the key that was there)" : "true (put the record back)") +
                    " file_record=" + std::to_string(restore.record.file_record) +
                    " drop_track_if_empty=" + (restore.drop_track_if_empty ? "true" : "false");
     } else {
@@ -572,7 +609,8 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
                             : " (the track stays: it existed before that edit)");
     }
 
-    if (out.changed && ctx.journal != nullptr) ctx.journal->record(out.delta);
+    if (out.changed && ctx.journal != nullptr)
+        ctx.journal->record(out.delta);
     return out;
 }
 

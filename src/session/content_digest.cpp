@@ -2,7 +2,7 @@
 
 namespace mmdm {
 
-const std::vector<DigestScopeDecl>& digest_scope_decls() {
+const std::vector<DigestScopeDecl> &digest_scope_decls() {
     static const std::vector<DigestScopeDecl> table = {
         {kDigestScopeEditData,
          "the whole edit data of the session (the source bytes, the vertices and the motion keys are all"
@@ -20,24 +20,27 @@ const std::vector<DigestScopeDecl>& digest_scope_decls() {
     return table;
 }
 
-int digest_scope_slot(const std::string& name) {
-    const std::vector<DigestScopeDecl>& table = digest_scope_decls();
+int digest_scope_slot(const std::string &name) {
+    const std::vector<DigestScopeDecl> &table = digest_scope_decls();
     for (std::size_t i = 0; i < table.size(); ++i) {
-        if (name == table[i].name) return static_cast<int>(i);
+        if (name == table[i].name)
+            return static_cast<int>(i);
     }
     return -1;
 }
 
 std::vector<std::string> digest_scope_names() {
     std::vector<std::string> names;
-    for (const DigestScopeDecl& scope : digest_scope_decls()) names.push_back(scope.name);
+    for (const DigestScopeDecl &scope : digest_scope_decls())
+        names.push_back(scope.name);
     return names;
 }
 
-std::string digest_scope_names_text(const char* separator) {
+std::string digest_scope_names_text(const char *separator) {
     std::string out;
-    for (const DigestScopeDecl& scope : digest_scope_decls()) {
-        if (!out.empty()) out += (separator == nullptr ? "" : separator);
+    for (const DigestScopeDecl &scope : digest_scope_decls()) {
+        if (!out.empty())
+            out += (separator == nullptr ? "" : separator);
         out += scope.name;
     }
     return out;
@@ -47,7 +50,7 @@ std::string digest_scope_help_text() {
     std::string out = "which bytes to digest (the values are a closed set: ";
     out += digest_scope_names_text(" / ");
     out += "). ";
-    for (const DigestScopeDecl& scope : digest_scope_decls()) {
+    for (const DigestScopeDecl &scope : digest_scope_decls()) {
         out += std::string(scope.name) + " = " + scope.help + ". ";
     }
     out += "A name that is not one of those three is refused by name rather than guessed";

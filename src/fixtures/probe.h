@@ -10,16 +10,16 @@
 namespace mmdm {
 namespace fixtures {
 
-bool read_file_bytes(const std::string& path, std::vector<std::uint8_t>& out, std::string* err);
+bool read_file_bytes(const std::string &path, std::vector<std::uint8_t> &out, std::string *err);
 
-bool parse_pmx(const std::vector<std::uint8_t>& bytes, io::PmxFile& out, std::string* err);
-bool parse_vmd(const std::vector<std::uint8_t>& bytes, io::VmdFile& out, std::string* err);
+bool parse_pmx(const std::vector<std::uint8_t> &bytes, io::PmxFile &out, std::string *err);
+bool parse_vmd(const std::vector<std::uint8_t> &bytes, io::VmdFile &out, std::string *err);
 
-bool compare_pmx(const io::PmxFile& got, const io::PmxFile& spec, std::vector<std::string>& problems);
-bool compare_vmd(const io::VmdFile& got, const io::VmdFile& spec, std::vector<std::string>& problems);
+bool compare_pmx(const io::PmxFile &got, const io::PmxFile &spec, std::vector<std::string> &problems);
+bool compare_vmd(const io::VmdFile &got, const io::VmdFile &spec, std::vector<std::string> &problems);
 
-bool validate_pmx(const io::PmxFile& model, std::vector<std::string>& problems);
-bool validate_vmd(const io::VmdFile& motion, std::vector<std::string>& problems);
+bool validate_pmx(const io::PmxFile &model, std::vector<std::string> &problems);
+bool validate_vmd(const io::VmdFile &motion, std::vector<std::string> &problems);
 
 }
 }

@@ -17,20 +17,19 @@ std::string vec3_text(const Vec3 &value) {
 }
 
 std::string vec4_text(const Vec4 &value) {
-    return number_text(value.x) + "," + number_text(value.y) + "," + number_text(value.z) + "," +
-           number_text(value.w);
+    return number_text(value.x) + "," + number_text(value.y) + "," + number_text(value.z) + "," + number_text(value.w);
 }
 
 std::string curve_text(const InterpolationCurve &curve) {
     char buffer[64];
     std::snprintf(buffer, sizeof(buffer), "%u,%u,%u,%u", static_cast<unsigned>(curve.x1),
-                  static_cast<unsigned>(curve.y1), static_cast<unsigned>(curve.x2),
-                  static_cast<unsigned>(curve.y2));
+                  static_cast<unsigned>(curve.y1), static_cast<unsigned>(curve.x2), static_cast<unsigned>(curve.y2));
     return buffer;
 }
 
 std::string bytes_text(const std::vector<std::uint8_t> &bytes) {
-    if (bytes.empty()) return "absent";
+    if (bytes.empty())
+        return "absent";
     return "len=" + std::to_string(bytes.size()) + ",sha256=" + sha256_of_bytes(bytes);
 }
 
@@ -49,15 +48,18 @@ std::string bool_text(bool value) { return value ? "1" : "0"; }
 
 std::string graph_delta_text(const IkTakeoverDelta &graph) {
     return "delta[kind=ik_takeover,model=" + std::to_string(graph.model) + ",chain='" + graph.chain +
-           "',frame=" + std::to_string(static_cast<long long>(graph.frame)) +
-           ",had_mark=" + bool_text(graph.had_mark) + ",has_mark=" + bool_text(graph.has_mark) +
-           ",graph_before={" + bytes_text(std::vector<std::uint8_t>(graph.graph_before.begin(), graph.graph_before.end())) +
-           "},graph_after={" + bytes_text(std::vector<std::uint8_t>(graph.graph_after.begin(), graph.graph_after.end())) + "}]";
+           "',frame=" + std::to_string(static_cast<long long>(graph.frame)) + ",had_mark=" + bool_text(graph.had_mark) +
+           ",has_mark=" + bool_text(graph.has_mark) + ",graph_before={" +
+           bytes_text(std::vector<std::uint8_t>(graph.graph_before.begin(), graph.graph_before.end())) +
+           "},graph_after={" +
+           bytes_text(std::vector<std::uint8_t>(graph.graph_after.begin(), graph.graph_after.end())) + "}]";
 }
 
 std::string edit_delta_text(const EditDelta &delta) {
-    if (delta.kind == EditDeltaKind::IkTakeover) return graph_delta_text(delta.graph);
-    if (delta.kind != EditDeltaKind::BoneKey) return "delta[kind=?]";
+    if (delta.kind == EditDeltaKind::IkTakeover)
+        return graph_delta_text(delta.graph);
+    if (delta.kind != EditDeltaKind::BoneKey)
+        return "delta[kind=?]";
     const BoneKeyDelta &bone = delta.bone;
     return "delta[kind=bone_key,model=" + std::to_string(bone.model) + ",bone='" + bone.bone +
            "',frame=" + std::to_string(static_cast<long long>(bone.frame)) +
@@ -68,7 +70,8 @@ std::string edit_delta_text(const EditDelta &delta) {
 
 std::string UndoEntry::serialized() const {
     std::string out = "entry[label='" + label + "',deltas=" + std::to_string(deltas.size());
-    for (const EditDelta &delta : deltas) out += "," + edit_delta_text(delta);
+    for (const EditDelta &delta : deltas)
+        out += "," + edit_delta_text(delta);
     out += "]";
     return out;
 }
@@ -77,9 +80,10 @@ void EditStack::begin_gesture(const std::string &label) {
     if (gesture_open_) {
         nested_gestures_++;
         if (nested_problem_.empty()) {
-            nested_problem_ = "undo stack: a gesture was opened inside a gesture (outer '" + gesture_label_ + "', inner '" + label +
-                              "'). They are merged into ONE transaction (one gesture = one undo step), and the count is named here - "
-                              "nesting is not a normal path";
+            nested_problem_ =
+                "undo stack: a gesture was opened inside a gesture (outer '" + gesture_label_ + "', inner '" + label +
+                "'). They are merged into ONE transaction (one gesture = one undo step), and the count is named here - "
+                "nesting is not a normal path";
         }
         return;
     }
@@ -90,10 +94,11 @@ void EditStack::begin_gesture(const std::string &label) {
 }
 
 void EditStack::end_gesture() {
-    if (!gesture_open_) return;
+    if (!gesture_open_)
+        return;
     gesture_open_ = false;
     if (pending_.empty()) {
-                // 0 条 delta 的事务不压栈：一次「拖了没动」不许在历史里留空记录。
+        // 0 条 delta 的事务不压栈：一次「拖了没动」不许在历史里留空记录。
 
         pending_label_.clear();
         return;
@@ -103,7 +108,8 @@ void EditStack::end_gesture() {
     entry.deltas = std::move(pending_);
     pending_.clear();
     pending_label_.clear();
-    if (cursor_ < entries_.size()) entries_.resize(cursor_);
+    if (cursor_ < entries_.size())
+        entries_.resize(cursor_);
     entries_.push_back(std::move(entry));
     cursor_ = entries_.size();
 }
@@ -113,9 +119,11 @@ void EditStack::record(const EditDelta &delta) {
     if (!gesture_open_) {
         dangling_deltas_++;
         if (dangling_problem_.empty()) {
-            dangling_problem_ = "undo stack: a delta arrived OUTSIDE any transaction (nothing wrapped it in begin_gesture/end_gesture)"
-                                ":" + edit_delta_text(delta) +
-                                ". That record did NOT go on the stack (merging it silently into the previous transaction would make one undo step remove two records)";
+            dangling_problem_ =
+                "undo stack: a delta arrived OUTSIDE any transaction (nothing wrapped it in begin_gesture/end_gesture)"
+                ":" +
+                edit_delta_text(delta) +
+                ". That record did NOT go on the stack (merging it silently into the previous transaction would make one undo step remove two records)";
         }
         return;
     }
@@ -123,23 +131,24 @@ void EditStack::record(const EditDelta &delta) {
 }
 
 std::string EditStack::top_serialized() const {
-    if (cursor_ == 0 || entries_.empty()) return std::string();
+    if (cursor_ == 0 || entries_.empty())
+        return std::string();
     return entries_[cursor_ - 1].serialized();
 }
 
 const UndoEntry *EditStack::entry_above() const {
-    if (cursor_ == 0 || cursor_ > entries_.size()) return nullptr;
+    if (cursor_ == 0 || cursor_ > entries_.size())
+        return nullptr;
     return &entries_[cursor_ - 1];
 }
 
 const UndoEntry *EditStack::entry_below() const {
-    if (cursor_ >= entries_.size()) return nullptr;
+    if (cursor_ >= entries_.size())
+        return nullptr;
     return &entries_[cursor_];
 }
 
-void EditStack::set_cursor(std::size_t cursor) {
-    cursor_ = cursor > entries_.size() ? entries_.size() : cursor;
-}
+void EditStack::set_cursor(std::size_t cursor) { cursor_ = cursor > entries_.size() ? entries_.size() : cursor; }
 
 void EditStack::clear() {
     entries_.clear();

@@ -12,9 +12,9 @@
 
 namespace mmdm {
 
-inline constexpr const char* kManifestSchema = "mmdm.manifest/1";
-inline constexpr const char* kManifestFileName = "manifest.json";
-inline constexpr const char* kToolName = MMDM_TOOL_NAME;
+inline constexpr const char *kManifestSchema = "mmdm.manifest/1";
+inline constexpr const char *kManifestFileName = "manifest.json";
+inline constexpr const char *kToolName = MMDM_TOOL_NAME;
 
 struct ManifestEntry {
     std::string role;
@@ -131,23 +131,23 @@ struct Manifest {
 
 // 路径统一成正斜杠（Windows 的 \ 换成 /）：跨机器比较时路径不变。
 
-std::string forward_slashes(const std::string& path);
+std::string forward_slashes(const std::string &path);
 
-std::string sha256_file(const std::string& path, std::string* err);
+std::string sha256_file(const std::string &path, std::string *err);
 
-std::string profile_source_sha256(const PhysicsProfile& profile, std::string* err);
+std::string profile_source_sha256(const PhysicsProfile &profile, std::string *err);
 
-bool file_bytes(const std::string& path, long long* out_bytes, std::string* err);
+bool file_bytes(const std::string &path, long long *out_bytes, std::string *err);
 
-bool is_sha256_hex(const std::string& value);
+bool is_sha256_hex(const std::string &value);
 
-bool make_entry(const std::string& role, const std::string& path, ManifestEntry* out, std::string* err);
+bool make_entry(const std::string &role, const std::string &path, ManifestEntry *out, std::string *err);
 
-std::string manifest_json(const Manifest& manifest, bool stamp);
+std::string manifest_json(const Manifest &manifest, bool stamp);
 
-bool write_manifest(const std::string& path, const Manifest& manifest, bool stamp, std::string* err);
+bool write_manifest(const std::string &path, const Manifest &manifest, bool stamp, std::string *err);
 
-bool read_manifest(const std::string& path, Manifest* out, std::string* err);
+bool read_manifest(const std::string &path, Manifest *out, std::string *err);
 
 struct VerifyIssue {
     std::string entry;
@@ -156,11 +156,11 @@ struct VerifyIssue {
     std::string message;
 };
 
-bool verify_manifest(const std::string& path, std::vector<VerifyIssue>* issues, std::string* err);
+bool verify_manifest(const std::string &path, std::vector<VerifyIssue> *issues, std::string *err);
 
-std::vector<std::string> manifest_path_candidates(const std::string& manifest_path, const std::string& entry_path);
+std::vector<std::string> manifest_path_candidates(const std::string &manifest_path, const std::string &entry_path);
 
-std::string resolve_manifest_path(const std::string& manifest_path, const std::string& entry_path);
+std::string resolve_manifest_path(const std::string &manifest_path, const std::string &entry_path);
 
 std::string utc_now_iso8601();
 

@@ -23,14 +23,14 @@ struct IkTakeoverOutcome {
     std::size_t taken_over = 0;
 };
 
-IkTakeoverOutcome ik_takeover_mark_frames(IkConstraintGraph& graph, const std::vector<FrameIndex>& frames,
-                                          bool has_goal, const Vec3& goal);
+IkTakeoverOutcome ik_takeover_mark_frames(IkConstraintGraph &graph, const std::vector<FrameIndex> &frames,
+                                          bool has_goal, const Vec3 &goal);
 
-bool ik_takeover_resolve_subject(const IkConstraintGraph& graph, const DeformSkeleton& skeleton,
-                                 const std::string& token, std::size_t& out_constraint, BoneIndex& out_ik_bone,
-                                 std::string& error);
+bool ik_takeover_resolve_subject(const IkConstraintGraph &graph, const DeformSkeleton &skeleton,
+                                 const std::string &token, std::size_t &out_constraint, BoneIndex &out_ik_bone,
+                                 std::string &error);
 
-std::string ik_takeover_ik_off_message(const DeformSkeleton& skeleton, const IkConstraintGraph& graph,
+std::string ik_takeover_ik_off_message(const DeformSkeleton &skeleton, const IkConstraintGraph &graph,
                                        std::size_t constraint, BoneIndex ik_bone, FrameIndex frame);
 
 }

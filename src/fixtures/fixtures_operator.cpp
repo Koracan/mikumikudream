@@ -17,23 +17,27 @@ namespace mmdm {
 namespace fixtures {
 namespace {
 
-bool write_bytes(const std::string& path, const std::vector<std::uint8_t>& bytes, std::string* err) {
+bool write_bytes(const std::string &path, const std::vector<std::uint8_t> &bytes, std::string *err) {
     std::ofstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
     if (!file) {
-        if (err != nullptr) *err = "cannot open for writing: " + path;
+        if (err != nullptr)
+            *err = "cannot open for writing: " + path;
         return false;
     }
-    if (!bytes.empty()) file.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+    if (!bytes.empty())
+        file.write(reinterpret_cast<const char *>(bytes.data()), std::streamsize(bytes.size()));
     file.close();
     if (!file) {
-        if (err != nullptr) *err = "write failed: " + path;
+        if (err != nullptr)
+            *err = "write failed: " + path;
         return false;
     }
     return true;
 }
 
-std::string path_join(const std::string& dir, const std::string& name) {
-    if (dir.empty()) return name;
+std::string path_join(const std::string &dir, const std::string &name) {
+    if (dir.empty())
+        return name;
     const char last = dir[dir.size() - 1];
     const bool slash = last == char(47) || last == char(92);
     return slash ? dir + name : dir + "/" + name;
@@ -58,16 +62,16 @@ struct MalformedEntry {
     std::string observed;
 };
 
-std::string quote(const std::string& text) { return std::string("\"") + text + "\""; }
+std::string quote(const std::string &text) { return std::string("\"") + text + "\""; }
 
-std::string segments_json(const std::vector<VmdSegment>& tracks) {
+std::string segments_json(const std::vector<VmdSegment> &tracks) {
     std::string out = "[";
     for (std::size_t i = 0; i < tracks.size(); ++i)
         out += (i == 0 ? "" : ", ") + quote(segment_name(tracks[i]));
     return out + "]";
 }
 
-std::string counts_json(const Counts& c) {
+std::string counts_json(const Counts &c) {
     return std::string("{\"vertices\": ") + std::to_string(c.vertices) + ", \"indices\": " + std::to_string(c.indices) +
            ", \"materials\": " + std::to_string(c.materials) + ", \"bones\": " + std::to_string(c.bones) +
            ", \"morphs\": " + std::to_string(c.morphs) + ", \"frames\": " + std::to_string(c.frames) +
@@ -75,29 +79,35 @@ std::string counts_json(const Counts& c) {
            ", \"soft_bodies\": " + std::to_string(c.soft_bodies) + "}";
 }
 
-std::string vmd_counts_json(const io::VmdFile& v) {
-    return std::string("{\"bone_keys\": ") + std::to_string(v.bone_keys.size()) + ", \"morph_keys\": " +
-           std::to_string(v.morph_keys.size()) + ", \"camera_keys\": " + std::to_string(v.camera_keys.size()) +
+std::string vmd_counts_json(const io::VmdFile &v) {
+    return std::string("{\"bone_keys\": ") + std::to_string(v.bone_keys.size()) +
+           ", \"morph_keys\": " + std::to_string(v.morph_keys.size()) +
+           ", \"camera_keys\": " + std::to_string(v.camera_keys.size()) +
            ", \"ik_keys\": " + std::to_string(v.ik_keys.size()) + "}";
 }
 
-std::string frame_list(const std::vector<std::uint32_t>& frames) {
+std::string frame_list(const std::vector<std::uint32_t> &frames) {
     std::string out = "[";
-    for (std::size_t i = 0; i < frames.size(); ++i) out += (i == 0 ? "" : ", ") + std::to_string(frames[i]);
+    for (std::size_t i = 0; i < frames.size(); ++i)
+        out += (i == 0 ? "" : ", ") + std::to_string(frames[i]);
     return out + "]";
 }
 
-std::string vmd_key_frames_json(const io::VmdFile& v) {
+std::string vmd_key_frames_json(const io::VmdFile &v) {
     std::vector<std::uint32_t> bone, morph, camera, ik;
-    for (const io::VmdBoneKey& k : v.bone_keys) bone.push_back(k.frame);
-    for (const io::VmdMorphKey& k : v.morph_keys) morph.push_back(k.frame);
-    for (const io::VmdCameraKey& k : v.camera_keys) camera.push_back(k.frame);
-    for (const io::VmdIkKey& k : v.ik_keys) ik.push_back(k.frame);
+    for (const io::VmdBoneKey &k : v.bone_keys)
+        bone.push_back(k.frame);
+    for (const io::VmdMorphKey &k : v.morph_keys)
+        morph.push_back(k.frame);
+    for (const io::VmdCameraKey &k : v.camera_keys)
+        camera.push_back(k.frame);
+    for (const io::VmdIkKey &k : v.ik_keys)
+        ik.push_back(k.frame);
     return std::string("{\"bone\": ") + frame_list(bone) + ", \"morph\": " + frame_list(morph) +
            ", \"camera\": " + frame_list(camera) + ", \"ik\": " + frame_list(ik) + "}";
 }
 
-std::string escape_json(const std::string& s) {
+std::string escape_json(const std::string &s) {
     const char quote_mark = char(34);
     const char backslash = char(92);
     std::string out;
@@ -125,7 +135,7 @@ std::vector<MalformedFixture> make_malformed() {
 
     {
         const std::vector<Fixture> fixtures = make_fixtures();
-        const io::PmxFile& source = fixtures[3].pmx;
+        const io::PmxFile &source = fixtures[3].pmx;
         std::vector<std::uint8_t> bytes;
         io::PmxLayout layout;
         std::string err;
@@ -192,7 +202,7 @@ std::vector<MalformedFixture> make_malformed() {
 
     {
         const std::vector<Fixture> fixtures = make_fixtures();
-        const io::PmxFile& source = fixtures[6].pmx;
+        const io::PmxFile &source = fixtures[6].pmx;
         std::vector<std::uint8_t> bytes;
         std::string err;
         if (io::write_pmx_bytes(source, bytes, &err, nullptr)) {
@@ -210,7 +220,7 @@ std::vector<MalformedFixture> make_malformed() {
 
     {
         const std::vector<Fixture> fixtures = make_fixtures();
-        const io::PmxFile& source = fixtures[6].pmx;
+        const io::PmxFile &source = fixtures[6].pmx;
         std::vector<std::uint8_t> bytes;
         io::PmxLayout layout;
         std::string err;
@@ -259,8 +269,8 @@ std::vector<MalformedFixture> make_malformed() {
     return out;
 }
 
-void verify_pmx_file(const std::string& real_path, const std::string& label, const io::PmxFile& spec,
-                     const Counts& counts, OperatorResult* result) {
+void verify_pmx_file(const std::string &real_path, const std::string &label, const io::PmxFile &spec,
+                     const Counts &counts, OperatorResult *result) {
     std::vector<std::uint8_t> bytes;
     std::string err;
     if (!read_file_bytes(real_path, bytes, &err)) {
@@ -270,7 +280,8 @@ void verify_pmx_file(const std::string& real_path, const std::string& label, con
     }
     io::PmxFile got;
     if (!parse_pmx(bytes, got, &err)) {
-        result->log.push_back(log_line(LogLevel::Fail, label + ": independent byte parser rejected our output: " + err));
+        result->log.push_back(
+            log_line(LogLevel::Fail, label + ": independent byte parser rejected our output: " + err));
         result->ok = false;
         return;
     }
@@ -284,16 +295,15 @@ void verify_pmx_file(const std::string& real_path, const std::string& label, con
         result->ok = false;
         return;
     }
-    result->log.push_back(log_line(LogLevel::Ok, label + ": " + std::to_string(counts.vertices) + " vertices, " +
-                                                  std::to_string(counts.bones) + " bones, " +
-                                                  std::to_string(counts.rigid_bodies) + " rigid bodies, " +
-                                                  std::to_string(counts.joints) + " joints, " +
-                                                  std::to_string(counts.morphs) + " morphs, " +
-                                                  std::to_string(counts.soft_bodies) + " soft bodies (field-by-field)"));
+    result->log.push_back(log_line(
+        LogLevel::Ok, label + ": " + std::to_string(counts.vertices) + " vertices, " + std::to_string(counts.bones) +
+                          " bones, " + std::to_string(counts.rigid_bodies) + " rigid bodies, " +
+                          std::to_string(counts.joints) + " joints, " + std::to_string(counts.morphs) + " morphs, " +
+                          std::to_string(counts.soft_bodies) + " soft bodies (field-by-field)"));
 }
 
-void verify_vmd_file(const std::string& real_path, const std::string& label, const io::VmdFile& spec,
-                     OperatorResult* result) {
+void verify_vmd_file(const std::string &real_path, const std::string &label, const io::VmdFile &spec,
+                     OperatorResult *result) {
     std::vector<std::uint8_t> bytes;
     std::string err;
     if (!read_file_bytes(real_path, bytes, &err)) {
@@ -303,7 +313,8 @@ void verify_vmd_file(const std::string& real_path, const std::string& label, con
     }
     io::VmdFile got;
     if (!parse_vmd(bytes, got, &err)) {
-        result->log.push_back(log_line(LogLevel::Fail, label + ": independent byte parser rejected our output: " + err));
+        result->log.push_back(
+            log_line(LogLevel::Fail, label + ": independent byte parser rejected our output: " + err));
         result->ok = false;
         return;
     }
@@ -318,21 +329,20 @@ void verify_vmd_file(const std::string& real_path, const std::string& label, con
         return;
     }
     result->log.push_back(log_line(LogLevel::Ok, label + ": " + std::to_string(spec.bone_keys.size()) + " bone keys, " +
-                                                  std::to_string(spec.morph_keys.size()) + " morph keys, " +
-                                                  std::to_string(spec.camera_keys.size()) + " camera keys, " +
-                                                  std::to_string(spec.ik_keys.size()) +
-                                                  " ik keys (field-by-field, real bezier curves)"));
+                                                     std::to_string(spec.morph_keys.size()) + " morph keys, " +
+                                                     std::to_string(spec.camera_keys.size()) + " camera keys, " +
+                                                     std::to_string(spec.ik_keys.size()) +
+                                                     " ik keys (field-by-field, real bezier curves)"));
 }
 
 struct FrozenAnchor {
-    const char* logical_path;
-    const char* sha256;
+    const char *logical_path;
+    const char *sha256;
 };
 
 const FrozenAnchor kFrozenAnchors[] = {
     {"assets/fixtures/single-body-drop.vmd", "2b453164b15c39cdf274f1aec16fe5c0de7d3f45d1483bfe9f2a1d46c29387f2"},
-    {"assets/fixtures/single-joint-pendulum.vmd",
-     "2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25"},
+    {"assets/fixtures/single-joint-pendulum.vmd", "2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25"},
     {"assets/fixtures/chain-hang.vmd", "6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de"},
     {"assets/fixtures/single-leg-ik.vmd", "b8232d8c433840f145d43c23a76b4a98b285d212eb0ae7876d8eb110022a4ce7"},
     {"assets/fixtures/append-chain.vmd", "d7db00874751b8ae0cecdaa9b84d38667d10b4347fe084116ab13feb3561e7fc"},
@@ -342,51 +352,61 @@ const FrozenAnchor kFrozenAnchors[] = {
     {"assets/fixtures/ik-toggle-off.vmd", "1c531c5b612d98ebd193f1a3800d73408a62d9bd3642090c7e25d7337d957799"},
 };
 
-const FrozenAnchor* find_frozen_anchor(const std::string& logical_path) {
-    for (const FrozenAnchor& anchor : kFrozenAnchors) {
-        if (logical_path == anchor.logical_path) return &anchor;
+const FrozenAnchor *find_frozen_anchor(const std::string &logical_path) {
+    for (const FrozenAnchor &anchor : kFrozenAnchors) {
+        if (logical_path == anchor.logical_path)
+            return &anchor;
     }
     return nullptr;
 }
 
-bool frozen_anchors_match(const std::vector<ManifestEntry>& entries, std::string* error) {
+bool frozen_anchors_match(const std::vector<ManifestEntry> &entries, std::string *error) {
     std::vector<std::string> declared;
-    const auto add = [](std::vector<std::string>& list, const std::string& item) {
-        for (const std::string& existing : list)
-            if (existing == item) return;
+    const auto add = [](std::vector<std::string> &list, const std::string &item) {
+        for (const std::string &existing : list)
+            if (existing == item)
+                return;
         list.push_back(item);
     };
-    for (const ManifestEntry& entry : entries) {
-        if (!entry.pollution.empty()) add(declared, entry.logical_path);
+    for (const ManifestEntry &entry : entries) {
+        if (!entry.pollution.empty())
+            add(declared, entry.logical_path);
     }
     std::vector<std::string> anchored;
     std::vector<std::string> missing;
-    for (const FrozenAnchor& anchor : kFrozenAnchors) {
+    for (const FrozenAnchor &anchor : kFrozenAnchors) {
         add(anchored, anchor.logical_path);
         bool found = false;
-        for (const std::string& path : declared)
-            if (path == anchor.logical_path) found = true;
-        if (!found) missing.push_back(anchor.logical_path);
+        for (const std::string &path : declared)
+            if (path == anchor.logical_path)
+                found = true;
+        if (!found)
+            missing.push_back(anchor.logical_path);
     }
     std::vector<std::string> unanchored;
-    for (const std::string& path : declared) {
-        if (find_frozen_anchor(path) == nullptr) unanchored.push_back(path);
+    for (const std::string &path : declared) {
+        if (find_frozen_anchor(path) == nullptr)
+            unanchored.push_back(path);
     }
-    if (missing.empty() && unanchored.empty()) return true;
+    if (missing.empty() && unanchored.empty())
+        return true;
     std::string message = "the pollution declarations do not match the frozen-anchor registry: ";
     if (!missing.empty()) {
         message += "anchored but no Fixture declares pollution: ";
-        for (const std::string& path : missing) message += path + " ";
+        for (const std::string &path : missing)
+            message += path + " ";
     }
     if (!unanchored.empty()) {
         message += "a Fixture declares pollution but the registry has no frozen value for it: ";
-        for (const std::string& path : unanchored) message += path + " ";
+        for (const std::string &path : unanchored)
+            message += path + " ";
     }
-    if (error != nullptr) *error = message;
+    if (error != nullptr)
+        *error = message;
     return false;
 }
 
-std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::vector<MalformedEntry>& malformed) {
+std::string manifest_json(const std::vector<ManifestEntry> &entries, const std::vector<MalformedEntry> &malformed) {
     std::string out;
     out += "{\n";
     out += "  \"generator\": \"generate_fixtures\",\n";
@@ -398,7 +418,7 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
            "not regenerated\",\n";
     out += "  \"fixtures\": [\n";
     for (std::size_t i = 0; i < entries.size(); ++i) {
-        const ManifestEntry& e = entries[i];
+        const ManifestEntry &e = entries[i];
         out += "    {\n";
         out += "      \"path\": " + quote(escape_json(e.logical_path)) + ",\n";
         out += "      \"kind\": " + quote(e.kind) + ",\n";
@@ -412,7 +432,7 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
             if (e.pollution.empty()) {
                 out += "      \"pollution\": \"\",\n";
             } else {
-                const FrozenAnchor* anchor = find_frozen_anchor(e.logical_path);
+                const FrozenAnchor *anchor = find_frozen_anchor(e.logical_path);
                 out += "      \"pollution\": {\n";
                 out += "        \"note\": " + quote(escape_json(e.pollution)) + ",\n";
                 out += "        \"frozen_sha256\": " +
@@ -426,7 +446,7 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
     out += "  ],\n";
     out += "  \"malformed\": [\n";
     for (std::size_t i = 0; i < malformed.size(); ++i) {
-        const MalformedEntry& e = malformed[i];
+        const MalformedEntry &e = malformed[i];
         out += "    {\n";
         out += "      \"path\": " + quote(std::string(kLogicalPrefix) + "malformed/" + e.file_name) + ",\n";
         out += "      \"expected\": " + quote(e.expect) + ",\n";
@@ -438,7 +458,7 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
     return out;
 }
 
-std::string readme_md(const std::vector<ManifestEntry>& entries, const std::vector<MalformedEntry>& malformed) {
+std::string readme_md(const std::vector<ManifestEntry> &entries, const std::vector<MalformedEntry> &malformed) {
     std::string out;
     out += "# 测试样机（自动生成，勿手改）\n\n";
     out += "由 mmdm generate_fixtures --output-dir assets/fixtures 生成：幂等、确定性\n";
@@ -450,16 +470,15 @@ std::string readme_md(const std::vector<ManifestEntry>& entries, const std::vect
     out += "## 全部样机\n\n";
     out += "| 文件 | 类型 | 服务票 | 计数 | 关键帧（bone/morph/camera/ik） |\n";
     out += "|---|---|---|---|---|\n";
-    for (const ManifestEntry& e : entries) {
-        const std::string kind_text =
-            e.kind == "vmd" ? std::string("vmd(") + vmd_kind_name(e.vmd_kind) + ")" : e.kind;
-        out += "| " + e.logical_path + " | " + kind_text + " | " + e.serves + " | " +
-               e.counts_json + " | " + e.key_frames_json + " |\n";
+    for (const ManifestEntry &e : entries) {
+        const std::string kind_text = e.kind == "vmd" ? std::string("vmd(") + vmd_kind_name(e.vmd_kind) + ")" : e.kind;
+        out += "| " + e.logical_path + " | " + kind_text + " | " + e.serves + " | " + e.counts_json + " | " +
+               e.key_frames_json + " |\n";
     }
     out += "\n## 畸变样本（触发解析失败与警告路径）\n\n| 文件 | 校验器期望 | 实测 |\n|---|---|---|\n";
-    for (const MalformedEntry& e : malformed) {
-        out += "| " + std::string(kLogicalPrefix) + "malformed/" + e.file_name + " | " + e.expect +
-               " | " + (e.observed.empty() ? std::string("-") : e.observed) + " |\n";
+    for (const MalformedEntry &e : malformed) {
+        out += "| " + std::string(kLogicalPrefix) + "malformed/" + e.file_name + " | " + e.expect + " | " +
+               (e.observed.empty() ? std::string("-") : e.observed) + " |\n";
     }
     return out;
 }
@@ -467,11 +486,11 @@ std::string readme_md(const std::vector<ManifestEntry>& entries, const std::vect
 }
 
 Operator make_generate_fixtures_operator() {
-    Operator op{"generate_fixtures", {kWayExecute, false,
-                                      false, OperatorVisibility::Visible}};
+    Operator op{"generate_fixtures", {kWayExecute, false, false, OperatorVisibility::Visible}};
     op.summary = "write a set of small sample models and motions (plus a few deliberately broken files and a manifest)";
-    op.params = {OperatorParam{"output-dir", true, "directory to write the samples into (created if it does not exist)", "", ParamType::Text}};
-    op.execute = [](const Params& params) -> OperatorResult {
+    op.params = {OperatorParam{"output-dir", true, "directory to write the samples into (created if it does not exist)",
+                               "", ParamType::Text}};
+    op.execute = [](const Params &params) -> OperatorResult {
         OperatorResult result;
         const std::string output_dir = params.at("output-dir");
         const std::string malformed_dir = path_join(output_dir, "malformed");
@@ -487,7 +506,7 @@ Operator make_generate_fixtures_operator() {
 
         std::vector<ManifestEntry> entries;
 
-        auto record_vmd = [&](const Fixture& fixture) {
+        auto record_vmd = [&](const Fixture &fixture) {
             const std::string name = fixture.id + ".vmd";
             const std::string path = path_join(output_dir, name);
             std::string write_error;
@@ -497,43 +516,49 @@ Operator make_generate_fixtures_operator() {
                 result.ok = false;
                 return;
             }
-            for (const std::string& warning : warnings)
+            for (const std::string &warning : warnings)
                 result.log.push_back(log_line(LogLevel::Warn, name + ": " + warning));
 
             const std::vector<VmdSegment> tracks = tracks_of(fixture.vmd);
             std::vector<std::string> violations;
             const std::string class_problem = vmd_class_problem(fixture.vmd_kind, fixture.vmd);
-            if (!class_problem.empty()) violations.push_back(class_problem);
+            if (!class_problem.empty())
+                violations.push_back(class_problem);
             const std::string discipline_problem = channel_discipline_problem(fixture.measures, tracks);
-            if (!discipline_problem.empty()) violations.push_back(discipline_problem);
-            for (const std::string& violation : violations) {
+            if (!discipline_problem.empty())
+                violations.push_back(discipline_problem);
+            for (const std::string &violation : violations) {
                 if (fixture.known_pollution.empty()) {
                     result.log.push_back(log_line(LogLevel::Fail, name + ": " + violation));
                     result.ok = false;
                 } else {
-                    result.log.push_back(log_line(LogLevel::Warn, name + ": " + violation +
-                                                                     " (registered historical violation: " +
-                                                                     fixture.known_pollution + ")"));
+                    result.log.push_back(log_line(
+                        LogLevel::Warn, name + ": " + violation +
+                                            " (registered historical violation: " + fixture.known_pollution + ")"));
                 }
             }
 
             std::vector<std::uint8_t> bytes;
             read_file_bytes(path, bytes, nullptr);
             const std::string fresh_sha256 = sha256_hex(bytes);
-            const FrozenAnchor* anchor = find_frozen_anchor(std::string(kLogicalPrefix) + name);
+            const FrozenAnchor *anchor = find_frozen_anchor(std::string(kLogicalPrefix) + name);
             if (anchor != nullptr && anchor->sha256 != fresh_sha256) {
-                result.log.push_back(log_line(LogLevel::Warn, name + ": the bytes generated this time differ from the frozen value "
-                                                                   "(registered " + anchor->sha256 + ", this time " + fresh_sha256 +
-                                                                   ") -- a registered historical violation is anchored by value and never regenerated"));
+                result.log.push_back(
+                    log_line(LogLevel::Warn,
+                             name +
+                                 ": the bytes generated this time differ from the frozen value "
+                                 "(registered " +
+                                 anchor->sha256 + ", this time " + fresh_sha256 +
+                                 ") -- a registered historical violation is anchored by value and never regenerated"));
             }
             entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "vmd", fixture.serves,
-                                            vmd_counts_json(fixture.vmd),
-                                            vmd_key_frames_json(fixture.vmd), fixture.vmd_kind, tracks,
-                                            fixture.measures, fixture.known_pollution, fresh_sha256});
+                                            vmd_counts_json(fixture.vmd), vmd_key_frames_json(fixture.vmd),
+                                            fixture.vmd_kind, tracks, fixture.measures, fixture.known_pollution,
+                                            fresh_sha256});
             verify_vmd_file(path, "fixtures/" + name, fixture.vmd, &result);
         };
 
-        for (const Fixture& fixture : make_fixtures()) {
+        for (const Fixture &fixture : make_fixtures()) {
             std::string err;
             const std::string pmx_name = fixture.id + ".pmx";
             const std::string pmx_path = path_join(output_dir, pmx_name);
@@ -547,9 +572,15 @@ Operator make_generate_fixtures_operator() {
             } else {
                 std::vector<std::uint8_t> bytes;
                 read_file_bytes(pmx_path, bytes, nullptr);
-                entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + pmx_name, "pmx", fixture.serves,
-                                                counts_json(counts_of(fixture.pmx)), "{}",
-                                                VmdKind::kModelMotion, {}, VmdSegment::kNone, std::string(),
+                entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + pmx_name,
+                                                "pmx",
+                                                fixture.serves,
+                                                counts_json(counts_of(fixture.pmx)),
+                                                "{}",
+                                                VmdKind::kModelMotion,
+                                                {},
+                                                VmdSegment::kNone,
+                                                std::string(),
                                                 sha256_hex(bytes)});
                 verify_pmx_file(pmx_path, "fixtures/" + pmx_name, fixture.pmx, counts_of(fixture.pmx), &result);
             }
@@ -563,20 +594,27 @@ Operator make_generate_fixtures_operator() {
                 } else {
                     std::vector<std::uint8_t> bytes;
                     read_file_bytes(path, bytes, nullptr);
-                    entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "pmx", fixture.serves,
-                                                    counts_json(counts_of(fixture.pmx_second)), "{}",
-                                                    VmdKind::kModelMotion, {}, VmdSegment::kNone, std::string(),
+                    entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name,
+                                                    "pmx",
+                                                    fixture.serves,
+                                                    counts_json(counts_of(fixture.pmx_second)),
+                                                    "{}",
+                                                    VmdKind::kModelMotion,
+                                                    {},
+                                                    VmdSegment::kNone,
+                                                    std::string(),
                                                     sha256_hex(bytes)});
                     verify_pmx_file(path, "fixtures/" + name, fixture.pmx_second, counts_of(fixture.pmx_second),
                                     &result);
                 }
             }
 
-            if (fixture.has_vmd) record_vmd(fixture);
+            if (fixture.has_vmd)
+                record_vmd(fixture);
         }
 
         std::vector<MalformedEntry> malformed_entries;
-        for (const MalformedFixture& malformed : make_malformed()) {
+        for (const MalformedFixture &malformed : make_malformed()) {
             MalformedEntry entry = malformed.entry;
             const std::string path = path_join(malformed_dir, entry.file_name);
             std::string err;
@@ -586,14 +624,14 @@ Operator make_generate_fixtures_operator() {
                 malformed_entries.push_back(entry);
                 continue;
             }
-            const bool is_pmx = entry.file_name.size() > 4 &&
-                                entry.file_name.compare(entry.file_name.size() - 4, 4, ".pmx") == 0;
+            const bool is_pmx =
+                entry.file_name.size() > 4 && entry.file_name.compare(entry.file_name.size() - 4, 4, ".pmx") == 0;
             io::PmxFile pmx;
             io::VmdFile vmd;
             std::vector<std::string> problems;
             std::string parse_err;
-            const bool parsed = is_pmx ? parse_pmx(malformed.bytes, pmx, &parse_err)
-                                       : parse_vmd(malformed.bytes, vmd, &parse_err);
+            const bool parsed =
+                is_pmx ? parse_pmx(malformed.bytes, pmx, &parse_err) : parse_vmd(malformed.bytes, vmd, &parse_err);
             bool rejected = false;
             if (entry.expect == "parse-error") {
                 rejected = !parsed;
@@ -610,11 +648,11 @@ Operator make_generate_fixtures_operator() {
                 entry.observed = "parse failed instead: " + parse_err;
             }
             if (rejected) {
-                result.log.push_back(log_line(LogLevel::Ok, "malformed/" + entry.file_name + " rejected as expected: " +
-                                                                 entry.observed));
+                result.log.push_back(log_line(LogLevel::Ok, "malformed/" + entry.file_name +
+                                                                " rejected as expected: " + entry.observed));
             } else {
-                result.log.push_back(log_line(LogLevel::Fail, "malformed/" + entry.file_name + " was NOT rejected: " +
-                                                                 entry.observed));
+                result.log.push_back(
+                    log_line(LogLevel::Fail, "malformed/" + entry.file_name + " was NOT rejected: " + entry.observed));
                 result.ok = false;
             }
             malformed_entries.push_back(entry);
@@ -639,9 +677,9 @@ Operator make_generate_fixtures_operator() {
             result.ok = false;
             return result;
         }
-        result.log.push_back(log_line(LogLevel::Info, "manifest.json: " + std::to_string(entries.size()) +
-                                                          " fixture files, " + std::to_string(malformed_entries.size()) +
-                                                          " malformed samples"));
+        result.log.push_back(
+            log_line(LogLevel::Info, "manifest.json: " + std::to_string(entries.size()) + " fixture files, " +
+                                         std::to_string(malformed_entries.size()) + " malformed samples"));
         result.log.push_back(result.ok ? log_line(LogLevel::Ok, "generate_fixtures")
                                        : log_line(LogLevel::Fail, "generate_fixtures: verification failed"));
         return result;

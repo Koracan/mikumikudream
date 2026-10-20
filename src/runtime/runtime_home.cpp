@@ -14,67 +14,81 @@ namespace {
 
 const char kVersionPrefix[] = "python3";
 
-std::string lower(const std::string& text) {
+std::string lower(const std::string &text) {
     std::string out = text;
     std::transform(out.begin(), out.end(), out.begin(),
                    [](unsigned char c) { return static_cast<char>(::tolower(c)); });
     return out;
 }
 
-std::string version_from_python3_name(const std::string& name) {
+std::string version_from_python3_name(const std::string &name) {
     const std::string lowered = lower(name);
-    if (lowered.compare(0, sizeof(kVersionPrefix) - 1, kVersionPrefix) != 0) return std::string();
+    if (lowered.compare(0, sizeof(kVersionPrefix) - 1, kVersionPrefix) != 0)
+        return std::string();
     std::size_t i = sizeof(kVersionPrefix) - 1;
     const std::size_t first = i;
-    while (i < lowered.size() && lowered[i] >= 0x30 && lowered[i] <= 0x39) ++i;
-    if (i == first) return std::string();
+    while (i < lowered.size() && lowered[i] >= 0x30 && lowered[i] <= 0x39)
+        ++i;
+    if (i == first)
+        return std::string();
     return "3." + lowered.substr(first, i - first);
 }
 
 #ifdef _WIN32
-std::wstring widen(const std::string& text) {
-    if (text.empty()) return std::wstring();
+std::wstring widen(const std::string &text) {
+    if (text.empty())
+        return std::wstring();
     const int wide_len = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0);
-    if (wide_len <= 0) return std::wstring();
+    if (wide_len <= 0)
+        return std::wstring();
     std::wstring wide(static_cast<std::size_t>(wide_len), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), wide.data(), wide_len);
     return wide;
 }
 
-std::string narrow(const std::wstring& wide) {
-    if (wide.empty()) return std::string();
-    const int utf8_len = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()),
-                                             nullptr, 0, nullptr, nullptr);
-    if (utf8_len <= 0) return std::string();
+std::string narrow(const std::wstring &wide) {
+    if (wide.empty())
+        return std::string();
+    const int utf8_len =
+        WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
+    if (utf8_len <= 0)
+        return std::string();
     std::string utf8(static_cast<std::size_t>(utf8_len), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()), utf8.data(), utf8_len,
-                        nullptr, nullptr);
+    WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()), utf8.data(), utf8_len, nullptr,
+                        nullptr);
     return utf8;
 }
 #endif
 
-std::string join(const std::string& dir, const std::string& name) {
-    if (dir.empty()) return std::string();
-    if (name.empty()) return dir;
+std::string join(const std::string &dir, const std::string &name) {
+    if (dir.empty())
+        return std::string();
+    if (name.empty())
+        return dir;
     const char last = dir.back();
-    if (last == '/' || last == 0x5C) return dir + name;
+    if (last == '/' || last == 0x5C)
+        return dir + name;
     return dir + "/" + name;
 }
 
-std::string runtime_version_in(const std::string& dir) {
+std::string runtime_version_in(const std::string &dir) {
 #ifdef _WIN32
     const std::wstring pattern = widen(join(dir, "*"));
-    if (pattern.empty()) return std::string();
+    if (pattern.empty())
+        return std::string();
     WIN32_FIND_DATAW data;
     HANDLE handle = FindFirstFileW(pattern.c_str(), &data);
-    if (handle == INVALID_HANDLE_VALUE) return std::string();
+    if (handle == INVALID_HANDLE_VALUE)
+        return std::string();
     std::vector<std::string> versions;
     do {
         const std::string version = version_from_python3_name(narrow(data.cFileName));
-        if (!version.empty()) versions.push_back(version);
+        if (!version.empty())
+            versions.push_back(version);
     } while (FindNextFileW(handle, &data) != 0);
     FindClose(handle);
-    if (versions.empty()) return std::string();
+    if (versions.empty())
+        return std::string();
     std::sort(versions.begin(), versions.end());
     return versions.front();
 #else
@@ -89,7 +103,7 @@ struct Usability {
     std::string why;
 };
 
-Usability usable_home(const std::string& home, const std::string& expected_abi) {
+Usability usable_home(const std::string &home, const std::string &expected_abi) {
     Usability result;
     if (home.empty()) {
         result.why = "the path is empty (no MMDM_PYTHON_HOME at build time, and no portable directory at run time)";
@@ -101,7 +115,8 @@ Usability usable_home(const std::string& home, const std::string& expected_abi) 
     }
     result.version = runtime_version_in(home);
     if (result.version.empty()) {
-        result.why = "the directory holds no python3XX.dll / python3XX._pth / python3XX.zip, so it cannot be the embedded prefix";
+        result.why =
+            "the directory holds no python3XX.dll / python3XX._pth / python3XX.zip, so it cannot be the embedded prefix";
         return result;
     }
     if (!expected_abi.empty() && result.version != expected_abi) {
@@ -114,18 +129,20 @@ Usability usable_home(const std::string& home, const std::string& expected_abi) 
     return result;
 }
 
-std::string join_lines(const std::vector<std::string>& lines) {
+std::string join_lines(const std::vector<std::string> &lines) {
     std::string out;
-    for (const std::string& line : lines) out += line + "\n";
+    for (const std::string &line : lines)
+        out += line + "\n";
     return out;
 }
 
 }
 
-const char* const kPortablePythonDirName = "python";
+const char *const kPortablePythonDirName = "python";
 
 std::string baked_python_home() {
-    if (const char* env = std::getenv("MMDM_PYTHON_HOME"); env != nullptr && *env != 0) return std::string(env);
+    if (const char *env = std::getenv("MMDM_PYTHON_HOME"); env != nullptr && *env != 0)
+        return std::string(env);
 #ifdef MMDM_PYTHON_HOME
     return std::string(MMDM_PYTHON_HOME);
 #else
@@ -141,9 +158,9 @@ std::string baked_python_abi() {
 #endif
 }
 
-std::vector<std::string> render_python_candidates(const std::vector<PythonCandidate>& candidates) {
+std::vector<std::string> render_python_candidates(const std::vector<PythonCandidate> &candidates) {
     std::vector<std::string> lines;
-    for (const PythonCandidate& candidate : candidates) {
+    for (const PythonCandidate &candidate : candidates) {
         std::string line = "  [candidate] " + (candidate.path.empty() ? std::string("(empty)") : candidate.path);
         line += candidate.exists ? "  exists=yes" : "  exists=no";
         line += "  abi=" + (candidate.version.empty() ? std::string("(unknown)") : candidate.version);
@@ -160,12 +177,10 @@ PythonRuntime resolve_python_runtime() {
 
     const std::string expected_abi = !baked.empty() ? runtime_version_in(baked) : baked_python_abi();
 
-    runtime.candidates.push_back(PythonCandidate{
-        baked, !baked.empty() && directory_exists(baked),
-        baked.empty() ? std::string() : runtime_version_in(baked)});
-    runtime.candidates.push_back(PythonCandidate{
-        portable, !portable.empty() && directory_exists(portable),
-        portable.empty() ? std::string() : runtime_version_in(portable)});
+    runtime.candidates.push_back(PythonCandidate{baked, !baked.empty() && directory_exists(baked),
+                                                 baked.empty() ? std::string() : runtime_version_in(baked)});
+    runtime.candidates.push_back(PythonCandidate{portable, !portable.empty() && directory_exists(portable),
+                                                 portable.empty() ? std::string() : runtime_version_in(portable)});
 
     const Usability portable_usable = usable_home(portable, expected_abi);
     const Usability baked_usable = usable_home(baked, expected_abi);
@@ -176,16 +191,20 @@ PythonRuntime resolve_python_runtime() {
         expected_note += baked.empty() ? "(no compile-time home, and no MMDM_PYTHON_ABI either)" : baked;
         expected_note += ")";
     } else if (baked.empty()) {
-        expected_note += expected_abi +
-                       " (**portable build**: no compile-time home; the ABI comes from the pinned MMDM_PYTHON_ABI)";
+        expected_note +=
+            expected_abi + " (**portable build**: no compile-time home; the ABI comes from the pinned MMDM_PYTHON_ABI)";
     } else {
         expected_note += expected_abi;
     }
 
     if (!portable.empty() && directory_exists(portable) && !portable_usable.usable) {
-        runtime.error = "[FAIL] the Python runtime next to the exe is on disk but unusable: " + portable + "\n"
-                        "  " + portable_usable.why + "\n  " + expected_note + "\n"
-                        "  paths that were looked at (in search order):\n" + join_lines(render_python_candidates(runtime.candidates)) +
+        runtime.error = "[FAIL] the Python runtime next to the exe is on disk but unusable: " + portable +
+                        "\n"
+                        "  " +
+                        portable_usable.why + "\n  " + expected_note +
+                        "\n"
+                        "  paths that were looked at (in search order):\n" +
+                        join_lines(render_python_candidates(runtime.candidates)) +
                         "  how to fix it: unpack the official embeddable package matching the pin into that"
                         " directory (tools\\verify_python_pin.py is the only source of the pin), or delete"
                         " that directory so the exe falls back to the one written in at build time.";
@@ -209,21 +228,27 @@ PythonRuntime resolve_python_runtime() {
     }
     runtime.error = "[FAIL] no usable CPython runtime was found (at run time the exe looks for python/ next to"
                     " itself first, and only falls back to the build-time path when that is missing)\n"
-                    "  portable candidate (next to the exe): " + portable_usable.why + "\n"
-                    "  fallback candidate (build time): " + baked_usable.why + "\n  " + expected_note + "\n"
-                    "  paths that were looked at (in search order):\n" + join_lines(render_python_candidates(runtime.candidates)) +
+                    "  portable candidate (next to the exe): " +
+                    portable_usable.why +
+                    "\n"
+                    "  fallback candidate (build time): " +
+                    baked_usable.why + "\n  " + expected_note +
+                    "\n"
+                    "  paths that were looked at (in search order):\n" +
+                    join_lines(render_python_candidates(runtime.candidates)) +
                     "  the released package ships <next to the exe>/python/ itself; on a dev machine set"
                     " MMDM_PYTHON_HOME=<prefix>, or put the interpreter matching the pin in the default"
                     " prefix (see tools\\verify_python_pin.py).";
     return runtime;
 }
 
-bool register_python_runtime_dll_dir(const PythonRuntime& runtime) {
-    if (runtime.home.empty()) return false;
+bool register_python_runtime_dll_dir(const PythonRuntime &runtime) {
+    if (runtime.home.empty())
+        return false;
     return add_process_dll_directory(runtime.home);
 }
 
-std::vector<std::string> render_python_runtime(const PythonRuntime& runtime) {
+std::vector<std::string> render_python_runtime(const PythonRuntime &runtime) {
     std::vector<std::string> lines;
     lines.push_back("[INFO] python home: " + (runtime.home.empty() ? std::string("(none)") : runtime.home));
     lines.push_back("[INFO] python home source: " + (runtime.source.empty() ? std::string("none") : runtime.source));
@@ -232,8 +257,10 @@ std::vector<std::string> render_python_runtime(const PythonRuntime& runtime) {
                     (baked_python_home().empty() ? std::string("(undefined)") : baked_python_home()));
     lines.push_back("[INFO] baked MMDM_PYTHON_ABI: " +
                     (baked_python_abi().empty() ? std::string("(undefined)") : baked_python_abi()));
-    for (const std::string& line : render_python_candidates(runtime.candidates)) lines.push_back(line);
-    if (!runtime.fallback_note.empty()) lines.push_back("[WARN] " + runtime.fallback_note);
+    for (const std::string &line : render_python_candidates(runtime.candidates))
+        lines.push_back(line);
+    if (!runtime.fallback_note.empty())
+        lines.push_back("[WARN] " + runtime.fallback_note);
     return lines;
 }
 

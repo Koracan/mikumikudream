@@ -33,7 +33,7 @@ namespace {
 constexpr float kSelfCheckPositionTolerance = 1.0e-4f;
 constexpr float kSelfCheckRotationTolerance = 1.0e-4f;
 
-OperatorResult fail(const std::string& message) {
+OperatorResult fail(const std::string &message) {
     OperatorResult result;
     result.ok = false;
     const std::string line = log_line(LogLevel::Fail, message);
@@ -42,7 +42,7 @@ OperatorResult fail(const std::string& message) {
     return result;
 }
 
-bool read_binary_file(const std::string& path, std::vector<std::uint8_t>& out, std::string& error) {
+bool read_binary_file(const std::string &path, std::vector<std::uint8_t> &out, std::string &error) {
     std::ifstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary);
     if (!file) {
         error = "cannot open for reading: " + path;
@@ -56,7 +56,8 @@ bool read_binary_file(const std::string& path, std::vector<std::uint8_t>& out, s
         return false;
     }
     out.resize(static_cast<std::size_t>(size));
-    if (size > 0) file.read(reinterpret_cast<char*>(out.data()), size);
+    if (size > 0)
+        file.read(reinterpret_cast<char *>(out.data()), size);
     if (!file) {
         error = "read failed: " + path;
         return false;
@@ -64,13 +65,16 @@ bool read_binary_file(const std::string& path, std::vector<std::uint8_t>& out, s
     return true;
 }
 
-bool same_key(const io::VmdBoneKey& a, const io::VmdBoneKey& b) {
-    if (a.bone_name != b.bone_name || a.frame != b.frame) return false;
+bool same_key(const io::VmdBoneKey &a, const io::VmdBoneKey &b) {
+    if (a.bone_name != b.bone_name || a.frame != b.frame)
+        return false;
     for (int i = 0; i < 3; i++) {
-        if (a.position[i] != b.position[i]) return false;
+        if (a.position[i] != b.position[i])
+            return false;
     }
     for (int i = 0; i < 4; i++) {
-        if (a.rotation[i] != b.rotation[i]) return false;
+        if (a.rotation[i] != b.rotation[i])
+            return false;
     }
     for (int channel = 0; channel < 4; channel++) {
         if (a.curve[channel].x1 != b.curve[channel].x1 || a.curve[channel].y1 != b.curve[channel].y1 ||
@@ -84,25 +88,25 @@ bool same_key(const io::VmdBoneKey& a, const io::VmdBoneKey& b) {
 struct BoneKeyChange {
     std::string bone;
     FrameIndex frame = 0;
-    const char* kind = "changed";
+    const char *kind = "changed";
 };
 
-std::vector<BoneKeyChange> diff_bone_keys(const std::vector<BoneKeyGroup>& before,
-                                          const std::vector<BoneKeyGroup>& after) {
-    std::map<std::pair<std::string, FrameIndex>, const io::VmdBoneKey*> old_keys;
-    std::map<std::pair<std::string, FrameIndex>, const io::VmdBoneKey*> new_keys;
-    for (const BoneKeyGroup& group : before) {
-        for (const DraftBoneKey& entry : group.keys) {
+std::vector<BoneKeyChange> diff_bone_keys(const std::vector<BoneKeyGroup> &before,
+                                          const std::vector<BoneKeyGroup> &after) {
+    std::map<std::pair<std::string, FrameIndex>, const io::VmdBoneKey *> old_keys;
+    std::map<std::pair<std::string, FrameIndex>, const io::VmdBoneKey *> new_keys;
+    for (const BoneKeyGroup &group : before) {
+        for (const DraftBoneKey &entry : group.keys) {
             old_keys[std::make_pair(group.name, static_cast<FrameIndex>(entry.key.frame))] = &entry.key;
         }
     }
-    for (const BoneKeyGroup& group : after) {
-        for (const DraftBoneKey& entry : group.keys) {
+    for (const BoneKeyGroup &group : after) {
+        for (const DraftBoneKey &entry : group.keys) {
             new_keys[std::make_pair(group.name, static_cast<FrameIndex>(entry.key.frame))] = &entry.key;
         }
     }
     std::vector<BoneKeyChange> changes;
-    for (const auto& entry : new_keys) {
+    for (const auto &entry : new_keys) {
         const auto old = old_keys.find(entry.first);
         if (old == old_keys.end()) {
             changes.push_back(BoneKeyChange{entry.first.first, entry.first.second, "added"});
@@ -110,39 +114,41 @@ std::vector<BoneKeyChange> diff_bone_keys(const std::vector<BoneKeyGroup>& befor
             changes.push_back(BoneKeyChange{entry.first.first, entry.first.second, "changed"});
         }
     }
-    for (const auto& entry : old_keys) {
+    for (const auto &entry : old_keys) {
         if (new_keys.count(entry.first) == 0) {
             changes.push_back(BoneKeyChange{entry.first.first, entry.first.second, "removed"});
         }
     }
-    std::sort(changes.begin(), changes.end(), [](const BoneKeyChange& a, const BoneKeyChange& b) {
-        if (a.frame != b.frame) return a.frame < b.frame;
+    std::sort(changes.begin(), changes.end(), [](const BoneKeyChange &a, const BoneKeyChange &b) {
+        if (a.frame != b.frame)
+            return a.frame < b.frame;
         return a.bone < b.bone;
     });
     return changes;
 }
 
-BoneKeyGroup* find_group(VmdDraft& draft, const std::string& name) {
-    for (BoneKeyGroup& group : draft.bone_groups) {
-        if (group.name == name) return &group;
+BoneKeyGroup *find_group(VmdDraft &draft, const std::string &name) {
+    for (BoneKeyGroup &group : draft.bone_groups) {
+        if (group.name == name)
+            return &group;
     }
     return nullptr;
 }
 
-bool has_key_at(const BoneKeyGroup& group, FrameIndex frame) {
-    for (const DraftBoneKey& entry : group.keys) {
-        if (static_cast<FrameIndex>(entry.key.frame) == frame) return true;
+bool has_key_at(const BoneKeyGroup &group, FrameIndex frame) {
+    for (const DraftBoneKey &entry : group.keys) {
+        if (static_cast<FrameIndex>(entry.key.frame) == frame)
+            return true;
     }
     return false;
 }
 
-bool is_unit_quat(const Quat& q) {
-    return q.x == 0.0f && q.y == 0.0f && q.z == 0.0f && q.w == 1.0f;
-}
+bool is_unit_quat(const Quat &q) { return q.x == 0.0f && q.y == 0.0f && q.z == 0.0f && q.w == 1.0f; }
 
-bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation, const Vec3& sampled_translate) {
-    for (DraftBoneKey& entry : group.keys) {
-        if (static_cast<FrameIndex>(entry.key.frame) != frame) continue;
+bool write_link_key(BoneKeyGroup &group, FrameIndex frame, const Quat &rotation, const Vec3 &sampled_translate) {
+    for (DraftBoneKey &entry : group.keys) {
+        if (static_cast<FrameIndex>(entry.key.frame) != frame)
+            continue;
         entry.key.rotation[0] = rotation.x;
         entry.key.rotation[1] = rotation.y;
         entry.key.rotation[2] = rotation.z;
@@ -152,7 +158,7 @@ bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation,
     DraftBoneKey entry;
     entry.file_record = -1;
     entry.order = draft_order_for_insert(group.keys, frame);
-    io::VmdBoneKey& key = entry.key;
+    io::VmdBoneKey &key = entry.key;
     key.bone_name = group.name;
     key.frame = static_cast<std::uint32_t>(frame);
     key.position[0] = sampled_translate.x;
@@ -163,9 +169,9 @@ bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation,
     key.rotation[2] = rotation.z;
     key.rotation[3] = rotation.w;
     set_curves(key, inserted_key_curves(
-                         group.keys.size(), frame,
-                         [&](std::size_t i) { return static_cast<FrameIndex>(group.keys[i].key.frame); },
-                         [&](std::size_t i) { return curves_of_key(group.keys[i].key); }));
+                        group.keys.size(), frame,
+                        [&](std::size_t i) { return static_cast<FrameIndex>(group.keys[i].key.frame); },
+                        [&](std::size_t i) { return curves_of_key(group.keys[i].key); }));
     std::size_t at = group.keys.size();
     for (std::size_t i = 0; i < group.keys.size(); i++) {
         if (static_cast<FrameIndex>(group.keys[i].key.frame) > frame) {
@@ -177,7 +183,7 @@ bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation,
     return true;
 }
 
-Quat write_back_rotation(const BonePose& source_pose, const Quat& local_new) {
+Quat write_back_rotation(const BonePose &source_pose, const Quat &local_new) {
     const Quat ik_old = quat_normalize(source_pose.ik_rotate);
     const Quat append_old = quat_normalize(source_pose.append_rotate);
     const Quat anim_old = quat_normalize(source_pose.anim_rotate);
@@ -196,7 +202,7 @@ struct FoldBoundaryViolation {
 
 constexpr std::size_t kFoldBoundaryNameCap = 16;
 
-std::vector<BoneIndex> subtree_including(const DeformSkeleton& skeleton, BoneIndex root) {
+std::vector<BoneIndex> subtree_including(const DeformSkeleton &skeleton, BoneIndex root) {
     IkConstraint probe;
     IkConstraintLink link;
     link.bone = root;
@@ -205,7 +211,7 @@ std::vector<BoneIndex> subtree_including(const DeformSkeleton& skeleton, BoneInd
     return ik_constraint_affected_bones(skeleton, constraints);
 }
 
-std::string bone_name_list(const DeformSkeleton& skeleton, const std::vector<BoneIndex>& bones, std::size_t cap) {
+std::string bone_name_list(const DeformSkeleton &skeleton, const std::vector<BoneIndex> &bones, std::size_t cap) {
     std::string text;
     for (std::size_t i = 0; i < bones.size(); i++) {
         if (i == cap) {
@@ -214,22 +220,24 @@ std::string bone_name_list(const DeformSkeleton& skeleton, const std::vector<Bon
             text += " more)";
             break;
         }
-        if (!text.empty()) text += ",";
+        if (!text.empty())
+            text += ",";
         text += ik_bone_label(skeleton, bones[i]);
     }
     return text;
 }
 
-std::string fold_boundary_message(const DeformSkeleton& skeleton, const std::string& chain_labels,
-                                  const std::vector<FoldBoundaryViolation>& violations, FrameIndex max_frame) {
+std::string fold_boundary_message(const DeformSkeleton &skeleton, const std::string &chain_labels,
+                                  const std::vector<FoldBoundaryViolation> &violations, FrameIndex max_frame) {
     std::string text =
         "collapse.fold_boundary: the model's own IK drives bones OUTSIDE the chain this graph folds, so a PURE FK "
         "product cannot reproduce the source pose. ";
     text += std::to_string(violations.size());
     text += " IK bone(s) intersect the chain but rotate bones the fold never writes: ";
     for (std::size_t i = 0; i < violations.size(); i++) {
-        const FoldBoundaryViolation& violation = violations[i];
-        if (i != 0) text += "; ";
+        const FoldBoundaryViolation &violation = violations[i];
+        if (i != 0)
+            text += "; ";
         text += ik_bone_label(skeleton, violation.ik_bone);
         text += " rotates outside the chain [";
         text += bone_name_list(skeleton, violation.rotates_outside, kFoldBoundaryNameCap);
@@ -241,46 +249,49 @@ std::string fold_boundary_message(const DeformSkeleton& skeleton, const std::str
     text += std::to_string(max_frame);
     text += "] and writing each chain link's anim rotation, but keys are written ONLY for the chain links [";
     text += chain_labels;
-    text += "] -- the rotation those IK bones applied to the bones named above lands in NO key a pure FK consumer "
-            "can read, so a consumer replaying this file drifts exactly there (that is the deviation the self check "
-            "used to report as bare numbers). WHAT TO DO: (1) fold those bones too -- add every bone in the "
-            "rotates-outside-the-chain list to --chain (root to tip), move --end to a descendant of the last link, "
-            "re-run fk_to_ik so the graph matches the model, then collapse again; (2) pick a chain the model's own IK does not drive outside of (the arm "
-            "chain of a model with no arm IK is the common case); (3) there is deliberately NO 'accept the "
-            "difference' switch: a product that cannot reproduce the source pose is not handed out, and the self "
-            "check would refuse it anyway (its tolerance is not a knob).";
+    text +=
+        "] -- the rotation those IK bones applied to the bones named above lands in NO key a pure FK consumer "
+        "can read, so a consumer replaying this file drifts exactly there (that is the deviation the self check "
+        "used to report as bare numbers). WHAT TO DO: (1) fold those bones too -- add every bone in the "
+        "rotates-outside-the-chain list to --chain (root to tip), move --end to a descendant of the last link, "
+        "re-run fk_to_ik so the graph matches the model, then collapse again; (2) pick a chain the model's own IK does not drive outside of (the arm "
+        "chain of a model with no arm IK is the common case); (3) there is deliberately NO 'accept the "
+        "difference' switch: a product that cannot reproduce the source pose is not handed out, and the self "
+        "check would refuse it anyway (its tolerance is not a knob).";
     return text;
 }
 
 }
 
 Operator make_collapse_operator() {
-    Operator op{"collapse", {kWayExecute, false, false,
-                             OperatorVisibility::Visible}};
+    Operator op{"collapse", {kWayExecute, false, false, OperatorVisibility::Visible}};
     op.summary =
         "turn a model, a motion and a constraint graph into a plain FK motion that plays the same without any IK";
     op.params = {
         {"model", true, "PMX/PMD file to read (one model instance per run)", "", ParamType::Text},
-        {"motion", true,
-         "the source VMD motion to collapse", "", ParamType::Text},
+        {"motion", true, "the source VMD motion to collapse", "", ParamType::Text},
         {"bindings", false,
-         "the constraint graph (written by fk_to_ik, ik_graph_from_model or ik_takeover). Optional: without it nothing is taken over and the output is the source motion byte for byte", "", ParamType::Text},
+         "the constraint graph (written by fk_to_ik, ik_graph_from_model or ik_takeover). Optional: without it nothing is taken over and the output is the source motion byte for byte",
+         "", ParamType::Text},
         {"output", true,
-         "write the collapsed FK motion here. A run that fails its self check leaves no file behind, not even a partial one", "", ParamType::Text},
+         "write the collapsed FK motion here. A run that fails its self check leaves no file behind, not even a partial one",
+         "", ParamType::Text},
         {"initial", false,
-         "starting pose for frames that carry an explicit goal: source (default) starts from that frame's own FK pose, cleared starts the chain from its rest pose, so the same edit is solved from two different starting points. Frames without a goal are folded from their own evaluated pose and never solved", "", ParamType::Text},
+         "starting pose for frames that carry an explicit goal: source (default) starts from that frame's own FK pose, cleared starts the chain from its rest pose, so the same edit is solved from two different starting points. Frames without a goal are folded from their own evaluated pose and never solved",
+         "", ParamType::Text},
         {"pmx_ik_fold", false,
-         "on (default) = the model's own IK is folded away over the whole motion, so a player that only reads FK keys reproduces every frame. off = the IK is switched off at the taken-over frames only, which leans on the player's own IK re-solving from the keys just written", "", ParamType::Switch},
+         "on (default) = the model's own IK is folded away over the whole motion, so a player that only reads FK keys reproduces every frame. off = the IK is switched off at the taken-over frames only, which leans on the player's own IK re-solving from the keys just written",
+         "", ParamType::Switch},
     };
-    op.execute = [](const Params& params) -> OperatorResult {
+    op.execute = [](const Params &params) -> OperatorResult {
         OperatorResult result;
-        const auto param = [&params](const char* name) -> std::string {
+        const auto param = [&params](const char *name) -> std::string {
             const auto it = params.find(name);
             return it == params.end() ? std::string() : it->second;
         };
-        const auto info = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Info, text)); };
-        const auto warn = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Warn, text)); };
-        const auto fail_with = [&result](const std::string& message) {
+        const auto info = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Info, text)); };
+        const auto warn = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Warn, text)); };
+        const auto fail_with = [&result](const std::string &message) {
             result.ok = false;
             const std::string line = log_line(LogLevel::Fail, message);
             result.log.push_back(line);
@@ -289,13 +300,17 @@ Operator make_collapse_operator() {
         };
 
         const std::string model_path = param("model");
-        if (model_path.empty()) return fail_with("collapse requires --model <pmx>");
+        if (model_path.empty())
+            return fail_with("collapse requires --model <pmx>");
         const std::string motion_path = param("motion");
-        if (motion_path.empty()) return fail_with("collapse requires --motion <vmd>");
+        if (motion_path.empty())
+            return fail_with("collapse requires --motion <vmd>");
         const std::string output_path = param("output");
-        if (output_path.empty()) return fail_with("collapse requires --output <vmd>");
+        if (output_path.empty())
+            return fail_with("collapse requires --output <vmd>");
         std::string initial_source = ik_trim(param("initial"));
-        if (initial_source.empty()) initial_source = "source";
+        if (initial_source.empty())
+            initial_source = "source";
         if (initial_source != "source" && initial_source != "cleared") {
             return fail_with("--initial must be 'source' or 'cleared', got '" + initial_source + "'");
         }
@@ -312,8 +327,9 @@ Operator make_collapse_operator() {
         if (!load_model_file(model_path, model, error, &load_stats)) {
             return fail_with("cannot read model '" + model_path + "': " + error);
         }
-        const DeformSkeleton& skeleton = model.skeleton;
-        if (skeleton.bones.empty()) return fail_with("model '" + model_path + "' has no bones");
+        const DeformSkeleton &skeleton = model.skeleton;
+        if (skeleton.bones.empty())
+            return fail_with("model '" + model_path + "' has no bones");
         std::vector<std::uint8_t> source_bytes;
         if (!read_binary_file(motion_path, source_bytes, error)) {
             return fail_with("cannot read the source motion '" + motion_path + "': " + error);
@@ -323,7 +339,7 @@ Operator make_collapse_operator() {
         if (!load_motion_file(motion_path, model, camera_motion, error, &motion_stats)) {
             return fail_with("cannot read motion '" + motion_path + "': " + error);
         }
-        for (const SceneWarning& warning : model.warnings) {
+        for (const SceneWarning &warning : model.warnings) {
             warn(warning.code + ": " + warning.message);
         }
         const FrameIndex max_frame = model.motion.max_frame;
@@ -339,9 +355,11 @@ Operator make_collapse_operator() {
 
         const VmdDraft baseline = draft_from_motion(model, camera_motion);
         const MotionReproduction reproduction = reproduce_motion(baseline, source_bytes);
-        if (!reproduction.ok) return fail_with("cannot re-encode the source motion: " + reproduction.error);
-        for (const std::string& text : reproduction.warnings) warn("vmd: " + text);
-        const std::vector<std::uint8_t>& baseline_bytes = reproduction.bytes;
+        if (!reproduction.ok)
+            return fail_with("cannot re-encode the source motion: " + reproduction.error);
+        for (const std::string &text : reproduction.warnings)
+            warn("vmd: " + text);
+        const std::vector<std::uint8_t> &baseline_bytes = reproduction.bytes;
         if (!reproduction.matches_source) {
             const std::size_t at = reproduction.first_difference;
             std::snprintf(buffer, sizeof(buffer),
@@ -365,7 +383,8 @@ Operator make_collapse_operator() {
         const std::string bindings_path = param("bindings");
         if (!bindings_path.empty()) {
             std::ifstream file(std::filesystem::path(io::utf8_to_wide(bindings_path)), std::ios::binary);
-            if (!file) return fail_with("cannot open the constraint graph '" + bindings_path + "' for reading");
+            if (!file)
+                return fail_with("cannot open the constraint graph '" + bindings_path + "' for reading");
             std::ostringstream stream;
             stream << file.rdbuf();
             if (!ik_constraint_graph_from_text(stream.str(), graph, error)) {
@@ -373,12 +392,13 @@ Operator make_collapse_operator() {
             }
             if (!ik_constraint_graph_matches_model(graph, model, error)) {
                 return fail_with("the constraint graph '" + bindings_path + "' does not match '" + model_path +
-                            "': " + error);
+                                 "': " + error);
             }
         }
         if (!graph.takeover.empty() && graph.constraints.empty()) {
-            return fail_with("the constraint graph '" + bindings_path + "' marks " + std::to_string(graph.takeover.size()) +
-                        " frame(s) as taken over but carries no constraint: there is nothing to solve for them");
+            return fail_with("the constraint graph '" + bindings_path + "' marks " +
+                             std::to_string(graph.takeover.size()) +
+                             " frame(s) as taken over but carries no constraint: there is nothing to solve for them");
         }
 
         VmdDraft output = baseline;
@@ -389,9 +409,10 @@ Operator make_collapse_operator() {
         if (!graph.takeover.empty()) {
             MotionSampler sampler(model);
             std::map<FrameIndex, SampledMotion> samples;
-            const auto sample_at = [&](FrameIndex frame) -> const SampledMotion& {
+            const auto sample_at = [&](FrameIndex frame) -> const SampledMotion & {
                 const auto it = samples.find(frame);
-                if (it != samples.end()) return it->second;
+                if (it != samples.end())
+                    return it->second;
                 SampledMotion sampled;
                 sampler.sample(frame, sampled);
                 return samples.emplace(frame, sampled).first->second;
@@ -400,20 +421,22 @@ Operator make_collapse_operator() {
             affected = ik_constraint_affected_bones(skeleton, graph.constraints);
             std::vector<BoneIndex> conflicting_ik;
             for (std::size_t b = 0; b < skeleton.bones.size(); b++) {
-                const BoneIk& ik = skeleton.bones[b].ik;
-                if (!ik.enabled) continue;
+                const BoneIk &ik = skeleton.bones[b].ik;
+                if (!ik.enabled)
+                    continue;
                 bool intersects = std::find(affected.begin(), affected.end(), ik.target) != affected.end();
-                for (const IkJointLimit& limit : ik.joint_limits) {
-                    if (std::find(affected.begin(), affected.end(), limit.bone) != affected.end()) intersects = true;
+                for (const IkJointLimit &limit : ik.joint_limits) {
+                    if (std::find(affected.begin(), affected.end(), limit.bone) != affected.end())
+                        intersects = true;
                 }
-                if (intersects) conflicting_ik.push_back(static_cast<BoneIndex>(b));
+                if (intersects)
+                    conflicting_ik.push_back(static_cast<BoneIndex>(b));
             }
 
             const auto concede_frame_ik = [&](FrameIndex frame) {
                 for (BoneIndex ik_bone : conflicting_ik) {
                     const std::string name = skeleton.bones[static_cast<std::size_t>(ik_bone)].name;
-                    const bool enabled_at_frame =
-                        sample_at(frame).ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
+                    const bool enabled_at_frame = sample_at(frame).ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
                     if (!enabled_at_frame) {
                         std::snprintf(buffer, sizeof(buffer),
                                       "collapse.pmx_ik: frame=%d bone=%s state=off_in_the_source (nothing written: the "
@@ -425,10 +448,10 @@ Operator make_collapse_operator() {
                     const FrameIndex restore_frame = frame + 1;
                     const bool restore_state =
                         sample_at(restore_frame).ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
-                    std::vector<std::pair<std::string, bool>>& at_frame = output.ik_frames[frame];
-                    std::vector<std::pair<std::string, bool>>& at_restore = output.ik_frames[restore_frame];
-                    const auto set_state = [&name](std::vector<std::pair<std::string, bool>>& list, bool value) {
-                        for (std::pair<std::string, bool>& state : list) {
+                    std::vector<std::pair<std::string, bool>> &at_frame = output.ik_frames[frame];
+                    std::vector<std::pair<std::string, bool>> &at_restore = output.ik_frames[restore_frame];
+                    const auto set_state = [&name](std::vector<std::pair<std::string, bool>> &list, bool value) {
+                        for (std::pair<std::string, bool> &state : list) {
                             if (state.first == name) {
                                 state.second = value;
                                 return;
@@ -438,22 +461,24 @@ Operator make_collapse_operator() {
                     };
                     set_state(at_frame, false);
                     set_state(at_restore, restore_state);
-                    std::snprintf(buffer, sizeof(buffer),
-                                  "collapse.pmx_ik: frame=%d bone=%s state=on_in_the_source -> wrote off@%d and restored "
-                                  "the source state (%s)@%d, so ONLY this frame's semantics change: the model's own IK "
-                                  "would otherwise re-solve this chain when a consumer replays the file and overwrite "
-                                  "the FK keys we just wrote",
-                                  frame, ik_bone_label(skeleton, ik_bone).c_str(), frame,
-                                  restore_state ? "on" : "off", restore_frame);
+                    std::snprintf(
+                        buffer, sizeof(buffer),
+                        "collapse.pmx_ik: frame=%d bone=%s state=on_in_the_source -> wrote off@%d and restored "
+                        "the source state (%s)@%d, so ONLY this frame's semantics change: the model's own IK "
+                        "would otherwise re-solve this chain when a consumer replays the file and overwrite "
+                        "the FK keys we just wrote",
+                        frame, ik_bone_label(skeleton, ik_bone).c_str(), frame, restore_state ? "on" : "off",
+                        restore_frame);
                     info(buffer);
                 }
             };
 
             {
                 std::set<BoneIndex> chain_links;
-                for (const IkConstraint& constraint : graph.constraints) {
-                    for (const IkConstraintLink& link : constraint.links) {
-                        if (link.bone < 0 || static_cast<std::size_t>(link.bone) >= skeleton.bones.size()) continue;
+                for (const IkConstraint &constraint : graph.constraints) {
+                    for (const IkConstraintLink &link : constraint.links) {
+                        if (link.bone < 0 || static_cast<std::size_t>(link.bone) >= skeleton.bones.size())
+                            continue;
                         chain_links.insert(link.bone);
                     }
                 }
@@ -463,19 +488,22 @@ Operator make_collapse_operator() {
                 }
                 std::vector<FoldBoundaryViolation> violations;
                 for (BoneIndex ik_bone : conflicting_ik) {
-                    const BoneIk& ik = skeleton.bones[static_cast<std::size_t>(ik_bone)].ik;
+                    const BoneIk &ik = skeleton.bones[static_cast<std::size_t>(ik_bone)].ik;
                     FoldBoundaryViolation violation;
                     violation.ik_bone = ik_bone;
-                    for (const IkJointLimit& limit : ik.joint_limits) {
+                    for (const IkJointLimit &limit : ik.joint_limits) {
                         const BoneIndex joint = limit.bone;
-                        if (joint < 0 || static_cast<std::size_t>(joint) >= skeleton.bones.size()) continue;
-                        if (chain_links.count(joint) != 0) continue;
+                        if (joint < 0 || static_cast<std::size_t>(joint) >= skeleton.bones.size())
+                            continue;
+                        if (chain_links.count(joint) != 0)
+                            continue;
                         if (std::find(violation.rotates_outside.begin(), violation.rotates_outside.end(), joint) ==
                             violation.rotates_outside.end()) {
                             violation.rotates_outside.push_back(joint);
                         }
                     }
-                    if (violation.rotates_outside.empty()) continue;
+                    if (violation.rotates_outside.empty())
+                        continue;
                     bool live = false;
                     for (FrameIndex frame = 0; frame <= max_frame && !live; frame++) {
                         live = sample_at(frame).ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
@@ -494,15 +522,18 @@ Operator make_collapse_operator() {
                         }
                     };
                     for (BoneIndex joint : violation.rotates_outside) {
-                        for (BoneIndex dragged : subtree_including(skeleton, joint)) remember(dragged);
+                        for (BoneIndex dragged : subtree_including(skeleton, joint))
+                            remember(dragged);
                     }
                     bool grew = true;
                     while (grew) {
                         grew = false;
                         for (std::size_t b = 0; b < skeleton.bones.size(); b++) {
-                            const BoneAppend& append = skeleton.bones[b].append;
-                            if (append.external || append.parent < 0) continue;
-                            if (!append.orientation && !append.translation) continue;
+                            const BoneAppend &append = skeleton.bones[b].append;
+                            if (append.external || append.parent < 0)
+                                continue;
+                            if (!append.orientation && !append.translation)
+                                continue;
                             if (std::find(violation.cannot_reproduce.begin(), violation.cannot_reproduce.end(),
                                           append.parent) == violation.cannot_reproduce.end()) {
                                 continue;
@@ -511,7 +542,8 @@ Operator make_collapse_operator() {
                             for (BoneIndex dragged : subtree_including(skeleton, static_cast<BoneIndex>(b))) {
                                 remember(dragged);
                             }
-                            if (violation.cannot_reproduce.size() != before) grew = true;
+                            if (violation.cannot_reproduce.size() != before)
+                                grew = true;
                         }
                     }
                     std::sort(violation.rotates_outside.begin(), violation.rotates_outside.end());
@@ -538,7 +570,7 @@ Operator make_collapse_operator() {
             SkeletonEvaluator evaluator(nullptr, 1, std::string());
             const std::vector<IkBoneTransform> rest_pose = ik_rest_world_pose(skeleton);
             bool evaluator_warnings_logged = false;
-                        // 静置膝角 0 度天然落在限位盒 [-180,-0.5] 外，逐帧重复同一条 WARN 会把每帧数字埋掉。
+            // 静置膝角 0 度天然落在限位盒 [-180,-0.5] 外，逐帧重复同一条 WARN 会把每帧数字埋掉。
 
             struct SolveWarningSeen {
                 FrameIndex first_frame;
@@ -548,9 +580,11 @@ Operator make_collapse_operator() {
             std::map<std::string, SolveWarningSeen> solve_warning_seen;
 
             std::set<FrameIndex> scheduled;
-            for (const IkTakeoverFrame& takeover_entry : graph.takeover) scheduled.insert(takeover_entry.frame);
+            for (const IkTakeoverFrame &takeover_entry : graph.takeover)
+                scheduled.insert(takeover_entry.frame);
             if (fold_pmx_ik) {
-                for (FrameIndex frame = 0; frame <= max_frame; frame++) scheduled.insert(frame);
+                for (FrameIndex frame = 0; frame <= max_frame; frame++)
+                    scheduled.insert(frame);
             }
             struct FoldStats {
                 std::size_t written = 0;
@@ -560,7 +594,7 @@ Operator make_collapse_operator() {
             std::map<BoneIndex, FoldStats> fold_stats;
 
             for (FrameIndex frame : scheduled) {
-                const IkTakeoverFrame* entry = graph.takeover_of(frame);
+                const IkTakeoverFrame *entry = graph.takeover_of(frame);
                 if (frame > max_frame) {
                     warn("collapse.takeover_beyond_the_motion: frame " + std::to_string(frame) +
                          " is beyond the motion's last frame (" + std::to_string(max_frame) +
@@ -569,52 +603,58 @@ Operator make_collapse_operator() {
                 evaluator.evaluate(scene, frame);
                 if (evaluator.results().empty() || evaluator.results().front().bones.size() != skeleton.bones.size()) {
                     return fail_with("the evaluator did not produce one world transform per bone for frame " +
-                                std::to_string(frame) + " of '" + motion_path + "'");
+                                     std::to_string(frame) + " of '" + motion_path + "'");
                 }
-                const std::vector<BonePose>& source_bones = evaluator.results().front().bones;
+                const std::vector<BonePose> &source_bones = evaluator.results().front().bones;
                 if (!evaluator_warnings_logged) {
                     evaluator_warnings_logged = true;
-                    for (const EvalWarning& warning : evaluator.warnings()) {
+                    for (const EvalWarning &warning : evaluator.warnings()) {
                         warn("evaluate: " + warning.code + ": " + warning.message);
                     }
                 }
                 const std::vector<IkBoneTransform> source_pose = ik_world_pose_from_evaluation(source_bones);
 
                 const auto fold_links = [&](FrameIndex fold_frame) {
-                    for (const IkConstraint& constraint : graph.constraints) {
+                    for (const IkConstraint &constraint : graph.constraints) {
                         for (std::size_t k = 0; k < constraint.links.size(); k++) {
                             const BoneIndex bone = constraint.links[k].bone;
                             const std::size_t index = static_cast<std::size_t>(bone);
-                            if (index >= source_bones.size()) continue;
-                            const BonePose& source_bone = source_bones[index];
+                            if (index >= source_bones.size())
+                                continue;
+                            const BonePose &source_bone = source_bones[index];
                             const bool identity_fold = is_unit_quat(source_bone.ik_rotate);
-                            BoneKeyGroup* group = find_group(output, skeleton.bones[index].name);
-                            if (identity_fold && group != nullptr && has_key_at(*group, fold_frame)) continue;
+                            BoneKeyGroup *group = find_group(output, skeleton.bones[index].name);
+                            if (identity_fold && group != nullptr && has_key_at(*group, fold_frame))
+                                continue;
                             if (group == nullptr) {
                                 BoneKeyGroup created;
                                 created.name = skeleton.bones[index].name;
                                 output.bone_groups.push_back(created);
                                 group = &output.bone_groups.back();
-                                info("collapse.track: created a key track for " + ik_bone_label(skeleton, bone) +
-                                     " (the source motion carries no key for it at all; the folded FK value needs one)");
+                                info(
+                                    "collapse.track: created a key track for " + ik_bone_label(skeleton, bone) +
+                                    " (the source motion carries no key for it at all; the folded FK value needs one)");
                             }
                             const Quat anim_new =
                                 identity_fold ? source_bone.anim_rotate
                                               : write_back_rotation(source_bone, quat_normalize(source_bone.rotate));
-                            const SampledBoneMotion& sampled_bone = sample_at(fold_frame).bones[index];
+                            const SampledBoneMotion &sampled_bone = sample_at(fold_frame).bones[index];
                             const Vec3 sampled_translate = sampled_bone.has_keys ? sampled_bone.translate : Vec3{};
                             const bool inserted = write_link_key(*group, fold_frame, anim_new, sampled_translate);
-                            FoldStats& stats = fold_stats[bone];
+                            FoldStats &stats = fold_stats[bone];
                             stats.written++;
-                            if (inserted) stats.inserted++;
-                            if (!identity_fold) stats.folded++;
+                            if (inserted)
+                                stats.inserted++;
+                            if (!identity_fold)
+                                stats.folded++;
                         }
                     }
                 };
 
                 if (entry == nullptr || !entry->has_goal) {
                     fold_links(frame);
-                    if (!fold_pmx_ik) concede_frame_ik(frame);
+                    if (!fold_pmx_ik)
+                        concede_frame_ik(frame);
                     intended_poses.emplace(frame, source_pose);
                     continue;
                 }
@@ -623,11 +663,12 @@ Operator make_collapse_operator() {
                 if (initial_source == "cleared") {
                     for (BoneIndex bone : affected) {
                         const std::size_t index = static_cast<std::size_t>(bone);
-                        if (index < pose.size() && index < rest_pose.size()) pose[index] = rest_pose[index];
+                        if (index < pose.size() && index < rest_pose.size())
+                            pose[index] = rest_pose[index];
                     }
                 }
 
-                for (const IkConstraint& base_constraint : graph.constraints) {
+                for (const IkConstraint &base_constraint : graph.constraints) {
                     IkConstraint constraint = base_constraint;
                     if (entry->has_goal) {
                         constraint.goal_bone = -1;
@@ -636,9 +677,9 @@ Operator make_collapse_operator() {
                         const BoneIndex goal_bone =
                             constraint.has_goal_bone() ? constraint.goal_bone : constraint.end_bone;
                         if (goal_bone < 0 || static_cast<std::size_t>(goal_bone) >= source_pose.size()) {
-                            return fail_with("collapse: frame " + std::to_string(frame) +
-                                        " has no usable goal bone (" + std::to_string(goal_bone) +
-                                        ") for a snapshot goal of the constraint '" + constraint.name + "'");
+                            return fail_with("collapse: frame " + std::to_string(frame) + " has no usable goal bone (" +
+                                             std::to_string(goal_bone) + ") for a snapshot goal of the constraint '" +
+                                             constraint.name + "'");
                         }
                         constraint.goal_bone = -1;
                         constraint.goal_position = source_pose[static_cast<std::size_t>(goal_bone)].position;
@@ -646,11 +687,11 @@ Operator make_collapse_operator() {
                     IkSolveResult solved;
                     if (!solve_internal_ik(skeleton, constraint, pose, solved)) {
                         std::string detail;
-                        for (const IkSolveWarning& warning : solved.warnings) {
+                        for (const IkSolveWarning &warning : solved.warnings) {
                             detail += (detail.empty() ? "" : "; ") + warning.code + ": " + warning.message;
                         }
-                        return fail_with("collapse: the constraint '" + constraint.name + "' cannot be solved for frame " +
-                                    std::to_string(frame) + " (" + detail + ")");
+                        return fail_with("collapse: the constraint '" + constraint.name +
+                                         "' cannot be solved for frame " + std::to_string(frame) + " (" + detail + ")");
                     }
                     solves++;
                     std::snprintf(buffer, sizeof(buffer),
@@ -662,7 +703,7 @@ Operator make_collapse_operator() {
                                   static_cast<double>(solved.chain_length), static_cast<double>(solved.root_to_goal),
                                   entry->has_goal ? "explicit" : "snapshot(end_effector)");
                     info(buffer);
-                    for (const IkSolveWarning& warning : solved.warnings) {
+                    for (const IkSolveWarning &warning : solved.warnings) {
                         const std::string key = warning.code + "|" + warning.message;
                         auto seen = solve_warning_seen.find(key);
                         if (seen == solve_warning_seen.end()) {
@@ -678,16 +719,15 @@ Operator make_collapse_operator() {
                         const BoneIndex bone = constraint.links[k].bone;
                         const std::size_t index = static_cast<std::size_t>(bone);
                         const BoneIndex parent = skeleton.bones[index].parent;
-                        const Quat parent_world =
-                            parent >= 0 && static_cast<std::size_t>(parent) < pose.size()
-                                ? pose[static_cast<std::size_t>(parent)].rotation
-                                : Quat{};
+                        const Quat parent_world = parent >= 0 && static_cast<std::size_t>(parent) < pose.size()
+                                                      ? pose[static_cast<std::size_t>(parent)].rotation
+                                                      : Quat{};
                         const Quat local_new =
                             quat_normalize(quat_mul(quat_conjugate(parent_world), pose[index].rotation));
                         const Quat anim_new = write_back_rotation(source_bones[index], local_new);
-                        const SampledBoneMotion& sampled_bone = sample_at(frame).bones[index];
+                        const SampledBoneMotion &sampled_bone = sample_at(frame).bones[index];
                         const Vec3 sampled_translate = sampled_bone.has_keys ? sampled_bone.translate : Vec3{};
-                        BoneKeyGroup* group = find_group(output, skeleton.bones[index].name);
+                        BoneKeyGroup *group = find_group(output, skeleton.bones[index].name);
                         if (group == nullptr) {
                             BoneKeyGroup created;
                             created.name = skeleton.bones[index].name;
@@ -711,62 +751,69 @@ Operator make_collapse_operator() {
                 }
                 intended_poses.emplace(frame, pose);
 
-                if (!fold_pmx_ik) concede_frame_ik(frame);
+                if (!fold_pmx_ik)
+                    concede_frame_ik(frame);
             }
 
             if (fold_pmx_ik && !conflicting_ik.empty()) {
                 for (BoneIndex ik_bone : conflicting_ik) {
                     const std::string name = skeleton.bones[static_cast<std::size_t>(ik_bone)].name;
                     std::vector<FrameIndex> overridden;
-                    for (auto& record : output.ik_frames) {
-                        for (std::pair<std::string, bool>& state : record.second) {
-                            if (state.first != name || !state.second) continue;
+                    for (auto &record : output.ik_frames) {
+                        for (std::pair<std::string, bool> &state : record.second) {
+                            if (state.first != name || !state.second)
+                                continue;
                             state.second = false;
                             overridden.push_back(record.first);
                         }
                     }
-                    std::vector<std::pair<std::string, bool>>& at_zero = output.ik_frames[0];
+                    std::vector<std::pair<std::string, bool>> &at_zero = output.ik_frames[0];
                     bool had_at_zero = false;
-                    for (std::pair<std::string, bool>& state : at_zero) {
-                        if (state.first != name) continue;
+                    for (std::pair<std::string, bool> &state : at_zero) {
+                        if (state.first != name)
+                            continue;
                         had_at_zero = true;
                         state.second = false;
                     }
-                    if (!had_at_zero) at_zero.push_back(std::make_pair(name, false));
+                    if (!had_at_zero)
+                        at_zero.push_back(std::make_pair(name, false));
                     std::string frame_list;
                     for (FrameIndex f : overridden) {
                         frame_list += (frame_list.empty() ? "" : ",") + std::to_string(f);
                     }
-                    std::snprintf(buffer, sizeof(buffer),
-                                  "collapse.pmx_ik.whole_motion: bone=%s is OFF over the whole motion "
-                                  "[0..%d] (an off record at frame 0%s); the source motion's own IK state was ON at %zu "
-                                  "record frame(s) [%s] and those were overridden to off, so a consumer replaying this "
-                                  "file NEVER solves this chain -- the model's own IK contribution lives in the FK keys "
-                                  "instead (collapse.fold). --pmx_ik_fold off is the counter proof knob: it leaves the "
-                                  "model's IK live and the untouched frames drift",
-                                  ik_bone_label(skeleton, ik_bone).c_str(), max_frame,
-                                  had_at_zero ? "" : ", added", overridden.size(), frame_list.c_str());
+                    std::snprintf(
+                        buffer, sizeof(buffer),
+                        "collapse.pmx_ik.whole_motion: bone=%s is OFF over the whole motion "
+                        "[0..%d] (an off record at frame 0%s); the source motion's own IK state was ON at %zu "
+                        "record frame(s) [%s] and those were overridden to off, so a consumer replaying this "
+                        "file NEVER solves this chain -- the model's own IK contribution lives in the FK keys "
+                        "instead (collapse.fold). --pmx_ik_fold off is the counter proof knob: it leaves the "
+                        "model's IK live and the untouched frames drift",
+                        ik_bone_label(skeleton, ik_bone).c_str(), max_frame, had_at_zero ? "" : ", added",
+                        overridden.size(), frame_list.c_str());
                     info(buffer);
                 }
             }
-            for (const auto& fold_entry : fold_stats) {
+            for (const auto &fold_entry : fold_stats) {
                 const BoneIndex bone = fold_entry.first;
-                std::snprintf(buffer, sizeof(buffer),
-                              "collapse.fold: bone=%s keys_written=%zu inserted=%zu "
-                              "ik_contribution_frames=%zu -- the model's own IK contribution is folded into this bone's "
-                              "anim rotation over the WHOLE motion [0..%d]; the keys are dense so that every frame's "
-                              "sampled value IS the intended value (no extrapolation of a newly inserted key)",
-                              ik_bone_label(skeleton, bone).c_str(), fold_entry.second.written,
-                              fold_entry.second.inserted, fold_entry.second.folded, max_frame);
+                std::snprintf(
+                    buffer, sizeof(buffer),
+                    "collapse.fold: bone=%s keys_written=%zu inserted=%zu "
+                    "ik_contribution_frames=%zu -- the model's own IK contribution is folded into this bone's "
+                    "anim rotation over the WHOLE motion [0..%d]; the keys are dense so that every frame's "
+                    "sampled value IS the intended value (no extrapolation of a newly inserted key)",
+                    ik_bone_label(skeleton, bone).c_str(), fold_entry.second.written, fold_entry.second.inserted,
+                    fold_entry.second.folded, max_frame);
                 info(buffer);
             }
-            for (const auto& repeated : solve_warning_seen) {
-                if (repeated.second.count <= 1) continue;
-                std::snprintf(buffer, sizeof(buffer),
-                              "collapse.solve_warning_repeat: %s fired on %zu frame(s) (first at frame %d); the line above "
-                              "with that code carries the detail, this is the same warning on the other frames",
-                              repeated.second.code.c_str(), repeated.second.count,
-                              static_cast<int>(repeated.second.first_frame));
+            for (const auto &repeated : solve_warning_seen) {
+                if (repeated.second.count <= 1)
+                    continue;
+                std::snprintf(
+                    buffer, sizeof(buffer),
+                    "collapse.solve_warning_repeat: %s fired on %zu frame(s) (first at frame %d); the line above "
+                    "with that code carries the detail, this is the same warning on the other frames",
+                    repeated.second.code.c_str(), repeated.second.count, static_cast<int>(repeated.second.first_frame));
                 warn(buffer);
             }
         }
@@ -774,7 +821,7 @@ Operator make_collapse_operator() {
         const std::vector<BoneKeyChange> changes = diff_bone_keys(baseline.bone_groups, output.bone_groups);
         std::set<FrameIndex> changed_frames;
         std::size_t added = 0, modified = 0, removed = 0;
-        for (const BoneKeyChange& change : changes) {
+        for (const BoneKeyChange &change : changes) {
             changed_frames.insert(change.frame);
             if (std::string(change.kind) == "added") {
                 added++;
@@ -785,17 +832,21 @@ Operator make_collapse_operator() {
             }
         }
         std::set<FrameIndex> expected_frames;
-        for (const IkTakeoverFrame& entry : graph.takeover) expected_frames.insert(entry.frame);
+        for (const IkTakeoverFrame &entry : graph.takeover)
+            expected_frames.insert(entry.frame);
         std::set<FrameIndex> allowed_frames = expected_frames;
         if (fold_pmx_ik && !expected_frames.empty()) {
-            for (FrameIndex frame = 0; frame <= max_frame; frame++) allowed_frames.insert(frame);
+            for (FrameIndex frame = 0; frame <= max_frame; frame++)
+                allowed_frames.insert(frame);
         }
         for (FrameIndex frame : changed_frames) {
-            if (allowed_frames.count(frame) != 0) continue;
-            return fail_with("internal error: the collapse changed " + std::to_string(changed_frames.size()) +
-                        " frame(s) but frame " + std::to_string(frame) +
-                        " was neither taken over nor a frame of the whole motion fold -- 'the untouched frames keep "
-                        "the source's own values' would be false");
+            if (allowed_frames.count(frame) != 0)
+                continue;
+            return fail_with(
+                "internal error: the collapse changed " + std::to_string(changed_frames.size()) +
+                " frame(s) but frame " + std::to_string(frame) +
+                " was neither taken over nor a frame of the whole motion fold -- 'the untouched frames keep "
+                "the source's own values' would be false");
         }
         {
             std::string frame_list;
@@ -805,8 +856,8 @@ Operator make_collapse_operator() {
             std::snprintf(buffer, sizeof(buffer),
                           "collapse.diff: added=%zu changed=%zu removed=%zu frames=[%s] (baseline=%zu bone keys, "
                           "output=%zu bone keys)",
-                          added, modified, removed, frame_list.c_str(),
-                          baseline.to_vmd_file().bone_keys.size(), output.to_vmd_file().bone_keys.size());
+                          added, modified, removed, frame_list.c_str(), baseline.to_vmd_file().bone_keys.size(),
+                          output.to_vmd_file().bone_keys.size());
             info(buffer);
         }
         if (!expected_frames.empty()) {
@@ -829,7 +880,8 @@ Operator make_collapse_operator() {
             if (!io::write_vmd(partial_path, output.to_vmd_file(), &write_error, &write_warnings)) {
                 return fail_with("cannot write '" + partial_path + "': " + write_error);
             }
-            for (const std::string& text : write_warnings) warn("vmd: " + text);
+            for (const std::string &text : write_warnings)
+                warn("vmd: " + text);
         }
         std::vector<std::uint8_t> output_bytes;
         if (!read_binary_file(partial_path, output_bytes, error)) {
@@ -838,7 +890,8 @@ Operator make_collapse_operator() {
 
         std::vector<char> in_scope(skeleton.bones.size(), 0);
         for (BoneIndex bone : affected) {
-            if (static_cast<std::size_t>(bone) < in_scope.size()) in_scope[static_cast<std::size_t>(bone)] = 1;
+            if (static_cast<std::size_t>(bone) < in_scope.size())
+                in_scope[static_cast<std::size_t>(bone)] = 1;
         }
         float worst_position = 0.0f;
         float worst_rotation = 0.0f;
@@ -861,13 +914,13 @@ Operator make_collapse_operator() {
             replay_scene.timeline.end = max_frame;
             replay_scene.timeline.fps = kTimelineFPS;
             SkeletonEvaluator replay_evaluator(nullptr, 1, std::string());
-            for (const auto& entry : intended_poses) {
+            for (const auto &entry : intended_poses) {
                 replay_evaluator.evaluate(replay_scene, entry.first);
                 if (replay_evaluator.results().empty() ||
                     replay_evaluator.results().front().bones.size() != skeleton.bones.size()) {
                     return fail_with("the replay of '" + partial_path +
-                                "' did not produce one world transform per bone for frame " +
-                                std::to_string(entry.first));
+                                     "' did not produce one world transform per bone for frame " +
+                                     std::to_string(entry.first));
                 }
                 const std::vector<IkBoneTransform> replayed =
                     ik_world_pose_from_evaluation(replay_evaluator.results().front().bones);
@@ -884,8 +937,7 @@ Operator make_collapse_operator() {
                         continue;
                     }
                     compared++;
-                    if (position_error > kSelfCheckPositionTolerance ||
-                        rotation_error > kSelfCheckRotationTolerance) {
+                    if (position_error > kSelfCheckPositionTolerance || rotation_error > kSelfCheckRotationTolerance) {
                         std::snprintf(buffer, sizeof(buffer),
                                       "collapse.selfcheck.bone: frame=%d bone=%s position_error=%.9g "
                                       "rotation_error=%.9g",
@@ -922,9 +974,7 @@ Operator make_collapse_operator() {
                           "(measured on the miku leg chain; the reading itself is policy-removed, all of it on "
                           "左足D / 左ひざD / 左足首D)",
                           worst_out_of_scope_frame,
-                          worst_out_of_scope_bone >= 0
-                              ? ik_bone_label(skeleton, worst_out_of_scope_bone).c_str()
-                              : "?",
+                          worst_out_of_scope_bone >= 0 ? ik_bone_label(skeleton, worst_out_of_scope_bone).c_str() : "?",
                           static_cast<double>(worst_out_of_scope_position),
                           static_cast<double>(worst_out_of_scope_rotation));
             warn(buffer);
@@ -932,13 +982,15 @@ Operator make_collapse_operator() {
         if (worst_position > kSelfCheckPositionTolerance || worst_rotation > kSelfCheckRotationTolerance) {
             std::error_code remove_error;
             std::filesystem::remove(partial_path, remove_error);
-            return fail_with("collapse.selfcheck_failed: replaying the collapsed file deviates from the intended pose by "
-                        "up to " + ik_text_number(worst_position) + " MMD units / " +
-                        ik_text_number(worst_rotation) + " rad, above the tolerance " +
-                        ik_text_number(kSelfCheckPositionTolerance) + " / " +
-                        ik_text_number(kSelfCheckRotationTolerance) +
-                        ": the written back FK keys do not reproduce the solve, so this file is NOT handed out and the "
-                        "unverified '" + partial_path + "' was removed (nothing was left at '" + output_path + "')");
+            return fail_with(
+                "collapse.selfcheck_failed: replaying the collapsed file deviates from the intended pose by "
+                "up to " +
+                ik_text_number(worst_position) + " MMD units / " + ik_text_number(worst_rotation) +
+                " rad, above the tolerance " + ik_text_number(kSelfCheckPositionTolerance) + " / " +
+                ik_text_number(kSelfCheckRotationTolerance) +
+                ": the written back FK keys do not reproduce the solve, so this file is NOT handed out and the "
+                "unverified '" +
+                partial_path + "' was removed (nothing was left at '" + output_path + "')");
         }
         {
             std::error_code rename_error;
@@ -946,8 +998,8 @@ Operator make_collapse_operator() {
             if (rename_error) {
                 std::error_code cleanup_error;
                 std::filesystem::remove(partial_path, cleanup_error);
-                return fail_with("cannot move '" + partial_path + "' onto '" + output_path + "': " +
-                            rename_error.message());
+                return fail_with("cannot move '" + partial_path + "' onto '" + output_path +
+                                 "': " + rename_error.message());
             }
         }
 

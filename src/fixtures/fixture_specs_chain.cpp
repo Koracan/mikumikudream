@@ -25,14 +25,15 @@
 namespace mmdm {
 namespace fixtures {
 
-io::VmdFile pinned_start_motion(const std::string& model_name, const std::string& bone,
-                                std::uint32_t last_frame, float angle_deg) {
+io::VmdFile pinned_start_motion(const std::string &model_name, const std::string &bone, std::uint32_t last_frame,
+                                float angle_deg) {
     io::VmdFile vmd;
     vmd.version = 2;
     vmd.model_name = model_name;
     const float half = angle_deg * 3.14159265358979323846f / 360.0f;
     io::VmdBoneKey key = bone_key(bone, 0, 0.0f, 0.0f, 0.0f);
-    for (int c = 0; c < 4; ++c) key.curve[c] = curve(20, 20, 107, 107);
+    for (int c = 0; c < 4; ++c)
+        key.curve[c] = curve(20, 20, 107, 107);
     key.rotation[0] = std::sin(half);
     key.rotation[3] = std::cos(half);
     vmd.bone_keys.push_back(key);
@@ -46,7 +47,7 @@ Fixture make_chain_pinned() {
     Fixture f;
     f.id = "chain-pinned";
     f.serves = "72";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m.model_name = "ピン留め鎖";
     m.model_name_en = f.id;
     m.setting.bone_index_size = 1;
@@ -54,8 +55,8 @@ Fixture make_chain_pinned() {
     m.bones.push_back(make_bone("アンカー", "anchor", 0, 0.0f, 3.0f, 0.0f));
     for (int i = 0; i < 4; ++i) {
         const std::string index = std::to_string(i);
-        m.bones.push_back(make_bone("ピン" + index, "pin" + index, i == 0 ? 1 : 1 + i, 0.0f,
-                                    2.5f - 0.5f * float(i), 0.5f + 0.5f * float(i)));
+        m.bones.push_back(make_bone("ピン" + index, "pin" + index, i == 0 ? 1 : 1 + i, 0.0f, 2.5f - 0.5f * float(i),
+                                    0.5f + 0.5f * float(i)));
     }
     make_tube(m, 2, 4, 0.2f);
     m.textures.push_back("tex/fixture.png");
@@ -122,11 +123,11 @@ Fixture make_chain_pinned() {
     return f;
 }
 
-Fixture make_chain_hang_under_bend(const std::string& id, io::PmxPhysicsMode link_mode) {
+Fixture make_chain_hang_under_bend(const std::string &id, io::PmxPhysicsMode link_mode) {
     Fixture f;
     f.id = id;
     f.serves = "76";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m.model_name = "垂れ鎖";
     m.model_name_en = "chain-hang-under-bend";
     m.setting.bone_index_size = 1;
@@ -134,8 +135,8 @@ Fixture make_chain_hang_under_bend(const std::string& id, io::PmxPhysicsMode lin
     m.bones.push_back(make_bone("親", "parent", 0, 0.0f, 3.0f, 0.0f));
     for (int i = 0; i < 5; ++i) {
         const std::string index = std::to_string(i);
-        m.bones.push_back(make_bone("リンク" + index, "link" + index, i == 0 ? 1 : 1 + i, 0.0f,
-                                    3.0f - 0.4f * float(i + 1), 0.0f));
+        m.bones.push_back(
+            make_bone("リンク" + index, "link" + index, i == 0 ? 1 : 1 + i, 0.0f, 3.0f - 0.4f * float(i + 1), 0.0f));
     }
     make_tube(m, 2, 5, 0.2f);
     m.textures.push_back("tex/fixture.png");
@@ -197,7 +198,7 @@ Fixture make_append_physics_host() {
     Fixture f;
     f.id = "append-physics-host";
     f.serves = "bake fidelity";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m.model_name = "AppendPhysicsHost";
     m.model_name_en = f.id;
     m.setting.bone_index_size = 1;

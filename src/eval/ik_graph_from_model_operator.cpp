@@ -17,7 +17,7 @@
 namespace mmdm {
 namespace {
 
-OperatorResult fail(const std::string& message) {
+OperatorResult fail(const std::string &message) {
     OperatorResult result;
     result.ok = false;
     const std::string line = log_line(LogLevel::Fail, message);
@@ -26,13 +26,14 @@ OperatorResult fail(const std::string& message) {
     return result;
 }
 
-bool write_text_file(const std::string& path, const std::string& text, std::string& error) {
+bool write_text_file(const std::string &path, const std::string &text, std::string &error) {
     std::ofstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
     if (!file) {
         error = "cannot open for writing: " + path;
         return false;
     }
-    if (!text.empty()) file.write(text.data(), static_cast<std::streamsize>(text.size()));
+    if (!text.empty())
+        file.write(text.data(), static_cast<std::streamsize>(text.size()));
     file.close();
     if (!file) {
         error = "write failed: " + path;
@@ -44,26 +45,27 @@ bool write_text_file(const std::string& path, const std::string& text, std::stri
 }
 
 Operator make_ik_graph_from_model_operator() {
-    Operator op{"ik_graph_from_model", {kWayExecute, false,
-                                        false, OperatorVisibility::Visible}};
-    op.summary =
-        "derive one IK constraint for every enabled IK bone of a model and write them as a constraint graph";
+    Operator op{"ik_graph_from_model", {kWayExecute, false, false, OperatorVisibility::Visible}};
+    op.summary = "derive one IK constraint for every enabled IK bone of a model and write them as a constraint graph";
     op.params = {
         {"model", true,
-         "PMX/PMD file to read. Its own IK definitions are the only input: every bone with an enabled IK becomes exactly one constraint, in bone index order", "", ParamType::Text},
+         "PMX/PMD file to read. Its own IK definitions are the only input: every bone with an enabled IK becomes exactly one constraint, in bone index order",
+         "", ParamType::Text},
         {"bindings", true,
-         "write the constraint graph here (the same project file format that fk_to_ik and ik_takeover write). The graph records which model it was built for, so applying it to another model is refused; no frame is marked as taken over", "", ParamType::Text},
+         "write the constraint graph here (the same project file format that fk_to_ik and ik_takeover write). The graph records which model it was built for, so applying it to another model is refused; no frame is marked as taken over",
+         "", ParamType::Text},
     };
-    op.execute = [](const Params& params) -> OperatorResult {
+    op.execute = [](const Params &params) -> OperatorResult {
         OperatorResult result;
-        const auto param = [&params](const char* name) -> std::string {
+        const auto param = [&params](const char *name) -> std::string {
             const auto it = params.find(name);
             return it == params.end() ? std::string() : it->second;
         };
-        const auto info = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Info, text)); };
+        const auto info = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Info, text)); };
 
         const std::string model_path = param("model");
-        if (model_path.empty()) return fail("ik_graph_from_model requires --model <pmx>");
+        if (model_path.empty())
+            return fail("ik_graph_from_model requires --model <pmx>");
         const std::string bindings_path = param("bindings");
         if (bindings_path.empty()) {
             return fail("ik_graph_from_model requires --bindings <path>: the derivation's only product is the "
@@ -77,7 +79,7 @@ Operator make_ik_graph_from_model_operator() {
         if (!load_model_file(model_path, model, error, &load_stats)) {
             return fail("cannot read model '" + model_path + "': " + error);
         }
-        const DeformSkeleton& skeleton = model.skeleton;
+        const DeformSkeleton &skeleton = model.skeleton;
         if (skeleton.bones.empty()) {
             return fail("model '" + model_path + "' has no bones: there is no IK to derive from");
         }
@@ -99,7 +101,7 @@ Operator make_ik_graph_from_model_operator() {
 
         const std::vector<IkBoneTransform> rest_pose = ik_rest_world_pose(skeleton);
         for (std::size_t i = 0; i < constraints.size(); i++) {
-            const IkConstraint& constraint = constraints[i];
+            const IkConstraint &constraint = constraints[i];
             std::string chain_readable;
             for (std::size_t k = 0; k < constraint.links.size(); k++) {
                 chain_readable += (k == 0 ? "" : ",") + ik_bone_label(skeleton, constraint.links[k].bone);
@@ -116,7 +118,7 @@ Operator make_ik_graph_from_model_operator() {
             IkSolveResult probe;
             if (!solve_internal_ik(skeleton, constraint, rest_pose, probe)) {
                 std::string detail;
-                for (const IkSolveWarning& warning : probe.warnings) {
+                for (const IkSolveWarning &warning : probe.warnings) {
                     detail += (detail.empty() ? "" : "; ") + warning.code + ": " + warning.message;
                 }
                 return fail("the derived constraint '" + constraint.name + "' is not usable on this model (" + detail +
@@ -131,7 +133,7 @@ Operator make_ik_graph_from_model_operator() {
                           static_cast<double>(probe.residual), probe.zero_displacement ? "true" : "false",
                           static_cast<double>(probe.chain_length), static_cast<double>(probe.root_to_goal));
             info(buffer);
-            for (const IkSolveWarning& warning : probe.warnings) {
+            for (const IkSolveWarning &warning : probe.warnings) {
                 result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
             }
         }
@@ -146,7 +148,8 @@ Operator make_ik_graph_from_model_operator() {
         std::snprintf(buffer, sizeof(buffer),
                       "ik_graph_from_model.graph: wrote %s (%zu bytes, %zu constraint(s), %zu chain link(s), %zu "
                       "taken over frame(s))",
-                      bindings_path.c_str(), text.size(), graph.constraints.size(), report.links, graph.takeover.size());
+                      bindings_path.c_str(), text.size(), graph.constraints.size(), report.links,
+                      graph.takeover.size());
         info(buffer);
         std::snprintf(buffer, sizeof(buffer),
                       "ik_graph_from_model: %zu model IK constraint(s) over %zu bone(s); 0 frame(s) taken over; the "

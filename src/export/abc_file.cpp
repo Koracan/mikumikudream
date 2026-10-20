@@ -19,7 +19,7 @@ namespace AbcG = Alembic::AbcGeom;
 
 inline Abc::V3f mmd_to_abc(float x, float y, float z) { return Abc::V3f(x, y, -z); }
 
-bool validate(const AbcMeshSpec& spec, const std::vector<AbcMeshSample>& samples, std::string& error) {
+bool validate(const AbcMeshSpec &spec, const std::vector<AbcMeshSample> &samples, std::string &error) {
     if (spec.object_name.empty()) {
         error = "AbcMeshSpec::object_name is empty (the ABC object name must not be empty)";
         return false;
@@ -37,8 +37,8 @@ bool validate(const AbcMeshSpec& spec, const std::vector<AbcMeshSample>& samples
         return false;
     }
     if (samples.size() != static_cast<size_t>(spec.frame_count)) {
-        error = "sample count mismatch: AbcMeshSpec::frame_count = " + std::to_string(spec.frame_count) +
-                " but only " + std::to_string(samples.size()) + " AbcMeshSample(s) were given";
+        error = "sample count mismatch: AbcMeshSpec::frame_count = " + std::to_string(spec.frame_count) + " but only " +
+                std::to_string(samples.size()) + " AbcMeshSample(s) were given";
         return false;
     }
 
@@ -46,8 +46,8 @@ bool validate(const AbcMeshSpec& spec, const std::vector<AbcMeshSample>& samples
     for (size_t f = 0; f < spec.face_vertex_counts.size(); ++f) {
         const int n = spec.face_vertex_counts[f];
         if (n < 3) {
-            error = "face " + std::to_string(f) + " has " + std::to_string(n) +
-                    " vertices; Alembic faces need at least 3";
+            error =
+                "face " + std::to_string(f) + " has " + std::to_string(n) + " vertices; Alembic faces need at least 3";
             return false;
         }
         index_sum += static_cast<size_t>(n);
@@ -74,8 +74,8 @@ bool validate(const AbcMeshSpec& spec, const std::vector<AbcMeshSample>& samples
     for (size_t i = 0; i < spec.face_indices.size(); ++i) {
         const int idx = spec.face_indices[i];
         if (idx < 0 || static_cast<size_t>(idx) >= vertex_count) {
-            error = "face_indices[" + std::to_string(i) + "] = " + std::to_string(idx) +
-                    " is out of range [0, " + std::to_string(vertex_count) + ")";
+            error = "face_indices[" + std::to_string(i) + "] = " + std::to_string(idx) + " is out of range [0, " +
+                    std::to_string(vertex_count) + ")";
             return false;
         }
     }
@@ -84,21 +84,23 @@ bool validate(const AbcMeshSpec& spec, const std::vector<AbcMeshSample>& samples
 
 }
 
-std::vector<int> abc_face_indices_from_internal(const AbcMeshSpec& spec) {
+std::vector<int> abc_face_indices_from_internal(const AbcMeshSpec &spec) {
     std::vector<int> out;
     out.reserve(spec.face_indices.size());
     size_t offset = 0;
     for (size_t f = 0; f < spec.face_vertex_counts.size(); ++f) {
         const int n = spec.face_vertex_counts[f];
-        if (n <= 0) continue;
-        for (int c = 0; c < n; ++c) out.push_back(spec.face_indices[offset + static_cast<size_t>(c)]);
+        if (n <= 0)
+            continue;
+        for (int c = 0; c < n; ++c)
+            out.push_back(spec.face_indices[offset + static_cast<size_t>(c)]);
         offset += static_cast<size_t>(n);
     }
     return out;
 }
 
-bool write_poly_mesh_abc(const std::string& path, const AbcMeshSpec& spec,
-                         const std::vector<AbcMeshSample>& samples, std::string& error) {
+bool write_poly_mesh_abc(const std::string &path, const AbcMeshSpec &spec, const std::vector<AbcMeshSample> &samples,
+                         std::string &error) {
     error.clear();
     if (path.empty()) {
         error = "output path is empty";
@@ -120,7 +122,7 @@ bool write_poly_mesh_abc(const std::string& path, const AbcMeshSpec& spec,
 
         Abc::OObject top = archive.getTop();
         AbcG::OPolyMesh mesh(top, spec.object_name);
-        AbcG::OPolyMeshSchema& schema = mesh.getSchema();
+        AbcG::OPolyMeshSchema &schema = mesh.getSchema();
         schema.setTimeSampling(ts_index);
 
         std::vector<Abc::int32_t> face_counts(spec.face_vertex_counts.begin(), spec.face_vertex_counts.end());
@@ -132,7 +134,7 @@ bool write_poly_mesh_abc(const std::string& path, const AbcMeshSpec& spec,
 
         std::vector<Abc::V3f> positions(vertex_count);
         for (uint32_t f = 0; f < frame_count; ++f) {
-            const AbcMeshSample& sample = samples[f];
+            const AbcMeshSample &sample = samples[f];
             for (size_t v = 0; v < vertex_count; ++v) {
                 positions[v] = mmd_to_abc(sample.vertices[v][0], sample.vertices[v][1], sample.vertices[v][2]);
             }
@@ -142,7 +144,7 @@ bool write_poly_mesh_abc(const std::string& path, const AbcMeshSpec& spec,
             ps.setFaceIndices(face_indices_sample);
             schema.set(ps);
         }
-    } catch (const std::exception& e) {
+    } catch (const std::exception &e) {
         std::remove(path.c_str());
         error = "write_poly_mesh_abc(" + path + "): Alembic threw: " + e.what();
         return false;

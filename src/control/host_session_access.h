@@ -10,25 +10,23 @@
 namespace mmdm {
 
 class HostSessionAccess final : public mmdm::SessionAccess {
-public:
-    explicit HostSessionAccess(mmdm::gui::AppSession& session) : session_(session) {}
+  public:
+    explicit HostSessionAccess(mmdm::gui::AppSession &session) : session_(session) {}
 
-    void attach_the_view(HostView* view) { view_ = view; }
+    void attach_the_view(HostView *view) { view_ = view; }
 
     std::vector<std::string> session_account() const override;
-    void the_script_named(const std::string& operator_name) override;
-    void borrow_interaction_context(const std::string& operator_name,
-                                    mmdm::InteractionContext* context) override;
-    mmdm::CallStatus run_the_operator(const std::string& operator_name, const mmdm::Params& params,
-                                      mmdm::OperatorResult& out, std::string* problem) override;
+    void the_script_named(const std::string &operator_name) override;
+    void borrow_interaction_context(const std::string &operator_name, mmdm::InteractionContext *context) override;
+    mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
+                                      mmdm::OperatorResult &out, std::string *problem) override;
 
-    mmdm::UiAskAnswer ask_choice(const std::string& question,
-                                 const std::vector<std::string>& options) override;
-    mmdm::UiAskAnswer ask_path(const std::string& kind) override;
+    mmdm::UiAskAnswer ask_choice(const std::string &question, const std::vector<std::string> &options) override;
+    mmdm::UiAskAnswer ask_path(const std::string &kind) override;
 
-private:
-    mmdm::gui::AppSession& session_;
-    HostView* view_ = nullptr;
+  private:
+    mmdm::gui::AppSession &session_;
+    HostView *view_ = nullptr;
 };
 
 }

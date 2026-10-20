@@ -38,57 +38,63 @@ std::string build_kind_text() {
 
 std::string number_text(double value) { return json::number(value); }
 
-std::vector<std::string> split_csv(const std::string& text) {
+std::vector<std::string> split_csv(const std::string &text) {
     std::vector<std::string> parts;
     std::size_t start = 0;
     while (true) {
         const std::size_t comma = text.find(',', start);
-        const std::string raw =
-            text.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+        const std::string raw = text.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
         const std::size_t begin = raw.find_first_not_of(" \t");
         if (begin != std::string::npos) {
             const std::size_t end = raw.find_last_not_of(" \t");
             parts.push_back(raw.substr(begin, end - begin + 1));
         }
-        if (comma == std::string::npos) break;
+        if (comma == std::string::npos)
+            break;
         start = comma + 1;
     }
     return parts;
 }
 
-std::vector<std::string> split_lines(const std::string& text) {
+std::vector<std::string> split_lines(const std::string &text) {
     std::vector<std::string> lines;
     std::size_t start = 0;
     while (start <= text.size()) {
         const std::size_t nl = text.find('\n', start);
         const std::string line = text.substr(start, nl == std::string::npos ? std::string::npos : nl - start);
-        if (!line.empty()) lines.push_back(line);
-        if (nl == std::string::npos) break;
+        if (!line.empty())
+            lines.push_back(line);
+        if (nl == std::string::npos)
+            break;
         start = nl + 1;
     }
     return lines;
 }
 
-bool parse_int_text(const std::string& text, long long* out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_int_text(const std::string &text, long long *out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     *out = value;
     return true;
 }
 
-bool parse_double_text(const std::string& text, double* out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_double_text(const std::string &text, double *out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const double value = std::strtod(text.c_str(), &end);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     *out = value;
     return true;
 }
 
-bool parse_artifacts(const std::string& spec, const char* what, std::vector<ManifestEntry>* out, std::string* err) {
-    for (const std::string& item : split_csv(spec)) {
+bool parse_artifacts(const std::string &spec, const char *what, std::vector<ManifestEntry> *out, std::string *err) {
+    for (const std::string &item : split_csv(spec)) {
         const std::size_t equals = item.find('=');
         if (equals == std::string::npos || equals == 0 || equals + 1 == item.size()) {
             *err = std::string("--") + what + " expects role=path[,role=path...], got '" + item + "'";
@@ -105,12 +111,13 @@ bool parse_artifacts(const std::string& spec, const char* what, std::vector<Mani
     return true;
 }
 
-std::vector<std::string> collect_warnings(const std::string& manifest_path, const Manifest& manifest) {
+std::vector<std::string> collect_warnings(const std::string &manifest_path, const Manifest &manifest) {
     std::vector<std::string> warnings;
-    const auto check = [&](const char* group, const std::vector<ManifestEntry>& entries) {
+    const auto check = [&](const char *group, const std::vector<ManifestEntry> &entries) {
         for (std::size_t i = 0; i < entries.size(); ++i) {
-            const ManifestEntry& entry = entries[i];
-            const std::string where = std::string(group) + "[" + std::to_string(i) + "] " + entry.role + " " + entry.path;
+            const ManifestEntry &entry = entries[i];
+            const std::string where =
+                std::string(group) + "[" + std::to_string(i) + "] " + entry.role + " " + entry.path;
             long long actual_bytes = 0;
             std::string file_error;
             if (!file_bytes(resolve_manifest_path(manifest_path, entry.path), &actual_bytes, &file_error)) {
@@ -128,11 +135,12 @@ std::vector<std::string> collect_warnings(const std::string& manifest_path, cons
     return warnings;
 }
 
-std::string entries_json(const std::vector<ManifestEntry>& entries) {
+std::string entries_json(const std::vector<ManifestEntry> &entries) {
     std::string out = "[";
     for (std::size_t i = 0; i < entries.size(); ++i) {
-        const ManifestEntry& entry = entries[i];
-        if (i != 0) out += ",";
+        const ManifestEntry &entry = entries[i];
+        if (i != 0)
+            out += ",";
         out += "{\"role\":" + json::quote(entry.role) + ",\"path\":" + json::quote(entry.path) +
                ",\"sha256\":" + json::quote(entry.sha256) + ",\"bytes\":" + json::integer(entry.bytes) + "}";
     }
@@ -140,16 +148,18 @@ std::string entries_json(const std::vector<ManifestEntry>& entries) {
     return out;
 }
 
-std::string operators_text(const std::vector<ManifestOperator>& operators) {
+std::string operators_text(const std::vector<ManifestOperator> &operators) {
     std::string out;
     for (std::size_t i = 0; i < operators.size(); ++i) {
-        if (i != 0) out += ", ";
+        if (i != 0)
+            out += ", ";
         out += operators[i].name;
         if (!operators[i].params.empty()) {
             out += "(";
             bool first = true;
-            for (const auto& kv : operators[i].params) {
-                if (!first) out += ",";
+            for (const auto &kv : operators[i].params) {
+                if (!first)
+                    out += ",";
                 first = false;
                 out += kv.first + "=" + kv.second;
             }
@@ -159,48 +169,44 @@ std::string operators_text(const std::vector<ManifestOperator>& operators) {
     return out;
 }
 
-void push_summary_text(OperatorResult& result, const std::string& manifest_path, const Manifest& manifest,
-                       const std::vector<std::string>& warnings) {
+void push_summary_text(OperatorResult &result, const std::string &manifest_path, const Manifest &manifest,
+                       const std::vector<std::string> &warnings) {
     char buffer[1024];
     result.log.push_back(log_line(LogLevel::Info, "manifest " + manifest_path + " (schema " + manifest.schema + ")"));
     std::snprintf(buffer, sizeof(buffer), "tool %s %s (%s) | Bullet %s (BT_BULLET_VERSION=%d)",
                   manifest.tool.name.c_str(), manifest.tool.version.c_str(), manifest.tool.build_kind.c_str(),
                   manifest.bullet.version.c_str(), manifest.bullet.bt_bullet_version);
     result.log.push_back(log_line(LogLevel::Info, buffer));
-    result.log.push_back(log_line(LogLevel::Info,
-                                  "conventions coordinate_system=" + manifest.conventions.coordinate_system +
-                                      " handedness=" + manifest.conventions.handedness +
-                                      " up_axis=" + manifest.conventions.up_axis +
-                                      " unit=" + manifest.conventions.unit +
-                                      " fps=" + number_text(manifest.conventions.fps)));
-    result.log.push_back(log_line(LogLevel::Info,
-                                  "timeline fps=" + number_text(manifest.timeline.fps) +
-                                      " start=" + std::to_string(manifest.timeline.start) +
-                                      " end=" + std::to_string(manifest.timeline.end) +
-                                      " frames=" + std::to_string(manifest.timeline.frames)));
-    result.log.push_back(log_line(LogLevel::Info,
-                                  "physics profile=" + manifest.physics.profile_name +
-                                      " version=" + std::to_string(manifest.physics.profile_version) +
-                                      " sha256=" + manifest.physics.profile_sha256 +
-                                      " substeps=" + std::to_string(manifest.physics.substeps) +
-                                      " gravity=(" + number_text(manifest.physics.gravity[0]) + "," +
-                                      number_text(manifest.physics.gravity[1]) + "," +
-                                      number_text(manifest.physics.gravity[2]) + ")"));
+    result.log.push_back(log_line(
+        LogLevel::Info, "conventions coordinate_system=" + manifest.conventions.coordinate_system + " handedness=" +
+                            manifest.conventions.handedness + " up_axis=" + manifest.conventions.up_axis +
+                            " unit=" + manifest.conventions.unit + " fps=" + number_text(manifest.conventions.fps)));
+    result.log.push_back(log_line(LogLevel::Info, "timeline fps=" + number_text(manifest.timeline.fps) +
+                                                      " start=" + std::to_string(manifest.timeline.start) +
+                                                      " end=" + std::to_string(manifest.timeline.end) +
+                                                      " frames=" + std::to_string(manifest.timeline.frames)));
+    result.log.push_back(log_line(LogLevel::Info, "physics profile=" + manifest.physics.profile_name +
+                                                      " version=" + std::to_string(manifest.physics.profile_version) +
+                                                      " sha256=" + manifest.physics.profile_sha256 +
+                                                      " substeps=" + std::to_string(manifest.physics.substeps) +
+                                                      " gravity=(" + number_text(manifest.physics.gravity[0]) + "," +
+                                                      number_text(manifest.physics.gravity[1]) + "," +
+                                                      number_text(manifest.physics.gravity[2]) + ")"));
     if (manifest.physics.has_start_frame) {
-        result.log.push_back(log_line(LogLevel::Info,
-                                      "physics.start_frame=" + std::to_string(manifest.physics.start_frame) +
-                                          ": the physics world is rebuilt at that frame from THAT frame's animated "
-                                          "pose with zero velocities, and that frame then advances its substeps like "
-                                          "every other visible frame (every visible frame advances N substeps). Its "
-                                          "control bones are bit-equal to the authored pose; its physics bones are "
-                                          "not"));
+        result.log.push_back(
+            log_line(LogLevel::Info, "physics.start_frame=" + std::to_string(manifest.physics.start_frame) +
+                                         ": the physics world is rebuilt at that frame from THAT frame's animated "
+                                         "pose with zero velocities, and that frame then advances its substeps like "
+                                         "every other visible frame (every visible frame advances N substeps). Its "
+                                         "control bones are bit-equal to the authored pose; its physics bones are "
+                                         "not"));
     }
-    const auto push_entries = [&](const char* label, const std::vector<ManifestEntry>& entries) {
-        result.log.push_back(log_line(LogLevel::Info, std::string(label) + " (" + std::to_string(entries.size()) + "):"));
-        for (const ManifestEntry& entry : entries) {
+    const auto push_entries = [&](const char *label, const std::vector<ManifestEntry> &entries) {
+        result.log.push_back(
+            log_line(LogLevel::Info, std::string(label) + " (" + std::to_string(entries.size()) + "):"));
+        for (const ManifestEntry &entry : entries) {
             result.log.push_back(log_line(LogLevel::Info, "  " + entry.role + " " + entry.path + " sha256=" +
-                                                              entry.sha256 + " bytes=" +
-                                                              std::to_string(entry.bytes)));
+                                                              entry.sha256 + " bytes=" + std::to_string(entry.bytes)));
         }
     };
     push_entries("inputs", manifest.inputs);
@@ -212,18 +218,19 @@ void push_summary_text(OperatorResult& result, const std::string& manifest_path,
                                                           " (human-facing; excluded from determinism checks)"));
     }
     result.log.push_back(log_line(LogLevel::Info, "warnings (" + std::to_string(warnings.size()) + ")"));
-    for (const std::string& warning : warnings) {
+    for (const std::string &warning : warnings) {
         result.log.push_back(log_line(LogLevel::Warn, warning));
     }
 }
 
-void push_fail(OperatorResult& result, bool json_mode, const std::string& message) {
+void push_fail(OperatorResult &result, bool json_mode, const std::string &message) {
     std::cerr << log_line(LogLevel::Fail, message) << std::endl;
-    if (!json_mode) result.log.push_back(log_line(LogLevel::Fail, message));
+    if (!json_mode)
+        result.log.push_back(log_line(LogLevel::Fail, message));
     result.ok = false;
 }
 
-void push_json_failure(OperatorResult& result, const std::string& mode, const std::string& message) {
+void push_json_failure(OperatorResult &result, const std::string &mode, const std::string &message) {
     result.log.push_back("{\"schema\":\"mmdm.report/1\",\"mode\":" + json::quote(mode) +
                          ",\"ok\":false,\"error\":" + json::quote(message) + "}");
 }
@@ -231,68 +238,105 @@ void push_json_failure(OperatorResult& result, const std::string& mode, const st
 }
 
 Operator make_report_operator() {
-    Operator op{"report", {kWayExecute, false, false,
-                           OperatorVisibility::Visible}};
+    Operator op{"report", {kWayExecute, false, false, OperatorVisibility::Visible}};
     op.summary = "read, verify, compare or write a manifest.json (the record of what a bake read and wrote)";
     op.params = {
-        {"manifest", false, "print a readable summary of this manifest.json. Only --format is honoured; any other flag is refused instead of being ignored", "", ParamType::Text},
+        {"manifest", false,
+         "print a readable summary of this manifest.json. Only --format is honoured; any other flag is refused instead of being ignored",
+         "", ParamType::Text},
         {"verify", false,
-         "re-hash every input and output this manifest.json names; a mismatch fails the run. Only --format is honoured", "", ParamType::Text},
+         "re-hash every input and output this manifest.json names; a mismatch fails the run. Only --format is honoured",
+         "", ParamType::Text},
         {"compose", false,
-         "combine the manifests of the upstream steps into one manifest for the whole pipeline (--from <a.json[,b.json...]>): paths are rewritten relative to the new manifest and every entry is re-hashed. Only --from, --inputs, --outputs, --operators, --stamp and --format are honoured", "", ParamType::Text},
-        {"from", false, "comma separated manifest.json files (or directories holding one); only --compose reads it", "", ParamType::Text},
+         "combine the manifests of the upstream steps into one manifest for the whole pipeline (--from <a.json[,b.json...]>): paths are rewritten relative to the new manifest and every entry is re-hashed. Only --from, --inputs, --outputs, --operators, --stamp and --format are honoured",
+         "", ParamType::Text},
+        {"from", false, "comma separated manifest.json files (or directories holding one); only --compose reads it", "",
+         ParamType::Text},
         {"artifacts", false,
-         "recompute the stability statistics (H1) and the H2 status from the products this manifest.json points at; a directory means <dir>/manifest.json. This is the only entry point that computes H1, and the only one that honours --model, --samples, --output, --h2, --require-h2, --start, --end, the thresholds and --h1-mode", "", ParamType::Text},
-        {"output", false, "write the machine-readable report (H1 and H2) here; only --artifacts reads it", "", ParamType::Text},
+         "recompute the stability statistics (H1) and the H2 status from the products this manifest.json points at; a directory means <dir>/manifest.json. This is the only entry point that computes H1, and the only one that honours --model, --samples, --output, --h2, --require-h2, --start, --end, the thresholds and --h1-mode",
+         "", ParamType::Text},
+        {"output", false, "write the machine-readable report (H1 and H2) here; only --artifacts reads it", "",
+         ParamType::Text},
         {"h2", false,
-         "only --artifacts: path of the H2 result file (default: h2.json next to the manifest, then the working directory). Missing or empty means the report must say NOT_EXECUTED, never pass", "", ParamType::Text},
+         "only --artifacts: path of the H2 result file (default: h2.json next to the manifest, then the working directory). Missing or empty means the report must say NOT_EXECUTED, never pass",
+         "", ParamType::Text},
         {"require-h2", false,
-         "only --artifacts: off (default) = the result follows H1 only; on = also fail the run when H2 is FAIL or NOT_EXECUTED (NOT_EXECUTED counts as a failure too). The value is recorded in the report as require_h2", "", ParamType::Switch},
-        {"samples", false,
-         "only --artifacts: use this dump_bones JSONL instead of replaying the baked motion", "", ParamType::Text},
-        {"model", false, "only --artifacts: use this PMX instead of the one the manifest points at", "", ParamType::Text},
-        {"velocity-limit", false, "only --artifacts: threshold: highest allowed speed in MMD units per second (default: one second of free fall)", "", ParamType::Number},
-        {"converge-limit", false, "only --artifacts: threshold: highest allowed speed over the last quarter of the frames (default 0.5)", "", ParamType::Number},
-        {"displacement-limit", false, "only --artifacts: threshold: largest allowed distance from the first frame (default 4 x the model's extent + 1)", "", ParamType::Number},
-        {"penetration-limit", false, "only --artifacts: threshold: deepest penetration in MMD units (default 1)", "", ParamType::Number},
-        {"penetration-tolerance", false, "only --artifacts: threshold: depth that counts as a penetration at all (default 0.05)", "", ParamType::Number},
-        {"persistent-frames", false, "only --artifacts: threshold: longest allowed run of penetrating frames (default 10)", "", ParamType::Integer},
+         "only --artifacts: off (default) = the result follows H1 only; on = also fail the run when H2 is FAIL or NOT_EXECUTED (NOT_EXECUTED counts as a failure too). The value is recorded in the report as require_h2",
+         "", ParamType::Switch},
+        {"samples", false, "only --artifacts: use this dump_bones JSONL instead of replaying the baked motion", "",
+         ParamType::Text},
+        {"model", false, "only --artifacts: use this PMX instead of the one the manifest points at", "",
+         ParamType::Text},
+        {"velocity-limit", false,
+         "only --artifacts: threshold: highest allowed speed in MMD units per second (default: one second of free fall)",
+         "", ParamType::Number},
+        {"converge-limit", false,
+         "only --artifacts: threshold: highest allowed speed over the last quarter of the frames (default 0.5)", "",
+         ParamType::Number},
+        {"displacement-limit", false,
+         "only --artifacts: threshold: largest allowed distance from the first frame (default 4 x the model's extent + 1)",
+         "", ParamType::Number},
+        {"penetration-limit", false, "only --artifacts: threshold: deepest penetration in MMD units (default 1)", "",
+         ParamType::Number},
+        {"penetration-tolerance", false,
+         "only --artifacts: threshold: depth that counts as a penetration at all (default 0.05)", "",
+         ParamType::Number},
+        {"persistent-frames", false,
+         "only --artifacts: threshold: longest allowed run of penetrating frames (default 10)", "", ParamType::Integer},
         {"absolute-speed", false,
-         "only --artifacts: off (default) = judge the convergence on speed relative to the root bone; on = judge it on absolute speed", "", ParamType::Switch},
+         "only --artifacts: off (default) = judge the convergence on speed relative to the root bone; on = judge it on absolute speed",
+         "", ParamType::Switch},
         {"h1-mode", false,
-         "only --artifacts: which criteria apply. stability (default) judges all seven; replay is for animation replays, where the two physics stability criteria cannot hold by definition, so they are reported as NOT_APPLICABLE and do not decide the verdict. The thresholds are the same in both modes", "", ParamType::Text},
+         "only --artifacts: which criteria apply. stability (default) judges all seven; replay is for animation replays, where the two physics stability criteria cannot hold by definition, so they are reported as NOT_APPLICABLE and do not decide the verdict. The thresholds are the same in both modes",
+         "", ParamType::Text},
         {"write-manifest", false,
-         "write a manifest.json describing --inputs and --outputs. It honours --inputs, --outputs, --profile, --profile-name, --profile-version, --substeps, --gravity, --fps, --start, --end, --operators, --stamp and --format, and refuses any other flag", "", ParamType::Text},
+         "write a manifest.json describing --inputs and --outputs. It honours --inputs, --outputs, --profile, --profile-name, --profile-version, --substeps, --gravity, --fps, --start, --end, --operators, --stamp and --format, and refuses any other flag",
+         "", ParamType::Text},
         {"format", false, "text (default) or json; every entry point honours it", "", ParamType::Text},
-        {"inputs", false, "only --compose and --write-manifest: input artifacts to record, as role=path[,role=path...]", "", ParamType::Text},
-        {"outputs", false, "only --compose and --write-manifest: output artifacts to record, as role=path[,role=path...]", "", ParamType::Text},
-        {"profile", false, "only --write-manifest (required there): physics profile file; its sha256 goes into the manifest", "", ParamType::Text},
-        {"profile-name", false, "only --write-manifest: profile name (default: the profile file's name without its extension)", "", ParamType::Text},
-        {"profile-version", false, "only --write-manifest: profile version, an integer >= 1 (default 1)", "", ParamType::Integer},
+        {"inputs", false, "only --compose and --write-manifest: input artifacts to record, as role=path[,role=path...]",
+         "", ParamType::Text},
+        {"outputs", false,
+         "only --compose and --write-manifest: output artifacts to record, as role=path[,role=path...]", "",
+         ParamType::Text},
+        {"profile", false,
+         "only --write-manifest (required there): physics profile file; its sha256 goes into the manifest", "",
+         ParamType::Text},
+        {"profile-name", false,
+         "only --write-manifest: profile name (default: the profile file's name without its extension)", "",
+         ParamType::Text},
+        {"profile-version", false, "only --write-manifest: profile version, an integer >= 1 (default 1)", "",
+         ParamType::Integer},
         {"substeps", false, "only --write-manifest: physics substeps per frame (default 1)", "", ParamType::Integer},
         {"gravity", false, "only --write-manifest: gravity vector x,y,z (default 0,-98,0)", "", ParamType::Numbers},
         {"fps", false, "only --write-manifest: frames per second of the timeline (default 30)", "", ParamType::Number},
-        {"start", false, "first frame (default 0); --artifacts uses it as the first frame of the judged range, --write-manifest as the start of the timeline", "", ParamType::Integer},
-        {"end", false, "last frame, included (required by --write-manifest); --artifacts uses it as the last frame of the judged range", "", ParamType::Integer},
-        {"operators", false, "only --compose and --write-manifest: comma separated operator names to record", "", ParamType::Text},
+        {"start", false,
+         "first frame (default 0); --artifacts uses it as the first frame of the judged range, --write-manifest as the start of the timeline",
+         "", ParamType::Integer},
+        {"end", false,
+         "last frame, included (required by --write-manifest); --artifacts uses it as the last frame of the judged range",
+         "", ParamType::Integer},
+        {"operators", false, "only --compose and --write-manifest: comma separated operator names to record", "",
+         ParamType::Text},
         {"stamp", false,
-         "only --compose, --artifacts and --write-manifest: off (default) = no timestamp; on = also write generated_at_utc (for people, never part of the determinism check)", "", ParamType::Switch},
+         "only --compose, --artifacts and --write-manifest: off (default) = no timestamp; on = also write generated_at_utc (for people, never part of the determinism check)",
+         "", ParamType::Switch},
     };
     op.rules_of_the_way = report_flag_scope_error;
-    op.execute = [](const Params& params) -> OperatorResult {
+    op.execute = [](const Params &params) -> OperatorResult {
         OperatorResult result;
 
-        const auto get = [&params](const char* key) -> std::string {
+        const auto get = [&params](const char *key) -> std::string {
             const auto it = params.find(key);
             return it == params.end() ? std::string() : it->second;
         };
-        const auto has = [&params](const char* key) {
+        const auto has = [&params](const char *key) {
             const auto it = params.find(key);
             return it != params.end() && !it->second.empty();
         };
 
         std::string format = "text";
-        if (has("format")) format = get("format");
+        if (has("format"))
+            format = get("format");
         if (format != "text" && format != "json") {
             push_fail(result, false, "unknown --format '" + format + "': expected text or json");
             return result;
@@ -300,18 +344,24 @@ Operator make_report_operator() {
         const bool json_mode = format == "json";
 
         std::vector<std::string> modes;
-        if (has("manifest")) modes.push_back("manifest");
-        if (has("verify")) modes.push_back("verify");
-        if (has("compose")) modes.push_back("compose");
-        if (has("artifacts")) modes.push_back("artifacts");
-        if (has("write-manifest")) modes.push_back("write-manifest");
+        if (has("manifest"))
+            modes.push_back("manifest");
+        if (has("verify"))
+            modes.push_back("verify");
+        if (has("compose"))
+            modes.push_back("compose");
+        if (has("artifacts"))
+            modes.push_back("artifacts");
+        if (has("write-manifest"))
+            modes.push_back("write-manifest");
         if (modes.size() != 1) {
             const std::string message =
                 "report needs exactly one of --manifest <path>, --verify <path>, --compose <out.json>, "
                 "--artifacts <manifest.json>, --write-manifest <path> (got " +
                 std::to_string(modes.size()) + ")";
             push_fail(result, json_mode, message);
-            if (json_mode) push_json_failure(result, modes.empty() ? "none" : modes.front(), message);
+            if (json_mode)
+                push_json_failure(result, modes.empty() ? "none" : modes.front(), message);
             return result;
         }
         const std::string mode = modes.front();
@@ -322,21 +372,23 @@ Operator make_report_operator() {
             std::string error;
             if (!read_manifest(path, &manifest, &error)) {
                 push_fail(result, json_mode, error);
-                if (json_mode) push_json_failure(result, mode, error);
+                if (json_mode)
+                    push_json_failure(result, mode, error);
                 return result;
             }
             const std::vector<std::string> warnings = collect_warnings(path, manifest);
             if (json_mode) {
                 std::string manifest_text = manifest_json(manifest, false);
-                while (!manifest_text.empty() &&
-                       (manifest_text.back() == '\n' || manifest_text.back() == '\r')) {
+                while (!manifest_text.empty() && (manifest_text.back() == '\n' || manifest_text.back() == '\r')) {
                     manifest_text.pop_back();
                 }
-                std::string output = "{\"schema\":\"mmdm.report/1\",\"mode\":\"manifest\",\"ok\":true,\"manifest_path\":" +
-                                     json::quote(path) + ",\"warning_count\":" +
-                                     json::integer(static_cast<long long>(warnings.size())) + ",\"warnings\":[";
+                std::string output =
+                    "{\"schema\":\"mmdm.report/1\",\"mode\":\"manifest\",\"ok\":true,\"manifest_path\":" +
+                    json::quote(path) + ",\"warning_count\":" + json::integer(static_cast<long long>(warnings.size())) +
+                    ",\"warnings\":[";
                 for (std::size_t i = 0; i < warnings.size(); ++i) {
-                    if (i != 0) output += ",";
+                    if (i != 0)
+                        output += ",";
                     output += json::quote(warnings[i]);
                 }
                 output += "],\"manifest\":" + manifest_text + "}";
@@ -344,8 +396,9 @@ Operator make_report_operator() {
             } else {
                 push_summary_text(result, path, manifest, warnings);
                 char buffer[256];
-                std::snprintf(buffer, sizeof(buffer), "report: manifest %s summarized (inputs %zu, outputs %zu, warnings %zu)",
-                              path.c_str(), manifest.inputs.size(), manifest.outputs.size(), warnings.size());
+                std::snprintf(buffer, sizeof(buffer),
+                              "report: manifest %s summarized (inputs %zu, outputs %zu, warnings %zu)", path.c_str(),
+                              manifest.inputs.size(), manifest.outputs.size(), warnings.size());
                 result.log.push_back(log_line(LogLevel::Ok, buffer));
             }
             result.ok = true;
@@ -358,39 +411,43 @@ Operator make_report_operator() {
             std::string error;
             if (!read_manifest(path, &manifest, &error)) {
                 push_fail(result, json_mode, error);
-                if (json_mode) push_json_failure(result, mode, error);
+                if (json_mode)
+                    push_json_failure(result, mode, error);
                 return result;
             }
             const std::size_t total = manifest.inputs.size() + manifest.outputs.size();
             std::vector<VerifyIssue> issues;
             const bool ok = verify_manifest(path, &issues, &error);
             if (json_mode) {
-                std::string output = "{\"schema\":\"mmdm.report/1\",\"mode\":\"verify\",\"ok\":" +
-                                     std::string(ok ? "true" : "false") + ",\"manifest_path\":" + json::quote(path) +
-                                     ",\"entries_checked\":" + json::integer(static_cast<long long>(total)) +
-                                     ",\"entries_failed\":" + json::integer(static_cast<long long>(issues.size())) +
-                                     ",\"problems\":[";
+                std::string output =
+                    "{\"schema\":\"mmdm.report/1\",\"mode\":\"verify\",\"ok\":" + std::string(ok ? "true" : "false") +
+                    ",\"manifest_path\":" + json::quote(path) +
+                    ",\"entries_checked\":" + json::integer(static_cast<long long>(total)) +
+                    ",\"entries_failed\":" + json::integer(static_cast<long long>(issues.size())) + ",\"problems\":[";
                 for (std::size_t i = 0; i < issues.size(); ++i) {
-                    if (i != 0) output += ",";
-                    output += "{\"entry\":" + json::quote(issues[i].entry) + ",\"role\":" + json::quote(issues[i].role) +
-                              ",\"path\":" + json::quote(issues[i].path) + ",\"message\":" +
-                              json::quote(issues[i].message) + "}";
+                    if (i != 0)
+                        output += ",";
+                    output += "{\"entry\":" + json::quote(issues[i].entry) +
+                              ",\"role\":" + json::quote(issues[i].role) + ",\"path\":" + json::quote(issues[i].path) +
+                              ",\"message\":" + json::quote(issues[i].message) + "}";
                 }
                 output += "]}";
                 result.log.push_back(output);
-                if (!ok) std::cerr << log_line(LogLevel::Fail, error) << std::endl;
+                if (!ok)
+                    std::cerr << log_line(LogLevel::Fail, error) << std::endl;
             } else {
-                result.log.push_back(log_line(LogLevel::Info, "verify manifest " + path + ": " + std::to_string(total) +
-                                                                  " entries (" + std::to_string(manifest.inputs.size()) +
-                                                                  " inputs, " + std::to_string(manifest.outputs.size()) +
-                                                                  " outputs)"));
+                result.log.push_back(
+                    log_line(LogLevel::Info, "verify manifest " + path + ": " + std::to_string(total) + " entries (" +
+                                                 std::to_string(manifest.inputs.size()) + " inputs, " +
+                                                 std::to_string(manifest.outputs.size()) + " outputs)"));
                 if (ok) {
-                    result.log.push_back(log_line(LogLevel::Ok, "report --verify: all sha256 digests and byte counts match"));
+                    result.log.push_back(
+                        log_line(LogLevel::Ok, "report --verify: all sha256 digests and byte counts match"));
                 } else {
                     result.log.push_back(log_line(LogLevel::Fail, error));
-                    for (const VerifyIssue& issue : issues) {
+                    for (const VerifyIssue &issue : issues) {
                         result.log.push_back(log_line(LogLevel::Fail, issue.entry + " role=" + issue.role + " " +
-                                                                         issue.path + ": " + issue.message));
+                                                                          issue.path + ": " + issue.message));
                     }
                     std::cerr << log_line(LogLevel::Fail, error) << std::endl;
                 }
@@ -408,26 +465,31 @@ Operator make_report_operator() {
                 const std::string message = "--compose needs --from <a.json[,b.json...]> (the manifests written by the "
                                             "upstream operators); a manifest that lists no upstream is not traceable";
                 push_fail(result, json_mode, message);
-                if (json_mode) push_json_failure(result, mode, message);
+                if (json_mode)
+                    push_json_failure(result, mode, message);
                 return result;
             }
             std::string entry_error;
             if (has("inputs") && !parse_artifacts(get("inputs"), "inputs", &options.extra_inputs, &entry_error)) {
                 push_fail(result, json_mode, entry_error);
-                if (json_mode) push_json_failure(result, mode, entry_error);
+                if (json_mode)
+                    push_json_failure(result, mode, entry_error);
                 return result;
             }
             if (has("outputs") && !parse_artifacts(get("outputs"), "outputs", &options.extra_outputs, &entry_error)) {
                 push_fail(result, json_mode, entry_error);
-                if (json_mode) push_json_failure(result, mode, entry_error);
+                if (json_mode)
+                    push_json_failure(result, mode, entry_error);
                 return result;
             }
-            if (has("operators")) options.extra_operators = split_csv(get("operators"));
+            if (has("operators"))
+                options.extra_operators = split_csv(get("operators"));
             Switch stamp_value = Switch::Off;
             if (has("stamp") && !parse_switch_or_default(get("stamp"), Switch::Off, &stamp_value)) {
                 const std::string message = "--stamp expects 1 or 0, got '" + get("stamp") + "'";
                 push_fail(result, json_mode, message);
-                if (json_mode) push_json_failure(result, mode, message);
+                if (json_mode)
+                    push_json_failure(result, mode, message);
                 return result;
             }
             options.stamp = stamp_value == Switch::On;
@@ -436,10 +498,11 @@ Operator make_report_operator() {
             std::string compose_info;
             if (!compose_manifest(options, &compose_error, &compose_info)) {
                 push_fail(result, json_mode, compose_error);
-                if (json_mode) push_json_failure(result, mode, compose_error);
+                if (json_mode)
+                    push_json_failure(result, mode, compose_error);
                 return result;
             }
-            for (const std::string& line : split_lines(compose_info)) {
+            for (const std::string &line : split_lines(compose_info)) {
                 result.log.push_back(log_line(LogLevel::Info, line));
             }
 
@@ -449,7 +512,8 @@ Operator make_report_operator() {
             std::string read_error;
             if (!read_manifest(path, &composed, &read_error)) {
                 push_fail(result, json_mode, "compose wrote '" + path + "' but it cannot be read back: " + read_error);
-                if (json_mode) push_json_failure(result, mode, read_error);
+                if (json_mode)
+                    push_json_failure(result, mode, read_error);
                 return result;
             }
             const bool verified = verify_manifest(path, &issues, &verify_error);
@@ -459,26 +523,28 @@ Operator make_report_operator() {
             const std::string digest = sha256_file(path, &verify_error);
 
             if (json_mode) {
-                std::string output = "{\"schema\":\"mmdm.report/1\",\"mode\":\"compose\",\"ok\":" +
-                                     std::string(verified ? "true" : "false") + ",\"manifest_path\":" +
-                                     json::quote(path) + ",\"manifest_bytes\":" + json::integer(written_bytes) +
-                                     ",\"manifest_sha256\":" + json::quote(digest) + ",\"inputs\":" +
-                                     json::integer(static_cast<long long>(composed.inputs.size())) +
-                                     ",\"outputs\":" + json::integer(static_cast<long long>(composed.outputs.size())) +
-                                     ",\"operators\":" + json::integer(static_cast<long long>(composed.operators.size())) +
-                                     ",\"verify\":{\"entries_checked\":" +
-                                     json::integer(static_cast<long long>(composed.inputs.size() + composed.outputs.size())) +
-                                     ",\"entries_failed\":" + json::integer(static_cast<long long>(issues.size())) +
-                                     "},\"problems\":[";
+                std::string output =
+                    "{\"schema\":\"mmdm.report/1\",\"mode\":\"compose\",\"ok\":" +
+                    std::string(verified ? "true" : "false") + ",\"manifest_path\":" + json::quote(path) +
+                    ",\"manifest_bytes\":" + json::integer(written_bytes) +
+                    ",\"manifest_sha256\":" + json::quote(digest) +
+                    ",\"inputs\":" + json::integer(static_cast<long long>(composed.inputs.size())) +
+                    ",\"outputs\":" + json::integer(static_cast<long long>(composed.outputs.size())) +
+                    ",\"operators\":" + json::integer(static_cast<long long>(composed.operators.size())) +
+                    ",\"verify\":{\"entries_checked\":" +
+                    json::integer(static_cast<long long>(composed.inputs.size() + composed.outputs.size())) +
+                    ",\"entries_failed\":" + json::integer(static_cast<long long>(issues.size())) + "},\"problems\":[";
                 for (std::size_t i = 0; i < issues.size(); ++i) {
-                    if (i != 0) output += ",";
-                    output += "{\"entry\":" + json::quote(issues[i].entry) + ",\"role\":" + json::quote(issues[i].role) +
-                              ",\"path\":" + json::quote(issues[i].path) + ",\"message\":" +
-                              json::quote(issues[i].message) + "}";
+                    if (i != 0)
+                        output += ",";
+                    output += "{\"entry\":" + json::quote(issues[i].entry) +
+                              ",\"role\":" + json::quote(issues[i].role) + ",\"path\":" + json::quote(issues[i].path) +
+                              ",\"message\":" + json::quote(issues[i].message) + "}";
                 }
                 output += "]}";
                 result.log.push_back(output);
-                if (!verified) std::cerr << log_line(LogLevel::Fail, verify_error) << std::endl;
+                if (!verified)
+                    std::cerr << log_line(LogLevel::Fail, verify_error) << std::endl;
             } else {
                 if (verified) {
                     char buffer[512];
@@ -489,9 +555,9 @@ Operator make_report_operator() {
                     result.log.push_back(log_line(LogLevel::Ok, buffer));
                 } else {
                     result.log.push_back(log_line(LogLevel::Fail, verify_error));
-                    for (const VerifyIssue& issue : issues) {
+                    for (const VerifyIssue &issue : issues) {
                         result.log.push_back(log_line(LogLevel::Fail, issue.entry + " role=" + issue.role + " " +
-                                                                         issue.path + ": " + issue.message));
+                                                                          issue.path + ": " + issue.message));
                     }
                     std::cerr << log_line(LogLevel::Fail, verify_error) << std::endl;
                 }
@@ -510,24 +576,27 @@ Operator make_report_operator() {
             std::string error;
             if (!read_manifest(manifest_path, &manifest, &error)) {
                 push_fail(result, json_mode, error);
-                if (json_mode) push_json_failure(result, mode, error);
+                if (json_mode)
+                    push_json_failure(result, mode, error);
                 return result;
             }
-            const auto reject = [&](const std::string& message) {
+            const auto reject = [&](const std::string &message) {
                 push_fail(result, json_mode, message);
-                if (json_mode) push_json_failure(result, mode, message);
+                if (json_mode)
+                    push_json_failure(result, mode, message);
             };
 
-            const auto find_role = [&](const std::vector<ManifestEntry>& entries, const std::string& role)
-                -> const ManifestEntry* {
-                for (const ManifestEntry& entry : entries) {
-                    if (entry.role == role) return &entry;
+            const auto find_role = [&](const std::vector<ManifestEntry> &entries,
+                                       const std::string &role) -> const ManifestEntry * {
+                for (const ManifestEntry &entry : entries) {
+                    if (entry.role == role)
+                        return &entry;
                 }
                 return nullptr;
             };
             std::string model_path = has("model") ? get("model") : std::string();
             if (model_path.empty()) {
-                const ManifestEntry* entry = find_role(manifest.inputs, "model");
+                const ManifestEntry *entry = find_role(manifest.inputs, "model");
                 if (entry == nullptr) {
                     reject("report --artifacts: the manifest names no input with role 'model', and no --model was "
                            "given: the rigid bodies and the bone hierarchy live in the model, so H1 cannot be "
@@ -539,8 +608,9 @@ Operator make_report_operator() {
             std::string samples_path = has("samples") ? get("samples") : std::string();
             std::string motion_path;
             if (samples_path.empty()) {
-                const ManifestEntry* entry = find_role(manifest.outputs, "baked_motion");
-                if (entry == nullptr) entry = find_role(manifest.inputs, "motion");
+                const ManifestEntry *entry = find_role(manifest.outputs, "baked_motion");
+                if (entry == nullptr)
+                    entry = find_role(manifest.inputs, "motion");
                 if (entry == nullptr) {
                     reject("report --artifacts: the manifest carries neither an output with role 'baked_motion' nor "
                            "an input with role 'motion', and no --samples was given: H1 needs per-frame world "
@@ -560,23 +630,30 @@ Operator make_report_operator() {
             options.gravity = std::sqrt(manifest.physics.gravity[0] * manifest.physics.gravity[0] +
                                         manifest.physics.gravity[1] * manifest.physics.gravity[1] +
                                         manifest.physics.gravity[2] * manifest.physics.gravity[2]);
-            const auto number = [&](const char* key, double* out) {
-                if (!has(key)) return true;
+            const auto number = [&](const char *key, double *out) {
+                if (!has(key))
+                    return true;
                 if (!parse_double_text(get(key), out)) {
                     reject(std::string("--") + key + " expects a number, got '" + get(key) + "'");
                     return false;
                 }
                 return true;
             };
-            if (!number("velocity-limit", &options.velocity_limit)) return result;
-            if (!number("converge-limit", &options.converge_limit)) return result;
-            if (!number("displacement-limit", &options.displacement_limit)) return result;
-            if (!number("penetration-limit", &options.penetration_limit)) return result;
-            if (!number("penetration-tolerance", &options.penetration_tolerance)) return result;
+            if (!number("velocity-limit", &options.velocity_limit))
+                return result;
+            if (!number("converge-limit", &options.converge_limit))
+                return result;
+            if (!number("displacement-limit", &options.displacement_limit))
+                return result;
+            if (!number("penetration-limit", &options.penetration_limit))
+                return result;
+            if (!number("penetration-tolerance", &options.penetration_tolerance))
+                return result;
             if (has("persistent-frames")) {
                 long long value = 0;
                 if (!parse_int_text(get("persistent-frames"), &value) || value < 0) {
-                    reject("--persistent-frames expects a non-negative integer, got '" + get("persistent-frames") + "'");
+                    reject("--persistent-frames expects a non-negative integer, got '" + get("persistent-frames") +
+                           "'");
                     return result;
                 }
                 options.persistent_frames_limit = static_cast<int>(value);
@@ -594,7 +671,8 @@ Operator make_report_operator() {
                 }
             }
             Switch absolute_speed = Switch::Off;
-            if (has("absolute-speed") && !parse_switch_or_default(get("absolute-speed"), Switch::Off, &absolute_speed)) {
+            if (has("absolute-speed") &&
+                !parse_switch_or_default(get("absolute-speed"), Switch::Off, &absolute_speed)) {
                 reject("--absolute-speed expects 1 or 0, got '" + get("absolute-speed") + "'");
                 return result;
             }
@@ -613,7 +691,8 @@ Operator make_report_operator() {
             std::string h1_error;
             if (!compute_h1(options, &h1, &h1_error)) {
                 reject(h1_error);
-                if (json_mode) push_json_failure(result, mode, h1_error);
+                if (json_mode)
+                    push_json_failure(result, mode, h1_error);
                 return result;
             }
 
@@ -637,16 +716,16 @@ Operator make_report_operator() {
 
             std::string report_error;
             const std::string digest = sha256_file(manifest_path, &report_error);
-            std::string document = "{\"schema\":\"mmdm.report/1\",\"mode\":\"artifacts\",\"ok\":" +
-                                   std::string(overall_ok ? "true" : "false") +
-                                   ",\"manifest_path\":" + json::quote(manifest_path) +
-                                   ",\"manifest_sha256\":" + json::quote(digest) +
-                                   ",\"require_h2\":" + std::string(require_h2 ? "true" : "false") +
-                                   ",\"exit_code_policy\":" +
-                                   json::quote(require_h2 ? "h1 and h2 (--require-h2)"
-                                                          : "h1 only (H2 is reported but does not gate the exit code; "
-                                                            "pass --require-h2 1 to also gate on it)");
-            if (stamp) document += ",\"generated_at_utc\":" + json::quote(utc_now_iso8601());
+            std::string document =
+                "{\"schema\":\"mmdm.report/1\",\"mode\":\"artifacts\",\"ok\":" +
+                std::string(overall_ok ? "true" : "false") + ",\"manifest_path\":" + json::quote(manifest_path) +
+                ",\"manifest_sha256\":" + json::quote(digest) +
+                ",\"require_h2\":" + std::string(require_h2 ? "true" : "false") + ",\"exit_code_policy\":" +
+                json::quote(require_h2 ? "h1 and h2 (--require-h2)"
+                                       : "h1 only (H2 is reported but does not gate the exit code; "
+                                         "pass --require-h2 1 to also gate on it)");
+            if (stamp)
+                document += ",\"generated_at_utc\":" + json::quote(utc_now_iso8601());
             document += ",\"h1\":" + h1_json(h1);
             document += h2_json(h2);
             document += "}";
@@ -667,11 +746,11 @@ Operator make_report_operator() {
             }
             std::string gate_message;
             if (h2_gate_failed) {
-                gate_message = "--require-h2 is on and H2 is " +
-                               (h2.verdict.empty() || h2.verdict == h2.status ? h2.status
-                                                                             : h2.status + "/" + h2.verdict) +
-                               ": the exit code is non-zero even though H1 did pass (H2 status '" + h2.status +
-                               "', verdict '" + h2.verdict + "')";
+                gate_message =
+                    "--require-h2 is on and H2 is " +
+                    (h2.verdict.empty() || h2.verdict == h2.status ? h2.status : h2.status + "/" + h2.verdict) +
+                    ": the exit code is non-zero even though H1 did pass (H2 status '" + h2.status + "', verdict '" +
+                    h2.verdict + "')";
             }
             if (json_mode) {
                 result.log.push_back(document);
@@ -681,14 +760,16 @@ Operator make_report_operator() {
                     std::cerr << log_line(LogLevel::Fail, gate_message) << std::endl;
                 }
             } else {
-                for (const std::string& line : h1_text_lines(h1)) result.log.push_back(line);
-                for (const std::string& line : h2_text_lines(h2)) result.log.push_back(line);
-                result.log.push_back(log_line(LogLevel::Info,
-                                              std::string("exit code policy: ") +
-                                                  (require_h2 ? "H1 and H2 (--require-h2 is on: H2 FAIL or "
-                                                                "NOT_EXECUTED also fails the exit code)"
-                                                              : "H1 only (H2 is reported but does not gate the exit "
-                                                                "code; pass --require-h2 1 to also gate on it)")));
+                for (const std::string &line : h1_text_lines(h1))
+                    result.log.push_back(line);
+                for (const std::string &line : h2_text_lines(h2))
+                    result.log.push_back(line);
+                result.log.push_back(
+                    log_line(LogLevel::Info, std::string("exit code policy: ") +
+                                                 (require_h2 ? "H1 and H2 (--require-h2 is on: H2 FAIL or "
+                                                               "NOT_EXECUTED also fails the exit code)"
+                                                             : "H1 only (H2 is reported but does not gate the exit "
+                                                               "code; pass --require-h2 1 to also gate on it)")));
                 if (!h1_pass) {
                     std::cerr << log_line(LogLevel::Fail, "H1 FAIL: see the criteria above") << std::endl;
                 } else if (h2_gate_failed) {
@@ -711,9 +792,10 @@ Operator make_report_operator() {
         manifest.bullet.version = "2.76";
         manifest.bullet.bt_bullet_version = BT_BULLET_VERSION;
 
-        const auto reject = [&](const std::string& message) {
+        const auto reject = [&](const std::string &message) {
             push_fail(result, json_mode, message);
-            if (json_mode) push_json_failure(result, mode, message);
+            if (json_mode)
+                push_json_failure(result, mode, message);
         };
 
         double fps = 30.0;
@@ -740,7 +822,8 @@ Operator make_report_operator() {
             return result;
         }
         if (end < start) {
-            reject("--end (" + std::to_string(end) + ") must not be smaller than --start (" + std::to_string(start) + ")");
+            reject("--end (" + std::to_string(end) + ") must not be smaller than --start (" + std::to_string(start) +
+                   ")");
             return result;
         }
         manifest.conventions.fps = fps;
@@ -750,7 +833,8 @@ Operator make_report_operator() {
         manifest.timeline.frames = end - start + 1;
 
         if (!has("profile")) {
-            reject("--write-manifest requires --profile <file> (name + version + sha256 are what makes a bake reproducible)");
+            reject(
+                "--write-manifest requires --profile <file> (name + version + sha256 are what makes a bake reproducible)");
             return result;
         }
         const std::string profile_path = get("profile");
@@ -805,7 +889,7 @@ Operator make_report_operator() {
             return result;
         }
         if (has("operators")) {
-            for (const std::string& name : split_csv(get("operators"))) {
+            for (const std::string &name : split_csv(get("operators"))) {
                 ManifestOperator entry;
                 entry.name = name;
                 manifest.operators.push_back(entry);
@@ -818,7 +902,8 @@ Operator make_report_operator() {
             return result;
         }
         const bool stamp = stamp_value == Switch::On;
-        if (stamp) manifest.generated_at_utc = utc_now_iso8601();
+        if (stamp)
+            manifest.generated_at_utc = utc_now_iso8601();
 
         std::string write_error;
         if (!write_manifest(path, manifest, stamp, &write_error)) {
@@ -833,8 +918,9 @@ Operator make_report_operator() {
 
         if (json_mode) {
             result.log.push_back("{\"schema\":\"mmdm.report/1\",\"mode\":\"write-manifest\",\"ok\":true,"
-                                 "\"manifest_path\":" + json::quote(path) + ",\"manifest_bytes\":" +
-                                 json::integer(written_bytes) + ",\"manifest_sha256\":" + json::quote(digest) +
+                                 "\"manifest_path\":" +
+                                 json::quote(path) + ",\"manifest_bytes\":" + json::integer(written_bytes) +
+                                 ",\"manifest_sha256\":" + json::quote(digest) +
                                  ",\"inputs\":" + json::integer(static_cast<long long>(manifest.inputs.size())) +
                                  ",\"outputs\":" + json::integer(static_cast<long long>(manifest.outputs.size())) +
                                  ",\"stamped\":" + (stamp ? "true" : "false") + "}");

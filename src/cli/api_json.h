@@ -4,7 +4,7 @@
 
 namespace mmdm {
 
-const char* api_json_schema();
+const char *api_json_schema();
 std::string api_json_text();
 
 }

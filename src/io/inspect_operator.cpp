@@ -14,92 +14,96 @@ namespace {
 std::string jbool(bool value) { return value ? "true" : "false"; }
 std::string jint(long long value) { return json::integer(value); }
 
-std::string jvec3(const Vec3& v) {
+std::string jvec3(const Vec3 &v) {
     return "[" + json::number(v.x) + "," + json::number(v.y) + "," + json::number(v.z) + "]";
 }
-std::string jvec4(const Vec4& v) {
+std::string jvec4(const Vec4 &v) {
     return "[" + json::number(v.x) + "," + json::number(v.y) + "," + json::number(v.z) + "," + json::number(v.w) + "]";
 }
 
 class JsonList {
-public:
-    void add(const std::string& item) {
-        if (!first_) body_ += ",";
+  public:
+    void add(const std::string &item) {
+        if (!first_)
+            body_ += ",";
         first_ = false;
         body_ += item;
     }
     std::string str() const { return "[" + body_ + "]"; }
 
-private:
+  private:
     std::string body_;
     bool first_ = true;
 };
 
-std::string jwarning(const SceneWarning& warning) {
+std::string jwarning(const SceneWarning &warning) {
     return "{\"code\":" + json::quote(warning.code) + ",\"message\":" + json::quote(warning.message) + "}";
 }
 
-std::string jwarnings(const std::vector<SceneWarning>& warnings) {
+std::string jwarnings(const std::vector<SceneWarning> &warnings) {
     JsonList list;
-    for (const auto& warning : warnings) list.add(jwarning(warning));
+    for (const auto &warning : warnings)
+        list.add(jwarning(warning));
     return list.str();
 }
 
-std::string jinterp(const InterpolationCurve& c, const char* name) {
+std::string jinterp(const InterpolationCurve &c, const char *name) {
     return std::string("\"") + name + "\":[" + std::to_string(c.x1) + "," + std::to_string(c.y1) + "," +
            std::to_string(c.x2) + "," + std::to_string(c.y2) + "]";
 }
 
-std::string jbone_keyframe(const BoneKeyframe& kf) {
+std::string jbone_keyframe(const BoneKeyframe &kf) {
     return "{\"frame\":" + jint(kf.frame) + ",\"translation\":" + jvec3(kf.translation) +
-           ",\"rotation\":" + jvec4(kf.rotation) + ",\"physics_simulation_enabled\":" +
-           jbool(kf.physics_simulation_enabled) + ",\"interpolation\":{" + jinterp(kf.ix, "x") + "," +
-           jinterp(kf.iy, "y") + "," + jinterp(kf.iz, "z") + "," + jinterp(kf.irotation, "rotation") + "}}";
+           ",\"rotation\":" + jvec4(kf.rotation) +
+           ",\"physics_simulation_enabled\":" + jbool(kf.physics_simulation_enabled) + ",\"interpolation\":{" +
+           jinterp(kf.ix, "x") + "," + jinterp(kf.iy, "y") + "," + jinterp(kf.iz, "z") + "," +
+           jinterp(kf.irotation, "rotation") + "}}";
 }
 
-std::string jcamera_keyframe(const CameraKeyframe& kf) {
+std::string jcamera_keyframe(const CameraKeyframe &kf) {
     return "{\"frame\":" + jint(kf.frame) + ",\"look_at\":" + jvec3(kf.look_at) + ",\"angle\":" + jvec3(kf.angle) +
            ",\"distance\":" + json::number(kf.distance) + ",\"fov\":" + jint(kf.fov) +
            ",\"perspective\":" + jbool(kf.perspective) + "}";
 }
 
-std::string jcamera_list(const Motion& camera_motion) {
+std::string jcamera_list(const Motion &camera_motion) {
     JsonList list;
-    for (const auto& keyframe : camera_motion.camera_keyframes) list.add(jcamera_keyframe(keyframe));
+    for (const auto &keyframe : camera_motion.camera_keyframes)
+        list.add(jcamera_keyframe(keyframe));
     return list.str();
 }
 
-std::string jmotion(const Motion& motion) {
+std::string jmotion(const Motion &motion) {
     JsonList bone_tracks, morph_tracks, ik_tracks, camera;
-    for (const auto& track : motion.bone_tracks) {
+    for (const auto &track : motion.bone_tracks) {
         JsonList keyframes;
-        for (const auto& kf : track.keyframes) keyframes.add(jbone_keyframe(kf));
+        for (const auto &kf : track.keyframes)
+            keyframes.add(jbone_keyframe(kf));
         const FrameIndex first = track.keyframes.empty() ? 0 : track.keyframes.front().frame;
         const FrameIndex last = track.keyframes.empty() ? 0 : track.keyframes.back().frame;
-        bone_tracks.add("{\"bone_name\":" + json::quote(track.bone_name) +
-                        ",\"keyframe_count\":" + jint(static_cast<long long>(track.keyframes.size())) +
-                        ",\"first_frame\":" + jint(first) + ",\"last_frame\":" + jint(last) +
-                        ",\"keyframes\":" + keyframes.str() + "}");
+        bone_tracks.add("{\"bone_name\":" + json::quote(track.bone_name) + ",\"keyframe_count\":" +
+                        jint(static_cast<long long>(track.keyframes.size())) + ",\"first_frame\":" + jint(first) +
+                        ",\"last_frame\":" + jint(last) + ",\"keyframes\":" + keyframes.str() + "}");
     }
-    for (const auto& track : motion.morph_tracks) {
+    for (const auto &track : motion.morph_tracks) {
         JsonList keyframes;
-        for (const auto& kf : track.keyframes) {
+        for (const auto &kf : track.keyframes) {
             keyframes.add("{\"frame\":" + jint(kf.frame) + ",\"weight\":" + json::number(kf.weight) + "}");
         }
         morph_tracks.add("{\"morph_name\":" + json::quote(track.morph_name) +
                          ",\"keyframe_count\":" + jint(static_cast<long long>(track.keyframes.size())) +
                          ",\"keyframes\":" + keyframes.str() + "}");
     }
-    for (const auto& track : motion.ik_tracks) {
+    for (const auto &track : motion.ik_tracks) {
         JsonList keyframes;
-        for (const auto& kf : track.keyframes) {
+        for (const auto &kf : track.keyframes) {
             keyframes.add("{\"frame\":" + jint(kf.frame) + ",\"enabled\":" + jbool(kf.enabled) + "}");
         }
-        ik_tracks.add("{\"bone_name\":" + json::quote(track.bone_name) +
-                      ",\"keyframe_count\":" + jint(static_cast<long long>(track.keyframes.size())) +
-                      ",\"keyframes\":" + keyframes.str() + "}");
+        ik_tracks.add("{\"bone_name\":" + json::quote(track.bone_name) + ",\"keyframe_count\":" +
+                      jint(static_cast<long long>(track.keyframes.size())) + ",\"keyframes\":" + keyframes.str() + "}");
     }
-    for (const auto& kf : motion.camera_keyframes) camera.add(jcamera_keyframe(kf));
+    for (const auto &kf : motion.camera_keyframes)
+        camera.add(jcamera_keyframe(kf));
     return "{\"target_model_name\":" + json::quote(motion.target_model_name) +
            ",\"preferred_fps\":" + json::number(motion.preferred_fps) + ",\"max_frame\":" + jint(motion.max_frame) +
            ",\"bone_track_count\":" + jint(static_cast<long long>(motion.bone_tracks.size())) +
@@ -112,56 +116,54 @@ std::string jmotion(const Motion& motion) {
            ",\"ik_tracks\":" + ik_tracks.str() + ",\"camera_keyframes\":" + camera.str() + "}";
 }
 
-std::string jmodel(const ModelInstance& model, const LoadStats& stats) {
+std::string jmodel(const ModelInstance &model, const LoadStats &stats) {
     JsonList bones, materials, textures, morphs, frames, rigid_bodies, joints, soft_bodies;
-    for (const auto& bone : model.skeleton.bones) {
+    for (const auto &bone : model.skeleton.bones) {
         JsonList ik_joints;
-        for (const auto& limit : bone.ik.joint_limits) {
+        for (const auto &limit : bone.ik.joint_limits) {
             ik_joints.add("{\"bone\":" + jint(limit.bone) + ",\"has_angle_limit\":" + jbool(limit.has_angle_limit) +
-                          ",\"lower_limit\":" + jvec3(limit.lower_limit) + ",\"upper_limit\":" +
-                          jvec3(limit.upper_limit) + "}");
+                          ",\"lower_limit\":" + jvec3(limit.lower_limit) +
+                          ",\"upper_limit\":" + jvec3(limit.upper_limit) + "}");
         }
-        bones.add("{\"index\":" + jint(bone.index) + ",\"name\":" + json::quote(bone.name) +
-                  ",\"name_en\":" + json::quote(bone.name_en) + ",\"parent\":" + jint(bone.parent) +
-                  ",\"deform_layer\":" + jint(bone.deform_layer) +
-                  ",\"deform_after_physics\":" + jbool(bone.deform_after_physics) +
-                  ",\"origin\":" + jvec3(bone.origin) +
-                  ",\"flags\":{\"movable\":" + jbool(bone.movable) + ",\"rotateable\":" + jbool(bone.rotateable) +
-                  ",\"visible\":" + jbool(bone.visible) + ",\"user_handleable\":" + jbool(bone.user_handleable) +
-                  "},\"append\":{\"parent\":" + jint(bone.append.parent) + ",\"ratio\":" +
-                  json::number(bone.append.ratio) + ",\"translation\":" + jbool(bone.append.translation) +
-                  ",\"orientation\":" + jbool(bone.append.orientation) + ",\"local\":" + jbool(bone.append.local) +
-                  ",\"external\":" + jbool(bone.append.external) +
-                  "},\"ik\":{\"enabled\":" + jbool(bone.ik.enabled) + ",\"target\":" + jint(bone.ik.target) +
-                  ",\"iteration_count\":" + jint(bone.ik.iteration_count) + ",\"angle_limit\":" +
-                  json::number(bone.ik.angle_limit) + ",\"joints\":" + ik_joints.str() +
-                  "},\"connection\":{\"has_bone\":" + jbool(bone.has_connection_bone) + ",\"bone\":" +
-                  jint(bone.connection_bone) + ",\"offset\":" + jvec3(bone.connection_offset) +
-                  "},\"fixed_axis\":{\"enabled\":" + jbool(bone.has_fixed_axis) + ",\"axis\":" +
-                  jvec3(bone.fixed_axis) + "},\"local_axes\":{\"enabled\":" + jbool(bone.has_local_axes) +
-                  ",\"x\":" + jvec3(bone.local_x_axis) + ",\"z\":" + jvec3(bone.local_z_axis) + "}}");
+        bones.add(
+            "{\"index\":" + jint(bone.index) + ",\"name\":" + json::quote(bone.name) +
+            ",\"name_en\":" + json::quote(bone.name_en) + ",\"parent\":" + jint(bone.parent) +
+            ",\"deform_layer\":" + jint(bone.deform_layer) +
+            ",\"deform_after_physics\":" + jbool(bone.deform_after_physics) + ",\"origin\":" + jvec3(bone.origin) +
+            ",\"flags\":{\"movable\":" + jbool(bone.movable) + ",\"rotateable\":" + jbool(bone.rotateable) +
+            ",\"visible\":" + jbool(bone.visible) + ",\"user_handleable\":" + jbool(bone.user_handleable) +
+            "},\"append\":{\"parent\":" + jint(bone.append.parent) + ",\"ratio\":" + json::number(bone.append.ratio) +
+            ",\"translation\":" + jbool(bone.append.translation) +
+            ",\"orientation\":" + jbool(bone.append.orientation) + ",\"local\":" + jbool(bone.append.local) +
+            ",\"external\":" + jbool(bone.append.external) + "},\"ik\":{\"enabled\":" + jbool(bone.ik.enabled) +
+            ",\"target\":" + jint(bone.ik.target) + ",\"iteration_count\":" + jint(bone.ik.iteration_count) +
+            ",\"angle_limit\":" + json::number(bone.ik.angle_limit) + ",\"joints\":" + ik_joints.str() +
+            "},\"connection\":{\"has_bone\":" + jbool(bone.has_connection_bone) +
+            ",\"bone\":" + jint(bone.connection_bone) + ",\"offset\":" + jvec3(bone.connection_offset) +
+            "},\"fixed_axis\":{\"enabled\":" + jbool(bone.has_fixed_axis) + ",\"axis\":" + jvec3(bone.fixed_axis) +
+            "},\"local_axes\":{\"enabled\":" + jbool(bone.has_local_axes) + ",\"x\":" + jvec3(bone.local_x_axis) +
+            ",\"z\":" + jvec3(bone.local_z_axis) + "}}");
     }
-    for (const auto& material : model.materials) {
-        materials.add("{\"name\":" + json::quote(material.name) + ",\"name_en\":" + json::quote(material.name_en) +
-                      ",\"vertex_index_count\":" + jint(material.vertex_index_count) +
-                      ",\"diffuse\":" + jvec4(material.diffuse) + ",\"ambient\":" + jvec3(material.ambient) +
-                      ",\"specular\":" + jvec3(material.specular) + ",\"specular_power\":" +
-                      json::number(material.specular_power) + ",\"edge_color\":" + jvec3(material.edge_color) +
-                      ",\"edge_size\":" + json::number(material.edge_size) + ",\"diffuse_texture\":" +
-                      jint(material.diffuse_texture) + ",\"sphere_texture\":" + jint(material.sphere_texture) +
-                      ",\"sphere_mode\":" + jint(material.sphere_mode) + ",\"toon_texture\":" +
-                      jint(material.toon_texture) + ",\"toon_shared\":" + jbool(material.toon_is_shared) +
-                      ",\"edge_enabled\":" + jbool(material.edge_enabled) + ",\"culling_disabled\":" +
-                      jbool(material.culling_disabled) + ",\"casting_shadow\":" + jbool(material.casting_shadow) +
-                      ",\"casting_shadow_map\":" + jbool(material.casting_shadow_map) + ",\"shadow_map\":" +
-                      jbool(material.shadow_map_enabled) + ",\"vertex_color\":" + jbool(material.vertex_color_enabled) +
-                      ",\"point_draw\":" + jbool(material.point_draw) + ",\"line_draw\":" +
-                      jbool(material.line_draw) + "}");
+    for (const auto &material : model.materials) {
+        materials.add(
+            "{\"name\":" + json::quote(material.name) + ",\"name_en\":" + json::quote(material.name_en) +
+            ",\"vertex_index_count\":" + jint(material.vertex_index_count) + ",\"diffuse\":" + jvec4(material.diffuse) +
+            ",\"ambient\":" + jvec3(material.ambient) + ",\"specular\":" + jvec3(material.specular) +
+            ",\"specular_power\":" + json::number(material.specular_power) +
+            ",\"edge_color\":" + jvec3(material.edge_color) + ",\"edge_size\":" + json::number(material.edge_size) +
+            ",\"diffuse_texture\":" + jint(material.diffuse_texture) +
+            ",\"sphere_texture\":" + jint(material.sphere_texture) + ",\"sphere_mode\":" + jint(material.sphere_mode) +
+            ",\"toon_texture\":" + jint(material.toon_texture) + ",\"toon_shared\":" + jbool(material.toon_is_shared) +
+            ",\"edge_enabled\":" + jbool(material.edge_enabled) + ",\"culling_disabled\":" +
+            jbool(material.culling_disabled) + ",\"casting_shadow\":" + jbool(material.casting_shadow) +
+            ",\"casting_shadow_map\":" + jbool(material.casting_shadow_map) + ",\"shadow_map\":" +
+            jbool(material.shadow_map_enabled) + ",\"vertex_color\":" + jbool(material.vertex_color_enabled) +
+            ",\"point_draw\":" + jbool(material.point_draw) + ",\"line_draw\":" + jbool(material.line_draw) + "}");
     }
-    for (const auto& texture : model.textures) {
+    for (const auto &texture : model.textures) {
         textures.add("{\"path\":" + json::quote(texture.path) + "}");
     }
-    for (const auto& morph : model.morphs) {
+    for (const auto &morph : model.morphs) {
         morphs.add("{\"name\":" + json::quote(morph.name) + ",\"name_en\":" + json::quote(morph.name_en) +
                    ",\"category\":" + json::quote(morph_category_name(morph.category)) +
                    ",\"type\":" + json::quote(morph_type_name(morph.type)) +
@@ -173,32 +175,31 @@ std::string jmodel(const ModelInstance& model, const LoadStats& stats) {
                    ",\"impulses\":" + jint(static_cast<long long>(morph.impulses.size())) +
                    ",\"materials\":" + jint(static_cast<long long>(morph.materials.size())) + "}}");
     }
-    for (const auto& frame : model.display_frames) {
+    for (const auto &frame : model.display_frames) {
         frames.add("{\"name\":" + json::quote(frame.name) + ",\"name_en\":" + json::quote(frame.name_en) +
                    ",\"special\":" + jbool(frame.special) +
                    ",\"item_count\":" + jint(static_cast<long long>(frame.items.size())) + "}");
     }
     for (std::size_t i = 0; i < model.rigid_bodies.size(); i++) {
-        const RigidBody& body = model.rigid_bodies[i];
-        rigid_bodies.add("{\"index\":" + jint(static_cast<long long>(i)) + ",\"name\":" + json::quote(body.name) +
-                         ",\"name_en\":" + json::quote(body.name_en) + ",\"bone\":" + jint(body.bone) +
-                         ",\"mode\":" + json::quote(rigid_body_mode_name(body.mode)) +
-                         ",\"mode_byte\":" + jint(static_cast<int>(body.mode)) +
-                         ",\"shape\":" + json::quote(rigid_body_shape_name(body.shape)) +
-                         ",\"size\":" + jvec3(body.size) + ",\"origin\":" + jvec3(body.origin) +
-                         ",\"orientation\":" + jvec3(body.orientation) + ",\"mass\":" + json::number(body.mass) +
-                         ",\"linear_damping\":" + json::number(body.linear_damping) + ",\"angular_damping\":" +
-                         json::number(body.angular_damping) + ",\"friction\":" + json::number(body.friction) +
-                         ",\"restitution\":" + json::number(body.restitution) + ",\"collision_group\":" +
-                         jint(body.collision_group) + ",\"collision_mask\":" + jint(body.collision_mask) +
-                         ",\"bone_relative_position\":" + jbool(body.bone_relative_position) + "}");
+        const RigidBody &body = model.rigid_bodies[i];
+        rigid_bodies.add(
+            "{\"index\":" + jint(static_cast<long long>(i)) + ",\"name\":" + json::quote(body.name) +
+            ",\"name_en\":" + json::quote(body.name_en) + ",\"bone\":" + jint(body.bone) + ",\"mode\":" +
+            json::quote(rigid_body_mode_name(body.mode)) + ",\"mode_byte\":" + jint(static_cast<int>(body.mode)) +
+            ",\"shape\":" + json::quote(rigid_body_shape_name(body.shape)) + ",\"size\":" + jvec3(body.size) +
+            ",\"origin\":" + jvec3(body.origin) + ",\"orientation\":" + jvec3(body.orientation) +
+            ",\"mass\":" + json::number(body.mass) + ",\"linear_damping\":" + json::number(body.linear_damping) +
+            ",\"angular_damping\":" + json::number(body.angular_damping) +
+            ",\"friction\":" + json::number(body.friction) + ",\"restitution\":" + json::number(body.restitution) +
+            ",\"collision_group\":" + jint(body.collision_group) + ",\"collision_mask\":" + jint(body.collision_mask) +
+            ",\"bone_relative_position\":" + jbool(body.bone_relative_position) + "}");
     }
     for (std::size_t i = 0; i < model.joints.size(); i++) {
-        const Joint& joint = model.joints[i];
+        const Joint &joint = model.joints[i];
         joints.add("{\"index\":" + jint(static_cast<long long>(i)) + ",\"name\":" + json::quote(joint.name) +
                    ",\"name_en\":" + json::quote(joint.name_en) + ",\"rigid_body_a\":" + jint(joint.rigid_body_a) +
-                   ",\"rigid_body_b\":" + jint(joint.rigid_body_b) + ",\"type\":" +
-                   json::quote(joint_type_name(joint.type)) + ",\"type_byte\":" + jint(joint.type_byte) +
+                   ",\"rigid_body_b\":" + jint(joint.rigid_body_b) +
+                   ",\"type\":" + json::quote(joint_type_name(joint.type)) + ",\"type_byte\":" + jint(joint.type_byte) +
                    ",\"origin\":" + jvec3(joint.origin) + ",\"orientation\":" + jvec3(joint.orientation) +
                    ",\"linear_lower_limit\":" + jvec3(joint.linear_lower_limit) + ",\"linear_upper_limit\":" +
                    jvec3(joint.linear_upper_limit) + ",\"angular_lower_limit\":" + jvec3(joint.angular_lower_limit) +
@@ -206,16 +207,16 @@ std::string jmodel(const ModelInstance& model, const LoadStats& stats) {
                    jvec3(joint.linear_stiffness) + ",\"angular_stiffness\":" + jvec3(joint.angular_stiffness) + "}");
     }
     for (std::size_t i = 0; i < model.soft_bodies.size(); i++) {
-        const SoftBody& body = model.soft_bodies[i];
+        const SoftBody &body = model.soft_bodies[i];
         soft_bodies.add("{\"index\":" + jint(static_cast<long long>(i)) + ",\"name\":" + json::quote(body.name) +
                         ",\"name_en\":" + json::quote(body.name_en) + ",\"shape\":" + jint(body.shape) +
-                        ",\"material\":" + jint(body.material) + ",\"collision_group\":" +
-                        jint(body.collision_group) + ",\"collision_mask\":" + jint(body.collision_mask) +
-                        ",\"aero_model\":" + jint(body.aero_model) + ",\"cluster_count\":" +
-                        jint(body.cluster_count) + ",\"total_mass\":" + json::number(body.total_mass) +
-                        ",\"collision_margin\":" + json::number(body.collision_margin) + ",\"anchor_count\":" +
-                        jint(static_cast<long long>(body.anchors.size())) + ",\"pinned_vertex_count\":" +
-                        jint(static_cast<long long>(body.pinned_vertices.size())) + "}");
+                        ",\"material\":" + jint(body.material) + ",\"collision_group\":" + jint(body.collision_group) +
+                        ",\"collision_mask\":" + jint(body.collision_mask) +
+                        ",\"aero_model\":" + jint(body.aero_model) + ",\"cluster_count\":" + jint(body.cluster_count) +
+                        ",\"total_mass\":" + json::number(body.total_mass) +
+                        ",\"collision_margin\":" + json::number(body.collision_margin) +
+                        ",\"anchor_count\":" + jint(static_cast<long long>(body.anchors.size())) +
+                        ",\"pinned_vertex_count\":" + jint(static_cast<long long>(body.pinned_vertices.size())) + "}");
     }
     return "{\"path\":" + json::quote(model.source_path) + ",\"name\":" + json::quote(model.name) +
            ",\"name_en\":" + json::quote(model.name_en) + ",\"format\":" + json::quote(model.format) +
@@ -233,27 +234,28 @@ std::string jmodel(const ModelInstance& model, const LoadStats& stats) {
            ",\"joints\":" + jint(static_cast<long long>(model.joints.size())) +
            ",\"soft_bodies\":" + jint(static_cast<long long>(model.soft_bodies.size())) + "}" +
            ",\"bones\":" + bones.str() + ",\"materials\":" + materials.str() + ",\"textures\":" + textures.str() +
-           ",\"morphs\":" + morphs.str() + ",\"display_frames\":" + frames.str() + ",\"rigid_bodies\":" +
-           rigid_bodies.str() + ",\"joints\":" + joints.str() + ",\"soft_bodies\":" + soft_bodies.str() +
-           ",\"motion\":" + jmotion(model.motion) + ",\"warnings\":" + jwarnings(model.warnings) +
-           ",\"read_ms\":" + json::number(stats.read_ms) + ",\"parse_ms\":" + json::number(stats.parse_ms) +
-           ",\"convert_ms\":" + json::number(stats.convert_ms) + "}";
+           ",\"morphs\":" + morphs.str() + ",\"display_frames\":" + frames.str() +
+           ",\"rigid_bodies\":" + rigid_bodies.str() + ",\"joints\":" + joints.str() +
+           ",\"soft_bodies\":" + soft_bodies.str() + ",\"motion\":" + jmotion(model.motion) +
+           ",\"warnings\":" + jwarnings(model.warnings) + ",\"read_ms\":" + json::number(stats.read_ms) +
+           ",\"parse_ms\":" + json::number(stats.parse_ms) + ",\"convert_ms\":" + json::number(stats.convert_ms) + "}";
 }
 
-void text_counts(std::vector<std::string>& log, const ModelInstance& model) {
+void text_counts(std::vector<std::string> &log, const ModelInstance &model) {
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer),
                   "model '%s' | %s | vertices %zu | indices %zu | materials %zu | textures %zu | bones %zu | morphs "
                   "%zu | display frames %zu | rigid bodies %zu | joints %zu | soft bodies %zu",
                   model.name.c_str(), model.format.c_str(), model.vertices.size(), model.indices.size(),
                   model.materials.size(), model.textures.size(), model.skeleton.bones.size(), model.morphs.size(),
-                  model.display_frames.size(), model.rigid_bodies.size(), model.joints.size(), model.soft_bodies.size());
+                  model.display_frames.size(), model.rigid_bodies.size(), model.joints.size(),
+                  model.soft_bodies.size());
     log.push_back(log_line(LogLevel::Info, buffer));
 }
 
-void text_dump(std::vector<std::string>& log, const ModelInstance& model) {
+void text_dump(std::vector<std::string> &log, const ModelInstance &model) {
     char buffer[640];
-    for (const auto& bone : model.skeleton.bones) {
+    for (const auto &bone : model.skeleton.bones) {
         std::snprintf(buffer, sizeof(buffer),
                       "bone[%d] '%s' parent=%d deform_layer=%d deform_after_physics=%s append_parent=%d "
                       "append_ratio=%.4g ik=%s",
@@ -269,23 +271,23 @@ void text_dump(std::vector<std::string>& log, const ModelInstance& model) {
         }
     }
     for (std::size_t i = 0; i < model.rigid_bodies.size(); i++) {
-        const RigidBody& body = model.rigid_bodies[i];
+        const RigidBody &body = model.rigid_bodies[i];
         std::snprintf(buffer, sizeof(buffer),
                       "rigid_body[%zu] '%s' mode=%s(%d) shape=%s bone=%d mass=%.4g damping=(%.4g,%.4g) friction=%.4g "
                       "restitution=%.4g group=%d mask=0x%04X",
                       i, body.name.c_str(), rigid_body_mode_name(body.mode), static_cast<int>(body.mode),
-                      rigid_body_shape_name(body.shape), body.bone, body.mass, body.linear_damping, body.angular_damping,
-                      body.friction, body.restitution, body.collision_group, body.collision_mask);
+                      rigid_body_shape_name(body.shape), body.bone, body.mass, body.linear_damping,
+                      body.angular_damping, body.friction, body.restitution, body.collision_group, body.collision_mask);
         log.push_back(log_line(LogLevel::Info, buffer));
     }
     for (std::size_t i = 0; i < model.joints.size(); i++) {
-        const Joint& joint = model.joints[i];
+        const Joint &joint = model.joints[i];
         std::snprintf(buffer, sizeof(buffer), "joint[%zu] '%s' rigid_body_a=%d rigid_body_b=%d type=%s(%d)", i,
                       joint.name.c_str(), joint.rigid_body_a, joint.rigid_body_b, joint_type_name(joint.type),
                       joint.type_byte);
         log.push_back(log_line(LogLevel::Info, buffer));
     }
-    for (const auto& morph : model.morphs) {
+    for (const auto &morph : model.morphs) {
         std::snprintf(buffer, sizeof(buffer),
                       "morph '%s' category=%s type=%s vertices=%zu uvs=%zu bones=%zu groups=%zu flips=%zu impulses=%zu "
                       "materials=%zu",
@@ -294,20 +296,20 @@ void text_dump(std::vector<std::string>& log, const ModelInstance& model) {
                       morph.flips.size(), morph.impulses.size(), morph.materials.size());
         log.push_back(log_line(LogLevel::Info, buffer));
     }
-    for (const auto& frame : model.display_frames) {
+    for (const auto &frame : model.display_frames) {
         std::snprintf(buffer, sizeof(buffer), "display_frame '%s' special=%s items=%zu", frame.name.c_str(),
                       frame.special ? "yes" : "no", frame.items.size());
         log.push_back(log_line(LogLevel::Info, buffer));
     }
     for (std::size_t i = 0; i < model.soft_bodies.size(); i++) {
-        const SoftBody& body = model.soft_bodies[i];
+        const SoftBody &body = model.soft_bodies[i];
         std::snprintf(buffer, sizeof(buffer), "soft_body[%zu] '%s' anchors=%zu pinned_vertices=%zu shape=%d", i,
                       body.name.c_str(), body.anchors.size(), body.pinned_vertices.size(), body.shape);
         log.push_back(log_line(LogLevel::Info, buffer));
     }
 }
 
-void text_motion(std::vector<std::string>& log, const Motion& motion, std::size_t camera_keyframes = 0) {
+void text_motion(std::vector<std::string> &log, const Motion &motion, std::size_t camera_keyframes = 0) {
     if (motion.empty()) {
         log.push_back(log_line(LogLevel::Info, "motion: none (no --motion given)"));
         return;
@@ -321,28 +323,28 @@ void text_motion(std::vector<std::string>& log, const Motion& motion, std::size_
                   camera_keyframes != 0 ? camera_keyframes : motion.camera_keyframes.size(), motion.ik_tracks.size(),
                   motion.max_frame, motion.target_model_name.c_str());
     log.push_back(log_line(LogLevel::Info, buffer));
-    for (const auto& track : motion.bone_tracks) {
+    for (const auto &track : motion.bone_tracks) {
         const FrameIndex first = track.keyframes.empty() ? 0 : track.keyframes.front().frame;
         const FrameIndex last = track.keyframes.empty() ? 0 : track.keyframes.back().frame;
         std::snprintf(buffer, sizeof(buffer), "bone_track '%s' keyframes=%zu frames=%d..%d", track.bone_name.c_str(),
                       track.keyframes.size(), static_cast<int>(first), static_cast<int>(last));
         log.push_back(log_line(LogLevel::Info, buffer));
     }
-    for (const auto& track : motion.morph_tracks) {
+    for (const auto &track : motion.morph_tracks) {
         const FrameIndex first = track.keyframes.empty() ? 0 : track.keyframes.front().frame;
         const FrameIndex last = track.keyframes.empty() ? 0 : track.keyframes.back().frame;
         std::snprintf(buffer, sizeof(buffer), "morph_track '%s' keyframes=%zu frames=%d..%d", track.morph_name.c_str(),
                       track.keyframes.size(), static_cast<int>(first), static_cast<int>(last));
         log.push_back(log_line(LogLevel::Info, buffer));
     }
-    for (const auto& track : motion.ik_tracks) {
+    for (const auto &track : motion.ik_tracks) {
         std::snprintf(buffer, sizeof(buffer), "ik_track '%s' keyframes=%zu", track.bone_name.c_str(),
                       track.keyframes.size());
         log.push_back(log_line(LogLevel::Info, buffer));
     }
 }
 
-OperatorResult fail(const std::string& message) {
+OperatorResult fail(const std::string &message) {
     OperatorResult result;
     result.ok = false;
     const std::string line = log_line(LogLevel::Fail, message);
@@ -354,15 +356,15 @@ OperatorResult fail(const std::string& message) {
 }
 
 Operator make_inspect_operator() {
-    Operator op{"inspect", {kWayExecute, false, false,
-                            OperatorVisibility::Visible}};
-    op.summary = "print what is inside a model: its bones, materials and morphs (and optionally a motion's track counts)";
+    Operator op{"inspect", {kWayExecute, false, false, OperatorVisibility::Visible}};
+    op.summary =
+        "print what is inside a model: its bones, materials and morphs (and optionally a motion's track counts)";
     op.params = {
         {"model", true, "PMX/PMD file to read", "", ParamType::Text},
         {"motion", false, "VMD motion file to read (optional)", "", ParamType::Text},
         {"format", false, "text (default) or json", "", ParamType::Text},
     };
-    op.execute = [](const Params& params) -> OperatorResult {
+    op.execute = [](const Params &params) -> OperatorResult {
         const auto model_param = params.find("model");
         if (model_param == params.end() || model_param->second.empty()) {
             return fail("inspect requires --model <pmx>");
@@ -393,28 +395,27 @@ Operator make_inspect_operator() {
             }
             has_motion = true;
         }
-        const FrameIndex last_frame = has_motion ? (model.motion.max_frame > camera_motion.max_frame
-                                                        ? model.motion.max_frame
-                                                        : camera_motion.max_frame)
-                                                 : 0;
+        const FrameIndex last_frame =
+            has_motion
+                ? (model.motion.max_frame > camera_motion.max_frame ? model.motion.max_frame : camera_motion.max_frame)
+                : 0;
 
         OperatorResult result;
         if (format == "json") {
-            result.log.push_back("{\"schema\":\"mmdm.inspect/1\",\"models\":[" + jmodel(model, stats) +
-                                 "],\"timeline\":{\"fps\":" + jint(kTimelineFPS) + ",\"start\":" +
-                                 jint(0) + ",\"end\":" + jint(has_motion ? last_frame : 0) + ",\"frames\":" +
-                                 jint(has_motion ? last_frame + 1 : 0) + "},\"motion_source\":" +
-                                 json::quote(motion_path) + ",\"camera\":{\"keyframe_count\":" +
-                                 jint(static_cast<long long>(camera_motion.camera_keyframes.size())) +
-                                 ",\"keyframes\":" + jcamera_list(camera_motion) + "},\"warnings\":" +
-                                 jwarnings(model.warnings) + "}");
+            result.log.push_back(
+                "{\"schema\":\"mmdm.inspect/1\",\"models\":[" + jmodel(model, stats) + "],\"timeline\":{\"fps\":" +
+                jint(kTimelineFPS) + ",\"start\":" + jint(0) + ",\"end\":" + jint(has_motion ? last_frame : 0) +
+                ",\"frames\":" + jint(has_motion ? last_frame + 1 : 0) +
+                "},\"motion_source\":" + json::quote(motion_path) + ",\"camera\":{\"keyframe_count\":" +
+                jint(static_cast<long long>(camera_motion.camera_keyframes.size())) +
+                ",\"keyframes\":" + jcamera_list(camera_motion) + "},\"warnings\":" + jwarnings(model.warnings) + "}");
         } else {
             result.log.push_back(log_line(LogLevel::Info, "inspecting model " + model_param->second));
-            result.log.push_back(log_line(LogLevel::Info,
-                                          "model bytes " + std::to_string(model.source_bytes.size()) + " | read " +
-                                              std::to_string(static_cast<int>(stats.read_ms)) + " ms | nanoem parse " +
-                                              std::to_string(static_cast<int>(stats.parse_ms)) + " ms | convert " +
-                                              std::to_string(static_cast<int>(stats.convert_ms)) + " ms"));
+            result.log.push_back(
+                log_line(LogLevel::Info, "model bytes " + std::to_string(model.source_bytes.size()) + " | read " +
+                                             std::to_string(static_cast<int>(stats.read_ms)) + " ms | nanoem parse " +
+                                             std::to_string(static_cast<int>(stats.parse_ms)) + " ms | convert " +
+                                             std::to_string(static_cast<int>(stats.convert_ms)) + " ms"));
             text_counts(result.log, model);
             text_dump(result.log, model);
             text_motion(result.log, model.motion, camera_motion.camera_keyframes.size());
@@ -425,7 +426,7 @@ Operator make_inspect_operator() {
                               motion_path.c_str(), motion_stats.total_ms(), motion_stats.read_ms,
                               camera_motion.camera_keyframes.size());
                 result.log.push_back(log_line(LogLevel::Info, buffer));
-                for (const auto& keyframe : camera_motion.camera_keyframes) {
+                for (const auto &keyframe : camera_motion.camera_keyframes) {
                     std::snprintf(buffer, sizeof(buffer),
                                   "camera_keyframe frame=%d distance=%.4g look_at=(%.4g,%.4g,%.4g) fov=%d",
                                   static_cast<int>(keyframe.frame), keyframe.distance, keyframe.look_at.x,
@@ -433,7 +434,7 @@ Operator make_inspect_operator() {
                     result.log.push_back(log_line(LogLevel::Info, buffer));
                 }
             }
-            for (const auto& warning : model.warnings) {
+            for (const auto &warning : model.warnings) {
                 result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
             }
             result.log.push_back(log_line(LogLevel::Ok, "inspect"));

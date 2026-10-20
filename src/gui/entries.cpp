@@ -18,17 +18,14 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-std::string screenshot_size_help()
-{
+std::string screenshot_size_help() {
     char buffer[160];
-    std::snprintf(buffer, sizeof(buffer),
-                  "width and height as WxH, both above zero (default %dx%d)",
+    std::snprintf(buffer, sizeof(buffer), "width and height as WxH, both above zero (default %dx%d)",
                   kDefaultScreenshotWidth, kDefaultScreenshotHeight);
     return std::string(buffer);
 }
 
-std::string instances_help()
-{
+std::string instances_help() {
     return std::string("where the two instances are placed (default ") + kDefaultInstancesSpec +
            " = instance 1 along x +30)";
 }
@@ -41,11 +38,11 @@ const char *const SHOT_HELP = "where to save the framebuffer as a PNG, for looki
 const char *const OUTPUT_HELP =
     "also write this run's data to that JSON file (the same report the viewport_dump operator writes)";
 
-std::string backend_help()
-{
+std::string backend_help() {
     std::string accepted;
-    for (const std::string& name : rhi_names()) {
-        if (!accepted.empty()) accepted += " / ";
+    for (const std::string &name : rhi_names()) {
+        if (!accepted.empty())
+            accepted += " / ";
         accepted += name;
     }
     return "the render backend to create; one of: " + accepted +
@@ -53,34 +50,39 @@ std::string backend_help()
            "know is refused rather than turned into the default one";
 }
 
-std::string gizmo_radius_help()
-{
+std::string gizmo_radius_help() {
     return "bone capsule radius in MMD units (default " + json::number(kBonePickRadius) + ")";
 }
 
-const std::vector<Entry>& table()
-{
+const std::vector<Entry> &table() {
     static const std::vector<Entry> kEntries = {
         {"python", EntryVisibility::Visible,
          "open one session out of the session-source parameters, hand it to one Python script, "
          "and report what that script concluded",
-         entry_params({
-             {"script", true, true, "the Python file to run; inside it the session is driven through the operators"},
-             {"frame", false, true, "the frame the session opens on (default: the session's first frame)"},
-         }, session_source_params(), session_range_params(), session_load_params())},
-        {"version", EntryVisibility::Visible,
+         entry_params(
+             {
+                 {"script", true, true,
+                  "the Python file to run; inside it the session is driven through the operators"},
+                 {"frame", false, true, "the frame the session opens on (default: the session's first frame)"},
+             },
+             session_source_params(), session_range_params(), session_load_params())},
+        {"version",
+         EntryVisibility::Visible,
          "print this program's version and the Qt version it was built and runs against",
          {},
          {{"--version", "", "-v"}}},
-        {"self_test", EntryVisibility::Internal,
+        {"self_test",
+         EntryVisibility::Internal,
          "build one minimal window with no display and print one line of check results",
          {},
          {{"--self-test", "", ""}}},
-        {"smoke_test", EntryVisibility::Internal,
+        {"smoke_test",
+         EntryVisibility::Internal,
          "build the whole widget tree with no display and check every key widget by name",
          {},
          {{"--smoke-test", "", ""}}},
-        {"screenshot", EntryVisibility::Visible,
+        {"screenshot",
+         EntryVisibility::Visible,
          "build the window and save it as a PNG file, so you can look at it",
          {
              {"output", true, true, "where the PNG is written"},
@@ -89,62 +91,68 @@ const std::vector<Entry>& table()
          {{"--screenshot", "output", ""}, {"--screenshot-size", "size", ""}}},
         {"timeline_window", EntryVisibility::Visible,
          "open a real window with a session on it, so the timeline can be scrubbed and played by hand",
-         entry_params({
-             {"frame", false, true, "the frame the cursor opens on (default: the session's first frame)"},
-             {"shot", false, true,
-              "save the window as a PNG so you can look at it; it is not an acceptance instrument"},
-         }, session_source_params(), session_range_params(), session_load_params())},
+         entry_params(
+             {
+                 {"frame", false, true, "the frame the cursor opens on (default: the session's first frame)"},
+                 {"shot", false, true,
+                  "save the window as a PNG so you can look at it; it is not an acceptance instrument"},
+             },
+             session_source_params(), session_range_params(), session_load_params())},
         {"timeline_probe", EntryVisibility::Internal,
          "build the widget tree with no display, find the timeline controls by objectName and really "
          "drive them: set the frame, play, tick, pause, one line of live values per step",
-         entry_params({
-         }, session_source_params(), session_range_params(), session_load_params(),
-            scrub_params())},
+         entry_params({}, session_source_params(), session_range_params(), session_load_params(), scrub_params())},
         {"viewport_render", EntryVisibility::Visible,
          "open a real window, draw the viewport in it, and report the backend, the frames and the "
          "uploaded identity",
-         entry_params({
-              {"output", false, true, OUTPUT_HELP},
-              {"shot", false, true, SHOT_HELP},
-              {"camera", false, true, CAMERA_HELP},
-              {"frame", false, true, FRAME_HELP},
-              {"instances", false, true, instances_help()},
-              {"print-vertices", false, true, PRINT_VERTICES_HELP},
-              {"backend", false, true, backend_help()},
-         }, session_source_params(), viewport_params())},
+         entry_params(
+             {
+                 {"output", false, true, OUTPUT_HELP},
+                 {"shot", false, true, SHOT_HELP},
+                 {"camera", false, true, CAMERA_HELP},
+                 {"frame", false, true, FRAME_HELP},
+                 {"instances", false, true, instances_help()},
+                 {"print-vertices", false, true, PRINT_VERTICES_HELP},
+                 {"backend", false, true, backend_help()},
+             },
+             session_source_params(), viewport_params())},
         {"gizmo_probe", EntryVisibility::Internal,
          "feed the same operators to the real viewport widget and to a headless twin, then compare "
          "the two bit for bit",
-         entry_params({
-             {"op", true, true,
-              "only pick / select / hit / drag / grab run here; repeat this parameter; "
-              + gizmo_op_syntax_text(), true},
-             {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
-             {"radius", false, true, gizmo_radius_help()},
-             member_param("session_load_params", "preview"),
-         }, session_source_params(), session_range_params(), viewport_params())},
+         entry_params(
+             {
+                 {"op", true, true,
+                  "only pick / select / hit / drag / grab run here; repeat this parameter; " + gizmo_op_syntax_text(),
+                  true},
+                 {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
+                 {"radius", false, true, gizmo_radius_help()},
+                 member_param("session_load_params", "preview"),
+             },
+             session_source_params(), session_range_params(), viewport_params())},
         {"gizmo_window", EntryVisibility::Visible,
          "drive the gizmo in a real window, re-uploading the scene after every edit so the picture "
          "follows",
-         entry_params({
-             {"op", true, true,
-              "only pick / select / hit / drag / grab run here; repeat this parameter; "
-              + gizmo_op_syntax_text(), true},
-             {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
-             {"radius", false, true, gizmo_radius_help()},
-             {"shot", false, true,
-              "save the frame buffer after the last operator (to look at, not to judge)"},
-             {"shot-before", false, true,
-              "save the frame buffer before the first operator (to look at)"},
-             member_param("session_load_params", "preview"),
-         }, session_source_params(), session_range_params(), viewport_params())},
-        {"rhi_probe", EntryVisibility::Internal,
+         entry_params(
+             {
+                 {"op", true, true,
+                  "only pick / select / hit / drag / grab run here; repeat this parameter; " + gizmo_op_syntax_text(),
+                  true},
+                 {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
+                 {"radius", false, true, gizmo_radius_help()},
+                 {"shot", false, true, "save the frame buffer after the last operator (to look at, not to judge)"},
+                 {"shot-before", false, true, "save the frame buffer before the first operator (to look at)"},
+                 member_param("session_load_params", "preview"),
+             },
+             session_source_params(), session_range_params(), viewport_params())},
+        {"rhi_probe",
+         EntryVisibility::Internal,
          "create the render backend with no window attached and run the same backend verdict the "
          "real window runs",
          {
              {"backend", false, true, backend_help()},
          }},
-        {"window_probe", EntryVisibility::Internal,
+        {"window_probe",
+         EntryVisibility::Internal,
          "drive the window headlessly: run one script of window operations, then print one line of "
          "conclusions, the session state and the bytes to upload per operation",
          {
@@ -160,42 +168,37 @@ const std::vector<Entry>& table()
     return kEntries;
 }
 
-const EntryParam* find_param(const Entry& entry, const std::string& name)
-{
-    for (const EntryParam& param : entry.params) {
-        if (param.name == name) return &param;
+const EntryParam *find_param(const Entry &entry, const std::string &name) {
+    for (const EntryParam &param : entry.params) {
+        if (param.name == name)
+            return &param;
     }
     return nullptr;
 }
 
-std::string declared_text(const Entry& entry)
-{
-    if (entry.params.empty()) return "it declares no parameters";
+std::string declared_text(const Entry &entry) {
+    if (entry.params.empty())
+        return "it declares no parameters";
     std::string out;
-    for (const EntryParam& param : entry.params) {
-        if (!out.empty()) out += ", ";
+    for (const EntryParam &param : entry.params) {
+        if (!out.empty())
+            out += ", ";
         out += "--" + param.name;
     }
     return "it declares: " + out;
 }
 
-bool looks_like_a_flag(const std::string& token)
-{
-    return token.size() >= 2 && token.compare(0, 2, "--") == 0;
-}
+bool looks_like_a_flag(const std::string &token) { return token.size() >= 2 && token.compare(0, 2, "--") == 0; }
 
-EntryArgs refuse_unknown_parameter(const Entry& entry, const std::string& parameter)
-{
+EntryArgs refuse_unknown_parameter(const Entry &entry, const std::string &parameter) {
     return refuse_entry(entry, "has no parameter " + parameter,
-                        declared_text(entry) +
-                            "; an argument this entry does not declare would be silently ignored, "
-                            "so it is refused");
+                        declared_text(entry) + "; an argument this entry does not declare would be silently ignored, "
+                                               "so it is refused");
 }
 
 }
 
-EntryArgs refuse_entry(const Entry& entry, const std::string& detail, const std::string& because)
-{
+EntryArgs refuse_entry(const Entry &entry, const std::string &detail, const std::string &because) {
     EntryArgs args;
     args.refused = true;
     args.exit_code = mmdm::exit_code_refused();
@@ -203,50 +206,51 @@ EntryArgs refuse_entry(const Entry& entry, const std::string& detail, const std:
     return args;
 }
 
-bool EntryArgs::has(const std::string& name) const
-{
-    for (const auto& pair : params) {
-        if (pair.first == name) return true;
+bool EntryArgs::has(const std::string &name) const {
+    for (const auto &pair : params) {
+        if (pair.first == name)
+            return true;
     }
     return false;
 }
 
-std::string EntryArgs::value(const std::string& name) const
-{
-    for (const auto& pair : params) {
-        if (pair.first == name) return pair.second;
+std::string EntryArgs::value(const std::string &name) const {
+    for (const auto &pair : params) {
+        if (pair.first == name)
+            return pair.second;
     }
     return std::string();
 }
 
-std::vector<std::string> EntryArgs::values(const std::string& name) const
-{
+std::vector<std::string> EntryArgs::values(const std::string &name) const {
     std::vector<std::string> out;
-    for (const auto& pair : params) {
-        if (pair.first == name) out.push_back(pair.second);
+    for (const auto &pair : params) {
+        if (pair.first == name)
+            out.push_back(pair.second);
     }
     return out;
 }
 
-const std::vector<Entry>& entries() { return table(); }
+const std::vector<Entry> &entries() { return table(); }
 
-const Entry* find_entry(const std::string& name)
-{
-    for (const Entry& entry : table()) {
-        if (entry.name == name) return &entry;
+const Entry *find_entry(const std::string &name) {
+    for (const Entry &entry : table()) {
+        if (entry.name == name)
+            return &entry;
     }
     return nullptr;
 }
 
-bool is_entry_name(const std::string& name) { return find_entry(name) != nullptr; }
+bool is_entry_name(const std::string &name) { return find_entry(name) != nullptr; }
 
-const Entry* find_legacy_flag(const std::string& flag, const EntryLegacyFlag** legacy)
-{
-    if (flag.empty() || flag[0] != '-') return nullptr;
-    for (const Entry& entry : table()) {
-        for (const EntryLegacyFlag& spelled : entry.legacy) {
+const Entry *find_legacy_flag(const std::string &flag, const EntryLegacyFlag **legacy) {
+    if (flag.empty() || flag[0] != '-')
+        return nullptr;
+    for (const Entry &entry : table()) {
+        for (const EntryLegacyFlag &spelled : entry.legacy) {
             if (spelled.flag == flag || (!spelled.short_flag.empty() && spelled.short_flag == flag)) {
-                if (legacy != nullptr) *legacy = &spelled;
+                if (legacy != nullptr)
+                    *legacy = &spelled;
                 return &entry;
             }
         }
@@ -254,22 +258,21 @@ const Entry* find_legacy_flag(const std::string& flag, const EntryLegacyFlag** l
     return nullptr;
 }
 
-EntryArgs parse_entry_args(const Entry& entry, const std::vector<std::string>& argv, std::size_t from)
-{
+EntryArgs parse_entry_args(const Entry &entry, const std::vector<std::string> &argv, std::size_t from) {
     EntryArgs args;
     for (std::size_t i = from; i < argv.size(); ++i) {
-        const std::string& token = argv[i];
+        const std::string &token = argv[i];
         if (token == "--help" || token == "-h") {
             if (i + 1 != argv.size()) {
                 return refuse_entry(entry, "was asked for its help together with " + argv[i + 1],
-                              "asking for the help and running the entry are two different requests");
+                                    "asking for the help and running the entry are two different requests");
             }
             args.help = true;
             return args;
         }
         if (token.size() < 3 || token.compare(0, 2, "--") != 0) {
             return refuse_entry(entry, "takes --key value arguments, got this one: " + token,
-                          "the parameters of an entry are named");
+                                "the parameters of an entry are named");
         }
         std::string key = token.substr(2);
         std::string value;
@@ -283,22 +286,24 @@ EntryArgs parse_entry_args(const Entry& entry, const std::vector<std::string>& a
         if (key.empty()) {
             return refuse_entry(entry, "got an empty parameter name in " + token, "a parameter is named");
         }
-        const EntryParam* declared = find_param(entry, key);
-        if (declared == nullptr) return refuse_unknown_parameter(entry, "--" + key);
+        const EntryParam *declared = find_param(entry, key);
+        if (declared == nullptr)
+            return refuse_unknown_parameter(entry, "--" + key);
         if (declared->takes_value && !value_in_token) {
             if (i + 1 >= argv.size() || looks_like_a_flag(argv[i + 1])) {
                 return refuse_entry(entry, "needs a value after --" + key,
-                              declared->required ? "it is required" : "it takes a value");
+                                    declared->required ? "it is required" : "it takes a value");
             }
             value = argv[++i];
         }
-        if (!declared->takes_value) value.clear();
+        if (!declared->takes_value)
+            value.clear();
         if (args.has(key) && !declared->repeatable) {
             return refuse_entry(entry, "got --" + key + " twice", "an entry takes each parameter once");
         }
         args.params.emplace_back(key, value);
     }
-    for (const EntryParam& param : entry.params) {
+    for (const EntryParam &param : entry.params) {
         if (param.required && !args.has(param.name)) {
             return refuse_entry(entry, "requires --" + param.name, "it is the one parameter this entry needs");
         }
@@ -306,28 +311,29 @@ EntryArgs parse_entry_args(const Entry& entry, const std::vector<std::string>& a
     return args;
 }
 
-std::string entry_list_text()
-{
+std::string entry_list_text() {
     std::string out = "entries:\n";
-    for (const Entry& entry : table()) {
-        if (entry.visibility != EntryVisibility::Visible) continue;
+    for (const Entry &entry : table()) {
+        if (entry.visibility != EntryVisibility::Visible)
+            continue;
         out += "  " + entry.name + "\n        " + entry.summary + "\n";
     }
     return out;
 }
 
-std::string entry_help_text(const Entry& entry)
-{
+std::string entry_help_text(const Entry &entry) {
     std::string out = entry.name + ": " + entry.summary + "\n";
     out += "\nusage:\n  mmdm_gui " + entry.name;
-    for (const EntryParam& param : entry.params) {
+    for (const EntryParam &param : entry.params) {
         if (param.required) {
             out += " --" + param.name;
-            if (param.takes_value) out += " <value>";
+            if (param.takes_value)
+                out += " <value>";
             continue;
         }
         out += " [--" + param.name;
-        if (param.takes_value) out += " <value>";
+        if (param.takes_value)
+            out += " <value>";
         out += "]";
     }
     out += "\n\nparams:\n";
@@ -337,23 +343,24 @@ std::string entry_help_text(const Entry& entry)
     }
     std::vector<std::string> tokens;
     std::size_t width = 0;
-    for (const EntryParam& param : entry.params) {
+    for (const EntryParam &param : entry.params) {
         std::string token = "--" + param.name + (param.takes_value ? " <value>" : " (flag)");
-        if (token.size() > width) width = token.size();
+        if (token.size() > width)
+            width = token.size();
         tokens.push_back(token);
     }
     for (std::size_t i = 0; i < entry.params.size(); ++i) {
-        const EntryParam& param = entry.params[i];
+        const EntryParam &param = entry.params[i];
         out += "  " + tokens[i] + std::string(width - tokens[i].size() + 2, ' ') +
                (param.required ? "required" : "optional");
-        if (!param.help.empty()) out += "  " + param.help;
+        if (!param.help.empty())
+            out += "  " + param.help;
         out += "\n";
     }
     return out;
 }
 
-std::string help_header_text()
-{
+std::string help_header_text() {
     const char *const usage[] = {
         "mmdm_gui",
         "mmdm_gui <entry> [--key value ...]",
@@ -366,12 +373,13 @@ std::string help_header_text()
     };
     std::size_t width = 0;
     for (const char *const form : usage) {
-        if (std::string(form).size() > width) width = std::string(form).size();
+        if (std::string(form).size() > width)
+            width = std::string(form).size();
     }
     std::string out = "usage:\n";
     for (std::size_t i = 0; i < sizeof(usage) / sizeof(usage[0]); ++i) {
-        out += "  " + std::string(usage[i]) + std::string(width - std::string(usage[i]).size() + 3, ' ') +
-               meaning[i] + "\n";
+        out += "  " + std::string(usage[i]) + std::string(width - std::string(usage[i]).size() + 3, ' ') + meaning[i] +
+               "\n";
     }
     out += "\nglobal flags:\n";
     out += "  --help, -h      list the entries, one line each; name an entry for its parameters\n";

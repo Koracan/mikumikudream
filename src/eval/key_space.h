@@ -6,8 +6,8 @@
 
 namespace mmdm {
 
-Quat key_space_rotation(const Quat& local, const Quat& append, const Quat& base);
+Quat key_space_rotation(const Quat &local, const Quat &append, const Quat &base);
 
-Vec3 key_space_translate(const Vec3& local, const Vec3& base_translate, const Vec3& append_translate);
+Vec3 key_space_translate(const Vec3 &local, const Vec3 &base_translate, const Vec3 &append_translate);
 
 }

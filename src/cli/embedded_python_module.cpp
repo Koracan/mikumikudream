@@ -14,58 +14,57 @@ namespace mmdm {
 
 namespace {
 
-PyObject* g_flag_scope_error = nullptr;
-PyObject* g_invalid_params_error = nullptr;
-PyObject* g_unknown_operator_error = nullptr;
-PyObject* g_context_refused_error = nullptr;
+PyObject *g_flag_scope_error = nullptr;
+PyObject *g_invalid_params_error = nullptr;
+PyObject *g_unknown_operator_error = nullptr;
+PyObject *g_context_refused_error = nullptr;
 
 }
 
-PyObject* g_refusal_types = nullptr;
+PyObject *g_refusal_types = nullptr;
 
 namespace {
 
-void raise_refusal(PyObject* type, const std::string& name, const OperatorResult& result);
+void raise_refusal(PyObject *type, const std::string &name, const OperatorResult &result);
 
 PythonModuleInit g_ui_module_init = nullptr;
-const std::vector<PythonEntryDecl>* g_ui_module_entries = nullptr;
-const std::vector<PythonRefusalDecl>* g_ui_module_refusals = nullptr;
+const std::vector<PythonEntryDecl> *g_ui_module_entries = nullptr;
+const std::vector<PythonRefusalDecl> *g_ui_module_refusals = nullptr;
 
-const char kModuleDoc[] =
-    "mmdm: headless access to MikuMikuDream operators.\n"
-    "\n"
-    "execute_operator(name, **params) -> dict{'operator', 'ok', 'log'}\n"
-    "  Runs an operator with pure parameters (the same code path the CLI uses).\n"
-    "  A parameter's value is taken as the type its declaration names (the same\n"
-    "  declaration the CLI reads; --api-json reports it per parameter: text /\n"
-    "  integer / number / switch / integers / numbers). A str is the canonical\n"
-    "  spelling of that type, and a native value of a kind that type takes is\n"
-    "  written out for it (a bool for a switch is on/off, a list of numbers for a\n"
-    "  comma separated one); a value of any other kind is REFUSED by name\n"
-    "  (InvalidParamsError, rc=2) instead of being str()ed into the parameter.\n"
-    "  Raises TypeError/KeyError for a bad call, RuntimeError when the operator\n"
-    "  reports failure; the RuntimeError carries the result dict in .result.\n"
-    "  REFUSALS (nothing was done) are subclasses carrying .exit_code == the\n"
-    "  CLI's rc for that same refusal, with str(exc) being the very [FAIL] line\n"
-    "  the CLI prints and .result the same ok=false dict; uncaught, they also\n"
-    "  exit the batch process with that code:\n"
-    "    FlagScopeError          (RuntimeError) the operator does NOT accept this\n"
-    "                            flag combination (rc=2; core/flag_scope.h)\n"
-    "    InvalidParamsError   (KeyError)     validate_params refused the call\n"
-    "                            (unknown --param / missing required one; rc=2)\n"
-    "    UnknownOperatorError (KeyError)     no operator has that name (rc=2)\n"
-    "    ContextRefusedError  (RuntimeError) the operator's own poll says this context\n"
-    "                            cannot run it: no window / no session / no IK\n"
-    "                            constraint graph (rc=2), or the run itself\n"
-    "                            refused: it ran and its answer says nothing was done\n"
-    "invoke_operator(name, **params) -> dict\n"
-    "  Runs the INTERACTIVE entry of an operator on this front end's context:\n"
-    "  the execution path is a parameter of the call (invoke here, execute\n"
-    "  otherwise) and the operator's own poll is asked BEFORE anything runs. A\n"
-    "  poll that says no comes back as ContextRefusedError (rc=2) with the\n"
-    "  operator's one named reason, and nothing is executed. The same class and\n"
-    "  the same code come back when the run itself refused: it ran, its own answer\n"
-    "  says nothing was done, and str(exc) is that answer's one named line.\n";
+const char kModuleDoc[] = "mmdm: headless access to MikuMikuDream operators.\n"
+                          "\n"
+                          "execute_operator(name, **params) -> dict{'operator', 'ok', 'log'}\n"
+                          "  Runs an operator with pure parameters (the same code path the CLI uses).\n"
+                          "  A parameter's value is taken as the type its declaration names (the same\n"
+                          "  declaration the CLI reads; --api-json reports it per parameter: text /\n"
+                          "  integer / number / switch / integers / numbers). A str is the canonical\n"
+                          "  spelling of that type, and a native value of a kind that type takes is\n"
+                          "  written out for it (a bool for a switch is on/off, a list of numbers for a\n"
+                          "  comma separated one); a value of any other kind is REFUSED by name\n"
+                          "  (InvalidParamsError, rc=2) instead of being str()ed into the parameter.\n"
+                          "  Raises TypeError/KeyError for a bad call, RuntimeError when the operator\n"
+                          "  reports failure; the RuntimeError carries the result dict in .result.\n"
+                          "  REFUSALS (nothing was done) are subclasses carrying .exit_code == the\n"
+                          "  CLI's rc for that same refusal, with str(exc) being the very [FAIL] line\n"
+                          "  the CLI prints and .result the same ok=false dict; uncaught, they also\n"
+                          "  exit the batch process with that code:\n"
+                          "    FlagScopeError          (RuntimeError) the operator does NOT accept this\n"
+                          "                            flag combination (rc=2; core/flag_scope.h)\n"
+                          "    InvalidParamsError   (KeyError)     validate_params refused the call\n"
+                          "                            (unknown --param / missing required one; rc=2)\n"
+                          "    UnknownOperatorError (KeyError)     no operator has that name (rc=2)\n"
+                          "    ContextRefusedError  (RuntimeError) the operator's own poll says this context\n"
+                          "                            cannot run it: no window / no session / no IK\n"
+                          "                            constraint graph (rc=2), or the run itself\n"
+                          "                            refused: it ran and its answer says nothing was done\n"
+                          "invoke_operator(name, **params) -> dict\n"
+                          "  Runs the INTERACTIVE entry of an operator on this front end's context:\n"
+                          "  the execution path is a parameter of the call (invoke here, execute\n"
+                          "  otherwise) and the operator's own poll is asked BEFORE anything runs. A\n"
+                          "  poll that says no comes back as ContextRefusedError (rc=2) with the\n"
+                          "  operator's one named reason, and nothing is executed. The same class and\n"
+                          "  the same code come back when the run itself refused: it ran, its own answer\n"
+                          "  says nothing was done, and str(exc) is that answer's one named line.\n";
 
 const char kRefusalTypes[] =
     "class FlagScopeError(RuntimeError):\n"
@@ -124,46 +123,63 @@ const char kInvalidParamsErrorName[] = "InvalidParamsError";
 const char kUnknownOperatorErrorName[] = "UnknownOperatorError";
 const char kContextRefusedErrorName[] = "ContextRefusedError";
 
-std::string kind_name(PyObject* value) {
-    if (value == Py_None) return "None";
-    if (PyBool_Check(value)) return "a bool";
-    if (PyUnicode_Check(value)) return "a str";
-    if (PyLong_Check(value)) return "an int";
-    if (PyFloat_Check(value)) return "a float";
-    if (PyList_Check(value)) return "a list";
-    if (PyTuple_Check(value)) return "a tuple";
-    if (PyDict_Check(value)) return "a dict";
-    const char* name = Py_TYPE(value)->tp_name;
+std::string kind_name(PyObject *value) {
+    if (value == Py_None)
+        return "None";
+    if (PyBool_Check(value))
+        return "a bool";
+    if (PyUnicode_Check(value))
+        return "a str";
+    if (PyLong_Check(value))
+        return "an int";
+    if (PyFloat_Check(value))
+        return "a float";
+    if (PyList_Check(value))
+        return "a list";
+    if (PyTuple_Check(value))
+        return "a tuple";
+    if (PyDict_Check(value))
+        return "a dict";
+    const char *name = Py_TYPE(value)->tp_name;
     return name == nullptr ? std::string("an object") : std::string("an object of type ") + name;
 }
 
-NativeValueKind kind_of(PyObject* value) {
-    if (value == Py_None) return NativeValueKind::ReservedNone;
-    if (PyBool_Check(value)) return NativeValueKind::Switch;
-    if (PyUnicode_Check(value)) return NativeValueKind::Text;
-    if (PyLong_Check(value)) return NativeValueKind::WholeNumber;
-    if (PyFloat_Check(value)) return NativeValueKind::Number;
-    if (PyList_Check(value) || PyTuple_Check(value)) return NativeValueKind::NumberList;
+NativeValueKind kind_of(PyObject *value) {
+    if (value == Py_None)
+        return NativeValueKind::ReservedNone;
+    if (PyBool_Check(value))
+        return NativeValueKind::Switch;
+    if (PyUnicode_Check(value))
+        return NativeValueKind::Text;
+    if (PyLong_Check(value))
+        return NativeValueKind::WholeNumber;
+    if (PyFloat_Check(value))
+        return NativeValueKind::Number;
+    if (PyList_Check(value) || PyTuple_Check(value))
+        return NativeValueKind::NumberList;
     return NativeValueKind::Other;
 }
 
-bool number_text(PyObject* value, std::string* out) {
-    PyObject* text = PyFloat_Check(value) ? PyObject_Repr(value) : PyObject_Str(value);
-    if (text == nullptr) return false;
-    const char* body = PyUnicode_AsUTF8(text);
+bool number_text(PyObject *value, std::string *out) {
+    PyObject *text = PyFloat_Check(value) ? PyObject_Repr(value) : PyObject_Str(value);
+    if (text == nullptr)
+        return false;
+    const char *body = PyUnicode_AsUTF8(text);
     Py_DECREF(text);
-    if (body == nullptr) return false;
+    if (body == nullptr)
+        return false;
     *out = body;
     return true;
 }
 
-bool is_a_number_value(PyObject* item) {
-    if (PyBool_Check(item)) return false;
+bool is_a_number_value(PyObject *item) {
+    if (PyBool_Check(item))
+        return false;
     return PyLong_Check(item) || PyFloat_Check(item);
 }
 
-bool python_param_text(const std::string& operator_name, const OperatorParam& spec, PyObject* value,
-                       std::string* out, std::string* problem) {
+bool python_param_text(const std::string &operator_name, const OperatorParam &spec, PyObject *value, std::string *out,
+                       std::string *problem) {
     const NativeValueKind kind = kind_of(value);
     if (kind == NativeValueKind::NumberList && PySequence_Size(value) == 0) {
         *problem = param_native_problem(operator_name, spec.name, spec.type, NativeValueKind::Other,
@@ -171,68 +187,73 @@ bool python_param_text(const std::string& operator_name, const OperatorParam& sp
         return false;
     }
     *problem = param_native_problem(operator_name, spec.name, spec.type, kind, kind_name(value));
-    if (!problem->empty()) return false;
+    if (!problem->empty())
+        return false;
     switch (kind) {
-        case NativeValueKind::ReservedNone:
-            *out = "None";
-            return true;
-        case NativeValueKind::Text: {
-            const char* body = PyUnicode_AsUTF8(value);
-            if (body == nullptr) return false;
-            *out = body;
-            return true;
-        }
-        case NativeValueKind::Switch:
-            *out = switch_canonical_text(PyObject_IsTrue(value) == 1 ? Switch::On : Switch::Off);
-            return true;
-        case NativeValueKind::WholeNumber:
-        case NativeValueKind::Number:
-            return number_text(value, out);
-        case NativeValueKind::NumberList: {
-            const Py_ssize_t count = PySequence_Size(value);
-            std::string joined;
-            for (Py_ssize_t i = 0; i < count; ++i) {
-                PyObject* item = PySequence_GetItem(value, i);
-                if (item == nullptr) return false;
-                const bool usable = is_a_number_value(item);
-                std::string text;
-                const bool rendered = usable && number_text(item, &text);
-                Py_DECREF(item);
-                if (!rendered) {
-                    *problem = param_native_problem(operator_name, spec.name, spec.type,
-                                                    NativeValueKind::Other,
-                                                    "a " + kind_name(value) + " that is not all numbers");
-                    return false;
-                }
-                if (i != 0) joined += ",";
-                joined += text;
+    case NativeValueKind::ReservedNone:
+        *out = "None";
+        return true;
+    case NativeValueKind::Text: {
+        const char *body = PyUnicode_AsUTF8(value);
+        if (body == nullptr)
+            return false;
+        *out = body;
+        return true;
+    }
+    case NativeValueKind::Switch:
+        *out = switch_canonical_text(PyObject_IsTrue(value) == 1 ? Switch::On : Switch::Off);
+        return true;
+    case NativeValueKind::WholeNumber:
+    case NativeValueKind::Number:
+        return number_text(value, out);
+    case NativeValueKind::NumberList: {
+        const Py_ssize_t count = PySequence_Size(value);
+        std::string joined;
+        for (Py_ssize_t i = 0; i < count; ++i) {
+            PyObject *item = PySequence_GetItem(value, i);
+            if (item == nullptr)
+                return false;
+            const bool usable = is_a_number_value(item);
+            std::string text;
+            const bool rendered = usable && number_text(item, &text);
+            Py_DECREF(item);
+            if (!rendered) {
+                *problem = param_native_problem(operator_name, spec.name, spec.type, NativeValueKind::Other,
+                                                "a " + kind_name(value) + " that is not all numbers");
+                return false;
             }
-            *out = joined;
-            return true;
+            if (i != 0)
+                joined += ",";
+            joined += text;
         }
-        case NativeValueKind::Other:
-            break;
+        *out = joined;
+        return true;
+    }
+    case NativeValueKind::Other:
+        break;
     }
     *out = std::string();
     return false;
 }
 
-bool params_from_kwargs(const std::string& operator_name, PyObject* kwargs, Params& out) {
-    if (kwargs == nullptr) return true;
-    const Operator* op = Registry::instance().find(operator_name);
-    PyObject* key = nullptr;
-    PyObject* value = nullptr;
+bool params_from_kwargs(const std::string &operator_name, PyObject *kwargs, Params &out) {
+    if (kwargs == nullptr)
+        return true;
+    const Operator *op = Registry::instance().find(operator_name);
+    PyObject *key = nullptr;
+    PyObject *value = nullptr;
     Py_ssize_t pos = 0;
     while (PyDict_Next(kwargs, &pos, &key, &value)) {
         if (!PyUnicode_Check(key)) {
             PyErr_SetString(PyExc_TypeError, "parameter names must be str");
             return false;
         }
-        const char* name = PyUnicode_AsUTF8(key);
-        if (name == nullptr) return false;
-        const OperatorParam* spec = nullptr;
+        const char *name = PyUnicode_AsUTF8(key);
+        if (name == nullptr)
+            return false;
+        const OperatorParam *spec = nullptr;
         if (op != nullptr) {
-            for (const OperatorParam& param : op->params) {
+            for (const OperatorParam &param : op->params) {
                 if (param.name == name) {
                     spec = &param;
                     break;
@@ -240,9 +261,10 @@ bool params_from_kwargs(const std::string& operator_name, PyObject* kwargs, Para
             }
         }
         if (spec == nullptr) {
-            PyObject* text = PyObject_Str(value);
-            if (text == nullptr) return false;
-            const char* body = PyUnicode_AsUTF8(text);
+            PyObject *text = PyObject_Str(value);
+            if (text == nullptr)
+                return false;
+            const char *body = PyUnicode_AsUTF8(text);
             if (body == nullptr) {
                 Py_DECREF(text);
                 return false;
@@ -264,18 +286,19 @@ bool params_from_kwargs(const std::string& operator_name, PyObject* kwargs, Para
     return true;
 }
 
-PyObject* parse_one_json_object(const std::string& name, const std::string& text);
+PyObject *parse_one_json_object(const std::string &name, const std::string &text);
 
-PyObject* make_result_dict(const std::string& name, const OperatorResult& result, bool answer_ran = false) {
-    PyObject* dict = PyDict_New();
-    if (dict == nullptr) return nullptr;
-    PyObject* log = PyList_New(0);
+PyObject *make_result_dict(const std::string &name, const OperatorResult &result, bool answer_ran = false) {
+    PyObject *dict = PyDict_New();
+    if (dict == nullptr)
+        return nullptr;
+    PyObject *log = PyList_New(0);
     if (log == nullptr) {
         Py_DECREF(dict);
         return nullptr;
     }
-    for (const auto& line : result.log) {
-        PyObject* item = PyUnicode_FromString(line.c_str());
+    for (const auto &line : result.log) {
+        PyObject *item = PyUnicode_FromString(line.c_str());
         if (item == nullptr || PyList_Append(log, item) != 0) {
             Py_XDECREF(item);
             Py_DECREF(log);
@@ -284,7 +307,7 @@ PyObject* make_result_dict(const std::string& name, const OperatorResult& result
         }
         Py_DECREF(item);
     }
-    PyObject* py_name = PyUnicode_FromString(name.c_str());
+    PyObject *py_name = PyUnicode_FromString(name.c_str());
     if (py_name == nullptr) {
         Py_DECREF(log);
         Py_DECREF(dict);
@@ -296,9 +319,9 @@ PyObject* make_result_dict(const std::string& name, const OperatorResult& result
     Py_DECREF(py_name);
     Py_DECREF(log);
     if (answer_ran) {
-        const Operator* the_operator = Registry::instance().find(name);
+        const Operator *the_operator = Registry::instance().find(name);
         if (the_operator != nullptr && the_operator->declaration.answer_carries_data) {
-            PyObject* data = parse_one_json_object(name, result.data_json);
+            PyObject *data = parse_one_json_object(name, result.data_json);
             if (data == nullptr) {
                 Py_DECREF(dict);
                 return nullptr;
@@ -310,66 +333,69 @@ PyObject* make_result_dict(const std::string& name, const OperatorResult& result
     return dict;
 }
 
-void raise_operator_failure(const std::string& name, const OperatorResult& result) {
+void raise_operator_failure(const std::string &name, const OperatorResult &result) {
     std::string message = "operator '" + name + "' failed (" + std::to_string(result.log.size()) + " log lines)";
-    PyObject* dict = make_result_dict(name, result);
-    PyObject* exc = PyObject_CallFunction(PyExc_RuntimeError, "s", message.c_str());
+    PyObject *dict = make_result_dict(name, result);
+    PyObject *exc = PyObject_CallFunction(PyExc_RuntimeError, "s", message.c_str());
     if (exc != nullptr && dict != nullptr) {
-        if (PyObject_SetAttrString(exc, "result", dict) != 0) PyErr_Clear();
+        if (PyObject_SetAttrString(exc, "result", dict) != 0)
+            PyErr_Clear();
         PyErr_SetObject(PyExc_RuntimeError, exc);
     }
     Py_XDECREF(exc);
     Py_XDECREF(dict);
 }
 
-void raise_refusal(PyObject* type, const std::string& name, const OperatorResult& result) {
+void raise_refusal(PyObject *type, const std::string &name, const OperatorResult &result) {
     const std::string line = result.log.empty() ? std::string("refusal") : result.log.front();
-    PyObject* dict = make_result_dict(name, result);
-    PyObject* exc = PyObject_CallFunction(type, "s", line.c_str());
+    PyObject *dict = make_result_dict(name, result);
+    PyObject *exc = PyObject_CallFunction(type, "s", line.c_str());
     if (exc != nullptr && dict != nullptr) {
-        if (PyObject_SetAttrString(exc, "result", dict) != 0) PyErr_Clear();
+        if (PyObject_SetAttrString(exc, "result", dict) != 0)
+            PyErr_Clear();
         PyErr_SetObject(type, exc);
     }
     Py_XDECREF(exc);
     Py_XDECREF(dict);
 }
 
-PyObject* run_operator_from_python(PyObject* args, PyObject* kwargs) {
+PyObject *run_operator_from_python(PyObject *args, PyObject *kwargs) {
     if (PyTuple_Size(args) != 1 || !PyUnicode_Check(PyTuple_GetItem(args, 0))) {
         PyErr_SetString(PyExc_TypeError, "execute_operator(name, **params): name must be the only positional str");
         return nullptr;
     }
-    const char* name = PyUnicode_AsUTF8(PyTuple_GetItem(args, 0));
-    if (name == nullptr) return nullptr;
+    const char *name = PyUnicode_AsUTF8(PyTuple_GetItem(args, 0));
+    if (name == nullptr)
+        return nullptr;
 
     Params params;
-    if (!params_from_kwargs(name, kwargs, params)) return nullptr;
+    if (!params_from_kwargs(name, kwargs, params))
+        return nullptr;
 
     OperatorResult result;
     std::string problem;
-    switch (const CallStatus status = call_operator(name, params, result, Way::Execute, nullptr, &problem);
-            status) {
-        case CallStatus::UnknownOperator:
-            raise_refusal(g_unknown_operator_error, name, result);
-            return nullptr;
-        case CallStatus::InvalidParams:
-            raise_refusal(g_invalid_params_error, name, result);
-            return nullptr;
-        case CallStatus::FlagScopeRefused:
-            raise_refusal(g_flag_scope_error, name, result);
-            return nullptr;
-        case CallStatus::ContextRefused:
-            raise_refusal(g_context_refused_error, name, result);
-            return nullptr;
-        case CallStatus::NoExecute:
-            PyErr_Format(PyExc_RuntimeError, "operator '%s' has no headless execute()", name);
-            return nullptr;
-        case CallStatus::NoInvoke:
-            PyErr_Format(PyExc_RuntimeError,
-                         "operator '%s' has no interactive entry: this front end offers execute only for it", name);
-            return nullptr;
-        case CallStatus::Ran:
-            break;
+    switch (const CallStatus status = call_operator(name, params, result, Way::Execute, nullptr, &problem); status) {
+    case CallStatus::UnknownOperator:
+        raise_refusal(g_unknown_operator_error, name, result);
+        return nullptr;
+    case CallStatus::InvalidParams:
+        raise_refusal(g_invalid_params_error, name, result);
+        return nullptr;
+    case CallStatus::FlagScopeRefused:
+        raise_refusal(g_flag_scope_error, name, result);
+        return nullptr;
+    case CallStatus::ContextRefused:
+        raise_refusal(g_context_refused_error, name, result);
+        return nullptr;
+    case CallStatus::NoExecute:
+        PyErr_Format(PyExc_RuntimeError, "operator '%s' has no headless execute()", name);
+        return nullptr;
+    case CallStatus::NoInvoke:
+        PyErr_Format(PyExc_RuntimeError,
+                     "operator '%s' has no interactive entry: this front end offers execute only for it", name);
+        return nullptr;
+    case CallStatus::Ran:
+        break;
     }
     if (result.refused) {
         raise_refusal(g_context_refused_error, name, result);
@@ -382,22 +408,25 @@ PyObject* run_operator_from_python(PyObject* args, PyObject* kwargs) {
     return make_result_dict(name, result, true);
 }
 
-PyObject* py_execute_operator(PyObject* , PyObject* args, PyObject* kwargs) {
+PyObject *py_execute_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     return run_operator_from_python(args, kwargs);
 }
 
-PyObject* py_invoke_operator(PyObject* , PyObject* args, PyObject* kwargs) {
+PyObject *py_invoke_operator(PyObject *, PyObject *args, PyObject *kwargs) {
     if (PyTuple_Size(args) != 1 || !PyUnicode_Check(PyTuple_GetItem(args, 0))) {
         PyErr_SetString(PyExc_TypeError, "invoke_operator(name, **params): name must be the only positional str");
         return nullptr;
     }
-    const char* name = PyUnicode_AsUTF8(PyTuple_GetItem(args, 0));
-    if (name == nullptr) return nullptr;
+    const char *name = PyUnicode_AsUTF8(PyTuple_GetItem(args, 0));
+    if (name == nullptr)
+        return nullptr;
 
     Params params;
-    if (!params_from_kwargs(name, kwargs, params)) return nullptr;
+    if (!params_from_kwargs(name, kwargs, params))
+        return nullptr;
 
-    if (g_session_access != nullptr) g_session_access->the_script_named(name);
+    if (g_session_access != nullptr)
+        g_session_access->the_script_named(name);
 
     OperatorResult result;
     std::string problem;
@@ -405,27 +434,27 @@ PyObject* py_invoke_operator(PyObject* , PyObject* args, PyObject* kwargs) {
                                   ? g_session_access->run_the_operator(name, params, result, &problem)
                                   : run_the_operator_here(nullptr, name, params, result, &problem);
     switch (status) {
-        case CallStatus::UnknownOperator:
-            raise_refusal(g_unknown_operator_error, name, result);
-            return nullptr;
-        case CallStatus::InvalidParams:
-            raise_refusal(g_invalid_params_error, name, result);
-            return nullptr;
-        case CallStatus::FlagScopeRefused:
-            raise_refusal(g_flag_scope_error, name, result);
-            return nullptr;
-        case CallStatus::ContextRefused:
-            raise_refusal(g_context_refused_error, name, result);
-            return nullptr;
-        case CallStatus::NoInvoke:
-            PyErr_Format(PyExc_RuntimeError,
-                         "operator '%s' has no interactive entry: this front end offers execute only for it", name);
-            return nullptr;
-        case CallStatus::NoExecute:
-            PyErr_Format(PyExc_RuntimeError, "operator '%s' has no headless execute()", name);
-            return nullptr;
-        case CallStatus::Ran:
-            break;
+    case CallStatus::UnknownOperator:
+        raise_refusal(g_unknown_operator_error, name, result);
+        return nullptr;
+    case CallStatus::InvalidParams:
+        raise_refusal(g_invalid_params_error, name, result);
+        return nullptr;
+    case CallStatus::FlagScopeRefused:
+        raise_refusal(g_flag_scope_error, name, result);
+        return nullptr;
+    case CallStatus::ContextRefused:
+        raise_refusal(g_context_refused_error, name, result);
+        return nullptr;
+    case CallStatus::NoInvoke:
+        PyErr_Format(PyExc_RuntimeError,
+                     "operator '%s' has no interactive entry: this front end offers execute only for it", name);
+        return nullptr;
+    case CallStatus::NoExecute:
+        PyErr_Format(PyExc_RuntimeError, "operator '%s' has no headless execute()", name);
+        return nullptr;
+    case CallStatus::Ran:
+        break;
     }
     if (result.refused) {
         raise_refusal(g_context_refused_error, name, result);
@@ -447,24 +476,17 @@ PyMethodDef kMethods[] = {
 };
 
 PyModuleDef kModuleDef = {
-    PyModuleDef_HEAD_INIT,
-    "mmdm",
-    kModuleDoc,
-    -1,
-    kMethods,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
+    PyModuleDef_HEAD_INIT, "mmdm", kModuleDoc, -1, kMethods, nullptr, nullptr, nullptr, nullptr,
 };
 
 }
 
-PyObject* PyInit_mmdm() {
-    PyObject* module = PyModule_Create(&kModuleDef);
-    if (module == nullptr) return nullptr;
-    PyObject* module_dict = PyModule_GetDict(module);
-    PyObject* defined = PyRun_String(kRefusalTypes, Py_file_input, module_dict, module_dict);
+PyObject *PyInit_mmdm() {
+    PyObject *module = PyModule_Create(&kModuleDef);
+    if (module == nullptr)
+        return nullptr;
+    PyObject *module_dict = PyModule_GetDict(module);
+    PyObject *defined = PyRun_String(kRefusalTypes, Py_file_input, module_dict, module_dict);
     if (defined == nullptr) {
         Py_DECREF(module);
         return nullptr;
@@ -474,8 +496,8 @@ PyObject* PyInit_mmdm() {
     g_invalid_params_error = PyObject_GetAttrString(module, "InvalidParamsError");
     g_unknown_operator_error = PyObject_GetAttrString(module, "UnknownOperatorError");
     g_context_refused_error = PyObject_GetAttrString(module, "ContextRefusedError");
-    if (g_flag_scope_error != nullptr && g_invalid_params_error != nullptr &&
-        g_unknown_operator_error != nullptr && g_context_refused_error != nullptr) {
+    if (g_flag_scope_error != nullptr && g_invalid_params_error != nullptr && g_unknown_operator_error != nullptr &&
+        g_context_refused_error != nullptr) {
         g_refusal_types = PyTuple_Pack(4, g_flag_scope_error, g_invalid_params_error, g_unknown_operator_error,
                                        g_context_refused_error);
     }
@@ -496,16 +518,15 @@ PyObject* PyInit_mmdm() {
 
 namespace {
 
-PyObject* parse_one_json_object(const std::string& name, const std::string& text)
-{
-    PyObject* json_module = PyImport_ImportModule("json");
+PyObject *parse_one_json_object(const std::string &name, const std::string &text) {
+    PyObject *json_module = PyImport_ImportModule("json");
     if (json_module == nullptr) {
         PyErr_Clear();
         PyErr_SetString(g_context_refused_error, not_one_json_object_refusal(name).c_str());
         return nullptr;
     }
-    PyObject* parsed = PyObject_CallMethod(json_module, "loads", "s#", text.c_str(),
-                                          static_cast<Py_ssize_t>(text.size()));
+    PyObject *parsed =
+        PyObject_CallMethod(json_module, "loads", "s#", text.c_str(), static_cast<Py_ssize_t>(text.size()));
     Py_DECREF(json_module);
     if (parsed == nullptr) {
         PyErr_Clear();
@@ -522,12 +543,11 @@ PyObject* parse_one_json_object(const std::string& name, const std::string& text
 
 }
 
-const char* python_module_name() { return "mmdm"; }
+const char *python_module_name() { return "mmdm"; }
 
-const std::vector<PythonEntryDecl>& python_module_entries() {
+const std::vector<PythonEntryDecl> &python_module_entries() {
     static const std::vector<PythonEntryDecl> table = {
-        {"execute_operator", false,
-         "run one operator with pure parameters (the same entry the command line uses)"},
+        {"execute_operator", false, "run one operator with pure parameters (the same entry the command line uses)"},
         {"invoke_operator", true,
          "run one operator's interactive entry on the host's session; which parameters this way honours"
          " and whether the context is enough are both settled before anything runs"},
@@ -535,7 +555,7 @@ const std::vector<PythonEntryDecl>& python_module_entries() {
     return table;
 }
 
-const std::vector<PythonRefusalDecl>& python_module_refusals() {
+const std::vector<PythonRefusalDecl> &python_module_refusals() {
     static const std::vector<PythonRefusalDecl> table = {
         {kUnknownOperatorErrorName, "KeyError", CallStatus::UnknownOperator},
         {kInvalidParamsErrorName, "KeyError", CallStatus::InvalidParams},
@@ -545,9 +565,10 @@ const std::vector<PythonRefusalDecl>& python_module_refusals() {
     return table;
 }
 
-const PythonRefusalDecl& python_module_refusal(CallStatus status) {
-    for (const PythonRefusalDecl& row : python_module_refusals()) {
-        if (row.status == status) return row;
+const PythonRefusalDecl &python_module_refusal(CallStatus status) {
+    for (const PythonRefusalDecl &row : python_module_refusals()) {
+        if (row.status == status)
+            return row;
     }
     static const PythonRefusalDecl kNone{"", "", CallStatus::Ran};
     return kNone;
@@ -555,8 +576,7 @@ const PythonRefusalDecl& python_module_refusal(CallStatus status) {
 
 namespace {
 
-PyObject* absent_ui_python_module_init()
-{
+PyObject *absent_ui_python_module_init() {
     const std::string sentence = missing_interface_layer_reason(ui_python_module_name());
     PyErr_SetString(PyExc_ImportError, sentence.c_str());
     return nullptr;
@@ -564,11 +584,10 @@ PyObject* absent_ui_python_module_init()
 
 }
 
-const char* ui_python_module_name() { return "mmdm_gui"; }
+const char *ui_python_module_name() { return "mmdm_gui"; }
 
-void register_ui_python_module(PythonModuleInit init, const std::vector<PythonEntryDecl>& entries,
-                               const std::vector<PythonRefusalDecl>& refusals)
-{
+void register_ui_python_module(PythonModuleInit init, const std::vector<PythonEntryDecl> &entries,
+                               const std::vector<PythonRefusalDecl> &refusals) {
     g_ui_module_init = init;
     g_ui_module_entries = &entries;
     g_ui_module_refusals = &refusals;
@@ -576,19 +595,16 @@ void register_ui_python_module(PythonModuleInit init, const std::vector<PythonEn
 
 bool ui_python_module_present() { return g_ui_module_init != nullptr; }
 
-PythonModuleInit ui_python_module_init()
-{
+PythonModuleInit ui_python_module_init() {
     return g_ui_module_init != nullptr ? g_ui_module_init : absent_ui_python_module_init;
 }
 
-const std::vector<PythonEntryDecl>& ui_python_module_entries()
-{
+const std::vector<PythonEntryDecl> &ui_python_module_entries() {
     static const std::vector<PythonEntryDecl> kNone;
     return g_ui_module_entries != nullptr ? *g_ui_module_entries : kNone;
 }
 
-const std::vector<PythonRefusalDecl>& ui_python_module_refusals()
-{
+const std::vector<PythonRefusalDecl> &ui_python_module_refusals() {
     static const std::vector<PythonRefusalDecl> kNone;
     return g_ui_module_refusals != nullptr ? *g_ui_module_refusals : kNone;
 }

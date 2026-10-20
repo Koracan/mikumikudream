@@ -29,12 +29,11 @@ std::string number_text(double value) {
 
 }
 
-std::string PropertiesPanel::field_object_name(const std::string &component) {
-    return "mmdm_prop_" + component;
-}
+std::string PropertiesPanel::field_object_name(const std::string &component) { return "mmdm_prop_" + component; }
 
 PropertiesPanel::PropertiesPanel(QWidget *body) : body_(body) {
-    if (body_ == nullptr) return;
+    if (body_ == nullptr)
+        return;
     QVBoxLayout *layout = new QVBoxLayout(body_);
     body->setMinimumWidth(kPropertiesMinWidth);
     state_label_ = new QLabel(body_);
@@ -71,11 +70,10 @@ void PropertiesPanel::build_fields(QWidget *body) {
         box->setSingleStep(0.1);
         box->setKeyboardTracking(false);
         const std::string name = component.name;
-                // 不用 valueChanged：refresh() 会程序化设值，接了会把「刷新」变成一次编辑。
+        // 不用 valueChanged：refresh() 会程序化设值，接了会把「刷新」变成一次编辑。
 
-        QObject::connect(box, &QDoubleSpinBox::editingFinished, body, [this, name, box]() {
-            fire(name, box->value());
-        });
+        QObject::connect(box, &QDoubleSpinBox::editingFinished, body,
+                         [this, name, box]() { fire(name, box->value()); });
         QVBoxLayout *layout = qobject_cast<QVBoxLayout *>(body->layout());
         if (layout != nullptr) {
             layout->addWidget(label);
@@ -87,8 +85,10 @@ void PropertiesPanel::build_fields(QWidget *body) {
 }
 
 void PropertiesPanel::fire(const std::string &component, double value) {
-    if (refreshing_) return;
-    if (callback_) callback_(component, value);
+    if (refreshing_)
+        return;
+    if (callback_)
+        callback_(component, value);
 }
 
 bool PropertiesPanel::commit_field(const std::string &component, double value) {
@@ -108,25 +108,19 @@ void PropertiesPanel::refresh(AppSession &session) {
         if (!state.has_session) {
             text = i18n::tr("prop.no_session");
         } else {
-            const QString selected =
-                state.selected_bone >= 0
-                    ? i18n::tr("prop.selected_bone")
-                          .arg(state.selected_bone)
-                          .arg(QString::fromStdString(state.selected_bone_name))
-                    : i18n::tr("prop.no_bone");
-            text = i18n::tr("prop.state.model").arg(QString::fromStdString(state.model_name))
-                       + QChar('\n')
-                       + i18n::tr("prop.state.frame")
-                             .arg(state.frame)
-                             .arg(state.end_frame)
-                             .arg(state.load_end_frame)
-                       + QChar('\n')
-                       + i18n::tr("prop.state.undo")
-                             .arg(static_cast<qulonglong>(state.undo_cursor))
-                             .arg(static_cast<qulonglong>(state.undo_depth))
-                             .arg(selected)
-                       + QChar('\n')
-                       + i18n::tr("prop.state.bones").arg(static_cast<qulonglong>(state.bones));
+            const QString selected = state.selected_bone >= 0
+                                         ? i18n::tr("prop.selected_bone")
+                                               .arg(state.selected_bone)
+                                               .arg(QString::fromStdString(state.selected_bone_name))
+                                         : i18n::tr("prop.no_bone");
+            text = i18n::tr("prop.state.model").arg(QString::fromStdString(state.model_name)) + QChar('\n') +
+                   i18n::tr("prop.state.frame").arg(state.frame).arg(state.end_frame).arg(state.load_end_frame) +
+                   QChar('\n') +
+                   i18n::tr("prop.state.undo")
+                       .arg(static_cast<qulonglong>(state.undo_cursor))
+                       .arg(static_cast<qulonglong>(state.undo_depth))
+                       .arg(selected) +
+                   QChar('\n') + i18n::tr("prop.state.bones").arg(static_cast<qulonglong>(state.bones));
         }
         state_label_->setText(text);
     }
@@ -136,37 +130,39 @@ void PropertiesPanel::refresh(AppSession &session) {
     shown_frame_ = pose.frame;
     for (const PoseComponentDecl &component : pose_component_decls()) {
         const auto it = fields_.find(component.name);
-        if (it == fields_.end() || it->second == nullptr) continue;
+        if (it == fields_.end() || it->second == nullptr)
+            continue;
         it->second->setEnabled(pose.ok);
     }
     if (pose.ok) {
-        const QString line = i18n::tr("prop.pose_line")
-                                 .arg(pose.bone)
-                                 .arg(QString::fromStdString(pose.bone_name))
-                                 .arg(pose.frame);
-        if (pose_label_ != nullptr) pose_label_->setText(line);
+        const QString line =
+            i18n::tr("prop.pose_line").arg(pose.bone).arg(QString::fromStdString(pose.bone_name)).arg(pose.frame);
+        if (pose_label_ != nullptr)
+            pose_label_->setText(line);
         const std::vector<std::pair<std::string, double>> values = pose.components();
         for (const std::pair<std::string, double> &value : values) {
             const auto it = fields_.find(value.first);
-            if (it == fields_.end() || it->second == nullptr) continue;
+            if (it == fields_.end() || it->second == nullptr)
+                continue;
             it->second->setValue(value.second);
         }
     } else {
         for (const PoseComponentDecl &component : pose_component_decls()) {
             const auto it = fields_.find(component.name);
-            if (it != fields_.end() && it->second != nullptr) it->second->setValue(0.0);
+            if (it != fields_.end() && it->second != nullptr)
+                it->second->setValue(0.0);
         }
         if (pose_label_ != nullptr) {
-            pose_label_->setText(pose.problem.empty()
-                                     ? i18n::tr("prop.pose_unreadable")
-                                     : QString::fromStdString(pose.problem));
+            pose_label_->setText(pose.problem.empty() ? i18n::tr("prop.pose_unreadable")
+                                                      : QString::fromStdString(pose.problem));
         }
     }
     refreshing_ = false;
 }
 
 void PropertiesPanel::set_state_text(const QString &text) {
-    if (state_label_ != nullptr) state_label_->setText(text);
+    if (state_label_ != nullptr)
+        state_label_->setText(text);
 }
 
 PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {

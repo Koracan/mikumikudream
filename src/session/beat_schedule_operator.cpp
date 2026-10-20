@@ -15,11 +15,13 @@ using gui::beat_due_ns;
 using gui::kBeatPeriodNs;
 using gui::nominal_beat_period_ms_text;
 
-bool parse_int(const std::string& text, long long& out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_int(const std::string &text, long long &out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     out = value;
     return true;
 }
@@ -27,21 +29,19 @@ bool parse_int(const std::string& text, long long& out) {
 }
 
 Operator make_beat_schedule_operator() {
-    Operator op{"beat_schedule", {kWayExecute, false, true,
-                                  OperatorVisibility::Internal}};
-    op.summary =
-        "the beat clock's own schedule arithmetic: the nominal beat period, its millisecond text, and the due"
-        " instant of every ordinal (a pure calculation: no session, no window, no file)";
+    Operator op{"beat_schedule", {kWayExecute, false, true, OperatorVisibility::Internal}};
+    op.summary = "the beat clock's own schedule arithmetic: the nominal beat period, its millisecond text, and the due"
+                 " instant of every ordinal (a pure calculation: no session, no window, no file)";
     op.params = {
         {"anchor_ns", true,
-         "the instant the schedule starts from, in whole nanoseconds: the due time at ordinal 0 is exactly this",
-         "", ParamType::Integer},
+         "the instant the schedule starts from, in whole nanoseconds: the due time at ordinal 0 is exactly this", "",
+         ParamType::Integer},
         {"ordinals", true,
          "how many beats the schedule covers: the due times of the ordinals 0..N are reported (N >= 0); the"
          " anchor and this bound are the caller's own facts, so they are parameters and not constants here",
          "", ParamType::Integer},
     };
-    op.execute = [](const Params& params) -> OperatorResult {
+    op.execute = [](const Params &params) -> OperatorResult {
         OperatorResult result;
         const auto anchor_param = params.find("anchor_ns");
         const auto ordinals_param = params.find("ordinals");
@@ -78,15 +78,15 @@ Operator make_beat_schedule_operator() {
         std::string dues;
         dues.reserve(static_cast<std::size_t>(ordinals + 1) * 24);
         for (long long ordinal = 0; ordinal <= ordinals; ordinal++) {
-            if (ordinal != 0) dues += ",";
+            if (ordinal != 0)
+                dues += ",";
             dues += json::integer(beat_due_ns(anchor_ns, ordinal));
         }
-        result.data_json = "{" + std::string(json::quote("anchor_ns")) + ":" + json::integer(anchor_ns) + "," +
-                           json::quote("ordinals") + ":" + json::integer(ordinals) + "," +
-                           json::quote("nominal_period_ns") + ":" +
-                           json::integer(static_cast<long long>(kBeatPeriodNs)) + "," +
-                           json::quote("interval_ms") + ":" + json::quote(nominal_beat_period_ms_text()) + "," +
-                           json::quote("due_ns") + ":[" + dues + "]}";
+        result.data_json =
+            "{" + std::string(json::quote("anchor_ns")) + ":" + json::integer(anchor_ns) + "," +
+            json::quote("ordinals") + ":" + json::integer(ordinals) + "," + json::quote("nominal_period_ns") + ":" +
+            json::integer(static_cast<long long>(kBeatPeriodNs)) + "," + json::quote("interval_ms") + ":" +
+            json::quote(nominal_beat_period_ms_text()) + "," + json::quote("due_ns") + ":[" + dues + "]}";
 
         char summary[512];
         std::snprintf(summary, sizeof(summary),

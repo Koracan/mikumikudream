@@ -16,15 +16,14 @@ struct UiAskAnswer;
 class HostSessionAccess;
 
 class HostView {
-public:
+  public:
     virtual ~HostView() = default;
 
     virtual std::string session_state_json() = 0;
 
-    virtual std::string window_readings_json(long long polls, long long served, long long dropped,
-                                             bool modal) = 0;
+    virtual std::string window_readings_json(long long polls, long long served, long long dropped, bool modal) = 0;
 
-        // 有没有模态挡着从活控件树现算，不能只问 activeModalWidget()（offscreen 下它答错）。
+    // 有没有模态挡着从活控件树现算，不能只问 activeModalWidget()（offscreen 下它答错）。
 
     virtual bool modal_is_up() = 0;
 
@@ -32,47 +31,46 @@ public:
 
     virtual void show_the_session_now() = 0;
 
-    virtual void ask_choice(const std::string& question, const std::vector<std::string>& options,
-                            mmdm::UiAskAnswer* answer) = 0;
-    virtual void ask_path(const std::string& kind, mmdm::UiAskAnswer* answer) = 0;
-    virtual void the_script_named(const std::string& operator_name) = 0;
+    virtual void ask_choice(const std::string &question, const std::vector<std::string> &options,
+                            mmdm::UiAskAnswer *answer) = 0;
+    virtual void ask_path(const std::string &kind, mmdm::UiAskAnswer *answer) = 0;
+    virtual void the_script_named(const std::string &operator_name) = 0;
     virtual bool take_the_naming() = 0;
 
-    virtual mmdm::CallStatus run_the_operator(const std::string& operator_name,
-                                              const mmdm::Params& params,
-                                              mmdm::OperatorResult& out, std::string* problem) = 0;
+    virtual mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
+                                              mmdm::OperatorResult &out, std::string *problem) = 0;
 };
 
 class QueueDrainer {
-public:
+  public:
     virtual ~QueueDrainer() = default;
     virtual void drain_once() = 0;
 };
 
 class HostDrain {
-public:
+  public:
     virtual ~HostDrain() = default;
-    virtual void begin(QueueDrainer& queue) = 0;
+    virtual void begin(QueueDrainer &queue) = 0;
     virtual void end() = 0;
 };
 
 class SessionHost {
-public:
-    static SessionHost& the_one(mmdm::gui::HostFacts session_facts);
+  public:
+    static SessionHost &the_one(mmdm::gui::HostFacts session_facts);
 
-    mmdm::gui::AppSession& session();
-    ControlPort& port();
-    mmdm::SessionAccess& session_access();
-    void attach_the_view(HostView& view);
+    mmdm::gui::AppSession &session();
+    ControlPort &port();
+    mmdm::SessionAccess &session_access();
+    void attach_the_view(HostView &view);
 
     ~SessionHost();
 
-private:
+  private:
     explicit SessionHost(mmdm::gui::HostFacts session_facts);
-    SessionHost(const SessionHost&) = delete;
-    SessionHost& operator=(const SessionHost&) = delete;
-    SessionHost(SessionHost&&) = delete;
-    SessionHost& operator=(SessionHost&&) = delete;
+    SessionHost(const SessionHost &) = delete;
+    SessionHost &operator=(const SessionHost &) = delete;
+    SessionHost(SessionHost &&) = delete;
+    SessionHost &operator=(SessionHost &&) = delete;
 
     mmdm::gui::AppSession session_;
     std::unique_ptr<HostSessionAccess> session_access_;

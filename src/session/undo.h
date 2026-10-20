@@ -18,7 +18,7 @@ struct UndoEntry {
 };
 
 class EditStack : public EditJournal {
-public:
+  public:
     void begin_gesture(const std::string &label);
     void end_gesture();
     void record(const EditDelta &delta) override;
@@ -41,7 +41,7 @@ public:
 
     void clear();
 
-private:
+  private:
     std::vector<UndoEntry> entries_;
     std::size_t cursor_ = 0;
     bool gesture_open_ = false;
@@ -56,7 +56,7 @@ private:
 };
 
 class EditGesture {
-public:
+  public:
     EditGesture(EditStack &stack, std::string label) : stack_(stack), label_(std::move(label)) {
         stack_.begin_gesture(label_);
     }
@@ -65,7 +65,7 @@ public:
     EditGesture &operator=(const EditGesture &) = delete;
     const std::string &label() const { return label_; }
 
-private:
+  private:
     EditStack &stack_;
     std::string label_;
 };

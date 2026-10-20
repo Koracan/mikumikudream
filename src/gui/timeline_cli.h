@@ -21,8 +21,8 @@ struct TimelineArgs {
     TimelineRequest request;
 };
 
-bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
-                              TimelineArgs *args, std::string *message);
+bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed, TimelineArgs *args,
+                              std::string *message);
 
 int run_timeline_mode(const TimelineArgs &args, int argc, char **argv);
 

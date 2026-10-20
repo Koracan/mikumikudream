@@ -19,8 +19,8 @@ struct Ray {
 
 constexpr float kBonePickRadius = 0.4f;
 
-bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width, int height,
-                        float px, float py, Ray *out, std::string *error);
+bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width, int height, float px, float py,
+                        Ray *out, std::string *error);
 
 bool ray_capsule_hit(const Ray &ray, const Vec3 &a, const Vec3 &b, float radius, float *t);
 bool ray_aabb_hit(const Ray &ray, const Vec3 &mn, const Vec3 &mx, float *t);
@@ -72,8 +72,8 @@ struct PickResult {
     PickInjection injection;
 };
 
-PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const CameraParameters &camera,
-                     int width, int height, float px, float py, float radius);
+PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const CameraParameters &camera, int width,
+                     int height, float px, float py, float radius);
 
 std::string pick_result_json(const PickResult &result);
 

@@ -2,9 +2,6 @@
 
 namespace mmdm {
 
-std::vector<Operator> interface_layer_operators()
-{
-    return {};
-}
+std::vector<Operator> interface_layer_operators() { return {}; }
 
 }

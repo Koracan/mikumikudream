@@ -32,7 +32,8 @@ inline bool operator_progress_listened() { return static_cast<bool>(operator_pro
 inline void report_operator_progress(long long done, long long total) {
     report_export_frame_event(done, total);
     const OperatorProgressSink &sink = operator_progress_sink();
-    if (!sink) return;
+    if (!sink)
+        return;
     OperatorProgress event;
     event.kind = OperatorProgress::Kind::Frames;
     event.done = done;
@@ -46,7 +47,8 @@ inline void report_operator_progress(long long done, long long total) {
 inline void report_operator_stage(const std::string &stage, long long step = 0, long long steps = 0) {
     report_export_stage_event(stage, step, steps);
     const OperatorProgressSink &sink = operator_progress_sink();
-    if (!sink) return;
+    if (!sink)
+        return;
     OperatorProgress event;
     event.kind = OperatorProgress::Kind::Stage;
     event.stage = stage;

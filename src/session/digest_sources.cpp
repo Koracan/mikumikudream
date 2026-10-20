@@ -13,9 +13,7 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-TimelineSession *timeline_of(AppSession *session) {
-    return session == nullptr ? nullptr : session->timeline_session();
-}
+TimelineSession *timeline_of(AppSession *session) { return session == nullptr ? nullptr : session->timeline_session(); }
 
 TimelineSession *timeline_of(const AppSession *session) {
     return session == nullptr ? nullptr : const_cast<AppSession *>(session)->timeline_session();
@@ -84,9 +82,8 @@ bool AppSessionDigests::one_frame(int frame, std::string *hex, std::string *prob
     }
     if (session->display_frame() != frame) {
         *problem = "the session currently stands at " +
-                   (session->display_frame() < 0
-                        ? std::string("(no frame has been evaluated yet)")
-                        : ("frame " + std::to_string(session->display_frame()))) +
+                   (session->display_frame() < 0 ? std::string("(no frame has been evaluated yet)")
+                                                 : ("frame " + std::to_string(session->display_frame()))) +
                    ", but what has to be digested is frame " + std::to_string(frame) +
                    ": ask for the frame the session stands on (scrub there with session set_frame first) -"
                    " handing out the digest of another frame is the hardest kind of false green";
@@ -94,7 +91,8 @@ bool AppSessionDigests::one_frame(int frame, std::string *hex, std::string *prob
     }
     const TimelineFrameState state = session->frame_state(target);
     if (!state.present) {
-        *problem = "frame " + std::to_string(frame) + " has no remembered digests in this session, so"
+        *problem = "frame " + std::to_string(frame) +
+                   " has no remembered digests in this session, so"
                    " there is nothing to digest for it (it was never evaluated)";
         return false;
     }
@@ -105,17 +103,13 @@ bool AppSessionDigests::one_frame(int frame, std::string *hex, std::string *prob
 
 namespace {
 
-int timeline_display_frame(TimelineSession *session) {
-    return session == nullptr ? -1 : session->display_frame();
-}
+int timeline_display_frame(TimelineSession *session) { return session == nullptr ? -1 : session->display_frame(); }
 
 }
 
 int TimelineSessionDigests::current_frame() const { return timeline_display_frame(session_); }
 
-int TimelineSessionDigests::start_frame() const {
-    return session_ == nullptr ? 0 : session_->meta().start_frame;
-}
+int TimelineSessionDigests::start_frame() const { return session_ == nullptr ? 0 : session_->meta().start_frame; }
 
 std::string TimelineSessionDigests::preview() const {
     return session_ == nullptr ? std::string() : session_->meta().preview;
@@ -164,7 +158,8 @@ bool TimelineSessionDigests::one_frame(int frame, std::string *hex, std::string 
     }
     const TimelineFrameState state = session_->frame_state(target);
     if (!state.present) {
-        *problem = "frame " + std::to_string(frame) + " has no remembered digests in this session, so"
+        *problem = "frame " + std::to_string(frame) +
+                   " has no remembered digests in this session, so"
                    " there is nothing to digest for it (it was never evaluated)";
         return false;
     }
@@ -176,21 +171,26 @@ bool TimelineSessionDigests::one_frame(int frame, std::string *hex, std::string 
 namespace {
 std::string verdict_of(const std::vector<std::string> &lines) {
     for (const std::string &line : lines) {
-        if (line.compare(0, 7, "[FAIL] ") == 0) return line.substr(7);
+        if (line.compare(0, 7, "[FAIL] ") == 0)
+            return line.substr(7);
     }
-    if (lines.empty()) return std::string();
+    if (lines.empty())
+        return std::string();
     const std::string &line = lines.back();
     for (const char *marker : {"[OK] ", "[INFO] ", "[WARN] "}) {
         const std::string prefix(marker);
-        if (line.compare(0, prefix.size(), prefix) == 0) return line.substr(prefix.size());
+        if (line.compare(0, prefix.size(), prefix) == 0)
+            return line.substr(prefix.size());
     }
     return line;
 }
 }
 
 bool named_edit_data_digest(TimelineSession &session, std::string *hex, std::string *problem) {
-    if (hex != nullptr) hex->clear();
-    if (problem != nullptr) problem->clear();
+    if (hex != nullptr)
+        hex->clear();
+    if (problem != nullptr)
+        problem->clear();
     TimelineSessionDigests sources(&session);
     Params params;
     params["scope"] = kDigestScopeEditData;
@@ -201,20 +201,19 @@ bool named_edit_data_digest(TimelineSession &session, std::string *hex, std::str
     ctx.digest_sources = &sources;
     OperatorResult result;
     std::string why;
-    const CallStatus status =
-        call_operator(kContentDigestOperatorName, params, result, Way::Invoke, &ctx, &why);
+    const CallStatus status = call_operator(kContentDigestOperatorName, params, result, Way::Invoke, &ctx, &why);
     if (status != CallStatus::Ran || !result.ok) {
         if (problem != nullptr) {
             const std::string verdict = verdict_of(result.log);
-            *problem = !verdict.empty()
-                           ? verdict
-                           : (why.empty() ? ("the content digest operator '" +
-                                             std::string(kContentDigestOperatorName) + "' did not run")
-                                          : why);
+            *problem = !verdict.empty() ? verdict
+                                        : (why.empty() ? ("the content digest operator '" +
+                                                          std::string(kContentDigestOperatorName) + "' did not run")
+                                                       : why);
         }
         return false;
     }
-    if (hex != nullptr) *hex = sources.last_value();
+    if (hex != nullptr)
+        *hex = sources.last_value();
     return true;
 }
 

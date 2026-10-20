@@ -34,9 +34,10 @@ SessionCamera session_camera_at(const std::vector<CameraKeyframe> &keys, const s
     return out;
 }
 
-SessionCamera view_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label,
-                             FrameIndex frame, const EditorCamera &editor) {
-    if (!editor.active) return session_camera_at(keys, source_label, frame);
+SessionCamera view_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label, FrameIndex frame,
+                             const EditorCamera &editor) {
+    if (!editor.active)
+        return session_camera_at(keys, source_label, frame);
     SessionCamera out;
     out.camera = editor_camera_parameters(editor, frame);
     out.from_track = false;

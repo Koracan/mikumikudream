@@ -28,8 +28,7 @@ namespace fixtures {
 namespace {
 
 std::vector<std::uint8_t> non_canonical_block(const io::VmdBezier curve[4], unsigned salt) {
-    const std::array<std::uint8_t, io::kVmdBoneInterpolationSize> block =
-        io::canonical_bone_interpolation_block(curve);
+    const std::array<std::uint8_t, io::kVmdBoneInterpolationSize> block = io::canonical_bone_interpolation_block(curve);
     static const std::size_t kSlack[] = {2, 3, 15, 31, 46, 47, 61, 62, 63};
     std::vector<std::uint8_t> out(block.begin(), block.end());
     const std::size_t at = kSlack[salt % (sizeof(kSlack) / sizeof(kSlack[0]))];
@@ -37,7 +36,7 @@ std::vector<std::uint8_t> non_canonical_block(const io::VmdBezier curve[4], unsi
     return out;
 }
 
-io::VmdBoneKey content_key(const std::string& name, std::uint32_t frame, float x, float y, float z,
+io::VmdBoneKey content_key(const std::string &name, std::uint32_t frame, float x, float y, float z,
                            const io::VmdBezier curves[4], unsigned salt, bool non_canonical) {
     io::VmdBoneKey key;
     key.bone_name = name;
@@ -45,8 +44,10 @@ io::VmdBoneKey content_key(const std::string& name, std::uint32_t frame, float x
     key.position[0] = x;
     key.position[1] = y;
     key.position[2] = z;
-    for (int c = 0; c < 4; ++c) key.curve[c] = curves[c];
-    if (non_canonical) key.raw_interpolation = non_canonical_block(curves, salt);
+    for (int c = 0; c < 4; ++c)
+        key.curve[c] = curves[c];
+    if (non_canonical)
+        key.raw_interpolation = non_canonical_block(curves, salt);
     return key;
 }
 
@@ -61,11 +62,12 @@ io::VmdBezier content_curves(unsigned salt, int channel) {
 
 std::vector<std::uint32_t> frames_step(std::uint32_t from, std::uint32_t to, std::uint32_t step) {
     std::vector<std::uint32_t> out;
-    for (std::uint32_t f = from; f <= to; f += step) out.push_back(f);
+    for (std::uint32_t f = from; f <= to; f += step)
+        out.push_back(f);
     return out;
 }
 
-std::vector<std::uint32_t> frames_with_ends(const std::vector<std::uint32_t>& extra) {
+std::vector<std::uint32_t> frames_with_ends(const std::vector<std::uint32_t> &extra) {
     std::vector<std::uint32_t> out;
     out.push_back(0);
     out.insert(out.end(), extra.begin(), extra.end());
@@ -84,7 +86,7 @@ Fixture make_content_rich() {
     Fixture f;
     f.id = "content-rich";
     f.serves = "17,18,20,23,25,32,33,35,36,37";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m.model_name = "内容豊富";
     m.model_name_en = f.id;
     m.setting.bone_index_size = 2;
@@ -170,22 +172,24 @@ Fixture make_content_rich() {
             pending.push_back(item);
         }
     }
-    std::stable_sort(pending.begin(), pending.end(), [](const Pending& a, const Pending& b) {
-        if (a.frame != b.frame) return a.frame < b.frame;
+    std::stable_sort(pending.begin(), pending.end(), [](const Pending &a, const Pending &b) {
+        if (a.frame != b.frame)
+            return a.frame < b.frame;
         return a.bone_slot < b.bone_slot;
     });
     io::VmdFile vmd;
     vmd.version = 2;
     vmd.model_name = m.model_name;
-    for (const Pending& item : pending) {
+    for (const Pending &item : pending) {
         io::VmdBezier curves[4];
-        for (int c = 0; c < 4; ++c) curves[c] = content_curves(item.salt, c);
+        for (int c = 0; c < 4; ++c)
+            curves[c] = content_curves(item.salt, c);
         const float x = static_cast<float>(item.salt % 17) * 0.01f;
         const float y = static_cast<float>((item.salt * 3u) % 11) * 0.02f;
         const float z = static_cast<float>((item.salt * 5u) % 7) * 0.03f;
         const bool non_canonical = item.frame != 0;
-        vmd.bone_keys.push_back(content_key(schedule[item.bone_slot].name, item.frame, x, y, z, curves,
-                                            item.salt, non_canonical));
+        vmd.bone_keys.push_back(
+            content_key(schedule[item.bone_slot].name, item.frame, x, y, z, curves, item.salt, non_canonical));
     }
     io::VmdIkKey ik0;
     ik0.frame = 0;
@@ -210,7 +214,7 @@ Fixture make_degenerate_clamp() {
     Fixture f;
     f.id = "degenerate-clamp";
     f.serves = "05,08";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m.model_name = "退化夾取";
     m.model_name_en = f.id;
     m.setting.bone_index_size = 1;
@@ -231,7 +235,7 @@ Fixture make_degenerate_clamp() {
     f.measures = VmdSegment::kNone;
     f.vmd_kind = VmdKind::kModelMotion;
 
-    const auto add_body = [&m](const std::string& name, const std::string& name_en, std::int32_t bone,
+    const auto add_body = [&m](const std::string &name, const std::string &name_en, std::int32_t bone,
                                io::PmxShape shape, float sx, float sy, float sz, float px, float py, float pz,
                                float mass, float move_damping, float rotation_damping, float restitution,
                                float friction, io::PmxPhysicsMode mode) {
@@ -256,29 +260,31 @@ Fixture make_degenerate_clamp() {
         rb.mode = mode;
         m.rigid_bodies.push_back(rb);
     };
-    add_body("薄板", "plate", 1, io::PmxShape::Box, 0.3f, 0.3f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-             0.0f, 0.5f, io::PmxPhysicsMode::Static);
-    add_body("貫通球", "sphere", 2, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 0.0f, 1.05f, 0.06f, 0.0f, 0.0f,
-             0.0f, 0.0f, 0.5f, io::PmxPhysicsMode::Static);
-    add_body("角減衰", "angular_clamp", 3, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 3.0f, 0.5f, 0.0f, 1.0f,
-             0.05f, 2.0f, 0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
-    add_body("線減衰", "linear_clamp", 4, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 5.0f, 1.0f, 0.0f, 1.0f,
-             1.5f, 0.05f, 0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
-    add_body("合法高", "legal_high", 5, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 7.0f, 1.0f, 0.0f, 1.0f,
-             0.9999f, 0.99f, 0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
-    add_body("摩擦零", "zero_friction", 6, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 9.0f, 1.0f, 0.0f, 1.0f,
-             0.05f, 0.05f, 0.0f, 0.0f, io::PmxPhysicsMode::Dynamic);
-    add_body("巨質量", "huge_mass", 7, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 11.0f, 1.0f, 0.0f, 1e30f,
-             0.05f, 0.05f, 0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
+    add_body("薄板", "plate", 1, io::PmxShape::Box, 0.3f, 0.3f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.5f,
+             io::PmxPhysicsMode::Static);
+    add_body("貫通球", "sphere", 2, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 0.0f, 1.05f, 0.06f, 0.0f, 0.0f, 0.0f, 0.0f,
+             0.5f, io::PmxPhysicsMode::Static);
+    add_body("角減衰", "angular_clamp", 3, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 3.0f, 0.5f, 0.0f, 1.0f, 0.05f, 2.0f,
+             0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
+    add_body("線減衰", "linear_clamp", 4, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 5.0f, 1.0f, 0.0f, 1.0f, 1.5f, 0.05f,
+             0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
+    add_body("合法高", "legal_high", 5, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 7.0f, 1.0f, 0.0f, 1.0f, 0.9999f, 0.99f,
+             0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
+    add_body("摩擦零", "zero_friction", 6, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 9.0f, 1.0f, 0.0f, 1.0f, 0.05f,
+             0.05f, 0.0f, 0.0f, io::PmxPhysicsMode::Dynamic);
+    add_body("巨質量", "huge_mass", 7, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 11.0f, 1.0f, 0.0f, 1e30f, 0.05f, 0.05f,
+             0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
 
     const std::string holder = original_bone_name(m, "motion_holder");
     io::VmdFile vmd;
     vmd.version = 2;
     vmd.model_name = m.model_name;
     io::VmdBoneKey k0 = bone_key(holder, 0, 0.0f, 0.0f, 0.0f);
-    for (int c = 0; c < 4; ++c) k0.curve[c] = curve(20, 20, 107, 107);
+    for (int c = 0; c < 4; ++c)
+        k0.curve[c] = curve(20, 20, 107, 107);
     io::VmdBoneKey k1 = bone_key(holder, 30, 0.0f, -0.5f, 0.0f);
-    for (int c = 0; c < 4; ++c) k1.curve[c] = curve(20, 20, 107, 107);
+    for (int c = 0; c < 4; ++c)
+        k1.curve[c] = curve(20, 20, 107, 107);
     vmd.bone_keys.push_back(k0);
     vmd.bone_keys.push_back(k1);
     io::VmdIkKey ik0;
@@ -307,17 +313,19 @@ Fixture make_two_key_attribution() {
     io::VmdFile vmd;
     vmd.version = 2;
     vmd.model_name = "左脚ＩＫ";
-    const io::VmdBezier slow_start[4] = {curve(110, 10, 120, 120), curve(110, 10, 120, 120),
-                                         curve(110, 10, 120, 120), curve(110, 10, 120, 120)};
-    const io::VmdBezier hard_start[4] = {curve(10, 110, 20, 120), curve(10, 110, 20, 120),
-                                         curve(10, 110, 20, 120), curve(10, 110, 20, 120)};
+    const io::VmdBezier slow_start[4] = {curve(110, 10, 120, 120), curve(110, 10, 120, 120), curve(110, 10, 120, 120),
+                                         curve(110, 10, 120, 120)};
+    const io::VmdBezier hard_start[4] = {curve(10, 110, 20, 120), curve(10, 110, 20, 120), curve(10, 110, 20, 120),
+                                         curve(10, 110, 20, 120)};
     const std::string bone = "全ての親";
     io::VmdBoneKey k0 = bone_key(bone, 0, 0.0f, 0.0f, 0.0f);
-    for (int c = 0; c < 4; ++c) k0.curve[c] = slow_start[c];
+    for (int c = 0; c < 4; ++c)
+        k0.curve[c] = slow_start[c];
     io::VmdBoneKey k1 = bone_key(bone, 30, 0.0f, 2.0f, 0.0f);
     k1.rotation[1] = 0.70710678f;
     k1.rotation[3] = 0.70710678f;
-    for (int c = 0; c < 4; ++c) k1.curve[c] = hard_start[c];
+    for (int c = 0; c < 4; ++c)
+        k1.curve[c] = hard_start[c];
     vmd.bone_keys.push_back(k0);
     vmd.bone_keys.push_back(k1);
     f.vmd = vmd;
@@ -382,16 +390,18 @@ Fixture make_shrinkable_tail() {
         item.salt = salt++;
         pending.push_back(item);
     }
-    std::stable_sort(pending.begin(), pending.end(), [](const Pending& a, const Pending& b) {
-        if (a.frame != b.frame) return a.frame < b.frame;
+    std::stable_sort(pending.begin(), pending.end(), [](const Pending &a, const Pending &b) {
+        if (a.frame != b.frame)
+            return a.frame < b.frame;
         return a.bone_slot < b.bone_slot;
     });
     io::VmdFile vmd;
     vmd.version = 2;
     vmd.model_name = "内容豊富";
-    for (const Pending& item : pending) {
+    for (const Pending &item : pending) {
         io::VmdBezier curves[4];
-        for (int c = 0; c < 4; ++c) curves[c] = content_curves(item.salt, c);
+        for (int c = 0; c < 4; ++c)
+            curves[c] = content_curves(item.salt, c);
         const float x = static_cast<float>(item.salt % 17) * 0.01f;
         const float y = static_cast<float>((item.salt * 3u) % 11) * 0.02f;
         const float z = static_cast<float>((item.salt * 5u) % 7) * 0.03f;

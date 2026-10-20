@@ -27,7 +27,7 @@ namespace fixtures {
 
 namespace {
 
-io::VmdFile make_basic_motion(const std::string& model_name, const std::string& bone, std::uint32_t last_frame,
+io::VmdFile make_basic_motion(const std::string &model_name, const std::string &bone, std::uint32_t last_frame,
                               bool legacy_camera_violation = false) {
     io::VmdFile vmd;
     vmd.version = 2;
@@ -39,11 +39,13 @@ io::VmdFile make_basic_motion(const std::string& model_name, const std::string& 
     k0.curve[io::kVmdChannelRotation] = curve(20, 20, 107, 107);
     vmd.bone_keys.push_back(k0);
     io::VmdBoneKey k1 = bone_key(bone, last_frame, 0.0f, -1.0f, 0.5f);
-    for (int c = 0; c < 4; ++c) k1.curve[c] = curve(std::uint8_t(30 + 5 * c), std::uint8_t(12 + 3 * c), 100, 100);
+    for (int c = 0; c < 4; ++c)
+        k1.curve[c] = curve(std::uint8_t(30 + 5 * c), std::uint8_t(12 + 3 * c), 100, 100);
     k1.rotation[0] = 0.25881905f;
     k1.rotation[3] = 0.96592583f;
     vmd.bone_keys.push_back(k1);
-    if (legacy_camera_violation) add_camera_track(vmd, last_frame);
+    if (legacy_camera_violation)
+        add_camera_track(vmd, last_frame);
     io::VmdIkKey ik;
     ik.frame = 0;
     ik.visible = true;
@@ -59,19 +61,21 @@ io::VmdFile make_basic_motion(const std::string& model_name, const std::string& 
     return vmd;
 }
 
-io::VmdFile make_translation_motion(const std::string& model_name, const std::string& bone,
-                                    std::uint32_t last_frame, float x, float y, float z,
-                                    bool legacy_camera_violation = false) {
+io::VmdFile make_translation_motion(const std::string &model_name, const std::string &bone, std::uint32_t last_frame,
+                                    float x, float y, float z, bool legacy_camera_violation = false) {
     io::VmdFile vmd;
     vmd.version = 2;
     vmd.model_name = model_name;
     io::VmdBoneKey k0 = bone_key(bone, 0, 0.0f, 0.0f, 0.0f);
-    for (int c = 0; c < 4; ++c) k0.curve[c] = curve(20, 20, 107, 107);
+    for (int c = 0; c < 4; ++c)
+        k0.curve[c] = curve(20, 20, 107, 107);
     vmd.bone_keys.push_back(k0);
     io::VmdBoneKey k1 = bone_key(bone, last_frame, x, y, z);
-    for (int c = 0; c < 4; ++c) k1.curve[c] = curve(20, 20, 107, 107);
+    for (int c = 0; c < 4; ++c)
+        k1.curve[c] = curve(20, 20, 107, 107);
     vmd.bone_keys.push_back(k1);
-    if (legacy_camera_violation) add_camera_track(vmd, last_frame);
+    if (legacy_camera_violation)
+        add_camera_track(vmd, last_frame);
     io::VmdIkKey ik;
     ik.frame = 0;
     ik.visible = true;
@@ -93,7 +97,7 @@ Fixture make_single_body_drop() {
     Fixture f;
     f.id = "single-body-drop";
     f.serves = "05,06";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m.model_name = "単体落下";
     m.model_name_en = f.id;
     m.setting.bone_index_size = 1;
@@ -112,7 +116,9 @@ Fixture make_single_body_drop() {
     ground.group = 0;
     ground.mask = 0xffff;
     ground.shape = io::PmxShape::Box;
-    ground.size[0] = 10.0f; ground.size[1] = 0.1f; ground.size[2] = 10.0f;
+    ground.size[0] = 10.0f;
+    ground.size[1] = 0.1f;
+    ground.size[2] = 10.0f;
     ground.position[1] = -0.1f;
     ground.mass = 0.0f;
     ground.friction = 0.9f;
@@ -136,8 +142,7 @@ Fixture make_single_body_drop() {
     faller.mode = io::PmxPhysicsMode::Dynamic;
     m.rigid_bodies.push_back(faller);
     f.known_pollution = kLegacyCameraViolation;
-    f.vmd = make_translation_motion(m.model_name, original_bone_name(m, "root"), 30, 0.0f, 0.7f, 0.0f,
-                                   true);
+    f.vmd = make_translation_motion(m.model_name, original_bone_name(m, "root"), 30, 0.0f, 0.7f, 0.0f, true);
     return f;
 }
 
@@ -145,7 +150,7 @@ Fixture make_single_joint_pendulum() {
     Fixture f;
     f.id = "single-joint-pendulum";
     f.serves = "05,06";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m.model_name = "単関節振り子";
     m.model_name_en = f.id;
     m.setting.vertex_index_size = 2;
@@ -204,7 +209,7 @@ Fixture make_chain_hang() {
     Fixture f;
     f.id = "chain-hang";
     f.serves = "05,06";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m.model_name = "鎖";
     m.model_name_en = f.id;
     m.setting.bone_index_size = 2;
@@ -212,8 +217,8 @@ Fixture make_chain_hang() {
     m.bones.push_back(make_bone("アンカー", "anchor", 0, 0.0f, 2.0f, 0.0f));
     for (int i = 0; i < 5; ++i) {
         const std::string index = std::to_string(i);
-        m.bones.push_back(make_bone("リンク" + index, "link" + index, i == 0 ? 1 : 1 + i, 0.0f,
-                                    1.8f - 0.3f * float(i), 0.0f));
+        m.bones.push_back(
+            make_bone("リンク" + index, "link" + index, i == 0 ? 1 : 1 + i, 0.0f, 1.8f - 0.3f * float(i), 0.0f));
     }
     make_tube(m, 2, 5, 0.2f);
     m.textures.push_back("tex/fixture.png");
@@ -288,7 +293,7 @@ Fixture make_single_leg_ik() {
     Fixture f;
     f.id = "single-leg-ik";
     f.serves = "04,06";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m.model_name = "左脚ＩＫ";
     m.model_name_en = f.id;
     m.setting.bone_index_size = 1;
@@ -350,7 +355,7 @@ Fixture make_append_chain() {
     Fixture f;
     f.id = "append-chain";
     f.serves = "04,06";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m.model_name = "付与チェーン";
     m.model_name_en = f.id;
     m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
@@ -386,7 +391,7 @@ Fixture make_collision_pair() {
     f.id = "collision-pair";
     f.serves = "05,06";
     for (int which = 0; which < 2; ++which) {
-        io::PmxFile& m = which == 0 ? f.pmx : f.pmx_second;
+        io::PmxFile &m = which == 0 ? f.pmx : f.pmx_second;
         const std::string suffix = which == 0 ? "a" : "b";
         m.model_name = which == 0 ? "衝突対A" : "衝突対B";
         m.model_name_en = f.id + "." + suffix;
@@ -478,7 +483,7 @@ Fixture make_pmx21_soft_body() {
     Fixture f;
     f.id = "pmx21-soft-body";
     f.serves = "03,06";
-    io::PmxFile& m = f.pmx;
+    io::PmxFile &m = f.pmx;
     m.version = 2.1f;
     m.model_name = "軟体21";
     m.model_name_en = f.id;
@@ -529,8 +534,7 @@ Fixture make_pmx21_soft_body() {
     soft.material_index = 0;
     soft.group = 1;
     soft.mask = 0xffff;
-    soft.flags = io::pmx_soft_body_flag::kBLnk | io::pmx_soft_body_flag::kCluster |
-                 io::pmx_soft_body_flag::kLink;
+    soft.flags = io::pmx_soft_body_flag::kBLnk | io::pmx_soft_body_flag::kCluster | io::pmx_soft_body_flag::kLink;
     soft.blink_distance = 1;
     soft.cluster_count = 3;
     soft.total_mass = 1.0f;

@@ -34,7 +34,7 @@ namespace {
 // 摘要按字段逐个喂，绝不喂结构体原始字节（会带进填充）：整数大端 8 字节、float 按位模式、字符串/数组带长度前缀。
 
 class Digest {
-public:
+  public:
     void u64(std::uint64_t value) {
         unsigned char bytes[8];
         for (int i = 7; i >= 0; i--) {
@@ -67,23 +67,27 @@ public:
     }
     void text(const std::string &value) {
         size(value.size());
-        if (!value.empty()) hash_.update(value.data(), value.size());
+        if (!value.empty())
+            hash_.update(value.data(), value.size());
     }
     void bytes(const std::vector<std::uint8_t> &value) {
         size(value.size());
-        if (!value.empty()) hash_.update(value.data(), value.size());
+        if (!value.empty())
+            hash_.update(value.data(), value.size());
     }
     void u32_stream(const std::vector<std::uint32_t> &value) {
         size(value.size());
-        if (!value.empty()) hash_.update(value.data(), value.size() * sizeof(std::uint32_t));
+        if (!value.empty())
+            hash_.update(value.data(), value.size() * sizeof(std::uint32_t));
     }
     void f32_stream(const std::vector<float> &value) {
         size(value.size());
-        if (!value.empty()) hash_.update(value.data(), value.size() * sizeof(float));
+        if (!value.empty())
+            hash_.update(value.data(), value.size() * sizeof(float));
     }
     std::string hex() { return hash_.hex_digest(); }
 
-private:
+  private:
     Sha256 hash_;
 };
 
@@ -384,7 +388,8 @@ std::string scene_edit_digest(const Scene &scene) {
     Digest digest;
     digest.text(kSceneEditDigestVersion);
     digest.size(scene.models.size());
-    for (const ModelInstance &model : scene.models) digest_model(digest, model);
+    for (const ModelInstance &model : scene.models)
+        digest_model(digest, model);
     digest.size(scene.objects.size());
     for (const SceneObject &object : scene.objects) {
         digest.i64(static_cast<long long>(object.kind));
@@ -406,7 +411,8 @@ std::string TimelineSession::ik_graph_text() const {
 }
 
 std::string TimelineSession::ik_graph_sha256() const {
-    if (!has_ik_graph_) return std::string();
+    if (!has_ik_graph_)
+        return std::string();
     const std::string text = ik_graph_text();
     Sha256 hash;
     hash.update(reinterpret_cast<const std::uint8_t *>(text.data()), text.size());
@@ -415,7 +421,8 @@ std::string TimelineSession::ik_graph_sha256() const {
 
 bool TimelineSession::set_ik_graph_text(const std::string &text, std::string *error) {
     const auto fail = [error](const std::string &message) {
-        if (error != nullptr) *error = message;
+        if (error != nullptr)
+            *error = message;
         return false;
     };
     IkConstraintGraph graph;
@@ -423,7 +430,9 @@ bool TimelineSession::set_ik_graph_text(const std::string &text, std::string *er
     if (!ik_constraint_graph_from_text(text, graph, parse_error)) {
         return fail("the constraint graph does not parse (the SINGLE parser says:" + parse_error + ")");
     }
-    if (scene_.models.empty()) return fail("the session has no model instance yet: the constraint graph must be reconciled against the model (bone names / bone count)");
+    if (scene_.models.empty())
+        return fail(
+            "the session has no model instance yet: the constraint graph must be reconciled against the model (bone names / bone count)");
     std::string match_error;
     if (!ik_constraint_graph_matches_model(graph, scene_.models[0], match_error)) {
         return fail("the constraint graph does not match the model (" + match_error +
@@ -436,7 +445,8 @@ bool TimelineSession::set_ik_graph_text(const std::string &text, std::string *er
 }
 
 std::string TimelineSession::edit_graph_slot() const {
-    if (!has_ik_graph_) return kEditGraphAbsent;
+    if (!has_ik_graph_)
+        return kEditGraphAbsent;
     return "graph=" + ik_graph_sha256();
 }
 
@@ -456,8 +466,8 @@ std::string TimelineSession::frame_identity(FrameIndex frame) const {
 }
 
 std::string TimelineFrameIdentity::text() const {
-    return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" +
-           preview + "/sequence:" + std::to_string(sequence) + "/edit:" + std::to_string(edit_version) +
+    return "frame:" + std::to_string(frame) + "/start:" + std::to_string(start_frame) + "/preview:" + preview +
+           "/sequence:" + std::to_string(sequence) + "/edit:" + std::to_string(edit_version) +
            "/bones:" + std::to_string(bones) + "/vertices:" + std::to_string(vertices);
 }
 
@@ -477,7 +487,8 @@ TimelineFrameIdentity TimelineSession::frame_identity_cells(FrameIndex frame) co
 
 TimelineFrameDigests TimelineSession::digest_frame() {
     TimelineFrameDigests digests;
-    for (std::size_t i = 0; i < scene_.models.size(); i++) evaluator_->skin(scene_, i);
+    for (std::size_t i = 0; i < scene_.models.size(); i++)
+        evaluator_->skin(scene_, i);
     const std::vector<ModelEvaluation> &results = evaluator_->results();
 
     Sha256 bone_hash;
@@ -504,8 +515,7 @@ TimelineFrameDigests TimelineSession::digest_frame() {
             digests.vertex_count += results[i].skinned_positions.size();
         }
         if (!results[i].skinned_normals.empty()) {
-            normal_hash.update(results[i].skinned_normals.data(),
-                               results[i].skinned_normals.size() * sizeof(Vec3));
+            normal_hash.update(results[i].skinned_normals.data(), results[i].skinned_normals.size() * sizeof(Vec3));
         }
         for (const BonePoseSample &pose : scene_.models[i].pose.bones) {
             const float block[7] = {pose.position.x, pose.position.y, pose.position.z, pose.rotation.x,
@@ -525,10 +535,8 @@ TimelineFrameDigests TimelineSession::digest_frame() {
     digests.pose_sha256 = pose_hash.hex_digest();
     Sha256 combined;
     const std::string joined = std::string("mmdm.timeline.frame/1\nbone:") + digests.bone_sha256 +
-                               "\nworld:" + digests.world_sha256 +
-                               "\nlocal:" + digests.local_sha256 +
-                               "\nvertex:" + digests.vertex_sha256 +
-                               "\nnormal:" + digests.normal_sha256 +
+                               "\nworld:" + digests.world_sha256 + "\nlocal:" + digests.local_sha256 +
+                               "\nvertex:" + digests.vertex_sha256 + "\nnormal:" + digests.normal_sha256 +
                                "\npose:" + digests.pose_sha256 + "\n";
     combined.update(joined.data(), joined.size());
     digests.digest = combined.hex_digest();

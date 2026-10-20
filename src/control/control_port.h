@@ -17,17 +17,17 @@ struct PortWireStart {
 };
 
 class ControlPort final : public QueueDrainer {
-public:
+  public:
     ControlPort();
     ~ControlPort();
-    ControlPort(const ControlPort&) = delete;
-    ControlPort& operator=(const ControlPort&) = delete;
+    ControlPort(const ControlPort &) = delete;
+    ControlPort &operator=(const ControlPort &) = delete;
 
-    void use_the_session(mmdm::gui::AppSession& session);
+    void use_the_session(mmdm::gui::AppSession &session);
 
-    void use_the_session_access(mmdm::SessionAccess& access);
+    void use_the_session_access(mmdm::SessionAccess &access);
 
-    void attach_the_view(HostView& view);
+    void attach_the_view(HostView &view);
 
     PortWireStart start_the_wire(int wanted_port);
     void stop();
@@ -47,7 +47,7 @@ public:
     bool modal_up() const;
     long long wire_polls() const;
 
-private:
+  private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

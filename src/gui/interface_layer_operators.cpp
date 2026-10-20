@@ -3,10 +3,10 @@
 #include "gui/interface_layer_operators.h"
 #include "gui/i18n.h"
 
-#include "gui/i18n.h"          // 语言目录与 set_language：换语言只有那一份实现
-#include "gui/screenshot.h"    // capture_screenshot：抓取只有那一份实现
-#include "gui/session_executor.h"   // WindowSessionAccess：交互上下文里那一格宿主标记就是它
-#include "gui/shell.h"             // MainWindow：那个窗口（show_the_session_now / 几何 / 控件的像素）
+#include "gui/i18n.h"             // 语言目录与 set_language：换语言只有那一份实现
+#include "gui/screenshot.h"       // capture_screenshot：抓取只有那一份实现
+#include "gui/session_executor.h" // WindowSessionAccess：交互上下文里那一格宿主标记就是它
+#include "gui/shell.h"            // MainWindow：那个窗口（show_the_session_now / 几何 / 控件的像素）
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>
@@ -23,21 +23,19 @@
 namespace mmdm {
 namespace gui {
 
-const char* const kTheWindowReadingOperatorName = "window";
-const char* const kTheScreenshotOperatorName = "screenshot";
-const char* const kSetLanguageOperatorName = "set_language";
+const char *const kTheWindowReadingOperatorName = "window";
+const char *const kTheScreenshotOperatorName = "screenshot";
+const char *const kSetLanguageOperatorName = "set_language";
 
 namespace {
 
-std::string the_screenshot_needs_a_path(const std::string& label)
-{
+std::string the_screenshot_needs_a_path(const std::string &label) {
     return label + " needs path: a .png file to write the window into (an empty path writes nothing);"
                    " nothing was done";
 }
 
-OperatorResult capture_the_window(QWidget& window, const std::string& path, const std::string& label,
-                                  const std::string& surface)
-{
+OperatorResult capture_the_window(QWidget &window, const std::string &path, const std::string &label,
+                                  const std::string &surface) {
     OperatorResult out;
     if (path.empty()) {
         out.refuse(the_screenshot_needs_a_path(label));
@@ -52,7 +50,8 @@ OperatorResult capture_the_window(QWidget& window, const std::string& path, cons
     if (!shot.ok) {
         std::string why = shot.failure.toStdString();
         const std::string marker = "[FAIL] ";
-        if (why.compare(0, marker.size(), marker) == 0) why.erase(0, marker.size());
+        if (why.compare(0, marker.size(), marker) == 0)
+            why.erase(0, marker.size());
         out.refuse(why + "; nothing was done");
         return out;
     }
@@ -60,51 +59,40 @@ OperatorResult capture_the_window(QWidget& window, const std::string& path, cons
     const std::string size = std::to_string(shot.width) + "x" + std::to_string(shot.height);
     const std::string grab = std::to_string(shot.grab_width) + "x" + std::to_string(shot.grab_height);
     const std::string conclusion =
-        label + ": the whole window in front of this session is written to " + path + " (" +
-        std::to_string(bytes) + " bytes, sha256 " + shot.sha256.toStdString() + ", " + size +
-        (shot.normalized
-             ? "; the pixels grab() handed over are " + grab +
-                   " and were resampled to this window's own size (normalized=true)"
-             : "; the pixels grab() handed over are already this window's own size"
-               " (normalized=false)") +
+        label + ": the whole window in front of this session is written to " + path + " (" + std::to_string(bytes) +
+        " bytes, sha256 " + shot.sha256.toStdString() + ", " + size +
+        (shot.normalized ? "; the pixels grab() handed over are " + grab +
+                               " and were resampled to this window's own size (normalized=true)"
+                         : "; the pixels grab() handed over are already this window's own size"
+                           " (normalized=false)") +
         ")";
     out.ok = true;
     out.log.assign(1, log_line(LogLevel::Ok, conclusion));
-    out.data_json = std::string("{\"surface\":") + json::quote(surface) +
-                    ",\"has_window\":true,\"path\":" + json::quote(path) +
-                    ",\"bytes\":" + json::integer(bytes) +
-                    ",\"sha256\":" + json::quote(shot.sha256.toStdString()) +
-                    ",\"width\":" + json::integer(shot.width) +
-                    ",\"height\":" + json::integer(shot.height) +
-                    ",\"window_width\":" + json::integer(request.width) +
-                    ",\"window_height\":" + json::integer(request.height) +
-                    ",\"grab_width\":" + json::integer(shot.grab_width) +
-                    ",\"grab_height\":" + json::integer(shot.grab_height) +
-                    ",\"normalized\":" + (shot.normalized ? "true" : "false") + "}";
+    out.data_json =
+        std::string("{\"surface\":") + json::quote(surface) + ",\"has_window\":true,\"path\":" + json::quote(path) +
+        ",\"bytes\":" + json::integer(bytes) + ",\"sha256\":" + json::quote(shot.sha256.toStdString()) +
+        ",\"width\":" + json::integer(shot.width) + ",\"height\":" + json::integer(shot.height) +
+        ",\"window_width\":" + json::integer(request.width) + ",\"window_height\":" + json::integer(request.height) +
+        ",\"grab_width\":" + json::integer(shot.grab_width) + ",\"grab_height\":" + json::integer(shot.grab_height) +
+        ",\"normalized\":" + (shot.normalized ? "true" : "false") + "}";
     return out;
 }
 
-MainWindow* the_window_of(const InteractionContext& ctx)
-{
-    const WindowSessionAccess* front = static_cast<const WindowSessionAccess*>(ctx.host);
+MainWindow *the_window_of(const InteractionContext &ctx) {
+    const WindowSessionAccess *front = static_cast<const WindowSessionAccess *>(ctx.host);
     return front == nullptr ? nullptr : front->the_window();
 }
 
-std::string the_language_is_not_one_this_window_has(const std::string& label,
-                                                    const std::string& code)
-{
+std::string the_language_is_not_one_this_window_has(const std::string &label, const std::string &code) {
     return label + ": refusing: '" + code + "' is not a language this window has (it has " +
-           i18n::language_codes_text(" / ") +
-           "); nothing was done - the window keeps the language it is in";
+           i18n::language_codes_text(" / ") + "); nothing was done - the window keeps the language it is in";
 }
 
 //   抓窗口要一个路径，换语言要一个这一版有的语言码。算子自己那条上下文规则与它的实现问的是同一段。
 //   换语言不要真窗口：语言目录住在这个程序里，不在那扇窗口里，所以离屏的那一次窗口探针照样换得动它。
-bool needs_the_window(const std::string& name) { return name != kSetLanguageOperatorName; }
+bool needs_the_window(const std::string &name) { return name != kSetLanguageOperatorName; }
 
-std::string the_windows_own_refusal(const InteractionContext* ctx, const std::string& name,
-                                    const Params& params)
-{
+std::string the_windows_own_refusal(const InteractionContext *ctx, const std::string &name, const Params &params) {
     if (!needs_the_window(name)) {
         i18n::Language wanted = i18n::Language::English;
         const std::string code = param_text(params, "language");
@@ -113,17 +101,17 @@ std::string the_windows_own_refusal(const InteractionContext* ctx, const std::st
         }
         return {};
     }
-    if (ctx == nullptr) return std::string();   // 框架那一位已经点过名了
-    if (the_window_of(*ctx) == nullptr) return missing_context_reason(kNeedsWindow, name);
+    if (ctx == nullptr)
+        return std::string(); // 框架那一位已经点过名了
+    if (the_window_of(*ctx) == nullptr)
+        return missing_context_reason(kNeedsWindow, name);
     if (name == kTheScreenshotOperatorName && param_text(params, "path").empty()) {
         return the_screenshot_needs_a_path(name);
     }
     return {};
 }
 
-OperatorResult run_the_windows_own_action(const std::string& name, const Params& params,
-                                          InteractionContext& ctx)
-{
+OperatorResult run_the_windows_own_action(const std::string &name, const Params &params, InteractionContext &ctx) {
     OperatorResult out;
     const std::string early = the_windows_own_refusal(&ctx, name, params);
     if (!early.empty()) {
@@ -144,32 +132,30 @@ OperatorResult run_the_windows_own_action(const std::string& name, const Params&
         i18n::set_language(wanted);
         const std::string after = i18n::language_code(i18n::language());
         out.ok = true;
-        out.log.assign(1, log_line(LogLevel::Ok,
-                                   name + ": the window's language -> " + after + " (it was " + before +
-                                       (before == after
-                                            ? "; it was already that one, so nothing was redrawn"
-                                            : "; the window's own titles, menus, panel titles and action"
-                                              " texts were redrawn in place") +
-                                       "; nothing was done to the session: not an edit, so no undo entry"
-                                       " and not one byte of the project file)"));
+        out.log.assign(
+            1, log_line(LogLevel::Ok, name + ": the window's language -> " + after + " (it was " + before +
+                                          (before == after ? "; it was already that one, so nothing was redrawn"
+                                                           : "; the window's own titles, menus, panel titles and action"
+                                                             " texts were redrawn in place") +
+                                          "; nothing was done to the session: not an edit, so no undo entry"
+                                          " and not one byte of the project file)"));
         out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
                         ",\"has_window\":true,\"language\":" + json::quote(after) +
-                        ",\"before\":" + json::quote(before) + ",\"changed\":" +
-                        (before == after ? "false" : "true") + "}";
+                        ",\"before\":" + json::quote(before) + ",\"changed\":" + (before == after ? "false" : "true") +
+                        "}";
         return out;
     }
-    WindowSessionAccess* front = static_cast<WindowSessionAccess*>(ctx.host);
-    MainWindow& window = *front->the_window();
+    WindowSessionAccess *front = static_cast<WindowSessionAccess *>(ctx.host);
+    MainWindow &window = *front->the_window();
     if (name == kTheWindowReadingOperatorName) {
         out.ok = true;
-        out.log.assign(1, log_line(LogLevel::Ok,
-                                    "the window in front of this session is real; ask the viewport for"
-                                    " its pixels"));
+        out.log.assign(1, log_line(LogLevel::Ok, "the window in front of this session is real; ask the viewport for"
+                                                 " its pixels"));
         const MainWindow::ViewportLedger ledger = window.viewport_ledger();
         out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
                         ",\"has_window\":true,"
-                        "\"width\":" + json::integer(window.width()) +
-                        ",\"height\":" + json::integer(window.height()) +
+                        "\"width\":" +
+                        json::integer(window.width()) + ",\"height\":" + json::integer(window.height()) +
                         ",\"uploads\":" + json::integer(static_cast<long long>(ledger.uploads)) + "}";
         return out;
     }
@@ -179,18 +165,15 @@ OperatorResult run_the_windows_own_action(const std::string& name, const Params&
     return capture_the_window(window, mmdm::param_text(params, "path"), name, ctx.surface);
 }
 
-Operator make_the_windows_own_operator(const char* name, const char* summary,
-                                       std::vector<OperatorParam> params) {
-    Operator op{name, {kWayInvoke, false, true,
-                       OperatorVisibility::Visible}};
+Operator make_the_windows_own_operator(const char *name, const char *summary, std::vector<OperatorParam> params) {
+    Operator op{name, {kWayInvoke, false, true, OperatorVisibility::Visible}};
     op.summary = summary;
     op.params = std::move(params);
     op.context_requirements = kNeedsWindow;
-    op.rules_of_the_context = [the_name = std::string(name)](const Params& values,
-                                                            const InteractionContext* context) {
+    op.rules_of_the_context = [the_name = std::string(name)](const Params &values, const InteractionContext *context) {
         return the_windows_own_refusal(context, the_name, values);
     };
-    op.invoke = [the_name = std::string(name)](const Params& values, InteractionContext& context) {
+    op.invoke = [the_name = std::string(name)](const Params &values, InteractionContext &context) {
         return run_the_windows_own_action(the_name, values, context);
     };
     return op;
@@ -204,12 +187,10 @@ std::vector<Operator> interface_layer_operators() {
         gui::make_the_windows_own_operator(
             gui::kTheWindowReadingOperatorName,
             "what the window in front of this session shows; refused by name when there is none", {}),
-        gui::make_the_windows_own_operator(
-            gui::kTheScreenshotOperatorName,
-            "write the whole window in front of this session as a PNG: screenshot(path)",
-            {OperatorParam{"path", true,
-                           "where to write the PNG of the whole window", "", ParamType::Text,
-                           kWayInvoke}}),
+        gui::make_the_windows_own_operator(gui::kTheScreenshotOperatorName,
+                                           "write the whole window in front of this session as a PNG: screenshot(path)",
+                                           {OperatorParam{"path", true, "where to write the PNG of the whole window",
+                                                          "", ParamType::Text, kWayInvoke}}),
         gui::make_the_windows_own_operator(
             gui::kSetLanguageOperatorName,
             "put this window into one of the languages it has (the window's own titles, menus, panel"

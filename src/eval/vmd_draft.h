@@ -27,7 +27,7 @@ struct BoneKeyGroup {
 constexpr std::int64_t kAppendedOrder = std::int64_t(1) << 40;
 constexpr std::int64_t kGroupedOrderBase = std::int64_t(1) << 41;
 
-std::int64_t draft_order_for_insert(const std::vector<DraftBoneKey>& keys, FrameIndex frame);
+std::int64_t draft_order_for_insert(const std::vector<DraftBoneKey> &keys, FrameIndex frame);
 
 struct DraftMorphKey {
     io::VmdMorphKey key;
@@ -45,14 +45,14 @@ struct VmdDraft {
     io::VmdFile to_vmd_file() const;
 };
 
-io::VmdBezier to_vmd_curve(const InterpolationCurve& curve);
+io::VmdBezier to_vmd_curve(const InterpolationCurve &curve);
 
 constexpr std::size_t kCurveChannelCount = 4;
 using KeyCurveBytes = std::array<std::uint8_t, 4>;
 using KeyCurves = std::array<KeyCurveBytes, kCurveChannelCount>;
 
-constexpr KeyCurves kDefaultInsertedKeyCurves = {{
-    {20, 20, 107, 107}, {20, 20, 107, 107}, {20, 20, 107, 107}, {20, 20, 107, 107}}};
+constexpr KeyCurves kDefaultInsertedKeyCurves = {
+    {{20, 20, 107, 107}, {20, 20, 107, 107}, {20, 20, 107, 107}, {20, 20, 107, 107}}};
 
 constexpr std::size_t kNoInsertedCurveSource = static_cast<std::size_t>(-1);
 
@@ -61,29 +61,32 @@ KeyCurves inserted_key_curves(std::size_t count, FrameIndex frame, FrameAt frame
     std::size_t source = kNoInsertedCurveSource;
     for (std::size_t i = 0; i < count; i++) {
         const FrameIndex at = frame_at(i);
-        if (at > frame && (source == kNoInsertedCurveSource || at < frame_at(source))) source = i;
+        if (at > frame && (source == kNoInsertedCurveSource || at < frame_at(source)))
+            source = i;
     }
     if (source == kNoInsertedCurveSource) {
         for (std::size_t i = 0; i < count; i++) {
             const FrameIndex at = frame_at(i);
-            if (at < frame && (source == kNoInsertedCurveSource || at > frame_at(source))) source = i;
+            if (at < frame && (source == kNoInsertedCurveSource || at > frame_at(source)))
+                source = i;
         }
     }
-    if (source == kNoInsertedCurveSource) return kDefaultInsertedKeyCurves;
+    if (source == kNoInsertedCurveSource)
+        return kDefaultInsertedKeyCurves;
     return curves_at(source);
 }
 
-KeyCurves curves_of_key(const io::VmdBoneKey& key);
-void set_curves(io::VmdBoneKey& key, const KeyCurves& curves);
-KeyCurves curves_of_key(const BoneKeyframe& key);
-void set_curves(BoneKeyframe& key, const KeyCurves& curves);
+KeyCurves curves_of_key(const io::VmdBoneKey &key);
+void set_curves(io::VmdBoneKey &key, const KeyCurves &curves);
+KeyCurves curves_of_key(const BoneKeyframe &key);
+void set_curves(BoneKeyframe &key, const KeyCurves &curves);
 
 enum class UnkeyedPlacement {
     Grouped,
     Anchored,
 };
 
-VmdDraft draft_from_motion(const ModelInstance& model, const Motion& camera_motion,
+VmdDraft draft_from_motion(const ModelInstance &model, const Motion &camera_motion,
                            UnkeyedPlacement unkeyed = UnkeyedPlacement::Grouped);
 
 struct MotionReproduction {
@@ -95,11 +98,11 @@ struct MotionReproduction {
     std::size_t first_difference = 0;
 };
 
-MotionReproduction reproduce_motion(const ModelInstance& model, const Motion& camera_motion,
-                                    const std::vector<std::uint8_t>& source_bytes,
+MotionReproduction reproduce_motion(const ModelInstance &model, const Motion &camera_motion,
+                                    const std::vector<std::uint8_t> &source_bytes,
                                     UnkeyedPlacement unkeyed = UnkeyedPlacement::Grouped);
-MotionReproduction reproduce_motion(const VmdDraft& draft, const std::vector<std::uint8_t>& source_bytes);
+MotionReproduction reproduce_motion(const VmdDraft &draft, const std::vector<std::uint8_t> &source_bytes);
 
-std::size_t first_difference(const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b);
+std::size_t first_difference(const std::vector<std::uint8_t> &a, const std::vector<std::uint8_t> &b);
 
 }

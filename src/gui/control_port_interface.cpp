@@ -5,17 +5,15 @@
 namespace mmdm {
 namespace {
 
-std::string read_the_widgets(HostView* view, const ControlPortHostReadings& readings)
-{
+std::string read_the_widgets(HostView *view, const ControlPortHostReadings &readings) {
     (void)readings;
     return view != nullptr ? view->live_widgets_json() : std::string();
 }
 
-std::string read_the_window(HostView* view, const ControlPortHostReadings& readings)
-{
-    return view != nullptr ? view->window_readings_json(readings.polls, readings.served, readings.dropped,
-                                                       readings.modal)
-                           : std::string();
+std::string read_the_window(HostView *view, const ControlPortHostReadings &readings) {
+    return view != nullptr
+               ? view->window_readings_json(readings.polls, readings.served, readings.dropped, readings.modal)
+               : std::string();
 }
 
 const ControlPortOpBlock kWidgetsOnDemand = {&control_port_widgets_block(), &read_the_widgets};
@@ -33,17 +31,13 @@ const std::vector<ControlPortInterfaceOpDecl> kOps = {
 };
 
 const ControlPortLifeOwner kLife = {
-    false,
-    "control_port: refusing: this host's life belongs to the window in front of it, and closing that "
-    "window is what takes it down; the port cannot end this host; nothing was done"};
+    false, "control_port: refusing: this host's life belongs to the window in front of it, and closing that "
+           "window is what takes it down; the port cannot end this host; nothing was done"};
 
 const ControlPortInterfaceHalf kHalf = {&kOps, &kLife};
 
 }
 
-const ControlPortInterfaceHalf* control_port_interface_half()
-{
-    return &kHalf;
-}
+const ControlPortInterfaceHalf *control_port_interface_half() { return &kHalf; }
 
 }

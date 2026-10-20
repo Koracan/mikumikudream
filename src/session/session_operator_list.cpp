@@ -18,18 +18,17 @@ namespace {
 
 unsigned requirements_of(SessionDeclContext context) {
     switch (context) {
-        case SessionDeclContext::Session:
-            return kNeedsWindow | kNeedsSession;
-        case SessionDeclContext::None:
-            break;
+    case SessionDeclContext::Session:
+        return kNeedsWindow | kNeedsSession;
+    case SessionDeclContext::None:
+        break;
     }
     return kNeedsWindow;
 }
 
 }
 
-OperatorResult invoke_the_session_row(const SessionDecl& row, const Params& params,
-                                     InteractionContext& ctx) {
+OperatorResult invoke_the_session_row(const SessionDecl &row, const Params &params, InteractionContext &ctx) {
     OperatorResult out;
     if (ctx.session == nullptr) {
         out.refuse(missing_context_reason(kNeedsSession, row.name));
@@ -38,28 +37,29 @@ OperatorResult invoke_the_session_row(const SessionDecl& row, const Params& para
     return row.impl.run(*ctx.session, params, ctx.surface);
 }
 
-std::function<std::string(const Params&, const InteractionContext*)> the_session_row_context_rule(
-    const SessionDecl& row) {
-    return [&row](const Params& params, const InteractionContext* context) -> std::string {
-        if (context == nullptr) return std::string();
-        if (context->session == nullptr) return missing_context_reason(kNeedsSession, row.name);
+std::function<std::string(const Params &, const InteractionContext *)>
+the_session_row_context_rule(const SessionDecl &row) {
+    return [&row](const Params &params, const InteractionContext *context) -> std::string {
+        if (context == nullptr)
+            return std::string();
+        if (context->session == nullptr)
+            return missing_context_reason(kNeedsSession, row.name);
         return row.impl.refusal(context->session, params, context->surface);
     };
 }
 
 namespace {
 
-Operator make_the_row_operator(const SessionDecl& row) {
-    Operator op{row.name, {kWayInvoke, false, true,
-                           OperatorVisibility::Visible}};
+Operator make_the_row_operator(const SessionDecl &row) {
+    Operator op{row.name, {kWayInvoke, false, true, OperatorVisibility::Visible}};
     op.summary = row.doc;
-    for (const SessionDeclParam& param : row.params) {
-        op.params.push_back(OperatorParam{param.name, param.required, param.help, param.values,
-                                          param.type, param.ways});
+    for (const SessionDeclParam &param : row.params) {
+        op.params.push_back(
+            OperatorParam{param.name, param.required, param.help, param.values, param.type, param.ways});
     }
     op.context_requirements = requirements_of(row.context);
     op.rules_of_the_context = the_session_row_context_rule(row);
-    op.invoke = [&row](const Params& params, InteractionContext& ctx) {
+    op.invoke = [&row](const Params &params, InteractionContext &ctx) {
         return invoke_the_session_row(row, params, ctx);
     };
     return op;
@@ -69,8 +69,9 @@ Operator make_the_row_operator(const SessionDecl& row) {
 
 std::vector<Operator> session_operators() {
     std::vector<Operator> out;
-    for (const SessionDecl& row : session_decls()) {
-        if (!row.face_note.empty()) continue;
+    for (const SessionDecl &row : session_decls()) {
+        if (!row.face_note.empty())
+            continue;
         out.push_back(make_the_row_operator(row));
     }
     out.push_back(make_beat_schedule_operator());

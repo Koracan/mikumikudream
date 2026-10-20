@@ -37,12 +37,12 @@ enum class KeyKind {
 };
 
 struct KeyWidget {
-    const char* name;
+    const char *name;
     KeyKind kind;
-    const char* what;
+    const char *what;
 };
 
-const QVector<KeyWidget>& key_widgets();
+const QVector<KeyWidget> &key_widgets();
 
 class Viewport;
 
@@ -51,24 +51,24 @@ class TimelinePanel;
 class WindowSessionAccess;
 
 class MainWindow : public QMainWindow {
-public:
-    explicit MainWindow(QWidget* parent = nullptr);
+  public:
+    explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
 
     void retranslate_ui();
 
-    Viewport* viewport() const { return viewport_; }
+    Viewport *viewport() const { return viewport_; }
 
-    TimelinePanel* timeline() const { return timeline_; }
+    TimelinePanel *timeline() const { return timeline_; }
 
-    AppSession& session() { return session_; }
-    const AppSession& session() const { return session_; }
+    AppSession &session() { return session_; }
+    const AppSession &session() const { return session_; }
 
-    mmdm::SessionHost& host() { return host_; }
+    mmdm::SessionHost &host() { return host_; }
 
-    OutlinerPanel* outliner() const { return outliner_.get(); }
-    PropertiesPanel* properties() const { return properties_.get(); }
-    ConsolePanel* console() const { return console_.get(); }
+    OutlinerPanel *outliner() const { return outliner_.get(); }
+    PropertiesPanel *properties() const { return properties_.get(); }
+    ConsolePanel *console() const { return console_.get(); }
 
     void sync_viewport_size();
     void sync_viewport_to_session();
@@ -85,9 +85,9 @@ public:
     };
     ViewportLedger viewport_ledger() const;
 
-    bool navigate_view(const ViewNavigationEvent& event);
+    bool navigate_view(const ViewNavigationEvent &event);
 
-    const AppOutcome& last_outcome() const { return last_outcome_; }
+    const AppOutcome &last_outcome() const { return last_outcome_; }
 
     struct HelpDisplayReport {
         bool attempted = false;
@@ -106,13 +106,13 @@ public:
 
     void sync_resident_beat();
 
-    void set_control_port_text(const QString& text);
+    void set_control_port_text(const QString &text);
     QString control_port_text() const;
     QString statusbar_message() const;
 
     std::string live_widgets_json() const;
 
-    void set_export_progress_observer(std::function<void(const AppExportProgress&)> observer);
+    void set_export_progress_observer(std::function<void(const AppExportProgress &)> observer);
 
     struct ExportProgressFeedback {
         bool wired = false;
@@ -129,41 +129,41 @@ public:
     };
     ExportProgressFeedback export_progress_feedback() const;
 
-    const AppOutcome& run_window_op(const WindowOp& op);
-    const AppOutcome& run_the_session_operator(const char* name, const mmdm::Params& params,
-                                              const std::string& action = std::string());
-    const AppOutcome& run_the_path_operator(const char* name, const std::string& path);
+    const AppOutcome &run_window_op(const WindowOp &op);
+    const AppOutcome &run_the_session_operator(const char *name, const mmdm::Params &params,
+                                               const std::string &action = std::string());
+    const AppOutcome &run_the_path_operator(const char *name, const std::string &path);
 
-protected:
-    void resizeEvent(QResizeEvent* event) override;
-    void closeEvent(QCloseEvent* event) override;
-    void showEvent(QShowEvent* event) override;
-    void hideEvent(QHideEvent* event) override;
-    void changeEvent(QEvent* event) override;
+  protected:
+    void resizeEvent(QResizeEvent *event) override;
+    void closeEvent(QCloseEvent *event) override;
+    void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
-private:
+  private:
     void build_menus();
-    void run_named_action(const QString& name);
+    void run_named_action(const QString &name);
     void sync_menu_states();
-    void apply_outcome(AppOutcome& outcome);
-    void show_the_session_now(const ViewportScene& next);
-    void hand_over_session_scene(const ViewportScene& next);
-    void show_help_payload(const AppOutcome& outcome);
-    void on_export_progress(const AppExportProgress& event);
+    void apply_outcome(AppOutcome &outcome);
+    void show_the_session_now(const ViewportScene &next);
+    void hand_over_session_scene(const ViewportScene &next);
+    void show_help_payload(const AppOutcome &outcome);
+    void on_export_progress(const AppExportProgress &event);
     void resident_world_beat();
     bool resident_beat_wanted() const;
-    void apply_view_flags(const AppViewFlags& flags);
+    void apply_view_flags(const AppViewFlags &flags);
     void refresh_panels();
 
-    mmdm::SessionHost& host_;
-    AppSession& session_;
+    mmdm::SessionHost &host_;
+    AppSession &session_;
     AppOutcome last_outcome_;
     std::size_t scene_handovers_ = 0;
     std::size_t geometry_handovers_ = 0;
     bool resident_beat_installed_ = false;
     int hidden_for_ms_ = 0;
     bool hidden_scheduled_ = false;
-    Viewport* viewport_ = nullptr;
+    Viewport *viewport_ = nullptr;
     int pixels_width_ = 0;
     int pixels_height_ = 0;
     int batch_width_ = 0;
@@ -171,48 +171,48 @@ private:
     bool resyncing_pixels_ = false;
     int pane_step_ = 0;
     bool pane_step_fired_ = false;
-    TimelinePanel* timeline_ = nullptr;
-    QDockWidget* dock_outliner_ = nullptr;
-    QDockWidget* dock_properties_ = nullptr;
-    QTreeWidget* outliner_tree_ = nullptr;
-    QStatusBar* status_ = nullptr;
-    QToolButton* status_language_ = nullptr;
-    QLabel* status_port_ = nullptr;
+    TimelinePanel *timeline_ = nullptr;
+    QDockWidget *dock_outliner_ = nullptr;
+    QDockWidget *dock_properties_ = nullptr;
+    QTreeWidget *outliner_tree_ = nullptr;
+    QStatusBar *status_ = nullptr;
+    QToolButton *status_language_ = nullptr;
+    QLabel *status_port_ = nullptr;
     int language_hook_ = -1;
-    QDockWidget* dock_help_ = nullptr;
-    QPlainTextEdit* help_text_ = nullptr;
+    QDockWidget *dock_help_ = nullptr;
+    QPlainTextEdit *help_text_ = nullptr;
     HelpDisplayReport help_display_;
-    QAction* action_console_ = nullptr;
+    QAction *action_console_ = nullptr;
     std::unique_ptr<ConsolePanel> console_;
     std::unique_ptr<WindowSessionAccess> console_binding_;
-    QProgressBar* progress_ = nullptr;
-    QToolButton* progress_cancel_ = nullptr;
+    QProgressBar *progress_ = nullptr;
+    QToolButton *progress_cancel_ = nullptr;
     int cancel_after_events_ = 0;
-    std::function<void(const AppExportProgress&)> export_progress_observer_;
+    std::function<void(const AppExportProgress &)> export_progress_observer_;
     ExportProgressFeedback export_feedback_;
     std::string export_progress_mode_;
     std::unique_ptr<OutlinerPanel> outliner_;
     std::unique_ptr<PropertiesPanel> properties_;
 };
 
-QString menu_titles(const QMainWindow& window);
+QString menu_titles(const QMainWindow &window);
 
-QString i18n_report(const QMainWindow& window, const QString& tag);
+QString i18n_report(const QMainWindow &window, const QString &tag);
 
-QString i18n_tip_report(const QMainWindow& window, const QString& tag);
+QString i18n_tip_report(const QMainWindow &window, const QString &tag);
 
-QString smoke_report(const QMainWindow& window);
+QString smoke_report(const QMainWindow &window);
 
-QString widget_dump(const QMainWindow& window);
+QString widget_dump(const QMainWindow &window);
 
 struct ActionReport {
     bool ok = false;
     std::string lines;
     std::size_t missing = 0;
 };
-ActionReport action_report(const QMainWindow& window);
+ActionReport action_report(const QMainWindow &window);
 
-QString menu_state_report(const QMainWindow& window, const QString& tag = QString());
+QString menu_state_report(const QMainWindow &window, const QString &tag = QString());
 
 }
 }

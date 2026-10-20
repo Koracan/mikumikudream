@@ -10,14 +10,14 @@
 
 namespace mmdm {
 
-std::vector<IkBoneTransform> ik_world_pose_from_evaluation(const std::vector<BonePose>& bones);
+std::vector<IkBoneTransform> ik_world_pose_from_evaluation(const std::vector<BonePose> &bones);
 
-std::vector<IkBoneTransform> ik_rest_world_pose(const DeformSkeleton& skeleton);
+std::vector<IkBoneTransform> ik_rest_world_pose(const DeformSkeleton &skeleton);
 
-BoneIndex ik_resolve_bone(const DeformSkeleton& skeleton, const std::string& token, std::string& error);
+BoneIndex ik_resolve_bone(const DeformSkeleton &skeleton, const std::string &token, std::string &error);
 
-std::string ik_bone_label(const DeformSkeleton& skeleton, BoneIndex bone);
+std::string ik_bone_label(const DeformSkeleton &skeleton, BoneIndex bone);
 
-float ik_rotation_angle(const Quat& a, const Quat& b);
+float ik_rotation_angle(const Quat &a, const Quat &b);
 
 }

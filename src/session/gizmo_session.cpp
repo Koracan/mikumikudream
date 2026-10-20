@@ -44,7 +44,8 @@ std::string ik_off_without_graph_text(const DeformSkeleton &skeleton, BoneIndex 
 
 std::string rotate_handle_refusal_text(const DeformSkeleton &skeleton, BoneIndex bone, FrameIndex frame) {
     return "gizmo: refusing to grab the ROTATE handle of " + ik_bone_label(skeleton, bone) + " at frame " +
-           std::to_string(frame) + ": MMD's IK is driven by the GOAL POINT's position (the chain follows that "
+           std::to_string(frame) +
+           ": MMD's IK is driven by the GOAL POINT's position (the chain follows that "
            "bone's world position), so rotating it moves no link of the chain -- the key would be written and "
            "the picture would not change by one pixel (the silent no-op measured in ticket 19). Move the goal "
            "with the TRANSLATE handle (or key the translation); NOTHING was written.";
@@ -52,9 +53,7 @@ std::string rotate_handle_refusal_text(const DeformSkeleton &skeleton, BoneIndex
 
 std::string float_text(float value) { return json::number(value); }
 
-Vec3 world_translation(const Mat4 &matrix) {
-    return Vec3{matrix.m[3], matrix.m[7], matrix.m[11]};
-}
+Vec3 world_translation(const Mat4 &matrix) { return Vec3{matrix.m[3], matrix.m[7], matrix.m[11]}; }
 
 const std::vector<ModelEvaluation> &edit_pose_pass(TimelineSession &session) {
     return session.evaluator().poses_before_write_back();
@@ -67,19 +66,23 @@ Vec3 camera_forward(const CameraParameters &camera, float aspect) {
 }
 
 bool parse_float_text(const std::string &text, float *out) {
-    if (text.empty()) return false;
+    if (text.empty())
+        return false;
     char *end = nullptr;
     const float value = std::strtof(text.c_str(), &end);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     *out = value;
     return true;
 }
 
 bool parse_int_text(const std::string &text, int *out) {
-    if (text.empty()) return false;
+    if (text.empty())
+        return false;
     char *end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     *out = static_cast<int>(value);
     return true;
 }
@@ -129,7 +132,8 @@ bool parse_vec3_text(const std::string &text, Vec3 *out, std::string *error) {
 bool parse_quat_text(const std::string &text, Quat *out, std::string *error) {
     const std::vector<std::string> parts = split(text, ',');
     if (parts.size() != 4) {
-        *error = "'" + text + "' is not four decimal numbers (syntax: x,y,z,w - a quaternion, in the same order as in a VMD file)";
+        *error = "'" + text +
+                 "' is not four decimal numbers (syntax: x,y,z,w - a quaternion, in the same order as in a VMD file)";
         return false;
     }
     if (!parse_float_text(parts[0], &out->x) || !parse_float_text(parts[1], &out->y) ||
@@ -142,9 +146,16 @@ bool parse_quat_text(const std::string &text, Quat *out, std::string *error) {
 
 bool env_bool(const char *name, bool *out) {
     const char *text = std::getenv(name);
-    if (text == nullptr || *text == '\0') return false;
-    if (std::strcmp(text, "1") == 0 || std::strcmp(text, "true") == 0) { *out = true; return true; }
-    if (std::strcmp(text, "0") == 0 || std::strcmp(text, "false") == 0) { *out = false; return true; }
+    if (text == nullptr || *text == '\0')
+        return false;
+    if (std::strcmp(text, "1") == 0 || std::strcmp(text, "true") == 0) {
+        *out = true;
+        return true;
+    }
+    if (std::strcmp(text, "0") == 0 || std::strcmp(text, "false") == 0) {
+        *out = false;
+        return true;
+    }
     return false;
 }
 
@@ -155,7 +166,8 @@ std::string vec3_values_to_text(const Vec3 &value) {
 std::string matrix_json(const Mat4 &matrix) {
     std::string out;
     for (int i = 0; i < 16; i++) {
-        if (i != 0) out += ",";
+        if (i != 0)
+            out += ",";
         out += float_text(matrix.m[i]);
     }
     return out;
@@ -173,10 +185,8 @@ std::string upload_evidence_json(const GizmoUploadEvidence &evidence) {
     out += ",\"camera_matrix_sha256\":" + json::quote(evidence.camera_matrix_sha256);
     out += ",\"instance0_vertex_sha256\":" + json::quote(evidence.instance0_vertex_sha256);
     out += ",\"instance0_index_sha256\":" + json::quote(evidence.instance0_index_sha256);
-    out += ",\"instance0_vertex_count\":" +
-           json::integer(static_cast<long long>(evidence.instance0_vertex_count));
-    out += ",\"instance0_index_count\":" +
-           json::integer(static_cast<long long>(evidence.instance0_index_count));
+    out += ",\"instance0_vertex_count\":" + json::integer(static_cast<long long>(evidence.instance0_vertex_count));
+    out += ",\"instance0_index_count\":" + json::integer(static_cast<long long>(evidence.instance0_index_count));
     out += ",\"instance0_transform\":" + json::quote(evidence.instance0_transform);
     out += ",\"error\":" + json::quote(evidence.error);
     out += "}";
@@ -221,8 +231,9 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
     if (parts[0] == "drag") {
         if (parts.size() != 7) {
             *error = "the syntax of drag is drag:<handle>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>"
-                     " (split on ':' into 7 parts, got " + std::to_string(parts.size()) + " parts; the handles are listed in " +
-                     gizmo_handle_list() + "; space=world|local; constraint=axis|plane|view; snap=0 means no snapping)";
+                     " (split on ':' into 7 parts, got " +
+                     std::to_string(parts.size()) + " parts; the handles are listed in " + gizmo_handle_list() +
+                     "; space=world|local; constraint=axis|plane|view; snap=0 means no snapping)";
             return false;
         }
         op->kind = GizmoOp::Kind::Drag;
@@ -243,8 +254,7 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
             return false;
         }
         std::string why;
-        if (!parse_pixel(parts[5], &op->x0, &op->y0, &why) ||
-            !parse_pixel(parts[6], &op->x1, &op->y1, &why)) {
+        if (!parse_pixel(parts[5], &op->x0, &op->y0, &why) || !parse_pixel(parts[6], &op->x1, &op->y1, &why)) {
             *error = "there is a problem with the two pixel pairs of drag:" + why;
             return false;
         }
@@ -281,8 +291,9 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
     if (parts[0] == "grab") {
         if (parts.size() != 7) {
             *error = "the syntax of grab is grab:<mode>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>"
-                     " (split on ':' into 7 parts, got " + std::to_string(parts.size()) + " parts; mode=" +
-                     gizmo_handle_mode_list() + "; space=world|local; constraint=axis|plane|view;"
+                     " (split on ':' into 7 parts, got " +
+                     std::to_string(parts.size()) + " parts; mode=" + gizmo_handle_mode_list() +
+                     "; space=world|local; constraint=axis|plane|view;"
                      " snap=0 means no snapping)";
             return false;
         }
@@ -304,8 +315,7 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
             return false;
         }
         std::string why;
-        if (!parse_pixel(parts[5], &op->x0, &op->y0, &why) ||
-            !parse_pixel(parts[6], &op->x1, &op->y1, &why)) {
+        if (!parse_pixel(parts[5], &op->x0, &op->y0, &why) || !parse_pixel(parts[6], &op->x1, &op->y1, &why)) {
             *error = "there is a problem with the two pixel pairs of grab:" + why;
             return false;
         }
@@ -325,8 +335,10 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
     }
     if (parts[0] == "setkey") {
         if (parts.size() != 5) {
-            *error = "the syntax of setkey is setkey:<bone name>:<frame>:<tx,ty,tz>:<rx,ry,rz,rw> (split on ':' into 5 parts, got " +
-                     std::to_string(parts.size()) + " parts; a bone name may not contain a ':'; the quaternion is in the same order as in a VMD file)";
+            *error =
+                "the syntax of setkey is setkey:<bone name>:<frame>:<tx,ty,tz>:<rx,ry,rz,rw> (split on ':' into 5 parts, got " +
+                std::to_string(parts.size()) +
+                " parts; a bone name may not contain a ':'; the quaternion is in the same order as in a VMD file)";
             return false;
         }
         op->kind = GizmoOp::Kind::SetKey;
@@ -339,14 +351,16 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
             *error = "the frame number of setkey '" + parts[2] + "' is not a non-negative decimal integer";
             return false;
         }
-        if (!parse_vec3_text(parts[3], &op->edit_transform.translate, error)) return false;
-        if (!parse_quat_text(parts[4], &op->edit_transform.rotate, error)) return false;
+        if (!parse_vec3_text(parts[3], &op->edit_transform.translate, error))
+            return false;
+        if (!parse_quat_text(parts[4], &op->edit_transform.rotate, error))
+            return false;
         return true;
     }
     if (parts[0] == "delkey") {
         if (parts.size() != 3) {
-            *error = "the syntax of delkey is delkey:<bone name>:<frame> (split on ':' into 3 parts, got " + std::to_string(parts.size()) +
-                     " parts)";
+            *error = "the syntax of delkey is delkey:<bone name>:<frame> (split on ':' into 3 parts, got " +
+                     std::to_string(parts.size()) + " parts)";
             return false;
         }
         op->kind = GizmoOp::Kind::DeleteKey;
@@ -363,15 +377,17 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
     }
     if (parts[0] == "undo" || parts[0] == "redo") {
         if (parts.size() != 1) {
-            *error = parts[0] + " takes no argument (got " + std::to_string(parts.size() - 1) +
-                     " parts); it undoes / redoes the PREVIOUS gesture (one gesture = one step) and there is nothing else to name";
+            *error =
+                parts[0] + " takes no argument (got " + std::to_string(parts.size() - 1) +
+                " parts); it undoes / redoes the PREVIOUS gesture (one gesture = one step) and there is nothing else to name";
             return false;
         }
         op->kind = (parts[0] == "undo") ? GizmoOp::Kind::Undo : GizmoOp::Kind::Redo;
         return true;
     }
-    *error = "the op '" + parts[0] +
-             "' is not recognised (only pick / select / drag / hit / grab / scrub / setkey / delkey / keypose / undo / redo)";
+    *error =
+        "the op '" + parts[0] +
+        "' is not recognised (only pick / select / drag / hit / grab / scrub / setkey / delkey / keypose / undo / redo)";
     return false;
 }
 
@@ -382,17 +398,20 @@ void GizmoSession::note(const std::string &line) { log_.push_back(line); }
 
 void GizmoSession::drain_timeline_log() {
     const std::vector<std::string> &lines = timeline().log();
-    for (std::size_t i = timeline_log_seen_; i < lines.size(); i++) note(lines[i]);
+    for (std::size_t i = timeline_log_seen_; i < lines.size(); i++)
+        note(lines[i]);
     timeline_log_seen_ = lines.size();
 }
 
 bool GizmoSession::validate_request(const GizmoSessionRequest &request, bool require_ops, std::string *error) {
     const auto fail = [error](const std::string &message) {
-        if (error != nullptr) *error = message;
+        if (error != nullptr)
+            *error = message;
         return false;
     };
     if (request.model_path.empty()) {
-        return fail("--model <pmx> is required: what is picked is the skeleton world position and the skinned vertices computed by the evaluator, and without a model there are none");
+        return fail(
+            "--model <pmx> is required: what is picked is the skeleton world position and the skinned vertices computed by the evaluator, and without a model there are none");
     }
     if (request.width <= 0 || request.height <= 0) {
         return fail("both width and height of --viewport-size must be > 0 (got " + std::to_string(request.width) + "x" +
@@ -402,7 +421,8 @@ bool GizmoSession::validate_request(const GizmoSessionRequest &request, bool req
         return fail("the bone capsule radius must be > 0 (got " + float_text(request.radius) + ")");
     }
     if (require_ops && request.ops.empty()) {
-        return fail("not a single --gizmo-op was given: what picking/dragging should run has to be named (the syntax is in --help)");
+        return fail(
+            "not a single --gizmo-op was given: what picking/dragging should run has to be named (the syntax is in --help)");
     }
     return true;
 }
@@ -431,47 +451,56 @@ void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &re
     dragging_ = false;
     drag_armed_ = false;
     grab_armed_ = false;
-    for (const std::string &line : timeline().meta().log) note(line);
+    for (const std::string &line : timeline().meta().log)
+        note(line);
 
     const SessionCamera first_frame = camera_view();
     note("[INFO] gizmo: model '" + timeline().meta().model_name + "', frames " +
          std::to_string(timeline().meta().start_frame) + ".." + std::to_string(timeline().meta().end_frame) +
          " (picked at frame " + std::to_string(request_.frame) + " frame)");
-    note("[INFO] gizmo: session camera source=" + first_frame.source + " from_track=" +
-         (first_frame.from_track ? "true" : "false") + " frame=" + std::to_string(request_.frame) +
-         " (the viewport and the pick use the SAME session camera - with a camera track that frame is sampled, without one it falls back to the default camera;"
-         " the sampling is one single sample_camera() from eval/motion_sampler.h)" + " look_at=" +
-         vec3_values_to_text(first_frame.camera.look_at) + " distance=" +
-         float_text(first_frame.camera.distance) + " fov=" +
-         float_text(first_frame.camera.fov_degrees) + " eye=" +
-         vec3_values_to_text(first_frame.camera.eye) + " forward=" +
-         vec3_values_to_text(camera_forward(first_frame.camera, viewport_aspect())));
+    note(
+        "[INFO] gizmo: session camera source=" + first_frame.source +
+        " from_track=" + (first_frame.from_track ? "true" : "false") + " frame=" + std::to_string(request_.frame) +
+        " (the viewport and the pick use the SAME session camera - with a camera track that frame is sampled, without one it falls back to the default camera;"
+        " the sampling is one single sample_camera() from eval/motion_sampler.h)" +
+        " look_at=" + vec3_values_to_text(first_frame.camera.look_at) +
+        " distance=" + float_text(first_frame.camera.distance) + " fov=" + float_text(first_frame.camera.fov_degrees) +
+        " eye=" + vec3_values_to_text(first_frame.camera.eye) +
+        " forward=" + vec3_values_to_text(camera_forward(first_frame.camera, viewport_aspect())));
     if (!first_frame.from_track) {
-        note("[WARN] gizmo: the motion has NOT ONE camera key => the pick uses the VMD camera KEY DEFAULTS"
-        " (viewport_default_camera: look_at=(0,10,0) distance=-45 fov=30). This is not a default camera that was read,"
-             " it is no camera that was read - the source and this line both say so (the same accounting as in the viewport work).");
+        note(
+            "[WARN] gizmo: the motion has NOT ONE camera key => the pick uses the VMD camera KEY DEFAULTS"
+            " (viewport_default_camera: look_at=(0,10,0) distance=-45 fov=30). This is not a default camera that was read,"
+            " it is no camera that was read - the source and this line both say so (the same accounting as in the viewport work).");
     }
     note("[INFO] gizmo: viewport " + std::to_string(request_.width) + "x" + std::to_string(request_.height) +
          " aspect=" + float_text(viewport_aspect()) + ", bone capsule radius " + float_text(request_.radius) +
          " units (the dump and the verdict both use this one number)");
     if (timeline().has_ik_graph()) {
-        note("[INFO] gizmo: this session holds a CONSTRAINT GRAPH:" + std::to_string(ik_graph_constraints()) + " constraints / " +
-             std::to_string(ik_graph_taken_over()) + " takeover frames, text sha256=" + ik_graph_sha256() +
-             " (the note in ADR-0011: it is a sibling of Scene, it is not in Scene and not in an edit request; the only writer is the interactive entry of the operator " +
-             std::string(kTakeoverOperatorName) + " - both the marker and the restore-as-recorded live in that one operator)");
+        note(
+            "[INFO] gizmo: this session holds a CONSTRAINT GRAPH:" + std::to_string(ik_graph_constraints()) +
+            " constraints / " + std::to_string(ik_graph_taken_over()) +
+            " takeover frames, text sha256=" + ik_graph_sha256() +
+            " (the note in ADR-0011: it is a sibling of Scene, it is not in Scene and not in an edit request; the only writer is the interactive entry of the operator " +
+            std::string(kTakeoverOperatorName) +
+            " - both the marker and the restore-as-recorded live in that one operator)");
     } else {
-        note("[INFO] gizmo: this session has NO constraint graph (--ik-graph was not given) => the graph cell of the summary names " +
-             timeline().edit_graph_slot() + ", while the grab-an-IK-bone-take-over-a-frame gesture does not hold here"
-             " (it says so by name); but the NAMED REFUSAL for this IK being off on this frame is independent of the graph - it is a fact of the model"
-             " (BoneIk + ik_switch_on)");
+        note(
+            "[INFO] gizmo: this session has NO constraint graph (--ik-graph was not given) => the graph cell of the summary names " +
+            timeline().edit_graph_slot() +
+            ", while the grab-an-IK-bone-take-over-a-frame gesture does not hold here"
+            " (it says so by name); but the NAMED REFUSAL for this IK being off on this frame is independent of the graph - it is a fact of the model"
+            " (BoneIk + ik_switch_on)");
     }
-    note("[INFO] gizmo: the write-back goes only through the operator '" + std::string(kEditOperatorSetName) + "' / '" +
-         std::string(kEditOperatorDeleteName) +
-         "' (the only write-back seam, session/edit_seam.h; it goes through the invoke entry - the Scene of the session is lent to the operator,"
-         " and the product is written by the session itself with the single encoder in eval/vmd_draft.h); there is no second path that changes data on the GUI side");
-    note("[INFO] gizmo: one session (the session is normalised): this class BORROWS the caller's TimelineSession (the one and only Scene);"
-         " this class does NOT open a second session (a second one of its own would give every reading here a"
-         " different set of bytes, and the two sides could not be compared at all)");
+    note(
+        "[INFO] gizmo: the write-back goes only through the operator '" + std::string(kEditOperatorSetName) + "' / '" +
+        std::string(kEditOperatorDeleteName) +
+        "' (the only write-back seam, session/edit_seam.h; it goes through the invoke entry - the Scene of the session is lent to the operator,"
+        " and the product is written by the session itself with the single encoder in eval/vmd_draft.h); there is no second path that changes data on the GUI side");
+    note(
+        "[INFO] gizmo: one session (the session is normalised): this class BORROWS the caller's TimelineSession (the one and only Scene);"
+        " this class does NOT open a second session (a second one of its own would give every reading here a"
+        " different set of bytes, and the two sides could not be compared at all)");
 }
 
 TimelineRequest timeline_request_of(const GizmoSessionRequest &request) {
@@ -488,12 +517,14 @@ TimelineRequest timeline_request_of(const GizmoSessionRequest &request) {
     return timeline;
 }
 
-bool open_own_gizmo_session(TimelineSession &timeline, GizmoSession &session,
-                            const GizmoSessionRequest &request, std::string *error) {
-    if (!GizmoSession::validate_request(request, true, error)) return false;
+bool open_own_gizmo_session(TimelineSession &timeline, GizmoSession &session, const GizmoSessionRequest &request,
+                            std::string *error) {
+    if (!GizmoSession::validate_request(request, true, error))
+        return false;
     std::string timeline_error;
     if (!timeline.open(timeline_request_of(request), &timeline_error)) {
-        if (error != nullptr) *error = "cannot open an evaluation session:" + timeline_error;
+        if (error != nullptr)
+            *error = "cannot open an evaluation session:" + timeline_error;
         return false;
     }
     session.adopt(timeline, request);
@@ -501,16 +532,19 @@ bool open_own_gizmo_session(TimelineSession &timeline, GizmoSession &session,
 }
 
 bool GizmoSession::open(TimelineSession &session, const GizmoSessionRequest &request, std::string *error) {
-    if (!validate_request(request, true, error)) return false;
+    if (!validate_request(request, true, error))
+        return false;
     adopt(session, request);
     return true;
 }
 
 bool GizmoSession::evaluate_at(int frame, std::string *error) {
-    if (evaluated_frame_ == frame) return true;
+    if (evaluated_frame_ == frame)
+        return true;
     timeline().go_to(static_cast<FrameIndex>(frame));
     if (!timeline().last_error().empty()) {
-        if (error != nullptr) *error = timeline().last_error();
+        if (error != nullptr)
+            *error = timeline().last_error();
         return false;
     }
     evaluated_frame_ = frame;
@@ -531,7 +565,8 @@ GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone) {
     BonePixelProjection out;
     out.bone = bone;
     if (timeline_ == nullptr) {
-        out.error = "[FAIL] bone pixel: this session has not borrowed a timeline session yet (load one first) - without an evaluated result there is no world position";
+        out.error =
+            "[FAIL] bone pixel: this session has not borrowed a timeline session yet (load one first) - without an evaluated result there is no world position";
         return out;
     }
     std::string error;
@@ -540,8 +575,9 @@ GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone) {
         return out;
     }
     if (request_.width <= 0 || request_.height <= 0) {
-        out.error = "[FAIL] bone pixel: the pixels used for picking / projection are " + std::to_string(request_.width) + "x" +
-                    std::to_string(request_.height) + " (both width and height must be > 0) - without pixels there is no projection"
+        out.error = "[FAIL] bone pixel: the pixels used for picking / projection are " +
+                    std::to_string(request_.width) + "x" + std::to_string(request_.height) +
+                    " (both width and height must be > 0) - without pixels there is no projection"
                     " (the only source on the window path is the viewport widget's own width()/height())";
         return out;
     }
@@ -567,14 +603,14 @@ GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone) {
     out.matrices = camera_view_projection(view.camera, viewport_aspect());
     out.camera_matrix_sha256 = session_camera_matrix_sha256(view.camera, viewport_aspect());
     out.world = world_translation(results[0].bones[static_cast<std::size_t>(bone)].world);
-    if (!project_world_to_pixel(out.matrices.view, out.matrices.projection, out.width, out.height,
-                                out.world, &out.pixel, &error)) {
+    if (!project_world_to_pixel(out.matrices.view, out.matrices.projection, out.width, out.height, out.world,
+                                &out.pixel, &error)) {
         out.error = "[FAIL] bone pixel: it does not project:" + error;
         return out;
     }
     out.look_at = view.camera.look_at;
-    if (!project_world_to_pixel(out.matrices.view, out.matrices.projection, out.width, out.height,
-                                out.look_at, &out.look_at_pixel, &error)) {
+    if (!project_world_to_pixel(out.matrices.view, out.matrices.projection, out.width, out.height, out.look_at,
+                                &out.look_at_pixel, &error)) {
         out.error = "[FAIL] bone pixel: the look-at point does not project:" + error;
         return out;
     }
@@ -585,19 +621,21 @@ GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone) {
 bool GizmoSession::pixel_ray(float px, float py, Ray *out, std::string *error) const {
     if (request_.width <= 0 || request_.height <= 0) {
         if (error != nullptr) {
-            *error = "[FAIL] gizmo: the pixels used for picking are " + std::to_string(request_.width) + "x" +
-                     std::to_string(request_.height) + " (both width and height must be > 0) - without pixels there is no ray."
-                     " the only source on the window path is the VIEWPORT WIDGET'S OWN width()/height()"
-                     " (MainWindow::sync_viewport_size() hands them over before every command; assembly and picking use the same pair;"
-                     " the 1280x800 placeholder was removed).";
+            *error =
+                "[FAIL] gizmo: the pixels used for picking are " + std::to_string(request_.width) + "x" +
+                std::to_string(request_.height) +
+                " (both width and height must be > 0) - without pixels there is no ray."
+                " the only source on the window path is the VIEWPORT WIDGET'S OWN width()/height()"
+                " (MainWindow::sync_viewport_size() hands them over before every command; assembly and picking use the same pair;"
+                " the 1280x800 placeholder was removed).";
         }
         return false;
     }
     const float aspect = viewport_aspect();
     const CameraParameters camera = camera_view().camera;
     if (!viewport_pixel_ray(camera, aspect, request_.width, request_.height, px, py, out, error)) {
-        if (error != nullptr) *error = "[FAIL] gizmo: no ray for pixel (" + float_text(px) + ", " +
-                                       float_text(py) + "): " + *error;
+        if (error != nullptr)
+            *error = "[FAIL] gizmo: no ray for pixel (" + float_text(px) + ", " + float_text(py) + "): " + *error;
         return false;
     }
     return true;
@@ -613,13 +651,16 @@ mmdm::BoneSelection GizmoSession::selection_view() const {
 GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::string &bone_name, int frame) const {
     TakeoverSubject subject;
     const Scene &scene = timeline().scene();
-    if (scene.models.empty()) return subject;
+    if (scene.models.empty())
+        return subject;
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
     const BoneIndex bone = skeleton.find(bone_name);
-    if (bone < 0) return subject;
+    if (bone < 0)
+        return subject;
     subject.ik_bone = bone;
     subject.is_ik_bone = skeleton.bones[static_cast<std::size_t>(bone)].ik.enabled;
-    if (!subject.is_ik_bone) return subject;
+    if (!subject.is_ik_bone)
+        return subject;
     MotionSampler sampler(scene.models[0]);
     SampledMotion sampled;
     sampled.resize(scene.models[0]);
@@ -636,10 +677,10 @@ GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::strin
         }
     }
     if (!subject.ik_on_at_frame) {
-        subject.ik_off_message =
-            subject.is_graph_chain
-                ? ik_takeover_ik_off_message(skeleton, timeline().ik_graph(), subject.constraint, bone, static_cast<FrameIndex>(frame))
-                : ik_off_without_graph_text(skeleton, bone, static_cast<FrameIndex>(frame));
+        subject.ik_off_message = subject.is_graph_chain
+                                     ? ik_takeover_ik_off_message(skeleton, timeline().ik_graph(), subject.constraint,
+                                                                  bone, static_cast<FrameIndex>(frame))
+                                     : ik_off_without_graph_text(skeleton, bone, static_cast<FrameIndex>(frame));
     }
     return subject;
 }
@@ -657,7 +698,7 @@ void GizmoSession::refuse_takeover(GizmoOpResult &result, const std::string &why
 }
 
 void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject &subject, int frame,
-                                   const mmdm::BoneSelection &view) {
+                                    const mmdm::BoneSelection &view) {
     result.takeover_attempted = true;
     result.takeover_chain = subject.chain_token;
     result.graph_sha_before = timeline().ik_graph_sha256();
@@ -668,17 +709,17 @@ void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject
     result.takeover = apply_takeover_request(timeline(), request, &view);
     result.graph_sha_after = timeline().ik_graph_sha256();
     result.graph_slot_after = timeline().edit_graph_slot();
-    note("[INFO] gizmo: the takeover half bone '" + result.bone_name + "' chain='" + subject.chain_token + "' frame=" +
-         std::to_string(frame) + "; operator '" + result.takeover.operator_name + "' found=" +
-         (result.takeover.operator_found ? "1" : "0") + " status=" + result.takeover.status + " wrote_edit=" +
-         (result.takeover.wrote_edit ? "1" : "0") + "; graph text sha256 " +
+    note("[INFO] gizmo: the takeover half bone '" + result.bone_name + "' chain='" + subject.chain_token +
+         "' frame=" + std::to_string(frame) + "; operator '" + result.takeover.operator_name +
+         "' found=" + (result.takeover.operator_found ? "1" : "0") + " status=" + result.takeover.status +
+         " wrote_edit=" + (result.takeover.wrote_edit ? "1" : "0") + "; graph text sha256 " +
          (result.graph_sha_before.empty() ? std::string("absent") : result.graph_sha_before) + " -> " +
-         (result.graph_sha_after.empty() ? std::string("absent") : result.graph_sha_after) +
-         " (takeover frames " + std::to_string(timeline().has_ik_graph() ? timeline().ik_graph().takeover.size() : 0) +
-         "; the summary cell " +
+         (result.graph_sha_after.empty() ? std::string("absent") : result.graph_sha_after) + " (takeover frames " +
+         std::to_string(timeline().has_ik_graph() ? timeline().ik_graph().takeover.size() : 0) + "; the summary cell " +
          result.graph_slot_before + " -> " + result.graph_slot_after + ")");
     for (const std::string &line : split(result.takeover.log, '\n')) {
-        if (!line.empty()) note(line);
+        if (!line.empty())
+            note(line);
     }
     if (!result.takeover.ok) {
         result.ok = false;
@@ -692,8 +733,7 @@ std::string GizmoSession::pose_digest_at(int frame, int bone, std::string *bone_
     if (bone_world != nullptr) {
         Mat4 world = Mat4{};
         const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
-        if (!results.empty() && bone >= 0 &&
-            static_cast<std::size_t>(bone) < results[0].bones.size()) {
+        if (!results.empty() && bone >= 0 && static_cast<std::size_t>(bone) < results[0].bones.size()) {
             world = results[0].bones[static_cast<std::size_t>(bone)].world;
         }
         *bone_world = matrix_json(world);
@@ -704,20 +744,19 @@ std::string GizmoSession::pose_digest_at(int frame, int bone, std::string *bone_
 void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
     const auto finish_upload = [&]() {
         result.upload_after = upload_evidence(result.frame, request_.width, request_.height);
-        result.upload_changed = (result.upload_before.ok && result.upload_after.ok &&
-                                 !result.upload_before.digest.empty() &&
-                                 result.upload_before.digest != result.upload_after.digest);
+        result.upload_changed =
+            (result.upload_before.ok && result.upload_after.ok && !result.upload_before.digest.empty() &&
+             result.upload_before.digest != result.upload_after.digest);
         if (result.upload_after.attempted && !result.upload_after.ok) {
             note("[FAIL] gizmo: after the edit the bytes-to-upload cannot be assembled:" + result.upload_after.error);
             return;
         }
-        note("[INFO] gizmo: the uploaded bytes frame=" + std::to_string(result.upload_after.frame) + " sha256=" +
-             result.upload_before.digest + " -> " + result.upload_after.digest + " changed=" +
-             (result.upload_changed ? "true" : "false") + " (instance 0 vertices sha256=" +
-             result.upload_before.instance0_vertex_sha256 + " -> " +
-             result.upload_after.instance0_vertex_sha256 + "; " +
-             std::to_string(result.upload_after.vertex_bytes) + " bytes of vertices + " +
-             std::to_string(result.upload_after.index_bytes) + " bytes of indices)");
+        note("[INFO] gizmo: the uploaded bytes frame=" + std::to_string(result.upload_after.frame) +
+             " sha256=" + result.upload_before.digest + " -> " + result.upload_after.digest +
+             " changed=" + (result.upload_changed ? "true" : "false") +
+             " (instance 0 vertices sha256=" + result.upload_before.instance0_vertex_sha256 + " -> " +
+             result.upload_after.instance0_vertex_sha256 + "; " + std::to_string(result.upload_after.vertex_bytes) +
+             " bytes of vertices + " + std::to_string(result.upload_after.index_bytes) + " bytes of indices)");
     };
     const bool wrote = result.edit.wrote_edit || (result.takeover_attempted && result.takeover.wrote_edit);
     if (!wrote) {
@@ -738,14 +777,13 @@ void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
     result.pose_after_sha256 = pose_digest_at(frame, result.bone, &result.bone_world_after);
     result.pose_changed = (!result.pose_before_sha256.empty() && !result.pose_after_sha256.empty() &&
                            result.pose_before_sha256 != result.pose_after_sha256);
-    note("[INFO] gizmo: edit visible frame=" + std::to_string(frame) + " bone #" + std::to_string(result.bone) +
-         " '" + result.bone_name + "' world=(" + result.bone_world_before + ") -> (" + result.bone_world_after +
-         ") pose_sha256=" + result.pose_before_sha256 + " -> " + result.pose_after_sha256 +
-         " pose_changed=" + (result.pose_changed ? "true" : "false") +
-         "; range max_frame " + std::to_string(result.max_frame_before) + " -> " +
-         std::to_string(result.max_frame_after) + ", timeline end frame " + std::to_string(result.timeline_end_before) +
-         " -> " + std::to_string(result.timeline_end_after) + " (frame cache invalidated " +
-         std::to_string(result.cache_entries_dropped) + " entries)");
+    note("[INFO] gizmo: edit visible frame=" + std::to_string(frame) + " bone #" + std::to_string(result.bone) + " '" +
+         result.bone_name + "' world=(" + result.bone_world_before + ") -> (" + result.bone_world_after +
+         ") pose_sha256=" + result.pose_before_sha256 + " -> " + result.pose_after_sha256 + " pose_changed=" +
+         (result.pose_changed ? "true" : "false") + "; range max_frame " + std::to_string(result.max_frame_before) +
+         " -> " + std::to_string(result.max_frame_after) + ", timeline end frame " +
+         std::to_string(result.timeline_end_before) + " -> " + std::to_string(result.timeline_end_after) +
+         " (frame cache invalidated " + std::to_string(result.cache_entries_dropped) + " entries)");
     finish_upload();
 }
 
@@ -755,7 +793,8 @@ ViewportScene GizmoSession::assemble_upload_scene(int frame, int width, int heig
     std::string eval_error;
     if (!evaluate_at(frame, &eval_error)) {
         scene.error = eval_error;
-        if (error != nullptr) *error = eval_error;
+        if (error != nullptr)
+            *error = eval_error;
         return scene;
     }
     SessionSceneRequest request;
@@ -763,8 +802,10 @@ ViewportScene GizmoSession::assemble_upload_scene(int frame, int width, int heig
     request.width = width;
     request.height = height;
     scene = build_viewport_scene_from_session(request, timeline());
-    for (const std::string &line : scene.log) note(line);
-    if (!scene.ok && error != nullptr) *error = scene.error;
+    for (const std::string &line : scene.log)
+        note(line);
+    if (!scene.ok && error != nullptr)
+        *error = scene.error;
     return scene;
 }
 

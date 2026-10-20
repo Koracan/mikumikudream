@@ -18,37 +18,42 @@ void mat_mul(const double a[9], const double b[9], double out[9]) {
     double result[9];
     for (int i = 0; i < 3; ++i) {
         for (int j = 0; j < 3; ++j) {
-            result[i * 3 + j] = a[i * 3 + 0] * b[0 * 3 + j] + a[i * 3 + 1] * b[1 * 3 + j] +
-                                a[i * 3 + 2] * b[2 * 3 + j];
+            result[i * 3 + j] = a[i * 3 + 0] * b[0 * 3 + j] + a[i * 3 + 1] * b[1 * 3 + j] + a[i * 3 + 2] * b[2 * 3 + j];
         }
     }
-    for (int i = 0; i < 9; ++i) out[i] = result[i];
+    for (int i = 0; i < 9; ++i)
+        out[i] = result[i];
 }
 
 void mat_transpose(const double a[9], double out[9]) {
     double result[9];
     for (int i = 0; i < 3; ++i) {
-        for (int j = 0; j < 3; ++j) result[i * 3 + j] = a[j * 3 + i];
+        for (int j = 0; j < 3; ++j)
+            result[i * 3 + j] = a[j * 3 + i];
     }
-    for (int i = 0; i < 9; ++i) out[i] = result[i];
+    for (int i = 0; i < 9; ++i)
+        out[i] = result[i];
 }
 
 void mat_apply(const double r[9], const double v[3], double out[3]) {
     double result[3];
-    for (int i = 0; i < 3; ++i) result[i] = r[i * 3 + 0] * v[0] + r[i * 3 + 1] * v[1] + r[i * 3 + 2] * v[2];
-    for (int i = 0; i < 3; ++i) out[i] = result[i];
+    for (int i = 0; i < 3; ++i)
+        result[i] = r[i * 3 + 0] * v[0] + r[i * 3 + 1] * v[1] + r[i * 3 + 2] * v[2];
+    for (int i = 0; i < 3; ++i)
+        out[i] = result[i];
 }
 
-void compose(const Rigid& outer, const Rigid& inner, Rigid& out) {
+void compose(const Rigid &outer, const Rigid &inner, Rigid &out) {
     Rigid result;
     mat_mul(outer.r, inner.r, result.r);
     double rotated[3];
     mat_apply(outer.r, inner.t, rotated);
-    for (int i = 0; i < 3; ++i) result.t[i] = rotated[i] + outer.t[i];
+    for (int i = 0; i < 3; ++i)
+        result.t[i] = rotated[i] + outer.t[i];
     out = result;
 }
 
-void invert(const Rigid& in, Rigid& out) {
+void invert(const Rigid &in, Rigid &out) {
     Rigid result;
     mat_transpose(in.r, result.r);
     double negated[3] = {-in.t[0], -in.t[1], -in.t[2]};
@@ -56,7 +61,7 @@ void invert(const Rigid& in, Rigid& out) {
     out = result;
 }
 
-void quat_to_matrix(const Vec4& q, double out[9]) {
+void quat_to_matrix(const Vec4 &q, double out[9]) {
     const double x = q.x, y = q.y, z = q.z, w = q.w;
     const double d = x * x + y * y + z * z + w * w;
     const double s = d > 0.0 ? 2.0 / d : 0.0;
@@ -95,12 +100,10 @@ void matrix_to_euler_xyz(const double m[9], double out[3]) {
     out[2] = 0.0;
 }
 
-bool follows_a_bone(RigidBodyMode mode) {
-    return mode == RigidBodyMode::FollowBone || mode == RigidBodyMode::Physics;
-}
+bool follows_a_bone(RigidBodyMode mode) { return mode == RigidBodyMode::FollowBone || mode == RigidBodyMode::Physics; }
 
-void accumulate(JointBoxFamily& family, const std::string& name, const double value[3], const Vec3& lower,
-                const Vec3& upper) {
+void accumulate(JointBoxFamily &family, const std::string &name, const double value[3], const Vec3 &lower,
+                const Vec3 &upper) {
     const double lo[3] = {lower.x, lower.y, lower.z};
     const double hi[3] = {upper.x, upper.y, upper.z};
     ++family.judged;
@@ -111,7 +114,8 @@ void accumulate(JointBoxFamily& family, const std::string& name, const double va
     for (int axis = 0; axis < 3; ++axis) {
         if (!finite_of(value[axis]) || !finite_of(lo[axis]) || !finite_of(hi[axis])) {
             non_finite = true;
-            if (worst_axis < 0) worst_axis = axis;
+            if (worst_axis < 0)
+                worst_axis = axis;
             continue;
         }
         const double excess = std::fmax(lo[axis] - value[axis], value[axis] - hi[axis]);
@@ -120,7 +124,8 @@ void accumulate(JointBoxFamily& family, const std::string& name, const double va
             worst_axis = axis;
         }
     }
-    if (!non_finite && !(worst > 0.0)) return;
+    if (!non_finite && !(worst > 0.0))
+        return;
     ++family.violating;
     if (worst > family.worst_excess || family.worst_axis < 0) {
         family.worst_excess = worst;
@@ -131,7 +136,7 @@ void accumulate(JointBoxFamily& family, const std::string& name, const double va
 
 }
 
-void mmd_rotation_matrix(const Vec3& euler_rad, double out[9]) {
+void mmd_rotation_matrix(const Vec3 &euler_rad, double out[9]) {
     const double cx = std::cos(euler_rad.x), sx = std::sin(euler_rad.x);
     const double cy = std::cos(euler_rad.y), sy = std::sin(euler_rad.y);
     const double cz = std::cos(euler_rad.z), sz = std::sin(euler_rad.z);
@@ -143,16 +148,16 @@ void mmd_rotation_matrix(const Vec3& euler_rad, double out[9]) {
     mat_mul(tmp, rz, out);
 }
 
-JointBoxSnapshot joint_box_snapshot(const Scene& scene, const JointBoxBodies& bodies) {
+JointBoxSnapshot joint_box_snapshot(const Scene &scene, const JointBoxBodies &bodies) {
     JointBoxSnapshot snapshot;
-    for (std::size_t model_index = 0; model_index < scene.models.size() && model_index < bodies.size();
-         ++model_index) {
-        const ModelInstance& model = scene.models[model_index];
-        const std::vector<JointBoxBody>& model_bodies = bodies[model_index];
-        for (const Joint& joint : model.joints) {
+    for (std::size_t model_index = 0; model_index < scene.models.size() && model_index < bodies.size(); ++model_index) {
+        const ModelInstance &model = scene.models[model_index];
+        const std::vector<JointBoxBody> &model_bodies = bodies[model_index];
+        for (const Joint &joint : model.joints) {
             const int index_a = joint.rigid_body_a;
             const int index_b = joint.rigid_body_b;
-            if (index_a < 0 || index_b < 0 || index_a == index_b) continue;
+            if (index_a < 0 || index_b < 0 || index_a == index_b)
+                continue;
             if (static_cast<std::size_t>(index_a) >= model.rigid_bodies.size() ||
                 static_cast<std::size_t>(index_b) >= model.rigid_bodies.size()) {
                 continue;
@@ -161,15 +166,17 @@ JointBoxSnapshot joint_box_snapshot(const Scene& scene, const JointBoxBodies& bo
                 static_cast<std::size_t>(index_b) >= model_bodies.size()) {
                 continue;
             }
-            const JointBoxBody& world_a = model_bodies[static_cast<std::size_t>(index_a)];
-            const JointBoxBody& world_b = model_bodies[static_cast<std::size_t>(index_b)];
-            if (!world_a.present || !world_b.present) continue;
-            const RigidBody& body_a = model.rigid_bodies[static_cast<std::size_t>(index_a)];
-            const RigidBody& body_b = model.rigid_bodies[static_cast<std::size_t>(index_b)];
-            const bool angular_family = body_a.mode == RigidBodyMode::PhysicsAndBone ||
-                                        body_b.mode == RigidBodyMode::PhysicsAndBone;
+            const JointBoxBody &world_a = model_bodies[static_cast<std::size_t>(index_a)];
+            const JointBoxBody &world_b = model_bodies[static_cast<std::size_t>(index_b)];
+            if (!world_a.present || !world_b.present)
+                continue;
+            const RigidBody &body_a = model.rigid_bodies[static_cast<std::size_t>(index_a)];
+            const RigidBody &body_b = model.rigid_bodies[static_cast<std::size_t>(index_b)];
+            const bool angular_family =
+                body_a.mode == RigidBodyMode::PhysicsAndBone || body_b.mode == RigidBodyMode::PhysicsAndBone;
             const bool translation_family = follows_a_bone(body_a.mode) && follows_a_bone(body_b.mode);
-            if (!angular_family && !translation_family) continue;
+            if (!angular_family && !translation_family)
+                continue;
 
             Rigid joint_rest;
             mmd_rotation_matrix(joint.orientation, joint_rest.r);
@@ -217,16 +224,14 @@ JointBoxSnapshot joint_box_snapshot(const Scene& scene, const JointBoxBodies& bo
                 const double difference[3] = {b.t[0] - a.t[0], b.t[1] - a.t[1], b.t[2] - a.t[2]};
                 double linear[3];
                 mat_apply(inverse_basis, difference, linear);
-                accumulate(snapshot.translation, name, linear, joint.linear_lower_limit,
-                           joint.linear_upper_limit);
+                accumulate(snapshot.translation, name, linear, joint.linear_lower_limit, joint.linear_upper_limit);
             }
             if (angular_family) {
                 double relative[9];
                 mat_mul(inverse_basis, b.r, relative);
                 double angles[3];
                 matrix_to_euler_xyz(relative, angles);
-                accumulate(snapshot.angular, name, angles, joint.angular_lower_limit,
-                           joint.angular_upper_limit);
+                accumulate(snapshot.angular, name, angles, joint.angular_lower_limit, joint.angular_upper_limit);
             }
         }
     }

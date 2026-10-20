@@ -27,7 +27,7 @@ struct FileDialogRequest {
 };
 
 FileDialogRequest file_dialog_request(FileDialogKind kind);
-const char* file_dialog_kind_name(FileDialogKind kind);
+const char *file_dialog_kind_name(FileDialogKind kind);
 
 struct FileDialogResult {
     bool answered = false;
@@ -39,9 +39,9 @@ struct FileDialogResult {
     std::vector<std::string> notes;
 };
 
-using AskAPerson = std::function<FileDialogResult(const FileDialogRequest&, FileDialogAnswers*)>;
+using AskAPerson = std::function<FileDialogResult(const FileDialogRequest &, FileDialogAnswers *)>;
 
-bool find_file_dialog_kind(const std::string& name, FileDialogKind* kind);
+bool find_file_dialog_kind(const std::string &name, FileDialogKind *kind);
 std::string declared_file_dialog_kinds();
 
 }

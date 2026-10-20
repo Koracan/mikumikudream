@@ -16,7 +16,7 @@
 namespace mmdm {
 namespace {
 
-OperatorResult fail(const std::string& message) {
+OperatorResult fail(const std::string &message) {
     OperatorResult result;
     result.ok = false;
     const std::string line = log_line(LogLevel::Fail, message);
@@ -25,39 +25,44 @@ OperatorResult fail(const std::string& message) {
     return result;
 }
 
-bool parse_int(const std::string& text, long long& out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_int(const std::string &text, long long &out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     out = value;
     return true;
 }
 
-bool parse_float(const std::string& text, float& out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_float(const std::string &text, float &out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const double value = std::strtod(text.c_str(), &end);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     out = static_cast<float>(value);
     return true;
 }
 
-std::string jvec3(const Vec3& v) {
+std::string jvec3(const Vec3 &v) {
     return std::string("[") + json::number(v.x) + "," + json::number(v.y) + "," + json::number(v.z) + "]";
 }
 
-std::string jmatrix(const Mat4& m) {
+std::string jmatrix(const Mat4 &m) {
     std::string out = "[";
     for (int i = 0; i < 16; i++) {
-        if (i != 0) out += ",";
+        if (i != 0)
+            out += ",";
         out += json::number(m.m[i]);
     }
     out += "]";
     return out;
 }
 
-void append_semantic_json(std::string& out, const CameraParameters& camera, long long frame) {
+void append_semantic_json(std::string &out, const CameraParameters &camera, long long frame) {
     out += "{\"frame\":";
     out += json::integer(frame);
     out += ",\"distance\":";
@@ -79,7 +84,7 @@ std::string csv_semantic_header() {
            "eye_x,eye_y,eye_z,fov,perspective";
 }
 
-std::string csv_semantic_row(const CameraParameters& camera, long long frame) {
+std::string csv_semantic_row(const CameraParameters &camera, long long frame) {
     std::string out = json::integer(frame);
     out += ",";
     out += json::number(camera.distance);
@@ -123,7 +128,7 @@ std::string csv_matrix_header() {
     return out;
 }
 
-std::string csv_matrix_columns(const CameraViewProjection& vp) {
+std::string csv_matrix_columns(const CameraViewProjection &vp) {
     std::string out;
     for (int i = 0; i < 16; i++) {
         out += ",";
@@ -136,7 +141,7 @@ std::string csv_matrix_columns(const CameraViewProjection& vp) {
     return out;
 }
 
-io::VmdCameraKey to_vmd_camera_key(const CameraKeyframe& source) {
+io::VmdCameraKey to_vmd_camera_key(const CameraKeyframe &source) {
     io::VmdCameraKey key;
     key.frame = static_cast<std::uint32_t>(source.frame);
     key.distance = source.distance;
@@ -146,8 +151,8 @@ io::VmdCameraKey to_vmd_camera_key(const CameraKeyframe& source) {
     key.rotation[0] = source.angle.x;
     key.rotation[1] = source.angle.y;
     key.rotation[2] = source.angle.z;
-    const InterpolationCurve* curves[6] = {&source.ix, &source.iy,      &source.iz,
-                                          &source.irotation, &source.idistance, &source.ifov};
+    const InterpolationCurve *curves[6] = {&source.ix,        &source.iy,        &source.iz,
+                                           &source.irotation, &source.idistance, &source.ifov};
     for (int c = 0; c < 6; c++) {
         key.curve[c].x1 = curves[c]->x1;
         key.curve[c].y1 = curves[c]->y1;
@@ -162,22 +167,24 @@ io::VmdCameraKey to_vmd_camera_key(const CameraKeyframe& source) {
 }
 
 Operator make_camera_dump_operator() {
-    Operator op{"camera_dump", {kWayExecute, false, false,
-                                OperatorVisibility::Visible}};
-    op.summary = "read a camera motion and write its per-frame camera parameters (position, angle, distance, perspective)";
+    Operator op{"camera_dump", {kWayExecute, false, false, OperatorVisibility::Visible}};
+    op.summary =
+        "read a camera motion and write its per-frame camera parameters (position, angle, distance, perspective)";
     op.params = {
-        {"motion", true,
-         "camera motion (VMD) to read; it must contain at least one camera key", "", ParamType::Text},
+        {"motion", true, "camera motion (VMD) to read; it must contain at least one camera key", "", ParamType::Text},
         {"output", true, "output file (JSONL for --format json, CSV for --format csv)", "", ParamType::Text},
         {"format", false, "json (default) or csv", "", ParamType::Text},
-        {"start", false, "first frame to write (default 0); frames before the first camera key repeat that key's value", "", ParamType::Integer},
+        {"start", false, "first frame to write (default 0); frames before the first camera key repeat that key's value",
+         "", ParamType::Integer},
         {"end", false, "last frame to write (default: the frame of the last camera key)", "", ParamType::Integer},
         {"aspect", false,
-         "picture aspect ratio width/height; every row then also carries the view and projection matrices, appended after the semantic fields", "", ParamType::Number},
+         "picture aspect ratio width/height; every row then also carries the view and projection matrices, appended after the semantic fields",
+         "", ParamType::Number},
         {"rewrite", false,
-         "also write the camera keys back out as a camera-only VMD (the read-then-write round trip; the light and self-shadow sections are copied through unchanged). A motion that also carries bone, morph or IK keys is refused: an MMD camera motion holds nothing but camera keys", "", ParamType::Text},
+         "also write the camera keys back out as a camera-only VMD (the read-then-write round trip; the light and self-shadow sections are copied through unchanged). A motion that also carries bone, morph or IK keys is refused: an MMD camera motion holds nothing but camera keys",
+         "", ParamType::Text},
     };
-    op.execute = [](const Params& params) -> OperatorResult {
+    op.execute = [](const Params &params) -> OperatorResult {
         OperatorResult result;
 
         const auto motion_param = params.find("motion");
@@ -189,7 +196,8 @@ Operator make_camera_dump_operator() {
             return fail("camera_dump requires --output <file>");
         }
         std::string format = "json";
-        if (const auto it = params.find("format"); it != params.end() && !it->second.empty()) format = it->second;
+        if (const auto it = params.find("format"); it != params.end() && !it->second.empty())
+            format = it->second;
         if (format != "json" && format != "csv") {
             return fail("unknown --format '" + format + "': expected json or csv");
         }
@@ -209,11 +217,11 @@ Operator make_camera_dump_operator() {
         if (!load_motion_file(motion_param->second, model, camera_motion, error, &load_stats)) {
             return fail("cannot read motion '" + motion_param->second + "': " + error);
         }
-        for (const SceneWarning& warning : model.warnings) {
+        for (const SceneWarning &warning : model.warnings) {
             result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
         }
 
-        const std::vector<CameraKeyframe>& keys = camera_motion.camera_keyframes;
+        const std::vector<CameraKeyframe> &keys = camera_motion.camera_keyframes;
         if (keys.empty()) {
             return fail("camera_dump: '" + motion_param->second +
                         "' carries 0 camera keyframes, so there is nothing to evaluate; refusing to exit 0 on "
@@ -222,18 +230,22 @@ Operator make_camera_dump_operator() {
         }
 
         FrameIndex last_key_frame = keys[0].frame;
-        for (const CameraKeyframe& key : keys) {
-            if (key.frame > last_key_frame) last_key_frame = key.frame;
+        for (const CameraKeyframe &key : keys) {
+            if (key.frame > last_key_frame)
+                last_key_frame = key.frame;
         }
         long long start = 0;
         long long end = static_cast<long long>(last_key_frame);
         if (const auto it = params.find("start"); it != params.end() && !it->second.empty()) {
-            if (!parse_int(it->second, start)) return fail("--start must be an integer, got '" + it->second + "'");
+            if (!parse_int(it->second, start))
+                return fail("--start must be an integer, got '" + it->second + "'");
         }
         if (const auto it = params.find("end"); it != params.end() && !it->second.empty()) {
-            if (!parse_int(it->second, end)) return fail("--end must be an integer, got '" + it->second + "'");
+            if (!parse_int(it->second, end))
+                return fail("--end must be an integer, got '" + it->second + "'");
         }
-        if (start < 0 || end < 0) return fail("--start/--end must not be negative");
+        if (start < 0 || end < 0)
+            return fail("--start/--end must not be negative");
         if (end < start) {
             return fail("--end (" + std::to_string(end) + ") is before --start (" + std::to_string(start) + ")");
         }
@@ -248,7 +260,7 @@ Operator make_camera_dump_operator() {
             if (!io::read_vmd_file(motion_param->second, rewrite_source, &read_error, &read_warnings)) {
                 return fail("cannot read motion '" + motion_param->second + "' at the file level: " + read_error);
             }
-            for (const std::string& warning : read_warnings) {
+            for (const std::string &warning : read_warnings) {
                 result.log.push_back(log_line(LogLevel::Warn, warning));
             }
             if (!rewrite_source.bone_keys.empty() || !rewrite_source.morph_keys.empty() ||
@@ -264,7 +276,7 @@ Operator make_camera_dump_operator() {
             rewrite_output = rewrite_source;
             rewrite_output.camera_keys.clear();
             rewrite_output.camera_keys.reserve(keys.size());
-            for (const CameraKeyframe& key : keys) {
+            for (const CameraKeyframe &key : keys) {
                 rewrite_output.camera_keys.push_back(to_vmd_camera_key(key));
             }
             std::vector<std::uint8_t> as_read_bytes;
@@ -273,11 +285,11 @@ Operator make_camera_dump_operator() {
             if (io::write_vmd_bytes(rewrite_source, as_read_bytes, &encode_error, nullptr) &&
                 io::write_vmd_bytes(rewrite_output, rewritten_bytes, &encode_error, nullptr) &&
                 as_read_bytes != rewritten_bytes) {
-                const std::size_t common = as_read_bytes.size() < rewritten_bytes.size()
-                                               ? as_read_bytes.size()
-                                               : rewritten_bytes.size();
+                const std::size_t common =
+                    as_read_bytes.size() < rewritten_bytes.size() ? as_read_bytes.size() : rewritten_bytes.size();
                 std::size_t at = 0;
-                while (at < common && as_read_bytes[at] == rewritten_bytes[at]) at++;
+                while (at < common && as_read_bytes[at] == rewritten_bytes[at])
+                    at++;
                 char refusal[1024];
                 std::snprintf(refusal, sizeof(refusal),
                               "camera_dump.rewrite_camera_section_not_identity: rewriting the camera keys gives "
@@ -293,9 +305,8 @@ Operator make_camera_dump_operator() {
         }
 
         char summary[768];
-        std::snprintf(summary, sizeof(summary),
-                      "camera motion '%s' parsed in %.1f ms | %zu camera keyframes (frames:", motion_param->second.c_str(),
-                      load_stats.total_ms(), keys.size());
+        std::snprintf(summary, sizeof(summary), "camera motion '%s' parsed in %.1f ms | %zu camera keyframes (frames:",
+                      motion_param->second.c_str(), load_stats.total_ms(), keys.size());
         std::string frame_list = summary;
         for (std::size_t i = 0; i < keys.size(); i++) {
             frame_list += " " + std::to_string(keys[i].frame);
@@ -308,12 +319,13 @@ Operator make_camera_dump_operator() {
         buffer.reserve(static_cast<std::size_t>(frame_count) * 256);
         if (format == "csv") {
             buffer += csv_semantic_header();
-            if (have_aspect) buffer += csv_matrix_header();
+            if (have_aspect)
+                buffer += csv_matrix_header();
             buffer += "\n";
         }
         for (long long frame = start; frame <= end; frame++) {
             const SampledCamera sampled = sample_camera(keys, static_cast<FrameIndex>(frame));
-            const CameraParameters& camera = sampled.camera;
+            const CameraParameters &camera = sampled.camera;
             if (format == "json") {
                 append_semantic_json(buffer, camera, frame);
                 if (have_aspect) {
@@ -326,17 +338,20 @@ Operator make_camera_dump_operator() {
                 buffer += "}\n";
             } else {
                 buffer += csv_semantic_row(camera, frame);
-                if (have_aspect) buffer += csv_matrix_columns(camera_view_projection(camera, aspect));
+                if (have_aspect)
+                    buffer += csv_matrix_columns(camera_view_projection(camera, aspect));
                 buffer += "\n";
             }
         }
 
         {
             std::ofstream out(output_param->second, std::ios::binary | std::ios::trunc);
-            if (!out) return fail("cannot open output file '" + output_param->second + "' for writing");
+            if (!out)
+                return fail("cannot open output file '" + output_param->second + "' for writing");
             out.write(buffer.data(), static_cast<std::streamsize>(buffer.size()));
             out.flush();
-            if (!out) return fail("failed to write output file '" + output_param->second + "'");
+            if (!out)
+                return fail("failed to write output file '" + output_param->second + "'");
         }
         std::snprintf(summary, sizeof(summary), "wrote %lld frames to %s as %s (%zu bytes)%s", frame_count,
                       output_param->second.c_str(), format.c_str(), buffer.size(),
@@ -349,7 +364,7 @@ Operator make_camera_dump_operator() {
             if (!io::write_vmd(rewrite_path, rewrite_output, &write_error, &warnings)) {
                 return fail("cannot write '" + rewrite_path + "': " + write_error);
             }
-            for (const std::string& warning : warnings) {
+            for (const std::string &warning : warnings) {
                 result.log.push_back(log_line(LogLevel::Warn, warning));
             }
             std::snprintf(summary, sizeof(summary),
@@ -357,10 +372,9 @@ Operator make_camera_dump_operator() {
                           "rewritten, the model name field and the %zu light / %zu self shadow / %zu IK / %zu bone "
                           "/ %zu morph key(s) were handed through byte for byte; the 24 byte interpolation blocks "
                           "are carried through)",
-                          rewrite_output.camera_keys.size(), rewrite_path.c_str(),
-                          rewrite_output.light_keys.size(), rewrite_output.self_shadow_keys.size(),
-                          rewrite_output.ik_keys.size(), rewrite_output.bone_keys.size(),
-                          rewrite_output.morph_keys.size());
+                          rewrite_output.camera_keys.size(), rewrite_path.c_str(), rewrite_output.light_keys.size(),
+                          rewrite_output.self_shadow_keys.size(), rewrite_output.ik_keys.size(),
+                          rewrite_output.bone_keys.size(), rewrite_output.morph_keys.size());
             result.log.push_back(log_line(LogLevel::Info, summary));
         }
 

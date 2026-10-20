@@ -16,10 +16,8 @@ Accumulator &accumulator() {
 }
 
 const char *const kPhaseNames[kPhaseCount] = {
-    "edit_digest", "motion_encode", "viewport_assembly",
-    "evaluation_replay", "state_and_log", "outline_and_live_range",
-    "real_time_world_advance",
-    "viewport_beat_present",
+    "edit_digest",   "motion_encode",          "viewport_assembly",       "evaluation_replay",
+    "state_and_log", "outline_and_live_range", "real_time_world_advance", "viewport_beat_present",
 };
 
 int index_of(Phase phase) { return static_cast<int>(phase); }
@@ -34,23 +32,25 @@ const char *phase_name(Phase phase) {
 PhaseTotals phase_totals() {
     const Accumulator &one = accumulator();
     PhaseTotals totals;
-    for (int i = 0; i < kPhaseCount; i++) totals.phase[i] = one.phase[i];
+    for (int i = 0; i < kPhaseCount; i++)
+        totals.phase[i] = one.phase[i];
     return totals;
 }
 
 void phase_totals_reset() {
     Accumulator &one = accumulator();
-    for (int i = 0; i < kPhaseCount; i++) one.phase[i] = PhaseReading{};
+    for (int i = 0; i < kPhaseCount; i++)
+        one.phase[i] = PhaseReading{};
 }
 
 std::string phase_totals_json() {
     const Accumulator &one = accumulator();
     std::string out = "{";
     for (int i = 0; i < kPhaseCount; i++) {
-        if (i != 0) out += ",";
-        out += json::quote(kPhaseNames[i]) + ":{" + json::quote("calls") + ":" +
-               json::integer(one.phase[i].calls) + "," + json::quote("ms") + ":" +
-               json::number(one.phase[i].ms) + "}";
+        if (i != 0)
+            out += ",";
+        out += json::quote(kPhaseNames[i]) + ":{" + json::quote("calls") + ":" + json::integer(one.phase[i].calls) +
+               "," + json::quote("ms") + ":" + json::number(one.phase[i].ms) + "}";
     }
     out += "}";
     return out;

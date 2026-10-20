@@ -37,7 +37,8 @@ namespace gui {
 
 AppPhysics AppSession::physics() {
     AppPhysics evidence;
-    if (session_ == nullptr) return evidence;
+    if (session_ == nullptr)
+        return evidence;
     const TimelineRun &meta = session_->meta();
     evidence.has_session = true;
     evidence.profile = meta.profile;
@@ -46,10 +47,12 @@ AppPhysics AppSession::physics() {
     evidence.step_seconds = meta.step_seconds;
     evidence.stepper = meta.physics_advanced;
     const int frame = session_->display_frame();
-    if (frame < 0) return evidence;
+    if (frame < 0)
+        return evidence;
     const TimelineFrameState state = session_->frame_state(static_cast<FrameIndex>(frame));
     evidence.frame = frame;
-    if (!state.present) return evidence;
+    if (!state.present)
+        return evidence;
     evidence.advanced = state.frames.physics_advanced;
     evidence.bones = state.frames.bone_count;
     evidence.bone_sha256 = state.frames.bone_sha256;
@@ -63,7 +66,8 @@ AppPhysics AppSession::physics() {
 
 AppEvidence AppSession::evidence() {
     AppEvidence evidence;
-    if (session_ == nullptr) return evidence;
+    if (session_ == nullptr)
+        return evidence;
     evidence.has_session = true;
     const EditProductEvidence product = product_evidence(*session_);
     evidence.product_ok = product.ok;
@@ -78,30 +82,31 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const std::string 
     if (session_ == nullptr) {
         outcome.status = "refused";
         outcome.message = "evidence: there is no session yet (first File -> New Project / Import PMX . VMD)"
-        " - there is no motion to encode into a product";
+                          " - there is no motion to encode into a product";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const AppEvidence found = evidence();
-    if (reading != nullptr) *reading = found;
+    if (reading != nullptr)
+        *reading = found;
     if (!found.product_ok) {
         outcome.status = "refused";
         outcome.message = "evidence: the product this session's motion encodes to right now cannot be"
-        " produced (" + found.problem + "); nothing was done";
+                          " produced (" +
+                          found.problem + "); nothing was done";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "evidence: this session's motion encodes to " + std::to_string(found.product_bytes) +
-                      " bytes, sha256=" + found.product_sha256 +
-                      " (produced because this request named it)";
+                      " bytes, sha256=" + found.product_sha256 + " (produced because this request named it)";
     return finish(std::move(outcome));
 }
 
 AppOutcome AppSession::digest_command(const std::string &scope, const std::string &frame,
-                                      const std::string &start_frame, const std::string &preview,
-                                      AppDigest *reading, const std::string &action) {
+                                      const std::string &start_frame, const std::string &preview, AppDigest *reading,
+                                      const std::string &action) {
     AppOutcome outcome = begin("digest", action);
     AppDigest found;
     found.has_session = session_ != nullptr;
@@ -110,15 +115,19 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
         outcome.message = "digest: there is no session yet (first File -> New Project / Import PMX . VMD)"
                           " - there are no bytes to digest";
         last_error_ = outcome.message;
-        if (reading != nullptr) *reading = found;
+        if (reading != nullptr)
+            *reading = found;
         return finish(std::move(outcome));
     }
     AppSessionDigests sources(this);
     Params params;
     params["scope"] = scope;
-    if (!frame.empty() && frame != "None") params["frame"] = frame;
-    if (!start_frame.empty() && start_frame != "None") params["start_frame"] = start_frame;
-    if (!preview.empty() && preview != "None") params["preview"] = preview;
+    if (!frame.empty() && frame != "None")
+        params["frame"] = frame;
+    if (!start_frame.empty() && start_frame != "None")
+        params["start_frame"] = start_frame;
+    if (!preview.empty() && preview != "None")
+        params["preview"] = preview;
 
     InteractionContext ctx;
     borrow_session_for_operator(kContentDigestOperatorName, session_.get(), &ctx);
@@ -128,20 +137,19 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
 
     OperatorResult result;
     std::string problem;
-    const CallStatus status = call_operator(kContentDigestOperatorName, params, result,
-                                            Way::Invoke, &ctx, &problem);
+    const CallStatus status = call_operator(kContentDigestOperatorName, params, result, Way::Invoke, &ctx, &problem);
     const bool refused = status != CallStatus::Ran || !result.ok;
     if (refused) {
         const std::string why = one_line_verdict_text(result.log);
         outcome.status = "refused";
-        outcome.message = !why.empty()
-                              ? why
-                              : (problem.empty()
-                                     ? ("digest: the content digest operator '" + std::string(kContentDigestOperatorName) +
-                                        "' did not run, so no digest was computed")
-                                     : ("digest: " + problem + " (nothing was computed)"));
+        outcome.message = !why.empty() ? why
+                                       : (problem.empty() ? ("digest: the content digest operator '" +
+                                                             std::string(kContentDigestOperatorName) +
+                                                             "' did not run, so no digest was computed")
+                                                          : ("digest: " + problem + " (nothing was computed)"));
         last_error_ = outcome.message;
-        if (reading != nullptr) *reading = found;
+        if (reading != nullptr)
+            *reading = found;
         return finish(std::move(outcome));
     }
     found.scope = scope;
@@ -152,13 +160,15 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = one_line_verdict_text(result.log);
-    if (reading != nullptr) *reading = found;
+    if (reading != nullptr)
+        *reading = found;
     return finish(std::move(outcome));
 }
 
 bool AppSession::reload_with_profile(const std::string &profile, std::string *error) {
     if (session_ == nullptr) {
-        if (error != nullptr) *error = "there is no session yet - there is no profile to switch";
+        if (error != nullptr)
+            *error = "there is no session yet - there is no profile to switch";
         return false;
     }
     if (session_->from_project()) {
@@ -171,8 +181,9 @@ AppOutcome AppSession::toggle_physics(const std::string &action) {
     AppOutcome outcome = begin("toggle_physics", action);
     if (session_ == nullptr) {
         outcome.status = "refused";
-        outcome.message = "physics preview: there is no session yet (first File -> New Project / Import PMX . VMD / Open Project) - "
-                          "without a session there is no profile to switch; this step changes not a single field and leaves no half product.";
+        outcome.message =
+            "physics preview: there is no session yet (first File -> New Project / Import PMX . VMD / Open Project) - "
+            "without a session there is no profile to switch; this step changes not a single field and leaves no half product.";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -187,7 +198,8 @@ AppOutcome AppSession::toggle_physics(const std::string &action) {
         profile_choice_ = previous_choice;
         outcome.status = "refused";
         outcome.message = "physics preview: switching the profile of the session from '" + from + "' to '" + target +
-                          "' did not happen:" + error + " (the old session and this selection are kept as they were - switching the profile is a"
+                          "' did not happen:" + error +
+                          " (the old session and this selection are kept as they were - switching the profile is a"
                           " LOAD, and a failure must leave no half session behind)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
@@ -195,12 +207,14 @@ AppOutcome AppSession::toggle_physics(const std::string &action) {
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "physics preview: " + std::string(was_physics ? "off" : "on") + " - the profile of the session is '" +
-                      from + "' -> '" + now.profile + "' (source " + now.profile_origin + ", substeps " +
-                      std::to_string(now.substeps) + ", physics=" + std::string(now.physics ? "on" : "off") +
-                      "); * the session was REALLY REBUILT (TimelineSession::open: the stepper and the evaluator are both the new profile "
-                      "one) => the preview and the EXPORT use the same profile *. The cost stated plainly: a rebuild = the undo stack and the selection"
-                      " are cleared and the cursor goes back to the start frame " + std::to_string(now.start_frame) + ".";
+    outcome.message =
+        "physics preview: " + std::string(was_physics ? "off" : "on") + " - the profile of the session is '" + from +
+        "' -> '" + now.profile + "' (source " + now.profile_origin + ", substeps " + std::to_string(now.substeps) +
+        ", physics=" + std::string(now.physics ? "on" : "off") +
+        "); * the session was REALLY REBUILT (TimelineSession::open: the stepper and the evaluator are both the new profile "
+        "one) => the preview and the EXPORT use the same profile *. The cost stated plainly: a rebuild = the undo stack and the selection"
+        " are cleared and the cursor goes back to the start frame " +
+        std::to_string(now.start_frame) + ".";
     return finish(std::move(outcome));
 }
 
@@ -209,9 +223,9 @@ AppOutcome AppSession::set_preview(const std::string &name, const std::string &a
     WorldStartPoint point = WorldStartPoint::StartFrame;
     if (!world_start_point_for(name, &point)) {
         outcome.status = "refused";
-        outcome.message = "set_preview: '" + name + "' is not one of the two previews ('" + kPreviewExport +
-                          "' / '" + kPreviewRealTime + "') - nothing was done and the cell is STILL '" +
-                          preview_ + "' (an unknown name is refused by name; it never falls back to the default).";
+        outcome.message = "set_preview: '" + name + "' is not one of the two previews ('" + kPreviewExport + "' / '" +
+                          kPreviewRealTime + "') - nothing was done and the cell is STILL '" + preview_ +
+                          "' (an unknown name is refused by name; it never falls back to the default).";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -222,8 +236,8 @@ AppOutcome AppSession::set_preview(const std::string &name, const std::string &a
         if (!moved.ok) {
             outcome.status = "refused";
             outcome.message = "set_preview: the session cannot move the world to the '" + name +
-                              "' preview:" + moved.problem +
-                              " - the cell is STILL '" + preview_ + "' (the two must agree: a cell that says"
+                              "' preview:" + moved.problem + " - the cell is STILL '" + preview_ +
+                              "' (the two must agree: a cell that says"
                               " one thing while the world is the other is exactly what must not happen).";
             last_error_ = outcome.message;
             return finish(std::move(outcome));
@@ -232,19 +246,21 @@ AppOutcome AppSession::set_preview(const std::string &name, const std::string &a
     preview_ = name;
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "set_preview: this session is now in the '" + name + "' preview (was '" + from +
-                      "'; the world starts from " + world_start_point_text(point) + ") - " +
-                      (moved.ok ? moved.text
-                                : std::string("there is no session yet, so there is no world to bring along"
-                                              " (the cell decides what the next load runs)")) +
-                      " | it is NOT an edit: no undo-stack entry, no dirty flag, and the cell does not travel"
-                      " with the project (the next load runs this preview; reopening a project returns to the default).";
+    outcome.message =
+        "set_preview: this session is now in the '" + name + "' preview (was '" + from + "'; the world starts from " +
+        world_start_point_text(point) + ") - " +
+        (moved.ok ? moved.text
+                  : std::string("there is no session yet, so there is no world to bring along"
+                                " (the cell decides what the next load runs)")) +
+        " | it is NOT an edit: no undo-stack entry, no dirty flag, and the cell does not travel"
+        " with the project (the next load runs this preview; reopening a project returns to the default).";
     return finish(std::move(outcome));
 }
 
 //   宿主在自己启动时说的那一句（见 app_session.h）：这一台用哪个渲染器。兑现不了的名字什么都不改。
 void AppSession::the_host_draws_with(const std::string &render_device) {
-    if (!cpu_render::RendererRegistry::instance().why_not_available(render_device).empty()) return;
+    if (!cpu_render::RendererRegistry::instance().why_not_available(render_device).empty())
+        return;
     render_device_ = render_device;
 }
 
@@ -252,8 +268,7 @@ void AppSession::the_host_draws_with(const std::string &render_device) {
 AppOutcome AppSession::set_render_device(const std::string &name, const std::string &action) {
     AppOutcome outcome = begin("set_render_device", action);
     const std::string from = render_device_;
-    if (const std::string why = cpu_render::RendererRegistry::instance().why_not_available(name);
-        !why.empty()) {
+    if (const std::string why = cpu_render::RendererRegistry::instance().why_not_available(name); !why.empty()) {
         outcome.status = "refused";
         outcome.message = "set_render_device: choosing '" + name + "' would not be honoured - " + why +
                           " - nothing was done and the cell is STILL '" + from + "'.";
@@ -287,7 +302,8 @@ AppOutcome AppSession::reset_physics(const std::string &action) {
         outcome.status = "refused";
         outcome.message = "reset physics: this session is in the '" + preview_ + "' preview and only the '" +
                           kPreviewRealTime + "' preview has a world that carries its own history - in the '" +
-                          preview_ + "' preview every read that needs the world replays it from the start frame,"
+                          preview_ +
+                          "' preview every read that needs the world replays it from the start frame,"
                           " so there is nothing to reseed. Nothing was done (switch with set_preview('" +
                           kPreviewRealTime + "') first).";
         last_error_ = outcome.message;
@@ -311,30 +327,31 @@ AppOutcome AppSession::reset_physics(const std::string &action) {
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::dump_bones(const std::string &path, const std::string &action,
-                                  const std::string &model_pin) {
+AppOutcome AppSession::dump_bones(const std::string &path, const std::string &action, const std::string &model_pin) {
     AppOutcome outcome = begin("dump_bones", action);
     outcome.bones_dump_attempted = true;
     outcome.bones_dump_path = path;
     if (path.empty()) {
         outcome.status = "refused";
         outcome.message = "the bone exit wants a PRODUCT PATH (--op dump-bones:<path>) - without a path there is"
-        " nothing to write; not one byte was written.";
+                          " nothing to write; not one byte was written.";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     if (session_ == nullptr) {
         outcome.status = "refused";
-        outcome.bones_dump_problem = "the bone exit: there is no session yet (first File -> New Project / Import PMX . VMD / Open Project)"
-                                     "- without a session there is no skeleton to hand over; not one byte was written.";
+        outcome.bones_dump_problem =
+            "the bone exit: there is no session yet (first File -> New Project / Import PMX . VMD / Open Project)"
+            "- without a session there is no skeleton to hand over; not one byte was written.";
         outcome.message = outcome.bones_dump_problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     if (session_->scene().models.empty()) {
         outcome.status = "refused";
-        outcome.bones_dump_problem = "the bone exit: this session has no model instance yet - there is no skeleton to hand over (import a .pmx first)"
-                                     "; not one byte was written.";
+        outcome.bones_dump_problem =
+            "the bone exit: this session has no model instance yet - there is no skeleton to hand over (import a .pmx first)"
+            "; not one byte was written.";
         outcome.message = outcome.bones_dump_problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
@@ -354,12 +371,13 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         }
     }
     int frame = session_->display_frame();
-    if (frame < 0) frame = session_->meta().start_frame;
+    if (frame < 0)
+        frame = session_->meta().start_frame;
     std::string problem;
     if (!session_->ensure_evaluation_at(static_cast<FrameIndex>(frame), &problem)) {
         outcome.status = "refused";
-        outcome.bones_dump_problem = "the bone exit " + quote(path) + ": the session cannot reach frame " + std::to_string(frame) +
-                                     ":" + problem + " (not one byte was written)";
+        outcome.bones_dump_problem = "the bone exit " + quote(path) + ": the session cannot reach frame " +
+                                     std::to_string(frame) + ":" + problem + " (not one byte was written)";
         outcome.message = outcome.bones_dump_problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
@@ -369,7 +387,8 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     const std::size_t skeleton_bones = scene.models[0].skeleton.bones.size();
     if (results.empty() || results.front().bones.size() != skeleton_bones) {
         outcome.status = "refused";
-        outcome.bones_dump_problem = "the bone exit " + quote(path) + ": the evaluated result does not match the skeleton (the skeleton has " +
+        outcome.bones_dump_problem = "the bone exit " + quote(path) +
+                                     ": the evaluated result does not match the skeleton (the skeleton has " +
                                      std::to_string(skeleton_bones) + " bones, the evaluated result " +
                                      std::to_string(results.empty() ? 0 : results.front().bones.size()) +
                                      ") - that is a defect, not no-model (not one byte was written)";
@@ -389,7 +408,8 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         text += json::integer(static_cast<long long>(i));
         text += ",\"m\":[";
         for (int k = 0; k < 16; k++) {
-            if (k != 0) text += ",";
+            if (k != 0)
+                text += ",";
             text += json::number(bones[i].world.m[k]);
         }
         text += "]}\n";
@@ -412,7 +432,8 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         const std::string why = fs_error.message();
         std::filesystem::remove(std::filesystem::u8path(part_path), fs_error);
         outcome.status = "refused";
-        outcome.message = "the bone exit " + quote(path) + ": renaming the temporary file into the product failed:" + why +
+        outcome.message = "the bone exit " + quote(path) +
+                          ": renaming the temporary file into the product failed:" + why +
                           " (the temporary file has been deleted - NO half product is left)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
@@ -425,13 +446,16 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     outcome.bones_dump_sha256 = digest;
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.product_summary = "the bone exit: the product " + quote(path) + " " + std::to_string(text.size()) +
-                              " bytes sha256=" + digest;
+    outcome.product_summary =
+        "the bone exit: the product " + quote(path) + " " + std::to_string(text.size()) + " bytes sha256=" + digest;
     outcome.message = "the bone exit " + quote(path) + ": frame " + std::to_string(frame) + " frames," +
-                      std::to_string(bones.size()) + " world matrices of the bones (the same fields as dump_bones --format json "
-                      ")," + std::to_string(text.size()) + " bytes sha256=" + digest +
-                      "; that frame was computed by THIS SESSION's EVALUATOR (profile='" + now.profile + "' physics=" +
-                      std::string(now.physics ? "on" : "off") + " substeps=" + std::to_string(now.substeps) +
+                      std::to_string(bones.size()) +
+                      " world matrices of the bones (the same fields as dump_bones --format json "
+                      ")," +
+                      std::to_string(text.size()) + " bytes sha256=" + digest +
+                      "; that frame was computed by THIS SESSION's EVALUATOR (profile='" + now.profile +
+                      "' physics=" + std::string(now.physics ? "on" : "off") +
+                      " substeps=" + std::to_string(now.substeps) +
                       ") - it is exactly the skeleton this window draws right now (the same evaluated result).";
     return finish(std::move(outcome));
 }

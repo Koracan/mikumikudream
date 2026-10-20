@@ -20,7 +20,7 @@ enum class Phase {
 
 constexpr int kPhaseCount = static_cast<int>(Phase::Count);
 
-const char* phase_name(Phase phase);
+const char *phase_name(Phase phase);
 
 struct PhaseReading {
     long long calls = 0;
@@ -36,13 +36,13 @@ void phase_totals_reset();
 std::string phase_totals_json();
 
 class PhaseTimer {
-public:
+  public:
     explicit PhaseTimer(Phase phase);
     ~PhaseTimer();
     PhaseTimer(const PhaseTimer &) = delete;
     PhaseTimer &operator=(const PhaseTimer &) = delete;
 
-private:
+  private:
     Phase phase_;
     std::chrono::steady_clock::time_point began_;
 };

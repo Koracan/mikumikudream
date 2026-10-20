@@ -46,11 +46,11 @@ void put_be32(std::vector<std::uint8_t> &out, std::uint32_t value) {
     out.push_back(static_cast<std::uint8_t>(value & 0xFFu));
 }
 
-void put_chunk(std::vector<std::uint8_t> &out, const char type[4],
-               const std::vector<std::uint8_t> &body) {
+void put_chunk(std::vector<std::uint8_t> &out, const char type[4], const std::vector<std::uint8_t> &body) {
     put_be32(out, static_cast<std::uint32_t>(body.size()));
     const std::size_t at = out.size();
-    for (int i = 0; i < 4; i++) out.push_back(static_cast<std::uint8_t>(type[i]));
+    for (int i = 0; i < 4; i++)
+        out.push_back(static_cast<std::uint8_t>(type[i]));
     out.insert(out.end(), body.begin(), body.end());
     put_be32(out, crc32_of(out.data() + at, out.size() - at, 0));
 }
@@ -79,23 +79,22 @@ std::vector<std::uint8_t> deflate_stored(const std::vector<std::uint8_t> &raw) {
     return out;
 }
 
-}  // namespace
+} // namespace
 
-bool write_png_rgb8(const std::string &path, int width, int height,
-                    const std::vector<std::uint8_t> &rgba8, std::string *problem) {
+bool write_png_rgb8(const std::string &path, int width, int height, const std::vector<std::uint8_t> &rgba8,
+                    std::string *problem) {
     if (width <= 0 || height <= 0) {
         if (problem != nullptr) {
-            *problem = "a PNG needs a positive width and height, got " + std::to_string(width) + "x" +
-                       std::to_string(height);
+            *problem =
+                "a PNG needs a positive width and height, got " + std::to_string(width) + "x" + std::to_string(height);
         }
         return false;
     }
     const std::size_t pixels = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
     if (rgba8.size() != pixels * 4) {
         if (problem != nullptr) {
-            *problem = "the pixel buffer is " + std::to_string(rgba8.size()) + " bytes, and " +
-                       std::to_string(width) + "x" + std::to_string(height) + " RGBA8 needs " +
-                       std::to_string(pixels * 4);
+            *problem = "the pixel buffer is " + std::to_string(rgba8.size()) + " bytes, and " + std::to_string(width) +
+                       "x" + std::to_string(height) + " RGBA8 needs " + std::to_string(pixels * 4);
         }
         return false;
     }
@@ -132,13 +131,15 @@ bool write_png_rgb8(const std::string &path, int width, int height,
     {
         std::ofstream stream(fs_path, std::ios::binary | std::ios::trunc);
         if (!stream) {
-            if (problem != nullptr) *problem = "cannot open '" + path + "' for writing";
+            if (problem != nullptr)
+                *problem = "cannot open '" + path + "' for writing";
             return false;
         }
         stream.write(reinterpret_cast<const char *>(png.data()), static_cast<std::streamsize>(png.size()));
         stream.flush();
         if (!stream) {
-            if (problem != nullptr) *problem = "writing '" + path + "' failed (disk full / read-only?)";
+            if (problem != nullptr)
+                *problem = "writing '" + path + "' failed (disk full / read-only?)";
             return false;
         }
     }
@@ -158,5 +159,5 @@ bool write_png_rgb8(const std::string &path, int width, int height,
     return true;
 }
 
-}  // namespace cpu_render
-}  // namespace mmdm
+} // namespace cpu_render
+} // namespace mmdm

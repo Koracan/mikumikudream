@@ -16,6 +16,6 @@ struct ComposeOptions {
     bool stamp = false;
 };
 
-bool compose_manifest(const ComposeOptions& options, std::string* err, std::string* info);
+bool compose_manifest(const ComposeOptions &options, std::string *err, std::string *info);
 
 }

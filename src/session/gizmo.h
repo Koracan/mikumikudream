@@ -11,9 +11,16 @@ namespace mmdm {
 namespace gui {
 
 enum class GizmoHandle {
-    TranslateX, TranslateY, TranslateZ,
-    TranslateYZ, TranslateZX, TranslateXY,
-    RotateX, RotateY, RotateZ, RotateView,
+    TranslateX,
+    TranslateY,
+    TranslateZ,
+    TranslateYZ,
+    TranslateZX,
+    TranslateXY,
+    RotateX,
+    RotateY,
+    RotateZ,
+    RotateView,
 };
 enum class GizmoSpace { World, Local };
 enum class GizmoConstraint { Axis, Plane, View };
@@ -85,8 +92,8 @@ std::string gizmo_drag_grab_syntax_text();
 
 std::string gizmo_op_syntax_text();
 
-bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width, int height,
-                            const Vec3 &point, Vec2 *out, std::string *error);
+bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width, int height, const Vec3 &point,
+                            Vec2 *out, std::string *error);
 
 struct GizmoHitRequest {
     Mat4 view;
@@ -153,8 +160,7 @@ struct GizmoHandleHit {
     std::vector<GizmoHitCandidate> candidates;
 };
 
-GizmoHandleHit decide_handle_hit_core(const GizmoHitRequest &request,
-                                      const std::vector<GizmoHitCandidate> &candidates,
+GizmoHandleHit decide_handle_hit_core(const GizmoHitRequest &request, const std::vector<GizmoHitCandidate> &candidates,
                                       bool ignore_tolerance);
 
 bool gizmo_hit_injection_active(std::string *warn_line);

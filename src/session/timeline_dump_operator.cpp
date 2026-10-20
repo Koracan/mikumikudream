@@ -25,30 +25,34 @@ using gui::TimelineStepKind;
 using gui::timeline_run_json;
 using gui::world_start_point_for;
 
-bool parse_int(const std::string& text, long long& out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_int(const std::string &text, long long &out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     out = value;
     return true;
 }
 
-bool parse_float(const std::string& text, float& out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_float(const std::string &text, float &out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const float value = std::strtof(text.c_str(), &end);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     out = value;
     return true;
 }
 
-std::string value_of(const Params& params, const char* name) {
+std::string value_of(const Params &params, const char *name) {
     const auto it = params.find(name);
     return it == params.end() ? std::string() : it->second;
 }
 
-bool names(const Params& params, const char* name) { return params.find(name) != params.end(); }
+bool names(const Params &params, const char *name) { return params.find(name) != params.end(); }
 
 std::string start_help() {
     char buffer[160];
@@ -59,8 +63,7 @@ std::string start_help() {
 
 std::string aspect_help() {
     char buffer[220];
-    std::snprintf(buffer, sizeof(buffer),
-                  "the picture aspect the session camera matrix uses (default %g = 1280/800)",
+    std::snprintf(buffer, sizeof(buffer), "the picture aspect the session camera matrix uses (default %g = 1280/800)",
                   static_cast<double>(TimelineRequest().camera_aspect));
     return std::string(buffer);
 }
@@ -68,25 +71,33 @@ std::string aspect_help() {
 std::string preview_help() {
     return std::string("which preview this session is in: '") + kPreviewExport +
            "' runs the world continuously from the start frame to the frame asked for (bit-for-bit reproducible;"
-           " what delivery and criteria read), '" + kPreviewRealTime +
+           " what delivery and criteria read), '" +
+           kPreviewRealTime +
            "' continues from the state it has and no scrub resets it, backwards included (the one you look at)."
            " Not given: the export preview (this run opens its own session: there is no host's live cell to read)";
 }
 
-std::string request_from_params(const Params& params, TimelineRequest& request) {
-    if (names(params, "model")) request.model_path = value_of(params, "model");
-    if (names(params, "motion")) request.motion_path = value_of(params, "motion");
-    if (names(params, "project-load")) request.project_load_path = value_of(params, "project-load");
-    if (names(params, "project-save")) request.project_save_path = value_of(params, "project-save");
-    if (names(params, "project-write-motion")) request.project_motion_out = value_of(params, "project-write-motion");
-    if (names(params, "project-write-graph")) request.project_graph_out = value_of(params, "project-write-graph");
-    if (names(params, "profile")) request.profile = value_of(params, "profile");
-    if (names(params, "ik-graph")) request.ik_graph_path = value_of(params, "ik-graph");
+std::string request_from_params(const Params &params, TimelineRequest &request) {
+    if (names(params, "model"))
+        request.model_path = value_of(params, "model");
+    if (names(params, "motion"))
+        request.motion_path = value_of(params, "motion");
+    if (names(params, "project-load"))
+        request.project_load_path = value_of(params, "project-load");
+    if (names(params, "project-save"))
+        request.project_save_path = value_of(params, "project-save");
+    if (names(params, "project-write-motion"))
+        request.project_motion_out = value_of(params, "project-write-motion");
+    if (names(params, "project-write-graph"))
+        request.project_graph_out = value_of(params, "project-write-graph");
+    if (names(params, "profile"))
+        request.profile = value_of(params, "profile");
+    if (names(params, "ik-graph"))
+        request.ik_graph_path = value_of(params, "ik-graph");
     if (names(params, "no-frame-cache")) {
         Switch cache_switch = Switch::On;
         if (!parse_switch_or_default(value_of(params, "no-frame-cache"), Switch::On, &cache_switch)) {
-            return "timeline_dump needs --no-frame-cache as a switch (" + switch_expectation() +
-                   "); nothing was done";
+            return "timeline_dump needs --no-frame-cache as a switch (" + switch_expectation() + "); nothing was done";
         }
         request.frame_cache = cache_switch != Switch::On;
     }
@@ -94,22 +105,21 @@ std::string request_from_params(const Params& params, TimelineRequest& request) 
         const std::string text = value_of(params, "preview");
         gui::WorldStartPoint point = gui::WorldStartPoint::StartFrame;
         if (!world_start_point_for(text, &point)) {
-            return "timeline_dump needs --preview " + std::string(kPreviewExport) + " or " +
-                   kPreviewRealTime + " (the two starting points of the world), got '" + text +
-                   "'; nothing was done";
+            return "timeline_dump needs --preview " + std::string(kPreviewExport) + " or " + kPreviewRealTime +
+                   " (the two starting points of the world), got '" + text + "'; nothing was done";
         }
         request.preview = text;
     }
 
     if (names(params, "start") || names(params, "end") || names(params, "substeps")) {
-        for (const char* const name : {"start", "end", "substeps"}) {
-            if (!names(params, name)) continue;
+        for (const char *const name : {"start", "end", "substeps"}) {
+            if (!names(params, name))
+                continue;
             const std::string text = value_of(params, name);
             const std::string flag = std::string("--") + name;
             long long number = 0;
             if (!parse_int(text, number)) {
-                return "timeline_dump needs a decimal integer after " + flag + ", got '" + text +
-                       "'; nothing was done";
+                return "timeline_dump needs a decimal integer after " + flag + ", got '" + text + "'; nothing was done";
             }
             if (flag == "--substeps") {
                 if (number < 1 || number > 1024) {
@@ -119,8 +129,8 @@ std::string request_from_params(const Params& params, TimelineRequest& request) 
                 continue;
             }
             if (number < 0) {
-                return "timeline_dump does not take a negative " + flag +
-                       " (the timeline counts whole frames), got '" + text + "'; nothing was done";
+                return "timeline_dump does not take a negative " + flag + " (the timeline counts whole frames), got '" +
+                       text + "'; nothing was done";
             }
             if (flag == "--start") {
                 request.start_frame = static_cast<int>(number);
@@ -134,7 +144,8 @@ std::string request_from_params(const Params& params, TimelineRequest& request) 
         float aspect = 0.0f;
         if (!parse_float(text, aspect) || !(aspect > 0.0f)) {
             return "timeline_dump needs --camera-aspect as a number > 0 (width over height, for example 1.6),"
-                   " got '" + text + "': a bad aspect is never clamped silently; nothing was done";
+                   " got '" +
+                   text + "': a bad aspect is never clamped silently; nothing was done";
         }
         request.camera_aspect = aspect;
     }
@@ -143,19 +154,21 @@ std::string request_from_params(const Params& params, TimelineRequest& request) 
         std::size_t begin = 0;
         while (begin <= text.size()) {
             const std::size_t comma = text.find(',', begin);
-            const std::string piece = text.substr(
-                begin, comma == std::string::npos ? std::string::npos : comma - begin);
+            const std::string piece =
+                text.substr(begin, comma == std::string::npos ? std::string::npos : comma - begin);
             long long frame = 0;
             if (!parse_int(piece, frame) || frame < 0) {
                 return "timeline_dump needs --scrub as non-negative decimal frames, comma separated (for example"
-                       " 0,1,2,30); got '" + piece + "'; nothing was done";
+                       " 0,1,2,30); got '" +
+                       piece + "'; nothing was done";
             }
             TimelineRequestStep step;
             step.kind = TimelineStepKind::Scrub;
             step.first = static_cast<FrameIndex>(frame);
             step.last = step.first;
             request.steps.push_back(step);
-            if (comma == std::string::npos) break;
+            if (comma == std::string::npos)
+                break;
             begin = comma + 1;
         }
     }
@@ -168,7 +181,8 @@ std::string request_from_params(const Params& params, TimelineRequest& request) 
         const std::string tail = dash == std::string::npos ? std::string() : text.substr(dash + 1);
         if (!parse_int(head, first) || !parse_int(tail, last) || first < 0 || last < first) {
             return "timeline_dump needs --play as <first>-<last> (two non-negative integers, last >= first); got"
-                   " '" + text + "'; nothing was done";
+                   " '" +
+                   text + "'; nothing was done";
         }
         TimelineRequestStep step;
         step.kind = TimelineStepKind::Play;
@@ -184,21 +198,21 @@ std::string request_from_params(const Params& params, TimelineRequest& request) 
         request.steps.push_back(step);
     }
 
-    if (const char* corrupt = std::getenv("MMDM_TIMELINE_CACHE_CORRUPT"); corrupt != nullptr && *corrupt != '\0') {
+    if (const char *corrupt = std::getenv("MMDM_TIMELINE_CACHE_CORRUPT"); corrupt != nullptr && *corrupt != '\0') {
         request.cache_corrupt = corrupt;
         if (request.cache_corrupt != "off-by-one") {
             return "timeline_dump cannot read $MMDM_TIMELINE_CACHE_CORRUPT='" + request.cache_corrupt +
                    "': only 'off-by-one' is known; nothing was done";
         }
     }
-    if (const char* base = std::getenv("MMDM_TIMELINE_TIME_BASE"); base != nullptr && *base != '\0') {
+    if (const char *base = std::getenv("MMDM_TIMELINE_TIME_BASE"); base != nullptr && *base != '\0') {
         request.time_base = base;
         if (request.time_base != kTimeBaseInteger && request.time_base != kTimeBaseFloat) {
             return "timeline_dump cannot read $MMDM_TIMELINE_TIME_BASE='" + request.time_base + "': only '" +
                    kTimeBaseInteger + "' and '" + kTimeBaseFloat + "' are known; nothing was done";
         }
     }
-    if (const char* write = std::getenv("MMDM_TIMELINE_WRITE_EDIT"); write != nullptr && *write != '\0') {
+    if (const char *write = std::getenv("MMDM_TIMELINE_WRITE_EDIT"); write != nullptr && *write != '\0') {
         long long frame = 0;
         if (!parse_int(write, frame) || frame < 0) {
             return "timeline_dump cannot read $MMDM_TIMELINE_WRITE_EDIT='" + std::string(write) +
@@ -208,16 +222,25 @@ std::string request_from_params(const Params& params, TimelineRequest& request) 
     }
 
     if (!request.project_load_path.empty()) {
-        const char* conflict = nullptr;
-        if (!request.model_path.empty()) conflict = "model";
-        else if (!request.motion_path.empty()) conflict = "motion";
-        else if (!request.ik_graph_path.empty()) conflict = "ik-graph";
-        else if (names(params, "start")) conflict = "start";
-        else if (names(params, "end")) conflict = "end";
-        else if (names(params, "profile")) conflict = "profile";
-        else if (names(params, "substeps")) conflict = "substeps";
-        else if (names(params, "camera-aspect")) conflict = "camera-aspect";
-        else if (names(params, "no-frame-cache")) conflict = "no-frame-cache";
+        const char *conflict = nullptr;
+        if (!request.model_path.empty())
+            conflict = "model";
+        else if (!request.motion_path.empty())
+            conflict = "motion";
+        else if (!request.ik_graph_path.empty())
+            conflict = "ik-graph";
+        else if (names(params, "start"))
+            conflict = "start";
+        else if (names(params, "end"))
+            conflict = "end";
+        else if (names(params, "profile"))
+            conflict = "profile";
+        else if (names(params, "substeps"))
+            conflict = "substeps";
+        else if (names(params, "camera-aspect"))
+            conflict = "camera-aspect";
+        else if (names(params, "no-frame-cache"))
+            conflict = "no-frame-cache";
         if (conflict != nullptr) {
             return "timeline_dump cannot take --" + std::string(conflict) +
                    " together with --project-load: every session-source parameter (model / motion / profile /"
@@ -239,7 +262,7 @@ std::string request_from_params(const Params& params, TimelineRequest& request) 
     return {};
 }
 
-bool write_report(const std::string& path, const std::string& text, std::string* problem) {
+bool write_report(const std::string &path, const std::string &text, std::string *problem) {
     std::string error;
     if (!gui::timeline_detail::write_binary_file(path, text.data(), text.size(), &error)) {
         *problem = "timeline_dump: " + error;
@@ -248,10 +271,10 @@ bool write_report(const std::string& path, const std::string& text, std::string*
     std::error_code fs_error;
     const auto on_disk = std::filesystem::file_size(std::filesystem::u8path(path), fs_error);
     if (fs_error || on_disk != text.size()) {
-        *problem = "timeline_dump wrote '" + path + "' but the product on disk is " +
-                   (fs_error ? std::string("unreadable (" + fs_error.message() + ")")
-                             : std::to_string(on_disk) + " bytes") +
-                   " while the report it wrote is " + std::to_string(text.size()) + " bytes";
+        *problem =
+            "timeline_dump wrote '" + path + "' but the product on disk is " +
+            (fs_error ? std::string("unreadable (" + fs_error.message() + ")") : std::to_string(on_disk) + " bytes") +
+            " while the report it wrote is " + std::to_string(text.size()) + " bytes";
         return false;
     }
     return true;
@@ -260,8 +283,7 @@ bool write_report(const std::string& path, const std::string& text, std::string*
 }
 
 Operator make_timeline_dump_operator() {
-    Operator op{"timeline_dump", {kWayExecute, false, false,
-                                  OperatorVisibility::Internal}};
+    Operator op{"timeline_dump", {kWayExecute, false, false, OperatorVisibility::Internal}};
     op.summary =
         "run the timeline headlessly on its own session and write the data it would display as one JSON"
         " report: every request's frame, the bone / vertex / normal / pose digests, cache hit or miss, where the"
@@ -271,44 +293,44 @@ Operator make_timeline_dump_operator() {
         {"output", true, "where that JSON report is written", "", ParamType::Text},
         {"model", false,
          "the model (.pmx) the geometry comes from; the evaluator's own skinning produces every vertex, normal"
-         " and bone position this run reports", "", ParamType::Text},
-        {"motion", false,
-         "the motion (.vmd) to play; a camera track inside it is the session's camera source too", "",
+         " and bone position this run reports",
+         "", ParamType::Text},
+        {"motion", false, "the motion (.vmd) to play; a camera track inside it is the session's camera source too", "",
          ParamType::Text},
         {"start", false, start_help(), "", ParamType::Integer},
-        {"profile", false,
-         "the physics profile by name or path, or none for pure FK/IK with no stepping at all", "",
+        {"profile", false, "the physics profile by name or path, or none for pure FK/IK with no stepping at all", "",
          ParamType::Text},
         {"substeps", false,
          "physics substeps per frame; not given means the profile's own default, and a profile of none steps"
-         " nothing at all", "", ParamType::Integer},
-        {"end", false, "the last frame of the range (default: the motion's last frame)", "",
-         ParamType::Integer},
+         " nothing at all",
+         "", ParamType::Integer},
+        {"end", false, "the last frame of the range (default: the motion's last frame)", "", ParamType::Integer},
         {"ik-graph", false,
          "the constraint graph (.ikgraph) this session holds; without it there is no IK grab takeover", "",
          ParamType::Text},
         {"project-load", false,
          "open the session from this project file instead; every other session-source parameter is inside that"
-         " file, so it is refused together with them", "", ParamType::Text},
+         " file, so it is refused together with them",
+         "", ParamType::Text},
         {"preview", false, preview_help(), "", ParamType::Text},
         {"no-frame-cache", false,
          "turn the frame cache off (giving it is 'on'; write --no-frame-cache=off to leave it on); it is only an"
-         " accelerator and every byte of the result stays the same", "", ParamType::Switch},
+         " accelerator and every byte of the result stays the same",
+         "", ParamType::Switch},
         {"camera-aspect", false, aspect_help(), "", ParamType::Number},
-        {"scrub", false,
-         "frames to scrub to, in the order given, comma separated (for example 0,1,2,30)", "", ParamType::Text},
-        {"play", false,
-         "first-last frames to play through, one frame at a time (for example 0-40)", "", ParamType::Text},
+        {"scrub", false, "frames to scrub to, in the order given, comma separated (for example 0,1,2,30)", "",
+         ParamType::Text},
+        {"play", false, "first-last frames to play through, one frame at a time (for example 0-40)", "",
+         ParamType::Text},
         {"project-save", false,
          "after the run, write the session's current state to this project file (saving is not undoable)", "",
          ParamType::Text},
-        {"project-write-motion", false, "write the session's motion as VMD bytes to this path", "",
-         ParamType::Text},
+        {"project-write-motion", false, "write the session's motion as VMD bytes to this path", "", ParamType::Text},
         {"project-write-graph", false,
-         "write the session's constraint graph to this path (refused by name when the session holds no graph)",
-         "", ParamType::Text},
+         "write the session's constraint graph to this path (refused by name when the session holds no graph)", "",
+         ParamType::Text},
     };
-    op.execute = [](const Params& params) -> OperatorResult {
+    op.execute = [](const Params &params) -> OperatorResult {
         OperatorResult result;
         const auto output = params.find("output");
         if (output == params.end() || output->second.empty()) {
@@ -331,8 +353,10 @@ Operator make_timeline_dump_operator() {
             bytes = static_cast<long long>(json.size());
             sha256 = sha256_of_text(json);
         }
-        for (const std::string& line : run.log) result.log.push_back(line);
-        if (!write_problem.empty()) result.log.push_back(log_line(LogLevel::Fail, write_problem));
+        for (const std::string &line : run.log)
+            result.log.push_back(line);
+        if (!write_problem.empty())
+            result.log.push_back(log_line(LogLevel::Fail, write_problem));
         if (written) {
             OperatorOutput product;
             product.role = "timeline_dump";
@@ -343,7 +367,8 @@ Operator make_timeline_dump_operator() {
         }
         if (!run.ok) {
             result.ok = false;
-            if (!run.error.empty()) result.log.push_back(log_line(LogLevel::Fail, run.error));
+            if (!run.error.empty())
+                result.log.push_back(log_line(LogLevel::Fail, run.error));
             return result;
         }
         if (!written) {
@@ -357,10 +382,9 @@ Operator make_timeline_dump_operator() {
                       " fps=%d requests=%zu evaluations=%lld cache_hits=%lld cache_misses=%lld rewinds=%lld"
                       " frame_cache=%s edit_unchanged=%s edit_records=%lld",
                       output->second.c_str(), bytes, sha256.c_str(), run.model_name.c_str(),
-                      run.motion_path.empty() ? "<none>" : run.motion_path.c_str(), run.start_frame,
-                      run.end_frame, run.fps, run.samples.size(), run.evaluations, run.cache_hits,
-                      run.cache_misses, run.rewinds, run.frame_cache ? "on" : "off",
-                      run.edit_unchanged ? "true" : "false", run.edit_records_after);
+                      run.motion_path.empty() ? "<none>" : run.motion_path.c_str(), run.start_frame, run.end_frame,
+                      run.fps, run.samples.size(), run.evaluations, run.cache_hits, run.cache_misses, run.rewinds,
+                      run.frame_cache ? "on" : "off", run.edit_unchanged ? "true" : "false", run.edit_records_after);
         result.log.push_back(log_line(LogLevel::Ok, summary));
         result.ok = true;
         return result;

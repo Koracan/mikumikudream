@@ -41,13 +41,16 @@ bool write_binary_file(const std::string &path, const void *data, std::size_t si
     const std::filesystem::path fs_path = std::filesystem::u8path(path);
     std::ofstream stream(fs_path, std::ios::binary | std::ios::trunc);
     if (!stream) {
-        if (error != nullptr) *error = "cannot open the output file '" + path + "' (cannot write into it)";
+        if (error != nullptr)
+            *error = "cannot open the output file '" + path + "' (cannot write into it)";
         return false;
     }
-    if (size != 0) stream.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
+    if (size != 0)
+        stream.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
     stream.flush();
     if (!stream) {
-        if (error != nullptr) *error = "writing '" + path + "' failed (disk full / read-only?)";
+        if (error != nullptr)
+            *error = "writing '" + path + "' failed (disk full / read-only?)";
         return false;
     }
     return true;
@@ -77,7 +80,8 @@ double frame_time_seconds_value(FrameIndex frame, const std::string &time_base) 
     if (time_base == kTimeBaseFloat) {
         const double step = 1.0 / static_cast<double>(kTimelineFPS);
         double seconds = 0.0;
-        for (FrameIndex f = 0; f < frame; f++) seconds += step;
+        for (FrameIndex f = 0; f < frame; f++)
+            seconds += step;
         return seconds;
     }
     const FrameTime time = frame_time(frame);
@@ -90,9 +94,7 @@ std::string frame_time_seconds_text(FrameIndex frame, const std::string &time_ba
 
 // 显示时刻绝不「上一拍 + 一格」：每一拍的取整误差会攒成系统项。
 
-std::int64_t beat_due_ns(std::int64_t anchor_ns, std::int64_t ordinal) {
-    return anchor_ns + ordinal * kBeatPeriodNs;
-}
+std::int64_t beat_due_ns(std::int64_t anchor_ns, std::int64_t ordinal) { return anchor_ns + ordinal * kBeatPeriodNs; }
 
 int beat_interval_ms(std::int64_t due_ns, std::int64_t now_ns) {
     const std::int64_t rounded = (due_ns - now_ns + kBeatNsPerMs / 2) / kBeatNsPerMs;
@@ -117,7 +119,8 @@ std::vector<std::string> TimelineSession::warn_codes() const {
     std::vector<std::string> codes;
     codes.reserve(warned_.size());
     for (const auto &entry : warned_) {
-        if (entry.second) codes.push_back(entry.first);
+        if (entry.second)
+            codes.push_back(entry.first);
     }
     return codes;
 }
@@ -148,21 +151,22 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     meta_.fps = kTimelineFPS;
     meta_.cache_corrupt = request.cache_corrupt.empty() ? std::string("none") : request.cache_corrupt;
     meta_.time_base = request.time_base.empty() ? std::string(kTimeBaseInteger) : request.time_base;
-    meta_.write_edit = request.write_edit_frame >= 0 ? std::to_string(request.write_edit_frame)
-                                                     : std::string("none");
+    meta_.write_edit = request.write_edit_frame >= 0 ? std::to_string(request.write_edit_frame) : std::string("none");
     meta_.camera_aspect = request.camera_aspect;
 
     const auto fail = [&](const std::string &message) {
         last_error_ = message;
         meta_.log.push_back("[FAIL] " + message);
-        if (error != nullptr) *error = message;
+        if (error != nullptr)
+            *error = message;
         return false;
     };
 
     WorldStartPoint requested_start = WorldStartPoint::StartFrame;
     if (!world_start_point_for(request.preview, &requested_start)) {
-        return fail(std::string("--preview '") + request.preview + "' is not one of '" + kPreviewExport +
-                    "' / '" + kPreviewRealTime + "': the world would silently start from the wrong place, so it is"
+        return fail(std::string("--preview '") + request.preview + "' is not one of '" + kPreviewExport + "' / '" +
+                    kPreviewRealTime +
+                    "': the world would silently start from the wrong place, so it is"
                     " refused by name and no session is created");
     }
     meta_.preview = request.preview;
@@ -177,8 +181,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                " the frame cache is not consulted, because the bytes of a frame are no longer a function of its number alone)"));
 
     if (request.model_path.empty() && request.project_load_path.empty()) {
-        return fail("the timeline needs --model <pmx>: the bone/vertex digests come from the evaluator's own skinning result, and without a model there is no data"
-        " (or open a session from a project file with --project-load <file.json>)");
+        return fail(
+            "the timeline needs --model <pmx>: the bone/vertex digests come from the evaluator's own skinning result, and without a model there is no data"
+            " (or open a session from a project file with --project-load <file.json>)");
     }
     if (request.start_frame < 0) {
         return fail("--start must not be negative (the timeline is integer frames, the start frame " +
@@ -202,14 +207,16 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         }
         project_.project_path = request.project_load_path;
         if (project_.models.size() > 1) {
-            return fail("the project file has " + std::to_string(project_.models.size()) +
-                        " model instances: multiple instances are out of scope here (the session is single-instance, ctx.active_model is always 0)"
-                        "- loading is refused rather than silently using only the first one");
+            return fail(
+                "the project file has " + std::to_string(project_.models.size()) +
+                " model instances: multiple instances are out of scope here (the session is single-instance, ctx.active_model is always 0)"
+                "- loading is refused rather than silently using only the first one");
         }
         if (project_.fps != kTimelineFPS) {
-            return fail("the timeline.fps= of the project file " + std::to_string(project_.fps) +
-                        " does not match the time base of this program " + std::to_string(kTimelineFPS) +
-                        ": there is one single implementation of frame number -> time, so interpreting these frame numbers by another fps is refused");
+            return fail(
+                "the timeline.fps= of the project file " + std::to_string(project_.fps) +
+                " does not match the time base of this program " + std::to_string(kTimelineFPS) +
+                ": there is one single implementation of frame number -> time, so interpreting these frame numbers by another fps is refused");
         }
         const bool profile_overridden = !request.profile_override.empty();
         request_.profile = profile_overridden ? request.profile_override : project_.session.profile;
@@ -225,8 +232,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         std::string model_error;
         if (!load_model_file(model_path, model, model_error, &load_stats)) {
             return fail("the project file '" + request.project_load_path + " of the model reference '" +
-                        project_.models[0].reference + "' (resolved to '" + model_path + "') cannot be read:" +
-                        model_error);
+                        project_.models[0].reference + "' (resolved to '" + model_path +
+                        "') cannot be read:" + model_error);
         }
         model.transform = project_.models[0].transform;
         model.motion = project_.models[0].motion;
@@ -241,14 +248,14 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         meta_.camera_keyframes = scene_.camera_keyframes.size();
         motion_frames = project_.end_record;
         project_record_end_ = project_.end_record;
-        meta_.log.push_back("[INFO] timeline: project file '" + request.project_load_path + "' loaded: format=" +
-                            project_.format + "; model reference='" + project_.models[0].reference +
-                            "' (resolved to '" + model_path + "'); the motion is EMBEDDED: bone keys " +
-                            std::to_string(scene_.models[0].motion.bone_keyframe_count()) + " / morph keys " +
-                            std::to_string(scene_.models[0].motion.morph_keyframe_count()) + " / camera keys " +
-                            std::to_string(scene_.camera_keyframes.size()) +
-                            "; the load record in the file end=" + std::to_string(project_.end_record) + " end_live=" +
-                            std::to_string(project_.end_live) + " (the end frame is a DERIVED quantity: recomputed from the keys after loading)");
+        meta_.log.push_back(
+            "[INFO] timeline: project file '" + request.project_load_path + "' loaded: format=" + project_.format +
+            "; model reference='" + project_.models[0].reference + "' (resolved to '" + model_path +
+            "'); the motion is EMBEDDED: bone keys " + std::to_string(scene_.models[0].motion.bone_keyframe_count()) +
+            " / morph keys " + std::to_string(scene_.models[0].motion.morph_keyframe_count()) + " / camera keys " +
+            std::to_string(scene_.camera_keyframes.size()) + "; the load record in the file end=" +
+            std::to_string(project_.end_record) + " end_live=" + std::to_string(project_.end_live) +
+            " (the end frame is a DERIVED quantity: recomputed from the keys after loading)");
         if (!project_.models[0].motion_source.empty()) {
             const std::string source_path =
                 project_resolve_reference(request.project_load_path, project_.models[0].motion_source);
@@ -266,26 +273,30 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                 carrier_.reencoded_bytes = reproduction.bytes.size();
                 carrier_.source_bytes = source_bytes.size();
                 carrier_.first_difference = reproduction.first_difference;
-                for (const std::string &text : reproduction.warnings) meta_.log.push_back("[WARN] vmd: " + text);
+                for (const std::string &text : reproduction.warnings)
+                    meta_.log.push_back("[WARN] vmd: " + text);
                 if (!reproduction.ok) {
-                    meta_.log.push_back("[WARN] motion_edit.carrier: the carrier self-check cannot run to the end (re-encoding failed:" +
-                                        reproduction.error +
-                                        ") => whether this motion reproduces byte for byte has NO VERDICT (the write-back says so too)");
+                    meta_.log.push_back(
+                        "[WARN] motion_edit.carrier: the carrier self-check cannot run to the end (re-encoding failed:" +
+                        reproduction.error +
+                        ") => whether this motion reproduces byte for byte has NO VERDICT (the write-back says so too)");
                 } else if (reproduction.matches_source) {
                     meta_.log.push_back("[INFO] " + carrier_identical_text(carrier_));
                 } else {
                     meta_.log.push_back("[WARN] " + carrier_not_reproducible_text(carrier_));
-                    meta_.log.push_back("[WARN] timeline: this verdict from loading stays in the session (carrier); the write-back path"
-                    " says it again verbatim - the GUI does NOT refuse to save: destroying what the user just did is worse than a few"
-                    " bytes changing while saying so clearly (the CLI motion_set_key does refuse on the same file, that is a deliberate"
-                    " difference; the naming on the GUI side is produced by"
-                    " carrier_not_reproducible_text() in src/session/edit_seam.h). What is compared here is the SOURCE MOTION FILE,"
-                                        " and the motion embedded in the project file is that source AFTER the edits");
+                    meta_.log.push_back(
+                        "[WARN] timeline: this verdict from loading stays in the session (carrier); the write-back path"
+                        " says it again verbatim - the GUI does NOT refuse to save: destroying what the user just did is worse than a few"
+                        " bytes changing while saying so clearly (the CLI motion_set_key does refuse on the same file, that is a deliberate"
+                        " difference; the naming on the GUI side is produced by"
+                        " carrier_not_reproducible_text() in src/session/edit_seam.h). What is compared here is the SOURCE MOTION FILE,"
+                        " and the motion embedded in the project file is that source AFTER the edits");
                 }
             } else {
                 carrier_.unchecked_reason =
-                    "the source motion reference motion_source='" + project_.models[0].motion_source + "' cannot be read (" +
-                    source_error + "): it is only a DIAGNOSTIC reference (the motion itself is embedded in the project file and loading is unaffected)," +
+                    "the source motion reference motion_source='" + project_.models[0].motion_source +
+                    "' cannot be read (" + source_error +
+                    "): it is only a DIAGNOSTIC reference (the motion itself is embedded in the project file and loading is unaffected)," +
                     " the reproducibility of the carrier has NO VERDICT (it is not passed)";
                 meta_.log.push_back("[WARN] motion_edit.carrier: " + carrier_.unchecked_reason);
             }
@@ -305,30 +316,27 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         Motion camera_motion;
         MotionLoadStats motion_stats;
         std::string motion_error;
-        if (!load_motion_file(request.motion_path, scene_.models[0], camera_motion, motion_error,
-                              &motion_stats)) {
+        if (!load_motion_file(request.motion_path, scene_.models[0], camera_motion, motion_error, &motion_stats)) {
             return fail("cannot read motion '" + request.motion_path + "':" + motion_error);
         }
         motion_frames = static_cast<long long>(scene_.models[0].motion.max_frame);
         scene_.camera_keyframes = camera_motion.camera_keyframes;
-        camera_source_ = scene_.camera_keyframes.empty()
-                             ? std::string()
-                             : ("motion(" + request.motion_path + ")");
+        camera_source_ = scene_.camera_keyframes.empty() ? std::string() : ("motion(" + request.motion_path + ")");
         meta_.camera_track_source = camera_source_;
         meta_.camera_keyframes = scene_.camera_keyframes.size();
-        meta_.log.push_back("[INFO] timeline: motion '" + request.motion_path + "' parsed in " +
-                            std::to_string(motion_stats.total_ms()) + " ms | bone keyframes " +
-                            std::to_string(scene_.models[0].motion.bone_keyframe_count()) +
-                            " | morph keyframes " +
-                            std::to_string(scene_.models[0].motion.morph_keyframe_count()) +
-                            " | camera keyframes " + std::to_string(camera_motion.camera_keyframes.size()) +
-                            " (the camera track goes into the SCENE (Scene::camera_keyframes); the viewport and the pick both sample it)");
+        meta_.log.push_back(
+            "[INFO] timeline: motion '" + request.motion_path + "' parsed in " +
+            std::to_string(motion_stats.total_ms()) + " ms | bone keyframes " +
+            std::to_string(scene_.models[0].motion.bone_keyframe_count()) + " | morph keyframes " +
+            std::to_string(scene_.models[0].motion.morph_keyframe_count()) + " | camera keyframes " +
+            std::to_string(camera_motion.camera_keyframes.size()) +
+            " (the camera track goes into the SCENE (Scene::camera_keyframes); the viewport and the pick both sample it)");
         {
             std::vector<std::uint8_t> source_bytes;
             std::string read_error;
             if (nanoem_support::read_binary_file(request.motion_path, source_bytes, read_error)) {
-                const MotionReproduction reproduction = reproduce_motion(
-                    scene_.models[0], camera_motion, source_bytes, UnkeyedPlacement::Anchored);
+                const MotionReproduction reproduction =
+                    reproduce_motion(scene_.models[0], camera_motion, source_bytes, UnkeyedPlacement::Anchored);
                 carrier_.checked = true;
                 carrier_.ok = reproduction.ok;
                 carrier_.error = reproduction.error;
@@ -340,34 +348,37 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                     meta_.log.push_back("[WARN] vmd: " + text);
                 }
                 if (!reproduction.ok) {
-                    meta_.log.push_back("[WARN] motion_edit.carrier: the carrier self-check cannot run to the end (re-encoding failed:" +
-                                        reproduction.error +
-                                        ") => whether this motion reproduces byte for byte has NO VERDICT (the write-back says so too)");
+                    meta_.log.push_back(
+                        "[WARN] motion_edit.carrier: the carrier self-check cannot run to the end (re-encoding failed:" +
+                        reproduction.error +
+                        ") => whether this motion reproduces byte for byte has NO VERDICT (the write-back says so too)");
                 } else if (reproduction.matches_source) {
                     meta_.log.push_back("[INFO] " + carrier_identical_text(carrier_));
                 } else {
                     meta_.log.push_back("[WARN] " + carrier_not_reproducible_text(carrier_));
-                    meta_.log.push_back("[WARN] timeline: this verdict from loading stays in the session (carrier);"
-                                        " the write-back path says it again verbatim - the GUI does NOT refuse to save: destroying what the user"
-                                        " just did is worse than a few bytes changing while saying so clearly (the CLI motion_set_key does"
-                                        " refuse on the same file, that is a deliberate difference; the naming on the GUI side is produced by "
-                                        "carrier_not_reproducible_text() in src/session/edit_seam.h)");
+                    meta_.log.push_back(
+                        "[WARN] timeline: this verdict from loading stays in the session (carrier);"
+                        " the write-back path says it again verbatim - the GUI does NOT refuse to save: destroying what the user"
+                        " just did is worse than a few bytes changing while saying so clearly (the CLI motion_set_key does"
+                        " refuse on the same file, that is a deliberate difference; the naming on the GUI side is produced by "
+                        "carrier_not_reproducible_text() in src/session/edit_seam.h)");
                 }
             } else {
-                carrier_.unchecked_reason =
-                    "the original bytes of the source motion cannot be read (" + read_error +
-                    ") => the reproducibility of the carrier has NO VERDICT (it is not passed)";
+                carrier_.unchecked_reason = "the original bytes of the source motion cannot be read (" + read_error +
+                                            ") => the reproducibility of the carrier has NO VERDICT (it is not passed)";
                 meta_.log.push_back("[WARN] motion_edit.carrier: " + carrier_.unchecked_reason);
             }
         }
         if (scene_.camera_keyframes.empty()) {
-            meta_.log.push_back("[INFO] timeline: this motion has NOT ONE camera key => the session camera = "
-                                "viewport_default_camera(frame) (source=vmd-key-defaults). This is not "
-                                " a default camera that was read, it is no camera that was read (the same accounting as in the viewport work).");
+            meta_.log.push_back(
+                "[INFO] timeline: this motion has NOT ONE camera key => the session camera = "
+                "viewport_default_camera(frame) (source=vmd-key-defaults). This is not "
+                " a default camera that was read, it is no camera that was read (the same accounting as in the viewport work).");
         }
     } else if (request.project_load_path.empty()) {
-        carrier_.unchecked_reason = "this session has no motion file (no --motion, and it was not loaded from a project file)"
-                                    "=> the carrier self-check has NO VERDICT (it is not passed)";
+        carrier_.unchecked_reason =
+            "this session has no motion file (no --motion, and it was not loaded from a project file)"
+            "=> the carrier self-check has NO VERDICT (it is not passed)";
         meta_.log.push_back("[INFO] timeline: " + carrier_.unchecked_reason);
     }
     for (const SceneWarning &warning : scene_.models[0].warnings) {
@@ -378,9 +389,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     const long long end_frame =
         request_.end_frame >= 0
             ? request_.end_frame
-            : (have_motion_record
-                   ? std::max<long long>(motion_frames, static_cast<long long>(request_.start_frame))
-                   : static_cast<long long>(request_.start_frame));
+            : (have_motion_record ? std::max<long long>(motion_frames, static_cast<long long>(request_.start_frame))
+                                  : static_cast<long long>(request_.start_frame));
     if (end_frame < request_.start_frame) {
         return fail("--end (" + std::to_string(end_frame) + ") is earlier than --start (" +
                     std::to_string(request_.start_frame) + ")");
@@ -396,43 +406,48 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         const FrameIndex record = static_cast<FrameIndex>(end_frame);
         scene_.models[0].motion.max_frame = live;
         scene_.timeline.end = live;
-        meta_.log.push_back("[INFO] timeline: project file loaded: the end frame is a DERIVED quantity - the live value recomputed from the keys = " +
-                            std::to_string(live) + "; the load record in the file end=" + std::to_string(record) +
-                            " / end_live=" + std::to_string(project_.end_live) +
-                            " (the two records are diagnostics only and must NOT overwrite the live value - two values side by side)");
+        meta_.log.push_back(
+            "[INFO] timeline: project file loaded: the end frame is a DERIVED quantity - the live value recomputed from the keys = " +
+            std::to_string(live) + "; the load record in the file end=" + std::to_string(record) +
+            " / end_live=" + std::to_string(project_.end_live) +
+            " (the two records are diagnostics only and must NOT overwrite the live value - two values side by side)");
     }
 
     meta_.log.push_back("[INFO] timeline: model '" + scene_.models[0].name + "' (" +
                         std::to_string(scene_.models[0].skeleton.bones.size()) + " bones, " +
-                        std::to_string(scene_.models[0].vertices.size()) + " vertices) x 1 instance, "
-                        "frames " + std::to_string(request_.start_frame) + ".." + std::to_string(end_frame) +
-                        " (" + std::to_string(end_frame - request_.start_frame + 1) +
-                        " frames), skin=SkeletonEvaluator::skin (read " +
-                        std::to_string(load_stats.total_ms()) + " ms)");
+                        std::to_string(scene_.models[0].vertices.size()) +
+                        " vertices) x 1 instance, "
+                        "frames " +
+                        std::to_string(request_.start_frame) + ".." + std::to_string(end_frame) + " (" +
+                        std::to_string(end_frame - request_.start_frame + 1) +
+                        " frames), skin=SkeletonEvaluator::skin (read " + std::to_string(load_stats.total_ms()) +
+                        " ms)");
 
     std::string profile_label = request_.profile;
     const int requested_substeps = request_.substeps;
-    ResolvedPhysicsInputs inputs = resolve_physics_inputs_without_physics(
-        requested_substeps > 0 ? requested_substeps : kSubstepsWithoutPhysics);
+    ResolvedPhysicsInputs inputs =
+        resolve_physics_inputs_without_physics(requested_substeps > 0 ? requested_substeps : kSubstepsWithoutPhysics);
     if (request_.profile != "none") {
         PhysicsProfileLoad loaded = resolve_physics_profile(request_.profile);
-        for (const std::string &line : loaded.log) meta_.log.push_back(line);
+        for (const std::string &line : loaded.log)
+            meta_.log.push_back(line);
         if (!loaded.ok()) {
             std::string joined;
             for (const std::string &line : loaded.errors) {
                 meta_.log.push_back("[FAIL] " + line);
-                if (!joined.empty()) joined += " | ";
+                if (!joined.empty())
+                    joined += " | ";
                 joined += line;
             }
             return fail("the physics profile '" + request_.profile + "' cannot be used:" + joined);
         }
         const int substeps = requested_substeps > 0 ? requested_substeps : loaded.profile.substeps;
         if (!loaded.profile.allows_substeps(substeps)) {
-            return fail("--substeps " + std::to_string(substeps) +
-                        " is not allowed by the profile '" + loaded.profile.name + "' (allowed " +
-                        loaded.profile.allowed_substeps_text() +
-                        "): the substep count is part of the physical discretisation, and a value outside the allowed set of the"
-                        " profile makes the result incomparable with anything recorded");
+            return fail(
+                "--substeps " + std::to_string(substeps) + " is not allowed by the profile '" + loaded.profile.name +
+                "' (allowed " + loaded.profile.allowed_substeps_text() +
+                "): the substep count is part of the physical discretisation, and a value outside the allowed set of the"
+                " profile makes the result incomparable with anything recorded");
         }
         profile_label = loaded.profile.name;
         meta_.profile = loaded.profile.name;
@@ -442,8 +457,10 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         std::string profile_sha_error;
         meta_.profile_sha256 = profile_source_sha256(loaded.profile, &profile_sha_error);
         if (meta_.profile_sha256.empty()) {
-            return fail("the physics profile '" + request_.profile + "': the source digest of it cannot be computed (" + profile_sha_error +
-                        "): without a digest there is no identity and the export would degrade into resolving by name once again - refused, no session is created.");
+            return fail(
+                "the physics profile '" + request_.profile + "': the source digest of it cannot be computed (" +
+                profile_sha_error +
+                "): without a digest there is no identity and the export would degrade into resolving by name once again - refused, no session is created.");
         }
         const Vec3 *gravity_override = from_project() ? &scene_.physics.gravity : nullptr;
         inputs = resolve_physics_inputs(loaded.profile, substeps, gravity_override);
@@ -459,20 +476,20 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
 
         meta_.substeps = inputs.substeps;
         meta_.step_seconds = inputs.step_seconds;
-        meta_.log.push_back("[INFO] timeline: physics: profile '" + loaded.profile.name + "' (" +
-                            loaded.profile.origin_name() + "), " + std::to_string(substeps) +
-                            " substep(s), step_seconds=" +
-                            reading_text(inputs.step_seconds) +
-                            ", gravity=" + reading_text(inputs.gravity.x) + "/" + reading_text(inputs.gravity.y) +
-                            "/" + reading_text(inputs.gravity.z) + " (" + inputs.gravity_source + ")" +
-                            " -> physics really advances and the write-back lands on the pose channels (every visible frame, the start frame included, advances N substeps)");
+        meta_.log.push_back(
+            "[INFO] timeline: physics: profile '" + loaded.profile.name + "' (" + loaded.profile.origin_name() + "), " +
+            std::to_string(substeps) + " substep(s), step_seconds=" + reading_text(inputs.step_seconds) +
+            ", gravity=" + reading_text(inputs.gravity.x) + "/" + reading_text(inputs.gravity.y) + "/" +
+            reading_text(inputs.gravity.z) + " (" + inputs.gravity_source + ")" +
+            " -> physics really advances and the write-back lands on the pose channels (every visible frame, the start frame included, advances N substeps)");
     } else {
         meta_.profile = "none";
         meta_.profile_origin = "null-stepper";
         meta_.substeps = inputs.substeps;
         meta_.step_seconds = inputs.step_seconds;
-        meta_.log.push_back("[INFO] timeline: physics: profile 'none' -> an empty stepper (pure FK/IK),"
-                            " physics-driven bones stay at the animated pose (the evaluator emits eval.physics_not_advanced)");
+        meta_.log.push_back(
+            "[INFO] timeline: physics: profile 'none' -> an empty stepper (pure FK/IK),"
+            " physics-driven bones stay at the animated pose (the evaluator emits eval.physics_not_advanced)");
     }
     request_.substeps = inputs.substeps;
     meta_.physics_advanced = owned_stepper_ != nullptr;
@@ -487,9 +504,10 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                         " beat clock keeps a schedule on whole nanoseconds and hands the timer the remaining"
                         " milliseconds of it (the nominal beat period itself is never rounded)");
     if (request.time_base == kTimeBaseFloat) {
-        meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_TIME_BASE=float-fps is injected: frame number -> time became"
-        " a FLOATING POINT ACCUMULATION of += 1/fps per frame (it drifts). This is a TEST INJECTION"
-        " (counter-proof of the timeline: the time base must go red), not a normal path.");
+        meta_.log.push_back(
+            "[WARN] timeline: $MMDM_TIMELINE_TIME_BASE=float-fps is injected: frame number -> time became"
+            " a FLOATING POINT ACCUMULATION of += 1/fps per frame (it drifts). This is a TEST INJECTION"
+            " (counter-proof of the timeline: the time base must go red), not a normal path.");
     }
     if (const char *inject_input = std::getenv("MMDM_TIMELINE_INJECT_WORLD_INPUT");
         inject_input != nullptr && std::strcmp(inject_input, "") != 0) {
@@ -512,7 +530,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         if (inject_world_input_frame_ < request_.start_frame || inject_world_input_frame_ > end_frame) {
             return fail("$MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME=" + std::to_string(parsed) +
                         " falls outside [start, end] = [" + std::to_string(request_.start_frame) + ", " +
-                        std::to_string(end_frame) + "]: the injection would never reach that frame anyway (a typo "
+                        std::to_string(end_frame) +
+                        "]: the injection would never reach that frame anyway (a typo "
                         "must not be silent)");
         }
         meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_INJECT_WORLD_INPUT=" + inject_world_input_mode_ +
@@ -521,22 +540,24 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                             "normal path.");
     }
     if (request.cache_corrupt == "off-by-one") {
-        meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_CACHE_CORRUPT=off-by-one is injected: the LOOKUP"
-        " key of the frame cache is shifted by one (querying frame N uses the key of frame N-1) => a hit returns the data of"
-        " the PREVIOUS frame. This is a TEST INJECTION (counter-proof: the cache must go red), not a normal path.");
+        meta_.log.push_back(
+            "[WARN] timeline: $MMDM_TIMELINE_CACHE_CORRUPT=off-by-one is injected: the LOOKUP"
+            " key of the frame cache is shifted by one (querying frame N uses the key of frame N-1) => a hit returns the data of"
+            " the PREVIOUS frame. This is a TEST INJECTION (counter-proof: the cache must go red), not a normal path.");
     } else if (!request.cache_corrupt.empty()) {
         return fail("$MMDM_TIMELINE_CACHE_CORRUPT='" + request.cache_corrupt +
                     "' is not recognised: only 'off-by-one' is (a mistyped value must not be silently ignored)");
     }
     if (request.write_edit_frame >= 0) {
-        meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_WRITE_EDIT=" +
-                            std::to_string(request.write_edit_frame) +
-                            " is injected: scrubbing to this frame writes A KEY into the motion (= scrubbing wrote edit data,"
-                            " which the ticket forbids in item 5). This is a TEST INJECTION (counter-proof: scrubbing must go red), not a normal path.");
+        meta_.log.push_back(
+            "[WARN] timeline: $MMDM_TIMELINE_WRITE_EDIT=" + std::to_string(request.write_edit_frame) +
+            " is injected: scrubbing to this frame writes A KEY into the motion (= scrubbing wrote edit data,"
+            " which the ticket forbids in item 5). This is a TEST INJECTION (counter-proof: scrubbing must go red), not a normal path.");
         if (request.write_edit_frame < request_.start_frame || request.write_edit_frame > end_frame) {
             return fail("$MMDM_TIMELINE_WRITE_EDIT=" + std::to_string(request.write_edit_frame) +
                         " falls outside [start, end] = [" + std::to_string(request_.start_frame) + ", " +
-                        std::to_string(end_frame) + "]: the injection would never reach that frame anyway (a typo must not be silent)");
+                        std::to_string(end_frame) +
+                        "]: the injection would never reach that frame anyway (a typo must not be silent)");
         }
     }
 
@@ -546,8 +567,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         std::string shrink_problem;
         shrink_last_frame_keys(&deleted, &shrink_problem);
         meta_.log.push_back("[INFO] timeline: after the $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 injection:"
-                            " the live range [start, end] = [" + std::to_string(request_.start_frame) + ", " +
-                            std::to_string(scene_.timeline.end) + "], " +
+                            " the live range [start, end] = [" +
+                            std::to_string(request_.start_frame) + ", " + std::to_string(scene_.timeline.end) + "], " +
                             std::to_string(deleted.size()) + " bone keys deleted" +
                             (shrink_problem.empty() ? "" : ("(named:" + shrink_problem + ")")));
     }
@@ -568,8 +589,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         graph_text = project_.graph.bytes;
         ik_graph_source_ = project_.graph.source;
         graph_label = "the opaque blob in the project file (carrier " + std::string(project_blob_carrier(graph_text)) +
-                      ", source=" + (project_.graph.source.empty() ? std::string("<none>")
-                                                                   : project_.graph.source) + ")";
+                      ", source=" + (project_.graph.source.empty() ? std::string("<none>") : project_.graph.source) +
+                      ")";
         have_graph = true;
     }
     if (have_graph) {
@@ -579,13 +600,13 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         }
         meta_.ik_graph_text_bytes = ik_graph_text().size();
         meta_.ik_graph_text_sha256 = ik_graph_sha256();
-        meta_.log.push_back("[INFO] timeline: constraint graph " + graph_label + " loaded:" +
-                            std::to_string(ik_graph_.constraints.size()) + " constraints / " +
-                            std::to_string(ik_graph_.takeover.size()) + " takeover frames, text " +
-                            std::to_string(meta_.ik_graph_text_bytes) + " bytes sha256=" +
-                            meta_.ik_graph_text_sha256 +
-                            " (held by the session; the only serialiser is ik_constraint_graph_to_text/from_text - at load time"
-                            " it is rewritten byte for byte with it, read and write are stable)");
+        meta_.log.push_back(
+            "[INFO] timeline: constraint graph " + graph_label +
+            " loaded:" + std::to_string(ik_graph_.constraints.size()) + " constraints / " +
+            std::to_string(ik_graph_.takeover.size()) + " takeover frames, text " +
+            std::to_string(meta_.ik_graph_text_bytes) + " bytes sha256=" + meta_.ik_graph_text_sha256 +
+            " (held by the session; the only serialiser is ik_constraint_graph_to_text/from_text - at load time"
+            " it is rewritten byte for byte with it, read and write are stable)");
     }
     meta_.edit_graph = edit_graph_slot();
     meta_.ok = true;
@@ -618,23 +639,27 @@ long long TimelineSession::world_steps() const {
 int TimelineSession::cache_key(FrameIndex frame) const { return static_cast<int>(frame); }
 
 int TimelineSession::cache_lookup_key(FrameIndex frame) const {
-    if (request_.cache_corrupt == "off-by-one") return static_cast<int>(frame) - 1;
+    if (request_.cache_corrupt == "off-by-one")
+        return static_cast<int>(frame) - 1;
     return static_cast<int>(frame);
 }
 
 bool TimelineSession::ensure_evaluation_at(FrameIndex frame, std::string *problem) {
     go_to(frame);
     if (!last_error_.empty()) {
-        if (problem != nullptr) *problem = last_error_;
+        if (problem != nullptr)
+            *problem = last_error_;
         return false;
     }
-    if (world_frame_ == frame) return true;
+    if (world_frame_ == frame)
+        return true;
     TimelineFrameSample rerun;
     if (!seek_world(frame, &rerun)) {
         if (problem != nullptr) {
-            *problem = last_error_.empty()
-                           ? ("[FAIL] timeline: recomputing the evaluator to frame " + std::to_string(frame) + " failed")
-                           : last_error_;
+            *problem =
+                last_error_.empty()
+                    ? ("[FAIL] timeline: recomputing the evaluator to frame " + std::to_string(frame) + " failed")
+                    : last_error_;
         }
         return false;
     }
@@ -645,14 +670,14 @@ void TimelineSession::write_edit_record(FrameIndex frame) {
     ModelInstance &model = scene_.models[0];
     BoneTrack *track = nullptr;
     for (BoneTrack &candidate : model.motion.bone_tracks) {
-        if (candidate.keyframes.empty()) continue;
+        if (candidate.keyframes.empty())
+            continue;
         track = &candidate;
         break;
     }
     if (track == nullptr) {
         track = &model.motion.bone_tracks.emplace_back();
-        track->bone_name = model.skeleton.bones.empty() ? std::string("center")
-                                                        : model.skeleton.bones[0].name;
+        track->bone_name = model.skeleton.bones.empty() ? std::string("center") : model.skeleton.bones[0].name;
     }
     BoneKeyframe key;
     key.frame = frame;
@@ -660,10 +685,10 @@ void TimelineSession::write_edit_record(FrameIndex frame) {
     model.motion.max_frame = std::max<FrameIndex>(model.motion.max_frame, frame);
     note_edit_data_may_have_changed();
     edit_records_written_++;
-    log_.push_back("[FAIL] timeline: scrubbing to frame " + std::to_string(frame) +
-                        " wrote a key into the motion (track '" + track->bone_name + "', now " +
-                        std::to_string(track->keyframes.size()) +
-                        " keys): this is what the ticket FORBIDS in item 5 (a scrub writes no edit data and does not go on the undo stack).");
+    log_.push_back(
+        "[FAIL] timeline: scrubbing to frame " + std::to_string(frame) + " wrote a key into the motion (track '" +
+        track->bone_name + "', now " + std::to_string(track->keyframes.size()) +
+        " keys): this is what the ticket FORBIDS in item 5 (a scrub writes no edit data and does not go on the undo stack).");
 }
 
 TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
@@ -693,7 +718,8 @@ std::string TimelineSession::out_of_range_text(FrameIndex frame) const {
     return "[FAIL] timeline: frame " + std::to_string(frame) + " is not in [start, end] = [" +
            std::to_string(request_.start_frame) + ", " + std::to_string(scene_.timeline.end) +
            "] (the timeline has only this segment; an out-of-range scrub must not be silently clamped. The end here is the LIVE range:"
-           " the load record is " + std::to_string(meta_.end_frame) + ", and the two differ after an edit)";
+           " the load record is " +
+           std::to_string(meta_.end_frame) + ", and the two differ after an edit)";
 }
 
 bool TimelineSession::move_cursor(FrameIndex frame) {
@@ -708,8 +734,8 @@ bool TimelineSession::move_cursor(FrameIndex frame) {
         return false;
     }
     display_frame_ = frame;
-    log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cursor=only world=" +
-                   std::to_string(world_frame_) +
+    log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) +
+                   " cursor=only world=" + std::to_string(world_frame_) +
                    (world_frame_ == static_cast<int>(frame)
                         ? " (the world is already on this frame)"
                         : " (the world is NOT on this frame: it runs when a read that needs it is named)") +
@@ -757,24 +783,26 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
             cache_hits_++;
             if (named_frame_checks_ && found->second.frame != frame) {
                 sample.cache_mismatch = true;
-                const std::string text = "[FAIL] timeline: the frame cache handed back the data of ANOTHER frame (requested frame " +
-                                         std::to_string(frame) + ", the key it hit " + std::to_string(key) +
-                                         " records frame " + std::to_string(found->second.frame) +
-                                         "). The cache is only an accelerator: it must return bit for bit the result of running continuously to the requested frame.";
-                if (violation_.empty()) violation_ = text;
+                const std::string text =
+                    "[FAIL] timeline: the frame cache handed back the data of ANOTHER frame (requested frame " +
+                    std::to_string(frame) + ", the key it hit " + std::to_string(key) + " records frame " +
+                    std::to_string(found->second.frame) +
+                    "). The cache is only an accelerator: it must return bit for bit the result of running continuously to the requested frame.";
+                if (violation_.empty())
+                    violation_ = text;
                 log_.push_back(text);
             }
             if (request_.cache_corrupt == "off-by-one") {
-                note_warning("timeline.cache_corrupt",
-                             "the frame cache has an off-by-one injected (lookup key = frame number - 1): requested frame " + std::to_string(frame) +
-                                 ", the key it hit is " + std::to_string(key) + " (it records the data of frame " +
-                                 std::to_string(found->second.frame) +
-                                 " data) - this is exactly what the cache-returns-the-previous-frame counter-proof must see.");
+                note_warning(
+                    "timeline.cache_corrupt",
+                    "the frame cache has an off-by-one injected (lookup key = frame number - 1): requested frame " +
+                        std::to_string(frame) + ", the key it hit is " + std::to_string(key) +
+                        " (it records the data of frame " + std::to_string(found->second.frame) +
+                        " data) - this is exactly what the cache-returns-the-previous-frame counter-proof must see.");
             }
-            log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=hit key=" +
-                           std::to_string(key) + " (it records the data of frame " + std::to_string(found->second.frame) +
-                           " frames) world=" + std::to_string(world_frame_) + " evaluations=" +
-                           std::to_string(evaluations_));
+            log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=hit key=" + std::to_string(key) +
+                           " (it records the data of frame " + std::to_string(found->second.frame) + " frames) world=" +
+                           std::to_string(world_frame_) + " evaluations=" + std::to_string(evaluations_));
             sample.evaluations = evaluations_;
             display_frame_ = frame;
             return sample;
@@ -782,7 +810,8 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     }
 
     sample.cache = cache_in_play ? "miss" : "off";
-    if (cache_in_play) cache_misses_++;
+    if (cache_in_play)
+        cache_misses_++;
     const long long evaluations_before_the_seek = evaluations_;
     if (!seek_world(frame, &sample)) {
         sample.evaluations = evaluations_;
@@ -823,30 +852,32 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
         entry.edit_identity = sample.edit_identity;
         cache_[cache_key(frame)] = entry;
     }
-    log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=" + sample.cache +
-                   " key=" + std::to_string(sample.cache_key_frame) + " world=" +
-                   std::to_string(sample.phys_world_frame) + "->" + std::to_string(sample.world_frame_after) +
-                   " rewound=" + (sample.rewound ? "yes" : "no") + " physics_advanced=" +
-                   (sample.physics_advanced ? "yes" : "no") + " bone=" + sample.frames.bone_sha256.substr(0, 16) +
-                   " vertex=" + sample.frames.vertex_sha256.substr(0, 16) + " digest=" +
-                   sample.frames.digest.substr(0, 16) + " evaluations=" + std::to_string(evaluations_));
+    log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=" + sample.cache + " key=" +
+                   std::to_string(sample.cache_key_frame) + " world=" + std::to_string(sample.phys_world_frame) + "->" +
+                   std::to_string(sample.world_frame_after) + " rewound=" + (sample.rewound ? "yes" : "no") +
+                   " physics_advanced=" + (sample.physics_advanced ? "yes" : "no") + " bone=" +
+                   sample.frames.bone_sha256.substr(0, 16) + " vertex=" + sample.frames.vertex_sha256.substr(0, 16) +
+                   " digest=" + sample.frames.digest.substr(0, 16) + " evaluations=" + std::to_string(evaluations_));
     display_frame_ = frame;
     return sample;
 }
 
 const TimelineFrameSample &TimelineSession::advance() {
-    if (display_frame_ < 0) return go_to(static_cast<FrameIndex>(request_.start_frame));
+    if (display_frame_ < 0)
+        return go_to(static_cast<FrameIndex>(request_.start_frame));
     const FrameIndex next = static_cast<FrameIndex>(display_frame_ + 1);
     if (next > scene_.timeline.end) {
         scratch_ = TimelineFrameSample{};
         scratch_.frame = next;
         scratch_.kind = "play";
         scratch_.cache = "none";
-        last_error_ = "[FAIL] timeline: play went past the last frame (frame " + std::to_string(next) +
-                      " > end=" + std::to_string(scene_.timeline.end) +
-                      "): playing to the end MUST PAUSE, it must not continue (nor wrap). The end here is the LIVE range"
-                      " (Scene::timeline.end); the load record is " + std::to_string(meta_.end_frame) +
-                      ", and the two differ after an edit (the play range follows the live range)";
+        last_error_ =
+            "[FAIL] timeline: play went past the last frame (frame " + std::to_string(next) +
+            " > end=" + std::to_string(scene_.timeline.end) +
+            "): playing to the end MUST PAUSE, it must not continue (nor wrap). The end here is the LIVE range"
+            " (Scene::timeline.end); the load record is " +
+            std::to_string(meta_.end_frame) +
+            ", and the two differ after an edit (the play range follows the live range)";
         log_.push_back(last_error_);
         return scratch_;
     }

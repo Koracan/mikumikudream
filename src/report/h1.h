@@ -99,12 +99,12 @@ struct H1Report {
     std::vector<std::string> notes;
 };
 
-bool compute_h1(const H1Options& options, H1Report* out, std::string* err);
+bool compute_h1(const H1Options &options, H1Report *out, std::string *err);
 
 std::string h1_number_text(double value);
 
-std::vector<std::string> h1_text_lines(const H1Report& report);
+std::vector<std::string> h1_text_lines(const H1Report &report);
 
-std::string h1_json(const H1Report& report);
+std::string h1_json(const H1Report &report);
 
 }

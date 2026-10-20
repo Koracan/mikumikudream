@@ -13,7 +13,7 @@ namespace {
 
 struct StatusName {
     nanoem_status_t code;
-    const char* name;
+    const char *name;
 };
 
 const StatusName kStatusNames[] = {
@@ -45,7 +45,8 @@ const StatusName kStatusNames[] = {
     {NANOEM_STATUS_ERROR_MOTION_LIGHT_KEYFRAME_CORRUPTED, "NANOEM_STATUS_ERROR_MOTION_LIGHT_KEYFRAME_CORRUPTED"},
     {NANOEM_STATUS_ERROR_MOTION_MODEL_KEYFRAME_CORRUPTED, "NANOEM_STATUS_ERROR_MOTION_MODEL_KEYFRAME_CORRUPTED"},
     {NANOEM_STATUS_ERROR_MOTION_MORPH_KEYFRAME_CORRUPTED, "NANOEM_STATUS_ERROR_MOTION_MORPH_KEYFRAME_CORRUPTED"},
-    {NANOEM_STATUS_ERROR_MOTION_SELF_SHADOW_KEYFRAME_CORRUPTED, "NANOEM_STATUS_ERROR_MOTION_SELF_SHADOW_KEYFRAME_CORRUPTED"},
+    {NANOEM_STATUS_ERROR_MOTION_SELF_SHADOW_KEYFRAME_CORRUPTED,
+     "NANOEM_STATUS_ERROR_MOTION_SELF_SHADOW_KEYFRAME_CORRUPTED"},
 };
 
 }
@@ -65,9 +66,10 @@ Factory::~Factory() {
     }
 }
 
-Buffer::Buffer(const std::uint8_t* data, std::size_t size) {
+Buffer::Buffer(const std::uint8_t *data, std::size_t size) {
     nanoem_status_t status = NANOEM_STATUS_SUCCESS;
-    buffer_ = nanoemBufferCreate(reinterpret_cast<const nanoem_u8_t*>(data), static_cast<nanoem_rsize_t>(size), &status);
+    buffer_ =
+        nanoemBufferCreate(reinterpret_cast<const nanoem_u8_t *>(data), static_cast<nanoem_rsize_t>(size), &status);
     if (buffer_ == nullptr) {
         error_ = "cannot create a nanoem buffer (" + status_text(status) + ")";
     }
@@ -88,7 +90,7 @@ std::size_t Buffer::length() const {
     return buffer_ != nullptr ? static_cast<std::size_t>(nanoemBufferGetLength(buffer_)) : 0;
 }
 
-Model::Model(nanoem_unicode_string_factory_t* factory) {
+Model::Model(nanoem_unicode_string_factory_t *factory) {
     nanoem_status_t status = NANOEM_STATUS_SUCCESS;
     model_ = nanoemModelCreate(factory, &status);
 }
@@ -100,7 +102,7 @@ Model::~Model() {
     }
 }
 
-Motion::Motion(nanoem_unicode_string_factory_t* factory) {
+Motion::Motion(nanoem_unicode_string_factory_t *factory) {
     nanoem_status_t status = NANOEM_STATUS_SUCCESS;
     motion_ = nanoemMotionCreate(factory, &status);
 }
@@ -112,13 +114,14 @@ Motion::~Motion() {
     }
 }
 
-std::string to_utf8(nanoem_unicode_string_factory_t* factory, const nanoem_unicode_string_t* string) {
+std::string to_utf8(nanoem_unicode_string_factory_t *factory, const nanoem_unicode_string_t *string) {
     if (factory == nullptr || string == nullptr) {
         return std::string();
     }
     nanoem_status_t status = NANOEM_STATUS_SUCCESS;
     nanoem_rsize_t length = 0;
-    nanoem_u8_t* bytes = nanoemUnicodeStringFactoryGetByteArrayEncoding(factory, string, &length, NANOEM_CODEC_TYPE_UTF8, &status);
+    nanoem_u8_t *bytes =
+        nanoemUnicodeStringFactoryGetByteArrayEncoding(factory, string, &length, NANOEM_CODEC_TYPE_UTF8, &status);
     if (bytes == nullptr) {
         return std::string();
     }
@@ -126,13 +129,13 @@ std::string to_utf8(nanoem_unicode_string_factory_t* factory, const nanoem_unico
     if (size > 0 && bytes[size - 1] == '\0') {
         size -= 1;
     }
-    std::string result(reinterpret_cast<const char*>(bytes), size);
+    std::string result(reinterpret_cast<const char *>(bytes), size);
     nanoemUnicodeStringFactoryDestroyByteArray(factory, bytes);
     return result;
 }
 
 std::string status_text(nanoem_status_t status) {
-    for (const auto& entry : kStatusNames) {
+    for (const auto &entry : kStatusNames) {
         if (entry.code == status) {
             char buffer[128];
             std::snprintf(buffer, sizeof(buffer), "%s (%d)", entry.name, static_cast<int>(status));
@@ -144,7 +147,7 @@ std::string status_text(nanoem_status_t status) {
     return buffer;
 }
 
-bool read_binary_file(const std::string& path, std::vector<std::uint8_t>& out, std::string& error) {
+bool read_binary_file(const std::string &path, std::vector<std::uint8_t> &out, std::string &error) {
     std::error_code ec;
     const std::filesystem::path fs_path = std::filesystem::u8path(path);
     if (!std::filesystem::exists(fs_path, ec)) {
@@ -163,7 +166,7 @@ bool read_binary_file(const std::string& path, std::vector<std::uint8_t>& out, s
     }
     out.resize(static_cast<std::size_t>(size));
     if (size > 0) {
-        stream.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(size));
+        stream.read(reinterpret_cast<char *>(out.data()), static_cast<std::streamsize>(size));
         if (stream.gcount() != static_cast<std::streamsize>(size)) {
             error = "short read: " + path;
             return false;
@@ -172,7 +175,7 @@ bool read_binary_file(const std::string& path, std::vector<std::uint8_t>& out, s
     return true;
 }
 
-mmdm::Vec3 to_vec3(const nanoem_f32_t* values) {
+mmdm::Vec3 to_vec3(const nanoem_f32_t *values) {
     mmdm::Vec3 v;
     if (values != nullptr) {
         v.x = values[0];
@@ -182,7 +185,7 @@ mmdm::Vec3 to_vec3(const nanoem_f32_t* values) {
     return v;
 }
 
-mmdm::Vec4 to_vec4(const nanoem_f32_t* values) {
+mmdm::Vec4 to_vec4(const nanoem_f32_t *values) {
     mmdm::Vec4 v;
     if (values != nullptr) {
         v.x = values[0];

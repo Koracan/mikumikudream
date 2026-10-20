@@ -10,7 +10,7 @@
 namespace mmdm {
 
 class DigestBuilder {
-public:
+  public:
     DigestBuilder &text(const std::string &text);
     DigestBuilder &bytes(const std::vector<std::uint8_t> &bytes);
     DigestBuilder &floats(const float *values, std::size_t count);
@@ -18,7 +18,7 @@ public:
 
     std::string hex();
 
-private:
+  private:
     Sha256 hash_;
 };
 

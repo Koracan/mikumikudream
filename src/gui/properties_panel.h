@@ -17,7 +17,7 @@ namespace gui {
 class AppSession;
 
 class PropertiesPanel {
-public:
+  public:
     explicit PropertiesPanel(QWidget *body);
     ~PropertiesPanel();
 
@@ -47,7 +47,7 @@ public:
     bool wired() const { return static_cast<bool>(callback_); }
     void clear_edit_callback() { callback_ = nullptr; }
 
-private:
+  private:
     void fire(const std::string &component, double value);
     void build_fields(QWidget *body);
     void set_state_text(const QString &text);

@@ -11,26 +11,25 @@
 
 namespace mmdm {
 
-SessionAccess* g_session_access = nullptr;
+SessionAccess *g_session_access = nullptr;
 
-mmdm::CallStatus run_the_operator_here(SessionAccess* access, const std::string& operator_name,
-                                       const mmdm::Params& params, mmdm::OperatorResult& out,
-                                       std::string* problem) {
+mmdm::CallStatus run_the_operator_here(SessionAccess *access, const std::string &operator_name,
+                                       const mmdm::Params &params, mmdm::OperatorResult &out, std::string *problem) {
     InteractionContext context;
-    InteractionContext* borrowed = access == nullptr ? nullptr : &context;
-    if (access != nullptr) access->borrow_interaction_context(operator_name, &context);
+    InteractionContext *borrowed = access == nullptr ? nullptr : &context;
+    if (access != nullptr)
+        access->borrow_interaction_context(operator_name, &context);
     return call_operator(operator_name, params, out, Way::Invoke, borrowed, problem);
 }
 
-mmdm::CallStatus SessionAccess::run_the_operator(const std::string& operator_name,
-                                                const mmdm::Params& params,
-                                                mmdm::OperatorResult& out, std::string* problem) {
+mmdm::CallStatus SessionAccess::run_the_operator(const std::string &operator_name, const mmdm::Params &params,
+                                                 mmdm::OperatorResult &out, std::string *problem) {
     return run_the_operator_here(this, operator_name, params, out, problem);
 }
 
-void set_session_access(SessionAccess* access) { g_session_access = access; }
+void set_session_access(SessionAccess *access) { g_session_access = access; }
 void clear_session_access() { g_session_access = nullptr; }
-SessionAccess* bound_session_access() { return g_session_access; }
+SessionAccess *bound_session_access() { return g_session_access; }
 
 namespace {
 
@@ -42,16 +41,16 @@ std::string g_display_output;
 
 namespace {
 
-PyObject* g_script_stdout_sink = nullptr;
-PyObject* g_script_stdout_capture = nullptr;
+PyObject *g_script_stdout_sink = nullptr;
+PyObject *g_script_stdout_capture = nullptr;
 bool g_script_stdout_installed = false;
 
-PyObject* append_value_as_utf8(PyObject* value, std::string* out)
-{
-    PyObject* unicode = PyUnicode_Check(value) ? Py_NewRef(value) : PyObject_Str(value);
-    if (unicode == nullptr) return nullptr;
+PyObject *append_value_as_utf8(PyObject *value, std::string *out) {
+    PyObject *unicode = PyUnicode_Check(value) ? Py_NewRef(value) : PyObject_Str(value);
+    if (unicode == nullptr)
+        return nullptr;
     Py_ssize_t size = 0;
-    const char* body = PyUnicode_AsUTF8AndSize(unicode, &size);
+    const char *body = PyUnicode_AsUTF8AndSize(unicode, &size);
     if (body == nullptr) {
         Py_DECREF(unicode);
         return nullptr;
@@ -60,17 +59,17 @@ PyObject* append_value_as_utf8(PyObject* value, std::string* out)
     return unicode;
 }
 
-PyObject* script_stdout_write(PyObject*, PyObject* args)
-{
-    PyObject* value = nullptr;
-    if (!PyArg_ParseTuple(args, "O:write", &value)) return nullptr;
+PyObject *script_stdout_write(PyObject *, PyObject *args) {
+    PyObject *value = nullptr;
+    if (!PyArg_ParseTuple(args, "O:write", &value))
+        return nullptr;
     std::string piece;
     bool counted = true;
-    PyObject* holder = append_value_as_utf8(value, &piece);
+    PyObject *holder = append_value_as_utf8(value, &piece);
     if (holder == nullptr) {
         PyErr_Clear();
         if (PyBytes_Check(value)) {
-            char* bytes = nullptr;
+            char *bytes = nullptr;
             Py_ssize_t size = 0;
             if (PyBytes_AsStringAndSize(value, &bytes, &size) == 0 && bytes != nullptr) {
                 piece.assign(bytes, static_cast<std::size_t>(size));
@@ -84,14 +83,15 @@ PyObject* script_stdout_write(PyObject*, PyObject* args)
     } else {
         Py_DECREF(holder);
     }
-    if (counted) g_display_output += piece;
+    if (counted)
+        g_display_output += piece;
     if (g_script_stdout_sink != nullptr && g_script_stdout_sink != Py_None) {
-        PyObject* forwarded = PyObject_CallMethod(g_script_stdout_sink, "write", "O", value);
+        PyObject *forwarded = PyObject_CallMethod(g_script_stdout_sink, "write", "O", value);
         if (forwarded == nullptr) {
             PyErr_Clear();
         } else {
             Py_DECREF(forwarded);
-            PyObject* flushed = PyObject_CallMethod(g_script_stdout_sink, "flush", nullptr);
+            PyObject *flushed = PyObject_CallMethod(g_script_stdout_sink, "flush", nullptr);
             if (flushed == nullptr) {
                 PyErr_Clear();
             } else {
@@ -102,10 +102,9 @@ PyObject* script_stdout_write(PyObject*, PyObject* args)
     return PyLong_FromSsize_t(static_cast<Py_ssize_t>(counted ? piece.size() : 0));
 }
 
-PyObject* script_stdout_flush(PyObject*, PyObject*)
-{
+PyObject *script_stdout_flush(PyObject *, PyObject *) {
     if (g_script_stdout_sink != nullptr && g_script_stdout_sink != Py_None) {
-        PyObject* flushed = PyObject_CallMethod(g_script_stdout_sink, "flush", nullptr);
+        PyObject *flushed = PyObject_CallMethod(g_script_stdout_sink, "flush", nullptr);
         if (flushed == nullptr) {
             PyErr_Clear();
         } else {
@@ -115,8 +114,7 @@ PyObject* script_stdout_flush(PyObject*, PyObject*)
     Py_RETURN_NONE;
 }
 
-PyObject* make_script_stdout_capture()
-{
+PyObject *make_script_stdout_capture() {
     static PyMethodDef methods[] = {
         {"write", script_stdout_write, METH_VARARGS,
          "write(text) -> int: the text goes into the verdict and on to the real standard output"},
@@ -125,32 +123,29 @@ PyObject* make_script_stdout_capture()
         {nullptr, nullptr, 0, nullptr},
     };
     PyType_Slot slots[] = {
-        {Py_tp_doc, const_cast<char*>("what this execution's print() goes to: the same bytes reach the real "
-                                      "standard output and the verdict text")},
+        {Py_tp_doc, const_cast<char *>("what this execution's print() goes to: the same bytes reach the real "
+                                       "standard output and the verdict text")},
         {Py_tp_methods, methods},
         {0, nullptr},
     };
     static PyType_Spec spec = {
-        "_ScriptStdout",
-        sizeof(PyObject),
-        0,
-        Py_TPFLAGS_DEFAULT,
-        slots,
+        "_ScriptStdout", sizeof(PyObject), 0, Py_TPFLAGS_DEFAULT, slots,
     };
-    static PyObject* type = nullptr;
+    static PyObject *type = nullptr;
     if (type == nullptr) {
         type = PyType_FromSpec(&spec);
-        if (type == nullptr) return nullptr;
+        if (type == nullptr)
+            return nullptr;
     }
     return PyObject_CallNoArgs(type);
 }
 
-bool install_script_stdout_capture()
-{
-    if (g_script_stdout_installed) return false;
-    PyObject* original = PySys_GetObject("stdout");
-    PyObject* real = (original == nullptr || original == Py_None) ? Py_None : original;
-    PyObject* capture = make_script_stdout_capture();
+bool install_script_stdout_capture() {
+    if (g_script_stdout_installed)
+        return false;
+    PyObject *original = PySys_GetObject("stdout");
+    PyObject *real = (original == nullptr || original == Py_None) ? Py_None : original;
+    PyObject *capture = make_script_stdout_capture();
     if (capture == nullptr) {
         PyErr_Clear();
         return false;
@@ -168,11 +163,12 @@ bool install_script_stdout_capture()
     return true;
 }
 
-void restore_script_stdout_capture()
-{
-    if (!g_script_stdout_installed) return;
-    PyObject* original = g_script_stdout_sink == nullptr ? Py_None : g_script_stdout_sink;
-    if (PySys_SetObject("stdout", original) != 0) PyErr_Clear();
+void restore_script_stdout_capture() {
+    if (!g_script_stdout_installed)
+        return;
+    PyObject *original = g_script_stdout_sink == nullptr ? Py_None : g_script_stdout_sink;
+    if (PySys_SetObject("stdout", original) != 0)
+        PyErr_Clear();
     Py_XDECREF(g_script_stdout_sink);
     Py_XDECREF(g_script_stdout_capture);
     g_script_stdout_sink = nullptr;
@@ -181,15 +177,15 @@ void restore_script_stdout_capture()
 }
 
 class ScriptStdoutCapture {
-public:
+  public:
     ScriptStdoutCapture() : installed_(install_script_stdout_capture()) {}
     ~ScriptStdoutCapture() { restore_script_stdout_capture(); }
-    ScriptStdoutCapture(const ScriptStdoutCapture&) = delete;
-    ScriptStdoutCapture& operator=(const ScriptStdoutCapture&) = delete;
+    ScriptStdoutCapture(const ScriptStdoutCapture &) = delete;
+    ScriptStdoutCapture &operator=(const ScriptStdoutCapture &) = delete;
 
     bool installed() const { return installed_; }
 
-private:
+  private:
     bool installed_ = false;
 };
 
@@ -199,21 +195,22 @@ namespace {
 
 // 一次 fetch 取三样并先清错误指示器，否则 import traceback 在已有错的状态下失败，traceback 变空。
 
-int classify_pending(std::string* headline, std::string* text)
-{
-    if (PyErr_Occurred() == nullptr) return 0;
-    PyObject* type = nullptr;
-    PyObject* value = nullptr;
-    PyObject* trace = nullptr;
+int classify_pending(std::string *headline, std::string *text) {
+    if (PyErr_Occurred() == nullptr)
+        return 0;
+    PyObject *type = nullptr;
+    PyObject *value = nullptr;
+    PyObject *trace = nullptr;
     PyErr_Fetch(&type, &value, &trace);
     PyErr_NormalizeException(&type, &value, &trace);
     if (headline != nullptr) {
         headline->clear();
         if (value != nullptr) {
-            PyObject* shown = PyObject_Str(value);
+            PyObject *shown = PyObject_Str(value);
             if (shown != nullptr) {
-                const char* body = PyUnicode_AsUTF8(shown);
-                if (body != nullptr) *headline = body;
+                const char *body = PyUnicode_AsUTF8(shown);
+                if (body != nullptr)
+                    *headline = body;
                 Py_DECREF(shown);
             } else {
                 PyErr_Clear();
@@ -224,10 +221,11 @@ int classify_pending(std::string* headline, std::string* text)
     if (value != nullptr && g_refusal_types != nullptr) {
         const int matches = PyObject_IsInstance(value, g_refusal_types);
         if (matches > 0) {
-            PyObject* attr = PyObject_GetAttrString(value, "exit_code");
+            PyObject *attr = PyObject_GetAttrString(value, "exit_code");
             if (attr != nullptr && PyLong_Check(attr)) {
                 const long number = PyLong_AsLong(attr);
-                if (number > 0 && PyErr_Occurred() == nullptr) code = static_cast<int>(number);
+                if (number > 0 && PyErr_Occurred() == nullptr)
+                    code = static_cast<int>(number);
             }
             Py_XDECREF(attr);
             PyErr_Clear();
@@ -235,31 +233,32 @@ int classify_pending(std::string* headline, std::string* text)
             PyErr_Clear();
         }
     }
-    PyObject* module = PyImport_ImportModule("traceback");
+    PyObject *module = PyImport_ImportModule("traceback");
     if (module == nullptr) {
         PyErr_Clear();
     } else {
-        PyObject* formatter = PyObject_GetAttrString(module, "format_exception");
+        PyObject *formatter = PyObject_GetAttrString(module, "format_exception");
         Py_DECREF(module);
         if (formatter == nullptr) {
             PyErr_Clear();
         } else {
-            PyObject* lines = PyObject_CallFunctionObjArgs(
-                formatter, type == nullptr ? Py_None : type, value == nullptr ? Py_None : value,
-                trace == nullptr ? Py_None : trace, nullptr);
+            PyObject *lines = PyObject_CallFunctionObjArgs(formatter, type == nullptr ? Py_None : type,
+                                                           value == nullptr ? Py_None : value,
+                                                           trace == nullptr ? Py_None : trace, nullptr);
             Py_DECREF(formatter);
             if (lines == nullptr) {
                 PyErr_Clear();
             } else {
                 const Py_ssize_t count = PySequence_Size(lines);
                 for (Py_ssize_t i = 0; i < count; ++i) {
-                    PyObject* item = PySequence_GetItem(lines, i);
+                    PyObject *item = PySequence_GetItem(lines, i);
                     if (item == nullptr) {
                         PyErr_Clear();
                         continue;
                     }
-                    const char* body = PyUnicode_AsUTF8(item);
-                    if (body != nullptr && text != nullptr) text->append(body);
+                    const char *body = PyUnicode_AsUTF8(item);
+                    if (body != nullptr && text != nullptr)
+                        text->append(body);
                     Py_DECREF(item);
                 }
                 Py_DECREF(lines);
@@ -277,27 +276,27 @@ int classify_pending(std::string* headline, std::string* text)
 
 ScriptInterpreter::ScriptInterpreter() = default;
 
-ScriptInterpreter::~ScriptInterpreter()
-{
+ScriptInterpreter::~ScriptInterpreter() {
     clear_session_access();
-    if (globals_ != nullptr) Py_DECREF(globals_);
+    if (globals_ != nullptr)
+        Py_DECREF(globals_);
     globals_ = nullptr;
     host_.reset();
 }
 
 bool ScriptInterpreter::ready() const { return host_ != nullptr && host_->ok(); }
 
-const std::string& ScriptInterpreter::problem() const
-{
+const std::string &ScriptInterpreter::problem() const {
     static const std::string kNone;
-    if (host_ == nullptr || host_->ok()) return kNone;
+    if (host_ == nullptr || host_->ok())
+        return kNone;
     return host_->problem();
 }
 
-ScriptReport ScriptInterpreter::run(const std::string& code)
-{
+ScriptReport ScriptInterpreter::run(const std::string &code) {
     ScriptReport report;
-    if (host_ == nullptr) host_ = std::make_unique<PythonHost>();
+    if (host_ == nullptr)
+        host_ = std::make_unique<PythonHost>();
     if (!host_->ok()) {
         report.refused = true;
         report.exit_code = exit_code_refused();
@@ -316,19 +315,21 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
         }
     }
     report.ready = true;
-        // 起步前清掉上一次残留的中断旗标：没人按过的打断不许落在这一条执行上。
+    // 起步前清掉上一次残留的中断旗标：没人按过的打断不许落在这一条执行上。
 
-    if (PyErr_CheckSignals() != 0) PyErr_Clear();
-    SessionAccess* access = g_session_access;
+    if (PyErr_CheckSignals() != 0)
+        PyErr_Clear();
+    SessionAccess *access = g_session_access;
     std::vector<std::string> before;
-    if (access != nullptr) before = access->session_account();
+    if (access != nullptr)
+        before = access->session_account();
     g_display_output.clear();
 
     {
         const ScriptStdoutCapture capture;
         (void)capture;
 
-        PyObject* compiled = Py_CompileString(code.c_str(), "<console>", Py_eval_input);
+        PyObject *compiled = Py_CompileString(code.c_str(), "<console>", Py_eval_input);
         bool expression = compiled != nullptr;
         if (!expression) {
             if (!PyErr_ExceptionMatches(PyExc_SyntaxError)) {
@@ -343,13 +344,14 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
             PyErr_Clear();
             compiled = Py_CompileString(code.c_str(), "<console>", Py_file_input);
         }
-        PyObject* object = compiled == nullptr ? nullptr : PyEval_EvalCode(compiled, globals_, globals_);
+        PyObject *object = compiled == nullptr ? nullptr : PyEval_EvalCode(compiled, globals_, globals_);
         Py_XDECREF(compiled);
         if (object != nullptr && expression && object != Py_None) {
-            PyObject* shown = PyObject_Repr(object);
+            PyObject *shown = PyObject_Repr(object);
             if (shown != nullptr) {
-                const char* body = PyUnicode_AsUTF8(shown);
-                if (body != nullptr) g_display_output += std::string(body) + "\n";
+                const char *body = PyUnicode_AsUTF8(shown);
+                if (body != nullptr)
+                    g_display_output += std::string(body) + "\n";
                 Py_DECREF(shown);
             } else {
                 PyErr_Clear();
@@ -357,10 +359,12 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
         }
         if (object == nullptr) {
             const bool watch = g_script_stdout_installed;
-            if (watch) restore_script_stdout_capture();
+            if (watch)
+                restore_script_stdout_capture();
             std::string headline;
             const int refusal_code = classify_pending(&headline, &report.traceback);
-            if (watch) install_script_stdout_capture();
+            if (watch)
+                install_script_stdout_capture();
             report.ran = true;
             report.text = g_display_output;
             if (refusal_code > 0) {
@@ -383,13 +387,13 @@ ScriptReport ScriptInterpreter::run(const std::string& code)
         const std::vector<std::string> after = access->session_account();
         report.account_before = before.size();
         report.account_after = after.size();
-        for (std::size_t i = before.size(); i < after.size(); ++i) report.account_lines.push_back(after[i]);
+        for (std::size_t i = before.size(); i < after.size(); ++i)
+            report.account_lines.push_back(after[i]);
     }
     return report;
 }
 
-mmdm::ScriptRecordLine script_record_line(const std::string& code, const ScriptReport& report)
-{
+mmdm::ScriptRecordLine script_record_line(const std::string &code, const ScriptReport &report) {
     ScriptRecordLine line;
     line.code = mmdm::one_line(code);
     std::string verdict;
@@ -398,19 +402,18 @@ mmdm::ScriptRecordLine script_record_line(const std::string& code, const ScriptR
     } else {
         verdict = report.text;
         if (!report.traceback.empty()) {
-            if (!verdict.empty() && verdict[verdict.size() - 1] != '\n') verdict += "\n";
+            if (!verdict.empty() && verdict[verdict.size() - 1] != '\n')
+                verdict += "\n";
             verdict += report.traceback;
         }
     }
-    if (verdict.empty()) verdict = "(no output)";
+    if (verdict.empty())
+        verdict = "(no output)";
     line.verdict = mmdm::one_line(verdict);
     line.judged_yes = report.ran && report.exit_code == exit_code_judged(true);
     return line;
 }
 
-void interrupt_running_script()
-{
-    PyErr_SetInterrupt();
-}
+void interrupt_running_script() { PyErr_SetInterrupt(); }
 
 }

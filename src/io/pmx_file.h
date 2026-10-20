@@ -94,8 +94,8 @@ struct PmxBone {
     float position[3] = {0.0f, 0.0f, 0.0f};
     std::int32_t parent_index = -1;
     std::int32_t layer = 0;
-    std::uint16_t flags = pmx_bone_flag::kRotatable | pmx_bone_flag::kMovable |
-                          pmx_bone_flag::kVisible | pmx_bone_flag::kControllable;
+    std::uint16_t flags =
+        pmx_bone_flag::kRotatable | pmx_bone_flag::kMovable | pmx_bone_flag::kVisible | pmx_bone_flag::kControllable;
     float tail_offset[3] = {0.0f, 1.0f, 0.0f};
     std::int32_t tail_bone_index = -1;
     std::int32_t append_parent_index = -1;
@@ -126,15 +126,27 @@ enum class PmxMorphType : std::uint8_t {
     Impulse = 10,
 };
 
-struct PmxMorphGroupOffset { std::int32_t morph_index = -1; float weight = 0.0f; };
-struct PmxMorphVertexOffset { std::int32_t vertex_index = -1; float offset[3] = {0.0f, 0.0f, 0.0f}; };
-struct PmxMorphUvOffset { std::int32_t vertex_index = -1; float offset[4] = {0.0f, 0.0f, 0.0f, 0.0f}; };
+struct PmxMorphGroupOffset {
+    std::int32_t morph_index = -1;
+    float weight = 0.0f;
+};
+struct PmxMorphVertexOffset {
+    std::int32_t vertex_index = -1;
+    float offset[3] = {0.0f, 0.0f, 0.0f};
+};
+struct PmxMorphUvOffset {
+    std::int32_t vertex_index = -1;
+    float offset[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+};
 struct PmxMorphBoneOffset {
     std::int32_t bone_index = -1;
     float translation[3] = {0.0f, 0.0f, 0.0f};
     float rotation[4] = {0.0f, 0.0f, 0.0f, 1.0f};
 };
-struct PmxMorphFlipOffset { std::int32_t morph_index = -1; float value = 0.0f; };
+struct PmxMorphFlipOffset {
+    std::int32_t morph_index = -1;
+    float value = 0.0f;
+};
 struct PmxMorphImpulseOffset {
     std::int32_t rigidbody_index = -1;
     bool local = false;
@@ -237,8 +249,7 @@ struct PmxSoftBody {
     std::int32_t material_index = -1;
     std::uint8_t group = 0;
     std::uint16_t mask = 0xffff;
-    std::uint8_t flags = pmx_soft_body_flag::kBLnk | pmx_soft_body_flag::kCluster |
-                         pmx_soft_body_flag::kLink;
+    std::uint8_t flags = pmx_soft_body_flag::kBLnk | pmx_soft_body_flag::kCluster | pmx_soft_body_flag::kLink;
     std::int32_t blink_distance = 0;
     std::int32_t cluster_count = 0;
     float total_mass = 1.0f;
@@ -289,10 +300,9 @@ struct PmxLayout {
     std::size_t end = 0;
 };
 
-bool write_pmx_bytes(const PmxFile& model, std::vector<std::uint8_t>& out, std::string* err = nullptr,
-                     PmxLayout* layout = nullptr);
-bool write_pmx(const std::string& path, const PmxFile& model, std::string* err = nullptr,
-               PmxLayout* layout = nullptr);
+bool write_pmx_bytes(const PmxFile &model, std::vector<std::uint8_t> &out, std::string *err = nullptr,
+                     PmxLayout *layout = nullptr);
+bool write_pmx(const std::string &path, const PmxFile &model, std::string *err = nullptr, PmxLayout *layout = nullptr);
 
 }
 }

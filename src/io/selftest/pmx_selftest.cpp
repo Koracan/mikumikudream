@@ -12,7 +12,7 @@ namespace {
 int g_ok = 0;
 int g_fail = 0;
 
-void check(bool condition, const std::string& what) {
+void check(bool condition, const std::string &what) {
     if (condition) {
         ++g_ok;
         std::printf("[OK] %s\n", what.c_str());
@@ -22,7 +22,7 @@ void check(bool condition, const std::string& what) {
     }
 }
 
-void make_mesh(mmdm::io::PmxFile& model) {
+void make_mesh(mmdm::io::PmxFile &model) {
     const int segments = 12;
     for (int ring = 0; ring < 2; ++ring) {
         for (int i = 0; i < segments; ++i) {
@@ -31,9 +31,14 @@ void make_mesh(mmdm::io::PmxFile& model) {
             const float z = 0.25f * std::sin(angle);
             const float y = ring == 0 ? 0.5f : 0.0f;
             mmdm::io::PmxVertex v;
-            v.position[0] = x; v.position[1] = y; v.position[2] = z;
-            v.normal[0] = x; v.normal[1] = 0.0f; v.normal[2] = z;
-            v.uv[0] = float(i) / float(segments); v.uv[1] = float(ring);
+            v.position[0] = x;
+            v.position[1] = y;
+            v.position[2] = z;
+            v.normal[0] = x;
+            v.normal[1] = 0.0f;
+            v.normal[2] = z;
+            v.uv[0] = float(i) / float(segments);
+            v.uv[1] = float(ring);
             v.additional_uv = {0.1f, 0.2f, 0.3f, 0.4f};
             const std::size_t n = model.vertices.size();
             if (n % 3 == 0) {
@@ -48,10 +53,14 @@ void make_mesh(mmdm::io::PmxFile& model) {
                 v.skinning.bone_weight[1] = 0.25f;
             } else {
                 v.skinning.type = mmdm::io::PmxSkinningType::BDef4;
-                v.skinning.bone_index[0] = 0; v.skinning.bone_index[1] = 1;
-                v.skinning.bone_index[2] = 2; v.skinning.bone_index[3] = 3;
-                v.skinning.bone_weight[0] = 0.4f; v.skinning.bone_weight[1] = 0.3f;
-                v.skinning.bone_weight[2] = 0.2f; v.skinning.bone_weight[3] = 0.1f;
+                v.skinning.bone_index[0] = 0;
+                v.skinning.bone_index[1] = 1;
+                v.skinning.bone_index[2] = 2;
+                v.skinning.bone_index[3] = 3;
+                v.skinning.bone_weight[0] = 0.4f;
+                v.skinning.bone_weight[1] = 0.3f;
+                v.skinning.bone_weight[2] = 0.2f;
+                v.skinning.bone_weight[3] = 0.1f;
             }
             v.edge = 0.5f;
             model.vertices.push_back(v);
@@ -124,9 +133,15 @@ mmdm::io::PmxFile make_spec() {
     neck.layer = 2;
     neck.flags = pmx_bone_flag::kRotatable | pmx_bone_flag::kVisible | pmx_bone_flag::kFixedAxis |
                  pmx_bone_flag::kLocalAxis | pmx_bone_flag::kExternalParent;
-    neck.fixed_axis[0] = 0.0f; neck.fixed_axis[1] = 1.0f; neck.fixed_axis[2] = 0.0f;
-    neck.local_axis_x[0] = 0.0f; neck.local_axis_x[1] = 0.0f; neck.local_axis_x[2] = 1.0f;
-    neck.local_axis_y[0] = 1.0f; neck.local_axis_y[1] = 0.0f; neck.local_axis_y[2] = 0.0f;
+    neck.fixed_axis[0] = 0.0f;
+    neck.fixed_axis[1] = 1.0f;
+    neck.fixed_axis[2] = 0.0f;
+    neck.local_axis_x[0] = 0.0f;
+    neck.local_axis_x[1] = 0.0f;
+    neck.local_axis_x[2] = 1.0f;
+    neck.local_axis_y[0] = 1.0f;
+    neck.local_axis_y[1] = 0.0f;
+    neck.local_axis_y[2] = 0.0f;
     neck.external_key = 7;
     model.bones.push_back(neck);
 
@@ -150,16 +165,19 @@ mmdm::io::PmxFile make_spec() {
     ik.name = "左足ＩＫ";
     ik.parent_index = 0;
     ik.layer = 3;
-    ik.flags = pmx_bone_flag::kRotatable | pmx_bone_flag::kMovable | pmx_bone_flag::kVisible |
-               pmx_bone_flag::kIk;
+    ik.flags = pmx_bone_flag::kRotatable | pmx_bone_flag::kMovable | pmx_bone_flag::kVisible | pmx_bone_flag::kIk;
     ik.ik_target_bone_index = 4;
     ik.ik_loop = 40;
     ik.ik_angle_limit = 2.0f;
     PmxIkLink link;
     link.bone_index = 4;
     link.angle_limit = true;
-    link.limit_min[0] = -3.1415927f; link.limit_min[1] = 0.0f; link.limit_min[2] = 0.0f;
-    link.limit_max[0] = -0.0087f; link.limit_max[1] = 0.0f; link.limit_max[2] = 0.0f;
+    link.limit_min[0] = -3.1415927f;
+    link.limit_min[1] = 0.0f;
+    link.limit_min[2] = 0.0f;
+    link.limit_max[0] = -0.0087f;
+    link.limit_max[1] = 0.0f;
+    link.limit_max[2] = 0.0f;
     ik.ik_links.push_back(link);
     PmxIkLink link2;
     link2.bone_index = 3;
@@ -195,7 +213,9 @@ mmdm::io::PmxFile make_spec() {
     ground.group = 0;
     ground.mask = 0xffff;
     ground.shape = PmxShape::Box;
-    ground.size[0] = 10.0f; ground.size[1] = 0.1f; ground.size[2] = 10.0f;
+    ground.size[0] = 10.0f;
+    ground.size[1] = 0.1f;
+    ground.size[2] = 10.0f;
     ground.mass = 0.0f;
     ground.move_damping = 0.5f;
     ground.rotation_damping = 0.5f;
@@ -225,7 +245,8 @@ mmdm::io::PmxFile make_spec() {
     capsule.group = 2;
     capsule.mask = 0x0003;
     capsule.shape = PmxShape::Capsule;
-    capsule.size[0] = 0.05f; capsule.size[1] = 0.2f;
+    capsule.size[0] = 0.05f;
+    capsule.size[1] = 0.2f;
     capsule.mass = 0.8f;
     capsule.mode = PmxPhysicsMode::DynamicWithBonePosition;
     model.rigid_bodies.push_back(capsule);
@@ -255,7 +276,7 @@ mmdm::io::PmxFile make_spec() {
 
 }
 
-int pmx_selftest(const char* out_dir, int* ok, int* fail) {
+int pmx_selftest(const char *out_dir, int *ok, int *fail) {
     const mmdm::io::PmxFile spec = make_spec();
     const std::filesystem::path path = std::filesystem::path(out_dir) / "selftest.pmx";
     std::string err;
@@ -286,12 +307,15 @@ int pmx_selftest(const char* out_dir, int* ok, int* fail) {
         std::vector<std::string> problems;
         mmdm::fixtures::compare_pmx(got, spec, problems);
         if (!problems.empty()) {
-            for (const std::string& problem : problems) std::printf("[FAIL] field mismatch: %s\n", problem.c_str());
+            for (const std::string &problem : problems)
+                std::printf("[FAIL] field mismatch: %s\n", problem.c_str());
         }
-        check(problems.empty(), "field-by-field comparison against the spec: " + std::to_string(problems.size()) + " mismatches");
+        check(problems.empty(),
+              "field-by-field comparison against the spec: " + std::to_string(problems.size()) + " mismatches");
         std::vector<std::string> semantic;
         mmdm::fixtures::validate_pmx(got, semantic);
-        for (const std::string& problem : semantic) std::printf("[FAIL] semantic: %s\n", problem.c_str());
+        for (const std::string &problem : semantic)
+            std::printf("[FAIL] semantic: %s\n", problem.c_str());
         check(semantic.empty(), "semantic validation (index ranges): " + std::to_string(semantic.size()) + " problems");
     }
 

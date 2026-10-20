@@ -1,6 +1,9 @@
 # 与仓库的代码风格一起走：LLVM 作底，缩进 4 空格，行宽 120。
 # LineEnding 钉 LF：src/.gitattributes 的 text eol=lf 已经这么要求，格式化器不许把 CRLF 写回去。
 # SortIncludes 关掉：#include 的次序在这个仓库里有话要说（唯一来源那一族），重排是语义编辑，不是格式化。
+# ReflowComments 关掉：注释是写给人读的散文，重排会改它的分行与「//」的位置，那是改写文本，不是排版。
+# SortUsingDeclarations 关掉：理由同上 —— using 的先后常常是写的时候有意排的（类型在前、函数在后），
+# ASCII 排序会把它打散，那是重排，不是排版。
 # FixNamespaceComments 关掉：它给每个 namespace 的收尾大括号补一句注释，而这个仓库正在把注释压到最少。
 # BreakStringLiterals 关掉：LLVM 默认会把过长的字符串字面量在空白处劈成两段相邻字面量。运行时文本不变，
 # 但两件事被它改坏：一处面向用户的句子在源码里不再是一整串，而「同一句话只许写一次」那类判据按文本找它。
@@ -10,5 +13,7 @@ IndentWidth: 4
 ColumnLimit: 120
 LineEnding: LF
 SortIncludes: Never
+SortUsingDeclarations: false
+ReflowComments: false
 FixNamespaceComments: false
 BreakStringLiterals: false

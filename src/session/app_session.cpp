@@ -35,7 +35,7 @@ using namespace mmdm::gui::app_session_detail;
 namespace mmdm {
 namespace gui {
 
-const char* const kAppSessionProfileDefault = "stable";
+const char *const kAppSessionProfileDefault = "stable";
 
 namespace app_session_detail {
 
@@ -43,7 +43,8 @@ std::string yes_no(bool value) { return value ? "1" : "0"; }
 
 std::string the_injected_save_point() {
     const char *value = std::getenv("MMDM_SESSION_DIRTY");
-    if (value == nullptr || *value == '\0') return std::string();
+    if (value == nullptr || *value == '\0')
+        return std::string();
     static bool warned = false;
     if (!warned) {
         warned = true;
@@ -86,10 +87,10 @@ std::string describe_state(const AppState &state) {
 }
 
 std::string start_frame_hint(const AppState &state) {
-    if (state.preview != kPreviewRealTime) return std::string();
+    if (state.preview != kPreviewRealTime)
+        return std::string();
     return " | start_frame_hint=timeline.start_frame_does_not_decide_the_copy start_frame=" +
-           std::to_string(state.start_frame) + " world_start=" +
-           world_start_point_text(WorldStartPoint::CurrentState) +
+           std::to_string(state.start_frame) + " world_start=" + world_start_point_text(WorldStartPoint::CurrentState) +
            " (in the real-time preview the start frame does not decide the copy you are looking at right now:"
            " the world keeps the state it has and is not replayed from it; the start frame is the low end of"
            " the range and the seed of this session's first world)";
@@ -97,32 +98,38 @@ std::string start_frame_hint(const AppState &state) {
 
 std::string without_fail_prefix(const std::string &text) {
     const std::string prefix = "[FAIL] ";
-    if (text.compare(0, prefix.size(), prefix) == 0) return text.substr(prefix.size());
+    if (text.compare(0, prefix.size(), prefix) == 0)
+        return text.substr(prefix.size());
     return text;
 }
 
 std::string one_line_verdict_text(const std::vector<std::string> &lines) {
     for (const std::string &line : lines) {
-        if (line.compare(0, 7, "[FAIL] ") == 0) return line.substr(7);
+        if (line.compare(0, 7, "[FAIL] ") == 0)
+            return line.substr(7);
     }
-    if (lines.empty()) return std::string();
+    if (lines.empty())
+        return std::string();
     const std::string &line = lines.back();
     for (const char *marker : {"[OK] ", "[INFO] ", "[WARN] "}) {
         const std::string prefix(marker);
-        if (line.compare(0, prefix.size(), prefix) == 0) return line.substr(prefix.size());
+        if (line.compare(0, prefix.size(), prefix) == 0)
+            return line.substr(prefix.size());
     }
     return line;
 }
 
 std::vector<std::string> dialog_notes(const FileDialogResult &answer) {
     std::vector<std::string> notes;
-    if (!answer.report.empty()) notes.push_back(answer.report);
-    for (const std::string &note : answer.notes) notes.push_back(note);
+    if (!answer.report.empty())
+        notes.push_back(answer.report);
+    for (const std::string &note : answer.notes)
+        notes.push_back(note);
     return notes;
 }
 
-GizmoSessionRequest gizmo_request_for(const TimelineSession &session, const std::string &model_path,
-                                      int viewport_width, int viewport_height) {
+GizmoSessionRequest gizmo_request_for(const TimelineSession &session, const std::string &model_path, int viewport_width,
+                                      int viewport_height) {
     GizmoSessionRequest request;
     request.model_path = model_path;
     request.motion_path = session.meta().motion_path;
@@ -149,10 +156,12 @@ std::string vec3_text(const Vec3 &value) {
 }
 
 bool parse_float_text(const std::string &text, float *out) {
-    if (text.empty()) return false;
+    if (text.empty())
+        return false;
     char *end = nullptr;
     const double value = std::strtod(text.c_str(), &end);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     *out = static_cast<float>(value);
     return true;
 }
@@ -170,17 +179,19 @@ bool the_model_pin_is_live() {
     return live;
 }
 
-bool write_binary_bytes(const std::string &path, const void *data, std::size_t size,
-                        std::string *error) {
+bool write_binary_bytes(const std::string &path, const void *data, std::size_t size, std::string *error) {
     std::ofstream stream(std::filesystem::u8path(path), std::ios::binary | std::ios::trunc);
     if (!stream) {
-        if (error != nullptr) *error = "cannot open the output file " + quote(path) + " (cannot write into it)";
+        if (error != nullptr)
+            *error = "cannot open the output file " + quote(path) + " (cannot write into it)";
         return false;
     }
-    if (size != 0) stream.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
+    if (size != 0)
+        stream.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
     stream.flush();
     if (!stream) {
-        if (error != nullptr) *error = "writing " + quote(path) + " failed (disk full / read-only?)";
+        if (error != nullptr)
+            *error = "writing " + quote(path) + " failed (disk full / read-only?)";
         return false;
     }
     return true;
@@ -189,9 +200,11 @@ bool write_binary_bytes(const std::string &path, const void *data, std::size_t s
 std::string unnamed_operator_failure(const OperatorResult &result) {
     std::string last_fail;
     for (const std::string &line : result.log) {
-        if (line.compare(0, 6, "[FAIL]") == 0) last_fail = line;
+        if (line.compare(0, 6, "[FAIL]") == 0)
+            last_fail = line;
     }
-    std::string text = "the operator named no reason (problem is empty) = it broke the contract that a failure must name itself";
+    std::string text =
+        "the operator named no reason (problem is empty) = it broke the contract that a failure must name itself";
     if (!last_fail.empty()) {
         text += "; the last failure line in the operator's own log is:" + last_fail;
     } else {
@@ -204,35 +217,44 @@ std::string file_stem(const std::string &path) {
     const std::size_t slash = path.find_last_of("/\\");
     std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
     const std::size_t dot = name.find_last_of('.');
-    if (dot != std::string::npos && dot > 0) name = name.substr(0, dot);
+    if (dot != std::string::npos && dot > 0)
+        name = name.substr(0, dot);
     return name.empty() ? std::string("model") : name;
 }
 
 bool parse_double_text(const std::string &text, double *out) {
-    if (text.empty()) return false;
+    if (text.empty())
+        return false;
     char *end = nullptr;
     const double value = std::strtod(text.c_str(), &end);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     *out = value;
     return true;
 }
 
 bool parse_int_text(const std::string &text, int *out) {
-    if (text.empty()) return false;
+    if (text.empty())
+        return false;
     char *end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
-    if (value < 0 || value > 1000000000LL) return false;
+    if (end == nullptr || *end != '\0')
+        return false;
+    if (value < 0 || value > 1000000000LL)
+        return false;
     *out = static_cast<int>(value);
     return true;
 }
 
 bool parse_signed_int_text(const std::string &text, int *out) {
-    if (text.empty()) return false;
+    if (text.empty())
+        return false;
     char *end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
-    if (value < -1000000000LL || value > 1000000000LL) return false;
+    if (end == nullptr || *end != '\0')
+        return false;
+    if (value < -1000000000LL || value > 1000000000LL)
+        return false;
     *out = static_cast<int>(value);
     return true;
 }
@@ -256,93 +278,202 @@ std::vector<std::string> split_text(const std::string &text, char separator) {
 
 using namespace mmdm::gui::app_session_detail;
 
-std::string one_line_verdict(const std::vector<std::string> &lines) {
-    return one_line_verdict_text(lines);
-}
+std::string one_line_verdict(const std::vector<std::string> &lines) { return one_line_verdict_text(lines); }
 
 const std::vector<AppAction> &app_actions() {
     static const std::vector<AppAction> actions = {
-        {"mmdm_action_new_project", "mmdm_menu_file", "新建工程", AppActionLanding::Operator,
-         "new_project", 0, false, "File：新建工程（把会话、撤销栈、选择都清回空）", {}},
-        {"mmdm_action_import_pmx", "mmdm_menu_file", "导入 PMX 模型", AppActionLanding::Operator,
-         "open_model", 0, false,
+        {"mmdm_action_new_project",
+         "mmdm_menu_file",
+         "新建工程",
+         AppActionLanding::Operator,
+         "new_project",
+         0,
+         false,
+         "File：新建工程（把会话、撤销栈、选择都清回空）",
+         {}},
+        {"mmdm_action_import_pmx",
+         "mmdm_menu_file",
+         "导入 PMX 模型",
+         AppActionLanding::Operator,
+         "open_model",
+         0,
+         false,
          "File：导入 PMX 模型（一个对话框，过滤器只要 *.pmx；要点的是一个模型）",
          {{"path", AppArgFrom::Path, ""}}},
-        {"mmdm_action_import_vmd", "mmdm_menu_file", "导入 VMD 动作", AppActionLanding::Operator,
-         "open_motion", 0, false,
+        {"mmdm_action_import_vmd",
+         "mmdm_menu_file",
+         "导入 VMD 动作",
+         AppActionLanding::Operator,
+         "open_motion",
+         0,
+         false,
          "File：导入 VMD 动作（一个对话框，过滤器只要 *.vmd；要点的是一个动作）",
          {{"path", AppArgFrom::Path, ""}}},
-        {"mmdm_action_open_project", "mmdm_menu_file", "Open Project", AppActionLanding::Operator,
-         "open_project", 0, false,
+        {"mmdm_action_open_project",
+         "mmdm_menu_file",
+         "Open Project",
+         AppActionLanding::Operator,
+         "open_project",
+         0,
+         false,
          "File：打开工程文件（走既有的工程文件实现；模型引用按相对工程文件解析、动作内嵌在文件里）",
          {{"path", AppArgFrom::Path, ""}}},
-        {"mmdm_action_save_project", "mmdm_menu_file", "Save Project", AppActionLanding::Script,
-         "save_project", 0, false,
-         "File：保存工程文件（走既有的工程文件实现；存盘不是可撤销动作）", {}},
-        {"mmdm_action_export_baked_vmd", "mmdm_menu_file", "Export Baked VMD",
-         AppActionLanding::Operator, "export_baked_vmd", 0, false,
+        {"mmdm_action_save_project",
+         "mmdm_menu_file",
+         "Save Project",
+         AppActionLanding::Script,
+         "save_project",
+         0,
+         false,
+         "File：保存工程文件（走既有的工程文件实现；存盘不是可撤销动作）",
+         {}},
+        {"mmdm_action_export_baked_vmd",
+         "mmdm_menu_file",
+         "Export Baked VMD",
+         AppActionLanding::Operator,
+         "export_baked_vmd",
+         0,
+         false,
          "File：导出烘焙 VMD（把这个会话的动作经**算子入口**跑 bake 塌陷成纯 FK；产物与 CLI 那条命令"
          "**逐字节相同**）",
          {{"path", AppArgFrom::Path, ""}}},
-        {"mmdm_action_quit", "mmdm_menu_file", "退出", AppActionLanding::Window, "quit", 0, true,
-         "File：退出（有未保存的改动时先问一次：保存 / 不保存 / 取消）", {}},
-        {"mmdm_action_undo", "mmdm_menu_edit", "撤销", AppActionLanding::Operator, "undo", 0, false,
-         "Edit：撤销（一次手势 = 一步）", {}},
-        {"mmdm_action_redo", "mmdm_menu_edit", "重做", AppActionLanding::Operator, "redo", 0, false,
-         "Edit：重做", {}},
-        {"mmdm_action_keypose", "mmdm_menu_edit", "打关键帧", AppActionLanding::Operator, "keypose",
-         0, false, "Edit：打关键帧（把这一帧看见的姿态写成键）",
+        {"mmdm_action_quit",
+         "mmdm_menu_file",
+         "退出",
+         AppActionLanding::Window,
+         "quit",
+         0,
+         true,
+         "File：退出（有未保存的改动时先问一次：保存 / 不保存 / 取消）",
+         {}},
+        {"mmdm_action_undo",
+         "mmdm_menu_edit",
+         "撤销",
+         AppActionLanding::Operator,
+         "undo",
+         0,
+         false,
+         "Edit：撤销（一次手势 = 一步）",
+         {}},
+        {"mmdm_action_redo", "mmdm_menu_edit", "重做", AppActionLanding::Operator, "redo", 0, false, "Edit：重做", {}},
+        {"mmdm_action_keypose",
+         "mmdm_menu_edit",
+         "打关键帧",
+         AppActionLanding::Operator,
+         "keypose",
+         0,
+         false,
+         "Edit：打关键帧（把这一帧看见的姿态写成键）",
          {{"bone", AppArgFrom::Literal, "None"}, {"frame", AppArgFrom::Frame, ""}}},
         //   菜单项只是把一个面板名字写成参数，跑的还是那条算子。
-        {"mmdm_action_view_viewport", "mmdm_menu_view", "视口", AppActionLanding::Operator,
-         "toggle_panel", 0, false, "View：视口的显隐",
+        {"mmdm_action_view_viewport",
+         "mmdm_menu_view",
+         "视口",
+         AppActionLanding::Operator,
+         "toggle_panel",
+         0,
+         false,
+         "View：视口的显隐",
          {{"panel", AppArgFrom::Literal, "viewport"}}},
-        {"mmdm_action_view_timeline", "mmdm_menu_view", "时间轴", AppActionLanding::Operator,
-         "toggle_panel", 0, false, "View：时间轴的显隐",
+        {"mmdm_action_view_timeline",
+         "mmdm_menu_view",
+         "时间轴",
+         AppActionLanding::Operator,
+         "toggle_panel",
+         0,
+         false,
+         "View：时间轴的显隐",
          {{"panel", AppArgFrom::Literal, "timeline"}}},
-        {"mmdm_action_view_panels", "mmdm_menu_view", "面板", AppActionLanding::Operator,
-         "toggle_panel", 0, false, "View：面板（大纲 + 属性两个 dock）的显隐",
+        {"mmdm_action_view_panels",
+         "mmdm_menu_view",
+         "面板",
+         AppActionLanding::Operator,
+         "toggle_panel",
+         0,
+         false,
+         "View：面板（大纲 + 属性两个 dock）的显隐",
          {{"panel", AppArgFrom::Literal, "panels"}}},
-        {"mmdm_action_view_physics", "mmdm_menu_view", "物理预览", AppActionLanding::Operator,
-         "toggle_physics", 0, false,
+        {"mmdm_action_view_physics",
+         "mmdm_menu_view",
+         "物理预览",
+         AppActionLanding::Operator,
+         "toggle_physics",
+         0,
+         false,
          "View：物理预览（开/关）。切的是**会话的** profile：开 = stable（kAppSessionProfileDefault，"
          "真的推进物理）；关 = none（纯 FK/IK）。当前状态见状态栏那一行的 profile= / physics= 两格，"
          "以及 Help → 关于。",
          {}},
         //   视角归窗口：会话状态那一份里没有相机这一格；菜单这一行点的是那条算子的 align 手势。
-        {"mmdm_action_view_align_camera", "mmdm_menu_view", "对齐会话相机", AppActionLanding::Operator,
-         "move_camera", 0, false,
+        {"mmdm_action_view_align_camera",
+         "mmdm_menu_view",
+         "对齐会话相机",
+         AppActionLanding::Operator,
+         "move_camera",
+         0,
+         false,
          "View：把视口的相机对齐到**会话相机**（动作里的相机轨 / 默认相机）—— 用鼠标转过/推过视图"
          "（中键轨道 / Shift+中键平移 / 滚轮推拉）之后，按一下它就回到会话相机",
          {{"gesture", AppArgFrom::Literal, "align"}}},
-        {"mmdm_action_view_preview_export", "mmdm_menu_view", "Export Preview",
-         AppActionLanding::Operator, "set_preview", 0, false,
+        {"mmdm_action_view_preview_export",
+         "mmdm_menu_view",
+         "Export Preview",
+         AppActionLanding::Operator,
+         "set_preview",
+         0,
+         false,
          "View: export preview - the world runs continuously from the start frame to the frame you stand on,"
          " bit-for-bit reproducible; delivery and criteria read this one. The live cell is in the preview="
          " field of the status bar line.",
          {{"name", AppArgFrom::Literal, kPreviewExport}}},
-        {"mmdm_action_view_preview_real_time", "mmdm_menu_view", "Real-time Preview",
-         AppActionLanding::Operator, "set_preview", 0, false,
+        {"mmdm_action_view_preview_real_time",
+         "mmdm_menu_view",
+         "Real-time Preview",
+         AppActionLanding::Operator,
+         "set_preview",
+         0,
+         false,
          "View: real-time preview - the world keeps going with the state it has and is not reproducible;"
          " editing is what looks at this one. The live cell is in the preview= field of the status bar line.",
          {{"name", AppArgFrom::Literal, kPreviewRealTime}}},
-        {"mmdm_action_view_reset_physics", "mmdm_menu_view", "Reset Physics",
-         AppActionLanding::Operator, "reset_physics", 0, false,
+        {"mmdm_action_view_reset_physics",
+         "mmdm_menu_view",
+         "Reset Physics",
+         AppActionLanding::Operator,
+         "reset_physics",
+         0,
+         false,
          "View: reset physics - discard the world's history and reseed it on the frame the session stands on"
          " (the frame number does not move, the motion is untouched, and this is not an edit). It only does"
          " anything in the real-time preview: the export preview replays from the start frame on every read,"
-         " so it has no history to discard there.", {}},
-        {"mmdm_action_help_usage", "mmdm_menu_help", "用法", AppActionLanding::Window, "help_usage",
-         0, false, "Help：用法", {}},
-        {"mmdm_action_help_about", "mmdm_menu_help", "关于", AppActionLanding::Window, "help_about",
-         0, false, "Help：关于（版本与平台）", {}},
+         " so it has no history to discard there.",
+         {}},
+        {"mmdm_action_help_usage",
+         "mmdm_menu_help",
+         "用法",
+         AppActionLanding::Window,
+         "help_usage",
+         0,
+         false,
+         "Help：用法",
+         {}},
+        {"mmdm_action_help_about",
+         "mmdm_menu_help",
+         "关于",
+         AppActionLanding::Window,
+         "help_about",
+         0,
+         false,
+         "Help：关于（版本与平台）",
+         {}},
     };
     return actions;
 }
 
 const AppAction *find_app_action(const std::string &name) {
     for (const AppAction &action : app_actions()) {
-        if (name == action.name) return &action;
+        if (name == action.name)
+            return &action;
     }
     return nullptr;
 }
@@ -356,14 +487,16 @@ const std::vector<PanelToggle> &panel_toggles() {
 
 const PanelToggle *find_panel_toggle(const std::string &name) {
     for (const PanelToggle &toggle : panel_toggles()) {
-        if (name == toggle.name) return &toggle;
+        if (name == toggle.name)
+            return &toggle;
     }
     return nullptr;
 }
 
 FileDialogAnswers::FileDialogAnswers() {
     const char *value = std::getenv("MMDM_FILE_DIALOG_ANSWERS");
-    if (value == nullptr || *value == '\0') return;
+    if (value == nullptr || *value == '\0')
+        return;
     armed_ = true;
     raw_ = value;
     std::size_t begin = 0;
@@ -371,21 +504,24 @@ FileDialogAnswers::FileDialogAnswers() {
         const std::size_t separator = raw_.find(';', begin);
         const std::string piece =
             raw_.substr(begin, separator == std::string::npos ? std::string::npos : separator - begin);
-        if (!piece.empty()) queue_.push_back(piece);
-        if (separator == std::string::npos) break;
+        if (!piece.empty())
+            queue_.push_back(piece);
+        if (separator == std::string::npos)
+            break;
         begin = separator + 1;
     }
 }
 
-bool FileDialogAnswers::next_answer(const std::string &label, const std::string &what,
-                                        std::string *answer, std::string *note, std::string *error) {
+bool FileDialogAnswers::next_answer(const std::string &label, const std::string &what, std::string *answer,
+                                    std::string *note, std::string *error) {
     if (!armed_) {
         if (error != nullptr) {
-            *error = "[FAIL] " + what +
-                     ": nobody performed this step - without $MMDM_FILE_DIALOG_ANSWERS injected (armed=false) "
-                     "no answer can be taken from the answer queue. To drive this path: set "
-                     "$MMDM_FILE_DIALOG_ANSWERS=<answer>[;<answer>...] to inject the answers"
-                     " (the only entry point is FileDialogAnswers; under a real window gui/file_dialogs.cpp asks the person).";
+            *error =
+                "[FAIL] " + what +
+                ": nobody performed this step - without $MMDM_FILE_DIALOG_ANSWERS injected (armed=false) "
+                "no answer can be taken from the answer queue. To drive this path: set "
+                "$MMDM_FILE_DIALOG_ANSWERS=<answer>[;<answer>...] to inject the answers"
+                " (the only entry point is FileDialogAnswers; under a real window gui/file_dialogs.cpp asks the person).";
         }
         return false;
     }
@@ -393,7 +529,8 @@ bool FileDialogAnswers::next_answer(const std::string &label, const std::string 
         if (error != nullptr) {
             *error = "[FAIL] " + what + ": the answer queue of $MMDM_FILE_DIALOG_ANSWERS=" + quote(raw_) +
                      " is EMPTY (" + std::to_string(taken_) + " already taken, the queue holds " +
-                     std::to_string(queue_.size()) + " in total) - an empty queue is a NAMED REFUSAL,"
+                     std::to_string(queue_.size()) +
+                     " in total) - an empty queue is a NAMED REFUSAL,"
                      " it must not be silently taken for the user cancelling or for the user answering"
                      " nothing (a button that does nothing, or a question that nothing answers, looks green).";
         }
@@ -401,23 +538,20 @@ bool FileDialogAnswers::next_answer(const std::string &label, const std::string 
     }
     *answer = queue_[taken_++];
     if (note != nullptr) {
-        *note = "[INFO] " + label + ":" + what + " -> " + quote(*answer) +
-                " (answer " + std::to_string(taken_) + "/" +
+        *note = "[INFO] " + label + ":" + what + " -> " + quote(*answer) + " (answer " + std::to_string(taken_) + "/" +
                 std::to_string(queue_.size()) + " of $MMDM_FILE_DIALOG_ANSWERS)";
     }
     return true;
 }
 
 AppSession::AppSession(HostFacts host)
-    : host_(std::move(host)), profile_choice_(kAppSessionProfileDefault),
-      physics_profile_(kAppSessionProfileDefault),
-      preview_(kPreviewExport), render_device_(cpu_render::kCpuRendererName),
-      default_preview_(kPreviewExport) {
-}
+    : host_(std::move(host)), profile_choice_(kAppSessionProfileDefault), physics_profile_(kAppSessionProfileDefault),
+      preview_(kPreviewExport), render_device_(cpu_render::kCpuRendererName), default_preview_(kPreviewExport) {}
 AppSession::~AppSession() = default;
 
 void AppSession::the_host_starts_the_session_in(const std::string &preview) {
-    if (preview != kPreviewExport && preview != kPreviewRealTime) return;
+    if (preview != kPreviewExport && preview != kPreviewRealTime)
+        return;
     default_preview_ = preview;
     preview_ = preview;
 }
@@ -428,14 +562,15 @@ void AppSession::use_the_host(mmdm::HostMarker *host, std::string surface) {
     borrow_.reset();
 }
 
-void AppSession::borrow_interaction_context(const std::string &operator_name,
-                                            mmdm::InteractionContext *context) {
-    if (context == nullptr) return;
-    if (borrow_ == nullptr) borrow_.reset(new SessionBorrow(this, host_marker_, surface_));
+void AppSession::borrow_interaction_context(const std::string &operator_name, mmdm::InteractionContext *context) {
+    if (context == nullptr)
+        return;
+    if (borrow_ == nullptr)
+        borrow_.reset(new SessionBorrow(this, host_marker_, surface_));
     *context = borrow_->borrow(operator_name);
 }
 
-void AppSession::set_profile(const std::string& name) {
+void AppSession::set_profile(const std::string &name) {
     profile_choice_ = name.empty() ? std::string(kAppSessionProfileDefault) : name;
     physics_profile_ = profile_choice_ == "none" ? std::string(kAppSessionProfileDefault) : profile_choice_;
 }
@@ -456,7 +591,8 @@ AppState AppSession::state() const {
     state.preview = preview_;
     //   它与"装载过什么"无关，所以在没有会话对象的那次早退之前。
     state.render_device = render_device_;
-    if (session_ == nullptr) return state;
+    if (session_ == nullptr)
+        return state;
 
     const TimelineRun &meta = session_->meta();
     const Scene &scene = session_->scene();
@@ -483,8 +619,10 @@ AppState AppSession::state() const {
     state.physics = meta.physics_advanced;
     state.dirty = session_->edit_version() != save_point_edit_version_;
     const std::string injected_dirty = the_injected_save_point();
-    if (injected_dirty == "off") state.dirty = false;
-    else if (injected_dirty == "on") state.dirty = true;
+    if (injected_dirty == "off")
+        state.dirty = false;
+    else if (injected_dirty == "on")
+        state.dirty = true;
     return state;
 }
 
@@ -492,15 +630,17 @@ std::string AppSession::state_text() const { return describe_state(state()); }
 
 namespace {
 
-bool the_session_is_the_one_it_acts_on(const AppOutcome& outcome) {
-    if (!outcome.ok) return false;
-    const mmdm::SessionDecl* row = mmdm::find_session_decl(outcome.command);
+bool the_session_is_the_one_it_acts_on(const AppOutcome &outcome) {
+    if (!outcome.ok)
+        return false;
+    const mmdm::SessionDecl *row = mmdm::find_session_decl(outcome.command);
     if (row != nullptr) {
         return row->kind == mmdm::SessionDeclKind::Action;
     }
-    static const char* const kAlsoOnTheSession[] = {"grab_viewport", "drag_viewport", "open_request"};
-    for (const char* command : kAlsoOnTheSession) {
-        if (outcome.command == command) return true;
+    static const char *const kAlsoOnTheSession[] = {"grab_viewport", "drag_viewport", "open_request"};
+    for (const char *command : kAlsoOnTheSession) {
+        if (outcome.command == command)
+            return true;
     }
     return false;
 }
@@ -509,8 +649,8 @@ bool the_session_is_the_one_it_acts_on(const AppOutcome& outcome) {
 
 AppOutcome AppSession::finish(AppOutcome outcome) {
     const auto compose = [&outcome]() {
-        return std::string(outcome.ok ? "[OK]" : "[FAIL]") + " " + outcome.command + ": " +
-               outcome.message + " | " + describe_state(outcome.state);
+        return std::string(outcome.ok ? "[OK]" : "[FAIL]") + " " + outcome.command + ": " + outcome.message + " | " +
+               describe_state(outcome.state);
     };
     outcome.state = state();
     {
@@ -545,36 +685,40 @@ AppOutcome AppSession::note_help_usage(const std::string &action) {
     outcome.status = "ok";
     outcome.help_kind = "usage";
     outcome.help_payload = host_.usage_text();
-    outcome.message = "Help -> Usage: the usage text = usage_text() (it is the SAME one that mmdm_gui --help prints;" +
-                      std::to_string(outcome.help_payload.size()) +
-                      " bytes) - the full text goes into the Help panel and the status bar line (under a headless platform no panel is shown, it is only logged).";
+    outcome.message =
+        "Help -> Usage: the usage text = usage_text() (it is the SAME one that mmdm_gui --help prints;" +
+        std::to_string(outcome.help_payload.size()) +
+        " bytes) - the full text goes into the Help panel and the status bar line (under a headless platform no panel is shown, it is only logged).";
     return finish(std::move(outcome));
 }
 
 std::string AppSession::physics_state_text() {
     const AppState now = state();
     const AppPhysics physical = physics();
-    return "physics preview: " +
-           (now.has_session
-                ? ("profile='" + now.profile + "' (source " + now.profile_origin + ") physics=" +
-                   std::string(now.physics ? "on" : "off") + " substeps=" + std::to_string(now.substeps) +
-                   "; frame " + std::to_string(physical.frame) + " frames really advanced substep=" +
-                   (physical.advanced ? "1" : "0"))
-                : std::string("there is no session yet; the default one is '" + std::string(kAppSessionProfileDefault) + "'"));
+    return "physics preview: " + (now.has_session
+                                      ? ("profile='" + now.profile + "' (source " + now.profile_origin +
+                                         ") physics=" + std::string(now.physics ? "on" : "off") + " substeps=" +
+                                         std::to_string(now.substeps) + "; frame " + std::to_string(physical.frame) +
+                                         " frames really advanced substep=" + (physical.advanced ? "1" : "0"))
+                                      : std::string("there is no session yet; the default one is '" +
+                                                    std::string(kAppSessionProfileDefault) + "'"));
 }
 
 std::string AppSession::about_text() {
     std::string text;
     text += "about MikuMikuDream (the session shell of the default window)\n";
     text += "  version:" + std::string(MMDM_VERSION) + " (the same one mmdm_gui --version reports)\n";
-    if (host_.about_environment_lines) text += host_.about_environment_lines();
+    if (host_.about_environment_lines)
+        text += host_.about_environment_lines();
     text += "  " + physics_state_text() +
             " (View -> Physics Preview can switch it in place; the preview and the export use the same profile)\n";
-    text += "  licence: this project is MIT (licenses/LICENSE); the third party notices and the full licence texts are in licenses/THIRD_PARTY_NOTICES\n";
+    text +=
+        "  licence: this project is MIT (licenses/LICENSE); the third party notices and the full licence texts are in licenses/THIRD_PARTY_NOTICES\n";
     text += "        Qt 6 is an LGPLv3 library (LGPLv3 is layered on GPLv3 and both texts have to be obtainable):"
             " licenses/Qt-LGPL-3.0.txt + licenses/Qt-GPL-3.0.txt\n";
-    text += "  where to get the source: licenses/Qt-SOURCE-OFFER.txt (the LGPLv3 route of a replaceable library plus obtaining the matching source;"
-            " the official release page and the code.qt.io git tags are both recorded in it)\n";
+    text +=
+        "  where to get the source: licenses/Qt-SOURCE-OFFER.txt (the LGPLv3 route of a replaceable library plus obtaining the matching source;"
+        " the official release page and the code.qt.io git tags are both recorded in it)\n";
     text += "  the session state is in the status bar line.\n";
     return text;
 }
@@ -585,10 +729,11 @@ AppOutcome AppSession::note_help_about(const std::string &action) {
     outcome.status = "ok";
     outcome.help_kind = "about";
     outcome.help_payload = about_text();
-    outcome.message = "Help -> About: version / Qt (build+runtime) / platform / licence and where to get the source + " +
-                      physics_state_text() +
-                      " - the full text goes into the Help panel and the status bar line (under a headless platform no panel is shown, it is only logged;" +
-                      std::to_string(outcome.help_payload.size()) + " bytes).";
+    outcome.message =
+        "Help -> About: version / Qt (build+runtime) / platform / licence and where to get the source + " +
+        physics_state_text() +
+        " - the full text goes into the Help panel and the status bar line (under a headless platform no panel is shown, it is only logged;" +
+        std::to_string(outcome.help_payload.size()) + " bytes).";
     return finish(std::move(outcome));
 }
 

@@ -17,7 +17,7 @@ namespace mmdm {
 namespace gui {
 
 class TimelinePanel : public QWidget {
-public:
+  public:
     explicit TimelinePanel(QWidget *parent = nullptr);
     ~TimelinePanel() override;
 
@@ -60,8 +60,8 @@ public:
         std::string time_text;
         std::string seconds_text;
         std::string cache;
-    std::string identity;
-    std::string digest;
+        std::string identity;
+        std::string digest;
         std::string bone_sha256;
         std::string vertex_sha256;
         std::string edit_identity;
@@ -73,7 +73,7 @@ public:
     const Report &report() const { return report_; }
     QString report_line() const;
 
-private:
+  private:
     void apply_frame(int frame, bool sync_slider);
     void refresh();
     void sync_range_from_session();

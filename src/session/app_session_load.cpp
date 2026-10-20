@@ -48,24 +48,25 @@ bool AppSession::load(const std::string &model_path, const std::string &motion_p
     return load_request(request, model_path, error);
 }
 
-bool AppSession::load_request(const TimelineRequest &request, const std::string &model_path,
-                              std::string *error) {
+bool AppSession::load_request(const TimelineRequest &request, const std::string &model_path, std::string *error) {
     TimelineRequest opening = request;
     if (opening.preview.empty()) {
         opening.preview = the_sessions_default_preview();
     }
     auto fresh = std::make_unique<TimelineSession>();
-    if (!fresh->open(opening, error)) return false;
+    if (!fresh->open(opening, error))
+        return false;
     preview_ = opening.preview;
     fresh->go_to(static_cast<FrameIndex>(fresh->meta().start_frame));
     if (!fresh->last_error().empty()) {
-        if (error != nullptr) *error = fresh->last_error();
+        if (error != nullptr)
+            *error = fresh->last_error();
         return false;
     }
     if (!viewport_size_known()) {
         if (error != nullptr) {
-            *error = "the real widget pixels of the viewport have not been handed to the session (now " + std::to_string(viewport_width_) + "x" +
-                     std::to_string(viewport_height_) +
+            *error = "the real widget pixels of the viewport have not been handed to the session (now " +
+                     std::to_string(viewport_width_) + "x" + std::to_string(viewport_height_) +
                      "): picking (pixel -> ray) and assembly (the aspect of the camera matrix) use the SAME pair,"
                      " without it neither can be computed - whoever draws hands the width()/height() of what it"
                      " draws into in before every command (the window hands the real widget's own pair every"
@@ -74,9 +75,9 @@ bool AppSession::load_request(const TimelineRequest &request, const std::string 
         }
         return false;
     }
-    const GizmoSessionRequest gizmo_request =
-        gizmo_request_for(*fresh, model_path, viewport_width_, viewport_height_);
-    if (!GizmoSession::validate_request(gizmo_request, false, error)) return false;
+    const GizmoSessionRequest gizmo_request = gizmo_request_for(*fresh, model_path, viewport_width_, viewport_height_);
+    if (!GizmoSession::validate_request(gizmo_request, false, error))
+        return false;
     session_ = std::move(fresh);
     phase_totals_reset();
     gizmo_.adopt(*session_, gizmo_request);
@@ -88,7 +89,8 @@ bool AppSession::load_request(const TimelineRequest &request, const std::string 
 
 AppOutcome AppSession::open_request(const TimelineRequest &request, const std::string &action) {
     AppOutcome outcome = begin("open_request", action);
-    if (!request.profile.empty()) profile_choice_ = request.profile;
+    if (!request.profile.empty())
+        profile_choice_ = request.profile;
     TimelineRequest opening = request;
     if (!opening.preview.empty()) {
         WorldStartPoint point = WorldStartPoint::StartFrame;
@@ -105,8 +107,8 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
     }
     std::string error;
     const bool loaded = !opening.project_load_path.empty()
-                              ? load_project(opening.project_load_path, &error, opening.profile)
-                              : load_request(opening, opening.model_path, &error);
+                            ? load_project(opening.project_load_path, &error, opening.profile)
+                            : load_request(opening, opening.model_path, &error);
     if (!loaded) {
         outcome.status = "refused";
         outcome.message = error;
@@ -115,16 +117,15 @@ AppOutcome AppSession::open_request(const TimelineRequest &request, const std::s
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "opened the session from the given parameters: model '" + model_path_ +
-                      "' motion '" + (motion_path_.empty() ? std::string("<none>") : motion_path_) +
-                      "' frames " + std::to_string(session_->meta().start_frame) + ".." +
-                      std::to_string(static_cast<int>(session_->timeline_end())) + " profile '" +
-                      profile_choice_ + "'" + start_frame_hint(state());
+    outcome.message = "opened the session from the given parameters: model '" + model_path_ + "' motion '" +
+                      (motion_path_.empty() ? std::string("<none>") : motion_path_) + "' frames " +
+                      std::to_string(session_->meta().start_frame) + ".." +
+                      std::to_string(static_cast<int>(session_->timeline_end())) + " profile '" + profile_choice_ +
+                      "'" + start_frame_hint(state());
     return finish(std::move(outcome));
 }
 
-bool AppSession::load_project(const std::string &path, std::string *error,
-                              const std::string &profile_override) {
+bool AppSession::load_project(const std::string &path, std::string *error, const std::string &profile_override) {
     TimelineRequest request;
     request.project_load_path = path;
     request.start_frame = 0;
@@ -136,31 +137,33 @@ bool AppSession::load_project(const std::string &path, std::string *error,
     request.camera_aspect = kAppSessionAspect;
 
     auto fresh = std::make_unique<TimelineSession>();
-    if (!fresh->open(request, error)) return false;
+    if (!fresh->open(request, error))
+        return false;
 
     const int start = fresh->meta().start_frame;
     const int live_end = static_cast<int>(fresh->timeline_end());
     int target = fresh->project_frame();
     project_frame_note_.clear();
     if (target < start || target > live_end) {
-        project_frame_note_ = "(the cursor recorded in the file is frame " + std::to_string(target) + ", which is not in the live range [" +
-                              std::to_string(start) + ", " + std::to_string(live_end) +
-                              "] => standing at the start frame " + std::to_string(start) + ")";
+        project_frame_note_ = "(the cursor recorded in the file is frame " + std::to_string(target) +
+                              ", which is not in the live range [" + std::to_string(start) + ", " +
+                              std::to_string(live_end) + "] => standing at the start frame " + std::to_string(start) +
+                              ")";
         target = start;
     }
     fresh->go_to(static_cast<FrameIndex>(target));
     if (!fresh->last_error().empty()) {
-        if (error != nullptr) *error = fresh->last_error();
+        if (error != nullptr)
+            *error = fresh->last_error();
         return false;
     }
-    const std::string resolved_model =
-        fresh->project_evidence().model_reference.empty()
-            ? std::string()
-            : project_resolve_reference(path, fresh->project_evidence().model_reference);
+    const std::string resolved_model = fresh->project_evidence().model_reference.empty()
+                                           ? std::string()
+                                           : project_resolve_reference(path, fresh->project_evidence().model_reference);
     if (!viewport_size_known()) {
         if (error != nullptr) {
-            *error = "the real widget pixels of the viewport have not been handed to the session (now " + std::to_string(viewport_width_) + "x" +
-                     std::to_string(viewport_height_) +
+            *error = "the real widget pixels of the viewport have not been handed to the session (now " +
+                     std::to_string(viewport_width_) + "x" + std::to_string(viewport_height_) +
                      "): picking (pixel -> ray) and assembly (the aspect of the camera matrix) use the SAME pair - "
                      "whoever draws hands the width()/height() of what it draws into in before every command"
                      " (the window hands the real widget's own pair every command; a host with no widget of its"
@@ -171,7 +174,8 @@ bool AppSession::load_project(const std::string &path, std::string *error,
     }
     const GizmoSessionRequest gizmo_request =
         gizmo_request_for(*fresh, resolved_model, viewport_width_, viewport_height_);
-    if (!GizmoSession::validate_request(gizmo_request, false, error)) return false;
+    if (!GizmoSession::validate_request(gizmo_request, false, error))
+        return false;
     session_ = std::move(fresh);
     phase_totals_reset();
     gizmo_.adopt(*session_, gizmo_request);
@@ -185,7 +189,8 @@ bool AppSession::load_project(const std::string &path, std::string *error,
 }
 
 std::string AppSession::suggested_project_name() const {
-    if (project_path_.empty()) return "未命名.project.json";
+    if (project_path_.empty())
+        return "未命名.project.json";
     const std::size_t slash = project_path_.find_last_of("/\\");
     return slash == std::string::npos ? project_path_ : project_path_.substr(slash + 1);
 }
@@ -206,13 +211,13 @@ AppOutcome AppSession::new_project(const std::string &action) {
     preview_ = the_sessions_default_preview();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = had ? "new project: the session went back to empty (model / motion / undo stack / selection all cleared)"
-                          : "new project: it was already an empty session (this step is still a command and still records one line)";
+    outcome.message =
+        had ? "new project: the session went back to empty (model / motion / undo stack / selection all cleared)"
+            : "new project: it was already an empty session (this step is still a command and still records one line)";
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::dialog_outcome(const char *command, const std::string &action,
-                                      const FileDialogResult &answer) {
+AppOutcome AppSession::dialog_outcome(const char *command, const std::string &action, const FileDialogResult &answer) {
     AppOutcome outcome = begin(command, action);
     outcome.file_from_queue = answer.from_queue;
     outcome.file_source = answer.source;
@@ -248,19 +253,22 @@ AppOutcome AppSession::do_open_model(const std::string &resolved, const std::str
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "opening model " + quote(resolved) + ": model name " + quote(now.model_name) + ", " +
-                      std::to_string(now.bones) + " bones" +
-                      (now.has_motion ? ("; the motion that is already open " + quote(now.motion_path) + " is kept as it was")
-                                      : "; there is no motion yet") +
-                      start_frame_hint(now);
+    outcome.message =
+        "opening model " + quote(resolved) + ": model name " + quote(now.model_name) + ", " +
+        std::to_string(now.bones) + " bones" +
+        (now.has_motion ? ("; the motion that is already open " + quote(now.motion_path) + " is kept as it was")
+                        : "; there is no motion yet") +
+        start_frame_hint(now);
     return finish(std::move(outcome));
 }
 
 AppOutcome AppSession::open_model(const std::string &path, const std::string &action) {
-    if (!path.empty()) return do_open_model(path, action, FileDialogResult());
+    if (!path.empty())
+        return do_open_model(path, action, FileDialogResult());
     const FileDialogRequest request = file_dialog_request(FileDialogKind::OpenModel);
     const FileDialogResult answer = ask_for_a_path(request);
-    if (!answer.answered) return dialog_outcome("open_model", action, answer);
+    if (!answer.answered)
+        return dialog_outcome("open_model", action, answer);
     return do_open_model(answer.path, action, answer);
 }
 
@@ -273,8 +281,9 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
     outcome.file_from_queue = origin.from_queue;
     if (session_ == nullptr || model_path_.empty()) {
         outcome.status = "refused";
-        outcome.message = "opening motion " + quote(resolved) + ": there is no model yet - a motion hangs off a model"
-        " (first File -> Import PMX . VMD to import a .pmx, or open a session from a project file);"
+        outcome.message = "opening motion " + quote(resolved) +
+                          ": there is no model yet - a motion hangs off a model"
+                          " (first File -> Import PMX . VMD to import a .pmx, or open a session from a project file);"
                           " this one is a NAMED REFUSAL: no silent success and no half session left behind.";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
@@ -299,22 +308,27 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
 }
 
 AppOutcome AppSession::open_motion(const std::string &path, const std::string &action) {
-    if (!path.empty()) return do_open_motion(path, action, FileDialogResult());
+    if (!path.empty())
+        return do_open_motion(path, action, FileDialogResult());
     const FileDialogRequest request = file_dialog_request(FileDialogKind::OpenMotion);
     const FileDialogResult answer = ask_for_a_path(request);
-    if (!answer.answered) return dialog_outcome("open_motion", action, answer);
+    if (!answer.answered)
+        return dialog_outcome("open_motion", action, answer);
     return do_open_motion(answer.path, action, answer);
 }
 
 FileDialogResult AppSession::ask_the_user_for_a_path(FileDialogKind kind) {
     FileDialogRequest request = file_dialog_request(kind);
-    if (kind == FileDialogKind::SaveProject) request.suggested = suggested_project_name();
-    if (kind == FileDialogKind::ExportBakedVmd) request.suggested = suggested_export_name();
+    if (kind == FileDialogKind::SaveProject)
+        request.suggested = suggested_project_name();
+    if (kind == FileDialogKind::ExportBakedVmd)
+        request.suggested = suggested_export_name();
     return ask_for_a_path(request);
 }
 
 FileDialogResult AppSession::ask_for_a_path(const FileDialogRequest &request) {
-    if (host_.ask_a_path) return host_.ask_a_path(request, &dialogs_);
+    if (host_.ask_a_path)
+        return host_.ask_a_path(request, &dialogs_);
     FileDialogResult result;
     result.source = "no-interface-layer";
     result.error = missing_interface_layer_reason("file dialog (" + request.what + ")");
@@ -322,8 +336,10 @@ FileDialogResult AppSession::ask_for_a_path(const FileDialogRequest &request) {
 }
 
 void AppSession::carry_session_log(AppOutcome &outcome) {
-    if (!session_) return;
-    for (const std::string &line : session_->meta().log) outcome.notes.push_back(line);
+    if (!session_)
+        return;
+    for (const std::string &line : session_->meta().log)
+        outcome.notes.push_back(line);
 }
 
 AppOutcome AppSession::open_project(const std::string &path, const std::string &action) {
@@ -333,7 +349,8 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
     if (resolved.empty()) {
         const FileDialogRequest request = file_dialog_request(FileDialogKind::OpenProject);
         const FileDialogResult answer = ask_for_a_path(request);
-        if (!answer.answered) return dialog_outcome("open_project", action, answer);
+        if (!answer.answered)
+            return dialog_outcome("open_project", action, answer);
         resolved = answer.path;
         notes = dialog_notes(answer);
         origin = answer;
@@ -357,13 +374,12 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "opening project " + quote(resolved) + ": format=" + quote(project_format_note_) +
-                      ", model reference " + quote(project_reference_note_) + " (resolved to " +
-                      quote(model_path_) + "), " + std::to_string(now.bones) + " bones, frame " +
-                      std::to_string(now.start_frame) + ".." + std::to_string(now.end_frame) +
-                      " (LIVE range; the load record load_end=" + std::to_string(now.load_end_frame) +
-                      "), standing at frame " + std::to_string(now.frame) + " frame" + project_frame_note_ +
-                      start_frame_hint(now);
+    outcome.message =
+        "opening project " + quote(resolved) + ": format=" + quote(project_format_note_) + ", model reference " +
+        quote(project_reference_note_) + " (resolved to " + quote(model_path_) + "), " + std::to_string(now.bones) +
+        " bones, frame " + std::to_string(now.start_frame) + ".." + std::to_string(now.end_frame) +
+        " (LIVE range; the load record load_end=" + std::to_string(now.load_end_frame) + "), standing at frame " +
+        std::to_string(now.frame) + " frame" + project_frame_note_ + start_frame_hint(now);
     return finish(std::move(outcome));
 }
 
@@ -371,8 +387,9 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     if (session_ == nullptr) {
         AppOutcome outcome = begin("save_project", action);
         outcome.status = "refused";
-        outcome.message = "save project: there is no session yet (first new project / import PMX . VMD / open project) - "
-                          "there is nothing to save and no half file to leave behind.";
+        outcome.message =
+            "save project: there is no session yet (first new project / import PMX . VMD / open project) - "
+            "there is nothing to save and no half file to leave behind.";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -383,7 +400,8 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
         FileDialogRequest request = file_dialog_request(FileDialogKind::SaveProject);
         request.suggested = suggested_project_name();
         const FileDialogResult answer = ask_for_a_path(request);
-        if (!answer.answered) return dialog_outcome("save_project", action, answer);
+        if (!answer.answered)
+            return dialog_outcome("save_project", action, answer);
         resolved = answer.path;
         notes = dialog_notes(answer);
         origin = answer;
@@ -396,8 +414,9 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     ProjectEvidence evidence;
     if (!session_->save_project(resolved, &evidence)) {
         outcome.status = "refused";
-        outcome.message = "saving project " + quote(resolved) + " failed:" + evidence.error +
-                          " (this one is NAMED; nothing at all was touched before the write - the project file is written in one go by the existing implementation)";
+        outcome.message =
+            "saving project " + quote(resolved) + " failed:" + evidence.error +
+            " (this one is NAMED; nothing at all was touched before the write - the project file is written in one go by the existing implementation)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -405,16 +424,15 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     save_point_edit_version_ = session_->edit_version();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "saving project " + quote(resolved) + ":" + std::to_string(evidence.document_bytes) +
-                      " bytes sha256=" + evidence.document_sha256 + "; model reference " +
-                      quote(evidence.model_reference) + "; the motion is EMBEDDED (bone keys " +
-                      std::to_string(evidence.bone_keys) + " / morph keys " +
-                      std::to_string(evidence.morph_keys) + " / camera keys " +
-                      std::to_string(evidence.camera_keys) + "); end frame: the load record end=" +
-                      std::to_string(evidence.record_end) + " the live value end_live=" +
-                      std::to_string(evidence.live_end) + "; * saving is not an undoable action (stack depth " +
-                      std::to_string(evidence.stack_depth_before) + " -> " +
-                      std::to_string(evidence.stack_depth_after) + " is bit-for-bit unchanged) *";
+    outcome.message =
+        "saving project " + quote(resolved) + ":" + std::to_string(evidence.document_bytes) +
+        " bytes sha256=" + evidence.document_sha256 + "; model reference " + quote(evidence.model_reference) +
+        "; the motion is EMBEDDED (bone keys " + std::to_string(evidence.bone_keys) + " / morph keys " +
+        std::to_string(evidence.morph_keys) + " / camera keys " + std::to_string(evidence.camera_keys) +
+        "); end frame: the load record end=" + std::to_string(evidence.record_end) +
+        " the live value end_live=" + std::to_string(evidence.live_end) +
+        "; * saving is not an undoable action (stack depth " + std::to_string(evidence.stack_depth_before) + " -> " +
+        std::to_string(evidence.stack_depth_after) + " is bit-for-bit unchanged) *";
     return finish(std::move(outcome));
 }
 
@@ -430,18 +448,19 @@ struct ExportJob {
 };
 
 std::string export_progress_text(const AppExportProgressReport &report) {
-    std::string text = "; * during the export (run on a WORKER THREAD while the UI thread only pumps the event loop): frame progress " +
-                       std::to_string(report.frame_events) + " (" + std::to_string(report.frame_first) +
-                       ".." + std::to_string(report.frame_done) + " / " + std::to_string(report.frame_total) +
-                       " frames; +1 per frame=" + yes_no(report.frame_per_frame) + ", monotonically non-decreasing=" +
-                       yes_no(report.frame_monotone) + "); stage events " + std::to_string(report.stage_events) +
-                       " (last: " + (report.stage.empty() ? std::string("-") : report.stage) + " " +
-                       std::to_string(report.stage_step) + "/" + std::to_string(report.stage_steps) +
-                       "); the event loop was asked to turn " + std::to_string(report.pumps) +
-                       " times (a self-reported ledger - the evidence that the event loop really turned is the probe's own tick count);"
-                       "* this export CAN BE CANCELLED (the progress cell in the window carries a cancel control: a cancel is"
-                       " noticed at the next frame boundary, nothing half-written is left on disk, and the file that was already there"
-                       " is untouched byte for byte) *";
+    std::string text =
+        "; * during the export (run on a WORKER THREAD while the UI thread only pumps the event loop): frame progress " +
+        std::to_string(report.frame_events) + " (" + std::to_string(report.frame_first) + ".." +
+        std::to_string(report.frame_done) + " / " + std::to_string(report.frame_total) +
+        " frames; +1 per frame=" + yes_no(report.frame_per_frame) +
+        ", monotonically non-decreasing=" + yes_no(report.frame_monotone) + "); stage events " +
+        std::to_string(report.stage_events) + " (last: " + (report.stage.empty() ? std::string("-") : report.stage) +
+        " " + std::to_string(report.stage_step) + "/" + std::to_string(report.stage_steps) +
+        "); the event loop was asked to turn " + std::to_string(report.pumps) +
+        " times (a self-reported ledger - the evidence that the event loop really turned is the probe's own tick count);"
+        "* this export CAN BE CANCELLED (the progress cell in the window carries a cancel control: a cancel is"
+        " noticed at the next frame boundary, nothing half-written is left on disk, and the file that was already there"
+        " is untouched byte for byte) *";
     if (report.callback_errors != 0) {
         text += "; * the progress callback threw " + std::to_string(report.callback_errors) +
                 " exceptions (caught and NAMED: " + report.callback_error +
@@ -462,10 +481,11 @@ AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::stri
     if (export_in_progress_) {
         AppOutcome outcome = begin("export_baked_vmd", action);
         outcome.status = "refused";
-        outcome.message = "export baked VMD: an export is ALREADY RUNNING (the previous one has not finished) - only one at a time,"
-                          " two bakes would land in the same temporary directory and trample the first product. Come back once it has finished"
-                          " (this export can be cancelled from the window's progress cell: the cancel is noticed at the next frame"
-                          " boundary).";
+        outcome.message =
+            "export baked VMD: an export is ALREADY RUNNING (the previous one has not finished) - only one at a time,"
+            " two bakes would land in the same temporary directory and trample the first product. Come back once it has finished"
+            " (this export can be cancelled from the window's progress cell: the cancel is noticed at the next frame"
+            " boundary).";
         last_error_ = outcome.message;
         outcome.export_problem = outcome.message;
         return finish(std::move(outcome));
@@ -473,8 +493,9 @@ AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::stri
     if (session_ == nullptr) {
         AppOutcome outcome = begin("export_baked_vmd", action);
         outcome.status = "refused";
-        outcome.message = "export baked VMD: there is no session yet (first new project / import PMX . VMD / open project) - "
-                          "there is no motion to collapse into pure FK and no half product to leave behind.";
+        outcome.message =
+            "export baked VMD: there is no session yet (first new project / import PMX . VMD / open project) - "
+            "there is no motion to collapse into pure FK and no half product to leave behind.";
         last_error_ = outcome.message;
         outcome.export_problem = outcome.message;
         return finish(std::move(outcome));
@@ -482,9 +503,10 @@ AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::stri
     if (!state().has_motion) {
         AppOutcome outcome = begin("export_baked_vmd", action);
         outcome.status = "refused";
-        outcome.message = "export baked VMD: this session has no motion yet (only a model) - what is baked is THIS SESSION'S MOTION,"
-                          " with no motion there is nothing to collapse into pure FK. Import a .vmd first, or open a project with an embedded motion."
-                          ".";
+        outcome.message =
+            "export baked VMD: this session has no motion yet (only a model) - what is baked is THIS SESSION'S MOTION,"
+            " with no motion there is nothing to collapse into pure FK. Import a .vmd first, or open a project with an embedded motion."
+            ".";
         last_error_ = outcome.message;
         outcome.export_problem = outcome.message;
         return finish(std::move(outcome));
@@ -495,23 +517,23 @@ AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::stri
         FileDialogRequest request = file_dialog_request(FileDialogKind::ExportBakedVmd);
         request.suggested = suggested_export_name();
         const FileDialogResult answer = ask_for_a_path(request);
-        if (!answer.answered) return dialog_outcome("export_baked_vmd", action, answer);
+        if (!answer.answered)
+            return dialog_outcome("export_baked_vmd", action, answer);
         resolved = answer.path;
         origin = answer;
     }
     return do_export_baked_vmd(resolved, action, origin);
 }
-std::string the_export_hold_dir()
-{
+std::string the_export_hold_dir() {
     const char *const hold = std::getenv("MMDM_EXPORT_HOLD");
     return (hold == nullptr || *hold == '\0') ? std::string() : std::string(hold);
 }
 
 template <typename CancelRequested>
 void hold_here_until_the_criterion_says_go(const std::string &dir, bool *held,
-                                           const CancelRequested &cancel_requested)
-{
-    if (dir.empty() || *held) return;
+                                           const CancelRequested &cancel_requested) {
+    if (dir.empty() || *held)
+        return;
     *held = true;
     const std::filesystem::path root = std::filesystem::u8path(dir);
     std::error_code error;
@@ -527,15 +549,17 @@ void hold_here_until_the_criterion_says_go(const std::string &dir, bool *held,
                  dir.c_str(), go_path.c_str());
     std::fflush(stderr);
     for (;;) {
-        if (std::filesystem::exists(root / "go", error)) return;
-        if (cancel_requested()) return;
+        if (std::filesystem::exists(root / "go", error))
+            return;
+        if (cancel_requested())
+            return;
         std::this_thread::yield();
     }
 }
 
 AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const std::string &action,
                                            const FileDialogResult &origin) {
-        // 取消旗标残留会把下一次导出也杀掉（没人按过的取消变成静默状态）。
+    // 取消旗标残留会把下一次导出也杀掉（没人按过的取消变成静默状态）。
 
     export_cancel_requested_.store(false);
     AppOutcome outcome = begin("export_baked_vmd", action);
@@ -555,12 +579,14 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     const std::filesystem::path parent = fs_target.parent_path();
     std::error_code fs_error;
     if (!parent.empty() && !std::filesystem::is_directory(parent, fs_error)) {
-        return refuse("export baked VMD " + quote(resolved) + ": the DIRECTORY to write into does not exist:" +
-                      quote(parent.string()) + " - create the directory first, then export; this layer does NOT create the directory for you,"
+        return refuse("export baked VMD " + quote(resolved) +
+                      ": the DIRECTORY to write into does not exist:" + quote(parent.string()) +
+                      " - create the directory first, then export; this layer does NOT create the directory for you,"
                       " and leaves NO half product behind.");
     }
     if (std::filesystem::is_directory(fs_target, fs_error)) {
-        return refuse("export baked VMD " + quote(resolved) + ": the target is already a DIRECTORY, cannot write into it - "
+        return refuse("export baked VMD " + quote(resolved) +
+                      ": the target is already a DIRECTORY, cannot write into it - "
                       "the product path must point at a file (this layer does not guess which one you meant).");
     }
     std::error_code target_probe_error;
@@ -579,15 +605,15 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
 
     const std::filesystem::path temp_root = std::filesystem::temp_directory_path(fs_error);
     if (fs_error) {
-        return refuse("export baked VMD: cannot get the system temporary directory (" + fs_error.message() +
-                      ") - the operator needs an output directory and without it there is nothing to run (not one byte was written out).");
+        return refuse(
+            "export baked VMD: cannot get the system temporary directory (" + fs_error.message() +
+            ") - the operator needs an output directory and without it there is nothing to run (not one byte was written out).");
     }
     std::error_code absolute_error;
     const std::filesystem::path absolute_target = std::filesystem::absolute(fs_target, absolute_error);
     const std::string scratch_key = (absolute_error ? fs_target : absolute_target).u8string();
     const std::filesystem::path scratch =
-        temp_root /
-        ("mmdm-export-baked-vmd-" + sha256_of_text(scratch_key).substr(0, 16) + "-" + unique_suffix("run"));
+        temp_root / ("mmdm-export-baked-vmd-" + sha256_of_text(scratch_key).substr(0, 16) + "-" + unique_suffix("run"));
     std::filesystem::remove_all(scratch, fs_error);
     std::filesystem::create_directories(scratch, fs_error);
     if (fs_error) {
@@ -598,11 +624,11 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     const std::filesystem::path session_motion = scratch / "session-motion.vmd";
     {
         std::string write_error;
-        if (!write_binary_bytes(session_motion.string(), motion_bytes.data(), motion_bytes.size(),
-                                &write_error)) {
+        if (!write_binary_bytes(session_motion.string(), motion_bytes.data(), motion_bytes.size(), &write_error)) {
             std::filesystem::remove_all(scratch, fs_error);
-            return refuse("export baked VMD: cannot write the temporary motion file " + quote(session_motion.string()) + ":" +
-                          write_error + " (the temporary directory has been deleted; not one byte was written out)");
+            return refuse("export baked VMD: cannot write the temporary motion file " + quote(session_motion.string()) +
+                          ":" + write_error +
+                          " (the temporary directory has been deleted; not one byte was written out)");
         }
     }
     outcome.export_motion_path = session_motion.string();
@@ -621,14 +647,16 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     } else {
         params["physics"] = "on";
         params["profile"] = meta.profile_handover.empty() ? meta.profile : meta.profile_handover;
-        if (!meta.profile_sha256.empty()) params["profile-sha256"] = meta.profile_sha256;
-        params["gravity"] = number_text(meta.gravity.x) + "," + number_text(meta.gravity.y) + "," +
-                            number_text(meta.gravity.z);
+        if (!meta.profile_sha256.empty())
+            params["profile-sha256"] = meta.profile_sha256;
+        params["gravity"] =
+            number_text(meta.gravity.x) + "," + number_text(meta.gravity.y) + "," + number_text(meta.gravity.z);
         params["substeps"] = std::to_string(meta.substeps);
     }
     std::string params_text;
     for (const auto &entry : params) {
-        if (!params_text.empty()) params_text += " ";
+        if (!params_text.empty())
+            params_text += " ";
         params_text += entry.first + "=" + quote(entry.second);
     }
     outcome.export_operator = "bake";
@@ -644,8 +672,10 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
             if (report.frame_events == 0) {
                 report.frame_first = event.done;
             } else {
-                if (event.done < report.frame_done) report.frame_monotone = false;
-                if (event.done != report.frame_done + 1) report.frame_per_frame = false;
+                if (event.done < report.frame_done)
+                    report.frame_monotone = false;
+                if (event.done != report.frame_done + 1)
+                    report.frame_per_frame = false;
             }
             ++report.frame_events;
             report.frame_done = event.done;
@@ -656,7 +686,8 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
             report.stage_step = event.step;
             report.stage_steps = event.steps;
         }
-        if (!export_progress_callback_) return;
+        if (!export_progress_callback_)
+            return;
         try {
             AppExportProgress front;
             front.frame_kind = event.kind == OperatorProgress::Kind::Frames;
@@ -708,8 +739,7 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
                     std::lock_guard<std::mutex> lock(job->mutex);
                     job->pending.push_back(event);
                 });
-                job->status = call_operator("bake", params, job->result, Way::Execute, nullptr,
-                                            &job->problem);
+                job->status = call_operator("bake", params, job->result, Way::Execute, nullptr, &job->problem);
                 mmdm::clear_operator_progress_sink();
             } catch (const std::exception &error) {
                 job->worker_exception = error.what();
@@ -729,8 +759,9 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         });
     } catch (const std::exception &error) {
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("export baked VMD " + quote(resolved) + ": cannot start the WORKER THREAD:" + error.what() +
-                      " (the bake did not run - not one byte was written out by this run; the temporary directory has been deleted)");
+        return refuse(
+            "export baked VMD " + quote(resolved) + ": cannot start the WORKER THREAD:" + error.what() +
+            " (the bake did not run - not one byte was written out by this run; the temporary directory has been deleted)");
     }
     export_in_progress_ = true;
     bool cancelled = false;
@@ -756,8 +787,10 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
             cancelled = true;
             break;
         }
-        if (drain(&cancelled)) break;
-        if (cancelled) break;
+        if (drain(&cancelled))
+            break;
+        if (cancelled)
+            break;
     }
     if (cancelled) {
         bool finished = false;
@@ -788,18 +821,19 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
                    export_report.frame_done >= export_frame_total) {
             cancelled_at = "after frame " + std::to_string(export_report.frame_done) + " of " +
                            std::to_string(export_frame_total) + " (the frame bake was complete), inside the '" +
-                           export_report.stage + "' stage at step " + std::to_string(export_report.stage_step) +
-                           "/" + std::to_string(export_report.stage_steps);
+                           export_report.stage + "' stage at step " + std::to_string(export_report.stage_step) + "/" +
+                           std::to_string(export_report.stage_steps);
         } else {
-            cancelled_at = "at frame " + std::to_string(export_report.frame_done) + " of " +
-                           std::to_string(export_frame_total);
+            cancelled_at =
+                "at frame " + std::to_string(export_report.frame_done) + " of " + std::to_string(export_frame_total);
         }
         const std::string why =
             "export baked VMD " + quote(resolved) + ": CANCELLED " + cancelled_at +
             " (the cancel control in the window's progress cell was pressed) - NOTHING WAS INSTALLED: the target " +
             quote(resolved) +
-            (target_existed ? " was not written by a single byte (the file that was already there still holds the same bytes)"
-                            : " was not created at all (this run wrote no file there)") +
+            (target_existed
+                 ? " was not written by a single byte (the file that was already there still holds the same bytes)"
+                 : " was not created at all (this run wrote no file there)") +
             ", no .part file was left behind, the temporary directory " + quote(scratch.string()) +
             " and the motion it held were deleted, and the session's undo stack is unchanged (depth " +
             std::to_string(now.undo_depth) + " cursor " + std::to_string(now.undo_cursor) +
@@ -821,18 +855,20 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     const CallStatus status = job->status;
     if (!job->worker_exception.empty()) {
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("export baked VMD " + quote(resolved) + ": an exception was thrown INSIDE THE WORKER THREAD:" +
-                      job->worker_exception + " (the bake did not finish - the temporary directory has been deleted;"
+        return refuse("export baked VMD " + quote(resolved) +
+                      ": an exception was thrown INSIDE THE WORKER THREAD:" + job->worker_exception +
+                      " (the bake did not finish - the temporary directory has been deleted;"
                       " NOT ONE BYTE WAS WRITTEN OUT)");
     }
     outcome.export_operator_lines = result.log.size();
-    for (const std::string &line : result.log) outcome.notes.push_back(line);
+    for (const std::string &line : result.log)
+        outcome.notes.push_back(line);
     if (status != CallStatus::Ran || !result.ok) {
         std::filesystem::remove_all(scratch, fs_error);
         const std::string why = problem.empty() ? unnamed_operator_failure(result) : problem;
         return refuse("export baked VMD " + quote(resolved) + ": the bake operator did not run (" +
                       (status == CallStatus::Ran ? std::string("the execute verdict is negative")
-                                               : std::string("the operator entry refused")) +
+                                                 : std::string("the operator entry refused")) +
                       ": " + why + " (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
 
@@ -847,8 +883,10 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     }
     if (product.empty()) {
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("export baked VMD " + quote(resolved) + ": the product the operator wrote is an EMPTY file (0 bytes) - "
-                      "an empty product is not green (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
+        return refuse(
+            "export baked VMD " + quote(resolved) +
+            ": the product the operator wrote is an EMPTY file (0 bytes) - "
+            "an empty product is not green (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
     const OperatorOutput *declared = nullptr;
     for (const OperatorOutput &output : result.outputs) {
@@ -859,25 +897,29 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     }
     if (declared == nullptr) {
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("export baked VMD " + quote(resolved) + ": the operator reports success, yet it did NOT NAME which"
-        " product it wrote (role=baked_vmd) - without that ledger entry there is nothing to reconcile the one on disk against; it is not installed,"
-                      " and success is not reported (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
+        return refuse(
+            "export baked VMD " + quote(resolved) +
+            ": the operator reports success, yet it did NOT NAME which"
+            " product it wrote (role=baked_vmd) - without that ledger entry there is nothing to reconcile the one on disk against; it is not installed,"
+            " and success is not reported (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
     const std::filesystem::path declared_path = std::filesystem::u8path(declared->path);
     if (declared_path.lexically_normal() != product_file.lexically_normal()) {
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("export baked VMD " + quote(resolved) + ": the product path reported by the operator " + quote(declared->path) +
-                      " is not the one it should have written " + quote(product_file.string()) +
-                      " (the ledger does not match so nothing is installed; the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
+        return refuse(
+            "export baked VMD " + quote(resolved) + ": the product path reported by the operator " +
+            quote(declared->path) + " is not the one it should have written " + quote(product_file.string()) +
+            " (the ledger does not match so nothing is installed; the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
     const std::string disk_sha = sha256_of_bytes(product);
     if (declared->bytes != static_cast<long long>(product.size()) || declared->sha256 != disk_sha) {
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("export baked VMD " + quote(resolved) + ": the product reported by the operator is " +
-                      std::to_string(declared->bytes) + " bytes sha256=" + declared->sha256 + ", the one on disk is " +
-                      std::to_string(product.size()) + " bytes sha256=" + disk_sha +
-                      " - the two are not the same batch of bytes (what was read is not the one the operator just wrote); it is not installed and success is not reported"
-                      " (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
+        return refuse(
+            "export baked VMD " + quote(resolved) + ": the product reported by the operator is " +
+            std::to_string(declared->bytes) + " bytes sha256=" + declared->sha256 + ", the one on disk is " +
+            std::to_string(product.size()) + " bytes sha256=" + disk_sha +
+            " - the two are not the same batch of bytes (what was read is not the one the operator just wrote); it is not installed and success is not reported"
+            " (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
     const std::string part_path = resolved + "." + unique_suffix("part");
     std::string write_error;
@@ -885,7 +927,8 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         std::filesystem::remove(std::filesystem::u8path(part_path), fs_error);
         std::filesystem::remove_all(scratch, fs_error);
         return refuse("export baked VMD " + quote(resolved) + ": writing to disk failed:" + write_error +
-                      " (the temporary file " + quote(part_path) + " has been deleted - NO half product is left; the file that was there on disk"
+                      " (the temporary file " + quote(part_path) +
+                      " has been deleted - NO half product is left; the file that was there on disk"
                       " is untouched by a single byte)");
     }
     std::filesystem::rename(std::filesystem::u8path(part_path), fs_target, fs_error);
@@ -893,8 +936,9 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         const std::string why = system_error_text(fs_error);
         std::filesystem::remove(std::filesystem::u8path(part_path), fs_error);
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("export baked VMD " + quote(resolved) + ": renaming the temporary file into the product failed:" + why +
-                      " (the temporary file has been deleted - NO half product is left; the file that was there on disk is untouched by a single byte)");
+        return refuse(
+            "export baked VMD " + quote(resolved) + ": renaming the temporary file into the product failed:" + why +
+            " (the temporary file has been deleted - NO half product is left; the file that was there on disk is untouched by a single byte)");
     }
     report_export_commit(resolved, static_cast<long long>(product.size()), disk_sha,
                          outcome.export_progress.frame_events + outcome.export_progress.stage_events);
@@ -907,18 +951,23 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     outcome.ok = true;
     outcome.status = "ok";
     outcome.product_summary = "export baked VMD: the product " + quote(resolved) + " " +
-                              std::to_string(outcome.export_product_bytes) + " bytes sha256=" +
-                              outcome.export_product_sha256;
-    outcome.message = "export baked VMD " + quote(resolved) + ": the product " +
-                      std::to_string(outcome.export_product_bytes) + " bytes sha256=" +
-                      outcome.export_product_sha256 + "; what run_operator(\"bake\") through the OPERATOR ENTRY runs is"
-                      " is the SAME operator (arguments:" + params_text + "); the motion handed to the operator is THIS SESSION'S MOTION"
-                      " (materialised " + std::to_string(outcome.export_motion_bytes) + " bytes sha256=" +
-                      outcome.export_motion_sha256 + ", the single encoder reproduce_motion; byte-for-byte identical to the source motion=" +
-                      (outcome.export_motion_matches_source ? "1" : "0") + "); * the source PMX / source VMD "
-                      "are not written by a single byte, and the product directory holds exactly one more file (the operator manifest is written into the temporary directory and"
-                      " was deleted along with it) *" +
-                      export_progress_text(outcome.export_progress);
+                              std::to_string(outcome.export_product_bytes) +
+                              " bytes sha256=" + outcome.export_product_sha256;
+    outcome.message =
+        "export baked VMD " + quote(resolved) + ": the product " + std::to_string(outcome.export_product_bytes) +
+        " bytes sha256=" + outcome.export_product_sha256 +
+        "; what run_operator(\"bake\") through the OPERATOR ENTRY runs is"
+        " is the SAME operator (arguments:" +
+        params_text +
+        "); the motion handed to the operator is THIS SESSION'S MOTION"
+        " (materialised " +
+        std::to_string(outcome.export_motion_bytes) + " bytes sha256=" + outcome.export_motion_sha256 +
+        ", the single encoder reproduce_motion; byte-for-byte identical to the source motion=" +
+        (outcome.export_motion_matches_source ? "1" : "0") +
+        "); * the source PMX / source VMD "
+        "are not written by a single byte, and the product directory holds exactly one more file (the operator manifest is written into the temporary directory and"
+        " was deleted along with it) *" +
+        export_progress_text(outcome.export_progress);
     return finish(std::move(outcome));
 }
 

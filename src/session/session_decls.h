@@ -18,14 +18,9 @@ enum class SessionDeclContext { None, Session };
 
 struct SessionDeclParam {
     SessionDeclParam(std::string param_name, std::string param_help, std::string param_values,
-                     std::string param_session_values, bool param_required, Ways param_ways,
-                     ParamType param_type)
-        : name(std::move(param_name)),
-          help(std::move(param_help)),
-          values(std::move(param_values)),
-          session_values(std::move(param_session_values)),
-          required(param_required),
-          ways(param_ways),
+                     std::string param_session_values, bool param_required, Ways param_ways, ParamType param_type)
+        : name(std::move(param_name)), help(std::move(param_help)), values(std::move(param_values)),
+          session_values(std::move(param_session_values)), required(param_required), ways(param_ways),
           type(param_type) {}
 
     std::string name;
@@ -38,12 +33,12 @@ struct SessionDeclParam {
 };
 
 struct SessionDeclImpl {
-    SessionDeclImpl(OperatorResult (*the_run)(SessionMarker&, const Params&, const std::string&),
-                    std::string (*the_refusal)(const SessionMarker*, const Params&, const std::string&))
+    SessionDeclImpl(OperatorResult (*the_run)(SessionMarker &, const Params &, const std::string &),
+                    std::string (*the_refusal)(const SessionMarker *, const Params &, const std::string &))
         : run(the_run), refusal(the_refusal) {}
 
-    OperatorResult (*run)(SessionMarker&, const Params&, const std::string& surface);
-    std::string (*refusal)(const SessionMarker*, const Params&, const std::string& surface);
+    OperatorResult (*run)(SessionMarker &, const Params &, const std::string &surface);
+    std::string (*refusal)(const SessionMarker *, const Params &, const std::string &surface);
 };
 
 struct SessionDecl {
@@ -58,8 +53,8 @@ struct SessionDecl {
     SessionDeclImpl impl;
 };
 
-const std::vector<SessionDecl>& session_decls();
+const std::vector<SessionDecl> &session_decls();
 
-const SessionDecl* find_session_decl(const std::string& name);
+const SessionDecl *find_session_decl(const std::string &name);
 
 }

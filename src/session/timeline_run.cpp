@@ -47,7 +47,8 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     if (!named_edit_data_digest(session, &run.edit_before_sha256, &named_digest_problem)) {
         run.ok = false;
         run.error = "[FAIL] timeline: the edit-data digest this dump names before its requests cannot be"
-                    " computed: " + named_digest_problem;
+                    " computed: " +
+                    named_digest_problem;
         return run;
     }
     int index = 0;
@@ -62,15 +63,19 @@ TimelineRun run_timeline(const TimelineRequest &request) {
             if (step.kind == TimelineStepKind::Scrub) {
                 for (FrameIndex frame = step.first; frame <= step.last; frame++) {
                     push(session.go_to(frame), "scrub");
-                    if (!session.last_error().empty()) run.error = session.last_error();
-                    if (!run.error.empty()) break;
+                    if (!session.last_error().empty())
+                        run.error = session.last_error();
+                    if (!run.error.empty())
+                        break;
                 }
             } else {
                 push(session.go_to(step.first), "play");
-                if (!session.last_error().empty()) run.error = session.last_error();
+                if (!session.last_error().empty())
+                    run.error = session.last_error();
                 while (run.error.empty() && session.display_frame() < static_cast<int>(step.last)) {
                     push(session.advance(), "play");
-                    if (!session.last_error().empty()) run.error = session.last_error();
+                    if (!session.last_error().empty())
+                        run.error = session.last_error();
                 }
             }
         }
@@ -95,10 +100,10 @@ TimelineRun run_timeline(const TimelineRequest &request) {
                 run.project.motion_out_path = request.project_motion_out;
                 run.project.motion_out_bytes = bytes.size();
                 run.project.motion_out_sha256 = motion_sha256;
-                run.log.push_back("[INFO] timeline: the MOTION of the session was written as VMD: '" +
-                                  request.project_motion_out + "' " + std::to_string(bytes.size()) +
-                                  " bytes sha256=" + run.project.motion_out_sha256 +
-                                  " (the single encoder reproduce_motion, the same implementation as the load self-check and the write-back seam)");
+                run.log.push_back(
+                    "[INFO] timeline: the MOTION of the session was written as VMD: '" + request.project_motion_out +
+                    "' " + std::to_string(bytes.size()) + " bytes sha256=" + run.project.motion_out_sha256 +
+                    " (the single encoder reproduce_motion, the same implementation as the load self-check and the write-back seam)");
             }
         }
     }
@@ -125,8 +130,10 @@ TimelineRun run_timeline(const TimelineRequest &request) {
             }
         }
     }
-    for (const std::string &line : session.log()) run.log.push_back(line);
-    if (run.error.empty() && !session.violation().empty()) run.error = session.violation();
+    for (const std::string &line : session.log())
+        run.log.push_back(line);
+    if (run.error.empty() && !session.violation().empty())
+        run.error = session.violation();
     run.evaluations = session.evaluations();
     run.world_steps = session.world_steps();
     {
@@ -144,12 +151,12 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     run.ik_graph_text_sha256 = session.ik_graph_sha256();
     run.ik_graph_text_bytes = session.has_ik_graph() ? session.ik_graph_text().size() : 0;
     std::string after_digest_problem;
-    const bool named_the_after_digest =
-        named_edit_data_digest(session, &run.edit_after_sha256, &after_digest_problem);
+    const bool named_the_after_digest = named_edit_data_digest(session, &run.edit_after_sha256, &after_digest_problem);
     run.edit_unchanged = named_the_after_digest && run.edit_before_sha256 == run.edit_after_sha256;
     if (!named_the_after_digest && run.error.empty()) {
         run.error = "[FAIL] timeline: the edit-data digest this dump names after its requests cannot be"
-                    " computed: " + after_digest_problem;
+                    " computed: " +
+                    after_digest_problem;
     }
     run.edit_records_before = 0;
     run.edit_records_after = session.edit_records_written();
@@ -160,31 +167,35 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     {
         const std::string top = session.undo_top_serialized();
         run.undo_top_bytes = top.size();
-        if (!top.empty()) run.undo_top_sha256 = sha256_of_text(top);
+        if (!top.empty())
+            run.undo_top_sha256 = sha256_of_text(top);
     }
-    for (const TimelineFrameSample &sample : run.samples) run.frames[sample.frame] = sample.frames;
-    run.log.push_back("[INFO] timeline: physics world rewinds=" + std::to_string(run.rewinds) +
-                      " evaluations=" + std::to_string(run.evaluations) + " cache hits=" +
-                      std::to_string(run.cache_hits) + " misses=" + std::to_string(run.cache_misses) +
-                      " size=" + std::to_string(run.cache_size));
+    for (const TimelineFrameSample &sample : run.samples)
+        run.frames[sample.frame] = sample.frames;
+    run.log.push_back("[INFO] timeline: physics world rewinds=" + std::to_string(run.rewinds) + " evaluations=" +
+                      std::to_string(run.evaluations) + " cache hits=" + std::to_string(run.cache_hits) +
+                      " misses=" + std::to_string(run.cache_misses) + " size=" + std::to_string(run.cache_size));
     run.log.push_back("[INFO] timeline: edit data (digest named by this dump) after=" + run.edit_after_sha256 +
                       " unchanged=" + (run.edit_unchanged ? "true" : "false") + " edit records +" +
                       std::to_string(run.edit_records_after - run.edit_records_before));
     if (run.edit_unchanged) {
-        run.log.push_back("[OK] timeline: the scrub wrote NOT ONE byte of edit data (the digest this dump named before and after the requests covers the model / motion / rest skeleton / vertices / instance"
-                          " transforms and is bit-for-bit unchanged, this run has edit records +" +
-                          std::to_string(run.edit_records_after - run.edit_records_before) +
-                          " entries - under the injection those were written AT LOAD TIME ($MMDM_TIMELINE_SHRINK_LAST_"
-                          "FRAME), not by the scrub)");
+        run.log.push_back(
+            "[OK] timeline: the scrub wrote NOT ONE byte of edit data (the digest this dump named before and after the requests covers the model / motion / rest skeleton / vertices / instance"
+            " transforms and is bit-for-bit unchanged, this run has edit records +" +
+            std::to_string(run.edit_records_after - run.edit_records_before) +
+            " entries - under the injection those were written AT LOAD TIME ($MMDM_TIMELINE_SHRINK_LAST_"
+            "FRAME), not by the scrub)");
     } else {
         run.ok = false;
-        run.error = "[FAIL] timeline: the scrub WROTE EDIT DATA (edit digest " + run.edit_before_sha256 + " -> " +
-                    run.edit_after_sha256 + ", edit records +" +
-                    std::to_string(run.edit_records_after - run.edit_records_before) +
-                    "): the ticket forbids this in item 5 (a scrub writes no edit data and does not go on the undo stack)";
+        run.error =
+            "[FAIL] timeline: the scrub WROTE EDIT DATA (edit digest " + run.edit_before_sha256 + " -> " +
+            run.edit_after_sha256 + ", edit records +" +
+            std::to_string(run.edit_records_after - run.edit_records_before) +
+            "): the ticket forbids this in item 5 (a scrub writes no edit data and does not go on the undo stack)";
         run.log.push_back(run.error);
     }
-    if (run.ok) run.ok = run.error.empty();
+    if (run.ok)
+        run.ok = run.error.empty();
     if (run.ok) {
         for (const TimelineFrameSample &sample : run.samples) {
             if (sample.frame_mismatch) {
@@ -196,8 +207,8 @@ TimelineRun run_timeline(const TimelineRequest &request) {
             if (sample.cache_mismatch) {
                 run.ok = false;
                 run.error = "[FAIL] timeline: the frame cache handed back the data of another frame (requested frame " +
-                            std::to_string(sample.frame) + ", key " +
-                            std::to_string(sample.cache_key_frame) + "): the cache is only an accelerator,"
+                            std::to_string(sample.frame) + ", key " + std::to_string(sample.cache_key_frame) +
+                            "): the cache is only an accelerator,"
                             " it must return bit for bit the result of running continuously to the requested frame";
                 break;
             }
@@ -217,8 +228,7 @@ std::string frames_json(const TimelineFrameDigests &frames) {
            ", \"local_sha256\": " + json::quote(frames.local_sha256) +
            ", \"vertex_sha256\": " + json::quote(frames.vertex_sha256) +
            ", \"normal_sha256\": " + json::quote(frames.normal_sha256) +
-           ", \"pose_sha256\": " + json::quote(frames.pose_sha256) +
-           ", \"digest\": " + json::quote(frames.digest) +
+           ", \"pose_sha256\": " + json::quote(frames.pose_sha256) + ", \"digest\": " + json::quote(frames.digest) +
            ", \"bone_count\": " + json::integer(static_cast<long long>(frames.bone_count)) +
            ", \"vertex_count\": " + json::integer(static_cast<long long>(frames.vertex_count)) + "}";
 }
@@ -226,7 +236,8 @@ std::string frames_json(const TimelineFrameDigests &frames) {
 std::string matrix_json(const Mat4 &matrix) {
     std::string out;
     for (int i = 0; i < 16; i++) {
-        if (i != 0) out += ",";
+        if (i != 0)
+            out += ",";
         out += json::number(matrix.m[i]);
     }
     return out;
@@ -257,8 +268,7 @@ std::string camera_json(const TimelineFrameSample &sample, float aspect) {
 }
 
 std::string time_json(const TimelineFrameSample &sample) {
-    return "{\"frame\": " + json::integer(sample.frame) +
-           ", \"fps\": " + json::integer(kTimelineFPS) +
+    return "{\"frame\": " + json::integer(sample.frame) + ", \"fps\": " + json::integer(kTimelineFPS) +
            ", \"numerator\": " + json::integer(sample.time.numerator) +
            ", \"denominator\": " + json::integer(sample.time.denominator) +
            ", \"seconds\": " + json::quote(sample.seconds_text) + "}";
@@ -281,17 +291,13 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "\"checked\": " + std::string(run.carrier.checked ? "true" : "false");
     out += ", \"ok\": " + std::string(run.carrier.ok ? "true" : "false");
     out += ", \"matches_source\": " + std::string(run.carrier.matches_source ? "true" : "false");
-    out += ", \"not_reproducible\": " +
-           std::string(run.carrier.not_reproducible() ? "true" : "false");
-    out += ", \"reencoded_bytes\": " +
-           json::integer(static_cast<long long>(run.carrier.reencoded_bytes));
+    out += ", \"not_reproducible\": " + std::string(run.carrier.not_reproducible() ? "true" : "false");
+    out += ", \"reencoded_bytes\": " + json::integer(static_cast<long long>(run.carrier.reencoded_bytes));
     out += ", \"source_bytes\": " + json::integer(static_cast<long long>(run.carrier.source_bytes));
-    out += ", \"first_difference\": " +
-           json::integer(static_cast<long long>(run.carrier.first_difference));
+    out += ", \"first_difference\": " + json::integer(static_cast<long long>(run.carrier.first_difference));
     out += ", \"error\": " + json::quote(run.carrier.error);
     out += ", \"problem\": " +
-           json::quote(run.carrier.not_reproducible() ? carrier_not_reproducible_text(run.carrier)
-                                                      : std::string());
+           json::quote(run.carrier.not_reproducible() ? carrier_not_reproducible_text(run.carrier) : std::string());
     out += ", \"unchecked_reason\": " + json::quote(run.carrier.unchecked_reason) + "},\n";
     out += "  \"fps\": " + json::integer(run.fps) + ",\n";
     out += "  \"instances\": 1,\n";
@@ -301,7 +307,8 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"world_start\": " + json::quote(run.world_start) + ",\n";
     out += "  \"warn_codes\": [";
     for (std::size_t i = 0; i < run.warn_codes.size(); i++) {
-        if (i != 0) out += ", ";
+        if (i != 0)
+            out += ", ";
         out += json::quote(run.warn_codes[i]);
     }
     out += "],\n";
@@ -349,21 +356,14 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += ", \"motion_reference\": " + json::quote(run.project.motion_reference);
     out += ", \"record_end\": " + json::integer(run.project.record_end);
     out += ", \"live_end\": " + json::integer(run.project.live_end);
-    out += ", \"document_bytes\": " +
-           json::integer(static_cast<long long>(run.project.document_bytes));
+    out += ", \"document_bytes\": " + json::integer(static_cast<long long>(run.project.document_bytes));
     out += ", \"document_sha256\": " + json::quote(run.project.document_sha256);
-    out += ", \"stack_depth_before\": " +
-           json::integer(static_cast<long long>(run.project.stack_depth_before));
-    out += ", \"stack_depth_after\": " +
-           json::integer(static_cast<long long>(run.project.stack_depth_after));
-    out += ", \"stack_cursor_before\": " +
-           json::integer(static_cast<long long>(run.project.stack_cursor_before));
-    out += ", \"stack_cursor_after\": " +
-           json::integer(static_cast<long long>(run.project.stack_cursor_after));
-    out += ", \"stack_top_bytes_before\": " +
-           json::integer(static_cast<long long>(run.project.stack_top_bytes_before));
-    out += ", \"stack_top_bytes_after\": " +
-           json::integer(static_cast<long long>(run.project.stack_top_bytes_after));
+    out += ", \"stack_depth_before\": " + json::integer(static_cast<long long>(run.project.stack_depth_before));
+    out += ", \"stack_depth_after\": " + json::integer(static_cast<long long>(run.project.stack_depth_after));
+    out += ", \"stack_cursor_before\": " + json::integer(static_cast<long long>(run.project.stack_cursor_before));
+    out += ", \"stack_cursor_after\": " + json::integer(static_cast<long long>(run.project.stack_cursor_after));
+    out += ", \"stack_top_bytes_before\": " + json::integer(static_cast<long long>(run.project.stack_top_bytes_before));
+    out += ", \"stack_top_bytes_after\": " + json::integer(static_cast<long long>(run.project.stack_top_bytes_after));
     out += ", \"stack_top_sha256_before\": " + json::quote(run.project.stack_top_sha256_before);
     out += ", \"stack_top_sha256_after\": " + json::quote(run.project.stack_top_sha256_after);
     out += ", \"preserved_unknown_members\": " +
@@ -376,13 +376,10 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += ", \"morph_keys\": " + json::integer(static_cast<long long>(run.project.morph_keys));
     out += ", \"ik_keys\": " + json::integer(static_cast<long long>(run.project.ik_keys));
     out += ", \"camera_keys\": " + json::integer(static_cast<long long>(run.project.camera_keys));
-    out += ", \"raw_name_fields\": " +
-           json::integer(static_cast<long long>(run.project.raw_name_fields));
-    out += ", \"raw_interpolations\": " +
-           json::integer(static_cast<long long>(run.project.raw_interpolations));
+    out += ", \"raw_name_fields\": " + json::integer(static_cast<long long>(run.project.raw_name_fields));
+    out += ", \"raw_interpolations\": " + json::integer(static_cast<long long>(run.project.raw_interpolations));
     out += ", \"motion_out_path\": " + json::quote(run.project.motion_out_path);
-    out += ", \"motion_out_bytes\": " +
-           json::integer(static_cast<long long>(run.project.motion_out_bytes));
+    out += ", \"motion_out_bytes\": " + json::integer(static_cast<long long>(run.project.motion_out_bytes));
     out += ", \"motion_out_sha256\": " + json::quote(run.project.motion_out_sha256);
     out += ", \"graph_out_path\": " + json::quote(run.project.graph_out_path);
     out += ", \"graph_out_sha256\": " + json::quote(run.project.graph_out_sha256);
@@ -394,7 +391,8 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"requests\": [";
     for (std::size_t i = 0; i < run.samples.size(); i++) {
         const TimelineFrameSample &sample = run.samples[i];
-        if (i != 0) out += ",";
+        if (i != 0)
+            out += ",";
         out += "\n    {\"index\": " + json::integer(sample.request_index);
         out += ", \"kind\": " + json::quote(sample.kind);
         out += ", \"frame\": " + json::integer(sample.frame);
@@ -419,14 +417,16 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"frames\": {";
     bool first = true;
     for (const auto &entry : run.frames) {
-        if (!first) out += ",";
+        if (!first)
+            out += ",";
         first = false;
         out += "\n    \"" + std::to_string(entry.first) + "\": " + frames_json(entry.second);
     }
     out += "\n  },\n";
     out += "  \"log\": [";
     for (std::size_t i = 0; i < run.log.size(); i++) {
-        if (i != 0) out += ",";
+        if (i != 0)
+            out += ",";
         out += "\n    " + json::quote(run.log[i]);
     }
     out += "\n  ]\n";
@@ -441,41 +441,33 @@ std::string timeline_run_summary(const TimelineRun &run) {
         out += "\n";
     }
     for (const TimelineFrameSample &sample : run.samples) {
-        const CameraViewProjection camera_matrices =
-            camera_view_projection(sample.camera.camera, run.camera_aspect);
-        const std::string camera_digest =
-            session_camera_matrix_sha256(sample.camera.camera, run.camera_aspect);
+        const CameraViewProjection camera_matrices = camera_view_projection(sample.camera.camera, run.camera_aspect);
+        const std::string camera_digest = session_camera_matrix_sha256(sample.camera.camera, run.camera_aspect);
         out += "[INFO] timeline: request " + std::to_string(sample.request_index) + " " + sample.kind +
-               " frame=" + std::to_string(sample.frame) + " cache=" + sample.cache + " key=" +
-               std::to_string(sample.cache_key_frame) + " world=" +
-               std::to_string(sample.phys_world_frame) + "->" + std::to_string(sample.world_frame_after) +
-               " rewound=" + (sample.rewound ? "yes" : "no") + " physics_advanced=" +
-               (sample.physics_advanced ? "yes" : "no") + " wrote_edit=" +
-               (sample.wrote_edit ? "yes" : "no") + "\n";
+               " frame=" + std::to_string(sample.frame) + " cache=" + sample.cache +
+               " key=" + std::to_string(sample.cache_key_frame) + " world=" + std::to_string(sample.phys_world_frame) +
+               "->" + std::to_string(sample.world_frame_after) + " rewound=" + (sample.rewound ? "yes" : "no") +
+               " physics_advanced=" + (sample.physics_advanced ? "yes" : "no") +
+               " wrote_edit=" + (sample.wrote_edit ? "yes" : "no") + "\n";
         out += "         bone_sha256=" + sample.frames.bone_sha256 +
                "\n         world_sha256=" + sample.frames.world_sha256 +
                "\n         local_sha256=" + sample.frames.local_sha256 +
                "\n         vertex_sha256=" + sample.frames.vertex_sha256 +
                "\n         normal_sha256=" + sample.frames.normal_sha256 +
-               "\n         pose_sha256=" + sample.frames.pose_sha256 +
-               "\n         digest=" + sample.frames.digest +
+               "\n         pose_sha256=" + sample.frames.pose_sha256 + "\n         digest=" + sample.frames.digest +
                "\n         time=" + std::to_string(sample.time.numerator) + "/" +
                std::to_string(sample.time.denominator) + " seconds=" + sample.seconds_text +
-               " edit_identity=" + sample.edit_identity +
-               "\n         camera_source=" + sample.camera.source + " from_track=" +
-               (sample.camera.from_track ? "true" : "false") + " camera_frame=" +
-               std::to_string(sample.camera.camera.frame) + " look_at=" +
-               std::to_string(sample.camera.camera.look_at.x) + "," +
-               std::to_string(sample.camera.camera.look_at.y) + "," +
-               std::to_string(sample.camera.camera.look_at.z) + " distance=" +
-               std::to_string(sample.camera.camera.distance) + " fov=" +
-               std::to_string(sample.camera.camera.fov_degrees) + " eye=" +
-               std::to_string(sample.camera.camera.eye.x) + "," +
-               std::to_string(sample.camera.camera.eye.y) + "," +
-               std::to_string(sample.camera.camera.eye.z) +
-               "\n         camera_matrix_sha256=" + camera_digest +
-               "\n         view=[" + matrix_json(camera_matrices.view) + "]" +
-               "\n         projection=[" + matrix_json(camera_matrices.projection) + "]\n";
+               " edit_identity=" + sample.edit_identity + "\n         camera_source=" + sample.camera.source +
+               " from_track=" + (sample.camera.from_track ? "true" : "false") +
+               " camera_frame=" + std::to_string(sample.camera.camera.frame) +
+               " look_at=" + std::to_string(sample.camera.camera.look_at.x) + "," +
+               std::to_string(sample.camera.camera.look_at.y) + "," + std::to_string(sample.camera.camera.look_at.z) +
+               " distance=" + std::to_string(sample.camera.camera.distance) +
+               " fov=" + std::to_string(sample.camera.camera.fov_degrees) +
+               " eye=" + std::to_string(sample.camera.camera.eye.x) + "," + std::to_string(sample.camera.camera.eye.y) +
+               "," + std::to_string(sample.camera.camera.eye.z) + "\n         camera_matrix_sha256=" + camera_digest +
+               "\n         view=[" + matrix_json(camera_matrices.view) + "]" + "\n         projection=[" +
+               matrix_json(camera_matrices.projection) + "]\n";
     }
     return out;
 }

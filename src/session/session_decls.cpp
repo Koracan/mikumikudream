@@ -12,16 +12,15 @@
 namespace mmdm {
 namespace {
 
-const char* const kCountFaceNote =
+const char *const kCountFaceNote =
     "the count of this session's own account: it has no reader on the script side (only that one number),"
     " so it never becomes an operator";
 
 }
 
-const std::vector<SessionDecl>& session_decls() {
+const std::vector<SessionDecl> &session_decls() {
     static const std::string pose_components = pose_component_names_text(",");
-    static const std::string preview_names =
-        std::string(kPreviewExport) + "," + kPreviewRealTime;
+    static const std::string preview_names = std::string(kPreviewExport) + "," + kPreviewRealTime;
     static const std::string digest_scopes = digest_scope_names_text(",");
     static const std::string digest_preview_names = preview_names + ",None";
     static const std::string gesture_names = gui::editor_camera_gesture_names_text(",");
@@ -29,69 +28,129 @@ const std::vector<SessionDecl>& session_decls() {
     static const std::string render_device_names = render_device_names_text(",");
     static const std::string panel_names = gui::app_panel_names_text(",");
     static const std::vector<SessionDecl> table = {
-        {"state", {}, "the live state of this session, read now (not a cached copy)",
-         SessionDeclKind::NamedReading, SessionDeclContext::None, false, "", SessionDeclFaceKind::Interactive, gui::kStateRow},
-        {"log", {}, "the session's own account so far, one line per action that really acted on it",
-         SessionDeclKind::Count, SessionDeclContext::None, false, kCountFaceNote, SessionDeclFaceKind::Interactive, gui::kLogRow},
-        {"evidence", {},
+        {"state",
+         {},
+         "the live state of this session, read now (not a cached copy)",
+         SessionDeclKind::NamedReading,
+         SessionDeclContext::None,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kStateRow},
+        {"log",
+         {},
+         "the session's own account so far, one line per action that really acted on it",
+         SessionDeclKind::Count,
+         SessionDeclContext::None,
+         false,
+         kCountFaceNote,
+         SessionDeclFaceKind::Interactive,
+         gui::kLogRow},
+        {"evidence",
+         {},
          "the product this session's motion encodes to right now, produced because this request names it:"
          " its byte count and the sha256 of those bytes (the edit data's own content digest is a separate"
          " named request: digest)",
-         SessionDeclKind::NamedReading, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kEvidenceRow},
-        {"appearance", {},
+         SessionDeclKind::NamedReading,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kEvidenceRow},
+        {"appearance",
+         {},
          "the batch of bytes the viewport would upload right now, assembled because this request names"
          " it: the assembly's identity, the frame it is for, and its vertex and index counts",
-         SessionDeclKind::NamedReading, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kAppearanceRow},
-        {"digest", {
-             {"scope", "which bytes of this session to digest (the content digest = sha256, 64 hex digits)"
-                       " - the same three scopes the content_digest operator declares",
+         SessionDeclKind::NamedReading,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kAppearanceRow},
+        {"digest",
+         {
+             {"scope",
+              "which bytes of this session to digest (the content digest = sha256, 64 hex digits)"
+              " - the same three scopes the content_digest operator declares",
               digest_scopes, "", true, kWayInvoke, ParamType::Text},
-             {"frame", "the frame this digest is about, as a whole number, or None for the frame this"
-                       " session stands on (a frame the session does not stand on is refused by name)", "", "",
-              true, kWayInvoke, ParamType::Integer},
-             {"start_frame", "the start frame this digest is about, as a whole number, or None for this"
-                             " session's own start frame (a different one is refused by name)", "", "", true,
-              kWayInvoke, ParamType::Integer},
-             {"preview", "the preview this digest is about, or None for the preview this session is in"
-                         " (the other one is refused by name)", digest_preview_names, "", true,
-              kWayInvoke, ParamType::Text},
+             {"frame",
+              "the frame this digest is about, as a whole number, or None for the frame this"
+              " session stands on (a frame the session does not stand on is refused by name)",
+              "", "", true, kWayInvoke, ParamType::Integer},
+             {"start_frame",
+              "the start frame this digest is about, as a whole number, or None for this"
+              " session's own start frame (a different one is refused by name)",
+              "", "", true, kWayInvoke, ParamType::Integer},
+             {"preview",
+              "the preview this digest is about, or None for the preview this session is in"
+              " (the other one is refused by name)",
+              digest_preview_names, "", true, kWayInvoke, ParamType::Text},
          },
          "the content digest (sha256) of the bytes of one scope of this session, computed by the"
          " content_digest operator because this request names it: digest(scope, frame, start_frame,"
          " preview)",
-         SessionDeclKind::NamedReading, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kDigestRow},
-        {"new_project", {}, "clear the session, the undo stack and the selection",
-         SessionDeclKind::Action, SessionDeclContext::None,
-         true, "", SessionDeclFaceKind::Interactive, gui::kNewProjectRow},
+         SessionDeclKind::NamedReading,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kDigestRow},
+        {"new_project",
+         {},
+         "clear the session, the undo stack and the selection",
+         SessionDeclKind::Action,
+         SessionDeclContext::None,
+         true,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kNewProjectRow},
         {"open_model",
          {{"path", "the PMX file to open as the session model", "", "", true, kWayInvoke, ParamType::Text}},
          "open a PMX as the session model: open_model(path)",
-         SessionDeclKind::Action, SessionDeclContext::None,
-         true, "", SessionDeclFaceKind::Interactive, gui::kOpenModelRow},
+         SessionDeclKind::Action,
+         SessionDeclContext::None,
+         true,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kOpenModelRow},
         {"open_motion",
          {{"path", "the VMD file to load into the session", "", "", true, kWayInvoke, ParamType::Text}},
          "load a VMD into the session: open_motion(path)",
-         SessionDeclKind::Action, SessionDeclContext::None,
-         true, "", SessionDeclFaceKind::Interactive, gui::kOpenMotionRow},
+         SessionDeclKind::Action,
+         SessionDeclContext::None,
+         true,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kOpenMotionRow},
         {"open_project",
          {{"path", "the project file to open as the session", "", "", true, kWayInvoke, ParamType::Text}},
          "open a project file as the session: open_project(path)",
-         SessionDeclKind::Action, SessionDeclContext::None,
-         true, "", SessionDeclFaceKind::Interactive, gui::kOpenProjectRow},
+         SessionDeclKind::Action,
+         SessionDeclContext::None,
+         true,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kOpenProjectRow},
         {"save_project",
          {{"path", "where to write the project file", "", "", true, kWayInvoke, ParamType::Text}},
          "write the session to a project file: save_project(path)",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kSaveProjectRow},
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kSaveProjectRow},
         {"export_baked_vmd",
          {{"path", "where to write the baked VMD", "", "", true, kWayInvoke, ParamType::Text}},
          "bake the session motion and write it as a VMD: export_baked_vmd(path)",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kExportBakedVmdRow},
-        {"dump_bones", {
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kExportBakedVmdRow},
+        {"dump_bones",
+         {
              {"model",
               "PMX/PMD file to read. The headless entry needs it: it reads that file and walks it through the"
               " motion. The interactive entry takes the model from the session and only accepts this parameter"
@@ -149,143 +208,235 @@ const std::vector<SessionDecl>& session_decls() {
          " headless entry), or write the bones of the frame this session stands on, computed by this session's"
          " own evaluator (the interactive entry):"
          " dump_bones(model, motion, start, end, output, format, profile, substeps, vertices)",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::TwoWays, gui::kDumpBonesRow},
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::TwoWays,
+         gui::kDumpBonesRow},
         {"set_frame",
-         {{"frame", "the frame to scrub to, as a whole number", "", "", true, kWayInvoke,
-           ParamType::Integer}},
+         {{"frame", "the frame to scrub to, as a whole number", "", "", true, kWayInvoke, ParamType::Integer}},
          "scrub the session to a frame: set_frame(frame)",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kSetFrameRow},
-        {"select_bone", {
-             {"index", "the bone index to select, as a whole number (0 is the first bone in the model)", "", "",
-              true, kWayInvoke, ParamType::Integer},
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kSetFrameRow},
+        {"select_bone",
+         {
+             {"index", "the bone index to select, as a whole number (0 is the first bone in the model)", "", "", true,
+              kWayInvoke, ParamType::Integer},
          },
          "select a bone by index: select_bone(index)",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kSelectBoneRow},
-        {"pick", {
-             {"x", "the x coordinate of the viewport pixel to click, in the viewport widget's own pixels"
-                   " (origin at the top left, the same pair the click itself reports)", "", "", true,
-              kWayInvoke, ParamType::Number},
-             {"y", "the y coordinate of the viewport pixel to click, in the viewport widget's own pixels"
-                   " (origin at the top left, y downwards, the same pair the click itself reports)", "",
-              "", true, kWayInvoke, ParamType::Number},
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kSelectBoneRow},
+        {"pick",
+         {
+             {"x",
+              "the x coordinate of the viewport pixel to click, in the viewport widget's own pixels"
+              " (origin at the top left, the same pair the click itself reports)",
+              "", "", true, kWayInvoke, ParamType::Number},
+             {"y",
+              "the y coordinate of the viewport pixel to click, in the viewport widget's own pixels"
+              " (origin at the top left, y downwards, the same pair the click itself reports)",
+              "", "", true, kWayInvoke, ParamType::Number},
          },
          "click one viewport pixel: the bone under it becomes the selection, and a click that hits no"
          " bone clears the selection: pick(x, y)",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kPickRow},
-        {"select_model", {}, "select the model itself (no bone)",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kSelectModelRow},
-        {"edit_pose", {
-             {"component", "which pose component of the selected bone to set", pose_components, "", true,
-              kWayInvoke, ParamType::Text},
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kPickRow},
+        {"select_model",
+         {},
+         "select the model itself (no bone)",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kSelectModelRow},
+        {"edit_pose",
+         {
+             {"component", "which pose component of the selected bone to set", pose_components, "", true, kWayInvoke,
+              ParamType::Text},
              {"value", "the new value of that component, as a decimal number", "", "", true, kWayInvoke,
               ParamType::Number},
          },
          "set one pose component of the selected bone: edit_pose(component, value)",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kEditPoseRow},
-        {"keypose", {
-             {"bone", "the bone name to write the key on, or None for the bone selected in the session", "", "",
-              true, kWayInvoke, ParamType::Text},
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kEditPoseRow},
+        {"keypose",
+         {
+             {"bone", "the bone name to write the key on, or None for the bone selected in the session", "", "", true,
+              kWayInvoke, ParamType::Text},
              {"frame", "the frame to write the key at, as a whole number", "", "", true, kWayInvoke,
               ParamType::Integer},
          },
          "write the pose at a frame as a key: keypose(bone, frame)",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kKeyposeRow},
-        {"undo", {}, "undo one step of the session undo stack",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kUndoRow},
-        {"redo", {}, "redo one step of the session undo stack",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kRedoRow},
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kKeyposeRow},
+        {"undo",
+         {},
+         "undo one step of the session undo stack",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kUndoRow},
+        {"redo",
+         {},
+         "redo one step of the session undo stack",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kRedoRow},
         {"set_preview",
-         {{"name", "which preview this session is in: export (bit-for-bit "
-                   "reproducible, what delivery and criteria read) or real-time (the one "
-                   "you look at, it keeps going and is not reproducible)",
+         {{"name",
+           "which preview this session is in: export (bit-for-bit "
+           "reproducible, what delivery and criteria read) or real-time (the one "
+           "you look at, it keeps going and is not reproducible)",
            preview_names, "", true, kWayInvoke, ParamType::Text}},
          "set which preview this session is in: set_preview(name)",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kSetPreviewRow},
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kSetPreviewRow},
         //   这一跑用哪个渲染器：闭集两个名字，兑现不了的值当场具名拒绝。它改会话自己那一格，
         //   不是编辑数据（不进撤销栈、不动存盘点、不跟工程文件走）。
         {"set_render_device",
-         {{"device", "the renderer this session draws its frames with, one of the values cell (cpu or"
-                     " gpu); a name this build of the program does not carry, or cannot bring up right"
-                     " now, is refused by name",
+         {{"device",
+           "the renderer this session draws its frames with, one of the values cell (cpu or"
+           " gpu); a name this build of the program does not carry, or cannot bring up right"
+           " now, is refused by name",
            render_device_names, "", true, kWayInvoke, ParamType::Text}},
          "choose the renderer this session draws its frames with: set_render_device(device). It is not"
          " an edit (no undo-stack entry, no dirty flag) and it does not travel with the project file",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kSetRenderDeviceRow},
-        {"reset_physics", {},
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kSetRenderDeviceRow},
+        {"reset_physics",
+         {},
          "discard the physics world's history and reseed it on the frame the session stands on, then carry on:"
          " the frame number does not move, the motion is untouched, and it is not an edit (no undo entry)."
          " It only does anything in the real-time preview: the export preview replays from the start frame on"
          " every read, so it has no history to discard there (reset_physics)",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kResetPhysicsRow},
-        {"toggle_physics", {},
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kResetPhysicsRow},
+        {"toggle_physics",
+         {},
          "switch the session's physics profile and REBUILD the session with it: on = the named profile"
          " (physics really steps), off = none (pure FK/IK); the profile the preview uses and the profile"
          " the export uses are therefore the same one. The cost stated plainly: a rebuild clears the undo"
          " stack and the selection and the cursor goes back to the start frame",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kTogglePhysicsRow},
-        {"move_camera", {
-             {"gesture", "which navigation this is (the values cell lists the four); the pixel delta"
-                         " belongs to orbit and to pan, the wheel notches belong to zoom, and align takes"
-                         " neither of them",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kTogglePhysicsRow},
+        {"move_camera",
+         {
+             {"gesture",
+              "which navigation this is (the values cell lists the four); the pixel delta"
+              " belongs to orbit and to pan, the wheel notches belong to zoom, and align takes"
+              " neither of them",
               gesture_names, "", true, kWayInvoke, ParamType::Text},
-             {"dx", "the horizontal pixel delta of an orbit or a pan (those two gestures only: it is"
-                    " refused by name for zoom and for align)", "", "", false, kWayInvoke, ParamType::Number},
-             {"dy", "the vertical pixel delta of an orbit or a pan (those two gestures only: it is refused"
-                    " by name for zoom and for align)", "", "", false, kWayInvoke, ParamType::Number},
-             {"steps", "the wheel notch count of a zoom (that gesture only, and it may be negative: down"
-                       " scrolled = further away; it is refused by name for orbit, pan and align)",
+             {"dx",
+              "the horizontal pixel delta of an orbit or a pan (those two gestures only: it is"
+              " refused by name for zoom and for align)",
+              "", "", false, kWayInvoke, ParamType::Number},
+             {"dy",
+              "the vertical pixel delta of an orbit or a pan (those two gestures only: it is refused"
+              " by name for zoom and for align)",
+              "", "", false, kWayInvoke, ParamType::Number},
+             {"steps",
+              "the wheel notch count of a zoom (that gesture only, and it may be negative: down"
+              " scrolled = further away; it is refused by name for orbit, pan and align)",
               "", "", false, kWayInvoke, ParamType::Integer},
          },
          "move the editor camera by one navigation and say what it did: move_camera(gesture, dx, dy,"
          " steps). It changes a way of looking, not the edit data: not one entry of the undo stack, not"
          " one byte of the project file",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kMoveCameraRow},
-        {"toggle_panel", {
-             {"panel", "which panel to show or hide (the values cell lists the four cells a panel can be)",
-              panel_names, "", true, kWayInvoke, ParamType::Text},
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kMoveCameraRow},
+        {"toggle_panel",
+         {
+             {"panel", "which panel to show or hide (the values cell lists the four cells a panel can be)", panel_names,
+              "", true, kWayInvoke, ParamType::Text},
          },
          "show that panel if it is hidden and hide it if it is shown: toggle_panel(panel). It changes a way"
          " of looking, not the edit data: not one entry of the undo stack, not one byte of the project file",
-         SessionDeclKind::Action, SessionDeclContext::None,
-         false, "", SessionDeclFaceKind::Interactive, gui::kTogglePanelRow},
-        {"render_display", {
-             {"gizmo", "on = draw the handles over the selected bone, off = leave them out, and not naming"
-                       " it leaves the switch as it is; name at least one of the three",
+         SessionDeclKind::Action,
+         SessionDeclContext::None,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kTogglePanelRow},
+        {"render_display",
+         {
+             {"gizmo",
+              "on = draw the handles over the selected bone, off = leave them out, and not naming"
+              " it leaves the switch as it is; name at least one of the three",
               "", "", false, kWayInvoke, ParamType::Switch},
-             {"grid", "on = draw the world grid, off = leave it out, and not naming it leaves the switch"
-                      " as it is; name at least one of the three",
+             {"grid",
+              "on = draw the world grid, off = leave it out, and not naming it leaves the switch"
+              " as it is; name at least one of the three",
               "", "", false, kWayInvoke, ParamType::Switch},
-             {"axes", "on = draw the three world axes (red x, green y, blue z), off = leave them out, and"
-                      " not naming it leaves the switch as it is; name at least one of the three",
+             {"axes",
+              "on = draw the three world axes (red x, green y, blue z), off = leave them out, and"
+              " not naming it leaves the switch as it is; name at least one of the three",
               "", "", false, kWayInvoke, ParamType::Switch},
          },
          "switch the three display switches - the handles over the selected bone, the world grid and the"
          " world axes - which is what drawing a frame looks like and not what the edit data is:"
          " render_display(gizmo, grid, axes), where naming none of them is refused. It changes a way of"
          " looking, not the edit data: not one entry of the undo stack, not one byte of the project file",
-         SessionDeclKind::Action, SessionDeclContext::Session,
-         false, "", SessionDeclFaceKind::Interactive, gui::kRenderDisplayRow},
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kRenderDisplayRow},
     };
     return table;
 }
 
-const SessionDecl* find_session_decl(const std::string& name) {
-    for (const SessionDecl& row : session_decls()) {
-        if (row.name == name) return &row;
+const SessionDecl *find_session_decl(const std::string &name) {
+    for (const SessionDecl &row : session_decls()) {
+        if (row.name == name)
+            return &row;
     }
     return nullptr;
 }

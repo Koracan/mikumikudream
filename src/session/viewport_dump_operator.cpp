@@ -21,38 +21,43 @@ using gui::kDefaultInstancesSpec;
 using gui::ViewportScene;
 using gui::ViewportSceneRequest;
 
-bool parse_int(const std::string& text, long long& out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_int(const std::string &text, long long &out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     out = value;
     return true;
 }
 
-std::string value_of(const Params& params, const char* name) {
+std::string value_of(const Params &params, const char *name) {
     const auto it = params.find(name);
     return it == params.end() ? std::string() : it->second;
 }
 
-bool names(const Params& params, const char* name) { return params.find(name) != params.end(); }
+bool names(const Params &params, const char *name) { return params.find(name) != params.end(); }
 
 std::string lower(std::string text) {
-    for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (char &c : text)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return text;
 }
 
-bool backend_accepted(const std::string& name) {
-    for (const std::string& accepted : gui::rhi_names()) {
-        if (lower(name) == accepted) return true;
+bool backend_accepted(const std::string &name) {
+    for (const std::string &accepted : gui::rhi_names()) {
+        if (lower(name) == accepted)
+            return true;
     }
     return false;
 }
 
 std::string accepted_backends_text() {
     std::string text;
-    for (const std::string& accepted : gui::rhi_names()) {
-        if (!text.empty()) text += " / ";
+    for (const std::string &accepted : gui::rhi_names()) {
+        if (!text.empty())
+            text += " / ";
         text += accepted;
     }
     return text;
@@ -95,39 +100,47 @@ std::string print_vertices_help() {
     return std::string(buffer);
 }
 
-bool parse_viewport_size(const std::string& text, int& width, int& height) {
+bool parse_viewport_size(const std::string &text, int &width, int &height) {
     std::size_t begin = 0;
     std::size_t end = text.size();
-    while (begin < end && (text[begin] == ' ' || text[begin] == '\t')) begin++;
-    while (end > begin && (text[end - 1] == ' ' || text[end - 1] == '\t')) end--;
+    while (begin < end && (text[begin] == ' ' || text[begin] == '\t'))
+        begin++;
+    while (end > begin && (text[end - 1] == ' ' || text[end - 1] == '\t'))
+        end--;
     const std::string trimmed = text.substr(begin, end - begin);
     std::size_t separator = std::string::npos;
     for (std::size_t i = 0; i < trimmed.size(); i++) {
-        if (trimmed[i] != 'x' && trimmed[i] != 'X') continue;
-        if (separator != std::string::npos) return false;
+        if (trimmed[i] != 'x' && trimmed[i] != 'X')
+            continue;
+        if (separator != std::string::npos)
+            return false;
         separator = i;
     }
-    if (separator == std::string::npos || separator == 0 || separator == trimmed.size() - 1) return false;
+    if (separator == std::string::npos || separator == 0 || separator == trimmed.size() - 1)
+        return false;
     long long parsed_width = 0;
     long long parsed_height = 0;
     if (!parse_int(trimmed.substr(0, separator), parsed_width) ||
         !parse_int(trimmed.substr(separator + 1), parsed_height)) {
         return false;
     }
-    if (parsed_width <= 0 || parsed_height <= 0) return false;
-    if (parsed_width > gui::kMaxScreenshotSide || parsed_height > gui::kMaxScreenshotSide) return false;
+    if (parsed_width <= 0 || parsed_height <= 0)
+        return false;
+    if (parsed_width > gui::kMaxScreenshotSide || parsed_height > gui::kMaxScreenshotSide)
+        return false;
     width = static_cast<int>(parsed_width);
     height = static_cast<int>(parsed_height);
     return true;
 }
 
-std::string request_from_params(const Params& params, ViewportSceneRequest& request, std::string& backend_note) {
+std::string request_from_params(const Params &params, ViewportSceneRequest &request, std::string &backend_note) {
     request.model_path = value_of(params, "model");
     request.motion_path = value_of(params, "motion");
     request.camera_path = value_of(params, "camera");
     request.instances_spec = kDefaultInstancesSpec;
-    if (!value_of(params, "instances").empty()) request.instances_spec = value_of(params, "instances");
-    if (const char* corrupt = std::getenv("MMDM_VIEWPORT_CORRUPT_VERTEX")) {
+    if (!value_of(params, "instances").empty())
+        request.instances_spec = value_of(params, "instances");
+    if (const char *corrupt = std::getenv("MMDM_VIEWPORT_CORRUPT_VERTEX")) {
         request.corrupt_vertex = corrupt;
     }
 
@@ -137,27 +150,33 @@ std::string request_from_params(const Params& params, ViewportSceneRequest& requ
     }
 
     long long number = 0;
-    for (const char* const name : {"start", "frame"}) {
-        if (!names(params, name) || value_of(params, name).empty()) continue;
+    for (const char *const name : {"start", "frame"}) {
+        if (!names(params, name) || value_of(params, name).empty())
+            continue;
         const std::string text = value_of(params, name);
         if (!parse_int(text, number)) {
             return "viewport_dump needs a decimal integer after --" + std::string(name) + ", got '" + text +
                    "' (a frame is a whole number); nothing was done";
         }
         if (number < 0) {
-            return "viewport_dump does not take a negative --" + std::string(name) + " (the frame to evaluate"
-                   " from and the frame to show both start at 0), got '" + text + "'; nothing was done";
+            return "viewport_dump does not take a negative --" + std::string(name) +
+                   " (the frame to evaluate"
+                   " from and the frame to show both start at 0), got '" +
+                   text + "'; nothing was done";
         }
         if (number > 2147483647LL) {
             return "viewport_dump cannot take --" + std::string(name) + " " + text +
                    ": it does not fit in a frame number; nothing was done";
         }
-        if (std::string(name) == "start") request.start_frame = static_cast<int>(number);
-        else request.frame = static_cast<int>(number);
+        if (std::string(name) == "start")
+            request.start_frame = static_cast<int>(number);
+        else
+            request.frame = static_cast<int>(number);
     }
     if (request.frame < request.start_frame) {
         return "viewport_dump cannot show frame " + std::to_string(request.frame) + " which is before --start " +
-               std::to_string(request.start_frame) + ": the frame to show has to be evaluated first; nothing"
+               std::to_string(request.start_frame) +
+               ": the frame to show has to be evaluated first; nothing"
                " was done";
     }
 
@@ -169,7 +188,8 @@ std::string request_from_params(const Params& params, ViewportSceneRequest& requ
         }
         if (number < 0) {
             return "viewport_dump does not take a negative --print-vertices (0 already means all of them),"
-                   " got '" + text + "'; nothing was done";
+                   " got '" +
+                   text + "'; nothing was done";
         }
         if (number > 2147483647LL) {
             return "viewport_dump cannot take --print-vertices " + text +
@@ -184,14 +204,15 @@ std::string request_from_params(const Params& params, ViewportSceneRequest& requ
         int height = 0;
         if (!parse_viewport_size(text, width, height)) {
             return "viewport_dump needs --viewport-size as decimal integers in WxH form, both sides above zero"
-                   " and neither side above " + std::to_string(gui::kMaxScreenshotSide) +
-                   " (for example 1280x800), got '" + text + "'; nothing was done";
+                   " and neither side above " +
+                   std::to_string(gui::kMaxScreenshotSide) + " (for example 1280x800), got '" + text +
+                   "'; nothing was done";
         }
         request.width = width;
         request.height = height;
     }
 
-    const char* env_backend = std::getenv("MMDM_RHI_BACKEND");
+    const char *env_backend = std::getenv("MMDM_RHI_BACKEND");
     const std::string env_name = env_backend == nullptr ? std::string() : std::string(env_backend);
     const std::string cli_name = value_of(params, "backend");
     const bool cli_given = names(params, "backend");
@@ -207,8 +228,8 @@ std::string request_from_params(const Params& params, ViewportSceneRequest& requ
                ", and a misspelled name is never quietly turned into the default one; nothing was done";
     }
     if (cli_given && env_backend != nullptr && lower(cli_name) != lower(env_name)) {
-        return "viewport_dump cannot take --backend " + cli_name + " together with $MMDM_RHI_BACKEND='" +
-               env_name + "': neither source is allowed to win by guessing, so give only one of them (" +
+        return "viewport_dump cannot take --backend " + cli_name + " together with $MMDM_RHI_BACKEND='" + env_name +
+               "': neither source is allowed to win by guessing, so give only one of them (" +
                accepted_backends_text() + "); nothing was done";
     }
     if (cli_given) {
@@ -219,7 +240,7 @@ std::string request_from_params(const Params& params, ViewportSceneRequest& requ
     return {};
 }
 
-bool write_report(const std::string& path, const std::string& text, std::string* problem) {
+bool write_report(const std::string &path, const std::string &text, std::string *problem) {
     std::string error;
     if (!gui::timeline_detail::write_binary_file(path, text.data(), text.size(), &error)) {
         *problem = "viewport_dump: " + error;
@@ -228,42 +249,38 @@ bool write_report(const std::string& path, const std::string& text, std::string*
     std::error_code fs_error;
     const auto on_disk = std::filesystem::file_size(std::filesystem::u8path(path), fs_error);
     if (fs_error || on_disk != text.size()) {
-        *problem = "viewport_dump wrote '" + path + "' but the product on disk is " +
-                   (fs_error ? std::string("unreadable (" + fs_error.message() + ")")
-                             : std::to_string(on_disk) + " bytes") +
-                   " while the report it wrote is " + std::to_string(text.size()) + " bytes";
+        *problem =
+            "viewport_dump wrote '" + path + "' but the product on disk is " +
+            (fs_error ? std::string("unreadable (" + fs_error.message() + ")") : std::to_string(on_disk) + " bytes") +
+            " while the report it wrote is " + std::to_string(text.size()) + " bytes";
         return false;
     }
     return true;
 }
 
-std::string scene_summary(const ViewportScene& scene) {
+std::string scene_summary(const ViewportScene &scene) {
     std::size_t vertices = 0;
     std::size_t triangles = 0;
-    for (const gui::ViewportInstanceData& data : scene.instances) {
+    for (const gui::ViewportInstanceData &data : scene.instances) {
         vertices += data.vertex_count;
         triangles += data.triangle_count;
     }
     return "frame=" + std::to_string(scene.frame) + " camera_source=" + scene.camera_source +
-           " instances=" + std::to_string(scene.instances.size()) +
-           " vertices=" + std::to_string(vertices) + " triangles=" + std::to_string(triangles) +
-           " identity=" + scene.identity;
+           " instances=" + std::to_string(scene.instances.size()) + " vertices=" + std::to_string(vertices) +
+           " triangles=" + std::to_string(triangles) + " identity=" + scene.identity;
 }
 
 }
 
 Operator make_viewport_dump_operator() {
-    Operator op{"viewport_dump", {kWayExecute, false, false,
-                                  OperatorVisibility::Internal}};
-    op.summary =
-        "assemble the viewport's scene headlessly and write it as one JSON report: the camera parameters and"
-        " its matrices, each instance's transform and matrix, its vertex and triangle counts, the vertex"
-        " values, and the sha256 of the bytes that get uploaded; the answer names the file it wrote (path,"
-        " bytes, sha256) instead of carrying the report";
+    Operator op{"viewport_dump", {kWayExecute, false, false, OperatorVisibility::Internal}};
+    op.summary = "assemble the viewport's scene headlessly and write it as one JSON report: the camera parameters and"
+                 " its matrices, each instance's transform and matrix, its vertex and triangle counts, the vertex"
+                 " values, and the sha256 of the bytes that get uploaded; the answer names the file it wrote (path,"
+                 " bytes, sha256) instead of carrying the report";
     op.params = {
         {"output", true, "where that JSON is written", "", ParamType::Text},
-        {"camera", false,
-         "a camera VMD, optional; it wins over the camera track inside motion", "", ParamType::Text},
+        {"camera", false, "a camera VMD, optional; it wins over the camera track inside motion", "", ParamType::Text},
         {"frame", false, "the frame to show (default 0)", "", ParamType::Integer},
         {"instances", false, instances_help(), "", ParamType::Text},
         {"print-vertices", false, print_vertices_help(), "", ParamType::Integer},
@@ -271,13 +288,14 @@ Operator make_viewport_dump_operator() {
         {"model", false,
          "the model (.pmx) the geometry comes from; the evaluator's own skinning produces every vertex,"
          " normal and bone position this run reports. This reading needs it: with no model there is"
-         " nothing to assemble", "", ParamType::Text},
-        {"motion", false,
-         "the motion (.vmd) to play; a camera track inside it is the camera source too", "", ParamType::Text},
+         " nothing to assemble",
+         "", ParamType::Text},
+        {"motion", false, "the motion (.vmd) to play; a camera track inside it is the camera source too", "",
+         ParamType::Text},
         {"start", false, start_help(), "", ParamType::Integer},
         {"viewport-size", false, viewport_size_help(), "", ParamType::Text},
     };
-    op.execute = [](const Params& params) -> OperatorResult {
+    op.execute = [](const Params &params) -> OperatorResult {
         OperatorResult result;
         const auto output = params.find("output");
         if (output == params.end() || output->second.empty()) {
@@ -298,9 +316,11 @@ Operator make_viewport_dump_operator() {
         }
 
         const ViewportScene scene = gui::build_viewport_scene(request);
-        for (const std::string& line : scene.log) result.log.push_back(line);
+        for (const std::string &line : scene.log)
+            result.log.push_back(line);
         if (!scene.ok) {
-            if (!scene.error.empty()) result.log.push_back(log_line(LogLevel::Fail, scene.error));
+            if (!scene.error.empty())
+                result.log.push_back(log_line(LogLevel::Fail, scene.error));
             result.log.push_back(log_line(LogLevel::Fail,
                                           "viewport_dump: the data path cannot be built (the reason is named"
                                           " above)"));

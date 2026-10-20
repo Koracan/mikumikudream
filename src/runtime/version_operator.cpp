@@ -33,11 +33,10 @@ std::string compiler_text() {
 }
 
 Operator make_version_operator() {
-    Operator op{"version", {kWayExecute, false, false,
-                            OperatorVisibility::Visible}};
+    Operator op{"version", {kWayExecute, false, false, OperatorVisibility::Visible}};
     op.summary = "print the tool version, the compiler it was built with, and the physics engine version";
     op.params = {};
-    op.execute = [](const Params&) -> OperatorResult {
+    op.execute = [](const Params &) -> OperatorResult {
         OperatorResult r;
         btBoxShape probe(btVector3(0.5f, 0.5f, 0.5f));
         btVector3 inertia(0.0f, 0.0f, 0.0f);

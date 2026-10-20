@@ -23,16 +23,16 @@ struct ViewportArgs {
     RhiRequest request;
 };
 
-ViewportArgs viewport_args_from_entry(const Entry& entry, const EntryArgs& parsed);
+ViewportArgs viewport_args_from_entry(const Entry &entry, const EntryArgs &parsed);
 
-int run_viewport_mode(const ViewportArgs& args, int argc, char** argv);
+int run_viewport_mode(const ViewportArgs &args, int argc, char **argv);
 
 struct FramebufferShot {
     bool ok = false;
     QString line;
     QString failure;
 };
-FramebufferShot save_framebuffer_png(const QImage& image, const QString& path, const QString& flag);
+FramebufferShot save_framebuffer_png(const QImage &image, const QString &path, const QString &flag);
 
 }
 }

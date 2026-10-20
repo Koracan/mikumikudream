@@ -19,32 +19,38 @@ namespace {
 
 constexpr double kDegreesToRadians = 3.14159265358979323846 / 180.0;
 
-bool parse_int(const std::string& text, long long& out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_int(const std::string &text, long long &out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     out = value;
     return true;
 }
 
-bool parse_float(const std::string& text, double& out) {
-    if (text.empty()) return false;
-    char* end = nullptr;
+bool parse_float(const std::string &text, double &out) {
+    if (text.empty())
+        return false;
+    char *end = nullptr;
     const double value = std::strtod(text.c_str(), &end);
-    if (end == nullptr || *end != '\0') return false;
+    if (end == nullptr || *end != '\0')
+        return false;
     out = value;
     return true;
 }
 
-std::string trim(const std::string& text) {
+std::string trim(const std::string &text) {
     std::size_t begin = 0, end = text.size();
-    while (begin < end && (text[begin] == ' ' || text[begin] == '\t')) ++begin;
-    while (end > begin && (text[end - 1] == ' ' || text[end - 1] == '\t')) --end;
+    while (begin < end && (text[begin] == ' ' || text[begin] == '\t'))
+        ++begin;
+    while (end > begin && (text[end - 1] == ' ' || text[end - 1] == '\t'))
+        --end;
     return text.substr(begin, end - begin);
 }
 
-std::vector<std::string> split(const std::string& text, char separator) {
+std::vector<std::string> split(const std::string &text, char separator) {
     std::vector<std::string> out;
     std::string current;
     for (char c : text) {
@@ -59,7 +65,7 @@ std::vector<std::string> split(const std::string& text, char separator) {
     return out;
 }
 
-bool parse_triple(const std::string& text, Vec3& out, std::string& error) {
+bool parse_triple(const std::string &text, Vec3 &out, std::string &error) {
     const std::vector<std::string> parts = split(text, ',');
     if (parts.size() != 3) {
         error = "expected three comma separated numbers, got '" + text + "'";
@@ -76,30 +82,30 @@ bool parse_triple(const std::string& text, Vec3& out, std::string& error) {
     return true;
 }
 
-Vec3 degrees_to_radians(const Vec3& degrees) {
+Vec3 degrees_to_radians(const Vec3 &degrees) {
     return Vec3{static_cast<float>(degrees.x * kDegreesToRadians), static_cast<float>(degrees.y * kDegreesToRadians),
                 static_cast<float>(degrees.z * kDegreesToRadians)};
 }
 
-Vec3 radians_to_degrees(const Vec3& radians) {
+Vec3 radians_to_degrees(const Vec3 &radians) {
     return Vec3{static_cast<float>(radians.x / kDegreesToRadians), static_cast<float>(radians.y / kDegreesToRadians),
                 static_cast<float>(radians.z / kDegreesToRadians)};
 }
 
-std::string text_vec(const Vec3& v, const char* format) {
+std::string text_vec(const Vec3 &v, const char *format) {
     char buffer[160];
     std::snprintf(buffer, sizeof(buffer), format, static_cast<double>(v.x), static_cast<double>(v.y),
                   static_cast<double>(v.z));
     return buffer;
 }
 
-std::string text_number(double value, const char* format) {
+std::string text_number(double value, const char *format) {
     char buffer[64];
     std::snprintf(buffer, sizeof(buffer), format, value);
     return buffer;
 }
 
-BoneIndex resolve_bone(const DeformSkeleton& skeleton, const std::string& token, std::string& error) {
+BoneIndex resolve_bone(const DeformSkeleton &skeleton, const std::string &token, std::string &error) {
     const std::string name = trim(token);
     if (name.empty()) {
         error = "empty bone name";
@@ -108,43 +114,48 @@ BoneIndex resolve_bone(const DeformSkeleton& skeleton, const std::string& token,
     long long index = 0;
     if (parse_int(name, index)) {
         if (index < 0 || static_cast<std::size_t>(index) >= skeleton.bones.size()) {
-            error = "bone index " + name + " is not in this model (0.." + std::to_string(skeleton.bones.size() - 1) + ")";
+            error =
+                "bone index " + name + " is not in this model (0.." + std::to_string(skeleton.bones.size() - 1) + ")";
             return -1;
         }
         return static_cast<BoneIndex>(index);
     }
     for (std::size_t i = 0; i < skeleton.bones.size(); i++) {
-        if (skeleton.bones[i].name == name) return static_cast<BoneIndex>(i);
+        if (skeleton.bones[i].name == name)
+            return static_cast<BoneIndex>(i);
     }
     for (std::size_t i = 0; i < skeleton.bones.size(); i++) {
-        if (skeleton.bones[i].name_en == name) return static_cast<BoneIndex>(i);
+        if (skeleton.bones[i].name_en == name)
+            return static_cast<BoneIndex>(i);
     }
     std::string available;
     for (std::size_t i = 0; i < skeleton.bones.size() && i < 24; i++) {
         available += (i == 0 ? "" : ", ") + skeleton.bones[i].name;
-        if (!skeleton.bones[i].name_en.empty()) available += " (" + skeleton.bones[i].name_en + ")";
+        if (!skeleton.bones[i].name_en.empty())
+            available += " (" + skeleton.bones[i].name_en + ")";
     }
     error = "no bone named '" + name + "' in this model; bones are: " + available +
             (skeleton.bones.size() > 24 ? ", ..." : "");
     return -1;
 }
 
-std::string bone_label(const DeformSkeleton& skeleton, BoneIndex bone) {
-    const std::string& name = skeleton.bones[static_cast<std::size_t>(bone)].name;
+std::string bone_label(const DeformSkeleton &skeleton, BoneIndex bone) {
+    const std::string &name = skeleton.bones[static_cast<std::size_t>(bone)].name;
     return "'" + (name.empty() ? std::string("(unnamed)") : name) + "' (index " + std::to_string(bone) + ")";
 }
 
-std::vector<BoneIndex> sanitized_parents(const DeformSkeleton& skeleton) {
+std::vector<BoneIndex> sanitized_parents(const DeformSkeleton &skeleton) {
     std::vector<BoneIndex> parent(skeleton.bones.size(), -1);
     for (std::size_t i = 0; i < skeleton.bones.size(); i++) {
         const BoneIndex p = skeleton.bones[i].parent;
-        if (p < 0 || static_cast<std::size_t>(p) >= skeleton.bones.size() || static_cast<std::size_t>(p) == i) continue;
+        if (p < 0 || static_cast<std::size_t>(p) >= skeleton.bones.size() || static_cast<std::size_t>(p) == i)
+            continue;
         parent[i] = p;
     }
     return parent;
 }
 
-std::vector<IkBoneTransform> rest_pose(const DeformSkeleton& skeleton) {
+std::vector<IkBoneTransform> rest_pose(const DeformSkeleton &skeleton) {
     std::vector<IkBoneTransform> pose(skeleton.bones.size());
     for (std::size_t i = 0; i < skeleton.bones.size(); i++) {
         pose[i].position = skeleton.bones[i].origin;
@@ -153,10 +164,11 @@ std::vector<IkBoneTransform> rest_pose(const DeformSkeleton& skeleton) {
     return pose;
 }
 
-std::vector<BoneIndex> subtree_of(const std::vector<BoneIndex>& parent, BoneIndex root) {
+std::vector<BoneIndex> subtree_of(const std::vector<BoneIndex> &parent, BoneIndex root) {
     std::vector<std::vector<BoneIndex>> children(parent.size());
     for (std::size_t i = 0; i < parent.size(); i++) {
-        if (parent[i] >= 0) children[static_cast<std::size_t>(parent[i])].push_back(static_cast<BoneIndex>(i));
+        if (parent[i] >= 0)
+            children[static_cast<std::size_t>(parent[i])].push_back(static_cast<BoneIndex>(i));
     }
     std::vector<BoneIndex> out;
     std::vector<BoneIndex> stack{root};
@@ -164,7 +176,8 @@ std::vector<BoneIndex> subtree_of(const std::vector<BoneIndex>& parent, BoneInde
         const BoneIndex bone = stack.back();
         stack.pop_back();
         out.push_back(bone);
-        for (BoneIndex child : children[static_cast<std::size_t>(bone)]) stack.push_back(child);
+        for (BoneIndex child : children[static_cast<std::size_t>(bone)])
+            stack.push_back(child);
     }
     return out;
 }
@@ -172,50 +185,57 @@ std::vector<BoneIndex> subtree_of(const std::vector<BoneIndex>& parent, BoneInde
 }
 
 Operator make_internal_ik_operator() {
-    Operator op{"internal_ik", {kWayExecute, false, false,
-                                OperatorVisibility::Visible}};
+    Operator op{"internal_ik", {kWayExecute, false, false, OperatorVisibility::Visible}};
     op.summary =
         "solve an internal IK constraint from a given starting pose and report how far the end bone ended up from its goal";
     op.params = {
-        {"model", true, "PMX/PMD file to read (only its bone hierarchy and rest origins are used)", "", ParamType::Text},
-        {"chain", true,
-         "the constraint's bones from root to tip, comma separated names or indices (e.g. hip,knee)", "", ParamType::Text},
-        {"end", true,
-         "the chain's end bone (the effector, e.g. ankle); it must be a descendant of the last chain link", "", ParamType::Text},
-        {"goal", false,
-         "goal point in world coordinates (MMD units) as x,y,z; required unless --goal_bone is given", "", ParamType::Numbers},
-        {"goal_bone", false,
-         "use this bone's world position as the goal point (the MMD IK bone arrangement)", "", ParamType::Text},
+        {"model", true, "PMX/PMD file to read (only its bone hierarchy and rest origins are used)", "",
+         ParamType::Text},
+        {"chain", true, "the constraint's bones from root to tip, comma separated names or indices (e.g. hip,knee)", "",
+         ParamType::Text},
+        {"end", true, "the chain's end bone (the effector, e.g. ankle); it must be a descendant of the last chain link",
+         "", ParamType::Text},
+        {"goal", false, "goal point in world coordinates (MMD units) as x,y,z; required unless --goal_bone is given",
+         "", ParamType::Numbers},
+        {"goal_bone", false, "use this bone's world position as the goal point (the MMD IK bone arrangement)", "",
+         ParamType::Text},
         {"initial", false,
-         "starting pose (default rest): semicolon separated bone:x,y,z local euler degrees on top of the rest pose, plus twist=<degrees> to roll the chain root around the root-to-end axis", "", ParamType::Text},
+         "starting pose (default rest): semicolon separated bone:x,y,z local euler degrees on top of the rest pose, plus twist=<degrees> to roll the chain root around the root-to-end axis",
+         "", ParamType::Text},
         {"limits", false,
-         "per link limit boxes in degrees: semicolon separated bone=lx,ly,lz,ux,uy,uz (three lower bounds then three upper bounds) or bone=off. Links that are not listed have no box", "", ParamType::Text},
-        {"iterations", false, "solver iterations (default 40); our own number, it does not have to match PMX", "", ParamType::Integer},
+         "per link limit boxes in degrees: semicolon separated bone=lx,ly,lz,ux,uy,uz (three lower bounds then three upper bounds) or bone=off. Links that are not listed have no box",
+         "", ParamType::Text},
+        {"iterations", false, "solver iterations (default 40); our own number, it does not have to match PMX", "",
+         ParamType::Integer},
         {"pmx_ik", false,
-         "on (default) = solve with the model's own IK bones in play; off = ignore them while solving (the file is never changed); the internal solve must give the same answer either way", "", ParamType::Switch},
-        {"output", false,
-         "write the JSON result (residual, per link angles, starting and solved pose, warnings) here", "", ParamType::Text},
+         "on (default) = solve with the model's own IK bones in play; off = ignore them while solving (the file is never changed); the internal solve must give the same answer either way",
+         "", ParamType::Switch},
+        {"output", false, "write the JSON result (residual, per link angles, starting and solved pose, warnings) here",
+         "", ParamType::Text},
     };
-    op.execute = [](const Params& params) -> OperatorResult {
+    op.execute = [](const Params &params) -> OperatorResult {
         OperatorResult result;
-        const auto fail = [&result](const std::string& message) {
+        const auto fail = [&result](const std::string &message) {
             result.ok = false;
             const std::string line = log_line(LogLevel::Fail, message);
             result.log.push_back(line);
             std::cerr << line << std::endl;
             return result;
         };
-        const auto param = [&params](const char* name) -> std::string {
+        const auto param = [&params](const char *name) -> std::string {
             const auto it = params.find(name);
             return it == params.end() ? std::string() : it->second;
         };
 
         const std::string model_path = param("model");
-        if (model_path.empty()) return fail("internal_ik requires --model <pmx>");
+        if (model_path.empty())
+            return fail("internal_ik requires --model <pmx>");
         const std::string chain_text = param("chain");
-        if (chain_text.empty()) return fail("internal_ik requires --chain <root bone, ..., tip bone>");
+        if (chain_text.empty())
+            return fail("internal_ik requires --chain <root bone, ..., tip bone>");
         const std::string end_text = param("end");
-        if (end_text.empty()) return fail("internal_ik requires --end <bone>");
+        if (end_text.empty())
+            return fail("internal_ik requires --end <bone>");
 
         long long iterations = 40;
         if (!param("iterations").empty() && !parse_int(param("iterations"), iterations)) {
@@ -233,13 +253,14 @@ Operator make_internal_ik_operator() {
         const bool have_goal = !param("goal").empty();
         const bool have_goal_bone = !param("goal_bone").empty();
         if (have_goal == have_goal_bone) {
-            return fail("give exactly one of --goal <x,y,z> and --goal-bone <bone> ("
-                        + std::string(have_goal ? "both were given" : "neither was given") + ")");
+            return fail("give exactly one of --goal <x,y,z> and --goal-bone <bone> (" +
+                        std::string(have_goal ? "both were given" : "neither was given") + ")");
         }
         Vec3 goal_position;
         if (have_goal) {
             std::string error;
-            if (!parse_triple(param("goal"), goal_position, error)) return fail("--goal: " + error);
+            if (!parse_triple(param("goal"), goal_position, error))
+                return fail("--goal: " + error);
         }
 
         ModelInstance model;
@@ -248,16 +269,18 @@ Operator make_internal_ik_operator() {
         if (!load_model_file(model_path, model, error, &load_stats)) {
             return fail("cannot read model '" + model_path + "': " + error);
         }
-        const DeformSkeleton& skeleton = model.skeleton;
-        if (skeleton.bones.empty()) return fail("model '" + model_path + "' has no bones: nothing to solve");
+        const DeformSkeleton &skeleton = model.skeleton;
+        if (skeleton.bones.empty())
+            return fail("model '" + model_path + "' has no bones: nothing to solve");
 
         std::size_t ik_bones_read = 0;
-        for (const Bone& bone : skeleton.bones) {
-            if (bone.ik.enabled) ++ik_bones_read;
+        for (const Bone &bone : skeleton.bones) {
+            if (bone.ik.enabled)
+                ++ik_bones_read;
         }
         std::size_t ik_bones_enabled = ik_bones_read;
         if (pmx_ik_value == Switch::Off) {
-            for (Bone& bone : const_cast<DeformSkeleton&>(skeleton).bones) {
+            for (Bone &bone : const_cast<DeformSkeleton &>(skeleton).bones) {
                 bone.ik.enabled = false;
             }
             ik_bones_enabled = 0;
@@ -267,36 +290,43 @@ Operator make_internal_ik_operator() {
         constraint.name = "cli";
         constraint.iteration_count = static_cast<int>(iterations);
         std::vector<std::string> chain_tokens = split(chain_text, ',');
-        for (const std::string& token : chain_tokens) {
-            if (trim(token).empty()) return fail("--chain has an empty entry: '" + chain_text + "'");
+        for (const std::string &token : chain_tokens) {
+            if (trim(token).empty())
+                return fail("--chain has an empty entry: '" + chain_text + "'");
             IkConstraintLink link;
             link.bone = resolve_bone(skeleton, token, error);
-            if (link.bone < 0) return fail("--chain: " + error);
+            if (link.bone < 0)
+                return fail("--chain: " + error);
             constraint.links.push_back(link);
         }
         constraint.end_bone = resolve_bone(skeleton, end_text, error);
-        if (constraint.end_bone < 0) return fail("--end: " + error);
+        if (constraint.end_bone < 0)
+            return fail("--end: " + error);
         if (have_goal_bone) {
             constraint.goal_bone = resolve_bone(skeleton, param("goal_bone"), error);
-            if (constraint.goal_bone < 0) return fail("--goal-bone: " + error);
+            if (constraint.goal_bone < 0)
+                return fail("--goal-bone: " + error);
         } else {
             constraint.goal_position = goal_position;
         }
 
         const std::string limits_text = param("limits");
         if (!limits_text.empty()) {
-            for (const std::string& entry : split(limits_text, ';')) {
+            for (const std::string &entry : split(limits_text, ';')) {
                 const std::string item = trim(entry);
-                if (item.empty()) continue;
+                if (item.empty())
+                    continue;
                 const std::size_t eq = item.find('=');
                 if (eq == std::string::npos) {
                     return fail("--limits entry '" + item + "' must look like 'bone=lx,ly,lz,ux,uy,uz' or 'bone=off'");
                 }
                 const BoneIndex bone = resolve_bone(skeleton, item.substr(0, eq), error);
-                if (bone < 0) return fail("--limits: " + error);
-                IkConstraintLink* target = nullptr;
-                for (IkConstraintLink& link : constraint.links) {
-                    if (link.bone == bone) target = &link;
+                if (bone < 0)
+                    return fail("--limits: " + error);
+                IkConstraintLink *target = nullptr;
+                for (IkConstraintLink &link : constraint.links) {
+                    if (link.bone == bone)
+                        target = &link;
                 }
                 if (target == nullptr) {
                     return fail("--limits names bone index " + std::to_string(bone) +
@@ -325,10 +355,10 @@ Operator make_internal_ik_operator() {
                 target->limit.upper = degrees_to_radians(
                     Vec3{static_cast<float>(values[3]), static_cast<float>(values[4]), static_cast<float>(values[5])});
                 for (int axis = 0; axis < 3; axis++) {
-                    const float lower = axis == 0 ? target->limit.lower.x
-                                                  : (axis == 1 ? target->limit.lower.y : target->limit.lower.z);
-                    const float upper = axis == 0 ? target->limit.upper.x
-                                                  : (axis == 1 ? target->limit.upper.y : target->limit.upper.z);
+                    const float lower =
+                        axis == 0 ? target->limit.lower.x : (axis == 1 ? target->limit.lower.y : target->limit.lower.z);
+                    const float upper =
+                        axis == 0 ? target->limit.upper.x : (axis == 1 ? target->limit.upper.y : target->limit.upper.z);
                     if (lower > upper) {
                         return fail("--limits entry '" + item + "' has a lower bound above its upper bound on axis " +
                                     std::to_string(axis) + ": the box would be empty, nothing could ever be inside");
@@ -343,15 +373,17 @@ Operator make_internal_ik_operator() {
         const std::string initial_spec = param("initial");
         double twist_degrees = 0.0;
         if (!trim(initial_spec).empty() && trim(initial_spec) != "rest") {
-            for (const std::string& entry : split(initial_spec, ';')) {
+            for (const std::string &entry : split(initial_spec, ';')) {
                 const std::string item = trim(entry);
-                if (item.empty()) continue;
+                if (item.empty())
+                    continue;
                 const std::size_t colon = item.find(':');
                 const std::size_t eq = item.find('=');
                 if (eq != std::string::npos && (colon == std::string::npos || eq < colon)) {
                     const std::string key = trim(item.substr(0, eq));
                     if (key != "twist") {
-                        return fail("--initial entry '" + item + "': only 'twist=<deg>' may use '=' (bone rotations "
+                        return fail("--initial entry '" + item +
+                                    "': only 'twist=<deg>' may use '=' (bone rotations "
                                     "are written 'bone:x,y,z')");
                     }
                     if (!parse_float(trim(item.substr(eq + 1)), twist_degrees)) {
@@ -360,10 +392,12 @@ Operator make_internal_ik_operator() {
                     continue;
                 }
                 if (colon == std::string::npos) {
-                    return fail("--initial entry '" + item + "' must look like 'bone:x,y,z' (degrees) or 'twist=<deg>'");
+                    return fail("--initial entry '" + item +
+                                "' must look like 'bone:x,y,z' (degrees) or 'twist=<deg>'");
                 }
                 const BoneIndex bone = resolve_bone(skeleton, item.substr(0, colon), error);
-                if (bone < 0) return fail("--initial: " + error);
+                if (bone < 0)
+                    return fail("--initial: " + error);
                 Vec3 degrees;
                 if (!parse_triple(item.substr(colon + 1), degrees, error)) {
                     return fail("--initial entry '" + item + "': " + error);
@@ -379,22 +413,22 @@ Operator make_internal_ik_operator() {
                 while (!done[walk]) {
                     chain.push_back(walk);
                     const BoneIndex p = parent[walk];
-                    if (p < 0) break;
-                    if (std::find(chain.begin(), chain.end(), static_cast<std::size_t>(p)) != chain.end()) break;
+                    if (p < 0)
+                        break;
+                    if (std::find(chain.begin(), chain.end(), static_cast<std::size_t>(p)) != chain.end())
+                        break;
                     walk = static_cast<std::size_t>(p);
                 }
                 for (std::size_t k = chain.size(); k-- > 0;) {
                     const std::size_t index = chain[k];
                     const BoneIndex p = parent[index];
-                    const Vec3 local_translate =
-                        skeleton.bones[index].origin -
-                        (p >= 0 ? skeleton.bones[static_cast<std::size_t>(p)].origin : Vec3{});
+                    const Vec3 local_translate = skeleton.bones[index].origin -
+                                                 (p >= 0 ? skeleton.bones[static_cast<std::size_t>(p)].origin : Vec3{});
                     if (p >= 0 && done[static_cast<std::size_t>(p)]) {
-                        const IkBoneTransform& parent_pose = initial[static_cast<std::size_t>(p)];
+                        const IkBoneTransform &parent_pose = initial[static_cast<std::size_t>(p)];
                         initial[index].position =
                             parent_pose.position + quat_rotate(parent_pose.rotation, local_translate);
-                        initial[index].rotation =
-                            quat_normalize(quat_mul(parent_pose.rotation, local[index]));
+                        initial[index].rotation = quat_normalize(quat_mul(parent_pose.rotation, local[index]));
                     } else {
                         initial[index].position = skeleton.bones[index].origin;
                         initial[index].rotation = quat_normalize(local[index]);
@@ -411,11 +445,11 @@ Operator make_internal_ik_operator() {
                 return fail("--initial twist= cannot be applied: the chain root and the end bone are at the same "
                             "position, so there is no axis to twist around");
             }
-            const Quat delta = quat_from_axis_angle(normalize(axis),
-                                                    static_cast<float>(twist_degrees * kDegreesToRadians));
+            const Quat delta =
+                quat_from_axis_angle(normalize(axis), static_cast<float>(twist_degrees * kDegreesToRadians));
             const Vec3 pivot = initial[static_cast<std::size_t>(root)].position;
             for (BoneIndex bone : subtree_of(parent, root)) {
-                IkBoneTransform& pose = initial[static_cast<std::size_t>(bone)];
+                IkBoneTransform &pose = initial[static_cast<std::size_t>(bone)];
                 pose.position = pivot + quat_rotate(delta, pose.position - pivot);
                 pose.rotation = quat_normalize(quat_mul(delta, pose.rotation));
             }
@@ -432,15 +466,15 @@ Operator make_internal_ik_operator() {
             std::string chain_text_readable;
             for (std::size_t k = 0; k < constraint.links.size(); k++) {
                 const BoneIndex bone = constraint.links[k].bone;
-                chain_text_readable += (k == 0 ? "" : ",") + skeleton.bones[static_cast<std::size_t>(bone)].name +
-                                       "(" + std::to_string(bone) + ")";
+                chain_text_readable += (k == 0 ? "" : ",") + skeleton.bones[static_cast<std::size_t>(bone)].name + "(" +
+                                       std::to_string(bone) + ")";
             }
-            std::snprintf(buffer, sizeof(buffer), "internal_ik.constraint: chain=%s end=%s(%d) iterations=%lld "
-                                                  "initial='%s' initial_twist_deg=%.9g",
-                          chain_text_readable.c_str(),
-                          skeleton.bones[static_cast<std::size_t>(constraint.end_bone)].name.c_str(),
-                          constraint.end_bone, iterations, initial_spec.empty() ? "rest" : initial_spec.c_str(),
-                          twist_degrees);
+            std::snprintf(
+                buffer, sizeof(buffer),
+                "internal_ik.constraint: chain=%s end=%s(%d) iterations=%lld "
+                "initial='%s' initial_twist_deg=%.9g",
+                chain_text_readable.c_str(), skeleton.bones[static_cast<std::size_t>(constraint.end_bone)].name.c_str(),
+                constraint.end_bone, iterations, initial_spec.empty() ? "rest" : initial_spec.c_str(), twist_degrees);
             result.log.push_back(log_line(LogLevel::Info, buffer));
             std::snprintf(buffer, sizeof(buffer),
                           "internal_ik.goal: source=%s value=(%s) chain_root=(%s) chain_length=%.9g root_to_goal=%.9g",
@@ -451,17 +485,16 @@ Operator make_internal_ik_operator() {
         }
         for (std::size_t k = 0; k < constraint.links.size(); k++) {
             const BoneIndex bone = constraint.links[k].bone;
-            const IkLinkSolution& solution = solved.links[k];
-            const IkLinkLimit& limit = constraint.links[k].limit;
+            const IkLinkSolution &solution = solved.links[k];
+            const IkLinkLimit &limit = constraint.links[k].limit;
             std::string limit_text = "off";
             if (limit.enabled) {
                 const Vec3 lower = radians_to_degrees(limit.lower);
                 const Vec3 upper = radians_to_degrees(limit.upper);
                 char box[192];
                 std::snprintf(box, sizeof(box), "box_deg=[%.6g,%.6g]x[%.6g,%.6g]x[%.6g,%.6g]",
-                              static_cast<double>(lower.x), static_cast<double>(upper.x),
-                              static_cast<double>(lower.y), static_cast<double>(upper.y),
-                              static_cast<double>(lower.z), static_cast<double>(upper.z));
+                              static_cast<double>(lower.x), static_cast<double>(upper.x), static_cast<double>(lower.y),
+                              static_cast<double>(upper.y), static_cast<double>(lower.z), static_cast<double>(upper.z));
                 limit_text = box;
             }
             char buffer[640];
@@ -478,12 +511,12 @@ Operator make_internal_ik_operator() {
             result.log.push_back(log_line(LogLevel::Info, buffer));
         }
         if (ran) {
-            for (const IkSolveWarning& warning : solved.warnings) {
+            for (const IkSolveWarning &warning : solved.warnings) {
                 result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
             }
             for (std::size_t i = 0; i < solved.bones.size(); i++) {
-                const IkBoneTransform& before = initial[i];
-                const IkBoneTransform& after = solved.bones[i];
+                const IkBoneTransform &before = initial[i];
+                const IkBoneTransform &after = solved.bones[i];
                 const bool identical = before.position.x == after.position.x && before.position.y == after.position.y &&
                                        before.position.z == after.position.z && before.rotation.x == after.rotation.x &&
                                        before.rotation.y == after.rotation.y && before.rotation.z == after.rotation.z &&
@@ -493,11 +526,12 @@ Operator make_internal_ik_operator() {
                               "internal_ik.pose: bone=%s bit_identical=%s initial_pos=(%s) initial_rot=(%.9g,%.9g,%.9g,"
                               "%.9g) solved_pos=(%s) solved_rot=(%.9g,%.9g,%.9g,%.9g)",
                               bone_label(skeleton, static_cast<BoneIndex>(i)).c_str(), identical ? "true" : "false",
-                              text_vec(before.position, "%.9g,%.9g,%.9g").c_str(), static_cast<double>(before.rotation.x),
-                              static_cast<double>(before.rotation.y), static_cast<double>(before.rotation.z),
-                              static_cast<double>(before.rotation.w), text_vec(after.position, "%.9g,%.9g,%.9g").c_str(),
-                              static_cast<double>(after.rotation.x), static_cast<double>(after.rotation.y),
-                              static_cast<double>(after.rotation.z), static_cast<double>(after.rotation.w));
+                              text_vec(before.position, "%.9g,%.9g,%.9g").c_str(),
+                              static_cast<double>(before.rotation.x), static_cast<double>(before.rotation.y),
+                              static_cast<double>(before.rotation.z), static_cast<double>(before.rotation.w),
+                              text_vec(after.position, "%.9g,%.9g,%.9g").c_str(), static_cast<double>(after.rotation.x),
+                              static_cast<double>(after.rotation.y), static_cast<double>(after.rotation.z),
+                              static_cast<double>(after.rotation.w));
                 result.log.push_back(log_line(identical ? LogLevel::Info : LogLevel::Info, buffer));
             }
             char buffer[512];
@@ -510,7 +544,7 @@ Operator make_internal_ik_operator() {
                           static_cast<double>(solved.chain_length), static_cast<double>(solved.root_to_goal));
             result.log.push_back(log_line(LogLevel::Info, buffer));
         } else {
-            for (const IkSolveWarning& warning : solved.warnings) {
+            for (const IkSolveWarning &warning : solved.warnings) {
                 result.log.push_back(log_line(LogLevel::Fail, warning.code + ": " + warning.message));
             }
         }
@@ -523,27 +557,26 @@ Operator make_internal_ik_operator() {
                     ",\"ik_bones_read\":" + json::integer(static_cast<long long>(ik_bones_read)) +
                     ",\"ik_bones_enabled\":" + json::integer(static_cast<long long>(ik_bones_enabled)) +
                     ",\"pmx_ik\":" + json::quote(pmx_ik) + "}";
-            json += ",\"constraint\":{\"iterations\":" + json::integer(iterations) + ",\"end\":{\"index\":" +
-                    json::integer(constraint.end_bone) +
+            json += ",\"constraint\":{\"iterations\":" + json::integer(iterations) +
+                    ",\"end\":{\"index\":" + json::integer(constraint.end_bone) +
                     ",\"name\":" + json::quote(skeleton.bones[static_cast<std::size_t>(constraint.end_bone)].name) +
                     "},\"goal_bone\":";
             if (constraint.has_goal_bone()) {
-                json += "{\"index\":" + json::integer(constraint.goal_bone) +
-                        ",\"name\":" +
+                json += "{\"index\":" + json::integer(constraint.goal_bone) + ",\"name\":" +
                         json::quote(skeleton.bones[static_cast<std::size_t>(constraint.goal_bone)].name) + "}";
             } else {
                 json += "null";
             }
             json += ",\"links\":[";
             for (std::size_t k = 0; k < constraint.links.size(); k++) {
-                if (k != 0) json += ",";
-                json += "{\"index\":" + json::integer(constraint.links[k].bone) +
-                        ",\"name\":" +
+                if (k != 0)
+                    json += ",";
+                json += "{\"index\":" + json::integer(constraint.links[k].bone) + ",\"name\":" +
                         json::quote(skeleton.bones[static_cast<std::size_t>(constraint.links[k].bone)].name) +
-                        ",\"limit_enabled\":" +
-                        std::string(constraint.links[k].limit.enabled ? "true" : "false") +
-                        ",\"limit_lower_degrees\":[" + json::number(radians_to_degrees(constraint.links[k].limit.lower).x) +
-                        "," + json::number(radians_to_degrees(constraint.links[k].limit.lower).y) + "," +
+                        ",\"limit_enabled\":" + std::string(constraint.links[k].limit.enabled ? "true" : "false") +
+                        ",\"limit_lower_degrees\":[" +
+                        json::number(radians_to_degrees(constraint.links[k].limit.lower).x) + "," +
+                        json::number(radians_to_degrees(constraint.links[k].limit.lower).y) + "," +
                         json::number(radians_to_degrees(constraint.links[k].limit.lower).z) +
                         "],\"limit_upper_degrees\":[" +
                         json::number(radians_to_degrees(constraint.links[k].limit.upper).x) + "," +
@@ -553,81 +586,83 @@ Operator make_internal_ik_operator() {
             json += "]}";
             json += ",\"initial\":{\"spec\":" + json::quote(initial_spec.empty() ? std::string("rest") : initial_spec) +
                     ",\"twist_degrees\":" + json::number(twist_degrees) + "}";
-            json += ",\"result\":{\"ok\":" + std::string(solved.ok ? "true" : "false") + ",\"outcome\":" +
-                    json::quote(ik_solve_outcome_name(solved.outcome)) +
+            json += ",\"result\":{\"ok\":" + std::string(solved.ok ? "true" : "false") +
+                    ",\"outcome\":" + json::quote(ik_solve_outcome_name(solved.outcome)) +
                     ",\"converged\":" + std::string(solved.converged() ? "true" : "false") +
-                    ",\"initial_outside_limit\":" +
-                    std::string(solved.initial_outside_limit ? "true" : "false") +
+                    ",\"initial_outside_limit\":" + std::string(solved.initial_outside_limit ? "true" : "false") +
                     ",\"residual\":" + json::number(solved.residual) +
                     ",\"residual_6dp\":" + json::quote(text_number(solved.residual, "%.6f")) +
                     ",\"zero_displacement\":" + std::string(solved.zero_displacement ? "true" : "false") +
                     ",\"moved\":" + std::string(solved.moved ? "true" : "false") +
                     ",\"iterations_used\":" + json::integer(solved.iterations_used) +
                     ",\"chain_length\":" + json::number(solved.chain_length) +
-                    ",\"root_to_goal\":" + json::number(solved.root_to_goal) +
-                    ",\"goal\":[" + json::number(solved.goal.x) + "," + json::number(solved.goal.y) + "," +
+                    ",\"root_to_goal\":" + json::number(solved.root_to_goal) + ",\"goal\":[" +
+                    json::number(solved.goal.x) + "," + json::number(solved.goal.y) + "," +
                     json::number(solved.goal.z) + "]";
             json += ",\"links\":[";
             for (std::size_t k = 0; k < solved.links.size(); k++) {
-                if (k != 0) json += ",";
-                const IkLinkSolution& solution = solved.links[k];
-                json += "{\"index\":" + json::integer(solution.bone) + ",\"name\":" +
-                        json::quote(skeleton.bones[static_cast<std::size_t>(solution.bone)].name) +
-                        ",\"angle_radians\":" + json::number(solution.angle_radians) +
-                        ",\"angle_degrees\":" + json::number(solution.angle_radians / static_cast<float>(kDegreesToRadians)) +
+                if (k != 0)
+                    json += ",";
+                const IkLinkSolution &solution = solved.links[k];
+                json += "{\"index\":" + json::integer(solution.bone) +
+                        ",\"name\":" + json::quote(skeleton.bones[static_cast<std::size_t>(solution.bone)].name) +
+                        ",\"angle_radians\":" + json::number(solution.angle_radians) + ",\"angle_degrees\":" +
+                        json::number(solution.angle_radians / static_cast<float>(kDegreesToRadians)) +
                         ",\"clamped\":" + std::string(solution.clamped ? "true" : "false") +
-                        ",\"clamp_radians\":" + json::number(solution.clamp_radians) +
-                        ",\"clamp_degrees\":" +
+                        ",\"clamp_radians\":" + json::number(solution.clamp_radians) + ",\"clamp_degrees\":" +
                         json::number(solution.clamp_radians / static_cast<float>(kDegreesToRadians)) +
-                        ",\"initial_outside_limit\":" +
-                        std::string(solution.initial_outside_limit ? "true" : "false") +
+                        ",\"initial_outside_limit\":" + std::string(solution.initial_outside_limit ? "true" : "false") +
                         ",\"initial_euler_degrees\":[" + json::number(radians_to_degrees(solution.initial_euler).x) +
                         "," + json::number(radians_to_degrees(solution.initial_euler).y) + "," +
-                        json::number(radians_to_degrees(solution.initial_euler).z) +
-                        "],\"final_euler_degrees\":[" + json::number(radians_to_degrees(solution.final_euler).x) + "," +
+                        json::number(radians_to_degrees(solution.initial_euler).z) + "],\"final_euler_degrees\":[" +
+                        json::number(radians_to_degrees(solution.final_euler).x) + "," +
                         json::number(radians_to_degrees(solution.final_euler).y) + "," +
-                        json::number(radians_to_degrees(solution.final_euler).z) +
-                        "],\"final_local_rotation\":[" + json::number(solution.final_local.x) + "," +
-                        json::number(solution.final_local.y) + "," + json::number(solution.final_local.z) + "," +
-                        json::number(solution.final_local.w) + "]}";
+                        json::number(radians_to_degrees(solution.final_euler).z) + "],\"final_local_rotation\":[" +
+                        json::number(solution.final_local.x) + "," + json::number(solution.final_local.y) + "," +
+                        json::number(solution.final_local.z) + "," + json::number(solution.final_local.w) + "]}";
             }
             json += "]";
             json += ",\"bones\":[";
             for (std::size_t i = 0; i < solved.bones.size(); i++) {
-                if (i != 0) json += ",";
-                const IkBoneTransform& before = initial[i];
-                const IkBoneTransform& after = solved.bones[i];
+                if (i != 0)
+                    json += ",";
+                const IkBoneTransform &before = initial[i];
+                const IkBoneTransform &after = solved.bones[i];
                 const bool identical = before.position.x == after.position.x && before.position.y == after.position.y &&
                                        before.position.z == after.position.z && before.rotation.x == after.rotation.x &&
                                        before.rotation.y == after.rotation.y && before.rotation.z == after.rotation.z &&
                                        before.rotation.w == after.rotation.w;
-                json += "{\"index\":" + json::integer(static_cast<long long>(i)) + ",\"name\":" +
-                        json::quote(skeleton.bones[i].name) +
-                        ",\"bit_identical\":" + std::string(identical ? "true" : "false") + ",\"initial\":{\"position\":[" +
-                        json::number(before.position.x) + "," + json::number(before.position.y) + "," +
-                        json::number(before.position.z) + "],\"rotation\":[" + json::number(before.rotation.x) + "," +
-                        json::number(before.rotation.y) + "," + json::number(before.rotation.z) + "," +
-                        json::number(before.rotation.w) + "]},\"solved\":{\"position\":[" + json::number(after.position.x) +
-                        "," + json::number(after.position.y) + "," + json::number(after.position.z) + "],\"rotation\":[" +
+                json += "{\"index\":" + json::integer(static_cast<long long>(i)) +
+                        ",\"name\":" + json::quote(skeleton.bones[i].name) +
+                        ",\"bit_identical\":" + std::string(identical ? "true" : "false") +
+                        ",\"initial\":{\"position\":[" + json::number(before.position.x) + "," +
+                        json::number(before.position.y) + "," + json::number(before.position.z) + "],\"rotation\":[" +
+                        json::number(before.rotation.x) + "," + json::number(before.rotation.y) + "," +
+                        json::number(before.rotation.z) + "," + json::number(before.rotation.w) +
+                        "]},\"solved\":{\"position\":[" + json::number(after.position.x) + "," +
+                        json::number(after.position.y) + "," + json::number(after.position.z) + "],\"rotation\":[" +
                         json::number(after.rotation.x) + "," + json::number(after.rotation.y) + "," +
                         json::number(after.rotation.z) + "," + json::number(after.rotation.w) + "]}}";
             }
             json += "]";
             json += ",\"warnings\":[";
             for (std::size_t i = 0; i < solved.warnings.size(); i++) {
-                if (i != 0) json += ",";
+                if (i != 0)
+                    json += ",";
                 json += "{\"code\":" + json::quote(solved.warnings[i].code) +
                         ",\"message\":" + json::quote(solved.warnings[i].message) + "}";
             }
             json += "]}}";
 
             std::ofstream out(param("output"), std::ios::binary | std::ios::trunc);
-            if (!out) return fail("cannot open --output " + param("output") + " for writing");
+            if (!out)
+                return fail("cannot open --output " + param("output") + " for writing");
             out << json;
             out.flush();
-            if (!out) return fail("failed to write --output " + param("output"));
-            result.log.push_back(log_line(LogLevel::Info,
-                                          "wrote " + param("output") + " (" + std::to_string(json.size()) + " bytes)"));
+            if (!out)
+                return fail("failed to write --output " + param("output"));
+            result.log.push_back(
+                log_line(LogLevel::Info, "wrote " + param("output") + " (" + std::to_string(json.size()) + " bytes)"));
         }
 
         if (ran) {

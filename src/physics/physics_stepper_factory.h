@@ -7,6 +7,6 @@
 
 namespace mmdm {
 
-std::unique_ptr<PhysicsStepper> make_bullet_physics_stepper(const PhysicsProfile& profile);
+std::unique_ptr<PhysicsStepper> make_bullet_physics_stepper(const PhysicsProfile &profile);
 
 }

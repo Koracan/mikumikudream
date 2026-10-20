@@ -22,20 +22,20 @@ struct EditOutcome {
     std::string note;
 };
 
-EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, const BoneKeyEdit& edit);
+EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, const BoneKeyEdit &edit);
 
-EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore& restore);
+EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore &restore);
 
-constexpr const char* kMotionRestoreRecordOperatorName = "motion_restore_record";
+constexpr const char *kMotionRestoreRecordOperatorName = "motion_restore_record";
 
-const char* bone_key_edit_operator_name(BoneKeyEditKind kind);
+const char *bone_key_edit_operator_name(BoneKeyEditKind kind);
 
 constexpr double kRotationDegenerateNorm = 1.0e-6;
 constexpr double kRotationNormWarningDelta = 1.0e-3;
-bool rotation_is_degenerate(const Vec4& q);
-std::string rotation_norm_warning(const Vec4& q);
+bool rotation_is_degenerate(const Vec4 &q);
+std::string rotation_norm_warning(const Vec4 &q);
 
-std::string stale_max_frame_warning(const Motion& motion, const Motion& camera_motion);
+std::string stale_max_frame_warning(const Motion &motion, const Motion &camera_motion);
 
 Operator make_motion_restore_record_operator();
 

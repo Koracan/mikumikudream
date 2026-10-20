@@ -21,39 +21,42 @@
 namespace mmdm {
 namespace {
 
-bool same_params(const std::vector<OperatorParam>& a, const std::vector<OperatorParam>& b) {
-    if (a.size() != b.size()) return false;
+bool same_params(const std::vector<OperatorParam> &a, const std::vector<OperatorParam> &b) {
+    if (a.size() != b.size())
+        return false;
     for (std::size_t i = 0; i < a.size(); i++) {
-        const OperatorParam& x = a[i];
-        const OperatorParam& y = b[i];
-        if (x.name != y.name || x.required != y.required ||
-            x.help != y.help || x.values != y.values || x.type != y.type || x.ways != y.ways ||
-            x.repeatable != y.repeatable) {
+        const OperatorParam &x = a[i];
+        const OperatorParam &y = b[i];
+        if (x.name != y.name || x.required != y.required || x.help != y.help || x.values != y.values ||
+            x.type != y.type || x.ways != y.ways || x.repeatable != y.repeatable) {
             return false;
         }
     }
     return true;
 }
 
-const char* ways_text(Ways ways) {
+const char *ways_text(Ways ways) {
     const bool the_headless_way = (ways & kWayExecute) != 0;
     const bool the_interactive_way = (ways & kWayInvoke) != 0;
-    if (the_headless_way && the_interactive_way) return "both ways (execute, invoke)";
-    if (the_headless_way) return "the headless way (execute)";
-    if (the_interactive_way) return "the interactive way (invoke)";
+    if (the_headless_way && the_interactive_way)
+        return "both ways (execute, invoke)";
+    if (the_headless_way)
+        return "the headless way (execute)";
+    if (the_interactive_way)
+        return "the interactive way (invoke)";
     return "no way at all";
 }
 
-Ways the_ways_the_functions_give(const Operator& op) {
+Ways the_ways_the_functions_give(const Operator &op) {
     return (op.execute ? kWayExecute : 0u) | (op.invoke ? kWayInvoke : 0u);
 }
 
-OperatorDeclaration the_declaration_of(const std::vector<Operator>& parts) {
+OperatorDeclaration the_declaration_of(const std::vector<Operator> &parts) {
     Ways the_ways = 0;
     bool writes_edit_data = false;
     bool answer_carries_data = false;
     OperatorVisibility visibility = OperatorVisibility::Visible;
-    for (const Operator& part : parts) {
+    for (const Operator &part : parts) {
         the_ways |= part.declaration.ways;
         writes_edit_data = writes_edit_data || part.declaration.writes_edit_data;
         answer_carries_data = answer_carries_data || part.declaration.answer_carries_data;
@@ -64,12 +67,11 @@ OperatorDeclaration the_declaration_of(const std::vector<Operator>& parts) {
     return OperatorDeclaration{the_ways, writes_edit_data, answer_carries_data, visibility};
 }
 
-bool combine_the_declarations(Operator& out, const std::vector<Operator>& parts,
-                              std::vector<std::string>& problems) {
+bool combine_the_declarations(Operator &out, const std::vector<Operator> &parts, std::vector<std::string> &problems) {
     bool ok = true;
     bool has_execute = false;
     bool has_invoke = false;
-    for (const Operator& part : parts) {
+    for (const Operator &part : parts) {
         const Ways the_declared = part.declaration.ways;
         const Ways the_functions = the_ways_the_functions_give(part);
         if (the_declared != the_functions) {
@@ -81,14 +83,14 @@ bool combine_the_declarations(Operator& out, const std::vector<Operator>& parts,
         }
         if (the_declared == 0) {
             problems.push_back(out.name + ": it declares no way at all (a declaration has to carry the"
-                                        " headless way, the interactive way, or both)");
+                                          " headless way, the interactive way, or both)");
             ok = false;
         }
         if (part.execute) {
             if (has_execute) {
                 problems.push_back(out.name + ": two declarations under this name both carry the headless way"
-                                             " (one name is one entry: the second one would be dropped"
-                                             " silently, so it is reported instead)");
+                                              " (one name is one entry: the second one would be dropped"
+                                              " silently, so it is reported instead)");
                 ok = false;
             } else {
                 out.execute = part.execute;
@@ -98,8 +100,8 @@ bool combine_the_declarations(Operator& out, const std::vector<Operator>& parts,
         if (part.invoke) {
             if (has_invoke) {
                 problems.push_back(out.name + ": two declarations under this name both carry the interactive way"
-                                             " (one name is one entry: the second one would be dropped"
-                                             " silently, so it is reported instead)");
+                                              " (one name is one entry: the second one would be dropped"
+                                              " silently, so it is reported instead)");
                 ok = false;
             } else {
                 out.invoke = part.invoke;
@@ -109,7 +111,7 @@ bool combine_the_declarations(Operator& out, const std::vector<Operator>& parts,
         if (!part.summary.empty()) {
             if (!out.summary.empty() && out.summary != part.summary) {
                 problems.push_back(out.name + ": the declarations under this name disagree on the one-line"
-                                             " summary");
+                                              " summary");
                 ok = false;
             } else {
                 out.summary = part.summary;
@@ -118,7 +120,7 @@ bool combine_the_declarations(Operator& out, const std::vector<Operator>& parts,
         if (!part.params.empty()) {
             if (!out.params.empty() && !same_params(out.params, part.params)) {
                 problems.push_back(out.name + ": the declarations under this name disagree on the parameter"
-                                             " table");
+                                              " table");
                 ok = false;
             } else if (out.params.empty()) {
                 out.params = part.params;
@@ -127,7 +129,7 @@ bool combine_the_declarations(Operator& out, const std::vector<Operator>& parts,
         if (part.context_requirements != 0) {
             if (out.context_requirements != 0 && out.context_requirements != part.context_requirements) {
                 problems.push_back(out.name + ": the declarations under this name disagree on what interactive"
-                                             " context it needs");
+                                              " context it needs");
                 ok = false;
             } else {
                 out.context_requirements = part.context_requirements;
@@ -136,7 +138,7 @@ bool combine_the_declarations(Operator& out, const std::vector<Operator>& parts,
         if (part.rules_of_the_way) {
             if (out.rules_of_the_way) {
                 problems.push_back(out.name + ": two declarations under this name both declare rules of the way"
-                                             " (which parameters this entry honours is one answer, not two)");
+                                              " (which parameters this entry honours is one answer, not two)");
                 ok = false;
             } else {
                 out.rules_of_the_way = part.rules_of_the_way;
@@ -145,8 +147,8 @@ bool combine_the_declarations(Operator& out, const std::vector<Operator>& parts,
         if (part.rules_of_the_context) {
             if (out.rules_of_the_context) {
                 problems.push_back(out.name + ": two declarations under this name both declare rules of the"
-                                             " context (only one of them can say what this entry's context has"
-                                             " to carry)");
+                                              " context (only one of them can say what this entry's context has"
+                                              " to carry)");
                 ok = false;
             } else {
                 out.rules_of_the_context = part.rules_of_the_context;
@@ -155,29 +157,29 @@ bool combine_the_declarations(Operator& out, const std::vector<Operator>& parts,
     }
     if (out.declaration.ways != the_ways_the_functions_give(out)) {
         problems.push_back(out.name + ": combining the declarations gives " + ways_text(out.declaration.ways) +
-                           " and the functions it ends up with cover " +
-                           ways_text(the_ways_the_functions_give(out)) +
+                           " and the functions it ends up with cover " + ways_text(the_ways_the_functions_give(out)) +
                            " (a half was lost on the way into the registry)");
         ok = false;
     }
     return ok;
 }
 
-void check_the_installed_declaration(const Operator& op, std::vector<std::string>& problems) {
+void check_the_installed_declaration(const Operator &op, std::vector<std::string> &problems) {
     if (op.name.empty()) {
         problems.push_back("a declaration carries no name at all (an entry nobody can call)");
     }
     if ((op.declaration.ways & kWayInvoke) != 0 && op.context_requirements == 0) {
         problems.push_back(op.name + ": it carries the interactive way and declares no context requirement at"
-                                    " all (an entry on that way has to say whether it needs a window, a"
-                                    " session, a constraint graph)");
+                                     " all (an entry on that way has to say whether it needs a window, a"
+                                     " session, a constraint graph)");
     }
 }
 
-void fill_the_parameter_ways(Operator& op, std::vector<std::string>& problems) {
+void fill_the_parameter_ways(Operator &op, std::vector<std::string> &problems) {
     const Ways the_ways_this_entry_has = op.declaration.ways;
-    for (OperatorParam& spec : op.params) {
-        if (spec.ways != kWaysNotWritten) continue;
+    for (OperatorParam &spec : op.params) {
+        if (spec.ways != kWaysNotWritten)
+            continue;
         if ((the_ways_this_entry_has & kWayInvoke) == 0) {
             spec.ways = the_ways_this_entry_has;
             continue;
@@ -189,15 +191,15 @@ void fill_the_parameter_ways(Operator& op, std::vector<std::string>& problems) {
     }
 }
 
-void compose_the_preflight(Operator& op) {
+void compose_the_preflight(Operator &op) {
     const std::string name = op.name;
     const std::vector<OperatorParam> params = op.params;
     const Ways the_ways_with_a_function = the_ways_the_functions_give(op);
-    const std::function<std::string(const Params&, Way)> the_operators_own = op.rules_of_the_way;
+    const std::function<std::string(const Params &, Way)> the_operators_own = op.rules_of_the_way;
     const bool the_way_has_something_to_say = the_operators_own || !params.empty();
     if (the_way_has_something_to_say) {
-        op.preflight.rules_of_the_way = [name, params, the_ways_with_a_function, the_operators_own](
-                                            const Params& given, Way way) {
+        op.preflight.rules_of_the_way = [name, params, the_ways_with_a_function, the_operators_own](const Params &given,
+                                                                                                    Way way) {
             WayRuleAnswer answer;
             if (the_operators_own) {
                 answer.why = the_operators_own(given, way);
@@ -209,8 +211,9 @@ void compose_the_preflight(Operator& op) {
             if ((the_ways_with_a_function & (way == Way::Invoke ? kWayInvoke : kWayExecute)) == 0) {
                 return answer;
             }
-            for (const OperatorParam& spec : params) {
-                if (given.count(spec.name) == 0) continue;
+            for (const OperatorParam &spec : params) {
+                if (given.count(spec.name) == 0)
+                    continue;
                 answer.why = param_way_problem(name, spec, way);
                 if (!answer.why.empty()) {
                     answer.status = CallStatus::InvalidParams;
@@ -221,25 +224,27 @@ void compose_the_preflight(Operator& op) {
         };
     }
 
-    const std::function<std::string(const Params&, const InteractionContext*)> the_operators_own_context =
+    const std::function<std::string(const Params &, const InteractionContext *)> the_operators_own_context =
         op.rules_of_the_context;
     if (op.context_requirements != 0 || the_operators_own_context) {
-        const std::function<std::string(const Params&, const InteractionContext*)> the_frameworks =
+        const std::function<std::string(const Params &, const InteractionContext *)> the_frameworks =
             needs_context(op.context_requirements, name);
-        op.preflight.rules_of_the_context = [the_frameworks, the_operators_own_context](
-                                                const Params& given, const InteractionContext* context) {
-            if (const std::string why = the_frameworks(given, context); !why.empty()) return why;
-            if (the_operators_own_context) return the_operators_own_context(given, context);
-            return std::string();
-        };
+        op.preflight.rules_of_the_context =
+            [the_frameworks, the_operators_own_context](const Params &given, const InteractionContext *context) {
+                if (const std::string why = the_frameworks(given, context); !why.empty())
+                    return why;
+                if (the_operators_own_context)
+                    return the_operators_own_context(given, context);
+                return std::string();
+            };
     }
 }
 
 //   渲染器那张表也在这里装一次（同一个装法，同一个地方）：两份清单读进来，一个名字只装一格 ——
 //   重名与没有渲染函数的格子都进问题清单，而不是让一个画不出东西的名字留在表里。
-void install_the_renderers_once(std::vector<std::string>& problems) {
-    for (const RendererModule& module : renderer_modules()) {
-        for (const cpu_render::Renderer& renderer : module.renderers()) {
+void install_the_renderers_once(std::vector<std::string> &problems) {
+    for (const RendererModule &module : renderer_modules()) {
+        for (const cpu_render::Renderer &renderer : module.renderers()) {
             if (renderer.name.empty()) {
                 problems.push_back(std::string(module.module) +
                                    ": it contributes a renderer with no name at all (nobody could ever ask"
@@ -247,8 +252,7 @@ void install_the_renderers_once(std::vector<std::string>& problems) {
                 continue;
             }
             if (!cpu_render::RendererRegistry::instance().add(renderer)) {
-                problems.push_back(std::string(module.module) + ": the renderer table did not take '" +
-                                   renderer.name +
+                problems.push_back(std::string(module.module) + ": the renderer table did not take '" + renderer.name +
                                    "' (that name is already in the table, or the entry carries no render"
                                    " function; the first one is kept)");
             }
@@ -258,10 +262,11 @@ void install_the_renderers_once(std::vector<std::string>& problems) {
 
 std::vector<std::string> install_the_lists_once() {
     std::vector<std::pair<std::string, std::vector<Operator>>> named;
-    for (const OperatorModule& module : operator_modules()) {
-        for (const Operator& op : module.operators()) {
+    for (const OperatorModule &module : operator_modules()) {
+        for (const Operator &op : module.operators()) {
             auto at = named.begin();
-            while (at != named.end() && at->first != op.name) ++at;
+            while (at != named.end() && at->first != op.name)
+                ++at;
             if (at == named.end()) {
                 named.emplace_back(op.name, std::vector<Operator>{op});
             } else {
@@ -270,9 +275,10 @@ std::vector<std::string> install_the_lists_once() {
         }
     }
     std::vector<std::string> problems;
-    for (const auto& entry : named) {
+    for (const auto &entry : named) {
         Operator op{entry.first, the_declaration_of(entry.second)};
-        if (!combine_the_declarations(op, entry.second, problems)) continue;
+        if (!combine_the_declarations(op, entry.second, problems))
+            continue;
         check_the_installed_declaration(op, problems);
         fill_the_parameter_ways(op, problems);
         compose_the_preflight(op);
@@ -288,7 +294,7 @@ std::vector<std::string> install_the_lists_once() {
 
 }
 
-const std::vector<OperatorModule>& operator_modules() {
+const std::vector<OperatorModule> &operator_modules() {
     static const std::vector<OperatorModule> table = {
         {"bake", bake_operators},
         {"eval", eval_operators},
@@ -306,7 +312,7 @@ const std::vector<OperatorModule>& operator_modules() {
 }
 
 //   渲染器那张表：cpu 那一格由渲染器库交，界面层那一格由每个前端各定义一次。
-const std::vector<RendererModule>& renderer_modules() {
+const std::vector<RendererModule> &renderer_modules() {
     static const std::vector<RendererModule> table = {
         {"cpu", cpu_render::cpu_renderers},
         {"interface", interface_layer_renderers},
@@ -321,8 +327,10 @@ std::vector<std::string> install_the_operators() {
 
 void install_the_operators_or_stop() {
     const std::vector<std::string> problems = install_the_operators();
-    for (const std::string& problem : problems) std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
-    if (problems.empty()) return;
+    for (const std::string &problem : problems)
+        std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
+    if (problems.empty())
+        return;
     std::fflush(stderr);
     std::abort();
 }

@@ -16,17 +16,17 @@ namespace {
 
 std::string quote(const std::string &text) { return std::string("'") + text + "'"; }
 
-std::string report_line(const FileDialogRequest &request, const std::string &source,
-                        const std::string &path) {
-    return std::string("[DIALOG] kind=") + file_dialog_kind_name(request.kind) + " what=" +
-           quote(request.what) + " filter=" + quote(request.filter) + " source=" + source + " path=" +
-           (path.empty() ? std::string("-") : quote(path));
+std::string report_line(const FileDialogRequest &request, const std::string &source, const std::string &path) {
+    return std::string("[DIALOG] kind=") + file_dialog_kind_name(request.kind) + " what=" + quote(request.what) +
+           " filter=" + quote(request.filter) + " source=" + source +
+           " path=" + (path.empty() ? std::string("-") : quote(path));
 }
 
 std::string declared_options_text(const std::vector<std::string> &options) {
     std::string out;
     for (const std::string &option : options) {
-        if (!out.empty()) out += ", ";
+        if (!out.empty())
+            out += ", ";
         out += option;
     }
     return out;
@@ -34,7 +34,8 @@ std::string declared_options_text(const std::vector<std::string> &options) {
 
 bool is_one_of(const std::vector<std::string> &options, const std::string &answer) {
     for (const std::string &option : options) {
-        if (option == answer) return true;
+        if (option == answer)
+            return true;
     }
     return false;
 }
@@ -45,23 +46,25 @@ bool is_save_kind(FileDialogKind kind) {
     return kind == FileDialogKind::SaveProject || kind == FileDialogKind::ExportBakedVmd;
 }
 
-bool file_dialog_answer_is_usable(const FileDialogRequest &request, const std::string &path,
-                                  std::string *error) {
+bool file_dialog_answer_is_usable(const FileDialogRequest &request, const std::string &path, std::string *error) {
     const QFileInfo info(QString::fromUtf8(path.c_str()));
     const auto fail = [&](const std::string &why) {
-        if (error != nullptr) *error = "[FAIL] file dialog (" + request.what + "): " + why;
+        if (error != nullptr)
+            *error = "[FAIL] file dialog (" + request.what + "): " + why;
         return false;
     };
     if (is_save_kind(request.kind)) {
         const QDir parent = info.absoluteDir();
         if (!parent.exists()) {
-            return fail("the DIRECTORY to write into does not exist: " + quote(parent.absolutePath().toStdString()) +
-                        " (target " + quote(path) +
-                        ") - create the directory first, then save; this layer does NOT create the directory for you and leaves NO half file behind.");
+            return fail(
+                "the DIRECTORY to write into does not exist: " + quote(parent.absolutePath().toStdString()) +
+                " (target " + quote(path) +
+                ") - create the directory first, then save; this layer does NOT create the directory for you and leaves NO half file behind.");
         }
         if (info.exists() && info.isDir()) {
-            return fail("the target " + quote(path) +
-                        " is already a DIRECTORY, cannot write into it - choose another file name (this layer does not guess which one you meant).");
+            return fail(
+                "the target " + quote(path) +
+                " is already a DIRECTORY, cannot write into it - choose another file name (this layer does not guess which one you meant).");
         }
         return true;
     }
@@ -72,7 +75,9 @@ bool file_dialog_answer_is_usable(const FileDialogRequest &request, const std::s
                     " a path injected through $MMDM_FILE_DIALOG_ANSWERS must really be on disk too.");
     }
     if (!info.isFile()) {
-        return fail(quote(path) + " is not a regular file (is it a directory?) - choose a file (a directory may not pass itself off as a model / motion / project).");
+        return fail(
+            quote(path) +
+            " is not a regular file (is it a directory?) - choose a file (a directory may not pass itself off as a model / motion / project).");
     }
     return true;
 }
@@ -104,15 +109,15 @@ ChoiceAnswer ask_a_question(const std::string &question, const std::vector<std::
     }
     if (!has_a_real_window()) {
         result.source = "unarmed";
-        result.error = "[FAIL] " + who +
-                       ": nobody can answer this question - this is HEADLESS (platform=" +
+        result.error = "[FAIL] " + who + ": nobody can answer this question - this is HEADLESS (platform=" +
                        QGuiApplication::platformName().toStdString() +
                        ") and the answer queue $MMDM_FILE_DIALOG_ANSWERS is not armed for this run (nothing"
                        " was fed to it): under a headless platform a modal question is NEVER shown (nobody can"
                        " click it and exec() would wait forever, which would turn into a hang rather than a red"
                        " with a verdict), and the user is NOT pretended to have cancelled. To drive this path:"
                        " 1) a headless test sets $MMDM_FILE_DIALOG_ANSWERS=<answer>[;<answer>...] to inject the"
-                       " answers (the answers this question takes: " + declared_options_text(options) +
+                       " answers (the answers this question takes: " +
+                       declared_options_text(options) +
                        "); 2) under a real window (set QT_QPA_PLATFORM=windows) this one asks a real modal"
                        " question. Nothing was done";
         return result;
@@ -129,7 +134,8 @@ ChoiceAnswer ask_a_question(const std::string &question, const std::vector<std::
     }
     if (buttons.empty()) {
         result.source = "nothing-to-ask";
-        result.error = "[FAIL] " + who + ": this question was declared with NO legal answer at all, so there is"
+        result.error = "[FAIL] " + who +
+                       ": this question was declared with NO legal answer at all, so there is"
                        " nothing to ask a person (that is a defect in the caller, not the person cancelling);"
                        " nothing was done";
         return result;
@@ -139,7 +145,8 @@ ChoiceAnswer ask_a_question(const std::string &question, const std::vector<std::
     const QAbstractButton *clicked = box.clickedButton();
     if (clicked == nullptr) {
         result.source = "cancel";
-        result.error = "[FAIL] " + who + ": the real modal question was closed without an answer - say so by"
+        result.error = "[FAIL] " + who +
+                       ": the real modal question was closed without an answer - say so by"
                        " name, never pretend it succeeded (same rule as the injected queue: no-response is not"
                        " green); nothing was done";
         return result;
@@ -153,7 +160,8 @@ ChoiceAnswer ask_a_question(const std::string &question, const std::vector<std::
         }
     }
     result.source = "not-an-option";
-    result.error = "[FAIL] " + who + ": the modal question answered with a button this question never"
+    result.error = "[FAIL] " + who +
+                   ": the modal question answered with a button this question never"
                    " declared (that is a defect, not a person choosing); nothing was done";
     return result;
 }
@@ -175,14 +183,15 @@ FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *a
         result.notes.push_back(note);
     } else if (!has_a_real_window()) {
         result.source = "offscreen";
-        result.error = "[FAIL] file dialog (" + request.what +
-                       "): a REAL file dialog is required, but this is HEADLESS (platform=" +
-                       QGuiApplication::platformName().toStdString() +
-                       ") - under a headless platform a modal dialog is NEVER shown (nobody can click it and QFileDialog would wait forever,"
-                       " which would turn into a hang rather than a red with a verdict), and the user is NOT pretended to have cancelled. To drive this path:"
-                       " 1) a headless test sets $MMDM_FILE_DIALOG_ANSWERS=<path>[;<path>...] to inject the answers"
-                       " (the only entry point is FileDialogAnswers); 2) under a real window (set QT_QPA_PLATFORM=windows)"
-                       " this one shows a real QFileDialog.";
+        result.error =
+            "[FAIL] file dialog (" + request.what +
+            "): a REAL file dialog is required, but this is HEADLESS (platform=" +
+            QGuiApplication::platformName().toStdString() +
+            ") - under a headless platform a modal dialog is NEVER shown (nobody can click it and QFileDialog would wait forever,"
+            " which would turn into a hang rather than a red with a verdict), and the user is NOT pretended to have cancelled. To drive this path:"
+            " 1) a headless test sets $MMDM_FILE_DIALOG_ANSWERS=<path>[;<path>...] to inject the answers"
+            " (the only entry point is FileDialogAnswers); 2) under a real window (set QT_QPA_PLATFORM=windows)"
+            " this one shows a real QFileDialog.";
         result.report = report_line(request, result.source, std::string());
         return result;
     } else {
@@ -190,8 +199,8 @@ FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *a
         const QString filter = QString::fromUtf8(request.filter.c_str());
         QString chosen;
         if (is_save_kind(request.kind)) {
-            chosen = QFileDialog::getSaveFileName(nullptr, caption,
-                                                  QString::fromUtf8(request.suggested.c_str()), filter);
+            chosen =
+                QFileDialog::getSaveFileName(nullptr, caption, QString::fromUtf8(request.suggested.c_str()), filter);
         } else {
             chosen = QFileDialog::getOpenFileName(nullptr, caption, QString(), filter);
         }

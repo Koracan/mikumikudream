@@ -29,18 +29,16 @@ void printUsage();
 void use_offscreen_unless_overridden();
 int language_clicks();
 int printVersion();
-int runSelfTest(int argc, char** argv);
-int runSmokeTest(int argc, char** argv);
-int runPythonScript(const std::string& script, const std::vector<std::string>& script_args);
-int settle_layout(QApplication& app, QWidget& window);
-int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** argv);
-bool window_probe_request_from(const mmdm::gui::EntryArgs& args, WindowProbeRequest* request,
-                               std::string* message);
-int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv);
-int runWindow(int argc, char** argv, const mmdm::gui::ControlPortRequest& port_request);
-std::string render_entry_help(const mmdm::gui::Entry& entry);
-int run_gui_entry(const mmdm::gui::Entry& entry, const std::vector<std::string>& args,
-                  int argc, char** argv);
+int runSelfTest(int argc, char **argv);
+int runSmokeTest(int argc, char **argv);
+int runPythonScript(const std::string &script, const std::vector<std::string> &script_args);
+int settle_layout(QApplication &app, QWidget &window);
+int runScreenshot(const mmdm::gui::ScreenshotRequest &request, int argc, char **argv);
+bool window_probe_request_from(const mmdm::gui::EntryArgs &args, WindowProbeRequest *request, std::string *message);
+int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv);
+int runWindow(int argc, char **argv, const mmdm::gui::ControlPortRequest &port_request);
+std::string render_entry_help(const mmdm::gui::Entry &entry);
+int run_gui_entry(const mmdm::gui::Entry &entry, const std::vector<std::string> &args, int argc, char **argv);
 
 }
 }

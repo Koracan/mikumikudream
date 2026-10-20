@@ -7,15 +7,15 @@
 namespace mmdm {
 
 class Sha256 {
-public:
+  public:
     Sha256();
 
-    void update(const void* data, std::size_t size);
+    void update(const void *data, std::size_t size);
 
     std::string hex_digest();
 
-private:
-    void transform(const unsigned char* block);
+  private:
+    void transform(const unsigned char *block);
 
     std::uint32_t h_[8];
     unsigned char buffer_[64];

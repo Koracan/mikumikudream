@@ -35,25 +35,25 @@ namespace {
 
 bool finite_number(double value) { return value == value && value != HUGE_VAL && value != -HUGE_VAL; }
 
-btTransform mat4_to_bt(const Mat4& m) {
+btTransform mat4_to_bt(const Mat4 &m) {
     btTransform transform;
     transform.setBasis(btMatrix3x3(m.m[0], m.m[1], m.m[2], m.m[4], m.m[5], m.m[6], m.m[8], m.m[9], m.m[10]));
     transform.setOrigin(btVector3(m.m[3], m.m[7], m.m[11]));
     return transform;
 }
 
-bool finite_mat4(const Mat4& m) {
+bool finite_mat4(const Mat4 &m) {
     for (int i = 0; i < 16; ++i) {
-        if (!finite_number(static_cast<double>(m.m[i]))) return false;
+        if (!finite_number(static_cast<double>(m.m[i])))
+            return false;
     }
     return true;
 }
 
-Vec3 mat4_translation(const Mat4& m) { return Vec3{m.m[3], m.m[7], m.m[11]}; }
+Vec3 mat4_translation(const Mat4 &m) { return Vec3{m.m[3], m.m[7], m.m[11]}; }
 
-double length_of(const Vec3& v) {
-    return std::sqrt(static_cast<double>(v.x) * v.x + static_cast<double>(v.y) * v.y +
-                     static_cast<double>(v.z) * v.z);
+double length_of(const Vec3 &v) {
+    return std::sqrt(static_cast<double>(v.x) * v.x + static_cast<double>(v.y) * v.y + static_cast<double>(v.z) * v.z);
 }
 
 struct FrameSource {
@@ -65,7 +65,7 @@ struct FrameSource {
     std::vector<std::string> notes;
 };
 
-bool load_worlds_by_replay(const H1Options& options, ModelInstance* model, FrameSource* out, std::string* err) {
+bool load_worlds_by_replay(const H1Options &options, ModelInstance *model, FrameSource *out, std::string *err) {
     std::string error;
     LoadStats load_stats;
     if (!load_model_file(options.model_path, *model, error, &load_stats)) {
@@ -100,10 +100,11 @@ bool load_worlds_by_replay(const H1Options& options, ModelInstance* model, Frame
     out->worlds.resize(static_cast<std::size_t>(end - start + 1));
     for (long long frame = start; frame <= end; ++frame) {
         evaluator.evaluate(scene, static_cast<FrameIndex>(frame));
-        const std::vector<BonePose>& bones = evaluator.results().front().bones;
-        std::vector<Mat4>& row = out->worlds[static_cast<std::size_t>(frame - start)];
+        const std::vector<BonePose> &bones = evaluator.results().front().bones;
+        std::vector<Mat4> &row = out->worlds[static_cast<std::size_t>(frame - start)];
         row.resize(bone_count);
-        for (std::size_t i = 0; i < bone_count && i < bones.size(); ++i) row[i] = bones[i].world;
+        for (std::size_t i = 0; i < bone_count && i < bones.size(); ++i)
+            row[i] = bones[i].world;
     }
     *model = std::move(scene.models.front());
     out->start = start;
@@ -121,7 +122,7 @@ bool load_worlds_by_replay(const H1Options& options, ModelInstance* model, Frame
     return true;
 }
 
-bool load_worlds_by_samples(const H1Options& options, ModelInstance* model, FrameSource* out, std::string* err) {
+bool load_worlds_by_samples(const H1Options &options, ModelInstance *model, FrameSource *out, std::string *err) {
     std::string error;
     LoadStats load_stats;
     if (!load_model_file(options.model_path, *model, error, &load_stats)) {
@@ -136,32 +137,39 @@ bool load_worlds_by_samples(const H1Options& options, ModelInstance* model, Fram
     const std::size_t bone_count = model->skeleton.bones.size();
     long long start = options.start;
     long long end = options.end;
-    struct Row { long long frame; std::size_t bone; Mat4 world; };
+    struct Row {
+        long long frame;
+        std::size_t bone;
+        Mat4 world;
+    };
     std::vector<Row> rows;
     std::map<std::string, std::size_t> by_name;
-    for (std::size_t i = 0; i < bone_count; ++i) by_name[model->skeleton.bones[i].name] = i;
+    for (std::size_t i = 0; i < bone_count; ++i)
+        by_name[model->skeleton.bones[i].name] = i;
 
     std::string line;
     long long line_number = 0;
     long long max_frame = start;
     while (std::getline(in, line)) {
         ++line_number;
-        if (line.empty() || line[0] == '#') continue;
+        if (line.empty() || line[0] == '#')
+            continue;
         json::Value value;
         std::string parse_error;
         if (!json::parse(line, &value, &parse_error)) {
             *err = "H1: " + options.samples_path + ":" + std::to_string(line_number) + ": " + parse_error;
             return false;
         }
-        const json::Value* frame_value = value.find("frame");
-        const json::Value* matrix_value = value.find("m");
-        if (frame_value == nullptr || !frame_value->is_number() || matrix_value == nullptr || !matrix_value->is_array()) {
+        const json::Value *frame_value = value.find("frame");
+        const json::Value *matrix_value = value.find("m");
+        if (frame_value == nullptr || !frame_value->is_number() || matrix_value == nullptr ||
+            !matrix_value->is_array()) {
             *err = "H1: " + options.samples_path + ":" + std::to_string(line_number) +
                    ": expected {\"frame\":N,\"bone\":\"name\"|\"idx\":i,\"m\":[16 numbers]}";
             return false;
         }
         std::size_t bone = bone_count;
-        if (const json::Value* index_value = value.find("idx"); index_value != nullptr && index_value->is_number()) {
+        if (const json::Value *index_value = value.find("idx"); index_value != nullptr && index_value->is_number()) {
             if (index_value->integer < 0 || static_cast<std::size_t>(index_value->integer) >= bone_count) {
                 *err = "H1: " + options.samples_path + ":" + std::to_string(line_number) + ": idx " +
                        std::to_string(index_value->integer) + " is out of range (model has " +
@@ -169,7 +177,7 @@ bool load_worlds_by_samples(const H1Options& options, ModelInstance* model, Fram
                 return false;
             }
             bone = static_cast<std::size_t>(index_value->integer);
-        } else if (const json::Value* name_value = value.find("bone");
+        } else if (const json::Value *name_value = value.find("bone");
                    name_value != nullptr && name_value->is_string()) {
             const auto it = by_name.find(name_value->text);
             if (it == by_name.end()) {
@@ -185,18 +193,18 @@ bool load_worlds_by_samples(const H1Options& options, ModelInstance* model, Fram
             return false;
         }
         Mat4 world;
-        const std::vector<json::Value>& items = matrix_value->array;
+        const std::vector<json::Value> &items = matrix_value->array;
         std::size_t flat = items.size();
         if (flat == 4 && items[0].is_array()) {
             flat = 16;
             std::size_t at = 0;
-            for (const json::Value& row_value : items) {
+            for (const json::Value &row_value : items) {
                 if (!row_value.is_array() || row_value.array.size() != 4) {
-                    *err = "H1: " + options.samples_path + ":" + std::to_string(line_number) +
-                           ": expected a 4x4 matrix";
+                    *err =
+                        "H1: " + options.samples_path + ":" + std::to_string(line_number) + ": expected a 4x4 matrix";
                     return false;
                 }
-                for (const json::Value& cell : row_value.array) {
+                for (const json::Value &cell : row_value.array) {
                     if (!cell.is_number()) {
                         *err = "H1: " + options.samples_path + ":" + std::to_string(line_number) +
                                ": matrix entries must be numbers";
@@ -215,8 +223,10 @@ bool load_worlds_by_samples(const H1Options& options, ModelInstance* model, Fram
                 world.m[i] = static_cast<float>(items[i].number);
             }
         } else {
-            *err = "H1: " + options.samples_path + ":" + std::to_string(line_number) + ": expected 16 numbers (or "
-                   "a 4x4 array), got " + std::to_string(items.size());
+            *err = "H1: " + options.samples_path + ":" + std::to_string(line_number) +
+                   ": expected 16 numbers (or "
+                   "a 4x4 array), got " +
+                   std::to_string(items.size());
             return false;
         }
         const long long frame = frame_value->integer;
@@ -227,7 +237,8 @@ bool load_worlds_by_samples(const H1Options& options, ModelInstance* model, Fram
         *err = "H1: the samples file '" + options.samples_path + "' has no samples";
         return false;
     }
-    if (end < 0) end = max_frame;
+    if (end < 0)
+        end = max_frame;
     if (end < start) {
         *err = "H1: end frame (" + std::to_string(end) + ") is before start frame (" + std::to_string(start) + ")";
         return false;
@@ -235,21 +246,23 @@ bool load_worlds_by_samples(const H1Options& options, ModelInstance* model, Fram
     const std::size_t frames = static_cast<std::size_t>(end - start + 1);
     out->worlds.assign(frames, std::vector<Mat4>{});
     std::vector<std::vector<char>> seen(frames, std::vector<char>(bone_count, 0));
-    for (const Row& row : rows) {
+    for (const Row &row : rows) {
         if (row.frame < start || row.frame > end) {
-            *err = "H1: " + options.samples_path + ": sample frame " + std::to_string(row.frame) +
-                   " is outside [" + std::to_string(start) + ", " + std::to_string(end) + "]";
+            *err = "H1: " + options.samples_path + ": sample frame " + std::to_string(row.frame) + " is outside [" +
+                   std::to_string(start) + ", " + std::to_string(end) + "]";
             return false;
         }
         const std::size_t at = static_cast<std::size_t>(row.frame - start);
-        if (out->worlds[at].size() != bone_count) out->worlds[at].assign(bone_count, Mat4{});
+        if (out->worlds[at].size() != bone_count)
+            out->worlds[at].assign(bone_count, Mat4{});
         out->worlds[at][row.bone] = row.world;
         seen[at][row.bone] = 1;
     }
     long long missing = 0;
     for (std::size_t f = 0; f < frames; ++f) {
         for (std::size_t b = 0; b < bone_count; ++b) {
-            if (!seen[f][b]) ++missing;
+            if (!seen[f][b])
+                ++missing;
         }
     }
     out->start = start;
@@ -259,7 +272,8 @@ bool load_worlds_by_samples(const H1Options& options, ModelInstance* model, Fram
     char buffer[256];
     std::snprintf(buffer, sizeof(buffer),
                   "H1 uses the given per-frame world matrices (%lld samples); %lld (frame, bone) slots are missing "
-                  "and keep the rest-pose value", static_cast<long long>(rows.size()), missing);
+                  "and keep the rest-pose value",
+                  static_cast<long long>(rows.size()), missing);
     out->notes.push_back(buffer);
     return true;
 }
@@ -277,7 +291,7 @@ struct DetBody {
     std::unique_ptr<btCollisionObject> object;
 };
 
-bool make_shape(const RigidBody& rb, std::unique_ptr<btCollisionShape>* out, std::string* why_skipped) {
+bool make_shape(const RigidBody &rb, std::unique_ptr<btCollisionShape> *out, std::string *why_skipped) {
     switch (rb.shape) {
     case RigidBodyShape::Sphere:
         if (!(rb.size.x > 0.0f)) {
@@ -306,28 +320,36 @@ bool make_shape(const RigidBody& rb, std::unique_ptr<btCollisionShape>* out, std
     }
 }
 
-std::string degenerate_reason(const RigidBody& rb) {
+std::string degenerate_reason(const RigidBody &rb) {
     const auto zero = [](float value) { return value == 0.0f; };
     switch (rb.shape) {
     case RigidBodyShape::Box:
-        if (zero(rb.size.x)) return "box half extent x == 0 (zero thickness)";
-        if (zero(rb.size.y)) return "box half extent y == 0 (zero thickness)";
-        if (zero(rb.size.z)) return "box half extent z == 0 (zero thickness)";
+        if (zero(rb.size.x))
+            return "box half extent x == 0 (zero thickness)";
+        if (zero(rb.size.y))
+            return "box half extent y == 0 (zero thickness)";
+        if (zero(rb.size.z))
+            return "box half extent z == 0 (zero thickness)";
         return std::string();
     case RigidBodyShape::Capsule:
-        if (zero(rb.size.y)) return "capsule height == 0 (degenerate capsule)";
+        if (zero(rb.size.y))
+            return "capsule height == 0 (degenerate capsule)";
         return std::string();
     default:
         return std::string();
     }
 }
 
-const char* shape_name(RigidBodyShape shape) {
+const char *shape_name(RigidBodyShape shape) {
     switch (shape) {
-    case RigidBodyShape::Sphere: return "sphere";
-    case RigidBodyShape::Box: return "box";
-    case RigidBodyShape::Capsule: return "capsule";
-    default: return "unknown";
+    case RigidBodyShape::Sphere:
+        return "sphere";
+    case RigidBodyShape::Box:
+        return "box";
+    case RigidBodyShape::Capsule:
+        return "capsule";
+    default:
+        return "unknown";
     }
 }
 
@@ -338,11 +360,12 @@ bool static_group_filter(unsigned group_a, unsigned mask_a, unsigned group_b, un
 }
 
 std::string h1_number_text(double value) {
-    if (!finite_number(value)) return "null";
+    if (!finite_number(value))
+        return "null";
     return json::number(value);
 }
 
-bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
+bool compute_h1(const H1Options &options, H1Report *out, std::string *err) {
     if (options.model_path.empty()) {
         *err = "H1: no model was given (the model is where the rigid bodies and the bone hierarchy come from)";
         return false;
@@ -356,7 +379,8 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
     ModelInstance model;
     FrameSource source;
     if (!options.samples_path.empty()) {
-        if (!load_worlds_by_samples(options, &model, &source, err)) return false;
+        if (!load_worlds_by_samples(options, &model, &source, err))
+            return false;
     } else if (!load_worlds_by_replay(options, &model, &source, err)) {
         return false;
     }
@@ -375,17 +399,21 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
     const std::size_t bone_count = source.bone_count;
 
     double extent = 0.0;
-    for (const Bone& bone : model.skeleton.bones) extent = std::max(extent, length_of(bone.origin));
+    for (const Bone &bone : model.skeleton.bones)
+        extent = std::max(extent, length_of(bone.origin));
     report.scene_extent = std::max(extent, 1.0);
 
     std::vector<std::vector<Vec3>> positions(frames, std::vector<Vec3>(bone_count, Vec3{0.0f, 0.0f, 0.0f}));
     std::size_t root_bone = bone_count;
     for (std::size_t b = 0; b < bone_count; ++b) {
-        if (model.skeleton.bones[b].parent < 0) { root_bone = b; break; }
+        if (model.skeleton.bones[b].parent < 0) {
+            root_bone = b;
+            break;
+        }
     }
     for (std::size_t f = 0; f < frames; ++f) {
         for (std::size_t b = 0; b < bone_count; ++b) {
-            const Mat4& world = source.worlds[f][b];
+            const Mat4 &world = source.worlds[f][b];
             if (!finite_mat4(world)) {
                 ++report.non_finite;
                 positions[f][b] = Vec3{0.0f, 0.0f, 0.0f};
@@ -396,7 +424,8 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
     }
 
     report.rig_relative = options.rig_relative;
-    if (root_bone < bone_count) report.rig_bone = model.skeleton.bones[root_bone].name;
+    if (root_bone < bone_count)
+        report.rig_bone = model.skeleton.bones[root_bone].name;
     report.notes.push_back("rig-relative speed is |(p[f-1] - p[f]) + (root[f] - root[f-1])| * fps, so a body that is "
                            "ABSOLUTELY static in the world has a rig-relative speed exactly equal to the root bone's "
                            "own speed. 'A ground that is static in the world' and 'rig-relative tail below the limit "
@@ -412,14 +441,16 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
     }
     report.stats_usable = report.non_finite == 0;
     if (!report.stats_usable) {
-        report.notes.push_back(std::to_string(report.non_finite) + " non-finite component(s) were replaced by zero so "
+        report.notes.push_back(std::to_string(report.non_finite) +
+                               " non-finite component(s) were replaced by zero so "
                                "that the rest of the report stays readable; the statistics below are best-effort "
                                "(stats_usable=false) and the finite_samples criterion fails, which fails H1");
     }
 
     std::vector<Vec3> rig(frames, Vec3{0.0f, 0.0f, 0.0f});
     if (root_bone < bone_count) {
-        for (std::size_t f = 0; f < frames; ++f) rig[f] = positions[f][root_bone];
+        for (std::size_t f = 0; f < frames; ++f)
+            rig[f] = positions[f][root_bone];
     }
 
     const double fps = options.fps > 0.0 ? options.fps : 30.0;
@@ -429,10 +460,13 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         for (std::size_t b = 0; b < bone_count; ++b) {
             const Vec3 delta = positions[f][b] - positions[0][b];
             const double displacement = length_of(delta);
-            if (displacement > report.max_displacement) report.max_displacement = displacement;
+            if (displacement > report.max_displacement)
+                report.max_displacement = displacement;
             const double absolute = length_of(positions[f][b]);
-            if (absolute > report.max_abs_position) report.max_abs_position = absolute;
-            if (f == 0) continue;
+            if (absolute > report.max_abs_position)
+                report.max_abs_position = absolute;
+            if (f == 0)
+                continue;
             const Vec3 previous = positions[f - 1][b] - positions[f][b];
             const double speed = length_of(previous) * fps;
             if (speed > report.max_speed) {
@@ -441,14 +475,15 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
                 report.worst_speed_frame = source.start + static_cast<long long>(f);
             }
             const Vec3 rig_velocity = rig[f] - rig[f - 1];
-            const double relative =
-                length_of(Vec3{(previous.x + rig_velocity.x) * static_cast<float>(fps),
-                               (previous.y + rig_velocity.y) * static_cast<float>(fps),
-                               (previous.z + rig_velocity.z) * static_cast<float>(fps)});
-            if (relative > report.max_rig_relative_speed) report.max_rig_relative_speed = relative;
+            const double relative = length_of(Vec3{(previous.x + rig_velocity.x) * static_cast<float>(fps),
+                                                   (previous.y + rig_velocity.y) * static_cast<float>(fps),
+                                                   (previous.z + rig_velocity.z) * static_cast<float>(fps)});
+            if (relative > report.max_rig_relative_speed)
+                report.max_rig_relative_speed = relative;
             if (f >= tail_begin) {
                 const double judged = options.rig_relative ? relative : speed;
-                if (judged > report.final_segment_max_speed) report.final_segment_max_speed = judged;
+                if (judged > report.final_segment_max_speed)
+                    report.final_segment_max_speed = judged;
                 if (speed > report.final_segment_peak_absolute_speed) {
                     report.final_segment_peak_absolute_speed = speed;
                 }
@@ -459,18 +494,19 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
     std::unique_ptr<btDefaultCollisionConfiguration> configuration(new btDefaultCollisionConfiguration());
     std::unique_ptr<btCollisionDispatcher> dispatcher(new btCollisionDispatcher(configuration.get()));
     std::unique_ptr<btBroadphaseInterface> broadphase(new btDbvtBroadphase());
-    std::unique_ptr<btCollisionWorld> world(new btCollisionWorld(dispatcher.get(), broadphase.get(),
-                                                                 configuration.get()));
+    std::unique_ptr<btCollisionWorld> world(
+        new btCollisionWorld(dispatcher.get(), broadphase.get(), configuration.get()));
     std::vector<DetBody> bodies;
     std::vector<std::string> skipped;
     for (std::size_t i = 0; i < model.rigid_bodies.size(); ++i) {
-        const RigidBody& rb = model.rigid_bodies[i];
+        const RigidBody &rb = model.rigid_bodies[i];
         DetBody body;
         body.index = static_cast<int>(i);
         body.name = rb.name;
         body.bone = rb.bone;
         int group_index = rb.collision_group;
-        if (group_index < 0 || group_index > 15) group_index &= 15;
+        if (group_index < 0 || group_index > 15)
+            group_index &= 15;
         body.group = 1 << group_index;
         body.mask = rb.collision_mask;
         body.dynamic = rb.mode != RigidBodyMode::FollowBone;
@@ -488,9 +524,10 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
             entry.reason = degenerate;
             report.degenerate_shapes.push_back(entry);
         }
-        const btTransform bone_world = (rb.bone >= 0 && static_cast<std::size_t>(rb.bone) < bone_count)
-                                           ? translation_transform(model.skeleton.bones[static_cast<std::size_t>(rb.bone)].origin)
-                                           : translation_transform(rb.origin);
+        const btTransform bone_world =
+            (rb.bone >= 0 && static_cast<std::size_t>(rb.bone) < bone_count)
+                ? translation_transform(model.skeleton.bones[static_cast<std::size_t>(rb.bone)].origin)
+                : translation_transform(rb.origin);
         body.offset = bone_world.inverse() * mmd_transform(rb.origin, rb.orientation);
         body.object = std::make_unique<btCollisionObject>();
         body.object->setCollisionShape(body.shape.get());
@@ -498,28 +535,32 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         report.total_mass += body.dynamic && rb.mass > 0.0f ? rb.mass : 0.0f;
         bodies.push_back(std::move(body));
     }
-    for (DetBody& body : bodies) {
+    for (DetBody &body : bodies) {
         body.object->setUserPointer(&body);
         world->addCollisionObject(body.object.get(), static_cast<short>(body.group), static_cast<short>(body.mask));
     }
-    for (const std::string& note : skipped) report.notes.push_back(note);
+    for (const std::string &note : skipped)
+        report.notes.push_back(note);
     report.rigid_bodies = static_cast<long long>(bodies.size());
     report.degenerate_body_count = static_cast<long long>(report.degenerate_shapes.size());
-    const auto is_degenerate_body = [&report](const std::string& name) {
-        for (const H1DegenerateShape& entry : report.degenerate_shapes) {
-            if (entry.body == name) return true;
+    const auto is_degenerate_body = [&report](const std::string &name) {
+        for (const H1DegenerateShape &entry : report.degenerate_shapes) {
+            if (entry.body == name)
+                return true;
         }
         return false;
     };
-    const auto degenerate_reasons_of = [&report](const std::string& name) {
+    const auto degenerate_reasons_of = [&report](const std::string &name) {
         std::vector<std::string> reasons;
-        for (const H1DegenerateShape& entry : report.degenerate_shapes) {
-            if (entry.body == name) reasons.push_back(entry.shape + ": " + entry.reason);
+        for (const H1DegenerateShape &entry : report.degenerate_shapes) {
+            if (entry.body == name)
+                reasons.push_back(entry.shape + ": " + entry.reason);
         }
         return reasons;
     };
     if (skipped.size() > 0) {
-        report.notes.push_back(std::to_string(skipped.size()) + " rigid body/bodies are not in the penetration check "
+        report.notes.push_back(std::to_string(skipped.size()) +
+                               " rigid body/bodies are not in the penetration check "
                                "(invalid shape); they are still part of the model, just not measurable this way");
     }
     long long pairs = 0;
@@ -545,7 +586,7 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
     std::map<std::pair<int, int>, PairTrace> traces;
     const double tolerance = options.penetration_tolerance;
     for (std::size_t f = 0; f < frames; ++f) {
-        for (DetBody& body : bodies) {
+        for (DetBody &body : bodies) {
             btTransform bone_world;
             if (body.bone >= 0 && static_cast<std::size_t>(body.bone) < bone_count) {
                 bone_world = mat4_to_bt(source.worlds[f][static_cast<std::size_t>(body.bone)]);
@@ -558,15 +599,19 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         std::map<std::pair<int, int>, double> deepest;
         const int manifold_count = dispatcher->getNumManifolds();
         for (int m = 0; m < manifold_count; ++m) {
-            const btPersistentManifold* manifold = dispatcher->getManifoldByIndexInternal(m);
-            const auto* a = static_cast<const DetBody*>(static_cast<const btCollisionObject*>(manifold->getBody0())->getUserPointer());
-            const auto* b = static_cast<const DetBody*>(static_cast<const btCollisionObject*>(manifold->getBody1())->getUserPointer());
-            if (a == nullptr || b == nullptr) continue;
+            const btPersistentManifold *manifold = dispatcher->getManifoldByIndexInternal(m);
+            const auto *a = static_cast<const DetBody *>(
+                static_cast<const btCollisionObject *>(manifold->getBody0())->getUserPointer());
+            const auto *b = static_cast<const DetBody *>(
+                static_cast<const btCollisionObject *>(manifold->getBody1())->getUserPointer());
+            if (a == nullptr || b == nullptr)
+                continue;
             const std::pair<int, int> key = std::minmax(a->index, b->index);
             for (int p = 0; p < manifold->getNumContacts(); ++p) {
-                const btManifoldPoint& point = manifold->getContactPoint(p);
+                const btManifoldPoint &point = manifold->getContactPoint(p);
                 const double distance = static_cast<double>(point.getDistance());
-                if (!(distance < 0.0)) continue;
+                if (!(distance < 0.0))
+                    continue;
                 const double depth = -distance;
                 if (depth > report.max_penetration_depth) {
                     report.max_penetration_depth = depth;
@@ -574,12 +619,13 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
                     report.worst_penetration_pair = a->name + " <-> " + b->name;
                 }
                 auto it = deepest.find(key);
-                if (it == deepest.end() || depth > it->second) deepest[key] = depth;
+                if (it == deepest.end() || depth > it->second)
+                    deepest[key] = depth;
             }
         }
-        for (auto& item : deepest) {
+        for (auto &item : deepest) {
             const long long frame = source.start + static_cast<long long>(f);
-            PairTrace& trace = traces[item.first];
+            PairTrace &trace = traces[item.first];
             if (item.second > trace.max_depth) {
                 trace.max_depth = item.second;
                 trace.worst_frame = frame;
@@ -607,12 +653,13 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
     }
 
     const auto body_name = [&bodies](int index) {
-        for (const DetBody& body : bodies) {
-            if (body.index == index) return body.name;
+        for (const DetBody &body : bodies) {
+            if (body.index == index)
+                return body.name;
         }
         return std::string("rigid body ") + std::to_string(index);
     };
-    for (const auto& item : traces) {
+    for (const auto &item : traces) {
         H1PenetrationPair pair;
         pair.a = body_name(item.first.first);
         pair.b = body_name(item.first.second);
@@ -623,7 +670,8 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         pair.run_last_frame = item.second.run_last;
         pair.frames = item.second.frames;
         pair.degenerate_reasons = degenerate_reasons_of(pair.a);
-        for (const std::string& reason : degenerate_reasons_of(pair.b)) pair.degenerate_reasons.push_back(reason);
+        for (const std::string &reason : degenerate_reasons_of(pair.b))
+            pair.degenerate_reasons.push_back(reason);
         pair.degenerate = !pair.degenerate_reasons.empty();
         if (!pair.degenerate && pair.max_run > report.max_persistent_penetration_frames_non_degenerate) {
             report.max_persistent_penetration_frames_non_degenerate = pair.max_run;
@@ -631,17 +679,21 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         report.penetration_pairs.push_back(std::move(pair));
     }
     std::sort(report.penetration_pairs.begin(), report.penetration_pairs.end(),
-              [](const H1PenetrationPair& left, const H1PenetrationPair& right) {
-                  if (left.max_run != right.max_run) return left.max_run > right.max_run;
+              [](const H1PenetrationPair &left, const H1PenetrationPair &right) {
+                  if (left.max_run != right.max_run)
+                      return left.max_run > right.max_run;
                   return left.max_depth > right.max_depth;
               });
 
     for (std::size_t f = 1; f < frames; ++f) {
         double energy = 0.0;
-        for (const DetBody& body : bodies) {
-            if (!body.dynamic || !(body.mass > 0.0f)) continue;
-            if (body.bone < 0 || static_cast<std::size_t>(body.bone) >= bone_count) continue;
-            const btTransform previous = mat4_to_bt(source.worlds[f - 1][static_cast<std::size_t>(body.bone)]) * body.offset;
+        for (const DetBody &body : bodies) {
+            if (!body.dynamic || !(body.mass > 0.0f))
+                continue;
+            if (body.bone < 0 || static_cast<std::size_t>(body.bone) >= bone_count)
+                continue;
+            const btTransform previous =
+                mat4_to_bt(source.worlds[f - 1][static_cast<std::size_t>(body.bone)]) * body.offset;
             const btTransform current = mat4_to_bt(source.worlds[f][static_cast<std::size_t>(body.bone)]) * body.offset;
             const btVector3 velocity = (current.getOrigin() - previous.getOrigin()) * static_cast<btScalar>(fps);
             const btVector3 rig_delta = to_bt(rig[f] - rig[f - 1]) * static_cast<btScalar>(fps);
@@ -660,9 +712,9 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         options.displacement_limit > 0.0 ? options.displacement_limit : 4.0 * report.scene_extent + 1.0;
     const double energy_limit = 0.5 * report.total_mass * velocity_limit * velocity_limit;
 
-    const auto add = [&report](const std::string& id, const std::string& quantity, double observed, double limit,
-                               const std::string& comparison, const std::string& unit, const std::string& rule,
-                               const std::string& detail) {
+    const auto add = [&report](const std::string &id, const std::string &quantity, double observed, double limit,
+                               const std::string &comparison, const std::string &unit, const std::string &rule,
+                               const std::string &detail) {
         H1Criterion criterion;
         criterion.id = id;
         criterion.quantity = quantity;
@@ -673,7 +725,8 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         criterion.rule = rule;
         criterion.pass = comparison == "==" ? observed == limit : observed <= limit;
         std::string text = detail;
-        if (!text.empty()) text += " | ";
+        if (!text.empty())
+            text += " | ";
         char buffer[160];
         std::snprintf(buffer, sizeof(buffer), "observed %s %s limit %s", h1_number_text(observed).c_str(),
                       comparison.c_str(), h1_number_text(limit).c_str());
@@ -701,8 +754,8 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         "0.5 * total mass * velocity_limit^2: the energy of every physics body moving at the velocity bound; masses "
         "come from the PMX rigid bodies (mode 0 bodies are kinematic and excluded)",
         "total mass " + h1_number_text(report.total_mass));
-    add("final_velocity_converged", "largest speed in the last 25% of the frames",
-        report.final_segment_max_speed, options.converge_limit, "<=", "mmd units/s",
+    add("final_velocity_converged", "largest speed in the last 25% of the frames", report.final_segment_max_speed,
+        options.converge_limit, "<=", "mmd units/s",
         "the tail must settle: the physics result has to come to rest (relative to the moving rig when --rig-relative "
         "is on), otherwise the bake never converges and every later frame is a different answer. Note the arithmetic: "
         "the rig-relative speed is |(p[f-1] - p[f]) + (root[f] - root[f-1])| * fps, so a body that is absolutely "
@@ -715,10 +768,11 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         options.penetration_limit, "<=", "mmd units",
         "one mmd unit is about 8 cm; the deepest contact must stay well below the size of the bodies involved. The "
         "check uses Bullet's own narrow phase on the rigid bodies reconstructed from the baked bone matrices",
-        "deepest pair " + report.worst_penetration_pair + " at frame " + std::to_string(report.worst_penetration_frame) +
-            " (" + std::to_string(report.rigid_bodies) + " bodies, " + std::to_string(report.body_pairs_checked) +
-            " collidable pairs)");
-    add("penetration_not_persistent", "longest run of consecutive frames in which one pair stays deeper than the tolerance",
+        "deepest pair " + report.worst_penetration_pair + " at frame " +
+            std::to_string(report.worst_penetration_frame) + " (" + std::to_string(report.rigid_bodies) + " bodies, " +
+            std::to_string(report.body_pairs_checked) + " collidable pairs)");
+    add("penetration_not_persistent",
+        "longest run of consecutive frames in which one pair stays deeper than the tolerance",
         static_cast<double>(report.max_persistent_penetration_frames),
         static_cast<double>(options.persistent_frames_limit), "<=", "frames",
         "a pair that keeps overlapping deeper than the tolerance for more than a third of a second is a body sinking "
@@ -747,7 +801,7 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
             "body/accessory boxes that overlap by design, e.g. the flagship path's 21-frame run is 下半身 <-> "
             "L_belt_0_1 -- stays sunk for the whole clip. The observed value is still reported. Use --h1-mode stability "
             "(the default) to judge it. No threshold was widened";
-        for (H1Criterion& criterion : report.criteria) {
+        for (H1Criterion &criterion : report.criteria) {
             if (criterion.id == "final_velocity_converged") {
                 criterion.applicable = false;
                 criterion.excluded_reason = why;
@@ -763,8 +817,9 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
     }
 
     bool all_pass = true;
-    for (const H1Criterion& criterion : report.criteria) {
-        if (!criterion.applicable) continue;
+    for (const H1Criterion &criterion : report.criteria) {
+        if (!criterion.applicable)
+            continue;
         all_pass = all_pass && criterion.pass;
     }
     report.verdict = all_pass ? "PASS" : "FAIL";
@@ -772,12 +827,12 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
     return true;
 }
 
-std::vector<std::string> h1_text_lines(const H1Report& report) {
+std::vector<std::string> h1_text_lines(const H1Report &report) {
     std::vector<std::string> lines;
     char buffer[512];
-    lines.push_back("[INFO] H1 " + report.verdict + " | source=" + report.source + " frames=" +
-                    std::to_string(report.frames) + " bones=" + std::to_string(report.bones) + " samples=" +
-                    std::to_string(report.samples));
+    lines.push_back("[INFO] H1 " + report.verdict + " | source=" + report.source +
+                    " frames=" + std::to_string(report.frames) + " bones=" + std::to_string(report.bones) +
+                    " samples=" + std::to_string(report.samples));
     std::snprintf(buffer, sizeof(buffer),
                   "H1 stats: non_finite=%lld | max_abs_position=%s | max_displacement=%s | max_speed=%s | "
                   "final_segment_speed=%s (peak absolute %s) | max_kinetic_energy=%s (tail max %s) | "
@@ -788,8 +843,7 @@ std::vector<std::string> h1_text_lines(const H1Report& report) {
                   h1_number_text(report.final_segment_peak_absolute_speed).c_str(),
                   h1_number_text(report.max_kinetic_energy).c_str(),
                   h1_number_text(report.final_segment_max_kinetic_energy).c_str(),
-                  h1_number_text(report.max_penetration_depth).c_str(),
-                  report.max_persistent_penetration_frames);
+                  h1_number_text(report.max_penetration_depth).c_str(), report.max_persistent_penetration_frames);
     lines.push_back(std::string("[INFO] ") + buffer);
     if (report.mode == "replay") {
         lines.push_back("[INFO] H1 mode: replay -- 'final_velocity_converged' and 'penetration_not_persistent' are "
@@ -800,22 +854,28 @@ std::vector<std::string> h1_text_lines(const H1Report& report) {
         lines.push_back("[INFO] H1 mode: stability -- all seven criteria are judged (this is the default)");
     }
     if (report.rig_relative && !report.rig_bone.empty()) {
-        lines.push_back("[INFO] H1 frame of reference: 'final_velocity_converged' judges the tail on the speed of every "
-                        "bone RELATIVE to the root bone '" + report.rig_bone + "' (rig-relative). ADR-0001's H1 asks "
-                        "whether the simulation is stable, and a motion that translates the whole rig is not an "
-                        "instability -- the absolute tail speed would measure that translation instead. Absolute peak "
-                        "in the last 25% of frames = " + h1_number_text(report.final_segment_peak_absolute_speed) +
-                        " mmd units/s (reported for reference; --absolute-speed 1 judges on it instead).");
+        lines.push_back(
+            "[INFO] H1 frame of reference: 'final_velocity_converged' judges the tail on the speed of every "
+            "bone RELATIVE to the root bone '" +
+            report.rig_bone +
+            "' (rig-relative). ADR-0001's H1 asks "
+            "whether the simulation is stable, and a motion that translates the whole rig is not an "
+            "instability -- the absolute tail speed would measure that translation instead. Absolute peak "
+            "in the last 25% of frames = " +
+            h1_number_text(report.final_segment_peak_absolute_speed) +
+            " mmd units/s (reported for reference; --absolute-speed 1 judges on it instead).");
     } else if (report.rig_relative) {
         lines.push_back("[INFO] H1 frame of reference: the model has no parentless bone, so there is no rig to be "
                         "relative to and the tail is judged on the absolute speed; absolute peak in the last 25% of "
-                        "frames = " + h1_number_text(report.final_segment_peak_absolute_speed) + " mmd units/s.");
-    } else {
-        lines.push_back("[INFO] H1 frame of reference: --absolute-speed 1 is on, so the tail is judged on the ABSOLUTE "
-                        "speed of every bone (no rig-relative subtraction); absolute peak in the last 25% of frames = " +
+                        "frames = " +
                         h1_number_text(report.final_segment_peak_absolute_speed) + " mmd units/s.");
+    } else {
+        lines.push_back(
+            "[INFO] H1 frame of reference: --absolute-speed 1 is on, so the tail is judged on the ABSOLUTE "
+            "speed of every bone (no rig-relative subtraction); absolute peak in the last 25% of frames = " +
+            h1_number_text(report.final_segment_peak_absolute_speed) + " mmd units/s.");
     }
-    for (const H1Criterion& criterion : report.criteria) {
+    for (const H1Criterion &criterion : report.criteria) {
         const std::string verdict = !criterion.applicable ? "NOT_APPLICABLE" : (criterion.pass ? "PASS" : "FAIL");
         if (!criterion.applicable) {
             std::snprintf(buffer, sizeof(buffer), "[----] H1 criterion %s: NOT_APPLICABLE (observed %s vs limit %s)",
@@ -846,27 +906,32 @@ std::vector<std::string> h1_text_lines(const H1Report& report) {
                         " frames; all pairs: " + std::to_string(report.max_persistent_penetration_frames) +
                         " frames) -- a run driven by a degenerate shape is not evidence of a physics failure");
     }
-    for (const H1PenetrationPair& pair : report.penetration_pairs) {
-        if (pair.max_run < 2) continue;
+    for (const H1PenetrationPair &pair : report.penetration_pairs) {
+        if (pair.max_run < 2)
+            continue;
         std::string line = "[INFO] H1 penetration run: " + pair.a + " <-> " + pair.b + " -- " +
-                           std::to_string(pair.max_run) + " consecutive frames (" + std::to_string(pair.run_first_frame) +
-                           ".." + std::to_string(pair.run_last_frame) + "), deepest " + h1_number_text(pair.max_depth) +
-                           " at frame " + std::to_string(pair.worst_frame);
+                           std::to_string(pair.max_run) + " consecutive frames (" +
+                           std::to_string(pair.run_first_frame) + ".." + std::to_string(pair.run_last_frame) +
+                           "), deepest " + h1_number_text(pair.max_depth) + " at frame " +
+                           std::to_string(pair.worst_frame);
         if (pair.degenerate) {
             line += " [DEGENERATE shape: ";
             for (std::size_t i = 0; i < pair.degenerate_reasons.size(); ++i) {
-                if (i != 0) line += "; ";
+                if (i != 0)
+                    line += "; ";
                 line += pair.degenerate_reasons[i];
             }
             line += "]";
         }
         lines.push_back(line);
     }
-    for (const std::string& note : report.notes) lines.push_back("[INFO] H1 note: " + note);
+    for (const std::string &note : report.notes)
+        lines.push_back("[INFO] H1 note: " + note);
     size_t failed = 0;
     size_t judged = 0;
-    for (const H1Criterion& criterion : report.criteria) {
-        if (!criterion.applicable) continue;
+    for (const H1Criterion &criterion : report.criteria) {
+        if (!criterion.applicable)
+            continue;
         ++judged;
         failed += criterion.pass ? 0 : 1;
     }
@@ -874,15 +939,17 @@ std::vector<std::string> h1_text_lines(const H1Report& report) {
                     std::to_string(judged - failed) + " of " + std::to_string(judged) + " judged criteria pass" +
                     (judged == report.criteria.size() ? std::string()
                                                       : ", " + std::to_string(report.criteria.size() - judged) +
-                                                            " not judged in mode '" + report.mode + "'") + ")");
+                                                            " not judged in mode '" + report.mode + "'") +
+                    ")");
     return lines;
 }
 
-std::string h1_json(const H1Report& report) {
+std::string h1_json(const H1Report &report) {
     std::string out = "{\"schema\":" + json::quote(report.schema) + ",\"verdict\":" + json::quote(report.verdict) +
-                      ",\"source\":" + json::quote(report.source) + ",\"model_path\":" +
-                      json::quote(report.model_path) + ",\"baked_motion_path\":" +
-                      json::quote(report.motion_path) + ",\"samples_path\":" + json::quote(report.samples_path);
+                      ",\"source\":" + json::quote(report.source) +
+                      ",\"model_path\":" + json::quote(report.model_path) +
+                      ",\"baked_motion_path\":" + json::quote(report.motion_path) +
+                      ",\"samples_path\":" + json::quote(report.samples_path);
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer),
                   ",\"frames\":%lld,\"bones\":%lld,\"samples\":%lld,\"non_finite_components\":%lld"
@@ -915,49 +982,56 @@ std::string h1_json(const H1Report& report) {
            ",\"worst_penetration_frame\":" + std::to_string(report.worst_penetration_frame) + "}";
     out += ",\"criteria\":[";
     for (std::size_t i = 0; i < report.criteria.size(); ++i) {
-        const H1Criterion& criterion = report.criteria[i];
-        if (i != 0) out += ",";
+        const H1Criterion &criterion = report.criteria[i];
+        if (i != 0)
+            out += ",";
         out += "{\"id\":" + json::quote(criterion.id) + ",\"verdict\":" +
                json::quote(!criterion.applicable ? "NOT_APPLICABLE" : (criterion.pass ? "PASS" : "FAIL")) +
                ",\"applicable\":" + std::string(criterion.applicable ? "true" : "false") +
                ",\"excluded_reason\":" + json::quote(criterion.excluded_reason) +
                ",\"quantity\":" + json::quote(criterion.quantity) +
-               ",\"observed\":" + h1_number_text(criterion.observed) + ",\"observed_is_finite\":" +
-               std::string(finite_number(criterion.observed) ? "true" : "false") + ",\"comparison\":" +
-               json::quote(criterion.comparison) + ",\"limit\":" + h1_number_text(criterion.limit) + ",\"unit\":" +
-               json::quote(criterion.unit) + ",\"rule\":" + json::quote(criterion.rule) + ",\"detail\":" +
-               json::quote(criterion.detail) + "}";
+               ",\"observed\":" + h1_number_text(criterion.observed) +
+               ",\"observed_is_finite\":" + std::string(finite_number(criterion.observed) ? "true" : "false") +
+               ",\"comparison\":" + json::quote(criterion.comparison) +
+               ",\"limit\":" + h1_number_text(criterion.limit) + ",\"unit\":" + json::quote(criterion.unit) +
+               ",\"rule\":" + json::quote(criterion.rule) + ",\"detail\":" + json::quote(criterion.detail) + "}";
     }
     out += "],\"degenerate_shapes\":[";
     for (std::size_t i = 0; i < report.degenerate_shapes.size(); ++i) {
-        if (i != 0) out += ",";
-        out += "{\"body\":" + json::quote(report.degenerate_shapes[i].body) + ",\"shape\":" +
-               json::quote(report.degenerate_shapes[i].shape) + ",\"reason\":" +
-               json::quote(report.degenerate_shapes[i].reason) + "}";
+        if (i != 0)
+            out += ",";
+        out += "{\"body\":" + json::quote(report.degenerate_shapes[i].body) +
+               ",\"shape\":" + json::quote(report.degenerate_shapes[i].shape) +
+               ",\"reason\":" + json::quote(report.degenerate_shapes[i].reason) + "}";
     }
     out += "],\"penetration_pairs\":[";
     for (std::size_t i = 0; i < report.penetration_pairs.size(); ++i) {
-        const H1PenetrationPair& pair = report.penetration_pairs[i];
-        if (i != 0) out += ",";
-        out += "{\"a\":" + json::quote(pair.a) + ",\"b\":" + json::quote(pair.b) + ",\"max_depth\":" +
-               h1_number_text(pair.max_depth) + ",\"worst_frame\":" + std::to_string(pair.worst_frame) +
-               ",\"max_run\":" + std::to_string(pair.max_run) + ",\"run_first_frame\":" +
-               std::to_string(pair.run_first_frame) + ",\"run_last_frame\":" + std::to_string(pair.run_last_frame) +
+        const H1PenetrationPair &pair = report.penetration_pairs[i];
+        if (i != 0)
+            out += ",";
+        out += "{\"a\":" + json::quote(pair.a) + ",\"b\":" + json::quote(pair.b) +
+               ",\"max_depth\":" + h1_number_text(pair.max_depth) +
+               ",\"worst_frame\":" + std::to_string(pair.worst_frame) + ",\"max_run\":" + std::to_string(pair.max_run) +
+               ",\"run_first_frame\":" + std::to_string(pair.run_first_frame) +
+               ",\"run_last_frame\":" + std::to_string(pair.run_last_frame) +
                ",\"degenerate\":" + std::string(pair.degenerate ? "true" : "false") + ",\"degenerate_reasons\":[";
         for (std::size_t r = 0; r < pair.degenerate_reasons.size(); ++r) {
-            if (r != 0) out += ",";
+            if (r != 0)
+                out += ",";
             out += json::quote(pair.degenerate_reasons[r]);
         }
         out += "],\"frames_over_tolerance\":[";
         for (std::size_t f = 0; f < pair.frames.size(); ++f) {
-            if (f != 0) out += ",";
+            if (f != 0)
+                out += ",";
             out += std::to_string(pair.frames[f]);
         }
         out += "]}";
     }
     out += "],\"notes\":[";
     for (std::size_t i = 0; i < report.notes.size(); ++i) {
-        if (i != 0) out += ",";
+        if (i != 0)
+            out += ",";
         out += json::quote(report.notes[i]);
     }
     out += "]}";

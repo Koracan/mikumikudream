@@ -11,7 +11,7 @@ struct PhysicsDriverConfig {
     int frames = 90;
     FrameIndex start_frame = 0;
     ResolvedPhysicsInputs inputs;
-    std::function<void(Scene& scene, FrameIndex frame)> drive_frame;
+    std::function<void(Scene &scene, FrameIndex frame)> drive_frame;
     std::function<void(FrameIndex frame, int substep_count, double step_seconds)> on_frame_end;
 };
 
@@ -22,7 +22,7 @@ struct PhysicsDriverResult {
     double step_seconds = 0.0;
 };
 
-inline PhysicsDriverResult drive_physics(PhysicsStepper& stepper, Scene& scene, const PhysicsDriverConfig& config) {
+inline PhysicsDriverResult drive_physics(PhysicsStepper &stepper, Scene &scene, const PhysicsDriverConfig &config) {
     PhysicsDriverResult result;
     result.substeps = config.inputs.substeps;
     result.step_seconds = config.inputs.step_seconds;
@@ -45,7 +45,8 @@ inline PhysicsDriverResult drive_physics(PhysicsStepper& stepper, Scene& scene, 
         }
         result.steps += result.substeps;
         ++result.frames;
-        if (config.on_frame_end) config.on_frame_end(frame, result.substeps, result.step_seconds);
+        if (config.on_frame_end)
+            config.on_frame_end(frame, result.substeps, result.step_seconds);
     }
     return result;
 }

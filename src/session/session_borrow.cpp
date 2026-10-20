@@ -7,13 +7,14 @@
 namespace mmdm {
 namespace gui {
 
-void borrow_session_for_operator(const std::string &operator_name, TimelineSession *session,
-                                 InteractionContext *ctx) {
-    if (ctx == nullptr || session == nullptr) return;
+void borrow_session_for_operator(const std::string &operator_name, TimelineSession *session, InteractionContext *ctx) {
+    if (ctx == nullptr || session == nullptr)
+        return;
     ctx->scene_read = &session->scene();
     ctx->ik_graph_read = session->has_ik_graph() ? &session->ik_graph() : nullptr;
     const Operator *op = Registry::instance().find(operator_name);
-    if (op == nullptr || !op->declaration.writes_edit_data) return;
+    if (op == nullptr || !op->declaration.writes_edit_data)
+        return;
     ctx->scene = &session->scene_for_write_back();
     ctx->ik_graph = session->ik_graph_for_write_back();
 }
@@ -23,7 +24,8 @@ SessionBorrow::SessionBorrow(AppSession *session, mmdm::HostMarker *host, std::s
 
 mmdm::InteractionContext &SessionBorrow::borrow(const std::string &operator_name) {
     ctx_ = mmdm::InteractionContext();
-    if (session_ == nullptr) return ctx_;
+    if (session_ == nullptr)
+        return ctx_;
     ctx_.session = session_;
     ctx_.host = host_;
     ctx_.surface = surface_;

@@ -31,13 +31,13 @@ struct Entry {
     std::vector<EntryLegacyFlag> legacy;
 };
 
-const std::vector<Entry>& entries();
+const std::vector<Entry> &entries();
 
-const Entry* find_entry(const std::string& name);
+const Entry *find_entry(const std::string &name);
 
-bool is_entry_name(const std::string& name);
+bool is_entry_name(const std::string &name);
 
-const Entry* find_legacy_flag(const std::string& flag, const EntryLegacyFlag** legacy);
+const Entry *find_legacy_flag(const std::string &flag, const EntryLegacyFlag **legacy);
 
 struct EntryArgs {
     bool refused = false;
@@ -46,18 +46,18 @@ struct EntryArgs {
     bool help = false;
     std::vector<std::pair<std::string, std::string>> params;
 
-    bool has(const std::string& name) const;
-    std::string value(const std::string& name) const;
-    std::vector<std::string> values(const std::string& name) const;
+    bool has(const std::string &name) const;
+    std::string value(const std::string &name) const;
+    std::vector<std::string> values(const std::string &name) const;
 };
 
-EntryArgs parse_entry_args(const Entry& entry, const std::vector<std::string>& argv, std::size_t from);
+EntryArgs parse_entry_args(const Entry &entry, const std::vector<std::string> &argv, std::size_t from);
 
-EntryArgs refuse_entry(const Entry& entry, const std::string& detail, const std::string& because);
+EntryArgs refuse_entry(const Entry &entry, const std::string &detail, const std::string &because);
 
 std::string help_header_text();
 std::string entry_list_text();
-std::string entry_help_text(const Entry& entry);
+std::string entry_help_text(const Entry &entry);
 
 }
 }

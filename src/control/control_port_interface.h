@@ -8,22 +8,22 @@
 namespace mmdm {
 
 struct ControlPortInterfaceOpDecl {
-    const char* op;
-    const char* summary;
-    const char* takes;
-    const ControlPortOpBlock* block;
+    const char *op;
+    const char *summary;
+    const char *takes;
+    const ControlPortOpBlock *block;
 };
 
 struct ControlPortLifeOwner {
     bool the_host_owns_it;
-    const char* refusal;
+    const char *refusal;
 };
 
 struct ControlPortInterfaceHalf {
-    const std::vector<ControlPortInterfaceOpDecl>* ops;
-    const ControlPortLifeOwner* life;
+    const std::vector<ControlPortInterfaceOpDecl> *ops;
+    const ControlPortLifeOwner *life;
 };
 
-const ControlPortInterfaceHalf* control_port_interface_half();
+const ControlPortInterfaceHalf *control_port_interface_half();
 
 }

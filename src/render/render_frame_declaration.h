@@ -25,5 +25,5 @@ std::string render_frame_answer_line(const FrameImageOutcome &outcome);
 //   空串 = 认了（*out 写好了）；非空 = **一句**具名理由（这一句就是那一次拒绝的全部说法）。
 std::string render_frame_display_options(const Params &params, cpu_render::DisplayOptions *out);
 
-}  // namespace render
-}  // namespace mmdm
+} // namespace render
+} // namespace mmdm

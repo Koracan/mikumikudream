@@ -26,7 +26,7 @@ struct IkDeriveReport {
     std::vector<IkDerivedChain> chains;
 };
 
-bool ik_derive_constraints(const DeformSkeleton& skeleton, std::vector<IkConstraint>& out, IkDeriveReport& report,
-                           std::string& error);
+bool ik_derive_constraints(const DeformSkeleton &skeleton, std::vector<IkConstraint> &out, IkDeriveReport &report,
+                           std::string &error);
 
 }

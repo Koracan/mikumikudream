@@ -5,6 +5,6 @@
 
 namespace mmdm {
 
-int run_session_gesture(const std::vector<std::string>& args);
+int run_session_gesture(const std::vector<std::string> &args);
 
 }

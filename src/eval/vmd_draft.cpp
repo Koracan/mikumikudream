@@ -4,20 +4,21 @@
 
 namespace mmdm {
 
-std::size_t first_difference(const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b) {
+std::size_t first_difference(const std::vector<std::uint8_t> &a, const std::vector<std::uint8_t> &b) {
     const std::size_t common = std::min(a.size(), b.size());
     for (std::size_t i = 0; i < common; i++) {
-        if (a[i] != b[i]) return i;
+        if (a[i] != b[i])
+            return i;
     }
     return common;
 }
 
-std::int64_t draft_order_for_insert(const std::vector<DraftBoneKey>& keys, FrameIndex frame) {
+std::int64_t draft_order_for_insert(const std::vector<DraftBoneKey> &keys, FrameIndex frame) {
     std::int64_t previous = -1;
     FrameIndex previous_frame = 0;
     std::int64_t next = -1;
     FrameIndex next_frame = 0;
-    for (const DraftBoneKey& entry : keys) {
+    for (const DraftBoneKey &entry : keys) {
         const FrameIndex at = static_cast<FrameIndex>(entry.key.frame);
         if (at < frame && (previous < 0 || at > previous_frame)) {
             previous = entry.order;
@@ -27,8 +28,10 @@ std::int64_t draft_order_for_insert(const std::vector<DraftBoneKey>& keys, Frame
             next_frame = at;
         }
     }
-    if (previous >= 0) return previous;
-    if (next >= 0) return next - 1;
+    if (previous >= 0)
+        return previous;
+    if (next >= 0)
+        return next - 1;
     return kAppendedOrder;
 }
 
@@ -37,30 +40,32 @@ io::VmdFile VmdDraft::to_vmd_file() const {
     file.version = 2;
     file.model_name = model_name;
     file.raw_model_name_field = raw_model_name_field;
-    std::vector<const DraftBoneKey*> flat;
+    std::vector<const DraftBoneKey *> flat;
     flat.reserve(bone_groups.size() * 4);
-    for (const BoneKeyGroup& group : bone_groups) {
-        for (const DraftBoneKey& key : group.keys) flat.push_back(&key);
+    for (const BoneKeyGroup &group : bone_groups) {
+        for (const DraftBoneKey &key : group.keys)
+            flat.push_back(&key);
     }
-    std::stable_sort(flat.begin(), flat.end(), [](const DraftBoneKey* a, const DraftBoneKey* b) {
-        return a->order < b->order;
-    });
+    std::stable_sort(flat.begin(), flat.end(),
+                     [](const DraftBoneKey *a, const DraftBoneKey *b) { return a->order < b->order; });
     file.bone_keys.reserve(flat.size());
-    for (const DraftBoneKey* entry : flat) file.bone_keys.push_back(entry->key);
-    std::vector<const DraftMorphKey*> morphs;
+    for (const DraftBoneKey *entry : flat)
+        file.bone_keys.push_back(entry->key);
+    std::vector<const DraftMorphKey *> morphs;
     morphs.reserve(morph_keys.size());
-    for (const DraftMorphKey& key : morph_keys) morphs.push_back(&key);
-    std::stable_sort(morphs.begin(), morphs.end(), [](const DraftMorphKey* a, const DraftMorphKey* b) {
-        return a->file_record < b->file_record;
-    });
+    for (const DraftMorphKey &key : morph_keys)
+        morphs.push_back(&key);
+    std::stable_sort(morphs.begin(), morphs.end(),
+                     [](const DraftMorphKey *a, const DraftMorphKey *b) { return a->file_record < b->file_record; });
     file.morph_keys.reserve(morphs.size());
-    for (const DraftMorphKey* entry : morphs) file.morph_keys.push_back(entry->key);
+    for (const DraftMorphKey *entry : morphs)
+        file.morph_keys.push_back(entry->key);
     file.camera_keys = camera_keys;
-    for (const auto& entry : ik_frames) {
+    for (const auto &entry : ik_frames) {
         io::VmdIkKey frame;
         frame.frame = static_cast<std::uint32_t>(entry.first);
         frame.visible = true;
-        for (const std::pair<std::string, bool>& state : entry.second) {
+        for (const std::pair<std::string, bool> &state : entry.second) {
             io::VmdIkEnable enable;
             enable.bone_name = state.first;
             enable.enabled = state.second;
@@ -71,7 +76,7 @@ io::VmdFile VmdDraft::to_vmd_file() const {
     return file;
 }
 
-io::VmdBezier to_vmd_curve(const InterpolationCurve& curve) {
+io::VmdBezier to_vmd_curve(const InterpolationCurve &curve) {
     io::VmdBezier out;
     out.x1 = curve.x1;
     out.y1 = curve.y1;
@@ -80,34 +85,34 @@ io::VmdBezier to_vmd_curve(const InterpolationCurve& curve) {
     return out;
 }
 
-KeyCurves curves_of_key(const io::VmdBoneKey& key) {
+KeyCurves curves_of_key(const io::VmdBoneKey &key) {
     KeyCurves out{};
     for (std::size_t channel = 0; channel < kCurveChannelCount; channel++) {
-        out[channel] = KeyCurveBytes{key.curve[channel].x1, key.curve[channel].y1, key.curve[channel].x2,
-                                     key.curve[channel].y2};
+        out[channel] =
+            KeyCurveBytes{key.curve[channel].x1, key.curve[channel].y1, key.curve[channel].x2, key.curve[channel].y2};
     }
     return out;
 }
 
-void set_curves(io::VmdBoneKey& key, const KeyCurves& curves) {
+void set_curves(io::VmdBoneKey &key, const KeyCurves &curves) {
     for (std::size_t channel = 0; channel < kCurveChannelCount; channel++) {
-        key.curve[channel] = io::VmdBezier{curves[channel][0], curves[channel][1], curves[channel][2],
-                                           curves[channel][3]};
+        key.curve[channel] =
+            io::VmdBezier{curves[channel][0], curves[channel][1], curves[channel][2], curves[channel][3]};
     }
 }
 
-KeyCurves curves_of_key(const BoneKeyframe& key) {
-    const InterpolationCurve* channels[kCurveChannelCount] = {&key.ix, &key.iy, &key.iz, &key.irotation};
+KeyCurves curves_of_key(const BoneKeyframe &key) {
+    const InterpolationCurve *channels[kCurveChannelCount] = {&key.ix, &key.iy, &key.iz, &key.irotation};
     KeyCurves out{};
     for (std::size_t channel = 0; channel < kCurveChannelCount; channel++) {
-        const InterpolationCurve& curve = *channels[channel];
+        const InterpolationCurve &curve = *channels[channel];
         out[channel] = KeyCurveBytes{curve.x1, curve.y1, curve.x2, curve.y2};
     }
     return out;
 }
 
-void set_curves(BoneKeyframe& key, const KeyCurves& curves) {
-    InterpolationCurve* channels[kCurveChannelCount] = {&key.ix, &key.iy, &key.iz, &key.irotation};
+void set_curves(BoneKeyframe &key, const KeyCurves &curves) {
+    InterpolationCurve *channels[kCurveChannelCount] = {&key.ix, &key.iy, &key.iz, &key.irotation};
     for (std::size_t channel = 0; channel < kCurveChannelCount; channel++) {
         channels[channel]->x1 = curves[channel][0];
         channels[channel]->y1 = curves[channel][1];
@@ -118,9 +123,9 @@ void set_curves(BoneKeyframe& key, const KeyCurves& curves) {
 
 namespace {
 
-DraftBoneKey make_draft_bone_key(const std::string& bone_name, const BoneKeyframe& keyframe) {
+DraftBoneKey make_draft_bone_key(const std::string &bone_name, const BoneKeyframe &keyframe) {
     DraftBoneKey entry;
-    io::VmdBoneKey& key = entry.key;
+    io::VmdBoneKey &key = entry.key;
     key.bone_name = bone_name;
     key.frame = static_cast<std::uint32_t>(keyframe.frame);
     key.position[0] = keyframe.translation.x;
@@ -142,37 +147,38 @@ DraftBoneKey make_draft_bone_key(const std::string& bone_name, const BoneKeyfram
 
 }
 
-VmdDraft draft_from_motion(const ModelInstance& model, const Motion& camera_motion, UnkeyedPlacement unkeyed) {
+VmdDraft draft_from_motion(const ModelInstance &model, const Motion &camera_motion, UnkeyedPlacement unkeyed) {
     VmdDraft draft;
     draft.model_name = model.motion.target_model_name.empty() ? model.name : model.motion.target_model_name;
     draft.raw_model_name_field = model.motion.raw_model_name_field;
     std::int64_t grouped_order = kGroupedOrderBase;
-    for (const BoneTrack& track : model.motion.bone_tracks) {
+    for (const BoneTrack &track : model.motion.bone_tracks) {
         BoneKeyGroup group;
         group.name = track.bone_name;
         group.keys.reserve(track.keyframes.size());
         if (unkeyed == UnkeyedPlacement::Grouped) {
-            for (const BoneKeyframe& keyframe : track.keyframes) {
+            for (const BoneKeyframe &keyframe : track.keyframes) {
                 DraftBoneKey entry = make_draft_bone_key(track.bone_name, keyframe);
-                entry.order = keyframe.file_record >= 0 ? static_cast<std::int64_t>(keyframe.file_record)
-                                                        : grouped_order++;
+                entry.order =
+                    keyframe.file_record >= 0 ? static_cast<std::int64_t>(keyframe.file_record) : grouped_order++;
                 group.keys.push_back(std::move(entry));
             }
         } else {
-            for (const BoneKeyframe& keyframe : track.keyframes) {
-                if (keyframe.file_record < 0) continue;
+            for (const BoneKeyframe &keyframe : track.keyframes) {
+                if (keyframe.file_record < 0)
+                    continue;
                 DraftBoneKey entry = make_draft_bone_key(track.bone_name, keyframe);
                 entry.order = static_cast<std::int64_t>(keyframe.file_record);
                 group.keys.push_back(std::move(entry));
             }
-            std::vector<const BoneKeyframe*> unkeyed;
-            for (const BoneKeyframe& keyframe : track.keyframes) {
-                if (keyframe.file_record < 0) unkeyed.push_back(&keyframe);
+            std::vector<const BoneKeyframe *> unkeyed;
+            for (const BoneKeyframe &keyframe : track.keyframes) {
+                if (keyframe.file_record < 0)
+                    unkeyed.push_back(&keyframe);
             }
-            std::stable_sort(unkeyed.begin(), unkeyed.end(), [](const BoneKeyframe* a, const BoneKeyframe* b) {
-                return a->frame < b->frame;
-            });
-            for (const BoneKeyframe* keyframe : unkeyed) {
+            std::stable_sort(unkeyed.begin(), unkeyed.end(),
+                             [](const BoneKeyframe *a, const BoneKeyframe *b) { return a->frame < b->frame; });
+            for (const BoneKeyframe *keyframe : unkeyed) {
                 DraftBoneKey entry = make_draft_bone_key(track.bone_name, *keyframe);
                 entry.order = draft_order_for_insert(group.keys, keyframe->frame);
                 group.keys.push_back(std::move(entry));
@@ -180,8 +186,8 @@ VmdDraft draft_from_motion(const ModelInstance& model, const Motion& camera_moti
         }
         draft.bone_groups.push_back(std::move(group));
     }
-    for (const MorphTrack& track : model.motion.morph_tracks) {
-        for (const MorphKeyframe& keyframe : track.keyframes) {
+    for (const MorphTrack &track : model.motion.morph_tracks) {
+        for (const MorphKeyframe &keyframe : track.keyframes) {
             DraftMorphKey entry;
             entry.key.morph_name = track.morph_name;
             entry.key.frame = static_cast<std::uint32_t>(keyframe.frame);
@@ -191,7 +197,7 @@ VmdDraft draft_from_motion(const ModelInstance& model, const Motion& camera_moti
             draft.morph_keys.push_back(std::move(entry));
         }
     }
-    for (const CameraKeyframe& keyframe : camera_motion.camera_keyframes) {
+    for (const CameraKeyframe &keyframe : camera_motion.camera_keyframes) {
         io::VmdCameraKey key;
         key.frame = static_cast<std::uint32_t>(keyframe.frame);
         key.distance = keyframe.distance;
@@ -211,15 +217,15 @@ VmdDraft draft_from_motion(const ModelInstance& model, const Motion& camera_moti
         key.projection = keyframe.perspective ? 0 : 1;
         draft.camera_keys.push_back(key);
     }
-    for (const IkTrack& track : model.motion.ik_tracks) {
-        for (const IkKeyframe& keyframe : track.keyframes) {
+    for (const IkTrack &track : model.motion.ik_tracks) {
+        for (const IkKeyframe &keyframe : track.keyframes) {
             draft.ik_frames[keyframe.frame].push_back(std::make_pair(track.bone_name, keyframe.enabled));
         }
     }
     return draft;
 }
 
-MotionReproduction reproduce_motion(const VmdDraft& draft, const std::vector<std::uint8_t>& source_bytes) {
+MotionReproduction reproduce_motion(const VmdDraft &draft, const std::vector<std::uint8_t> &source_bytes) {
     MotionReproduction out;
     std::string write_error;
     if (!io::write_vmd_bytes(draft.to_vmd_file(), out.bytes, &write_error, &out.warnings)) {
@@ -232,8 +238,8 @@ MotionReproduction reproduce_motion(const VmdDraft& draft, const std::vector<std
     return out;
 }
 
-MotionReproduction reproduce_motion(const ModelInstance& model, const Motion& camera_motion,
-                                    const std::vector<std::uint8_t>& source_bytes, UnkeyedPlacement unkeyed) {
+MotionReproduction reproduce_motion(const ModelInstance &model, const Motion &camera_motion,
+                                    const std::vector<std::uint8_t> &source_bytes, UnkeyedPlacement unkeyed) {
     return reproduce_motion(draft_from_motion(model, camera_motion, unkeyed), source_bytes);
 }
 

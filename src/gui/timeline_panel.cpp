@@ -29,8 +29,7 @@ namespace {
 std::string plain(const QString &text) { return text.toUtf8().toStdString(); }
 
 std::int64_t steady_ns() {
-    return std::chrono::duration_cast<std::chrono::nanoseconds>(
-               std::chrono::steady_clock::now().time_since_epoch())
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
         .count();
 }
 
@@ -72,7 +71,7 @@ TimelinePanel::TimelinePanel(QWidget *parent) : QWidget(parent) {
     outer->addWidget(data_label_);
 
     timer_ = new QTimer(this);
-        // Windows 可合并定时器：整毫秒的请求会被抬到系统时钟栅格。
+    // Windows 可合并定时器：整毫秒的请求会被抬到系统时钟栅格。
 
     timer_->setTimerType(Qt::PreciseTimer);
     timer_->setInterval(beat_interval_ms(kBeatPeriodNs, 0));
@@ -82,17 +81,18 @@ TimelinePanel::TimelinePanel(QWidget *parent) : QWidget(parent) {
     });
     QObject::connect(play_button_, &QToolButton::clicked, this, [this] { toggle_play(); });
     QObject::connect(slider_, &QSlider::valueChanged, this, [this](int value) {
-        if (value == frame_) return;
+        if (value == frame_)
+            return;
         apply_frame(value, false);
-        if (scrub_callback_) scrub_callback_(frame_);
+        if (scrub_callback_)
+            scrub_callback_(frame_);
     });
     refresh();
 }
 
 TimelinePanel::~TimelinePanel() = default;
 
-void TimelinePanel::attach_session(TimelineSession *session, int start_frame, int end_frame,
-                                   int initial_frame) {
+void TimelinePanel::attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame) {
     session_ = session;
     load_end_frame_ = end_frame;
     set_range(start_frame, session != nullptr ? static_cast<int>(session->timeline_end()) : end_frame);
@@ -102,11 +102,13 @@ void TimelinePanel::attach_session(TimelineSession *session, int start_frame, in
 }
 
 void TimelinePanel::sync_range_from_session() {
-    if (session_ == nullptr) return;
+    if (session_ == nullptr)
+        return;
     const Scene &scene = session_->scene();
     const int start = static_cast<int>(scene.timeline.start);
     const int end = static_cast<int>(scene.timeline.end);
-    if (start == start_ && end == end_) return;
+    if (start == start_ && end == end_)
+        return;
     start_ = start;
     end_ = std::max(start_, end);
     if (slider_ != nullptr) {
@@ -123,7 +125,8 @@ void TimelinePanel::detach_session() {
     end_ = 0;
     load_end_frame_ = 0;
     playing_ = false;
-    if (timer_ != nullptr && timer_->isActive()) timer_->stop();
+    if (timer_ != nullptr && timer_->isActive())
+        timer_->stop();
     sync_timer();
     if (slider_ != nullptr) {
         const QSignalBlocker blocker(*slider_);
@@ -137,7 +140,8 @@ void TimelinePanel::detach_session() {
 void TimelinePanel::set_range(int start_frame, int end_frame) {
     start_ = start_frame;
     end_ = std::max(start_frame, end_frame);
-    if (slider_ != nullptr) slider_->setRange(start_, end_);
+    if (slider_ != nullptr)
+        slider_->setRange(start_, end_);
     frame_ = std::max(start_, std::min(end_, frame_));
     refresh();
 }
@@ -184,17 +188,20 @@ void TimelinePanel::toggle_play() {
 }
 
 void TimelinePanel::sync_timer() {
-    if (timer_ == nullptr) return;
+    if (timer_ == nullptr)
+        return;
     const bool wanted = playing_ || resident_beat_ != nullptr;
     if (wanted && !timer_->isActive()) {
         arm_beat_clock();
         timer_->start();
     }
-    if (!wanted && timer_->isActive()) timer_->stop();
+    if (!wanted && timer_->isActive())
+        timer_->stop();
 }
 
 void TimelinePanel::arm_beat_clock() {
-    if (timer_ == nullptr) return;
+    if (timer_ == nullptr)
+        return;
     beat_anchor_ns_ = steady_ns();
     beat_count_ = 0;
     schedule_lag_ms_ = 0;
@@ -202,7 +209,8 @@ void TimelinePanel::arm_beat_clock() {
 }
 
 void TimelinePanel::advance_beat_schedule() {
-    if (timer_ == nullptr) return;
+    if (timer_ == nullptr)
+        return;
     const std::int64_t now_ns = steady_ns();
     const int walked = beat_count_ + 1;
     const std::int64_t due_ns = beat_due_ns(beat_anchor_ns_, walked);
@@ -223,7 +231,8 @@ void TimelinePanel::set_resident_beat(std::function<void()> beat) {
 
 void TimelinePanel::tick() {
     if (!playing_) {
-        if (resident_beat_) resident_beat_();
+        if (resident_beat_)
+            resident_beat_();
         return;
     }
     const int live_end = session_ != nullptr ? static_cast<int>(session_->timeline_end()) : end_;
@@ -254,7 +263,8 @@ void TimelinePanel::tick() {
         slider_->setValue(frame_);
     }
     refresh();
-    if (scrub_callback_) scrub_callback_(frame_);
+    if (scrub_callback_)
+        scrub_callback_(frame_);
 }
 
 void TimelinePanel::refresh() {
@@ -273,27 +283,26 @@ void TimelinePanel::refresh() {
     const std::string seconds_display =
         display_text(frame_time_seconds_value(static_cast<FrameIndex>(frame_), kTimeBaseInteger));
     report_.edit_records = session_ == nullptr ? 0 : session_->edit_records_written();
-    if (session_ == nullptr) report_.cache = "none";
+    if (session_ == nullptr)
+        report_.cache = "none";
 
     if (session_ == nullptr) {
-        if (frame_label_ != nullptr) frame_label_->setText(i18n::tr("timeline.no_session_short"));
-        if (time_label_ != nullptr) time_label_->setText(i18n::tr("timeline.no_session_short"));
-        if (play_button_ != nullptr) play_button_->setText(i18n::tr("timeline.play"));
+        if (frame_label_ != nullptr)
+            frame_label_->setText(i18n::tr("timeline.no_session_short"));
+        if (time_label_ != nullptr)
+            time_label_->setText(i18n::tr("timeline.no_session_short"));
+        if (play_button_ != nullptr)
+            play_button_->setText(i18n::tr("timeline.play"));
         if (data_label_ != nullptr) {
             data_label_->setText(i18n::tr("timeline.no_session"));
         }
         return;
     }
     if (frame_label_ != nullptr) {
-        frame_label_->setText(i18n::tr("timeline.frame")
-                                  .arg(frame_)
-                                  .arg(start_)
-                                  .arg(end_));
+        frame_label_->setText(i18n::tr("timeline.frame").arg(frame_).arg(start_).arg(end_));
     }
     if (time_label_ != nullptr) {
-        time_label_->setText(i18n::tr("timeline.time")
-                                 .arg(seconds_display.c_str())
-                                 .arg(kTimelineFPS));
+        time_label_->setText(i18n::tr("timeline.time").arg(seconds_display.c_str()).arg(kTimelineFPS));
     }
     if (play_button_ != nullptr) {
         play_button_->setText(playing_ ? i18n::tr("timeline.pause") : i18n::tr("timeline.play"));
@@ -305,19 +314,16 @@ void TimelinePanel::refresh() {
                                      .arg(report_.cache.c_str())
                                      .arg(QString::fromStdString(report_.identity)));
         } else {
-            data_label_->setText(i18n::tr("timeline.data_no_model")
-                                     .arg(frame_));
+            data_label_->setText(i18n::tr("timeline.data_no_model").arg(frame_));
         }
     }
 }
 
 QString TimelinePanel::report_line() const {
-    return QString::fromUtf8(
-               "[OK] gui timeline panel: slider=%1 value=%2 frame=%3 start=%4 end=%5 playing=%6 "
-               "interval_ms=%7 beat_count=%8 schedule_lag_ms=%9 time=%10 seconds=%11 cache=%12 "
-               "has_session=%13 edit_records=%14 bone=%15 vertex=%16 digest=%17 error=%18 load_end=%19 "
-               "identity=%20 "
-               )
+    return QString::fromUtf8("[OK] gui timeline panel: slider=%1 value=%2 frame=%3 start=%4 end=%5 playing=%6 "
+                             "interval_ms=%7 beat_count=%8 schedule_lag_ms=%9 time=%10 seconds=%11 cache=%12 "
+                             "has_session=%13 edit_records=%14 bone=%15 vertex=%16 digest=%17 error=%18 load_end=%19 "
+                             "identity=%20 ")
         .arg(slider_ == nullptr ? 0 : 1)
         .arg(report_.slider_value)
         .arg(report_.frame)

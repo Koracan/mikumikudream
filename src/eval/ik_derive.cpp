@@ -5,19 +5,20 @@
 
 namespace mmdm {
 
-bool ik_derive_constraints(const DeformSkeleton& skeleton, std::vector<IkConstraint>& out, IkDeriveReport& report,
-                           std::string& error) {
+bool ik_derive_constraints(const DeformSkeleton &skeleton, std::vector<IkConstraint> &out, IkDeriveReport &report,
+                           std::string &error) {
     out.clear();
     report = IkDeriveReport{};
     const std::size_t bone_count = skeleton.bones.size();
 
     for (std::size_t index = 0; index < bone_count; index++) {
-        const Bone& bone = skeleton.bones[index];
-        const BoneIk& ik = bone.ik;
-        if (!ik.enabled) continue;
+        const Bone &bone = skeleton.bones[index];
+        const BoneIk &ik = bone.ik;
+        if (!ik.enabled)
+            continue;
         report.ik_bones++;
 
-        const auto fail = [&](const std::string& detail) {
+        const auto fail = [&](const std::string &detail) {
             error = "the model's own IK on bone " + std::to_string(index) + " ('" + bone.name + "'): " + detail;
             out.clear();
             report = IkDeriveReport{};
@@ -46,11 +47,11 @@ bool ik_derive_constraints(const DeformSkeleton& skeleton, std::vector<IkConstra
         constraint.goal_position = Vec3{};
         constraint.iteration_count = ik.iteration_count;
 
-                // PMX 关节表末端在前（编辑器产物），links 要求根在前：派生时必须反转。
+        // PMX 关节表末端在前（编辑器产物），links 要求根在前：派生时必须反转。
 
         constraint.links.reserve(ik.joint_limits.size());
         for (std::size_t k = ik.joint_limits.size(); k-- > 0;) {
-            const IkJointLimit& joint = ik.joint_limits[k];
+            const IkJointLimit &joint = ik.joint_limits[k];
             if (joint.bone < 0 || static_cast<std::size_t>(joint.bone) >= bone_count) {
                 return fail("its joint #" + std::to_string(k) + " has bone index " + std::to_string(joint.bone) +
                             ", which is not in this model (" + std::to_string(bone_count) + " bones)");
@@ -72,8 +73,9 @@ bool ik_derive_constraints(const DeformSkeleton& skeleton, std::vector<IkConstra
         chain.links = constraint.links.size();
         chain.iterations = ik.iteration_count;
         chain.name = constraint.name;
-        for (const IkConstraintLink& link : constraint.links) {
-            if (link.limit.enabled) chain.limit_boxes++;
+        for (const IkConstraintLink &link : constraint.links) {
+            if (link.limit.enabled)
+                chain.limit_boxes++;
         }
         report.links += chain.links;
         report.limit_boxes += chain.limit_boxes;

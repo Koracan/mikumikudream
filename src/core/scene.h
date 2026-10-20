@@ -84,19 +84,21 @@ struct Bone {
 struct DeformSkeleton {
     std::vector<Bone> bones;
 
-    BoneIndex find(const std::string& name) const {
+    BoneIndex find(const std::string &name) const {
         for (std::size_t i = 0; i < bones.size(); i++) {
-            if (bones[i].name == name) return static_cast<BoneIndex>(i);
+            if (bones[i].name == name)
+                return static_cast<BoneIndex>(i);
         }
         return -1;
     }
-    const Bone* at(BoneIndex index) const {
-        return (index >= 0 && static_cast<std::size_t>(index) < bones.size()) ? &bones[static_cast<std::size_t>(index)] : nullptr;
+    const Bone *at(BoneIndex index) const {
+        return (index >= 0 && static_cast<std::size_t>(index) < bones.size()) ? &bones[static_cast<std::size_t>(index)]
+                                                                              : nullptr;
     }
 };
 
 enum class VertexBoneType { Unknown = -1, Bdef1 = 0, Bdef2 = 1, Bdef4 = 2, Sdef = 3, Qdef = 4 };
-const char* vertex_bone_type_name(VertexBoneType type);
+const char *vertex_bone_type_name(VertexBoneType type);
 
 struct VertexBoneWeight {
     BoneIndex bone = -1;
@@ -153,8 +155,8 @@ enum class MorphType {
     Flip = 9,
     Impulse = 10,
 };
-const char* morph_category_name(MorphCategory category);
-const char* morph_type_name(MorphType type);
+const char *morph_category_name(MorphCategory category);
+const char *morph_type_name(MorphType type);
 
 struct MorphVertexOffset {
     std::uint32_t vertex = 0;
@@ -227,8 +229,8 @@ enum class RigidBodyMode {
     Physics = 1,
     PhysicsAndBone = 2,
 };
-const char* rigid_body_mode_name(RigidBodyMode mode);
-const char* rigid_body_shape_name(RigidBodyShape shape);
+const char *rigid_body_mode_name(RigidBodyMode mode);
+const char *rigid_body_shape_name(RigidBodyShape shape);
 
 struct RigidBody {
     std::string name, name_en;
@@ -236,7 +238,7 @@ struct RigidBody {
     int collision_group = 0;
     std::uint16_t collision_mask = 0;
     RigidBodyShape shape = RigidBodyShape::Unknown;
-        // 胶囊 size.y 是两半球心之间的圆柱段长（Bullet 约定，不是全高）。
+    // 胶囊 size.y 是两半球心之间的圆柱段长（Bullet 约定，不是全高）。
 
     Vec3 size;
     Vec3 origin;
@@ -259,7 +261,7 @@ enum class JointType {
     Slider = 4,
     Hinge = 5,
 };
-const char* joint_type_name(JointType type);
+const char *joint_type_name(JointType type);
 
 struct Joint {
     std::string name, name_en;
@@ -369,12 +371,14 @@ struct Motion {
     }
     std::size_t bone_keyframe_count() const {
         std::size_t n = 0;
-        for (const auto& t : bone_tracks) n += t.keyframes.size();
+        for (const auto &t : bone_tracks)
+            n += t.keyframes.size();
         return n;
     }
     std::size_t morph_keyframe_count() const {
         std::size_t n = 0;
-        for (const auto& t : morph_tracks) n += t.keyframes.size();
+        for (const auto &t : morph_tracks)
+            n += t.keyframes.size();
         return n;
     }
 };
@@ -404,8 +408,8 @@ struct InstanceTransform {
     Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
 
     bool is_identity() const {
-        return translation.x == 0.0f && translation.y == 0.0f && translation.z == 0.0f &&
-               rotation.x == 0.0f && rotation.y == 0.0f && rotation.z == 0.0f && rotation.w == 1.0f;
+        return translation.x == 0.0f && translation.y == 0.0f && translation.z == 0.0f && rotation.x == 0.0f &&
+               rotation.y == 0.0f && rotation.z == 0.0f && rotation.w == 1.0f;
     }
 };
 
@@ -438,7 +442,7 @@ struct ModelInstance {
     Motion motion;
 
     std::vector<SceneWarning> warnings;
-    void warn(const std::string& code, const std::string& message) { warnings.push_back({code, message}); }
+    void warn(const std::string &code, const std::string &message) { warnings.push_back({code, message}); }
 
     Vec4 additional_uv(std::size_t vertex, std::size_t k) const {
         const std::size_t n = additional_uv_count;
@@ -455,7 +459,7 @@ struct SceneObject {
 };
 
 struct PhysicsWorld {
-        // MMD 单位下重力写死 -98（1 单位约 8cm）；差 10 倍的默认值最难定位。
+    // MMD 单位下重力写死 -98（1 单位约 8cm）；差 10 倍的默认值最难定位。
 
     Vec3 gravity{0.0f, -98.0f, 0.0f};
 };
@@ -468,7 +472,7 @@ struct Scene {
     std::vector<CameraKeyframe> camera_keyframes;
     std::vector<SceneWarning> warnings;
 
-    void warn(const std::string& code, const std::string& message) { warnings.push_back({code, message}); }
+    void warn(const std::string &code, const std::string &message) { warnings.push_back({code, message}); }
 };
 
 }

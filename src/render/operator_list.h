@@ -8,4 +8,4 @@ namespace mmdm {
 
 std::vector<Operator> render_operators();
 
-}  // namespace mmdm
+} // namespace mmdm

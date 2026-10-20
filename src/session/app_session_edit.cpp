@@ -38,8 +38,9 @@ AppOutcome AppSession::set_frame(int frame, const std::string &action) {
     AppOutcome outcome = begin("set_frame", action);
     if (session_ == nullptr) {
         outcome.status = "refused";
-        outcome.message = "set_frame(" + std::to_string(frame) +
-                          "): there is no session yet (first new project / import a model) - there is nowhere to put the frame number";
+        outcome.message =
+            "set_frame(" + std::to_string(frame) +
+            "): there is no session yet (first new project / import a model) - there is nowhere to put the frame number";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -62,7 +63,8 @@ AppOutcome AppSession::set_frame(int frame, const std::string &action) {
 }
 
 std::string AppSession::reevaluate_at_the_live_frame() {
-    if (session_ == nullptr) return std::string();
+    if (session_ == nullptr)
+        return std::string();
     const int start = session_->meta().start_frame;
     const int live_end = static_cast<int>(session_->timeline_end());
     int target = session_->display_frame();
@@ -70,8 +72,8 @@ std::string AppSession::reevaluate_at_the_live_frame() {
     if (target < start || target > live_end) {
         const int old = target;
         target = start;
-        note = "(this step made the live range [" + std::to_string(start) + ", " +
-               std::to_string(live_end) + "], and the frame it stood at before, " + std::to_string(old) +
+        note = "(this step made the live range [" + std::to_string(start) + ", " + std::to_string(live_end) +
+               "], and the frame it stood at before, " + std::to_string(old) +
                ", is not inside it => the session stands at the start frame " + std::to_string(start) + ")";
     }
     session_->go_to(static_cast<FrameIndex>(target));
@@ -82,12 +84,14 @@ std::string AppSession::reevaluate_at_the_live_frame() {
 }
 
 void AppSession::reevaluate_after_edit(AppOutcome *outcome) {
-    if (outcome == nullptr) return;
+    if (outcome == nullptr)
+        return;
     outcome->message += reevaluate_at_the_live_frame();
 }
 
 std::string AppSession::refresh_after_edit() {
-    if (session_ == nullptr) return std::string();
+    if (session_ == nullptr)
+        return std::string();
     session_->refresh_after_edit();
     return reevaluate_at_the_live_frame();
 }
@@ -120,9 +124,8 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = std::string(undo_direction ? "undo" : "redo") + " " + quote(step.label) + ":" +
-                      std::to_string(step.deltas) + " deltas; depth " +
-                      std::to_string(step.depth_before) + " -> " + std::to_string(step.depth_after) +
-                      ", cursor " + std::to_string(step.cursor_before) + " -> " +
+                      std::to_string(step.deltas) + " deltas; depth " + std::to_string(step.depth_before) + " -> " +
+                      std::to_string(step.depth_after) + ", cursor " + std::to_string(step.cursor_before) + " -> " +
                       std::to_string(step.cursor_after) + " (one step = one gesture)";
     reevaluate_after_edit(&outcome);
     return finish(std::move(outcome));
@@ -136,7 +139,8 @@ AppOutcome AppSession::select_index(int index, const char *command, const std::s
     AppOutcome outcome = begin(command, action);
     if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
-        outcome.message = "selected bone #" + std::to_string(index) + ": there is no model yet (a selection is a bone index of the model)";
+        outcome.message = "selected bone #" + std::to_string(index) +
+                          ": there is no model yet (a selection is a bone index of the model)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -145,14 +149,16 @@ AppOutcome AppSession::select_index(int index, const char *command, const std::s
     if (index < 0 || index >= bones) {
         outcome.status = "refused";
         outcome.message = "selected bone #" + std::to_string(index) + ": this model has only " + std::to_string(bones) +
-                          " bones (legal indices 0.." + std::to_string(bones - 1) + ") - an out of range index must not be silently clamped";
+                          " bones (legal indices 0.." + std::to_string(bones - 1) +
+                          ") - an out of range index must not be silently clamped";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     if (!gizmo_.has_session()) {
         outcome.status = "refused";
-        outcome.message = "selected bone #" + std::to_string(index) +
-                          ": the operator session is not attached to this session (that is a defect: the loading path must adopt it)";
+        outcome.message =
+            "selected bone #" + std::to_string(index) +
+            ": the operator session is not attached to this session (that is a defect: the loading path must adopt it)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -169,7 +175,8 @@ AppOutcome AppSession::select_index(int index, const char *command, const std::s
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "selected bone #" + std::to_string(index) + " " + quote(selected_bone_name()) +
-                      "(a viewport pick and an outline row click land on the SAME selected_bone and the same verdict)" + extra;
+                      "(a viewport pick and an outline row click land on the SAME selected_bone and the same verdict)" +
+                      extra;
     return finish(std::move(outcome));
 }
 
@@ -188,8 +195,9 @@ AppOutcome AppSession::select_model(const std::string &action) {
     gizmo_.clear_selection();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "the MODEL (not a bone) was selected: the bone selection is cleared (selected_bone=-1) - row 0 of the outline is the model row;"
-                      " the viewport and the outline look at that one state";
+    outcome.message =
+        "the MODEL (not a bone) was selected: the bone selection is cleared (selected_bone=-1) - row 0 of the outline is the model row;"
+        " the viewport and the outline look at that one state";
     return finish(std::move(outcome));
 }
 
@@ -197,8 +205,9 @@ AppOutcome AppSession::pick(float px, float py, const std::string &action) {
     AppOutcome outcome = begin("pick", action);
     if (session_ == nullptr || !gizmo_.has_session()) {
         outcome.status = "refused";
-        outcome.message = "viewport pick (" + number_text(px) + ", " + number_text(py) +
-                          "): there is no session yet (first new project / import a model) - picking wants the bone world positions computed by the evaluator";
+        outcome.message =
+            "viewport pick (" + number_text(px) + ", " + number_text(py) +
+            "): there is no session yet (first new project / import a model) - picking wants the bone world positions computed by the evaluator";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -209,14 +218,14 @@ AppOutcome AppSession::pick(float px, float py, const std::string &action) {
     const GizmoOpResult result = gizmo_.run_op(op, 0);
     if (!result.ok) {
         outcome.status = "refused";
-        outcome.message = "viewport pick (" + number_text(px) + ", " + number_text(py) +
-                          ") was refused:" + result.error;
+        outcome.message =
+            "viewport pick (" + number_text(px) + ", " + number_text(py) + ") was refused:" + result.error;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const std::string evidence = "; pixel (" + number_text(px) + ", " + number_text(py) + "): candidates " +
-                                 std::to_string(result.candidates) + " bones / hit " +
-                                 std::to_string(result.hits) + " bones, verdict " +
+                                 std::to_string(result.candidates) + " bones / hit " + std::to_string(result.hits) +
+                                 " bones, verdict " +
                                  (result.picked ? (result.source.empty() ? std::string("-") : result.source)
                                                 : std::string("(no criterion hit at all)")) +
                                  ", t=" + number_text(result.t);
@@ -225,7 +234,8 @@ AppOutcome AppSession::pick(float px, float py, const std::string &action) {
         outcome.ok = true;
         outcome.status = "ok";
         outcome.message = "viewport pick (" + number_text(px) + ", " + number_text(py) + "): no bone was hit" +
-                          evidence + " => the selection is cleared (that is not a failure: clicking empty space selects nothing)";
+                          evidence +
+                          " => the selection is cleared (that is not a failure: clicking empty space selects nothing)";
         return finish(std::move(outcome));
     }
     AppOutcome selected = select_index(result.bone, "pick", action, evidence);
@@ -246,15 +256,19 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
     const std::string what = "change number (" + component + " = " + number_text(value) + ")";
     if (session_ == nullptr || !gizmo_.has_session()) {
         outcome.status = "refused";
-        outcome.message = what + ": there is no session yet (first File -> New Project / Import PMX . VMD) - there is no motion to write";
+        outcome.message =
+            what +
+            ": there is no session yet (first File -> New Project / Import PMX . VMD) - there is no motion to write";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const std::string bone_name = selected_bone_name();
     if (bone_name.empty()) {
         outcome.status = "refused";
-        outcome.message = what + ": NO BONE IS SELECTED YET - on which bone should this number be written?"
-        " (click a bone in the viewport, or click a row in the outline; row 0 of the outline is the MODEL, not a bone)";
+        outcome.message =
+            what +
+            ": NO BONE IS SELECTED YET - on which bone should this number be written?"
+            " (click a bone in the viewport, or click a row in the outline; row 0 of the outline is the MODEL, not a bone)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -277,11 +291,11 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
     outcome.edit_value = value;
     outcome.message = what + ": bone #" + std::to_string(result.bone) + " " + quote(bone_name) + " frame " +
                       std::to_string(result.frame) + " written into the motion (through the operator '" +
-                      result.edit.operator_name + "' of the write-back seam: status=" + result.edit.status + ", wrote_edit=" +
-                      (result.edit.wrote_edit ? "1" : "0") + ", overwrote " +
+                      result.edit.operator_name + "' of the write-back seam: status=" + result.edit.status +
+                      ", wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") + ", overwrote " +
                       (result.edit_has_rotation ? "rotation" : "translation") + " component; undo stack depth " +
-                      std::to_string(session_->undo_depth()) + " / cursor " +
-                      std::to_string(session_->undo_cursor()) + ")";
+                      std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor()) +
+                      ")";
     return finish(std::move(outcome));
 }
 
@@ -289,16 +303,19 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     AppOutcome outcome = begin("keypose", action);
     if (session_ == nullptr || !gizmo_.has_session()) {
         outcome.status = "refused";
-        outcome.message = "key pose: there is no session yet (first File -> New Project / Import PMX . VMD) - there is no motion to write";
+        outcome.message =
+            "key pose: there is no session yet (first File -> New Project / Import PMX . VMD) - there is no motion to write";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     std::string name = bone_name;
-    if (name.empty()) name = selected_bone_name();
+    if (name.empty())
+        name = selected_bone_name();
     if (name.empty()) {
         outcome.status = "refused";
-        outcome.message = "key pose: NO BONE IS SELECTED YET - the pose seen on this frame is to be written as a key on WHICH bone?"
-        " (click a bone in the viewport, or click a row in the outline; row 0 of the outline is the MODEL, not a bone)";
+        outcome.message =
+            "key pose: NO BONE IS SELECTED YET - the pose seen on this frame is to be written as a key on WHICH bone?"
+            " (click a bone in the viewport, or click a row in the outline; row 0 of the outline is the MODEL, not a bone)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -311,8 +328,8 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     fill_edit(&outcome, result);
     if (!result.ok) {
         outcome.status = "refused";
-        outcome.message = "key pose (bone '" + name + "' frame " + std::to_string(target) + ") was refused:" +
-                          result.error;
+        outcome.message =
+            "key pose (bone '" + name + "' frame " + std::to_string(target) + ") was refused:" + result.error;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -320,14 +337,13 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     outcome.status = "ok";
     outcome.edit_bone = name;
     outcome.edit_frame = target;
-    outcome.message = "key pose: bone #" + std::to_string(result.bone) + " " + quote(name) + " frame " +
-                      std::to_string(target) + " wrote one key (through the operator '" +
-                      result.edit.operator_name + "' of the write-back seam: wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
-                      "; the pose sha256 of this frame " +
-                      result.pose_before_sha256 + " -> " + result.pose_after_sha256 +
-                      " (identical => the frame you saw was not changed by this key write); undo stack depth " +
-                      std::to_string(session_->undo_depth()) + " / cursor " +
-                      std::to_string(session_->undo_cursor()) + ")";
+    outcome.message =
+        "key pose: bone #" + std::to_string(result.bone) + " " + quote(name) + " frame " + std::to_string(target) +
+        " wrote one key (through the operator '" + result.edit.operator_name +
+        "' of the write-back seam: wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
+        "; the pose sha256 of this frame " + result.pose_before_sha256 + " -> " + result.pose_after_sha256 +
+        " (identical => the frame you saw was not changed by this key write); undo stack depth " +
+        std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor()) + ")";
     return finish(std::move(outcome));
 }
 
@@ -336,8 +352,9 @@ AppOutcome AppSession::mouse_op(const GizmoOp &op, const std::string &action) {
     AppOutcome outcome = begin(command, action);
     if (session_ == nullptr || !gizmo_.has_session()) {
         outcome.status = "refused";
-        outcome.message = std::string("viewport mouse (") + command +
-                          "): there is no session yet (first new project / import a model) - dragging wants the bones computed by the evaluator";
+        outcome.message =
+            std::string("viewport mouse (") + command +
+            "): there is no session yet (first new project / import a model) - dragging wants the bones computed by the evaluator";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -351,21 +368,19 @@ AppOutcome AppSession::mouse_op(const GizmoOp &op, const std::string &action) {
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = std::string("viewport mouse (") + command + "): pixel (" + number_text(op.x0) + ", " +
-                      number_text(op.y0) + ") -> (" + number_text(op.x1) + ", " + number_text(op.y1) +
-                      "), bone #" + std::to_string(result.bone) + " " + quote(result.bone_name) +
-                      ", handle " + result.axis_name + ", the transform of this drag " + result.transform_sha256 +
-                      "; write-back seam:" + (result.edit.attempted
-                                          ? ("the operator '" + result.edit.operator_name + "' status=" +
-                                             result.edit.status + " wrote_edit=" +
-                                             (result.edit.wrote_edit ? "1" : "0") + " the uploaded bytes changed=" +
-                                             (result.upload_changed ? "1" : "0"))
-                                          : std::string("did NOT REACH THE WRITE-BACK (this grab produced no edit)"));
+    outcome.message =
+        std::string("viewport mouse (") + command + "): pixel (" + number_text(op.x0) + ", " + number_text(op.y0) +
+        ") -> (" + number_text(op.x1) + ", " + number_text(op.y1) + "), bone #" + std::to_string(result.bone) + " " +
+        quote(result.bone_name) + ", handle " + result.axis_name + ", the transform of this drag " +
+        result.transform_sha256 + "; write-back seam:" +
+        (result.edit.attempted ? ("the operator '" + result.edit.operator_name + "' status=" + result.edit.status +
+                                  " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
+                                  " the uploaded bytes changed=" + (result.upload_changed ? "1" : "0"))
+                               : std::string("did NOT REACH THE WRITE-BACK (this grab produced no edit)"));
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::note_refusal(const std::string &command, const std::string &action,
-                                    const std::string &message) {
+AppOutcome AppSession::note_refusal(const std::string &command, const std::string &action, const std::string &message) {
     AppOutcome outcome = begin(command.c_str(), action);
     outcome.status = "refused";
     outcome.message = message;
@@ -408,7 +423,8 @@ AppPose AppSession::read_pose() {
     }
     const int bone = gizmo_.selected_bone();
     if (bone < 0) {
-        pose.problem = "no bone selected (click a bone in the viewport, or a row in the outline; row 0 of the outline is the MODEL)";
+        pose.problem =
+            "no bone selected (click a bone in the viewport, or a row in the outline; row 0 of the outline is the MODEL)";
         return pose;
     }
     const int frame = session_->display_frame();
@@ -446,9 +462,7 @@ std::vector<std::pair<std::string, double>> AppPose::components() const {
     return out;
 }
 
-int AppSession::selected_bone_index() const {
-    return gizmo_.has_session() ? gizmo_.selected_bone() : -1;
-}
+int AppSession::selected_bone_index() const { return gizmo_.has_session() ? gizmo_.selected_bone() : -1; }
 
 std::string AppSession::selected_bone_name() const {
     return gizmo_.has_session() ? gizmo_.selected_bone_name() : std::string();
