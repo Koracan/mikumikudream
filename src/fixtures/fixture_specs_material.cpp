@@ -12,6 +12,7 @@ namespace {
 constexpr float kRedDiffuse[3] = {0.8f, 0.2f, 0.2f};
 constexpr float kBlueDiffuse[3] = {0.2f, 0.2f, 0.8f};
 
+// 四角按从 -z 看逆时针排、法线朝 -z：可见的那一面与声明的法线必须是同一面（默认相机站在 -z 那一边）。
 io::PmxVertex quad_corner(float x, float y, float u, float v, std::int32_t bone) {
     io::PmxVertex vertex;
     vertex.position[0] = x;
@@ -19,7 +20,7 @@ io::PmxVertex quad_corner(float x, float y, float u, float v, std::int32_t bone)
     vertex.position[2] = 0.0f;
     vertex.normal[0] = 0.0f;
     vertex.normal[1] = 0.0f;
-    vertex.normal[2] = 1.0f;
+    vertex.normal[2] = -1.0f;
     vertex.uv[0] = u;
     vertex.uv[1] = v;
     vertex.edge = 1.0f;
@@ -30,7 +31,7 @@ io::PmxVertex quad_corner(float x, float y, float u, float v, std::int32_t bone)
 }
 
 void add_quad_indices(io::PmxFile &model, std::int32_t a, std::int32_t b, std::int32_t c, std::int32_t d) {
-    model.indices.insert(model.indices.end(), {a, b, c, a, c, d});
+    model.indices.insert(model.indices.end(), {a, c, b, a, d, c});
 }
 
 void add_colour_material(io::PmxFile &model, const std::string &name, const float rgb[3], std::int32_t index_count) {

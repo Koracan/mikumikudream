@@ -27,10 +27,10 @@ constexpr quint32 kMaterialUniformStride = 256;
 static_assert(kMaterialUniformStride % kMaterialUniformBytes == 0,
               "one material segment owns a whole stride of the uniform buffer");
 
-//   哪一边算正面是一次实验的读数，不是从左手法与屏幕 y 的翻转推出来的：模型的 +z 那一边被这个投影画成
-//   逆时针，所以顶点流里法线朝 +z、四角从 +z 看逆时针的那一块站在相机前面时活下来。这一处翻过来，两个
-//   视角的取舍就整体对调（样机 two-facing-quads 的两个视角正是那张对照读数）。
-constexpr QRhiGraphicsPipeline::FrontFace kFrontFace = QRhiGraphicsPipeline::CCW;
+//   哪一边算正面是真资产上量出来的结论，不是从左手法与屏幕 y 的翻转推出来的：同一条管线固定成不剔除画一张
+//   miku 的第 0 帧，再分别用 CCW 与 CW 剔除各画一张，CW 那张与不剔除那张只差 0.09% 的像素（开放的面片与
+//   轮廓边），CCW 那张差 6.8%（留下的是远侧表面，也就是模型内壁）。这一处翻过来，两个视角的取舍整体对调。
+constexpr QRhiGraphicsPipeline::FrontFace kFrontFace = QRhiGraphicsPipeline::CW;
 
 const char *const kVertexShaderHlsl = R"Hlsl(
 cbuffer Camera : register(b0)
