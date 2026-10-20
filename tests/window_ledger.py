@@ -385,9 +385,10 @@ WINDOW_COLD_START_BUDGETS = {
         " whole module: the two fixtures' three blocks are opened on that one session, and the four pictures"
         " (two views x the gpu arm / the cpu arm) are four render_frame requests on it - the second view is one"
         " camera orbit of that same session, so a second launch would be a different camera and a different"
-        " session. 1 is what the worker's own counter reads. The expected colours and which block faces which"
-        " way are read out of the fixture's PMX bytes by the criterion itself, and every counter-proof is"
-        " arithmetic over readings it builds, so nothing else here starts a process"),
+        " session. 1 is what the worker's own counter reads. The expected colours and the normals that decide"
+        " which block belongs in a view are read out of the fixture's PMX bytes by the criterion itself, and the"
+        " camera's eye / look_at is the command line program's viewport reading (that program links no Qt, so it"
+        " starts no window at all); every counter-proof is arithmetic over readings it builds"),
     "test_155_the_window_run_draws_with_the_gpu": (2, "two window launches, and neither can share the"
         " other's window: ONE real-display window with its control port carries the whole first half (the"
         " host's own default cell, the frame the gpu draws and the four corners of it, and the cpu arm of"
