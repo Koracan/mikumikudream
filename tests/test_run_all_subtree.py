@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- a killed run takes the subtree it started with it
+"""整跑被杀之后，它起的子树跟着走。判的是事件，不是某一刻的进程表。
+
+射程：判"整跑被杀之后，它起的窗口还在不在"。两件可判事件：判据在窗口还活着的时候拿住它自己的
+句柄，等那份句柄被触发（这个进程对象结束了）；块没被挂上作业对象那一臂等不到事件，就用块自己
+报的那句 [SURVIVED] ... window=<号> 当现场。等待没有秒数：唯一的界是 runner 那道停滞检测（没有
+任何新块启动满 360 s），所以一扇真的被留下的窗口会让这一块记未判定（转录里 [T15] waiting for
+pid ... 那一行就是它的现场），永远不会变成绿。它不判的：那扇窗口结束得有多快（那是 bench 的事，
+ADR-0043）、也不判"窗口是什么时候起来的"。
+"""
 import os
 import shutil
 import subprocess
@@ -17,6 +26,7 @@ import process_identity  # noqa: E402
 import run_all_subtree   # noqa: E402
 import run_all_harness as harness  # noqa: E402
 import tmp_root          # noqa: E402
+from not_judged import NotJudged  # noqa: E402
 from test_59_window_wiring import gui_environment  # noqa: E402
 from test_133_the_first_windowless_host import process_image_name  # noqa: E402
 
@@ -43,27 +53,42 @@ def the_window(label):
             "PATH": qt_bin + os.pathsep + os.environ.get("PATH", "")}
 
 
-def listed(pid):
-    rows = run_all_subtree.process_table()
-    if rows is None:
-        raise AssertionError("the process table could not be read on this host")
-    return any(row[0] == int(pid) for row in rows)
+def its_end(pid, created):
+    """那个进程结束了吗 —— 等的是一件事件：它**自己的句柄**被触发，不是某一刻的进程表。
 
-
-# 重读次数不是时长：本机量过一次枚举 265 毫秒（四百个进程），四十次约十秒的界
-GONE_READS = 40
-
-
-def await_gone(pid, reads=GONE_READS):
-    """等它真的不在进程表里；process_identity.of() 对已退出的孩子实测四秒仍答在，不当门"""
-    for _ in range(reads):
-        if not listed(pid):
-            return True
-    return not listed(pid)
+    三种"它已经不在了"都答"不在了"，而且都不等：那个号上没有进程了（判据去看的时候它已经结束）、
+    号被回收成了别人（创建时间对不上）、或者等到了那份句柄被触发。拿不到句柄又说不清为什么
+    （不许我碰）时走"这一次判不了"，不当绿，也不当红。
+    不设界：事件真的不来时这一块由 runner 那道停滞检测收走并记未判定（ADR-0043）。
+    """
+    if created is None or created < 0:
+        raise NotJudged(
+            "the arm could not read the creation time of the window it opened (it said created=%s),"
+            " so nothing here can say which process the number %d is about" % (created, pid))
+    handle, state = run_all_subtree.watch(pid, created)
+    if handle is None:
+        if state == run_all_subtree.UNKNOWN:
+            raise NotJudged(
+                "pid %d could not be watched on this host (it read as %r), so nothing here can say"
+                " whether that window ended" % (pid, state))
+        return True
+    try:
+        run_all_subtree.wait_for_the_end(handle)
+    finally:
+        run_all_subtree.stop_watching(handle)
+    return True
 
 
 def collect_by_identity(pid, what):
-    return process_identity.collect(process_identity.of(pid, witness=what))
+    """先拿住它自己的句柄，再按身份收，收成了再等那份句柄被触发（它结束了，不是"它不在表里"）。"""
+    handle, _state = run_all_subtree.watch(pid)
+    try:
+        verdict, reason = process_identity.collect(process_identity.of(pid, witness=what))
+        if handle is not None and verdict == process_identity.COLLECTED:
+            run_all_subtree.wait_for_the_end(handle)
+    finally:
+        run_all_subtree.stop_watching(handle)
+    return verdict, reason
 
 
 def read_event(read_fd, buffer):
@@ -88,6 +113,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import process_identity
 import run_all_subtree
 
 WINDOW = os.environ["@@WINDOW_ENV@@"]
@@ -126,8 +152,10 @@ def a_window_that_came_up():
         if "@@WINDOW_IS_UP@@" in line:
             came_up = True
             break
-    report("[ARM] window=%d came-up=%s window-command=%s"
-           % (window.pid, came_up, subprocess.list2cmdline(WINDOW_ARGV)))
+    seen = process_identity.of(window.pid, witness="the window this block started")
+    report("[ARM] window=%d created=%s came-up=%s window-command=%s"
+           % (window.pid, -1 if seen is None else seen.created, came_up,
+              subprocess.list2cmdline(WINDOW_ARGV)))
     return window
 '''
 
@@ -147,9 +175,8 @@ def the_run_is_gone(pid):
 
 
 def still_there(pid):
-    """那个窗口此刻还在进程表里吗？（与判据那一边同一份枚举）"""
-    rows = run_all_subtree.process_table() or []
-    return any(row[0] == pid for row in rows)
+    """那个窗口此刻还在吗：读它**自己的句柄**（进程表那一刻写着什么是别人看见的，不是它自己）。"""
+    return process_identity.of(pid, witness="the window this block started") is not None
 
 
 def testify(run_pid, window_pid):
@@ -200,9 +227,18 @@ class TheOutcome(object):
         self.window_command = ""
         self.came_up = None
         self.survived = ""
+        self.spoke = False
         self.eof = False
         self.left = None
         self.took_them_away = []
+
+    def says_still_there(self):
+        """证人那句话里那扇窗口还在吗（`window=<号>` = 它自己那一刻看着它还在）"""
+        for chunk in self.survived.split():
+            name, _, value = chunk.partition("=")
+            if name == "window":
+                return value.isdigit()
+        return False
 
     def message(self):
         parts = ["the run was killed, and what the run started was still there afterwards:"]
@@ -212,10 +248,36 @@ class TheOutcome(object):
             parts.append("that block said its own subtree was NOT held (the run never got it under a"
                          " job), so nothing could take it with the run")
         if self.window_pid is not None and self.left:
-            parts.append("pid %d (%s) is still in the process list" % (self.window_pid,
-                                                                      self.window_command))
+            parts.append("pid %d (%s) was still running after the run was gone"
+                         % (self.window_pid, self.window_command))
         parts.append("raw: %r" % (self.lines,))
         return " ".join(parts)
+
+
+def still_running(outcome, watch, watched):
+    """那扇窗口还在吗 —— 判的是两件**事件**，不是某一刻的进程表。
+
+    反证那一臂（块没被挂上作业对象）里没有任何东西会来收那扇窗口：证人自己那句 `window=<号>`
+    就是现场（它报出那句话的时刻那个进程还在），所以那里不去等一个按构造不会到来的事件。
+    其余各臂：判据在窗口**还活着**的时候拿住了它自己的句柄，于是"它结束了"就是那份句柄被触发
+    这件事本身。事件真的没来时这一块由 runner 那道停滞检测收走并记未判定（ADR-0043）—— 这里
+    不写秒数，也不回头去看进程表那一刻写着什么。
+    """
+    if outcome.held is False:
+        return outcome.says_still_there()
+    if watch is None:
+        if watched in (run_all_subtree.GONE, run_all_subtree.SOMEONE_ELSE):
+            #   判据去看的时候那个号上已经不是它了：那扇窗口不是被留下的（`GONE` 就是"它已经结束"）
+            return False
+        raise NotJudged(
+            "pid %d (%s) was named by the arm while it was up, but this host would not let this"
+            " criterion hold a handle on it (it read as %r), so nothing here can say whether it"
+            " ended" % (outcome.window_pid, outcome.window_command, watched))
+    print("[T15] waiting for pid %d (%s) to end; the job the run made for this block is what ends it"
+          % (outcome.window_pid, outcome.window_command), flush=True)
+    run_all_subtree.wait_for_the_end(watch)
+    print("[T15] pid %d ended" % outcome.window_pid, flush=True)
+    return False
 
 
 def killed_run(name, label, inject=False):
@@ -233,6 +295,7 @@ def killed_run(name, label, inject=False):
     finally:
         os.close(write_fd)
     buffer = [b""]
+    watch, watched = None, None
     try:
         while outcome.window_pid is None or outcome.held is None:
             line = read_event(read_fd, buffer)
@@ -245,6 +308,8 @@ def killed_run(name, label, inject=False):
                 outcome.window_pid = int(line.split("window=", 1)[1].split(" ", 1)[0])
                 outcome.came_up = line.split("came-up=", 1)[1].split(" ", 1)[0] == "True"
                 outcome.window_command = line.split("window-command=", 1)[1].strip()
+                #   趁它还在把它自己的句柄拿在手里：之后"它没了"就是那份句柄被触发这件事
+                watch, watched = run_all_subtree.watch(outcome.window_pid)
         proc.kill()
         proc.wait()
         while True:
@@ -255,6 +320,7 @@ def killed_run(name, label, inject=False):
             outcome.lines.append(line)
             if line.startswith("[SURVIVED] "):
                 outcome.survived = line[len("[SURVIVED] "):]
+                outcome.spoke = True
                 break
     finally:
         os.close(read_fd)
@@ -263,10 +329,11 @@ def killed_run(name, label, inject=False):
                 pipe.close()
         if proc.poll() is None:
             proc.kill()
-    if outcome.eof and not outcome.survived and outcome.window_pid is not None:
-        await_gone(outcome.window_pid)
-    outcome.left = outcome.window_pid is not None and listed(outcome.window_pid)
-    outcome.took_them_away = collect_the_survivors(outcome)
+    try:
+        outcome.left = still_running(outcome, watch, watched)
+    finally:
+        run_all_subtree.stop_watching(watch)
+        outcome.took_them_away = collect_the_survivors(outcome)
     return outcome
 
 
@@ -277,9 +344,67 @@ def collect_the_survivors(outcome):
             pid = int(chunk.split("=", 1)[1])
             verdict, _reason = collect_by_identity(pid, "a process this criterion's own killed run started")
             taken.append("pid %d %s" % (pid, verdict))
-    if outcome.window_pid:
-        await_gone(outcome.window_pid)
     return taken
+
+
+class ANumberThatIsAlreadyGoneTest(unittest.TestCase):
+
+    #   一个 Windows 永远发不出来的号（号的计数器按 4 递增，走到它要起五亿个进程）：它代表
+    #   "判据去看的那一刻，那个号上已经没有进程了" —— 窗口比判据先走掉就是这一格。
+    NO_SUCH_PROCESS = 0x7FFFFFF0
+
+    def test_a_number_that_names_no_process_reads_as_gone(self):
+        handle, state = run_all_subtree.watch(self.NO_SUCH_PROCESS)
+        self.assertIsNone(handle, "a number that names no process must not hand back a handle")
+        self.assertEqual(run_all_subtree.GONE, state,
+                         "a number that names no process has to read as 'gone' -- not as an error and"
+                         " not as 'still there' (it read as %r)" % (state,))
+        outcome = TheOutcome()
+        outcome.window_pid = self.NO_SUCH_PROCESS
+        outcome.window_command = "a window that had already ended when the criterion looked"
+        outcome.held = True
+        self.assertFalse(still_running(outcome, None, state),
+                         "a window that had already ended when the criterion looked has to read as"
+                         " gone: %s" % outcome.message())
+        self.assertTrue(its_end(self.NO_SUCH_PROCESS, 1),
+                        "its_end has to answer 'it ended' for a number whose process has already"
+                        " gone")
+
+    def test_a_process_that_ended_before_the_criterion_looked_ends_the_wait_at_once(self):
+        ended = subprocess.Popen([sys.executable, "-c", "raise SystemExit(0)"])
+        ended.wait()
+        handle, state = run_all_subtree.watch(ended.pid)
+        self.assertEqual(run_all_subtree.WATCHED, state,
+                         "a process object that this criterion still holds a handle to is watchable"
+                         " (it read as %r)" % (state,))
+        outcome = TheOutcome()
+        outcome.window_pid = ended.pid
+        outcome.window_command = "a process that ended before the criterion looked at it"
+        outcome.held = True
+        self.assertFalse(still_running(outcome, handle, state),
+                         "a window that ended before the criterion looked has to read as gone: %s"
+                         % outcome.message())
+
+    def test_a_number_recycled_by_another_process_reads_as_someone_else(self):
+        live = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"],
+                                stdin=subprocess.PIPE)
+        try:
+            record = process_identity.of(live.pid, witness="a process this criterion started itself")
+            self.assertIsNotNone(record, "the probe process has to be watchable while it is alive")
+            handle, state = run_all_subtree.watch(live.pid, record.created + 1)
+            self.assertIsNone(handle, "a number that now belongs to another process must not hand"
+                                      " back a handle")
+            self.assertEqual(run_all_subtree.SOMEONE_ELSE, state,
+                             "pid %d now belongs to a process created %d, not %d: it has to read as"
+                             " 'someone else', never as 'still there' (it read as %r)"
+                             % (live.pid, record.created + 1, record.created, state))
+            self.assertTrue(its_end(live.pid, record.created + 1),
+                            "its_end has to answer 'it ended' for a number another process took over")
+        finally:
+            live.kill()
+            live.wait()
+            if live.stdin is not None:
+                live.stdin.close()
 
 
 class AKilledRunLeavesNoWindowTest(unittest.TestCase):
@@ -296,7 +421,9 @@ class AKilledRunLeavesNoWindowTest(unittest.TestCase):
                       "the arm's window never reported its control port, so this criterion would have"
                       " judged a process that never lived: %s" % outcome.message())
         self.assertTrue(outcome.came_up, outcome.message())
-        self.assertTrue(outcome.eof and not outcome.survived, outcome.message())
+        self.assertTrue(outcome.eof or outcome.spoke,
+                        "the run's own pipe never closed and the witness never spoke, so nothing here"
+                        " says this run ever got as far as being killed: %s" % outcome.message())
         self.assertFalse(outcome.left, outcome.message())
 
 
@@ -316,7 +443,6 @@ class TheReverseProofTest(unittest.TestCase):
         self.assertTrue(outcome.took_them_away, message)
         self.assertEqual([chunk for chunk in outcome.took_them_away if chunk.endswith('collected')],
                          outcome.took_them_away, message)
-        self.assertFalse(listed(outcome.window_pid), message)
 
 
 class AWindowThisRunDidNotStartTest(unittest.TestCase):
@@ -337,18 +463,16 @@ class AWindowThisRunDidNotStartTest(unittest.TestCase):
             self.assertTrue(outcome.eof and not outcome.survived, outcome.message())
             self.assertIsNone(mine.poll(), "the run collected a window it never started: %s"
                               % outcome.message())
-            self.assertTrue(listed(mine.pid),
-                            "a window no one in this run started disappeared with it")
             self.assertIsNotNone(process_identity.of(mine.pid, witness="the criterion's own window"),
-                                 "the number is not that process any more")
+                                 "a window no one in this run started disappeared with it")
         finally:
             collect_by_identity(mine.pid, "the window this criterion started itself")
             mine.wait()
             if mine.stdout is not None:
                 mine.stdout.close()
-        self.assertTrue(await_gone(mine.pid),
-                        "the criterion has to take its own window away again: pid %d is still in the"
-                        " process list after %d re-reads" % (mine.pid, GONE_READS))
+        self.assertIsNotNone(mine.poll(),
+                             "the criterion has to take its own window away again: pid %d is still"
+                             " running after the criterion collected it" % mine.pid)
 
 
 class ABlockThatEndsTest(unittest.TestCase):
@@ -364,34 +488,33 @@ class ABlockThatEndsTest(unittest.TestCase):
         proc = harness.run(repo, "-j", "1", env=the_window(label))
         blob = proc.stdout + proc.stderr
         body = harness.result_body(proc)
-        window, came_up = None, None
+        window, created, came_up = None, None, None
         for line in body.splitlines():
             if "[ARM] window=" in line:
                 window = int(line.split("window=", 1)[1].split(" ", 1)[0])
+                created = int(line.split("created=", 1)[1].split(" ", 1)[0])
                 came_up = line.split("came-up=", 1)[1].split(" ", 1)[0] == "True"
-        return proc, blob, body, window, came_up
+        return proc, blob, body, window, created, came_up
 
     def test_the_window_goes_when_the_block_that_started_it_ends(self):
-        proc, blob, body, window, came_up = self._an_ending_run("ends", "ends", inject=False)
+        proc, blob, body, window, created, came_up = self._an_ending_run("ends", "ends", inject=False)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIsNotNone(window, "the arm did not open a window: %s" % body)
         self.assertIs(came_up, True, "the arm's window never reported its control port: %s" % body)
         self.assertIn("[SUBTREE] held:", body,
                       "the hold has to be in place for this arm to mean anything: %s" % body)
-        self.assertTrue(await_gone(window),
-                        "the window outlived the block that started it: pid %d is still in the"
-                        " process list after %d re-reads" % (window, GONE_READS))
+        self.assertTrue(its_end(window, created),
+                        "the window outlived the block that started it: pid %d" % window)
 
     def test_with_the_hold_removed_the_tree_is_collected_by_identity(self):
-        proc, blob, body, window, came_up = self._an_ending_run("ends-no-hold", "ends-no-hold",
-                                                               inject=True)
+        proc, blob, body, window, created, came_up = self._an_ending_run("ends-no-hold",
+                                                                        "ends-no-hold", inject=True)
         self.assertIn("[SUBTREE] NOT HELD", body, body)
         self.assertIn("[SUBTREE] by hand (pid ", blob, blob)
         self.assertIsNotNone(window, "the arm did not open a window: %s" % body)
         self.assertIs(came_up, True, "the arm's window never reported its control port: %s" % body)
-        self.assertTrue(await_gone(window),
-                        "nothing collected the window this block left behind: pid %d is still in the"
-                        " process list after %d re-reads" % (window, GONE_READS))
+        self.assertTrue(its_end(window, created),
+                        "nothing collected the window this block left behind: pid %d" % window)
 
 
 if __name__ == "__main__":

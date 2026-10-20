@@ -46,6 +46,13 @@ if _IS_WINDOWS:
     _kernel32.Process32FirstW.argtypes = (wintypes.HANDLE, ctypes.c_void_p)
     _kernel32.Process32NextW.restype = wintypes.BOOL
     _kernel32.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.c_void_p)
+    _kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    _kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    _kernel32.GetProcessTimes.restype = wintypes.BOOL
+    _kernel32.GetProcessTimes.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.FILETIME),
+                                          ctypes.POINTER(wintypes.FILETIME),
+                                          ctypes.POINTER(wintypes.FILETIME),
+                                          ctypes.POINTER(wintypes.FILETIME))
 else:
     _kernel32 = None
 
@@ -53,6 +60,10 @@ JOB_OBJECT_QUERY = 0x0004
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 PROCESS_SET_QUOTA = 0x0100
 PROCESS_TERMINATE = 0x0001
+PROCESS_SYNCHRONIZE = 0x00100000
+INFINITE = 0xFFFFFFFF
+#: OpenProcess 对一个不存在的号答的就是它 —— 与"不许我碰"（ERROR_ACCESS_DENIED）要分开
+ERROR_INVALID_PARAMETER = 87
 # KILL_ON_JOB_CLOSE 一关句柄就收掉整棵树；除此之外不设别的限额（这不是沙箱，是收尾）
 KILL_ON_JOB_CLOSE = 0x2000
 JobObjectExtendedLimitInformation = 9
@@ -131,6 +142,58 @@ def process_table():
     finally:
         _kernel32.CloseHandle(snapshot)
     return rows
+
+
+def created_on(handle):
+    """那份句柄上读到的创建时间（100 ns 一格的那个整数）；读不到 -> None。"""
+    made, gone, kernel, user = (wintypes.FILETIME(), wintypes.FILETIME(),
+                                wintypes.FILETIME(), wintypes.FILETIME())
+    if not _kernel32.GetProcessTimes(handle, ctypes.byref(made), ctypes.byref(gone),
+                                     ctypes.byref(kernel), ctypes.byref(user)):
+        return None
+    return (int(made.dwHighDateTime) << 32) | int(made.dwLowDateTime)
+
+
+#: watch() 的四种结局，调用方按**值**分（与 tools/process_identity.py 那四个刻意的同形）
+WATCHED = "watched"            #: 句柄在手里：那份句柄被触发就是"它结束了"
+GONE = "gone"                  #: 那个号上已经没有进程了（OpenProcess 的 ERROR_INVALID_PARAMETER）
+SOMEONE_ELSE = "someone-else"  #: 号上还有进程，但创建时间对不上：它原来指的那个早就结束了
+UNKNOWN = "unknown"            #: 拿不到句柄，也说不清为什么（不许我碰之类）
+
+
+def watch(pid, created=None):
+    """趁它还在，拿住它**自己的句柄** -> (handle, 结局)。
+
+    "它还在不在"要判的是一件事件（这个进程对象结束了），判据自己打开的那份句柄就是这个事件的
+    载体：句柄收着，号不会被回收给别人，进程表那一刻写着什么与它无关。结局分四种，因为
+    "已经不在"（可以据此下结论）与"不许我碰"（下不了结论）不是同一件事：
+    WATCHED 拿到句柄 / GONE 那个号上没有进程 / SOMEONE_ELSE 号被回收成了别人 / UNKNOWN 说不清。
+    created 给了就在**同一个句柄**上核一次创建时间：对不上就是 SOMEONE_ELSE。
+    """
+    if _kernel32 is None:
+        return None, UNKNOWN
+    handle = _kernel32.OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+                                   False, int(pid))
+    if not handle:
+        return None, (GONE if ctypes.get_last_error() == ERROR_INVALID_PARAMETER else UNKNOWN)
+    if created is not None and created_on(handle) != int(created):
+        _kernel32.CloseHandle(handle)
+        return None, SOMEONE_ELSE
+    return handle, WATCHED
+
+
+def wait_for_the_end(handle):
+    """等那份句柄被触发 —— 那是"这个进程结束了"这件事本身，不是某一刻的进程表，也不取时间。
+
+    不设界：那个事件没来（产品真的把它留下了）时，这一块由 runner 那道停滞检测收走并记未判定，
+    不由这里随手写一个秒数（ADR-0043：判据不读负载）。
+    """
+    _kernel32.WaitForSingleObject(handle, INFINITE)
+
+
+def stop_watching(handle):
+    if handle:
+        _kernel32.CloseHandle(handle)
 
 
 def descendants(root_pid, table=None):
