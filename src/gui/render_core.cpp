@@ -27,6 +27,11 @@ constexpr quint32 kMaterialUniformStride = 256;
 static_assert(kMaterialUniformStride % kMaterialUniformBytes == 0,
               "one material segment owns a whole stride of the uniform buffer");
 
+//   哪一边算正面是一次实验的读数，不是从左手法与屏幕 y 的翻转推出来的：模型的 +z 那一边被这个投影画成
+//   逆时针，所以顶点流里法线朝 +z、四角从 +z 看逆时针的那一块站在相机前面时活下来。这一处翻过来，两个
+//   视角的取舍就整体对调（样机 two-facing-quads 的两个视角正是那张对照读数）。
+constexpr QRhiGraphicsPipeline::FrontFace kFrontFace = QRhiGraphicsPipeline::CCW;
+
 const char *const kVertexShaderHlsl = R"Hlsl(
 cbuffer Camera : register(b0)
 {
@@ -193,6 +198,8 @@ void RenderCore::release() {
     placeholder_material_resources_ = nullptr;
     delete pipeline_;
     pipeline_ = nullptr;
+    delete pipeline_cull_none_;
+    pipeline_cull_none_ = nullptr;
     delete pixel_uniform_buffer_;
     pixel_uniform_buffer_ = nullptr;
     delete pixel_shader_resources_;
@@ -229,6 +236,8 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     placeholder_material_resources_ = nullptr;
     delete pipeline_;
     pipeline_ = nullptr;
+    delete pipeline_cull_none_;
+    pipeline_cull_none_ = nullptr;
     delete pixel_uniform_buffer_;
     pixel_uniform_buffer_ = nullptr;
     delete pixel_shader_resources_;
@@ -282,20 +291,32 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         QRhiVertexInputAttribute(0, 1, QRhiVertexInputAttribute::Float3, kNormalOffset),
     });
 
-    pipeline_ = graphics->newGraphicsPipeline();
-    pipeline_->setTopology(QRhiGraphicsPipeline::Triangles);
-    pipeline_->setShaderStages(
-        {QRhiShaderStage(QRhiShaderStage::Vertex, make_hlsl_shader(QShader::VertexStage, kVertexShaderHlsl)),
-         QRhiShaderStage(QRhiShaderStage::Fragment, make_hlsl_shader(QShader::FragmentStage, kFragmentShaderHlsl))});
-    pipeline_->setVertexInputLayout(layout);
-    pipeline_->setShaderResourceBindings(placeholder_material_resources_);
-    pipeline_->setRenderPassDescriptor(target_->renderPassDescriptor());
-    pipeline_->setDepthTest(true);
-    pipeline_->setDepthWrite(true);
-    pipeline_->setDepthOp(QRhiGraphicsPipeline::Less);
-    pipeline_->setCullMode(QRhiGraphicsPipeline::None);
-    pipeline_->setSampleCount(target_->sampleCount());
-    if (!pipeline_->create()) {
+    //   两条管线只差剔除这一格：同一条 srb 布局、同一份着色器，逐段按材质的声明挑一条。
+    const auto make_model_pipeline = [&](QRhiGraphicsPipeline::CullMode cull, const char *what) {
+        QRhiGraphicsPipeline *pipeline = graphics->newGraphicsPipeline();
+        pipeline->setTopology(QRhiGraphicsPipeline::Triangles);
+        pipeline->setShaderStages(
+            {QRhiShaderStage(QRhiShaderStage::Vertex, make_hlsl_shader(QShader::VertexStage, kVertexShaderHlsl)),
+             QRhiShaderStage(QRhiShaderStage::Fragment,
+                             make_hlsl_shader(QShader::FragmentStage, kFragmentShaderHlsl))});
+        pipeline->setVertexInputLayout(layout);
+        pipeline->setShaderResourceBindings(placeholder_material_resources_);
+        pipeline->setRenderPassDescriptor(target_->renderPassDescriptor());
+        pipeline->setDepthTest(true);
+        pipeline->setDepthWrite(true);
+        pipeline->setDepthOp(QRhiGraphicsPipeline::Less);
+        pipeline->setCullMode(cull);
+        pipeline->setFrontFace(kFrontFace);
+        pipeline->setSampleCount(target_->sampleCount());
+        if (!pipeline->create()) {
+            delete pipeline;
+            return static_cast<QRhiGraphicsPipeline *>(nullptr);
+        }
+        return pipeline;
+    };
+    pipeline_ = make_model_pipeline(QRhiGraphicsPipeline::Back, "back-face culling");
+    pipeline_cull_none_ = make_model_pipeline(QRhiGraphicsPipeline::None, "two-sided");
+    if (pipeline_ == nullptr || pipeline_cull_none_ == nullptr) {
         *failure = "[FAIL] viewport: cannot create the graphics pipeline (D3DCompile rejected the vertex/fragment HLSL "
                    "or the input layout)";
         return false;
@@ -476,7 +497,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
 }
 
 void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
-    if (!ready_ || cb == nullptr || pipeline_ == nullptr)
+    if (!ready_ || cb == nullptr || pipeline_ == nullptr || pipeline_cull_none_ == nullptr)
         return;
 
     float uniform[16];
@@ -509,7 +530,8 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
     cb->beginPass(target_, display_.clear_colour, {1.0f, 0});
     cb->setViewport(
         QRhiViewport(0.0f, 0.0f, static_cast<float>(frame.pixels.width()), static_cast<float>(frame.pixels.height())));
-    cb->setGraphicsPipeline(pipeline_);
+    //   逐段挑管线：声明了禁用剔除的那一段两面都画，其余段剔除背面。选中的那一条只在换段时才重新绑定。
+    QRhiGraphicsPipeline *bound = nullptr;
     std::size_t segment = 0;
     for (std::size_t i = 0; i < vertex_buffers_.size() && i < frame.instances.size(); i++) {
         const RenderCoreInstance &instance = frame.instances[i];
@@ -523,6 +545,11 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
             const cpu_render::MaterialSegment &material = instance.materials[slot];
             if (material.index_count == 0)
                 continue;
+            QRhiGraphicsPipeline *wanted = material.culling_disabled ? pipeline_cull_none_ : pipeline_;
+            if (wanted != bound) {
+                cb->setGraphicsPipeline(wanted);
+                bound = wanted;
+            }
             cb->setShaderResources(material_resources_[segment + slot]);
             cb->setVertexInput(0, 1, &input, index_buffers_[i], material.index_offset * sizeof(quint32),
                                QRhiCommandBuffer::IndexUInt32);

@@ -100,7 +100,9 @@ class RenderCore {
     // 一帧的每段材质 uniform 与逐段的着色资源（绘制时只切换这一族）。
     QRhiBuffer *material_buffer_ = nullptr;
     std::vector<QRhiShaderResourceBindings *> material_resources_;
+    //   两条模型管线只差剔除这一格；绘制时按段的声明挑一条。
     QRhiGraphicsPipeline *pipeline_ = nullptr;
+    QRhiGraphicsPipeline *pipeline_cull_none_ = nullptr;
     // 世界的那些线（网格与坐标轴）读上面那一份相机；手柄那一份读像素矩阵，于是两处各有一份 uniform。
     QRhiBuffer *pixel_uniform_buffer_ = nullptr;
     QRhiShaderResourceBindings *pixel_shader_resources_ = nullptr;
