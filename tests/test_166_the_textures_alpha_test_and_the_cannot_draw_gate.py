@@ -27,11 +27,12 @@ RLE 压缩的 bmp / RLE 压缩的 tga / 32 位 bmp / origin 位 0 的 tga / orig
     哪一边"由 PMX 自己写的 uv 定（v=0 那一对顶点在画面上那一侧，贴图第一行就在那一侧），不靠事先知道。
 六、门：一台离屏窗口上选 gpu 是具名拒绝、一个文件都不留，而且这台宿主启动时留一行点名日志（点名那个
     渲染器、理由与它留在 cpu 这件事），会话那一格仍是 cpu；真窗口那台同一处没有这一行（门在那儿兑现了）。
-七、alpha test 比的是贴图自己的 alpha：样机里不透明度 0.4 的那一块（translucent-edge）这一版仍是实心的，
-    没有被丢弃。那个样机的八块横排比这台窗口的视口宽，第八块整个在画外（实测列 724..804 对 702 宽的
-    画面），所以这条判在一个只改了"某一块材质的漫反射 alpha"的拷贝上：同一份 PMX、同一块能看见的方块、
-    不透明度写成 0.4、贴图不透明，它必须仍然有像素、而且画的是材质色。混合是下一张票的事。
-    射程：它判的是"没被 alpha test 丢掉"，不是"混合对了"。
+七、alpha test 比的是贴图自己的 alpha，不透明度只进最终 alpha：样机里不透明度 0.4 的那一块
+    （translucent-edge）不会被丢弃。那个样机的八块横排比这台窗口的视口宽，第八块整个在画外（实测列
+    724..804 对 702 宽的画面），所以这条判在一个只改了"某一块材质的漫反射 alpha"的拷贝上：同一份 PMX、
+    同一块能看见的方块、不透明度写成 0.4、贴图不透明，它必须仍然有像素，而且像素是它自己的颜色按那个
+    不透明度压到背景上的结果（反解回去是材质色乘同一个光照项，也即混合的权重就是材质不透明度）。
+    射程：它判的是"没被 alpha test 丢掉、权重是材质不透明度"；半透明之间的排序不在这一条里。
 它不判：光照公式、半透明与绘制顺序、球面 / toon / 轮廓、mipmap 与 sRGB（这两条是本仓明写的欠账）、
 逐点像素、GPU 的过滤边界（采样点在每一块的中间，离边界远）、以及"整张画面没有上下颠倒"（这一条要另一处
 约定，见下面第六段的 premise）。
@@ -498,8 +499,10 @@ def marker_problems(label, picture, rect, minimum=MIN_MARKER_PIXELS):
     return problems
 
 
-def low_opacity_problems(label, picture, rect, diffuse, minimum=MIN_BLOCK_PIXELS):
-    """不透明度低于阈值的那一块这一版仍是实心的：alpha test 比的是贴图 alpha，混合还没来。"""
+def low_opacity_problems(label, picture, rect, diffuse, opacity, background=BACKGROUND,
+                         minimum=MIN_BLOCK_PIXELS):
+    """不透明度小于 1 的那一块没被 alpha test 丢掉，而且权重是那个不透明度：
+    像素 = opacity × 材质色 × 光照 + 其余是背景，反解回去就是一个标量乘材质色。"""
     drawn = drawn_pixels(picture, rect)
     problems = []
     if drawn < minimum:
@@ -507,8 +510,10 @@ def low_opacity_problems(label, picture, rect, diffuse, minimum=MIN_BLOCK_PIXELS
                         " the fragment was dropped even though the texture itself is opaque - the alpha test"
                         " read the material's opacity instead of the texture's alpha"
                         % (label, drawn, minimum))
-    problems += material_colour_problems("%s, the middle patch" % label,
-                                         patch_colour(picture, rect, 0.5, 0.5), diffuse)
+    observed = patch_colour(picture, rect, 0.5, 0.5)
+    own = [(observed[channel] - (1.0 - opacity) * background[channel]) / opacity for channel in range(3)]
+    problems += material_colour_problems("%s, the middle patch scaled back by the opacity %.2f" % (label, opacity),
+                                         own, diffuse)
     return problems
 
 
@@ -996,7 +1001,7 @@ class TheTexturesAndTheAlphaTestTest(unittest.TestCase):
               " centre=%s" % (MAPPED, self.opacity_written, drawn_pixels(picture, rect),
                               tuple(patch_colour(picture, rect, 0.5, 0.5))))
         problems = low_opacity_problems("the gpu arm on the material whose opacity is 0.4", picture, rect,
-                                        self.diffuse[MAPPED])
+                                        self.diffuse[MAPPED], self.opacity_written)
         self.assertEqual(problems, [], "\n".join(problems))
 
     # ------------------------------------------------------------ 六、门（真窗口这一侧）
@@ -1191,14 +1196,20 @@ class TheGateSaysNoWhenThePipelineCannotBeBuiltTest(unittest.TestCase):
         print("[T166-reverse-marker-own] %s" % problems[0].replace("\n", " "))
 
     def test_a_block_that_the_alpha_test_dropped_turns_the_low_opacity_criterion_red(self):
-        kept = self.block([int(round(255.0 * self.LIGHT * value)) for value in self.DIFFUSE[:3]])
-        self.assertEqual(low_opacity_problems("the control arm", kept, self.RECT, self.DIFFUSE), [],
+        kept = self.block(self.blended())
+        self.assertEqual(low_opacity_problems("the control arm", kept, self.RECT, self.DIFFUSE, self.OPACITY), [],
                          "the control arm is red to begin with")
         problems = low_opacity_problems("a frame whose low-opacity block was dropped",
-                                        self.block(BACKGROUND, fill=BACKGROUND), self.RECT, self.DIFFUSE)
+                                        self.block(BACKGROUND, fill=BACKGROUND), self.RECT, self.DIFFUSE, self.OPACITY)
         self.assertTrue(problems, "a block that the alpha test dropped went green")
         self.assertIn("0 pixel(s)", "\n".join(problems))
         print("[T166-reverse-opacity] %s" % problems[0].replace("\n", " "))
+        solid = self.block([int(round(255.0 * self.LIGHT * value)) for value in self.DIFFUSE[:3]])
+        problems = low_opacity_problems("a frame whose low-opacity block is solid", solid, self.RECT, self.DIFFUSE,
+                                        self.OPACITY)
+        self.assertTrue(problems, "a block painted solid went green: the criterion would not see a material that"
+                                  " ignored its own opacity")
+        print("[T166-reverse-opacity-solid] %s" % problems[0].replace("\n", " "))
 
     def test_two_origin_values_that_disagree_turn_the_orientation_criterion_red(self):
         one = self.halves("top")
@@ -1236,6 +1247,15 @@ class TheGateSaysNoWhenThePipelineCannotBeBuiltTest(unittest.TestCase):
         """同一档标记，但被材质色乘过（今天这一版的画法）。"""
         return [int(round(255.0 * self.LIGHT * self.DIFFUSE[0])), 0,
                 int(round(255.0 * self.LIGHT * self.DIFFUSE[2]))]
+
+    #: 那一份拷贝写进 PMX 的材质不透明度。
+    OPACITY = 0.4
+
+    def blended(self, texel=(1.0, 1.0, 1.0)):
+        """材质色 × 贴图色 × 那个标量，按不透明度压到背景上。"""
+        lit = self.lit(tuple(255.0 * value for value in texel))
+        return tuple(int(round(self.OPACITY * lit[channel] + (1.0 - self.OPACITY) * BACKGROUND[channel]))
+                     for channel in range(3))
 
     def lit(self, texel, diffuse=None):
         """材质色 × 贴图色 × 那个标量，落成 8 位。"""
