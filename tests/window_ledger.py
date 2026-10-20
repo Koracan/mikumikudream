@@ -389,6 +389,15 @@ WINDOW_COLD_START_BUDGETS = {
         " which block belongs in a view are read out of the fixture's PMX bytes by the criterion itself, and the"
         " camera's eye / look_at is the command line program's viewport reading (that program links no Qt, so it"
         " starts no window at all); every counter-proof is arithmetic over readings it builds"),
+    "test_166_the_textures_alpha_test_and_the_cannot_draw_gate": (2, "two window launches, and neither can"
+        " share the other's window: ONE real-display window with its control port carries the nine copies of"
+        " the sample (nine open_model / open_motion pairs on that one session, one render_frame request each),"
+        " because every picture is that session's own camera and the nine pictures are each other's control"
+        " arm; ONE offscreen window is the other half (the renderer this host cannot honour is refused by name,"
+        " its startup line is the reading, and the cell stays cpu). 2 is what the worker's own counter reads:"
+        " the camera the pictures are measured against is the command line program's viewport reading"
+        " (mmdm.exe links no Qt, so it starts no window at all), and every counter-proof is arithmetic over"
+        " readings the criterion builds itself"),
     "test_155_the_window_run_draws_with_the_gpu": (2, "two window launches, and neither can share the"
         " other's window: ONE real-display window with its control port carries the whole first half (the"
         " host's own default cell, the frame the gpu draws and the four corners of it, and the cpu arm of"
@@ -564,6 +573,16 @@ WINDOW_HOST_REASONS = {
         " real-display window can build a graphics backend to draw with - an offscreen window refuses gpu by"
         " name and leaves no picture. ONE launch runs the whole module: one session, two views of it (the"
         " second one is a camera orbit), four render_frame requests",
+    "test_166_the_textures_alpha_test_and_the_cannot_draw_gate": "[window-run] what it judges is the pixels"
+        " the gpu renderer writes when a material carries a diffuse texture: the texture is sampled, the final"
+        " alpha goes through the 0.5 test, and a texture that cannot be decoded is drawn as the 1x1 magenta"
+        " marker - gpu only exists in the program that links the interface layer (mmdm.exe has none of it, which"
+        " is a link-time fact), and only a real-display window can build a graphics backend to draw with (an"
+        " offscreen window refuses gpu by name and leaves no picture). The other launch is that offscreen"
+        " window, whose startup line and session cell are the reading of 'this host cannot honour it and says"
+        " so'. 2 is what the worker's own counter reads: the camera the nine pictures are measured against is"
+        " the command line program's viewport reading, and every counter-proof is arithmetic over readings the"
+        " criterion builds",
     "test_155_the_window_run_draws_with_the_gpu": "[window-run] the object under test is which renderer this"
         " program draws a frame with, and that cell belongs to the host: a **real-display** window reports gpu"
         " and writes a frame with it (the pixels are that window's own session's), while its offscreen twin"
