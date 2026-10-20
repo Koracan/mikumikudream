@@ -97,6 +97,11 @@ RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request) {
         instance.vertex_floats = given.vertex_count * cpu_render::kViewportVertexFloats;
         instance.indices = given.indices;
         instance.index_count = given.index_count;
+        instance.materials = given.materials;
+        instance.material_count = given.material_count;
+        instance.textures = given.textures;
+        instance.texture_count = given.texture_count;
+        instance.model_path = given.model_path;
         instance.index = index;
         frame.instances.push_back(instance);
     }

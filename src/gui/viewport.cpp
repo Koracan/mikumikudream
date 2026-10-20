@@ -176,12 +176,21 @@ RenderCoreFrame Viewport::render_core_frame() {
     frame.pixels = renderTarget() != nullptr ? renderTarget()->pixelSize() : QSize();
     frame.view_projection = mat4_mul(scene_.matrices.projection, scene_.matrices.view);
     frame.instances.reserve(scene_.instances.size());
-    for (const ViewportInstanceData &data : scene_.instances) {
+    frame.texture_tables.resize(scene_.instances.size());
+    for (std::size_t at = 0; at < scene_.instances.size(); at++) {
+        const ViewportInstanceData &data = scene_.instances[at];
         RenderCoreInstance instance;
         instance.vertices = data.vertices.data();
         instance.vertex_floats = data.vertices.size();
         instance.indices = data.indices.data();
         instance.index_count = data.indices.size();
+        instance.materials = data.materials.data();
+        instance.material_count = data.materials.size();
+        for (const std::string &texture : data.textures)
+            frame.texture_tables[at].push_back(texture.c_str());
+        instance.textures = frame.texture_tables[at].data();
+        instance.texture_count = frame.texture_tables[at].size();
+        instance.model_path = data.model_path.c_str();
         instance.model_matrix = &data.model_matrix;
         instance.index = data.index;
         frame.instances.push_back(instance);
