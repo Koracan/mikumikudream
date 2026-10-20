@@ -131,6 +131,18 @@ struct CollectedParams {
     bool from_queue = false;
 };
 
+//   三个显示开关此刻各是开是关，只有一处知道：会话那一份。菜单那一行翻的是它，不是写死的值。
+std::string the_flipped_display_switch(const AppSession &session, const std::string &name) {
+    const cpu_render::DisplayOptions &display = session.display_options();
+    if (name == "gizmo")
+        return display.gizmo ? "off" : "on";
+    if (name == "grid")
+        return display.grid ? "off" : "on";
+    if (name == "axes")
+        return display.axes ? "off" : "on";
+    return std::string();
+}
+
 CollectedParams params_of_the_row(AppSession &session, const AppAction &row) {
     CollectedParams out;
     for (const AppActionArg &arg : row.args) {
@@ -139,6 +151,8 @@ CollectedParams params_of_the_row(AppSession &session, const AppAction &row) {
             value = arg.value;
         } else if (arg.from == AppArgFrom::Frame) {
             value = std::to_string(session.state().frame);
+        } else if (arg.from == AppArgFrom::DisplaySwitch) {
+            value = the_flipped_display_switch(session, arg.name);
         } else {
             FileDialogKind kind = FileDialogKind::OpenModel;
             if (std::string(row.command) == "open_motion")
@@ -448,7 +462,8 @@ AppOutcome run_the_operator_call(AppSession &session, WindowSessionAccess &bindi
 }
 
 bool the_row_is_checkable(const AppAction &row) {
-    return std::string(row.command) == "set_preview" || std::string(row.command) == "toggle_physics";
+    return std::string(row.command) == "set_preview" || std::string(row.command) == "toggle_physics" ||
+           std::string(row.command) == "render_display";
 }
 
 bool the_row_is_checked(AppSession &session, const AppAction &row) {
@@ -462,6 +477,19 @@ bool the_row_is_checked(AppSession &session, const AppAction &row) {
     }
     if (command == "toggle_physics")
         return session.physics().stepper;
+    if (command == "render_display") {
+        const cpu_render::DisplayOptions &display = session.display_options();
+        for (const AppActionArg &arg : row.args) {
+            const std::string name = arg.name;
+            if (name == "gizmo")
+                return display.gizmo;
+            if (name == "grid")
+                return display.grid;
+            if (name == "axes")
+                return display.axes;
+        }
+        return false;
+    }
     return false;
 }
 

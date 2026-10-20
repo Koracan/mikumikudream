@@ -39,6 +39,12 @@ action.undo	en	Undo
 action.undo	zh	撤销
 action.view_align_camera	en	Align Camera to Session
 action.view_align_camera	zh	对齐会话相机
+action.view_axes	en	Axes
+action.view_axes	zh	坐标轴
+action.view_gizmo	en	Gizmo
+action.view_gizmo	zh	手柄
+action.view_grid	en	Grid
+action.view_grid	zh	网格
 action.view_panels	en	Panels
 action.view_panels	zh	面板
 action.view_physics	en	Physics Preview
@@ -79,6 +85,12 @@ action_tip.undo	en	Edit: undo (one gesture = one step)
 action_tip.undo	zh	Edit：撤销（一次手势 = 一步）
 action_tip.view_align_camera	en	View: align the viewport camera to the session camera (the camera track in the motion / the default camera) - after orbiting, panning or zooming with the mouse, press it to snap back
 action_tip.view_align_camera	zh	View：把视口的相机对齐到会话相机（动作里的相机轨 / 默认相机）—— 用鼠标转过/推过视图（中键轨道 / Shift+中键平移 / 滚轮推拉）之后，按一下它就回到会话相机
+action_tip.view_axes	en	View: the three world axes (red x, green y, blue z) drawn in the viewport - turn them on / off
+action_tip.view_axes	zh	View：视口里那三根世界坐标轴（红 x、绿 y、蓝 z）的显隐（开 / 关）
+action_tip.view_gizmo	en	View: the three handles over the selected bone in the viewport - turn them on / off
+action_tip.view_gizmo	zh	View：视口里选中骨骼上那三个手柄的显隐（开 / 关）
+action_tip.view_grid	en	View: the world grid on the ground in the viewport - turn it on / off
+action_tip.view_grid	zh	View：视口里地面上那张世界网格的显隐（开 / 关）
 action_tip.view_panels	en	View: show/hide the panels (the outliner and the properties docks)
 action_tip.view_panels	zh	View：面板（大纲 + 属性两个 dock）的显隐
 action_tip.view_physics	en	View: physics preview (on/off). It switches the session profile: on = stable (physics really advances), off = none (pure FK/IK). The current state is in the profile= / physics= fields of the status bar and in Help -> About.
@@ -265,6 +277,12 @@ readme.walkthrough.note.undo	en	undo the last edit (one gesture = one step; scru
 readme.walkthrough.note.undo	zh	退掉上一次编辑（一次手势 = 一步；擦洗不进撤销栈）
 readme.walkthrough.note.view_align_camera	en	align the viewport camera to the session camera (the camera track in the motion / the default camera). After turning or pushing the view with the mouse (middle-drag = orbit, shift+middle-drag = pan, wheel = dolly), press it to snap back to the session camera (what is exported is always the session camera - the mouse camera is only how you look, it never enters the project file)
 readme.walkthrough.note.view_align_camera	zh	把视口的相机对齐到会话相机（动作里的相机轨 / 默认相机）。用鼠标转过 / 推过视图之后（中键拖 = 轨道旋转、Shift+中键拖 = 平移、滚轮 = 推拉），按一下它就回到会话相机（导出用的永远是会话相机 —— 鼠标那台相机只是「看的方式」，不进工程文件）
+readme.walkthrough.note.view_axes	en	draw the three world axes (red x, green y, blue z) in the viewport, or leave them out
+readme.walkthrough.note.view_axes	zh	在视口里画那三根世界坐标轴（红 x、绿 y、蓝 z），或者不画
+readme.walkthrough.note.view_gizmo	en	draw the three handles over the selected bone, or leave them out
+readme.walkthrough.note.view_gizmo	zh	在选中的骨骼上画那三个手柄，或者不画
+readme.walkthrough.note.view_grid	en	draw the world grid on the ground, or leave it out
+readme.walkthrough.note.view_grid	zh	在地面上画那张世界网格，或者不画
 readme.walkthrough.note.view_panels	en	show / hide the panels on the left (outliner + properties)
 readme.walkthrough.note.view_panels	zh	显示 / 隐藏左边的面板（大纲 + 属性）
 readme.walkthrough.note.view_physics	en	turn this session's physics preview on / off: on = really advance the physics with the stable profile (the same one the export and the command-line bake use by default), off = pure FK / IK (none). The current state is on that status-bar line (profile= / physics=); flipping it once rebuilds the session with the new profile (the undo stack and the selection are cleared)

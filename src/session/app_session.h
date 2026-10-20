@@ -24,7 +24,9 @@ extern const char *const kAppSessionProfileDefault;
 
 enum class AppActionLanding { Operator, Script, Window };
 
-enum class AppArgFrom { Literal, Path, Frame };
+//   DisplaySwitch: the value comes from the session's own display switches, turned around - a menu
+//   row that names one of them flips it instead of writing a fixed on / off.
+enum class AppArgFrom { Literal, Path, Frame, DisplaySwitch };
 
 struct AppActionArg {
     const char *name;
