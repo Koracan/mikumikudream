@@ -690,7 +690,10 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         found = actions(proc)
-        self.assertEqual(len(found), 20, sorted(found))
+        self.assertEqual(len(found), 23, sorted(found))
+        self.assertIn("mmdm_action_view_gizmo", found, sorted(found))
+        self.assertIn("mmdm_action_view_grid", found, sorted(found))
+        self.assertIn("mmdm_action_view_axes", found, sorted(found))
         self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
         self.assertEqual(found["mmdm_action_export_baked_vmd"]["ticket"], "0",
                          found["mmdm_action_export_baked_vmd"])

@@ -54,6 +54,9 @@ ACTIONS = {
     "mmdm_action_view_panels": ("mmdm_menu_view", "toggle_panel", 0),
     "mmdm_action_view_physics": ("mmdm_menu_view", "toggle_physics", 0),
     "mmdm_action_view_align_camera": ("mmdm_menu_view", "move_camera", 0),
+    "mmdm_action_view_gizmo": ("mmdm_menu_view", "render_display", 0),
+    "mmdm_action_view_grid": ("mmdm_menu_view", "render_display", 0),
+    "mmdm_action_view_axes": ("mmdm_menu_view", "render_display", 0),
     #   票 02 加的两条预览格子动作 + 票 05 加的重置物理（票 02 漏更了这一份账，票 05 顺手改齐）。
     "mmdm_action_view_preview_export": ("mmdm_menu_view", "set_preview", 0),
     "mmdm_action_view_preview_real_time": ("mmdm_menu_view", "set_preview", 0),
@@ -584,7 +587,7 @@ class ContractTest(unittest.TestCase):
             self.assertNotIn("（票", fields["label"],
                              "the display text of %s still carries a fossilised suffix: %s"
                              % (name, fields))
-        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 20,
+        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 23,
                          "every entry of the action ledger must be ticket=0 by now (the old 16 plus align-session-camera,"
                          " the two preview cells, reset physics and the two import entries)")
         export_baked = found["mmdm_action_export_baked_vmd"]

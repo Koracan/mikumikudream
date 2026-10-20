@@ -734,7 +734,10 @@ class KeyposeTest(ProbeCase):
 
     def test_the_action_ledger_moved_exactly_the_one_cell(self):
         found = actions(self.proc)
-        self.assertEqual(len(found), 20, self.blob)
+        self.assertEqual(len(found), 23, self.blob)
+        self.assertIn("mmdm_action_view_gizmo", found, sorted(found))
+        self.assertIn("mmdm_action_view_grid", found, sorted(found))
+        self.assertIn("mmdm_action_view_axes", found, sorted(found))
         self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
         self.assertEqual(found["mmdm_action_keypose"]["ticket"], "0",
                          "the ticket number of 'key pose' has to go from 3 to 0: %s" % found["mmdm_action_keypose"])

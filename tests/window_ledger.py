@@ -370,6 +370,10 @@ WINDOW_COLD_START_BUDGETS = {
         " read the handle (translate mode / rotate mode / the handles off: the three differ in one op each,"
         " the grab that names the mode), and ONE arm is the window half of 'the same frame lands in the same"
         " place', whose other half is a plain mmdm.exe run (the one command, which starts no window at all)"),
+    "test_161_the_menu_turns_the_display_switches": (1, "ONE window launch: the four clicks (grid / axes /"
+        " gizmo / grid again) run in one probe over one session, and the menu table the probe prints before"
+        " the ops and after them is that same window's own reading - 1 is what the worker's own counter"
+        " reads"),
     "test_155_the_window_run_draws_with_the_gpu": (2, "two window launches, and neither can share the"
         " other's window: ONE real-display window with its control port carries the whole first half (the"
         " host's own default cell, the frame the gpu draws and the four corners of it, and the cpu arm of"
@@ -530,6 +534,10 @@ WINDOW_HOST_REASONS = {
         " (an offscreen window draws not one pixel, so --shot refuses there by name), and every criterion is a"
         " difference between two of those pictures read inside the viewport rectangle the probe reports. One of"
         " the two arms of the same-place reading is a plain mmdm.exe run, which costs this row no window",
+    "test_161_the_menu_turns_the_display_switches": "[window-run] what it judges is a **menu**: the three"
+        " rows of the View menu that turn the display switches around, what each of them lands on, whether"
+        " it is checkable and whether the check mark follows the session. A host with no widget has no menu"
+        " and no check mark, so those readings exist only where the window is attached",
     "test_155_the_window_run_draws_with_the_gpu": "[window-run] the object under test is which renderer this"
         " program draws a frame with, and that cell belongs to the host: a **real-display** window reports gpu"
         " and writes a frame with it (the pixels are that window's own session's), while its offscreen twin"

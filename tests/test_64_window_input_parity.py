@@ -614,7 +614,10 @@ class ContractTest(ProbeCase):
             match = ACTION_LINE.match(line.strip())
             if match:
                 found[match.group("name")] = line.strip()
-        self.assertEqual(len(found), 20, sorted(found))
+        self.assertEqual(len(found), 23, sorted(found))
+        self.assertIn("mmdm_action_view_gizmo", found, sorted(found))
+        self.assertIn("mmdm_action_view_grid", found, sorted(found))
+        self.assertIn("mmdm_action_view_axes", found, sorted(found))
         self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
         self.assertIn("mmdm_action_view_physics", found, sorted(found))
         self.assertIn("key widgets=15/15", blob, blob)
