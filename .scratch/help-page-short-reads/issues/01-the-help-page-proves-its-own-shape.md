@@ -101,94 +101,93 @@ ADR-0043 明令这种红是**测试系统的缺陷**：不许登记 flaky、不�
 每条站点用的是**它自己的**门（entry_page_text / entry_listing_text / operator_page_text / operator_listing_text）与它自己的参数。
 
 ```
-1	pages read: python 2503 chars / viewport_render 1862 / screenshot 296 / window_probe 1456 / rhi_probe 429 / gizmo_window 3012 / viewport_dump 2182 / timeline_dump 3490
-2	listings read: mmdm --help 6424 chars / mmdm_gui --help 1446 chars
-3	
-4	### test_14_viewport.py::test_help_documents_the_viewport_entries (rhi_probe page, the --backend row lost)
-5	[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help rhi_probe -> rc=0, 173 character(s) came back over 6 line(s) (stderr: (empty))
-6	[without the check] assertIn('--backend'): '--backend' only survives in the usage line above the cut => this arm goes GREEN on a short reading (a false green)
-7	
-8	### test_16_selection.py::GizmoEntryHelpTest.entry_help (gizmo_window page, the --op row lost)
-9	[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help gizmo_window -> rc=0, 2396 character(s) came back over 19 line(s) (stderr: (empty))
-10	[without the check] assertIn('--op'): '--op' only survives in the usage line above the cut => this arm goes GREEN on a short reading (a false green)
-11	
-12	### test_18_keyframing_loop.py::test_the_entry_help_lists_the_window_mode_and_the_new_ops (gizmo_window page, keypose:<bone> lost)
-13	[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help gizmo_window -> rc=0, 2396 character(s) came back over 19 line(s) (stderr: (empty))
-14	[without the check] assertIn('keypose:<bone>'): 'keypose:<bone>' is nowhere => the verdict blames the product ('the --help of gizmo_window is missing 'keypose:<bone>'')
-15	
-16	### test_28_gui_screenshot.py::test_the_screenshot_entry_help_names_its_declared_parameters (screenshot page, the --size row lost)
-17	[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help screenshot -> rc=0, 206 character(s) came back over 7 line(s) (stderr: (empty))
-18	[without the check] assertIn('--size'): '--size' only survives in the usage line above the cut => this arm goes GREEN on a short reading (a false green)
-19	
-20	### test_64_window_input_parity.py::test_the_entry_help_names_the_shot_and_says_it_is_not_a_judgement (window_probe page, the --shot row lost)
-21	[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help window_probe -> rc=0, 1337 character(s) came back over 11 line(s) (stderr: (empty))
-22	[without the check] assertIn('--shot'): '--shot' only survives in the usage line above the cut => this arm goes GREEN on a short reading (a false green)
-23	
-24	### test_91_console_and_executor.py::test_the_owning_internal_entry_documents_the_verb (window_probe page, 0 characters)
-25	[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help window_probe -> rc=0, 0 character(s) came back over 0 line(s) (stderr: (empty))
-26	[without the check] assertIn('console:'): 'console:' is nowhere => the verdict blames the product ('window_probe's own help is missing 'console:'')
-27	
-28	### test_113_the_viewport_entries_take_the_preview.py::TheTwoFamiliesDeclareTheSameRowTest (gizmo_window page, the --preview row lost)
-29	[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help gizmo_window -> rc=0, 2473 character(s) came back over 19 line(s) (stderr: (empty))
-30	[without the check] param_row('preview'): the entry 'gizmo_window' renders no --preview row at all
-31	
-32	### test_87_gui_entries.py::TheEntryParameterTableIsTwoWayTest (python page, the last row lost)
-33	[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help python -> rc=0, 2391 character(s) came back over 18 line(s) (stderr: (empty))
-34	[without the check] rendered_params -> 12 row(s); the parameter table of the entry 'python': declared but not rendered: ['camera-aspect']
-35	
-36	### test_88_viewport_entries.py::TheRenderedTableIsTheDeclaredOneTest (viewport_render page, the last row lost)
-37	[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help viewport_render -> rc=0, 1714 character(s) came back over 16 line(s) (stderr: (empty))
-38	[without the check] rendered_table -> 10 row(s) read back (the page renders 11); the parameter table of entry 'viewport_render': declared but not rendered: ['viewport-size']
-39	
-40	### test_89_session_source_group.py::rendered_table (viewport_render page, the last row lost)
-41	[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help viewport_render -> rc=0, 1714 character(s) came back over 16 line(s) (stderr: (empty))
-42	[without the check] rendered_param_lines -> 10 row(s) (the declared table has 11)
-43	
-44	### test_88_viewport_entries.py::TheViewportParamGroupIsOneDeclarationTest (operator viewport_dump page, one row lost)
-45	[with the check]    ShortReading -> the help page this run read back came back short: --help viewport_dump -> rc=0, 2025 character(s) came back over 15 line(s) (stderr: (empty))
-46	[without the check] rows read back: 9 (the page renders 10)
-47	
-48	### test_89_session_source_group.py::test_the_timeline_entries_are_registered_and_the_reading_is_only_an_operator (operator page, the --output row lost)
-49	[with the check]    ShortReading -> the help page this run read back came back short: --help timeline_dump -> rc=0, 3403 character(s) came back over 22 line(s) (stderr: (empty))
-50	[without the check] assertIn('--output'): '--output' only survives in the usage line above the cut => this arm goes GREEN on a short reading (a false green)
-51	
-52	### test_01_cli.py::HelpTest.test_help_exits_zero_and_lists_version (the physics_selftest pair lost)
-53	[with the check]    NO EXCEPTION (the check did not fire)
-54	[without the check] assertIn('physics_selftest'): it is not in the listing => the verdict blames the product
-55	
-56	### test_11_cli_closure.py::test_the_three_operators_are_all_in_the_cli_registry (the collapse pair lost)
-57	[with the check]    NO EXCEPTION (the check did not fire)
-58	[without the check] assertIn('collapse'): the operator table of --help does not list collapse
-59	
-60	### test_131_the_old_face_is_deleted.py::test_the_help_does_not_offer_the_old_namespace (0 characters)
-61	[with the check]    ShortReading -> the help page this run read back came back short: --help -> rc=0, 0 character(s) came back over 0 line(s) (stderr: (empty))
-62	[without the check] assertNotIn('mmdm.session'): PASSES (a reading that came back with 0 characters makes this arm green)
-63	
-64	### test_133_the_first_windowless_host.py::TheGestureIsNotAnOperatorTest.test_the_help_carries_the_gesture (0 characters)
-65	[with the check]    ShortReading -> the help page this run read back came back short: --help -> rc=0, 0 character(s) came back over 0 line(s) (stderr: (empty))
-66	[without the check] the 'mmdm --session' lines read back: 0 => 'the new gesture has to show up there'
-67	
-68	### test_87_gui_entries.py::TheEntryListIsTheDeclaredVisibleSetTest (gizmo_window pair lost)
-69	[with the check]    NO EXCEPTION (the check did not fire)
-70	[without the check] listed_entries: ['python', 'screenshot', 'timeline_window', 'version', 'viewport_render']
-71	
-72	### test_14_viewport.py::test_help_documents_the_viewport_entries (listing, the viewport_render pair lost)
-73	[with the check]    NO EXCEPTION (the check did not fire)
-74	[without the check] assertIn('viewport_render'): the --help entry listing has no viewport rendering entry
-75	
-76	### test_28_gui_screenshot.py::test_the_first_stage_lists_entries_and_no_legacy_flag (0 characters)
-77	[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help -> rc=0, 0 character(s) came back over 0 line(s) (stderr: (empty))
-78	[without the check] assertNotIn('--screenshot ') -> PASSES (false green) / assertIn('gizmo_window') -> the list is missing the entry 'gizmo_window'
-79	
-80	### test_64_window_input_parity.py::test_the_entry_help_names_the_shot_and_says_it_is_not_a_judgement (listing arm, 0 characters)
-81	[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help -> rc=0, 0 character(s) came back over 0 line(s) (stderr: (empty))
-82	[without the check] assertNotIn('window_probe', listing) -> PASSES (false green)
-83	
-84	### test_91_console_and_executor.py::test_no_visible_entry_help_holds_the_verb (listing arm, 0 characters)
-85	[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help -> rc=0, 0 character(s) came back over 0 line(s) (stderr: (empty))
-86	[without the check] assertNotIn('console:', listing) -> PASSES (false green)
-87	
-(End of file - total 87 lines)
+pages read: python 2503 chars / viewport_render 1862 / screenshot 296 / window_probe 1456 / rhi_probe 429 / gizmo_window 3012 / viewport_dump 2182 / timeline_dump 3490
+listings read: mmdm --help 6424 chars / mmdm_gui --help 1446 chars
+
+### test_14_viewport.py::test_help_documents_the_viewport_entries (rhi_probe page, the --backend row lost)
+[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help rhi_probe -> rc=0, 173 character(s) came back over 6 line(s) (stderr: (empty))
+[without the check] assertIn('--backend'): '--backend' only survives in the usage line above the cut => this arm goes GREEN on a short reading (a false green)
+
+### test_16_selection.py::GizmoEntryHelpTest.entry_help (gizmo_window page, the --op row lost)
+[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help gizmo_window -> rc=0, 2396 character(s) came back over 19 line(s) (stderr: (empty))
+[without the check] assertIn('--op'): '--op' only survives in the usage line above the cut => this arm goes GREEN on a short reading (a false green)
+
+### test_18_keyframing_loop.py::test_the_entry_help_lists_the_window_mode_and_the_new_ops (gizmo_window page, keypose:<bone> lost)
+[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help gizmo_window -> rc=0, 2396 character(s) came back over 19 line(s) (stderr: (empty))
+[without the check] assertIn('keypose:<bone>'): 'keypose:<bone>' is nowhere => the verdict blames the product ('the --help of gizmo_window is missing 'keypose:<bone>'')
+
+### test_28_gui_screenshot.py::test_the_screenshot_entry_help_names_its_declared_parameters (screenshot page, the --size row lost)
+[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help screenshot -> rc=0, 206 character(s) came back over 7 line(s) (stderr: (empty))
+[without the check] assertIn('--size'): '--size' only survives in the usage line above the cut => this arm goes GREEN on a short reading (a false green)
+
+### test_64_window_input_parity.py::test_the_entry_help_names_the_shot_and_says_it_is_not_a_judgement (window_probe page, the --shot row lost)
+[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help window_probe -> rc=0, 1337 character(s) came back over 11 line(s) (stderr: (empty))
+[without the check] assertIn('--shot'): '--shot' only survives in the usage line above the cut => this arm goes GREEN on a short reading (a false green)
+
+### test_91_console_and_executor.py::test_the_owning_internal_entry_documents_the_verb (window_probe page, 0 characters)
+[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help window_probe -> rc=0, 0 character(s) came back over 0 line(s) (stderr: (empty))
+[without the check] assertIn('console:'): 'console:' is nowhere => the verdict blames the product ('window_probe's own help is missing 'console:'')
+
+### test_113_the_viewport_entries_take_the_preview.py::TheTwoFamiliesDeclareTheSameRowTest (gizmo_window page, the --preview row lost)
+[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help gizmo_window -> rc=0, 2473 character(s) came back over 19 line(s) (stderr: (empty))
+[without the check] param_row('preview'): the entry 'gizmo_window' renders no --preview row at all
+
+### test_87_gui_entries.py::TheEntryParameterTableIsTwoWayTest (python page, the last row lost)
+[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help python -> rc=0, 2391 character(s) came back over 18 line(s) (stderr: (empty))
+[without the check] rendered_params -> 12 row(s); the parameter table of the entry 'python': declared but not rendered: ['camera-aspect']
+
+### test_88_viewport_entries.py::TheRenderedTableIsTheDeclaredOneTest (viewport_render page, the last row lost)
+[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help viewport_render -> rc=0, 1714 character(s) came back over 16 line(s) (stderr: (empty))
+[without the check] rendered_table -> 10 row(s) read back (the page renders 11); the parameter table of entry 'viewport_render': declared but not rendered: ['viewport-size']
+
+### test_89_session_source_group.py::rendered_table (viewport_render page, the last row lost)
+[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help viewport_render -> rc=0, 1714 character(s) came back over 16 line(s) (stderr: (empty))
+[without the check] rendered_param_lines -> 10 row(s) (the declared table has 11)
+
+### test_88_viewport_entries.py::TheViewportParamGroupIsOneDeclarationTest (operator viewport_dump page, one row lost)
+[with the check]    ShortReading -> the help page this run read back came back short: --help viewport_dump -> rc=0, 2025 character(s) came back over 15 line(s) (stderr: (empty))
+[without the check] rows read back: 9 (the page renders 10)
+
+### test_89_session_source_group.py::test_the_timeline_entries_are_registered_and_the_reading_is_only_an_operator (operator page, the --output row lost)
+[with the check]    ShortReading -> the help page this run read back came back short: --help timeline_dump -> rc=0, 3403 character(s) came back over 22 line(s) (stderr: (empty))
+[without the check] assertIn('--output'): '--output' only survives in the usage line above the cut => this arm goes GREEN on a short reading (a false green)
+
+### test_01_cli.py::HelpTest.test_help_exits_zero_and_lists_version (the physics_selftest pair lost)
+[with the check]    NO EXCEPTION (the check did not fire)
+[without the check] assertIn('physics_selftest'): it is not in the listing => the verdict blames the product
+
+### test_11_cli_closure.py::test_the_three_operators_are_all_in_the_cli_registry (the collapse pair lost)
+[with the check]    NO EXCEPTION (the check did not fire)
+[without the check] assertIn('collapse'): the operator table of --help does not list collapse
+
+### test_131_the_old_face_is_deleted.py::test_the_help_does_not_offer_the_old_namespace (0 characters)
+[with the check]    ShortReading -> the help page this run read back came back short: --help -> rc=0, 0 character(s) came back over 0 line(s) (stderr: (empty))
+[without the check] assertNotIn('mmdm.session'): PASSES (a reading that came back with 0 characters makes this arm green)
+
+### test_133_the_first_windowless_host.py::TheGestureIsNotAnOperatorTest.test_the_help_carries_the_gesture (0 characters)
+[with the check]    ShortReading -> the help page this run read back came back short: --help -> rc=0, 0 character(s) came back over 0 line(s) (stderr: (empty))
+[without the check] the 'mmdm --session' lines read back: 0 => 'the new gesture has to show up there'
+
+### test_87_gui_entries.py::TheEntryListIsTheDeclaredVisibleSetTest (gizmo_window pair lost)
+[with the check]    NO EXCEPTION (the check did not fire)
+[without the check] listed_entries: ['python', 'screenshot', 'timeline_window', 'version', 'viewport_render']
+
+### test_14_viewport.py::test_help_documents_the_viewport_entries (listing, the viewport_render pair lost)
+[with the check]    NO EXCEPTION (the check did not fire)
+[without the check] assertIn('viewport_render'): the --help entry listing has no viewport rendering entry
+
+### test_28_gui_screenshot.py::test_the_first_stage_lists_entries_and_no_legacy_flag (0 characters)
+[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help -> rc=0, 0 character(s) came back over 0 line(s) (stderr: (empty))
+[without the check] assertNotIn('--screenshot ') -> PASSES (false green) / assertIn('gizmo_window') -> the list is missing the entry 'gizmo_window'
+
+### test_64_window_input_parity.py::test_the_entry_help_names_the_shot_and_says_it_is_not_a_judgement (listing arm, 0 characters)
+[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help -> rc=0, 0 character(s) came back over 0 line(s) (stderr: (empty))
+[without the check] assertNotIn('window_probe', listing) -> PASSES (false green)
+
+### test_91_console_and_executor.py::test_no_visible_entry_help_holds_the_verb (listing arm, 0 characters)
+[with the check]    ShortReading -> the help page this run read back came back short: mmdm_gui --help -> rc=0, 0 character(s) came back over 0 line(s) (stderr: (empty))
+[without the check] assertNotIn('console:', listing) -> PASSES (false green)
+
 ```
 
 上面那四条「NO EXCEPTION」是**不成形状的抽掉**（把清单里的一对主动摘掉，剩下的仍然自成一篇），
@@ -209,7 +208,6 @@ ADR-0043 明令这种红是**测试系统的缺陷**：不许登记 flaky、不�
 8	GUI listing, last 3 line(s) lost -> 266 character(s) came back over 25 line(s) (stderr: (empty))
 9	GUI listing, last 4 line(s) lost -> 251 character(s) came back over 24 line(s) (stderr: (empty))
 10	GUI listing, last 5 line(s) lost -> 137 character(s) came back over 23 line(s) (stderr: (empty))
-(End of file - total 10 lines)
 ```
 
 命令行那一页的第一段帮助没有收尾，所以正好剪在**一对的边界**上时抓不住（上面 2 / 4 行那两档）—— 这条限制写在
