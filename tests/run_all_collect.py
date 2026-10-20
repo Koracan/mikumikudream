@@ -269,6 +269,15 @@ SELF_TEST_ONLY = {
         " comment naming a ticket or a document pointer refuses the commit by file and line, the same words inside a string or a"
         " raw string are not comments, and a merge commit is skipped by the existing convention (remove that skip and the same"
         " merge is refused). The rule is not in any tier, so the only place it can be judged is here",
+    "test_159_the_source_tree_is_formatted": "the committed src/ tree being formatted: the guard reads the blobs HEAD holds,"
+        " never the working tree, so it cannot bite the one situation that is not a defect -- a file just edited and not committed"
+        " yet, whose formatting the hook has not done -- and still catches the commit that bypassed the hook (--no-verify, a bot"
+        " commit, content carried in by a merge). Every case drives the real clang-format: the whole committed tree (326 C/C++"
+        " files under src/ today) is formatted into a copy and judged with --dry-run --Werror, a throwaway repository shows the"
+        " uncommitted edit staying green and the same bytes going red once --no-verify commits them, a stub on PATH reports"
+        " another version, and a HEAD with no src/ sources or an unreadable tree is a named red instead of a green. It judges the"
+        " repository's non-product half (the hook's own guarantee about the tree), and the whole-tree arm is what keeps it out of"
+        " the fast tier: it really runs clang-format over every committed source file, about half a minute for the module",
     "test_run_all_bench_machine_face": "bench's own machine face (bench is the readings machine: the other half of the repository's non-product side): the bench entry point's CLI and its exit-code segment, the bench runner's CLI, the two result files one run leaves, and the collection really being two items that did not run in parallel -- the two seams are the bench entry point and the bench runner CLI, and every criterion really runs the runner on a fake bench tree",
     "test_71_environment_boundary": "tests/run_all.py's worker environment boundary: a case that changes the environment must restore it, so"
         " judging it needs real runs that change the environment inside a worker and the boundary check that catches it",
