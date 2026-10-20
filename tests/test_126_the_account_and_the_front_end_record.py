@@ -16,7 +16,9 @@ from test_59_window_wiring import (  # noqa: E402
     assert_one_accounting_line, run_probe, steps, text_of,
 )
 from test_92_control_port import Port  # noqa: E402
-from test_124_session_actions_are_operators import declaration_text, parse_rows  # noqa: E402
+from test_123_session_state_shape import (  # noqa: E402
+    declaration_reading_text, read_declaration_rows as parse_rows,
+)
 from api_json_support import operator_face  # noqa: E402
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
@@ -272,19 +274,23 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
         self.assertEqual(count_rows[0]["face"], "",
                          "the count row declares an operator face (%r): that would be a reader for the whole"
                          " account on this face" % count_rows[0]["face"])
-        self.assertTrue(count_rows[0]["face_note"].strip(),
-                        "the count row says nothing about why it has no operator face (that silence is what"
-                        " this criterion is against)")
+        #  「这一行写了为什么没有算子面」不再单独判：器械那一格是 name 或 '-'，而 '-' 的定义就是这一行
+        #  写了一句为什么 —— 再判一遍「那句话非空」是同一件事的第二个来源。
         self.assertNotIn(COUNT_ROW, self.operators,
                          "the registry has an operator named %r: the whole account has a reader on the new"
                          " face again" % COUNT_ROW)
 
     def test_the_reader_check_goes_red_when_the_count_row_grows_a_face(self):
-        text = declaration_text()
-        doctored = text.replace("false, kCountFaceNote", 'false, ""')
+        text = declaration_reading_text()
+        row = [line for line in text.splitlines()
+               if line.startswith("SESSIONDECL name=%s " % COUNT_ROW)]
+        self.assertEqual(len(row), 1,
+                         "器械这一份读数里没有 %r 那一行（这一条反证就无处落）：%r"
+                         % (COUNT_ROW, [line for line in text.splitlines() if line.startswith("SESSIONDECL")]))
+        doctored = text.replace(row[0], row[0].replace(" face=- ", " face=%s " % COUNT_ROW), 1)
         self.assertNotEqual(doctored, text,
-                            "the counter-evidence doctored nothing (the count row no longer ends in"
-                            " 'no face + that note'): the arm would spin on nothing")
+                            "the counter-evidence doctored nothing (the count row no longer carries 'no"
+                            " face'): the arm would spin on nothing")
         self.assertTrue(rows_with_the_reader(parse_rows(text=doctored)),
                         "a declaration table where the count row carries the operator face log was not"
                         " caught: this criterion spins on nothing")

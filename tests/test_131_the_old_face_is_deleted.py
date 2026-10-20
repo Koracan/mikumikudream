@@ -19,7 +19,7 @@ if HERE not in sys.path:
 
 from test_59_window_wiring import gui_environment  # noqa: E402
 from api_json_support import api_exit, operator_listing_text  # noqa: E402
-from test_124_session_actions_are_operators import parse_rows  # noqa: E402
+from test_123_session_state_shape import read_declaration_rows as parse_rows  # noqa: E402
 
 import tmp_root
 
