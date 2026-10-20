@@ -381,6 +381,12 @@ WINDOW_COLD_START_BUDGETS = {
         " gizmo / grid again) run in one probe over one session, and the menu table the probe prints before"
         " the ops and after them is that same window's own reading - 1 is what the worker's own counter"
         " reads"),
+    "test_163_the_gpu_draws_once_per_material": (1, "ONE real-display window with its control port"
+        " carries the whole module: the two fixtures are opened one after the other on that one session, and"
+        " the four pictures (two fixtures x the gpu arm / the cpu arm) are four render_frame requests on it."
+        " 1 is what the worker's own counter reads. The expected colours are read out of the fixtures' PMX"
+        " bytes by the criterion itself, and every counter-proof is arithmetic over readings it builds, so"
+        " nothing else here starts a process"),
     "test_155_the_window_run_draws_with_the_gpu": (2, "two window launches, and neither can share the"
         " other's window: ONE real-display window with its control port carries the whole first half (the"
         " host's own default cell, the frame the gpu draws and the four corners of it, and the cpu arm of"
@@ -551,6 +557,11 @@ WINDOW_HOST_REASONS = {
         " rows of the View menu that turn the display switches around, what each of them lands on, whether"
         " it is checkable and whether the check mark follows the session. A host with no widget has no menu"
         " and no check mark, so those readings exist only where the window is attached",
+    "test_163_the_gpu_draws_once_per_material": "[window-run] what it judges is the pixels the gpu renderer"
+        " writes: gpu only exists in the program that links the interface layer (mmdm.exe has none of it,"
+        " which is a link-time fact), and only a real-display window can build a graphics backend to draw"
+        " with - an offscreen window refuses gpu by name and leaves no picture. ONE launch runs the whole"
+        " module: one session, two fixtures opened one after the other, four render_frame requests",
     "test_155_the_window_run_draws_with_the_gpu": "[window-run] the object under test is which renderer this"
         " program draws a frame with, and that cell belongs to the host: a **real-display** window reports gpu"
         " and writes a frame with it (the pixels are that window's own session's), while its offscreen twin"
