@@ -343,12 +343,6 @@ WINDOW_COLD_START_BUDGETS = {
         " own session). Two launches is the minimum: the port's fixtures and the console's own session cannot be the"
         " same process (the frame digest no longer needs a launch of its own), and every criterion reads those runs'"
         " own numbers"),
-    "test_149_material_colours_in_the_vertex_stream": (1, "the material colour of the vertex stream: ONE"
-        " window, and it is the only arm that needs one (the picture: two materials of one model land as"
-        " two different colours). That one launch runs window_probe with two ops (open the model, open the"
-        " motion) and writes the window as a PNG, so every pixel reading of this module is that one run's."
-        " The other three criteria are the assembly's own reading (viewport_dump), an operator of the"
-        " command line program, which starts no window at all"),
     "test_152_one_command_one_png": (1, "the two-arm reading: ONE window writes the whole window as a PNG"
         " (window_probe, two ops), and that single picture is the second arm the model's own size is compared"
         " against. Every other criterion of this module - the one command's own picture, the same command"
@@ -502,12 +496,6 @@ WINDOW_HOST_REASONS = {
         " with no window writes no picture at all). The other arm and every other criterion of this module are"
         " the command line program's own runs - the operator and the assembly's report - and cost this row no"
         " window",
-    "test_149_material_colours_in_the_vertex_stream": "[window-run] the one reading that needs a window is"
-        " the picture itself: the window program's probe opens the two-material fixture and writes that"
-        " window as a PNG, and the criterion samples two clusters of pixels out of that one run to see that"
-        " the two materials of ONE model really land as two different colours - a host with no window has"
-        " no picture to write. The other three criteria read the assembly's own reading (viewport_dump, an"
-        " operator of the command line program) and cost this row no window",
     "test_122_the_beat_clock_keeps_its_schedule": "[window-run] the whole reading is one **real-display** control port whose window thread is held by a run_script (two tiers on one and the same clock), and the widgets block carries the clock's own two numbers",
     "test_150_the_view_state_names_are_operators": "[window-run] what it judges is this program's own"
         " answers: an offscreen window answers the same request twice - once through its control port and"

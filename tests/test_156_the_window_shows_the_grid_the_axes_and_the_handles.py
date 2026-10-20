@@ -14,9 +14,10 @@
     仍在。这一份样机的材质是灰的，所以带彩的像素只可能来自坐标轴。
 三、手柄：选中骨头那一臂里，三色像素全部落在【PIXEL-OF】那颗骨骼像素周围（起点在容差之内、最远不
     超过手柄自己的定长加容差）；gizmo=off 那一臂那一片一个三色像素都没有。
-四、同一块地方：同一帧、同一组开关下，窗口那一份与一条命令那一份把模型画在同一处——模型自己那一片
-    像素的上缘、左缘、下缘与高（都相对各自画面的中心、除以各自画面的高）相差在 2% 以内。逐点相等
-    在这儿不能判（两臂的点阵规则不同），判的是位置。
+四、同一块地方：同一帧、三个叠加层开关都关掉时，窗口那一份与一条命令那一份把模型画在同一处——
+    模型自己那一片（不是背景的像素）的上缘、左缘、下缘与高（都相对各自画面的中心、除以各自的
+    画面高）相差在 2% 以内。逐点相等在这儿不能判（两臂的点阵规则不同），判的是位置；cpu 那一份
+    画的是灰模，所以尺子是剪影，不是材质色。
 五、反证：把坏读数（灰格没掉、三色没掉、手柄跑到别处、两臂落在两个半张）喂进同一个判定函数，
     它们必须红并点名。
 
@@ -67,8 +68,6 @@ HANDLE_NEAR = HANDLE_TOLERANCE  # 手柄的起点就在骨骼像素上：这么�
 MIN_HANDLE_REACH = 0.8 * HANDLE_LENGTH
 # 两臂的位置：相对各自画面的中心、除以各自画面的高，容差 2%（今天量到的差是 0.14%）。
 SAME_PLACE_TOLERANCE = 0.02
-# 一块材质是上万像素的实心方块，一根轴是几百像素的线：这道门槛只收前者。
-MIN_MATERIAL_PIXELS = 2000
 
 
 def shot_path(name):
@@ -197,29 +196,23 @@ def handles_near(picture, viewport, pixel, reach=HANDLE_REACH):
     return near, far, count
 
 
-def material_box(picture, viewport, floor=MIN_MATERIAL_PIXELS):
-    """两块材质那一族（够满的颜色）的外框；一片都没有时是 None。"""
+def drawing_box(picture, viewport):
+    """模型那一片（不是背景的像素）的外框；一片都没有时是 None。"""
     span_w, span_h, _left, _top = viewport
-    seen = {}
+    left = right = top = bottom = None
     for x, y, colour in pixels_in(picture, viewport):
         if colour == BACKGROUND:
             continue
-        bucket = seen.setdefault(colour, [0, x, y, x, y])
-        bucket[0] += 1
-        bucket[1] = min(bucket[1], x)
-        bucket[2] = min(bucket[2], y)
-        bucket[3] = max(bucket[3], x)
-        bucket[4] = max(bucket[4], y)
-    boxes = [box for colour, box in seen.items()
-             if box[0] >= floor and max(colour) > 60
-             and (colour[0] > 1.5 * colour[2] and colour[0] > 1.5 * colour[1]
-                  or colour[2] > 1.5 * colour[0] and colour[2] > 1.5 * colour[1])]
-    if not boxes:
+        left = x if left is None else min(left, x)
+        right = x if right is None else max(right, x)
+        top = y if top is None else min(top, y)
+        bottom = y if bottom is None else max(bottom, y)
+    if left is None:
         return None
-    return {"left": (min(box[1] for box in boxes) - span_w / 2.0) / span_h,
-            "top": (min(box[2] for box in boxes) - span_h / 2.0) / span_h,
-            "bottom": (max(box[4] for box in boxes) - span_h / 2.0) / span_h,
-            "tall": (max(box[4] for box in boxes) - min(box[2] for box in boxes) + 1) / span_h}
+    return {"left": (left - span_w / 2.0) / span_h,
+            "top": (top - span_h / 2.0) / span_h,
+            "bottom": (bottom - span_h / 2.0) / span_h,
+            "tall": (bottom - top + 1) / span_h}
 
 
 def grid_problems(label, with_grid, without_grid):
@@ -407,15 +400,18 @@ class TheHandleSitsOnTheSelectedBonesPixelTest(unittest.TestCase):
 
 
 class TheWindowAndTheHeadlessArmDrawItInTheSamePlaceTest(unittest.TestCase):
-    """四、同一帧、同一组开关：窗口那一份与一条命令那一份把模型画在同一处。"""
+    """四、同一帧、三个叠加层开关都关掉：窗口那一份与一条命令那一份把模型画在同一处。"""
 
     @classmethod
     def setUpClass(cls):
-        proc, target = run_window_probe("same-place", opened(BLOCK_MODEL, BLOCK_MODEL, 0))
+        proc, target = run_window_probe("same-place",
+                                        opened(BLOCK_MODEL, BLOCK_MODEL, 0,
+                                               ("display:gizmo=off,grid=off,axes=off",)))
         cls.window = {"proc": proc, "target": target}
         cls.headless_picture = os.path.join(TMP, "same-place-headless.png")
         cls.headless_proc = run_cli("render_frame", "--model", fixture(BLOCK_MODEL), "--motion",
-                                    fixture(BLOCK_MODEL, ".vmd"), "--frame", "0", "--output",
+                                    fixture(BLOCK_MODEL, ".vmd"), "--frame", "0", "--gizmo", "off",
+                                    "--grid", "off", "--axes", "off", "--output",
                                     cls.headless_picture)
 
     def read_arms(self):
@@ -427,9 +423,9 @@ class TheWindowAndTheHeadlessArmDrawItInTheSamePlaceTest(unittest.TestCase):
                          "the one command has to be green before its picture is read:%s%s"
                          % (self.headless_proc.stdout or "", self.headless_proc.stderr or ""))
         viewport = viewport_of(text_of(window["proc"]))
-        window_box = material_box(png_pixels(window["target"]), viewport)
+        window_box = drawing_box(png_pixels(window["target"]), viewport)
         picture = png_pixels(self.headless_picture)
-        headless_box = material_box(picture, (picture[0], picture[1], 0, 0))
+        headless_box = drawing_box(picture, (picture[0], picture[1], 0, 0))
         return window_box, headless_box
 
     def test_the_same_frame_lands_in_the_same_place_on_both_paths(self):

@@ -13,6 +13,8 @@
 产品读数，所以比的是"模型占视口高度的比例"，不是绝对像素坐标。其二，这条命令的 PNG 与装配自己的
 报告（viewport_dump，同一份装配函数）：第二个实例那一份要落在报告说它被放到的那个偏移上，一个偏移
 不多不少；两个实例默认摆放在 0 与 +12，二次施加实例变换会把第二个副本推到 +24，那时这一条红。
+这两条都把三个叠加层开关关掉，拿"不是背景的像素"当模型的剪影来量：cpu 那一份画的是灰模，材质色
+不再是两臂共有的尺子。
 
 不判措辞，不与存盘基线比像素，也不判 gpu 那一侧（这一版的二进制里没有它）。
 """
@@ -54,8 +56,8 @@ FRAME = 5
 OVERLAY_MODEL = "single-joint-pendulum"
 OVERLAY_MOTION = "single-joint-pendulum"
 
-# 两块材质各是一个填满的方块，坐标轴是一像素宽的线：这个下界把两者分得开。
-MIN_MATERIAL_PIXELS = 5000
+# 模型那一片是上万个像素：这个下界判的是"模型真的画进去了"（叠加层关掉之后画面里只剩它与背景）。
+MIN_MODEL_PIXELS = 5000
 # 一根轴在这个尺寸的画面里是几十个像素；一个偶然的像素不是一条线。
 MIN_AXIS_PIXELS = 16
 # 网格铺在画面下方那片地上（那一带没有模型），那里的灰色像素是网格真的画了的读数。
@@ -66,11 +68,11 @@ MIN_GRID_PIXELS = 1000
 # 缺省相机，视口高度是它们唯一需要的比例尺。
 ARM_MOTION = "two-material-faces"
 ARM_FRAME = 0
-# 一块材质是上万像素的实心方块，一根坐标轴是几百像素的线：这道门槛只收前者。
-MIN_BLOCK_PIXELS = 2000
-# 同一个模型在两个臂里占视口高度的比例：容差 3%（今天量到的差是 0.3% 与 0.9%）。
+# 模型的一块是上百像素宽；一个偶然的像素不是一块。
+MIN_RUN_PIXELS = 16
+# 同一个模型在两个臂里占视口高度的比例：容差 3%（今天量到的差是 0.18% 与 0.14%）。
 FOOTPRINT_TOLERANCE = 0.03
-# 第二个副本离第一个的偏移，以"一个副本的宽度"为单位：容差 3%（今天量到的差是 0.1%）。
+# 第二个副本离第一个的偏移，以"一个副本的宽度"为单位：容差 3%（今天量到的差是 0.05%）。
 OFFSET_TOLERANCE = 0.03
 # 背景是众数色：它必须占画面的一半以上。
 BACKGROUND_SHARE = 0.5
@@ -113,10 +115,12 @@ def sha256_of(path):
     return hashing.sha256_file(path)
 
 
-def render(name, model, motion, frame=FRAME):
+def render(name, model, motion, frame=FRAME, overlays=True):
     target = os.path.join(fresh_dir(name), "frame.png")
     argv = ["render_frame", "--model", fixture(model), "--motion", fixture(motion, ".vmd"),
             "--frame", str(frame), "--output", target]
+    if not overlays:
+        argv += ["--grid", "off", "--axes", "off"]
     return target, run_cli(*argv)
 
 
@@ -180,76 +184,65 @@ def run_gui(*argv, **kwargs):
                           encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
 
-def viewport_size(text):
-    """探针报的那一格视口像素（整窗那张图里视口自己那一块的大小）。"""
+def viewport_rect(text):
+    """探针报的那一格视口在整窗图里的那一块：(宽, 高, 左, 上)。"""
     for line in (text or "").splitlines():
-        if not line.startswith("[VIEWPORT]") or " viewport=" not in line:
+        if not line.startswith("[VIEWPORT]"):
             continue
-        token = line.split(" viewport=", 1)[1].split()[0]
-        width, _, height = token.partition("x")
-        if width.isdigit() and height.isdigit():
-            return int(width), int(height)
-    raise AssertionError("the window run reported no viewport size, so the two arms share no ruler:\n%s" % text)
+        size = re.search(r"viewport=(\d+)x(\d+)", line)
+        at = re.search(r"viewport_at=(-?\d+),(-?\d+)", line)
+        if size is None or at is None:
+            continue
+        return int(size.group(1)), int(size.group(2)), int(at.group(1)), int(at.group(2))
+    raise AssertionError("the window run reported no viewport rectangle (viewport=WxH viewport_at=x,y on its"
+                         " [VIEWPORT] line), so the two arms share no ruler:\n%s" % text)
 
 
-def block_runs(picture):
-    """材质色的方块按列切成几段（每段 = 一块材质的横向跨度）：(宽, 高, 段, 竖着的跨度)。
+def silhouette_runs(picture, viewport=None):
+    """不是背景的像素的剪影：(宽, 高, 按列切成的连续段, 竖着的跨度)。
 
-    只收够满的颜色（MIN_BLOCK_PIXELS）：一块材质是实心方块，坐标轴那条线不进这一族。
+    一段 = 模型上一段横向跨度（一份副本的模型是两块，中间有一段空隙）。只收够宽的一段
+    （MIN_RUN_PIXELS）：一块是上百像素宽，一个偶然的像素不是一块。
     """
     width, height, channels, data = picture
-    counts = colours_of(picture)
-    warm = set()
-    cool = set()
-    for colour, count in counts.items():
-        if count < MIN_BLOCK_PIXELS or max(colour) <= 60:
-            continue
-        if colour[0] > 1.5 * colour[2] and colour[0] > 1.5 * colour[1]:
-            warm.add(colour)
-        elif colour[2] > 1.5 * colour[0] and colour[2] > 1.5 * colour[1]:
-            cool.add(colour)
-    columns = {"warm": set(), "cool": set()}
-    rows = []
-    for y in range(height):
+    span_w, span_h, left_at, top_at = viewport if viewport is not None else (width, height, 0, 0)
+    column_rows = {}
+    for y in range(top_at, min(top_at + span_h, height)):
         row = y * width * channels
-        for x in range(width):
+        for x in range(left_at, min(left_at + span_w, width)):
             at = row + x * channels
-            colour = (data[at], data[at + 1], data[at + 2])
-            side = "warm" if colour in warm else ("cool" if colour in cool else None)
-            if side is None:
+            if (data[at], data[at + 1], data[at + 2]) == BACKGROUND:
                 continue
-            columns[side].add(x)
-            rows.append(y)
+            column_rows.setdefault(x - left_at, []).append(y - top_at)
     runs = []
-    for side, span in columns.items():
-        ordered = sorted(span)
-        if not ordered:
-            continue
+    ordered = sorted(column_rows)
+    if ordered:
         start = previous = ordered[0]
         for x in ordered[1:]:
             if x != previous + 1:
-                runs.append((start, previous, side))
+                runs.append((start, previous))
                 start = x
             previous = x
-        runs.append((start, previous, side))
-    runs.sort()
-    return width, height, runs, ((min(rows), max(rows)) if rows else None)
+        runs.append((start, previous))
+    runs = [run for run in runs if run[1] - run[0] + 1 >= MIN_RUN_PIXELS]
+    rows = [y for start, end in runs for x in range(start, end + 1) for y in column_rows[x]]
+    return span_w, span_h, runs, ((min(rows), max(rows)) if rows else None)
 
 
 def copy_width(runs):
-    """一份副本的宽度：它第一块材质的左缘到第二块材质的右缘。"""
+    """一份副本的宽度：它第一块的左缘到第二块的右缘。"""
     return runs[1][1] - runs[0][0] + 1
 
 
-
 def two_arms(name):
-    """同一次跑里的两个臂：窗口那一路写的整窗 PNG，与同一个模型同一帧的一条命令。"""
+    """同一次跑里的两个臂：窗口那一路写的整窗 PNG，与同一个模型同一帧的一条命令（叠加层都关掉）。"""
     shot = os.path.join(fresh_dir(name + "-window"), "window.png")
     if os.path.exists(shot):
         os.remove(shot)
     window = run_gui("window_probe", "--op", "open-model:" + fixture(MODEL),
-                     "--op", "open-motion:" + fixture(ARM_MOTION, ".vmd"), "--shot", shot)
-    frame, frame_proc = render(name + "-frame", MODEL, ARM_MOTION, ARM_FRAME)
+                     "--op", "open-motion:" + fixture(ARM_MOTION, ".vmd"),
+                     "--op", "display:gizmo=off,grid=off,axes=off", "--shot", shot)
+    frame, frame_proc = render(name + "-frame", MODEL, ARM_MOTION, ARM_FRAME, overlays=False)
     return shot, window, frame, frame_proc
 
 
@@ -269,6 +262,7 @@ class AnImageOnDiskTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.target, cls.proc = render("one-command", MODEL, MOTION)
+        cls.grey_target, cls.grey_proc = render("one-command-grey", MODEL, MOTION, overlays=False)
         cls.picture = None
         cls.tokens = None
         if cls.proc.returncode == 0 and os.path.isfile(cls.target):
@@ -306,15 +300,43 @@ class AnImageOnDiskTest(unittest.TestCase):
         drawn = sum(count for colour, count in colours.items() if colour != BACKGROUND)
         self.assertGreater(drawn, 0,
                            "%s is nothing but background: no model, no grid, no axes" % self.target)
-        red, green, blue = hue_counts(colours)
-        self.assertGreaterEqual(red, MIN_MATERIAL_PIXELS,
-                                "the warm material of %s covers %d pixel(s): the model's own colour is"
-                                " not in the picture" % (MODEL, red))
-        self.assertGreaterEqual(blue, MIN_MATERIAL_PIXELS,
-                                "the cool material of %s covers %d pixel(s): the model's own colour is"
-                                " not in the picture" % (MODEL, blue))
-        print("[T152-picture] %dx%d, %d colour(s), %d pixel(s) not background, warm=%d cool=%d"
-              % (width, height, len(colours), drawn, red, blue))
+        print("[T152-picture] %dx%d, %d colour(s), %d pixel(s) not background"
+              % (width, height, len(colours), drawn))
+
+    def test_the_models_own_pixels_are_grey_and_plenty(self):
+        blob = text_of(self.grey_proc)
+        self.assertEqual(self.grey_proc.returncode, 0,
+                         "the same command with the overlays off has to be green:\n%s" % blob)
+        self.assertTrue(os.path.isfile(self.grey_target), "the PNG did not land on disk:\n%s" % blob)
+        picture = png_pixels(self.grey_target)
+        width, height, channels, data = picture
+        counts = colours_of(picture)
+        drawn = sum(count for colour, count in counts.items() if colour != BACKGROUND)
+        hues = sum(count for colour, count in counts.items()
+                   if not (colour[0] == colour[1] == colour[2]))
+        corners = {"top left": (0, 0), "top right": (width - 1, 0),
+                   "bottom left": (0, height - 1), "bottom right": (width - 1, height - 1)}
+        corner_colours = {}
+        for label in sorted(corners):
+            x, y = corners[label]
+            at = (y * width + x) * channels
+            corner_colours[label] = tuple(data[at:at + 3])
+        print("[T152-grey] %dx%d, %d pixel(s) not background, %d pixel(s) with a hue, corners %s"
+              % (width, height, drawn, hues, corner_colours))
+        for label in sorted(corners):
+            self.assertEqual(corner_colours[label], BACKGROUND,
+                             "the %s corner of %s is %s and the background is %s"
+                             % (label, self.grey_target, corner_colours[label], BACKGROUND))
+        self.assertGreaterEqual(drawn, MIN_MODEL_PIXELS,
+                                "the model of %s covers %d pixel(s) with the overlays off and at least %d are"
+                                " needed: with the overlays off the model's own pixels are the only thing on"
+                                " that picture" % (MODEL, drawn, MIN_MODEL_PIXELS))
+        first_hue = next((colour for colour, count in counts.items()
+                          if not (colour[0] == colour[1] == colour[2])), None)
+        self.assertEqual(hues, 0,
+                         "the picture with the overlays off has %d pixel(s) with a hue (the first is %r): the"
+                         " cpu arm paints a grey model, so every pixel of it, background included, has"
+                         " R == G == B" % (hues, first_hue))
 
     def test_the_answer_names_the_file_its_size_and_whichever_renderer_drew_it(self):
         self.assertIsNotNone(self.tokens,
@@ -442,47 +464,43 @@ class TheModelInTwoArmsTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(self.shot),
                         "the window wrote no picture, so there is no second arm to compare with:\n%s"
                         % text_of(self.window_proc))
-        return block_runs(png_pixels(self.shot))
+        return silhouette_runs(png_pixels(self.shot), viewport_rect(text_of(self.window_proc)))
 
     def frame_runs(self):
         self.assertEqual(self.frame_proc.returncode, 0,
                          "the one command has to be green before its picture is read:\n%s"
                          % text_of(self.frame_proc))
-        return block_runs(png_pixels(self.frame))
+        return silhouette_runs(png_pixels(self.frame))
 
     def test_the_window_and_the_one_command_frame_give_the_model_the_same_size(self):
         """两臂之差：模型自己那一份在两张图里占视口高度的那一份比例要一样（容差 3%）。"""
-        _w, _h, window_runs, window_rows = self.window_runs()
-        sides = [side for _start, _end, side in window_runs]
-        self.assertEqual(sides, ["warm", "cool"],
-                         "the window run shows one copy of the model (its session holds one instance), and this "
-                         "reading is stated in terms of that one copy; the picture has the blocks %r instead: %s"
+        _ww, window_height, window_runs, window_rows = self.window_runs()
+        self.assertEqual(len(window_runs), 2,
+                         "the window run shows one copy of the model (its session holds one instance) and this "
+                         "fixture's model is two blocks with a gap between them, so the silhouette of that one "
+                         "copy is two column spans; the picture has %r instead: %s"
                          % (window_runs, self.shot))
-        _fw, frame_height, frame_runs, frame_rows = self.frame_runs()
-        frame_sides = [side for _start, _end, side in frame_runs]
-        self.assertGreaterEqual(len(frame_sides), 2,
-                                "the one command has to draw at least the model's own two material blocks; its "
-                                "picture has the blocks %r instead: %s" % (frame_runs, self.frame))
-        self.assertEqual(frame_sides[:2], ["warm", "cool"],
-                         "the first copy of the model in the one command's picture has to be its two material "
-                         "blocks, warm then cool; the picture has the blocks %r instead: %s"
+        frame_width, frame_height, frame_runs, frame_rows = self.frame_runs()
+        self.assertEqual(len(frame_runs), 4,
+                         "the one command draws two copies of the same model and each copy is two blocks, so "
+                         "its silhouette is four column spans; the picture has %r instead: %s"
                          % (frame_runs, self.frame))
-        viewport_width, viewport_height = viewport_size(text_of(self.window_proc))
+        viewport_width, viewport_height, _left, _top = viewport_rect(text_of(self.window_proc))
         window_one = copy_width(window_runs)
         frame_one = copy_width(frame_runs)
-        window_share = window_one / float(viewport_height)
+        window_share = window_one / float(window_height)
         frame_share = frame_one / float(frame_height)
         print("[T152-arms] one copy of the model, as a share of the viewport height: window %.4f (%d px of "
               "%dx%d), the one command %.4f (%d px of %dx%d), difference %.4f (tolerance %.3f)"
               % (window_share, window_one, viewport_width, viewport_height, frame_share, frame_one,
-                 _fw, frame_height, abs(window_share - frame_share), FOOTPRINT_TOLERANCE))
+                 frame_width, frame_height, abs(window_share - frame_share), FOOTPRINT_TOLERANCE))
         self.assertLess(abs(window_share - frame_share), FOOTPRINT_TOLERANCE,
                         "the same model takes %.4f of the viewport height in the window run and %.4f in the one "
                         "command (difference %.4f, tolerance %.3f): the two arms drew the model at different "
                         "sizes, so one of them moved it or scaled it twice (window %s, frame %s)"
                         % (window_share, frame_share, abs(window_share - frame_share), FOOTPRINT_TOLERANCE,
                            self.shot, self.frame))
-        window_tall = (window_rows[1] - window_rows[0] + 1) / float(viewport_height)
+        window_tall = (window_rows[1] - window_rows[0] + 1) / float(window_height)
         frame_tall = (frame_rows[1] - frame_rows[0] + 1) / float(frame_height)
         print("[T152-arms] one copy of the model, tall: window %.4f, the one command %.4f, difference %.4f"
               % (window_tall, frame_tall, abs(window_tall - frame_tall)))
@@ -503,9 +521,10 @@ class TheModelInTwoArmsTest(unittest.TestCase):
                          "this reading needs the assembly's two instances; the report carries %d: %s"
                          % (len(instances), self.report_text))
         _fw, _fh, frame_runs, _rows = self.frame_runs()
-        self.assertGreaterEqual(len(frame_runs), 2,
-                                "the one command has to draw at least the model's own two material blocks; its "
-                                "picture has the blocks %r instead: %s" % (frame_runs, self.frame))
+        self.assertEqual(len(frame_runs), 4,
+                         "the one command draws two copies of the same model and each copy is two blocks, so "
+                         "its silhouette is four column spans; the picture has %r instead: %s"
+                         % (frame_runs, self.frame))
         width_one = copy_width(frame_runs)
         extent = frame_runs[-1][1] - frame_runs[0][0] + 1
         xs = [vertex[0] for vertex in instances[0].get("vertices") or []]
@@ -518,13 +537,13 @@ class TheModelInTwoArmsTest(unittest.TestCase):
         offset = float(instances[1]["model_matrix"][3])
         wanted = (offset + model_width) / model_width
         measured = extent / float(width_one)
-        print("[T152-arms] the material pixels, in units of one copy of the model: the picture spans %.4f "
+        print("[T152-arms] the model's own pixels, in units of one copy of the model: the picture spans %.4f "
               "(%d px wide, a copy is %d px), the assembly says %.4f (its second instance sits %.3f to the "
               "right of a model %.3f units wide), difference %.4f (tolerance %.4f)"
               % (measured, extent, width_one, wanted, offset, model_width, abs(measured - wanted),
                  OFFSET_TOLERANCE * wanted))
         self.assertLess(abs(measured - wanted), OFFSET_TOLERANCE * wanted,
-                        "the material pixels of the one command's picture span %.4f copies of the model (%d px "
+                        "the model's own pixels of the one command's picture span %.4f copies of the model (%d px "
                         "wide, a copy is %d px), while the assembly reports its second instance %.3f to the "
                         "right of a model %.3f units wide, i.e. %.4f (difference %.4f, tolerance %.4f): the "
                         "instance transform was applied to world-space vertices a second time, so the second "

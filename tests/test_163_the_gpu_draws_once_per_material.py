@@ -2,27 +2,27 @@
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: gpu 只在链了界面层的那个程序里（mmdm.exe 没有它，那是链接期事实），而它的真出图只有
 #   一台真窗口宿主才画得出来；这一条判的就是 gpu 画出来的像素。
-"""gpu 按材质段逐段画，颜色来自段的 diffuse（票 02）。
+"""gpu 按材质段逐段画，颜色来自段的 diffuse；cpu 那一份画的是没有色相的灰模。
 
 判的是外部行为：控制端口那几格答案、盘上那四张 PNG 的像素。期望值全部来自资产字节（PMX 的材质表），
 不抄产品的中间量，不与存盘基线比。
 
 一个窗口、一个会话：同一个样机分别以 device=gpu 与 device=cpu 各画一张，两个样机共四张。
-- gpu 臂、two-material-faces：两块各自占优（簇够满），两块亮度相等（沿用 test_149 test_04 那条
-  "两簇之和相差不到 10%" 的先例容差）。
+- gpu 臂、two-material-faces：两块各自占优（簇够满），两块亮度相等（两块的法线相同，同一个明暗因子
+  之下亮度之和只差材质的颜色，容差 10%）。
 - gpu 臂、two-material-shared-vertex：没有一个像素的颜色既不属于这一块也不属于那一块（按通道占优
-  1.5 倍分类，与 test_149 test_04 挑两簇用的同一个比例；亮度差不算数），交界处没有第三种颜色。
-- cpu 臂：同一台样机上仍然是顶点色——two-material-faces 上仍是资产 diffuse 的那两族色相、亮度相等，
-  而 shared-vertex 上共享顶点那一块出现第三种颜色（顶点色的插值）。这一对同时说明"gpu 的颜色来自
-  材质段"与"cpu 那一份仍是顶点色"，也把"cpu 与上一版逐字节相同"换算成同一次跑内说得出的形状：
-  cpu 的四张图里有两族色相、共享顶点处有第三种颜色，正是它按顶点色画的样子。
+  1.5 倍分类；亮度差不算数），交界处没有第三种颜色。
+- cpu 臂：两张图里模型自己的像素没有任何色相（R、G、B 三格相等），而且像素够多（模型真的画进去了）。
+  这一条说明"gpu 的颜色来自材质段"与"cpu 那一份不是按材质上色的"：cpu 的画面里一个带色相的模型
+  像素都没有，灰模就是它自己的形状。
 
-射程：它判的是"每一段的颜色落到了画面上、而且只落在那一块里"。它不判逐点像素、不判光照公式、
-不判贴图与半透明、也不判窗口里那块控件自己画的边框。
+射程：它判的是"每一段的颜色落到了画面上、而且只落在那一块里"与"cpu 那一份的模型没有色相"。它不判
+逐点像素、不判光照公式、不判贴图与半透明、也不判窗口里那块控件自己画的边框。
 
 成对交付：每一条判据旁边都有一条把坏读数喂进同一个判定函数的反证（两块同色、交界处造一片第三种
-颜色、一张没有第三种颜色的图作为第三种颜色计数的对照臂），外加一次产品侧真注入：把段的 diffuse
-换成一个固定值之后第一条判据当场红（而 cpu 臂那几条仍然绿——注入只动了段的颜色）。
+颜色、一张没有第三种颜色的图作为第三种颜色计数的对照臂、一张有一个带色相像素的图），外加一次产品
+侧真注入：把段的 diffuse 换成一个固定值之后第一条判据当场红（而 cpu 臂那一条仍然绿——注入只动了
+段的颜色）。
 """
 import json
 import os
@@ -39,6 +39,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 from control_port_support import Port, fold  # noqa: E402
 from test_28_gui_screenshot import png_pixels  # noqa: E402
 from test_162_the_material_segments_of_an_instance import read_pmx_material_facts  # noqa: E402
+from test_164_the_eight_cell_stream_and_the_grey_cpu import grey_problems  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -55,11 +56,14 @@ CPU = "cpu"
 
 CHANNEL_NAMES = ("red", "green", "blue")
 
+#: 显示声明那一份背景色（以画面上量得到的为准）。
+BACKGROUND = (63, 63, 63)
+
 #: 一块材质在这个视口里是上万个像素，这条判的是"这一块的簇在不在"。
 MIN_GROUP_PIXELS = 500
-#: 两簇亮度之和允许相差的比例：test_149 test_04 的 10%。
+#: 两块法线相同，同一个明暗因子之下亮度之和只差材质的颜色：容差 10%。
 BRIGHTNESS_SHARE = 0.10
-#: 一个像素属于哪一块：那个通道要压过另外两个这么多倍（test_149 test_04 挑两簇用的是同一个比例）。
+#: 一个像素属于哪一块：那个通道要压过另外两个这么多倍。
 DOMINANCE = 1.5
 
 QUOTED_FIELD = re.compile(r'([a-z_]+)="([^"]*)"')
@@ -295,33 +299,19 @@ class TheGpuDrawsOncePerMaterialTest(unittest.TestCase):
         problems = junction_problems("the gpu arm on " + SHARED, picture, self.materials[SHARED])
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_03_the_cpu_arm_paints_the_same_two_material_colours_of_the_asset(self):
-        picture = self.picture(CLEAN, CPU)
-        families, _strangers, _background = partition(picture, self.materials[CLEAN])
-        print("[T163-cpu-clusters] cpu %s %s"
-              % (CLEAN,
-                 " | ".join("%s: %d pixel(s), mean %s"
-                            % (material["name"], len(pixels), mean_colour(pixels) if pixels else None)
-                            for material, pixels in zip(self.materials[CLEAN], families))))
-        problems = cluster_problems("the cpu arm on " + CLEAN, picture, self.materials[CLEAN])
+    def test_03_the_cpu_arm_paints_a_grey_model_with_no_hue_at_all(self):
+        problems = []
+        for name in (CLEAN, SHARED):
+            picture = self.picture(name, CPU)
+            width, height, channels, data = picture
+            drawn = sum(1 for at in range(0, width * height * channels, channels)
+                        if tuple(data[at:at + 3]) != BACKGROUND)
+            hues = sum(1 for at in range(0, width * height * channels, channels)
+                       if not (data[at] == data[at + 1] == data[at + 2]))
+            print("[T163-cpu-grey] cpu %s %dx%d background=%s %d pixel(s) not background, %d pixel(s)"
+                  " with a hue" % (name, width, height, BACKGROUND, drawn, hues))
+            problems += grey_problems("the cpu arm on " + name, picture, floor=MIN_GROUP_PIXELS)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_04_the_cpu_arm_still_paints_the_shared_vertex_in_its_first_colour(self):
-        picture = self.picture(SHARED, CPU)
-        strangers = stranger_pixels(picture, self.materials[SHARED])
-        print("[T163-cpu-junction] cpu %s: %d pixel(s) belong to neither material (first: %s)"
-              % (SHARED, len(strangers), strangers[0][2] if strangers else None))
-        self.assertGreaterEqual(len(strangers), MIN_GROUP_PIXELS,
-                                "the cpu arm of %s has %d pixel(s) of a colour that belongs to neither material"
-                                " and at least %d are needed: the cpu arm has to keep painting the colour of the"
-                                " first material that references a shared vertex, and a vertex-coloured shared"
-                                " edge lands as a third colour between the two blocks"
-                                % (SHARED, len(strangers), MIN_GROUP_PIXELS))
-        problems = junction_problems("the gpu arm on " + SHARED, self.picture(SHARED, GPU),
-                                     self.materials[SHARED])
-        self.assertEqual(problems, [],
-                         "the same picture the cpu arm fails is the one the gpu arm has to pass:\n%s"
-                         % "\n".join(problems))
 
 
 class TheCriteriaCanGoRedTest(unittest.TestCase):
@@ -377,6 +367,23 @@ class TheCriteriaCanGoRedTest(unittest.TestCase):
         self.assertIn("(120, 40, 120)", joined,
                       "the red does not say which colour it found between the blocks:\n%s" % joined)
         print("[T163-reverse-junction] %s" % problems[0].replace("\n", " "))
+
+    def test_one_coloured_pixel_turns_the_cpu_grey_criterion_red_and_names_it(self):
+        grey = (85, 85, 85)
+        control = self.picture((grey, None))
+        self.assertEqual(grey_problems("the control arm", control, floor=10), [],
+                         "the control arm is red to begin with, so the counter-proof below proves nothing")
+        doctored = bytearray(control[3])
+        at = (control[1] // 2) * control[0] * control[2] + (control[0] // 2) * control[2]
+        red = self.colour_of(0)
+        doctored[at:at + 3] = bytes(red)
+        problems = grey_problems("a doctored frame", (control[0], control[1], control[2], bytes(doctored)),
+                                 floor=10)
+        joined = "\n".join(problems)
+        self.assertTrue(problems, "a frame with one coloured pixel went green: the grey criterion spins on"
+                                  " nothing")
+        self.assertIn(str(tuple(red)), joined)
+        print("[T163-reverse-grey] %s" % problems[0])
 
     def test_a_picture_without_a_gradient_has_no_third_colour_at_all(self):
         red = self.colour_of(0)

@@ -21,7 +21,7 @@ TMP = tmp_root.tmp_dir("t162-material-segments")
 CLI_ENV = "MMDM_CLI_EXE"
 
 DUMP_SCHEMA = "mmdm_gui.viewport.dump/2"
-VERTEX_FLOATS = 9
+VERTEX_FLOATS = 8
 VERTEX_STRIDE = VERTEX_FLOATS * 4
 
 
@@ -319,13 +319,13 @@ class MaterialSegmentsOfAnInstanceTest(unittest.TestCase):
               % (len(self.instances()), "no problem" if not problems else "%d problem(s)" % len(problems)))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_03_the_reading_names_the_new_schema_and_the_nine_cell_stream(self):
+    def test_03_the_reading_names_the_new_schema_and_the_eight_cell_stream(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
         self.assertEqual(self.data["schema"], DUMP_SCHEMA,
                          "the dump's schema is %r, this version is %r"
                          % (self.data.get("schema"), DUMP_SCHEMA))
-        self.assertIn("x9", self.data["vertex_format"],
-                      "the format text the reading reports does not say nine floats: %r"
+        self.assertIn("x8", self.data["vertex_format"],
+                      "the format text the reading reports does not say eight floats: %r"
                       % self.data["vertex_format"])
         self.assertEqual(self.data["vertex_stride_bytes"], VERTEX_STRIDE,
                          "stride %r is not %d bytes" % (self.data["vertex_stride_bytes"], VERTEX_STRIDE))

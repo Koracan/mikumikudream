@@ -130,8 +130,8 @@ def apply_model_matrix(matrix, point):
             for r in range(3)]
 
 
-# 顶点流每顶点九个 float32（position/normal/color，stride 36）；格式版本由 dump 的 vertex_format 报出
-VERTEX_CELLS = 9
+# 顶点流每顶点八个 float32（position/normal/uv，stride 32）；格式版本由 dump 的 vertex_format 报出
+VERTEX_CELLS = 8
 
 
 def vertex_sha256(vertices):
