@@ -600,6 +600,26 @@
       "measures": "none",
       "pollution": "",
       "sha256": "e86a3e1b221e1e537498fb8cd2ca213c05d29ef28f62115dc0cd91da52e5d85b"
+    },
+    {
+      "path": "assets/fixtures/material-facts.pmx",
+      "kind": "pmx",
+      "serves": "162",
+      "counts": {"vertices": 32, "indices": 48, "materials": 8, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "19a6adcabe653633706db1c3f982a68fa5f6f94b41a46cf06e95732525800811"
+    },
+    {
+      "path": "assets/fixtures/material-facts.vmd",
+      "kind": "vmd",
+      "serves": "162",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "sha256": "f2fcd5a3d9dcdda92b24f4e67ddb4d48914be325dde92294073504e8dc3e2075"
     }
   ],
   "malformed": [

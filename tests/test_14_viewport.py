@@ -27,7 +27,7 @@ CLI_ENV = "MMDM_CLI_EXE"
 FETCH_QT = 'mise run fetch_qt'
 BUILD = 'set MMDM_QT_ROOT=<Qt install root> && mise run build'
 
-DUMP_SCHEMA = "mmdm_gui.viewport.dump/1"
+DUMP_SCHEMA = "mmdm_gui.viewport.dump/2"
 ENV_FIELDS = ("env.QT_WIDGETS_RHI_BACKEND=", "env.QT_WIDGETS_RHI=",
               "env.QSG_RHI_PREFER_SOFTWARE_RENDERER=", "env.QT_D3D_ADAPTER_INDEX=",
               "env.QSG_RHI_BACKEND=", "env.QT_RHI_BACKEND=")

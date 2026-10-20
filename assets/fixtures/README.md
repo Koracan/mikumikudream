@@ -68,6 +68,8 @@
 | assets/fixtures/two-material-faces.vmd | vmd(model_motion) | 149 | {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0} | {"bone": [0], "morph": [], "camera": [], "ik": []} |
 | assets/fixtures/two-material-shared-vertex.pmx | pmx | 149 | {"vertices": 6, "indices": 12, "materials": 2, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0} | {} |
 | assets/fixtures/two-material-shared-vertex.vmd | vmd(model_motion) | 149 | {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0} | {"bone": [0], "morph": [], "camera": [], "ik": []} |
+| assets/fixtures/material-facts.pmx | pmx | 162 | {"vertices": 32, "indices": 48, "materials": 8, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0} | {} |
+| assets/fixtures/material-facts.vmd | vmd(model_motion) | 162 | {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0} | {"bone": [0], "morph": [], "camera": [], "ik": []} |
 
 ## 畸变样本（触发解析失败与警告路径）
 
