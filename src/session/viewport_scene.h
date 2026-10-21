@@ -148,6 +148,8 @@ struct ViewportScene {
     std::size_t asset_geometry_id = 0;
     bool asset_geometry_reused = false;
     AssetIdentity asset;
+    //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。
+    std::size_t skin_count = 0;
 };
 
 struct ViewportSceneRequest {
@@ -190,6 +192,12 @@ class VertexStreamPool {
 struct ViewportAssembly {
     std::vector<VertexStreamPool> vertex_pools;
     AssetGeometryCache assets;
+    //   上一批装配交出去的那些实例：姿态没变时交出去的仍是它们（顶点流不重蒙、不重写）。
+    std::vector<ViewportInstanceData> resident_instances;
+    //   上一批的姿态身份：这一批的姿态没变，这一格就与它一样。
+    std::string pose_identity;
+    //   最近这一批蒙了几次（装配这一半自己数的那一格）。
+    std::size_t skin_count = 0;
 
     std::size_t vertex_buffer_writes() const;
     std::size_t vertex_buffer_allocations() const;
@@ -197,6 +205,10 @@ struct ViewportAssembly {
 };
 
 class TimelineSession;
+
+//   姿态身份：这一批的顶点是按哪一份姿态蒙出来的（帧、编辑版本、世界推进到哪）。
+//   相机不在里面：转视角不改姿态，那一格不动，装配就知道不必再蒙一次。
+std::string viewport_pose_identity(const TimelineSession &session);
 ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session);
 
 //   装配到一份常驻的输出里：顶点流原地覆写，资产几何按共享所有权带过去。

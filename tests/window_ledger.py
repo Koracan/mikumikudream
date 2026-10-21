@@ -460,6 +460,12 @@ WINDOW_COLD_START_BUDGETS = {
         " backend judgment is read once per process, so the two arms are two runs. 2 is what the worker's own"
         " counter reads: the batch identity and the whole-stream numbers come out of the same two runs, and"
         " every counter-proof is arithmetic over readings the criterion builds itself"),
+    "test_178_the_camera_move_does_not_skin": (2, "the camera move: TWO real-display window runs, one per arm"
+        " (the ordinary one and the one where the pose identity is held still) - they cannot share one window,"
+        " because the injection is read from the environment once per process. 2 is what the worker's own counter"
+        " reads: the upload ledger's cells (the transferred vertex bytes, the skin count, the created buffers)"
+        " only exist where a graphics device came up, and every counter-proof of this module is arithmetic over"
+        " readings it builds itself"),
     "test_174_the_beat_hands_over_and_draws_in_two_cells": (2, "the two halves of one beat: TWO window"
         " launches, and they cannot share one - ONE real-display window with its control port carries the half"
         " that really draws (the upload-and-draw cell moves there, so the hand-over cell is charged once per beat"
@@ -707,6 +713,11 @@ WINDOW_HOST_REASONS = {
         " many bytes were transferred, why something was skipped) only exist where a graphics device came up, so"
         " the headless half of this family answers nothing at all (the ledger is refused by name there). A host"
         " with no window serves neither arm of this reading",
+    "test_178_the_camera_move_does_not_skin": "[window-run] what it judges is the upload ledger of a window"
+        " that really drew: the cells that say how many vertex bytes this beat transferred and how many times"
+        " the assembly skinned only exist where a graphics device came up, and the camera digest that shows the"
+        " picture really was redrawn is a live widget's own cell. A host with no window serves neither arm of"
+        " this reading",
     "test_174_the_beat_hands_over_and_draws_in_two_cells": "[window-run] what it judges is the phase ledger's"
         " own shape inside a window that really beats: the two halves of one beat (the hand-over to the window and"
         " the upload-and-draw that follows it) are two cells, and each holds one thing. The offscreen half needs the"

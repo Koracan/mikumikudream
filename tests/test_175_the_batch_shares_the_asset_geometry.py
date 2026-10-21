@@ -245,6 +245,20 @@ class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
                          "the appearance reading carries no content digest: %r" % appearance["batch_sha256"])
 
 
+def pool_problems(first, last):
+    """这一批顶点流写得下去而池子不新要一块：写次数要真的往前走，新分配的块不许变多。"""
+    problems = []
+    if last["writes"] <= first["writes"]:
+        problems.append("the writes did not go on (%d -> %d): the criterion would spin on nothing"
+                        % (first["writes"], last["writes"]))
+    if last["allocations"] != first["allocations"]:
+        problems.append("the pool asked for %d new vertex buffer(s) while it went from %d to %d write(s):"
+                        " every beat that allocates the whole stream again is the cost this ticket took"
+                        " away, and it must not come back"
+                        % (last["allocations"] - first["allocations"], first["writes"], last["writes"]))
+    return problems
+
+
 class TheSessionNeverRewritesAHandedOutBufferTest(unittest.TestCase):
     """会话不许写它已经交出去的那块顶点流缓冲，而且那笔"每拍不重新分配"不能被请回来。
 
@@ -254,10 +268,13 @@ class TheSessionNeverRewritesAHandedOutBufferTest(unittest.TestCase):
 
     这一条走窗口那一条路（探针那串 op 每一条都交一次画面，视口于是真的拿着那一块）。
     不读源码，不读墙钟：拍数是产品自己报的那一格（vertex_buffer_writes），不是钟。
+
+    前提（这一条自己开的）：顶点流只在姿态变了的那一拍才写（姿态没变就不必再蒙一次），
+    所以"写次数往前走"这件事要靠真的换帧来造出来 —— 每一拍装配之前先换一帧。
     """
 
-    OPS = ["open-model:" + MODEL, "open-motion:" + MOTION, "frame:5",
-           "assemble", "assemble", "assemble", "assemble"]
+    OPS = ["open-model:" + MODEL, "open-motion:" + MOTION, "frame:5", "assemble",
+           "frame:6", "assemble", "frame:7", "assemble", "frame:8", "assemble"]
 
     @classmethod
     def setUpClass(cls):
@@ -291,16 +308,18 @@ class TheSessionNeverRewritesAHandedOutBufferTest(unittest.TestCase):
                              % reading["on_a_held_buffer"])
 
     def test_the_pool_stays_warm_while_the_beats_go_on(self):
+        problems = pool_problems(self.readings[0], self.readings[-1])
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_pool_that_allocates_again_is_red_and_names_the_number(self):
         first = self.readings[0]
-        last = self.readings[-1]
-        self.assertGreater(last["writes"], first["writes"],
-                           "the assembles did not go on (writes %d -> %d): the criterion would spin on"
-                           " nothing" % (first["writes"], last["writes"]))
-        self.assertEqual(last["allocations"], first["allocations"],
-                         "the pool asked for %d new vertex buffer(s) while it went from %d to %d write(s):"
-                         " every beat that allocates the whole stream again is the cost this ticket took"
-                         " away, and it must not come back"
-                         % (last["allocations"] - first["allocations"], first["writes"], last["writes"]))
+        last = dict(self.readings[-1])
+        last["allocations"] = first["allocations"] + 1
+        problems = pool_problems(first, last)
+        self.assertTrue(problems,
+                        "a pool that asked for one more buffer is green: this criterion cannot see the cost"
+                        " coming back")
+        self.assertIn("1", " ".join(problems), "\n".join(problems))
 
 
 if __name__ == "__main__":

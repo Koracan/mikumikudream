@@ -207,6 +207,9 @@ RenderCoreFrame Viewport::render_core_frame() {
     }
     //   世界线那一族的身份（显示声明）：核心按它决定那一条线要不要重建。
     frame.world_line_identity = the_world_line_identity(display_);
+    //   这一批的身份与它蒙了几次：核心按身份决定顶点流重传还是命中，账上按次数记这一拍。
+    frame.batch_identity = scene_.identity;
+    frame.skin_count = scene_.skin_count;
     //   网格与坐标轴就是 cpu 渲染器读的那一份线段几何（同一个生成处），这里只是把它交给核心。
     for (const cpu_render::OverlaySegment &segment : cpu_render::overlay_segments(display_)) {
         RenderCoreWire wire;
