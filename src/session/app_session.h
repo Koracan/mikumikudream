@@ -456,6 +456,11 @@ class AppSession : public mmdm::SessionMarker {
     };
     AppViewport assemble_viewport();
 
+    //   这一批指向的那一份资产几何（共享、不可变），以及它是不是上一批的那一份：
+    //   同一个对象 = 索引流与材质段命中；新的一个 = 它们重建过。
+    std::size_t asset_geometry_id() const { return resident_assembly_.assets.id(); }
+    bool asset_geometry_reused() const { return resident_assembly_.assets.reused(); }
+
     AppOutcome note_viewport_assembly(const std::string &action = std::string());
 
     AppOutcome note_playback(int ticks, int from_frame, int to_frame, int session_frame,
@@ -576,6 +581,8 @@ class AppSession : public mmdm::SessionMarker {
     bool export_in_progress_ = false;
     std::atomic<bool> export_cancel_requested_{false};
     AppViewFlags views_;
+    //   会话侧常驻的装配输出：顶点流的缓冲与资产几何都在这里，每一拍覆写，不每拍重新分配。
+    ViewportAssembly resident_assembly_;
     cpu_render::DisplayOptions display_;
     std::string last_error_;
     FileDialogAnswers dialogs_;

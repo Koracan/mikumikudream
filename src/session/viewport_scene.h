@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -18,20 +19,100 @@ namespace gui {
 
 constexpr const char *kDefaultInstancesSpec = "1:t=12,0,0";
 
+//   顶点流：这一批自有的那一半。它住在共享的那块缓冲上——会话侧常驻一份，尺寸不变就原地覆写。
+class VertexStream {
+  public:
+    VertexStream() = default;
+    explicit VertexStream(std::shared_ptr<std::vector<float>> bytes) : bytes_(std::move(bytes)) {}
+    const float *data() const { return bytes_ ? bytes_->data() : nullptr; }
+    float *writable_data() { return bytes_ ? bytes_->data() : nullptr; }
+    std::size_t size() const { return bytes_ ? bytes_->size() : 0; }
+    bool empty() const { return size() == 0; }
+
+  private:
+    std::shared_ptr<std::vector<float>> bytes_;
+};
+
+//   索引流：住在资产几何里，这一格是它的视图（不拥有那些字节）。
+class IndexStream {
+  public:
+    IndexStream() = default;
+    IndexStream(const std::uint32_t *bytes, std::size_t count) : bytes_(bytes), count_(count) {}
+    const std::uint32_t *data() const { return bytes_; }
+    std::size_t size() const { return count_; }
+    bool empty() const { return count_ == 0; }
+    const std::uint32_t &operator[](std::size_t at) const { return bytes_[at]; }
+
+  private:
+    const std::uint32_t *bytes_ = nullptr;
+    std::size_t count_ = 0;
+};
+
+//   材质段：住在资产几何里，这一格是它的视图（不拥有那些字节）。
+class MaterialSegments {
+  public:
+    MaterialSegments() = default;
+    MaterialSegments(const cpu_render::MaterialSegment *bytes, std::size_t count) : bytes_(bytes), count_(count) {}
+    const cpu_render::MaterialSegment *data() const { return bytes_; }
+    std::size_t size() const { return count_; }
+    bool empty() const { return count_ == 0; }
+    const cpu_render::MaterialSegment &operator[](std::size_t at) const { return bytes_[at]; }
+
+  private:
+    const cpu_render::MaterialSegment *bytes_ = nullptr;
+    std::size_t count_ = 0;
+};
+
+//   资产几何：一个资产版本的索引流与材质段。不可变，按共享所有权持有，每个资产版本一份。
+struct AssetGeometry {
+    std::vector<std::uint32_t> indices;
+    std::vector<cpu_render::MaterialSegment> materials;
+    std::size_t id = 0;
+};
+
+using AssetGeometryRef = std::shared_ptr<const AssetGeometry>;
+
+//   资产身份：这一份资产几何是为哪一份资产建的（它不进批次身份文本）。
+//   同一份资产重新读进来（换动作会把模型重读一遍）仍然是同一个身份。
+struct AssetIdentity {
+    std::string source_path;
+    std::size_t source_bytes = 0;
+    std::size_t vertices = 0;
+    std::size_t indices = 0;
+    std::size_t materials = 0;
+    bool same_as(const AssetIdentity &other) const;
+    std::string text() const;
+};
+
+//   资产几何的常驻缓存：同一个资产身份之下共用同一份资产几何，换资产之后是另一份。
+class AssetGeometryCache {
+  public:
+    AssetGeometryRef geometry_for(const ModelInstance &model);
+    const AssetIdentity &identity() const { return identity_; }
+    std::size_t id() const { return geometry_ ? geometry_->id : 0; }
+    bool reused() const { return reused_; }
+
+  private:
+    AssetIdentity identity_;
+    AssetGeometryRef geometry_;
+    bool reused_ = false;
+};
+
 struct ViewportInstanceData {
     std::size_t index = 0;
     std::string name;
     InstanceTransform transform;
     Mat4 model_matrix;
-    std::vector<float> vertices;
-    std::vector<std::uint32_t> indices;
+    VertexStream vertices;
+    AssetGeometryRef geometry;
+    IndexStream indices;
+    MaterialSegments materials;
     std::size_t vertex_count = 0;
     std::size_t triangle_count = 0;
     std::string vertex_bytes_sha256;
     std::string index_bytes_sha256;
     std::string model_path;
     std::vector<std::string> textures;
-    std::vector<cpu_render::MaterialSegment> materials;
 };
 
 struct ViewportBatchIdentity {
@@ -62,6 +143,10 @@ struct ViewportScene {
     std::size_t vertex_bytes = 0;
     std::size_t index_bytes = 0;
     std::vector<std::string> log;
+    //   这一批指向的那一份资产几何（共享、不可变），以及它是不是上一批的那一份。
+    std::size_t asset_geometry_id = 0;
+    bool asset_geometry_reused = false;
+    AssetIdentity asset;
 };
 
 struct ViewportSceneRequest {
@@ -85,8 +170,18 @@ struct SessionSceneRequest {
     int height = 800;
 };
 
+//   会话侧常驻的装配输出：顶点流的缓冲与资产几何都在这里，批次只是指向它们。
+struct ViewportAssembly {
+    std::vector<std::shared_ptr<std::vector<float>>> vertex_buffers;
+    AssetGeometryCache assets;
+};
+
 class TimelineSession;
 ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session);
+
+//   装配到一份常驻的输出里：顶点流原地覆写，资产几何按共享所有权带过去。
+ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, TimelineSession &session,
+                                      ViewportAssembly *assembly);
 
 std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneRequest &request);
 

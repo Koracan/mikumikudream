@@ -147,8 +147,8 @@ class MainWindow : public QMainWindow {
     void run_named_action(const QString &name);
     void sync_menu_states();
     void apply_outcome(AppOutcome &outcome);
-    void show_the_session_now(const ViewportScene &next);
-    void hand_over_session_scene(const ViewportScene &next);
+    void show_the_session_now(ViewportScene &&next);
+    void hand_over_session_scene(ViewportScene &&next);
     void show_help_payload(const AppOutcome &outcome);
     void on_export_progress(const AppExportProgress &event);
     void resident_world_beat();

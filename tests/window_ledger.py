@@ -427,6 +427,13 @@ WINDOW_COLD_START_BUDGETS = {
         " 1 is what the worker's own counter reads. The camera the pictures are measured against is the command"
         " line program's viewport reading (mmdm.exe links no Qt, so it starts no window at all), and every"
         " counter-proof is arithmetic over readings the criterion builds itself"),
+    "test_172_the_batch_shares_the_asset_geometry": (1, "ONE offscreen window with its control port"
+        " carries the whole module: the session that holds a loaded model is the object under test, and every"
+        " reading of it (the appearance reading's own asset geometry cells, the batch identity, the handover"
+        " count) comes off that one session. 1 is what the worker's own counter reads: the accounting arm"
+        " (the viewport dump and its whole-stream bytes) is an operator of the command line program, which"
+        " links no Qt and starts no window at all, and every counter-proof is arithmetic over readings the"
+        " criterion builds itself"),
     "test_170_the_standard_asset_through_both_renderers": (1, "ONE real-display window with its control port"
         " carries the whole module: the standard asset is opened on that one session, and every picture (the two"
         " draws of one configuration, the two arms, the material's far side and the same pair on the other side)"
@@ -661,6 +668,13 @@ WINDOW_HOST_REASONS = {
         " one camera orbit. 1 is what the worker's own counter reads: the camera the pictures are measured"
         " against is the command line program's viewport reading, and every counter-proof is arithmetic over"
         " readings the criterion builds",
+    "test_172_the_batch_shares_the_asset_geometry": "[window-run] what it judges is which asset"
+        " geometry the assembled batch points at: that is a fact about a session that holds a loaded model,"
+        " and the session operators (open_model, open_motion, edit_pose, undo, appearance) refuse by name on"
+        " a host with no interactive context, so only the host with a window can answer them. ONE launch runs"
+        " the whole module: one session, the model opened, a motion opened, an edit, an undo, another motion,"
+        " another model. The accounting arm (the viewport dump: the whole-stream bytes, the material segments,"
+        " the identity text) is an operator of the command line program and costs this row no window",
     "test_170_the_standard_asset_through_both_renderers": "[window-run] what it judges is the pixels the gpu"
         " renderer writes for the standard asset against the pixels the cpu renderer writes for the same frame:"
         " gpu only exists in the program that links the interface layer (mmdm.exe has none of it, which is a"

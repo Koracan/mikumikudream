@@ -161,16 +161,27 @@ std::string sha256_of_instance_indices(const ViewportScene &scene) {
     return digest.hex();
 }
 
-void fill_materials(const ModelInstance &instance, ViewportInstanceData *data) {
-    data->model_path = instance.source_path;
-    data->textures.reserve(instance.textures.size());
-    for (const Texture &texture : instance.textures)
-        data->textures.push_back(texture.path);
-    data->materials.resize(instance.materials.size());
+std::size_t next_asset_geometry_id() {
+    static std::size_t counter = 0;
+    return ++counter;
+}
+
+AssetIdentity asset_identity_of(const ModelInstance &instance) {
+    AssetIdentity identity;
+    identity.source_path = instance.source_path;
+    identity.source_bytes = instance.source_bytes.size();
+    identity.vertices = instance.vertices.size();
+    identity.indices = instance.indices.size();
+    identity.materials = instance.materials.size();
+    return identity;
+}
+
+void build_material_segments(const ModelInstance &instance, std::vector<cpu_render::MaterialSegment> *segments) {
+    segments->resize(instance.materials.size());
     std::uint32_t offset = 0;
     for (std::size_t m = 0; m < instance.materials.size(); m++) {
         const Material &material = instance.materials[m];
-        cpu_render::MaterialSegment &segment = data->materials[m];
+        cpu_render::MaterialSegment &segment = (*segments)[m];
         segment.name = material.name;
         segment.index_offset = offset;
         segment.index_count = material.vertex_index_count;
@@ -200,7 +211,29 @@ void fill_materials(const ModelInstance &instance, ViewportInstanceData *data) {
     }
 }
 
-bool fill_instance_data(std::size_t index, const ModelInstance &instance, const std::vector<Vec3> &positions,
+void write_vertex_stream(std::shared_ptr<std::vector<float>> &buffer, const ModelInstance &instance,
+                         const std::vector<Vec3> &positions, const std::vector<Vec3> &normals) {
+    if (!buffer)
+        buffer = std::make_shared<std::vector<float>>();
+    //   尺寸不变就原地覆写：这一块缓冲是常驻的那一份，不每拍重新分配。
+    buffer->resize(positions.size() * cpu_render::kViewportVertexFloats);
+    float *out = buffer->data();
+    for (std::size_t v = 0; v < positions.size(); v++) {
+        float *vertex = out + v * cpu_render::kViewportVertexFloats;
+        vertex[0] = positions[v].x;
+        vertex[1] = positions[v].y;
+        vertex[2] = positions[v].z;
+        vertex[3] = normals[v].x;
+        vertex[4] = normals[v].y;
+        vertex[5] = normals[v].z;
+        // 求值器只产出位置与法线：uv 是资产自带的，这里不做任何变形。
+        vertex[6] = instance.vertices[v].texcoord.x;
+        vertex[7] = instance.vertices[v].texcoord.y;
+    }
+}
+
+bool fill_instance_data(std::size_t index, const ModelInstance &instance, const AssetGeometryRef &geometry,
+                        const VertexStream &vertices, const std::vector<Vec3> &positions,
                         const std::vector<Vec3> &normals, ViewportInstanceData *data, std::string *error) {
     if (positions.size() != instance.vertices.size() || normals.size() != positions.size()) {
         *error = "[FAIL] viewport: instance " + std::to_string(index) +
@@ -210,9 +243,9 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance, const 
                  "): refuse to upload half a geometry";
         return false;
     }
-    if (instance.indices.size() % 3 != 0) {
+    if (geometry->indices.size() % 3 != 0) {
         *error = "[FAIL] viewport: instance " + std::to_string(index) + " has an index count " +
-                 std::to_string(instance.indices.size()) +
+                 std::to_string(geometry->indices.size()) +
                  " that is not a multiple of 3 (PMX triangle indices must be): refuse to upload it as a TriangleList";
         return false;
     }
@@ -220,23 +253,16 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance, const 
     data->name = instance.name + " #" + std::to_string(index);
     data->transform = instance.transform;
     data->model_matrix = instance_matrix(instance.transform);
-    data->vertices.resize(positions.size() * cpu_render::kViewportVertexFloats);
-    for (std::size_t v = 0; v < positions.size(); v++) {
-        float *out = data->vertices.data() + v * cpu_render::kViewportVertexFloats;
-        out[0] = positions[v].x;
-        out[1] = positions[v].y;
-        out[2] = positions[v].z;
-        out[3] = normals[v].x;
-        out[4] = normals[v].y;
-        out[5] = normals[v].z;
-        // 求值器只产出位置与法线：uv 是资产自带的，这里不做任何变形。
-        out[6] = instance.vertices[v].texcoord.x;
-        out[7] = instance.vertices[v].texcoord.y;
-    }
-    data->indices = instance.indices;
-    fill_materials(instance, data);
+    data->vertices = vertices;
+    data->geometry = geometry;
+    data->indices = IndexStream(geometry->indices.data(), geometry->indices.size());
+    data->materials = MaterialSegments(geometry->materials.data(), geometry->materials.size());
+    data->model_path = instance.source_path;
+    data->textures.reserve(instance.textures.size());
+    for (const Texture &texture : instance.textures)
+        data->textures.push_back(texture.path);
     data->vertex_count = positions.size();
-    data->triangle_count = instance.indices.size() / 3;
+    data->triangle_count = geometry->indices.size() / 3;
     return true;
 }
 
@@ -263,6 +289,32 @@ ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string 
     return identity;
 }
 
+}
+
+bool AssetIdentity::same_as(const AssetIdentity &other) const {
+    return source_path == other.source_path && source_bytes == other.source_bytes && vertices == other.vertices &&
+           indices == other.indices && materials == other.materials;
+}
+
+std::string AssetIdentity::text() const {
+    return "path:" + source_path + "/bytes:" + std::to_string(source_bytes) + "/vertices:" + std::to_string(vertices) +
+           "/indices:" + std::to_string(indices) + "/materials:" + std::to_string(materials);
+}
+
+AssetGeometryRef AssetGeometryCache::geometry_for(const ModelInstance &model) {
+    const AssetIdentity wanted = asset_identity_of(model);
+    if (geometry_ && identity_.same_as(wanted)) {
+        reused_ = true;
+        return geometry_;
+    }
+    auto geometry = std::make_shared<AssetGeometry>();
+    geometry->id = next_asset_geometry_id();
+    geometry->indices = model.indices;
+    build_material_segments(model, &geometry->materials);
+    geometry_ = geometry;
+    identity_ = wanted;
+    reused_ = false;
+    return geometry_;
 }
 
 std::string ViewportBatchIdentity::text() const {
@@ -406,6 +458,8 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         return scene;
     }
 
+    AssetGeometryCache assets;
+    std::vector<std::shared_ptr<std::vector<float>>> vertex_buffers;
     for (std::size_t i = 0; i < kInstanceCount; i++) {
         evaluator.skin(world, i);
         const std::vector<ModelEvaluation> &after = evaluator.results();
@@ -429,8 +483,14 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
             target.z += corrupt.delta.z;
         }
 
+        const AssetGeometryRef geometry = assets.geometry_for(instance);
+        if (vertex_buffers.size() <= i)
+            vertex_buffers.resize(i + 1);
+        write_vertex_stream(vertex_buffers[i], instance, vertex_positions, normals);
+
         std::string fill_error;
-        if (!fill_instance_data(i, instance, vertex_positions, normals, &data, &fill_error)) {
+        if (!fill_instance_data(i, instance, geometry, VertexStream(vertex_buffers[i]), vertex_positions, normals,
+                                &data, &fill_error)) {
             scene.error = fill_error;
             return scene;
         }
@@ -438,6 +498,9 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
         scene.instances.push_back(std::move(data));
     }
+    scene.asset_geometry_id = assets.id();
+    scene.asset_geometry_reused = assets.reused();
+    scene.asset = assets.identity();
 
     const SessionCamera session_camera =
         session_camera_at(camera_motion.camera_keyframes, camera_source, static_cast<FrameIndex>(request.frame));
@@ -582,6 +645,12 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
 }
 
 ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session) {
+    ViewportAssembly assembly;
+    return assemble_viewport_scene(request, session, &assembly);
+}
+
+ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, TimelineSession &session,
+                                      ViewportAssembly *assembly) {
     PhaseTimer timer(Phase::ViewportAssembly);
     ViewportScene scene;
     scene.frame = request.frame;
@@ -620,10 +689,16 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
     for (std::size_t i = 0; i < instance_count; i++) {
         session.skin_for_render(i);
         const ModelEvaluation &evaluation = session.evaluator().results()[i];
+        const ModelInstance &instance = world.models[i];
         ViewportInstanceData data;
+        const AssetGeometryRef geometry = assembly->assets.geometry_for(instance);
+        if (assembly->vertex_buffers.size() <= i)
+            assembly->vertex_buffers.resize(i + 1);
+        write_vertex_stream(assembly->vertex_buffers[i], instance, evaluation.skinned_positions,
+                            evaluation.skinned_normals);
         std::string fill_error;
-        if (!fill_instance_data(i, world.models[i], evaluation.skinned_positions, evaluation.skinned_normals, &data,
-                                &fill_error)) {
+        if (!fill_instance_data(i, instance, geometry, VertexStream(assembly->vertex_buffers[i]),
+                                evaluation.skinned_positions, evaluation.skinned_normals, &data, &fill_error)) {
             scene.error = fill_error;
             return scene;
         }
@@ -631,6 +706,9 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
         scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
         scene.instances.push_back(std::move(data));
     }
+    scene.asset_geometry_id = assembly->assets.id();
+    scene.asset_geometry_reused = assembly->assets.reused();
+    scene.asset = assembly->assets.identity();
 
     const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
     fill_camera(&scene, camera, scene.aspect);

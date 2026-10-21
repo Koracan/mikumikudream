@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# WINDOW-MODULE: 本模块起窗口进程（控制端口那一条），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""这一批指向的那一份资产几何：换模型之后是另一份，同一个资产版本之内是同一份。
+
+射程：产品自报的那两格（外观读数那句话里的 asset_geometry_id 与 asset_geometry_reused）、
+批次身份文本、视口 dump 的记账格（顶点与索引仍是整条流、材质段仍是一资产一段首尾相接）、
+以及窗口那一层的交画面计数。不读源码，不读墙钟。
+
+装配那一侧现在多了一个对象（资产几何：索引流与材质段，不可变，共享所有权），批次只是指向它。
+这一批判的就是那个指向：换一份资产就是另一份，同一份资产（哪怕重新读进来一遍）是同一份，
+而撤销与换动作改的是编辑数据，不是那份几何。
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for _path in (HERE, os.path.join(ROOT, "tools")):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+from test_13_gui_shell import gui_environment   # noqa: E402
+from test_92_control_port import Port           # noqa: E402
+
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
+MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+OTHER_MOTION = os.path.join(FIXTURES, "chain-hang.vmd")
+OTHER_MODEL = os.path.join(FIXTURES, "chain-hang.pmx")
+BONE = 0
+
+APPEARANCE_CELLS = re.compile(r"asset_geometry_id=(?P<id>\d+) asset_geometry_reused=(?P<reused>yes|no)")
+BATCH_IDENTITY = re.compile(
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+/vertices:\d+/indices:\d+$")
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+VERTEX_STRIDE = 32
+INDEX_STRIDE = 4
+
+READ_APPEARANCE = """
+import json
+import mmdm
+answer = mmdm.invoke_operator('appearance')
+data = answer.get('data') or {}
+print('APPEARANCE ' + json.dumps({'log': answer.get('log') or [],
+                                  'identity': data.get('upload_identity'),
+                                  'vertices': data.get('upload_vertices'),
+                                  'indices': data.get('upload_indices'),
+                                  'batch_sha256': data.get('upload_batch_sha256')}, sort_keys=True))
+"""
+
+
+def fold(text, limit=1200):
+    joined = " / ".join(line.strip() for line in (text or "").splitlines() if line.strip())
+    return joined[:limit]
+
+
+def run_cli(*argv):
+    environment = gui_environment()
+    env = dict(os.environ)
+    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+    return subprocess.run([os.path.join(ROOT, "build", "mmdm.exe"), *argv], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", env=env, cwd=ROOT)
+
+
+class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
+    """产品自报的几格：这一批指向的那份资产几何是不是同一个对象，以及交画面与记账的形状。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.port = Port(label="t172-asset-geometry")
+        if cls.port.port is None:
+            raise AssertionError("the window opened no control port at all: %s"
+                                 % fold("\n".join(cls.port.lines)))
+        cls.readings = {}
+        cls.run_op("open_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % MODEL)
+        cls.run_op("open_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % MOTION)
+        cls.run_op("select_bone", "mmdm.invoke_operator('select_bone', index=%d)['data']" % BONE)
+        cls.readings["first"] = cls.appearance()
+        cls.readings["second"] = cls.appearance()
+        cls.run_op("edit_pose", "mmdm.invoke_operator('edit_pose', component='py', value=12.3456789)['data']")
+        cls.readings["after_the_edit"] = cls.appearance()
+        cls.run_op("undo", "mmdm.invoke_operator('undo')['data']")
+        cls.readings["after_the_undo"] = cls.appearance()
+        cls.run_op("open_another_motion", "mmdm.invoke_operator('open_motion', path=%r)['data']" % OTHER_MOTION)
+        cls.readings["after_another_motion"] = cls.appearance()
+        cls.run_op("open_another_model", "mmdm.invoke_operator('open_model', path=%r)['data']" % OTHER_MODEL)
+        cls.readings["after_another_model"] = cls.appearance()
+        cls.dump = cls.viewport_dump()
+
+    @classmethod
+    def tearDownClass(cls):
+        if getattr(cls, "port", None) is not None:
+            cls.port.close()
+
+    @classmethod
+    def run_op(cls, label, code):
+        answer = cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + code})
+        if not answer.get("ok"):
+            raise AssertionError("%s did not run: %s" % (label, fold(json.dumps(answer))))
+        return answer
+
+    @classmethod
+    def appearance(cls):
+        answer = cls.port.ask_json({"op": "run_script", "script": "import mmdm\n" + READ_APPEARANCE})
+        if not answer.get("ok"):
+            raise AssertionError("the appearance reading did not run: %s" % fold(json.dumps(answer)))
+        printed = None
+        for line in (answer.get("text") or "").splitlines():
+            if line.startswith("APPEARANCE "):
+                printed = json.loads(line[len("APPEARANCE "):])
+        if printed is None:
+            raise AssertionError("the script printed no APPEARANCE line: %s" % fold(json.dumps(answer)))
+        log = " ".join(printed.get("log") or [])
+        cells = APPEARANCE_CELLS.search(log)
+        if cells is None:
+            raise AssertionError("the appearance answer names no asset geometry: %s" % fold(log))
+        printed["asset_geometry_id"] = int(cells.group("id"))
+        printed["asset_geometry_reused"] = cells.group("reused") == "yes"
+        printed["log_text"] = log
+        return printed
+
+    @classmethod
+    def handovers(cls):
+        answer = cls.port.ask_json({"op": "widgets"})
+        widgets = answer.get("widgets") or {}
+        value = widgets.get("handovers")
+        if not isinstance(value, int):
+            raise AssertionError("the widget reading carries no handover count: %s" % fold(json.dumps(answer)))
+        return value
+
+    @classmethod
+    def viewport_dump(cls):
+        path = os.path.join(ROOT, "build", "test-results", "t172-viewport-dump.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if os.path.exists(path):
+            os.remove(path)
+        proc = run_cli("viewport_dump", "--output", path, "--model", MODEL, "--motion", MOTION)
+        if proc.returncode != 0 or not os.path.isfile(path):
+            raise AssertionError("the viewport dump did not run (rc=%d): %s" % (proc.returncode, fold(proc.stdout)))
+        with open(path, "r", encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def test_the_asset_geometry_is_one_object_within_one_asset_version(self):
+        first = self.readings["first"]
+        second = self.readings["second"]
+        self.assertEqual(first["asset_geometry_id"], second["asset_geometry_id"],
+                         "two readings inside one asset version report two different asset geometries"
+                         " (%s and %s): the shared object is not shared" % (first["asset_geometry_id"],
+                                                                          second["asset_geometry_id"]))
+        self.assertTrue(second["asset_geometry_reused"],
+                        "the second reading inside one asset version says the asset geometry was not reused:"
+                        " %s" % second["log_text"])
+
+    def test_an_undo_hits_the_index_and_the_materials_and_invalidates_the_vertex_stream(self):
+        before = self.readings["first"]
+        edited = self.readings["after_the_edit"]
+        undone = self.readings["after_the_undo"]
+        self.assertNotEqual(before["identity"], edited["identity"],
+                            "that edit did not move the batch identity at all: the arm below would spin on"
+                            " nothing")
+        self.assertEqual(before["asset_geometry_id"], undone["asset_geometry_id"],
+                         "after an undo the batch points at another asset geometry (%s instead of %s): the"
+                         " index stream and the material segments were rebuilt although the asset did not"
+                         " change" % (undone["asset_geometry_id"], before["asset_geometry_id"]))
+        self.assertTrue(undone["asset_geometry_reused"],
+                        "after an undo the asset geometry was not reused: %s" % undone["log_text"])
+        self.assertNotEqual(before["identity"], undone["identity"],
+                            "the batch identity is the same before the edit and after the undo: the vertex"
+                            " stream is not invalidated, so nothing has to be uploaded again")
+
+    def test_another_motion_hits_the_index_and_the_materials(self):
+        before = self.readings["first"]
+        after = self.readings["after_another_motion"]
+        self.assertEqual(before["asset_geometry_id"], after["asset_geometry_id"],
+                         "after another motion the batch points at another asset geometry (%s instead of %s):"
+                         " the same asset was read in again, so the index stream and the material segments"
+                         " must hit" % (after["asset_geometry_id"], before["asset_geometry_id"]))
+        self.assertTrue(after["asset_geometry_reused"],
+                        "after another motion the asset geometry was not reused: %s" % after["log_text"])
+
+    def test_another_model_is_another_asset_geometry(self):
+        before = self.readings["first"]
+        after = self.readings["after_another_model"]
+        self.assertNotEqual(before["asset_geometry_id"], after["asset_geometry_id"],
+                            "after another model the batch still points at the same asset geometry (%s): the"
+                            " index stream and the material segments of the new asset are the old ones"
+                            % before["asset_geometry_id"])
+        self.assertFalse(after["asset_geometry_reused"],
+                         "after another model the asset geometry claims to be reused: %s" % after["log_text"])
+
+    def test_one_named_request_hands_the_scene_over_exactly_once(self):
+        before = self.handovers()
+        self.appearance()
+        after = self.handovers()
+        self.assertEqual(after - before, 1,
+                         "one named request handed the scene over %d time(s) (the counter went from %d to %d):"
+                         " it must be exactly one, and the de-duplication must not swallow it"
+                         % (after - before, before, after))
+
+    def test_the_accounting_still_reads_the_whole_stream(self):
+        appearance = self.readings["first"]
+        dump = self.dump
+        self.assertRegex(str(appearance["identity"]), BATCH_IDENTITY,
+                         "the batch identity text is not the eight cells it has always been: %r"
+                         % appearance["identity"])
+        instance = (dump.get("instances") or [{}])[0]
+        self.assertEqual(appearance["vertices"], instance.get("vertex_count"),
+                         "the appearance reading counts %r vertices, the dump counts %r: the vertex accounting"
+                         " is no longer the whole stream" % (appearance["vertices"], instance.get("vertex_count")))
+        self.assertEqual(appearance["indices"], instance.get("index_count"),
+                         "the appearance reading counts %r indices, the dump counts %r: the index accounting"
+                         " is no longer the whole stream" % (appearance["indices"], instance.get("index_count")))
+        instances = dump.get("instances") or []
+        whole_vertices = sum((one.get("vertex_count") or 0) for one in instances)
+        whole_indices = sum((one.get("index_count") or 0) for one in instances)
+        self.assertEqual(dump.get("vertex_bytes"), whole_vertices * VERTEX_STRIDE,
+                         "the dump's vertex bytes are %r, expected the whole stream of every instance (%d bytes)"
+                         % (dump.get("vertex_bytes"), whole_vertices * VERTEX_STRIDE))
+        self.assertEqual(dump.get("index_bytes"), whole_indices * INDEX_STRIDE,
+                         "the dump's index bytes are %r, expected the whole stream of every instance (%d bytes)"
+                         % (dump.get("index_bytes"), whole_indices * INDEX_STRIDE))
+        segments = instance.get("materials") or []
+        offset = 0
+        for segment in segments:
+            self.assertEqual(segment.get("index_offset"), offset,
+                             "the material segments are not one contiguous run per asset: %r" % segments)
+            offset += segment.get("index_count") or 0
+        self.assertEqual(offset, instance.get("index_count"),
+                         "the material segments cover %r indices, the stream has %r" % (offset,
+                                                                                      instance.get("index_count")))
+        self.assertRegex(str(appearance["batch_sha256"]), HEX64,
+                         "the appearance reading carries no content digest: %r" % appearance["batch_sha256"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
