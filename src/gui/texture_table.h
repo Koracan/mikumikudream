@@ -14,10 +14,11 @@ namespace gui {
 constexpr std::uint8_t kMarkerRgba[4] = {255, 0, 255, 255};
 
 //   toon ramp 的替代：PMX 的共享 toon 那一格是 0..9 的内建编号（盘上没有文件），没挂 toon 的材质也没有 ramp。
-//   两者都用这张程序生成的渐变，它沿 v 从暗到亮，列只有一格。低端不是纯黑：MMD 的内建 ramp 也都在黑之上留了
-//   一档，背光的那一面因此仍然看得见它自己的材质色（0.2 是本仓的选择，没有出处）。
+//   两者都用这张程序生成的渐变，它沿 v 从暗到亮，列只有一格。低端不是纯黑：标准资产带的三张 ramp 的暗端
+//   分别是 194、202、225（都是黑之上留了一档），替身取这条带子的下沿 200，背光的那一面因此仍然看得见
+//   它自己的材质色；取 51 那种暗端会把没有 toon 的那几个材质（脸、眼、腮、发影、镜片、翅膀）压成半黑。
 constexpr int kGeneratedRampRows = 64;
-constexpr std::uint8_t kGeneratedRampFloor = 51;
+constexpr std::uint8_t kGeneratedRampFloor = 200;
 
 //   一台设备一张贴图表：解析后的绝对路径 -> 一张 RGBA8 纹理，采样器只有一份（线性过滤、wrap 寻址、
 //   不生成 mipmap）。设备释放时整张一起删。

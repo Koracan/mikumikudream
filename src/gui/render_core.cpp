@@ -150,7 +150,9 @@ float4 main(PSInput input) : SV_Target0
     float3 to_camera = normalize(eye.xyz - input.world_position);
     float3 half_vector = normalize(light + to_camera);
     float highlight = specular.w > 0.0 ? pow(saturate(dot(normal, half_vector)), specular.w) : 0.0;
-    float3 lit = ambient.rgb + base * ramp + specular.rgb * highlight;
+    //   环境色按一个份额抬亮基色：它乘的是一个标量，不是往每个通道上加一份白（PMX 里几乎所有材质的
+    //   环境色都是 0.5，直接加会把整张画面冲成白）。
+    float3 lit = base * (ramp + ambient.rgb * ambient.w) + specular.rgb * highlight;
     //   最终 alpha = 贴图 alpha × 材质不透明度：它就是这一格输出的 alpha，混合那一档拿它当权重。
     return float4(saturate(lit), texel.a * diffuse.a);
 }
@@ -589,6 +591,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                     uniform[12 + channel] = material.ambient[channel];
                     uniform[16 + channel] = material.specular[channel];
                 }
+                uniform[15] = kAmbientShare;
                 uniform[19] = material.specular_power;
                 uniform[20] = kToonRampPinnedCoordinate;
                 uniform[21] = kToonRampBrightAtHighV ? 1.0f : 0.0f;

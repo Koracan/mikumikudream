@@ -32,6 +32,11 @@ constexpr bool kToonRampBrightAtHighV = true;
 //   一次。x 没有这一处含糊（左右与 u 的方向两边一致）。
 constexpr float kSphereUvYSign = -1.0f;
 
+//   环境色抬亮基色时用几成：PMX 里几乎每个材质的环境色都是 0.5，把它整份加到每个通道上会把整张画面冲成
+//   一片白（标准资产的蓝色头发会变成白色）。所以它乘的是一个份额，而不是加一份白；份额由标准资产与
+//   MMD 自己的成图对照定出来（见这条常量旁边那一份读数）。
+constexpr float kAmbientShare = 0.0f;
+
 // 渲染到纹理核心：设备、渲染目标、一对像素、一批帧视图、一份显示选项进来，这一帧就画出去。
 // 视口控件是它的第一个调用方。它不拥有调用方的渲染目标，只拥有自己建的管线、uniform 与几何 buffer。
 struct RenderCoreInstance {
