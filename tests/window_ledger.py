@@ -415,9 +415,11 @@ WINDOW_COLD_START_BUDGETS = {
         " (mmdm.exe links no Qt, so it starts no window at all), and every counter-proof is arithmetic over"
         " readings the criterion builds itself"),
     "test_169_the_sphere_maps": (1, "ONE real-display window with its control port carries the whole"
-        " module: the sample is opened once on that one session and the two pictures (before the camera orbits /"
-        " after it) are two render_frame requests on it - 'the same block samples somewhere else once the camera"
-        " moved' is one session's own history, so a second launch would be another camera and another session."
+        " module: the sample and one copy of it are opened on that one session and the three pictures (before"
+        " the camera orbits / the copy that declares one more subtexture / after the orbit) are three"
+        " render_frame requests on it - 'the same block samples somewhere else once the camera moved' and 'the"
+        " count in the line follows the frame' are one session's own history, so a second launch would be"
+        " another camera and another session."
         " 1 is what the worker's own counter reads. The camera the pictures are measured against is the command"
         " line program's viewport reading (mmdm.exe links no Qt, so it starts no window at all), and every"
         " counter-proof is arithmetic over readings the criterion builds itself"),

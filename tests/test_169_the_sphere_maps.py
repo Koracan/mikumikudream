@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 球面贴图只有 gpu 采，而且只有 gpu 的片元着色器把它按视空间法线的 xy 映到 uv 上采（这一版有没有
-#   gpu 是链接期事实），它的结局只在像素上：离屏窗口建不出图形后端，一个像素都没有。一个窗口、一个会话，两张图。
+#   gpu 是链接期事实），它的结局只在像素上：离屏窗口建不出图形后端，一个像素都没有。一个窗口、一个会话，三张图。
 """gpu 用视空间法线的 xy 映到 uv 取样球面贴图，乘算与加算只作用于 RGB，subtexture 按无球面画并留一条带条数的日志。
 
 判的是外部行为：控制端口那几条答案（退出码、答案里那几行日志、绕行那一条自报的 yaw）、盘上那两张 PNG 的像素。
@@ -12,7 +12,8 @@
 样机 sphere-maps：六块互不重叠的方块，都在 702x643 的视口里。一块乘算的方块摆在相机的枢轴点上（绕行之后它在
 画面上不动），一块法线差得开的乘算方块（两块取到球面图的两半），一块与第一块同几何同法线的加算方块，一块
 subtexture，一块与它同法线同材质色、没有球面的对照，一块乘算、挂的球面图整张 alpha 为零。样本的环境色、高光与
-幂都是零，toon 是一张纯白的 ramp：像素就是材质色乘基色，公式里没有第二项。
+幂都是零，toon 是一张纯白的 ramp：像素就是材质色乘基色，公式里没有第二项。第二份拷贝只改一个字节（把没有球面
+那一块的模式字节改成 subtexture），于是那一帧声明它的材质从一个变成两个：日志里的条数跟着那一帧走。
 
 射程：
 一、乘算那一条判的是"两块法线不同的方块各自等于 视空间法线给出的那一格 texel × 材质色 × ramp，而且两块取到
@@ -21,7 +22,8 @@ subtexture，一块与它同法线同材质色、没有球面的对照，一块�
 三、贴着屏幕那一条判的是"相机绕行约 90 度之后同一块的取样点换了半张图、颜色跟着换，而它在那份 PMX 里的法线
     一个字节都没动"——这就是"视空间"的证据。定位靠那块方块摆在相机的枢轴点上：两张图上它是同一个矩形。
 四、subtexture 那一条判的是"它与同法线、同材质色、没有球面的对照块逐通道相同"，以及这一帧恰好一条带条数的
-    日志、条数等于资产里声明 subtexture 的材质个数。
+    日志、条数等于资产里声明 subtexture 的材质个数；第二份拷贝把那个数从 1 变成 2，于是"条数跟着这一帧走"是
+    一条会红的判据（写死一个数就红），那一块只声明了模式、没有球面槽，它照旧画成没有球面的颜色。
 五、球面的 alpha 那一条判的是"挂着整张 alpha=0 的球面图的那一块既没被 alpha test 丢掉（够满）、也没有改变
     不透明度（颜色等于 RGB 乘算的结果）"。
 它不判：球面 uv 的 y 符号（这一份样机六支法线都在水平面里，uv.y 恒为 0.5，符号不可观：判据两种都算、都接受，
@@ -233,6 +235,7 @@ def read_the_sample(path):
         off += 16 + 4
         diffuse_texture, off = read_nullable_index(data, off, texture_index_size)
         sphere_texture, off = read_nullable_index(data, off, texture_index_size)
+        sphere_mode_offset = off
         sphere_mode = data[off]
         off += 1
         common_toon = data[off]
@@ -256,6 +259,7 @@ def read_the_sample(path):
             "diffuse_texture": diffuse_texture,
             "sphere_texture": sphere_texture,
             "sphere_mode": int(sphere_mode),
+            "sphere_mode_offset": sphere_mode_offset,
             "toon_texture": toon_texture,
             "toon_is_shared": bool(common_toon),
             "faces": [{"vertices": [vertices[slot] for slot in face]} for face in faces],
@@ -291,6 +295,21 @@ def faces_of(indices):
 def copy_the_sample(case):
     with open(fixture(FIXTURE), "rb") as handle:
         data = handle.read()
+    path = os.path.join(case_dir(case), FIXTURE + ".pmx")
+    with open(path, "wb") as handle:
+        handle.write(data)
+    return path
+
+
+def copy_the_sample_with_a_second_subtexture(case, sample):
+    """拷一份 PMX，把没有球面那一块的模式字节改成 subtexture：这一帧声明它的材质从一个变成两个。
+
+    那一块没有球面槽，于是"声明了 subtexture"与"挂了球面图"在这一格上是两件事：日志里的条数说的是前者。
+    """
+    material = material_named(sample, PLAIN)
+    with open(fixture(FIXTURE), "rb") as handle:
+        data = bytearray(handle.read())
+    data[material["sphere_mode_offset"]] = SUBTEXTURE_MODE
     path = os.path.join(case_dir(case), FIXTURE + ".pmx")
     with open(path, "wb") as handle:
         handle.write(data)
@@ -626,6 +645,12 @@ class TheSphereMapsTest(unittest.TestCase):
         cls.size = size
         cls.camera = read_the_camera(size)
         cls.matrix = mat_mul(cls.camera["projection"], cls.camera["view"])
+        #   第二份拷贝多声明一个 subtexture：日志里的条数跟着这一帧的材质个数走，不是一个常数。
+        cls.second_sample = read_the_sample(copy_the_sample_with_a_second_subtexture("two-subtexture", cls.asset))
+        write_the_textures("two-subtexture")
+        cls.reload(os.path.join(case_dir("two-subtexture"), FIXTURE + ".pmx"))
+        cls.two_subtexture = cls.render("two-subtexture", "the-sample")
+        cls.reload(model)
         cls.orbit = cls.op("move_camera", {"gesture": "orbit", "dx": ORBIT, "dy": "0"})
         cls.after = cls.render("after-the-orbit.png")
 
@@ -645,14 +670,20 @@ class TheSphereMapsTest(unittest.TestCase):
                                   "params": dict(params)})
 
     @classmethod
-    def render(cls, name):
-        path = os.path.join(case_dir("the-sample"), name)
+    def render(cls, name, case="the-sample"):
+        path = os.path.join(case_dir(case), name)
         if os.path.isfile(path):
             os.remove(path)
         return {"answer": cls.op("render_frame", {"output": path, "device": GPU}), "path": path}
 
+    @classmethod
+    def reload(cls, model):
+        loaded = cls.script("mmdm.invoke_operator('open_model', path=%r)" % model)
+        if not (loaded or {}).get("ok"):
+            raise AssertionError("the sample %r never got loaded again: %s" % (model, fold(json.dumps(loaded))))
+
     def picture(self, arm):
-        case = self.before if arm == "before" else self.after
+        case = {"before": self.before, "after": self.after, "two-subtexture": self.two_subtexture}[arm]
         answer, path = case["answer"], case["path"]
         self.assertEqual((answer or {}).get("exit_code"), 0,
                          "the %s arm did not draw at all: %s" % (arm, fold(json.dumps(answer), 700)))
@@ -870,6 +901,32 @@ class TheSphereMapsTest(unittest.TestCase):
                                       control["seen"])
         problems += colour_problems("the control block without a sphere map", control)
         problems += subtexture_log_problems("the frame drawn from the sample", text, expected_count)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    # ------------------------------------------------------------ 四之二、条数跟着这一帧
+
+    def test_06_the_count_in_the_subtexture_line_follows_the_materials_of_that_frame(self):
+        text = str(self.two_subtexture["answer"].get("text") or "")
+        expected_count = len([material for material in self.second_sample["materials"]
+                              if material["sphere_mode"] == SUBTEXTURE_MODE])
+        authored_count = len([material for material in self.asset["materials"]
+                              if material["sphere_mode"] == SUBTEXTURE_MODE])
+        plain = self.readings("two-subtexture", PLAIN, self.view_before())[1.0]
+        mapped = self.readings("two-subtexture", SUBTEXTURE, self.view_before())[1.0]
+        print("[T169-subtexture-count] the authored sample declares the mode on %d material(s), the copy on %d; the"
+              " copy's lines: %s; the block that carries only the declaration is %s (wanted %s)"
+              % (authored_count, expected_count,
+                 fold(" / ".join(line for line in text.splitlines() if "subtexture" in line.lower()), 400),
+                 tuple(plain["seen"]), tuple(plain["wanted"])))
+        problems = subtexture_log_problems("the frame drawn from the copy with a second declaration", text,
+                                          expected_count)
+        if expected_count <= authored_count:
+            problems.append("the copy declares the mode on %d material(s) and the authored sample on %d: this"
+                            " judgement needs a frame where the count could have been the other number"
+                            % (expected_count, authored_count))
+        problems += colour_problems("the block that carries only the declaration, without a sphere map", plain)
+        problems += no_sphere_problems("the two blocks that declare the subtexture mode", mapped["seen"],
+                                       plain["seen"])
         self.assertEqual(problems, [], "\n".join(problems))
 
     # ------------------------------------------------------------ 五、球面的 alpha 不参与
