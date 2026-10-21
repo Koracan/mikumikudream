@@ -53,7 +53,8 @@ const std::vector<ControlPortOpDecl> &control_port_shared_ops() {
          "answer with how long each phase of this session's work has taken so far (a call count and a "
          "total in milliseconds per phase: the edit data digest, the whole-motion encode, the viewport "
          "assembly, the evaluation replay, the state and log line, the outliner and the live range, the "
-         "resident beat of the real-time preview and the half of that beat that reaches the window) "
+         "resident beat of the real-time preview, the hand-over of that beat to the window and the "
+         "upload-and-draw that follows it) "
          "without running anything",
          "", false, "", &kPhasesOnDemand},
         {"kill",
@@ -241,13 +242,21 @@ const std::vector<ControlPortField> &control_port_phase_fields() {
          "NOT a replay (the cursor does not move and the world is not "
          "rebuilt), so it has its own name. This beat computes NO content "
          "digest: the identity it advances is a few numbers"},
-        {"viewport_beat_present", true,
-         "the present half of one beat of the resident real-time preview: the "
-         "assembled batch is handed to the window's viewport widget, and that "
-         "widget draws the batch in the event loop turn that follows. Both "
-         "halves are charged here (two timed sections per beat, one total in "
-         "milliseconds), and the drawing is measured where it really happens"
-         " - not as an empty call that only asks for a repaint"},
+        {"viewport_beat_hand_over", true,
+         "the hand-over half of one beat of the resident real-time preview: the "
+         "assembled batch is handed to the window's viewport widget. This cell "
+         "is that hand-over and nothing else - it does not carry the upload of "
+         "the batch into the device nor the drawing of it (that half has its own "
+         "cell), so one beat charges this cell once"},
+        {"viewport_beat_upload_and_draw", true,
+         "the upload-and-draw half of one beat of the resident real-time "
+         "preview: the batch is uploaded into the device (when the bytes really "
+         "changed) and drawn, in the event loop turn that follows the hand-over. "
+         "This cell is the upload and the drawing and nothing else - it does not "
+         "carry the hand-over itself (that half has its own cell). Nothing is "
+         "charged when the viewport draws nothing at all (no device, no "
+         "resources), and the drawing is measured where it really happens - not "
+         "as an empty call that only asks for a repaint"},
     };
     return kFields;
 }
@@ -349,7 +358,7 @@ const std::vector<ControlPortField> &control_port_control_block_fields() {
 
 // 协议号是这条线读法的故事：格子意思变了必须换号，旧号的意思不许被悄悄改写。
 
-const char *control_port_protocol() { return "mmdm.control/6"; }
+const char *control_port_protocol() { return "mmdm.control/7"; }
 const char *control_port_preference_file_name() { return "control-port"; }
 const char *control_port_published_file_name() { return "control-port.json"; }
 const char *control_port_loopback_address() { return "127.0.0.1"; }

@@ -1009,7 +1009,7 @@ void MainWindow::resident_world_beat() {
     if (!assembly.ok)
         return;
     viewport_->arm_beat_present();
-    PhaseTimer timer(Phase::ViewportBeatPresent);
+    PhaseTimer timer(Phase::ViewportBeatHandOver);
     hand_over_session_scene(assembly.scene);
 }
 

@@ -14,7 +14,8 @@ enum class Phase {
     StateAndLog,
     OutlineAndLiveRange,
     RealTimeWorldAdvance,
-    ViewportBeatPresent,
+    ViewportBeatHandOver,
+    ViewportBeatUploadAndDraw,
     Count,
 };
 

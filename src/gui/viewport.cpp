@@ -341,7 +341,7 @@ void Viewport::render(QRhiCommandBuffer *cb) {
 
     std::optional<PhaseTimer> beat_present;
     if (presenting_the_beat)
-        beat_present.emplace(Phase::ViewportBeatPresent);
+        beat_present.emplace(Phase::ViewportBeatUploadAndDraw);
 
     QRhi *graphics = rhi();
     if (graphics == nullptr || renderTarget() == nullptr || core_.pipeline() == nullptr)
