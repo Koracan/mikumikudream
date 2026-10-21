@@ -18,7 +18,7 @@ target_link_libraries(mmdm_session PUBLIC mmdm_operators mmdm_core mmdm_io mmdm_
 mmdm_register_module(session)
 
 #  器械：驱动会话自己的那一拍，把「这一拍跑了什么」自报成机读行（判据是
-#  tests/test_174_the_same_frame_beat.py）。它不进包，也不进任何一档的产品面。
-add_executable(same_frame_beat_test "${CMAKE_SOURCE_DIR}/tests/test_174_the_same_frame_beat.cpp")
+#  tests/test_176_the_same_frame_beat.py）。它不进包，也不进任何一档的产品面。
+add_executable(same_frame_beat_test "${CMAKE_SOURCE_DIR}/tests/test_176_the_same_frame_beat.cpp")
 mmdm_apply_common_settings(same_frame_beat_test)
 target_link_libraries(same_frame_beat_test PRIVATE mmdm_session)

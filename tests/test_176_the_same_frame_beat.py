@@ -9,7 +9,7 @@
 
 读数从哪儿来
 ------------
-一支器械 exe（tests/test_174_the_same_frame_beat.cpp）驱动产品自己的会话（窗口驱动的那一个
+一支器械 exe（tests/test_176_the_same_frame_beat.cpp）驱动产品自己的会话（窗口驱动的那一个
 class），把实时预览的每一拍走一遍，每一段自报一行（行形：docs/agents/instrument-self-report.md）。
 判据只读那些行，不打开 src/ 下的任何文件（ADR-0045）。
 
