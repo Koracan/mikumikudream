@@ -49,6 +49,8 @@ struct RenderCoreInstance {
     // 一次绘制一段；颜色来自这一段自己的 diffuse。
     const cpu_render::MaterialSegment *materials = nullptr;
     std::size_t material_count = 0;
+    //   这一份实例的资产几何身份：索引流与材质段住在它里面。身份没变就命中（不重建、不重传）。
+    std::size_t asset_geometry_id = 0;
     // 这个实例的贴图表与贴图的解析根（借来的，画这一帧期间有效）。
     const char *const *textures = nullptr;
     std::size_t texture_count = 0;
@@ -79,6 +81,8 @@ struct RenderCoreFrame {
     std::vector<std::vector<const char *>> texture_tables;
     // 世界坐标的线：网格与坐标轴。
     std::vector<RenderCoreWire> in_the_world;
+    //   世界线那一族的身份（显示声明）：变了才重建那一条线，没变就留着上一拍那一份。
+    std::size_t world_line_identity = 0;
     // 像素坐标的线（左上角原点、y 向下）：手柄，不写也不看深度。
     std::vector<RenderCoreWire> on_the_screen;
 };
@@ -155,6 +159,10 @@ class RenderCore {
     std::vector<QRhiBuffer *> vertex_buffers_;
     std::vector<QRhiBuffer *> index_buffers_;
     std::vector<std::uint32_t> index_counts_;
+    //   上一拍每一份实例用的资产几何身份：身份没变就命中（那一族不重建、不重传）。
+    std::vector<std::size_t> asset_geometry_ids_;
+    //   上一拍世界线那一族的身份。
+    std::size_t world_line_identity_ = 0;
     bool ready_ = false;
 };
 
