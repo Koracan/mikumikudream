@@ -33,6 +33,7 @@ struct BoneState {
     Quat rotate;
     Mat4 local;
     Mat4 world;
+    Mat4 fk_local;
     bool has_physics_world = false;
     Mat4 physics_world;
     Quat physics_rotate;
@@ -396,6 +397,10 @@ struct Runtime {
             if (is_ik_bone[index])
                 solve_ik_for(i);
         }
+        if (!after_physics_pass) {
+            for (std::size_t i = 0; i < bone_count; i++)
+                state[i].fk_local = state[i].local;
+        }
     }
 
     void solve_link(const IkChain &chain, std::size_t k) {
@@ -525,7 +530,10 @@ struct Runtime {
             BoneState &st = state[i];
             st.has_physics_world = true;
             st.physics_position = sample.physics_position;
-            st.physics_local = st.local;
+            //   The write-back captures the local the FK pass produced, not the one it recomputes itself: the
+            //   trip that runs only after the write-back has to capture the same local, or the two arms of the
+            //   witness would read different worlds.
+            st.physics_local = st.fk_local;
             st.physics_rotate = quat_normalize(quat_from_vec4(sample.rotation));
             if (sample.physics_position) {
                 st.physics_world = mat4_from_trs(sample.position, st.physics_rotate);
@@ -588,13 +596,50 @@ void apply_physics_write_back_and_collect(std::vector<Runtime> &runtimes, std::v
 
 }
 
+//   The state one evaluation leaves behind: its per-model runtime plus the models it was built on. The
+//   trip after the physics write-back runs on it, so it has to know which scene it belongs to.
+struct SkeletonEvaluator::Resident {
+    std::vector<Runtime> runtimes;
+    std::vector<const ModelInstance *> models;
+    std::vector<std::size_t> bone_counts;
+
+    void clear() {
+        runtimes.clear();
+        models.clear();
+        bone_counts.clear();
+    }
+
+    void take(const Scene &scene, std::vector<Runtime> &&fresh) {
+        clear();
+        runtimes.swap(fresh);
+        for (const ModelInstance &model : scene.models) {
+            models.push_back(&model);
+            bone_counts.push_back(model.skeleton.bones.size());
+        }
+    }
+
+    bool matches(const Scene &scene) const {
+        if (runtimes.size() != scene.models.size())
+            return false;
+        for (std::size_t i = 0; i < scene.models.size(); i++) {
+            if (models[i] != &scene.models[i])
+                return false;
+            if (bone_counts[i] != scene.models[i].skeleton.bones.size())
+                return false;
+        }
+        return true;
+    }
+};
+
 SkeletonEvaluator::SkeletonEvaluator(PhysicsStepper *stepper, int substeps, std::string profile_name,
                                      double step_seconds)
-    : stepper_(stepper), substeps_(substeps > 0 ? substeps : 1), step_seconds_(step_seconds),
-      profile_(std::move(profile_name)) {
+    : resident_(std::make_unique<Resident>()), stepper_(stepper), substeps_(substeps > 0 ? substeps : 1),
+      step_seconds_(step_seconds), profile_(std::move(profile_name)) {
     if (stepper_ != nullptr)
         stepper_->set_substeps(substeps_);
 }
+
+SkeletonEvaluator::~SkeletonEvaluator() = default;
 
 void SkeletonEvaluator::set_start_frame(FrameIndex frame) {
     start_frame_ = frame < 0 ? 0 : frame;
@@ -639,8 +684,12 @@ MotionSampler &SkeletonEvaluator::sampler_for(std::size_t model_index, const Mod
     if (model_index >= samplers_.size())
         samplers_.resize(model_index + 1);
     std::unique_ptr<SamplerCache> &slot = samplers_[model_index];
-    if (slot == nullptr || !slot->matches(instance))
+    if (slot == nullptr || !slot->matches(instance)) {
         slot = std::make_unique<SamplerCache>(instance);
+        //   The state that was left behind samples through that cache, and a new cache is a new sampler: the
+        //   state is dropped with the sampler it points at.
+        resident_->clear();
+    }
     return slot->sampler;
 }
 
@@ -702,6 +751,7 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame) {
     stepper->end_frame(scene, frame);
 
     apply_physics_write_back_and_collect(runtimes, &results_);
+    resident_->take(scene, std::move(runtimes));
 }
 
 void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame) {
@@ -717,6 +767,26 @@ void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame) 
         runtime.evaluate_pass(false);
     collect_poses(runtimes, &before_write_back_);
     apply_physics_write_back_and_collect(runtimes, &results_);
+    resident_->take(scene, std::move(runtimes));
+}
+
+bool SkeletonEvaluator::republish_the_physics_pass(Scene &scene) {
+    if (!resident_->matches(scene)) {
+        add_warning("eval.physics_pass_without_state",
+                    "the trip after the physics write-back has no state of this scene to run on (the last"
+                    " evaluation was on another scene or on another set of models); nothing was republished");
+        return false;
+    }
+    for (std::size_t i = 0; i < scene.models.size(); i++) {
+        if (i >= samplers_.size() || samplers_[i] == nullptr || !samplers_[i]->matches(scene.models[i])) {
+            add_warning("eval.physics_pass_without_state",
+                        "the motion this state was sampled from is not the motion of this scene any more (the"
+                        " edit data moved); nothing was republished");
+            return false;
+        }
+    }
+    apply_physics_write_back_and_collect(resident_->runtimes, &results_);
+    return true;
 }
 
 void SkeletonEvaluator::skin(const Scene &scene, std::size_t model_index) {

@@ -36,6 +36,15 @@ std::string join(const std::vector<std::string>& lines) {
     return text;
 }
 
+std::string joined_with_spaces(const std::vector<std::string>& lines) {
+    std::string text;
+    for (std::size_t i = 0; i < lines.size(); i++) {
+        if (i > 0) text += " ";
+        text += lines[i];
+    }
+    return text;
+}
+
 bool read_bytes(const std::string& path, std::vector<std::uint8_t>& out) {
     std::ifstream file(path, std::ios::binary);
     if (!file) return false;
@@ -183,14 +192,15 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     const std::vector<std::string> want_editors = {"ik_takeover", "motion_delete_key",
                                                    "motion_restore_record", "motion_set_key"};
     const std::vector<std::string> want_internal = {"beat_schedule", "gizmo_dump", "ik_takeover_probe",
-                                                   "timeline_dump", "viewport_dump"};
+                                                   "physics_fast_path_probe", "timeline_dump", "viewport_dump"};
     check(declared_context_rule == want_context_rule,
           "decl: exactly these entries answer whether the context is enough ("
               + join(declared_context_rule) + ")");
     check(declared_editors == want_editors,
           "decl: exactly the entries that write edit data declare it (" + join(declared_editors) + ")");
     check(declared_internal == want_internal,
-          "decl: exactly the acceptance instruments are internal (" + join(declared_internal) + ")");
+          "decl: exactly the acceptance instruments are internal (" + join(declared_internal) +
+              "); this list says (" + joined_with_spaces(want_internal) + ")");
 
     // 判定否 rc=1、拒绝 rc=2，两者都让 ok 为 false。
     const mmdm::OperatorResult judged_yes;
