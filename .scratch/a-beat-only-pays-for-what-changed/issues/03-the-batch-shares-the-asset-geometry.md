@@ -122,3 +122,65 @@ counts: cases=6 passed=5 failed=1 errored=0 skipped=0 unknown=0 => not green
 - `AppOutcome::upload_scene` **还在**（答案里仍有这一格场景）：它现在只带**句柄**（顶点流与资产几何都是共享所有权），不再带几何字节的拷贝。彻底删掉它需要改 `src/gui/window_probe.cpp`（不在本票清单里：它读答案里的 aspect、相机摘要与那一批的内容摘要）。另外，"读答案的人在交画面时重新装配"这一句在本票里**没有**照字面做：那样每条命令会装配两次（相位账"一拍恰有一次装配"那条判据会红），所以交画面用的是答案里那份句柄拷贝。
 - 顶点流是会话侧常驻缓冲与视口**共享**的：视口拿到的是那块缓冲的句柄，下一拍原地覆写。因此答案里那份内容摘要（探针读它）算的是**当下**那几拍的字节，不是答案产生那一刻的快照。这是"不复制字节"换来的代价，写在这里。
 - 资产身份是**结构**上的（源路径 + 源字节数 + 顶点 / 索引 / 材质段数），不是内容摘要（ADR-0038：默认路径上一条摘要都不算）。后果：模型文件在盘上被改了、而形状与大小都没变（同一个路径、同样的字节数、同样的段数）时，重新导入**不会**重建那份几何。
+
+
+## 补票（返工）：会话不许写它已经交出去的那块顶点流缓冲
+
+**缺陷（验收时发现的真缺陷）：** 顶点流住在会话侧常驻的那块缓冲上（`ViewportAssembly::vertex_buffers[i]`，一个 `shared_ptr<vector<float>>`），批次里的 `VertexStream` 指向同一块；视口拿到的是**同一个** shared_ptr（`set_scene` 按值收，拷的是句柄不是字节），于是视口手里那份顶点流与会话那块缓冲是同一块内存。而 `write_vertex_stream` 每拍**原地覆写**那块缓冲：窗口那一拍把这一批交到视口、视口还没来得及 paint 时，下一拍的装配就把那块缓冲改了；视口随后上传的字节于是属于**下一拍**，而上传账里记的身份是**这一拍**。身份与字节对不上，那一批的读数读到的就是假事实。改动之前不存在这个问题（那时 `set_scene` 拿走的是一份深拷贝）。
+
+**修法（形状由我定，要点是不变量）：** 顶点流缓冲不再只有一块，而是一小池（`VertexStreamPool`）。每次装配要写的时候，池子只把**没人拿着**的那一块交出来（`use_count() == 1`）；都有人拿着就新分配一块。视口在 `set_scene` 时放下上一批，于是上一批那块缓冲过两拍回到池子里，可以原地覆写。稳态下：常驻两块缓冲（两倍常驻内存），每拍不新分配（这一票的"不每拍新分配 2.5 MB"保住了），而**交出去的那块在被拿着的时候一个字节都不改**。
+
+**产品自报的三格**（装配那条读数与外观读数那句话里，只有这一处说法）：
+
+- `vertex_buffer_writes=`：这一共写了几次（拍数就是它 —— 拍数是产品自己报的，不取钟）。
+- `vertex_buffer_allocations=`：这一共新分配了几块顶点缓冲（防的是"把不变量修好、把每拍分配的代价又请回来"）。
+- `vertex_buffer_writes_on_a_held_buffer=`：写进了**别人还拿着**的那一块的次数（不变量：永远是 0）。
+
+**判据**（`tests/test_175_the_batch_shares_the_asset_geometry.py` 里多出来的那一族，走窗口那一条路：探针那串 op 每一条都交一次画面，视口于是真的拿着那一块）：
+
+- `test_the_session_never_writes_a_buffer_somebody_else_holds`：那一格是 0。
+- `test_the_pool_stays_warm_while_the_beats_go_on`：写的次数长了（拍数真的走了）而新分配的块数没有跟着长（池子是热的）。
+
+**反证一（红 → 修好 → 绿）：** 让池子永远拿同一块（哪怕别人还拿着它）—— 这就是原来那个缺陷。红：
+
+```
+[RESULT] passed 8, failed 1, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file)
+[FAIL] test_175_the_batch_shares_the_asset_geometry.TheSessionNeverRewritesAHandedOutBufferTest.test_the_session_never_writes_a_buffer_somebody_else_holds: AssertionError: 3 != 0 : the session rewrote a vertex buffer that somebody else was holding 3 time(s): the batch that was handed over changes under the viewport's feet, and the upload ledger then records bytes that belong to another beat
+counts: cases=9 passed=8 failed=1 errored=0 skipped=0 unknown=0 => not green
+```
+
+（读数文件：`build/test-results/20261021T190646Z-pattern-j4.txt`。红里点了三样：判的是哪一条、期望什么（0）、实际拿到什么（3）。）
+
+修好（池子改回"只拿没人拿着的那一块"，重编）→ 9 cases 全绿（`build/test-results/20261021T193459Z-pattern-j4.txt`）。
+
+**反证二（红 → 修好 → 绿）：** 让池子每拍都新分配一块（把"不每拍重新分配"请回来）。红：
+
+```
+[RESULT] passed 8, failed 1, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file)
+[FAIL] test_175_the_batch_shares_the_asset_geometry.TheSessionNeverRewritesAHandedOutBufferTest.test_the_pool_stays_warm_while_the_beats_go_on: AssertionError: 7 != 4 : the pool asked for 3 new vertex buffer(s) while it went from 4 to 7 write(s): every beat that allocates the whole stream again is the cost this ticket took away, and it must not come back
+counts: cases=9 passed=8 failed=1 errored=0 skipped=0 unknown=0 => not green
+```
+
+（读数文件：`build/test-results/20261021T190816Z-pattern-j4.txt`。）
+
+修好 → 绿（同上那份：`20261021T190940Z-pattern-j4.txt`）。
+
+**给 04 号票的话（视口那一侧要知道的）：** 视口拿到的是**共享缓冲**的句柄 —— 视口自己那份 `instances[i].vertices` 与会话侧池子里的一块是同一块内存（`shared_ptr<vector<float>>`）。会话现在**不会**改它（池子只把没人拿着的那一块交出来写），所以视口两次 paint 之间读到的字节是稳定的；但视口要自己留着那个句柄过好几拍，它读到的仍是同一块（会话不动它 ✓）。04 号票做"顶点流走可覆写的缓冲"时接的是**同一块**内存：GPU 侧那一块可覆写缓冲的上传内容必须来自视口在**那一拍**交出来的句柄 —— 别让视口在交画面之后还去改它，也别让会话在它还拿着的时候改它（这一条现在有判据看着：`vertex_buffer_writes_on_a_held_buffer=0`）。
+
+**改了什么（逐个文件）**
+
+- `src/session/viewport_scene.h`：新的 `VertexStreamPool`（一小池 + 三格计数）；`ViewportAssembly` 的 `vertex_buffers` 换成 `vertex_pools`（每个实例一个池子），多三个总数读数。
+- `src/session/viewport_scene.cpp`：`VertexStreamPool::take()`（只拿没人拿着的那一块，拿不到就新分配一块）；`write_vertex_stream` 改成接池子与那一块，写之前量一次"别人还拿着吗"（那就是不变量那一格）；两条装配路径（会话那一侧与命令行那一侧）改用池子。
+- `src/session/app_session.h`：三个读数（写了几次 / 新分配了几块 / 写进了别人还拿着的那一块的几次）。
+- `src/session/app_session_view.cpp`：装配读数与外观读数那句话里报这三格（只有一处说法：一个 helper）。
+- `tests/test_175_the_batch_shares_the_asset_geometry.py`：多一族三个用例（走窗口那一条路）。
+- `tests/window_ledger.py`：那个模块的窗口冷启动预算 1 → 2（多出来的是探针那一次窗口），宿主理由表里也改了。
+- 本票：这一节。
+
+**验收**
+
+- `mise run build` → OK。
+- `mise run test -j 4 --pattern test_175_the_batch_shares_the_asset_geometry.py` → 9 cases，0 failed；读数文件 `build/test-results/20261021T190940Z-pattern-j4.txt`。
+- `mise run test --tier full --pattern test_62_viewport_timeline_binding.py -j 4`（上传账那条读数在全量档名单里）→ 25 cases，0 failed；读数文件 `build/test-results/20261021T191550Z-pattern-j4.txt`。
+- `mise run test -j 4`（快档）→ 3112 cases，0 failed / 0 errored / 0 skipped / 0 unknown；读数文件 `build/test-results/20261021T192932Z-fast-j4.txt`。
+- 没有加任何取钟、等待与时长上界；新格里的数全是产品自己数出来的（拍数是产品自报的那一格，不是钟）。

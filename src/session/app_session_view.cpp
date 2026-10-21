@@ -33,6 +33,18 @@ using namespace mmdm::gui::app_session_detail;
 
 namespace mmdm {
 namespace gui {
+namespace {
+
+//   顶点流缓冲那几格只有这一处说法：写了几次、新分配了几块、写进了别人还拿着的那一块的几次。
+std::string vertex_buffer_cells(const AppSession &session) {
+    return "vertex_buffer_writes=" + std::to_string(session.vertex_buffer_writes()) +
+           " vertex_buffer_allocations=" + std::to_string(session.vertex_buffer_allocations()) +
+           " vertex_buffer_writes_on_a_held_buffer=" + std::to_string(session.vertex_buffer_writes_on_a_held_buffer()) +
+           " (the session never writes a buffer somebody else is holding: the pool only hands out a block"
+           " nobody has, and the allocations are how many blocks it ever had to ask for)";
+}
+
+} // namespace
 
 bool AppSession::resident_world_beat() {
     if (preview_ != kPreviewRealTime)
@@ -186,6 +198,7 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
                        " (the index stream and the material segments live in that one shared object: the same"
                        " object means they hit, a new one means they were rebuilt; the vertex stream is this"
                        " batch's own and is written again every time)";
+    outcome.message += "; " + vertex_buffer_cells(*this);
     return finish(std::move(outcome));
 }
 
@@ -212,6 +225,7 @@ AppOutcome AppSession::note_viewport_assembly(const std::string &action) {
         " bytes), identity " + assembly.scene.identity + "; camera " + assembly.scene.camera_source +
         " (from_track=" + (assembly.scene.camera_from_track ? "true" : "false") +
         ", camera_matrix_sha256=" + assembly.scene.camera_matrix_sha256 + ")";
+    outcome.message += "; " + vertex_buffer_cells(*this);
     fill_appearance_from(&outcome, assembly);
     return finish(std::move(outcome));
 }

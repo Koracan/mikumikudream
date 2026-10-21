@@ -3,13 +3,17 @@
 # WINDOW-MODULE: 本模块起窗口进程（控制端口那一条），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """这一批指向的那一份资产几何：换模型之后是另一份，同一个资产版本之内是同一份。
 
-射程：产品自报的那两格（外观读数那句话里的 asset_geometry_id 与 asset_geometry_reused）、
+射程：产品自报的那几格（外观读数与装配读数那句话里的 asset_geometry_id、asset_geometry_reused、
+vertex_buffer_writes、vertex_buffer_allocations、vertex_buffer_writes_on_a_held_buffer）、
 批次身份文本、视口 dump 的记账格（顶点与索引仍是整条流、材质段仍是一资产一段首尾相接）、
 以及窗口那一层的交画面计数。不读源码，不读墙钟。
 
 装配那一侧现在多了一个对象（资产几何：索引流与材质段，不可变，共享所有权），批次只是指向它。
 这一批判的就是那个指向：换一份资产就是另一份，同一份资产（哪怕重新读进来一遍）是同一份，
 而撤销与换动作改的是编辑数据，不是那份几何。
+
+还有一条不变量跟那一份几何一起判：会话**不许写它已经交出去的那块顶点流缓冲** —— 顶点流住在
+一小池缓冲上，池子只把没人拿着的那一块交出来写；视口手里那份（已经交出去了）一个字都不许改。
 """
 import json
 import os
@@ -25,6 +29,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_13_gui_shell import gui_environment   # noqa: E402
+from test_62_viewport_timeline_binding import run_probe, steps, text_of  # noqa: E402
 from test_92_control_port import Port           # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -35,6 +40,9 @@ OTHER_MODEL = os.path.join(FIXTURES, "chain-hang.pmx")
 BONE = 0
 
 APPEARANCE_CELLS = re.compile(r"asset_geometry_id=(?P<id>\d+) asset_geometry_reused=(?P<reused>yes|no)")
+POOL_CELLS = re.compile(
+    r"vertex_buffer_writes=(?P<writes>\d+) vertex_buffer_allocations=(?P<allocations>\d+) "
+    r"vertex_buffer_writes_on_a_held_buffer=(?P<on_a_held>\d+)")
 BATCH_IDENTITY = re.compile(
     r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+/vertices:\d+/indices:\d+$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -235,6 +243,64 @@ class TheBatchSharesTheAssetGeometryTest(unittest.TestCase):
                                                                                       instance.get("index_count")))
         self.assertRegex(str(appearance["batch_sha256"]), HEX64,
                          "the appearance reading carries no content digest: %r" % appearance["batch_sha256"])
+
+
+class TheSessionNeverRewritesAHandedOutBufferTest(unittest.TestCase):
+    """会话不许写它已经交出去的那块顶点流缓冲，而且那笔"每拍不重新分配"不能被请回来。
+
+    射程：产品自报的三格（装配那条读数里的 vertex_buffer_writes、vertex_buffer_allocations、
+    vertex_buffer_writes_on_a_held_buffer）。顶点流住在会话侧一小池缓冲上，池子只把没人拿着
+    的那一块交出来写 —— 视口手里那份（已经交出去了）一个字都不许改。
+
+    这一条走窗口那一条路（探针那串 op 每一条都交一次画面，视口于是真的拿着那一块）。
+    不读源码，不读墙钟：拍数是产品自己报的那一格（vertex_buffer_writes），不是钟。
+    """
+
+    OPS = ["open-model:" + MODEL, "open-motion:" + MOTION, "frame:5",
+           "assemble", "assemble", "assemble", "assemble"]
+
+    @classmethod
+    def setUpClass(cls):
+        proc = run_probe(*cls.OPS)
+        cls.proc = proc
+        cls.readings = []
+        for index, step in sorted(steps(proc).items()):
+            if (step.get("op") or "") != "assemble":
+                continue
+            message = step.get("message") or ""
+            cells = POOL_CELLS.search(message)
+            if cells is None:
+                raise AssertionError("the assembly reading names no vertex buffer cells: %s" % fold(message))
+            cls.readings.append({"writes": int(cells.group("writes")),
+                                 "allocations": int(cells.group("allocations")),
+                                 "on_a_held_buffer": int(cells.group("on_a_held")),
+                                 "message": message})
+
+    def test_the_readings_are_there(self):
+        self.assertGreaterEqual(len(self.readings), 2,
+                                "the probe printed %d assembly reading(s): the criterion needs at least two"
+                                " to see whether the pool stays warm\n%s"
+                                % (len(self.readings), fold(text_of(self.proc))))
+
+    def test_the_session_never_writes_a_buffer_somebody_else_holds(self):
+        for reading in self.readings:
+            self.assertEqual(reading["on_a_held_buffer"], 0,
+                             "the session rewrote a vertex buffer that somebody else was holding %d time(s):"
+                             " the batch that was handed over changes under the viewport's feet, and the"
+                             " upload ledger then records bytes that belong to another beat"
+                             % reading["on_a_held_buffer"])
+
+    def test_the_pool_stays_warm_while_the_beats_go_on(self):
+        first = self.readings[0]
+        last = self.readings[-1]
+        self.assertGreater(last["writes"], first["writes"],
+                           "the assembles did not go on (writes %d -> %d): the criterion would spin on"
+                           " nothing" % (first["writes"], last["writes"]))
+        self.assertEqual(last["allocations"], first["allocations"],
+                         "the pool asked for %d new vertex buffer(s) while it went from %d to %d write(s):"
+                         " every beat that allocates the whole stream again is the cost this ticket took"
+                         " away, and it must not come back"
+                         % (last["allocations"] - first["allocations"], first["writes"], last["writes"]))
 
 
 if __name__ == "__main__":
