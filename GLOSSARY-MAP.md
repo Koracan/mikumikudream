@@ -10,7 +10,7 @@ MikuMikuDream 在保留 PMX/VMD 资产兼容的前提下，把导入模型之后
 - [控制端口](./docs/glossary/control-port.md)：外部工具驱动作宿主的那条线、它的答案里不放什么、没人在等的活。
 - [场景、资产与编辑](./docs/glossary/scene-editing.md)：场景里的实例、资产自带的骨骼与姿态，以及只用于编辑的那一层。
 - [求值、物理与时间](./docs/glossary/physics-time.md)：求值到烘焙那条链、两份预览、预滚，以及帧与节拍。
-- [渲染](./docs/glossary/rendering.md)：渲染器与显示声明、渲染帧，以及两台相机。
+- [渲染](./docs/glossary/rendering.md)：渲染器与显示声明、渲染帧、装配交给视口的那一批字节，以及两台相机。
 - [验证](./docs/glossary/verification.md)：读数与样机、被记账的字节，以及身份与内容摘要的分工。
 - [格式与分发](./docs/glossary/format-distribution.md)：与外部软件进出的边界、便携包与它的验收。
 
