@@ -4,6 +4,8 @@
 #include "physics/physics_profile.h"
 
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace mmdm {
 
@@ -20,7 +22,7 @@ class BulletPhysicsStepper final : public PhysicsStepper {
     void substep(Scene &scene, const PhysicsStepContext &context) override;
     void end_frame(Scene &scene, FrameIndex frame) override;
     void continue_substeps(Scene &scene, int count, double step_seconds) override;
-    const PhysicsRunReport &report() const override { return report_; }
+    const PhysicsRunReport &report() const override;
     PhysicsWorldReadings readings() const override;
 
     void set_substeps(int substeps) override;
@@ -39,16 +41,22 @@ class BulletPhysicsStepper final : public PhysicsStepper {
   private:
     void perform_rebuild(Scene &scene, FrameIndex seed_frame, const PhysicsWorldRebuildNote &note);
     PhysicsProfile seeded_profile() const;
+    void capture_bone_names(const Scene &scene);
+    void build_bone_report() const;
     struct Impl;
     std::unique_ptr<Impl> impl_;
     PhysicsProfile profile_;
-    PhysicsRunReport report_;
+    mutable PhysicsRunReport report_;
     double step_seconds_ = 0.0;
     int seed_preroll_blend_ = 0;
     int seed_preroll_hold_ = 0;
     bool rebuild_pending_ = false;
     FrameIndex rebuild_seed_frame_ = -1;
     PhysicsWorldRebuildNote rebuild_note_;
+    std::vector<std::vector<std::string>> bone_names_;
+    mutable long long bone_report_builds_ = 0;
+    mutable bool bone_report_dirty_ = true;
+    mutable bool bone_state_at_frame_end_ = false;
 };
 
 }
