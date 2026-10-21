@@ -218,7 +218,13 @@ std::vector<Fixture> make_fixtures() {
             make_chain_hang_under_bend("chain-mode1-hang", io::PmxPhysicsMode::Dynamic),
             make_append_physics_host(),
             make_two_material_faces(),
-            make_two_material_shared_vertex()};
+            make_two_material_shared_vertex(),
+            make_material_facts(),
+            make_two_facing_quads(),
+            make_blend_back_to_front(),
+            make_blend_front_to_back(),
+            make_toon_ramps(),
+            make_sphere_maps()};
 }
 
 }

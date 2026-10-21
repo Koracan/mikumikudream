@@ -79,6 +79,8 @@ RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request) {
     RenderCoreFrame frame;
     frame.pixels = QSize(request.width, request.height);
     frame.view_projection = mat4_mul(request.projection, request.view);
+    frame.view = request.view;
+    frame.eye = request.eye;
     //   网格与坐标轴：与 cpu 渲染器同一份线段几何、同一份显示选项。手柄不在这里（离屏那一帧没有鼠标）。
     for (const cpu_render::OverlaySegment &segment : cpu_render::overlay_segments(request.display)) {
         RenderCoreWire wire;
@@ -97,6 +99,11 @@ RenderCoreFrame the_frame_of(const cpu_render::RenderRequest &request) {
         instance.vertex_floats = given.vertex_count * cpu_render::kViewportVertexFloats;
         instance.indices = given.indices;
         instance.index_count = given.index_count;
+        instance.materials = given.materials;
+        instance.material_count = given.material_count;
+        instance.textures = given.textures;
+        instance.texture_count = given.texture_count;
+        instance.model_path = given.model_path;
         instance.index = index;
         frame.instances.push_back(instance);
     }
@@ -118,6 +125,18 @@ std::string the_gpu_cannot_draw_now() {
         return failure;
     const std::unique_ptr<QRhi> graphics = make_verified_rhi(backend, &failure);
     if (!graphics)
+        return failure;
+    //   建得起设备还不够：贴着图的这条管线在这台设备上到底建不建得起来，只有真建一次才说得出来。一个
+    //   最小的离屏目标加一份核心，建成的管线当场丢掉——这一格问的是"兑现得了吗"，不是"画一张"。
+    const QSize pixels(8, 8);
+    OffscreenTarget target;
+    if (!open_target(graphics.get(), pixels, &target, &failure))
+        return failure;
+    RenderCoreDisplay display;
+    display.clear_colour =
+        QColor(cpu_render::kBackgroundRed, cpu_render::kBackgroundGreen, cpu_render::kBackgroundBlue);
+    RenderCore core;
+    if (!core.prepare(graphics.get(), target.target, display, &failure))
         return failure;
     return {};
 }
@@ -167,7 +186,7 @@ cpu_render::RenderImage draw_the_frame_with_the_gpu(const cpu_render::RenderRequ
         return image;
     }
     RenderCore::Upload uploaded;
-    if (!core.upload(cb, frame, &uploaded, &failure)) {
+    if (!core.upload(cb, frame, &uploaded, &failure, &image.log)) {
         graphics->endOffscreenFrame();
         image.problem = failure;
         return image;

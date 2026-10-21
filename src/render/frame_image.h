@@ -4,6 +4,7 @@
 #include "session/viewport_scene.h"
 
 #include <string>
+#include <vector>
 
 namespace mmdm {
 namespace render {
@@ -37,6 +38,8 @@ struct FrameImageOutcome {
     std::string sha256;
     int width = 0;
     int height = 0;
+    //   渲染器交回来的那几行（这一帧里画不出来的贴图，每材质一行）；答案把它们原样推给调用方。
+    std::vector<std::string> log;
 };
 
 FrameImageOutcome render_a_frame(const FrameImageRequest &request);

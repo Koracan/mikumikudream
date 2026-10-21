@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cpu_render/display_options.h"
+#include "cpu_render/material_segment.h"
 #include "eval/math.h"
 
 #include <cstddef>
@@ -22,6 +23,13 @@ struct RenderInstanceView {
     std::size_t vertex_count = 0;
     const std::uint32_t *indices = nullptr;
     std::size_t index_count = 0;
+    // 这个实例的材质段：gpu 按段逐段画，cpu 一个字段都不读（它按中性灰画）。
+    const MaterialSegment *materials = nullptr;
+    std::size_t material_count = 0;
+    // 这个实例的贴图表与贴图的解析根，原样带过去。
+    const char *const *textures = nullptr;
+    std::size_t texture_count = 0;
+    const char *model_path = nullptr;
 };
 
 struct RenderRequest {
@@ -29,6 +37,8 @@ struct RenderRequest {
     int height = 0;
     Mat4 view;
     Mat4 projection;
+    //   相机在世界空间里的位置（高光那一项要的那一支"表面指向相机"由它算）；两个渲染器里只有 gpu 读它。
+    Vec3 eye;
     std::vector<RenderInstanceView> instances;
     DisplayOptions display;
 };
@@ -39,6 +49,8 @@ struct RenderImage {
     int width = 0;
     int height = 0;
     std::vector<std::uint8_t> rgba8;
+    //   画这一帧时说不出口的那些事（一行一条，已成形如 [WARN] ... 的那一句）：调用方把它搬进答案里。
+    std::vector<std::string> log;
     //   这一次是哪一块设备画的（空 = 这个渲染器建了设备才说得出来，由它自己的两格说）。
     std::string backend;
     std::string adapter;

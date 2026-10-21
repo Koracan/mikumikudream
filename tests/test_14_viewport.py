@@ -27,7 +27,7 @@ CLI_ENV = "MMDM_CLI_EXE"
 FETCH_QT = 'mise run fetch_qt'
 BUILD = 'set MMDM_QT_ROOT=<Qt install root> && mise run build'
 
-DUMP_SCHEMA = "mmdm_gui.viewport.dump/1"
+DUMP_SCHEMA = "mmdm_gui.viewport.dump/2"
 ENV_FIELDS = ("env.QT_WIDGETS_RHI_BACKEND=", "env.QT_WIDGETS_RHI=",
               "env.QSG_RHI_PREFER_SOFTWARE_RENDERER=", "env.QT_D3D_ADAPTER_INDEX=",
               "env.QSG_RHI_BACKEND=", "env.QT_RHI_BACKEND=")
@@ -130,8 +130,8 @@ def apply_model_matrix(matrix, point):
             for r in range(3)]
 
 
-# 顶点流每顶点九个 float32（position/normal/color，stride 36）；格式版本由 dump 的 vertex_format 报出
-VERTEX_CELLS = 9
+# 顶点流每顶点八个 float32（position/normal/uv，stride 32）；格式版本由 dump 的 vertex_format 报出
+VERTEX_CELLS = 8
 
 
 def vertex_sha256(vertices):

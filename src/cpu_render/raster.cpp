@@ -33,6 +33,9 @@ Vec4 transform4(const Mat4 &m, float x, float y, float z) {
 constexpr float kAmbient = 0.28f;
 constexpr float kDiffuse = 0.85f;
 
+// 灰模的基色。灰模不读材质段的任何字段：它回答的是形状与剪影，贴图、球面、toon 与剔除是 gpu 那一份的事。
+constexpr float kGrey = 0.5f;
+
 Vec3 the_light() {
     static const Vec3 light = normalize(vec3(0.35f, 0.80f, -0.45f));
     return light;
@@ -85,12 +88,11 @@ struct ScreenVertex {
     float z = 0.0f;
     float inverse_w = 0.0f;
     Vec3 normal;
-    Vec3 colour;
 };
 
 // 假 = 这个顶点在相机后面或近远平面之外，调用方丢掉整块三角面。
 bool to_screen(const Mat4 &view, const Mat4 &projection, int width, int height, const Vec3 &world, const Vec3 &normal,
-               const Vec3 &colour, ScreenVertex &out) {
+               ScreenVertex &out) {
     const Vec4 eye = transform4(view, world.x, world.y, world.z);
     const Vec4 clip = transform4(projection, eye.x, eye.y, eye.z);
     if (!(clip.w > 1e-6f))
@@ -104,7 +106,6 @@ bool to_screen(const Mat4 &view, const Mat4 &projection, int width, int height, 
     out.z = ndc_z;
     out.inverse_w = inverse_w;
     out.normal = normal;
-    out.colour = colour;
     return true;
 }
 
@@ -155,12 +156,9 @@ void draw_triangle(Canvas &canvas, const ScreenVertex &a, const ScreenVertex &b,
             const Vec3 normal =
                 (v0.normal * (w0 * v0.inverse_w) + v1.normal * (w1 * v1.inverse_w) + v2.normal * (w2 * v2.inverse_w)) *
                 scale;
-            const Vec3 colour =
-                (v0.colour * (w0 * v0.inverse_w) + v1.colour * (w1 * v1.inverse_w) + v2.colour * (w2 * v2.inverse_w)) *
-                scale;
             const float lambert = std::fabs(dot(normalize(normal), light));
             const float factor = kAmbient + kDiffuse * lambert;
-            canvas.put(x, y, z, colour.x * factor, colour.y * factor, colour.z * factor);
+            canvas.put(x, y, z, kGrey * factor, kGrey * factor, kGrey * factor);
         }
     }
 }
@@ -344,9 +342,8 @@ RenderImage raster_the_frame(const RenderRequest &request) {
                 // 顶点与法线已经是场景世界坐标，这里一格变换都不做。
                 const Vec3 world = vec3(vertex[0], vertex[1], vertex[2]);
                 const Vec3 normal = normalize(vec3(vertex[3], vertex[4], vertex[5]));
-                const Vec3 colour = vec3(vertex[6], vertex[7], vertex[8]);
                 on_screen = to_screen(request.view, request.projection, request.width, request.height, world, normal,
-                                      colour, corners[corner]);
+                                      corners[corner]);
             }
             if (!on_screen)
                 continue;

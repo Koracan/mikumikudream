@@ -6,33 +6,65 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-// 顶点流是三组三格（position.xyz / normal.xyz / color.rgb）：格数从 cpu_render 那份声明来。
-constexpr int kComponentsPerAttribute = 3;
+// 顶点流是三组（position.xyz / normal.xyz / uv.xy）：模型管线只声明前两组，uv 留给贴图那一份。
+constexpr int kPositionComponents = 3;
+constexpr int kNormalComponents = 3;
+constexpr int kUvComponents = 2;
 constexpr int kPositionOffset = 0;
-constexpr int kNormalOffset = kComponentsPerAttribute * static_cast<int>(sizeof(float));
-constexpr int kColourOffset = 2 * kComponentsPerAttribute * static_cast<int>(sizeof(float));
-static_assert(kComponentsPerAttribute * 3 == cpu_render::kViewportVertexFloats,
-              "the interleaved format is three 3-component attributes; change cpu_render/vertex_format.h and this"
-              " layout together");
+constexpr int kNormalOffset = kPositionComponents * static_cast<int>(sizeof(float));
+constexpr int kUvOffset = (kPositionComponents + kNormalComponents) * static_cast<int>(sizeof(float));
+static_assert(kPositionComponents + kNormalComponents + kUvComponents == cpu_render::kViewportVertexFloats,
+              "the interleaved stream is position, normal and uv and this layout reads all three of them;"
+              " change cpu_render/vertex_format.h and this layout together");
+
+// 线自己的一组六格（position.xyz / colour.rgb）：模型顶点流没有颜色，线的颜色只属于线。
+constexpr int kWireFloats = 6;
+constexpr int kWireStride = kWireFloats * static_cast<int>(sizeof(float));
+constexpr int kWireColourOffset = 3 * static_cast<int>(sizeof(float));
+
+//   每段材质的 uniform：漫反射四格（rgb 是材质色、a 是不透明度）+ 阈值与标记两格 + 标记色三格 +
+//   环境色三格 + 高光三格与其幂一格 + toon 取样轴两格 + 球面两格（模式与 y 符号），一条 256 字节的边界里放
+//   两段（常量缓冲视图的偏移要对齐到这个数）。
+constexpr quint32 kMaterialUniformBytes = 128;
+constexpr quint32 kMaterialUniformStride = 256;
+static_assert(kMaterialUniformStride % kMaterialUniformBytes == 0,
+              "the uniform buffer of the material segments is cut into whole strides");
+
+//   相机那一格两个阶段都要：顶点着色器要 viewproj，片元着色器要 eye（高光的那一支"表面指向相机"）。
+QRhiShaderResourceBinding::StageFlags camera_stages() {
+    return QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage;
+}
+
+//   哪一边算正面是真资产上量出来的结论，不是从左手法与屏幕 y 的翻转推出来的：同一条管线固定成不剔除画一张
+//   miku 的第 0 帧，再分别用 CCW 与 CW 剔除各画一张（702x643，逐像素每通道差 2 以内不算不同），CW 那张与
+//   不剔除那张只差 7 个像素（0.0016%），CCW 那张差 32726 个（7.25%；留下的是远侧表面，也就是模型内壁）。
+//   这一处翻过来，两个视角的取舍整体对调。
+constexpr QRhiGraphicsPipeline::FrontFace kFrontFace = QRhiGraphicsPipeline::CW;
 
 const char *const kVertexShaderHlsl = R"Hlsl(
 cbuffer Camera : register(b0)
 {
     row_major float4x4 viewproj;
+    row_major float4x4 view;
+    //   xyz = 相机在世界空间里的位置（高光要的那一支"表面指向相机"用它）
+    float4 eye;
+    float4 spare;
 };
 
 struct VSInput
 {
     float3 position : TEXCOORD0;
     float3 normal   : TEXCOORD1;
-    float3 color    : TEXCOORD2;
+    float2 uv       : TEXCOORD2;
 };
 
 struct VSOutput
 {
-    float4 clip_pos     : SV_Position;
-    float3 world_normal : TEXCOORD0;
-    float3 color        : TEXCOORD1;
+    float4 clip_pos       : SV_Position;
+    float3 world_normal   : TEXCOORD0;
+    float2 uv             : TEXCOORD1;
+    float3 world_position : TEXCOORD2;
+    float3 view_normal    : TEXCOORD3;
 };
 
 VSOutput main(VSInput input)
@@ -40,26 +72,87 @@ VSOutput main(VSInput input)
     VSOutput output;
     output.clip_pos = mul(viewproj, float4(input.position, 1.0));
     output.world_normal = input.normal;
-    output.color = input.color;
+    output.uv = input.uv;
+    //   装配交过来的顶点已经是世界坐标，这一格随顶点一起交出去。
+    output.world_position = input.position;
+    //   法线跟着相机那一格走：视空间的法线是球面 uv 的取样依据，而 w = 0 就是"只取旋转部分、不平移"。
+    output.view_normal = mul(view, float4(input.normal, 0.0)).xyz;
     return output;
 }
 )Hlsl";
 
 const char *const kFragmentShaderHlsl = R"Hlsl(
+cbuffer Camera : register(b0)
+{
+    row_major float4x4 viewproj;
+    row_major float4x4 view;
+    float4 eye;
+    float4 spare;
+};
+
+cbuffer Material : register(b1)
+{
+    float4 diffuse;
+    //   x = alpha test 的阈值，y = 1 表示这一格贴图是"解不开"的替代品
+    float4 alpha_and_marker;
+    //   替代品的那个颜色（1x1 贴图上的字节与这里取的是同一份常量）
+    float4 marker_rgb;
+    //   不乘材质色的那一项环境色
+    float4 ambient;
+    //   高光色，w 是它的幂（材质的那个高光强度）
+    float4 specular;
+    //   toon 取样轴：x = 钉住的那个坐标，y > 0.5 = 另一个坐标就是夹取后的 N·L
+    float4 toon_axis;
+    //   球面：x = 这一段的球面模式（0 关 / 1 乘算 / 2 加算），y = 球面 uv 的 y 符号
+    float4 sphere;
+};
+
+Texture2D    diffuse_texture : register(t2);
+SamplerState diffuse_sampler : register(s2);
+Texture2D    toon_texture    : register(t3);
+SamplerState toon_sampler    : register(s3);
+Texture2D    sphere_texture  : register(t4);
+SamplerState sphere_sampler  : register(s4);
+
 struct PSInput
 {
-    float4 clip_pos     : SV_Position;
-    float3 world_normal : TEXCOORD0;
-    float3 color        : TEXCOORD1;
+    float4 clip_pos       : SV_Position;
+    float3 world_normal   : TEXCOORD0;
+    float2 uv             : TEXCOORD1;
+    float3 world_position : TEXCOORD2;
+    float3 view_normal    : TEXCOORD3;
 };
 
 float4 main(PSInput input) : SV_Target0
 {
     float3 normal = normalize(input.world_normal);
+    float3 view_normal = normalize(input.view_normal);
     float3 light = normalize(float3(0.35, 0.80, -0.45));
-    float lambert = abs(dot(normal, light));
-    float3 base = input.color;
-    return float4(saturate(base * (0.28 + 0.85 * lambert)), 1.0);
+    float4 texel = diffuse_texture.Sample(diffuse_sampler, input.uv);
+    //   alpha test 比的是贴图自己的 alpha：材质不透明度不参与这一比，它留给混合。
+    if (texel.a < alpha_and_marker.x)
+        discard;
+    //   能解开的贴图：基色是材质色乘贴图色。解不开的那一格：基色直接是标记色，不乘材质色。
+    float3 base = alpha_and_marker.y > 0.5 ? marker_rgb.rgb : diffuse.rgb * texel.rgb;
+    //   球面：视空间法线的 xy 映到 uv（它贴着屏幕、不跟着模型转，依据就是这一格）。乘算与加算只碰 RGB：
+    //   球面自己的 alpha 既不进 alpha test，也不进最终 alpha。
+    if (sphere.x > 0.5)
+    {
+        float2 sphere_uv = float2(0.5 + 0.5 * view_normal.x, 0.5 + 0.5 * sphere.y * view_normal.y);
+        float3 tint = sphere_texture.Sample(sphere_sampler, sphere_uv).rgb;
+        base = sphere.x < 1.5 ? base * tint : base + tint;
+    }
+    //   toon：夹取后的 N·L 走一个坐标、另一个钉在 0.5，采到的那一格就是这一档的明暗。
+    float lit_side = saturate(dot(normal, light));
+    float2 toon_uv = float2(toon_axis.x, toon_axis.y > 0.5 ? lit_side : 1.0 - lit_side);
+    float3 ramp = toon_texture.Sample(toon_sampler, toon_uv).rgb;
+    //   高光：Blinn-Phong，幂就是材质的那个数；幂不大于 0 的材质没有高光。
+    float3 to_camera = normalize(eye.xyz - input.world_position);
+    float3 half_vector = normalize(light + to_camera);
+    float highlight = specular.w > 0.0 ? pow(saturate(dot(normal, half_vector)), specular.w) : 0.0;
+    float3 lit = ambient.rgb + base * ramp + specular.rgb * highlight;
+    //   最终 alpha = 贴图 alpha × 材质不透明度：它就是这一格输出的 alpha，混合那一档拿它当权重。
+    return float4(saturate(lit), texel.a * diffuse.a);
 }
 )Hlsl";
 
@@ -85,7 +178,7 @@ cbuffer Camera : register(b0)
 struct VSInput
 {
     float3 position : TEXCOORD0;
-    float3 color    : TEXCOORD2;
+    float3 color    : TEXCOORD1;
 };
 
 struct VSOutput
@@ -116,29 +209,25 @@ float4 main(PSInput input) : SV_Target0
 }
 )Hlsl";
 
-// 线只读位置与颜色两格：法线那一格在同一个交错格式里，画线不读它。
 QRhiVertexInputLayout wire_layout() {
     QRhiVertexInputLayout layout;
-    layout.setBindings({QRhiVertexInputBinding(cpu_render::kViewportVertexStride)});
+    layout.setBindings({QRhiVertexInputBinding(kWireStride)});
     layout.setAttributes({
-        QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float3, kPositionOffset),
-        QRhiVertexInputAttribute(0, 2, QRhiVertexInputAttribute::Float3, kColourOffset),
+        QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float3, 0),
+        QRhiVertexInputAttribute(0, 1, QRhiVertexInputAttribute::Float3, kWireColourOffset),
     });
     return layout;
 }
 
 std::vector<float> wire_stream(const std::vector<RenderCoreWire> &wires) {
     std::vector<float> vertices;
-    vertices.reserve(wires.size() * 2 * cpu_render::kViewportVertexFloats);
+    vertices.reserve(wires.size() * 2 * kWireFloats);
     for (const RenderCoreWire &wire : wires) {
         const float ends[2][3] = {{wire.from.x, wire.from.y, wire.from.z}, {wire.to.x, wire.to.y, wire.to.z}};
         for (const auto &end : ends) {
             vertices.push_back(end[0]);
             vertices.push_back(end[1]);
             vertices.push_back(end[2]);
-            vertices.push_back(0.0f);
-            vertices.push_back(0.0f);
-            vertices.push_back(1.0f);
             vertices.push_back(wire.colour[0]);
             vertices.push_back(wire.colour[1]);
             vertices.push_back(wire.colour[2]);
@@ -147,7 +236,15 @@ std::vector<float> wire_stream(const std::vector<RenderCoreWire> &wires) {
     return vertices;
 }
 
+std::size_t segment_count_of(const RenderCoreInstance &instance) {
+    return instance.materials == nullptr ? 0 : instance.material_count;
+}
+
 } // namespace
+
+QRhiGraphicsPipeline *RenderCore::model_pipeline(bool culling_disabled, bool translucent) const {
+    return model_pipelines_.cells[culling_disabled ? 1 : 0][translucent ? 1 : 0];
+}
 
 RenderCore::~RenderCore() { release(); }
 
@@ -155,6 +252,11 @@ void RenderCore::drop_geometry() {
     delete world_wire_buffer_;
     world_wire_buffer_ = nullptr;
     world_wire_vertices_ = 0;
+    for (QRhiShaderResourceBindings *resources : material_resources_)
+        delete resources;
+    material_resources_.clear();
+    delete material_buffer_;
+    material_buffer_ = nullptr;
     for (QRhiBuffer *buffer : vertex_buffers_)
         delete buffer;
     vertex_buffers_.clear();
@@ -170,8 +272,16 @@ void RenderCore::release() {
     uniform_buffer_ = nullptr;
     delete shader_resources_;
     shader_resources_ = nullptr;
-    delete pipeline_;
-    pipeline_ = nullptr;
+    delete placeholder_material_buffer_;
+    placeholder_material_buffer_ = nullptr;
+    delete placeholder_material_resources_;
+    placeholder_material_resources_ = nullptr;
+    for (auto &row : model_pipelines_.cells) {
+        for (QRhiGraphicsPipeline *&pipeline : row)
+            delete pipeline;
+        for (QRhiGraphicsPipeline *&pipeline : row)
+            pipeline = nullptr;
+    }
     delete pixel_uniform_buffer_;
     pixel_uniform_buffer_ = nullptr;
     delete pixel_shader_resources_;
@@ -182,6 +292,8 @@ void RenderCore::release() {
     screen_wire_pipeline_ = nullptr;
     delete screen_wire_buffer_;
     screen_wire_buffer_ = nullptr;
+    //   贴图与采样器是这台设备的资源：核心放下它们之前，逐段的着色资源（引用它们的那一批）已经在上一步删掉了。
+    textures_.release();
     graphics_ = nullptr;
     target_ = nullptr;
     display_ = RenderCoreDisplay();
@@ -202,8 +314,16 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     uniform_buffer_ = nullptr;
     delete shader_resources_;
     shader_resources_ = nullptr;
-    delete pipeline_;
-    pipeline_ = nullptr;
+    delete placeholder_material_buffer_;
+    placeholder_material_buffer_ = nullptr;
+    delete placeholder_material_resources_;
+    placeholder_material_resources_ = nullptr;
+    for (auto &row : model_pipelines_.cells) {
+        for (QRhiGraphicsPipeline *&pipeline : row)
+            delete pipeline;
+        for (QRhiGraphicsPipeline *&pipeline : row)
+            pipeline = nullptr;
+    }
     delete pixel_uniform_buffer_;
     pixel_uniform_buffer_ = nullptr;
     delete pixel_shader_resources_;
@@ -219,6 +339,10 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     target_ = target;
     display_ = display;
 
+    //   贴图表先建：下面两种着色资源都要绑一格"漫反射贴图"，建管线时还需要其中一张标记在那儿。
+    if (!textures_.prepare(graphics, failure))
+        return false;
+
     uniform_buffer_ = graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, kCameraUniformBytes);
     if (!uniform_buffer_->create()) {
         *failure = "[FAIL] viewport: cannot create the camera uniform buffer";
@@ -232,28 +356,83 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         return false;
     }
 
+    //   建管线时还不知道这一帧有几段材质，但着色资源的布局必须是一份"相机 + 一段材质"的样子：
+    //   这一份占位只给布局看，从不拿来画（内容从未上传），绘制时用的是每段自己那一份。
+    placeholder_material_buffer_ =
+        graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, kMaterialUniformStride);
+    if (!placeholder_material_buffer_->create()) {
+        *failure = "[FAIL] viewport: cannot create the placeholder material uniform buffer";
+        return false;
+    }
+    //   相机那一格两个阶段都要：顶点着色器要 viewproj，片元着色器要 eye。
+    placeholder_material_resources_ = graphics->newShaderResourceBindings();
+    placeholder_material_resources_->setBindings(
+        {QRhiShaderResourceBinding::uniformBuffer(0, camera_stages(), uniform_buffer_),
+         QRhiShaderResourceBinding::uniformBuffer(1, QRhiShaderResourceBinding::FragmentStage,
+                                                  placeholder_material_buffer_, 0, kMaterialUniformStride),
+         QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage, textures_.white(),
+                                                   textures_.sampler()),
+         QRhiShaderResourceBinding::sampledTexture(3, QRhiShaderResourceBinding::FragmentStage,
+                                                   textures_.generated_ramp(), textures_.ramp_sampler()),
+         //   没有球面图的材质绑的是 1x1 白：布局里这一格必须在，模式为 0 时着色器不采它。
+         QRhiShaderResourceBinding::sampledTexture(4, QRhiShaderResourceBinding::FragmentStage, textures_.white(),
+                                                   textures_.sampler())});
+    if (!placeholder_material_resources_->create()) {
+        *failure = "[FAIL] viewport: cannot create the shader resource bindings of the material uniform";
+        return false;
+    }
+
     QRhiVertexInputLayout layout;
     layout.setBindings({QRhiVertexInputBinding(cpu_render::kViewportVertexStride)});
     layout.setAttributes({
         QRhiVertexInputAttribute(0, 0, QRhiVertexInputAttribute::Float3, kPositionOffset),
         QRhiVertexInputAttribute(0, 1, QRhiVertexInputAttribute::Float3, kNormalOffset),
-        QRhiVertexInputAttribute(0, 2, QRhiVertexInputAttribute::Float3, kColourOffset),
+        QRhiVertexInputAttribute(0, 2, QRhiVertexInputAttribute::Float2, kUvOffset),
     });
 
-    pipeline_ = graphics->newGraphicsPipeline();
-    pipeline_->setTopology(QRhiGraphicsPipeline::Triangles);
-    pipeline_->setShaderStages(
-        {QRhiShaderStage(QRhiShaderStage::Vertex, make_hlsl_shader(QShader::VertexStage, kVertexShaderHlsl)),
-         QRhiShaderStage(QRhiShaderStage::Fragment, make_hlsl_shader(QShader::FragmentStage, kFragmentShaderHlsl))});
-    pipeline_->setVertexInputLayout(layout);
-    pipeline_->setShaderResourceBindings(shader_resources_);
-    pipeline_->setRenderPassDescriptor(target_->renderPassDescriptor());
-    pipeline_->setDepthTest(true);
-    pipeline_->setDepthWrite(true);
-    pipeline_->setDepthOp(QRhiGraphicsPipeline::Less);
-    pipeline_->setCullMode(QRhiGraphicsPipeline::None);
-    pipeline_->setSampleCount(target_->sampleCount());
-    if (!pipeline_->create()) {
+    //   四格：(剔除 / 不剔除) × (不透明 / 半透明)。四格共用同一份 srb 布局与同一份着色器，只差剔除与
+    //   "深度写开不开、混合开不开"。半透明那一格深度测试仍是 Less，但深度写关、混合开——混合式是标准的
+    //   src-alpha / one-minus-src-alpha，于是着色器输出的 alpha（贴图 alpha × 材质不透明度）就是它的权重。
+    const auto make_model_pipeline = [&](QRhiGraphicsPipeline::CullMode cull, bool translucent) {
+        QRhiGraphicsPipeline *pipeline = graphics->newGraphicsPipeline();
+        pipeline->setTopology(QRhiGraphicsPipeline::Triangles);
+        pipeline->setShaderStages(
+            {QRhiShaderStage(QRhiShaderStage::Vertex, make_hlsl_shader(QShader::VertexStage, kVertexShaderHlsl)),
+             QRhiShaderStage(QRhiShaderStage::Fragment,
+                             make_hlsl_shader(QShader::FragmentStage, kFragmentShaderHlsl))});
+        pipeline->setVertexInputLayout(layout);
+        pipeline->setShaderResourceBindings(placeholder_material_resources_);
+        pipeline->setRenderPassDescriptor(target_->renderPassDescriptor());
+        pipeline->setDepthTest(true);
+        pipeline->setDepthWrite(!translucent);
+        pipeline->setDepthOp(QRhiGraphicsPipeline::Less);
+        if (translucent) {
+            QRhiGraphicsPipeline::TargetBlend blend;
+            blend.enable = true;
+            blend.srcColor = QRhiGraphicsPipeline::SrcAlpha;
+            blend.dstColor = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+            blend.srcAlpha = QRhiGraphicsPipeline::SrcAlpha;
+            blend.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+            pipeline->setTargetBlends({blend});
+        }
+        pipeline->setCullMode(cull);
+        pipeline->setFrontFace(kFrontFace);
+        pipeline->setSampleCount(target_->sampleCount());
+        if (!pipeline->create()) {
+            delete pipeline;
+            return static_cast<QRhiGraphicsPipeline *>(nullptr);
+        }
+        return pipeline;
+    };
+    for (auto &row : model_pipelines_.cells)
+        for (QRhiGraphicsPipeline *&pipeline : row)
+            pipeline = nullptr;
+    model_pipelines_.cells[0][0] = make_model_pipeline(QRhiGraphicsPipeline::Back, false);
+    model_pipelines_.cells[0][1] = make_model_pipeline(QRhiGraphicsPipeline::Back, true);
+    model_pipelines_.cells[1][0] = make_model_pipeline(QRhiGraphicsPipeline::None, false);
+    model_pipelines_.cells[1][1] = make_model_pipeline(QRhiGraphicsPipeline::None, true);
+    if (model_pipelines_.cells[0][0] == nullptr || model_pipelines_.cells[0][1] == nullptr ||
+        model_pipelines_.cells[1][0] == nullptr || model_pipelines_.cells[1][1] == nullptr) {
         *failure = "[FAIL] viewport: cannot create the graphics pipeline (D3DCompile rejected the vertex/fragment HLSL "
                    "or the input layout)";
         return false;
@@ -300,9 +479,8 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
                    "line HLSL or the wire layout)";
         return false;
     }
-    screen_wire_buffer_ =
-        graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer,
-                            static_cast<quint32>(kMaxScreenWireVertices * cpu_render::kViewportVertexStride));
+    screen_wire_buffer_ = graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer,
+                                              static_cast<quint32>(kMaxScreenWireVertices * kWireStride));
     if (!screen_wire_buffer_->create()) {
         *failure = "[FAIL] viewport: cannot create the vertex buffer of the handle layer";
         return false;
@@ -311,7 +489,8 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     return true;
 }
 
-bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upload *uploaded, std::string *failure) {
+bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upload *uploaded, std::string *failure,
+                        std::vector<std::string> *log) {
     if (!ready_ || graphics_ == nullptr) {
         *failure = "[FAIL] viewport: the render core was asked to upload a batch before its pipeline was built";
         return false;
@@ -375,6 +554,165 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         index_counts_.push_back(static_cast<std::uint32_t>(instance.index_count));
     }
 
+    std::size_t segments = 0;
+    for (const RenderCoreInstance &instance : frame.instances)
+        segments += segment_count_of(instance);
+    if (segments > 0) {
+        const std::size_t bytes = segments * kMaterialUniformStride;
+        material_buffer_ =
+            graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, static_cast<quint32>(bytes));
+        if (!material_buffer_->create()) {
+            *failure = "[FAIL] viewport: cannot create the material uniform buffer (" + std::to_string(bytes) +
+                       " bytes for " + std::to_string(segments) + " material segment(s))";
+            delete material_buffer_;
+            material_buffer_ = nullptr;
+            return false;
+        }
+        std::size_t at = 0;
+        std::size_t built_in_toons = 0;
+        std::size_t subtexture_materials = 0;
+        std::vector<std::string> said;
+        for (const RenderCoreInstance &instance : frame.instances) {
+            const std::string model_path =
+                instance.model_path == nullptr ? std::string() : std::string(instance.model_path);
+            for (std::size_t slot = 0; slot < segment_count_of(instance); slot++, at++) {
+                const cpu_render::MaterialSegment &material = instance.materials[slot];
+                const quint32 offset = static_cast<quint32>(at * kMaterialUniformStride);
+                float uniform[kMaterialUniformBytes / sizeof(float)] = {};
+                for (int cell = 0; cell < 4; cell++)
+                    uniform[cell] = material.diffuse[cell];
+                uniform[4] = kAlphaTestThreshold;
+                uniform[8] = kMarkerRgba[0] / 255.0f;
+                uniform[9] = kMarkerRgba[1] / 255.0f;
+                uniform[10] = kMarkerRgba[2] / 255.0f;
+                for (int channel = 0; channel < 3; channel++) {
+                    uniform[12 + channel] = material.ambient[channel];
+                    uniform[16 + channel] = material.specular[channel];
+                }
+                uniform[19] = material.specular_power;
+                uniform[20] = kToonRampPinnedCoordinate;
+                uniform[21] = kToonRampBrightAtHighV ? 1.0f : 0.0f;
+                //   toon 那一格占 20..23（四个 float），球面从 24 起：x = 模式，y = y 符号。
+                uniform[24] = 0.0f;
+                uniform[25] = kSphereUvYSign;
+                //   这张材质挂的那一格贴图：没挂 = 1x1 白，挂了解不开 = 1x1 品红 + 一句点名理由。
+                const auto declared_of = [&instance](int slot_index) {
+                    return slot_index >= 0 && static_cast<std::size_t>(slot_index) < instance.texture_count &&
+                                   instance.textures != nullptr
+                               ? std::string(instance.textures[slot_index])
+                               : std::string();
+                };
+                const std::string declared = declared_of(material.diffuse_texture);
+                const TextureTable::Lookup texture = textures_.acquire(batch, model_path, declared, failure);
+                if (texture.texture == nullptr)
+                    return false;
+                uniform[5] = texture.marker ? 1.0f : 0.0f;
+                //   球面：乘算与加算各有一格，取样点由视空间法线定。subtexture 那一格各家实现的算式互相矛盾
+                //   （没有出处），这一版按无球面画，并在这一帧末尾按份数报一句。挂了球面图却解不开的也按无球面
+                //   画，并留一行点名理由：深色材质乘上品红标记会把它压成一团近黑，"这一块坏了"就不再可见。
+                QRhiTexture *sphere = nullptr;
+                if (material.sphere_texture >= 0 && (material.sphere_mode == cpu_render::kSphereModeMultiply ||
+                                                     material.sphere_mode == cpu_render::kSphereModeAdd)) {
+                    if (const std::string sphere_declared = declared_of(material.sphere_texture);
+                        !sphere_declared.empty()) {
+                        const TextureTable::Lookup map = textures_.acquire(batch, model_path, sphere_declared, failure);
+                        if (map.texture == nullptr)
+                            return false;
+                        if (map.problem.empty()) {
+                            sphere = map.texture;
+                            uniform[24] = material.sphere_mode == cpu_render::kSphereModeAdd ? 2.0f : 1.0f;
+                        } else if (log != nullptr) {
+                            const std::string line = "[WARN] render: material '" + material.name + "' sphere map '" +
+                                                     sphere_declared + "' cannot be decoded: " + map.problem +
+                                                     "; this material is drawn without a sphere map";
+                            bool repeated = false;
+                            for (const std::string &kept : said)
+                                repeated = repeated || kept == line;
+                            if (!repeated) {
+                                said.push_back(line);
+                                log->push_back(line);
+                            }
+                        }
+                    }
+                }
+                if (material.sphere_mode == cpu_render::kSphereModeSubTexture)
+                    subtexture_materials++;
+                batch->updateDynamicBuffer(material_buffer_, offset, kMaterialUniformBytes, uniform);
+                if (!texture.problem.empty() && log != nullptr) {
+                    const std::string line = "[WARN] render: material '" + material.name + "' texture '" + declared +
+                                             "' cannot be decoded: " + texture.problem +
+                                             "; this material is drawn magenta";
+                    bool repeated = false;
+                    for (const std::string &kept : said)
+                        repeated = repeated || kept == line;
+                    if (!repeated) {
+                        said.push_back(line);
+                        log->push_back(line);
+                    }
+                }
+                //   toon：内建编号（那一格是 0..9 的数、盘上没有文件）与完全没挂的那一格都用程序生成的渐变，
+                //   挂了文件就用那张文件，解不开时退回渐变并留一行点名理由。缺资产的那种按这一帧的份数报。
+                QRhiTexture *ramp = textures_.generated_ramp();
+                if (material.toon_is_shared) {
+                    built_in_toons++;
+                } else if (const std::string toon_declared = declared_of(material.toon_texture);
+                           !toon_declared.empty()) {
+                    const TextureTable::Lookup toon = textures_.acquire(batch, model_path, toon_declared, failure);
+                    if (toon.texture == nullptr)
+                        return false;
+                    if (toon.problem.empty()) {
+                        ramp = toon.texture;
+                    } else if (log != nullptr) {
+                        const std::string line = "[WARN] render: material '" + material.name + "' toon ramp '" +
+                                                 toon_declared + "' cannot be decoded: " + toon.problem +
+                                                 "; this material is drawn with the generated ramp";
+                        bool repeated = false;
+                        for (const std::string &kept : said)
+                            repeated = repeated || kept == line;
+                        if (!repeated) {
+                            said.push_back(line);
+                            log->push_back(line);
+                        }
+                    }
+                }
+                QRhiShaderResourceBindings *resources = graphics_->newShaderResourceBindings();
+                resources->setBindings(
+                    {QRhiShaderResourceBinding::uniformBuffer(0, camera_stages(), uniform_buffer_),
+                     QRhiShaderResourceBinding::uniformBuffer(1, QRhiShaderResourceBinding::FragmentStage,
+                                                              material_buffer_, offset, kMaterialUniformStride),
+                     QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage,
+                                                               texture.texture, textures_.sampler()),
+                     QRhiShaderResourceBinding::sampledTexture(3, QRhiShaderResourceBinding::FragmentStage, ramp,
+                                                               textures_.ramp_sampler()),
+                     QRhiShaderResourceBinding::sampledTexture(4, QRhiShaderResourceBinding::FragmentStage,
+                                                               sphere == nullptr ? textures_.white() : sphere,
+                                                               textures_.sampler())});
+                if (!resources->create()) {
+                    *failure = "[FAIL] viewport: cannot create the shader resource bindings of material segment " +
+                               std::to_string(at) + " (instance " + std::to_string(instance.index) + ", material " +
+                               std::to_string(slot) + ")";
+                    delete resources;
+                    return false;
+                }
+                material_resources_.push_back(resources);
+            }
+        }
+        //   共享 toon 的那一格是内建编号，资产里没有对应的文件：这一帧有几个材质落到那条渐变上说一句，
+        //   一句就够（同一个材质重复出现时不重复报），条数是这一帧的材质个数。
+        if (built_in_toons > 0 && log != nullptr) {
+            log->push_back("[WARN] render: " + std::to_string(built_in_toons) +
+                           " material(s) name a built-in toon ramp (a number, not a file in the asset); this frame"
+                           " draws them with the generated ramp");
+        }
+        //   subtexture 那一格：各家实现的算式互相矛盾（没有出处），这一版按无球面画，这一帧有几个材质声明了它
+        //   说一句，条数是这一帧的材质个数。
+        if (subtexture_materials > 0 && log != nullptr) {
+            log->push_back("[WARN] render: " + std::to_string(subtexture_materials) +
+                           " material(s) declare the subtexture sphere mode, whose arithmetic differs between"
+                           " implementations; this frame draws them without a sphere map");
+        }
+    }
+
     const std::vector<float> wires = wire_stream(frame.in_the_world);
     if (!wires.empty()) {
         const std::size_t bytes = wires.size() * sizeof(float);
@@ -388,7 +726,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
             return false;
         }
         batch->uploadStaticBuffer(world_wire_buffer_, wires.data());
-        world_wire_vertices_ = static_cast<std::uint32_t>(wires.size() / cpu_render::kViewportVertexFloats);
+        world_wire_vertices_ = static_cast<std::uint32_t>(wires.size() / kWireFloats);
     }
     cb->resourceUpdate(batch);
     if (uploaded != nullptr)
@@ -397,11 +735,18 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
 }
 
 void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
-    if (!ready_ || cb == nullptr || pipeline_ == nullptr)
+    if (!ready_ || cb == nullptr || model_pipelines_.cells[0][0] == nullptr ||
+        model_pipelines_.cells[0][1] == nullptr || model_pipelines_.cells[1][0] == nullptr ||
+        model_pipelines_.cells[1][1] == nullptr)
         return;
 
-    float uniform[16];
-    std::memcpy(uniform, frame.view_projection.m, sizeof(uniform));
+    //   相机那一格：viewproj 在前（世界那几条线的着色器只读它），后面是 view 自己与 eye 的位置。
+    float uniform[kCameraUniformBytes / sizeof(float)] = {};
+    std::memcpy(uniform, frame.view_projection.m, 16 * sizeof(float));
+    std::memcpy(uniform + 16, frame.view.m, 16 * sizeof(float));
+    uniform[32] = frame.eye.x;
+    uniform[33] = frame.eye.y;
+    uniform[34] = frame.eye.z;
 
     // 手柄那一层在像素坐标系里画：x 向右、y 向下，两格像素变成 NDC 的 -1..1。
     float pixels[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
@@ -415,7 +760,7 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
         pixels[11] = 0.5f;
     }
     std::vector<float> handles = wire_stream(frame.on_the_screen);
-    if (handles.size() / cpu_render::kViewportVertexFloats > kMaxScreenWireVertices) {
+    if (handles.size() / kWireFloats > kMaxScreenWireVertices) {
         handles.clear();
     }
 
@@ -430,15 +775,34 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
     cb->beginPass(target_, display_.clear_colour, {1.0f, 0});
     cb->setViewport(
         QRhiViewport(0.0f, 0.0f, static_cast<float>(frame.pixels.width()), static_cast<float>(frame.pixels.height())));
-    cb->setGraphicsPipeline(pipeline_);
-    cb->setShaderResources(shader_resources_);
-    for (std::size_t i = 0; i < vertex_buffers_.size(); i++) {
+    //   逐段挑管线：剔除看这一段自己的禁用剔除开关，混合看它的不透明度（小于 1 才走混合且不写深度）。
+    //   选中的那一条只在换段时才重新绑定；段与段之间不排序，画的顺序就是资产里材质的顺序。
+    QRhiGraphicsPipeline *bound = nullptr;
+    std::size_t segment = 0;
+    for (std::size_t i = 0; i < vertex_buffers_.size() && i < frame.instances.size(); i++) {
+        const RenderCoreInstance &instance = frame.instances[i];
+        const std::size_t segments = segment_count_of(instance);
         if (vertex_buffers_[i] == nullptr || index_buffers_[i] == nullptr || index_counts_[i] == 0) {
+            segment += segments;
             continue;
         }
         const QRhiCommandBuffer::VertexInput input(vertex_buffers_[i], 0);
-        cb->setVertexInput(0, 1, &input, index_buffers_[i], 0, QRhiCommandBuffer::IndexUInt32);
-        cb->drawIndexed(index_counts_[i]);
+        for (std::size_t slot = 0; slot < segments && segment + slot < material_resources_.size(); slot++) {
+            const cpu_render::MaterialSegment &material = instance.materials[slot];
+            if (material.index_count == 0)
+                continue;
+            const bool translucent = material.diffuse[3] < 1.0f;
+            QRhiGraphicsPipeline *wanted = model_pipeline(material.culling_disabled, translucent);
+            if (wanted != bound) {
+                cb->setGraphicsPipeline(wanted);
+                bound = wanted;
+            }
+            cb->setShaderResources(material_resources_[segment + slot]);
+            cb->setVertexInput(0, 1, &input, index_buffers_[i], material.index_offset * sizeof(quint32),
+                               QRhiCommandBuffer::IndexUInt32);
+            cb->drawIndexed(material.index_count);
+        }
+        segment += segments;
     }
     if (world_wire_pipeline_ != nullptr && world_wire_buffer_ != nullptr && world_wire_vertices_ > 0) {
         cb->setGraphicsPipeline(world_wire_pipeline_);
@@ -452,7 +816,7 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
         cb->setShaderResources(pixel_shader_resources_);
         const QRhiCommandBuffer::VertexInput input(screen_wire_buffer_, 0);
         cb->setVertexInput(0, 1, &input);
-        cb->draw(static_cast<quint32>(handles.size() / cpu_render::kViewportVertexFloats));
+        cb->draw(static_cast<quint32>(handles.size() / kWireFloats));
     }
     cb->endPass();
 }

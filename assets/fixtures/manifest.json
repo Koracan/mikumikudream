@@ -567,7 +567,7 @@
       "serves": "149",
       "counts": {"vertices": 8, "indices": 12, "materials": 2, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
       "key_frames": {},
-      "sha256": "1422829d285943bdaf6c32be49e89ca72928680e01582f4862b9bf8b0cc88f7e"
+      "sha256": "baa223cf93439ad1b24eed45d0b95083b33c151aa983410ccb90b5cfa63cb7a6"
     },
     {
       "path": "assets/fixtures/two-material-faces.vmd",
@@ -587,7 +587,7 @@
       "serves": "149",
       "counts": {"vertices": 6, "indices": 12, "materials": 2, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
       "key_frames": {},
-      "sha256": "ade6b336e8e1f9d80392665c70f78f9230237a733bc72a8bc2182e099258713c"
+      "sha256": "9fa92e5e8c1b04092dc935845dee8cac56aef4db8fb5980edbd1a1dbf7d30ef9"
     },
     {
       "path": "assets/fixtures/two-material-shared-vertex.vmd",
@@ -600,6 +600,126 @@
       "measures": "none",
       "pollution": "",
       "sha256": "e86a3e1b221e1e537498fb8cd2ca213c05d29ef28f62115dc0cd91da52e5d85b"
+    },
+    {
+      "path": "assets/fixtures/material-facts.pmx",
+      "kind": "pmx",
+      "serves": "162",
+      "counts": {"vertices": 32, "indices": 48, "materials": 8, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "e97acaa2e2022643ab23eea57a4a53205025e0e3a18b0bdc30491c42157bda37"
+    },
+    {
+      "path": "assets/fixtures/material-facts.vmd",
+      "kind": "vmd",
+      "serves": "162",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "sha256": "f2fcd5a3d9dcdda92b24f4e67ddb4d48914be325dde92294073504e8dc3e2075"
+    },
+    {
+      "path": "assets/fixtures/two-facing-quads.pmx",
+      "kind": "pmx",
+      "serves": "165",
+      "counts": {"vertices": 12, "indices": 18, "materials": 3, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "c6a96ecb669fac95fe5e43f41a95d1a9c04e2e3219be10066d3ae2d66cf93d3f"
+    },
+    {
+      "path": "assets/fixtures/two-facing-quads.vmd",
+      "kind": "vmd",
+      "serves": "165",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "sha256": "6a10dcf5857156bce8c6170e96f2d218f2a4671861216cd2910563583c3f190e"
+    },
+    {
+      "path": "assets/fixtures/blend-back-to-front.pmx",
+      "kind": "pmx",
+      "serves": "167",
+      "counts": {"vertices": 8, "indices": 12, "materials": 2, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "69cff2a57293a5eab5504c0b9c27d7099a0dc6606f7369d37463270ffbfb8a05"
+    },
+    {
+      "path": "assets/fixtures/blend-back-to-front.vmd",
+      "kind": "vmd",
+      "serves": "167",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "sha256": "c767565cd199033b0b2b882e1d14e7edd21a4f75db75cf44b386efd343c48805"
+    },
+    {
+      "path": "assets/fixtures/blend-front-to-back.pmx",
+      "kind": "pmx",
+      "serves": "167",
+      "counts": {"vertices": 8, "indices": 12, "materials": 2, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "21e746bd6eb7e41c958b12b2d3caad2f08345cd6ca3f1db475b8c9183ee8493a"
+    },
+    {
+      "path": "assets/fixtures/blend-front-to-back.vmd",
+      "kind": "vmd",
+      "serves": "167",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "sha256": "146d6ca4fcc9051f4b6cc098e833a82ac2f2cbf985a637f0d71142c8a636acc9"
+    },
+    {
+      "path": "assets/fixtures/toon-ramps.pmx",
+      "kind": "pmx",
+      "serves": "168",
+      "counts": {"vertices": 28, "indices": 42, "materials": 5, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "3b9c265f02fc08584d7f4cd89c052001e44290f58d8d75ea707730409ff80712"
+    },
+    {
+      "path": "assets/fixtures/toon-ramps.vmd",
+      "kind": "vmd",
+      "serves": "168",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "sha256": "2d83cf891a7d182887d9d0b466d83fc3a3030cc6bfc3570ff9e50283c655ce1f"
+    },
+    {
+      "path": "assets/fixtures/sphere-maps.pmx",
+      "kind": "pmx",
+      "serves": "169",
+      "counts": {"vertices": 24, "indices": 36, "materials": 6, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "4836ba5948092dba6be91d8a014addfb31cd689dfb8269f962c0f45801998bb2"
+    },
+    {
+      "path": "assets/fixtures/sphere-maps.vmd",
+      "kind": "vmd",
+      "serves": "169",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "sha256": "bfa68a9e781981c5ebcb1bf45526ebe6484235be96b9cd360631f32e0c488701"
     }
   ],
   "malformed": [

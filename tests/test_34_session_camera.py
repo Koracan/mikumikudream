@@ -41,7 +41,7 @@ CLI_ENV = "MMDM_CLI_EXE"
 BUILD = 'set MMDM_QT_ROOT=<Qt root> && mise run build'
 
 TIMELINE_SCHEMA = "mmdm_gui.timeline.dump/1"
-VIEWPORT_SCHEMA = "mmdm_gui.viewport.dump/1"
+VIEWPORT_SCHEMA = "mmdm_gui.viewport.dump/2"
 GIZMO_SCHEMA = "mmdm_gui.gizmo.dump/1"
 
 INJECTIONS = ("MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_TIMELINE_WRITE_EDIT",

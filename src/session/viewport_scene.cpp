@@ -28,6 +28,17 @@ std::string jquat(const Vec4 &value) {
            json::number(value.w) + "]";
 }
 
+std::string jfloats(const float *values, int count) {
+    std::string out = "[";
+    for (int i = 0; i < count; i++) {
+        if (i != 0)
+            out += ",";
+        out += json::number(values[i]);
+    }
+    out += "]";
+    return out;
+}
+
 std::string jmatrix(const Mat4 &matrix) {
     std::string out = "[";
     for (int i = 0; i < 16; i++) {
@@ -150,51 +161,43 @@ std::string sha256_of_instance_indices(const ViewportScene &scene) {
     return digest.hex();
 }
 
-struct VertexColours {
-    std::vector<Vec3> values;
-    std::size_t shared = 0;
-};
-
-VertexColours material_colours(const ModelInstance &instance, std::size_t vertex_count) {
-    VertexColours out;
-    out.values.assign(vertex_count, Vec3{});
-    std::vector<int> owner(vertex_count, -1);
-    std::vector<char> counted(vertex_count, 0);
-    std::size_t at = 0;
-    for (std::size_t m = 0; m < instance.materials.size() && at < instance.indices.size(); m++) {
+void fill_materials(const ModelInstance &instance, ViewportInstanceData *data) {
+    data->model_path = instance.source_path;
+    data->textures.reserve(instance.textures.size());
+    for (const Texture &texture : instance.textures)
+        data->textures.push_back(texture.path);
+    data->materials.resize(instance.materials.size());
+    std::uint32_t offset = 0;
+    for (std::size_t m = 0; m < instance.materials.size(); m++) {
         const Material &material = instance.materials[m];
-        const std::size_t declared = static_cast<std::size_t>(material.vertex_index_count);
-        const std::size_t end =
-            at + (declared < instance.indices.size() - at ? declared : instance.indices.size() - at);
-        const int slot = static_cast<int>(m);
-        for (; at < end; at++) {
-            const std::size_t vertex = instance.indices[at];
-            if (vertex >= vertex_count)
-                continue;
-            if (owner[vertex] < 0) {
-                owner[vertex] = slot;
-                out.values[vertex] = Vec3{material.diffuse.x, material.diffuse.y, material.diffuse.z};
-            } else if (owner[vertex] != slot && counted[vertex] == 0) {
-                counted[vertex] = 1;
-                out.shared += 1;
-            }
-        }
+        cpu_render::MaterialSegment &segment = data->materials[m];
+        segment.name = material.name;
+        segment.index_offset = offset;
+        segment.index_count = material.vertex_index_count;
+        segment.diffuse[0] = material.diffuse.x;
+        segment.diffuse[1] = material.diffuse.y;
+        segment.diffuse[2] = material.diffuse.z;
+        segment.diffuse[3] = material.diffuse.w;
+        segment.ambient[0] = material.ambient.x;
+        segment.ambient[1] = material.ambient.y;
+        segment.ambient[2] = material.ambient.z;
+        segment.specular[0] = material.specular.x;
+        segment.specular[1] = material.specular.y;
+        segment.specular[2] = material.specular.z;
+        segment.specular_power = material.specular_power;
+        segment.edge_colour[0] = material.edge_color.x;
+        segment.edge_colour[1] = material.edge_color.y;
+        segment.edge_colour[2] = material.edge_color.z;
+        segment.edge_size = material.edge_size;
+        segment.diffuse_texture = material.diffuse_texture;
+        segment.sphere_texture = material.sphere_texture;
+        segment.toon_texture = material.toon_texture;
+        segment.sphere_mode = material.sphere_mode;
+        segment.toon_is_shared = material.toon_is_shared;
+        segment.culling_disabled = material.culling_disabled;
+        segment.edge_enabled = material.edge_enabled;
+        offset += material.vertex_index_count;
     }
-    return out;
-}
-
-void note_shared_material_vertices(ViewportScene *scene) {
-    std::size_t shared = 0;
-    for (const ViewportInstanceData &data : scene->instances) {
-        if (data.shared_material_vertices > shared)
-            shared = data.shared_material_vertices;
-    }
-    if (shared == 0)
-        return;
-    scene->log.push_back("[WARN] viewport: material-shared-vertex: " + std::to_string(shared) +
-                         " vertices of this model are referenced by more than one material; each of them"
-                         " keeps the colour of the first material that references it (this is a PMX asset"
-                         " defect, said out loud here instead of silently picking one of the two colours)");
 }
 
 bool fill_instance_data(std::size_t index, const ModelInstance &instance, const std::vector<Vec3> &positions,
@@ -217,7 +220,6 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance, const 
     data->name = instance.name + " #" + std::to_string(index);
     data->transform = instance.transform;
     data->model_matrix = instance_matrix(instance.transform);
-    const VertexColours colours = material_colours(instance, positions.size());
     data->vertices.resize(positions.size() * cpu_render::kViewportVertexFloats);
     for (std::size_t v = 0; v < positions.size(); v++) {
         float *out = data->vertices.data() + v * cpu_render::kViewportVertexFloats;
@@ -227,14 +229,14 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance, const 
         out[3] = normals[v].x;
         out[4] = normals[v].y;
         out[5] = normals[v].z;
-        out[6] = colours.values[v].x;
-        out[7] = colours.values[v].y;
-        out[8] = colours.values[v].z;
+        // 求值器只产出位置与法线：uv 是资产自带的，这里不做任何变形。
+        out[6] = instance.vertices[v].texcoord.x;
+        out[7] = instance.vertices[v].texcoord.y;
     }
     data->indices = instance.indices;
+    fill_materials(instance, data);
     data->vertex_count = positions.size();
     data->triangle_count = instance.indices.size() / 3;
-    data->shared_material_vertices = colours.shared;
     return true;
 }
 
@@ -436,7 +438,6 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
         scene.instances.push_back(std::move(data));
     }
-    note_shared_material_vertices(&scene);
 
     const SessionCamera session_camera =
         session_camera_at(camera_motion.camera_keyframes, camera_source, static_cast<FrameIndex>(request.frame));
@@ -479,7 +480,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
 std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneRequest &request) {
     std::string out;
     out += "{\n";
-    out += "  \"schema\": \"mmdm_gui.viewport.dump/1\",\n";
+    out += "  \"schema\": \"mmdm_gui.viewport.dump/2\",\n";
     out += "  \"model\": " + json::quote(request.model_path) + ",\n";
     out += "  \"motion\": " + json::quote(request.motion_path) + ",\n";
     out += "  \"camera_motion\": " + json::quote(request.camera_path) + ",\n";
@@ -520,6 +521,36 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
         out += ", \"index_count\": " + json::integer(static_cast<long long>(data.indices.size()));
         out += ", \"vertex_bytes_sha256\": " + json::quote(viewport_instance_vertex_sha256(data));
         out += ", \"index_bytes_sha256\": " + json::quote(viewport_instance_index_sha256(data));
+        out += ", \"model\": " + json::quote(data.model_path);
+        out += ", \"textures\": [";
+        for (std::size_t t = 0; t < data.textures.size(); t++) {
+            if (t != 0)
+                out += ",";
+            out += json::quote(data.textures[t]);
+        }
+        out += "], \"materials\": [";
+        for (std::size_t m = 0; m < data.materials.size(); m++) {
+            const cpu_render::MaterialSegment &segment = data.materials[m];
+            if (m != 0)
+                out += ",";
+            out += "\n      {\"name\": " + json::quote(segment.name);
+            out += ", \"index_offset\": " + json::integer(segment.index_offset);
+            out += ", \"index_count\": " + json::integer(segment.index_count);
+            out += ", \"diffuse\": " + jfloats(segment.diffuse, 4);
+            out += ", \"ambient\": " + jfloats(segment.ambient, 3);
+            out += ", \"specular\": " + jfloats(segment.specular, 3);
+            out += ", \"specular_power\": " + json::number(segment.specular_power);
+            out += ", \"diffuse_texture\": " + json::integer(segment.diffuse_texture);
+            out += ", \"sphere_texture\": " + json::integer(segment.sphere_texture);
+            out += ", \"toon_texture\": " + json::integer(segment.toon_texture);
+            out += ", \"sphere_mode\": " + json::integer(segment.sphere_mode);
+            out += ", \"toon_is_shared\": " + std::string(segment.toon_is_shared ? "true" : "false");
+            out += ", \"culling_disabled\": " + std::string(segment.culling_disabled ? "true" : "false");
+            out += ", \"edge\": {\"enabled\": " + std::string(segment.edge_enabled ? "true" : "false");
+            out += ", \"size\": " + json::number(segment.edge_size);
+            out += ", \"colour\": " + jfloats(segment.edge_colour, 3) + "}}";
+        }
+        out += "]";
         const std::size_t limit =
             request.print_vertices > 0 ? static_cast<std::size_t>(request.print_vertices) : data.vertex_count;
         out += ", \"printed_vertices\": " +
@@ -600,7 +631,6 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
         scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
         scene.instances.push_back(std::move(data));
     }
-    note_shared_material_vertices(&scene);
 
     const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
     fill_camera(&scene, camera, scene.aspect);

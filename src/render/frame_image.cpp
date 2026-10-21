@@ -38,13 +38,24 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
     frame.display = request.display;
     frame.view = request.scene->matrices.view;
     frame.projection = request.scene->matrices.projection;
+    frame.eye = request.scene->camera.eye;
+    //   贴图表在核心那边是指针表：转换出来的这一份要活到 render() 返回。
+    std::vector<std::vector<const char *>> texture_tables(request.scene->instances.size());
     frame.instances.reserve(request.scene->instances.size());
-    for (const gui::ViewportInstanceData &instance : request.scene->instances) {
+    for (std::size_t index = 0; index < request.scene->instances.size(); index++) {
+        const gui::ViewportInstanceData &instance = request.scene->instances[index];
         cpu_render::RenderInstanceView view;
         view.vertex_count = instance.vertices.size() / cpu_render::kViewportVertexFloats;
         view.vertices = instance.vertices.data();
         view.index_count = instance.indices.size();
         view.indices = instance.indices.data();
+        view.materials = instance.materials.data();
+        view.material_count = instance.materials.size();
+        for (const std::string &texture : instance.textures)
+            texture_tables[index].push_back(texture.c_str());
+        view.textures = texture_tables[index].data();
+        view.texture_count = texture_tables[index].size();
+        view.model_path = instance.model_path.c_str();
         frame.instances.push_back(view);
     }
 
@@ -68,6 +79,7 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
         return outcome;
     }
     outcome.ok = true;
+    outcome.log = image.log;
     outcome.renderer = renderer->name;
     //   画这一帧的设备自己报了就用它报的；没建设备的渲染器由表里那两格说它是谁。
     outcome.backend = image.backend.empty() ? renderer->backend : image.backend;

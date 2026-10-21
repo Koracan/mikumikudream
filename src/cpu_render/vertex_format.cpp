@@ -3,7 +3,7 @@
 namespace mmdm {
 namespace cpu_render {
 
-const char *const kViewportVertexFormat = "interleaved float32 x9: position.xyz normal.xyz color.rgb";
+const char *const kViewportVertexFormat = "interleaved float32 x8: position.xyz normal.xyz uv.xy";
 
 }
 }

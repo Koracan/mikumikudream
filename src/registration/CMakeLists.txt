@@ -14,6 +14,7 @@ target_link_libraries(operator_answer_carries_data_test PRIVATE mmdm_registratio
 
 add_executable(operators_install_test "${CMAKE_SOURCE_DIR}/tests/test_142_operators_install.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_operators.cpp"
-  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_renderers.cpp")
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_renderers.cpp"
+  "${CMAKE_SOURCE_DIR}/src/cli/interface_layer_image_decoder.cpp")
 mmdm_apply_common_settings(operators_install_test)
 target_link_libraries(operators_install_test PRIVATE mmdm_registration)

@@ -34,6 +34,12 @@ Fixture make_chain_hang_under_bend(const std::string &id, io::PmxPhysicsMode lin
 Fixture make_append_physics_host();
 Fixture make_two_material_faces();
 Fixture make_two_material_shared_vertex();
+Fixture make_material_facts();
+Fixture make_two_facing_quads();
+Fixture make_blend_back_to_front();
+Fixture make_blend_front_to_back();
+Fixture make_toon_ramps();
+Fixture make_sphere_maps();
 
 }
 }

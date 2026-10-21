@@ -1,7 +1,9 @@
 #pragma once
 
+#include "cpu_render/material_segment.h"
 #include "cpu_render/vertex_format.h"
 #include "eval/math.h"
+#include "gui/texture_table.h"
 
 #include <QtCore/QSize>
 #include <QtGui/QColor>
@@ -15,14 +17,36 @@
 namespace mmdm {
 namespace gui {
 
+//   比的是**贴图自己的 alpha**：低于这个数的片元丢弃（硬边是贴图的硬边）。材质不透明度不参与这一比：
+//   它只进最终 alpha = 贴图 alpha × 材质不透明度，那一格是混合的权重。0.5 是本仓的选择，不是 MMD 的数：
+//   MMD 没有这个阈值，硬边与半透明的分界由资产作者写在贴图的 alpha 里。
+constexpr float kAlphaTestThreshold = 0.5f;
+
+//   toon ramp 的取样轴没有出处：一个坐标钉在纹理的正中一列，另一个坐标就是夹取后的 N·L，ramp 沿 v 变化。
+//   这两支常量是标准资产上肉眼比对之后定的（那十张内建 ramp 的亮端都在 v=1 那一侧）。
+constexpr float kToonRampPinnedCoordinate = 0.5f;
+constexpr bool kToonRampBrightAtHighV = true;
+
+//   球面 uv 的 y 符号没有出处：视空间法线的 x、y 各半格映到 uv，而 y 朝上还是朝下，反向工程出来的实现一半
+//   一半（0.5 + 0.5y 与 0.5 - 0.5y）。这一支是本仓的选择，不是查到的数：翻过来，整张球面图在竖直方向上镜像
+//   一次。x 没有这一处含糊（左右与 u 的方向两边一致）。
+constexpr float kSphereUvYSign = -1.0f;
+
 // 渲染到纹理核心：设备、渲染目标、一对像素、一批帧视图、一份显示选项进来，这一帧就画出去。
 // 视口控件是它的第一个调用方。它不拥有调用方的渲染目标，只拥有自己建的管线、uniform 与几何 buffer。
 struct RenderCoreInstance {
-    // 交错顶点流，每顶点 cpu_render::kViewportVertexFloats 个 float。
+    // 交错顶点流，每顶点 cpu_render::kViewportVertexFloats 个 float；模型管线只声明位置与法线两组。
     const float *vertices = nullptr;
     std::size_t vertex_floats = 0;
     const std::uint32_t *indices = nullptr;
     std::size_t index_count = 0;
+    // 一次绘制一段；颜色来自这一段自己的 diffuse。
+    const cpu_render::MaterialSegment *materials = nullptr;
+    std::size_t material_count = 0;
+    // 这个实例的贴图表与贴图的解析根（借来的，画这一帧期间有效）。
+    const char *const *textures = nullptr;
+    std::size_t texture_count = 0;
+    const char *model_path = nullptr;
     // 装配交过来的顶点已经是世界坐标，这一格随批次一起交过来，绘制时不再次施加。
     const Mat4 *model_matrix = nullptr;
     // 装配那一批里这一实例的号，只用于拒绝里的点名。
@@ -39,9 +63,14 @@ struct RenderCoreWire {
 struct RenderCoreFrame {
     // 渲染目标那一对像素，即视口矩形。
     QSize pixels;
-    // projection 乘 view，行主序，与着色器里 row_major mul(viewproj, p) 同一约定。
+    // projection 乘 view，行主序，与着色器里 row_major mul(viewproj, p) 同一约定；view 自己与相机 eye 位置
+    // 走同一份对齐（高光要的那一支"表面指向相机"由 eye 与那一格的世界坐标算）。
     Mat4 view_projection;
+    Mat4 view;
+    Vec3 eye;
     std::vector<RenderCoreInstance> instances;
+    // 实例那一格借出去的贴图表指向这里：帧活多久，这些指针表就活多久。
+    std::vector<std::vector<const char *>> texture_tables;
     // 世界坐标的线：网格与坐标轴。
     std::vector<RenderCoreWire> in_the_world;
     // 像素坐标的线（左上角原点、y 向下）：手柄，不写也不看深度。
@@ -68,12 +97,14 @@ class RenderCore {
     RenderCore &operator=(const RenderCore &) = delete;
 
     bool prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderCoreDisplay &display, std::string *failure);
-    bool upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upload *uploaded, std::string *failure);
+    //   log 收这一帧里画不出来的那几张贴图（每材质一行，同一帧里只报一次）；nullptr = 调用方不要这些行。
+    bool upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upload *uploaded, std::string *failure,
+                std::vector<std::string> *log = nullptr);
     void draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame);
     void release();
 
     bool ready() const { return ready_; }
-    QRhiGraphicsPipeline *pipeline() const { return pipeline_; }
+    QRhiGraphicsPipeline *pipeline() const { return model_pipelines_.cells[0][0]; }
     const RenderCoreDisplay &display() const { return display_; }
 
   private:
@@ -84,7 +115,21 @@ class RenderCore {
     RenderCoreDisplay display_;
     QRhiBuffer *uniform_buffer_ = nullptr;
     QRhiShaderResourceBindings *shader_resources_ = nullptr;
-    QRhiGraphicsPipeline *pipeline_ = nullptr;
+    // 模型管线的着色资源布局要一份"有一段材质"的样子，建管线时还不知道这一帧有几段：这一份占位。
+    QRhiBuffer *placeholder_material_buffer_ = nullptr;
+    QRhiShaderResourceBindings *placeholder_material_resources_ = nullptr;
+    //   一台设备一张贴图表：白 = 没挂贴图、品红 = 挂了解不开，两张标记与采样器都随它一起建、一起删。
+    TextureTable textures_;
+    // 一帧的每段材质 uniform 与逐段的着色资源（绘制时只切换这一族）。
+    QRhiBuffer *material_buffer_ = nullptr;
+    std::vector<QRhiShaderResourceBindings *> material_resources_;
+    //   模型管线的四格：[剔除 / 不剔除][不透明 / 半透明]。同一份 srb 布局、同一份着色器，只差剔除与
+    //   "深度写开不开、混合开不开"；绘制时按段自己的字段挑一格。
+    struct ModelPipelines {
+        QRhiGraphicsPipeline *cells[2][2] = {{nullptr, nullptr}, {nullptr, nullptr}};
+    };
+    ModelPipelines model_pipelines_;
+    QRhiGraphicsPipeline *model_pipeline(bool culling_disabled, bool translucent) const;
     // 世界的那些线（网格与坐标轴）读上面那一份相机；手柄那一份读像素矩阵，于是两处各有一份 uniform。
     QRhiBuffer *pixel_uniform_buffer_ = nullptr;
     QRhiShaderResourceBindings *pixel_shader_resources_ = nullptr;
