@@ -1,5 +1,8 @@
 #include "gui/render_core.h"
 
+#include "gui/viewport_rhi.h"
+
+#include <cstdlib>
 #include <cstring>
 
 namespace mmdm {
@@ -242,6 +245,19 @@ std::size_t segment_count_of(const RenderCoreInstance &instance) {
     return instance.materials == nullptr ? 0 : instance.material_count;
 }
 
+//   Direct3D11 那一格的后端名（产品已有的判断报的就是它）。
+constexpr const char *kDirect3D11BackendName = "D3D11";
+
+//   后端名由产品已有的判断给（rhi_backend_name），这里不另开一个开关。
+//   这一条注入只为反证：让那一格报出别的名字，好证明"不是 Direct3D11 就退回每拍新建"这条前提在起作用
+//   （默认空 = 不注入，报的就是这台设备自己的名字）。
+std::string the_backend_name(QRhi *graphics) {
+    const char *forced = std::getenv("MMDM_VIEWPORT_BACKEND_NAME");
+    if (forced != nullptr && *forced != 0)
+        return forced;
+    return rhi_backend_name(graphics);
+}
+
 } // namespace
 
 QRhiGraphicsPipeline *RenderCore::model_pipeline(bool culling_disabled, bool translucent) const {
@@ -266,6 +282,9 @@ void RenderCore::drop_geometry() {
         delete buffer;
     index_buffers_.clear();
     index_counts_.clear();
+    //   身份跟着缓冲一起放下：缓冲没了，"同一份"这件事也就无从说起了。
+    asset_geometry_ids_.clear();
+    world_line_identity_ = 0;
 }
 
 void RenderCore::release() {
@@ -501,75 +520,137 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         *failure = "[FAIL] viewport: the render core was asked to upload a batch outside a command buffer";
         return false;
     }
-    drop_geometry();
+    //   每一族按身份分别决定重建什么：身份没变就留着上一拍那一份缓冲（不重建、不重传）。
+    //   实例的个数变了，缓冲与身份就配不上了，对不上就整批重来。
+    if (vertex_buffers_.size() != frame.instances.size())
+        drop_geometry();
+    vertex_buffers_.resize(frame.instances.size(), nullptr);
+    index_buffers_.resize(frame.instances.size(), nullptr);
+    index_counts_.resize(frame.instances.size(), 0);
+    asset_geometry_ids_.resize(frame.instances.size(), 0);
 
     QRhiResourceUpdateBatch *batch = graphics_->nextResourceUpdateBatch();
     Upload tally;
     //   凭什么跳过：这一格记的是**这一拍真的没做的事**的理由（没有东西可放进去的那一份）。
     std::vector<std::string> skipped;
-    for (const RenderCoreInstance &instance : frame.instances) {
+    //   这一条前提写在代码旁边：可覆写的顶点缓冲（容量不变就复用）只在 Direct3D11 那一格成立，
+    //   别的后端退回每拍新建。后端名是产品已有的判断给的那一格，这里不另开一个开关。
+    const bool the_updatable_buffer_holds = the_backend_name(graphics_) == kDirect3D11BackendName;
+    //   这一拍每一份实例的资产几何身份（材质段那一族拿它当自己的身份）。
+    std::vector<std::size_t> current_asset_geometry_ids;
+    current_asset_geometry_ids.reserve(frame.instances.size());
+    for (std::size_t at = 0; at < frame.instances.size(); at++) {
+        const RenderCoreInstance &instance = frame.instances[at];
         const std::size_t vertex_bytes = instance.vertex_floats * sizeof(float);
         tally.vertex_bytes += vertex_bytes;
         tally.index_bytes += instance.index_count * sizeof(std::uint32_t);
         tally.instances += 1;
+        current_asset_geometry_ids.push_back(instance.asset_geometry_id);
+        //   顶点流：每拍照传。容量不变就复用上一拍那一份缓冲（可覆写的那一格只在 Direct3D11 成立）。
         if (instance.vertices != nullptr && instance.vertex_floats > 0) {
-            QRhiBuffer *vertex_buffer = graphics_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer,
-                                                             static_cast<quint32>(vertex_bytes));
-            if (!vertex_buffer->create()) {
-                *failure = "[FAIL] viewport: cannot create the vertex buffer (" + std::to_string(vertex_bytes) +
-                           " bytes, instance " + std::to_string(instance.index) + ")";
+            QRhiBuffer *vertex_buffer = vertex_buffers_[at];
+            const bool reusable = the_updatable_buffer_holds && vertex_buffer != nullptr &&
+                                  static_cast<std::size_t>(vertex_buffer->size()) == vertex_bytes;
+            if (reusable) {
+                batch->updateDynamicBuffer(vertex_buffer, 0, vertex_bytes, instance.vertices);
+                skipped.push_back("instance " + std::to_string(instance.index) +
+                                  ": the vertex buffer was reused (the capacity did not change), the whole stream was"
+                                  " still uploaded");
+            } else {
                 delete vertex_buffer;
-                return false;
+                vertex_buffer = nullptr;
+                vertex_buffers_[at] = nullptr;
+                QRhiBuffer *fresh =
+                    graphics_->newBuffer(the_updatable_buffer_holds ? QRhiBuffer::Dynamic : QRhiBuffer::Immutable,
+                                         QRhiBuffer::VertexBuffer, static_cast<quint32>(vertex_bytes));
+                if (!fresh->create()) {
+                    *failure = "[FAIL] viewport: cannot create the vertex buffer (" + std::to_string(vertex_bytes) +
+                               " bytes, instance " + std::to_string(instance.index) + ")";
+                    delete fresh;
+                    return false;
+                }
+                if (static_cast<std::size_t>(fresh->size()) != vertex_bytes) {
+                    *failure = "[FAIL] viewport: instance " + std::to_string(instance.index) +
+                               " has vertex buffer size " + std::to_string(fresh->size()) +
+                               " which does not match the " + std::to_string(vertex_bytes) +
+                               " bytes about to be uploaded";
+                    delete fresh;
+                    return false;
+                }
+                if (the_updatable_buffer_holds)
+                    batch->updateDynamicBuffer(fresh, 0, vertex_bytes, instance.vertices);
+                else
+                    batch->uploadStaticBuffer(fresh, instance.vertices);
+                vertex_buffer = fresh;
+                tally.facts.created_vertex_buffers += 1;
             }
-            if (static_cast<std::size_t>(vertex_buffer->size()) != vertex_bytes) {
-                *failure = "[FAIL] viewport: instance " + std::to_string(instance.index) + " has vertex buffer size " +
-                           std::to_string(vertex_buffer->size()) + " which does not match the " +
-                           std::to_string(vertex_bytes) + " bytes about to be uploaded";
-                delete vertex_buffer;
-                return false;
-            }
-            batch->uploadStaticBuffer(vertex_buffer, instance.vertices);
-            vertex_buffers_.push_back(vertex_buffer);
-            tally.facts.created_vertex_buffers += 1;
+            vertex_buffers_[at] = vertex_buffer;
             tally.facts.uploaded_vertex_bytes += vertex_bytes;
         } else {
-            vertex_buffers_.push_back(nullptr);
+            delete vertex_buffers_[at];
+            vertex_buffers_[at] = nullptr;
             skipped.push_back("instance " + std::to_string(instance.index) + " carries no vertex stream");
         }
+        //   索引流：身份（这一份实例的资产几何）没变就命中 —— 不重建、不重传。
         const std::size_t index_bytes = instance.index_count * sizeof(std::uint32_t);
+        const bool the_index_hits = instance.asset_geometry_id != 0 && index_buffers_[at] != nullptr &&
+                                    asset_geometry_ids_[at] == instance.asset_geometry_id &&
+                                    static_cast<std::size_t>(index_buffers_[at]->size()) == index_bytes;
+
         if (instance.indices != nullptr && instance.index_count > 0) {
-            QRhiBuffer *index_buffer =
-                graphics_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::IndexBuffer, static_cast<quint32>(index_bytes));
-            if (!index_buffer->create()) {
-                *failure = "[FAIL] viewport: cannot create the index buffer (" + std::to_string(index_bytes) +
-                           " bytes, instance " + std::to_string(instance.index) + ")";
-                delete index_buffer;
-                return false;
+            if (the_index_hits) {
+                skipped.push_back("instance " + std::to_string(instance.index) +
+                                  ": the index stream hit (the asset"
+                                  " geometry #" +
+                                  std::to_string(instance.asset_geometry_id) + " is the same one)");
+            } else {
+                delete index_buffers_[at];
+                index_buffers_[at] = nullptr;
+                QRhiBuffer *fresh = graphics_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::IndexBuffer,
+                                                         static_cast<quint32>(index_bytes));
+                if (!fresh->create()) {
+                    *failure = "[FAIL] viewport: cannot create the index buffer (" + std::to_string(index_bytes) +
+                               " bytes, instance " + std::to_string(instance.index) + ")";
+                    delete fresh;
+                    return false;
+                }
+                if (static_cast<std::size_t>(fresh->size()) != index_bytes) {
+                    *failure = "[FAIL] viewport: instance " + std::to_string(instance.index) +
+                               " has index buffer size " + std::to_string(fresh->size()) +
+                               " which does not match the " + std::to_string(index_bytes) +
+                               " bytes about to be uploaded";
+                    delete fresh;
+                    return false;
+                }
+                batch->uploadStaticBuffer(fresh, instance.indices);
+                index_buffers_[at] = fresh;
+                tally.facts.created_index_buffers += 1;
+                tally.facts.uploaded_index_bytes += index_bytes;
             }
-            if (static_cast<std::size_t>(index_buffer->size()) != index_bytes) {
-                *failure = "[FAIL] viewport: instance " + std::to_string(instance.index) + " has index buffer size " +
-                           std::to_string(index_buffer->size()) + " which does not match the " +
-                           std::to_string(index_bytes) + " bytes about to be uploaded";
-                delete index_buffer;
-                return false;
-            }
-            batch->uploadStaticBuffer(index_buffer, instance.indices);
-            index_buffers_.push_back(index_buffer);
-            tally.facts.created_index_buffers += 1;
-            tally.facts.uploaded_index_bytes += index_bytes;
         } else {
-            index_buffers_.push_back(nullptr);
+            delete index_buffers_[at];
+            index_buffers_[at] = nullptr;
             skipped.push_back("instance " + std::to_string(instance.index) + " carries no index stream");
         }
-        index_counts_.push_back(static_cast<std::uint32_t>(instance.index_count));
+        index_counts_[at] = static_cast<std::uint32_t>(instance.index_count);
     }
 
     std::size_t segments = 0;
     for (const RenderCoreInstance &instance : frame.instances)
         segments += segment_count_of(instance);
+    //   材质段那一族：身份（每一份实例的资产几何）没变就留着上一拍那一份 uniform 缓冲与逐段的着色资源。
+    const bool the_materials_hit = material_buffer_ != nullptr && material_resources_.size() == segments &&
+                                   asset_geometry_ids_ == current_asset_geometry_ids;
+    if (!the_materials_hit) {
+        for (QRhiShaderResourceBindings *resources : material_resources_)
+            delete resources;
+        material_resources_.clear();
+        delete material_buffer_;
+        material_buffer_ = nullptr;
+    }
     if (segments == 0)
         skipped.push_back("this batch carries no material segment");
-    if (segments > 0) {
+    if (segments > 0 && !the_materials_hit) {
         const std::size_t bytes = segments * kMaterialUniformStride;
         material_buffer_ =
             graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, static_cast<quint32>(bytes));
@@ -726,9 +807,16 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                            " implementations; this frame draws them without a sphere map");
         }
     }
+    if (the_materials_hit)
+        skipped.push_back("the material segments hit (the asset geometry did not change)");
+    asset_geometry_ids_ = current_asset_geometry_ids;
 
     const std::vector<float> wires = wire_stream(frame.in_the_world);
-    if (!wires.empty()) {
+    //   世界线那一族：显示声明（网格与坐标轴那两个开关）没变就留着上一拍那一份。
+    const bool the_world_lines_hit = world_wire_buffer_ != nullptr && world_line_identity_ == frame.world_line_identity;
+    if (!wires.empty() && !the_world_lines_hit) {
+        delete world_wire_buffer_;
+        world_wire_buffer_ = nullptr;
         const std::size_t bytes = wires.size() * sizeof(float);
         world_wire_buffer_ =
             graphics_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, static_cast<quint32>(bytes));
@@ -742,9 +830,15 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         batch->uploadStaticBuffer(world_wire_buffer_, wires.data());
         world_wire_vertices_ = static_cast<std::uint32_t>(wires.size() / kWireFloats);
         tally.facts.created_world_line_buffers += 1;
+    } else if (!wires.empty()) {
+        skipped.push_back("the world lines hit (the display declaration did not change)");
     } else {
+        delete world_wire_buffer_;
+        world_wire_buffer_ = nullptr;
+        world_wire_vertices_ = 0;
         skipped.push_back("this batch carries no world line");
     }
+    world_line_identity_ = frame.world_line_identity;
     if (skipped.empty()) {
         tally.facts.skipped = "nothing was skipped";
     } else {

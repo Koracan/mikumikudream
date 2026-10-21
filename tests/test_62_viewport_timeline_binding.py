@@ -276,19 +276,19 @@ def ledger_expectations(viewport):
     if match is None:
         return None
     numbers = match.groupdict()
-    instances = int(numbers["instances"])
     vertices = int(numbers["vertices"])
     indices = int(numbers["indices"])
     return {
         "identity": identity,
-        #   每一个实例一份顶点缓冲与一份索引缓冲。
-        "vertex_buffers": instances,
-        "index_buffers": instances,
-        #   这一批的材质段装在一份 uniform 缓冲里，网格与坐标轴的线装在另一份里：各一份。
-        "material_buffers": 1,
-        "world_line_buffers": 1,
+        #   这一拍是"几何没变的那一拍"：索引流、材质段与世界线都不重建、不重传（身份没变就留着
+        #   上一拍那一份），顶点流每拍照旧上传而容量不变就复用那一份缓冲（Direct3D11 那一格）。
+        "vertex_buffers": 0,
+        "index_buffers": 0,
+        "material_buffers": 0,
+        "world_line_buffers": 0,
+        #   顶点流传的是整条流（不是被更新的那一段）；索引流一个字节也没有再传。
         "vertex_bytes": vertices * VERTEX_STRIDE,
-        "index_bytes": indices * INDEX_STRIDE,
+        "index_bytes": 0,
     }
 
 
@@ -804,6 +804,11 @@ class UploadLedgerCellsTest(ProbeCase):
         step, viewport = self.the_real_ledger()
         expected = ledger_expectations(viewport)
         self.assertIsNotNone(expected, "the ledger's last identity is not a batch identity: %s" % viewport["raw"])
+        #   前提（判据自报射程）：这一拍得是"拿到几何之后的那一拍"，不是第一次拿到几何的那一拍。
+        self.assertGreaterEqual(int(viewport["uploads"]), 3,
+                                "this run uploaded %s time(s): the record the ledger answers has to be a beat"
+                                " AFTER the first one that carried the geometry, otherwise those cells would"
+                                " answer that first beat and not the beat after it" % viewport["uploads"])
         #   旧格没改义：这一批的顶点字节仍然是整条流（顶点个数 × 顶点流的步长），不是被上传的那一段。
         self.assertEqual(int(viewport["upload_vertex_bytes"]), expected["vertex_bytes"],
                          "the vertex bytes of this batch are %s, expected the whole stream (%d bytes):\n%s"
@@ -821,6 +826,14 @@ class UploadLedgerCellsTest(ProbeCase):
         self.assertTrue(problems, "a cell that reads 99 instead of the number of buffers this beat really"
                               " created is green: this criterion cannot see a wrong number")
         self.assertIn("99", " ".join(problems), "\n".join(problems))
+        #   索引流那一格是同一件事：这一拍它该是 0（没变就不重建），填错要红。
+        doctored_index = re.sub(r"created_index_buffers=\d+", "created_index_buffers=5", step["message"])
+        self.assertNotEqual(doctored_index, step["message"],
+                            "the doctored reading is the very same reading: nothing was filled wrong")
+        problems = ledger_cell_problems(ledger_cells_of(doctored_index), expected)
+        self.assertTrue(problems, "a cell that reads 5 instead of the 0 index buffers this beat really created"
+                              " is green: this criterion cannot see a wrong number")
+        self.assertIn("5", " ".join(problems), "\n".join(problems))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

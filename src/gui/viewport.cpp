@@ -12,6 +12,7 @@
 #include <QtGui/QWheelEvent>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -57,6 +58,11 @@ GizmoHandle rotate_handle_of(char axis) {
     if (axis == 'z')
         return GizmoHandle::RotateZ;
     return GizmoHandle::RotateX;
+}
+
+//   世界线那一族的身份：网格与坐标轴只随显示声明那两个开关变，别的什么都不动这一族。
+std::size_t the_world_line_identity(const cpu_render::DisplayOptions &display) {
+    return (display.grid ? 1u : 0u) | (display.axes ? 2u : 0u);
 }
 
 RenderCoreWire wire_between(float from_x, float from_y, float to_x, float to_y, const float *colour) {
@@ -188,6 +194,8 @@ RenderCoreFrame Viewport::render_core_frame() {
         instance.index_count = data.indices.size();
         instance.materials = data.materials.data();
         instance.material_count = data.materials.size();
+        //   这一份实例的资产几何身份：索引流与材质段住在它里面，核心按它决定那两族要不要重建。
+        instance.asset_geometry_id = data.geometry ? data.geometry->id : 0;
         for (const std::string &texture : data.textures)
             frame.texture_tables[at].push_back(texture.c_str());
         instance.textures = frame.texture_tables[at].data();
@@ -197,6 +205,8 @@ RenderCoreFrame Viewport::render_core_frame() {
         instance.index = data.index;
         frame.instances.push_back(instance);
     }
+    //   世界线那一族的身份（显示声明）：核心按它决定那一条线要不要重建。
+    frame.world_line_identity = the_world_line_identity(display_);
     //   网格与坐标轴就是 cpu 渲染器读的那一份线段几何（同一个生成处），这里只是把它交给核心。
     for (const cpu_render::OverlaySegment &segment : cpu_render::overlay_segments(display_)) {
         RenderCoreWire wire;
