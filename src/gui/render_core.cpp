@@ -23,8 +23,8 @@ constexpr int kWireStride = kWireFloats * static_cast<int>(sizeof(float));
 constexpr int kWireColourOffset = 3 * static_cast<int>(sizeof(float));
 
 //   每段材质的 uniform：漫反射四格（rgb 是材质色、a 是不透明度）+ 阈值与标记两格 + 标记色三格 +
-//   环境色三格 + 高光三格与其幂一格 + toon 取样轴两格，一条 256 字节的边界里放两段（常量缓冲视图的偏移要
-//   对齐到这个数）。
+//   环境色三格 + 高光三格与其幂一格 + toon 取样轴两格 + 球面两格（模式与 y 符号），一条 256 字节的边界里放
+//   两段（常量缓冲视图的偏移要对齐到这个数）。
 constexpr quint32 kMaterialUniformBytes = 128;
 constexpr quint32 kMaterialUniformStride = 256;
 static_assert(kMaterialUniformStride % kMaterialUniformBytes == 0,
@@ -64,6 +64,7 @@ struct VSOutput
     float3 world_normal   : TEXCOORD0;
     float2 uv             : TEXCOORD1;
     float3 world_position : TEXCOORD2;
+    float3 view_normal    : TEXCOORD3;
 };
 
 VSOutput main(VSInput input)
@@ -74,6 +75,8 @@ VSOutput main(VSInput input)
     output.uv = input.uv;
     //   装配交过来的顶点已经是世界坐标，这一格随顶点一起交出去。
     output.world_position = input.position;
+    //   法线跟着相机那一格走：视空间的法线是球面 uv 的取样依据，而 w = 0 就是"只取旋转部分、不平移"。
+    output.view_normal = mul(view, float4(input.normal, 0.0)).xyz;
     return output;
 }
 )Hlsl";
@@ -100,12 +103,16 @@ cbuffer Material : register(b1)
     float4 specular;
     //   toon 取样轴：x = 钉住的那个坐标，y > 0.5 = 另一个坐标就是夹取后的 N·L
     float4 toon_axis;
+    //   球面：x = 这一段的球面模式（0 关 / 1 乘算 / 2 加算），y = 球面 uv 的 y 符号
+    float4 sphere;
 };
 
 Texture2D    diffuse_texture : register(t2);
 SamplerState diffuse_sampler : register(s2);
 Texture2D    toon_texture    : register(t3);
 SamplerState toon_sampler    : register(s3);
+Texture2D    sphere_texture  : register(t4);
+SamplerState sphere_sampler  : register(s4);
 
 struct PSInput
 {
@@ -113,11 +120,13 @@ struct PSInput
     float3 world_normal   : TEXCOORD0;
     float2 uv             : TEXCOORD1;
     float3 world_position : TEXCOORD2;
+    float3 view_normal    : TEXCOORD3;
 };
 
 float4 main(PSInput input) : SV_Target0
 {
     float3 normal = normalize(input.world_normal);
+    float3 view_normal = normalize(input.view_normal);
     float3 light = normalize(float3(0.35, 0.80, -0.45));
     float4 texel = diffuse_texture.Sample(diffuse_sampler, input.uv);
     //   alpha test 比的是贴图自己的 alpha：材质不透明度不参与这一比，它留给混合。
@@ -125,6 +134,14 @@ float4 main(PSInput input) : SV_Target0
         discard;
     //   能解开的贴图：基色是材质色乘贴图色。解不开的那一格：基色直接是标记色，不乘材质色。
     float3 base = alpha_and_marker.y > 0.5 ? marker_rgb.rgb : diffuse.rgb * texel.rgb;
+    //   球面：视空间法线的 xy 映到 uv（它贴着屏幕、不跟着模型转，依据就是这一格）。乘算与加算只碰 RGB：
+    //   球面自己的 alpha 既不进 alpha test，也不进最终 alpha。
+    if (sphere.x > 0.5)
+    {
+        float2 sphere_uv = float2(0.5 + 0.5 * view_normal.x, 0.5 + 0.5 * sphere.y * view_normal.y);
+        float3 tint = sphere_texture.Sample(sphere_sampler, sphere_uv).rgb;
+        base = sphere.x < 1.5 ? base * tint : base + tint;
+    }
     //   toon：夹取后的 N·L 走一个坐标、另一个钉在 0.5，采到的那一格就是这一档的明暗。
     float lit_side = saturate(dot(normal, light));
     float2 toon_uv = float2(toon_axis.x, toon_axis.y > 0.5 ? lit_side : 1.0 - lit_side);
@@ -356,7 +373,10 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
          QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage, textures_.white(),
                                                    textures_.sampler()),
          QRhiShaderResourceBinding::sampledTexture(3, QRhiShaderResourceBinding::FragmentStage,
-                                                   textures_.generated_ramp(), textures_.ramp_sampler())});
+                                                   textures_.generated_ramp(), textures_.ramp_sampler()),
+         //   没有球面图的材质绑的是 1x1 白：布局里这一格必须在，模式为 0 时着色器不采它。
+         QRhiShaderResourceBinding::sampledTexture(4, QRhiShaderResourceBinding::FragmentStage, textures_.white(),
+                                                   textures_.sampler())});
     if (!placeholder_material_resources_->create()) {
         *failure = "[FAIL] viewport: cannot create the shader resource bindings of the material uniform";
         return false;
@@ -550,6 +570,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         }
         std::size_t at = 0;
         std::size_t built_in_toons = 0;
+        std::size_t subtexture_materials = 0;
         std::vector<std::string> said;
         for (const RenderCoreInstance &instance : frame.instances) {
             const std::string model_path =
@@ -571,6 +592,9 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 uniform[19] = material.specular_power;
                 uniform[20] = kToonRampPinnedCoordinate;
                 uniform[21] = kToonRampBrightAtHighV ? 1.0f : 0.0f;
+                //   toon 那一格占 20..23（四个 float），球面从 24 起：x = 模式，y = y 符号。
+                uniform[24] = 0.0f;
+                uniform[25] = kSphereUvYSign;
                 //   这张材质挂的那一格贴图：没挂 = 1x1 白，挂了解不开 = 1x1 品红 + 一句点名理由。
                 const auto declared_of = [&instance](int slot_index) {
                     return slot_index >= 0 && static_cast<std::size_t>(slot_index) < instance.texture_count &&
@@ -583,6 +607,36 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 if (texture.texture == nullptr)
                     return false;
                 uniform[5] = texture.marker ? 1.0f : 0.0f;
+                //   球面：乘算与加算各有一格，取样点由视空间法线定。subtexture 那一格各家实现的算式互相矛盾
+                //   （没有出处），这一版按无球面画，并在这一帧末尾按份数报一句。挂了球面图却解不开的也按无球面
+                //   画，并留一行点名理由：深色材质乘上品红标记会把它压成一团近黑，"这一块坏了"就不再可见。
+                QRhiTexture *sphere = nullptr;
+                if (material.sphere_texture >= 0 && (material.sphere_mode == cpu_render::kSphereModeMultiply ||
+                                                     material.sphere_mode == cpu_render::kSphereModeAdd)) {
+                    if (const std::string sphere_declared = declared_of(material.sphere_texture);
+                        !sphere_declared.empty()) {
+                        const TextureTable::Lookup map = textures_.acquire(batch, model_path, sphere_declared, failure);
+                        if (map.texture == nullptr)
+                            return false;
+                        if (map.problem.empty()) {
+                            sphere = map.texture;
+                            uniform[24] = material.sphere_mode == cpu_render::kSphereModeAdd ? 2.0f : 1.0f;
+                        } else if (log != nullptr) {
+                            const std::string line = "[WARN] render: material '" + material.name + "' sphere map '" +
+                                                     sphere_declared + "' cannot be decoded: " + map.problem +
+                                                     "; this material is drawn without a sphere map";
+                            bool repeated = false;
+                            for (const std::string &kept : said)
+                                repeated = repeated || kept == line;
+                            if (!repeated) {
+                                said.push_back(line);
+                                log->push_back(line);
+                            }
+                        }
+                    }
+                }
+                if (material.sphere_mode == cpu_render::kSphereModeSubTexture && material.sphere_texture >= 0)
+                    subtexture_materials++;
                 batch->updateDynamicBuffer(material_buffer_, offset, kMaterialUniformBytes, uniform);
                 if (!texture.problem.empty() && log != nullptr) {
                     const std::string line = "[WARN] render: material '" + material.name + "' texture '" + declared +
@@ -629,7 +683,10 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                      QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage,
                                                                texture.texture, textures_.sampler()),
                      QRhiShaderResourceBinding::sampledTexture(3, QRhiShaderResourceBinding::FragmentStage, ramp,
-                                                               textures_.ramp_sampler())});
+                                                               textures_.ramp_sampler()),
+                     QRhiShaderResourceBinding::sampledTexture(4, QRhiShaderResourceBinding::FragmentStage,
+                                                               sphere == nullptr ? textures_.white() : sphere,
+                                                               textures_.sampler())});
                 if (!resources->create()) {
                     *failure = "[FAIL] viewport: cannot create the shader resource bindings of material segment " +
                                std::to_string(at) + " (instance " + std::to_string(instance.index) + ", material " +
@@ -646,6 +703,13 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
             log->push_back("[WARN] render: " + std::to_string(built_in_toons) +
                            " material(s) name a built-in toon ramp (a number, not a file in the asset); this frame"
                            " draws them with the generated ramp");
+        }
+        //   subtexture 那一格：各家实现的算式互相矛盾（没有出处），这一版按无球面画，这一帧有几个材质声明了它
+        //   说一句，条数是这一帧的材质个数。
+        if (subtexture_materials > 0 && log != nullptr) {
+            log->push_back("[WARN] render: " + std::to_string(subtexture_materials) +
+                           " material(s) declare the subtexture sphere mode, whose arithmetic differs between"
+                           " implementations; this frame draws them without a sphere map");
         }
     }
 

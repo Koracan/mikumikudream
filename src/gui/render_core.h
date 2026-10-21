@@ -27,6 +27,11 @@ constexpr float kAlphaTestThreshold = 0.5f;
 constexpr float kToonRampPinnedCoordinate = 0.5f;
 constexpr bool kToonRampBrightAtHighV = true;
 
+//   球面 uv 的 y 符号没有出处：视空间法线的 x、y 各半格映到 uv，而 y 朝上还是朝下，反向工程出来的实现一半
+//   一半（0.5 + 0.5y 与 0.5 - 0.5y）。这一支是本仓的选择，不是查到的数：翻过来，整张球面图在竖直方向上镜像
+//   一次。x 没有这一处含糊（左右与 u 的方向两边一致）。
+constexpr float kSphereUvYSign = -1.0f;
+
 // 渲染到纹理核心：设备、渲染目标、一对像素、一批帧视图、一份显示选项进来，这一帧就画出去。
 // 视口控件是它的第一个调用方。它不拥有调用方的渲染目标，只拥有自己建的管线、uniform 与几何 buffer。
 struct RenderCoreInstance {
