@@ -30,7 +30,7 @@
 
 **判据与被撞到的既有判据**
 
-4. `tests/test_172_the_two_arms_on_one_state.py`（新，8 条）—— 本票的判据。
+4. `tests/test_173_the_two_arms_on_one_state.py`（新，8 条）—— 本票的判据。
 5. `tests/test_32_invoke_identity.cpp` —— 既有判据（内部算子名单）：名单加了 `physics_fast_path_probe`；红的那句话现在同时点名「注册表说的」与「这张表说的」。
 6. `tests/test_27_invalid_params_exit_code.py` —— 既有判据把**每一条**内部入口都真跑一遍（"an internal entry that is not driven by this criterion is an internal entry nobody proved is still callable"）：新算子登记进去（`single-leg-ik.pmx` / `.vmd` / 帧 20，答案里那行 `[OK] physics_fast_path_probe: the two arms agree`）。
 7. `tests/test_122_operator_answer_carries_data.py` —— 既有判据（声明了答案数据那一半、却既不是会话动作也不是普通可见算子的那张名单 `EXTRA_DECLARERS`）：加了新算子与理由。
@@ -56,7 +56,7 @@
 
 ### 判据判什么
 
-`tests/test_172_the_two_arms_on_one_state.py` 只判那两格 digest 相等（外加「这条算子对用户不可见但进帮助文本」那三件同形的事）：
+`tests/test_173_the_two_arms_on_one_state.py` 只判那两格 digest 相等（外加「这条算子对用户不可见但进帮助文本」那三件同形的事）：
 
 - 射程自报：每个失败消息都写清它判的是「同一次状态上两臂走出来的两格 digest」，并点名判了什么 / 期望什么 / 实际拿到什么。
 - 两个状态：`deform-after-physics`（掉下去的刚体：那一拍真的把骨头挪了）与 `chain-mode2-hang`（只转不走的刚体：写回捕获的是 FK 那一份局部）。
@@ -149,4 +149,4 @@ viewport_dump
 1. **「整趟求值」这一臂的取法**：票面写「整趟求值」与「只走物理写回之后那一趟」。两臂若都在同一拍上跑，整趟求值会**自己再推进一次物理**，两臂的物理状态就不同了（那不是同一份状态）。所以本票把「物理的推进」放在两臂之外（那一拍 = 物理在同一帧上再走一轮子步），整趟那一臂取产品里现成的那一趟（`republish_after_physics`：重新采样动作 + 重新跑 FK + 物理写回之后那一趟），快臂取新落地的 `republish_the_physics_pass`。**两臂仍是同一次状态**（同一份输入、同一份编辑数据、同一帧、同一份新的物理写回），差的那一半正是 07 要省掉的那一半。
 2. **「用户面的开关表」**：本仓的用户面清单有两处 —— 命令行的 `mmdm --help` 算子清单（只列 `Visible`）与窗口那一侧的入口表（`src/gui/entries.cpp`，本算子不在其中，它是命令行那一条）。判据判的是前者（清单里没有它）+ 帮助文本里有它 + 注册表把它记成 `internal`。窗口那一侧没有另立判据（那要起一个窗口，而这条算子根本不是窗口入口）。
 3. **摘要的实现**：`src/report/digest.h` 那个 `DigestBuilder` 住在 `mmdm_report` 库里，而 `mmdm_report` 链 `mmdm_eval` —— 算子住在 `src/eval/` 的话链不成（成环）。所以算子直接用 `core/sha256.h`（本仓唯一那一份 sha256 实现）逐字段喂字节。喂进去的形状与 `DigestBuilder::floats` 一致（同样的字节、同样的次序），但那几行喂字节的代码是这条算子自己的。
-4. **新判据的编号**：`tests/test_172_the_two_arms_on_one_state.py`（现有最大编号是 171）。若 07 那边也占了 172，请改号。
+4. **新判据的编号**：`tests/test_173_the_two_arms_on_one_state.py`。收尾时改了号：同批的 06 号票已经用了 172（`tests/test_172_the_bone_report_is_built_when_asked.py`），两个 172 会让读数文件的名字看着像同一个模块。
