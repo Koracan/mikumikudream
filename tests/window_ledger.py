@@ -423,6 +423,14 @@ WINDOW_COLD_START_BUDGETS = {
         " 1 is what the worker's own counter reads. The camera the pictures are measured against is the command"
         " line program's viewport reading (mmdm.exe links no Qt, so it starts no window at all), and every"
         " counter-proof is arithmetic over readings the criterion builds itself"),
+    "test_170_the_standard_asset_through_both_renderers": (1, "ONE real-display window with its control port"
+        " carries the whole module: the standard asset is opened on that one session, and every picture (the two"
+        " draws of one configuration, the two arms, the material's far side and the same pair on the other side)"
+        " is a render_frame request on it - each pair has to be drawn by ONE camera, and the one byte that differs"
+        " between the asset and its copy is only observable in that session's own pictures, so a second launch"
+        " would be another camera and another world. 1 is what the worker's own counter reads. The missing-asset"
+        " criterion is the shared channel of tests/ground_truth.py, and every counter-proof is arithmetic over"
+        " readings it builds itself, so nothing else here starts a process"),
     "test_155_the_window_run_draws_with_the_gpu": (2, "two window launches, and neither can share the"
         " other's window: ONE real-display window with its control port carries the whole first half (the"
         " host's own default cell, the frame the gpu draws and the four corners of it, and the cpu arm of"
@@ -636,6 +644,14 @@ WINDOW_HOST_REASONS = {
         " one camera orbit. 1 is what the worker's own counter reads: the camera the pictures are measured"
         " against is the command line program's viewport reading, and every counter-proof is arithmetic over"
         " readings the criterion builds",
+    "test_170_the_standard_asset_through_both_renderers": "[window-run] what it judges is the pixels the gpu"
+        " renderer writes for the standard asset against the pixels the cpu renderer writes for the same frame:"
+        " gpu only exists in the program that links the interface layer (mmdm.exe has none of it, which is a"
+        " link-time fact), and only a real-display window can build a graphics backend to draw with - an offscreen"
+        " window refuses gpu by name and leaves no picture. ONE launch runs the whole module: one session, the"
+        " standard asset opened again between the arms, eleven render_frame requests. The missing-asset criterion"
+        " reads the shared channel of tests/ground_truth.py (no process at all), and every counter-proof is"
+        " arithmetic over readings the criterion builds",
     "test_155_the_window_run_draws_with_the_gpu": "[window-run] the object under test is which renderer this"
         " program draws a frame with, and that cell belongs to the host: a **real-display** window reports gpu"
         " and writes a frame with it (the pixels are that window's own session's), while its offscreen twin"

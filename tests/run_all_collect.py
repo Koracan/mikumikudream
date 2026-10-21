@@ -196,6 +196,12 @@ FULL_TIER_ONLY = {
         "reconciled both ways, a control port that really connects in a sanitized environment, and an agent that drives that same window through the package's own mcp shims in one too "
         "(each one starts the exe inside the package, the most expensive tier); "
         "the evidence is the **packaged artifact**, so it goes into the full tier together with the other packaging criteria",
+    "test_170_the_standard_asset_through_both_renderers": "the standard asset (the 12 MB model and the 1.7 MB standard motion) is not in the"
+        " repository and has to be downloaded, and one run of this module draws the whole model eleven times (two draws of one"
+        " configuration as the premise, the two arms, the material's far side, and the same pair on the other side), each one after"
+        " loading the model and the motion again - that is minutes of window work. It is not a fast-tier module, and it does not skip"
+        " when the asset is absent: this is the only criterion that puts the two renderers against the standard asset, so a silent"
+        " skip would turn that whole class of coverage into zero ([SKIP-CENSUS] would look like one case fewer)",
 }
 
 SELF_TEST_ONLY = {
