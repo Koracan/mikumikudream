@@ -145,6 +145,8 @@ NO_FACE = "-"
 EXTRA_DECLARERS = (
     ("beat_schedule", False,
      "内部器械：答案是它这一次跑出来的排拍读数（不进算子清单，照样叫得到）"),
+    ("physics_fast_path_probe", False,
+     "内部器械：答案是同一次状态上两臂走出来的两格 digest 与相等与否（不进算子清单，照样叫得到）"),
     ("render_frame", True,
      "可见算子：答案带的是它写下的那份文件与画它的那个渲染器"),
 )

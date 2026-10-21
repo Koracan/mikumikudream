@@ -45,6 +45,7 @@ class SkeletonEvaluator {
     static constexpr double kStepSecondsAuto = -1.0;
     explicit SkeletonEvaluator(PhysicsStepper *stepper = nullptr, int substeps = 1,
                                std::string profile_name = std::string(), double step_seconds = kStepSecondsAuto);
+    ~SkeletonEvaluator();
 
     static constexpr FrameIndex kStartFrameAuto = -1;
 
@@ -55,6 +56,12 @@ class SkeletonEvaluator {
     void evaluate(Scene &scene, FrameIndex frame);
 
     void republish_after_physics(Scene &scene, FrameIndex frame);
+
+    //   The trip that runs after the physics write-back: the physics pose and the pass over the bones
+    //   that deform after it, on the state the last evaluation left. It never re-samples the motion,
+    //   never runs the FK pass and never steps the physics. False means there is no state of that scene
+    //   to run it on (nothing was republished).
+    bool republish_the_physics_pass(Scene &scene);
 
     void skin(const Scene &scene, std::size_t model_index);
 
@@ -84,6 +91,10 @@ class SkeletonEvaluator {
     };
     MotionSampler &sampler_for(std::size_t model_index, const ModelInstance &instance);
     std::vector<std::unique_ptr<SamplerCache>> samplers_;
+
+    //   The state the last evaluation left (its per-model runtime). The physics-only pass runs on it.
+    struct Resident;
+    std::unique_ptr<Resident> resident_;
 
     PhysicsStepper *stepper_ = nullptr;
     int substeps_ = 1;

@@ -205,6 +205,9 @@ def internal_invocation(name, out):
         return (["--output", os.path.join(out, "gizmo-dump.json"), "--model", PROBE_MODEL,
                  "--motion", PROBE_MOTION, "--op", "pick:640,300"],
                 "[OK] gizmo dump: wrote")
+    if name == "physics_fast_path_probe":
+        return (["--model", PROBE_MODEL, "--motion", PROBE_MOTION, "--frame", PROBE_ON_FRAME],
+                "[OK] physics_fast_path_probe: the two arms agree")
     raise KeyError("the internal entry %r has no invocation registered here: an internal entry that is not "
                    "driven by this criterion is an internal entry nobody proved is still callable" % name)
 
