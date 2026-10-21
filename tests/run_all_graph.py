@@ -34,12 +34,14 @@ SOURCE_DIR_OWNERS = {
         "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
         "operators_install_test.exe", "cjk_literals_test.exe",
+        "same_frame_beat_test.exe",
     ),
     "eval": (
         "window_entries_report.exe", "mmdm.exe", "motion_sampler_key_order_test.exe",
         "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
         "operators_install_test.exe", "cjk_literals_test.exe",
+        "same_frame_beat_test.exe",
     ),
     "export": (
         "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
@@ -59,18 +61,21 @@ SOURCE_DIR_OWNERS = {
         "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
         "operators_install_test.exe", "cjk_literals_test.exe",
+        "same_frame_beat_test.exe",
     ),
     "operators": (
         "window_entries_report.exe", "mmdm.exe", "mmdm_io_selftest.exe",
         "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
         "operators_install_test.exe", "cjk_literals_test.exe",
+        "same_frame_beat_test.exe",
     ),
     "physics": (
         "window_entries_report.exe", "mmdm.exe", "motion_sampler_key_order_test.exe",
         "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe", "session_state_shape_test.exe",
         "operators_install_test.exe", "cjk_literals_test.exe",
+        "same_frame_beat_test.exe",
     ),
     "registration": (
         "mmdm.exe", "mmdm_gui.exe", "motion_edit_invoke_identity_test.exe",
@@ -81,6 +86,7 @@ SOURCE_DIR_OWNERS = {
         "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe", "motion_edit_invoke_identity_test.exe",
         "operators_install_test.exe", "session_state_shape_test.exe", "cjk_literals_test.exe",
+        "same_frame_beat_test.exe",
     ),
     "runtime": (
         "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
@@ -91,11 +97,13 @@ SOURCE_DIR_OWNERS = {
         "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
         "operator_answer_carries_data_test.exe", "motion_edit_invoke_identity_test.exe",
         "operators_install_test.exe", "session_state_shape_test.exe", "cjk_literals_test.exe",
+        "same_frame_beat_test.exe",
     ),
     "cpu_render": (
         "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",
         "motion_edit_invoke_identity_test.exe", "operator_answer_carries_data_test.exe",
         "operators_install_test.exe", "session_state_shape_test.exe", "cjk_literals_test.exe",
+        "same_frame_beat_test.exe",
     ),
     "render": (
         "window_entries_report.exe", "mmdm.exe", "mmdm_gui.exe",

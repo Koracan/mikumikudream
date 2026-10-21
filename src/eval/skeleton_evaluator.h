@@ -63,6 +63,16 @@ class SkeletonEvaluator {
     //   to run it on (nothing was republished).
     bool republish_the_physics_pass(Scene &scene);
 
+    //   The frame the resident state belongs to (-1 when there is no resident state): the trip
+    //   after the physics write-back runs on that state, so it is legal only for that frame.
+    FrameIndex resident_frame() const { return resident_frame_; }
+
+    //   What this evaluator has run: the FK pass (the pose work of a whole evaluation), the
+    //   physics write-back, and the pass over the bones that deform after the physics.
+    long long fk_passes() const { return fk_passes_; }
+    long long write_backs() const { return write_backs_; }
+    long long after_physics_passes() const { return after_physics_passes_; }
+
     void skin(const Scene &scene, std::size_t model_index);
 
     const std::vector<ModelEvaluation> &results() const { return results_; }
@@ -106,6 +116,10 @@ class SkeletonEvaluator {
     std::vector<ModelEvaluation> results_;
     std::vector<ModelEvaluation> before_write_back_;
     std::vector<std::vector<Vec3>> bind_origins_;
+    FrameIndex resident_frame_ = -1;
+    long long fk_passes_ = 0;
+    long long write_backs_ = 0;
+    long long after_physics_passes_ = 0;
 };
 
 }

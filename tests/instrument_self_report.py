@@ -15,6 +15,8 @@
     SESSIONCELL name=<会话状态那一格的格名> when=<Always|...> cells=2
     SESSIONDECL name=<会话动作> kind=<Action|NamedReading|Count>
              context=<None|Session> creates=<0|1> face=<算子名|-> params=<n> impl=<n> cells=7
+    BEAT name=<这一段的名字> advanced=<0|1> fk=<n> write_backs=<n> after_physics=<n> same_frame=<0|1>
+         edit_unchanged=<0|1> on_cursor=<0|1> pose=<摘要> cells=9
     CJK_SCAN files=<扫了几个源文件> literals=<表里有几条> cells=2
     CJK_LITERAL path=<文件> line=<行> body=<字面量正文> cells=3
 
@@ -38,6 +40,7 @@ TAG_PARAM = "PARAM"
 TAG_SESSIONCHECK = "SESSIONCHECK"
 TAG_SESSIONCELL = "SESSIONCELL"
 TAG_SESSIONDECL = "SESSIONDECL"
+TAG_BEAT = "BEAT"
 TAG_CJK_SCAN = "CJK_SCAN"
 TAG_CJK_LITERAL = "CJK_LITERAL"
 TAG_ENTRY = "ENTRY"
@@ -50,9 +53,9 @@ WHEN_TOKENS = ("Always", "WithTheSession", "WhenEvidenceIsNamed", "WhenAppearanc
 KIND_TOKENS = ("Action", "NamedReading", "Count")
 CONTEXT_TOKENS = ("None", "Session")
 COUNT_CELLS = ("version", "lines", "declarations", "context", "params", "impl", "line", "files",
-               "literals")
+               "literals", "fk", "write_backs", "after_physics")
 FLAG_CELLS = ("writes_edit_data", "answer_carries_data", "required", "ok", "creates",
-              "takes_value", "repeatable")
+              "takes_value", "repeatable", "advanced", "same_frame", "edit_unchanged", "on_cursor")
 WAYS_CELLS = ("ways",)
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 #  context 这一格在 OPERATOR 行上是数、在 SESSIONDECL 行上是闭集里的一个词：按行分开读
@@ -72,6 +75,8 @@ ROW_CELLS = {
     TAG_SESSIONCHECK: ("name", "ok"),
     TAG_SESSIONCELL: ("name", "when"),
     TAG_SESSIONDECL: ("name", "kind", "context", "creates", "face", "params", "impl"),
+    TAG_BEAT: ("name", "advanced", "fk", "write_backs", "after_physics", "same_frame",
+              "edit_unchanged", "on_cursor", "pose"),
     TAG_CJK_SCAN: ("files", "literals"),
     TAG_CJK_LITERAL: ("path", "line", "body"),
     TAG_ENTRY: ("name", "visibility", "params"),
@@ -240,6 +245,9 @@ class Reading(object):
 
     def session_decls(self):
         return self.rows(TAG_SESSIONDECL)
+
+    def beats(self):
+        return self.rows(TAG_BEAT)
 
     def cjk_scan(self):
         return self.rows(TAG_CJK_SCAN)
