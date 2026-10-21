@@ -76,6 +76,13 @@ MIN_HUE_SHARE = 0.10
 #: 两臂质心之差，以视口高度为单位（照 test_152 的 3%：实测 0.23%）。
 CENTROID_TOLERANCE = 0.03
 
+#: 蓝色家族：蓝是最大的那一档，且与红拉开这个差。头发那张贴图自己就是蓝紫渐变（满幅均值 (138,155,210)），
+#: 于是"头发还是蓝的"在画面上有一个不依赖我们那条公式的读法。
+BLUE_SEPARATION = 25
+#: 头发那几块材质在索引里占 0.264（资产自己写的 index_count）。索引份额不是面积份额（头发细长、还被身体挡掉
+#: 一部分），画面里蓝色家族的份额只要到它的一半就算"头发把它的颜色带到了画面上"：实测 0.224。
+HAIR_SHARE_OF_THE_SHARE = 0.5
+
 #: 把相机拉近八格（每格 1.2 倍）：那一片像素随面积一起变大，门槛才有余量。
 DOLLY_STEPS = 8
 #: 那一位声明让这个材质多画出来的像素数（实测 1342，门槛取四分之一）。
@@ -150,6 +157,73 @@ def no_hue_problems(label, picture, background=BACKGROUND):
     return ["%s: %d pixel(s) of this %dx%d picture do not have R == G == B (the first one is %s at %d,%d), and a"
             " grey model has not one pixel with a hue: that renderer is reading colour from somewhere"
             % (label, facts["hued"], picture[0], picture[1], pixel, x, y)]
+
+
+def blue_family_facts(picture, background=BACKGROUND, separation=BLUE_SEPARATION):
+    """画面里"蓝是最大的那一档"的那些像素：条数、占画出来的像素的份额、均值。"""
+    width, height, channels, data = picture
+    count = 0
+    drawn = 0
+    sums = [0, 0, 0]
+    for at in range(0, width * height * channels, channels):
+        pixel = (data[at], data[at + 1], data[at + 2])
+        if pixel != background:
+            drawn += 1
+        if pixel[2] >= pixel[1] >= pixel[0] and pixel[2] - pixel[0] >= separation:
+            count += 1
+            for channel in range(3):
+                sums[channel] += pixel[channel]
+    mean = tuple(sum_value / float(count) for sum_value in sums) if count else (0.0, 0.0, 0.0)
+    return {"count": count, "drawn": drawn, "mean": mean,
+            "share_of_drawn": (count / float(drawn)) if drawn else 0.0}
+
+
+def blue_hair_problems(label, picture, asset, share_of_the_share=HAIR_SHARE_OF_THE_SHARE,
+                       background=BACKGROUND):
+    """头发那几块材质（漫反射贴图的名字以 hair 起头）的颜色到达了画面 -> [问题]。
+
+    门槛不是判据挑的一个数：资产自己写着那几块材质占多少条索引，画面里蓝色家族的份额要到它的一半。
+    """
+    facts = blue_family_facts(picture, background)
+    if facts["drawn"] == 0:
+        return ["%s: not one pixel of this %dx%d picture is anything but the background %s"
+                % (label, picture[0], picture[1], background)]
+    hair = hair_materials(asset)
+    share = hair["index_share"]
+    wanted = share * share_of_the_share
+    problems = []
+    if facts["share_of_drawn"] < wanted:
+        problems.append("%s: %d of the %d pixel(s) that are not the background are blue (blue is the largest"
+                        " channel and it is above red by at least %d), which is %.4f of them; the materials whose"
+                        " diffuse texture is %s carry %.4f of this asset's indices, so at least %.4f of the picture"
+                        " should be blue: those textures' colour does not reach this picture"
+                        % (label, facts["count"], facts["drawn"], BLUE_SEPARATION, facts["share_of_drawn"],
+                           hair["textures"], share, wanted))
+    if not (facts["mean"][2] > facts["mean"][1] >= facts["mean"][0]):
+        problems.append("%s: the blue pixels' mean is %s, which is not blue-dominant (blue >= green >= red)"
+                        % (label, tuple(round(value, 1) for value in facts["mean"])))
+    return problems
+
+
+def hair_materials(asset):
+    """漫反射贴图名字以 hair 起头的那几块材质：它们的名字、一共多少条索引、占总数的多少。"""
+    names = []
+    indices = 0
+    total = 0
+    textures = set()
+    for material in asset["materials"]:
+        total += max(0, material["index_count"])
+        slot = material["diffuse_texture"]
+        name = asset["textures"][slot] if 0 <= slot < len(asset["textures"]) else ""
+        if os.path.basename(name.replace("\\", "/")).startswith("hair"):
+            names.append(material["name"])
+            indices += max(0, material["index_count"])
+            textures.add(name)
+    if not names:
+        raise AssertionError("this asset declares no material whose diffuse texture is a hair texture (its"
+                             " textures are %s)" % sorted(asset["textures"]))
+    return {"names": names, "textures": sorted(textures), "indices": indices, "total": total,
+            "index_share": (indices / float(total)) if total else 0.0}
 
 
 def mass_of(picture, background=BACKGROUND):
@@ -314,15 +388,17 @@ def draw_flags(path):
         at = off
         off += 1
         off += 16 + 4
-        _diffuse, off = read_nullable_index(data, off, texture_index_size)
+        diffuse, off = read_nullable_index(data, off, texture_index_size)
         _sphere, off = read_nullable_index(data, off, texture_index_size)
         off += 1
         common_toon = data[off]
         off += 1
         off += 1 if common_toon else texture_index_size
         _memo, off = read_text(data, off, encoding)
+        index_count = int.from_bytes(data[off:off + 4], "little", signed=True)
         off += 4
-        materials.append({"name": name, "offset": at, "draw_flag": data[at]})
+        materials.append({"name": name, "offset": at, "draw_flag": data[at], "diffuse_texture": diffuse,
+                          "index_count": index_count})
     return {"data": data, "textures": textures, "materials": materials}
 
 
@@ -712,6 +788,22 @@ class TheStandardAssetThroughBothRenderersTest(unittest.TestCase):
 
     # ------------------------------------------------------------ 第四条
 
+    # ------------------------------------------------------------ 第六条（贴图那一半）
+
+    def test_07_the_blue_hair_reaches_the_picture(self):
+        """头发那几块材质的漫反射贴图是蓝紫渐变（资产自己的字节），画面上它们必须还是蓝的。"""
+        asset = draw_flags(self.model)
+        hair = hair_materials(asset)
+        facts = blue_family_facts(self.pictures["first"][GPU])
+        print("[T170-blue-hair] %s textures=%s indices=%d of %d (%.4f); the picture: %d blue pixel(s) of %d"
+              " (%.4f, at least %.4f) mean=%s"
+              % (hair["names"], hair["textures"], hair["indices"], hair["total"], hair["index_share"],
+                 facts["count"], facts["drawn"], facts["share_of_drawn"],
+                 hair["index_share"] * HAIR_SHARE_OF_THE_SHARE,
+                 tuple(round(value, 1) for value in facts["mean"])))
+        problems = blue_hair_problems("the gpu arm", self.pictures["first"][GPU], asset)
+        self.assertEqual(problems, [], "\n".join(problems))
+
     def test_06_a_missing_standard_asset_goes_red_and_says_where_to_get_it(self):
         cases = (("the model", "MMDM_TDA_MIKU", gt.require_miku, gt.MIKU_DOWNLOAD_URL),
                  ("the motion", "MMDM_LAMB_FILE", gt.require_lamb, gt.LAMB_DOWNLOAD_URL))
@@ -823,6 +915,18 @@ class TheCriteriaCanGoRedTest(unittest.TestCase):
         self.assertTrue(problems, "a channel that skipped instead of going red went green")
         self.assertIn("skipped instead of going red", "\n".join(problems))
         print("[T170-reverse-skip] %s" % problems[0])
+
+    def test_a_picture_that_is_white_where_the_hair_is_turns_the_blue_criterion_red(self):
+        asset = {"materials": [{"name": "hair00", "diffuse_texture": 0, "index_count": 60},
+                               {"name": "skin", "diffuse_texture": 1, "index_count": 40}],
+                 "textures": ["hair_MikuAp.tga", "body00_MikuAp.tga"]}
+        picture = (4, 4, 4, bytes([255, 255, 255, 255] * 16))
+        problems = blue_hair_problems("a picture that is white all over", picture, asset)
+        print("[T170-reverse-blue-hair] %s: %s"
+              % (tuple(round(value, 1) for value in blue_family_facts(picture)["mean"]),
+                 problems[0] if problems else "no problem (wanted one)"))
+        self.assertTrue(problems, "a picture that carries no blue at all went through the blue-hair criterion")
+        self.assertIn("those textures' colour does not reach this picture", " ".join(problems))
 
     def test_the_same_picture_criterion_catches_one_changed_pixel(self):
         picture = self.picture_of([(85, 85, 85), (85, 85, 85), (85, 85, 85)])

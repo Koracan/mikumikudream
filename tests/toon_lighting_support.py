@@ -62,13 +62,18 @@ def highlight_strength(normal, world, eye, power):
 
 
 def additive_term(material, normal, world, eye):
-    """公式里不乘材质色的那两项：环境色，加上高光色乘它自己的幂。"""
+    """公式里不乘基色的那一项：高光色乘它自己的幂。
+
+    环境色不在这一支里：产品不把它加成一份白（PMX 里几乎每个材质都写 0.5，整份加到每个通道上会把整张
+    画面冲成白——那一条读数在 test_171 里，素材是标准资产的 0.5 与一张满值灰）。这里的样机都把环境色
+    写成 0，所以这一支对它们的期望值没有影响。
+    """
     strength = highlight_strength(normal, world, eye, material["specular_power"])
-    return [material["ambient"][channel] + material["specular"][channel] * strength for channel in range(3)]
+    return [material["specular"][channel] * strength for channel in range(3)]
 
 
 def shade(material, normal, world, eye, base):
-    """出射 = 环境色 + 基色 × ramp + 高光色 × pow(N·H, 幂)，落成 8 位。
+    """出射 = 基色 × ramp + 高光色 × pow(N·H, 幂)，落成 8 位。
 
     base 是这一格乘在 ramp 上的那一支（材质色 × 贴图色，或者解不开时那个标记色）。
     """

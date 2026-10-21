@@ -40,6 +40,7 @@ Fixture make_blend_back_to_front();
 Fixture make_blend_front_to_back();
 Fixture make_toon_ramps();
 Fixture make_sphere_maps();
+Fixture make_shading_facts();
 
 }
 }

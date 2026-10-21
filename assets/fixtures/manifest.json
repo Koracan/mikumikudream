@@ -720,6 +720,26 @@
       "measures": "none",
       "pollution": "",
       "sha256": "bfa68a9e781981c5ebcb1bf45526ebe6484235be96b9cd360631f32e0c488701"
+    },
+    {
+      "path": "assets/fixtures/shading-facts.pmx",
+      "kind": "pmx",
+      "serves": "171",
+      "counts": {"vertices": 8, "indices": 12, "materials": 2, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "24b6c7d20e5e11fc3c4e4e80021272b805531a08b24a2ec4e4fae78bb14663c5"
+    },
+    {
+      "path": "assets/fixtures/shading-facts.vmd",
+      "kind": "vmd",
+      "serves": "171",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "sha256": "de0379b335f038896ab8749d475e869f3f74f68bd7f7aeeae7c9ef8784c9be8a"
     }
   ],
   "malformed": [

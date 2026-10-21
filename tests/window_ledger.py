@@ -414,6 +414,10 @@ WINDOW_COLD_START_BUDGETS = {
         " reads. The camera the pictures are measured against is the command line program's viewport reading"
         " (mmdm.exe links no Qt, so it starts no window at all), and every counter-proof is arithmetic over"
         " readings the criterion builds itself"),
+    "test_171_the_ambient_and_the_substitute_ramp": (1, "ONE real-display window with its control port carries"
+        " the whole module: the sample is opened once on that one session and the single picture is one"
+        " render_frame request on it - both blocks (the one that declares an ambient colour and the one that"
+        " takes the substitute ramp) are read out of that one picture, so there is nothing to launch twice for."),
     "test_169_the_sphere_maps": (1, "ONE real-display window with its control port carries the whole"
         " module: the sample and one copy of it are opened on that one session and the three pictures (before"
         " the camera orbits / the copy that declares one more subtexture / after the orbit) are three"
@@ -635,6 +639,11 @@ WINDOW_HOST_REASONS = {
         " 1 is what the worker's own counter reads: the camera the pictures are measured against is the"
         " command line program's viewport reading, and every counter-proof is arithmetic over readings the"
         " criterion builds",
+    "test_171_the_ambient_and_the_substitute_ramp": "[window-run] what it judges is the pixels the gpu renderer"
+        " writes for a material that declares an ambient colour and for one that has no toon slot: whether the"
+        " ambient arrives as white on top of the texture, and whether the substitute ramp's dark end stays in the"
+        " band the standard asset's own ramps live in - gpu only exists in the program that links the interface"
+        " layer (mmdm.exe has none of it, which is a link-time fact), and only a real display gives it a backend.",
     "test_169_the_sphere_maps": "[window-run] what it judges is the pixels the gpu renderer writes when a"
         " material carries a sphere map: the map is sampled with the view-space normal's xy, the two modes act on"
         " the base colour's RGB only, and the subtexture mode is drawn without a map - gpu only exists in the"
