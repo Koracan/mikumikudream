@@ -211,10 +211,13 @@ void build_material_segments(const ModelInstance &instance, std::vector<cpu_rend
     }
 }
 
-void write_vertex_stream(std::shared_ptr<std::vector<float>> &buffer, const ModelInstance &instance,
-                         const std::vector<Vec3> &positions, const std::vector<Vec3> &normals) {
-    if (!buffer)
-        buffer = std::make_shared<std::vector<float>>();
+void write_vertex_stream(VertexStreamPool &pool, std::shared_ptr<std::vector<float>> &buffer,
+                         const ModelInstance &instance, const std::vector<Vec3> &positions,
+                         const std::vector<Vec3> &normals) {
+    ++pool.writes;
+    //   不变量：会话不许写一块别人还拿着的那一块（视口手里那份就是"已经交出去的"）。这一格量它。
+    if (buffer.use_count() > 1)
+        ++pool.writes_on_a_held_buffer;
     //   尺寸不变就原地覆写：这一块缓冲是常驻的那一份，不每拍重新分配。
     buffer->resize(positions.size() * cpu_render::kViewportVertexFloats);
     float *out = buffer->data();
@@ -291,6 +294,16 @@ ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string 
 
 }
 
+std::shared_ptr<std::vector<float>> &VertexStreamPool::take() {
+    for (std::shared_ptr<std::vector<float>> &buffer : buffers_) {
+        if (buffer.use_count() == 1)
+            return buffer;
+    }
+    buffers_.push_back(std::make_shared<std::vector<float>>());
+    ++allocations;
+    return buffers_.back();
+}
+
 bool AssetIdentity::same_as(const AssetIdentity &other) const {
     return source_path == other.source_path && source_bytes == other.source_bytes && vertices == other.vertices &&
            indices == other.indices && materials == other.materials;
@@ -315,6 +328,27 @@ AssetGeometryRef AssetGeometryCache::geometry_for(const ModelInstance &model) {
     identity_ = wanted;
     reused_ = false;
     return geometry_;
+}
+
+std::size_t ViewportAssembly::vertex_buffer_writes() const {
+    std::size_t total = 0;
+    for (const VertexStreamPool &pool : vertex_pools)
+        total += pool.writes;
+    return total;
+}
+
+std::size_t ViewportAssembly::vertex_buffer_allocations() const {
+    std::size_t total = 0;
+    for (const VertexStreamPool &pool : vertex_pools)
+        total += pool.allocations;
+    return total;
+}
+
+std::size_t ViewportAssembly::vertex_buffer_writes_on_a_held_buffer() const {
+    std::size_t total = 0;
+    for (const VertexStreamPool &pool : vertex_pools)
+        total += pool.writes_on_a_held_buffer;
+    return total;
 }
 
 std::string ViewportBatchIdentity::text() const {
@@ -459,7 +493,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     }
 
     AssetGeometryCache assets;
-    std::vector<std::shared_ptr<std::vector<float>>> vertex_buffers;
+    std::vector<VertexStreamPool> vertex_pools;
     for (std::size_t i = 0; i < kInstanceCount; i++) {
         evaluator.skin(world, i);
         const std::vector<ModelEvaluation> &after = evaluator.results();
@@ -484,13 +518,14 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         }
 
         const AssetGeometryRef geometry = assets.geometry_for(instance);
-        if (vertex_buffers.size() <= i)
-            vertex_buffers.resize(i + 1);
-        write_vertex_stream(vertex_buffers[i], instance, vertex_positions, normals);
+        if (vertex_pools.size() <= i)
+            vertex_pools.resize(i + 1);
+        std::shared_ptr<std::vector<float>> &buffer = vertex_pools[i].take();
+        write_vertex_stream(vertex_pools[i], buffer, instance, vertex_positions, normals);
 
         std::string fill_error;
-        if (!fill_instance_data(i, instance, geometry, VertexStream(vertex_buffers[i]), vertex_positions, normals,
-                                &data, &fill_error)) {
+        if (!fill_instance_data(i, instance, geometry, VertexStream(buffer), vertex_positions, normals, &data,
+                                &fill_error)) {
             scene.error = fill_error;
             return scene;
         }
@@ -692,13 +727,14 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         const ModelInstance &instance = world.models[i];
         ViewportInstanceData data;
         const AssetGeometryRef geometry = assembly->assets.geometry_for(instance);
-        if (assembly->vertex_buffers.size() <= i)
-            assembly->vertex_buffers.resize(i + 1);
-        write_vertex_stream(assembly->vertex_buffers[i], instance, evaluation.skinned_positions,
+        if (assembly->vertex_pools.size() <= i)
+            assembly->vertex_pools.resize(i + 1);
+        std::shared_ptr<std::vector<float>> &buffer = assembly->vertex_pools[i].take();
+        write_vertex_stream(assembly->vertex_pools[i], buffer, instance, evaluation.skinned_positions,
                             evaluation.skinned_normals);
         std::string fill_error;
-        if (!fill_instance_data(i, instance, geometry, VertexStream(assembly->vertex_buffers[i]),
-                                evaluation.skinned_positions, evaluation.skinned_normals, &data, &fill_error)) {
+        if (!fill_instance_data(i, instance, geometry, VertexStream(buffer), evaluation.skinned_positions,
+                                evaluation.skinned_normals, &data, &fill_error)) {
             scene.error = fill_error;
             return scene;
         }

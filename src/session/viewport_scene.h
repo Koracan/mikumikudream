@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <string>
 #include <vector>
@@ -170,10 +171,29 @@ struct SessionSceneRequest {
     int height = 800;
 };
 
+//   顶点流缓冲的池子：一小池。每一块在被交出去之前只有池子自己拿着，于是覆写它不会改到
+//   任何人手里的字节 —— 视口放下上一批之后，那一块回到池子里，可以原地覆写。
+class VertexStreamPool {
+  public:
+    //   这一拍要写的那一块：挑一块没有别人拿着的；都有人拿着就新分配一块。
+    std::shared_ptr<std::vector<float>> &take();
+    std::size_t writes = 0;
+    std::size_t allocations = 0;
+    //   写进了别人还拿着的那一块的次数：不变量说它永远是 0（这一格就是量它的那把尺）。
+    std::size_t writes_on_a_held_buffer = 0;
+
+  private:
+    std::deque<std::shared_ptr<std::vector<float>>> buffers_;
+};
+
 //   会话侧常驻的装配输出：顶点流的缓冲与资产几何都在这里，批次只是指向它们。
 struct ViewportAssembly {
-    std::vector<std::shared_ptr<std::vector<float>>> vertex_buffers;
+    std::vector<VertexStreamPool> vertex_pools;
     AssetGeometryCache assets;
+
+    std::size_t vertex_buffer_writes() const;
+    std::size_t vertex_buffer_allocations() const;
+    std::size_t vertex_buffer_writes_on_a_held_buffer() const;
 };
 
 class TimelineSession;

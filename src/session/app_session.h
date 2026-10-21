@@ -460,6 +460,12 @@ class AppSession : public mmdm::SessionMarker {
     //   同一个对象 = 索引流与材质段命中；新的一个 = 它们重建过。
     std::size_t asset_geometry_id() const { return resident_assembly_.assets.id(); }
     bool asset_geometry_reused() const { return resident_assembly_.assets.reused(); }
+    //   顶点流缓冲那几格：写了几次、新分配了几块、写进了别人还拿着的那一块的几次（不变量：永远是 0）。
+    std::size_t vertex_buffer_writes() const { return resident_assembly_.vertex_buffer_writes(); }
+    std::size_t vertex_buffer_allocations() const { return resident_assembly_.vertex_buffer_allocations(); }
+    std::size_t vertex_buffer_writes_on_a_held_buffer() const {
+        return resident_assembly_.vertex_buffer_writes_on_a_held_buffer();
+    }
 
     AppOutcome note_viewport_assembly(const std::string &action = std::string());
 
