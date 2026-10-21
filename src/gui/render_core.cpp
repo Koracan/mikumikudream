@@ -635,7 +635,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                         }
                     }
                 }
-                if (material.sphere_mode == cpu_render::kSphereModeSubTexture && material.sphere_texture >= 0)
+                if (material.sphere_mode == cpu_render::kSphereModeSubTexture)
                     subtexture_materials++;
                 batch->updateDynamicBuffer(material_buffer_, offset, kMaterialUniformBytes, uniform);
                 if (!texture.problem.empty() && log != nullptr) {
