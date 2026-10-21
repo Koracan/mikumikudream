@@ -29,7 +29,7 @@
 
 ### 判据
 
-新模块 `tests/test_172_the_beat_hands_over_and_draws_in_two_cells.py`（两个窗口：离屏一个、真显示一个）：
+新模块 `tests/test_174_the_beat_hands_over_and_draws_in_two_cells.py`（两个窗口：离屏一个、真显示一个；收尾时改了号：同批的 06 号票已用 172、11 号票已用 173）：
 
 - **九格、按名字取得到**：相位块九格，两格都在，`calls`/`ms` 两格都是数；产品自己声明的那一串（`mmdm --api-json` 的 `control_port.phase_fields`）与读数块逐字同一组。
 - **一格一义**（纯函数 `two_cells_problems` 判读数）：
