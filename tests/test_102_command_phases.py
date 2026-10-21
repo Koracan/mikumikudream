@@ -18,8 +18,11 @@ from test_92_control_port import Port                  # noqa: E402
 
 PHASE_NAMES = ("edit_digest", "motion_encode", "viewport_assembly", "evaluation_replay",
                "state_and_log", "outline_and_live_range", "real_time_world_advance",
-               "viewport_beat_present")
-PRESENT_PHASE = "viewport_beat_present"
+               "viewport_beat_hand_over", "viewport_beat_upload_and_draw")
+HAND_OVER_PHASE = "viewport_beat_hand_over"
+UPLOAD_AND_DRAW_PHASE = "viewport_beat_upload_and_draw"
+#   那一拍到窗口的钱分两格：交接一格、上传+画一格。判据按名字取，不按位置。
+WINDOW_HALF_PHASES = (HAND_OVER_PHASE, UPLOAD_AND_DRAW_PHASE)
 PHASES_OP = "phases"
 CALLS_KEY = "calls"
 MS_KEY = "ms"
@@ -106,25 +109,35 @@ def unnamed_ms_per_beat(cpu_ms, delta, beats):
     return round((float(cpu_ms) - named_ms(delta)) / float(beats), 6)
 
 
-def the_present_half_names_money_problems(label, cpu_ms, beats, delta):
-    reading = delta.get(PRESENT_PHASE)
-    if not isinstance(reading, dict):
-        return ["%s: this reading carries no %s at all (it carries %s), so the half that hands the beat"
-                " over and draws it is not named anywhere" % (label, PRESENT_PHASE, sorted(delta))]
-    present_ms = float(reading.get(MS_KEY) or 0.0)
-    if present_ms <= 0.0:
-        return ["%s: %s recorded %r over this stretch: a phase recorded as 0 leaves the unnamed band"
-                " exactly where it was, so the money this beat spends on presenting is invisible again"
-                " (%s)" % (label, PRESENT_PHASE, reading.get(MS_KEY), json.dumps(reading))]
+def the_window_half_names_money_problems(label, cpu_ms, beats, delta):
     problems = []
+    for name in WINDOW_HALF_PHASES:
+        reading = delta.get(name)
+        if not isinstance(reading, dict):
+            problems.append("%s: this reading carries no %s at all (it carries %s), so the money this beat"
+                            " spends on getting the batch to the window is not named there"
+                            % (label, name, sorted(delta)))
+            continue
+        half_ms = float(reading.get(MS_KEY) or 0.0)
+        if half_ms <= 0.0:
+            problems.append("%s: %s recorded %r over this stretch: a phase recorded as 0 leaves the unnamed"
+                            " band exactly where it was, so that half of the money this beat spends on the"
+                            " window is invisible again (%s)"
+                            % (label, name, reading.get(MS_KEY), json.dumps(reading)))
+    if problems:
+        return problems
     with_it = unnamed_ms_per_beat(cpu_ms, delta, beats)
-    blanked = dict(delta, **{PRESENT_PHASE: {CALLS_KEY: 0, MS_KEY: 0.0}})
+    blanked = dict(delta)
+    for name in WINDOW_HALF_PHASES:
+        blanked[name] = {CALLS_KEY: 0, MS_KEY: 0.0}
     without = unnamed_ms_per_beat(cpu_ms, blanked, beats)
-    per_beat = round(present_ms / float(beats), 6)
+    half_ms = sum(float((delta.get(name) or {}).get(MS_KEY) or 0.0) for name in WINDOW_HALF_PHASES)
+    per_beat = round(half_ms / float(beats), 6)
     if abs(round(without - with_it, 6) - per_beat) > 1e-6:
-        problems.append("%s: blanking %s out grows the unnamed band by %r ms per beat while that phase"
+        problems.append("%s: blanking %s out grows the unnamed band by %r ms per beat while those phases"
                         " recorded %r ms over %r beat(s) (%r ms per beat): the band is not that sum"
-                        % (label, PRESENT_PHASE, round(without - with_it, 6), present_ms, beats, per_beat))
+                        % (label, " and ".join(WINDOW_HALF_PHASES), round(without - with_it, 6), half_ms, beats,
+                           per_beat))
     return problems
 
 
@@ -215,7 +228,7 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
                 "duration_ms": answer.get("duration_ms")}
 
 
-    def test_a_session_without_a_real_window_reads_the_eight_phases_by_name(self):
+    def test_a_session_without_a_real_window_reads_the_nine_phases_by_name(self):
         self.assertNotIn("has_window", self.window_state,
                          "the session state document still carries the window cell: %s"
                          % fold(json.dumps(self.window_state)))
@@ -229,7 +242,7 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         problems = reading_problems(self.before_any_session, "a phase reading before any session")
         self.assertEqual(problems, [], "\n".join(problems))
-        print("[T102] the session reads the eight phases by name: %s" % json.dumps(self.phase_block))
+        print("[T102] the session reads the nine phases by name: %s" % json.dumps(self.phase_block))
 
     def test_an_ordinary_answer_carries_no_phase_block(self):
         ordinary = self.answers.get("run_script")
@@ -273,15 +286,16 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         self.assertEqual(sorted(self.phase_block), sorted(PHASE_NAMES),
                          "the answer carries %s while this criterion expects %s"
                          % (sorted(self.phase_block), sorted(PHASE_NAMES)))
-        self.assertIn(PRESENT_PHASE, self.phase_block,
-                      "the half of one beat that hands the world over and draws it is read out of the"
-                      " accumulations by name too: %s" % json.dumps(self.phase_block))
+        for name in WINDOW_HALF_PHASES:
+            self.assertIn(name, self.phase_block,
+                          "the half of one beat that %s is read out of the accumulations by name too: %s"
+                          % (name, json.dumps(self.phase_block)))
         counter = declared_phase_names_problems(
-            "a declaration that has no name for the present half",
-            [name for name in declared if name != PRESENT_PHASE], PHASE_NAMES)
+            "a declaration that has no name for the two halves of the beat",
+            [name for name in declared if name not in WINDOW_HALF_PHASES], PHASE_NAMES)
         self.assertTrue(counter, "a declaration without %s is judged as fine => this criterion spins on"
-                                 " nothing" % PRESENT_PHASE)
-        self.assertIn(PRESENT_PHASE, "\n".join(counter),
+                                 " nothing" % " and ".join(WINDOW_HALF_PHASES))
+        self.assertIn(HAND_OVER_PHASE, "\n".join(counter),
                       "when it goes red it has to name the phase that is missing: %s" % counter)
 
 

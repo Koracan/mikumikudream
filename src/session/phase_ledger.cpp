@@ -16,8 +16,15 @@ Accumulator &accumulator() {
 }
 
 const char *const kPhaseNames[kPhaseCount] = {
-    "edit_digest",   "motion_encode",          "viewport_assembly",       "evaluation_replay",
-    "state_and_log", "outline_and_live_range", "real_time_world_advance", "viewport_beat_present",
+    "edit_digest",
+    "motion_encode",
+    "viewport_assembly",
+    "evaluation_replay",
+    "state_and_log",
+    "outline_and_live_range",
+    "real_time_world_advance",
+    "viewport_beat_hand_over",
+    "viewport_beat_upload_and_draw",
 };
 
 int index_of(Phase phase) { return static_cast<int>(phase); }

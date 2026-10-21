@@ -272,7 +272,8 @@ def declared_protocol():
     return payload["control_port"]["protocol"]
 
 
-WINDOW_HALF_PHASE = "viewport_beat_present"
+#   只有窗口那一线程会走的两格（一拍到窗口：交接、上传+画）：无窗口的宿主上它们必须是零。
+WINDOW_ONLY_PHASES = ("viewport_beat_hand_over", "viewport_beat_upload_and_draw")
 
 
 def declared_phase_names():
@@ -411,20 +412,22 @@ class TheWholePathTest(unittest.TestCase):
                 self.assertGreaterEqual(int(cell.get("calls", -1)), 0,
                                         "%s.calls is negative: %r" % (name, cell.get("calls")))
 
-    def test_the_phase_that_only_the_window_thread_advances_reads_zero_here(self):
+    def test_the_phases_that_only_the_window_thread_advances_read_zero_here(self):
         block = self.phases.get("phases") or {}
-        self.assertIn(WINDOW_HALF_PHASE, block,
-                      "the phases block has no %r cell: %s" % (WINDOW_HALF_PHASE,
-                                                               fold(json.dumps(sorted(block)))))
+        for name in WINDOW_ONLY_PHASES:
+            self.assertIn(name, block,
+                          "the phases block has no %r cell: %s" % (name,
+                                                                       fold(json.dumps(sorted(block)))))
         moved = {name: int((cell or {}).get("calls", -1)) for name, cell in block.items()
-                 if name != WINDOW_HALF_PHASE}
+                 if name not in WINDOW_ONLY_PHASES}
         self.assertTrue(any(calls > 0 for calls in moved.values()),
-                        "not one session-side phase moved on this host, so 'the window half-cell is 0'"
+                        "not one session-side phase moved on this host, so 'the window cells are 0'"
                         " would be true of an idle account and judge nothing: %r" % (moved,))
-        self.assertEqual(int((block.get(WINDOW_HALF_PHASE) or {}).get("calls", -1)), 0,
-                         "the phase that the window thread advances reports %r calls on a host that has no"
-                         " window at all: %r"
-                         % ((block.get(WINDOW_HALF_PHASE) or {}).get("calls"), block.get(WINDOW_HALF_PHASE)))
+        for name in WINDOW_ONLY_PHASES:
+            self.assertEqual(int((block.get(name) or {}).get("calls", -1)), 0,
+                             "the phase that the window thread advances (%s) reports %r calls on a host that"
+                             " has no window at all: %r"
+                             % (name, (block.get(name) or {}).get("calls"), block.get(name)))
 
     def test_a_request_that_is_in_the_table_really_runs_here(self):
         self.assertIn("run_script", self.status.get("ops") or [],
@@ -1019,7 +1022,7 @@ def block_partition():
               TheWholePathTest.test_the_ordinary_answer_carries_the_shared_session_state_block,
               TheWholePathTest.test_the_host_process_is_the_non_qt_program,
               TheWholePathTest.test_the_phases_answer_is_read_on_a_host_with_no_window,
-              TheWholePathTest.test_the_phase_that_only_the_window_thread_advances_reads_zero_here,
+              TheWholePathTest.test_the_phases_that_only_the_window_thread_advances_read_zero_here,
               TheWholePathTest.test_the_ops_only_the_interface_layer_could_answer_are_refused_by_name,
               TheWholePathTest.test_a_request_that_is_in_the_table_really_runs_here,
               TheWholePathTest.test_stop_lets_the_host_go_and_it_is_really_gone),

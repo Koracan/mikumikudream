@@ -444,6 +444,14 @@ WINDOW_COLD_START_BUDGETS = {
         " 'gpu' on a host that has no graphics backend, and the very same request without the device. 2 is"
         " what the worker's own counter reads: the third reading (what the command line host's cell says) is"
         " a background host (mmdm.exe) and starts no window at all"),
+    "test_172_the_beat_hands_over_and_draws_in_two_cells": (2, "the two halves of one beat: TWO window"
+        " launches, and they cannot share one - ONE real-display window with its control port carries the half"
+        " that really draws (the upload-and-draw cell moves there, so the hand-over cell is charged once per beat"
+        " while the draw happened: that is what shows the two cells hold one thing each), and ONE offscreen"
+        " window carries the half that draws nothing (that platform gets no RHI, so the upload-and-draw cell is"
+        " empty while every beat is still handed over: that is what shows the upload-and-draw cell holds no"
+        " hand-over). 2 is what the worker's own counter reads: the phase names are read from the machine-readable"
+        " exit of the command line program (mmdm.exe), which starts no window at all"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -667,6 +675,14 @@ WINDOW_HOST_REASONS = {
         " reports that gpu cannot be honoured here and refuses it by name - the two arms need the two kinds of"
         " window, and no host that has no window can answer either of them. The command line host's cell"
         " (still cpu) is read on a background host (mmdm.exe), which costs this row no window",
+    "test_172_the_beat_hands_over_and_draws_in_two_cells": "[window-run] what it judges is the phase ledger's"
+        " own shape inside a window that really beats: the two halves of one beat (the hand-over to the window and"
+        " the upload-and-draw that follows it) are two cells, and each holds one thing. The offscreen half needs the"
+        " offscreen window (that platform gets no RHI, so the viewport draws nothing and the upload-and-draw cell is"
+        " empty while every beat is still handed over), and the drawing half needs a real display (only there does the"
+        " viewport really draw, so the upload-and-draw cell moves and the hand-over cell is still charged once per"
+        " beat) - a host with no window serves neither. The phase names themselves are read from the machine-readable"
+        " exit of the command line program, which costs this row no window",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事

@@ -8,7 +8,7 @@
 没动。两条判据各自的**控制臂与反证臂一起搬**：控制臂 = 这一跑真量到的两个数；反证臂 = 把同一份读数
 喂成"弄坏的那一份"（追赶付了整段 / 累计没了），它必须红并点名那两个数。两条臂都在这里判、都进读数行。
 
-它们**调用计数**那一半（挪游标不重放、点名才追赶、越界具名拒绝、八个相位按名字读得到、累计只增不减）
+它们**调用计数**那一半（挪游标不重放、点名才追赶、越界具名拒绝、九个相位按名字读得到、累计只增不减）
 留在 `test` 那两个模块里：那一半读的是相位调用数与状态格，与墙钟无关，红了要归因的是产品，不是机器。
 
 **这两条各量产品的哪一格**（读数行里点得出来）：
@@ -17,7 +17,7 @@
   答案里那一格，语义 = "调用方等的那一段"）。同一个目标帧（900）两笔账 —— 从起始帧走过去那一笔，与
   只补 800→900 那一段那一笔 —— 的比就是这一条；那两笔各自的求值重放**调用数**与世界的帧号一并记下。
 * `command_phase_magnitude`：一条会话上的动作自己的 `duration_ms`，与 `op=phases` 那块读数在同一个
-  括号里的**差之和**（八个相位各自的 `ms` 与 `calls` 逐个进读数行 —— 哪一个相位是这一条量到的东西，
+  括号里的**差之和**（九个相位各自的 `ms` 与 `calls` 逐个进读数行 —— 哪一个相位是这一条量到的东西，
   在读数行里看得见）。
 
 harness 不新造：起窗口 / 发请求是 `tests/test_92_control_port.py` 的 `Port`，真资产由
@@ -51,10 +51,10 @@ WORLD_CELL = "world_frame"
 PHASES_OP = "phases"
 CALLS_KEY = "calls"
 MS_KEY = "ms"
-#: 那八个相位的稳定名（产品那边同一组名字；判据按名字取值，不按位置）。
+#: 那九个相位的稳定名（产品那边同一组名字；判据按名字取值，不按位置）。
 PHASE_NAMES = ("edit_digest", "motion_encode", "viewport_assembly", "evaluation_replay",
                "state_and_log", "outline_and_live_range", "real_time_world_advance",
-               "viewport_beat_present")
+               "viewport_beat_hand_over", "viewport_beat_upload_and_draw")
 
 # ---- 从 tests/test_107_nothing_replays_unless_someone_names_it.py 搬过来的（原样）----
 
@@ -135,7 +135,7 @@ def delta_of(before, after):
 
 
 def phase_sum_ms(delta):
-    """那八个相位在这个括号里的毫秒和（不认识的名字不算进来，它们由名字那一半单独判）。"""
+    """那九个相位在这个括号里的毫秒和（不认识的名字不算进来，它们由名字那一半单独判）。"""
     return round(sum(float((delta.get(name) or {}).get(MS_KEY) or 0.0) for name in PHASE_NAMES), 6)
 
 
@@ -338,7 +338,7 @@ def segment_ratio_of_the_catch_up():
 
 
 def command_phase_magnitude():
-    """一条会话上的动作自己的 duration_ms 与那八个相位在同一个括号里的差之和。"""
+    """一条会话上的动作自己的 duration_ms 与那九个相位在同一个括号里的差之和。"""
     fault = os.environ.get(FAULT_ENV) == MAGNITUDE_ITEM
     #   同一条红线：声明里那一行、发出去的那一行、判据里那个括号，是同一件事。
     spelled = json.loads(MAGNITUDE_COMMAND)["script"]
@@ -367,7 +367,7 @@ def command_phase_magnitude():
         port.close()
 
     #   这一条读数自己的前提：真在导出预览上、世界真的走你站的那一帧上（那一笔的耗时才是连着重放 +
-    #   装配那一笔），八格相位读数一格不少（少一格 = 相位和量的是别的东西）。
+    #   装配那一笔），九格相位读数一格不少（少一格 = 相位和量的是别的东西）。
     label = "the read bracket (%s)" % READ_COMMAND.replace("\n", " + ")
     problems = []
     if state.get("preview") != PREVIEW_EXPORT:
@@ -397,7 +397,7 @@ def command_phase_magnitude():
                % (measured, duration, measured / float(duration or 1), MAGNITUDE_FACTOR,
                   MAGNITUDE_FACTOR, MAGNITUDE_SLACK_MS))
 
-    #   反证臂：同一条判据函数，喂给它"累计没了"的那一份（八相全零、duration_ms 原样）。
+    #   反证臂：同一条判据函数，喂给它"累计没了"的那一份（九相全零、duration_ms 原样）。
     counter = magnitude_problems(label, duration, 0.0)
     trouble = named_red(label, counter, (duration,))
     if trouble:
@@ -423,7 +423,7 @@ def command_phase_magnitude():
 #   声明放在**最后**：`bench_item` 的第 4 个位置参数是**对象引用**（不是字符串名册），所以那两个函数
 #   必须已经存在。标记与声明两半都有，收集（父进程）一次都不 import 这个模块。
 # BENCH-ITEM: segment_ratio_of_the_catch_up -- the duration_ms of the named read that catches the world up from frame 800 to frame 900, against the first visit to frame 900 (from the start frame), both in this one run
-# BENCH-ITEM: command_phase_magnitude -- one session action's own duration_ms against the sum of the eight phase readings (op=phases) that bracket it, both in this one run
+# BENCH-ITEM: command_phase_magnitude -- one session action's own duration_ms against the sum of the nine phase readings (op=phases) that bracket it, both in this one run
 BENCH_ITEMS = (
     bench_item("segment_ratio_of_the_catch_up",
                "the same target frame visited twice in one run: the duration_ms of the named read"
@@ -433,7 +433,7 @@ BENCH_ITEMS = (
                segment_ratio_of_the_catch_up),
     bench_item("command_phase_magnitude",
                "one session action's own duration_ms (the control port's account of what the caller"
-               " waited for) against the eight phase readings of op=phases over the same bracket"
+               " waited for) against the nine phase readings of op=phases over the same bracket"
                " (sum of their ms)",
                '{"op": "run_script", "script": "import mmdm\\nmmdm.invoke_operator(\'set_frame\', frame=500)[\'data\']'
                '\\nmmdm.invoke_operator(\'appearance\')[\'data\']"}',
