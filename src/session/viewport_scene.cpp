@@ -18,6 +18,7 @@ namespace gui {
 namespace {
 
 constexpr const char *kCorruptEnv = "MMDM_VIEWPORT_CORRUPT_VERTEX";
+constexpr const char *kPoseIdentityEnv = "MMDM_VIEWPORT_POSE_IDENTITY";
 
 std::string jvec3(const Vec3 &value) {
     return "[" + json::number(value.x) + "," + json::number(value.y) + "," + json::number(value.z) + "]";
@@ -292,6 +293,16 @@ ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string 
     return identity;
 }
 
+}
+
+std::string viewport_pose_identity(const TimelineSession &session) {
+    //   这一条注入只为反证：把姿态身份恒等成"没变"，装配就一直跳过蒙皮，画面会停住
+    //   （默认空 = 不注入，报的是这一份姿态自己的身份）。
+    const char *injected = std::getenv(kPoseIdentityEnv);
+    if (injected != nullptr && std::strcmp(injected, "stuck") == 0)
+        return "stuck";
+    return "frame:" + std::to_string(session.display_frame()) + "/edit:" + std::to_string(session.edit_version()) +
+           "/content:" + std::to_string(session.content_sequence());
 }
 
 std::shared_ptr<std::vector<float>> &VertexStreamPool::take() {
@@ -688,6 +699,8 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
                                       ViewportAssembly *assembly) {
     PhaseTimer timer(Phase::ViewportAssembly);
     ViewportScene scene;
+    //   蒙皮次数从这一拍重新数：姿态没变时它停在 0，装配失败时它也是 0。
+    assembly->skin_count = 0;
     scene.frame = request.frame;
     scene.start_frame = session.meta().start_frame;
     scene.aspect = (request.width > 0 && request.height > 0)
@@ -721,27 +734,47 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
         return scene;
     }
 
+    //   这一份资产几何：索引流与材质段住在它里面（换了资产就是另一份，那两族要重建）。
+    std::vector<AssetGeometryRef> geometries;
+    geometries.reserve(instance_count);
+    for (std::size_t i = 0; i < instance_count; i++)
+        geometries.push_back(assembly->assets.geometry_for(world.models[i]));
+
+    //   姿态身份：这一批的顶点是按哪一份姿态蒙出来的。姿态没变 = 顶点字节没变 = 不必再蒙一次，
+    //   交出去的仍是上一批那一份顶点流（那些字节已经在设备上）。
+    const std::string pose = viewport_pose_identity(session);
+    bool the_pose_holds = pose == assembly->pose_identity && assembly->resident_instances.size() == instance_count;
+    for (std::size_t i = 0; the_pose_holds && i < instance_count; i++)
+        the_pose_holds = assembly->resident_instances[i].geometry == geometries[i];
+
     for (std::size_t i = 0; i < instance_count; i++) {
-        session.skin_for_render(i);
-        const ModelEvaluation &evaluation = session.evaluator().results()[i];
         const ModelInstance &instance = world.models[i];
         ViewportInstanceData data;
-        const AssetGeometryRef geometry = assembly->assets.geometry_for(instance);
-        if (assembly->vertex_pools.size() <= i)
-            assembly->vertex_pools.resize(i + 1);
-        std::shared_ptr<std::vector<float>> &buffer = assembly->vertex_pools[i].take();
-        write_vertex_stream(assembly->vertex_pools[i], buffer, instance, evaluation.skinned_positions,
-                            evaluation.skinned_normals);
-        std::string fill_error;
-        if (!fill_instance_data(i, instance, geometry, VertexStream(buffer), evaluation.skinned_positions,
-                                evaluation.skinned_normals, &data, &fill_error)) {
-            scene.error = fill_error;
-            return scene;
+        if (the_pose_holds) {
+            data = assembly->resident_instances[i];
+        } else {
+            session.skin_for_render(i);
+            const ModelEvaluation &evaluation = session.evaluator().results()[i];
+            if (assembly->vertex_pools.size() <= i)
+                assembly->vertex_pools.resize(i + 1);
+            std::shared_ptr<std::vector<float>> &buffer = assembly->vertex_pools[i].take();
+            write_vertex_stream(assembly->vertex_pools[i], buffer, instance, evaluation.skinned_positions,
+                                evaluation.skinned_normals);
+            std::string fill_error;
+            if (!fill_instance_data(i, instance, geometries[i], VertexStream(buffer), evaluation.skinned_positions,
+                                    evaluation.skinned_normals, &data, &fill_error)) {
+                scene.error = fill_error;
+                return scene;
+            }
+            assembly->skin_count += 1;
         }
         scene.vertex_bytes += data.vertices.size() * sizeof(float);
         scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
         scene.instances.push_back(std::move(data));
     }
+    scene.skin_count = assembly->skin_count;
+    assembly->pose_identity = pose;
+    assembly->resident_instances = scene.instances;
     scene.asset_geometry_id = assembly->assets.id();
     scene.asset_geometry_reused = assembly->assets.reused();
     scene.asset = assembly->assets.identity();

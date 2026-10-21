@@ -83,6 +83,10 @@ struct RenderCoreFrame {
     std::vector<RenderCoreWire> in_the_world;
     //   世界线那一族的身份（显示声明）：变了才重建那一条线，没变就留着上一拍那一份。
     std::size_t world_line_identity = 0;
+    //   这一批的身份：顶点流按它决定重传还是命中（身份没变 = 姿态没变 = 那些字节已经在设备上）。
+    std::string batch_identity;
+    //   这一批蒙了几次（装配那一半数出来的那一格，这一格只是把它带到上传账里）。
+    std::size_t skin_count = 0;
     // 像素坐标的线（左上角原点、y 向下）：手柄，不写也不看深度。
     std::vector<RenderCoreWire> on_the_screen;
 };
@@ -163,6 +167,8 @@ class RenderCore {
     std::vector<std::size_t> asset_geometry_ids_;
     //   上一拍世界线那一族的身份。
     std::size_t world_line_identity_ = 0;
+    //   上一拍这一批的身份：顶点流按它决定重传还是命中。
+    std::string last_batch_identity_;
     bool ready_ = false;
 };
 

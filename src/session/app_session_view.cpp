@@ -325,6 +325,9 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
                       std::to_string(last_vertex_bytes) +
                       " bytes); identities changed=" + (changed ? std::string("yes") : std::string("no"));
     //   这一拍重建了什么：新建了几个缓冲、传了多少字节、凭什么跳过 —— 连同这一批是哪一批。
+    //   蒙皮次数也答出来：姿态没变时装配一次也没蒙（那一格是装配自己数的）。
+    outcome.message +=
+        "; skin_count=" + std::to_string(facts.skin_count) + " (how many times the assembly skinned this beat)";
     outcome.message += "; this batch identity=" + last_identity +
                        " created_vertex_buffers=" + std::to_string(facts.created_vertex_buffers) +
                        " created_index_buffers=" + std::to_string(facts.created_index_buffers) +

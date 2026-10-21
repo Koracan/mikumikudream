@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程（上传账只有真窗口才有），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""视口那一侧按身份分别重建：索引流、材质段与世界线没变就不重建、不重传；顶点流每拍照传。
+"""视口那一侧按身份分别重建：索引流、材质段与世界线没变就不重建、不重传；顶点流在批次身份变了的那一拍才重传。
 
 射程：上传账那条具名读数自己报的那几格（这一拍新建了几个缓冲、传了多少字节、凭什么跳过），
 加上批次身份文本里的那几个数（这一批带了多少顶点与索引）与整条流的字节。
@@ -52,7 +52,7 @@ def cell_problems(cells, expected):
 
 
 class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
-    """上传账自己报的那几格：没变的那三族不重建、不重传；顶点流每拍照旧上传。"""
+    """上传账自己报的那几格：没变的那三族不重建、不重传；顶点流在批次身份变了的那一拍才重传。"""
 
     OPS = ["open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, "frame:5", "ledger"]
     LEDGER_OP = 3
@@ -87,7 +87,7 @@ class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
                 "indices": int(numbers.group("indices")) * INDEX_STRIDE}
 
     def expected(self, reading, vertex_buffers):
-        """这一拍该答什么：没变的那三族不重建、不重传；顶点流每拍照旧上传（整条流）。"""
+        """这一拍该答什么：没变的那三族不重建、不重传；批次身份变了的那一拍把整条顶点流重传上去。"""
         whole = self.whole_stream(reading)
         return {"vertex_buffers": vertex_buffers,
                 "index_buffers": 0,
@@ -129,7 +129,7 @@ class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
                          "the grid and the axes did not change between the two beats, yet the world-line buffer"
                          " was built %d time(s)" % int(reading["cells"]["world_line_buffers"]))
 
-    def test_the_vertex_stream_is_uploaded_every_beat_and_its_accounting_is_the_whole_stream(self):
+    def test_the_vertex_stream_is_uploaded_when_the_batch_identity_changed(self):
         reading = self.d3d11
         whole = self.whole_stream(reading)
         self.assertEqual(int(reading["cells"]["vertex_bytes"]), whole["vertices"],
@@ -140,7 +140,8 @@ class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
                          "the whole-stream cell reads %s byte(s), expected %d: the batch still carries the whole"
                          " vertex stream" % (reading["viewport"]["upload_vertex_bytes"], whole["vertices"]))
         self.assertGreater(int(reading["cells"]["vertex_bytes"]), 0,
-                         "no vertex byte was transferred at all: the vertex stream is not uploaded every beat")
+                         "no vertex byte was transferred at all: the batch identity changed, so the whole vertex"
+                         " stream has to go up again")
 
     def test_a_backend_that_is_not_direct3d11_creates_the_vertex_buffer_again_every_beat(self):
         """反例臂：后端判断报出别的名字（产品已有那一格）时，新建数必须回到每拍 1。"""
