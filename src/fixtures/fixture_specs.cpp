@@ -223,7 +223,8 @@ std::vector<Fixture> make_fixtures() {
             make_two_facing_quads(),
             make_blend_back_to_front(),
             make_blend_front_to_back(),
-            make_toon_ramps()};
+            make_toon_ramps(),
+            make_sphere_maps()};
 }
 
 }

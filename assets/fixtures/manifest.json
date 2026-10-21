@@ -700,6 +700,26 @@
       "measures": "none",
       "pollution": "",
       "sha256": "2d83cf891a7d182887d9d0b466d83fc3a3030cc6bfc3570ff9e50283c655ce1f"
+    },
+    {
+      "path": "assets/fixtures/sphere-maps.pmx",
+      "kind": "pmx",
+      "serves": "169",
+      "counts": {"vertices": 24, "indices": 36, "materials": 6, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "4836ba5948092dba6be91d8a014addfb31cd689dfb8269f962c0f45801998bb2"
+    },
+    {
+      "path": "assets/fixtures/sphere-maps.vmd",
+      "kind": "vmd",
+      "serves": "169",
+      "counts": {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "sha256": "bfa68a9e781981c5ebcb1bf45526ebe6484235be96b9cd360631f32e0c488701"
     }
   ],
   "malformed": [

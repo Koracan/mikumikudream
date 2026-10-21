@@ -414,6 +414,13 @@ WINDOW_COLD_START_BUDGETS = {
         " reads. The camera the pictures are measured against is the command line program's viewport reading"
         " (mmdm.exe links no Qt, so it starts no window at all), and every counter-proof is arithmetic over"
         " readings the criterion builds itself"),
+    "test_169_the_sphere_maps": (1, "ONE real-display window with its control port carries the whole"
+        " module: the sample is opened once on that one session and the two pictures (before the camera orbits /"
+        " after it) are two render_frame requests on it - 'the same block samples somewhere else once the camera"
+        " moved' is one session's own history, so a second launch would be another camera and another session."
+        " 1 is what the worker's own counter reads. The camera the pictures are measured against is the command"
+        " line program's viewport reading (mmdm.exe links no Qt, so it starts no window at all), and every"
+        " counter-proof is arithmetic over readings the criterion builds itself"),
     "test_155_the_window_run_draws_with_the_gpu": (2, "two window launches, and neither can share the"
         " other's window: ONE real-display window with its control port carries the whole first half (the"
         " host's own default cell, the frame the gpu draws and the four corners of it, and the cpu arm of"
@@ -618,6 +625,15 @@ WINDOW_HOST_REASONS = {
         " 1 is what the worker's own counter reads: the camera the pictures are measured against is the"
         " command line program's viewport reading, and every counter-proof is arithmetic over readings the"
         " criterion builds",
+    "test_169_the_sphere_maps": "[window-run] what it judges is the pixels the gpu renderer writes when a"
+        " material carries a sphere map: the map is sampled with the view-space normal's xy, the two modes act on"
+        " the base colour's RGB only, and the subtexture mode is drawn without a map - gpu only exists in the"
+        " program that links the interface layer (mmdm.exe has none of it, which is a link-time fact), and only a"
+        " real-display window can build a graphics backend to draw with (an offscreen window refuses gpu by name"
+        " and leaves no picture). ONE launch runs the whole module: one session, two render_frame requests around"
+        " one camera orbit. 1 is what the worker's own counter reads: the camera the pictures are measured"
+        " against is the command line program's viewport reading, and every counter-proof is arithmetic over"
+        " readings the criterion builds",
     "test_155_the_window_run_draws_with_the_gpu": "[window-run] the object under test is which renderer this"
         " program draws a frame with, and that cell belongs to the host: a **real-display** window reports gpu"
         " and writes a frame with it (the pixels are that window's own session's), while its offscreen twin"
