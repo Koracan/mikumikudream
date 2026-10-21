@@ -70,7 +70,8 @@ SINGLE_DIGIT_MS = 10.0
 IN_PROCESS_PROFILE = "stable"
 
 #: 两条普通命令（`select_bone` 与**同帧** `set_frame`：库里的动作、什么都没改）与那条**点名**要外观
-#: 的请求（`appearance`：装配整批字节 + 两遍哈希 —— 那是「谁点名谁付钱」里该付的那一条）。
+#: 的请求（`appearance`：装配这一批 —— 顶点流是这一批自有的那一半，索引流与材质段是它指向的那份共享的
+#: 资产几何 —— 再给这同一批字节算一次内容摘要；那是「谁点名谁付钱」里该付的那一条）。
 ORDINARY_BONE = 2
 ORDINARY_FRAME = 0
 APPEARANCE_COMMAND = "appearance"

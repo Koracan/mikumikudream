@@ -968,11 +968,11 @@ void MainWindow::sync_viewport_to_session() {
     sync_viewport_size();
     if (viewport_ == nullptr)
         return;
-    const AppSession::AppViewport assembly = session_.assemble_viewport();
+    AppSession::AppViewport assembly = session_.assemble_viewport();
     if (status_ != nullptr && session_.has_session()) {
         status_->showMessage(QString::fromUtf8(("session:" + session_.state_text()).c_str()));
     }
-    hand_over_session_scene(assembly.ok ? assembly.scene : ViewportScene{});
+    hand_over_session_scene(assembly.ok ? std::move(assembly.scene) : ViewportScene{});
     refresh_panels();
 }
 
@@ -980,11 +980,11 @@ void MainWindow::show_the_session_now() {
     sync_viewport_size();
     if (viewport_ == nullptr)
         return;
-    const AppSession::AppViewport assembly = session_.assemble_viewport();
-    show_the_session_now(assembly.ok ? assembly.scene : ViewportScene{});
+    AppSession::AppViewport assembly = session_.assemble_viewport();
+    show_the_session_now(assembly.ok ? std::move(assembly.scene) : ViewportScene{});
 }
 
-void MainWindow::show_the_session_now(const ViewportScene &next) {
+void MainWindow::show_the_session_now(ViewportScene &&next) {
     if (timeline_ != nullptr) {
         if (TimelineSession *live = session_.timeline_session()) {
             const AppState state = session_.state();
@@ -994,7 +994,7 @@ void MainWindow::show_the_session_now(const ViewportScene &next) {
             timeline_->detach_session();
         }
     }
-    hand_over_session_scene(next);
+    hand_over_session_scene(std::move(next));
     refresh_panels();
     sync_resident_beat();
 }
@@ -1005,12 +1005,12 @@ void MainWindow::resident_world_beat() {
     sync_viewport_size();
     if (viewport_ == nullptr)
         return;
-    const AppSession::AppViewport assembly = session_.assemble_viewport();
+    AppSession::AppViewport assembly = session_.assemble_viewport();
     if (!assembly.ok)
         return;
     viewport_->arm_beat_present();
     PhaseTimer timer(Phase::ViewportBeatPresent);
-    hand_over_session_scene(assembly.scene);
+    hand_over_session_scene(std::move(assembly.scene));
 }
 
 bool MainWindow::resident_beat_wanted() const {
@@ -1057,7 +1057,7 @@ void MainWindow::changeEvent(QEvent *event) {
         sync_resident_beat();
 }
 
-void MainWindow::hand_over_session_scene(const ViewportScene &next) {
+void MainWindow::hand_over_session_scene(ViewportScene &&next) {
     if (resyncing_pixels_) {
         ++geometry_handovers_;
     } else {
@@ -1073,7 +1073,7 @@ void MainWindow::hand_over_session_scene(const ViewportScene &next) {
                           viewport_->scene().identity == next.identity &&
                           viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256;
         if (!same) {
-            viewport_->set_scene(next);
+            viewport_->set_scene(std::move(next));
             batch_width_ = pixels_width_;
             batch_height_ = pixels_height_;
         }
@@ -1158,7 +1158,9 @@ void MainWindow::apply_outcome(AppOutcome &outcome) {
     if (!outcome.upload_attempted)
         session_.name_the_appearance(&outcome);
     outcome.pose = session_.selected_pose();
-    show_the_session_now(outcome.upload_ok ? outcome.upload_scene : ViewportScene{});
+    //   这一批从答案里拿：答案要留着它（读它的那几格在交画面之后才被读），所以交出去的是它的一份
+    //   句柄拷贝 —— 顶点流与资产几何都是共享所有权，拷贝里没有那些字节。
+    show_the_session_now(outcome.upload_ok ? ViewportScene(outcome.upload_scene) : ViewportScene{});
     apply_view_flags(outcome.views);
     sync_menu_states();
     if (progress_ != nullptr && !session_.export_in_progress())

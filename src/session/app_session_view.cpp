@@ -86,7 +86,7 @@ AppSession::AppViewport AppSession::assemble_viewport() {
     request.frame = result.frame;
     request.width = viewport_width_;
     request.height = viewport_height_;
-    result.scene = build_viewport_scene_from_session(request, *session_);
+    result.scene = assemble_viewport_scene(request, *session_, &resident_assembly_);
     if (!result.scene.ok) {
         result.problem = result.scene.error;
         return result;
@@ -181,6 +181,11 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
                       " (it was assembled and its content digest was computed because this request named it:"
                       " the full-vertex skinning is the price of the assembly, and one more pass over those"
                       " bytes is the price of the digest)";
+    outcome.message += "; asset_geometry_id=" + std::to_string(asset_geometry_id()) +
+                       " asset_geometry_reused=" + (asset_geometry_reused() ? "yes" : "no") +
+                       " (the index stream and the material segments live in that one shared object: the same"
+                       " object means they hit, a new one means they were rebuilt; the vertex stream is this"
+                       " batch's own and is written again every time)";
     return finish(std::move(outcome));
 }
 
@@ -290,7 +295,15 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
     outcome.upload_last_identity = last_identity;
     outcome.upload_last_scene_frame = last_scene_frame;
     outcome.upload_last_vertex_bytes = last_vertex_bytes;
-    outcome.upload_last_facts = facts;
+    //   凭什么跳过：这一拍连同装配那一半的理由一起答出来——索引流与材质段住在共享的那一份
+    //   资产几何里，同一个对象就是它们命中（不必重建），新的一个就是它们重建过。
+    UploadFacts answered = facts;
+    answered.skipped =
+        facts.skipped + "; the assembly: the asset geometry #" + std::to_string(asset_geometry_id()) + " is " +
+        (asset_geometry_reused() ? "the same object as the previous batch (the index stream and the material segments"
+                                   " hit, they were not rebuilt)"
+                                 : "a new object (the index stream and the material segments were rebuilt)");
+    outcome.upload_last_facts = answered;
     const bool changed = first_identity != last_identity;
     outcome.message = "upload ledger (Viewport::uploads(), platform=" + platform + "): really uploaded " +
                       std::to_string(uploads) + " times; first identity " + first_identity + "; last identity " +
@@ -305,7 +318,7 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
                        " created_world_line_buffers=" + std::to_string(facts.created_world_line_buffers) +
                        " uploaded_vertex_bytes=" + std::to_string(facts.uploaded_vertex_bytes) +
                        " uploaded_index_bytes=" + std::to_string(facts.uploaded_index_bytes) +
-                       " skipped=" + facts.skipped;
+                       " skipped=" + answered.skipped;
     return finish(std::move(outcome));
 }
 
