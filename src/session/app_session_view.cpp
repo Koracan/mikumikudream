@@ -253,7 +253,7 @@ AppOutcome AppSession::note_console(const std::string &code, const std::string &
 AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::string &first_identity,
                                             const std::string &last_identity, int last_scene_frame,
                                             std::size_t last_vertex_bytes, const std::string &platform,
-                                            const std::string &action) {
+                                            const UploadFacts &facts, const std::string &action) {
     AppOutcome outcome = begin("upload_ledger", action);
     outcome.upload_platform = platform;
     if (platform.empty()) {
@@ -290,12 +290,22 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
     outcome.upload_last_identity = last_identity;
     outcome.upload_last_scene_frame = last_scene_frame;
     outcome.upload_last_vertex_bytes = last_vertex_bytes;
+    outcome.upload_last_facts = facts;
     const bool changed = first_identity != last_identity;
     outcome.message = "upload ledger (Viewport::uploads(), platform=" + platform + "): really uploaded " +
                       std::to_string(uploads) + " times; first identity " + first_identity + "; last identity " +
                       last_identity + " (scene frame " + std::to_string(last_scene_frame) + ", vertices " +
                       std::to_string(last_vertex_bytes) +
                       " bytes); identities changed=" + (changed ? std::string("yes") : std::string("no"));
+    //   这一拍重建了什么：新建了几个缓冲、传了多少字节、凭什么跳过 —— 连同这一批是哪一批。
+    outcome.message += "; this batch identity=" + last_identity +
+                       " created_vertex_buffers=" + std::to_string(facts.created_vertex_buffers) +
+                       " created_index_buffers=" + std::to_string(facts.created_index_buffers) +
+                       " created_material_buffers=" + std::to_string(facts.created_material_buffers) +
+                       " created_world_line_buffers=" + std::to_string(facts.created_world_line_buffers) +
+                       " uploaded_vertex_bytes=" + std::to_string(facts.uploaded_vertex_bytes) +
+                       " uploaded_index_bytes=" + std::to_string(facts.uploaded_index_bytes) +
+                       " skipped=" + facts.skipped;
     return finish(std::move(outcome));
 }
 

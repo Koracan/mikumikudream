@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cpu_render/display_options.h"
+#include "session/app_session.h"
 #include "session/editor_camera.h"
 #include "session/gizmo_session.h"
 #include "gui/render_core.h"
@@ -54,10 +55,13 @@ class Viewport : public QRhiWidget {
 
     struct UploadRecord {
         std::string identity;
+        //   顶点字节与索引字节仍是这一批带的**整条流**，不是真的传上去的那一段。
         std::size_t vertex_bytes = 0;
         std::size_t index_bytes = 0;
         std::size_t instances = 0;
         int frame = 0;
+        //   这一拍新建了几个缓冲、传了多少字节、凭什么跳过。
+        UploadFacts facts;
     };
     const std::vector<UploadRecord> &uploads() const { return uploads_; }
     bool scene_dirty() const { return resources_dirty_; }
