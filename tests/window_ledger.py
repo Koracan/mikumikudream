@@ -427,7 +427,7 @@ WINDOW_COLD_START_BUDGETS = {
         " 1 is what the worker's own counter reads. The camera the pictures are measured against is the command"
         " line program's viewport reading (mmdm.exe links no Qt, so it starts no window at all), and every"
         " counter-proof is arithmetic over readings the criterion builds itself"),
-    "test_172_the_batch_shares_the_asset_geometry": (1, "ONE offscreen window with its control port"
+    "test_175_the_batch_shares_the_asset_geometry": (1, "ONE offscreen window with its control port"
         " carries the whole module: the session that holds a loaded model is the object under test, and every"
         " reading of it (the appearance reading's own asset geometry cells, the batch identity, the handover"
         " count) comes off that one session. 1 is what the worker's own counter reads: the accounting arm"
@@ -668,7 +668,7 @@ WINDOW_HOST_REASONS = {
         " one camera orbit. 1 is what the worker's own counter reads: the camera the pictures are measured"
         " against is the command line program's viewport reading, and every counter-proof is arithmetic over"
         " readings the criterion builds",
-    "test_172_the_batch_shares_the_asset_geometry": "[window-run] what it judges is which asset"
+    "test_175_the_batch_shares_the_asset_geometry": "[window-run] what it judges is which asset"
         " geometry the assembled batch points at: that is a fact about a session that holds a loaded model,"
         " and the session operators (open_model, open_motion, edit_pose, undo, appearance) refuse by name on"
         " a host with no interactive context, so only the host with a window can answer them. ONE launch runs"

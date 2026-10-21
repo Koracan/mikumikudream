@@ -39,7 +39,7 @@
 - `tests/window_ledger.py`：新模块起一次窗口，在窗口冷启动预算表与宿主分布表里各登记一行（理由写在表里）。
 - `benchmarks/in_process_command_cost.py`：那句"装配整批字节 + 两遍哈希"已经不真了，改成"装配这一批（顶点流是这一批自有的那一半，索引流与材质段是它指向的那份共享的资产几何）+ 给这同一批字节算一次内容摘要"。这一条待测项量的是运行时的时间，不是写死的数，所以数字一个字没动。
 
-### 判据（tests/test_172_the_batch_shares_the_asset_geometry.py）
+### 判据（tests/test_175_the_batch_shares_the_asset_geometry.py）
 
 射程：产品自报的那两格（外观读数那句话里的 `asset_geometry_id` 与 `asset_geometry_reused`）、批次身份文本、视口 dump 的记账格、窗口那一层的交画面计数。**不读源码，不读墙钟**（这一条判据里没有一处取钟、没有一处等待、一个时长都没当判据）。
 
