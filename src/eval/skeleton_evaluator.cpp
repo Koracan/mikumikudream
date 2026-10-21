@@ -586,11 +586,14 @@ void collect_poses(std::vector<Runtime> &runtimes, std::vector<ModelEvaluation> 
     }
 }
 
-void apply_physics_write_back_and_collect(std::vector<Runtime> &runtimes, std::vector<ModelEvaluation> *results) {
+void apply_physics_write_back_and_collect(std::vector<Runtime> &runtimes, std::vector<ModelEvaluation> *results,
+                                          long long *write_backs, long long *after_physics_passes) {
     for (Runtime &runtime : runtimes)
         runtime.apply_physics_pose();
+    (*write_backs)++;
     for (Runtime &runtime : runtimes)
         runtime.evaluate_pass(true);
+    (*after_physics_passes)++;
     collect_poses(runtimes, results);
 }
 
@@ -689,6 +692,7 @@ MotionSampler &SkeletonEvaluator::sampler_for(std::size_t model_index, const Mod
         //   The state that was left behind samples through that cache, and a new cache is a new sampler: the
         //   state is dropped with the sampler it points at.
         resident_->clear();
+        resident_frame_ = -1;
     }
     return slot->sampler;
 }
@@ -729,6 +733,7 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame) {
 
     for (Runtime &runtime : runtimes)
         runtime.evaluate_pass(false);
+    fk_passes_++;
 
     collect_poses(runtimes, &before_write_back_);
 
@@ -750,8 +755,9 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame) {
     }
     stepper->end_frame(scene, frame);
 
-    apply_physics_write_back_and_collect(runtimes, &results_);
+    apply_physics_write_back_and_collect(runtimes, &results_, &write_backs_, &after_physics_passes_);
     resident_->take(scene, std::move(runtimes));
+    resident_frame_ = frame;
 }
 
 void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame) {
@@ -765,9 +771,11 @@ void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame) 
         runtime.prepare_frame(frame);
     for (Runtime &runtime : runtimes)
         runtime.evaluate_pass(false);
+    fk_passes_++;
     collect_poses(runtimes, &before_write_back_);
-    apply_physics_write_back_and_collect(runtimes, &results_);
+    apply_physics_write_back_and_collect(runtimes, &results_, &write_backs_, &after_physics_passes_);
     resident_->take(scene, std::move(runtimes));
+    resident_frame_ = frame;
 }
 
 bool SkeletonEvaluator::republish_the_physics_pass(Scene &scene) {
@@ -785,7 +793,7 @@ bool SkeletonEvaluator::republish_the_physics_pass(Scene &scene) {
             return false;
         }
     }
-    apply_physics_write_back_and_collect(resident_->runtimes, &results_);
+    apply_physics_write_back_and_collect(resident_->runtimes, &results_, &write_backs_, &after_physics_passes_);
     return true;
 }
 

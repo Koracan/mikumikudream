@@ -390,6 +390,17 @@ class TimelineSession {
     PreviewSwitchReadings switch_preview(WorldStartPoint point);
     PhysicsResetReadings reset_physics();
     bool continue_the_world_one_beat();
+
+    //   The three conditions the same-frame fast path is legal under, one answer each. The frame is an
+    //   argument so that a caller can ask about a frame the world is not on.
+    struct SameFrameConditions {
+        bool same_frame = false;
+        bool edit_version_unchanged = false;
+        bool on_the_cursor = false;
+        bool all_hold() const { return same_frame && edit_version_unchanged && on_the_cursor; }
+    };
+    SameFrameConditions same_frame_conditions(FrameIndex frame) const;
+
     bool world_stands_on_the_cursor() const;
     bool cache_enabled() const { return request_.frame_cache; }
     std::size_t cache_size() const { return cache_.size(); }
@@ -524,6 +535,9 @@ class TimelineSession {
     std::string violation_;
     bool write_edit_done_ = false;
     long long edit_version_ = 0;
+    //   The edit version the resident state of the evaluator was made with: the fast path is legal
+    //   only while that is still the current one.
+    long long resident_edit_version_ = -1;
     long long session_sequence_ = 0;
     long long content_sequence_ = 0;
     TimelineFrameSample scratch_;

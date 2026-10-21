@@ -21,9 +21,13 @@ CJK_SCAN files=<扫了几个源文件> literals=<表里有几条> cells=2
 CJK_LITERAL path=<文件> line=<行> body=<字面量正文> cells=3
 ENTRY name=<入口> visibility=<visible|internal> params=<n> cells=3
 ENTRY_PARAM name=<参数> entry=<入口> required=<0|1> takes_value=<0|1> repeatable=<0|1> cells=5
+BEAT name=<这一段的名字> advanced=<0|1> fk=<n> write_backs=<n> after_physics=<n> same_frame=<0|1>
+     edit_unchanged=<0|1> on_cursor=<0|1> pose=<摘要> cells=9
 ```
 
 `SESSIONDECL` 那一行的 `impl` 是实现函数的编号：两行用上同一份实现就拿到同一个号，所以「一行一个实现」在读数里读得出来。`face` 是这一行装出来的算子名，`-` 表示这一行没有算子面（那样它必须写一句为什么）。
+
+`BEAT` 那一行是「产品自己的一拍到底跑了什么」：三个计数（整趟求值的 FK 那一趟、物理写回、物理写回之后那一趟）、三条快路条件与那一拍之后画面那一批姿态的摘要。计数那一族是产品自报的读数，不是时长。
 
 - 头一行先报这一次一共打了几行：读者拿它对账，短了一截的读数不会冒充完整的一份。
 - 每行以 `cells=<n>` 收尾，数的是它前面的格。`PROBLEM` 是唯一没有格的行，它那件事实就是那整句话。
