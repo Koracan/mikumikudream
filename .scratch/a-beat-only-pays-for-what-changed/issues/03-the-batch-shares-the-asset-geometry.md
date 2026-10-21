@@ -35,7 +35,7 @@
 - `src/session/app_session_view.cpp`：`assemble_viewport()` 装配进那份常驻输出；外观读数那句话多报两格（`asset_geometry_id=` 与 `asset_geometry_reused=`）；上传账那条读数把装配那一半的理由填进 02 留的那一格 `skipped`（"凭什么跳过"：同一个对象 = 索引与材质命中；新的一个 = 它们重建过）。
 - `src/gui/shell.cpp`：交画面改成**只移动**（`hand_over_session_scene(ViewportScene &&)`，`set_scene(std::move(next))`）；答案那一批交出去的是它的一份**句柄**拷贝（答案要留着它：读它的那几格在交画面之后才被读）。
 - `src/gui/shell.h`：**不在本票的文件清单里**，但交画面的声明住在它里面（见下面的"边界"一节）：两行声明从 `const ViewportScene &` 改成 `ViewportScene &&`。
-- `tests/test_172_the_batch_shares_the_asset_geometry.py`（新）：这一票的判据。
+- `tests/test_175_the_batch_shares_the_asset_geometry.py`（新）：这一票的判据。收尾时改了号：同批的 06 号票已用 172、11 号票已用 173、08 号票已用 174。下面引用的原始输出里那个模块名是改号之前印出来的，那是当时的记录，不改。
 - `tests/window_ledger.py`：新模块起一次窗口，在窗口冷启动预算表与宿主分布表里各登记一行（理由写在表里）。
 - `benchmarks/in_process_command_cost.py`：那句"装配整批字节 + 两遍哈希"已经不真了，改成"装配这一批（顶点流是这一批自有的那一半，索引流与材质段是它指向的那份共享的资产几何）+ 给这同一批字节算一次内容摘要"。这一条待测项量的是运行时的时间，不是写死的数，所以数字一个字没动。
 
