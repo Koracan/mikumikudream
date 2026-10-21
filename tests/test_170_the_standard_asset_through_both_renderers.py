@@ -78,9 +78,9 @@ CENTROID_TOLERANCE = 0.03
 
 #: 把相机拉近八格（每格 1.2 倍）：那一片像素随面积一起变大，门槛才有余量。
 DOLLY_STEPS = 8
-#: 那一位声明让这个材质多画出来的像素数（实测 1087，门槛取四分之一）。
+#: 那一位声明让这个材质多画出来的像素数（实测 1342，门槛取四分之一）。
 MIN_CLAIM_PIXELS = 300
-#: 绕到另一边之后同一位的差至多是这一边的十分之一（实测 1 对 1087）。
+#: 绕到另一边之后同一位的差至多是这一边的十分之一（实测 1 对 1342）。
 HIDDEN_SHRINK = 10
 #: 绕到另一边：轨道是每一像素 0.01 弧度，314 像素是半圈。
 ORBIT_TO_THE_OTHER_SIDE = "314"
@@ -630,10 +630,11 @@ class TheStandardAssetThroughBothRenderersTest(unittest.TestCase):
         arm = self.first[CPU]
         problems = renderer_problems("the cpu arm", arm["answer"], CPU)
         facts = hue_facts(self.pictures["first"][CPU], floor=0)
-        print("[T170-hue-cpu] %dx%d drawn=%d pixel(s) with R != G or G != B = %d; the same frame drawn by the"
-              " gpu arm carries %d"
+        gpu = hue_facts(self.pictures["first"][GPU])
+        print("[T170-hue-cpu] %dx%d drawn=%d pixel(s) with R != G or G != B = %d; share_of_drawn=%.4f"
+              " (the same frame drawn by the gpu arm: %d pixel(s), %.4f)"
               % (self.pictures["first"][CPU][0], self.pictures["first"][CPU][1], facts["drawn"], facts["hued"],
-                 hue_facts(self.pictures["first"][GPU])["hued"]))
+                 facts["share_of_drawn"], gpu["hued"], gpu["share_of_drawn"]))
         problems += no_hue_problems("the cpu arm", self.pictures["first"][CPU])
         self.assertEqual(problems, [], "\n".join(problems))
 
@@ -694,8 +695,8 @@ class TheStandardAssetThroughBothRenderersTest(unittest.TestCase):
               " differing pixel(s) (%.4f of the ones this side shows; the material is hidden behind the body"
               " there)"
               % (other_way["differing"], other_way["differing"] / float(max(facts["differing"], 1))))
-        problems += claim_problems("the material on the far side of the body", self.pictures["claim"]["original"],
-                                   self.pictures["claim"]["control"])
+        problems += claim_problems("the material that declares culling disabled",
+                                   self.pictures["claim"]["original"], self.pictures["claim"]["control"])
         if other_way["differing"] * HIDDEN_SHRINK > facts["differing"]:
             problems.append("the same one bit changes %d pixel(s) with the material towards the camera and %d"
                             " with the body in front of it (only a factor of %.1f, and at least a factor of %d"
@@ -797,7 +798,7 @@ class TheCriteriaCanGoRedTest(unittest.TestCase):
         copy = self.picture_of([(200, 200, 200), None, (90, 90, 90)])
         self.assertEqual(claim_problems("the control arm", original, copy, floor=16), [],
                          "the control arm is red to begin with")
-        problems = claim_problems("the material on the far side of the body", original, original)
+        problems = claim_problems("the material that declares culling disabled", original, original)
         self.assertTrue(problems, "a copy that draws exactly the same picture as the original went green")
         self.assertIn("at least %d have to change" % MIN_CLAIM_PIXELS, "\n".join(problems))
         print("[T170-reverse-claim] %s" % problems[0])
