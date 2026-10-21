@@ -1010,6 +1010,7 @@ Operator make_physics_probe_operator() {
                     ",\"continue_world_frame\":" + jint(continue_readings.world_frame) +
                     ",\"continue_steps_delta\":" + jint(continue_delta) +
                     ",\"step_seconds\":" + jnum(run.step_seconds) + ",\"dt_text\":" + jstr(dt_text) + "}";
+            json += ",\"bone_report\":{\"builds\":" + jint(report.bone_report_builds) + "}";
             json +=
                 ",\"solver\":{\"iterations\":" + jint(profile.solver.iterations) +
                 ",\"split_impulse\":" + jbool(profile.solver.split_impulse) +
@@ -1138,6 +1139,10 @@ Operator make_physics_probe_operator() {
                 log_line(LogLevel::Info, "wrote " + *output + " (" + std::to_string(json.size()) + " bytes)"));
         }
 
+        log.push_back(log_line(LogLevel::Info,
+                               "bone report: builds=" + std::to_string(report.bone_report_builds) +
+                                   " while the frames were driven (the per-bone report is built when somebody asks "
+                                   "for it, so nobody asking means zero builds)"));
         const bool rest_ok = rest_snapshot_diff.changed == 0 && rest_file_diff.changed == 0;
         const std::string summary_text =
             "physics_probe: profile=" + profile.name + " frames=" + std::to_string(run.frames) +

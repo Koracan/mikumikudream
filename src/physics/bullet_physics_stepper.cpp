@@ -23,6 +23,18 @@
 
 namespace mmdm {
 
+namespace {
+
+bool eager_bone_report_red_arm() {
+    static const bool set = [] {
+        const char *text = std::getenv("MMDM_PHYSICS_EAGER_BONE_REPORT");
+        return text != nullptr && std::strcmp(text, "1") == 0;
+    }();
+    return set;
+}
+
+}
+
 std::uint64_t BulletPhysicsStepper::Impl::current_world_digest(const Scene &scene,
                                                                const PhysicsProfile &profile) const {
     return physics_world_digest(resolve_physics_inputs(profile, substeps), scene);
@@ -78,6 +90,17 @@ void BulletPhysicsStepper::build_world(Scene &scene, FrameIndex seed_frame) {
     impl_->seed_frame = seed_frame;
     impl_->build(scene, seeded_profile(), report_);
     impl_->built_digest = impl_->current_world_digest(scene, profile_);
+    capture_bone_names(scene);
+    bone_report_dirty_ = true;
+    bone_state_at_frame_end_ = false;
+    report_.bone_report_builds = bone_report_builds_;
+    if (eager_bone_report_red_arm()) {
+        impl_->warn_once(
+            "eager-bone-report",
+            "$MMDM_PHYSICS_EAGER_BONE_REPORT=1: the per-bone report is rebuilt at the end of every frame instead of "
+            "when somebody asks for it. This switch exists only to give 'the report is built when somebody asks' "
+            "a red arm whose two arms read the same bytes; no production entry point sets it.");
+    }
 }
 
 void BulletPhysicsStepper::perform_rebuild(Scene &scene, FrameIndex seed_frame, const PhysicsWorldRebuildNote &note) {
@@ -90,6 +113,10 @@ void BulletPhysicsStepper::perform_rebuild(Scene &scene, FrameIndex seed_frame, 
     impl_->seed_frame = seed_frame;
     impl_->build(scene, seeded_profile(), report_);
     impl_->built_digest = impl_->current_world_digest(scene, profile_);
+    capture_bone_names(scene);
+    bone_report_dirty_ = true;
+    bone_state_at_frame_end_ = false;
+    report_.bone_report_builds = bone_report_builds_;
     report_.world_rewound = note.previous_frame >= 0;
     if (note.previous_frame < 0) {
         impl_->warn_once(
@@ -125,7 +152,12 @@ void BulletPhysicsStepper::request_rebuild(FrameIndex seed_frame, const PhysicsW
     rebuild_note_ = note;
 }
 
-void BulletPhysicsStepper::reset_world() { impl_->reset_world(); }
+void BulletPhysicsStepper::reset_world() {
+    impl_->reset_world();
+    bone_names_.clear();
+    bone_report_dirty_ = true;
+    bone_state_at_frame_end_ = false;
+}
 
 void BulletPhysicsStepper::begin_frame(Scene &scene, FrameIndex frame) {
     if (rebuild_pending_) {
@@ -141,6 +173,7 @@ void BulletPhysicsStepper::begin_frame(Scene &scene, FrameIndex frame) {
 
     impl_->refresh_bone_poses(scene);
     impl_->place_kinematic_bodies();
+    bone_state_at_frame_end_ = false;
 }
 
 bool continue_resets_red_arm() {
@@ -302,23 +335,61 @@ void BulletPhysicsStepper::end_frame(Scene &scene, FrameIndex frame) {
         report_.has_start_frame = true;
     }
 
+    bone_state_at_frame_end_ = true;
+    if (eager_bone_report_red_arm()) {
+        build_bone_report();
+    } else {
+        bone_report_dirty_ = true;
+    }
+    report_.bone_report_builds = bone_report_builds_;
+    report_.warnings = impl_->warnings;
+}
+
+const PhysicsRunReport &BulletPhysicsStepper::report() const {
+    // The report may only be rebuilt while the bone state is still the one the frame ended with: the next
+    // begin_frame() replaces it with the animated pose, and a report built from that pose would not be the report
+    // of the frame that ended.
+    if (bone_report_dirty_ && bone_state_at_frame_end_) {
+        build_bone_report();
+    }
+    return report_;
+}
+
+void BulletPhysicsStepper::build_bone_report() const {
     report_.bones.clear();
-    for (std::size_t model = 0; model < impl_->bone_pose.size(); ++model) {
-        for (std::size_t bone = 0; bone < impl_->bone_pose[model].size(); ++bone) {
-            PhysicsBonePose entry;
-            entry.model = model;
-            entry.bone = static_cast<int>(bone);
-            if (model < scene.models.size() && bone < scene.models[model].skeleton.bones.size()) {
-                entry.name = scene.models[model].skeleton.bones[bone].name;
+    if (impl_ != nullptr) {
+        for (std::size_t model = 0; model < impl_->bone_pose.size(); ++model) {
+            for (std::size_t bone = 0; bone < impl_->bone_pose[model].size(); ++bone) {
+                PhysicsBonePose entry;
+                entry.model = model;
+                entry.bone = static_cast<int>(bone);
+                if (model < bone_names_.size() && bone < bone_names_[model].size()) {
+                    entry.name = bone_names_[model][bone];
+                }
+                const btTransform &pose = impl_->bone_pose[model][bone];
+                entry.position = bullet_stepper_detail::to_vec3(pose.getOrigin());
+                entry.rotation = bullet_stepper_detail::to_vec4(pose.getRotation());
+                entry.physics_driven = impl_->driven_rotation[model][bone] != 0;
+                report_.bones.push_back(std::move(entry));
             }
-            const btTransform &pose = impl_->bone_pose[model][bone];
-            entry.position = bullet_stepper_detail::to_vec3(pose.getOrigin());
-            entry.rotation = bullet_stepper_detail::to_vec4(pose.getRotation());
-            entry.physics_driven = impl_->driven_rotation[model][bone] != 0;
-            report_.bones.push_back(std::move(entry));
         }
     }
-    report_.warnings = impl_->warnings;
+    ++bone_report_builds_;
+    bone_report_dirty_ = false;
+}
+
+void BulletPhysicsStepper::capture_bone_names(const Scene &scene) {
+    // The report is built later than the frame that produced it, and it has no scene to ask: the names belong to
+    // the world, so they are kept with it.
+    bone_names_.clear();
+    bone_names_.resize(scene.models.size());
+    for (std::size_t model = 0; model < scene.models.size(); ++model) {
+        const std::vector<Bone> &bones = scene.models[model].skeleton.bones;
+        bone_names_[model].reserve(bones.size());
+        for (const Bone &bone : bones) {
+            bone_names_[model].push_back(bone.name);
+        }
+    }
 }
 
 void BulletPhysicsStepper::current_body_samples(std::vector<PhysicsBodySample> &out) const {

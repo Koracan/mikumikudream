@@ -120,6 +120,8 @@ struct PhysicsRunReport {
     std::vector<PhysicsBodyReport> bodies;
     std::vector<PhysicsJointReport> joints;
     std::vector<PhysicsBonePose> bones;
+    // How many times the per-bone report was built by the end of the last frame: 0 means nobody asked for it.
+    long long bone_report_builds = 0;
     std::vector<std::string> warnings;
     PhysicsSettlingReport settling;
     ImplicitGroundReport implicit_ground;
