@@ -505,6 +505,8 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
 
     QRhiResourceUpdateBatch *batch = graphics_->nextResourceUpdateBatch();
     Upload tally;
+    //   凭什么跳过：这一格记的是**这一拍真的没做的事**的理由（没有东西可放进去的那一份）。
+    std::vector<std::string> skipped;
     for (const RenderCoreInstance &instance : frame.instances) {
         const std::size_t vertex_bytes = instance.vertex_floats * sizeof(float);
         tally.vertex_bytes += vertex_bytes;
@@ -528,8 +530,11 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
             }
             batch->uploadStaticBuffer(vertex_buffer, instance.vertices);
             vertex_buffers_.push_back(vertex_buffer);
+            tally.facts.created_vertex_buffers += 1;
+            tally.facts.uploaded_vertex_bytes += vertex_bytes;
         } else {
             vertex_buffers_.push_back(nullptr);
+            skipped.push_back("instance " + std::to_string(instance.index) + " carries no vertex stream");
         }
         const std::size_t index_bytes = instance.index_count * sizeof(std::uint32_t);
         if (instance.indices != nullptr && instance.index_count > 0) {
@@ -550,8 +555,11 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
             }
             batch->uploadStaticBuffer(index_buffer, instance.indices);
             index_buffers_.push_back(index_buffer);
+            tally.facts.created_index_buffers += 1;
+            tally.facts.uploaded_index_bytes += index_bytes;
         } else {
             index_buffers_.push_back(nullptr);
+            skipped.push_back("instance " + std::to_string(instance.index) + " carries no index stream");
         }
         index_counts_.push_back(static_cast<std::uint32_t>(instance.index_count));
     }
@@ -559,6 +567,8 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     std::size_t segments = 0;
     for (const RenderCoreInstance &instance : frame.instances)
         segments += segment_count_of(instance);
+    if (segments == 0)
+        skipped.push_back("this batch carries no material segment");
     if (segments > 0) {
         const std::size_t bytes = segments * kMaterialUniformStride;
         material_buffer_ =
@@ -570,6 +580,7 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
             material_buffer_ = nullptr;
             return false;
         }
+        tally.facts.created_material_buffers += 1;
         std::size_t at = 0;
         std::size_t built_in_toons = 0;
         std::size_t subtexture_materials = 0;
@@ -730,6 +741,20 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         }
         batch->uploadStaticBuffer(world_wire_buffer_, wires.data());
         world_wire_vertices_ = static_cast<std::uint32_t>(wires.size() / kWireFloats);
+        tally.facts.created_world_line_buffers += 1;
+    } else {
+        skipped.push_back("this batch carries no world line");
+    }
+    if (skipped.empty()) {
+        tally.facts.skipped = "nothing was skipped";
+    } else {
+        std::string joined;
+        for (const std::string &reason : skipped) {
+            if (!joined.empty())
+                joined += "; ";
+            joined += reason;
+        }
+        tally.facts.skipped = joined;
     }
     cb->resourceUpdate(batch);
     if (uploaded != nullptr)

@@ -201,6 +201,18 @@ struct AppDigest {
     std::string problem;
 };
 
+//   这一拍上传的那几格：新建了几个缓冲、传了多少字节、凭什么跳过。
+//   顶点字节与索引字节是**真的传上去的那一份**（整条流的那几格在别处，两者的差就是省下的活）。
+struct UploadFacts {
+    std::size_t created_vertex_buffers = 0;
+    std::size_t created_index_buffers = 0;
+    std::size_t created_material_buffers = 0;
+    std::size_t created_world_line_buffers = 0;
+    std::size_t uploaded_vertex_bytes = 0;
+    std::size_t uploaded_index_bytes = 0;
+    std::string skipped;
+};
+
 struct AppAppearance {
     bool has_session = false;
     bool attempted = false;
@@ -272,6 +284,7 @@ struct AppOutcome {
     int upload_last_scene_frame = 0;
     std::size_t upload_last_vertex_bytes = 0;
     std::string upload_platform;
+    UploadFacts upload_last_facts;
     int playback_ticks = 0;
     int playback_from_frame = 0;
     int playback_to_frame = 0;
@@ -454,6 +467,7 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome note_viewport_ledger(std::size_t uploads, const std::string &first_identity,
                                     const std::string &last_identity, int last_scene_frame,
                                     std::size_t last_vertex_bytes, const std::string &platform,
+                                    const UploadFacts &facts = UploadFacts(),
                                     const std::string &action = std::string());
 
     const std::string &last_error() const { return last_error_; }

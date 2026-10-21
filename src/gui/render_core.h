@@ -4,6 +4,7 @@
 #include "cpu_render/vertex_format.h"
 #include "eval/math.h"
 #include "gui/texture_table.h"
+#include "session/app_session.h"
 
 #include <QtCore/QSize>
 #include <QtGui/QColor>
@@ -94,6 +95,8 @@ class RenderCore {
         std::size_t instances = 0;
         std::size_t vertex_bytes = 0;
         std::size_t index_bytes = 0;
+        //   这一拍新建了几个缓冲、传了多少字节、凭什么跳过。
+        UploadFacts facts;
     };
 
     RenderCore() = default;

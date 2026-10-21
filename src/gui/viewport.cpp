@@ -267,6 +267,7 @@ bool Viewport::upload_the_scene(QRhiCommandBuffer *cb, std::string *failure) {
     record.frame = scene_.frame;
     record.vertex_bytes = uploaded.vertex_bytes;
     record.index_bytes = uploaded.index_bytes;
+    record.facts = uploaded.facts;
     uploads_.push_back(record);
     report_.uploads = uploads_.size();
     report_.identity = record.identity;

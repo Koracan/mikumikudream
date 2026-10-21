@@ -78,6 +78,23 @@ SMOKE_VIEWPORT = re.compile(
     r"^\[OK\]\s+mmdm_viewport \[[^\]]*\]: visible=1 size=(?P<width>\d+)x(?P<height>\d+)$")
 DUMP_CAMERA = re.compile(
     r"aspect=(?P<aspect>\S+) camera_matrix_sha256=(?P<camera>[0-9a-f]{64})")
+#   上传账那条具名读数里新添的几格：这一拍新建了几个缓冲、传了多少字节、凭什么跳过。
+CELLS = re.compile(
+    r"this batch identity=(?P<identity>.*?) "
+    r"created_vertex_buffers=(?P<vertex_buffers>\d+) "
+    r"created_index_buffers=(?P<index_buffers>\d+) "
+    r"created_material_buffers=(?P<material_buffers>\d+) "
+    r"created_world_line_buffers=(?P<world_line_buffers>\d+) "
+    r"uploaded_vertex_bytes=(?P<vertex_bytes>\d+) "
+    r"uploaded_index_bytes=(?P<index_bytes>\d+) "
+    r"skipped=(?P<skipped>.*)$")
+#   批身份里的那几个数：这一批带了多少实例、顶点与索引。
+BATCH_NUMBERS = re.compile(
+    r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:(?P<instances>\d+)/"
+    r"vertices:(?P<vertices>\d+)/indices:(?P<indices>\d+)$")
+#   顶点流是八格 float（位置 / 法线 / uv），索引是四字节一个的整数：顶点流的步长与索引的步长。
+VERTEX_STRIDE = 32
+INDEX_STRIDE = 4
 ACTION_LINE = re.compile(
     r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=(?P<objectName>\S+) "
     r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
@@ -244,6 +261,60 @@ def smoke_viewport_size(proc):
 
 def actions(proc):
     return _line_map(proc, ACTION_SIG, ACTION_LINE, key="name")
+
+
+def ledger_cells_of(message):
+    """上传账那条具名读数里的新格：这一拍新建了几个缓冲、传了多少字节、凭什么跳过。"""
+    match = CELLS.search(message or "")
+    return match.groupdict() if match else None
+
+
+def ledger_expectations(viewport):
+    """这一格该答什么：批身份里的那几个数，加上这一批整条顶点流与索引流的字节。"""
+    identity = viewport["upload_identity"]
+    match = BATCH_NUMBERS.match(identity)
+    if match is None:
+        return None
+    numbers = match.groupdict()
+    instances = int(numbers["instances"])
+    vertices = int(numbers["vertices"])
+    indices = int(numbers["indices"])
+    return {
+        "identity": identity,
+        #   每一个实例一份顶点缓冲与一份索引缓冲。
+        "vertex_buffers": instances,
+        "index_buffers": instances,
+        #   这一批的材质段装在一份 uniform 缓冲里，网格与坐标轴的线装在另一份里：各一份。
+        "material_buffers": 1,
+        "world_line_buffers": 1,
+        "vertex_bytes": vertices * VERTEX_STRIDE,
+        "index_bytes": indices * INDEX_STRIDE,
+    }
+
+
+def ledger_cell_problems(cells, expected):
+    problems = []
+    if cells is None:
+        return ["the upload ledger's answer carries none of the cells that say what this beat rebuilt"
+                " (the created vertex / index / material / world-line buffers, the uploaded vertex and"
+                " index bytes, and why something was skipped)"]
+    if cells["identity"] != expected["identity"]:
+        problems.append("the cells name the batch %r while the ledger's last identity is %r: the answer does"
+                        " not say which batch these cells belong to"
+                        % (cells["identity"], expected["identity"]))
+    for name, key in (("created vertex buffers", "vertex_buffers"),
+                      ("created index buffers", "index_buffers"),
+                      ("created material buffers", "material_buffers"),
+                      ("created world-line buffers", "world_line_buffers"),
+                      ("uploaded vertex bytes", "vertex_bytes"),
+                      ("uploaded index bytes", "index_bytes")):
+        got = int(cells[key])
+        want = expected[key]
+        if got != want:
+            problems.append("the %s cell reads %d, expected %d" % (name, got, want))
+    if not cells["skipped"].strip():
+        problems.append("the skipped cell is empty: the reading does not say why something was skipped")
+    return problems
 
 
 def dump_camera(proc):
@@ -712,6 +783,44 @@ class ContractTest(ProbeCase):
         self.assertEqual(helped.returncode, 0, text_of(helped))
         self.assertNotIn("window_probe", helped.stdout, helped.stdout)
 
+
+
+
+class UploadLedgerCellsTest(ProbeCase):
+    """上传账那条具名读数答出这一拍重建了什么（真窗口那一半：无头那一份照旧具名拒绝）。"""
+
+    LEDGER_OPS = FIXTURE + ["frame:5", "ledger", "trigger:mmdm_action_new_project", "ledger"]
+
+    def the_real_ledger(self):
+        proc = run_probe(*self.LEDGER_OPS, platform="windows")
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        step = steps(proc).get(3)
+        viewport = viewports(proc).get(3)
+        self.assertIsNotNone(step, "the probe printed no [STEP] line for the ledger op:\n%s" % text_of(proc))
+        self.assertIsNotNone(viewport, "the probe printed no [VIEWPORT] line for the ledger op:\n%s" % text_of(proc))
+        return step, viewport
+
+    def test_the_ledger_answers_what_this_beat_rebuilt(self):
+        step, viewport = self.the_real_ledger()
+        expected = ledger_expectations(viewport)
+        self.assertIsNotNone(expected, "the ledger's last identity is not a batch identity: %s" % viewport["raw"])
+        #   旧格没改义：这一批的顶点字节仍然是整条流（顶点个数 × 顶点流的步长），不是被上传的那一段。
+        self.assertEqual(int(viewport["upload_vertex_bytes"]), expected["vertex_bytes"],
+                         "the vertex bytes of this batch are %s, expected the whole stream (%d bytes):\n%s"
+                         % (viewport["upload_vertex_bytes"], expected["vertex_bytes"], viewport["raw"]))
+        problems = ledger_cell_problems(ledger_cells_of(step["message"]), expected)
+        self.assertEqual(problems, [], "\n".join(problems) + "\n" + step["raw"])
+
+    def test_a_wrong_cell_is_red_and_names_the_number_it_read(self):
+        step, viewport = self.the_real_ledger()
+        expected = ledger_expectations(viewport)
+        doctored = re.sub(r"created_vertex_buffers=\d+", "created_vertex_buffers=99", step["message"])
+        self.assertNotEqual(doctored, step["message"],
+                            "the doctored reading is the very same reading: nothing was filled wrong")
+        problems = ledger_cell_problems(ledger_cells_of(doctored), expected)
+        self.assertTrue(problems, "a cell that reads 99 instead of the number of buffers this beat really"
+                              " created is green: this criterion cannot see a wrong number")
+        self.assertIn("99", " ".join(problems), "\n".join(problems))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

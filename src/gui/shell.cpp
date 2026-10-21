@@ -739,9 +739,13 @@ const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
     }
     case WindowOpKind::ViewportLedger: {
         const ViewportLedger ledger = viewport_ledger();
+        //   这一拍那几格（新建了几个缓冲、传了多少字节、凭什么跳过）跟着最后那一条记录走。
+        UploadFacts facts;
+        if (viewport_ != nullptr && !viewport_->uploads().empty())
+            facts = viewport_->uploads().back().facts;
         outcome = session_.note_viewport_ledger(ledger.uploads, ledger.first_identity, ledger.last_identity,
                                                 ledger.last_scene_frame, ledger.last_vertex_bytes,
-                                                QGuiApplication::platformName().toStdString());
+                                                QGuiApplication::platformName().toStdString(), facts);
         break;
     }
     //   四条手势是一条算子，op 串那几个前缀只是把一段文本写成参数。
