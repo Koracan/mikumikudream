@@ -130,6 +130,7 @@ class Viewport : public QRhiWidget {
   private:
     void reset_resources();
     bool build_resources(QRhiCommandBuffer *cb, std::string *failure);
+    bool upload_the_scene(QRhiCommandBuffer *cb, std::string *failure);
     RenderCoreFrame render_core_frame();
     std::vector<RenderCoreWire> handle_wires(float to_device_pixels);
     bool deliver_view_navigation(const ViewNavigationEvent &input);

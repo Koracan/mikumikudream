@@ -109,6 +109,12 @@ class RenderCore {
     void release();
 
     bool ready() const { return ready_; }
+    //   The device-level resources (pipelines, samplers, the texture table) belong to one device and one
+    //   render target: they stay valid until either of those changes, and a new batch of geometry does not
+    //   touch them.
+    bool prepared_for(QRhi *graphics, QRhiRenderTarget *target) const {
+        return ready_ && graphics_ == graphics && target_ == target;
+    }
     QRhiGraphicsPipeline *pipeline() const { return model_pipelines_.cells[0][0]; }
     const RenderCoreDisplay &display() const { return display_; }
 

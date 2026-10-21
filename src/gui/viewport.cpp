@@ -247,12 +247,15 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
     display.clear_colour = viewport_clear_colour();
     if (!core_.prepare(graphics, renderTarget(), display, failure))
         return false;
+    resources_ready_ = true;
+    return upload_the_scene(cb, failure);
+}
 
+bool Viewport::upload_the_scene(QRhiCommandBuffer *cb, std::string *failure) {
     const RenderCoreFrame frame = render_core_frame();
     RenderCore::Upload uploaded;
     if (!core_.upload(cb, frame, &uploaded, failure))
         return false;
-    resources_ready_ = true;
 
     //   这一批的身份**取装配交进来的那一格**：它就是刚才被交下来的那一批
     //   （同一份数据、同一次装配）。从前这里把整份几何再哈希一遍，算出来的是同一个值
@@ -345,9 +348,13 @@ void Viewport::render(QRhiCommandBuffer *cb) {
 
     if (resources_dirty_) {
         std::string failure;
-        reset_resources();
-        resources_ready_ = false;
-        if (!build_resources(cb, &failure)) {
+        //   设备那一层（管线、采样器、贴图表）只属于一台设备与一个渲染目标：一批新几何不重建它们，
+        //   只有设备或渲染目标真的换了才整套重来。贴图因此跨帧活着，不会每一拍重解一遍、重传一遍。
+        const bool the_device_changed = !core_.prepared_for(graphics, renderTarget());
+        if (the_device_changed)
+            reset_resources();
+        const bool uploaded = the_device_changed ? build_resources(cb, &failure) : upload_the_scene(cb, &failure);
+        if (!uploaded) {
             report_.ok = false; // 重传失败 = 这一次渲染没成：调用方按已有的口径判红
             report_.failure = failure + "\n       " + rhi_environment_report();
             return;
