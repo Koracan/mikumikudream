@@ -34,11 +34,11 @@
 - `src/gui/render_core.cpp`：`upload()` 不再第一句就 `drop_geometry()`，改成四族各自决定。顶点缓冲在 Direct3D11 那一格建成 `Dynamic`（可覆写），容量不变就 `updateDynamicBuffer` 覆写那一份（新建 0，字节照旧是整条流）；别的后端照旧每拍新建（`Immutable` + `uploadStaticBuffer`）。索引缓冲命中就留着上一拍那一份（不重建、不重传）。材质那一族命中就留着那份 uniform 缓冲与逐段着色资源。世界线命中就留着那条线。`drop_geometry()` 现在把身份一起放下（缓冲没了，"同一份"就无从说起）。新增 `the_backend_name()`：后端名由 `rhi_backend_name` 给，`MMDM_VIEWPORT_BACKEND_NAME` 只是让那一格报出别的名字的**反证注入**（默认空 = 不注入，报的就是这台设备自己的名字）。
 - `src/gui/viewport.cpp`：`render_core_frame()` 把两样身份交给核心 —— 每一份实例的 `data.geometry->id`，与显示声明算出来的 `world_line_identity`（网格 / 坐标轴那两个开关）。
 - `src/gui/viewport.h`：**没改**。`UploadRecord` 已经带着 02 号票那几格（`UploadFacts`），这一票只是让那几格答出真的数。
-- `tests/test_176_the_viewport_rebuilds_only_what_changed.py`（新）：这一票的判据。
+- `tests/test_177_the_viewport_rebuilds_only_what_changed.py`（新）：这一票的判据。
 - `tests/test_62_viewport_timeline_binding.py`：撞到的那一条判据改了期望，并补了反证（见下）。
 - `tests/window_ledger.py`：新模块起两次窗口（两条臂各一次：后端判断那一格一次报 D3D11、一次报别的名字），在窗口冷启动预算表与宿主分布表里各登记一行（理由写在表里）。
 
-### 判据（tests/test_176_the_viewport_rebuilds_only_what_changed.py）
+### 判据（tests/test_177_the_viewport_rebuilds_only_what_changed.py）
 
 射程：上传账那条具名读数自己报的那几格（这一拍新建了几个缓冲、传了多少字节、凭什么跳过），加上批次身份文本里的那几个数与整条流的字节。**不读源码，不读墙钟**（这一条判据里没有一处取钟、没有一处等待、一个时长都没当判据）。接缝只有一条：真窗口上的那条上传账（无头那一份照旧具名拒绝：没有 RHI 就没有上传）。
 

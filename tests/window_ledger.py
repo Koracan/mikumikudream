@@ -454,7 +454,7 @@ WINDOW_COLD_START_BUDGETS = {
         " 'gpu' on a host that has no graphics backend, and the very same request without the device. 2 is"
         " what the worker's own counter reads: the third reading (what the command line host's cell says) is"
         " a background host (mmdm.exe) and starts no window at all"),
-    "test_176_the_viewport_rebuilds_only_what_changed": (2, "TWO real-display window runs, one per arm: the"
+    "test_177_the_viewport_rebuilds_only_what_changed": (2, "TWO real-display window runs, one per arm: the"
         " Direct3D11 one (the reusable vertex buffer) and the one where the backend judgment reports another"
         " backend (the fallback that creates the buffer again every beat). They cannot share one window: the"
         " backend judgment is read once per process, so the two arms are two runs. 2 is what the worker's own"
@@ -702,7 +702,7 @@ WINDOW_HOST_REASONS = {
         " reports that gpu cannot be honoured here and refuses it by name - the two arms need the two kinds of"
         " window, and no host that has no window can answer either of them. The command line host's cell"
         " (still cpu) is read on a background host (mmdm.exe), which costs this row no window",
-    "test_176_the_viewport_rebuilds_only_what_changed": "[window-run] what it judges is the upload ledger of a"
+    "test_177_the_viewport_rebuilds_only_what_changed": "[window-run] what it judges is the upload ledger of a"
         " window that really drew: the cells that say what this beat rebuilt (how many buffers were created, how"
         " many bytes were transferred, why something was skipped) only exist where a graphics device came up, so"
         " the headless half of this family answers nothing at all (the ledger is refused by name there). A host"
