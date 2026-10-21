@@ -2,7 +2,7 @@
 
 #include "cpu_render/display_options.h"
 #include "cpu_render/raster.h"
-#include "session/phase_ledger.h" // 常驻那一拍"画出去"那一段的计时（唯一那份计时帮手）
+#include "session/phase_ledger.h" // 常驻那一拍"上传+画"那一段的计时（唯一那份计时帮手）
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QPoint>
