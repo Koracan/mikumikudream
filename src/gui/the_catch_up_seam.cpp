@@ -20,6 +20,11 @@ void MainWindow::attach_the_timeline(bool seek) {
     if (TimelineSession *live = session_.timeline_session()) {
         const AppState state = session_.state();
         const int initial = state.frame >= 0 ? state.frame : state.start_frame;
+        //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range / sync_timer。
+        if (!seek && timeline_->attached_to(live)) {
+            timeline_->show_frame(initial);
+            return;
+        }
         timeline_->attach_session(live, state.start_frame, state.end_frame, initial, seek);
     } else {
         timeline_->detach_session();

@@ -28,9 +28,10 @@ class TimelinePanel : public QWidget {
     static const char *const kDataName;
 
     //   seek=false：只让游标那一格跟上，不把世界推到这一帧（推世界是装配的事，不是控件的事）。
-    void attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame,
-                        bool seek = true);
+    void attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame, bool seek = true);
     void show_frame(int frame);
+    //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range / sync_timer，那不是移游标。
+    bool attached_to(const TimelineSession *session) const { return session_ == session; }
     void detach_session();
 
     void set_range(int start_frame, int end_frame);

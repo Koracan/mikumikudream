@@ -902,7 +902,11 @@ void MainWindow::the_viewport_pixels_moved() {
     if (width == pixels_width_ && height == pixels_height_)
         return;
     resyncing_pixels_ = true;
-    show_the_session_now();
+    //   控件改了尺寸要重交的是**手里那一批**：装配这一帧是谁点名的谁负责（具名的 flush / 被驱动那一侧），
+    //   不是"控件变宽了"。这里若重新装配，导出预览里一条只挪游标的命令就会把世界跑一遍。
+    sync_viewport_size();
+    hand_over_session_scene(ViewportScene(viewport_->scene()));
+    refresh_panels();
     resyncing_pixels_ = false;
 }
 
