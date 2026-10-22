@@ -16,10 +16,12 @@ for _path in (HERE, TOOLS):
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 import hashing  # noqa: E402
-from test_59_window_wiring import account_line_of  # noqa: E402
-from account_declaration_support import accounting_line_problems  # noqa: E402
+from account_declaration_support import accounting_line_problems, declared_a_reading  # noqa: E402
 import window_batch  # noqa: E402
 import portable_common as common  # noqa: E402
+
+import gui_entries_support as gui_entries  # noqa: E402
+from api_json_support import entry_page_text  # noqa: E402
 
 import tmp_root
 
@@ -46,8 +48,9 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
 
 HEX64 = r"[0-9a-f]{64}"
 
+# [STEP] 里那一格是"这一次输入怎么写的"：--op 那条路交一个动词串，脚本那条路交算子名加参数（可能带空格）。
 STEP = re.compile(
-    r"^\[STEP\] window op (?P<index>[0-9]+) (?P<op>[^ ]+) ok=(?P<ok>[01]) status=(?P<status>[^ ]+) "
+    r"^\[STEP\] window op (?P<index>[0-9]+) (?P<op>.+?) ok=(?P<ok>[01]) status=(?P<status>[^ ]+) "
     r"action=(?P<action>[^ ]+) command=(?P<command>[^ ]+) account_delta=(?P<account_delta>-?[0-9]+) "
     r"account_lines=(?P<account_lines>[0-9]+) record_delta=(?P<record_delta>-?[0-9]+) "
     r"record_lines=(?P<record_lines>[0-9]+) upload=(?P<upload>[^ ]+) viewport=(?P<viewport>[^ ]+) "
@@ -96,6 +99,28 @@ ACTION_LINE = re.compile(r"^\[OK\]\s+window action (?P<name>[^ ]+) ")
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
+SCRIPTS = {}
+
+
+def call(the_operator, **params):
+    """脚本里一条算子调用的实参：算子名加参数，参数照声明点名。"""
+    return ", ".join(["%r" % the_operator] + ["%s=%r" % (key, value) for key, value in sorted(params.items())])
+
+
+def script_file(ops):
+    """同一串调用落同一份脚本：同一串调用因此仍只起一次窗口（预算那头也不动）。"""
+    key = tuple(ops)
+    path = SCRIPTS.get(key)
+    if path is None:
+        if not os.path.isdir(TMP):
+            os.makedirs(TMP)
+        path = os.path.join(TMP, "script-%02d.py" % len(SCRIPTS))
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("import mmdm\n" + "".join("mmdm.invoke_operator(%s)\n" % op for op in ops))
+        SCRIPTS[key] = path
+    return path
+
+
 def run_probe(*ops, **kwargs):
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
@@ -103,8 +128,8 @@ def run_probe(*ops, **kwargs):
     if kwargs:
         raise TypeError("run_probe got extra keyword arguments: %r" % (kwargs,))
     argv = ["window_probe"]
-    for op in ops:
-        argv += ["--op", op]
+    if ops:
+        argv += ["--script", script_file(ops)]
     if shot is not None:
         argv += ["--shot", shot]
     environment = gui_environment()
@@ -237,7 +262,46 @@ def numbers(text):
     return tuple(float(piece.strip()) for piece in text.split(","))
 
 
-FIXTURE = ["open-model:" + PICK_MODEL, "open-motion:" + PICK_MOTION]
+FIXTURE = [call("open_model", path=PICK_MODEL), call("open_motion", path=PICK_MOTION)]
+PROBE_ENTRY = "window_probe"
+#: 这一族里"做一次恰好一行"、而那一行落在**前台记录**里（不是会话账）的那几条：相机手势。
+THE_LINE_LANDS_IN_THE_RECORD = ("move_camera",)
+
+
+def account_line_of_a_step(step):
+    """这一次调用该落几行会话账：读的是产品那条算子的声明（读一次一行都不写）；名字不是一条算子
+    （窗口自己的 pointer_* / view_navigation / playback_ticks 那几条）就只动前台记录，会话账不动。"""
+    if step["ok"] != "1":
+        return 0
+    name = step["command"]
+    reading = declared_a_reading(name)
+    if reading is None or reading:
+        return 0
+    return 0 if name in THE_LINE_LANDS_IN_THE_RECORD else 1
+
+
+#: 帮助页里那一行"这里开始一个长名字"的形状（只读产品打印的文本）
+A_PARAMETER_ROW = re.compile(r"^[ \t]+(?P<name>--[a-z][a-z0-9-]*)\b")
+
+
+def rendered_parameters(entry):
+    page = entry_page_text(run_gui("--help", entry), entry)
+    return [match.group("name")[2:] for match in
+            (A_PARAMETER_ROW.match(line) for line in page.split("\n")) if match is not None]
+
+
+def help_versus_declaration_problems(entry, declared=None, helped=None):
+    """帮助报的参数集合与入口声明 —— 两向对账，多一个少一个都要点名。"""
+    wanted = gui_entries.declared_params_of(entry) if declared is None else declared
+    shown = rendered_parameters(entry) if helped is None else helped
+    problems = []
+    for name in sorted(set(wanted) - set(shown)):
+        problems.append("the entry %r declares --%s and its help starts no line with it: the rendering did not"
+                        " keep up with the declaration" % (entry, name))
+    for name in sorted(set(shown) - set(wanted)):
+        problems.append("the help of %r prints --%s and the declaration gives that entry no such name: the help"
+                        " says something the binary does not have" % (entry, name))
+    return problems
 
 
 class ProbeCase(unittest.TestCase):
@@ -256,7 +320,7 @@ class ProbeCase(unittest.TestCase):
         #   一行。期望值不从动词名单来 —— 名单会与声明漂开，而声明是产品自己那份。
         problems = accounting_line_problems(step)
         self.assertEqual(problems, [], "\n".join(problems))
-        expected = account_line_of(step["op"], step["ok"] == "1") if account_delta is None else account_delta
+        expected = account_line_of_a_step(step) if account_delta is None else account_delta
         self.assertEqual(step["account_delta"], str(expected),
                          "op '%s' grew the session account by %s lines (expected %s; the front-end record took"
                          " %s) - the account is what the session records about itself (the view is the window's own business)\n%s"
@@ -356,7 +420,11 @@ class ProbeCase(unittest.TestCase):
 class GestureTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
-        cls.ops = FIXTURE + ["orbit:40,-20", "pan:30,-10", "zoom:3", "align-camera", "pixel-of:1"]
+        cls.ops = FIXTURE + [call("move_camera", gesture="orbit", dx=40.0, dy=-20.0),
+                             call("move_camera", gesture="pan", dx=30.0, dy=-10.0),
+                             call("move_camera", gesture="zoom", steps=3),
+                             call("move_camera", gesture="align"),
+                             call("pixel_of", bone=1)]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
@@ -410,7 +478,8 @@ class GestureTest(ProbeCase):
                          self.blob)
 
     def test_pan_moves_the_projected_pixel_by_exactly_the_mouse_delta(self):
-        ops = FIXTURE + ["pixel-of:1", "pan:30,-10", "pixel-of:1"]
+        ops = FIXTURE + [call("pixel_of", bone=1), call("move_camera", gesture="pan", dx=30.0, dy=-10.0),
+                         call("pixel_of", bone=1)]
         proc = run_probe(*ops)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         first = pixel_ofs(proc)[2]
@@ -461,7 +530,9 @@ class GestureTest(ProbeCase):
                              % navs(self.proc)[index]["raw"])
 
     def test_zoom_hits_the_limits_by_name_and_never_crosses_them(self):
-        ops = FIXTURE + ["zoom:100", "zoom:-100", "zoom:100"]
+        ops = FIXTURE + [call("move_camera", gesture="zoom", steps=100),
+                         call("move_camera", gesture="zoom", steps=-100),
+                         call("move_camera", gesture="zoom", steps=100)]
         proc = run_probe(*ops)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         near = self.assert_view_navigation_invariant(proc, 2, gesture="zoom", clamped=True,
@@ -480,7 +551,9 @@ class GestureTest(ProbeCase):
 class OneCameraTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
-        cls.prelude = FIXTURE + ["orbit:60,30", "pan:20,10", "pixel-of:%d" % PICK_BONE]
+        cls.prelude = FIXTURE + [call("move_camera", gesture="orbit", dx=60.0, dy=30.0),
+                                 call("move_camera", gesture="pan", dx=20.0, dy=10.0),
+                                 call("pixel_of", bone=PICK_BONE)]
         cls.first = run_probe(*cls.prelude)
         cls.blob = text_of(cls.first)
         if cls.first.returncode != 0:
@@ -488,7 +561,7 @@ class OneCameraTest(ProbeCase):
         pixel = pixel_ofs(cls.first)[4]
         cls.pixel = (int(round(float(pixel["px"]))), int(round(float(pixel["py"]))))
         cls.size = (int(pixel["width"]), int(pixel["height"]))
-        cls.ops = cls.prelude + ["pick:%d,%d" % cls.pixel]
+        cls.ops = cls.prelude + [call("pick", x=cls.pixel[0], y=cls.pixel[1])]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
@@ -550,7 +623,9 @@ class OneCameraTest(ProbeCase):
 class OrbitKeepsThePivotCentredTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
-        cls.ops = FIXTURE + ["pixel-of:1", "orbit:0,60", "pixel-of:1"]
+        cls.ops = FIXTURE + [call("pixel_of", bone=1),
+                             call("move_camera", gesture="orbit", dx=0.0, dy=60.0),
+                             call("pixel_of", bone=1)]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
@@ -574,8 +649,10 @@ class OrbitKeepsThePivotCentredTest(ProbeCase):
 class LeftButtonIsNotNavigationTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
-        cls.ops = FIXTURE + ["view-mouse:press:middle:300,250", "view-mouse:move:400,300",
-                             "view-mouse:release:middle", "view-mouse:press:left:300,250"]
+        cls.ops = FIXTURE + [call("view_mouse", phase="press", button="middle", x=300, y=250),
+                             call("view_mouse", phase="move", x=400, y=300),
+                             call("view_mouse", phase="release", button="middle"),
+                             call("view_mouse", phase="press", button="left", x=300, y=250)]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
@@ -608,7 +685,7 @@ class LeftButtonIsNotNavigationTest(ProbeCase):
                          "the left button **switched the editor camera off** (it must not change anything): %s" % nav["raw"])
 
     def test_a_plain_wheel_event_is_navigation_too(self):
-        proc = run_probe(*(FIXTURE + ["view-mouse:wheel:2:359,332"]))
+        proc = run_probe(*(FIXTURE + [call("view_mouse", phase="wheel", steps=2, x=359, y=332)]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         step, nav = self.assert_view_navigation_invariant(
             proc, 2, gesture="zoom", phase="wheel", button="other", nav_events=1, handled=1,
@@ -619,8 +696,9 @@ class LeftButtonIsNotNavigationTest(ProbeCase):
         self.assertIn("wheel", step["message"], step["raw"])
 
     def test_shift_middle_is_pan(self):
-        proc = run_probe(*(FIXTURE + ["view-mouse:press:middle:shift:300,250",
-                                      "view-mouse:move:420,280", "view-mouse:release:middle"]))
+        proc = run_probe(*(FIXTURE + [call("view_mouse", phase="press", button="middle", shift="on", x=300, y=250),
+                                      call("view_mouse", phase="move", x=420, y=280),
+                                      call("view_mouse", phase="release", button="middle")]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assert_view_navigation_invariant(proc, 2, gesture="pan", phase="press", button="middle",
                                               handled=1)[1]
@@ -638,10 +716,13 @@ class NavigationIsNotAnEditTest(ProbeCase):
         cls.navigated = tmp_path("with-navigation.project.json")
         for path in (cls.plain, cls.navigated):
             _rm(path)
-        cls.before = run_probe(*(FIXTURE + ["save-project:" + _rel(cls.plain)]))
-        cls.after = run_probe(*(FIXTURE + ["orbit:40,-20", "pan:12,7", "zoom:2",
-                                          "align-camera", "orbit:5,5",
-                                          "save-project:" + _rel(cls.navigated)]))
+        cls.before = run_probe(*(FIXTURE + [call("save_project", path=_rel(cls.plain))]))
+        cls.after = run_probe(*(FIXTURE + [call("move_camera", gesture="orbit", dx=40.0, dy=-20.0),
+                                          call("move_camera", gesture="pan", dx=12.0, dy=7.0),
+                                          call("move_camera", gesture="zoom", steps=2),
+                                          call("move_camera", gesture="align"),
+                                          call("move_camera", gesture="orbit", dx=5.0, dy=5.0),
+                                          call("save_project", path=_rel(cls.navigated))]))
         cls.blob = text_of(cls.after)
 
     def test_both_probes_are_green(self):
@@ -665,7 +746,8 @@ class NavigationIsNotAnEditTest(ProbeCase):
             self.assertEqual(nav["undo_cursor"], "0", nav["raw"])
 
     def test_a_new_session_starts_on_the_session_camera_again(self):
-        proc = run_probe(*(FIXTURE + ["orbit:40,-20", "trigger:mmdm_action_new_project"]
+        proc = run_probe(*(FIXTURE + [call("move_camera", gesture="orbit", dx=40.0, dy=-20.0),
+                                      call("trigger_action", action="mmdm_action_new_project")]
                            + FIXTURE))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(navs(proc)[2]["active"], "1", navs(proc)[2]["raw"])
@@ -678,7 +760,7 @@ class FailurePathTest(ProbeCase):
         #   没有会话时那一条拒绝问的是**会话那一族的同一句**（"要一个现成会话"那一位的唯一实现：
         #   src/operators/registry.cpp 的 missing_context_reason）—— 票 08 之后相机也是会话上的一条
         #   算子，所以它说的是家族那一句，而不是它自己另拼一句。
-        proc = run_probe("orbit:10,0")
+        proc = run_probe(call("move_camera", gesture="orbit", dx=10.0, dy=0.0))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step, nav = self.assert_view_navigation_invariant(
@@ -688,7 +770,8 @@ class FailurePathTest(ProbeCase):
         self.assertEqual(nav["active"], "0", nav["raw"])
 
     def test_a_zero_viewport_is_refused_by_name(self):
-        proc = run_probe("open-model:" + PICK_MODEL, "orbit:10,0",
+        proc = run_probe(call("open_model", path=PICK_MODEL),
+                         call("move_camera", gesture="orbit", dx=10.0, dy=0.0),
                          env={"MMDM_WINDOW_ZERO_VIEWPORT": "1"})
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
@@ -698,16 +781,23 @@ class FailurePathTest(ProbeCase):
             cameras_matched=False)
         self.assertEqual(step["command"], "open_model", step["raw"])
 
-    def test_zoom_at_zero_or_a_bad_op_is_refused_at_parse_time(self):
-        for op, word in (("zoom:0", "NO-OP"), ("orbit", "orbit"), ("pan:1", "pan"),
-                         ("view-mouse:press:nope", "left"), ("view-mouse:wheel:0", "NON-ZERO")):
-            proc = run_gui("window_probe", "--op", op)
-            blob = text_of(proc)
-            self.assertEqual(proc.returncode, 2, "%s was not refused at parse time:\n%s" % (op, blob))
-            self.assertIn(word, blob, blob)
+    def test_the_help_reports_exactly_the_parameters_the_entry_declares(self):
+        #   票 10：这一条原先判的是"拒绝文本给出完整语法"（那套动词的语法随 --op 一起退役）。换成同一处
+        #   参数面的另一头：帮助报的参数集合 == 入口声明，两向都判。
+        problems = help_versus_declaration_problems(PROBE_ENTRY)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_name_only_one_side_knows_turns_that_comparison_red(self):
+        declared = gui_entries.declared_params_of(PROBE_ENTRY) + ["zz-not-declared"]
+        shown = rendered_parameters(PROBE_ENTRY) + ["zz-not-rendered"]
+        problems = help_versus_declaration_problems(PROBE_ENTRY, declared=declared, helped=shown)
+        joined = "\n".join(problems)
+        self.assertEqual(len(problems), 2, joined)
+        self.assertIn("zz-not-declared", joined, joined)
+        self.assertIn("zz-not-rendered", joined, joined)
 
     def test_a_drag_without_a_press_is_refused_by_name(self):
-        proc = run_probe(*(FIXTURE + ["view-mouse:move:400,300"]))
+        proc = run_probe(*(FIXTURE + [call("view_mouse", phase="move", x=400, y=300)]))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("not part of a drag", blob, blob)
@@ -717,13 +807,7 @@ class FailurePathTest(ProbeCase):
         self.assertEqual(nav["assembly"], navs(proc)[1]["assembly"],
                          "a refused move nevertheless changed the camera: %s" % nav["raw"])
 
-    def test_the_refusal_names_the_new_ops_and_the_help_does_not(self):
-        refused = run_gui("window_probe", "--op", "no-such-op:text")
-        blob = text_of(refused)
-        self.assertEqual(refused.returncode, 2, blob)
-        for word in ("orbit:<dx>,<dy>", "pan:<dx>,<dy>", "zoom:<notches>", "align-camera", "pixel-of",
-                     "view-mouse:press"):
-            self.assertIn(word, blob, "the error for an unknown op has to give the **complete** syntax: %s" % blob)
+    def test_the_entry_stays_internal_and_out_of_the_user_facing_help(self):
         helped = run_gui("--help")
         self.assertEqual(helped.returncode, 0, text_of(helped))
         self.assertNotIn("window_probe", helped.stdout, helped.stdout)
@@ -738,7 +822,7 @@ class ContractTest(ProbeCase):
         self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are there by objectName (the interface text goes through the language catalog, this criterion does not judge wording): %s" % blob)
 
     def test_the_action_list_grew_by_exactly_one(self):
-        proc = run_probe("trigger:mmdm_action_new_project")
+        proc = run_probe(call("trigger_action", action="mmdm_action_new_project"))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         found = action_names(proc)
@@ -750,7 +834,8 @@ class ContractTest(ProbeCase):
         self.assertIn("ticket=0", line, line)
 
     def test_the_alignment_action_is_the_same_command_as_the_op(self):
-        proc = run_probe(*(FIXTURE + ["orbit:40,-20", "trigger:mmdm_action_view_align_camera"]))
+        proc = run_probe(*(FIXTURE + [call("move_camera", gesture="orbit", dx=40.0, dy=-20.0),
+                                      call("trigger_action", action="mmdm_action_view_align_camera")]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         step, nav = self.assert_view_navigation_invariant(proc, 3, gesture="align", active=False)
         self.assertEqual(step["command"], "move_camera", step["raw"])
@@ -773,10 +858,13 @@ class RealWindowTest(ProbeCase):
         cls.out = tmp_path("navigation-frame.png")
         _rm(cls.out)
         # 实时预览下世界每拍交给窗口，这一串 op 会稳定红；声明要排在装载之后（每次装载把那格翻回缺省）
-        cls.ops = FIXTURE + ['console:import mmdm;mmdm.invoke_operator("set_preview", name="export")["data"]',
-                             "view-mouse:press:middle:320,260", "view-mouse:move:430,290",
-                             "view-mouse:release:middle", "view-mouse:wheel:3:400,330",
-                             "view-mouse:press:left:320,260"]
+        #   这一格原先借控制台跑一段 Python（方言里没有 set_preview 这个动词）；它本身就是一条算子。
+        cls.ops = FIXTURE + [call("set_preview", name="export"),
+                             call("view_mouse", phase="press", button="middle", x=320, y=260),
+                             call("view_mouse", phase="move", x=430, y=290),
+                             call("view_mouse", phase="release", button="middle"),
+                             call("view_mouse", phase="wheel", steps=3, x=400, y=330),
+                             call("view_mouse", phase="press", button="left", x=320, y=260)]
         cls.proc = run_probe(*cls.ops, platform="windows", shot=cls.out)
         cls.blob = text_of(cls.proc)
 
