@@ -29,7 +29,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_13_gui_shell import gui_environment   # noqa: E402
-from test_62_viewport_timeline_binding import run_probe, steps, text_of  # noqa: E402
+from test_62_viewport_timeline_binding import call, run_probe, steps, text_of  # noqa: E402
 from test_92_control_port import Port           # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -273,8 +273,9 @@ class TheSessionNeverRewritesAHandedOutBufferTest(unittest.TestCase):
     所以"写次数往前走"这件事要靠真的换帧来造出来 —— 每一拍装配之前先换一帧。
     """
 
-    OPS = ["open-model:" + MODEL, "open-motion:" + MOTION, "frame:5", "assemble",
-           "frame:6", "assemble", "frame:7", "assemble", "frame:8", "assemble"]
+    OPS = ([call("open_model", path=MODEL), call("open_motion", path=MOTION)]
+           + [one for frame in (5, 6, 7, 8)
+              for one in (call("set_frame", frame=frame), call("appearance"))])
 
     @classmethod
     def setUpClass(cls):
@@ -282,7 +283,8 @@ class TheSessionNeverRewritesAHandedOutBufferTest(unittest.TestCase):
         cls.proc = proc
         cls.readings = []
         for index, step in sorted(steps(proc).items()):
-            if (step.get("op") or "") != "assemble":
+            #  [STEP] 的 op 那一格现在是算子名（脚本那条路交的是算子名加参数）。
+            if (step.get("op") or "") != "appearance":
                 continue
             message = step.get("message") or ""
             cells = POOL_CELLS.search(message)
