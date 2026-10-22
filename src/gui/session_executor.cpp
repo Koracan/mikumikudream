@@ -649,6 +649,9 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
     //  “这一次交了没交”要从零量：上一次的那一个不能算在这一次身上。
     if (the_outermost_call && window_ != nullptr)
         window_->forget_the_inner_answer();
+    //  最外层调用开始的那一拍：要"这一次调用期间"量出来的读数得从这里起表，收尾那一拍已经晚了一步。
+    if (the_outermost_call && call_prepare_)
+        call_prepare_(operator_name);
     QElapsedTimer call_clock;
     if (told)
         call_clock.start();
@@ -700,6 +703,8 @@ void WindowSessionAccess::borrow_interaction_context(const std::string &operator
 }
 
 void WindowSessionAccess::set_call_observer(WindowCallObserver observer) { call_observer_ = std::move(observer); }
+
+void WindowSessionAccess::set_call_prepare(WindowCallPrepare prepare) { call_prepare_ = std::move(prepare); }
 
 mmdm::ScriptInterpreter &WindowSessionAccess::script_interpreter() {
     if (scripts_ == nullptr)

@@ -75,6 +75,9 @@ struct WindowCallObservation {
 };
 
 using WindowCallObserver = std::function<void(const WindowCallObservation &)>;
+//  最外层调用**开始**的那一拍（观察口是同一次调用的收尾）：要量"这一次调用期间"的读数（进度那几格里
+//  的事件时刻）得有一个与它同源的零点，而收尾那一拍已经晚了一步。
+using WindowCallPrepare = std::function<void(const std::string &operator_name)>;
 
 class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostMarker {
   public:
@@ -110,6 +113,8 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
     //  观察口只有一个，接在"最外层、判词与同步缝之后"：所以读的人看到的是这一整次调用最终交出去的答案，
     //  而控件已经跟上。它不许改答案（回调拿的是副本）。
     void set_call_observer(WindowCallObserver observer);
+    //  同一次调用的开始那一拍：只有最外层会响，与观察口同一个"最外层"判定。
+    void set_call_prepare(WindowCallPrepare prepare);
 
   private:
     MainWindow *window_ = nullptr;
@@ -122,6 +127,7 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
     bool the_answer_was_the_verdict_ = false;
     long long lines_landed_by_the_calls_it_made_ = 0;
     WindowCallObserver call_observer_;
+    WindowCallPrepare call_prepare_;
     std::unique_ptr<mmdm::ScriptInterpreter> scripts_;
 };
 

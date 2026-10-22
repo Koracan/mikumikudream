@@ -1013,7 +1013,14 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
     mmdm::gui::Viewport::ViewNavigationEvents nav_before = the_navigation_events(window);
     instrument.reset();
     instrument.arm();
+    //  进度那几格（first_event_ms / last_event_ms）要量的是"这一次调用期间"，与观察口那只表的零点同源：
+    //  所以最外层调用一开始就重起那只表，收尾时停表。--op 那条路每一格都是这么量的。
+    binding.set_call_prepare([&instrument](const std::string &) {
+        instrument.reset();
+        instrument.arm();
+    });
     binding.set_call_observer([&](const mmdm::gui::WindowCallObservation &call) {
+        instrument.disarm();
         //  这一步的答案照菜单行那一处收尾：判据那几族事实行读的是"窗口站在哪"那一份答案，而脚本的一次
         //  调用没有外层的 run_the_operator_call 替它把答案交给窗口 —— 不交，两条输入说的就是两扇不同的窗口。
         mmdm::gui::AppOutcome folded = mmdm::gui::fold_the_answer(
