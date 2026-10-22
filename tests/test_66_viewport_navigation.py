@@ -17,6 +17,7 @@ for _path in (HERE, TOOLS):
 from test_13_gui_shell import gui_environment  # noqa: E402
 import hashing  # noqa: E402
 from test_59_window_wiring import account_line_of  # noqa: E402
+from account_declaration_support import accounting_line_problems  # noqa: E402
 import window_batch  # noqa: E402
 import portable_common as common  # noqa: E402
 
@@ -251,11 +252,11 @@ class ProbeCase(unittest.TestCase):
         self.assertIsNotNone(step, "the probe printed no [STEP] line for op %d:\n%s" % (index, blob))
         nav = navs(proc).get(index)
         self.assertIsNotNone(nav, "op %d has no [NAV] line (the ticket 10 evidence):\n%s" % (index, blob))
+        #   一条调用落几行账，读的是产品自己那条算子的声明（a_reading）：读一次一行都不写，做一次恰好
+        #   一行。期望值不从动词名单来 —— 名单会与声明漂开，而声明是产品自己那份。
+        problems = accounting_line_problems(step)
+        self.assertEqual(problems, [], "\n".join(problems))
         expected = account_line_of(step["op"], step["ok"] == "1") if account_delta is None else account_delta
-        self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
-                         "op '%s' wrote %s session-account line(s) and %s front-end-record line(s) (expected"
-                         " exactly ONE line altogether) - was this one not wired to the session?:\n%s"
-                         % (step["op"], step["account_delta"], step["record_delta"], step["raw"]))
         self.assertEqual(step["account_delta"], str(expected),
                          "op '%s' grew the session account by %s lines (expected %s; the front-end record took"
                          " %s) - the account is what the session records about itself (the view is the window's own business)\n%s"

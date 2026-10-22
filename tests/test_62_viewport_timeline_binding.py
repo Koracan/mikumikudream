@@ -15,10 +15,9 @@ if HERE not in sys.path:
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
 from test_59_window_wiring import account_line_of  # noqa: E402
+from account_declaration_support import accounting_line_problems, declared_a_reading  # noqa: E402
 
-#: 票 05：这三条动词调的是声明为"读"的算子（pixel_of / viewport_ledger / 与 appearance 同一批装配
-#: 的那一条），读一次一行账都不写 —— 这一族"恰好一行"那条判词跟着这一格走。
-READING_VERBS = ("pixel-of", "ledger", "assemble")
+
 
 import tmp_root
 
@@ -357,23 +356,10 @@ class ProbeCase(unittest.TestCase):
         self.assertIsNotNone(timeline, "op #%d is missing its [TIMELINE] line:\n%s" % (index, blob))
 
         expected = account_line_of(step["op"], step["ok"] == "1") if account_delta is None else account_delta
-        if step["op"].split(":", 1)[0] in READING_VERBS:
-            #   票 05：读一次一行账都不写 —— 会话账那一格恒为 0，跑成了的那一次前台记录也是 0。
-            #   前台记录唯一还会有那一行的场合，是框架在算子跑起来之前就把这一次调用拒了（那不是读数
-            #   落的账，是拒绝本身记在窗口那一侧）。
-            self.assertEqual(step["account_delta"], "0",
-                             "op '%s' is a reading and it grew the SESSION ACCOUNT by %s line(s):\n%s"
-                             % (step["op"], step["account_delta"], step["raw"]))
-            if step["ok"] == "1":
-                self.assertEqual(step["record_delta"], "0",
-                                 "op '%s' is a reading, it ran, and it still landed %s front-end-record"
-                                 " line(s):\n%s" % (step["op"], step["record_delta"], step["raw"]))
-        else:
-            self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
-                             "op '%s' wrote %s session-account line(s) and %s front-end-record line(s)"
-                             " (expected exactly ONE line altogether) - was this one not wired to the"
-                             " session?:\n%s"
-                             % (step["op"], step["account_delta"], step["record_delta"], step["raw"]))
+        #   几行账读的是产品自己那条算子的声明（a_reading）：读一次一行都不写，做一次恰好一行；被框架在
+        #   算子跑起来之前就拒掉的那一次仍留一行，那是拒绝记在窗口那一侧。
+        problems = accounting_line_problems(step)
+        self.assertEqual(problems, [], "\n".join(problems))
         self.assertEqual(step["account_delta"], str(expected),
                          "op '%s' grew the session account by %s lines (expected %s; the front-end record took"
                          " %s) - the account is what the session records about itself\n%s"
