@@ -10,7 +10,6 @@
 #include "gui/control_port.h"
 #include "gui/entries.h"
 #include "gui/screenshot.h"
-#include "gui/window_op_dialect.h"
 #include "session/app_session.h"
 
 namespace mmdm {
@@ -18,12 +17,11 @@ namespace gui {
 namespace main_detail {
 
 struct WindowProbeRequest {
-    std::vector<mmdm::gui::WindowOp> ops;
     bool profile_given = false;
     std::string profile;
     bool shot_requested = false;
     std::string shot_path;
-    //  另一种输入：一个 Python 文件（只收文件，不收内联源码），经窗口那一条 Python 出口驱动同一扇窗口。
+    //  唯一输入：一个 Python 文件（只收文件，不收内联源码），经窗口那一条 Python 出口驱动同一扇窗口。
     bool script_given = false;
     std::string script_path;
     std::string script_source;

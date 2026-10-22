@@ -14,6 +14,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_13_gui_shell import gui_environment, launch_key, produces_product, SAME_COMMAND  # noqa: E402
+from account_declaration_support import declared_a_reading  # noqa: E402
 from gui_entries_support import declared_params_of  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
@@ -52,20 +53,8 @@ ACTIONS = {
 }
 NOT_IMPLEMENTED = [name for name, spec in ACTIONS.items() if spec[2] != 0]
 
-ACCOUNT_LINE_BY_OP = (
-    ("open-model:", 1), ("open-motion:", 1), ("open-project:", 1), ("save-project:", 1),
-    ("export-baked-vmd:", 1), ("dump-bones:", 1),
-    ("frame:", 1), ("select:", 1), ("pick:", 1), ("outline:", 1), ("pose:", 1), ("keypose:", 1),
-    ("drag:", 1), ("grab:", 1), ("undo", 1), ("redo", 1),
-    ("assemble", 0), ("ledger", 0),
-    ("orbit:", 0), ("pan:", 0), ("zoom:", 0), ("align-camera", 0), ("pixel-of:", 0),
-    ("view-mouse:", 0),
-    ("play:", 0),
-)
-
-
-#   同一个动作的两份写法：脚本里那一行，与探针为它印的 [STEP] 标签那一格（票 07：脚本那条输入的标签是
-#   "算子名 + 参数"）。两列说的是同一件事，换的只是这一次输入怎么写的。
+#   同一个动作的两份写法：脚本里那一行，与探针为它印的 [STEP] 标签那一格（标签是"算子名 + 参数"）。
+#   两列说的是同一件事，换的只是这一次输入怎么写的。
 TRIGGER_LABEL = "trigger_action action="
 
 
@@ -77,15 +66,32 @@ def trigger_label(action):
     return TRIGGER_LABEL + action
 
 
-def account_line_of(op, ok=True):
-    if not ok:
+def the_operator_of(step):
+    """标签的第一个词就是这次调用问的那条算子。"""
+    return step["op"].split(" ", 1)[0]
+
+
+def the_action_of(step):
+    """按一条菜单项那一步的标签是 trigger_action action=<稳定名字>；别的调用返回 None。"""
+    if not step["op"].startswith(TRIGGER_LABEL):
+        return None
+    return step["op"][len(TRIGGER_LABEL):]
+
+
+def account_line_of(step):
+    """这一次调用该落几行会话账：读产品自己的声明（读一次一行都不写，做一次恰好一行）。
+
+    按菜单项那一步读这张文件的账目表：它说的是那一行落在会话账还是前台记录（"怎么看的"不写会话账）。
+    """
+    if step["ok"] != "1":
         return 0
-    if op.startswith("trigger:"):
-        return ACCOUNT_LINE[op.split(":", 1)[1]][0]
-    for prefix, value in ACCOUNT_LINE_BY_OP:
-        if op.startswith(prefix):
-            return value
-    raise AssertionError("this op is not in the account/record table of this module: %r" % op)
+    action = the_action_of(step)
+    if action is not None:
+        return ACCOUNT_LINE[action][0]
+    reading = declared_a_reading(the_operator_of(step))
+    if reading is None or reading:
+        return 0
+    return 1
 
 
 def assert_one_accounting_line(case, step, *, account, why=""):
@@ -161,9 +167,7 @@ ACTION_COUNT = re.compile(r"^\[OK\] gui window probe: actions=(?P<actions>\d+) o
                           re.MULTILINE)
 
 
-#   探针的两条输入（票 07），两个名字各管一条，老名字不改主意：别的模块还在导入 run_probe 喂方言串，
-#   所以 run_probe 就是方言那一条（run_dialect_probe 是它的别名）；脚本那一条叫 run_script_probe，
-#   本模块与 test_65 已迁的调用点用它。一次 --script 与一次 --op 是同一档冷启，所以窗口账一格里都没动。
+#   探针只有一条输入：一份脚本文件（--script）。一次冷启一次。
 SCRIPT_IMPORT = "import mmdm"
 
 
@@ -195,24 +199,6 @@ def run_script_probe(*lines, **kwargs):
         argv += ["--profile", profile]
     argv += ["--script", script_file(lines)]
     return run_raw(*argv, env=extra)
-
-
-def run_probe(*ops, **kwargs):
-    """--op 那一条输入：一个 op 文本一次启动（别的模块导入的就是这个语义，票 12 删方言之前不动它）"""
-    extra = kwargs.pop("env", None) or {}
-    profile = kwargs.pop("profile", "none")
-    if kwargs:
-        raise TypeError("run_probe got unexpected keyword arguments: %r" % (kwargs,))
-    argv = ["window_probe"]
-    if profile is not None:
-        argv += ["--profile", profile]
-    for op in ops:
-        argv += ["--op", op]
-    return run_raw(*argv, env=extra)
-
-
-#   本模块自己那几条"判的正是方言参数面"的臂用这个名字读：同一个函数，只是说得更清楚。
-run_dialect_probe = run_probe
 
 
 def run_raw(*argv, **kwargs):
@@ -441,9 +427,9 @@ class TheMenuIsOneReadableTableTest(unittest.TestCase):
 
     def test_the_command_a_trigger_reports_is_the_landing_the_table_names(self):
         for step in steps(self.proc):
-            if not step["op"].startswith("trigger:"):
+            name = the_action_of(step)
+            if name is None:
                 continue
-            name = step["op"].split(":", 1)[1]
             self.assertIn(name, self.before, "this row is not in the table: %s" % step["raw"])
             self.assertEqual(step["command"], self.before[name]["target"],
                              "the verdict of %s speaks for the command %s and its row names the landing %s"
@@ -472,7 +458,7 @@ class TheMenuIsOneReadableTableTest(unittest.TestCase):
                          " session's own cell (not the item's own bookkeeping): %s"
                          % self.after["mmdm_action_view_preview_real_time"]["raw"])
         switch = [step for step in steps(self.proc)
-                  if step["op"] == "trigger:mmdm_action_view_preview_real_time"]
+                  if the_action_of(step) == "mmdm_action_view_preview_real_time"]
         self.assertTrue(switch, "the trigger-all string does not switch the preview: %s" % self.blob)
         self.assertEqual(switch[-1]["state_fields"]["preview"], "real-time", switch[-1]["raw"])
         last = steps(self.proc)[-1]
@@ -495,8 +481,12 @@ def the_trigger_all_run():
         return _TRIGGER_ALL_RUN
     triggers = ["undo", "redo"] + [name.split("mmdm_action_")[1] for name in ACTIONS
                                    if name not in ("mmdm_action_undo", "mmdm_action_redo")]
-    ops = [("trigger:mmdm_action_" + name) for name in triggers]
-    ops.insert(ops.index("trigger:mmdm_action_keypose"), "select:0")
+    calls = ["mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
+             "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION]
+    for trigger in triggers:
+        if trigger == "keypose":
+            calls.append("mmdm.invoke_operator('select_bone', index=0)")
+        calls.append(trigger_call("mmdm_action_" + trigger))
     os.makedirs(TMP, exist_ok=True)
     project = os.path.join(TMP, "trigger-all.project.json")
     seed = run_cli("timeline_dump", "--output", os.path.join(TMP, "trigger-all-seed.json"),
@@ -506,10 +496,10 @@ def the_trigger_all_run():
         raise AssertionError("could not build the project file that the open-project action needs:\n%s" % text_of(seed))
     answers = ";".join([FIXTURE_MODEL, FIXTURE_MOTION, project,
                         os.path.join(TMP, "trigger-all-baked.vmd")])
-    proc = run_dialect_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, *ops,
-                             env={"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1",
-                                  "MMDM_FILE_DIALOG_ANSWERS": answers})
-    _TRIGGER_ALL_RUN.update({"proc": proc, "blob": text_of(proc), "ops": ops,
+    proc = run_script_probe(*calls,
+                            env={"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1",
+                                 "MMDM_FILE_DIALOG_ANSWERS": answers})
+    _TRIGGER_ALL_RUN.update({"proc": proc, "blob": text_of(proc), "calls": calls, "triggers": triggers,
                              "project": project,
                              "saved": os.path.join(TMP, "trigger-all-saved.project.json"),
                              "baked": os.path.join(TMP, "trigger-all-baked.vmd")})
@@ -520,7 +510,8 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         run = the_trigger_all_run()
-        cls.ops = run["ops"]
+        cls.calls = run["calls"]
+        cls.triggers = run["triggers"]
         cls.project = run["project"]
         cls.saved = run["saved"]
         cls.baked = run["baked"]
@@ -531,12 +522,12 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
         self.assertEqual(self.proc.returncode, 0,
                          "triggering all 14 menu items must be green (rc=0):\n%s" % self.blob)
         listed = steps(self.proc)
-        triggered = [step for step in listed if step["op"].startswith("trigger:")]
+        triggered = [step for step in listed if the_action_of(step) is not None]
         self.assertEqual(len(triggered), len(ACTIONS),
                          "the number of triggered menu items is wrong: %d (expected %d)\n%s"
                          % (len(triggered), len(ACTIONS), self.blob))
         for step in triggered:
-            name = step["op"].split(":", 1)[1]
+            name = the_action_of(step)
             wanted, why = ACCOUNT_LINE[name]
             if step["ok"] != "1":
                 wanted = 0
@@ -555,16 +546,17 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
 
     def test_every_triggered_action_reports_its_own_stable_name(self):
         for step in steps(self.proc):
-            if not step["op"].startswith("trigger:"):
+            name = the_action_of(step)
+            if name is None:
                 continue
-            self.assertEqual(step["action"], step["op"].split(":", 1)[1],
+            self.assertEqual(step["action"], name,
                              "after the trigger the reported conclusion belongs to a different action (this QAction is not wired up): %s" % step)
 
     def test_there_is_no_unimplemented_item_left(self):
         self.assertEqual(NOT_IMPLEMENTED, [],
                          "after ticket 05 there must be no entry left saying this ticket is not done yet (has the ledger of this file drifted from the implementation?)")
         for step in steps(self.proc):
-            if not step["op"].startswith("trigger:"):
+            if the_action_of(step) is None:
                 continue
             self.assertNotEqual(step["status"], "not-implemented",
                                 "%s still says 'this ticket is not implemented yet' (the rule of ticket 01 should be used up by now): %s"
@@ -587,11 +579,10 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
         match = ACTION_COUNT.search(self.proc.stdout)
         self.assertIsNotNone(match, self.blob)
         self.assertEqual(int(match.group("actions")), len(ACTIONS), self.blob)
-        self.assertEqual(int(match.group("ops")), len(self.ops) + 2, self.blob)
+        self.assertEqual(int(match.group("ops")), len(self.calls), self.blob)
         self.assertEqual(int(match.group("account_lines")) + int(match.group("record_lines")),
-                         len(self.ops) + 2, self.blob)
-        expected_account = sum(account_line_of(step["op"], step["ok"] == "1")
-                               for step in steps(self.proc))
+                         len(self.calls), self.blob)
+        expected_account = sum(account_line_of(step) for step in steps(self.proc))
         self.assertEqual(int(match.group("account_lines")), expected_account, self.blob)
 
 
@@ -777,23 +768,30 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn(" has only %d bones" % FIXTURE_BONES, blob, blob)
         self.assertEqual(steps(proc)[-1]["state_fields"]["selected_bone"], "-1", blob)
 
-    def test_an_unknown_op_is_refused_by_name_at_parse_time(self):
-        proc = run_raw("window_probe", "--op", "bogus-op:text")
+    def test_the_retired_dialect_is_refused_by_name(self):
+        proc = run_raw("window_probe", "--op", "trigger:mmdm_action_new_project")
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, "an unknown op text means a parse-time refusal (rc=2):\n%s" % blob)
-        self.assertIn("bogus-op:text", blob, blob)
-        self.assertIn("is not recognised", blob, blob)
-        self.assertIn("trigger:<action stable name>", blob, "the error must give the syntax:\n%s" % blob)
+        self.assertEqual(proc.returncode, 2,
+                         "the retired --op input was not refused by the entry (rc=2 is the refusal of the"
+                         " parameter face):\n%s" % blob)
+        self.assertIn("--op", blob, "the refusal does not name the input it was given: %s" % blob)
+        self.assertIn("--script", blob, "the refusal does not name the input this entry takes: %s" % blob)
+        self.assertIn("the old verb dialect is gone", blob, blob)
+        self.assertEqual(proc.stdout, "", proc.stdout)
+        self.assertNotIn("[STEP]", blob, "a refusal means nothing at all happened:\n%s" % blob)
 
     def test_an_unknown_action_name_is_refused_by_name(self):
-        proc = run_raw("window_probe", "--op", "trigger:mmdm_action_no_such_action")
+        proc = run_script_probe(trigger_call("mmdm_action_no_such_action"))
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, blob)
+        self.assertNotEqual(proc.returncode, 0, "an unknown action name has to end red:\n%s" % blob)
         self.assertIn("mmdm_action_no_such_action", blob, blob)
         self.assertIn("mmdm_action_new_project", blob, "the error must list the catalogue:\n%s" % blob)
+        last = steps(proc)[-1]
+        self.assertEqual(last["ok"], "0", last["raw"])
+        self.assertEqual(the_operator_of(last), "trigger_action", last["raw"])
 
     def test_another_family_s_parameter_is_refused_by_name_and_nothing_happens(self):
-        proc = run_raw("window_probe", "--op", "trigger:mmdm_action_new_project", "--smoke-test")
+        proc = run_raw("window_probe", "--smoke-test")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("window_probe", blob, blob)
@@ -801,12 +799,13 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(proc.stdout, "", proc.stdout)
         self.assertNotIn("[STEP]", blob, "a refusal means nothing at all happened:\n%s" % blob)
 
-    def test_the_window_probe_needs_at_least_one_op(self):
+    def test_the_window_probe_names_the_one_input_it_needs(self):
         proc = run_raw("window_probe")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("window_probe", blob, blob)
-        self.assertIn("--op", blob, blob)
+        self.assertIn("--script", blob, blob)
+        self.assertNotIn("--op", blob, "the refusal still speaks of the retired input:\n%s" % blob)
         self.assertEqual(proc.stdout, "", proc.stdout)
 
     def test_the_old_window_flags_are_gone_and_say_so_by_name(self):
@@ -819,7 +818,7 @@ class FailurePathsTest(unittest.TestCase):
 
 
 class FileDialogInjectionTest(unittest.TestCase):
-    #   一个空路径就是"打开那个对话框"（与 --op 那条 open-model: 空尾巴说的是同一件事）
+    #   一个空路径就是"打开那个对话框"（就是 open_model 收到一个空 path 这件事）
     def test_an_injected_answer_drives_the_file_action_and_prints_one_info_line(self):
         proc = run_script_probe("mmdm.invoke_operator('open_model', path='')",
                          "mmdm.invoke_operator('open_motion', path='')",
@@ -903,7 +902,7 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
         self.assertEqual(lines[-1]["record_lines"], "1", lines[-1]["raw"])
 
     def test_a_parameter_that_is_not_declared_repeatable_is_refused_when_given_twice(self):
-        proc = run_raw("window_probe", "--op", "undo", "--op", "redo",
+        proc = run_raw("window_probe", "--script", script_file(["mmdm.invoke_operator('undo')"]),
                        "--profile", "none", "--profile", "stable")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
@@ -939,14 +938,14 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
                                  % (spelling, blob.count(spelling), blob))
 
     def test_the_entry_table_is_the_only_place_that_declares_this_family_s_parameters(self):
-        #   声明那一半读器械自报（入口表就四格：两条输入 op / script，加上共享参数组里的 profile / shot）；
+        #   声明那一半读器械自报（入口表就三格：唯一那条输入 script，加上共享参数组里的 profile / shot）；
         #   "别的族那个参数真的被拒"由
         #   FailurePathsTest.test_another_family_s_parameter_is_refused_by_name_and_nothing_happens 判
         #   （同一条命令行再起一次窗口买不到新信息，冷启预算不付第二次）。
         declared = declared_params_of(PROBE_ENTRY)
-        self.assertEqual(sorted(declared), ["op", "profile", "script", "shot"],
+        self.assertEqual(sorted(declared), ["profile", "script", "shot"],
                          "the entry table of the window front end declares %r for that entry (expected exactly"
-                         " op / profile / script / shot: the two inputs and the shared parameter groups, and"
+                         " profile / script / shot: the one input and the shared parameter groups, and"
                          " nothing else)" % (sorted(declared),))
 
 

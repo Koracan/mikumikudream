@@ -620,7 +620,9 @@ class FailurePathTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("window_probe", blob, blob)
-        self.assertIn("--op", blob, blob)
+        self.assertIn("--script", blob,
+                      "the refusal of a run with no input has to name the one input this entry takes: %s" % blob)
+        self.assertNotIn("--op", blob, "the refusal still speaks of the retired input: %s" % blob)
         self.assertFalse(os.path.exists(alone), "a refusal still wrote a file: %s" % alone)
 
     def test_a_shot_without_a_path_is_refused(self):

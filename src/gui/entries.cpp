@@ -153,23 +153,19 @@ const std::vector<Entry> &table() {
          }},
         {"window_probe",
          EntryVisibility::Internal,
-         "drive the window headlessly: run one list of window operations (--op) or one Python file "
-         "(--script) on it, then print one line of conclusions, the session state and the bytes to "
-         "upload per operation",
+         "drive the window headlessly: run one Python file (--script) on it, then print one line of "
+         "conclusions, the session state and the bytes to upload per operator call",
          {
-             {"op", false, true,
-              "one window operation, run in the order given; give it once per operation, and it may be "
-              "given again for the next one",
-              true},
-             {"script", false, true,
-              "one Python file to run on this window through the same exit the python entry uses; the "
-              "probe prints the same facts for every outermost operator call it makes. A file only: this "
-              "entry takes no inline source. Give it instead of --op, or with it: the operations run first, "
-              "then the script"},
+             {"script", true, true,
+              "the only input of this entry: one Python file to run on this window through the same exit "
+              "the python entry uses; the probe prints the same facts for every outermost operator call it "
+              "makes. A file only: this entry takes no inline source"},
              member_param("session_range_params", "profile"),
-             {"shot", false, true,
-              "write one PNG of the real window after the last operation, to look at (not a judgement)"},
-         }},
+             {"shot", false, true, "write one PNG of the real window after the script, to look at (not a judgement)"},
+         },
+         {},
+         {{"op", "this entry takes --script (one Python file) and the old verb dialect is gone; a window "
+                 "operation is an operator call inside that script"}}},
     };
     return kEntries;
 }
@@ -196,7 +192,18 @@ std::string declared_text(const Entry &entry) {
 
 bool looks_like_a_flag(const std::string &token) { return token.size() >= 2 && token.compare(0, 2, "--") == 0; }
 
+const EntryRetiredParam *find_retired_param(const Entry &entry, const std::string &name) {
+    for (const EntryRetiredParam &retired : entry.retired) {
+        if (retired.name == name)
+            return &retired;
+    }
+    return nullptr;
+}
+
 EntryArgs refuse_unknown_parameter(const Entry &entry, const std::string &parameter) {
+    const std::string name = parameter.compare(0, 2, "--") == 0 ? parameter.substr(2) : parameter;
+    if (const EntryRetiredParam *retired = find_retired_param(entry, name))
+        return refuse_entry(entry, "no longer takes " + parameter, retired->why);
     return refuse_entry(entry, "has no parameter " + parameter,
                         declared_text(entry) + "; an argument this entry does not declare would be silently ignored, "
                                                "so it is refused");

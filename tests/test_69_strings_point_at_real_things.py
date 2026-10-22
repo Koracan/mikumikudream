@@ -15,7 +15,7 @@ for _path in (HERE, TOOLS):
 import portable_common as common           # noqa: E402
 import portable_support as support         # noqa: E402
 import verify_qt                           # noqa: E402
-from test_59_window_wiring import run_cli, run_probe, run_raw, text_of   # noqa: E402
+from test_59_window_wiring import run_cli, run_raw, run_script_probe, text_of   # noqa: E402
 from test_67_help_is_visible import payload_block               # noqa: E402
 
 import tmp_root
@@ -25,7 +25,7 @@ MODEL = os.path.join(FIXTURES, "single-body-drop.pmx")
 REPRODUCIBLE_MOTION = os.path.join(FIXTURES, "content-rich.vmd")
 NOT_REPRODUCIBLE_MOTION = os.path.join(ROOT, "assets", "mmd-authored", "cam-authored.vmd")
 TMP = tmp_root.tmp_dir("t69-pointers")
-ABOUT_ACTION = "trigger:mmdm_action_help_about"
+ABOUT_CALL = "mmdm.invoke_operator('trigger_action', action='mmdm_action_help_about')"
 
 SOURCE_OFFER = "licenses/Qt-SOURCE-OFFER.txt"
 OUR_PATH_PREFIXES = ("assets/", "docs/", "licenses/", "profiles/", "scripts/", "src/", "tests/",
@@ -221,7 +221,7 @@ class TheAboutBoxOnlyNamesWhatThePackageHasTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.zip_path, cls.stage, _blob = support.package_once(cls)
-        cls.proc = run_probe(ABOUT_ACTION)
+        cls.proc = run_script_probe(ABOUT_CALL)
         cls.payload, _begin = payload_block(cls.proc, 0, "about")
 
     def offer_path(self):

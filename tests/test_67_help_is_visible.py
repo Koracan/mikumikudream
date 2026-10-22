@@ -13,11 +13,26 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 import hashing  # noqa: E402
-from test_59_window_wiring import run_probe as probe_process  # noqa: E402
-from test_59_window_wiring import run_raw, text_of  # noqa: E402
+from test_59_window_wiring import run_raw, script_file, text_of  # noqa: E402
 
 PROBE_RUNS = {}
-PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
+PRODUCT_OPS = ("save_project", "export_baked_vmd", "dump_bones")
+
+
+def trigger(action):
+    return "mmdm.invoke_operator('trigger_action', action=%r)" % action
+
+
+def probe_process(lines, **kwargs):
+    extra = kwargs.pop("env", None) or {}
+    profile = kwargs.pop("profile", "none")
+    if kwargs:
+        raise TypeError("probe_process got unexpected keyword arguments: %r" % (kwargs,))
+    argv = ["window_probe"]
+    if profile is not None:
+        argv += ["--profile", profile]
+    argv += ["--script", script_file(lines)]
+    return run_raw(*argv, env=extra)
 
 
 def probe_key(kwargs):
@@ -28,7 +43,7 @@ def probe_key(kwargs):
 
 
 def remember(ops, kwargs, proc, serves_prefixes):
-    if any(op.startswith(PRODUCT_OPS) for op in ops):
+    if any(needle in op for op in ops for needle in PRODUCT_OPS):
         return
     PROBE_RUNS.setdefault(probe_key(kwargs), []).append((tuple(ops), proc, serves_prefixes))
 
@@ -224,14 +239,14 @@ def license_file_problems(about_text):
 
 
 def setUpModule():
-    warm_probe("trigger:mmdm_action_help_usage", "trigger:mmdm_action_help_about")
+    warm_probe(trigger("mmdm_action_help_usage"), trigger("mmdm_action_help_about"))
 
 
 class TheUsageTextHasOneSourceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.help = run_raw("--help")
-        cls.probe = run_probe("trigger:mmdm_action_help_usage")
+        cls.probe = run_probe(trigger("mmdm_action_help_usage"))
         cls.help_text = cls.help.stdout
         cls.payload, cls.begin = payload_block(cls.probe, 0, "usage")
         cls.help_line = help_lines(cls.probe)[0]
@@ -293,7 +308,7 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
 class TheAboutTextCarriesEveryRequiredItemTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.probe = run_probe("trigger:mmdm_action_help_about")
+        cls.probe = run_probe(trigger("mmdm_action_help_about"))
         cls.payload, cls.begin = payload_block(cls.probe, 0, "about")
         cls.help_line = help_lines(cls.probe)[0]
         cls.version, cls.qt_build, cls.qt_runtime = version_facts()
@@ -339,7 +354,7 @@ class TheAboutTextCarriesEveryRequiredItemTest(unittest.TestCase):
 class NoModalWhenHeadlessTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_probe("trigger:mmdm_action_help_usage", "trigger:mmdm_action_help_about")
+        cls.proc = run_probe(trigger("mmdm_action_help_usage"), trigger("mmdm_action_help_about"))
         cls.lines = help_lines(cls.proc)
 
     def test_both_help_commands_went_through_the_display_decision(self):
@@ -381,7 +396,7 @@ class NoModalWhenHeadlessTest(unittest.TestCase):
 class TheStatusBarCarriesTheConclusionTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_probe("trigger:mmdm_action_help_usage", "trigger:mmdm_action_help_about")
+        cls.proc = run_probe(trigger("mmdm_action_help_usage"), trigger("mmdm_action_help_about"))
         cls.payloads = {kind: payload_block(cls.proc, index, kind)[0]
                         for index, kind in ((0, "usage"), (1, "about"))}
 
@@ -409,7 +424,7 @@ class TheStatusBarCarriesTheConclusionTest(unittest.TestCase):
 
 class FailurePathsTest(unittest.TestCase):
     def test_an_unknown_action_name_is_refused_by_name(self):
-        proc = run_probe("trigger:mmdm_action_no_such_help")
+        proc = run_probe(trigger("mmdm_action_no_such_help"))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, "an unknown action name has to be refused by name during **parsing** (rc=2):\n%s" % blob)
         self.assertIn("mmdm_action_no_such_help", blob)
@@ -417,13 +432,13 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn("mmdm_action_help_usage", blob, "the refusal text has to print the list (including those two Help items):\n%s" % blob)
 
     def test_a_run_without_help_ops_prints_no_help_evidence(self):
-        proc = run_probe("trigger:mmdm_action_new_project")
+        proc = run_probe(trigger("mmdm_action_new_project"))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertNotIn("[HELP]", text_of(proc), text_of(proc))
         self.assertNotIn("[HELP-PAYLOAD]", text_of(proc), text_of(proc))
 
     def test_the_headless_branch_names_the_platform_as_the_reason(self):
-        proc = run_probe("trigger:mmdm_action_help_usage")
+        proc = run_probe(trigger("mmdm_action_help_usage"))
         fields = help_lines(proc)[0]
         self.assertEqual(fields["display"], "log-only", fields["raw"])
         self.assertIn("offscreen", fields["reason"], fields["raw"])
@@ -434,7 +449,7 @@ class FailurePathsTest(unittest.TestCase):
 class ContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_probe("trigger:mmdm_action_help_usage", "trigger:mmdm_action_help_about")
+        cls.proc = run_probe(trigger("mmdm_action_help_usage"), trigger("mmdm_action_help_about"))
         cls.blob = text_of(cls.proc)
 
     def test_the_two_help_actions_are_still_there_with_their_commands(self):

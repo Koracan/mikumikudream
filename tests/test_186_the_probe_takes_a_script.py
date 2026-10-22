@@ -2,22 +2,25 @@
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程（每一次都是 window_probe 入口的一次启动），所以它在
 #   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""探针收一份脚本（票 07）：两条输入、同一批事实行。
+"""探针收一份脚本（票 07）：唯一那条输入，与冻结的旧二进制对同一批事实行。
 
 判五件事。五件读的都是产品自报的读数（探针自己的事实行与退出码），不读 src/ 下的任何文本、不取时间、
 也不看这台机器当时有多忙：
 
-一、对照臂：同一串操作分别用 --op 与 --script 各跑一次，两边的事实行（[STEP] 与七族各自的
-    print_*_evidence 行）逐行比相等。只有两处归一化，都写在 THE_STOPWATCH 与 THE_LABEL 那里，并说明
-    为什么它是"输入怎么写的 / 产品自己声明为读数的时长"，不是"做了什么"。
-二、反证：把任一条行为格改掉一个字符，同一份比对必须红，且点名第一处不同的行号与两边的值。
+一、对照臂：方言删掉之后，"同一串操作印出同一批事实行"这个性质只剩一个活口 —— 对着冻结的旧二进制
+    （.dsh/tmp 下 01-02 那一份，或 $MMDM_GUI_BASELINE）。旧二进制只会说 --op，所以那一串走它；今天
+    这一棵走 --script。两边的事实行（[STEP] 与七族各自的 print_*_evidence 行）逐行比相等。只有两处
+    归一化，都写在 THE_STOPWATCH 与 THE_LABEL 那里，并说明为什么它是"输入怎么写的 / 产品自己声明为
+    读数的时长"，不是"做了什么"。没有那份二进制就没有这一条：它 skip，并把找过的路径写进判词。
+二、反证：把这一条比对拿到的任一条行为格改掉一个字符，它必须红，且点名第一处不同的行号与两边的值。
+    这一条不需要基线（材料取自今天这一跑自己），所以它永远在场。
 三、只收文件：一个不存在的路径、一个目录，各是具名拒绝（rc=2），stdout 里一个 [STEP] 都没有 ——
     "什么都没有跑"那句要能自己证明。
 四、脚本里的异常不让探针半途无声地停：traceback 在 stderr、结论非零，而探针后面的收尾行（[MENU] 与
     [STATE]）照旧印出来。
 五、脚本里一条被拒的调用，探针点名那条算子。
 
-另有一条形状：入口的帮助由入口声明渲染，--script 出现在里面（--op 也还在，票 12 才删）。
+另有一条形状：入口的帮助由入口声明渲染，--script 出现在里面，--op 不在（它已是具名拒绝的退役输入）。
 """
 import os
 import re
@@ -31,6 +34,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_13_gui_shell import gui_environment  # noqa: E402
+from test_184_the_window_takes_input_and_acts import the_baseline_exe, skip_without_baseline  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -98,15 +102,30 @@ def run_probe(*argv):
                           errors="replace", cwd=ROOT, env=environ)
 
 
-def run_the_op_arm():
+#   冻结的旧二进制只认 --op：那一串走它，今天这一棵走 --script。两边比的是"做了什么"。
+def run_the_frozen_op_arm(exe):
     argv = [ENTRY, "--profile", PROFILE]
     for op, _line in THE_SAME_STRING:
         argv += ["--op", op]
-    return run_probe(*argv)
+    environment = gui_environment()
+    environ = dict(os.environ)
+    environ["PATH"] = environment.qt_bin + os.pathsep + environ.get("PATH", "")
+    environ["QT_QPA_PLATFORM"] = "offscreen"
+    for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS", "MMDM_WINDOW_SYNC_HALF",
+                 "MMDM_OPERATOR_NO_ACCOUNTING", "MMDM_OPERATOR_READING_ARM"):
+        environ.pop(name, None)
+    return subprocess.run([exe, *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", cwd=ROOT, env=environ)
+
+
+_SCRIPT_RUN = {}
 
 
 def run_the_script_arm():
-    return run_probe(ENTRY, "--profile", PROFILE, "--script", write_script("the-same-string.py", the_script_source()))
+    if "run" not in _SCRIPT_RUN:
+        _SCRIPT_RUN["run"] = run_probe(ENTRY, "--profile", PROFILE, "--script",
+                                       write_script("the-same-string.py", the_script_source()))
+    return _SCRIPT_RUN["run"]
 
 
 def text_of(proc):
@@ -149,38 +168,37 @@ def the_step_line(lines):
     raise AssertionError("no [STEP] line in these fact lines: %r" % (lines[:3],))
 
 
-class TheTwoInputsPrintTheSameFactsTest(unittest.TestCase):
-    """对照臂：同一串操作，--op 与 --script 两条路的事实行逐字节相同。"""
+class TheScriptSaysTheSameAsTheFrozenOpArmTest(unittest.TestCase):
+    """对照臂：同一串操作，冻结的旧二进制（--op）与今天这一棵（--script）的事实行逐字节相同。"""
 
     @classmethod
     def setUpClass(cls):
-        cls.op = run_the_op_arm()
+        cls.baseline = the_baseline_exe()
+        if cls.baseline is None:
+            raise skip_without_baseline()
+        cls.op = run_the_frozen_op_arm(cls.baseline)
         cls.script = run_the_script_arm()
         cls.op_raw = fact_lines(cls.op)
         cls.script_raw = fact_lines(cls.script)
         cls.op_facts = [normalized(line) for line in cls.op_raw]
         cls.script_facts = [normalized(line) for line in cls.script_raw]
 
-    def test_both_inputs_are_accepted_and_conclude_the_same_way(self):
-        for label, proc in (("--op", self.op), ("--script", self.script)):
+    def test_both_arms_conclude_the_same_way(self):
+        for label, proc in ((self.baseline, self.op), ("--script", self.script)):
             self.assertEqual(proc.returncode, 0, "%s did not conclude green (rc=%d): %s"
                              % (label, proc.returncode, text_of(proc)[-3000:]))
-        for label, lines in (("--op", self.op_raw), ("--script", self.script_raw)):
+        for label, lines in (("the frozen --op", self.op_raw), ("--script", self.script_raw)):
             steps = len([line for line in lines if line.startswith("[STEP] ")])
             self.assertEqual(steps, len(THE_SAME_STRING),
                              "the %s arm printed %d [STEP] line(s) for %d operation(s)"
                              % (label, steps, len(THE_SAME_STRING)))
-        steps = len([line for line in self.script_raw if line.startswith("[STEP] ")])
-        self.assertEqual(steps, len(THE_SAME_STRING),
-                         "the --script arm printed %d [STEP] line(s) for %d call(s): the probe does not observe"
-                         " every outermost call at the one call point" % (steps, len(THE_SAME_STRING)))
 
     def test_the_facts_are_the_same_line_by_line(self):
         named = first_difference(self.op_facts, self.script_facts)
         self.assertEqual(named, "", named)
         self.assertTrue(self.op_facts, "the probe printed not one fact line: this comparison spins on nothing")
         self.assertEqual(len(self.op_facts), len(self.script_facts),
-                         "the two inputs printed %d and %d fact line(s)"
+                         "the two arms printed %d and %d fact line(s)"
                          % (len(self.op_facts), len(self.script_facts)))
 
     def test_the_label_really_is_different_so_normalizing_it_says_something(self):
@@ -188,6 +206,29 @@ class TheTwoInputsPrintTheSameFactsTest(unittest.TestCase):
         self.assertNotEqual(self.op_raw[index], self.script_raw[index],
                             "the two arms' [STEP] labels are the same text, so normalizing them would hide"
                             " nothing: %r" % self.op_raw[index])
+        self.assertIn(THE_SAME_STRING[0][0], self.op_raw[index],
+                      "the frozen arm's label is not the old verb string: %r" % self.op_raw[index])
+        self.assertNotIn(THE_SAME_STRING[0][0], self.script_raw[index],
+                         "the script arm's label still speaks the old verb: %r" % self.script_raw[index])
+
+
+class TheComparisonHasTeethTest(unittest.TestCase):
+    """反证：这一条比对拿到的任一条行为格改掉一个字符，它必须红并点名第一处不同。
+
+    材料取自今天这一跑自己，所以它不需要基线、永远在场。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.script = run_the_script_arm()
+        cls.script_raw = fact_lines(cls.script)
+        cls.script_facts = [normalized(line) for line in cls.script_raw]
+
+    def test_the_probe_reports_every_call(self):
+        steps = len([line for line in self.script_raw if line.startswith("[STEP] ")])
+        self.assertEqual(steps, len(THE_SAME_STRING),
+                         "the --script arm printed %d [STEP] line(s) for %d call(s): the probe does not observe"
+                         " every outermost call at the one call point" % (steps, len(THE_SAME_STRING)))
 
     def test_a_changed_behaviour_cell_turns_the_comparison_red_and_names_it(self):
         index = the_step_line(self.script_facts)
@@ -195,7 +236,7 @@ class TheTwoInputsPrintTheSameFactsTest(unittest.TestCase):
         self.assertNotEqual(body, self.script_facts[index], "the [STEP] line has no ' ok=1 ' cell to break")
         broken = list(self.script_facts)
         broken[index] = body
-        named = first_difference(self.op_facts, broken)
+        named = first_difference(self.script_facts, broken)
         self.assertTrue(named, "a changed behaviour cell in [STEP] went green: the comparison has no teeth")
         self.assertIn("fact line %d" % index, named, named)
         self.assertIn("ok=0", named, named)
@@ -211,7 +252,7 @@ class TheTwoInputsPrintTheSameFactsTest(unittest.TestCase):
         body = self.script_facts[index].replace(" matched=1", " matched=0", 1)
         broken = list(self.script_facts)
         broken[index] = body
-        named = first_difference(self.op_facts, broken)
+        named = first_difference(self.script_facts, broken)
         self.assertTrue(named, "a changed matched= cell in [OUTLINE] went green: the seven-family comparison has"
                                " no teeth")
         self.assertIn("fact line %d" % index, named, named)
@@ -312,30 +353,42 @@ class ARefusedCallIsNamedTest(unittest.TestCase):
 
 
 class TheEntryHelpFollowsTheInputTest(unittest.TestCase):
-    """帮助由入口声明渲染：--script 出现在里面，--op 一个字节都没少（票 12 才删）。"""
+    """帮助由入口声明渲染：--script 在里面，--op 不在；旧输入被具名拒绝时点出它收的是 --script。"""
 
     @classmethod
     def setUpClass(cls):
         cls.helped = run_probe("--help", ENTRY)
 
-    def test_the_help_declares_both_inputs(self):
+    def test_the_help_declares_the_one_input(self):
         self.assertEqual(self.helped.returncode, 0, text_of(self.helped)[-3000:])
         page = self.helped.stdout or ""
-        for needle in ("--op <value>", "--script <value>"):
-            self.assertIn(needle, page, "the entry's own help does not declare %r:\n%s" % (needle, page))
+        self.assertIn("--script <value>", page,
+                      "the entry's own help does not declare '--script <value>':\n%s" % page)
+        self.assertNotIn("--op", page,
+                         "the entry's own help still declares the retired input:\n%s" % page)
         self.assertIn("no inline source", page,
                       "the help does not say that --script takes a file and no inline source:\n%s" % page)
 
-    def test_neither_input_is_refused_by_name(self):
+    def test_the_one_input_is_refused_by_name(self):
         proc = run_probe(ENTRY)
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, "window_probe with neither input was not refused (rc=%d): %s"
+        self.assertEqual(proc.returncode, 2, "window_probe with no input was not refused (rc=%d): %s"
                          % (proc.returncode, blob[-3000:]))
-        for needle in ("--op", "--script"):
-            self.assertIn(needle, blob, "the refusal does not name %r as one of the two inputs: %s"
-                          % (needle, blob[-3000:]))
+        self.assertIn("--script", blob, "the refusal does not name the input this entry takes: %s" % blob[-3000:])
+        self.assertNotIn("--op", blob, "the refusal still speaks of the retired input: %s" % blob[-3000:])
         self.assertNotIn("[STEP]", (proc.stdout or ""),
                          "a run with no input printed a [STEP] line: something ran after all:\n%s" % blob[-3000:])
+
+    def test_the_retired_input_is_refused_by_name(self):
+        proc = run_probe(ENTRY, "--op", "open-model:" + MODEL)
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 2,
+                         "the retired --op input was not refused (rc=%d): %s" % (proc.returncode, blob[-3000:]))
+        self.assertIn("--op", blob, "the refusal does not name the input it was given: %s" % blob[-3000:])
+        self.assertIn("--script", blob, "the refusal does not name the input this entry takes: %s" % blob[-3000:])
+        self.assertIn("the old verb dialect is gone", blob, blob[-3000:])
+        self.assertNotIn("[STEP]", (proc.stdout or ""),
+                         "the refusal printed a [STEP] line: something ran after all:\n%s" % blob[-3000:])
 
 
 if __name__ == "__main__":

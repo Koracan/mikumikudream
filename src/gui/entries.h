@@ -23,12 +23,19 @@ struct EntryLegacyFlag {
     std::string short_flag;
 };
 
+//  一个输入被退役了：名字连同它自己那句拒绝留下，于是拿旧语法来的调用被具名拒绝，而不是被当成拼错的参数。
+struct EntryRetiredParam {
+    std::string name;
+    std::string why;
+};
+
 struct Entry {
     std::string name;
     EntryVisibility visibility = EntryVisibility::Visible;
     std::string summary;
     std::vector<EntryParam> params;
     std::vector<EntryLegacyFlag> legacy;
+    std::vector<EntryRetiredParam> retired;
 };
 
 const std::vector<Entry> &entries();

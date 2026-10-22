@@ -342,8 +342,8 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     outcome.bones_dump_path = path;
     if (path.empty()) {
         outcome.status = "refused";
-        outcome.message = "the bone exit wants a PRODUCT PATH (--op dump-bones:<path>) - without a path there is"
-                          " nothing to write; not one byte was written.";
+        outcome.message = "the bone exit wants a PRODUCT PATH (the output= parameter of the dump_bones operator) -"
+                          " without a path there is nothing to write; not one byte was written.";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }

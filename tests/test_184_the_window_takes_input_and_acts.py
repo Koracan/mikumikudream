@@ -10,7 +10,8 @@
 
 一、出口里那八个名字：可见性 Internal、只要 invoke 那条路、"要窗口"那一格、a_reading=false、参数面逐格对表
     （票面那张表，外加实测逼出来的 view_mouse 的 shift 那一格）。
-二、同一串旧动词在两个二进制上（本树那一份与 .dsh/tmp 下 01-02 的基线）逐行比对：事实行只许时长格不同，
+二、同一串操作在两个二进制上（本树那一份与 .dsh/tmp 下 01-02 的基线）逐行比对：本树那一份的输入是一份
+    脚本、基线那一份是旧动词串（冻结的那一份只认它），事实行只许时长格与"这一步的标签怎么写"那两处不同，
     说"这台机器"的那几行只许它自报的那几格（可执行文件所在目录、装载的那个解释器）不同。
 三、play 真的推进会话：答案里的控件游标 == 会话帧 == 状态文档那一帧。
 四、控制台自己那笔台帐恰好一行，它跑的代码落的行由那段代码自己算（票 03 裁决里那条盲区的兜底）。
@@ -288,11 +289,31 @@ def the_machine_cells(exe, reading):
     return [value for value in cells if value]
 
 
+#   这一步的标签说的是"这一次输入是怎么写的"：冻结的那一份交一个旧动词串，今天这一棵交算子名加参数。
+#   归一化只到这一格为止：它后面每一格（ok / status / action / command / 账 / 上传 / 状态 / message）照旧比。
+STEP_LABEL = re.compile(r"^(\[STEP\] window op \d+ ).*?( ok=.*)$")
+
+#   探针自己那段"这一跑是怎么被驱动的"前言（两条输入各写一份）。它说的是输入形态，不是做了什么：
+#   整段连同它的续行一起不算。每一行以标签开头的（也就是产品自报的每一条事实）照旧逐字节比。
+THE_INPUT_FORM_PREAMBLE = re.compile(
+    r"^\[INFO\] gui window probe: (?:below are the RAW verdicts|the input of this run is)")
+
+
 def masked_lines(text, exe, reading):
     """事实行只掩产品自己声明为读数的时长格；说"这台机器"的那几行再掩掉它自报的那几格。"""
     cells = the_machine_cells(exe, reading)
     out = []
+    skipping = False
     for line in (text or "").split("\n"):
+        if THE_INPUT_FORM_PREAMBLE.match(line):
+            skipping = True
+            continue
+        if skipping:
+            if line.startswith("["):
+                skipping = False
+            else:
+                continue
+        line = STEP_LABEL.sub(lambda match: match.group(1) + "<how the input was written>" + match.group(2), line)
         line = CELL_TEXT.sub(
             lambda match: match.group("key") + "=<ms>" if match.group("key").endswith("_ms") else match.group(0),
             line)
@@ -416,13 +437,70 @@ def calls_run():
     return _RUNS[key]
 
 
+#   冻结的旧二进制只认方言串（基线臂），今天这一棵收的是一份脚本。同一个操作的两份写法一一对上：
+#   两列说的是同一件事，换的只是这一次输入怎么写的。不在表里的串会让这一臂当场红，而不是静默跑空。
+SCRIPT_LINE = {
+    "open-model:" + FIXTURE_MODEL: "mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
+    "open-motion:" + FIXTURE_MOTION: "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION,
+    "outline:3": "mmdm.invoke_operator('outline_row', row=3)",
+    "outline:1": "mmdm.invoke_operator('outline_row', row=1)",
+    "outline:0": "mmdm.invoke_operator('outline_row', row=0)",
+    "outline:9": "mmdm.invoke_operator('outline_row', row=9)",
+    "select:1": "mmdm.invoke_operator('select_bone', index=1)",
+    "view-mouse:press:middle:300,250":
+        "mmdm.invoke_operator('view_mouse', phase='press', button='middle', x=300, y=250)",
+    "view-mouse:move:400,300": "mmdm.invoke_operator('view_mouse', phase='move', x=400, y=300)",
+    "view-mouse:move:420,280": "mmdm.invoke_operator('view_mouse', phase='move', x=420, y=280)",
+    "view-mouse:release:middle":
+        "mmdm.invoke_operator('view_mouse', phase='release', button='middle')",
+    "view-mouse:wheel:2:359,332":
+        "mmdm.invoke_operator('view_mouse', phase='wheel', x=359, y=332, steps=2)",
+    "view-mouse:press:middle:shift:300,250":
+        "mmdm.invoke_operator('view_mouse', phase='press', button='middle', x=300, y=250, shift='on')",
+    "view-mouse:press:left:300,250":
+        "mmdm.invoke_operator('view_mouse', phase='press', button='left', x=300, y=250)",
+    "key:g": "mmdm.invoke_operator('viewport_key', key='g')",
+    "key:r": "mmdm.invoke_operator('viewport_key', key='r')",
+    "key:z": "mmdm.invoke_operator('viewport_key', key='z')",
+    "key:return": "mmdm.invoke_operator('viewport_key', key='return')",
+    "key:escape": "mmdm.invoke_operator('viewport_key', key='escape')",
+    "gizmo-mouse:move:400,320": "mmdm.invoke_operator('gizmo_mouse', phase='move', x=400, y=320)",
+    "gizmo-mouse:move:410,330": "mmdm.invoke_operator('gizmo_mouse', phase='move', x=410, y=330)",
+    "gizmo-mouse:move:400,330": "mmdm.invoke_operator('gizmo_mouse', phase='move', x=400, y=330)",
+    "gizmo-mouse:press:20,20": "mmdm.invoke_operator('gizmo_mouse', phase='press', x=20, y=20)",
+    "trigger:mmdm_action_view_viewport":
+        "mmdm.invoke_operator('trigger_action', action='mmdm_action_view_viewport')",
+    "trigger:mmdm_action_view_timeline":
+        "mmdm.invoke_operator('trigger_action', action='mmdm_action_view_timeline')",
+    "trigger:mmdm_action_view_panels":
+        "mmdm.invoke_operator('trigger_action', action='mmdm_action_view_panels')",
+    "trigger:mmdm_action_undo": "mmdm.invoke_operator('trigger_action', action='mmdm_action_undo')",
+    "console:import mmdm; mmdm.invoke_operator('set_frame', frame=4);"
+    " mmdm.invoke_operator('select_bone', index=1); mmdm.invoke_operator('undo')":
+        "mmdm.invoke_operator('console', code=\"import mmdm; mmdm.invoke_operator('set_frame', frame=4);"
+        " mmdm.invoke_operator('select_bone', index=1); mmdm.invoke_operator('undo')\")",
+    "console:1+1": "mmdm.invoke_operator('console', code='1+1')",
+    "console:a_name_that_was_never_defined":
+        "mmdm.invoke_operator('console', code='a_name_that_was_never_defined')",
+    "play:3": "mmdm.invoke_operator('play', ticks=3)",
+    "close-window": "mmdm.invoke_operator('close_window')",
+}
+
+
+def script_line_of(op):
+    line = SCRIPT_LINE.get(op)
+    if line is None:
+        raise AssertionError("this op has no script spelling in this file: %r (every op of the frozen arm has to"
+                             " say the same thing on today's arm)" % (op,))
+    return line
+
+
 def probe_run(ops):
     key = ("probe",) + tuple(ops)
     if key not in _RUNS:
-        argv = ["window_probe", "--profile", "none"]
-        for op in ops:
-            argv += ["--op", op]
-        _RUNS[key] = run_gui(*argv)
+        lines = ["import mmdm"] + [script_line_of(op) for op in ops]
+        path = write_script("probe-%d.py" % len(_RUNS), "\n".join(lines) + "\n")
+        _RUNS[key] = run_gui("window_probe", "--profile", "none", "--script", path)
     return _RUNS[key]
 
 
@@ -734,7 +812,8 @@ class PlayMovesTheSessionNotOnlyTheCursorTest(unittest.TestCase):
 
 class TheConsoleKeepsItsOwnLedgerToOneLineTest(unittest.TestCase):
 
-    CONSOLE_OP = "console:import mmdm;"
+    #   [STEP] 的标签是"算子名 + 参数"：那次控制台调用的标签以它跑的那段代码开头。
+    CONSOLE_OP = "console code=import mmdm;"
 
     def test_the_console_says_how_much_code_it_ran_and_what_it_concluded(self):
         said = one_payload(calls_run(), CONSOLE_LINE)
