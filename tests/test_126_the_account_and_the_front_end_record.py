@@ -24,6 +24,7 @@ from account_declaration_support import (  # noqa: E402
     accounting_line_problems, record_only_problems, the_operator_face,
     the_two_faces_that_must_differ)
 
+import hashing  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t126-two-accounts")

@@ -16,6 +16,7 @@ for _path in (HERE, TOOLS):
 from test_13_gui_shell import gui_environment  # noqa: E402
 from test_66_viewport_navigation import INJECTIONS, PIXEL_OF, text_of  # noqa: E402
 
+import hashing  # noqa: E402
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t144-the-cursor-parks")
