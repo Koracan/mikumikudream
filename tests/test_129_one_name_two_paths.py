@@ -547,11 +547,15 @@ class TheConsoleHandsOutTheSameShapeTest(unittest.TestCase):
     def setUpClass(cls):
         cls.product = os_path("console", "console.jsonl")
         rm(cls.product)
-        cls.proc = run_gui("window_probe", "--profile", "none",
-                           "--op", "open-model:" + SESSION_MODEL,
-                           "--op", "open-motion:" + SESSION_MOTION,
-                           "--op", "frame:3",
-                           "--op", "console:" + console_code(cls.product))
+        cls.script = os_path("console", "the-console-run.py")
+        with open(cls.script, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("import mmdm\n"
+                         "mmdm.invoke_operator('open_model', path=%r)\n"
+                         "mmdm.invoke_operator('open_motion', path=%r)\n"
+                         "mmdm.invoke_operator('set_frame', frame=3)\n"
+                         "mmdm.invoke_operator('console', code=%r)\n"
+                         % (SESSION_MODEL, SESSION_MOTION, console_code(cls.product)))
+        cls.proc = run_gui("window_probe", "--profile", "none", "--script", cls.script)
 
     def test_the_console_answer_carried_the_same_data_half(self):
         text = self.proc.stdout + self.proc.stderr

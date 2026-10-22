@@ -11,7 +11,10 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from test_59_window_wiring import run_probe as window_probe, run_raw, text_of, steps, one_step  # noqa: E402
+from test_59_window_wiring import run_raw, text_of  # noqa: E402
+from test_70_atomic_bake_products import (  # noqa: E402
+    one_call, one_step, run_probe as the_window_probe, steps, the_fixtures_opened,
+)
 from test_82_i18n_catalog import read_catalog, i18n_blocks  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 from test_63_export_baked_vmd import cli_bake, sha256_of, absolute, CLI_PRODUCT_NAME  # noqa: E402
@@ -76,10 +79,10 @@ AFTER_CANCEL_STEP = 9
 SENTINEL_BYTES = b"this file was already here\n"
 
 
-def run_probe(*ops, **kwargs):
+def run_probe(*calls, **kwargs):
     env = dict(kwargs.pop("env", None) or {})
     env.setdefault("MMDM_UI_LANG", UI_LANGUAGE)
-    return window_probe(*ops, env=env, **kwargs)
+    return the_window_probe(*calls, env=env, **kwargs)
 
 
 def catalog_text(key, language=UI_LANGUAGE):
@@ -282,16 +285,16 @@ def cancel_window_run():
         handle.write(SENTINEL_BYTES)
     kept_sha = sha256_of(paths["kept"])
     proc = run_probe(
-        "export-baked-vmd:" + paths["no_session"],
-        "open-model:" + FIXTURE_MODEL,
-        "export-baked-vmd:" + paths["no_motion"],
-        "open-motion:" + FIXTURE_MOTION,
-        "outline:1",
-        "keypose",
-        "undo",
-        "export-baked-vmd:" + paths["missing"],
-        "export-baked-vmd:" + paths["kept"],
-        "export-baked-vmd:" + paths["after"],
+        one_call("export_baked_vmd", path=paths["no_session"]),
+        one_call("open_model", path=FIXTURE_MODEL),
+        one_call("export_baked_vmd", path=paths["no_motion"]),
+        one_call("open_motion", path=FIXTURE_MOTION),
+        one_call("outline_row", row=1),
+        one_call("keypose", bone="", frame=-1),
+        one_call("undo"),
+        one_call("export_baked_vmd", path=paths["missing"]),
+        one_call("export_baked_vmd", path=paths["kept"]),
+        one_call("export_baked_vmd", path=paths["after"]),
         env={CANCEL_ENV: str(CANCEL_AT)})
     _CANCEL_RUN["run"] = (proc, paths, kept_sha)
     return _CANCEL_RUN["run"]
@@ -452,14 +455,12 @@ class ProgressIsRealTest(unittest.TestCase):
     def setUpClass(cls):
         cls.on = work("fixture/progress-on.vmd")
         cls.off = work("fixture/progress-off.vmd")
-        cls.proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                             "export-baked-vmd:" + cls.on)
-        cls.proc_off = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                                 "export-baked-vmd:" + cls.off,
+        cls.proc = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.on))
+        cls.proc_off = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.off),
                                  env={"MMDM_EXPORT_PROGRESS": "off"})
         cls.cli_sha, cls.cli_product = fixture_cli_sha()
-        cls.note = ("  GUI : mmdm_gui.exe window_probe --profile none --op open-model:%s \\\n"
-                    "                     --op open-motion:%s --op export-baked-vmd:%s\n"
+        cls.note = ("  GUI : mmdm_gui.exe window_probe --profile none --script <a script of three calls>\n"
+                    "        open_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)\n"
                     "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d "
                     "--physics off" % (FIXTURE_MODEL, FIXTURE_MOTION, cls.on, FIXTURE_MODEL,
                                        FIXTURE_MOTION, TMP + "/cli-out", FIXTURE_END))
@@ -537,8 +538,8 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
         cls.model = os.path.relpath(gt.require_miku(), ROOT).replace(os.sep, "/")
         cls.motion = os.path.relpath(gt.require_lamb(), ROOT).replace(os.sep, "/")
         cls.product = work("real/real-export.vmd")
-        cls.proc = run_probe("open-model:" + cls.model, "open-motion:" + cls.motion,
-                             "export-baked-vmd:" + cls.product)
+        cls.proc = run_probe(one_call("open_model", path=cls.model), one_call("open_motion", path=cls.motion),
+                             one_call("export_baked_vmd", path=cls.product))
 
     def test_the_probe_is_green_and_reports_the_real_asset(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc)[-4000:])
@@ -584,8 +585,8 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
     def setUpClass(cls):
         cls.proc, cls.paths, _kept_sha = cancel_window_run()
         cls.throwing_product = work("cancel/throwing-callback.vmd")
-        cls.throwing = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                                 "export-baked-vmd:" + cls.throwing_product,
+        cls.throwing = run_probe(*the_fixtures_opened(),
+                                 one_call("export_baked_vmd", path=cls.throwing_product),
                                  env={"MMDM_EXPORT_PROGRESS": "throw"})
 
     def test_without_a_session_is_refused_and_the_progress_never_moved(self):
@@ -639,9 +640,9 @@ class CancelStopsTheExportTest(unittest.TestCase):
     def setUpClass(cls):
         cls.proc, cls.paths, cls.kept_sha = cancel_window_run()
         cls.cli_sha, cls.cli_product = fixture_cli_sha()
-        cls.note = ("  the same one window call: mmdm_gui.exe window_probe --profile none --op export-baked-vmd:%s ..."
-                    " --op export-baked-vmd:%s (op %d, the target that was already there) --op export-baked-vmd:%s"
-                    "   (with $%s=%d)"
+        cls.note = ("  the same one window call: mmdm_gui.exe window_probe --profile none --script"
+                    " export_baked_vmd(path=%s) ... export_baked_vmd(path=%s) (op %d, the target that was already"
+                    " there) export_baked_vmd(path=%s)   (with $%s=%d)"
                     % (cls.paths["no_session"], cls.paths["kept"], CANCELLED_STEP, cls.paths["after"],
                        CANCEL_ENV, CANCEL_AT))
 
@@ -727,8 +728,8 @@ class CancelLandsInTheTailSegmentTest(unittest.TestCase):
         cls.model = os.path.relpath(gt.require_miku(), ROOT).replace(os.sep, "/")
         cls.motion = os.path.relpath(gt.require_lamb(), ROOT).replace(os.sep, "/")
         cls.product = work("real/tail-cancel.vmd")
-        cls.proc = run_probe("open-model:" + cls.model, "open-motion:" + cls.motion,
-                             "export-baked-vmd:" + cls.product,
+        cls.proc = run_probe(one_call("open_model", path=cls.model), one_call("open_motion", path=cls.motion),
+                             one_call("export_baked_vmd", path=cls.product),
                              env={CANCEL_ENV: str(TAIL_CANCEL_AFTER)})
         cls.reading = cancel_reading(cls.proc, None, cls.product, step_of(cls.proc, 1)["state_fields"])
 

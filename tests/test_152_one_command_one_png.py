@@ -239,9 +239,14 @@ def two_arms(name):
     shot = os.path.join(fresh_dir(name + "-window"), "window.png")
     if os.path.exists(shot):
         os.remove(shot)
-    window = run_gui("window_probe", "--op", "open-model:" + fixture(MODEL),
-                     "--op", "open-motion:" + fixture(ARM_MOTION, ".vmd"),
-                     "--op", "display:gizmo=off,grid=off,axes=off", "--shot", shot)
+    script = os.path.join(fresh_dir(name + "-script"), "the-window-run.py")
+    with open(script, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("import mmdm\n"
+                     "mmdm.invoke_operator('open_model', path=%r)\n"
+                     "mmdm.invoke_operator('open_motion', path=%r)\n"
+                     "mmdm.invoke_operator('render_display', gizmo='off', grid='off', axes='off')\n"
+                     % (fixture(MODEL), fixture(ARM_MOTION, ".vmd")))
+    window = run_gui("window_probe", "--script", script, "--shot", shot)
     frame, frame_proc = render(name + "-frame", MODEL, ARM_MOTION, ARM_FRAME, overlays=False)
     return shot, window, frame, frame_proc
 

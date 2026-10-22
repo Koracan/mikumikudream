@@ -17,14 +17,15 @@ for _extra in (HERE, TOOLS):
 
 import hashing  # noqa: E402
 from gui_entries_support import PARAM_ROW, declared_params_of  # noqa: E402
-from test_59_window_wiring import (  # noqa: E402
-    assert_one_accounting_line, run_probe, run_raw, text_of, steps, one_step,
-)
+from test_59_window_wiring import assert_one_accounting_line, run_raw, text_of  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
 # Windows 在改名或独占的那一刻会拒绝打开：读不到是这一刻读不到，不是一次观测
 import test_70_atomic_bake_products as atomic_bake  # noqa: E402
+from test_70_atomic_bake_products import (  # noqa: E402
+    one_call, one_step, run_probe, steps, the_fixtures_opened,
+)
 
 import tmp_root
 
@@ -158,8 +159,8 @@ def params_text(step):
 
 
 def two_commands(model, motion, product, cli_dir, start, end):
-    return ("  GUI : mmdm_gui.exe window_probe --profile none --op open-model:%s \\\n"
-            "                     --op open-motion:%s --op export-baked-vmd:%s\n"
+    return ("  GUI : mmdm_gui.exe window_probe --profile none --script <a script of three calls>\n"
+            "        open_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)\n"
             "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start %d --end %d --physics off"
             % (model, motion, product, model, motion, cli_dir, start, end))
 
@@ -168,7 +169,7 @@ def assert_exported_product(test, proc, product, expected_sha256, dir_before=Non
                             note=""):
     blob = text_of(proc)
     step = export_step(proc)
-    test.assertEqual(step["op"], "export-baked-vmd:" + product,
+    test.assertEqual(step["op"], "export_baked_vmd path=" + product,
                      "the last op is not this export: %s" % step["raw"])
     test.assertEqual(step["ok"], "1", "the export must report ok=1: %s\n%s" % (step["raw"], note))
     test.assertEqual(step["status"], "ok", step["raw"])
@@ -239,8 +240,7 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
         cls.dir_before = listing(TMP + "/one")
         cls.source_sha = {FIXTURE_MODEL: sha256_of(FIXTURE_MODEL),
                           FIXTURE_MOTION: sha256_of(FIXTURE_MOTION)}
-        cls.proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                             "export-baked-vmd:" + cls.product)
+        cls.proc = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.product))
         cls.blob = text_of(cls.proc)
         cls.cli = cli_bake(FIXTURE_MODEL, FIXTURE_MOTION, cls.cli_dir, 0, FIXTURE_END)
         cls.cli_product = cls.cli_dir + "/" + CLI_PRODUCT_NAME
@@ -321,8 +321,8 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
 
     def test_the_menu_item_goes_through_the_same_command_with_an_injected_answer(self):
         product = work("one/from-menu.vmd")
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "trigger:mmdm_action_export_baked_vmd",
+        proc = run_probe(*the_fixtures_opened(),
+                         one_call("trigger_action", action="mmdm_action_export_baked_vmd"),
                          env={"MMDM_FILE_DIALOG_ANSWERS": product})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
@@ -343,18 +343,17 @@ class ProjectSessionExportsTheSameBytesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.project = work("session.project.json")
-        seed = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, "frame:5",
-                         "save-project:" + cls.project)
+        seed = run_probe(*the_fixtures_opened(), one_call("set_frame", frame=5),
+                         one_call("save_project", path=cls.project))
         if seed.returncode != 0:
             raise AssertionError("cannot produce the project file that 'open project' needs:\n%s" % text_of(seed))
         cls.source_sha = {FIXTURE_MODEL: sha256_of(FIXTURE_MODEL),
                           FIXTURE_MOTION: sha256_of(FIXTURE_MOTION)}
         cls.from_project = work("from-project.vmd")
         cls.direct = work("direct.vmd")
-        cls.proc_project = run_probe("open-project:" + cls.project,
-                                     "export-baked-vmd:" + cls.from_project)
-        cls.proc_direct = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                                    "export-baked-vmd:" + cls.direct)
+        cls.proc_project = run_probe(one_call("open_project", path=cls.project),
+                                     one_call("export_baked_vmd", path=cls.from_project))
+        cls.proc_direct = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.direct))
         cls.cli_dir = TMP + "/cli-out-project"
         cls.cli = cli_bake(FIXTURE_MODEL, FIXTURE_MOTION, cls.cli_dir, 0, FIXTURE_END)
         cls.cli_product = cls.cli_dir + "/" + CLI_PRODUCT_NAME
@@ -403,7 +402,7 @@ class FailurePathsTest(unittest.TestCase):
 
     def test_without_a_session_is_refused_by_name(self):
         product = work("no-session.vmd")
-        proc = run_probe("export-baked-vmd:" + product)
+        proc = run_probe(one_call("export_baked_vmd", path=product))
         step = assert_named_refusal(self, proc, words=("carries no scene", "no session to act on"),
                                     product=product, source_sha=self.source_sha)
         self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
@@ -411,7 +410,7 @@ class FailurePathsTest(unittest.TestCase):
 
     def test_without_a_motion_is_refused_by_name(self):
         product = work("no-motion.vmd")
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "export-baked-vmd:" + product)
+        proc = run_probe(one_call("open_model", path=FIXTURE_MODEL), one_call("export_baked_vmd", path=product))
         step = assert_named_refusal(self, proc, words=("has no motion yet",), product=product,
                                     source_sha=self.source_sha)
         self.assertEqual(step["state_fields"]["has_model"], "1", step["raw"])
@@ -421,8 +420,7 @@ class FailurePathsTest(unittest.TestCase):
         missing_dir = TMP + "/no-such-dir-anywhere"
         shutil.rmtree(absolute(missing_dir), ignore_errors=True)
         product = missing_dir + "/half.vmd"
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "export-baked-vmd:" + product)
+        proc = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=product))
         assert_named_refusal(self, proc, words=("DIRECTORY", "does not exist", "NO half product"), path=product,
                              product=product, source_sha=self.source_sha)
         self.assertFalse(os.path.isdir(absolute(missing_dir)),
@@ -431,8 +429,7 @@ class FailurePathsTest(unittest.TestCase):
     def test_a_target_that_is_a_directory_is_refused_by_name(self):
         product = work("target-is-a-dir.vmd")
         os.makedirs(absolute(product), exist_ok=True)
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "export-baked-vmd:" + product)
+        proc = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=product))
         assert_named_refusal(self, proc, words=("DIRECTORY", "cannot write"), path=product,
                              source_sha=self.source_sha)
         self.assertTrue(os.path.isdir(absolute(product)), "the refused export touched that directory: %s" % product)
@@ -445,8 +442,7 @@ class FailurePathsTest(unittest.TestCase):
         before = sha256_of(product)
         os.chmod(absolute(product), stat.S_IREAD)
         try:
-            proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                             "export-baked-vmd:" + product)
+            proc = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=product))
             step = assert_named_refusal(self, proc, words=("NO half product is left",), path=product,
                                         source_sha=self.source_sha)
             self.assertEqual(sha256_of(product), before,
@@ -459,8 +455,7 @@ class FailurePathsTest(unittest.TestCase):
         missing_dir = TMP + "/wrapper-no-such-dir"
         shutil.rmtree(absolute(missing_dir), ignore_errors=True)
         product = missing_dir + "/half.vmd"
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "export-baked-vmd:",
+        proc = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=""),
                          env={"MMDM_FILE_DIALOG_ANSWERS": product})
         step = assert_named_refusal(self, proc, words=("file dialog", "DIRECTORY", "does not exist"), path=product,
                                     product=product, source_sha=self.source_sha)
@@ -472,8 +467,8 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(step["state_fields"]["has_motion"], "1", step["raw"])
 
     def test_an_empty_answer_queue_is_a_named_refusal(self):
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "trigger:mmdm_action_export_baked_vmd",
+        proc = run_probe(*the_fixtures_opened(),
+                         one_call("trigger_action", action="mmdm_action_export_baked_vmd"),
                          env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
         step = assert_named_refusal(self, proc, words=("is EMPTY", "silently taken for the user cancelling"),
                                     source_sha=self.source_sha)
@@ -481,8 +476,8 @@ class FailurePathsTest(unittest.TestCase):
         assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
     def test_a_headless_menu_click_without_an_injection_refuses_by_name(self):
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "trigger:mmdm_action_export_baked_vmd")
+        proc = run_probe(*the_fixtures_opened(),
+                         one_call("trigger_action", action="mmdm_action_export_baked_vmd"))
         step = assert_named_refusal(self, proc, words=("$MMDM_FILE_DIALOG_ANSWERS", "platform=offscreen",
                                                        "a modal dialog is NEVER shown"),
          source_sha=self.source_sha)
@@ -579,7 +574,7 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
 
 class ContractTest(unittest.TestCase):
     def test_the_action_ledger_only_changed_the_one_ticket_number(self):
-        proc = run_probe("trigger:mmdm_action_new_project")
+        proc = run_probe(one_call("trigger_action", action="mmdm_action_new_project"))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         found = action_lines(proc)
@@ -656,8 +651,8 @@ class ContractTest(unittest.TestCase):
     def test_the_export_action_is_wired_and_logs_exactly_one_line(self):
         product = work("contract/menu.vmd")
         os.makedirs(os.path.dirname(absolute(product)), exist_ok=True)
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "trigger:mmdm_action_export_baked_vmd",
+        proc = run_probe(*the_fixtures_opened(),
+                         one_call("trigger_action", action="mmdm_action_export_baked_vmd"),
                          env={"MMDM_FILE_DIALOG_ANSWERS": product})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
@@ -676,8 +671,8 @@ class RealAssetsTest(unittest.TestCase):
         cls.source_sha = {cls.model: sha256_of(cls.model), cls.motion: sha256_of(cls.motion)}
         cls.product = work("real/gui-real.vmd")
         os.makedirs(os.path.dirname(absolute(cls.product)), exist_ok=True)
-        cls.proc = run_probe("open-model:" + cls.model, "open-motion:" + cls.motion,
-                             "export-baked-vmd:" + cls.product)
+        cls.proc = run_probe(one_call("open_model", path=cls.model), one_call("open_motion", path=cls.motion),
+                             one_call("export_baked_vmd", path=cls.product))
         cls.blob = text_of(cls.proc)
         step = export_step(cls.proc)
         cls.end = int(step["state_fields"]["end"])
@@ -710,8 +705,8 @@ class RealAssetsTest(unittest.TestCase):
 
     def test_the_real_export_is_byte_identical_to_the_cli_product(self):
         self.assertEqual(self.cli.returncode, 0, text_of(self.cli))
-        note = ("  GUI : mmdm_gui.exe window_probe --profile none --op open-model:%s \\\n"
-                "                     --op open-motion:%s --op export-baked-vmd:%s\n"
+        note = ("  GUI : mmdm_gui.exe window_probe --profile none --script <a script of three calls>\n"
+                "        open_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)\n"
                 "  CLI : mmdm.exe timeline_dump --output <dump.json> --model %s --motion %s --profile none \\\n"
                 "                     --scrub 0 --project-write-motion %s   (materialises the same motion bytes)\n"
                 "        mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d --physics off"

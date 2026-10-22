@@ -21,7 +21,7 @@ for _extra in (HERE, TOOLS):
 
 import hashing  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
-from test_59_window_wiring import run_probe, text_of, steps  # noqa: E402
+from test_59_window_wiring import run_raw, text_of  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
 import tmp_root
@@ -32,6 +32,71 @@ FIXTURE_PRODUCT = "single-joint-pendulum_baked.vmd"
 REAL_PRODUCT = "miku_baked.vmd"
 
 TMP = tmp_root.tmp_dir("t70-atomic-bake")
+
+#  这一族的调用点：探针收的是一份脚本（一条一条算子调用），不再是一串 --op 动词。
+THE_SCRIPTS = tmp_root.tmp_dir("the-window-probe-scripts")
+
+STEP_LINE = re.compile(
+    r"^\[STEP\] window op (?P<index>\d+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
+    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
+    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
+    r"record_lines=(?P<record_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
+    r"upload_vertices=(?P<upload_vertices>\d+) upload_indices=(?P<upload_indices>\d+) "
+    r"upload_frame=(?P<upload_frame>\d+) state=(?P<state>.*?) "
+    r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
+STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
+
+
+def one_call(name, **params):
+    return (name, params)
+
+
+def the_fixtures_opened(model=FIXTURE_MODEL, motion=FIXTURE_MOTION):
+    return (one_call("open_model", path=model), one_call("open_motion", path=motion))
+
+
+def script_source(calls):
+    lines = ["import mmdm", "", "def call(name, **params):", "    try:",
+             "        mmdm.invoke_operator(name, **params)", "    except Exception:", "        pass", ""]
+    for name, params in calls:
+        rendered = "".join(", %s=%r" % (key, value) for key, value in sorted(params.items()))
+        lines.append("call(%r%s)" % (name, rendered))
+    return "\n".join(lines) + "\n"
+
+
+def script_path(source):
+    os.makedirs(THE_SCRIPTS, exist_ok=True)
+    path = os.path.join(THE_SCRIPTS, "calls-%s.py" % hashing.sha256_bytes(source.encode("utf-8"))[:16])
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(source)
+    return path
+
+
+def run_probe(*calls, **kwargs):
+    env = kwargs.pop("env", None) or {}
+    if kwargs:
+        raise TypeError("run_probe got unexpected keyword arguments: %r" % (kwargs,))
+    return run_raw("window_probe", "--profile", "none", "--script", script_path(script_source(calls)), env=env)
+
+
+def steps(proc):
+    out = []
+    for line in (proc.stdout or "").splitlines():
+        match = STEP_LINE.match(line.strip())
+        if match:
+            fields = match.groupdict()
+            fields["raw"] = line.strip()
+            fields["state_fields"] = {m.group("key"): m.group("value").strip("'")
+                                      for m in STATE_FIELD.finditer(fields["state"])}
+            out.append(fields)
+    return out
+
+
+def one_step(proc, index):
+    for step in steps(proc):
+        if int(step["index"]) == index:
+            return step
+    raise AssertionError("the probe printed no [STEP] line for op #%d:\n%s" % (index, text_of(proc)))
 
 SCRATCH_PREFIX = "mmdm-export-baked-vmd-"
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -229,15 +294,12 @@ def probe_env(extra=None):
     return env
 
 
-def gui_argv(ops, profile="none"):
-    argv = ["window_probe", "--profile", profile]
-    for op in ops:
-        argv += ["--op", op]
-    return argv
+def gui_argv(calls, profile="none"):
+    return ["window_probe", "--profile", profile, "--script", script_path(script_source(calls))]
 
 
-def start_gui_probe(cwd, ops, profile="none", extra_env=None):
-    return subprocess.Popen([gui_environment().exe] + gui_argv(ops, profile), cwd=cwd,
+def start_gui_probe(cwd, calls, profile="none", extra_env=None):
+    return subprocess.Popen([gui_environment().exe] + gui_argv(calls, profile), cwd=cwd,
                             env=probe_env(extra_env), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, encoding="utf-8", errors="replace")
 
@@ -702,12 +764,12 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         shutil.copy2(absolute(FIXTURE_MODEL), model)
         relative_model = os.path.relpath(model, ROOT).replace(os.sep, "/")
         product = work("clobbered.vmd")
-        proc = run_probe("open-model:" + relative_model, "open-motion:" + FIXTURE_MOTION,
-                         "save-project:" + relative_model,
-                         "export-baked-vmd:" + product)
+        proc = run_probe(one_call("open_model", path=relative_model), one_call("open_motion", path=FIXTURE_MOTION),
+                         one_call("save_project", path=relative_model),
+                         one_call("export_baked_vmd", path=product))
         blob = text_of(proc)
         step = steps(proc)[-1]
-        self.assertEqual(step["op"], "export-baked-vmd:" + product, step["raw"])
+        self.assertEqual(step["op"], "export_baked_vmd path=" + product, step["raw"])
         self.assertEqual(step["ok"], "0", "the operator failed, the action has to be ok=0: %s" % step["raw"])
         self.assertEqual(step["status"], "refused", step["raw"])
         self.assertNotEqual(proc.returncode, 0, blob)
@@ -761,8 +823,9 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
         cls.cli.reader = cls.watcher
         cls.probes = []
         for index, root in enumerate(cls.roots):
-            proc = start_gui_probe(root, ["open-model:" + cls.model_abs, "open-motion:" + cls.motion_abs,
-                                          "export-baked-vmd:out.vmd"])
+            proc = start_gui_probe(root, [one_call("open_model", path=cls.model_abs),
+                                          one_call("open_motion", path=cls.motion_abs),
+                                          one_call("export_baked_vmd", path="out.vmd")])
             cls.probes.append(proc)
             proc.reader = Drain(proc.stdout, os.path.join(TMP, "probe-%d.log" % index))
         cls.gui_watcher = ProductWatcher(cls.probes[0].stdout, cls.products[0], None,
@@ -798,7 +861,7 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
 
     def test_the_two_runs_ask_for_one_and_the_same_relative_target(self):
         targets = [probe_steps(proc)[-1]["op"] for proc in self.probes]
-        self.assertEqual(targets, ["export-baked-vmd:out.vmd"] * 2, targets)
+        self.assertEqual(targets, ["export_baked_vmd path=out.vmd"] * 2, targets)
         self.assertEqual(len(set(os.path.abspath(root) for root in self.roots)), 2,
                          "the two working directories have to be two: %s" % self.roots)
         self.assertEqual(sorted(os.path.normcase(os.path.normpath(os.path.dirname(product)))

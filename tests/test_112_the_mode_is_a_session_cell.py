@@ -488,16 +488,19 @@ class TheMenuCarriesTheSameCommandTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
-        argv = ["window_probe", "--profile", "none",
-                "--op", "open-model:" + MODEL,
-                "--op", "trigger:" + MENU_REAL_TIME]
+        script = os.path.join(TMP, "the-menu-click.py")
+        with open(script, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("import mmdm\n"
+                         "mmdm.invoke_operator('open_model', path=%r)\n"
+                         "mmdm.invoke_operator('trigger_action', action=%r)\n" % (MODEL, MENU_REAL_TIME))
+        argv = ["window_probe", "--profile", "none", "--script", script]
         proc = run_script_entry(argv)
         cls.blob = (proc.stdout or "") + (proc.stderr or "")
         if proc.returncode != 0:
             raise AssertionError("the window probe did not judge yes (rc=%d): %s" % (proc.returncode, fold(cls.blob)))
-        cls.step = probe_step(cls.blob, "trigger:" + MENU_REAL_TIME)
+        cls.step = probe_step(cls.blob, "trigger_action action=" + MENU_REAL_TIME)
         cls.status = probe_status(cls.blob, probe_index(cls.step))
-        cls.opened_step = probe_step(cls.blob, "open-model:" + MODEL)
+        cls.opened_step = probe_step(cls.blob, "open_model path=" + MODEL)
         cls.opened_status = probe_status(cls.blob, probe_index(cls.opened_step))
         cls.actions = dict(ACTION.findall(cls.blob))
         print("[T112] probe: cell in the state line=%s, in the status bar=%s, after open=%s"

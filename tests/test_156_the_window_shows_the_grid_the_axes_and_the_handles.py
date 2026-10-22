@@ -42,6 +42,8 @@ from control_port_support import window_environment  # noqa: E402
 from test_13_gui_shell import text_of  # noqa: E402
 from test_152_one_command_one_png import fixture, gui_environment, png_pixels, run_cli  # noqa: E402
 
+from test_70_atomic_bake_products import one_call, script_path, script_source  # noqa: E402
+
 import tmp_root  # noqa: E402
 
 TMP = tmp_root.tmp_dir("t156-window-overlays")
@@ -75,8 +77,8 @@ def shot_path(name):
     return os.path.join(TMP, name)
 
 
-def run_window_probe(name, ops):
-    """一次真窗口的那一跑：一串 op 之后写一张整窗 PNG，返回 (那一跑, 图路径)。"""
+def run_window_probe(name, calls):
+    """一次真窗口的那一跑：一条脚本跑完之后写一张整窗 PNG，返回 (那一跑, 图路径)。"""
     environment = gui_environment()
     #  这扇窗的几何跟着界面语言走（中文 1280x800、英文 1345x800），而这一族判的是绝对像素：语言由调用者的
     #  shell 决定时，结论就取决于你从哪个终端跑的。用同一张写下来的表把语言与 locale 钉住。
@@ -89,19 +91,19 @@ def run_window_probe(name, ops):
     target = shot_path(name + ".png")
     if os.path.isfile(target):
         os.remove(target)
-    argv = [environment.exe, "window_probe"]
-    for op in ops:
-        argv += ["--op", op]
-    argv += ["--shot", target]
+    argv = [environment.exe, "window_probe", "--script", script_path(script_source(calls)),
+            "--shot", target]
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           env=env, cwd=ROOT)
     return proc, target
 
 
 def opened(model, motion, frame, tail=()):
-    """打开模型与动作、站到那一帧，后面接这一臂自己的 op 串。"""
-    ops = ["open-model:" + fixture(model), "open-motion:" + fixture(motion, ".vmd"), "frame:%d" % frame]
-    return ops + list(tail)
+    """打开模型与动作、站到那一帧，后面接这一臂自己的那几条调用。"""
+    calls = [one_call("open_model", path=fixture(model)),
+             one_call("open_motion", path=fixture(motion, ".vmd")),
+             one_call("set_frame", frame=frame)]
+    return tuple(calls) + tuple(tail)
 
 
 def viewport_of(text):
@@ -307,7 +309,9 @@ class TheGridAndTheAxesFollowTheSwitchesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.arms = {}
-        for name, tail in (("all-on", ()), ("grid-off", ("display:grid=off",)), ("axes-off", ("display:axes=off",))):
+        for name, tail in (("all-on", ()),
+                           ("grid-off", (one_call("render_display", grid="off"),)),
+                           ("axes-off", (one_call("render_display", axes="off"),))):
             proc, target = run_window_probe(name, opened(GREY_MODEL, GREY_MODEL, 5, tail))
             cls.arms[name] = {"proc": proc, "target": target, "counts": None, "viewport": None}
             if proc.returncode == 0 and os.path.isfile(target):
@@ -354,22 +358,25 @@ class TheGridAndTheAxesFollowTheSwitchesTest(unittest.TestCase):
 
 
 class TheHandleSitsOnTheSelectedBonesPixelTest(unittest.TestCase):
-    """三、选中骨头那几臂有手柄，同一串 op 的另一臂没有（gizmo=off）。"""
+    """三、选中骨头那几臂有手柄，同一串调用的另一臂没有（gizmo=off）。"""
 
-    #: 旋转那一臂只在一处与前两臂不同：grab 点名的是旋转模式（画出来的手柄跟着那一次 grab 走）。
-    ROTATE_GRAB = "grab:rotate:world:axis:0:351,588:352,588"
+    #: 旋转那一臂只在一处与前两臂不同：窗口的 G / R 键起的是**旋转**那一把模态拖拽（画出来的手柄跟着那一次
+    #: 拖拽走），接着**一拍真指针事件**把这次拖拽按住不放——与其余两臂一样，那一次拖拽在成图时仍在进行中。
+    ROTATE_TURNS_THE_HANDLE = (one_call("viewport_key", key="r"),
+                               one_call("gizmo_mouse", phase="move", x=352, y=588))
 
     @classmethod
     def setUpClass(cls):
-        translate = ["select:0", "pixel-of:0", "display:grid=off,axes=off"]
-        rotate = ["select:0", cls.ROTATE_GRAB, "pixel-of:0", "display:grid=off,axes=off"]
+        translate = [one_call("select_bone", index=0), one_call("pixel_of", bone=0),
+                     one_call("render_display", grid="off", axes="off")]
+        rotate = [translate[0], *cls.ROTATE_TURNS_THE_HANDLE, translate[1], translate[2]]
         cls.arms = {}
-        for name, ops in (("handles-on", opened(BLOCK_MODEL, BLOCK_MODEL, 0, translate)),
-                          ("handles-rotate", opened(BLOCK_MODEL, BLOCK_MODEL, 0, rotate)),
-                          ("handles-off",
-                           opened(BLOCK_MODEL, BLOCK_MODEL, 0,
-                                  translate + ["display:grid=off,axes=off,gizmo=off"]))):
-            proc, target = run_window_probe(name, ops)
+        for name, calls in (("handles-on", opened(BLOCK_MODEL, BLOCK_MODEL, 0, translate)),
+                            ("handles-rotate", opened(BLOCK_MODEL, BLOCK_MODEL, 0, rotate)),
+                            ("handles-off",
+                             opened(BLOCK_MODEL, BLOCK_MODEL, 0,
+                                    translate + [one_call("render_display", grid="off", axes="off", gizmo="off")]))):
+            proc, target = run_window_probe(name, calls)
             cls.arms[name] = {"proc": proc, "target": target}
         cls.readings = {}
         for name, arm in cls.arms.items():
@@ -406,7 +413,7 @@ class TheWindowAndTheHeadlessArmDrawItInTheSamePlaceTest(unittest.TestCase):
     def setUpClass(cls):
         proc, target = run_window_probe("same-place",
                                         opened(BLOCK_MODEL, BLOCK_MODEL, 0,
-                                               ("display:gizmo=off,grid=off,axes=off",)))
+                                               (one_call("render_display", gizmo="off", grid="off", axes="off"),)))
         cls.window = {"proc": proc, "target": target}
         cls.headless_picture = os.path.join(TMP, "same-place-headless.png")
         cls.headless_proc = run_cli("render_frame", "--model", fixture(BLOCK_MODEL), "--motion",

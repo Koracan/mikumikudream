@@ -246,6 +246,7 @@ SESSION_MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 SESSION_MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 SESSION_BONES = "4"
 
+SHOT_ANSWER = re.compile(r"^SHOT_ANSWER (?P<answer>\{.*\})$")
 PROBE_STEP = re.compile(
     r"^\[STEP\] window op (?P<index>\d+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
     r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
@@ -257,22 +258,31 @@ STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
 MISSING_WINDOW_MARK = "needs a window to run in"
 
 
-def run_window(*ops, **kwargs):
+def run_window(source, **kwargs):
+    """这一跑要做的几件事写成一份脚本，探针收的是那份脚本（一次启动、一条一条算子调用）。"""
     platform = kwargs.pop("platform", "offscreen")
     cwd = kwargs.pop("cwd", ROOT)
     if kwargs:
         raise TypeError("run_window got unexpected keyword arguments: %r" % (kwargs,))
-    argv = ["window_probe", "--profile", "none"]
-    for op in ops:
-        argv += ["--op", op]
-    return run_gui(*argv, env={"QT_QPA_PLATFORM": platform}, cwd=cwd)
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, "the-window-run-%s.py" % hashing.sha256_bytes(source.encode("utf-8"))[:16])
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(source)
+    return run_gui("window_probe", "--profile", "none", "--script", path,
+                   env={"QT_QPA_PLATFORM": platform}, cwd=cwd)
 
 
-CONSOLE_IMPORT = "console:import mmdm"
+def the_session_run(*lines):
+    return "import mmdm\n" + "".join(line + "\n" for line in lines)
 
 
-def session_shot_op(name):
-    return "console:mmdm.invoke_operator('screenshot', path=%r)['data']" % name
+def open_the_fixtures():
+    return ("mmdm.invoke_operator('open_model', path=%r)" % SESSION_MODEL,
+            "mmdm.invoke_operator('open_motion', path=%r)" % SESSION_MOTION)
+
+
+def session_shot(name):
+    return ("print('SHOT_ANSWER ' + repr(mmdm.invoke_operator('screenshot', path=%r)['data']))" % name)
 
 
 def probe_window(proc):
@@ -296,16 +306,15 @@ def step_rows(proc):
 
 
 def session_rows(proc):
-    return [row for row in step_rows(proc)
-            if row["op"].startswith("console:") and "screenshot" in row["op"]]
+    return [row for row in step_rows(proc) if row["op"].startswith("screenshot path=")]
 
 
 def session_responses(proc):
     out = []
-    for row in session_rows(proc):
-        found = re.search(r"\{.*\}", row["message"])
-        if found is not None:
-            out.append(ast.literal_eval(found.group(0)))
+    for line in (proc.stdout or "").splitlines():
+        match = SHOT_ANSWER.match(line.strip())
+        if match is not None:
+            out.append(ast.literal_eval(match.group("answer")))
     return out
 
 
@@ -428,11 +437,11 @@ class SessionScreenshotTest(unittest.TestCase):
         cls.workdir = _p("caller-path")
         shutil.rmtree(cls.workdir, ignore_errors=True)
         os.makedirs(cls.workdir)
-        cls.proc = run_window("open-model:" + SESSION_MODEL, "open-motion:" + SESSION_MOTION,
-                              CONSOLE_IMPORT, session_shot_op(cls.PANELS_ON),
-                              "trigger:mmdm_action_view_panels",
-                              session_shot_op(cls.PANELS_OFF),
-                              platform="windows", cwd=cls.workdir)
+        cls.proc = run_window(the_session_run(
+            *open_the_fixtures(),
+            session_shot(cls.PANELS_ON),
+            "mmdm.invoke_operator('trigger_action', action='mmdm_action_view_panels')",
+            session_shot(cls.PANELS_OFF)), platform="windows", cwd=cls.workdir)
         cls.blob = text_of(cls.proc)
         cls.info = probe_window(cls.proc)
         cls.responses = session_responses(cls.proc)
@@ -441,7 +450,7 @@ class SessionScreenshotTest(unittest.TestCase):
 
     def answers(self):
         self.assertEqual(len(self.responses), 2,
-                         "the two console ops did not both answer (each one is a session action):\n%s"
+                         "the two screenshot calls did not both answer (each one is a session action):\n%s"
                          % self.blob)
         return list(zip((self.PANELS_ON, self.PANELS_OFF), self.responses))
 
@@ -549,8 +558,7 @@ class SessionScreenshotWithoutAWindowTest(unittest.TestCase):
         cls.workdir = _p("no-window")
         shutil.rmtree(cls.workdir, ignore_errors=True)
         os.makedirs(cls.workdir)
-        cls.proc = run_window("open-model:" + SESSION_MODEL, "open-motion:" + SESSION_MOTION,
-                              CONSOLE_IMPORT, session_shot_op(cls.NAME),
+        cls.proc = run_window(the_session_run(*open_the_fixtures(), session_shot(cls.NAME)),
                               platform="offscreen", cwd=cls.workdir)
         cls.blob = text_of(cls.proc)
         cls.rows = session_rows(cls.proc)
