@@ -161,9 +161,9 @@ ACTION_COUNT = re.compile(r"^\[OK\] gui window probe: actions=(?P<actions>\d+) o
                           re.MULTILINE)
 
 
-#   探针的两条输入（票 07）：脚本那一份是本模块的默认 —— run_probe 收的是脚本里那几行算子调用，
-#   一次 --script 与一次 --op 是同一档冷启，所以这一层的窗口账一格里都没动。
-#   方言那一份只剩"判的正是 --op 这门方言自己的参数面"的那几条（票 12 删方言时它们一起走）。
+#   探针的两条输入（票 07），两个名字各管一条，老名字不改主意：别的模块还在导入 run_probe 喂方言串，
+#   所以 run_probe 就是方言那一条（run_dialect_probe 是它的别名）；脚本那一条叫 run_script_probe，
+#   本模块与 test_65 已迁的调用点用它。一次 --script 与一次 --op 是同一档冷启，所以窗口账一格里都没动。
 SCRIPT_IMPORT = "import mmdm"
 
 
@@ -185,11 +185,11 @@ def script_file(lines):
     return path
 
 
-def run_probe(*lines, **kwargs):
+def run_script_probe(*lines, **kwargs):
     extra = kwargs.pop("env", None) or {}
     profile = kwargs.pop("profile", "none")
     if kwargs:
-        raise TypeError("run_probe got unexpected keyword arguments: %r" % (kwargs,))
+        raise TypeError("run_script_probe got unexpected keyword arguments: %r" % (kwargs,))
     argv = ["window_probe"]
     if profile is not None:
         argv += ["--profile", profile]
@@ -197,17 +197,22 @@ def run_probe(*lines, **kwargs):
     return run_raw(*argv, env=extra)
 
 
-def run_dialect_probe(*ops, **kwargs):
+def run_probe(*ops, **kwargs):
+    """--op 那一条输入：一个 op 文本一次启动（别的模块导入的就是这个语义，票 12 删方言之前不动它）"""
     extra = kwargs.pop("env", None) or {}
     profile = kwargs.pop("profile", "none")
     if kwargs:
-        raise TypeError("run_dialect_probe got unexpected keyword arguments: %r" % (kwargs,))
+        raise TypeError("run_probe got unexpected keyword arguments: %r" % (kwargs,))
     argv = ["window_probe"]
     if profile is not None:
         argv += ["--profile", profile]
     for op in ops:
         argv += ["--op", op]
     return run_raw(*argv, env=extra)
+
+
+#   本模块自己那几条"判的正是方言参数面"的臂用这个名字读：同一个函数，只是说得更清楚。
+run_dialect_probe = run_probe
 
 
 def run_raw(*argv, **kwargs):
@@ -311,7 +316,7 @@ def repo_relative(path):
 class ActionListContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_probe("mmdm.invoke_operator('trigger_action', action='mmdm_action_new_project')")
+        cls.proc = run_script_probe("mmdm.invoke_operator('trigger_action', action='mmdm_action_new_project')")
         cls.blob = text_of(cls.proc)
 
     def test_probe_is_green_on_a_single_trigger(self):
@@ -594,7 +599,7 @@ class TheRowLandsOnTheOperatorAndNotOnTheSessionItselfTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_probe(trigger_call("mmdm_action_view_preview_real_time"))
+        cls.proc = run_script_probe(trigger_call("mmdm_action_view_preview_real_time"))
         cls.blob = text_of(cls.proc)
 
     def test_the_verdict_is_the_operators_own_refusal(self):
@@ -616,7 +621,7 @@ class TheRowLandsOnTheOperatorAndNotOnTheSessionItselfTest(unittest.TestCase):
 class SessionStateAndUploadBytesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
+        cls.proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
                              "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION,
                              "mmdm.invoke_operator('set_frame', frame=0)",
                              "mmdm.invoke_operator('set_frame', frame=5)",
@@ -681,7 +686,7 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
     def test_the_real_character_and_the_real_motion_move_the_picture(self):
         model = repo_relative(gt.require_miku())
         motion = repo_relative(gt.require_lamb())
-        proc = run_probe("mmdm.invoke_operator('open_model', path=%r)" % model,
+        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % model,
                          "mmdm.invoke_operator('open_motion', path=%r)" % motion,
                          "mmdm.invoke_operator('set_frame', frame=0)",
                          "mmdm.invoke_operator('set_frame', frame=10)")
@@ -705,7 +710,7 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
 class FailurePathsTest(unittest.TestCase):
     def test_a_model_that_does_not_exist_is_named_and_leaves_the_previous_session_alone(self):
         missing = "assets/fixtures/no-such-model-anywhere.pmx"
-        proc = run_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
+        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
                          "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION,
                          "mmdm.invoke_operator('select_bone', index=3)",
                          "mmdm.invoke_operator('open_model', path=%r)" % missing)
@@ -720,7 +725,7 @@ class FailurePathsTest(unittest.TestCase):
 
     def test_a_motion_that_does_not_exist_is_named_and_leaves_the_previous_session_alone(self):
         missing = "assets/fixtures/no-such-motion-anywhere.vmd"
-        proc = run_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
+        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
                          "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION,
                          "mmdm.invoke_operator('open_motion', path=%r)" % missing)
         blob = text_of(proc)
@@ -732,7 +737,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(last["state_fields"]["end"], str(FIXTURE_END), last["raw"])
 
     def test_a_frame_without_a_model_is_refused_by_name(self):
-        proc = run_probe("mmdm.invoke_operator('set_frame', frame=10)")
+        proc = run_script_probe("mmdm.invoke_operator('set_frame', frame=10)")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "without a model, frame:10 must give a non-zero rc:\n%s" % blob)
         self.assertIn("frame=10", blob, blob)
@@ -743,7 +748,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(step["state_fields"]["has_session"], "0", blob)
 
     def test_an_out_of_range_frame_is_refused_and_the_cursor_does_not_move(self):
-        proc = run_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
+        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
                          "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION,
                          "mmdm.invoke_operator('set_frame', frame=%d)" % (FIXTURE_END + 1))
         blob = text_of(proc)
@@ -755,7 +760,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(last["state_fields"]["frame"], "0", "an out-of-range scrub moved the cursor: %s" % last["raw"])
 
     def test_undo_on_an_empty_stack_is_refused_by_name(self):
-        proc = run_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
+        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
                          "mmdm.invoke_operator('undo')")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
@@ -765,7 +770,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(last["state_fields"]["undo_cursor"], "0", last["raw"])
 
     def test_selecting_a_bone_that_does_not_exist_is_refused_by_name(self):
-        proc = run_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
+        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
                          "mmdm.invoke_operator('select_bone', index=%d)" % (FIXTURE_BONES + 5))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
@@ -816,7 +821,7 @@ class FailurePathsTest(unittest.TestCase):
 class FileDialogInjectionTest(unittest.TestCase):
     #   一个空路径就是"打开那个对话框"（与 --op 那条 open-model: 空尾巴说的是同一件事）
     def test_an_injected_answer_drives_the_file_action_and_prints_one_info_line(self):
-        proc = run_probe("mmdm.invoke_operator('open_model', path='')",
+        proc = run_script_probe("mmdm.invoke_operator('open_model', path='')",
                          "mmdm.invoke_operator('open_motion', path='')",
                          "mmdm.invoke_operator('set_frame', frame=0)",
                          env={"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MODEL + ";" + FIXTURE_MOTION})
@@ -832,7 +837,7 @@ class FileDialogInjectionTest(unittest.TestCase):
             self.assertEqual(step["record_delta"], "0", step["raw"])
 
     def test_an_empty_answer_queue_is_a_named_refusal(self):
-        proc = run_probe("mmdm.invoke_operator('open_model', path='')",
+        proc = run_script_probe("mmdm.invoke_operator('open_model', path='')",
                          env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "an empty queue must be a **refusal** (non-zero rc):\n%s" % blob)
@@ -841,7 +846,7 @@ class FileDialogInjectionTest(unittest.TestCase):
         self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0", blob)
 
     def test_without_an_injection_the_dialog_is_a_named_refusal(self):
-        proc = run_probe("mmdm.invoke_operator('open_model', path='')")
+        proc = run_script_probe("mmdm.invoke_operator('open_model', path='')")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", blob,
@@ -862,7 +867,7 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
     def test_the_ops_run_in_the_order_they_were_given(self):
         ops = ("mmdm_action_new_project", "mmdm_action_view_viewport",
                "mmdm_action_view_timeline", "mmdm_action_view_panels")
-        proc = run_probe(*[trigger_call(name) for name in ops])
+        proc = run_script_probe(*[trigger_call(name) for name in ops])
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertNotIn("[FAIL]", blob)
@@ -875,7 +880,7 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
     def test_the_same_op_given_twice_runs_twice(self):
         ops = ("mmdm_action_view_viewport", "mmdm_action_view_timeline",
                "mmdm_action_view_viewport")
-        proc = run_probe(*[trigger_call(name) for name in ops])
+        proc = run_script_probe(*[trigger_call(name) for name in ops])
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         lines = steps(proc)
@@ -883,7 +888,7 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
         self.assertEqual(len(lines), 3, blob)
 
     def test_one_trigger_is_exactly_one_accounting_line(self):
-        proc = run_probe(trigger_call("mmdm_action_new_project"), trigger_call("mmdm_action_view_viewport"))
+        proc = run_script_probe(trigger_call("mmdm_action_new_project"), trigger_call("mmdm_action_view_viewport"))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         lines = steps(proc)
