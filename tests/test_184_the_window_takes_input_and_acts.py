@@ -44,7 +44,7 @@ CELL_READING = "a_reading"
 CELL_REQUIREMENTS = "context_requirements"
 CELL_PARAMS = "params"
 
-#: .scratch/interface-layer-operators/spec.md 第 65-72 行那张表，逐格抄下来。
+#: 票面那张表（十二个名字里属于本票的八条），逐格抄下来。
 #: view_mouse 多一格 shift：shift+middle 是 pan、plain middle 是 orbit 是产品既有的事实（test_66 钉着），
 #: 不装这一格就等于把 pan 从两个出口里一起删掉。实测过，与票面表的这一处差写在回报里。
 THE_EIGHT = (
