@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-import hashlib
 import os
 import re
 import subprocess
@@ -66,7 +65,7 @@ LEGAL = (PARKED_ON_THE_OLD_FRAME, PARKED_ON_THE_NAMED_FRAME)
 def probe_script(lines):
     os.makedirs(TMP, exist_ok=True)
     source = "import mmdm\n" + "".join(line + "\n" for line in lines)
-    path = os.path.join(TMP, "probe-%s.py" % hashlib.sha256(source.encode("utf-8")).hexdigest()[:16])
+    path = os.path.join(TMP, "probe-%s.py" % hashing.sha256_bytes(source.encode("utf-8"))[:16])
     if not os.path.isfile(path):
         scratch = path + ".%d.part" % os.getpid()
         with open(scratch, "w", encoding="utf-8", newline="\n") as handle:

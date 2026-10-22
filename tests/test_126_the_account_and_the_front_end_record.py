@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-import hashlib
 import json
 import os
 import re
@@ -53,8 +52,8 @@ def write_script(name, lines):
 
 def run_probe(lines, profile="none"):
     return run_raw("window_probe", "--profile", profile, "--script",
-                   write_script("probe-%s.py" % hashlib.sha256(
-                       ("import mmdm\n" + "".join(line + "\n" for line in lines)).encode("utf-8")).hexdigest()[:16],
+                   write_script("probe-%s.py" % hashing.sha256_bytes(
+                       ("import mmdm\n" + "".join(line + "\n" for line in lines)).encode("utf-8"))[:16],
                        lines))
 
 
