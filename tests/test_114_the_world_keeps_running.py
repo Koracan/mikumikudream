@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
+import hashlib
 import json
 import math
 import os
@@ -315,8 +316,8 @@ def play_carries_the_physics_problems(label, before, play, play_state, wanted_fr
 #   这里原来判"一拍的循环只有互斥的两半"：读 src/gui/timeline_panel.cpp 的 tick()，数 resident_beat_()
 #   的调用点、看它落在 !playing_ 那一支里、且在 session_->advance() 之前。反证是把那一行挪到分支外面再读一遍。
 #     原来拦：一拍里两个半边同时跑 - 播放时的每一拍里，常驻那一半也把世界推进一次。
-#     现在由谁拦：one_advance_per_tick_problems，两臂都是 probe 自己打印的读数 - 一臂用 play:<n> 走 n 拍，
-#     一臂用 frame:1..n 逐帧推到同一帧，两臂的 world/bone/pose/vertex_sha256 必须逐位相同。常驻那一半在
+#     现在由谁拦：one_advance_per_tick_problems，两臂都是 probe 自己打印的读数 - 一臂用 play 算子走 n 拍，
+#     一臂用 set_frame 逐帧推到同一帧，两臂的 world/bone/pose/vertex_sha256 必须逐位相同。常驻那一半在
 #     播放里也跑时，计时的那一臂一拍多跑一帧物理，四个格子里当场有一个对不上。开窗从 2 次涨到 3 次（多一个
 #     probe），理由写在 tests/window_ledger.py 那一行里面。
 #     读数接不住的一半：调用点的个数与它们的先后（一个不改变行为的重复调用点外面看不出来，因此不判）。
@@ -351,7 +352,20 @@ def key_value_fields(text):
     return fields
 
 
-def run_probe(*ops, **kwargs):
+def probe_script(lines):
+    """探针这一次跑的脚本落在本模块自己的临时目录里（票 07：--script 只收文件，不收行内源码）。"""
+    os.makedirs(TMP, exist_ok=True)
+    source = "import mmdm\n" + "".join(line + "\n" for line in lines)
+    path = os.path.join(TMP, "probe-%s.py" % hashlib.sha256(source.encode("utf-8")).hexdigest()[:16])
+    if not os.path.isfile(path):
+        scratch = path + ".%d.part" % os.getpid()
+        with open(scratch, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(source)
+        os.replace(scratch, path)
+    return path
+
+
+def run_probe(*lines, **kwargs):
     if kwargs:
         raise TypeError("run_probe got a surplus keyword argument: %r" % (kwargs,))
     environment = gui_environment()
@@ -359,9 +373,7 @@ def run_probe(*ops, **kwargs):
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
     env.pop(INJECTION_ENV, None)
-    argv = [environment.exe, "window_probe"]
-    for op in ops:
-        argv += ["--op", op]
+    argv = [environment.exe, "window_probe", "--script", probe_script(lines)]
     return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", env=env, cwd=ROOT)
 
@@ -882,7 +894,25 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
 
 
 PLAY_TICKS = 5
-PUSH_OPS = ["frame:%d" % frame for frame in range(1, PLAY_TICKS + 1)]
+PUSH_CALLS = ["mmdm.invoke_operator('set_frame', frame=%d)" % frame for frame in range(1, PLAY_TICKS + 1)]
+
+
+#   同一次调用的两份写法：脚本里那一行，与探针为它印的 [STEP] 标签那一格（票 07：脚本那条输入的标签是
+#   "算子名 + 参数"）。两列说的是同一件事，换的只是这一次输入怎么写的。
+def frame_call(frame):
+    return "mmdm.invoke_operator('set_frame', frame=%d)" % frame
+
+
+def play_call(ticks):
+    return "mmdm.invoke_operator('play', ticks=%d)" % ticks
+
+
+def frame_label(frame):
+    return "set_frame frame=%d" % frame
+
+
+def play_label(ticks):
+    return "play ticks=%d" % ticks
 WORLD_IDENTITY_CELLS = ("world_sha256", "bone_sha256", "pose_sha256", "vertex_sha256")
 
 
@@ -910,25 +940,23 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
-        cls.ops = ["console:import mmdm",
-                   "open-model:" + PENDULUM_MODEL,
-                   "open-motion:" + PENDULUM_MOTION,
-                   "console:mmdm.invoke_operator('set_preview', name='real-time')['data']",
-                   "frame:0",
-                   "play:%d" % PLAY_TICKS]
+        cls.ops = ["mmdm.invoke_operator('open_model', path=%r)" % PENDULUM_MODEL,
+                   "mmdm.invoke_operator('open_motion', path=%r)" % PENDULUM_MOTION,
+                   "mmdm.invoke_operator('set_preview', name=%r)" % REAL_TIME,
+                   frame_call(0),
+                   play_call(PLAY_TICKS)]
         cls.proc = run_probe(*cls.ops)
         cls.blob = (cls.proc.stdout or "") + (cls.proc.stderr or "")
-        cls.printed_ops = ["console:import mmdm",
-                           "open-model:" + PENDULUM_MODEL,
-                           "open-motion:" + PENDULUM_MOTION,
-                           "console:mmdm.invoke_operator('set_preview', name='real-time')['data']",
-                           "frame:0",
-                           "play:%d" % PLAY_TICKS]
+        cls.printed_ops = ["open_model path=%s" % PENDULUM_MODEL,
+                           "open_motion path=%s" % PENDULUM_MOTION,
+                           "set_preview name=%s" % REAL_TIME,
+                           frame_label(0),
+                           play_label(PLAY_TICKS)]
         cls.steps, cls.physics, cls.timelines = probe_lines(cls.blob)
         cls.index_of = {}
         for index, step in cls.steps.items():
             cls.index_of.setdefault(step["op"], index)
-        cls.push_ops = cls.printed_ops[:len(cls.printed_ops) - 1] + PUSH_OPS
+        cls.push_ops = cls.ops[:len(cls.ops) - 1] + PUSH_CALLS
         cls.push_proc = run_probe(*cls.push_ops)
         cls.push_blob = (cls.push_proc.stdout or "") + (cls.push_proc.stderr or "")
         push_steps, cls.push_physics, _push_timelines = probe_lines(cls.push_blob)
@@ -938,7 +966,7 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
         print("[T114] the probe (rc=%d): %s" % (cls.proc.returncode, fold(cls.blob, 1200)))
         print("[T114] the pushed arm (rc=%d) at frame %d: %s"
               % (cls.push_proc.returncode, PLAY_TICKS,
-                 json.dumps({cell: str((cls.push_physics.get(cls.push_index_of.get("frame:%d" % PLAY_TICKS,
+                 json.dumps({cell: str((cls.push_physics.get(cls.push_index_of.get(frame_label(PLAY_TICKS),
                                                                       -1)) or {}).get(cell))[:12]
                              for cell in WORLD_IDENTITY_CELLS}, sort_keys=True)))
 
@@ -950,13 +978,13 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
             self.assertEqual(self.index_of[printed], index,
                              "the probe ran %r at op %d, not %d: %s"
                              % (printed, self.index_of[printed], index, fold(self.blob, 2000)))
-        self.assertEqual(self.steps[self.index_of["frame:0"]]["state"].get("preview"), REAL_TIME,
+        self.assertEqual(self.steps[self.index_of[frame_label(0)]]["state"].get("preview"), REAL_TIME,
                          "the cell was not switched to the real-time preview, so the ticks below would judge the"
-                         " export path: %s" % self.steps[self.index_of["frame:0"]]["state"])
+                         " export path: %s" % self.steps[self.index_of[frame_label(0)]]["state"])
 
     def test_playing_pushes_the_frame_and_every_frame_carries_its_physics(self):
-        zero = self.index_of["frame:0"]
-        play = self.index_of["play:%d" % PLAY_TICKS]
+        zero = self.index_of[frame_label(0)]
+        play = self.index_of[play_label(PLAY_TICKS)]
         self.assertLess(zero, play, "the probe ran the ticks before it stood on frame 0: %s" % fold(self.blob))
         problems = play_carries_the_physics_problems("the %d ticks" % PLAY_TICKS, self.physics[zero],
                                                      self.physics[play], self.steps[play]["state"], PLAY_TICKS)
@@ -966,8 +994,8 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
                          % self.timelines[play])
 
     def test_one_tick_advances_the_world_once_and_not_twice(self):
-        played = self.physics[self.index_of["play:%d" % PLAY_TICKS]]
-        pushed = self.push_physics[self.push_index_of["frame:%d" % PLAY_TICKS]]
+        played = self.physics[self.index_of[play_label(PLAY_TICKS)]]
+        pushed = self.push_physics[self.push_index_of[frame_label(PLAY_TICKS)]]
         problems = one_advance_per_tick_problems("the %d ticks against the same frames pushed" % PLAY_TICKS,
                                                  played, pushed, PLAY_TICKS)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -976,8 +1004,8 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
                                         sort_keys=True)))
 
     def test_a_tick_that_advanced_the_world_twice_turns_that_criterion_red(self):
-        played = self.physics[self.index_of["play:%d" % PLAY_TICKS]]
-        pushed = self.push_physics[self.push_index_of["frame:%d" % PLAY_TICKS]]
+        played = self.physics[self.index_of[play_label(PLAY_TICKS)]]
+        pushed = self.push_physics[self.push_index_of[frame_label(PLAY_TICKS)]]
         control = one_advance_per_tick_problems("the ticks against the pushed frames", played, pushed, PLAY_TICKS)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         doubled = dict(played)
@@ -995,8 +1023,8 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
         self.assertIn("nothing was compared", "\n".join(problems))
 
     def test_ticks_that_leave_the_physics_behind_turn_that_criterion_red(self):
-        zero = self.index_of["frame:0"]
-        play = self.index_of["play:%d" % PLAY_TICKS]
+        zero = self.index_of[frame_label(0)]
+        play = self.index_of[play_label(PLAY_TICKS)]
         control = play_carries_the_physics_problems("the ticks", self.physics[zero], self.physics[play],
                                                     self.steps[play]["state"], PLAY_TICKS)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)

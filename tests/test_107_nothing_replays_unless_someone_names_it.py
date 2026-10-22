@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+import hashlib
 import json
 import os
 import platform
@@ -35,10 +36,14 @@ CURSOR_CELL = "frame"
 CURSOR_WALK = (5, 900, 100, 900, 200, 800, 900)
 FAR_FRAME = 900
 OUT_OF_RANGE_FRAME = 999999
-PROBE_FRAME_OP = "frame:5"
-PROBE_ORDINARY_OPS = ("select:3", "select:4")
+#   探针这一次跑的脚本：一行 = 一次算子调用（票 07 的标签格式是"算子名 + 参数"）。
+#   旁边那一列是同一个调用在失败消息里的短名字（说的是同一次调用，不读产品的任何一格）。
+PROBE_FRAME_CALL = "mmdm.invoke_operator('set_frame', frame=5)"
+PROBE_ORDINARY_CALLS = (("select_bone index=3", "mmdm.invoke_operator('select_bone', index=3)"),
+                        ("select_bone index=4", "mmdm.invoke_operator('select_bone', index=4)"))
+#   标签那一格（op 与 ok 之间）在脚本那条输入下是"算子名 + 参数"，可以带空格，所以读到 " ok=" 为止
 STEP = re.compile(
-    r"^\[STEP\] window op (?P<index>[0-9]+) (?P<op>[^ ]+) ok=(?P<ok>[01]) status=(?P<status>[^ ]+) "
+    r"^\[STEP\] window op (?P<index>[0-9]+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>[^ ]+) "
     r"action=(?P<action>[^ ]+) command=(?P<command>[^ ]+) account_delta=(?P<account_delta>-?[0-9]+) "
     r"account_lines=(?P<account_lines>[0-9]+) record_delta=(?P<record_delta>-?[0-9]+) "
     r"record_lines=(?P<record_lines>[0-9]+) upload=(?P<upload>[^ ]+) viewport=(?P<viewport>[^ ]+) "
@@ -73,6 +78,19 @@ BAKE_PROFILE = "profiles/stable.json"
 def fold(text, limit=1200):
     joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
     return joined[:limit]
+
+
+def write_probe_script(lines):
+    """探针的脚本落在本模块自己的临时目录里（票 07：--script 只收文件，不收行内源码）。"""
+    os.makedirs(TMP, exist_ok=True)
+    source = "import mmdm\n" + "".join(line + "\n" for line in lines)
+    path = os.path.join(TMP, "probe-%s.py" % hashlib.sha256(source.encode("utf-8")).hexdigest()[:16])
+    if not os.path.isfile(path):
+        scratch = path + ".%d.part" % os.getpid()
+        with open(scratch, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(source)
+        os.replace(scratch, path)
+    return path
 
 
 def differs(before, after, cells):
@@ -368,11 +386,12 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         env = dict(os.environ)
         env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
         env["QT_QPA_PLATFORM"] = "offscreen"
-        ops = ["open-model:" + cls.model, "open-motion:" + cls.motion, PROBE_FRAME_OP]
-        ops += list(PROBE_ORDINARY_OPS)
-        argv = [environment.exe, "window_probe", "--profile", "stable"]
-        for op in ops:
-            argv += ["--op", op]
+        ops = ["mmdm.invoke_operator('open_model', path=%r)" % cls.model,
+               "mmdm.invoke_operator('open_motion', path=%r)" % cls.motion,
+               PROBE_FRAME_CALL]
+        ops += [line for _label, line in PROBE_ORDINARY_CALLS]
+        argv = [environment.exe, "window_probe", "--profile", "stable",
+                "--script", write_probe_script(ops)]
         proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
         steps, physics = {}, {}
         for line in (proc.stdout or "").splitlines():
@@ -578,7 +597,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
                          "the op that stood on frame 5 did not upload that frame: %s"
                          % json.dumps(report["steps"].get(2)))
         problems = []
-        for index, op in ((3, PROBE_ORDINARY_OPS[0]), (4, PROBE_ORDINARY_OPS[1])):
+        for index, (op, _line) in ((3, PROBE_ORDINARY_CALLS[0]), (4, PROBE_ORDINARY_CALLS[1])):
             step = report["steps"].get(index) or {}
             world = report["physics"].get(index) or {}
             problems += kept_problems("the window op %r" % op, standing, world, WORLD_CELLS)

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+import hashlib
 import json
 import math
 import os
@@ -77,22 +78,41 @@ def physics_lines(proc):
     return out
 
 
+#   探针这一次跑的脚本：一行 = 一次算子调用（票 07：--script 只收文件，探针为每一次最外层调用印出
+#   与 --op 同一套事实行）。"怎么写的"换了，"做了什么"一个字节都没动。
+def probe_script(lines):
+    os.makedirs(TMP, exist_ok=True)
+    source = "import mmdm\n" + "".join(line + "\n" for line in lines)
+    path = os.path.join(TMP, "probe-%s.py" % hashlib.sha256(source.encode("utf-8")).hexdigest()[:16])
+    if not os.path.isfile(path):
+        scratch = path + ".%d.part" % os.getpid()
+        with open(scratch, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(source)
+        os.replace(scratch, path)
+    return path
+
+
+def load_the_fixtures():
+    return ("mmdm.invoke_operator('open_model', path=%r)" % MODEL,
+            "mmdm.invoke_operator('open_motion', path=%r)" % MOTION)
+
+
+def frame_call(frame):
+    return "mmdm.invoke_operator('set_frame', frame=%d)" % frame
+
+
+HELP_ABOUT_CALL = "mmdm.invoke_operator('trigger_action', action='mmdm_action_help_about')"
+
+
 class TheStateQueryIsReadOnlyTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_gui("window_probe", "--profile", "stable",
-                           "--op", "open-model:" + MODEL,
-                           "--op", "open-motion:" + MOTION,
-                           "--op", "frame:%d" % STATE_FRAME,
-                           "--op", "trigger:mmdm_action_help_about",
-                           "--op", "trigger:mmdm_action_help_about",
-                           "--op", "frame:%d" % STATE_FRAME)
-        cls.off_proc = run_gui("window_probe", "--profile", "none",
-                               "--op", "open-model:" + MODEL,
-                               "--op", "open-motion:" + MOTION,
-                               "--op", "frame:%d" % STATE_FRAME,
-                               "--op", "trigger:mmdm_action_help_about")
+        cls.proc = run_gui("window_probe", "--profile", "stable", "--script", probe_script(
+            load_the_fixtures() + (frame_call(STATE_FRAME), HELP_ABOUT_CALL, HELP_ABOUT_CALL,
+                                   frame_call(STATE_FRAME))))
+        cls.off_proc = run_gui("window_probe", "--profile", "none", "--script", probe_script(
+            load_the_fixtures() + (frame_call(STATE_FRAME), HELP_ABOUT_CALL)))
 
     def test_the_state_query_does_not_move_the_world_or_the_frame(self):
         blob = text_of(self.proc)

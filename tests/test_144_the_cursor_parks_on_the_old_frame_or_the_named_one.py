@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+import hashlib
 import os
 import re
 import subprocess
@@ -14,7 +15,22 @@ for _path in (HERE, TOOLS):
         sys.path.insert(0, _path)
 
 from test_13_gui_shell import gui_environment  # noqa: E402
-from test_66_viewport_navigation import INJECTIONS, PIXEL_OF, STEP, text_of  # noqa: E402
+from test_66_viewport_navigation import INJECTIONS, PIXEL_OF, text_of  # noqa: E402
+
+import tmp_root  # noqa: E402
+
+TMP = tmp_root.tmp_dir("t144-the-cursor-parks")
+
+#   标签那一格（op 与 ok 之间）在脚本那条输入下是"算子名 + 参数"，可以带空格，所以读到 " ok=" 为止。
+#   这一条不住在 test_66 里：那一份按单 token 标签读，而它的读者是那一族自己的方言串（改它不在本票里）。
+STEP = re.compile(
+    r"^\[STEP\] window op (?P<index>[0-9]+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>[^ ]+) "
+    r"action=(?P<action>[^ ]+) command=(?P<command>[^ ]+) account_delta=(?P<account_delta>-?[0-9]+) "
+    r"account_lines=(?P<account_lines>[0-9]+) record_delta=(?P<record_delta>-?[0-9]+) "
+    r"record_lines=(?P<record_lines>[0-9]+) upload=(?P<upload>[^ ]+) viewport=(?P<viewport>[^ ]+) "
+    r"upload_vertices=(?P<upload_vertices>[0-9]+) upload_indices=(?P<upload_indices>[0-9]+) "
+    r"upload_frame=(?P<upload_frame>-?[0-9]+) state=(?P<state>.*?) "
+    r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
 
 MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 MOTION = "assets/fixtures/single-joint-pendulum.vmd"
@@ -26,9 +42,15 @@ SECOND_FRAME = 2
 # 抓整词 frame=：upload_frame= 不算（下划线是词的一部分）
 FRAME_CELL = re.compile(r"\bframe=(?P<frame>-?\d+)")
 
-OPS = ("open-model:" + MODEL, "open-motion:" + MOTION,
-       "frame:%d" % SETUP_FRAME, "pixel-of:%d" % BONE,
-       "frame:%d" % SECOND_FRAME, "pixel-of:%d" % BONE)
+#   探针这一次跑的脚本：一行 = 一次算子调用（票 07：--script 只收文件）。旁边那一列是同一个调用在
+#   判据消息里的短名字 —— 说的是同一次调用，不读产品的任何一格。
+STEPS = (("open_model", "mmdm.invoke_operator('open_model', path=%r)" % MODEL),
+         ("open_motion", "mmdm.invoke_operator('open_motion', path=%r)" % MOTION),
+         ("set_frame %d" % SETUP_FRAME, "mmdm.invoke_operator('set_frame', frame=%d)" % SETUP_FRAME),
+         ("pixel_of %d" % BONE, "mmdm.invoke_operator('pixel_of', bone=%d)" % BONE),
+         ("set_frame %d" % SECOND_FRAME, "mmdm.invoke_operator('set_frame', frame=%d)" % SECOND_FRAME),
+         ("pixel_of %d" % BONE, "mmdm.invoke_operator('pixel_of', bone=%d)" % BONE))
+OPS = tuple(label for label, _line in STEPS)
 
 # 设游标那条 op 与只读那条 op 之间没有别的 op，所以前者的收尾状态就是后者的起点
 READS = ((2, SETUP_FRAME, 3), (4, SECOND_FRAME, 5))
@@ -41,13 +63,23 @@ UNREADABLE = "unreadable"
 LEGAL = (PARKED_ON_THE_OLD_FRAME, PARKED_ON_THE_NAMED_FRAME)
 
 
-def run_probe(*ops, **kwargs):
+def probe_script(lines):
+    os.makedirs(TMP, exist_ok=True)
+    source = "import mmdm\n" + "".join(line + "\n" for line in lines)
+    path = os.path.join(TMP, "probe-%s.py" % hashlib.sha256(source.encode("utf-8")).hexdigest()[:16])
+    if not os.path.isfile(path):
+        scratch = path + ".%d.part" % os.getpid()
+        with open(scratch, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(source)
+        os.replace(scratch, path)
+    return path
+
+
+def run_probe(**kwargs):
     platform = kwargs.pop("platform", "offscreen")
     if kwargs:
         raise TypeError("run_probe got extra keyword arguments: %r" % (kwargs,))
-    argv = ["window_probe"]
-    for op in ops:
-        argv += ["--op", op]
+    argv = ["window_probe", "--script", probe_script([line for _label, line in STEPS])]
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -201,7 +233,7 @@ class TheCursorParksOnOneOfTwoFramesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_probe(*OPS)
+        cls.proc = run_probe()
         cls.blob = text_of(cls.proc)
 
     def test_the_probe_is_green(self):
