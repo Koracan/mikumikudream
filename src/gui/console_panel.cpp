@@ -106,8 +106,11 @@ mmdm::ScriptReport ConsolePanel::run(const std::string &code) {
     mmdm::SessionAccess *binding = target_provider_ ? target_provider_() : nullptr;
     //   这一段代码跑在别人那一层里（控制台算子从脚本里被叫到时就是如此）：跑完要把外面那一次的绑定还回去，
     //   否则外面接着调算子时"谁在问"就丢了，那些算子会当场说没有窗口。
+    //   而且外面有一层时，这段代码就跑在**那一层**上：它落的行才是"它发起的那些调用"落的行（一次调用
+    //   恰好一行那条判词按这一格分自己的与内层的），换一份绑定会让外面把那些行算成自己的。用户手点控制台
+    //   时外面没有那一层，行为与原来逐字节相同。
     mmdm::SessionAccess *outer = bound_session_access();
-    set_session_access(binding);
+    set_session_access(outer != nullptr ? outer : binding);
     last_ = interpreter_.run(code);
     set_session_access(outer);
 
