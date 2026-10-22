@@ -75,6 +75,9 @@ SAMPLE_VALUES = {
 
 ENTRY_SAMPLE_OVERRIDES = {
     "python": {"script": os.path.join(ROOT, "tests", "blender", "empty_session_probe.py")},
+    # 窗口探针的第二条输入只收文件（票 07）：样本值得是一个真在盘上的脚本，否则那一次跑在入口自己的
+    # 参数那一步就拒了，量到的就不是"声明的全部参数真的跑得通"。
+    "window_probe": {"script": os.path.join(ROOT, "tests", "blender", "empty_session_probe.py")},
     "gizmo_probe": {"op": "select:1"},
     "gizmo_window": {"op": "select:1"},
 }
@@ -917,10 +920,14 @@ class TheRealWindowParametersAreStillCollectedTest(unittest.TestCase):
                     if "ik-graph" in params:
                         derived_graph_for(tag)
                     argv = [name]
+                    overrides = ENTRY_SAMPLE_OVERRIDES.get(name, {})
                     for other in params:
                         if other == param:
                             continue
-                        argv += ["--" + other, sample_value(other, tag)]
+                        # 每个入口的那几个样本值（一个只收文件的参数得给一个真在盘上的文件）与
+                        # run_entry_with_declared 读同一张表：两条判据说的必须是同一份"其余参数"。
+                        value = overrides[other] if other in overrides else sample_value(other, tag)
+                        argv += ["--" + other, value]
                     argv += ["--" + param, product]
                     proc = run_gui(*argv)
                     blob = text_of(proc)

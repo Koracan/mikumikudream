@@ -1,6 +1,8 @@
 #include <QtCore/QByteArray>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QEventLoop>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
 #include <QtCore/QPoint>
 #include <QtCore/QSize>
 #include <QtCore/QString>
@@ -47,7 +49,57 @@ using namespace mmdm::gui::main_detail;
 namespace mmdm {
 namespace gui {
 namespace main_detail {
+namespace {
+
+//  只收文件：一个读不到的路径是具名拒绝，而且那句话要说清"什么都没有跑"（一个 [STEP] 都不印、一扇窗都不建）。
+bool read_the_script_file(const std::string &path, std::string *source, std::string *why) {
+    if (path.empty()) {
+        *why = "--script needs a value: the path of one Python file (--script <file.py>)";
+        return false;
+    }
+    const QFileInfo info(QString::fromStdString(path));
+    if (!info.exists()) {
+        *why = "--script " + path + ": no file is there at this path";
+        return false;
+    }
+    if (!info.isFile()) {
+        *why = "--script " + path + ": this path is not a file (" +
+               (info.isDir() ? std::string("it is a directory") : std::string("it is not a regular file")) +
+               "), and a script is read out of one file";
+        return false;
+    }
+    QFile file(QString::fromStdString(path));
+    if (!file.open(QIODevice::ReadOnly)) {
+        *why = "--script " + path + ": this file cannot be read (the run stops here, before anything was done)";
+        return false;
+    }
+    const QByteArray bytes = file.readAll();
+    file.close();
+    *source = bytes.toStdString();
+    return true;
+}
+
+}
+
 bool window_probe_request_from(const mmdm::gui::EntryArgs &args, WindowProbeRequest *request, std::string *message) {
+    if (args.has("script")) {
+        const std::string path = args.value("script");
+        std::string why;
+        if (!read_the_script_file(path, &request->script_source, &why)) {
+            *message = "[FAIL] entry 'window_probe': nothing was done; " + why +
+                       " (this entry runs a script taken from ONE FILE and takes no inline source; a run with no "
+                       "script and no --op starts nothing: not one [STEP] line is printed, not one window is built)";
+            return false;
+        }
+        request->script_given = true;
+        request->script_path = path;
+    }
+    if (!request->script_given && args.values("op").empty()) {
+        *message = "[FAIL] entry 'window_probe': nothing was done; it runs one list of window operations or one "
+                   "Python file, and neither --op nor --script was given: give at least one of them (--op <operation> "
+                   "once per operation, or --script <file.py>)";
+        return false;
+    }
     for (const std::string &text : args.values("op")) {
         mmdm::gui::WindowOp op;
         std::string why;
@@ -755,6 +807,282 @@ void print_progress_evidence(const mmdm::gui::MainWindow &window, const mmdm::gu
 }
 
 constexpr int kWindowProbeWaitMillis = 20000;
+
+mmdm::gui::Viewport::ViewNavigationEvents the_navigation_events(mmdm::gui::MainWindow &window) {
+    return window.viewport() != nullptr ? window.viewport()->view_navigation_events()
+                                        : mmdm::gui::Viewport::ViewNavigationEvents{};
+}
+
+struct StepCounts {
+    long long account_delta = 0;
+    std::size_t account_lines = 0;
+    long long record_delta = 0;
+    std::size_t record_lines = 0;
+};
+
+StepCounts the_counts_of_one_call(std::size_t account_before, std::size_t account_after, std::size_t record_before,
+                                  std::size_t record_after) {
+    StepCounts counts;
+    counts.account_delta = static_cast<long long>(account_after) - static_cast<long long>(account_before);
+    counts.account_lines = account_after;
+    counts.record_delta = static_cast<long long>(record_after) - static_cast<long long>(record_before);
+    counts.record_lines = record_after;
+    return counts;
+}
+
+//  这一步的标签说的是"怎么写的"，不是"做了什么"：--op 那条路交出它自己那份动词串，脚本那条路交出算子名加参数。
+std::string the_label_of_a_call(const std::string &operator_name, const mmdm::Params &params) {
+    std::string label = operator_name;
+    for (const auto &param : params)
+        label += " " + param.first + "=" + param.second;
+    return label;
+}
+
+struct StepReport {
+    std::string conclusion_upload_sha256;
+    bool failed = false;
+};
+
+//  一条输入的那一步，事实行只有这一份：--op 与 --script 两条输入都从这里印，所以"两边的输出逐字节相同"不是
+//  靠两份照着写的代码维持的。
+StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_t index, const std::string &label,
+                                       const mmdm::gui::AppOutcome &outcome, const StepCounts &counts, long long op_ms,
+                                       const ProgressInstrument &instrument,
+                                       const mmdm::gui::Viewport::ViewNavigationEvents &nav_before, bool headless) {
+    StepReport report;
+    for (const std::string &note : outcome.notes)
+        std::printf("%s\n", note.c_str());
+    std::printf("[STEP] window op %d %s ok=%d status=%s action=%s command=%s account_delta=%lld "
+                "account_lines=%zu record_delta=%lld record_lines=%zu upload=%s viewport=%s "
+                "upload_vertices=%zu upload_indices=%zu "
+                "upload_frame=%d state=%s upload_error=%s message=%s\n",
+                static_cast<int>(index), label.c_str(), outcome.ok ? 1 : 0, outcome.status.c_str(),
+                outcome.action.c_str(), outcome.command.c_str(), counts.account_delta, counts.account_lines,
+                counts.record_delta, counts.record_lines,
+                outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(),
+                viewport_identity(window).empty() ? "-" : viewport_identity(window).c_str(), outcome.upload_vertices,
+                outcome.upload_indices, outcome.upload_frame, window.session().state_text().c_str(),
+                outcome.upload_error.empty() ? "-" : outcome.upload_error.c_str(), outcome.message.c_str());
+    print_progress_evidence(window, outcome, index, op_ms, instrument);
+    {
+        QStatusBar *bar = window.findChild<QStatusBar *>(QString::fromUtf8("mmdm_statusbar"));
+        QString held = bar != nullptr ? bar->currentMessage() : QString();
+        held.replace(QString::fromUtf8("\n"), QString::fromUtf8(" / "));
+        std::printf("[STATUS] window op %d path=%s from_queue=%d statusbar=%s\n", static_cast<int>(index),
+                    outcome.file_path.empty() ? "-" : outcome.file_path.c_str(), outcome.file_from_queue ? 1 : 0,
+                    qPrintable(held));
+    }
+    print_console_evidence(window, index);
+    print_help_evidence(window, index, outcome);
+    print_physics_evidence(window, index);
+    print_panel_evidence(window, index, outcome);
+    print_outline_evidence(window, index, outcome);
+    report.conclusion_upload_sha256 =
+        outcome.upload_scene.ok ? viewport_scene_digest(outcome.upload_scene) : std::string();
+    print_gizmo_evidence(window, index, outcome, report.conclusion_upload_sha256);
+    bool flushed = false;
+    if (!headless && window.viewport() != nullptr && window.viewport()->scene_dirty()) {
+        flushed = window.flush_viewport_uploads(kWindowProbeWaitMillis);
+    }
+    print_viewport_evidence(window, index, outcome, headless, flushed, report.conclusion_upload_sha256);
+    print_timeline_evidence(window, index);
+    print_timeline_live_evidence(window, index);
+    print_pixels_evidence(window, index, outcome);
+    print_navigation_evidence(window, index, outcome, nav_before);
+    print_bone_pixel_evidence(window, index, outcome);
+    if (window.viewport() != nullptr &&
+        window.viewport()->view_navigation_events().delivery_failures > nav_before.delivery_failures) {
+        std::fprintf(stderr, "[FAIL] window op %d %s: %s\n", static_cast<int>(index), label.c_str(),
+                     window.viewport()->view_navigation_events().last_failure.c_str());
+        report.failed = true;
+    }
+    if (!headless && !flushed && window.viewport() != nullptr && window.viewport()->scene_dirty()) {
+        std::fprintf(
+            stderr,
+            "[FAIL] window op %d %s: the widget did NOT hand over a new batch of bytes (the scene stayed dirty,"
+            " uploads stayed at %zu) - that-the-picture-follows is broken at the real upload layer (rc=1)\n",
+            static_cast<int>(index), label.c_str(), window.viewport_ledger().uploads);
+        report.failed = true;
+    }
+    return report;
+}
+
+struct ScriptArmReport {
+    bool failed = false;
+    std::size_t calls = 0;
+    std::size_t refused = 0;
+    int exit_code = 0;
+    std::string conclusion;
+};
+
+//  脚本的一次调用没有外层的 run_the_operator_call 替它把这一次调用留下的两份记录抄进答案里，探针就照那一处
+//  的规矩在这里补：世代号变了才抄。不补，"两条输入读的是同一批格"这句话就不成立（[STATUS] 的 path 那格、
+//  [NAV] 那一步、[GIZMO] 的 edit_* 都取自这两份记录）。
+void copy_the_records_the_call_left(mmdm::gui::AppSession &session, const mmdm::gui::WindowCallObservation &call,
+                                    mmdm::gui::AppOutcome *outcome) {
+    const mmdm::gui::AppCarriedEvidence &carried = session.carried_evidence();
+    if (carried.generation != call.carried_generation_before) {
+        outcome->view_nav = carried.view_nav;
+        outcome->file_path = carried.file_path;
+        outcome->file_source = carried.file_source;
+        outcome->file_from_queue = carried.file_from_queue;
+        outcome->notes.insert(outcome->notes.end(), carried.notes.begin(), carried.notes.end());
+        outcome->product_summary = carried.product_summary;
+        outcome->export_progress = carried.export_progress;
+        outcome->log_line = carried.log_line;
+        outcome->status = carried.status;
+    }
+    const mmdm::gui::AppWriteBack &write_back = session.last_write_back();
+    if (write_back.generation != call.write_back_generation_before) {
+        outcome->edit_attempted = write_back.attempted;
+        outcome->edit_wrote = write_back.wrote;
+        outcome->edit_bypassed = write_back.bypassed;
+        outcome->edit_operator = write_back.operator_name;
+        outcome->edit_has_translation = write_back.has_translation;
+        outcome->edit_has_rotation = write_back.has_rotation;
+    }
+}
+
+//  --op 那条输入：一个字节都不变。方言解析、每一拍的事实行与探针自己的两条判词都在这里。
+bool run_the_operations_through_the_window(mmdm::gui::MainWindow &window, const WindowProbeRequest &args, bool headless,
+                                           ProgressInstrument &instrument) {
+    bool failed = false;
+    std::printf("[INFO] gui window probe: below are the RAW verdicts of every --op"
+                " (the probe only reports facts; the expected values are judged by the tests outside - only "
+                "one-line-per-trigger"
+                " and a not-implemented item must name its ticket number are verdicts of the probe itself)\n");
+    for (std::size_t i = 0; i < args.ops.size(); ++i) {
+        const mmdm::gui::WindowOp &op = args.ops[i];
+        const std::size_t account_before = window.session().session_account().size();
+        const std::size_t record_before = window.session().front_end_record().size();
+        instrument.reset();
+        instrument.arm();
+        const mmdm::gui::Viewport::ViewNavigationEvents nav_before = the_navigation_events(window);
+        const mmdm::gui::AppOutcome &outcome = window.run_window_op(op);
+        const std::string widget_upload_sha256 = outcome.upload_ok && window.viewport() != nullptr
+                                                     ? viewport_scene_digest(window.viewport()->scene())
+                                                     : std::string();
+        instrument.disarm();
+        const long long op_ms = instrument.op_ms();
+        const std::size_t account_after = window.session().session_account().size();
+        const std::size_t record_after = window.session().front_end_record().size();
+        const StepCounts counts = the_counts_of_one_call(account_before, account_after, record_before, record_after);
+        const StepReport facts =
+            print_the_facts_of_one_step(window, i, op.text, outcome, counts, op_ms, instrument, nav_before, headless);
+        if (facts.failed)
+            failed = true;
+        const OpCheck check = check_window_op(window, op, account_before, account_after, record_before, record_after,
+                                              facts.conclusion_upload_sha256, widget_upload_sha256);
+        if (!check.ok) {
+            std::fprintf(stderr, "[FAIL] window op %d %s: %s\n", static_cast<int>(i), op.text.c_str(),
+                         check.failure.c_str());
+            failed = true;
+            continue;
+        }
+        if (!outcome.ok) {
+            const mmdm::gui::AppAction *spec =
+                op.kind == mmdm::gui::WindowOpKind::Trigger ? mmdm::gui::find_app_action(op.name) : nullptr;
+            const bool designed_refusal = spec != nullptr && spec->ticket != 0;
+            if (!designed_refusal) {
+                std::fprintf(stderr, "[FAIL] window op %d %s: the command named a refusal (rc=1): %s\n",
+                             static_cast<int>(i), op.text.c_str(), outcome.message.c_str());
+                failed = true;
+            }
+        }
+    }
+    return failed;
+}
+
+//  脚本那条输入：窗口那一条 Python 出口原样复用（binding 就是这扇窗口的 WindowSessionAccess），观测口只有一个，
+//  接在最外层、判词与同步缝之后 —— 所以脚本里每一条最外层调用都印出与 --op 同一套事实行。
+bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const WindowProbeRequest &args, bool headless,
+                                       ProgressInstrument &instrument, std::size_t first_index) {
+    ScriptArmReport report;
+    mmdm::gui::WindowSessionAccess binding(&window.session(), &window, mmdm::gui::has_a_real_window(),
+                                           std::string("window_probe"));
+    window.sync_viewport_size();
+    std::printf("[INFO] gui window probe: the input of this run is one Python FILE (--script %s), run on this "
+                "window through the same python exit the window has; the probe observes every OUTERMOST operator"
+                " call it makes and prints the facts of that call (the probe only reports facts; the expected"
+                " values are judged by the tests outside)\n",
+                args.script_path.c_str());
+    std::fflush(stdout);
+    std::size_t index = first_index;
+    mmdm::gui::Viewport::ViewNavigationEvents nav_before = the_navigation_events(window);
+    instrument.reset();
+    instrument.arm();
+    binding.set_call_observer([&](const mmdm::gui::WindowCallObservation &call) {
+        //  这一步的答案照菜单行那一处收尾：判据那几族事实行读的是"窗口站在哪"那一份答案，而脚本的一次
+        //  调用没有外层的 run_the_operator_call 替它把答案交给窗口 —— 不交，两条输入说的就是两扇不同的窗口。
+        mmdm::gui::AppOutcome folded = mmdm::gui::fold_the_answer(
+            window.session(), call.operator_name, call.operator_name, call.status, call.result, call.problem);
+        if (call.status == mmdm::CallStatus::Ran)
+            copy_the_records_the_call_left(window.session(), call, &folded);
+        const mmdm::gui::AppOutcome &outcome = window.land_the_inner_answer(std::move(folded));
+        const StepCounts counts =
+            the_counts_of_one_call(call.account_before, window.session().session_account().size(), call.record_before,
+                                   window.session().front_end_record().size());
+        const std::string label = the_label_of_a_call(call.operator_name, call.params);
+        const StepReport facts = print_the_facts_of_one_step(window, index, label, outcome, counts, call.op_ms,
+                                                             instrument, nav_before, headless);
+        if (facts.failed)
+            report.failed = true;
+        if (call.status != mmdm::CallStatus::Ran || !outcome.ok) {
+            ++report.refused;
+            std::fprintf(stderr,
+                         "[FAIL] window op %d %s: the script's call to the operator '%s' did not run (rc=1): %s\n",
+                         static_cast<int>(index), label.c_str(), call.operator_name.c_str(), outcome.message.c_str());
+            report.failed = true;
+        }
+        ++index;
+        ++report.calls;
+        nav_before = the_navigation_events(window);
+    });
+    mmdm::set_session_access(&binding);
+    const mmdm::ScriptReport script = binding.script_interpreter().run(args.script_source);
+    mmdm::clear_session_access();
+    binding.set_call_observer(mmdm::gui::WindowCallObserver());
+    instrument.disarm();
+    std::fflush(stdout);
+    report.exit_code = script.exit_code;
+    if (!script.ready) {
+        std::fprintf(stderr, "[FAIL] %s\n", script.problem.c_str());
+        std::fprintf(stderr,
+                     "[FAIL] gui window probe: the embedded interpreter does not start, so the script did not run;"
+                     " nothing was done (rc=%d)\n",
+                     mmdm::exit_code_refused());
+        report.failed = true;
+        report.conclusion = "the embedded interpreter does not start";
+        return report.failed;
+    }
+    if (!script.text.empty()) {
+        std::printf("%s", script.text.c_str());
+        if (script.text[script.text.size() - 1] != '\n')
+            std::printf("\n");
+    }
+    if (!script.traceback.empty())
+        std::fprintf(stderr, "%s\n", script.traceback.c_str());
+    if (script.refused && !script.refusal.empty())
+        std::fprintf(stderr, "%s\n", script.refusal.c_str());
+    if (script.exit_code != 0) {
+        report.conclusion = script.refused ? "the script itself concluded refused" : "the script crashed";
+        std::fprintf(stderr,
+                     "[FAIL] gui window probe: the script itself concluded %s (exit %d); what follows is still"
+                     " printed and this run is not green\n",
+                     script.refused ? "refused" : "crashed", script.exit_code);
+        report.failed = true;
+    }
+    std::string conclusion;
+    if (!report.conclusion.empty())
+        conclusion = " (" + report.conclusion + ")";
+    std::printf("[INFO] gui window probe: the script (%s) drove this window: %zu outermost call(s), %zu of them"
+                " refused, the script's own exit %d%s\n",
+                args.script_path.c_str(), report.calls, report.refused, report.exit_code, conclusion.c_str());
+    std::fflush(stdout);
+    std::fflush(stderr);
+    return report.failed;
+}
+
 }
 
 namespace mmdm {
@@ -895,101 +1223,10 @@ int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv) {
     window.set_export_progress_observer(
         [&instrument, &window](const mmdm::gui::AppExportProgress &event) { instrument.observe(event, window); });
 
-    std::printf("[INFO] gui window probe: below are the RAW verdicts of every --op"
-                " (the probe only reports facts; the expected values are judged by the tests outside - only "
-                "one-line-per-trigger"
-                " and a not-implemented item must name its ticket number are verdicts of the probe itself)\n");
-    for (std::size_t i = 0; i < args.ops.size(); ++i) {
-        const mmdm::gui::WindowOp &op = args.ops[i];
-        const std::size_t account_before = window.session().session_account().size();
-        const std::size_t record_before = window.session().front_end_record().size();
-        instrument.reset();
-        instrument.arm();
-        const mmdm::gui::Viewport::ViewNavigationEvents nav_before = window.viewport() != nullptr
-                                                                         ? window.viewport()->view_navigation_events()
-                                                                         : mmdm::gui::Viewport::ViewNavigationEvents{};
-        const mmdm::gui::AppOutcome &outcome = window.run_window_op(op);
-        const std::string widget_upload_sha256 = outcome.upload_ok && window.viewport() != nullptr
-                                                     ? viewport_scene_digest(window.viewport()->scene())
-                                                     : std::string();
-        instrument.disarm();
-        const long long op_ms = instrument.op_ms();
-        const std::size_t account_after = window.session().session_account().size();
-        const std::size_t record_after = window.session().front_end_record().size();
-        for (const std::string &note : outcome.notes)
-            std::printf("%s\n", note.c_str());
-        std::printf(
-            "[STEP] window op %d %s ok=%d status=%s action=%s command=%s account_delta=%lld "
-            "account_lines=%zu record_delta=%lld record_lines=%zu upload=%s viewport=%s "
-            "upload_vertices=%zu upload_indices=%zu "
-            "upload_frame=%d state=%s upload_error=%s message=%s\n",
-            static_cast<int>(i), op.text.c_str(), outcome.ok ? 1 : 0, outcome.status.c_str(), outcome.action.c_str(),
-            outcome.command.c_str(), static_cast<long long>(account_after) - static_cast<long long>(account_before),
-            account_after, static_cast<long long>(record_after) - static_cast<long long>(record_before), record_after,
-            outcome.upload_identity.empty() ? "-" : outcome.upload_identity.c_str(),
-            viewport_identity(window).empty() ? "-" : viewport_identity(window).c_str(), outcome.upload_vertices,
-            outcome.upload_indices, outcome.upload_frame, window.session().state_text().c_str(),
-            outcome.upload_error.empty() ? "-" : outcome.upload_error.c_str(), outcome.message.c_str());
-        print_progress_evidence(window, outcome, i, op_ms, instrument);
-        {
-            QStatusBar *bar = window.findChild<QStatusBar *>(QString::fromUtf8("mmdm_statusbar"));
-            QString held = bar != nullptr ? bar->currentMessage() : QString();
-            held.replace(QString::fromUtf8("\n"), QString::fromUtf8(" / "));
-            std::printf("[STATUS] window op %d path=%s from_queue=%d statusbar=%s\n", static_cast<int>(i),
-                        outcome.file_path.empty() ? "-" : outcome.file_path.c_str(), outcome.file_from_queue ? 1 : 0,
-                        qPrintable(held));
-        }
-        print_console_evidence(window, i);
-        print_help_evidence(window, i, outcome);
-        print_physics_evidence(window, i);
-        print_panel_evidence(window, i, outcome);
-        print_outline_evidence(window, i, outcome);
-        const std::string conclusion_upload_sha256 =
-            outcome.upload_scene.ok ? viewport_scene_digest(outcome.upload_scene) : std::string();
-        print_gizmo_evidence(window, i, outcome, conclusion_upload_sha256);
-        bool flushed = false;
-        if (!headless && window.viewport() != nullptr && window.viewport()->scene_dirty()) {
-            flushed = window.flush_viewport_uploads(kWindowProbeWaitMillis);
-        }
-        print_viewport_evidence(window, i, outcome, headless, flushed, conclusion_upload_sha256);
-        print_timeline_evidence(window, i);
-        print_timeline_live_evidence(window, i);
-        print_pixels_evidence(window, i, outcome);
-        print_navigation_evidence(window, i, outcome, nav_before);
-        print_bone_pixel_evidence(window, i, outcome);
-        if (window.viewport() != nullptr &&
-            window.viewport()->view_navigation_events().delivery_failures > nav_before.delivery_failures) {
-            std::fprintf(stderr, "[FAIL] window op %d %s: %s\n", static_cast<int>(i), op.text.c_str(),
-                         window.viewport()->view_navigation_events().last_failure.c_str());
-            failed = true;
-        }
-        if (!headless && !flushed && window.viewport() != nullptr && window.viewport()->scene_dirty()) {
-            std::fprintf(
-                stderr,
-                "[FAIL] window op %d %s: the widget did NOT hand over a new batch of bytes (the scene stayed dirty,"
-                " uploads stayed at %zu) - that-the-picture-follows is broken at the real upload layer (rc=1)\n",
-                static_cast<int>(i), op.text.c_str(), window.viewport_ledger().uploads);
-            failed = true;
-        }
-        const OpCheck check = check_window_op(window, op, account_before, account_after, record_before, record_after,
-                                              conclusion_upload_sha256, widget_upload_sha256);
-        if (!check.ok) {
-            std::fprintf(stderr, "[FAIL] window op %d %s: %s\n", static_cast<int>(i), op.text.c_str(),
-                         check.failure.c_str());
-            failed = true;
-            continue;
-        }
-        if (!outcome.ok) {
-            const mmdm::gui::AppAction *spec =
-                op.kind == mmdm::gui::WindowOpKind::Trigger ? mmdm::gui::find_app_action(op.name) : nullptr;
-            const bool designed_refusal = spec != nullptr && spec->ticket != 0;
-            if (!designed_refusal) {
-                std::fprintf(stderr, "[FAIL] window op %d %s: the command named a refusal (rc=1): %s\n",
-                             static_cast<int>(i), op.text.c_str(), outcome.message.c_str());
-                failed = true;
-            }
-        }
-    }
+    if (!args.ops.empty())
+        failed = run_the_operations_through_the_window(window, args, headless, instrument) || failed;
+    if (args.script_given)
+        failed = run_the_script_through_the_window(window, args, headless, instrument, args.ops.size()) || failed;
 
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_report(window, QString::fromUtf8("window i18n after-ops"))));
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, QString::fromUtf8("window i18n after-ops"))));

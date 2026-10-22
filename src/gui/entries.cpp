@@ -153,13 +153,19 @@ const std::vector<Entry> &table() {
          }},
         {"window_probe",
          EntryVisibility::Internal,
-         "drive the window headlessly: run one script of window operations, then print one line of "
-         "conclusions, the session state and the bytes to upload per operation",
+         "drive the window headlessly: run one list of window operations (--op) or one Python file "
+         "(--script) on it, then print one line of conclusions, the session state and the bytes to "
+         "upload per operation",
          {
-             {"op", true, true,
+             {"op", false, true,
               "one window operation, run in the order given; give it once per operation, and it may be "
               "given again for the next one",
               true},
+             {"script", false, true,
+              "one Python file to run on this window through the same exit the python entry uses; the "
+              "probe prints the same facts for every outermost operator call it makes. A file only: this "
+              "entry takes no inline source. Give it instead of --op, or with it: the operations run first, "
+              "then the script"},
              member_param("session_range_params", "profile"),
              {"shot", false, true,
               "write one PNG of the real window after the last operation, to look at (not a judgement)"},
