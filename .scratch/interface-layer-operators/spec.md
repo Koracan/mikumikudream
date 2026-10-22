@@ -63,7 +63,7 @@
 | 名字 | 参数 | 做/读 | 今天的对应 |
 |---|---|---|---|
 | `outline_row` | `row`: integer 必填 | 做 | `outline:<r>` |
-| `view_mouse` | `phase`: text 闭集 press/move/release/wheel 必填；`button`: text 闭集 left/middle/right；`x`/`y`: number；`steps`: integer | 做 | `view-mouse:*` 四相 |
+| `view_mouse` | `phase`: text 闭集 press/move/release/wheel 必填；`button`: text 闭集 left/middle/right；`x`/`y`: number；`steps`: integer；`shift`: Switch 可选（默认 off —— shift+middle 是 pan、plain middle 是 orbit，这个位不装就等于把 pan 从两个出口里一起删掉） | 做 | `view-mouse:*` 四相 |
 | `gizmo_mouse` | `phase`: text 闭集 press/move/release 必填；`x`/`y`: number 必填 | 做 | `gizmo-mouse:*` |
 | `viewport_key` | `key`: text 闭集 g/r/x/y/z/escape/return/space 必填 | 做 | `key:<k>` |
 | `trigger_action` | `action`: text 必填，不声明静态闭集（集合来自动作表与面板开关表，拒绝时点名） | 做 | `trigger:<name>` |

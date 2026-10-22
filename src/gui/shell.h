@@ -135,6 +135,16 @@ class MainWindow : public QMainWindow {
                                                const std::string &action = std::string());
     const AppOutcome &run_the_path_operator(const char *name, const std::string &path);
 
+    //  界面层那八条算子的收尾就这两处：内层那条命令的答案交给控件（让它跟上）并记下这一次调用落到了
+    //  内层；内层那条命令自己已经画过画面时只记后者。探针读的是内层那一份答案，算子不另造一份。
+    const AppOutcome &land_the_inner_answer(AppOutcome outcome);
+    const AppOutcome &the_inner_answer_landed();
+    //  关窗走真的退出流程：关掉之后这一次调用仍答得出它关掉了。
+    const AppOutcome &close_the_window_now();
+    //  按一个菜单项（那个 QAction 自己的槽调的就是它）。
+    void run_named_action(const QString &name);
+    WindowSessionAccess *console_binding() { return console_binding_.get(); }
+
   protected:
     void resizeEvent(QResizeEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
@@ -144,7 +154,7 @@ class MainWindow : public QMainWindow {
 
   private:
     void build_menus();
-    void run_named_action(const QString &name);
+    const AppOutcome &run_the_windows_own_operator(const char *name, const mmdm::Params &params);
     void sync_menu_states();
     void apply_outcome(AppOutcome &outcome);
     void show_the_session_now(ViewportScene &&next);
@@ -159,6 +169,7 @@ class MainWindow : public QMainWindow {
     mmdm::SessionHost &host_;
     AppSession &session_;
     AppOutcome last_outcome_;
+    bool the_inner_command_landed_ = false;
     std::size_t scene_handovers_ = 0;
     std::size_t geometry_handovers_ = 0;
     bool resident_beat_installed_ = false;

@@ -16,6 +16,7 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 import hashing  # noqa: E402
+from gui_entries_support import PARAM_ROW, declared_params_of  # noqa: E402
 from test_59_window_wiring import (  # noqa: E402
     assert_one_accounting_line, run_probe, run_raw, text_of, steps, one_step,
 )
@@ -33,8 +34,7 @@ FIXTURE_MODEL_NAME = "単関節振り子"
 FIXTURE_END = 40
 CLI_PRODUCT_NAME = "single-joint-pendulum_baked.vmd"
 
-GRAMMAR_HEADING = "op grammar (one --op per operation, run in the order given):"
-REFUSAL_GRAMMAR_MARK = ". Syntax:"
+PROBE_ENTRY = "window_probe"
 
 TMP = tmp_root.tmp_dir("t63-export-baked-vmd")
 
@@ -489,6 +489,16 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
         assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
+def parameter_set_problems(wanted, got, what):
+    """帮助报出来的参数集合与入口声明的那一份：两个方向都点名。"""
+    problems = []
+    for missing in sorted(set(wanted) - set(got)):
+        problems.append("%s: declared but not rendered by its help: --%s" % (what, missing))
+    for extra in sorted(set(got) - set(wanted)):
+        problems.append("%s: rendered by its help but not declared: --%s" % (what, extra))
+    return problems
+
+
 def action_lines(proc):
     out = {}
     for line in proc.stdout.splitlines():
@@ -609,13 +619,18 @@ class ContractTest(unittest.TestCase):
         self.assertFalse(all(n in blob.replace("mmdm_menu_help", "") for n in names),
                          "after pulling out mmdm_menu_help this verdict is still green => it has no teeth")
 
-    def test_the_new_op_is_named_in_the_grammar_of_the_refusal(self):
-        proc = run_raw("window_probe", "--op", "bogus-op:text")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("export-baked-vmd:<path>", blob,
-                      "the error for an unknown op has to give the **complete** grammar (a new op that is not"
-                      " registered would stay invisible):\n%s" % blob)
+    def test_the_entry_help_renders_the_parameter_set_the_entry_declares(self):
+        declared = declared_params_of(PROBE_ENTRY)
+        self.assertTrue(declared, "the entry table declares no parameter for %r: this criterion would read"
+                                  " nothing" % PROBE_ENTRY)
+        helped = text_of(run_raw("--help", PROBE_ENTRY))
+        printed = [match.group("name").lstrip("-") for line in helped.splitlines()
+                   for match in (PARAM_ROW.match(line),) if match is not None]
+        problems = parameter_set_problems(declared, printed, "the entry %r" % PROBE_ENTRY)
+        self.assertEqual(problems, [], "\n".join(problems))
+        trimmed = [name for name in declared if name != declared[0]]
+        self.assertIn(declared[0], "\n".join(parameter_set_problems(trimmed, printed, "a doctored table")),
+                      "dropping one of the declared names from the table went green: this check has no teeth")
 
     def test_the_new_op_is_named_in_the_entries_own_help_and_the_user_list_does_not(self):
         helped = text_of(run_raw("--help", "window_probe"))
@@ -627,24 +642,16 @@ class ContractTest(unittest.TestCase):
         self.assertNotIn("window_probe", listed,
                          "the one meaning of an internal entry is not to be in the list:\n%s" % listed)
 
-    def test_the_entry_help_and_the_refusal_render_the_very_same_grammar(self):
-        helped = run_raw("--help", "window_probe").stdout
-        self.assertIn(GRAMMAR_HEADING, helped,
-                      "the own help of this entry has no op-grammar section:\n%s" % helped)
-        grammar_in_help = helped.split(GRAMMAR_HEADING + "\n", 1)[1].strip()
-        refused = run_raw("window_probe", "--op", "bogus-op:text")
-        refused_text = text_of(refused)
-        self.assertEqual(refused.returncode, 2, refused_text)
-        self.assertIn(REFUSAL_GRAMMAR_MARK, refused_text, refused_text)
-        grammar_in_refusal = refused_text.rsplit(REFUSAL_GRAMMAR_MARK, 1)[1].strip()
-        self.assertTrue(grammar_in_help, "the grammar section in the help is empty: %s" % helped)
-        if grammar_in_help != grammar_in_refusal:
-            first = next((i for i, (a, b) in enumerate(zip(grammar_in_help, grammar_in_refusal))
-                          if a != b), min(len(grammar_in_help), len(grammar_in_refusal)))
-            self.fail("the op grammar in the entry help and in the refusal text is not the same one"
-                      " (it drifts from character %d on):\n"
-                      "  help %r\n  refusal %r\n  both have to come from window_op_grammar()" % (first + 1, 
-                      grammar_in_help[first:first + 60], grammar_in_refusal[first:first + 60]))
+    def test_a_parameter_the_entry_does_not_declare_is_refused_by_name_and_nothing_runs(self):
+        proc = run_raw(PROBE_ENTRY, "--no-such-parameter", "text")
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("--no-such-parameter", blob,
+                      "the refusal does not name the parameter it does not have, so a reader cannot tell a"
+                      " typo from a missing feature:\n%s" % blob)
+        self.assertNotIn("[STEP]", proc.stdout or "",
+                         "a command line naming a parameter this entry does not declare still ran something:\n%s"
+                         % blob)
 
     def test_the_export_action_is_wired_and_logs_exactly_one_line(self):
         product = work("contract/menu.vmd")

@@ -1,0 +1,162 @@
+#include "gui/interface_action_operators.h"
+
+#include "gui/console_panel.h"
+#include "gui/interface_layer_operators.h"
+#include "gui/session_executor.h"
+#include "gui/shell.h"
+#include "gui/timeline_panel.h"
+
+#include <QtCore/QString>
+
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "cli/embedded_python.h"
+#include "io/json_writer.h"
+#include "operators/interaction_context.h"
+#include "operators/registry.h"
+#include "session/app_session.h"
+
+namespace mmdm {
+namespace gui {
+namespace {
+
+std::string the_play_ticks(const Params &values, const std::string &name, int *ticks) {
+    if (const std::string bad = param_integer(values, name, "ticks", ticks); !bad.empty())
+        return bad;
+    if (*ticks <= 0)
+        return name + ": refusing: --ticks must be a POSITIVE whole number (got " + std::to_string(*ticks) +
+               "): running zero ticks advances nothing and must not look like it played; nothing was done";
+    return std::string();
+}
+
+std::string the_action_refusal(const std::string &name, const Params &values, const InteractionContext *ctx) {
+    if (const std::string missing = the_window_is_missing(ctx, name); !missing.empty())
+        return missing;
+    if (name == kPlayOperatorName) {
+        int ticks = 0;
+        return the_play_ticks(values, name, &ticks);
+    }
+    if (name == kConsoleOperatorName && param_text(values, "code").empty())
+        return name + ": refusing: --code carries no piece of Python at all, so there is nothing to run;"
+                      " nothing was done";
+    return std::string();
+}
+
+OperatorResult run_the_console(MainWindow &window, const Params &values, const std::string &name) {
+    OperatorResult out;
+    ConsolePanel *panel = window.console();
+    if (panel == nullptr) {
+        const AppOutcome refusal = window.session().note_refusal(
+            "console", "mmdm_dock_console",
+            "console: this window has no console panel (mmdm_dock_console is gone from the tree) - there is"
+            " nowhere to run code");
+        return the_answer_of_the_inner_command(window.land_the_inner_answer(refusal), name);
+    }
+    WindowSessionAccess *binding = window.console_binding();
+    if (binding == nullptr) {
+        out.refuse(name + ": refusing: this window has no session binding for the console panel, so that"
+                          " panel's one accounting line cannot be written; nothing was done");
+        return out;
+    }
+    const std::string code = param_text(values, "code");
+    const mmdm::ScriptReport report = panel->run(code);
+    AppOutcome outcome = binding->note(code, report);
+    OperatorResult answer = the_answer_of_the_inner_command(window.land_the_inner_answer(std::move(outcome)), name);
+    const mmdm::ScriptRecordLine line = mmdm::script_record_line(code, report);
+    //  这一行是控制台自己的台帐（它在会话上落的那些行是它跑的代码自己的调用落的，见"一次调用一行账"那一条）。
+    answer.data_json = std::string("{\"surface\":\"mmdm_dock_console\",\"has_window\":true,"
+                                   "\"landed\":\"console\",\"bytes\":") +
+                       json::integer(static_cast<long long>(line.code.size())) +
+                       ",\"judged_yes\":" + (line.judged_yes ? "true" : "false") +
+                       ",\"verdict\":" + json::quote(line.verdict) + ",\"ok\":" + (answer.ok ? "true" : "false") + "}";
+    return answer;
+}
+
+OperatorResult run_the_close_window(MainWindow &window, const std::string &name) {
+    const AppOutcome &outcome = window.close_the_window_now();
+    OperatorResult answer = the_answer_of_the_inner_command(outcome, name);
+    answer.data_json = std::string("{\"surface\":\"mmdm_gui\",\"has_window\":true,\"landed\":") +
+                       json::quote(outcome.command) + ",\"closed\":" + (outcome.window_closes ? "true" : "false") + "}";
+    return answer;
+}
+
+OperatorResult run_the_play(MainWindow &window, const Params &values, const std::string &name) {
+    OperatorResult out;
+    int ticks = 0;
+    if (const std::string bad = the_play_ticks(values, name, &ticks); !bad.empty()) {
+        out.refuse(bad);
+        return out;
+    }
+    TimelinePanel *timeline = window.timeline();
+    if (timeline == nullptr) {
+        const AppOutcome refusal = window.session().note_refusal(
+            "playback_ticks", "mmdm_timeline",
+            "play: this window has no timeline widget (mmdm_timeline is gone from the skeleton) - there is"
+            " nothing to advance");
+        return the_answer_of_the_inner_command(window.land_the_inner_answer(refusal), name);
+    }
+    const int from = timeline->frame();
+    timeline->play();
+    for (int tick = 0; tick < ticks; ++tick)
+        timeline->tick();
+    timeline->pause();
+    AppOutcome outcome = window.session().note_playback(ticks, from, timeline->frame(), window.session().state().frame);
+    const int session_frame = window.session().state().frame;
+    const bool cursor_is_the_session_frame = outcome.playback_widget_matches_session;
+    const std::string landed = outcome.command;
+    OperatorResult answer = the_answer_of_the_inner_command(window.land_the_inner_answer(std::move(outcome)), name);
+    answer.data_json = std::string("{\"surface\":\"mmdm_gui\",\"has_window\":true,\"landed\":") + json::quote(landed) +
+                       ",\"ticks\":" + json::integer(ticks) + ",\"widget_frame\":" + json::integer(timeline->frame()) +
+                       ",\"session_frame\":" + json::integer(session_frame) +
+                       ",\"cursor_is_the_session_frame\":" + (cursor_is_the_session_frame ? "true" : "false") + "}";
+    return answer;
+}
+
+}
+
+std::vector<Operator> interface_action_operators() {
+    std::vector<Operator> ops;
+    ops.push_back(make_a_window_operator(
+        kConsoleOperatorName,
+        "run one piece of Python in the window's own console (the console's namespace persists between"
+        " calls; the answer says how many bytes of code ran and what it concluded)",
+        {OperatorParam{"code", true, "the Python to run, unchanged (the console panel keeps the namespace)", "",
+                       ParamType::Text}},
+        [the_name = std::string(kConsoleOperatorName)](const Params &values, const InteractionContext *context) {
+            return the_action_refusal(the_name, values, context);
+        },
+        [the_name = std::string(kConsoleOperatorName)](const Params &values, InteractionContext &context) {
+            return run_the_console(*the_window_of(context), values, the_name);
+        }));
+    ops.push_back(make_a_window_operator(
+        kCloseWindowOperatorName,
+        "close this window through its own exit flow (unsaved changes are asked about; the answer says"
+        " whether the window closed)",
+        {},
+        [the_name = std::string(kCloseWindowOperatorName)](const Params &values, const InteractionContext *context) {
+            return the_action_refusal(the_name, values, context);
+        },
+        [the_name = std::string(kCloseWindowOperatorName)](const Params &, InteractionContext &context) {
+            return run_the_close_window(*the_window_of(context), the_name);
+        }));
+    ops.push_back(make_a_window_operator(
+        kPlayOperatorName,
+        "advance the timeline by n ticks: the widget's cursor and the session's frame move together, and"
+        " the playback's one accounting line is the session's own",
+        {OperatorParam{"ticks", true,
+                       "how many ticks to advance (a positive whole number: zero ticks"
+                       " advance nothing and are refused)",
+                       "", ParamType::Integer}},
+        [the_name = std::string(kPlayOperatorName)](const Params &values, const InteractionContext *context) {
+            return the_action_refusal(the_name, values, context);
+        },
+        [the_name = std::string(kPlayOperatorName)](const Params &values, InteractionContext &context) {
+            return run_the_play(*the_window_of(context), values, the_name);
+        }));
+    return ops;
+}
+
+}
+}

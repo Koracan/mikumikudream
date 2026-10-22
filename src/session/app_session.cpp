@@ -701,6 +701,11 @@ const std::string &the_operator_that_loses_its_line() {
 
 }
 
+void AppSession::let_this_call_lose_its_line(const std::string &the_operator_name) {
+    const std::string &injected = the_operator_that_loses_its_line();
+    this_call_loses_its_line_ = !injected.empty() && injected == the_operator_name;
+}
+
 AppOutcome AppSession::finish(AppOutcome outcome, TheCallWrites it_writes) {
     const auto compose = [&outcome]() {
         return std::string(outcome.ok ? "[OK]" : "[FAIL]") + " " + outcome.command + ": " + outcome.message + " | " +
@@ -711,7 +716,8 @@ AppOutcome AppSession::finish(AppOutcome outcome, TheCallWrites it_writes) {
         PhaseTimer timer(Phase::StateAndLog);
         outcome.state = state();
         outcome.log_line = compose();
-        if (it_writes == TheCallWrites::OneLine && outcome.command != the_operator_that_loses_its_line())
+        if (it_writes == TheCallWrites::OneLine && !this_call_loses_its_line_ &&
+            outcome.command != the_operator_that_loses_its_line())
             (the_session_is_the_one_it_acts_on(outcome) ? account_ : record_).push_back(outcome.log_line);
         carried_.generation += 1;
         carried_.notes = outcome.notes;
