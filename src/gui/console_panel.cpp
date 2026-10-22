@@ -104,9 +104,12 @@ void ConsolePanel::append(const QString &line) { output_->appendPlainText(line);
 
 mmdm::ScriptReport ConsolePanel::run(const std::string &code) {
     mmdm::SessionAccess *binding = target_provider_ ? target_provider_() : nullptr;
+    //   这一段代码跑在别人那一层里（控制台算子从脚本里被叫到时就是如此）：跑完要把外面那一次的绑定还回去，
+    //   否则外面接着调算子时"谁在问"就丢了，那些算子会当场说没有窗口。
+    mmdm::SessionAccess *outer = bound_session_access();
     set_session_access(binding);
     last_ = interpreter_.run(code);
-    clear_session_access();
+    set_session_access(outer);
 
     append(QString::fromUtf8((">>> " + code).c_str()));
     if (last_.refused) {

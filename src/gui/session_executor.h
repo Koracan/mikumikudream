@@ -66,9 +66,17 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
     mmdm::UiAskAnswer ask_path(const std::string &kind) override;
 
     MainWindow *the_window() const { return real_window_ ? window_ : nullptr; }
-    mmdm::HostMarker *as_a_host_marker() { return real_window_ ? static_cast<mmdm::HostMarker *>(this) : nullptr; }
+    //  这一场调用动的那扇窗口本身：与平台插件是不是 offscreen 无关（窗口探针就是 headless 点行、按键、
+    //  跑控制台的）。"有没有真的窗口"是另一个问题，文件对话框与 RHI 问 has_a_real_window()。
+    MainWindow *the_window_object() const { return window_; }
+    //  宿主标记说的是"哪一张前台在问"，不是"那张前台有没有真窗口"：于是 headless 那一次调用也带得动
+    //  窗口自己的东西，"要真的窗口"由用到它那几位自己问 has_a_real_window()。
+    mmdm::HostMarker *as_a_host_marker() { return static_cast<mmdm::HostMarker *>(this); }
     void the_naming_is_paid() { named_the_appearance_ = false; }
     bool take_the_naming();
+    //  上一次 run_the_operator 的答案是不是"一次调用一行账"那条判词给的：界面层那八条算子要分清
+    //  "内层那条命令自己拒了"（答案是内层那一份）与"这一整次调用违规被拒"（答案不是内层那一份）。
+    bool the_answer_was_the_one_line_verdict() const { return the_answer_was_the_verdict_; }
 
     AppOutcome note(const std::string &code, const mmdm::ScriptReport &report);
 
@@ -82,6 +90,8 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
     SessionBorrow borrow_;
     bool named_the_appearance_ = false;
     unsigned calls_in_flight_ = 0;
+    bool the_answer_was_the_verdict_ = false;
+    long long lines_landed_by_the_calls_it_made_ = 0;
     std::unique_ptr<mmdm::ScriptInterpreter> scripts_;
 };
 

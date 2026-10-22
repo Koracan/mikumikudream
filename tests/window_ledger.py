@@ -481,6 +481,17 @@ WINDOW_COLD_START_BUDGETS = {
         " empty while every beat is still handed over: that is what shows the upload-and-draw cell holds no"
         " hand-over). 2 is what the worker's own counter reads: the phase names are read from the machine-readable"
         " exit of the command line program (mmdm.exe), which starts no window at all"),
+    "test_184_the_window_takes_input_and_acts": (11, "ELEVEN launches of the window program, and"
+        " none of them can share another. The eight names still have to be reachable through the old verbs, so"
+        " this criterion compares two binaries: ONE machine-readable exit of each arm (the declaration face;"
+        " each arm reports its own), ONE python entry of each arm that reports which interpreter that arm"
+        " loads (the comparison has to excuse exactly those cells, so it reads them from each arm instead of"
+        " naming any text), and THREE op strings (the green one, the three refusals, the close) which have to"
+        " be run on both arms because the point is that the two agree - 3 x 2 = 6. Then ONE python entry of"
+        " this tree carries the eight calls that only exist here (play, the console, the three refusals, the"
+        " row clicks, the gizmo key, the close and its answer after the window is shut): byte-identical"
+        " command lines share one launch, and the eight interface-layer operators do not exist in a host with"
+        " no window, so every one of those eleven is that program's"),
     "test_183_a_call_is_a_reading_or_a_doing": (3, "THREE launches of the window program, and none of them"
         " can share another: ONE machine-readable exit (the per-operator reading cell is a link-time fact, so it"
         " is only readable inside the program that has the interface layer's operators), ONE offscreen python"
@@ -709,6 +720,12 @@ WINDOW_HOST_REASONS = {
         " viewport really holds a block. The accounting arm (the viewport dump: the whole-stream bytes, the"
         " material segments, the identity text) is an operator of the command line program and costs this row"
         " no window",
+    "test_184_the_window_takes_input_and_acts": "[window-run] the object under test is the window's own"
+        " input and its own actions: a row is clicked, a pointer event is handed to the viewport, a key is"
+        " typed at it, a menu item is triggered, code is run in that window's console, the timeline is ticked"
+        " and the window is closed - none of those exists in a host with no widget. Its other arm is the same"
+        " op string on a build from before this change, judged by what that build prints; a host with no"
+        " window serves neither arm",
     "test_183_a_call_is_a_reading_or_a_doing": "[window-run] the object under test is the window program's"
         " one operator call point: a call is judged there (a reading writes not one accounting line, a doing"
         " writes exactly one), and that point sits in the program that has the interface layer. The reading"

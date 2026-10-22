@@ -3,6 +3,8 @@
 #include "gui/interface_layer_operators.h"
 #include "gui/i18n.h"
 
+#include "gui/interface_action_operators.h"
+#include "gui/interface_input_operators.h"
 #include "gui/i18n.h"             // 语言目录与 set_language：换语言只有那一份实现
 #include "gui/screenshot.h"       // capture_screenshot：抓取只有那一份实现
 #include "gui/session_executor.h" // WindowSessionAccess：交互上下文里那一格宿主标记就是它
@@ -13,12 +15,15 @@
 #include <QtCore/QString>
 #include <QtWidgets/QWidget>
 
+#include <functional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "io/json_writer.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
+#include "session/app_session.h" // AppOutcome：算子答案搬的那一份
 
 namespace mmdm {
 namespace gui {
@@ -26,6 +31,15 @@ namespace gui {
 const char *const kTheWindowReadingOperatorName = "window";
 const char *const kTheScreenshotOperatorName = "screenshot";
 const char *const kSetLanguageOperatorName = "set_language";
+
+const char *const kOutlineRowOperatorName = "outline_row";
+const char *const kViewMouseOperatorName = "view_mouse";
+const char *const kGizmoMouseOperatorName = "gizmo_mouse";
+const char *const kViewportKeyOperatorName = "viewport_key";
+const char *const kTriggerActionOperatorName = "trigger_action";
+const char *const kConsoleOperatorName = "console";
+const char *const kCloseWindowOperatorName = "close_window";
+const char *const kPlayOperatorName = "play";
 
 namespace {
 
@@ -78,11 +92,6 @@ OperatorResult capture_the_window(QWidget &window, const std::string &path, cons
     return out;
 }
 
-MainWindow *the_window_of(const InteractionContext &ctx) {
-    const WindowSessionAccess *front = static_cast<const WindowSessionAccess *>(ctx.host);
-    return front == nullptr ? nullptr : front->the_window();
-}
-
 std::string the_language_is_not_one_this_window_has(const std::string &label, const std::string &code) {
     return label + ": refusing: '" + code + "' is not a language this window has (it has " +
            i18n::language_codes_text(" / ") + "); nothing was done - the window keeps the language it is in";
@@ -103,7 +112,8 @@ std::string the_windows_own_refusal(const InteractionContext *ctx, const std::st
     }
     if (ctx == nullptr)
         return std::string(); // 框架那一位已经点过名了
-    if (the_window_of(*ctx) == nullptr)
+    //  这一族要的是"真的窗口"（抓图 / 读窗口那几格要真像素），于是与"有没有窗口对象"分开问。
+    if (the_window_of(*ctx) == nullptr || !has_a_real_window())
         return missing_context_reason(kNeedsWindow, name);
     if (name == kTheScreenshotOperatorName && param_text(params, "path").empty()) {
         return the_screenshot_needs_a_path(name);
@@ -149,7 +159,7 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
         return out;
     }
     WindowSessionAccess *front = static_cast<WindowSessionAccess *>(ctx.host);
-    MainWindow &window = *front->the_window();
+    MainWindow &window = *front->the_window_object();
     if (name == kTheWindowReadingOperatorName) {
         out.ok = true;
         out.log.assign(1, log_line(LogLevel::Ok, "the window in front of this session is real; ask the viewport for"
@@ -186,8 +196,56 @@ Operator make_the_windows_own_operator(const char *name, const char *summary, st
 }
 }
 
+namespace gui {
+
+MainWindow *the_window_of(const InteractionContext &ctx) {
+    const WindowSessionAccess *front = static_cast<const WindowSessionAccess *>(ctx.host);
+    return front == nullptr ? nullptr : front->the_window_object();
+}
+
+std::string the_window_is_missing(const InteractionContext *ctx, const std::string &name) {
+    if (ctx == nullptr)
+        return std::string(); // 框架那一位已经点过名了
+    if (the_window_of(*ctx) == nullptr)
+        return missing_context_reason(kNeedsWindow, name);
+    return std::string();
+}
+
+Operator make_a_window_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
+                                std::function<std::string(const Params &, const InteractionContext *)> refusal,
+                                std::function<OperatorResult(const Params &, InteractionContext &)> invoke) {
+    Operator op{name,
+                {kWayInvoke, /*writes_edit_data=*/false, /*answer_carries_data=*/true, OperatorVisibility::Internal,
+                 /*a_reading=*/false}};
+    op.summary = summary;
+    for (OperatorParam &spec : params) {
+        spec.ways = kWayInvoke;
+        op.params.push_back(std::move(spec));
+    }
+    op.context_requirements = kNeedsWindow;
+    op.rules_of_the_context = std::move(refusal);
+    op.invoke = std::move(invoke);
+    return op;
+}
+
+OperatorResult the_answer_of_the_inner_command(const AppOutcome &outcome, const std::string &surface) {
+    OperatorResult answer;
+    answer.ok = outcome.ok;
+    if (!outcome.ok) {
+        answer.refused = true;
+        answer.refusal = outcome.message;
+    }
+    answer.log.assign(1, log_line(outcome.ok ? LogLevel::Ok : LogLevel::Fail, outcome.message));
+    answer.data_json = std::string("{\"surface\":") + json::quote(surface) +
+                       ",\"has_window\":true,\"landed\":" + json::quote(outcome.command) +
+                       ",\"ok\":" + (outcome.ok ? "true" : "false") + "}";
+    return answer;
+}
+
+}
+
 std::vector<Operator> interface_layer_operators() {
-    return {
+    std::vector<Operator> ops = {
         gui::make_the_windows_own_operator(
             gui::kTheWindowReadingOperatorName,
             "what the window in front of this session shows; refused by name when there is none", {},
@@ -207,6 +265,11 @@ std::vector<Operator> interface_layer_operators() {
                            gui::i18n::language_codes_text(","), ParamType::Text, kWayInvoke}},
             /*a_reading=*/false),
     };
+    for (Operator &op : gui::interface_input_operators())
+        ops.push_back(std::move(op));
+    for (Operator &op : gui::interface_action_operators())
+        ops.push_back(std::move(op));
+    return ops;
 }
 
 }

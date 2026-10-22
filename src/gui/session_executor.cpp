@@ -316,6 +316,10 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
         step.landed = "script:" + std::string(kSaveProjectScriptName);
         const mmdm::ScriptReport report = run_builtin_script(kSaveProjectScriptName, binding);
         fill_the_verdict_of_a_script(&outcome, report);
+        //  一次拒绝也是这一跑里前端做的事，与 run_the_script_row 同一条规则：成功那一行的一行账由它内层
+        //  那条算子给出，失败时没有这一行就等于这一次调用一行账都不落。
+        if (!outcome.ok)
+            outcome = refuse_the_click(session, row, outcome.message);
         step.closes = outcome.ok;
         outcome.window_closes = step.closes;
         outcome.state = session.state();
@@ -555,17 +559,25 @@ namespace {
 
 //   一次调用一行账的唯一判词：做一次恰好一行，读一次一行都不写。三条路（菜单行 / 内置脚本行 / 探针）
 //   都走这一处，所以它只写一次；违规是拒绝，不是打一行 [FAIL] 再往下跑。
-std::string the_one_line_verdict(const mmdm::Operator &op, long long account_lines, long long record_lines) {
+//   "恰好一行"有两个家，两个都算数：一、这一行是这一次调用自己落的（控制台那一行是前台账本，它跑的代码
+//   再落到会话上的那些行是那段代码自己的调用落的）；二、这一次调用自己一行都不落，它那一行是内层落的
+//   （点一行、按一个菜单项）。两种之外都是违规 —— 自己落了还要再落、或者一共一行都没落。
+std::string the_one_line_verdict(const mmdm::Operator &op, long long own_lines, long long account_lines,
+                                 long long record_lines) {
     const long long landed = account_lines + record_lines;
-    if (landed == (op.declaration.a_reading ? 0 : 1))
+    if (op.declaration.a_reading) {
+        if (landed == 0)
+            return std::string();
+    } else if (own_lines == 1 || (own_lines == 0 && landed == 1)) {
         return std::string();
+    }
     const std::string declared = op.declaration.a_reading
                                      ? "a reading: it hands back what is there and writes not one accounting line"
                                      : "a doing: it changes something and writes exactly one accounting line";
     return "operator '" + op.name + "' is declared " + declared + ", and this call wrote " + std::to_string(landed) +
            " accounting line(s) (" + std::to_string(account_lines) + " in the session's account, " +
-           std::to_string(record_lines) +
-           " in the front-end record), so it does not say it ran; nothing this call did is reported as done";
+           std::to_string(record_lines) + " in the front-end record, " + std::to_string(own_lines) +
+           " of them this call's own), so it does not say it ran; nothing this call did is reported as done";
 }
 
 }
@@ -576,23 +588,37 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
         window_->sync_viewport_size();
     //   组合型调用不重复计数：内层落的那一行就是这一整个调用的那一行，所以只有最外层量一次。
     const bool the_outermost_call = calls_in_flight_ == 0;
+    the_answer_was_the_verdict_ = false;
+    if (the_outermost_call && session_ != nullptr) {
+        session_->let_this_call_lose_its_line(operator_name);
+        lines_landed_by_the_calls_it_made_ = 0;
+    }
     ++calls_in_flight_;
     const std::size_t account_before = session_ != nullptr ? session_->session_account().size() : 0;
     const std::size_t record_before = session_ != nullptr ? session_->front_end_record().size() : 0;
     const mmdm::CallStatus status = mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
     if (window_ != nullptr)
         window_->sync_resident_beat();
+    const long long account_lines =
+        static_cast<long long>(session_ != nullptr ? session_->session_account().size() : 0) -
+        static_cast<long long>(account_before);
+    const long long record_lines =
+        static_cast<long long>(session_ != nullptr ? session_->front_end_record().size() : 0) -
+        static_cast<long long>(record_before);
+    //  直接内层那一次调用落的行是它自己的（它那一份已经把更内层的算进去了），所以只在第二层累加。
+    if (calls_in_flight_ == 2)
+        lines_landed_by_the_calls_it_made_ += account_lines + record_lines;
     --calls_in_flight_;
     if (!the_outermost_call || session_ == nullptr || status != mmdm::CallStatus::Ran)
         return status;
     const mmdm::Operator *op = mmdm::Registry::instance().find(operator_name);
     if (op == nullptr)
         return status;
-    const std::string why = the_one_line_verdict(
-        *op, static_cast<long long>(session_->session_account().size()) - static_cast<long long>(account_before),
-        static_cast<long long>(session_->front_end_record().size()) - static_cast<long long>(record_before));
+    const std::string why = the_one_line_verdict(*op, account_lines + record_lines - lines_landed_by_the_calls_it_made_,
+                                                 account_lines, record_lines);
     if (why.empty())
         return status;
+    the_answer_was_the_verdict_ = true;
     out = mmdm::OperatorResult();
     out.refuse(why);
     if (problem != nullptr)

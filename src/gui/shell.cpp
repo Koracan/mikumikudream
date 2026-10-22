@@ -3,6 +3,7 @@
 #include "gui/i18n.h"
 #include "cpu_render/renderer.h"
 #include "session/phase_ledger.h"
+#include "gui/interface_layer_operators.h"
 #include "gui/session_executor.h"
 #include "gui/timeline_panel.h"
 #include "gui/usage_text.h"
@@ -98,6 +99,33 @@ std::string parameter_number_text(double value) {
     char buffer[64];
     const std::to_chars_result written = std::to_chars(buffer, buffer + sizeof(buffer), value);
     return std::string(buffer, written.ptr);
+}
+
+//   只写这一次指针事件要的那几个参数：多写一个会被算子按名拒绝（相位名 move 是控件读数里那个 drag）。
+mmdm::Params view_mouse_params(const ViewNavigationEvent &event) {
+    mmdm::Params params;
+    params["phase"] = event.phase == ViewPointerPhase::Press     ? "press"
+                      : event.phase == ViewPointerPhase::Release ? "release"
+                      : event.phase == ViewPointerPhase::Wheel   ? "wheel"
+                                                                 : "move";
+    if (event.phase != ViewPointerPhase::Wheel) // 滚轮那一路的按钮在参数面上没有名字
+        params["button"] = view_pointer_button_name(event.button);
+    params["x"] = parameter_number_text(static_cast<double>(event.x));
+    params["y"] = parameter_number_text(static_cast<double>(event.y));
+    if (event.phase == ViewPointerPhase::Wheel)
+        params["steps"] = std::to_string(event.steps);
+    params["shift"] = event.shift ? "on" : "off";
+    return params;
+}
+
+mmdm::Params gizmo_mouse_params(const ViewNavigationEvent &event) {
+    mmdm::Params params;
+    params["phase"] = event.phase == ViewPointerPhase::Press     ? "press"
+                      : event.phase == ViewPointerPhase::Release ? "release"
+                                                                 : "move";
+    params["x"] = parameter_number_text(static_cast<double>(event.x));
+    params["y"] = parameter_number_text(static_cast<double>(event.y));
+    return params;
 }
 
 //   只写这一条手势要的那几个参数：多写一个会被算子按名拒绝。
@@ -643,50 +671,42 @@ const AppOutcome &MainWindow::run_the_path_operator(const char *name, const std:
     return run_the_session_operator(name, params);
 }
 
-namespace {
-
-QEvent::Type pointer_type_of(ViewPointerPhase phase) {
-    switch (phase) {
-    case ViewPointerPhase::Press:
-        return QEvent::MouseButtonPress;
-    case ViewPointerPhase::Drag:
-        return QEvent::MouseMove;
-    case ViewPointerPhase::Release:
-        return QEvent::MouseButtonRelease;
-    case ViewPointerPhase::Wheel:
-        break;
-    }
-    return QEvent::MouseMove;
+const AppOutcome &MainWindow::land_the_inner_answer(AppOutcome outcome) {
+    last_outcome_ = std::move(outcome);
+    the_inner_command_landed_ = true;
+    apply_outcome(last_outcome_);
+    return last_outcome_;
 }
 
-int qt_key_of(const std::string &name) {
-    if (name == "g")
-        return Qt::Key_G;
-    if (name == "r")
-        return Qt::Key_R;
-    if (name == "x")
-        return Qt::Key_X;
-    if (name == "y")
-        return Qt::Key_Y;
-    if (name == "z")
-        return Qt::Key_Z;
-    if (name == "escape")
-        return Qt::Key_Escape;
-    if (name == "return")
-        return Qt::Key_Return;
-    return Qt::Key_Space;
+const AppOutcome &MainWindow::the_inner_answer_landed() {
+    the_inner_command_landed_ = true;
+    return last_outcome_;
 }
 
-} // namespace
+const AppOutcome &MainWindow::close_the_window_now() {
+    close();
+    last_outcome_.notes.push_back(std::string("[CLOSE] window close-event outcome_closes=") +
+                                  (last_outcome_.window_closes ? "1" : "0") +
+                                  " window_visible=" + (isVisible() ? "1" : "0"));
+    the_inner_command_landed_ = true;
+    return last_outcome_;
+}
+
+const AppOutcome &MainWindow::run_the_windows_own_operator(const char *name, const mmdm::Params &params) {
+    the_inner_command_landed_ = false;
+    mmdm::OperatorResult result;
+    std::string problem;
+    const mmdm::CallStatus status = console_binding_->run_the_operator(name, params, result, &problem);
+    //  一次调用一行账的唯一判词在那个 run_the_operator 里：它拒绝了，这一次调用就什么都没做 —— 哪怕
+    //  内层那条命令已经把答案落下了（违规那一次不许被内层的答案盖住）。
+    if (status != mmdm::CallStatus::Ran || !the_inner_command_landed_ ||
+        console_binding_->the_answer_was_the_one_line_verdict())
+        return land_the_inner_answer(mmdm::gui::fold_the_answer(session_, name, name, status, result, problem));
+    return last_outcome_;
+}
 
 const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
     sync_viewport_size();
-    if (op.kind == WindowOpKind::Trigger) {
-        if (QAction *action = findChild<QAction *>(QString::fromUtf8(op.name.c_str()))) {
-            action->trigger();
-        }
-        return last_outcome_;
-    }
     AppOutcome outcome;
     switch (op.kind) {
     case WindowOpKind::OpenModel:
@@ -722,20 +742,9 @@ const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
         outcome = session_.note_viewport_assembly();
         break;
     case WindowOpKind::Play: {
-        if (timeline_ == nullptr) {
-            outcome = session_.note_refusal(
-                "playback_ticks", "mmdm_timeline",
-                "play: this window has no timeline widget (mmdm_timeline is gone from the skeleton) -"
-                " there is nothing to advance");
-            break;
-        }
-        const int from = timeline_->frame();
-        timeline_->play();
-        for (int k = 0; k < op.count; k++)
-            timeline_->tick();
-        timeline_->pause();
-        outcome = session_.note_playback(op.count, from, timeline_->frame(), session_.state().frame);
-        break;
+        mmdm::Params params;
+        params["ticks"] = std::to_string(op.count);
+        return run_the_windows_own_operator(kPlayOperatorName, params);
     }
     case WindowOpKind::ViewportLedger: {
         const ViewportLedger ledger = viewport_ledger();
@@ -761,30 +770,8 @@ const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
     case WindowOpKind::PixelOf:
         outcome = session_.note_bone_pixel(op.bone);
         break;
-    case WindowOpKind::ViewMouse: {
-        if (viewport_ == nullptr) {
-            outcome = session_.note_refusal(
-                "view_navigation", "mmdm_viewport",
-                "view navigation: this window has no viewport widget (mmdm_viewport is gone from the skeleton)"
-                "- there is nowhere to click");
-            break;
-        }
-        const int before = viewport_->view_navigation_events().events;
-        viewport_->deliver_view_mouse(op.view_mouse);
-        if (viewport_->view_navigation_events().events == before) {
-            std::string failure = viewport_->view_navigation_events().last_failure;
-            if (failure.empty()) {
-                failure = "the viewport widget did not hand over this mouse event (" +
-                          std::string(view_pointer_phase_name(op.view_mouse.phase)) + ":" +
-                          std::string(view_pointer_button_name(op.view_mouse.button)) +
-                          "): is it not wired up (set_view_navigation_callback)? or is this move not part of a"
-                          " drag (a drag starts with a press)";
-            }
-            outcome = session_.note_refusal("view_navigation", "mmdm_viewport", failure);
-            break;
-        }
-        return last_outcome_;
-    }
+    case WindowOpKind::ViewMouse:
+        return run_the_windows_own_operator(kViewMouseOperatorName, view_mouse_params(op.view_mouse));
     case WindowOpKind::Pick: {
         mmdm::Params params;
         params["x"] = mmdm::json::number(op.px);
@@ -806,68 +793,18 @@ const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
         return last_outcome_;
     }
     case WindowOpKind::OutlineRow: {
-        if (outliner_ != nullptr && outliner_->activate_row(op.row))
-            return last_outcome_;
-        const int rows = outliner_ != nullptr ? outliner_->rows_in_widget() : 0;
-        last_outcome_ = session_.note_refusal(
-            "outline", "mmdm_outliner_tree",
-            "outline row " + std::to_string(op.row) + " does NOT exist (the live widget currently has " +
-                std::to_string(rows) + " rows; row 0 is the model, row r is bone r-1, the session has " +
-                std::to_string(session_.state().bones) +
-                " bones) - clicking a row has to land on the row that really is there");
-        apply_outcome(last_outcome_);
-        return last_outcome_;
+        mmdm::Params params;
+        params["row"] = std::to_string(op.row);
+        return run_the_windows_own_operator(kOutlineRowOperatorName, params);
     }
-    case WindowOpKind::CloseWindow: {
-        this->close();
-        last_outcome_.notes.push_back(std::string("[CLOSE] window close-event outcome_closes=") +
-                                      (last_outcome_.window_closes ? "1" : "0") +
-                                      " window_visible=" + (isVisible() ? "1" : "0"));
-        return last_outcome_;
-    }
-    case WindowOpKind::GizmoMouse: {
-        if (viewport_ == nullptr) {
-            outcome = session_.note_refusal(
-                "gizmo_mouse", "mmdm_viewport",
-                "viewport gizmo mouse: this window has no viewport widget (mmdm_viewport is gone from the skeleton)"
-                " - there is nothing to press");
-            break;
-        }
-        const int before = viewport_->gizmo_events().events;
-        viewport_->deliver_gizmo_mouse(pointer_type_of(op.view_mouse.phase), op.view_mouse.x, op.view_mouse.y,
-                                       op.view_mouse.phase != ViewPointerPhase::Release);
-        if (viewport_->gizmo_events().events == before) {
-            outcome = session_.note_refusal(
-                "gizmo_mouse", "mmdm_viewport",
-                "viewport gizmo mouse (" + std::string(view_pointer_phase_name(op.view_mouse.phase)) + " at pixel (" +
-                    std::to_string(op.view_mouse.x) + ", " + std::to_string(op.view_mouse.y) +
-                    ")): the widget did NOT hand over this event (its own record stayed at " + std::to_string(before) +
-                    " gizmo events) - the widget holds no gizmo session, so it can neither pick a bone nor drag a"
-                    " handle; Viewport::set_gizmo_session is what attaches one");
-            break;
-        }
-        return last_outcome_;
-    }
+    case WindowOpKind::CloseWindow:
+        return run_the_windows_own_operator(kCloseWindowOperatorName, mmdm::Params());
+    case WindowOpKind::GizmoMouse:
+        return run_the_windows_own_operator(kGizmoMouseOperatorName, gizmo_mouse_params(op.view_mouse));
     case WindowOpKind::Key: {
-        if (viewport_ == nullptr) {
-            outcome = session_.note_refusal(
-                "gizmo_key", "mmdm_viewport",
-                "viewport key: this window has no viewport widget (mmdm_viewport is gone from the skeleton)"
-                " - there is nothing to type at");
-            break;
-        }
-        const int before = viewport_->gizmo_events().events;
-        QKeyEvent key_event(QEvent::KeyPress, qt_key_of(op.key_name), Qt::NoModifier);
-        QCoreApplication::sendEvent(viewport_, &key_event);
-        if (viewport_->gizmo_events().events == before) {
-            outcome = session_.note_refusal(
-                "gizmo_key", "mmdm_viewport",
-                "viewport key '" + op.key_name + "': the widget did NOT handle this key (its own record stayed at " +
-                    std::to_string(before) +
-                    " gizmo events) - the viewport widget has no keyboard path at all, so no key can start a grab");
-            break;
-        }
-        return last_outcome_;
+        mmdm::Params params;
+        params["key"] = op.key_name;
+        return run_the_windows_own_operator(kViewportKeyOperatorName, params);
     }
     case WindowOpKind::Display: {
         mmdm::Params params;
@@ -876,19 +813,15 @@ const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
         return run_the_session_operator("render_display", params);
     }
     case WindowOpKind::Console: {
-        if (console_ == nullptr) {
-            outcome = session_.note_refusal("console", "mmdm_dock_console",
-                                            "console: this window has no console panel (mmdm_dock_console "
-                                            "is gone from the tree) - there is nowhere to run code");
-            break;
-        }
-        const mmdm::ScriptReport report = console_->run(op.code);
-        if (console_binding_ != nullptr)
-            outcome = console_binding_->note(op.code, report);
-        break;
+        mmdm::Params params;
+        params["code"] = op.code;
+        return run_the_windows_own_operator(kConsoleOperatorName, params);
     }
-    case WindowOpKind::Trigger:
-        break;
+    case WindowOpKind::Trigger: {
+        mmdm::Params params;
+        params["action"] = op.name;
+        return run_the_windows_own_operator(kTriggerActionOperatorName, params);
+    }
     }
     last_outcome_ = std::move(outcome);
     apply_outcome(last_outcome_);
