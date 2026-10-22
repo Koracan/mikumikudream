@@ -8,8 +8,9 @@
   * 一个可见算子都不在这份文档里有一节，反过来内部算子也不在那份可见的文档里有一节；
   * 两份文档的逐算子那一节形状是同一段渲染（换过滤器复现另一份的逐字节，形状对得上规范的枚举）；
   * 新增一条 Internal 算子之后这份文档一个字不用改，自己就多出一节（散文源连一个字节都没动）；
-  * 一条不打包也能读的命令（mise run api-internal 的那个入口）：同一份 payload 下它的 stdout 就是
-    包里那一份的字节，把它写进一棵包树之后打包验收那条逐字节对账是绿的；
+  * 一条不打包也能读的命令（mise run api-internal，入口在 mise-tasks/api-internal.py）：缺省读的是
+    窗口那个程序（包里那份文档的来源），它的 stdout 逐字节就是那份文档；把那只程序的出口换成一只
+    多报一条内部算子的替身，文档自己就多出那一节；
   * 反证两条：从渲染里摘掉一条内部算子 -> 两向对账当场红并点名它；把一条可见算子混进这份文档 ->
     消极判词红并点名它（反过来那条也算一遍）。
 
@@ -18,13 +19,13 @@
 自己的出口 + 同一份渲染），这里用同一份 payload 走同一条入口把两边接上。
 """
 import copy
+import importlib.util
 import io
 import json
 import os
 import shutil
 import subprocess
 import sys
-import tomllib
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,15 +38,16 @@ for _path in (HERE, TOOLS):
 import api_doc            # noqa: E402
 import api_doc_internal   # noqa: E402
 import check_portable     # noqa: E402
+import portable_common as common  # noqa: E402
 
 import tmp_root
 
 TMP = tmp_root.tmp_dir("t182-internal-operators")
 
-#: 那条不打包也能读的命令（mise.toml 里的任务名 + 它跑的那个入口）。
+#: 那条不打包也能读的命令（mise 的任务名 + 它的入口文件）。
 TASK_NAME = "api-internal"
-ENTRY = "tools/api_doc_internal.py"
-MISE_TOML = os.path.join(ROOT, "mise.toml")
+TASK_ENTRY = os.path.join(ROOT, "mise-tasks", TASK_NAME + ".py")
+MISE = shutil.which("mise")
 PYTHON = sys.executable
 
 #: 两份文档的逐算子那一节按规范枚举的形状（标题 + 摘要 + 上下文 / 写不写编辑数据 / 路 / 参数表 +
@@ -60,6 +62,10 @@ KIND_PARAM_RULE = "parameter rule"
 KIND_PARAM_ROW = "parameter row"
 KIND_NO_PARAMETERS = "no parameters"
 KIND_READING = "reading"
+
+ENV_EXE = "MMDM_EXE"
+ENV_BUILD = "MMDM_BUILD"
+BUILD_DIR = "build"
 
 
 def parameter(name, required, kind, values, help_text, ways):
@@ -190,12 +196,16 @@ def expected_kinds(entry):
     return kinds
 
 
-def write_payload(name, payload):
-    os.makedirs(TMP, exist_ok=True)
-    path = os.path.join(TMP, name)
-    with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(json.dumps(payload, indent=1, ensure_ascii=False))
+def write_file(path, text, newline="\n"):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with io.open(path, "w", encoding="utf-8", newline=newline) as handle:
+        handle.write(text)
     return path
+
+
+def write_payload(name, payload):
+    return write_file(os.path.join(TMP, name),
+                      json.dumps(payload, ensure_ascii=False, indent=1) + chr(10))
 
 
 def doc_path(tree):
@@ -204,11 +214,7 @@ def doc_path(tree):
 
 def write_doc(tree, payload):
     """把这份出口渲染的那一份写进一棵包树（目录按渲染器给的那条包内路径）。"""
-    path = doc_path(tree)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(api_doc_internal.api_doc_internal_text(payload))
-    return path
+    return write_file(doc_path(tree), api_doc_internal.api_doc_internal_text(payload))
 
 
 def package_tree(name, payload):
@@ -217,6 +223,76 @@ def package_tree(name, payload):
     os.makedirs(tree, exist_ok=True)
     write_doc(tree, payload)
     return tree
+
+
+def task_module():
+    """那条命令的入口模块（问它"缺省会读哪个程序"；判据不读它的源码文本）。"""
+    spec = importlib.util.spec_from_file_location("api_internal_task_entry", TASK_ENTRY)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def build_directory(environ):
+    """构建目录（那条命令按它找窗口那个程序）：相对路径按仓库根解析。"""
+    build = environ.get(ENV_BUILD) or os.path.join(ROOT, BUILD_DIR)
+    return os.path.abspath(build if os.path.isabs(build) else os.path.join(ROOT, build))
+
+
+def task_environment(with_override=True):
+    """跑那条命令用的环境：缺省那几个臂里 $MMDM_EXE 不算数（缺省路径必须是缺省的）。"""
+    env = dict(os.environ)
+    if not with_override:
+        env.pop(ENV_EXE, None)
+    return env
+
+
+def stand_in(name, payload):
+    """一只替身程序：<name>/ 是构建目录那个位置，里面的 mmdm_gui.cmd 吐出给定的出口。
+
+    Windows 只按扩展名认可执行文件，所以替身没法叫 mmdm_gui.exe；它站在缺省去读的那个目录里，
+    由显式覆盖点名 —— 目录由 MMDM_BUILD 指过去，判据对账 dirname(缺省) == dirname(替身)。
+    """
+    directory = os.path.join(TMP, name)
+    shutil.rmtree(directory, ignore_errors=True)
+    os.makedirs(directory, exist_ok=True)
+    payload_path = write_file(os.path.join(directory, "payload.json"),
+                              json.dumps(payload, ensure_ascii=False, indent=1) + chr(10))
+    script = write_file(
+        os.path.join(directory, "print_the_payload.py"),
+        "import io\n"
+        "import sys\n"
+        "assert sys.argv[1:] == ['--api-json'], sys.argv[1:]\n"
+        "with io.open(%r, encoding='utf-8') as handle:\n"
+        "    sys.stdout.write(handle.read())\n" % payload_path)
+    program = write_file(os.path.join(directory, "mmdm_gui.cmd"),
+                         '@echo off\r\n"%s" "%s" %%*\r\n' % (PYTHON, script), newline="")
+    return directory, program
+
+
+def run_the_task(argv, env):
+    """真跑一次那条命令（mise 的那个任务）-> (rc, stdout 的字节, stderr 的文本)。"""
+    proc = subprocess.run([MISE, "run", TASK_NAME, "--"] + list(argv), cwd=ROOT, env=env,
+                          capture_output=True)
+    return proc.returncode, proc.stdout, (proc.stderr or b"").decode("utf-8", "replace")
+
+
+def reported_program(stderr):
+    """那条命令自报它读的是哪个程序（stderr 那一行 [INFO] program=<路径>）；没有 -> None。"""
+    for line in str(stderr or "").splitlines():
+        if line.startswith("[INFO] program="):
+            return line[len("[INFO] program="):].strip()
+    return None
+
+
+def require_the_command(case):
+    if MISE is None:
+        case.skipTest("mise is not on PATH (searched: PATH); this arm drives the task the repository"
+                      " is driven by: install mise, or run the entry by hand: %s --payload <json>"
+                      % TASK_ENTRY)
+    if not os.path.isfile(TASK_ENTRY):
+        case.skipTest("the task entry is not there: %s (searched: %s)"
+                      % (TASK_ENTRY, TASK_ENTRY))
 
 
 class TheInternalHalfIsTheExportTest(unittest.TestCase):
@@ -336,40 +412,130 @@ class TheInternalHalfIsTheExportTest(unittest.TestCase):
             self.assertIn(name, chr(10).join(problems),
                           "the missing cell has to be named with its operator: %r" % problems)
 
+
+class TheCommandWithoutAPackageTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.payload = fixture_payload()
+        cls.text = api_doc_internal.api_doc_internal_text(cls.payload)
+
+    def test_the_default_program_is_the_window_program_at_the_build_directory(self):
+        require_the_command(self)
+        env = task_environment(with_override=False)
+        task = task_module()
+        default = task.default_program(env)
+        self.assertEqual(os.path.basename(default), common.GUI_BUILD_NAME,
+                         "the default program is %r, expected the window program %r: the package's"
+                         " document is rendered from that one, so a list read from another front end"
+                         " would be a different list" % (default, common.GUI_BUILD_NAME))
+        self.assertEqual(os.path.dirname(default), build_directory(env),
+                         "the default program is %r and the build directory is %r: the default has to"
+                         " be the window program the build puts there"
+                         % (default, build_directory(env)))
+        rc, out, err = run_the_task(["--print-payload"], env)
+        self.assertEqual(rc, 0, "mise run %s -- --print-payload went red (rc=%d): %s"
+                         % (TASK_NAME, rc, err.strip()[-600:]))
+        self.assertEqual(reported_program(err), default,
+                         "the command reports it read %r and the default is %r (stderr: %s)"
+                         % (reported_program(err), default, err.strip()[-400:]))
+        payload = json.loads(out.decode("utf-8"))
+        self.assertIn("python_module_gui", payload,
+                      "the default program's export carries no python_module_gui block, so what it"
+                      " read is not the window program (the one the package renders from)")
+
     def test_the_command_renders_that_same_copy_for_the_packaged_criterion(self):
+        require_the_command(self)
         payload_path = write_payload("payload.json", self.payload)
-        proc = subprocess.run([PYTHON, os.path.join(ROOT, *ENTRY.split("/")), "--payload",
-                               payload_path],
-                              cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace")
-        self.assertEqual(proc.returncode, 0,
-                         "the command that reads this list without packaging went red: %s"
-                         % ((proc.stderr or "").strip()[:400],))
-        self.assertEqual(proc.stdout, self.text,
-                         "the command's bytes are not the bytes this renderer produces for the same"
-                         " payload")
+        rc, out, err = run_the_task(["--payload", payload_path], task_environment())
+        self.assertEqual(rc, 0, "mise run %s -- --payload went red (rc=%d): %s"
+                         % (TASK_NAME, rc, err.strip()[-600:]))
+        self.assertEqual(out, self.text.encode("utf-8"),
+                         "the command's stdout is not the bytes this renderer produces for the same"
+                         " payload (%d vs %d bytes)" % (len(out), len(self.text.encode("utf-8"))))
         tree = package_tree("package-of-the-command", self.payload)
-        with io.open(doc_path(tree), "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(proc.stdout)
+        write_file(doc_path(tree), out.decode("utf-8"))
         rc, lines = check_portable.check_api_internal_doc(tree, payload=self.payload)
         self.assertEqual(rc, 0, "the package's byte-for-byte check on that copy is red: %s"
                          % chr(10).join(lines))
 
-    def test_the_task_that_reads_it_without_packaging_runs_that_entry(self):
-        with io.open(MISE_TOML, encoding="utf-8") as handle:
-            tasks = tomllib.loads(handle.read()).get("tasks") or {}
-        self.assertIn(TASK_NAME, tasks,
-                      "mise.toml has no %r task: the list would only be readable after a package is"
-                      " built (it has: %s)" % (TASK_NAME, sorted(tasks)))
-        run = str(tasks[TASK_NAME].get("run") or "").strip()
-        words = run.split()
-        self.assertTrue(words and words[-1].endswith(ENTRY),
-                        "that task does not run %s: %r" % (ENTRY, run))
-        self.assertNotIn("--payload", run,
-                         "that task has to read a program's own exit, not a payload file: %r" % run)
-        self.assertTrue(api_doc_internal.default_exe().endswith(".exe"),
-                        "the entry's default program is not a program: %r"
-                        % api_doc_internal.default_exe())
+    def test_a_stand_in_program_brings_its_own_extra_section(self):
+        require_the_command(self)
+        payload = copy.deepcopy(self.payload)
+        payload["operators"].append(
+            operator("internal_standin", "the operator only the stand-in program reports", False,
+                     ["execute"], [], True))
+        directory, program = stand_in("stand-in-build", payload)
+        env = task_environment()
+        env[ENV_BUILD] = directory
+        env[ENV_EXE] = program
+        task = task_module()
+        self.assertEqual(os.path.dirname(task.default_program(env)),
+                         os.path.dirname(program),
+                         "the stand-in does not sit in the directory the default reads: %r vs %r"
+                         % (os.path.dirname(task.default_program(env)), os.path.dirname(program)))
+        rc, out, err = run_the_task(["--print-payload"], env)
+        self.assertEqual(rc, 0, "the stand-in program would not run (rc=%d): %s"
+                         % (rc, err.strip()[-600:]))
+        self.assertEqual(reported_program(err), program,
+                         "the command reports %r and the stand-in is %r"
+                         % (reported_program(err), program))
+        self.assertEqual(json.loads(out.decode("utf-8")), payload,
+                         "the command did not read the stand-in program's own exit")
+        rc, out, err = run_the_task([], env)
+        self.assertEqual(rc, 0, "rendering the stand-in's exit went red (rc=%d): %s"
+                         % (rc, err.strip()[-600:]))
+        expected = api_doc_internal.api_doc_internal_text(payload)
+        self.assertEqual(out, expected.encode("utf-8"),
+                         "the command's document is not the render of the program's own --api-json")
+        self.assertIsNotNone(section_block(expected, "internal_standin"),
+                             "the extra operator the stand-in reports gained no section")
+        #   反证：同一份出口对上一份没有那一节的文档，两向对账必须红并点名它。
+        problems = api_doc_internal.api_doc_internal_problems(
+            payload, api_doc_internal.api_doc_internal_text(self.payload))
+        joined = chr(10).join(problems)
+        self.assertIn("operator-missing", joined,
+                      "a document that lost the stand-in's section reconciled silently: %r" % problems)
+        self.assertIn("internal_standin", joined, joined)
+
+    def test_a_program_that_is_not_there_is_refused_by_name_and_no_document_is_printed(self):
+        require_the_command(self)
+        env = task_environment(with_override=False)
+        env[ENV_BUILD] = os.path.join(TMP, "empty-build")
+        shutil.rmtree(env[ENV_BUILD], ignore_errors=True)
+        os.makedirs(env[ENV_BUILD], exist_ok=True)
+        rc, out, err = run_the_task([], env)
+        self.assertNotEqual(rc, 0, "a missing program still produced a document: %r"
+                            % out.decode("utf-8", "replace")[:200])
+        self.assertEqual(out, b"", "a refused run printed part of a document: %r" % out[:200])
+        self.assertIn(os.path.join(env[ENV_BUILD], common.GUI_BUILD_NAME), err,
+                      "the refusal has to name the program it looked for: %s" % err.strip()[-600:])
+        self.assertIn("mise run build", err,
+                      "the refusal has to name how to build it: %s" % err.strip()[-600:])
+        self.assertIn("mise run fetch_qt", err,
+                      "the refusal has to name how to fetch the Qt it needs: %s" % err.strip()[-600:])
+
+    def test_a_program_that_will_not_run_is_refused_by_name_and_no_document_is_printed(self):
+        require_the_command(self)
+        directory = os.path.join(TMP, "broken-program")
+        program = write_file(os.path.join(directory, "mmdm_gui.cmd"), "@echo off\r\nexit /b 3\r\n",
+                             newline="")
+        env = task_environment()
+        env[ENV_EXE] = program
+        rc, out, err = run_the_task([], env)
+        self.assertEqual(out, b"", "a refused run printed part of a document: %r" % out[:200])
+        if rc == 4:
+            self.assertIn(program, err, "the refusal has to name that program: %s"
+                          % err.strip()[-600:])
+            self.assertIn("(rc=3)", err, "the refusal has to say how it went: %s"
+                          % err.strip()[-600:])
+        else:
+            self.assertEqual(rc, 3,
+                             "a program that will not run has to be refused by name (rc=4) or, with"
+                             " no Qt on this machine, at the Qt step (rc=3); got rc=%d: %s"
+                             % (rc, err.strip()[-600:]))
+            self.assertIn("Qt", err, "the Qt refusal has to say what is missing: %s"
+                          % err.strip()[-600:])
 
 
 class TheCounterProofTest(unittest.TestCase):
@@ -433,8 +599,8 @@ class TheCounterProofTest(unittest.TestCase):
 
     def test_a_visible_name_or_a_number_written_into_the_prose_turns_it_red(self):
         prose = list(api_doc_internal.prose_lines())
-        named = prose[:1] + ["The operator `%s` answers with that reading."
-                             % visible_names(self.payload)[0]] + prose[1:]
+        quoted = chr(96) + visible_names(self.payload)[0] + chr(96)
+        named = prose[:1] + ["The operator " + quoted + " answers with that reading."] + prose[1:]
         text = api_doc_internal.api_doc_internal_text(self.payload, named)
         joined = chr(10).join(api_doc_internal.api_doc_internal_problems(self.payload, text, named))
         self.assertIn("api-doc-internal-prose-name", joined, joined)
@@ -465,8 +631,7 @@ class TheCounterProofTest(unittest.TestCase):
         flipped = text.replace(api_doc.API_DOC_READING_PREFIX + "yes",
                                api_doc.API_DOC_READING_PREFIX + "no", 1)
         self.assertNotEqual(flipped, text, "this injection changed no byte => it judges nothing")
-        with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(flipped)
+        write_file(path, flipped)
         rc, lines = check_portable.check_api_internal_doc(tree, payload=self.payload)
         joined = chr(10).join(lines)
         self.assertEqual(rc, 2, "a flipped reading cell in the package is still green: %s" % joined)

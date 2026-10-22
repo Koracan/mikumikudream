@@ -60,7 +60,9 @@
   那一格与出口对得上）；SKILL 是
   `tools/skill_doc.py` 的 `skill_doc_problems(...)`（指针双向）；控制端口那份是 `tools/control_port_doc.py`
   的 `control_port_doc_problems(payload, text)`（集合与逐条摘要双向）。不打包也想读内部那份清单：
-  `mise run api-internal` 把开发版那个程序的出口渲染到 stdout（同一份 payload 下与包里那一份逐字节相同）。
+  `mise run api-internal`（入口 `mise-tasks/api-internal.py`）读**窗口那个程序**的出口（与打包那一趟同一个
+  来源；`--exe` / `$MMDM_EXE` 可点名别的程序，缺省那个不在就具名拒绝、不退回命令行那份），把它渲染到
+  stdout —— 同一份出口下与包里那一份逐字节相同。
 - **逐字节可复现**：没有生成时间、没有绝对路径、行尾恒 LF。
 - 四份都进包内清单（`files[]` 与 `text_files[]`，含大小与 sha256），也要过部署白名单的双向核对
   （`check_portable.check_text_files`：白名单里有而包里没有 = 红，包里有而白名单里没有 = 红，每一条都要有理由）。

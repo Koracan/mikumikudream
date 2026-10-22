@@ -15,24 +15,17 @@ Internal 是有名字、有参数、有这份文档，但名字可以改、可�
 生成源与那份文档同一份（窗口程序的 --api-json，它是两块模块块的超集）：打包那一趟读一次出口、
 渲染两次（tools/pack_portable.py 的 place_text_files），包里那一份再按"用包里那个程序自己的出口
 重新渲染一份"逐字节对账（tools/check_portable_docs.py 的 check_api_internal_doc）。不打包也能读到
-同一份：mise run api-internal 用开发版那个程序 --api-json 渲染到 stdout（同一份 payload 下与本模块
-的渲染逐字节相同，判据见 tests/test_182...）。
+同一份：mise run api-internal（入口在 mise-tasks/api-internal.py，缺省读窗口那个程序）把同一份渲染
+写到 stdout —— 同一份 payload 下与本模块的渲染逐字节相同（判据见 tests/test_182...）。
 
 用法：
 
     text = api_doc_internal_text(payload)                  # 打包时写进暂存目录
     problems = api_doc_internal_problems(payload, text)    # 判据（空列表 = 一致）
-    python tools/api_doc_internal.py [--exe <程序>] [--payload <json>]
 """
 
-import argparse
 import io
-import json
 import os
-import shutil
-import subprocess
-import sys
-import tempfile
 
 import api_doc
 import prose_forms
@@ -54,17 +47,6 @@ API_INTERNAL_SECTIONS = (api_doc.API_DOC_OPERATORS_HEADING,)
 
 #: 判词里的那个名字（prose_forms 那几条例外都按它命名）。
 PROSE_LABEL = "api-doc-internal"
-
-#: 命令行那半：缺省读开发版命令行那个程序（MMDM_BUILD 指构建目录，MMDM_EXE 直接点名一个程序）。
-EXE_ENV = "MMDM_EXE"
-BUILD_DIR_ENV = "MMDM_BUILD"
-DEFAULT_BUILD_DIR = "build"
-DEFAULT_PROGRAM = "mmdm.exe"
-
-
-def repo_root():
-    """仓库根（本文件住在 tools/ 下）。"""
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def prose_lines():
@@ -131,67 +113,3 @@ def api_doc_internal_problems(payload, text, prose=None):
                                           api_doc.OPERATOR_HALF_INTERNAL)
     problems += api_doc.other_half_section_problems(payload, text, api_doc.OPERATOR_HALF_INTERNAL)
     return problems
-
-
-def default_exe():
-    """命令行缺省读的那个程序（MMDM_EXE 直接点名，否则构建目录里的命令行那个程序）。"""
-    named = os.environ.get(EXE_ENV)
-    if named:
-        return named
-    build = os.environ.get(BUILD_DIR_ENV) or os.path.join(repo_root(), DEFAULT_BUILD_DIR)
-    if not os.path.isabs(build):
-        build = os.path.join(repo_root(), build)
-    return os.path.join(build, DEFAULT_PROGRAM)
-
-
-def api_exit(exe):
-    """跑一次 <exe> --api-json -> payload。
-
-    在一个临时目录里跑（读一次出口就是真跑一次那个程序，它可能在自己的 cwd 里落东西），跑完就删。
-    程序不在 / 起不来 / 输出不是 JSON -> 抛并点名那个程序（不猜一份空出口）。
-    """
-    work = tempfile.mkdtemp(prefix="api-internal-")
-    try:
-        try:
-            proc = subprocess.run([exe, "--api-json"], cwd=work, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace")
-        except OSError as exc:
-            raise ValueError("cannot run %s --api-json: %s" % (exe, exc))
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-    if proc.returncode != 0:
-        blob = ((proc.stdout or "") + (proc.stderr or "")).strip().replace(chr(10), " | ")
-        raise ValueError("%s --api-json will not run (rc=%d): %s" % (exe, proc.returncode, blob[:400]))
-    try:
-        return json.loads(proc.stdout)
-    except ValueError as exc:
-        raise ValueError("the output of %s --api-json is not JSON: %s"
-                         % (exe, exc))
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description="render the internal operator list of one program")
-    parser.add_argument("--exe", default=None,
-                        help="the program whose --api-json is rendered (default: $%s, then %s/%s)"
-                             % (EXE_ENV, DEFAULT_BUILD_DIR, DEFAULT_PROGRAM))
-    parser.add_argument("--payload", default=None,
-                        help="render a payload saved as JSON instead of running a program (the same "
-                             "payload renders the same bytes)")
-    args = parser.parse_args(argv)
-    try:
-        if args.payload:
-            with io.open(args.payload, encoding="utf-8") as handle:
-                payload = json.load(handle)
-        else:
-            payload = api_exit(args.exe or default_exe())
-        text = api_doc_internal_text(payload)
-    except ValueError as exc:
-        #   点名拒绝（缺那一格 / 程序不在 / 输出不是 JSON），不印半份文档，也不换个说法往下走。
-        sys.stderr.write("api-internal: %s%s" % (exc, chr(10)))
-        return 2
-    sys.stdout.write(text)
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
