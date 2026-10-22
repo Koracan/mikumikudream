@@ -273,7 +273,7 @@ std::string scene_summary(const ViewportScene &scene) {
 }
 
 Operator make_viewport_dump_operator() {
-    Operator op{"viewport_dump", {kWayExecute, false, false, OperatorVisibility::Internal}};
+    Operator op{"viewport_dump", {kWayExecute, false, false, OperatorVisibility::Internal, true}};
     op.summary = "assemble the viewport's scene headlessly and write it as one JSON report: the camera parameters and"
                  " its matrices, each instance's transform and matrix, its vertex and triangle counts, the vertex"
                  " values, and the sha256 of the bytes that get uploaded; the answer names the file it wrote (path,"

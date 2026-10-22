@@ -86,7 +86,7 @@ struct Probe {
 }
 
 Operator make_ik_takeover_probe_operator() {
-    Operator op{"ik_takeover_probe", {kWayExecute, false, false, OperatorVisibility::Internal}};
+    Operator op{"ik_takeover_probe", {kWayExecute, false, false, OperatorVisibility::Internal, true}};
     op.summary =
         "self-check: run one IK takeover through the window's own entry point and compare what it produces with the command line's";
     op.params = {

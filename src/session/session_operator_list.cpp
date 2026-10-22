@@ -51,7 +51,9 @@ the_session_row_context_rule(const SessionDecl &row) {
 namespace {
 
 Operator make_the_row_operator(const SessionDecl &row) {
-    Operator op{row.name, {kWayInvoke, false, true, OperatorVisibility::Visible}};
+    //   读 / 做 由这一行的 kind 说：NamedReading 那四条一行账都不写，其余每一条恰好一行。
+    Operator op{row.name,
+                {kWayInvoke, false, true, OperatorVisibility::Visible, row.kind == SessionDeclKind::NamedReading}};
     op.summary = row.doc;
     for (const SessionDeclParam &param : row.params) {
         op.params.push_back(

@@ -57,7 +57,7 @@ OperatorResult fail(const std::string &text) {
 }
 
 Operator make_physics_fast_path_probe_operator() {
-    Operator op{kProbeName, {kWayExecute, false, true, OperatorVisibility::Internal}};
+    Operator op{kProbeName, {kWayExecute, false, true, OperatorVisibility::Internal, true}};
     op.summary = "self-check: walk the whole evaluation trip and the trip that runs after the physics write-back"
                  " on ONE state, and answer the two digests and whether they are equal";
     op.params = {

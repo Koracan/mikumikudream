@@ -16,11 +16,9 @@
 namespace mmdm {
 namespace {
 
-//   /9 → /10：退出码那一张表多了一格 name —— 那四个码在出口里的身份（judged_yes / judged_no /
-//   refused / no_entry）。四个数与那两句别的话本来就在表里，缺的是「哪一个数是我要的那一件事」：
-//   没有名字，读这张表的人只能去源码里找枚举名。名字是兼容性承诺（那张表从此有名字），所以这一格
-//   按约定带版本。
-const char kApiJsonSchema[] = "mmdm.api/10";
+//   /10 → /11：每个算子多一格 a_reading（这一次调用是"读"还是"做"）。少报一格就是另一种承诺：
+//   读 /10 的人会把"没写"读成"这条不是读数"，于是一条读数被要求落账、或者一条动作一行都不落却看不出。
+const char kApiJsonSchema[] = "mmdm.api/11";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 
@@ -125,6 +123,7 @@ void append_operators(std::string &out) {
                ",\n";
         out += "      \"writes_edit_data\": " + boolean(op->declaration.writes_edit_data) + ",\n";
         out += "      \"answer_carries_data\": " + boolean(op->declaration.answer_carries_data) + ",\n";
+        out += "      \"a_reading\": " + boolean(op->declaration.a_reading) + ",\n";
         out += "      \"params\": ";
         append_params(out, *op);
         out += "\n    }";

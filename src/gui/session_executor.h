@@ -81,6 +81,7 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
     std::string surface_;
     SessionBorrow borrow_;
     bool named_the_appearance_ = false;
+    unsigned calls_in_flight_ = 0;
     std::unique_ptr<mmdm::ScriptInterpreter> scripts_;
 };
 

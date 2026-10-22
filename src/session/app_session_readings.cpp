@@ -85,7 +85,7 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const std::string 
         outcome.message = "evidence: there is no session yet (first File -> New Project / Import PMX . VMD)"
                           " - there is no motion to encode into a product";
         last_error_ = outcome.message;
-        return finish(std::move(outcome));
+        return finish_a_reading(std::move(outcome));
     }
     const AppEvidence found = evidence();
     if (reading != nullptr)
@@ -96,13 +96,13 @@ AppOutcome AppSession::evidence_command(AppEvidence *reading, const std::string 
                           " produced (" +
                           found.problem + "); nothing was done";
         last_error_ = outcome.message;
-        return finish(std::move(outcome));
+        return finish_a_reading(std::move(outcome));
     }
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "evidence: this session's motion encodes to " + std::to_string(found.product_bytes) +
                       " bytes, sha256=" + found.product_sha256 + " (produced because this request named it)";
-    return finish(std::move(outcome));
+    return finish_a_reading(std::move(outcome));
 }
 
 AppOutcome AppSession::digest_command(const std::string &scope, const std::string &frame,
@@ -118,7 +118,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
         last_error_ = outcome.message;
         if (reading != nullptr)
             *reading = found;
-        return finish(std::move(outcome));
+        return finish_a_reading(std::move(outcome));
     }
     AppSessionDigests sources(this);
     Params params;
@@ -151,7 +151,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
         last_error_ = outcome.message;
         if (reading != nullptr)
             *reading = found;
-        return finish(std::move(outcome));
+        return finish_a_reading(std::move(outcome));
     }
     found.scope = scope;
     found.value = sources.last_value();
@@ -163,7 +163,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
     outcome.message = one_line_verdict_text(result.log);
     if (reading != nullptr)
         *reading = found;
-    return finish(std::move(outcome));
+    return finish_a_reading(std::move(outcome));
 }
 
 bool AppSession::reload_with_profile(const std::string &profile, std::string *error) {

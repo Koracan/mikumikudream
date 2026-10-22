@@ -507,7 +507,7 @@ void fill_bone_key(io::VmdBoneKey &key, const std::string &name, const BakedKey 
 }
 
 Operator make_bake_operator() {
-    Operator op{"bake", {kWayExecute, false, false, OperatorVisibility::Visible}};
+    Operator op{"bake", {kWayExecute, false, false, OperatorVisibility::Visible, false}};
     op.summary = "bake a model, a motion and physics into a plain FK motion (VMD) plus a manifest";
     op.params = {
         {"model", true, "PMX/PMD file to read (one model instance per run)", "", ParamType::Text},

@@ -264,7 +264,7 @@ std::string fold_boundary_message(const DeformSkeleton &skeleton, const std::str
 }
 
 Operator make_collapse_operator() {
-    Operator op{"collapse", {kWayExecute, false, false, OperatorVisibility::Visible}};
+    Operator op{"collapse", {kWayExecute, false, false, OperatorVisibility::Visible, false}};
     op.summary =
         "turn a model, a motion and a constraint graph into a plain FK motion that plays the same without any IK";
     op.params = {

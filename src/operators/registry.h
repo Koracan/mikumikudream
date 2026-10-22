@@ -118,14 +118,16 @@ enum class CallStatus {
 
 struct OperatorDeclaration {
     OperatorDeclaration(Ways the_ways, bool the_writes_edit_data, bool the_answer_carries_data,
-                        OperatorVisibility the_visibility)
+                        OperatorVisibility the_visibility, bool the_a_reading)
         : ways(the_ways), writes_edit_data(the_writes_edit_data), answer_carries_data(the_answer_carries_data),
-          visibility(the_visibility) {}
+          visibility(the_visibility), a_reading(the_a_reading) {}
 
     Ways ways;
     bool writes_edit_data;
     bool answer_carries_data;
     OperatorVisibility visibility;
+    //   没有缺省值：一次调用是"读"还是"做"是每一条算子自己的声明，猜一个默认值就是把没写当成写了。
+    bool a_reading;
 };
 
 struct WayRuleAnswer {

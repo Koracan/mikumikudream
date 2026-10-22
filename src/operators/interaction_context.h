@@ -88,7 +88,17 @@ struct DigestSources {
     virtual bool one_frame(int frame, std::string *hex, std::string *problem) = 0;
 };
 
+struct OperatorResult;
+
 struct SessionMarker {
+  public:
+    //   一次调用做了什么，由算子告诉会话：借了会话写回编辑数据的算子（motion_set_key 那一族）没有别的
+    //   地方落账，而"一次调用一行账"的判词在窗口那一处唯一的调用点上数它。不借会话的调用什么都不做。
+    virtual void note_what_this_call_did(const std::string &command, const OperatorResult &answer) {
+        (void)command;
+        (void)answer;
+    }
+
   protected:
     SessionMarker() = default;
     ~SessionMarker() = default;

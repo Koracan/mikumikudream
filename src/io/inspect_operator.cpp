@@ -356,7 +356,7 @@ OperatorResult fail(const std::string &message) {
 }
 
 Operator make_inspect_operator() {
-    Operator op{"inspect", {kWayExecute, false, false, OperatorVisibility::Visible}};
+    Operator op{"inspect", {kWayExecute, false, false, OperatorVisibility::Visible, true}};
     op.summary =
         "print what is inside a model: its bones, materials and morphs (and optionally a motion's track counts)";
     op.params = {

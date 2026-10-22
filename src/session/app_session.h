@@ -403,6 +403,9 @@ class AppSession : public mmdm::SessionMarker {
     //   那两条是会话操作（声明表里 move_camera / toggle_panel 两行的实现），已经搬到私有那一侧。
     AppOutcome navigate_view(const ViewNavigationEvent &event, const std::string &action = std::string());
     AppOutcome note_refusal(const std::string &command, const std::string &action, const std::string &message);
+    //   一条借了会话写回编辑数据的算子（motion_set_key / motion_delete_key / motion_restore_record /
+    //   ik_takeover / set_language）没有别的地方落账：会话自己记下这一行，判词才有东西可数。
+    void note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) override;
     AppOutcome note_bone_pixel(int bone, const std::string &action = std::string());
     AppOutcome note_help_usage(const std::string &action = std::string());
     AppOutcome note_help_about(const std::string &action = std::string());
@@ -527,7 +530,12 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome render_display(const cpu_render::DisplayOptions &wanted, const std::string &action = std::string());
 
     AppOutcome begin(const char *command, const std::string &action) const;
-    AppOutcome finish(AppOutcome outcome);
+    //   一次调用落几行账：做一次恰好一行，读一次一行都不写。判词在窗口那一处唯一的算子调用点上数它，
+    //   这里只是把那一格落下去；缺省是"落一行"，因为落账的是动作，漏写一格的动作会当场被那一处拒绝。
+    enum class TheCallWrites { OneLine, NoLine };
+    AppOutcome finish(AppOutcome outcome, TheCallWrites it_writes = TheCallWrites::OneLine);
+    //   读数那几条算子自己那一句：它把此刻的读数交出去，一行账都不写。
+    AppOutcome finish_a_reading(AppOutcome outcome) { return finish(std::move(outcome), TheCallWrites::NoLine); }
     FileDialogResult ask_for_a_path(const FileDialogRequest &request);
     AppOutcome undo_or_redo(bool undo_direction, const std::string &action);
     bool load(const std::string &model_path, const std::string &motion_path, std::string *error);

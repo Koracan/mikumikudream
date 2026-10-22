@@ -283,7 +283,7 @@ bool write_report(const std::string &path, const std::string &text, std::string 
 }
 
 Operator make_timeline_dump_operator() {
-    Operator op{"timeline_dump", {kWayExecute, false, false, OperatorVisibility::Internal}};
+    Operator op{"timeline_dump", {kWayExecute, false, false, OperatorVisibility::Internal, true}};
     op.summary =
         "run the timeline headlessly on its own session and write the data it would display as one JSON"
         " report: every request's frame, the bone / vertex / normal / pose digests, cache hit or miss, where the"

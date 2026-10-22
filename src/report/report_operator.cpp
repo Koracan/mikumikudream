@@ -238,7 +238,7 @@ void push_json_failure(OperatorResult &result, const std::string &mode, const st
 }
 
 Operator make_report_operator() {
-    Operator op{"report", {kWayExecute, false, false, OperatorVisibility::Visible}};
+    Operator op{"report", {kWayExecute, false, false, OperatorVisibility::Visible, true}};
     op.summary = "read, verify, compare or write a manifest.json (the record of what a bake read and wrote)";
     op.params = {
         {"manifest", false,

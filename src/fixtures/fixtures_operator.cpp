@@ -486,7 +486,7 @@ std::string readme_md(const std::vector<ManifestEntry> &entries, const std::vect
 }
 
 Operator make_generate_fixtures_operator() {
-    Operator op{"generate_fixtures", {kWayExecute, false, false, OperatorVisibility::Visible}};
+    Operator op{"generate_fixtures", {kWayExecute, false, false, OperatorVisibility::Visible, false}};
     op.summary = "write a set of small sample models and motions (plus a few deliberately broken files and a manifest)";
     op.params = {OperatorParam{"output-dir", true, "directory to write the samples into (created if it does not exist)",
                                "", ParamType::Text}};

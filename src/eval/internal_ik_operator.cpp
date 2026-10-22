@@ -185,7 +185,7 @@ std::vector<BoneIndex> subtree_of(const std::vector<BoneIndex> &parent, BoneInde
 }
 
 Operator make_internal_ik_operator() {
-    Operator op{"internal_ik", {kWayExecute, false, false, OperatorVisibility::Visible}};
+    Operator op{"internal_ik", {kWayExecute, false, false, OperatorVisibility::Visible, true}};
     op.summary =
         "solve an internal IK constraint from a given starting pose and report how far the end bone ended up from its goal";
     op.params = {
