@@ -727,7 +727,7 @@
       "serves": "171",
       "counts": {"vertices": 8, "indices": 12, "materials": 2, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
       "key_frames": {},
-      "sha256": "24b6c7d20e5e11fc3c4e4e80021272b805531a08b24a2ec4e4fae78bb14663c5"
+      "sha256": "f53df26521fdf8d670b3b6dd0312fd6a84fa3aa039e61847475989104eab90af"
     },
     {
       "path": "assets/fixtures/shading-facts.vmd",

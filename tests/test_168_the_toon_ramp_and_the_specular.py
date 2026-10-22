@@ -15,17 +15,19 @@ camera_matrix_sha256）。不与存盘基线比。
 toon 换成内建编号，于是这一帧用到替代的材质从一块变两块。
 
 射程：
-一、明暗分层那一条判的是"同一个材质的两块各自取到它那张 ramp 在它自己的 N·L 上该取的值，而且两个值不
+ramp 的取样坐标是 0.5 - 0.5·N·L（正对灯的表面取到 v = 0，ramp 的亮端在那里）。
+
+一、明暗分层那一条判的是"同一个材质的两块各自取到它那张 ramp 在它自己的取样坐标上该取的值，而且两个值不
     同"：不是"两块看起来不一样"（偏开 80 度那支法线本来就会被光照压暗，所以那一条只认 ramp 的刻度）。
-二、每材质那一条判的是"两块法线相同、只有 ramp 不同，各自的亮度等于各自那张 ramp 在该 N·L 上的值"：
+二、每材质那一条判的是"两块法线相同、只有 ramp 不同，各自的亮度等于各自那张 ramp 在那个坐标上的值"：
     它判的是 ramp 逐材质，不是"两个材质颜色不同"（两块材质的 diffuse 在资产里是同一个数）。
 三、共享 ramp 那一条判的是"没挂文件的那一格仍然画成它自己的材质色乘一条渐变"（不是黑的、不是标记色、
     而且等于材质色乘某个标量），以及这一帧恰好一条日志、日志里的条数等于资产里内建 toon 的材质个数
     （两份拷贝各判一次：1 与 2）。
 四、高光那一条判的是"法线与半程向量对齐的那一块比同一个 N·L、离半程向量 64 度的那一块亮"：单次曝光、
     同一个材质，两块之间唯一的差别就是高光那一项的幂，门槛写在这里（两边亮度之和至少差 60）。
-它不判：幂次的取值是否正确（"高光在 authored 那个法线上可见"≠"幂次对了"）、ramp 的取样轴方向（本仓自己
-选的，见产品的具名常量）、共享 ramp 那条渐变的形状、球面与轮廓、cpu 那一份（它不看材质段）。
+它不判：幂次的取值是否正确（"高光在 authored 那个法线上可见"≠"幂次对了"）、ramp 上那一格与 MMD 的成图
+差多少（判的是落进哪一档）、共享 ramp 那条渐变的形状、球面与轮廓、cpu 那一份（它不看材质段）。
 """
 import json
 import math
@@ -80,10 +82,11 @@ FLIPPED_COMMON_TOON = 3
 RAMP_C = "tex/toon-ramps/ramp-c.tga"
 RAMP_A = "tex/toon-ramps/ramp-a.tga"
 RAMP_B = "tex/toon-ramps/ramp-b.tga"
-#: 每一张 ramp 的四档（自上而下 = v 从 0 到 1），每档 RAMP_BAND_ROWS 行。
-RAMP_C_BANDS = (30, 200, 60, 240)
-RAMP_A_BANDS = (20, 235, 235, 250)
-RAMP_B_BANDS = (210, 175, 90, 40)
+#: 每一张 ramp 的三档（自上而下 = v 从 0 到 1），每档 RAMP_BAND_ROWS 行。三档是因为取样的那几个
+#: v 落在 0.27 与 0.46 附近：档数再多或再少，两块就落进同一档或者落在档的边界上。
+RAMP_C_BANDS = (60, 220, 240)
+RAMP_A_BANDS = (240, 60, 40)
+RAMP_B_BANDS = (170, 120, 40)
 RAMP_BAND_ROWS = 16
 RAMP_WIDTH = 8
 #: 取样点离档位边界至少要留这么多行：判据读的是线性过滤之后那一格，落在边界上就不再是某一档。
@@ -390,16 +393,16 @@ def centre_of(face):
 
 
 def expected_pixel(material, face, camera, ramp_rows, fraction_x=0.5, fraction_y=0.5):
-    """这一块按公式该画成什么（ramp 由判据自己读字节、N·L 由几何算）。"""
+    """这一块按公式该画成什么（ramp 由判据自己读字节、取样坐标由几何与那盏灯算）。"""
     normal = normal_of(face)
-    ndl = lighting.saturate(lighting.dot(normal, lighting.LIGHT_UNIT))
-    ramp = [value / 255.0 for value in lighting.ramp_value_at(ramp_rows, ndl)]
+    coordinate = lighting.ramp_coordinate(normal)
+    ramp = [value / 255.0 for value in lighting.ramp_value_at(ramp_rows, coordinate)]
     world = lighting.world_point(face, fraction_x, fraction_y)
     lit = dict(material)
     lit["ramp"] = ramp
     base = [material["diffuse"][channel] for channel in range(3)]
-    return {"ndl": ndl, "ramp": ramp, "world": world,
-            "pixel": lighting.shade(lit, normal, world, camera["eye"], base)}
+    return {"v": coordinate, "ndl": lighting.saturate(lighting.dot(normal, lighting.LIGHT_UNIT)), "ramp": ramp,
+            "world": world, "pixel": lighting.shade(lit, normal, world, camera["eye"], base)}
 
 
 # ---------------------------------------------------------------- 判定函数
@@ -647,15 +650,15 @@ class TheToonRampAndTheSpecularTest(unittest.TestCase):
         toward = material["faces"][0]
         tilted = material["faces"][1]
         angle = angle_between(normal_of(toward), normal_of(tilted))
-        toward_ndl = lighting.saturate(lighting.dot(normal_of(toward), lighting.LIGHT_UNIT))
-        tilted_ndl = lighting.saturate(lighting.dot(normal_of(tilted), lighting.LIGHT_UNIT))
-        print("[T168-premise-shared] normal angle %.1f degrees, N.L %.3f and %.3f"
-              % (180.0 * angle / 3.141592653589793, toward_ndl, tilted_ndl))
+        toward_v = lighting.ramp_coordinate(normal_of(toward))
+        tilted_v = lighting.ramp_coordinate(normal_of(tilted))
+        print("[T168-premise-shared] normal angle %.1f degrees, ramp v %.3f and %.3f"
+              % (180.0 * angle / 3.141592653589793, toward_v, tilted_v))
         if angle < 60.0 * 3.141592653589793 / 180.0:
             problems.append("the two faces of %r are %.1f degrees apart and at least 60 are needed: the same"
                             " material has to be shown at two clearly different normals"
                             % (SHARED, 180.0 * angle / 3.141592653589793))
-        problems += self.band_edge_problems(RAMP_C_BANDS, "the shared ramp", toward_ndl, tilted_ndl)
+        problems += self.band_edge_problems(RAMP_C_BANDS, "the shared ramp", toward_v, tilted_v)
         if material["toon_is_shared"]:
             problems.append("the material %r names a built-in toon ramp; this judgement needs its own ramp file"
                             % SHARED)
@@ -673,18 +676,18 @@ class TheToonRampAndTheSpecularTest(unittest.TestCase):
             problems.append("%r and %r do not carry the same normal (%s and %s): the two ramps could not be"
                             " compared at one N.L" % (STEEP, FLAT, normal_of(steep["faces"][0]),
                                                       normal_of(flat["faces"][0])))
-        ndl = lighting.saturate(lighting.dot(normal_of(steep["faces"][0]), lighting.LIGHT_UNIT))
+        coordinate = lighting.ramp_coordinate(normal_of(steep["faces"][0]))
         if steep["diffuse"][:3] != flat["diffuse"][:3]:
             problems.append("%r and %r have different material colours (%s and %s): what the picture shows could"
                             " be the colour instead of the ramp"
                             % (STEEP, FLAT, steep["diffuse"][:3], flat["diffuse"][:3]))
-        print("[T168-premise-ramps] the two materials share the normal %s and the colour %s; N.L %.3f; the ramps"
-              " give %s and %s" % (tuple(round(value, 3) for value in normal_of(steep["faces"][0])),
-                                   tuple(round(value, 3) for value in steep["diffuse"][:3]), ndl,
-                                   lighting.ramp_value_at(self.ramp_rows(RAMP_A), ndl),
-                                   lighting.ramp_value_at(self.ramp_rows(RAMP_B), ndl)))
-        problems += self.band_edge_problems(RAMP_A_BANDS, "the steep ramp", ndl)
-        problems += self.band_edge_problems(RAMP_B_BANDS, "the descending ramp", ndl)
+        print("[T168-premise-ramps] the two materials share the normal %s and the colour %s; ramp v %.3f; the"
+              " ramps give %s and %s" % (tuple(round(value, 3) for value in normal_of(steep["faces"][0])),
+                                        tuple(round(value, 3) for value in steep["diffuse"][:3]), coordinate,
+                                        lighting.ramp_value_at(self.ramp_rows(RAMP_A), coordinate),
+                                        lighting.ramp_value_at(self.ramp_rows(RAMP_B), coordinate)))
+        problems += self.band_edge_problems(RAMP_A_BANDS, "the steep ramp", coordinate)
+        problems += self.band_edge_problems(RAMP_B_BANDS, "the descending ramp", coordinate)
         return problems
 
     def premise_of_the_specular_pair(self):
@@ -728,8 +731,8 @@ class TheToonRampAndTheSpecularTest(unittest.TestCase):
     def band_edge_problems(self, bands, what, *values):
         """取样点离档位边界至少留 RAMP_EDGE_MARGIN 行：线性过滤才不会把两档混在一起。"""
         problems = []
-        for ndl in values:
-            position = ndl * len(bands) * RAMP_BAND_ROWS
+        for coordinate in values:
+            position = coordinate * len(bands) * RAMP_BAND_ROWS
             edge = min(abs(position - edge * RAMP_BAND_ROWS) for edge in range(1, len(bands)))
             if edge < RAMP_EDGE_MARGIN:
                 problems.append("the sample point of %s sits %.1f row(s) from a band edge (at least %d are"

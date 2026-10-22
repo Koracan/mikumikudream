@@ -162,7 +162,7 @@ Fixture make_toon_ramps() {
     add_block(m, kColumnX[1], kRowY[2], tilted);
     add_toon_material(m, "toon-ramp-c", kRampDiffuse, 12).toon_texture_index = 2;
 
-    // 两块法线相同、各挂一张 ramp：ramp-a 在 0.25 处一步跳上去，ramp-b 一路往下走。
+    // 两块法线相同、各挂一张 ramp：ramp-a 在三分之一处一步落下去，ramp-b 一路往下走。
     add_block(m, kColumnX[0], kRowY[0], toward_the_camera);
     add_toon_material(m, "toon-ramp-a", kRampDiffuse, 6).toon_texture_index = 0;
     add_block(m, kColumnX[0], kRowY[1], toward_the_camera);

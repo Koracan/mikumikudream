@@ -10,13 +10,14 @@ namespace fixtures {
 namespace {
 
 //   两块互不重叠的 3x3 方块，各自的材质带着判据要的那两个数：一块声明了 0.5 的环境色（PMX 里几乎每个材质
-//   都写这个数），一块没有 toon 槽、法线又与灯垂直（N·L 恰好是 0，ramp 落在最暗的那一端）。
+//   都写这个数），一块没有 toon 槽、法线又与灯正好相反（N·L 是 -1，ramp 落在最暗的那一端）。
 constexpr float kHalfSide = 1.5f;
 constexpr float kColumnX[2] = {-5.0f, 0.0f};
 constexpr float kBlockY = 16.0f;
-//   那一盏灯的方向（与产品那一侧同一组数）：法线取 (Ly, -Lx, 0) 时它与灯的点积是 0。
+//   那一盏灯的方向（与产品那一侧同一组数）：法线取它的反向时点积是 -1，ramp 的取样坐标落在 v = 1 那一端。
 constexpr float kLightX = 0.35f;
 constexpr float kLightY = 0.80f;
+constexpr float kLightZ = -0.45f;
 
 io::PmxVertex corner(float x, float y, float u, float v, float nx, float ny, float nz) {
     io::PmxVertex vertex;
@@ -79,7 +80,7 @@ io::VmdFile still_motion(const io::PmxFile &model) {
 }
 
 //   两块方块：一块的材质声明环境色 0.5 并挂一张全白的 ramp（于是 ramp 那一项恒为 1，像素上只剩环境色这一项
-//   加不加上来），一块没有 toon 槽、法线与灯垂直（于是 ramp 取的是最暗的那一端，像素就是材质色乘那一端）。
+//   加不加上来），一块没有 toon 槽、法线与灯相反（于是 ramp 取的是最暗的那一端，像素就是材质色乘那一端）。
 //   贴图的字节由读它的人自己造，PMX 里只写相对路径。
 Fixture make_shading_facts() {
     Fixture f;
@@ -99,7 +100,7 @@ Fixture make_shading_facts() {
         declared.ambient[channel] = 0.5f;
     declared.toon_texture_index = 1;
 
-    add_block(m, kColumnX[1], kLightY, -kLightX, 0.0f);
+    add_block(m, kColumnX[1], -kLightX, -kLightY, -kLightZ);
     add_flat_material(m, "no-toon-edge", 6);
 
     add_root_frame(m, false);

@@ -23,10 +23,10 @@ namespace gui {
 //   MMD 没有这个阈值，硬边与半透明的分界由资产作者写在贴图的 alpha 里。
 constexpr float kAlphaTestThreshold = 0.5f;
 
-//   toon ramp 的取样轴没有出处：一个坐标钉在纹理的正中一列，另一个坐标就是夹取后的 N·L，ramp 沿 v 变化。
-//   这两支常量是标准资产上肉眼比对之后定的（那十张内建 ramp 的亮端都在 v=1 那一侧）。
+//   toon ramp 的取样轴：一个坐标钉在纹理的正中一列，另一个坐标是 0.5 - 0.5·N·L，于是正对灯的表面取到 v = 0。
+//   内建那十张 ramp 与标准资产自带的那三张，亮端都在 v = 0 这一侧（自上而下：顶亮底暗），正对灯的表面因此取
+//   到亮的那一端；把表面送到 v = 1 会让整份明暗翻过来。
 constexpr float kToonRampPinnedCoordinate = 0.5f;
-constexpr bool kToonRampBrightAtHighV = true;
 
 //   球面 uv 的 y 符号没有出处：视空间法线的 x、y 各半格映到 uv，而 y 朝上还是朝下，反向工程出来的实现一半
 //   一半（0.5 + 0.5y 与 0.5 - 0.5y）。这一支是本仓的选择，不是查到的数：翻过来，整张球面图在竖直方向上镜像

@@ -11,17 +11,17 @@
 样机：两块 3x3 方块，圆片都一样。
 一、`ambient-half`：漫反射白、环境色 0.5（PMX 里几乎每个材质都写这个数）、挂一张全白的 ramp、贴图是一张
     满值的灰（128）。于是 ramp 那一项恒为 1，像素只由两件事定：贴图那一格，以及环境色有没有加进来。
-二、`no-toon-edge`：漫反射白、环境色 0、没有 toon 槽、法线与那盏灯垂直（N·L 恰好 0）。于是它取的是替代
-    ramp 最暗的那一端，像素就是材质色乘上那一端。
+二、`no-toon-edge`：漫反射白、环境色 0、没有 toon 槽、法线与那盏灯正好相反（N·L 是 -1，ramp 的取样坐标
+   落在 v = 1）。于是它取的是替代 ramp 最暗的那一端，像素就是材质色乘上那一端。
 
 射程：
 一、环境色那一条判的是"贴图的颜色原样到达像素"（每通道与 128 的差不超过 10%）：环境色整份加到每个通道上
     会把它推到 255，半份也会把它推到 190 上下。它判的是"这一项不把画面抬成白"，不判 MMD 里环境色的确切
     系数（那个数没有出处，见产品的具名常量与决定记录）。
-二、替代 ramp 那一条判的是"没有 toon 槽的材质在背光那一端仍然保住自己的材质色的七成以上"：标准资产带的
-    三张 ramp 的暗端是 194、202、225（0.76..0.88），替身的暗端落在这一档之下就不再是替身，而是自己发明
-    的一条更黑的分层。它判的是带子的下沿，不判渐变的形状（那形状是本仓的选择）。
-它不判：环境色在那盏灯正面那一侧的确切值、ramp 的取样轴方向、球面与轮廓、cpu 那一份（它不看材质段）。
+二、替代 ramp 那一条判的是"没有 toon 槽的材质取到的是那条渐变的暗端"：标准资产带的三张 ramp 的暗端是
+    194、202、225（0.76..0.88），替身的暗端落在这一档之下就不再是替身，而是自己发明的一条更黑的分层；
+    读数落在那条渐变的亮端（1.00）上则是取样坐标走到了错的一头。它判的是这两个端，不判渐变的形状。
+它不判：环境色在那盏灯正面那一侧的确切值、ramp 那两个端之间差多少、球面与轮廓、cpu 那一份（它不看材质段）。
 """
 import json
 import os
@@ -83,8 +83,9 @@ PATCH_HALF = 3
 AMBIENT_TOLERANCE = 0.10
 #: 替代 ramp 那一条的下沿：标准资产那三张 ramp 的暗端是 0.76 / 0.79 / 0.88，替身要落在它们那一边。
 DARK_END_SHARE = 0.70
-#: 上沿：ramp 不会比白更亮。
-BRIGHT_END_SHARE = 1.05
+#: 上沿：替身那条渐变的暗端是 200（0.78）、亮端是 255（1.00），读数高过这条带子就说明取到的是亮的那
+#: 一端——取样坐标落在了错的一头。
+DARK_END_CEILING = 0.90
 #: 一块的像素至少这么多才算画得出来。
 MIN_DRAWN_PIXELS = 400
 
@@ -138,8 +139,8 @@ def ambient_problems(label, seen, texel, tolerance=AMBIENT_TOLERANCE):
     return problems
 
 
-def dark_end_problems(label, seen, texel, share=DARK_END_SHARE, ceiling=BRIGHT_END_SHARE):
-    """没有 toon 槽的材质在背光那一端：材质色的 DARK_END_SHARE 以上、不超过白。"""
+def dark_end_problems(label, seen, texel, share=DARK_END_SHARE, ceiling=DARK_END_CEILING):
+    """没有 toon 槽的材质在背光那一端：材质色的 DARK_END_SHARE 以上、DARK_END_CEILING 以下。"""
     problems = []
     for channel, name in enumerate("red green blue".split()):
         if seen[channel] < texel * share:
@@ -147,8 +148,10 @@ def dark_end_problems(label, seen, texel, share=DARK_END_SHARE, ceiling=BRIGHT_E
                             " end is %.2f of the material's own colour and the standard asset's own ramps end at"
                             " 0.76..0.88" % (label, name, seen[channel], texel, seen[channel] / float(texel)))
         elif seen[channel] > texel * ceiling:
-            problems.append("%s: its %s is %.1f where the texture's own byte is %d, so this end of the ramp is"
-                            " brighter than white" % (label, name, seen[channel], texel))
+            problems.append("%s: its %s is %.1f where the texture's own byte is %d (%.2f of it), so this block sits"
+                            " at the substitute ramp's bright end, whose dark end is 0.78: the sampling coordinate"
+                            " landed on the wrong end" % (label, name, seen[channel], texel,
+                                                          seen[channel] / float(texel)))
     return problems
 
 
@@ -245,7 +248,7 @@ class TheAmbientAndTheSubstituteRampTest(unittest.TestCase):
         colour = colour_of(patch_colour(self.picture, rect, 0.5, 0.5, half=PATCH_HALF))
         drawn = drawn_pixels(self.picture, rect)
         normal = tuple(round(value, 6) for value in face["vertices"][0]["normal"])
-        ndl = lighting.saturate(lighting.dot(lighting.normalized(normal), lighting.LIGHT_UNIT))
+        ndl = lighting.dot(lighting.normalized(normal), lighting.LIGHT_UNIT)
         return {"rect": rect, "seen": colour, "drawn": drawn, "ndl": ndl, "normal": normal, "face": face}
 
     # ------------------------------------------------------------ 前提
@@ -273,9 +276,9 @@ class TheAmbientAndTheSubstituteRampTest(unittest.TestCase):
                                 " block cannot be read" % (name, reading["drawn"]))
         problems += declared_ambient_problems("%r" % DECLARED, declared)
         problems += toon_slot_problems("%r" % EDGE, edge)
-        if abs(edge_reading["ndl"]) > 1e-4:
-            problems.append("%r: its normal makes N·L %.6f where this judgement needs a normal perpendicular to the"
-                            " light (0)" % (EDGE, edge_reading["ndl"]))
+        if abs(edge_reading["ndl"] + 1.0) > 1e-4:
+            problems.append("%r: its normal makes N·L %.6f where this judgement needs a normal opposite to the light"
+                            " (-1): that is the coordinate the ramp's dark end sits at" % (EDGE, edge_reading["ndl"]))
         for relative, level in ((TEX_GREY, GREY_TEXEL), (TEX_FLAT, FLAT_TEXEL)):
             path = os.path.join(case_dir("as-authored"), *relative.split("/"))
             if not os.path.isfile(path):
@@ -299,7 +302,7 @@ class TheAmbientAndTheSubstituteRampTest(unittest.TestCase):
         self.assertEqual([], problems, "; ".join(problems))
 
     def test_02_the_substitute_ramp_keeps_the_dark_end_in_the_assets_own_band(self):
-        """没有 toon 槽、N·L = 0 的那一块：材质色的七成以上还在。"""
+        """没有 toon 槽、N·L = -1 的那一块：材质色的七成以上还在。"""
         reading = self.reading_of(EDGE)
         problems = dark_end_problems("%r" % EDGE, reading["seen"], GREY_TEXEL)
         print("[T171-dark-end] %r N.L=%.4f texture=%d seen=%s share=%.3f (at least %.2f, the asset's own ramps"
@@ -340,6 +343,14 @@ class TheCriteriaCanGoRedTest(unittest.TestCase):
         print("[T171-reverse-dark-end] %s: %s" % (seen, problems[0] if problems else "no problem (wanted one)"))
         self.assertTrue(problems, "a pixel at a fifth of the material colour went through")
         self.assertIn("the standard asset's own ramps end at 0.76..0.88", " ".join(problems))
+
+    def test_a_pixel_at_the_ramps_bright_end_turns_the_dark_end_criterion_red(self):
+        seen = (GREY_TEXEL, GREY_TEXEL, GREY_TEXEL)
+        problems = dark_end_problems("a block at the bright end", seen, GREY_TEXEL)
+        print("[T171-reverse-bright-end] %s: %s" % (seen, problems[0] if problems else "no problem (wanted one)"))
+        self.assertTrue(problems, "a block sitting at the substitute ramp's bright end went through: the criterion"
+                                  " would then only judge 'the ramp was dark enough', not which end it took")
+        self.assertIn("wrong end", " ".join(problems))
 
     def test_a_material_that_declares_no_ambient_turns_the_premise_red(self):
         material = {"ambient": [0.0, 0.0, 0.0]}

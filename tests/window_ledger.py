@@ -667,7 +667,7 @@ WINDOW_HOST_REASONS = {
         " the command line program's viewport reading, and every counter-proof is arithmetic over readings the"
         " criterion builds",
     "test_168_the_toon_ramp_and_the_specular": "[window-run] what it judges is the pixels the gpu renderer"
-        " writes when a material carries a toon ramp and a highlight: the ramp is sampled at the clamped N.L, a"
+        " writes when a material carries a toon ramp and a highlight: the ramp is sampled at 0.5 - 0.5 N.L, a"
         " built-in toon slot (a number, not a file) falls back to a generated ramp, and the highlight is the"
         " Blinn-Phong term of the one world-space light - gpu only exists in the program that links the"
         " interface layer (mmdm.exe has none of it, which is a link-time fact), and only a real-display window"

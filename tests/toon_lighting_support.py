@@ -6,6 +6,9 @@
 这里把"照上去之后这一格该是什么颜色"写成纯函数：半程向量、高光的幂、加算的那两项（环境色与高光），
 以及 ramp 按 v 取样。判据从资产的字节里读材质与几何、从产品自报的读数里读相机 eye，再把它们喂进来。
 
+ramp 的取样坐标是 0.5 - 0.5·N·L（ramp_coordinate 那一支），于是正对灯的表面取到 v = 0。这一条是资产的
+事实、不是本仓的选择：MMD 自带的那十张 ramp 与标准资产自带的那三张，亮端都在 v = 0 这一侧。
+
 这里不放产品自己的常量（生成那张渐变的两端、取样轴的那个方向）：需要它们的地方，判据都比的是同一次
 跑内的关系，或者比"材质色乘某个标量"这种不带绝对值的形状。
 """
@@ -45,6 +48,11 @@ def scaled(vector, factor):
 
 def saturate(value):
     return 0.0 if value < 0.0 else (1.0 if value > 1.0 else value)
+
+
+def ramp_coordinate(normal):
+    """toon ramp 取样轴上那一个坐标：0.5 - 0.5·N·L（正对灯的表面取到 v = 0，亮端在那里）。"""
+    return 0.5 - 0.5 * dot(normalized(normal), LIGHT_UNIT)
 
 
 def half_vector(world, eye):

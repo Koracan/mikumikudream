@@ -23,11 +23,12 @@ QImage solid(std::uint8_t red, std::uint8_t green, std::uint8_t blue) {
     return image;
 }
 
-//   那张渐变：一列、kGeneratedRampRows 行，第 0 行（v = 0 那一端）是地板，最后一行是白。
+//   那张渐变：一列、kGeneratedRampRows 行，第 0 行（v = 0 那一端）是白，最后一行是地板——与 MMD 的 ramp 同
+//   一个朝向（顶亮底暗），正对灯的表面取到的是最亮那一行。
 QImage rendered_ramp() {
     QImage image(1, kGeneratedRampRows, QImage::Format_RGBA8888);
     for (int row = 0; row < kGeneratedRampRows; row++) {
-        const double at = (static_cast<double>(row) + 0.5) / static_cast<double>(kGeneratedRampRows);
+        const double at = 1.0 - (static_cast<double>(row) + 0.5) / static_cast<double>(kGeneratedRampRows);
         const double floor = static_cast<double>(kGeneratedRampFloor) / 255.0;
         const auto level = static_cast<std::uint8_t>(std::lround(255.0 * (floor + (1.0 - floor) * at)));
         image.setPixelColor(0, row, QColor(level, level, level, 255));
@@ -81,7 +82,7 @@ bool TextureTable::prepare(QRhi *graphics, std::string *failure) {
         *failure = "[FAIL] viewport: cannot create the sampler the diffuse texture is read through";
         return false;
     }
-    //   toon ramp 的采样器与贴图那个只差寻址：夹取，于是 v = 1 是最亮那一行，不会绕回最暗那一行。
+    //   toon ramp 的采样器与贴图那个只差寻址：夹取，于是 v = 0 与 v = 1 两端都不会绕到另一头去。
     ramp_sampler_ = graphics->newSampler(QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None,
                                          QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge);
     if (ramp_sampler_ == nullptr || !ramp_sampler_->create()) {

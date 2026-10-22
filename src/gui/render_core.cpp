@@ -104,7 +104,7 @@ cbuffer Material : register(b1)
     float4 ambient;
     //   高光色，w 是它的幂（材质的那个高光强度）
     float4 specular;
-    //   toon 取样轴：x = 钉住的那个坐标，y > 0.5 = 另一个坐标就是夹取后的 N·L
+    //   toon 取样轴：x = 钉住的那个坐标（另外三格空着）
     float4 toon_axis;
     //   球面：x = 这一段的球面模式（0 关 / 1 乘算 / 2 加算），y = 球面 uv 的 y 符号
     float4 sphere;
@@ -145,9 +145,8 @@ float4 main(PSInput input) : SV_Target0
         float3 tint = sphere_texture.Sample(sphere_sampler, sphere_uv).rgb;
         base = sphere.x < 1.5 ? base * tint : base + tint;
     }
-    //   toon：夹取后的 N·L 走一个坐标、另一个钉在 0.5，采到的那一格就是这一档的明暗。
-    float lit_side = saturate(dot(normal, light));
-    float2 toon_uv = float2(toon_axis.x, toon_axis.y > 0.5 ? lit_side : 1.0 - lit_side);
+    //   toon：0.5 - 0.5·N·L 走一个坐标、另一个钉在 0.5，采到的那一格就是这一档的明暗。
+    float2 toon_uv = float2(toon_axis.x, 0.5 - 0.5 * dot(normal, light));
     float3 ramp = toon_texture.Sample(toon_sampler, toon_uv).rgb;
     //   高光：Blinn-Phong，幂就是材质的那个数；幂不大于 0 的材质没有高光。
     float3 to_camera = normalize(eye.xyz - input.world_position);
@@ -697,7 +696,6 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
                 uniform[15] = kAmbientShare;
                 uniform[19] = material.specular_power;
                 uniform[20] = kToonRampPinnedCoordinate;
-                uniform[21] = kToonRampBrightAtHighV ? 1.0f : 0.0f;
                 //   toon 那一格占 20..23（四个 float），球面从 24 起：x = 模式，y = y 符号。
                 uniform[24] = 0.0f;
                 uniform[25] = kSphereUvYSign;
