@@ -285,14 +285,14 @@ def reported_program(stderr):
     return None
 
 
-def require_the_command(case):
+def require_the_command():
     if MISE is None:
-        case.skipTest("mise is not on PATH (searched: PATH); this arm drives the task the repository"
-                      " is driven by: install mise, or run the entry by hand: %s --payload <json>"
-                      % TASK_ENTRY)
+        raise unittest.SkipTest("mise is not on PATH (searched: PATH); this arm drives the task the repository"
+                                " is driven by: install mise, or run the entry by hand: %s --payload <json>"
+                                % TASK_ENTRY)
     if not os.path.isfile(TASK_ENTRY):
-        case.skipTest("the task entry is not there: %s (searched: %s)"
-                      % (TASK_ENTRY, TASK_ENTRY))
+        raise unittest.SkipTest("the task entry is not there: %s (searched: %s)"
+                                % (TASK_ENTRY, TASK_ENTRY))
 
 
 class TheInternalHalfIsTheExportTest(unittest.TestCase):
@@ -421,7 +421,7 @@ class TheCommandWithoutAPackageTest(unittest.TestCase):
         cls.text = api_doc_internal.api_doc_internal_text(cls.payload)
 
     def test_the_default_program_is_the_window_program_at_the_build_directory(self):
-        require_the_command(self)
+        require_the_command()
         env = task_environment(with_override=False)
         task = task_module()
         default = task.default_program(env)
@@ -445,7 +445,7 @@ class TheCommandWithoutAPackageTest(unittest.TestCase):
                       " read is not the window program (the one the package renders from)")
 
     def test_the_command_renders_that_same_copy_for_the_packaged_criterion(self):
-        require_the_command(self)
+        require_the_command()
         payload_path = write_payload("payload.json", self.payload)
         rc, out, err = run_the_task(["--payload", payload_path], task_environment())
         self.assertEqual(rc, 0, "mise run %s -- --payload went red (rc=%d): %s"
@@ -460,7 +460,7 @@ class TheCommandWithoutAPackageTest(unittest.TestCase):
                          % chr(10).join(lines))
 
     def test_a_stand_in_program_brings_its_own_extra_section(self):
-        require_the_command(self)
+        require_the_command()
         payload = copy.deepcopy(self.payload)
         payload["operators"].append(
             operator("internal_standin", "the operator only the stand-in program reports", False,
@@ -499,7 +499,7 @@ class TheCommandWithoutAPackageTest(unittest.TestCase):
         self.assertIn("internal_standin", joined, joined)
 
     def test_a_program_that_is_not_there_is_refused_by_name_and_no_document_is_printed(self):
-        require_the_command(self)
+        require_the_command()
         env = task_environment(with_override=False)
         env[ENV_BUILD] = os.path.join(TMP, "empty-build")
         shutil.rmtree(env[ENV_BUILD], ignore_errors=True)
@@ -516,7 +516,7 @@ class TheCommandWithoutAPackageTest(unittest.TestCase):
                       "the refusal has to name how to fetch the Qt it needs: %s" % err.strip()[-600:])
 
     def test_a_program_that_will_not_run_is_refused_by_name_and_no_document_is_printed(self):
-        require_the_command(self)
+        require_the_command()
         directory = os.path.join(TMP, "broken-program")
         program = write_file(os.path.join(directory, "mmdm_gui.cmd"), "@echo off\r\nexit /b 3\r\n",
                              newline="")
