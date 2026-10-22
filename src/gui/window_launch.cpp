@@ -105,13 +105,8 @@ namespace mmdm {
 namespace gui {
 namespace main_detail {
 std::string render_entry_help(const mmdm::gui::Entry &entry) {
-    std::string text = mmdm::gui::entry_help_text(entry);
-    if (entry.name == "window_probe") {
-        text += "\nop grammar (one --op per operation, run in the order given):\n  ";
-        text += mmdm::gui::window_op_grammar();
-        text += "\n";
-    }
-    return text;
+    //  帮助只有这一份来源：入口声明。没有第二条手写的语法段落。
+    return mmdm::gui::entry_help_text(entry);
 }
 
 int run_gui_entry(const mmdm::gui::Entry &entry, const std::vector<std::string> &args, int argc, char **argv) {

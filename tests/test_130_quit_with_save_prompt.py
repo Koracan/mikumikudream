@@ -23,7 +23,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_59_window_wiring import (  # noqa: E402
-    menu_rows, run_probe, steps, text_of,
+    menu_rows, run_script_probe, steps, text_of,
 )
 
 import hashing  # noqa: E402
@@ -33,7 +33,23 @@ import tmp_root  # noqa: E402
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 PIVOT_BONE = 1
-EDIT_OPS = ("select:%d" % PIVOT_BONE, "pose:pz:2")
+
+
+def call(name, **params):
+    """脚本里的一行 = 一次算子调用（[STEP] 的标签就是"算子名 + 参数"）。"""
+    return "mmdm.invoke_operator(%r%s)" % (name, "".join(", %s=%r" % (key, value)
+                                                        for key, value in params.items()))
+
+
+def refused(line):
+    """一次被拒的调用会抛出来：接住它，下一条调用照旧跑（旧动词串那条路从不为一次拒绝停下）。
+
+    探针仍把这一次记成红的：拒绝在 [STEP] 那一行上留 ok=0，跑完的结论照旧非零。
+    """
+    return "try:\n    %s\nexcept mmdm.ContextRefusedError:\n    pass" % line
+
+
+EDIT_OPS = (call("select_bone", index=PIVOT_BONE), call("edit_pose", component="pz", value=2))
 SAVE_ROW = "mmdm_action_save_project"
 QUIT_ROW = "mmdm_action_quit"
 TMP = tmp_root.tmp_dir("t130-quit-with-save-prompt")
@@ -48,6 +64,15 @@ ANSWER_LINE = re.compile(
     r"^\[INFO\] (?P<label>[^:]+):(?P<what>.*) -> '(?P<answer>[^']*)' "
     r"\(answer (?P<index>\d+)/(?P<total>\d+) of \$MMDM_FILE_DIALOG_ANSWERS\)$")
 DIALOG_LINE = re.compile(r"^\[DIALOG\] kind=(?P<kind>\S+) .* source=(?P<source>\S+) path=(?P<path>.*)$")
+#   产品报"这一次问了一个路径"有两条写法：对话框自己那条 [DIALOG] 注记，与注入队列那条 [INFO] 记账。
+#   注记印在哪一步由那条路决定（它是懒的：落在下一次调用的那一段里，末尾那次调用之后就没人印了），
+#   记账总是跟着那一次调用。两条读的是同一个事件，读谁都算；同一个路径只算一次。
+INJECTION_LINE = re.compile(r"^\[INFO\] file dialog injection:(?P<what>.+?) -> '(?P<path>[^']*)'")
+DIALOG_KINDS = {
+    "Save Project": "save-project",
+    "Import VMD: open a motion": "open-motion",
+    "Import PMX: open a model": "open-model",
+}
 STEP_LINE = re.compile(r"^\[STEP\] window op (?P<index>\d+) ")
 
 CLEAN = "clean"
@@ -140,6 +165,19 @@ def paths_asked(proc):
                 fields["path"] = fields["path"].strip("'")
                 fields["op"] = index
                 out.append(fields)
+    seen = {(entry["kind"], entry["path"]) for entry in out}
+    for index in sorted(found):
+        for line in found[index]:
+            match = INJECTION_LINE.match(line)
+            if not match:
+                continue
+            what = match.group("what").strip()
+            entry = {"kind": DIALOG_KINDS.get(what, "-"), "what": what, "source": "queue",
+                     "path": match.group("path"), "op": index}
+            if (entry["kind"], entry["path"]) in seen:
+                continue
+            seen.add((entry["kind"], entry["path"]))
+            out.append(entry)
     return out
 
 
@@ -273,18 +311,18 @@ def the_menu_path_run():
         return _MENU_PATH_RUN
     saved = work("menu-path-saved.project.json")
     answers = (SAVE, saved, DISCARD, CANCEL, FIXTURE_MOTION)
-    proc = run_probe(
-            "open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-            "trigger:" + QUIT_ROW,
+    proc = run_script_probe(
+            call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
+            refused(call("trigger_action", action=QUIT_ROW)),
             *EDIT_OPS,
-            "trigger:" + QUIT_ROW,
-            "trigger:" + QUIT_ROW,
-            "pose:pz:3",
-            "trigger:" + QUIT_ROW,
-            "trigger:" + QUIT_ROW,
-            "trigger:" + SAVE_ROW,
-            "trigger:" + QUIT_ROW,
-            "open-motion:",
+            refused(call("trigger_action", action=QUIT_ROW)),
+            refused(call("trigger_action", action=QUIT_ROW)),
+            call("edit_pose", component="pz", value=3),
+            refused(call("trigger_action", action=QUIT_ROW)),
+            refused(call("trigger_action", action=QUIT_ROW)),
+            refused(call("trigger_action", action=SAVE_ROW)),
+            refused(call("trigger_action", action=QUIT_ROW)),
+            call("open_motion", path=""),
             env={"MMDM_FILE_DIALOG_ANSWERS": ";".join(answers)})
     _MENU_PATH_RUN.update({
         "proc": proc,
@@ -404,11 +442,11 @@ class TheClosePathTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_probe(
-            "open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
+        cls.proc = run_script_probe(
+            call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
             *EDIT_OPS,
-            "close-window",
-            "close-window",
+            refused(call("close_window")),
+            refused(call("close_window")),
             env={"MMDM_FILE_DIALOG_ANSWERS": ";".join(cls.ANSWERS)})
         cls.blob = text_of(cls.proc)
         cls.quits = quit_readings(cls.proc)
@@ -453,7 +491,7 @@ class TheCleanCloseIsNeverAskedAboutTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_probe("open-model:" + FIXTURE_MODEL, "close-window")
+        cls.proc = run_script_probe(call("open_model", path=FIXTURE_MODEL), refused(call("close_window")))
         cls.blob = text_of(cls.proc)
 
     def test_the_run_is_green_with_an_unarmed_answer_queue(self):
@@ -479,10 +517,10 @@ class TheSaveThatFailsKeepsTheWindowOpenTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_probe(
-            "open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
+        cls.proc = run_script_probe(
+            call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
             *EDIT_OPS,
-            "trigger:" + QUIT_ROW,
+            refused(call("trigger_action", action=QUIT_ROW)),
             env={"MMDM_FILE_DIALOG_ANSWERS": SAVE + ";" + cls.TARGET})
         cls.blob = text_of(cls.proc)
 
@@ -509,8 +547,9 @@ class TheCounterProofTest(unittest.TestCase):
         return menu_rows(proc)[SAVE_ROW]["target"]
 
     def test_dropping_the_question_turns_that_criterion_red_and_names_the_cell(self):
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, *EDIT_OPS,
-                         "trigger:" + QUIT_ROW, env={"MMDM_QUIT_PROMPT": "off"})
+        proc = run_script_probe(call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
+                                *EDIT_OPS, refused(call("trigger_action", action=QUIT_ROW)),
+                                env={"MMDM_QUIT_PROMPT": "off"})
         blob = text_of(proc)
         print("[T130] $MMDM_QUIT_PROMPT=off -> %s" % fold(blob, 700))
         reading = quit_readings(proc).get(4)
@@ -525,8 +564,9 @@ class TheCounterProofTest(unittest.TestCase):
         self.assertIn("asked", joined, "when it goes red it has to name the cell that moved: %s" % joined)
 
     def test_a_save_point_that_is_always_clean_turns_both_criteria_red_and_names_the_cell(self):
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, *EDIT_OPS,
-                         "trigger:" + QUIT_ROW, env={"MMDM_SESSION_DIRTY": "off"})
+        proc = run_script_probe(call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
+                                *EDIT_OPS, refused(call("trigger_action", action=QUIT_ROW)),
+                                env={"MMDM_SESSION_DIRTY": "off"})
         blob = text_of(proc)
         print("[T130] $MMDM_SESSION_DIRTY=off -> %s" % fold(blob, 700))
         after_edit = state_of(proc, 3)["state_fields"]
@@ -547,9 +587,9 @@ class TheCounterProofTest(unittest.TestCase):
         self.assertIn("asked", "\n".join(asked_problems))
 
     def test_a_save_point_that_is_always_dirty_turns_the_load_rule_red(self):
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "trigger:" + QUIT_ROW,
-                         env={"MMDM_SESSION_DIRTY": "on", "MMDM_FILE_DIALOG_ANSWERS": DISCARD})
+        proc = run_script_probe(call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
+                                refused(call("trigger_action", action=QUIT_ROW)),
+                                env={"MMDM_SESSION_DIRTY": "on", "MMDM_FILE_DIALOG_ANSWERS": DISCARD})
         blob = text_of(proc)
         print("[T130] $MMDM_SESSION_DIRTY=on -> %s" % fold(blob, 700))
         after_load = state_of(proc, 1)["state_fields"]
@@ -622,10 +662,10 @@ _HEADLESS_REFUSAL_RUN = {}
 def the_headless_refusal_run():
     if _HEADLESS_REFUSAL_RUN:
         return _HEADLESS_REFUSAL_RUN
-    proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                     *EDIT_OPS,
-                     "trigger:" + QUIT_ROW,
-                     "pose:pz:4")
+    proc = run_script_probe(call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
+                            *EDIT_OPS,
+                            refused(call("trigger_action", action=QUIT_ROW)),
+                            call("edit_pose", component="pz", value=4))
     _HEADLESS_REFUSAL_RUN.update({
         "proc": proc,
         "blob": text_of(proc),
@@ -645,8 +685,8 @@ class TheHeadlessQuestionIsANamedRefusalTest(unittest.TestCase):
 
     def test_the_run_names_the_one_it_did_not_hold(self):
         self.assertEqual(self.proc.returncode, 1, self.blob)
-        self.assertIn("[FAIL] window op 4 trigger:%s" % QUIT_ROW, self.blob)
-        self.assertIn("named a refusal", self.blob)
+        self.assertIn("[FAIL] window op 4 trigger_action action=%s" % QUIT_ROW, self.blob)
+        self.assertIn("did not run (rc=1)", self.blob)
 
     def test_the_refusal_says_which_queue_is_missing_and_both_ways_to_drive_it(self):
         said = self.blob

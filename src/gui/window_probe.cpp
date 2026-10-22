@@ -89,26 +89,17 @@ bool window_probe_request_from(const mmdm::gui::EntryArgs &args, WindowProbeRequ
         if (!read_the_script_file(path, &request->script_source, &why)) {
             *message = "[FAIL] entry 'window_probe': nothing was done; " + why +
                        " (this entry runs a script taken from ONE FILE and takes no inline source; a run with no "
-                       "script and no --op starts nothing: not one [STEP] line is printed, not one window is built)";
+                       "script starts nothing: not one [STEP] line is printed, not one window is built)";
             return false;
         }
         request->script_given = true;
         request->script_path = path;
     }
-    if (!request->script_given && args.values("op").empty()) {
-        *message = "[FAIL] entry 'window_probe': nothing was done; it runs one list of window operations or one "
-                   "Python file, and neither --op nor --script was given: give at least one of them (--op <operation> "
-                   "once per operation, or --script <file.py>)";
+    if (!request->script_given) {
+        *message = "[FAIL] entry 'window_probe': nothing was done; this entry has one input and it is --script "
+                   "(one Python file), and not one input was given: not one [STEP] line is printed, not one "
+                   "window is built";
         return false;
-    }
-    for (const std::string &text : args.values("op")) {
-        mmdm::gui::WindowOp op;
-        std::string why;
-        if (!mmdm::gui::parse_window_op(text, &op, &why)) {
-            *message = "[FAIL] entry 'window_probe': nothing was done; " + why;
-            return false;
-        }
-        request->ops.push_back(op);
     }
     if (args.has("profile")) {
         const std::string profile = args.value("profile");
@@ -163,138 +154,6 @@ bool window_probe_request_from(const mmdm::gui::EntryArgs &args, WindowProbeRequ
 }
 
 namespace {
-struct OpCheck {
-    bool ok = false;
-    std::string failure;
-};
-
-OpCheck check_window_op(const mmdm::gui::MainWindow &window, const mmdm::gui::WindowOp &op, std::size_t account_before,
-                        std::size_t account_after, std::size_t record_before, std::size_t record_after,
-                        const std::string &conclusion_upload_sha256, const std::string &widget_upload_sha256) {
-    OpCheck check;
-    const long long account = static_cast<long long>(account_after) - static_cast<long long>(account_before);
-    const long long record = static_cast<long long>(record_after) - static_cast<long long>(record_before);
-    const mmdm::gui::AppOutcome &outcome = window.last_outcome();
-    if (op.kind == mmdm::gui::WindowOpKind::Trigger && mmdm::gui::find_panel_toggle(op.name) != nullptr) {
-        if (account != 0 || record != 1) {
-            check.failure = "op '" + op.text + "' made the session account grow by " + std::to_string(account) +
-                            " lines and the front-end record by " + std::to_string(record) +
-                            " lines (expected 0 and 1: a panel toggle is one way of looking, so its one line"
-                            " belongs in the front-end record and the session account does not move)";
-            return check;
-        }
-        check.ok = true;
-        return check;
-    }
-    if (op.kind == mmdm::gui::WindowOpKind::GizmoMouse && op.view_mouse.phase == mmdm::gui::ViewPointerPhase::Press &&
-        window.viewport() != nullptr && window.viewport()->gizmo_session() == nullptr) {
-        check.failure = "op '" + op.text +
-                        "' reached a viewport widget that holds no gizmo session"
-                        " (Viewport::set_gizmo_session is what attaches one) - the pointer could neither pick a"
-                        " bone nor drag a handle";
-        return check;
-    }
-    if (op.kind == mmdm::gui::WindowOpKind::Console) {
-        if (record < 1) {
-            check.failure = "op '" + op.text + "' made the front-end record grow by " + std::to_string(record) +
-                            " lines (expected at least 1: that one is the executor's own ledger; the session"
-                            " account may stay at 0 when the code ran no session action)";
-            return check;
-        }
-        check.ok = true;
-        return check;
-    }
-    //   这一条只读产品自己那份判词：账与算子声明对不上时是产品把这一次调用拒了（the_one_line_verdict 的
-    //   "does not say it ran"），探针不再自己数一遍该几行 —— 判词只有产品那一份。
-    if (outcome.message.find("does not say it ran") != std::string::npos) {
-        const mmdm::Operator *declared = mmdm::Registry::instance().find(outcome.command);
-        check.failure = "op '" + op.text +
-                        "' was refused by the product's own one-line verdict for the"
-                        " operator '" +
-                        (declared != nullptr ? declared->name : outcome.command) + "': " + outcome.message;
-        return check;
-    }
-    (void)account;
-    (void)record;
-    if (op.kind == mmdm::gui::WindowOpKind::Trigger) {
-        const mmdm::gui::AppAction *spec = mmdm::gui::find_app_action(op.name);
-        if (spec == nullptr) {
-            check.failure = "the action '" + op.name + "' is not in the action list (app_actions())";
-            return check;
-        }
-        if (outcome.action != op.name) {
-            check.failure = "triggering '" + op.name + "' yields a verdict that belongs to '" + outcome.action +
-                            "' - that QAction is not wired up (or the objectName has drifted from the action list)";
-            return check;
-        }
-        if (spec->ticket != 0) {
-            const std::string expected = mmdm::gui::not_implemented_text(*spec);
-            if (outcome.ok || outcome.message.find(expected) == std::string::npos) {
-                check.failure = "the action '" + op.name + "' is one of the NOT IMPLEMENTED ones in the list (ticket " +
-                                std::to_string(spec->ticket) + "), so it must give ok=false and name " + expected +
-                                "; the actual ok=" + (outcome.ok ? "1" : "0") + " message='" + outcome.message + "'";
-                return check;
-            }
-        }
-    }
-    if (outcome.upload_ok && window.viewport() != nullptr) {
-        if (widget_upload_sha256 != conclusion_upload_sha256) {
-            check.failure = "the bytes to upload in the widget (sha256 " + widget_upload_sha256 +
-                            ") and the ones in the verdict (sha256 " + conclusion_upload_sha256 +
-                            ") are not the same batch - the widget and the probe must read the SAME verdict"
-                            " (these are the two content digests of those two batches)";
-            return check;
-        }
-    }
-    if (!outcome.help_payload.empty()) {
-        const mmdm::gui::MainWindow::HelpDisplayReport report = window.help_display_report();
-        if (!report.attempted || report.display.empty() || report.reason.empty()) {
-            check.failure = "the payload of Help never reached the display-decision step (display='" + report.display +
-                            "' reason='" + report.reason + "') - was the pure function never called?";
-            return check;
-        }
-        if (report.headless && (report.display != "log-only" || report.shown != 0 || report.panel_visible)) {
-            check.failure = "under a headless (offscreen) platform the display verdict of Help must be log-only and "
-                            "NOT ONE panel may be shown,"
-                            " the actual display='" +
-                            report.display + "' shown=" + std::to_string(report.shown) +
-                            " panel_visible=" + (report.panel_visible ? "1" : "0") +
-                            " - a modal exec() under a headless platform would wait forever";
-            return check;
-        }
-        if (outcome.help_kind == "usage" && outcome.help_payload != mmdm::gui::usage_text()) {
-            check.failure = "the payload of Help -> Usage is NOT usage_text() (mmdm_gui --help prints exactly that) - "
-                            "did the window side hand-copy a second usage text? payload " +
-                            std::to_string(outcome.help_payload.size()) + " bytes vs usage_text() " +
-                            std::to_string(mmdm::gui::usage_text().size()) + " bytes";
-            return check;
-        }
-        const std::string panel_text = window.help_panel_text().toStdString();
-        if (panel_text != outcome.help_payload) {
-            check.failure =
-                "the live widget text in the help panel and the payload in the verdict are not the same one (panel " +
-                std::to_string(panel_text.size()) + " bytes vs payload " + std::to_string(outcome.help_payload.size()) +
-                " bytes) - the widget and the probe must read the SAME verdict";
-            return check;
-        }
-        QStatusBar *bar = window.findChild<QStatusBar *>(QString::fromUtf8("mmdm_statusbar"));
-        const std::string held = bar != nullptr ? bar->currentMessage().toStdString() : std::string();
-        const std::string folded = mmdm::gui::one_line(outcome.help_payload);
-        const bool has = !folded.empty() && held.size() >= folded.size() &&
-                         held.compare(held.size() - folded.size(), folded.size(), folded) == 0;
-        if (!has) {
-            check.failure = "the payload of Help cannot be read in the status bar line (the root cause: the verdict "
-                            "only reached the log and the probe) - "
-                            "the status bar currently holds " +
-                            std::to_string(held.size()) + " bytes, the payload folded onto one line is " +
-                            std::to_string(folded.size()) + " bytes";
-            return check;
-        }
-    }
-    check.ok = true;
-    return check;
-}
-
 std::string viewport_identity(const mmdm::gui::MainWindow &window) {
     if (window.viewport() == nullptr)
         return std::string();
@@ -831,7 +690,7 @@ StepCounts the_counts_of_one_call(std::size_t account_before, std::size_t accoun
     return counts;
 }
 
-//  这一步的标签说的是"怎么写的"，不是"做了什么"：--op 那条路交出它自己那份动词串，脚本那条路交出算子名加参数。
+//  这一步的标签说的是"怎么写的"，不是"做了什么"：脚本里那一行写成算子名加参数。
 std::string the_label_of_a_call(const std::string &operator_name, const mmdm::Params &params) {
     std::string label = operator_name;
     for (const auto &param : params)
@@ -844,8 +703,7 @@ struct StepReport {
     bool failed = false;
 };
 
-//  一条输入的那一步，事实行只有这一份：--op 与 --script 两条输入都从这里印，所以"两边的输出逐字节相同"不是
-//  靠两份照着写的代码维持的。
+//  一步的事实行只有这一份：脚本里每一条最外层调用都从这里印。
 StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_t index, const std::string &label,
                                        const mmdm::gui::AppOutcome &outcome, const StepCounts &counts, long long op_ms,
                                        const ProgressInstrument &instrument,
@@ -944,61 +802,10 @@ void copy_the_records_the_call_left(mmdm::gui::AppSession &session, const mmdm::
     }
 }
 
-//  --op 那条输入：一个字节都不变。方言解析、每一拍的事实行与探针自己的两条判词都在这里。
-bool run_the_operations_through_the_window(mmdm::gui::MainWindow &window, const WindowProbeRequest &args, bool headless,
-                                           ProgressInstrument &instrument) {
-    bool failed = false;
-    std::printf("[INFO] gui window probe: below are the RAW verdicts of every --op"
-                " (the probe only reports facts; the expected values are judged by the tests outside - only "
-                "one-line-per-trigger"
-                " and a not-implemented item must name its ticket number are verdicts of the probe itself)\n");
-    for (std::size_t i = 0; i < args.ops.size(); ++i) {
-        const mmdm::gui::WindowOp &op = args.ops[i];
-        const std::size_t account_before = window.session().session_account().size();
-        const std::size_t record_before = window.session().front_end_record().size();
-        instrument.reset();
-        instrument.arm();
-        const mmdm::gui::Viewport::ViewNavigationEvents nav_before = the_navigation_events(window);
-        const mmdm::gui::AppOutcome &outcome = window.run_window_op(op);
-        const std::string widget_upload_sha256 = outcome.upload_ok && window.viewport() != nullptr
-                                                     ? viewport_scene_digest(window.viewport()->scene())
-                                                     : std::string();
-        instrument.disarm();
-        const long long op_ms = instrument.op_ms();
-        const std::size_t account_after = window.session().session_account().size();
-        const std::size_t record_after = window.session().front_end_record().size();
-        const StepCounts counts = the_counts_of_one_call(account_before, account_after, record_before, record_after);
-        const StepReport facts =
-            print_the_facts_of_one_step(window, i, op.text, outcome, counts, op_ms, instrument, nav_before, headless);
-        if (facts.failed)
-            failed = true;
-        const OpCheck check = check_window_op(window, op, account_before, account_after, record_before, record_after,
-                                              facts.conclusion_upload_sha256, widget_upload_sha256);
-        if (!check.ok) {
-            std::fprintf(stderr, "[FAIL] window op %d %s: %s\n", static_cast<int>(i), op.text.c_str(),
-                         check.failure.c_str());
-            failed = true;
-            continue;
-        }
-        if (!outcome.ok) {
-            const mmdm::gui::AppAction *spec =
-                op.kind == mmdm::gui::WindowOpKind::Trigger ? mmdm::gui::find_app_action(op.name) : nullptr;
-            const bool designed_refusal = spec != nullptr && spec->ticket != 0;
-            if (!designed_refusal) {
-                std::fprintf(stderr, "[FAIL] window op %d %s: the command named a refusal (rc=1): %s\n",
-                             static_cast<int>(i), op.text.c_str(), outcome.message.c_str());
-                failed = true;
-            }
-        }
-    }
-    return failed;
-}
-
 //  脚本那条输入：窗口那一条 Python 出口原样复用（binding 就是这扇窗口的 WindowSessionAccess），观测口只有一个，
-//  接在最外层、判词与同步缝之后 —— 所以脚本里每一条最外层调用都印出与 --op 同一套事实行。
+//  接在最外层、判词与同步缝之后 —— 所以脚本里每一条最外层调用都印出同一套事实行。
 bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const WindowProbeRequest &args, bool headless,
-                                       ProgressInstrument &instrument, std::size_t first_index,
-                                       std::size_t *calls_made) {
+                                       ProgressInstrument &instrument, std::size_t *calls_made) {
     ScriptArmReport report;
     mmdm::gui::WindowSessionAccess binding(&window.session(), &window, mmdm::gui::has_a_real_window(),
                                            std::string("window_probe"));
@@ -1009,12 +816,12 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
                 " values are judged by the tests outside)\n",
                 args.script_path.c_str());
     std::fflush(stdout);
-    std::size_t index = first_index;
+    std::size_t index = 0;
     mmdm::gui::Viewport::ViewNavigationEvents nav_before = the_navigation_events(window);
     instrument.reset();
     instrument.arm();
     //  进度那几格（first_event_ms / last_event_ms）要量的是"这一次调用期间"，与观察口那只表的零点同源：
-    //  所以最外层调用一开始就重起那只表，收尾时停表。--op 那条路每一格都是这么量的。
+    //  所以最外层调用一开始就重起那只表，收尾时停表。
     binding.set_call_prepare([&instrument](const std::string &) {
         instrument.reset();
         instrument.arm();
@@ -1022,16 +829,16 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
     binding.set_call_observer([&](const mmdm::gui::WindowCallObservation &call) {
         instrument.disarm();
         //  这一步的答案照菜单行那一处收尾：判据那几族事实行读的是"窗口站在哪"那一份答案，而脚本的一次
-        //  调用没有外层的 run_the_operator_call 替它把答案交给窗口 —— 不交，两条输入说的就是两扇不同的窗口。
+        //  调用没有外层的 run_the_operator_call 替它把答案交给窗口 —— 不交，印出的就是一扇没被说过的窗口。
         mmdm::gui::AppOutcome folded = mmdm::gui::fold_the_answer(
             window.session(), call.operator_name, call.operator_name, call.status, call.result, call.problem);
         if (call.status == mmdm::CallStatus::Ran)
             copy_the_records_the_call_left(window.session(), call, &folded);
-        //  组合型算子已经把内层那条命令的答案交出来了：读那一份。自己再 fold 一份把它盖掉， --op 那条路的 action= / command= 就与这一条不同了。
+        //  组合型算子已经把内层那条命令的答案交出来了：读那一份。自己再 fold 一份把它盖掉，action= / command= 就与那条命令说的不同了。
         const bool read_the_inner = call.status == mmdm::CallStatus::Ran && call.the_inner_answer_landed &&
                                     !binding.the_answer_was_the_one_line_verdict();
         mmdm::gui::AppOutcome folded_here = std::move(folded);
-        //  pixel_of 那一行 [PIXEL-OF] 读的是算子刚刚算出来的那份投影：两条输入都从同一处取，谁都不重算。
+        //  pixel_of 那一行 [PIXEL-OF] 读的是算子刚刚算出来的那份投影：探针与算子从同一处取，谁都不重算。
         if (call.operator_name == mmdm::gui::kPixelOfOperatorName && call.status == mmdm::CallStatus::Ran)
             folded_here.bone_pixel = window.the_bone_pixel();
         const mmdm::gui::AppOutcome &outcome =
@@ -1242,13 +1049,9 @@ int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv) {
     window.set_export_progress_observer(
         [&instrument, &window](const mmdm::gui::AppExportProgress &event) { instrument.observe(event, window); });
 
-    if (!args.ops.empty())
-        failed = run_the_operations_through_the_window(window, args, headless, instrument) || failed;
     std::size_t script_calls = 0;
     if (args.script_given)
-        failed =
-            run_the_script_through_the_window(window, args, headless, instrument, args.ops.size(), &script_calls) ||
-            failed;
+        failed = run_the_script_through_the_window(window, args, headless, instrument, &script_calls) || failed;
 
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_report(window, QString::fromUtf8("window i18n after-ops"))));
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, QString::fromUtf8("window i18n after-ops"))));
@@ -1279,7 +1082,7 @@ int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv) {
                       "substituted.)";
         } else if (!window.session().has_session()) {
             refusal = "--shot: there is NO SESSION yet (first File -> New Project / Import PMX . VMD,"
-                      " or --op open-model:<pmx> --op open-motion:<vmd>) - "
+                      " or one --script that calls open_model / open_motion) - "
                       "the gap registered in item 7 is exactly that there is no picture of a real window WITH a model "
                       "loaded.";
         }
@@ -1325,7 +1128,7 @@ int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv) {
         "ledger=%s (exactly one line per trigger, in the session's own account when the action really acted and in the "
         "front-end record otherwise; the session state, the sha256 of the bytes to upload and the real upload ledger "
         "are above)\n",
-        mmdm::gui::app_actions().size(), args.ops.size() + script_calls, window.session().session_account().size(),
+        mmdm::gui::app_actions().size(), script_calls, window.session().session_account().size(),
         window.session().front_end_record().size(), window.viewport() != nullptr ? window.viewport()->width() : 0,
         window.viewport() != nullptr ? window.viewport()->height() : 0, final_ledger.uploads,
         headless ? "unavailable(offscreen)" : "real");
@@ -1336,7 +1139,7 @@ int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv) {
             "that set_scene()"
             " hands over in a real window). To read the real ledger: set QT_QPA_PLATFORM=windows and run the same "
             "command again"
-            " (after every op the probe waits for a REAL upload, then prints a [VIEWPORT] line + the ledger op).\n");
+            " (after every call the probe waits for a REAL upload, then prints a [VIEWPORT] line + the ledger).\n");
     } else {
         std::printf(
             "[INFO] gui window probe: real window (platform=%s) - uploads=%zu, first identity %s,"

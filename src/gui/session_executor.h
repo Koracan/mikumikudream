@@ -70,7 +70,7 @@ struct WindowCallObservation {
     long long account_lines = 0;
     long long record_lines = 0;
     long long op_ms = 0;
-    //  这一次最外层调用把不把内层那条命令的答案交出来（点一行 / 按一个菜单项 / 按一个键那几族都是这样收尾的）：读的人据此照 run_the_windows_own_operator 的规矩读那一份。
+    //  这一次最外层调用把不把内层那条命令的答案交出来（点一行 / 按一个菜单项 / 按一个键那几族都是这样收尾的）：读的人据此读内层那一份。
     bool the_inner_answer_landed = false;
 };
 

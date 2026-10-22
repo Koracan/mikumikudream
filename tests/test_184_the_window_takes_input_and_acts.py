@@ -10,7 +10,8 @@
 
 一、出口里那八个名字：可见性 Internal、只要 invoke 那条路、"要窗口"那一格、a_reading=false、参数面逐格对表
     （票面那张表，外加实测逼出来的 view_mouse 的 shift 那一格）。
-二、同一串旧动词在两个二进制上（本树那一份与 .dsh/tmp 下 01-02 的基线）逐行比对：事实行只许时长格不同，
+二、同一串操作在两个二进制上（本树那一份与 .dsh/tmp 下 01-02 的基线）逐行比对：本树那一份的输入是一份
+    脚本、基线那一份是旧动词串（冻结的那一份只认它），事实行只许时长格与"这一步的标签怎么写"那两处不同，
     说"这台机器"的那几行只许它自报的那几格（可执行文件所在目录、装载的那个解释器）不同。
 三、play 真的推进会话：答案里的控件游标 == 会话帧 == 状态文档那一帧。
 四、控制台自己那笔台帐恰好一行，它跑的代码落的行由那段代码自己算（票 03 裁决里那条盲区的兜底）。
@@ -76,8 +77,6 @@ PLAY_LINE = re.compile(r"^PLAY (?P<json>\{.*\})$")
 CONSOLE_LINE = re.compile(r"^CONSOLE (?P<json>\{.*\})$")
 SAID_LINE = re.compile(r"^SAID (?P<name>\S+) (?P<json>\{.*\})$")
 CLOSE_LINE = re.compile(r"^CLOSE (?P<json>\{.*\})$")
-VERSION_LINE = re.compile(r"^PYVERSION (?P<value>.*)$")
-PREFIX_LINE = re.compile(r"^PYPREFIX (?P<value>.*)$")
 STEP_STATUS = re.compile(r" ok=(?P<ok>[01]) status=(?P<status>\S+) action=(?P<action>\S*)"
                          r" command=(?P<command>\S*)")
 
@@ -257,71 +256,55 @@ def before_arm_problems(document):
 # 二、两个臂逐行比对
 # ---------------------------------------------------------------------------------------------------------------
 
-def version_reading(exe):
-    """那个臂自己报的"我是哪个解释器"：版本串与前缀，只从它自己那条 Python 出口读。"""
-    script = write_script("versions.py", 'import sys\nprint("PYVERSION " + sys.version)\n'
-                                         'print("PYPREFIX " + sys.prefix)\n')
-    proc = run_arm(exe, "python", "--script", script)
-    version, prefix = "", ""
-    for line in (proc.stdout or "").splitlines():
-        match = VERSION_LINE.match(line.strip())
-        if match:
-            version = match.group("value").strip()
-        match = PREFIX_LINE.match(line.strip())
-        if match:
-            prefix = match.group("value").strip()
-    if not version or not prefix:
-        raise AssertionError("the arm %s did not report its own interpreter (version=%r prefix=%r): that exit"
-                             " printed %s" % (exe, version, prefix, fold(text_of(proc))))
-    return {"version": version, "prefix": prefix}
+#   两个臂比的是产品的**事实行**：一步的 [STEP] 加七族各自的 print_*_evidence 行，再加探针另外几条事实行。
+#   探针自己的散文（[INFO] / [FAIL] 那几句）说的是"这一跑是怎么被驱动的"与"这一次拒绝怎么说"；两个相距
+#   几张票的二进制在那些句子上必然不同，而它们不是这条判据的对象。
+FACT_TAGS = frozenset((
+    "STEP", "PROGRESS", "STATUS", "CONSOLE", "HELP", "HELP-PAYLOAD", "PHYSICS", "PROPS", "OUTLINE",
+    "GIZMO", "VIEWPORT", "TIMELINE", "TIMELINE-LIVE", "PIXELS", "NAV", "PIXEL-OF", "CLOSE",
+))
+FACT_LINE = re.compile(r"^\[(?P<tag>[A-Z-]+)\] ")
+
+#   这一步的标签说的是"这一次输入是怎么写的"：冻结的那一份交一个旧动词串，今天这一棵交算子名加参数。
+#   归一化只到这一格为止：它后面每一格（ok / status / action / command / 账 / 上传 / 状态 / message）照旧比。
+STEP_LABEL = re.compile(r"^(\[STEP\] window op \d+ ).*?( ok=.*)$")
 
 
-def the_machine_cells(exe, reading):
-    """这台机器那几格：可执行文件自己所在的目录、它装载的那个解释器（版本串与前缀）。都是产品自报的。"""
-    cells = []
-    directory = os.path.dirname(os.path.abspath(exe))
-    for value in (directory, directory.replace("\\", "/"), directory.replace("/", "\\")):
-        cells.append(value)
-    for raw in (reading["version"], reading["prefix"]):
-        for value in (raw, raw.replace("\\", "/"), raw.replace("/", "\\")):
-            cells.append(value)
-    return [value for value in cells if value]
-
-
-def masked_lines(text, exe, reading):
-    """事实行只掩产品自己声明为读数的时长格；说"这台机器"的那几行再掩掉它自报的那几格。"""
-    cells = the_machine_cells(exe, reading)
+def fact_lines(text):
+    """那几条事实行，时长格掩成 <ms>（产品自己声明为读数的那几格）。"""
     out = []
     for line in (text or "").split("\n"):
+        match = FACT_LINE.match(line)
+        if not match or match.group("tag") not in FACT_TAGS:
+            continue
+        line = STEP_LABEL.sub(lambda found: found.group(1) + "<how the input was written>" + found.group(2), line)
         line = CELL_TEXT.sub(
-            lambda match: match.group("key") + "=<ms>" if match.group("key").endswith("_ms") else match.group(0),
+            lambda found: found.group("key") + "=<ms>" if found.group("key").endswith("_ms") else found.group(0),
             line)
         line = READ_TIME.sub("(read <ms> ms)", line)
-        if line.startswith("[INFO]") or line.startswith("[WARN]"):
-            for value in cells:
-                line = line.replace(value, "<this-machine>")
         out.append(line)
     return out
 
 
-def parity_problems(left_text, right_text, left_exe, left_reading, right_exe, right_reading, what):
-    """两个臂的输出逐行对：空 = 它们说同一件事。"""
-    left = masked_lines(left_text, left_exe, left_reading)
-    right = masked_lines(right_text, right_exe, right_reading)
+def parity_problems(left_text, right_text, what):
+    """两个臂的事实行逐行对：空 = 它们说同一件事。"""
+    left = fact_lines(left_text)
+    right = fact_lines(right_text)
     problems = []
     for index in range(max(len(left), len(right))):
         one = left[index] if index < len(left) else "<no line>"
         other = right[index] if index < len(right) else "<no line>"
         if one == other:
             continue
-        problems.append("%s: line %d is not the same on the two arms\n  this tree: %r\n  the baseline: %r"
+        problems.append("%s: fact line %d is not the same on the two arms\n  this tree: %r\n  the baseline: %r"
                         % (what, index + 1, one[:400], other[:400]))
         if len(problems) >= 3:
-            problems.append("%s: (the rest is not printed; the two outputs are %d and %d lines long)"
+            problems.append("%s: (the rest is not printed; the two arms printed %d and %d fact line(s))"
                             % (what, len(left), len(right)))
             break
+    if not problems and not left:
+        problems.append("%s: the two arms printed not one fact line: this comparison spins on nothing" % what)
     return problems
-
 
 def step_rows(stdout):
     """探针那一串操作的事实行，按 op 文本找：{op 文本 -> 那一行的几格}。"""
@@ -416,13 +399,76 @@ def calls_run():
     return _RUNS[key]
 
 
+#   冻结的旧二进制只认方言串（基线臂），今天这一棵收的是一份脚本。同一个操作的两份写法一一对上：
+#   两列说的是同一件事，换的只是这一次输入怎么写的。不在表里的串会让这一臂当场红，而不是静默跑空。
+SCRIPT_LINE = {
+    "open-model:" + FIXTURE_MODEL: "mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
+    "open-motion:" + FIXTURE_MOTION: "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION,
+    "outline:3": "mmdm.invoke_operator('outline_row', row=3)",
+    "outline:1": "mmdm.invoke_operator('outline_row', row=1)",
+    "outline:0": "mmdm.invoke_operator('outline_row', row=0)",
+    "outline:9": "mmdm.invoke_operator('outline_row', row=9)",
+    "select:1": "mmdm.invoke_operator('select_bone', index=1)",
+    "view-mouse:press:middle:300,250":
+        "mmdm.invoke_operator('view_mouse', phase='press', button='middle', x=300, y=250)",
+    "view-mouse:move:400,300": "mmdm.invoke_operator('view_mouse', phase='move', x=400, y=300)",
+    "view-mouse:move:420,280": "mmdm.invoke_operator('view_mouse', phase='move', x=420, y=280)",
+    "view-mouse:release:middle":
+        "mmdm.invoke_operator('view_mouse', phase='release', button='middle')",
+    "view-mouse:wheel:2:359,332":
+        "mmdm.invoke_operator('view_mouse', phase='wheel', x=359, y=332, steps=2)",
+    "view-mouse:press:middle:shift:300,250":
+        "mmdm.invoke_operator('view_mouse', phase='press', button='middle', x=300, y=250, shift='on')",
+    "view-mouse:press:left:300,250":
+        "mmdm.invoke_operator('view_mouse', phase='press', button='left', x=300, y=250)",
+    "key:g": "mmdm.invoke_operator('viewport_key', key='g')",
+    "key:r": "mmdm.invoke_operator('viewport_key', key='r')",
+    "key:z": "mmdm.invoke_operator('viewport_key', key='z')",
+    "key:return": "mmdm.invoke_operator('viewport_key', key='return')",
+    "key:escape": "mmdm.invoke_operator('viewport_key', key='escape')",
+    "gizmo-mouse:move:400,320": "mmdm.invoke_operator('gizmo_mouse', phase='move', x=400, y=320)",
+    "gizmo-mouse:move:410,330": "mmdm.invoke_operator('gizmo_mouse', phase='move', x=410, y=330)",
+    "gizmo-mouse:move:400,330": "mmdm.invoke_operator('gizmo_mouse', phase='move', x=400, y=330)",
+    "gizmo-mouse:press:20,20": "mmdm.invoke_operator('gizmo_mouse', phase='press', x=20, y=20)",
+    "trigger:mmdm_action_view_viewport":
+        "mmdm.invoke_operator('trigger_action', action='mmdm_action_view_viewport')",
+    "trigger:mmdm_action_view_timeline":
+        "mmdm.invoke_operator('trigger_action', action='mmdm_action_view_timeline')",
+    "trigger:mmdm_action_view_panels":
+        "mmdm.invoke_operator('trigger_action', action='mmdm_action_view_panels')",
+    "trigger:mmdm_action_undo": "mmdm.invoke_operator('trigger_action', action='mmdm_action_undo')",
+    "console:import mmdm; mmdm.invoke_operator('set_frame', frame=4);"
+    " mmdm.invoke_operator('select_bone', index=1); mmdm.invoke_operator('undo')":
+        "mmdm.invoke_operator('console', code=\"import mmdm; mmdm.invoke_operator('set_frame', frame=4);"
+        " mmdm.invoke_operator('select_bone', index=1); mmdm.invoke_operator('undo')\")",
+    "console:1+1": "mmdm.invoke_operator('console', code='1+1')",
+    "console:a_name_that_was_never_defined":
+        "mmdm.invoke_operator('console', code='a_name_that_was_never_defined')",
+    "play:3": "mmdm.invoke_operator('play', ticks=3)",
+    "close-window": "mmdm.invoke_operator('close_window')",
+}
+
+
+#: 脚本里一条被拒的调用会抛出来：这三条要接住它，否则第一条就把整份脚本停下，后两条根本没跑。
+THE_REFUSED_OPS = ("outline:9", "key:z", "console:a_name_that_was_never_defined")
+
+
+def script_line_of(op):
+    line = SCRIPT_LINE.get(op)
+    if line is None:
+        raise AssertionError("this op has no script spelling in this file: %r (every op of the frozen arm has to"
+                             " say the same thing on today's arm)" % (op,))
+    if op in THE_REFUSED_OPS:
+        return "try:\n    %s\nexcept mmdm.ContextRefusedError:\n    pass" % line
+    return line
+
+
 def probe_run(ops):
     key = ("probe",) + tuple(ops)
     if key not in _RUNS:
-        argv = ["window_probe", "--profile", "none"]
-        for op in ops:
-            argv += ["--op", op]
-        _RUNS[key] = run_gui(*argv)
+        lines = ["import mmdm"] + [script_line_of(op) for op in ops]
+        path = write_script("probe-%d.py" % len(_RUNS), "\n".join(lines) + "\n")
+        _RUNS[key] = run_gui("window_probe", "--profile", "none", "--script", path)
     return _RUNS[key]
 
 
@@ -643,17 +689,12 @@ class TheWindowDoesTheSameThingAsBeforeTest(unittest.TestCase):
         cls.baseline = the_baseline_exe()
         if cls.baseline is None:
             raise skip_without_baseline()
-        cls.here_reading = version_reading(the_exe())
-        cls.there_reading = version_reading(cls.baseline)
 
     def arm_problems(self, name, ops):
         here = probe_run(ops)
         there = run_arm(self.baseline, "window_probe", "--profile", "none",
                         *[item for op in ops for item in ("--op", op)])
-        problems = parity_problems(here.stdout, there.stdout, the_exe(), self.here_reading, self.baseline,
-                                   self.there_reading, "%s: stdout" % name)
-        problems += parity_problems(here.stderr, there.stderr, the_exe(), self.here_reading, self.baseline,
-                                    self.there_reading, "%s: stderr" % name)
+        problems = parity_problems(here.stdout, there.stdout, name)
         if here.returncode != there.returncode:
             problems.append("%s: this tree answered rc=%d and the baseline rc=%d"
                             % (name, here.returncode, there.returncode))
@@ -666,12 +707,25 @@ class TheWindowDoesTheSameThingAsBeforeTest(unittest.TestCase):
                          "the string of ops this criterion calls green is not green here: %s"
                          % fold(probe_run(self.ACTS).stderr))
 
-    def test_the_named_refusals_are_the_same_word_for_word(self):
-        problems = self.arm_problems("refuses", self.REFUSES)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(probe_run(self.REFUSES).returncode, 1,
-                         "the three refusals this criterion names did not refuse: %s"
-                         % fold(probe_run(self.REFUSES).stderr))
+    def test_the_named_refusals_end_the_same_way(self):
+        #   拒绝那一句说的是"这一次怎么写的"（旧动词串 vs 算子名），所以两个臂**不逐字比这一格**：比的是
+        #   同一个请求在两个臂上都被拒（rc 一样），以及今天这一棵把那三件事各自点名。
+        here = probe_run(self.REFUSES)
+        there = run_arm(self.baseline, "window_probe", "--profile", "none",
+                        *[item for op in self.REFUSES for item in ("--op", op)])
+        self.assertNotEqual(here.returncode, 0,
+                            "the three refusals this criterion names did not refuse: %s"
+                            % fold(text_of(here)))
+        self.assertNotEqual(there.returncode, 0,
+                            "the frozen binary accepted one of the three requests this criterion calls a refusal: %s"
+                            % fold(text_of(there)))
+        refused = [line for line in fact_lines(here.stdout) if line.startswith("[STEP] ") and " ok=0 " in line]
+        self.assertEqual(len(refused), len(self.REFUSES) - len(TheWindowDoesTheSameThingAsBeforeTest.OPENS),
+                         "these requests did not each end as one refused step:\n%s" % fold(text_of(here)))
+        for needle in ("row 9", "a_name_that_was_never_defined"):
+            self.assertIn(needle, text_of(here),
+                          "the refusal does not name %r as the thing it was asked for:\n%s"
+                          % (needle, fold(text_of(here))))
 
     def test_closing_the_window_goes_the_same_way_and_the_window_is_gone(self):
         problems = self.arm_problems("closes", self.CLOSES)
@@ -684,13 +738,11 @@ class TheWindowDoesTheSameThingAsBeforeTest(unittest.TestCase):
 
     def test_a_changed_duration_is_not_a_difference_and_a_changed_fact_is(self):
         here = probe_run(self.ACTS)
-        reading = self.here_reading
-        durations = parity_problems(here.stdout.replace("op_ms=", "op_ms=9"), here.stdout, the_exe(), reading,
-                                    the_exe(), reading, "a duration cell")
+        durations = parity_problems(here.stdout.replace("op_ms=", "op_ms=9"), here.stdout, "a duration cell")
         self.assertEqual(durations, [], "a difference in one duration cell went red: the mask is too wide: %s"
                          % durations)
         broken = parity_problems(here.stdout.replace("account_delta=3", "account_delta=2"), here.stdout,
-                                 the_exe(), reading, the_exe(), reading, "a fact cell")
+                                 "a fact cell")
         self.assertTrue(broken, "a changed accounting count went green: this comparison has no teeth")
         self.assertIn("account_delta", "\n".join(broken), broken)
 
@@ -734,7 +786,8 @@ class PlayMovesTheSessionNotOnlyTheCursorTest(unittest.TestCase):
 
 class TheConsoleKeepsItsOwnLedgerToOneLineTest(unittest.TestCase):
 
-    CONSOLE_OP = "console:import mmdm;"
+    #   [STEP] 的标签是"算子名 + 参数"：那次控制台调用的标签以它跑的那段代码开头。
+    CONSOLE_OP = "console code=import mmdm;"
 
     def test_the_console_says_how_much_code_it_ran_and_what_it_concluded(self):
         said = one_payload(calls_run(), CONSOLE_LINE)

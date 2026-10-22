@@ -842,6 +842,8 @@ INJECTION_VERBS = ("open-model:", "open-motion:", "open-project:", "save-project
                    "orbit:", "pan:", "zoom:", "align-camera", "assemble", "ledger",
                    "dump-bones:", "play:", "trigger:", "frame:")
 PROBE_ENTRY = "window_probe"
+#   自己那套 --op 参数面的入口（gizmo 那一族）：撤的是窗口探针那套动词，这两条入口的参数面一个字都不动。
+THE_ENTRIES_THAT_OWN_AN_OP_PARAMETER = ("gizmo_probe", "gizmo_window")
 
 
 class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
@@ -875,21 +877,34 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
         self.assertEqual(hits, [],
                          "a protocol injection verb appears in the help of a **visible** entry: %s" % hits)
 
-    def test_the_owning_internal_entry_documents_its_own_grammar(self):
+    def test_the_owning_internal_entry_documents_its_one_input(self):
         helped = stage_text(PROBE_ENTRY)
-        missing = [verb for verb in INJECTION_VERBS if verb not in helped]
-        self.assertEqual(missing, [],
-                         "the own help of %r does not document these ops (a new op becomes visible on this one): %s"
-                         % (PROBE_ENTRY, missing))
+        self.assertIn("--script <value>", helped,
+                      "the own help of %r does not declare its one input:\n%s" % (PROBE_ENTRY, helped))
+        self.assertNotIn("--op", helped,
+                         "the own help of %r still declares the retired input:\n%s" % (PROBE_ENTRY, helped))
+        self.assertNotIn("op grammar", helped,
+                         "the own help of %r still renders a verb grammar:\n%s" % (PROBE_ENTRY, helped))
 
-    def test_the_reading_is_not_vacuous(self):
-        refused = run_gui(PROBE_ENTRY, "--op", "no-such-op:text")
+    def test_the_retired_input_is_refused_by_name_and_points_at_the_one_input(self):
+        refused = run_gui(PROBE_ENTRY, "--op", "trigger:mmdm_action_new_project")
         blob = (refused.stdout or "") + (refused.stderr or "")
         self.assertEqual(refused.returncode, 2, text_of(refused))
-        missing = [verb for verb in INJECTION_VERBS if verb not in blob]
-        self.assertEqual(missing, [],
-                         "the refusal text of %r does not document these ops (this group of criteria has no material): %s"
-                         % (PROBE_ENTRY, missing))
+        self.assertIn("--op", blob, "the refusal does not name the input it was given: %s" % blob)
+        self.assertIn("--script", blob, "the refusal does not name the input this entry takes: %s" % blob)
+        self.assertIn("the old verb dialect is gone", blob, blob)
+        self.assertNotIn("[STEP]", (refused.stdout or ""),
+                         "a refusal means nothing at all happened:\n%s" % blob)
+
+    def test_the_entries_that_own_an_op_parameter_keep_it(self):
+        #   撤的是窗口探针那套动词；这几个入口的 --op 是它们自己的参数面。
+        for name in THE_ENTRIES_THAT_OWN_AN_OP_PARAMETER:
+            with self.subTest(entry=name):
+                self.assertIn("--op <value>", stage_text(name),
+                              "the own help of %r no longer declares its --op parameter:\n%s"
+                              % (name, stage_text(name)))
+                self.assertIn("op", declared_params_of(name),
+                              "the entry table of %r no longer declares its --op parameter" % name)
 
 
 class TheRealWindowParametersAreStillCollectedTest(unittest.TestCase):
@@ -1234,7 +1249,7 @@ def block_partition():
               ),
 
         block("everything-else",
-              "其余四十来条：两段式帮助的渲染、可见 / 内部划分、内部入口仍可调用、新旧拼写是同一份实现、默认值、帮助与声明之间的那个差（双向，含构造出来的非零现场）、每入口一条探针、协议注入动词只在内部入口 —— 它们彼此独立的读数，共享的只是**一个进程**（同块必须共享的那些；票 07 把两条模块并成一条之后，两族的第二段渲染走的是同一本账，所以它们必须是同一块）。产物路径：会落产物的那几条各写各的（internal-<入口>.png / default-size.png / same-path.png / old-spelling.png / real-window-param-window_probe-shot.png / stage-<入口>-with-an-undeclared-name.help，以及带 tag 的样本文件），彼此不相交、不共享可变状态。",
+              "其余四十来条：两段式帮助的渲染、可见 / 内部划分、内部入口仍可调用、新旧拼写是同一份实现、默认值、帮助与声明之间的那个差（双向，含构造出来的非零现场）、每入口一条探针、那套退役的动词不在任何可见面上、自己的 --op 参数面仍属那三个入口 —— 它们彼此独立的读数，共享的只是**一个进程**（同块必须共享的那些；票 07 把两条模块并成一条之后，两族的第二段渲染走的是同一本账，所以它们必须是同一块）。产物路径：会落产物的那几条各写各的（internal-<入口>.png / default-size.png / same-path.png / old-spelling.png / real-window-param-window_probe-shot.png / stage-<入口>-with-an-undeclared-name.help，以及带 tag 的样本文件），彼此不相交、不共享可变状态。",
               TheEntryAndTheOldSpellingAreOneImplementationTest.test_a_one_character_drift_between_the_two_spellings_would_be_red,
               TheEntryAndTheOldSpellingAreOneImplementationTest.test_each_entry_runs_and_the_old_spelling_says_the_same_thing,
               TheEntryAndTheOldSpellingAreOneImplementationTest.test_the_screenshot_entry_and_the_old_screenshot_flag_are_one_implementation,
@@ -1255,8 +1270,9 @@ def block_partition():
               TheEntryParameterTableIsTwoWayTest.test_the_rendered_set_equals_the_declared_set_for_every_entry,
               TheInjectionVerbsLiveBehindAnInternalEntryTest.test_no_injection_verb_is_in_any_visible_entry_help,
               TheInjectionVerbsLiveBehindAnInternalEntryTest.test_no_injection_verb_is_in_the_user_facing_help,
-              TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_owning_internal_entry_documents_its_own_grammar,
-              TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_reading_is_not_vacuous,
+              TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_entries_that_own_an_op_parameter_keep_it,
+              TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_owning_internal_entry_documents_its_one_input,
+              TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_retired_input_is_refused_by_name_and_points_at_the_one_input,
               TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_verifying_entry_is_declared_internal,
               TheInternalEntriesAreCallableButNotListedTest.test_each_internal_entry_still_renders_its_own_parameter_table,
               TheInternalEntriesAreCallableButNotListedTest.test_each_internal_entry_still_runs_and_refuses_what_it_does_not_declare,

@@ -17,8 +17,8 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 from test_59_window_wiring import (  # noqa: E402
-    assert_one_accounting_line, run_script_probe, run_probe, run_raw, script_file, text_of, steps,
-    one_step,
+    assert_one_accounting_line, run_script_probe, run_raw, script_file, text_of, steps, one_step,
+    trigger_call,
 )
 from test_13_gui_shell import gui_environment  # noqa: E402
 from gui_entries_support import declared_params_of, rendered_params  # noqa: E402
@@ -93,8 +93,7 @@ def gravity_profile(gravity):
     return repo_relative(path)
 
 
-#   会话编辑那一族在脚本里的写法：一行 = 一次算子调用（票 07 的标签格式是"算子名 + 参数"）。
-#   这些只是"怎么写的"：算子、参数、顺序与 --op 那条串说的是同一件事。
+#   会话编辑那一族在脚本里的写法：一行 = 一次算子调用（[STEP] 的标签就是"算子名 + 参数"）。
 def script_load(model, motion):
     return ("mmdm.invoke_operator('open_model', path=%r)" % model,
             "mmdm.invoke_operator('open_motion', path=%r)" % motion)
@@ -427,9 +426,9 @@ class ExportIsThePhysicsOneTest(unittest.TestCase):
 
     def test_a_menu_click_goes_through_the_same_command(self):
         product = work("export/menu.vmd")
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "trigger:mmdm_action_export_baked_vmd", profile=None,
-                                 env={"MMDM_FILE_DIALOG_ANSWERS": product})
+        proc = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
+                                  (trigger_call("mmdm_action_export_baked_vmd"),)), profile=None,
+                                env={"MMDM_FILE_DIALOG_ANSWERS": product})
         assert_export_is_the_physics_one(self, proc, product, self.cli_on, self.cli_off, note=self.note)
 
     def test_the_physics_off_branch_is_still_the_off_one(self):
@@ -473,9 +472,12 @@ class TheSwitchIsVisibleTest(unittest.TestCase):
         self.assertIn("physics=on", statuses[3]["statusbar"], statuses[3]["raw"])
 
     def test_the_about_box_shows_the_physics_state(self):
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "trigger:mmdm_action_help_about",
-                         "trigger:mmdm_action_view_physics", "trigger:mmdm_action_help_about",
-                         profile=None)
+        #   About 的正文读的是那一步 [STEP] 的 message= 那一格（脚本这条输入把它落在那里）。
+        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
+                                trigger_call("mmdm_action_help_about"),
+                                trigger_call("mmdm_action_view_physics"),
+                                trigger_call("mmdm_action_help_about"),
+                                profile=None)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         first = one_step(proc, 1)
@@ -801,7 +803,7 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
 
 class FailurePathsTest(unittest.TestCase):
     def test_switching_physics_without_a_session_is_refused_by_name(self):
-        proc = run_probe("trigger:mmdm_action_view_physics")
+        proc = run_script_probe(trigger_call("mmdm_action_view_physics"))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "switching physics with no session at all was green: \n %s" % blob)
         step = one_step(proc, 0)
@@ -816,7 +818,7 @@ class FailurePathsTest(unittest.TestCase):
 
     def test_an_unknown_profile_name_is_refused_by_name(self):
         proc = run_raw("window_probe", "--profile", "does-not-exist-yet",
-                       "--op", "open-model:" + FIXTURE_MODEL)
+                       "--script", script_file(["mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL]))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("does-not-exist-yet", blob, blob)
@@ -826,8 +828,8 @@ class FailurePathsTest(unittest.TestCase):
 
     def test_a_profile_path_that_does_not_exist_is_refused_at_parse_time(self):
         missing = TMP + "/no-such-profile.json"
-        proc = run_raw("window_probe", "--profile", missing, "--op",
-                       "open-model:" + FIXTURE_MODEL)
+        proc = run_raw("window_probe", "--profile", missing,
+                       "--script", script_file(["mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL]))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn(missing, blob, blob)
@@ -891,12 +893,16 @@ class FailurePathsTest(unittest.TestCase):
         self.assertFalse(os.path.isfile(absolute(dump)), "it was refused yet a product was left behind: %s" % dump)
         self.assertFalse(os.path.isfile(absolute(dump) + ".part"), "half a product was left behind: %s.part" % dump)
 
-    def test_dump_bones_without_a_path_is_a_parse_error(self):
-        proc = run_raw("window_probe", "--op", "dump-bones:")
+    def test_dump_bones_without_a_path_is_refused_by_name(self):
+        #   先坐好一次会话：没有会话时那条具名拒绝是"没有场景"，量不到"要一个产物路径"这一句。
+        proc = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
+                                  ("mmdm.invoke_operator('dump_bones', output='')",)))
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("dump-bones", blob, blob)
-        self.assertIn("PRODUCT PATH", blob, blob)
+        self.assertNotEqual(proc.returncode, 0, blob)
+        step = one_step(proc, 2)
+        self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
+        self.assertEqual(step["command"], "dump_bones", step["raw"])
+        self.assertIn("PRODUCT PATH", step["message"], step["raw"])
 
     def test_the_entry_help_reports_exactly_the_parameters_the_entry_declares(self):
         #   票 07 之后这个入口的调用点写的是脚本（--script），"方言的拒绝文本里那句完整语法"不再是

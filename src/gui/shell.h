@@ -3,7 +3,6 @@
 #include "control/host.h"
 #include "session/app_session.h"
 #include "gui/console_panel.h"
-#include "gui/window_op_dialect.h"
 #include "gui/outliner.h"
 #include "gui/properties_panel.h"
 #include "gui/usage_text.h"
@@ -137,10 +136,8 @@ class MainWindow : public QMainWindow {
     };
     ExportProgressFeedback export_progress_feedback() const;
 
-    const AppOutcome &run_window_op(const WindowOp &op);
     const AppOutcome &run_the_session_operator(const char *name, const mmdm::Params &params,
                                                const std::string &action = std::string());
-    const AppOutcome &run_the_path_operator(const char *name, const std::string &path);
 
     //  界面层那八条算子的收尾就这两处：内层那条命令的答案交给控件（让它跟上）并记下这一次调用落到了
     //  内层；内层那条命令自己已经画过画面时只记后者。探针读的是内层那一份答案，算子不另造一份。
@@ -170,9 +167,6 @@ class MainWindow : public QMainWindow {
 
   private:
     void build_menus();
-    AppOutcome &run_the_windows_own_operator(const char *name, const mmdm::Params &params);
-    //  算子跑完之后的收尾之一：判词要由应用那一步写下去（状态栏 `failed: ...`），基线那几个动词就是自己调的。
-    AppOutcome &the_status_cell_says_what_this_call_did(AppOutcome &landed);
     void sync_menu_states();
     void apply_outcome(AppOutcome &outcome);
     std::string the_status_text_of(const AppOutcome &outcome) const;

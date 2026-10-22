@@ -27,11 +27,11 @@ from test_13_gui_shell import gui_environment                       # noqa: E402
 from test_59_window_wiring import (                                # noqa: E402 —— 夹具的位置与那条窗口算子的路只有那一份
     FIXTURE_MODEL,
     FIXTURE_MOTION,
-    run_probe,
+    run_script_probe,
     steps,
     text_of,
 )
-from test_62_viewport_timeline_binding import ledger_cells_of      # noqa: E402 —— 上传账那几格怎么读只有那一份
+from test_62_viewport_timeline_binding import call, ledger_cells_of  # noqa: E402 —— 上传账那几格怎么读只有那一份
 from test_178_the_camera_move_does_not_skin import skin_count_of    # noqa: E402 —— 蒙皮次数那一格只有那一份
 from test_92_control_port import Port                              # noqa: E402 —— 起窗口 / 发请求只有那一份
 
@@ -56,8 +56,9 @@ LOAD_COMMAND = ("import mmdm; mmdm.invoke_operator('open_model', path=%r)['data'
                 "mmdm.invoke_operator('set_preview', name='real-time')['data']"
                 % (FIXTURE_MODEL, FIXTURE_MOTION))
 
-#: 窗口算子那一路要跑的那串 op：装载、换一帧、然后问账（账答的是最后那一次上传）。
-LEDGER_OPS = ("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, "frame:5", "ledger")
+#: 窗口算子那一路要跑的那串调用：装载、换一帧、然后问账（账答的是最后那一次上传）。
+LEDGER_OPS = (call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
+              call("set_frame", frame=5), call("viewport_ledger"))
 
 #: 真显示：这一族读数要一台**真窗口**（无头那一族没有 RHI，上传账是空的）。
 REAL_DISPLAY = {"QT_QPA_PLATFORM": "windows"}
@@ -114,7 +115,7 @@ def _delta(before, after):
 
 def _ledger_reading():
     """上传账那一格（窗口算子那一条路）的答案：它自己报的那几格与这一批的身份。"""
-    proc = run_probe(*LEDGER_OPS, env=dict(REAL_DISPLAY), profile="stable")
+    proc = run_script_probe(*LEDGER_OPS, env=dict(REAL_DISPLAY), profile="stable")
     if proc.returncode != 0:
         raise AssertionError("the window probe did not run (rc=%s): %s"
                              % (proc.returncode, text_of(proc)[-400:]))
