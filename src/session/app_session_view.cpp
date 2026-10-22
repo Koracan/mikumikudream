@@ -215,34 +215,6 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
     return finish_a_reading(std::move(outcome));
 }
 
-AppOutcome AppSession::note_viewport_assembly(const std::string &action) {
-    AppOutcome outcome = begin("assemble_viewport", action);
-    const AppViewport assembly = assemble_viewport();
-    outcome.viewport_size_known = viewport_size_known();
-    outcome.viewport_width = viewport_width_;
-    outcome.viewport_height = viewport_height_;
-    if (!assembly.ok) {
-        outcome.status = "refused";
-        outcome.message = "assembly (the batch of bytes the viewport uploads) was refused:" + assembly.problem;
-        last_error_ = outcome.message;
-        return finish(std::move(outcome));
-    }
-    outcome.ok = true;
-    outcome.status = "ok";
-    outcome.message =
-        "assembly: session frame " + std::to_string(assembly.frame) + ", viewport " + std::to_string(assembly.width) +
-        "x" + std::to_string(assembly.height) + " (aspect " + number_text(static_cast<double>(assembly.scene.aspect)) +
-        "), " + std::to_string(assembly.scene.vertex_bytes / sizeof(float) / cpu_render::kViewportVertexFloats) +
-        " vertices + " + std::to_string(assembly.scene.index_bytes / sizeof(std::uint32_t)) + " indices (" +
-        std::to_string(assembly.scene.vertex_bytes) + " + " + std::to_string(assembly.scene.index_bytes) +
-        " bytes), identity " + assembly.scene.identity + "; camera " + assembly.scene.camera_source +
-        " (from_track=" + (assembly.scene.camera_from_track ? "true" : "false") +
-        ", camera_matrix_sha256=" + assembly.scene.camera_matrix_sha256 + ")";
-    outcome.message += "; " + vertex_buffer_cells(*this);
-    fill_appearance_from(&outcome, assembly);
-    return finish(std::move(outcome));
-}
-
 AppOutcome AppSession::note_playback(int ticks, int from_frame, int to_frame, int session_frame,
                                      const std::string &action) {
     AppOutcome outcome = begin("playback_ticks", action);

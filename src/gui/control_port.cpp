@@ -4,6 +4,8 @@
 #include "control/control_port_declaration.h"
 #include "core/app_paths.h"
 #include "gui/i18n.h"
+#include "gui/interface_layer_operators.h"
+#include "gui/interface_reading_operators.h"
 #include "gui/session_executor.h"
 #include "gui/shell.h"
 #include "io/json_writer.h"
@@ -246,9 +248,11 @@ bool live_modal_up() {
 
 std::string window_readings_json(const MainWindow &window, long long polls, long long served, long long dropped,
                                  bool modal) {
+    //   那两格几何的来源是 window 算子的答案（the_window_answer），端口自己不另量一遍。
+    const TheWindowAnswer geometry = the_window_answer(window, std::string(kControlPortSurface));
     std::string out = "{";
-    out += json::quote("width") + ":" + json::integer(window.width());
-    out += "," + json::quote("height") + ":" + json::integer(window.height());
+    out += json::quote("width") + ":" + json::integer(geometry.width);
+    out += "," + json::quote("height") + ":" + json::integer(geometry.height);
     out += "," + json::quote("event_polls") + ":" + json::integer(polls);
     out += "," + json::quote("served") + ":" + json::integer(served);
     out += "," + json::quote("dropped") + ":" + json::integer(dropped);
@@ -297,7 +301,13 @@ class WindowPortView final : public mmdm::HostView {
 
     bool modal_is_up() override { return mmdm::gui::live_modal_up(); }
 
-    std::string live_widgets_json() override { return window_.live_widgets_json(); }
+    //   这一块由 widgets 算子背书：同一个 binding、同一个答案，端口不另有一份活控件读数。
+    std::string live_widgets_json() override {
+        mmdm::OperatorResult answer;
+        std::string problem;
+        binding_->run_the_operator(kWidgetsOperatorName, mmdm::Params(), answer, &problem);
+        return answer.data_json;
+    }
 
     void show_the_session_now() override { window_.show_the_session_now(); }
 

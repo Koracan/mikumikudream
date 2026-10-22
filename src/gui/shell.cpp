@@ -1,6 +1,7 @@
 #include "gui/shell.h"
 
 #include "gui/i18n.h"
+#include "gui/interface_layer_operators.h"
 #include "cpu_render/renderer.h"
 #include "session/phase_ledger.h"
 #include "gui/interface_layer_operators.h"
@@ -10,6 +11,7 @@
 #include "gui/viewport.h"
 #include "gui/viewport_rhi.h"
 #include "io/json_writer.h"
+#include "report/digest.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
@@ -739,24 +741,16 @@ const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
         return run_the_session_operator("select_bone", params);
     }
     case WindowOpKind::Assemble:
-        outcome = session_.note_viewport_assembly();
-        break;
+        //   同一批装配只有一个答案：这一步问的就是 appearance 那一份（没有第二个装配读数）。
+        return run_the_session_operator("appearance", mmdm::Params());
     case WindowOpKind::Play: {
         mmdm::Params params;
         params["ticks"] = std::to_string(op.count);
         return run_the_windows_own_operator(kPlayOperatorName, params);
     }
-    case WindowOpKind::ViewportLedger: {
-        const ViewportLedger ledger = viewport_ledger();
-        //   这一拍那几格（新建了几个缓冲、传了多少字节、凭什么跳过）跟着最后那一条记录走。
-        UploadFacts facts;
-        if (viewport_ != nullptr && !viewport_->uploads().empty())
-            facts = viewport_->uploads().back().facts;
-        outcome = session_.note_viewport_ledger(ledger.uploads, ledger.first_identity, ledger.last_identity,
-                                                ledger.last_scene_frame, ledger.last_vertex_bytes,
-                                                QGuiApplication::platformName().toStdString(), facts);
-        break;
-    }
+    case WindowOpKind::ViewportLedger:
+        //   这一条读数有名字了（viewport_ledger），动词只是把同一件事写成一次算子调用。
+        return run_the_session_operator(kViewportLedgerOperatorName, mmdm::Params());
     //   四条手势是一条算子，op 串那几个前缀只是把一段文本写成参数。
     case WindowOpKind::Orbit:
         return run_the_session_operator("move_camera", move_camera_params(EditorCameraGesture::Orbit, op.dx, op.dy, 0));
@@ -767,9 +761,19 @@ const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
                                         move_camera_params(EditorCameraGesture::Zoom, 0.0f, 0.0f, op.steps));
     case WindowOpKind::AlignCamera:
         return run_the_session_operator("move_camera", move_camera_params(EditorCameraGesture::Align, 0.0f, 0.0f, 0));
-    case WindowOpKind::PixelOf:
-        outcome = session_.note_bone_pixel(op.bone);
-        break;
+    case WindowOpKind::PixelOf: {
+        //   探针那一行事实读的是会话自己的这一份投影（唯一实现 project_bone_pixel），而且要在这一条算
+        //   子跑完之前取：交画面那一步会把世界退回到"还没求值到这一帧"，之后再取到的是静止姿势。
+        //   动词本身已经是一条读数算子，这一格只是把同一份投影交给那一行。
+        GizmoSession::BonePixelProjection projection;
+        if (session_.gizmo().has_session())
+            projection = session_.gizmo().project_bone_pixel(op.bone);
+        mmdm::Params params;
+        params["bone"] = std::to_string(op.bone);
+        const AppOutcome &answer = run_the_session_operator(kPixelOfOperatorName, params);
+        last_outcome_.bone_pixel = projection;
+        return answer;
+    }
     case WindowOpKind::ViewMouse:
         return run_the_windows_own_operator(kViewMouseOperatorName, view_mouse_params(op.view_mouse));
     case WindowOpKind::Pick: {
@@ -895,75 +899,6 @@ void MainWindow::the_pointer_outcome_arrived(const GizmoOpResult &result) {
         return; // 拖拽过程里没有新键：重装配留到松开 / 确认那一下
     }
     apply_outcome(last_outcome_);
-}
-
-void MainWindow::sync_viewport_to_session() {
-    sync_viewport_size();
-    if (viewport_ == nullptr)
-        return;
-    AppSession::AppViewport assembly = session_.assemble_viewport();
-    if (status_ != nullptr && session_.has_session()) {
-        status_->showMessage(QString::fromUtf8(("session:" + session_.state_text()).c_str()));
-    }
-    hand_over_session_scene(assembly.ok ? std::move(assembly.scene) : ViewportScene{});
-    refresh_panels();
-}
-
-void MainWindow::show_the_session_now() {
-    sync_viewport_size();
-    if (viewport_ == nullptr)
-        return;
-    AppSession::AppViewport assembly = session_.assemble_viewport();
-    show_the_session_now(assembly.ok ? std::move(assembly.scene) : ViewportScene{});
-}
-
-void MainWindow::show_the_session_now(ViewportScene &&next) {
-    if (timeline_ != nullptr) {
-        if (TimelineSession *live = session_.timeline_session()) {
-            const AppState state = session_.state();
-            const int initial = state.frame >= 0 ? state.frame : state.start_frame;
-            timeline_->attach_session(live, state.start_frame, state.end_frame, initial);
-        } else {
-            timeline_->detach_session();
-        }
-    }
-    hand_over_session_scene(std::move(next));
-    refresh_panels();
-    sync_resident_beat();
-}
-
-void MainWindow::resident_world_beat() {
-    if (!session_.resident_world_beat())
-        return;
-    sync_viewport_size();
-    if (viewport_ == nullptr)
-        return;
-    AppSession::AppViewport assembly = session_.assemble_viewport();
-    if (!assembly.ok)
-        return;
-    viewport_->arm_beat_present();
-    PhaseTimer timer(Phase::ViewportBeatHandOver);
-    hand_over_session_scene(std::move(assembly.scene));
-}
-
-bool MainWindow::resident_beat_wanted() const {
-    if (!isVisible() || isMinimized())
-        return false;
-    return session_.resident_loop_wanted();
-}
-
-void MainWindow::sync_resident_beat() {
-    if (timeline_ == nullptr)
-        return;
-    const bool wanted = resident_beat_wanted();
-    if (wanted == resident_beat_installed_)
-        return;
-    resident_beat_installed_ = wanted;
-    if (wanted) {
-        timeline_->set_resident_beat([this]() { this->resident_world_beat(); });
-    } else {
-        timeline_->set_resident_beat(std::function<void()>());
-    }
 }
 
 void MainWindow::showEvent(QShowEvent *event) {
@@ -1228,6 +1163,75 @@ std::string MainWindow::live_widgets_json() const {
                json::quote(nominal_beat_period_ms_text()) + "," + json::quote("beat_count") + ":" +
                json::integer(timeline_->beat_count()) + "," + json::quote("schedule_lag_ms") + ":" +
                json::integer(timeline_->schedule_lag_ms()) + "}";
+    }
+    out += "," + json::quote("outline") + ":";
+    if (outliner_ == nullptr) {
+        out += "null";
+    } else {
+        out += "{" + json::quote("rows") + ":" + json::integer(outliner_->rows_in_widget()) + "," +
+               json::quote("selected_row") + ":" + json::integer(outliner_->selected_row()) + "," +
+               json::quote("selected_bone") + ":" + json::integer(outliner_->selected_bone()) + "," +
+               json::quote("selected_name") + ":" + json::quote(outliner_->selected_name()) + "," +
+               json::quote("wired") + ":" + (outliner_->wired() ? "true" : "false") + "}";
+    }
+    out += "," + json::quote("properties") + ":";
+    if (properties_ == nullptr) {
+        out += "null";
+    } else {
+        const PropertiesPanel::LiveFields live = properties_->live_fields();
+        out += "{" + json::quote("has_bone") + ":" + (live.has_bone ? "true" : "false") + "," + json::quote("bone") +
+               ":" + json::integer(live.bone) + "," + json::quote("bone_name") + ":" + json::quote(live.bone_name) +
+               "," + json::quote("frame") + ":" + json::integer(live.frame) + "," + json::quote("fields") + ":" +
+               json::integer(static_cast<long long>(live.fields)) + "," + json::quote("pose_line") + ":" +
+               json::quote(live.pose_line) + "," + json::quote("values") + ":[";
+        for (std::size_t k = 0; k < live.values.size(); ++k) {
+            if (k != 0)
+                out += ",";
+            out += "{" + json::quote("component") + ":" + json::quote(live.values[k].first) + "," +
+                   json::quote("value") + ":" + json::number(live.values[k].second) + "}";
+        }
+        out += "]}";
+    }
+    out += "," + json::quote("help") + ":{";
+    {
+        const std::string text = help_panel_text().toStdString();
+        std::size_t lines = 0;
+        for (const char ch : text) {
+            if (ch == '\n')
+                ++lines;
+        }
+        out += json::quote("bytes") + ":" + json::integer(static_cast<long long>(text.size())) + "," +
+               json::quote("lines") + ":" + json::integer(static_cast<long long>(lines)) + "," + json::quote("sha256") +
+               ":" + json::quote(mmdm::sha256_of_text(text)) + "," + json::quote("panel_visible") + ":" +
+               (help_display_.panel_visible ? "true" : "false") + "," + json::quote("display") + ":" +
+               json::quote(help_display_.display) + "}";
+    }
+    out += "," + json::quote("console") + ":";
+    if (console_ == nullptr) {
+        out += "null";
+    } else {
+        out += "{" + json::quote("visible") + ":" + (console_->visible() ? "true" : "false") + "," +
+               json::quote("executions") + ":" + json::integer(console_->executions()) + "," +
+               json::quote("text_sha256") + ":" +
+               json::quote(mmdm::sha256_of_text(console_->panel_text().toStdString())) + "}";
+    }
+    out += "," + json::quote("pixels") + ":";
+    {
+        const int widget_width = viewport_ != nullptr ? viewport_->width() : 0;
+        const int widget_height = viewport_ != nullptr ? viewport_->height() : 0;
+        const int assembly_width = session_.viewport_width();
+        const int assembly_height = session_.viewport_height();
+        const int picking_width = session_.gizmo().viewport_width();
+        const int picking_height = session_.gizmo().viewport_height();
+        const bool matched = widget_width > 0 && widget_height > 0 && assembly_width == widget_width &&
+                             assembly_height == widget_height && picking_width == widget_width &&
+                             picking_height == widget_height;
+        out += "{" + json::quote("widget_width") + ":" + json::integer(widget_width) + "," +
+               json::quote("widget_height") + ":" + json::integer(widget_height) + "," + json::quote("assembly_width") +
+               ":" + json::integer(assembly_width) + "," + json::quote("assembly_height") + ":" +
+               json::integer(assembly_height) + "," + json::quote("picking_width") + ":" +
+               json::integer(picking_width) + "," + json::quote("picking_height") + ":" +
+               json::integer(picking_height) + "," + json::quote("matched") + ":" + (matched ? "true" : "false") + "}";
     }
     out += "}";
     return out;

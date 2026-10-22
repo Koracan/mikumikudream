@@ -16,6 +16,10 @@ from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
 from test_59_window_wiring import account_line_of  # noqa: E402
 
+#: 票 05：这三条动词调的是声明为"读"的算子（pixel_of / viewport_ledger / 与 appearance 同一批装配
+#: 的那一条），读一次一行账都不写 —— 这一族"恰好一行"那条判词跟着这一格走。
+READING_VERBS = ("pixel-of", "ledger", "assemble")
+
 import tmp_root
 
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
@@ -353,10 +357,23 @@ class ProbeCase(unittest.TestCase):
         self.assertIsNotNone(timeline, "op #%d is missing its [TIMELINE] line:\n%s" % (index, blob))
 
         expected = account_line_of(step["op"], step["ok"] == "1") if account_delta is None else account_delta
-        self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
-                         "op '%s' wrote %s session-account line(s) and %s front-end-record line(s) (expected"
-                         " exactly ONE line altogether) - was this one not wired to the session?:\n%s"
-                         % (step["op"], step["account_delta"], step["record_delta"], step["raw"]))
+        if step["op"].split(":", 1)[0] in READING_VERBS:
+            #   票 05：读一次一行账都不写 —— 会话账那一格恒为 0，跑成了的那一次前台记录也是 0。
+            #   前台记录唯一还会有那一行的场合，是框架在算子跑起来之前就把这一次调用拒了（那不是读数
+            #   落的账，是拒绝本身记在窗口那一侧）。
+            self.assertEqual(step["account_delta"], "0",
+                             "op '%s' is a reading and it grew the SESSION ACCOUNT by %s line(s):\n%s"
+                             % (step["op"], step["account_delta"], step["raw"]))
+            if step["ok"] == "1":
+                self.assertEqual(step["record_delta"], "0",
+                                 "op '%s' is a reading, it ran, and it still landed %s front-end-record"
+                                 " line(s):\n%s" % (step["op"], step["record_delta"], step["raw"]))
+        else:
+            self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
+                             "op '%s' wrote %s session-account line(s) and %s front-end-record line(s)"
+                             " (expected exactly ONE line altogether) - was this one not wired to the"
+                             " session?:\n%s"
+                             % (step["op"], step["account_delta"], step["record_delta"], step["raw"]))
         self.assertEqual(step["account_delta"], str(expected),
                          "op '%s' grew the session account by %s lines (expected %s; the front-end record took"
                          " %s) - the account is what the session records about itself\n%s"
@@ -634,9 +651,13 @@ class EditReassemblyTest(ProbeCase):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         step, viewport, _ = self.assert_viewport_and_timeline_invariant(
             proc, 3, previous=viewports(proc)[2])
-        self.assertIn("assembly: session frame 6", step["message"], step["raw"])
-        self.assertIn("viewport %sx%s" % (viewport["width"], viewport["height"]), step["message"],
-                      step["raw"])
+        #   票 05：同一批装配只剩 appearance 一个答案，所以这一条读它的那一句。
+        self.assertIn("appearance: frame 6", step["message"], step["raw"])
+        self.assertEqual(step["command"], "appearance", step["raw"])
+        pixels = [row for row in proc.stdout.splitlines() if row.startswith("[PIXELS]")][3]
+        self.assertIn("widget=%sx%s" % (viewport["width"], viewport["height"]), pixels, pixels)
+        self.assertIn("matched=1", pixels,
+                      "the pixels this assembly used are not the widget's own pair:\n%s" % pixels)
         self.assertEqual(batch_of(viewport), batch_of(viewports(proc)[2]), viewport["raw"])
 
 
@@ -646,9 +667,9 @@ class FailurePathTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step, viewport, _ = self.assert_viewport_and_timeline_invariant(
-            proc, 0, ok=False, status="refused", words=("assembly", "no session yet"),
+            proc, 0, ok=False, status="refused", words=("appearance", "no scene"),
             scene_upload="-", timeline_has_session=False)
-        self.assertEqual(step["command"], "assemble_viewport", step["raw"])
+        self.assertEqual(step["command"], "appearance", step["raw"])
         self.assertEqual(viewport["conclusion_upload"], "-", viewport["raw"])
 
     def test_assembling_after_a_new_project_does_not_leave_a_scene(self):
@@ -656,7 +677,7 @@ class FailurePathTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assert_viewport_and_timeline_invariant(
-            proc, 2, ok=False, status="refused", words=("no session yet",), previous=viewports(proc)[1],
+            proc, 2, ok=False, status="refused", words=("no scene",), previous=viewports(proc)[1],
             scene_upload="-", timeline_has_session=False)
 
     def test_a_frame_out_of_range_is_refused_by_name(self):
@@ -686,7 +707,7 @@ class FailurePathTest(ProbeCase):
                              "An empty ledger is NOT green"),
             previous=viewports(proc)[2], ledger="unavailable(offscreen)")
         self.assertEqual(viewport["uploads"], "0", viewport["raw"])
-        self.assertEqual(step["command"], "upload_ledger", step["raw"])
+        self.assertEqual(step["command"], "viewport_ledger", step["raw"])
 
     def test_a_bad_op_is_refused_at_parse_time(self):
         proc = run_probe(*(FIXTURE + ["play:0"]))

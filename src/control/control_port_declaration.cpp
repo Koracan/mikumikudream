@@ -207,6 +207,27 @@ const std::vector<ControlPortField> &control_port_widget_fields() {
          "beat_count (how many beats that clock has walked since it was armed) and "
          "schedule_lag_ms (how far behind its own schedule it is right now, never more "
          "than one period)"},
+        //   这一块还带上活控件那五族：它们是加法（上面那四格一格没变，协议也不换号），而且只有
+        //   一处实现——它们就是 widgets 那条算子的答案，端口那一面不另算一份。
+        {"outline", true,
+         "the outline widget's own readings: rows (how many rows that widget holds right "
+         "now: the model row plus one per bone) / selected_row / selected_bone / "
+         "selected_name / wired"},
+        {"properties", true,
+         "the properties panel's own readings: has_bone / bone / bone_name / frame (the "
+         "frame that panel shows) / fields (how many component fields it holds) / "
+         "pose_line and values (each component with the number in its own box)"},
+        {"help", true,
+         "the help panel's own text: bytes / lines / sha256 (of the text in that widget) / "
+         "panel_visible / display (which arm of the display decision the last payload took)"},
+        {"console", true,
+         "the console panel's own readings: visible / executions (how many times that "
+         "panel ran code) / text_sha256 (of the text it shows)"},
+        {"pixels", true,
+         "the pixel evidence: widget_width and widget_height (the viewport widget's own "
+         "pair) against assembly_width / assembly_height (the pair the batch was assembled "
+         "for) and picking_width / picking_height (the pair the picking matrix was built "
+         "for), plus matched (all three pairs are the same one)"},
     };
     return kFields;
 }

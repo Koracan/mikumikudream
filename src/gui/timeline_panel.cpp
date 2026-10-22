@@ -92,13 +92,26 @@ TimelinePanel::TimelinePanel(QWidget *parent) : QWidget(parent) {
 
 TimelinePanel::~TimelinePanel() = default;
 
-void TimelinePanel::attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame) {
+void TimelinePanel::attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame,
+                                   bool seek) {
     session_ = session;
     load_end_frame_ = end_frame;
     set_range(start_frame, session != nullptr ? static_cast<int>(session->timeline_end()) : end_frame);
     frame_ = std::max(start_, std::min(end_, initial_frame));
-    apply_frame(frame_, true);
+    if (seek)
+        apply_frame(frame_, true);
+    else
+        show_frame(frame_);
     sync_timer();
+}
+
+void TimelinePanel::show_frame(int frame) {
+    frame_ = std::max(start_, std::min(end_, frame));
+    if (slider_ != nullptr && slider_->value() != frame_) {
+        const QSignalBlocker blocker(*slider_);
+        slider_->setValue(frame_);
+    }
+    refresh();
 }
 
 void TimelinePanel::sync_range_from_session() {

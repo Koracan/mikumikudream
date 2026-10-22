@@ -1,0 +1,286 @@
+#include "gui/interface_layer_operators.h"
+#include "gui/interface_reading_operators.h"
+
+#include "gui/session_executor.h"
+#include "gui/shell.h"
+#include "gui/viewport.h"
+
+#include <QtCore/QCoreApplication>
+#include <QtCore/QEventLoop>
+#include <QtGui/QGuiApplication>
+#include <QtWidgets/QWidget>
+
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "io/json_writer.h"
+#include "operators/interaction_context.h"
+#include "operators/registry.h"
+#include "session/viewport_scene.h"
+
+namespace mmdm {
+namespace gui {
+
+const char *const kPixelOfOperatorName = "pixel_of";
+const char *const kViewportLedgerOperatorName = "viewport_ledger";
+const char *const kWidgetsOperatorName = "widgets";
+const char *const kFlushOperatorName = "flush";
+
+namespace {
+
+MainWindow *the_shell_of(const InteractionContext &ctx) {
+    const WindowSessionAccess *front = static_cast<const WindowSessionAccess *>(ctx.host);
+    return front == nullptr ? nullptr : front->the_window_object();
+}
+
+AppSession *the_session_of(const InteractionContext &ctx) { return static_cast<AppSession *>(ctx.session); }
+
+//   这一族每一条都答一份文档（答案的数据那一半就是它），被拒的时候那一份只带"这一跑没有读数"，
+//   不带上任何一格读数：空的那几格会被读成"读到了零"，而零格正是这几条读数最不能给的答案。
+OperatorResult the_refusal(const std::string &surface, const std::string &why) {
+    OperatorResult out;
+    out.refuse(why);
+    out.data_json = std::string("{\"surface\":") + json::quote(surface) +
+                    ",\"ok\":false,\"refused\":true,\"a_reading_of_this_run\":false}";
+    return out;
+}
+
+OperatorResult the_bone_pixel(const Params &params, InteractionContext &ctx) {
+    OperatorResult out;
+    MainWindow *window = the_shell_of(ctx);
+    AppSession *session = the_session_of(ctx);
+    if (window == nullptr || session == nullptr) {
+        return the_refusal(ctx.surface, missing_context_reason(window == nullptr ? kNeedsWindow : kNeedsSession,
+                                                               kPixelOfOperatorName));
+    }
+    int bone = -1;
+    const std::string problem = param_integer(params, kPixelOfOperatorName, "bone", &bone);
+    if (!problem.empty())
+        return the_refusal(ctx.surface, problem);
+    if (!session->state().has_session || !session->gizmo().has_session()) {
+        return the_refusal(ctx.surface, std::string(kPixelOfOperatorName) +
+                                            ": refusing: there is no session yet (first File -> New"
+                                            " Project / Import PMX . VMD / Open Project) - without an"
+                                            " evaluated result there is no bone world position, so this"
+                                            " reading has nothing to project; nothing was read");
+    }
+    const GizmoSession::BonePixelProjection projection = session->gizmo().project_bone_pixel(bone);
+    if (!projection.ok) {
+        return the_refusal(ctx.surface, std::string(kPixelOfOperatorName) + ": refusing: bone " + std::to_string(bone) +
+                                            " cannot be projected: " + projection.error + "; nothing was read");
+    }
+    //   两格一对地写出来（世界坐标与像素各一对），一处口误只错一格。
+    out.ok = true;
+    out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
+                    ",\"has_window\":true,\"bone\":" + json::integer(projection.bone) +
+                    ",\"bone_name\":" + json::quote(projection.bone_name) +
+                    ",\"frame\":" + json::integer(projection.frame) + ",\"width\":" + json::integer(projection.width) +
+                    ",\"height\":" + json::integer(projection.height) +
+                    ",\"world_x\":" + json::number(static_cast<double>(projection.world.x)) +
+                    ",\"world_y\":" + json::number(static_cast<double>(projection.world.y)) +
+                    ",\"world_z\":" + json::number(static_cast<double>(projection.world.z)) +
+                    ",\"pixel_x\":" + json::number(static_cast<double>(projection.pixel.x)) +
+                    ",\"pixel_y\":" + json::number(static_cast<double>(projection.pixel.y)) +
+                    ",\"camera\":" + json::quote(projection.camera_source) +
+                    ",\"camera_matrix_sha256\":" + json::quote(projection.camera_matrix_sha256) + "}";
+    out.log.assign(
+        1, log_line(LogLevel::Ok, std::string(kPixelOfOperatorName) + ": bone #" + std::to_string(projection.bone) +
+                                      " " + projection.bone_name + " (frame " + std::to_string(projection.frame) +
+                                      ") projects into a " + std::to_string(projection.width) + "x" +
+                                      std::to_string(projection.height) + " viewport (camera " +
+                                      projection.camera_source + ", matrix_sha256=" + projection.camera_matrix_sha256 +
+                                      "); this is a reading: not"
+                                      " one accounting line was written"));
+    return out;
+}
+
+std::string the_empty_ledger_is_not_green(const std::string &platform) {
+    return std::string(kViewportLedgerOperatorName) +
+           ": refusing: the real upload ledger (Viewport::uploads()) needs a REAL WINDOW and this call has none"
+           " (platform=" +
+           platform +
+           ") - the offscreen platform plugin has no RhiBasedRendering capability, so the viewport gets no RHI and"
+           " NOT ONE upload happens. An empty ledger is NOT green here: the ledger is written when the GPU really"
+           " receives a batch, so 'nothing was uploaded' and 'nobody could upload' would read the same, and 'the"
+           " picture follows the session' would be judged against an emptiness no implementation can fail. Read the"
+           " real ledger on a real display; nothing was read";
+}
+
+OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) {
+    (void)params; // 这条读数没有参数：它答的是这一扇窗口自己的那一份上传账。
+    OperatorResult out;
+    const WindowSessionAccess *front = static_cast<const WindowSessionAccess *>(ctx.host);
+    MainWindow *window = front == nullptr ? nullptr : front->the_window_object();
+    if (window == nullptr) {
+        return the_refusal(ctx.surface, missing_context_reason(kNeedsWindow, kViewportLedgerOperatorName));
+    }
+    const std::string platform = QGuiApplication::platformName().toStdString();
+    if (!has_a_real_window()) {
+        return the_refusal(ctx.surface, the_empty_ledger_is_not_green(platform));
+    }
+    const MainWindow::ViewportLedger ledger = window->viewport_ledger();
+    if (ledger.uploads == 0) {
+        return the_refusal(
+            ctx.surface, std::string(kViewportLedgerOperatorName) + ": refusing: a real window (platform=" + platform +
+                             ") came up, but the viewport uploaded NOT ONCE - initialize() did not succeed, or no"
+                             " scene ever reached render(). That is not an empty ledger, it is the picture never"
+                             " moving at all, so it is refused instead of reported as 'nothing pending'; nothing"
+                             " was read");
+    }
+    //   这一拍那几格（新建了几个缓冲、传了多少字节、凭什么跳过）跟着最后那一条记录走。
+    UploadFacts facts;
+    long long skinned = 0;
+    if (window->viewport() != nullptr && !window->viewport()->uploads().empty()) {
+        facts = window->viewport()->uploads().back().facts;
+        //   同一帧可能被装配不止一次（同步那一半装一次、随后命中的那次走缓存），所以"这一帧蒙了几次"
+        //   是这一帧每一条记录的和，不是最后一条的那一格。
+        for (const Viewport::UploadRecord &record : window->viewport()->uploads())
+            if (record.frame == ledger.last_scene_frame)
+                skinned += record.facts.skin_count;
+    }
+    out.ok = true;
+    out.data_json =
+        std::string("{\"surface\":") + json::quote(ctx.surface) +
+        ",\"has_window\":true,\"platform\":" + json::quote(platform) +
+        ",\"uploads\":" + json::integer(static_cast<long long>(ledger.uploads)) +
+        ",\"first_identity\":" + json::quote(ledger.first_identity) +
+        ",\"last_identity\":" + json::quote(ledger.last_identity) +
+        ",\"last_scene_frame\":" + json::integer(ledger.last_scene_frame) +
+        ",\"last_vertex_bytes\":" + json::integer(static_cast<long long>(ledger.last_vertex_bytes)) +
+        ",\"identities_changed\":" + (ledger.first_identity == ledger.last_identity ? "false" : "true") +
+        ",\"skin_count\":" + json::integer(skinned) +
+        ",\"created_vertex_buffers\":" + json::integer(static_cast<long long>(facts.created_vertex_buffers)) +
+        ",\"created_index_buffers\":" + json::integer(static_cast<long long>(facts.created_index_buffers)) +
+        ",\"created_material_buffers\":" + json::integer(static_cast<long long>(facts.created_material_buffers)) +
+        ",\"created_world_line_buffers\":" + json::integer(static_cast<long long>(facts.created_world_line_buffers)) +
+        ",\"uploaded_vertex_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_vertex_bytes)) +
+        ",\"uploaded_index_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_index_bytes)) +
+        ",\"skipped\":" + json::quote(facts.skipped) + "}";
+    out.log.assign(
+        1, log_line(
+               LogLevel::Ok,
+               std::string(kViewportLedgerOperatorName) + ": really uploaded " + std::to_string(ledger.uploads) +
+                   " times (platform=" + platform +
+                   "), and this"
+                   " is a reading: not one accounting line was written; first identity " +
+                   ledger.first_identity + "; last identity " + ledger.last_identity + " (scene frame " +
+                   std::to_string(ledger.last_scene_frame) + ", vertices " + std::to_string(ledger.last_vertex_bytes) +
+                   " bytes); identities changed=" + (ledger.first_identity == ledger.last_identity ? "no" : "yes") +
+                   "; skin_count=" + std::to_string(skinned) + "; this batch identity=" + ledger.last_identity +
+                   " created_vertex_buffers=" + std::to_string(facts.created_vertex_buffers) +
+                   " created_index_buffers=" + std::to_string(facts.created_index_buffers) +
+                   " created_material_buffers=" + std::to_string(facts.created_material_buffers) +
+                   " created_world_line_buffers=" + std::to_string(facts.created_world_line_buffers) +
+                   " uploaded_vertex_bytes=" + std::to_string(facts.uploaded_vertex_bytes) + " uploaded_index_bytes=" +
+                   std::to_string(facts.uploaded_index_bytes) + " skipped=" + facts.skipped));
+
+    return out;
+}
+
+OperatorResult the_live_widgets(const Params &params, InteractionContext &ctx) {
+    (void)params; // 这条读数没有参数：它答的是这一份控件树此刻的读数。
+    OperatorResult out;
+    MainWindow *window = the_shell_of(ctx);
+    if (window == nullptr)
+        return the_refusal(ctx.surface, missing_context_reason(kNeedsWindow, kWidgetsOperatorName));
+    out.ok = true;
+    out.data_json = window->live_widgets_json();
+    out.log.assign(1, log_line(LogLevel::Ok, std::string(kWidgetsOperatorName) +
+                                                 ": what the live widgets hold right now (the"
+                                                 " outline, the properties panel, the help panel, the"
+                                                 " console, the viewport batch, the timeline cursor and"
+                                                 " the pixel evidence); this is a reading: not one"
+                                                 " accounting line was written"));
+    return out;
+}
+
+OperatorResult the_catch_up(const Params &params, InteractionContext &ctx) {
+    (void)params; // 这条读数没有参数：它是一个值，不是一个时长。
+    OperatorResult out;
+    MainWindow *window = the_shell_of(ctx);
+    if (window == nullptr)
+        return the_refusal(ctx.surface, missing_context_reason(kNeedsWindow, kFlushOperatorName));
+    Viewport *viewport = window->viewport();
+    if (viewport == nullptr) {
+        return the_refusal(ctx.surface, std::string(kFlushOperatorName) +
+                                            ": refusing: this window has no viewport widget (mmdm_viewport is gone"
+                                            " from the skeleton), so there is no batch to catch up with; nothing was"
+                                            " pumped");
+    }
+    //   单拍：把这一拍交给事件循环一次。产品里没有时长界 —— 没跟上就是 dirty 那一格的值，不是一个超时。
+    viewport->update();
+    QCoreApplication::processEvents(QEventLoop::AllEvents);
+    const ViewportScene &scene = viewport->scene();
+    out.ok = true;
+    out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
+                    ",\"has_window\":true,\"dirty\":" + (viewport->scene_dirty() ? "true" : "false") +
+                    ",\"frames\":" + json::integer(viewport->report().frames) +
+                    ",\"identity\":" + json::quote(scene.identity) +
+                    ",\"batch_sha256\":" + json::quote(viewport_scene_digest(scene)) +
+                    ",\"uploads\":" + json::integer(static_cast<long long>(viewport->uploads().size())) + "}";
+    out.log.assign(
+        1, log_line(LogLevel::Ok, std::string(kFlushOperatorName) +
+                                      ": one beat pumped; the viewport holds the batch for"
+                                      " scene frame " +
+                                      std::to_string(scene.frame) + ", dirty=" + (viewport->scene_dirty() ? "1" : "0") +
+                                      ", frames=" + std::to_string(viewport->report().frames) +
+                                      ", uploads=" + std::to_string(viewport->uploads().size()) +
+                                      " - 'it has not caught up' is that"
+                                      " value and not a timeout; this is a reading: not one accounting line was"
+                                      " written"));
+    return out;
+}
+
+Operator make_the_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
+                          std::function<OperatorResult(const Params &, InteractionContext &)> answer) {
+    Operator op{name,
+                {kWayInvoke, /*writes_edit_data=*/false, /*answer_carries_data=*/true, OperatorVisibility::Internal,
+                 /*a_reading=*/true}};
+    op.summary = summary;
+    op.params = std::move(params);
+    op.context_requirements = kNeedsWindow;
+    op.invoke = std::move(answer);
+    return op;
+}
+
+} // namespace
+
+TheWindowAnswer the_window_answer(const MainWindow &window, const std::string &surface) {
+    TheWindowAnswer answer;
+    answer.width = window.width();
+    answer.height = window.height();
+    const MainWindow::ViewportLedger ledger = window.viewport_ledger();
+    answer.json = std::string("{\"surface\":") + json::quote(surface) +
+                  ",\"has_window\":true,\"width\":" + json::integer(answer.width) +
+                  ",\"height\":" + json::integer(answer.height) +
+                  ",\"uploads\":" + json::integer(static_cast<long long>(ledger.uploads)) + "}";
+    return answer;
+}
+
+std::vector<Operator> interface_reading_operators() {
+    return {
+        make_the_reading(
+            kPixelOfOperatorName,
+            "the pixel one bone lands on in the viewport in front of this session: pixel_of(bone)",
+            {OperatorParam{"bone", /*required=*/true, "which bone, by the index the session's own bone list gives it",
+                           "", ParamType::Integer, kWayInvoke}},
+            &the_bone_pixel),
+        make_the_reading(kViewportLedgerOperatorName,
+                         "the batches the GPU really took from this window's viewport, refused by name when this"
+                         " host has no real window (an empty ledger is not green)",
+                         {}, &the_upload_ledger),
+        make_the_reading(kWidgetsOperatorName,
+                         "what the live widgets hold right now: the outline, the properties panel, the help panel,"
+                         " the console, the viewport batch, the timeline cursor and the pixel evidence",
+                         {}, &the_live_widgets),
+        make_the_reading(kFlushOperatorName,
+                         "pump one beat of the event loop and answer where the picture stopped: dirty / frames /"
+                         " identity / batch_sha256 / uploads ('it has not caught up' is that value, not a timeout)",
+                         {}, &the_catch_up),
+    };
+}
+
+}
+}

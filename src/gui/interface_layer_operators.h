@@ -42,6 +42,13 @@ Operator make_a_window_operator(const char *name, const char *summary, std::vect
 
 //  它们的答案就是内层那条命令的答案：那一行账由内层落，所以答案也只搬它说的话与它落的那个命令名。
 OperatorResult the_answer_of_the_inner_command(const AppOutcome &outcome, const std::string &surface);
+//   读数那一族（Internal）：一根骨落在哪个像素、视口那批真上传账、活控件此刻的读数、单拍推进报停在哪一批。
+extern const char *const kPixelOfOperatorName;
+extern const char *const kViewportLedgerOperatorName;
+extern const char *const kWidgetsOperatorName;
+extern const char *const kFlushOperatorName;
+
+std::vector<mmdm::Operator> interface_reading_operators();
 
 }
 }

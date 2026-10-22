@@ -151,14 +151,20 @@ OpCheck check_window_op(const mmdm::gui::MainWindow &window, const mmdm::gui::Wi
         check.ok = true;
         return check;
     }
-    if (account + record != 1) {
+    //   这三条动词调的是声明为"读"的算子（pixel_of / viewport_ledger / 与 appearance 同一批装配的那条），
+    //   读一次一行账都不写 —— 判词跟着那一格走，探针不再自己数一遍。
+    const bool a_reading = op.kind == mmdm::gui::WindowOpKind::PixelOf ||
+                           op.kind == mmdm::gui::WindowOpKind::ViewportLedger ||
+                           op.kind == mmdm::gui::WindowOpKind::Assemble;
+    const long long expected = a_reading ? 0 : 1;
+    if (account + record != expected) {
         check.failure =
             "op '" + op.text + "' added " + std::to_string(account) +
             " lines to the session account"
             " and " +
-            std::to_string(record) +
-            " lines to the front-end record (together expected"
-            " exactly 1): this one is NOT wired to the session"
+            std::to_string(record) + " lines to the front-end record (together expected exactly " +
+            std::to_string(expected) + (a_reading ? ": a reading writes not one accounting line" : "") +
+            "): this one is NOT wired to the session"
             " (was the connect removed? wired to an empty lambda? did the command forget to account?)."
             " This is the top verdict of the window work - both counter-proof A (commenting out one connect)"
             " and counter-proof B (wiring it to an empty lambda) go red on it.";

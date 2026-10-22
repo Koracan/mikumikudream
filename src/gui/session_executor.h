@@ -67,7 +67,8 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
 
     MainWindow *the_window() const { return real_window_ ? window_ : nullptr; }
     //  这一场调用动的那扇窗口本身：与平台插件是不是 offscreen 无关（窗口探针就是 headless 点行、按键、
-    //  跑控制台的）。"有没有真的窗口"是另一个问题，文件对话框与 RHI 问 has_a_real_window()。
+    //  跑控制台的，活控件读数读的也是这棵树而不是像素）。"有没有真的窗口"是另一个问题，文件对话框、
+    //  RHI 与真上传账都问 has_a_real_window()。
     MainWindow *the_window_object() const { return window_; }
     //  宿主标记说的是"哪一张前台在问"，不是"那张前台有没有真窗口"：于是 headless 那一次调用也带得动
     //  窗口自己的东西，"要真的窗口"由用到它那几位自己问 has_a_real_window()。

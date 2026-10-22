@@ -480,8 +480,6 @@ class AppSession : public mmdm::SessionMarker {
         return resident_assembly_.vertex_buffer_writes_on_a_held_buffer();
     }
 
-    AppOutcome note_viewport_assembly(const std::string &action = std::string());
-
     AppOutcome note_playback(int ticks, int from_frame, int to_frame, int session_frame,
                              const std::string &action = std::string());
 
