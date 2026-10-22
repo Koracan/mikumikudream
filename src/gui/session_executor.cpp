@@ -603,7 +603,7 @@ void tell_the_call_observer(const WindowCallObserver &observer, const std::strin
                             const mmdm::Params &params, mmdm::CallStatus status, const mmdm::OperatorResult &result,
                             const std::string *problem, std::size_t account_before, std::size_t record_before,
                             long long carried_before, std::size_t write_back_before, long long account_lines,
-                            long long record_lines, long long op_ms) {
+                            long long record_lines, long long op_ms, bool the_inner_answer_landed) {
     if (!observer)
         return;
     WindowCallObservation observation;
@@ -619,6 +619,7 @@ void tell_the_call_observer(const WindowCallObserver &observer, const std::strin
     observation.account_lines = account_lines;
     observation.record_lines = record_lines;
     observation.op_ms = op_ms;
+    observation.the_inner_answer_landed = the_inner_answer_landed;
     observer(observation);
 }
 
@@ -645,6 +646,9 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
     const long long carried_before = session_ != nullptr ? session_->carried_evidence().generation : 0;
     const std::size_t write_back_before = session_ != nullptr ? session_->last_write_back().generation : 0;
     const bool told = the_outermost_call && call_observer_ != nullptr;
+    //  “这一次交了没交”要从零量：上一次的那一个不能算在这一次身上。
+    if (the_outermost_call && window_ != nullptr)
+        window_->forget_the_inner_answer();
     QElapsedTimer call_clock;
     if (told)
         call_clock.start();
@@ -679,10 +683,12 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
                 *problem = why;
         }
     }
+    const bool the_inner_answer_landed =
+        the_outermost_call && window_ != nullptr && window_->the_inner_command_landed();
     if (told)
         tell_the_call_observer(call_observer_, operator_name, params, status, out, problem, account_before,
                                record_before, carried_before, write_back_before, account_lines, record_lines,
-                               call_clock.elapsed());
+                               call_clock.elapsed(), the_inner_answer_landed);
     return status;
 }
 

@@ -20,5 +20,7 @@
 
 两条输入的边界：`--op` 与 `--script` 都收，一起给就跑完操作再跑脚本（步骤号接着数）；只收文件、不收内联源码，路径读不到时在入口参数那一步就具名拒绝（一个 `[STEP]` 都不印、一扇窗都不建）；脚本里逃逸的异常印进 stderr 并计入结论，探针后面的收尾行照旧印。
 
+补齐（票 10 落地时发现）：script 臂原先无条件把"自己 fold 出来的答案"交给窗口，而 `--op` 那条路对组合型算子（点一行 `outline_row`、按一个菜单项 `trigger_action`、按一个键 `viewport_key`、视口鼠标 `gizmo_mouse`）读的是**内层那条命令交出来的答案**（`run_the_windows_own_operator` 只在 status != Ran / 没落答案 / 判词拒了 时才自己折一份）。于是同一串操作在两条路上印出的 `[STEP]` 有两格不同：`action=`（哪张前台在问）与 `command=`（哪条命令跑的）。补齐方式：观测口多交一格 `WindowCallObservation::the_inner_answer_landed`（最外层调用开始之前先清掉这一格，量的是"这一次"），script 臂据此照 `run_the_windows_own_operator` 的规矩读内层那一份，不再自己折一份把它盖掉。判据一个字没改 —— 那两格说的就是"做了什么 / 哪张前台在问"。
+
 落地时动到的既有判据两处（都是期望值的更新，判法一个字没改）：`tests/test_59_window_wiring.py` 那张"入口表就 op / profile / shot"的清单（多了第二条输入 `script`），`tests/test_87_gui_entries.py` 的样本值表与"其余参数"的构造（只收文件的参数得给一个真在盘上的文件，两条判据读同一张表）。
 

@@ -146,6 +146,11 @@ class MainWindow : public QMainWindow {
     //  内层；内层那条命令自己已经画过画面时只记后者。探针读的是内层那一份答案，算子不另造一份。
     const AppOutcome &land_the_inner_answer(AppOutcome outcome);
     const AppOutcome &the_inner_answer_landed();
+    //  组合型算子的收尾是“把内层那条命令的答案交出来”：这三格读的就是“这一次交没交、交的是哪一份”，供观察口同样的规矩读（不另造一份）。
+    bool the_inner_command_landed() const { return the_inner_command_landed_; }
+    //  一次最外层调用开始之前清掉：它说的是“这一次”，不是“上一次”。
+    void forget_the_inner_answer() { the_inner_command_landed_ = false; }
+    const AppOutcome &the_answer_in_hand() const { return last_outcome_; }
     //  关窗走真的退出流程：关掉之后这一次调用仍答得出它关掉了。
     const AppOutcome &close_the_window_now();
     //  按一个菜单项（那个 QAction 自己的槽调的就是它）。

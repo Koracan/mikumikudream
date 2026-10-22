@@ -1018,7 +1018,11 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
             window.session(), call.operator_name, call.operator_name, call.status, call.result, call.problem);
         if (call.status == mmdm::CallStatus::Ran)
             copy_the_records_the_call_left(window.session(), call, &folded);
-        const mmdm::gui::AppOutcome &outcome = window.land_the_inner_answer(std::move(folded));
+        //  组合型算子已经把内层那条命令的答案交出来了：读那一份。自己再 fold 一份把它盖掉， --op 那条路的 action= / command= 就与这一条不同了。
+        const bool read_the_inner = call.status == mmdm::CallStatus::Ran && call.the_inner_answer_landed &&
+                                    !binding.the_answer_was_the_one_line_verdict();
+        const mmdm::gui::AppOutcome &outcome =
+            read_the_inner ? window.the_answer_in_hand() : window.land_the_inner_answer(std::move(folded));
         const StepCounts counts =
             the_counts_of_one_call(call.account_before, window.session().session_account().size(), call.record_before,
                                    window.session().front_end_record().size());
