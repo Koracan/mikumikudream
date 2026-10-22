@@ -466,6 +466,13 @@ WINDOW_COLD_START_BUDGETS = {
         " reads: the upload ledger's cells (the transferred vertex bytes, the skin count, the created buffers)"
         " only exist where a graphics device came up, and every counter-proof of this module is arithmetic over"
         " readings it builds itself"),
+    "test_181_the_shot_entry_draws_the_frame": (4, "FOUR launches, and no two of them can share one:"
+        " TWO real-display runs of the render entry (the shot itself, and the same shot with the model moved"
+        " behind the camera - the model pixels are the difference between those two pictures, so both are"
+        " needed), ONE real-display window probe (the whole-window picture the second arm compares against),"
+        " and ONE offscreen run of the same entry (the headless platform has to keep refusing it by name and"
+        " leave no PNG behind). 4 is what the worker's own counter reads: every counter-proof of this module is"
+        " arithmetic over readings the criterion builds itself"),
     "test_174_the_beat_hands_over_and_draws_in_two_cells": (2, "the two halves of one beat: TWO window"
         " launches, and they cannot share one - ONE real-display window with its control port carries the half"
         " that really draws (the upload-and-draw cell moves there, so the hand-over cell is charged once per beat"
@@ -718,6 +725,11 @@ WINDOW_HOST_REASONS = {
         " the assembly skinned only exist where a graphics device came up, and the camera digest that shows the"
         " picture really was redrawn is a live widget's own cell. A host with no window serves neither arm of"
         " this reading",
+    "test_181_the_shot_entry_draws_the_frame": "[window-run] what it judges is the picture a real window"
+        " wrote: the frame the render entry drew has to hold the model, and that model has to take the same"
+        " share of the viewport height as in the whole-window picture the probe writes - pixels of a window that"
+        " really drew are what that reading is, and the headless platform gets no RHI at all, so it cannot"
+        " answer it (it answers its own named refusal instead)",
     "test_174_the_beat_hands_over_and_draws_in_two_cells": "[window-run] what it judges is the phase ledger's"
         " own shape inside a window that really beats: the two halves of one beat (the hand-over to the window and"
         " the upload-and-draw that follows it) are two cells, and each holds one thing. The offscreen half needs the"

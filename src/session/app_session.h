@@ -458,6 +458,11 @@ class AppSession : public mmdm::SessionMarker {
     };
     AppViewport assemble_viewport();
 
+    //   外面装配好、交给会话的那一批（数据路径那一批）：会话自己没有会话时，交出去的就是它。
+    //   交进来而不是直接塞给控件，是因为会话是唯一交画面的来源：窗口下一次重交画面时
+    //   交出来的还是这一批，不会被一份空装配盖掉。
+    void hand_the_batch_in(ViewportScene batch);
+
     //   这一批指向的那一份资产几何（共享、不可变），以及它是不是上一批的那一份：
     //   同一个对象 = 索引流与材质段命中；新的一个 = 它们重建过。
     std::size_t asset_geometry_id() const { return resident_assembly_.assets.id(); }
@@ -591,6 +596,8 @@ class AppSession : public mmdm::SessionMarker {
     AppViewFlags views_;
     //   会话侧常驻的装配输出：顶点流的缓冲与资产几何都在这里，每一拍覆写，不每拍重新分配。
     ViewportAssembly resident_assembly_;
+    ViewportScene handed_batch_;
+    bool has_handed_batch_ = false;
     cpu_render::DisplayOptions display_;
     std::string last_error_;
     FileDialogAnswers dialogs_;

@@ -66,11 +66,24 @@ void AppSession::set_viewport_size(int width, int height) {
     gizmo_.set_viewport_size(viewport_width_, viewport_height_);
 }
 
+void AppSession::hand_the_batch_in(ViewportScene batch) {
+    handed_batch_ = std::move(batch);
+    has_handed_batch_ = true;
+}
+
 AppSession::AppViewport AppSession::assemble_viewport() {
     AppViewport result;
     result.width = viewport_width_;
     result.height = viewport_height_;
     if (session_ == nullptr) {
+        if (has_handed_batch_) {
+            //   外面装配好的那一批已经在会话里了：交出去的就是它（会话是唯一交画面的来源）。
+            result.attempted = true;
+            result.ok = true;
+            result.frame = handed_batch_.frame;
+            result.scene = handed_batch_;
+            return result;
+        }
         result.nothing_to_draw = true;
         result.problem =
             "there is no session yet - nothing to draw (first File -> New Project / Import PMX . VMD / Open Project)";
