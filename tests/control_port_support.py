@@ -94,8 +94,11 @@ PHASES_OP = "phases"
 WINDOW_OP = "window"
 WINDOW_FIELDS = ("width", "height", "event_polls", "served", "dropped", "modal", "statusbar",
                  "statusbar_port")
-# 「交了几次」是两本账：有人点名那几次，与控件像素变了那几次
-WIDGET_FIELDS = ("handovers", "geometry_handovers", "viewport", "timeline")
+# 「交了几次」是两本账：有人点名那几次，与控件像素变了那几次。票 06 之后这一块还带上活控件那五族
+# （大纲行 / 属性面板字段 / 帮助面板文本 / console 执行计数 / 像素证据），原来那四格一个不少 ——
+# 所以这张表仍然是那个块的全部格。
+WIDGET_FIELDS = ("handovers", "geometry_handovers", "viewport", "timeline",
+                 "outline", "properties", "help", "console", "pixels")
 # pixel_* 是控件此刻那一对，batch_* 是这一批装配时用的那一对；两对相等 = 配得上
 WIDGET_VIEWPORT_FIELDS = ("frame", "identity", "batch_sha256", "instances",
                           "camera_matrix_sha256", "pixel_width", "pixel_height",

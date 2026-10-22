@@ -106,6 +106,8 @@ class MainWindow : public QMainWindow {
     QString help_panel_text() const;
 
     void sync_resident_beat();
+    void attach_the_timeline(bool seek);
+    void sync_the_widgets_now();
 
     void set_control_port_text(const QString &text);
     QString control_port_text() const;

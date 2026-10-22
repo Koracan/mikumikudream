@@ -27,7 +27,10 @@ class TimelinePanel : public QWidget {
     static const char *const kTimeName;
     static const char *const kDataName;
 
-    void attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame);
+    //   seek=false：只让游标那一格跟上，不把世界推到这一帧（推世界是装配的事，不是控件的事）。
+    void attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame,
+                        bool seek = true);
+    void show_frame(int frame);
     void detach_session();
 
     void set_range(int start_frame, int end_frame);

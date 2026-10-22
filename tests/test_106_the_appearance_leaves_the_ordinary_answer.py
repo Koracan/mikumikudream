@@ -16,6 +16,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 import ground_truth                                   # noqa: E402
 from test_92_control_port import Port                 # noqa: E402
+from control_port_support import WIDGET_FIELDS        # noqa: E402
 
 WIDGETS_OP = "widgets"
 PHASES_OP = "phases"
@@ -218,7 +219,7 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
                          "a widgets answer differs from an ordinary answer by %s, and the only thing it"
                          " may add is %r" % (extra, WIDGETS_OP))
         self.assertEqual(sorted(self.widgets.keys()),
-                         sorted(("handovers", "geometry_handovers", "viewport", "timeline")),
+                         sorted(WIDGET_FIELDS),
                          "the live widget readings block does not carry the parts it is supposed to"
                          " (how many times the session named itself is one account; how many times the"
                          " same state was re-assembled for another pixel pair is another): %s"

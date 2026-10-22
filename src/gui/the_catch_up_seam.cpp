@@ -1,0 +1,107 @@
+#include "gui/shell.h"
+
+#include "gui/session_executor.h"
+#include "gui/timeline_panel.h"
+#include "gui/viewport.h"
+
+#include "session/phase_ledger.h"
+
+#include <QtCore/QString>
+#include <QtWidgets/QStatusBar>
+
+namespace mmdm::gui {
+
+void MainWindow::attach_the_timeline(bool seek) {
+    if (timeline_ == nullptr)
+        return;
+    if (TimelineSession *live = session_.timeline_session()) {
+        const AppState state = session_.state();
+        const int initial = state.frame >= 0 ? state.frame : state.start_frame;
+        timeline_->attach_session(live, state.start_frame, state.end_frame, initial, seek);
+    } else {
+        timeline_->detach_session();
+    }
+}
+
+void MainWindow::sync_the_widgets_now() {
+    //   同步那一半只有控件格子：选中行、属性字段、时间轴游标、状态栏那一格、菜单勾选。装配与交画面不
+    //   在这里 —— 画面那一半是 GPU 真收下那一批，由 flush 与被驱动的那一侧决定。
+    sync_viewport_size();
+    attach_the_timeline(false);
+    refresh_panels();
+    if (status_ != nullptr && session_.has_session())
+        status_->showMessage(QString::fromUtf8(("session:" + session_.state_text()).c_str()));
+    sync_menu_states();
+    sync_resident_beat();
+}
+
+void MainWindow::sync_viewport_to_session() {
+    sync_viewport_size();
+    if (viewport_ == nullptr)
+        return;
+    AppSession::AppViewport assembly = session_.assemble_viewport();
+    if (status_ != nullptr && session_.has_session()) {
+        status_->showMessage(QString::fromUtf8(("session:" + session_.state_text()).c_str()));
+    }
+    hand_over_session_scene(assembly.ok ? std::move(assembly.scene) : ViewportScene{});
+    refresh_panels();
+}
+
+void MainWindow::show_the_session_now() {
+    sync_viewport_size();
+    if (viewport_ == nullptr)
+        return;
+    AppSession::AppViewport assembly = session_.assemble_viewport();
+    show_the_session_now(assembly.ok ? std::move(assembly.scene) : ViewportScene{});
+}
+
+void MainWindow::show_the_session_now(ViewportScene &&next) {
+    if (timeline_ != nullptr) {
+        if (TimelineSession *live = session_.timeline_session()) {
+            const AppState state = session_.state();
+            const int initial = state.frame >= 0 ? state.frame : state.start_frame;
+            timeline_->attach_session(live, state.start_frame, state.end_frame, initial);
+        } else {
+            timeline_->detach_session();
+        }
+    }
+    hand_over_session_scene(std::move(next));
+    refresh_panels();
+    sync_resident_beat();
+}
+
+void MainWindow::resident_world_beat() {
+    if (!session_.resident_world_beat())
+        return;
+    sync_viewport_size();
+    if (viewport_ == nullptr)
+        return;
+    AppSession::AppViewport assembly = session_.assemble_viewport();
+    if (!assembly.ok)
+        return;
+    viewport_->arm_beat_present();
+    PhaseTimer timer(Phase::ViewportBeatHandOver);
+    hand_over_session_scene(std::move(assembly.scene));
+}
+
+bool MainWindow::resident_beat_wanted() const {
+    if (!isVisible() || isMinimized())
+        return false;
+    return session_.resident_loop_wanted();
+}
+
+void MainWindow::sync_resident_beat() {
+    if (timeline_ == nullptr)
+        return;
+    const bool wanted = resident_beat_wanted();
+    if (wanted == resident_beat_installed_)
+        return;
+    resident_beat_installed_ = wanted;
+    if (wanted) {
+        timeline_->set_resident_beat([this]() { this->resident_world_beat(); });
+    } else {
+        timeline_->set_resident_beat(std::function<void()>());
+    }
+}
+
+}

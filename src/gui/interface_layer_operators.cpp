@@ -2,6 +2,7 @@
 
 #include "gui/interface_layer_operators.h"
 #include "gui/i18n.h"
+#include "gui/interface_reading_operators.h"
 
 #include "gui/interface_action_operators.h"
 #include "gui/interface_input_operators.h"
@@ -164,12 +165,9 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
         out.ok = true;
         out.log.assign(1, log_line(LogLevel::Ok, "the window in front of this session is real; ask the viewport for"
                                                  " its pixels"));
-        const MainWindow::ViewportLedger ledger = window.viewport_ledger();
-        out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
-                        ",\"has_window\":true,"
-                        "\"width\":" +
-                        json::integer(window.width()) + ",\"height\":" + json::integer(window.height()) +
-                        ",\"uploads\":" + json::integer(static_cast<long long>(ledger.uploads)) + "}";
+        //   这一格几何只有一份答案：控制端口的 window 块从这里取它的那两格（the_window_answer）。
+        const TheWindowAnswer answer = the_window_answer(window, ctx.surface);
+        out.data_json = answer.json;
         return out;
     }
     window.show_the_session_now();
@@ -268,6 +266,8 @@ std::vector<Operator> interface_layer_operators() {
     for (Operator &op : gui::interface_input_operators())
         ops.push_back(std::move(op));
     for (Operator &op : gui::interface_action_operators())
+        ops.push_back(std::move(op));
+    for (Operator &op : gui::interface_reading_operators())
         ops.push_back(std::move(op));
     return ops;
 }

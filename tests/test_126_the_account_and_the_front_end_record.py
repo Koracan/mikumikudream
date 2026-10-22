@@ -349,7 +349,9 @@ VIEW_STATE_ACTIONS = ("move_camera", "toggle_panel")
 VIEW_STATE_BRANCHES = ("orbit_view", "pan_view", "zoom_view", "align_view")
 VIEW_STATE_INPUT = ("navigate_view",)
 VIEW_STATE_METHODS = VIEW_STATE_ACTIONS + VIEW_STATE_BRANCHES + VIEW_STATE_INPUT
-BOOKKEEPING_METHODS = ("note_refusal", "note_console", "note_viewport_ledger", "note_viewport_assembly",
+#   票 05 之后 note_viewport_assembly 没有了：那一批装配只剩 appearance 一个答案，而 appearance 是
+#   声明表里的一行（不是记账）。剩下的几个名字仍然是库内私有的记账那一族。
+BOOKKEEPING_METHODS = ("note_refusal", "note_console", "note_viewport_ledger",
                        "note_bone_pixel", "note_help_usage", "note_help_about", "note_quit", "note_playback")
 
 VIEW_STATE_OPS = (
@@ -363,16 +365,21 @@ VIEW_STATE_OPS = (
 BOOKKEEPING_OPS = (
     ("note_refusal", "outline:9"),
     ("note_console", "console:print(1)"),
-    ("note_viewport_ledger", "ledger"),
-    ("note_viewport_assembly", "assemble"),
-    ("note_bone_pixel", "pixel-of:0"),
     ("note_help_usage", "trigger:mmdm_action_help_usage"),
     ("note_help_about", "trigger:mmdm_action_help_about"),
     ("note_playback", "play:3"),
     ("note_quit", "trigger:mmdm_action_quit"),
 )
+#   票 05：这三条动词调的是声明为"读"的算子（pixel_of / viewport_ledger / 与 appearance 同一批装配），
+#   读一次一行账都不写 —— 那是本条判据的反面那一档，它自己那几条断言跟着改。
+BOOKKEEPING_READING_OPS = (
+    ("note_viewport_ledger", "ledger"),
+    ("note_viewport_assembly", "assemble"),
+    ("note_bone_pixel", "pixel-of:0"),
+)
 LOADS = ("open-model:" + MODEL, "open-motion:" + MOTION)
-HOST_FACE_OPS = LOADS + tuple(op for _name, op in VIEW_STATE_OPS) + tuple(op for _name, op in BOOKKEEPING_OPS)
+HOST_FACE_OPS = (LOADS + tuple(op for _name, op in VIEW_STATE_OPS) + tuple(op for _name, op in BOOKKEEPING_OPS)
+                 + tuple(op for _name, op in BOOKKEEPING_READING_OPS))
 
 
 def view_state_problems(decl_names, operators):
@@ -441,7 +448,7 @@ def view_cell_problems(cells):
             if "camera" in name or "panel" in name or name.startswith("view_") or name.endswith("_view")]
 
 
-def host_face_column_problems(rows, pairs, family):
+def host_face_column_problems(rows, pairs, family, wanted=1):
     problems = []
     for method, op in pairs:
         row = rows.get(op)
@@ -450,7 +457,13 @@ def host_face_column_problems(rows, pairs, family):
             continue
         account = int(row["account_delta"])
         record = int(row["record_delta"])
-        if account + record != 1:
+        if account + record != wanted:
+            if wanted == 0:
+                problems.append("%s (%s, %s): wrote %d session-account line(s) and %d front-end-record line(s)"
+                                " (expected NONE: this op calls an operator declared a reading, and a reading"
+                                " writes not one accounting line)"
+                                % (op, method, family, account, record))
+                continue
             problems.append("%s (%s, %s): wrote %d session-account line(s) and %d front-end-record line(s)"
                             " (expected exactly ONE accounting line altogether)"
                             % (op, method, family, account, record))
@@ -489,16 +502,32 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
         problems = host_face_column_problems(self.rows, VIEW_STATE_OPS, "view state")
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_nine_bookkeeping_ops_land_in_the_front_end_record(self):
+    def test_the_bookkeeping_ops_land_in_the_front_end_record(self):
         problems = host_face_column_problems(self.rows, BOOKKEEPING_OPS, "bookkeeping")
         self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_three_reading_ops_write_not_one_accounting_line(self):
+        #   票 05：pixel-of / ledger / assemble 调的是声明为"读"的算子，读一次一行账都不写。
+        problems = host_face_column_problems(self.rows, BOOKKEEPING_READING_OPS, "a reading", wanted=0)
+        self.assertEqual(problems, [], "\n".join(problems))
+        doctored = dict(self.rows)
+        victim = "ledger"
+        fixed = dict(self.rows[victim])
+        fixed["record_delta"] = "1"
+        doctored[victim] = fixed
+        red = host_face_column_problems(doctored, BOOKKEEPING_READING_OPS, "a reading", wanted=0)
+        self.assertTrue(red, "a reading that landed one accounting line went green")
+        self.assertIn(victim, "\n".join(red))
+        self.assertIn("NONE", "\n".join(red), "the red has to say what it expected: %s" % red)
 
     def test_the_session_account_only_grew_by_the_two_loads(self):
         last = self.ordered[-1]
         self.assertEqual(int(last["account_lines"]), len(LOADS),
                          "the session account holds %s line(s) after %d op(s) where only the %d load(s) act on"
                          " the session: %s" % (last["account_lines"], len(self.OPS), len(LOADS), last["raw"]))
-        self.assertEqual(int(last["record_lines"]), len(self.OPS) - len(LOADS),
+        #   票 05：那三条读数的动词一行账都不写，所以前台记录是"除了两条 load 与三条读数之外的那些 op"。
+        self.assertEqual(int(last["record_lines"]),
+                         len(self.OPS) - len(LOADS) - len(BOOKKEEPING_READING_OPS),
                          "the front-end record holds %s line(s) after %d op(s) (%d of them are host-face): %s"
                          % (last["record_lines"], len(self.OPS), len(self.OPS) - len(LOADS), last["raw"]))
 
@@ -540,7 +569,7 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
         self.assertIn("FRONT-END RECORD", named, named)
 
     def test_a_bookkeeping_op_put_on_the_session_account_is_red_and_names_that_column(self):
-        victim = "assemble"
+        victim = "play:3"
         doctored = dict(self.rows)
         fixed = dict(self.rows[victim])
         fixed["account_delta"] = "1"

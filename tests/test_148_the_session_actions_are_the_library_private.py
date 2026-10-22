@@ -69,7 +69,6 @@ ALLOWED_FACE = (
         "session_.note_refusal(\"witness\", \"witness\", \"witness\");",
         "session_.note_console(\"print(1)\", \"ok\", true);",
         "session_.note_viewport_ledger(0, \"\", \"\", 0, 0, \"offscreen\");",
-        "session_.note_viewport_assembly();",
         "session_.note_bone_pixel(0);",
         "session_.note_help_usage();",
         "session_.note_help_about();",

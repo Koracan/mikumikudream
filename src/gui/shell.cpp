@@ -1,6 +1,7 @@
 #include "gui/shell.h"
 
 #include "gui/i18n.h"
+#include "gui/interface_layer_operators.h"
 #include "cpu_render/renderer.h"
 #include "session/phase_ledger.h"
 #include "gui/interface_layer_operators.h"
@@ -10,6 +11,7 @@
 #include "gui/viewport.h"
 #include "gui/viewport_rhi.h"
 #include "io/json_writer.h"
+#include "report/digest.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
@@ -739,24 +741,16 @@ const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
         return run_the_session_operator("select_bone", params);
     }
     case WindowOpKind::Assemble:
-        outcome = session_.note_viewport_assembly();
-        break;
+        //   同一批装配只有一个答案：这一步问的就是 appearance 那一份（没有第二个装配读数）。
+        return run_the_session_operator("appearance", mmdm::Params());
     case WindowOpKind::Play: {
         mmdm::Params params;
         params["ticks"] = std::to_string(op.count);
         return run_the_windows_own_operator(kPlayOperatorName, params);
     }
-    case WindowOpKind::ViewportLedger: {
-        const ViewportLedger ledger = viewport_ledger();
-        //   这一拍那几格（新建了几个缓冲、传了多少字节、凭什么跳过）跟着最后那一条记录走。
-        UploadFacts facts;
-        if (viewport_ != nullptr && !viewport_->uploads().empty())
-            facts = viewport_->uploads().back().facts;
-        outcome = session_.note_viewport_ledger(ledger.uploads, ledger.first_identity, ledger.last_identity,
-                                                ledger.last_scene_frame, ledger.last_vertex_bytes,
-                                                QGuiApplication::platformName().toStdString(), facts);
-        break;
-    }
+    case WindowOpKind::ViewportLedger:
+        //   这一条读数有名字了（viewport_ledger），动词只是把同一件事写成一次算子调用。
+        return run_the_session_operator(kViewportLedgerOperatorName, mmdm::Params());
     //   四条手势是一条算子，op 串那几个前缀只是把一段文本写成参数。
     case WindowOpKind::Orbit:
         return run_the_session_operator("move_camera", move_camera_params(EditorCameraGesture::Orbit, op.dx, op.dy, 0));
@@ -767,9 +761,19 @@ const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
                                         move_camera_params(EditorCameraGesture::Zoom, 0.0f, 0.0f, op.steps));
     case WindowOpKind::AlignCamera:
         return run_the_session_operator("move_camera", move_camera_params(EditorCameraGesture::Align, 0.0f, 0.0f, 0));
-    case WindowOpKind::PixelOf:
-        outcome = session_.note_bone_pixel(op.bone);
-        break;
+    case WindowOpKind::PixelOf: {
+        //   探针那一行事实读的是会话自己的这一份投影（唯一实现 project_bone_pixel），而且要在这一条算
+        //   子跑完之前取：交画面那一步会把世界退回到"还没求值到这一帧"，之后再取到的是静止姿势。
+        //   动词本身已经是一条读数算子，这一格只是把同一份投影交给那一行。
+        GizmoSession::BonePixelProjection projection;
+        if (session_.gizmo().has_session())
+            projection = session_.gizmo().project_bone_pixel(op.bone);
+        mmdm::Params params;
+        params["bone"] = std::to_string(op.bone);
+        const AppOutcome &answer = run_the_session_operator(kPixelOfOperatorName, params);
+        last_outcome_.bone_pixel = projection;
+        return answer;
+    }
     case WindowOpKind::ViewMouse:
         return run_the_windows_own_operator(kViewMouseOperatorName, view_mouse_params(op.view_mouse));
     case WindowOpKind::Pick: {
@@ -895,75 +899,6 @@ void MainWindow::the_pointer_outcome_arrived(const GizmoOpResult &result) {
         return; // 拖拽过程里没有新键：重装配留到松开 / 确认那一下
     }
     apply_outcome(last_outcome_);
-}
-
-void MainWindow::sync_viewport_to_session() {
-    sync_viewport_size();
-    if (viewport_ == nullptr)
-        return;
-    AppSession::AppViewport assembly = session_.assemble_viewport();
-    if (status_ != nullptr && session_.has_session()) {
-        status_->showMessage(QString::fromUtf8(("session:" + session_.state_text()).c_str()));
-    }
-    hand_over_session_scene(assembly.ok ? std::move(assembly.scene) : ViewportScene{});
-    refresh_panels();
-}
-
-void MainWindow::show_the_session_now() {
-    sync_viewport_size();
-    if (viewport_ == nullptr)
-        return;
-    AppSession::AppViewport assembly = session_.assemble_viewport();
-    show_the_session_now(assembly.ok ? std::move(assembly.scene) : ViewportScene{});
-}
-
-void MainWindow::show_the_session_now(ViewportScene &&next) {
-    if (timeline_ != nullptr) {
-        if (TimelineSession *live = session_.timeline_session()) {
-            const AppState state = session_.state();
-            const int initial = state.frame >= 0 ? state.frame : state.start_frame;
-            timeline_->attach_session(live, state.start_frame, state.end_frame, initial);
-        } else {
-            timeline_->detach_session();
-        }
-    }
-    hand_over_session_scene(std::move(next));
-    refresh_panels();
-    sync_resident_beat();
-}
-
-void MainWindow::resident_world_beat() {
-    if (!session_.resident_world_beat())
-        return;
-    sync_viewport_size();
-    if (viewport_ == nullptr)
-        return;
-    AppSession::AppViewport assembly = session_.assemble_viewport();
-    if (!assembly.ok)
-        return;
-    viewport_->arm_beat_present();
-    PhaseTimer timer(Phase::ViewportBeatHandOver);
-    hand_over_session_scene(std::move(assembly.scene));
-}
-
-bool MainWindow::resident_beat_wanted() const {
-    if (!isVisible() || isMinimized())
-        return false;
-    return session_.resident_loop_wanted();
-}
-
-void MainWindow::sync_resident_beat() {
-    if (timeline_ == nullptr)
-        return;
-    const bool wanted = resident_beat_wanted();
-    if (wanted == resident_beat_installed_)
-        return;
-    resident_beat_installed_ = wanted;
-    if (wanted) {
-        timeline_->set_resident_beat([this]() { this->resident_world_beat(); });
-    } else {
-        timeline_->set_resident_beat(std::function<void()>());
-    }
 }
 
 void MainWindow::showEvent(QShowEvent *event) {
@@ -1196,43 +1131,6 @@ QString MainWindow::statusbar_message() const {
     return bar != nullptr ? bar->currentMessage() : QString();
 }
 
-std::string MainWindow::live_widgets_json() const {
-    std::string out = "{";
-    out += json::quote("handovers") + ":" + json::integer(static_cast<long long>(scene_handovers_)) + "," +
-           json::quote("geometry_handovers") + ":" + json::integer(static_cast<long long>(geometry_handovers_));
-    out += "," + json::quote("viewport") + ":";
-    if (viewport_ == nullptr) {
-        out += "null";
-    } else {
-        const ViewportScene &scene = viewport_->scene();
-        out += "{" + json::quote("frame") + ":" + json::integer(scene.frame) + "," + json::quote("identity") + ":" +
-               json::quote(scene.identity) + "," + json::quote("instances") + ":" +
-               json::integer(static_cast<long long>(scene.instances.size())) + "," +
-               json::quote("camera_matrix_sha256") + ":" + json::quote(scene.camera_matrix_sha256) + "," +
-               json::quote("pixel_width") + ":" + json::integer(static_cast<long long>(viewport_->width())) + "," +
-               json::quote("pixel_height") + ":" + json::integer(static_cast<long long>(viewport_->height())) + "," +
-               json::quote("batch_width") + ":" + json::integer(static_cast<long long>(batch_width_)) + "," +
-               json::quote("batch_height") + ":" + json::integer(static_cast<long long>(batch_height_));
-        out += "," + json::quote("batch_sha256") + ":" + json::quote(viewport_scene_digest(scene)) + "}";
-    }
-    out += "," + json::quote("timeline") + ":";
-    if (timeline_ == nullptr) {
-        out += "null";
-    } else {
-        const TimelinePanel::Report &report = timeline_->report();
-        out += "{" + json::quote("has_session") + ":" + std::string(report.has_session ? "true" : "false") + "," +
-               json::quote("frame") + ":" + json::integer(report.frame) + "," + json::quote("start_frame") + ":" +
-               json::integer(report.start_frame) + "," + json::quote("end_frame") + ":" +
-               json::integer(report.end_frame) + "," + json::quote("slider_value") + ":" +
-               json::integer(report.slider_value) + "," + json::quote("interval_ms") + ":" +
-               json::quote(nominal_beat_period_ms_text()) + "," + json::quote("beat_count") + ":" +
-               json::integer(timeline_->beat_count()) + "," + json::quote("schedule_lag_ms") + ":" +
-               json::integer(timeline_->schedule_lag_ms()) + "}";
-    }
-    out += "}";
-    return out;
-}
-
 void MainWindow::set_export_progress_observer(std::function<void(const AppExportProgress &)> observer) {
     export_progress_observer_ = std::move(observer);
 }
@@ -1267,99 +1165,6 @@ void MainWindow::refresh_panels() {
         properties_->refresh(session_);
     if (outliner_ != nullptr)
         outliner_->refresh(session_);
-}
-
-QString menu_titles(const QMainWindow &window) {
-    const QMenuBar *bar = window.menuBar();
-    if (bar == nullptr)
-        return QString();
-    QStringList titles;
-    for (QAction *action : bar->actions()) {
-        if (action->menu() == nullptr)
-            continue;
-        QString title = action->text();
-        title.remove(QLatin1Char('&'));
-        titles << title;
-    }
-    return titles.join(QLatin1Char(','));
-}
-
-QString i18n_report(const QMainWindow &window, const QString &tag) {
-    const i18n::Catalog &catalog = i18n::catalog();
-    const auto flat = [](QString text) {
-        text.replace(QLatin1Char('\n'), QLatin1Char('|'));
-        text.replace(QLatin1Char('\r'), QLatin1Char('|'));
-        return QLatin1Char('"') + text + QLatin1Char('"');
-    };
-    const auto child_label = [&window, &flat](const char *name) {
-        const QLabel *label = window.findChild<QLabel *>(QString::fromUtf8(name));
-        return flat(label != nullptr ? label->text() : QString::fromUtf8("-"));
-    };
-    const auto child_button = [&window, &flat](const char *name) {
-        const QAbstractButton *button = window.findChild<QAbstractButton *>(QString::fromUtf8(name));
-        return flat(button != nullptr ? button->text() : QString::fromUtf8("-"));
-    };
-    const auto child_tip = [&window, &flat](const char *name) {
-        const QWidget *widget = window.findChild<QWidget *>(QString::fromUtf8(name));
-        return flat(widget != nullptr ? widget->toolTip() : QString::fromUtf8("-"));
-    };
-    const auto child_visible = [&window, &flat](const char *name) {
-        const QWidget *widget = window.findChild<QWidget *>(QString::fromUtf8(name));
-        return flat(widget != nullptr && widget->isVisible() ? QString::fromUtf8("1") : QString::fromUtf8("0"));
-    };
-    const auto dock_visible = [&window](const char *name) {
-        const QDockWidget *dock = window.findChild<QDockWidget *>(QString::fromUtf8(name));
-        return dock != nullptr && dock->isVisible() ? QString::fromUtf8("1") : QString::fromUtf8("0");
-    };
-    const auto dock_title = [&window](const char *name) {
-        const QDockWidget *dock = window.findChild<QDockWidget *>(QString::fromUtf8(name));
-        return dock != nullptr ? dock->windowTitle() : QString::fromUtf8("-");
-    };
-    QStringList action_labels;
-    for (const AppAction &spec : app_actions()) {
-        const QAction *action = window.findChild<QAction *>(QString::fromUtf8(spec.name));
-        action_labels << (action != nullptr ? action->text() : QString::fromUtf8("-"));
-    }
-    const QString docks = flat(
-        QStringList{dock_title("mmdm_dock_outliner"), dock_title("mmdm_dock_properties"), dock_title("mmdm_dock_help")}
-            .join(QLatin1Char('|')));
-    const QTreeWidget *tree = window.findChild<QTreeWidget *>(QString::fromUtf8("mmdm_outliner_tree"));
-    const QString outliner_kind = flat(tree != nullptr && tree->topLevelItemCount() > 0 ? tree->topLevelItem(0)->text(1)
-                                                                                        : QString::fromUtf8("-"));
-    const QString panels =
-        QStringList{
-            QStringLiteral("properties_state=") + child_label("mmdm_properties_state"),
-            QStringLiteral("properties_pose=") + child_label("mmdm_prop_pose_line"),
-            QStringLiteral("timeline_frame=") + child_label("mmdm_timeline_frame"),
-            QStringLiteral("timeline_time=") + child_label("mmdm_timeline_time"),
-            QStringLiteral("timeline_data=") + child_label("mmdm_timeline_data"),
-            QStringLiteral("timeline_play=") + child_button("mmdm_timeline_play"),
-            QStringLiteral("timeline_play_tip=") + child_tip("mmdm_timeline_play"),
-            QStringLiteral("outliner_kind=") + outliner_kind,
-            QStringLiteral("progress_tip=") + child_tip("mmdm_progress"),
-            QStringLiteral("progress_cancel=") + child_button("mmdm_progress_cancel"),
-            QStringLiteral("progress_cancel_tip=") + child_tip("mmdm_progress_cancel"),
-            QStringLiteral("progress_cancel_visible=") + child_visible("mmdm_progress_cancel"),
-            QStringLiteral("console_dock=") + dock_title("mmdm_dock_console"),
-            QStringLiteral("console_visible=") + dock_visible("mmdm_dock_console"),
-        }
-            .join(QLatin1Char(' '));
-    const QString head =
-        QString::fromUtf8(
-            "[I18N] %1: language=%2 requested=%3 locale=%4 fallback=%5 catalog=%6 entries=%7 skipped=%8 notice=%9")
-            .arg(tag, QString::fromUtf8(i18n::language_code(i18n::language())),
-                 QString::fromStdString(i18n::language_request()), QString::fromStdString(i18n::system_locale()),
-                 flat(QString::fromStdString(i18n::language_fallback())),
-                 QString::fromUtf8(catalog.loaded ? "loaded" : "missing"),
-                 QString::number(static_cast<qulonglong>(catalog.entries)),
-                 QString::number(static_cast<qulonglong>(catalog.skipped)),
-                 flat(QString::fromStdString(i18n::catalog_notice())));
-    const QString titles =
-        QString::fromUtf8("[I18N] %1 titles: window_title=%2 menu_titles=%3 docks=%4 "
-                          "status_label=%5 action_labels=%6 panels=%7")
-            .arg(tag, flat(window.windowTitle()), flat(menu_titles(window)), docks,
-                 child_button("mmdm_statusbar_language"), flat(action_labels.join(QLatin1Char('|'))), panels);
-    return QStringList{head, titles}.join(QLatin1Char('\n'));
 }
 
 QString i18n_tip_report(const QMainWindow &window, const QString &tag) {

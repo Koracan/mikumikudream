@@ -557,6 +557,23 @@ bool WindowSessionAccess::take_the_naming() {
 
 namespace {
 
+//   反证用的那一格：把"让控件跟上"那根线从窗口那一处调用点上摘掉，控件就停在旧批次上。它是"写算子收尾
+//   必须让控件跟上"那条判据唯一能造出的坏法，所以它自己那一声警告要说清这一句。
+bool the_sync_half_is_wanted() {
+    static const bool wanted = [] {
+        const char *text = std::getenv("MMDM_WINDOW_SYNC_HALF");
+        if (text == nullptr || std::string(text) != "off")
+            return true;
+        std::fprintf(stderr,
+                     "[WARN] $MMDM_WINDOW_SYNC_HALF=off is injected: this is a TEST INJECTION (the counter-proof of"
+                     " 'a doing operator leaves the widgets on the session') - the window's one operator call point"
+                     " deliberately does not bring the widgets up to date.\n");
+        std::fflush(stderr);
+        return false;
+    }();
+    return wanted;
+}
+
 //   一次调用一行账的唯一判词：做一次恰好一行，读一次一行都不写。三条路（菜单行 / 内置脚本行 / 探针）
 //   都走这一处，所以它只写一次；违规是拒绝，不是打一行 [FAIL] 再往下跑。
 //   "恰好一行"有两个家，两个都算数：一、这一行是这一次调用自己落的（控制台那一行是前台账本，它跑的代码
@@ -597,6 +614,7 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
     const std::size_t account_before = session_ != nullptr ? session_->session_account().size() : 0;
     const std::size_t record_before = session_ != nullptr ? session_->front_end_record().size() : 0;
     const mmdm::CallStatus status = mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
+    const mmdm::Operator *op = mmdm::Registry::instance().find(operator_name);
     if (window_ != nullptr)
         window_->sync_resident_beat();
     const long long account_lines =
@@ -611,11 +629,16 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
     --calls_in_flight_;
     if (!the_outermost_call || session_ == nullptr || status != mmdm::CallStatus::Ran)
         return status;
-    const mmdm::Operator *op = mmdm::Registry::instance().find(operator_name);
     if (op == nullptr)
         return status;
     const std::string why = the_one_line_verdict(*op, account_lines + record_lines - lines_landed_by_the_calls_it_made_,
                                                  account_lines, record_lines);
+    if (window_ != nullptr) {
+        //   让控件跟上只有这一处、而且是最外层判词之后：做一次的那个算子跑完，同步那一半由这里调，
+        //   所以"谁没调"不是每条算子自己的事；读数一个格子都不动。
+        if (status == mmdm::CallStatus::Ran && !op->declaration.a_reading && the_sync_half_is_wanted())
+            window_->sync_the_widgets_now();
+    }
     if (why.empty())
         return status;
     the_answer_was_the_verdict_ = true;
