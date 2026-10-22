@@ -541,6 +541,17 @@ def console_code(product):
     return CONSOLE_CODE.replace("os_environ_output", "%r" % product)
 
 
+def console_step_ok(text):
+    """console 那一步的 [STEP] 那一格：那段代码自己带换行，那一行会断成几行，所以从标签那一段往后找第一个 ok=。"""
+    at = (text or "").find("console code=")
+    if at < 0:
+        return None
+    tail = text[at:]
+    hits = [(index, value) for index, value in ((tail.find(" ok=0"), "0"), (tail.find(" ok=1"), "1"))
+            if index >= 0]
+    return min(hits)[1] if hits else None
+
+
 class TheConsoleHandsOutTheSameShapeTest(unittest.TestCase):
 
     @classmethod
@@ -559,6 +570,14 @@ class TheConsoleHandsOutTheSameShapeTest(unittest.TestCase):
 
     def test_the_console_answer_carried_the_same_data_half(self):
         text = self.proc.stdout + self.proc.stderr
+        self.assertEqual(self.proc.returncode, 0,
+                         "this run is not green (rc=%d): the console call was not judged yes, so nothing it ran"
+                         " is reported as done and the answer below is not the console's: %s"
+                         % (self.proc.returncode, fold(text)))
+        self.assertEqual(console_step_ok(text), "1",
+                         "the [STEP] step that carries the console call does not report ok=1 (it reports %r),"
+                         " so 'the console handed the answer out' was never judged: %s"
+                         % (console_step_ok(text), fold(text)))
         found = [line for line in text.split("CONSOLE_DATA ") if line.startswith("type=")]
         self.assertTrue(found, "the console printed no reading of the answer's data half: %s" % fold(text))
         first = found[0].split(chr(10))[0]
