@@ -60,7 +60,7 @@ WINDOW_COLD_START_BUDGETS = {
         " own processes. Everything else this module reads is the command line program's exit, which starts"
         " no window at all"),
     "test_124_session_actions_are_operators": (3, "the session actions as operators: one window for the script entry (the mmdm module builds the interaction context out of that session binding), one offscreen control port that answers run_operator for a session action, refuses the two window actions by name, and answers the execute path, and one machine-readable exit of that same window program: which operators that version has is a link-time fact, so the window version's own operator table is only readable inside it, and this criterion compares it with the command line one operator by operator (ticket 02 moved the window actions out of the session declaration table and into that layer's own list)"),
-    "test_126_the_account_and_the_front_end_record": (3, "the two accounts: ONE window probe drives a string of"
+    "test_126_the_account_and_the_front_end_record": (4, "the two accounts, plus ONE machine-readable exit of that program (--api-json): it says which command is an operator and whether that operator is a reading, and the expected number of accounting lines is read off that declaration instead of a hand-copied verb list. The three windows are unchanged: ONE window probe drives a string of"
         " ops (the session-semantic triggers, the window's own ones, and one refused one) and reads each op's"
         " account/record deltas, the summary counts and the status bar cell off that single run; ONE offscreen"
         " control port answers run_script (the account's slice in the run answer, and the count cell read through"

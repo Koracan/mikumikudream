@@ -83,25 +83,33 @@ def accounting_line_problems(step, face=None, label=""):
         #   不该动，前台记录恰好一行。
         if account != 0 or record != 1:
             return ["%s%r is not an operator of this program, so it can only be the window's own record: that"
-                    " one takes exactly one line and the session account none, and this call wrote %d line(s)"
-                    " in the account and %d in the record: %s"
+                    " one takes exactly one line in the FRONT-END RECORD and none in the SESSION ACCOUNT, and this call"
+                    " wrote %d line(s) in the SESSION ACCOUNT and %d in the FRONT-END RECORD: %s"
                     % (where, name, account, record, capped_of(step))]
         return []
     if reading:
+        #   读数唯一还能留下一行的场合，是产品自己那条判词把这次调用拒了（"does not say it ran"）：那是拒绝
+        #   记在窗口那一侧，不是这次调用落的账。别的一行都不许有。
+        if account != 0:
+            return ["%soperator %r is declared a reading (it hands back what is there and writes not one"
+                    " accounting line), and this call wrote %d line(s) to the SESSION ACCOUNT (the front-end"
+                    " record took %d): %s" % (where, name, account, record, capped_of(step))]
         if ran and landed != 0:
             return ["%soperator %r is declared a reading (it hands back what is there and writes not one"
-                    " accounting line), and this call really ran but landed %d line(s) (%d in the session"
-                    " account, %d in the front-end record): %s"
+                    " accounting line), and this call really ran but landed %d line(s) (%d in the SESSION"
+                    " ACCOUNT, %d in the FRONT-END RECORD): %s"
                     % (where, name, landed, account, record, capped_of(step))]
         if not ran and landed not in (0, 1):
+            #   没跑成的那一次唯一还能留下一行的场合，是框架在算子跑起来之前就把这次调用拒了（那是拒绝记
+            #   在窗口那一侧，不是这次调用落的账）。
             return ["%soperator %r is declared a reading and this call did not run, so the only line it may"
                     " leave is the framework's own refusal (0 or 1) and it landed %d: %s"
                     % (where, name, landed, capped_of(step))]
         return []
     if landed != 1:
         return ["%soperator %r is declared a doing (it changes something and writes exactly one accounting"
-                " line), and this call landed %d line(s) (%d in the session account, %d in the front-end"
-                " record): %s" % (where, name, landed, account, record, capped_of(step))]
+                " line), and this call landed %d line(s) (%d in the SESSION ACCOUNT, %d in the FRONT-END"
+                " RECORD): %s" % (where, name, landed, account, record, capped_of(step))]
     return []
 
 
@@ -117,3 +125,13 @@ def the_two_faces_that_must_differ(face, name):
         raise AssertionError("the face carries no operator named %r" % (name,))
     flipped[name]["a_reading"] = not flipped[name].get("a_reading")
     return flipped
+
+def record_only_problems(step, family, face=None):
+    """这一族的调用只该动窗口自己那条记录：会话账一格都不许动 -> [点名那一格的行]。"""
+    account = int(step.get("account_delta") or 0)
+    if account == 0:
+        return []
+    return ["%s: this call is %s and it wrote %d line(s) to the SESSION ACCOUNT (the session account is what"
+            " the session records about itself; this family does not act on the session, so its line belongs"
+            " to the FRONT-END RECORD and the SESSION ACCOUNT stays at 0): %s"
+            % (str(step.get("op") or step.get("command") or "?"), family, account, capped_of(step))]
