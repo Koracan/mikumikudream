@@ -39,7 +39,7 @@ FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 #   顶点流是八格 float（位置 / 法线 / uv）：整条流的字节。
 VERTEX_STRIDE = 32
 
-#   这一串调用就是这个模块的现场：一次转视角、一次开关网格、一次换帧，每一步后面跟一次上传账。
+#   这一串 op 就是这个模块的现场：一次转视角、一次开关网格、一次换帧，每一步后面跟一次上传账。
 OPS = [call("open_model", path=FIXTURE_MODEL),
        call("open_motion", path=FIXTURE_MOTION),
        call("set_frame", frame=5),

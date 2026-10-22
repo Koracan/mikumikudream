@@ -146,7 +146,7 @@ def script_file(ops):
     if key and path is None:
         if not os.path.isdir(TMP):
             os.makedirs(TMP)
-        path = os.path.join(TMP, "script-%02d.py" % len(SCRIPTS))
+        path = os.path.join(TMP, "script-%d-%02d.py" % (os.getpid(), len(SCRIPTS)))
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write("import mmdm\n" + "".join("mmdm.invoke_operator(%s)\n" % op for op in ops))
         SCRIPTS[key] = path

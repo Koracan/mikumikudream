@@ -266,18 +266,16 @@ class TheSessionNeverRewritesAHandedOutBufferTest(unittest.TestCase):
     vertex_buffer_writes_on_a_held_buffer）。顶点流住在会话侧一小池缓冲上，池子只把没人拿着
     的那一块交出来写 —— 视口手里那份（已经交出去了）一个字都不许改。
 
-    这一条走窗口那一条路（探针那串调用每一条都交一次画面，视口于是真的拿着那一块）。
+    这一条走窗口那一条路（探针那串 op 每一条都交一次画面，视口于是真的拿着那一块）。
     不读源码，不读墙钟：拍数是产品自己报的那一格（vertex_buffer_writes），不是钟。
 
     前提（这一条自己开的）：顶点流只在姿态变了的那一拍才写（姿态没变就不必再蒙一次），
     所以"写次数往前走"这件事要靠真的换帧来造出来 —— 每一拍装配之前先换一帧。
     """
 
-    OPS = [call("open_model", path=MODEL), call("open_motion", path=MOTION),
-           call("set_frame", frame=5), call("appearance"),
-           call("set_frame", frame=6), call("appearance"),
-           call("set_frame", frame=7), call("appearance"),
-           call("set_frame", frame=8), call("appearance")]
+    OPS = ([call("open_model", path=MODEL), call("open_motion", path=MOTION)]
+           + [one for frame in (5, 6, 7, 8)
+              for one in (call("set_frame", frame=frame), call("appearance"))])
 
     @classmethod
     def setUpClass(cls):
@@ -285,7 +283,8 @@ class TheSessionNeverRewritesAHandedOutBufferTest(unittest.TestCase):
         cls.proc = proc
         cls.readings = []
         for index, step in sorted(steps(proc).items()):
-            if (step.get("op") or "").split(" ", 1)[0] != "appearance":
+            #  [STEP] 的 op 那一格现在是算子名（脚本那条路交的是算子名加参数）。
+            if (step.get("op") or "") != "appearance":
                 continue
             message = step.get("message") or ""
             cells = POOL_CELLS.search(message)

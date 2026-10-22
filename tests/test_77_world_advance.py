@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-import hashlib
 import json
 import math
 import os
@@ -15,11 +14,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+if os.path.join(ROOT, "tools") not in sys.path:
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import fixture_bytes  # noqa: E402  资产读写的唯一实现：判据只读夹具，改动只在副本上
 from test_13_gui_shell import (gui_environment, launch_key, produces_product,  # noqa: E402
                                 text_of, SAME_COMMAND)
 
+import hashing  # noqa: E402
 import tmp_root
 
 from physics_invariants_support import (MODEL,
@@ -83,7 +85,7 @@ def physics_lines(proc):
 def probe_script(lines):
     os.makedirs(TMP, exist_ok=True)
     source = "import mmdm\n" + "".join(line + "\n" for line in lines)
-    path = os.path.join(TMP, "probe-%s.py" % hashlib.sha256(source.encode("utf-8")).hexdigest()[:16])
+    path = os.path.join(TMP, "probe-%s.py" % hashing.sha256_bytes(source.encode("utf-8"))[:16])
     if not os.path.isfile(path):
         scratch = path + ".%d.part" % os.getpid()
         with open(scratch, "w", encoding="utf-8", newline="\n") as handle:

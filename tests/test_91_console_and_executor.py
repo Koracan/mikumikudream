@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-import hashlib
 import os
 import re
 import subprocess
@@ -11,6 +10,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+if os.path.join(ROOT, "tools") not in sys.path:
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from test_59_window_wiring import gui_environment  # noqa: E402
 from test_13_gui_shell import launch_key, produces_product, SAME_COMMAND  # noqa: E402
@@ -18,6 +19,7 @@ from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
 from account_declaration_support import the_operator_face  # noqa: E402
 from gui_entries_support import declared_params_of, rendered_params  # noqa: E402
 
+import hashing  # noqa: E402
 import tmp_root
 
 TMP = tmp_root.tmp_dir("t90-console-executor")
@@ -118,7 +120,7 @@ def write_script(lines):
     """
     os.makedirs(TMP, exist_ok=True)
     source = "import mmdm\n" + "".join(line + "\n" for line in lines)
-    path = os.path.join(TMP, "probe-%s.py" % hashlib.sha256(source.encode("utf-8")).hexdigest()[:16])
+    path = os.path.join(TMP, "probe-%s.py" % hashing.sha256_bytes(source.encode("utf-8"))[:16])
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(source)
     return path

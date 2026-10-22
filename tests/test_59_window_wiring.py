@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-import hashlib
 import json
 import os
 import re
@@ -12,10 +11,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+if os.path.join(ROOT, "tools") not in sys.path:
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from test_13_gui_shell import gui_environment, launch_key, produces_product, SAME_COMMAND  # noqa: E402
 from account_declaration_support import declared_a_reading  # noqa: E402
 from gui_entries_support import declared_params_of  # noqa: E402
+import hashing  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
 import tmp_root
@@ -178,7 +180,7 @@ def script_source(lines):
 def script_file(lines):
     """同一串脚本行落成同一个文件：重跑一次的命令行逐字相同，并行的那几个块也各自读到整份文件"""
     os.makedirs(TMP, exist_ok=True)
-    digest = hashlib.sha256(script_source(lines).encode("utf-8")).hexdigest()[:16]
+    digest = hashing.sha256_bytes(script_source(lines).encode("utf-8"))[:16]
     path = os.path.join(TMP, "probe-%s.py" % digest)
     if not os.path.isfile(path):
         #   两个块并行跑同一串行时，读的人不能看到半个文件：先写临时名，再换名（同一串行 = 同一个文件）
