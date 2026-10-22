@@ -44,13 +44,48 @@ bool the_seam_skips(const char *step) {
     const std::string value(env);
     if (value == "off")
         return true;
-    if (value.rfind("only-", 0) == 0)
-        return value.substr(5) != step;
+    if (value.rfind("only-", 0) == 0) {
+        //   传进来的是 "no-timeline" 这一族名字，注入值那一族是 "only-timeline"：比的是去掉 "no-" 之后
+        //   的那一段。先前这里拿整串比，于是 only-X 把每一步都跳掉了（看着像 off），这是注入自己的 bug。
+        const std::string wanted = value.substr(5);
+        const std::string name = step;
+        const std::string bare = name.rfind("no-", 0) == 0 ? name.substr(3) : name;
+        return bare != wanted;
+    }
     return value == step;
 }
+
+bool the_seam_counts_are_asked_for() {
+    const char *env = std::getenv("MMDM_WINDOW_SEAM_CALLS");
+    if (env == nullptr || std::string(env) != "1")
+        return false;
+    static bool warned = false;
+    if (!warned) {
+        warned = true;
+        std::fprintf(stderr, "[WARN] $MMDM_WINDOW_SEAM_CALLS=1 is injected: the catch-up seam reports how many times it"
+                             " was entered and which of its six steps ran (this is a TEST INJECTION, not a normal"
+                             " path)\n");
+        std::fflush(stderr);
+    }
+    return true;
+}
+
+}
+
+void MainWindow::the_seam_count_line() const {
+    const auto ran = [](const char *step) { return the_seam_skips(step) ? 0 : 1; };
+    std::fprintf(stderr, "[SYNC] seam calls=%lld size=%d timeline=%d panels=%d status=%d menus=%d beat=%d\n",
+                 seam_calls_, ran("no-size"), ran("no-timeline"), ran("no-panels"), ran("no-status"), ran("no-menus"),
+                 ran("no-beat"));
+    std::fflush(stderr);
 }
 
 void MainWindow::sync_the_widgets_now() {
+    //   量这一次用户级调用把缝跑了几遍：一个窗口里不止一个 WindowSessionAccess 实例（窗口自己那条、
+    //   控制台那条、控制端口那条、探针/脚本那条），"最外层"若按实例算，一次调用就会有不止一遍。
+    ++seam_calls_;
+    if (the_seam_counts_are_asked_for())
+        the_seam_count_line();
     //   同步那一半只有控件格子：选中行、属性字段、时间轴游标、状态栏那一格、菜单勾选。装配与交画面不
     //   在这里 —— 画面那一半是 GPU 真收下那一批，由 flush 与被驱动的那一侧决定。
     if (!the_seam_skips("no-size"))
