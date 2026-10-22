@@ -153,8 +153,12 @@ void TimelinePanel::detach_session() {
 void TimelinePanel::set_range(int start_frame, int end_frame) {
     start_ = start_frame;
     end_ = std::max(start_frame, end_frame);
-    if (slider_ != nullptr)
+    if (slider_ != nullptr) {
+        //   控件跟上会话，不许反过来：改范围时 Qt 会把越界的值夹回来并发出 valueChanged，那一条接的是
+        //   apply_frame（求值到这一帧）。改范围不是"挪游标"，所以这里把信号挡住 —— 推世界是装配的事。
+        const QSignalBlocker blocker(*slider_);
         slider_->setRange(start_, end_);
+    }
     frame_ = std::max(start_, std::min(end_, frame_));
     refresh();
 }

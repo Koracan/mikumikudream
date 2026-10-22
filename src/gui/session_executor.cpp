@@ -615,8 +615,6 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
     const std::size_t record_before = session_ != nullptr ? session_->front_end_record().size() : 0;
     const mmdm::CallStatus status = mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
     const mmdm::Operator *op = mmdm::Registry::instance().find(operator_name);
-    if (window_ != nullptr)
-        window_->sync_resident_beat();
     const long long account_lines =
         static_cast<long long>(session_ != nullptr ? session_->session_account().size() : 0) -
         static_cast<long long>(account_before);

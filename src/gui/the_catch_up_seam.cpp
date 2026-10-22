@@ -7,6 +7,9 @@
 #include "session/phase_ledger.h"
 
 #include <QtCore/QString>
+
+#include <cstdio>
+#include <cstdlib>
 #include <QtWidgets/QStatusBar>
 
 namespace mmdm::gui {
@@ -23,16 +26,45 @@ void MainWindow::attach_the_timeline(bool seek) {
     }
 }
 
+namespace {
+//   逐步二分用的一次性注入：值是某一步的名字时，那一步被跳过（"off" 是整条缝都跳过）。
+bool the_seam_skips(const char *step) {
+    const char *env = std::getenv("MMDM_WINDOW_SYNC_HALF");
+    if (env == nullptr)
+        return false;
+    static bool warned = false;
+    if (!warned) {
+        warned = true;
+        std::fprintf(
+            stderr,
+            "[WARN] $MMDM_WINDOW_SYNC_HALF=%s is injected: steps of the catch-up seam are skipped by name (this is a TEST INJECTION used to bisect which step runs the world, not a normal path)\n",
+            env);
+        std::fflush(stderr);
+    }
+    const std::string value(env);
+    if (value == "off")
+        return true;
+    if (value.rfind("only-", 0) == 0)
+        return value.substr(5) != step;
+    return value == step;
+}
+}
+
 void MainWindow::sync_the_widgets_now() {
     //   同步那一半只有控件格子：选中行、属性字段、时间轴游标、状态栏那一格、菜单勾选。装配与交画面不
     //   在这里 —— 画面那一半是 GPU 真收下那一批，由 flush 与被驱动的那一侧决定。
-    sync_viewport_size();
-    attach_the_timeline(false);
-    refresh_panels();
-    if (status_ != nullptr && session_.has_session())
+    if (!the_seam_skips("no-size"))
+        sync_viewport_size();
+    if (!the_seam_skips("no-timeline"))
+        attach_the_timeline(false);
+    if (!the_seam_skips("no-panels"))
+        refresh_panels();
+    if (!the_seam_skips("no-status") && status_ != nullptr && session_.has_session())
         status_->showMessage(QString::fromUtf8(("session:" + session_.state_text()).c_str()));
-    sync_menu_states();
-    sync_resident_beat();
+    if (!the_seam_skips("no-menus"))
+        sync_menu_states();
+    if (!the_seam_skips("no-beat"))
+        sync_resident_beat();
 }
 
 void MainWindow::sync_viewport_to_session() {
