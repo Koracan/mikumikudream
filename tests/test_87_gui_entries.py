@@ -842,8 +842,8 @@ INJECTION_VERBS = ("open-model:", "open-motion:", "open-project:", "save-project
                    "orbit:", "pan:", "zoom:", "align-camera", "assemble", "ledger",
                    "dump-bones:", "play:", "trigger:", "frame:")
 PROBE_ENTRY = "window_probe"
-#   自己那套 --op 参数面的入口：撤的是窗口探针那套动词，这几个入口的参数面一个字都不动。
-THE_ENTRIES_THAT_OWN_AN_OP_PARAMETER = ("gizmo_probe", "gizmo_window", "viewport_render")
+#   自己那套 --op 参数面的入口（gizmo 那一族）：撤的是窗口探针那套动词，这两条入口的参数面一个字都不动。
+THE_ENTRIES_THAT_OWN_AN_OP_PARAMETER = ("gizmo_probe", "gizmo_window")
 
 
 class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):

@@ -164,8 +164,8 @@ const std::vector<Entry> &table() {
              {"shot", false, true, "write one PNG of the real window after the script, to look at (not a judgement)"},
          },
          {},
-         {{"op", "this entry takes --script (one Python file) and the old verb dialect is gone; a window "
-                 "operation is an operator call inside that script"}}},
+         {{"op", "this entry takes --script and the old verb dialect is gone; a window operation is an "
+                 "operator call inside that script"}}},
     };
     return kEntries;
 }

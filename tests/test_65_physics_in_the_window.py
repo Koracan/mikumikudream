@@ -894,13 +894,15 @@ class FailurePathsTest(unittest.TestCase):
         self.assertFalse(os.path.isfile(absolute(dump) + ".part"), "half a product was left behind: %s.part" % dump)
 
     def test_dump_bones_without_a_path_is_refused_by_name(self):
-        proc = run_script_probe("mmdm.invoke_operator('dump_bones', output='')")
+        #   先坐好一次会话：没有会话时那条具名拒绝是"没有场景"，量不到"要一个产物路径"这一句。
+        proc = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
+                                  ("mmdm.invoke_operator('dump_bones', output='')",)))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("PRODUCT PATH", blob, blob)
-        step = one_step(proc, 0)
+        step = one_step(proc, 2)
         self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
         self.assertEqual(step["command"], "dump_bones", step["raw"])
+        self.assertIn("PRODUCT PATH", step["message"], step["raw"])
 
     def test_the_entry_help_reports_exactly_the_parameters_the_entry_declares(self):
         #   票 07 之后这个入口的调用点写的是脚本（--script），"方言的拒绝文本里那句完整语法"不再是

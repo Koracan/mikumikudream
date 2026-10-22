@@ -18,7 +18,7 @@ WINDOW_COLD_START_BUDGETS = {
         " no window at all"),
     "test_34_session_camera": (1, "session camera: one window reads a string of ops (the smoke arm). 1 is what the worker's own counter reads: the timeline, viewport and gizmo halves of this family are operators of the command line program, which cost no window at all"),
     "test_36_session_honesty": (2, "session self-report: the probe arms with real fixtures get one each, and what is left is the live panel (the two timeline_probe runs). 2 is what the worker's own counter reads: the timeline and gizmo readings of this family are operators of the command line program, which cost no window at all"),
-    "test_59_window_wiring": (25, "the window-wiring family: one window per family drives a string of ops and reads them op by op (the runs with real fixtures do not share); 'the row really lands on the operator' is read on a window with NO session (the operator's own refusal, versus the silent fall-through a direct session call would give). The project file the open-project action needs is built by the command line program's reading, which costs no window"),
+    "test_59_window_wiring": (26, "the window-wiring family: one window per family drives a string of ops and reads them op by op (the runs with real fixtures do not share); 'the row really lands on the operator' is read on a window with NO session (the operator's own refusal, versus the silent fall-through a direct session call would give). The project file the open-project action needs is built by the command line program's reading, which costs no window. 26 is what the worker's own counter reads after ticket 12: the same launches, plus ONE machine-readable exit of the window program (--api-json) that says whether a call is a reading or a doing - how many accounting lines the trigger-all string owes is read off that declaration, not off a verb list"),
     "test_64_window_input_parity": (18, "input parity: one window per family drives a string of ops (what a live window does with mouse and keyboard input). The pixel each family picks on comes from the command line program's gizmo reading (an operator there: the same hit geometry, no window). 18 is what the worker's own counter reads after ticket 10: the same launches, plus ONE machine-readable exit of the window program (--api-json) that says whether a call is a reading or a doing - how many accounting lines it owes is read off that declaration, not off a verb list"),
     "test_67_help_is_visible": (15, "help visibility: byte-identical commands share one window"),
     "test_77_world_advance": (2, "the world-advance readings: two window_probe runs, one per profile (stable / none); the rest of that family is read off those two runs"),
@@ -508,18 +508,20 @@ WINDOW_COLD_START_BUDGETS = {
         " starts, and 'take the catch-up seam away and the two sides part' needs a window where it really"
         " was taken away. FOUR is what the worker's own counter reads: every other counter-proof of this"
         " module is arithmetic over readings the criterion builds itself"),
-    "test_186_the_probe_takes_a_script": (8, "the probe's two inputs: EIGHT launches of the window program,"
-        " and no two of them can share one. TWO are the comparison arm itself -- one --op run and one --script"
-        " run of the same string of operations: they are two different command lines, and the point of the pair"
-        " is that each drives its own window from its own start (the facts they are compared on describe one"
-        " session's own history, so a second launch cannot read the first one's). TWO are the 'a file and no"
-        " inline source' refusals (a path that is not there, a directory): they stop at the entry's own"
-        " parameter step and build no window at all, but each is still one start of that exe. ONE runs a script"
-        " that raises, ONE runs a script whose call is refused, ONE renders that entry's own --help (the"
-        " declaration / help agreement), and ONE asks that entry for a run with neither input. 8 is what the"
-        " worker's own counter reads: every counter-proof in that module (a changed behaviour cell, a changed"
-        " seven-family cell, the label really being different) is arithmetic over those two readings, so it"
-        " costs no window"),
+    "test_186_the_probe_takes_a_script": (9, "the probe's one input, and no two launches can share one. ONE"
+        " runs the string of operations as one script (the facts every other arm of that module is arithmetic"
+        " over). The comparison arm against the frozen binary adds ONE more start of the OLD exe only when that"
+        " binary is on disk (the old one drives itself with the retired input, today's one with a script, and the"
+        " point of the pair is that each drives its own window from its own start - the facts they are compared"
+        " on describe one session's own history, so a second launch cannot read the first one's). TWO are the 'a"
+        " file and no inline source' refusals (a path that is not there, a directory): they stop at the entry's"
+        " own parameter step and build no window at all, but each is still one start of that exe. ONE runs a"
+        " script that raises, ONE runs a script whose call is refused, ONE renders that entry's own --help (the"
+        " declaration / help agreement), ONE asks that entry for a run with no input, and ONE hands it the retired"
+        " input and reads the named refusal. 9 is the ceiling the worker's own counter allows; 8 is what it"
+        " reads on a machine with no frozen binary, because every counter-proof in that module (a changed"
+        " behaviour cell, a changed seven-family cell) is arithmetic over the one script run, so it costs no"
+        " window"),
     "test_183_a_call_is_a_reading_or_a_doing": (3, "THREE launches of the window program, and none of them"
         " can share another: ONE machine-readable exit (the per-operator reading cell is a link-time fact, so it"
         " is only readable inside the program that has the interface layer's operators), ONE offscreen python"
@@ -764,11 +766,11 @@ WINDOW_HOST_REASONS = {
         " is a link-time fact), and the 'no accounting line' arm is one offscreen window of the same program"
         " (that is where the one call point sits)",
     "test_186_the_probe_takes_a_script": "[window-run] what it judges is that program's probe entry: one"
-        " window per input, the fact lines that entry prints (each step's own cells and the seven families read"
+        " window per launch, the fact lines that entry prints (each step's own cells and the seven families read"
         " off that window's live widgets, its viewport batch, its timeline cursor and its status line), and that"
-        " window's own exit code. A host with no window serves neither input: it has no probe entry, no widget"
-        " tree to read the seven families from, and no python exit bound to a window. The refusals are that"
-        " entry's own parameter face, which exists only there",
+        " window's own exit code. A host with no window serves none of it: it has no probe entry, no widget tree"
+        " to read the seven families from, and no python exit bound to a window. The refusals (no input, the"
+        " retired input) are that entry's own parameter face, which exists only there",
     "test_183_a_call_is_a_reading_or_a_doing": "[window-run] the object under test is the window program's"
         " one operator call point: a call is judged there (a reading writes not one accounting line, a doing"
         " writes exactly one), and that point sits in the program that has the interface layer. The reading"

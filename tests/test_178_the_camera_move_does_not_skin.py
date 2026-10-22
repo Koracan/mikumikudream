@@ -26,6 +26,7 @@ if HERE not in sys.path:
 
 from test_62_viewport_timeline_binding import (  # noqa: E402
     BATCH_NUMBERS,
+    call,
     ledger_cells_of,
     run_probe,
     steps,
@@ -38,20 +39,20 @@ FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 #   顶点流是八格 float（位置 / 法线 / uv）：整条流的字节。
 VERTEX_STRIDE = 32
 
-#   这一串 op 就是这个模块的现场：一次转视角、一次开关网格、一次换帧，每一步后面跟一次上传账。
-OPS = ["open-model:" + FIXTURE_MODEL,
-       "open-motion:" + FIXTURE_MOTION,
-       "frame:5",
-       "orbit:30,0",
-       "ledger",
-       "display:grid=off",
-       "ledger",
-       "frame:9",
-       "ledger",
-       "select:1",
-       "pose:pz:2",
-       "undo",
-       "ledger"]
+#   这一串调用就是这个模块的现场：一次转视角、一次开关网格、一次换帧，每一步后面跟一次上传账。
+OPS = [call("open_model", path=FIXTURE_MODEL),
+       call("open_motion", path=FIXTURE_MOTION),
+       call("set_frame", frame=5),
+       call("move_camera", gesture="orbit", dx=30, dy=0),
+       call("viewport_ledger"),
+       call("render_display", grid="off"),
+       call("viewport_ledger"),
+       call("set_frame", frame=9),
+       call("viewport_ledger"),
+       call("select_bone", index=1),
+       call("edit_pose", component="pz", value=2),
+       call("undo"),
+       call("viewport_ledger")]
 FRAME_OP = 2
 CAMERA_OP = 3
 GRID_OP = 5

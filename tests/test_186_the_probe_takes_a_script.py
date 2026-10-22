@@ -90,7 +90,8 @@ def write_script(name, source):
     return path
 
 
-def run_probe(*argv):
+def arm_environment(exe):
+    """两个臂拿同一份语言目录：于是"这一段文本是哪一格"不会掺进比对（基线那一份自己旁边没有目录）。"""
     environment = gui_environment()
     environ = dict(os.environ)
     environ["PATH"] = environment.qt_bin + os.pathsep + environ.get("PATH", "")
@@ -98,8 +99,16 @@ def run_probe(*argv):
     for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS", "MMDM_WINDOW_SYNC_HALF",
                  "MMDM_OPERATOR_NO_ACCOUNTING", "MMDM_OPERATOR_READING_ARM"):
         environ.pop(name, None)
+    catalog = os.path.join(os.path.dirname(environment.exe), "i18n", "catalog.tsv")
+    if os.path.isfile(catalog):
+        environ["MMDM_I18N_CATALOG"] = catalog
+    return environ
+
+
+def run_probe(*argv):
+    environment = gui_environment()
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=ROOT, env=environ)
+                          errors="replace", cwd=ROOT, env=arm_environment(environment.exe))
 
 
 #   冻结的旧二进制只认 --op：那一串走它，今天这一棵走 --script。两边比的是"做了什么"。
@@ -107,15 +116,8 @@ def run_the_frozen_op_arm(exe):
     argv = [ENTRY, "--profile", PROFILE]
     for op, _line in THE_SAME_STRING:
         argv += ["--op", op]
-    environment = gui_environment()
-    environ = dict(os.environ)
-    environ["PATH"] = environment.qt_bin + os.pathsep + environ.get("PATH", "")
-    environ["QT_QPA_PLATFORM"] = "offscreen"
-    for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS", "MMDM_WINDOW_SYNC_HALF",
-                 "MMDM_OPERATOR_NO_ACCOUNTING", "MMDM_OPERATOR_READING_ARM"):
-        environ.pop(name, None)
     return subprocess.run([exe, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", cwd=ROOT, env=environ)
+                          errors="replace", cwd=ROOT, env=arm_environment(exe))
 
 
 _SCRIPT_RUN = {}
