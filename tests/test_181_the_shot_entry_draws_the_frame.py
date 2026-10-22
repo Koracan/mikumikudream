@@ -192,8 +192,12 @@ class TheShotEntryDrawsTheFrameTest(unittest.TestCase):
 
     @staticmethod
     def run_window():
-        proc = run_gui("window_probe", "--profile", "none",
-                       "--op", "open-model:" + MODEL, "--op", "open-motion:" + MOTION,
+        script = os.path.join(TMP, "the-window-run.py")
+        with open(script, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("import mmdm\n"
+                         "mmdm.invoke_operator('open_model', path=%r)\n"
+                         "mmdm.invoke_operator('open_motion', path=%r)\n" % (MODEL, MOTION))
+        proc = run_gui("window_probe", "--profile", "none", "--script", script,
                        "--shot", shot_path("window-probe-shot.png"), platform="windows")
         blob = text_of(proc)
         if proc.returncode != 0:

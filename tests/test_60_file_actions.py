@@ -17,8 +17,13 @@ for _extra in (HERE, TOOLS):
 import hashing  # noqa: E402
 import window_batch  # noqa: E402
 from test_59_window_wiring import (  # noqa: E402
-    assert_one_accounting_line, run_cli, run_probe, run_raw, text_of, steps, one_step,
+    assert_one_accounting_line, run_cli, run_raw, text_of,
 )
+from test_70_atomic_bake_products import (  # noqa: E402
+    one_call, one_step, run_probe, script_source, steps, the_fixtures_opened,
+)
+from gui_entries_support import PARAM_ROW, declared_params_of  # noqa: E402
+from test_63_export_baked_vmd import parameter_set_problems  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
 import tmp_root
@@ -29,6 +34,7 @@ FIXTURE_MODEL_NAME = "単関節振り子"
 FIXTURE_BONES = 4
 FIXTURE_END = 40
 NOT_A_MODEL = "docs/build/qt-gui.md"
+PROBE_ENTRY = "window_probe"
 
 TMP = tmp_root.tmp_dir("t60-file-actions")
 
@@ -107,48 +113,52 @@ def sha256_of(relative):
 _FAMILIES = {}
 
 
-# family() 是这本账的唯一入口：一个家族 = 一次窗口调用跑一串 op，同一串只起一次窗口。
-def family(*ops, **kwargs):
+# family() 是这本账的唯一入口：一个家族 = 一次窗口调用跑一条脚本，同一串只起一次窗口。
+def family(*calls, **kwargs):
     env = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("family() got an unexpected keyword argument: %r" % (kwargs,))
-    key = (tuple(ops), tuple(sorted(env.items())))
+    key = (script_source(calls), tuple(sorted(env.items())))
     if key not in _FAMILIES:
-        _FAMILIES[key] = run_probe(*ops, env=env)
+        _FAMILIES[key] = run_probe(*calls, env=env)
     return _FAMILIES[key]
 
 
 
-IMPORT_OPS = ("trigger:mmdm_action_import_pmx", "trigger:mmdm_action_import_vmd")
+IMPORT_OPS = (one_call("trigger_action", action="mmdm_action_import_pmx"),
+              one_call("trigger_action", action="mmdm_action_import_vmd"))
 IMPORT_ENV = {"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MODEL + ";" + FIXTURE_MOTION}
 WRONG_KIND_ENV = {"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MOTION + ";" + FIXTURE_MODEL}
-NO_MODEL_OPS = ("trigger:mmdm_action_import_vmd", "open-model:" + FIXTURE_MODEL,
-                "trigger:mmdm_action_import_pmx")
+NO_MODEL_OPS = (one_call("trigger_action", action="mmdm_action_import_vmd"),
+                one_call("open_model", path=FIXTURE_MODEL),
+                one_call("trigger_action", action="mmdm_action_import_pmx"))
 NO_MODEL_ENV = {"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MOTION + ";" + NOT_A_MODEL}
-IMPORT_DIALOG_QUEUE_OPS = ("open-model:", "open-motion:", "trigger:mmdm_action_import_pmx",
-                           "trigger:mmdm_action_import_vmd")
+IMPORT_DIALOG_QUEUE_OPS = (one_call("open_model", path=""), one_call("open_motion", path=""),
+                           one_call("trigger_action", action="mmdm_action_import_pmx"),
+                           one_call("trigger_action", action="mmdm_action_import_vmd"))
 IMPORT_DIALOG_QUEUE_ENV = {"MMDM_FILE_DIALOG_ANSWERS": ";".join([FIXTURE_MODEL, FIXTURE_MOTION] * 2)}
 NO_SESSION_MISSING_MODEL = absent(TMP + "/no-such-model-anywhere.pmx")
 NO_SESSION_MISSING_PROJECT = absent(TMP + "/no-such-project-anywhere.json")
 NO_SESSION_SAVE_TARGET = work("no-session.project.json")
-NO_SESSION_OPS = ("open-model:", "open-project:", "save-project:" + NO_SESSION_SAVE_TARGET,
-                  "open-project:")
+NO_SESSION_OPS = (one_call("open_model", path=""), one_call("open_project", path=""),
+                  one_call("save_project", path=NO_SESSION_SAVE_TARGET), one_call("open_project", path=""))
 NO_SESSION_ENV = {"MMDM_FILE_DIALOG_ANSWERS": ";".join(
     (NO_SESSION_MISSING_MODEL, NO_SESSION_MISSING_PROJECT, "assets/fixtures"))}
 MISSING_MOTION = absent(TMP + "/no-such-motion-anywhere.vmd")
 BAD_PROJECT = work("bad.project.json", text="{ 这不是 JSON，是一份坏掉的工程文件\n")
-BAD_PROJECT_OPS = ("open-model:" + FIXTURE_MODEL, "open-project:" + BAD_PROJECT,
-                   "trigger:mmdm_action_import_vmd")
+BAD_PROJECT_OPS = (one_call("open_model", path=FIXTURE_MODEL), one_call("open_project", path=BAD_PROJECT),
+                   one_call("trigger_action", action="mmdm_action_import_vmd"))
 BAD_PROJECT_ENV = {"MMDM_FILE_DIALOG_ANSWERS": MISSING_MOTION}
 SAVE_MISSING_DIR = absent_dir(TMP + "/no-such-dir-anywhere")
 SAVE_WRAPPER_TARGET = SAVE_MISSING_DIR + "/half.project.json"
 SAVE_EXPLICIT_DIR = absent_dir(TMP + "/also-no-such-dir")
 SAVE_EXPLICIT_TARGET = SAVE_EXPLICIT_DIR + "/half.project.json"
-SAVE_TARGET_OPS = ("open-model:" + FIXTURE_MODEL, "save-project:",
-                   "save-project:" + SAVE_EXPLICIT_TARGET)
+SAVE_TARGET_OPS = (one_call("open_model", path=FIXTURE_MODEL), one_call("save_project", path=""),
+                   one_call("save_project", path=SAVE_EXPLICIT_TARGET))
 SAVE_TARGET_ENV = {"MMDM_FILE_DIALOG_ANSWERS": SAVE_WRAPPER_TARGET}
-HEADLESS_CLICK_OPS = ("trigger:mmdm_action_import_pmx", "trigger:mmdm_action_open_project",
-                      "trigger:mmdm_action_save_project")
+HEADLESS_CLICK_OPS = (one_call("trigger_action", action="mmdm_action_import_pmx"),
+                      one_call("trigger_action", action="mmdm_action_open_project"),
+                      one_call("trigger_action", action="mmdm_action_save_project"))
 
 
 def dialog_lines(proc):
@@ -224,8 +234,8 @@ def assert_named_refusal(test, proc, words=(), path=None, state=None, index=None
 
 def make_project(name, frame=5):
     path = work(name)
-    proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                     "frame:%d" % frame, "save-project:" + path)
+    proc = run_probe(*the_fixtures_opened(), one_call("set_frame", frame=frame),
+                     one_call("save_project", path=path))
     if proc.returncode != 0:
         raise AssertionError("cannot write the project file (%s):\n%s" % (path, text_of(proc)))
     return path, proc
@@ -332,7 +342,8 @@ class ProjectCommandsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.project, cls.save_proc = make_project("round-trip.project.json", frame=5)
-        cls.open_proc = family("open-project:" + cls.project, "trigger:mmdm_action_import_vmd",
+        cls.open_proc = family(one_call("open_project", path=cls.project),
+                               one_call("trigger_action", action="mmdm_action_import_vmd"),
                                env={"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MOTION})
 
     def test_open_project_matches_the_cli_project_load_field_by_field(self):
@@ -374,7 +385,7 @@ class ProjectCommandsTest(unittest.TestCase):
 
     def test_save_then_open_then_save_is_byte_identical(self):
         again = work("round-trip-again.project.json")
-        proc = run_probe("open-project:" + self.project, "save-project:" + again)
+        proc = run_probe(one_call("open_project", path=self.project), one_call("save_project", path=again))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         first, second = sha256_of(self.project), sha256_of(again)
@@ -418,15 +429,15 @@ class ProjectCommandsTest(unittest.TestCase):
         model = os.path.relpath(gt.require_miku(), ROOT).replace("\\", "/")
         motion = os.path.relpath(gt.require_lamb(), ROOT).replace("\\", "/")
         first = work("real.project.json")
-        proc = run_probe("open-model:" + model, "open-motion:" + motion, "frame:10",
-                         "save-project:" + first)
+        proc = run_probe(one_call("open_model", path=model), one_call("open_motion", path=motion),
+                         one_call("set_frame", frame=10), one_call("save_project", path=first))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         saved = one_step(proc, 3)
         self.assertEqual(saved["state_fields"]["bones"], "206", saved["raw"])
         self.assertGreater(int(saved["state_fields"]["end"]), 0, saved["raw"])
         second = work("real-again.project.json")
-        proc2 = run_probe("open-project:" + first, "save-project:" + second)
+        proc2 = run_probe(one_call("open_project", path=first), one_call("save_project", path=second))
         blob2 = text_of(proc2)
         self.assertEqual(proc2.returncode, 0, blob2)
         opened = one_step(proc2, 0)
@@ -441,7 +452,8 @@ class ProjectCommandsTest(unittest.TestCase):
 
 class DialogPathTest(unittest.TestCase):
     def test_an_empty_answer_queue_is_a_named_refusal(self):
-        proc = run_probe("trigger:mmdm_action_import_pmx", env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
+        proc = run_probe(one_call("trigger_action", action="mmdm_action_import_pmx"),
+                         env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
         step = assert_named_refusal(self, proc, words=("is EMPTY", "silently taken for the user cancelling"),
                                     state={"has_session": "0"})
         assert_one_accounting_line(self, step, account=1, why=step["raw"])
@@ -473,7 +485,8 @@ class DialogPathTest(unittest.TestCase):
 
     def test_the_same_answer_queue_drives_the_built_in_script_and_the_op(self):
         target = work("queue-driven.project.json")
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "trigger:mmdm_action_save_project",
+        proc = run_probe(one_call("open_model", path=FIXTURE_MODEL),
+                         one_call("trigger_action", action="mmdm_action_save_project"),
                          env={"MMDM_FILE_DIALOG_ANSWERS": target})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
@@ -494,7 +507,7 @@ class DialogPathTest(unittest.TestCase):
                          "the path the script took did not come out of the injected queue: %s" % dialogs[0])
         self.assertEqual(dialogs[0]["path"], target, dialogs[0])
         direct = work("queue-driven-direct.project.json")
-        proc2 = run_probe("open-model:" + FIXTURE_MODEL, "save-project:" + direct)
+        proc2 = run_probe(one_call("open_model", path=FIXTURE_MODEL), one_call("save_project", path=direct))
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
         self.assertEqual(sha256_of(target), sha256_of(direct),
                          "the product the menu item wrote and the one the op wrote are not byte-for-byte"
@@ -519,7 +532,7 @@ class ErrorSurfaceTest(unittest.TestCase):
                       "the very same refusal must land **verbatim** on one stderr line:\n%s" % blob)
 
     def test_a_successful_command_puts_the_session_state_back_into_the_status_bar(self):
-        proc = run_probe("open-model:" + FIXTURE_MODEL)
+        proc = run_probe(one_call("open_model", path=FIXTURE_MODEL))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         status = status_lines(proc)[0]
         self.assertTrue(status["statusbar"].startswith("session:"), status)
@@ -604,7 +617,7 @@ class FailurePathsTest(unittest.TestCase):
 class ContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.proc = family("trigger:mmdm_action_new_project")
+        cls.proc = family(one_call("trigger_action", action="mmdm_action_new_project"))
 
     def test_the_action_ledger_only_changed_the_three_ticket_numbers(self):
         proc, blob = self.proc, text_of(self.proc)
@@ -642,12 +655,18 @@ class ContractTest(unittest.TestCase):
         self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are there by objectName (the interface wording goes through the language"
                           " catalogue, the criterion does not judge phrasing): %s" % blob)
 
-    def test_the_new_ops_are_named_in_the_help_and_the_grammar(self):
-        proc = run_raw("window_probe", "--op", "bogus-op:text")
-        blob = text_of(proc)
-        self.assertIn("open-project:<path>", blob, blob)
-        self.assertIn("save-project:<path>", blob, blob)
-        self.assertIn("trigger:<action stable name>", blob, blob)
+    def test_the_entry_help_renders_the_parameter_set_the_entry_declares(self):
+        declared = declared_params_of(PROBE_ENTRY)
+        self.assertTrue(declared, "the entry table declares no parameter for %r: this criterion would read"
+                                  " nothing" % PROBE_ENTRY)
+        helped = text_of(run_raw("--help", PROBE_ENTRY))
+        printed = [match.group("name").lstrip("-") for line in helped.splitlines()
+                   for match in (PARAM_ROW.match(line),) if match is not None]
+        problems = parameter_set_problems(declared, printed, "the entry %r" % PROBE_ENTRY)
+        self.assertEqual(problems, [], "\n".join(problems))
+        trimmed = [name for name in declared if name != declared[0]]
+        self.assertIn(declared[0], "\n".join(parameter_set_problems(trimmed, printed, "a doctored table")),
+                      "dropping one of the declared names from the table went green: this check has no teeth")
 
 
 if __name__ == "__main__":
