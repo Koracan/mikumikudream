@@ -108,8 +108,11 @@ class MainWindow : public QMainWindow {
     void sync_resident_beat();
     void attach_the_timeline(bool seek);
     void sync_the_widgets_now();
-    void the_seam_count_line() const;
-    mutable long long seam_calls_ = 0;
+    //   这一次用户级调用到第几层：按窗口算，不按 WindowSessionAccess 实例算（一扇窗口里不止一个
+    //   实例：窗口自己、控制台、控制端口、探针/脚本）。
+    int the_call_depth() const { return call_depth_; }
+    void set_the_call_depth(int depth) { call_depth_ = depth; }
+    int call_depth_ = 0;
 
     void set_control_port_text(const QString &text);
     QString control_port_text() const;

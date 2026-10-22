@@ -505,6 +505,45 @@ AppPose AppSession::read_pose() {
 
 AppPose AppSession::selected_pose() { return read_pose(); }
 
+AppPose AppSession::pose_if_computed() {
+    //   控件那一侧刷新时走这条：这一帧没算过就报"还没算"，绝不用一次求值把世界推过去。
+    AppPose pose;
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        pose.problem = "no session yet: File -> New Project / Import PMX . VMD";
+        return pose;
+    }
+    const int bone = gizmo_.selected_bone();
+    if (bone < 0) {
+        pose.problem =
+            "no bone selected (click a bone in the viewport, or a row in the outline; row 0 of the outline is the MODEL)";
+        return pose;
+    }
+    const int frame = session_->display_frame();
+    pose.frame = frame;
+    pose.bone = bone;
+    if (gizmo_.evaluated_frame() != frame) {
+        pose.problem = "this frame has not been computed yet (the picture is assembled for it later; the fields"
+                       " show the last computed frame until then)";
+        return pose;
+    }
+    std::string error;
+    const GizmoPoseFields fields = gizmo_.pose_fields(bone, frame, &error);
+    if (!fields.ok) {
+        pose.problem = fields.problem.empty() ? error : fields.problem;
+        return pose;
+    }
+    pose.ok = true;
+    pose.bone_name = fields.bone_name;
+    pose.tx = fields.tx;
+    pose.ty = fields.ty;
+    pose.tz = fields.tz;
+    pose.rx = fields.rx;
+    pose.ry = fields.ry;
+    pose.rz = fields.rz;
+    pose.rw = fields.rw;
+    return pose;
+}
+
 std::vector<std::pair<std::string, double>> AppPose::components() const {
     std::vector<std::pair<std::string, double>> out;
     const int translation_slots = pose_translation_component_count();

@@ -124,10 +124,13 @@ void PropertiesPanel::refresh(AppSession &session) {
         }
         state_label_->setText(text);
     }
-    const AppPose pose = session.selected_pose();
-    shown_bone_ = pose.ok ? pose.bone : -1;
-    shown_bone_name_ = pose.ok ? pose.bone_name : std::string();
-    shown_frame_ = pose.frame;
+    //   这里走"只读已经算好的姿势"：刷新控件不许把世界推一帧（缝里那一步就是它）。
+    const AppPose pose = session.pose_if_computed();
+    const AppState state_now = session.state();
+    //   选中哪根骨不靠求值：会话自己那条读数就够，所以未算的那一帧里骨骼那几格照样跟上。
+    shown_bone_ = state_now.selected_bone;
+    shown_bone_name_ = state_now.selected_bone_name;
+    shown_frame_ = pose.frame >= 0 ? pose.frame : state_now.frame;
     for (const PoseComponentDecl &component : pose_component_decls()) {
         const auto it = fields_.find(component.name);
         if (it == fields_.end() || it->second == nullptr)

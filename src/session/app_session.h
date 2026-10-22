@@ -448,6 +448,8 @@ class AppSession : public mmdm::SessionMarker {
     GizmoSession &gizmo() { return gizmo_; }
     const GizmoSession &gizmo() const { return gizmo_; }
     AppPose selected_pose();
+    //   读已经算好的那一帧的姿势：没算过就答 ok=false 并说清这一帧还没算，不去把世界推一帧。
+    AppPose pose_if_computed();
     void set_viewport_size(int width, int height);
     int viewport_width() const { return viewport_width_; }
     int viewport_height() const { return viewport_height_; }

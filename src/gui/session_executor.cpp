@@ -604,7 +604,11 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
     if (names_the_appearance(operator_name) && window_ != nullptr)
         window_->sync_viewport_size();
     //   组合型调用不重复计数：内层落的那一行就是这一整个调用的那一行，所以只有最外层量一次。
-    const bool the_outermost_call = calls_in_flight_ == 0;
+    //   "最外层"按窗口算，不按实例算：一扇窗口里不止一个 WindowSessionAccess（窗口自己、控制台、控制端口、
+    //   探针/脚本），按实例算会让一次用户级调用各自算一次最外层 —— 缝会跑多遍、判词也各量一遍。
+    const bool the_outermost_call = window_ != nullptr ? window_->the_call_depth() == 0 : calls_in_flight_ == 0;
+    if (window_ != nullptr)
+        window_->set_the_call_depth(window_->the_call_depth() + 1);
     the_answer_was_the_verdict_ = false;
     if (the_outermost_call && session_ != nullptr) {
         session_->let_this_call_lose_its_line(operator_name);
@@ -625,6 +629,8 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
     if (calls_in_flight_ == 2)
         lines_landed_by_the_calls_it_made_ += account_lines + record_lines;
     --calls_in_flight_;
+    if (window_ != nullptr)
+        window_->set_the_call_depth(window_->the_call_depth() - 1);
     if (!the_outermost_call || session_ == nullptr || status != mmdm::CallStatus::Ran)
         return status;
     if (op == nullptr)

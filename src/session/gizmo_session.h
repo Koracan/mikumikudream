@@ -215,6 +215,8 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error);
 
 class GizmoSession {
   public:
+    //   只读地问一句：这一帧算过了吗（问它不会把世界推一帧）。
+    int evaluated_frame() const { return evaluated_frame_; }
     GizmoSession();
     ~GizmoSession();
 
@@ -325,6 +327,7 @@ class GizmoSession {
     void fill_stack_fields(GizmoOpResult &result) const;
     bool ensure_frame(std::string *error);
     bool evaluate_at(int frame, std::string *error);
+    //   只读地问一句：这一帧算过了吗（问它不会把世界推一帧）。
     GizmoOpResult run_edit_op(const GizmoOp &op, int index);
     GizmoOpResult run_scrub_op(const GizmoOp &op, int index);
     GizmoOpResult run_hit_op(const GizmoOp &op, int index);
