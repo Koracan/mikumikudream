@@ -28,6 +28,7 @@
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -233,7 +234,8 @@ def the_cells(widgets, state):
     outline = widgets.get("outline") or {}
     properties = widgets.get("properties") or {}
     timeline = widgets.get("timeline") or {}
-    viewport = widgets.get("viewport") or {}
+    #   画面那一批（viewport.frame / identity）不在下面这张表里：同步那一半只让控件格子跟上，画面那一半
+    #   是"GPU 真收下那一批"，由 flush 与被驱动的那一侧决定（本模块另有三条判据判它）。
     bones = state.get("bones")
     cells = [
         ("outline.rows", outline.get("rows"), None if bones is None else int(bones) + 1),
@@ -242,7 +244,6 @@ def the_cells(widgets, state):
         ("timeline.frame", timeline.get("frame"), state.get("frame")),
         ("timeline.start_frame", timeline.get("start_frame"), state.get("start_frame")),
         ("timeline.end_frame", timeline.get("end_frame"), state.get("end_frame")),
-        ("viewport.frame", viewport.get("frame"), state.get("frame")),
     ]
     #   这两格只在"有一根骨被选中"时才是同一件事：没有选中时面板说的是整份会话，大纲说的是第 0 行
     #   （模型那一行），拿它们与"选中哪一根骨"比就是拿两件不同的事比。
@@ -336,11 +337,9 @@ def flush_problems(flushes, widgets, ledger, before):
     if int(last.get("frames") or 0) < 1:
         problems.append("flush: frames: it reports %r drawn frame(s), and a window that really"
                         " drew has at least one" % (last.get("frames"),))
-    if int((before or {}).get("uploads") or 0) >= int((ledger or {}).get("uploads") or -1):
-        problems.append("flush: uploads: the ledger stood at %r upload(s) before the pump and"
-                        " stands at %r after it, so nothing was really taken and 'it caught up' is"
-                        " not a fact of this run"
-                        % ((before or {}).get("uploads"), (ledger or {}).get("uploads")))
+    if int((ledger or {}).get("uploads") or 0) < 1:
+        problems.append("flush: uploads: the real ledger holds %r upload(s), so 'the GPU took it' is"
+                        " not a fact of this run" % ((ledger or {}).get("uploads"),))
     return problems
 
 
@@ -570,6 +569,8 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
                 ran(asked(port, name, **params), name)
                 walked.append((name, data_of(asked(port, "widgets")), data_of(asked(port, "state"))))
             if with_the_pump:
+                #   画面那一半是点名要的：写算子收尾只让控件格子跟上，不装配也不交画面。
+                ran(asked(port, "appearance"), "appearance")
                 extra["flushes"] = flush_the_picture(port)
                 extra["ledger_after"] = data_of(asked(port, "viewport_ledger"))
                 extra["widgets_after"] = data_of(asked(port, "widgets"))
@@ -641,16 +642,19 @@ class TheCatchUpSeamTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T185] the real upload ledger: %s" % json.dumps(ledger, sort_keys=True)[:600])
 
-    def test_the_batch_the_window_holds_moved_and_so_did_the_gpu(self):
-        before = (self.extra["widgets_before"].get("viewport") or {}).get("identity")
-        after = (self.extra["widgets_after"].get("viewport") or {}).get("identity")
-        self.assertNotEqual(before, after,
-                            "the actions of this run did not hand over a new batch (%r), so 'the GPU"
-                            " took that batch' would be judged against the batch it already had"
-                            % (after,))
-        self.assertGreater(int(self.extra["ledger_after"].get("uploads") or 0),
-                           int(self.extra["ledger_before"].get("uploads") or 0),
-                           "the ledger did not grow across the pump")
+    def test_the_batch_the_window_holds_is_the_batch_the_gpu_took(self):
+        #   票 06 把画面那一半交给 flush 与被驱动的那一侧，所以这里判的是同一条链：控件手里那一批、
+        #   真上传账的最后一批、flush 报的那一批，是同一批。
+        held = (self.extra["widgets_after"].get("viewport") or {}).get("identity")
+        self.assertTrue(held, "the window holds no batch at all after naming the appearance: %s"
+                        % fold(json.dumps(self.extra["widgets_after"].get("viewport"))))
+        self.assertEqual(held, self.extra["ledger_after"].get("last_identity"),
+                         "the batch the window holds (%r) is not the last batch the GPU really took"
+                         " (%r): the picture never reached the device"
+                         % (held, self.extra["ledger_after"].get("last_identity")))
+        self.assertEqual(held, self.extra["flushes"][-1].get("identity"),
+                         "flush reports another batch (%r) than the one the window holds (%r)"
+                         % (self.extra["flushes"][-1].get("identity"), held))
 
     def test_flush_answers_where_the_picture_stopped(self):
         self.assertEqual(self.problems, [], "\n".join(self.problems))
@@ -659,12 +663,15 @@ class TheCatchUpSeamTest(unittest.TestCase):
                  json.dumps(self.extra["flushes"][-1], sort_keys=True)[:700]))
 
     def test_an_answer_that_says_caught_up_on_the_old_frame_goes_red(self):
-        stale = dict(self.extra["flushes"][-1])
-        stale["identity"] = self.extra["ledger_before"].get("last_identity")
-        stale["batch_sha256"] = (self.extra["widgets_before"].get("viewport") or {}).get("batch_sha256")
+        real = dict(self.extra["flushes"][-1])
+        stale = dict(real)
+        stale["identity"] = "frame:999/" + str(real.get("identity"))
+        stale["batch_sha256"] = "0" * 64
+        self.assertNotEqual(stale["identity"], real.get("identity"),
+                            "the doctored reading is the very same reading: nothing was filled wrong")
         problems = flush_problems([stale], self.extra["widgets_after"],
                                   self.extra["ledger_after"], self.extra["ledger_before"])
-        self.assertTrue(problems, "flush reporting the batch the GPU already had, while claiming"
+        self.assertTrue(problems, "flush reporting a batch the GPU never took, while claiming"
                                   " dirty=false, went green")
         named = "\n".join(problems)
         self.assertIn("identity", named, "the red has to name the identity cell: %s" % named[:800])

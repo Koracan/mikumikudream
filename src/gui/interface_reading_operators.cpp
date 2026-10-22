@@ -131,15 +131,8 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
     }
     //   这一拍那几格（新建了几个缓冲、传了多少字节、凭什么跳过）跟着最后那一条记录走。
     UploadFacts facts;
-    long long skinned = 0;
-    if (window->viewport() != nullptr && !window->viewport()->uploads().empty()) {
+    if (window->viewport() != nullptr && !window->viewport()->uploads().empty())
         facts = window->viewport()->uploads().back().facts;
-        //   同一帧可能被装配不止一次（同步那一半装一次、随后命中的那次走缓存），所以"这一帧蒙了几次"
-        //   是这一帧每一条记录的和，不是最后一条的那一格。
-        for (const Viewport::UploadRecord &record : window->viewport()->uploads())
-            if (record.frame == ledger.last_scene_frame)
-                skinned += record.facts.skin_count;
-    }
     out.ok = true;
     out.data_json =
         std::string("{\"surface\":") + json::quote(ctx.surface) +
@@ -150,7 +143,7 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
         ",\"last_scene_frame\":" + json::integer(ledger.last_scene_frame) +
         ",\"last_vertex_bytes\":" + json::integer(static_cast<long long>(ledger.last_vertex_bytes)) +
         ",\"identities_changed\":" + (ledger.first_identity == ledger.last_identity ? "false" : "true") +
-        ",\"skin_count\":" + json::integer(skinned) +
+        ",\"skin_count\":" + json::integer(static_cast<long long>(facts.skin_count)) +
         ",\"created_vertex_buffers\":" + json::integer(static_cast<long long>(facts.created_vertex_buffers)) +
         ",\"created_index_buffers\":" + json::integer(static_cast<long long>(facts.created_index_buffers)) +
         ",\"created_material_buffers\":" + json::integer(static_cast<long long>(facts.created_material_buffers)) +
@@ -158,23 +151,23 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
         ",\"uploaded_vertex_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_vertex_bytes)) +
         ",\"uploaded_index_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_index_bytes)) +
         ",\"skipped\":" + json::quote(facts.skipped) + "}";
-    out.log.assign(
-        1, log_line(
-               LogLevel::Ok,
-               std::string(kViewportLedgerOperatorName) + ": really uploaded " + std::to_string(ledger.uploads) +
-                   " times (platform=" + platform +
-                   "), and this"
-                   " is a reading: not one accounting line was written; first identity " +
-                   ledger.first_identity + "; last identity " + ledger.last_identity + " (scene frame " +
-                   std::to_string(ledger.last_scene_frame) + ", vertices " + std::to_string(ledger.last_vertex_bytes) +
-                   " bytes); identities changed=" + (ledger.first_identity == ledger.last_identity ? "no" : "yes") +
-                   "; skin_count=" + std::to_string(skinned) + "; this batch identity=" + ledger.last_identity +
-                   " created_vertex_buffers=" + std::to_string(facts.created_vertex_buffers) +
-                   " created_index_buffers=" + std::to_string(facts.created_index_buffers) +
-                   " created_material_buffers=" + std::to_string(facts.created_material_buffers) +
-                   " created_world_line_buffers=" + std::to_string(facts.created_world_line_buffers) +
-                   " uploaded_vertex_bytes=" + std::to_string(facts.uploaded_vertex_bytes) + " uploaded_index_bytes=" +
-                   std::to_string(facts.uploaded_index_bytes) + " skipped=" + facts.skipped));
+    out.log.assign(1, log_line(LogLevel::Ok,
+                               std::string(kViewportLedgerOperatorName) + ": really uploaded " +
+                                   std::to_string(ledger.uploads) + " times (platform=" + platform +
+                                   "), and this"
+                                   " is a reading: not one accounting line was written; first identity " +
+                                   ledger.first_identity + "; last identity " + ledger.last_identity +
+                                   " (scene frame " + std::to_string(ledger.last_scene_frame) + ", vertices " +
+                                   std::to_string(ledger.last_vertex_bytes) + " bytes); identities changed=" +
+                                   (ledger.first_identity == ledger.last_identity ? "no" : "yes") + "; skin_count=" +
+                                   std::to_string(facts.skin_count) + "; this batch identity=" + ledger.last_identity +
+                                   " created_vertex_buffers=" + std::to_string(facts.created_vertex_buffers) +
+                                   " created_index_buffers=" + std::to_string(facts.created_index_buffers) +
+                                   " created_material_buffers=" + std::to_string(facts.created_material_buffers) +
+                                   " created_world_line_buffers=" + std::to_string(facts.created_world_line_buffers) +
+                                   " uploaded_vertex_bytes=" + std::to_string(facts.uploaded_vertex_bytes) +
+                                   " uploaded_index_bytes=" + std::to_string(facts.uploaded_index_bytes) +
+                                   " skipped=" + facts.skipped));
 
     return out;
 }

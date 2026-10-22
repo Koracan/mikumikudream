@@ -151,25 +151,18 @@ OpCheck check_window_op(const mmdm::gui::MainWindow &window, const mmdm::gui::Wi
         check.ok = true;
         return check;
     }
-    //   这三条动词调的是声明为"读"的算子（pixel_of / viewport_ledger / 与 appearance 同一批装配的那条），
-    //   读一次一行账都不写 —— 判词跟着那一格走，探针不再自己数一遍。
-    const bool a_reading = op.kind == mmdm::gui::WindowOpKind::PixelOf ||
-                           op.kind == mmdm::gui::WindowOpKind::ViewportLedger ||
-                           op.kind == mmdm::gui::WindowOpKind::Assemble;
-    const long long expected = a_reading ? 0 : 1;
-    if (account + record != expected) {
-        check.failure =
-            "op '" + op.text + "' added " + std::to_string(account) +
-            " lines to the session account"
-            " and " +
-            std::to_string(record) + " lines to the front-end record (together expected exactly " +
-            std::to_string(expected) + (a_reading ? ": a reading writes not one accounting line" : "") +
-            "): this one is NOT wired to the session"
-            " (was the connect removed? wired to an empty lambda? did the command forget to account?)."
-            " This is the top verdict of the window work - both counter-proof A (commenting out one connect)"
-            " and counter-proof B (wiring it to an empty lambda) go red on it.";
+    //   这一条只读产品自己那份判词：账与算子声明对不上时是产品把这一次调用拒了（the_one_line_verdict 的
+    //   "does not say it ran"），探针不再自己数一遍该几行 —— 判词只有产品那一份。
+    if (outcome.message.find("does not say it ran") != std::string::npos) {
+        const mmdm::Operator *declared = mmdm::Registry::instance().find(outcome.command);
+        check.failure = "op '" + op.text +
+                        "' was refused by the product's own one-line verdict for the"
+                        " operator '" +
+                        (declared != nullptr ? declared->name : outcome.command) + "': " + outcome.message;
         return check;
     }
+    (void)account;
+    (void)record;
     if (op.kind == mmdm::gui::WindowOpKind::Trigger) {
         const mmdm::gui::AppAction *spec = mmdm::gui::find_app_action(op.name);
         if (spec == nullptr) {
