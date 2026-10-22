@@ -51,7 +51,8 @@ INJECTIONS = ("MMDM_GIZMO_HIT_NEAREST", "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNO
               "MMDM_GIZMO_WIDGET_CORRUPT", "MMDM_EDIT_BYPASS", "MMDM_TAKEOVER_BYPASS",
               "MMDM_VIEWPORT_CORRUPT_VERTEX", "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_RHI_BACKEND")
 
-STEP = re.compile(r"^\[STEP\] window op (?P<index>\d+) (?P<op>\S+) ok=(?P<ok>[01]) status=(?P<status>\S+) "
+# [STEP] 里那一格是"这一次输入怎么写的"：--op 那条路交一个动词串，脚本那条路交算子名加参数（可能带空格）。
+STEP = re.compile(r"^\[STEP\] window op (?P<index>\d+) (?P<op>.+?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
                   r"action=(?P<action>\S+) command=(?P<command>\S+)")
 GIZMO = re.compile(r"^\[GIZMO\] window op (?P<index>\d+) gizmo_digest=(?P<digest>\S+) .*?"
                    r"edit_attempted=(?P<attempted>[01]) edit_wrote=(?P<wrote>[01]) edit_bypassed=(?P<bypassed>[01]) "
@@ -61,6 +62,31 @@ PIXEL_OF = re.compile(r"^\[PIXEL-OF\] window op (?P<index>\d+) ok=(?P<ok>[01]) b
                       r".*?pixel=\((?P<px>[-0-9.]+),(?P<py>[-0-9.]+)\)")
 
 LAUNCHES = {}
+SCRIPTS = {}
+
+
+def call(the_operator, **params):
+    """脚本里一条算子调用的实参：算子名加参数，参数照声明点名。"""
+    return ", ".join(["%r" % the_operator] + ["%s=%r" % (key, value) for key, value in sorted(params.items())])
+
+
+def pixel(value):
+    """像素取到十分之一：这一族量的是"按在哪一个像素"，而那一格一直是一位小数（它落在一个几何判定的边界上）。"""
+    return float("%.1f" % value)
+
+
+def script_file(ops):
+    """同一串调用落同一份脚本：同一条命令行因此还能共用一个窗口（预算那头也不动）。"""
+    key = tuple(ops)
+    path = SCRIPTS.get(key)
+    if path is None:
+        if not os.path.isdir(TMP):
+            os.makedirs(TMP)
+        path = os.path.join(TMP, "script-%02d.py" % len(SCRIPTS))
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("import mmdm\n" + "".join("mmdm.invoke_operator(%s)\n" % op for op in ops))
+        SCRIPTS[key] = path
+    return path
 
 
 def run_probe(name, ops):
@@ -72,9 +98,7 @@ def run_probe(name, ops):
     env["QT_QPA_PLATFORM"] = "offscreen"
     for injection in INJECTIONS:
         env.pop(injection, None)
-    argv = [environment.exe, "window_probe"]
-    for op in ops:
-        argv += ["--op", op]
+    argv = [environment.exe, "window_probe", "--script", script_file(ops)]
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           env=env, cwd=ROOT)
     blob = text_of(proc)
@@ -96,7 +120,8 @@ def run_probe(name, ops):
 
 
 def pivot_pixel():
-    run = run_probe("pivot", ["open-model:" + MODEL, "select:%d" % BONE, "pixel-of:%d" % BONE])
+    run = run_probe("pivot", [call("open_model", path=MODEL), call("select_bone", index=BONE),
+                              call("pixel_of", bone=BONE)])
     assert run["proc"].returncode == 0, run["blob"][-4000:]
     reading = run["pixels"].get(2)
     if reading is None:
@@ -108,28 +133,30 @@ def pivot_pixel():
 
 def pointer_run():
     px, py = pivot_pixel()
-    empty = "gizmo-mouse:press:%.1f,%.1f" % EMPTY_PIXEL
-    ops = ["open-model:" + MODEL, "select:%d" % BONE, "pixel-of:%d" % BONE,
-           "gizmo-mouse:press:%.1f,%.1f" % (px, py),
-           "gizmo-mouse:move:%.1f,%.1f" % (px + DRAG_PIXELS, py),
-           "gizmo-mouse:release:%.1f,%.1f" % (px + DRAG_PIXELS, py),
+    px, py = pixel(px), pixel(py)
+    empty = call("gizmo_mouse", phase="press", x=pixel(EMPTY_PIXEL[0]), y=pixel(EMPTY_PIXEL[1]))
+    ops = [call("open_model", path=MODEL), call("select_bone", index=BONE), call("pixel_of", bone=BONE),
+           call("gizmo_mouse", phase="press", x=px, y=py),
+           call("gizmo_mouse", phase="move", x=pixel(px + DRAG_PIXELS), y=py),
+           call("gizmo_mouse", phase="release", x=pixel(px + DRAG_PIXELS), y=py),
            empty]
     return run_probe("pointer", ops)
 
 
 def key_run():
     px, py = pivot_pixel()
-    ops = ["open-model:" + MODEL, "select:%d" % BONE, "pixel-of:%d" % BONE,
-           "gizmo-mouse:press:%.1f,%.1f" % (px, py),
-           "key:g",
-           "gizmo-mouse:move:%.1f,%.1f" % (px + DRAG_PIXELS, py),
-           "key:return",
-           "key:r",
-           "gizmo-mouse:move:%.1f,%.1f" % (px + 10.0, py + 10.0),
-           "key:return",
-           "key:g",
-           "gizmo-mouse:move:%.1f,%.1f" % (px - DRAG_PIXELS, py),
-           "key:escape"]
+    px, py = pixel(px), pixel(py)
+    ops = [call("open_model", path=MODEL), call("select_bone", index=BONE), call("pixel_of", bone=BONE),
+           call("gizmo_mouse", phase="press", x=px, y=py),
+           call("viewport_key", key="g"),
+           call("gizmo_mouse", phase="move", x=pixel(px + DRAG_PIXELS), y=py),
+           call("viewport_key", key="return"),
+           call("viewport_key", key="r"),
+           call("gizmo_mouse", phase="move", x=pixel(px + 10.0), y=pixel(py + 10.0)),
+           call("viewport_key", key="return"),
+           call("viewport_key", key="g"),
+           call("gizmo_mouse", phase="move", x=pixel(px - DRAG_PIXELS), y=py),
+           call("viewport_key", key="escape")]
     return run_probe("keys", ops)
 
 

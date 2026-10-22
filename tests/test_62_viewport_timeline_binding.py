@@ -14,10 +14,10 @@ if HERE not in sys.path:
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
-from test_59_window_wiring import account_line_of  # noqa: E402
 from account_declaration_support import accounting_line_problems, declared_a_reading  # noqa: E402
 
-
+import gui_entries_support as gui_entries  # noqa: E402
+from api_json_support import entry_page_text  # noqa: E402
 
 import tmp_root
 
@@ -50,8 +50,9 @@ def batch_of(viewport):
 def batches(proc):
     return {index: batch_of(line) for index, line in viewports(proc).items()}
 
+# [STEP] 里那一格是"这一次输入怎么写的"：--op 那条路交一个动词串，脚本那条路交算子名加参数（可能带空格）。
 STEP = re.compile(
-    r"^\[STEP\] window op (?P<index>\d+) (?P<op>\S+) ok=(?P<ok>[01]) status=(?P<status>\S+) "
+    r"^\[STEP\] window op (?P<index>\d+) (?P<op>.+?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
     r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
     r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
     r"record_lines=(?P<record_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
@@ -110,10 +111,11 @@ ACTION_SIG = re.compile(r"^\[OK\]\s+window action ")
 
 
 # 会落产物的 op 不进账：第二次调用要的是新产物。
-PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
+PRODUCT_OPS = ("'save_project'", "'export_baked_vmd'", "'dump_bones'")
 # timeline_dump / viewport_dump / gizmo_dump 是命令行算子，不起窗口，走不到这本账。
 PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "--project-save")
 LAUNCHES = {}
+SCRIPTS = {}
 
 
 def launch_key(program, base, env):
@@ -128,10 +130,29 @@ def reusable(argv, ops):
     return not any(arg in PRODUCT_MODES for arg in argv)
 
 
+def call(the_operator, **params):
+    """脚本里一条算子调用的实参：算子名加参数，参数照声明点名。"""
+    return ", ".join(["%r" % the_operator] + ["%s=%r" % (key, value) for key, value in sorted(params.items())])
+
+
+def script_file(ops):
+    """同一串调用落同一份脚本：同一串调用因此仍只起一次窗口（预算那头也不动）。"""
+    key = tuple(ops)
+    path = SCRIPTS.get(key)
+    if path is None:
+        if not os.path.isdir(TMP):
+            os.makedirs(TMP)
+        path = os.path.join(TMP, "script-%02d.py" % len(SCRIPTS))
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("import mmdm\n" + "".join("mmdm.invoke_operator(%s)\n" % op for op in ops))
+        SCRIPTS[key] = path
+    return path
+
+
 def launch(program, base, ops, env, serves_prefixes=False):
     argv = list(base)
-    for op in ops:
-        argv += ["--op", op]
+    if ops:
+        argv += ["--script", script_file(ops)]
     key = launch_key(program, base, env)
     for recorded, proc, prefixes in LAUNCHES.get(key, ()):
         if recorded == ops or (prefixes and recorded[:len(ops)] == ops):
@@ -332,8 +353,45 @@ def dump_path(name):
     return os.path.join(TMP, name)
 
 
-FIXTURE = ["open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION]
-SCRUB = FIXTURE + ["frame:5", "frame:9", "frame:0"]
+PROBE_ENTRY = "window_probe"
+#: 帮助页里那一行"这里开始一个长名字"的形状（只读产品打印的文本）
+A_PARAMETER_ROW = re.compile(r"^[ \t]+(?P<name>--[a-z][a-z0-9-]*)\b")
+
+
+def rendered_parameters(entry):
+    page = entry_page_text(run_gui("--help", entry), entry)
+    return [match.group("name")[2:] for match in
+            (A_PARAMETER_ROW.match(line) for line in page.split("\n")) if match is not None]
+
+
+def help_versus_declaration_problems(entry, declared=None, helped=None):
+    """帮助报的参数集合与入口声明 —— 两向对账，多一个少一个都要点名。"""
+    wanted = gui_entries.declared_params_of(entry) if declared is None else declared
+    shown = rendered_parameters(entry) if helped is None else helped
+    problems = []
+    for name in sorted(set(wanted) - set(shown)):
+        problems.append("the entry %r declares --%s and its help starts no line with it: the rendering did not"
+                        " keep up with the declaration" % (entry, name))
+    for name in sorted(set(shown) - set(wanted)):
+        problems.append("the help of %r prints --%s and the declaration gives that entry no such name: the help"
+                        " says something the binary does not have" % (entry, name))
+    return problems
+
+
+def account_line_of_a_step(step):
+    """这一次调用该落几行会话账：读的是产品那条算子的声明（读一次一行都不写，做一次恰好一行）；
+    名字不是一条算子（窗口自己的 playback_ticks 那一条）就只动前台记录，会话账不动。"""
+    if step["ok"] != "1":
+        return 0
+    name = step["command"]
+    reading = declared_a_reading(name)
+    if reading is None or reading:
+        return 0
+    return 1
+
+
+FIXTURE = [call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION)]
+SCRUB = FIXTURE + [call("set_frame", frame=5), call("set_frame", frame=9), call("set_frame", frame=0)]
 
 
 def setUpModule():
@@ -355,7 +413,7 @@ class ProbeCase(unittest.TestCase):
         self.assertIsNotNone(viewport, "op #%d is missing its [VIEWPORT] line:\n%s" % (index, blob))
         self.assertIsNotNone(timeline, "op #%d is missing its [TIMELINE] line:\n%s" % (index, blob))
 
-        expected = account_line_of(step["op"], step["ok"] == "1") if account_delta is None else account_delta
+        expected = account_line_of_a_step(step) if account_delta is None else account_delta
         #   几行账读的是产品自己那条算子的声明（a_reading）：读一次一行都不写，做一次恰好一行；被框架在
         #   算子跑起来之前就拒掉的那一次仍留一行，那是拒绝记在窗口那一侧。
         problems = accounting_line_problems(step)
@@ -460,7 +518,7 @@ class ViewportPixelTest(ProbeCase):
         self.assertEqual(smoke.returncode, 0, text_of(smoke))
         size = smoke_viewport_size(smoke)
         self.assertIsNotNone(size, "the smoke output has no size line for mmdm_viewport:\n%s" % text_of(smoke))
-        proc = run_probe(*(FIXTURE + ["frame:5"]))
+        proc = run_probe(*(FIXTURE + [call("set_frame", frame=5)]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         info = probe_info(proc)
         self.assertEqual((int(info["width"]), int(info["height"])), size,
@@ -475,7 +533,7 @@ class ViewportPixelTest(ProbeCase):
         smoke = run_gui("--smoke-test")
         size = smoke_viewport_size(smoke)
         self.assertIsNotNone(size, text_of(smoke))
-        proc = run_probe(*(FIXTURE + ["frame:5"]))
+        proc = run_probe(*(FIXTURE + [call("set_frame", frame=5)]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         line = viewports(proc)[2]
         dump = run_cli("viewport_dump", "--output", dump_path("dump-5.json"),
@@ -497,7 +555,7 @@ class ViewportPixelTest(ProbeCase):
         self.assertEqual(smoke.returncode, 0, text_of(smoke))
         size = smoke_viewport_size(smoke)
         self.assertIsNotNone(size, text_of(smoke))
-        proc = run_probe(*(FIXTURE + ["frame:5"]), platform="windows")
+        proc = run_probe(*(FIXTURE + [call("set_frame", frame=5)]), platform="windows")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         info = probe_info(proc)
         self.assertEqual(info["platform"], "windows", info)
@@ -524,8 +582,8 @@ class ScrubbingTest(ProbeCase):
                             batch_of(viewports(proc)[3]), "the bytes of frame 5 and frame 9 are the same?")
 
     def test_scrubbing_to_n_equals_running_from_the_start_to_n(self):
-        direct = run_probe(*(FIXTURE + ["frame:5"]))
-        walked = run_probe(*(FIXTURE + ["frame:1", "frame:2", "frame:3", "frame:4", "frame:5"]))
+        direct = run_probe(*(FIXTURE + [call("set_frame", frame=5)]))
+        walked = run_probe(*(FIXTURE + [call("set_frame", frame=frame) for frame in (1, 2, 3, 4, 5)]))
         self.assertEqual(direct.returncode, 0, text_of(direct))
         self.assertEqual(walked.returncode, 0, text_of(walked))
         straight = batch_of(viewports(direct)[2])
@@ -533,14 +591,15 @@ class ScrubbingTest(ProbeCase):
         self.assertEqual(straight, batch_of(viewports(walked)[6]),
                          "scrubbing straight to frame 5 and walking there yield different bytes:\n%s\n%s"
                          % (viewports(direct)[2]["raw"], viewports(walked)[6]["raw"]))
-        rewound = run_probe(*(FIXTURE + ["frame:5", "frame:8", "frame:5"]))
+        rewound = run_probe(*(FIXTURE + [call("set_frame", frame=5), call("set_frame", frame=8),
+                                          call("set_frame", frame=5)]))
         self.assertEqual(rewound.returncode, 0, text_of(rewound))
         self.assertEqual(batch_of(viewports(rewound)[4]), straight,
                          "after 5 -> 8 -> 5 what was handed over is not the bytes of frame 5 (on a frame-cache hit the evaluator is still sitting on frame 8 "
                          "-- this is exactly the false green this ticket measured on the window path):\n%s" % viewports(rewound)[4]["raw"])
 
     def test_the_frame_cache_only_accelerates_bit_for_bit(self):
-        ops = ["frame:5", "frame:8", "frame:2", "frame:5"]
+        ops = [call("set_frame", frame=frame) for frame in (5, 8, 2, 5)]
         cached = run_probe(*(FIXTURE + ops))
         uncached = run_probe(*(FIXTURE + ops), env={"MMDM_WINDOW_NO_FRAME_CACHE": "1"})
         self.assertEqual(cached.returncode, 0, text_of(cached))
@@ -553,7 +612,7 @@ class ScrubbingTest(ProbeCase):
                          % (left, right))
 
     def test_playback_advances_the_session_and_the_viewport_follows(self):
-        proc = run_probe(*(FIXTURE + ["frame:5", "play:3"]))
+        proc = run_probe(*(FIXTURE + [call("set_frame", frame=5), call("play", ticks=3)]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         _, play_view, play_time = self.assert_viewport_and_timeline_invariant(proc, 3,
                                                                             previous=viewports(proc)[2],
@@ -569,7 +628,7 @@ class ScrubbingTest(ProbeCase):
                             % play_view["raw"])
 
     def test_playback_pauses_at_the_live_end(self):
-        proc = run_probe(*(FIXTURE + ["frame:%d" % FIXTURE_END, "play:3"]))
+        proc = run_probe(*(FIXTURE + [call("set_frame", frame=FIXTURE_END), call("play", ticks=3)]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         _, view, time = self.assert_viewport_and_timeline_invariant(proc, 3,
                                                                   previous=viewports(proc)[2])
@@ -580,9 +639,9 @@ class ScrubbingTest(ProbeCase):
     def test_the_live_end_follows_the_edit(self):
         model = os.path.relpath(gt.require_miku(), ROOT)
         tail = "assets/fixtures/shrinkable-tail.vmd"
-        clean = run_probe("open-model:" + model, "open-motion:" + tail, "frame:0")
+        clean = run_probe(call("open_model", path=model), call("open_motion", path=tail), call("set_frame", frame=0))
         self.assertEqual(clean.returncode, 0, text_of(clean))
-        shrunk = run_probe("open-model:" + model, "open-motion:" + tail, "frame:0",
+        shrunk = run_probe(call("open_model", path=model), call("open_motion", path=tail), call("set_frame", frame=0),
                            env={"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1"})
         self.assertEqual(shrunk.returncode, 0, text_of(shrunk))
         before = timelines(clean)[2]
@@ -599,7 +658,8 @@ class ScrubbingTest(ProbeCase):
     def test_a_real_character_and_a_real_motion_follow_the_scrub(self):
         model = os.path.relpath(gt.require_miku(), ROOT)
         motion = os.path.relpath(gt.require_lamb(), ROOT)
-        proc = run_probe("open-model:" + model, "open-motion:" + motion, "frame:0", "frame:10")
+        proc = run_probe(call("open_model", path=model), call("open_motion", path=motion),
+                         call("set_frame", frame=0), call("set_frame", frame=10))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         previous = None
         for index in range(4):
@@ -612,7 +672,8 @@ class ScrubbingTest(ProbeCase):
 
 class EditReassemblyTest(ProbeCase):
     def test_an_edit_and_its_undo_reassemble_at_the_same_frame(self):
-        proc = run_probe(*(FIXTURE + ["select:%d" % BONE_PIVOT, "frame:0", "pose:pz:2", "undo", "redo"]))
+        proc = run_probe(*(FIXTURE + [call("select_bone", index=BONE_PIVOT), call("set_frame", frame=0),
+                                      call("edit_pose", component="pz", value=2), call("undo"), call("redo")]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         previous = None
         for index in range(2, 7):
@@ -633,7 +694,7 @@ class EditReassemblyTest(ProbeCase):
                          "after the edit the frame number must not drift (the same frame recomputed):\n%s" % viewports(proc)[5]["raw"])
 
     def test_the_assemble_op_names_the_pixels_it_used(self):
-        proc = run_probe(*(FIXTURE + ["frame:6", "assemble"]))
+        proc = run_probe(*(FIXTURE + [call("set_frame", frame=6), call("appearance")]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         step, viewport, _ = self.assert_viewport_and_timeline_invariant(
             proc, 3, previous=viewports(proc)[2])
@@ -649,7 +710,7 @@ class EditReassemblyTest(ProbeCase):
 
 class FailurePathTest(ProbeCase):
     def test_assembling_without_a_session_is_refused_by_name(self):
-        proc = run_probe("assemble")
+        proc = run_probe(call("appearance"))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step, viewport, _ = self.assert_viewport_and_timeline_invariant(
@@ -659,7 +720,8 @@ class FailurePathTest(ProbeCase):
         self.assertEqual(viewport["conclusion_upload"], "-", viewport["raw"])
 
     def test_assembling_after_a_new_project_does_not_leave_a_scene(self):
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "trigger:mmdm_action_new_project", "assemble")
+        proc = run_probe(call("open_model", path=FIXTURE_MODEL), call("trigger_action", action="mmdm_action_new_project"),
+                         call("appearance"))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assert_viewport_and_timeline_invariant(
@@ -667,7 +729,7 @@ class FailurePathTest(ProbeCase):
             scene_upload="-", timeline_has_session=False)
 
     def test_a_frame_out_of_range_is_refused_by_name(self):
-        proc = run_probe(*(FIXTURE + ["frame:%d" % (FIXTURE_END + 1)]))
+        proc = run_probe(*(FIXTURE + [call("set_frame", frame=FIXTURE_END + 1)]))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assert_viewport_and_timeline_invariant(
@@ -677,14 +739,14 @@ class FailurePathTest(ProbeCase):
         self.assertEqual(viewports(proc)[2]["session_frame"], "0", viewports(proc)[2]["raw"])
 
     def test_playing_without_a_session_is_refused_by_name(self):
-        proc = run_probe("play:3")
+        proc = run_probe(call("play", ticks=3))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assert_viewport_and_timeline_invariant(
             proc, 0, ok=False, status="refused", words=("play", "no session yet"))
 
     def test_asking_for_the_real_upload_ledger_offscreen_is_refused_by_name(self):
-        proc = run_probe(*(FIXTURE + ["frame:5", "ledger"]))
+        proc = run_probe(*(FIXTURE + [call("set_frame", frame=5), call("viewport_ledger")]))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step, viewport, _ = self.assert_viewport_and_timeline_invariant(
@@ -695,19 +757,27 @@ class FailurePathTest(ProbeCase):
         self.assertEqual(viewport["uploads"], "0", viewport["raw"])
         self.assertEqual(step["command"], "viewport_ledger", step["raw"])
 
-    def test_a_bad_op_is_refused_at_parse_time(self):
-        proc = run_probe(*(FIXTURE + ["play:0"]))
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("play:<n>", blob, blob)
-        self.assertIn("assemble", blob, blob)
-        self.assertIn("ledger", blob, blob)
+    def test_the_help_reports_exactly_the_parameters_the_entry_declares(self):
+        #   票 10：这一条原先判的是"拒绝文本给出完整语法"（那套动词的语法随 --op 一起退役）。换成同一处
+        #   参数面的另一头：帮助报的参数集合 == 入口声明，两向都判。
+        problems = help_versus_declaration_problems(PROBE_ENTRY)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_name_only_one_side_knows_turns_that_comparison_red(self):
+        declared = gui_entries.declared_params_of(PROBE_ENTRY) + ["zz-not-declared"]
+        shown = rendered_parameters(PROBE_ENTRY) + ["zz-not-rendered"]
+        problems = help_versus_declaration_problems(PROBE_ENTRY, declared=declared, helped=shown)
+        joined = "\n".join(problems)
+        self.assertEqual(len(problems), 2, joined)
+        self.assertIn("zz-not-declared", joined, joined)
+        self.assertIn("zz-not-rendered", joined, joined)
 
 
 class RealWindowUploadTest(ProbeCase):
     def test_the_uploads_follow_the_scrub_and_clear_on_new_project(self):
-        proc = run_probe(*(FIXTURE + ["frame:5", "ledger",
-                                     "trigger:mmdm_action_new_project", "ledger"]),
+        proc = run_probe(*(FIXTURE + [call("set_frame", frame=5), call("viewport_ledger"),
+                                     call("trigger_action", action="mmdm_action_new_project"),
+                                     call("viewport_ledger")]),
                          platform="windows")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
@@ -738,7 +808,7 @@ class RealWindowUploadTest(ProbeCase):
         self.assertNotRegex(steps(proc)[5]["message"], HEX64, steps(proc)[5]["raw"])
 
     def test_the_real_window_geometry_is_the_widgets_and_the_dump_agrees(self):
-        proc = run_probe(*(FIXTURE + ["frame:5"]), platform="windows")
+        proc = run_probe(*(FIXTURE + [call("set_frame", frame=5)]), platform="windows")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         line = viewports(proc)[2]
         # 尺寸取同一次探针的读数：面板宽度跟着文案走，跨进程比就变成比两次布局。
@@ -764,7 +834,7 @@ class ContractTest(ProbeCase):
         self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are present by objectName (the UI text goes through the language catalog, this criterion does not judge wording): %s" % blob)
 
     def test_the_action_list_is_untouched(self):
-        proc = run_probe("trigger:mmdm_action_new_project")
+        proc = run_probe(call("trigger_action", action="mmdm_action_new_project"))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         found = actions(proc)
@@ -780,12 +850,7 @@ class ContractTest(ProbeCase):
         for op_name in ("assemble", "ledger", "play"):
             self.assertNotIn(op_name, names, names)
 
-    def test_the_refusal_lists_the_new_ops_and_the_help_does_not(self):
-        refused = run_gui("window_probe", "--op", "no-such-op:text")
-        blob = text_of(refused)
-        self.assertEqual(refused.returncode, 2, blob)
-        for word in ("assemble", "ledger", "play:<tick count>"):
-            self.assertIn(word, blob, "the error for an unknown op must give the **complete** syntax: %s" % blob)
+    def test_the_entry_stays_internal_and_out_of_the_user_facing_help(self):
         helped = run_gui("--help")
         self.assertEqual(helped.returncode, 0, text_of(helped))
         self.assertNotIn("window_probe", helped.stdout, helped.stdout)
@@ -796,7 +861,9 @@ class ContractTest(ProbeCase):
 class UploadLedgerCellsTest(ProbeCase):
     """上传账那条具名读数答出这一拍重建了什么（真窗口那一半：无头那一份照旧具名拒绝）。"""
 
-    LEDGER_OPS = FIXTURE + ["frame:5", "ledger", "trigger:mmdm_action_new_project", "ledger"]
+    LEDGER_OPS = FIXTURE + [call("set_frame", frame=5), call("viewport_ledger"),
+                            call("trigger_action", action="mmdm_action_new_project"),
+                            call("viewport_ledger")]
 
     def the_real_ledger(self):
         proc = run_probe(*self.LEDGER_OPS, platform="windows")

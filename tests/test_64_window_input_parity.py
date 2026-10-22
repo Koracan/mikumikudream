@@ -16,7 +16,7 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 import hashing  # noqa: E402
-from test_59_window_wiring import account_line_of  # noqa: E402
+from account_declaration_support import accounting_line_problems, declared_a_reading  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
 
@@ -43,8 +43,9 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
 
 HEX64 = r"[0-9a-f]{64}"
 
+# [STEP] 里那一格是"这一次输入怎么写的"：--op 那条路交一个动词串，脚本那条路交算子名加参数（可能带空格）。
 STEP = re.compile(
-    r"^\[STEP\] window op (?P<index>[0-9]+) (?P<op>[^ ]+) ok=(?P<ok>[01]) status=(?P<status>[^ ]+) "
+    r"^\[STEP\] window op (?P<index>[0-9]+) (?P<op>.+?) ok=(?P<ok>[01]) status=(?P<status>[^ ]+) "
     r"action=(?P<action>[^ ]+) command=(?P<command>[^ ]+) account_delta=(?P<account_delta>-?[0-9]+) "
     r"account_lines=(?P<account_lines>[0-9]+) record_delta=(?P<record_delta>-?[0-9]+) "
     r"record_lines=(?P<record_lines>[0-9]+) upload=(?P<upload>[^ ]+) viewport=(?P<viewport>[^ ]+) "
@@ -90,9 +91,29 @@ ACTION_LINE = re.compile(r"^\[OK\]\s+window action (?P<name>[^ ]+) ")
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
-PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
+def call(the_operator, **params):
+    """脚本里一条算子调用的实参：算子名加参数，参数照声明点名。"""
+    return ", ".join(["%r" % the_operator] + ["%s=%r" % (key, value) for key, value in sorted(params.items())])
+
+
+def script_file(ops):
+    """同一串调用落同一份脚本：同一串调用因此仍只起一次窗口（预算那头也不动）。"""
+    key = tuple(ops)
+    path = SCRIPTS.get(key)
+    if ops and path is None:
+        if not os.path.isdir(TMP):
+            os.makedirs(TMP)
+        path = os.path.join(TMP, "script-%02d.py" % len(SCRIPTS))
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("import mmdm\n" + "".join("mmdm.invoke_operator(%s)\n" % op for op in ops))
+        SCRIPTS[key] = path
+    return path
+
+
+PRODUCT_OPS = ("'save_project'", "'export_baked_vmd'", "'dump_bones'")
 PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "--project-save")
 LAUNCHES = {}
+SCRIPTS = {}
 
 
 def launch_key(program, argv, env):
@@ -141,8 +162,8 @@ def run_probe(*ops, **kwargs):
     argv = ["window_probe"]
     if profile is not None:
         argv += ["--profile", profile]
-    for op in ops:
-        argv += ["--op", op]
+    if ops:
+        argv += ["--script", script_file(ops)]
     if shot is not None:
         argv += ["--shot", shot]
     program, env = probe_env(platform, extra)
@@ -266,7 +287,7 @@ NO_WORLD = "none"
 
 
 def viewport_size_of(platform, profile=None):
-    proc = run_probe(*(FIXTURE + ["frame:5"]), platform=platform, profile=profile)
+    proc = run_probe(*(FIXTURE + [call("set_frame", frame=5)]), platform=platform, profile=profile)
     if proc.returncode != 0:
         raise AssertionError("the probe that measures the viewport went red:\n%s" % text_of(proc))
     boxes = re.findall(r"viewport=(\d+)x(\d+)", proc.stdout)
@@ -303,7 +324,19 @@ def field_map(text):
     return out
 
 
-FIXTURE = ["open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION]
+def account_line_of_a_step(step):
+    """这一次调用该落几行会话账：读的是产品那条算子的声明（读一次一行都不写，做一次恰好一行）；
+    名字不是一条算子（窗口自己的 pointer_* / playback_ticks 那几条）就只动前台记录，会话账不动。"""
+    if step["ok"] != "1":
+        return 0
+    name = step["command"]
+    reading = declared_a_reading(name)
+    if reading is None or reading:
+        return 0
+    return 1
+
+
+FIXTURE = [call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION)]
 
 
 class ProbeCase(unittest.TestCase):
@@ -317,7 +350,9 @@ class ProbeCase(unittest.TestCase):
         px = pixels_lines(proc).get(index)
         self.assertIsNotNone(px, "op #%d is missing its [PIXELS] line (one of the two newer evidence lines):\n%s"
                              % (index, blob))
-        expected = account_line_of(step["op"], step["ok"] == "1") if account_delta is None else account_delta
+        expected = account_line_of_a_step(step) if account_delta is None else account_delta
+        problems = accounting_line_problems(step)
+        self.assertEqual(problems, [], "\n".join(problems))
         self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
                          "op '%s' wrote %s session-account line(s) and %s front-end-record line(s) (expected"
                          " exactly ONE line altogether) - was this one not wired to the session?:\n%s"
@@ -391,8 +426,8 @@ class PixelsOneSourceTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
         cls.pixel, cls.size = pick_pixel("offscreen")
-        cls.ops = ["open-model:" + PICK_MODEL, "open-motion:" + PICK_MOTION,
-                   "pick:%d,%d" % cls.pixel]
+        cls.ops = [call("open_model", path=PICK_MODEL), call("open_motion", path=PICK_MOTION),
+                   call("pick", x=cls.pixel[0], y=cls.pixel[1])]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
@@ -420,8 +455,8 @@ class PixelsOneSourceTest(ProbeCase):
 class NewProjectResetTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
-        cls.ops = FIXTURE + ["select:%d" % BONE_PIVOT, "frame:5",
-                             "trigger:mmdm_action_new_project"]
+        cls.ops = FIXTURE + [call("select_bone", index=BONE_PIVOT), call("set_frame", frame=5),
+                             call("trigger_action", action="mmdm_action_new_project")]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
@@ -462,8 +497,8 @@ class RealWindowPickTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
         cls.pixel, cls.size = pick_pixel("windows", profile=NO_WORLD)
-        cls.ops = ["open-model:" + PICK_MODEL, "open-motion:" + PICK_MOTION,
-                   "pick:%d,%d" % cls.pixel]
+        cls.ops = [call("open_model", path=PICK_MODEL), call("open_motion", path=PICK_MOTION),
+                   call("pick", x=cls.pixel[0], y=cls.pixel[1])]
         cls.proc = run_probe(*cls.ops, platform="windows", profile=NO_WORLD)
         cls.blob = text_of(cls.proc)
 
@@ -496,7 +531,7 @@ class WindowShotTest(ProbeCase):
     def setUpClass(cls):
         cls.out = tmp_path("window-shot-frame5.png")
         _rm(cls.out)
-        cls.ops = FIXTURE + ["frame:5"]
+        cls.ops = FIXTURE + [call("set_frame", frame=5)]
         cls.proc = run_probe(*cls.ops, platform="windows", profile=NO_WORLD, shot=cls.out)
         cls.blob = text_of(cls.proc)
 
@@ -526,7 +561,7 @@ class WindowShotTest(ProbeCase):
     def test_the_shot_without_a_session_is_refused_by_name(self):
         out = tmp_path("must-not-exist-no-session.png")
         _rm(out)
-        proc = run_probe("trigger:mmdm_action_new_project", platform="windows", shot=out)
+        proc = run_probe(call("trigger_action", action="mmdm_action_new_project"), platform="windows", shot=out)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("--shot", blob, blob)
@@ -536,7 +571,7 @@ class WindowShotTest(ProbeCase):
     def test_the_shot_offscreen_is_refused_by_name(self):
         out = tmp_path("must-not-exist-offscreen.png")
         _rm(out)
-        proc = run_probe(*(FIXTURE + ["frame:5"]), shot=out)
+        proc = run_probe(*(FIXTURE + [call("set_frame", frame=5)]), shot=out)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("needs a REAL WINDOW", blob, blob)
@@ -546,7 +581,7 @@ class WindowShotTest(ProbeCase):
     def test_the_shot_with_a_zero_viewport_is_refused_by_name(self):
         out = tmp_path("must-not-exist-zero-size.png")
         _rm(out)
-        proc = run_probe(*(FIXTURE + ["frame:5"]), shot=out, platform="windows",
+        proc = run_probe(*(FIXTURE + [call("set_frame", frame=5)]), shot=out, platform="windows",
                          env={"MMDM_WINDOW_ZERO_VIEWPORT": "1"})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
@@ -557,7 +592,7 @@ class WindowShotTest(ProbeCase):
 
 class FailurePathTest(ProbeCase):
     def test_picking_without_a_session_is_refused_by_name(self):
-        proc = run_probe("pick:10,10")
+        proc = run_probe(call("pick", x=10, y=10))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step, px, _ = self.assert_window_input_invariant(
@@ -568,7 +603,7 @@ class FailurePathTest(ProbeCase):
         self.assertEqual(px["matched"], "1", px["raw"])
 
     def test_a_zero_viewport_size_is_refused_by_name_and_never_silently_greened(self):
-        proc = run_probe("open-model:" + PICK_MODEL, "assemble",
+        proc = run_probe(call("open_model", path=PICK_MODEL), call("appearance"),
                          env={"MMDM_WINDOW_ZERO_VIEWPORT": "1"})
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
@@ -589,7 +624,7 @@ class FailurePathTest(ProbeCase):
         self.assertFalse(os.path.exists(alone), "a refusal still wrote a file: %s" % alone)
 
     def test_a_shot_without_a_path_is_refused(self):
-        proc = run_gui("window_probe", "--op", "trigger:mmdm_action_new_project",
+        proc = run_gui("window_probe", "--script", script_file([call("appearance")]),
                        "--shot")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
@@ -606,7 +641,7 @@ class ContractTest(ProbeCase):
         self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are there by objectName (the interface text goes through the language catalogue, the criterion does not judge the wording): %s" % blob)
 
     def test_the_action_list_is_untouched(self):
-        proc = run_probe("trigger:mmdm_action_new_project")
+        proc = run_probe(call("trigger_action", action="mmdm_action_new_project"))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         found = {}
