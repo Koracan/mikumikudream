@@ -143,6 +143,9 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
                         ",\"has_window\":true,\"language\":" + json::quote(after) +
                         ",\"before\":" + json::quote(before) + ",\"changed\":" + (before == after ? "false" : "true") +
                         "}";
+        //   换语言改的是这扇窗口，会话自己记下这一次调用（一次调用一行账的唯一判词在窗口那一处数它）。
+        if (ctx.session != nullptr)
+            ctx.session->note_what_this_call_did(kSetLanguageOperatorName, out);
         return out;
     }
     WindowSessionAccess *front = static_cast<WindowSessionAccess *>(ctx.host);
@@ -165,8 +168,9 @@ OperatorResult run_the_windows_own_action(const std::string &name, const Params 
     return capture_the_window(window, mmdm::param_text(params, "path"), name, ctx.surface);
 }
 
-Operator make_the_windows_own_operator(const char *name, const char *summary, std::vector<OperatorParam> params) {
-    Operator op{name, {kWayInvoke, false, true, OperatorVisibility::Visible}};
+Operator make_the_windows_own_operator(const char *name, const char *summary, std::vector<OperatorParam> params,
+                                       bool a_reading) {
+    Operator op{name, {kWayInvoke, false, true, OperatorVisibility::Visible, a_reading}};
     op.summary = summary;
     op.params = std::move(params);
     op.context_requirements = kNeedsWindow;
@@ -186,11 +190,13 @@ std::vector<Operator> interface_layer_operators() {
     return {
         gui::make_the_windows_own_operator(
             gui::kTheWindowReadingOperatorName,
-            "what the window in front of this session shows; refused by name when there is none", {}),
+            "what the window in front of this session shows; refused by name when there is none", {},
+            /*a_reading=*/true),
         gui::make_the_windows_own_operator(gui::kTheScreenshotOperatorName,
                                            "write the whole window in front of this session as a PNG: screenshot(path)",
                                            {OperatorParam{"path", true, "where to write the PNG of the whole window",
-                                                          "", ParamType::Text, kWayInvoke}}),
+                                                          "", ParamType::Text, kWayInvoke}},
+                                           /*a_reading=*/true),
         gui::make_the_windows_own_operator(
             gui::kSetLanguageOperatorName,
             "put this window into one of the languages it has (the window's own titles, menus, panel"
@@ -198,7 +204,8 @@ std::vector<Operator> interface_layer_operators() {
             {OperatorParam{"language", /*required=*/true,
                            "which language to put this window into (the values cell lists the ones this"
                            " build has)",
-                           gui::i18n::language_codes_text(","), ParamType::Text, kWayInvoke}}),
+                           gui::i18n::language_codes_text(","), ParamType::Text, kWayInvoke}},
+            /*a_reading=*/false),
     };
 }
 

@@ -192,7 +192,13 @@ OperatorResult run_ik_takeover_restore_invoke(const Params &params, InteractionC
     result.log.push_back(log_line(LogLevel::Ok, buffer));
     return result;
 }
-OperatorResult run_ik_takeover_invoke(const Params &params, InteractionContext &ctx) {
+//   这一条借了会话写回一条 IK 接管：它自己不落账，由会话记下这一次调用做了什么。
+void note_the_call(InteractionContext &ctx, const std::string &command, const OperatorResult &answer) {
+    if (ctx.session != nullptr)
+        ctx.session->note_what_this_call_did(command, answer);
+}
+
+OperatorResult run_ik_takeover_invoke_here(const Params &params, InteractionContext &ctx) {
     OperatorResult result;
     const auto info = [&result](const std::string &text) { result.log.push_back(log_line(LogLevel::Info, text)); };
 
@@ -301,6 +307,12 @@ OperatorResult run_ik_takeover_invoke(const Params &params, InteractionContext &
                   frame, ik_bone_label(model.skeleton, ik_bone).c_str(), model.name.c_str());
     result.log.push_back(log_line(LogLevel::Ok, buffer));
     return result;
+}
+
+OperatorResult run_ik_takeover_invoke(const Params &params, InteractionContext &ctx) {
+    const OperatorResult answer = run_ik_takeover_invoke_here(params, ctx);
+    note_the_call(ctx, "ik_takeover", answer);
+    return answer;
 }
 
 OperatorResult run_ik_takeover_execute(const Params &params) {
@@ -446,7 +458,7 @@ OperatorResult run_ik_takeover_execute(const Params &params) {
 }
 
 Operator make_ik_takeover_operator() {
-    Operator op{"ik_takeover", {kWayExecute | kWayInvoke, true, false, OperatorVisibility::Visible}};
+    Operator op{"ik_takeover", {kWayExecute | kWayInvoke, true, false, OperatorVisibility::Visible, false}};
     op.summary =
         "mark frames of a constraint graph as taken over (optionally moving that frame's IK goal) without touching the motion";
     op.params = {

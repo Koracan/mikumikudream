@@ -21,8 +21,9 @@ void check(bool ok, const std::string& what) {
 const char kProbeData[] = "{\"probe\": \"answer_probe\", \"nested\": {\"n\": 7, \"flag\": true}}";
 
 mmdm::Operator make_instrument(const char* name, bool declares, const std::string& data) {
+    //   判据自己造的那几条只测答案的数据那一半：它们是动作（会落账），不是读数。
     mmdm::Operator op{name, {mmdm::kWayExecute, false,
-                             declares, mmdm::OperatorVisibility::Visible}};
+                             declares, mmdm::OperatorVisibility::Visible, false}};
     op.summary = "acceptance instrument (ticket 01): the answer's data half, driven by its own criterion";
     op.execute = [name, data](const mmdm::Params&) -> mmdm::OperatorResult {
         mmdm::OperatorResult result;

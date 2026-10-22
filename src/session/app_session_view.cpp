@@ -180,7 +180,7 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
         outcome.message = "appearance: there is no session yet (first File -> New Project / Import PMX . VMD)"
                           " - there is no geometry to assemble into the batch of bytes the viewport uploads";
         last_error_ = outcome.message;
-        return finish(std::move(outcome));
+        return finish_a_reading(std::move(outcome));
     }
     if (!found.attempted) {
         outcome.status = "refused";
@@ -188,7 +188,7 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
                           " assemble: " +
                           found.problem;
         last_error_ = outcome.message;
-        return finish(std::move(outcome));
+        return finish_a_reading(std::move(outcome));
     }
     if (!found.ok) {
         outcome.status = "refused";
@@ -196,7 +196,7 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
                           " assembled: " +
                           found.problem;
         last_error_ = outcome.message;
-        return finish(std::move(outcome));
+        return finish_a_reading(std::move(outcome));
     }
     outcome.ok = true;
     outcome.status = "ok";
@@ -212,7 +212,7 @@ AppOutcome AppSession::appearance_command(AppAppearance *reading, const std::str
                        " object means they hit, a new one means they were rebuilt; the vertex stream is this"
                        " batch's own and is written again every time)";
     outcome.message += "; " + vertex_buffer_cells(*this);
-    return finish(std::move(outcome));
+    return finish_a_reading(std::move(outcome));
 }
 
 AppOutcome AppSession::note_viewport_assembly(const std::string &action) {

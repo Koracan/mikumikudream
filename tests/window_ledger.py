@@ -481,6 +481,14 @@ WINDOW_COLD_START_BUDGETS = {
         " empty while every beat is still handed over: that is what shows the upload-and-draw cell holds no"
         " hand-over). 2 is what the worker's own counter reads: the phase names are read from the machine-readable"
         " exit of the command line program (mmdm.exe), which starts no window at all"),
+    "test_183_a_call_is_a_reading_or_a_doing": (3, "THREE launches of the window program, and none of them"
+        " can share another: ONE machine-readable exit (the per-operator reading cell is a link-time fact, so it"
+        " is only readable inside the program that has the interface layer's operators), ONE offscreen python"
+        " entry that calls every parameterless invoke operator once and prints each call's own conclusion"
+        " together with the session account's own count before and after it, and ONE offscreen python entry"
+        " started with the two counter-proof injections (each of those two cells is read once per process, so"
+        " they cannot ride along with the plain launch). 3 is what the worker's own counter reads: every"
+        " counter-proof of that module besides those two is arithmetic over readings the worker builds itself"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -701,6 +709,12 @@ WINDOW_HOST_REASONS = {
         " viewport really holds a block. The accounting arm (the viewport dump: the whole-stream bytes, the"
         " material segments, the identity text) is an operator of the command line program and costs this row"
         " no window",
+    "test_183_a_call_is_a_reading_or_a_doing": "[window-run] the object under test is the window program's"
+        " one operator call point: a call is judged there (a reading writes not one accounting line, a doing"
+        " writes exactly one), and that point sits in the program that has the interface layer. The reading"
+        " cell itself is also that program's own: mmdm.exe cannot report the three interface-layer operators,"
+        " so its exit is not the superset being judged. A host with no window has no call point and no"
+        " interface layer, so it serves neither arm",
     "test_170_the_standard_asset_through_both_renderers": "[window-run] what it judges is the pixels the gpu"
         " renderer writes for the standard asset against the pixels the cpu renderer writes for the same frame:"
         " gpu only exists in the program that links the interface layer (mmdm.exe has none of it, which is a"

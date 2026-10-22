@@ -177,18 +177,12 @@ CollectedParams params_of_the_row(AppSession &session, const AppAction &row) {
     return out;
 }
 
-bool the_click_left_no_line(const AppSession &session, std::size_t account_before, std::size_t record_before) {
-    return session.session_account().size() == account_before && session.front_end_record().size() == record_before;
-}
-
 AppOutcome refuse_the_click(AppSession &session, const AppAction &row, const std::string &reason) {
     AppOutcome outcome = session.note_refusal(row.command, row.name, reason);
     return outcome;
 }
 
 AppOutcome run_the_operator_row(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
-    const std::size_t account_before = session.session_account().size();
-    const std::size_t record_before = session.front_end_record().size();
     const CollectedParams args = params_of_the_row(session, row);
     if (!args.ok) {
         AppOutcome outcome = refuse_the_click(session, row, args.refusal);
@@ -205,14 +199,7 @@ AppOutcome run_the_operator_row(AppSession &session, WindowSessionAccess &bindin
         asked.from_queue = args.from_queue;
         asked.notes = args.notes;
     }
-    AppOutcome outcome =
-        run_the_operator_call(session, binding, row.command, args.values, row.name, asked_a_path ? &asked : nullptr);
-    if (the_click_left_no_line(session, account_before, record_before)) {
-        std::fprintf(stderr, "[FAIL] the menu row %s ran the operator %s and not one accounting line was written\n",
-                     row.name, row.command);
-        std::fflush(stderr);
-    }
-    return outcome;
+    return run_the_operator_call(session, binding, row.command, args.values, row.name, asked_a_path ? &asked : nullptr);
 }
 
 void fill_the_verdict_of_a_script(AppOutcome *outcome, const mmdm::ScriptReport &report) {
@@ -224,8 +211,6 @@ void fill_the_verdict_of_a_script(AppOutcome *outcome, const mmdm::ScriptReport 
 }
 
 AppOutcome run_the_script_row(AppSession &session, WindowSessionAccess &binding, const AppAction &row) {
-    const std::size_t account_before = session.session_account().size();
-    const std::size_t record_before = session.front_end_record().size();
     const mmdm::ScriptReport report = run_builtin_script(row.command, binding);
     AppOutcome outcome;
     outcome.command = row.command;
@@ -233,8 +218,12 @@ AppOutcome run_the_script_row(AppSession &session, WindowSessionAccess &binding,
     fill_the_verdict_of_a_script(&outcome, report);
     outcome.state = session.state();
     outcome.views = session.views();
-    if (the_click_left_no_line(session, account_before, record_before)) {
-        return refuse_the_click(session, row, outcome.message);
+    //   一次拒绝也是这一跑里前端做的事：与算子那一行的 fold_the_answer 同一条规则（拒绝落一行）。
+    //   它不判"落了没有"，判的是这一行自己的结论；成功那一行的一行账由它内层那条算子给出。
+    if (!outcome.ok) {
+        outcome = refuse_the_click(session, row, outcome.message);
+        outcome.state = session.state();
+        outcome.views = session.views();
     }
     return outcome;
 }
@@ -321,8 +310,6 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
     }
 
     if (step.branch == "save") {
-        const std::size_t account_before = session.session_account().size();
-        const std::size_t record_before = session.front_end_record().size();
         AppOutcome outcome;
         outcome.command = "quit";
         outcome.action = row.name;
@@ -330,9 +317,6 @@ AppOutcome quit_the_window(AppSession &session, WindowSessionAccess &binding, co
         const mmdm::ScriptReport report = run_builtin_script(kSaveProjectScriptName, binding);
         fill_the_verdict_of_a_script(&outcome, report);
         step.closes = outcome.ok;
-        if (the_click_left_no_line(session, account_before, record_before)) {
-            outcome = refuse_the_click(session, row, outcome.message);
-        }
         outcome.window_closes = step.closes;
         outcome.state = session.state();
         outcome.views = session.views();
@@ -567,13 +551,52 @@ bool WindowSessionAccess::take_the_naming() {
     return named;
 }
 
+namespace {
+
+//   一次调用一行账的唯一判词：做一次恰好一行，读一次一行都不写。三条路（菜单行 / 内置脚本行 / 探针）
+//   都走这一处，所以它只写一次；违规是拒绝，不是打一行 [FAIL] 再往下跑。
+std::string the_one_line_verdict(const mmdm::Operator &op, long long account_lines, long long record_lines) {
+    const long long landed = account_lines + record_lines;
+    if (landed == (op.declaration.a_reading ? 0 : 1))
+        return std::string();
+    const std::string declared = op.declaration.a_reading
+                                     ? "a reading: it hands back what is there and writes not one accounting line"
+                                     : "a doing: it changes something and writes exactly one accounting line";
+    return "operator '" + op.name + "' is declared " + declared + ", and this call wrote " + std::to_string(landed) +
+           " accounting line(s) (" + std::to_string(account_lines) + " in the session's account, " +
+           std::to_string(record_lines) +
+           " in the front-end record), so it does not say it ran; nothing this call did is reported as done";
+}
+
+}
+
 mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                                        mmdm::OperatorResult &out, std::string *problem) {
     if (names_the_appearance(operator_name) && window_ != nullptr)
         window_->sync_viewport_size();
+    //   组合型调用不重复计数：内层落的那一行就是这一整个调用的那一行，所以只有最外层量一次。
+    const bool the_outermost_call = calls_in_flight_ == 0;
+    ++calls_in_flight_;
+    const std::size_t account_before = session_ != nullptr ? session_->session_account().size() : 0;
+    const std::size_t record_before = session_ != nullptr ? session_->front_end_record().size() : 0;
     const mmdm::CallStatus status = mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
     if (window_ != nullptr)
         window_->sync_resident_beat();
+    --calls_in_flight_;
+    if (!the_outermost_call || session_ == nullptr || status != mmdm::CallStatus::Ran)
+        return status;
+    const mmdm::Operator *op = mmdm::Registry::instance().find(operator_name);
+    if (op == nullptr)
+        return status;
+    const std::string why = the_one_line_verdict(
+        *op, static_cast<long long>(session_->session_account().size()) - static_cast<long long>(account_before),
+        static_cast<long long>(session_->front_end_record().size()) - static_cast<long long>(record_before));
+    if (why.empty())
+        return status;
+    out = mmdm::OperatorResult();
+    out.refuse(why);
+    if (problem != nullptr)
+        *problem = why;
     return status;
 }
 

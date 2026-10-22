@@ -193,7 +193,14 @@ std::string text_mat4(const Mat4 &m) {
     return text;
 }
 
-OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params &params, InteractionContext &ctx) {
+//   这一条借了会话写回编辑数据：它自己不落账，由会话记下这一次调用做了什么（一次调用一行账的唯一判词
+//   在窗口那一处调用点上数它）。
+void note_the_call(InteractionContext &ctx, const std::string &command, const OperatorResult &answer) {
+    if (ctx.session != nullptr)
+        ctx.session->note_what_this_call_did(command, answer);
+}
+
+OperatorResult run_motion_edit_invoke_here(BoneKeyEditKind kind, const Params &params, InteractionContext &ctx) {
     OperatorResult result;
     const std::string op = bone_key_edit_operator_name(kind);
     EditRequest request;
@@ -240,6 +247,12 @@ OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params &params
         result.log.push_back(log_line(LogLevel::Info, outcome.note));
     result.log.push_back(log_line(LogLevel::Ok, op + " (interactive entry)"));
     return result;
+}
+
+OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params &params, InteractionContext &ctx) {
+    const OperatorResult answer = run_motion_edit_invoke_here(kind, params, ctx);
+    note_the_call(ctx, bone_key_edit_operator_name(kind), answer);
+    return answer;
 }
 
 OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params &params) {
@@ -409,7 +422,7 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params &param
     return result;
 }
 
-OperatorResult run_motion_restore_invoke(const Params &params, InteractionContext &ctx) {
+OperatorResult run_motion_restore_invoke_here(const Params &params, InteractionContext &ctx) {
     OperatorResult result;
     const std::string op = kMotionRestoreRecordOperatorName;
     const std::string *bone = present(params, "bone");
@@ -461,10 +474,16 @@ OperatorResult run_motion_restore_invoke(const Params &params, InteractionContex
     return result;
 }
 
+OperatorResult run_motion_restore_invoke(const Params &params, InteractionContext &ctx) {
+    const OperatorResult answer = run_motion_restore_invoke_here(params, ctx);
+    note_the_call(ctx, kMotionRestoreRecordOperatorName, answer);
+    return answer;
+}
+
 }
 
 Operator make_motion_set_key_operator() {
-    Operator op{"motion_set_key", {kWayExecute | kWayInvoke, true, false, OperatorVisibility::Visible}};
+    Operator op{"motion_set_key", {kWayExecute | kWayInvoke, true, false, OperatorVisibility::Visible, false}};
     op.summary = "insert or replace one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
         {"model", false,
@@ -497,7 +516,7 @@ Operator make_motion_set_key_operator() {
 }
 
 Operator make_motion_delete_key_operator() {
-    Operator op{"motion_delete_key", {kWayExecute | kWayInvoke, true, false, OperatorVisibility::Visible}};
+    Operator op{"motion_delete_key", {kWayExecute | kWayInvoke, true, false, OperatorVisibility::Visible, false}};
     op.summary = "delete one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
         {"model", false,
@@ -523,7 +542,7 @@ Operator make_motion_delete_key_operator() {
 }
 
 Operator make_motion_restore_record_operator() {
-    Operator op{kMotionRestoreRecordOperatorName, {kWayInvoke, true, false, OperatorVisibility::Visible}};
+    Operator op{kMotionRestoreRecordOperatorName, {kWayInvoke, true, false, OperatorVisibility::Visible, false}};
     op.summary = "put one recorded bone key back exactly as it was recorded";
     op.params = {
         {"bone", true, "the bone name; it must agree with the recorded key, otherwise the restore is refused", "",

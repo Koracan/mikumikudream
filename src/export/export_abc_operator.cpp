@@ -182,7 +182,7 @@ std::string file_stem(const std::string &path) {
 }
 
 Operator make_export_abc_operator() {
-    Operator op{"export_abc", {kWayExecute, false, false, OperatorVisibility::Visible}};
+    Operator op{"export_abc", {kWayExecute, false, false, OperatorVisibility::Visible, false}};
     op.summary = "evaluate a model and write the deformed mesh frame by frame as Alembic (.abc), plus a manifest";
     op.params = {
         {"model", true, "PMX model to read (the only model exported)", "", ParamType::Text},

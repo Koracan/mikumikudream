@@ -22,9 +22,10 @@ std::string answer_data(const render::FrameImageOutcome &outcome) {
 } // namespace
 
 Operator make_render_frame_operator() {
+    //   这一条只把会话此刻那一帧画成一张图交出去：它不推世界、不上传、不改那一批字节的身份。
     Operator op{"render_frame",
                 {kWayExecute, /*writes_edit_data=*/false,
-                 /*answer_carries_data=*/true, OperatorVisibility::Visible}};
+                 /*answer_carries_data=*/true, OperatorVisibility::Visible, /*a_reading=*/true}};
     op.summary = render::kRenderFrameSummary;
     //   参数表与交互那一半是同一份（render_frame_params()）。
     op.params = render::render_frame_params();

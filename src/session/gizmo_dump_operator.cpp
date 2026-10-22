@@ -226,7 +226,7 @@ std::string viewport_size_help() {
 }
 
 Operator make_gizmo_dump_operator() {
-    Operator op{"gizmo_dump", {kWayExecute, false, false, OperatorVisibility::Internal}};
+    Operator op{"gizmo_dump", {kWayExecute, false, false, OperatorVisibility::Internal, true}};
     op.summary =
         "run a string of gizmo operators (pick / select / hit / drag / grab / scrub / keypose / setkey / delkey /"
         " undo / redo) over one session with no window and write every result as one JSON report: each operator's"

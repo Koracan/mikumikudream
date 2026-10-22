@@ -58,15 +58,18 @@ OperatorDeclaration the_declaration_of(const std::vector<Operator> &parts) {
     bool writes_edit_data = false;
     bool answer_carries_data = false;
     OperatorVisibility visibility = OperatorVisibility::Visible;
+    //   一组里只要有一条不是读数，这一组就不是读数：一条名字下的两半是同一件事，一半会做，整条就会做。
+    bool a_reading = true;
     for (const Operator &part : parts) {
         the_ways |= part.declaration.ways;
         writes_edit_data = writes_edit_data || part.declaration.writes_edit_data;
         answer_carries_data = answer_carries_data || part.declaration.answer_carries_data;
+        a_reading = a_reading && part.declaration.a_reading;
         if (part.declaration.visibility == OperatorVisibility::Internal) {
             visibility = OperatorVisibility::Internal;
         }
     }
-    return OperatorDeclaration{the_ways, writes_edit_data, answer_carries_data, visibility};
+    return OperatorDeclaration{the_ways, writes_edit_data, answer_carries_data, visibility, a_reading};
 }
 
 bool combine_the_declarations(Operator &out, const std::vector<Operator> &parts, std::vector<std::string> &problems) {
@@ -164,6 +167,25 @@ bool combine_the_declarations(Operator &out, const std::vector<Operator> &parts,
         ok = false;
     }
     return ok;
+}
+
+//   反证用的一格：把一条算子的"读 / 做"翻个面。它是"把一条读数声明成做，它立刻红"那条判据唯一能
+//   造出的坏法，所以它自己那一声警告要说清这一句。
+void flip_the_reading_arm_if_injected(const std::string &name, Operator &op) {
+    static const std::string injected = [] {
+        const char *text = std::getenv("MMDM_OPERATOR_READING_ARM");
+        if (text == nullptr || *text == '\0')
+            return std::string();
+        std::fprintf(stderr,
+                     "[WARN] $MMDM_OPERATOR_READING_ARM=%s is injected: this is a TEST INJECTION (the"
+                     " counter-proof of 'a reading writes not one accounting line'), not a normal path - it"
+                     " deliberately flips that one operator's reading cell.\n",
+                     text);
+        std::fflush(stderr);
+        return std::string(text);
+    }();
+    if (!injected.empty() && injected == name)
+        op.declaration.a_reading = !op.declaration.a_reading;
 }
 
 void check_the_installed_declaration(const Operator &op, std::vector<std::string> &problems) {
@@ -282,6 +304,7 @@ std::vector<std::string> install_the_lists_once() {
     std::vector<std::string> problems;
     for (const auto &entry : named) {
         Operator op{entry.first, the_declaration_of(entry.second)};
+        flip_the_reading_arm_if_injected(entry.first, op);
         if (!combine_the_declarations(op, entry.second, problems))
             continue;
         check_the_installed_declaration(op, problems);

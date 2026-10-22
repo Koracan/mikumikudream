@@ -242,7 +242,7 @@ bool write_expected_json(const std::string &path, const AbcMeshSpec &spec, const
 }
 
 Operator make_abc_selftest_operator() {
-    Operator op{"abc_selftest", {kWayExecute, false, false, OperatorVisibility::Visible}};
+    Operator op{"abc_selftest", {kWayExecute, false, false, OperatorVisibility::Visible, false}};
     op.summary =
         "self-check: write a mesh (built-in, or a model's rest pose) to .abc and dump the vertices it should have";
     op.params = {

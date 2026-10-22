@@ -217,12 +217,12 @@ class TheWayCellsAndTheNewNumberArriveTogetherTest(unittest.TestCase):
     def test_the_shape_it_reports_is_the_new_number(self):
         self.assertEqual(self.payload.get("schema"), API_SCHEMA,
                          "the exit still reports a schema other than the one this version promises")
-        self.assertEqual(API_SCHEMA, "mmdm.api/10",
+        self.assertEqual(API_SCHEMA, "mmdm.api/11",
                          "this criterion pins the number the way cells arrived with; changing it here"
                          " without changing the criterion is how an old reading gets rewritten silently")
 
     def test_the_old_number_does_not_show_up_anywhere_in_the_bytes(self):
-        self.assertNotIn("mmdm.api/9", self.proc.stdout,
+        self.assertNotIn("mmdm.api/10", self.proc.stdout,
                          "the old schema number is still in the bytes the exit prints: a reader would"
                          " not be able to tell which shape the two cells belong to")
 

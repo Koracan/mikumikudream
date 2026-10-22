@@ -46,7 +46,7 @@ bool write_text_file(const std::string &path, const std::string &text, std::stri
 }
 
 Operator make_fk_to_ik_operator() {
-    Operator op{"fk_to_ik", {kWayExecute, false, false, OperatorVisibility::Visible}};
+    Operator op{"fk_to_ik", {kWayExecute, false, false, OperatorVisibility::Visible, true}};
     op.summary = "build an IK constraint graph for a motion's bone chain without changing a single key";
     op.params = {
         {"model", true, "PMX/PMD file to read (the chain needs the bone hierarchy and the rest origins)", "",

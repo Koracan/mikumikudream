@@ -29,7 +29,7 @@ bool parse_int(const std::string &text, long long &out) {
 }
 
 Operator make_beat_schedule_operator() {
-    Operator op{"beat_schedule", {kWayExecute, false, true, OperatorVisibility::Internal}};
+    Operator op{"beat_schedule", {kWayExecute, false, true, OperatorVisibility::Internal, true}};
     op.summary = "the beat clock's own schedule arithmetic: the nominal beat period, its millisecond text, and the due"
                  " instant of every ordinal (a pure calculation: no session, no window, no file)";
     op.params = {

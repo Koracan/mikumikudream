@@ -679,7 +679,29 @@ bool the_session_is_the_one_it_acts_on(const AppOutcome &outcome) {
 
 }
 
-AppOutcome AppSession::finish(AppOutcome outcome) {
+namespace {
+
+//   反证用的一格：让一条算子这一次一行账都不落。它是"违规是拒绝"那条判据唯一能造出的坏法，
+//   所以它自己那一声警告要说清这一句。
+const std::string &the_operator_that_loses_its_line() {
+    static const std::string name = [] {
+        const char *text = std::getenv("MMDM_OPERATOR_NO_ACCOUNTING");
+        if (text == nullptr || *text == '\0')
+            return std::string();
+        std::fprintf(stderr,
+                     "[WARN] $MMDM_OPERATOR_NO_ACCOUNTING=%s is injected: this is a TEST INJECTION (the"
+                     " counter-proof of 'one call is one accounting line'), not a normal path - it deliberately"
+                     " makes one operator write no accounting line at all.\n",
+                     text);
+        std::fflush(stderr);
+        return std::string(text);
+    }();
+    return name;
+}
+
+}
+
+AppOutcome AppSession::finish(AppOutcome outcome, TheCallWrites it_writes) {
     const auto compose = [&outcome]() {
         return std::string(outcome.ok ? "[OK]" : "[FAIL]") + " " + outcome.command + ": " + outcome.message + " | " +
                describe_state(outcome.state);
@@ -689,7 +711,8 @@ AppOutcome AppSession::finish(AppOutcome outcome) {
         PhaseTimer timer(Phase::StateAndLog);
         outcome.state = state();
         outcome.log_line = compose();
-        (the_session_is_the_one_it_acts_on(outcome) ? account_ : record_).push_back(outcome.log_line);
+        if (it_writes == TheCallWrites::OneLine && outcome.command != the_operator_that_loses_its_line())
+            (the_session_is_the_one_it_acts_on(outcome) ? account_ : record_).push_back(outcome.log_line);
         carried_.generation += 1;
         carried_.notes = outcome.notes;
         carried_.product_summary = outcome.product_summary;
@@ -704,6 +727,15 @@ AppOutcome AppSession::finish(AppOutcome outcome) {
     outcome.views = views_;
     return outcome;
 }
+void AppSession::note_what_this_call_did(const std::string &command, const mmdm::OperatorResult &answer) {
+    AppOutcome outcome = begin(command.c_str(), std::string());
+    outcome.ok = answer.ok;
+    outcome.status = answer.ok ? "ok" : "refused";
+    const std::string said = one_line_verdict_text(answer.log);
+    outcome.message = said.empty() ? command + ": it ran and its answer carries no line" : said;
+    finish(std::move(outcome));
+}
+
 AppOutcome AppSession::note_help_usage(const std::string &action) {
     if (!host_.usage_text) {
         AppOutcome refused = begin("help_usage", action);

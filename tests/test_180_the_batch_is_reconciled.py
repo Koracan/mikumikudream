@@ -13,9 +13,8 @@ bench 侧按名字取相位用的名字是产品自己声明的那张表里的�
 三条，各带一条会失败的路径（反证臂住在判读函数里，红里点名判的是哪一格、期望什么、实际拿到什么）：
 一，协议号：产品自己声明的那个号是这一批交付的号（mmdm.control/7），读它的两处是同一个串。
    把期望换成旧号（/6），同一段判读必须红。
-二，对外的 Python API 号没有跟着这一批动：机读出口的 schema 仍是 mmdm.api/10 ——
-   这一批的读数（上传账那几格）不进那份文档的形状，动的是控制端口自己那一块。
-   把期望换成 /9，同一段判读必须红。
+二，对外的 Python API 号跟着这一批动了：机读出口的 schema 是 mmdm.api/11 ——
+   每个算子多了一格"这是读数吗"，少报一格就是另一种承诺。把期望换成 /10，同一段判读必须红。
 三，bench 侧按名字取的那几个相位名是产品自己声明的那张表里的名字；退掉的那一格
    （从前两件事共用一个名字）不许再出现在任何一份名单里。
    把一个名字换成它，同一段判读必须红。
@@ -37,8 +36,8 @@ import one_beat_occupancy                             # noqa: E402
 
 #: The control port protocol number this delivery carries (the product declares it).
 DELIVERED_PROTOCOL = "mmdm.control/7"
-#: The schema number of the outward machine-readable document: this delivery did not move its shape.
-DELIVERED_API_SCHEMA = "mmdm.api/10"
+#: The schema number of the outward machine-readable document: every operator gained the reading cell.
+DELIVERED_API_SCHEMA = "mmdm.api/11"
 #: The retired phase cell: the hand-over and the upload-and-draw used to share one name.
 RETIRED_PHASE = "viewport_beat_present"
 
@@ -122,7 +121,7 @@ class TheBatchIsReconciledTest(unittest.TestCase):
         self.assertIn("mmdm.control/6", text, "when it goes red it has to name the number it read: %s" % text)
         print("[T180] counter-proof arm: red as it must be -- %s" % text)
 
-    def test_the_outward_python_api_schema_did_not_move_with_this_batch(self):
+    def test_the_outward_python_api_schema_moved_with_the_reading_cell(self):
         reported = self.payload.get("schema")
         problems = schema_problems(reported, DELIVERED_API_SCHEMA)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -131,11 +130,11 @@ class TheBatchIsReconciledTest(unittest.TestCase):
     def test_an_api_schema_that_moved_is_red_and_names_it(self):
         control = schema_problems(DELIVERED_API_SCHEMA, DELIVERED_API_SCHEMA)
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        problems = schema_problems("mmdm.api/9", DELIVERED_API_SCHEMA)
+        problems = schema_problems("mmdm.api/10", DELIVERED_API_SCHEMA)
         self.assertTrue(problems, "a schema number that moved is judged as fine")
         text = "\n".join(problems)
         self.assertIn(DELIVERED_API_SCHEMA, text, "when it goes red it has to name the number it expected: %s" % text)
-        self.assertIn("mmdm.api/9", text, "when it goes red it has to name the number it read: %s" % text)
+        self.assertIn("mmdm.api/10", text, "when it goes red it has to name the number it read: %s" % text)
         print("[T180] counter-proof arm: red as it must be -- %s" % text)
 
     def test_the_bench_side_names_are_names_the_declaration_declares(self):
