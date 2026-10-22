@@ -236,6 +236,24 @@ mmdm::ExitCode run_operator_command(const std::string &name, const mmdm::Params 
     return mmdm::exit_code_for(status, result);
 }
 
+// 帮助页与算子的答案同形：写完要确认它真的送出去了；送不出去就按拒绝收（rc=2）并点名，
+// 不交出「rc=0 + 空页」。那道窗（fault=drop）只开窗口：不改答案、产物字节与退出码。
+template <typename Render> mmdm::ExitCode answer_the_help_page(Render render) {
+    const char *fault = std::getenv(kAnswerFaultEnv);
+    if (fault != nullptr && std::string(fault) == "drop")
+        std::cout.setstate(std::ios_base::badbit);
+    render();
+    std::string why;
+    if (!the_answer_went_out(&why)) {
+        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
+                                    "the help page could not be written to stdout (" + why + "); nothing was done")
+                  << "\n";
+        std::cerr.flush();
+        return mmdm::exit_code_refused();
+    }
+    return mmdm::exit_code_judged(true);
+}
+
 }
 
 mmdm::ExitCode run_batch(const std::vector<std::string> &args) {
@@ -312,8 +330,7 @@ mmdm::ExitCode run_data_dir_command() {
 
 mmdm::ExitCode run_the_command_line(const std::vector<std::string> &args) {
     if (args.empty()) {
-        print_usage(std::cout);
-        return mmdm::exit_code_judged(true);
+        return answer_the_help_page([]() { print_usage(std::cout); });
     }
     const std::string &first = args[0];
     if (first == "--help" || first == "-h" || first == "help") {
@@ -331,11 +348,9 @@ mmdm::ExitCode run_the_command_line(const std::vector<std::string> &args) {
                 std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown operator: " + args[1]) << "\n";
                 return mmdm::exit_code_refused();
             }
-            print_operator_help(std::cout, *op);
-            return mmdm::exit_code_judged(true);
+            return answer_the_help_page([op]() { print_operator_help(std::cout, *op); });
         }
-        print_usage(std::cout);
-        return mmdm::exit_code_judged(true);
+        return answer_the_help_page([]() { print_usage(std::cout); });
     }
     if (first == "--version" || first == "-V") {
         if (args.size() != 1) {
@@ -380,8 +395,7 @@ mmdm::ExitCode run_the_command_line(const std::vector<std::string> &args) {
     }
     if (args.size() == 2 && (args[1] == "--help" || args[1] == "-h")) {
         if (const mmdm::Operator *op = mmdm::Registry::instance().find(first); op != nullptr) {
-            print_operator_help(std::cout, *op);
-            return mmdm::exit_code_judged(true);
+            return answer_the_help_page([op]() { print_operator_help(std::cout, *op); });
         }
     }
     mmdm::Params params;

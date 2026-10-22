@@ -315,5 +315,64 @@ class TheAnswerSaysWhyAndArrivesTest(unittest.TestCase):
         self.assertEqual(proc.stderr, "", "a judged-yes answer wrote to stderr: " + proc.stderr[:200])
 
 
+
+class TheHelpAnswerGoesOutTest(unittest.TestCase):
+
+    PAGE = ("--help", "export_baked_vmd")
+    PAGE_OTHER_SPELLING = ("export_baked_vmd", "--help")
+    LISTING = ("--help",)
+    LISTING_WITHOUT_ARGUMENTS = ()
+
+    def test_the_page_of_an_operator_arrives_in_full(self):
+        for argv in (self.PAGE, self.PAGE_OTHER_SPELLING):
+            with self.subTest(argv=argv):
+                proc = run_mmdm(*argv)
+                self.assertEqual(proc.returncode, 0,
+                                 "%r: rc=%r stderr=%r" % (argv, proc.returncode, proc.stderr[:300]))
+                self.assertTrue(proc.stdout.startswith("export_baked_vmd:"),
+                                "%r: the page does not start with its own name: %r"
+                                % (argv, proc.stdout[:200]))
+                self.assertIn("params:", proc.stdout, "%r: %r" % (argv, proc.stdout[:400]))
+                self.assertEqual(proc.stderr, "", "%r wrote to stderr: %r" % (argv, proc.stderr[:200]))
+
+    def test_the_listing_arrives_in_full(self):
+        for argv in (self.LISTING, self.LISTING_WITHOUT_ARGUMENTS):
+            with self.subTest(argv=argv):
+                proc = run_mmdm(*argv)
+                self.assertEqual(proc.returncode, 0,
+                                 "%r: rc=%r stderr=%r" % (argv, proc.returncode, proc.stderr[:300]))
+                self.assertIn("operators:", proc.stdout, "%r: %r" % (argv, proc.stdout[:400]))
+                self.assertEqual(proc.stderr, "", "%r wrote to stderr: %r" % (argv, proc.stderr[:200]))
+
+    def test_a_page_that_cannot_be_written_is_a_named_refusal(self):
+        for argv in (self.PAGE, self.PAGE_OTHER_SPELLING):
+            with self.subTest(argv=argv):
+                proc = run_mmdm(*argv, env_extra={"MMDM_OPERATOR_ANSWER_FAULT": "drop"})
+                self.assertEqual(proc.stdout, "",
+                                 "%r: a page that could not be written went out anyway: %r"
+                                 % (argv, proc.stdout[:200]))
+                self.assertEqual(proc.returncode, 2,
+                                 "%r: a page that never got out was not refused by name (rc=%r): %s"
+                                 % (argv, proc.returncode, proc.stderr[:400]))
+                self.assertIn("help page could not be written", proc.stderr, proc.stderr[:400])
+                self.assertIn("nothing was done", proc.stderr,
+                              "%r: the refusal does not say what became of the page it did not write: %r"
+                              % (argv, proc.stderr[:400]))
+
+    def test_a_listing_that_cannot_be_written_is_a_named_refusal(self):
+        for argv in (self.LISTING, self.LISTING_WITHOUT_ARGUMENTS):
+            with self.subTest(argv=argv):
+                proc = run_mmdm(*argv, env_extra={"MMDM_OPERATOR_ANSWER_FAULT": "drop"})
+                self.assertEqual(proc.stdout, "",
+                                 "%r: a listing that could not be written went out anyway: %r"
+                                 % (argv, proc.stdout[:200]))
+                self.assertEqual(proc.returncode, 2,
+                                 "%r: a listing that never got out was not refused by name (rc=%r): %s"
+                                 % (argv, proc.returncode, proc.stderr[:400]))
+                self.assertIn("help page could not be written", proc.stderr, proc.stderr[:400])
+                self.assertIn("nothing was done", proc.stderr,
+                              "%r: the refusal does not say what became of the page it did not write: %r"
+                              % (argv, proc.stderr[:400]))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
