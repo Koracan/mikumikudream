@@ -50,10 +50,16 @@
 散文源对账（散文源里那一条 entry 的用法介绍出口没报 -> 红并点名它）。prose 给定则判给定那一份
 （判据的反证用它，不必去改磁盘上那份散文源）—— 与 control_port_doc 那个口子同形。
 
+逐算子那一节有一个渲染函数（_operator_section_lines）：可见的那一份文档与内部的那一份文档只差一个
+过滤器（keep = is_visible_operator / is_internal_operator），所以"两份文档的节形状"不会有第二份
+写法。那一节最后一行是"是读还是做"：值只来自出口每一条算子的 a_reading 格（reading_cell），
+散文源里没有第二份读/做表，出口不报那一格时渲染抛并点名它。
+
 用法：
 
     text = api_doc_text(payload)               # 打包时写进暂存目录
     problems = api_doc_problems(payload, text) # 判据（空列表 = 一致）
+    internal = api_doc_text(payload, keep=is_internal_operator)   # 内部的那一份（见 api_doc_internal.py）
 """
 
 import io
@@ -111,8 +117,14 @@ API_DOC_GROUP_PREFIX = "## "
 API_DOC_SECTION_PREFIX = "### "
 API_DOC_VERSION_PREFIX = "- tool version: "
 API_DOC_CONTEXT_PREFIX = "execution context: "
+#: 「写不写编辑数据」那一行（值来自出口那条算子的 writes_edit_data 布尔格）。
+API_DOC_WRITES_PREFIX = "writes edit data: "
 #: 一条算子自己那几条路那一行的前缀（值来自出口那条算子的 ways 格，顺序 = 出口的顺序）。
 API_DOC_WAYS_PREFIX = "ways: "
+#: 「是读还是做」那一行：值只来自出口每一条算子的 a_reading 布尔格（那是声明的一格，不是一张名字
+#: 名单）。出口不报它的时候渲染抛并点名那一格 —— 散文源里没有第二份读/做表可以回填。
+API_DOC_READING_PREFIX = "a reading: "
+API_DOC_READING_KEY = "a_reading"
 #: 参数表那五格。**没有**「收不收值」那一列：这一版每一条参数都收一个值（开关型的值是 on / off），
 #: 它收什么由类型那一格（text / integer / number / switch / integers / numbers）答 —— 出口里也没有
 #: 那一格，恒真的东西不是信息。**取值那一栏紧挨类型那一栏**（两栏一起回答"这个参数
@@ -346,9 +358,40 @@ def _refusal_rows(module_name, block):
             for row in (block.get("refusals") or [])]
 
 
+def is_visible_operator(entry):
+    """这一条算子是不是可见的（那一格是出口自己报的：可见性是声明的一部分）。"""
+    return bool((entry or {}).get("visible"))
+
+
+def is_internal_operator(entry):
+    """这一条算子是不是内部的（可见那一格的补集：不另立一份名字名单）。"""
+    return not is_visible_operator(entry)
+
+
+#: 文档那两半的名字（渲染与判据读同一对常量：那一半的身份只有这两个取值）。
+OPERATOR_HALF_VISIBLE = "visible"
+OPERATOR_HALF_INTERNAL = "internal"
+OPERATOR_HALF_KEEP = {OPERATOR_HALF_VISIBLE: is_visible_operator,
+                      OPERATOR_HALF_INTERNAL: is_internal_operator}
+
+
+def operators_where(payload, keep):
+    """出口里被 keep 留下的算子（顺序 = 出口的顺序）。
+
+    keep 是唯一的过滤器：两份文档（可见的那一份与内部的那一份）读的都是这一处选择，于是
+    "这份文档该有哪几条"只有一份实现，新增一条算子不必改渲染器。
+    """
+    return [entry for entry in ((payload or {}).get("operators") or []) if keep(entry)]
+
+
 def visible_operators(payload):
-    """出口里"可见"的算子（内部入口不写进文档：它们是验收器械，不是用户条目）。"""
-    return [entry for entry in (payload.get("operators") or []) if entry.get("visible")]
+    """出口里"可见"的算子（内部入口不写进那份文档：它们是验收器械，不是用户条目）。"""
+    return operators_where(payload, is_visible_operator)
+
+
+def internal_operators(payload):
+    """出口里"内部"的算子（那份内部文档逐条写的就是这一半）。"""
+    return operators_where(payload, is_internal_operator)
 
 
 def gui_module(payload):
@@ -363,7 +406,7 @@ def gui_module(payload):
 
 # ============================ 渲染 ============================
 
-def _marker_lines(payload, name, prose=None):
+def _marker_lines(payload, name, prose=None, keep=None):
     """一个 marker 换成的那几行（**整段**来自出口；名字不认识 -> 抛并点名它认识的那些）。
 
     prose 是**这一趟渲染读的那一份**散文源（取值那一栏那句人话住在它里面）：它跟着 doc_lines 那
@@ -392,21 +435,37 @@ def _marker_lines(payload, name, prose=None):
         return _table(API_DOC_REFUSAL_HEADER, API_DOC_REFUSAL_RULE,
                       _refusal_rows(str(gui.get("name") or ""), gui))
     if name == MARKER_OPERATORS:
-        return _operator_section_lines(payload, prose)
+        return _operator_section_lines(payload, prose, keep)
     raise ValueError("the prose source of the Python API document carries the marker %s%s%s, which"
                      " this renderer does not know (it knows: %s)"
                      % (MARKER_PREFIX, name, MARKER_SUFFIX, ", ".join(MARKERS)))
 
 
-def _operator_section_lines(payload, prose=None):
-    """逐算子那几节：一节一个标题 + 出口那一句摘要 + 上下文与写入那两行 + 参数表（或"不收参数"）。
+def reading_cell(entry):
+    """「是读还是做」那一格该写着什么（值只来自出口那条算子的 a_reading 布尔格）。
 
-    整段由出口渲染（顺序 = 出口报出来的可见算子顺序），那一节的标题也是出口里的名字。参数表那五格
-    里，type 与 values 两格也来自出口（values 那一格对没声明闭集的参数是散文源里那一句，见
-    param_values_cell）。
+    出口不报这一格 -> 抛并点名那一条算子与那一格：散文源里没有第二份读/做表可以回填，按名字猜
+    更是另一张名单，所以这一格没有第二个来源。
+    """
+    name = str((entry or {}).get("name", ""))
+    if API_DOC_READING_KEY not in (entry or {}):
+        raise ValueError("the machine-readable export reports no %s cell for the operator %s: the"
+                         " section says whether one call is a reading or acts, and that cell is the"
+                         " only source of it (the prose source carries no second table of which operator"
+                         " reads and which one acts, and no name list may stand in for it)"
+                         % (API_DOC_READING_KEY, name))
+    return "yes" if entry.get(API_DOC_READING_KEY) else "no"
+
+
+def _operator_section_lines(payload, prose=None, keep=None):
+    """逐算子那几节：一节一个标题 + 出口那一句摘要 + 上下文与写入那两行 + 参数表 + 是读还是做。
+
+    整段由出口渲染（顺序 = 出口报出来的算子顺序，keep 选那一半：可见的那一半或内部的那一半），
+    那一节的标题也是出口里的名字。参数表那五格里有四格来自出口（values 那一格对没声明闭集的参数是
+    散文源里那一句，见 param_values_cell），最后那行读 a_reading 那一格（见 reading_cell）。
     """
     out = []
-    for entry in visible_operators(payload):
+    for entry in operators_where(payload, keep or is_visible_operator):
         out.append("")
         out.append(API_DOC_SECTION_PREFIX + str(entry.get("name", "")))
         out.append("")
@@ -416,7 +475,7 @@ def _operator_section_lines(payload, prose=None):
                    ("required: %s" % ", ".join(entry.get("context_requirements") or [])
                     if entry.get("requires_context") else "not required"))
         out.append("")
-        out.append("writes edit data: %s" % ("yes" if entry.get("writes_edit_data") else "no"))
+        out.append(API_DOC_WRITES_PREFIX + ("yes" if entry.get("writes_edit_data") else "no"))
         out.append("")
         out.append(API_DOC_WAYS_PREFIX + ways_cell(entry))
         out.append("")
@@ -435,6 +494,8 @@ def _operator_section_lines(payload, prose=None):
                            for param in params])
         else:
             out.append(API_DOC_NO_PARAMETERS)
+        out.append("")
+        out.append(API_DOC_READING_PREFIX + reading_cell(entry))
     return out
 
 
@@ -460,7 +521,7 @@ def _region_body(lines, index):
                         MARKER_PREFIX, MARKER_GUI_CLOSE, MARKER_SUFFIX))
 
 
-def _expand(payload, lines, prose):
+def _expand(payload, lines, prose, keep=None):
     """散文源那几行 -> 文档那几行：marker 换成出口渲染的那一段，给别处读的那几行不进文档。
 
     lines 与 prose 是**同一串行**：lines 是这一次要展开的那一段（界面层那一组那是它里面的一小段），
@@ -484,33 +545,34 @@ def _expand(payload, lines, prose):
             body, index = _region_body(lines, index)
             #   这个前端**真的**报了界面层那一块才渲染这一组：缺席 = 这一版没有这一层（不是空表）。
             if gui_module(payload) is not None:
-                out += _expand(payload, body, prose)
+                out += _expand(payload, body, prose, keep)
             continue
         if name == MARKER_GUI_CLOSE:
             raise ValueError("the prose source carries the marker %s%s%s without the marker %s%s%s"
                              " that has to open it first"
                              % (MARKER_PREFIX, MARKER_GUI_CLOSE, MARKER_SUFFIX,
                                 MARKER_PREFIX, MARKER_GUI_OPEN, MARKER_SUFFIX))
-        out += _marker_lines(payload, name, prose)
+        out += _marker_lines(payload, name, prose, keep)
         index += 1
     return out
 
 
-def doc_lines(payload, prose=None):
+def doc_lines(payload, prose=None, keep=None):
     """整份文档的每一行：散文源那一条骨架 + 每个 marker 换成的那一段（顺序 = 散文源的顺序）。
 
     prose 给定则用给定那一份（判据的反证用它，不必去改磁盘上的散文源）；不给则读散文源那一个文件。
+    keep 是逐算子那一半的过滤器（缺省 = 可见的那一半）：两份文档只在这一个参数上不同。
     """
     lines = prose_lines() if prose is None else [str(line) for line in prose]
-    out = _expand(payload, lines, lines)
+    out = _expand(payload, lines, lines, keep)
     while out and out[-1] == "":
         out.pop()
     return out
 
 
-def api_doc_text(payload, prose=None):
-    """整份文档的文本（恒为 LF，末尾一个换行）。"""
-    return chr(10).join(doc_lines(payload, prose)) + chr(10)
+def api_doc_text(payload, prose=None, keep=None):
+    """整份文档的文本（恒为 LF，末尾一个换行）。keep 同 doc_lines。"""
+    return chr(10).join(doc_lines(payload, prose, keep)) + chr(10)
 
 
 TABLE_HEADERS = (API_DOC_PARAM_HEADER, API_DOC_PARAM_RULE, API_DOC_MODULE_HEADER,
@@ -636,7 +698,7 @@ def api_doc_module_example(text):
 
 
 def api_doc_sections(text):
-    """文档解析回结构：{算子名: {"summary", "context", "writes", "ways", "params"}}。
+    """文档解析回结构：{算子名: {"summary", "context", "writes", "ways", "reading", "params"}}。
 
     这是**判据那一侧**的读法，与 _operator_section_lines() 的写法共用上面那组常量。params 里每个
     参数是那四格（required / type / **取值那一栏的原文** / 路那一栏的原文）—— "这一格少了"与
@@ -650,14 +712,16 @@ def api_doc_sections(text):
         name = state["name"]
         if name is None:
             return
-        summary, context, writes, ways, params = "", "", "", "", {}
+        summary, context, writes, ways, reading, params = "", "", "", "", "", {}
         for line in state["block"]:
             if line.startswith(API_DOC_CONTEXT_PREFIX):
                 context = line[len(API_DOC_CONTEXT_PREFIX):].strip()
-            elif line.startswith("writes edit data:"):
-                writes = line.split(":", 1)[1].strip()
+            elif line.startswith(API_DOC_WRITES_PREFIX):
+                writes = line[len(API_DOC_WRITES_PREFIX):].strip()
             elif line.startswith(API_DOC_WAYS_PREFIX):
                 ways = line[len(API_DOC_WAYS_PREFIX):].strip()
+            elif line.startswith(API_DOC_READING_PREFIX):
+                reading = line[len(API_DOC_READING_PREFIX):].strip()
             elif line.strip().startswith("|"):
                 continue
             elif line.strip() and not summary:
@@ -670,7 +734,7 @@ def api_doc_sections(text):
                 params[cells[0][2:]] = (cells[1], cells[2], cells[3] if len(cells) >= 5 else "",
                                         cells[5] if len(cells) >= 6 else "")
         sections[name] = {"summary": summary, "context": context, "writes": writes,
-                             "ways": ways, "params": params}
+                             "ways": ways, "reading": reading, "params": params}
 
     in_operators = False
     for line in text.splitlines():
@@ -704,7 +768,8 @@ def _prose_problems(prose, payload):
     return problems
 
 
-def _version_problems(payload, text):
+def version_problems(payload, text):
+    """版本字面量恰好一处（= 出口报的那一个）-> [点名的行]。两份文档读同一处实现。"""
     version = str(payload.get("version") or "")
     if not version:
         return ["version-missing: the exit reports no version, so the document cannot carry one"]
@@ -976,18 +1041,23 @@ def _param_values_problems(op_name, param_name, declared, expected, cell):
     return problems
 
 
-def _operator_problems(payload, text, prose=None):
+def operator_problems(payload, text, prose=None, keep=None, half=OPERATOR_HALF_VISIBLE):
+    """文档里逐算子那几节 == 出口的那一半（keep 选那一半，half 只是判词里的那个名字）。
+
+    两份文档读的是这一个函数：可见的那一份传缺省（可见那一半），内部的那一份传
+    keep=is_internal_operator 与 half=internal。两个方向都判，每条都点名是哪一条算子。
+    """
     sections = api_doc_sections(text)
     wanted = {}
-    for entry in visible_operators(payload):
+    for entry in operators_where(payload, keep or is_visible_operator):
         wanted[str(entry.get("name", ""))] = entry
     problems = []
     for name in sorted(wanted):
         entry = wanted[name]
         if name not in sections:
             problems.append("operator-missing: the document has no section for the operator %s, but"
-                             " the exit reports it as visible (expected one %r heading)"
-                             % (name, API_DOC_SECTION_PREFIX))
+                             " the exit reports it as %s (expected one %r heading)"
+                             % (name, half, API_DOC_SECTION_PREFIX))
             continue
         section = sections[name]
         if section["summary"] != str(entry.get("summary", "")):
@@ -1003,6 +1073,15 @@ def _operator_problems(payload, text, prose=None):
             problems.append("ways-drift: %s is documented with the ways %r, expected %r (that line"
                              " holds the ways this exit declares for the operator)"
                              % (name, section["ways"], ways_cell(entry)))
+        #   是读还是做：出口那一格不在 -> 点名那一格（这一行没有别的来源）；在 -> 双向对账。
+        if API_DOC_READING_KEY not in entry:
+            problems.append("reading-cell-missing: the exit reports no %s cell for the operator %s"
+                             " (that line has no source without it)"
+                             % (API_DOC_READING_KEY, name))
+        elif section["reading"] != reading_cell(entry):
+            problems.append("reading-drift: %s is documented with the reading cell %r, expected %r"
+                             " (that line holds the cell this exit declares for the operator)"
+                             % (name, section["reading"], reading_cell(entry)))
         want_params = {}
         want_values = {}
         want_declared = {}
@@ -1032,7 +1111,24 @@ def _operator_problems(payload, text, prose=None):
                                  % (name, param, got[3], ways_cell(want_ways[param])))
     for name in sorted(set(sections) - set(wanted)):
         problems.append("operator-extra: the document has a section for %s, which the exit does not"
-                         " report as a visible operator" % name)
+                         " report as a %s operator" % (name, half))
+    return problems
+
+
+def other_half_section_problems(payload, text, half):
+    """这一份文档里另一半算子的节一个都不许有 -> [点名的行]（空 = 一个都没有）。
+
+    两向同一处实现：那份可见的文档里不许出现内部算子的节，那份内部文档里也不许出现可见算子的节
+    （两份文档各只写自己那一半）。判的是名字出现的地方里唯一由渲染器放名字的那一处：小节标题。
+    """
+    other = OPERATOR_HALF_INTERNAL if half == OPERATOR_HALF_VISIBLE else OPERATOR_HALF_VISIBLE
+    lines = [line.strip() for line in str(text).splitlines()]
+    problems = []
+    for entry in operators_where(payload, OPERATOR_HALF_KEEP[other]):
+        name = str(entry.get("name", ""))
+        if name and (API_DOC_SECTION_PREFIX + name) in lines:
+            problems.append("other-half-section: the document carries the %s half and it has a section"
+                             " for the operator %s, which this exit reports as %s" % (half, name, other))
     return problems
 
 
@@ -1073,18 +1169,20 @@ def api_doc_problems(payload, text, prose=None):
     **参数表取值那一栏**另有一条双向对账（见 _param_values_problems）：出口声明了闭集而那一栏与它
     不一致（少一个名字 / 换一个名字 / 顺序不同 / 那一栏整个不在）要红，那一栏列了出口没报的名字也要
     红，两条都点名是哪个算子的哪个参数；
-    另加一条消极判词：票 08 删掉的那一组（出口顶层那把键 / 文档里那一节）不许回来。
+    另加一条消极判词：票 08 删掉的那一组（出口顶层那把键 / 文档里那一节）不许回来；
+    内部算子的节一个都不许出现在这里（那份文档写的是内部那一半，见 other_half_section_problems）。
 
     prose 给定则散文源那一侧判给定那一份（反证用它，不必去改磁盘上那份散文源）；不给则读
     tools/api_doc_prose.md 那一个文件 —— 与 control_port_doc 那个口子同形。
     """
     lines = prose_lines() if prose is None else [str(line) for line in prose]
     problems = _prose_problems(lines, payload)
-    problems += _version_problems(payload, text)
+    problems += version_problems(payload, text)
     problems += _module_problems(payload, text)
     problems += _gui_module_problems(payload, text)
     problems += _entry_note_problems(payload, text, lines)
-    problems += _operator_problems(payload, text, lines)
+    problems += operator_problems(payload, text, lines)
+    problems += other_half_section_problems(payload, text, OPERATOR_HALF_VISIBLE)
     problems += _deleted_group_problems(payload, text)
     return problems
 

@@ -19,7 +19,7 @@
 
 这份包本身是产品：它的必需项就是下面这张布局表，包判据（`tools/check_portable.py`）逐条核它。包内多一份文件
 就是改变已有产物语义，每加一份都要同步改这张布局表与部署白名单（`docs/PYTHON-API.md`、`docs/SKILL.md`、
-`docs/CONTROL-PORT.md` 都是这样长出来的；白名单的两个方向都判）。
+`docs/CONTROL-PORT.md`、`docs/PYTHON-API-INTERNAL.md` 都是这样长出来的；白名单的两个方向都判）。
 
 ## 包内布局（必需项）
 
@@ -36,31 +36,38 @@
     README.txt              面向用户（目录里第一种语言；其余每种语言一份 README.<lang>.txt）
     i18n/catalog.tsv        界面文案目录（**按字节搬**，落在 <exe 目录>/i18n/ 里；tr() 按用户区域挑语言）
     docs/PYTHON-API.md      Python API 说明（**打包时从窗口那个程序的 --api-json 渲染**，见下）
+    docs/PYTHON-API-INTERNAL.md  内部算子清单（**同一趟、同一个出口、同一个渲染函数，只留 Internal**；不是承诺）
     docs/SKILL.md           SKILL（**同一趟、同一个出口**渲染：指向 PYTHON-API.md 的行号指针，自己不含表）
     docs/CONTROL-PORT.md    控制端口协议说明（**同一趟、同一个出口**渲染；散文源在 tools/ 里，见下）
 
-## 包内那三份文档都是**生成**的
+## 包内那四份文档都是**生成**的
 
-`docs/` 下那三份（`PYTHON-API.md`、`SKILL.md`、`CONTROL-PORT.md`）都是打包时从刚构建出来的那个窗口程序
-`MikuMikuDream.exe --api-json` 渲染的，而且是同一趟、同一个出口：读一次出口，渲染三份产物（SKILL 里的行号
-就是对同一趟渲染出来的那份 `PYTHON-API.md` 数的）。那份 Python API 说明的名字与表整段来自出口的机器可读表面
-（版本、每个算子的名字 / 一句摘要 / 参数表 / 可见性 / 是否需要执行上下文、两层模块表面各自的入口、四种拒绝
-与退出码语义），另加写死在 `tools/api_doc.py` 里的几段散文（模块那一节、每条 entry 各自的用法介绍与它那段
-示例、常规答案里有什么、两种预览）。控制端口那一份多一个并排的散文源 `tools/control_port_prose.md`：它给出
-十节结构与出口给不出的那几句话，名字与数字整段由出口注入，散文里没有一行表、一个数字。
+`docs/` 下那四份（`PYTHON-API.md`、`PYTHON-API-INTERNAL.md`、`SKILL.md`、`CONTROL-PORT.md`）都是打包时从刚构建
+出来的那个窗口程序 `MikuMikuDream.exe --api-json` 渲染的，而且是同一趟、同一个出口：读一次出口，渲染四份
+产物（SKILL 里的行号就是对同一趟渲染出来的那份 `PYTHON-API.md` 数的）。那份 Python API 说明的名字与表整段
+来自出口的机器可读表面（版本、每个算子的名字 / 一句摘要 / 参数表 / 可见性 / 是否需要执行上下文 / 是读还是做、
+两层模块表面各自的入口、四种拒绝与退出码语义），另加与渲染器并排的散文源 `tools/api_doc_prose.md` 里的几段
+散文（模块那一节、每条 entry 各自的用法介绍与它那段示例、常规答案里有什么、两种预览）。内部算子清单是那份
+文档的另一半：同一个渲染函数、只把过滤器换成内部那一半，散文源 `tools/api_doc_internal_prose.md` 只装骨架与
+头一段三句（它是什么、它不是承诺、什么时候该读它）。控制端口那一份多一个并排的散文源
+`tools/control_port_prose.md`：它给出十节结构与出口给不出的那几句话，名字与数字整段由出口注入，散文里没有
+一行表、一个数字。
 
 - 每一份都是"渲染与判据共用一份形状"：那份 Python API 文档是 `tools/api_doc.py` 的 `api_doc_text(payload)` /
   `api_doc_problems(payload, text)`（少一节 / 多一节 / 少一个参数 / 少一条 entry 的用法介绍都红并点名是哪一条）；
-  SKILL 是
+  内部算子清单是 `tools/api_doc_internal.py` 的 `api_doc_internal_text(payload)` /
+  `api_doc_internal_problems(payload, text)`（出口的 internal 那一半两向对账、可见算子一条都不许混进来、每一条读/做
+  那一格与出口对得上）；SKILL 是
   `tools/skill_doc.py` 的 `skill_doc_problems(...)`（指针双向）；控制端口那份是 `tools/control_port_doc.py`
-  的 `control_port_doc_problems(payload, text)`（集合与逐条摘要双向）。
+  的 `control_port_doc_problems(payload, text)`（集合与逐条摘要双向）。不打包也想读内部那份清单：
+  `mise run api-internal` 把开发版那个程序的出口渲染到 stdout（同一份 payload 下与包里那一份逐字节相同）。
 - **逐字节可复现**：没有生成时间、没有绝对路径、行尾恒 LF。
-- 三份都进包内清单（`files[]` 与 `text_files[]`，含大小与 sha256），也要过部署白名单的双向核对
+- 四份都进包内清单（`files[]` 与 `text_files[]`，含大小与 sha256），也要过部署白名单的双向核对
   （`check_portable.check_text_files`：白名单里有而包里没有 = 红，包里有而白名单里没有 = 红，每一条都要有理由）。
   放法、清单组件、白名单条目与必需项判据都读 `tools/portable_common.py` 的 `PACKAGE_TEXT_FILES`，加一份随包
   文本只在那张表里加一行。包内那一份与渲染结果逐字节相同、含 CR 即红那几条在
-  `check_portable.check_api_doc` / `check_skill_doc` / `check_control_port_doc`（判据在
-  `tests/test_84b_packaged_api_doc.py`）。
+  `check_portable.check_api_doc` / `check_api_internal_doc` / `check_skill_doc` /
+  `check_control_port_doc`（判据在 `tests/test_84b_packaged_api_doc.py`）。
 - 行尾规则住在暂存根的那份 `.gitattributes` 上（`* text eol=lf`，不做仓库根通配；见 ADR-0016）。判据用
   `git check-attr text eol -- <包内那份文件>` 核它读到的是 `text=set` / `eol=lf`。规则载体不进包，它管的是
   暂存树，不是给用户的字节。

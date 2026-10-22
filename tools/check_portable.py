@@ -89,8 +89,8 @@ from check_portable_readme import (
     README_SUFFIX, check_readmes, check_readme_language_scope
 )
 from check_portable_docs import (
-    packaged_api_exit, check_text_files, check_api_doc, check_skill_doc,
-    check_control_port_doc
+    packaged_api_exit, check_text_files, check_api_doc, check_api_internal_doc,
+    check_skill_doc, check_control_port_doc
 )
 
 __all__ = [
@@ -102,7 +102,8 @@ __all__ = [
     "STATE_FIELD_RE", "STEP_RE", "SUMMARY_RE", "WINDOW_PATH_ENTRY",
     "WINDOW_PATH_LEGACY_FLAG", "WINDOW_PATH_MODEL", "WINDOW_PATH_MOTION", "WINDOW_PATH_PROJECT",
     "WINDOW_PATH_TIMEOUT", "as_count", "ask_json_at", "catalog_row",
-    "catalog_rows", "check_api_doc", "check_catalog_rendering", "check_control_port_doc",
+    "catalog_rows", "check_api_doc", "check_api_internal_doc", "check_catalog_rendering",
+    "check_control_port_doc",
     "check_control_port_in_purified_env", "check_control_port_preference_off", "check_forbidden", "check_licenses",
     "check_manifest", "check_no_machine_paths", "check_readme_language_scope", "check_readme_walkthrough",
     "check_readmes", "check_required", "check_skill_doc", "check_text_files",
@@ -135,6 +136,7 @@ def check_tree(root, dumpbin=True, needles=None):
                   lambda: check_required(root, manifest),
                   lambda: check_text_files(root),
                   lambda: check_api_doc(root),
+                  lambda: check_api_internal_doc(root),
                   lambda: check_skill_doc(root),
                   lambda: check_control_port_doc(root),
                   lambda: check_forbidden(root),

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""随包文本文件（部署白名单的双向核对）与三份随包文档 == 那个出口。
+"""随包文本文件（部署白名单的双向核对）与四份随包文档 == 那个出口。
 
   * 白名单里有而包里没有 / 包里有而白名单里没有 —— 两向都红并点名（每一条都要有理由）；
-  * 三份文档（Python API / SKILL / CONTROL-PORT）说的东西必须与**包里那个程序自己**的 `--api-json`
-    出口一致：判的是同一次渲染的产物，不是手抄的第二份。
+  * 四份文档（Python API / 内部算子清单 / SKILL / CONTROL-PORT）说的东西必须与**包里那个程序自己**
+    的 `--api-json` 出口一致：判的是同一次渲染的产物，不是手抄的第二份。
 
 点名一处：那个出口问的是**窗口**那一个程序（它是包里两份模块块的超集），所以这里起的是它。
 
@@ -17,6 +17,7 @@ import os
 import shutil
 import subprocess
 
+import api_doc_internal
 import control_port_doc
 import portable_common as common
 import skill_doc
@@ -137,6 +138,58 @@ def check_api_doc(root, payload=None):
                         for entry in common.api_doc.visible_operators(payload)),
                     len([key for key in ("python_module", "python_module_gui") if key in payload]),
                     common.api_doc.DELETED_EXIT_KEY))
+    return 0, lines
+
+
+def check_api_internal_doc(root, payload=None):
+    """包里那份内部算子清单 == **包里那个窗口程序**的 --api-json。-> (rc, [行])
+
+    与 check_api_doc 同一条形状（逐条点名 + 逐字节 + 行尾恒 LF），判的是那另一半：出口里 internal
+    那一半与文档里那一半**两向**对账（少一节 / 多一节都点名）、可见算子一条都不许在这份文档里有一节、
+    每一条的"是读还是做"与出口那一格对得上，然后包里那一份与"用包里那个程序自己的出口重新渲染一份"
+    逐字节相同。渲染与判据共用 tools/api_doc_internal.py 与 tools/api_doc.py 的同一次渲染（只换
+    过滤器），所以"这份文档漏了一条内部算子 / 混进了一条可见算子"只可能以另一种方式发生。
+    """
+    lines = []
+    path = os.path.join(os.path.abspath(root),
+                        api_doc_internal.API_INTERNAL_DOC_PATH.replace("/", os.sep))
+    if not os.path.isfile(path):
+        return 2, ["[FAIL] the package has no %s -- it is the list of the operators this build"
+                   " registers without listing them, and without it a reader cannot see how far the"
+                   " window can be driven" % api_doc_internal.API_INTERNAL_DOC_PATH]
+    if payload is None:
+        payload, more = packaged_api_exit(root)
+        lines += more
+        if payload is None:
+            return 2, lines
+    with io.open(path, encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    problems = api_doc_internal.api_doc_internal_problems(payload, text)
+    for problem in problems:
+        lines.append("[FAIL] %s" % problem)
+    if problems:
+        return 2, lines
+    expected = api_doc_internal.api_doc_internal_text(payload)
+    if text != expected:
+        got = [number for number, (left, right) in enumerate(zip(text.splitlines(),
+                                                               expected.splitlines()), 1)
+               if left != right][:5]
+        lines.append("[FAIL] %s and the copy that exit renders are not the same bytes: they differ"
+                     " from line %s on" % (api_doc_internal.API_INTERNAL_DOC_PATH, got or ["the end"]))
+        return 2, lines
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    if b"\r" in raw:
+        lines.append("[FAIL] %s holds a CR: the line endings have to stay LF (the bytes recorded in"
+                     " the manifest must not vary with the platform)"
+                     % api_doc_internal.API_INTERNAL_DOC_PATH)
+        return 2, lines
+    internal = api_doc_internal.internal_operators(payload)
+    lines.append("[OK] %s == that exit (byte for byte + both-way set check: %d internal operator(s),"
+                 " %d of their parameters, %d visible operator(s) kept out of it)"
+                 % (api_doc_internal.API_INTERNAL_DOC_PATH, len(internal),
+                    sum(len(entry.get("params") or []) for entry in internal),
+                    len(common.api_doc.visible_operators(payload))))
     return 0, lines
 
 

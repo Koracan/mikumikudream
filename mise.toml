@@ -67,6 +67,10 @@ description = "便携构建 + 判据 + 打 zip -> build/portable-build/ 与 buil
 depends = ["portable-build"]
 run = "python tools/pack_portable.py"
 
+[tasks.api-internal]
+description = "内部算子清单：用开发版那个程序（缺省 build/mmdm.exe，可用 MMDM_EXE 点名）的 --api-json 渲染到 stdout，不打包也能读到与包里那份同一份"
+run = "python tools/api_doc_internal.py"
+
 [tasks.readings]
 description = "测试读数的**读者**（只读：不改结果文件、不跑测试、不重算 pass/fail；参数透传给 tools/test_readings.py）"
 run = "python tools/test_readings.py"

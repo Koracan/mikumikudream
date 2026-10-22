@@ -40,6 +40,7 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
+import api_doc_internal      # noqa: E402
 import check_portable        # noqa: E402
 import control_port_doc      # noqa: E402
 import deploy_crt            # noqa: E402
@@ -257,7 +258,7 @@ def api_exit(exe, qt_bin_dir=None, timeout=300):
 
     为什么读的是窗口那一份：它是**超集** —— 算子层那一块之外还报界面层那一块，所以"这一版有哪几层"
     这句话只有它答得全（命令行那一份里界面层那一块整个缺席，于是随包那几份文档会漏掉包里真有的那一个
-    模块）。三份随包文本都从这一份渲染，判据那一侧对着的也是包里那个窗口程序。
+    模块）。四份随包文本都从这一份渲染，判据那一侧对着的也是包里那个窗口程序。
     为什么跑的是刚构建出来的那一个而不是手跑一次或某份旧的：文档与清单的每一行都从这里来；读了别的
     构建的出口，就等于把上一个构建的声明打进这个包里。净化环境（语言钉死）+ cwd 在包外；
     那个程序要的 Qt 的 bin 目录由调用方点名（不点名就只看 PATH 上有什么 —— 净化环境里没有 Qt）。
@@ -338,10 +339,11 @@ def copy_shipped_text_files(stage, lines):
 def place_text_files(stage, stage_root, exe, lines, qt_bin_dir=None):
     """按 tools/portable_common.py 的 PACKAGE_TEXT_FILES 摆好随包的文本文件。-> (rc, [行], 记录)
 
-    三份文档在同**一趟**里从**同一份出口**产出 ：读一次 `--api-json`（payload）、渲染一次那份
+    四份文档在同**一趟**里从**同一份出口**产出 ：读一次 `--api-json`（payload）、渲染一次那份
     Python API 文档（doc_text），SKILL 数的就是**这一串字节**的行号 —— 两处各读一次出口、各渲染一遍
-    的话，SKILL 里的行号可能指的是另一份文档（那正是"指针"这件事要挡住的那种错）。控制端口那一份也是
-    这一趟的产物（只要 payload），所以同一个包里的三份文档说的是同一个出口。
+    的话，SKILL 里的行号可能指的是另一份文档（那正是"指针"这件事要挡住的那种错）。内部算子清单与
+    控制端口那两份也是这一趟的产物（只要 payload，前者还与那份文档同一个渲染函数、只换过滤器），
+    所以同一个包里的四份文档说的是同一个出口。
     那一份出口是**窗口那个程序**的（exe 由调用方点名）：只有它报得出界面层那一块，于是"这一版有
     哪几层"这句话在三份文档里与包里真有的东西一致；qt_bin_dir 是它要加载的 Qt 的 bin 目录。
     """
@@ -365,6 +367,21 @@ def place_text_files(stage, stage_root, exe, lines, qt_bin_dir=None):
                 handle.write(doc_text)
             lines.append("[INFO] %s <- generated:%s (%d bytes; the rendered result of that registry exit)"
                          % (rel, common.api_doc.GENERATED_API_JSON_DOC, len(doc_text.encode("utf-8"))))
+        elif origin == "generated:" + api_doc_internal.GENERATED_API_JSON_INTERNAL_DOC:
+            #   内部算子清单：与那份文档同一份 payload、同一个渲染函数，只把过滤器换成内部那一半。
+            #   payload 已经读过就不再跑一次 --api-json，所以两份文档说的是同一个出口。
+            if payload is None:
+                payload, more = api_exit(exe, qt_bin_dir)
+                lines += more
+                if payload is None:
+                    return 2, lines, records
+            text = api_doc_internal.api_doc_internal_text(payload)
+            with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
+            lines.append("[INFO] %s <- generated:%s (%d bytes; the same pass and the same export as %s,"
+                         " the same renderer with the internal half as its filter)"
+                         % (rel, api_doc_internal.GENERATED_API_JSON_INTERNAL_DOC,
+                            len(text.encode("utf-8")), common.api_doc.API_DOC_PATH))
         elif origin == "generated:" + skill_doc.GENERATED_SKILL_DOC:
             # SKILL：同一趟、同一份出口、同一串文档字节。它自己不写第二份表，只写指针 —— 所以
             #   **写出去之前先判一遍指针**（skill_doc 那一份判据）：行号数歪了就打包红、不产出包，
@@ -423,7 +440,7 @@ def place_text_files(stage, stage_root, exe, lines, qt_bin_dir=None):
             lines.append("[INFO] %s <- %s (copied as it is, bytes already checked)" % (rel, origin))
         else:
             return 2, lines + ["[FAIL] unknown placement %r (the origin of PACKAGE_TEXT_FILES only knows generated:api-json, "
-                               "generated:skill, generated:control-port, generated:readme and repo:*)"
+                               "generated:api-json-internal, generated:skill, generated:control-port, generated:readme and repo:*)"
                                % origin], records
         records.append({"path": rel, "origin": origin, "sha256": common.sha256_file(target),
                         "size": os.path.getsize(target), "component": entry["component"]})

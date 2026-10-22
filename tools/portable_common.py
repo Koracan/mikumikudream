@@ -22,6 +22,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import api_doc       # noqa: E402 —— 包内那份 Python API 文档的渲染与判据（唯一一份形状）
+import api_doc_internal  # noqa: E402 —— 包内那份内部算子清单：与那份文档同一个渲染函数，换一个过滤器
 import control_port_doc  # noqa: E402 —— 包内那份控制端口文档的渲染与判据（与那两份同一形状）
 import dsh_root  # noqa: E402 —— 仓库根（.dsh/ 寻址的唯一实现也认这个）
 import skill_doc     # noqa: E402 —— 包内那份 SKILL 的渲染与判据（与那份文档**同一趟**产出）
@@ -306,6 +307,13 @@ PACKAGE_TEXT_FILES = (
              " surface (how a call is written, one section per entry, the four refusals and the exit-code semantics), the window program's own module, what"
              " an ordinary answer carries, the two previews, plus **one section per visible operator**. A user can read it"
              " right after unpacking, without going online."),
+    #   内部算子清单：与上面那份文档**同一趟、同一个出口**、同一个渲染函数，只换一个过滤器（只留
+    #   Internal）。它排在那份文档后面：payload 是这一趟第一次读出口时缓存下来的，place_text_files
+    #   不会为它再跑一次 --api-json。它是那另一半的名单，但它明写自己不是承诺。
+    dict(path=api_doc_internal.API_INTERNAL_DOC_PATH,
+         origin="generated:" + api_doc_internal.GENERATED_API_JSON_INTERNAL_DOC,
+         component="docs",
+         why="the list of the operators this build registers without listing them, in the same directory and the same shape as the Python API document: the heading, the sentence, the context line, whether it writes edit data, the ways, the parameter table and one line that says whether a call is a reading or acts, all rendered from the same machine-readable exit of the package's window program, in the same packaging pass as the three documents beside it. It is not a compatibility promise: those names may be renamed or removed without the export's schema number moving, so a script may not lean on it across a version -- a reader who needs a promise reads ./PYTHON-API.md, and a developer who wants this list without packaging it runs mise run api-internal."),
 ) + (
     # 票 10 SKILL：与上面那份文档**同一趟生成、同一个出口**渲染出来的第二份文档，写的是简介 +
     #   指向那份文档的**行号区间**（一行一节），自己不含表。它排在那份文档后面：place_text_files 在
