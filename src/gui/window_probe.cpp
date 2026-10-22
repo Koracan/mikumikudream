@@ -26,6 +26,7 @@
 #include "cli/api_json.h"
 #include "cli/embedded_python.h"
 #include "gui/control_port.h"
+#include "gui/interface_layer_operators.h"
 #include "session/digest_sources.h"
 #include "gui/entries.h"
 #include "gui/gizmo_cli.h"
@@ -1021,8 +1022,12 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
         //  组合型算子已经把内层那条命令的答案交出来了：读那一份。自己再 fold 一份把它盖掉， --op 那条路的 action= / command= 就与这一条不同了。
         const bool read_the_inner = call.status == mmdm::CallStatus::Ran && call.the_inner_answer_landed &&
                                     !binding.the_answer_was_the_one_line_verdict();
+        mmdm::gui::AppOutcome folded_here = std::move(folded);
+        //  pixel_of 那一行 [PIXEL-OF] 读的是算子刚刚算出来的那份投影：两条输入都从同一处取，谁都不重算。
+        if (call.operator_name == mmdm::gui::kPixelOfOperatorName && call.status == mmdm::CallStatus::Ran)
+            folded_here.bone_pixel = window.the_bone_pixel();
         const mmdm::gui::AppOutcome &outcome =
-            read_the_inner ? window.the_answer_in_hand() : window.land_the_inner_answer(std::move(folded));
+            read_the_inner ? window.the_answer_in_hand() : window.land_the_inner_answer(std::move(folded_here));
         const StepCounts counts =
             the_counts_of_one_call(call.account_before, window.session().session_account().size(), call.record_before,
                                    window.session().front_end_record().size());

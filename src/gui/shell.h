@@ -148,6 +148,10 @@ class MainWindow : public QMainWindow {
     const AppOutcome &the_inner_answer_landed();
     //  组合型算子的收尾是“把内层那条命令的答案交出来”：这三格读的就是“这一次交没交、交的是哪一份”，供观察口同样的规矩读（不另造一份）。
     bool the_inner_command_landed() const { return the_inner_command_landed_; }
+    //  pixel_of 这一条读数算出来的那份投影：探针两条输入都要印同一行 [PIXEL-OF]，而答案的那一半（data_json）
+    //  已经在算子手里算过一次 —— 这里存的就是那一次的结果，读它不重算、也不推世界。
+    void remember_the_bone_pixel(const GizmoSession::BonePixelProjection &projection) { the_bone_pixel_ = projection; }
+    const GizmoSession::BonePixelProjection &the_bone_pixel() const { return the_bone_pixel_; }
     //  一次最外层调用开始之前清掉：它说的是“这一次”，不是“上一次”。
     void forget_the_inner_answer() { the_inner_command_landed_ = false; }
     const AppOutcome &the_answer_in_hand() const { return last_outcome_; }
@@ -185,6 +189,7 @@ class MainWindow : public QMainWindow {
     AppSession &session_;
     AppOutcome last_outcome_;
     bool the_inner_command_landed_ = false;
+    GizmoSession::BonePixelProjection the_bone_pixel_;
     std::size_t scene_handovers_ = 0;
     std::size_t geometry_handovers_ = 0;
     bool resident_beat_installed_ = false;
