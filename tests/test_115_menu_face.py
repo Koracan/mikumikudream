@@ -29,7 +29,7 @@ from switch_reset_support import (MODEL,
 
 
 PROBE_STEP = re.compile(
-    r"^\[STEP\] window op (?P<index>\d+) (?P<op>\S+) ok=(?P<ok>[01]) status=(?P<status>\S+) "
+    r"^\[STEP\] window op (?P<index>\d+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
     r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
     r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
     r"record_lines=(?P<record_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
@@ -45,14 +45,28 @@ RESET_COMMAND = "reset_physics"
 RESET_MENU = "mmdm_menu_view"
 
 
-def run_window_probe(*ops):
+TMP = tmp_root.tmp_dir("t115-menu-face")
+
+
+def write_script(lines):
+    """这一跑的输入是一份脚本文件（探针只收文件，不收内联源码）。"""
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, "menu-face.py")
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("import mmdm\n" + "".join(line + "\n" for line in lines))
+    return path
+
+
+def trigger(action):
+    return "mmdm.invoke_operator('trigger_action', action=%r)" % action
+
+
+def run_window_probe(script):
     environment = gui_environment()
     process_env = dict(os.environ)
     process_env["PATH"] = environment.qt_bin + os.pathsep + process_env.get("PATH", "")
     process_env["QT_QPA_PLATFORM"] = "offscreen"
-    argv = ["window_probe", "--profile", "stable"]
-    for op in ops:
-        argv += ["--op", op]
+    argv = ["window_probe", "--profile", "stable", "--script", script]
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", env=process_env, cwd=ROOT)
 
@@ -127,12 +141,13 @@ class TheMenuFaceTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        ops = ["open-model:" + MODEL, "open-motion:" + MOTION,
-               "trigger:mmdm_action_view_preview_real_time",
-               "trigger:" + RESET_ACTION,
-               "trigger:mmdm_action_view_preview_export",
-               "trigger:" + RESET_ACTION]
-        cls.proc = run_window_probe(*ops)
+        lines = ["mmdm.invoke_operator('open_model', path=%r)" % MODEL,
+                 "mmdm.invoke_operator('open_motion', path=%r)" % MOTION,
+                 trigger("mmdm_action_view_preview_real_time"),
+                 trigger(RESET_ACTION),
+                 trigger("mmdm_action_view_preview_export"),
+                 trigger(RESET_ACTION)]
+        cls.proc = run_window_probe(write_script(lines))
         cls.blob = (cls.proc.stdout or "") + (cls.proc.stderr or "")
         cls.actions = probe_actions(cls.proc)
         cls.steps = probe_steps(cls.proc)

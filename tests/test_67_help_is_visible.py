@@ -13,14 +13,37 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 import hashing  # noqa: E402
-from test_59_window_wiring import run_raw, script_file, text_of  # noqa: E402
+from test_59_window_wiring import run_raw, text_of  # noqa: E402
 
+import tmp_root  # noqa: E402
+
+TMP = tmp_root.tmp_dir("t67-help-visible")
 PROBE_RUNS = {}
 PRODUCT_OPS = ("save_project", "export_baked_vmd", "dump_bones")
 
 
 def trigger(action):
     return "mmdm.invoke_operator('trigger_action', action=%r)" % action
+
+
+HELP_USAGE = trigger("mmdm_action_help_usage")
+HELP_ABOUT = trigger("mmdm_action_help_about")
+NO_SUCH_HELP = trigger("mmdm_action_no_such_help")
+NEW_PROJECT = trigger("mmdm_action_new_project")
+
+
+def write_script(lines):
+    """这一跑的输入是一份脚本文件（探针只收文件，不收内联源码）。
+
+    文件名由内容定：两条不同的脚本落在两个路径上，于是"逐字相同的命令行共用一扇窗口"这条预算纪律
+    仍然只对逐字相同的输入生效。
+    """
+    os.makedirs(TMP, exist_ok=True)
+    source = "import mmdm\n" + "".join(line + "\n" for line in lines)
+    path = os.path.join(TMP, "probe-%s.py" % hashing.sha256_bytes(source.encode("utf-8"))[:16])
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(source)
+    return path
 
 
 def probe_process(lines, **kwargs):
@@ -31,7 +54,7 @@ def probe_process(lines, **kwargs):
     argv = ["window_probe"]
     if profile is not None:
         argv += ["--profile", profile]
-    argv += ["--script", script_file(lines)]
+    argv += ["--script", write_script(lines)]
     return run_raw(*argv, env=extra)
 
 
@@ -43,7 +66,7 @@ def probe_key(kwargs):
 
 
 def remember(ops, kwargs, proc, serves_prefixes):
-    if any(needle in op for op in ops for needle in PRODUCT_OPS):
+    if any(needle in line for line in ops for needle in PRODUCT_OPS):
         return
     PROBE_RUNS.setdefault(probe_key(kwargs), []).append((tuple(ops), proc, serves_prefixes))
 
@@ -52,13 +75,13 @@ def run_probe(*ops, **kwargs):
     for recorded, proc, serves_prefixes in PROBE_RUNS.get(probe_key(kwargs), ()):
         if recorded == tuple(ops) or (serves_prefixes and recorded[:len(ops)] == tuple(ops)):
             return proc
-    proc = probe_process(*ops, **kwargs)
+    proc = probe_process(ops, **kwargs)
     remember(ops, kwargs, proc, False)
     return proc
 
 
 def warm_probe(*ops, **kwargs):
-    proc = probe_process(*ops, **kwargs)
+    proc = probe_process(ops, **kwargs)
     remember(ops, kwargs, proc, True)
     return proc
 
@@ -79,6 +102,11 @@ HELP_END = re.compile(r"^\[HELP-PAYLOAD\] window op (?P<index>\d+) kind=(?P<kind
 STATUS_LINE = re.compile(
     r"^\[STATUS\] window op (?P<index>\d+) path=(?P<path>\S*) from_queue=(?P<from_queue>[01]) "
     r"statusbar=(?P<statusbar>.*)$")
+STEP_LINE = re.compile(
+    r"^\[STEP\] window op (?P<index>\d+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
+    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
+    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
+    r"record_lines=(?P<record_lines>\d+) ")
 VERSION_LINE = re.compile(r"^mmdm_gui (?P<version>\S+) \(MikuMikuDream\)$")
 QT_VERSION_LINE = re.compile(r"^Qt: build (?P<build>\S+) / runtime (?P<runtime>\S+)$")
 PROBE_INFO = re.compile(r"^\[INFO\] gui window probe: platform=(?P<platform>\S+) ")
@@ -102,6 +130,18 @@ def sha256_text(text):
 
 def flatten(text):
     return text.replace("\n", " / ")
+
+
+def steps(proc):
+    """探针的 [STEP] 行 -> [字段字典]：标签那一格读到 ok= 之前为止（脚本里它是算子名加参数）。"""
+    out = []
+    for line in (proc.stdout or "").splitlines():
+        match = STEP_LINE.match(line.strip())
+        if match:
+            fields = match.groupdict()
+            fields["raw"] = line.strip()
+            out.append(fields)
+    return out
 
 
 def help_lines(proc):
@@ -239,14 +279,14 @@ def license_file_problems(about_text):
 
 
 def setUpModule():
-    warm_probe(trigger("mmdm_action_help_usage"), trigger("mmdm_action_help_about"))
+    warm_probe(HELP_USAGE, HELP_ABOUT)
 
 
 class TheUsageTextHasOneSourceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.help = run_raw("--help")
-        cls.probe = run_probe(trigger("mmdm_action_help_usage"))
+        cls.probe = run_probe(HELP_USAGE)
         cls.help_text = cls.help.stdout
         cls.payload, cls.begin = payload_block(cls.probe, 0, "usage")
         cls.help_line = help_lines(cls.probe)[0]
@@ -308,7 +348,7 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
 class TheAboutTextCarriesEveryRequiredItemTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.probe = run_probe(trigger("mmdm_action_help_about"))
+        cls.probe = run_probe(HELP_ABOUT)
         cls.payload, cls.begin = payload_block(cls.probe, 0, "about")
         cls.help_line = help_lines(cls.probe)[0]
         cls.version, cls.qt_build, cls.qt_runtime = version_facts()
@@ -354,7 +394,7 @@ class TheAboutTextCarriesEveryRequiredItemTest(unittest.TestCase):
 class NoModalWhenHeadlessTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_probe(trigger("mmdm_action_help_usage"), trigger("mmdm_action_help_about"))
+        cls.proc = run_probe(HELP_USAGE, HELP_ABOUT)
         cls.lines = help_lines(cls.proc)
 
     def test_both_help_commands_went_through_the_display_decision(self):
@@ -396,7 +436,7 @@ class NoModalWhenHeadlessTest(unittest.TestCase):
 class TheStatusBarCarriesTheConclusionTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_probe(trigger("mmdm_action_help_usage"), trigger("mmdm_action_help_about"))
+        cls.proc = run_probe(HELP_USAGE, HELP_ABOUT)
         cls.payloads = {kind: payload_block(cls.proc, index, kind)[0]
                         for index, kind in ((0, "usage"), (1, "about"))}
 
@@ -424,21 +464,24 @@ class TheStatusBarCarriesTheConclusionTest(unittest.TestCase):
 
 class FailurePathsTest(unittest.TestCase):
     def test_an_unknown_action_name_is_refused_by_name(self):
-        proc = run_probe(trigger("mmdm_action_no_such_help"))
+        proc = run_probe(NO_SUCH_HELP)
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, "an unknown action name has to be refused by name during **parsing** (rc=2):\n%s" % blob)
+        #   被拒的那一条照样印它自己那一行、照样点名，只是整跑不是绿的（脚本里那一条没有跑成）。
+        self.assertEqual(proc.returncode, 1, "an unknown action name was not refused by name:\n%s" % blob)
         self.assertIn("mmdm_action_no_such_help", blob)
-        self.assertIn("is not in the action list", blob, "the refusal text has to name \"is not in the action list (app_actions())\":\n%s" % blob)
-        self.assertIn("mmdm_action_help_usage", blob, "the refusal text has to print the list (including those two Help items):\n%s" % blob)
+        self.assertIn("there is no action named 'mmdm_action_no_such_help'", blob,
+                      "the refusal text has to name the action it does not have:\n%s" % blob)
+        self.assertIn("mmdm_action_help_usage", blob,
+                      "the refusal text has to print the list (including those two Help items):\n%s" % blob)
 
     def test_a_run_without_help_ops_prints_no_help_evidence(self):
-        proc = run_probe(trigger("mmdm_action_new_project"))
+        proc = run_probe(NEW_PROJECT)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertNotIn("[HELP]", text_of(proc), text_of(proc))
         self.assertNotIn("[HELP-PAYLOAD]", text_of(proc), text_of(proc))
 
     def test_the_headless_branch_names_the_platform_as_the_reason(self):
-        proc = run_probe(trigger("mmdm_action_help_usage"))
+        proc = run_probe(HELP_USAGE)
         fields = help_lines(proc)[0]
         self.assertEqual(fields["display"], "log-only", fields["raw"])
         self.assertIn("offscreen", fields["reason"], fields["raw"])
@@ -449,7 +492,7 @@ class FailurePathsTest(unittest.TestCase):
 class ContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_probe(trigger("mmdm_action_help_usage"), trigger("mmdm_action_help_about"))
+        cls.proc = run_probe(HELP_USAGE, HELP_ABOUT)
         cls.blob = text_of(cls.proc)
 
     def test_the_two_help_actions_are_still_there_with_their_commands(self):
@@ -465,7 +508,7 @@ class ContractTest(unittest.TestCase):
         self.assertIn("key widgets=15/15", self.blob, self.blob)
 
     def test_each_help_trigger_still_produces_exactly_one_log_line(self):
-        from test_59_window_wiring import assert_one_accounting_line, steps
+        from test_59_window_wiring import assert_one_accounting_line
         lines = steps(self.proc)
         self.assertEqual(len(lines), 2, "each of the two triggers wants one [STEP] line:\n%s" % self.blob)
         for step in lines:

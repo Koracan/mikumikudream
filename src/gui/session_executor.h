@@ -86,6 +86,10 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
     std::vector<std::string> session_account() const override;
     void the_script_named(const std::string &operator_name) override;
     void borrow_interaction_context(const std::string &operator_name, mmdm::InteractionContext *context) override;
+    //  控制台借这一份 access 跑一段代码时，那段代码的前台名仍旧是"console"（跑的是控制台这个前台），
+    //  跑完恢复成这一份本来的名字。
+    void set_the_borrowed_surface(const std::string &surface) override;
+    void restore_the_borrowed_surface() override;
     mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                       mmdm::OperatorResult &out, std::string *problem) override;
 

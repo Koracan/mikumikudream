@@ -228,7 +228,10 @@ class TheOldFaceIsGoneTest(unittest.TestCase):
         cls.help = run_cli("--help")
         cls.entry = run_gui("python", "--script", cls.script, env={"T08_OUT": cls.work})
         code = "exec(open(r'%s').read())" % cls.script
-        cls.console = run_gui("window_probe", "--profile", "none", "--op", "console:" + code,
+        console_arm = os.path.join(cls.work, "console-arm.py")
+        with io.open(console_arm, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("import mmdm\nmmdm.invoke_operator('console', code=%r)\n" % code)
+        cls.console = run_gui("window_probe", "--profile", "none", "--script", console_arm,
                               env={"T08_OUT": cls.work})
         cls.port = Port(cls.work)
         try:

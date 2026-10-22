@@ -19,6 +19,10 @@ class SessionBorrow {
 
     mmdm::InteractionContext &borrow(const std::string &operator_name);
 
+    //  这一段代码的前台名：默认是本绑定自己的那一个。控制台借外层那一份 access 跑一段代码时把它
+    //  临时定成"console"（那段代码是控制台这个前台在跑），跑完由调用方恢复。
+    void set_surface(std::string surface) { surface_ = std::move(surface); }
+
   private:
     AppSession *session_ = nullptr;
     mmdm::HostMarker *host_ = nullptr;
