@@ -17,9 +17,11 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 from test_59_window_wiring import (  # noqa: E402
-    assert_one_accounting_line, run_probe, run_raw, text_of, steps, one_step,
+    assert_one_accounting_line, run_probe, run_dialect_probe, run_raw, script_file, text_of, steps,
+    one_step,
 )
 from test_13_gui_shell import gui_environment  # noqa: E402
+from gui_entries_support import declared_params_of, rendered_params  # noqa: E402
 import ground_truth as gt  # noqa: E402
 import hashing  # noqa: E402
 import window_batch  # noqa: E402
@@ -89,6 +91,36 @@ def gravity_profile(gravity):
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(document, handle, ensure_ascii=False, indent=2)
     return repo_relative(path)
+
+
+#   会话编辑那一族在脚本里的写法：一行 = 一次算子调用（票 07 的标签格式是"算子名 + 参数"）。
+#   这些只是"怎么写的"：算子、参数、顺序与 --op 那条串说的是同一件事。
+def script_load(model, motion):
+    return ("mmdm.invoke_operator('open_model', path=%r)" % model,
+            "mmdm.invoke_operator('open_motion', path=%r)" % motion)
+
+
+def script_frame(frame):
+    return "mmdm.invoke_operator('set_frame', frame=%d)" % frame
+
+
+def script_dump(path):
+    return "mmdm.invoke_operator('dump_bones', output=%r)" % path
+
+
+def script_export(path):
+    return "mmdm.invoke_operator('export_baked_vmd', path=%r)" % path
+
+
+#   一次注定被拒的装载 + 它后面那一步。脚本那条输入把一次拒绝抛成 ContextRefusedError（探针照样为它印
+#   一行 ok=0 status=refused，并且自己就把这一跑判成非零），而这条判据读的正是"装载失败之后那一步看到的
+#   会话" —— 所以这一串接住那次拒绝，继续往下走。
+def the_failed_load_string(project):
+    return ("try:",
+            "    mmdm.invoke_operator('open_project', path=%r)" % project,
+            "except mmdm.ContextRefusedError:",
+            "    pass",
+            script_frame(0))
 
 
 def work(name):
@@ -324,9 +356,9 @@ class RealAssetPreviewTest(unittest.TestCase):
         cls.motion = repo_relative(gt.require_lamb())
         cls.dump_on = work("real/on.jsonl")
         cls.dump_off = work("real/off.jsonl")
-        common = ["open-model:" + cls.model, "open-motion:" + cls.motion, "frame:%d" % REAL_FRAME]
-        cls.on = run_probe(*(common + ["dump-bones:" + cls.dump_on]), profile=None)
-        cls.off = run_probe(*(common + ["dump-bones:" + cls.dump_off]), profile="none")
+        common = script_load(cls.model, cls.motion) + (script_frame(REAL_FRAME),)
+        cls.on = run_probe(*(common + (script_dump(cls.dump_on),)), profile=None)
+        cls.off = run_probe(*(common + (script_dump(cls.dump_off),)), profile="none")
         cls.blob = "ON:\n%s\nOFF:\n%s" % (text_of(cls.on), text_of(cls.off))
 
     def test_the_default_session_really_runs_physics(self):
@@ -351,10 +383,9 @@ class FixturePreviewTest(unittest.TestCase):
     def setUpClass(cls):
         cls.dump_on = work("fixture/on.jsonl")
         cls.dump_off = work("fixture/off.jsonl")
-        common = ["open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                  "frame:%d" % FIXTURE_FRAME]
-        cls.on = run_probe(*(common + ["dump-bones:" + cls.dump_on]), profile=None)
-        cls.off = run_probe(*(common + ["dump-bones:" + cls.dump_off]), profile="none")
+        common = script_load(FIXTURE_MODEL, FIXTURE_MOTION) + (script_frame(FIXTURE_FRAME),)
+        cls.on = run_probe(*(common + (script_dump(cls.dump_on),)), profile=None)
+        cls.off = run_probe(*(common + (script_dump(cls.dump_off),)), profile="none")
         cls.blob = "ON:\n%s\nOFF:\n%s" % (text_of(cls.on), text_of(cls.off))
 
     def test_the_fixture_default_session_really_runs_physics_too(self):
@@ -373,17 +404,17 @@ class ExportIsThePhysicsOneTest(unittest.TestCase):
         cls.cli_off_dir = TMP + "/export-cli-off"
         cls.cli_on = cls.cli_on_dir + "/single-joint-pendulum_baked.vmd"
         cls.cli_off = cls.cli_off_dir + "/single-joint-pendulum_baked.vmd"
-        ops = ["open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION]
-        cls.gui_on = run_probe(*(ops + ["export-baked-vmd:" + cls.product_on]), profile=None)
-        cls.gui_off = run_probe(*(ops + ["export-baked-vmd:" + cls.product_off]), profile="none")
+        ops = script_load(FIXTURE_MODEL, FIXTURE_MOTION)
+        cls.gui_on = run_probe(*(ops + (script_export(cls.product_on),)), profile=None)
+        cls.gui_off = run_probe(*(ops + (script_export(cls.product_off),)), profile="none")
         cls.knife = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                             "--output-dir", cls.cli_on_dir, "--start", "0", "--end", str(FIXTURE_END),
                             "--physics", "on", "--profile", DEFAULT_PROFILE, "--substeps", "2")
         cls.knife_off = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                                 "--output-dir", cls.cli_off_dir, "--start", "0", "--end",
                                 str(FIXTURE_END), "--physics", "off")
-        cls.note = ("\n  GUI : mmdm_gui.exe window_probe --op open-model:%s --op "
-                    "open-motion:%s \\\n                     --op export-baked-vmd:%s\n"
+        cls.note = ("\n  GUI : mmdm_gui.exe window_probe --script <one file>\n"
+                    "        open_model(%s) / open_motion(%s) / export_baked_vmd(%s)\n"
                     "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d "
                     "--physics on --profile %s --substeps 2\n"
                     % (FIXTURE_MODEL, FIXTURE_MOTION, cls.product_on, FIXTURE_MODEL, FIXTURE_MOTION,
@@ -396,9 +427,9 @@ class ExportIsThePhysicsOneTest(unittest.TestCase):
 
     def test_a_menu_click_goes_through_the_same_command(self):
         product = work("export/menu.vmd")
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "trigger:mmdm_action_export_baked_vmd", profile=None,
-                         env={"MMDM_FILE_DIALOG_ANSWERS": product})
+        proc = run_dialect_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
+                                 "trigger:mmdm_action_export_baked_vmd", profile=None,
+                                 env={"MMDM_FILE_DIALOG_ANSWERS": product})
         assert_export_is_the_physics_one(self, proc, product, self.cli_on, self.cli_off, note=self.note)
 
     def test_the_physics_off_branch_is_still_the_off_one(self):
@@ -412,8 +443,9 @@ class ExportIsThePhysicsOneTest(unittest.TestCase):
 
 class TheSwitchIsVisibleTest(unittest.TestCase):
     def test_the_view_item_really_switches_the_session_profile(self):
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "trigger:mmdm_action_view_physics", "trigger:mmdm_action_view_physics",
+        proc = run_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
+                           ("mmdm.invoke_operator('trigger_action', action='mmdm_action_view_physics')",
+                            "mmdm.invoke_operator('trigger_action', action='mmdm_action_view_physics')")),
                          profile=None)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
@@ -441,9 +473,9 @@ class TheSwitchIsVisibleTest(unittest.TestCase):
         self.assertIn("physics=on", statuses[3]["statusbar"], statuses[3]["raw"])
 
     def test_the_about_box_shows_the_physics_state(self):
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "trigger:mmdm_action_help_about",
-                         "trigger:mmdm_action_view_physics", "trigger:mmdm_action_help_about",
-                         profile=None)
+        proc = run_dialect_probe("open-model:" + FIXTURE_MODEL, "trigger:mmdm_action_help_about",
+                                 "trigger:mmdm_action_view_physics", "trigger:mmdm_action_help_about",
+                                 profile=None)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         first = one_step(proc, 1)
@@ -456,10 +488,11 @@ class TheSwitchIsVisibleTest(unittest.TestCase):
 
     def test_the_project_session_can_be_switched_too(self):
         project = work("project/session.project.json")
-        save = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "save-project:" + project, profile="none")
+        save = run_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
+                           ("mmdm.invoke_operator('save_project', path=%r)" % project,)), profile="none")
         self.assertEqual(save.returncode, 0, text_of(save))
-        proc = run_probe("open-project:" + project, "trigger:mmdm_action_view_physics")
+        proc = run_probe("mmdm.invoke_operator('open_project', path=%r)" % project,
+                         "mmdm.invoke_operator('trigger_action', action='mmdm_action_view_physics')")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         opened = one_step(proc, 0)
@@ -474,7 +507,7 @@ class TheSwitchIsVisibleTest(unittest.TestCase):
         self.assertEqual(last_physics(proc)["stepper"], "1", blob)
 
     def test_the_view_item_is_named_and_checkable(self):
-        proc = run_probe("open-model:" + FIXTURE_MODEL)
+        proc = run_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         candidate = [line for line in proc.stdout.splitlines() if "mmdm_action_view_physics" in line]
@@ -497,9 +530,9 @@ class FaithfulnessTest(unittest.TestCase):
         cls.window_dump = work("faithful/window.jsonl")
         cls.ground_truth = work("faithful/ground-truth.jsonl")
         cls.cli_dump = work("faithful/product-fk.jsonl")
-        cls.proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                             "frame:%d" % FIXTURE_FRAME, "dump-bones:" + cls.window_dump,
-                             "export-baked-vmd:" + cls.product, profile=None)
+        cls.proc = run_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
+                               (script_frame(FIXTURE_FRAME), script_dump(cls.window_dump),
+                                script_export(cls.product))), profile=None)
         cls.blob = text_of(cls.proc)
         cls.knife = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                             "--output-dir", TMP + "/faithful-cli", "--start", "0", "--end",
@@ -512,7 +545,7 @@ class FaithfulnessTest(unittest.TestCase):
     def test_the_window_dump_is_written_and_green(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
         step = one_step(self.proc, 3)
-        self.assertEqual(step["op"], "dump-bones:" + self.window_dump, step["raw"])
+        self.assertEqual(step["op"], "dump_bones output=" + self.window_dump, step["raw"])
         self.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
         self.assertEqual(step["state_fields"]["physics"], "on", step["raw"])
         rows, _ = read_bone_dump(self.window_dump)
@@ -577,12 +610,12 @@ class PrerollFaithfulnessTest(unittest.TestCase):
         cls.window_dump = work("preroll/window.jsonl")
         cls.plain_dump = work("preroll/window-plain.jsonl")
         cls.ground_truth = work("preroll/ground-truth.jsonl")
-        cls.proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                             "frame:0", "dump-bones:" + cls.window_dump, profile=None)
+        cls.proc = run_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
+                               (script_frame(0), script_dump(cls.window_dump))), profile=None)
         cls.blob = text_of(cls.proc)
         cls.zero_profile = preroll_profile(0, 0)
-        cls.plain = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                              "frame:0", "dump-bones:" + cls.plain_dump, profile=cls.zero_profile)
+        cls.plain = run_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
+                                (script_frame(0), script_dump(cls.plain_dump))), profile=cls.zero_profile)
         cls.knife = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                             "--output-dir", TMP + "/preroll-cli", "--start", "0", "--end",
                             str(FIXTURE_END), "--physics", "on", "--profile", DEFAULT_PROFILE,
@@ -594,7 +627,7 @@ class PrerollFaithfulnessTest(unittest.TestCase):
         step = last_physics(self.proc)
         self.assertIsNotNone(step, self.blob)
         self.assertEqual(int(step["frame"]), 0, step["raw"])
-        dump_step = [item for item in steps(self.proc) if item["op"].startswith("dump-bones:")][-1]
+        dump_step = [item for item in steps(self.proc) if item["op"].startswith("dump_bones output=")][-1]
         self.assertEqual(dump_step["state_fields"]["physics"], "on", dump_step["raw"])
         window, window_lines = read_bone_dump(self.window_dump)
         baked, baked_lines = read_bone_dump(self.ground_truth, 0)
@@ -636,8 +669,8 @@ class ProfileIdentityTest(unittest.TestCase):
         cls.gui_product = work("identity/gui.vmd")
         cls.path_dir = TMP + "/identity-path"
         cls.name_dir = TMP + "/identity-name"
-        cls.gui = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                            "export-baked-vmd:" + cls.gui_product, profile=cls.profile)
+        cls.gui = run_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
+                              (script_export(cls.gui_product),)), profile=cls.profile)
         cls.path_bake = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                                 "--output-dir", cls.path_dir, "--start", "0", "--end", str(FIXTURE_END),
                                 "--physics", "on", "--profile", cls.profile, "--substeps", "2")
@@ -690,8 +723,8 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.low = gravity_profile((0.0, -50.0, 0.0))
         cls.saved = work("gravity/session.project.json")
-        cls.save = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                             "save-project:" + cls.saved, profile=None)
+        cls.save = run_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
+                               ("mmdm.invoke_operator('save_project', path=%r)" % cls.saved,)), profile=None)
         with open(absolute(cls.saved), encoding="utf-8") as handle:
             document = json.load(handle)
         document["scene"]["physics"]["gravity"] = [0, -50.0, 0]
@@ -700,8 +733,8 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
             json.dump(document, handle, ensure_ascii=False, indent=2)
         cls.product_name = "single-joint-pendulum_baked.vmd"
         cls.window_dump = work("gravity/window.jsonl")
-        cls.window = run_probe("open-project:" + cls.project, "frame:0",
-                               "dump-bones:" + cls.window_dump)
+        cls.window = run_probe("mmdm.invoke_operator('open_project', path=%r)" % cls.project,
+                               script_frame(0), script_dump(cls.window_dump))
         cls.low_dir = TMP + "/gravity-low"
         cls.low_gt = work("gravity/low.jsonl")
         cls.low_bake = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
@@ -715,8 +748,8 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
                                 "--physics", "on", "--profile", DEFAULT_PROFILE, "--substeps", "2",
                                 "--ground-truth", cls.repo_gt)
         cls.export_product = work("gravity/export.vmd")
-        cls.export = run_probe("open-project:" + cls.project, "frame:0",
-                               "export-baked-vmd:" + cls.export_product)
+        cls.export = run_probe("mmdm.invoke_operator('open_project', path=%r)" % cls.project,
+                               script_frame(0), script_export(cls.export_product))
 
     def test_the_project_file_really_carries_the_gravity_this_test_uses(self):
         self.assertEqual(self.save.returncode, 0, text_of(self.save))
@@ -768,7 +801,7 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
 
 class FailurePathsTest(unittest.TestCase):
     def test_switching_physics_without_a_session_is_refused_by_name(self):
-        proc = run_probe("trigger:mmdm_action_view_physics")
+        proc = run_dialect_probe("trigger:mmdm_action_view_physics")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "switching physics with no session at all was green: \n %s" % blob)
         step = one_step(proc, 0)
@@ -803,8 +836,8 @@ class FailurePathsTest(unittest.TestCase):
 
     def test_a_project_that_records_a_profile_that_does_not_exist_is_refused_at_load(self):
         project = work("project/missing-profile.project.json")
-        save = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "save-project:" + project)
+        save = run_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
+                           ("mmdm.invoke_operator('save_project', path=%r)" % project,)))
         self.assertEqual(save.returncode, 0, text_of(save))
         with open(absolute(project), encoding="utf-8") as handle:
             document = json.load(handle)
@@ -812,7 +845,7 @@ class FailurePathsTest(unittest.TestCase):
         document["session"]["profile"] = missing
         with open(absolute(project), "w", encoding="utf-8") as handle:
             json.dump(document, handle, ensure_ascii=False)
-        proc = run_probe("open-project:" + project, "frame:0")
+        proc = run_probe(*the_failed_load_string(project))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step = one_step(proc, 0)
@@ -824,8 +857,8 @@ class FailurePathsTest(unittest.TestCase):
 
     def test_a_project_that_records_an_unknown_profile_name_is_refused_at_load(self):
         project = work("project/unknown-profile-name.project.json")
-        save = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "save-project:" + project)
+        save = run_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
+                           ("mmdm.invoke_operator('save_project', path=%r)" % project,)))
         self.assertEqual(save.returncode, 0, text_of(save))
         with open(absolute(project), encoding="utf-8") as handle:
             document = json.load(handle)
@@ -833,7 +866,7 @@ class FailurePathsTest(unittest.TestCase):
         document["session"]["profile"] = unknown
         with open(absolute(project), "w", encoding="utf-8") as handle:
             json.dump(document, handle, ensure_ascii=False)
-        proc = run_probe("open-project:" + project, "frame:0")
+        proc = run_probe(*the_failed_load_string(project))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0,
                             "the project names a profile that does not exist, yet the load was green (it silently fell "
@@ -847,7 +880,7 @@ class FailurePathsTest(unittest.TestCase):
 
     def test_dump_bones_without_a_session_is_refused_by_name(self):
         dump = work("failure/no-session.jsonl")
-        proc = run_probe("dump-bones:" + dump)
+        proc = run_probe(script_dump(dump))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step = one_step(proc, 0)
@@ -865,24 +898,24 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn("dump-bones", blob, blob)
         self.assertIn("PRODUCT PATH", blob, blob)
 
-    def test_the_new_op_and_parameter_are_named_in_the_grammar_and_in_the_entry_help(self):
-        proc = run_raw("window_probe", "--op", "bogus-op:text")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("dump-bones:<path>", blob,
-                      "the error of an unknown op has to give the **complete** grammar (a new op that is not "
-                      "registered would stay invisible): \n %s" % blob)
+    def test_the_entry_help_reports_exactly_the_parameters_the_entry_declares(self):
+        #   票 07 之后这个入口的调用点写的是脚本（--script），"方言的拒绝文本里那句完整语法"不再是
+        #   一次调用怎么写的地方：那一半改读入口自己的声明 —— 帮助里报出来的参数集合必须与入口表
+        #   声明的那一格逐个相等（多一个 = 帮助在骗人，少一个 = 声明过的参数看不见）。
         helped = run_raw("--help", "window_probe")
         helped_text = text_of(helped)
         self.assertEqual(helped.returncode, 0, helped_text)
-        for needle in ("--op <value>", "--profile <value>", "--shot <value>"):
-            self.assertIn(needle, helped_text, helped_text)
+        self.assertEqual(sorted(rendered_params(helped.stdout)), sorted(declared_params_of("window_probe")),
+                         "the entry help reports %r while the entry table declares %r: the two faces of one"
+                         " declaration have parted:\n%s"
+                         % (sorted(rendered_params(helped.stdout)), sorted(declared_params_of("window_probe")),
+                            helped_text))
         self.assertNotIn("window_probe", run_raw("--help").stdout,
                          "the internal entry point must not show up in the entry listing of --help")
 
     def test_the_default_session_profile_is_the_physics_one(self):
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "frame:%d" % FIXTURE_FRAME, profile=None)
+        proc = run_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
+                           (script_frame(FIXTURE_FRAME),)), profile=None)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         step = one_step(proc, 2)
@@ -907,9 +940,9 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
             candidate = os.path.join(source, name)
             if os.path.isfile(candidate):
                 shutil.copy2(candidate, os.path.join(cls.isolated, name))
-        cls.ops = ["--op", "open-model:" + os.path.join(ROOT, FIXTURE_MODEL),
-                   "--op", "open-motion:" + os.path.join(ROOT, FIXTURE_MOTION),
-                   "--op", "frame:%d" % FIXTURE_FRAME]
+        cls.ops = ["--script", script_file(script_load(os.path.join(ROOT, FIXTURE_MODEL),
+                                                        os.path.join(ROOT, FIXTURE_MOTION)) +
+                                            (script_frame(FIXTURE_FRAME),))]
         cls.named = cls.probe(cls.environment.exe, ROOT, {})
         cls.builtin = cls.probe(os.path.join(cls.isolated, "mmdm_gui.exe"), cls.isolated,
                                 {"MMDM_PROFILES_DIR": cls.empty})

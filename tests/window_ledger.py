@@ -128,7 +128,7 @@ WINDOW_COLD_START_BUDGETS = {
         " every operator's help, both command-line fronts, the Python face's own refusals and the one"
         " product all three faces have to agree on) started no window at all -- mmdm.exe does not link Qt --"
         " and has moved to tests/test_141_the_command_line_declares_its_answers.py"),
-    "test_144_the_cursor_parks_on_the_old_frame_or_the_named_one": (1, "ONE window probe drives the whole"
+    "test_144_the_cursor_parks_on_the_old_frame_or_the_named_one": (1, "ONE window probe (one --script) drives the whole"
         " string on ONE session (the real fixtures opened, the cursor moved away from the frame the handle"
         " request was pinned to at load time, the read-only path taken, the cursor moved again, the read-only"
         " path taken again) and every reading is that one run's own cells: the cursor after an op comes off"
@@ -235,8 +235,8 @@ WINDOW_COLD_START_BUDGETS = {
     "test_107_nothing_replays_unless_someone_names_it": (2, "in export preview nothing replays unless a request names it: one offscreen window runs the whole"
         " string of requests -- it opens the real fixtures, takes one phase bracket each for two commands that changed nothing, then pushes the world away"
         " (a scrub to a far frame and back, which the frame cache answers) and takes one bracket each for an ordinary command and for the named read that"
-        " has to run the world back to the frame the session stands on -- and ONE window_probe launch runs the same shape on the window path (frame:5, then"
-        " two selects) so the frame, the world's own sha256s and the bytes to upload can be compared op by op. Two launches is the minimum: the phase"
+        " has to run the world back to the frame the session stands on -- and ONE window_probe launch (one --script) runs the same shape on the window"
+        " path (set_frame 5, then two select_bone calls) so the frame, the world's own sha256s and the bytes to upload can be compared op by op. Two launches is the minimum: the phase"
         " ledger is only readable through the port, and the world's frame and its readings are only printed by the probe. The command line bake that judges"
         " the delivery path is a plain process, not a window"),
     "test_108_the_packaged_texts_say_what_an_ordinary_answer_carries": (1, "its two api_exit() call sites"
@@ -287,8 +287,8 @@ WINDOW_COLD_START_BUDGETS = {
         " the standing window that keeps the world running while the cursor does not move, the export preview that keeps"
         " it still, the scrub / edit / undo / redo that never reset the world, the session that is not there at all, and"
         " the resident beat's own phase name -- every one of them from that one window's own answers -- plus ONE offscreen"
-        " window_probe that pushes frames with play:<n> and prints, op by op, that the frame moved and that each frame"
-        " carried its own physics, plus a SECOND offscreen window_probe that pushes the same frames one by one instead"
+        " window_probe (one --script) that pushes frames with the play operator and prints, op by op, that the frame moved and that each frame"
+        " carried its own physics, plus a SECOND offscreen window_probe (its own --script) that pushes the same frames one by one instead"
         " of playing them. Three launches is the minimum: the phase block is only answered by the control port and"
         " playback is only driven by the probe's play op, and the third one buys the reading that catches the resident"
         " beat running inside the playing half -- the world the ticks walked to must be the world pushing the same"
@@ -611,7 +611,7 @@ WINDOW_HOST_REASONS = {
     "test_103_world_start_points": "[window-run] what starts a window here is the window program's script entry: three edit arms (real-time / export / real-time-with-start-at-that-frame) that are each other's control group, and only that entry builds the session those arms are read on. 3 is what the worker's own counter reads; the timeline reading pairs that make up the rest of this module are an operator of the command line program and cost this row no window",
     "test_105_evidence_leaves_the_ordinary_answer": "[window-run] what it judges is the shape of the answer itself: the set of top-level keys of an ordinary answer against the answer to the named request - and that answer is only obtainable in the window run",
     "test_106_the_appearance_leaves_the_ordinary_answer": "[window-run] ONE offscreen window of that program runs the whole string of requests and every criterion reads that session's own answers: the key set of an ordinary answer against the answer to the named request, the **widgets** block (which a host with no window does not have at all), the phase bracket that shows who pays for the assembly, and the product the named request's cells point at. 1 is what the worker's own counter reads",
-    "test_107_nothing_replays_unless_someone_names_it": "[window-run] the phase brackets are taken around run_script commands **and one arm is a window probe launch** on the window path (frame:5 and two selects compared op by op): the probe is that program's own process, and the frame and world readings it prints are the other side of that comparison. The command line bake that judges the delivery path is a plain process, not a window",
+    "test_107_nothing_replays_unless_someone_names_it": "[window-run] the phase brackets are taken around run_script commands **and one arm is a window probe launch** on the window path (one --script: set_frame 5 and two select_bone calls compared op by op): the probe is that program's own process, and the frame and world readings it prints are the other side of that comparison. The command line bake that judges the delivery path is a plain process, not a window",
     "test_108_the_packaged_texts_say_what_an_ordinary_answer_carries": "[packaged-artifact] the three texts it judges are the ones the packager renders from the **window program's** machine-readable exit (tools/pack_portable.py's packaged_api_exit), and the readings are those rendered bytes against that exit -- so the launch behind them is the program whose exit ships with the package. The behaviour half (the examples, the named-request readings) runs on a background host (mmdm.exe) and costs this row no window",
     "test_110_first_press_shows_the_session": "[window-run] the reading is four shutter presses on ONE session plus the PNGs they wrote: it has to be a real display (an offscreen shell refuses by name and there is no picture to compare)",
     "test_111_one_world_machinery_two_policies": "[window-run] four of its arms are the window program's script entry (real-time / export / export-started-at-that-frame / the weakened counter-proof), one launch each because each injection is read from the environment once per process: the object under test is that entry's own process. The eight timeline reading arms of the same family are an operator of the command line program and cost this row no window",
