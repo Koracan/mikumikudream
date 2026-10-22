@@ -156,9 +156,12 @@ class MainWindow : public QMainWindow {
 
   private:
     void build_menus();
-    const AppOutcome &run_the_windows_own_operator(const char *name, const mmdm::Params &params);
+    AppOutcome &run_the_windows_own_operator(const char *name, const mmdm::Params &params);
+    //  算子跑完之后的收尾之一：判词要由应用那一步写下去（状态栏 `failed: ...`），基线那几个动词就是自己调的。
+    AppOutcome &the_status_cell_says_what_this_call_did(AppOutcome &landed);
     void sync_menu_states();
     void apply_outcome(AppOutcome &outcome);
+    std::string the_status_text_of(const AppOutcome &outcome) const;
     void show_the_session_now(ViewportScene &&next);
     void hand_over_session_scene(ViewportScene &&next);
     void show_help_payload(const AppOutcome &outcome);

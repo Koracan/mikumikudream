@@ -694,7 +694,7 @@ const AppOutcome &MainWindow::close_the_window_now() {
     return last_outcome_;
 }
 
-const AppOutcome &MainWindow::run_the_windows_own_operator(const char *name, const mmdm::Params &params) {
+AppOutcome &MainWindow::run_the_windows_own_operator(const char *name, const mmdm::Params &params) {
     the_inner_command_landed_ = false;
     mmdm::OperatorResult result;
     std::string problem;
@@ -703,8 +703,21 @@ const AppOutcome &MainWindow::run_the_windows_own_operator(const char *name, con
     //  内层那条命令已经把答案落下了（违规那一次不许被内层的答案盖住）。
     if (status != mmdm::CallStatus::Ran || !the_inner_command_landed_ ||
         console_binding_->the_answer_was_the_one_line_verdict())
-        return land_the_inner_answer(mmdm::gui::fold_the_answer(session_, name, name, status, result, problem));
+        land_the_inner_answer(mmdm::gui::fold_the_answer(session_, name, name, status, result, problem));
     return last_outcome_;
+}
+
+AppOutcome &MainWindow::the_status_cell_says_what_this_call_did(AppOutcome &landed) {
+    //  状态栏那一格是应用那一步写下去的：失败时是判词（failed: ...），成功时是"会话现在是什么样"，帮助那两条
+    //  还带着它的正文。这几个动词在基线里就是自己调 apply_outcome 写这一格，而同步那一半在算子返回之后紧接着
+    //  会把它刷成一句光秃秃的 session:...，所以要在这里补写回来。只补这一格：打那条 [FAIL] 与交画面都已经在
+    //  算子那一步做过一次，再应用一遍就会多出一行、多交一批。
+    if (status_ != nullptr) {
+        const std::string text = the_status_text_of(landed);
+        if (!text.empty())
+            status_->showMessage(QString::fromUtf8(text.c_str()));
+    }
+    return landed;
 }
 
 const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
@@ -746,7 +759,7 @@ const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
     case WindowOpKind::Play: {
         mmdm::Params params;
         params["ticks"] = std::to_string(op.count);
-        return run_the_windows_own_operator(kPlayOperatorName, params);
+        return the_status_cell_says_what_this_call_did(run_the_windows_own_operator(kPlayOperatorName, params));
     }
     case WindowOpKind::ViewportLedger:
         //   这一条读数有名字了（viewport_ledger），动词只是把同一件事写成一次算子调用。
@@ -775,7 +788,8 @@ const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
         return answer;
     }
     case WindowOpKind::ViewMouse:
-        return run_the_windows_own_operator(kViewMouseOperatorName, view_mouse_params(op.view_mouse));
+        return the_status_cell_says_what_this_call_did(
+            run_the_windows_own_operator(kViewMouseOperatorName, view_mouse_params(op.view_mouse)));
     case WindowOpKind::Pick: {
         mmdm::Params params;
         params["x"] = mmdm::json::number(op.px);
@@ -799,16 +813,17 @@ const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
     case WindowOpKind::OutlineRow: {
         mmdm::Params params;
         params["row"] = std::to_string(op.row);
-        return run_the_windows_own_operator(kOutlineRowOperatorName, params);
+        return the_status_cell_says_what_this_call_did(run_the_windows_own_operator(kOutlineRowOperatorName, params));
     }
     case WindowOpKind::CloseWindow:
         return run_the_windows_own_operator(kCloseWindowOperatorName, mmdm::Params());
     case WindowOpKind::GizmoMouse:
-        return run_the_windows_own_operator(kGizmoMouseOperatorName, gizmo_mouse_params(op.view_mouse));
+        return the_status_cell_says_what_this_call_did(
+            run_the_windows_own_operator(kGizmoMouseOperatorName, gizmo_mouse_params(op.view_mouse)));
     case WindowOpKind::Key: {
         mmdm::Params params;
         params["key"] = op.key_name;
-        return run_the_windows_own_operator(kViewportKeyOperatorName, params);
+        return the_status_cell_says_what_this_call_did(run_the_windows_own_operator(kViewportKeyOperatorName, params));
     }
     case WindowOpKind::Display: {
         mmdm::Params params;
@@ -819,12 +834,13 @@ const AppOutcome &MainWindow::run_window_op(const WindowOp &op) {
     case WindowOpKind::Console: {
         mmdm::Params params;
         params["code"] = op.code;
-        return run_the_windows_own_operator(kConsoleOperatorName, params);
+        return the_status_cell_says_what_this_call_did(run_the_windows_own_operator(kConsoleOperatorName, params));
     }
     case WindowOpKind::Trigger: {
         mmdm::Params params;
         params["action"] = op.name;
-        return run_the_windows_own_operator(kTriggerActionOperatorName, params);
+        return the_status_cell_says_what_this_call_did(
+            run_the_windows_own_operator(kTriggerActionOperatorName, params));
     }
     }
     last_outcome_ = std::move(outcome);
@@ -1005,20 +1021,28 @@ void MainWindow::resizeEvent(QResizeEvent *event) {
     sync_viewport_size();
 }
 
+std::string MainWindow::the_status_text_of(const AppOutcome &outcome) const {
+    //  状态栏那一格的两句话：成功了说的是"会话现在是什么样"，失败了说的是"这一条判词"。写在这里一处，
+    //  因为除了应用那一步之外，这一格还要在算子返回之后补写一次（同步那一半会把它刷成成功那句）。
+    if (outcome.ok) {
+        std::string text = "session:" + session_.state_text();
+        if (!outcome.product_summary.empty())
+            text += "; " + outcome.product_summary;
+        if (!outcome.help_payload.empty()) {
+            text += "; Help -> " + (outcome.help_kind == "about" ? std::string("about") : std::string("usage")) + ":" +
+                    one_line(outcome.help_payload);
+        }
+        return text;
+    }
+    return outcome.command.empty() ? std::string() : "failed: " + outcome.message;
+}
+
 void MainWindow::apply_outcome(AppOutcome &outcome) {
     if (status_ != nullptr) {
-        if (outcome.ok) {
-            std::string text = "session:" + session_.state_text();
-            if (!outcome.product_summary.empty())
-                text += "; " + outcome.product_summary;
-            if (!outcome.help_payload.empty()) {
-                text += "; Help -> " + (outcome.help_kind == "about" ? std::string("about") : std::string("usage")) +
-                        ":" + one_line(outcome.help_payload);
-            }
+        const std::string text = the_status_text_of(outcome);
+        if (!text.empty())
             status_->showMessage(QString::fromUtf8(text.c_str()));
-        } else if (!outcome.command.empty()) {
-            const std::string text = "failed: " + outcome.message;
-            status_->showMessage(QString::fromUtf8(text.c_str()));
+        if (!outcome.ok && !outcome.command.empty()) {
             std::fprintf(stderr, "[FAIL] %s\n", outcome.message.c_str());
             std::fflush(stderr);
         }
