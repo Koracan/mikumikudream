@@ -14,7 +14,7 @@
 
 ## Comments
 
-落账：分支 `il/07-the-probe-takes-a-script`，实现提交 `__SHA__`（基于 `45fbdd61`）。判据 `tests/test_186_the_probe_takes_a_script.py` 共 14 条用例：对 HEAD 的产品先红（13 failed + 1 errored，red 那一跑读的就是这一份判据）→ 修好 → 全绿；整档快档 `mise run test -j 14` = 3230/3230，自检档的窗口冷启预算那一条 16/16。三条原始读数都在 `build/test-results/` 下（`20261022T183403Z-pattern-j8` 红、`20261022T185049Z-pattern-j8` 绿、`20261022T185032Z-fast-j14` 整档）。
+落账：分支 `il/07-the-probe-takes-a-script`，实现提交 `521721ac`（基于 `45fbdd61`）。判据 `tests/test_186_the_probe_takes_a_script.py` 共 14 条用例：对 HEAD 的产品先红（13 failed + 1 errored，red 那一跑读的就是这一份判据）→ 修好 → 全绿；整档快档 `mise run test -j 14` = 3230/3230，自检档的窗口冷启预算那一条 16/16。三条原始读数都在 `build/test-results/` 下（`20261022T183403Z-pattern-j8` 红、`20261022T185049Z-pattern-j8` 绿、`20261022T185032Z-fast-j14` 整档）。
 
 实现面：观测口只有一处 —— `WindowSessionAccess::set_call_observer`，在最外层、判词与同步缝之后回调（`session_executor.{h,cpp}` 只追加这一处，判词与缝的先后未改）。探针用 `fold_the_answer` 把答案折成与菜单/探针同一条路的 `AppOutcome`，并在脚本那一条路上照 `run_the_operator_call` 的规矩只抄变了的那两份记录（携带证据 / 写回），所以两条输入读的是同一批格。
 
