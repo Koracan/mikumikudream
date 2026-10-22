@@ -314,12 +314,18 @@ OperatorResult run_the_gizmo_mouse(MainWindow &window, const Params &values, con
     viewport->deliver_gizmo_mouse(pointer_type_of(event.phase), event.x, event.y,
                                   event.phase != ViewPointerPhase::Release);
     if (viewport->gizmo_events().events == before) {
-        const std::string failure =
-            "viewport gizmo mouse (" + std::string(view_pointer_phase_name(event.phase)) + " at pixel (" +
-            std::to_string(event.x) + ", " + std::to_string(event.y) +
-            ")): the widget did NOT hand over this event (its own record stayed at " + std::to_string(before) +
-            " gizmo events) - the widget holds no gizmo session, so it can neither pick a bone nor drag a"
-            " handle; Viewport::set_gizmo_session is what attaches one";
+        //  判词只该说这一拍控件没接，而"没接"有两处不同原因：没有手柄会话，和"有会话、但这一相只在
+        //  进行中的拖拽里计数"。点错那一个会把读的人引去查一件本来没问题的事。
+        const char *const why = viewport->gizmo_session() == nullptr
+                                    ? "the widget holds no gizmo session, so it can neither pick a bone nor drag a"
+                                      " handle; Viewport::set_gizmo_session is what attaches one"
+                                    : "a gizmo session is attached and this widget counts a move only while a drag is"
+                                      " in progress (a press starts one; a press during an open modal drag picks a"
+                                      " bone again instead of continuing it), so this move had no drag to follow";
+        const std::string failure = "viewport gizmo mouse (" + std::string(view_pointer_phase_name(event.phase)) +
+                                    " at pixel (" + std::to_string(event.x) + ", " + std::to_string(event.y) +
+                                    ")): the widget did NOT hand over this event (its own record stayed at " +
+                                    std::to_string(before) + " gizmo events) - " + why;
         return the_refusal(window, window.session().note_refusal("gizmo_mouse", "mmdm_viewport", failure), name);
     }
     return the_landed_answer(window, name);
