@@ -16,6 +16,13 @@
 namespace mmdm {
 namespace gui {
 
+namespace {
+
+//  这段代码的前台名：与窗口那一份控制台绑定自己的名字相同（shell.cpp 建它时用的就是这一个）。
+const char *const kConsoleSurface = "console";
+
+}
+
 ConsolePanel::ConsolePanel(QWidget *parent) {
     dock_ = new QDockWidget(i18n::tr("dock.console"), parent);
     dock_->setObjectName(QString::fromUtf8("mmdm_dock_console"));
@@ -109,10 +116,17 @@ mmdm::ScriptReport ConsolePanel::run(const std::string &code) {
     //   而且外面有一层时，这段代码就跑在**那一层**上：它落的行才是"它发起的那些调用"落的行（一次调用
     //   恰好一行那条判词按这一格分自己的与内层的），换一份绑定会让外面把那些行算成自己的。用户手点控制台
     //   时外面没有那一层，行为与原来逐字节相同。
+    //   但"谁在问"仍旧是控制台：脚本叫的是这条算子，是这段代码才去调那些算子。所以借出去那一份
+    //   context 的前台名在这一段里临时定成"console"，跑完恢复。
     mmdm::SessionAccess *outer = bound_session_access();
-    set_session_access(outer != nullptr ? outer : binding);
+    const bool running_on_the_outer = outer != nullptr;
+    if (running_on_the_outer)
+        outer->set_the_borrowed_surface(kConsoleSurface);
+    set_session_access(running_on_the_outer ? outer : binding);
     last_ = interpreter_.run(code);
     set_session_access(outer);
+    if (running_on_the_outer)
+        outer->restore_the_borrowed_surface();
 
     append(QString::fromUtf8((">>> " + code).c_str()));
     if (last_.refused) {

@@ -705,6 +705,10 @@ void WindowSessionAccess::borrow_interaction_context(const std::string &operator
     *context = borrow_.borrow(operator_name);
 }
 
+void WindowSessionAccess::set_the_borrowed_surface(const std::string &surface) { borrow_.set_surface(surface); }
+
+void WindowSessionAccess::restore_the_borrowed_surface() { borrow_.set_surface(surface_); }
+
 void WindowSessionAccess::set_call_observer(WindowCallObserver observer) { call_observer_ = std::move(observer); }
 
 void WindowSessionAccess::set_call_prepare(WindowCallPrepare prepare) { call_prepare_ = std::move(prepare); }
