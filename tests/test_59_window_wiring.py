@@ -867,13 +867,15 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
                                  % (spelling, blob.count(spelling), blob))
 
     def test_the_entry_table_is_the_only_place_that_declares_this_family_s_parameters(self):
-        #   声明那一半读器械自报（入口表就三格）；"别的族那个参数真的被拒"由
+        #   声明那一半读器械自报（入口表就四格：两条输入 op / script，加上共享参数组里的 profile / shot）；
+        #   "别的族那个参数真的被拒"由
         #   FailurePathsTest.test_another_family_s_parameter_is_refused_by_name_and_nothing_happens 判
         #   （同一条命令行再起一次窗口买不到新信息，冷启预算不付第二次）。
         declared = declared_params_of(PROBE_ENTRY)
-        self.assertEqual(sorted(declared), ["op", "profile", "shot"],
+        self.assertEqual(sorted(declared), ["op", "profile", "script", "shot"],
                          "the entry table of the window front end declares %r for that entry (expected exactly"
-                         " op / profile / shot: the shared parameter groups and nothing else)" % (sorted(declared),))
+                         " op / profile / script / shot: the two inputs and the shared parameter groups, and"
+                         " nothing else)" % (sorted(declared),))
 
 
 

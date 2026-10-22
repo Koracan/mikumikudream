@@ -6,6 +6,7 @@
 #include "session/session_state_json.h"
 #include "operators/registry.h"
 
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -52,6 +53,27 @@ bool the_landing_is_there(const AppAction &row);
 
 bool names_the_appearance(const std::string &name);
 
+//  一次最外层调用的观测（探针是它唯一的读者）：这一格交出的是窗口那一处调用点自己量的东西 —— 算子名与参数
+//  （输入怎么写的，用来拼那一步的标签）、判词之后的答案、这一次调用落的会话账 / 前台记录行数（以及调用之前的
+//  行数，好让读的人与"调用前后各数一次"用同一份算术）、耗时。
+struct WindowCallObservation {
+    std::string operator_name;
+    mmdm::Params params;
+    mmdm::CallStatus status = mmdm::CallStatus::Ran;
+    mmdm::OperatorResult result;
+    std::string problem;
+    std::size_t account_before = 0;
+    std::size_t record_before = 0;
+    //  这一次调用之前的两份记录的世代号（携带证据 / 写回）：读的人照 run_the_operator_call 的规矩只抄变了的那一份。
+    long long carried_generation_before = 0;
+    std::size_t write_back_generation_before = 0;
+    long long account_lines = 0;
+    long long record_lines = 0;
+    long long op_ms = 0;
+};
+
+using WindowCallObserver = std::function<void(const WindowCallObservation &)>;
+
 class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostMarker {
   public:
     WindowSessionAccess(AppSession *session, MainWindow *window, bool real_window, std::string surface);
@@ -83,6 +105,10 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
 
     mmdm::ScriptInterpreter &script_interpreter();
 
+    //  观察口只有一个，接在"最外层、判词与同步缝之后"：所以读的人看到的是这一整次调用最终交出去的答案，
+    //  而控件已经跟上。它不许改答案（回调拿的是副本）。
+    void set_call_observer(WindowCallObserver observer);
+
   private:
     MainWindow *window_ = nullptr;
     bool real_window_ = false;
@@ -93,6 +119,7 @@ class WindowSessionAccess final : public mmdm::SessionAccess, public mmdm::HostM
     unsigned calls_in_flight_ = 0;
     bool the_answer_was_the_verdict_ = false;
     long long lines_landed_by_the_calls_it_made_ = 0;
+    WindowCallObserver call_observer_;
     std::unique_ptr<mmdm::ScriptInterpreter> scripts_;
 };
 

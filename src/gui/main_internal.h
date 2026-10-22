@@ -23,6 +23,10 @@ struct WindowProbeRequest {
     std::string profile;
     bool shot_requested = false;
     std::string shot_path;
+    //  另一种输入：一个 Python 文件（只收文件，不收内联源码），经窗口那一条 Python 出口驱动同一扇窗口。
+    bool script_given = false;
+    std::string script_path;
+    std::string script_source;
 };
 
 void printUsage();

@@ -8,6 +8,7 @@
 #include "gui/usage_text.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QEventLoop>
 #include <QtCore/QString>
 #include <QtCore/qglobal.h>
@@ -597,6 +598,30 @@ std::string the_one_line_verdict(const mmdm::Operator &op, long long own_lines, 
            " of them this call's own), so it does not say it ran; nothing this call did is reported as done";
 }
 
+//  观察口只交出副本：读的人拿去拼它自己那一步，改不动这一次调用交出去的答案。
+void tell_the_call_observer(const WindowCallObserver &observer, const std::string &operator_name,
+                            const mmdm::Params &params, mmdm::CallStatus status, const mmdm::OperatorResult &result,
+                            const std::string *problem, std::size_t account_before, std::size_t record_before,
+                            long long carried_before, std::size_t write_back_before, long long account_lines,
+                            long long record_lines, long long op_ms) {
+    if (!observer)
+        return;
+    WindowCallObservation observation;
+    observation.operator_name = operator_name;
+    observation.params = params;
+    observation.status = status;
+    observation.result = result;
+    observation.problem = problem != nullptr ? *problem : std::string();
+    observation.account_before = account_before;
+    observation.record_before = record_before;
+    observation.carried_generation_before = carried_before;
+    observation.write_back_generation_before = write_back_before;
+    observation.account_lines = account_lines;
+    observation.record_lines = record_lines;
+    observation.op_ms = op_ms;
+    observer(observation);
+}
+
 }
 
 mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operator_name, const mmdm::Params &params,
@@ -617,6 +642,12 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
     ++calls_in_flight_;
     const std::size_t account_before = session_ != nullptr ? session_->session_account().size() : 0;
     const std::size_t record_before = session_ != nullptr ? session_->front_end_record().size() : 0;
+    const long long carried_before = session_ != nullptr ? session_->carried_evidence().generation : 0;
+    const std::size_t write_back_before = session_ != nullptr ? session_->last_write_back().generation : 0;
+    const bool told = the_outermost_call && call_observer_ != nullptr;
+    QElapsedTimer call_clock;
+    if (told)
+        call_clock.start();
     const mmdm::CallStatus status = mmdm::SessionAccess::run_the_operator(operator_name, params, out, problem);
     const mmdm::Operator *op = mmdm::Registry::instance().find(operator_name);
     const long long account_lines =
@@ -631,25 +662,27 @@ mmdm::CallStatus WindowSessionAccess::run_the_operator(const std::string &operat
     --calls_in_flight_;
     if (window_ != nullptr)
         window_->set_the_call_depth(window_->the_call_depth() - 1);
-    if (!the_outermost_call || session_ == nullptr || status != mmdm::CallStatus::Ran)
-        return status;
-    if (op == nullptr)
-        return status;
-    const std::string why = the_one_line_verdict(*op, account_lines + record_lines - lines_landed_by_the_calls_it_made_,
-                                                 account_lines, record_lines);
-    if (window_ != nullptr) {
-        //   让控件跟上只有这一处、而且是最外层判词之后：做一次的那个算子跑完，同步那一半由这里调，
-        //   所以"谁没调"不是每条算子自己的事；读数一个格子都不动。
-        if (status == mmdm::CallStatus::Ran && !op->declaration.a_reading && the_sync_half_is_wanted())
-            window_->sync_the_widgets_now();
+    if (the_outermost_call && session_ != nullptr && status == mmdm::CallStatus::Ran && op != nullptr) {
+        const std::string why = the_one_line_verdict(
+            *op, account_lines + record_lines - lines_landed_by_the_calls_it_made_, account_lines, record_lines);
+        if (window_ != nullptr) {
+            //   让控件跟上只有这一处、而且是最外层判词之后：做一次的那个算子跑完，同步那一半由这里调，
+            //   所以"谁没调"不是每条算子自己的事；读数一个格子都不动。
+            if (status == mmdm::CallStatus::Ran && !op->declaration.a_reading && the_sync_half_is_wanted())
+                window_->sync_the_widgets_now();
+        }
+        if (!why.empty()) {
+            the_answer_was_the_verdict_ = true;
+            out = mmdm::OperatorResult();
+            out.refuse(why);
+            if (problem != nullptr)
+                *problem = why;
+        }
     }
-    if (why.empty())
-        return status;
-    the_answer_was_the_verdict_ = true;
-    out = mmdm::OperatorResult();
-    out.refuse(why);
-    if (problem != nullptr)
-        *problem = why;
+    if (told)
+        tell_the_call_observer(call_observer_, operator_name, params, status, out, problem, account_before,
+                               record_before, carried_before, write_back_before, account_lines, record_lines,
+                               call_clock.elapsed());
     return status;
 }
 
@@ -659,6 +692,8 @@ void WindowSessionAccess::borrow_interaction_context(const std::string &operator
         return;
     *context = borrow_.borrow(operator_name);
 }
+
+void WindowSessionAccess::set_call_observer(WindowCallObserver observer) { call_observer_ = std::move(observer); }
 
 mmdm::ScriptInterpreter &WindowSessionAccess::script_interpreter() {
     if (scripts_ == nullptr)

@@ -507,6 +507,18 @@ WINDOW_COLD_START_BUDGETS = {
         " starts, and 'take the catch-up seam away and the two sides part' needs a window where it really"
         " was taken away. FOUR is what the worker's own counter reads: every other counter-proof of this"
         " module is arithmetic over readings the criterion builds itself"),
+    "test_186_the_probe_takes_a_script": (8, "the probe's two inputs: EIGHT launches of the window program,"
+        " and no two of them can share one. TWO are the comparison arm itself -- one --op run and one --script"
+        " run of the same string of operations: they are two different command lines, and the point of the pair"
+        " is that each drives its own window from its own start (the facts they are compared on describe one"
+        " session's own history, so a second launch cannot read the first one's). TWO are the 'a file and no"
+        " inline source' refusals (a path that is not there, a directory): they stop at the entry's own"
+        " parameter step and build no window at all, but each is still one start of that exe. ONE runs a script"
+        " that raises, ONE runs a script whose call is refused, ONE renders that entry's own --help (the"
+        " declaration / help agreement), and ONE asks that entry for a run with neither input. 8 is what the"
+        " worker's own counter reads: every counter-proof in that module (a changed behaviour cell, a changed"
+        " seven-family cell, the label really being different) is arithmetic over those two readings, so it"
+        " costs no window"),
     "test_183_a_call_is_a_reading_or_a_doing": (3, "THREE launches of the window program, and none of them"
         " can share another: ONE machine-readable exit (the per-operator reading cell is a link-time fact, so it"
         " is only readable inside the program that has the interface layer's operators), ONE offscreen python"
@@ -750,6 +762,12 @@ WINDOW_HOST_REASONS = {
         " against. The declarations arm is that program's machine-readable exit (which of these names exist"
         " is a link-time fact), and the 'no accounting line' arm is one offscreen window of the same program"
         " (that is where the one call point sits)",
+    "test_186_the_probe_takes_a_script": "[window-run] what it judges is that program's probe entry: one"
+        " window per input, the fact lines that entry prints (each step's own cells and the seven families read"
+        " off that window's live widgets, its viewport batch, its timeline cursor and its status line), and that"
+        " window's own exit code. A host with no window serves neither input: it has no probe entry, no widget"
+        " tree to read the seven families from, and no python exit bound to a window. The refusals are that"
+        " entry's own parameter face, which exists only there",
     "test_183_a_call_is_a_reading_or_a_doing": "[window-run] the object under test is the window program's"
         " one operator call point: a call is judged there (a reading writes not one accounting line, a doing"
         " writes exactly one), and that point sits in the program that has the interface layer. The reading"
