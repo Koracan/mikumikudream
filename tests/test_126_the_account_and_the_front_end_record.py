@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+import hashlib
 import json
 import os
 import re
@@ -13,7 +14,7 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, _path)
 
 from test_59_window_wiring import (  # noqa: E402
-    assert_one_accounting_line, run_probe, steps, text_of,
+    assert_one_accounting_line, run_raw, text_of,
 )
 from test_92_control_port import Port  # noqa: E402
 from test_123_session_state_shape import (  # noqa: E402
@@ -24,6 +25,10 @@ from account_declaration_support import (  # noqa: E402
     accounting_line_problems, record_only_problems, the_operator_face,
     the_two_faces_that_must_differ)
 
+import tmp_root  # noqa: E402
+
+TMP = tmp_root.tmp_dir("t126-two-accounts")
+
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -33,14 +38,83 @@ MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 COUNT_CELL = "account_lines"
 COUNT_ROW = "log"
 
-SESSION_TRIGGERS = ("trigger:mmdm_action_keypose", "trigger:mmdm_action_undo",
-                    "trigger:mmdm_action_redo", "trigger:mmdm_action_view_preview_real_time")
-NEW_PROJECT = "trigger:mmdm_action_new_project"
-WINDOW_TRIGGERS = ("trigger:mmdm_action_help_usage", "trigger:mmdm_action_help_about",
-                   "trigger:mmdm_action_view_viewport", "trigger:mmdm_action_view_timeline",
-                   "trigger:mmdm_action_view_panels", "trigger:mmdm_action_view_align_camera")
-OPS = ("open-model:" + MODEL, "open-motion:" + MOTION, "select:0") + SESSION_TRIGGERS \
+def trigger(action):
+    return "mmdm.invoke_operator('trigger_action', action=%r)" % action
+
+
+def write_script(name, lines):
+    """这一跑的输入是一份脚本文件（探针只收文件，不收内联源码）。"""
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, name)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("import mmdm\n" + "".join(line + "\n" for line in lines))
+    return path
+
+
+def run_probe(lines, profile="none"):
+    return run_raw("window_probe", "--profile", profile, "--script",
+                   write_script("probe-%s.py" % hashlib.sha256(
+                       ("import mmdm\n" + "".join(line + "\n" for line in lines)).encode("utf-8")).hexdigest()[:16],
+                       lines))
+
+
+#: [STEP] 的那几格。标签那一格（op）说的是"这一次输入是怎么写的"：脚本里它是算子名加参数，所以这一格
+#: 读到 ok= 之前为止；判据拿它当把手的地方一处都没有（见 the_rows）。
+STEP_LINE = re.compile(
+    r"^\[STEP\] window op (?P<index>\d+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
+    r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
+    r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
+    r"record_lines=(?P<record_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
+    r"upload_vertices=(?P<upload_vertices>\d+) upload_indices=(?P<upload_indices>\d+) "
+    r"upload_frame=(?P<upload_frame>-?\d+) state=(?P<state>.*?) "
+    r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
+STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
+
+
+def parse_state(text):
+    return {match.group("key"): match.group("value").strip("'") for match in STATE_FIELD.finditer(text)}
+
+
+def steps(proc):
+    out = []
+    for line in (proc.stdout or "").splitlines():
+        match = STEP_LINE.match(line.strip())
+        if match:
+            fields = match.groupdict()
+            fields["raw"] = line.strip()
+            fields["state_fields"] = parse_state(fields["state"])
+            out.append(fields)
+    return out
+
+
+def guarded(line):
+    """一条调用：被拒（那一条自己的结论就是判据读的那一格）不打断后面那几条。
+
+    旧的输入形态里每一条是一次独立调用；脚本里这句话由这一段 try 说出来。
+    """
+    return ["try:", "    " + line, "except mmdm.ContextRefusedError:", "    pass"]
+
+
+def the_rows(reading, ops):
+    """一条调用一行读数：探针按最外层调用的顺序印 [STEP]，所以第 i 行就是第 i 条调用。
+
+    标签那一格（op 那一格）说的是"这一次输入是怎么写的"——脚本里是算子名加参数，不是"做了什么"，
+    所以这一张表按顺序对，不按那一格的文本对。
+    """
+    return dict(zip(ops, reading))
+
+
+SESSION_TRIGGERS = (trigger("mmdm_action_keypose"), trigger("mmdm_action_undo"),
+                    trigger("mmdm_action_redo"), trigger("mmdm_action_view_preview_real_time"))
+NEW_PROJECT = trigger("mmdm_action_new_project")
+WINDOW_TRIGGERS = (trigger("mmdm_action_help_usage"), trigger("mmdm_action_help_about"),
+                   trigger("mmdm_action_view_viewport"), trigger("mmdm_action_view_timeline"),
+                   trigger("mmdm_action_view_panels"), trigger("mmdm_action_view_align_camera"))
+OPS = ("mmdm.invoke_operator('open_model', path=%r)" % MODEL,
+       "mmdm.invoke_operator('open_motion', path=%r)" % MOTION,
+       "mmdm.invoke_operator('select_bone', index=0)") + SESSION_TRIGGERS \
     + WINDOW_TRIGGERS + (NEW_PROJECT,)
+
 
 def fold(text, limit=1200):
     joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
@@ -67,23 +141,15 @@ def operators_from_the_exit():
     return sorted(operator_face())
 
 
-def trigger_column_problems(rows, expected):
+def one_line_problems(rows, ops):
+    """这一串调用的每一条都恰好一行账：读的是产品自己那条声明，不是一张手抄的"该几行"表。"""
     problems = []
-    for op, (account, why) in expected.items():
+    for op in ops:
         row = rows.get(op)
         if row is None:
             problems.append("%s: the probe printed no [STEP] line for it" % op)
             continue
-        total = int(row["account_delta"]) + int(row["record_delta"])
-        if total != 1:
-            problems.append("%s: wrote %s session-account line(s) and %s front-end-record line(s)"
-                            " (expected exactly ONE accounting line altogether)"
-                            % (op, row["account_delta"], row["record_delta"]))
-            continue
-        wanted = account if row["ok"] == "1" else 0
-        if int(row["account_delta"]) != wanted:
-            problems.append("%s: wrote %s session-account line(s), expected %s (%s)"
-                            % (op, row["account_delta"], wanted, why))
+        problems += accounting_line_problems(row, label=op)
     return problems
 
 
@@ -123,12 +189,14 @@ class TheTwoAccountsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_probe(*cls.OPS, profile="none")
+        cls.proc = run_probe(cls.OPS, profile="none")
         cls.blob = text_of(cls.proc)
-        cls.rows = dict((row["op"], row) for row in steps(cls.proc))
+        cls.readings = steps(cls.proc)
+        cls.rows = the_rows(cls.readings, cls.OPS)
 
     def test_the_probe_is_green_and_every_op_has_a_reading(self):
         self.assertEqual(self.proc.returncode, 0, fold(self.blob))
+        self.assertEqual(len(self.readings), len(self.OPS), fold(self.blob))
         self.assertEqual(sorted(self.rows), sorted(self.OPS), fold(self.blob))
 
     def test_a_session_semantic_trigger_grows_the_account_by_exactly_one(self):
@@ -137,12 +205,13 @@ class TheTwoAccountsTest(unittest.TestCase):
                 assert_one_accounting_line(self, self.rows[op], account=1,
                                            why="it really acted on the session: %s" % self.rows[op]["raw"])
 
-    def test_the_windows_own_business_grows_the_account_by_zero(self):
-        for op in WINDOW_TRIGGERS:
-            with self.subTest(op=op):
-                assert_one_accounting_line(self, self.rows[op], account=0,
-                                           why="the window's own business does not touch the session: %s"
-                                               % self.rows[op]["raw"])
+    def test_the_windows_own_business_writes_exactly_one_accounting_line(self):
+        #   这一族不再有"会话账 0 行、前台记录 1 行"那一档：一次调用该几行由产品自己那条声明说
+        #   （做一次恰好一行），与其余每一条调用同一条判词。
+        problems = one_line_problems(self.rows, WINDOW_TRIGGERS)
+        self.assertEqual(problems, [], "\n".join(problems))
+        control = accounting_line_problems(self.rows[WINDOW_TRIGGERS[0]])
+        self.assertEqual(control, [], "the control arm (this run's own reading) is not green: %s" % control)
 
     def test_the_trigger_that_empties_the_session_still_grows_it_by_exactly_one(self):
         row = self.rows[NEW_PROJECT]
@@ -150,27 +219,26 @@ class TheTwoAccountsTest(unittest.TestCase):
                                    why="emptying the session is an action that really acted: %s" % row["raw"])
         self.assertEqual(row["state_fields"].get("has_session"), "0", row["raw"])
 
-    def test_the_column_check_goes_red_when_a_window_action_grows_the_account(self):
+    def test_the_line_count_check_goes_red_when_a_window_action_writes_two_lines(self):
         victim = WINDOW_TRIGGERS[0]
         doctored = dict(self.rows)
         fixed = dict(self.rows[victim])
-        fixed["account_delta"] = "1"
-        fixed["record_delta"] = "0"
+        fixed["record_delta"] = str(int(fixed["record_delta"]) + 1)
         doctored[victim] = fixed
-        expected = dict([(op, (1, "session")) for op in SESSION_TRIGGERS]
-                        + [(op, (0, "window")) for op in WINDOW_TRIGGERS])
-        problems = trigger_column_problems(doctored, expected)
-        self.assertTrue(problems, "fed a reading where a window action grew the session account, the"
+        problems = one_line_problems(doctored, SESSION_TRIGGERS + WINDOW_TRIGGERS)
+        self.assertTrue(problems, "fed a reading where a window action wrote two accounting lines, the"
                                   " criterion stayed green => it spins on nothing")
         self.assertIn(victim, " ".join(problems))
-        control = trigger_column_problems(self.rows, expected)
+        control = one_line_problems(self.rows, SESSION_TRIGGERS + WINDOW_TRIGGERS)
         self.assertEqual(control, [], "the control arm (this run's own readings) is not green: %s" % control)
 
     def test_every_op_wrote_exactly_one_accounting_line(self):
         match = re.search(r"^\[OK\] gui window probe: actions=\d+ ops=(?P<ops>\d+) "
                           r"account_lines=(?P<account>\d+) record_lines=(?P<record>\d+)", self.blob, re.M)
         self.assertIsNotNone(match, fold(self.blob))
-        self.assertEqual(int(match.group("ops")), len(self.OPS), fold(self.blob))
+        #   这一串调用是脚本里的：探针自己观测到几次最外层调用，它那几行 [STEP] 就说几次（脚本那条
+        #   输入不经过 --op 那个计数器，所以"ops="那一格数的是"这次读了几条 op"而不是"调了几次"）。
+        self.assertEqual(len(self.readings), len(self.OPS), fold(self.blob))
         self.assertEqual(int(match.group("account")) + int(match.group("record")), len(self.OPS),
                          fold(self.blob))
         expected = len(self.OPS) - len(WINDOW_TRIGGERS)
@@ -357,30 +425,49 @@ VIEW_STATE_METHODS = VIEW_STATE_ACTIONS + VIEW_STATE_BRANCHES + VIEW_STATE_INPUT
 BOOKKEEPING_METHODS = ("note_refusal", "note_console", "note_viewport_ledger",
                        "note_bone_pixel", "note_help_usage", "note_help_about", "note_quit", "note_playback")
 
+#: 这一族每一行脚本各一个名字：判据点名某一行时点的是它（标签那一格写的是"怎么写的"，不是
+#: 这条调用做了什么，所以那几行文本不是判据的把手）。
+ORBIT_VIEW = "mmdm.invoke_operator('move_camera', gesture='orbit', dx=40, dy=-20)"
+PAN_VIEW = "mmdm.invoke_operator('move_camera', gesture='pan', dx=10, dy=5)"
+ZOOM_VIEW = "mmdm.invoke_operator('move_camera', gesture='zoom', steps=2)"
+ALIGN_VIEW = "mmdm.invoke_operator('move_camera', gesture='align')"
+VIEW_MOUSE_PRESS = "mmdm.invoke_operator('view_mouse', phase='press', button='middle', x=100, y=100)"
+PANEL_TOGGLE = trigger("mmdm_action_view_panels")
+OUTLINE_ROW = "mmdm.invoke_operator('outline_row', row=9)"
+CONSOLE_ONE_LINE = "mmdm.invoke_operator('console', code='print(1)')"
+HELP_USAGE = trigger("mmdm_action_help_usage")
+HELP_ABOUT = trigger("mmdm_action_help_about")
+PLAY_TICKS = "mmdm.invoke_operator('play', ticks=3)"
+QUIT_ACTION = trigger("mmdm_action_quit")
+VIEWPORT_LEDGER_READ = "mmdm.invoke_operator('viewport_ledger')"
+APPEARANCE_READ = "mmdm.invoke_operator('appearance')"
+BONE_PIXEL_READ = "mmdm.invoke_operator('pixel_of', bone=0)"
+
 VIEW_STATE_OPS = (
-    ("move_camera", "orbit:40,-20"),
-    ("move_camera", "pan:10,5"),
-    ("move_camera", "zoom:2"),
-    ("move_camera", "align-camera"),
-    ("navigate_view", "view-mouse:press:middle:100,100"),
-    ("toggle_panel", "trigger:mmdm_action_view_panels"),
+    ("move_camera", ORBIT_VIEW),
+    ("move_camera", PAN_VIEW),
+    ("move_camera", ZOOM_VIEW),
+    ("move_camera", ALIGN_VIEW),
+    ("navigate_view", VIEW_MOUSE_PRESS),
+    ("toggle_panel", PANEL_TOGGLE),
 )
 BOOKKEEPING_OPS = (
-    ("note_refusal", "outline:9"),
-    ("note_console", "console:print(1)"),
-    ("note_help_usage", "trigger:mmdm_action_help_usage"),
-    ("note_help_about", "trigger:mmdm_action_help_about"),
-    ("note_playback", "play:3"),
-    ("note_quit", "trigger:mmdm_action_quit"),
+    ("note_refusal", OUTLINE_ROW),
+    ("note_console", CONSOLE_ONE_LINE),
+    ("note_help_usage", HELP_USAGE),
+    ("note_help_about", HELP_ABOUT),
+    ("note_playback", PLAY_TICKS),
+    ("note_quit", QUIT_ACTION),
 )
 #   票 05：这三条动词调的是声明为"读"的算子（pixel_of / viewport_ledger / 与 appearance 同一批装配），
 #   读一次一行账都不写 —— 那是本条判据的反面那一档，它自己那几条断言跟着改。
 BOOKKEEPING_READING_OPS = (
-    ("note_viewport_ledger", "ledger"),
-    ("note_viewport_assembly", "assemble"),
-    ("note_bone_pixel", "pixel-of:0"),
+    ("note_viewport_ledger", VIEWPORT_LEDGER_READ),
+    ("note_viewport_assembly", APPEARANCE_READ),
+    ("note_bone_pixel", BONE_PIXEL_READ),
 )
-LOADS = ("open-model:" + MODEL, "open-motion:" + MOTION)
+LOADS = ("mmdm.invoke_operator('open_model', path=%r)" % MODEL,
+         "mmdm.invoke_operator('open_motion', path=%r)" % MOTION)
 HOST_FACE_OPS = (LOADS + tuple(op for _name, op in VIEW_STATE_OPS) + tuple(op for _name, op in BOOKKEEPING_OPS)
                  + tuple(op for _name, op in BOOKKEEPING_READING_OPS))
 
@@ -470,10 +557,10 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_probe(*cls.OPS, profile="none")
+        cls.proc = run_probe([line for op in cls.OPS for line in guarded(op)], profile="none")
         cls.blob = text_of(cls.proc)
         cls.ordered = steps(cls.proc)
-        cls.rows = dict((row["op"], row) for row in cls.ordered)
+        cls.rows = the_rows(cls.ordered, cls.OPS)
         cls.decl_names = set(row["name"] for row in parse_rows())
         cls.operators = set(operator_face())
         cls.cells = state_cells_of_document(cls.ordered[-1]["state_fields"] if cls.ordered else {})
@@ -485,6 +572,7 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
 
     def test_the_run_gave_a_reading_for_every_op(self):
         self.assertTrue(self.ordered, "the probe printed no [STEP] line at all:\n%s" % fold(self.blob))
+        self.assertEqual(len(self.ordered), len(self.OPS), fold(self.blob))
         self.assertEqual(sorted(self.rows), sorted(self.OPS), fold(self.blob))
 
     def test_the_view_state_ops_land_in_the_front_end_record(self):
@@ -500,7 +588,7 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
         problems = host_face_column_problems(self.rows, BOOKKEEPING_READING_OPS, "a reading")
         self.assertEqual(problems, [], "\n".join(problems))
         doctored = dict(self.rows)
-        victim = "ledger"
+        victim = VIEWPORT_LEDGER_READ
         fixed = dict(self.rows[victim])
         #   反证要造的就是"这条读数真的跑成了、还落了一行账"：跑没跑成看 ok 那一格，所以那一格也要摆正。
         fixed["ok"] = "1"
@@ -509,7 +597,7 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
         doctored[victim] = fixed
         red = host_face_column_problems(doctored, BOOKKEEPING_READING_OPS, "a reading")
         self.assertTrue(red, "a reading that landed one accounting line went green")
-        self.assertIn(victim, "\n".join(red))
+        self.assertIn(self.rows[victim]["op"], "\n".join(red))
         named = "\n".join(red)
         self.assertIn("declared a reading", named,
                       "the red has to say what it expected (that operator is declared a reading and a reading"
@@ -554,7 +642,7 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
                          % (last["record_lines"], len(self.OPS), len(self.OPS) - len(LOADS), last["raw"]))
 
     def test_the_playback_tick_lands_in_the_front_end_record(self):
-        row = self.rows["play:3"]
+        row = self.rows[PLAY_TICKS]
         self.assertEqual((row["ok"], row["command"]), ("1", "playback_ticks"), row["raw"])
         self.assertEqual((int(row["account_delta"]), int(row["record_delta"])), (0, 1),
                          "the playback tick wrote %s session-account line(s) and %s front-end-record line(s):"
@@ -577,7 +665,7 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
 
 
     def test_a_host_face_op_put_on_the_session_account_is_red_and_names_that_column(self):
-        victim = "pan:10,5"
+        victim = PAN_VIEW
         doctored = dict(self.rows)
         fixed = dict(self.rows[victim])
         fixed["account_delta"] = "1"
@@ -586,12 +674,12 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
         problems = host_face_column_problems(doctored, VIEW_STATE_OPS, "view state")
         self.assertTrue(problems, "a view-state op that grew the session account went green")
         named = "\n".join(problems)
-        self.assertIn(victim, named, named)
+        self.assertIn(self.rows[victim]["op"], named, named)
         self.assertIn("SESSION ACCOUNT", named, named)
         self.assertIn("FRONT-END RECORD", named, named)
 
     def test_a_bookkeeping_op_put_on_the_session_account_is_red_and_names_that_column(self):
-        victim = "play:3"
+        victim = PLAY_TICKS
         doctored = dict(self.rows)
         fixed = dict(self.rows[victim])
         fixed["account_delta"] = "1"
@@ -600,7 +688,7 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
         problems = host_face_column_problems(doctored, BOOKKEEPING_OPS, "bookkeeping")
         self.assertTrue(problems, "a bookkeeping op that grew the session account went green")
         named = "\n".join(problems)
-        self.assertIn(victim, named, named)
+        self.assertIn(self.rows[victim]["op"], named, named)
         self.assertIn("SESSION ACCOUNT", named, named)
         self.assertEqual(host_face_column_problems(self.rows, VIEW_STATE_OPS, "view state"), [])
         self.assertEqual(host_face_column_problems(self.rows, BOOKKEEPING_OPS, "bookkeeping"), [])

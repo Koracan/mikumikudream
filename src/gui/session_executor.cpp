@@ -514,9 +514,12 @@ mmdm::ScriptReport run_builtin_script(const std::string &name, WindowSessionAcce
         report.text = report.refusal;
         return report;
     }
+    //   这一段跑在别人那一层里（脚本经菜单项落回一条内置脚本时就是如此）：跑完要把外面那一次的绑定
+    //   还回去，否则外面接着调算子时"谁在问"就丢了，那些算子会当场说没有窗口。
+    mmdm::SessionAccess *outer = mmdm::bound_session_access();
     mmdm::set_session_access(&binding);
     report = binding.script_interpreter().run(script->source);
-    mmdm::clear_session_access();
+    mmdm::set_session_access(outer);
     return report;
 }
 
@@ -701,6 +704,10 @@ void WindowSessionAccess::borrow_interaction_context(const std::string &operator
         return;
     *context = borrow_.borrow(operator_name);
 }
+
+void WindowSessionAccess::set_the_borrowed_surface(const std::string &surface) { borrow_.set_surface(surface); }
+
+void WindowSessionAccess::restore_the_borrowed_surface() { borrow_.set_surface(surface_); }
 
 void WindowSessionAccess::set_call_observer(WindowCallObserver observer) { call_observer_ = std::move(observer); }
 

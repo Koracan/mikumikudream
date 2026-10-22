@@ -227,7 +227,23 @@ def describe(block):
 
 
 
-def run_probe(ops=("trigger:mmdm_action_new_project",), **env_overrides):
+def trigger(action):
+    return "mmdm.invoke_operator('trigger_action', action=%r)" % action
+
+
+DEFAULT_SCRIPT = (trigger("mmdm_action_new_project"),)
+
+
+def write_script(source):
+    """这一跑的输入是一份脚本文件（探针只收文件，不收内联源码）。"""
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, "i18n-probe.py")
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("import mmdm\n" + source)
+    return path
+
+
+def run_probe(lines=DEFAULT_SCRIPT, **env_overrides):
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -235,9 +251,8 @@ def run_probe(ops=("trigger:mmdm_action_new_project",), **env_overrides):
     for name in ("MMDM_UI_LANG", "MMDM_I18N_CATALOG", "MMDM_UI_LANG_CLICKS"):
         env.pop(name, None)
     env.update(env_overrides)
-    argv = [environment.exe, "window_probe", "--profile", "none"]
-    for op in ops:
-        argv += ["--op", op]
+    script = write_script("".join(line + "\n" for line in lines))
+    argv = [environment.exe, "window_probe", "--profile", "none", "--script", script]
     return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", env=env, cwd=ROOT)
 
@@ -462,7 +477,8 @@ class LanguageSelectionTest(unittest.TestCase):
 
     def test_the_rendered_panels_follow_the_session_with_a_model_loaded(self):
         for code in ("zh", "en"):
-            proc = run_probe(ops=("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION),
+            proc = run_probe(lines=("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
+                                    "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION),
                              **env_for(code))
             self.assertEqual(proc.returncode, 0, "the probe has to be green:\n%s" % probe_blob(proc))
             block = i18n_blocks(proc)["window i18n after-ops"]

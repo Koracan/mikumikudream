@@ -18,6 +18,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 
 import portable_common as common
 import window_batch           # 那批字节的两格（身份 / 内容摘要）的解析（唯一一份实现，导入时不读仓库）
@@ -53,7 +54,7 @@ DIALOG_ANSWERS_ENV = "MMDM_FILE_DIALOG_ANSWERS"
 
 #: 探针的三行 schema（票 01 固定下来的；谁改了字段名，这条判据先红）。
 STEP_RE = re.compile(
-    r"^\[STEP\] window op (?P<index>\d+) (?P<op>\S+) ok=(?P<ok>[01]) status=(?P<status>\S*) "
+    r"^\[STEP\] window op (?P<index>\d+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>\S*) "
     r"action=(?P<action>\S*) command=(?P<command>\S*) account_delta=(?P<account_delta>-?\d+) "
     r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
     r"record_lines=(?P<record_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
@@ -196,23 +197,29 @@ def model_facts(name=WINDOW_PATH_MODEL, fixtures=None):
     return {"path": path, "sha256": digest, "bones": bones}, []
 
 
-def window_path_ops(inbox, project, scrub):
-    """这条判据的 op 脚本（**唯一一份**：文档、票面、判据都引它）。
+def window_path_entry(action):
+    return "mmdm.invoke_operator('trigger_action', action=%r)" % action
 
-    走的是**菜单项**（`trigger:mmdm_action_*`）而不是绕开菜单的旁路 —— 判的就是"点得动"。
-    **顺序必须与 window_path_answers() 的消耗顺序一致**：4 个 trigger 依次吃掉队列里的 4 个路径。
+
+def window_path_scrub(frame):
+    return "mmdm.invoke_operator('set_frame', frame=%d)" % frame
+
+
+def window_path_ops(inbox, project, scrub):
+    """这条判据的脚本（**唯一一份**：文档、票面、判据都引它）。
+
+    走的是**菜单项**（trigger_action 点那四个稳定名）而不是绕开菜单的旁路 —— 判的就是"点得动"。
+    **顺序必须与 window_path_answers() 的消耗顺序一致**：4 个菜单项依次吃掉队列里的 4 个路径。
     """
-    model = os.path.join(inbox, WINDOW_PATH_MODEL)
-    motion = os.path.join(inbox, WINDOW_PATH_MOTION)
     return [
-        "trigger:mmdm_action_import_pmx",           # ① 菜单：导入 PMX 模型（答案队列 #1 = 模型）
-        "trigger:mmdm_action_import_vmd",           # ① 菜单：导入 VMD 动作（队列 #2 = 动作）
-        "frame:%d" % scrub,                         # ② 擦洗（不是 0、也不是末帧）
-        "trigger:mmdm_action_save_project",         # ③ 菜单：保存工程（队列 #3 = 工程文件）
-        "frame:0",                                  #    回到第 0 帧（第 1 步的内容摘要应当逐字回来）
-        "trigger:mmdm_action_open_project",         # ③ 菜单：打开工程（队列 #4 = 同一个文件）
-        "frame:%d" % scrub,                         # ③ 同一帧、同一批字节，必须逐字相同
-        "trigger:mmdm_action_new_project",          # ④ 菜单：新建工程（会话真的回到空）
+        window_path_entry("mmdm_action_import_pmx"),      # ① 菜单：导入 PMX 模型（答案队列 #1 = 模型）
+        window_path_entry("mmdm_action_import_vmd"),      # ① 菜单：导入 VMD 动作（队列 #2 = 动作）
+        window_path_scrub(scrub),                         # ② 擦洗（不是 0、也不是末帧）
+        window_path_entry("mmdm_action_save_project"),    # ③ 菜单：保存工程（队列 #3 = 工程文件）
+        window_path_scrub(0),                             #    回到第 0 帧（第 1 步的内容摘要应当逐字回来）
+        window_path_entry("mmdm_action_open_project"),    # ③ 菜单：打开工程（队列 #4 = 同一个文件）
+        window_path_scrub(scrub),                         # ③ 同一帧、同一批字节，必须逐字相同
+        window_path_entry("mmdm_action_new_project"),     # ④ 菜单：新建工程（会话真的回到空）
     ]
 
 
@@ -224,10 +231,23 @@ def window_path_answers(inbox, project):
             project]
 
 
-def run_window_probe(root, ops, answers=(), cwd=None, timeout=WINDOW_PATH_TIMEOUT, env=None,
+def write_window_path_script(script):
+    """这一跑的脚本落成盘上一份**文件**（探针只收文件，不收内联源码）。-> (目录, 路径)。
+
+    目录造在系统临时目录里：这条判据的 cwd 与输入都在**包外**，脚本也一样。
+    """
+    directory = tempfile.mkdtemp(prefix="mmdm-window-path-")
+    path = os.path.join(directory, "window-path.py")
+    with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("import mmdm\n" + "".join(line + "\n" for line in script))
+    return directory, path
+
+
+def run_window_probe(root, script, answers=(), cwd=None, timeout=WINDOW_PATH_TIMEOUT, env=None,
                        entry=WINDOW_PATH_ENTRY):
     """跑一次**包里那个** GUI 的 window_probe 入口（净化环境 + cwd 在包外）。-> (rc, 原始输出)。
 
+    script 是这一跑的脚本行；它们先落成盘上一份文件，再作为 --script 交进去。
     env 给「那次读额外要的东西」用 —— 语言由调用方**点名**之后传进来（见 packaged_actions 与
     common.render_env），这里不替谁猜一种。
     """
@@ -235,8 +255,8 @@ def run_window_probe(root, ops, answers=(), cwd=None, timeout=WINDOW_PATH_TIMEOU
     #   新入口名形态：argv[1] 是**入口名**（window_probe），不是旧的 flag 形态（--window-probe）。
     #   票 15 第一项判的就是这件事，所以 argv 的第一格由常量给，不在这里手写字符串。
     argv = [exe, entry]
-    for op in ops:
-        argv += ["--op", op]
+    directory, path = write_window_path_script(script)
+    argv += ["--script", path]
     extra = {DIALOG_ANSWERS_ENV: ";".join(answers)} if answers else None
     env = env if env is not None else common.purified_env(extra)
     workdir = cwd or os.path.dirname(exe)
@@ -245,11 +265,13 @@ def run_window_probe(root, ops, answers=(), cwd=None, timeout=WINDOW_PATH_TIMEOU
                               encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, "cannot run %r: %s" % (argv, exc)
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
 def packaged_actions(root, language, timeout=WINDOW_PATH_TIMEOUT):
-    """跑一次包里那个 GUI（**一个无害的 op**），把 app_actions() 那张表**用点名的那种语言**读回来。
+    """跑一次包里那个 GUI（**一条无害的调用**），把 app_actions() 那张表**用点名的那种语言**读回来。
 
     语言是**必填参数**：包要装每一种语言，而那次读的每个字节都会进包 —— 不点名就让它跟着构建机的
     区域走，正是要消灭的那件事（所以这里不给默认值）。
@@ -262,7 +284,7 @@ def packaged_actions(root, language, timeout=WINDOW_PATH_TIMEOUT):
         return [], ["[FAIL] cannot create a working directory outside the package and outside the repository (reading the menu listing means running that exe there): %s"
                     % "; ".join(tried)]
     try:
-        rc, blob = run_window_probe(root, ["trigger:mmdm_action_help_about"], cwd=work,
+        rc, blob = run_window_probe(root, [window_path_entry("mmdm_action_help_about")], cwd=work,
                                     timeout=timeout, env=common.render_env(language))
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -280,7 +302,7 @@ def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEO
     """票 15 第一项 窗口路径走**新入口名**：包里那个 GUI 的 argv[1] 是入口名，不是旧的 flag 形态。
 
     判两件事（各有一个会失败的路径）：
-      ① 正控：新入口名那条路**真的**跑得起来（一条无害的 op，净化环境 + cwd 在包外），
+      ① 正控：新入口名那条路**真的**跑得起来（一条无害的调用，净化环境 + cwd 在包外），
          而它报出的东西与 check_window_path 判的是同一批读数（会话状态 + 要上传那批字节的
          sha256）—— 判据的形状不变。
       ② 反向：旧的 flag 形态**不再**被接受（rc=2 且点名是哪个 flag 不认识）。这一条是"判据不许
@@ -308,9 +330,9 @@ def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEO
     if inside:
         return 2, lines + ["[FAIL] window path entry name: the working directory %s is inside %s" % (work_root, inside[0])], ""
     try:
-        #   一条无害的 op（点"关于"那个菜单项）：它不碰会话也不碰视口，于是这一臂只判"入口跑不跑得起来
-        #   + 判据读的那几格还在不在"，不重复 check_window_path 的那 8 条 op。
-        probe_op = "trigger:mmdm_action_help_about"
+        #   一条无害的调用（点"关于"那个菜单项）：它不碰会话也不碰视口，于是这一臂只判"入口跑不跑得起来
+        #   + 判据读的那几格还在不在"，不重复 check_window_path 的那 8 条调用。
+        probe_op = window_path_entry("mmdm_action_help_about")
         rc_new, blob = run_window_probe(root, [probe_op], cwd=work_root, timeout=timeout)
         note(rc_new == 0,
              "the new entry name %s works (rc=0; the packaged binary accepts this argv[1])" % WINDOW_PATH_ENTRY,
@@ -430,7 +452,7 @@ def check_catalog_rendering(root, language=None, work_root=None, timeout=WINDOW_
     try:
         #   语言是**点名**的（不点名就让它跟着构建机的区域走，那正是要消灭的那件事）；
         #   环境是净化环境 + 那一格 —— 除此之外与窗口路径那条判据用同一个构造。
-        rc, blob = run_window_probe(root, ["trigger:mmdm_action_help_about"], cwd=work_root,
+        rc, blob = run_window_probe(root, [window_path_entry("mmdm_action_help_about")], cwd=work_root,
                                     timeout=timeout, env=common.render_env(language))
         if rc != 0:
             return 2, lines + ["[FAIL] the %s entry point of the packaged GUI will not run (rc=%d): %s"
@@ -534,8 +556,8 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
     step, state = fields(0)
     note(step["ok"] == "1" and step["action"] == "mmdm_action_import_pmx"
          and step["command"] == "open_model" and step["account_delta"] == "1",
-         "(1) import the PMX (trigger:%s): ok=1 command=open_model account_delta=1" % step["op"],
-         "(1) importing the PMX: the verdict of trigger:%s is ok=%s action=%s command=%s account_delta=%s -- "
+         "(1) import the PMX (%s): ok=1 command=open_model account_delta=1" % step["op"],
+         "(1) importing the PMX: the verdict of %s is ok=%s action=%s command=%s account_delta=%s -- "
          "clicking it and nothing happening is exactly what this one has to condemn (the session's own account does not grow by a single line => that entry is not wired to the session)"
          % (step["op"], step["ok"], step["action"] or "-", step["command"] or "-", step["account_delta"]))
     note(state.get("has_session") == "1" and state.get("has_model") == "1"
@@ -549,8 +571,8 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
     step, state = fields(1)
     note(step["ok"] == "1" and step["action"] == "mmdm_action_import_vmd"
          and step["command"] == "open_motion" and step["account_delta"] == "1",
-         "① 导入 VMD（trigger:%s）：ok=1 command=open_motion account_delta=1" % step["op"],
-         "① 导入 VMD：trigger:%s 的结论是 ok=%s command=%s account_delta=%s"
+         "① 导入 VMD（%s）：ok=1 command=open_motion account_delta=1" % step["op"],
+         "① 导入 VMD：%s 的结论是 ok=%s command=%s account_delta=%s"
          % (step["op"], step["ok"], step["command"] or "-", step["account_delta"]))
     note(state.get("has_model") == "1" and state.get("has_motion") == "1",
          "① 会话里有了模型与动作：has_model=1 has_motion=1",
@@ -583,7 +605,7 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
     step, _state = fields(3)
     note(step["ok"] == "1" and step["action"] == "mmdm_action_save_project"
          and step["command"] == "save_project",
-         "(3) save the project (trigger:%s): ok=1 command=save_project" % step["op"],
+         "(3) save the project (%s): ok=1 command=save_project" % step["op"],
          "(3) saving the project: ok=%s action=%s command=%s message=%s"
          % (step["ok"], step["action"] or "-", step["command"] or "-", step["message"]))
 
@@ -600,7 +622,7 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
     step, state = fields(5)
     note(step["ok"] == "1" and step["action"] == "mmdm_action_open_project"
          and step["command"] == "open_project" and state.get("from_project") == "1",
-         "(3) open the project (trigger:%s): ok=1 command=open_project from_project=1 project=%s"
+         "(3) open the project (%s): ok=1 command=open_project from_project=1 project=%s"
          % (step["op"], state.get("project")),
          "(3) opening the project: ok=%s action=%s command=%s from_project=%s message=%s"
          % (step["ok"], step["action"] or "-", step["command"] or "-",
@@ -628,7 +650,7 @@ def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_sourc
     note(step["ok"] == "1" and step["command"] == "new_project"
          and state.get("has_session") == "0" and state.get("has_model") == "0"
          and state.get("has_motion") == "0",
-         "(4) new project (trigger:%s): ok=1 the session is empty again (has_session=0 has_model=0 has_motion=0)"
+         "(4) new project (%s): ok=1 the session is empty again (has_session=0 has_model=0 has_motion=0)"
          % step["op"],
          "(4) new project: ok=%s command=%s has_session=%s has_model=%s has_motion=%s message=%s"
          % (step["ok"], step["command"] or "-", state.get("has_session"), state.get("has_model"),
@@ -710,7 +732,7 @@ def check_window_path(root, work_root=None, fixtures=None, timeout=WINDOW_PATH_T
         answers = window_path_answers(inbox, project)
         lines.append("[INFO] window path: working directory %s (outside the package and outside the repository); the inputs were copied in from %s (model + motion), "
                      "the products land in %s" % (work_root, fixtures or FIXTURES_DIR, outbox))
-        lines.append("[INFO] the op script of the window path (the single copy: check_portable.window_path_ops): %s"
+        lines.append("[INFO] the script of the window path (the single copy: check_portable.window_path_ops): %s"
                      % " | ".join(ops))
         rc, blob = run_window_probe(root, ops, answers=answers, cwd=work_root, timeout=timeout)
         lines += judge_window_path(blob, ops, expect_end, scrub, project,

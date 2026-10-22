@@ -81,6 +81,11 @@ class SessionAccess {
 
     virtual void borrow_interaction_context(const std::string &operator_name, InteractionContext *context) = 0;
 
+    //  借出去那一份 context 的前台名（"谁在问"那一格）。默认由借出的那一方自己定；控制台借外层
+    //  那一份跑一段代码时临时改成"console"，跑完恢复 —— 只有那一段代码用得上这两格。
+    virtual void set_the_borrowed_surface(const std::string &) {}
+    virtual void restore_the_borrowed_surface() {}
+
     virtual mmdm::CallStatus run_the_operator(const std::string &operator_name, const mmdm::Params &params,
                                               mmdm::OperatorResult &out, std::string *problem);
 

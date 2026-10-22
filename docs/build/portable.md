@@ -169,8 +169,8 @@ sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单�
 - CLI：`--version` / `--python-info`（必须说 `python home source: portable`）/ `--data-dir`（数据根 = 解压位置）；
 - 一次完整烘焙：把 `assets/fixtures/single-body-drop.{pmx,vmd}` 拷到仓库外再喂给包里的 `mmdm.exe bake ...`，产物落仓库外，并核对它的 manifest 里没有仓库路径；
 - GUI：`--smoke-test`（整棵控件树）+ `--screenshot 640x480`（真的出图：PNG 的 IHDR 宽高等于请求的尺寸、颜色数 > 8、报告里 `nonblank=true`）；
-- 窗口路径：解压出来的 `MikuMikuDream.exe` 跑 `window_probe --op ...`。新入口名就是它，旧的 `--window-probe`
-  形态那个二进制已经点名拒绝了。它真的 `QAction::trigger()` 那几个菜单项：导入 PMX → 导入 VMD → 擦洗 →
+- 窗口路径：解压出来的 `MikuMikuDream.exe` 跑 `window_probe --script <一份脚本>`。新入口名就是它，旧的
+  `--window-probe` 形态那个二进制已经点名拒绝了。它真的 `QAction::trigger()` 那几个菜单项：导入 PMX → 导入 VMD → 擦洗 →
   存工程 → 读工程 → 新建。判三条：① 会话里有模型有动作且活末帧 == 动作末帧；② 擦洗之后要上传的那批字节
   的内容摘要变（探针自己点名算出来的那 64 位）；③ 工程文件 存 → 读之后同一帧那批字节的内容摘要逐字相同
   （外加：回到第 0 帧时与第 0 帧那一份逐字相同）。身份那一格（探针行上的 `upload=`）只判形状：它里面有两个
@@ -211,11 +211,11 @@ README 那一族 key 与动作清单 / 端口那份契约的双向对死在 `tes
 `mise run pack` → `tools/pack_portable.py` 在打 zip 之前跑 `tools/check_portable.py` 的全部判据，最后几条
 问的是这棵树用得起来吗（都要真的起包里那个 exe）：
 
-1. 窗口路径：净化环境里真的走一遍上面那 8 条 op（`check_portable.check_window_path()`）；
+1. 窗口路径：净化环境里真的走一遍上面那 8 条调用（`check_portable.check_window_path()`）；
 2. README 的那一节：包内每一份语言版的 README 里"怎么把一个模型和一段动作装上（照着做）"与包里那个二进制
    自己用同一种语言报的 `app_actions()` 逐字一致（`check_portable.check_readmes()` /
    `check_readme_walkthrough()`），以及按语言的范围（`check_readme_language_scope()`，见上一节）；
-3. 新入口名：那条 op 脚本走的是 `MikuMikuDream.exe window_probe ...`（入口名），旧的 `--window-probe` 形态
+3. 新入口名：那份脚本走的是 `MikuMikuDream.exe window_probe ...`（入口名），旧的 `--window-probe` 形态
    必须被那个二进制点名拒绝（`check_window_path_entry_name()`）；
 4. 界面文案目录真的被读到了：每种语言各一次，窗口标题 / 菜单 / 面板标题三处读数 = 包内那份
    `i18n/catalog.tsv` 的文本（不是 key）（`check_catalog_rendering()`）；
@@ -231,16 +231,16 @@ README 那一族 key 与动作清单 / 端口那份契约的双向对死在 `tes
     <python> tools\check_portable.py --root <包树> --no-dumpbin   # 全部判据（含窗口路径）
     <python> tools\check_portable.py --root <包树> --self-test    # 每条反证都在副本上真的跑一遍
 
-窗口路径的 op 脚本只有一份（`check_portable.window_path_ops()`），顺序 = 对话框答案队列的消耗顺序：
+窗口路径的脚本只有一份（`check_portable.window_path_ops()`），顺序 = 对话框答案队列的消耗顺序：
 
-    trigger:mmdm_action_import_pmx       # 菜单：导入 PMX 模型（答案队列 #1 = 包外那份 .pmx）
-    trigger:mmdm_action_import_vmd       # 菜单：导入 VMD 动作（#2 = 包外那份 .vmd）
-    frame:<末帧的一半>                     # 擦洗（末帧 = 资产清单里那份动作的 key_frames 最大值）
-    trigger:mmdm_action_save_project     # 菜单：保存工程（#3 = 包外的一个 .project.json）
-    frame:0                              # 回到第 0 帧（那一批的内容摘要应当逐字回来）
-    trigger:mmdm_action_open_project     # 菜单：打开工程（#4 = 同一个文件）
-    frame:<末帧的一半>                     # 同一帧、同一批字节的内容摘要，必须逐字相同
-    trigger:mmdm_action_new_project      # 菜单：新建工程（会话真的回到空）
+    trigger_action action=mmdm_action_import_pmx    # 菜单：导入 PMX 模型（答案队列 #1 = 包外那份 .pmx）
+    trigger_action action=mmdm_action_import_vmd    # 菜单：导入 VMD 动作（#2 = 包外那份 .vmd）
+    set_frame frame=<末帧的一半>                     # 擦洗（末帧 = 资产清单里那份动作的 key_frames 最大值）
+    trigger_action action=mmdm_action_save_project  # 菜单：保存工程（#3 = 包外的一个 .project.json）
+    set_frame frame=0                               # 回到第 0 帧（那一批的内容摘要应当逐字回来）
+    trigger_action action=mmdm_action_open_project  # 菜单：打开工程（#4 = 同一个文件）
+    set_frame frame=<末帧的一半>                     # 同一帧、同一批字节的内容摘要，必须逐字相同
+    trigger_action action=mmdm_action_new_project   # 菜单：新建工程（会话真的回到空）
 
 "菜单是死项"这件事再也过不去。反证（票面 Comments 有原始输出）是把包里那个 exe 换成注掉一处 connect 的
 构建，于是探针点名那个菜单项、打包与验收当场红。
