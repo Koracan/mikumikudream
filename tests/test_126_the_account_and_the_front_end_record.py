@@ -20,6 +20,9 @@ from test_123_session_state_shape import (  # noqa: E402
     declaration_reading_text, read_declaration_rows as parse_rows,
 )
 from api_json_support import operator_face  # noqa: E402
+from account_declaration_support import (  # noqa: E402
+    accounting_line_problems, record_only_problems, the_operator_face,
+    the_two_faces_that_must_differ)
 
 BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
@@ -448,30 +451,16 @@ def view_cell_problems(cells):
             if "camera" in name or "panel" in name or name.startswith("view_") or name.endswith("_view")]
 
 
-def host_face_column_problems(rows, pairs, family, wanted=1):
+def host_face_column_problems(rows, pairs, family, face=None):
+    """这一族每条调用落了几行账：读的是产品那条算子的声明（a_reading），不是"这一族该几行"的手抄数。"""
     problems = []
     for method, op in pairs:
         row = rows.get(op)
         if row is None:
             problems.append("%s (%s, %s): the probe printed no [STEP] line for it" % (op, method, family))
             continue
-        account = int(row["account_delta"])
-        record = int(row["record_delta"])
-        if account + record != wanted:
-            if wanted == 0:
-                problems.append("%s (%s, %s): wrote %d session-account line(s) and %d front-end-record line(s)"
-                                " (expected NONE: this op calls an operator declared a reading, and a reading"
-                                " writes not one accounting line)"
-                                % (op, method, family, account, record))
-                continue
-            problems.append("%s (%s, %s): wrote %d session-account line(s) and %d front-end-record line(s)"
-                            " (expected exactly ONE accounting line altogether)"
-                            % (op, method, family, account, record))
-            continue
-        if account != 0:
-            problems.append("%s (%s, %s): wrote %d line(s) to the SESSION ACCOUNT and %d to the FRONT-END"
-                            " RECORD (expected the front-end record: this one does not change the session)"
-                            % (op, method, family, account, record))
+        problems += accounting_line_problems(row, face=face, label="%s (%s, %s)" % (op, method, family))
+        problems += record_only_problems(row, family, face)
     return problems
 
 
@@ -508,17 +497,50 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
 
     def test_the_three_reading_ops_write_not_one_accounting_line(self):
         #   票 05：pixel-of / ledger / assemble 调的是声明为"读"的算子，读一次一行账都不写。
-        problems = host_face_column_problems(self.rows, BOOKKEEPING_READING_OPS, "a reading", wanted=0)
+        problems = host_face_column_problems(self.rows, BOOKKEEPING_READING_OPS, "a reading")
         self.assertEqual(problems, [], "\n".join(problems))
         doctored = dict(self.rows)
         victim = "ledger"
         fixed = dict(self.rows[victim])
+        #   反证要造的就是"这条读数真的跑成了、还落了一行账"：跑没跑成看 ok 那一格，所以那一格也要摆正。
+        fixed["ok"] = "1"
+        fixed["account_delta"] = "0"
         fixed["record_delta"] = "1"
         doctored[victim] = fixed
-        red = host_face_column_problems(doctored, BOOKKEEPING_READING_OPS, "a reading", wanted=0)
+        red = host_face_column_problems(doctored, BOOKKEEPING_READING_OPS, "a reading")
         self.assertTrue(red, "a reading that landed one accounting line went green")
         self.assertIn(victim, "\n".join(red))
-        self.assertIn("NONE", "\n".join(red), "the red has to say what it expected: %s" % red)
+        named = "\n".join(red)
+        self.assertIn("declared a reading", named,
+                      "the red has to say what it expected (that operator is declared a reading and a reading"
+                      " writes not one accounting line): %s" % named[:800])
+
+    def test_a_reading_declared_as_a_doing_turns_that_assertion_red_and_names_the_operator(self):
+        """反证：在声明面上把一条读数翻成"做"，同一条判据必须红，并点名那条算子。"""
+        method, op = BOOKKEEPING_READING_OPS[0]
+        row = self.rows[op]
+        command = str(row.get("command") or "")
+        self.assertTrue(command, "the [STEP] line of %s names no command, so there is no declaration to flip"
+                        % op)
+        flipped = the_two_faces_that_must_differ(the_operator_face(), command)
+        problems = host_face_column_problems(self.rows, [(method, op)], "a reading", face=flipped)
+        self.assertTrue(problems, "a reading declared as a doing went green: that assertion cannot see a"
+                                  " declaration that does not match what the call did")
+        named = "\n".join(problems)
+        self.assertIn(command, named, "the red has to name the operator it judged: %s" % named[:700])
+        self.assertIn("declared a doing", named, "the red has to say what it read off the declaration: %s"
+                      % named[:700])
+        #   另一面：把一条"做"翻成"读"，它落的正是那一行账，所以也要红。
+        method2, op2 = BOOKKEEPING_OPS[0]
+        row2 = self.rows[op2]
+        command2 = str(row2.get("command") or "")
+        flipped2 = the_two_faces_that_must_differ(the_operator_face(), command2) \
+            if command2 in the_operator_face() else None
+        if flipped2 is not None:
+            problems2 = host_face_column_problems(self.rows, [(method2, op2)], "bookkeeping", face=flipped2)
+            self.assertTrue(problems2, "a doing declared as a reading went green")
+            self.assertIn(command2, "\n".join(problems2))
+        print("[T126] counter-proof arm: red as it must be -- %s" % named[:700])
 
     def test_the_session_account_only_grew_by_the_two_loads(self):
         last = self.ordered[-1]
