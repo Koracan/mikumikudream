@@ -24,6 +24,7 @@ from test_62_viewport_timeline_binding import (  # noqa: E402
     BATCH_NUMBERS,
     FIXTURE_MODEL,
     FIXTURE_MOTION,
+    call,
     ledger_cells_of,
     run_probe,
     steps,
@@ -54,7 +55,8 @@ def cell_problems(cells, expected):
 class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
     """上传账自己报的那几格：没变的那三族不重建、不重传；顶点流在批次身份变了的那一拍才重传。"""
 
-    OPS = ["open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, "frame:5", "ledger"]
+    OPS = [call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
+           call("set_frame", frame=5), call("viewport_ledger")]
     LEDGER_OP = 3
 
     @classmethod
