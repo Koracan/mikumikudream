@@ -66,6 +66,15 @@ def digest_scope_code(scope):
             % (DIGEST_COMMAND, scope))
 
 
+def write_script(name, lines):
+    """这一跑的输入是一份脚本文件（探针只收文件，不收内联源码）。"""
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, name)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("import mmdm\n" + "".join(line + "\n" for line in lines))
+    return path
+
+
 def case_problems(label, scope, answer, frame=None, wanted=None):
     if not isinstance(answer, dict):
         return ["%s (%s): the answer is not an object: %r" % (label, scope, answer)]
@@ -247,14 +256,19 @@ class TheDigestOperatorTest(unittest.TestCase):
         env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
         env["QT_QPA_PLATFORM"] = "offscreen"
         env["MMDM_DATA_DIR"] = os.path.join(TMP, "probe")
-        argv = [environment.exe, "window_probe",
-                "--op", "console:import mmdm",
-                "--op", "console:mmdm.invoke_operator('open_model', path=%r)['data']" % model.replace("\\", "/"),
-                "--op", "console:mmdm.invoke_operator('open_motion', path=%r)['data']" % motion.replace("\\", "/"),
-                "--op", "console:mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME,
-                "--op", "console:print(%r + mmdm.invoke_operator('%s', scope=%r, frame='None',"
-                        " start_frame='None', preview='None')['data']['%s'])"
-                        % (CONSOLE_MARK, DIGEST_COMMAND, FRAME_SCOPE, VALUE_CELL)]
+        #   这段代码跑在那个窗口自己的控制台面板里（一次执行，面板的命名空间跨语句留住），判的仍是
+        #   "控制台这条路算出的摘要与脚本那条路算出的相同"。
+        code = "; ".join(
+            ["import mmdm",
+             "mmdm.invoke_operator('open_model', path=%r)['data']" % model.replace("\\", "/"),
+             "mmdm.invoke_operator('open_motion', path=%r)['data']" % motion.replace("\\", "/"),
+             "mmdm.invoke_operator('set_frame', frame=%d)['data']" % WARM_FRAME,
+             "print(%r + mmdm.invoke_operator('%s', scope=%r, frame='None',"
+             " start_frame='None', preview='None')['data']['%s'])"
+             % (CONSOLE_MARK, DIGEST_COMMAND, FRAME_SCOPE, VALUE_CELL)])
+        script = write_script("console-face.py",
+                              ["mmdm.invoke_operator('console', code=%r)['data']" % code])
+        argv = [environment.exe, "window_probe", "--script", script]
         proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", env=env, cwd=ROOT)
         # 探针那几行里既有打印的行也有回显的代码行（代码里就带那个标记），所以只认跟着 64 位十六进制的那几次

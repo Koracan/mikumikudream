@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+import hashlib
 import os
 import re
 import subprocess
@@ -14,6 +15,8 @@ if HERE not in sys.path:
 from test_59_window_wiring import gui_environment  # noqa: E402
 from test_13_gui_shell import launch_key, produces_product, SAME_COMMAND  # noqa: E402
 from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
+from account_declaration_support import the_operator_face  # noqa: E402
+from gui_entries_support import declared_params_of, rendered_params  # noqa: E402
 
 import tmp_root
 
@@ -34,7 +37,13 @@ STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
 
 PANEL_WIDGETS = ("mmdm_dock_console", "mmdm_console_output")
 CONSOLE_ACTION = "mmdm_action_view_console"
-CONSOLE_VERB = "console:"
+#: 这一族的判据读的是窗口那个控制台面板：它今天是一条算子（名字与参数在手边这份声明里）。
+CONSOLE_OPERATOR = "console"
+#: 这一族里那几个菜单项与窗口那条路各一行（判据点名某一行时点的是这一行）。
+UNDO_ACTION = "mmdm_action_undo"
+REDO_ACTION = "mmdm_action_redo"
+SET_FRAME_7 = "mmdm.invoke_operator('set_frame', frame=7)['data']"
+OUTLINE_ROW_2 = "mmdm.invoke_operator('outline_row', row=2)['data']"
 SCRIPT_ENTRY = "python"
 
 # 那两句具名拒绝只有一处实现：判据不抄它们，只把两个前端读到的逐字比
@@ -77,15 +86,51 @@ def run_gui(*argv, **kwargs):
     return proc
 
 
-def run_ops(*ops):
-    argv = ["window_probe", "--profile", "none"]
-    for op in ops:
-        argv += ["--op", op]
-    return run_gui(*argv)
+def trigger(action):
+    return "mmdm.invoke_operator('trigger_action', action=%r)['data']" % action
 
 
-def opened(*ops):
-    return run_ops("open-model:" + MODEL, "open-motion:" + MOTION, *ops)
+def console_call(code):
+    """一条控制台调用：这一段代码跑在那扇窗口自己的控制台面板里（面板的命名空间跨执行留住）。"""
+    return "mmdm.invoke_operator(%r, code=%r)['data']" % (CONSOLE_OPERATOR, code)
+
+
+def console_codes(codes):
+    """一串控制台调用：一条被拒（那一条的结论就留在面板上）不打断后面那几条。
+
+    旧的输入形态里每一条是一次独立调用；脚本里这句话由这一段 try 说出来 —— 判据判的仍是"每一条都
+    各留一行读数、面板把它们都记下来"。
+    """
+    lines = ["import mmdm"]
+    for code in codes:
+        lines += ["try:",
+                  "    mmdm.invoke_operator(%r, code=%r)['data']" % (CONSOLE_OPERATOR, code),
+                  "except mmdm.ContextRefusedError:",
+                  "    pass"]
+    return lines
+
+
+def write_script(lines):
+    """这一跑的输入是一份脚本文件（探针只收文件，不收内联源码）。
+
+    文件名由内容定：两条不同的脚本落在两个路径上，于是"逐字相同的命令行共用一扇窗口"这条预算纪律
+    仍然只对逐字相同的输入生效。
+    """
+    os.makedirs(TMP, exist_ok=True)
+    source = "import mmdm\n" + "".join(line + "\n" for line in lines)
+    path = os.path.join(TMP, "probe-%s.py" % hashlib.sha256(source.encode("utf-8")).hexdigest()[:16])
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(source)
+    return path
+
+
+def run_ops(*lines):
+    return run_gui("window_probe", "--profile", "none", "--script", write_script(lines))
+
+
+def opened(*lines):
+    return run_ops("mmdm.invoke_operator('open_model', path=%r)['data']" % MODEL,
+                   "mmdm.invoke_operator('open_motion', path=%r)['data']" % MOTION, *lines)
 
 
 def console_lines(proc):
@@ -172,8 +217,8 @@ class TheViewMenuTogglesThePanelTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.probe = opened("trigger:" + CONSOLE_ACTION, "trigger:" + CONSOLE_ACTION,
-                         "trigger:" + CONSOLE_ACTION)
+        cls.probe = opened(trigger(CONSOLE_ACTION), trigger(CONSOLE_ACTION),
+                         trigger(CONSOLE_ACTION))
         cls.readings = [fields["visible"]
                         for _index, fields in sorted(console_lines(cls.probe).items())]
 
@@ -211,12 +256,12 @@ class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
     """
 
     def test_running_that_op_is_what_the_panel_shows(self):
-        proc = opened(CONSOLE_VERB + "marker = 1234", CONSOLE_VERB + "marker + 1")
+        proc = opened(console_call("marker = 1234"), console_call("marker + 1"))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         rows = step_rows(proc)
-        indexes = [row["index"] for row in rows if row["op"].startswith(CONSOLE_VERB)]
+        indexes = [row["index"] for row in rows if row["op"].startswith(CONSOLE_OPERATOR)]
         self.assertEqual(len(indexes), 2,
-                         "both console: ops need readings: %r" % indexes)
+                         "both console calls need readings: %r" % indexes)
         panels = console_lines(proc)
         last = panels[indexes[-1]]["text"]
         self.assertIn("1235", last,
@@ -233,8 +278,8 @@ class TheNamespacePersistsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = opened(*[CONSOLE_VERB + code for code in cls.CODES])
-        cls.rows = [row for row in step_rows(cls.proc) if row["op"].startswith(CONSOLE_VERB)]
+        cls.proc = opened(*[console_call(code) for code in cls.CODES])
+        cls.rows = [row for row in step_rows(cls.proc) if row["op"].startswith(CONSOLE_OPERATOR)]
         cls.indexes = [row["index"] for row in cls.rows]
         cls.panels = console_lines(cls.proc)
 
@@ -244,7 +289,7 @@ class TheNamespacePersistsTest(unittest.TestCase):
     def test_the_probe_is_green_and_every_console_op_ran(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
         self.assertEqual(len(self.rows), len(self.CODES),
-                         "every console: op needs a [STEP] line: %d" % len(self.rows))
+                         "every console call needs a [STEP] line: %d" % len(self.rows))
         for row in self.rows:
             self.assertEqual(row["ok"], "1", "this one did not run: %s" % fold(row["message"]))
             self.assertGreaterEqual(int(row["record_delta"]), 1,
@@ -273,8 +318,8 @@ class TheNamespacePersistsTest(unittest.TestCase):
                          "the number of executions in this namespace does not match the real count: %s" % last)
 
     def test_a_fresh_namespace_would_not_see_the_variable(self):
-        proc = opened(CONSOLE_VERB + "import mmdm", CONSOLE_VERB + "a_name_that_was_never_defined")
-        row = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_VERB)][-1]
+        proc = opened(console_call("import mmdm"), console_call("a_name_that_was_never_defined"))
+        row = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_OPERATOR)][-1]
         self.assertEqual(row["ok"], "0", "reading an undefined name passed anyway: %s" % fold(row["message"]))
         self.assertIn("NameError", row["message"],
                       "the error carries no traceback (the console wants an error with a traceback): %s" % fold(row["message"]))
@@ -358,8 +403,8 @@ class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
         ]
         cls.PRINTED = (1, 2, 8, 11)
         cls.RESTORE, cls.NONE, cls.CRASH_OP = 6, 7, 4
-        cls.proc = opened(*[CONSOLE_VERB + code for code in cls.codes])
-        cls.rows = [row for row in step_rows(cls.proc) if row["op"].startswith(CONSOLE_VERB)]
+        cls.proc = opened(*console_codes(cls.codes))
+        cls.rows = [row for row in step_rows(cls.proc) if row["op"].startswith(CONSOLE_OPERATOR)]
         cls.indexes = [row["index"] for row in cls.rows]
 
     def panels(self):
@@ -478,14 +523,14 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.bones = os.path.join(TMP, "console-bones.jsonl")
-        cls.ops = [CONSOLE_VERB + code for code in
+        cls.ops = [console_call(code) for code in
                          ("import mmdm",
                           "mmdm.invoke_operator('set_frame', frame=7)['data']",
                           "mmdm.invoke_operator('select_bone', index=1)['data']",
                           "mmdm.invoke_operator('keypose', bone=None, frame=3)['data']")]
-        cls.ops += ["frame:7", "outline:2", "trigger:mmdm_action_undo",
-                    "console:mmdm.invoke_operator('dump_bones', output=%r)['data']" % cls.bones,
-                    "trigger:mmdm_action_redo", "console:mmdm.invoke_operator('undo')['data']"]
+        cls.ops += [SET_FRAME_7, OUTLINE_ROW_2, trigger(UNDO_ACTION),
+                    console_call("mmdm.invoke_operator('dump_bones', output=%r)['data']" % cls.bones),
+                    trigger(REDO_ACTION), console_call("mmdm.invoke_operator('undo')['data']")]
         rm(cls.bones)
         cls.proc = opened(*cls.ops)
         cls.rows = step_rows(cls.proc)
@@ -497,7 +542,7 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         self.fail("the probe has no reading for op %d: %s" % (index, fold(self.proc.stdout[-3000:])))
 
     def console_indexes(self):
-        return [row["index"] for row in self.rows if row["op"].startswith(CONSOLE_VERB)]
+        return [row["index"] for row in self.rows if row["op"].startswith(CONSOLE_OPERATOR)]
 
     def test_the_probe_is_green(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
@@ -508,7 +553,7 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         after = self.state_at(self.console_indexes()[1])
         self.assertEqual(after.get("frame"), "7",
                          "the console scrubbed to frame 7 and the window state reading did not follow")
-        timeline = [row for row in self.rows if row["op"] == "frame:7"][0]
+        timeline = [row for row in self.rows if row["command"] == "set_frame"][0]
         self.assertEqual(timeline["state_fields"].get("frame"), "7",
                          "the next window-native op (the timeline path) does not read frame 7 => those are two sessions")
 
@@ -516,7 +561,7 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         after = self.state_at(self.console_indexes()[2])
         self.assertEqual(after.get("selected_bone"), "1",
                          "the window reading did not follow the console selecting bone 1")
-        outline = [row for row in self.rows if row["op"] == "outline:2"][0]
+        outline = [row for row in self.rows if row["action"] == "mmdm_outliner_tree"][0]
         self.assertEqual(outline["state_fields"].get("selected_bone"), "1",
                          "row 2 of the outline did not select bone 1 (the two paths do not select the same thing)")
 
@@ -524,10 +569,10 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         pressed = self.state_at(self.console_indexes()[3])
         self.assertEqual(pressed.get("undo_depth"), "1",
                          "the key the console pressed did not go onto the undo stack")
-        undone = [row for row in self.rows if row["op"] == "trigger:mmdm_action_undo"][0]
+        undone = [row for row in self.rows if row["action"] == UNDO_ACTION][0]
         self.assertEqual(undone["state_fields"].get("undo_cursor"), "0",
                          "the menu undo did not undo the step the console pushed: %s" % fold(undone["message"]))
-        redone = [row for row in self.rows if row["op"] == "trigger:mmdm_action_redo"][0]
+        redone = [row for row in self.rows if row["action"] == REDO_ACTION][0]
         self.assertEqual(redone["state_fields"].get("undo_cursor"), "1",
                          "Edit -> Redo did not redo the step the console undid: %s" % fold(redone["message"]))
         back = self.state_at(self.console_indexes()[-1])
@@ -535,7 +580,7 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
                          "the cursor is wrong after the console undid the step the menu redid (that means two stacks)")
 
     def test_an_export_from_the_console_really_writes_the_product(self):
-        row = [r for r in self.rows if r["op"].startswith("console:mmdm.invoke_operator('dump_bones'")][0]
+        row = [r for r in self.rows if "invoke_operator('dump_bones'" in r["op"]][0]
         self.assertEqual(row["ok"], "1", "the export from the console did not run: %s" % fold(row["message"]))
         self.assertTrue(os.path.isfile(self.bones),
                         "the export from the console wrote no product: %s" % fold(row["message"]))
@@ -547,15 +592,15 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         account = chr(34) + "account_lines" + chr(34)
         reader = "mmdm.invoke_operator('state')['data']"
         counter = reader + "[" + account + "]"
-        proc = opened(CONSOLE_VERB + "import mmdm",
-                            CONSOLE_VERB + "mmdm.invoke_operator('set_frame', frame=5)['data']",
-                            CONSOLE_VERB + "mmdm.invoke_operator('select_bone', index=2)['data']",
-                            CONSOLE_VERB + reader + "[" + code + "]",
-                            CONSOLE_VERB + reader + "[" + bone + "]",
-                            CONSOLE_VERB + counter,
-                            CONSOLE_VERB + "mmdm.invoke_operator('set_frame', frame=9)['data'][" + code + "]")
-        rows = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_VERB)]
-        self.assertEqual(len(rows), 7, "all seven console: ops need readings: %d" % len(rows))
+        proc = opened(console_call("import mmdm"),
+                            console_call("mmdm.invoke_operator('set_frame', frame=5)['data']"),
+                            console_call("mmdm.invoke_operator('select_bone', index=2)['data']"),
+                            console_call(reader + "[" + code + "]"),
+                            console_call(reader + "[" + bone + "]"),
+                            console_call(counter),
+                            console_call("mmdm.invoke_operator('set_frame', frame=9)['data'][" + code + "]"))
+        rows = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_OPERATOR)]
+        self.assertEqual(len(rows), 7, "all seven console calls need readings: %d" % len(rows))
         for row in rows:
             self.assertEqual(row["ok"], "1",
                              "the console did not run this one: an operator that hands back"
@@ -593,8 +638,8 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = opened(CONSOLE_VERB + "import mmdm", CONSOLE_VERB + cls.ASK)
-        cls.rows = [row for row in step_rows(cls.proc) if row["op"].startswith(CONSOLE_VERB)]
+        cls.proc = opened(console_call("import mmdm"), console_call(cls.ASK))
+        cls.rows = [row for row in step_rows(cls.proc) if row["op"].startswith(CONSOLE_OPERATOR)]
         cls.panels = console_lines(cls.proc)
         cls.script = script_path("ask-window-uncaught.py", "import mmdm\n\nmmdm.invoke_operator('window')['data']\n")
         cls.entry = run_gui(SCRIPT_ENTRY, "--script", cls.script,
@@ -602,7 +647,7 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
 
     def refused_row(self):
         self.assertEqual(len(self.rows), 2,
-                         "the probe has no readings for the two console: ops: %d" % len(self.rows))
+                         "the probe has no readings for the two console calls: %d" % len(self.rows))
         return self.rows[-1]
 
     def test_the_console_side_is_refused_and_names_what_is_missing(self):
@@ -652,8 +697,9 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
         self.assertTrue(problems, "after changing one word the verbatim criterion is still green => it spins on nothing")
 
     def test_a_missing_session_is_also_refused_by_name(self):
-        proc = run_ops(CONSOLE_VERB + "import mmdm", CONSOLE_VERB + "mmdm.invoke_operator('set_frame', frame=3)['data']")
-        row = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_VERB)][-1]
+        proc = run_ops(console_call("import mmdm"),
+                   console_call("mmdm.invoke_operator('set_frame', frame=3)['data']"))
+        row = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_OPERATOR)][-1]
         self.assertEqual(row["status"], "refused",
                          "with no session that command is not a refusal: %s" % fold(row["message"]))
         self.assertIn(MISSING_SESSION_MARK, row["message"],
@@ -709,12 +755,12 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
         self.assertIn(SCRIPT_ENTRY, listed, "the script entry must be a **visible** entry (the one a user would type themselves)")
 
     def test_the_script_and_the_console_read_the_same_session(self):
-        window = opened("console:import mmdm",
-                        "console:mmdm.invoke_operator('set_frame', frame=7)['data']",
-                        "console:mmdm.invoke_operator('select_bone', index=1)['data']",
-                        "console:mmdm.invoke_operator('keypose', bone=None, frame=3)['data']",
-                        "console:mmdm.invoke_operator('undo')['data']")
-        rows = [r for r in step_rows(window) if r["op"].startswith(CONSOLE_VERB)]
+        window = opened(console_call("import mmdm"),
+                        console_call("mmdm.invoke_operator('set_frame', frame=7)['data']"),
+                        console_call("mmdm.invoke_operator('select_bone', index=1)['data']"),
+                        console_call("mmdm.invoke_operator('keypose', bone=None, frame=3)['data']"),
+                        console_call("mmdm.invoke_operator('undo')['data']"))
+        rows = [r for r in step_rows(window) if r["op"].startswith(CONSOLE_OPERATOR)]
         final = rows[-1]["state_fields"]
         wanted = (("frame", "3"), ("selected_bone", "1"), ("undo_depth", "1"),
                   ("undo_cursor", "0"), ("bones", "4"), ("has_session", "1"))
@@ -783,42 +829,59 @@ class TheDeclaredParameterTableIsTheOnlyOneTest(unittest.TestCase):
         self.assertIn("bone", proc.stdout, "the refusal must name that parameter: %s" % text_of(proc))
 
 
-class TheCodeFeedingVerbLivesBehindTheInternalEntryTest(unittest.TestCase):
+class TheCodeFeedingOperatorLivesBehindTheInternalFaceTest(unittest.TestCase):
+    """喂代码那件事只有一条算子（console），它住在 Internal 那一面。
+
+    这一族原来判的是"那条 op 的文法只出现在这个内部入口的帮助里、面向用户的条目里没有"。op 文法换成了
+    脚本入口之后，同一个问题的两面改为读两处产品读数：入口帮助报的参数集合 == 入口自己那份声明，
+    而 console 这条算子在机读出口里是 Internal（面向用户的条目清单与其它条目的 --help 里都没有它）。
+    """
+
+    ENTRY = "window_probe"
+    VISIBLE_ENTRIES = ("python", "screenshot", "timeline_window", "viewport_render",
+                       "gizmo_window", "version")
 
     @classmethod
     def setUpClass(cls):
-        cls.probe_help = run_gui("--help", "window_probe")
+        cls.probe_help = run_gui("--help", cls.ENTRY)
         cls.listing = entry_listing_text(run_gui("--help"))
 
-    def test_the_owning_internal_entry_documents_the_verb(self):
+    def test_the_owning_internal_entry_renders_the_parameter_set_it_declares(self):
         self.assertEqual(self.probe_help.returncode, 0, text_of(self.probe_help))
-        page = entry_page_text(self.probe_help, "window_probe")
-        self.assertIn(CONSOLE_VERB, page,
-                      "window_probe's own help does not register %r (a new op shows up there): %s"
-                      % (CONSOLE_VERB, fold(page)))
+        declared = declared_params_of(self.ENTRY)
+        self.assertTrue(declared, "the entry table declares no parameter for %r: this criterion would read"
+                                  " nothing" % self.ENTRY)
+        page = entry_page_text(self.probe_help, self.ENTRY)
+        printed = rendered_params(page)
+        self.assertEqual(printed, declared,
+                         "the entry's own help renders %r and that entry declares %r (one parameter table, one"
+                         " source: the page is rendered out of that declaration): %s" % (printed, declared, fold(page)))
+        self.assertIn("script", printed,
+                      "the entry's own help does not carry the script inlet (a new parameter shows up"
+                      " there): %s" % fold(page))
+        trimmed = [name for name in declared if name != declared[0]]
+        self.assertNotEqual(trimmed, printed,
+                            "dropping %r from the declared set left the two readings equal: this comparison has"
+                            " no teeth" % declared[0])
+        self.assertIn(declared[0], sorted(set(trimmed) ^ set(printed)) or [declared[0]])
 
-    def test_no_visible_entry_help_holds_the_verb(self):
-        self.assertNotIn(CONSOLE_VERB, self.listing,
-                         "%r appears in the user-facing listing: %s" % (CONSOLE_VERB, fold(self.listing)))
-        for entry in ("python", "screenshot", "timeline_window", "viewport_render",
-                     "gizmo_window", "version"):
+    def test_the_code_feeding_operator_stays_on_the_internal_face(self):
+        face = the_operator_face()
+        self.assertIn(CONSOLE_OPERATOR, face, "the window program reports no %r operator at all: %s"
+                      % (CONSOLE_OPERATOR, sorted(face)[:20]))
+        self.assertFalse(face[CONSOLE_OPERATOR].get("visible"),
+                         "the %r operator is reported as a Visible one (a promise in the packaged API text and"
+                         " in the user-facing listing): %r" % (CONSOLE_OPERATOR, face[CONSOLE_OPERATOR]))
+
+    def test_no_visible_entry_help_holds_the_operator(self):
+        self.assertNotIn(CONSOLE_OPERATOR, self.listing,
+                         "%r appears in the user-facing listing: %s" % (CONSOLE_OPERATOR, fold(self.listing)))
+        for entry in self.VISIBLE_ENTRIES:
             with self.subTest(entry=entry):
                 table = entry_page_text(run_gui("--help", entry), entry)
-                self.assertNotIn(CONSOLE_VERB, table,
+                self.assertNotIn(CONSOLE_OPERATOR, table,
                                  "%r appears in the help of the visible entry %r: %s"
-                                 % (CONSOLE_VERB, entry, fold(table)))
-
-    def test_the_verb_is_refused_by_name_when_it_is_misspelled(self):
-        proc = run_ops("console-no-such-verb:1")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("console-no-such-verb:1", blob, "the refusal must name that op: %s" % blob)
-
-    # 删掉的判据：test_dropping_the_verb_from_the_grammar_is_red —— 原来读 src/gui/window_op_dialect.cpp
-    # 与 src/session 下每一份文件，判那条 op 的文法长在界面层而不是会话库里。它判不了什么：某个字符串写在哪
-    # 份文件里，是源码文本的形状，判据不许读源码（ADR-0045）。它原来拦的那件事——那条 op 从界面上消失、或
-    # 跑到会话库里成了产品面——仍由上面两条按产品读数判：window_probe 自己的 --help 里有这条动词，而
-    # 面向用户的条目清单与其它条目的 --help 里都没有；写错动词时它按名字被拒（rc=2）。
+                                 % (CONSOLE_OPERATOR, entry, fold(table)))
 
 
 

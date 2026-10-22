@@ -356,10 +356,14 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         shutil.rmtree(work, ignore_errors=True)
         ops = check_portable.window_path_ops(os.path.join(work, "in"),
                                              os.path.join(work, "out", "window-path.project.json"), 1)
-        for needle in ("trigger:mmdm_action_import_pmx", "trigger:mmdm_action_import_vmd",
-                       "trigger:mmdm_action_save_project",
-                       "trigger:mmdm_action_open_project", "trigger:mmdm_action_new_project"):
-            self.assertIn(needle, ops,
+        #   那四个菜单项各一行脚本：判据的把手是**稳定名**，不是绕开菜单的旁路。
+        script = "\n".join(ops)
+        for needle in ("trigger_action', action='mmdm_action_import_pmx'",
+                       "trigger_action', action='mmdm_action_import_vmd'",
+                       "trigger_action', action='mmdm_action_save_project'",
+                       "trigger_action', action='mmdm_action_open_project'",
+                       "trigger_action', action='mmdm_action_new_project'"):
+            self.assertIn(needle, script,
                           "the window path must be triggered from a **menu entry** (not a bypass around the menu): %r is not in %r"
                           % (needle, ops))
         rc, lines, blob = check_portable.check_window_path(self.pkg, work_root=work)

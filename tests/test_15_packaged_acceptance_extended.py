@@ -129,7 +129,7 @@ class TheWindowPathRunsUnderTheNewEntryNameTest(unittest.TestCase):
         self.assertIsNotNone(work, "cannot build a working directory outside the package: %s" % "; ".join(tried))
         try:
             rc, blob = check_portable.run_window_probe(
-                root, ["trigger:mmdm_action_help_about"], cwd=work,
+                root, [check_portable.window_path_entry("mmdm_action_help_about")], cwd=work,
                 entry=check_portable.WINDOW_PATH_LEGACY_FLAG)
         finally:
             shutil.rmtree(work, ignore_errors=True)
@@ -800,9 +800,9 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
     def test_the_bytes_to_upload_are_digested_for_the_state_the_shim_reached(self):
         steps = self.the_drive()
         driven = steps[-1][3].get("state") or {}
-        ops = ["open-model:%s" % self.fixtures[check_portable.WINDOW_PATH_MODEL],
-               "open-motion:%s" % self.fixtures[check_portable.WINDOW_PATH_MOTION],
-               "frame:%d" % self.scrub]
+        ops = ["mmdm.invoke_operator('open_model', path=%r)" % self.fixtures[check_portable.WINDOW_PATH_MODEL],
+               "mmdm.invoke_operator('open_motion', path=%r)" % self.fixtures[check_portable.WINDOW_PATH_MOTION],
+               check_portable.window_path_scrub(self.scrub)]
         rc, blob = check_portable.run_window_probe(self.copy, ops, cwd=self.work,
                                                   env=common.purified_env())
         self.assertEqual(rc, 0, "the packaged window path did not run: %s" % blob[-400:])

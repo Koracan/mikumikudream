@@ -29,6 +29,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 
+import tmp_root  # noqa: E402
+
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 
@@ -50,7 +52,7 @@ ACTION_LINE = re.compile(
     r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=(?P<objectName>\S+) "
     r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
 STEP_LINE = re.compile(
-    r"^\[STEP\] window op (?P<index>\d+) (?P<op>\S+) ok=(?P<ok>[01]) status=(?P<status>\S+) "
+    r"^\[STEP\] window op (?P<index>\d+) (?P<op>.*?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
     r"action=(?P<action>\S+) command=(?P<command>\S+) account_delta=(?P<account_delta>-?\d+) "
     r"account_lines=(?P<account_lines>\d+) record_delta=(?P<record_delta>-?\d+) "
     r"record_lines=(?P<record_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
@@ -64,16 +66,30 @@ def fold(text, limit=1200):
     return joined[:limit]
 
 
-def run_window_probe(*ops):
+TMP = tmp_root.tmp_dir("t161-display-switches")
+
+
+def write_script(lines):
+    """这一跑的输入是一份脚本文件（探针只收文件，不收内联源码）。"""
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, "display-switches.py")
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("import mmdm\n" + "".join(line + "\n" for line in lines))
+    return path
+
+
+def trigger(action):
+    return "mmdm.invoke_operator('trigger_action', action=%r)" % action
+
+
+def run_window_probe(script):
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
     for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS"):
         env.pop(name, None)
-    argv = ["window_probe", "--profile", "none"]
-    for op in ops:
-        argv += ["--op", op]
+    argv = ["window_probe", "--profile", "none", "--script", script]
     return subprocess.run([environment.exe] + argv, capture_output=True, text=True,
                           encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
@@ -167,9 +183,9 @@ class TheMenuTurnsTheDisplaySwitchesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        ops = ["open-model:" + MODEL]
-        ops += ["trigger:" + ACTION_OF[switch] for switch in CLICKS]
-        cls.proc = run_window_probe(*ops)
+        lines = ["mmdm.invoke_operator('open_model', path=%r)" % MODEL]
+        lines += [trigger(ACTION_OF[switch]) for switch in CLICKS]
+        cls.proc = run_window_probe(write_script(lines))
         cls.blob = (cls.proc.stdout or "") + (cls.proc.stderr or "")
         cls.before_rows = menu_rows(cls.blob)
         cls.after_rows = menu_rows(cls.blob, after=True)
