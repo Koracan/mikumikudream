@@ -471,7 +471,7 @@ class CounterProofTest(unittest.TestCase):
         payload["operators"].append({"name": "fake_probe", "summary": "a fake entry",
                                      "visible": True, "requires_context": False,
                                      "context_requirements": [], "writes_edit_data": False,
-                                     "params": []})
+                                     "a_reading": False, "params": []})
         problems = api_doc.api_doc_problems(payload, self.text)
         self.assertTrue(problems, "the exit gained a visible operator and the criterion is still green => it spins on nothing")
         joined = "\n".join(problems)
