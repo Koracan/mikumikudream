@@ -997,7 +997,8 @@ bool run_the_operations_through_the_window(mmdm::gui::MainWindow &window, const 
 //  脚本那条输入：窗口那一条 Python 出口原样复用（binding 就是这扇窗口的 WindowSessionAccess），观测口只有一个，
 //  接在最外层、判词与同步缝之后 —— 所以脚本里每一条最外层调用都印出与 --op 同一套事实行。
 bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const WindowProbeRequest &args, bool headless,
-                                       ProgressInstrument &instrument, std::size_t first_index) {
+                                       ProgressInstrument &instrument, std::size_t first_index,
+                                       std::size_t *calls_made) {
     ScriptArmReport report;
     mmdm::gui::WindowSessionAccess binding(&window.session(), &window, mmdm::gui::has_a_real_window(),
                                            std::string("window_probe"));
@@ -1089,6 +1090,8 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
                 args.script_path.c_str(), report.calls, report.refused, report.exit_code, conclusion.c_str());
     std::fflush(stdout);
     std::fflush(stderr);
+    if (calls_made != nullptr)
+        *calls_made = report.calls;
     return report.failed;
 }
 
@@ -1234,8 +1237,11 @@ int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv) {
 
     if (!args.ops.empty())
         failed = run_the_operations_through_the_window(window, args, headless, instrument) || failed;
+    std::size_t script_calls = 0;
     if (args.script_given)
-        failed = run_the_script_through_the_window(window, args, headless, instrument, args.ops.size()) || failed;
+        failed =
+            run_the_script_through_the_window(window, args, headless, instrument, args.ops.size(), &script_calls) ||
+            failed;
 
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_report(window, QString::fromUtf8("window i18n after-ops"))));
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, QString::fromUtf8("window i18n after-ops"))));
@@ -1312,7 +1318,7 @@ int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv) {
         "ledger=%s (exactly one line per trigger, in the session's own account when the action really acted and in the "
         "front-end record otherwise; the session state, the sha256 of the bytes to upload and the real upload ledger "
         "are above)\n",
-        mmdm::gui::app_actions().size(), args.ops.size(), window.session().session_account().size(),
+        mmdm::gui::app_actions().size(), args.ops.size() + script_calls, window.session().session_account().size(),
         window.session().front_end_record().size(), window.viewport() != nullptr ? window.viewport()->width() : 0,
         window.viewport() != nullptr ? window.viewport()->height() : 0, final_ledger.uploads,
         headless ? "unavailable(offscreen)" : "real");
