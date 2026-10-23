@@ -358,10 +358,6 @@ EXEMPT_SITES = {
      'self.assertLess(abs(report["run"]["step_seconds"] - expected) / expected, 1e-8,'):
         (1, "仿真时间，不是墙钟（票 06 Class 5 第 5 条 / census 的「不是墙钟、长得像墙钟」那一节）："
             "step_seconds 是物理子步的**仿真**步长，这条断言比的是它算出来的相对误差（1e-8 的浮点尺子）。"),
-    ("tests/test_114_the_world_keeps_running.py", "CEILING", "if span_ms * 2 > HIDDEN_MS:"):
-        (1, "**器械自己的前提**（票 08，定义 vs 定义）：左边 span_ms 是这一族自己算出来的跨度（格数 × 产品"
-            "自报的一格多久），右边 HIDDEN_MS 是那条注入窗口的长度 —— 两边都是这一族自己的常数、没有读数进"
-            "判决。它判的是「那一段读数会不会落在窗口外面」这条**器械前提**，与机器忙闲无关。"),
     ("tests/test_122_the_beat_clock_keeps_its_schedule.py", "CEILING",
      'elif reading["schedule_lag_max_ms"] > ONE_GRID_MS:'):
         (1, "钟自己的**日程承诺**、定义型（票 06 Class 5 第 2 条的 ONE_GRID_MS 家族）：读的是产品自报的"
