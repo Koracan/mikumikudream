@@ -187,10 +187,6 @@ def packager_readme_keys(root=ROOT):
     return keys - PREFIX_KEYS
 
 
-def missing_keys(asked, present):
-    return sorted(asked - present)
-
-
 def rendered_cells(block):
     """产品自己渲染出来的那几格：(哪一格, 那一格的文本)。"""
     cells = []

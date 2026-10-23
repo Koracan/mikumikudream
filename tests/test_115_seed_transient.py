@@ -35,61 +35,6 @@ from switch_reset_support import (EXPORT,
                                timeline_dump_arm)
 
 
-def preroll_only_belongs_to_export_problems(rt_arm, ex_arm):
-    problems = []
-    readings = {}
-    for label, arm, want_transient in (("the real-time arm", rt_arm, False),
-                                       ("the export arm", ex_arm, True)):
-        requests = arm.get("requests")
-        rewinds = number_of(arm, "rewinds", None)
-        if not isinstance(requests, list) or len(requests) != 1 or rewinds != 0:
-            problems.append("%s: this arm is not the single-request arm this arithmetic needs (requests=%r"
-                            " rewinds=%r): the step ledger belongs to the CURRENT world, so a run with"
-                            " rebuilds or cache hits reads cumulative numbers"
-                            % (label, None if not isinstance(requests, list) else len(requests), rewinds))
-            continue
-        blend = number_of(arm, SEED_BLEND, None)
-        hold = number_of(arm, SEED_HOLD, None)
-        steps = number_of(arm, WORLD_STEPS, None)
-        evaluations = number_of(arm, "evaluations", None)
-        substeps = number_of(arm, "substeps", None)
-        if None in (blend, hold, steps, evaluations, substeps):
-            problems.append("%s: the run does not report the four numbers this criterion reads (%s=%r %s=%r %s=%r"
-                            " evaluations=%r substeps=%r)"
-                            % (label, WORLD_STEPS, arm.get(WORLD_STEPS), SEED_BLEND, arm.get(SEED_BLEND),
-                               SEED_HOLD, arm.get(SEED_HOLD), arm.get("evaluations"), arm.get("substeps")))
-            continue
-        readings[label] = (blend, hold, steps, evaluations, substeps)
-        expected = evaluations * substeps + blend + hold
-        if steps != expected:
-            problems.append("%s: the world took %d steps while %d evaluation(s) x %d substep(s) + a %d+%d step"
-                            " transient = %d (this criterion compares those two numbers)"
-                            % (label, steps, evaluations, substeps, blend, hold, expected))
-        if want_transient and blend + hold <= 0:
-            problems.append("%s: this run's world was seeded with NO transient (%s=%d %s=%d) while the export copy"
-                            " is defined as running the profile's pre-roll from the start frame: the export bytes"
-                            " would not be the export world"
-                            % (label, SEED_BLEND, blend, SEED_HOLD, hold))
-        if not want_transient and (blend, hold) != (0, 0):
-            problems.append("%s: this run's world was seeded with a %d+%d step transient (%s=%d %s=%d) while the"
-                            " real-time copy carries NO seed transient (its rigid bodies sit on the pose of the"
-                            " frame it was built on, at zero velocity): the real-time copy would then be the"
-                            " export world" % (label, blend, hold, SEED_BLEND, blend, SEED_HOLD, hold))
-    if len(readings) == 2:
-        rt = readings["the real-time arm"]
-        ex = readings["the export arm"]
-        got = ex[2] - rt[2]
-        want = (ex[0] + ex[1]) - (rt[0] + rt[1])
-        if got != want:
-            problems.append("the two arms' step counts differ by %d while the two seed transients differ by %d"
-                            " (real-time %d+%d, export %d+%d): the difference between the two copies must be"
-                            " exactly the export copy's transient"
-                            % (got, want, rt[0], rt[1], ex[0], ex[1]))
-    return problems
-
-
-
-
 class TheSeedTransientTest(unittest.TestCase):
 
     @classmethod

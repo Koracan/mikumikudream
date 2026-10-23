@@ -99,11 +99,6 @@ CAMERA_SHA = re.compile(r"camera_matrix_sha256=([0-9a-f]+)")
 QUOTED_FIELD = re.compile(r'([a-z_]+)="([^"]*)"')
 DOLLY = re.compile(r"distance (-?[0-9.]+) -> (-?[0-9.]+)")
 
-#: 一段"缺资产"的话里必须有的三样：下载入口（判据从通道里读，不另抄）、全部候选、为什么不 skip。
-CANDIDATES_NEEDLE = "candidates searched (in lookup order)"
-SKIP_NEEDLE = "why it does not skip like the other assets"
-OVERRIDE_NEEDLE = "explicitly given but not there"
-
 
 def out_path(name):
     os.makedirs(TMP, exist_ok=True)
@@ -529,34 +524,6 @@ def dolly_problems(label, answer):
 
 
 # ---------------------------------------------------------------- 缺资产那一条通道
-
-def asset_channel_problems(label, fetch, wanted, url, needles=(CANDIDATES_NEEDLE, SKIP_NEEDLE,
-                                                                  OVERRIDE_NEEDLE)):
-    """把这条通道指到一个不存在的路径上：它必须红、并说出从哪里取回来 -> [问题]。"""
-    try:
-        found = fetch()
-    except unittest.SkipTest as skipped:
-        return ["%s: the channel skipped instead of going red (%s): a standard asset that skips turns this"
-                " whole class of coverage into zero while the skip census looks like one case fewer" % (label, skipped)]
-    except gt.RequiredAssetMissing as missing:
-        text = str(missing)
-        problems = []
-        if wanted not in text:
-            problems.append("%s: the sentence never names the path it was given (%s): %s"
-                            % (label, wanted, fold(text, 900)))
-        if url not in text:
-            problems.append("%s: the sentence carries no way to fetch the asset (no %s): %s"
-                            % (label, url, fold(text, 900)))
-        for needle in needles:
-            if needle not in text:
-                problems.append("%s: the sentence is missing %r, so it is not the refusal this channel is"
-                                " supposed to give: %s" % (label, needle, fold(text, 900)))
-        return problems
-    except AssertionError as other:
-        return ["%s: the channel went red, but with something that is not a RequiredAssetMissing (%r): a"
-                " reader cannot tell a broken environment from a missing model" % (label, other)]
-    return ["%s: the channel answered %r for a path that is not there: it has to go red"
-            % (label, found)]
 
 
 def missing_asset_over_env(variable, fetch, path):

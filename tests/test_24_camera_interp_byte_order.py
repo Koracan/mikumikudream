@@ -82,20 +82,6 @@ def mmd_tools_pack(curves):
     return bytes(out)
 
 
-def legacy_intuitive_pack(curves):
-    out = bytearray()
-    for (x1, y1, x2, y2) in curves:
-        out += bytes((x1, y1, x2, y2))
-    return bytes(out)
-
-
-def swap_in_group(block):
-    out = bytearray(block)
-    for group in range(0, len(out), 4):
-        out[group + 1], out[group + 2] = out[group + 2], out[group + 1]
-    return bytes(out)
-
-
 def camera_keys(path):
     data = read_bytes(path)
     if data[:25] != b"Vocaloid Motion Data 0002":

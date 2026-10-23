@@ -34,15 +34,10 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 PENDULUM_MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 PENDULUM_MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
-# 一格 = 1000/30 ms 取整：这是定义，不是从被测代码现读的
-TIMELINE_FPS = 30
-BEAT_MS = 1000 // TIMELINE_FPS
-
 RESIDENT_PHASE = "real_time_world_advance"
 REPLAY_PHASE = "evaluation_replay"
 ASSEMBLY_PHASE = "viewport_assembly"
 
-ONE_GRID_MS = 33
 NOMINAL_BEATS_PER_S = 30.0
 
 # 跨度是这一族器械的定义（秒），判据不掐表：换算成产品自报的格数再等它走满
@@ -159,25 +154,6 @@ def stopped_problems(label, before, after, delta):
     return problems
 
 
-def resident_growth_problems(label, before, after, delta):
-    problems = []
-    beats = beats_of(delta)
-    moved = handovers_of(after) - handovers_of(before)
-    if beats <= 0:
-        problems.append("%s: the resident advancement (%s) recorded not one beat (%s): the world did not keep"
-                        " running" % (label, RESIDENT_PHASE, json.dumps(cell(delta, RESIDENT_PHASE))))
-    if moved <= 0:
-        problems.append("%s: the hand-over count did not move (%s -> %s): the window was never handed the world"
-                        " this beat produced" % (label, handovers_of(before), handovers_of(after)))
-    if identity_of(before) == identity_of(after):
-        problems.append("%s: the viewport holds the same batch of bytes as before (%s) although the world kept"
-                        " running" % (label, identity_of(after)[:12] or "(none)"))
-    if viewport_frame_of(before) != viewport_frame_of(after):
-        problems.append("%s: the viewport's own frame moved (%s -> %s): the world running must not push the cursor"
-                        % (label, viewport_frame_of(before), viewport_frame_of(after)))
-    return problems, beats
-
-
 def resident_phase_problems(label, delta, handovers_moved):
     problems = []
     resident = cell(delta, RESIDENT_PHASE)
@@ -207,33 +183,6 @@ def resident_phase_problems(label, delta, handovers_moved):
     return problems
 
 
-def the_clocks_own_numbers_problems(label, before, after, phase_beats, gap_polls, poll_ms):
-    problems = []
-    gap_beats = NOMINAL_BEATS_PER_S * (gap_polls * float(poll_ms) / 1000.0)
-    for read, side in ((before, "before"), (after, "after")):
-        lag = clock_cell(read, "schedule_lag_ms")
-        if lag < 0:
-            problems.append("%s: the %s reading carries no %s at all, so the clock's own promise is not visible"
-                            " in this bracket" % (label, side, "schedule_lag_ms"))
-        elif lag > ONE_GRID_MS:
-            problems.append("%s: the clock reports a schedule lag of %d ms (%s the bracket) while one nominal"
-                            " beat is %d ms: it owes its own schedule more than one whole grid, and at that point"
-                            " it is supposed to have re-anchored to now" % (label, lag, side, BEAT_MS))
-    walked = clock_cell(after, "beat_count") - clock_cell(before, "beat_count")
-    if clock_cell(before, "beat_count") < 0 or clock_cell(after, "beat_count") < 0:
-        problems.append("%s: the clock's own count is not in the widget reading at all (%s -> %s)"
-                        % (label, before.get("timeline"), after.get("timeline")))
-    else:
-        allowance = 3 + int(gap_beats + 0.999) + int(0.05 * max(0, phase_beats) + 0.999)
-        if abs(walked - phase_beats) > allowance:
-            problems.append("%s: the clock walked %d beat(s) in this bracket while the phase account recorded"
-                            " %d beat(s) (they may differ by at most %d: the two readings are %d of the window's"
-                            " own poll ticks apart and both count one beat per tick): the clock's own count is not"
-                            " the beats this world ran"
-                            % (label, walked, phase_beats, allowance, gap_polls))
-    return problems
-
-
 def no_catch_up_problems(label, beats, walked, stopped_beats):
     problems = []
     if walked < 0:
@@ -256,28 +205,6 @@ def no_catch_up_problems(label, beats, walked, stopped_beats):
     return problems
 
 
-def replay_bracket_problems(label, delta, before_state, after_state, wanted_frame):
-    problems = []
-    replay = cell(delta, REPLAY_PHASE)
-    if int(replay.get("calls") or 0) <= 0:
-        problems.append("%s: the frame-advancing path did not run at all (%s counts %r) - the bracket judged"
-                        " nothing" % (label, REPLAY_PHASE, replay.get("calls")))
-    if number_of(after_state, "frame", -1) != wanted_frame:
-        problems.append("%s: the cursor did not move to frame %d (it is %r): the frame-advancing half did not"
-                        " happen" % (label, wanted_frame, after_state.get("frame")))
-    if number_of(after_state, "world_frame", -2) != wanted_frame:
-        problems.append("%s: after the naming read the world stands at frame %r while the cursor is at %r: the"
-                        " frame that was pushed did not carry its own physics"
-                        % (label, after_state.get("world_frame"), after_state.get("frame")))
-    if beats_of(delta) != 0:
-        problems.append("%s: the resident advancement (%s) ran %d time(s) inside the same bracket as the"
-                        " frame-advancing path (%s, the cursor stood at frame %r before it): the two halves are"
-                        " not mutually exclusive"
-                        % (label, RESIDENT_PHASE, beats_of(delta), json.dumps(cell(delta, RESIDENT_PHASE)),
-                           before_state.get("frame")))
-    return problems
-
-
 def world_stays_put_problems(label, state, wanted_frame):
     problems = []
     if state.get("has_session") is not True:
@@ -290,29 +217,6 @@ def world_stays_put_problems(label, state, wanted_frame):
     if number_of(state, "world_frame", -2) != wanted_frame:
         problems.append("%s: the world stands at frame %r while the cursor is at frame %r - the world was"
                         " RESET (it must stay where it is and keep going)" % (label, world, frame))
-    return problems
-
-
-def play_carries_the_physics_problems(label, before, play, play_state, wanted_frame):
-    problems = []
-    frame = play_state.get("frame")
-    if number_of(play_state, "frame", -1) != wanted_frame:
-        problems.append("%s: the ticks landed on frame %r, not %d" % (label, frame, wanted_frame))
-    if int(play.get("stepper") or 0) != 1:
-        problems.append("%s: the frame the ticks reached carries no physics stepper at all (%s)"
-                        % (label, fold(json.dumps(play, sort_keys=True))))
-    if int(play.get("advanced") or 0) != 1:
-        problems.append("%s: the frame the ticks reached did not advance the world (%s)"
-                        % (label, fold(json.dumps(play, sort_keys=True))))
-    if not play.get("bone_sha256") or play.get("bone_sha256") == before.get("bone_sha256"):
-        problems.append("%s: the bones of frame %d read %s while frame %s reads %s: the physics of the frames"
-                        " the ticks pushed did not come along"
-                        % (label, wanted_frame, str(play.get("bone_sha256", "-"))[:12], before.get("frame"),
-                           str(before.get("bone_sha256", "-"))[:12]))
-    if play.get("world_sha256") == before.get("world_sha256"):
-        problems.append("%s: the world of frame %d reads the same sha as frame %s (%s)"
-                        % (label, wanted_frame, before.get("frame"),
-                           str(play.get("world_sha256", "-"))[:12]))
     return problems
 
 

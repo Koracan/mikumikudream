@@ -17,12 +17,7 @@ FLAGGED = 1
 PLAIN = 3
 REST_FLAGGED = (0.0, 1.0, -0.4)
 REST_PLAIN = (0.0, 1.0, 0.4)
-STEP_X = 0.04
 TOL = 1.0e-6
-
-
-def animated_position(frame, rest):
-    return (rest[0] + STEP_X * frame, rest[1], rest[2])
 
 
 def translation_of(matrix):

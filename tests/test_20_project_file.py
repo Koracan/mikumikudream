@@ -141,15 +141,6 @@ def canonical_interpolation_block(block):
     return bytes(out)
 
 
-def cp932_decodes(field15):
-    semantic = field15.split(b"\x00")[0]
-    try:
-        semantic.decode("cp932")
-    except UnicodeDecodeError:
-        return False
-    return True
-
-
 def run_cli_reading(*argv, **kwargs):
     extra = kwargs.pop("env", None) or {}
     cwd = kwargs.pop("cwd", ROOT)
@@ -197,22 +188,6 @@ def load_project(path):
         return json.loads(handle.read(), parse_int=float, parse_float=float)
 
 
-def project_bone_keys(doc):
-    out = {}
-    for track in doc["scene"]["models"][0]["motion"]["bone_tracks"]:
-        for key in track["keys"]:
-            out[int(key["file_record"])] = key
-    return out
-
-
-def project_morph_keys(doc):
-    out = {}
-    for track in doc["scene"]["models"][0]["motion"]["morph_tracks"]:
-        for key in track["keys"]:
-            out[int(key["file_record"])] = key
-    return out
-
-
 def patch_json(source, target, mutate):
     with open(source, encoding="utf-8") as handle:
         doc = json.load(handle)
@@ -220,11 +195,6 @@ def patch_json(source, target, mutate):
     with open(target, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(doc, handle, ensure_ascii=False, indent=2)
     return target
-
-
-def relative_reference(target_path, project_path):
-    rel = os.path.relpath(target_path, os.path.dirname(project_path))
-    return rel.replace("\\", "/")
 
 
 class ProjectFixture(unittest.TestCase):

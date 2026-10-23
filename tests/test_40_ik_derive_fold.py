@@ -111,10 +111,6 @@ def distance(a, b):
     return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
 
 
-def selfcheck_lines(text):
-    return [line for line in text.splitlines() if "collapse.selfcheck" in line]
-
-
 class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

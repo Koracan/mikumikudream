@@ -51,18 +51,6 @@ def provenance_switches(provenance):
     return {key: raw.get(key, UNKNOWN) for key in SWITCH_KEYS}
 
 
-def provenance_physics_reset(provenance):
-    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:
-        return UNKNOWN
-    return provenance.get("physics_reset")
-
-
-def provenance_collector(provenance):
-    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:
-        return UNKNOWN
-    return {"sha256": provenance.get("collector_sha256"), "path": provenance.get("collector_path")}
-
-
 def provenance_vertex_stream(provenance):
     if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:
         return UNKNOWN

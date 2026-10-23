@@ -199,16 +199,6 @@ def baked_products(out):
     return sorted(os.path.join(out, name) for name in os.listdir(out))
 
 
-def vmd_non_finite_keys(path):
-    parsed = fixture_bytes.vmd(fixture_bytes.read_bytes(path))
-    bad = []
-    for key in parsed["bone_keys"]:
-        values = tuple(key["position"]) + tuple(key["rotation"])
-        if not all(math.isfinite(value) for value in values):
-            bad.append((key["name"], key["frame"]))
-    return bad
-
-
 class TheEvaluationRangeHasANonFiniteGateTest(unittest.TestCase):
 
     @classmethod

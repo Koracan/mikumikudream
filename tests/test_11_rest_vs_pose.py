@@ -107,67 +107,6 @@ def pmx_vertex_positions(path):
     return positions
 
 
-def pmx_bytes_minimal(model_name, bones, vertices):
-    def text(value):
-        raw = value.encode("utf-8")
-        return struct.pack("<i", len(raw)) + raw
-
-    out = bytearray()
-    out += b"PMX " + struct.pack("<f", 2.0)
-    out += struct.pack("<B", 8)
-    out += bytes([1, 0, 1, 1, 1, 1, 1, 1])
-    for value in (model_name, "", "", ""):
-        out += text(value)
-
-    out += struct.pack("<i", len(vertices))
-    for position, skin_type, weights in vertices:
-        out += struct.pack("<3f", *position)
-        out += struct.pack("<3f", 0.0, 1.0, 0.0)
-        out += struct.pack("<2f", 0.0, 0.0)
-        out += struct.pack("<B", skin_type)
-        if skin_type == 0:
-            out += struct.pack("<B", weights[0][0])
-        elif skin_type == 1:
-            out += struct.pack("<BB", weights[0][0], weights[1][0])
-            out += struct.pack("<f", weights[0][1])
-        else:
-            for i in range(4):
-                out += struct.pack("<B", weights[i][0] if i < len(weights) else 0)
-            for i in range(4):
-                out += struct.pack("<f", weights[i][1] if i < len(weights) else 0.0)
-        out += struct.pack("<f", 0.0)
-
-    out += struct.pack("<i", 3) + bytes([0, 1, 1])
-    out += struct.pack("<i", 0)
-    out += struct.pack("<i", 1)
-    out += text("mat") + text("")
-    out += struct.pack("<4f", 1.0, 1.0, 1.0, 1.0)
-    out += struct.pack("<3f", 0.0, 0.0, 0.0) + struct.pack("<f", 0.0)
-    out += struct.pack("<3f", 0.0, 0.0, 0.0)
-    out += struct.pack("<B", 0)
-    out += struct.pack("<4f", 0.0, 0.0, 0.0, 1.0) + struct.pack("<f", 0.0)
-    out += struct.pack("<BB", 0xFF, 0xFF)
-    out += struct.pack("<B", 0) + struct.pack("<B", 0) + struct.pack("<B", 0xFF) + text("")
-    out += struct.pack("<i", 3)
-
-    out += struct.pack("<i", len(bones))
-    flags = 0x0002 | 0x0004 | 0x0008 | 0x0010
-    for name, parent, position in bones:
-        out += text(name) + text("")
-        out += struct.pack("<3f", *position)
-        out += struct.pack("<B", parent & 0xFF if parent >= 0 else 0xFF)
-        out += struct.pack("<i", 0)
-        out += struct.pack("<H", flags)
-        out += struct.pack("<3f", 0.0, 0.0, 0.0)
-    out += struct.pack("<i", 0)
-    out += struct.pack("<i", 1)
-    out += text("Root") + text("")
-    out += struct.pack("<B", 1) + struct.pack("<i", 1) + struct.pack("<BB", 0, 0)
-    out += struct.pack("<i", 0)
-    out += struct.pack("<i", 0)
-    return bytes(out)
-
-
 class EvalProbeChainHangTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

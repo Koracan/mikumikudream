@@ -142,52 +142,6 @@ def sha256_file(path):
     return hashing.sha256_file(path)
 
 
-
-
-
-
-def absent_operator_problems(answer, name):
-    problems = []
-    if answer.get("refused") is not True:
-        problems.append("%s: it was not refused on the host with no interface layer (exit=%r refusal=%r)"
-                        % (name, answer.get("exit_code"), fold(answer.get("refusal") or "")))
-    if as_int(answer.get("exit_code"), -1) != 2:
-        problems.append("%s: a refusal is exit code 2 and this answered %r on the host with no interface"
-                        " layer" % (name, answer.get("exit_code")))
-    sentence = answer.get("refusal") or ""
-    if UNKNOWN_OPERATOR_MARK not in sentence:
-        problems.append("%s: that host does not say 'there is no such operator' (%r is what it says):"
-                        " on a front end with no interface layer this name does not exist at all"
-                        % (name, fold(sentence)))
-    if name not in sentence:
-        problems.append("%s: that refusal does not name the entry the caller asked for: %r"
-                        % (name, fold(sentence)))
-    if MISSING_WINDOW_MARK in sentence:
-        problems.append("%s: that answer is the 'this entry needs a window' sentence, which is what a"
-                        " front end that HAS the interface layer says: %r" % (name, fold(sentence)))
-    return problems
-
-
-def missing_window_problems(answer, name):
-    problems = []
-    if answer.get("refused") is not True:
-        problems.append("%s: it was not refused on the host that has the interface layer but no real"
-                        " window (exit=%r)" % (name, answer.get("exit_code")))
-    if as_int(answer.get("exit_code"), -1) != 2:
-        problems.append("%s: a refusal is exit code 2 and this answered %r on the host with the"
-                        " interface layer" % (name, answer.get("exit_code")))
-    sentence = answer.get("refusal") or ""
-    if not sentence.startswith(name + ":"):
-        problems.append("%s: that refusal does not name the entry it refused: %r" % (name, fold(sentence)))
-    if MISSING_WINDOW_MARK not in sentence:
-        problems.append("%s: that refusal does not name what is missing (a window): %r"
-                        % (name, fold(sentence)))
-    if UNKNOWN_OPERATOR_MARK in sentence:
-        problems.append("%s: that answer is the registry's 'no such operator' sentence, and this front"
-                        " end has the interface layer: %r" % (name, fold(sentence)))
-    return problems
-
-
 class TheTwoSentencesTest(unittest.TestCase):
 
     @classmethod

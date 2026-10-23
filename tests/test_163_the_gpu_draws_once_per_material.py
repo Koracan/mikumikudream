@@ -198,11 +198,6 @@ def junction_problems(label, picture, materials):
     return problems
 
 
-def stranger_pixels(picture, materials):
-    _families, strangers, _background = partition(picture, materials)
-    return strangers
-
-
 def renderer_of(answer):
     for line in str((answer or {}).get("text") or "").splitlines():
         body = line.strip()

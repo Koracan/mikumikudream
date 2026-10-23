@@ -27,14 +27,9 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 TMP = tmp_root.tmp_dir("t137-absent-interface-layer")
 
-ABSENT_LAYER_MARK = two_exports.LAYER_MARK
-#: 那一句具名理由的家：一份编译单元、一张声明、一个库。它由库边界保证，不由读源码保证。
+#: 那一句具名理由的家：一份编译单元、一个库。它由库边界保证，不由读源码保证。
 SENTENCE_UNIT = "src/operators/registry.cpp"
-SENTENCE_HEADER = "src/operators/registry.h"
 SENTENCE_HOME = "mmdm_operators"
-SENTENCE_LIBRARY = "mmdm_operators.lib"
-#: 那个叶子链的是它，不是反过来（那条边的方向由 test_143 判），所以它的编译单元读到 registry.h 也不算读者。
-BELOW_THE_LEAF = ("mmdm_core",)
 #: 界面层那一套工具：它的名字出现在哪个目标的链接闭包里，那个目标就带着界面层。
 TOOLKIT_PREFIX = "qt6"
 THE_WINDOWS_OWN_NAMES = windowless.THE_WINDOWS_OWN_NAMES
@@ -44,7 +39,6 @@ FAIL_MARK = "[FAIL] "
 HOST_IMPORT_PROBE = ("print('BEFORE')\n"
                      "import mmdm_gui\n"
                      "print('AFTER')\n")
-IMPORT_STOPPED_CODE = 1
 
 
 def fold(text, limit=700):
@@ -103,24 +97,6 @@ def sentence_home_problems(links, unit=SENTENCE_UNIT, home=SENTENCE_HOME):
             % (unit, carriers or "no target at all", home)]
 
 
-def fallback_link_problems(links, header=SENTENCE_HEADER, home=SENTENCE_HOME, library=SENTENCE_LIBRARY,
-                           below=BELOW_THE_LEAF):
-    problems = []
-    readers = [target for target in links.header_dependents(header) if target not in below]
-    if not readers:
-        problems.append("no target compiles against %s: the sentence has no reader at all, and this criterion"
-                        " would judge nothing" % header)
-    for target in readers:
-        if target == home:
-            continue
-        linked = [os.path.basename(item).lower() for item in links.libraries_linked_by(target)]
-        if library.lower() not in linked:
-            problems.append("%s compiles against %s and its link line is %s: every fallback borrows that one"
-                            " sentence by linking %s, so that edge has to be declared there"
-                            % (target, header, links.libraries_linked_by(target) or "(empty)", library))
-    return problems
-
-
 def toolkit_hits(names, prefix=TOOLKIT_PREFIX):
     return sorted(name for name in names if os.path.basename(name).lower().startswith(prefix))
 
@@ -136,54 +112,8 @@ def closure_problems(links, target, prefix=TOOLKIT_PREFIX):
              % (target, hits, [closure[hit] for hit in hits])], closure)
 
 
-def imports_problems(modules, prefix=TOOLKIT_PREFIX):
-    problems = []
-    if not modules:
-        problems.append("the import table came back empty: this reading found no module at all, so it cannot say"
-                        " anything about what is absent from it")
-        return problems
-    hits = toolkit_hits(modules, prefix)
-    if hits:
-        problems.append("the windowless build imports %s: the interface layer's toolkit is in the image, so this"
-                        " program is not a windowless one any more (its import table is %s)"
-                        % (hits, modules))
-    return problems
-
-
-
-
 def absent_exit_problems(returncode, stdout, stderr):
     return two_exports.import_refusal_problems(returncode, stdout, stderr)
-
-
-def host_exit_problems(answer):
-    problems = []
-    if answer.get("refused"):
-        problems.append("the whole request was refused on a host with no interface layer (exit_code=%r):"
-                        " the refusal has to land on that one capability, not on the request: %s"
-                        % (answer.get("exit_code"), fold(answer.get("refusal") or answer.get("text"))))
-    code = as_int(answer.get("exit_code"), -1)
-    if code != IMPORT_STOPPED_CODE:
-        problems.append("a script whose import of the interface layer's exit failed answered exit_code=%r"
-                        " (ran, judged no: %d): %s"
-                        % (answer.get("exit_code"), IMPORT_STOPPED_CODE, fold(answer.get("text"))))
-    text = answer.get("text") or ""
-    if "BEFORE" not in text:
-        problems.append("the script's first line did not run, so 'the import failed' cannot be told apart"
-                        " from 'nothing ran': %s" % fold(text))
-    if "AFTER" in text:
-        problems.append("the line after that import ran: the failure is not at import time: %s" % fold(text))
-    sentence = (text or "") + "\n" + (answer.get("traceback") or "")
-    if two_exports.NOT_FOUND_MARK in sentence:
-        problems.append("that failure says %r, which is the interpreter's own 'no such name' sentence: it"
-                        " cannot tell a misspelled name from 'this version has no such layer': %s"
-                        % (two_exports.NOT_FOUND_MARK, fold(sentence)))
-    if "mmdm_gui" not in sentence:
-        problems.append("that failure does not name the module that is not here: %s" % fold(sentence))
-    if ABSENT_LAYER_MARK not in sentence:
-        problems.append("that failure does not say which layer this front end has not got (the named fact"
-                        " %r): %s" % (ABSENT_LAYER_MARK, fold(sentence)))
-    return problems
 
 
 def nothing_done_problems(before, after):

@@ -59,13 +59,6 @@ def ran(text):
             if line.startswith("[ ok ] " + DECL_PREFIX)]
 
 
-def reason_after(lines, marker):
-    for line in lines:
-        if line.startswith(marker):
-            return line[len(marker):].strip()
-    return ""
-
-
 def run_mmdm(*argv):
     os.makedirs(TMP, exist_ok=True)
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",

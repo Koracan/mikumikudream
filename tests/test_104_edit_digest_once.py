@@ -94,36 +94,6 @@ def edit_digest_count_problems(label, wanted, delta):
     return []
 
 
-def witness_problems(label, witness, wanted_changed):
-    problems = []
-    before = str(witness.get("before") or "")
-    after = str(witness.get("after") or "")
-    undo_after = int(witness.get("undo") or 0)
-    undo_before = int(witness.get("undo_before") or 0)
-    if not HEX64.match(before) or not HEX64.match(after):
-        problems.append("%s: the two digests this criterion named itself are not two sha256 values"
-                        " (%r / %r): without them there is nothing to hold the ledger the product"
-                        " keeps against" % (label, witness.get("before"), witness.get("after")))
-        return problems
-    changed = (before != after)
-    recorded = (undo_after > undo_before)
-    if changed and not recorded:
-        problems.append("%s: the value CHANGED between the two digests this criterion named (%s -> %s),"
-                        " yet the product recorded no edit (its own undo ledger stayed at %d): the value"
-                        " changed and the product says it wrote nothing"
-                        % (label, before[:16], after[:16], undo_after))
-    if recorded and not changed:
-        problems.append("%s: the product recorded an edit (undo depth %d -> %d), yet the value did not"
-                        " change between the two digests this criterion named (both %s): someone says it"
-                        " wrote and the value is the same" % (label, undo_before, undo_after, before[:16]))
-    if changed != wanted_changed:
-        problems.append("%s: this shape is supposed to be %s, and the two named digests say the value %s"
-                        " (%s -> %s)"
-                        % (label, "a real edit" if wanted_changed else "a no-op",
-                           "changed" if changed else "did not change", before[:16], after[:16]))
-    return problems
-
-
 class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
 
     @classmethod

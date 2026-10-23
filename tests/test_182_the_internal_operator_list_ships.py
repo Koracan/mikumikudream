@@ -55,19 +55,6 @@ TASK_ENTRY = os.path.join(ROOT, "mise-tasks", TASK_NAME + ".py")
 MISE = shutil.which("mise")
 PYTHON = sys.executable
 
-#: 两份文档的逐算子那一节按规范枚举的形状（标题 + 摘要 + 上下文 / 写不写编辑数据 / 路 / 参数表 +
-#: 是读还是做）。期望值来自 spec 里那一句枚举，不是从渲染器里读出来的。
-KIND_HEADING = "heading"
-KIND_SUMMARY = "summary"
-KIND_CONTEXT = "context"
-KIND_WRITES = "writes edit data"
-KIND_WAYS = "ways"
-KIND_PARAM_HEADER = "parameter header"
-KIND_PARAM_RULE = "parameter rule"
-KIND_PARAM_ROW = "parameter row"
-KIND_NO_PARAMETERS = "no parameters"
-KIND_READING = "reading"
-
 ENV_EXE = "MMDM_EXE"
 ENV_BUILD = "MMDM_BUILD"
 BUILD_DIR = "build"
@@ -159,46 +146,6 @@ def section_block(text, name):
                 or stripped.startswith(api_doc.API_DOC_GROUP_PREFIX)):
             return lines[start:index]
     return lines[start:]
-
-
-def section_kinds(block):
-    """那一节每一行是什么（空行不算）：形状对账读它，不读任何一句具体的话。"""
-    kinds = []
-    for line in block or []:
-        stripped = line.strip()
-        if not stripped:
-            continue
-        if stripped.startswith(api_doc.API_DOC_SECTION_PREFIX):
-            kinds.append(KIND_HEADING)
-        elif stripped.startswith(api_doc.API_DOC_CONTEXT_PREFIX):
-            kinds.append(KIND_CONTEXT)
-        elif stripped.startswith(api_doc.API_DOC_WRITES_PREFIX):
-            kinds.append(KIND_WRITES)
-        elif stripped.startswith(api_doc.API_DOC_WAYS_PREFIX):
-            kinds.append(KIND_WAYS)
-        elif stripped.startswith(api_doc.API_DOC_READING_PREFIX):
-            kinds.append(KIND_READING)
-        elif stripped == api_doc.API_DOC_PARAM_HEADER:
-            kinds.append(KIND_PARAM_HEADER)
-        elif stripped == api_doc.API_DOC_PARAM_RULE:
-            kinds.append(KIND_PARAM_RULE)
-        elif stripped.startswith("| --"):
-            kinds.append(KIND_PARAM_ROW)
-        elif stripped == api_doc.API_DOC_NO_PARAMETERS:
-            kinds.append(KIND_NO_PARAMETERS)
-        else:
-            kinds.append(KIND_SUMMARY)
-    return kinds
-
-
-def expected_kinds(entry):
-    kinds = [KIND_HEADING, KIND_SUMMARY, KIND_CONTEXT, KIND_WRITES, KIND_WAYS]
-    if entry.get("params"):
-        kinds += [KIND_PARAM_HEADER, KIND_PARAM_RULE] + [KIND_PARAM_ROW] * len(entry["params"])
-    else:
-        kinds.append(KIND_NO_PARAMETERS)
-    kinds.append(KIND_READING)
-    return kinds
 
 
 def write_file(path, text, newline="\n"):

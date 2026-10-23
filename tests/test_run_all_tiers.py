@@ -22,10 +22,6 @@ import run_all_harness as harness  # noqa: E402
 PYTHON = sys.executable
 RUN_ALL = os.path.join(HERE, "run_all.py")
 
-
-def listed_ids(proc):
-    return [line for line in (proc.stdout or "").splitlines() if not line.startswith("[INFO]")]
-
 HEAVY_ENTRY = ("FULL_TIER_ONLY = {}", 'FULL_TIER_ONLY = {\n'
                '    "test_zzz_heavy": "a heavy module in the fixture: it has to be named as moved out of the fast tier",\n}')
 

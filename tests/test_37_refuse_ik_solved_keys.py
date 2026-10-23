@@ -175,15 +175,6 @@ def with_bone_count(blob, count):
     return blob[:HEADER] + struct.pack("<i", count) + blob[HEADER + 4:]
 
 
-def make_record(name, frame, position, rotation, block):
-    def fixed(text, size):
-        raw = text.encode("cp932")
-        assert len(raw) <= size, text
-        return raw + b"\x00" * (size - len(raw))
-    return (fixed(name, 15) + struct.pack("<I", frame) + struct.pack("<3f", *position)
-            + struct.pack("<4f", *rotation) + block)
-
-
 def splice_records(blob, records):
     parsed = Vmd(blob)
     return Vmd(with_bone_count(blob[:parsed.bone_end] + b"".join(records) + blob[parsed.bone_end:],

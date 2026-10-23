@@ -367,10 +367,6 @@ def turned_about_y(normal, radians):
     return [cosine * normal[0] - sine * normal[2], normal[1], sine * normal[0] + cosine * normal[2]]
 
 
-def identity_matrix():
-    return [1.0 if row == column else 0.0 for row in range(4) for column in range(4)]
-
-
 def sphere_uv(view_normal, y_sign):
     """视空间法线的 xy 映到 uv：x 与 y 各半格，y 的符号是产品里一处具名常量。"""
     return (0.5 + 0.5 * view_normal[0], 0.5 + 0.5 * y_sign * view_normal[1])

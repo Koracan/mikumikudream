@@ -109,16 +109,6 @@ def run_mmdm(*args):
                           encoding="utf-8", errors="replace")
 
 
-def run_io_selftest(path, tag):
-    if not os.path.isfile(IO_SELFTEST):
-        raise AssertionError("missing mmdm_io_selftest.exe (the only entry point to the file-level reader; point $MMDM_IO_SELFTEST at "
-                             "the main checkout's copy, or run mise run build first): %s" % IO_SELFTEST)
-    out_dir = tmp_path("io-selftest-" + tag)
-    os.makedirs(out_dir, exist_ok=True)
-    return subprocess.run([IO_SELFTEST, out_dir, path], cwd=ROOT, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace")
-
-
 def motion_summary(info):
     return ("bone %d frame keys / %d tracks, morph %d frame keys / %d tracks, camera %d, IK %d, last frame %d, fps %s, target=%r"
             % (info["bone_keyframe_count"], info["bone_track_count"], info["morph_keyframe_count"],
@@ -221,16 +211,6 @@ def read_vmd_structure(path):
     result["illegal_name_fields"] = illegal
     result["bone_frames"] = (min(frames), max(frames)) if frames else None
     return result
-
-
-def first_bone_blocks(path, count):
-    data = open(path, "rb").read()
-    total = struct.unpack_from("<i", data, VMD_HEADER)[0]
-    blocks = []
-    for index in range(min(count, total)):
-        start = VMD_HEADER + 4 + index * BONE_STRIDE + BONE_BLOCK_OFFSET
-        blocks.append(data[start:start + INTERPOLATION_SIZE])
-    return blocks
 
 
 class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):

@@ -290,25 +290,6 @@ class TwoKeyAttributionStructureTest(unittest.TestCase):
     def test_the_declared_structure_holds(self):
         self.assertEqual([], two_key_problems(self.parsed))
 
-def mutated_content_vmd(drop_non_canonical=False, group_by_name=False):
-    raw = read(CONTENT_VMD)
-    parsed = fb.vmd(raw)
-    keys = parsed["bone_keys"]
-    header = raw[:parsed["bone_end"] - len(keys) * fb.VMD_BONE_STRIDE]
-    tail = raw[parsed["bone_end"]:]
-    records = [bytearray(key["record"]) for key in keys]
-    if drop_non_canonical:
-        for index, key in enumerate(keys):
-            if key["block"] != fb.canonical_bone_block(fb.curve_fields(key["block"])):
-                rebuilt = fb.canonical_bone_block(fb.curve_fields(key["block"]))
-                records[index][fb.VMD_INTERPOLATION_OFFSET:] = rebuilt
-                break
-    if group_by_name:
-        order = sorted(range(len(keys)), key=lambda index: (keys[index]["name"], keys[index]["frame"]))
-        records = [records[index] for index in order]
-    return header + b"".join(bytes(record) for record in records) + tail
-
-
 SHRINKABLE_VMD = os.path.join(FIXTURES, "shrinkable-tail.vmd")
 SHRINKABLE_BONE_KEYS = 111
 SHRINKABLE_LAST_FRAME = 620

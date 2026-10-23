@@ -62,11 +62,6 @@ def vmd_model_key_counts(path):
     return bone_count, morph_count
 
 
-def read_file_text(path):
-    with open(path, "r", encoding="utf-8") as handle:
-        return handle.read()
-
-
 def sha256_of(path):
     return hashing.sha256_bytes(read_bytes(path))
 

@@ -181,12 +181,6 @@ def tracks_of(parsed):
     return tracks
 
 
-def max_frame_of(parsed):
-    frames = [key["frame"] for key in parsed["bones"]] + [key["frame"] for key in parsed["morphs"]]
-    frames += [key["frame"] for key in parsed["cameras"]]
-    return max(frames) if frames else 0
-
-
 def float_text(value):
     return "%.9g" % value
 
@@ -307,11 +301,6 @@ def pick_insert_bone(parsed, inspected):
         if special in preferred:
             return special
     return preferred[0]
-
-
-def first_source_keyframe(parsed, bone):
-    keys = sorted(tracks_of(parsed)[bone], key=lambda key: key["frame"])
-    return keys[0]
 
 
 class UndoCase(unittest.TestCase):
