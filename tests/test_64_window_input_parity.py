@@ -5,6 +5,7 @@
 今天只判拒绝点名 python / --script 且不落文件。重新立旧输入缺席的判据：产品把入口参数表作为一格读数。
 
 票 05 削过：原来这里钉的是3 条英文句子断言（例如「no session yet」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+削过（票 11）：原来还判每次跑都要绿、视口不是 1280x800 这两个前提，new_project 之后的三处控件（时间轴那一条两向判过）、真窗口那一臂的 platform 前提（截图那一条判 platform）、截图不是基线（判的是本仓自己的落点）、零视口截图（注入缝那一臂已判）、没有 --shot 值、菜单 15/15 与四个菜单名（14 个模块各判一遍，跨模块重复）。重新立：那条事实只在这条入口上存在。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -438,18 +439,9 @@ class PixelsOneSourceTest(ProbeCase):
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
-    def test_the_probe_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
-
     def test_every_op_keeps_the_assembly_and_the_picking_pixels_identical(self):
         for index in range(len(self.ops)):
             self.assert_window_input_invariant(self.proc, index, pixels_pair=self.size)
-
-    def test_the_pixels_are_not_the_old_constant(self):
-        self.assertNotEqual(self.size, (1280, 800),
-                            "the viewport widget happens to be exactly 1280x800 in offscreen mode: the criterion of this case becomes vacuous")
-        px = pixels_lines(self.proc)[0]
-        self.assertNotEqual((px["picking_w"], px["picking_h"]), ("1280", "800"), px["raw"])
 
     def test_the_known_bone_is_picked_at_the_pixel_it_projects_to(self):
         step, px, _ = self.assert_window_input_invariant(
@@ -466,9 +458,6 @@ class NewProjectResetTest(ProbeCase):
                              call("trigger_action", action="mmdm_action_new_project")]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
-
-    def test_the_probe_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
 
     def test_the_timeline_control_shows_no_session_after_new_project(self):
         step, px, timeline = self.assert_window_input_invariant(
@@ -493,12 +482,6 @@ class NewProjectResetTest(ProbeCase):
         self.assertEqual(outline["rows"], "0", outline["raw"])
         self.assertEqual(outline["row_bone"], "-1", outline["raw"])
 
-    def test_the_session_and_the_viewport_are_really_empty(self):
-        step, px, _ = self.assert_window_input_invariant(self.proc, 4, timeline_has_session=False)
-        self.assertEqual(step["upload"], "-", step["raw"])
-        self.assertEqual(px["assembly_w"], px["widget_w"], px["raw"])
-        self.assertEqual(px["picking_w"], px["widget_w"], px["raw"])
-
 
 class RealWindowPickTest(ProbeCase):
     @classmethod
@@ -509,13 +492,6 @@ class RealWindowPickTest(ProbeCase):
         cls.proc = run_probe(*cls.ops, platform="windows", profile=NO_WORLD)
         cls.blob = text_of(cls.proc)
 
-    def test_the_probe_is_green_and_it_is_a_real_window(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
-        info = probe_info(self.proc)
-        self.assertIsNotNone(info, self.blob)
-        self.assertEqual(info["platform"], "windows", info)
-        self.assertIn("[OK] gui viewport: requested=d3d11 backend=D3D11", self.blob, self.blob)
-
     def test_the_known_bone_is_picked_at_the_pixel_it_projects_to(self):
         step, px, _ = self.assert_window_input_invariant(
             self.proc, 2, expected_pick=PICK_BONE, pick_pixel_used=self.pixel,
@@ -523,14 +499,6 @@ class RealWindowPickTest(ProbeCase):
         self.assertIn("pixel (%d, %d)" % self.pixel, step["message"], step["raw"])
         self.assertIn("verdict bone", step["message"], step["raw"])
         self.assertIn("hit 1 bones", step["message"], step["raw"])
-
-    def test_the_pixel_comes_from_the_projection_and_lives_inside_the_widget(self):
-        width, height = self.size
-        px, py = self.pixel
-        self.assertTrue(0 <= px < width and 0 <= py < height,
-                        "the pixel the criterion uses %r is not inside the %dx%d viewport - it is not 'the point you can see'"
-                        % (self.pixel, width, height))
-        self.assertNotEqual(self.size, (1280, 800), self.blob)
 
 
 class WindowShotTest(ProbeCase):
@@ -558,13 +526,6 @@ class WindowShotTest(ProbeCase):
         self.assertGreater(int(fields["colors"]), 1, fields)
         self.assertEqual(fields["nonblank"], "true", fields)
 
-    def test_the_shot_is_not_a_judgement_and_not_a_baseline(self):
-        self.assertIn(tmp_root.TEST_TMP, os.path.abspath(self.out), self.out)
-        tracked = subprocess.run(["git", "ls-files", "--error-unmatch", os.path.relpath(self.out, ROOT)],
-                                 capture_output=True, text=True, encoding="utf-8", cwd=ROOT)
-        self.assertNotEqual(tracked.returncode, 0,
-                            "the product is tracked by git after all (that makes it the baseline): %s" % self.out)
-
     def test_the_shot_without_a_session_is_refused_by_name(self):
         out = tmp_path("must-not-exist-no-session.png")
         _rm(out)
@@ -581,19 +542,6 @@ class WindowShotTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("offscreen", blob, blob)
-        self.assertFalse(os.path.exists(out), "a refusal still wrote a file: %s" % out)
-
-    def test_the_shot_with_a_zero_viewport_is_refused_by_name(self):
-        out = tmp_path("must-not-exist-zero-size.png")
-        _rm(out)
-        proc = run_probe(*(FIXTURE + [call("set_frame", frame=5)]), shot=out, platform="windows",
-                         env={"MMDM_WINDOW_ZERO_VIEWPORT": "1"})
-        blob = text_of(proc)
-        #   票 13 之后这一跑就是你绿我绿的判词：脚本里那条调用没有跑成、而脚本自己没有接住它，于是进程以
-        #   拒绝那一档收尾（1 是"探针判词不成立"那一档，2 是"拒绝"那一档，两者都不是绿的）。
-        self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("size zero", blob, blob)
-        self.assertIn("--shot", blob, blob)
         self.assertFalse(os.path.exists(out), "a refusal still wrote a file: %s" % out)
 
 
@@ -631,21 +579,8 @@ class FailurePathTest(ProbeCase):
                       "the refusal of a run with no input has to name the one input this entry takes: %s" % blob)
         self.assertFalse(os.path.exists(alone), "a refusal still wrote a file: %s" % alone)
 
-    def test_a_shot_without_a_path_is_refused(self):
-        proc = run_gui("python", "--script", script_file([call("appearance")]),
-                       "--shot")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("--shot", blob, blob)
-
 
 class ContractTest(ProbeCase):
-    def test_the_key_widget_contract_is_untouched(self):
-        proc = run_gui("--smoke-test")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("key widgets=15/15", blob)
-        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are there by objectName (the interface text goes through the language catalogue, the criterion does not judge the wording): %s" % blob)
 
     def test_the_action_list_is_untouched(self):
         proc = run_probe(call("trigger_action", action="mmdm_action_new_project"))

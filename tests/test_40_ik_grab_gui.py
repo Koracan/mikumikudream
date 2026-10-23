@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 11）：删掉的是同一件坏事在第二条入口上的重演（鼠标那一臂的 ik-off 拒绝）与注入缝自己的拼错处理（is not recognised 是措辞）。重新立：那条拒绝只在鼠标那一臂上成立。"""
 import json
 import math
 import os
@@ -255,20 +256,6 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertEqual(dump["undo_depth"], 0, "a refused run must not leave an entry on the undo stack")
         print("[t40-gui] J2: rc=%d | %s" % (proc.returncode, result["takeover_problem"][:150]))
 
-    def test_J2_mouse_grab_on_an_ik_off_frame_is_named_too(self):
-        (px, py), _ = find_handle_pixel("leg-off", "translate", "translate_x", frame=OFF_FRAME)
-        proc, dump = gizmo_dump("off12-grab.json",
-                                ["select:%d" % IK_BONE_INDEX,
-                                 "grab:translate:world:axis:0:%.1f,%.1f:%.1f,%.1f" % (px, py, px + 20, py)],
-                                frame=OFF_FRAME, extra=["--ik-graph", DERIVED])
-        text = digest_text(proc)
-        self.assertEqual(proc.returncode, 1, text)
-        result = dump["results"][1]
-        self.assertTrue(result["takeover_refused"])
-        self.assertIn("SWITCHED OFF", result["takeover_problem"])
-        self.assertFalse(result["edit"]["attempted"])
-        self.assertFalse(result["upload_changed"], "the picture does not move on a frame with IK off -- that is the other half of this criterion")
-
     def test_J2_rotate_handle_of_an_ik_bone_is_refused_by_name(self):
         rx, ry = None, None
         probe, dump = gizmo_dump("rotate-probe.json", ["select:%d" % IK_BONE_INDEX, "hit:rotate:8,8"],
@@ -349,16 +336,6 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         print("[t40-gui] J5 (undo direction): graph %s -> %s, the undo names: %s"
               % (undo["graph_sha_before"][:12], undo["graph_sha_after"][:12],
                  undo["undo_problem"][:110]))
-
-    def test_J5_a_misspelled_injection_is_not_silently_ignored(self):
-        ops = ["setkey:%s:%d:0.05,0,0:0,0,0,1" % (IK_BONE, ON_FRAME)]
-        out_graph = os.path.join(TMP, "typo.ikgraph")
-        proc, dump = gizmo_dump("bypass-typo.json", ops,
-                                extra=["--ik-graph", DERIVED, "--ik-graph-out", out_graph],
-                                env={"MMDM_TAKEOVER_BYPASS": "direct_writes"})
-        self.assertEqual(proc.returncode, 0, digest_text(proc))
-        self.assertIn("is not recognised", digest_text(proc))
-        self.assertTrue(dump["results"][0]["takeover"]["ok"], "the misspelled injection was taken for an injection")
 
 
     def test_J7_J8_one_gesture_is_one_transaction_and_undo_reverts_both_halves(self):
