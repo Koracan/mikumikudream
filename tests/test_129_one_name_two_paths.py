@@ -566,7 +566,7 @@ class TheConsoleHandsOutTheSameShapeTest(unittest.TestCase):
                          "mmdm.invoke_operator('set_frame', frame=3)\n"
                          "mmdm.invoke_operator('console', code=%r)\n"
                          % (SESSION_MODEL, SESSION_MOTION, console_code(cls.product)))
-        cls.proc = run_gui("window_probe", "--profile", "none", "--script", cls.script)
+        cls.proc = run_gui("python", "--profile", "none", "--script", cls.script)
 
     def test_the_console_answer_carried_the_same_data_half(self):
         text = self.proc.stdout + self.proc.stderr

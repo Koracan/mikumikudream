@@ -13,7 +13,7 @@ if HERE not in sys.path:
 
 from test_59_window_wiring import run_raw, text_of  # noqa: E402
 from test_70_atomic_bake_products import (  # noqa: E402
-    one_call, one_step, run_probe as the_window_probe, steps, the_fixtures_opened,
+    one_call, one_step, run_probe as the_python_entry, steps, the_fixtures_opened,
 )
 from test_82_i18n_catalog import read_catalog, i18n_blocks  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
@@ -82,7 +82,7 @@ SENTINEL_BYTES = b"this file was already here\n"
 def run_probe(*calls, **kwargs):
     env = dict(kwargs.pop("env", None) or {})
     env.setdefault("MMDM_UI_LANG", UI_LANGUAGE)
-    return the_window_probe(*calls, env=env, **kwargs)
+    return the_python_entry(*calls, env=env, **kwargs)
 
 
 def catalog_text(key, language=UI_LANGUAGE):
@@ -459,7 +459,7 @@ class ProgressIsRealTest(unittest.TestCase):
         cls.proc_off = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=cls.off),
                                  env={"MMDM_EXPORT_PROGRESS": "off"})
         cls.cli_sha, cls.cli_product = fixture_cli_sha()
-        cls.note = ("  GUI : mmdm_gui.exe window_probe --profile none --script <a script of three calls>\n"
+        cls.note = ("  GUI : mmdm_gui.exe python --profile none --script <a script of three calls>\n"
                     "        open_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)\n"
                     "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d "
                     "--physics off" % (FIXTURE_MODEL, FIXTURE_MOTION, cls.on, FIXTURE_MODEL,
@@ -640,7 +640,7 @@ class CancelStopsTheExportTest(unittest.TestCase):
     def setUpClass(cls):
         cls.proc, cls.paths, cls.kept_sha = cancel_window_run()
         cls.cli_sha, cls.cli_product = fixture_cli_sha()
-        cls.note = ("  the same one window call: mmdm_gui.exe window_probe --profile none --script"
+        cls.note = ("  the same one window call: mmdm_gui.exe python --profile none --script"
                     " export_baked_vmd(path=%s) ... export_baked_vmd(path=%s) (op %d, the target that was already"
                     " there) export_baked_vmd(path=%s)   (with $%s=%d)"
                     % (cls.paths["no_session"], cls.paths["kept"], CANCELLED_STEP, cls.paths["after"],

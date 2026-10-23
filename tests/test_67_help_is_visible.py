@@ -51,7 +51,7 @@ def probe_process(lines, **kwargs):
     profile = kwargs.pop("profile", "none")
     if kwargs:
         raise TypeError("probe_process got unexpected keyword arguments: %r" % (kwargs,))
-    argv = ["window_probe"]
+    argv = ["python"]
     if profile is not None:
         argv += ["--profile", profile]
     argv += ["--script", write_script(lines)]
@@ -467,7 +467,10 @@ class FailurePathsTest(unittest.TestCase):
         proc = run_probe(NO_SUCH_HELP)
         blob = text_of(proc)
         #   被拒的那一条照样印它自己那一行、照样点名，只是整跑不是绿的（脚本里那一条没有跑成）。
-        self.assertEqual(proc.returncode, 1, "an unknown action name was not refused by name:\n%s" % blob)
+        #   这一跑不是绿的**形态**是拒绝：脚本里那条拒绝没有被接住，于是进程以拒绝那一档收尾。
+        self.assertEqual(proc.returncode, 2,
+                         "an unknown action name did not end the run in the refusal band (rc=%d):\n%s"
+                         % (proc.returncode, blob))
         self.assertIn("mmdm_action_no_such_help", blob)
         self.assertIn("there is no action named 'mmdm_action_no_such_help'", blob,
                       "the refusal text has to name the action it does not have:\n%s" % blob)
@@ -738,11 +741,11 @@ class HelpRefusesAnUnrecognisedExtraArgumentTest(unittest.TestCase):
         self.assertNotIn("junk", text_of(accepted))
 
     def test_the_gate_only_accepts_names_the_entry_table_declares(self):
-        internal = "window_probe"
-        helped = run_raw("--help", internal)
+        declared = "python"
+        helped = run_raw("--help", declared)
         self.assertEqual(helped.returncode, 0, text_of(helped))
         self.assertTrue(helped.stdout.strip(), "the --help of that entry in the registry is empty")
-        for junk in ("junk", "--no-such-flag", "--model", internal + "_x"):
+        for junk in ("junk", "--no-such-flag", "--model", declared + "_x"):
             with self.subTest(junk=junk):
                 proc = run_raw("--help", junk)
                 self.assertEqual(proc.returncode, 2, text_of(proc))

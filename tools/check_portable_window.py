@@ -29,7 +29,7 @@ import window_batch           # 那批字节的两格（身份 / 内容摘要）
 # 为什么打包的判据里要有"真的跑一遍窗口"这一条：
 #   上一轮的包验收判了三件事 —— 控件树建得起来、真的渲染出图、CLI 能烘焙 —— 三条都真，可是**没有一条
 #   看着"点得动"**，于是"菜单是死项"（用户最初的抱怨）从包验收底下走了过去。这一条补的就是它：
-#   在**净化环境**里跑包里那个 exe 的 `window_probe` 入口，用 QAction::trigger() **真的**点那几个菜单项，
+#   在**净化环境**里跑包里那个 exe 的 `python` 入口，用 QAction::trigger() **真的**点那几个菜单项，
 #   然后判会话状态与"要上传的那批字节"的 sha256。
 #
 # 三条纪律（与票 09 同源）：
@@ -39,7 +39,7 @@ import window_batch           # 那批字节的两格（身份 / 内容摘要）
 
 #: 窗口路径走的是**新入口名**（argv[1]），不是旧的 flag 形态（--window-probe）。
 #: 名字只在**判据**这一侧写一份；产品那一份是 src/gui/entries.cpp 的入口表。
-WINDOW_PATH_ENTRY = "window_probe"
+WINDOW_PATH_ENTRY = "python"
 #: 旧的 flag 形态（判据**不许**用它跑窗口路径 —— 这一族判的就是"走新入口名"）。
 WINDOW_PATH_LEGACY_FLAG = "--window-probe"
 #: 这条判据带进包外去的两份输入与一个产物。
@@ -243,16 +243,16 @@ def write_window_path_script(script):
     return directory, path
 
 
-def run_window_probe(root, script, answers=(), cwd=None, timeout=WINDOW_PATH_TIMEOUT, env=None,
-                       entry=WINDOW_PATH_ENTRY):
-    """跑一次**包里那个** GUI 的 window_probe 入口（净化环境 + cwd 在包外）。-> (rc, 原始输出)。
+def run_window_script(root, script, answers=(), cwd=None, timeout=WINDOW_PATH_TIMEOUT, env=None,
+                      entry=WINDOW_PATH_ENTRY):
+    """跑一次**包里那个** GUI 的 python 入口（净化环境 + cwd 在包外）。-> (rc, 原始输出)。
 
     script 是这一跑的脚本行；它们先落成盘上一份文件，再作为 --script 交进去。
     env 给「那次读额外要的东西」用 —— 语言由调用方**点名**之后传进来（见 packaged_actions 与
     common.render_env），这里不替谁猜一种。
     """
     exe = os.path.join(os.path.abspath(root), common.GUI_PACKAGE_NAME)
-    #   新入口名形态：argv[1] 是**入口名**（window_probe），不是旧的 flag 形态（--window-probe）。
+    #   新入口名形态：argv[1] 是**入口名**（python），不是旧的 flag 形态（--window-probe）。
     #   票 15 第一项判的就是这件事，所以 argv 的第一格由常量给，不在这里手写字符串。
     argv = [exe, entry]
     directory, path = write_window_path_script(script)
@@ -284,12 +284,12 @@ def packaged_actions(root, language, timeout=WINDOW_PATH_TIMEOUT):
         return [], ["[FAIL] cannot create a working directory outside the package and outside the repository (reading the menu listing means running that exe there): %s"
                     % "; ".join(tried)]
     try:
-        rc, blob = run_window_probe(root, [window_path_entry("mmdm_action_help_about")], cwd=work,
+        rc, blob = run_window_script(root, [window_path_entry("mmdm_action_help_about")], cwd=work,
                                     timeout=timeout, env=common.render_env(language))
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if rc != 0:
-        return [], ["[FAIL] %s window_probe will not run (rc=%d): %s"
+        return [], ["[FAIL] %s window path entry will not run (rc=%d): %s"
                     % (common.GUI_PACKAGE_NAME, rc, blob.strip().replace("\n", " | ")[:400])]
     actions = parse_actions(blob)
     if not actions:
@@ -333,7 +333,7 @@ def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEO
         #   一条无害的调用（点"关于"那个菜单项）：它不碰会话也不碰视口，于是这一臂只判"入口跑不跑得起来
         #   + 判据读的那几格还在不在"，不重复 check_window_path 的那 8 条调用。
         probe_op = window_path_entry("mmdm_action_help_about")
-        rc_new, blob = run_window_probe(root, [probe_op], cwd=work_root, timeout=timeout)
+        rc_new, blob = run_window_script(root, [probe_op], cwd=work_root, timeout=timeout)
         note(rc_new == 0,
              "the new entry name %s works (rc=0; the packaged binary accepts this argv[1])" % WINDOW_PATH_ENTRY,
              "the new entry name %s does not work (rc=%s): %s" % (WINDOW_PATH_ENTRY, rc_new, blob.strip()[-300:]))
@@ -356,7 +356,7 @@ def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEO
         note("upload" in shape,
              "the sha256-of-the-bytes-to-upload field is still there (upload=%r): the other half the criterion reads has not changed" % shape.get("upload"),
              "upload=%r cannot be read in the probe output => the half judge_window_path judges is gone" % shape.get("upload"))
-        rc_old, blob_old = run_window_probe(root, [probe_op], cwd=work_root, timeout=timeout,
+        rc_old, blob_old = run_window_script(root, [probe_op], cwd=work_root, timeout=timeout,
                                             entry=WINDOW_PATH_LEGACY_FLAG)
         note(rc_old == 2 and WINDOW_PATH_LEGACY_FLAG in blob_old,
              "the old flag shape %s is no longer accepted (rc=2, naming which flag it does not know)" % WINDOW_PATH_LEGACY_FLAG,
@@ -452,7 +452,7 @@ def check_catalog_rendering(root, language=None, work_root=None, timeout=WINDOW_
     try:
         #   语言是**点名**的（不点名就让它跟着构建机的区域走，那正是要消灭的那件事）；
         #   环境是净化环境 + 那一格 —— 除此之外与窗口路径那条判据用同一个构造。
-        rc, blob = run_window_probe(root, [window_path_entry("mmdm_action_help_about")], cwd=work_root,
+        rc, blob = run_window_script(root, [window_path_entry("mmdm_action_help_about")], cwd=work_root,
                                     timeout=timeout, env=common.render_env(language))
         if rc != 0:
             return 2, lines + ["[FAIL] the %s entry point of the packaged GUI will not run (rc=%d): %s"
@@ -734,7 +734,7 @@ def check_window_path(root, work_root=None, fixtures=None, timeout=WINDOW_PATH_T
                      "the products land in %s" % (work_root, fixtures or FIXTURES_DIR, outbox))
         lines.append("[INFO] the script of the window path (the single copy: check_portable.window_path_ops): %s"
                      % " | ".join(ops))
-        rc, blob = run_window_probe(root, ops, answers=answers, cwd=work_root, timeout=timeout)
+        rc, blob = run_window_script(root, ops, answers=answers, cwd=work_root, timeout=timeout)
         lines += judge_window_path(blob, ops, expect_end, scrub, project,
                                    fixtures_source=fixtures or FIXTURES_DIR)
         if rc != 0:

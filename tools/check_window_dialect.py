@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""The window-op verb dialect is gone: this tool reports the two shapes that say so.
+"""The window-op verb dialect and the probe's own entry are gone: this tool reports the shapes that say so.
 
 保险起见先说清楚它为什么是一个工具而不是一条判据：判据不许打开 src/ 下的文本（test-disciplines §7），
 而"那套符号一个不剩"正是源码逐字的事实。装成工具、判据读工具的结论，是仓库里已经有的形状
 （tools/check_cjk_literals.py、tools/check_recorded_bytes_eol.py 都是这么做的）。
 
-它判两件事，各自点名 file:line：
+它判三件事，各自点名 file:line：
 
-1. 调用点：tests/ tools/ scripts/ mise-tasks/ 与 docs/ 里没有一处把 --op 交给 window_probe 这个入口。
+1. 调用点：tests/ tools/ scripts/ mise-tasks/ 与 docs/ 里没有一处把 --op 交给 python 这个入口
+   （唯一能驱动一扇窗口的入口，它的参数面里没有 --op）。
    Python 的认法：同一个表达式里同时点着那个入口（字面量或它那个模块级常量）与 "--op" 字面量；
-   或者给一个"装探针 argv 的列表"追加 "--op"。docs 的认法是同一行里同时出现两者。
-2. 源码：src/ 下没有那套符号与那两个文件。
+   或者给一个"装这个入口 argv 的列表"追加 "--op"。docs 的认法是同一行里同时出现两者。
+2. 调用点：没有一处把退役的入口名 window_probe 交给一次调用 —— 它已经不在入口表里，拿它来调用只会
+   拿到"没有这个入口"。认法与上一条同形：那个名字（字面量或模块级常量）出现在一次调用的参数里。
+3. 源码：src/ 下没有那套符号与那两个文件。
 
 每一处命中要么被 EXEMPTIONS 具名认领（并写出理由），要么就是红。EXEMPTIONS 双向判：一条今天什么都
 不覆盖的豁免也是红（陈旧的通行证）。
@@ -28,12 +31,17 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-WINDOW_PROBE_ENTRY = "window_probe"
+#: 唯一能驱动一扇窗口的那个入口（它的参数面里没有 --op：那套动词串已经退役）。
+THE_ENTRY = "python"
 RETIRED_INPUT = "--op"
+#: 退役的入口名：它从入口表里消失了，把它的名字交给一次调用只会拿到"没有这个入口"。
+REMOVED_ENTRY = "window_probe"
 
 #: 扫描面：报文件清单的人与读它的人看的是同一份（--surface 把它印出来）。
 CALL_SITE_ROOTS = ("tests", "tools", "benchmarks", "scripts", "mise-tasks", "docs")
 SOURCE_ROOT = "src"
+#: 这一份自己不是调用点：这两个名字是它判的题目，它当然要把它们写下来。
+SELF = "tools/check_window_dialect.py"
 
 #: 那套方言在源码里的全部名字。
 DIALECT_NAMES = ("WindowOpKind", "WindowOp", "parse_window_op", "window_op_grammar", "run_window_op",
@@ -41,7 +49,7 @@ DIALECT_NAMES = ("WindowOpKind", "WindowOp", "parse_window_op", "window_op_gramm
 DIALECT_FILES = ("src/gui/window_op_dialect.h", "src/gui/window_op_dialect.cpp")
 DIALECT_NAME = re.compile(r"\b(" + "|".join(DIALECT_NAMES) + r")\b")
 
-#: 每一处豁免：谁（文件 + 函数；模块级写 "<module>"）可以真的把 --op 交出去，以及为什么。
+#: 每一处豁免：谁（文件 + 函数；模块级写 "<module>"）可以真的把 --op 或那个退役的入口名交出去，以及为什么。
 EXEMPTIONS = {
     ("tests/test_59_window_wiring.py",
      "FailurePathsTest.test_the_retired_dialect_is_refused_by_name"):
@@ -52,14 +60,18 @@ EXEMPTIONS = {
     ("tests/test_186_the_probe_takes_a_script.py",
      "TheEntryHelpFollowsTheInputTest.test_the_retired_input_is_refused_by_name"):
         "the refusal arm: --op is handed in on purpose, to prove the entry refuses it by name",
+    ("tests/test_188_the_probe_is_the_python_entry.py",
+     "TheRemovedEntryNameIsNotAnEntryTest.setUpClass"):
+        "the refusal arm: the removed entry name is handed in on purpose, to prove the front end answers"
+        " 'no entry named' instead of running something",
     ("tests/test_184_the_window_takes_input_and_acts.py",
      "TheWindowDoesTheSameThingAsBeforeTest.arm_problems"):
-        "the baseline arm: the frozen binary from before this change only speaks the old dialect",
+        "the baseline arm: the frozen binary from before this change only speaks the old entry name and --op",
     ("tests/test_184_the_window_takes_input_and_acts.py",
      "TheWindowDoesTheSameThingAsBeforeTest.test_the_named_refusals_end_the_same_way"):
-        "the baseline arm of the refusals: the frozen binary only speaks the old dialect",
+        "the baseline arm of the refusals: the frozen binary only speaks the old entry name and --op",
     ("tests/test_186_the_probe_takes_a_script.py", "run_the_frozen_op_arm"):
-        "the baseline arm: the frozen binary from before this change only speaks the old dialect",
+        "the baseline arm: the frozen binary from before this change only speaks the old entry name and --op",
 }
 
 
@@ -89,13 +101,13 @@ def markdown_files(root):
                     yield os.path.join(walked, name)
 
 
-def probe_names(tree):
-    """模块级上被赋成那个入口名的常量（PROBE_ENTRY = "window_probe" 这种）。"""
+def assigned_names(tree, word):
+    """模块级上被赋成某个入口名的常量（PROBE_ENTRY = "python" 这种）。"""
     names = set()
     for node in ast.walk(tree):
         if not isinstance(node, ast.Assign):
             continue
-        if not isinstance(node.value, ast.Constant) or node.value.value != WINDOW_PROBE_ENTRY:
+        if not isinstance(node.value, ast.Constant) or node.value.value != word:
             continue
         for target in node.targets:
             if isinstance(target, ast.Name):
@@ -103,9 +115,9 @@ def probe_names(tree):
     return names
 
 
-def mentions_probe(node, constants):
+def mentions(node, word, constants):
     for child in ast.walk(node):
-        if isinstance(child, ast.Constant) and child.value == WINDOW_PROBE_ENTRY:
+        if isinstance(child, ast.Constant) and child.value == word:
             return True
         if isinstance(child, ast.Name) and child.id in constants:
             return True
@@ -125,26 +137,32 @@ def is_a_judgement(call):
     return isinstance(func, ast.Name) and func.id.startswith("assert")
 
 
-def function_hits(nodes, constants):
+def function_hits(nodes, entry_names, removed_names):
     """一个作用域里的命中：[(line, what)]。nodes 是这个作用域自己的语句（不进嵌套的 def / class）。"""
     hits = []
-    probe_argv = set()
+    entry_argv = set()
     for node in nodes:
         if isinstance(node, ast.Assign) and isinstance(node.value, (ast.List, ast.Tuple)) and \
-                mentions_probe(node.value, constants):
-            probe_argv.update(target.id for target in node.targets if isinstance(target, ast.Name))
+                mentions(node.value, THE_ENTRY, entry_names):
+            entry_argv.update(target.id for target in node.targets if isinstance(target, ast.Name))
+        if isinstance(node, ast.Assign) and isinstance(node.value, (ast.List, ast.Tuple)) and \
+                mentions(node.value, REMOVED_ENTRY, removed_names):
+            hits.append((node.lineno, "an argv that hands the removed entry name %s in" % REMOVED_ENTRY))
     for node in nodes:
-        if isinstance(node, ast.Call) and not is_a_judgement(node) and mentions_probe(node, constants):
-            hits.extend((literal.lineno, "a call that hands %s to %s" % (RETIRED_INPUT, WINDOW_PROBE_ENTRY))
-                        for literal in op_literals(node))
+        if isinstance(node, ast.Call) and not is_a_judgement(node):
+            if mentions(node, THE_ENTRY, entry_names):
+                hits.extend((literal.lineno, "a call that hands %s to %s" % (RETIRED_INPUT, THE_ENTRY))
+                            for literal in op_literals(node))
+            if mentions(node, REMOVED_ENTRY, removed_names):
+                hits.append((node.lineno, "a call that hands the removed entry name %s in" % REMOVED_ENTRY))
         elif isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name) and \
-                node.target.id in probe_argv:
-            hits.extend((literal.lineno, "a %s appended to the argv of %s" % (RETIRED_INPUT, WINDOW_PROBE_ENTRY))
+                node.target.id in entry_argv:
+            hits.extend((literal.lineno, "a %s appended to the argv of %s" % (RETIRED_INPUT, THE_ENTRY))
                         for literal in op_literals(node.value))
         elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and \
                 isinstance(node.value.func, ast.Attribute) and node.value.func.attr == "append" and \
-                isinstance(node.value.func.value, ast.Name) and node.value.func.value.id in probe_argv:
-            hits.extend((literal.lineno, "a %s appended to the argv of %s" % (RETIRED_INPUT, WINDOW_PROBE_ENTRY))
+                isinstance(node.value.func.value, ast.Name) and node.value.func.value.id in entry_argv:
+            hits.extend((literal.lineno, "a %s appended to the argv of %s" % (RETIRED_INPUT, THE_ENTRY))
                         for argument in node.value.args for literal in op_literals(argument))
     return hits
 
@@ -178,11 +196,11 @@ def nested_scopes(scope):
     return found
 
 
-def python_call_sites(path, tree, constants):
+def python_call_sites(path, tree, entry_names, removed_names):
     hits = []
 
     def walk(scope, stack):
-        for line in function_hits(own_nodes(scope), constants):
+        for line in function_hits(own_nodes(scope), entry_names, removed_names):
             hits.append((path, line[0], line[1], scope_name(stack)))
         for child in nested_scopes(scope):
             walk(child, stack + [child.name])
@@ -190,18 +208,22 @@ def python_call_sites(path, tree, constants):
     walk(tree, [])
     return hits
 
+
 def markdown_call_sites(path, text):
     hits = []
     for number, line in enumerate(text.splitlines(), start=1):
-        if WINDOW_PROBE_ENTRY in line and RETIRED_INPUT in line:
-            hits.append((path, number, "a line that names %s and %s" % (WINDOW_PROBE_ENTRY, RETIRED_INPUT),
-                         "<markdown>"))
+        if REMOVED_ENTRY in line:
+            hits.append((path, number, "a line that names the removed entry %s" % REMOVED_ENTRY, "<markdown>"))
+        elif THE_ENTRY in line and RETIRED_INPUT in line:
+            hits.append((path, number, "a line that names %s and %s" % (THE_ENTRY, RETIRED_INPUT), "<markdown>"))
     return hits
 
 
 def call_site_hits(root):
     hits = []
     for path in python_files(root):
+        if os.path.relpath(path, root).replace(os.sep, "/") == SELF:
+            continue
         try:
             with open(path, "r", encoding="utf-8") as handle:
                 text = handle.read()
@@ -211,7 +233,8 @@ def call_site_hits(root):
             tree = ast.parse(text, filename=path)
         except SyntaxError as exc:
             raise ScanFailed("cannot parse %s: %s" % (path, exc))
-        hits.extend(python_call_sites(os.path.relpath(path, root).replace(os.sep, "/"), tree, probe_names(tree)))
+        hits.extend(python_call_sites(os.path.relpath(path, root).replace(os.sep, "/"), tree,
+                                      assigned_names(tree, THE_ENTRY), assigned_names(tree, REMOVED_ENTRY)))
     for path in markdown_files(root):
         try:
             with open(path, "r", encoding="utf-8") as handle:
@@ -265,8 +288,9 @@ def problems(hits):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="the window-op verb dialect is gone: call sites that still hand --op to window_probe, and"
-                    " the dialect symbols left under src/ (it decides nothing else)")
+        description="the window-op verb dialect and the probe's own entry are gone: call sites that still hand"
+                    " --op to %s, call sites that still hand the removed entry name %s in, and the dialect"
+                    " symbols left under src/ (it decides nothing else)" % (THE_ENTRY, REMOVED_ENTRY))
     parser.add_argument("--root", default=ROOT, help="the tree to scan (default: this repository)")
     parser.add_argument("--surface", action="store_true", help="print the scan surface and exit")
     args = parser.parse_args(argv)
@@ -276,6 +300,8 @@ def main(argv=None):
         return 2
     if args.surface:
         print("[SURFACE] call sites: %s (.py and .md)" % ", ".join(CALL_SITE_ROOTS))
+        print("[SURFACE] the entry: %s (it takes no %s)" % (THE_ENTRY, RETIRED_INPUT))
+        print("[SURFACE] the removed entry name: %s" % REMOVED_ENTRY)
         print("[SURFACE] source: %s (*.h/*.hpp/*.c/*.cpp/*.cc), plus %s" % (SOURCE_ROOT, ", ".join(DIALECT_FILES)))
         print("[SURFACE] forbidden in source: %s" % ", ".join(DIALECT_NAMES))
         print("[SURFACE] exemptions: %d (each one has to cover something)" % len(EXEMPTIONS))

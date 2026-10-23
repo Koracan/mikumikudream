@@ -268,7 +268,7 @@ def run_window(source, **kwargs):
     path = os.path.join(TMP, "the-window-run-%s.py" % hashing.sha256_bytes(source.encode("utf-8"))[:16])
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(source)
-    return run_gui("window_probe", "--profile", "none", "--script", path,
+    return run_gui("python", "--profile", "none", "--script", path,
                    env={"QT_QPA_PLATFORM": platform}, cwd=cwd)
 
 

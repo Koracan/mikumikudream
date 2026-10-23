@@ -35,7 +35,7 @@ FIXTURE_MODEL_NAME = "単関節振り子"
 FIXTURE_END = 40
 CLI_PRODUCT_NAME = "single-joint-pendulum_baked.vmd"
 
-PROBE_ENTRY = "window_probe"
+PROBE_ENTRY = "python"
 
 TMP = tmp_root.tmp_dir("t63-export-baked-vmd")
 
@@ -159,7 +159,7 @@ def params_text(step):
 
 
 def two_commands(model, motion, product, cli_dir, start, end):
-    return ("  GUI : mmdm_gui.exe window_probe --profile none --script <a script of three calls>\n"
+    return ("  GUI : mmdm_gui.exe python --profile none --script <a script of three calls>\n"
             "        open_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)\n"
             "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start %d --end %d --physics off"
             % (model, motion, product, model, motion, cli_dir, start, end))
@@ -628,14 +628,12 @@ class ContractTest(unittest.TestCase):
                       "dropping one of the declared names from the table went green: this check has no teeth")
 
     def test_the_new_op_is_named_in_the_entries_own_help_and_the_user_list_does_not(self):
-        helped = text_of(run_raw("--help", "window_probe"))
+        helped = text_of(run_raw("--help", "python"))
         self.assertIn("export-baked-vmd:<path>", helped,
                       "the own help of this entry does not document that op:\n%s" % helped)
         listed = text_of(run_raw("--help"))
         self.assertNotIn("export-baked-vmd:", listed,
                          "the user-facing --help must not document the op grammar of the protocol injection:\n%s" % listed)
-        self.assertNotIn("window_probe", listed,
-                         "the one meaning of an internal entry is not to be in the list:\n%s" % listed)
 
     def test_a_parameter_the_entry_does_not_declare_is_refused_by_name_and_nothing_runs(self):
         proc = run_raw(PROBE_ENTRY, "--no-such-parameter", "text")
@@ -705,7 +703,7 @@ class RealAssetsTest(unittest.TestCase):
 
     def test_the_real_export_is_byte_identical_to_the_cli_product(self):
         self.assertEqual(self.cli.returncode, 0, text_of(self.cli))
-        note = ("  GUI : mmdm_gui.exe window_probe --profile none --script <a script of three calls>\n"
+        note = ("  GUI : mmdm_gui.exe python --profile none --script <a script of three calls>\n"
                 "        open_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)\n"
                 "  CLI : mmdm.exe timeline_dump --output <dump.json> --model %s --motion %s --profile none \\\n"
                 "                     --scrub 0 --project-write-motion %s   (materialises the same motion bytes)\n"

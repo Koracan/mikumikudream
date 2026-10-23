@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# WINDOW-MODULE: 本模块起窗口进程（一次：window_probe 写一张整窗的 PNG），所以它在
+# WINDOW-MODULE: 本模块起窗口进程（一次：python 写一张整窗的 PNG），所以它在
 #   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。其余每一条判据都走命令行那个
 #   程序（mmdm.exe 不链 Qt，一次冷启都不占）。
 """一条命令出一张 PNG：退出码、答案里那几格读数、以及盘上那张图的像素。
@@ -246,7 +246,7 @@ def two_arms(name):
                      "mmdm.invoke_operator('open_motion', path=%r)\n"
                      "mmdm.invoke_operator('render_display', gizmo='off', grid='off', axes='off')\n"
                      % (fixture(MODEL), fixture(ARM_MOTION, ".vmd")))
-    window = run_gui("window_probe", "--script", script, "--shot", shot)
+    window = run_gui("python", "--script", script, "--shot", shot)
     frame, frame_proc = render(name + "-frame", MODEL, ARM_MOTION, ARM_FRAME, overlays=False)
     return shot, window, frame, frame_proc
 

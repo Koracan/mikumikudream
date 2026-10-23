@@ -60,18 +60,20 @@ bool read_the_script_file(const std::string &path, std::string *source, std::str
     }
     const QFileInfo info(QString::fromStdString(path));
     if (!info.exists()) {
-        *why = "--script " + path + ": no file is there at this path";
+        *why = "--script " + path + ": cannot open the script: no file is there at this path";
         return false;
     }
     if (!info.isFile()) {
-        *why = "--script " + path + ": this path is not a file (" +
+        *why = "--script " + path + ": cannot open the script: this path is not a file (" +
                (info.isDir() ? std::string("it is a directory") : std::string("it is not a regular file")) +
                "), and a script is read out of one file";
         return false;
     }
     QFile file(QString::fromStdString(path));
     if (!file.open(QIODevice::ReadOnly)) {
-        *why = "--script " + path + ": this file cannot be read (the run stops here, before anything was done)";
+        *why = "--script " + path +
+               ": cannot open the script: this file cannot be read (the run stops here, "
+               "before anything was done)";
         return false;
     }
     const QByteArray bytes = file.readAll();
@@ -82,12 +84,13 @@ bool read_the_script_file(const std::string &path, std::string *source, std::str
 
 }
 
-bool window_probe_request_from(const mmdm::gui::EntryArgs &args, WindowProbeRequest *request, std::string *message) {
+bool window_script_request_from(const std::string &entry_name, const mmdm::gui::EntryArgs &args,
+                                WindowScriptRequest *request, std::string *message) {
     if (args.has("script")) {
         const std::string path = args.value("script");
         std::string why;
         if (!read_the_script_file(path, &request->script_source, &why)) {
-            *message = "[FAIL] entry 'window_probe': nothing was done; " + why +
+            *message = "[FAIL] entry '" + entry_name + "': nothing was done; " + why +
                        " (this entry runs a script taken from ONE FILE and takes no inline source; a run with no "
                        "script starts nothing: not one [STEP] line is printed, not one window is built)";
             return false;
@@ -96,7 +99,8 @@ bool window_probe_request_from(const mmdm::gui::EntryArgs &args, WindowProbeRequ
         request->script_path = path;
     }
     if (!request->script_given) {
-        *message = "[FAIL] entry 'window_probe': nothing was done; this entry has one input and it is --script "
+        *message = "[FAIL] entry '" + entry_name +
+                   "': nothing was done; this entry has one input and it is --script "
                    "(one Python file), and not one input was given: not one [STEP] line is printed, not one "
                    "window is built";
         return false;
@@ -104,7 +108,8 @@ bool window_probe_request_from(const mmdm::gui::EntryArgs &args, WindowProbeRequ
     if (args.has("profile")) {
         const std::string profile = args.value("profile");
         if (profile.empty()) {
-            *message = "[FAIL] entry 'window_probe': nothing was done; --profile needs a value: one "
+            *message = "[FAIL] entry '" + entry_name +
+                       "': nothing was done; --profile needs a value: one "
                        "profile name (such as stable) or one .json path (none = plain FK/IK)";
             return false;
         }
@@ -117,13 +122,13 @@ bool window_probe_request_from(const mmdm::gui::EntryArgs &args, WindowProbeRequ
                         joined += " | ";
                     joined += line;
                 }
-                *message = "[FAIL] entry 'window_probe': nothing was done; --profile " + profile +
+                *message = "[FAIL] entry '" + entry_name + "': nothing was done; --profile " + profile +
                            ": this profile cannot be installed:" + joined +
                            " (not a single session was created; fix the path, or give a named profile)";
                 return false;
             }
             if (!loaded.profile.is_named_file() && !mmdm::is_documented_builtin_profile_name(profile)) {
-                *message = "[FAIL] entry 'window_probe': nothing was done; --profile " + profile +
+                *message = "[FAIL] entry '" + entry_name + "': nothing was done; --profile " + profile +
                            ": no profile file with this name was found (looked for: $MMDM_PROFILES_DIR/<name>.json and "
                            "<mmdm_gui.exe>/../profiles/<name>.json) - "
                            "a mistyped name must NOT silently fall back to the built-in default (that would make "
@@ -140,7 +145,8 @@ bool window_probe_request_from(const mmdm::gui::EntryArgs &args, WindowProbeRequ
     if (args.has("shot")) {
         const std::string path = args.value("shot");
         if (path.empty()) {
-            *message = "[FAIL] entry 'window_probe': nothing was done; --shot needs a PNG "
+            *message = "[FAIL] entry '" + entry_name +
+                       "': nothing was done; --shot needs a PNG "
                        "path (--shot <path.png>)";
             return false;
         }
@@ -804,11 +810,11 @@ void copy_the_records_the_call_left(mmdm::gui::AppSession &session, const mmdm::
 
 //  脚本那条输入：窗口那一条 Python 出口原样复用（binding 就是这扇窗口的 WindowSessionAccess），观测口只有一个，
 //  接在最外层、判词与同步缝之后 —— 所以脚本里每一条最外层调用都印出同一套事实行。
-bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const WindowProbeRequest &args, bool headless,
-                                       ProgressInstrument &instrument, std::size_t *calls_made) {
+bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const WindowScriptRequest &args, bool headless,
+                                       ProgressInstrument &instrument, std::size_t *calls_made, ScriptArmReport *arm) {
     ScriptArmReport report;
     mmdm::gui::WindowSessionAccess binding(&window.session(), &window, mmdm::gui::has_a_real_window(),
-                                           std::string("window_probe"));
+                                           std::string("script_entry"));
     window.sync_viewport_size();
     std::printf("[INFO] gui window probe: the input of this run is one Python FILE (--script %s), run on this "
                 "window through the same python exit the window has; the probe observes every OUTERMOST operator"
@@ -853,10 +859,8 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
             report.failed = true;
         if (call.status != mmdm::CallStatus::Ran || !outcome.ok) {
             ++report.refused;
-            std::fprintf(stderr,
-                         "[FAIL] window op %d %s: the script's call to the operator '%s' did not run (rc=1): %s\n",
+            std::fprintf(stderr, "[FAIL] window op %d %s: the script's call to the operator '%s' did not run: %s\n",
                          static_cast<int>(index), label.c_str(), call.operator_name.c_str(), outcome.message.c_str());
-            report.failed = true;
         }
         ++index;
         ++report.calls;
@@ -876,10 +880,12 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
                      " nothing was done (rc=%d)\n",
                      mmdm::exit_code_refused());
         report.failed = true;
+        report.exit_code = mmdm::exit_code_refused();
         report.conclusion = "the embedded interpreter does not start";
         return report.failed;
     }
-    if (!script.text.empty()) {
+    //  脚本的 print 已经在那一刻写到了 fd 1（capture 会写穿）：那时不再重放，同一份输出只出现一次。
+    if (!script.text.empty() && !mmdm::script_stdout_was_forwarded()) {
         std::printf("%s", script.text.c_str());
         if (script.text[script.text.size() - 1] != '\n')
             std::printf("\n");
@@ -906,7 +912,63 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
     std::fflush(stderr);
     if (calls_made != nullptr)
         *calls_made = report.calls;
+    if (arm != nullptr)
+        *arm = report;
     return report.failed;
+}
+
+}
+
+namespace {
+
+//  这一跑是"脚本在这扇窗口上驱动会话"：这一行说的是它，所以两条路（有来源 / 空会话）都印。
+void open_the_session_said_so() {
+    std::printf("[INFO] entry 'python': the session is open in this process; the script drives it "
+                "through the operators (has_window=%d on platform=%s)\n",
+                mmdm::gui::has_a_real_window() ? 1 : 0, qPrintable(QGuiApplication::platformName()));
+    std::fflush(stdout);
+}
+
+//  会话来源那一组参数（给了就开）：窗口建好之后、脚本跑起来之前开好，于是脚本读到的是这扇窗口的会话。
+int open_the_session_the_parameters_name(mmdm::gui::MainWindow &window, const WindowScriptRequest &args) {
+    const mmdm::gui::TimelineRequest &request = args.session_request;
+    mmdm::gui::WindowSessionAccess binding(&window.session(), &window, mmdm::gui::has_a_real_window(),
+                                           std::string("script_entry"));
+    if (request.model_path.empty() && request.project_load_path.empty()) {
+        std::printf("[INFO] entry 'python': no --model and no --project-load => an EMPTY session "
+                    "(the frame number and the undo stack are real; there is no geometry)\n");
+        open_the_session_said_so();
+        return 0;
+    }
+    const mmdm::gui::AppOutcome opened = window.session().open_request(request);
+    std::printf("%s\n", opened.log_line.c_str());
+    if (!opened.ok) {
+        std::fprintf(stderr, "[FAIL] entry 'python': %s\n", opened.message.c_str());
+        std::fprintf(stderr,
+                     "[FAIL] entry 'python': the session named by the parameters does not "
+                     "open, so the script did not run; nothing was done (rc=%d)\n",
+                     mmdm::exit_code_refused());
+        std::fflush(stderr);
+        return mmdm::exit_code_refused();
+    }
+    if (args.frame_given) {
+        mmdm::Params params;
+        params["frame"] = std::to_string(args.frame_hint);
+        const mmdm::gui::AppOutcome moved =
+            mmdm::gui::run_the_operator_call(window.session(), binding, "set_frame", params, "set_frame");
+        std::printf("%s\n", moved.log_line.c_str());
+        if (!moved.ok) {
+            std::fprintf(stderr, "[FAIL] entry 'python': --frame %d: %s\n", args.frame_hint, moved.message.c_str());
+            std::fprintf(stderr,
+                         "[FAIL] entry 'python': the session opened but --frame was "
+                         "refused; nothing was done (rc=%d)\n",
+                         mmdm::exit_code_refused());
+            std::fflush(stderr);
+            return mmdm::exit_code_refused();
+        }
+    }
+    open_the_session_said_so();
+    return 0;
 }
 
 }
@@ -914,7 +976,9 @@ bool run_the_script_through_the_window(mmdm::gui::MainWindow &window, const Wind
 namespace mmdm {
 namespace gui {
 namespace main_detail {
-int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv) {
+int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
+    //  脚本自己的 print 与这里的事实行共用 fd 1：不缓冲让每一次 printf 立刻整段写出去，两股字节不会在半行处交错。
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     use_offscreen_unless_overridden_or_stop();
     QApplication app(argc, argv);
 
@@ -929,8 +993,8 @@ int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv) {
             mmdm::gui::resolve_rhi_request(std::string(), false, env_name, env_rhi != nullptr);
         if (!resolved.ok) {
             std::fprintf(stderr, "%s\n", resolved.error.c_str());
-            std::fprintf(stderr,
-                         "[FAIL] window_probe: the backend request of the real-window path is not recognised (rc=2)\n");
+            std::fprintf(stderr, "[FAIL] entry 'python': the backend request of the real-window path is not recognised "
+                                 "(rc=2)\n");
             return 2;
         }
         mmdm::gui::RhiRequest rhi_request = resolved.request;
@@ -1049,9 +1113,20 @@ int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv) {
     window.set_export_progress_observer(
         [&instrument, &window](const mmdm::gui::AppExportProgress &event) { instrument.observe(event, window); });
 
+    const int session_code = open_the_session_the_parameters_name(window, args);
+    if (session_code != 0)
+        return session_code;
+
     std::size_t script_calls = 0;
-    if (args.script_given)
-        failed = run_the_script_through_the_window(window, args, headless, instrument, &script_calls) || failed;
+    ScriptArmReport arm;
+    if (args.script_given) {
+        failed = run_the_script_through_the_window(window, args, headless, instrument, &script_calls, &arm) || failed;
+        const mmdm::gui::AppState state = window.session().state();
+        std::printf("[INFO] entry 'python': the script ran on this session; session account lines=%zu "
+                    "undo=%zu/%zu frame=%d\n",
+                    window.session().session_account().size(), state.undo_depth, state.undo_cursor, state.frame);
+        std::fflush(stdout);
+    }
 
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_report(window, QString::fromUtf8("window i18n after-ops"))));
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, QString::fromUtf8("window i18n after-ops"))));
@@ -1073,7 +1148,7 @@ int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv) {
                       ") - the offscreen platform plugin has no RhiBasedRendering capability => the viewport drew not "
                       "one pixel,"
                       " so what is captured is an empty shell. For a picture: set QT_QPA_PLATFORM=windows and run the "
-                      "same window_probe again.";
+                      "same python entry again.";
         } else if (shot_vw <= 0 || shot_vh <= 0) {
             refusal = "--shot: the real widget pixels of the viewport are " + std::to_string(shot_vw) + "x" +
                       std::to_string(shot_vh) +
@@ -1118,9 +1193,10 @@ int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv) {
         }
     }
     if (failed) {
-        std::fprintf(stderr, "[FAIL] gui window probe: one of the ones named above did not hold (rc=1)\n");
+        std::fprintf(stderr, "[FAIL] gui window probe: one of the ones named above did not hold (rc=%d)\n",
+                     arm.exit_code != 0 ? arm.exit_code : 1);
         std::fflush(stderr);
-        return 1;
+        return arm.exit_code != 0 ? arm.exit_code : 1;
     }
     const mmdm::gui::MainWindow::ViewportLedger final_ledger = window.viewport_ledger();
     std::printf(

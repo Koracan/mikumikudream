@@ -21,7 +21,7 @@ WINDOW_COLD_START_BUDGETS = {
     "test_59_window_wiring": (26, "the window-wiring family: one window per family drives a string of ops and reads them op by op (the runs with real fixtures do not share); 'the row really lands on the operator' is read on a window with NO session (the operator's own refusal, versus the silent fall-through a direct session call would give). The project file the open-project action needs is built by the command line program's reading, which costs no window. 26 is what the worker's own counter reads after ticket 12: the same launches, plus ONE machine-readable exit of the window program (--api-json) that says whether a call is a reading or a doing - how many accounting lines the trigger-all string owes is read off that declaration, not off a verb list"),
     "test_64_window_input_parity": (18, "input parity: one window per family drives a string of ops (what a live window does with mouse and keyboard input). The pixel each family picks on comes from the command line program's gizmo reading (an operator there: the same hit geometry, no window). 18 is what the worker's own counter reads after ticket 10: the same launches, plus ONE machine-readable exit of the window program (--api-json) that says whether a call is a reading or a doing - how many accounting lines it owes is read off that declaration, not off a verb list"),
     "test_67_help_is_visible": (15, "help visibility: byte-identical commands share one window"),
-    "test_77_world_advance": (2, "the world-advance readings: two window_probe runs, one per profile (stable / none); the rest of that family is read off those two runs"),
+    "test_77_world_advance": (2, "the world-advance readings: two python-entry runs, one per profile (stable / none); the rest of that family is read off those two runs"),
     "test_82_i18n_catalog": (19, "the text catalog: one window per language reads a string of ops"),
     "test_87_gui_entries": (107, "the entry face of that window program: its entry list, the parameter table each of"
         " those 12 entries renders, the visibility partition, whether the internal entries stay callable, whether an"
@@ -235,7 +235,7 @@ WINDOW_COLD_START_BUDGETS = {
     "test_107_nothing_replays_unless_someone_names_it": (2, "in export preview nothing replays unless a request names it: one offscreen window runs the whole"
         " string of requests -- it opens the real fixtures, takes one phase bracket each for two commands that changed nothing, then pushes the world away"
         " (a scrub to a far frame and back, which the frame cache answers) and takes one bracket each for an ordinary command and for the named read that"
-        " has to run the world back to the frame the session stands on -- and ONE window_probe launch (one --script) runs the same shape on the window"
+        " has to run the world back to the frame the session stands on -- and ONE python-entry launch (one --script) runs the same shape on the window"
         " path (set_frame 5, then two select_bone calls) so the frame, the world's own sha256s and the bytes to upload can be compared op by op. Two launches is the minimum: the phase"
         " ledger is only readable through the port, and the world's frame and its readings are only printed by the probe. The command line bake that judges"
         " the delivery path is a plain process, not a window"),
@@ -260,7 +260,7 @@ WINDOW_COLD_START_BUDGETS = {
         "The continue-on-the-same-frame criterion and both text criteria (physics_probe is a plain process, "
         "no window at all) have moved to tests/test_141_a_run_keeps_no_window.py and"
         " tests/test_141_the_sources_say_it.py"),
-    "test_112_the_mode_is_a_session_cell": (5, "the preview mode is a cell of session state: ONE offscreen control port runs the whole string of requests (the default cell, the set-value switch, the refused unknown name, the undo stack over a switch, the project file and the three faces that read the same cell), ONE **real-display** control port proves a real window defaults to the real-time preview, ONE offscreen window_probe triggers the GUI menu action and prints the state line and the status bar, and TWO script-entry runs judge the entry parameter --preview (one that names the mode, one that names a bad one). Five launches is the minimum: each of them answers a question the other four cannot (the port surface, the real-window default, the menu and the status bar, the entry parameter's good arm, its refusal arm)"),
+    "test_112_the_mode_is_a_session_cell": (5, "the preview mode is a cell of session state: ONE offscreen control port runs the whole string of requests (the default cell, the set-value switch, the refused unknown name, the undo stack over a switch, the project file and the three faces that read the same cell), ONE **real-display** control port proves a real window defaults to the real-time preview, ONE offscreen python-entry run triggers the GUI menu action and prints the state line and the status bar, and TWO script-entry runs judge the entry parameter --preview (one that names the mode, one that names a bad one). Five launches is the minimum: each of them answers a question the other four cannot (the port surface, the real-window default, the menu and the status bar, the entry parameter's good arm, its refusal arm)"),
     "test_110_first_press_shows_the_session": (1, "the first press of the shutter after a port-driven cursor move: ONE **real-display** window"
         " runs the whole string of requests -- it opens the pendulum fixture, moves the cursor twice, and presses the shutter twice on each of those"
         " two frames, reading the on-demand widget reading before and after every press -- and every criterion reads that one window's own answers"
@@ -287,8 +287,8 @@ WINDOW_COLD_START_BUDGETS = {
         " the standing window that keeps the world running while the cursor does not move, the export preview that keeps"
         " it still, the scrub / edit / undo / redo that never reset the world, the session that is not there at all, and"
         " the resident beat's own phase name -- every one of them from that one window's own answers -- plus ONE offscreen"
-        " window_probe (one --script) that pushes frames with the play operator and prints, op by op, that the frame moved and that each frame"
-        " carried its own physics, plus a SECOND offscreen window_probe (its own --script) that pushes the same frames one by one instead"
+        " python-entry run (one --script) that pushes frames with the play operator and prints, op by op, that the frame moved and that each frame"
+        " carried its own physics, plus a SECOND offscreen python-entry run (its own --script) that pushes the same frames one by one instead"
         " of playing them. Three launches is the minimum: the phase block is only answered by the control port and"
         " playback is only driven by the probe's play op, and the third one buys the reading that catches the resident"
         " beat running inside the playing half -- the world the ticks walked to must be the world pushing the same"
@@ -307,7 +307,7 @@ WINDOW_COLD_START_BUDGETS = {
         " evidence is that comparison's two sides, so no two of them can share a launch. Those three launches are"
         " the whole module now: the two text criteria and the three counter-proofs of the product path started no"
         " window at all and have moved to tests/test_141_the_sources_say_it.py"),
-    "test_115_menu_face": (1, "the menu face of those same two commands: ONE window_probe clicks the menu item --"
+    "test_115_menu_face": (1, "the menu face of those same two commands: ONE python-entry run clicks the menu item --"
         " it has to carry the same command name, really run it, and refuse by name outside the real-time preview --"
         " and that face is only readable through the probe"),
     "test_115_seed_transient": (2, "the seed transient: TWO launches -- the two arms of that family which name a"
@@ -339,12 +339,12 @@ WINDOW_COLD_START_BUDGETS = {
         " of one real edit -- the 64 digits of that frame's digest are read from one timeline_dump run, which"
         " is an operator of the command line program since ticket 04 (the port has no reading for it, and that"
         " operator starts no window at all), and one"
-        " window_probe launch runs the third face (the console entry, i.e. the very same operator execution, on its"
+        " python-entry launch runs the third face (the console entry, i.e. the very same operator execution, on its"
         " own session). Two launches is the minimum: the port's fixtures and the console's own session cannot be the"
         " same process (the frame digest no longer needs a launch of its own), and every criterion reads those runs'"
         " own numbers"),
     "test_152_one_command_one_png": (1, "the two-arm reading: ONE window writes the whole window as a PNG"
-        " (window_probe, one script of three calls), and that single picture is the second arm the model's own size is compared"
+        " (the python entry, one script of three calls), and that single picture is the second arm the model's own size is compared"
         " against. Every other criterion of this module - the one command's own picture, the same command"
         " twice, the two refusals, the grid, the background's commonest colour and the assembly's own report"
         " (viewport_dump) - is an operator of the command line program, which starts no window at all"),
@@ -530,6 +530,15 @@ WINDOW_COLD_START_BUDGETS = {
         " started with the two counter-proof injections (each of those two cells is read once per process, so"
         " they cannot ride along with the plain launch). 3 is what the worker's own counter reads: every"
         " counter-proof of that module besides those two is arithmetic over readings the worker builds itself"),
+    "test_188_the_probe_is_the_python_entry": (5, "FIVE launches of that program, and no two of them can"
+        " share one: ONE hands the removed entry name in (the argv gate is that program's, and this arm judges"
+        " that it answers 'no entry named'), ONE is the --help render (the entry list, where that name has to be"
+        " absent), TWO are that entry's own parameter face (an empty --shot path and a profile name that does"
+        " not exist - each is refused before a session is created, so neither can ride along with the reading"
+        " run), and ONE is the run the four process-level readings are read off (key widgets, the menu state,"
+        " i18n and the i18n tips are that window's own cells, so that arm needs a window of its own). 5 is what"
+        " the worker's own counter reads: every counter-proof of the module is arithmetic over that one run's"
+        " own output, so it costs no window"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -598,11 +607,11 @@ WINDOW_HOST_REASONS = {
     "test_64_window_input_parity": "[window-run] input parity: the readings are what a live window does with mouse and keyboard input, per family",
     "test_67_help_is_visible": "[window-run] the readings are the window program's help text and its menu rows (what a user can see and reach in that program)",
     "test_77_world_advance": "[window-run] the two arms are two window probe runs, one per profile: the probe prints that program's op-by-op readings while a window really advances the world, and every other reading of this family comes off those two runs",
-    "test_82_i18n_catalog": "[window-run] the text catalog is read as the **window program** renders it: one window per language plus the menu rows and a window_probe run",
+    "test_82_i18n_catalog": "[window-run] the text catalog is read as the **window program** renders it: one window per language plus the menu rows and a python-entry run",
     "test_87_gui_entries": "[window-run] the object under test is the window program's own entry face: the parameter table each of those 12 entries renders, the visibility partition, whether the internal entries stay callable, whether an entry refuses a name it does not declare, and the names its help starts a line with against that program's declaration table - every reading is a run of that program (one render per entry, one probe per entry, two refusal probes per entry). The help half judges the same subject from the other side: the help that program prints and the parameter parser it really runs. Both halves are about that exe and about no host that has no window: there is no request on that host that answers either of them",
     "test_88_viewport_entries": "[window-run] what still starts a window here is the pixel and RHI half (the entry that really draws a frame and writes a PNG, the one that asks this machine's backend) together with those two entries' own --help renders: pixels, RHI, and what that program prints about its own declarations and refuses by name. The data-path reading is an operator of the command line program - its parameter table, its named refusals and the bytes it writes are read there - so it costs this row no window",
     "test_89_session_source_group": "[window-run] the session's source parameter group is judged on the window program's own entry face: what each of those entries renders and takes, read off byte-identical command lines that share one window, plus the probes with real fixtures. The three readings' own parameter tables (and their no---model verdicts) are read on the command line program's operators, which cost no window",
-    "test_91_console_and_executor": "[window-run] the console front end lives in the window (its text is what that window captured), and the ConsoleDrivesTheSessionInFrontOfTheUserTest family is read through window_probe rows: what is left here is that live front end",
+    "test_91_console_and_executor": "[window-run] the console front end lives in the window (its text is what that window captured), and the ConsoleDrivesTheSessionInFrontOfTheUserTest family is read through python-entry rows: what is left here is that live front end",
     "test_92_control_port": "[window-run] the readings are the live window's own: the port number is read out of the status-bar cell, and an ordinary answer's field set is judged on the two on-demand blocks (widgets / window) - a host with no window has neither the cell nor those blocks",
     "test_92_kill_and_the_control_class": "[window-run] the window is what several arms turn on: the window block's own counter of answers that could not be written (the send-fault window) and the kill that ends a run-away script while the window's thread is wedged; and one arm has to be started with the send-fault switch, which no other host launch carries",
     "test_92_limits_and_preferences": "[window-run] the preference switch is judged on the window program's own command line and its own report line (a fresh install / the file saying off / a value it does not recognize / --no-port), and the large-response arm reads the window block's poll counter - a host with no window prints none of that",
@@ -618,10 +627,10 @@ WINDOW_HOST_REASONS = {
     "test_108_the_packaged_texts_say_what_an_ordinary_answer_carries": "[packaged-artifact] the three texts it judges are the ones the packager renders from the **window program's** machine-readable exit (tools/pack_portable.py's packaged_api_exit), and the readings are those rendered bytes against that exit -- so the launch behind them is the program whose exit ships with the package. The behaviour half (the examples, the named-request readings) runs on a background host (mmdm.exe) and costs this row no window",
     "test_110_first_press_shows_the_session": "[window-run] the reading is four shutter presses on ONE session plus the PNGs they wrote: it has to be a real display (an offscreen shell refuses by name and there is no picture to compare)",
     "test_111_one_world_machinery_two_policies": "[window-run] four of its arms are the window program's script entry (real-time / export / export-started-at-that-frame / the weakened counter-proof), one launch each because each injection is read from the environment once per process: the object under test is that entry's own process. The eight timeline reading arms of the same family are an operator of the command line program and cost this row no window",
-    "test_112_the_mode_is_a_session_cell": "[window-run] five launches: a real-display port (a real window defaults to the real-time preview), a window_probe that clicks the menu action and reads the status bar, two script-entry runs for the entry parameter, and one offscreen port",
+    "test_112_the_mode_is_a_session_cell": "[window-run] five launches: a real-display port (a real window defaults to the real-time preview), a python-entry run that clicks the menu action and reads the status bar, two script-entry runs for the entry parameter, and one offscreen port",
     "test_113_the_viewport_entries_take_the_preview": "[window-run] the three launches are --help renders of the window program's entries (the timeline family's reference entry and the two viewport entries left in that program): the criterion reads what each of those entries really prints about the parameters it takes. The two gizmo reading runs of the same viewport script and the refused --preview name are an operator of the command line program, which costs this row no window",
-    "test_114_the_world_keeps_running": "[window-run] a **real-display** control port carries the family (the hidden-window injection and the resident beat) and two offscreen window_probe launches drive frames -- one plays them, one pushes the same frames one by one, and the two arms' world identities are the reading of 'one beat, two mutually exclusive branches': the widgets block and a real display are exactly what a host with no window does not have",
-    "test_115_menu_face": "[window-run] the reading is a window_probe click on the menu item (that face is only readable through the probe)",
+    "test_114_the_world_keeps_running": "[window-run] a **real-display** control port carries the family (the hidden-window injection and the resident beat) and two offscreen python-entry launches drive frames -- one plays them, one pushes the same frames one by one, and the two arms' world identities are the reading of 'one beat, two mutually exclusive branches': the widgets block and a real display are exactly what a host with no window does not have",
+    "test_115_menu_face": "[window-run] the reading is a python-entry click on the menu item (that face is only readable through the probe)",
     "test_115_seed_transient": "[window-run] the two arms are the window program's script entry (the real-time world seeded at the start frame, and the reset whose world lagged its cursor): that entry is the process under test, and each arm's cells are read off the session and the world it builds. The two timeline reading runs of the same family are an operator of the command line program and cost this row no window",
     "test_115_start_frame_hint": "[window-run] the three arms are the window program's script entry with three different opening declarations (all-export / real-time + --start N / export + --start N): each arm's answer is read off the process that entry starts, the named hint is what that run prints, and no two arms are the same session",
     "test_115_switching_and_resetting": "[window-run] its reference arm is a launch of the window program's script entry: tests/switch_reset_support.py:302 the_from_the_start_arm() starts that process (its argv is built at :328-336), and its two printed cells and its bone-dump sha256 are the reference in tests/test_115_switching_and_resetting.py:551 and :570. The other arm is that same program's control port on its own window; what is judged is one window's session switching previews and resetting the world in place",
@@ -771,6 +780,13 @@ WINDOW_HOST_REASONS = {
         " window's own exit code. A host with no window serves none of it: it has no probe entry, no widget tree"
         " to read the seven families from, and no python exit bound to a window. The refusals (no input, the"
         " retired input) are that entry's own parameter face, which exists only there",
+    "test_188_the_probe_is_the_python_entry": "[window-run] the object under test is that program's one"
+        " window-driving entry and the name that is no longer an entry: the four process-level readings it prints"
+        " (key widgets, the menu state, i18n, the i18n tips) are that window's own cells, the 'no such entry' arm"
+        " is that program's argv gate, and the --shot / --profile arms are that entry's own parameter face. A host"
+        " with no window serves none of it: it has no entry table, no live widgets to read those four lines from"
+        " and no python exit bound to a window. 5 launches: one by the removed entry name, one --help (the entry"
+        " list), the two refusal arms, and the one run the four reading criteria read",
     "test_183_a_call_is_a_reading_or_a_doing": "[window-run] the object under test is the window program's"
         " one operator call point: a call is judged there (a reading writes not one accounting line, a doing"
         " writes exactly one), and that point sits in the program that has the interface layer. The reading"

@@ -389,7 +389,7 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
                "mmdm.invoke_operator('open_motion', path=%r)" % cls.motion,
                PROBE_FRAME_CALL]
         ops += [line for _label, line in PROBE_ORDINARY_CALLS]
-        argv = [environment.exe, "window_probe", "--profile", "stable",
+        argv = [environment.exe, "python", "--profile", "stable",
                 "--script", write_probe_script(ops)]
         proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
         steps, physics = {}, {}

@@ -4,7 +4,7 @@
 #   落在同一块地方"），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """窗口里的网格、坐标轴与手柄跟着会话那三个开关走，并且落在该落的地方。
 
-判的是真窗口整窗成图（window_probe --shot）里的像素：探针的 [VIEWPORT] 行把视口那一片在整窗图里的
+判的是真窗口整窗成图（python --shot）里的像素：探针的 [VIEWPORT] 行把视口那一片在整窗图里的
 大小与位置报出来，判据只读视口那一片（面板与状态栏的像素不进任何一条读数）。每一条都是同一次跑内
 两臂之差——同一个开关一开一关，或者窗口那一份对同一次跑里一条命令那一份——不与任何存盘基线比。
 
@@ -77,7 +77,7 @@ def shot_path(name):
     return os.path.join(TMP, name)
 
 
-def run_window_probe(name, calls):
+def run_python_entry(name, calls):
     """一次真窗口的那一跑：一条脚本跑完之后写一张整窗 PNG，返回 (那一跑, 图路径)。"""
     environment = gui_environment()
     #  这扇窗的几何跟着界面语言走（中文 1280x800、英文 1345x800），而这一族判的是绝对像素：语言由调用者的
@@ -91,7 +91,7 @@ def run_window_probe(name, calls):
     target = shot_path(name + ".png")
     if os.path.isfile(target):
         os.remove(target)
-    argv = [environment.exe, "window_probe", "--script", script_path(script_source(calls)),
+    argv = [environment.exe, "python", "--script", script_path(script_source(calls)),
             "--shot", target]
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           env=env, cwd=ROOT)
@@ -312,7 +312,7 @@ class TheGridAndTheAxesFollowTheSwitchesTest(unittest.TestCase):
         for name, tail in (("all-on", ()),
                            ("grid-off", (one_call("render_display", grid="off"),)),
                            ("axes-off", (one_call("render_display", axes="off"),))):
-            proc, target = run_window_probe(name, opened(GREY_MODEL, GREY_MODEL, 5, tail))
+            proc, target = run_python_entry(name, opened(GREY_MODEL, GREY_MODEL, 5, tail))
             cls.arms[name] = {"proc": proc, "target": target, "counts": None, "viewport": None}
             if proc.returncode == 0 and os.path.isfile(target):
                 viewport = viewport_of(text_of(proc))
@@ -376,7 +376,7 @@ class TheHandleSitsOnTheSelectedBonesPixelTest(unittest.TestCase):
                             ("handles-off",
                              opened(BLOCK_MODEL, BLOCK_MODEL, 0,
                                     translate + [one_call("render_display", grid="off", axes="off", gizmo="off")]))):
-            proc, target = run_window_probe(name, calls)
+            proc, target = run_python_entry(name, calls)
             cls.arms[name] = {"proc": proc, "target": target}
         cls.readings = {}
         for name, arm in cls.arms.items():
@@ -411,7 +411,7 @@ class TheWindowAndTheHeadlessArmDrawItInTheSamePlaceTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        proc, target = run_window_probe("same-place",
+        proc, target = run_python_entry("same-place",
                                         opened(BLOCK_MODEL, BLOCK_MODEL, 0,
                                                (one_call("render_display", gizmo="off", grid="off", axes="off"),)))
         cls.window = {"proc": proc, "target": target}

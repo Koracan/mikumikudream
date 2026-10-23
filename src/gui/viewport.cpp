@@ -512,7 +512,7 @@ void Viewport::deliver_view_event(QEvent *event) {
                 std::to_string(static_cast<int>(event->type())) +
                 "): the event counters in the widget's own record did not move at all."
                 " Either use another platform plugin, or go through GizmoMouseDelivery::Direct (the default for the "
-                "window_probe entry)."
+                "python entry)."
                 " No silent fallback: the delivery mode is named by the caller.";
         }
         return;

@@ -52,7 +52,7 @@ def write_script(name, lines):
 
 
 def run_probe(lines, profile="none"):
-    return run_raw("window_probe", "--profile", profile, "--script",
+    return run_raw("python", "--profile", profile, "--script",
                    write_script("probe-%s.py" % hashing.sha256_bytes(
                        ("import mmdm\n" + "".join(line + "\n" for line in lines)).encode("utf-8"))[:16],
                        lines))
@@ -155,7 +155,7 @@ def one_line_problems(rows, ops):
 
 #: 前端那几个自称（"谁在问"那一格）与旧那一族的前缀：账行说的是会话上发生了什么，不是哪条
 #: 前端在问 —— "谁在问"只有一个家（会话状态那份文档的 surface 那一格），账行正文里没有它。
-FRONT_LABELS = ("app-session", "console", "window_probe", "script_entry", "control_port")
+FRONT_LABELS = ("app-session", "console", "python", "script_entry", "control_port")
 
 
 def front_label_problems(lines):

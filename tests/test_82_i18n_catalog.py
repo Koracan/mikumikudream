@@ -252,7 +252,7 @@ def run_probe(lines=DEFAULT_SCRIPT, **env_overrides):
         env.pop(name, None)
     env.update(env_overrides)
     script = write_script("".join(line + "\n" for line in lines))
-    argv = [environment.exe, "window_probe", "--profile", "none", "--script", script]
+    argv = [environment.exe, "python", "--profile", "none", "--script", script]
     return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", env=env, cwd=ROOT)
 

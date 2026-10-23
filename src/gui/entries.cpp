@@ -56,16 +56,23 @@ std::string gizmo_radius_help() {
 
 const std::vector<Entry> &table() {
     static const std::vector<Entry> kEntries = {
-        {"python", EntryVisibility::Visible,
-         "open one session out of the session-source parameters, hand it to one Python script, "
+        {"python",
+         EntryVisibility::Visible,
+         "open one session out of the session-source parameters, run one Python file on its real window, "
          "and report what that script concluded",
          entry_params(
              {
                  {"script", true, true,
-                  "the Python file to run; inside it the session is driven through the operators"},
+                  "the only input of this entry: one Python file run on this window through the operators. A file "
+                  "only: this entry takes no inline source"},
                  {"frame", false, true, "the frame the session opens on (default: the session's first frame)"},
+                 {"shot", false, true,
+                  "write one PNG of the real window after the script, to look at (not a judgement)"},
              },
-             session_source_params(), session_range_params(), session_load_params())},
+             session_source_params(), session_range_params(), session_load_params()),
+         {},
+         {{"op", "this entry takes --script and the old verb dialect is gone; a window operation is an "
+                 "operator call inside that script"}}},
         {"version",
          EntryVisibility::Visible,
          "print this program's version and the Qt version it was built and runs against",
@@ -151,21 +158,6 @@ const std::vector<Entry> &table() {
          {
              {"backend", false, true, backend_help()},
          }},
-        {"window_probe",
-         EntryVisibility::Internal,
-         "drive the window headlessly: run one Python file (--script) on it, then print one line of "
-         "conclusions, the session state and the bytes to upload per operator call",
-         {
-             {"script", true, true,
-              "the only input of this entry: one Python file to run on this window through the same exit "
-              "the python entry uses; the probe prints the same facts for every outermost operator call it "
-              "makes. A file only: this entry takes no inline source"},
-             member_param("session_range_params", "profile"),
-             {"shot", false, true, "write one PNG of the real window after the script, to look at (not a judgement)"},
-         },
-         {},
-         {{"op", "this entry takes --script and the old verb dialect is gone; a window operation is an "
-                 "operator call inside that script"}}},
     };
     return kEntries;
 }

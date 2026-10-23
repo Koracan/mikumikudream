@@ -11,12 +11,13 @@
 #include "gui/entries.h"
 #include "gui/screenshot.h"
 #include "session/app_session.h"
+#include "session/timeline.h"
 
 namespace mmdm {
 namespace gui {
 namespace main_detail {
 
-struct WindowProbeRequest {
+struct WindowScriptRequest {
     bool profile_given = false;
     std::string profile;
     bool shot_requested = false;
@@ -25,6 +26,10 @@ struct WindowProbeRequest {
     bool script_given = false;
     std::string script_path;
     std::string script_source;
+    //  会话来源那一组参数（--model / --project-load 与它们的伙伴）：给了就先开好会话，再跑脚本。
+    mmdm::gui::TimelineRequest session_request;
+    bool frame_given = false;
+    int frame_hint = 0;
 };
 
 void printUsage();
@@ -35,8 +40,9 @@ int runSmokeTest(int argc, char **argv);
 int runPythonScript(const std::string &script, const std::vector<std::string> &script_args);
 int settle_layout(QApplication &app, QWidget &window);
 int runScreenshot(const mmdm::gui::ScreenshotRequest &request, int argc, char **argv);
-bool window_probe_request_from(const mmdm::gui::EntryArgs &args, WindowProbeRequest *request, std::string *message);
-int runWindowProbe(const WindowProbeRequest &args, int argc, char **argv);
+bool window_script_request_from(const std::string &entry_name, const mmdm::gui::EntryArgs &args,
+                                WindowScriptRequest *request, std::string *message);
+int runWindowScript(const WindowScriptRequest &args, int argc, char **argv);
 int runWindow(int argc, char **argv, const mmdm::gui::ControlPortRequest &port_request);
 std::string render_entry_help(const mmdm::gui::Entry &entry);
 int run_gui_entry(const mmdm::gui::Entry &entry, const std::vector<std::string> &args, int argc, char **argv);

@@ -127,7 +127,7 @@ def run_probe(*ops, **kwargs):
     shot = kwargs.pop("shot", None)
     if kwargs:
         raise TypeError("run_probe got extra keyword arguments: %r" % (kwargs,))
-    argv = ["window_probe"]
+    argv = ["python"]
     if ops:
         argv += ["--script", script_file(ops)]
     if shot is not None:
@@ -263,7 +263,7 @@ def numbers(text):
 
 
 FIXTURE = [call("open_model", path=PICK_MODEL), call("open_motion", path=PICK_MOTION)]
-PROBE_ENTRY = "window_probe"
+PROBE_ENTRY = "python"
 #: 这一族里"做一次恰好一行"、而那一行落在**前台记录**里（不是会话账）的那几条：相机手势。
 THE_LINE_LANDS_IN_THE_RECORD = ("move_camera",)
 
@@ -807,11 +807,6 @@ class FailurePathTest(ProbeCase):
         self.assertEqual(nav["assembly"], navs(proc)[1]["assembly"],
                          "a refused move nevertheless changed the camera: %s" % nav["raw"])
 
-    def test_the_entry_stays_internal_and_out_of_the_user_facing_help(self):
-        helped = run_gui("--help")
-        self.assertEqual(helped.returncode, 0, text_of(helped))
-        self.assertNotIn("window_probe", helped.stdout, helped.stdout)
-
 
 class ContractTest(ProbeCase):
     def test_the_key_widget_contract_is_untouched(self):
@@ -868,7 +863,7 @@ class RealWindowTest(ProbeCase):
         cls.proc = run_probe(*cls.ops, platform="windows", shot=cls.out)
         cls.blob = text_of(cls.proc)
 
-    def test_the_real_window_probe_is_green_and_it_is_a_real_window(self):
+    def test_the_real_window_python_entry_is_green_and_it_is_a_real_window(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
         info = probe_info(self.proc)
         self.assertIsNotNone(info, self.blob)

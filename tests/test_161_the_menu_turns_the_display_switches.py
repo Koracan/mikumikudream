@@ -82,14 +82,14 @@ def trigger(action):
     return "mmdm.invoke_operator('trigger_action', action=%r)" % action
 
 
-def run_window_probe(script):
+def run_python_entry(script):
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
     for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS"):
         env.pop(name, None)
-    argv = ["window_probe", "--profile", "none", "--script", script]
+    argv = ["python", "--profile", "none", "--script", script]
     return subprocess.run([environment.exe] + argv, capture_output=True, text=True,
                           encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
@@ -185,7 +185,7 @@ class TheMenuTurnsTheDisplaySwitchesTest(unittest.TestCase):
     def setUpClass(cls):
         lines = ["mmdm.invoke_operator('open_model', path=%r)" % MODEL]
         lines += [trigger(ACTION_OF[switch]) for switch in CLICKS]
-        cls.proc = run_window_probe(write_script(lines))
+        cls.proc = run_python_entry(write_script(lines))
         cls.blob = (cls.proc.stdout or "") + (cls.proc.stderr or "")
         cls.before_rows = menu_rows(cls.blob)
         cls.after_rows = menu_rows(cls.blob, after=True)

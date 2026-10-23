@@ -412,7 +412,7 @@ class ExportIsThePhysicsOneTest(unittest.TestCase):
         cls.knife_off = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                                 "--output-dir", cls.cli_off_dir, "--start", "0", "--end",
                                 str(FIXTURE_END), "--physics", "off")
-        cls.note = ("\n  GUI : mmdm_gui.exe window_probe --script <one file>\n"
+        cls.note = ("\n  GUI : mmdm_gui.exe python --script <one file>\n"
                     "        open_model(%s) / open_motion(%s) / export_baked_vmd(%s)\n"
                     "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d "
                     "--physics on --profile %s --substeps 2\n"
@@ -817,7 +817,7 @@ class FailurePathsTest(unittest.TestCase):
                                    why="a refusal must not grow the session account: %s" % step["raw"])
 
     def test_an_unknown_profile_name_is_refused_by_name(self):
-        proc = run_raw("window_probe", "--profile", "does-not-exist-yet",
+        proc = run_raw("python", "--profile", "does-not-exist-yet",
                        "--script", script_file(["mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL]))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
@@ -828,7 +828,7 @@ class FailurePathsTest(unittest.TestCase):
 
     def test_a_profile_path_that_does_not_exist_is_refused_at_parse_time(self):
         missing = TMP + "/no-such-profile.json"
-        proc = run_raw("window_probe", "--profile", missing,
+        proc = run_raw("python", "--profile", missing,
                        "--script", script_file(["mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL]))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
@@ -908,16 +908,14 @@ class FailurePathsTest(unittest.TestCase):
         #   票 07 之后这个入口的调用点写的是脚本（--script），"方言的拒绝文本里那句完整语法"不再是
         #   一次调用怎么写的地方：那一半改读入口自己的声明 —— 帮助里报出来的参数集合必须与入口表
         #   声明的那一格逐个相等（多一个 = 帮助在骗人，少一个 = 声明过的参数看不见）。
-        helped = run_raw("--help", "window_probe")
+        helped = run_raw("--help", "python")
         helped_text = text_of(helped)
         self.assertEqual(helped.returncode, 0, helped_text)
-        self.assertEqual(sorted(rendered_params(helped.stdout)), sorted(declared_params_of("window_probe")),
+        self.assertEqual(sorted(rendered_params(helped.stdout)), sorted(declared_params_of("python")),
                          "the entry help reports %r while the entry table declares %r: the two faces of one"
                          " declaration have parted:\n%s"
-                         % (sorted(rendered_params(helped.stdout)), sorted(declared_params_of("window_probe")),
+                         % (sorted(rendered_params(helped.stdout)), sorted(declared_params_of("python")),
                             helped_text))
-        self.assertNotIn("window_probe", run_raw("--help").stdout,
-                         "the internal entry point must not show up in the entry listing of --help")
 
     def test_the_default_session_profile_is_the_physics_one(self):
         proc = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
@@ -959,7 +957,7 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
         env["PATH"] = cls.environment.qt_bin + os.pathsep + env.get("PATH", "")
         env["QT_QPA_PLATFORM"] = "offscreen"
         env.update(extra)
-        return subprocess.run([exe, "window_probe", *cls.ops], capture_output=True, text=True,
+        return subprocess.run([exe, "python", *cls.ops], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", env=env, cwd=cwd)
 
     def test_the_isolated_run_really_has_no_named_profile(self):

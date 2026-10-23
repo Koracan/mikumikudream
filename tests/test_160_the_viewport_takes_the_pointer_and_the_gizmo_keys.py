@@ -4,7 +4,7 @@
 #   G / R / Esc 三条键），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """视口自己拿指针与按键：点手柄能拖，G / R 能起一条模态拖拽，Esc 一个字节都不写。
 
-判的是真窗口（window_probe）里控件自己那条鼠标 / 键盘路：探针把一次按下 / 移动 / 松开真的交给
+判的是真窗口（python）里控件自己那条鼠标 / 键盘路：探针把一次按下 / 移动 / 松开真的交给
 mmdm_viewport 控件，把一次按键真的发给它。[GIZMO] 行报的是那一次跑里编辑数据的内容摘要，[STEP] 行报
 的是那一次的命令、状态与记账。每一条都是同一次跑内两臂之差，不与任何存盘基线比。
 
@@ -98,7 +98,7 @@ def run_probe(name, ops):
     env["QT_QPA_PLATFORM"] = "offscreen"
     for injection in INJECTIONS:
         env.pop(injection, None)
-    argv = [environment.exe, "window_probe", "--script", script_file(ops)]
+    argv = [environment.exe, "python", "--script", script_file(ops)]
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           env=env, cwd=ROOT)
     blob = text_of(proc)

@@ -44,6 +44,7 @@ namespace {
 PyObject *g_script_stdout_sink = nullptr;
 PyObject *g_script_stdout_capture = nullptr;
 bool g_script_stdout_installed = false;
+bool g_script_stdout_forwarded = false;
 
 PyObject *append_value_as_utf8(PyObject *value, std::string *out) {
     PyObject *unicode = PyUnicode_Check(value) ? Py_NewRef(value) : PyObject_Str(value);
@@ -91,6 +92,7 @@ PyObject *script_stdout_write(PyObject *, PyObject *args) {
             PyErr_Clear();
         } else {
             Py_DECREF(forwarded);
+            g_script_stdout_forwarded = true;
             PyObject *flushed = PyObject_CallMethod(g_script_stdout_sink, "flush", nullptr);
             if (flushed == nullptr) {
                 PyErr_Clear();
@@ -324,6 +326,7 @@ ScriptReport ScriptInterpreter::run(const std::string &code) {
     if (access != nullptr)
         before = access->session_account();
     g_display_output.clear();
+    g_script_stdout_forwarded = false;
 
     {
         const ScriptStdoutCapture capture;
@@ -413,6 +416,8 @@ mmdm::ScriptRecordLine script_record_line(const std::string &code, const ScriptR
     line.judged_yes = report.ran && report.exit_code == exit_code_judged(true);
     return line;
 }
+
+bool script_stdout_was_forwarded() { return g_script_stdout_forwarded; }
 
 void interrupt_running_script() { PyErr_SetInterrupt(); }
 

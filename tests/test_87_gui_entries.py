@@ -74,10 +74,9 @@ SAMPLE_VALUES = {
 }
 
 ENTRY_SAMPLE_OVERRIDES = {
-    "python": {"script": os.path.join(ROOT, "tests", "blender", "empty_session_probe.py")},
-    # 窗口探针的第二条输入只收文件（票 07）：样本值得是一个真在盘上的脚本，否则那一次跑在入口自己的
+    # 唯一的那条输入只收文件（票 07）：样本值得是一个真在盘上的脚本，否则那一次跑在入口自己的
     # 参数那一步就拒了，量到的就不是"声明的全部参数真的跑得通"。
-    "window_probe": {"script": os.path.join(ROOT, "tests", "blender", "empty_session_probe.py")},
+    "python": {"script": os.path.join(ROOT, "tests", "blender", "empty_session_probe.py")},
     "gizmo_probe": {"op": "select:1"},
     "gizmo_window": {"op": "select:1"},
 }
@@ -92,7 +91,7 @@ EXPECTED_RUN_EXIT = {
     "gizmo_window": 1,
 }
 
-NEEDS_A_REAL_WINDOW = {"window_probe": ("shot",)}
+NEEDS_A_REAL_WINDOW = {"python": ("shot",)}
 
 INVENTED = ("no_such_parameter", "another-one")
 
@@ -447,7 +446,6 @@ EXPECTED_VISIBILITY = {
     "timeline_probe": "internal",
     "viewport_render": "visible",
     "rhi_probe": "internal",
-    "window_probe": "internal",
     "gizmo_window": "visible",
     "gizmo_probe": "internal",
 }
@@ -841,7 +839,7 @@ INJECTION_VERBS = ("open-model:", "open-motion:", "open-project:", "save-project
                    "view-mouse:move:", "view-mouse:release", "view-mouse:wheel:",
                    "orbit:", "pan:", "zoom:", "align-camera", "assemble", "ledger",
                    "dump-bones:", "play:", "trigger:", "frame:")
-PROBE_ENTRY = "window_probe"
+PROBE_ENTRY = "python"
 #   自己那套 --op 参数面的入口（gizmo 那一族）：撤的是窗口探针那套动词，这两条入口的参数面一个字都不动。
 THE_ENTRIES_THAT_OWN_AN_OP_PARAMETER = ("gizmo_probe", "gizmo_window")
 
@@ -853,13 +851,6 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
         cls.declared = read_declaration()
         cls.help = help_render()
         cls.listed = listed_entries(stage_text(None))
-
-    def test_the_verifying_entry_is_declared_internal(self):
-        visibility = {name: kind for name, kind, _params in self.declared}
-        self.assertEqual(visibility.get(PROBE_ENTRY), "Internal",
-                         "the entry of the protocol injection verbs must be internal (visibility %r)" % visibility.get(PROBE_ENTRY))
-        self.assertNotIn(PROBE_ENTRY, self.listed,
-                         "an internal entry appears in the --help list: %s" % self.listed)
 
     def test_no_injection_verb_is_in_the_user_facing_help(self):
         blob = self.help.stdout
@@ -936,8 +927,13 @@ class TheRealWindowParametersAreStillCollectedTest(unittest.TestCase):
                         derived_graph_for(tag)
                     argv = [name]
                     overrides = ENTRY_SAMPLE_OVERRIDES.get(name, {})
+                    flags = declared_flags()
                     for other in params:
-                        if other == param:
+                        #   互斥的那几项与 run_entry_with_declared 一样略过：它们的判决由它们自己那条判据单判。
+                        if other == param or other in NOT_TOGETHER_WITH:
+                            continue
+                        if other in flags:
+                            argv.append("--" + other)
                             continue
                         # 每个入口的那几个样本值（一个只收文件的参数得给一个真在盘上的文件）与
                         # run_entry_with_declared 读同一张表：两条判据说的必须是同一份"其余参数"。
@@ -1249,7 +1245,7 @@ def block_partition():
               ),
 
         block("everything-else",
-              "其余四十来条：两段式帮助的渲染、可见 / 内部划分、内部入口仍可调用、新旧拼写是同一份实现、默认值、帮助与声明之间的那个差（双向，含构造出来的非零现场）、每入口一条探针、那套退役的动词不在任何可见面上、自己的 --op 参数面仍属那三个入口 —— 它们彼此独立的读数，共享的只是**一个进程**（同块必须共享的那些；票 07 把两条模块并成一条之后，两族的第二段渲染走的是同一本账，所以它们必须是同一块）。产物路径：会落产物的那几条各写各的（internal-<入口>.png / default-size.png / same-path.png / old-spelling.png / real-window-param-window_probe-shot.png / stage-<入口>-with-an-undeclared-name.help，以及带 tag 的样本文件），彼此不相交、不共享可变状态。",
+              "其余四十来条：两段式帮助的渲染、可见 / 内部划分、内部入口仍可调用、新旧拼写是同一份实现、默认值、帮助与声明之间的那个差（双向，含构造出来的非零现场）、每入口一条探针、那套退役的动词不在任何可见面上、自己的 --op 参数面仍属那三个入口 —— 它们彼此独立的读数，共享的只是**一个进程**（同块必须共享的那些；票 07 把两条模块并成一条之后，两族的第二段渲染走的是同一本账，所以它们必须是同一块）。产物路径：会落产物的那几条各写各的（internal-<入口>.png / default-size.png / same-path.png / old-spelling.png / real-window-param-python-shot.png / stage-<入口>-with-an-undeclared-name.help，以及带 tag 的样本文件），彼此不相交、不共享可变状态。",
               TheEntryAndTheOldSpellingAreOneImplementationTest.test_a_one_character_drift_between_the_two_spellings_would_be_red,
               TheEntryAndTheOldSpellingAreOneImplementationTest.test_each_entry_runs_and_the_old_spelling_says_the_same_thing,
               TheEntryAndTheOldSpellingAreOneImplementationTest.test_the_screenshot_entry_and_the_old_screenshot_flag_are_one_implementation,
@@ -1273,7 +1269,6 @@ def block_partition():
               TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_entries_that_own_an_op_parameter_keep_it,
               TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_owning_internal_entry_documents_its_one_input,
               TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_retired_input_is_refused_by_name_and_points_at_the_one_input,
-              TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_verifying_entry_is_declared_internal,
               TheInternalEntriesAreCallableButNotListedTest.test_each_internal_entry_still_renders_its_own_parameter_table,
               TheInternalEntriesAreCallableButNotListedTest.test_each_internal_entry_still_runs_and_refuses_what_it_does_not_declare,
               TheInternalEntriesAreCallableButNotListedTest.test_no_internal_entry_is_in_the_list,

@@ -50,6 +50,9 @@ SCRIPT_ENTRY = "python"
 
 # 那两句具名拒绝只有一处实现：判据不抄它们，只把两个前端读到的逐字比
 MISSING_WINDOW_MARK = "needs a window to run in"
+#: 探针自己印的那几类事实行的开头（它们也带着拒绝文本，但它们判的是"这一次调用"，不是这句话本身）。
+PROBE_FACT_HEADERS = ("[INFO]", "[I18N]", "[MENU]", "[PANEL]", "[OK]", "[STATE]", "[WARN]", "[BEAT]",
+                      "[CLOSE]", "[STEP]", "[STATUS]", "[FAIL] window op")
 MISSING_SESSION_MARK = "carries no scene"
 
 
@@ -127,7 +130,7 @@ def write_script(lines):
 
 
 def run_ops(*lines):
-    return run_gui("window_probe", "--profile", "none", "--script", write_script(lines))
+    return run_gui("python", "--profile", "none", "--script", write_script(lines))
 
 
 def opened(*lines):
@@ -677,11 +680,16 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
                         if MISSING_WINDOW_MARK in piece]
         self.assertEqual(len(console_line), 1,
                          "the console panel has no missing-window refusal line: %s" % fold(panel))
+        #   这一条找的是脚本那一侧印出来的那一行；票 13 之后这个入口还把每一步的事实行印在同一股 stdout 上
+        #   （它们也带着这句拒绝文本），所以探针自己那几类事实行不算候选。
         cli_lines = [line for line in (self.entry.stdout + self.entry.stderr).splitlines()
                      if MISSING_WINDOW_MARK in line and "Traceback" not in line
-                     and not line.startswith("mmdm.")]
-        self.assertEqual(len(cli_lines), 1,
-                         "the command-line side printed no such line: %s" % text_of(self.entry))
+                     and not line.startswith(PROBE_FACT_HEADERS) and not line.startswith("mmdm.")]
+        self.assertTrue(cli_lines,
+                        "the command-line side printed no such line: %s" % text_of(self.entry))
+        self.assertEqual(set(cli_lines), {cli_lines[0]},
+                         "the same refusal is printed in more than one wording on the command line: %r"
+                         % cli_lines)
         self.assertEqual(console_line[0].strip(), cli_lines[0].strip(),
                          "the same refusal is not the very same line on both frontends: console=%r cli=%r"
                          % (console_line[0].strip(), cli_lines[0].strip()))
@@ -839,7 +847,7 @@ class TheCodeFeedingOperatorLivesBehindTheInternalFaceTest(unittest.TestCase):
     而 console 这条算子在机读出口里是 Internal（面向用户的条目清单与其它条目的 --help 里都没有它）。
     """
 
-    ENTRY = "window_probe"
+    ENTRY = "python"
     VISIBLE_ENTRIES = ("python", "screenshot", "timeline_window", "viewport_render",
                        "gizmo_window", "version")
 
