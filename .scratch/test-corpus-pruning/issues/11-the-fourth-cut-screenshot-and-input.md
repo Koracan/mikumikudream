@@ -144,3 +144,9 @@ test_160 一条没动：它四条就是四件不同的事（手柄拖拽写一�
 - 已当场拿到红：test_28（2 条）、test_64（6 条）、test_126（4 条）、test_155（2 条）、test_156（1 条）、test_145（1 条）、test_184（1 条）、test_97/98/99（7 条）。
 - **缺口**：test_152、test_160、test_40、test_45 这几条没有在本趟里导出红。原因是时间与注入点：它们判的是渲染出来的像素与 gizmo 的接管事务，需要把手柄命中 / 世界矩阵 / 写回字节弄坏一次才红；本趟只做到把手柄长度改坏（test_156 红了，test_40 与 test_160 用探针自己找手柄像素，所以跟着活了下来）。下一趟要补的坏法写在这里：把 `src/session/gizmo` 的命中容差改成 0（手柄点不中 → test_160 的 A/C 与 test_40 的 J1 应红），把 `append_source.cpp` 的返回值改成 `Vec3{}`（写回不动 → test_45 的两条应红），把 `render_frame` 的背景填充换成另一个颜色（test_152 的四角与 test_28 的角像素应红）。
 - test_93 的那两条按既定理由 skip（本工作树没有 `build/portable-build`），所以包内 README 那条事实本趟没有红路。
+
+### 5. 交付读数
+
+- 本域的窄跑：`build/test-results/20261023T134112Z-pattern-j3.txt`，`[RESULT] passed 78, failed 0`（8 个模块，44.8 s）。
+- 快档整档：`build/test-results/20261023T143038Z-fast-j3.txt`，header `head=c5bf468e`、`dirty=yes`、`stale=no`、`counts: cases=2804 passed=2803 failed=1`；唯一那条红是 `test_92_kill_and_the_control_class`（不属于本域），单独重跑得 `passed 47, failed 0`，按 test-disciplines §1.3 判为环境（四个代理同时在跑）而非产品。
+- 注入全部从 `.dsh/inj-backup/` 的副本还原；还原后重构建出的 `build/mmdm.exe` 的 sha256 与那份快档读数 header 里的 `exe-sha256`（`d76b6c80…bd7f`）逐字相同 —— 那份读数就是这棵树最终状态的读数。

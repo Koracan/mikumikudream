@@ -114,3 +114,30 @@
 - `test_32_invoke_identity` 一条没动：两条都跑同一台单元二进制（一条用自带夹具、一条用真角色 `gt.require_miku()`）。它是"真角色参照物"那一族，我按保留清单留着；但两条判的是同一件事，严格按"同一件坏事只留一条"可以只留一条。留给下一趟或用户定。
 - `test_84_api_json_exit` 里"帮助页渲染同一张退出码表"我按**文档那一半（票 04）**删了；若票 04 认为它不归自己，它应当回来。
 - 我删了 test_98 的 `TheDocumentedExampleReallyRunsTest`（文档例子的五条）——理由同上：那是"随包文本"那一半。若它不算文档，请票 04/16 复核。
+
+### 6. 第二趟（补注入 + 新归我的一条模块）
+
+**tests/test_122_operator_answer_carries_data（11 → 4，N=4）**（主代理补的归属：算子答案形状归本票）
+
+① 单元器械跑完全部检查（N/N + 它自己那三条声明行）—— `test_the_instrument_ran_every_check`；② 器械自己的出口把 registry 的声明读出来，且声明了 data 半的那些名字就是"器械自己三条 + 产品的（会话动作 + 登记过的额外声明者）"—— `test_the_exit_reads_the_declaration_out_of_the_registry`；③ 出厂的出口不认识这些器械 —— `test_the_shipped_exit_does_not_know_the_instruments`；④ 出口给每条算子恰好一次的 `answer_carries_data` 格，且声明集 == 产品那一集 —— `test_the_shipped_exit_reports_the_cell_for_every_operator`。
+删：整个 TheAgreementCanGoRedTest（4 条反证）与两处同一份对账在子集上重演（`product_declarers` 那一半、`mmdm --api-json` 那一份）。文件末尾那段注释留着：它记的是"这条判据今天判不了什么"，不是判据。
+
+**第二趟的注入（I6）**：`src/session/session_operator_list.cpp` 把会话那一族算子的 ways 改成 0；`src/operators/registry.cpp` 的 `exit_code_refused()` 返回 `kExitJudgedNo`；`src/session/session_rows.cpp` 的 evidence / appearance 两行答案不再带各自那一半。
+
+| 红 | 判什么 / 期望 / 实际 |
+|---|---|
+| test_142 `test_the_problem_list_is_empty`、`test_the_installed_ways_are_the_ways_the_declarations_give` | 安装读数的问题表非空（那条算子没有 way），装上的 ways 与声明不符 |
+| test_83 `test_the_unit_binary_ran_every_check`、`test_a_refused_invoke_exits_two_and_produces_no_artefact_at_all`、`test_the_positive_control_writes_the_product`、`test_the_refusal_carries_the_shared_code_and_one_named_line` | 拒绝那一档的退出码与共享码对不上（期望 2，拿到 1） |
+| test_flag_scope 11 条（四条规则的正控与具名拒绝 + 三条未捕获/捕获/无关异常的退出码） | 拒绝的退出码整族错了（期望 2，拿到 1） |
+| test_84_api_json_exit `test_an_extra_argument_is_refused_and_nothing_is_printed`、`test_it_exits_zero_and_prints_one_json_object`、`test_every_operator_and_every_parameter_reports_its_ways` | 拒绝的码与 ways 格（这把 ways 改成 0 的那一半） |
+
+这一注入同时把登记弄坏到 59 条 errored（窗口/会话那几族的模块在 registry 上就崩），所以 test_102 / test_105 / test_106 / test_122 / test_129 / test_183 / test_84_api_json_control_port / test_92 这几条本趟仍然**没有干净的逐格红**，缺口照旧记在第 4 节。
+
+**条数补正**：本票合计 376 → 172（21 个模块 + test_122）。
+
+### 7. 交付读数
+
+- 快档全绿那一次（本域删除之后、注入之前的那棵树上）：`build/test-results/20261023T143038Z-fast-j3.txt`，header 记 `head=c5bf468e`、`dirty=yes`、`counts: cases=2804 passed=2803 failed=1`；唯一那条红是 `test_92_kill_and_the_control_class`（不属于本域）的"run-away 脚本没跑到第一行"，单独重跑 `mise run test --tier fast --no-build -j 3 --pattern test_92_kill_and_the_control_class` 得 `passed 47, failed 0`（`build/test-results/*-pattern-j3.txt` 最新那份），按 test-disciplines §1.3 判为环境（四个代理同时在跑）而不是产品。
+- 本域的窄跑：`20261023T134112Z-pattern-j3`（票 11，78/78 绿）、`20261023T135102Z-pattern-j3`（票 12，164/164 绿）。
+- 全量档专属两条：`20261023T135509Z-pattern-j3`（`test_93` 两条按"没有 portable build"skip、`test_101` 两条绿）。
+- 注入全部从 `.dsh/inj-backup/` 的副本还原；还原后重构建出的 `build/mmdm.exe` 的 sha256 = `d76b6c804b2b2e42e63b67220c94bf06ac525b2a565a8d92712582d93a61bd7f`，与上面那份快档读数 header 里那一格逐字相同 —— 那份读数就是这棵树最终状态的读数。
