@@ -14,7 +14,7 @@
 
 ## Comments
 
-落账：分支 `pr/prune-03` 提交 `328788b4` + 解冲突提交 `a4b2e0b7`（已合入 main 的 `6b06e202`），随后把 main `c5bf468e` 再合一次，得到 `c9228e09`。快档 3244 → 3048 例 / 217 模块（与 04、05 合起来算），整份删 `test_131` / `test_187`；最终合并后 fast 整档绿（`20261023T134614Z-fast-j4`，head=c9228e09、dirty=no、3048 例）。
+落账：分支 `pr/prune-03` 提交 `328788b4` + 解冲突提交 `a4b2e0b7`（已合入 main 的 `6b06e202`），随后把 main `c5bf468e` 再合一次，得到 `c9228e09`。快档 3244 → 3048 例 / 217 模块（与 04、05 合起来算），整份删 `test_131` / `test_187`；最终三份读数在 `5993c03a` 上（只比 c9228e09 多票面），fast 整档绿（`20261023T141318Z-fast-j4`，head=5993c03a、dirty=no、3048 例）。
 
 ### 03 实施：冻结臂、旧录制 pin 与旧面断言
 
@@ -147,10 +147,10 @@ main 的 567f0313 带来票 04/05/06 的删除（之后 main 又到 c5bf468e，�
 
 合并后的新读数（fast / full 窄跑 / self-test）见本节末尾；本票原来的 36 例删除计数是相对 13e5a7d8 的，不含 main 上票 04/05/06 的删除。
 
-**合并后读数（都在 c9228e09 上，dirty=no）**
+**合并后读数（都在 5993c03a 上，dirty=no；该提交只比 c9228e09 多票面）**
 
-- 快档：`build/test-results/20261023T134614Z-fast-j4.txt`，header `head=c9228e09 / dirty=no / verdict=green / collected=3048 cases (tier=fast; 217 modules)`，`counts: cases=3048 passed=3048 failed=0 errored=0 skipped=0 unknown=0 => green`。
-- 全量档窄跑（test_15 / 60 / 61 / 63 / 65）：`build/test-results/20261023T140021Z-pattern-j4.txt`，header `head=c9228e09 / dirty=no / verdict=green / collected=163 cases (tier=pattern; 5 modules)`，`counts: cases=163 passed=163 failed=0 errored=0 skipped=0 unknown=0 => green`。
-- 自检档：`build/test-results/20261023T135531Z-self-test-j4.txt`，header `head=c9228e09 / dirty=no / verdict=green / collected=442 cases (tier=self-test; 29 modules)`，`counts: cases=442 passed=442 failed=0 errored=0 skipped=0 unknown=0 => green`。
+- 快档：`build/test-results/20261023T141318Z-fast-j4.txt`，header `head=5993c03a / dirty=no / verdict=green / collected=3048 cases (tier=fast; 217 modules)`，`counts: cases=3048 passed=3048 failed=0 errored=0 skipped=0 unknown=0 => green`。
+- 全量档窄跑（test_15 / 60 / 61 / 63 / 65）：`build/test-results/20261023T142839Z-pattern-j4.txt`，header `head=5993c03a / dirty=no / verdict=green / collected=163 cases (tier=pattern; 5 modules)`，`counts: cases=163 passed=163 failed=0 errored=0 skipped=0 unknown=0 => green`。
+- 自检档：`build/test-results/20261023T142307Z-self-test-j4.txt`，header `head=5993c03a / dirty=no / verdict=green / collected=442 cases (tier=self-test; 29 modules)`，`counts: cases=442 passed=442 failed=0 errored=0 skipped=0 unknown=0 => green`。
 
 合并把 main 上票 04/05/06 的删除也带进来，所以全树快档从本票原来的 3213 变成 3048，自检从 451 变成 442；本票自己的 36 例删除仍在，只是其中 test_84_skill_pointers 那 1 例随整文件删除一起消失。
