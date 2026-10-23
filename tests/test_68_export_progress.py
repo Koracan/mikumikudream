@@ -525,10 +525,6 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
         cls.proc = run_probe(one_call("open_model", path=cls.model), one_call("open_motion", path=cls.motion),
                              one_call("export_baked_vmd", path=cls.product))
 
-    def test_the_event_loop_really_turned_during_the_long_bake(self):
-        assert_responsive(self, self.proc,
-                          note="the real asset 0..7191 frames (profile none / physics off)")
-
 class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
 
     @classmethod

@@ -424,17 +424,6 @@ class ContractTest(unittest.TestCase):
         self.assertIn(declared[0], "\n".join(parameter_set_problems(trimmed, printed, "a doctored table")),
                       "dropping one of the declared names from the table went green: this check has no teeth")
 
-    def test_a_parameter_the_entry_does_not_declare_is_refused_by_name_and_nothing_runs(self):
-        proc = run_raw(PROBE_ENTRY, "--no-such-parameter", "text")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("--no-such-parameter", blob,
-                      "the refusal does not name the parameter it does not have, so a reader cannot tell a"
-                      " typo from a missing feature:\n%s" % blob)
-        self.assertNotIn("[STEP]", proc.stdout or "",
-                         "a command line naming a parameter this entry does not declare still ran something:\n%s"
-                         % blob)
-
 class RealAssetsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

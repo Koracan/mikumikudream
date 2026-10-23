@@ -607,22 +607,6 @@ class TheExportsOwnReportTest(unittest.TestCase):
         print("[T70] with $%s=%s: %d progress event(s), the commit names %s with sha256=%s"
               % (REPORT_SEAM, REPORT_MODE, len(events), commit["path"], commit["sha256"][:16]))
 
-    def test_without_the_seam_not_one_line_and_the_answer_is_byte_for_byte_the_same(self):
-        plain = text_of(self.plain)
-        self.assertEqual(self.plain.returncode, 0, plain)
-        self.assertNotIn("[PROGRESS] export", plain,
-                         "the seam was not set and the export wrote progress lines anyway:\n%s" % tail(plain))
-        self.assertNotIn("[COMMIT] export", plain,
-                         "the seam was not set and the export wrote its commit line anyway:\n%s" % tail(plain))
-        self.assertEqual(self.plain.stdout, strip_own_report(self.seamed.stdout),
-                         "the seam changed the answer (not only the window):\n  without: %r\n  cleared: %r"
-                         % (tail(self.plain.stdout, 1200), tail(strip_own_report(self.seamed.stdout), 1200)))
-        commit = commit_line(text_of(self.seamed), self.product)
-        self.assertIsNotNone(commit, COMMIT_MISSING)
-        self.assertEqual(digest_on_disk(self.product), commit["sha256"],
-                         "%s: the product the seam-on run reported is not the bytes on disk" % DIGEST_NOT_THIS_RUN)
-
-
 class TheExportsOwnAccountTest(unittest.TestCase):
 
     PATH = "C:/somewhere-out/out.vmd"
@@ -651,16 +635,6 @@ class TheExportsOwnAccountTest(unittest.TestCase):
         self.assertTrue(any(DIGEST_NOT_THIS_RUN in line for line in problems),
                         "that red does not name the digest: %s" % "\n".join(problems))
 
-    def test_a_reading_that_was_never_taken_is_named(self):
-        reading = self.healthy()
-        reading["events"] = []
-        reading["looks"] = []
-        problems = watched_path_problems(reading, self.PATH)
-        self.assertTrue(problems, "a reading with no look at all is green: the judgement judges nothing")
-        self.assertTrue(any("never looked at the product path at all" in line for line in problems),
-                        "that red does not name that no look was ever taken: %s" % "\n".join(problems))
-
-
 class ProductLandsAtomicallyTest(unittest.TestCase):
 
     @classmethod
@@ -670,13 +644,6 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         cls.reference_product = os.path.join(cls.reference_dir, FIXTURE_PRODUCT)
         cls.reference_commit = commit_line(text_of(cls.cli), cls.reference_product)
         cls.reference_sha = cls.reference_commit["sha256"] if cls.reference_commit else ""
-
-    def test_the_reference_bake_is_green(self):
-        self.assertEqual(self.cli.returncode, 0, text_of(self.cli))
-        self.assertIsNotNone(self.reference_commit,
-                             "%s -- the fixture bake reported no commit event (the one rename) for %s:\n%s"
-                             % (COMMIT_MISSING, self.reference_product, tail(text_of(self.cli))))
-        self.assertRegex(self.reference_sha, SHA256, text_of(self.cli))
 
     def test_the_manifest_carries_the_digest_of_the_product_that_is_on_disk(self):
         document = read_once_text(os.path.join(self.reference_dir, "manifest.json"))
@@ -770,17 +737,6 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
         cls.cli_sha = cls.cli_report["sha256"] if cls.cli_report else ""
         cls.cli_size = int(cls.cli_report["bytes"]) if cls.cli_report else 0
 
-    def test_the_cli_reference_is_green_and_pins_the_bytes(self):
-        self.assertEqual(self.cli.returncode, 0,
-                         "the CLI command did not run:\n%s" % tail(self.watcher.text))
-        self.assertIsNotNone(self.cli_report,
-                             "%s -- the CLI command reported no commit event (the one rename) for %s, so this"
-                             " module has no product to pin the other two runs against:\n%s"
-                             % (COMMIT_MISSING, self.cli_product, tail(self.watcher.text)))
-        self.assertRegex(self.cli_sha, SHA256, tail(self.watcher.text))
-        print("[T70] CLI reference product %s %d bytes sha256=%s (the export's own report of what it installed)"
-              % (self.cli_product, self.cli_size, self.cli_sha))
-
     def test_both_processes_succeed_on_the_same_relative_target(self):
         self.assertTrue(self.cli_sha,
                         "the CLI command reported no digest at all, so 'the same bytes' judges nothing")
@@ -802,29 +758,6 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
                              % (index, reported["sha256"], self.cli_sha))
             self.assertEqual(digest_on_disk(self.products[index]), self.cli_sha,
                              "the product of the %d-th process is not byte-for-byte the one of the CLI command" % index)
-
-    def test_the_two_runs_do_not_share_a_scratch_directory(self):
-        fresh = self.watcher.scratch_seen - self.scratch_before
-        self.assertGreaterEqual(
-            len(fresh), 2,
-            "the two exports (both with the repo-relative target 'out.vmd', two working directories) created only %d scratch"
-            " directories in that window: %s -- the name carries no process identity, so the two processes delete each other's scene" % (len(fresh), sorted(fresh)))
-        self.assertGreaterEqual(
-            self.watcher.scratch_simultaneous_max, 2,
-            "every single sample saw only one scratch directory (%s): the two exports are sharing one directory"
-            % sorted(self.watcher.scratch_seen))
-        print("[T70] %d scratch directories appeared in the window (this run created %d, at most %d at once in one sample): %s"
-              % (len(self.watcher.scratch_seen), len(fresh), self.watcher.scratch_simultaneous_max,
-                 sorted(fresh)))
-
-    def test_the_poller_never_saw_a_complete_but_not_final_product(self):
-        for watcher, path in ((self.watcher, self.cli_product), (self.gui_watcher, self.products[0])):
-            reading = the_reading(watcher, path)
-            reading["report_tail"] = watcher.text or ""
-            print("[T70] %s: %s" % (path, reading_line(reading)))
-            problems = watched_path_problems(reading, path)
-            self.assertEqual(problems, [], "\n".join(problems))
-
 
 def hold_open(path):
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)

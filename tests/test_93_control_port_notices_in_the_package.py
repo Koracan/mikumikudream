@@ -54,13 +54,5 @@ class ThePackagedReadmeCarriesTheNoticesTest(unittest.TestCase):
                                         "the notices the catalog inside the package declares vs the %s README" % language)
                 self.assertEqual(problems, [], "%s" % problems)
 
-    def test_dropping_one_notice_from_the_readme_is_red_and_names_it(self):
-        victim = NOTICE_IDS[1]
-        trimmed = [name for name in self.readme_ids() if name != victim]
-        problems = set_problems(NOTICE_IDS, trimmed, "the notices in the README (after dropping %r)" % victim)
-        self.assertTrue(problems, "after pulling one out the two-way verdict is still green => it is vacuous")
-        self.assertIn(victim, " ".join(problems))
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

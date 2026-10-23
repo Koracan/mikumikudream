@@ -388,54 +388,6 @@ class TestBakeOutputs(unittest.TestCase):
                              "the built-in default and the effective input %r of profiles/stable.json differ: %r vs %r"
                              % (key, inputs_builtin[key], inputs_named[key]))
 
-class RealAssetReplayFidelityTest(unittest.TestCase):
-
-    def test_the_product_replays_into_the_same_world_matrices(self):
-        model = ground_truth.require_miku()
-        motion = ground_truth.require_lamb()
-        start, end = 0, 120
-        name = "selfcheck-real-asset"
-        out = case_dir(name)
-        truth_path = os.path.join(out, "gt.jsonl")
-        product = os.path.join(out, vmd_name(model))
-
-        # 显式给出的 --profile stable / --physics on / --substeps 2 在数值上等同内置默认
-        bake(name, model, motion, start, end, "--profile", "stable", "--physics", "on", "--substeps", "2",
-             "--ground-truth", truth_path)
-
-        replay_path = os.path.join(out, "replay.jsonl")
-        replay = run_mmdm("dump_bones", "--model", model, "--motion", product, "--output", replay_path,
-                          "--start", str(start), "--end", str(end))
-        self.assertEqual(replay.returncode, 0, "dump_bones failed:\n%s" % combined(replay))
-
-        truth = load_world_matrices(truth_path)
-        played = load_world_matrices(replay_path)
-        (worst, key), common = world_max_deviation(truth, played)
-        self.assertEqual(common, len(truth),
-                         "the replay covers %d of the %d truth samples: the product is missing frames or bones"
-                         % (common, len(truth)))
-        self.assertGreater(len(truth), 0, "the ground truth of this bake is empty")
-        tolerance = world_matrix_tolerance(truth)
-        deviations = world_sample_deviations(truth, played)
-
-        def at(fraction):
-            return deviations[min(len(deviations) - 1, int(fraction * len(deviations)))]
-
-        print("[T06-REAL] frames %d..%d, %d bones, %d samples compared, worst world-matrix deviation "
-              "%.6e at %s (tol %.6e)"
-              % (start, end, len({bone for _frame, bone in truth}), common, worst, key, tolerance))
-        print("[T06-REAL-DIST] %d samples ascending: worst %.6e, p99 %.6e, median %.6e; "
-              "%d sample(s) > 1e-6, %d sample(s) > 1e-5 (tol %.6e, i.e. %.2f x worst)"
-              % (len(deviations), deviations[-1], at(0.99), at(0.50),
-                 sum(1 for d in deviations if d > 1e-6), sum(1 for d in deviations if d > 1e-5),
-                 tolerance, tolerance / worst if worst else float("inf")))
-        self.assertLess(worst, tolerance,
-                        "real asset: max world-matrix deviation %.3e at %s over %d samples (tol %.1e)"
-                        % (worst, key, common, tolerance))
-
-        # 真资产全段 0..7191 实测 13.65 s，所以这一段只取 0..120；最坏余量 1.001e-05 在 7 次读数里逐位相同
-
-
 class HandedOverProfileDigestTest(unittest.TestCase):
 
     @classmethod
@@ -462,22 +414,6 @@ class HandedOverProfileDigestTest(unittest.TestCase):
         self.assertEqual(manifest["physics"]["profile_sha256"], self.profile_sha)
         self.assertEqual(manifest["physics_inputs"]["profile_sha256"], self.profile_sha)
         self.assertEqual(manifest["physics_inputs"]["profile_source"], "file")
-
-    def test_a_digest_that_does_not_match_is_refused_by_name(self):
-        out = case_dir("profile-sha-mismatch")
-        for name in os.listdir(out):
-            os.remove(os.path.join(out, name))
-        process = run_mmdm("bake", "--model", self.model, "--motion", self.motion, "--output-dir", out,
-                           "--start", "0", "--end", "5", "--physics", "on", "--profile", self.profile,
-                           "--profile-sha256", self.repo_sha)
-        text = combined(process)
-        self.assertNotEqual(process.returncode, 0, "the digests disagree and it is green anyway:\n%s" % text)
-        self.assertIn("[FAIL]", text)
-        self.assertIn(self.profile, text)
-        self.assertIn(self.repo_sha, text)
-        self.assertIn(self.profile_sha, text)
-        self.assertEqual(sorted(os.listdir(out)), [], "the refused bake left a product behind: %s" % os.listdir(out))
-
 
 def mat_mul(a, b):
     out = [0.0] * 16

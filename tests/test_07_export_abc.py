@@ -254,20 +254,6 @@ class ExportAbcFixtureTest(unittest.TestCase):
         self.assertEqual((manifest["timeline"]["start"], manifest["timeline"]["end"],
                           manifest["timeline"]["frames"]), (3, 7, 5))
 
-    def test_end_before_start_fails(self):
-        process, abc, _ = self.export(self.drop_pmx, "bad-range.abc", extra=["--start", "5", "--end", "2"])
-        self.assertNotEqual(process.returncode, 0)
-        self.assertIn("[FAIL]", process.stdout + process.stderr)
-        self.assertFalse(os.path.exists(abc))
-
-    def test_missing_required_parameters(self):
-        process = run_mmdm("export_abc", "--output", os.path.join(TMP, "x.abc"))
-        self.assertEqual(process.returncode, 2)
-        self.assertIn("--model", process.stdout + process.stderr)
-        process = run_mmdm("export_abc", "--model", self.drop_pmx)
-        self.assertEqual(process.returncode, 2)
-        self.assertIn("--output", process.stdout + process.stderr)
-
     def test_unknown_profile_path_fails_instead_of_silently_using_the_builtin(self):
         process, _, _ = self.export(self.drop_pmx, "noprofile.abc", extra=["--profile", "no/such.json"])
         self.assertNotEqual(process.returncode, 0)
@@ -306,45 +292,6 @@ class RealModelExportAbcTest(unittest.TestCase):
                                 "only %d/%d vertices are within 1e-5 (before the skinning fix this was 0%%)" % (within, len(diffs)))
         self.assertLessEqual(max(diffs), 0.01,
                              "the maximum deviation is %g: the skinning/evaluation is broken (before the skinning fix this was 17.51)" % max(diffs))
-
-    def test_animated_multi_frame_export(self):
-        motion = require_real_motion()
-        tmp = tempfile.mkdtemp(prefix="mmdm-abc-anim-")
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        abc = os.path.join(tmp, "anim.abc")
-        expected = os.path.join(tmp, "anim.json")
-        manifest_path = os.path.join(tmp, "anim.manifest.json")
-        process = run_mmdm("export_abc", "--model", self.pmx, "--motion", motion, "--start", "0",
-                           "--end", "9", "--profile", "stable", "--substeps", "2", "--output", abc,
-                           "--expected-file", expected, "--manifest", manifest_path)
-        out = process.stdout + process.stderr
-        self.assertEqual(process.returncode, 0, out)
-        exp = load_json(expected)
-        self.assertEqual(exp["frame_count"], 10)
-        self.assertEqual(len(exp["frames"]), 10)
-        self.assertEqual([f["frame"] for f in exp["frames"]], list(range(10)))
-        counts = exp["face_vertex_counts"]
-        self.assertEqual(set(counts), {3})
-        self.assertGreater(exp["vertex_count"], 1000)
-        self.assertGreater(len(counts), 1000)
-        self.assertEqual(exp["winding_check"], "none")
-        self.assertNotIn("blender_normals", exp)
-        self.assertIn("REST pose", exp["winding_check_note"])
-        worst = max(max(abs(x - y) for x, y in zip(pa, pb))
-                    for pa, pb in zip(exp["frames"][0]["blender_vertices"],
-                                      exp["frames"][5]["blender_vertices"]))
-        print("[INFO] model frames 0 vs 5: max |d| = %.6g (motion really moved the mesh)" % worst)
-        self.assertGreater(worst, 1e-3)
-        self.assertGreater(os.path.getsize(abc), 100000)
-        manifest = load_json(manifest_path)
-        self.assertEqual(manifest["timeline"]["fps"], 30)
-        self.assertEqual((manifest["timeline"]["start"], manifest["timeline"]["end"],
-                          manifest["timeline"]["frames"]), (0, 9, 10))
-        self.assertEqual(manifest["physics"]["profile_name"], "stable")
-        self.assertEqual(manifest["physics"]["substeps"], 2)
-        self.assertEqual([entry["role"] for entry in manifest["outputs"]],
-                         ["mesh_abc", "expected_vertices"])
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

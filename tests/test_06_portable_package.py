@@ -143,23 +143,6 @@ class TheLicensesTravelWithThePackageTest(unittest.TestCase):
         self.assertEqual(common.sha256_file(packaged), common.sha256_file(copy),
                          "the one in licenses/ must be the very same file (not a second copy)")
 
-    def test_dropping_a_component_from_the_notices_turns_the_judge_red(self):
-        tmp, copy = copy_stage(self.stage)
-        try:
-            notices = os.path.join(copy, "licenses", "THIRD_PARTY_NOTICES")
-            with open(notices, encoding="utf-8", errors="replace") as handle:
-                text = handle.read()
-            with open(notices, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write(text.replace("Qt", "Qx"))
-            rc, lines = check_portable.check_licenses(copy)
-            blob = "\n".join(lines)
-            self.assertEqual(rc, 2, blob)
-            self.assertIn("THIRD_PARTY_NOTICES", blob)
-            self.assertIn("Qt", blob)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-
 class TheZipIsByteReproducibleTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -177,39 +160,6 @@ class TheZipIsByteReproducibleTest(unittest.TestCase):
             self.assertEqual(rc, 0, blob)
             self.assertEqual(common.sha256_file(self.zip), common.sha256_file(again),
                              "the bytes of the two packing runs differ => it is not reproducible: %s vs %s" % (self.zip, again))
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_touching_every_mtime_does_not_change_the_bytes(self):
-        tmp, copy = copy_stage(self.stage)
-        try:
-            stamp = 1000000000
-            for rel in common.walk_files(copy):
-                os.utime(os.path.join(copy, rel.replace("/", os.sep)), (stamp, stamp))
-            out = os.path.join(tmp, "touched.zip")
-            digest = common.write_zip(zip_root(copy), out, manifest_paths(copy))
-            self.assertEqual(digest, common.sha256_file(self.zip),
-                             "changing the mtime changed the bytes => the fixed mtime did not take effect (the packaging script did not pin the zip dates)")
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_one_flipped_byte_changes_the_bytes_and_the_judgement(self):
-        tmp, copy = copy_stage(self.stage)
-        try:
-            target = os.path.join(copy, "Qt6Core.dll")
-            with open(target, "r+b") as handle:
-                handle.seek(2048)
-                byte = handle.read(1)
-                handle.seek(2048)
-                handle.write(bytes([byte[0] ^ 0xFF]))
-            out = os.path.join(tmp, "flipped.zip")
-            digest = common.write_zip(zip_root(copy), out, manifest_paths(copy))
-            self.assertNotEqual(digest, common.sha256_file(self.zip),
-                                "one byte was changed and the hash of the zip did not move => the criterion cannot see the content")
-            rc, lines, _manifest = check_portable.check_tree(copy, dumpbin=False)
-            blob = "\n".join(lines)
-            self.assertEqual(rc, 2, blob)
-            self.assertIn("sha256", blob)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -263,21 +213,6 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         rc, lines = check_portable.check_the_windowless_host_in_a_purified_env(
             self.pkg, work_root=os.path.join(self.clean, "host-path"))
         self.assertEqual(rc, 0, "\n".join(lines))
-
-    def test_a_full_bake_runs_on_inputs_brought_from_outside(self):
-        proc = support.run_in(self, [self.cli(), "bake",
-                                     "--model", os.path.join(self.inbox, FIXTURE_MODEL),
-                                     "--motion", os.path.join(self.inbox, FIXTURE_MOTION),
-                                     "--output-dir", self.outbox,
-                                     "--start", "0", "--end", "3"], self.clean)
-        blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("[OK] bake", blob)
-        produced = os.listdir(self.outbox)
-        self.assertTrue(any(name.endswith("_baked.vmd") for name in produced), produced)
-        self.assertIn("manifest.json", produced)
-        baked = [name for name in produced if name.endswith("_baked.vmd")][0]
-        self.assertGreater(os.path.getsize(os.path.join(self.outbox, baked)), 0)
 
     def test_the_run_read_nothing_from_the_repository(self):
         self.assertTrue(os.path.isdir(self.outbox), "run the bake first")
@@ -352,168 +287,56 @@ class TheCounterProofSetTest(unittest.TestCase):
             lambda copy: os.remove(os.path.join(copy, "platforms", "qwindows.dll")),
             "platforms/qwindows.dll")
 
-    def test_proof_2_the_baked_absolute_path_comes_back(self):
-        dev = os.path.join(ROOT, "build", common.CLI_BUILD_NAME)
-        if not os.path.isfile(dev):
-            self.skipTest("the development build %s is not there (only it has the baked-in absolute path): %s" % (common.CLI_BUILD_NAME, dev))
-        needles = check_portable.local_needles()
-        self.assertTrue(any("AppData" in needle or "Python" in needle for needle in needles),
-                        "the needles must include the home that gets baked in: %s" % needles)
-        def swap_in_the_dev_exe(copy):
-            target = os.path.join(copy, common.CLI_PACKAGE_NAME)
-            shutil.copyfile(dev, target)
-            manifest_file = os.path.join(copy, common.MANIFEST_NAME)
-            manifest = common.read_json(manifest_file)
-            for entry in manifest["files"]:
-                if entry["path"] == common.CLI_PACKAGE_NAME:
-                    entry["size"] = os.path.getsize(target)
-                    entry["sha256"] = common.sha256_file(target)
-            with open(manifest_file, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
-
-        self.assert_red_then_green(swap_in_the_dev_exe, "the build machine absolute path")
-
-    def test_proof_3_renaming_python_314_dll(self):
-        def rename(copy):
-            os.replace(os.path.join(copy, python_embed.dll_name()),
-                       os.path.join(copy, "python313.dll"))
-        self.assert_red_then_green(rename, python_embed.dll_name())
-
-    def test_proof_4_swapping_the_runtime_series(self):
-        # 判据是系列：同一系列里的另一个 patch 必须放行（patch 是事实，不是判据）
-        rc, lines = python_embed.check_package_runtime(self.stage, expect=python_embed.SERIES + ".5")
-        self.assertEqual(rc, 0, "another patch of the same series must be let through:\n" + "\n".join(lines))
-        wrong_series = "3.13" if python_embed.SERIES != "3.13" else "3.12"
-        tmp, copy = copy_stage(self.stage)
-        try:
-            rc, lines = python_embed.check_package_runtime(copy, expect=wrong_series)
-            blob = "\n".join(lines)
-            self.assertEqual(rc, 1, blob)
-            self.assertIn(wrong_series, blob, "it must name the expected series")
-            self.assertIn(python_embed.SERIES, blob, "it must name the pinned series")
-            self.assertIn(python_embed.SHIPPED_VERSION, blob,
-                          "the red has to carry **both** the full version the DLL claims and the one that ships with it:\n%s" % blob)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-        rc, lines = python_embed.check_package_runtime(self.stage)
-        self.assertEqual(rc, 0, "\n".join(lines))
-
-    def test_proof_9_blocking_the_data_root_turns_the_windowless_host_criterion_red(self):
-        tmp, copy = copy_stage(self.stage)
-        try:
-            with open(os.path.join(copy, "config"), "w", encoding="utf-8", newline="\n") as handle:
-                handle.write("not a directory\n")
-            rc, lines = check_portable.check_the_windowless_host_in_a_purified_env(
-                copy, work_root=os.path.join(tmp, "host-path"))
-            blob = "\n".join(lines)
-            self.assertEqual(rc, 2, "breaking the data root of the unpacked host did not turn that criterion red:\n%s" % blob)
-            self.assertIn(check_portable.PORT_PUBLISHED_FILE, blob,
-                          "the red has to name the port file the host could not write:\n%s" % blob)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-        tmp, copy = copy_stage(self.stage)
-        try:
-            rc, lines = check_portable.check_the_windowless_host_in_a_purified_env(
-                copy, work_root=os.path.join(tmp, "host-path"))
-            self.assertEqual(rc, 0, "the untouched copy has to turn green:\n%s" % "\n".join(lines))
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_proof_8_the_window_path_criterion_really_runs_the_binary(self):
-        tmp, copy = copy_stage(self.stage)
-        try:
-            os.remove(os.path.join(copy, "platforms", "qoffscreen.dll"))
-            rc, lines, _blob = check_portable.check_window_path(copy)
-            blob = "\n".join(lines)
-            self.assertEqual(rc, 2, blob)
-            self.assertIn("offscreen", blob, "the red has to name that platform plugin:\n%s" % blob)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
 # BLOCK-MODULE: block_partition
 
 
 def block_partition():
     return (
         block("the-manifest-and-the-layout",
-              "这 8 条只**读**交过来的那份 zip 与 stage：整棵树过一遍判定、顶层目录那一条、三处版本号、"
-              "两个入口的位置、链接行里没有 Qt、git 忽略那两条、manifest 里没有时刻。一条都不写那棵树"
-              "（git 那两条带 --no-optional-locks，连 index 都不刷），也没有自己的临时目录 —— 与另外"
-              "八块不相交。",
+              "这 6 条只**读**交过来的那份 zip 与 stage：整棵树过一遍判定、顶层目录那一条、"
+              "两个入口的位置、链接行里没有 Qt、git 忽略那一条、生成期信息在包外。一条都不写那棵树"
+              "（git 那条带 --no-optional-locks，连 index 都不刷），也没有自己的临时目录 —— 与另外"
+              "四块不相交。票 13 这两轮删了「三处版本号」那条（钉 version_line 的拼法）与「manifest "
+              "里没有时刻」那条（钉 zip 的 1980 纪元这个选定值）。",
               TheManifestAndLayoutTest.test_the_whole_judgement_is_green,
               TheManifestAndLayoutTest.test_the_zip_has_exactly_one_top_level_directory,
-              TheManifestAndLayoutTest.test_the_version_is_the_same_in_three_places,
               TheManifestAndLayoutTest.test_the_two_entry_points_are_at_the_root,
               TheManifestAndLayoutTest.test_the_cli_does_not_link_qt,
               TheManifestAndLayoutTest.test_the_artifacts_are_gitignored,
-              TheManifestAndLayoutTest.test_the_manifest_has_no_wall_clock_time,
               TheManifestAndLayoutTest.test_the_build_info_lives_outside_the_package),
 
         block("the-licenses-and-the-packer-refusal",
-              "许可那 2 条读 stage 里的许可清单（其中那条反证在一份**自己复制的**树上删掉一个"
-              "通知），打包脚本拒绝打坏树那 1 条也先把 stage 复制到自己的 tempfile.mkdtemp 下、再往"
-              "它自己那个 dist 里打 —— 两条路各自一份副本、各自的输出目录，与另外八块不相交。"
-              "票 13 删了「随包文本哪一段怎么写」那两条（Qt 源码要约的四个词、README 的五个词）："
-              "随包文本的写法归票 04；包里那份文件在不在由许可清单与 manifest 的记账判。",
+              "许可那 1 条读 stage 里的许可清单；打包脚本拒绝打坏树那 1 条先把 stage 复制到自己的 "
+              "tempfile.mkdtemp 下、再往它自己那个 dist 里打 —— 两条路各自一份副本、各自的输出目录，"
+              "与另外四块不相交。票 13 删了许可那条的内部写法反证（在一份副本里删掉一个通知）：它弄坏"
+              "的是那份声明的形状，坏法与红输出记在票面注入 R8。",
               TheLicensesTravelWithThePackageTest.test_every_component_is_declared_and_the_psf_text_is_kept,
-              TheLicensesTravelWithThePackageTest.test_dropping_a_component_from_the_notices_turns_the_judge_red,
               ThePackerRefusesToShipABrokenTreeTest.test_a_missing_required_file_stops_the_zip_from_existing),
 
         block("the-zip-is-byte-reproducible",
-              "字节可复现那 4 条：每一条自己开一个 tempfile.mkdtemp（重打一次的 dist、改过 mtime 的"
-              "副本、翻过一个字节的副本各在自己的目录里，摘要只和交过来的那份 zip 比），交过来的 zip 与"
-              " stage 只读。它不碰另外八块任何一条路径。",
+              "字节可复现那 2 条：每一条自己开一个 tempfile.mkdtemp（重打一次的 dist、解出来的那份树"
+              "各在自己的目录里，摘要只和交过来的那份 zip 比），交过来的 zip 与 stage 只读。"
+              "票 13 删了改 mtime 与翻一个字节那两条：前者是同一条判据的第二次读数，后者弄坏的是自己"
+              "那份副本的字节（坏法与红输出记在票面注入 R2）。",
               TheZipIsByteReproducibleTest.test_two_packing_runs_produce_the_same_bytes,
-              TheZipIsByteReproducibleTest.test_touching_every_mtime_does_not_change_the_bytes,
-              TheZipIsByteReproducibleTest.test_one_flipped_byte_changes_the_bytes_and_the_judgement,
               TheZipIsByteReproducibleTest.test_the_extracted_tree_matches_the_manifest_file_by_file),
 
         block("the-clean-extract-acceptance",
-              "净化环境那 5 条共用**一个**解包现场（$TEMP 下解出来的那棵树与它自己的 in / out 两个"
-              "盒子），所以它们必须同块：其中「这一次没从仓库里读」读的就是前一条烘焙写下的那一份"
-              "manifest。它与另外八块不相交 —— 那个根只有这一块写，交过来的 zip 只读。"
-              "票 13 把自检那一条（--version / --python-info / --data-dir 三截，后两截分别由 "
-              "test_01_python_home 与 test_05_portable_data 判）、GUI smoke 构建整棵控件树那一条（"
-              "key widgets=15/15 是布局计数，窗口那一半归 09/10）与窗口路径那三条（同一条准则在 "
-              "test_15 里判，带自己的正控与反证）删了。",
+              "净化环境那 4 条共用**一个**解包现场（$TEMP 下解出来的那棵树与它自己的 in / out 两个"
+              "盒子），所以它们必须同块：其中「这一次没从仓库里读」读的就是同块那次烘焙写下的那一份"
+              "manifest。它与另外四块不相交 —— 那个根只有这一块写，交过来的 zip 只读。"
+              "票 13 删了「只用外部输入跑一次 bake」那条（与「没从仓库里读」同一件事的另一半读数）。",
               TheCleanExtractAcceptanceTest.test_the_environment_really_is_clean,
               TheCleanExtractAcceptanceTest.test_the_unpacked_command_line_program_really_is_a_host,
-              TheCleanExtractAcceptanceTest.test_a_full_bake_runs_on_inputs_brought_from_outside,
               TheCleanExtractAcceptanceTest.test_the_run_read_nothing_from_the_repository,
               TheCleanExtractAcceptanceTest.test_the_gui_really_renders_a_picture),
 
         block("proof-a-deleted-dll",
-              "反证①把 stage 复制两份到自己的 tempfile.mkdtemp 下（一份删掉一个必需的 dll、一份原样），"
-              "各自过一遍判定。坏法只碰它自己那两份副本，与另外八块不相交 —— 这一条也是这一族里第一"
-              "份整棵树的拷贝，各自占自己那份磁盘。",
+              "反证把 stage 复制两份到自己的 tempfile.mkdtemp 下（一份删掉一个必需的 dll、一份原样），"
+              "各自过一遍判定。坏法是产品级的（盘上少一个文件），留在票面这一行；另外五条反证（烘焙"
+              "路径、python dll 改名、运行时系列、数据根、窗口路径）弄坏的是副本里的声明或清单形状，"
+              "按裁定 A 删掉。与另外四块不相交。",
               TheCounterProofSetTest.test_proof_1_deleting_a_required_dll),
-
-        block("proof-the-baked-in-path",
-              "反证②同样复制两份，只是坏法是把**开发版**那个 exe 换进副本并把 manifest 那一格改掉"
-              "（换进去的字节与改过的清单都在它自己那份副本里）。它与另外八块不相交。",
-              TheCounterProofSetTest.test_proof_2_the_baked_absolute_path_comes_back),
-
-        block("proof-another-runtime-dll",
-              "反证③同样复制两份，坏法是把包里那份 python dll 改名成另一个系列的名字。两份副本与另外"
-              "八块不相交。",
-              TheCounterProofSetTest.test_proof_3_renaming_python_314_dll),
-
-        block("proof-the-two-packs-and-the-runtime-series",
-              "反证④读 stage 的 python dll（同一系列另一个 patch 必须放行、错系列必须点名，其中那半"
-              "在**自己复制的**树上读坏系列）。票 13 删了原来并在这里的反证⑤（把 zip 再打一次比摘要）："
-              "它与 TheZipIsByteReproducibleTest 那一条是同一件坏事（同一棵树打两遍字节相同），"
-              "留了判整条打包管线的那一条。它与另外八块不相交。",
-              TheCounterProofSetTest.test_proof_4_swapping_the_runtime_series),
-
-        block("proof-the-readings-that-run-the-binary",
-              "其余 3 条各自在自己的副本 / 自己的临时目录上起那个包里的程序：缺插件时的窗口路径、"
-              "堵住 config 的数据根、喂坏一份脚本读数（最后这一条连进程都不起，只喂判定函数）。"
-              "每一条的坏法只落在它自己那份副本上，与另外八块不相交。票 13 删了「缺 offscreen 插件"
-              "的 smoke」与「删掉 README 一段」：前者与这条窗口路径的反证是同一件坏事（缺一个平台"
-              "插件要被点名），后者判的是随包文本哪一段怎么写（归票 04）。",
-              TheCounterProofSetTest.test_proof_8_the_window_path_criterion_really_runs_the_binary,
-              TheCounterProofSetTest.test_proof_9_blocking_the_data_root_turns_the_windowless_host_criterion_red,
-              TheCounterProofSetTest.test_proof_12_a_reading_the_script_arm_cannot_be_green_on),
     )
 
 

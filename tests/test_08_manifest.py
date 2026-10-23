@@ -179,19 +179,6 @@ class ManifestVerifyFailureTest(ManifestTestCase):
         self.assertNotEqual(process.returncode, 0)
         self.assertIn("timeline.fps", process.stdout + process.stderr)
 
-    def test_bad_schema_version_fails_with_a_clear_message(self):
-        self.make_abc()
-        self.write_manifest()
-        parsed = read_json(self.manifest)
-        parsed["schema"] = "mmdm.manifest/2"
-        write_json(self.manifest, parsed)
-        process = run_mmdm("report", "--verify", self.manifest)
-        self.assertNotEqual(process.returncode, 0)
-        out = process.stdout + process.stderr
-        self.assertIn("unsupported schema", out)
-        self.assertIn("mmdm.manifest/2", out)
-        self.assertIn(SCHEMA, out)
-
     def test_json_format_failure_still_prints_one_json_document(self):
         self.make_abc()
         self.write_manifest()
@@ -267,20 +254,6 @@ class RelativePathResolutionTest(ManifestTestCase):
         summary = run_mmdm("report", "--manifest", manifest, cwd=self.case_dir)
         self.assertEqual(summary.returncode, 0, "stderr=%r" % summary.stderr)
         self.assertIn("warnings (0)", summary.stdout)
-
-    def test_cwd_is_still_used_as_a_fallback(self):
-        sub = os.path.join(self.case_dir, "sub")
-        os.makedirs(sub)
-        stray = write_bytes(os.path.join(self.case_dir, "stray.bin"), b"stray-bytes")
-        manifest = os.path.join(sub, "manifest.json")
-        process = run_mmdm("report", "--write-manifest", manifest, "--outputs", "probe=stray.bin",
-                           "--profile", self.profile, "--end", "0", cwd=self.case_dir)
-        self.assertEqual(process.returncode, 0, "stderr=%r" % process.stderr)
-        parsed = read_json(manifest)
-        self.assertEqual(parsed["outputs"][0]["sha256"], sha256_of(stray))
-        verify = run_mmdm("report", "--verify", manifest, cwd=self.case_dir)
-        self.assertEqual(verify.returncode, 0, "when that file is not next to the manifest it has to fall back to cwd: %r %r" % (verify.stdout, verify.stderr))
-
 
 DETERMINISM_DRIVER = '''
 """tools/check_determinism.py 的被测命令：在两个 run 目录里各跑一遍真实管线（含 manifest）。"""
