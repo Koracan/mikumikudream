@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 10 削过：删了10 条只做反证；留下的六条判的是正面 / 背面 / 关剔除三种块真的各画了哪些。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""
 # WINDOW-MODULE: 背面剔除是 gpu 那一份的事实（这一版有没有 gpu 是链接期事实），而它只能由一台真窗口
 #   画出来的像素回答：一个窗口、一个会话，两个视角各画一张 gpu 与一张 cpu。离屏窗口建不出图形后端，
 #   也就没有像素可判。
@@ -553,42 +555,6 @@ class TheCriteriaCanGoRedTest(unittest.TestCase):
         expected = front_expectations(self.BLOCKS, self.CAMERA["eye"])
         return expected, {name: (11000 if want else 0) for name, want in expected.items()}
 
-    def test_a_block_whose_normal_points_away_turns_the_front_view_red_and_names_it(self):
-        expected, counts = self.counts()
-        self.assertEqual(visibility_problems("the control arm", counts, expected), [],
-                         "the control arm is red to begin with, so the counter-proof below proves nothing")
-        doctored = dict(counts)
-        doctored[PLUS_Z] = 11000
-        problems = visibility_problems("the front view", doctored, expected)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a front view where the block whose normal points away survived went green:"
-                                  " the culling criterion spins on nothing")
-        self.assertIn(PLUS_Z, joined)
-        self.assertIn("the front view", joined)
-        print("[T165-reverse-away] %s" % problems[0])
-
-    def test_the_block_whose_normal_faces_the_camera_missing_turns_it_red(self):
-        expected, counts = self.counts()
-        doctored = dict(counts)
-        doctored[MINUS_Z] = 0
-        problems = visibility_problems("the front view", doctored, expected)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a front view with nothing drawn for the block that faces the camera went"
-                                  " green")
-        self.assertIn(MINUS_Z, joined)
-        self.assertIn("at least %d" % MIN_GROUP_PIXELS, joined)
-        print("[T165-reverse-toward] %s" % problems[0])
-
-    def test_a_culling_disabled_block_that_vanished_turns_red_and_names_it(self):
-        _expected, counts = self.counts()
-        doctored = dict(counts)
-        doctored[UNCULLED] = 0
-        problems = visibility_problems("the back view", doctored, {UNCULLED: True})
-        self.assertTrue(problems, "a block whose material disables culling disappeared from the back view and"
-                                  " the criterion stayed green")
-        self.assertIn(UNCULLED, "\n".join(problems))
-        print("[T165-reverse-unculled] %s" % problems[0])
-
     def test_the_expectations_follow_the_normals_not_a_hand_written_table(self):
         flipped = [dict(block, normal=[-value for value in block["normal"]]) for block in self.BLOCKS]
         here = front_expectations(self.BLOCKS, self.CAMERA["eye"])
@@ -603,86 +569,6 @@ class TheCriteriaCanGoRedTest(unittest.TestCase):
                         " that block's expectation may never depend on the normals")
         print("[T165-reverse-normals] front view: %s | normals turned around: %s"
               % (sorted(here.items()), sorted(there.items())))
-
-    def test_a_camera_whose_eye_cannot_be_read_turns_the_premise_red(self):
-        problems = camera_premise_problems("the front view", {}, self.BLOCKS)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a camera reading with no eye or look_at went green: the premise spins on"
-                                  " nothing")
-        self.assertIn("eye", joined)
-        self.assertIn("look_at", joined)
-        print("[T165-reverse-no-eye] %s" % problems[0])
-
-    def test_a_camera_that_is_not_the_one_that_drew_the_frame_turns_the_premise_red(self):
-        self.assertEqual(camera_identity_problems("the control arm", "aaaa", "aaaa"), [],
-                         "the control arm is red to begin with")
-        problems = camera_identity_problems("the front view", "aaaa", "bbbb")
-        self.assertTrue(problems, "two different camera identities for the same picture went green")
-        self.assertIn("aaaa", "\n".join(problems))
-        self.assertIn("bbbb", "\n".join(problems))
-        print("[T165-reverse-identity] %s" % problems[0])
-        self.assertTrue(camera_identity_problems("no camera named", "", "bbbb"),
-                        "a frame that names no camera at all went green")
-
-    def test_a_pair_of_blocks_that_both_face_the_camera_turns_the_premise_red(self):
-        both = [dict(block, normal=[0.0, 0.0, -1.0]) for block in self.BLOCKS]
-        self.assertEqual(camera_premise_problems("the control arm", self.CAMERA, self.BLOCKS), [],
-                         "the control arm is red to begin with")
-        problems = camera_premise_problems("the front view", self.CAMERA, both)
-        self.assertTrue(problems, "a sample whose two blocks both face the camera went green")
-        self.assertIn("cannot decide which side is the front", "\n".join(problems))
-        print("[T165-reverse-pair] %s" % problems[0].replace("\n", " "))
-
-    def test_a_block_seen_edge_on_turns_the_premise_red(self):
-        edge = [dict(block, normal=[1.0, 0.0, 0.0]) for block in self.BLOCKS]
-        problems = camera_premise_problems("the front view", self.CAMERA, edge)
-        self.assertTrue(problems, "a camera looking straight down the blocks' plane went green")
-        self.assertIn("edge-on", "\n".join(problems))
-        print("[T165-reverse-edge-on] %s" % problems[0].replace("\n", " "))
-
-    def test_a_camera_that_stayed_on_the_same_side_turns_red(self):
-        answer = {"text": "view navigation (orbit, middle button): yaw 0.000000 -> 0.400000, pitch 0.000000"
-                          " -> 0.000000"}
-        problems = behind_problems(answer)
-        self.assertTrue(problems, "an orbit that left the camera in front of the blocks went green")
-        self.assertIn("0.4", "\n".join(problems))
-        self.assertEqual(behind_problems({"text": "yaw 0.000000 -> 3.140000, pitch 0.000000 -> 0.000000"}), [],
-                         "the orbit that really went to the other side is red to begin with")
-
-    def test_two_groups_of_columns_turn_the_cpu_block_count_red(self):
-        picture = self.picture_of(((85, 85, 85), None, (85, 85, 85)))
-        problems, _groups = block_count_problems("the cpu arm, the control arm", picture, blocks=2, floor=4)
-        self.assertEqual(problems, [], "the control arm is red to begin with")
-        problems, _groups = block_count_problems("the cpu arm, a doctored frame", picture, blocks=BLOCKS, floor=4)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a cpu picture with two blocks where the sample has three went green")
-        self.assertIn("3 block(s)", joined)
-        print("[T165-reverse-cpu-count] %s" % problems[0].replace("\n", " "))
-
-    def test_a_hued_cpu_picture_turns_the_grey_criterion_red(self):
-        control = self.picture_of(((85, 85, 85), (85, 85, 85), (85, 85, 85)))
-        self.assertEqual(grey_problems("the control arm", control, floor=4, background=BACKGROUND), [],
-                         "the control arm is red to begin with")
-        doctored = self.picture_of(((85, 85, 85), (200, 40, 40), (85, 85, 85)))
-        problems = grey_problems("the cpu arm, a doctored frame", doctored, floor=4, background=BACKGROUND)
-        self.assertTrue(problems, "a cpu frame with a coloured pixel went green")
-        self.assertIn("(200, 40, 40)", "\n".join(problems))
-        print("[T165-reverse-cpu-grey] %s" % problems[0])
-
-    @staticmethod
-    def picture_of(bands, width=300, height=60, background=BACKGROUND):
-        """中间一半是几条竖条，其余是背景（None = 那一条也是背景）。"""
-        step = width // len(bands)
-        data = bytearray()
-        for y in range(height):
-            for x in range(width):
-                inside = height // 4 <= y < height - height // 4
-                colour = background
-                if inside:
-                    colour = bands[min(x // step, len(bands) - 1)] or background
-                data += bytes(colour) + b"\x00"
-        return (width, height, 4, bytes(data))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

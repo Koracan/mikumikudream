@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 10 削过：删了6 条只做反证；留下的七条判的是乘 / 加两个球面贴图块、子纹理计数与 alpha。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""
 # WINDOW-MODULE: 球面贴图只有 gpu 采，而且只有 gpu 的片元着色器把它按视空间法线的 xy 映到 uv 上采（这一版有没有
 #   gpu 是链接期事实），它的结局只在像素上：离屏窗口建不出图形后端，一个像素都没有。一个窗口、一个会话，三张图。
 """gpu 用视空间法线的 xy 映到 uv 取样球面贴图，乘算与加算只作用于 RGB，subtexture 按无球面画并留一条带条数的日志。
@@ -939,88 +941,6 @@ class TheSphereMapsTest(unittest.TestCase):
         problems = alpha_sphere_problems("the block whose sphere map is transparent", self.picture("before"),
                                          self.rect(ALPHA), reading)
         self.assertEqual(problems, [], "\n".join(problems))
-
-
-class TheCriteriaCanGoRedTest(unittest.TestCase):
-    """反证（不需要窗口）：把坏读数喂进上面那同一个判定函数，它们必须红并点名。"""
-
-    MAP_PIXEL = {"seen": (40, 60, 100), "wanted": (40, 60, 100), "uv": (0.854, 0.5),
-                 "texel": (79.0, 120.0, 200.0), "view_normal": (0.707, 0.0, 0.707), "name": MULTIPLY_A}
-    OTHER_PIXEL = {"seen": (105, 60, 35), "wanted": (105, 60, 35), "uv": (0.2, 0.5),
-                   "texel": (210.0, 120.0, 70.0), "view_normal": (-0.6, 0.0, -0.8), "name": MULTIPLY_B}
-    LINE = ("[WARN] render: 1 material(s) declare the subtexture sphere mode, whose arithmetic differs between"
-            " implementations; this frame draws them without a sphere map")
-
-    def test_two_blocks_that_take_one_region_turn_the_multiply_criterion_red(self):
-        self.assertEqual(multiply_problems("the control arm", self.MAP_PIXEL, self.OTHER_PIXEL), [],
-                         "the control arm is red to begin with, so the counter-proof below proves nothing")
-        same = dict(self.OTHER_PIXEL)
-        same["seen"] = self.MAP_PIXEL["seen"]
-        same["wanted"] = self.MAP_PIXEL["wanted"]
-        same["uv"] = self.MAP_PIXEL["uv"]
-        problems = multiply_problems("a doctored frame", self.MAP_PIXEL, same)
-        self.assertTrue(problems, "two blocks that took the same region of the sphere map went green: the criterion"
-                                  " would then only judge 'a sphere colour appeared'")
-        self.assertIn("same half", "\n".join(problems))
-        print("[T169-reverse-region] %s" % problems[0].replace("\n", " "))
-
-    def test_an_added_block_that_is_not_brighter_turns_the_add_criterion_red(self):
-        added = dict(self.OTHER_PIXEL, seen=(60, 60, 60), wanted=(60, 60, 60))
-        multiplied = dict(self.OTHER_PIXEL, seen=(40, 60, 100), wanted=(40, 60, 100))
-        problems = brighter_problems("a doctored frame", added, multiplied)
-        self.assertTrue(problems, "an added block that is not brighter than the multiplied one went green")
-        self.assertIn("did not put the sphere texel on top", "\n".join(problems))
-        print("[T169-reverse-add] %s" % problems[0].replace("\n", " "))
-
-    def test_a_block_that_does_not_change_when_the_camera_orbits_turns_it_red(self):
-        self.assertEqual(follows_the_camera_problems("the control arm", self.MAP_PIXEL, self.OTHER_PIXEL), [],
-                         "the control arm is red to begin with")
-        problems = follows_the_camera_problems("a doctored frame", self.MAP_PIXEL, dict(self.MAP_PIXEL))
-        self.assertTrue(problems, "a block whose colour did not change when the camera orbited 90 degrees went"
-                                  " green: the criterion would not tell a view-space sample from a model-space one")
-        self.assertIn("did not follow the camera", "\n".join(problems))
-        print("[T169-reverse-unchanged] %s" % problems[0].replace("\n", " "))
-
-    def test_a_subtexture_block_that_differs_from_the_control_turns_it_red(self):
-        self.assertEqual(no_sphere_problems("the control arm", (153, 128, 102), (153, 128, 102)), [],
-                         "the control arm is red to begin with")
-        problems = no_sphere_problems("a doctored frame", (40, 60, 100), (153, 128, 102))
-        self.assertTrue(problems, "a block whose material declares the subtexture mode but was drawn with a sphere"
-                                  " map went green")
-        print("[T169-reverse-subtexture] %s" % problems[0].replace("\n", " "))
-
-    def test_a_missing_a_repeated_or_a_miscounted_subtexture_line_turns_the_log_criterion_red(self):
-        self.assertEqual(subtexture_log_problems("the control arm", self.LINE, 1), [],
-                         "the control arm is red to begin with")
-        problems = subtexture_log_problems("a frame with no line at all", "[INFO] nothing about spheres", 1)
-        self.assertTrue(problems, "a frame with no subtexture line went green")
-        self.assertIn("0 [WARN] line(s)", "\n".join(problems))
-        print("[T169-reverse-line-missing] %s" % problems[0])
-        problems = subtexture_log_problems("a frame that says it twice", self.LINE + "\n" + self.LINE, 1)
-        self.assertTrue(problems, "a frame that carries the same subtexture line twice went green")
-        self.assertIn("2 [WARN] line(s)", "\n".join(problems))
-        print("[T169-reverse-line-twice] %s" % problems[0])
-        problems = subtexture_log_problems("a frame whose count is wrong", self.LINE, 2)
-        self.assertTrue(problems, "a line whose count is not this frame's went green: the number is the reading")
-        self.assertIn("says 1 material(s)", "\n".join(problems))
-        print("[T169-reverse-line-count] %s" % problems[0])
-
-    def test_a_transparent_sphere_map_that_dropped_its_block_or_weighted_it_turns_the_alpha_criterion_red(self):
-        blank = (64, 64, 4, bytes(BACKGROUND + (255,)) * (64 * 64))
-        wanting = {"seen": (40, 60, 100), "wanted": (40, 60, 100), "uv": (0.854, 0.5),
-                   "texel": (79.0, 120.0, 200.0), "view_normal": (0.707, 0.0, 0.707)}
-        problems = alpha_sphere_problems("a frame whose transparent sphere map dropped the block", blank,
-                                         (0, 0, 64, 64), wanting, minimum=200)
-        self.assertTrue(problems, "a block that the sphere map's alpha dropped went green")
-        self.assertIn("0 pixel(s)", "\n".join(problems))
-        print("[T169-reverse-alpha-dropped] %s" % problems[0].replace("\n", " "))
-        filled = (64, 64, 4, bytes((40, 60, 100, 255)) * (64 * 64))
-        blended = dict(wanting, seen=(26, 32, 47))
-        problems = alpha_sphere_problems("a frame whose transparent sphere map weighted the colour", filled,
-                                         (0, 0, 64, 64), blended, minimum=200)
-        self.assertTrue(problems, "a block whose colour was blended by the sphere map's alpha went green")
-        self.assertIn("the worst channel", "\n".join(problems))
-        print("[T169-reverse-alpha-weighted] %s" % problems[0].replace("\n", " "))
 
 
 if __name__ == "__main__":

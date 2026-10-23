@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 10 削过：删了4 条只做反证；留下的六条判的是两种材质顺序各自的那两张图。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""
 # WINDOW-MODULE: 混合与绘制顺序是 gpu 那一份的事实（这一版有没有 gpu 是链接期事实），而它的结局只在一台
 #   真窗口画出来的像素上：离屏窗口建不出图形后端，一个像素都没有。一个窗口、一个会话，两份样机各画一张
 #   gpu 与一张 cpu，重叠区的那几个像素是同一次跑内这几张图之间的差。
@@ -494,61 +496,6 @@ class TheBlendAndTheDrawOrderTest(unittest.TestCase):
         for name, picture in ((BACK_TO_FRONT, back), (FRONT_TO_BACK, front)):
             problems += grey_problems("the cpu arm on %s" % name, picture, floor=2 * MIN_DRAWN_PIXELS)
         self.assertEqual(problems, [], "\n".join(problems))
-
-
-class TheCriteriaCanGoRedTest(unittest.TestCase):
-    """反证（不需要窗口）：把坏读数喂进上面那同一个判定函数，它们必须红并点名。"""
-
-    #: 样机自己写下的两位颜色：远的不透明那块、近的半透明那块（判据把 diffuse 落成 8 位）。
-    OPAQUE = tuple(int(round(255.0 * value)) for value in (0.20, 0.80, 0.50))
-    TRANSLUCENT = tuple(int(round(255.0 * value)) for value in (0.85, 0.20, 0.35))
-    BACKGROUND = BACKGROUND
-    OPACITY = 0.5
-
-    def blended(self):
-        return tuple(int(round(0.5 * (near + far))) for near, far in zip(self.TRANSLUCENT, self.OPAQUE))
-
-    def over_background(self):
-        return tuple(int(round(self.OPACITY * near + (1.0 - self.OPACITY) * self.BACKGROUND[channel]))
-                     for channel, near in enumerate(self.TRANSLUCENT))
-
-    def test_an_overlap_that_is_the_nearer_block_turns_the_blend_criterion_red(self):
-        good = self.blended()
-        self.assertEqual(blend_problems("the control arm", good, self.TRANSLUCENT, self.OPAQUE), [],
-                         "the control arm is red to begin with, so the counter-proof below proves nothing")
-        problems = blend_problems("a doctored frame", self.TRANSLUCENT, self.TRANSLUCENT, self.OPAQUE)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "an overlap pixel that is the nearer block's own colour (the blend switched off)"
-                                  " went green: the criterion would then only judge 'the near block was painted'")
-        self.assertIn("strictly between", joined)
-        print("[T167-reverse-blend] %s" % problems[0])
-
-    def test_an_overlap_that_is_the_background_turns_the_blend_criterion_red(self):
-        problems = blend_problems("a doctored frame", self.BACKGROUND, self.TRANSLUCENT, self.OPAQUE)
-        self.assertTrue(problems, "a frame where the overlap is the background went green")
-        print("[T167-reverse-blend-background] %s" % problems[0])
-
-    def test_an_overlap_that_lost_the_block_behind_turns_the_kept_behind_criterion_red(self):
-        good = self.OPAQUE
-        self.assertEqual(kept_behind_problems("the control arm", good, self.OPAQUE, self.over_background()), [],
-                         "the control arm is red to begin with")
-        problems = kept_behind_problems("a doctored frame", self.over_background(), self.OPAQUE,
-                                        self.over_background())
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "an overlap that is only the nearer block over the background went green: the"
-                                  " criterion would not see a translucent block that wrote its depth")
-        self.assertIn("wrote its depth", joined)
-        print("[T167-reverse-kept] %s" % problems[0])
-
-    def test_two_orders_that_give_one_picture_turn_the_order_criterion_red(self):
-        self.assertEqual(order_problems("the control arm", self.blended(), self.OPAQUE), [],
-                         "the control arm is red to begin with")
-        problems = order_problems("a doctored frame", self.OPAQUE, self.OPAQUE)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "two readings that are the same picture went green: the order criterion would"
-                                  " then only judge 'something was drawn'")
-        self.assertIn("draw order", joined)
-        print("[T167-reverse-order] %s" % problems[0])
 
 
 if __name__ == "__main__":

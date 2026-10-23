@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 10 削过：删了8 条只做反证；留下的七条判的是标准资产在两台渲染器上的读数。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""
 # WINDOW-MODULE: gpu 只在链了界面层的那个程序里（mmdm.exe 没有它，那是链接期事实），而它的真出图只有一台真窗口
 #   宿主画得出来：离屏窗口建不出图形后端，一个像素都没有。这一条判的是 gpu 与 cpu 两台渲染器画出来的像素，以及
 #   同一份标准模型少一个字节之后画出来的像素。
@@ -804,23 +806,6 @@ class TheStandardAssetThroughBothRenderersTest(unittest.TestCase):
         problems = blue_hair_problems("the gpu arm", self.pictures["first"][GPU], asset)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_06_a_missing_standard_asset_goes_red_and_says_where_to_get_it(self):
-        cases = (("the model", "MMDM_TDA_MIKU", gt.require_miku, gt.MIKU_DOWNLOAD_URL),
-                 ("the motion", "MMDM_LAMB_FILE", gt.require_lamb, gt.LAMB_DOWNLOAD_URL))
-        problems = []
-        for label, variable, fetch, url in cases:
-            absent = os.path.join(TMP, "not-there", "no-such-asset-" + label.replace(" ", "-"))
-            if os.path.exists(absent):
-                os.remove(absent)
-            raised = {}
-            guarded = _capture(fetch, variable, absent, raised)
-            problems += asset_channel_problems(label, guarded, absent, url)
-            print("[T170-missing-%s] %s=%s -> %s: %s"
-                  % (label.replace(" ", "-"), variable, absent, raised.get("type", "nothing"),
-                     fold(raised.get("text", ""), 1200)))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-
 def _differing(first, second):
     width, height, channels, data = first
     other = second[3]
@@ -854,79 +839,6 @@ class TheCriteriaCanGoRedTest(unittest.TestCase):
                 colour = bands[min(x // step, len(bands) - 1)] if inside else None
                 data += bytes(colour or background) + b"\xff"
         return (width, height, 4, bytes(data))
-
-    def test_a_hued_pixel_in_the_cpu_arm_turns_the_grey_criterion_red_and_names_it(self):
-        grey = self.picture_of([(85, 85, 85), (85, 85, 85), (85, 85, 85)])
-        self.assertEqual(no_hue_problems("the control arm", grey), [],
-                         "the control arm is red to begin with, so the counter-proof below proves nothing")
-        doctored = self.picture_of([(85, 85, 85), (200, 40, 40), (85, 85, 85)])
-        problems = no_hue_problems("the cpu arm, a doctored frame", doctored)
-        self.assertTrue(problems, "a cpu frame with one coloured pixel went green")
-        self.assertIn("(200, 40, 40)", "\n".join(problems))
-        print("[T170-reverse-cpu-hue] %s" % problems[0])
-
-    def test_a_gpu_arm_without_a_hue_turns_the_colour_criterion_red(self):
-        hued = self.picture_of([(200, 120, 40), (40, 160, 220), (200, 120, 40)])
-        self.assertEqual(hued_share_problems("the control arm", hued), [],
-                         "the control arm is red to begin with")
-        flat = self.picture_of([(120, 120, 120), (200, 200, 200), (90, 90, 90)])
-        problems = hued_share_problems("the gpu arm, a doctored frame", flat, minimum=0.10)
-        self.assertTrue(problems, "a gpu frame without a single hued pixel went green")
-        self.assertIn("at least 0.1000", "\n".join(problems))
-        print("[T170-reverse-gpu-hue] %s" % problems[0])
-
-    def test_a_centroid_that_moved_turns_the_place_criterion_red(self):
-        here = self.picture_of([(200, 200, 200), None, (200, 200, 200)])
-        self.assertEqual(centroid_problems("the control arm", here, here), [], "the control arm is red to begin"
-                         " with")
-        moved = self.picture_of([None, (200, 200, 200), (200, 200, 200)])
-        problems = centroid_problems("the two arms", here, moved)
-        self.assertTrue(problems, "two pictures whose mass sits in different places went green")
-        self.assertIn("apart", "\n".join(problems))
-        print("[T170-reverse-centroid] %s" % problems[0])
-
-    def test_a_copy_that_draws_the_same_pixels_turns_the_claim_criterion_red(self):
-        original = self.picture_of([(200, 200, 200), (60, 60, 60), (90, 90, 90)])
-        copy = self.picture_of([(200, 200, 200), None, (90, 90, 90)])
-        self.assertEqual(claim_problems("the control arm", original, copy, floor=16), [],
-                         "the control arm is red to begin with")
-        problems = claim_problems("the material that declares culling disabled", original, original)
-        self.assertTrue(problems, "a copy that draws exactly the same picture as the original went green")
-        self.assertIn("at least %d have to change" % MIN_CLAIM_PIXELS, "\n".join(problems))
-        print("[T170-reverse-claim] %s" % problems[0])
-
-    def test_a_copy_that_differs_by_more_than_one_bit_turns_the_byte_criterion_red(self):
-        original = bytes(range(32))
-        control = bytearray(original)
-        control[7] = control[7] ^ 0x01
-        self.assertEqual(byte_diff_problems("the control arm", original, bytes(control), [7]), [],
-                         "the control arm is red to begin with")
-        control[9] = control[9] ^ 0x04
-        problems = byte_diff_problems("the copy", original, bytes(control), [7])
-        self.assertTrue(problems, "two assets that differ at two bytes went green")
-        self.assertIn("9", "\n".join(problems))
-        print("[T170-reverse-bytes] %s" % problems[0].replace("\n", " "))
-
-    def test_a_channel_that_skips_turns_the_missing_asset_criterion_red(self):
-        def skips():
-            raise unittest.SkipTest("the standard asset is not on this machine")
-
-        problems = asset_channel_problems("the model", skips, "/nowhere/miku.pmx", gt.MIKU_DOWNLOAD_URL)
-        self.assertTrue(problems, "a channel that skipped instead of going red went green")
-        self.assertIn("skipped instead of going red", "\n".join(problems))
-        print("[T170-reverse-skip] %s" % problems[0])
-
-    def test_a_picture_that_is_white_where_the_hair_is_turns_the_blue_criterion_red(self):
-        asset = {"materials": [{"name": "hair00", "diffuse_texture": 0, "index_count": 60},
-                               {"name": "skin", "diffuse_texture": 1, "index_count": 40}],
-                 "textures": ["hair_MikuAp.tga", "body00_MikuAp.tga"]}
-        picture = (4, 4, 4, bytes([255, 255, 255, 255] * 16))
-        problems = blue_hair_problems("a picture that is white all over", picture, asset)
-        print("[T170-reverse-blue-hair] %s: %s"
-              % (tuple(round(value, 1) for value in blue_family_facts(picture)["mean"]),
-                 problems[0] if problems else "no problem (wanted one)"))
-        self.assertTrue(problems, "a picture that carries no blue at all went through the blue-hair criterion")
-        self.assertIn("those textures' colour does not reach this picture", " ".join(problems))
 
     def test_the_same_picture_criterion_catches_one_changed_pixel(self):
         picture = self.picture_of([(85, 85, 85), (85, 85, 85), (85, 85, 85)])

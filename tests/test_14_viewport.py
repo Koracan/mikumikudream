@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是3 条英文句子断言（例如「NOT ONE camera key」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。
+票 10 削过：删了4 条与别的模块重复（smoke / 截图 / 帮助参数表 / 相机矩阵对 camera_dump）与 1 条只判报告行带身份；视口入口的 schema、两个实例的摆放、相机、注入与三族拒绝仍然各一条。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import hashlib
@@ -247,42 +248,6 @@ class ViewportDataPathTest(unittest.TestCase):
         self.assertNotEqual([round(v, 3) for v in p0[0]], [round(v, 3) for v in p1[0]],
                             "after a 90 degree turn about Y the vertices must differ clearly")
 
-    def test_the_report_line_carries_the_identity_the_dump_printed(self):
-        proc, data, _path = dump_json("identity.json", "--print-vertices", "0")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        for instance in data["instances"]:
-            self.assertEqual(vertex_sha256(instance["vertices"]),
-                             instance["vertex_bytes_sha256"],
-                             "the vertex_bytes_sha256 that instance %d reports is not the batch of bytes it "
-                             "dumped (the text is an exact float32 round trip, so this has to be bit for bit "
-                             "equal)"
-                             % instance["index"])
-        self.assertIn("identity=" + data["identity"], proc.stdout,
-                      "the identity in the report line has to be exactly the one in the JSON:\n%s" % proc.stdout)
-
-    def test_camera_matrices_match_the_camera_dump_export_path(self):
-        width, height = 1280, 800
-        proc, data, _path = dump_json("camera.json", "--viewport-size", "%dx%d" % (width, height),
-                                      "--print-vertices", "1")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        out = os.path.join(TMP, "camera-dump.jsonl")
-        aspect = "%.9g" % (float(width) / float(height))
-        cli = run_cli("camera_dump", "--motion", MOTION, "--start", "0", "--end", "0",
-                      "--aspect", aspect, "--output", out)
-        self.assertEqual(cli.returncode, 0, "camera_dump has to be green:\n%s" % text_of(cli))
-        rows = [json.loads(line) for line in open(out, "r", encoding="utf-8") if line.strip()]
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(data["view"], rows[0]["view"],
-                         "the view of the viewport is not the one camera_dump --aspect gives (the single implementation of ticket 04)")
-        self.assertEqual(data["projection"], rows[0]["projection"],
-                         "the projection of the viewport is not the one camera_dump --aspect gives")
-        for key in ("distance", "fov", "perspective"):
-            self.assertEqual(data["camera"][key], rows[0][key])
-        self.assertEqual([round(v, 6) for v in data["camera"]["look_at"]],
-                         [round(v, 6) for v in rows[0]["look_at"]])
-        self.assertEqual([round(v, 6) for v in data["camera"]["angle"]],
-                         [round(v, 6) for v in rows[0]["angle"]])
-
     def test_camera_without_keys_is_named_as_the_vmd_key_defaults(self):
         path = os.path.join(TMP, "no-camera.json")
         proc = run_cli("viewport_dump", "--output", path, "--model", MODEL)
@@ -472,51 +437,6 @@ class ViewportRenderModeTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, "no model means no geometry: it has to be refused, no empty JSON may be written:\n%s" % blob)
         self.assertIn("--model", blob, blob)
-
-    def test_help_documents_the_viewport_entries(self):
-        proc = run_gui("--help")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        listing = entry_listing_text(proc).split("entries:")[1]
-        self.assertIn("viewport_render", listing,
-                      "the --help entry listing has no viewport rendering entry:\n%s" % listing)
-        for retired in ("viewport_dump", "rhi_probe"):
-            self.assertNotIn(retired, listing,
-                             "the internal entry %r may not appear in the --help listing (the whole point is "
-                             "that it is not listed)" % retired)
-        for entry, needles in (("viewport_render", ("--shot", "--backend")),
-                               ("rhi_probe", ("--backend", "d3d11", "d3d12", "metal", "vulkan",
-                                              "opengl", "null"))):
-            rendered = run_gui("--help", entry)
-            self.assertEqual(rendered.returncode, 0, text_of(rendered))
-            page = entry_page_text(rendered, entry)
-            for needle in needles:
-                self.assertIn(needle, page,
-                              "--help %s is missing %s:\n%s" % (entry, needle, page))
-        operator = run_cli("--help", "viewport_dump")
-        self.assertEqual(operator.returncode, 0, text_of(operator))
-        operator_page = operator_page_text(operator, "viewport_dump")
-        for needle in ("--output", "--model", "--instances", "--viewport-size", "--backend",
-                       "1:t=12,0,0"):
-            self.assertIn(needle, operator_page,
-                          "the operator's own --help is missing %s:\n%s" % (needle, operator_page))
-
-    def test_shell_contract_is_unchanged_the_smoke_test_is_still_green(self):
-        proc = run_gui("--smoke-test")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, "the smoke test has to be green again:\n%s" % blob)
-        self.assertNotIn("[FAIL]", blob)
-        self.assertIn("mmdm_viewport", proc.stdout, blob)
-
-    def test_screenshot_interface_still_works(self):
-        shot = os.path.join(TMP, "shell.png")
-        if os.path.exists(shot):
-            os.remove(shot)
-        proc = run_gui("--screenshot", shot, "--screenshot-size", "320x200")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("[OK] gui screenshot:", proc.stdout, blob)
-        self.assertEqual(png_size(shot), (320, 200))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

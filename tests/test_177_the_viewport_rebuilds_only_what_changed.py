@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 10 削过：删了1 条只做反证（把索引计数改成 7 判它红）；留下的五条判的是没变的那三族不重建、顶点流在身份变了那一拍整条重传，以及另一个后端每拍重建。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""
 # WINDOW-MODULE: 本模块起窗口进程（上传账只有真窗口才有），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """视口那一侧按身份分别重建：索引流、材质段与世界线没变就不重建、不重传；顶点流在批次身份变了的那一拍才重传。
 
@@ -160,18 +162,6 @@ class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
         self.assertEqual(int(self.d3d11["cells"]["vertex_buffers"]), 0,
                          "on Direct3D11 the vertex buffer is reused (the capacity did not change), so the"
                          " created count reads %d" % int(self.d3d11["cells"]["vertex_buffers"]))
-
-    def test_a_wrong_number_in_the_cells_is_red_and_names_the_number(self):
-        reading = self.d3d11
-        expected = self.expected(reading, 0)
-        doctored = re.sub(r"created_index_buffers=\d+", "created_index_buffers=7", reading["step"]["message"])
-        self.assertNotEqual(doctored, reading["step"]["message"],
-                            "the doctored reading is the very same reading: nothing was filled wrong")
-        problems = cell_problems(ledger_cells_of(doctored), expected)
-        self.assertTrue(problems, "a cell that reads 7 instead of the number of buffers this beat really created"
-                              " is green: this criterion cannot see a wrong number")
-        self.assertIn("7", " ".join(problems), "\n".join(problems))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 10 削过：删了6 条只做反证；留下的六条判的是同一材质两个法线取到两个 ramp 值、内建 toon 槽与高光。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""
 # WINDOW-MODULE: toon ramp 与高光只有 gpu 采、只有 gpu 算（这一版有没有 gpu 是链接期事实），而它的结局只在
 #   一台真窗口画出来的像素上：离屏窗口建不出图形后端，一个像素都没有。一个窗口、一个会话，两份拷贝各画一张。
 """gpu 按每材质一张 toon ramp 把明暗分成层次，共享 ramp 缺资产时用程序生成的渐变并留一条带条数的日志，高光在世界空间的方向光下可见。
@@ -857,85 +859,6 @@ class TheToonRampAndTheSpecularTest(unittest.TestCase):
 
 def shared_toon_count(sample):
     return len([material for material in sample["materials"] if material["toon_is_shared"]])
-
-
-class TheCriteriaCanGoRedTest(unittest.TestCase):
-    """反证（不需要窗口）：把坏读数喂进上面那同一个判定函数，它们必须红并点名。"""
-
-    STEEP = {"seen": (120, 160, 200), "wanted": (120, 160, 200), "ndl": 0.46}
-    FLAT = {"seen": (60, 80, 100), "wanted": (60, 80, 100), "ndl": 0.46}
-    TOWARD = {"seen": (110, 130, 150), "wanted": (110, 130, 150), "ndl": 0.458}
-    TILTED = {"seen": (18, 22, 26), "wanted": (18, 22, 26), "ndl": 0.073}
-    ALIGNED = {"seen": (241, 241, 241)}
-    OFF = {"seen": (101, 101, 101)}
-    LINE = ("[WARN] render: 2 material(s) name a built-in toon ramp (a number, not a file in the asset);"
-            " this frame draws them with the generated ramp")
-
-    def test_two_blocks_that_take_one_ramp_value_turn_the_layers_criterion_red(self):
-        self.assertEqual(layer_problems("the control arm", self.TOWARD, self.TILTED), [],
-                         "the control arm is red to begin with, so the counter-proof below proves nothing")
-        same = dict(self.TILTED)
-        same["seen"] = self.TOWARD["seen"]
-        same["wanted"] = self.TOWARD["wanted"]
-        problems = layer_problems("a doctored frame", self.TOWARD, same)
-        self.assertTrue(problems, "two blocks of one material that took the same ramp value went green: the"
-                                  " criterion would then only judge 'the ramp was read at all'")
-        self.assertIn("same ramp value", "\n".join(problems))
-        print("[T168-reverse-layers] %s" % problems[0])
-
-    def test_two_ramps_that_give_one_brightness_turn_the_per_material_criterion_red(self):
-        self.assertEqual(per_material_problems("the control arm", self.STEEP, self.FLAT), [],
-                         "the control arm is red to begin with")
-        same = dict(self.FLAT)
-        same["seen"] = self.STEEP["seen"]
-        same["wanted"] = self.STEEP["wanted"]
-        problems = per_material_problems("a doctored frame", self.STEEP, same)
-        self.assertTrue(problems, "two materials with different ramps that came out the same colour went green")
-        self.assertIn("cannot tell the two ramps apart", "\n".join(problems))
-        print("[T168-reverse-per-material] %s" % problems[0])
-
-    def test_a_ramp_value_that_is_not_the_expected_one_turns_it_red(self):
-        wrong = dict(self.STEEP)
-        wrong["seen"] = (10, 12, 14)
-        problems = per_material_problems("a doctored frame", wrong, self.FLAT)
-        self.assertTrue(problems, "a block that is not its own ramp's value went green")
-        print("[T168-reverse-value] %s" % problems[0])
-
-    def test_a_missing_or_a_repeated_substitute_line_turns_the_log_criterion_red(self):
-        self.assertEqual(substitute_log_problems("the control arm", self.LINE, 2), [],
-                         "the control arm is red to begin with")
-        problems = substitute_log_problems("a frame with no line at all", "[INFO] nothing about ramps", 2)
-        self.assertTrue(problems, "a frame with no substitute line went green")
-        self.assertIn("0 [WARN] line(s)", "\n".join(problems))
-        print("[T168-reverse-line-missing] %s" % problems[0])
-        problems = substitute_log_problems("a frame that says it twice", self.LINE + "\n" + self.LINE, 2)
-        self.assertTrue(problems, "a frame that carries the same substitute line twice went green")
-        self.assertIn("2 [WARN] line(s)", "\n".join(problems))
-        print("[T168-reverse-line-twice] %s" % problems[0])
-        problems = substitute_log_problems("a frame whose count is wrong", self.LINE, 3)
-        self.assertTrue(problems, "a line whose count is not this frame's went green: the number is the reading")
-        self.assertIn("says 2 material(s)", "\n".join(problems))
-        print("[T168-reverse-line-count] %s" % problems[0])
-
-    def test_a_block_that_is_the_marker_turns_the_generated_ramp_criterion_red(self):
-        self.assertEqual(scalar_colour_problems("the control arm", (72, 87, 101), [0.50, 0.60, 0.70]), [],
-                         "the control arm is red to begin with")
-        problems = scalar_colour_problems("a doctored frame", (200, 20, 200), [0.30, 0.70, 0.50])
-        self.assertTrue(problems, "a block in the marker's shape went green: the criterion would not tell a"
-                                  " generated ramp from a texture that cannot be decoded")
-        print("[T168-reverse-marker] %s" % problems[0])
-        problems = scalar_colour_problems("a doctored frame", BACKGROUND, [0.50, 0.60, 0.70])
-        self.assertTrue(problems, "a block that never reached the picture went green")
-        print("[T168-reverse-blank] %s" % problems[0])
-
-    def test_two_highlights_swapped_turn_the_specular_criterion_red(self):
-        self.assertEqual(specular_problems("the control arm", self.ALIGNED, self.OFF), [],
-                         "the control arm is red to begin with")
-        problems = specular_problems("a doctored frame", self.OFF, self.ALIGNED)
-        self.assertTrue(problems, "two blocks whose brightness was swapped went green: the criterion would then"
-                                  " only judge 'one block is brighter than the other' by luck")
-        self.assertIn("below the", "\n".join(problems))
-        print("[T168-reverse-specular] %s" % problems[0])
 
 
 if __name__ == "__main__":

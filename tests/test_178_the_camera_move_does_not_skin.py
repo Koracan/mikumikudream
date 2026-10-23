@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 10 削过：删了1 条只做反证（把 skin_count 改成 3）；留下的五条判的是转视角不蒙皮、开关网格只重建世界线、换帧与撤销回到整趟，以及 MMDM_VIEWPORT_POSE_IDENTITY=stuck 那一臂。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""
 # WINDOW-MODULE: 本模块起真窗口（上传账只有真窗口才有），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """转视角不再重蒙皮：姿态没变的那一拍不蒙皮、不重写顶点流，只换相机与叠加层。
 
@@ -241,20 +243,6 @@ class TheCameraMoveDoesNotSkinTest(unittest.TestCase):
         said = " ".join(problems)
         self.assertIn("skin count", said, said)
         self.assertIn("batch digest", said, said)
-
-    def test_a_wrong_skin_count_is_red_and_names_the_number(self):
-        run = self.plain
-        step = run["steps"][CAMERA_LEDGER]
-        doctored = step["message"].replace("skin_count=0", "skin_count=3")
-        self.assertNotEqual(doctored, step["message"],
-                            "the doctored reading is the very same reading: nothing was filled wrong")
-        problems = camera_move_problems(ledger_cells_of(doctored), skin_count_of(doctored),
-                                       run["viewports"][FRAME_OP], run["viewports"][CAMERA_OP])
-        self.assertTrue(problems,
-                        "a skin count that reads 3 instead of 0 is green: this criterion cannot see a wrong"
-                        " number")
-        self.assertIn("3", " ".join(problems), "\n".join(problems))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

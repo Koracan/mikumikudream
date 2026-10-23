@@ -23,6 +23,7 @@ viewport_dump 的输出行。期望值从资产的 PMX 字节读出来，不抄�
 成对交付：每个判定函数旁边都有一条把坏读数喂进同一个函数的反证（九格的格式、差一格的 uv、一帧
 带色相的像素、一行还在的警告、一份没有 [INFO] 的读数），外加一次产品侧真注入：把 uv 两格写死
 0.5 之后第二条判据当场红并点名实例与顶点。
+票 10 削过：删了5 条只做反证（整个 TheCriteriaCanGoRedTest 一族）；留下的五条判的是八格流与灰色 CPU 臂。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
 """
 import json
 import os
@@ -358,78 +359,6 @@ class TheSharedVertexWarningIsGoneTest(unittest.TestCase):
               % (len(info), len(warned), SHARED_MARK))
         problems = absence_problems(SHARED, self.blob)
         self.assertEqual(problems, [], "\n".join(problems))
-
-
-class TheCriteriaCanGoRedTest(unittest.TestCase):
-    """反证：坏读数喂进同一个判定函数，它们必须红并点名。"""
-
-    def picture(self, rows):
-        height = len(rows)
-        width = max(len(row) for row in rows)
-        data = bytearray()
-        for row in rows:
-            for at in range(width):
-                colour = row[at] if at < len(row) else BACKGROUND
-                data += bytes(colour) + b"\x00"
-        return (width, height, 4, bytes(data))
-
-    def test_the_nine_cell_stream_turns_the_shape_criterion_red(self):
-        doctored = {"vertex_format": "interleaved float32 x9: position.xyz normal.xyz color.rgb",
-                    "vertex_stride_bytes": 36,
-                    "vertex_bytes": 72,
-                    "instances": [{"index": 0, "vertices": [[0.0] * 9, [0.0] * 9]}]}
-        problems = stream_shape_problems("a doctored reading", doctored)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a nine-cell stream went green: the shape criterion spins on nothing")
-        self.assertIn("x8", joined)
-        self.assertIn("vertex_stride_bytes", joined)
-        self.assertIn("vertex_bytes", joined)
-
-    def test_one_vertex_off_by_a_cell_turns_the_uv_criterion_red_and_names_it(self):
-        asset = [(0.0, 0.0), (1.0, 0.0)]
-        control = {"index": 0, "vertices": [[0.0] * 6 + [0.0, 0.0], [0.0] * 6 + [1.0, 0.0]]}
-        self.assertEqual(uv_problems("the control arm", [control], asset), [],
-                         "the control arm is red to begin with, so the counter-proof below proves nothing")
-        doctored = {"index": 3, "vertices": [[0.0] * 6 + [0.5, 0.5], [0.0] * 6 + [1.0, 0.0]]}
-        problems = uv_problems("a doctored reading", [doctored], asset)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a vertex whose uv was overwritten went green")
-        self.assertIn("instance 3", joined)
-        self.assertIn("vertex 0", joined)
-        self.assertIn("[0.5, 0.5]", joined)
-        self.assertIn("[0.0, 0.0]", joined)
-        print("[T164-reverse-uv] %s" % problems[0])
-
-    def test_a_pixel_with_a_hue_turns_the_grey_criterion_red_and_names_it(self):
-        grey = (85, 85, 85)
-        control = self.picture([[grey, grey, BACKGROUND], [grey, grey, grey]])
-        self.assertEqual(grey_problems("the control arm", control, floor=4), [],
-                         "the control arm is red to begin with")
-        doctored = self.picture([[grey, grey, BACKGROUND], [grey, (200, 40, 40), grey]])
-        problems = grey_problems("a doctored frame", doctored, floor=4)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a frame with one coloured pixel went green")
-        self.assertIn("(1, 1)", joined)
-        self.assertIn("(200, 40, 40)", joined)
-        print("[T164-reverse-grey] %s" % problems[0])
-
-    def test_a_frame_of_the_background_alone_turns_the_grey_criterion_red(self):
-        empty = self.picture([[BACKGROUND] * 4 for _ in range(4)])
-        problems = grey_problems("an empty frame", empty, floor=4)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a frame that is nothing but background went green")
-        self.assertIn("did not reach the picture", joined)
-
-    def test_a_warning_that_is_still_there_turns_the_absence_criterion_red(self):
-        control = "[INFO] viewport: model 'two-material-shared-vertex' (6 vertices, 1 bones) x 2 instances"
-        self.assertEqual(absence_problems("the control arm", control), [],
-                         "the control arm is red to begin with")
-        kept = control + "\n[WARN] viewport: " + SHARED_MARK + ": 2 vertices of this model"
-        problems = absence_problems("a doctored reading", kept)
-        self.assertTrue(problems, "a reading that still carries that warning went green")
-        self.assertIn(SHARED_MARK, "\n".join(problems))
-        problems = absence_problems("an empty reading", "")
-        self.assertIn("[INFO]", "\n".join(problems))
 
 
 if __name__ == "__main__":

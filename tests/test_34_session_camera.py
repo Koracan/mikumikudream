@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「NOT ONE camera key」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「NOT ONE camera key」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。票 10 削过：删了4 条（三条 dump 是绿的材料臂 + 一条 key widgets 计数格，那一格全仓只留 test_59 一处）；留下的十八条判的是两台相机与它们的身份、无轨道的回落、擦洗与缓存。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import hashlib
 import json
@@ -215,29 +216,6 @@ class SessionCameraMatchesCameraDump(CameraComparison):
                                            "--camera-aspect", ASPECT_TEXT)
         cls.cli_proc, cls.rows = camera_dump("cam-dump-ref.jsonl", CAM_MOTION, CAM_FRAMES)
 
-    def test_dump_is_green_and_schema_is_pinned(self):
-        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        self.assertEqual(self.data["schema"], TIMELINE_SCHEMA)
-        self.assertEqual(self.data["camera_keyframes"], 3, "camera-only.vmd has 3 camera keys")
-        self.assertEqual(self.data["camera_track_source"], "motion(%s)" % CAM_MOTION)
-        self.assertEqual(struct.pack("<f", self.data["camera_aspect"]),
-                         struct.pack("<f", float(ASPECT_TEXT)))
-        self.assertEqual([s["frame"] for s in self.data["requests"]], CAM_FRAMES)
-        for sample in self.data["requests"]:
-            self.assertIn("camera", sample, "the request is missing camera")
-            for key in ("source", "from_track", "frame", "look_at", "angle", "distance", "fov",
-                        "perspective", "eye", "aspect", "view", "projection", "matrix_sha256"):
-                self.assertIn(key, sample["camera"], "the session camera is missing %s" % key)
-            self.assertEqual(sample["camera"]["source"], "motion(%s)" % CAM_MOTION)
-            self.assertTrue(sample["camera"]["from_track"], "when there is a camera track from_track must be true")
-            self.assertEqual(sample["camera"]["frame"], sample["frame"],
-                             "the frame number of the session camera must be exactly the one that was requested")
-
-    def test_camera_dump_is_green(self):
-        self.assertEqual(self.cli_proc.returncode, 0, text_of(self.cli_proc))
-        for frame in CAM_FRAMES:
-            self.assertIn(frame, self.rows, "camera_dump is missing frame %d" % frame)
-
     def test_every_frame_matches_the_camera_dump_export_path(self):
         for sample in self.data["requests"]:
             frame = sample["frame"]
@@ -365,16 +343,6 @@ class ViewportEqualsPickingTest(CameraComparison):
         cls.pick_proc, cls.pick = gizmo_dump("pick-track.json", ["pick:640,400"], "--motion",
                                              CAM_MOTION, "--frame", "15")
         cls.ref_proc, cls.rows = camera_dump("vp-pick-ref.jsonl", CAM_MOTION, [0, 15])
-
-    def test_both_dumps_are_green(self):
-        self.assertEqual(self.vp_proc.returncode, 0, text_of(self.vp_proc))
-        self.assertEqual(self.pick_proc.returncode, 0, text_of(self.pick_proc))
-        self.assertEqual(self.vp["schema"], VIEWPORT_SCHEMA)
-        self.assertEqual(self.pick["schema"], GIZMO_SCHEMA)
-        self.assertEqual(self.vp["camera_source"], "motion(%s)" % CAM_MOTION)
-        self.assertEqual(self.pick["camera_source"], "motion(%s)" % CAM_MOTION)
-        self.assertTrue(self.vp["camera_from_track"])
-        self.assertTrue(self.pick["camera_from_track"])
 
     def test_viewport_and_picking_camera_matrices_are_bit_identical(self):
         print("[INFO] t34 viewport view = %r" % (self.vp["view"],))
@@ -524,15 +492,6 @@ class NoSecondCameraCopyTest(CameraComparison):
         self.assertEqual(packed(first["camera"]["view"]), packed(second["camera"]["view"]))
         self.assertEqual(packed(first["camera"]["projection"]), packed(second["camera"]["projection"]))
         self.assertEqual(first["camera"]["matrix_sha256"], second["camera"]["matrix_sha256"])
-
-
-class ShellContractTest(unittest.TestCase):
-    def test_smoke_test_still_reports_the_13_key_widgets(self):
-        proc = run_gui("--smoke-test")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("key widgets=15/15", blob)
-        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are there by objectName (the interface copy goes through the language catalog, the criterion does not judge the wording): %s" % blob)
 
 
 if __name__ == "__main__":

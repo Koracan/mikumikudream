@@ -16,6 +16,7 @@
 
 它不读 src/ 下的任何文本：它跑的是产品自己的 exe，读的是产品自己打出来的那几行。
 削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+票 10 削过：删了4 条（一条见证真的跑起来了的材料臂 + 三条只做反证）；留下的三条判的是同一次状态上两臂的两格 digest 相等、以及这条算子不在用户面清单里。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
 """
 import json
 import os
@@ -93,12 +94,6 @@ class TheTwoArmsOfOneStateAgreeTest(unittest.TestCase):
             proc = run_mmdm(OPERATOR, "--model", model, "--motion", motion, "--frame", frame)
             cls.runs[name] = (proc, text_of(proc))
 
-    def test_the_witness_ran_and_answered(self):
-        self.assertTrue(os.path.isfile(MMDM), "%s was not built (%s)" % (MMDM, EXE_HINT))
-        for name, (_proc, text) in self.runs.items():
-            with self.subTest(state=name):
-                self.assertNotIn("[FAIL]", text, text)
-
     def test_the_two_digests_of_that_one_state_are_equal(self):
         for name, (proc, text) in self.runs.items():
             with self.subTest(state=name):
@@ -106,37 +101,6 @@ class TheTwoArmsOfOneStateAgreeTest(unittest.TestCase):
                                  "the witness did not conclude (rc=%d):\n%s" % (proc.returncode, text))
                 problems = answer_problems(text)
                 self.assertEqual(problems, [], " | ".join(problems))
-
-    def test_the_answer_names_both_digests(self):
-        for name, (_proc, text) in self.runs.items():
-            with self.subTest(state=name):
-                found = DIGESTS.search(text)
-                self.assertIsNotNone(found, "the answer names no pair of digests:\n%s" % text)
-                whole, fast, _equal = found.groups()
-                self.assertRegex(whole, HEX64, "the whole trip's digest is not a sha256 value: %r" % whole)
-                self.assertRegex(fast, HEX64, "the fast arm's digest is not a sha256 value: %r" % fast)
-
-    def test_a_witness_that_answered_two_different_digests_turns_this_criterion_red(self):
-        text = self.runs[STATES[0][0]][1]
-        control = answer_problems(text)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        found = DIGESTS.search(text)
-        self.assertIsNotNone(found, "the answer names no pair of digests:\n%s" % text)
-        _whole, fast, _equal = found.groups()
-        moved = text.replace(fast, "0" * 64, 1).replace("equal=yes", "equal=no", 1)
-        self.assertNotEqual(moved, text, "the answer does not carry the pair of digests this criterion reads")
-        problems = answer_problems(moved)
-        self.assertTrue(problems, "an answer whose two digests differ is still judged as fine => this criterion"
-                                  " spins on nothing")
-        self.assertIn("differs", " ".join(problems))
-        self.assertIn("equal=no", " ".join(problems))
-
-    def test_a_witness_that_answered_no_digest_turns_this_criterion_red(self):
-        problems = answer_problems("[OK] %s: nothing to compare" % OPERATOR)
-        self.assertTrue(problems, "an answer with no digest at all is still judged as fine => this criterion spins"
-                              " on nothing")
-        self.assertIn("no pair of digests", " ".join(problems))
-
 
 class TheWitnessIsInternalButInTheHelpTextTest(unittest.TestCase):
 
