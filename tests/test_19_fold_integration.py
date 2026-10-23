@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 07）：删掉的两条一条是整段 IK 关的第三次重演（由 test_10 的记录判据判），一条是与 instrument baseline 同形的第二条基线判据。重新立的条件：被删的那条读到的是另一份产品读数。"""
 import json
 import math
 import os
@@ -190,13 +191,6 @@ def bake_product():
 
 
 class ByteLevelTest(unittest.TestCase):
-    def test_the_fold_turns_the_models_own_ik_off_over_the_whole_motion(self):
-        source = ik_state(parse_vmd(SOURCE), IK_BONE)
-        self.assertEqual(source, {0: 0, 15: 1, 30: 0},
-                         "the IK switches of the source motion are not off/on/off => the criterion below has no discriminating power")
-        product = ik_state(parse_vmd(products()["p1"]), IK_BONE)
-        self.assertEqual(product, {0: 0, 15: 0, 30: 0},
-                         "the IK switch in the product must be turned off for the whole segment (the source has it on at frame 15)")
 
     def test_the_link_tracks_are_dense_over_the_whole_motion(self):
         tracks = tracks_of(parse_vmd(products()["p1"]))
@@ -252,13 +246,6 @@ class BaselineEligibilityTest(unittest.TestCase):
                          "the bone records of B3 and of the source motion are not bit for bit identical => it is not the same set of curves and cannot serve as the instrument baseline")
         self.assertEqual(ik_state(baseline, IK_BONE), {0: 0, 15: 0, 30: 0}, "the IK of B3 is not off for the whole run")
         self.assertEqual(baseline["camera_keys"], 0, "B3 carries a camera segment => it breaks the ADR-0004:18-20 rule by itself")
-
-    def test_the_no_edit_baseline_has_the_same_shape_as_the_edited_product(self):
-        product = parse_vmd(products()["p1"])
-        baseline = parse_vmd(products()["b4"])
-        self.assertEqual(ik_state(baseline, IK_BONE), ik_state(product, IK_BONE))
-        self.assertEqual([f for f, _, _ in tracks_of(baseline)[KNEE]],
-                         [f for f, _, _ in tracks_of(product)[KNEE]])
 
 
 if __name__ == "__main__":

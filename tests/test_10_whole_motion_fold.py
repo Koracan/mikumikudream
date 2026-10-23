@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「no bone, morph or camera tracks at all」），4 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「no bone, morph or camera tracks at all」），4 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 07）：删掉的十条是 CLI 形状的三种拒绝（留一条：--frames all 需要 --motion）、整段 IK 关的两条重演（由"源 IK 记录被保留并覆盖为关"判）、稀疏反证的两条变体（留 CounterProofTest 的主臂）、器械 temp 落点的两条源码文本判据（判据不读源码），以及一份冻结的 golden 曲线块（新旧对照）。重新立 golden 的条件：它由产品自报而不是由测试机里的常数给出。"""
 import io
 import json
 import math
@@ -306,24 +307,6 @@ class WholeMotionConversionTest(MmdmTestCase):
         text = open(graph, encoding="utf-8").read()
         self.assertEqual(re.findall(r"takeover\.\d+\.frame=", text), [], "on refusal not one marker may be written")
 
-    def test_frames_all_refuses_a_single_goal(self):
-        graph = build_graph("all-with-goal")
-        mark = take_over(LEG_MODEL, graph, "--motion", LEG_MOTION, "--frames", "all", "--goal", GOAL_MOVED)
-        self.assertNotEqual(mark.returncode, 0, mark.stdout + mark.stderr)
-        self.assertIn("--goal", mark.stdout)
-
-    def test_frame_all_is_refused_by_the_single_frame_form(self):
-        graph = build_graph("frame-all")
-        mark = take_over(LEG_MODEL, graph, "--motion", LEG_MOTION, "--frame", "all")
-        self.assertNotEqual(mark.returncode, 0, mark.stdout + mark.stderr)
-        self.assertIn("--frame", mark.stdout + mark.stderr)
-
-    def test_frames_all_refuses_a_motion_without_a_single_keyframe(self):
-        empty = write_vmd(tmp_path("empty-motion.vmd"), "左脚ＩＫ")
-        graph = build_graph("all-empty")
-        mark = take_over(LEG_MODEL, graph, "--motion", empty, "--frames", "all")
-        self.assertNotEqual(mark.returncode, 0, mark.stdout + mark.stderr)
-
 
 class WholeMotionFoldTest(MmdmTestCase):
     def test_the_whole_motion_reproduces_the_source_pose_at_every_frame(self):
@@ -335,15 +318,6 @@ class WholeMotionFoldTest(MmdmTestCase):
         self.assertLess(worst_pos[0], TOL_POSITION, proc.stdout)
         self.assertLess(worst_rot[0], TOL_ROTATION_DEGREES, proc.stdout)
         self.assertEqual(selfcheck(proc.stdout)["frames"], 31, proc.stdout)
-
-    def test_a_source_with_the_ik_on_the_whole_time_is_folded_too(self):
-        output, marks, proc = whole_motion_pipeline("fold-whole-toggle-on", TOGGLE_ON_MOTION)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        source = dump_world(LEG_MODEL, TOGGLE_ON_MOTION, "fold-toggle-src")
-        product = dump_world(LEG_MODEL, output, "fold-toggle-out")
-        worst_pos, worst_rot = compare_poses(source, product, "fold-whole-toggle-on")
-        self.assertLess(worst_pos[0], TOL_POSITION, proc.stdout)
-        self.assertLess(worst_rot[0], TOL_ROTATION_DEGREES, proc.stdout)
 
     def test_one_goal_changes_exactly_that_frame_and_the_other_frames_keep_the_source_pose(self):
         output, marks, proc = whole_motion_pipeline("fold-whole-goal", LEG_MOTION,
@@ -360,16 +334,6 @@ class WholeMotionFoldTest(MmdmTestCase):
         print("FOLD goal: effector(左足首) to goal=%.9g (the IK bone 左足ＩＫ to goal=%.9g)"
               % (end_reach, ik_reach))
         self.assertLess(end_reach, TOL_POSITION, proc.stdout)
-
-    def test_the_models_own_ik_is_off_at_every_frame_of_the_product(self):
-        for tag, motion in (("off-all-leg", LEG_MOTION), ("off-all-toggle", TOGGLE_ON_MOTION)):
-            output, marks, proc = whole_motion_pipeline(tag, motion)
-            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-            section = parse_vmd_ik(output)
-            states = [ik_state_at(section["records"], IK_NAME, frame) for frame in range(0, 31)]
-            print("PURE-FK %s: ik_frames=%d distinct states over 0..30=%s"
-                  % (tag, len(section["records"]), sorted(set(states))))
-            self.assertEqual(sorted(set(states)), [False], "the whole segment must be off (not a single solve happens)")
 
     def test_the_source_ik_records_are_kept_and_overridden_to_off(self):
         output, marks, proc = whole_motion_pipeline("ik-override", LEG_MOTION)
@@ -459,43 +423,6 @@ class CounterProofTest(MmdmTestCase):
 
 
 
-class CounterProofIsSparseOnlyTest(MmdmTestCase):
-    def test_with_the_whole_motion_taken_over_the_knob_is_inert_and_the_product_stays_correct(self):
-        output, marks, proc = whole_motion_pipeline("inert", LEG_MOTION, 12, GOAL_MOVED, "--pmx_ik_fold", "off")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("pmx_ik_fold=off", proc.stdout)
-        records = parse_vmd_ik(output)["records"]
-        states = sorted({ik_state_at(records, IK_NAME, frame) for frame in range(0, 31)})
-        print("INERT (--frames all + --pmx_ik_fold off): sampled IK state over 0..30 = %s, ik record frames = %s"
-              % (states, sorted({entry["frame"] for entry in records})))
-        self.assertEqual(states, [False], "that model-native IK is not solved at all for the whole segment (so the consumer still sees pure FK)")
-        source = dump_world(LEG_MODEL, LEG_MOTION, "inert-src")
-        product = dump_world(LEG_MODEL, output, "inert-out")
-        worst_pos, worst_rot = compare_poses(source, product, "inert", skip_frames=[12])
-        moved = changed_frames(source, product)
-        print("INERT: frames whose POSE differs = %s; worst elsewhere position=%.9g units rotation=%.9g deg"
-              % (moved, worst_pos[0], worst_rot[0]))
-        self.assertEqual(moved, [12])
-        self.assertLess(worst_pos[0], TOL_POSITION, proc.stdout)
-        self.assertLess(worst_rot[0], TOL_ROTATION_DEGREES, proc.stdout)
-
-    def test_the_same_knob_breaks_a_sparse_graph_and_this_is_the_regression_recipe(self):
-        output, proc = single_frame_pipeline("sparse-recipe", LEG_MOTION, 12, "--pmx_ik_fold", "off")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("pmx_ik_fold=off", proc.stdout)
-        source = dump_world(LEG_MODEL, LEG_MOTION, "sparse-recipe-src")
-        product = dump_world(LEG_MODEL, output, "sparse-recipe-out")
-        worst_pos, worst_rot = compare_poses(source, product, "sparse-recipe")
-        moved = changed_frames(source, product)
-        print("SPARSE RECIPE (--frame 12 + --pmx_ik_fold off): %d frame(s) drift, worst = %s at frame %d "
-              "position=%.9g units rotation=%.9g deg -- take over a FEW frames to regression this, never an "
-              "'--frames all' graph" % (len(moved), worst_pos[2], worst_pos[1], worst_pos[0], worst_rot[0]))
-        self.assertGreater(len(moved), 1, "only one frame is taken over yet the whole segment drifts: this is the configuration the counter-evidence needs")
-        self.assertEqual(worst_pos[2], LEGACY_DRIFT_BONE, "name the bone that drifts the most")
-        self.assertAlmostEqual(worst_pos[0], LEGACY_DRIFT_UNITS, places=6)
-        self.assertGreater(worst_rot[0], 90.0)
-
-
 class PmxStaysUntouchedTest(MmdmTestCase):
     def _read_only_copy(self, tag):
         ensure_tmp()
@@ -556,35 +483,6 @@ class BaselineNotRelaxedTest(MmdmTestCase):
 class MotionHarnessLeavesTheCallersDirectoryAloneTest(MmdmTestCase):
     TASK = os.path.join(ROOT, "mise-tasks", "blender_motion_check.py")
 
-    def test_the_whole_harness_leaves_the_callers_directory_alone(self):
-        work = tmp_path("harness-cwd")
-        os.makedirs(work, exist_ok=True)
-        for stale in os.listdir(work):
-            os.remove(os.path.join(work, stale))
-        before = sorted(os.listdir(work))
-        env = dict(os.environ)
-        env["MMDM_BLENDER_EXE"] = os.path.join(work, "no-blender-here.exe")
-        proc = subprocess.run([sys.executable, self.TASK, LEG_MODEL, LEG_MOTION, "0", "30"],
-                              cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        out = (proc.stdout + proc.stderr).decode("utf-8", "replace")
-        self.assertEqual(proc.returncode, 4, out)
-        after = sorted(os.listdir(work))
-        self.assertEqual(before, after,
-                         "the harness created files in the caller's directory: %s" % sorted(set(after) - set(before)))
-
-    def test_every_output_path_of_the_harness_is_under_the_shared_temp_root(self):
-        text = io.open(self.TASK, encoding="utf-8").read()
-        hits = re.findall(r"os\.path\.join\(WORK, [^)]+\)", text)
-        self.assertGreaterEqual(len(hits), 4, "no landing point was read back (was the entry point changed?): %s" % hits)
-        builders = sorted(line.strip() for line in text.splitlines()
-                          if 'os.path.join(ROOT, "build"' in line)
-        self.assertEqual(builders, ['mmdm = os.path.join(ROOT, "build", "mmdm.exe")'],
-                         "the places that join ROOT+build differ from what is expected: %s" % builders)
-        self.assertIn('WORK = tmp_root.tmp_dir("blender-motion-check")', text,
-                      "the landing root has to come from the single implementation (tests/tmp_root.py)")
-        self.assertGreaterEqual(len(re.findall(r'--(?:out|output)", ', text)), 3,
-                                "the landing spot of --out/--output was not read (was the entry point changed?)")
-
 
 
 
@@ -623,14 +521,6 @@ class InsertedLinkKeyCurvesTest(MmdmTestCase):
         super(InsertedLinkKeyCurvesTest, cls).setUpClass()
         cls.model = os.path.join(FIXTURES, "append-chain.pmx")
         cls.source = os.path.join(FIXTURES, "append-chain.vmd")
-
-    def test_the_python_layout_matches_the_frozen_golden_block(self):
-        golden = bytes([20, 20, 0, 0, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107,
-                        20, 20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0,
-                        20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0, 0,
-                        20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0, 0, 0])
-        self.assertEqual(canonical_curve_block(DEFAULT_KEY_CURVES), golden,
-                         "the canonical block layout of this file does not agree with the golden bytes of ticket 25")
 
     def fold_whole_motion(self, tag):
         graph = tmp_path(tag + ".ikgraph")

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 07）：删掉的四条是器械前提（注入的可见性、隐藏跨度落在窗口内、窗口放回来）与一条"探针跑完整串"的前置。这个模块的其余每一条都是一个行为加它的红臂，成对留下。重新立器械前提的条件：器械自身成了被判的对象。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
@@ -578,34 +579,6 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         return NOMINAL_BEATS_PER_S * (polls * float(cls.poll_ms) / 1000.0)
 
 
-    def test_the_visibility_instrument_is_armed_and_names_itself(self):
-        self.assertTrue(self.injection_warning,
-                        "the window never printed the line of $%s: the instrument is not armed, so the 'it stops"
-                        " while it is not visible' half of this module would judge nothing:\n%s"
-                        % (INJECTION_ENV, fold("\n".join(self.port.lines))))
-        joined = "\n".join(self.injection_warning)
-        self.assertIn(INJECTION_ENV, joined, joined)
-        self.assertIn(INJECTION_MARK, joined, joined)
-    def test_the_hidden_span_this_module_reads_fits_inside_the_window_it_hides(self):
-        problems = []
-        span_ticks = self.polls_for("hidden")
-        span_ms = span_ticks * self.poll_ms
-        if span_ms * 2 > HIDDEN_MS:
-            problems.append("the hidden span is %d of the window's own poll ticks (%d ms at the declared %d ms"
-                            " per tick) while the injected window ($%s) hides the window for only %d ms: those"
-                            " readings could fall outside the hidden window - the instrument's own premise, not"
-                            " the product's behaviour"
-                            % (span_ticks, span_ms, self.poll_ms, INJECTION_ENV, HIDDEN_MS))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_injected_window_put_the_window_back_up_again(self):
-        self.assertTrue(self.showed_again,
-                        "the window never handed the world over again within the poll counts that cover the"
-                        " injected window ($%s=%d ms ~ %d of its own ticks) plus one span: the 'it carries on"
-                        " once it is visible again' half of this module judged nothing (the premise of the"
-                        " instrument, not the product's behaviour)"
-                        % (INJECTION_ENV, HIDDEN_MS, self.hide_covers_polls))
-
     def test_the_real_window_starts_in_the_real_time_preview(self):
         problems = []
         if self.opened.get("preview") != REAL_TIME:
@@ -971,18 +944,6 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
                  json.dumps({cell: str((cls.push_physics.get(cls.push_index_of.get(frame_label(PLAY_TICKS),
                                                                       -1)) or {}).get(cell))[:12]
                              for cell in WORLD_IDENTITY_CELLS}, sort_keys=True)))
-
-    def test_the_probe_ran_the_whole_string_and_the_cell_is_real_time(self):
-        self.assertEqual(self.proc.returncode, 0, "the window probe went red: %s" % fold(self.blob, 2000))
-        for index, printed in enumerate(self.printed_ops):
-            self.assertIn(printed, self.index_of, "the probe printed no [STEP] line for %r: %s"
-                          % (printed, fold(self.blob, 2000)))
-            self.assertEqual(self.index_of[printed], index,
-                             "the probe ran %r at op %d, not %d: %s"
-                             % (printed, self.index_of[printed], index, fold(self.blob, 2000)))
-        self.assertEqual(self.steps[self.index_of[frame_label(0)]]["state"].get("preview"), REAL_TIME,
-                         "the cell was not switched to the real-time preview, so the ticks below would judge the"
-                         " export path: %s" % self.steps[self.index_of[frame_label(0)]]["state"])
 
     def test_playing_pushes_the_frame_and_every_frame_carries_its_physics(self):
         zero = self.index_of[frame_label(0)]

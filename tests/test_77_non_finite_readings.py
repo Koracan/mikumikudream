@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 07）：删掉的两条是旧形态的归因守卫（旧的 seam 够不到写回、红臂只动了一个键），不判产品行为。重新立的条件：产品把"这一臂只动了一个键"报成一格读数。"""
 import json
 import math
 import os
@@ -173,14 +174,6 @@ class TheWriteBackEndHasANonFiniteGateTest(unittest.TestCase):
         self.assertEqual(reading[0:7], [0.0] * 7,
                          "the red-arm readings should be the non-finite values washed into 0 by the JSON printer (both position and quaternion): %r" % (reading,))
 
-    def test_the_old_seam_really_cannot_reach_the_write_back(self):
-        proc = probe_cli("nan-no-writeback", ["--corrupt_nan", "1"])
-        text = text_of(proc)
-        self.assertNotIn(NONFINITE_GATE_LINE, text,
-                         "the NaN of --corrupt_nan claimed to have reached the write-back end:\n" + text[:1200])
-        self.assertIn("physics produced non-finite body position values", text,
-                      "the shape of the result of the old-seam run changed:\n" + text[:1200])
-
 
 # VMD 关键帧就是 IEEE 浮点，读侧不校验有限性，损坏或手改的动作会原样进求值器。
 NONFINITE_MOTION_SOURCE = os.path.join(FIXTURES, "single-body-drop.vmd")
@@ -288,16 +281,6 @@ class TheEvaluationRangeHasANonFiniteGateTest(unittest.TestCase):
         self.assertNotIn(b"nan", raw.lower(),
                          "nan showed up in the --ground-truth JSON: the json::number reading changed,"
                          "so this criterion (whose product side looks at binary floats, not text) has to be looked at again")
-
-    def test_the_red_arm_only_moved_the_injected_key(self):
-        clean_vmd = [path for path in baked_products(self.clean_out) if path.endswith(".vmd")][0]
-        red_vmd = [path for path in baked_products(self.red_out) if path.endswith(".vmd")][0]
-        clean_keys = [(key["name"], key["frame"])
-                      for key in fixture_bytes.vmd(fixture_bytes.read_bytes(clean_vmd))["bone_keys"]]
-        red_keys = [(key["name"], key["frame"])
-                    for key in fixture_bytes.vmd(fixture_bytes.read_bytes(red_vmd))["bone_keys"]]
-        self.assertEqual(clean_keys, red_keys, "the red arm changed the key set (so it is not just a different number)")
-        self.assertEqual([], vmd_non_finite_keys(clean_vmd))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

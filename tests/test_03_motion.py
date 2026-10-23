@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 07）：删掉的四条是同一个"坏 VMD 被当成可读"的四种截断形状（留键数大于文件那条，因为它是唯一点名字段的）；重新立的条件：某种截断走的是另一条读侧路径（例如签名与计数之外的段）。"""
 import json
 import os
 import struct
@@ -64,24 +65,10 @@ class MalformedMotionTest(unittest.TestCase):
             self.assertIn(expect_text, process.stderr + process.stdout)
         return process
 
-    def test_truncated_to_the_first_half_is_rejected(self):
-        self.assert_rejected(write_temp("t03-trunc-half.vmd", self.raw[: len(self.raw) // 2]))
-
-    def test_header_only_is_rejected(self):
-        self.assert_rejected(write_temp("t03-vmd-header-only.vmd", self.raw[:VMD_HEADER]))
-
-    def test_empty_is_rejected(self):
-        self.assert_rejected(write_temp("t03-vmd-empty.vmd", b""))
-
     def test_bone_keyframe_count_larger_than_the_file_is_rejected(self):
         broken = bytearray(self.raw)
         struct.pack_into("<i", broken, VMD_HEADER, struct.unpack_from("<i", self.raw, VMD_HEADER)[0] + 10)
         self.assert_rejected(write_temp("t03-vmd-count-plus.vmd", bytes(broken)), expect_text="keyframe")
-
-    def test_bone_keyframe_count_smaller_than_the_file_is_rejected(self):
-        broken = bytearray(self.raw)
-        struct.pack_into("<i", broken, VMD_HEADER, 3)
-        self.assert_rejected(write_temp("t03-vmd-count-minus.vmd", bytes(broken)))
 
     def test_illegal_cp932_bytes_in_every_bone_name_are_rejected(self):
         broken = bytearray(self.raw)

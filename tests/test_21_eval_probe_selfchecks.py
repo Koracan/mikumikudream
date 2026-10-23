@@ -1,3 +1,4 @@
+"""第四刀（票 07）：删掉的 bind snapshot 一条与 test_11_rest_vs_pose 的 skin bind snapshot 判同一件事（那里与 rest 读数同处一室）；重新立的条件：探针在另一批 fixture 上的 bind snapshot 成了唯一的来源。"""
 import json
 import os
 import subprocess
@@ -115,18 +116,6 @@ class EvalProbeRunsEverywhereTest(unittest.TestCase):
                                 for basename, _m, _v, _p, report in self.rows),
                             "%s :: %s in KNOWN_RED has no matching model / self-check in the manifest (the registry is stale): %s"
                             % (key[0], key[1], reason[:60]))
-
-    def test_single_leg_ik_bind_snapshot_is_bit_identical(self):
-        row = [row for row in self.rows if row[0] == "single-leg-ik.pmx"]
-        self.assertEqual(len(row), 1, "there is no single-leg-ik.pmx in manifest.json: the acceptance object of this ticket is gone")
-        _basename, _model, _motion, proc, report = row[0]
-        self.assertIsNotNone(report, proc.stdout + proc.stderr)
-        snapshot = report["bind_snapshot"]
-        self.assertTrue(snapshot["checked"], snapshot)
-        self.assertEqual(snapshot["max_vertex_delta"], 0.0, snapshot)
-        self.assertEqual(snapshot["worst_vertex"], -1, snapshot)
-        self.assertIn("[OK] skin() bind snapshot equals the live rest data: checked=yes vertices=24 "
-                      "max|delta|=0 worst_vertex=-1", proc.stdout)
 
 
 if __name__ == "__main__":

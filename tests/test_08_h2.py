@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「exit code policy: H1 and H2」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「exit code policy: H1 and H2」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 07）：删掉的十二条是同一件坏事的形状变体 —— "没跑"的九种输入塌成三条（无文件、executed=false 却带 PASS、坏 JSON），退出码政策留"H2 失败仍 rc0"与"开关打开时未执行 rc1"两条，查找位置留"清单目录压过 cwd"与"cwd 兜底"两条。重新立变形输入的条件：某一种输入走的是另一条读侧路径。"""
 import json
 import os
 import shutil
@@ -101,21 +102,6 @@ class H2NotExecutedTest(H2Case):
         self.assert_not_executed(document)
         self.assertIn("does not exist", document["h2"]["detail"])
 
-    def test_text_mode_says_not_executed(self):
-        directory = self.fresh_dir()
-        proc = run_mmdm("report", "--artifacts", os.path.join(directory, "manifest.json"))
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("H2: not executed", proc.stdout)
-        self.assertIn("NOT_EXECUTED", proc.stdout)
-        self.assertNotIn("H2 PASS", proc.stdout)
-
-    def test_empty_object(self):
-        directory = self.fresh_dir()
-        self.write_h2(directory, {})
-        _, document = report(os.path.join(directory, "manifest.json"))
-        self.assert_not_executed(document)
-        self.assertIn("mmdm.h2/1", document["h2"]["detail"])
-
     def test_executed_false_with_a_pass_verdict_is_still_not_executed(self):
         directory = self.fresh_dir()
         self.write_h2(directory, {
@@ -132,33 +118,6 @@ class H2NotExecutedTest(H2Case):
         self.assertEqual(document["h2"]["summary"]["passed"], 0)
         self.assertIn("h2_executed=false", document["h2"]["detail"])
 
-    def test_executed_true_without_a_verdict(self):
-        directory = self.fresh_dir()
-        self.write_h2(directory, {"schema": "mmdm.h2/1", "h2_executed": True, "summary": {}})
-        _, document = report(os.path.join(directory, "manifest.json"))
-        self.assert_not_executed(document)
-        self.assertIn("summary.verdict", document["h2"]["detail"])
-
-    def test_executed_true_with_an_empty_verdict(self):
-        directory = self.fresh_dir()
-        self.write_h2(directory, {"schema": "mmdm.h2/1", "h2_executed": True, "summary": {"verdict": ""}})
-        _, document = report(os.path.join(directory, "manifest.json"))
-        self.assert_not_executed(document)
-
-    def test_non_boolean_h2_executed(self):
-        directory = self.fresh_dir()
-        self.write_h2(directory, {"schema": "mmdm.h2/1", "h2_executed": "yes", "summary": {"verdict": "PASS"}})
-        _, document = report(os.path.join(directory, "manifest.json"))
-        self.assert_not_executed(document)
-        self.assertIn("not a boolean", document["h2"]["detail"])
-
-    def test_wrong_schema(self):
-        directory = self.fresh_dir()
-        self.write_h2(directory, {"schema": "mmdm.other/9", "h2_executed": True, "summary": {"verdict": "PASS"}})
-        _, document = report(os.path.join(directory, "manifest.json"))
-        self.assert_not_executed(document)
-        self.assertIn("mmdm.other/9", document["h2"]["detail"])
-
     def test_invalid_json(self):
         directory = self.fresh_dir()
         self.write_h2(directory, None, raw="{ this is not json")
@@ -172,16 +131,6 @@ class H2ExecutedTest(H2Case):
         out = os.path.join(directory, "h2.json")
         proc = run_tool([COMPARE, "--json", out, "--generated-at", "2026-01-01T00:00:00Z", "--quiet", *args])
         return proc, out
-
-    def test_a_real_comparator_run_without_oracle_is_not_executed(self):
-        directory = self.fresh_dir()
-        proc, out = self.run_compare(directory, "--ours", BASELINE)
-        self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
-        payload = json.load(open(out, encoding="utf-8"))
-        self.assertIs(payload["h2_executed"], False)
-        _, document = report(os.path.join(directory, "manifest.json"))
-        self.assert_not_executed(document)
-        self.assertIn("oracle", document["h2"]["reason"])
 
     def test_a_real_comparator_run_with_data_becomes_executed(self):
         directory = self.fresh_dir()
@@ -270,53 +219,8 @@ class H2ExitCodePolicyTest(H2Case):
         self.assertIn("exit code policy: H1 and H2", text)
         self.assertIn("not executed", text)
 
-    def test_h2_pass_with_the_switch_is_rc0(self):
-        directory = self.fresh_dir()
-        self.write_h2(directory, self._h2("PASS"))
-        proc, document = report(os.path.join(directory, "manifest.json"), "--require-h2", "1")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIs(document["require_h2"], True)
-        self.assertIs(document["ok"], True)
-
-    def test_explicit_zero_is_the_same_as_the_default(self):
-        directory = self.fresh_dir()
-        self.write_h2(directory, self._h2("FAIL"))
-        proc, document = report(os.path.join(directory, "manifest.json"), "--require-h2", "0")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIs(document["require_h2"], False)
-
-    def test_h1_fail_still_fails_without_the_switch(self):
-        directory = self.fresh_dir()
-        manifest = os.path.join(directory, "manifest.json")
-        raw = os.path.join(directory, "samples.jsonl")
-        patched = os.path.join(directory, "samples-over-limit.jsonl")
-        proc = run_mmdm("dump_bones", "--model", MODEL, "--motion", MOTION, "--start", "0", "--end", "30",
-                        "--output", raw, "--format", "json")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        with open(raw, "r", encoding="utf-8") as source, open(patched, "w", encoding="utf-8",
-                                                              newline="\n") as target:
-            for line in source:
-                sample = json.loads(line)
-                if sample["frame"] == 5:
-                    sample["m"][3] += 50.0
-                target.write(json.dumps(sample, ensure_ascii=False, separators=(",", ":")) + "\n")
-        proc, document = report(manifest, "--samples", patched)
-        self.assertEqual(proc.returncode, 1, proc.stdout)
-        self.assertEqual(document["h1"]["verdict"], "FAIL")
-        failed = [c["id"] for c in document["h1"]["criteria"] if c["verdict"] == "FAIL"]
-        self.assertIn("displacement_bounded", failed, failed)
-        self.assertIn("velocity_bounded", failed, failed)
-        self.assertGreater(document["h1"]["stats"]["max_displacement"], 5.0, document["h1"]["stats"])
-        self.assertIs(document["require_h2"], False)
-
 
 class H2PathTest(H2Case):
-    def test_default_lookup_is_next_to_the_manifest(self):
-        directory = self.fresh_dir()
-        self.write_h2(directory, {"schema": "mmdm.h2/1", "h2_executed": True, "summary": {"verdict": "PASS"},
-                                  "criteria": []})
-        _, document = report(os.path.join(directory, "manifest.json"))
-        self.assertEqual(document["h2"]["status"], "EXECUTED")
 
     def test_manifest_directory_wins_over_the_cwd(self):
         directory = self.fresh_dir()
@@ -337,16 +241,6 @@ class H2PathTest(H2Case):
                                   "criteria": []})
         _, document = report(os.path.join(directory, "manifest.json"), cwd=elsewhere)
         self.assertEqual(document["h2"]["status"], "EXECUTED")
-
-    def test_explicit_h2_path(self):
-        directory = self.fresh_dir()
-        custom = os.path.join(TMP, "explicit-h2.json")
-        with open(custom, "w", encoding="utf-8", newline="\n") as handle:
-            json.dump({"schema": "mmdm.h2/1", "h2_executed": True, "summary": {"verdict": "FAIL"}, "criteria": []},
-                      handle)
-        _, document = report(os.path.join(directory, "manifest.json"), "--h2", custom)
-        self.assertEqual(document["h2"]["verdict"], "FAIL")
-        self.assertEqual(document["h2"]["path"], custom)
 
 
 if __name__ == "__main__":

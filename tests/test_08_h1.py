@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是7 条英文句子断言（例如「H1 frame of reference」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是7 条英文句子断言（例如「H1 frame of reference」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 07）：删掉的七条是文本模式的重演（NOT_EXECUTED 与 replay 标记在 test_08_h2 与 H1 文档读数里已判）、notes 里的三句散文、判读数键名的阈值可见性、与退化样本类重复的形状计数，以及 H2 的文本模式那一臂。重新立散文的条件：产品把那些结论变成读数里的一格。"""
 import json
 import os
 import re
@@ -126,21 +127,6 @@ class H1FromProductsTest(unittest.TestCase):
             written = json.load(handle)
         self.assertEqual(written, document)
 
-    def test_the_rig_relative_arithmetic_fact_is_recorded(self):
-        notes = " ".join(self.moving["h1"]["notes"])
-        self.assertIn("ABSOLUTELY static in the world", notes)
-        self.assertIn("exactly equal to the root bone", notes)
-        self.assertIn("cannot", notes)
-        proc = run_mmdm("report", "--artifacts", self.moving_manifest)
-
-    def test_text_mode_says_not_executed_for_h2(self):
-        proc = run_mmdm("report", "--artifacts", self.moving_manifest)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("H1 PASS", proc.stdout)
-        self.assertIn("H2: not executed", proc.stdout)
-        self.assertIn("NOT_EXECUTED", proc.stdout)
-        self.assertNotIn("H2 PASS", proc.stdout)
-
 
 class H1ThresholdControlsTest(unittest.TestCase):
     @classmethod
@@ -197,12 +183,6 @@ class H1ThresholdControlsTest(unittest.TestCase):
                          "above-tolerance contact window shrinks from the 3 frames measured while the start frame "
                          "advanced nothing (measured max_penetration_depth=%g); if the physics or the fixture "
                          "changed, recalibrate" % stats["max_penetration_depth"])
-
-    def test_thresholds_are_visible_in_the_report(self):
-        for criterion in self.good["h1"]["criteria"]:
-            self.assertIn("limit", criterion, criterion)
-            self.assertIn("rule", criterion, criterion)
-            self.assertNotEqual(criterion["rule"], "")
 
 
 class H1NonFiniteControlTest(unittest.TestCase):
@@ -319,23 +299,6 @@ class H1ModeTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1)
         self.assertIn("velocity_bounded", [c["id"] for c in document["h1"]["criteria"] if c["verdict"] == "FAIL"])
 
-    def test_text_mode_marks_the_excluded_criteria(self):
-        proc = run_mmdm("report", "--artifacts", self.manifest, "--samples", self.never_stops, "--h1-mode", "replay")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("H1 mode: replay", proc.stdout)
-        self.assertIn("[----] H1 criterion final_velocity_converged: NOT_APPLICABLE", proc.stdout)
-        self.assertIn("[----] H1 criterion penetration_not_persistent: NOT_APPLICABLE", proc.stdout)
-        for criterion_id in ("final_velocity_converged", "penetration_not_persistent"):
-            self.assertNotIn("H1 criterion %s: PASS" % criterion_id, proc.stdout)
-            self.assertNotIn("H1 criterion %s: FAIL" % criterion_id, proc.stdout)
-
-    def test_degenerate_shapes_are_counted_and_named(self):
-        _, document = report(self.manifest)
-        self.assertEqual(document["h1"]["stats"]["degenerate_body_count"], 0)
-        self.assertEqual(document["h1"]["degenerate_shapes"], [])
-        self.assertEqual(document["h1"]["stats"]["max_persistent_penetration_frames_non_degenerate"],
-                         document["h1"]["stats"]["max_persistent_penetration_frames"])
-
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
@@ -396,9 +359,6 @@ class H1DegenerateClampSampleTest(unittest.TestCase):
         self.assertEqual([(DEGENERATE_PLATE, "box")], [(s["body"], s["shape"]) for s in shapes], shapes)
         self.assertIn("zero thickness", shapes[0]["reason"])
 
-    def test_the_longest_persistent_pair_is_named_and_is_the_degenerate_one(self):
-        self.assert_the_longest_run_is_the_degenerate_pair(self.report)
-
     def test_the_persistence_criterion_really_bites_on_this_sample(self):
         h1 = self.report["h1"]
         criteria = {c["id"]: c for c in h1["criteria"]}
@@ -407,13 +367,6 @@ class H1DegenerateClampSampleTest(unittest.TestCase):
         self.assertGreater(criteria["penetration_not_persistent"]["observed"], 10)
         self.assertEqual("FAIL", h1["verdict"])
         self.assertEqual(0, h1["stats"]["max_persistent_penetration_frames_non_degenerate"], h1["stats"])
-
-    def test_the_text_report_names_it_too(self):
-        proc = run_mmdm("report", "--artifacts", self.manifest)
-        self.assertEqual(proc.returncode, 1, proc.stdout)
-        self.assertIn(DEGENERATE_PLATE, proc.stdout)
-        self.assertIn("H1 penetration run: " + DEGENERATE_PLATE + " <-> " + DEGENERATE_SPHERE,
-                      proc.stdout)
 
     def test_reverse_proof_non_degenerate_box_the_judgement_goes_red(self):
         with open(DEGENERATE_MODEL, "rb") as handle:

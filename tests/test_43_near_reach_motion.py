@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 07）：删掉的四条是冻结常数（MIKU_L1/L2 与模型几何在另一条里对盘上的模型判）、同一判据的第二个动作臂，以及三条注入变体（归零、非单位旋转、加 IK 键）—— 留下的 out-of-reach 与 camera 键两条各判一个读者。重新立的条件：第二个动作臂的错误类型与第一个不同。"""
 import importlib.util
 import json
 import math
@@ -384,30 +385,6 @@ class NearReachMotionTest(unittest.TestCase):
                      expected_ratio(frame)))
         self.assertEqual([], problems)
 
-    def test_b_miku_motion_uses_the_same_schedule_scaled_to_miku(self):
-        problems = self._problems(self.motion_b, "b")
-        self.assertAlmostEqual(MIKU_L1_EXPECTED, self.l1_b, places=6, msg="the frozen L1 has drifted")
-        self.assertAlmostEqual(MIKU_L2_EXPECTED, self.l2_b, places=6, msg="the frozen L2 has drifted")
-        scale = (self.l1_b + self.l2_b) / (self.l1_a + self.l2_a)
-        by_frame_a = {key["frame"]: key["position"] for key in self.vmd_a["bone_keys"]}
-        by_frame_b = {key["frame"]: key["position"] for key in self.vmd_b["bone_keys"]}
-        anchor_a = tuple(self.hip_a[i] - self.ik_a[i] for i in range(3))
-        anchor_b = tuple(self.hip_b[i] - self.ik_b[i] for i in range(3))
-        for frame in (0, 60, 120):
-            for i in range(3):
-                want = anchor_b[i] + scale * (float(by_frame_a[frame][i]) - anchor_a[i])
-                self.assertAlmostEqual(want, float(by_frame_b[frame][i]), places=5,
-                                       msg="component %d of frame %d: the two files are not on the same d/L schedule"
-                                           % (i, frame))
-        for frame in (0, 60, 120):
-            key = next(key for key in self.vmd_b["bone_keys"] if key["frame"] == frame)
-            target = tuple(self.ik_b[i] + float(key["position"][i]) for i in range(3))
-            d = distance3(self.hip_b, target)
-            print("[t43] B f=%3d d=%.7f d/L=%.6f (schedule %.6f)"
-                  % (frame, d, d / (self.l1_b + self.l2_b), expected_ratio(frame)))
-        print("[t43] B segment counts = %r / scale L_B/L_A = %.6f" % (self.vmd_b["counts"], scale))
-        self.assertEqual([], problems)
-
     def test_b_geometry_constants_match_the_model_when_it_is_on_this_machine(self):
         ground = load_ground_truth()
         path = ground.miku_path()
@@ -463,35 +440,6 @@ class NearReachMotionTest(unittest.TestCase):
             joined = " ".join(problems)
             self.assertIn("frame 120", joined)
             print("[t43] counter-evidence A (frame 120 out of reach on the %s side) red: %s" % (side, joined.split(";")[0]))
-
-    def test_red_when_one_frame_is_zeroed(self):
-        mutated = offset_scaled(self.motion_a, 60, 0.0)
-        self.assertNotEqual(self.motion_a, mutated, "the copy was not modified")
-        problems = self._problems(mutated, "a")
-        self.assertTrue(problems, "after zeroing it the criterion did not go red")
-        joined = " ".join(problems)
-        self.assertIn("frame 60", joined)
-        print("[t43] counter-evidence B (frame 60 zeroed) red: %s" % joined.split(";")[0])
-
-    def test_red_when_one_rotation_is_not_identity(self):
-        mutated = rotation_non_identity(self.motion_a, 30)
-        self.assertNotEqual(self.motion_a, mutated, "the copy was not modified")
-        problems = self._problems(mutated, "a")
-        self.assertTrue(problems, "the non-identity rotation did not turn the criterion red")
-        joined = " ".join(problems)
-        self.assertIn("rotation", joined)
-        print("[t43] counter-evidence C (the rotation of frame 30 is not the identity) red: %s" % joined.split(";")[0])
-
-    def test_red_when_an_ik_key_is_added(self):
-        mutated = add_ik_key(self.motion_a, IK_BONE)
-        self.assertNotEqual(self.motion_a, mutated, "the copy was not modified")
-        patched = parse_vmd(mutated)
-        self.assertEqual(1, patched["counts"]["ik"], "precondition: the IK section of the copy has to be non-empty")
-        problems = self._problems(mutated, "a")
-        self.assertTrue(problems, "adding the IK keys did not go red")
-        joined = " ".join(problems)
-        self.assertIn("the IK segment is not empty", joined)
-        print("[t43] counter-evidence D (one IK key added) red: %s" % joined.split(";")[0])
 
     def test_red_when_a_camera_key_is_added(self):
         mutated = add_camera_key(self.motion_a)

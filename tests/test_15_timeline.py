@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 07）：删掉的十二条是"同一帧换一条路算出来还是同样的字节"这一件坏事的四个路径变体（留三路一致与 cache hit 两条）、一条 edit 数据的重演、三条 CLI 旧旗标与形状判据（旧物已删）、两条把探针十步逐行钉住的控件序列，以及窗口 PNG 与 smoke 契约两条（截图与控件各有自己的模块）。重新立控件序列的条件：它变成控件自报的读数格。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import hashlib
 import json
@@ -379,36 +380,6 @@ class ScrubInvarianceTest(unittest.TestCase):
         self.assertEqual(back_request["world_frame_after"], target)
         self.assertGreaterEqual(back["rewinds"], 1)
 
-    def test_every_frame_of_play_equals_a_direct_jump(self):
-        target = 8
-        proc, play = timeline_dump("frame-by-frame-play", "--play", "0-%d" % target)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        for frame in range(target + 1):
-            proc_one, direct = timeline_dump("frame-by-frame-%d" % frame, "--scrub", str(frame))
-            self.assertEqual(proc_one.returncode, 0, text_of(proc_one))
-            self.assertEqual(frames_of(play, frame), frames_of(direct, frame),
-                             "frame %d: sequential playback and a direct seek differ" % frame)
-
-    def test_frame_cache_off_is_bit_identical_and_still_accelerates(self):
-        frames = ",".join(str(i) for i in range(9))
-        proc_on, cached = timeline_dump("cache-on", "--scrub", frames)
-        proc_off, uncached = timeline_dump("cache-off", "--scrub", frames, "--no-frame-cache")
-        self.assertEqual(proc_on.returncode, 0, text_of(proc_on))
-        self.assertEqual(proc_off.returncode, 0, text_of(proc_off))
-        self.assertTrue(cached["frame_cache"])
-        self.assertFalse(uncached["frame_cache"])
-        self.assertTrue(all(s["cache"] == "off" for s in uncached["requests"]),
-                        "cache=hit/miss is still reported after the cache was turned off: %r" % ([s["cache"] for s in uncached["requests"]],))
-        self.assertEqual(cached["cache_hits"], 0)
-        for on, off in zip(cached["requests"], uncached["requests"]):
-            self.assertEqual(on["frame"], off["frame"])
-            self.assertEqual(on["frames"], off["frames"],
-                             "frame %d: the displayed data with the cache on and with it off are not bit-for-bit identical" % on["frame"])
-            self.assertEqual(on["edit_identity"], off["edit_identity"],
-                             "the cache-on and the cache-off run name frame %d differently: the cell that"
-                             " says WHICH edit data these bytes belong to must be the same on both sides"
-                             % on["frame"])
-
     def test_cache_hit_returns_exactly_the_fresh_run_bytes(self):
         proc_back, revisit = timeline_dump("revisit-back", "--scrub", "5,3,5")
         proc_off, revisit_off = timeline_dump("revisit-off", "--scrub", "5,3,5", "--no-frame-cache")
@@ -425,50 +396,6 @@ class ScrubInvarianceTest(unittest.TestCase):
                         "the cache saved no evaluation at all (%s vs %s): it is not an accelerator"
                         % (revisit["evaluations"], revisit_off["evaluations"]))
         self.assertEqual(digest_map(revisit), digest_map(revisit_off))
-
-    def test_the_preroll_is_replayed_from_every_path(self):
-        profile = "profiles/stable.json (the default, no override)"
-        target = 8
-        proc_play, play = timeline_dump("preroll-play", "--play", "0-%d" % target)
-        proc_off, uncached = timeline_dump("preroll-play-nocache",
-                                           "--play", "0-%d" % target, "--no-frame-cache")
-        proc_jump, jump = timeline_dump("preroll-jump", "--scrub", str(target))
-        proc_back, back = timeline_dump("preroll-back", "--scrub", "12,%d" % target)
-        for proc in (proc_play, proc_off, proc_jump, proc_back):
-            self.assertEqual(proc.returncode, 0, text_of(proc))
-        play_fp = frames_of(play, target)
-        self.assertEqual(digest_map(play), digest_map(uncached),
-                         "the bytes of the same frame changed after turning the frame cache off: \n %s" % text_of(proc_off))
-        self.assertEqual(play_fp, frames_of(jump, target),
-                         "a direct seek and sequential playback are not bit-for-bit identical: \n %s \n %s" % (text_of(proc_play), text_of(proc_jump)))
-        self.assertEqual(play_fp, frames_of(back, target),
-                         "scrubbing back (a rebuild) and sequential playback are not bit-for-bit identical: \n %s \n "
-                         "%s" % (text_of(proc_play), text_of(proc_back)))
-        back_request = [s for s in back["requests"] if s["frame"] == target][-1]
-        self.assertTrue(back_request["rewound"], "scrubbing back did not make the physics world rewind and rebuild (world-rewound)")
-        self.assertGreaterEqual(back["rewinds"], 1)
-        proc_plain, plain = timeline_dump("preroll-plain", "--profile", preroll_profile(0, 0),
-                                          "--scrub", "0")
-        self.assertEqual(proc_plain.returncode, 0, text_of(proc_plain))
-        self.assertNotEqual(frames_of(play, 0), frames_of(plain, 0),
-                            "frame 0 is bit-for-bit identical with the preroll on and with it off => the preroll did not "
-                            "get onto this path")
-        print("[T15] the preroll (%s) on four paths: the digest of frame %d = %s (sequential playback / cache off / seek / scrub back are the same); "
-              "at frame 0 the default preroll %s vs preroll off %s"
-              % (profile, target, play_fp["digest"], play_fp["digest"],
-                 frames_of(plain, 0)["digest"]))
-
-    def test_backwards_scrub_recomputes_the_same_bytes(self):
-        proc, data = timeline_dump("rewind-recompute", "--scrub", "5,3,5", "--no-frame-cache")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(data["cache_hits"], 0)
-        self.assertGreaterEqual(data["rewinds"], 1)
-        self.assertFalse(any(s["frame_mismatch"] for s in data["requests"]),
-                         "the bytes of the same frame changed after a rewind (the same invariant, guarded inside the "
-                         "process too): %s" % text_of(proc))
-        proc_direct, direct = timeline_dump("rewind-recompute-direct", "--scrub", "5")
-        self.assertEqual(proc_direct.returncode, 0, text_of(proc_direct))
-        self.assertEqual(frames_of(data, 5), frames_of(direct, 5))
 
 
 class TimeBaseTest(unittest.TestCase):
@@ -547,12 +474,6 @@ class EditDataTest(unittest.TestCase):
         self.assertEqual(len(versions), 1,
                          "the identity changed over a scrub that wrote nothing (edit versions %r): the"
                          " edit data moved" % sorted(versions))
-
-    def test_replay_and_rewind_do_not_touch_edit_data(self):
-        proc, data = timeline_dump("edit-rewind", "--play", "0-12")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertTrue(data["edit_unchanged"])
-        self.assertEqual(data["edit_records_after"], 0)
 
     def test_write_edit_injection_is_caught(self):
         proc, data = timeline_dump("edit-inject", "--scrub", "0,1,2,3,2", "--no-frame-cache",
@@ -638,11 +559,6 @@ class CliDisciplineTest(unittest.TestCase):
         self.assertEqual(proc_bad.returncode, 1)
         self.assertIn("is not in [start, end]", text_of(proc_bad))
 
-    def test_play_past_the_last_frame_is_refused(self):
-        proc, _ = timeline_dump("play-past", "--play", "39-41")
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("play went past the last frame", text_of(proc))
-
     def test_bad_scrub_syntax_is_rc2(self):
         for value in ("-1", "1,,2", "abc", ""):
             proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "syntax.json"),
@@ -663,91 +579,8 @@ class CliDisciplineTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--substeps", text_of(proc))
 
-    def test_one_entry_takes_one_shape_and_nothing_else(self):
-        proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "mix.json"), "--model", MODEL,
-                       "timeline_probe")
-        self.assertEqual(proc.returncode, 2, text_of(proc))
-        self.assertIn("timeline_probe", text_of(proc))
-        proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "mix2.json"), "--model", MODEL,
-                       "--viewport-dump", os.path.join(TMP, "vp.json"))
-        self.assertEqual(proc.returncode, 2, text_of(proc))
-        self.assertIn("--viewport-dump", text_of(proc))
-        disease = os.path.join(TMP, "vp-disease.json")
-        if os.path.isfile(disease):
-            os.remove(disease)
-        old_line = run_gui("--timeline-dump", disease, "--model", MODEL,
-                           "--viewport-dump", os.path.join(TMP, "vp.json"))
-        self.assertEqual(old_line.returncode, 2, text_of(old_line))
-        self.assertIn("--timeline-dump", text_of(old_line), text_of(old_line))
-        self.assertFalse(os.path.exists(disease),
-                         "the refused run left a product behind: %s" % text_of(old_line))
-        proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "mix3.json"), "--model", MODEL,
-                       "--viewport-size", "800x600")
-        self.assertEqual(proc.returncode, 2, text_of(proc))
-        self.assertIn("--viewport-size", text_of(proc))
-        probe_play = run_gui("timeline_probe", "--model", MODEL, "--play", "0-2")
-        self.assertEqual(probe_play.returncode, 2, text_of(probe_play))
-        self.assertIn("--play", text_of(probe_play))
-        window_scrub = run_gui("timeline_window", "--shot", os.path.join(TMP, "mix4.png"), "--scrub", "1")
-        self.assertEqual(window_scrub.returncode, 2, text_of(window_scrub))
-        self.assertIn("--scrub", text_of(window_scrub))
-        self.assertFalse(os.path.exists(os.path.join(TMP, "mix4.png")),
-                         "a refusal is nothing was done: it must not leave a screenshot behind \n %s" % text_of(window_scrub))
-
-    def test_unknown_argument_is_rc2_and_the_old_flags_are_gone(self):
-        proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "un.json"), "--model", MODEL, "--timeline-fps", "60")
-        self.assertEqual(proc.returncode, 2, text_of(proc))
-        self.assertIn("--timeline-fps", text_of(proc))
-        for old in ("--no-frame-cache", "--timeline-dump", "--timeline-scrub", "--timeline-play",
-                    "--project-load", "--camera-aspect"):
-            gone = run_gui(old, "1")
-            self.assertEqual(gone.returncode, 2, "%s was still accepted: %s" % (old, text_of(gone)))
-            self.assertIn(old, text_of(gone), "the refusal has to name %s: %s" % (old, text_of(gone)))
-
 
 class TimelineWidgetProbeTest(unittest.TestCase):
-    def test_probe_covers_cursor_scrub_play_pause(self):
-        proc = run_gui("timeline_probe", "--model", MODEL, "--motion", MOTION,
-                       "--scrub", "5,3,5")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        text = text_of(proc)
-        for name in ("mmdm_timeline", "mmdm_timeline_slider", "mmdm_timeline_play",
-                     "mmdm_timeline_frame", "mmdm_timeline_time", "mmdm_timeline_data"):
-            self.assertIn("[OK]   %s [" % name, text, "the widget %s was not found by objectName" % name)
-        states = panel_states(text)
-        self.assertEqual(len(states), 10, "every step of the probe needs a report line: got %d lines" % len(states))
-        self.assertEqual(states[0]["frame"], "5")
-        self.assertEqual(states[0]["cache"], "miss")
-        self.assertEqual((states[1]["frame"], states[1]["cache"]), ("5", "hit"))
-        self.assertEqual((states[2]["frame"], states[2]["cache"]), ("3", "miss"))
-        self.assertEqual((states[3]["frame"], states[3]["cache"]), ("5", "hit"))
-        self.assertEqual(states[3]["digest"], states[1]["digest"])
-        self.assertEqual(states[4]["playing"], "1")
-        self.assertEqual(states[5]["frame"], "6")
-        self.assertEqual(states[5]["playing"], "1")
-        self.assertEqual(states[6]["frame"], "7")
-        self.assertEqual((states[7]["frame"], states[7]["playing"]), ("7", "0"))
-        self.assertEqual(states[8]["frame"], "7")
-        self.assertEqual(states[9]["frame"], "5")
-        problems = []
-        for state in states:
-            problems.extend(beat_period_problems(state))
-        self.assertEqual(problems, [], "\n".join(problems))
-        as_the_timer_interval = dict(states[0], interval_ms="33")
-        problems = beat_period_problems(as_the_timer_interval)
-        self.assertTrue(problems, "a panel that reports the timer's whole-millisecond interval (33) instead of"
-                                  " the nominal beat period is still judged as green")
-        joined = "\n".join(problems)
-        self.assertIn(NOMINAL_MS_TEXT, joined, joined)
-        self.assertIn("'33'", joined, joined)
-        for state in states:
-            self.assertEqual(state["start"], "0")
-            self.assertEqual(state["end"], "40")
-            self.assertEqual(state["edit_records"], "0", "the widget is read-only for the session: the edit record has to stay 0")
-            self.assertEqual(state["has_session"], "1")
-            self.assertRegex(state["identity"], FRAME_IDENTITY, state["identity"])
-        self.assertEqual(states[0]["time"], "5/30")
-        self.assertEqual(float(states[0]["seconds"]), 5 / FPS)
 
     def test_probe_pauses_at_the_last_frame(self):
         proc = run_gui("timeline_probe", "--model", MODEL, "--motion", MOTION, "--scrub", "40")
@@ -757,12 +590,6 @@ class TimelineWidgetProbeTest(unittest.TestCase):
         self.assertEqual(states[2]["playing"], "1")
         self.assertEqual((states[3]["frame"], states[3]["playing"]), ("40", "0"))
         self.assertEqual(states[4]["frame"], "40")
-
-    def test_probe_without_session_still_has_the_widget(self):
-        proc = run_gui("timeline_probe")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertIn("[OK]   mmdm_timeline [", text_of(proc))
-        self.assertEqual(panel_states(text_of(proc))[0]["has_session"], "0")
 
     def test_the_beat_schedule_is_read_without_a_window(self):
         head, dues, problems = parse_beat_schedule()
@@ -789,32 +616,6 @@ class TimelineWidgetProbeTest(unittest.TestCase):
               % (len(dues), head["anchor_ns"], head["nominal_ns"]))
         print("[BEAT] the counter-proof (accumulate floor(1e9/30) per beat and round every due to whole"
               " milliseconds) is red on %d count(s):\n%s" % (len(broken), joined))
-
-
-class Ticket13ContractTest(unittest.TestCase):
-    def test_smoke_test_is_still_green(self):
-        proc = run_gui("--smoke-test")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        text = text_of(proc)
-        self.assertIn("key widgets=15/15", text)
-        self.assertIn("mmdm_timeline", text)
-        self.assertTrue(all(n in text for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menu entries are there by objectName (the interface text goes through the language "
-                                                                                                                          "catalog, the criterion does not judge the wording): %s" % text)
-
-    def test_window_mode_can_write_a_png_for_the_eyes(self):
-        path = os.path.join(TMP, "timeline-window.png")
-        if os.path.isfile(path):
-            os.remove(path)
-        proc = run_gui("timeline_window", "--model", MODEL, "--motion", MOTION, "--frame", "7",
-                       "--shot", path)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertTrue(os.path.isfile(path), "no product: %s" % text_of(proc))
-        with open(path, "rb") as handle:
-            magic = handle.read(8)
-        self.assertEqual(magic, b"\x89PNG\r\n\x1a\n")
-        width, height = struct.unpack(">II", open(path, "rb").read()[16:24])
-        self.assertEqual((width, height), (1280, 800), "the width and height of the PNG have to equal the requested window size")
-        self.assertIn("[OK] gui screenshot", text_of(proc))
 
 
 if __name__ == "__main__":

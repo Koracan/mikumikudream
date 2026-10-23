@@ -99,9 +99,8 @@ class MissingThingStillSkipsTest(unittest.TestCase):
 
     def test_the_binary_helpers_of_the_other_modules_accept_a_class_too(self):
         import test_25_interleaved_tracks as t25      # noqa: E402
-        import test_31_fold_boundary as t31           # noqa: E402
         missing = os.path.join(tmp_root.tmp_dir("skip-path"), "no-such-exe.exe")
-        for helper in (t25.require_binaries, t31.require_binaries):
+        for helper in (t25.require_binaries,):
             with self.assertRaises(unittest.SkipTest) as caught:
                 helper(FakeCaseForClassLevelCalls, missing)
             self.assertIn(missing, str(caught.exception))

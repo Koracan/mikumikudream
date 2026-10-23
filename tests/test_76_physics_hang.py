@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 07）：删掉的三条是前置（fixture 的骨名与模式表、FK 形状 90 度）与别处已有的同一件事（默认 profile 的输入读数在 test_78/test_79 里）。重新立 FK 形状的条件：它成为 90 度之外的一条产品声明。"""
 # -*- coding: utf-8 -*-
 import json
 import math
@@ -265,22 +266,6 @@ class FixtureHangTest(unittest.TestCase):
     def bound(self, index):
         return FIXTURE_POSITION_RATIO * arm_at(self.model, self.chain, index)
 
-    def test_the_fixture_chain_hangs_under_a_bending_parent_bone(self):
-        self.assertEqual([bone["name"] for bone in self.model["bones"]],
-                         ["全ての親", "親", "リンク0", "リンク1", "リンク2", "リンク3", "リンク4"])
-        self.assertEqual(self.chain["names"], ["リンク0", "リンク1", "リンク2", "リンク3", "リンク4"])
-        modes = bone_rigid_modes(self.model)
-        root = self.chain["root"]
-        parent = self.model["bones"][root]["parent"]
-        self.assertEqual(modes[root], MODE_PHYSICS_AND_BONE, "the chain root is not mode 2")
-        self.assertEqual(modes[parent], MODE_FOLLOW_BONE,
-                         "the parent bone of the chain root is not the follow bone (mode 0) -- it is not that bending parent")
-        self.assertEqual([self.model["bones"][index]["name"] for index in self.chain["judged"]],
-                         ["リンク1", "リンク2", "リンク3", "リンク4"])
-        for index in self.chain["judged"]:
-            self.assertEqual(modes[self.model["bones"][index]["parent"]], MODE_PHYSICS_AND_BONE,
-                             "among the judged bones there is one whose parent is not mode 2: %s" % self.model["bones"][index]["name"])
-
     def test_the_fixture_chain_has_no_angular_limits(self):
         chain_bones = set(self.chain["members"])
         joints = []
@@ -322,22 +307,6 @@ class FixtureHangTest(unittest.TestCase):
                           MODE_PHYSICS])
         self.assertEqual(sha256_of(absolute(FIXTURE_MOTION)), sha256_of(absolute(CONTROL_MOTION)),
                          "the two motions are not byte-for-byte identical (then the two arms differ by more than the mode byte)")
-
-    def test_the_default_run_is_the_profile_physics(self):
-        inputs = self.on_manifest["physics_inputs"]
-        self.assertEqual(inputs["profile_name"], "stable", inputs)
-        self.assertEqual(inputs["substeps"], SUBSTEPS, inputs)
-        self.assertEqual([inputs["preroll_blend_steps"], inputs["preroll_hold_steps"]], [20, 200], inputs)
-        self.assertEqual(inputs["preroll_source"], "profile", "this run carried an override, so it is no longer the default behaviour: %r" % (inputs,))
-
-    def test_the_fk_shape_is_ninety_degrees_off_vertical(self):
-        rows = measure_directions(self.model, self.off, self.chain, STEADY)
-        for row in rows:
-            self.assertLess(abs(row["degrees"] - 90.0), 0.05,
-                            "the direction of %s in the FK run is %.3f degrees, not the 90.000 degrees the asset works out"
-                            % (row["bone"], row["degrees"]))
-        print("[T76] fixture FK (physics off): the direction of %d bones = %s degrees (the asset works out to 90.000)"
-              % (len(rows), ", ".join("%.3f" % row["degrees"] for row in rows)))
 
     def test_the_mode2_fixture_positions_move_with_physics(self):
         rows, violations = measure_positions(self.model, self.on, self.off, self.chain, STEADY, self.bound)

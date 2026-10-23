@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """PMX 关节类型字节 0..5 依次映射到 6DOF 弹簧 / 6DOF / P2P / ConeTwist / Slider / Hinge。
 削过（票 05）：原来这里钉的是4 条英文句子断言（例如「6DOF without springs」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-"""
+第四刀（票 07）：删掉的七条是判据自身的元性质（判读列两两可分、两对塌陷靠排序判据分开）、fixture 前置（零宽盒、控制臂胶囊）、与 test_11_rest_vs_pose 重复的 corrupt_rest 红臂，以及一次注入模式的拼写拒绝。重新立元性质的条件：判读列的区分度变成产品读数。"""
 import json
 import math
 import os
@@ -183,12 +183,6 @@ class JointMappingTest(unittest.TestCase):
                          "the cells left unpatched are more than (zero, 2): %r" % sorted(unchanged))
         self.assertEqual(30, len(self.assert_changed_grid))
 
-    def test_the_committed_fixture_really_is_one_zero_width_box(self):
-        self.assertEqual(len(self.model["joints"]), 1, "the joint count of the sample machine changed")
-        for field in ("linear_lower_limit", "linear_upper_limit", "angular_lower_limit", "angular_upper_limit"):
-            self.assertEqual(list(self.joint[field]), [0.0, 0.0, 0.0], "the %s of the sample is not all zero" % field)
-        self.assertEqual(self.joint["type"], 2, "the type byte of the sample machine is not P2P")
-
     def test_each_type_byte_reports_its_own_mapping(self):
         seen = {}
         for kind, (name, constraint) in MAPPINGS.items():
@@ -217,32 +211,6 @@ class JointMappingTest(unittest.TestCase):
                   % (kind, [observed[(v, kind)] for v in VARIANTS],
                      " ".join("%s=%.4f" % (v, self.rows[(v, kind)]["move"]) for v in VARIANTS)))
 
-    def test_the_two_collapsed_pairs_are_separated_by_their_ordering_criteria(self):
-        distance = {kind: self.rows[("stiff", kind)]["distance"] for kind in range(6)}
-        self.assertLess(distance[0], distance[1] - STIFF_ORDER_MARGIN,
-                        "in the stiff variant the one carrying stiffness is not closer to the joint origin than the one without: %r" % distance)
-        move = {kind: self.rows[("angX", kind)]["move"] for kind in range(6)}
-        self.assertGreater(move[3], ANGX_ORDER_RATIO * move[5],
-                           "in the angX variant the swing displacement is not %g times the twist: %r" % (ANGX_ORDER_RATIO, move))
-        print("[T78] ordering criteria: stiff distance to the joint origin %s; angX displacement %s"
-              % ({k: round(v, 4) for k, v in distance.items()}, {k: round(v, 4) for k, v in move.items()}))
-
-    def test_the_judged_columns_are_pairwise_distinguishable(self):
-        vectors = {}
-        distance = {kind: self.rows[("stiff", kind)]["distance"] for kind in range(6)}
-        move = {kind: self.rows[("angX", kind)]["move"] for kind in range(6)}
-        for kind in range(6):
-            classes = tuple(self.rows[(v, kind)]["class"] for v in VARIANTS)
-            closer = distance[kind] < distance[1] - STIFF_ORDER_MARGIN
-            dominates = move[kind] > ANGX_ORDER_RATIO * move[5]
-            vectors[kind] = classes + (closer, dominates)
-        pairs = [(a, b) for a in range(6) for b in range(a + 1, 6) if vectors[a] == vectors[b]]
-        self.assertEqual([], pairs, "the **judged vectors** of these type bytes are identical => swapping them turns nothing red: %r"
-                         % [(a, b, vectors[a]) for a, b in pairs])
-        self.assertEqual(4, len({vectors[kind][:5] for kind in range(6)}),
-                         "the group count of the classification matrix changed (the two pairs inside the group must be separated by the ordering criterion)")
-        print("[T78] the judged vectors differ pairwise: %s" % {k: (vectors[k][:5], vectors[k][5:]) for k in sorted(vectors)})
-
     def test_a_wrong_byte_shows_up_in_the_name_and_in_the_behaviour(self):
         tag = "swap-4-to-3"
         path_a, changed_a = patched_copy(PENDULUM, tag + "-a", joint=[("P2Pジョイント", "type", 4)])
@@ -262,28 +230,6 @@ class JointFallbackTest(unittest.TestCase):
         _p, _t, cls.pair = probe_ok("pair-committed", fixture(PAIR), frames="10")
         _p, _t, cls.pair_b = probe_ok("pair-b-committed", os.path.join(FIXTURES, "collision-pair.b.pmx"),
                                       frames="10")
-
-    def test_the_committed_pair_covers_types_one_three_and_four(self):
-        by_type = {joint["type_byte"]: joint for joint in self.pair["joints"]}
-        self.assertEqual(sorted(by_type), [1, 4], self.pair["joints"])
-        self.assertEqual(by_type[1]["mapping"].split(" ")[0], MAPPINGS[1][1])
-        self.assertEqual(by_type[4]["mapping"].split(" ")[0], MAPPINGS[4][1])
-        cone = self.pair_b["joints"][0]
-        self.assertEqual(cone["type_byte"], 3, cone)
-        self.assertEqual(cone["mapping"].split(" ")[0], MAPPINGS[3][1])
-        for kind in (1, 3, 4):
-            report = self.pair if kind != 3 else self.pair_b
-            entry = by_type[kind] if kind != 3 else cone
-            self.assertTrue(entry["approximate"], entry)
-            hits = [line for line in report["warnings"]
-                    if "PMX type %d" % kind in line and "(approximate)" in line]
-            self.assertEqual(1, len(hits), "the warning for type %d does not name that it is an approximate mapping: %r" % (kind, report["warnings"]))
-        for kind, needle, report in ((4, "only the frame's X axis can slide/rotate", self.pair),
-                                     (1, "MMD's conventions for this type are not verified", self.pair),
-                                     (3, "swing1", self.pair_b)):
-            hits = [line for line in report["warnings"]
-                    if "PMX type %d" % kind in line and needle in line]
-            self.assertEqual(1, len(hits), "the warning for type %d does not name %r: %r" % (kind, needle, report["warnings"]))
 
     def test_an_unavailable_type_byte_falls_back_to_the_6dof_spring(self):
         path, changed = patched_copy(PAIR, "pair-type6", joint=[("スライダー", "type", 6)])
@@ -356,16 +302,6 @@ class RigidBodyFenceTest(unittest.TestCase):
     def setUpClass(cls):
         cls.model = pmx_limits.read(fixture(CAPSULE_FIXTURE))
         _proc, _text, cls.control = probe_ok("fence-control", fixture(CAPSULE_FIXTURE), frames="6")
-
-    def test_the_control_fixture_is_a_capsule_and_produces_no_shape_warning(self):
-        capsule = [body for body in self.model["rigid_bodies"] if body["name"] == CAPSULE_BODY][0]
-        self.assertEqual(capsule["shape"], 2, "the %s of the sample is no longer a capsule: %r" % (CAPSULE_BODY, capsule))
-        built = body_by_name(self.control, CAPSULE_BODY)
-        self.assertIsNotNone(built, "the capsule rigid body was not built: %r" % body_names(self.control))
-        self.assertEqual(built["shape"], "capsule", built)
-        self.assertEqual([], [line for line in self.control["warnings"] if "shape:" in line],
-                         "a shape warning appeared in the positive control: %r" % self.control["warnings"])
-        self.assertEqual(2, len(self.control["rigid_bodies"]), body_names(self.control))
 
     def test_bad_shapes_are_skipped_by_name_with_the_consequence(self):
         cases = (
@@ -594,33 +530,7 @@ class GuardTest(unittest.TestCase):
                              "%s: the injection changed that run's bookkeeping" % mode)
             print("[T78] injection %s -> %s" % (mode, hits[0][:150]))
 
-    def test_a_misspelled_injection_mode_is_refused_by_name(self):
-        proc, text, _report = probe("inject-bogus", self.fixture, "--inject_substep", "bogus", frames="4")
-        self.assertEqual(1, proc.returncode, text)
-        self.assertIn("--inject_substep 'bogus' is not one of: none | no-begin-frame | bad-range | "
-                      "bad-step-seconds", text, text)
 
-
-
-    def test_the_corrupt_rest_red_path_of_this_probe_fails_by_name(self):
-        _control_proc, control_text, control = probe_ok("rest-control", self.fixture, "--corrupt_rest", "0",
-                                                        frames="6")
-        self.assertEqual(control["rest"]["corrupt_rest"], False, control["rest"])
-        self.assertEqual(control["rest"]["snapshot_changed"], 0, control["rest"])
-        self.assertEqual(control["rest"]["file_changed"], 0, control["rest"])
-        self.assertTrue(any(line.startswith("[OK] rest data unchanged") for line in control_text.splitlines()),
-                        control_text)
-
-        proc, text, report = probe("rest-corrupt", self.fixture, "--corrupt_rest", "1", frames="6")
-        self.assertEqual(1, proc.returncode, "corrupt_rest 1 was not red after all:\n%s" % text)
-        self.assertEqual(3, report["rest"]["snapshot_changed"], report["rest"])
-        self.assertEqual(3, report["rest"]["file_changed"], report["rest"])
-        hits = [line for line in text.splitlines() if line.startswith("[FAIL] rest data unchanged")]
-        self.assertEqual(1, len(hits), text)
-        self.assertIn("deliberately corrupted: this MUST fail", hits[0], hits[0])
-        self.assertIn("changed_vs_snapshot=3", hits[0], hits[0])
-        self.assertTrue(any("were deliberately bumped by +1" in line for line in text.splitlines()), text)
-        print("[T78] corrupt_rest red path: %s" % hits[0][:180])
 
     def test_the_sample_window_and_the_bones_switch_have_the_documented_shape(self):
         frames, every = 10, 3

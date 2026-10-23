@@ -1,4 +1,5 @@
-"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 07）：删掉的十条是别处或本模块内的同一件坏事 —— 关节类型字节网格在 test_78_physics_fences 判得更全；合成的链/摆与同类的 fixture 臂重复；determinism 留真实资产那一臂；clamp 的读数与"恰好两个"重复，prose 五句（Consequence / btRigidBody.cpp / forced to zero …）是措辞；极端值与 real-asset 臂重复；零厚度盒在 test_78 的 fence 里判。重新立被删 prose 的条件：产品把后果变成读数里的一格。"""
 import json
 import math
 import os
@@ -201,35 +202,6 @@ class ChainHangTest(PhysicsCase):
                 self.assertGreater(gap, 0.15, "chain broke at frame %d" % frame["frame"])
                 self.assertLess(gap, 0.45, "chain stretched at frame %d" % frame["frame"])
 
-    def test_joint_types_are_all_in_range_with_no_fallback_warning(self):
-        data = self.data
-        joints = data["joints"]
-        self.assertEqual(len(joints), 5)
-        for joint in joints:
-            self.assertGreaterEqual(joint["type_byte"], 0, joint)
-            self.assertLessEqual(joint["type_byte"], 5, joint)
-        self.assertEqual([j["type_byte"] for j in joints], [5, 0, 0, 0, 0], joints)
-        self.assertEqual(joints[0]["type"], "hinge", joints[0])
-        self.assertTrue(joints[0]["approximate"], joints[0])
-        self.assertIn("btHingeConstraint", joints[0]["mapping"], joints[0])
-        self.assertEqual([j["type"] for j in joints[1:]], ["spring-6dof"] * 4, joints)
-        for joint in joints[1:]:
-            self.assertFalse(joint["approximate"], joint)
-        self.assertEqual([w for w in data["warnings"] if "type byte is unavailable" in w], [], data["warnings"])
-        hinge_warnings = [w for w in data["warnings"] if "'ヒンジ'" in w]
-        self.assertEqual(len(hinge_warnings), 1, data["warnings"])
-        self.assertIn("PMX type 5 (hinge)", hinge_warnings[0])
-
-    def test_synthetic_chain_with_well_posed_springs_hangs(self):
-        data = synthetic("chain-clean", 90, tag="chain-clean")
-        body = body_of(data, "link4")
-        index = body["index"]
-        last = data["frames"][-1]
-        self.assertLess(position(last, index)[1], body["initial_position"][1] - 0.05)
-        self.assertGreater(position(last, index)[1], body["initial_position"][1] - 0.3)
-        for frame in data["frames"]:
-            self.assertGreater(position(frame, index)[1], body["initial_position"][1] - 0.45, frame["frame"])
-
 
 class FallingBodyTest(PhysicsCase):
     @classmethod
@@ -315,37 +287,6 @@ class PendulumTest(PhysicsCase):
         self.assertLess(last_peak, first_peak * 0.8, (first_peak, last_peak))
         self.all_finite(data)
 
-    def test_synthetic_pendulum_swings_and_decays(self):
-        data = synthetic("pendulum-static", 180, "--preroll", "0,0", tag="pendulum")
-        bob = body_of(data, "bob")
-        index = bob["index"]
-        pivot = position(data["frames"][0], body_of(data, "pivot")["index"])
-        distances = [distance(position(f, index), pivot) for f in data["frames"]]
-        self.assertLess(max(distances), 0.58, max(distances))
-        self.assertGreater(min(distances), 0.49, min(distances))
-        late = distances[60:]
-        self.assertLess(max(abs(d - 0.5) for d in late), 0.01, max(late))
-        xs = [position(f, index)[0] for f in data["frames"]]
-        crossings = sum(1 for a, b in zip(xs, xs[1:]) if a * b < 0 and abs(a) > 1e-6)
-        self.assertGreaterEqual(crossings, 4, xs[:20])
-        self.assertGreater(max(spin(f, index) for f in data["frames"]), 5.0)
-        frames_x = [(f["frame"], x) for f, x in zip(data["frames"], xs)]
-        apexes = []
-        for (_, a), (frame_b, b), (_, c) in zip(frames_x[:-2], frames_x[1:-1], frames_x[2:]):
-            if abs(b) >= abs(a) and abs(b) >= abs(c) and abs(b) > 0.03:
-                apexes.append((frame_b, abs(b)))
-        self.assertGreaterEqual(len(apexes), 4, apexes)
-        for (_, a), (_, b) in zip(apexes[:6], apexes[1:7]):
-            self.assertLess(b, a, apexes)
-        self.assertLess(apexes[5][1], apexes[0][1] * 0.5, apexes[:6])
-        same_side = [frame for index, (frame, _) in enumerate(apexes) if index % 2 == 0]
-        periods = [b - a for a, b in zip(same_side, same_side[1:])]
-        self.assertTrue(periods, apexes)
-        for period in periods:
-            self.assertGreater(period, 11.0, periods)
-            self.assertLess(period, 20.0, periods)
-        self.all_finite(data)
-
 
 class CollisionAcrossInstancesTest(PhysicsCase):
     def test_two_instances_push_each_other_apart(self):
@@ -425,16 +366,6 @@ class DeterminismTest(PhysicsCase):
         with open(out, "rb") as fh:
             return hashing.sha256_bytes(fh.read())
 
-    def test_repeat_runs_are_bit_identical(self):
-        for name, args in self.CASES.items():
-            resolved = []
-            for arg in args:
-                resolved.append(fixture(arg) if arg.endswith(".pmx") else arg)
-            with self.subTest(case=name):
-                a = self.digest(name, resolved, "a")
-                b = self.digest(name, resolved, "b")
-                self.assertEqual(a, b, "%s: sha256 differs" % name)
-
     def test_real_asset_repeat_runs_are_bit_identical(self):
         model = gt.require_miku()
         args = ["--model", model, "--frames", "30", "--sample_every", "5", "--bones", "0"]
@@ -448,28 +379,6 @@ class ClampWarningTest(PhysicsCase):
     def setUpClass(cls):
         cls.data = synthetic("clamp", 120, tag="clamp")
 
-    def test_out_of_range_values_are_clamped(self):
-        data = self.data
-        expected = {
-            "tilt_clamped": (2.0, 1.0, "angular"),
-            "clamp_linear": (1.5, 1.0, "linear"),
-            "clamp_negative": (-0.5, 0.0, "linear"),
-        }
-        for name, (file_value, effective, axis) in expected.items():
-            body = body_of(data, name)
-            self.assertTrue(body["damping_clamped"], name)
-            if axis == "angular":
-                self.assertEqual(body["angular_damping_file"], file_value, name)
-                self.assertEqual(body["angular_damping_effective"], effective, name)
-                self.assertNotEqual(body["angular_damping_effective"], body["angular_damping_file"], name)
-            else:
-                self.assertEqual(body["linear_damping_file"], file_value, name)
-                self.assertEqual(body["linear_damping_effective"], effective, name)
-                self.assertNotEqual(body["linear_damping_effective"], body["linear_damping_file"], name)
-        body = body_of(data, "clamp_negative")
-        self.assertEqual(body["angular_damping_file"], -1.0)
-        self.assertEqual(body["angular_damping_effective"], 0.0)
-
     def test_linear_clamp_freezes_the_body_in_mid_air(self):
         data = self.data
         index = body_of(data, "clamp_linear")["index"]
@@ -479,13 +388,6 @@ class ClampWarningTest(PhysicsCase):
         faller = body_of(data, "clamp_negative")["index"]
         self.assertLess(position(data["frames"][-1], faller)[1], 0.21)
         self.assertGreater(position(data["frames"][-1], faller)[1], 0.19)
-
-    def test_legal_damping_produces_no_clamp_warning(self):
-        data = self.data
-        self.assertFalse([w for w in data["warnings"] if "tilt_control" in w], data["warnings"])
-        control = body_of(data, "tilt_control")
-        self.assertFalse(control["damping_clamped"])
-        self.assertEqual(control["angular_damping_effective"], control["angular_damping_file"])
 
 
 class ExtremeValueTest(PhysicsCase):
@@ -569,23 +471,6 @@ class DegenerateClampFixtureTest(PhysicsCase):
         self.assertEqual(1.5, linear["linear_damping_file"], linear)
         self.assertEqual(1.0, linear["linear_damping_effective"], linear)
 
-    def test_the_warnings_name_each_clamped_body_and_state_the_consequence(self):
-        warnings = self.data["warnings"]
-        clipped = [w for w in warnings if "out of range and Bullet 2.76 clamps it" in w]
-        self.assertEqual(2, len(clipped), warnings)
-        for name in sorted(self.CLAMPED):
-            hits = [w for w in clipped if "'" + name + "'" in w]
-            self.assertEqual(1, len(hits), "no clamping warning that names %s explicitly: %r" % (name, clipped))
-            self.assertIn("Consequence:", hits[0])
-            self.assertIn("btRigidBody.cpp:149-153", hits[0])
-        angular = [w for w in clipped if "'" + self.CLAMPED_ANGULAR + "'" in w][0]
-        self.assertIn("angular damping 2", angular)
-        self.assertIn("forced to zero on every step", angular)
-        self.assertIn("cannot keep spinning", angular)
-        linear = [w for w in clipped if "'" + self.CLAMPED_LINEAR + "'" in w][0]
-        self.assertIn("linear damping 1.5", linear)
-        self.assertIn("cannot fall, slide or coast", linear)
-
     def test_the_legal_high_band_is_not_reported_as_clamped(self):
         data = self.data
         control = body_of(data, self.LEGAL_HIGH)
@@ -596,43 +481,6 @@ class DegenerateClampFixtureTest(PhysicsCase):
         self.assertAlmostEqual(control["angular_damping_file"], 0.99, places=4)
         self.assertEqual([], [w for w in data["warnings"] if "'" + self.LEGAL_HIGH + "'" in w],
                          data["warnings"])
-
-    def test_the_linear_clamp_freezes_the_body_in_mid_air(self):
-        data = self.data
-        index = body_of(data, self.CLAMPED_LINEAR)["index"]
-        ys = [position(frame, index)[1] for frame in data["frames"]]
-        self.assertLess(max(ys) - min(ys), 1e-9, "the clamped rigid body actually moved: y range %r" % (max(ys) - min(ys),))
-        self.assertLess(max(speed(frame, index) for frame in data["frames"]), 1e-9)
-        legal = body_of(data, self.LEGAL_HIGH)["index"]
-        self.assertLess(position(data["frames"][-1], legal)[1], 0.9)
-        self.all_finite(data)
-
-    def test_the_degenerate_box_is_reported_as_zero_thickness(self):
-        warnings = self.data["warnings"]
-        hits = [w for w in warnings if "'" + self.PLATE + "'" in w and "zero thickness" in w]
-        self.assertEqual(1, len(hits), warnings)
-        self.assertIn("built as-is", hits[0])
-
-    def test_the_extreme_values_pass_through_unchanged_and_are_named(self):
-        data = self.data
-        zero = body_of(data, self.ZERO_FRICTION)
-        self.assertEqual(0.0, zero["friction_file"])
-        self.assertEqual(0.0, zero["friction_effective"])
-        self.assertEqual(0.0, zero["restitution_file"])
-        self.assertEqual(0.0, zero["restitution_effective"])
-        self.assertEqual(2, len(zero["extreme"]), zero["extreme"])
-        for item in zero["extreme"]:
-            self.assertIn("passed through unchanged", item)
-        huge = body_of(data, self.HUGE_MASS)
-        self.assertGreater(huge["mass"], 1e29)
-        self.assertEqual(huge["friction_effective"], huge["friction_file"])
-        self.assertEqual(huge["restitution_effective"], huge["restitution_file"])
-        self.assertFalse(huge["damping_clamped"], huge)
-        joined = "\n".join(data["extreme_values"])
-        self.assertIn("friction=0", joined)
-        self.assertIn("restitution=0", joined)
-        self.assertIn("linear_damping=0.9999", joined)
-        self.assertIn("angular_damping=0.99", joined)
 
     def test_reverse_proof_damping_back_to_legal_the_judgement_goes_red(self):
         with open(DEGENERATE_MODEL, "rb") as handle:

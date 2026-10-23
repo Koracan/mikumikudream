@@ -1,4 +1,5 @@
-"""削过（票 05）：原来这里钉的是4 条英文句子断言（例如「physical world is not advanced」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是4 条英文句子断言（例如「physical world is not advanced」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 07）：删掉的 --substeps 越界拒绝与 test_15_timeline 的同一拒绝重复（那里判退出码与旗标名）；重新立的条件：substeps 的允许集合变成产品自报的一格读数。"""
 import json
 import math
 import os
@@ -116,12 +117,6 @@ class DumpBonesPhysicsSeamTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0, out)
         self.assertIn("[FAIL] physics profile path does not exist", out)
         self.assertFalse(os.path.exists(path), path)
-
-    def test_substeps_outside_the_profile_is_refused(self):
-        proc, _ = dump("chain-sub3", self.MODEL, self.MOTION, 0, 5, "--profile", "stable", "--substeps", "3")
-        out = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, out)
-        self.assertIn("--substeps 3 is not allowed by the profile 'stable' (allowed [1, 2, 4])", out)
 
     def test_model_without_rigid_bodies_is_unaffected(self):
         model = os.path.join(FIXTURES, "append-chain.pmx")

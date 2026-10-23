@@ -1,4 +1,5 @@
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「physics world rewound」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「physics world rewound」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 07）：删掉的四条与别处同一件坏事 —— mode 0 带偏移那一臂是同一件的第二个输入；mode 2 的写回语义由 test_05_physics 的 RigidBodyModeTest 判；dump_bones 显示物理姿态与同一模块的写回读数重复；合成骨的 rest 锚点与 fixtures 上那条重复（后者是真实资产）。重新立合成锚点的条件：合成样本能表达真实资产表达不了的蒙皮缺陷。"""
 import json
 import math
 import os
@@ -238,15 +239,6 @@ class Mode0FollowTest(unittest.TestCase):
         self.assertLessEqual(abs(entry["body_delta"] - entry["bone_delta"]), 1e-6, entry)
         self.assertLessEqual(entry["max_delta_mismatch"], 1e-6, entry)
 
-    def test_mode0_body_with_an_offset_still_follows_the_bone(self):
-        self.assertIsNotNone(self.drop_report, self.drop_proc.stdout + self.drop_proc.stderr)
-        ground = [entry for entry in self.drop_report["mode0_follow"] if entry["body"] == "地面"]
-        self.assertEqual(len(ground), 1, self.drop_report["mode0_follow"])
-        entry = ground[0]
-        self.assertGreater(entry["bone_delta"], 0.5, entry)
-        self.assertGreater(entry["body_delta"], 0.5 * entry["bone_delta"], entry)
-        self.assertLessEqual(entry["max_delta_mismatch"], 0.1, entry)
-
 
 class WritebackAndConsumerTest(unittest.TestCase):
     @classmethod
@@ -270,26 +262,10 @@ class WritebackAndConsumerTest(unittest.TestCase):
             self.assertEqual(entry["mode"], "physics", entry)
             self.assertLessEqual(entry["max_distance"], 1e-4, entry)
 
-    def test_dump_bones_shows_the_physics_pose_for_driven_bones(self):
-        self.assertEqual(self.fk_proc.returncode, 0, self.fk_proc.stdout + self.fk_proc.stderr)
-        self.assertEqual(self.ph_proc.returncode, 0, self.ph_proc.stdout + self.ph_proc.stderr)
-        diff = max(abs(a - b) for a, b in zip(self.fk[(FRAMES, "リンク4")], self.ph[(FRAMES, "リンク4")]))
-        self.assertGreater(diff, 0.05, diff)
-
     def test_physics_does_not_move_bones_it_does_not_drive(self):
         for bone in ("全ての親", "アンカー"):
             for frame in (0, FRAMES):
                 self.assertEqual(self.fk[(frame, bone)], self.ph[(frame, bone)], (frame, bone))
-
-    def test_mode2_keeps_the_animated_position_and_takes_the_physics_rotation(self):
-        self.assertEqual(self.pair_fk_proc.returncode, 0, self.pair_fk_proc.stdout + self.pair_fk_proc.stderr)
-        self.assertEqual(self.pair_ph_proc.returncode, 0, self.pair_ph_proc.stdout + self.pair_ph_proc.stderr)
-        bone = "ブロック"
-        fk_matrix = self.pair_fk[(FRAMES, bone)]
-        ph_matrix = self.pair_ph[(FRAMES, bone)]
-        self.assertEqual(translation(fk_matrix), translation(ph_matrix))
-        rotation_diff = max(abs(a - b) for a, b in zip(fk_matrix[:9], ph_matrix[:9]))
-        self.assertGreater(rotation_diff, 1e-4, rotation_diff)
 
 
 class NegativeControlTest(unittest.TestCase):
@@ -325,29 +301,6 @@ class RestPoseSkinningAnchorTest(unittest.TestCase):
         original = pmx_vertex_positions(model)
         self.assertEqual(len(original), len(skinned))
         return max(math.dist(original[i], skinned[i]) for i in range(len(original)))
-
-    def test_synthetic_bdef1_bdef2_rest_pose_equals_the_pmx_original_vertices(self):
-        path = os.path.join(TMP, "t11-synthetic-bdef.pmx")
-        vertices = [
-            ((0.2, 1.0, 0.1), 0, [(1, 1.0)]),
-            ((0.3, 0.5, -0.2), 1, [(0, 0.25), (1, 0.75)]),
-        ]
-        bones = [("B0", -1, (0.0, 0.0, 0.0)), ("B1", 0, (0.0, 1.0, 0.0))]
-        with open(path, "wb") as handle:
-            handle.write(pmx_bytes_minimal("syn-rest", bones, vertices))
-        vertices_path = os.path.join(TMP, "t11-synthetic-vertices.jsonl")
-        if os.path.exists(vertices_path):
-            os.remove(vertices_path)
-        proc = run_mmdm("dump_bones", "--model", path, "--start", "0", "--end", "0",
-                        "--output", os.path.join(TMP, "t11-synthetic-bones.jsonl"),
-                        "--vertices", vertices_path)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        with open(vertices_path, "r", encoding="utf-8") as handle:
-            skinned = json.loads(handle.readline())["v"]
-        original = [entry[0] for entry in vertices]
-        worst = max(math.dist(original[i], skinned[i]) for i in range(len(original)))
-        print("[INFO] synthetic BDEF1/BDEF2 rest-pose skinning vs PMX original vertices: max error = %.3e" % worst)
-        self.assertLessEqual(worst, 1e-5)
 
     def test_rest_pose_skinning_on_the_fixtures_matches_the_asset_vertices(self):
         worst = max(self._max_error(name) for name in ("chain-hang", "collision-pair"))

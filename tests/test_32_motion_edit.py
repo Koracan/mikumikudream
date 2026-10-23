@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 07）：删掉的八条是 —— 一份冻结的 golden 曲线块（新旧对照）、平坦序槽位的第二个变体（留下"插入保持平坦序且只多一条"）、样本前提，以及五种拒绝收成"缺参 rc=2"、"未知骨点名"、"源不可复现带第一处差异的字节"三条。重新立被删拒绝的条件：那条拒绝有不同的读侧原因。"""
 import hashlib
 import os
 import struct
@@ -135,16 +136,6 @@ class FixtureRecordScriptTest(unittest.TestCase):
         cls.blob = read_bytes(cls.source)
         cls.records, cls.bone_end = bone_records(cls.blob)
         cls.bone = cls.records[0][0].decode("cp932", "replace")
-
-    def test_the_python_record_script_layout_matches_the_frozen_golden_block(self):
-        default = canonical_block([(20, 20, 107, 107)] * 4)
-        golden = bytes([
-            20, 20, 0, 0, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107,
-            20, 20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0,
-            20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0, 0,
-            20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0, 0, 0,
-        ])
-        self.assertEqual(default, golden, "the canonical block layout of this file does not agree with the golden bytes of ticket 25")
 
     def test_the_fixture_block_carries_a_non_default_Y_curve(self):
         raw = self.records[0][2][47:111]
@@ -286,27 +277,6 @@ class InterleavedPrototypeTest(unittest.TestCase):
         self.assertEqual(got[self.bone_end + BONE_STRIDE:], self.blob[self.bone_end:],
                          "a section other than the bone section (morph/camera/IK...) was changed")
 
-    def test_insert_slot_is_after_the_source_record_at_flat_index_4(self):
-        work = ensure_work()
-        out = os.path.join(work, "prototype-insert-slot.vmd")
-        if os.path.exists(out):
-            os.remove(out)
-        proc = run_mmdm("motion_set_key", "--model", self.model, "--motion", self.source,
-                        "--bone", self.bone, "--frame", "10", "--rotation", "0,0,0,1", "--output", out)
-        self.assertEqual(proc.returncode, 0, output_text(proc))
-        records, _ = bone_records(read_bytes(out))
-        inserted = [i for i, r in enumerate(records)
-                    if r[0].decode("cp932", "replace") == self.bone and r[1] == 10]
-        self.assertEqual(len(inserted), 1, "the number of inserted records is not 1")
-        self.assertEqual(inserted[0], 5, "the new record is not after 左腕@0 (index 4)")
-        self.assertEqual(records[4][1], 0)
-        self.assertEqual(records[6][1], 0, "the records after 5 must not be pushed out of the way")
-
-    def test_the_prototype_really_has_non_canonical_blocks(self):
-        non_canonical = [r for r in self.records if r[2][47:111] != canonical_block(curve_fields(r[2][47:111]))]
-        self.assertGreaterEqual(len(non_canonical), 100,
-                                "content-rich.vmd has fewer than 100 non-canonical interpolation blocks (measured 107) => the target is gone")
-
     def test_replace_keeps_a_non_canonical_block_of_the_edited_record(self):
         work = ensure_work()
         bone = "センター"
@@ -398,23 +368,6 @@ class RefusalTest(unittest.TestCase):
                       "--frame", "0", "--rotation", "0,0,0,1"],
                      1, ["Kokoro-no-such-bone", "motion_set_key", "is not in model", "bones"])
 
-    def test_frame_out_of_range_is_named(self):
-        self._refuse("set-frame-out-of-range",
-                     ["--model", self.model, "--motion", self.source, "--bone", self.bone,
-                      "--frame", "99999", "--rotation", "0,0,0,1"],
-                     1, ["99999", "outside [0,", "max frame"])
-
-    def test_delete_without_a_key_is_named(self):
-        self._refuse("delete-missing",
-                     ["--model", self.model, "--motion", self.source, "--bone", self.bone,
-                      "--frame", "7"],
-                     1, ["no key at frame 7", "nothing to delete"])
-
-    def test_no_new_value_is_a_flag_scope_refusal_with_rc_2(self):
-        self._refuse("set-no-value",
-                     ["--model", self.model, "--motion", self.source, "--bone", self.bone, "--frame", "0"],
-                     2, ["--translation", "--rotation", "no new value"])
-
     def test_missing_required_param_is_rc_2(self):
         work = ensure_work()
         out = os.path.join(work, "set-missing-bone.vmd")
@@ -425,29 +378,6 @@ class RefusalTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, output_text(proc))
         self.assertIn("--bone", output_text(proc))
         assert_no_product(self, out)
-
-    def test_degenerate_rotation_is_named(self):
-        self._refuse("set-degenerate-rotation",
-                     ["--model", self.model, "--motion", self.source, "--bone", self.bone,
-                      "--frame", "0", "--rotation", "0,0,0,0"],
-                     1, ["degenerate", "motion_set_key"])
-
-    def test_ambiguous_duplicate_records_are_refused(self):
-        work = ensure_work()
-        hand = os.path.join(work, "duplicate-frame30.vmd")
-        count = struct.unpack_from("<i", self.blob, HEADER)[0]
-        body_start = HEADER + 4
-        section = self.blob[body_start:body_start + BONE_STRIDE * count]
-        duplicate = (self.blob[:HEADER] + struct.pack("<i", count + 1) + section
-                     + section[BONE_STRIDE:2 * BONE_STRIDE] + self.blob[body_start + BONE_STRIDE * count:])
-        with open(hand, "wb") as handle:
-            handle.write(duplicate)
-        records, _ = bone_records(duplicate)
-        self.assertEqual(sum(1 for r in records if r[1] == 30), 2, "the hand-built sample did not produce two records on the same frame")
-        self._refuse("set-ambiguous",
-                     ["--model", self.model, "--motion", hand, "--bone", self.bone,
-                      "--frame", "30", "--rotation", "0,0,0,1"],
-                     1, ["records at frame 30", "AMBIGUOUS", "nothing was written"])
 
     def test_a_source_the_internal_representation_cannot_carry_is_refused(self):
         source = mmd_authored(*CAM_AUTHORED_REL)

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 07）：删掉的两条是第三次切换的幂等与其红臂，它与"切回来保留它原有的世界"那一对判同一件事。重新立的条件：第三次切换落点与第二次不同。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -478,34 +479,6 @@ class TheSwitchAndTheResetTest(unittest.TestCase):
                                         self.after_export, moved)
         self.assertTrue(problems, "a switch back that moved the world frame is still judged as fine")
         self.assertIn(WORLD_FRAME, "\n".join(problems))
-
-    def test_switching_back_and_forth_is_idempotent(self):
-        self.assertTrue(os.path.isfile(self.switched_again_path), "the second switch wrote no bone dump")
-        problems = bit_for_bit_problems("the third reading against the first",
-                                        self.sha(self.switched_again_path), self.sha(self.switched_path),
-                                        "bone dumps")
-        first = fields(self.to_export_log)
-        third = fields(self.to_export_again_log)
-        for cell in (WORLD_START, REBUILT, REQUESTS, REASON, REPLAYED):
-            if first.get(cell) != third.get(cell):
-                problems.append("the third switch's %s reads %r while the first one read %r: switching back and forth"
-                                " must be idempotent" % (cell, third.get(cell), first.get(cell)))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_third_switch_that_lands_elsewhere_turns_that_criterion_red(self):
-        control = bit_for_bit_problems("the third reading against the first",
-                                       self.sha(self.switched_again_path), self.sha(self.switched_path), "bone dumps")
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        problems = bit_for_bit_problems("the third reading against the first", self.sha(self.rt_path),
-                                        self.sha(self.switched_path), "bone dumps")
-        self.assertTrue(problems, "the real-time world's bytes pass as the third switch's reading")
-        doctored = self.to_export_again_log.replace(REASON + "=frame-rewound", REASON + "=same-frame-rerun")
-        self.assertNotEqual(doctored, self.to_export_again_log,
-                            "the anchor for this counter-proof is not in the reading")
-        first = fields(self.to_export_log)
-        third = fields(doctored)
-        self.assertNotEqual(first.get(REASON), third.get(REASON),
-                            "the two readings this counter-proof compares do not actually differ")
 
 
 

@@ -1,3 +1,4 @@
+"""第四刀（票 07）：删掉的两条是注入前提（两份 dump 的帧集相同、FK 轨迹真的在动）—— 下面四条的产品读数各自已经把它们变成不可能。重新立的条件：某条产品读数不再覆盖"样本没动"这种失败。"""
 import json
 import os
 import shutil
@@ -98,14 +99,6 @@ class StartFrameIsTheAuthorPoseTest(unittest.TestCase):
                         "--output", zero_out)
         assert proc.returncode == 0, proc.stdout + proc.stderr
         cls.phys_start0 = load_worlds(zero_out)
-
-    def test_the_two_dumps_cover_the_same_frames(self):
-        self.assertEqual(sorted(self.fk), sorted(self.phys))
-        self.assertGreater(len(self.fk), 0)
-
-    def test_the_fk_trajectory_really_moves(self):
-        bone = "落下物"
-        self.assertGreater(max_abs_diff(self.fk[(START, bone)], self.fk[(START + 1, bone)]), 1e-3)
 
     def test_the_start_frame_is_the_authors_pose_for_control_bones_only(self):
         for bone in CONTROL_BONES:
