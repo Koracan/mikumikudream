@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是2 条英文句子断言（例如「no live host」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 # -*- coding: utf-8 -*-
+"""mcp 骨架。
+
+原来 state help 那条还判 kind 列表里没有旧 session 家族，是旧物已删；
+今天只判 help 答复的 kind 与 --api-json 声明的 kind 逐格相等。旧动词 session 仍按 rc=3 被拒，
+那是“陌生名字被拒绝”的产品行为。重新立旧 kind 缺席的判据：产品把 kind 闭集报成格。
+"""
 import ast
 import json
 import os
@@ -527,9 +533,6 @@ class NoLiveWindowTest(unittest.TestCase):
         self.assertEqual(sorted(entry.get("kind") for entry in answered),
                          sorted(kind for kind, entries in declared.items() if entries),
                          "help did not answer for every kind this name really has in --api-json: %s"
-                         % fold(as_text(state_help.stdout)))
-        self.assertNotIn("session", [entry.get("kind") for entry in answered],
-                         "help still answers a session kind for this name (that family is gone): %s"
                          % fold(as_text(state_help.stdout)))
         gone = run_bash_shim(STAGE, ["session", "state"], data_dir=self.data)
         self.assertEqual(gone.returncode, 3, "the deleted verb session is still answered: %s"

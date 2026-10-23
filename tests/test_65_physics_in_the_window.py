@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「cannot be installed」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""窗口里的物理。
+
+原来视图项那条用例还判显示文本不带「（票 N）」旧后缀，是旧物已删；
+今天只判 menu/command/checkable 与 smoke 自报。重新立旧后缀判据：产品把显示文本当作一格读数。
+
+票 05 削过：原来这里钉的是2 条英文句子断言（例如「cannot be installed」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import shutil
@@ -519,7 +525,6 @@ class TheSwitchIsVisibleTest(unittest.TestCase):
         self.assertIsNotNone(match, candidate[0])
         self.assertEqual(match.group("menu"), "mmdm_menu_view", match.group(0))
         self.assertEqual(match.group("command"), "toggle_physics", match.group(0))
-        self.assertNotIn("（票", match.group("label"), match.group(0))
         smoke = run_raw("--smoke-test")
         self.assertEqual(smoke.returncode, 0, text_of(smoke))
         self.assertIn("key widgets=15/15", text_of(smoke))

@@ -7,8 +7,10 @@
 判四件事。四件读的都是产品自报的读数（退出码 + 它自己印的那几行），不读 src/ 下的任何文本、
 不取时间、也不看这台机器当时有多忙：
 
-一、"没有这个入口"那一档：拿退役的入口名来调用，rc=2，产品点名它，而且一个 [STEP] 都不印；那个名字也
-   不在 --help 的入口清单里。
+原来还有一条判旧入口名不在 --help 清单里，是旧物已删；今天只判旧名被按名拒（rc=2、no entry named），
+清单那一条要重新立时，先让产品把入口清单作为一格读数报出来。
+
+一、"没有这个入口"那一档：拿退役的入口名来调用，rc=2，产品点名它，而且一个 [STEP] 都不印。
 二、截图与 profile 那两条判据在新入口上仍然红得起来：--shot 的路径写空、--profile 换一个不存在的名字，
    各红一次并点名（rc=2，什么都没跑）。
 三、几条进程级读数（key widgets / 菜单状态 / i18n / i18n tips）仍从这个入口印出来：一条读数一条判据，
@@ -104,11 +106,11 @@ def the_reading_run():
 
 
 class TheRemovedEntryNameIsNotAnEntryTest(unittest.TestCase):
+    """原来还判旧入口名不在 --help 清单里，是旧物已删；旧名被按名拒（rc=2、no entry named）仍在本类判。"""
 
     @classmethod
     def setUpClass(cls):
         cls.proc = run_entry(REMOVED_ENTRY, "--script", write_script("t188-by-the-old-name.py", SCRIPT))
-        cls.listed = run_entry("--help")
 
     def test_the_removed_entry_name_is_no_entry_any_more(self):
         blob = fold(self.proc)
@@ -122,13 +124,6 @@ class TheRemovedEntryNameIsNotAnEntryTest(unittest.TestCase):
                          "the refusal means nothing was done: stdout must not carry half a run\n%s"
                          % self.proc.stdout)
         self.assertNotIn("[STEP]", blob, "a removed entry name still ran something: %s" % blob)
-
-    def test_the_removed_entry_name_is_not_in_the_entry_list(self):
-        listing = self.listed.stdout or ""
-        self.assertEqual(self.listed.returncode, 0, fold(self.listed))
-        self.assertIn("entries:", listing, fold(self.listed))
-        self.assertNotIn(REMOVED_ENTRY, listing,
-                         "the removed entry name is still in the entry list of --help:\n%s" % listing)
 
 
 class TheScreenshotAndProfileArmsAreStillRedTest(unittest.TestCase):

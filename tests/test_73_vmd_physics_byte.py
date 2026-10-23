@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「content-rich.vmd: file level read then write is byte for byte」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""VMD 第 63 字节与烘焙写零。
+
+原来还有一条判「旧 warning code vmd.physics_flag_not_exposed 不再出现」，是旧物已删；
+今天只判第 63 字节真的为 0、反证能红，以及另一个 warning code 仍会发。
+重新立旧 code 的判据：产品把它作为一格读数报出来。
+
+票 05 削过：原来这里钉的是1 条英文句子断言（例如「content-rich.vmd: file level read then write is byte for byte」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+"""
 import json
 import os
 import shutil
@@ -236,12 +243,6 @@ class ThePerFileWarningIsGoneTest(unittest.TestCase):
         data[50 + 4] = 0x81
         data[50 + 5] = 0x20
         write_bytes(cls.mutated, bytes(data))
-
-    def test_a_motion_with_bone_tracks_no_longer_reports_the_physics_byte_warning(self):
-        codes = inspect_warning_codes(CONTENT_PMX, CONTENT_VMD)
-        self.assertNotIn("vmd.physics_flag_not_exposed", codes,
-                         "that per-file byte warning is still being emitted: %r" % codes)
-        print("[t73] the load warning codes of content-rich.vmd: %r" % codes)
 
     def test_the_other_vmd_warnings_still_fire(self):
         codes = inspect_warning_codes(CONTENT_PMX, self.mutated)

@@ -7,6 +7,9 @@
 那些判的都是同一句"这一份在包里、它就是那一份"，现在只判一处：tests/test_84b_packaged_api_doc.py
 （被打包那一趟渲染出来、进了包内清单、清单里的摘要等于盘上字节），逐节与逐指针的那半直接不要了
 （一份文档换一种写法是合法改动）。重新立的条件：有人发现包内那三份文档从打包器之外的地方进包。
+
+票 03：help 那条原来还判 kind 列表里没有旧 session 家族，是旧物已删；今天只判每个可见名字的
+help 真的说它是 operator。重新立旧 kind 缺席的判据：产品把 kind 闭集报成格。
 """
 import ast
 import io
@@ -747,9 +750,6 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                 kinds = [entry.get("kind") for entry in (helped.get("help") or [])]
                 self.assertIn("operator", kinds,
                               "help does not say that %r is an operator: %r" % (name, kinds))
-                self.assertNotIn("session", kinds,
-                                 "help still answers a session kind for %r (that family is gone): %r"
-                                 % (name, kinds))
 
 
     def test_a_wrong_data_root_is_red_and_names_where_it_looked(self):

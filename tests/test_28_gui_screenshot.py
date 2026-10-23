@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""截图入口。
+
+原来 HelpPinsTest 还判四条旧 flag 不在帮助第一段，是旧物已删；
+今天只判帮助真的列出四个当前入口。重新立旧 flag 缺席的判据：产品把入口参数表作为一格读数。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import ast
 import os
@@ -796,14 +801,11 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
 
 class HelpPinsTest(unittest.TestCase):
 
-    def test_the_first_stage_lists_entries_and_no_legacy_flag(self):
+    def test_the_first_stage_lists_the_entries(self):
         proc = run_gui("--help")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         first_stage = entry_listing_text(proc)
-        for legacy in ("--screenshot ", "--screenshot-size WxH", "--rhi-probe", "--viewport-dump"):
-            self.assertNotIn(legacy, first_stage,
-                             "the first stage of the help still carries that old-shape sentence %r (nothing parses it any more)" % legacy)
         for entry in ("screenshot", "timeline_window", "viewport_render", "gizmo_window"):
             self.assertIn(entry, first_stage, "the list in the first stage of the help is missing the entry %r" % entry)
 
