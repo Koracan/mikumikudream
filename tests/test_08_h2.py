@@ -95,13 +95,21 @@ class H2Case(unittest.TestCase):
 
 
 class H2NotExecutedTest(H2Case):
-
-    def test_invalid_json(self):
+    def test_executed_false_with_a_pass_verdict_is_still_not_executed(self):
         directory = self.fresh_dir()
-        self.write_h2(directory, None, raw="{ this is not json")
+        self.write_h2(directory, {
+            "schema": "mmdm.h2/1",
+            "h2_executed": False,
+            "not_executed_reason": "oracle 未采集",
+            "summary": {"verdict": "PASS", "criteria_total": 3, "passed": 3, "failed": 0, "not_executed": 0},
+            "criteria": [{"id": "amplitude", "verdict": "PASS", "ratio": 1.0, "thresholds": [0.8, 1.2]},
+                         {"id": "decay_tau", "verdict": "PASS", "ratio": 1.0, "thresholds": [0.7, 1.3]},
+                         {"id": "dominant_frequency", "verdict": "PASS", "ratio": 1.0, "thresholds": [0.5, 2.0]}],
+        })
         _, document = report(os.path.join(directory, "manifest.json"))
         self.assert_not_executed(document)
-        self.assertIn("not a valid JSON object", document["h2"]["reason"])
+        self.assertEqual(document["h2"]["summary"]["passed"], 0)
+        self.assertIn("h2_executed=false", document["h2"]["detail"])
 
 
 class H2ExecutedTest(H2Case):

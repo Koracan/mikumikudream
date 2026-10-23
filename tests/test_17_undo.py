@@ -347,24 +347,6 @@ class UndoCase(unittest.TestCase):
 
 class UndoRestoresTheRecordedBytesTest(UndoCase):
 
-    def test_1_counterexample_the_inverse_operator_does_not_give_the_source_bytes_back(self):
-        bone, frame = self.delete_bone, self.delete_frame
-        key = next(item for item in tracks_of(self.parsed)[bone] if item["frame"] == frame)
-        proc, data = self.undo_run("c1-inverse", [delkey_op(bone, frame),
-                                                  setkey_op(bone, frame, translation_of(key),
-                                                             rotation_of(key))])
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        restored = op_of(data, 1)
-        self.assertTrue(restored["ok"], "%r" % (restored["error"],))
-        self.assertNotEqual(data["edit_after_sha256"], data["edit_before_sha256"],
-                            "the inverse operator went bit-for-bit back to the pre-edit state => criterion 1 cannot tell the two candidates apart (it has no teeth)")
-        self.assertNotEqual(restored["edit"]["product_sha256"], self.source_sha256,
-                            "the product bytes of the inverse operator equal the source file => criterion 1 cannot tell the two candidates apart")
-        print("[t17] criterion 1 counterexample (the inverse operator): flat in the source %d, the inverse "
-              "operator puts it in the frame-neighbour slot %d => digest %s != %s"
-              % (self.delete_flat, self.delete_slot, data["edit_after_sha256"][:16],
-                 data["edit_before_sha256"][:16]))
-
     def test_5_adr_0009_holds_after_undo_the_world_is_rebuilt(self):
         bone, frame = self.replace_key["bone"], self.replace_key["frame"]
         key = self.replace_key
@@ -387,6 +369,36 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
         print("[t17] criterion 5 %s@%d: source %s / after the edit %s / after the undo %s"
               % (bone, frame, reference_pose[:16], edit["pose_after_sha256"][:16],
                  undo["pose_after_sha256"][:16]))
+
+    def test_1_undo_of_a_deleted_key_gives_the_source_bytes_and_the_load_digest_back(self):
+        bone, frame, flat, slot, gap = (self.delete_bone, self.delete_frame, self.delete_flat,
+                                        self.delete_slot, self.delete_gap)
+        proc, data = self.undo_run("c1-delete-undo", [delkey_op(bone, frame), "undo"])
+        delete, undo = op_of(data, 0), op_of(data, 1)
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        self.assertEqual(data["violation"], "", data["violation"])
+        self.assertTrue(delete["ok"], "the delete step did not go through: %r" % (delete["error"],))
+        self.assertNotEqual(delete["edit"]["before_sha256"], delete["edit"]["after_sha256"],
+                            "the edit did not change the edit data => this criterion is empty")
+        self.assertTrue(undo["ok"], "the undo did not go through: %r" % (undo["error"],))
+        self.assertEqual(undo["undo_top_before"], delete["undo_top"],
+                         "the undo did not take the top of the stack of **that** transaction")
+        self.assertEqual(undo["undo_digest_after"], data["edit_before_sha256"],
+                         "after the undo edit_digest() did not go back bit for bit to the pre-edit value (%s != %s)"
+                         % (undo["undo_digest_after"], data["edit_before_sha256"]))
+        self.assertEqual(data["edit_after_sha256"], data["edit_before_sha256"],
+                         "at the end of the whole run the edit data did not go back to the moment of loading")
+        self.assertEqual(undo["undo_product_sha256"], self.source_sha256,
+                         "the product bytes after the undo differ from the source file bytes (%s != %s)"
+                         % (undo["undo_product_sha256"], self.source_sha256))
+        self.assertEqual(undo["undo_depth"], 1, "the undo changed the depth of the stack")
+        self.assertEqual(undo["undo_cursor"], 0, "after the undo the cursor is not 0")
+        self.assertEqual(undo["undo_top"], "", "after the undo the top of the stack should be empty (there is nothing left to undo)")
+        self.assertEqual(undo["undo_record_calls"], delete["undo_record_calls"],
+                         "the undo pushed onto the stack by itself (record was called one time too often)")
+        print("[t17] criterion 1, carrier %s@%d: flat in the source %d / the frame-neighbour slot %d (gap %d); "
+              "after the undo the product == the source %s"
+              % (bone, frame, flat, slot, gap, self.source_sha256[:16]))
 
 
 class ScrubDoesNotTouchTheStackTest(UndoCase):

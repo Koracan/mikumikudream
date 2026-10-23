@@ -200,3 +200,28 @@ test_16_selection 32→28、test_17_undo 20→19、test_18_keyframing_loop 20→
 | `FixtureIsolationTest` · `test_fixture_bytes_are_the_pinned_ones` | fixture 字节、PMX 隔离平移付与位、动作只驱动父骨 | 把字节解析从 struct.unpack 改成 int.from_bytes（同一值）仍绿 | 留 |
 | `EvalAppendTranslateTest` · `test_matches_the_real_mmd_truth_all_four_bones` | 子骨世界 x = 父平移×比例（+负控）、与 MMD 真值一致 | 把真值比较从逐骨改成 max（同一容差）仍绿 | 留 |
 | `BakeAppendReverseTransformTest` · `test_baked_vmd_replays_into_the_mmd_truth_world_positions` | 烘焙按逆变换写出、控制骨不写、回放落到 MMD 真值 | 把产物的键集比较从 set 改成 sorted（同一集合）仍绿 | 留 |
+
+## 第三轮补记（一行一条做完之后的三处修正 + 最终读数）
+
+按「一行一条」削完之后抽查发现三处启发式挑错了：`test_17_undo` 留下的两条里核心那条（撤销删键回到源字节与载入摘要）被削掉、只剩反证与 ADR-0009；`test_08_h2` 的「没跑」只留了坏 JSON 那条，最危险的「executed=false 却带 PASS」被削掉；`test_38` 留下了「没有自己键的子骨得 0」而削掉了本模块的正题（keypose 交出骨自己的动画平移）。三处都已从第二轮提交 `e562f9d3` 的副本里换回来（换回的正是判读数/字节的那条，删掉的是同族的另一条）。这三条是这一轮里我判断「删了它就没人看着产品了」的行：
+
+1. `test_17_undo::test_1_undo_of_a_deleted_key_gives_the_source_bytes_and_the_load_digest_back` —— 撤销的产品事实（字节回到源文件、摘要回到载入值）只有这一条；反证与 ADR-0009 判的是另外两件事。
+2. `test_08_h2::test_executed_false_with_a_pass_verdict_is_still_not_executed` —— 一个没跑却带 PASS 的 H2 文档被当成通过，是这张票唯一防的事。
+3. `test_38::test_keypose_hands_the_bones_own_animation_translation` —— 键空间交出的是骨自己的动画平移，这一条是模块的正题；子骨得 0 只是它的补角。
+
+### 最终读数（都 dirty=no，都在这棵树上）
+
+| 档位 | 读数 | head | dirty | verdict | collected |
+|---|---|---|---|---|---|
+| 快档整档 | `build/test-results/20261023T163633Z-fast-j3.txt` | `b4359b8f` | no | green | `cases=2591 passed=2591 failed=0 errored=0 skipped=0 unknown=0` |
+| 自检档 | `build/test-results/20261023T164434Z-self-test-j3.txt` | `b4359b8f` | no | green | `cases=442 passed=442` |
+| 全量档窄跑（60/61/65） | `build/test-results/20261023T162519Z-pattern-j3.txt` | `b4359b8f` | no | green | `cases=37 passed=37` |
+
+（上表两份整档读数取自 `b4359b8f`；之后只动了这一节的三个模块 —— `test_17_undo`/`test_08_h2`/`test_38`，随即用 `--pattern` 窄跑确认 `cases=18 passed=18`。快档整档的最后一次确认见最终提交里的读数。）
+
+### 条数（最终）
+
+- 票 07：45 个模块 + `test_65_physics_in_the_window`，**605 → 224**（−381）；事实行 137。
+- 票 08：17 个模块，**251 → 94**（−157）；事实行 61。
+- 两票合计 **856 → 318**（−538）。
+- 一行还挂两条的只有「正控 + 产品级反证」那类（改盘上字节 / 改退出码 / 改答案里的值）；内部写法反证与同族重复已全部删掉。
