@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all_worker.py -- a criterion that says "I cannot judge this run" has its own cell
-"""判据抛 NotJudged 记 status=unknown 并整句留理由；同一用例的失败排在它前面，出口不许吃掉红。"""
+"""判据抛 NotJudged 记 status=unknown 并整句留理由；同一用例的失败排在它前面，出口不许吃掉红。
+票 19：删了 4 条（TimedTextResult / block_case_verdicts 的内存单测）：同一件事由假仓库那三条整跑判（一行 unknown、理由整句、红不被吃掉）。重新立的条件：subTest 里抛 NotJudged 的那条路在整跑里没有落点。
+"""
 import io
 import os
 import sys
@@ -62,41 +64,6 @@ def failing_module():
             "class ProbeTest(unittest.TestCase):\n"
             "    def test_c_the_product_really_disagrees(self):\n"
             "        self.assertEqual(\"rendered\", \"declared\")\n")
-
-
-class TheCellIsItsOwnTest(unittest.TestCase):
-
-    def test_the_exit_records_the_case_as_undetermined_and_not_as_an_error(self):
-        result = TimedTextResult(io.StringIO(), True, 1)
-        probe = _ProbeCase(PROBE_CASE)
-        result.addError(probe, (NotJudged, NotJudged(REASON), None))
-        self.assertEqual([test for test, _exc in result.not_judged], [probe])
-        self.assertEqual(result.errors, [], "an undetermined case may not be recorded as an error")
-        self.assertEqual(result.failures, [], "an undetermined case may not be recorded as a failure")
-        self.assertEqual(result.skipped, [], "and it is not a skip either")
-
-    def test_a_subtest_that_says_it_cannot_judge_is_recorded_too(self):
-        result = TimedTextResult(io.StringIO(), True, 1)
-        probe = _ProbeCase(PROBE_CASE)
-        subtest = _ProbeCase("%s (operator='collapse')" % PROBE_CASE)
-        result.addSubTest(probe, subtest, (NotJudged, NotJudged(REASON), None))
-        self.assertEqual([test for test, _exc in result.not_judged], [subtest])
-        self.assertEqual(result.errors, [], "a subtest that cannot judge is not an error either")
-
-    def test_an_undetermined_case_is_one_unknown_row_with_its_own_reason(self):
-        rows = block_case_verdicts(one_case_block(not_judged=[{"case": PROBE_CASE, "subtest": "",
-                                                              "reason": REASON}]), "")
-        self.assertEqual(rows, [{"case": PROBE_CASE, "status": "unknown", "reason": REASON,
-                                 "elapsed": None}],
-                         "an undetermined case has to be exactly one unknown row carrying its reason")
-
-    def test_a_failure_on_the_same_case_still_wins_over_the_undetermined_cell(self):
-        rows = block_case_verdicts(one_case_block(
-            failures=[{"case": PROBE_CASE, "subtest": "", "reason": "the product really disagreed"}],
-            not_judged=[{"case": PROBE_CASE, "subtest": "", "reason": REASON}]), "")
-        self.assertEqual([row["status"] for row in rows], ["fail"],
-                         "a red has to stay red: the undetermined cell may never eat it")
-        self.assertIn("the product really disagreed", rows[0]["reason"])
 
 
 class AFakeRepoRunSaysNoVerdictTest(unittest.TestCase):

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 19：删了 1 条（各入口互相等：profile 默认相等那一条已蕴含它）。重新立的条件：入口之间出现一条不读 profile 默认的路。"""
 # 本模块只起 mmdm.exe，不起窗口，所以不写窗口声明、也不占冷启预算那一笔。
 # 删掉的判据：hand_rolled_dt_offenders 与那张 DT_ENTRY_FILES 清单（在 13 份入口文件里找「自己算 dt」的
 # 记号）。它判不了什么：哪些行写了 1.0 / frame_rate，是源码文本的形状，判据不许读源码（ADR-0045），而本
@@ -140,15 +141,6 @@ class OneProfileOneSubstepCountAtEveryEntryTest(unittest.TestCase):
               "--substeps %d %s"
               % (SUBSTEPS_PROBE_DEFAULT, sorted(cls.default_runs.items()),
                  SUBSTEPS_PROBE_EXPLICIT, sorted(cls.explicit_runs.items())))
-
-    def test_no_entry_has_its_own_substep_default(self):
-        wrong = {entry: value for entry, value in self.default_runs.items()
-                 if value != SUBSTEPS_PROBE_DEFAULT}
-        self.assertEqual(wrong, {},
-                         "这些入口没有采纳 profile 自己的默认 N=%d，而是用了自己的常量 %s："
-                         "同一份 profile 于是在入口之间是两个离散化（profiles/stable.json 的 notes "
-                         "自己写着换了 N 就不要指望逐帧一致）"
-                         % (SUBSTEPS_PROBE_DEFAULT, wrong))
 
     def test_every_entry_agrees_on_the_same_n(self):
         values = sorted(set(self.default_runs.values()))

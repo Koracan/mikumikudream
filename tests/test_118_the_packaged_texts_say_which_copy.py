@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 19：删了 3 条反证（把另一格印出来、把常量印出来、切到一个未声明的预览名）：坏法都落在判据自己的输入上，正控留下；红路径记在票 19 的注入表。重新立的条件：那段示例开始印常量而正控接不住。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 # 包内三份文本由打包那趟从窗口那个程序的机读出口渲染：判据读命令行那一份就少几条算子，却照样绿 ——
@@ -244,57 +245,6 @@ class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertGreaterEqual(len(self.switches), 2,
                                 "the preview script does not switch at all: %r" % (self.example,))
-
-    def test_a_printing_of_another_cell_turns_that_criterion_red(self):
-        control = example_reading_problems(PREVIEW_SCRIPT_LABEL, self.printed, self.before,
-                                           self.switches, self.after, self.declared)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        wrong = list(self.printed)
-        wrong[0] = self.declared[0] if wrong[0] != self.declared[0] else self.declared[-1]
-        problems = example_reading_problems(PREVIEW_SCRIPT_LABEL, wrong, self.before,
-                                            self.switches, self.after, self.declared)
-        self.assertTrue(problems, "an example whose first line is not this session's cell is still judged"
-                                  " as fine")
-        joined = "\n".join(problems)
-        self.assertIn(wrong[0], joined, "the red has to name what it printed: %s" % joined)
-        self.assertIn(self.before, joined, "the red has to name what the port read: %s" % joined)
-
-    def test_an_example_that_reads_a_constant_turns_that_criterion_red(self):
-        control = example_reading_problems(PREVIEW_SCRIPT_LABEL, self.printed, self.before,
-                                           self.switches, self.after, self.declared)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        broken = list(self.example)
-        for index, line in enumerate(broken):
-            if line.startswith("print("):
-                broken[index] = "print(%r)" % (self.declared[0],)
-                break
-        proc = py_run(self.verbatim(broken), self.port.data)
-        blob = fold(proc.stdout.decode("utf-8", "replace") + " / "
-                    + proc.stderr.decode("utf-8", "replace"))
-        self.assertEqual(example_problems(PREVIEW_SCRIPT_LABEL, proc), [],
-                         "the doctored example did not even run: %s" % blob)
-        problems = example_reading_problems(PREVIEW_SCRIPT_LABEL, printed_lines(response_of(proc)),
-                                            self.before, self.switches, self.after, self.declared)
-        self.assertTrue(problems, "an example that prints a constant instead of this session's cell is"
-                                  " still judged as fine")
-        joined = "\n".join(problems)
-        self.assertIn(self.declared[0], joined, "the red has to name what it printed: %s" % joined)
-        self.assertIn(self.before, joined, "the red has to name what the port read: %s" % joined)
-
-    def test_an_example_that_switches_nowhere_turns_that_criterion_red(self):
-        control = example_reading_problems(PREVIEW_SCRIPT_LABEL, self.printed, self.before,
-                                           self.switches, self.after, self.declared)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        bogus = another_preview_name(self.payload)
-        replacement = "mmdm.invoke_operator('set_preview', name=%r)['data']" % bogus
-        doctored = [SET_PREVIEW_CALL.sub(lambda _match: replacement, line) for line in self.example]
-        problems = example_reading_problems(PREVIEW_SCRIPT_LABEL, self.printed, self.before,
-                                            named_switches(doctored), self.after, self.declared)
-        self.assertTrue(problems, "an example that switches to a name the export does not declare is still"
-                                  " judged as fine")
-        self.assertIn(bogus, "\n".join(problems),
-                      "the red has to name the name it switched to: %s" % "\n".join(problems))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

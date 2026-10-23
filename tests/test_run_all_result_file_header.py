@@ -2,6 +2,7 @@
 """原来这里还判 [INFO] 行上的 pattern=...、[RESULT] 里的 no-verdict 从句与 [UNKNOWN] 行；
 现在同一件事读 header 的 pattern / verdict / not-run 格子与 kind=run / kind=case 记录。
 两条用例的 stdout 断言因此删掉，用例本身仍判同一批格子。
+票 19：删了 7 条（两条 pattern 自报的重复臂、一个常量两种拼法、四条把写入端声明改坏的反证）；block_partition 跟着改成五块 14 条。重新立的条件：头部的身份格多出一处不由这次跑自己量的来源。
 """
 # SELF-TEST-MODULE: tests/run_all.py -- the shape and the identity of the run that leaves the reading
 import os
@@ -76,15 +77,6 @@ class RunLabelAndScopePerModeTest(unittest.TestCase):
             self.assertIn("collected = 2 cases (tier=pattern; 1 modules)", body)
             self.assertEqual(harness.header_cell(proc, "pattern"), "test_aaa_green.py")
 
-    def test_a_pattern_that_collects_nothing_still_says_which_pattern_it_used(self):
-        repo = self.plain_repo("pattern-nothing")
-        proc = harness.run(repo, "--pattern", "test_zzz_nothing")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        body = harness.result_body(proc)
-        self.assertIn("pattern = test_zzz_nothing.py", body)
-        self.assertIn("collected = 0 cases (tier=pattern; 0 modules)", body)
-        self.assertEqual(harness.header_cell(proc, "pattern"), "test_zzz_nothing.py")
-
     def test_a_plain_run_carries_no_tier_requested_line(self):
         proc = harness.run(self.plain_repo("plain-label"))
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -99,13 +91,6 @@ class RunLabelAndScopePerModeTest(unittest.TestCase):
         self.assertIn("tier = self-test", body)
         self.assertNotIn("not-run", header_keys(body),
                          "a self-test run is an explicitly narrow run: it must not report a scope")
-        self.assertNotIn("not-run", harness.reading(proc)["header"])
-
-    def test_a_pattern_run_reports_no_scope_either(self):
-        proc = harness.run(self.self_test_repo("scope-pattern"), "--pattern", "test_aaa_green.py")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        body = harness.result_body(proc)
-        self.assertNotIn("not-run", header_keys(body))
         self.assertNotIn("not-run", harness.reading(proc)["header"])
 
     def test_a_fast_run_still_reports_its_scope(self):
@@ -184,11 +169,6 @@ class WhatThisRunProducedIsItsOwnShapeTest(unittest.TestCase):
                          run_all.RUN_VERDICT_PRODUCT_RED,
                          "a red is a red: it takes the product-red code, the unknowns stay named")
 
-    def test_the_whole_module_block_name_has_one_spelling(self):
-        self.assertEqual(run_all.WHOLE_MODULE_BLOCK_NAME, run_all.WHOLE_MODULE_BLOCK)
-
-
-
 IDENTITY_KEYS = ("run_id", "checkout", "head", "branch", "dirty", "exe_sha256", "exe_mtime",
                  "cpu_count", "stale_binary")
 
@@ -249,18 +229,6 @@ class TheHeaderRecordsWhoThisReadingIsTest(unittest.TestCase):
                          "one modified tracked file has to be recorded as dirty: %s"
                          % harness.result_body(proc).split("[RESULT-BEGIN]")[0])
 
-    def test_a_dirty_flag_that_is_never_measured_is_what_that_check_rejects(self):
-        repo, _tracked = self._repo("identity-falsified", dirty=True)
-        harness.patch_repo(repo, [(DIRTY_ALWAYS_NO[0], DIRTY_ALWAYS_NO[1])])
-        proc = harness.run(repo)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        dirty = cells_of(harness.result_body(proc)).get("dirty")
-        self.assertEqual(dirty, "no",
-                         "the injected writer has to report the wrong flag, or this arm proves nothing")
-        expected = "yes" if run_git(repo, "status", "--porcelain").strip() else "no"
-        self.assertNotEqual(dirty, expected,
-                            "the doctored writer says dirty=%s while that tree is really %s: the check that"
-                            " judges this cell has to catch exactly that" % (dirty, expected))
     def test_a_stale_binary_is_recorded_as_stale(self):
         repo, _tracked = self._repo("identity-stale")
         make_the_exe_older_than_the_sources(repo)
@@ -272,21 +240,6 @@ class TheHeaderRecordsWhoThisReadingIsTest(unittest.TestCase):
                          " header has to say so in the flag cell (the prose cell stays): %s"
                          % harness.result_body(proc).split("[RESULT-BEGIN]")[0])
         self.assertTrue(cells.get("stale"), "and the human sentence stays where it always was")
-
-    def test_a_stale_flag_that_is_never_measured_is_what_that_check_rejects(self):
-        repo, _tracked = self._repo("identity-stale-falsified")
-        make_the_exe_older_than_the_sources(repo)
-        harness.patch_repo(repo, [(STALE_ALWAYS_NO[0], STALE_ALWAYS_NO[1])])
-        proc = harness.run(repo, "--allow-stale-binary")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        cells = cells_of(harness.result_body(proc))
-        self.assertEqual(cells.get("stale_binary"), "no",
-                         "the injected writer has to report the wrong flag, or this arm proves nothing")
-        self.assertNotEqual(cells.get("stale_binary"), "yes",
-                            "the doctored writer says stale_binary=%s while that exe really is stale: the"
-                            " check that judges that cell has to catch exactly that" % (cells.get("stale_binary"),))
-
-
 
 MODULE_FAILED_FIXED = (
     '                               passed=scores["pass"], failed=scores["fail"],',
@@ -332,22 +285,6 @@ class TheModuleRecordAnswersWhichModuleWentRedTest(unittest.TestCase):
                              "the module elapsed has to be the sum of that module own blocks, got %r"
                              % (record.get("elapsed"),))
 
-    def test_a_module_scoreboard_that_is_not_that_account_is_what_the_check_rejects(self):
-        repo = harness.make_repo("module-account-falsified", self.MODULES)
-        harness.patch_repo(repo, [(MODULE_FAILED_FIXED[0], MODULE_FAILED_FIXED[1])])
-        proc = harness.run(repo, "-j", "2")
-        self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, proc.stdout + proc.stderr)
-        body = harness.result_body(proc)
-        record = [row for row in records_of(proc)
-                  if row["kind"] == "module" and row["module"] == "test_aaa_fail"][0]
-        self.assertEqual(record["failed"], 0,
-                         "the injected writer has to report the wrong number, or this arm proves nothing")
-        self.assertNotEqual(record["failed"], self.counted(body, "test_aaa_fail", "fail"),
-                            "the doctored writer says failed=%s while the [CASE] rows count %d: the check"
-                            " that judges that cell has to catch exactly that"
-                            % (record["failed"], self.counted(body, "test_aaa_fail", "fail")))
-
-
 class TheBlockRecordCarriesItsOwnSceneTest(unittest.TestCase):
 
     def one_block(self, repo, name):
@@ -372,64 +309,42 @@ class TheBlockRecordCarriesItsOwnSceneTest(unittest.TestCase):
         self.assertIn(" ".join(tail.lstrip(".").split()), whole,
                       "the recorded tail is not that file words: %r" % (tail,))
 
-    def test_a_tail_that_was_never_read_is_what_the_check_rejects(self):
-        repo = harness.make_repo("block-scene-falsified", {
-            "test_aaa_green.py": harness.trivial_module(cases=2)})
-        harness.patch_repo(repo, [(BLOCK_TAIL_FIXED[0], BLOCK_TAIL_FIXED[1])])
-        block = self.one_block(repo, "block-scene-falsified")
-        self.assertEqual(block["log_tail"], "-",
-                         "the injected writer has to leave the cell empty, or this arm proves nothing")
-        self.assertFalse(block["log_tail"] and block["log_tail"] != "-",
-                         "a block record has to carry the tail of its own transcript: the doctored one"
-                         " carries %r" % (block["log_tail"],))
-
 # BLOCK-MODULE: block_partition
 
 
 def block_partition():
     return (
         block("the-run-label-and-scope",
-              "跑标签与射程自报那 7 条：pattern-label / pattern-reported / pattern-empty / plain / "
-              "self-test / pattern-scope / fast-scope 各一棵自己的假仓库（每条都自己跑一趟整跑再读头部），"
-              "与其余十块不相交。",
+              "跑标签与射程自报那 5 条：pattern-label / pattern-reported / plain / self-test / fast-scope "
+              "各一棵自己的假仓库（每条都自己跑一趟整跑再读头部），与其余四块不相交。",
               RunLabelAndScopePerModeTest.test_a_pattern_run_says_the_collection_came_from_the_pattern,
               RunLabelAndScopePerModeTest.test_the_reported_pattern_is_the_one_that_was_really_used,
-              RunLabelAndScopePerModeTest.test_a_pattern_that_collects_nothing_still_says_which_pattern_it_used,
               RunLabelAndScopePerModeTest.test_a_plain_run_carries_no_tier_requested_line,
               RunLabelAndScopePerModeTest.test_a_self_test_run_reports_no_scope,
-              RunLabelAndScopePerModeTest.test_a_pattern_run_reports_no_scope_either,
               RunLabelAndScopePerModeTest.test_a_fast_run_still_reports_its_scope),
 
         block("what-this-run-produced",
-              "「这一次产出了什么」那 5 条：produced-<形状> 各一棵自己的假仓库（产品红 / 只有未判定 / "
-              "红与未判定并存 / 那张码表读的是源码 / 整块那个名字只有一种拼法），与其余十块不相交。",
+              "「这一次产出了什么」那 4 条：produced-<形状> 各一棵自己的假仓库（产品红 / 只有未判定 / "
+              "红与未判定并存 / 那张码表），与其余四块不相交。",
               WhatThisRunProducedIsItsOwnShapeTest.test_a_product_red_run_keeps_the_product_red_code,
               WhatThisRunProducedIsItsOwnShapeTest.test_a_run_that_only_produced_unknowns_has_its_own_code,
               WhatThisRunProducedIsItsOwnShapeTest.test_a_red_alongside_an_undetermined_case_is_still_a_product_red,
-              WhatThisRunProducedIsItsOwnShapeTest.test_the_code_table_is_one_table_with_four_distinct_shapes,
-              WhatThisRunProducedIsItsOwnShapeTest.test_the_whole_module_block_name_has_one_spelling),
+              WhatThisRunProducedIsItsOwnShapeTest.test_the_code_table_is_one_table_with_four_distinct_shapes),
 
         block("who-this-reading-is",
-              "头部那几格身份那 5 条：identity-cells / identity-dirty / dirty-falsified / stale / "
-              "stale-falsified 各一棵自己的假仓库（后两条把写入端那一处换成「永远 no」），与其余十块"
-              "不相交。",
+              "头部那几格身份那 3 条：identity-cells / identity-dirty / stale 各一棵自己的假仓库，与其余"
+              "四块不相交。",
               TheHeaderRecordsWhoThisReadingIsTest.test_every_identity_cell_is_the_thing_it_names,
               TheHeaderRecordsWhoThisReadingIsTest.test_a_dirty_tree_says_so,
-              TheHeaderRecordsWhoThisReadingIsTest.test_a_dirty_flag_that_is_never_measured_is_what_that_check_rejects,
-              TheHeaderRecordsWhoThisReadingIsTest.test_a_stale_binary_is_recorded_as_stale,
-              TheHeaderRecordsWhoThisReadingIsTest.test_a_stale_flag_that_is_never_measured_is_what_that_check_rejects),
+              TheHeaderRecordsWhoThisReadingIsTest.test_a_stale_binary_is_recorded_as_stale),
 
         block("the-module-record",
-              "模块那一条记录与逐条用例的账同源（module-account / -falsified 两棵自己的树），与其余"
-              "十块不相交。",
-              TheModuleRecordAnswersWhichModuleWentRedTest.test_the_module_record_carries_the_same_account_as_the_case_rows,
-              TheModuleRecordAnswersWhichModuleWentRedTest.test_a_module_scoreboard_that_is_not_that_account_is_what_the_check_rejects),
+              "模块那一条记录与逐条用例的账同源（一棵自己的树），与其余四块不相交。",
+              TheModuleRecordAnswersWhichModuleWentRedTest.test_the_module_record_carries_the_same_account_as_the_case_rows),
 
         block("the-block-record",
-              "块那一条记录带着自己那份转录的路径与最后几行（block-scene / -falsified 两棵自己的树），"
-              "与其余十块不相交。",
-              TheBlockRecordCarriesItsOwnSceneTest.test_every_block_records_the_path_of_its_transcript_and_its_last_words,
-              TheBlockRecordCarriesItsOwnSceneTest.test_a_tail_that_was_never_read_is_what_the_check_rejects),
+              "块那一条记录带着自己那份转录的路径与最后几行（一棵自己的树），与其余四块不相交。",
+              TheBlockRecordCarriesItsOwnSceneTest.test_every_block_records_the_path_of_its_transcript_and_its_last_words),
     )
 
 

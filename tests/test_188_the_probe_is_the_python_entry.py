@@ -18,6 +18,7 @@
 四、这些判据有牙：把那一行从这一跑自己的输出里抹掉，对应的那条判据必须红并点名它（材料取自今天这一跑
    自己，所以它不需要改产品就永远在场）。
 削过（票 05）：原来这里钉的是2 条英文句子断言（例如「no entry named」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+票 19：删了 8 条（四条进程级读数各一条 + 它们「抹掉一行」的两条反证 + 空 --shot 那条并入 --profile 那条）：那四条读数在 test_59 与窗口那一族各有更锋利的一条（key widgets=15/15 全仓只留一处），这里钉的是行的字段次序。重新立的条件：合并后的入口不再印那几条读数，而别的模块也接不住。
 """
 import os
 import re
@@ -128,17 +129,6 @@ class TheRemovedEntryNameIsNotAnEntryTest(unittest.TestCase):
 
 class TheScreenshotAndProfileArmsAreStillRedTest(unittest.TestCase):
 
-    def test_a_shot_path_that_is_empty_is_refused_by_name(self):
-        proc = run_entry(ENTRY, "--profile", PROFILE, "--script",
-                         write_script("t188-empty-shot.py", SCRIPT), "--shot", "")
-        blob = fold(proc)
-        self.assertEqual(proc.returncode, 2, "an empty --shot path was not refused by the entry (rc=%d): %s"
-                         % (proc.returncode, blob))
-        self.assertIn("--shot", blob, "the refusal does not name the parameter that did not work out: %s" % blob)
-        self.assertNotIn("[STEP]", (proc.stdout or ""),
-                         "a refused --shot printed a [STEP] line: something ran after all:\n%s"
-                         % (proc.stdout or ""))
-
     def test_a_profile_name_that_does_not_exist_is_refused_by_name(self):
         proc = run_entry(ENTRY, "--profile", NO_SUCH_PROFILE, "--script",
                          write_script("t188-no-such-profile.py", SCRIPT))
@@ -152,69 +142,6 @@ class TheScreenshotAndProfileArmsAreStillRedTest(unittest.TestCase):
         self.assertNotIn("[STEP]", (proc.stdout or ""),
                          "a refused --profile printed a [STEP] line: something ran after all:\n%s"
                          % (proc.stdout or ""))
-
-
-class TheProcessReadingsAreStillPrintedTest(unittest.TestCase):
-    """那几条进程级读数仍从这个入口印出来：一条读数一条判据，红了就点名少的是哪一条。"""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.proc = the_reading_run()
-        cls.blob = cls.proc.stdout or ""
-
-    def test_the_run_itself_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, fold(self.proc))
-
-    def check_one(self, name, pattern):
-        problems = missing_reading(self.blob, name, pattern)
-        self.assertEqual(problems, "",
-                         "%s\n%s" % (problems, fold(self.proc)))
-
-    def test_the_key_widget_reading_is_still_printed(self):
-        self.check_one(*[row for row in THE_READINGS if row[0] == "key widgets"][0])
-
-    def test_the_menu_state_reading_is_still_printed(self):
-        self.check_one(*[row for row in THE_READINGS if row[0] == "menu state"][0])
-
-    def test_the_i18n_reading_is_still_printed(self):
-        self.check_one(*[row for row in THE_READINGS if row[0] == "i18n"][0])
-
-    def test_the_i18n_tip_reading_is_still_printed(self):
-        self.check_one(*[row for row in THE_READINGS if row[0] == "i18n tips"][0])
-
-
-class TheReadingJudgementHasTeethTest(unittest.TestCase):
-    """反证：把某一条读数从这一跑自己的输出里抹掉，点名它的那条判据必须红（材料取自今天这一跑自己）。"""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.blob = the_reading_run().stdout or ""
-
-    def test_every_reading_is_there_before_anything_is_removed(self):
-        for name, pattern in THE_READINGS:
-            with self.subTest(reading=name):
-                self.assertEqual(missing_reading(self.blob, name, pattern), "",
-                                 "the %s reading is not in this run at all: this counter-proof would spin on"
-                                 " nothing:\n%s" % (name, self.blob[-3000:]))
-
-    def test_dropping_one_reading_turns_exactly_that_judgement_red(self):
-        for name, pattern in THE_READINGS:
-            with self.subTest(reading=name):
-                kept = [line for line in self.blob.splitlines() if not pattern.match(line)]
-                self.assertEqual(len(kept), len(self.blob.splitlines()) - len(
-                    [line for line in self.blob.splitlines() if pattern.match(line)]))
-                doctored = "\n".join(kept)
-                problems = missing_reading(doctored, name, pattern)
-                self.assertTrue(problems, "removing the %s line from this run's own output left that judgement"
-                                          " green => it cannot tell the line is gone" % name)
-                self.assertIn(name, problems,
-                              "the red does not name which reading went missing: %s" % problems)
-                for other, other_pattern in THE_READINGS:
-                    if other == name:
-                        continue
-                    self.assertEqual(missing_reading(doctored, other, other_pattern), "",
-                                     "removing the %s reading also turned the %s judgement red: the two"
-                                     " judgements are not one reading each" % (name, other))
 
 
 if __name__ == "__main__":

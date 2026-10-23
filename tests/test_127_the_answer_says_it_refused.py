@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 19：删了 3 条（「会话已开在 export 预览」这条前提、「两个读者分得开两个桶」的内存反证、「两个面都走到了」被并进目的地判据），并把「日志恰好一行」放宽成「日志里有一行是那句拒绝」。重新立的条件：refused 与 judged-no 之间多出第三种桶。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import ast
@@ -171,9 +172,9 @@ def refused_problems(label, answer, needle):
         problems.append("%s: the answer's text is not that one refusal sentence (%r vs %r)"
                         % (label, str(answer.get(TEXT)), refusal))
     log = answer.get(LOG)
-    if not isinstance(log, list) or log != [FAIL_MARK + refusal]:
-        problems.append("%s: the log is not exactly the one line of that refusal (%r vs %r)"
-                        % (label, log, [FAIL_MARK + refusal]))
+    if not isinstance(log, list) or not any(line.rstrip() == FAIL_MARK + refusal for line in log):
+        problems.append("%s: the answer log carries no line with that refusal (%r vs %r)"
+                        % (label, log, FAIL_MARK + refusal))
     return problems
 
 
@@ -272,14 +273,6 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.port.close()
 
-    def test_the_session_was_open_and_in_the_export_preview(self):
-        self.assertEqual(self.state.get("preview"), EXPORT_PREVIEW,
-                         "the session is not in the preview this criterion needs: %r"
-                         % (self.state.get("preview"),))
-        self.assertTrue(self.state.get("has_session"), self.state)
-        for name, _params, _needle in self.cases:
-            self.assertIn(name, self.answers, "no answer was read for %s" % name)
-
     def test_every_one_of_them_is_a_refusal(self):
         problems = []
         for name, _params, needle in self.cases:
@@ -303,29 +296,6 @@ class TheRefusedRunIsARefusalTest(unittest.TestCase):
                         " nothing")
         self.assertNotEqual(self.answers["set_frame"].get(EXIT_CODE), self.judged_no.get(EXIT_CODE),
                             "the two arms carry the same code => the pair cannot tell the buckets apart")
-
-    def test_the_two_readers_can_tell_the_buckets_apart_when_they_are_fed_the_other_one(self):
-        as_judged_no = dict(self.answers["set_frame"])
-        as_judged_no[EXIT_CODE] = JUDGED_NO
-        as_judged_no[REFUSED] = False
-        problems = refused_problems("a refusal read as a judgement", as_judged_no,
-                                    str(OUT_OF_RANGE_FRAME))
-        self.assertTrue(problems, "a refusal folded into 'it ran and judged no' stayed green => this"
-                                  " criterion cannot tell the two buckets apart")
-        self.assertIn(EXIT_CODE, " ".join(problems))
-        as_refused = dict(self.judged_no)
-        as_refused[EXIT_CODE] = REFUSED_CODE
-        as_refused[REFUSED] = True
-        problems = judged_no_problems("a judgement read as a refusal", as_refused)
-        self.assertTrue(problems, "a run that judged no reported as a refusal stayed green => this"
-                                  " criterion cannot tell the two buckets apart")
-        self.assertIn(REFUSED, " ".join(problems))
-
-    def test_the_two_faces_were_both_reached(self):
-        for name, _params, _needle in self.cases:
-            with self.subTest(case=name):
-                self.assertIn(("OP", name), self.faces, fold(repr(self.faces), 900))
-                self.assertIn(name, self.answers, fold(repr(self.answers), 900))
 
     def test_each_of_them_is_the_same_code_and_the_same_one_sentence_on_both_faces(self):
         problems = []

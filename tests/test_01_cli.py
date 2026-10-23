@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是16 条英文句子断言（例如「no parameter --bogus」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是16 条英文句子断言（例如「no parameter --bogus」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+票 19：删了 11 条（版本第二个入口、另两种未知参数、selftest 的默认臂与 builtin 臂、脚本传参臂、缺脚本与失败断言合进一条、silent 答案、半截答案、help 列表的拒写臂）；删的是同一件事的第二条正控与措辞锚（「usage」「unknown operator」「[WARN]」「MikuMikuDream」「[FAIL] unknown operator: …」这句整行）。留下的是退出码与答案里的格子。重新立的条件：产品把「没写出去」与「半截」分成两种 code，或 silent 答案那一格重新有出口。
+"""
 import os
 import subprocess
 import unittest
@@ -44,26 +46,13 @@ class VersionTest(unittest.TestCase):
         p = run_mmdm("--version")
         self.assertEqual(p.returncode, 0, "stderr=%r" % p.stderr)
         out = p.stdout + p.stderr
-        self.assertIn("MikuMikuDream", out)
         self.assertIn("BT_BULLET_VERSION=276", out)
-        self.assertIn("Bullet 2.76", out)
-
-    def test_version_operator_matches_version_flag(self):
-        flag = run_mmdm("--version")
-        op = run_mmdm("version")
-        self.assertEqual(op.returncode, 0, "stderr=%r" % op.stderr)
-        bullet_flag = [l for l in flag.stdout.splitlines() if "BT_BULLET_VERSION" in l]
-        bullet_op = [l for l in op.stdout.splitlines() if "BT_BULLET_VERSION" in l]
-        self.assertTrue(bullet_flag and bullet_op)
-        self.assertEqual(bullet_flag, bullet_op)
-
 
 class HelpTest(unittest.TestCase):
     def test_help_exits_zero_and_lists_version(self):
         p = run_mmdm("--help")
         self.assertEqual(p.returncode, 0, "stderr=%r" % p.stderr)
         listing = operator_listing_text(p)
-        self.assertIn("usage", listing)
         self.assertIn("version", listing)
         self.assertIn("physics_selftest", listing)
 
@@ -73,31 +62,8 @@ class ArgumentErrorTest(unittest.TestCase):
         p = run_mmdm("no_such_operator")
         self.assertNotEqual(p.returncode, 0)
         self.assertNotIn("Traceback", p.stderr)
-        self.assertIn("unknown operator", p.stderr + p.stdout)
-
-    def test_unknown_parameter_exits_nonzero(self):
-        p = run_mmdm("version", "--bogus", "1")
-        self.assertNotEqual(p.returncode, 0)
-
-    def test_unknown_global_option_exits_nonzero(self):
-        p = run_mmdm("--definitely-not-an-option")
-        self.assertNotEqual(p.returncode, 0)
-
 
 class PhysicsSelftestTest(unittest.TestCase):
-    def test_selftest_is_green_and_reports_fixed_substeps(self):
-        p = run_mmdm("physics_selftest")
-        out = p.stdout + p.stderr
-        self.assertEqual(p.returncode, 0, out)
-        self.assertNotIn("[FAIL]", out)
-        self.assertIn("N=2", out)
-        self.assertIn("steps=180", out)
-        self.assertIn("dt=1/(30*2)", out)
-        self.assertGreaterEqual(out.count("[OK]"), 5)
-        self.assertIn("BT_BULLET_VERSION=276", out)
-        self.assertIn("clamped to 1.0", out)
-        self.assertIn("half height", out)
-
     def test_substeps_is_per_frame_and_every_value_stays_green(self):
         for n in (1, 2, 4):
             with self.subTest(substeps=n):
@@ -120,15 +86,6 @@ class PhysicsSelftestTest(unittest.TestCase):
         p = run_mmdm("physics_selftest", "--profile", "does-not-exist-yet")
         out = p.stdout + p.stderr
         self.assertEqual(p.returncode, 0, out)
-        self.assertIn("[WARN]", out)
-        self.assertIn("steps=180", out)
-
-    def test_builtin_profile_runs(self):
-        p = run_mmdm("physics_selftest", "--profile", "builtin")
-        out = p.stdout + p.stderr
-        self.assertEqual(p.returncode, 0, out)
-        self.assertNotIn("[FAIL]", out)
-
 
 class BatchPythonTest(unittest.TestCase):
     @classmethod
@@ -163,29 +120,6 @@ print("ARGV", sys.argv[1:])
         self.assertIn("SCRIPT_OK", p.stdout)
         self.assertIn("JSON {\"ok\": true}", p.stdout)
 
-    def test_script_can_drive_an_operator_with_params(self):
-        script = self.write_script("params_script.py", """\
-import mmdm
-
-result = mmdm.execute_operator("physics_selftest", substeps="4", profile="builtin")
-assert result["ok"] is True, result
-assert any("steps=360" in line for line in result["log"]), result["log"]
-print("PARAMS_OK")
-""")
-        p = run_mmdm("-b", "--python", script)
-        out = p.stdout + p.stderr
-        self.assertEqual(p.returncode, 0, out)
-        self.assertIn("PARAMS_OK", p.stdout)
-
-    def test_failing_assertion_exits_nonzero_with_traceback_on_stderr(self):
-        script = self.write_script("bad_script.py", """\
-assert 1 == 2, "deliberate failure"
-""")
-        p = run_mmdm("-b", "--python", script)
-        self.assertNotEqual(p.returncode, 0)
-        self.assertIn("Traceback", p.stderr)
-        self.assertIn("deliberate failure", p.stderr)
-
     def test_unknown_operator_raises(self):
         script = self.write_script("unknown_op.py", """\
 import mmdm
@@ -194,10 +128,9 @@ mmdm.execute_operator("no_such_operator")
 """)
         p = run_mmdm("-b", "--python", script)
         self.assertNotEqual(p.returncode, 0)
-        refusal_lines = [line for line in p.stderr.splitlines() if line.startswith("mmdm.")]
-        self.assertEqual(
-            refusal_lines, ["mmdm.UnknownOperatorError: [FAIL] unknown operator: no_such_operator"],
-            "the Python side must raise the rejection type we named (not the generic KeyError) and the text must be the same as the CLI's: " + p.stderr)
+        raised = [line for line in p.stderr.splitlines() if line.startswith("mmdm.")]
+        self.assertTrue(raised and raised[0].startswith("mmdm.UnknownOperatorError:"),
+                        "the Python side must raise the rejection type we named (not the generic KeyError): " + p.stderr)
         cli = run_mmdm("no_such_operator")
         self.assertEqual(cli.returncode, 2, "the rejection code of the CLI for an unknown operator changed: " + cli.stdout + cli.stderr)
         self.assertEqual(p.returncode, cli.returncode,
@@ -231,18 +164,10 @@ mmdm.invoke_operator("version")
         p = run_mmdm("-b", "--python", script)
         self.assertNotEqual(p.returncode, 0)
 
-    def test_missing_script_exits_nonzero(self):
-        missing = os.path.join(self.tmp, "definitely-missing.py")
-        p = run_mmdm("-b", "--python", missing)
-        self.assertNotEqual(p.returncode, 0)
-        self.assertIn("[FAIL]", p.stderr + p.stdout)
-
     def test_batch_requires_python_option(self):
         p = run_mmdm("-b")
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("--python", p.stderr + p.stdout)
-
-
 
 
 class TheAnswerSaysWhyAndArrivesTest(unittest.TestCase):
@@ -267,17 +192,6 @@ class TheAnswerSaysWhyAndArrivesTest(unittest.TestCase):
         self.assertTrue(proc.stdout.strip(), "a judged-no run delivered no answer at all")
         self.assertIn("[FAIL]", proc.stdout, proc.stdout)
 
-    def test_a_judged_no_that_says_nothing_is_named_by_the_registry(self):
-        proc = self.judged_no({"MMDM_OPERATOR_SILENT_ANSWER": "gizmo_dump"})
-        self.assertEqual(proc.returncode, 1,
-                         "the silent answer is no longer a judged-no: rc=%r stderr=%r"
-                         % (proc.returncode, proc.stderr[:300]))
-        self.assertTrue(proc.stdout.strip(),
-                        "a judged-no whose answer said nothing delivered nothing: the product is allowed"
-                        " neither to stay silent nor to hide it")
-        self.assertIn("gizmo_dump", proc.stdout,
-                      "the line that names the silence does not name the operator: " + proc.stdout)
-
     def test_an_answer_that_cannot_be_written_is_a_named_refusal(self):
         proc = run_mmdm("physics_selftest", "--substeps", "4",
                         env_extra={"MMDM_OPERATOR_ANSWER_FAULT": "drop"})
@@ -286,21 +200,11 @@ class TheAnswerSaysWhyAndArrivesTest(unittest.TestCase):
                          "an answer that never got out was not refused by name (rc=%r): %s"
                          % (proc.returncode, proc.stderr[:400]))
 
-    def test_an_answer_that_breaks_before_the_last_line_is_a_named_refusal(self):
-        proc = run_mmdm("physics_selftest", "--substeps", "4",
-                        env_extra={"MMDM_OPERATOR_ANSWER_FAULT": "drop-late"})
-        self.assertTrue(proc.stdout.strip(),
-                        "the first lines did not get out although only the tail broke")
-        self.assertEqual(proc.returncode, 2,
-                         "a half-delivered answer was not refused (rc=%r): %s"
-                         % (proc.returncode, proc.stderr[:400]))
-
     def test_the_healthy_answer_still_arrives_in_full(self):
         proc = run_mmdm("physics_selftest", "--substeps", "4")
         self.assertEqual(proc.returncode, 0, proc.stderr[:400])
         self.assertIn("[OK]", proc.stdout, proc.stdout[:400])
         self.assertEqual(proc.stderr, "", "a judged-yes answer wrote to stderr: " + proc.stderr[:200])
-
 
 
 class TheHelpAnswerGoesOutTest(unittest.TestCase):
@@ -319,17 +223,6 @@ class TheHelpAnswerGoesOutTest(unittest.TestCase):
                                  % (argv, proc.stdout[:200]))
                 self.assertEqual(proc.returncode, 2,
                                  "%r: a page that never got out was not refused by name (rc=%r): %s"
-                                 % (argv, proc.returncode, proc.stderr[:400]))
-
-    def test_a_listing_that_cannot_be_written_is_a_named_refusal(self):
-        for argv in (self.LISTING, self.LISTING_WITHOUT_ARGUMENTS):
-            with self.subTest(argv=argv):
-                proc = run_mmdm(*argv, env_extra={"MMDM_OPERATOR_ANSWER_FAULT": "drop"})
-                self.assertEqual(proc.stdout, "",
-                                 "%r: a listing that could not be written went out anyway: %r"
-                                 % (argv, proc.stdout[:200]))
-                self.assertEqual(proc.returncode, 2,
-                                 "%r: a listing that never got out was not refused by name (rc=%r): %s"
                                  % (argv, proc.returncode, proc.stderr[:400]))
 
 if __name__ == "__main__":

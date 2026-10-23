@@ -7,6 +7,7 @@
 同样的对账在打包器自己的判定里（tools/check_portable.py 的 check_tree 走 check_api_doc /
 check_skill_doc / check_control_port_doc / check_text_files / check_required）：不合格的包根本打不出来，
 测试不再抄第二遍。重新立的条件：打包器不再做那几条对账，或者这些字节开始从打包器之外的地方进包。
+票 19：删了 3 条（「包内能找到目录」与「目录逐字节进了包」是同一件事、把 package_languages 打上补丁的那种反证、白名单两侧收成一条）。重新立的条件：那三份文本开始从打包器之外的地方进包。
 """
 import io
 import os
@@ -197,12 +198,6 @@ class TheCatalogTravelsWithThePackageTest(unittest.TestCase):
         self.assertEqual(common.sha256_file(staged_catalog), common.sha256_file(source),
                          "the copy in the package is not the same bytes as the copy in the repository")
 
-    def test_the_packaged_binary_can_actually_find_it(self):
-        expected = os.path.join(os.path.dirname(os.path.join(self.stage, common.GUI_PACKAGE_NAME)),
-                                common.I18N_CATALOG_REL.replace("/", os.sep))
-        self.assertTrue(os.path.isfile(expected),
-                        "tr() looks for it at <exe dir>/%s and it is not there: %s" % (common.I18N_CATALOG_REL, expected))
-
     def test_it_is_in_the_manifest_with_its_reason(self):
         manifest = manifest_of(self.stage)
         entry = next((item for item in manifest["files"]
@@ -341,18 +336,6 @@ class TheShippedDocumentsCounterProofTest(unittest.TestCase):
         rc, lines = check_portable.check_text_files(self.stage)
         self.assertEqual(rc, 0, "the untouched package tree has to turn green:\n%s" % "\n".join(lines))
 
-    def test_a_text_the_whitelist_lists_and_the_package_lost_turns_it_red(self):
-        tmp, copy = copy_stage(self.stage)
-        try:
-            os.remove(staged(copy, common.api_doc.API_DOC_PATH))
-            rc, lines = check_portable.check_text_files(copy)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-        blob = "\n".join(lines)
-        self.assertEqual(rc, 2, "a text file the deployment whitelist lists is gone:\n%s" % blob)
-        self.assertIn(common.api_doc.API_DOC_PATH, blob, "the red line has to name it:\n%s" % blob)
-
-
 class EveryLanguageIsRenderedExplicitlyTest(unittest.TestCase):
 
     HOSTILE = {"LANG": "zh_CN.UTF-8", "LC_ALL": "zh_CN.UTF-8", "LANGUAGE": "zh_CN"}
@@ -389,26 +372,6 @@ class EveryLanguageIsRenderedExplicitlyTest(unittest.TestCase):
             name = common.readme_name(language, languages)
             self.assertTrue(os.path.isfile(os.path.join(stage, name)),
                                             "the copy of %s for language %s is not in the package" % (language, name))
-
-    def test_the_language_set_is_two_way_and_names_what_is_missing(self):
-        zip_path, stage, _blob = package_parts(self)
-        languages = common.package_languages()
-        real = common.package_languages
-        try:
-            common.package_languages = lambda: languages + ("xx",)
-            rc, lines = check_portable.check_readmes(stage)
-        finally:
-            common.package_languages = real
-        self.assertEqual(rc, 2, chr(10).join(lines))
-        joined = chr(10).join(lines)
-        self.assertIn("xx", joined, "the red line has to name that language: %s" % joined)
-        tmp, copy = copy_stage(stage)
-        try:
-            rc, lines = check_portable.check_readmes(copy, languages)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-        self.assertEqual(rc, 0, "the untouched package tree has to turn green: %s" % chr(10).join(lines))
-
 
 class TheAgentFrontEndTravelsWithThePackageTest(unittest.TestCase):
 

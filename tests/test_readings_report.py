@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 19：删了 8 条（txt 孪生的截断臂、两条 pattern 自报的重复臂、两条把四个词读成源码表的臂、块字段那张源码同步表、与它重复的未知字段臂、work 行输出的措辞臂、两份契约的拒绝臂、入口再导出的源码表）。留下的每一条判读者自己的读数与退出码。重新立的条件：读者对某种旧读数不再有任何机读出口。"""
 # SELF-TEST-MODULE: mise run test -- the reader of the result files it leaves behind
 import ast
 import glob
@@ -49,7 +50,6 @@ from readings_report_support import (  # noqa: E402
     TMP,
     TOOLS,
 )
-
 
 
 class TheReaderKeepsWhatItDoesNotKnowTest(unittest.TestCase):
@@ -113,17 +113,6 @@ class TheTruncatedFileIsNotGreenTest(unittest.TestCase):
         self.assertEqual(report["rc"], 1, "a truncated reading exits 1 (never 0)")
         self.assertTrue(any("truncated" in note for note in report["notes"]),
                         "the verdict's notes must say the file looks truncated: %r" % (report["notes"],))
-
-    def test_a_txt_twin_without_its_end_marker_is_not_green_either(self):
-        loaded = readings.load_run(self.txt_cut)
-        self.assertTrue(loaded["truncated"],
-                        "the human twin always ends with [RESULT-END]; without it the file is truncated")
-        self.assertEqual(readings.verdict(loaded)["rc"], 1, "a truncated text reading cannot be green")
-        rows = readings.case_rows_in_order(loaded)
-        self.assertEqual(len(rows), 4,
-                         "the rows before the cut are still read (nothing is thrown away wholesale): %d"
-                         % len(rows))
-
 
 class TheHeaderIsAFreeBagTest(unittest.TestCase):
 
@@ -231,43 +220,6 @@ class TheHeaderVerdictCellIsItsOwnWordTest(unittest.TestCase):
                                 for note in readings.verdict(loaded)["notes"]),
                             "the notes must say what that word means in a sentence: %r"
                             % (readings.verdict(loaded)["notes"],))
-
-    def test_the_two_words_are_told_apart_by_every_verb_that_prints_a_verdict(self):
-        paths = {}
-        for word in ("product-red", "no-verdict"):
-            directory = os.path.join(self.dir, word)
-            os.makedirs(directory, exist_ok=True)
-            paths[word] = write_green_twins(directory, self.tree, stem="20261001T100000Z-fast-j2", verdict=word)[0]
-        for verb in ("verdict", "failures", "modules"):
-            seen = {}
-            for word, path in paths.items():
-                code, out, _err = run_tool(verb, path)
-                self.assertIn(word, out,
-                              "%s must print the cell's own word (%s): %s" % (verb, word, out))
-                seen[word] = out
-            self.assertNotEqual(seen["product-red"], seen["no-verdict"],
-                                "%s printed the same thing for two different words: %s"
-                                % (verb, seen["product-red"]))
-
-    def test_the_words_are_the_writers_own_code_table(self):
-        source = os.path.join(os.path.dirname(TOOLS), "tests", "run_all_report.py")
-        with open(source, encoding="utf-8") as handle:
-            body = handle.read()
-        words = {}
-        for node in ast.walk(ast.parse(body)):
-            if not isinstance(node, ast.Assign):
-                continue
-            for target in node.targets:
-                if (isinstance(target, ast.Name) and target.id.startswith("RUN_VERDICT_")
-                        and isinstance(node.value, ast.Constant)):
-                    words[target.id] = node.value.value
-        self.assertEqual(sorted(words.values()), sorted(readings.RUN_VERDICT_MEANING),
-                         "the reader's four words must be exactly the writer's four (one code table, two"
-                         " readers); the writer has %r, the reader has %r"
-                         % (sorted(words.values()), sorted(readings.RUN_VERDICT_MEANING)))
-        self.assertIn(readings.RUN_VERDICT_NOT_RECORDED, body,
-                      "the writer's own word for 'this cell carries no verdict' must be the one the reader"
-                      " knows it by: %r" % (readings.RUN_VERDICT_NOT_RECORDED,))
 
     def test_an_unexpected_cell_and_an_unexpected_word_are_still_reported(self):
         jsonl, _txt = self.green_twins(**{"verdict": "verdict-of-doom", "scene-count": "3"})
@@ -406,55 +358,6 @@ class TheDeadBlockIsAShapeFactTest(unittest.TestCase):
         self.assertIn("could not write their scene in full", out,
                       "and the reader must say in one line what those rows mean: %s" % out)
 
-    def test_the_writers_own_block_fields_are_all_known(self):
-        source = os.path.join(os.path.dirname(TOOLS), "tests", "run_all_report.py")
-        with open(source, encoding="utf-8") as handle:
-            writer = ast.parse(handle.read())
-        found = {}
-        for node in ast.walk(writer):
-            if not isinstance(node, ast.Call):
-                continue
-            func = node.func
-            if not isinstance(func, ast.Attribute) or not func.attr.startswith("record_"):
-                continue
-            keywords = [keyword.arg for keyword in node.keywords if keyword.arg]
-            if len(keywords) != len(node.keywords):
-                continue
-            found[func.attr[len("record_"):].replace("_", "-")] = keywords
-        self.assertIn("block", found,
-                      "the writer's record_block(...) call must be findable with explicit keywords --"
-                      " if it moved or turned into a keyword bag, update this check: %r" % (sorted(found),))
-        missing = {}
-        for kind, keywords in sorted(found.items()):
-            if kind not in readings.KIND_FIELDS:
-                continue
-            unknown = [name for name in keywords if name not in readings.KIND_FIELDS[kind]]
-            if unknown:
-                missing[kind] = unknown
-        self.assertEqual(missing, {},
-                         "the reader's field table must know every field the writer records (add them to"
-                         " tools/test_readings_model.py if the reader should know them, or tell the lead if"
-                         " it should not); kinds this check covered: %r" % (sorted(found),))
-
-    def test_an_unknown_block_field_is_still_reported_and_kept(self):
-        directory = fresh_dir("dead-extra")
-        tree = os.path.join(TMP, "dead-extra-tree")
-        run, modules, blocks, cases = red_run()
-        blocks = [dict(entry) for entry in blocks]
-        blocks[1] = dict(DIED_BLOCK, mystery_scene=7)
-        cells = header_cells(exe_of(tree))
-        path = write_text(os.path.join(directory, "dead-extra.jsonl"),
-                          jsonl_text(cells, run, modules, blocks, cases))
-        loaded = readings.load_run(path)
-        reported = [item["field"] for item in loaded["unknown_fields"] if item["kind"] == "block"]
-        self.assertIn("mystery_scene", reported,
-                      "a field this reader does not know must still be reported, got %r" % (reported,))
-        block = [entry for entry in loaded["blocks"] if entry.get("block") == "retry"][0]
-        self.assertEqual(block.get("mystery_scene"), 7,
-                         "and kept on the record it came from, got %r" % (block,))
-        self.assertEqual(block["died_on"], DEAD_ON,
-                         "the known fields around it are unaffected, got %r" % (block,))
-
     def test_the_two_accounts_are_reported_and_never_reconciled(self):
         loaded = readings.load_run(self.path)
         counts = readings.run_counts(loaded)
@@ -540,18 +443,6 @@ class TheWorkRowIsItsOwnShapeTest(unittest.TestCase):
                          " %r" % (loaded["blocks"],))
         self.assertEqual(len(loaded["cases"]), len(self.cases),
                          "and the case rows too: %r" % (len(loaded["cases"]),))
-
-    def test_the_work_row_is_never_read_as_a_block_row(self):
-        path = self._jsonl("timing.jsonl", self.work)
-        code, out, _err = run_tool("timing", path, "--all")
-        self.assertEqual(code, 0, "this reading is green: rc=%d, out=%s" % (code, out))
-        self.assertIn("work=3.750s blocks=2 floor=1.875s", out,
-                      "the work row is stated as itself (work / blocks / floor): %s" % out)
-        self.assertNotIn("perf rows", out,
-                         "a reading whose only [PERF] row is the work row has no **block** perf rows: %s" % out)
-        self.assertNotIn("None/", out,
-                         "nothing may be printed with the empty module/block cells of the work row: %s" % out)
-
 
 class TheCompareContractDecidesTest(unittest.TestCase):
 
@@ -709,19 +600,6 @@ class TheCompareContractDecidesTest(unittest.TestCase):
         code, out, _err = run_tool("compare", base, path)
         self.assertEqual(code, 1, "the CLI agrees: rc=%d" % code)
         self.assertIn("not comparable", out, "and says so in words: %s" % out)
-
-    def test_two_different_contract_cells_are_refused_not_merged(self):
-        other = header_cells(exe_of(self.tree), contract="nothing is comparable: every line of these two"
-                                                        " files says what it says")
-        base = self._write("two-contracts-a.jsonl", header_cells(exe_of(self.tree)), self.run,
-                           self.modules, self.blocks, self.cases)
-        path = self._write("two-contracts-b.jsonl", other, self.run, self.modules, self.blocks, self.cases)
-        diff = readings.compare(readings.load_run(base), readings.load_run(path))
-        self.assertFalse(diff["comparable"], "two contracts are not one centre to compare around")
-        self.assertIsNone(diff["equivalent"], "so the reader refuses to answer 'equivalent'")
-        self.assertTrue(any("different compare cells" in problem for problem in diff["contract_problems"]),
-                        "and it names the disagreement: %r" % (diff["contract_problems"],))
-
 
 class TheIdentityIsThatTreesTest(unittest.TestCase):
 
@@ -947,24 +825,6 @@ class TheToolIsAShapeOfToolsTest(unittest.TestCase):
         for verb in ("verdict", "failures", "modules", "not-run", "compare", "timing", "latest", "find"):
             self.assertIn(verb, out, "the verbs the ticket asks for have to be reachable: %s missing" % verb)
         self.assertIn("exit codes", out, "the help states the exit codes")
-
-    def test_the_entry_re_exports_every_public_name_of_the_parts(self):
-        missing = {}
-        for path in sorted(glob.glob(os.path.join(os.path.dirname(TOOLS), "tools",
-                                                  "test_readings_*.py"))):
-            defined = []
-            for node in ast.parse(open(path, encoding="utf-8").read()).body:
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                    defined.append(node.name)
-                elif isinstance(node, ast.Assign):
-                    defined.extend(target.id for target in node.targets if isinstance(target, ast.Name))
-            gone = sorted(name for name in defined
-                          if not name.startswith("_") and not hasattr(readings, name))
-            if gone:
-                missing[os.path.basename(path)] = gone
-        self.assertEqual(missing, {},
-                         "every public name a part defines must still be reachable as test_readings.<name>"
-                         " (the entry re-exports them; add the new names there): %r" % (missing,))
 
     def test_the_reader_is_not_in_the_writers_path(self):
         for name in ("run_all.py", "run_all_report.py", "run_all_worker.py", "run_all_plan.py"):

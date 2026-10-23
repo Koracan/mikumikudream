@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """原来这里在 refusals 之外还逐字找一句「exe cannot be measured for this run」；
 现在同一件事读退出码与「结果目录是空的」（refusal_problems 已经判这两样）。
+票 19：删了 5 条反证（把声明的名字或标记改掉、把待测项写进档位表、把前提拒绝拆掉、把默认结果目录挪走）：坏法都落在副本里器械自己的声明上，正控留下；红路径记在票 19 的注入表。重新立的条件：待测项的声明面多出一处不由 registry.collected_items 收集的地方。
 """
 # -*- coding: utf-8 -*-
 # SELF-TEST-MODULE: mise run bench -- the one-beat occupancy bench item (the bench machine face)
@@ -148,33 +149,6 @@ class TheItemIsDeclaredOnBothHalvesTest(unittest.TestCase):
         self.assertIn(ITEM_NAME, registry.marker_names(text),
                       "the marker does not name the item: %s" % registry.marker_lines(text))
 
-    def test_a_declaration_whose_halves_drifted_apart_is_red_and_names_both(self):
-        broken = copy_benchmarks("halves-drifted")
-        path = os.path.join(broken, "benchmarks", ITEM_MODULE + ".py")
-        text = read(path)
-        needle = 'bench_item("%s",' % ITEM_NAME
-        self.assertIn(needle, text, "the item no longer declares itself where this criterion looks")
-        write(path, text.replace(needle, 'bench_item("%s_broken",' % ITEM_NAME, 1))
-        _collected, _items, problems = registry.collected_items(broken)
-        self.assertTrue(problems, "a declaration whose two halves drifted apart was collected as fine")
-        joined = "\n".join(problems)
-        print("[T179] counter-proof arm: red as it must be -- %s" % joined)
-        self.assertIn(ITEM_MODULE, joined, joined)
-        self.assertIn(ITEM_NAME, joined, joined)
-
-    def test_a_declaration_without_its_marker_is_red_and_names_the_module(self):
-        broken = copy_benchmarks("marker-gone")
-        path = os.path.join(broken, "benchmarks", ITEM_MODULE + ".py")
-        text = read(path)
-        marker = [line for line in text.splitlines() if registry.BENCH_ITEM_MARK in line]
-        self.assertTrue(marker, "the item no longer carries the marker where this criterion looks")
-        write(path, text.replace(marker[0] + "\n", "", 1))
-        _collected, _items, problems = registry.collected_items(broken)
-        self.assertTrue(problems, "a declaration that carries no marker was collected as fine")
-        print("[T179] counter-proof arm: red as it must be -- %s" % "\n".join(problems))
-        self.assertIn(ITEM_MODULE, "\n".join(problems))
-
-
 class TheItemIsInNoTestTierTest(unittest.TestCase):
     """bench 待测项不进任何一档：它不是测试模块。"""
 
@@ -186,18 +160,6 @@ class TheItemIsInNoTestTierTest(unittest.TestCase):
                          "the test machine's own scan picked the bench item up: %s" % collected)
         self.assertFalse(os.path.isfile(os.path.join(HERE, ITEM_MODULE + ".py")),
                          "the bench item's module sits in the test tree, so the test machine would collect it")
-
-    def test_a_tier_table_that_names_this_bench_item_is_red(self):
-        doctored = (("the full tier table",
-                     dict(run_all_collect.FULL_TIER_ONLY, **{ITEM_MODULE: "a bench item"})),
-                    ("the self-test tier table", run_all_collect.SELF_TEST_ONLY),
-                    ("the window cold start budget table", window_ledger.WINDOW_COLD_START_BUDGETS),
-                    ("the package stage table", run_all_collect.PACKAGE_STAGE_CONSUMERS))
-        problems = tier_problems(doctored, ITEM_MODULE)
-        self.assertTrue(problems, "a tier table that names the bench item was judged as fine")
-        print("[T179] counter-proof arm: red as it must be -- %s" % "\n".join(problems))
-        self.assertIn(ITEM_MODULE, "\n".join(problems))
-
 
 class ThePremiseIsHardTest(unittest.TestCase):
     """机器前提是硬的：缺一格就拒绝开始（不量、不写结果文件、点名缺的是哪一格）。"""
@@ -216,23 +178,6 @@ class ThePremiseIsHardTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertEqual(files, [], "a refused run leaves no result file behind")
 
-    def test_a_runner_that_lost_its_refusal_measures_instead_and_is_red(self):
-        root = fake_bench("refusal-broken")
-        path = os.path.join(root, "benchmarks", "run_bench.py")
-        text = read(path)
-        needle = "    rows, absent = _premises(exe)\n    if absent:"
-        self.assertIn(needle, text, "the runner no longer has the refusal branch where this criterion looks")
-        write(path, text.replace(needle, "    rows, absent = _premises(exe)\n    if False and absent:", 1))
-        results = os.path.join(root, "out")
-        rc, out = run_the_runner(root, "--mmdm", os.path.join(root, "no-such-binary.exe"),
-                                 "--results", results)
-        files = sorted(os.listdir(results)) if os.path.isdir(results) else []
-        problems = refusal_problems(rc, out, files)
-        self.assertTrue(problems, "a runner that lost its premise refusal still refused to start: %s" % out[-300:])
-        print("[T179] counter-proof arm: red as it must be -- %s" % "\n".join(problems))
-        self.assertIn("exited", "\n".join(problems))
-
-
 class TheResultLandsInTheBenchResultsDirectoryTest(unittest.TestCase):
     """一次 bench 跑的结果落在 bench 的结果目录里。"""
 
@@ -245,21 +190,6 @@ class TheResultLandsInTheBenchResultsDirectoryTest(unittest.TestCase):
         self.assertEqual(os.path.normcase(run_bench.DEFAULT_RESULTS),
                          os.path.normcase(os.path.join(ROOT, bench_report.RESULTS_DIRNAME)),
                          "the runner's default results directory is not the bench results directory")
-
-    def test_a_runner_whose_default_directory_moved_is_red(self):
-        root = fake_bench("results-dir-moved")
-        path = os.path.join(root, "benchmarks", "run_bench.py")
-        text = read(path)
-        needle = "DEFAULT_RESULTS = os.path.join(ROOT, bench_report.RESULTS_DIRNAME)"
-        self.assertIn(needle, text, "the runner no longer has that default where this criterion looks")
-        write(path, text.replace(needle, 'DEFAULT_RESULTS = os.path.join(ROOT, "build", "somewhere-else")', 1))
-        rc, out = run_the_runner(root)
-        self.assertEqual(rc, 0, out)
-        problems = results_dir_problems(root)
-        self.assertTrue(problems, "a runner that wrote its result somewhere else was judged as fine")
-        print("[T179] counter-proof arm: red as it must be -- %s" % "\n".join(problems))
-        self.assertIn(bench_report.RESULTS_DIRNAME, "\n".join(problems))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

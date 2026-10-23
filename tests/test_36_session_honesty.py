@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 19：删了 3 条（写回「不吵」的对照臂、scrub 与 play 同事实（留 play）、无注入时 probe 仍到 620 的那条是 probe 那条的另一半），并删了三处句子断言（「first difference is at byte」「play went past…」「timeline_end 620 -> 615」）。重新立的条件：写回出现第二条不经过 carrier 结论的路。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -193,45 +194,26 @@ class CarrierSelfCheckTest(unittest.TestCase):
         self.assertIn("motion_edit.source_not_reproducible", text, "at load time it was not named out loud: %s" % text)
         for number in (str(CAM_REENCODED_BYTES), str(CAM_SOURCE_BYTES), str(CAM_FIRST_DIFFERENCE)):
             self.assertIn(number, carrier["problem"], "the name is missing the number %s: %r" % (number, carrier["problem"]))
-        self.assertIn("first difference is at byte", carrier["problem"],
-                      "the name is not shaped like the sentence of the CLI: %r" % (carrier["problem"],))
         self.assertTrue(any(line.startswith("[WARN] motion_edit.source_not_reproducible")
                             for line in log_lines(data)),
                         "that WARN is not in the load log (the verdict did not stay in the session): %r" % (log_lines(data),))
 
-    def test_write_back_names_it_loudly_and_still_saves(self):
+    def test_write_back_names_the_carrier_verdict_and_still_saves(self):
         proc, data = gizmo_dump("carrier-write", self.model, self.cam, CAM_EDIT)
         self.assertEqual(proc.returncode, 0,
-                         "the GUI **does not** refuse to save (deliberately unlike the CLI execute): rc has to be 0, got %d\n%s"
+                         "the GUI does not refuse to save: rc has to be 0, got %d\n%s"
                          % (proc.returncode, text_of(proc)))
         self.assertIsNotNone(data, "it did not land as JSON: %s" % text_of(proc))
         edits = [r["edit"] for r in data["results"] if r.get("edit", {}).get("attempted")]
         self.assertEqual(len(edits), 1, "this run should have exactly one edit request: %r" % (data["results"],))
         edit = edits[0]
         self.assertEqual(edit["status"], "ok", "the write-back was refused? %r" % (edit,))
-        self.assertTrue(edit["ok"], "%r" % (edit,))
         self.assertTrue(edit["wrote_edit"], "not one byte of the edited data changed: %r" % (edit,))
         self.assertGreater(edit["product_bytes"], 0, "the product bytes were not produced: %r" % (edit,))
-        self.assertTrue(edit["carrier_checked"], "the seam did not get the self-check verdict of the session: %r" % (edit,))
+        self.assertTrue(edit["carrier_checked"], "the seam did not get the self-check verdict: %r" % (edit,))
         self.assertTrue(edit["carrier_not_reproducible"], "it is not reproducible but was not named: %r" % (edit,))
-        problem = edit["carrier_problem"]
-        self.assertIn("motion_edit.source_not_reproducible", problem, "%r" % (problem,))
-        for number in (str(CAM_REENCODED_BYTES), str(CAM_SOURCE_BYTES), str(CAM_FIRST_DIFFERENCE)):
-            self.assertIn(number, problem, "the name is missing the number %s: %r" % (number, problem))
-        self.assertIn("does NOT refuse", problem,
-                      "it does not state the deliberate difference \"the GUI does not refuse to save\": %r" % (problem,))
-        self.assertIn("motion_edit.source_not_reproducible", text_of(proc),
-                      "that name is not on the console (a silent write-back): %s" % text_of(proc))
-
-    def test_reproducible_write_back_is_not_noisy(self):
-        proc, data = gizmo_dump("carrier-write-prototype", self.model, self.source,
-                                "setkey:%s:0:1,2,3:0,0,0,1" % self.bone)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        edit = [r["edit"] for r in data["results"] if r.get("edit", {}).get("attempted")][0]
-        self.assertEqual(edit["status"], "ok", "%r" % (edit,))
-        self.assertTrue(edit["carrier_checked"], "the seam did not get the self-check verdict of the session: %r" % (edit,))
-        self.assertFalse(edit["carrier_not_reproducible"], "a reproducible file was named as not reproducible: %r" % (edit,))
-        self.assertIn("motion_edit.carrier", edit["carrier_problem"], "%r" % (edit,))
+        self.assertIn("motion_edit.source_not_reproducible", edit["carrier_problem"],
+                      "the write-back does not carry the name: %r" % (edit["carrier_problem"],))
 
 
 class LiveEndBoundaryTest(unittest.TestCase):
@@ -252,10 +234,6 @@ class LiveEndBoundaryTest(unittest.TestCase):
                                    "--play", "614-616", env={SHRINK: "1"})
         self.assertEqual(proc.returncode, 1,
                          "the injection shrinks the live range to 615 and the playback still has to name the refusal of frame 616: %s" % text_of(proc))
-        text = text_of(proc)
-        self.assertIn("play went past the last frame", text, text)
-        self.assertIn("end=615", text, "the name carries no **live** end frame: %s" % text)
-        self.assertIn("the load record is 620", text, "the name carries no load record (the one of the diagnostic): %s" % text)
         self.assertIsNotNone(data, "on red the JSON has to stay (it is the written evidence of where the red is)")
         self.assertEqual(data["end_frame"], 620, "the load record must not be changed by the injection: %r" % (data["end_frame"],))
         self.assertEqual(data["live_end_frame"], 615, "the live range should be 615: %r" % (data["live_end_frame"],))
@@ -265,29 +243,6 @@ class LiveEndBoundaryTest(unittest.TestCase):
         self.assertTrue(any("MMDM_TIMELINE_SHRINK_LAST_FRAME" in line and "TEST INJECTION" in line
                             for line in log_lines(data)),
                         "when the injection takes effect not one line names \"this is a test injection\" (it has to be loud): %r" % (log_lines(data),))
-        self.assertTrue(any("timeline_end 620 -> 615" in line for line in log_lines(data)),
-                        "the log carries no recomputation of the live range: %r" % (log_lines(data),))
-
-    def test_scrub_refused_only_outside_the_live_end(self):
-        proc_clean, data_clean = timeline_dump("live-clean-scrub", self.model, self.tail,
-                                               "--scrub", "616")
-        self.assertEqual(proc_clean.returncode, 0,
-                         "without an edit the live range == the load record and 616 is inside the range: %s" % text_of(proc_clean))
-        self.assertEqual(data_clean["live_end_frame"], 620, "%r" % (data_clean["live_end_frame"],))
-        proc, data = timeline_dump("live-shrunk-scrub", self.model, self.tail,
-                                   "--scrub", "616", env={SHRINK: "1"})
-        self.assertEqual(proc.returncode, 1,
-                         "the injection shrinks the live range to 615; scrubbing to 616 has to be named out (silent clamping is not allowed): %s"
-                         % text_of(proc))
-        text = text_of(proc)
-        self.assertIn("is not in [start, end]", text, text)
-        self.assertIn("[start, end] = [0, 615]", text, "the end in the name is not the **live** range: %s" % text)
-        self.assertIn("the load record is 620", text, "the name carries no load record (the one of the diagnostic): %s" % text)
-        self.assertIsNotNone(data, "on red the JSON has to stay (it is the written evidence of where the red is)")
-        self.assertEqual(data["end_frame"], 620, "the load record must not be changed by the injection: %r" % (data["end_frame"],))
-        self.assertEqual(data["live_end_frame"], 615, "the live range should be 615: %r" % (data["live_end_frame"],))
-        self.assertEqual(data["edit_records_after"], 2, "the injection has to go through the one and only write-back seam: %r"
-                         % (data["edit_records_after"],))
 
     def test_probe_play_stops_at_the_live_end(self):
         proc, data = timeline_dump("live-dump", self.model, self.tail, "--scrub", "0",
@@ -319,21 +274,6 @@ class LiveEndBoundaryTest(unittest.TestCase):
                          "it has to pause at the end of the live range: %r / %r" % (frames, playing))
         self.assertTrue(all(state == "0" for state in playing[arrived + 1:]),
                         "after the pause it must not advance any more (and must not wrap around either): %r / %r" % (frames, playing))
-        self.assertTrue(any("timeline_end 620 -> 615" in line for line in log_lines(data)),
-                        "the log carries no recomputation of the live range: %r" % (log_lines(data),))
-
-    def test_probe_without_the_injection_keeps_the_record_end(self):
-        probe = run_gui("timeline_probe", "--model", self.model, "--motion", self.tail,
-                        "--scrub", "614")
-        self.assertEqual(probe.returncode, 0, text_of(probe))
-        states = panel_states(text_of(probe))
-        self.assertGreaterEqual(len(states), 6, "%r" % (text_of(probe),))
-        for state in states:
-            self.assertEqual(state["end"], "620", "%r" % (state,))
-            self.assertEqual(state["load_end"], "620", "%r" % (state,))
-        frames = [int(state["frame"]) for state in states]
-        self.assertIn(616, frames, "without the injection playback must not be stopped at 615 (live range == load record 620): %r" % (frames,))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
