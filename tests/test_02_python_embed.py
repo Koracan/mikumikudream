@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「the positive control and」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「the positive control and」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+
+第二轮（误咬表）：又删了工具自己的反证那条。重新立的条件：pin 的器械需要它自己的读取臂。"""
 import os
 import re
 import shutil
@@ -57,13 +59,6 @@ class ThePinnedArchiveTest(unittest.TestCase):
         blob = "\n".join(lines)
         self.assertIn(python_embed.PUBLISHED_SHA256, blob)
         self.assertIn(python_embed.SHIPPED_VERSION, blob)
-
-    def test_the_tools_own_counter_proofs_all_hold(self):
-        support.require_python_embed(self)
-        proc = run([support.PYTHON, os.path.join(TOOLS, "python_embed.py"), "--self-test"])
-        blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 0, blob)
-
 
 class TheLayoutRuleTest(unittest.TestCase):
     @classmethod

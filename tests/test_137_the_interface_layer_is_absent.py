@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 15：删了 5 条。「宿主上也读到同一句导入失败」与「导入失败什么也没做」是「按名字导入失败、后面一行没跑」的两个重复臂；「src/ 下没有库直接链那套工具」是链接闭包那一条的树级版本；两向那一族的两条反证（另一带别的句子、一个名字开始能用）与留下的两条是同一个判定函数的第二个 doctored 形状；「吞掉了路径的拒绝」与「没有路径就跑」重复。重新立的条件：某个前门或链接行多出一种只有旧的一条能点名的坏法。"""
+"""票 15：删了 5 条。「宿主上也读到同一句导入失败」与「导入失败什么也没做」是「按名字导入失败、后面一行没跑」的两个重复臂；「src/ 下没有库直接链那套工具」是链接闭包那一条的树级版本；两向那一族的两条反证（另一带别的句子、一个名字开始能用）与留下的两条是同一个判定函数的第二个 doctored 形状；「吞掉了路径的拒绝」与「没有路径就跑」重复。重新立的条件：某个前门或链接行多出一种只有旧的一条能点名的坏法。
+
+第二轮（误咬表）：又删了「导入失败什么也没做」那条（与按名字失败同一件）。重新立的条件：前门多出一种只有旧的一条能点名的坏法。"""
 import os
 import subprocess
 import sys
@@ -318,10 +320,6 @@ class ThisFrontEndHasNoInterfaceLayerAtItsExitTest(unittest.TestCase):
         problems = absent_exit_problems(proc.returncode, proc.stdout, proc.stderr)
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertNotEqual(proc.returncode, 0, fold(proc.stdout + proc.stderr))
-
-    def test_that_import_failure_did_nothing(self):
-        problems = nothing_done_problems(self.data["after"], self.data["script_after"])
-        self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_control_arm_runs_where_the_row_only_needs_the_session(self):
         self.assertEqual(as_int(self.data["control"].get("exit_code"), -1), 0,

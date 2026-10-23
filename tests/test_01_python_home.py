@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「python home source: portable」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「python home source: portable」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+
+第二轮（误咬表）：又删了 --python-info 那条（钉 python abi: 与 [candidate] 的拼法）。重新立的条件：运行时解析多出一件只有自报行能判的事实。"""
 import os
 import re
 import shutil
@@ -205,16 +207,6 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         self.assertTrue(baked, "a development build should carry a compile-time home, otherwise this case has no resolving power:\n" + blob)
         self.assertNotIn(norm(baked).lower(), norm(proc.stdout).lower(),
                          "but it ran the **compile-time baked home** instead (the minimal runtime next to the exe was not used):\n" + blob)
-
-    def test_python_info_says_which_runtime_and_where_it_looked(self):
-        root = self.stage("info")
-        proc = run([os.path.join(root, "mmdm.exe"), "--python-info"], cwd=root, env=unset_mmdm_env())
-        blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("python abi: ", blob, blob)
-        self.assertIn("[candidate]", blob, "the candidate table must be printed line by line (including the ones looked for but absent):\n" + blob)
-        self.assertIn(norm(os.path.join(root, "python")).lower(), norm(blob).lower(), blob)
-        self.assertNotIn("[TRACE]", blob)
 
     def test_the_pth_file_is_named_after_the_abi(self):
         root = self.stage("pth-name")

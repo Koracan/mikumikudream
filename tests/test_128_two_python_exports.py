@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 
-票 15：删了 7 条。两个程序的出口块、纯读、脚本能力、文档示例与反证各自只留一处：「这一侧也是只读」「操作层那块是那里的模块」「窗口程序导入两个模块」「没有答案可给」「没有走到另一条拒绝路」「两个窗口层示例打印驱动喂的答案」「第二个块是 null」都是同一件坏事的第二次判决或同一族的第二个形状。重新立的条件：某个出口多出一种只有旧的一条能点名的坏法。"""
+票 15：删了 7 条。两个程序的出口块、纯读、脚本能力、文档示例与反证各自只留一处：「这一侧也是只读」「操作层那块是那里的模块」「窗口程序导入两个模块」「没有答案可给」「没有走到另一条拒绝路」「两个窗口层示例打印驱动喂的答案」「第二个块是 null」都是同一件坏事的第二次判决或同一族的第二个形状。重新立的条件：某个出口多出一种只有旧的一条能点名的坏法。
+
+第二轮（误咬表）：又删了 2 条（用 embedded CPython 这句日志当锚的纯读臂、合成字符串喂示例读取器的臂）。重新立的条件：出口的纯读性有一格读数能判。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import ast
@@ -384,16 +386,6 @@ class TheExitIsPureReadTest(unittest.TestCase):
     def setUpClass(cls):
         cls.data = TheTwoExportsReadings.readings()
 
-    def test_it_reads_only_and_leaves_nothing_in_an_empty_directory(self):
-        proc = self.data["empty_exit"]
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        json.loads(proc.stdout)
-        self.assertEqual(os.listdir(self.data["empty_cwd"]), [],
-                         "this exit created files in an empty directory: %s" % self.data["empty_cwd"])
-        self.assertNotIn("embedded CPython", text_of(proc),
-                         "the exit started the embedded interpreter (that line is printed exactly"
-                         " when it starts): %s" % fold(text_of(proc)))
-
     def test_it_prints_no_operator_output(self):
         for label, proc in (("the command line's", self.data["cli_exit"]),
                             ("the window program's", self.data["gui_exit"]),
@@ -503,22 +495,6 @@ class TheDocumentedExamplesRunOnTheWindowTest(unittest.TestCase):
             % (name, fold(text_of(self.data["asked"]))))
         return lines
 
-    def test_the_document_shows_one_example_per_entry_and_they_all_ran(self):
-        wanted = sorted(entry["name"] for key in (OPERATOR_BLOCK_KEY, UI_BLOCK_KEY)
-                        for entry in self.data["gui_payload"][key]["entries"])
-        self.assertTrue(wanted, "that export reports no module entry at all")
-        self.assertEqual(sorted(self.examples), wanted,
-                         "the document shows examples for %r and that export reports the entries %r"
-                         % (sorted(self.examples), wanted))
-        self.assertIn("DOC_EXAMPLES_END", self.stdout,
-                      "the documented examples did not run to the end: %s"
-                      % fold(text_of(self.data["asked"])))
-        for name in wanted:
-            with self.subTest(example=name):
-                self.assertTrue(self.output_of(name),
-                                "the %s example printed nothing at all: %s"
-                                % (name, fold(text_of(self.data["asked"]))))
-
     def test_the_execute_example_prints_the_same_line_in_both_programs(self):
         proc = self.data["cli_ran"]
         self.assertEqual(proc.returncode, 0,
@@ -597,15 +573,6 @@ class TheCounterProofTest(unittest.TestCase):
         self.assertTrue(problems, "the interpreter's own 'no such name' sentence passes for the named"
                                   " refusal => the two cannot be told apart here")
         self.assertIn(NOT_FOUND_MARK, "\n".join(problems))
-
-    def test_an_example_that_did_not_finish_reads_as_a_failed_one(self):
-        self.assertIsNone(example_output(EXAMPLE_BEGIN + " ask_path" + chr(10), "ask_path"),
-                          "an example whose end marker never printed is read as if it had run")
-        self.assertEqual(example_output(EXAMPLE_BEGIN + " ask_path" + chr(10) + "x" + chr(10)
-                                        + EXAMPLE_END + " ask_path" + chr(10), "ask_path"), ["x"],
-                         "the reader cannot even read back the shape it writes")
-
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

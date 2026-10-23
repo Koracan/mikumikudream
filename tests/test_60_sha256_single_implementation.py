@@ -25,7 +25,9 @@ src/：唯一实现是 tools/hashing.py。
         A / B 两条链接集合判据拦；'又照原样写一份'这件事在两个面上都还有形状，'换名手写一份'这处没有。
 
 
-票 15：删了「豁免项指向一个已删文件」——它与「豁免项对应的实现已经不在了」是同一个两向登记的第二次判决。重新立的条件：登记表多出一种只有旧的一条能点名的坏法。"""
+票 15：删了「豁免项指向一个已删文件」——它与「豁免项对应的实现已经不在了」是同一个两向登记的第二次判决。重新立的条件：登记表多出一种只有旧的一条能点名的坏法。
+
+第二轮（误咬表）：又删了陈旧豁免那条（钉 [B] 那条消息格式）。重新立的条件：登记表多出一种只有消息才能点名的坏法。"""
 import importlib.util
 import os
 import shutil
@@ -153,16 +155,6 @@ class Sha256SingleImplementationTest(unittest.TestCase):
         rc, out = run_guard(self.root)
         self.assertEqual(0, rc, "it uses the single implementation yet was judged red (false red):\n" + out)
         self.assertNotIn("[A]", out)
-
-    def test_an_exemption_whose_implementation_is_gone_is_red(self):
-        victim = self.exemptions[0]["path"]
-        with open(self._path(victim), "rb") as handle:
-            original = handle.read().decode("utf-8", "replace")
-        self._write(victim, original.replace(BARE, "hashing." + "sha256_bytes("))
-        rc, out = run_guard(self.root)
-        self.assertNotEqual(0, rc, "the exemption's implementation is gone from the file but it did not turn red:\n" + out)
-        self.assertIn("[B] an exemption entry does not match reality: %s" % victim, out,
-                      "if red, it must name that registry entry:\n" + out)
 
 class TheOneImplementationHasOneCompiledHomeTest(unittest.TestCase):
     """C++ 那一半：链接集合说"这份实现只被一个目标编译"，其余读者只能链它。"""

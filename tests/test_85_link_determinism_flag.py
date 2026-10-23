@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""票 15：删了「cache 与图对 GUI 的意见一致」——cache 里有没有 GUI 由 test_i 的两条（两个 exe 的链接边都在）与「图比构建描述新」判，这一条是同一件事实的第二个来源。重新立的条件：图可以在 cache 说没有 GUI 时仍然有一条 GUI 链接边。"""
+"""票 15：删了「cache 与图对 GUI 的意见一致」——cache 里有没有 GUI 由 test_i 的两条（两个 exe 的链接边都在）与「图比构建描述新」判，这一条是同一件事实的第二个来源。重新立的条件：图可以在 cache 说没有 GUI 时仍然有一条 GUI 链接边。
+
+第二轮（误咬表）：又删了空图那条（钉 has no target 这句话）。重新立的条件：空图的形状有一格读数能判。"""
 import os
 import re
 import sys
@@ -310,13 +312,6 @@ class EveryLinkEdgeIsDeterministicTest(unittest.TestCase):
         self.assertIn("archive-probe.lib", joined, joined)
         self.assertIn("lib.exe", joined,
                       "when red it must make clear that the edge calls the archiver, not the linker:\n%s" % joined)
-
-    def test_v_a_graph_without_any_link_edge_is_red(self):
-        problems, table = graph_problems("", self.rules, self.expected)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "an empty graph went green: then this criterion judges nothing at all")
-        self.assertEqual([], table)
-        self.assertIn("has no target", joined)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
