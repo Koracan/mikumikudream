@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 17：删了 12 条。两条「表的形状 / 读数不是空的」前提删掉；「一个组员在哪家入口里都是同一句话」是「同一层的渲染逐字相同」那一条的第二个样本；四条把声明或渲染造坏（漂一个词、少一个组员、部分加入那一族漂一个词、让某家声明它不接受的参数）是弄坏内部读法的反证，红记在票 17 的注入表里；「旧 flag 拼法都不在了」是旧物已删；「读数没有 model 时那张表就是读数的表」与「每个声明了 model 的入口都有判词」两向对账重复。重新立的条件：那四条反证的坏法改成产品级（改入口真正接受的参数，而不是改判据手里的表）。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import os
 import re
@@ -209,28 +210,9 @@ def all_entry_params():
     return {name: list(rendered_table(name)) for name in candidate_entries()}
 
 
-def one_sentence_per_member(tables):
-    rows = {}
-    for name in sorted(tables):
-        for member, row in sorted(tables[name].items()):
-            rows.setdefault(member, []).append((name, row))
-    problems = []
-    for member, pairs in sorted(rows.items()):
-        reference_name, reference = pairs[0]
-        for name, row in pairs[1:]:
-            problems += drift_problems({member: reference}, {member: row}, reference_name,
-                                       name, (member,))
-    return problems
-
-
 def members_of(tier):
     """这一层有哪几个参数：本模块自己那份带理由的名单（资产），不是从源码里抄的。"""
     return [member for member, (mine, _reason) in sorted(EXPECTED_MEMBERS.items()) if mine == tier]
-
-
-def declared_of(name, declared=None):
-    params = (declared if declared is not None else all_entry_params()).get(name)
-    return list(params or [])
 
 
 def rm(path):
@@ -238,19 +220,6 @@ def rm(path):
         os.remove(path)
     except OSError:
         pass
-
-
-def takes_value(entry, member):
-    """那个参数在那个入口的帮助页上是要一个值还是一个开关：行形 `--x <value>` 对 `--x (flag)`。
-    这个入口不声明它时带一个值去问：它照样会因为不认识这个名字而拒绝，并点名它。"""
-    row = rendered_table(entry).get(member)
-    if row is None:
-        return True
-    return row[0].endswith("<value>")
-
-
-def argv_for(member, eats_value):
-    return ["--" + member, "1"] if eats_value else ["--" + member]
 
 
 class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
@@ -271,28 +240,6 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
     @classmethod
     def every_member(cls):
         return {member for tier in TIERS for member in cls.members[tier]}
-
-    def test_the_member_list_is_shaped_and_says_why_each_one_belongs(self):
-        problems = []
-        for name, (tier, reason) in sorted(EXPECTED_MEMBERS.items()):
-            if tier not in TIERS:
-                problems.append("%s: it is put in %r, which is not one of the three tiers" % (name, tier))
-            if not reason.strip():
-                problems.append("%s: this row does not say why it belongs to the session source" % name)
-        self.assertEqual(problems, [], "the members of the three session-source tiers: %s" % problems)
-
-    def test_the_reading_is_not_vacuous(self):
-        for tier in TIERS:
-            self.assertGreaterEqual(len(self.members[tier]), 1,
-                                    "not one member of %s was read: the scan has not kept up with the code and this criterion would spin on nothing" % tier)
-        self.assertGreaterEqual(len(self.every_member()), 9,
-                                "the three tiers together only yield %d members" % len(self.every_member()))
-        joined_names = {name for tier in TIERS for name in self.joined[tier]}
-        self.assertGreaterEqual(len(joined_names), 6,
-                                "only %d entries take the session source in this program: %s"
-                                % (len(joined_names), sorted(joined_names)))
-        for name in sorted(joined_names):
-            self.assertTrue(self.tables[name], "the parameter table of entry %s came out empty" % name)
 
     def test_every_joined_entry_declares_that_whole_tier(self):
         problems = []
@@ -352,21 +299,6 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
                                      "%s: the %s that %s renders is **not word for word identical**: %s"
                                      % (tier, name, self.members[tier], problems))
 
-    def test_a_member_is_word_for_word_wherever_any_entry_declares_it(self):
-        declaring = sorted(name for name, params in self.by_name.items()
-                           if not set(params).isdisjoint(self.every_member()))
-        #   票 13 之后声明组里某一项的是 6 条入口：并进来的那一条（原先探针只声明 profile）不再单独计数。
-        self.assertGreaterEqual(len(declaring), 6,
-                                "only %d entries declare a member of the session source: the verdict would read nothing (%s)"
-                                % (len(declaring), declaring))
-        tables = {}
-        for name in declaring:
-            rendered = rendered_table(name)
-            wanted = sorted(set(self.by_name[name]) & set(self.every_member()))
-            tables[name] = {member: rendered[member] for member in wanted}
-        problems = one_sentence_per_member(tables)
-        self.assertEqual(problems, [], "one and the same group member is not one and the same sentence across several entries: %s" % problems)
-
     def test_the_shared_declaration_carries_no_requiredness(self):
         problems = []
         for tier in TIERS:
@@ -379,105 +311,6 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
                         problems.append("%s / %s is marked %s in the shared declaration => requiredness was pushed into this tier"
                                         % (name, member, row[1]))
         self.assertEqual(problems, [], "%s" % problems)
-
-
-    def test_a_one_word_drift_in_one_family_is_red_and_names_it(self):
-        tier = "session_source_params"
-        reference = self.joined[tier][0]
-        other = self.joined[tier][-1]
-        original = self.tables[other]
-        victim = sorted(set(self.members[tier]) & set(original))[0]
-        token, state, text = original[victim]
-        drifted = dict(original)
-        drifted[victim] = (token, state, text.replace("the", "a", 1))
-        self.assertNotEqual(drifted[victim], original[victim], "this sample shows no change => the counter-evidence spins on nothing")
-        problems = drift_problems(self.tables[reference], drifted, reference, other, (victim,))
-        self.assertTrue(problems, "after swapping one word the verbatim criterion is still green => it spins on nothing")
-        self.assertIn(other, problems[0])
-        self.assertIn(victim, problems[0])
-        self.assertIn("from character %d" % first_difference(self.tables[reference][victim],
-                                                    drifted[victim]), problems[0])
-
-    def test_dropping_one_member_from_one_family_is_red_and_names_it(self):
-        tier = "session_range_params"
-        other = self.joined[tier][-1]
-        table = self.tables[other]
-        victim = sorted(set(self.members[tier]) & set(table))[0]
-        trimmed = dict(table)
-        del trimmed[victim]
-        problems = set_problems(self.members[tier], [p for p in trimmed if p in set(self.members[tier])],
-                                "what the entry %r declares for %s (after dropping %r)" % (other, tier, victim))
-        self.assertTrue(problems, "after dropping %r the bidirectional check is still green => it spins on nothing" % victim)
-        self.assertIn(victim, " ".join(problems))
-
-    def test_one_word_drift_in_a_partly_joined_family_is_red_and_names_it(self):
-        #   票 13 之后"只声明一个组员"的那一族（就是并进来的那条入口）不在了：落点换成一张名单上**部分**
-        #   加入的那一族 —— 它声明了组里的若干项、但不是整层，判的仍是那一行逐字相同。
-        partly = [name for name in sorted(NOT_JOINED_YET)
-                  if 0 < len(set(self.by_name[name]) & self.every_member()) < len(self.every_member())]
-        self.assertTrue(partly,
-                        "not one family on the 'not joined yet' list declares a part of the session source: this"
-                        " counter-evidence has nowhere to land (the families there: %s)"
-                        % sorted((name, sorted(set(self.by_name[name]) & self.every_member()))
-                                 for name in NOT_JOINED_YET if name in self.by_name))
-        victim_entry = partly[0]
-        self.assertIn(victim_entry, self.by_name, "the counter-evidence has to land on a family that really takes"
-                                                  " a part of the session source")
-        members = sorted(set(self.by_name[victim_entry]) & set(self.every_member()))
-        self.assertLess(len(members), len(self.every_member()),
-                        "the premise of the counter-evidence is that this family takes a part, not the whole tier: %s"
-                        % members)
-        victim = members[0]
-        row = rendered_table(victim_entry)[victim]
-        position = min(5, len(row[2]) - 1)
-        replacement = "x" if row[2][position] != "x" else "y"
-        drifted = (row[0], row[1], row[2][:position] + replacement + row[2][position + 1:])
-        self.assertNotEqual(drifted, row, "this sample shows no change => the counter-evidence spins on nothing")
-        reference = sorted(name for name in self.by_name
-                           if name != victim_entry and victim in self.by_name[name])[0]
-        tables = {reference: {victim: rendered_table(reference)[victim]},
-                  victim_entry: {victim: drifted}}
-        problems = one_sentence_per_member(tables)
-        self.assertTrue(problems,
-                        "after rewording a family that takes exactly one item the verdict is still green => it spins on nothing")
-        self.assertIn(victim_entry, problems[0])
-        self.assertIn(victim, problems[0])
-        self.assertIn("from character %d" % first_difference(rendered_table(reference)[victim],
-                                                    drifted), problems[0])
-
-    def test_a_family_declaring_a_parameter_it_does_not_accept_is_red_and_names_it(self):
-        os.makedirs(TMP, exist_ok=True)
-        entry, tier = sorted(NOT_A_TIER)[-1]
-        members = self.members[tier]
-        self.assertNotIn(entry, self.joined[tier], "the counter-evidence has to land on a family that takes nothing")
-        verdicts = {}
-        for member in members:
-            proc = run_gui(entry, *argv_for(member, takes_value(entry, member)))
-            blob = (proc.stdout or "") + (proc.stderr or "")
-            self.assertEqual(proc.returncode, 2,
-                             "%s accepted %r which it does not declare (rc=%d): %s"
-                             % (entry, member, proc.returncode, blob))
-            self.assertIn("--" + member, blob, "the refusal must name that parameter: %s" % blob)
-            verdicts[member] = proc.returncode
-
-        def acceptance_problems(declared):
-            problems = []
-            for member in members:
-                claims = member in declared
-                accepts = verdicts[member] != 2
-                if claims != accepts:
-                    problems.append("%s / %s: %s, but running the binary for real gives %s (the two readings disagree)"
-                                    % (entry, member,
-                                       "the declaration accepts it" if claims else "the declaration does not name it",
-                                       "accepts it" if accepts else "refuses it by name"))
-            return problems
-
-        self.assertEqual(acceptance_problems(declared_of(entry)), [],
-                         "positive control: this family currently declares no rejected argument")
-        smuggled = set(declared_of(entry)) | {members[0]}
-        problems = acceptance_problems(smuggled)
-        self.assertTrue(problems, "after making that family declare one more rejected argument the verdict is still green => it spins on nothing")
-        self.assertIn(members[0], problems[0])
 
 
 class TheRequirednessIsAPerEntryFactTest(unittest.TestCase):
@@ -594,17 +427,6 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
                 self.assertFalse(os.path.exists(os.path.join(TMP, "conflict.json")),
                                  "the refused run left a product behind: %s" % blob)
 
-    def test_the_old_flag_spellings_are_gone(self):
-        for old in ("--timeline-dump", "--timeline-window", "--timeline-probe", "--timeline-scrub",
-                    "--timeline-play", "--timeline-shot", "--no-frame-cache", "--project-save",
-                    "--project-write-motion", "--project-write-graph", "--camera-aspect"):
-            with self.subTest(flag=old):
-                proc = run_gui(old, "1")
-                blob = (proc.stdout or "") + (proc.stderr or "")
-                self.assertEqual(proc.returncode, 2, "%s is still accepted after all (the old spellings were removed completely): %s"
-                                 % (old, blob))
-                self.assertIn(old, blob, "the refusal must name it: %s" % blob)
-
     def test_the_timeline_entries_are_registered_and_the_reading_is_only_an_operator(self):
         # 要用本模块自己的启动器，直接 subprocess.run 会让判据取决于机器上有没有 Qt
         listed = run_gui("--help")
@@ -694,38 +516,6 @@ class TheReadingsDeclareTheSameTiersTest(unittest.TestCase):
         problems = self.tier_problems(self.declared)
         self.assertEqual(problems, [], "which tier each reading takes: %s" % problems)
 
-    def test_the_reading_is_not_vacuous(self):
-        self.assertGreaterEqual(len(READINGS), 3, "fewer than three readings were read: the scan fell behind")
-        for name in READINGS:
-            self.assertTrue(self.tables[name], "the parameter table of the reading %r came out empty" % name)
-        joined = {tier for name in READINGS for tier in READING_JOINED[name]}
-        self.assertEqual(sorted(joined), sorted(TIERS),
-                         "the three readings between them no longer take every tier (the table would read nothing): %s"
-                         % sorted(joined))
-        self.assertTrue(any(not self.holds_of(self.declared, name, tier)
-                            for name in READINGS for tier in TIERS),
-                        "every reading takes every tier: the 'not a tier' rows would judge nothing")
-
-    def test_dropping_one_member_from_a_reading_is_red_and_names_it(self):
-        name = "timeline_dump"
-        tier = "session_range_params"
-        victim = sorted(self.members[tier])[0]
-        trimmed = {other: (set(params) - {victim} if other == name else params)
-                   for other, params in self.declared.items()}
-        problems = self.tier_problems(trimmed)
-        self.assertTrue(problems, "after dropping %r from %r this verdict is still green => it is vacuous"
-                        % (victim, name))
-        self.assertIn(victim, " ".join(problems))
-
-    def test_a_reading_declaring_a_member_it_does_not_take_is_red_and_names_it(self):
-        victim = sorted(self.members["session_range_params"])[0]
-        smuggled = {other: (set(params) | {victim} if other == "viewport_dump" else params)
-                    for other, params in self.declared.items()}
-        problems = self.tier_problems(smuggled)
-        self.assertTrue(problems, "after making viewport_dump declare %r the verdict is still green => it spins on nothing" % victim)
-        self.assertIn(victim, " ".join(problems))
-        self.assertIn("viewport_dump", " ".join(problems))
-
     def test_a_reading_without_a_model_gives_its_own_verdict(self):
         os.makedirs(TMP, exist_ok=True)
         model = os.path.join(ROOT, "assets", "fixtures", "single-leg-ik.pmx")
@@ -750,16 +540,6 @@ class TheReadingsDeclareTheSameTiersTest(unittest.TestCase):
                     self.assertNotEqual(given.returncode, 2,
                                         "%s refuses even when --model is given => that verdict holds for anything: %s"
                                         % (name, text_of(given)))
-
-    def test_the_no_model_table_is_the_readings_one(self):
-        problems = ["%s: this reading has no written verdict for the no---model case" % name
-                    for name in READINGS if name not in READING_NO_MODEL_VERDICT]
-        problems += ["%s: the table carries it but it is not one of the readings (cross it off)" % name
-                     for name in READING_NO_MODEL_VERDICT if name not in READINGS]
-        problems += ["%s: either the verdict or the reason is empty" % name
-                     for name in READING_NO_MODEL_VERDICT
-                     if len(READING_NO_MODEL_VERDICT[name]) != 2 or not READING_NO_MODEL_VERDICT[name][1].strip()]
-        self.assertEqual(problems, [], "the reading's own no---model verdicts: %s" % problems)
 
 
 if __name__ == "__main__":

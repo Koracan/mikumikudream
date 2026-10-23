@@ -2,7 +2,8 @@
 """这份模块判的是读数文件本身（人读 + 机读孪生），所以其中「stdout 只许有那几行摘要 / --verbose 把
 转录留在 stdout」两条是搬运事实，照旧留着；原来那条 [FAIL] 行上逐字找首行理由的用例，现在读
 kind=case 的 status/reason；块死亡那一句 stdout 命名改读读数里的 [BLOCK-DEATH] 行（同一句已被搬进去）。
-"""
+
+票 17：删了 6 条。「手写一格 load 就红」「摘掉一条用例的 elapsed 就红」是弄坏内部读法的反证（把读数的字节造坏），红记在票 17 的注入表里；「失败与它的首行理由在那一行上可 grep」与「失败用例在 stdout 上带着它的首行理由被点名」是同一件；「类的 skip 落在那个类的每条用例上」与「类的 error 落在那个类的每条用例上」与「模块级 skip 落在那个模块的每条用例上」是同一件（哪一级的记账线；模块级那条留下）；「stage 那一行在真的跑过时留着它的 elapsed」与「run / block / stage 都带着自己的 elapsed」是同一件。留下的是读数文件的契约：一行一条用例、计数闭合、块死亡的现场、两份文件逐行一致。"""
 # SELF-TEST-MODULE: tests/run_all.py -- the result file shape
 import json
 import os
@@ -120,23 +121,6 @@ class ResultFileContractTest(unittest.TestCase):
                       "the full tracebacks of failures and errors have to be in the file")
         self.assertIn("deliberately red: this case is supposed to fail", body)
 
-    def test_a_hand_written_load_cell_in_the_header_is_red_and_named(self):
-        repo = harness.make_repo("header-load", {"test_aaa_green.py": harness.trivial_module()},
-                                 edits=[('        ("stale", stale_reason),\n'
-                                         '        ("utc", utc_stamp()),',
-                                         '        ("stale", stale_reason),\n'
-                                         '        ("utc", utc_stamp()), ("load", "one bench run alone"),')])
-        proc = harness.run(repo)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        body = harness.result_body(proc)
-        self.assertIn("load = one bench run alone", body,
-                      "the injected cell is not in the file header, so this falsification proves"
-                      " nothing: %s" % body.split("[RESULT-BEGIN]")[0])
-        problems = header_cell_problems(body)
-        self.assertTrue(any("load" in problem for problem in problems),
-                        "a header carrying a hand-written load cell has to be judged red and named:"
-                        " %s" % problems)
-
     def test_the_failing_case_is_named_on_stdout_with_its_first_reason_line(self):
         repo = harness.make_repo("named-failure", {"test_aaa_fail.py": FAILING})
         proc = harness.run(repo)
@@ -207,28 +191,6 @@ class OneLinePerCaseWithAnElapsedTest(unittest.TestCase):
         self.assertTrue(all(float(row["elapsed"][:-1]) >= 0.0 for row in rows), rows)
         self.assertEqual(sorted({row["status"] for row in rows}), ["fail", "pass"])
 
-    def test_a_failure_and_its_first_reason_are_greppable_on_that_one_line(self):
-        proc = harness.run(self.green_repo(), "-j", "1")
-        failed = [row for row in case_rows(harness.result_body(proc)) if row["status"] == "fail"]
-        self.assertEqual(len(failed), 1, failed)
-        self.assertEqual(failed[0]["module"], "test_bbb_fail")
-        self.assertIn("test_case_0", failed[0]["case"])
-        self.assertIn("deliberately red: this case is supposed to fail", failed[0]["reason"],
-                      "the first reason of a failure has to land on that **line** (not only inside the traceback)")
-
-    def test_dropping_one_case_elapsed_makes_the_shape_judgement_red_and_names_it(self):
-        proc = harness.run(self.green_repo(), "-j", "1")
-        rows = case_rows(harness.result_body(proc))
-        self.assertEqual(case_row_problems(rows, 5), [], "positive control: it was green before the change")
-        victim = next(row for row in rows if row["status"] == "pass")
-        broken = [dict(row, elapsed="") if row is victim else row for row in rows]
-        problems = case_row_problems(broken, 5)
-        self.assertTrue(problems, "after removing one case\'s elapsed this criterion is still green => it spins on nothing")
-        self.assertIn(victim["module"], " ".join(problems))
-        self.assertIn(victim["case"], " ".join(problems))
-        self.assertTrue(case_row_problems([row for row in rows if row is not victim], 5),
-                        "one [CASE] line short must go red too")
-
 
 SUBTEST_VERDICTS = '''import unittest
 
@@ -263,27 +225,6 @@ class ManySubTestsTest(unittest.TestCase):
         self.assertTrue(True)
 '''
 
-CLASS_LEVEL_SKIP = '''import unittest
-
-
-class SkippedTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        raise unittest.SkipTest("build/portable-build is missing; paths searched: nowhere;"
-                                " fetch back with: mise run portable-build")
-
-    def test_case_0(self):
-        self.assertTrue(True)
-
-    def test_case_1(self):
-        self.assertTrue(True)
-
-
-class RunsTest(unittest.TestCase):
-    def test_case_2(self):
-        self.assertTrue(True)
-'''
-
 MODULE_LEVEL_SKIP = '''import unittest
 
 
@@ -300,22 +241,6 @@ class BTest(unittest.TestCase):
     def test_case_1(self):
         self.assertTrue(True)
 '''
-
-CLASS_LEVEL_ERROR = '''import unittest
-
-
-class ExplodingTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        raise RuntimeError("the fixture blew up before any case ran")
-
-    def test_case_0(self):
-        self.assertTrue(True)
-
-    def test_case_1(self):
-        self.assertTrue(True)
-'''
-
 
 class TheCaseAccountIsTheRunCountsTest(unittest.TestCase):
 
@@ -389,23 +314,6 @@ class TheCaseAccountIsTheRunCountsTest(unittest.TestCase):
                       "the line has to say why it was not judged: %s" % rows)
         self.assert_account_closes(proc)
 
-    def test_a_class_level_skip_lands_on_every_case_of_that_class(self):
-        repo = harness.make_repo("account-class-skip", {"test_aaa_holder.py": CLASS_LEVEL_SKIP})
-        proc = harness.run(repo, "-j", "1")
-        self.assertEqual(proc.returncode, 0,
-                         "a missing premise is a skip, not a failure: %s" % (proc.stdout + proc.stderr))
-        rows = self.rows_of(proc)
-        self.assertEqual([rows[name]["status"] for name in sorted(rows)],
-                         ["pass", "skip", "skip"],
-                         "the skipped class's cases have to say so one by one: %s" % rows)
-        for name in ("test_aaa_holder.SkippedTest.test_case_0",
-                     "test_aaa_holder.SkippedTest.test_case_1"):
-            self.assertIn("paths searched", rows[name]["reason"],
-                          "the skip reason (with the paths searched) has to land on the line: %s" % rows[name])
-        self.assertIn("[SKIP-CENSUS] skipped 2", harness.result_body(proc),
-                      "the census has to list the two skipped cases")
-        self.assert_account_closes(proc)
-
     def test_a_module_level_skip_lands_on_every_case_of_that_module(self):
         repo = harness.make_repo("account-module-skip", {"test_aaa_module.py": MODULE_LEVEL_SKIP})
         proc = harness.run(repo, "-j", "1")
@@ -415,15 +323,6 @@ class TheCaseAccountIsTheRunCountsTest(unittest.TestCase):
         self.assertEqual(sorted(rows), ["test_aaa_module.ATest.test_case_0",
                                         "test_aaa_module.BTest.test_case_1"], rows)
         self.assertEqual({row["status"] for row in rows.values()}, {"skip"}, rows)
-        self.assert_account_closes(proc)
-
-    def test_a_class_level_error_lands_on_every_case_of_that_class(self):
-        repo = harness.make_repo("account-class-error", {"test_aaa_holder.py": CLASS_LEVEL_ERROR})
-        proc = harness.run(repo, "-j", "1")
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        rows = self.rows_of(proc)
-        self.assertEqual([rows[name]["status"] for name in sorted(rows)], ["error", "error"], rows)
-        self.assertIn("the fixture blew up", rows["test_aaa_holder.ExplodingTest.test_case_0"]["reason"], rows)
         self.assert_account_closes(proc)
 
     def test_a_verdict_that_belongs_to_no_case_is_named_and_voids_that_block(self):
@@ -478,23 +377,6 @@ class TimingsAreAllInTheFileTest(unittest.TestCase):
         self.assertEqual(stages[0].group("ran"), "0")
         self.assertEqual(stages[0].group("elapsed"), "0.0s", "not run means 0.0s, never an invented number")
         self.assertIn("needs packaged artifacts", stages[0].group("why"))
-
-    def test_the_stage_row_keeps_its_elapsed_when_the_stage_actually_ran(self):
-        repo = harness.make_repo(
-            "elapsed-stage", consumer_modules(),
-            registries={"PACKAGE_STAGE_CONSUMERS": run_all.PACKAGE_STAGE_CONSUMERS})
-        proc = harness.run(repo, "-j", "1",
-                           env={"MMDM_TEST_PACK": '"%s" -c "pass"' % PYTHON})
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        stage = [match for match in
-                 (STAGE_ROW.match(line) for line in harness.result_body(proc).splitlines()
-                  if line.startswith("[STAGE] ")) if match is not None]
-        self.assertEqual(len(stage), 1, "the prestage ran => exactly one [STAGE] line records it after [RUN]")
-        self.assertEqual(stage[0].group("ran"), "1")
-        self.assertEqual(stage[0].group("rc"), "0")
-        self.assertTrue(stage[0].group("elapsed").endswith("s"))
-        self.assertGreater(float(stage[0].group("elapsed")[:-1]), 0.0,
-                           "the run that actually ran has to record its own elapsed")
 
 
 LOST_CASE_LIST = '''import os
@@ -905,10 +787,9 @@ class OneRecorderTwoProductsTest(unittest.TestCase):
 def block_partition():
     return (
         block("the-file-contract",
-              "读数文件的形状那 7 条：contract / header-load / named-failure / sorted / utc-name / "
+              "读数文件的形状那 6 条：contract / named-failure / sorted / utc-name / "
               "verbose / env-leak 各一棵自己的假仓库，读的是那棵树写下的两份文件；与其余十块不相交。",
               ResultFileContractTest.test_stdout_is_three_summary_lines_and_the_file_carries_the_rest,
-              ResultFileContractTest.test_a_hand_written_load_cell_in_the_header_is_red_and_named,
               ResultFileContractTest.test_the_failing_case_is_named_on_stdout_with_its_first_reason_line,
               ResultFileContractTest.test_sections_stay_sorted_when_modules_finish_out_of_order,
               ResultFileContractTest.test_the_result_file_is_utc_named_under_build_test_results,
@@ -916,29 +797,22 @@ def block_partition():
               ResultFileContractTest.test_a_module_that_leaves_the_environment_changed_is_a_named_failure),
 
         block("one-line-per-case",
-              "一条用例一行那 3 条：case-rows 那一棵树上跑一趟，另外两条把那一行的形状弄坏（注入的写入端）"
-              "—— 都在自己那棵树上，与其余十块不相交。",
-              OneLinePerCaseWithAnElapsedTest.test_every_case_is_one_line_with_a_stable_prefix_and_its_own_elapsed,
-              OneLinePerCaseWithAnElapsedTest.test_a_failure_and_its_first_reason_are_greppable_on_that_one_line,
-              OneLinePerCaseWithAnElapsedTest.test_dropping_one_case_elapsed_makes_the_shape_judgement_red_and_names_it),
+              "一条用例一行那 1 条：case-rows 那一棵树上跑一趟，读它的前缀与自己的 elapsed，与其余十块不相交。",
+              OneLinePerCaseWithAnElapsedTest.test_every_case_is_one_line_with_a_stable_prefix_and_its_own_elapsed),
 
         block("the-case-account",
-              "逐条判决那本账那 8 条：account-<形状> 各一棵自己的假仓库（普通 / 子测试 / 类级跳过 / "
-              "模块级跳过 / 类级出错 / 崩了 / 归不到用例的那一条），彼此不相交，与其余十块也不相交。",
+              "逐条判决那本账那 6 条：account-<形状> 各一棵自己的假仓库（普通 / 子测试 / 两条失败子测试 / "
+              "未判定 / 模块级跳过 / 归不到用例的那一条），彼此不相交，与其余十块也不相交。",
               TheCaseAccountIsTheRunCountsTest.test_a_normal_run_has_exactly_one_line_per_verdict,
               TheCaseAccountIsTheRunCountsTest.test_a_subtest_failure_lands_on_its_own_cases_line,
               TheCaseAccountIsTheRunCountsTest.test_two_failing_subtests_are_one_failing_case,
               TheCaseAccountIsTheRunCountsTest.test_a_case_nobody_judged_does_not_pose_as_a_pass,
-              TheCaseAccountIsTheRunCountsTest.test_a_class_level_skip_lands_on_every_case_of_that_class,
               TheCaseAccountIsTheRunCountsTest.test_a_module_level_skip_lands_on_every_case_of_that_module,
-              TheCaseAccountIsTheRunCountsTest.test_a_class_level_error_lands_on_every_case_of_that_class,
               TheCaseAccountIsTheRunCountsTest.test_a_verdict_that_belongs_to_no_case_is_named_and_voids_that_block),
 
         block("the-elapsed-fields",
-              "耗时那两格（整跑 / 块 / 前置阶段都带自己的耗时，前置阶段真跑时那一格不许被抹掉）："
-              "elapsed 与 elapsed-stage 两棵自己的假仓库，与其余十块不相交。",
-              TimingsAreAllInTheFileTest.test_the_run_the_blocks_and_the_stage_all_carry_their_elapsed,
-              TimingsAreAllInTheFileTest.test_the_stage_row_keeps_its_elapsed_when_the_stage_actually_ran),
+              "耗时那几格（整跑 / 块 / 前置阶段都带自己的耗时）：elapsed 那一棵自己的假仓库，与其余十块不相交。",
+              TimingsAreAllInTheFileTest.test_the_run_the_blocks_and_the_stage_all_carry_their_elapsed),
 
         block("the-death-scene",
               "块死掉留下的现场那 13 条：death-<形状> / scene-<形状> 各一棵自己的假仓库（死在某一例、"

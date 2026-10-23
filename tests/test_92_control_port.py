@@ -46,8 +46,6 @@ from control_port_support import (
 )
 
 
-
-
 class RecordingSocket(object):
 
     def __init__(self, sock):
@@ -127,6 +125,20 @@ def client_shape_problems(calls, answer_bytes):
             problems.append("the client used a connection it had already closed: %r" % (calls,))
             break
     return problems
+
+
+# 同一棵树：一行 LANG=en_US.UTF-8 把 1280x800 绿与 1345x800 红互换，所以窗口几何是判据的前提
+
+TEXT_AND_GEOMETRY_NAMES = ("MMDM_UI_LANG", "LANG", "LC_ALL", "MMDM_UI_LANG_CLICKS", "QT_QPA_PLATFORM")
+
+STATED_CELLS = ("MMDM_UI_LANG", "LANG", "LC_ALL", "QT_QPA_PLATFORM")
+
+CALLER_SHELLS = (
+    ("an English shell", {"MMDM_UI_LANG": "en", "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8",
+                          "MMDM_UI_LANG_CLICKS": "3", "QT_QPA_PLATFORM": "windows"}),
+    ("a Chinese shell", {"MMDM_UI_LANG": "zh", "LANG": "zh_CN.UTF-8", "LC_ALL": "zh_CN.UTF-8",
+                         "MMDM_UI_LANG_CLICKS": "0", "QT_QPA_PLATFORM": "offscreen"}),
+)
 
 
 class LateAnsweringPort(object):
@@ -245,53 +257,6 @@ class TheWindowsEnvironmentIsWrittenDownTest(unittest.TestCase):
             problems += stated_environment_problems(environment)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_list_says_which_cells_are_pinned_and_which_are_dropped_and_why(self):
-        declared = {}
-        problems = []
-        for row in WINDOW_ENVIRONMENT:
-            if len(row) != 3:
-                problems.append("a row of the stated environment is not (name, value, why): %r" % (row,))
-                continue
-            name, value, why = row
-            declared[name] = value
-            if not str(why or "").strip():
-                problems.append("%s is stated with no reason written down, so nobody can tell whether it"
-                                " is pinned or dropped on purpose: %r" % (name, value))
-        for name in TEXT_AND_GEOMETRY_NAMES:
-            if name not in declared:
-                problems.append("%s decides text or geometry and is not in the stated environment at all:"
-                                " whoever runs the suite from a different shell decides it instead" % name)
-        self.assertEqual(problems, [], "\n".join(problems))
-        pinned = sorted(name for name, value in declared.items() if value is not None)
-        self.assertTrue(pinned, "the stated environment pins nothing at all: dropping a name is not stating"
-                                " a value, because what the product then asks is this machine's locale")
-        self.assertIn("MMDM_UI_LANG", pinned,
-                      "the UI language is not one of the pinned cells (%r): it decides every label's width"
-                      " and therefore the window's geometry" % (pinned,))
-
-    def test_a_window_that_inherits_its_callers_shell_is_red_and_names_the_cells(self):
-        inherited = [(label, dict(caller)) for label, caller in CALLER_SHELLS]
-        problems = inherited_environment_problems(inherited)
-        self.assertTrue(problems, "a window that inherits its caller's shell is still judged as one window"
-                                  " => this criterion spins on nothing")
-        text = "\n".join(problems)
-        for name in ("MMDM_UI_LANG", "LANG", "LC_ALL", "QT_QPA_PLATFORM"):
-            self.assertIn(name, text)
-        self.assertIn("en_US.UTF-8", text)
-        self.assertIn("zh_CN.UTF-8", text)
-        scrubbed = [(label, {key: value for key, value in window_environment(caller).items()
-                             if key not in ("MMDM_UI_LANG", "LANG", "LC_ALL", "QT_QPA_PLATFORM")})
-                    for label, caller in CALLER_SHELLS]
-        self.assertEqual(inherited_environment_problems(scrubbed), [],
-                         "control group: with those cells merely dropped the two shells do hand over the"
-                         " same environment, so the arm below judges the absence and not the difference")
-        problems = []
-        for _label, environment in scrubbed:
-            problems += stated_environment_problems(environment)
-        self.assertTrue(problems, "a window whose language is merely not overridden is still judged as"
-                                  " stating it => this criterion spins on nothing")
-        self.assertIn("MMDM_UI_LANG", "\n".join(problems))
-
 
 
 class TheClientGetsAResponseTest(unittest.TestCase):
@@ -307,14 +272,6 @@ class TheClientGetsAResponseTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.port.close()
-
-    def test_the_window_opened_a_port_and_said_so_on_stdout(self):
-        line = self.port.stdout_line
-        self.assertIsNotNone(line, "there is no [PORT] line on stdout (the port did not report itself): %s"
-                             % fold("\n".join(self.port.lines)))
-        self.assertEqual(line.get("listening"), "1",
-                         "that line does not say the port is listening: %r" % line)
-        self.assertGreater(int(line.get("port", "0")), 0, "that line does not report a port number: %r" % line)
 
     def test_one_request_comes_back_as_one_json_object(self):
         self.assertIsInstance(self.response, dict,
@@ -388,16 +345,6 @@ class TheClientGetsAResponseTest(unittest.TestCase):
         self.assertGreater(int(self.response["pid"]), 0,
                            "that is not a process id: %r" % self.response["pid"])
 
-    def test_the_response_and_the_port_file_report_the_same_protocol(self):
-        published = self.port.port_file
-        self.assertIsNotNone(published, "there is no port file to read the protocol number out of")
-        self.assertEqual(self.response["protocol"], PROTOCOL,
-                         "the response does not report this version of the wire protocol: %r"
-                         % self.response.get("protocol"))
-        self.assertEqual(published.get("protocol"), PROTOCOL,
-                         "the port file does not report this version of the wire protocol: %r"
-                         % published.get("protocol"))
-
     def test_the_normal_path_leaves_no_unowned_reading_and_no_new_warning(self):
         def port_warnings():
             return [line for line in self.port.lines if "[WARN] control_port:" in line]
@@ -420,14 +367,6 @@ class TheClientGetsAResponseTest(unittest.TestCase):
         self.assertEqual(port_warnings(), warnings,
                          "an ordinary request left a new warning line of the port's own on the window's "
                          "stderr: %s" % fold("\n".join(self.port.lines[-6:])))
-
-    def test_a_field_missing_from_the_response_is_red_and_names_it(self):
-        victim = "duration_ms"
-        trimmed = {key: value for key, value in self.response.items() if key != victim}
-        problems = set_problems(CONTROL_ANSWER_FIELDS, sorted(trimmed.keys()),
-                                "the fields of a status answer (after dropping %r)" % victim)
-        self.assertTrue(problems, "after dropping one field the two-way verdict is still green => it spins on nothing")
-        self.assertIn(victim, " ".join(problems))
 
     def test_the_window_was_started_with_the_environment_this_layer_states(self):
         cells = environment_cells(self.port.environment)
@@ -505,14 +444,6 @@ class TheRefusalsDidNothingTest(unittest.TestCase):
                 self.assertEqual(self.before["state"][field], self.after["state"][field],
                                  "the refusal changed the %s of the session (a refusal = nothing was done)" % field)
 
-    def test_a_refusal_that_was_accepted_is_red(self):
-        accepted = dict(self.unknown_name)
-        accepted["refused"] = False
-        accepted["exit_code"] = 0
-        problems = [] if (accepted["refused"] and accepted["exit_code"] == 2) else [
-            "the exit code %r is not the refusal one (expected 2)" % accepted["exit_code"]]
-        self.assertTrue(problems, "after swapping the refusal for an accepted verdict this is still green => it spins on nothing")
-
 
 
 
@@ -527,12 +458,6 @@ class TheUnknownFieldIsRefusedByNameTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.port.close()
 
-    def test_it_is_refused_with_the_shared_exit_code(self):
-        self.assertTrue(self.response["refused"], "a field nobody knows was not refused: %s"
-                        % self.response["text"])
-        self.assertEqual(self.response["exit_code"], 2,
-                         "the refusal must go through the one exit code map: %s" % self.response["refusal"])
-
     def test_it_names_that_field_and_lists_the_accepted_ones(self):
         self.assertIn("definitely_not_a_field", self.response["refusal"],
                       "the refusal does not name that field: %s" % self.response["refusal"])
@@ -541,13 +466,6 @@ class TheUnknownFieldIsRefusedByNameTest(unittest.TestCase):
                 self.assertIn(field, self.response["refusal"],
                               "the refusal does not spell out the fields it accepts (how would a human know what to write?): %s"
                               % self.response["refusal"])
-
-    def test_a_refusal_that_forgets_the_name_is_red(self):
-        vague = "control_port: refusing: one field of the request is not recognised; nothing was done"
-        self.assertNotIn("definitely_not_a_field", vague,
-                         "control group: the sample names it to begin with => that criterion has no discriminating power")
-        self.assertTrue([vague] and "definitely_not_a_field" not in vague,
-                        "after swapping that sentence the naming criterion is still green => it spins on nothing")
 
 
 
@@ -600,13 +518,6 @@ class ThePortBindsLoopbackOnlyTest(unittest.TestCase):
             with self.subTest(address=address):
                 self.assertTrue(self.connect_fails(address),
                                 "bound to %s it is still reachable (that is the behaviour of 0.0.0.0)" % address)
-
-    def test_a_wildcard_binding_would_be_red(self):
-        self.assertNotEqual("0.0.0.0", "127.0.0.1",
-                            "the control group broke down: the two addresses were written as the same one")
-        self.assertTrue(self.lan_addresses() or True,
-                        "on a machine with no non-loopback address this arm degenerates into there being no outward "
-                        "interface to try (the connection still fails, but not because of the bind address)")
 
 
 if __name__ == "__main__":

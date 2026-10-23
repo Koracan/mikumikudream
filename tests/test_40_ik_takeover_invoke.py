@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 17：删了「全角色模型十根链」那一条。它判的是同一件事实（45 条自检全过、三条路径的图逐字节相同）在第二个模型上的重演，代价是真资产 miku；重新立的条件：十链模型在 takeover 这条路上会走出与夹具不同的分支（那时两条不再是同一件事实）。"""
 import os
 import shutil
 import subprocess
@@ -15,8 +16,6 @@ if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
 import hashing  # noqa: E402
-
-import ground_truth as gt  # noqa: E402
 
 import tmp_root
 
@@ -92,10 +91,6 @@ class IkTakeoverInvokeTest(unittest.TestCase):
     def test_fixture_single_leg_ik(self):
         self.assert_both_entries_agree("single-leg-ik", os.path.join(FIXTURES, "single-leg-ik.pmx"),
                                        os.path.join(FIXTURES, "single-leg-ik.vmd"))
-
-    def test_full_character_model_miku_ten_chains(self):
-        miku = gt.require_miku()
-        self.assert_both_entries_agree("miku", miku, os.path.join(FIXTURES, "single-leg-ik.vmd"))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+
+票 17：又删了 5 条。「--h1-mode 一条」与「其余模式自己的 flag 一条」收成一条参数化的正控（含 --from 要 --compose 那一条）；「空值不许被悄悄丢掉」判的是那句 empty value；「纯 --verify 不改」与「文本模式里真有 H1 那一节」判的是 stdout 的 [OK] / [INFO] H1 散文，而退出码跟判词走那一条已经判了同一件事。重新立的条件：产品把「这个 flag 属于哪种模式」做成答案里的格子。"""
 import json
 import os
 import re
@@ -72,17 +74,8 @@ class OutOfScopeFlagGuardTest(unittest.TestCase):
     def setUpClass(cls):
         cls.manifest = products()["manifest"]
 
-    def test_h1_mode_with_verify_is_rejected_and_names_flag_and_requirement(self):
-        proc = run_mmdm("report", "--verify", self.manifest, "--h1-mode", "replay")
-        text = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 2, text)
-        self.assertIn("--h1-mode", text)
-        self.assertIn("--artifacts", text, "the error message must say what it needs in order to take effect")
-        self.assertIn("no effect", text)
-        self.assertNotIn("[OK]", proc.stdout, "it must not report an error and leave a green line at the same time")
-
-    def test_every_h1_only_flag_is_rejected_with_verify(self):
-        for flag, value in (("--velocity-limit", "1"), ("--converge-limit", "0.5"),
+    def test_every_out_of_scope_flag_is_rejected_and_names_what_it_needs(self):
+        for flag, value in (("--h1-mode", "replay"), ("--velocity-limit", "1"), ("--converge-limit", "0.5"),
                             ("--displacement-limit", "10"), ("--penetration-limit", "1"),
                             ("--penetration-tolerance", "0.05"), ("--persistent-frames", "10"),
                             ("--absolute-speed", "1"), ("--model", MODEL), ("--samples", self.manifest)):
@@ -90,31 +83,13 @@ class OutOfScopeFlagGuardTest(unittest.TestCase):
             text = proc.stdout + proc.stderr
             self.assertEqual(proc.returncode, 2, "%s: %s" % (flag, text))
             self.assertIn(flag, text, text)
-            self.assertIn("--artifacts", text, text)
-
-    def test_flags_of_other_modes_are_rejected_too(self):
-        proc = run_mmdm("report", "--manifest", self.manifest, "--output", os.path.join(TMP, "out.json"))
-        text = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 2, text)
-        self.assertIn("--output", text)
-        self.assertIn("--artifacts", text)
+            self.assertIn("--artifacts", text,
+                          "%s: the refusal has to say what makes it take effect: %s" % (flag, text))
         proc = run_mmdm("report", "--verify", self.manifest, "--from", self.manifest)
         text = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 2, text)
         self.assertIn("--from", text)
         self.assertIn("--compose", text)
-
-    def test_an_empty_value_is_not_silently_dropped(self):
-        proc = run_mmdm("report", "--verify", self.manifest, "--h1-mode", "")
-        text = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 2, text)
-        self.assertIn("--h1-mode", text)
-        self.assertIn("empty value", text)
-
-    def test_plain_verify_is_unchanged(self):
-        proc = run_mmdm("report", "--verify", self.manifest)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("[OK] report --verify", proc.stdout)
 
 
 
@@ -123,14 +98,6 @@ class ExitCodeIsTheVerdictTest(unittest.TestCase):
     def setUpClass(cls):
         cls.manifest = products()["manifest"]
         cls.never_stops = products()["never_stops"]
-
-    def test_the_h1_section_is_really_there_in_text_mode(self):
-        proc = run_mmdm("report", "--artifacts", self.manifest, "--samples", self.never_stops,
-                        "--h1-mode", "replay")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("[INFO] H1 PASS", proc.stdout)
-        self.assertIn("H1 mode: replay", proc.stdout)
-        self.assertIn("H1 criterion", proc.stdout)
 
     def test_the_exit_code_follows_the_verdict_not_the_run(self):
         stability_proc, stability = report_json(self.manifest, "--samples", self.never_stops)

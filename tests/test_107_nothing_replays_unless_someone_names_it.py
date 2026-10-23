@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 17：删了 6 条。四条把读数造坏（身份格两个方向、什么都没改的那条命令却动了批、光标移动却让世界跑了、光标移动却答了世界的帧号）是弄坏内部读法的反证，红记在票 17 的注入表里；「没改任何东西的那条命令之后具名读数逐字节相同」与「那一拍的相位账没动」是同一件事；「两次没改动的命令之后窗口仍留着那一帧与那份读数」是同一件事在窗口路径上的重演。重新立的条件：那四条反证的坏法改成产品级（改盘上的字节或答案里的值）。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -486,27 +487,6 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
                             "that edit was supposed to change a value, yet the two named digests are the"
                             " same (%s): the control above would spin on nothing" % arm["after_digest"])
 
-    def test_that_identity_cell_criterion_goes_red_in_both_directions(self):
-        read_arm = self.readings[READ_ARMS[0]]
-        control = read_kept_problems("the read", read_arm["before_identity"], read_arm["after_identity"])
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        edit_arm = self.readings[EDIT_ARM]
-        control = edit_moved_problems("the edit", edit_arm["before_identity"], edit_arm["after_identity"])
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        version = edit_version_of(read_arm["before_identity"])
-        self.assertIsNotNone(version, "the identity carries no edit version to build the counter-evidence with:"
-                                      " %r" % read_arm["before_identity"])
-        moved = str(read_arm["before_identity"]).replace("edit:%d" % version, "edit:%d" % (version + 1), 1)
-        problems = read_kept_problems("a read that bumped it", read_arm["before_identity"], moved)
-        self.assertTrue(problems, "a read request that moved the edit version is still judged as fine =>"
-                                  " this criterion spins on nothing")
-        self.assertIn("edit version", "\n".join(problems))
-        problems = edit_moved_problems("an edit that did not move it", edit_arm["before_identity"],
-                                       edit_arm["before_identity"])
-        self.assertTrue(problems, "an edit that left the edit version alone is still judged as fine =>"
-                                  " this criterion spins on nothing")
-        self.assertIn("edit version", "\n".join(problems))
-
     def test_moving_the_cursor_does_not_run_the_world(self):
         print("[T107] the premise: %s, %s cpu(s), offscreen window, the real fixtures (%s / %s)"
               % (platform.platform(), os.cpu_count(), os.path.basename(self.model),
@@ -571,83 +551,12 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
                                 % (bracket["code"], bracket["replay"], json.dumps(bracket["delta"])))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_named_reading_is_bit_for_bit_the_same_across_a_command_that_changed_nothing(self):
-        print("[T107] the named reading before the command: %s" % json.dumps(self.named_before))
-        print("[T107] the named reading after the command:  %s" % json.dumps(self.named_after))
-        problems = kept_problems("the named reading", self.named_before, self.named_after,
-                                 APPEARANCE_CELLS)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(int(self.named_after.get("upload_frame")), CURSOR_WALK[0],
-                         "the named read answered another frame than the one the cursor stands on:"
-                         " %s" % json.dumps(self.named_after))
-        self.assertGreater(int(self.named_after.get("upload_vertices") or 0), 0,
-                           "the named read answered a batch with no vertex in it: %s"
-                           % json.dumps(self.named_after))
-        self.assertGreater(int(self.named_after.get("upload_indices") or 0), 0,
-                           "the named read answered a batch with no index in it: %s"
-                           % json.dumps(self.named_after))
-
-    def test_the_window_keeps_the_frame_and_its_reading_over_two_commands_that_changed_nothing(self):
-        report = self.probe
-        self.assertEqual(report["returncode"], 0,
-                         "the window probe did not conclude: %s" % fold(report["text"]))
-        standing = report["physics"].get(2) or {}
-        self.assertEqual(int((report["steps"].get(2) or {}).get("upload_frame", -1)), 5,
-                         "the op that stood on frame 5 did not upload that frame: %s"
-                         % json.dumps(report["steps"].get(2)))
-        problems = []
-        for index, (op, _line) in ((3, PROBE_ORDINARY_CALLS[0]), (4, PROBE_ORDINARY_CALLS[1])):
-            step = report["steps"].get(index) or {}
-            world = report["physics"].get(index) or {}
-            problems += kept_problems("the window op %r" % op, standing, world, WORLD_CELLS)
-            problems += kept_problems("the window op %r" % op, report["steps"].get(2) or {}, step,
-                                      UPLOAD_CELLS)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_batch_that_moved_over_a_command_that_changed_nothing_turns_that_criterion_red(self):
-        standing = dict(self.probe["steps"].get(2) or {})
-        control = kept_problems("the control arm", standing, dict(standing), UPLOAD_CELLS)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        moved = dict(standing)
-        moved["batch_sha256"] = "0" * 64
-        problems = kept_problems("a batch that moved", standing, moved, UPLOAD_CELLS)
-        self.assertTrue(problems, "a batch of bytes that changed under a command that changed nothing"
-                                  " is still judged as fine => that criterion spins on nothing")
-        self.assertIn("batch_sha256", "\n".join(problems))
-
     def test_the_delivery_path_still_bakes_the_whole_range_with_its_own_world(self):
         problems = bake_problems("the command line bake", self.bake)
         self.assertEqual(problems, [], "\n".join(problems))
         for product in self.bake.get("outputs") or []:
             self.assertTrue(product.get("bytes") or 0,
                             "the bake wrote an empty product: %s" % json.dumps(product))
-
-    def test_moving_the_cursor_and_watching_the_world_move_turns_that_criterion_red(self):
-        cursor, _named = self.walk[1]
-        control = cursor_problems("moving the cursor to frame %d" % FAR_FRAME, cursor["before"], cursor)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        moved = dict(cursor)
-        moved["delta"] = {REPLAY_PHASE: {CALLS_KEY: 2}}
-        moved[WORLD_CELL] = FAR_FRAME
-        problems = cursor_problems("moving the cursor to frame %d" % FAR_FRAME, cursor["before"], moved)
-        self.assertTrue(problems, "a cursor move that ran the world and answered the world's frame is"
-                                  " still judged as fine => this criterion spins on nothing")
-        self.assertIn(WORLD_CELL, "\n".join(problems))
-        self.assertIn("replay", "\n".join(problems))
-
-    def test_a_cursor_move_that_answers_the_worlds_frame_turns_the_named_criterion_red(self):
-        _cursor, named = self.walk[1]
-        merged = dict(named)
-        merged.update(named.get("cells") or {})
-        control = named_run_problems("naming the appearance at frame %d" % FAR_FRAME, merged)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        stale = dict(merged)
-        stale["replay"] = 0
-        stale[WORLD_CELL] = CURSOR_WALK[1] - 1
-        problems = named_run_problems("naming the appearance at frame %d" % FAR_FRAME, stale)
-        self.assertTrue(problems, "a named read that ran nothing and answered another world frame is"
-                                  " still judged as fine => that criterion spins on nothing")
-        self.assertIn("replay", "\n".join(problems))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 17：删了 6 条。「出口真的报了算子」（≥20 个、含 pick）与「清单至少 24 行」都是防空转/防掏空的计数：条数不是产品面，合法的合并两行就会红；四条把清单或出口造坏（改名、少一个算子、缺一格、空表、两张一样的表）是弄坏内部写法的反证，它们的红记在票 17 的注入表里。留下的是逐条对账：每一行点名的算子两个出口都得报出来。重新立的条件：产品把「这一版的能力清单」做成答案里的一格。"""
 # WINDOW-MODULE: 本模块起窗口进程（一次 mmdm_gui.exe --api-json），所以它在
 #   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。理由：清单里那几条只住在界面层
 #   的名字（set_language）只出现在链接了那一层的那个程序的算子表里 —— 那个 exe 的一张表只在它自己
@@ -139,12 +140,6 @@ CAPABILITY_LIST = (
                " call names at least one of them"),
 )
 
-#: 清单不能少于这么多行。它守的是"清单被掏空了"（一整族被删掉），不是"少了某一行" —— 少一行由上面
-#: 那条逐条对账判（那一行还在，它的算子名照样得在出口里）。这一条只说这一份清单今天覆盖了"改动"
-#: 这一档的哪几族，删掉一族就会被它点名。
-MINIMUM_ROWS = 24
-
-
 def window_operator_face():
     environment = gui_environment()
     variables = dict(os.environ)
@@ -203,11 +198,6 @@ def capability_problems(capabilities, operator_names):
     return problems
 
 
-def row_naming(operator, capabilities=None):
-    capabilities = CAPABILITY_LIST if capabilities is None else capabilities
-    return [row for row in capabilities if cells_of(row)[1] == operator]
-
-
 class TheCapabilityListTest(unittest.TestCase):
 
     @classmethod
@@ -220,67 +210,9 @@ class TheCapabilityListTest(unittest.TestCase):
               " (%d without a window layer + %d with one)"
               % (len(CAPABILITY_LIST), len(named), len(cls.names), len(cls.face), len(cls.windowed)))
 
-    def test_the_exit_really_reports_operators(self):
-        self.assertGreaterEqual(len(self.names), 20,
-                                "the exit reports only %d operator(s): the reading or the exit moved"
-                                % len(self.names))
-        self.assertIn("pick", self.names)
-
-    def test_the_list_covers_the_change_tier(self):
-        self.assertGreaterEqual(len(CAPABILITY_LIST), MINIMUM_ROWS,
-                                "the capability list has only %d row(s): a whole family of the change"
-                                " tier is gone (view state / help / quit / bookkeeping are the only ones"
-                                " that belong out of it)" % len(CAPABILITY_LIST))
-
     def test_every_row_names_an_operator_the_exit_reports(self):
         problems = capability_problems(CAPABILITY_LIST, self.names)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_an_empty_list_or_an_empty_exit_is_red(self):
-        self.assertTrue(capability_problems((), self.names), "an empty capability list went green")
-        self.assertTrue(capability_problems(CAPABILITY_LIST, ()), "an empty exit went green")
-
-    def test_a_renamed_operator_is_red_and_names_that_line(self):
-        self.assertEqual(capability_problems(CAPABILITY_LIST, self.names), [],
-                         "the control group is red to begin with")
-        victim = CAPABILITY_LIST[0]
-        doctored = (victim.renamed(victim.operator + "_renamed"),) + tuple(CAPABILITY_LIST[1:])
-        problems = capability_problems(doctored, self.names)
-        named = "\n".join(problems)
-        self.assertTrue(problems, "a row whose operator name was changed stayed green")
-        self.assertIn(victim.visible, named, named)
-        self.assertIn(victim.operator + "_renamed", named, named)
-
-    def test_an_operator_the_exit_dropped_is_red_and_names_that_line(self):
-        rows = row_naming("ik_takeover")
-        self.assertEqual(len(rows), 1,
-                         "the list names ik_takeover on %d row(s): the counter-proof needs exactly one"
-                         % len(rows))
-        victim = rows[0]
-        dropped = self.names - {victim.operator}
-        problems = capability_problems(CAPABILITY_LIST, dropped)
-        named = "\n".join(problems)
-        self.assertTrue(problems, "an operator the exit quietly dropped stayed green")
-        self.assertIn(victim.visible, named, named)
-        self.assertIn("does not report that operator", named, named)
-
-    def test_an_incomplete_row_is_red_and_names_that_line(self):
-        victim = CAPABILITY_LIST[1]
-        arms = {
-            "no operator name": (victim.renamed(""), "names no operator at all"),
-            "no sentence": (Capability(victim.visible, victim.operator, ""),
-                            "carries no sentence saying why the two are one thing"),
-            "a stable name twice": (Capability(CAPABILITY_LIST[0].visible, "pick",
-                                              "the same row again"),
-                                    "repeats the stable name of row"),
-            "not even three cells": (("only_a_name",), "carries no stable name"),
-        }
-        for arm, (broken, expected) in sorted(arms.items()):
-            with self.subTest(arm=arm):
-                problems = capability_problems((CAPABILITY_LIST[0], broken), self.names)
-                named = "\n".join(problems)
-                self.assertTrue(problems, "the arm %r went green" % arm)
-                self.assertIn(expected, named, named)
 
 
 if __name__ == "__main__":
