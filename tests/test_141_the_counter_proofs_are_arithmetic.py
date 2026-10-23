@@ -4,6 +4,8 @@
 原来这里还住着四条「旧面已删」的单元用例（payload/module/naming/mcp 四个 helper 各一条），
 它们随 test_131 的整份删除一起消失：判的是上一版命名空间的缺席，旧名字没了就永远绿。
 重新立的条件：产品自己把「这一版还有没有那个命名空间」作为一格读数报出来。
+
+票 17：删了「某个相位整条不在读数里」那一条。它与「相位记成 0 就把那些钱放回无名带」是同一个判定函数的第二种错形状；重新立的条件：产品的读数里会出现「这一拍没有这个相位」而不是「这个相位是 0」的那种形状。
 """
 import os
 import sys
@@ -72,14 +74,3 @@ class TheWindowHalvesComeOutOfTheUnnamedBandTest(unittest.TestCase):
         self.assertIn(WINDOW_HALF_PHASES[1], "\n".join(problems),
                       "when it goes red it has to name the phase it judged: %s" % problems)
         print("[T102] counter-proof arm: red as it must be -- %s" % fold("\n".join(problems)))
-
-    def test_a_reading_without_that_phase_at_all_is_red_too(self):
-        delta = {name: reading for name, reading in self.fed(self.HAND_OVER_MS_PER_BEAT,
-                                                            self.UPLOAD_AND_DRAW_MS_PER_BEAT).items()
-                 if name != WINDOW_HALF_PHASES[1]}
-        problems = the_window_half_names_money_problems("a fed reading that has no such phase",
-                                                        self.CPU_MS_PER_BEAT * self.BEATS, self.BEATS, delta)
-        self.assertTrue(problems, "a reading that carries no %s at all is judged as fine"
-                        % WINDOW_HALF_PHASES[1])
-        self.assertIn(WINDOW_HALF_PHASES[1], "\n".join(problems),
-                      "when it goes red it has to name the phase that is missing: %s" % problems)

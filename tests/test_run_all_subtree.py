@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- a killed run takes the subtree it started with it
+"""票 17：删了 2 条。「判据看之前就已经结束的那个进程」与「一个已经不存在的号读成已走」是同一个等待出口的第二个样本；「把 hold 摘掉之后那棵树按身份被收走」与「把 hold 摘掉之后同一个场景点名幸存者」是同一件反证在第二个家族上的重演。重新立的条件：那个等待出口多出一种「号还在但进程已经不是它」的形状。"""
 """整跑被杀之后，它起的子树跟着走。判的是事件，不是某一刻的进程表。
 
 射程：判"整跑被杀之后，它起的窗口还在不在"。两件可判事件：判据在窗口还活着的时候拿住它自己的
@@ -370,21 +371,6 @@ class ANumberThatIsAlreadyGoneTest(unittest.TestCase):
                         "its_end has to answer 'it ended' for a number whose process has already"
                         " gone")
 
-    def test_a_process_that_ended_before_the_criterion_looked_ends_the_wait_at_once(self):
-        ended = subprocess.Popen([sys.executable, "-c", "raise SystemExit(0)"])
-        ended.wait()
-        handle, state = run_all_subtree.watch(ended.pid)
-        self.assertEqual(run_all_subtree.WATCHED, state,
-                         "a process object that this criterion still holds a handle to is watchable"
-                         " (it read as %r)" % (state,))
-        outcome = TheOutcome()
-        outcome.window_pid = ended.pid
-        outcome.window_command = "a process that ended before the criterion looked at it"
-        outcome.held = True
-        self.assertFalse(still_running(outcome, handle, state),
-                         "a window that ended before the criterion looked has to read as gone: %s"
-                         % outcome.message())
-
     def test_a_number_recycled_by_another_process_reads_as_someone_else(self):
         live = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"],
                                 stdin=subprocess.PIPE)
@@ -505,16 +491,6 @@ class ABlockThatEndsTest(unittest.TestCase):
                       "the hold has to be in place for this arm to mean anything: %s" % body)
         self.assertTrue(its_end(window, created),
                         "the window outlived the block that started it: pid %d" % window)
-
-    def test_with_the_hold_removed_the_tree_is_collected_by_identity(self):
-        proc, blob, body, window, created, came_up = self._an_ending_run("ends-no-hold",
-                                                                        "ends-no-hold", inject=True)
-        self.assertIn("[SUBTREE] NOT HELD", body, body)
-        self.assertIn("[SUBTREE] by hand (pid ", blob, blob)
-        self.assertIsNotNone(window, "the arm did not open a window: %s" % body)
-        self.assertIs(came_up, True, "the arm's window never reported its control port: %s" % body)
-        self.assertTrue(its_end(window, created),
-                        "nothing collected the window this block left behind: pid %d" % window)
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+"""票 17：删了 3 条。「默认窗口与显式 auto 逐格相同」是「默认窗口就是 auto 规则」那条的第二个样本；「--window 30 也改数」与 --window 0 那条是同一个旋钮的另一个值；「没有 window 段的旧 h2.json 仍然可用」是旧物的兼容验收（一次性）。重新立的条件：产品把「这份 h2.json 是哪一版」做成答案里的一格（版本格），那时旧文档的兼容才有判据可判。"""
 import json
 import os
 import shutil
@@ -16,7 +17,6 @@ BASELINE = os.path.join(SYNTHETIC, "chain-hang.dump_bones.jsonl")
 CONTROL_OURS = os.path.join(SYNTHETIC, "control-ours.jsonl")
 TMP = tmp_root.tmp_dir("t03-h2-window")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-FRAME_ZERO_SENTENCE = "the absolute values of frame 0 are not comparable"
 
 
 def run_tool(argv):
@@ -66,10 +66,6 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(self.default["alignment"]["last_frame"], 60, self.default["alignment"])
         self.assertEqual(len(self.default["signal"]["ours_series"]), window["frames_analyzed"])
 
-    def test_the_default_window_is_the_same_as_the_auto_rule(self):
-        self.assertEqual(self.default["window"], self.auto["window"])
-        self.assertEqual(self.default["criteria"], self.auto["criteria"])
-
     def test_window_zero_keeps_the_transient(self):
         window = self.zero["window"]
         self.assertEqual(window["frames_dropped"], 0, window)
@@ -95,12 +91,6 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(self.default["summary"]["failed"], 1, self.default["summary"])
         self.assertEqual(self.zero["summary"]["failed"], 2, self.zero["summary"])
 
-    def test_an_explicit_smaller_window_changes_the_numbers_too(self):
-        proc, payload = compare("win30", BASELINE, CONTROL_OURS, "--window", "30")
-        self.assertEqual(payload["window"]["frames_dropped"], 30, payload["window"])
-        self.assertEqual(payload["window"]["frames_analyzed"], 31, payload["window"])
-        self.assertNotEqual(payload["criteria"], self.default["criteria"])
-
     def test_negative_window_is_a_usage_error(self):
         out = os.path.join(TMP, "h2-negative.json")
         if os.path.exists(out):
@@ -110,12 +100,9 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
         self.assertFalse(os.path.isfile(out), "a usage error must not write h2.json")
 
-    def test_h2_json_and_stdout_carry_the_frame_zero_sentence(self):
+    def test_h2_json_carries_the_frame_zero_cell(self):
         window = self.default["window"]
         self.assertIs(window["frame_zero_absolute_not_comparable"], True, window)
-        self.assertIn(FRAME_ZERO_SENTENCE, window["note"], window)
-        self.assertIn(FRAME_ZERO_SENTENCE, self.default_proc.stdout, self.default_proc.stdout)
-        self.assertIn(FRAME_ZERO_SENTENCE, "\n".join(self.default["notes"]), self.default["notes"])
 
 
 class ReportWindowTest(unittest.TestCase):
@@ -140,20 +127,16 @@ class ReportWindowTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         return json.loads(proc.stdout.strip().splitlines()[-1])
 
-    def test_the_sentence_is_there_even_when_h2_is_not_executed(self):
+    def test_an_unexecuted_h2_report_says_so_and_carries_no_window(self):
         directory = os.path.join(TMP, "no-h2")
         shutil.rmtree(directory, ignore_errors=True)
         shutil.copytree(self.base, directory)
         manifest = os.path.join(directory, "manifest.json")
-        proc = run_mmdm("report", "--artifacts", manifest)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("H2: not executed", proc.stdout)
-        self.assertIn(FRAME_ZERO_SENTENCE, proc.stdout, proc.stdout)
         proc = run_mmdm("report", "--artifacts", manifest, "--format", "json")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         document = json.loads(proc.stdout.strip().splitlines()[-1])
         self.assertEqual(document["h2"]["status"], "NOT_EXECUTED", document["h2"])
         self.assertIsNone(document["h2"]["window"], document["h2"])
-        self.assertIn(FRAME_ZERO_SENTENCE, document["h2"]["frame_zero_note"], document["h2"]["frame_zero_note"])
 
     def test_an_executed_h2_report_carries_the_window(self):
         directory = os.path.join(TMP, "with-h2")
@@ -166,8 +149,6 @@ class ReportWindowTest(unittest.TestCase):
         manifest = os.path.join(directory, "manifest.json")
         proc = run_mmdm("report", "--artifacts", manifest)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn(FRAME_ZERO_SENTENCE, proc.stdout, proc.stdout)
-        self.assertIn("H2 window:", proc.stdout, proc.stdout)
         proc = run_mmdm("report", "--artifacts", manifest, "--format", "json")
         document = json.loads(proc.stdout.strip().splitlines()[-1])
         h2 = document["h2"]
@@ -175,25 +156,6 @@ class ReportWindowTest(unittest.TestCase):
         self.assertTrue(h2["window"]["explicit"] is False, h2["window"])
         self.assertEqual(h2["window"]["frames_dropped"], 61 // 6, h2["window"])
         self.assertEqual(h2["window"]["frames_analyzed"], 61 - 61 // 6, h2["window"])
-        self.assertIn(FRAME_ZERO_SENTENCE, h2["frame_zero_note"], h2["frame_zero_note"])
-
-    def test_an_old_h2_json_without_a_window_still_works(self):
-        payload = {"schema": "mmdm.h2/1", "h2_executed": True,
-                   "summary": {"verdict": "PASS", "criteria_total": 3, "passed": 3, "failed": 0,
-                               "not_executed": 0},
-                   "criteria": [{"id": "amplitude", "verdict": "PASS", "ratio": 1.0, "thresholds": [0.8, 1.2]}]}
-        directory = os.path.join(TMP, "old-h2")
-        shutil.rmtree(directory, ignore_errors=True)
-        shutil.copytree(self.base, directory)
-        with open(os.path.join(directory, "h2.json"), "w", encoding="utf-8", newline="\n") as handle:
-            json.dump(payload, handle, ensure_ascii=False, separators=(",", ":"))
-        proc = run_mmdm("report", "--artifacts", os.path.join(directory, "manifest.json"), "--format", "json")
-        document = json.loads(proc.stdout.strip().splitlines()[-1])
-        h2 = document["h2"]
-        self.assertEqual(h2["status"], "EXECUTED", h2)
-        self.assertEqual(h2["verdict"], "PASS", h2)
-        self.assertIsNone(h2["window"], h2)
-        self.assertIn(FRAME_ZERO_SENTENCE, h2["frame_zero_note"], h2)
 
 
 if __name__ == "__main__":

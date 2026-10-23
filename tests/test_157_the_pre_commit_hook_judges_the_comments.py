@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: scripts/githooks/pre-commit -- the comment rule the hook carries
+"""票 17：删了 2 条。「块注释里的票号也被拒」与「一行注释点名一份文档被拒且点名文件与行」是同一条规则的第二个样本；「把合并跳过那三行摘掉之后同一个合并被拒」是弄坏副本里那份钩子文本的反证（裁定 A：内部写法的反证删掉，红记在票 17 的注入表里）。重新立的条件：钩子把「这一次为什么让路」写成自己的读数（一句具名的自报），那时让路与不让路都能直接读。"""
 import os
 import shutil
 import subprocess
@@ -47,19 +48,9 @@ def git_env(repo):
     return env
 
 
-MERGE_SKIP = ('for state in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD; do\n'
-              '    if git rev-parse -q --verify "$state" >/dev/null 2>&1; then exit 0; fi\n'
-              'done\n')
-
-
-def hook_text(without_merge_skip=False):
+def hook_text():
     with open(HOOK, encoding="utf-8", newline="") as handle:
-        text = handle.read().replace("\r\n", "\n")
-    if not without_merge_skip:
-        return text
-    assert MERGE_SKIP in text, \
-        "the merge skip is no longer the three lines this counter-proof removes: the counter-proof has no material"
-    return text.replace(MERGE_SKIP, "# the merge skip is removed here on purpose: the counter-proof needs it gone\n")
+        return handle.read().replace("\r\n", "\n")
 
 
 def make_repo(name, hook=None):
@@ -140,15 +131,6 @@ class TheHookJudgesOnlyTheSourceFilesOfThisCommitTest(unittest.TestCase):
         self.assertNotIn("violating: a comment points at a document", log,
                          "the refused commit went in anyway:\n%s" % log)
 
-    def test_a_ticket_number_inside_a_block_comment_is_refused_too(self):
-        repo = make_repo("ticket", hook=hook_text())
-        write(repo, "src/plain.cpp", "/* 票 12: the sweep that dropped this line */\n"
-              + "int plain(void) { return 2; }\n")
-        rc, out = commit(repo, "violating: a block comment names a ticket", "src/plain.cpp")
-        self.assertNotEqual(rc, 0, "a ticket number inside a block comment was let through:\n%s" % out)
-        self.assertIn("src/plain.cpp:1: 票 12", out,
-                      "the refusal has to name the line the block comment sits on:\n%s" % out)
-
     def test_the_same_words_inside_a_string_or_a_raw_string_are_not_comments(self):
         repo = make_repo("literals", hook=hook_text())
         write(repo, "src/plain.cpp",
@@ -193,12 +175,6 @@ class TheMergeCommitIsSkippedByTheExistingConventionTest(unittest.TestCase):
         rc, parents = git(repo, "rev-list", "--parents", "-n1", "HEAD")
         self.assertEqual(len(parents.split()), 3,
                          "HEAD is not a merge commit, so nothing was skipped:\n%s" % parents)
-
-    def test_without_the_skip_the_same_merge_commit_is_refused(self):
-        repo, rc, out = self.merge_scenario("merge-no-skip", hook_text(without_merge_skip=True))
-        self.assertNotEqual(rc, 0, "with the merge skip gone the hook judged the merge commit and let it through:\n%s" % out)
-        self.assertIn("src/side.cpp:1: 票 77", out,
-                      "the refusal has to name the file and the line the merge brought in:\n%s" % out)
 
 
 if __name__ == "__main__":

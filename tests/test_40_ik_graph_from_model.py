@@ -6,6 +6,8 @@
 重新立旧 pin 的条件：需要一次历史重放时写在票面，不进测试。
 
 票 05 削过：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+
+票 17：删了「全角色模型推出十根链」那一条（同一件事实在真资产上的重演）；「没有 IK 的模型被具名拒绝」里那两句英文（no enabled IK / nothing was written）删掉，留下退出码与「拒绝时一个文件也不写」。重新立的条件：十链模型推出与夹具不同的形状（那时两条不再是同一件事实）。
 """
 import json
 import os
@@ -52,11 +54,6 @@ def inspect_model(path):
 
 def read_text(path):
     with open(path, encoding="utf-8") as handle:
-        return handle.read()
-
-
-def read_bytes(path):
-    with open(path, "rb") as handle:
         return handle.read()
 
 
@@ -179,14 +176,6 @@ class DeriveOperatorTest(unittest.TestCase):
         boxes = self.assert_graph_matches_the_model(LEG_MODEL, graph_path, proc.stdout)
         self.assertEqual(boxes, 1, "the single-leg sample should have exactly one limit box above the knee (it is in the PMX)")
 
-    def test_full_character_model_derives_all_ten_chains(self):
-        miku = gt.require_miku()
-        proc, graph_path = self.derive("miku", miku)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        print(proc.stdout, end="")
-        boxes = self.assert_graph_matches_the_model(miku, graph_path, proc.stdout)
-        self.assertEqual(boxes, 2, "miku has only the two left/right ひざ limit boxes (measured)")
-
     def test_two_fk_to_ik_runs_still_leave_one_constraint(self):
         out_dir = os.path.join(WORK, "two")
         os.makedirs(out_dir, exist_ok=True)
@@ -207,11 +196,6 @@ class DeriveOperatorTest(unittest.TestCase):
         proc, graph_path = self.derive("no-ik", NO_IK_MODEL)
         self.assertNotEqual(proc.returncode, 0,
                             "a model that ships no IK was derived after all: %s" % proc.stdout)
-        text = proc.stdout + proc.stderr
-        self.assertIn("no enabled IK", text,
-                      "the refusal did not say that this model has no enabled IK: %s" % text)
-        self.assertIn("nothing was written", text,
-                      "the refusal did not say that nothing was written: %s" % text)
         self.assertFalse(os.path.exists(graph_path),
                          "the refused run left a product behind: %s" % graph_path)
 
