@@ -16,6 +16,8 @@
 
 ## Comments
 
+落账：分支 `pr/prune-04` 提交 `991f5999`，已合入 main（合并提交 `6c7cdf27`）。快档 3244 → 3145 例 / 221 → 219 模块（本票削掉 8 个模块里的 139 条，整份删 `test_84_skill_pointers` / `test_84_prose_sources`）；全量档窄跑 `test_84b_packaged_api_doc|test_15_packaged_acceptance_extended` 53 例绿。
+
 ### 04 实施完成：那三份文档只剩三件事实
 
 分支 `pr/prune-04`（基于 main `13e5a7d8`），本票一个提交。
