@@ -225,3 +225,15 @@ test_16_selection 32→28、test_17_undo 20→19、test_18_keyframing_loop 20→
 - 票 08：17 个模块，**251 → 94**（−157）；事实行 61。
 - 两票合计 **856 → 318**（−538）。
 - 一行还挂两条的只有「正控 + 产品级反证」那类（改盘上字节 / 改退出码 / 改答案里的值）；内部写法反证与同族重复已全部删掉。
+
+### 最终读数（第三轮修正之后的树，都是 dirty=no）
+
+| 档位 | 读数 | head | dirty | verdict | collected |
+|---|---|---|---|---|---|
+| 快档整档 | `build/test-results/20261023T165831Z-fast-j3.txt` | `c51efa98` | no | green | `cases=2591 passed=2591 failed=0 errored=0 skipped=0 unknown=0` |
+| 自检档 | `build/test-results/20261023T170521Z-self-test-j3.txt` | `c51efa98` | no | green | `cases=442 passed=442` |
+| 全量档窄跑（60/61/65） | `build/test-results/20261023T162519Z-pattern-j3.txt` | `b4359b8f` | no | green | `cases=37 passed=37` |
+
+（全量档窄跑那一份取自 `b4359b8f`；它之后的三个提交只动了 `test_17_undo` / `test_08_h2` / `test_38` 三个快档模块与票面，全量档那三个模块的用例一行未动。）
+
+分支 `pr/prune-d1` 的提交链：`7c673cee`（票 07）→ `dad53981`（票 08）→ `e562f9d3`（误咬表）→ `447182c4`/`bccb6d3e`（两处陈旧豁免随被删用例走）→ `e5e41963`（一行一条）→ `a36e72d1`/`b4359b8f`（两处收尾）→ `c51efa98`（三行换回正题）。
