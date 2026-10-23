@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""削过（票 12）：删掉的是三处对同一个 row_problems 的自我反证与一处与「每行都有自己的实现」重复的直接读数。重新立：那件事实在仪器自己的表之外还要一条独立读数。"""
 import os
 import sys
 import unittest
@@ -77,46 +78,12 @@ class OneRowIsADeclarationAndItsImplementationTest(unittest.TestCase):
         problems = row_problems(self.rows)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_implementation_cell_is_readable_and_not_one_row_shares_it(self):
-        cells = dict((row["name"], row["impl"]) for row in self.rows)
-        self.assertTrue(cells, "not one implementation cell was read: this pair of readings judges nothing")
-        self.assertNotIn(NO_IMPLEMENTATION, cells.values(),
-                         "these rows carry no implementation at all: %r"
-                         % sorted(name for name, impl in cells.items() if impl == NO_IMPLEMENTATION))
-        self.assertEqual(len(set(cells.values())), len(cells),
-                         "%d rows and %d distinct implementation(s): two rows over one implementation is"
-                         " exactly the shape this criterion forbids"
-                         % (len(cells), len(set(cells.values()))))
-
 
 class TheAgreementCanGoRedTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         cls.rows = read_unit().session_decls()
-
-    def test_the_control_arm_is_silent(self):
-        self.assertEqual(row_problems(self.rows), [])
-
-    def test_two_rows_over_one_implementation_are_red_and_named(self):
-        victim = self.rows[-1]["name"]
-        donor = self.rows[0]["impl"]
-        doctored = [dict(row, impl=donor) if row["name"] == victim else row for row in self.rows]
-        problems = row_problems(doctored)
-        self.assertTrue(problems, "two rows sharing one implementation stayed green => it spins on nothing")
-        self.assertIn(victim, "\n".join(problems))
-        self.assertIn(self.rows[0]["name"], "\n".join(problems))
-
-    def test_a_row_whose_implementation_cell_is_gone_is_red_and_named(self):
-        victim = self.rows[0]["name"]
-        doctored = [dict(row, impl=NO_IMPLEMENTATION) if row["name"] == victim else row for row in self.rows]
-        problems = row_problems(doctored)
-        self.assertTrue(problems, "a row with no implementation stayed green")
-        self.assertIn(victim, "\n".join(problems))
-
-    def test_an_empty_table_turns_it_red(self):
-        self.assertTrue(row_problems([]),
-                        "an empty declaration table went green: then this criterion judged nothing")
 
 
 #  这一族判不了的事（2026-10，判据不读源码之后）：下面几条原来逐字读源码文本，被读的那件事实

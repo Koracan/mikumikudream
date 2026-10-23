@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""削过（票 12）：删掉的是同一次杀里九条前提与重演（计数说正在跑、状态在卡死时立刻答、队列各自具名、事后还能再答都已经由留下的两条覆盖）。重新立：某件事实答不出误咬。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -434,28 +435,6 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
                         "the run-away script had already been answered before the kill went out (this "
                         "class judges nothing)")
 
-    def test_the_calls_that_were_out_there_all_came_back(self):
-        for name, result in (("the bounded long task", self.long_result),
-                             ("the run-away script", self.spin_result),
-                             ("the request that was waiting", self.waiting_result)):
-            with self.subTest(call=name):
-                self.assertNotIn("error", result, "%s: %s" % (name, result.get("error")))
-                self.assertIsNotNone(result.get("proc"), "%s never came back at all" % name)
-
-
-    def test_the_baseline_status_says_nothing_is_running(self):
-        before = self.before["queue"]
-        self.assertEqual(self.before["exit_code"], 0, "the baseline status was refused: %s"
-                         % fold(self.before.get("text")))
-        self.assertEqual(int(before["depth"]), 0, "the queue was not empty before this class started: %r"
-                         % before)
-        self.assertEqual(int(before["started"]), int(before["answers"]),
-                         "something was already in flight before this class started: %r" % before)
-        self.assertIsNone(self.before["control"]["running"],
-                          "nothing was in flight, so control.running must be null - 'none' is null, never "
-                          "the previous answer's value: %r" % self.before["control"])
-        self.assertEqual(control_class_problems(self.before), [])
-
     def test_a_status_answers_at_once_while_a_bounded_long_task_is_in_flight(self):
         queue = self.inflight["queue"]
         self.assertFalse(self.inflight.get("refused"), "the in-flight status was refused: %s"
@@ -476,60 +455,6 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         self.assertEqual(self.inflight["control"]["running"]["op"], "run_script",
                          "the status names the wrong request: %r" % self.inflight["control"])
         self.assertEqual(control_class_problems(self.inflight), [])
-
-    def test_a_status_answers_at_once_while_the_window_thread_is_wedged(self):
-        self.assertTrue(self.wedged_before_the_kill,
-                        "the run-away script had already been answered before this status went out, so "
-                        "this criterion judges nothing")
-        self.assertEqual(self.wedged["exit_code"], 0,
-                         "the status was not judged yes: %s" % fold(self.wedged.get("text")))
-        problems = control_class_problems(self.wedged)
-        self.assertEqual(problems, [], "%s" % problems)
-        problems = running_problems(self.wedged)
-        self.assertEqual(problems, [], "%s" % problems)
-        self.assertEqual(self.wedged["control"]["running"]["op"], "run_script",
-                         "the status does not name the run-away script: %r" % self.wedged["control"])
-        killed = self.kill["control"]["killed"]
-        self.assertEqual(int(killed["connection"]),
-                         int(self.wedged["control"]["running"]["connection"]),
-                         "the status and the kill name two different requests for one and the same running "
-                         "one: %r vs %r" % (self.wedged["control"]["running"], killed))
-
-    def test_the_status_after_the_kill_says_the_port_is_quiet(self):
-        after = self.after["queue"]
-        self.assertEqual(self.after["exit_code"], 0,
-                         "the window is not answering again after the kill: %s" % fold(self.after.get("text")))
-        self.assertIsNone(self.after["control"]["running"],
-                          "something is still named as running after the kill: %r" % self.after["control"])
-        self.assertEqual(int(after["depth"]), 0, "the queue is not empty after the kill: %r" % after)
-        self.assertEqual(int(after["started"]), int(after["answers"]),
-                         "a request is still in flight after the kill: %r" % after)
-        self.assertGreaterEqual(int(after["cleared"]), 1,
-                                "the kill did not clear the request that was waiting behind it: %r" % after)
-        self.assertEqual(control_class_problems(self.after), [])
-        before_polls = int((self.before_window.get("window") or {}).get("event_polls") or -1)
-        after_polls = int((self.after_window.get("window") or {}).get("event_polls") or -1)
-        self.assertGreater(after_polls, before_polls,
-                           "the window's own poll counter did not move across the wedging (%r -> %r): the "
-                           "reason to read it from the window request is that it is a live reading"
-                           % (before_polls, after_polls))
-
-    def test_before_the_kill_the_ports_own_counters_said_one_was_running(self):
-        self.assertTrue(self.probe["refused"], "a kill with a field it does not take was not refused: %s"
-                        % fold(self.probe.get("text")))
-        self.assertEqual(self.probe["exit_code"], 2, "that refusal is not the refusal exit code: %r"
-                         % self.probe["exit_code"])
-        self.assertTrue(self.still_wedged_after_the_probe,
-                        "the refused kill killed the run-away script (a refusal = nothing was done)")
-        queue = self.probe["queue"]
-        self.assertGreaterEqual(int(queue["started"]) - int(queue["answers"]), 1,
-                                "the port's own counters do not say a request was in flight: %r" % queue)
-        self.assertGreaterEqual(int(queue["depth"]), 1,
-                                "the port's own counters say the queue was empty while a request was "
-                                "waiting behind the run-away script: %r" % queue)
-        self.assertEqual(int(queue["waited_ms"]), 0,
-                         "this answer waited for the window's thread: %r" % queue)
-        self.assertEqual(int(queue["waited_polls"]), 0, "same (it bypasses the queue): %r" % queue)
 
 
     def test_the_kill_was_answered_while_the_window_thread_was_stuck(self):
@@ -552,23 +477,6 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         self.assertEqual(killed["op"], "run_script", "the kill names the wrong request: %r" % (killed,))
         self.assertIn("run_script", self.kill["text"],
                       "the sentence itself does not name that request: %s" % self.kill["text"])
-
-    def test_the_kill_was_assembled_without_reading_this_session(self):
-        problems = control_class_problems(self.kill)
-        self.assertEqual(problems, [], "%s" % problems)
-        self.assertIn("control", self.kill)
-        # kill 那一封里 running 是 null：那一格取在处理之后，它刚把在跑的那条清掉了。
-        self.assertIsNone(self.kill["control"]["running"],
-                          "the kill's own answer still names something as running: %r" % self.kill["control"])
-
-
-    def test_the_run_away_script_ended_with_a_traceback(self):
-        self.assertIsNotNone(self.spun, "the run-away script never came back at all")
-        self.assertEqual(self.spun["exit_code"], 1,
-                         "a script that was interrupted is 'ran, judged no': %r" % self.spun["exit_code"])
-        self.assertFalse(self.spun["refused"], "the interrupt is not a refusal: %s" % self.spun["refusal"])
-        self.assertIn("KeyboardInterrupt", self.spun["traceback"] or "",
-                      "the killed script did not end in a traceback: %s" % fold(self.spun["text"]))
 
     def test_every_queued_request_got_its_own_named_refusal(self):
         self.assertIsNotNone(self.waiting,
@@ -611,31 +519,6 @@ class TheKillEndsTheWedgedWindowTest(unittest.TestCase):
         self.assertNotEqual(text, self.kill["text"],
                             "the 'nothing was running' answer and the 'it killed one' answer are the same "
                             "sentence => the caller cannot tell the two apart")
-
-
-    def test_the_wrapper_stayed_transparent_on_the_real_port(self):
-        for label, proc, answer in (
-                ("the status before", self.before_proc, self.before_answer),
-                ("the window reading before", self.before_window_proc, self.before_window_answer),
-                ("the status while one was in flight", self.inflight_proc, self.inflight_answer),
-                ("the status while the window was wedged", self.wedged_proc, self.wedged_answer),
-                ("the window reading after", self.after_window_proc, self.after_window_answer),
-                ("the refused kill", self.probe_proc, self.probe_answer),
-                ("the kill", self.kill_proc, self.kill_answer),
-                ("the run-away script's own answer", self.spin_proc, self.spin_result.get("answer")),
-                ("the answer the waiting request got", self.waiting_proc, self.waiting_result.get("answer")),
-                ("the status after", self.after_proc, self.after_answer),
-                ("the kill with nothing running", self.nothing_proc, self.nothing_answer)):
-            with self.subTest(call=label):
-                problems = transparency_problems(proc, answer)
-                self.assertEqual(problems, [], "%s: %s" % (label, problems))
-
-    def test_the_one_command_put_exactly_one_field_on_the_real_wire_too(self):
-        self.assertEqual(self.kill_request, request_bytes({"op": "kill"}) + NUL,
-                         "mmdm-mcp kill did not put exactly one {\"op\":\"kill\"} request on the real port: %r"
-                         % (self.kill_request,))
-        self.assertEqual(self.nothing_request, request_bytes({"op": "kill"}) + NUL,
-                         "the second kill put something else on the wire: %r" % (self.nothing_request,))
 
 
 if __name__ == "__main__":

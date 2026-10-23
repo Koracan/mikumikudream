@@ -23,7 +23,9 @@ src/：唯一实现是 tools/hashing.py。
         【C】登记的文件不在盘上；【D】扫面为空。
   现在：Python 面的 A / B / C / D 原样由同一个外部程序拦（它不再扫 src/）；C++ 面的"只有一份"由
         A / B 两条链接集合判据拦；'又照原样写一份'这件事在两个面上都还有形状，'换名手写一份'这处没有。
-"""
+
+
+票 15：删了「豁免项指向一个已删文件」——它与「豁免项对应的实现已经不在了」是同一个两向登记的第二次判决。重新立的条件：登记表多出一种只有旧的一条能点名的坏法。"""
 import importlib.util
 import os
 import shutil
@@ -161,14 +163,6 @@ class Sha256SingleImplementationTest(unittest.TestCase):
         self.assertNotEqual(0, rc, "the exemption's implementation is gone from the file but it did not turn red:\n" + out)
         self.assertIn("[B] an exemption entry does not match reality: %s" % victim, out,
                       "if red, it must name that registry entry:\n" + out)
-
-    def test_an_exemption_pointing_at_a_deleted_file_is_red(self):
-        victim = self.exemptions[-1]["path"]
-        os.remove(self._path(victim))
-        rc, out = run_guard(self.root)
-        self.assertNotEqual(0, rc, "the file the exemption points at is missing but it did not turn red:\n" + out)
-        self.assertIn("[C] an exemption entry points at a file that is not on the scan surface: %s" % victim, out, out)
-
 
 class TheOneImplementationHasOneCompiledHomeTest(unittest.TestCase):
     """C++ 那一半：链接集合说"这份实现只被一个目标编译"，其余读者只能链它。"""

@@ -18,7 +18,9 @@
 打包那一趟的逐字节对账住在 tools/check_portable_docs.py 的 check_api_internal_doc（包里那个程序
 自己的出口 + 同一份渲染），这里用同一份 payload 走同一条入口把两边接上。
 削过（票 05）：原来这里钉的是2 条英文句子断言（例如「mise run build」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-"""
+
+
+票 13：删了 4 条。包内那份副本的四条反证（改一个字节 / 翻一个读数格 / 混进一个可见算子的小节 / 整份不在）是同一件坏事——包内副本就是渲染出来的那一份字节——收成「改一个字节」那一条；「把内部算子混进可见文档」是可见文档那一侧同一个两向对账的第二次判决。重新立的条件：包内副本多出一种改字节看不见的坏法。"""
 import copy
 import importlib.util
 import io
@@ -580,20 +582,6 @@ class TheCounterProofTest(unittest.TestCase):
         self.assertEqual(api_doc_internal.api_doc_internal_problems(self.payload, self.text), [],
                          "the untouched render has to stay green")
 
-    def test_mixing_an_internal_operator_into_the_visible_document_turns_that_one_red(self):
-        victim = internal_names(self.payload)[1]
-        other = api_doc.api_doc_text(self.payload, keep=api_doc.is_internal_operator)
-        block = section_block(other, victim)
-        self.assertIsNotNone(block, "the shared renderer emits no section for %s" % victim)
-        public = api_doc.api_doc_text(self.payload)
-        text = public + chr(10) + chr(10).join(block) + chr(10)
-        problems = api_doc.api_doc_problems(self.payload, text)
-        joined = chr(10).join(problems)
-        self.assertTrue(problems, "an internal operator's section showed up in the visible document"
-                                  " and the criterion is still green")
-        self.assertIn("other-half-section", joined, joined)
-        self.assertIn(victim, joined, "the red has to name that operator: %s" % joined)
-
     def test_a_visible_name_or_a_number_written_into_the_prose_turns_it_red(self):
         prose = list(api_doc_internal.prose_lines())
         quoted = chr(96) + visible_names(self.payload)[0] + chr(96)
@@ -619,41 +607,6 @@ class TheCounterProofTest(unittest.TestCase):
                       "the red has to name that document: %s" % joined)
         self.assertIn("not the same bytes", joined,
                       "the red has to say the bytes differ: %s" % joined)
-
-    def test_a_flipped_reading_cell_in_the_packaged_copy_turns_that_check_red(self):
-        tree = package_tree("package-of-a-flipped-cell", self.payload)
-        path = doc_path(tree)
-        with io.open(path, encoding="utf-8", newline="") as handle:
-            text = handle.read()
-        flipped = text.replace(api_doc.API_DOC_READING_PREFIX + "yes",
-                               api_doc.API_DOC_READING_PREFIX + "no", 1)
-        self.assertNotEqual(flipped, text, "this injection changed no byte => it judges nothing")
-        write_file(path, flipped)
-        rc, lines = check_portable.check_api_internal_doc(tree, payload=self.payload)
-        joined = chr(10).join(lines)
-        self.assertEqual(rc, 2, "a flipped reading cell in the package is still green: %s" % joined)
-        self.assertIn("reading-drift", joined, joined)
-
-    def test_a_visible_section_in_the_packaged_copy_turns_that_check_red(self):
-        tree = package_tree("package-with-a-leak", self.payload)
-        victim = visible_names(self.payload)[0]
-        public = api_doc.api_doc_text(self.payload)
-        with io.open(doc_path(tree), "a", encoding="utf-8", newline="\n") as handle:
-            handle.write(chr(10) + chr(10).join(section_block(public, victim)) + chr(10))
-        rc, lines = check_portable.check_api_internal_doc(tree, payload=self.payload)
-        joined = chr(10).join(lines)
-        self.assertEqual(rc, 2, "a visible operator's section in the packaged copy is still green:"
-                         " %s" % joined)
-        self.assertIn(victim, joined, "the red has to name that operator: %s" % joined)
-
-    def test_the_packaged_copy_missing_turns_that_check_red(self):
-        tree = os.path.join(TMP, "package-without-the-doc")
-        shutil.rmtree(tree, ignore_errors=True)
-        os.makedirs(tree, exist_ok=True)
-        rc, lines = check_portable.check_api_internal_doc(tree, payload=self.payload)
-        self.assertEqual(rc, 2, "a package without that document is still green")
-        self.assertIn(api_doc_internal.API_INTERNAL_DOC_PATH, chr(10).join(lines))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

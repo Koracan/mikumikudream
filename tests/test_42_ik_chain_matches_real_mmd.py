@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 14：删了「空采集」「断行采集」两条——四条 loader 反证是同一件坏事（坏采集要被具名拒绝），留了缺采集与短矩阵两条。重新立的条件：loader 多出一种只有旧的一条能点名的坏法。"""
 import json
 import math
 import os
@@ -311,21 +312,10 @@ class OracleLoaderIsNotVacuousTest(unittest.TestCase):
             load_rows(os.path.join(self.tmp, "nope.jsonl"), u"the real MMD capture")
         self.assertIn(u"is not there", str(caught.exception))
 
-    def test_an_empty_capture_is_red_by_name(self):
-        with self.assertRaises(AssertionError) as caught:
-            load_rows(self.write(""), u"the real MMD capture")
-        self.assertIn(u"spin empty", str(caught.exception))
-
     def test_a_short_matrix_is_red_by_name(self):
         with self.assertRaises(AssertionError) as caught:
             load_rows(self.write('{"frame":0,"bone":"x","idx":0,"m":[1,2,3]}\n'), u"the real MMD capture")
         self.assertIn(u"is not 16 numbers", str(caught.exception))
-
-    def test_a_broken_line_is_red_by_name(self):
-        with self.assertRaises(AssertionError) as caught:
-            load_rows(self.write("not json\n"), u"the real MMD capture")
-        self.assertIn(u"is not valid JSON", str(caught.exception))
-
 
 if __name__ == "__main__":
     unittest.main()

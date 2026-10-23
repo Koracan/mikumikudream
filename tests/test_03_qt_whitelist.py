@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 15：删了「删掉一个必需插件让整棵树判定红」——test_06_portable_package 的 proof_1 是同一件坏事（同一条 check_tree，带恢复后转绿的另一臂）。重新立的条件：白名单两向不再由 check_portable 的 forbid/required 两半覆盖。"""
 import os
 import shutil
 import sys
@@ -103,19 +104,6 @@ class ThePackageHasExactlyTheWhitelistTest(unittest.TestCase):
             self.assertNotIn(rel.split("/")[-1].lower(), common.QT_FORBIDDEN_NAMES, rel)
         rc, lines = check_portable.check_forbidden(self.stage)
         self.assertEqual(rc, 0, "\n".join(lines))
-
-    def test_dropping_a_required_plugin_turns_the_judge_red(self):
-        tmp = tempfile.mkdtemp(prefix="t03-drop-")
-        try:
-            copy = os.path.join(tmp, "pkg")
-            shutil.copytree(self.stage, copy)
-            os.remove(os.path.join(copy, "platforms", "qwindows.dll"))
-            rc, lines, _manifest = check_portable.check_tree(copy, dumpbin=False)
-            blob = "\n".join(lines)
-            self.assertEqual(rc, 2, blob)
-            self.assertIn("platforms/qwindows.dll", blob)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_the_import_closure_covers_every_qt_dll(self):
         tool, tried = common.find_dumpbin()

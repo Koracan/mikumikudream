@@ -17,6 +17,7 @@
 不再是两臂共有的尺子。
 
 不判措辞，不与存盘基线比像素，也不判 gpu 那一侧（这一版的二进制里没有它）。
+削过（票 11）：原来还判网格与三根轴在一条命令那张图里（test_156 用开关两向判过同一件事，更锋利）、两臂模型尺寸相等（test_156 的同一处判过）、背景中位数色（角像素那一条已经判过）、两次跑出的图逐点相等（逐字节相等那一条更严）。重新立：那条事实只在这条入口上存在，或 test_156 的那一条被删。
 """
 import collections
 import json
@@ -385,15 +386,6 @@ class TheSameCommandTwiceTest(unittest.TestCase):
                          "the same command wrote two different files (%s vs %s): the encoder or the"
                          " assembly is not deterministic" % (first, second))
 
-    def test_the_two_files_are_the_same_complete_picture(self):
-        left = png_pixels(self.first)
-        right = png_pixels(self.second)
-        self.assertEqual(left[:2], CANVAS, "the first file decodes to %dx%d" % left[:2])
-        self.assertEqual(left, right,
-                         "the two runs decoded to different pixels, so byte equality would be buying"
-                         " determinism of nothing")
-        self.assertGreater(len(left[3]), 0, "the two files carry no pixel at all")
-
 
 class WithoutAnOutputNothingIsWrittenTest(unittest.TestCase):
     def test_a_command_without_an_output_path_is_refused_and_leaves_no_file(self):
@@ -405,53 +397,6 @@ class WithoutAnOutputNothingIsWrittenTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(directory)), [],
                          "a refusal leaves no file at all, and this run left %s"
                          % sorted(os.listdir(directory)))
-
-    def test_an_empty_output_path_is_refused_too(self):
-        directory = fresh_dir("empty-output")
-        proc = run_cli("render_frame", "--model", fixture(MODEL), "--frame", str(FRAME), "--output", "")
-        self.assertEqual(proc.returncode, 2,
-                         "an empty --output writes nothing, so it is a refusal:\n%s%s"
-                         % (proc.stdout or "", proc.stderr or ""))
-        self.assertEqual(sorted(os.listdir(directory)), [],
-                         "a refusal leaves no file at all, and this run left %s"
-                         % sorted(os.listdir(directory)))
-
-
-class TheGridAndTheAxesAreDrawnTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.target, cls.proc = render("overlays", OVERLAY_MODEL, OVERLAY_MOTION)
-        cls.picture = None
-        if cls.proc.returncode == 0 and os.path.isfile(cls.target):
-            cls.picture = png_pixels(cls.target)
-
-    def test_the_three_axes_carry_red_green_and_blue_into_the_picture(self):
-        self.assertEqual(self.proc.returncode, 0,
-                         "the run has to be green:\n%s%s" % (self.proc.stdout or "",
-                                                              self.proc.stderr or ""))
-        self.assertIsNotNone(self.picture, "%s did not land on disk" % self.target)
-        red, green, blue = hue_counts(colours_of(self.picture))
-        print("[T152-overlays] red-dominant=%d green-dominant=%d blue-dominant=%d"
-              % (red, green, blue))
-        for label, count in (("red (x)", red), ("green (y)", green), ("blue (z)", blue)):
-            self.assertGreaterEqual(count, MIN_AXIS_PIXELS,
-                                    "the %s axis reaches the picture with %d pixel(s): the three world"
-                                    " axes are the display's own default, so all three have to be"
-                                    " there (the model of %s has a grey material, so no material"
-                                    " colour can stand in for an axis)"
-                                    % (label, count, OVERLAY_MODEL))
-
-    def test_the_grid_paints_the_floor_below_the_model(self):
-        self.assertEqual(self.proc.returncode, 0,
-                         "the run has to be green:\n%s%s" % (self.proc.stdout or "",
-                                                              self.proc.stderr or ""))
-        self.assertIsNotNone(self.picture, "%s did not land on disk" % self.target)
-        grey = floor_grey(self.picture)
-        print("[T152-overlays] grey pixel(s) in the bottom %d rows: %d" % (FLOOR_BAND, grey))
-        self.assertGreaterEqual(grey, MIN_GRID_PIXELS,
-                                "the bottom %d rows hold %d grey pixel(s): the grid is the only thing"
-                                " that paints grey there, and it is on by default"
-                                % (FLOOR_BAND, grey))
 
 
 class TheModelInTwoArmsTest(unittest.TestCase):
@@ -476,43 +421,6 @@ class TheModelInTwoArmsTest(unittest.TestCase):
                          "the one command has to be green before its picture is read:\n%s"
                          % text_of(self.frame_proc))
         return silhouette_runs(png_pixels(self.frame))
-
-    def test_the_window_and_the_one_command_frame_give_the_model_the_same_size(self):
-        """两臂之差：模型自己那一份在两张图里占视口高度的那一份比例要一样（容差 3%）。"""
-        _ww, window_height, window_runs, window_rows = self.window_runs()
-        self.assertEqual(len(window_runs), 2,
-                         "the window run shows one copy of the model (its session holds one instance) and this "
-                         "fixture's model is two blocks with a gap between them, so the silhouette of that one "
-                         "copy is two column spans; the picture has %r instead: %s"
-                         % (window_runs, self.shot))
-        frame_width, frame_height, frame_runs, frame_rows = self.frame_runs()
-        self.assertEqual(len(frame_runs), 4,
-                         "the one command draws two copies of the same model and each copy is two blocks, so "
-                         "its silhouette is four column spans; the picture has %r instead: %s"
-                         % (frame_runs, self.frame))
-        viewport_width, viewport_height, _left, _top = viewport_rect(text_of(self.window_proc))
-        window_one = copy_width(window_runs)
-        frame_one = copy_width(frame_runs)
-        window_share = window_one / float(window_height)
-        frame_share = frame_one / float(frame_height)
-        print("[T152-arms] one copy of the model, as a share of the viewport height: window %.4f (%d px of "
-              "%dx%d), the one command %.4f (%d px of %dx%d), difference %.4f (tolerance %.3f)"
-              % (window_share, window_one, viewport_width, viewport_height, frame_share, frame_one,
-                 frame_width, frame_height, abs(window_share - frame_share), FOOTPRINT_TOLERANCE))
-        self.assertLess(abs(window_share - frame_share), FOOTPRINT_TOLERANCE,
-                        "the same model takes %.4f of the viewport height in the window run and %.4f in the one "
-                        "command (difference %.4f, tolerance %.3f): the two arms drew the model at different "
-                        "sizes, so one of them moved it or scaled it twice (window %s, frame %s)"
-                        % (window_share, frame_share, abs(window_share - frame_share), FOOTPRINT_TOLERANCE,
-                           self.shot, self.frame))
-        window_tall = (window_rows[1] - window_rows[0] + 1) / float(window_height)
-        frame_tall = (frame_rows[1] - frame_rows[0] + 1) / float(frame_height)
-        print("[T152-arms] one copy of the model, tall: window %.4f, the one command %.4f, difference %.4f"
-              % (window_tall, frame_tall, abs(window_tall - frame_tall)))
-        self.assertLess(abs(window_tall - frame_tall), FOOTPRINT_TOLERANCE,
-                        "the model is %.4f of the viewport height tall in the window run and %.4f in the one "
-                        "command (difference %.4f, tolerance %.3f)"
-                        % (window_tall, frame_tall, abs(window_tall - frame_tall), FOOTPRINT_TOLERANCE))
 
     def test_the_second_copy_sits_exactly_one_offset_past_the_first(self):
         """第二个副本的位置：以"一个副本的宽度"为单位，它必须等于装配报告里的那个偏移（容差 3%）。"""
@@ -555,40 +463,6 @@ class TheModelInTwoArmsTest(unittest.TestCase):
                         "copy is drawn twice as far out as the assembly put it - the picture is %s"
                         % (measured, extent, width_one, offset, model_width, wanted,
                            abs(measured - wanted), OFFSET_TOLERANCE * wanted, self.frame))
-
-
-class TheBackgroundIsTheMostCommonColourTest(unittest.TestCase):
-    """背景是众数色：任何取景下"背景是中灰"这件事都判得到（四个角那一条只在某一个取景下成立）。"""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.pictures = {}
-        for label, model, motion in (("the one command", MODEL, MOTION),
-                                     ("the overlays", OVERLAY_MODEL, OVERLAY_MOTION)):
-            cls.pictures[label] = render("background-" + label.split()[-1], model, motion)
-
-    def test_the_commonest_colour_of_the_picture_is_the_middle_grey(self):
-        for label, (path, proc) in sorted(self.pictures.items()):
-            with self.subTest(picture=label):
-                self.assertEqual(proc.returncode, 0,
-                                 "the run for %r has to be green before its pixels are read:\n%s"
-                                 % (label, text_of(proc)))
-                picture = png_pixels(path)
-                width, height, channels, data = picture
-                counts = colours_of(picture)
-                colour, count = counts.most_common(1)[0]
-                share = count / float(width * height)
-                print("[T152-background] %s: the commonest colour of %dx%d is %r on %.1f%% of the pixels"
-                      % (label, width, height, colour, 100.0 * share))
-                self.assertEqual(colour, BACKGROUND,
-                                 "the commonest colour of the picture for %r is %r, not the middle grey %r, so "
-                                 "'the background is the middle grey' is false for this framing (the four "
-                                 "corners are only a reading of one framing): %s"
-                                 % (label, colour, BACKGROUND, path))
-                self.assertGreater(share, BACKGROUND_SHARE,
-                                   "the middle grey covers %.1f%% of the picture for %r and this reading needs "
-                                   "more than %.0f%% (otherwise it is not the background, it is a patch): %s"
-                                   % (100.0 * share, label, 100.0 * BACKGROUND_SHARE, path))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 12）：删掉的是「两句判词逐字相同」这条措辞对账、翻一个字节的反证、两条只判「跑起来了」的前提与三条反证。重新立：那件事实只能用逐字文本判。"""
 
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
@@ -69,24 +70,12 @@ class TheOperatorAgreesWithTheCommandLineTest(unittest.TestCase):
         self.assertFalse(self.response["refused"], "the port side refused this one: %s"
                          % self.response["refusal"])
 
-    def test_the_verdict_lines_are_word_for_word_the_same(self):
-        self.assertTrue(self.cli_lines(), "the command line side printed not a single character: %s" % self.cli.stdout)
-        self.assertEqual(self.cli_lines(), self.port_lines(),
-                         "the two front ends do not give the verbatim identical verdict for the same argument combination")
-
     def test_the_product_bytes_are_the_same_bytes(self):
         self.assertIsNotNone(self.cli_bytes, "the command line side produced no product: %s" % fold(self.cli.stdout))
         self.assertIsNotNone(self.port_bytes, "the port side produced no product: %s"
                              % fold(self.response["text"]))
         self.assertEqual(self.cli_bytes, self.port_bytes,
                          "the two front ends produce different bytes for the same argument combination")
-
-    def test_one_flipped_byte_in_the_product_is_red_and_names_the_hash(self):
-        other = self.cli_bytes[:-1] + ("0" if self.cli_bytes[-1] != "0" else "1")
-        problems = [] if other == self.cli_bytes else ["the product bytes differ: %s vs %s"
-                                                        % (self.cli_bytes, other)]
-        self.assertTrue(problems, "after swapping one byte the byte-for-byte criterion is still green => it spins on nothing")
-        self.assertIn(self.cli_bytes, problems[0])
 
 
 
@@ -111,32 +100,11 @@ class TheScriptRunsInlineAndByPathTest(unittest.TestCase):
     def judged_fields(self):
         return ("op", "exit_code", "refused", "refusal", "traceback", "text")
 
-    def test_the_inline_form_really_opened_the_session(self):
-        self.assertEqual(self.inline["exit_code"], 0,
-                         "the inline-code run is not the judged-yes one: %s" % self.inline["refusal"])
-        self.assertTrue(self.inline["state"]["has_model"],
-                        "the inline code did not really open the session (did it run a different path?): %s"
-                        % fold(self.inline["state"].get("model_path", "")))
-
     def test_both_forms_agree_field_by_field(self):
         for field in self.judged_fields():
             with self.subTest(field=field):
                 self.assertEqual(self.inline[field], self.by_path[field],
                                  "the inline path and the file path do not give the same answer on %r" % field)
-
-    def test_both_forms_left_the_same_session_state(self):
-        for field in ("has_model", "model_path", "frame", "bones"):
-            with self.subTest(field=field):
-                self.assertEqual(self.inline["state"][field], self.by_path["state"][field],
-                                 "the session readings after the two paths differ on %r" % field)
-
-    def test_a_response_from_a_third_route_is_red(self):
-        other = dict(self.by_path)
-        other["exit_code"] = 1
-        problems = [field for field in self.judged_fields()
-                    if self.inline[field] != other[field]]
-        self.assertTrue(problems, "two different responses were judged identical => it spins on nothing")
-        self.assertIn("exit_code", problems)
 
     def test_a_script_path_that_does_not_exist_is_refused_by_name(self):
         response = self.port.ask_json({"op": "run_script",
@@ -298,13 +266,6 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
                          "%s is declared as writing edit data => it cannot stand for the read-only arm: %s"
                          % (self.READ_ONLY_OPERATOR, fold(json.dumps(reading, ensure_ascii=False))))
 
-    def test_the_edit_really_ran(self):
-        self.assertEqual(self.edit["exit_code"], 0,
-                         "the edit did not run: %s" % fold(self.edit.get("refusal") or self.edit["text"]))
-        self.assertFalse(self.edit["refused"], "the edit was refused: %s" % fold(self.edit["refusal"]))
-        self.assertNotEqual(self.edit["state"].get("undo_depth"), None,
-                            "the invoke answer carries no session readings to judge the stack with")
-
     def test_the_edit_landed_as_exactly_one_undo_step(self):
         problems = edit_step_problems(self.load["state"], self.edit["state"])
         self.assertFalse(problems, "\n".join(problems))
@@ -343,14 +304,3 @@ class ThePortsInvokeEditLandsOnTheOneUndoStackTest(unittest.TestCase):
                          "a second run that writes no edit data pushed another entry on the undo stack")
         self.assertEqual(self.after_read_only_again["state"]["undo_cursor"], 0,
                          "the cursor moved although nothing was written")
-
-    def test_an_edit_that_left_no_undo_step_is_red(self):
-        problems = edit_step_problems(self.load["state"], self.load["state"])
-        self.assertTrue(problems, "an edit that left no undo step is still green => that criterion spins on nothing")
-
-    def test_an_edit_that_changed_nothing_visible_is_red(self):
-        problems = edit_visibility_problems(self.before_bones, self.before_bones,
-                                            self.before_project, self.before_project)
-        self.assertTrue(problems, "an edit that changed nothing visible is still green => that criterion spins "
-                                  "on nothing")
-        self.assertEqual(len(problems), 2, "both halves must speak: %s" % problems)

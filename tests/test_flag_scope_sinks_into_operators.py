@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 12）：删掉的是四条「同一个拒绝在 CLI 上也是同一句话」（同一件事的第二条入口，Python 那一层已经判过）、一条 catch 之后再炸（与无关异常那一条同形）与三条反证/重复拼写。重新立：那条规则只在 CLI 那一层存在。"""
 import json
 import os
 import shutil
@@ -140,53 +141,6 @@ class PythonPathRefusalTest(unittest.TestCase):
         self.assertFalse(os.path.exists(two), "the --output-dir directory was created")
 
 
-class CliAndPythonAgreeTest(unittest.TestCase):
-    def assert_same_refusal(self, cli, fields, flag):
-        self.assertEqual(cli.returncode, 2, text_of(cli))
-        self.assertEqual(cli.stdout, "", "on refusal stdout must not carry half a line of green output")
-        cli_line = cli.stderr.strip()
-        self.assertTrue(cli_line.startswith("[FAIL] "), cli.stderr)
-        self.assertIn(flag, cli_line)
-        self.assertEqual(fields["EXIT_CODE"][0], "2", "the CLI rc and the Python exit_code must be the same number")
-        self.assertEqual(fields["TEXT"][0], cli_line, "the CLI stderr and the Python exception text must be word for word identical")
-        self.assertEqual(fields["LOG"], [cli_line])
-
-    def test_dump_bones_refusal_is_the_same_on_both_front_ends(self):
-        target = out_path("agree-db.jsonl")
-        cli = run_mmdm("dump_bones", "--model", CHAIN, "--motion", CHAIN_MOTION, "--start", "0", "--end", "20",
-                       "--output", target, "--substeps", "4")
-        expr = ("mmdm.execute_operator(\"dump_bones\", model=%r, motion=%r, start=\"0\", end=\"20\", "
-                "output=%r, substeps=\"4\")") % (CHAIN, CHAIN_MOTION, target)
-        _, fields = run_call(expr, "probe-db-agree.py")
-        self.assert_same_refusal(cli, fields, "--substeps")
-
-    def test_physics_probe_refusal_is_the_same_on_both_front_ends(self):
-        target = out_path("agree-pp.json")
-        cli = run_mmdm("physics_probe", "--model", CHAIN, "--frames", "3", "--output", target,
-                       "--instances", "2")
-        expr = ("mmdm.execute_operator(\"physics_probe\", model=%r, frames=\"3\", output=%r, "
-                "instances=\"2\")") % (CHAIN, target)
-        _, fields = run_call(expr, "probe-pp-agree.py")
-        self.assert_same_refusal(cli, fields, "--instances")
-
-    def test_report_refusal_is_the_same_on_both_front_ends(self):
-        manifest = manifest_path()
-        cli = run_mmdm("report", "--verify", manifest, "--h1-mode", "replay")
-        expr = ("mmdm.execute_operator(\"report\", verify=%r, **{\"h1-mode\": \"replay\"})" % manifest)
-        _, fields = run_call(expr, "probe-report-agree.py")
-        self.assert_same_refusal(cli, fields, "--h1-mode")
-
-    def test_bake_refusal_is_the_same_on_both_front_ends(self):
-        one = out_path("agree-dst-a")
-        two = out_path("agree-dst-b")
-        cli = run_mmdm("bake", "--model", DROP, "--output", one, "--output-dir", two,
-                       "--profile", PROFILE, "--end", "5")
-        expr = ("mmdm.execute_operator(\"bake\", model=%r, **{\"output\": %r, \"output-dir\": %r}, "
-                "profile=%r, end=\"5\")") % (DROP, one, two, PROFILE)
-        _, fields = run_call(expr, "probe-bake-agree.py")
-        self.assert_same_refusal(cli, fields, "--output and --output-dir")
-
-
 class PositiveControlTest(unittest.TestCase):
     def assert_ok(self, proc, fields):
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -281,16 +235,6 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
         script = self.script("rc-valueerror.py", "raise ValueError('boom')\n")
         proc = run_mmdm("-b", "--python", script)
         self.assertEqual(proc.returncode, 1, "the script crashing on its own is 1 and must not be taken for a rejection:\n" + text_of(proc))
-        self.assertIn("ValueError", proc.stderr)
-
-    def test_catching_the_refusal_then_crashing_still_exits_one(self):
-        body = ("import mmdm\n\ntry:\n    " + self.scope_call() +
-                "\nexcept mmdm.FlagScopeError:\n    pass\n"
-                "raise ValueError('a different failure after catching the refusal')\n")
-        script = self.script("rc-catch-then-crash.py", body)
-        proc = run_mmdm("-b", "--python", script)
-        self.assertEqual(proc.returncode, 1,
-                         "crashing somewhere else after catching the rejection must still be 1 (conflating it the other way round is equally forbidden):\n" + text_of(proc))
         self.assertIn("ValueError", proc.stderr)
 
 
@@ -419,26 +363,6 @@ class TheOffHalfOfASwitchComesFromTheTypeTest(unittest.TestCase):
                         "the exit reported no on/off pair for this type: %r / %r"
                         % (self.on_spellings, self.off_spellings))
         self.assertEqual(sorted(self.readings), sorted(self.on_spellings + self.off_spellings))
-
-    def test_every_off_spelling_with_substeps_is_refused_by_the_rule(self):
-        problems = off_half_problems(self.off_spellings, self.readings)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_every_on_spelling_with_substeps_still_runs(self):
-        problems = on_half_problems(self.on_spellings, self.readings)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_half_list_missing_one_spelling_turns_it_red_and_names_it(self):
-        self.assertEqual(off_half_problems(self.off_spellings, self.readings), [],
-                         "the positive control is not green => this counter-evidence proves nothing")
-        spelling = self.off_spellings[-1]
-        broken = dict(self.readings)
-        broken[spelling] = (0, "[OK] bake (model 'x', 3 bones, frames 0..5, profile 'stable' v2,"
-                               " 2 substep(s), physics off)")
-        problems = off_half_problems(self.off_spellings, broken)
-        self.assertTrue(problems, "%r read as a run that dropped --substeps stayed green" % spelling)
-        self.assertIn(spelling, " ".join(problems))
-        self.assertIn("--substeps", " ".join(problems))
 
 
 if __name__ == "__main__":

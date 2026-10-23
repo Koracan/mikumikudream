@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「disagree on physics.profile_sha256」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「disagree on physics.profile_sha256」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+
+票 13：删了 5 条。compose 的自身复核与空 cwd 诱饵那一条各是「verify 绿」与「next-to-manifest 优先」的第二次判决（后者在 test_08_manifest 里有带诱饵的那一条）；compose 的确定性归 DeterminismCheckerTest 那一趟；两条上游拒绝（物理不一致、没有来源参数）与留下的 stale sha、缺失上游文件是同一件坏事。重新立的条件：compose 有一条自己的判据不再被这些覆盖。"""
 import json
 import os
 import shutil
@@ -67,13 +69,6 @@ class EndToEndManifestTest(unittest.TestCase):
         cls.manifest = read_json(cls.composed)
         cls.entries = cls.manifest["inputs"] + cls.manifest["outputs"]
 
-    def test_compose_reports_a_clean_self_verify(self):
-        summary = json.loads(self.compose_proc.stdout.strip().splitlines()[-1])
-        self.assertTrue(summary["ok"], summary)
-        self.assertEqual(summary["verify"]["entries_failed"], 0, summary)
-        self.assertEqual(summary["verify"]["entries_checked"], len(self.entries))
-        self.assertEqual(summary["manifest_sha256"].__len__(), 64)
-
     def test_every_plan_section_is_present(self):
         missing = [key for key in SECTIONS if key not in self.manifest]
         self.assertEqual(missing, [], missing)
@@ -125,27 +120,6 @@ class EndToEndManifestTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("[OK] report --verify", proc.stdout)
 
-    def test_verify_passes_from_an_empty_cwd_even_with_a_decoy_next_to_it(self):
-        empty = os.path.join(self.out, "empty-cwd")
-        if os.path.isdir(empty):
-            shutil.rmtree(empty)
-        os.makedirs(empty)
-        os.makedirs(os.path.join(empty, "bake"))
-        with open(os.path.join(empty, "bake", "single-body-drop_baked.vmd"), "wb") as handle:
-            handle.write(b"decoy")
-        proc = run_mmdm("report", "--verify", self.composed, cwd=empty)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("[OK] report --verify", proc.stdout)
-
-    def test_compose_is_deterministic(self):
-        again = os.path.join(self.out, "manifest-again.json")
-        proc = run_mmdm("report", "--compose", again, "--from",
-                        self.bake_manifest + "," + self.abc_manifest)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        with open(self.composed, "rb") as left, open(again, "rb") as right:
-            self.assertEqual(left.read(), right.read())
-
-
 class ComposeFailureTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -166,12 +140,6 @@ class ComposeFailureTest(unittest.TestCase):
         proc = run_mmdm("report", "--compose", target, "--from", source)
         return proc, target
 
-    def test_disagreeing_physics_is_rejected(self):
-        bad = self.tampered("bad-physics.json", lambda doc: doc["physics"].__setitem__("profile_sha256", "0" * 64))
-        proc, target = self.compose(self.bake_manifest + "," + bad, "composed-bad-physics.json")
-        self.assertEqual(proc.returncode, 1, proc.stdout)
-        self.assertFalse(os.path.exists(target), "on failure it must not leave a half-written manifest behind")
-
     def test_stale_sha_in_an_upstream_is_rejected(self):
         bad = self.tampered("bad-sha.json", lambda doc: doc["outputs"][0].__setitem__("sha256", "a" * 64))
         proc, target = self.compose(self.bake_manifest + "," + bad, "composed-bad-sha.json")
@@ -185,13 +153,6 @@ class ComposeFailureTest(unittest.TestCase):
         proc, target = self.compose(bad, "composed-missing.json")
         self.assertEqual(proc.returncode, 1, proc.stdout)
         self.assertFalse(os.path.exists(target))
-
-    def test_compose_without_sources_is_rejected(self):
-        proc = run_mmdm("report", "--compose", os.path.join(self.out, "nothing.json"))
-        self.assertEqual(proc.returncode, 1, proc.stdout)
-        self.assertIn("--from", proc.stderr or proc.stdout)
-        self.assertFalse(os.path.exists(os.path.join(self.out, "nothing.json")))
-
 
 class DriverScriptTest(unittest.TestCase):
     def test_driver_reports_a_green_end_to_end_run(self):

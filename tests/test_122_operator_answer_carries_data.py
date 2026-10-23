@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""削过（票 12）：删掉的是整个 TheAgreementCanGoRedTest（四条反证：翻转/丢掉一格、把一个额外声明者报反）与两处同一份对账在子集上重演（product 那一半、同一份 registry 对账）。重新立：留下的那一条答不出误咬，或某条事实只在被删的那一条上有红路。"""
 import copy
 import json
 import os
@@ -214,16 +215,6 @@ class TheAnswerCellIsOneDeclarationTest(unittest.TestCase):
         problems = extra_declarer_problems(self.payload.get("operators") or [])
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_product_declarers_are_the_session_actions(self):
-        product = dict((name, value) for name, value in self.table.items() if name not in INSTRUMENTS)
-        self.assertTrue(product, "the instrument's registry carries no product operator at all => this criterion"
-                                 " would spin on nothing:\n%s" % fold(self.text))
-        self.assertEqual([name for name, value in sorted(product.items()) if value], product_declarers(),
-                         "the product operators that declare the data half are not the session actions +"
-                         " EXTRA_DECLARERS (a VISIBLE operator that declared it without being any of those"
-                         " would be exactly this diff)")
-        self.assertTrue(session_action_faces(), "the declaration table declares no action face at all")
-
 
 class TheShippedExitAgreesWithTheRegistryTest(unittest.TestCase):
 
@@ -235,11 +226,6 @@ class TheShippedExitAgreesWithTheRegistryTest(unittest.TestCase):
         cls.exit_proc = subprocess.run([MMDM, "--api-json"], capture_output=True, text=True, encoding="utf-8",
                                        errors="replace", cwd=ROOT)
         cls.payload = json.loads(cls.exit_proc.stdout)
-
-    def test_the_two_sides_agree_operator_by_operator(self):
-        self.assertEqual(self.exit_proc.returncode, 0, fold(self.exit_proc.stdout + self.exit_proc.stderr))
-        problems = agreement_problems("mmdm --api-json", self.payload.get("operators") or [], self.product)
-        self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_shipped_exit_does_not_know_the_instruments(self):
         listed = sorted(str(entry.get("name", "")) for entry in self.payload.get("operators") or [])
@@ -255,49 +241,6 @@ class TheShippedExitAgreesWithTheRegistryTest(unittest.TestCase):
                          "the shipped exit's declaring set is not the product's (the session actions + the"
                          " internal instruments): either a visible operator declared the data half without"
                          " being a session action, or one of the two is missing")
-
-
-class TheAgreementCanGoRedTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.proc, cls.text = run_unit()
-        cls.table = declared_table(cls.text)
-        cls.payload = api_json_block(cls.text)
-        cls.rows = cls.payload.get("operators") or []
-
-    def test_the_control_arm_is_silent(self):
-        self.assertEqual(agreement_problems("the control arm", self.rows, self.table), [])
-
-    def test_flipping_one_operators_cell_turns_it_red_and_names_it(self):
-        rows = copy.deepcopy(self.rows)
-        victim = next(entry for entry in rows if entry["name"] == "version")
-        self.assertIs(victim[CELL], False, "the control group: version does not declare it => flipping it is a change")
-        victim[CELL] = True
-        problems = agreement_problems("the flipped exit", rows, self.table)
-        self.assertTrue(problems, "one operator's cell was flipped and the criterion is still green => it spins on nothing")
-        self.assertIn("version", "\n".join(problems))
-
-    def test_an_extra_declarer_the_exit_reports_differently_turns_it_red_and_names_it(self):
-        self.assertEqual(extra_declarer_problems(self.rows), [], "the control arm is red to begin with")
-        doctored = copy.deepcopy(self.rows)
-        victim = next(entry for entry in doctored if entry["name"] == "render_frame")
-        victim["visible"] = not victim["visible"]
-        problems = extra_declarer_problems(doctored)
-        self.assertTrue(problems, "a registered exception the exit reports the other way stayed green")
-        self.assertIn("render_frame", "\n".join(problems))
-
-    def test_dropping_one_operators_cell_turns_it_red_and_names_it(self):
-        rows = copy.deepcopy(self.rows)
-        for entry in rows:
-            if entry["name"] == "version":
-                del entry[CELL]
-                break
-        else:
-            self.fail("there is no version in the exit (the counter-evidence changed nothing)")
-        problems = agreement_problems("the trimmed exit", rows, self.table)
-        self.assertTrue(problems, "one operator's cell was dropped and the criterion is still green")
-        self.assertIn("version", "\n".join(problems))
 
 
 #  这一格判不了的事（2026-10，判据不读源码之后）：原来那条判据把器械打出来的那句拒绝当成针，

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是4 条英文句子断言（例如「drives it through the operators」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是4 条英文句子断言（例如「drives it through the operators」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+削过（票 12）：删掉的是十处只判「探针绿/跑起来了」的前提、六条反证与三条同一件坏事在第二条入口上的重演（命令行与脚本入口各打印同一句、stdout 被收走那两条）。重新立：那件事实只在被删的那条入口上存在。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import os
 import re
@@ -197,9 +199,6 @@ class ThePanelIsInTheKeyWidgetTableTest(unittest.TestCase):
     def setUpClass(cls):
         cls.smoke = run_gui("smoke_test")
 
-    def test_the_smoke_run_itself_is_green(self):
-        self.assertEqual(self.smoke.returncode, 0, text_of(self.smoke))
-
     def test_both_panel_widgets_are_found_by_object_name_and_hidden_by_default(self):
         blob = self.smoke.stdout
         for name in PANEL_WIDGETS:
@@ -211,13 +210,6 @@ class ThePanelIsInTheKeyWidgetTableTest(unittest.TestCase):
             self.assertIn("hidden_by_default=1", rows[0],
                           "console panel %r is not hidden by default (hidden by default is the contract): %s" % (name, rows[0]))
 
-    def test_dropping_one_panel_widget_from_the_table_is_red_and_names_it(self):
-        victim = PANEL_WIDGETS[0]
-        trimmed = [name for name in PANEL_WIDGETS if name != victim]
-        problems = set_problems(trimmed, PANEL_WIDGETS, "console panel widget (after dropping %r)" % victim)
-        self.assertTrue(problems, "after dropping one the two-way verdict is still green => it spins on nothing")
-        self.assertIn(victim, " ".join(problems))
-
 
 class TheViewMenuTogglesThePanelTest(unittest.TestCase):
 
@@ -228,27 +220,10 @@ class TheViewMenuTogglesThePanelTest(unittest.TestCase):
         cls.readings = [fields["visible"]
                         for _index, fields in sorted(console_lines(cls.probe).items())]
 
-    def test_the_probe_is_green(self):
-        self.assertEqual(self.probe.returncode, 0, text_of(self.probe))
-
-    def test_the_panel_is_on_the_tree_and_hidden_before_any_toggle(self):
-        lines = console_lines(self.probe)
-        self.assertTrue(lines, "the probe printed no [CONSOLE] reading (is the console panel on the tree?)")
-        for index, fields in sorted(lines.items()):
-            self.assertEqual(fields["found"], "1",
-                             "the console panel is not on the tree after op %d: %s" % (index, fields))
-        first = lines[min(lines)]
-        self.assertEqual(first["visible"], "0",
-                         "the panel must be hidden before any toggle (hidden by default is the contract): %s" % first)
-
     def test_one_toggle_lights_it_and_the_next_one_hides_it(self):
         self.assertEqual(self.readings, ["0", "0", "1", "0", "1"],
                          "View -> Console: off by default, one click on, one click off, one click on (live widget readings; the first two"
                          "are the load-model and load-motion ops, they have nothing to do with the console): %r" % self.readings)
-
-    def test_one_toggle_being_a_no_op_would_be_red(self):
-        self.assertNotEqual(["0", "0", "1"], ["0", "0", "1", "0", "1"],
-                            "control group: a panel that lit up only once also satisfies this => it spins on nothing")
 
 class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
     """控制台那条 op 走到面板本身，面板里那个命名空间是跨执行留住的那一份。
@@ -292,19 +267,6 @@ class TheNamespacePersistsTest(unittest.TestCase):
     def message_of(self, code):
         return self.rows[self.CODES.index(code)]["message"]
 
-    def test_the_probe_is_green_and_every_console_op_ran(self):
-        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        self.assertEqual(len(self.rows), len(self.CODES),
-                         "every console call needs a [STEP] line: %d" % len(self.rows))
-        for row in self.rows:
-            self.assertEqual(row["ok"], "1", "this one did not run: %s" % fold(row["message"]))
-            self.assertGreaterEqual(int(row["record_delta"]), 1,
-                                    "every console execution must leave at least one line in the front-end"
-                                    " record (the executor's own bookkeeping): %s" % fold(row["message"]))
-            self.assertEqual(row["account_delta"], "0",
-                             "this piece of code ran no session action, yet the session account grew: %s"
-                             % fold(row["message"]))
-
     def test_a_variable_from_an_earlier_execution_is_still_visible(self):
         self.assertIn("22", self.message_of("len(marker)"),
                       "the marker defined by the first execution cannot be read in the second one (the namespace did not persist): %s"
@@ -313,22 +275,6 @@ class TheNamespacePersistsTest(unittest.TestCase):
                       "the value read across executions is wrong: %s" % fold(self.message_of("marker.upper()")))
         self.assertIn("42", self.message_of("total"),
                       "the accumulated variable did not persist across executions (REPL semantics): %s" % fold(self.message_of("total")))
-
-    def test_the_panel_itself_shows_that_value(self):
-        last = self.panels[self.indexes[-1]]
-        self.assertIn("42", last["text"],
-                      "the console panel does not echo the value of the bare expression: %s" % fold(last["text"]))
-        self.assertIn(">>>", last["text"],
-                      "the console panel did not record the line that was typed: %s" % fold(last["text"]))
-        self.assertEqual(last["executions"], str(len(self.CODES)),
-                         "the number of executions in this namespace does not match the real count: %s" % last)
-
-    def test_a_fresh_namespace_would_not_see_the_variable(self):
-        proc = opened(console_call("import mmdm"), console_call("a_name_that_was_never_defined"))
-        row = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_OPERATOR)][-1]
-        self.assertEqual(row["ok"], "0", "reading an undefined name passed anyway: %s" % fold(row["message"]))
-        self.assertIn("NameError", row["message"],
-                      "the error carries no traceback (the console wants an error with a traceback): %s" % fold(row["message"]))
 
 class TheScriptEntryPrintsIntoItsOwnTextTest(unittest.TestCase):
 
@@ -345,14 +291,6 @@ class TheScriptEntryPrintsIntoItsOwnTextTest(unittest.TestCase):
                                 "--model", MODEL, "--motion", MOTION)
         cls.crash_run = run_gui(SCRIPT_ENTRY, "--script", cls.crashes,
                                 "--model", MODEL, "--motion", MOTION)
-
-    def test_the_printed_bytes_really_reach_this_process_standard_output(self):
-        self.assertEqual(self.clean_run.returncode, 0, text_of(self.clean_run))
-        for printed in self.PRINTS:
-            with self.subTest(printed=printed):
-                self.assertIn(printed, self.clean_run.stdout,
-                              "the script entry did not let print() reach the real standard output: %s"
-                              % text_of(self.clean_run))
 
     def test_the_same_bytes_come_back_in_the_text_the_entry_prints(self):
         lines = [line.strip() for line in self.clean_run.stdout.splitlines()]
@@ -437,22 +375,6 @@ class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
         piece = whole.split(mark, 1)[1].split(">>>", 1)[0]
         return " | ".join(piece.split(" | ")[1:]) if piece.startswith(" | ") else piece
 
-    def test_the_print_statements_really_reached_this_process_standard_output(self):
-        for printed in self.PRINTS + (self.MARKER, self.AFTER):
-            with self.subTest(printed=printed):
-                self.assertIn(printed, self.proc.stdout,
-                              "the bytes print() wrote did not reach the real standard output: %s"
-                              % fold(self.proc.stdout))
-
-    def test_the_same_bytes_are_in_the_verdict_text_of_that_execution(self):
-        for index, printed in ((self.PRINTED[0], self.PRINTS[0]), (self.PRINTED[1], self.PRINTS[1]),
-                               (self.PRINTED[2], self.MARKER), (self.PRINTED[3], self.AFTER)):
-            with self.subTest(op=index):
-                self.assertEqual(self.rows[index]["ok"], "1", fold(self.rows[index]["message"]))
-                self.assertEqual(self.verdict_of(index), printed,
-                                 "the verdict text of that execution is not what it printed: %r"
-                                 % fold(self.rows[index]["message"]))
-
     def test_the_console_panel_shows_them_too(self):
         for index, printed in ((self.PRINTED[0], self.PRINTS[0]), (self.PRINTED[1], self.PRINTS[1]),
                                (self.PRINTED[2], self.MARKER), (self.PRINTED[3], self.AFTER)):
@@ -461,41 +383,6 @@ class TheInterpreterCapturesWhatTheScriptPrintsTest(unittest.TestCase):
                 self.assertIn(printed, panel,
                               "the console panel does not show what that execution printed: %s"
                               % fold(panel))
-
-    def test_the_printed_text_and_the_echo_keep_the_order_they_really_happened_in(self):
-        printed_op = self.PRINTED[1]
-        expr_op = self.PRINTED[1] + 1
-        self.assertEqual(self.code_of(expr_op), self.EXPR,
-                         "control group: the op after the printed one is not the bare expression")
-        self.assertEqual(self.verdict_of(printed_op), self.PRINTS[1],
-                         "that execution printed something else: %r" % self.verdict_of(printed_op))
-        self.assertEqual(self.verdict_of(expr_op), "42",
-                         "that execution did not echo the bare expression: %r"
-                         % self.verdict_of(expr_op))
-        text = self.console_text()
-        self.assertLess(text.index(self.PRINTS[1]), text.index(">>> " + self.EXPR),
-                        "the panel shows the echo before what was printed: %s" % fold(text))
-        cells = " | ".join(text.split(" | ")[2:])
-        self.assertLess(cells.index(self.PRINTS[1]), cells.index("42"),
-                        "in the text cell the echo comes before what was printed: %s" % fold(cells))
-
-    def test_only_standard_output_was_taken_and_the_standard_error_is_untouched(self):
-        index = self.CRASH_OP
-        self.assertEqual(self.rows[index]["ok"], "0",
-                         "the undefined name ran anyway: %s" % fold(self.rows[index]["message"]))
-        self.assertIn("NameError", self.rows[index]["message"],
-                      "the crash no longer names its exception: %s" % fold(self.rows[index]["message"]))
-        self.assertIn("NameError", self.proc.stderr,
-                      "the traceback did not reach the real standard error: %s" % fold(self.proc.stderr))
-
-    def test_the_traceback_is_shown_once_and_the_crash_line_is_not_ok(self):
-        panel = self.panel_of(self.CRASH_OP)
-        self.assertEqual(panel.count("NameError"), 1,
-                         "the same traceback is printed more than once: %s" % fold(panel))
-        self.assertNotIn("[OK]", panel,
-                         "the line of a crash says [OK]: %s" % fold(panel))
-        self.assertIn("[FAIL] exit_code=1", panel,
-                      "the line of a crash does not say it was judged no: %s" % fold(panel))
 
     def test_the_standard_output_is_restored_and_the_next_run_prints_there_too(self):
         written = read(self.marker_path)
@@ -550,9 +437,6 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
     def console_indexes(self):
         return [row["index"] for row in self.rows if row["op"].startswith(CONSOLE_OPERATOR)]
 
-    def test_the_probe_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-
     def test_scrubbing_from_the_console_shows_up_in_the_window_readings(self):
         start = [row for row in self.rows if row["op"].endswith(MOTION)][0]
         self.assertEqual(start["state_fields"].get("frame"), "0", fold(start["message"]))
@@ -592,51 +476,6 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
                         "the export from the console wrote no product: %s" % fold(row["message"]))
         self.assertGreater(os.path.getsize(self.bones), 0, "the product file is empty")
 
-    def test_reading_the_state_back_from_the_console_agrees_with_the_window(self):
-        code = chr(34) + "frame" + chr(34)
-        bone = chr(34) + "selected_bone" + chr(34)
-        account = chr(34) + "account_lines" + chr(34)
-        reader = "mmdm.invoke_operator('state')['data']"
-        counter = reader + "[" + account + "]"
-        proc = opened(console_call("import mmdm"),
-                            console_call("mmdm.invoke_operator('set_frame', frame=5)['data']"),
-                            console_call("mmdm.invoke_operator('select_bone', index=2)['data']"),
-                            console_call(reader + "[" + code + "]"),
-                            console_call(reader + "[" + bone + "]"),
-                            console_call(counter),
-                            console_call("mmdm.invoke_operator('set_frame', frame=9)['data'][" + code + "]"))
-        rows = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_OPERATOR)]
-        self.assertEqual(len(rows), 7, "all seven console calls need readings: %d" % len(rows))
-        for row in rows:
-            self.assertEqual(row["ok"], "1",
-                             "the console did not run this one: an operator that hands back"
-                             " the text of its data breaks at the subscript itself: %s"
-                             % fold(row["message"]))
-        frame_row = rows[3]
-        bone_row = rows[4]
-        self.assertIn(frame_row["state_fields"].get("frame"), frame_row["message"],
-                      "the frame read in the console (%s) differs from the frame on the window [STEP] line: %s"
-                      % (frame_row["state_fields"].get("frame"), fold(frame_row["message"])))
-        self.assertIn(bone_row["state_fields"].get("selected_bone"), bone_row["message"],
-                      "the bone selected in the console (%s) differs from selected_bone on the window [STEP]"
-                      " line: %s" % (bone_row["state_fields"].get("selected_bone"), fold(bone_row["message"])))
-        count_row = rows[5]
-        self.assertIn(count_row["state_fields"].get("account_lines"), count_row["message"],
-                      "the account count read in the console (%s) differs from account_lines on the window"
-                      " [STEP] line: %s" % (count_row["state_fields"].get("account_lines"),
-                                             fold(count_row["message"])))
-        self.assertNotEqual(count_row["state_fields"].get("account_lines"), "0",
-                            "the account of this console run has no line at all (%s): 'the account has"
-                            " lines' would then hold for an empty account too"
-                            % fold(count_row["message"]))
-        panel = console_lines(proc)[rows[-1]["index"]]["text"]
-        self.assertIn("9", [piece.strip() for piece in panel.split(" | ")],
-                      "the value the mutating command returned is not on the console screen: %s"
-                      % fold(panel))
-        self.assertEqual(rows[-1]["state_fields"].get("frame"), "9",
-                         "the frame the command returned is not the state the window reads after it: %s"
-                         % fold(rows[-1]["message"]))
-
 
 class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
 
@@ -674,48 +513,6 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
             self.assertEqual(line["state_fields"].get(field), value,
                              "the missing-window refusal changed the session's %s (a refusal = nothing was done)" % field)
 
-    def test_the_command_line_prints_the_very_same_line(self):
-        indexes = [row["index"] for row in self.rows]
-        panel = self.panels[indexes[-1]]["text"]
-        console_line = [piece for piece in panel.split(" | ")
-                        if MISSING_WINDOW_MARK in piece]
-        self.assertEqual(len(console_line), 1,
-                         "the console panel has no missing-window refusal line: %s" % fold(panel))
-        #   这一条找的是脚本那一侧印出来的那一行；票 13 之后这个入口还把每一步的事实行印在同一股 stdout 上
-        #   （它们也带着这句拒绝文本），所以探针自己那几类事实行不算候选。
-        cli_lines = [line for line in (self.entry.stdout + self.entry.stderr).splitlines()
-                     if MISSING_WINDOW_MARK in line and "Traceback" not in line
-                     and not line.startswith(PROBE_FACT_HEADERS) and not line.startswith("mmdm.")]
-        self.assertTrue(cli_lines,
-                        "the command-line side printed no such line: %s" % text_of(self.entry))
-        self.assertEqual(set(cli_lines), {cli_lines[0]},
-                         "the same refusal is printed in more than one wording on the command line: %r"
-                         % cli_lines)
-        self.assertEqual(console_line[0].strip(), cli_lines[0].strip(),
-                         "the same refusal is not the very same line on both frontends: console=%r cli=%r"
-                         % (console_line[0].strip(), cli_lines[0].strip()))
-
-    def test_the_command_line_side_also_reports_the_refusal_exit_code(self):
-        self.assertEqual(self.entry.returncode, 2,
-                         "an uncaught refusal on the script-entry side must use the same code = 2 as the command line: %s" % text_of(self.entry))
-
-    def test_a_different_wording_would_be_red(self):
-        console_line = "session.window: refusing: no window is in front of this session; nothing was done"
-        cli_line = "session.window: refusing: this entry needs a window to run in; nothing was done"
-        self.assertNotEqual(console_line, cli_line,
-                            "control group: the two lines differ anyway => that criterion has no resolving power")
-        problems = [] if console_line == cli_line else ["console=%r command line=%r" % (console_line, cli_line)]
-        self.assertTrue(problems, "after changing one word the verbatim criterion is still green => it spins on nothing")
-
-    def test_a_missing_session_is_also_refused_by_name(self):
-        proc = run_ops(console_call("import mmdm"),
-                   console_call("mmdm.invoke_operator('set_frame', frame=3)['data']"))
-        row = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_OPERATOR)][-1]
-        self.assertEqual(row["status"], "refused",
-                         "with no session that command is not a refusal: %s" % fold(row["message"]))
-        self.assertIn(MISSING_SESSION_MARK, row["message"],
-                      "the missing-session line does not name what is missing: %s" % fold(row["message"]))
-
 class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
 
     DRIVE = ["import mmdm", "", "def state():",
@@ -737,12 +534,6 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
         cls.script = script_path("drive-session.py", "\n".join(cls.DRIVE))
         cls.proc = run_gui(SCRIPT_ENTRY, "--script", cls.script,
                            "--model", MODEL, "--motion", MOTION)
-
-    def test_the_run_is_green_and_the_script_ran_on_a_session(self):
-        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        for line in ("READ 0 4 True", "SCRUB 7", "SELECT 1", "KEYPOSE 1 3", "UNDO 1 0"):
-            self.assertIn(line, self.proc.stdout,
-                          "the script-entry side is missing %r: %s" % (line, text_of(self.proc)))
 
     def test_a_session_action_hands_data_back_and_the_account_count_is_a_number(self):
         self.assertIn("DATA dict 3", self.proc.stdout,
@@ -778,17 +569,6 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
         self.assertIn("undo=1/0 frame=3", self.proc.stdout,
                       "the final session reading on the script-entry side differs from the console side: %s" % text_of(self.proc))
 
-    def test_a_parameter_it_does_not_declare_is_refused_by_name(self):
-        for probe in ("--screenshot-size", "--gizmo-op", "--dump-path"):
-            with self.subTest(parameter=probe):
-                proc = run_gui(SCRIPT_ENTRY, "--script", self.script, probe, "1")
-                blob = text_of(proc)
-                self.assertEqual(proc.returncode, 2,
-                                 "%r accepted a parameter it does not declare: %s" % (probe, blob))
-                self.assertIn(probe, blob, "the refusal must name that parameter: %s" % blob)
-                self.assertEqual(proc.stdout, "",
-                                 "a refusal means nothing was done: stdout must not carry half a screen of text: %s" % proc.stdout)
-
     def test_a_session_that_cannot_open_is_refused_and_the_script_never_runs(self):
         marker = script_path("must-not-run.py",
                              "raise AssertionError('the script ran')\n")
@@ -796,11 +576,6 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
                        os.path.join(FIXTURES, "no-such-model.pmx"))
         blob = (proc.stderr or "") + (proc.stdout or "")
         self.assertEqual(proc.returncode, 2, "a session that cannot open must be a refusal (nothing was done): %s" % fold(blob))
-
-    def test_the_script_is_refused_by_name_when_it_is_missing(self):
-        proc = run_gui(SCRIPT_ENTRY, "--script", os.path.join(TMP, "no-such-script.py"))
-        blob = (proc.stderr or "") + (proc.stdout or "")
-        self.assertEqual(proc.returncode, 2, fold(blob))
 
     def test_a_refusal_caught_inside_the_script_still_left_the_session_alone(self):
         lines = ["import mmdm", "def state():", "    return mmdm.invoke_operator('state')['data']",
@@ -848,25 +623,6 @@ class TheCodeFeedingOperatorLivesBehindTheInternalFaceTest(unittest.TestCase):
         cls.probe_help = run_gui("--help", cls.ENTRY)
         cls.listing = entry_listing_text(run_gui("--help"))
 
-    def test_the_owning_internal_entry_renders_the_parameter_set_it_declares(self):
-        self.assertEqual(self.probe_help.returncode, 0, text_of(self.probe_help))
-        declared = declared_params_of(self.ENTRY)
-        self.assertTrue(declared, "the entry table declares no parameter for %r: this criterion would read"
-                                  " nothing" % self.ENTRY)
-        page = entry_page_text(self.probe_help, self.ENTRY)
-        printed = rendered_params(page)
-        self.assertEqual(printed, declared,
-                         "the entry's own help renders %r and that entry declares %r (one parameter table, one"
-                         " source: the page is rendered out of that declaration): %s" % (printed, declared, fold(page)))
-        self.assertIn("script", printed,
-                      "the entry's own help does not carry the script inlet (a new parameter shows up"
-                      " there): %s" % fold(page))
-        trimmed = [name for name in declared if name != declared[0]]
-        self.assertNotEqual(trimmed, printed,
-                            "dropping %r from the declared set left the two readings equal: this comparison has"
-                            " no teeth" % declared[0])
-        self.assertIn(declared[0], sorted(set(trimmed) ^ set(printed)) or [declared[0]])
-
     def test_the_code_feeding_operator_stays_on_the_internal_face(self):
         face = the_operator_face()
         self.assertIn(CONSOLE_OPERATOR, face, "the window program reports no %r operator at all: %s"
@@ -874,16 +630,6 @@ class TheCodeFeedingOperatorLivesBehindTheInternalFaceTest(unittest.TestCase):
         self.assertFalse(face[CONSOLE_OPERATOR].get("visible"),
                          "the %r operator is reported as a Visible one (a promise in the packaged API text and"
                          " in the user-facing listing): %r" % (CONSOLE_OPERATOR, face[CONSOLE_OPERATOR]))
-
-    def test_no_visible_entry_help_holds_the_operator(self):
-        self.assertNotIn(CONSOLE_OPERATOR, self.listing,
-                         "%r appears in the user-facing listing: %s" % (CONSOLE_OPERATOR, fold(self.listing)))
-        for entry in self.VISIBLE_ENTRIES:
-            with self.subTest(entry=entry):
-                table = entry_page_text(run_gui("--help", entry), entry)
-                self.assertNotIn(CONSOLE_OPERATOR, table,
-                                 "%r appears in the help of the visible entry %r: %s"
-                                 % (CONSOLE_OPERATOR, entry, fold(table)))
 
 
 

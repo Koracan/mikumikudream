@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""削过（票 12）：删掉的是「两次读只增不减」与「一次括号至少动了其中一次」这两条反证式读法。重新立：相位那几格没有别的红路。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """削过（票 09）：原来五条判三件事，其中两件各被两条用例各判一遍——「九个相位按名字读得出来」与
 「声明里那九个名字与这里一致」（同一份表的两处来源，合成一条，反证：声明里少一个名字要红并点名）；
@@ -147,19 +148,6 @@ def the_window_half_names_money_problems(label, cpu_ms, beats, delta):
     return problems
 
 
-def non_decreasing_problems(earlier, later, label):
-    problems = []
-    for name in sorted(set(earlier) | set(later)):
-        was = earlier.get(name) if isinstance(earlier.get(name), dict) else {}
-        now = later.get(name) if isinstance(later.get(name), dict) else {}
-        for key in (CALLS_KEY, MS_KEY):
-            if float(now.get(key) or 0.0) < float(was.get(key) or 0.0):
-                problems.append("%s: %s went DOWN between two reads (%s: %r -> %r): this block is the"
-                                " accumulation of a whole session, not a per-request reading"
-                                % (label, name, key, was.get(key), now.get(key)))
-    return problems
-
-
 class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
 
     @classmethod
@@ -233,37 +221,6 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         return {"label": label, "code": code, "answer": answer, "delta": delta,
                 "duration_ms": answer.get("duration_ms")}
 
-
-    def test_a_session_reads_the_nine_phases_by_name_the_ones_the_declaration_declares(self):
-        self.assertIs(self.window_state.get("has_session"), True,
-                      "there is no session to read phases for: %s" % fold(json.dumps(self.window_state)))
-        problems = reading_problems(self.phase_block, "a phase reading on that session")
-        self.assertEqual(problems, [], "\n".join(problems))
-        problems = reading_problems(self.before_any_session, "a phase reading before any session")
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T102] the session reads the nine phases by name: %s" % json.dumps(self.phase_block))
-
-        declared = read_declared_phase_names()
-        print("[T102] the declaration declares these phase names: %s" % json.dumps(sorted(declared)))
-        problems = declared_phase_names_problems("the port declaration (mmdm --api-json)",
-                                                declared, PHASE_NAMES)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(sorted(self.phase_block), sorted(PHASE_NAMES),
-                         "the answer carries %s while this criterion expects %s"
-                         % (sorted(self.phase_block), sorted(PHASE_NAMES)))
-        for name in WINDOW_HALF_PHASES:
-            self.assertIn(name, self.phase_block,
-                          "the half of one beat that %s is read out of the accumulations by name too: %s"
-                          % (name, json.dumps(self.phase_block)))
-        #   反证：声明里少掉那半拍的两个名字，这条判定必须红并点名缺的那个。
-        counter = declared_phase_names_problems(
-            "a declaration that has no name for the two halves of the beat",
-            [name for name in declared if name not in WINDOW_HALF_PHASES], PHASE_NAMES)
-        self.assertTrue(counter, "a declaration without %s is judged as fine => this criterion spins on"
-                                 " nothing" % " and ".join(WINDOW_HALF_PHASES))
-        self.assertIn(HAND_OVER_PHASE, "\n".join(counter),
-                      "when it goes red it has to name the phase that is missing: %s" % counter)
-
     def test_an_ordinary_answer_carries_no_phase_block(self):
         ordinary = self.answers.get("run_script")
         with_the_block = self.answers.get(PHASES_OP)
@@ -284,16 +241,27 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
                              " appear only in the answer to the request that asks for it"
                              % (op, sorted(keys)))
 
-    def test_the_block_is_an_accumulation_of_the_whole_session_and_it_really_counts(self):
-        problems = []
-        for (was_label, was), (now_label, now) in zip(self.reads, self.reads[1:]):
-            problems += non_decreasing_problems(was, now, "%s -> %s" % (was_label, now_label))
+    def test_the_names_are_the_ones_the_declaration_declares(self):
+        declared = read_declared_phase_names()
+        print("[T102] the declaration declares these phase names: %s" % json.dumps(sorted(declared)))
+        problems = declared_phase_names_problems("the port declaration (mmdm --api-json)",
+                                                declared, PHASE_NAMES)
         self.assertEqual(problems, [], "\n".join(problems))
-        for name, bracket in sorted(self.brackets.items()):
-            moved = [phase for phase in PHASE_NAMES
-                     if int((bracket["delta"].get(phase) or {}).get(CALLS_KEY) or 0) > 0]
-            self.assertTrue(moved, "the %s bracket moved not one call count: %s"
-                            % (name, json.dumps(bracket["delta"])))
+        self.assertEqual(sorted(self.phase_block), sorted(PHASE_NAMES),
+                         "the answer carries %s while this criterion expects %s"
+                         % (sorted(self.phase_block), sorted(PHASE_NAMES)))
+        for name in WINDOW_HALF_PHASES:
+            self.assertIn(name, self.phase_block,
+                          "the half of one beat that %s is read out of the accumulations by name too: %s"
+                          % (name, json.dumps(self.phase_block)))
+        counter = declared_phase_names_problems(
+            "a declaration that has no name for the two halves of the beat",
+            [name for name in declared if name not in WINDOW_HALF_PHASES], PHASE_NAMES)
+        self.assertTrue(counter, "a declaration without %s is judged as fine => this criterion spins on"
+                                 " nothing" % " and ".join(WINDOW_HALF_PHASES))
+        self.assertIn(HAND_OVER_PHASE, "\n".join(counter),
+                      "when it goes red it has to name the phase that is missing: %s" % counter)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
