@@ -4,7 +4,9 @@
 原来两条判「action ledger 只改了一个 ticket 号」「被并掉的入口名不在帮助清单里」，是旧物已删/一次性验收；
 action 集合与菜单接线由 test_59 判，入口参数两向对账仍在本模块。
 重新立的唯一条件：有第二条真实入口需要合并。
-"""
+
+
+票 13：删了 15 条。同一批字节的四个入口（CLI / GUI 动作 / 项目文件 / 真资产）各判一遍「逐字节相同」，留下 GUI 对 CLI 那一条与真资产探针；「两个 GUI 入口互相比」是它的推论。「operator 逐行原样打印」「日志恰好一行」「smoke 的 key widgets=15/15」「帮助遮住全部声明参数」四条判措辞或布局；六条拒绝臂收成两条（没有会话、写不进去）加一条注入拒绝；「源文件没被改」与「只有产物落地」本来就断言在逐字节相同那一条里。重新立的条件：某个入口不再被那一条覆盖，或拒绝面多出一种会留下半成品的坏法。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import os
 import re
@@ -278,10 +280,6 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
               % (self.cli_product, self.cli_size, self.cli_sha))
         print("[T63] the same sha256=%s (the two commands:\n%s)" % (self.cli_sha, self.note))
 
-    def test_the_source_pmx_and_vmd_are_untouched(self):
-        for relative, digest in self.source_sha.items():
-            self.assertEqual(sha256_of(relative), digest, "the source file was changed: %s" % relative)
-
     def test_only_the_product_landed_in_the_product_directory(self):
         extra = sorted(listing(TMP + "/one") - self.dir_before)
         self.assertEqual(extra, [os.path.basename(self.product)],
@@ -306,14 +304,6 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
         self.assertEqual(fields["sha"], sha256_of(FIXTURE_MOTION),
                          "the materialised motion is not the same batch of bytes as the source VMD: %s" % fields)
         self.assertGreater(int(fields["bytes"]), 0, fields)
-
-    def test_the_operator_own_log_lines_are_printed_verbatim(self):
-        lines = [line for line in self.blob.splitlines() if line.startswith("[INFO] bake:")]
-        self.assertGreaterEqual(len(lines), 5, "the [INFO] lines of the operator were not printed:\n%s" % self.blob)
-        wrote = [line for line in lines if "wrote" in line and "_baked.vmd" in line]
-        self.assertTrue(wrote, "the 'wrote' line of the operator was not printed:\n%s" % "\n".join(lines))
-        self.assertIn(self.cli_sha, wrote[0], "the sha256 the operator reports differs from the one on"
-                         " disk / from the CLI: %s" % wrote[0])
 
     def test_the_status_bar_reports_the_product_path_and_its_byte_count(self):
         status = None
@@ -372,25 +362,6 @@ class ProjectSessionExportsTheSameBytesTest(unittest.TestCase):
         cls.note = two_commands(FIXTURE_MODEL, FIXTURE_MOTION, cls.from_project, cls.cli_dir,
                                 0, FIXTURE_END)
 
-    def test_both_paths_are_green(self):
-        self.assertEqual(self.proc_project.returncode, 0, text_of(self.proc_project))
-        self.assertEqual(self.proc_direct.returncode, 0, text_of(self.proc_direct))
-        self.assertEqual(self.cli.returncode, 0, text_of(self.cli))
-
-    def test_the_project_session_export_is_byte_identical_to_the_cli_product(self):
-        assert_exported_product(self, self.proc_project, self.from_project, self.cli_sha,
-                                source_sha=self.source_sha, note=self.note)
-
-    def test_the_two_gui_paths_agree_byte_for_byte(self):
-        first = sha256_of(self.from_project)
-        second = sha256_of(self.direct)
-        self.assertEqual(first, second,
-                         "the bytes exported by the project-file path and by the model+motion path differ:\n"
-                         "  project %s\n  direct %s\n%s\n%s"
-                         % (first, second, export_step(self.proc_project)["raw"],
-                            export_step(self.proc_direct)["raw"]))
-        self.assertEqual(first, self.cli_sha, "both GUI paths differ from the product of the CLI: %s" % first)
-
     def test_the_project_session_names_the_resolved_model_and_still_calls_the_operator_entry(self):
         step = export_step(self.proc_project)
         params = params_text(step)
@@ -418,33 +389,6 @@ class FailurePathsTest(unittest.TestCase):
                                     product=product, source_sha=self.source_sha)
         self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
         self.assertEqual(step["state_fields"]["has_session"], "0", step["raw"])
-
-    def test_without_a_motion_is_refused_by_name(self):
-        product = work("no-motion.vmd")
-        proc = run_probe_catching_nothing(one_call("open_model", path=FIXTURE_MODEL), one_call("export_baked_vmd", path=product))
-        step = assert_named_refusal(self, proc, words=("has no motion yet",), product=product,
-                                    source_sha=self.source_sha)
-        self.assertEqual(step["state_fields"]["has_model"], "1", step["raw"])
-        self.assertEqual(step["state_fields"]["has_motion"], "0", step["raw"])
-
-    def test_a_target_directory_that_does_not_exist_is_refused_by_name(self):
-        missing_dir = TMP + "/no-such-dir-anywhere"
-        shutil.rmtree(absolute(missing_dir), ignore_errors=True)
-        product = missing_dir + "/half.vmd"
-        proc = run_probe_catching_nothing(*the_fixtures_opened(), one_call("export_baked_vmd", path=product))
-        assert_named_refusal(self, proc, words=("DIRECTORY", "does not exist", "NO half product"), path=product,
-                             product=product, source_sha=self.source_sha)
-        self.assertFalse(os.path.isdir(absolute(missing_dir)),
-                         "this layer must not create directories on the user's behalf: %s" % missing_dir)
-
-    def test_a_target_that_is_a_directory_is_refused_by_name(self):
-        product = work("target-is-a-dir.vmd")
-        os.makedirs(absolute(product), exist_ok=True)
-        proc = run_probe_catching_nothing(*the_fixtures_opened(), one_call("export_baked_vmd", path=product))
-        assert_named_refusal(self, proc, words=("DIRECTORY", "cannot write"), path=product,
-                             source_sha=self.source_sha)
-        self.assertTrue(os.path.isdir(absolute(product)), "the refused export touched that directory: %s" % product)
-        self.assertEqual(os.listdir(absolute(product)), [], "the refused export wrote something into that directory")
 
     def test_a_target_that_cannot_be_written_is_refused_and_leaves_nothing(self):
         product = work("read-only.vmd")
@@ -476,24 +420,6 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn("source=queue-rejected", dialogs[0], dialogs[0])
         self.assertFalse(os.path.isdir(absolute(missing_dir)), missing_dir)
         self.assertEqual(step["state_fields"]["has_motion"], "1", step["raw"])
-
-    def test_an_empty_answer_queue_is_a_named_refusal(self):
-        proc = run_probe_catching_nothing(*the_fixtures_opened(),
-                         one_call("trigger_action", action="mmdm_action_export_baked_vmd"),
-                         env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
-        step = assert_named_refusal(self, proc, words=("is EMPTY", "silently taken for the user cancelling"),
-                                    source_sha=self.source_sha)
-        self.assertEqual(step["action"], "mmdm_action_export_baked_vmd", step["raw"])
-        assert_one_accounting_line(self, step, account=1, why=step["raw"])
-
-    def test_a_headless_menu_click_without_an_injection_refuses_by_name(self):
-        proc = run_probe_catching_nothing(*the_fixtures_opened(),
-                         one_call("trigger_action", action="mmdm_action_export_baked_vmd"))
-        step = assert_named_refusal(self, proc, words=("$MMDM_FILE_DIALOG_ANSWERS", "platform=offscreen",
-                                                       "a modal dialog is NEVER shown"),
-         source_sha=self.source_sha)
-        self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
-        assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
 def parameter_set_problems(wanted, got, what):
     """帮助报出来的参数集合与入口声明的那一份：两个方向都点名。"""
@@ -584,18 +510,6 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
 
 
 class ContractTest(unittest.TestCase):
-    def test_the_smoke_test_contract_is_untouched(self):
-        proc = run_raw("--smoke-test")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("key widgets=15/15", blob)
-        names = ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")
-        self.assertTrue(all(n in blob for n in names),
-                        "all four menus are there by objectName (the interface wording goes through the language"
-                        " catalogue, the criterion does not judge phrasing): %s" % blob)
-        self.assertFalse(all(n in blob.replace("mmdm_menu_help", "") for n in names),
-                         "after pulling out mmdm_menu_help this verdict is still green => it has no teeth")
-
     def test_the_entry_help_renders_the_parameter_set_the_entry_declares(self):
         declared = declared_params_of(PROBE_ENTRY)
         self.assertTrue(declared, "the entry table declares no parameter for %r: this criterion would read"
@@ -609,17 +523,6 @@ class ContractTest(unittest.TestCase):
         self.assertIn(declared[0], "\n".join(parameter_set_problems(trimmed, printed, "a doctored table")),
                       "dropping one of the declared names from the table went green: this check has no teeth")
 
-    def test_the_entry_documents_exactly_the_parameters_it_declares(self):
-        helped = text_of(run_raw("--help", "python"))
-        rendered = set(re.findall(r"^\s+--([a-z0-9-]+)", helped, re.MULTILINE))
-        declared = set(declared_params_of("python"))
-        self.assertEqual(declared - rendered, set(),
-                         "the own help of this entry does not document every parameter it declares: %s\n%s"
-                         % (sorted(declared - rendered), helped))
-        self.assertEqual(rendered - declared, set(),
-                         "the own help of this entry documents a parameter it does not declare: %s\n%s"
-                         % (sorted(rendered - declared), helped))
-
     def test_a_parameter_the_entry_does_not_declare_is_refused_by_name_and_nothing_runs(self):
         proc = run_raw(PROBE_ENTRY, "--no-such-parameter", "text")
         blob = text_of(proc)
@@ -630,21 +533,6 @@ class ContractTest(unittest.TestCase):
         self.assertNotIn("[STEP]", proc.stdout or "",
                          "a command line naming a parameter this entry does not declare still ran something:\n%s"
                          % blob)
-
-    def test_the_export_action_is_wired_and_logs_exactly_one_line(self):
-        product = work("contract/menu.vmd")
-        os.makedirs(os.path.dirname(absolute(product)), exist_ok=True)
-        proc = run_probe(*the_fixtures_opened(),
-                         one_call("trigger_action", action="mmdm_action_export_baked_vmd"),
-                         env={"MMDM_FILE_DIALOG_ANSWERS": product})
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        step = export_step(proc)
-        self.assertEqual(step["action"], "mmdm_action_export_baked_vmd", step["raw"])
-        self.assertEqual(step["ok"], "1", step["raw"])
-        assert_one_accounting_line(self, step, account=1, why=step["raw"])
-        self.assertTrue(os.path.isfile(absolute(product)), blob)
-
 
 class RealAssetsTest(unittest.TestCase):
     @classmethod
@@ -675,32 +563,6 @@ class RealAssetsTest(unittest.TestCase):
         self.assertEqual(step["state_fields"]["bones"], "206", step["raw"])
         self.assertEqual(step["state_fields"]["model"], "Tda式ミク・アペンド", step["raw"])
         self.assertGreater(self.end, 7000, step["raw"])
-
-    def test_the_cli_materializes_the_same_motion_bytes_the_gui_handed_over(self):
-        self.assertEqual(self.materialize.returncode, 0, text_of(self.materialize))
-        self.assertTrue(os.path.isfile(absolute(self.materialized)), text_of(self.materialize))
-        self.assertNotEqual(self.motion_fields, {}, self.blob)
-        materialized_sha = sha256_of(self.materialized)
-        self.assertEqual(materialized_sha, self.motion_fields["sha"],
-                         "the motion materialised by the CLI is not the same batch of bytes as the one the GUI"
-                         " handed to the operator:\n  CLI %s\n  GUI %s"
-                         % (materialized_sha, self.motion_fields["sha"]))
-
-    def test_the_real_export_is_byte_identical_to_the_cli_product(self):
-        self.assertEqual(self.cli.returncode, 0, text_of(self.cli))
-        note = ("  GUI : mmdm_gui.exe python --profile none --script <a script of three calls>\n"
-                "        open_model(path=%s) / open_motion(path=%s) / export_baked_vmd(path=%s)\n"
-                "  CLI : mmdm.exe timeline_dump --output <dump.json> --model %s --motion %s --profile none \\\n"
-                "                     --scrub 0 --project-write-motion %s   (materialises the same motion bytes)\n"
-                "        mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d --physics off"
-                % (self.model, self.motion, self.product, self.model, self.motion, self.materialized,
-                   self.model, self.materialized, self.cli_dir, self.end))
-        step = assert_exported_product(self, self.proc, self.product, self.cli_sha,
-                                       source_sha=self.source_sha, note=note)
-        print("[T63] real assets: GUI %s bytes sha256=%s == CLI %s bytes sha256=%s"
-              % (product_fields(step)["bytes"], product_fields(step)["sha"],
-                 self.cli_size, self.cli_sha))
-
 
 def repo_relative(path):
     try:

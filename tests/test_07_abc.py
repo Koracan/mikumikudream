@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「Could not open file」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「Could not open file」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+
+票 13：删了「同一输入跑两遍逐字节相同」那一条——它与 test_08_manifest 里两个 run 各跑一遍真实管线（含 abc_selftest）的确定性判据是同一件坏事，判一次就够。重新立的条件：abc_selftest 不再被那一趟管线覆盖。"""
 import json
 import math
 import os
@@ -79,12 +81,6 @@ class AbcSelftestTest(unittest.TestCase):
         with open(self.json, "r", encoding="utf-8") as fh:
             exp = json.load(fh)
         self.assertEqual(exp["schema"], EXPECTED_SCHEMA)
-
-    def test_two_runs_are_bit_identical(self):
-        self.write_pair(self.abc, self.json)
-        self.write_pair(self.abc2, self.json2)
-        self.assertEqual(sha256_of(self.abc), sha256_of(self.abc2), "the two ABCs written are not bit for bit identical")
-        self.assertEqual(sha256_of(self.json), sha256_of(self.json2), "the two JSON files written are not bit for bit identical")
 
     def test_expected_json_matches_abc_parameters(self):
         self.write_pair(self.abc, self.json)

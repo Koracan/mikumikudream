@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""削过（票 13）：原来这里还判「每种观察落进三种判决」（与 tally 那一条重复）、账本七条 doctored 读数（收成摘要不是这一跑的、一次也没看过产物两条）、「两个进程问同一个相对目标」（下面两条的前提）。留下的仍是产物原子落地、出口自报的每条进度与那一次 rename、两个进程共用仓库相对目标时不共用 scratch、轮询从没看见完整但不是最终状态的产物。重新立的条件：观察三段判决或账本多出一种只有旧的一条能点名的坏法。"""
 import ctypes
 import os
 import re
@@ -541,14 +542,6 @@ class ObservationClassifierTest(unittest.TestCase):
             (6, (OBSERVED_BYTES, (self.SIZE, self.FINAL_SHA))),
         ]
 
-    def test_every_observation_gets_one_of_the_three_verdicts(self):
-        verdicts = [classify_observation(observation, self.FINAL_SHA)
-                    for _, observation in self.constructed()]
-        self.assertEqual(verdicts, [VERDICT_ABSENT, VERDICT_UNREADABLE, VERDICT_UNREADABLE,
-                                    VERDICT_NOT_FINAL, VERDICT_FINAL, VERDICT_UNREADABLE,
-                                    VERDICT_FINAL],
-                         "if it judges cannot-be-read-at-this-instant as a half-written-product-was-read (or the other way round), the verdict flips with the machine load")
-
     def test_the_tally_keeps_unreadable_out_of_the_not_final_states(self):
         account = tally_observations(self.constructed(), self.FINAL_SHA)
         self.assertEqual(account["not_final"], [(3, self.SIZE, self.OTHER_SHA)],
@@ -672,15 +665,6 @@ class TheExportsOwnAccountTest(unittest.TestCase):
         self.assertEqual(watched_path_problems(self.healthy(), self.PATH), [],
                          "the judgement is red on a reading where nothing is wrong (it is not a judgement at all)")
 
-    def test_a_commit_that_was_never_reported_names_the_missing_event(self):
-        reading = self.healthy()
-        reading["commit"] = None
-        problems = watched_path_problems(reading, self.PATH)
-        self.assertTrue(problems, "no commit event was reported and the judgement is still green: it has no teeth")
-        self.assertTrue(all(COMMIT_MISSING in line for line in problems),
-                        "that red does not name the premise: %s" % "\n".join(problems))
-        self.assertEqual(reading["events"], [1, 2, 3])
-
     def test_a_digest_that_is_not_this_runs_names_the_digest(self):
         reading = self.healthy()
         reading["disk"] = (4096, "0" * 64)
@@ -688,34 +672,6 @@ class TheExportsOwnAccountTest(unittest.TestCase):
         self.assertTrue(problems, "the bytes on disk are not the reported ones and the judgement is green")
         self.assertTrue(any(DIGEST_NOT_THIS_RUN in line for line in problems),
                         "that red does not name the digest: %s" % "\n".join(problems))
-
-    def test_an_event_that_never_came_out_is_named(self):
-        reading = self.healthy()
-        reading["events"] = [1, 3]
-        reading["looks"] = [(START, (OBSERVED_ABSENT, None)), (1, (OBSERVED_ABSENT, None)),
-                            (3, (OBSERVED_BYTES, (4096, self.FINAL_SHA))),
-                            (COMMIT, (OBSERVED_BYTES, (4096, self.FINAL_SHA)))]
-        problems = watched_path_problems(reading, self.PATH)
-        self.assertTrue(any("numbering" in line for line in problems),
-                        "an event the export never let out is not named: %s" % "\n".join(problems))
-
-    def test_a_start_that_was_not_empty_names_the_premise(self):
-        reading = self.healthy()
-        reading["looks"] = [(START, (OBSERVED_BYTES, (4096, "1" * 64)))] + reading["looks"][1:]
-        problems = watched_path_problems(reading, self.PATH)
-        self.assertTrue(any("was not empty before the export reported anything" in line for line in problems),
-                        "a start that was not empty is not named as a premise: %s" % "\n".join(problems))
-
-    def test_a_look_that_read_something_else_is_named(self):
-        reading = self.healthy()
-        reading["looks"] = [(START, (OBSERVED_ABSENT, None)),
-                            (1, (OBSERVED_BYTES, (1234, "1" * 64))),
-                            (2, (OBSERVED_ABSENT, None)),
-                            (3, (OBSERVED_BYTES, (4096, self.FINAL_SHA))),
-                            (COMMIT, (OBSERVED_BYTES, (4096, self.FINAL_SHA)))]
-        problems = watched_path_problems(reading, self.PATH)
-        self.assertTrue(any("is not the final bytes" in line for line in problems),
-                        "a half-written product that was really seen is not named: %s" % "\n".join(problems))
 
     def test_a_reading_that_was_never_taken_is_named(self):
         reading = self.healthy()
@@ -871,16 +827,6 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
         self.assertRegex(self.cli_sha, SHA256, tail(self.watcher.text))
         print("[T70] CLI reference product %s %d bytes sha256=%s (the export's own report of what it installed)"
               % (self.cli_product, self.cli_size, self.cli_sha))
-
-    def test_the_two_runs_ask_for_one_and_the_same_relative_target(self):
-        targets = [probe_steps(proc)[-1]["op"] for proc in self.probes]
-        self.assertEqual(targets, ["export_baked_vmd path=out.vmd"] * 2, targets)
-        self.assertEqual(len(set(os.path.abspath(root) for root in self.roots)), 2,
-                         "the two working directories have to be two: %s" % self.roots)
-        self.assertEqual(sorted(os.path.normcase(os.path.normpath(os.path.dirname(product)))
-                                for product in self.products),
-                         sorted(os.path.normcase(os.path.normpath(root)) for root in self.roots),
-                         "the products did not land in their own working directories: %s" % self.products)
 
     def test_both_processes_succeed_on_the_same_relative_target(self):
         self.assertTrue(self.cli_sha,

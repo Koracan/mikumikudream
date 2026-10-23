@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「physics is NOT advanced」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「physics is NOT advanced」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+
+票 13：删了「同一输入跑两遍逐字节相同」那一条——它与 test_08_manifest 里两个 run 各跑一遍真实管线的确定性判据是同一件坏事，判一次就够。重新立的条件：export_abc 不再被那一趟管线覆盖。"""
 import json
 import os
 import shutil
@@ -271,21 +273,6 @@ class ExportAbcFixtureTest(unittest.TestCase):
         self.assertNotEqual(process.returncode, 0)
         out = process.stdout + process.stderr
         self.assertIn("[FAIL]", out)
-
-
-    def test_two_runs_are_bit_identical(self):
-        workdir = os.path.join(TMP, "determinism")
-        shutil.rmtree(workdir, ignore_errors=True)
-        os.makedirs(workdir)
-        command = [PYTHON, os.path.join(ROOT, "tools", "check_determinism.py"),
-                   "--workdir", workdir, "--no-ignore-json-fields", "--",
-                   MMDM, "export_abc", "--model", self.chain_pmx, "--motion", self.chain_vmd,
-                   "--start", "0", "--end", "5", "--profile", "stable", "--substeps", "2",
-                   "--output", "x.abc", "--manifest", "x.manifest.json", "--expected-file", "x.json"]
-        process = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
-                                 errors="replace")
-        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        self.assertIn("[OK] deterministic", process.stdout)
 
 
 class RealModelExportAbcTest(unittest.TestCase):

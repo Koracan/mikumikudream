@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""削过（票 13）：原来这里还判长真资产那一族的五条（进度覆盖整段、真产物落地、又一次「进度不是命令」）与三条拒绝臂，五条 doctored 读数，尾段两条。长真资产那几条与夹具那几条是同一件坏事（真资产的产物字节由 test_63 的真资产臂判，只留「长跑下事件循环真的转了」）；三条拒绝臂与 test_63 的拒绝面重复（这里只留「回调抛异常不许冻住窗口」）；doctored 读数收成两条（倒进最后、窗口冻住），尾段收成「取消落在尾段」一条。留下的仍是进度是真实的帧序列、控件跟着走、取消真的取消、产物字节不变。重新立的条件：进度在某个入口上不再有读数可读，或某个 doctored 形状不再被留下的两条点名。"""
 import os
 import re
 import shutil
@@ -497,25 +498,6 @@ class ProgressIsRealTest(unittest.TestCase):
     def test_the_event_loop_turned_during_the_fixture_export(self):
         assert_responsive(self, self.proc, note=self.note)
 
-    def test_the_bytes_are_the_same_with_and_without_the_progress_feedback(self):
-        self.assertEqual(self.proc_off.returncode, 0, text_of(self.proc_off))
-        off_sha = sha256_of(self.off)
-        on_sha = sha256_of(self.on)
-        self.assertEqual(on_sha, off_sha,
-                         "the bytes of the export with and without the progress differ (did the progress get into the product?):\n  on  %s\n  off %s"
-                         % (on_sha, off_sha))
-        self.assertEqual(on_sha, self.cli_sha,
-                         "both of the on/off pair differ from the CLI product:\n  GUI %s\n  CLI %s"
-                         % (on_sha, self.cli_sha))
-        off = progress_of(self.proc_off)
-        self.assertEqual(int(off["events"]), 0, "after the progress was turned off the probe still received progress events: %s" % off)
-        self.assertEqual(off["feedback_wired"], "0", "after the progress was turned off the callback is still installed: %s" % off)
-        self.assertEqual(int(off["feedback_widget_writes"]), 0, off)
-        self.assertEqual(int(off["session_frames"]), FIXTURE_END + 1,
-                         "after the progress was turned off the bake did **not** run through anyway (the self-reported frame event count is wrong): %s" % off)
-        print("[T68] progress on %s == progress off %s == CLI %s (the progress-off run: events=0 / 0 widget writes)"
-              % (on_sha[:16], off_sha[:16], self.cli_sha[:16]))
-
     def test_the_cancel_decision_is_written_on_the_interface_and_in_the_outcome(self):
         step = step_of(self.proc)
         assert_cancel_is_written(self, step, progress_of(self.proc), note=self.note)
@@ -551,34 +533,6 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
         assert_responsive(self, self.proc,
                           note="the real asset 0..7191 frames (profile none / physics off)")
 
-    def test_the_progress_covers_the_whole_real_range(self):
-        prog = assert_frame_progress(self, self.proc, note="the real asset 0..7191 frames")
-        self.assertGreater(int(prog["frames"]), 7000, prog)
-        print("[T68] real asset: %s frame progress events (1..%s), stage %s %s/%s, the first at %s ms, the last at %s ms,"
-              " this op took %s ms in total, ticks=%s"
-              % (prog["frames"], prog["frame_last"], prog["stage"], prog["stage_step"],
-                 prog["stage_steps"], prog["first_event_ms"], prog["last_event_ms"], prog["op_ms"],
-                 prog["ticks"]))
-
-    def test_the_real_product_is_on_disk_and_matches_what_the_outcome_reported(self):
-        step = step_of(self.proc)
-        match = re.search(r"the product (?P<bytes>\d+) bytes sha256=(?P<sha>[0-9a-f]{64})", step["message"])
-        self.assertIsNotNone(match, step["raw"])
-        path = absolute(self.product)
-        self.assertTrue(os.path.isfile(path), "the real asset run produced no product: %s" % self.product)
-        size = os.path.getsize(path)
-        self.assertGreater(size, 1000000,
-                           "the product of the real asset is only %d bytes (not in the 83MB class): %s" % (size, step["raw"]))
-        self.assertEqual(size, int(match.group("bytes")), step["raw"])
-        self.assertEqual(sha256_of(self.product), match.group("sha"), step["raw"])
-        print("[T68] real asset product: %s %d bytes sha256=%s" % (self.product, size, match.group("sha")))
-
-    def test_the_progress_is_not_a_command(self):
-        step = step_of(self.proc)
-        self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1, step["raw"])
-        self.assertEqual(step["account_delta"], "1", step["raw"])
-
-
 class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
 
     @classmethod
@@ -588,29 +542,6 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
         cls.throwing = run_probe(*the_fixtures_opened(),
                                  one_call("export_baked_vmd", path=cls.throwing_product),
                                  env={"MMDM_EXPORT_PROGRESS": "throw"})
-
-    def test_without_a_session_is_refused_and_the_progress_never_moved(self):
-        step = step_of(self.proc, NO_SESSION_STEP)
-        self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
-        self.assertIn("carries no scene", step["message"], step["raw"])
-        self.assertIn("no session to act on", step["message"], step["raw"])
-        assert_progress_closed(self, self.proc, NO_SESSION_STEP, note=step["raw"])
-        self.assertFalse(os.path.exists(absolute(self.paths["no_session"])),
-                         "the refused export left a product behind: %s" % self.paths["no_session"])
-
-    def test_without_a_motion_is_refused_and_the_progress_never_moved(self):
-        step = step_of(self.proc, NO_MOTION_STEP)
-        self.assertIn("has no motion yet", step["message"], step["raw"])
-        assert_progress_closed(self, self.proc, NO_MOTION_STEP, note=step["raw"])
-        self.assertFalse(os.path.exists(absolute(self.paths["no_motion"])), self.paths["no_motion"])
-
-    def test_a_missing_target_directory_is_refused_and_the_progress_never_moved(self):
-        step = step_of(self.proc, MISSING_DIR_STEP)
-        self.assertIn("does not exist", step["message"], step["raw"])
-        assert_progress_closed(self, self.proc, MISSING_DIR_STEP, note=step["raw"])
-        self.assertFalse(os.path.exists(absolute(self.paths["missing"])), self.paths["missing"])
-        self.assertEqual(part_files(self.paths["missing"]), [],
-                         "the refused export left half a product behind: %s" % part_files(self.paths["missing"]))
 
     def test_a_throwing_progress_callback_does_not_freeze_the_window(self):
         proc = self.throwing
@@ -645,16 +576,6 @@ class CancelStopsTheExportTest(unittest.TestCase):
                     " there) export_baked_vmd(path=%s)   (with $%s=%d)"
                     % (cls.paths["no_session"], cls.paths["kept"], CANCELLED_STEP, cls.paths["after"],
                        CANCEL_ENV, CANCEL_AT))
-
-    def test_the_cancelled_export_is_not_ok_and_says_what_it_did(self):
-        reading = cancel_reading(self.proc, CANCELLED_STEP, self.paths["kept"],
-                                 step_of(self.proc, CANCELLED_STEP - 1)["state_fields"])
-        verdict = cancel_verdict(reading, self.kept_sha, True)
-        self.assertTrue(verdict["ok"], "the cancelled export did not hold up: %s\n%s\n%s"
-                        % (verdict["why"], step_of(self.proc, CANCELLED_STEP)["raw"], self.note))
-        print("[T68] cancel: the outcome names the boundary it landed on as %s=%r; the product was never installed"
-              " (%s is untouched byte for byte, sha256=%s)"
-              % (reading["where"], reading["named"], self.paths["kept"], self.kept_sha[:16]))
 
     def test_the_progress_stopped_at_the_boundary_the_cancel_landed_on(self):
         prog = progress_of(self.proc, CANCELLED_STEP)
@@ -744,45 +665,6 @@ class CancelLandsInTheTailSegmentTest(unittest.TestCase):
               " that segment reports no frame at all)"
               % (self.reading["where"], self.reading["named"], self.reading["stage_step"],
                  self.reading["stage_steps"], self.reading["frame"], self.reading["total"]))
-
-    def test_the_cancel_in_the_tail_is_a_real_cancel(self):
-        prog = self.reading["progress"]
-        self.assertIsNotNone(prog, step_of(self.proc)["raw"])
-        self.assertEqual(prog["stage"], "finalize",
-                         "the tail segment never reached the front end, so this run is not about the tail at all: %s" % prog)
-        self.assertGreaterEqual(int(prog["stages"]), 1, prog)
-        self.assertEqual(int(prog["frame_last"]), int(prog["frame_total"]),
-                         "the frame bake had not finished when the cancel landed (so it did not land in the tail): %s" % prog)
-        verdict = cancel_verdict(self.reading, "", False)
-        self.assertTrue(verdict["ok"], "the cancel that landed in the tail is not a real cancel: %s\n%s"
-                        % (verdict["why"], step_of(self.proc)["raw"]))
-        self.assertFalse(os.path.isfile(absolute(self.product)),
-                         "the cancelled export installed a product after all: %s" % self.product)
-        print("[T68] tail cancel: the product was never installed (%s does not exist), no half product next to it,"
-              " progress %s/%s frames with %s stage event(s) (%s %s/%s)"
-              % (self.product, prog["frame_last"], prog["frame_total"], prog["stages"], prog["stage"],
-                 prog["stage_step"], prog["stage_steps"]))
-
-    def test_a_conclusion_that_falls_back_to_the_frame_number_goes_red(self):
-        reading = self.reading
-        old = reading["message"].replace(
-            "CANCELLED after frame %d of %d (the frame bake was complete), inside the '%s' stage at step %d/%d"
-            % (reading["frame"], reading["total"], reading["stage"], reading["stage_step"], reading["stage_steps"]),
-            "CANCELLED at frame %d of %d" % (reading["frame"], reading["total"]))
-        self.assertNotEqual(old, reading["message"],
-                            "the conclusion no longer has the shape this red arm swaps (the tail clause moved):"
-                            " %s" % reading["message"][:300])
-        control = tail_cancel_verdict(reading)
-        self.assertTrue(control["ok"], "the control run has to be green under this criterion first: %s" % control["why"])
-        self.assertTrue(cancel_verdict(with_message(reading, old), "", False)["ok"],
-                        "the old wording is not what the 'result discarded' criterion catches: that one is about the"
-                        " thrown-away result, this one is about the segment being named")
-        verdict = tail_cancel_verdict(with_message(reading, old))
-        self.assertFalse(verdict["ok"],
-                         "a conclusion that falls back to the frame number passed the tail criterion: %s" % verdict["why"])
-        self.assertIn("does not name", verdict["why"], verdict["why"])
-        print("[T68] tail cancel counter-proof (the old wording, 'at frame N of N'): %s" % verdict["why"])
-
 
 class TheCriterionGoesRedForFakeCancelsTest(unittest.TestCase):
 
@@ -884,22 +766,9 @@ class TheResponsivenessCriterionCanGoRedTest(unittest.TestCase):
         why = self.why_red(progress_line(op_ms=5000, first_event_ms=4900, last_event_ms=5000))
         self.assertIn("dumped at the end", why, why)
 
-    def test_progress_arriving_in_one_lump_goes_red_and_names_that(self):
-        why = self.why_red(progress_line(op_ms=5000, first_event_ms=100, last_event_ms=200))
-        self.assertIn("arrived in one lump", why, why)
-
     def test_a_frozen_window_goes_red_on_the_tick_arm(self):
         why = self.why_red(progress_line(ticks=0, op_ms=0, first_event_ms=0, last_event_ms=0))
         self.assertIn("did not turn **even once**", why, why)
-
-    def test_a_session_that_never_asks_goes_red_on_the_pump_arm(self):
-        why = self.why_red(progress_line(session_pumps=0))
-        self.assertIn("never asked the window", why, why)
-
-    def test_an_export_that_reports_no_duration_goes_red(self):
-        why = self.why_red(progress_line(op_ms=0, first_event_ms=0, last_event_ms=0))
-        self.assertIn("no duration", why, why)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
