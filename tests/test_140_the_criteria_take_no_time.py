@@ -363,10 +363,6 @@ EXEMPT_SITES = {
         (1, "钟自己的**日程承诺**、定义型（票 06 Class 5 第 2 条的 ONE_GRID_MS 家族）：读的是产品自报的"
             " schedule_lag_max_ms，比的是\"落后至多一格\"这条定义（超一格它按定义就该重锚到 now）。"
             "负载相关的那条带宽上限已随票 10 搬去 benchmarks/beat_clock_hold_band.py。"),
-    ("tests/test_114_the_world_keeps_running.py", "CEILING", "elif lag > ONE_GRID_MS:"):
-        (1, "与上一处同一条读数、同一个定义（这里那一格叫 lag，取自 clock_cell(read, \"schedule_lag_ms\")，"
-            "单位是毫秒）：判的是产品自报的日程落后有没有越过\"一格\"这条**定义**，不是判据自己掐的秒数。"
-            "票 06 Class 5 第 2 条的 ONE_GRID_MS 家族；要退休它需产品侧把这条承诺换成可判的事件（另一票）。"),
 }
 
 TEXT_TRAPS = (
@@ -528,7 +524,6 @@ def bounded(items, window=WINDOW, pointer=None):
 class TheCriteriaHalfTest(unittest.TestCase):
 
     COUNT_SHAPED = (
-        ("tests/test_114_the_world_keeps_running.py", "if abs(walked - phase_beats) > allowance:"),
         ("tests/test_114_the_world_keeps_running.py", "if beats > expected * 2.5 + 5:"),
         ("tests/test_114_the_world_keeps_running.py", "if beats >= elapsed * 0.6:"),
         ("tests/control_port_support.py",
