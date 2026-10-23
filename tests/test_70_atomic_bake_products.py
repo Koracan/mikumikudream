@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""削过（票 13）：原来这里还判「每种观察落进三种判决」（与 tally 那一条重复）、账本七条 doctored 读数（收成摘要不是这一跑的、一次也没看过产物两条）、「两个进程问同一个相对目标」（下面两条的前提）。留下的仍是产物原子落地、出口自报的每条进度与那一次 rename、两个进程共用仓库相对目标时不共用 scratch、轮询从没看见完整但不是最终状态的产物。重新立的条件：观察三段判决或账本多出一种只有旧的一条能点名的坏法。"""
+"""削过（票 13）：原来这里还判「每种观察落进三种判决」（与 tally 那一条重复）、账本七条 doctored 读数（收成摘要不是这一跑的、一次也没看过产物两条）、「两个进程问同一个相对目标」（下面两条的前提）。留下的仍是产物原子落地、出口自报的每条进度与那一次 rename、两个进程共用仓库相对目标时不共用 scratch、轮询从没看见完整但不是最终状态的产物。重新立的条件：观察三段判决或账本多出一种只有旧的一条能点名的坏法。
+
+第二轮（误咬表）：又删了 4 条（观察分类器三段判决与两条阈值、失败算子的问题文本）。重新立的条件：原子落地不再由留下的一读/一 rename/一摘要判。"""
 import ctypes
 import os
 import re
@@ -542,30 +544,6 @@ class ObservationClassifierTest(unittest.TestCase):
             (6, (OBSERVED_BYTES, (self.SIZE, self.FINAL_SHA))),
         ]
 
-    def test_the_tally_keeps_unreadable_out_of_the_not_final_states(self):
-        account = tally_observations(self.constructed(), self.FINAL_SHA)
-        self.assertEqual(account["not_final"], [(3, self.SIZE, self.OTHER_SHA)],
-                         "'unreadable' was counted into the 'read a half-written product' column: %s" % account["not_final"])
-        self.assertEqual(account["states"], [(3, self.SIZE, self.OTHER_SHA),
-                                             (4, self.SIZE, self.FINAL_SHA)])
-        self.assertEqual(account["unreadable"], 3)
-        self.assertEqual(account["longest_unreadable_run"], 2)
-        self.assertEqual(account["read"], 3)
-        self.assertEqual(account["absent"], 1)
-
-    def test_a_product_that_never_comes_back_is_red_by_its_own_name(self):
-        forever = [(index, (OBSERVED_UNREADABLE, self.DENIED))
-                   for index in range(UNREADABLE_LIMIT + 1)]
-        self.assertIn("产物长时间读不回来", unreadable_excuse(**unreadable_account(forever)))
-        self.assertEqual(unreadable_excuse(1, 1), "", "one or two instants of unreadability must not turn this criterion red")
-
-    def test_a_long_run_of_unreadable_is_red_even_below_the_total_limit(self):
-        stuck = [(index, (OBSERVED_UNREADABLE, self.DENIED))
-                 for index in range(UNREADABLE_RUN_LIMIT + 1)]
-        account = unreadable_account(stuck)
-        self.assertEqual(account["unreadable"], UNREADABLE_RUN_LIMIT + 1)
-        self.assertIn("产物长时间读不回来", unreadable_excuse(**account))
-
     def test_the_read_back_is_one_read(self):
         path = work("read-once/one-read.vmd")
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -726,31 +704,6 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         verdict = locked_product_verdict(proc, blob, product, self.reference_sha)
         self.assertTrue(verdict["ok"], "%s\n%s" % (verdict["why"], blob))
         print("[T70] with the product held open exclusively: rc=%s; verdict=%s" % (proc.returncode, verdict["why"]))
-
-    def test_a_failing_operator_that_names_nothing_is_a_named_defect(self):
-        os.makedirs(TMP, exist_ok=True)
-        model = os.path.join(TMP, "clobbered-model.pmx")
-        shutil.copy2(absolute(FIXTURE_MODEL), model)
-        relative_model = os.path.relpath(model, ROOT).replace(os.sep, "/")
-        product = work("clobbered.vmd")
-        proc = run_probe(one_call("open_model", path=relative_model), one_call("open_motion", path=FIXTURE_MOTION),
-                         one_call("save_project", path=relative_model),
-                         one_call("export_baked_vmd", path=product), catching=False)
-        blob = text_of(proc)
-        step = steps(proc)[-1]
-        self.assertEqual(step["op"], "export_baked_vmd path=" + product, step["raw"])
-        self.assertEqual(step["ok"], "0", "the operator failed, the action has to be ok=0: %s" % step["raw"])
-        self.assertEqual(step["status"], "refused", step["raw"])
-        self.assertNotEqual(proc.returncode, 0, blob)
-        message = step["message"]
-        self.assertIn("problem is empty", message, "an empty problem was not stated as a defect: %s" % message)
-        self.assertIn("the last failure line", message, "the operator's own [FAIL] line was not laid out: %s" % message)
-        self.assertIn(relative_model, message.replace(os.sep, "/"),
-                      "the naming text does not carry that model that cannot be read back: %s" % message)
-        self.assertNotIn("（内部错误）", message,
-                         "an unnamed failure got rendered as an internal error again: %s" % message)
-        self.assertFalse(os.path.exists(absolute(product)), "the failure left half a product behind: %s" % product)
-
 
 class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
 

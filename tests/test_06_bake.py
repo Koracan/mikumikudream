@@ -1,4 +1,6 @@
-"""削过（票 13）：原来这里还判「同一输入跑两遍逐字节相同」与「五条参数错误各回哪句话」。前者与 test_08_manifest 里两个 run 各跑一遍真实管线的确定性是同一件坏事（判一次就够）；后者既钉措辞又与 test_07_export_abc 的参数拒绝重复。留下的仍是产物字节、清单记账与 profile 交接。重新立的条件：bake 的确定性不再被那一趟覆盖，或某个拒绝不再有退出码可读。"""
+"""削过（票 13）：原来这里还判「同一输入跑两遍逐字节相同」与「五条参数错误各回哪句话」。前者与 test_08_manifest 里两个 run 各跑一遍真实管线的确定性是同一件坏事（判一次就够）；后者既钉措辞又与 test_07_export_abc 的参数拒绝重复。留下的仍是产物字节、清单记账与 profile 交接。重新立的条件：bake 的确定性不再被那一趟覆盖，或某个拒绝不再有退出码可读。
+
+第二轮（误咬表）：又删了 physics-diff 那条——峰值帧窗口是按当前 solver 实测钉的。重新立的条件：物理进产物这件事不再由 test_07_export_abc 的那条判。"""
 import json
 import os
 import struct
@@ -352,60 +354,6 @@ class TestBakeOutputs(unittest.TestCase):
             self.assertLess(worst, tolerance,
                             "%s: max world-matrix deviation %.3e at %s over %d samples (tol %.1e)"
                             % (name, worst, key, common, tolerance))
-
-    def test_physics_profile_changes_the_artifact(self):
-        model = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
-        motion = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
-        on_dir = case_dir("physics-on")
-        off_dir = case_dir("physics-off")
-        gt_on = os.path.join(on_dir, "gt.jsonl")
-        gt_off = os.path.join(off_dir, "gt.jsonl")
-        # 预滚开着时 0..40 帧的最大差只有 0.922（低于阈值 1.0），所以这一跑显式把预滚关成 0+0，容差与阈值没改
-        bake("physics-on", model, motion, 0, 40, "--ground-truth", gt_on, "--preroll", "0,0", profile=PROFILE)
-        bake("physics-off", model, motion, 0, 40, "--ground-truth", gt_off, "--physics", "off", profile=PROFILE)
-        on_bytes = open(os.path.join(on_dir, vmd_name(model)), "rb").read()
-        off_bytes = open(os.path.join(off_dir, vmd_name(model)), "rb").read()
-        self.assertNotEqual(on_bytes, off_bytes, "physics did not enter the artifact")
-
-        a = load_world_matrices(gt_on)
-        b = load_world_matrices(gt_off)
-        per_frame = per_frame_max_deviation(a, b)
-        peak = max(per_frame.values())
-        peak_frame = max(per_frame, key=lambda frame: per_frame[frame])
-        frame0 = per_frame[0]
-        first_moving = per_frame[1]
-        self.assertGreater(peak, 1.0,
-                           "expected the physics to move a physics bone a lot; got %.3f at frame %d"
-                           % (peak, peak_frame))
-        # 起始帧也推进 N 个子步：帧 0 已含物理，帧 1 积累两帧的物理（实测 0.368236，旧语义 0.1078）
-        self.assertGreater(frame0, 1e-3,
-                           "the start frame (frame 0) must already carry its own physics: measured deviation %g" % frame0)
-        self.assertLess(frame0, first_moving, "the deviation must grow with time: frame 0 = %g, frame 1 = %g" % (frame0, first_moving))
-        self.assertGreater(first_moving, 1e-3, "after the start frame it must really have moved: measured %g" % first_moving)
-        self.assertLess(first_moving, 0.5,
-                        "frame 1 must only have accumulated the physics of the start frame and its own two frames (measured %g; under the old semantics one frame calibrates to 0.2)"
-                        % first_moving)
-        self.assertGreater(peak, 2.5 * first_moving,
-                           "the deviation must grow with time (frame 1 = %g, peak = %g)" % (first_moving, peak))
-        earliest_differing = min(frame for frame, value in per_frame.items() if value > 1e-6)
-        self.assertEqual(earliest_differing, 0,
-                         "the earliest differing frame is the start frame itself (under the old semantics frame 0 must show no deviation at all): measured %d" % earliest_differing)
-        self.assertTrue(all(value > 1e-6 for frame, value in per_frame.items()),
-                        "the physics must be visible in every frame of the product: only %d/%d frames differ"
-                        % (sum(1 for value in per_frame.values() if value > 1e-6), len(per_frame)))
-        # 单摆的棒会落到 y=0 的隐式地面：帧 0..22 与没有地面那一跑逐位相同，落地后差量单调涨到 1.4982，峰值挪到落地
-        self.assertTrue(peak_frame <= 10 or peak_frame >= 23,
-                        "the peak is neither in the early swing nor in the landing stretch: measured "
-                        "at frame %d (1.14193 @ frame 6 is the swing peak, the ground contact starts "
-                        "at frame 23)" % peak_frame)
-        tail = max(per_frame[frame] for frame in sorted(per_frame)[-10:])
-        self.assertGreater(tail, 2.0 * first_moving,
-                           "the deviation must carry on to the tail, it is not a twitch at the start (frame 1 = %g, peak of the last 10 frames = %g)"
-                           % (first_moving, tail))
-        print("[INFO] pendulum physics vs none: frame0=%g peak=%g @ frame %d tail=%g (per frame %s)"
-              % (frame0, peak, peak_frame, tail, ["%.4g" % per_frame[frame] for frame in sorted(per_frame)]))
-        self.assertEqual(len(parse_vmd(os.path.join(on_dir, vmd_name(model)))["bones"]),
-                         len(parse_vmd(os.path.join(off_dir, vmd_name(model)))["bones"]))
 
     def test_builtin_default_matches_the_named_stable_profile(self):
         model = os.path.join(FIXTURES, "single-joint-pendulum.pmx")

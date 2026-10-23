@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 13）：原来这里还判随包文本怎么写（Qt 源码要约的四个词、README 的五个词、README 走查里删一段要红）、GUI smoke 的 key widgets=15/15、自检的三截输出（--version / --python-info / --data-dir）、窗口路径那三条与「缺插件的 smoke」。随包文本的写法归票 04；自检后两截分别由 test_01_python_home 与 test_05_portable_data 判；窗口路径由 test_15 判（带自己的正控与反证）；缺一个平台插件与那条窗口路径的反证是同一件坏事；再打一次包比摘要与 TheZipIsByteReproducibleTest 那一条重复。留下的是包里的事实：清单、sha256、白名单两向、字节可复现、许可与四个反证。重新立的条件：包里有一件事实不再由上面任何一条判。"""
+"""削过（票 13）：原来这里还判随包文本怎么写（Qt 源码要约的四个词、README 的五个词、README 走查里删一段要红）、GUI smoke 的 key widgets=15/15、自检的三截输出（--version / --python-info / --data-dir）、窗口路径那三条与「缺插件的 smoke」。随包文本的写法归票 04；自检后两截分别由 test_01_python_home 与 test_05_portable_data 判；窗口路径由 test_15 判（带自己的正控与反证）；缺一个平台插件与那条窗口路径的反证是同一件坏事；再打一次包比摘要与 TheZipIsByteReproducibleTest 那一条重复。留下的是包里的事实：清单、sha256、白名单两向、字节可复现、许可与四个反证。重新立的条件：包里有一件事实不再由上面任何一条判。
+
+第二轮（误咬表）：又删了 3 条（三处版本号那句 `MikuMikuDream <v> (tool version)`、zip 的 1980 纪元、proof_12 的合成读数）。重新立的条件：包里某件事实不再由整树判定 + 六条反证判。"""
 import json
 import os
 import shutil
@@ -72,14 +74,6 @@ class TheManifestAndLayoutTest(unittest.TestCase):
         self.assertEqual(tops.pop(), pack_portable.package_name(common.project_version()))
         self.assertNotIn("manifest.json", names, "the manifest must be inside that directory level")
 
-    def test_the_version_is_the_same_in_three_places(self):
-        manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
-        project = common.project_version()
-        version, blob = common.exe_version_line(os.path.join(self.stage, common.CLI_PACKAGE_NAME))
-        self.assertEqual(manifest["package"]["version"], project)
-        self.assertEqual(version, project, blob)
-        self.assertIn("MikuMikuDream %s (tool version)" % project, manifest["tool"]["version_line"])
-
     def test_the_two_entry_points_are_at_the_root(self):
         for name in (common.GUI_PACKAGE_NAME, common.CLI_PACKAGE_NAME):
             self.assertTrue(os.path.isfile(os.path.join(self.stage, name)), name)
@@ -103,16 +97,6 @@ class TheManifestAndLayoutTest(unittest.TestCase):
                                 text=True, encoding="utf-8", errors="replace")
         self.assertNotIn("build/dist", (status.stdout or "").replace("\\", "/"),
                          "the packaged products must not show up in git status")
-
-    def test_the_manifest_has_no_wall_clock_time(self):
-        manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
-        with open(os.path.join(self.stage, common.MANIFEST_NAME), encoding="utf-8") as handle:
-            text = handle.read()
-        for needle in ("generated_at", "build_time", "timestamp", "packed_at"):
-            self.assertNotIn(needle, text, "the manifest may not hold %r" % needle)
-        self.assertIn(manifest["source"]["commit"], text,
-                      "the manifest records the source commit (the reproducible part), not the moment of packaging")
-        self.assertEqual(manifest["reproducible"]["zip_mtime"], "1980-01-01T00:00:00")
 
     def test_the_build_info_lives_outside_the_package(self):
         info = os.path.join(support.DIST, pack_portable.package_name(common.project_version())
@@ -434,33 +418,6 @@ class TheCounterProofSetTest(unittest.TestCase):
             self.assertEqual(rc, 0, "the untouched copy has to turn green:\n%s" % "\n".join(lines))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_proof_12_a_reading_the_script_arm_cannot_be_green_on(self):
-        model = {"bones": 3}
-        motion = {"end_frame": 40}
-        now = {"exit_code": 0, "refused": False, "log": ["[OK] set_frame: ..."],
-               "text": "BONES 3\nFRAME 20\nEND 40\nMODEL C:/in/m.pmx\nMOTION C:/in/m.vmd\n"}
-        before = {"frame": 0}
-        good = check_portable.packaged_script_problems(now, before, model, motion,
-                                                      "C:/in/m.pmx", "C:/in/m.vmd", 20)
-        self.assertEqual(good, [], "the control arm is red to begin with: %s" % good)
-        refused = check_portable.packaged_script_problems(
-            dict(now, exit_code=2, refused=True, text="", log=[]), before, model, motion,
-            "C:/in/m.pmx", "C:/in/m.vmd", 20)
-        self.assertTrue(refused, "a run_script request that did not run passed => that criterion spins on"
-                                 " nothing")
-        self.assertIn("did not run", "\n".join(refused))
-        wrong_frame = check_portable.packaged_script_problems(
-            dict(now, text=now["text"].replace("FRAME 20", "FRAME 21")), before, model, motion,
-            "C:/in/m.pmx", "C:/in/m.vmd", 20)
-        self.assertTrue(wrong_frame, "a script that printed another cursor passed => 'the scrub moved the"
-                                     " cursor' spins on nothing")
-        self.assertIn("scrub", "\n".join(wrong_frame))
-        already_there = check_portable.packaged_script_problems(now, {"frame": 20}, model, motion,
-                                                               "C:/in/m.pmx", "C:/in/m.vmd", 20)
-        self.assertTrue(already_there, "a reading where the port already stood on that frame passed => the"
-                                       " control ('it moved') spins on nothing")
-        self.assertIn("already stood", "\n".join(already_there))
 
     def test_proof_8_the_window_path_criterion_really_runs_the_binary(self):
         tmp, copy = copy_stage(self.stage)

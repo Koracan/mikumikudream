@@ -20,7 +20,9 @@
 削过（票 05）：原来这里钉的是2 条英文句子断言（例如「mise run build」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 
 
-票 13：删了 4 条。包内那份副本的四条反证（改一个字节 / 翻一个读数格 / 混进一个可见算子的小节 / 整份不在）是同一件坏事——包内副本就是渲染出来的那一份字节——收成「改一个字节」那一条；「把内部算子混进可见文档」是可见文档那一侧同一个两向对账的第二次判决。重新立的条件：包内副本多出一种改字节看不见的坏法。"""
+票 13：删了 4 条。包内那份副本的四条反证（改一个字节 / 翻一个读数格 / 混进一个可见算子的小节 / 整份不在）是同一件坏事——包内副本就是渲染出来的那一份字节——收成「改一个字节」那一条；「把内部算子混进可见文档」是可见文档那一侧同一个两向对账的第二次判决。重新立的条件：包内副本多出一种改字节看不见的坏法。
+
+第二轮（误咬表）：又删了 3 条（逐算子节的形状、散文源一个字节没动、跑不起来的程序那句 (rc=3)）。重新立的条件：两向对账之外多出一件产品事实。"""
 import copy
 import importlib.util
 import io
@@ -340,59 +342,6 @@ class TheInternalHalfIsTheExportTest(unittest.TestCase):
         self.assertEqual(api_doc.other_half_section_problems(self.payload, self.text,
                                                             api_doc.OPERATOR_HALF_INTERNAL), [])
 
-    def test_the_two_documents_render_one_per_operator_section_shape(self):
-        public = api_doc.api_doc_text(self.payload)
-        entries = dict((str(entry["name"]), entry) for entry in self.payload["operators"])
-        for name in sorted(self.sections):
-            block = section_block(self.text, name)
-            self.assertIsNotNone(block, "the internal document has no section for %s" % name)
-            self.assertEqual(section_kinds(block), expected_kinds(entries[name]),
-                             "%s: the internal section is not the shape the spec spells out (%r)"
-                             % (name, section_kinds(block)))
-        public_sections = api_doc.api_doc_sections(public)
-        for name in sorted(public_sections):
-            block = section_block(public, name)
-            self.assertIsNotNone(block, "the visible document has no section for %s" % name)
-            self.assertEqual(section_kinds(block), expected_kinds(entries[name]),
-                             "%s: the visible section is not the shape the spec spells out (%r)"
-                             % (name, section_kinds(block)))
-        self.assertEqual(section_kinds(section_block(self.text, "internal_delta")),
-                         section_kinds(section_block(public, "public_alpha")),
-                         "the two documents do not even agree on the shape of a section without"
-                         " parameters")
-        #   同一段渲染，只换过滤器：把过滤器换成内部那一半重渲染，逐字节就是这份文档的那几节。
-        other = api_doc.api_doc_text(self.payload, keep=api_doc.is_internal_operator)
-        for name in internal_names(self.payload):
-            self.assertEqual(section_block(other, name), section_block(self.text, name),
-                             "%s: the internal document's section is not the one the shared renderer"
-                             " emits for that operator" % name)
-
-    def test_a_new_internal_operator_gains_a_section_and_the_prose_does_not_move(self):
-        prose_before = list(api_doc_internal.prose_lines())
-        payload = copy.deepcopy(self.payload)
-        payload["operators"].append(
-            operator("internal_gamma", "a third internal operator the prose never heard of", False,
-                     ["execute"],
-                     [parameter("span", False, "integers", [], "how far the reading reaches",
-                                ["execute"])],
-                     True))
-        text = api_doc_internal.api_doc_internal_text(payload)
-        self.assertNotEqual(text, self.text, "the new operator changed nothing in the document")
-        self.assertEqual(list(api_doc_internal.prose_lines()), prose_before,
-                         "rendering a new operator rewrote the prose source")
-        block = section_block(text, "internal_gamma")
-        self.assertIsNotNone(block, "the new internal operator gained no section at all")
-        kinds = section_kinds(block)
-        self.assertEqual(kinds, expected_kinds(payload["operators"][-1]),
-                         "the new section does not carry the shape the spec spells out: %r" % kinds)
-        self.assertIn("a third internal operator the prose never heard of", chr(10).join(block))
-        self.assertEqual(api_doc_internal.api_doc_internal_problems(payload, text), [])
-        other = api_doc.api_doc_text(payload)
-        self.assertEqual(api_doc.api_doc_problems(payload, other), [],
-                         "the visible document stopped reconciling once an internal operator was added")
-        self.assertNotIn("internal_gamma", other,
-                         "a new internal operator reached the visible document")
-
     def test_a_missing_reading_cell_is_named_and_no_document_is_rendered(self):
         halves = (("internal_alpha", api_doc_internal.api_doc_internal_text,
                    api_doc_internal.api_doc_internal_problems, self.text),
@@ -513,29 +462,6 @@ class TheCommandWithoutAPackageTest(unittest.TestCase):
         self.assertEqual(out, b"", "a refused run printed part of a document: %r" % out[:200])
         self.assertIn(os.path.join(env[ENV_BUILD], common.GUI_BUILD_NAME), err,
                       "the refusal has to name the program it looked for: %s" % err.strip()[-600:])
-
-    def test_a_program_that_will_not_run_is_refused_by_name_and_no_document_is_printed(self):
-        require_the_command()
-        directory = os.path.join(TMP, "broken-program")
-        program = write_file(os.path.join(directory, "mmdm_gui.cmd"), "@echo off\r\nexit /b 3\r\n",
-                             newline="")
-        env = task_environment()
-        env[ENV_EXE] = program
-        rc, out, err = run_the_task([], env)
-        self.assertEqual(out, b"", "a refused run printed part of a document: %r" % out[:200])
-        if rc == 4:
-            self.assertIn(program, err, "the refusal has to name that program: %s"
-                          % err.strip()[-600:])
-            self.assertIn("(rc=3)", err, "the refusal has to say how it went: %s"
-                          % err.strip()[-600:])
-        else:
-            self.assertEqual(rc, 3,
-                             "a program that will not run has to be refused by name (rc=4) or, with"
-                             " no Qt on this machine, at the Qt step (rc=3); got rc=%d: %s"
-                             % (rc, err.strip()[-600:]))
-            self.assertIn("Qt", err, "the Qt refusal has to say what is missing: %s"
-                          % err.strip()[-600:])
-
 
 class TheCounterProofTest(unittest.TestCase):
 

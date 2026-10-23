@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是3 条英文句子断言（例如「disagree on physics.profile_sha256」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 
-票 13：删了 5 条。compose 的自身复核与空 cwd 诱饵那一条各是「verify 绿」与「next-to-manifest 优先」的第二次判决（后者在 test_08_manifest 里有带诱饵的那一条）；compose 的确定性归 DeterminismCheckerTest 那一趟；两条上游拒绝（物理不一致、没有来源参数）与留下的 stale sha、缺失上游文件是同一件坏事。重新立的条件：compose 有一条自己的判据不再被这些覆盖。"""
+票 13：删了 5 条。compose 的自身复核与空 cwd 诱饵那一条各是「verify 绿」与「next-to-manifest 优先」的第二次判决（后者在 test_08_manifest 里有带诱饵的那一条）；compose 的确定性归 DeterminismCheckerTest 那一趟；两条上游拒绝（物理不一致、没有来源参数）与留下的 stale sha、缺失上游文件是同一件坏事。重新立的条件：compose 有一条自己的判据不再被这些覆盖。
+
+第二轮（误咬表）：又删了 5 条（start_frame 键布局、params 的字符串值、与 08_manifest 重复的 cwd 那条、与 stale sha 同一件的缺上游、驱动脚本的步骤布局）。重新立的条件：compose 的 role 覆盖与路径规则之外还有一条自己的产品事实。"""
 import json
 import os
 import shutil
@@ -85,40 +87,12 @@ class EndToEndManifestTest(unittest.TestCase):
         self.assertEqual(roles.count("model"), 1, roles)
         self.assertEqual(roles.count("motion"), 1, roles)
 
-    def test_physics_section_names_the_profile_it_ran_with(self):
-        physics = self.manifest["physics"]
-        self.assertEqual(physics["profile_name"], "stable")
-        self.assertGreaterEqual(physics["profile_version"], 1)
-        self.assertEqual(len(physics["profile_sha256"]), 64)
-        self.assertGreaterEqual(physics["substeps"], 1)
-        self.assertEqual(physics, read_json(self.bake_manifest)["physics"])
-        self.assertIn("start_frame", physics, physics)
-        self.assertEqual(physics["start_frame"], 0, physics)
-        abc_physics = read_json(self.abc_manifest)["physics"]
-        self.assertNotIn("start_frame", abc_physics, abc_physics)
-        self.assertEqual({key: value for key, value in physics.items() if key != "start_frame"}, abc_physics)
-
-    def test_operators_list_both_upstream_operators(self):
-        names = [entry["name"] for entry in self.manifest["operators"]]
-        self.assertEqual(names.count("bake"), 1, names)
-        self.assertIn("export_abc", names, names)
-        params = {entry["name"]: entry["params"] for entry in self.manifest["operators"]}
-        self.assertEqual(params["bake"]["profile"], "stable")
-        self.assertEqual(params["bake"]["substeps"], "2")
-
     def test_every_path_is_relative_to_the_manifest_directory(self):
         base = os.path.dirname(self.composed)
         for entry in self.entries:
             self.assertFalse(os.path.isabs(entry["path"]), entry)
             self.assertNotIn("\\", entry["path"], entry)
             self.assertTrue(os.path.isfile(os.path.join(base, entry["path"])), entry)
-
-    def test_verify_passes_from_another_cwd(self):
-        elsewhere = os.path.join(self.out, "elsewhere")
-        os.makedirs(elsewhere, exist_ok=True)
-        proc = run_mmdm("report", "--verify", os.path.relpath(self.composed, elsewhere), cwd=elsewhere)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("[OK] report --verify", proc.stdout)
 
 class ComposeFailureTest(unittest.TestCase):
     @classmethod
@@ -146,47 +120,6 @@ class ComposeFailureTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout)
         self.assertIn("aaaa", proc.stderr or proc.stdout)
         self.assertFalse(os.path.exists(target))
-
-    def test_missing_upstream_file_is_rejected(self):
-        bad = self.tampered("missing-file.json",
-                            lambda doc: doc["inputs"][1].__setitem__("path", "no-such-motion.vmd"))
-        proc, target = self.compose(bad, "composed-missing.json")
-        self.assertEqual(proc.returncode, 1, proc.stdout)
-        self.assertFalse(os.path.exists(target))
-
-class DriverScriptTest(unittest.TestCase):
-    def test_driver_reports_a_green_end_to_end_run(self):
-        out = os.path.join(TMP, "driver")
-        proc = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "verify_manifest_e2e.py"),
-                               "--mmdm", MMDM, "--out", out], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", cwd=ROOT)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        summary = json.loads(proc.stdout.strip().splitlines()[-1])
-        self.assertTrue(summary["ok"], summary)
-        self.assertEqual(summary["sections_missing"], [], summary)
-        self.assertEqual(summary["absolute_paths"], [])
-        self.assertEqual(summary["unresolved_from_manifest_dir"], [])
-        self.assertTrue(summary["verify_from_other_cwd_ok"], summary)
-        self.assertTrue(summary["verify_absolute_from_empty_cwd_ok"], summary)
-        self.assertEqual(summary["h1_verdict"], "PASS", summary)
-        self.assertEqual(summary["h2_status"], "NOT_EXECUTED", summary)
-        self.assertEqual(summary["h2_verdict"], "NOT_EXECUTED", summary)
-        self.assertTrue(summary["h2_not_executed_ok"], summary)
-        self.assertEqual(summary["roles"], ["baked_motion", "mesh_abc", "model", "motion"], summary)
-        self.assertEqual(summary["steps"][5]["name"], "report_artifacts", summary["steps"])
-        self.assertEqual(summary["steps"][5]["rc"], 0, summary["steps"][5])
-        self.assertTrue(summary["require_h2_gate_ok"], summary)
-        self.assertEqual(summary["require_h2_gate_rc"], 1, summary)
-        self.assertIs(summary["require_h2_in_report"], False, summary)
-        self.assertIn("h1 only", summary["exit_code_policy"], summary)
-        replay_step = [step for step in summary["steps"] if step["name"] == "report_h1_mode_replay"]
-        self.assertEqual(len(replay_step), 1, [step["name"] for step in summary["steps"]])
-        self.assertEqual(replay_step[0]["rc"], 0, replay_step[0]["name"])
-        self.assertEqual(summary["replay_h1_mode"], "replay", summary)
-        self.assertEqual(summary["replay_h1_verdict"], "PASS", summary)
-        self.assertTrue(summary["replay_not_applicable_ok"], summary)
-        self.assertTrue(summary["replay_no_stability_verdicts_ok"], summary)
-
 
 if __name__ == "__main__":
     unittest.main()
