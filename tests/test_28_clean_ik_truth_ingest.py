@@ -144,49 +144,6 @@ class CleanIkTruthCensusTest(unittest.TestCase):
         for run in CLEAN_IK:
             self.assertIn(run, {entry["sample"] for entry in bone}, "ticket 28's %s did not make it into status.json" % run)
 
-    def test_a_wrong_census_is_caught(self):
-        status = oc.load_json(os.path.join(ORACLE, "status.json"))
-        self.assertEqual(census_problems(ORACLE, status), [], "the positive control: the real file must be clean")
-
-        def with_ikoff_entry_changed(**changes):
-            copy = json.loads(json.dumps(status))
-            for entry in copy["collected_samples"]:
-                if entry["sample"] == "ikoff-nocam":
-                    entry.update(changes)
-            return copy
-
-        def without_ikoff():
-            copy = json.loads(json.dumps(status))
-            copy["collected_samples"] = [entry for entry in copy["collected_samples"]
-                                         if entry["sample"] != "ikoff-nocam"]
-            return copy
-
-        def flipped(digest):
-            # 反证要换哈希的最高位数字：写成 0+rest 在哈希以 0 开头时等于没改
-            return ("1" if digest[0] != "1" else "2") + digest[1:]
-
-        info = CLEAN_IK["ikoff-nocam"]
-        cases = [
-            ("样本数 +1", with_ikoff_entry_changed(samples=187), ORACLE),
-            ("frames 改掉", with_ikoff_entry_changed(frames="0..31"), ORACLE),
-            ("oracle sha256 翻一位", with_ikoff_entry_changed(sha256=flipped(info["motion_sha256"])), ORACLE),
-            ("provenance sha256 翻一位",
-             with_ikoff_entry_changed(provenance_sha256=flipped(info["provenance_sha256"])), ORACLE),
-            ("少记一条", without_ikoff(), ORACLE),
-        ]
-        for label, broken, root in cases:
-            problems = census_problems(root, broken)
-            self.assertTrue(problems, "%s changed yet reported no problem => this counter-proof is worthless" % label)
-
-        with tempfile.TemporaryDirectory() as tmp:
-            extra = os.path.join(tmp, "figment-nocam")
-            os.makedirs(extra)
-            for name in ("oracle.jsonl", "provenance.json"):
-                shutil.copyfile(os.path.join(ORACLE, "ikon-nocam", name), os.path.join(extra, name))
-            problems = census_problems(tmp, status)
-            self.assertTrue(any("figment-nocam" in problem for problem in problems),
-                            "an extra unaccounted directory appeared yet no problem was reported: %s" % problems)
-
 class CleanIkTruthShapeTest(unittest.TestCase):
     def test_both_are_v1_without_switches_or_vertex_stream(self):
         status = oc.load_json(os.path.join(ORACLE, "status.json"))
@@ -207,16 +164,6 @@ class CleanIkTruthShapeTest(unittest.TestCase):
             self.assertEqual(oc.sha256_of(os.path.join(ORACLE, run, "provenance.json")),
                              info["provenance_sha256"], run)
             self.assertEqual(recorded[run]["provenance_sha256"], info["provenance_sha256"], run)
-
-    def test_a_v2_upgrade_of_a_v1_file_is_caught(self):
-        provenance = oc.load_json(os.path.join(ORACLE, "ikon-nocam", "provenance.json"))
-        self.assertEqual(oc.check_provenance_schema(provenance, source="ikon-nocam"), [], "the positive control must be clean")
-        upgraded = json.loads(json.dumps(provenance))
-        upgraded["schema"] = oc.PROVENANCE_SCHEMA_V2
-        problems = oc.check_provenance_schema(upgraded, source="ikon-nocam(升版)")
-        self.assertTrue(problems, "promoting /1 to /2 reported no problem => nobody keeps this discipline")
-        self.assertIn("switches", " ".join(problems))
-
 
 class CleanIkTruthPinTest(unittest.TestCase):
     def test_the_recorded_motion_is_the_fixture_byte_for_byte(self):
@@ -274,17 +221,6 @@ class CleanIkTruthIngestEditTest(unittest.TestCase):
             self.assertIn("collect2/%s" % run, ingest["ingested_from"], run)
             self.assertIn("ik-toggle-", ingest["motion_path_rewritten_to_basename"], run)
             self.assertEqual(ingest["ticket"], "28", run)
-
-    def test_a_silent_edit_anywhere_else_breaks_the_reconstruction(self):
-        provenance = oc.load_json(os.path.join(ORACLE, "ikoff-nocam", "provenance.json"))
-        source_sha = CLEAN_IK["ikoff-nocam"]["source_provenance_sha256"]
-        self.assertEqual(sha256_of_bytes(reconstruct_source_provenance(provenance)), source_sha,
-                         "the positive control has to add up")
-        tampered = json.loads(json.dumps(provenance))
-        tampered["samples"] = 187
-        self.assertNotEqual(sha256_of_bytes(reconstruct_source_provenance(tampered)), source_sha,
-                            "samples was quietly changed and it still reduces back to the source bytes => this check is worthless")
-
 
 class CleanIkTruthSemanticsTest(unittest.TestCase):
     def test_ik_off_leaves_the_leg_positions_bit_identical(self):

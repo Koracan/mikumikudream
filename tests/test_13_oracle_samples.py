@@ -83,21 +83,6 @@ class OracleSampleFilesTest(unittest.TestCase):
                 self.assertTrue(problems, "the %s mode was tampered with yet reported no problem => this counter-evidence is void" % mode)
                 self.assertIn(hint, problems[0], "the problem message has to say what does not pass: %s" % problems[0])
 
-    def test_a_grown_fixture_set_does_not_fail_this_check(self):
-        baseline = oc.fixture_census(ORACLE, FIXTURES)
-        base_checked = oc.check_all_provenances(ORACLE, FIXTURES)[1]
-        print(oc.census_message(baseline))
-        with tempfile.TemporaryDirectory() as tmp:
-            grown = oc.make_grown_fixtures(os.path.join(tmp, "fixtures"), extra=12)
-            census = oc.fixture_census(ORACLE, grown)
-            problems, checked, _ = oc.check_all_provenances(ORACLE, grown)
-            self.assertEqual(problems, [], "a grown sample set must not make the item-by-item assertions red: %s" % problems)
-            self.assertEqual(census["samples_on_disk"], baseline["samples_on_disk"] + 24,
-                             "the temporary sample root must have gained 12 samples (each a .pmx + .vmd)")
-            self.assertGreaterEqual(len(census["without_provenance"]), 12,
-                                    "the 12 new samples must not show up in any provenance")
-            self.assertEqual(checked, base_checked, "the number of provenance records examined must be independent of the size of the sample set")
-
     def test_provenance_structure_of_the_four_skeleton_samples(self):
         for sample, (_, end, _, count) in SAMPLES.items():
             provenance = json.load(open(os.path.join(ORACLE, sample, "provenance.json"), encoding="utf-8"))

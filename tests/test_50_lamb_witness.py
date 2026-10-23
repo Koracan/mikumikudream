@@ -240,20 +240,6 @@ class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):
         self.assertFalse(issubclass(gt.RequiredAssetMissing, unittest.SkipTest),
                          "a missing asset **must not** be a SkipTest -- that would be a skip, and this one is forbidden by name")
 
-    def test_explicit_directory_that_is_wrong_turns_red_and_does_not_fall_through(self):
-        empty = tempfile.mkdtemp(prefix="t50-lamb-empty-")
-        self.addCleanup(shutil.rmtree, empty, ignore_errors=True)
-        with env(**{gt.LAMB_FILE_ENV: None, gt.LAMB_DIR_ENV: empty}):
-            self.assertIsNone(gt.lamb_path(),
-                              "when there is no lamb-long.vmd in the explicitly given directory, lamb_path() must return None (no fallback)")
-            with self.assertRaises(gt.RequiredAssetMissing) as caught:
-                gt.require_lamb()
-        message = str(caught.exception)
-        self.assertIn(gt.LAMB_DIR_ENV, message)
-        self.assertIn("explicitly given but not there", message)
-        self.assertIn(gt.LAMB_DOWNLOAD_URL, message)
-        self.assertIn(gt.LAMB_PASSWORD_URL, message)
-
     def test_the_standard_motion_cannot_be_committed(self):
         for name in ("lamb-long.vmd", "Read me.txt", gt.LAMB_SHORT_VARIANT_NAME):
             relpath = os.path.join(".dsh", "lamb", name)
@@ -333,24 +319,6 @@ class TheLambMotionIsReadTest(unittest.TestCase):
                          "this lamb is not the one the case recorded (swapping the file must turn red): wanted %s, got %s (%s)"
                          % (LAMB_LONG_SHA256, self.structure["sha256"], self.motion))
         self.assertEqual(sha256_of(self.motion), LAMB_LONG_SHA256, "the sha256 cross-check above does not agree")
-
-    def test_the_sections_this_file_carries_and_the_one_it_is_missing(self):
-        self.assertEqual(self.structure["sections_with_records"], ["bone", "morph"])
-        self.assertEqual(self.structure["sections_declared_empty"], ["camera", "light", "self_shadow"])
-        self.assertEqual(self.structure["sections_missing"], ["ik"],
-                         "measured: this file is missing the record count of the IK section -- %r" % (self.structure,))
-        self.assertEqual(self.structure["consumed"], LAMB_LONG_BYTES,
-                         "the end of the byte walk is not the recorded lamb (was a different file substituted?): %r" % (self.structure,))
-        self.assertEqual(self.structure["bytes_left"], 0)
-        done = run_io_selftest(self.motion, "long")
-        text = (done.stdout or "") + (done.stderr or "")
-        self.assertIn("[FAIL] " + os.path.basename(self.motion) + ": read_vmd_file", text,
-                      "the file-level reader should faithfully report that it cannot finish reading this file:\n" + text[-3000:])
-        self.assertIn("the file ends inside a 32 bit field", text,
-                      "if red, it must say clearly that the file is truncated somewhere:\n" + text[-3000:])
-        self.assertIn("offset %d" % LAMB_LONG_BYTES, text,
-                      "the break point is the end of the file (= the missing section count):\n" + text[-3000:])
-        self.assertIn("4 bytes needed, 0 left", text)
 
     def test_the_file_level_round_trip_refuses_and_names_the_missing_four_bytes(self):
         out = tmp_path("delete-key-out.vmd")

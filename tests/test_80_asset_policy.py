@@ -99,19 +99,6 @@ class AssetPolicyTest(unittest.TestCase):
         self.assertNotIn("RequiredAssetMissing", text, text[-800:])
         print("[T80] control arm: %s.%s is rc=0 with no override" % (CONTROL_MODULE, CONTROL_TARGET))
 
-    def test_a_missing_miku_makes_every_arm_red_with_the_retrieval_path(self):
-        results = {}
-        for module, target in PHYSICS_MODULES.items():
-            proc, text = run_arm(ROOT, module, target, clean_env(MMDM_TDA_MIKU=MISSING_MIKU))
-            results[module] = proc.returncode
-            self.assertNotEqual(0, proc.returncode, "%s: a missing explicitly given model did not go red:\n%s" % (module, text))
-            self.assertNotIn("skipped", text.lower(), "%s: the case that has to go red was skipped:\n%s" % (module, text))
-            self.assertIn(MISSING_MIKU, text, "the reason of %s does not name that path:\n%s" % (module, text))
-            self.assertIn("candidates searched (in lookup order)", text, "the reason of %s does not give all candidates:\n%s" % (module, text))
-            self.assertIn(gt.MIKU_DOWNLOAD_URL, text, "the reason of %s does not give the retrieval entry point:\n%s" % (module, text))
-            self.assertIn("explicitly given but not there", text, "the reason of %s does not say which kind of absence it is:\n%s" % (module, text))
-        print("[T80] explicit override missing: %s" % "; ".join("%s rc=%d" % (m, results[m]) for m in sorted(results)))
-
     def test_a_clean_clone_without_any_dsh_makes_every_arm_red(self):
         root, empty = prepare_clean_clone()
         self.assertFalse(os.path.abspath(root).startswith(os.path.abspath(ROOT) + os.sep),

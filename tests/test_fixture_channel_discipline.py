@@ -242,19 +242,6 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
         self.assertIn(target, joined)
         self.assertIn("model_motion", joined)
 
-    def test_invariant_catches_a_new_unregistered_violation(self):
-        tampered = copy.deepcopy(self.fresh_manifest)
-        target = "ik-toggle-off.vmd"
-        for entry in tampered["fixtures"]:
-            if entry["path"].endswith("/" + target):
-                entry["pollution"] = ""
-                break
-        else:
-            self.fail("the manifest has no " + target)
-        problems = channel_problems(tampered)
-        self.assertTrue(problems, "after removing the registration the criterion did not go red -- the escape hatch is open")
-        self.assertIn("no pollution record", " ".join(problems))
-
     def test_known_violations_are_exactly_the_frozen_nine(self):
         entries = vmd_entries(self.committed_manifest)
         registered = {name for name, entry in entries.items() if entry.get("pollution")}

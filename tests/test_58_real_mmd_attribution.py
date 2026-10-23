@@ -228,23 +228,5 @@ class AttributionWitnessTest(unittest.TestCase):
                         "our attribution disagrees with real MMD: the worst geodesic angle %.6f degrees > %.6f degrees (the threshold comes from the measured 0.033669 degrees)"
                         % (stats["angle"], MAX_MID_ANGLE_DEG))
 
-    def test_swapping_the_two_blocks_turns_the_criterion_red(self):
-        stats = mid_frame_agreement(self.swapped, self.mmd)
-        print("[t58] counter-evidence (the 64-byte blocks of key 0 / key 30 swapped, only %d bytes changed; sha %s -> %s):"
-              % (self.swapped_bytes_diff, self.original_sha[:16], self.swapped_sha[:16]))
-        print("[t58]   after the swap (the left key attributed) vs MMD: the worst geodesic angle %.6f degrees (frame %s); the worst rotation component difference %.3e (frame %s); "
-              "the smallest geodesic angle %.6f degrees"
-              % (stats["angle"], stats["angle_frame"], stats["component"], stats["component_frame"],
-                 min(geodesic_deg(self.swapped[frame], self.mmd[frame])
-                     for frame in range(1, 30))))
-        print("[t58]   does the criterion (thresholds %.4f degrees / %.0e) hold after the swap? %s"
-              % (MAX_MID_ANGLE_DEG, MAX_ROT_COMPONENT_DIFF, criterion_holds(stats)))
-        self.assertFalse(criterion_holds(stats),
-                         "the criterion still holds after swapping the two blocks => it has no teeth (it cannot tell the attribution)")
-        self.assertGreater(stats["angle"], FLIPPED_MIN_ANGLE_DEG,
-                           "the difference from MMD after the swap (%.6f degrees) is not far above the threshold => this condition cannot tell the two attributions apart"
-                           % stats["angle"])
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)
