@@ -326,7 +326,9 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
         self.assertEqual(int(after[0]), int(cell[0]) + 1,
                          "one action that acted moved the count cell from %s to %s" % (cell[0], after[0]))
         lines = self.reader.get("log") or []
-        self.assertGreaterEqual(len(lines), 1, "the reading has to be there at all: %r" % (len(lines),))
+        self.assertEqual(len(lines), 1,
+                         "the answer carries %d line(s) for a run that ran exactly one session action: %r"
+                         % (len(lines), lines))
 
     def test_that_cell_is_one_number_of_the_state_document(self):
         self.assertTrue(self.document, "the state operator answered no document at all => this criterion judges"

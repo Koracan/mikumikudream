@@ -451,7 +451,9 @@ class TheWholePathTest(unittest.TestCase):
                          % (self.stop_proc.returncode, fold(self.stop_proc.stdout),
                             fold(self.stop_proc.stderr)))
         lines = [line for line in self.stop_lines if line["verb"] == "stop"]
-        self.assertGreaterEqual(len(lines), 1, "the reading has to be there at all: %r" % (len(lines),))
+        self.assertEqual(len(lines), 1,
+                         "stop printed %d [SESSION] stop lines: %r"
+                         % (len(lines), fold(self.stop_proc.stdout)))
         self.assertEqual(lines[0]["fields"].get("exit_code"), "0",
                          "the stop line says exit_code=%r: the judgement was that the host went down"
                          % lines[0]["fields"].get("exit_code"))
@@ -549,7 +551,8 @@ class TheQuitReallyGoesTest(unittest.TestCase):
                              "judgement is no = 1): stdout=%r stderr=%r"
                              % (proc.returncode, fold(proc.stdout), fold(proc.stderr)))
             lines = [line for line in session_lines(proc.stdout) if line["verb"] == "stop"]
-            self.assertGreaterEqual(len(lines), 1, "the reading has to be there at all: %r" % (len(lines),))
+            self.assertEqual(len(lines), 1, "stop printed %d stop lines: %r"
+                             % (len(lines), fold(proc.stdout)))
             self.assertEqual(lines[0]["fields"].get("exit_code"), "1",
                              "the stop line says exit_code=%r while the process code is 1"
                              % lines[0]["fields"].get("exit_code"))

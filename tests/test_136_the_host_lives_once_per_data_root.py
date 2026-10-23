@@ -576,7 +576,8 @@ class TheStaleFileTest(unittest.TestCase):
             self.assertIn("424242", proc.stderr,
                           "the line does not name the stale pid: %s" % fold(proc.stderr))
             lines = [line for line in session_lines(proc.stdout) if line["verb"] == "start"]
-            self.assertGreaterEqual(len(lines), 1, "the reading has to be there at all: %r" % (len(lines),))
+            self.assertEqual(len(lines), 1, "--session start printed %d start lines: %r"
+                             % (len(lines), fold(proc.stdout)))
             fields = lines[-1]["fields"]
             try:
                 body = read_file(published_file(data))

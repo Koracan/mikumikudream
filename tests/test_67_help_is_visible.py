@@ -402,7 +402,7 @@ class NoModalWhenHeadlessTest(unittest.TestCase):
 
     def test_both_help_commands_went_through_the_display_decision(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        self.assertGreaterEqual(len(self.lines), 2, "the reading has to be there at all: %r" % (len(self.lines),))
+        self.assertEqual(len(self.lines), 2, "each of the two Help commands wants one [HELP] line:\n%s" % text_of(self.proc))
         self.assertEqual([fields["kind"] for fields in self.lines], ["usage", "about"],
                          "the kind of the two Help commands is wrong: %s" % [f["raw"] for f in self.lines])
 
@@ -514,7 +514,7 @@ class ContractTest(unittest.TestCase):
     def test_each_help_trigger_still_produces_exactly_one_log_line(self):
         from test_59_window_wiring import assert_one_accounting_line
         lines = steps(self.proc)
-        self.assertGreaterEqual(len(lines), 2, "the reading has to be there at all: %r" % (len(lines),))
+        self.assertEqual(len(lines), 2, "each of the two triggers wants one [STEP] line:\n%s" % self.blob)
         for step in lines:
             self.assertEqual(step["ok"], "1", step["raw"])
             assert_one_accounting_line(self, step, account=0,

@@ -397,7 +397,9 @@ class TheHeadlessSessionTest(unittest.TestCase):
             raise AssertionError("the script did not run: %s" % fold(json.dumps(answer)))
         by_script = self.printed(answer, "CELL").strip()
         lines = answer.get("log") or []
-        self.assertGreaterEqual(len(lines), 1, "the reading has to be there at all: %r" % (len(lines),))
+        self.assertEqual(len(lines), 1,
+                         "the answer carries %d session-account line(s) for a run that ran exactly one"
+                         " session action: %r" % (len(lines), lines))
         readings = (("the port answer", cell_of(answer)),
                     ("the script's own state()", by_script),
                     ("the session's own account line", cell_in(lines[0])))

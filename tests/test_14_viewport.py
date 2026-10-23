@@ -196,7 +196,7 @@ class ViewportDataPathTest(unittest.TestCase):
                       "--end", str(frame), "--output", cli_out, "--vertices", cli_vertices)
         self.assertEqual(cli.returncode, 0, "dump_bones has to be green:\n%s" % text_of(cli))
         rows = [json.loads(line) for line in open(cli_vertices, "r", encoding="utf-8") if line.strip()]
-        self.assertGreaterEqual(len(rows), frame, "the reading has to be there at all: %r" % (len(rows),))
+        self.assertEqual(len(rows), frame + 1, "one line per frame over start..end")
         last = rows[-1]
         self.assertEqual(last["frame"], frame)
         expected = [v for v in last["v"]]

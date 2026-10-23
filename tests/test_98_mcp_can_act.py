@@ -696,7 +696,9 @@ class TheSameActThroughTwoVerbsTest(unittest.TestCase):
                                  % (field, first.get(field), second.get(field)))
         for name, answer in (("py", first), ("request", second)):
             lines = answer.get("log")
-            self.assertGreaterEqual(len(lines or []), 1, "the reading has to be there at all: %r" % (len(lines or []),))
+            self.assertEqual(len(lines or []), 1,
+                             "%s: the run answer does not carry exactly this run's one session-account"
+                             " line: %r" % (name, lines))
         self.assertEqual(first["state"]["selected_bone"], 1, "the act did not select that bone")
         first_state = dict(first["state"])
         second_state = dict(second["state"])

@@ -876,14 +876,14 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         lines = steps(proc)
         self.assertEqual([step["op"] for step in lines], [trigger_label(name) for name in ops], blob)
-        self.assertGreaterEqual(len(lines), 3, "the reading has to be there at all: %r" % (len(lines),))
+        self.assertEqual(len(lines), 3, blob)
 
     def test_one_trigger_is_exactly_one_accounting_line(self):
         proc = run_script_probe(trigger_call("mmdm_action_new_project"), trigger_call("mmdm_action_view_viewport"))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         lines = steps(proc)
-        self.assertGreaterEqual(len(lines), 2, "the reading has to be there at all: %r" % (len(lines),))
+        self.assertEqual(len(lines), 2, blob)
         for step in lines:
             self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
                              "each trigger must add exactly one accounting line: %s" % step["raw"])
