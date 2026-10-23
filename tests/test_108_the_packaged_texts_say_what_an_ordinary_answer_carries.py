@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""随包文本说普通答案带什么。
+
+原来还有一条判已删 section 不在文档里，是旧物已删；
+今天只判模块示例真的在文档里、真的能跑。重新立旧 section 缺席的判据：文档自己报段清单。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import ast
 import json
@@ -391,15 +396,12 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
         return chr(10).join(list(lines)) + chr(10)
 
 
-    def test_the_document_shows_the_module_example_and_no_deleted_section(self):
+    def test_the_document_shows_the_module_example(self):
         self.assertIsNotNone(self.module_example,
                              "the document shows no fenced example under %r" % api_doc.API_DOC_ENTRIES_HEADING)
         self.assertEqual(len(self.module_example), 2,
                          "the example under %r is not the two-line script it says it is: %r"
                          % (api_doc.API_DOC_ENTRIES_HEADING, self.module_example))
-        problems = deleted_doc_problems(self.doc)
-        self.assertEqual(problems, [], "the deleted section left a trace in the document: %s"
-                         % "; ".join(problems))
 
     def test_a_document_that_still_carries_the_deleted_section_is_red_and_names_it(self):
         tail = chr(10).join([DELETED_DOC_GROUP, "", "### state", "",

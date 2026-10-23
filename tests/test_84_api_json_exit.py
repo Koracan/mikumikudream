@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""--api-json 出口的形状。
+
+原来还有一条判旧 schema 号 mmdm.api/10 不在字节里，是旧物已删；
+现在只判本版 schema 是 mmdm.api/11，以及每一格的两向对账。
+重新立旧号缺席的判据：产品把“支持的版本集合”报成读数。
+"""
 import ast
 import copy
 import json
@@ -220,11 +226,6 @@ class TheWayCellsAndTheNewNumberArriveTogetherTest(unittest.TestCase):
         self.assertEqual(API_SCHEMA, "mmdm.api/11",
                          "this criterion pins the number the way cells arrived with; changing it here"
                          " without changing the criterion is how an old reading gets rewritten silently")
-
-    def test_the_old_number_does_not_show_up_anywhere_in_the_bytes(self):
-        self.assertNotIn("mmdm.api/10", self.proc.stdout,
-                         "the old schema number is still in the bytes the exit prints: a reader would"
-                         " not be able to tell which shape the two cells belong to")
 
     def test_every_operator_and_every_parameter_reports_its_ways(self):
         problems = ways_cell_problems(self.payload)

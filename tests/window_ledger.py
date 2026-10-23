@@ -137,13 +137,6 @@ WINDOW_COLD_START_BUDGETS = {
         " one session's own history, and a second launch would be another session's cursor. Every"
         " counter-proof of this module is the same judging function fed doctored frame numbers (a third"
         " landing place, an unread cell, an empty set of readings) and starts no window at all"),
-    "test_131_the_old_face_is_deleted": (3, "the old face is gone: three launches and no two of them can"
-        " share a window. ONE script entry runs the probe (the module's own namespace, one refusal per name"
-        " of the declaration table, then the operator face as the positive control), ONE window probe feeds"
-        " the same probe to the console front end, and ONE offscreen control port runs it as a run_script."
-        " Everything else starts no window at all: the machine-readable exit is read off --api-json, the"
-        " help off --help, and the mcp side off the wrapper's own usage line plus two runs that never"
-        " reach a port (both of those verbs are gone, so they are refused before any request is sent)"),
     "test_89_session_source_group": (35, "the session source parameter group on the window side: byte-identical commands share one window; the probes with real fixtures get one each. The three readings' own parameter tables (and their no---model verdicts) are read on the command line program's operators, which cost no window"),
     "test_130_quit_with_save_prompt": (8, "the quit prompt and the one built-in script both entrances use:"
         " eight mmdm_gui.exe launches, and no two of them can share a window. ONE window probe drives the whole"
@@ -652,7 +645,6 @@ WINDOW_HOST_REASONS = {
     "test_128_two_python_exports": "[window-run] five mmdm_gui.exe launches (the machine-readable exit, the script entry in a working directory, the same exit again under a platform name Qt cannot initialise, and one that really does build a window): the object under test is the window program's python export",
     "test_129_one_name_two_paths": "[window-run] four launches: two are the window program's script entry (one runs both faces in one session, one carries the pin's counter-proof switch), one is a window probe that drives the console front end's own invoke, and one is an offscreen window of that program whose port answers run_operator on both paths",
     "test_130_quit_with_save_prompt": "[window-run] the quit prompt is a modal inside a real window and the menu row is what triggers the built-in script: each of the eight launches reads one step of that one session's own history",
-    "test_131_the_old_face_is_deleted": "[window-run] three launches and no two of them can share a window: the script entry runs the probe (one refusal per name of the declaration table), a window probe feeds the same probe to the console front end, and one offscreen window of that program runs it as a run_script. Everything else starts no window at all: the machine-readable exit is read off --api-json and the help off --help",
     "test_144_the_cursor_parks_on_the_old_frame_or_the_named_one": "[window-run] the reading is the window program's own probe rows: the cursor after an op comes off the [STEP] line the probe prints once that op has returned, and the frame the answer named comes off the [PIXEL-OF] line printed right after it - the object under test is that string of ops as that program runs it (a host with no window answers an operator face, not this string), and every counter-proof of the module is arithmetic over those readings",
     "test_132_typed_operator_parameters": "[window-run] two launches: one offscreen window of that program answers the ill-shaped value on both execution paths, and its script entry carries a refusal that escapes as the process code - that entry is a process of its own, and its code cannot be read off the port's window",
     "test_134_the_port_declares_what_this_host_serves": "[window-run] two launches: the window program's machine-readable exit (the interface layer's half of the two tables is only readable there) and one offscreen window with its control port that answers the three on-demand requests - the half that is missing is read from a host that **has** that layer",
@@ -750,9 +742,8 @@ WINDOW_HOST_REASONS = {
     "test_184_the_window_takes_input_and_acts": "[window-run] the object under test is the window's own"
         " input and its own actions: a row is clicked, a pointer event is handed to the viewport, a key is"
         " typed at it, a menu item is triggered, code is run in that window's console, the timeline is ticked"
-        " and the window is closed - none of those exists in a host with no widget. Its other arm is the same"
-        " op string on a build from before this change, judged by what that build prints; a host with no"
-        " window serves neither arm",
+        " and the window is closed - none of those exists in a host with no widget. Its counter-proofs are"
+        " arithmetic over that same run's readings; a host with no window serves none of it",
     "test_185_the_window_readings_and_the_catch_up_seam": "[window-run] what it judges is the window's"
         " own live widgets and its own upload ledger: the outline's row count, the properties panel's fields,"
         " the timeline cursor, the batch the viewport holds and the batches the GPU really took exist only"

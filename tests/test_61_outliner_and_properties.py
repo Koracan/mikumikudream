@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""大纲与属性面板。
+
+原来两条判「action ledger 只搬了一格 / export ticket 05 已经做完」，是一次性验收；
+面板与动作的真实读数由本模块的 panel/action 一族判，action 集合与菜单接线由 test_59 判。
+重新立 ticket 账的条件：迁移票面重放，不进测试。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import math
@@ -820,21 +826,6 @@ class KeyposeTest(ProbeCase):
         self.assertNotEqual(gizmo_lines(self.proc)[6]["gizmo_digest"], self._before_digest,
                             gizmo_lines(self.proc)[6]["raw"])
 
-    def test_the_action_ledger_moved_exactly_the_one_cell(self):
-        found = actions(self.proc)
-        self.assertEqual(len(found), 23, self.blob)
-        self.assertIn("mmdm_action_view_gizmo", found, sorted(found))
-        self.assertIn("mmdm_action_view_grid", found, sorted(found))
-        self.assertIn("mmdm_action_view_axes", found, sorted(found))
-        self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
-        self.assertEqual(found["mmdm_action_keypose"]["ticket"], "0",
-                         "the ticket number of 'key pose' has to go from 3 to 0: %s" % found["mmdm_action_keypose"])
-        self.assertEqual(found["mmdm_action_keypose"]["command"], "keypose")
-        self.assertEqual(found["mmdm_action_keypose"]["menu"], "mmdm_menu_edit")
-        self.assertNotIn("（票", found["mmdm_action_keypose"]["label"])
-        self.assertEqual(found["mmdm_action_export_baked_vmd"]["ticket"], "0",
-                         found["mmdm_action_export_baked_vmd"])
-
     def test_keypose_without_a_selected_bone_is_refused(self):
         proc = run_probe(*(FIXTURE + [call("trigger_action", action="mmdm_action_keypose")]))
         blob = text_of(proc)
@@ -933,13 +924,6 @@ class ContractTest(ProbeCase):
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("mmdm_outliner_tree", blob, blob)
         self.assertIn("mmdm_properties_body", blob, blob)
-
-    def test_the_export_ticket_has_its_own_judgement_now(self):
-        proc = run_probe(call("trigger_action", action="mmdm_action_new_project"))
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertEqual(actions(proc)["mmdm_action_export_baked_vmd"]["ticket"], "0", blob)
-        self.assertNotIn("this is not implemented yet (ticket 05)", blob, blob)
 
 
 if __name__ == "__main__":

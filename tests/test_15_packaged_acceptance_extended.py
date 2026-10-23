@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""便携包验收（扩展）。
+
+原来 help 那条还判 kind 列表里没有旧 session 家族，是旧物已删；
+今天只判每个可见名字的 help 真的说它是 operator。重新立旧 kind 缺席的判据：产品把 kind 闭集报成格。
+"""
 import ast
 import io
 import json
@@ -852,9 +857,6 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                 kinds = [entry.get("kind") for entry in (helped.get("help") or [])]
                 self.assertIn("operator", kinds,
                               "help does not say that %r is an operator: %r" % (name, kinds))
-                self.assertNotIn("session", kinds,
-                                 "help still answers a session kind for %r (that family is gone): %r"
-                                 % (name, kinds))
 
 
     def test_a_wrong_data_root_is_red_and_names_where_it_looked(self):

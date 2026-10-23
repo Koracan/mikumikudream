@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""随包文本说哪一份副本。
+
+原来还有一条判已删的 preview 脚本不在文档里，是旧物已删；
+今天只判模块示例真的在文档里、预览脚本真的能跑。重新立旧脚本缺席的判据：文档自己报段清单。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 # 包内三份文本由打包那趟从窗口那个程序的机读出口渲染：判据读命令行那一份就少几条算子，却照样绿。
 import json
@@ -577,16 +582,13 @@ class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
     def verbatim(cls, lines):
         return chr(10).join(list(lines)) + chr(10)
 
-    def test_the_document_shows_the_module_example_and_no_deleted_preview_script(self):
+    def test_the_document_shows_the_module_example(self):
         module = api_doc.api_doc_module_example(self.doc)
         self.assertIsNotNone(module, "the document shows no fenced example under %r"
                              % api_doc.API_DOC_ENTRIES_HEADING)
         self.assertEqual(len(module), 2,
                          "the example under %r is not the two-line script it says it is: %r"
                          % (api_doc.API_DOC_ENTRIES_HEADING, module))
-        problems = deleted_preview_example_problems(self.doc)
-        self.assertEqual(problems, [], "the deleted section left a trace in the document: %s"
-                         % "; ".join(problems))
         self.assertGreaterEqual(len(self.example), 5,
                                 "the preview script is not a script: %r" % (self.example,))
         self.assertEqual(self.example[0], "import mmdm",

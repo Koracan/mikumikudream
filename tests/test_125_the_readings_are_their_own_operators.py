@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""读数成为自己的算子。
+
+原来 test_the_reading_rows_do_not_carry_the_face_note_any_more 判旧 face_note 单元格已空，是旧物已删；
+今天由“每个 reading 行声明自己的 face、答案带着自己的 family”判。
+重新立 face_note 判据：声明表把它作为一格读数。
+"""
 import json
 import os
 import re
@@ -177,16 +183,6 @@ class TheReadingDeclarationIsOneTableTest(unittest.TestCase):
                 self.assertEqual(faces.get(reading), reading,
                                  "the reading %s does not declare its own name as its operator face (%r):"
                                  " naming a reading is naming that operator" % (reading, faces.get(reading)))
-
-    def test_the_reading_rows_do_not_carry_the_face_note_any_more(self):
-        for row in self.rows:
-            if row["kind"] != READING_KIND:
-                continue
-            with self.subTest(reading=row["name"]):
-                self.assertEqual(row["face_note"], "",
-                                 "the reading %s still declares a face note (%r) while its face %s is"
-                                 " registered: that cell is 'why this row has no face'"
-                                 % (row["name"], row["face_note"][:60], row["face"] or "(none)"))
 
     def test_every_cell_of_the_state_document_belongs_to_exactly_one_reading(self):
         print("[T125] the readings and the timings they own: %r" % (self.owners,))

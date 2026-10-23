@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""整跑的算术反证。
+
+原来这里还住着四条「旧面已删」的单元用例（payload/module/naming/mcp 四个 helper 各一条），
+它们随 test_131 的整份删除一起消失：判的是上一版命名空间的缺席，旧名字没了就永远绿。
+重新立的条件：产品自己把「这一版还有没有那个命名空间」作为一格读数报出来。
+"""
 import os
 import sys
 import json
@@ -22,14 +28,6 @@ from test_102_command_phases import (
     the_window_half_names_money_problems,
     unnamed_ms_per_beat,
 )
-from test_131_the_old_face_is_deleted import (
-    mcp_verb_problems,
-    module_problems,
-    naming_problems,
-    payload_problems,
-)
-
-
 class TheWindowHalvesComeOutOfTheUnnamedBandTest(unittest.TestCase):
 
     # 每拍工作约 4.2 ms、每拍进程 CPU 约 7.3 ms 是喂进来的输入，不是本模块量到的
@@ -85,33 +83,3 @@ class TheWindowHalvesComeOutOfTheUnnamedBandTest(unittest.TestCase):
                         % WINDOW_HALF_PHASES[1])
         self.assertIn(WINDOW_HALF_PHASES[1], "\n".join(problems),
                       "when it goes red it has to name the phase that is missing: %s" % problems)
-
-
-class TheCounterProofsTest(unittest.TestCase):
-
-    def test_a_payload_that_still_carries_the_block_is_red_and_names_it(self):
-        payload = {"operators": [], "python_module": {}, "session": []}
-        problems = payload_problems(payload, '"session": [],', [])
-        self.assertTrue(problems, "a payload that still has that block is reported as clean => it spins on nothing")
-        self.assertIn("'session' block", " ".join(problems))
-        good = payload_problems({"operators": [], "python_module": {}}, "{\n}", [])
-        self.assertEqual(good, [])
-
-    def test_a_module_that_still_has_the_namespace_is_red_and_names_it(self):
-        problems = module_problems(True, ["state", "open_model"], [])
-        self.assertTrue(problems, "a module that still has that namespace is reported as clean")
-        self.assertIn("session", " ".join(problems))
-        self.assertEqual(module_problems(False, [], []), [])
-
-    def test_a_refusal_that_still_uses_the_old_name_is_red_and_names_it(self):
-        problems = naming_problems({"state": "[FAIL] session.state: refusing: nothing was done"}, ["state"])
-        self.assertTrue(problems, "a refusal that still calls it session.state is reported as clean")
-        self.assertIn("session.state", " ".join(problems))
-        self.assertEqual(naming_problems({"state": "[FAIL] state: refusing: nothing was done"}, ["state"]), [])
-        self.assertTrue(naming_problems({}, ["state"]), "a missing reading passes => it spins on nothing")
-
-    def test_mcp_verbs_are_read_off_the_usage_text(self):
-        problems = mcp_verb_problems(["op", "py", "session"], "  mmdm-mcp session <name> [value ...]")
-        self.assertTrue(problems)
-        self.assertIn("session", " ".join(problems))
-        self.assertEqual(mcp_verb_problems(["op", "py", "status"], "  mmdm-mcp op <operator>"), [])

@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""会话动作是算子。
+
+原来 test_131 判 console 与 control port 跑同一份脚本都到 DONE；那份跨前端的等价随旧面整份删除。
+今天 script entry 与 control port 各自的答案读数由本模块的 TheControlPortAnswersWithBothHalvesTest
+与 test_129 判；「两端跑同一份脚本」没有单独判据，要重立时先让产品把同一格在两份答案里报出来。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os

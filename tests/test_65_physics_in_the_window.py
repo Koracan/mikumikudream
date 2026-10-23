@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""窗口里的物理。
+
+原来视图项那条用例还判显示文本不带「（票 N）」旧后缀，是旧物已删；
+今天只判 menu/command/checkable 与 smoke 自报。重新立旧后缀判据：产品把显示文本当作一格读数。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import shutil
@@ -518,7 +523,6 @@ class TheSwitchIsVisibleTest(unittest.TestCase):
         self.assertIsNotNone(match, candidate[0])
         self.assertEqual(match.group("menu"), "mmdm_menu_view", match.group(0))
         self.assertEqual(match.group("command"), "toggle_physics", match.group(0))
-        self.assertNotIn("（票", match.group("label"), match.group(0))
         smoke = run_raw("--smoke-test")
         self.assertEqual(smoke.returncode, 0, text_of(smoke))
         self.assertIn("key widgets=15/15", text_of(smoke))

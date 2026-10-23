@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""mcp 前端能动作。
+
+原来 test_the_usage_text_lists_no_deleted_verb 只判旧动词 session/shot 不在用法里，是旧物已删；
+现在只判用法里真的有 op / py 两个动词，删除的动词返回 rc=3 由 TheScreenshotVerbWritesTheWindowTest 一带判。
+重新立旧动词缺席的判据：产品把动词表作为一格读数报出来。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -545,15 +551,12 @@ class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
                 self.assertIn("no such entry", as_text(gone.stderr), fold(as_text(gone.stderr)))
                 self.assertEqual(gone.stdout, b"", "%s wrote to stdout although it is not an entry" % verb)
 
-    def test_the_usage_text_lists_no_deleted_verb(self):
+    def test_the_usage_text_lists_the_two_verbs(self):
         usage = as_text(run_mcp([], self.data).stdout)
         verbs = usage_verbs(usage)
         self.assertTrue(verbs, "the usage text reports no verb table at all: %s" % fold(usage))
         self.assertIn("py", verbs, verbs)
         self.assertIn("op", verbs, verbs)
-        for gone in ("session", "shot"):
-            self.assertNotIn(gone, verbs, "the usage text still lists the deleted verb %r: %r"
-                             % (gone, verbs))
 
 
 

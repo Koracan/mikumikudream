@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""VMD 第 63 字节与烘焙写零。
+
+原来还有一条判「旧 warning code vmd.physics_flag_not_exposed 不再出现」，是旧物已删；
+今天只判第 63 字节真的为 0、反证能红，以及另一个 warning code 仍会发。
+重新立旧 code 的判据：产品把它作为一格读数报出来。
+"""
 import json
 import os
 import shutil
@@ -237,12 +243,6 @@ class ThePerFileWarningIsGoneTest(unittest.TestCase):
         data[50 + 4] = 0x81
         data[50 + 5] = 0x20
         write_bytes(cls.mutated, bytes(data))
-
-    def test_a_motion_with_bone_tracks_no_longer_reports_the_physics_byte_warning(self):
-        codes = inspect_warning_codes(CONTENT_PMX, CONTENT_VMD)
-        self.assertNotIn("vmd.physics_flag_not_exposed", codes,
-                         "that per-file byte warning is still being emitted: %r" % codes)
-        print("[t73] the load warning codes of content-rich.vmd: %r" % codes)
 
     def test_the_other_vmd_warnings_still_fire(self):
         codes = inspect_warning_codes(CONTENT_PMX, self.mutated)

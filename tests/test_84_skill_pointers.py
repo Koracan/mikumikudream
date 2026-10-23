@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""skill 指针与文档的一处来源。
+
+原来还有一条判 skill 不再指向已删的 session 段，是旧物已删；
+今天由“每个可见算子在文档里有自己的段、summary 与文档一致”判。
+重新立旧段缺席的判据：文档自己报段清单。
+"""
 import ast
 import copy
 import json
@@ -29,9 +35,7 @@ from test_83_operator_declarations import run_unit  # noqa: E402
 
 import tmp_root
 
-from api_json_support import (DELETED_DOC_GROUP,
-                          ROOT,
-                          api_exit)
+from api_json_support import ROOT, api_exit
 
 def skill_text_of(payload):
     return skill_doc.skill_doc_text(payload, api_doc.api_doc_text(payload))
@@ -109,14 +113,6 @@ class TheSkillDocumentTest(unittest.TestCase):
             checked.append(name)
         self.assertEqual(sorted(checked), sorted(wanted),
                          "this criterion has to check one summary per visible operator (checked %r)" % sorted(checked))
-
-    def test_the_skill_points_at_no_deleted_session_section(self):
-        groups = skill_doc.doc_section_groups(self.doc)
-        self.assertTrue(groups, "the document has no group at all => this criterion would spin on nothing")
-        self.assertNotIn(DELETED_DOC_GROUP, groups,
-                         "the document still carries the %r group: %r" % (DELETED_DOC_GROUP, groups))
-        self.assertNotIn(DELETED_DOC_GROUP, self.text,
-                         "the skill points at the %r group the document does not have" % DELETED_DOC_GROUP)
 
     def test_it_carries_no_second_table(self):
         for number, line in enumerate(self.text.splitlines(), 1):

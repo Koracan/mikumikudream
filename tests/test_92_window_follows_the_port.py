@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""窗口跟着端口走。
+
+原来还有一条判旧 busy 拒绝句（"the window is busy"/"nothing was queued"）不再出现，是旧物已删；
+队列真的等待、答案属于自己的请求由本模块的 queueing_problems 一族判。
+重新立旧句缺席的判据：产品把拒绝码报成格。
+"""
 
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
@@ -478,14 +484,6 @@ class TheBusyWindowQueuesTheRequestTest(unittest.TestCase):
                               "the window request got no window block back: %s" % fold(self.window.get("text") or ""))
         self.assertFalse(self.window["window"]["modal"],
                          "that answer was assembled while a dialog was still up: %r" % self.window["window"])
-
-    def test_the_old_busy_refusal_sentence_is_gone(self):
-        for name, response in (("the queued one", self.ran), ("the one after it", self.after)):
-            blob = (response.get("refusal") or "") + (response.get("text") or "")
-            for needle in ("the window is busy", "nothing was queued"):
-                with self.subTest(answer=name, needle=needle):
-                    self.assertNotIn(needle, blob,
-                                     "%s still carries the old busy refusal: %r" % (name, blob))
 
     def test_the_request_after_the_dialog_runs_without_waiting_for_it(self):
         problems = queueing_problems(self.after, want_modal=False, min_wait_ms=0,

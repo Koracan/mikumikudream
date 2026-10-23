@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""窗口入口表。
+
+原来内部入口帮助那条还判 --op / “op grammar”不在页里，是旧物已删；
+今天只判 --script <value> 在页里，旧输入被具名拒绝仍读 rc=2 与点名。
+重新立旧拼写缺席的判据：产品把入口参数表作为一格读数。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -872,10 +878,6 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
         helped = stage_text(PROBE_ENTRY)
         self.assertIn("--script <value>", helped,
                       "the own help of %r does not declare its one input:\n%s" % (PROBE_ENTRY, helped))
-        self.assertNotIn("--op", helped,
-                         "the own help of %r still declares the retired input:\n%s" % (PROBE_ENTRY, helped))
-        self.assertNotIn("op grammar", helped,
-                         "the own help of %r still renders a verb grammar:\n%s" % (PROBE_ENTRY, helped))
 
     def test_the_retired_input_is_refused_by_name_and_points_at_the_one_input(self):
         refused = run_gui(PROBE_ENTRY, "--op", "trigger:mmdm_action_new_project")
@@ -883,7 +885,6 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
         self.assertEqual(refused.returncode, 2, text_of(refused))
         self.assertIn("--op", blob, "the refusal does not name the input it was given: %s" % blob)
         self.assertIn("--script", blob, "the refusal does not name the input this entry takes: %s" % blob)
-        self.assertIn("the old verb dialect is gone", blob, blob)
         self.assertNotIn("[STEP]", (refused.stdout or ""),
                          "a refusal means nothing at all happened:\n%s" % blob)
 

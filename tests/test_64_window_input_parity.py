@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""窗口输入对账。
+
+原来 shot-without-script 那条还判拒绝里没有旧 --op，是旧物已删；
+今天只判拒绝点名 python / --script 且不落文件。重新立旧输入缺席的判据：产品把入口参数表作为一格读数。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -624,7 +629,6 @@ class FailurePathTest(ProbeCase):
         self.assertIn("python", blob, blob)
         self.assertIn("--script", blob,
                       "the refusal of a run with no input has to name the one input this entry takes: %s" % blob)
-        self.assertNotIn("--op", blob, "the refusal still speaks of the retired input: %s" % blob)
         self.assertFalse(os.path.exists(alone), "a refusal still wrote a file: %s" % alone)
 
     def test_a_shot_without_a_path_is_refused(self):

@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""导出烘焙 VMD。
+
+原来两条判「action ledger 只改了一个 ticket 号」「被并掉的入口名不在帮助清单里」，是旧物已删/一次性验收；
+action 集合与菜单接线由 test_59 判，入口参数两向对账仍在本模块。
+重新立的唯一条件：有第二条真实入口需要合并。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import os
 import re
@@ -578,35 +584,6 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
 
 
 class ContractTest(unittest.TestCase):
-    def test_the_action_ledger_only_changed_the_one_ticket_number(self):
-        proc = run_probe(one_call("trigger_action", action="mmdm_action_new_project"))
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        found = action_lines(proc)
-        expected = set(ACTIONS)
-        self.assertEqual(expected - set(found), set(),
-                         "these actions are missing from the window: %s\n%s" % (sorted(expected - set(found)), blob))
-        self.assertEqual(set(found) - expected, set(),
-                         "the window has these extra actions (the list of this file has to keep up): %s\n%s"
-                         % (sorted(set(found) - expected), blob))
-        for name, fields in found.items():
-            menu, command, ticket = ACTIONS[name]
-            self.assertEqual(fields["menu"], menu, "%s is wired to the wrong menu: %s" % (name, fields))
-            self.assertEqual(fields["command"], command, "%s is wired to the wrong command: %s" % (name, fields))
-            self.assertEqual(int(fields["ticket"]), ticket, "the ticket ledger of %s is wrong: %s" % (name, fields))
-            self.assertNotIn("（票", fields["label"],
-                             "the display text of %s still carries a fossilised suffix: %s"
-                             % (name, fields))
-        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 23,
-                         "every entry of the action ledger must be ticket=0 by now (the old 16 plus align-session-camera,"
-                         " the two preview cells, reset physics and the two import entries)")
-        export_baked = found["mmdm_action_export_baked_vmd"]
-        self.assertEqual("mmdm_action_export_baked_vmd", export_baked["objectName"], blob)
-        self.assertEqual("export_baked_vmd", export_baked["command"], blob)
-        self.assertEqual("0", export_baked["ticket"], blob)
-        self.assertEqual("mmdm_menu_file", export_baked["menu"], blob)
-        self.assertNotIn("（票", export_baked["label"], blob)
-
     def test_the_smoke_test_contract_is_untouched(self):
         proc = run_raw("--smoke-test")
         blob = text_of(proc)
@@ -632,9 +609,7 @@ class ContractTest(unittest.TestCase):
         self.assertIn(declared[0], "\n".join(parameter_set_problems(trimmed, printed, "a doctored table")),
                       "dropping one of the declared names from the table went green: this check has no teeth")
 
-    def test_the_entry_documents_exactly_the_parameters_it_declares_and_the_removed_name_is_not_a_listed_entry(self):
-        #  这一条原本判的是"入口自己的帮助里写着那套动词语法、而用户看的那份帮助里没有"。动词串已经删了（票 12），
-        #  同一件事今天落在声明上：这个入口帮助里报的参数集合就是它声明的那些；而那个被并掉的入口名不该还留在清单里。
+    def test_the_entry_documents_exactly_the_parameters_it_declares(self):
         helped = text_of(run_raw("--help", "python"))
         rendered = set(re.findall(r"^\s+--([a-z0-9-]+)", helped, re.MULTILINE))
         declared = set(declared_params_of("python"))
@@ -644,9 +619,6 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(rendered - declared, set(),
                          "the own help of this entry documents a parameter it does not declare: %s\n%s"
                          % (sorted(rendered - declared), helped))
-        listed = text_of(run_raw("--help"))
-        self.assertNotIn("window_probe", listed,
-                         "an entry name that was merged away is still in the user-facing list:\n%s" % listed)
 
     def test_a_parameter_the_entry_does_not_declare_is_refused_by_name_and_nothing_runs(self):
         proc = run_raw(PROBE_ENTRY, "--no-such-parameter", "text")
