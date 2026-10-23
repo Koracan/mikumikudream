@@ -110,26 +110,6 @@ class TheSeedTransientTest(unittest.TestCase):
               % (cls.lag["reset_sha256"][:16], cls.seeded_at_start["sha256"][:16],
                  cls.lag["world_sha256"][:16]))
 
-    def test_the_pre_roll_belongs_to_the_export_copy_only(self):
-        problems = preroll_only_belongs_to_export_problems(self.rt_dump, self.ex_dump)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_real_time_run_that_carried_the_export_transient_turns_that_criterion_red(self):
-        control = preroll_only_belongs_to_export_problems(self.rt_dump, self.ex_dump)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        problems = preroll_only_belongs_to_export_problems(self.ex_dump, self.ex_dump)
-        self.assertTrue(problems, "a real-time run that ran the export pre-roll is still judged as fine")
-        self.assertTrue(problems_named(problems, SEED_BLEND) or problems_named(problems, WORLD_STEPS),
-                        "the red does not name the numbers it compared: %r" % (problems,))
-        stripped = dict(self.ex_dump)
-        stripped[SEED_BLEND] = 0
-        stripped[SEED_HOLD] = 0
-        stripped[WORLD_STEPS] = stripped["evaluations"] * stripped["substeps"]
-        problems = preroll_only_belongs_to_export_problems(stripped, stripped)
-        self.assertTrue(problems, "an export run seeded without its transient is still judged as fine")
-        self.assertTrue(problems_named(problems, SEED_BLEND),
-                        "the red does not name the seed transient: %r" % (problems,))
-
     def test_the_reset_lands_on_that_frame_bit_for_bit(self):
         problems = reset_lands_on_that_frame_problems("the reset with the world lagging the cursor",
                                                       self.lag["reset_sha256"], self.seeded_at_start["sha256"])

@@ -126,12 +126,6 @@ class TheRigidBodyCoefficientsAreNamedWhenTheyAreNotFiniteTest(unittest.TestCase
             self.assertIn(field, line, "the naming does not say which field: %s" % line)
             self.assertIn(body, line, "the naming does not say which rigid body: %s" % line)
 
-    def test_a_non_finite_damping_is_not_reported_as_a_bullet_clamp(self):
-        text = text_of(self.runs["linear_damping"][1][0])
-        self.assertNotIn("clamps it to nan", text,
-                         "a non-finite value was described as clamped to NaN by Bullet -- clamping is a comparison too, so that statement is wrong:\n" + text[:1200])
-        self.assertNotIn("clamps it to", text, "a non-finite damping must not take the clamping verdict:\n" + text[:1200])
-
     def test_the_clean_run_names_nothing(self):
         self.assertNotIn(COEFFICIENT_VERDICT, text_of(self.clean_proc),
                          "the clean run reports non-finite too -- that means this criterion is not triggered by the seam")

@@ -266,25 +266,6 @@ class FixtureHangTest(unittest.TestCase):
     def bound(self, index):
         return FIXTURE_POSITION_RATIO * arm_at(self.model, self.chain, index)
 
-    def test_the_fixture_chain_has_no_angular_limits(self):
-        chain_bones = set(self.chain["members"])
-        joints = []
-        for joint in self.model["joints"]:
-            hosts = {self.model["rigid_bodies"][index]["bone"]
-                     for index in (joint["rigid_body_a"], joint["rigid_body_b"])}
-            if hosts & chain_bones:
-                joints.append(joint)
-        self.assertEqual(len(joints), 5, "the chain does not have 5 joints: %d" % len(joints))
-        for joint in joints:
-            self.assertEqual(joint["type"], 2, "joint %s is not a spherical joint (P2P, byte 2)" % joint["name"])
-            zeros = (joint["linear_lower_limit"] + joint["linear_upper_limit"]
-                     + joint["angular_lower_limit"] + joint["angular_upper_limit"])
-            self.assertEqual([value for value in zeros if value != 0.0], [],
-                             "the limit box of joint %s is not all 0 (a spherical joint ignores the limit box): %r" % (joint["name"], zeros))
-        self.assertEqual([body["mode"] for body in self.model["rigid_bodies"]],
-                         [MODE_FOLLOW_BONE, MODE_PHYSICS_AND_BONE, MODE_PHYSICS_AND_BONE,
-                          MODE_PHYSICS_AND_BONE, MODE_PHYSICS_AND_BONE, MODE_PHYSICS_AND_BONE])
-
     def test_the_two_fixtures_differ_only_in_the_rigid_body_mode_bytes(self):
         with open(absolute(FIXTURE_MODEL), "rb") as handle:
             first = handle.read()
@@ -307,58 +288,6 @@ class FixtureHangTest(unittest.TestCase):
                           MODE_PHYSICS])
         self.assertEqual(sha256_of(absolute(FIXTURE_MOTION)), sha256_of(absolute(CONTROL_MOTION)),
                          "the two motions are not byte-for-byte identical (then the two arms differ by more than the mode byte)")
-
-    def test_the_mode2_fixture_positions_move_with_physics(self):
-        rows, violations = measure_positions(self.model, self.on, self.off, self.chain, STEADY, self.bound)
-        print("[T76] fixture (mode 2, position): %d bones x %d frames; lower bound %.6f..%.6f units; measured max displacement %.6f..%.6f units"
-              % (len(rows), len(STEADY), min(row["bound"] for row in rows),
-                 max(row["bound"] for row in rows), min(row["units"] for row in rows),
-                 max(row["units"] for row in rows)))
-        if violations:
-            self.fail("* the fixture chain-mode2-hang (mode 2): the world position of every bone below the chain "
-                      "root on f%d..f%d must differ by more than the lower bound (%.2f x the arm length from that "
-                      "bone to the pivot, the arm length read out of the PMX bytes) from the physics-off run. %d / "
-                      "%d bones did not: \n %s \n (the control arm -- same shape, only the mode byte of the chain "
-                      "bodies swapped for 1 -- sits at 1.15/1.74/2.34/2.90 units on this same criterion: those 5 "
-                      "bytes are the whole difference between the two arms.)"
-                      % (STEADY_FROM, END, FIXTURE_POSITION_RATIO, len(violations), len(rows),
-                         describe_positions(violations)))
-
-    def test_the_mode2_fixture_chain_hangs(self):
-        rows = measure_directions(self.model, self.on, self.chain, STEADY)
-        bad = [row for row in rows if row["degrees"] > HANG_LIMIT_DEG]
-        print("[T76] fixture (mode 2, direction): %d bones x %d frames; measured worst %.3f degrees (threshold %.1f degrees; FK is 90.000 degrees)"
-              % (len(rows), len(STEADY), rows[0]["degrees"], HANG_LIMIT_DEG))
-        if bad:
-            self.fail("* the fixture chain-mode2-hang (mode 2): the own-minus-parent direction of every link below "
-                      "the chain root must be within %.1f degrees of straight down (a spherical joint has no angle "
-                      "limit => the equilibrium shape can only be vertical; the FK run is 90.000 degrees). %d / %d "
-                      "bones did not: \n %s"
-                      % (HANG_LIMIT_DEG, len(bad), len(rows), describe_directions(bad)))
-
-    def test_the_mode1_control_arm_is_green_with_margin(self):
-        rows, violations = measure_positions(self.model, self.control, self.control_off, self.control_chain,
-                                             STEADY, self.bound)
-        self.assertEqual([], violations,
-                         "the control arm (mode 1) is red on the position axis too => what is judged is not a mode 2 "
-                         "position pinned down:\n%s"
-                         % describe_positions(violations))
-        tight = [row for row in rows if row["units"] < CONTROL_POSITION_MARGIN * row["bound"]]
-        self.assertEqual([], tight,
-                         "the control arm hugs the lower bound (margin < %.1fx) => this criterion has no discriminating power:\n%s"
-                         % (CONTROL_POSITION_MARGIN, describe_positions(tight)))
-        directions = measure_directions(self.model, self.control, self.control_chain, STEADY)
-        worst = directions[0]
-        self.assertLess(worst["degrees"], CONTROL_ANGLE_MARGIN * HANG_LIMIT_DEG,
-                        "the control arm itself hugs the direction threshold (%.3f degrees against %.1f degrees) -- "
-                        "this criterion has no discriminating power"
-                        % (worst["degrees"], HANG_LIMIT_DEG))
-        margins = ["%s %.6f/%.6f=%.1fx" % (row["bone"], row["units"], row["bound"],
-                                           row["units"] / row["bound"]) for row in rows]
-        print("[T76] control arm (mode 1, same shape same motion): position %s; direction worst %.3f degrees "
-              "(threshold %.1f degrees, limit %.1f degrees)"
-              % (", ".join(margins), worst["degrees"], HANG_LIMIT_DEG,
-                 CONTROL_ANGLE_MARGIN * HANG_LIMIT_DEG))
 
 
 if __name__ == "__main__":

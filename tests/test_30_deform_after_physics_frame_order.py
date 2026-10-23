@@ -54,25 +54,6 @@ class DeformAfterPhysicsFrameOrderTest(unittest.TestCase):
                 "plain": translation_of(row["bones"][PLAIN]),
             }
 
-    def test_the_dump_actually_covers_every_frame(self):
-        self.assertIsNotNone(self.raised, self.proc.stdout + self.proc.stderr)
-        self.assertEqual(sorted(self.raised), list(range(FRAMES)),
-                         "the dump does not cover %d frames: %s" % (FRAMES, sorted(self.raised)))
-
-    def test_the_flagged_bone_follows_its_own_animation(self):
-        for frame in sorted(self.raised):
-            got = self.raised[frame]["flagged"]
-            want = animated_position(frame, REST_FLAGGED)
-            for axis, (a, b) in enumerate(zip(got, want)):
-                self.assertAlmostEqual(
-                    a, b, delta=TOL,
-                    msg="frame %d, the '物理親あり'(0x1000) bone, component %d = %r, expected %r (rest "
-                        "origin + 0.04*frame X); the measured position of the whole bone = %r, the "
-                        "control bone without the flag in the same frame = %r. If the measurement is "
-                        "(0,0,0), the first pass skipped this bone again (in the channel its "
-                        "position became the parent's position)."
-                        % (frame, axis, a, b, got, self.raised[frame]["plain"]))
-
     def test_the_two_parents_stay_mirror_images(self):
         for frame in sorted(self.raised):
             flagged = self.raised[frame]["flagged"]
@@ -82,15 +63,6 @@ class DeformAfterPhysicsFrameOrderTest(unittest.TestCase):
                 self.assertAlmostEqual(a, b, delta=TOL,
                                        msg="frame %d: the mirror %r of plain=%r differs from flagged=%r in component %d"
                                            % (frame, flagged, plain, mirror, axis))
-
-    def test_the_unflagged_twin_satisfies_the_same_expectation(self):
-        for frame in sorted(self.raised):
-            got = self.raised[frame]["plain"]
-            want = animated_position(frame, REST_PLAIN)
-            for axis, (a, b) in enumerate(zip(got, want)):
-                self.assertAlmostEqual(a, b, delta=TOL,
-                                       msg="frame %d, the '物理親なし' bone, component %d = %r, expected %r"
-                                           % (frame, axis, a, b))
 
 
 if __name__ == "__main__":

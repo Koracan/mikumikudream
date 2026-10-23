@@ -164,14 +164,6 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
                             "--end", "30", "--output", cls.nolim_dump)
             assert dump.returncode == 0, dump.stdout + dump.stderr
 
-    def test_the_derived_graph_folds_into_a_product(self):
-        text = self.fold_log.stdout + self.fold_log.stderr
-        print(text, end="")
-        self.assertEqual(self.fold_log.returncode, 0,
-                         "the derived constraints fold into no product on single-leg-ik (producing a product is one of the main criteria here): %s" % text)
-        self.assertTrue(os.path.exists(self.product), "the fold left no product behind: %s" % self.product)
-        self.assertTrue(selfcheck_lines(text), "the log holds no collapse.selfcheck (did the self check not run?): %s" % text)
-
     def test_the_product_reaches_the_goal_within_the_chain_floor(self):
         records = parse_vmd_ik_records(LEG_MOTION)
         self.assertEqual([(r["frame"], ik_enabled_at(records, IK_BONE, r["frame"])) for r in records], IK_RECORDS,
@@ -194,39 +186,6 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
                              % (product_reach, floor))
         self.assertLessEqual(product_reach, session_reach,
                              "the product is worse than the session: product %.9e > session %.9e" % (product_reach, session_reach))
-
-    def test_the_product_reproduces_the_pose_the_evaluator_shows(self):
-        session = load_dump(self.dumps["session"])
-        product = load_dump(self.dumps["product"])
-        source = load_dump(self.dumps["source"])
-        records = parse_vmd_ik_records(LEG_MOTION)
-        ik_on = [f for f in sorted(session) if ik_enabled_at(records, IK_BONE, f)]
-        bones = {entry[0]: idx for idx, entry in session[EDITED_FRAME].items()}
-        end_idx, ik_idx = bones[END_BONE], bones[IK_BONE]
-        floor = max(distance(session[f][end_idx][1], session[f][ik_idx][1]) for f in ik_on)
-
-        def worst(a, b, frames=None):
-            best = (0.0, None, None)
-            for frame in (frames if frames is not None else sorted(a)):
-                for idx in a[frame]:
-                    if idx not in b.get(frame, {}):
-                        continue
-                    d = distance(a[frame][idx][1], b[frame][idx][1])
-                    if d > best[0]:
-                        best = (d, frame, a[frame][idx][0])
-            return best
-
-        fold_delta, fold_frame, fold_bone = worst(product, session)
-        edit_delta, edit_frame, edit_bone = worst(session, source, [EDITED_FRAME])
-        print("worst |product - session| = %.9e @f%s (%s)" % (fold_delta, fold_frame, fold_bone))
-        print("worst |session - source| @f%d = %.9e (%s)  [the edit is real]" % (EDITED_FRAME, edit_delta, edit_bone))
-        self.assertLessEqual(fold_delta, floor,
-                             "the pose difference between the product and the session is %.9e, over the measured floor of %.9e for this chain (worst at %s @f%s)"
-                             % (fold_delta, floor, fold_bone, fold_frame))
-        self.assertGreater(edit_delta, 0.0, "this edit did not change the pose of the session (the comparison is empty)")
-        self.assertLess(fold_delta, edit_delta,
-                        "the product is further from the session than from the source file: |prod-session|=%.9e is not smaller than |session-source|=%.9e"
-                        % (fold_delta, edit_delta))
 
     def test_the_pmx_limit_box_is_derived_and_its_effect_is_measured(self):
         self.assertEqual(self.nolim_log.returncode, 0, self.nolim_log.stdout + self.nolim_log.stderr)

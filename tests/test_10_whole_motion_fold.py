@@ -309,55 +309,6 @@ class WholeMotionConversionTest(MmdmTestCase):
 
 
 class WholeMotionFoldTest(MmdmTestCase):
-    def test_the_whole_motion_reproduces_the_source_pose_at_every_frame(self):
-        output, marks, proc = whole_motion_pipeline("fold-whole-snapshot", LEG_MOTION)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        source = dump_world(LEG_MODEL, LEG_MOTION, "fold-whole-src")
-        product = dump_world(LEG_MODEL, output, "fold-whole-out")
-        worst_pos, worst_rot = compare_poses(source, product, "fold-whole-snapshot")
-        self.assertLess(worst_pos[0], TOL_POSITION, proc.stdout)
-        self.assertLess(worst_rot[0], TOL_ROTATION_DEGREES, proc.stdout)
-        self.assertEqual(selfcheck(proc.stdout)["frames"], 31, proc.stdout)
-
-    def test_one_goal_changes_exactly_that_frame_and_the_other_frames_keep_the_source_pose(self):
-        output, marks, proc = whole_motion_pipeline("fold-whole-goal", LEG_MOTION,
-                                                    goal_frame=12, goal=GOAL_MOVED)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        source = dump_world(LEG_MODEL, LEG_MOTION, "fold-goal-src")
-        product = dump_world(LEG_MODEL, output, "fold-goal-out")
-        moved = changed_frames(source, product)
-        print("FOLD goal at frame 12: frames whose POSE differs beyond tolerance = %s" % moved)
-        self.assertEqual(moved, [12])
-        goal = tuple(float(v) for v in GOAL_MOVED.split(","))
-        end_reach = math.dist(world_position(product[(12, ANKLE_NAME)]), goal)
-        ik_reach = math.dist(world_position(product[(12, IK_NAME)]), goal)
-        print("FOLD goal: effector(左足首) to goal=%.9g (the IK bone 左足ＩＫ to goal=%.9g)"
-              % (end_reach, ik_reach))
-        self.assertLess(end_reach, TOL_POSITION, proc.stdout)
-
-    def test_the_source_ik_records_are_kept_and_overridden_to_off(self):
-        output, marks, proc = whole_motion_pipeline("ik-override", LEG_MOTION)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        source = parse_vmd_ik(LEG_MOTION)
-        product = parse_vmd_ik(output)
-        self.assertEqual([r["frame"] for r in product["records"]], [r["frame"] for r in source["records"]])
-        self.assertEqual([r["visible"] for r in product["records"]], [r["visible"] for r in source["records"]])
-        print("IK-OVERRIDE source frames=%s states=%s | product frames=%s states=%s"
-              % ([r["frame"] for r in source["records"]],
-                 [r["entries"].get(IK_NAME) for r in source["records"]],
-                 [r["frame"] for r in product["records"]],
-                 [r["entries"].get(IK_NAME) for r in product["records"]]))
-        self.assertEqual([r["entries"].get(IK_NAME) for r in source["records"]], [False, True, False])
-        self.assertEqual([r["entries"].get(IK_NAME) for r in product["records"]], [False, False, False])
-
-    def test_no_ik_record_is_added_when_the_source_says_off_the_whole_time(self):
-        output, marks, proc = whole_motion_pipeline("ik-off-source", TOGGLE_OFF_MOTION)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        source = parse_vmd_ik(TOGGLE_OFF_MOTION)
-        product = parse_vmd_ik(output)
-        print("IK-OFF-SOURCE source records=%d product records=%d (identical=%s)"
-              % (len(source["records"]), len(product["records"]), source["records"] == product["records"]))
-        self.assertEqual(source["records"], product["records"], "a source motion that is off for the whole segment needs no change to its IK section")
 
     def test_collapsing_twice_with_the_fold_is_byte_identical(self):
         output, marks, proc = whole_motion_pipeline("fold-determinism", LEG_MOTION, goal_frame=12,

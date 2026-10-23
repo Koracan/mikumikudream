@@ -351,15 +351,6 @@ class PrerollOverrideTest(unittest.TestCase):
     SHAPE_BAD = ("20,", ",20", "a,b", "1 2,3")
     MEANING_BAD = ("20", "1,2,3", "-1,3")
 
-    def test_values_of_the_wrong_shape_are_refused_by_the_declaration(self):
-        for bad in self.SHAPE_BAD:
-            with self.subTest(preroll=bad):
-                proc = self.bake_with(bad, "shape-" + bad.replace(",", "_").replace(" ", "_"))
-                text = (proc.stdout or "") + (proc.stderr or "")
-                self.assertEqual(proc.returncode, 2, "--preroll %r was accepted anyway:\n%s" % (bad, text))
-                self.assertIn("--preroll", text, text)
-                self.assertIn("integers separated by commas", text, text)
-
     # 实用上限是两段之和（kMaxPracticalPrerollSteps）：实测约 0.25 ms/步，十万步约 25 秒，已记录用法不超过 250 步。
     PREROLL_PRACTICAL_LIMIT = 100000
 

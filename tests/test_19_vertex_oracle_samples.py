@@ -91,64 +91,6 @@ class VertexOracleSampleTest(unittest.TestCase):
             self.assertEqual(len(problems), 1, "changing one hex character must report exactly one problem: %s" % problems)
             self.assertIn("does not match", problems[0])
 
-    def test_a_grown_fixture_set_does_not_fail_this_check(self):
-        baseline = oc.fixture_census(ORACLE, FIXTURES)
-        base_checked = oc.check_all_provenances(ORACLE, FIXTURES)[1]
-        print(oc.census_message(baseline))
-        with tempfile.TemporaryDirectory() as tmp:
-            grown = oc.make_grown_fixtures(os.path.join(tmp, "fixtures"), extra=12)
-            census = oc.fixture_census(ORACLE, grown)
-            problems, checked, _ = oc.check_all_provenances(ORACLE, grown)
-            self.assertEqual(problems, [], "the sample set growing must not turn the per-record assertions red: %s" % problems)
-            self.assertEqual(census["samples_on_disk"], baseline["samples_on_disk"] + 24)
-            self.assertGreaterEqual(len(census["without_provenance"]), 12)
-            self.assertEqual(checked, base_checked)
-
-    def test_manifest_census_is_diagnostic_only(self):
-        census = oc.fixture_census(ORACLE, FIXTURES)
-        print("manifest sha256 = %s (%d records) -- **not** a judgement" % (
-            census.get("manifest_sha256"), census.get("manifest_fixtures")))
-        for line in oc.diagnostics_for_other_provenances(ORACLE, FIXTURES):
-            print("diagnostic (takes part in no assertion): " + line)
-        self.assertTrue(os.path.exists(os.path.join(FIXTURES, "manifest.json")))
-
-    def test_record_shape_and_buffer_semantics(self):
-        for run, (_, mode, samples, _) in RUNS.items():
-            rows = load_rows(os.path.join(ORACLE, run, "oracle.vertices.jsonl"))
-            self.assertEqual(len(rows), samples, run)
-            expected_indices = [0, 5] if mode == "indices" else list(range(24))
-            self.assertEqual([row["vertex"] for row in rows], expected_indices, run)
-            for row in rows:
-                self.assertEqual(row["frame"], 0)
-                self.assertEqual(row["buffer"], 0, "this sample has only 1 vertex buffer: buf must be 0 throughout")
-                self.assertEqual(len(row["p"]), 3)
-            skeleton = load_rows(os.path.join(ORACLE, run, "oracle.jsonl"))
-            self.assertEqual({row["frame"] for row in skeleton}, {0})
-            self.assertEqual(len(skeleton), 7 if run.startswith("chain-hang") else 6)
-
-    def test_buffer_index_is_the_pmx_vertex_number_and_world_differs_from_morph(self):
-        full0 = {row["vertex"]: row["p"] for row in load_rows(os.path.join(ORACLE, "single-leg-ik-vertex-full-0", "oracle.vertices.jsonl"))}
-        full1 = {row["vertex"]: row["p"] for row in load_rows(os.path.join(ORACLE, "single-leg-ik-vertex-full-1", "oracle.vertices.jsonl"))}
-        self.assertEqual(len(full0), len(full1), "the two full buffers must cover the same set of vertices")
-        differing = [v for v in full0 if full0[v] != full1[v]]
-        self.assertEqual(sorted(differing), [0, 5],
-                         "only the vertices listed in the PMX morph table may move; another vertex moving means the buffer index != the PMX vertex number")
-        delta0 = [round(full1[0][k] - full0[0][k], 6) for k in range(3)]
-        delta5 = [round(full1[5][k] - full0[5][k], 6) for k in range(3)]
-        self.assertEqual(delta0, [0.0, 0.05, 0.0], "vertex 0 has a single-bone weight w=1 => the world displacement is bit for bit the morph offset")
-        self.assertEqual(delta5, [0.0, 0.04, 0.0], "a vertex with multi-bone weights: the world displacement != the morph offset (see the usage note in the README)")
-        self.assertNotEqual(delta5[1], -0.05,
-                            "if this one holds it means the world displacement == the morph offset and the usage note in the README has to be rewritten")
-
-    def test_repeat_run_is_bit_identical_so_differences_are_state_not_noise(self):
-        a, b = os.path.join(ORACLE, "chain-hang-vertex-0"), os.path.join(ORACLE, "chain-hang-vertex-0-another")
-        for name in ("oracle.jsonl", "oracle.vertices.jsonl"):
-            self.assertEqual(sha256_of(os.path.join(a, name)), sha256_of(os.path.join(b, name)),
-                             "re-collecting the same chain with the same configuration must be byte for byte identical (noise 0): %s" % name)
-        c = os.path.join(ORACLE, "chain-hang-vertex-1")
-        self.assertNotEqual(sha256_of(os.path.join(a, "oracle.jsonl")), sha256_of(os.path.join(c, "oracle.jsonl")),
-                            "the bone matrices of chain-hang-vertex-1 and -0 differ => the physics state of the two collections is different (not noise)")
-
 
 if __name__ == "__main__":
     unittest.main()

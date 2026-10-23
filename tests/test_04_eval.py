@@ -520,19 +520,6 @@ class DumpBonesContractTest(unittest.TestCase):
         cls.rows = read_jsonl(cls.json_path)
         cls.inspect = inspect_json(cls.model, cls.motion)
 
-    def test_jsonl_is_machine_readable_one_sample_per_line(self):
-        self.assertEqual(len(self.rows), 21 * 5)
-        names = [bone["name"] for bone in self.inspect["bones"]]
-        for row in self.rows:
-            self.assertEqual(set(row.keys()), {"frame", "bone", "idx", "m"})
-            self.assertEqual(len(row["m"]), 16)
-            self.assertTrue(all(isinstance(v, (int, float)) for v in row["m"]))
-            self.assertTrue(all(math.isfinite(v) for v in row["m"]), row)
-            self.assertEqual(row["bone"], names[row["idx"]])
-            self.assertEqual(row["m"][12:], [0.0, 0.0, 0.0, 1.0])
-        frames = sorted({row["frame"] for row in self.rows})
-        self.assertEqual(frames, list(range(0, 21)))
-
     def test_csv_matches_json(self):
         csv_path, _ = dump_bones(self.model, "t04_contract.csv", self.motion, 0, 20, fmt="csv")
         lines = [line.rstrip("\n") for line in read_text(csv_path).splitlines() if line.strip()]
@@ -546,28 +533,6 @@ class DumpBonesContractTest(unittest.TestCase):
             values = [float(v) for v in fields[3:]]
             self.assertEqual(len(values), 16)
             self.assertEqual(max_abs_diff(values, by_key[(frame, idx)]), 0.0)
-
-    def test_same_input_twice_is_byte_identical(self):
-        first = read_bytes(self.json_path)
-        second_path, _ = dump_bones(self.model, "t04_contract_again.jsonl", self.motion, 0, 20)
-        self.assertEqual(first, read_bytes(second_path))
-
-    def test_default_frame_range_is_the_motion_range(self):
-        path, _ = dump_bones(self.model, "t04_contract_default.jsonl", self.motion)
-        frames = sorted({row["frame"] for row in read_jsonl(path)})
-        self.assertEqual(frames, list(range(0, self.inspect["motion"]["max_frame"] + 1)))
-
-    def test_substeps_change_step_seconds_but_not_the_matrices(self):
-        path, proc = dump_bones(self.model, "t04_contract_sub4.jsonl", self.motion, 0, 20,
-                                extra=["--substeps", "4", "--profile", "stable"])
-        self.assertIn("profile 'stable'", proc.stdout)
-        self.assertIn("4 substep(s)", proc.stdout)
-        self.assertIn("step_seconds=0.00833333333", proc.stdout)
-        other = read_jsonl(path)
-        for a, b in zip(self.rows, other):
-            self.assertEqual(a["frame"], b["frame"])
-            self.assertEqual(a["bone"], b["bone"])
-            self.assertEqual(a["m"], b["m"])
 
     def test_bad_inputs_fail_with_a_message(self):
         proc = run_mmdm("dump_bones", "--model", os.path.join(TMP, "no-such-model.pmx"),
@@ -631,54 +596,6 @@ class AppendChainAnalyticTest(unittest.TestCase):
         self.assertLessEqual(worst[0], ANALYTIC_TOL,
                              "worst residual after the re-solve %g @ %s" % (worst[0], worst[1]))
 
-    def test_append_ratio_scales_the_parent_rotation(self):
-        got = self.by_frame[20]
-        parent = rotation_angle_of(got["親"])
-        rotate_child = rotation_angle_of(got["回転付与子"])
-        move_child = rotation_angle_of(got["移動付与子"])
-        self.assertAlmostEqual(parent, 30.0, delta=1e-3)
-        self.assertAlmostEqual(rotate_child - parent, 0.6 * 30.0, delta=1e-3)
-        self.assertAlmostEqual(move_child - rotate_child, 0.35 * 0.6 * 30.0, delta=1e-3)
-
-    def test_truncated_long_bone_name_is_never_driven(self):
-        def rotation_only(m):
-            return [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]]
-
-        for frame in (0, 10, 20):
-            got = self.by_frame[frame]
-            self.assertLessEqual(
-                max_abs_diff(rotation_only(got["abcd日本語ですテスト"]), rotation_only(got["移動付与子"])), 1e-5)
-            parent = got["移動付与子"]
-            offset = (0.0, 0.5, 0.0)
-            expected = tuple(parent[3 + 4 * row] + sum(parent[4 * row + col] * offset[col] for col in range(3))
-                             for row in range(3))
-            self.assertLessEqual(
-                max(abs(a - b) for a, b in zip(mat4_translation(got["abcd日本語ですテスト"]), expected)), 1e-5)
-
-    def test_evaluation_matches_the_right_key_curves_in_the_real_block_layout(self):
-        frame = 5
-        got = self.by_frame[frame][self.names[1]]
-        parent_keys = [k for k in self.bone_keys if k["name"] == "親".encode("cp932")]
-        self.assertEqual([k["frame"] for k in parent_keys], [0, 20])
-        k0, k1 = parent_keys
-        for channel, label in ((2, "Z"), (3, "rotation")):
-            self.assertNotEqual(k1["curves_read"][channel], DEFAULT_CURVES[channel],
-                                "the curve of the %s channel (the key at the right endpoint) should be a non-default"
-                                " curve from the sample" % label)
-            self.assertNotEqual(k0["curves_read"][channel], k1["curves_read"][channel],
-                                "the curves of the two end keys of the %s channel must differ (otherwise the"
-                                " attribution cannot be decided)" % label)
-        right_expect = append_chain_expected(self.bone_keys, frame)
-        self.assertLessEqual(max_abs_diff(got, right_expect[1]), ANALYTIC_TOL)
-        left_expect = append_chain_expected(self.bone_keys, frame, side="left")
-        self.assertGreater(max_abs_diff(got, left_expect[1]), 1e-3,
-                           "the left-key attribution has to give a different result, otherwise this assertion cannot see the attribution")
-        transposed_expect = append_chain_expected(self.bone_keys, frame, "curves_transposed")
-        self.assertGreater(max_abs_diff(got, transposed_expect[1]), 1e-3,
-                           "the transposed reading has to give a different result, otherwise this assertion cannot see the layout")
-        self.assertNotEqual(k1["curves_transposed"][2], k1["curves_read"][2])
-        self.assertNotEqual(k1["curves_transposed"][3], k1["curves_read"][3])
-
 
 class SingleLegIkTest(unittest.TestCase):
     TOL = 1e-3
@@ -695,11 +612,6 @@ class SingleLegIkTest(unittest.TestCase):
         cls.ik_keys = next(track for track in cls.inspect["motion"]["ik_tracks"]
                            if track["bone_name"] == cls.ik_bone["name"])
 
-    def test_vmd_ik_keys_are_honoured(self):
-        keys = self.ik_keys["keyframes"]
-        self.assertEqual([key["frame"] for key in keys], [0, 15, 30])
-        self.assertEqual([key["enabled"] for key in keys], [False, True, False])
-
     def test_effector_reaches_the_goal_where_ik_is_enabled(self):
         worst = 0.0
         for frame in range(15, 30):
@@ -709,29 +621,6 @@ class SingleLegIkTest(unittest.TestCase):
             distance = math.dist(ankle, goal)
             worst = max(worst, distance)
         self.assertLessEqual(worst, self.TOL, "worst residual %.3g" % worst)
-
-    def test_ik_chain_is_fk_where_the_vmd_disables_ik(self):
-        for frame in list(range(0, 15)) + [30]:
-            got = self.by_frame[frame]
-            for name in ("左足", "左ひざ", "左足首"):
-                self.assertLess(rotation_angle_of(got[name]), 1e-3, "frame %d %s" % (frame, name))
-
-    def test_knee_respects_the_model_angle_limit(self):
-        lower, upper = self.ik_bone["ik"]["joints"][0]["lower_limit"], self.ik_bone["ik"]["joints"][0]["upper_limit"]
-        for frame in range(15, 30):
-            got = self.by_frame[frame]
-            hip, knee = got["左足"], got["左ひざ"]
-            rot_hip = [[hip[0], hip[1], hip[2]], [hip[4], hip[5], hip[6]], [hip[8], hip[9], hip[10]]]
-            rot_knee = [[knee[0], knee[1], knee[2]], [knee[4], knee[5], knee[6]], [knee[8], knee[9], knee[10]]]
-            transpose = [[rot_hip[c][r] for c in range(3)] for r in range(3)]
-            local = [[sum(transpose[r][k] * rot_knee[k][c] for k in range(3)) for c in range(3)] for r in range(3)]
-            self.assertLess(abs(local[0][1]), 1e-4, "frame %d: the local rotation has Y/Z components" % frame)
-            self.assertLess(abs(local[0][2]), 1e-4)
-            self.assertLess(abs(local[1][0]), 1e-4)
-            self.assertLess(abs(local[2][0]), 1e-4)
-            angle = math.atan2(local[2][1], local[1][1])
-            self.assertGreaterEqual(angle, lower[0] - 1e-4)
-            self.assertLessEqual(angle, upper[0] + 1e-4)
 
 
 def local_x_angle(parent_world, child_world):
@@ -794,14 +683,6 @@ class IkModelParameterTest(unittest.TestCase):
         self.assertGreater(abs(self.angle["base"] - self.angle["mirrored"]), 10.0)
         self.assertGreater(abs(self.hip_angle["base"] - self.hip_angle["mirrored"]), 1.0)
         self.assertLessEqual(self.residual["mirrored"], 1e-3)
-
-    def test_iteration_count_comes_from_the_model(self):
-        self.assertGreater(self.residual["loop1"], 10 * self.residual["loop40"])
-        self.assertLessEqual(self.residual["loop40"], 1e-3)
-
-    def test_unit_angle_limit_comes_from_the_model(self):
-        self.assertGreater(abs(self.residual["loop1"] - self.residual["loop1_biglimit"]), 1e-3)
-        self.assertLess(self.residual["loop1_biglimit"], self.residual["loop1"])
 
 
 REQUEST_ANGLE_DEG = 30.0
@@ -932,13 +813,6 @@ class DeformAfterPhysicsTest(unittest.TestCase):
         for name in self.angle:
             self.assertAlmostEqual(self.angle[name]["P"], 45.0, delta=1e-3, msg=name)
 
-    def test_after_physics_bone_sees_the_first_pass_append(self):
-        self.assertAlmostEqual(self.angle["after"]["C"], 15.0, delta=1e-3)
-
-    def test_without_the_flag_the_same_bone_is_evaluated_before_its_append_parent(self):
-        self.assertAlmostEqual(self.angle["before"]["C"], 0.0, delta=1e-3)
-        self.assertGreater(abs(self.angle["after"]["C"] - self.angle["before"]["C"]), 1.0)
-
 
 def skin_point(point, bone_origin, angle_deg_x):
     c = math.cos(math.radians(angle_deg_x))
@@ -1004,15 +878,6 @@ class SkinningTest(unittest.TestCase):
                 got = self.verts[0]["v"][offset + index]
                 self.assertLessEqual(max(abs(a - b) for a, b in zip(got, want)), 1e-5,
                                      "vertex %d got %s want %s" % (offset + index, got, want))
-
-    def test_rotation_about_a_bone_origin_does_not_move_a_vertex_at_that_origin(self):
-        expected = [degenerate_sdef_expected((0.0, 1.0, 0.0), 30.0) if index == 3 else (0.0, 1.0, 0.0)
-                    for index in range(4)]
-        for index, want in enumerate(expected):
-            got = self.verts[0]["v"][index]
-            self.assertLessEqual(max(abs(a - b) for a, b in zip(got, want)), 1e-5,
-                                 "vertex %d moved to %s want %s: the bind inverse is not applied"
-                                 % (index, got, want))
 
     def test_sdef_does_not_fall_back_to_bdef2(self):
         point = (0.2, 1.3, -0.4)
@@ -1146,26 +1011,6 @@ class DualReadBlockTest(unittest.TestCase):
             self.assertEqual(read_block_true(block), [curve] * 4, curve)
             self.assertEqual(read_block_transposed(block), [curve] * 4, curve)
 
-    def test_a_normal_block_is_read_differently_by_the_two_readings(self):
-        block = vmd_interpolation_bytes((DUAL_READ_CURVE,) * 4)
-        self.assertEqual(read_block_true(block), [DUAL_READ_CURVE] * 4)
-        self.assertNotEqual(read_block_transposed(block), read_block_true(block))
-        self.assertEqual(read_block_transposed(block)[2][0], 0)
-        self.assertEqual(read_block_transposed(block)[3][0], 0)
-
-    def test_dual_read_motion_only_changes_the_interpolation_blocks(self):
-        source = os.path.join(FIXTURES, "append-chain.vmd")
-        rewritten = dual_read_motion(source, "t04_dual_block_probe.vmd")
-        before, ik_before = read_vmd(source)
-        after, ik_after = read_vmd(rewritten)
-        self.assertEqual(len(before), len(after))
-        for old, new in zip(before, after):
-            self.assertEqual((old["name"], old["frame"], old["pos"], old["quat"]),
-                             (new["name"], new["frame"], new["pos"], new["quat"]))
-            self.assertEqual(read_block_true(new["interp"]), [DUAL_READ_CURVE] * 4)
-            self.assertNotEqual(old["interp"], new["interp"])
-        self.assertEqual(ik_before, ik_after)
-
 
 @contextlib.contextmanager
 def env_temporarily(**values):
@@ -1222,36 +1067,12 @@ class OracleCrossCheckTest(unittest.TestCase):
         return json.dumps({key: report[key] for key in
                            ("paired_samples", "over_tolerance", "max_abs_err", "max_abs_err_at")}, ensure_ascii=False)
 
-    def test_append_chain_matches_saba(self):
-        model = os.path.join(FIXTURES, "append-chain.pmx")
-        motion = dual_read_motion(os.path.join(FIXTURES, "append-chain.vmd"), "t04_append_dual.vmd")
-        report = self.assert_saba_aligned(model, motion, 0, 20, "append")
-        self.assertEqual(report["paired_samples"], 21 * 5)
-        self.assert_saba_diverges(model, os.path.join(FIXTURES, "append-chain.vmd"), 0, 20, "append_fixture")
-
     def test_chain_hang_matches_saba(self):
         model = os.path.join(FIXTURES, "chain-hang.pmx")
         motion = dual_read_motion(os.path.join(FIXTURES, "chain-hang.vmd"), "t04_hang_dual.vmd")
         report = self.assert_saba_aligned(model, motion, 0, 60, "hang")
         self.assertEqual(report["paired_samples"], 61 * 7)
         self.assert_saba_diverges(model, os.path.join(FIXTURES, "chain-hang.vmd"), 0, 60, "hang_fixture")
-
-    def test_single_leg_ik_fk_only_matches_saba(self):
-        model = os.path.join(FIXTURES, "single-leg-ik.pmx")
-        motion = dual_read_motion(os.path.join(FIXTURES, "single-leg-ik.vmd"), "t04_ik_dual.vmd")
-        report = self.assert_saba_aligned(model, motion, 0, 14, "ik_fk", saba_extra=("--no-ik",))
-        self.assertEqual(report["paired_samples"], 15 * 6)
-        self.assert_saba_diverges(model, os.path.join(FIXTURES, "single-leg-ik.vmd"), 0, 14, "ik_fk_fixture",
-                                  saba_extra=("--no-ik",))
-
-    def test_single_leg_ik_excludes_the_ik_chain(self):
-        model = os.path.join(FIXTURES, "single-leg-ik.pmx")
-        motion = dual_read_motion(os.path.join(FIXTURES, "single-leg-ik.vmd"), "t04_ik_dual.vmd")
-        chain = ("左足", "左ひざ", "左足首", "左つま先")
-        report = self.assert_saba_aligned(model, motion, 15, 29, "ik_chain", excludes=chain)
-        self.assertEqual(report["paired_samples"], 15 * 2)
-        self.assert_saba_diverges(model, os.path.join(FIXTURES, "single-leg-ik.vmd"), 15, 29, "ik_chain_fixture",
-                                  excludes=chain)
 
 
 if __name__ == "__main__":

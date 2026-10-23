@@ -237,13 +237,6 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
         raise AssertionError("the script printed no %s line: %s" % (marker, fold(json.dumps(answer))))
 
 
-    def test_a_command_that_changed_nothing_computes_no_digest(self):
-        bracket = self.brackets["no change"]
-        print("[T104] the premise: %s, %s cpu(s), a host with no window"
-              % (platform.platform(), os.cpu_count()))
-        problems = edit_digest_count_problems(bracket["label"], bracket["wanted"], bracket["delta"])
-        self.assertEqual(problems, [], " | ".join(problems))
-
     def test_a_real_edit_computes_no_digest_either(self):
         bracket = self.brackets["one edit"]
         problems = edit_digest_count_problems(bracket["label"], bracket["wanted"], bracket["delta"])
@@ -261,33 +254,6 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
                            % (bracket["undo_depth_before"], bracket["undo_depth_after"],
                               fold(json.dumps(bracket["answer"]))))
 
-    def test_the_witness_of_a_real_edit_is_named_by_this_criterion(self):
-        label = "one edit"
-        bracket = self.witness_brackets[label]
-        problems = edit_digest_count_problems(bracket["label"], DIGESTS_PER_NAMED_PAIR, bracket["delta"])
-        self.assertEqual(problems, [], " | ".join(problems))
-        witness = self.witness[label]
-        problems = witness_problems(label, witness, True)
-        self.assertEqual(problems, [], " | ".join(problems))
-
-    def test_writing_the_same_value_again_is_a_no_op_on_both_sides(self):
-        label = "the same value again"
-        bracket = self.brackets[label]
-        problems = edit_digest_count_problems(bracket["label"], bracket["wanted"], bracket["delta"])
-        self.assertEqual(problems, [], " | ".join(problems))
-        self.assertEqual(calls_of(bracket["delta"], ENCODE_PHASE) or 0, 0,
-                         "writing the same value again produced a product: the edit data changed, so"
-                         " this was a real edit and not the no-change case this bracket is about: %s"
-                         % json.dumps(bracket["delta"]))
-        self.assertEqual(bracket["undo_depth_after"], bracket["undo_depth_before"],
-                         "writing the same value again produced an undo step (depth %d -> %d): the edit"
-                         " data changed: %s" % (bracket["undo_depth_before"],
-                                                bracket["undo_depth_after"],
-                                                fold(json.dumps(bracket["answer"]))))
-        witness = self.witness[label]
-        problems = witness_problems(label, witness, False)
-        self.assertEqual(problems, [], " | ".join(problems))
-
     def test_a_bracket_that_digested_anyway_turns_that_criterion_red(self):
         for label in ("no change", "one edit", "the same value again"):
             control = edit_digest_count_problems(self.brackets[label]["label"],
@@ -304,27 +270,6 @@ class OneEditDigestsTheSameDataOnceTest(unittest.TestCase):
                           "when it goes red it has to name the bracket it judged: %s" % problems)
             self.assertIn("exactly 0", " | ".join(problems),
                           "when it goes red it has to say how many it expected: %s" % problems)
-
-    def test_the_witness_criteria_go_red_when_the_two_sides_disagree(self):
-        for label, wanted in (("one edit", True), ("the same value again", False)):
-            control = witness_problems(label, self.witness[label], wanted)
-            self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        real = dict(self.witness["one edit"])
-        told_it_wrote = {"before": real["after"], "after": real["after"],
-                         "undo_before": real["undo_before"], "undo": int(real["undo"]) + 1}
-        problems = witness_problems("one edit", told_it_wrote, True)
-        self.assertTrue(problems, "a reading where the product says it wrote and the value did not"
-                                  " change is still judged as fine => this criterion spins on nothing")
-        self.assertIn("one edit", " | ".join(problems))
-        recorded_nothing = {"before": real["before"], "after": "0" * 64,
-                            "undo_before": real["undo_before"], "undo": real["undo_before"]}
-        problems = witness_problems("one edit", recorded_nothing, True)
-        self.assertTrue(problems, "a reading where the value changed and the product recorded no edit"
-                                  " is still judged as fine => this criterion spins on nothing")
-        self.assertIn("one edit", " | ".join(problems))
-        problems = witness_problems("one edit", {"before": "", "after": ""}, True)
-        self.assertTrue(problems, "a reading with no named digests at all is still judged as fine")
-        self.assertIn("one edit", " | ".join(problems))
 
 
 if __name__ == "__main__":

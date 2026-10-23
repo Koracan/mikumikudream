@@ -132,3 +132,71 @@ test_16_selection 32→28、test_17_undo 20→19、test_18_keyframing_loop 20→
 ### 两向对账（票 08）
 
 表里 61 组覆盖 204 条用例，与本票剩下的条数相等；每组独占它第二列的那件事，没有第二组认领同一件事，也没有用例无人认领。这一轮本票没有按「答不出」删掉整条用例（每一组都答得出具体的一处合法改动）；按措辞/内部形状只删了断言：`test_16_selection` 的「候选按骨号升序」（内部 tie 规则）、`test_60_file_actions` 的 `answer 1/4 of` / `answer 4/4 of` 与 `NEVER`、`test_61` 的 `overwrote rotation component`。
+
+## 第三轮（最后一遍）：每个事实行收到一条用例
+
+按裁定 A：内部写法反证与同族重复全部删掉，一行只留判读数/字节的那一条（产品级反证可再留一条）。本票这一轮删掉 92 条，剩下 94 条 / 61 个事实行；红证据在票 08 的注入表（keypose 键空间 / undo / 未知成员 / 实例变换）与上一轮记下的两处"打算红却绿了"里。
+
+| 用例（一行 = 一件事实，最多两条：正控 + 产品级反证） | 事实 | 一次合法改动仍然绿 | 留 |
+|---|---|---|---|
+| `ScaleIsRefusedTest` · `test_non_uniform_scale_is_refused_with_the_values_named`, `test_the_same_invocation_without_scale_succeeds` | 非均匀缩放被拒 | 把缩放校验放在 parse 后一格（同一拒绝）仍绿 | 留 |
+| `TwoInstancesPhysicsTest` · `test_changing_one_instance_leaves_the_other_bit_identical` | 刚体初位经过变换 | 把变换合成从手写 12 项改成 Mat4 乘法仍绿 | 留 |
+| `DumpWorldMatricesAndSkinningTest` · `test_skinned_vertices_and_world_matrices_go_through_the_transform` | 顶点与矩阵经过变换 | 把矩阵按列主序写出改成行主序再转置（同一 16 数）仍绿 | 留 |
+| `RestDataIsReadOnlyTest` · `test_physics_probe_passes_and_reads_the_file_values` | rest 值经过变换仍是文件里的值 | 把 rest 快照从 memcmp 改成逐字段比较仍绿 | 留 |
+| `CollisionBetweenTwoInstancesTest` · `test_model2_offset_is_the_same_path_as_instance_transform` | 两个实例互撞 / 分开后无交互 / 两条活路等价 | 把跨模型接触计数从 set 改成 vector+unique 仍绿 | 留 |
+| `OneEditDigestsTheSameDataOnceTest` · `test_a_real_edit_computes_no_digest_either`, `test_a_bracket_that_digested_anyway_turns_that_criterion_red` | 一次编辑只摘一次（0 次编码阶段） | 把相位计数从 map 改成数组仍绿 | 留 |
+| `TheShapeLivesInOnePlaceTest` · `test_every_answer_has_exactly_the_declared_cells`, `test_a_reading_nobody_named_is_absent_and_the_ones_named_are_there` | 每个答案恰好是声明的格、25 格 | 把声明表从 list 改成有序 dict（同一序）仍绿 | 留 |
+| `TheShapeCriterionCanGoRedTest` · `test_the_control_arm_is_silent`, `test_swapping_two_declared_cells_turns_it_red` | 删/加/换/加一族四条红臂 | 把注入从拷贝改成解析后篡改（同一红）仍绿 | 留 |
+| `TheTwoSentencesTest` · `test_the_two_sentences_are_not_the_same_sentence`, `test_the_refusals_did_nothing_to_the_session` | 两句不同的拒绝（无算子 / 缺窗口） | 把两句的常量从字面量改成 i18n key（同一文本）仍绿 | 留 |
+| `MaterialSegmentsOfAnInstanceTest` · `test_02_every_segment_carries_the_facts_the_asset_writes`, `test_04_one_segment_count_off_by_one_turns_the_range_criterion_red_and_names_the_material` | 材料段覆盖、段事实、schema/八列流、少一段就红 | 把段的收集从 vector 改成对 index_count 的 range（同一集合）仍绿 | 留 |
+| `PickTest` · `test_ray_matches_an_independent_unprojection`, `test_ignore_bounds_injection_is_caught_and_named` | 射线与独立反投影一致、候选与决策 | 把候选的收集从 vector 换成 deque（同一序）仍绿 | 留 |
+| `DragMathTest` · `test_snap_quantizes_the_delta`, `test_flip_axis_injection_is_caught_and_named` | 拖拽数学与独立重算一致 | 把变换的打印从 16 个数改成同一序列仍绿 | 留 |
+| `HeadlessEqualsGuiTest` · `test_third_party_dump_with_the_same_pixels_agrees`, `test_widget_pixel_injection_is_caught_and_named` | headless == GUI 逐位相同 | 把探针的事件循环从 while 改成 for（同一事件数）仍绿 | 留 |
+| `WriteBackSeamTest` · `test_write_back_goes_through_the_operator_and_lands`, `test_bypass_injection_is_caught_and_named` | 写回走算子并落地（+旁路红） | 把缝的调用从直接函数改成注册表查询（同一算子）仍绿 | 留 |
+| `GizmoEntryHelpTest` · `test_the_syntax_bytes_come_from_one_definition`, `test_a_second_hand_written_copy_of_the_syntax_is_red` | 算子语法一份定义、两向一致 | 把语法的拼接从 + 改成 join（同一字节）仍绿 | 留 |
+| `GizmoEntryRefusalTest` · `test_bad_arguments_are_named_with_a_nonzero_code` | 鼠标入口拒数据路径算子 | 把拒绝的措辞从 message 挪到另一格仍绿 | 留 |
+| `UndoRestoresTheRecordedBytesTest` · `test_1_counterexample_the_inverse_operator_does_not_give_the_source_bytes_back`, `test_5_adr_0009_holds_after_undo_the_world_is_rebuilt` | 撤销恢复字节与摘要 8 对 | 把 undo 的恢复从 EditRequest 改成直接写（同一字节）会红 —— 合法改动是：把恢复的构造从函数改成类（同一值） | 留 |
+| `ScrubDoesNotTouchTheStackTest` · `test_6_scrub_four_segments`, `test_6_the_write_edit_injection_is_still_caught_and_does_not_enter_the_stack` | scrub 不碰栈 + 写入注入红 | 把 scrub 的分类从字符串改成 enum（同一格）仍绿 | 留 |
+| `TransactionBoundaryTest` · `test_7_one_gesture_is_one_transaction`, `test_7_undo_and_redo_move_the_cursor_only` | 一次手势一次事务、undo/redo 只动游标 | 把事务的 RAII 从析构改成显式 commit（同一深度）仍绿 | 留 |
+| `AppendixTest` · `test_appendix_1_the_encode_step_does_not_touch_the_stack`, `test_appendix_2_load_is_a_new_session_with_an_empty_stack` | 编码步不动栈、载入是新会话、载体不可复现点名 | 把载入的栈初始化从 clear 改成重新构造（同一空栈）仍绿 | 留 |
+| `EditDigestCoverageTest` · `test_scene_camera_track_is_in_the_digest` | 相机轨进摘要、graph 格 | 把摘要的输入从遍历改成 range-for（同一字节）仍绿 | 留 |
+| `LoopClosedTest` · `test_grab_reports_the_handle_it_grabbed`, `test_uploaded_bytes_change_and_equal_the_new_evaluation` | 抓取与上传字节闭合成环 | 把上传摘要的计算从一次遍历改成两次（同一值）仍绿 | 留 |
+| `HandleHitTest` · `test_every_candidate_matches_an_independent_recomputation`, `test_injection_that_always_returns_the_nearest_is_caught_and_named` | 候选与独立重算一致、near-parallel 轴 | 把像素到轴的投影从 double 改成 float（同一 0.05 容差）仍绿 | 留 |
+| `KeyingTest` · `test_setkey_is_visible_and_delkey_restores_bit_exactly`, `test_keypose_keys_what_you_see_and_changes_nothing` | setkey 可见、delkey 逐位还原、keypose 不改画面 | 把 keypose 的取值从 key space helper 挪到内联（同一数）仍绿 | 留 |
+| `WindowModeTest` · `test_the_form_is_given_by_the_entry_name`, `test_window_mode_refuses_data_path_ops_by_name` | 窗口模式的旗标与入口形态 | 把三处拒绝合并到一个 helper（同一 rc）仍绿 | 留 |
+| `KeySpaceAnchorTest` · `test_keypose_in_the_rest_pose_writes_zero` | 键空间锚点（平移只沿轴、rest 写零、写回作者的数是 no-op） | 把 `as_f32` 的比较从打包改成 struct（同一值）仍绿 | 留 |
+| `KeyPoseEntranceTest` · `test_the_control_bone_is_untouched_by_this_fix` | keypose 交出骨自己的键（≤2 ulp） | 把 ulp 的计算从位运算改成 math.nextafter（同一值）仍绿 | 留 |
+| `DragSeedEntranceTest` · `test_the_drag_seed_is_the_bones_own_key` | 拖拽种子是骨自己的键 | 把种子的读取从 key space 内联到 op（同一数）仍绿 | 留 |
+| `ProjectRoundTripTest` · `test_save_load_save_is_byte_identical` | save/load/save 逐字节、编辑在文件里、原始记录保住 | 把工程文件的写出从手写 JSON 改成 json::object（同一字节）仍绿 | 留 |
+| `ProjectGravityIsAProjectInputTest` · `test_the_gravity_that_was_loaded_is_the_gravity_that_is_written_back` | 重力随工程往返 | 把重力的读取从数组改成 Vec3（同一值）仍绿 | 留 |
+| `ProjectRecordHonestyTest` · `test_a_record_larger_than_the_truth_does_not_win`, `test_a_record_smaller_than_the_truth_does_not_clamp` | 记录大不赢、小不夹 | 把 live 范围的来源从 keys 改成 range（同一数）仍绿 | 留 |
+| `ProjectFormatTest` · `test_conflicting_flags_are_refused`, `test_unknown_members_are_preserved_verbatim` | 版本/缺字段/冲突/未知成员的拒绝与保住 | 把未知成员的保存从 map 改成 vector<pair>（同一序）仍绿 | 留 |
+| `ProjectGraphTest` · `test_graph_blob_round_trips_byte_for_byte`, `test_a_self_inconsistent_blob_is_refused_by_name` | 图块逐字节、给别的模型建的图拒绝、自相矛盾拒绝 | 把块的 sha 校验从流式改成一次性（同一值）仍绿 | 留 |
+| `ProjectExportSurfaceTest` · `test_the_delivery_does_not_depend_on_the_project_file` | 交付不依赖工程文件 | 把工程的写出从 save_project 挪到析构（同一文件）仍绿 | 留 |
+| `CollapseReproducesTheTwelveSamplesTest` · `test_the_sample_list_is_the_one_from_the_ticket` | 样本清单是十二个 | 把清单从字面量改成 glob（同一 12）仍绿 | 留 |
+| `FileLevelRoundTripTest` · `test_the_real_mmd_product_is_byte_for_byte`, `test_the_camera_key_order_survives` | 真 MMD 产物逐字节、相机键序 | 把 416 的字节数从常量改成 len（同一数）仍绿 | 留 |
+| `HandmadeWorstCaseTest` · `test_the_sample_has_discriminating_power` | 手工最坏样本有判别力 | 把样本的构造从拼接改成 struct.pack（同一字节）仍绿 | 留 |
+| `IndependentParserTest` · `test_the_eof_self_check_has_teeth` | 独立解析器落在 EOF、fixture 的 0/15/30 | 把解析从游标改成 struct.unpack_from（同一值）仍绿 | 留 |
+| `RefusalTest` · `test_a_rotation_on_a_link_at_an_on_frame_is_refused_by_name`, `test_the_same_bone_at_an_off_frame_is_allowed_and_the_key_lands` | on 帧的链上旋转/删除被拒、平移与 off 帧放行 | 把链成员的判定从 set 改成有序 vector（同一集合）仍绿 | 留 |
+| `MainSamplerTest` · `test_an_append_child_of_a_link_is_refused_and_the_message_names_the_append_chain`, `test_the_same_append_child_accepts_a_translation_only_key` | 主采样器的同一拒绝与放行 | 把两个采样器共用同一判定函数（同一结论）仍绿 | 留 |
+| `CarrierPremiseTest` · `test_the_new_carrier_keeps_the_premise` | 载体前提（non-link 无 IK 贡献） | 把差分从逐骨改成 max（同一判定）仍绿 | 留 |
+| `TranslationKeySpaceTest` · `test_the_child_without_its_own_key_gets_zero` | keypose 交骨自己的动画平移、无键子骨得 0、控制骨不动 | 把平移的取值从 helper 挪到内联（同一数）仍绿 | 留 |
+| `DragSeedTest` · `test_the_drag_seed_is_the_own_animation_translation` | 拖拽种子是动画平移 | 把种子的读取从 op 挪到 helper（同一数）仍绿 | 留 |
+| `ImportTest` · `test_the_pmx_entry_opens_a_new_session_with_the_model`, `test_each_entry_asks_for_one_file_and_the_entry_decides_what_runs` | PMX 入口开会话、每个入口一个文件 | 把对话框的队列从 list 改成 deque（同一序）仍绿 | 留 |
+| `FeedingTheWrongKindTest` · `test_a_vmd_fed_to_the_pmx_entry_does_not_load_a_motion` | 喂错种类被点名拒 | 把扩展名判定放到内容判定之前（同一拒绝）仍绿 | 留 |
+| `TheOtherRefusalOnTheSameTwoEntriesTest` · `test_a_vmd_without_a_model_is_refused_by_name`, `test_a_non_pmx_fed_to_the_pmx_entry_is_refused_by_name_and_leaves_the_session_alone` | 没有模型时的 VMD、非 PMX 被拒 | 把两个拒绝共用一个 helper（同一 rc）仍绿 | 留 |
+| `ImportDialogQueueTest` · `test_the_menu_item_and_the_probe_op_go_through_the_same_wrapper` | 菜单项与探针走同一 wrapper | 把计数行从 print 改成记录器（同一行）仍绿 | 留 |
+| `ProjectCommandsTest` · `test_open_project_matches_the_cli_project_load_field_by_field` | 打开工程与 CLI 逐字段一致、上传同字节、真实 miku 往返 | 把字段比对从 dict 改成列表（同一集合）仍绿 | 留 |
+| `DialogPathTest` · `test_an_empty_answer_queue_is_a_named_refusal`, `test_the_same_answer_queue_drives_the_built_in_script_and_the_op` | 空队列拒绝、无窗口时三件事点名拒、队列驱动两条路 | 把队列的解析从 split 改成 json（同一答案）仍绿 | 留 |
+| `ErrorSurfaceTest` · `test_a_refused_file_action_is_written_into_the_status_bar_and_on_stderr`, `test_a_successful_command_puts_the_session_state_back_into_the_status_bar` | 拒绝写进状态栏与 stderr、成功写回会话状态 | 把状态栏前缀从常量改成格式化（同一文本）会红——合法改动是：把状态行从 printf 改成 ostringstream（同一字节） | 留 |
+| `FailurePathsTest` · `test_an_open_of_a_directory_is_refused_by_name` | 缺文件/没会话/目录/坏 JSON/缺目录的拒绝 | 把五个拒绝共用一个 helper（同一 rc 与不变式）仍绿 | 留 |
+| `ContractTest` · `test_the_smoke_test_contract_is_untouched`, `test_the_entry_help_renders_the_parameter_set_the_entry_declares` | 入口 help 与声明一致 | 把参数表的渲染从逐行 print 改成 join（同一文本）仍绿 | 留 |
+| `OneSceneTest` · `test_every_op_keeps_the_two_sides_of_the_single_session_equal` | 拖拽真编辑、两条路同一会话 | 把不变式的检查从 helper 改成上下文管理器（同一断言）仍绿 | 留 |
+| `OutlinerTest` · `test_a_row_that_does_not_exist_is_refused_by_name`, `test_the_real_character_lists_every_bone` | 大纲行、点行选骨、视口拾取同步、206 骨 | 把行号与骨号的换算从 +1 改成 offset 常量（同一数）仍绿 | 留 |
+| `PropertiesPanelTest` · `test_undo_brings_the_number_and_the_bytes_back`, `test_redo_puts_the_number_back` | 面板读数、改数走缝、撤销重做、拒绝 | 把面板字段的解析从正则改成 split（同一格）仍绿 | 留 |
+| `KeyposeTest` · `test_the_menu_item_writes_the_visible_pose_at_frame_zero`, `test_undo_and_redo_walk_the_existing_stack` | keypose 菜单写可见姿态、撤销重做、三种拒绝 | 把 action 名的比较从字面量改成常量（同一名）仍绿 | 留 |
+| `TheDeclaredPoseComponentsTest` · `test_changing_one_declared_value_turns_it_red_and_names_it` | 声明-拒绝-面板三份名单同一组 | 把三份名单的收集从三处改成一处（同一组）仍绿 | 留 |
+| `ContractTest` · `test_the_panel_widgets_live_inside_the_existing_ones` | 面板控件 id 在既有控件里 | 把控件 id 的字符串改成常量（同一 id）仍绿 | 留 |
+| `FixtureIsolationTest` · `test_fixture_bytes_are_the_pinned_ones` | fixture 字节、PMX 隔离平移付与位、动作只驱动父骨 | 把字节解析从 struct.unpack 改成 int.from_bytes（同一值）仍绿 | 留 |
+| `EvalAppendTranslateTest` · `test_matches_the_real_mmd_truth_all_four_bones` | 子骨世界 x = 父平移×比例（+负控）、与 MMD 真值一致 | 把真值比较从逐骨改成 max（同一容差）仍绿 | 留 |
+| `BakeAppendReverseTransformTest` · `test_baked_vmd_replays_into_the_mmd_truth_world_positions` | 烘焙按逆变换写出、控制骨不写、回放落到 MMD 真值 | 把产物的键集比较从 set 改成 sorted（同一集合）仍绿 | 留 |

@@ -138,27 +138,6 @@ class TwoInstancesPhysicsTest(unittest.TestCase):
                                 "--instance_transform", "0:t=0,0,0|1:t=1,2,3;r=0,0.70710678,0,0.70710678",
                                 "--frames", "3")[1]
 
-    def test_rigid_body_initial_positions_go_through_each_transform(self):
-        bodies = self.t1["rigid_bodies"]
-        count = len([b for b in bodies if b["model"] == 0])
-        self.assertEqual(count, 6, [b["name"] for b in bodies])
-        self.assertEqual(len(bodies), 2 * count)
-        for i in range(count):
-            a = bodies[i]["initial_position"]
-            b = bodies[count + i]["initial_position"]
-            self.assertEqual(bodies[i]["name"], bodies[count + i]["name"])
-            self.assertLessEqual(distance(b, (a[0] + 1.0, a[1], a[2])), 1e-6, (a, b))
-            self.assertGreater(distance(a, b), 0.5, (a, b))
-
-    def test_rotation_is_applied_before_the_translation(self):
-        bodies = self.rot["rigid_bodies"]
-        count = len([b for b in bodies if b["model"] == 0])
-        for i in range(count):
-            source = bodies[i]["initial_position"]
-            expected = apply_transform(ROT_Y90, (1.0, 2.0, 3.0), tuple(source))
-            actual = tuple(bodies[count + i]["initial_position"])
-            self.assertLessEqual(distance(actual, expected), 1e-5, (source, expected, actual))
-
     def test_changing_one_instance_leaves_the_other_bit_identical(self):
         self.assertEqual(body_slice(self.t1, 0), body_slice(self.t2, 0),
                          "changing the transform of instance 1 moved instance 0")
@@ -246,29 +225,6 @@ class CollisionBetweenTwoInstancesTest(unittest.TestCase):
         cls.away_proc, cls.away = physics_probe("collide-away", *(args + ["--instance_transform", "1:t=0.85,0,0"]))
         cls.legacy_proc, cls.legacy = physics_probe("collide-legacy", *(args + ["--model2_offset", "0.05,0,0"]))
         cls.solo_proc, cls.solo = physics_probe("collide-solo", "--model", PAIR, "--frames", "90")
-
-    def test_two_instances_at_different_positions_collide(self):
-        self.assertEqual(self.both_proc.returncode, 0, self.both_proc.stdout + self.both_proc.stderr)
-        contacts = self.both["contacts"]
-        self.assertGreaterEqual(contacts["peak_cross_model_manifolds"], 2, contacts)
-        self.assertGreaterEqual(contacts["frames_with_cross_model_contacts"], 60, contacts)
-        for index, floor in ((1, 0.02), (3, 0.02)):
-            body = self.both["rigid_bodies"][index]
-            moved = max(distance(tuple(frame["bodies"][index][0:3]), tuple(body["initial_position"]))
-                        for frame in self.both["frames"])
-            self.assertGreater(moved, floor, (index, body["name"], moved))
-        solo_moved = max(distance(tuple(frame["bodies"][1][0:3]), tuple(self.solo["rigid_bodies"][1]["initial_position"]))
-                         for frame in self.solo["frames"])
-        self.assertLess(solo_moved, 1e-6, solo_moved)
-
-    def test_separating_them_removes_the_interaction_bit_exactly(self):
-        self.assertEqual(self.away_proc.returncode, 0, self.away_proc.stdout + self.away_proc.stderr)
-        self.assertEqual(self.away["contacts"]["frames_with_cross_model_contacts"], 0, self.away["contacts"])
-        self.assertEqual(self.away["contacts"]["peak_cross_model_manifolds"], 0, self.away["contacts"])
-        self.assertEqual(body_slice(self.away, 0), body_slice(self.solo, 0))
-        b_block = self.away["rigid_bodies"][3]
-        self.assertLessEqual(abs(b_block["initial_position"][0] - 1.05), 1e-5, b_block)
-        self.assertNotEqual(body_slice(self.both, 0), body_slice(self.solo, 0))
 
     def test_model2_offset_is_the_same_path_as_instance_transform(self):
         self.assertEqual(self.legacy_proc.returncode, 0, self.legacy_proc.stdout + self.legacy_proc.stderr)

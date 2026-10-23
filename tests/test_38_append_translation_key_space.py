@@ -81,20 +81,6 @@ class TranslationKeySpaceTest(unittest.TestCase):
                                           ["keypose:%s:%d" % (SECOND_CHILD, FRAME)], "trans.json")
         cls.text2 = cls.proc2.stdout + cls.proc2.stderr
 
-    def test_keypose_hands_the_bones_own_animation_translation(self):
-        self.assertIsNotNone(self.dump, self.text)
-        result = self.dump["results"][0]
-        self.assertTrue(result["ok"], self.text)
-        expected = key_at(KEYS_MOTION, TRANSLATION_CHILD, FRAME)[1]
-        self.assertTrue(same_f32(result["transform"]["translate"], expected),
-                        "the handed-out translation is not this bone's own key | handed out = %s | expected = %s | %s"
-                        % (result["transform"]["translate"], list(expected), self.text))
-        self.assertTrue(same_f32(result["edit_request"]["transform"]["translate"], expected), self.text)
-        seen = seen_translate(self.text)
-        self.assertIsNotNone(seen, self.text)
-        gap = max(abs(a - b) for a, b in zip(seen, expected))
-        self.assertGreater(gap, 1e-3, "the number from the solve space is nearly the same as the one from the key space (difference %.9g) => this anchor has no discriminating power" % gap)
-
     def test_the_child_without_its_own_key_gets_zero(self):
         self.assertIsNotNone(self.dump2, self.text2)
         result = self.dump2["results"][0]
@@ -103,15 +89,6 @@ class TranslationKeySpaceTest(unittest.TestCase):
         self.assertTrue(same_f32(result["transform"]["translate"], (0.0, 0.0, 0.0)),
                         "what is handed out must be 0 (it has no key of its own) | handed out = %s | %s"
                         % (result["transform"]["translate"], self.text2))
-
-    def test_the_control_bones_are_unchanged_by_this_fix(self):
-        self.assertIsNotNone(self.dump, self.text)
-        for index, bone in enumerate(CONTROLS, start=1):
-            result = self.dump["results"][index]
-            self.assertTrue(result["ok"], self.text)
-            expected = key_at(KEYS_MOTION, bone, FRAME)[1]
-            self.assertTrue(same_f32(result["transform"]["translate"], expected),
-                            "%s was moved | handed out = %s | expected = %s" % (bone, result["transform"]["translate"], list(expected)))
 
 
 class DragSeedTest(unittest.TestCase):

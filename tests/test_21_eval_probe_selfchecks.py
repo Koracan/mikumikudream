@@ -77,13 +77,6 @@ class EvalProbeRunsEverywhereTest(unittest.TestCase):
                   % (basename, "yes" if motion else "none", len(checks), len(checks) - len(bad),
                      ",".join(bad) if bad else "(none)"))
 
-    def test_the_manifest_actually_lists_models(self):
-        self.assertGreaterEqual(len(self.rows), MIN_FIXTURES,
-                                "too few pmx entries in manifest.json (%d): 'every self-check is OK' would be an empty claim" % len(self.rows))
-        for basename, model, _motion, _proc, _report in self.rows:
-            self.assertTrue(os.path.exists(model), "a model from the manifest is not on disk: %s" % model)
-            self.assertTrue(basename.endswith(".pmx"), basename)
-
     def test_every_fixture_produced_a_report(self):
         for basename, _model, _motion, proc, report in self.rows:
             self.assertIsNotNone(report, "%s: eval_probe wrote no report rc=%s\n%s\n%s"

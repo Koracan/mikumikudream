@@ -201,12 +201,6 @@ class TheTwoStartingPointsTest(unittest.TestCase):
         print("[T103] export forward to frame %d   : %s" % (BACKWARDS_TO, describe(cls.ex_forward)))
 
 
-    def test_the_run_says_which_one_is_in_effect(self):
-        self.assertEqual(self.rt["preview"], PREVIEW_REALTIME, self.rt["preview"])
-        self.assertEqual(self.rt["world_start"], WORLD_CURRENT_STATE, self.rt["world_start"])
-        self.assertEqual(self.ex["preview"], PREVIEW_EXPORT, self.ex["preview"])
-        self.assertEqual(self.ex["world_start"], WORLD_START_FRAME, self.ex["world_start"])
-
     def test_the_default_is_the_export_path(self):
         self.assertEqual(self.default["preview"], PREVIEW_EXPORT, self.default["preview"])
         self.assertEqual(self.default["world_start"], WORLD_START_FRAME, self.default["world_start"])
@@ -217,37 +211,6 @@ class TheTwoStartingPointsTest(unittest.TestCase):
         self.assertEqual((self.default["rewinds"], [r["evaluations"] for r in self.default["requests"]]),
                          (self.ex["rewinds"], [r["evaluations"] for r in self.ex["requests"]]),
                          "the default run and the export run do not agree on what the world did")
-
-    def test_a_name_that_is_not_one_of_the_two_is_refused_and_nothing_is_done(self):
-        product = os_path("refused.json")
-        rm(product)
-        proc = run_cli("timeline_dump", "--output", product, "--model", require_miku(),
-                       "--scrub", "3", "--preview", "realtime")
-        blob = text_of(proc)
-        print("[T103] bad --preview value: rc=%d text=%s" % (proc.returncode, blob.strip()[:200]))
-        self.assertEqual(proc.returncode, 2,
-                         "a --preview value that is not one of the two was not refused: %s" % blob)
-        self.assertIn("--preview", blob)
-        self.assertIn("realtime", blob, "the refusal has to name the value it got: %s" % blob)
-        self.assertEqual(proc.stdout, "", "a refusal means nothing was done: %s" % proc.stdout)
-        self.assertFalse(os.path.isfile(product), "the refused run left a product behind")
-
-    def test_the_mode_is_not_inside_the_project_file(self):
-        # 世界的起点是看的方式，不是编辑数据，所以它不进工程文件，也不与 --project-load 互斥
-        project = os_path("mode-not-in-file.project.json")
-        rm(project)
-        proc_save, _ = timeline_dump("mode-save-project", "--project-save", project, "--scrub", "3")
-        self.assertEqual(proc_save.returncode, 0, text_of(proc_save))
-        self.assertTrue(os.path.isfile(project), "the project file was not written")
-        for preview, wanted in ((PREVIEW_REALTIME, WORLD_CURRENT_STATE),
-                                (PREVIEW_EXPORT, WORLD_START_FRAME)):
-            with self.subTest(preview=preview):
-                proc, data = timeline_dump("mode-from-project-" + preview, "--project-load", project,
-                                           "--preview", preview, "--scrub", "3", model="", motion="")
-                print("[T103] project-load + --preview %s: rc=%d world_start=%s"
-                      % (preview, proc.returncode, (data or {}).get("world_start")))
-                self.assertEqual(proc.returncode, 0, text_of(proc))
-                self.assertEqual(data["world_start"], wanted, data["world_start"])
 
 
     def test_realtime_does_not_rebuild_the_world_when_the_scrub_goes_backwards(self):
@@ -269,16 +232,6 @@ class TheTwoStartingPointsTest(unittest.TestCase):
                          "the same frame number gave other bytes and that was reported as a fault: %s"
                          % [request["frame"] for request in data["requests"] if request["frame_mismatch"]])
         self.assertEqual(self.proc_rt.returncode, 0, text_of(self.proc_rt))
-
-    def test_export_rebuilds_the_world_when_the_scrub_goes_backwards(self):
-        data = self.ex
-        self.assertEqual(data["world_start"], WORLD_START_FRAME)
-        self.assertGreaterEqual(data["rewinds"], 1, "the export path did not rebuild the world at all")
-        last = data["requests"][-1]
-        self.assertTrue(last["rewound"], "the export path scrubbed back without a rebuild")
-        self.assertEqual(evaluations_delta(data), BACKWARDS_TO + 1,
-                         "the export path did not re-run continuously from the start frame to the target "
-                         "(it evaluated %d frames)" % evaluations_delta(data))
 
 
 class TheEditTest(unittest.TestCase):

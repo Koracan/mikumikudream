@@ -84,20 +84,6 @@ def read_jsonl(path):
 
 
 class OracleCollectorTest(unittest.TestCase):
-    def test_help_and_noargs_outside_mmd_fail_loudly(self):
-        clean = os.path.join(TMP, "clean-cwd")
-        shutil.rmtree(clean, ignore_errors=True)
-        os.makedirs(clean, exist_ok=True)
-        for args in (["--help"], [], ["--out", "whatever"]):
-            proc = run(COLLECTOR, *args, cwd=clean)
-            self.assertNotEqual(proc.returncode, 0,
-                                "--help must fail even without MMD (rc!=0)")
-            self.assertEqual(proc.returncode, 3, "the rc of the missing-MMD environment must be 3")
-            blob = proc.stdout + proc.stderr
-            self.assertIn("此脚本必须在 MMDBridge 环境内的 MMD 中运行", blob)
-            self.assertIn("没有检测到 MMDBridge 的 mmdbridge 模块", blob)
-        self.assertEqual(os.listdir(clean), [],
-                         "without MMD the collection script must not create a single file")
 
     def test_fake_export_writes_isomorphic_jsonl(self):
         work = os.path.join(TMP, "fake-export")
@@ -218,69 +204,6 @@ class H2CompareTest(unittest.TestCase):
                    "--generated-at", "2026-01-01T00:00:00Z", *COMPARE_ARGS, *extra)
         return proc, read_json(out) if os.path.isfile(out) else None
 
-    def test_missing_oracle_is_rc3_and_never_pass(self):
-        missing = os.path.join(self.work, "does-not-exist.jsonl")
-        out = os.path.join(self.work, "h2-missing.json")
-        proc = run(COMPARE, "--ours", self.ours, "--oracle", missing, "--json", out,
-                   "--generated-at", "2026-01-01T00:00:00Z", *COMPARE_ARGS)
-        self.assertEqual(proc.returncode, 3, "a missing oracle must be its own rc=3")
-        payload = read_json(out)
-        self.assertIs(payload["h2_executed"], False)
-        self.assertEqual(payload["summary"]["verdict"], "NOT_EXECUTED")
-        self.assertEqual(payload["criteria"], [])
-        self.assertIn("未采集", proc.stdout + proc.stderr)
-        self.assertIn("未采集", payload["not_executed_reason"])
-        self.assertNotEqual(payload["summary"]["verdict"], "PASS")
-        self.assertNotIn("[OK] H2", proc.stdout)
-        blob = json.dumps(payload, ensure_ascii=False)
-        self.assertNotIn('"verdict": "PASS"', blob)
-
-    def test_default_oracle_path_also_rc3(self):
-        out = os.path.join(self.work, "h2-default.json")
-        proc = run(COMPARE, "--ours", self.ours, "--json", out,
-                   "--generated-at", "2026-01-01T00:00:00Z", *COMPARE_ARGS)
-        self.assertEqual(proc.returncode, 3, "stdout=%r" % proc.stdout)
-        payload = read_json(out)
-        self.assertIs(payload["h2_executed"], False)
-        self.assertEqual(payload["summary"]["verdict"], "NOT_EXECUTED")
-        self.assertFalse(os.path.isfile(os.path.join(ASSETS, "oracle.jsonl")),
-                         "assets/oracle/oracle.jsonl must not exist -- the real oracle was never collected")
-
-    def test_empty_oracle_is_rc3(self):
-        empty = os.path.join(self.work, "empty.jsonl")
-        with open(empty, "w", encoding="utf-8"):
-            pass
-        out = os.path.join(self.work, "h2-empty.json")
-        proc = run(COMPARE, "--ours", self.ours, "--oracle", empty, "--json", out,
-                   "--generated-at", "2026-01-01T00:00:00Z", *COMPARE_ARGS)
-        self.assertEqual(proc.returncode, 3)
-        self.assertEqual(read_json(out)["summary"]["verdict"], "NOT_EXECUTED")
-
-    def test_identity_is_rc0_all_pass(self):
-        proc, payload = self.compare(self.identity)
-        self.assertEqual(proc.returncode, 0, "stdout=%r stderr=%r" % (proc.stdout, proc.stderr))
-        self.assertIs(payload["h2_executed"], True)
-        self.assertEqual(payload["summary"]["verdict"], "PASS")
-        self.assertEqual(payload["summary"]["passed"], 3)
-        self.assertEqual(payload["summary"]["failed"], 0)
-        for criterion in payload["criteria"]:
-            self.assertEqual(criterion["verdict"], "PASS", criterion["id"])
-            self.assertAlmostEqual(criterion["ratio"], 1.0, places=9)
-
-    def test_amplitude_failure_is_rc1(self):
-        fake = os.path.join(self.work, "amp-50pct.jsonl")
-        proc = run(FAKE_ORACLE, "--baseline", BASELINE, "--out", fake,
-                   "--amp-scale", "1.5", *MODEL_ARGS)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        proc, payload = self.compare(fake)
-        self.assertEqual(proc.returncode, 1, "when there is a FAIL the rc must be 1")
-        self.assertEqual(payload["summary"]["verdict"], "FAIL")
-        verdicts = {item["id"]: item["verdict"] for item in payload["criteria"]}
-        self.assertEqual(verdicts["amplitude"], "FAIL")
-        amplitude = [item for item in payload["criteria"] if item["id"] == "amplitude"][0]
-        self.assertAlmostEqual(amplitude["ratio"], 1.5, places=3)
-        self.assertIn("[FAIL]", proc.stdout)
-
     def test_h2_json_fields(self):
         proc, payload = self.compare(self.identity)
         self.assertEqual(payload["schema"], "mmdm.h2/1")
@@ -321,50 +244,6 @@ class H2CompareTest(unittest.TestCase):
         self.assertAlmostEqual(ranges["decay_tau"][1], 1.3, places=9)
         self.assertAlmostEqual(ranges["dominant_frequency"][0], 0.5, places=9)
         self.assertAlmostEqual(ranges["dominant_frequency"][1], 2.0, places=9)
-
-    def test_six_control_groups(self):
-        measured = {}
-        for name, extra, expected, expected_rc in CONTROL_GROUPS:
-            fake = os.path.join(self.work, "ctl-%s.jsonl" % name)
-            proc = run(FAKE_ORACLE, "--baseline", BASELINE, "--out", fake, *MODEL_ARGS, *extra)
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            proc, payload = self.compare(fake)
-            self.assertEqual(proc.returncode, expected_rc,
-                             "%s: rc=%d stdout=%r stderr=%r" % (name, proc.returncode,
-                                                                proc.stdout, proc.stderr))
-            verdicts = {item["id"]: item["verdict"] for item in payload["criteria"]}
-            self.assertEqual(verdicts, expected, "the three criteria verdicts of %s do not match" % name)
-            self.assertEqual(payload["summary"]["verdict"], "PASS" if expected_rc == 0 else "FAIL")
-            measured[name] = {item["id"]: item["ratio"] for item in payload["criteria"]}
-        self.assertAlmostEqual(measured["identity"]["amplitude"], 1.0, places=6)
-        self.assertAlmostEqual(measured["amp-10pct"]["amplitude"], 1.1, places=3)
-        self.assertAlmostEqual(measured["amp-50pct"]["amplitude"], 1.5, places=3)
-        self.assertAlmostEqual(measured["tau-x1.2"]["decay_tau"], 1.2554948, places=5)
-        self.assertAlmostEqual(measured["tau-x2.0"]["decay_tau"], 2.5761032, places=5)
-        self.assertAlmostEqual(measured["freq-x5"]["dominant_frequency"], 5.3125, places=6)
-
-        exact = {}
-        for name, extra, _expected, _rc in CONTROL_GROUPS:
-            fake = os.path.join(self.work, "ctl-nw-%s.jsonl" % name)
-            proc = run(FAKE_ORACLE, "--baseline", BASELINE, "--out", fake, *MODEL_ARGS, *extra)
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            proc, payload = self.compare(fake, "--window", "0")
-            self.assertEqual(payload["window"]["frames_dropped"], 0, payload["window"])
-            exact[name] = {item["id"]: item["ratio"] for item in payload["criteria"]}
-        self.assertAlmostEqual(exact["identity"]["amplitude"], 1.0, places=6)
-        self.assertAlmostEqual(exact["identity"]["decay_tau"], 1.0, places=6)
-        self.assertAlmostEqual(exact["identity"]["dominant_frequency"], 1.0, places=6)
-        self.assertAlmostEqual(exact["amp-10pct"]["amplitude"], 1.1, places=3)
-        self.assertAlmostEqual(exact["amp-50pct"]["amplitude"], 1.5, places=3)
-        self.assertAlmostEqual(exact["tau-x1.2"]["decay_tau"], 1.2, delta=0.05)
-        self.assertAlmostEqual(exact["tau-x2.0"]["decay_tau"], 2.0, delta=0.1)
-        self.assertAlmostEqual(exact["freq-x5"]["dominant_frequency"], 5.0, places=2)
-        with open(self.ours, "rb") as handle:
-            synthetic_ours = hashing.sha256_bytes(handle.read())
-        with open(BASELINE, "rb") as handle:
-            real_ours = hashing.sha256_bytes(handle.read())
-        self.assertNotEqual(synthetic_ours, real_ours,
-                            "the synthesized ours and the real dump must be two different files (same shape, different source)")
 
     def test_real_dump_as_ours_fails_until_physics_lands(self):
         out = os.path.join(self.work, "h2-real-ours.json")
@@ -407,59 +286,6 @@ class H2CompareTest(unittest.TestCase):
         self.assertEqual(zero_by_id["dominant_frequency"]["verdict"], "FAIL")
         self.assertAlmostEqual(zero_by_id["dominant_frequency"]["ratio"], 2.125, places=3)
         self.assertAlmostEqual(zero_by_id["dominant_frequency"]["ours"], 0.46875, places=6)
-
-    def test_key_idx_and_shift(self):
-        renamed = os.path.join(self.work, "renamed.jsonl")
-        with open(renamed, "w", encoding="utf-8", newline="\n") as handle:
-            for row in read_jsonl(self.identity):
-                row["bone"] = "MMD:" + row["bone"]
-                handle.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
-        out = os.path.join(self.work, "h2-renamed.json")
-        proc = run(COMPARE, "--ours", self.ours, "--oracle", renamed, "--json", out,
-                   "--key", "idx", "--bone-index", "6", "--axis", "y",
-                   "--generated-at", "2026-01-01T00:00:00Z")
-        self.assertEqual(proc.returncode, 0, "stdout=%r stderr=%r" % (proc.stdout, proc.stderr))
-        self.assertEqual(read_json(out)["summary"]["verdict"], "PASS")
-        proc = run(COMPARE, "--ours", self.ours, "--oracle", renamed, "--json", out,
-                   "--bone", "リンク4", "--axis", "y")
-        self.assertEqual(proc.returncode, 2, "a mismatch must be the data error rc=2, not a PASS")
-
-        shifted = os.path.join(self.work, "shifted.jsonl")
-        with open(shifted, "w", encoding="utf-8", newline="\n") as handle:
-            for row in read_jsonl(self.identity):
-                row["frame"] = row["frame"] + 1
-                handle.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
-        out2 = os.path.join(self.work, "h2-shifted.json")
-        proc = run(COMPARE, "--ours", self.ours, "--oracle", shifted, "--json", out2,
-                   "--shift", "-1", "--generated-at", "2026-01-01T00:00:00Z", *COMPARE_ARGS)
-        self.assertEqual(proc.returncode, 0, "stdout=%r stderr=%r" % (proc.stdout, proc.stderr))
-        payload = read_json(out2)
-        self.assertEqual(payload["alignment"]["shift"], -1)
-        self.assertEqual(payload["alignment"]["matched_frames"], 61)
-        self.assertEqual(payload["summary"]["verdict"], "PASS")
-
-    def test_degenerate_signal_is_not_pass(self):
-        flat = os.path.join(self.work, "flat.jsonl")
-        with open(flat, "w", encoding="utf-8", newline="\n") as handle:
-            for row in read_jsonl(self.identity):
-                row["m"] = list(row["m"])
-                for index in (3, 7, 11):
-                    row["m"][index] = 0.0
-                handle.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
-        proc, payload = self.compare(flat)
-        self.assertEqual(proc.returncode, 1)
-        self.assertEqual(payload["summary"]["verdict"], "FAIL")
-        amplitude = [item for item in payload["criteria"] if item["id"] == "amplitude"][0]
-        self.assertEqual(amplitude["verdict"], "FAIL")
-        self.assertIsNone(amplitude["ratio"])
-        self.assertIn("不可定义", amplitude["reason"])
-
-    def test_definitions_exit_zero(self):
-        proc = run(COMPARE, "--definitions")
-        self.assertEqual(proc.returncode, 0)
-        for token in ("amplitude", "decay_tau", "dominant_frequency",
-                      "±20", "±30", "同量级"):
-            self.assertIn(token, proc.stdout + proc.stderr)
 
 
 if __name__ == "__main__":

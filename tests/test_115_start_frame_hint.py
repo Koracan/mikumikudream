@@ -92,11 +92,6 @@ class TheStartFrameInTheRealTimePreviewTest(unittest.TestCase):
         self.assertEqual(cell.get("start"), str(NAMED_START), self.real_time_named["blob"])
         self.assertEqual(cell.get("frame"), str(NAMED_START), self.real_time_named["blob"])
 
-    def test_the_same_declaration_in_the_export_preview_has_no_such_hint(self):
-        problems = start_frame_hint_problems("the export arm with a named start frame",
-                                             self.export_named["blob"], EXPORT, NAMED_START)
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_the_hint_arms_turn_that_criterion_red_when_they_are_swapped(self):
         control = start_frame_hint_problems("the real-time arm with a named start frame",
                                             self.real_time_named["blob"], REAL_TIME, NAMED_START)

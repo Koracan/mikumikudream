@@ -303,13 +303,6 @@ class TheHandleReadsThePoseBeforePhysicsTest(unittest.TestCase):
         return self.arms[name][1]
 
 
-    def test_the_two_previews_land_the_handle_on_the_same_pose(self):
-        problems = handle_pose_problems("the two previews", {
-            "the export preview": (pivots_of(self.arm("stable/export")), screens_of(self.arm("stable/export"))),
-            "the real-time preview": (pivots_of(self.arm("stable/real-time")),
-                                      screens_of(self.arm("stable/real-time")))})
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_that_pose_is_the_one_before_physics_writes_back(self):
         for arm in ("stable/export", "stable/real-time"):
             with self.subTest(arm=arm):
@@ -318,25 +311,6 @@ class TheHandleReadsThePoseBeforePhysicsTest(unittest.TestCase):
                     "the no-world arm": (pivots_of(self.arm("none/export")),
                                          screens_of(self.arm("none/export")))})
                 self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_two_worlds_really_diverged_and_the_handle_is_not_the_drawn_pose(self):
-        drawn = {arm: drawn_heads_of(self.arm(arm)) for arm in self.arms}
-        differing = [bone for bone in SAMPLED_BONES
-                     if drawn["stable/export"].get(bone) != drawn["stable/real-time"].get(bone)]
-        self.assertTrue(differing,
-                        "the two previews draw the same pose for every sampled bone (%s): this module's whole"
-                        " scenario did not diverge, so its criteria would be vacuous"
-                        % [drawn["stable/export"].get(bone) for bone in SAMPLED_BONES])
-        for arm in ("stable/export", "stable/real-time"):
-            with self.subTest(arm=arm):
-                hits = hits_of(self.arm(arm))
-                for index, bone in enumerate(SAMPLED_BONES):
-                    if bone not in differing:
-                        continue
-                    self.assertNotEqual(list(hits[index]["pivot"]), drawn[arm].get(bone),
-                                        "%s: the handle of bone #%d sits exactly on the pose the picture is drawn"
-                                        " from (%s) - the edit is reading the pass physics wrote back"
-                                        % (arm, bone, drawn[arm].get(bone)))
 
     def test_a_bone_physics_does_not_touch_is_bit_for_bit_the_drawn_pose(self):
         drawn = {arm: drawn_heads_of(self.arm(arm)) for arm in self.arms}
@@ -358,31 +332,6 @@ class TheHandleReadsThePoseBeforePhysicsTest(unittest.TestCase):
                                      " picture is drawn from %s (with no world the two passes are the same pose, so"
                                      " this is the behaviour from before the change)"
                                      % (arm, bone, hits[index]["pivot"], drawn[arm].get(bone)))
-
-    def test_a_handle_that_is_not_the_drawn_pose_turns_that_criterion_red(self):
-        drawn = {arm: drawn_heads_of(self.arm(arm)) for arm in self.arms}
-        moved = [bone for bone in SAMPLED_BONES
-                 if drawn["stable/export"].get(bone) != drawn["stable/real-time"].get(bone)]
-        self.assertTrue(moved, "the two previews do not move any sampled bone: this counter-evidence has no"
-                               " material on this machine")
-        bone = moved[0]
-        index = SAMPLED_BONES.index(bone)
-        control = handle_pose_problems("the two previews", {
-            "the export preview": (pivots_of(self.arm("stable/export")), screens_of(self.arm("stable/export"))),
-            "the real-time preview": (pivots_of(self.arm("stable/real-time")),
-                                      screens_of(self.arm("stable/real-time")))})
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        broken = pivots_of(self.arm("stable/export"))
-        self.assertNotEqual(list(broken[index]), drawn["stable/export"].get(bone))
-        broken[index] = drawn["stable/export"].get(bone)
-        problems = handle_pose_problems("the two previews", {
-            "the export preview": (broken, screens_of(self.arm("stable/export"))),
-            "the real-time preview": (pivots_of(self.arm("stable/real-time")),
-                                      screens_of(self.arm("stable/real-time")))})
-        self.assertTrue(problems, "a handle that sits on the drawn pose is still judged as fine")
-        joined = "\n".join(problems)
-        self.assertIn("bone #%d" % bone, joined)
-        self.assertIn("the pivot of", joined)
 
 
 

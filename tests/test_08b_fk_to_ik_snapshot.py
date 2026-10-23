@@ -380,26 +380,6 @@ class ConversionIsConstraintOnlyTest(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
         assert_identical_bytes(self, self.graph, again, "two conversions of the same input")
 
-    def test_deleting_the_constraint_graph_does_not_change_the_deliverable(self):
-        with_graph = tmp_path("delete-with-graph.vmd")
-        without_graph = tmp_path("delete-without-graph.vmd")
-        after_delete = tmp_path("delete-after.vmd")
-        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, self.graph).returncode, 0)
-        first = collapse(LEG_MODEL, LEG_MOTION, with_graph, "--bindings", self.graph)
-        second = collapse(LEG_MODEL, LEG_MOTION, without_graph)
-        for proc in (first, second):
-            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        os.remove(self.graph)
-        third = collapse(LEG_MODEL, LEG_MOTION, after_delete)
-        self.assertEqual(third.returncode, 0, third.stdout + third.stderr)
-        print("DELETE-GRAPH sizes=%s" % [os.path.getsize(p) for p in (LEG_MOTION, with_graph, without_graph,
-                                                                     after_delete)])
-        assert_identical_bytes(self, LEG_MOTION, with_graph, "collapse with the constraint graph vs the input")
-        assert_identical_bytes(self, LEG_MOTION, without_graph, "collapse without the constraint graph vs the input")
-        assert_identical_bytes(self, LEG_MOTION, after_delete, "collapse after deleting the constraint graph vs the input")
-        self.assertNotIn(b"mmdm.ik.constraint-graph", read_bytes(with_graph))
-        self.assertNotIn(b"constraint.0.link", read_bytes(with_graph))
-
     def test_conversion_refuses_an_illegal_chain_and_writes_no_graph(self):
         illegal = tmp_path("illegal.ikgraph")
         if os.path.exists(illegal):

@@ -175,45 +175,6 @@ class EvalProbeChainHangTest(unittest.TestCase):
         if cls.proc.returncode != 0 or cls.report is None:
             raise AssertionError("eval_probe failed:\n%s\n%s" % (cls.proc.stdout, cls.proc.stderr))
 
-    def test_all_checks_pass(self):
-        names = [check["name"] for check in self.report["checks"]]
-        self.assertEqual(len(names), 8, names)
-        for check in self.report["checks"]:
-            self.assertTrue(check["ok"], check)
-        self.assertIn("[OK] eval_probe: 8 checks passed", self.proc.stdout)
-        self.assertIn("[OK] skin() bind snapshot equals the live rest data", self.proc.stdout)
-
-    def test_same_scene_rerun_from_the_same_start_frame_is_bit_identical(self):
-        fresh = self.report["repeat_fresh_stepper"]
-        self.assertEqual(fresh["samples"], (FRAMES) * 7)
-        self.assertEqual(fresh["differing"], 0, fresh)
-        self.assertEqual(fresh["max_abs_diff"], 0.0, fresh)
-
-    def test_rerun_with_the_same_stepper_rewinds_the_physics_world(self):
-        same = self.report["repeat_same_stepper"]
-        self.assertEqual(same["samples"], FRAMES * 7)
-        self.assertEqual(same["differing"], 0, same)
-        self.assertEqual(same["max_abs_diff"], 0.0, same)
-        self.assertTrue(same["rewound"], same)
-
-    def test_rest_data_is_not_written_by_evaluation_or_physics(self):
-        rest = self.report["rest"]
-        self.assertEqual(rest["bones"], 7)
-        self.assertEqual(rest["changed"], 0, rest)
-        self.assertEqual(rest["max_abs_diff"], 0.0, rest)
-        self.assertIn("[OK] rest data unchanged", self.proc.stdout)
-
-    def test_pose_channel_is_published_every_frame_and_differs_from_rest(self):
-        # 实测 max_position_delta_from_rest = 0.652913451（下界 0.3，余量 2.2 倍），链的物理或样机变了要重标定
-        channel = self.report["pose_channel"]
-        self.assertTrue(channel["published_every_frame"], channel)
-        self.assertGreater(channel["max_position_delta_from_rest"], 0.3, channel)
-        self.assertEqual(channel["worst_bone"], "リンク4",
-                         "under the defaults (preroll 20 + 200, implicit ground at y=0) the bone farthest "
-                         "from rest (the lowest link is held up by the ground); with preroll off "
-                         "it is リンク3: %r" % (channel,))
-        self.assertEqual(channel["worst_frame"], 24, channel)
-
     def test_skin_bind_snapshot_equals_the_live_rest_data(self):
         snapshot = self.report["bind_snapshot"]
         self.assertTrue(snapshot["checked"], snapshot)

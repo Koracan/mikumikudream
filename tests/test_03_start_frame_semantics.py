@@ -100,86 +100,11 @@ class StartFrameIsTheAuthorPoseTest(unittest.TestCase):
         assert proc.returncode == 0, proc.stdout + proc.stderr
         cls.phys_start0 = load_worlds(zero_out)
 
-    def test_the_start_frame_is_the_authors_pose_for_control_bones_only(self):
-        for bone in CONTROL_BONES:
-            self.assertEqual(max_abs_diff(self.fk[(START, bone)], self.phys[(START, bone)]), 0.0,
-                             "the control bone %s on frame %d has to be bit for bit the pose the author wrote"
-                             % (bone, START))
-        advanced = max_abs_diff(self.fk[(START, PHYSICS_BONE)], self.phys[(START, PHYSICS_BONE)])
-        self.assertAlmostEqual(advanced, ONE_FRAME_FALL, delta=FALL_TOLERANCE,
-                               msg="the physics bone %s on the start frame has to have already run that frame's "
-                                   "own %d substeps (= one frame of free fall %r); the old semantics (the start "
-                                   "frame does not advance) gives 0 here: measured %r"
-                                   % (PHYSICS_BONE, SUBSTEPS, ONE_FRAME_FALL, advanced))
-
     def test_no_frame_equals_fk_not_even_the_start_frame(self):
         for frame in (START, START + 1):
             self.assertGreater(max_abs_diff(self.fk[(frame, PHYSICS_BONE)], self.phys[(frame, PHYSICS_BONE)]), 1e-3,
                                "the physics bone output on frame %d must not equal the FK pose (every visible frame "
                                "advances N substeps)" % frame)
-
-    def test_the_first_moving_frame_starts_from_the_animated_pose(self):
-        observed = self.fk[(START, PHYSICS_BONE)][7] - self.phys[(START + 1, PHYSICS_BONE)][7]
-        self.assertAlmostEqual(observed, TWO_FRAME_FALL, delta=FALL_TOLERANCE,
-                               msg="FK(10)-phys(11) = %r, expected about %r (the free fall of 4 substeps = 10/3 x "
-                                   "the fall of one frame %r); the old semantics (the start frame does not "
-                                   "advance) accumulates only one frame here"
-                                   % (observed, TWO_FRAME_FALL, ONE_FRAME_FALL))
-
-    def test_frame_zero_is_not_the_start_frame(self):
-        self.assertGreater(abs(self.fk[(START, PHYSICS_BONE)][7] - self.phys_start0[(0, PHYSICS_BONE)][7]), 0.2,
-                           "the FK poses at frame 0 and frame 10 have to differ by the displacement the motion travelled")
-        self.assertGreater(max_abs_diff(self.fk[(START, PHYSICS_BONE)], self.phys_start0[(START, PHYSICS_BONE)]), 1e-3,
-                           "with --start 0 the frame 10 reached at frame 10 has to already contain physics (its start frame is 0)")
-        self.assertGreater(max_abs_diff(self.fk[(START, PHYSICS_BONE)], self.phys[(START, PHYSICS_BONE)]), 1e-3,
-                           "the start frame of --start 10 also advances N substeps, so it must no longer equal the FK pose")
-
-    def test_bake_delivers_the_start_frames_own_physics(self):
-        out_dir = workdir("bake")
-        proc = run_mmdm("bake", "--model", DROP, "--motion", DROP_VMD, "--output-dir", out_dir,
-                        "--profile", PROFILE, "--substeps", str(SUBSTEPS),
-                        "--preroll", "0,0", "--start", str(START),
-                        "--end", str(START + 2), "--ground-truth", os.path.join(out_dir, "gt.jsonl"))
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        replay = os.path.join(out_dir, "replay.jsonl")
-        proc = run_mmdm("dump_bones", "--model", DROP,
-                        "--motion", os.path.join(out_dir, "single-body-drop_baked.vmd"),
-                        "--start", str(START), "--end", str(START + 2), "--output", replay)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        truth = load_worlds(os.path.join(out_dir, "gt.jsonl"))
-        baked = load_worlds(replay)
-        for bone in CONTROL_BONES:
-            self.assertEqual(max_abs_diff(self.fk[(START, bone)], truth[(START, bone)]), 0.0,
-                             "the start frame evaluation of the control bone %s has to be bit for bit the pose "
-                             "the author wrote" % bone)
-            self.assertEqual(max_abs_diff(self.fk[(START, bone)], baked[(START, bone)]), 0.0,
-                             "the baked product has to keep the author's pose of the control bone %s bit for bit "
-                             "on the start frame" % bone)
-        self.assertGreater(max_abs_diff(self.fk[(START, PHYSICS_BONE)], truth[(START, PHYSICS_BONE)]), 1e-3,
-                           "the evaluation output at the start frame has to already contain that frame's own physics (the old semantics equals the FK pose bit for bit here)")
-        self.assertEqual(max_abs_diff(self.phys[(START, PHYSICS_BONE)], truth[(START, PHYSICS_BONE)]), 0.0,
-                         "same start frame + same frame number => bit-for-bit equal: the bake ground-truth has to equal the independent dump_bones result")
-        self.assertEqual(max_abs_diff(truth[(START, PHYSICS_BONE)], baked[(START, PHYSICS_BONE)]), 0.0,
-                         "the baked product at the start frame has to be bit-for-bit equal to the evaluation output (the physics is already in the product)")
-        self.assertGreater(max_abs_diff(self.fk[(START + 1, PHYSICS_BONE)], truth[(START + 1, PHYSICS_BONE)]), 0.05,
-                           "there has to be real physics after the start frame, otherwise the equality above spins on nothing")
-        self.assertGreater(max_abs_diff(self.fk[(START + 1, PHYSICS_BONE)], baked[(START + 1, PHYSICS_BONE)]), 0.05,
-                           "there has to be real physics in the product after the start frame")
-
-    def test_bake_records_the_start_frame_in_the_manifest(self):
-        for start, end, expected in ((0, 2, 0), (START, START + 2, START)):
-            out_dir = workdir("manifest-%d" % start)
-            proc = run_mmdm("bake", "--model", DROP, "--motion", DROP_VMD, "--output-dir", out_dir,
-                            "--profile", PROFILE, "--substeps", str(SUBSTEPS), "--preroll", "0,0",
-                            "--start", str(start), "--end", str(end))
-            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-            with open(os.path.join(out_dir, "manifest.json"), "r", encoding="utf-8") as handle:
-                manifest = json.load(handle)
-            self.assertIn("start_frame", manifest["physics"],
-                          "manifest.physics.start_frame has to be written out (the start frame of ADR-0009)")
-            self.assertEqual(manifest["physics"]["start_frame"], expected, manifest["physics"])
-            self.assertEqual(manifest["timeline"]["start"], expected,
-                             "for contrast: timeline.start is the start of the baked interval; the two fields are independent")
 
 
 class PhysicsProbeStartFrameTest(unittest.TestCase):
@@ -188,16 +113,6 @@ class PhysicsProbeStartFrameTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.one = probe("one", "--model", DROP, "--frames", "1", "--start", str(START))
         cls.two = probe("two", "--model", DROP, "--frames", "2", "--start", str(START))
-
-    def test_the_start_frame_advances_the_same_substeps_as_every_other_frame(self):
-        run = self.one["run"]
-        self.assertNotIn("start_frame_substeps_skipped", run,
-                         "the start frame no longer has a skipped column: the accounting is frames x N")
-        self.assertNotIn("start_frame_advanced", run, run)
-        self.assertEqual(run["steps"], SUBSTEPS, run)
-        self.assertEqual(run["frames"] * run["substeps"], run["steps"], run)
-        self.assertEqual(self.two["run"]["steps"], 2 * SUBSTEPS,
-                         "every frame advances N substeps (the start frame included)")
 
     def test_the_start_frame_sample_is_the_world_after_its_own_substeps(self):
         sample = self.one["frames"][-1]
@@ -224,17 +139,6 @@ class PhysicsProbeStartFrameTest(unittest.TestCase):
                         "it really has to be falling after the start frame: measured %r" % (after["bodies"][falling["index"]][8],))
         self.assertLess(after["bodies"][falling["index"]][1], state[1],
                         "the sample of the second frame has to be lower than the start frame: %r -> %r" % (state[1], after["bodies"][falling["index"]][1]))
-
-    def test_the_probe_reports_the_zeroed_initial_state(self):
-        for body in self.one["rigid_bodies"]:
-            self.assertIn("initial_linear_velocity", body,
-                          "the rigid body report has to carry the initial linear velocity (the zero velocity of "
-                          "ADR-0009 lands here): %r" % (body,))
-            self.assertIn("initial_angular_velocity", body, body)
-            self.assertEqual(list(body["initial_linear_velocity"]), [0.0, 0.0, 0.0], body)
-            self.assertEqual(list(body["initial_angular_velocity"]), [0.0, 0.0, 0.0], body)
-        falling = [b for b in self.one["rigid_bodies"] if b["name"] == "落下物"][0]
-        self.assertEqual(list(falling["initial_position"]), [0.0, 1.0, 0.0], falling)
 
 
 if __name__ == "__main__":

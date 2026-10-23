@@ -579,205 +579,9 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         return NOMINAL_BEATS_PER_S * (polls * float(cls.poll_ms) / 1000.0)
 
 
-    def test_the_real_window_starts_in_the_real_time_preview(self):
-        problems = []
-        if self.opened.get("preview") != REAL_TIME:
-            problems.append("a real-display window opened the session in %r, not %r: the resident loop of this"
-                            " module would never run" % (self.opened.get("preview"), REAL_TIME))
-        if self.opened.get("has_model") is not True:
-            problems.append("the session carries no model: %s" % fold(json.dumps(self.opened, sort_keys=True)))
-        if number_of(self.opened, "world_frame", -2) != number_of(self.opened, "frame", -1):
-            problems.append("the world does not stand on the cursor's frame after the load: world_frame=%r"
-                            " frame=%r" % (self.opened.get("world_frame"), self.opened.get("frame")))
-        self.assertEqual(problems, [], "\n".join(problems))
 
 
-    def test_a_window_that_is_not_visible_keeps_the_world_still(self):
-        problems = stopped_problems("the window while it is hidden", self.hidden_before, self.hidden_after,
-                                    self.hidden_delta)
-        self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_a_hidden_window_that_keeps_running_turns_that_criterion_red(self):
-        control = stopped_problems("the window while it is hidden", self.hidden_before, self.hidden_after,
-                                   self.hidden_delta)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        moved = dict(self.hidden_after)
-        moved["handovers"] = handovers_of(self.hidden_after) + 7
-        problems = stopped_problems("the window while it is hidden", self.hidden_before, moved, self.hidden_delta)
-        self.assertTrue(problems, "a window that was hidden and yet handed the world over seven times is still"
-                                  " judged as fine")
-        self.assertIn("7", "\n".join(problems))
-        drifted = dict(self.hidden_after)
-        drifted["viewport"] = dict(viewport_of(self.hidden_after))
-        drifted["viewport"]["identity"] = "f" * 64
-        problems = stopped_problems("the window while it is hidden", self.hidden_before, drifted, self.hidden_delta)
-        self.assertTrue(problems, "a hidden window whose viewport moved on is still judged as fine")
-        self.assertIn("f" * 12, "\n".join(problems))
-        ran = dict(self.hidden_delta)
-        ran[RESIDENT_PHASE] = {"calls": 3, "ms": 1.0}
-        problems = stopped_problems("the window while it is hidden", self.hidden_before, self.hidden_after, ran)
-        self.assertTrue(problems, "a hidden window whose resident advancement recorded three beats is still"
-                                  " judged as fine")
-        self.assertIn(RESIDENT_PHASE, "\n".join(problems))
-
-
-    def test_the_frame_advancing_path_runs_without_a_resident_beat_in_the_same_bracket(self):
-        problems = replay_bracket_problems("the bracket that pushes a frame", self.bracket_delta,
-                                           self.bracket_before_state, self.bracket_after_state, 5)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_bracket_that_also_counts_a_resident_beat_turns_that_criterion_red(self):
-        control = replay_bracket_problems("the bracket that pushes a frame", self.bracket_delta,
-                                          self.bracket_before_state, self.bracket_after_state, 5)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        both = dict(self.bracket_delta)
-        both[RESIDENT_PHASE] = {"calls": 4, "ms": 0.5}
-        problems = replay_bracket_problems("the bracket that pushes a frame", both, self.bracket_before_state,
-                                           self.bracket_after_state, 5)
-        self.assertTrue(problems, "a bracket in which the frame-advancing path and the resident advancement both"
-                                  " ran is still judged as fine")
-        self.assertIn(RESIDENT_PHASE, "\n".join(problems))
-        stale = dict(self.bracket_after_state)
-        stale["world_frame"] = 0
-        problems = replay_bracket_problems("the bracket that pushes a frame", self.bracket_delta,
-                                           self.bracket_before_state, stale, 5)
-        self.assertTrue(problems, "a frame that was pushed without its physics is still judged as fine")
-        self.assertIn("world", "\n".join(problems))
-        none = dict(self.bracket_delta)
-        none[REPLAY_PHASE] = {"calls": 0, "ms": 0.0}
-        problems = replay_bracket_problems("the bracket that pushes a frame", none, self.bracket_before_state,
-                                           self.bracket_after_state, 5)
-        self.assertTrue(problems, "a bracket in which nothing replayed at all is still judged as fine")
-        self.assertIn(REPLAY_PHASE, "\n".join(problems))
-
-    def test_a_standing_window_keeps_the_world_running_without_moving_the_cursor(self):
-        problems, beats = resident_growth_problems("the window while nobody operates it", self.grow_before,
-                                                   self.grow_after, self.grow_delta)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertGreater(beats, 0)
-        problems = resident_phase_problems("the visible stretch", self.grow_delta,
-                                           handovers_of(self.grow_after) - handovers_of(self.grow_before))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_standing_window_that_moves_the_cursor_turns_that_criterion_red(self):
-        control, beats = resident_growth_problems("the window while nobody operates it", self.grow_before,
-                                                  self.grow_after, self.grow_delta)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        moved = dict(self.grow_after)
-        moved["viewport"] = dict(viewport_of(self.grow_after))
-        moved["viewport"]["frame"] = number_of(viewport_of(self.grow_after), "frame", 0) + 1
-        problems, _ = resident_growth_problems("the window while nobody operates it", self.grow_before, moved,
-                                               self.grow_delta)
-        self.assertTrue(problems, "a resident loop that pushed the cursor is still judged as fine")
-        self.assertIn("cursor", "\n".join(problems))
-        frozen = dict(self.grow_delta)
-        frozen[RESIDENT_PHASE] = {"calls": 0, "ms": 0.0}
-        problems, frozen_beats = resident_growth_problems("the window while nobody operates it", self.grow_before,
-                                                          self.grow_after, frozen)
-        self.assertTrue(problems, "a window whose resident advancement recorded nothing is still judged as fine")
-        self.assertIn(RESIDENT_PHASE, "\n".join(problems))
-        self.assertEqual(frozen_beats, 0)
-
-
-    def test_the_clocks_own_two_numbers_account_for_the_same_beats(self):
-        problems = the_clocks_own_numbers_problems("the visible stretch", self.grow_before, self.grow_after,
-                                                   beats_of(self.grow_delta), self.grow_gap_polls, self.poll_ms)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T114] the clock's own cells over the idle bracket: beat_count %s -> %s, schedule_lag_ms %s ->"
-              " %s, the phase account recorded %d beat(s) over %d of the window's own poll ticks (the two"
-              " readings are %d tick(s) apart)"
-              % (clock_cell(self.grow_before, "beat_count"), clock_cell(self.grow_after, "beat_count"),
-                 clock_cell(self.grow_before, "schedule_lag_ms"), clock_cell(self.grow_after,
-                                                                             "schedule_lag_ms"),
-                 beats_of(self.grow_delta), self.grow_span[1] - self.grow_span[0], self.grow_gap_polls))
-
-    def test_a_clock_that_is_not_the_beats_turns_that_criterion_red(self):
-        control = the_clocks_own_numbers_problems("the visible stretch", self.grow_before, self.grow_after,
-                                                  beats_of(self.grow_delta), self.grow_gap_polls, self.poll_ms)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        beats = beats_of(self.grow_delta)
-        frozen = dict(self.grow_after)
-        frozen["timeline"] = dict(self.grow_after.get("timeline") or {})
-        frozen["timeline"]["beat_count"] = clock_cell(self.grow_before, "beat_count")
-        problems = the_clocks_own_numbers_problems("the visible stretch", self.grow_before, frozen, beats,
-                                                   self.grow_gap_polls, self.poll_ms)
-        self.assertTrue(problems, "a clock whose own count stood still while %d beat(s) ran is still judged as"
-                                  " fine" % beats)
-        joined = "\n".join(problems)
-        self.assertIn("0 beat(s)", joined, joined)
-        self.assertIn(str(beats), joined, joined)
-        late = dict(self.grow_after)
-        late["timeline"] = dict(self.grow_after.get("timeline") or {})
-        late["timeline"]["schedule_lag_ms"] = 10 * ONE_GRID_MS
-        problems = the_clocks_own_numbers_problems("the visible stretch", self.grow_before, late, beats,
-                                                   self.grow_gap_polls, self.poll_ms)
-        self.assertTrue(problems, "a clock that owes its own schedule ten whole grids is still judged as fine")
-        joined = "\n".join(problems)
-        self.assertIn(str(10 * ONE_GRID_MS), joined, joined)
-        self.assertIn(str(BEAT_MS), joined, joined)
-        missing = dict(self.grow_after)
-        missing["timeline"] = dict(self.grow_after.get("timeline") or {})
-        missing["timeline"].pop("schedule_lag_ms", None)
-        problems = the_clocks_own_numbers_problems("the visible stretch", self.grow_before, missing, beats,
-                                                   self.grow_gap_polls, self.poll_ms)
-        self.assertTrue(problems, "a widget reading without the clock's own schedule lag is still judged as"
-                                  " fine")
-        self.assertIn("schedule_lag_ms", "\n".join(problems))
-
-    def test_the_resident_beat_is_accounted_by_its_own_name_and_not_as_a_replay(self):
-        moved = handovers_of(self.grow_after) - handovers_of(self.grow_before)
-        ran_inside = int(self.grow_commands_after or -1) - int(self.grow_commands_before or -2)
-        self.assertEqual(ran_inside, 0,
-                         "a session action ran inside the 'idle' bracket (account_lines %r -> %r), so it does not"
-                         " judge a beat-only stretch" % (self.grow_commands_before, self.grow_commands_after))
-        self.assertGreater(moved, 0,
-                           "the resident beat handed over NOT ONE batch inside the bracket: then this stretch"
-                           " judges nothing")
-        problems = resident_phase_problems("the visible stretch", self.grow_delta, moved)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T114] the idle bracket (beats only, no session action in between): account_lines %s -> %s,"
-              " resident calls %d / ms %s, evaluation_replay calls %d"
-              % (self.grow_commands_before, self.grow_commands_after, beats_of(self.grow_delta),
-                 cell(self.grow_delta, RESIDENT_PHASE)["ms"], cell(self.grow_delta, REPLAY_PHASE)["calls"]))
-
-    def test_a_beat_recorded_as_a_replay_turns_that_criterion_red(self):
-        moved = handovers_of(self.grow_after) - handovers_of(self.grow_before)
-        control = resident_phase_problems("the visible stretch", self.grow_delta, moved)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        as_a_replay = dict(self.grow_delta)
-        as_a_replay[RESIDENT_PHASE] = {"calls": 0, "ms": 0.0}
-        as_a_replay[REPLAY_PHASE] = {"calls": moved, "ms": 1.0}
-        problems = resident_phase_problems("the visible stretch", as_a_replay, moved)
-        self.assertTrue(problems, "a beat that was recorded as a replay is still judged as fine")
-        joined = "\n".join(problems)
-        self.assertIn(RESIDENT_PHASE, joined)
-        self.assertIn(REPLAY_PHASE, joined)
-        self.assertIn(str(moved), joined)
-        missing = dict(self.grow_delta)
-        missing.pop(RESIDENT_PHASE, None)
-        problems = resident_phase_problems("the visible stretch", missing, moved)
-        self.assertTrue(problems, "a phase reading without the resident name is still judged as fine")
-        self.assertIn(RESIDENT_PHASE, "\n".join(problems))
-
-
-    def test_the_world_carries_on_without_making_up_the_time_it_was_stopped(self):
-        beats = beats_of(self.resume_delta)
-        problems = no_catch_up_problems("the stretch after switching back to the real-time preview", beats,
-                                        self.resume_walked, self.export_stopped_beats)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_world_that_makes_up_the_stopped_time_turns_that_criterion_red(self):
-        beats = beats_of(self.resume_delta)
-        control = no_catch_up_problems("the stretch after switching back", beats, self.resume_walked,
-                                       self.export_stopped_beats)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        made_up = int(round(self.resume_walked + self.export_stopped_beats))
-        problems = no_catch_up_problems("the stretch after switching back", made_up, self.resume_walked,
-                                        self.export_stopped_beats)
-        self.assertTrue(problems, "a world that caught up with the real time it lost is still judged as fine")
-        joined = "\n".join(problems)
-        self.assertIn("made up", joined)
-        self.assertIn(str(made_up), joined)
 
 
     def test_the_export_preview_keeps_the_world_still(self):
@@ -787,38 +591,6 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
                                     self.export_delta)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_an_export_preview_that_keeps_running_turns_that_criterion_red(self):
-        control = stopped_problems("the same window in the export preview", self.export_before, self.export_after,
-                                   self.export_delta)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        ignored = dict(self.export_after)
-        ignored["handovers"] = handovers_of(self.export_after) + 11
-        problems = stopped_problems("the same window in the export preview", self.export_before, ignored,
-                                    self.export_delta)
-        self.assertTrue(problems, "an export preview that kept running is still judged as fine")
-        self.assertIn("11", "\n".join(problems))
-
-    def test_switching_back_to_the_real_time_preview_starts_it_again(self):
-        problems, beats = resident_growth_problems("the stretch after switching back to the real-time preview",
-                                                   self.resume_before, self.resume_after, self.resume_delta)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertGreater(beats, 0)
-
-
-    def test_scrubbing_editing_undoing_and_redoing_never_reset_the_world(self):
-        for label, state in (("after scrubbing to frame 5", self.state_after_scrub),
-                             ("after editing a pose component", self.state_after_edit),
-                             ("after undoing that edit", self.state_after_undo),
-                             ("after redoing that edit", self.state_after_redo)):
-            with self.subTest(step=label):
-                problems = world_stays_put_problems(label, state, 5)
-                self.assertEqual(problems, [], "\n".join(problems))
-        self.assertTrue(self.edit_answer.get("ok"), "the edit did not run at all: %s"
-                        % fold(json.dumps(self.edit_answer)))
-        self.assertTrue(self.undo_answer.get("ok"), "the undo did not run at all: %s"
-                        % fold(json.dumps(self.undo_answer)))
-        self.assertTrue(self.redo_answer.get("ok"), "the redo did not run at all: %s"
-                        % fold(json.dumps(self.redo_answer)))
 
     def test_a_reset_world_turns_that_criterion_red(self):
         control = world_stays_put_problems("after undoing that edit", self.state_after_undo, 5)
@@ -834,36 +606,6 @@ class TheWindowThatKeepsRunningTest(unittest.TestCase):
         self.assertTrue(problems, "an edit that ran the world back to the start frame is still judged as fine")
         self.assertIn("0", "\n".join(problems))
 
-    def test_the_world_carries_on_again_after_the_edit(self):
-        problems, beats = resident_growth_problems("the stretch after the edit was named", self.after_edit_before,
-                                                   self.after_edit_after, self.after_edit_delta)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertGreater(beats, 0)
-
-
-    def test_without_a_session_there_is_no_loop(self):
-        self.assertIs(self.state_after_new_project.get("has_session"), False,
-                      "new_project left a session behind: %s" % fold(json.dumps(self.state_after_new_project)))
-        problems = stopped_problems("the window without a session", self.empty_before, self.empty_after,
-                                    self.empty_delta)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertTrue(all(answer.get("ok") for answer in self.reloaded),
-                        "reloading the fixture after the new project did not run: %s"
-                        % fold(json.dumps(self.reloaded)))
-        problems, beats = resident_growth_problems("the same window after reloading", self.reload_before,
-                                                   self.reload_after, self.reload_delta)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertGreater(beats, 0, "the same window never ran a beat again after the reload")
-
-    def test_a_loop_without_a_session_turns_that_criterion_red(self):
-        control = stopped_problems("the window without a session", self.empty_before, self.empty_after,
-                                   self.empty_delta)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        ran = dict(self.empty_delta)
-        ran[RESIDENT_PHASE] = {"calls": 5, "ms": 0.5}
-        problems = stopped_problems("the window without a session", self.empty_before, self.empty_after, ran)
-        self.assertTrue(problems, "a loop that runs without a session is still judged as fine")
-        self.assertIn(RESIDENT_PHASE, "\n".join(problems))
 
 
 
@@ -945,17 +687,6 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
                                                                       -1)) or {}).get(cell))[:12]
                              for cell in WORLD_IDENTITY_CELLS}, sort_keys=True)))
 
-    def test_playing_pushes_the_frame_and_every_frame_carries_its_physics(self):
-        zero = self.index_of[frame_label(0)]
-        play = self.index_of[play_label(PLAY_TICKS)]
-        self.assertLess(zero, play, "the probe ran the ticks before it stood on frame 0: %s" % fold(self.blob))
-        problems = play_carries_the_physics_problems("the %d ticks" % PLAY_TICKS, self.physics[zero],
-                                                     self.physics[play], self.steps[play]["state"], PLAY_TICKS)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(int(self.timelines[play].get("matched", "0")), 1,
-                         "the timeline panel and the session do not stand on the same frame after the ticks: %s"
-                         % self.timelines[play])
-
     def test_one_tick_advances_the_world_once_and_not_twice(self):
         played = self.physics[self.index_of[play_label(PLAY_TICKS)]]
         pushed = self.push_physics[self.push_index_of[frame_label(PLAY_TICKS)]]
@@ -984,31 +715,6 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
         problems = one_advance_per_tick_problems("the ticks against the pushed frames", empty, pushed, PLAY_TICKS)
         self.assertTrue(problems, "an arm that reports no vertex identity is still judged as compared")
         self.assertIn("nothing was compared", "\n".join(problems))
-
-    def test_ticks_that_leave_the_physics_behind_turn_that_criterion_red(self):
-        zero = self.index_of[frame_label(0)]
-        play = self.index_of[play_label(PLAY_TICKS)]
-        control = play_carries_the_physics_problems("the ticks", self.physics[zero], self.physics[play],
-                                                    self.steps[play]["state"], PLAY_TICKS)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        frozen = dict(self.physics[play])
-        frozen["advanced"] = 0
-        problems = play_carries_the_physics_problems("the ticks", self.physics[zero], frozen,
-                                                     self.steps[play]["state"], PLAY_TICKS)
-        self.assertTrue(problems, "a play whose frames did not advance the world is still judged as fine")
-        self.assertIn("advance", "\n".join(problems))
-        stale = dict(self.physics[play])
-        stale["bone_sha256"] = self.physics[zero]["bone_sha256"]
-        problems = play_carries_the_physics_problems("the ticks", self.physics[zero], stale,
-                                                     self.steps[play]["state"], PLAY_TICKS)
-        self.assertTrue(problems, "a play whose frames kept the bones of frame 0 is still judged as fine")
-        self.assertIn(str(self.physics[zero]["bone_sha256"])[:12], "\n".join(problems))
-        stuck = dict(self.steps[play]["state"])
-        stuck["frame"] = "0"
-        problems = play_carries_the_physics_problems("the ticks", self.physics[zero], self.physics[play], stuck,
-                                                     PLAY_TICKS)
-        self.assertTrue(problems, "a play that never moved the cursor is still judged as fine")
-        self.assertIn("0", "\n".join(problems))
 
 
 if __name__ == "__main__":

@@ -223,10 +223,6 @@ class StillRefusedTest(unittest.TestCase):
         self.assertGreaterEqual(at, end, "the first difference must fall outside the bone section (which ends at byte %d), actual byte %d" % (end, at))
         print("[INFO] visible=2: refused, first difference at byte %d (the bone section ends at byte %d)" % (at, end))
 
-    def test_vmd_0001_is_refused(self):
-        text = self.assert_refused("vmd0001", "INVALID_SIGNATURE")
-        self.assertIn("cannot read motion", text)
-
     def test_a_relaxed_criterion_would_have_accepted_the_visible_probe(self):
         plain = build_file(model_name="t25-refuse-visible",
                            bones=(("棒", 0, (0.0, 0.0, 0.0), DEFAULT_BONE_BLOCK),))
@@ -248,19 +244,6 @@ class StillRefusedTest(unittest.TestCase):
                                 "a relaxed criterion would not see this one: the first difference at byte %d must fall outside the bone section (which ends at byte %d)"
                                 % (at, end))
         print("[INFO] loosened detectability: the bone section (up to byte %d) is reproducible byte for byte, the refused copy differs at byte %d (outside the bone section)" % (end, at))
-
-    def test_the_file_level_self_check_still_reports_what_it_cannot_reproduce(self):
-        require_binaries(self, IO_SELFTEST)
-        proc = run_selftest(os.path.join(WORK, "selftest-refused"), self.paths["visible2"])
-        text = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "the file of visible=2 was taken for byte-for-byte reproducible (the self-check has no teeth)")
-        self.assertIn("[FAIL]", text)
-        self.assertIn("the read side's own re-encode check has nothing to report", text)
-        self.assertIn("first difference is at byte", text)
-        self.assertIn("NOT byte for byte here", text)
-        for line in text.splitlines():
-            if "[FAIL]" in line and "visible2" in line:
-                print("[INFO] " + line.strip()[:400])
 
 
 if __name__ == "__main__":

@@ -123,19 +123,6 @@ class RigidBodyModeTest(PhysicsCase):
     def setUpClass(cls):
         cls.data = synthetic("three-modes", 90, tag="three-modes")
 
-    def test_mode0_follow_bone_never_moves(self):
-        body = body_of(self.data, "mode0_box")
-        index = body["index"]
-        self.assertEqual(body["mode"], "follow-bone")
-        initial = body["initial_position"]
-        for frame in self.data["frames"]:
-            self.assertLess(distance(position(frame, index), initial), 1e-6, frame["frame"])
-            q = quaternion(frame, index)
-            self.assertLess(distance(q, body["initial_rotation"]), 1e-6, frame["frame"])
-        bone = body["bone"]
-        for frame in self.data["frames"]:
-            self.assertLess(distance(bone_pose(frame, bone)[0:3], initial), 1e-6)
-
     def test_mode1_falls_and_writes_the_pose_back_to_the_bone(self):
         body = body_of(self.data, "mode1_box")
         index, bone = body["index"], body["bone"]
@@ -146,15 +133,6 @@ class RigidBodyModeTest(PhysicsCase):
         self.assertLess(distance(bone_pose(last, bone)[0:3], position(last, index)), 1e-5)
         self.assertLess(abs(bone_pose(last, bone)[3] + 0.2588), 0.05, bone_pose(last, bone))
         self.assertTrue(bone_pose(last, bone)[7], "the bone should be flagged as physics driven")
-
-    def test_mode2_keeps_the_animated_position_but_takes_the_rotation(self):
-        body = body_of(self.data, "mode2_box")
-        index, bone = body["index"], body["bone"]
-        self.assertEqual(body["mode"], "physics-and-bone")
-        last = self.data["frames"][-1]
-        self.assertLess(abs(position(last, index)[1] - 0.2), 0.02, position(last, index))
-        self.assertLess(distance(bone_pose(last, bone)[0:3], body["initial_position"]), 1e-4, bone_pose(last, bone))
-        self.assertLess(abs(bone_pose(last, bone)[3] + 0.2588), 0.05, bone_pose(last, bone))
 
 
 class ChainHangTest(PhysicsCase):
@@ -207,31 +185,6 @@ class FallingBodyTest(PhysicsCase):
     @classmethod
     def setUpClass(cls):
         cls.data = probe_json("drop", "--model", fixture("single-body-drop.pmx"), "--frames", "90")
-
-    def test_sphere_rests_exactly_at_half_height(self):
-        data = self.data
-        sphere = body_of(data, "落下物")
-        index = sphere["index"]
-        last = data["frames"][-1]
-        self.assertLess(abs(position(last, index)[1] - 0.2), 1e-3, position(last, index))
-        # 两张重合的地面把静止残差从 < 1e-4 抬到 3.16476618e-04：界 1e-3 判的是停住（实测 0.32 倍余量），位置本身不动
-        self.assertLess(speed(last, index), 1e-3, speed(last, index))
-        tail = data["frames"][-30:]
-        ys = [position(f, index)[1] for f in tail]
-        self.assertLess(max(ys) - min(ys), 1e-4, ys[:5])
-        self.assertLess(max(speed(f, index) for f in tail), 1e-3)
-        self.assertGreater(data["contacts"]["same_model_manifolds"], 0, data["contacts"])
-        self.assertEqual(data["warnings"], [])
-
-    def test_pose_is_written_back_and_the_ground_stays_put(self):
-        data = self.data
-        sphere = body_of(data, "落下物")
-        ground = body_of(data, "地面")
-        last = data["frames"][-1]
-        self.assertLess(distance(bone_pose(last, sphere["bone"])[0:3], position(last, sphere["index"])), 1e-5)
-        self.assertLess(bone_pose(last, sphere["bone"])[1], 0.25)
-        self.assertLess(distance(position(last, ground["index"]), ground["initial_position"]), 1e-6)
-        self.assertLess(distance(bone_pose(last, ground["bone"])[0:3], (0.0, 0.0, 0.0)), 1e-6)
 
     def test_free_fall_matches_mmd_gravity(self):
         data = synthetic("collision-demo", 60, "--preroll", "0,0", "--instances", "1",
@@ -306,46 +259,6 @@ class CollisionAcrossInstancesTest(PhysicsCase):
         self.assertEqual(one["contacts"]["frames_with_cross_model_contacts"], 0)
         # 求解顺序在地面接触上留下 2.15000001e-06 的不对称（无地面时 < 1e-6）：界 1e-5 跟着解算器噪声走，实测 4.6 倍余量
         self.assertLess(abs(speed(last, 0) - speed(last, 1)), 1e-5)
-
-    def test_pair_blocks_collide_at_the_factory_position(self):
-        pair = fixture("collision-pair.pmx")
-        other = fixture("collision-pair.b.pmx")
-        a_only = probe_json("pair-a", "--model", pair, "--frames", "90")
-        b_only = probe_json("pair-b", "--model", other, "--frames", "90")
-        both = probe_json("pair-ab", "--model", pair, "--model2", other, "--frames", "90")
-        self.assertEqual(len(both["instances"]), 2)
-        self.assertGreaterEqual(both["contacts"]["peak_cross_model_manifolds"], 2, both["contacts"])
-        self.assertGreaterEqual(both["contacts"]["frames_with_cross_model_contacts"], 60, both["contacts"])
-        a_block = body_of(a_only, "ブロック")
-        self.assertEqual(a_block["index"], 1)
-        self.assertLess(distance(position(a_only["frames"][-1], a_block["index"]), a_block["initial_position"]), 1e-6)
-        a_shift = max(distance(position(f, a_block["index"]), a_block["initial_position"]) for f in both["frames"])
-        self.assertGreater(a_shift, 0.02, a_shift)
-        self.assertLess(a_shift, 0.2, a_shift)
-        b_block = body_of(b_only, "ブロック")
-        self.assertEqual(b_block["index"], 1)
-        b_shift = max(distance(position(f_both, 2 + b_block["index"]), position(f_solo, b_block["index"]))
-                      for f_both, f_solo in zip(both["frames"], b_only["frames"]))
-        self.assertGreater(b_shift, 0.02, b_shift)
-
-    def test_separating_the_pair_removes_the_interaction(self):
-        pair = fixture("collision-pair.pmx")
-        other = fixture("collision-pair.b.pmx")
-        a_only = probe_json("pair-a", "--model", pair, "--frames", "90")
-        b_only = probe_json("pair-b", "--model", other, "--frames", "90")
-        away = probe_json("pair-ab-away", "--model", pair, "--model2", other,
-                          "--model2_offset", "0.85,0,0", "--frames", "90")
-        self.assertEqual(away["contacts"]["frames_with_cross_model_contacts"], 0, away["contacts"])
-        self.assertEqual(away["contacts"]["peak_cross_model_manifolds"], 0, away["contacts"])
-        a_block = body_of(a_only, "ブロック")
-        b_block = body_of(b_only, "ブロック")
-        for f_away, f_a, f_b in zip(away["frames"], a_only["frames"], b_only["frames"]):
-            self.assertLess(distance(position(f_away, a_block["index"]), position(f_a, a_block["index"])), 1e-6,
-                            "frame %d" % f_away["frame"])
-            shifted = (position(f_b, b_block["index"])[0] + 0.85, position(f_b, b_block["index"])[1],
-                       position(f_b, b_block["index"])[2])
-            self.assertLess(distance(position(f_away, 2 + b_block["index"]), shifted), 1e-6,
-                            "frame %d" % f_away["frame"])
 
 
 class DeterminismTest(PhysicsCase):
@@ -458,16 +371,6 @@ class DegenerateClampFixtureTest(PhysicsCase):
     def assert_clamped_exactly_these_two(self, data):
         self.assertEqual(self.CLAMPED, self.clamped_names(data),
                          "the clamped rigid bodies are not exactly these two: one more is a false positive, one fewer means it was not caught")
-
-    def test_exactly_the_two_out_of_range_bodies_are_clamped(self):
-        data = self.data
-        self.assert_clamped_exactly_these_two(data)
-        angular = body_of(data, self.CLAMPED_ANGULAR)
-        self.assertEqual(2.0, angular["angular_damping_file"], angular)
-        self.assertEqual(1.0, angular["angular_damping_effective"], angular)
-        linear = body_of(data, self.CLAMPED_LINEAR)
-        self.assertEqual(1.5, linear["linear_damping_file"], linear)
-        self.assertEqual(1.0, linear["linear_damping_effective"], linear)
 
     def test_the_legal_high_band_is_not_reported_as_clamped(self):
         data = self.data

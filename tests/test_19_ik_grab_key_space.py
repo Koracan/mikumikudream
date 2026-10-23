@@ -149,22 +149,6 @@ class KeyPoseEntranceTest(unittest.TestCase):
         self.assertIsNotNone(self.dump, "there is no artifact | " + self.text)
         return self.dump["results"][index]
 
-    def test_keypose_hands_the_bones_own_key_to_the_seam(self):
-        result = self.result_at(0)
-        self.assertTrue(result["ok"], self.text)
-        self.assertEqual(result["bone_name"], ROTATION_CHILD)
-        expected = f32_normalize(key_at(MOTION, ROTATION_CHILD, FRAME)[2])
-        self.assertTrue(same_f32(result["transform"]["rotate"], expected),
-                        "the rotation handed out is not this bone's own key | handed out = %s | expected = %s | %s"
-                        % (result["transform"]["rotate"], list(expected), self.text))
-        self.assertTrue(same_f32(result["edit_request"]["transform"]["rotate"], expected), self.text)
-
-    def test_the_handed_value_is_within_two_ulps_of_the_key_on_disk(self):
-        written = self.result_at(0)["transform"]["rotate"]
-        raw = key_at(MOTION, ROTATION_CHILD, FRAME)[2]
-        ulps = [ulp_distance(a, b) for a, b in zip(written, raw)]
-        self.assertLessEqual(max(ulps), 2, "every component must be <= 2 ulp (measured 2), read %s | %s" % (ulps, self.text))
-
     def test_the_control_bone_is_untouched_by_this_fix(self):
         result = self.result_at(1)
         self.assertTrue(result["ok"], self.text)

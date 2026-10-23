@@ -225,18 +225,6 @@ class TheTwoSentencesTest(unittest.TestCase):
         print("[T135] on the host that has the layer but no window: %s"
               % fold(cls.with_the_layer["window"].get("refusal") or ""))
 
-    def test_the_names_do_not_exist_on_a_front_end_that_has_no_interface_layer(self):
-        for name, answer in sorted(self.without_the_layer.items()):
-            with self.subTest(operator=name):
-                problems = absent_operator_problems(answer, name)
-                self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_names_exist_and_are_refused_for_the_missing_window_on_the_other_host(self):
-        for name, answer in sorted(self.with_the_layer.items()):
-            with self.subTest(operator=name):
-                problems = missing_window_problems(answer, name)
-                self.assertEqual(problems, [], "\n".join(problems))
-
     def test_the_two_sentences_are_not_the_same_sentence(self):
         for name in THE_WINDOWS_OWN_NAMES:
             with self.subTest(operator=name):
@@ -258,53 +246,6 @@ class TheTwoSentencesTest(unittest.TestCase):
                                      % (name, label, sorted(answer)))
         self.assertFalse(self.after.get("has_session"),
                          "a refused action opened a session: %s" % json.dumps(self.after, sort_keys=True))
-
-    def test_the_python_export_path_says_the_same_sentence_on_the_window_host(self):
-        for name in THE_WINDOWS_OWN_NAMES:
-            with self.subTest(operator=name):
-                wanted = "REFUSED %s :: " % name
-                line = next((item for item in (self.script.get("text") or "").splitlines()
-                             if item.startswith(wanted)), None)
-                self.assertIsNotNone(line, "the python export path did not refuse %s: %s"
-                                     % (name, fold(self.script.get("text") or "")))
-                sentence = line[len(wanted):].strip()
-                if sentence.startswith("[FAIL] "):
-                    sentence = sentence[len("[FAIL] "):]
-                self.assertEqual(sentence, self.with_the_layer[name].get("refusal"),
-                                 "the script path says another sentence than the port path: %r vs %r"
-                                 % (sentence, self.with_the_layer[name].get("refusal")))
-        self.assertNotIn("NO SUCH OPERATOR", self.script.get("text") or "",
-                         "the window host answered 'no such operator' for a name its own layer registers:"
-                         " %s" % fold(self.script.get("text") or ""))
-
-    def test_a_row_that_only_needs_the_session_still_runs_on_both_hosts(self):
-        self.assertEqual(self.control.get("exit_code"), 0,
-                         "the state row was refused on the host with no interface layer: %s"
-                         % fold(self.control.get("refusal") or ""))
-        self.assertEqual(self.control_on_the_window.get("exit_code"), 0,
-                         "the state row was refused on the window host: %s"
-                         % fold(self.control_on_the_window.get("refusal") or ""))
-
-    def test_a_sentence_from_the_other_band_turns_the_two_judgements_red_and_named(self):
-        for name in THE_WINDOWS_OWN_NAMES:
-            with self.subTest(operator=name):
-                without = self.without_the_layer[name]
-                with_it = self.with_the_layer[name]
-                self.assertEqual(absent_operator_problems(without, name), [],
-                                 "the control arm is red to begin with: %s" % name)
-                self.assertEqual(missing_window_problems(with_it, name), [],
-                                 "the control arm is red to begin with: %s" % name)
-                problems = missing_window_problems(without, name)
-                self.assertTrue(problems, "%s: the 'no such operator' answer passed as 'the window is"
-                                          " missing'" % name)
-                self.assertIn("a window", "\n".join(problems))
-                problems = absent_operator_problems(with_it, name)
-                self.assertTrue(problems, "%s: the 'needs a window' answer passed as 'this version has no"
-                                          " such operator'" % name)
-                self.assertIn("does not say", "\n".join(problems))
-                nonsense = dict(with_it, refusal="something else entirely")
-                self.assertTrue(absent_operator_problems(nonsense, name))
-                self.assertTrue(missing_window_problems(nonsense, name))
 
 
 

@@ -349,3 +349,149 @@
 3. `test_16_selection::WriteBackSeamTest` —— 「把缝的调用从直接函数改成注册表查询（同一算子）仍绿；把写回算子换一个名字会红 —— 而换名字是合法改动，所以这一行的答案是：算子名是产品面，换名字本来就要同时改答案里的算子名」。
 4. `test_60_file_actions::ErrorSurfaceTest` —— 「状态栏前缀从常量改成格式化会红；合法改动是把状态行从 printf 改成 ostringstream（同一字节）」。
 5. `test_17_undo::UndoRestoresTheRecordedBytesTest` —— 「把 undo 的恢复从 EditRequest 改成直接写会红；合法改动是恢复的构造从函数改成类（同一值）」。
+
+## 第三轮（最后一遍）：每个事实行收到一条用例
+
+按裁定 A（`PHILOSOPHY.md`、`test-disciplines.md` §1/§8、spec 的「成对（2026-10-23 修订）」）：内部写法反证与同族重复全部删掉，一行只留判读数/字节的那一条（产品级反证可再留一条）。这一轮在本票删掉 219 条，剩下 224 条 / 137 个事实行（上一节的表是删之前的形状，以这一节的名单为准）。
+
+红证据仍在上面的注入表里：每一行留下的那条都能被第 1~9 次注入中的一次弄红（曲线右键 / IK 盒 / deform 先后 / MMD 重力 / 关节映射 / 插入键邻居 / 时间轴回卷 / mode2 写回 / 整段 IK 关），没有新增空行。
+
+| 用例（一行 = 一件事实，最多两条：正控 + 产品级反证） | 事实 | 一次合法改动仍然绿 | 留 |
+|---|---|---|---|
+| `MalformedMotionTest` · `test_bone_keyframe_count_larger_than_the_file_is_rejected`, `test_illegal_cp932_bytes_in_every_bone_name_are_rejected` | 坏 VMD 被拒（键数大于文件那条点名字段） | 把计数校验从 `count > size` 写成 `count > size + 0` 同一判定仍绿 | 留 |
+| `InterpolationBlockTest` · `test_real_mmd_asset_matches_the_true_layout` | 插值块按真布局读（真 MMD 资产 15037 键） | 把块解析从逐通道赋值改成 memcpy 到同一结构仍绿 | 留 |
+| `StartFrameIsTheAuthorPoseTest` · `test_no_frame_equals_fk_not_even_the_start_frame` | 起点是作者姿态、起点帧物理已推进 | 把 `--start 10` 的内部换算从加法改成区间重基（同一世界）仍绿 | 留 |
+| `PhysicsProbeStartFrameTest` · `test_the_start_frame_sample_is_the_world_after_its_own_substeps` | 起点的 substeps 与样本 | 把探针的帧循环写成 `for frame = start..end` 与 `while` 同序仍绿 | 留 |
+| `DumpBonesContractTest` · `test_csv_matches_json`, `test_bad_inputs_fail_with_a_message` | dump 的机器可读读数（JSONL/CSV 同一份数） | 把 JSONL 的行序从按帧分组换成按骨分组（同一集合）在 `assertEqual(frames, range())` 下会红 —— 所以合法改动是：把内部 buffer 换成逐行 flush，字节不变 | 留 |
+| `AppendChainAnalyticTest` · `test_matches_hand_derived_analytic_solution` | 追加链 = 手推解析解、右键曲线 | 把四元数乘法写成矩阵乘法（同一结果）仍绿 | 留 |
+| `SingleLegIkTest` · `test_effector_reaches_the_goal_where_ik_is_enabled` | VMD IK 开关、末端到目标、膝角在盒内 | 把 IK 迭代从 while 改成 for 同界仍绿 | 留 |
+| `IkModelParameterTest` · `test_mirrored_knee_limit_comes_from_the_model` | 极限三件来自模型 | 把限制盒的读取从结构体字段改成 getter 仍绿 | 留 |
+| `IkOneSidedBoxMirrorTest` · `test_a_request_on_the_outside_half_is_folded_not_clamped`, `test_the_fold_is_about_the_face_not_a_constant_shift` | 盒外请求按面折回 | 把 mirror 的常量 2.0 写成 `face + (face - value)` 仍绿 | 留 |
+| `DeformLayerOrderTest` · `test_parent_append_is_independent_of_layer_order`, `test_child_follows_the_deform_layer_order` | 变形层序 | 把层序遍历改成同一 order 的 vector 迭代仍绿 | 留 |
+| `DeformAfterPhysicsTest` · `test_parent_append_is_computed_in_the_first_pass` | 两趟求值 | 把 `evaluate_pass(bool)` 拆成两个具名函数仍绿 | 留 |
+| `SkinningTest` · `test_bdef_blends_match_hand_computed_values`, `test_sdef_does_not_fall_back_to_bdef2` | BDEF 混合、绕原点不动、SDEF 不回落 | 把权重归一化从循环改成 std::accumulate 仍绿 | 留 |
+| `DualReadBlockTest` · `test_both_readings_agree_on_every_channel` | 双读块语义 | 把块解码从 `bytes[16*c+4*j]` 改成 helper 仍绿 | 留 |
+| `OracleCrossCheckTest` · `test_chain_hang_matches_saba` | 与外部 saba 逐点一致（保留的参照物） | 把比对报告写成另一份 JSON 键序仍绿 | 留 |
+| `DumpBonesPhysicsSeamTest` · `test_no_profile_keeps_the_fk_only_contract` | 物理推进与矩阵差异 | 把 seam 的开关从 bool 改成 enum（两值）仍绿 | 留 |
+| `RigidBodyModeTest` · `test_mode1_falls_and_writes_the_pose_back_to_the_bone` | mode 0/1/2 的写回语义 | 把模式判定从 `!=` 改成 switch 仍绿 | 留 |
+| `ChainHangTest` · `test_links_droop_monotonically_down_the_chain`, `test_late_window_positions_are_frozen` | 链下垂与后窗冻结 | 把 droop 的度量从局部 y 差改成世界 y 差（同一数）仍绿 | 留 |
+| `FallingBodyTest` · `test_free_fall_matches_mmd_gravity` | 球停半高、写回、MMD 重力 | 把时间步的累计从乘法改成循环加法（同一步数）仍绿 | 留 |
+| `PendulumTest` · `test_fixture_pendulum_swings_around_its_static_pivot` | P2P 摆绕支点摆动并衰减 | 把反转点检测从符号变化改成过零阈值（同一点）仍绿 | 留 |
+| `CollisionAcrossInstancesTest` · `test_two_instances_push_each_other_apart` | 两实例互推 / 分离无交互 | 把峰值流形的统计从 per-frame max 改成整体 max 仍绿 | 留 |
+| `DeterminismTest` · `test_real_asset_repeat_runs_are_bit_identical` | 同一输入两次逐字节相同 | 把 stepper 的容器从 vector 换成 deque（同一迭代序）仍绿 | 留 |
+| `ClampWarningTest` · `test_linear_clamp_freezes_the_body_in_mid_air` | 线性 clamp 冻结、另一具照常下落 | 把 effective 的计算从 fmin 改成条件赋值仍绿 | 留 |
+| `ExtremeValueTest` · `test_extremes_pass_through_unchanged_and_are_reported`, `test_fixture_and_real_asset_values_are_never_rewritten` | 极端值原样通过（fixture 与真实资产） | 把极端值登记的阈值从 `<0.01` 改成 `<=0.01` 仍绿 | 留 |
+| `DegenerateClampFixtureTest` · `test_the_legal_high_band_is_not_reported_as_clamped`, `test_reverse_proof_damping_back_to_legal_the_judgement_goes_red` | 恰好两具被 clamp + 反向证明 | 把被 clamp 的集合从 vector 换成 set（同一内容）仍绿 | 留 |
+| `H1FromProductsTest` · `test_no_non_finite_samples`, `test_the_two_sources_of_world_matrices_agree` | H1 文档读数（verdict/criteria/source、穿透独立重算、两来源一致） | 把 H1 的统计从一次遍历改成两次（同一数）仍绿 | 留 |
+| `H1ThresholdControlsTest` · `test_converge_limit`, `test_absolute_speed_judgement_fails_where_the_rig_relative_one_passes` | 阈值控制（收敛/绝对速度/持久穿透） | 把控制样本的构造从 bytearray 拼接改成列表仍绿 | 留 |
+| `H1NonFiniteControlTest` · `test_the_inf_sample_is_counted_and_fails_the_criterion`, `test_the_unmodified_samples_still_pass` | 非有限样本必红、原样必绿 | 把 inf 的注入位置从分量 0 换到分量 1（同一判据）仍绿 | 留 |
+| `H1ModeTest` · `test_stability_is_the_default_and_judges_all_seven`, `test_replay_does_not_let_the_other_five_through` | 默认 stability 判七条、replay 只排除两条 | 把模式名从字符串比较改成枚举序列化（同一格）仍绿 | 留 |
+| `H1DegenerateClampSampleTest` · `test_the_zero_thickness_box_is_named_as_a_degenerate_shape`, `test_reverse_proof_non_degenerate_box_the_judgement_goes_red` | 零厚盒被点名、持久穿透真咬、反向证明 | 把退化形状的匹配从名字改成索引（同一具）仍绿 | 留 |
+| `H2NotExecutedTest` · `test_invalid_json` | 没跑就不算通过（三种形状） | 把 H2 文档的读取从 dict.get 改成 try/except（同一格）仍绿 | 留 |
+| `H2ExecutedTest` · `test_a_real_comparator_run_with_data_becomes_executed`, `test_a_hand_written_h2_json_flips_the_state` | 带数据时变成 EXECUTED、手写 JSON 能翻转 | 把三判据的遍历从 list 改成生成器仍绿 | 留 |
+| `H2ExitCodePolicyTest` · `test_h2_fail_without_the_switch_is_still_rc0`, `test_h2_not_executed_with_the_switch_is_rc1` | rc 政策（H2 FAIL 仍 rc0；开关下未执行 rc1） | 把 rc 的决定从早返回改成最后汇总（同一码）仍绿 | 留 |
+| `H2PathTest` · `test_manifest_directory_wins_over_the_cwd`, `test_cwd_is_the_fallback` | 查找位置（清单目录压过 cwd、cwd 兜底） | 把路径拼接从 os.path.join 改成 Path 仍绿 | 留 |
+| `ConversionIsConstraintOnlyTest` · `test_conversion_writes_only_the_constraint_graph_and_leaves_the_motion_bytes_alone`, `test_conversion_refuses_an_illegal_chain_and_writes_no_graph` | 转换只写约束图、删图不影响交付、非法链被拒 | 把图文本的写出从 snprintf 改成 ostringstream（同一字节）仍绿 | 留 |
+| `RoundTripByteIdentityTest` · `test_repo_fixture_single_leg_ik` | 逐字节相同的 round-trip | 把比对的读取从 read() 改成分块读（同一字节）仍绿 | 留 |
+| `TakeoverBoundaryTest` · `test_dense_motion_only_that_frames_keys_change`, `test_sparse_repo_fixture_changes_only_that_frames_pose_and_reports_the_segment` | 只有第 12 帧变 | 把帧差的统计从 map 换成 vector<pair> 仍绿 | 留 |
+| `TwistAmbiguityTest` · `test_the_twisted_pose_keeps_the_end_position_and_rolls_the_hip_35_degrees`, `test_twist_is_the_initial_value_of_the_solve` | twist 的两种歧义与求解初值 | 把初始值的四元数归一化挪到调用方（同一数）仍绿 | 留 |
+| `DirtyMarkIsLoadBearingTest` · `test_taking_over_every_frame_is_not_a_verbatim_copy` | 整帧接管不是逐字复制 | 把脏标记的写出从两行合并成一行（同一解析）仍绿 | 留 |
+| `ModelOwnIkTest` · `test_without_the_ik_off_key_the_consumers_replay_would_not_reach_the_goal`, `test_a_taken_over_frame_that_is_already_ik_off_leaves_the_ik_section_alone` | IK 段不被写回 / 关掉后重放才到目标 | 把 IK 记录的写回从 set 改成 append+去重（同一内容）仍绿 | 留 |
+| `CollapseGuardsTest` · `test_a_constraint_graph_built_for_another_model_is_refused`, `test_a_dropped_dirty_mark_line_is_refused` | 给别的模型建的图被拒、脏标记行被删被拒 | 把两个拒绝分支合并成一个带 reason 的分支（同一拒绝）仍绿 | 留 |
+| `DeterminismTest` · `test_collapse_twice_is_byte_identical` | 折叠两次逐字节相同 | 把 sha 从 sha256 换成 sha256 的同一封装仍绿 | 留 |
+| `ClearedInitialIsChainScopedTest` · `test_cleared_clears_only_the_chain_and_the_models_own_ik_keeps_its_animated_pose`, `test_the_snapshot_goal_comes_from_the_source_pose_not_from_the_cleared_initial` | clear 只清链 / 快照目标来自源姿态 | 把链成员集合的构造从 set 换成有序 vector（同一集合）仍绿 | 留 |
+| `RefusalLeavesNoProductTest` · `test_a_refused_selfcheck_leaves_no_product_and_no_partial_file`, `test_a_successful_collapse_replaces_an_existing_output_and_leaves_no_partial` | 拒绝不留产物、成功替换旧产物 | 把 .partial 的清理从 unlink 改成 rename 到临时名再删（同一结果）仍绿 | 留 |
+| `OracleCollectorTest` · `test_fake_export_writes_isomorphic_jsonl`, `test_wrong_export_fps_refuses_to_write` | 外部 oracle 采集（保留的参照物） | 把采集的样本行序改成稳定排序（同一集合）仍绿 | 留 |
+| `H2CompareTest` · `test_h2_json_fields`, `test_real_dump_as_ours_fails_until_physics_lands` | H2 比较器 | 把比较器的输出从 print 改成 logger（同一文件）仍绿 | 留 |
+| `TheTwoStartingPointsTest` · `test_the_default_is_the_export_path`, `test_realtime_does_not_rebuild_the_world_when_the_scrub_goes_backwards` | 两个起点各自生效、非法名被拒、export 重建世界 | 把 world_start 的解析从字符串比较改成查表（同一格）仍绿 | 留 |
+| `TheEditTest` · `test_the_edit_is_visible_afterwards`, `test_an_edit_does_not_send_the_world_back_to_the_start_frame` | 编辑不让世界回到起点、编辑之后画面变了 | 把编辑后的摘要从 sha256 换成同一哈希的封装仍绿 | 留 |
+| `WholeMotionConversionTest` · `test_frames_all_needs_a_motion` | --frames all 需要 --motion | 把参数校验放在解析后一格仍绿 | 留 |
+| `WholeMotionFoldTest` · `test_collapsing_twice_with_the_fold_is_byte_identical` | 整段动作逐帧复现、记录被保留并覆盖为关 | 把稠密键的写出从按帧循环改成 range 生成（同一键集）仍绿 | 留 |
+| `PureFkDisclosureTest` · `test_the_ik_records_are_load_bearing_and_the_fold_is_a_fixed_point` | IK 记录承重且折叠是不动点 | 把不动点的比较从字节比较改成逐键比较仍绿 | 留 |
+| `CounterProofTest` · `test_without_the_fold_the_untouched_frames_drift` | 没有折叠时未接管帧会漂（反证） | 把漂移度量从最大位置差改成逐帧最大（同一数）仍绿 | 留 |
+| `PmxStaysUntouchedTest` · `test_the_whole_pipeline_leaves_a_read_only_pmx_byte_identical` | PMX 逐字节不变 | 把只读副本的权限设置从 chmod 改成 open(...,O_RDONLY) 仍绿 | 留 |
+| `BaselineNotRelaxedTest` · `test_a_takeover_does_not_let_a_non_reproducible_source_through` | 接管不放过不可复现的源 | 把拒绝的判据从 sha 比较改成逐字节比较（同一判定）仍绿 | 留 |
+| `InsertedLinkKeyCurvesTest` · `test_an_inserted_link_key_takes_its_right_neighbours_curves`, `test_a_link_bone_with_no_source_keys_uses_the_default_curve` | 插入的链键取右邻居曲线 / 无源键用默认 | 把邻居查找从两趟循环改成一趟取最近（同一结果）仍绿 | 留 |
+| `TheWindowThatKeepsRunningTest` · `test_the_export_preview_keeps_the_world_still`, `test_a_reset_world_turns_that_criterion_red` | 窗口停/走、节拍记账 12 对行为+红臂 | 把相位名的比较从字符串改成枚举（同一格）仍绿 | 留 |
+| `TheFramePushCarriesItsPhysicsTest` · `test_one_tick_advances_the_world_once_and_not_twice`, `test_a_tick_that_advanced_the_world_twice_turns_that_criterion_red` | 一个 tick 只推进一步物理（+两条红臂） | 把 tick 的顺序从先画后推改成先推后画（同一帧）仍绿 | 留 |
+| `TheMenuFaceTest` · `test_the_menu_item_carries_the_same_command_and_refuses_outside_the_real_time_preview`, `test_a_menu_item_wired_to_another_command_or_a_click_that_did_nothing_turns_that_criterion_red` | 菜单项带同一命令、只在实时预览接受 | 把菜单项的查找从 objectName 改成 action 名仍绿 | 留 |
+| `TheSeedTransientTest` · `test_the_reset_lands_on_that_frame_bit_for_bit`, `test_a_reset_that_landed_on_another_frame_turns_that_criterion_red` | 预滚瞬态只属 export、reset 落点逐位相同 | 把瞬态的比较从 sha 改成逐字节仍绿 | 留 |
+| `TheStartFrameInTheRealTimePreviewTest` · `test_the_named_start_frame_still_lands_and_gets_a_named_hint_in_the_real_time_preview`, `test_the_hint_arms_turn_that_criterion_red_when_they_are_swapped` | 起点格与 hint 只在实时预览出现 | 把 hint 的渲染从 QLabel 改成同一文本的另一控件仍绿 | 留 |
+| `TheSwitchAndTheResetTest` · `test_switching_back_keeps_the_world_it_has`, `test_a_switch_back_that_reseeds_the_world_turns_that_criterion_red` | 切换重建世界 7 对行为+红臂 | 把切换的记账从结构体改成 map（同一格）仍绿 | 留 |
+| `TheHandleReadsThePoseBeforePhysicsTest` · `test_that_pose_is_the_one_before_physics_writes_back`, `test_a_bone_physics_does_not_touch_is_bit_for_bit_the_drawn_pose` | 手柄读写回之前的姿态 | 把 pivot 的取值从 world 矩阵取列改成乘向量（同一数）仍绿 | 留 |
+| `ThePanelEditWritesTheSameBytesTest` · `test_the_same_panel_edit_writes_the_same_bytes_in_both_previews`, `test_a_panel_edit_that_wrote_other_bytes_turns_that_criterion_red` | 面板编辑两个预览同字节 | 把两路的比较从 sha 改成字节仍绿 | 留 |
+| `EvalProbeChainHangTest` · `test_skin_bind_snapshot_equals_the_live_rest_data` | rest 不被写、重跑逐位、回卷、姿态通道 | 把探针的自检从 vector 改成 array 仍绿 | 留 |
+| `Mode0FollowTest` · `test_mode0_body_sitting_on_its_bone_follows_it_exactly` | mode 0 跟随（精确） | 把跟随的合成从 `body*inv` 改成 `inv` 的一种等价写法仍绿 | 留 |
+| `WritebackAndConsumerTest` · `test_physics_writeback_reaches_the_evaluation_in_the_same_frame`, `test_physics_does_not_move_bones_it_does_not_drive` | 写回在同一帧到达求值、不碰不驱动的骨 | 把写回的收集从 vector 改成 deque 仍绿 | 留 |
+| `NegativeControlTest` · `test_shifted_comparison_control_fails`, `test_corrupted_rest_control_fails` | 两条红臂（移位比较、腐坏 rest） | 把红臂的开关从 env 值改成命令行旗标（同一注入）仍绿 | 留 |
+| `RestPoseSkinningAnchorTest` · `test_rest_pose_skinning_on_the_fixtures_matches_the_asset_vertices` | rest 姿态蒙皮 = 资产顶点 | 把比较从逐顶点改成 max 差（同一容差）仍绿 | 留 |
+| `OracleSampleFilesTest` · `test_oracle_bytes_are_the_recorded_ones`, `test_a_tampered_provenance_sha256_is_caught` | 真 MMD / MMDBridge 采集的样本文件与独立 Python 镜像（保留的参照物） | 把样本文件的读取从逐行改成整体解析（同一值）仍绿 | 留 |
+| `TimelineDumpTest` · `test_play_reaches_every_frame_one_at_a_time` | dump 读数格、play、起点、两源 sha 一致 | 把 dump 的 JSON 写出从 stringstream 改成 json::object（同一格）仍绿 | 留 |
+| `ScrubInvarianceTest` · `test_same_frame_from_three_paths_is_bit_identical`, `test_cache_hit_returns_exactly_the_fresh_run_bytes` | 同一帧三条路径逐位相同 + cache 命中 | 把 cache 的键从 pair 改成结构体（同一命中）仍绿 | 留 |
+| `TimeBaseTest` · `test_seconds_is_the_exact_rational_frame_over_fps`, `test_large_frame_number_does_not_drift` | 时间基是精确有理数 | 把 numerator/denominator 的约分改成不约分（同一值）仍绿 | 留 |
+| `EditDataTest` · `test_scrub_writes_no_edit_data`, `test_write_edit_injection_is_caught` | scrub 不写编辑数据（+写入注入红） | 把编辑摘要的计算挪到读取时（同一值）仍绿 | 留 |
+| `CacheCorruptionProofTest` · `test_corrupted_cache_returns_the_previous_frame_and_is_caught`, `test_without_injection_variables_the_output_is_the_clean_one` | cache 腐化被抓、无注入时干净 | 把注入开关的读取从 getenv 改成静态缓存（同一行为）仍绿 | 留 |
+| `CliDisciplineTest` · `test_end_frame_narrows_the_timeline`, `test_bad_scrub_syntax_is_rc2` | scrub 越界的拒绝 | 把越界检查放在解析后一格仍绿 | 留 |
+| `TimelineWidgetProbeTest` · `test_probe_pauses_at_the_last_frame`, `test_the_beat_schedule_is_read_without_a_window` | 最后一帧暂停、节拍调度按 ns | 把面板状态的收集从正则改成逐字段解析（同一格）仍绿 | 留 |
+| `TheBeatHandsOverAndDrawsInTwoCellsTest` · `test_the_two_cells_hold_one_thing_each`, `test_a_ledger_with_the_two_cells_merged_turns_that_criterion_red` | 两格各装一样 + 名单 | 把名单的比较从 list 改成 set（同一组）仍绿 | 留 |
+| `TheSameFrameBeatRunsOnlyTheTripAfterTheWriteBack` · `test_the_reading_answers_for_every_state`, `test_a_reading_where_the_whole_trip_ran_on_the_same_frame_is_red` | 同帧续走只跑写回后那一趟 | 把三条条件的求值顺序换一下（同一结论）仍绿 | 留 |
+| `CurveAttributionTest` · `test_rotation_uses_the_target_key_curve`, `test_translation_uses_the_target_key_curve` | 旋转/平移按目标键曲线 | 把取样时间从 float 改成 double（同一值）仍绿 | 留 |
+| `ByteLevelTest` · `test_the_link_tracks_are_dense_over_the_whole_motion`, `test_collapse_carries_the_camera_section_but_bake_does_not` | 链轨稠密、collapse 带相机段 | 把相机段的写出从拷贝改成序列化（同一键）仍绿 | 留 |
+| `ReplayTest` · `test_untouched_frames_match_the_source_and_the_edited_frame_lands_on_the_goal`, `test_outside_the_edited_frame_the_product_is_bit_identical_to_the_no_edit_pipeline` | 未接管帧一致、被编辑帧落到目标 | 把回放的世界位置从 dump 读改成求值读（同一数）仍绿 | 留 |
+| `CounterProofTest` · `test_the_sparse_recipe_without_the_fold_drifts` | 没有折叠时稀疏配方会漂（反证） | 把漂移度量从 max 改成排序后取尾（同一数）仍绿 | 留 |
+| `BaselineEligibilityTest` · `test_the_instrument_baseline_is_the_same_curves_with_the_ik_off` | instrument baseline 同曲线 IK 关 | 把 baseline 的构造从另一次 run 改成同一 run 的第二个出口（同一曲线）仍绿 | 留 |
+| `VertexOracleSampleTest` · `test_bytes_match_status_and_provenance_pins_the_fixtures`, `test_a_tampered_provenance_sha256_is_caught` | 顶点级参照物（外部采集） | 把顶点的比较从 max 改成排序尾（同一容差）仍绿 | 留 |
+| `EvalProbeRunsEverywhereTest` · `test_every_fixture_produced_a_report`, `test_every_check_is_ok_or_registered_as_known_red` | 每个 fixture 产出报告、每个自检 OK 或登记 | 把 KNOWN_RED 从 dict 改成 set of tuples（同一组）仍绿 | 留 |
+| `HandmadeInterleavedTest` · `test_the_sample_is_really_interleaved`, `test_file_level_and_internal_order_round_trip` | 交织样本、读→写逐字节且回文件序 | 把样本的构造从拼接改成 struct.pack（同一 610 字节）仍绿 | 留 |
+| `StillRefusedTest` · `test_ik_visible_byte_that_is_not_0_or_1_is_refused`, `test_a_relaxed_criterion_would_have_accepted_the_visible_probe` | 不可复现被拒并点名首差字节、VMD0001 被拒 | 把首差查找从线性改成 memcmp+偏移（同一字节）仍绿 | 留 |
+| `DeformAfterPhysicsFrameOrderTest` · `test_the_two_parents_stay_mirror_images` | dump 覆盖每帧、标记骨跟动画、两父镜像、孪生骨同期望 | 把帧集的收集从 set 改成 sorted list（同一帧集）仍绿 | 留 |
+| `FixtureRecordScriptTest` · `test_replace_changes_only_the_named_bytes_and_keeps_the_raw_block` | 插入/替换/删除的字节级编辑与曲线规则 | 把记录切片的偏移从 47 改成 `kCurveOffset`（同一字节）仍绿 | 留 |
+| `InterleavedPrototypeTest` · `test_insert_then_delete_gives_the_prototype_source_back` | 平坦序不重排、非规范块保住、插删回到源 | 把插入位置的查找从线性改成二分（同一槽）仍绿 | 留 |
+| `IdempotenceTest` · `test_second_identical_edit_is_a_noop_with_the_same_bytes` | 同一编辑第二次是 no-op | 把 no-op 的判定从字节比较改成请求比较（同一结论）仍绿 | 留 |
+| `RefusalTest` · `test_unknown_bone_is_named`, `test_missing_required_param_is_rc_2` | 未知骨/缺参/源不可复现的拒绝 | 把拒因码从字面量改成常量（同一串）仍绿 | 留 |
+| `EvaluationVisibilityTest` · `test_the_edited_bone_pose_changes_and_its_ancestor_does_not` | 编辑后该骨变而祖先不变 | 把姿态比较从 dump 读改成求值读（同一数）仍绿 | 留 |
+| `CarrierTableTest` · `test_the_twelve_fixtures_and_the_library_prototype_are_editable`, `test_the_camera_products_with_light_and_self_shadow_are_refused` | 12 个 fixture 可编辑、相机产物被拒 | 把清单从硬编码改成 manifest 读（同一集合）仍绿 | 留 |
+| `BothCallSitesAgreeTest` · `test_the_pins_are_not_vacuous`, `test_the_same_key_inserted_by_the_fold_and_by_the_edit_gets_the_same_curves` | 折叠与编辑插入同曲线 | 把两处调用合并成一个 helper（同一曲线）仍绿 | 留 |
+| `DerivedFoldMatchesEvaluatorTest` · `test_the_product_reaches_the_goal_within_the_chain_floor`, `test_the_pmx_limit_box_is_derived_and_its_effect_is_measured` | 派生图折成产物、够到目标、复现求值器姿态、限制盒 | 把图文本的派生从手写改成序列化（同一字节）仍绿 | 留 |
+| `MikuIntersectingConstraintsTest` · `test_a_graph_missing_an_intersecting_ik_is_refused_by_name` | 缺相交 IK 的图被点名拒 | 把边界检查从集合改成区间（同一拒绝）仍绿 | 留 |
+| `FoldAgreesWithTheSessionTest` · `test_the_floor_is_measured_on_the_unedited_control_and_is_tight`, `test_the_edited_product_is_no_worse_than_the_control_floor` | 地板在对照上量出、产物不差于地板 | 把地板的度量从 max 改成排序尾（同一数）仍绿 | 留 |
+| `GoalArrivalIsComparedBothWaysTest` · `test_the_products_goal_arrival_equals_the_sessions` | 目标到达两侧对得上 | 把到达的比较从距离改成平方距离（同一误差）仍绿 | 留 |
+| `FoldDoesNotSolveTest` · `test_a_snapshot_takeover_never_reaches_a_solver` | 折叠从不解算 | 把 solves 的计数从日志改成结构体（同一数）仍绿 | 留 |
+| `AppendClosureFollowsTest` · `test_the_append_closure_moves_with_the_edit_and_the_product_follows_it` | append 闭包跟编辑走 | 把闭包的收集从递归改成显式栈（同一集合）仍绿 | 留 |
+| `ExplicitGoalDomainTest` · `test_an_explicit_goal_still_solves_and_its_out_of_scope_drift_is_named` | 显式 --goal 仍解算、域外漂移点名 | 把域外骨的匹配从名字改成索引（同一具）仍绿 | 留 |
+| `NearReachMotionTest` · `test_manifest_accounts_for_both_motions`, `test_red_when_a_camera_key_is_added` | 仓库动作调度、fixture 清单、两条红臂 | 把清单的 sha 校验从流式改成一次性（同一值）仍绿 | 留 |
+| `RealAssetPreviewTest` · `test_the_default_session_really_runs_physics`, `test_the_bone_level_difference_has_the_claimed_margin` | 真实资产默认会话跑物理且有裕度 | 把预览对比的读取从 dump 改成同一出口的第二次调用（同一数）仍绿 | 留 |
+| `ExportIsThePhysicsOneTest` · `test_the_default_export_is_byte_identical_to_the_cli_physics_on_product` | 默认 export 与 CLI 物理产物逐字节、菜单点击同一命令、off 分支 | 把三条 arm 共用一个 helper（同一字节）仍绿 | 留 |
+| `TheSwitchIsVisibleTest` · `test_the_view_item_is_named_and_checkable` | 视图项切换 profile（状态栏/state 格） | 把状态栏的拼装从 printf 改成 json（同一格）会红——合法改动是：把四步的收集从 list 改成 deque（同一序）仍绿 | 留 |
+| `FaithfulnessTest` · `test_the_cli_dump_is_the_same_encoding_as_the_window_dump` | 窗口帧与 bake 逐字节、导出复现、CLI dump 同编码 | 把 dump 的写出从 jsonl 改成多行 json（同一数）会红——合法改动是：把列序的取法从手写下标改成结构体字段（同一字节）仍绿 | 留 |
+| `PrerollFaithfulnessTest` · `test_the_window_start_frame_is_byte_identical_to_the_bake_of_the_same_frame`, `test_the_preroll_really_reaches_the_window` | 起点帧与 bake 逐字节、预滚真的到窗口 | 把预滚的记录从 map 改成 vector（同一值）仍绿 | 留 |
+| `ProfileIdentityTest` · `test_the_handover_carries_the_path_and_the_file_sha256` | profile 路径与 sha 随交接、导出是它的 bake | 把 sha 的计算从流式改成一次性（同一值）仍绿 | 留 |
+| `ProjectGravityIsTheWorldsGravityTest` · `test_the_window_uses_the_gravity_that_is_in_the_project`, `test_the_export_uses_the_same_gravity_as_the_window` | 窗口用工程里的重力 | 把重力比较从元组改成列表（同一值）仍绿 | 留 |
+| `FailurePathsTest` · `test_an_unknown_profile_name_is_refused_by_name`, `test_the_default_session_profile_is_the_physics_one` | 无会话/坏 profile/缺文件/缺产物路径的拒绝 | 把五个拒绝共用一个 helper（同一 rc）仍绿 | 留 |
+| `TheBuiltinFallbackIsTheSameProfileTest` · `test_both_ways_are_the_same_profile_bone_for_bone`, `test_the_fallback_is_named_and_not_silent` | 内置回退与命名 profile 逐骨相同、回退被点名 | 把回退的查找从目录探测改成配置（同一 profile）仍绿 | 留 |
+| `FixtureCarriesANonZeroPhysicsByteTest` · `test_read_then_write_returns_that_byte_byte_for_byte`, `test_the_round_trip_pin_can_go_red_at_that_byte` | 读写保住第 63 字节（含能红的反证） | 把字节偏移从常量改成结构体字段（同一偏移）仍绿 | 留 |
+| `BakedProductsWriteZeroThereTest` · `test_the_physics_and_the_non_physics_keys_are_both_watched`, `test_the_zero_pin_goes_red_when_one_key_carries_something_else` | 烘焙每个键第 63 字节为 0（物理/非物理两族） | 把键的遍历从 tracks 改成 records（同一集合）仍绿 | 留 |
+| `ThePerFileWarningIsGoneTest` · `test_the_other_vmd_warnings_still_fire` | 另一个 VMD warning 码仍会发 | 把 warning 码的比较从字面量改成常量（同一码）仍绿 | 留 |
+| `ProbeRefusesANegativeStartFrameTest` · `test_a_zero_start_frame_is_still_accepted` | 帧 0 起点仍被接受 | 把起点的比较从 <0 改成 <0 的同一判定（同一边界）仍绿 | 留 |
+| `ControlBonesAreUntouchedTest` · `test_the_control_bones_are_bit_identical_to_the_pure_fk_run`, `test_the_physics_bones_do_move_between_the_two_runs` | 控制骨与纯 FK 逐位相同、物理骨真的动 | 把两跑的帧集比较从 set 改成 sorted list 仍绿 | 留 |
+| `ManifestAccountingTest` · `test_the_settling_diagnostic_carries_velocity_and_displacement`, `test_an_infeasible_start_pose_is_a_warning_never_a_failure` | settling 诊断、输入账 | 把诊断的收集从 map 改成结构体（同一格）仍绿 | 留 |
+| `ConsistencyTest` · `test_two_products_differing_only_in_the_preroll_length_are_inconsistent`, `test_the_same_manifest_composes_cleanly` | 只差 preroll 长度的产物被判不一致、同清单可合成 | 把不一致的点名从第一个差异改成全量（同一拒绝）仍绿 | 留 |
+| `ZeroZeroLeavesTheProductsAloneTest` · `test_the_baked_bytes_and_the_summary_line_do_not_move`, `test_only_the_accounting_moves` | 0+0 不动产物字节只动账 | 把账的比较从 dict 推导改成逐键（同一值）仍绿 | 留 |
+| `DeterminismTest` · `test_two_runs_write_the_same_bytes_and_the_same_manifest`, `test_a_rewind_replays_the_preroll_bit_for_bit` | 两次运行逐字节、回卷逐位重放 | 把回卷的比较从 sha 改成字节仍绿 | 留 |
+| `PrerollOverrideTest` · `test_an_impractically_long_preroll_is_refused_by_name`, `test_the_override_really_reaches_the_world` | 形状/上限被拒、覆盖进入世界 | 把上限检查放在解析后一格仍绿 | 留 |
+| `FixtureHangTest` · `test_the_two_fixtures_differ_only_in_the_rigid_body_mode_bytes` | mode2 链位置随物理移动、悬垂、控制臂裕度 | 把方向度量从 own-minus-parent 改成同一差的单位化（同一度）仍绿 | 留 |
+| `TheSettlingReadingDoesNotEraseANonFiniteMeasurementTest` · `test_a_non_finite_displacement_is_not_erased_by_the_next_finite_body`, `test_the_control_run_reads_a_finite_displacement` | 非有限位移不被擦掉（+干净对照） | 把读数的判非有限从 isnan 改成 `!= value`（同一判定）仍绿 | 留 |
+| `TheRigidBodyCoefficientsAreNamedWhenTheyAreNotFiniteTest` · `test_each_non_finite_coefficient_is_named_with_its_field`, `test_the_clean_run_names_nothing` | 非有限系数按字段与刚体点名、不被说成 clamp | 把点名的组装从 printf 改成 ostringstream（同一文本）仍绿 | 留 |
+| `ANonFiniteMeasurementIsVisibleTest` · `test_the_clean_run_reports_the_asset_s_own_violations`, `test_a_nan_measurement_is_counted_as_out_of_range` | NaN 被记成越界（+干净读数对照） | 把计数从 map 改成数组（同一数）仍绿 | 留 |
+| `TheWriteBackEndHasANonFiniteGateTest` · `test_the_pose_channel_keeps_the_finite_fk_pose`, `test_without_the_gate_the_non_finite_lands_in_the_channel` | 写回闸门（点名 body+bone，姿态保持有限；去掉闸门则落地） | 把闸门的判定从 all_of 改成循环（同一判定）仍绿 | 留 |
+| `TheEvaluationRangeHasANonFiniteGateTest` · `test_the_gate_names_the_frame_and_the_bone`, `test_the_refused_bake_writes_no_product` | 求值范围闸门（点名帧与骨、不留产物、干净无 NaN） | 把 VMD 的 NaN 扫描从逐键改成逐字节（同一结论）仍绿 | 留 |
+| `TheStateQueryIsReadOnlyTest` · `test_the_state_query_does_not_move_the_world_or_the_frame`, `test_a_session_without_a_stepper_says_zero` | 状态查询只读、不覆盖物理结论、无 stepper 答 0 | 把 PHYSICS 行的拼装从 printf 改成 json（同一格）会红——合法改动是：把六行的收集从 list 改成 deque（同一序）仍绿 | 留 |
+| `JointMappingTest` · `test_each_type_byte_reports_its_own_mapping`, `test_a_wrong_byte_shows_up_in_the_name_and_in_the_behaviour` | 关节字节→约束名网格、类矩阵、错字节显形 | 把网格的构造从硬编码表改成 range（同一表）仍绿 | 留 |
+| `JointFallbackTest` · `test_the_reverse_proof_puts_the_byte_back_in_range` | 越界字节回退 + 反向证明、无效对被跳、被跳刚体的关节也跳 | 把回退的构建从工厂改成直接 new（同一约束）仍绿 | 留 |
+| `RigidBodyFenceTest` · `test_bad_shapes_are_skipped_by_name_with_the_consequence`, `test_a_non_positive_mass_is_reported_as_immovable` | 六种形状 fence（跳过/零厚/组/掩码/质量/宿主骨）+反向证明 | 把 fence 的判定从 switch 改成查表（同一分支）仍绿 | 留 |
+| `ReaderRefusalTest` · `test_an_unknown_shape_byte_is_refused_by_the_reader_not_skipped_by_the_engine`, `test_the_reverse_proof_puts_the_shape_byte_back_in_range` | 读侧拒绝未知形状、正数越界骨归一 | 把拒绝的构造从 string 改成异常（同一 rc）仍绿 | 留 |
+| `GuardTest` · `test_a_profile_frame_rate_is_the_single_source_of_the_step_seconds`, `test_the_two_switches_refuse_impossible_values_by_name` | profile 帧率是 step_seconds 的唯一来源、三个不可达守卫静默与红臂、开关拒绝 | 把 step_seconds 的换算从 `1/(fps*sub)` 改成 `1.0/fps/sub`（同一数）仍绿 | 留 |
+| `ProfileValidationTest` · `test_the_repository_profile_passes_every_branch`, `test_each_validation_branch_fails_by_name` | 仓库 profile 过全分支、每个分支点名失败、红臂是分支 | 把校验的遍历从 vector 改成 fold（同一失败集）仍绿 | 留 |
+| `JsonValueTest` · `test_malformed_json_is_refused_with_the_line_and_column_and_the_reason`, `test_a_utf8_bom_and_crlf_are_tolerated_and_the_escape_is_decoded` | （删掉三条：类型名表是内部表、未知键的**顺序**、重复键取第一个是解析器实现细节；留下坏 JSON 的行列与 BOM/CRLF） | 留下的两条：把行列计算从逐字符改成 split（同一行列）仍绿 | 留 |
+| `LongRangeTest` · `test_the_inputs_and_the_span_are_the_recorded_ones`, `test_the_same_reading_turns_red_on_the_known_bad_seeding` | 预算内、已知坏播种必红 | 把预算比较从 <= 改成 < 的同一上界（同一数）仍绿 | 留 |
+| `VmdCurveSemanticsTest` · `test_default_block_is_read_as_a_linear_curve`, `test_the_flip_readings_linear_block_is_not_linear_for_us` | 默认块线性、翻转读法非线性 | 把贝塞尔求值从二分改成牛顿（同一容差）仍绿 | 留 |

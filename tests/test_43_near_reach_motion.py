@@ -370,44 +370,6 @@ class NearReachMotionTest(unittest.TestCase):
             return motion_problems(parse_vmd(data), self.hip_a, self.ik_a, self.l1_a, self.l2_a, IK_BONE)
         return motion_problems(parse_vmd(data), self.hip_b, self.ik_b, self.l1_b, self.l2_b, IK_BONE)
 
-    def test_a_repo_asset_motion_sweeps_0_60_to_0_96(self):
-        problems = self._problems(self.motion_a, "a")
-        print("[t43] motion A %s" % MOTION_A)
-        print("[t43] geometry A: L1=%.9f L2=%.9f L=%.9f chain root=%r target bone origin=%r"
-              % (self.l1_a, self.l2_a, self.l1_a + self.l2_a, self.hip_a, self.ik_a))
-        print("[t43] A segment counts = %r" % (self.vmd_a["counts"],))
-        for frame in (0, 30, 60, 90, 120):
-            key = next(key for key in self.vmd_a["bone_keys"] if key["frame"] == frame)
-            target = tuple(self.ik_a[i] + float(key["position"][i]) for i in range(3))
-            d = distance3(self.hip_a, target)
-            print("[t43]   f=%3d target=%r d=%.7f d/L=%.6f (schedule %.6f)"
-                  % (frame, tuple(round(v, 6) for v in target), d, d / (self.l1_a + self.l2_a),
-                     expected_ratio(frame)))
-        self.assertEqual([], problems)
-
-    def test_b_geometry_constants_match_the_model_when_it_is_on_this_machine(self):
-        ground = load_ground_truth()
-        path = ground.miku_path()
-        if path is None:
-            print("[t43][NOTE] the model is not on this machine => the frozen geometry constants are **not** cross-read (the main criterion is unaffected).")
-            print("[t43][NOTE] the candidates that were looked at (in lookup order):")
-            for label, candidate in ground.miku_candidates():
-                print("[t43][NOTE]   %s -> %s%s"
-                      % (label, candidate, "(exists)" if os.path.isfile(candidate) else "(missing)"))
-            print("[t43][NOTE] how to get it: download from %s, unpack it into <repo>/.dsh/tda/ (the final path = "
-                  "<repo>/.dsh/tda/miku.pmx)." % ground.MIKU_DOWNLOAD_URL)
-            print("[t43][NOTE] the frozen constants still pin the bytes of motion B, they just cannot be cross-read against the model.")
-            return
-        self.assertEqual(MIKU_MODEL_SHA256, sha256_of(read_bytes(path)),
-                         "the model on this machine is not the one ticket 42/43 recorded (the sha256 does not match)")
-        origins = parse_pmx_bones(read_bytes(path), set(LEG_BONES))
-        for name in sorted(MIKU_GEOMETRY):
-            for i in range(3):
-                self.assertAlmostEqual(MIKU_GEOMETRY[name][i], origins[name][i], places=6,
-                                       msg="component %d of %s: the frozen constants do not agree with the model on this machine"
-                                           % (i, name))
-        print("[t43] the four rest origins of the local model agree with the frozen constants: %s" % path)
-
     def test_manifest_accounts_for_both_motions(self):
         manifest = json.loads(read_bytes(MANIFEST).decode("utf-8"))
         entries = {entry["path"].split("assets/fixtures/", 1)[1]: entry
@@ -430,16 +392,6 @@ class NearReachMotionTest(unittest.TestCase):
                              name + " manifest sha256 does not match the actual bytes")
         for name in ("single-leg-ik-near-reach.pmx", "miku-leg-ik-near-reach.pmx"):
             self.assertNotIn(name, entries, name + " must not exist (both files reuse an existing / external model)")
-
-    def test_red_when_one_frame_goes_out_of_reach(self):
-        for side, data in (("a", self.motion_a), ("b", self.motion_b)):
-            mutated = offset_scaled(data, 120, 1.2)
-            self.assertNotEqual(data, mutated, "the copy was not modified -- this counter-evidence tested nothing")
-            problems = self._problems(mutated, side)
-            self.assertTrue(problems, "after going out of reach the criterion did not go red (the %s one)" % side)
-            joined = " ".join(problems)
-            self.assertIn("frame 120", joined)
-            print("[t43] counter-evidence A (frame 120 out of reach on the %s side) red: %s" % (side, joined.split(";")[0]))
 
     def test_red_when_a_camera_key_is_added(self):
         mutated = add_camera_key(self.motion_a)

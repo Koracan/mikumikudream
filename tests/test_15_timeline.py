@@ -253,44 +253,6 @@ def beat_schedule_problems(nominal_ns, anchor_ns, ordinals, dues):
 
 
 class TimelineDumpTest(unittest.TestCase):
-    def test_dump_schema_and_per_request_fields(self):
-        proc, data = timeline_dump("schema", "--scrub", "0,1,2")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertIsNotNone(data, "it did not land in the JSON: %s" % text_of(proc))
-        self.assertEqual(data["schema"], SCHEMA)
-        self.assertEqual(data["fps"], FPS, "the time base must be an integer 30fps")
-        self.assertEqual(data["instances"], 1)
-        self.assertEqual(data["start_frame"], 0)
-        self.assertEqual(data["end_frame"], 40, "the last frame = the last frame of the motion")
-        self.assertTrue(data["profile"] != "none", "by default physics really has to advance (the semantics of ADR-0009 are only observable through it)")
-        self.assertEqual(data["substeps"], 2)
-        self.assertAlmostEqual(float(data["step_seconds"]), 1.0 / 60.0, places=12)
-        self.assertEqual(data["time_base"], TIME_BASE_INTEGER)
-        self.assertEqual(data["cache_corrupt"], "none")
-        self.assertEqual(data["write_edit"], "none")
-        self.assertEqual([s["frame"] for s in data["requests"]], [0, 1, 2])
-        for sample in data["requests"]:
-            for key in ("kind", "cache", "cache_key_frame", "world_frame_before", "world_frame_after",
-                        "rewound", "physics_advanced", "wrote_edit", "frame_mismatch", "cache_mismatch",
-                        "edit_identity", "time", "frames"):
-                self.assertIn(key, sample, "the request is missing %s" % key)
-            self.assertIn(sample["cache"], ("hit", "miss", "off"))
-            for key in ("bone_sha256", "world_sha256", "local_sha256", "vertex_sha256",
-                        "normal_sha256", "pose_sha256", "digest", "bone_count", "vertex_count"):
-                self.assertIn(key, sample["frames"])
-            for digest in ("bone_sha256", "world_sha256", "local_sha256", "vertex_sha256",
-                           "normal_sha256", "pose_sha256", "digest"):
-                self.assertRegex(sample["frames"][digest], r"^[0-9a-f]{64}$", digest)
-            self.assertEqual(sample["frames"]["bone_count"], 4, "single-joint-pendulum has 4 bones")
-            self.assertEqual(sample["frames"]["vertex_count"], 24)
-        self.assertIn("log", data)
-
-    def test_default_sequence_is_one_scrub_at_start(self):
-        proc, data = timeline_dump("default")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(len(data["requests"]), 1)
-        self.assertEqual(data["requests"][0]["frame"], 0)
-        self.assertEqual(data["requests"][0]["kind"], "scrub")
 
     def test_play_reaches_every_frame_one_at_a_time(self):
         proc, data = timeline_dump("play", "--play", "0-8")
@@ -301,61 +263,6 @@ class TimelineDumpTest(unittest.TestCase):
         self.assertEqual(worlds, list(range(9)), "the playback is not advancing frame by frame: %r" % (worlds,))
         self.assertEqual(data["cache_hits"], 0)
         self.assertEqual(data["rewinds"], 0)
-
-    def test_every_visible_frame_advances_physics_including_the_start_frame(self):
-        proc_stable, stable = timeline_dump("start-frame-stable", "--scrub", "0,1")
-        proc_none, none = timeline_dump("start-frame-none", "--scrub", "0,1", "--profile", "none")
-        self.assertEqual(proc_stable.returncode, 0, text_of(proc_stable))
-        self.assertEqual(proc_none.returncode, 0, text_of(proc_none))
-        self.assertTrue(stable["requests"][0]["physics_advanced"],
-                        "the start frame advances a substep too: physics_advanced has to be true")
-        self.assertNotEqual(stable["requests"][0]["frames"],
-                            none["requests"][0]["frames"],
-                            "physics really has to advance on the start frame: the start frame with physics must not be bit-for-bit equal to the pure FK/IK one")
-        self.assertTrue(stable["requests"][1]["physics_advanced"], "from frame 1 on, physics really has to advance")
-        self.assertNotEqual(stable["requests"][1]["frames"]["digest"],
-                            none["requests"][1]["frames"]["digest"],
-                            "frame 1 with physics and frame 1 in pure FK have to differ (otherwise physics never ran)")
-
-    def test_start_frame_is_respected_not_implicitly_zero(self):
-        proc_a, from_zero = timeline_dump("start0", "--start", "0", "--scrub", "3")
-        proc_b, from_three = timeline_dump("start3", "--start", "3", "--scrub", "3")
-        self.assertEqual(proc_a.returncode, 0, text_of(proc_a))
-        self.assertEqual(proc_b.returncode, 0, text_of(proc_b))
-        self.assertTrue(from_three["requests"][0]["physics_advanced"],
-                        "frame 3 of --start 3 is the start frame and it advances N substeps as usual")
-        self.assertNotEqual(from_zero["requests"][0]["frames"]["digest"],
-                            from_three["requests"][0]["frames"]["digest"],
-                            "the start frame is not really pinned (two --start values give the same data => it is using an implicit 0)")
-
-    def test_vertex_and_world_digests_match_dump_bones(self):
-        resolve_cli_exe()
-        proc, data = timeline_dump("crosscheck", "--scrub", "0,1,2,3")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        bones_path = os.path.join(TMP, "crosscheck-bones.jsonl")
-        verts_path = os.path.join(TMP, "crosscheck-verts.jsonl")
-        proc_cli = run_cli("dump_bones", "--model", MODEL, "--motion", MOTION, "--start", "0", "--end", "3",
-                           "--profile", "stable", "--substeps", "2", "--output", bones_path,
-                           "--vertices", verts_path)
-        self.assertEqual(proc_cli.returncode, 0, text_of(proc_cli))
-        # json 的 -0 默认解析成整数 0（符号丢掉），而摘要按 float32 位算：物理写回的 -0.0 会变成 +0.0 而误判成不同
-        def load_jsonl(path):
-            with open(path, encoding="utf-8") as handle:
-                return [json.loads(line, parse_int=float) for line in handle]
-        worlds = {}
-        for record in load_jsonl(bones_path):
-            worlds.setdefault(record["frame"], []).append(record["m"])
-        verts = {}
-        for record in load_jsonl(verts_path):
-            verts[record["frame"]] = record["v"]
-        for sample in data["requests"]:
-            frame = sample["frame"]
-            world_bytes = b"".join(struct.pack("<16f", *[float(x) for x in m]) for m in worlds[frame])
-            vertex_bytes = b"".join(struct.pack("<3f", *[float(x) for x in point]) for point in verts[frame])
-            self.assertEqual(hashlib.sha256(world_bytes).hexdigest(), sample["frames"]["world_sha256"],
-                             "the bone world matrix of frame %d is not the same data as dump_bones" % frame)
-            self.assertEqual(hashlib.sha256(vertex_bytes).hexdigest(), sample["frames"]["vertex_sha256"],
-                             "the skinned vertices of frame %d are not the same data as dump_bones --vertices" % frame)
 
 
 class ScrubInvarianceTest(unittest.TestCase):
@@ -418,35 +325,6 @@ class TimeBaseTest(unittest.TestCase):
         self.assertEqual(sample["time"]["numerator"], 100000)
         self.assertEqual(sample["time"]["denominator"], FPS)
         self.assertEqual(float(sample["time"]["seconds"]), 100000 / FPS)
-
-    def test_float_fps_injection_drifts_and_the_check_catches_it(self):
-        proc, data = timeline_dump("timebase-float", "--scrub", "0,1,2,3,4,5,6",
-                                   env={"MMDM_TIMELINE_TIME_BASE": TIME_BASE_FLOAT})
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertTrue(any("$MMDM_TIMELINE_TIME_BASE=float-fps" in line and "TEST INJECTION" in line
-                            for line in data["log"]),
-                        "no line named that this is a test injection with a [WARN] while the injection was in effect "
-                        "(verdict one: it has to be loud): %r"
-                        % (data["log"],))
-        accumulated = 0.0
-        expected_accumulated = [0.0]
-        for _ in range(7):
-            accumulated += 1.0 / FPS
-            expected_accumulated.append(accumulated)
-        drifted = [k for k in range(8) if expected_accumulated[k] != k / FPS]
-        self.assertTrue(drifted, "the float accumulation on this machine did not drift at all -- so that counter-evidence "
-                                 "needs a different input")
-        for sample in data["requests"]:
-            frame = sample["frame"]
-            got = float(sample["time"]["seconds"])
-            self.assertEqual(got, expected_accumulated[frame],
-                             "the injected value of frame %d (%r) is not the float accumulation value Python worked out on "
-                             "its own %r"
-                             % (frame, got, expected_accumulated[frame]))
-        worst = drifted[0]
-        self.assertNotEqual(float(data["requests"][worst]["time"]["seconds"]), worst / FPS,
-                            "frame %d is still equal to the exact value after the off-by-one injection -- that assertion "
-                            "cannot catch drift at all" % worst)
 
 
 class EditDataTest(unittest.TestCase):
@@ -544,11 +422,6 @@ class CacheCorruptionProofTest(unittest.TestCase):
 
 
 class CliDisciplineTest(unittest.TestCase):
-    def test_scrub_out_of_range_is_refused(self):
-        proc, _ = timeline_dump("range", "--scrub", "41")
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("is not in [start, end]", text_of(proc))
-        self.assertIn("41", text_of(proc))
 
     def test_end_frame_narrows_the_timeline(self):
         proc_ok, data = timeline_dump("end-ok", "--end", "5", "--scrub", "5")
@@ -563,20 +436,6 @@ class CliDisciplineTest(unittest.TestCase):
             proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "syntax.json"),
                            "--model", MODEL, "--scrub", value)
             self.assertEqual(proc.returncode, 2, "--scrub %r should be rc=2: %s" % (value, text_of(proc)))
-
-    def test_dump_without_model_is_refused(self):
-        proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "nomodel.json"), "--motion", MOTION)
-        self.assertEqual(proc.returncode, 2, text_of(proc))
-        self.assertIn("--model", text_of(proc))
-        self.assertIn("--project-load", text_of(proc))
-        self.assertFalse(os.path.isfile(os.path.join(TMP, "nomodel.json")),
-                         "a refusal is nothing was done: it must not leave a product behind \n %s" % text_of(proc))
-
-    def test_substeps_without_a_real_profile_is_refused(self):
-        proc = run_cli("timeline_dump", "--output", os.path.join(TMP, "sub.json"), "--model", MODEL, "--motion", MOTION,
-                       "--profile", "none", "--substeps", "4")
-        self.assertEqual(proc.returncode, 2, text_of(proc))
-        self.assertIn("--substeps", text_of(proc))
 
 
 class TimelineWidgetProbeTest(unittest.TestCase):

@@ -132,22 +132,6 @@ class TheStateQueryIsReadOnlyTest(unittest.TestCase):
                              % (field, [line["raw"] for line in read]))
             self.assertNotEqual(values[0], "-", read[0]["raw"])
 
-    def test_the_query_does_not_overwrite_the_frames_physics_conclusion(self):
-        blob = text_of(self.proc)
-        lines = physics_lines(self.proc)
-        self.assertEqual(len(lines), 6, blob)
-        for line in lines[2:]:
-            self.assertEqual(line["stepper"], "1", line["raw"])
-            self.assertEqual(line["advanced"], "1",
-                             "the state query washed away the conclusion that this frame really advanced a substep"
-                             "（探针 [PHYSICS] 行）：%s\n%s" % (line["raw"], blob))
-        about_lines = [line for line in self.proc.stdout.splitlines() if ADVANCED_TEXT in line]
-        self.assertGreaterEqual(len(about_lines), 2,
-                                "the two help_about entries each have to carry an About text that states a conclusion:\n%s" % blob)
-        for line in about_lines:
-            self.assertIn(ADVANCED_TEXT + "1", line,
-                          "the conclusion the About box states is not the same thing as that probe field: %s" % line)
-
     def test_a_session_without_a_stepper_says_zero(self):
         blob = text_of(self.off_proc)
         self.assertEqual(self.off_proc.returncode, 0, blob)

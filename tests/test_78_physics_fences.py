@@ -177,12 +177,6 @@ class JointMappingTest(unittest.TestCase):
                 cls.rows[(variant, kind)] = {"report": report, "move": move, "distance": distance,
                                             "class": classify(move)}
 
-    def test_every_grid_cell_is_really_an_input_patch(self):
-        unchanged = [cell for cell, changed in self.assert_changed_grid.items() if not changed]
-        self.assertEqual([("zero", 2)], sorted(unchanged),
-                         "the cells left unpatched are more than (zero, 2): %r" % sorted(unchanged))
-        self.assertEqual(30, len(self.assert_changed_grid))
-
     def test_each_type_byte_reports_its_own_mapping(self):
         seen = {}
         for kind, (name, constraint) in MAPPINGS.items():
@@ -193,23 +187,6 @@ class JointMappingTest(unittest.TestCase):
             seen[kind] = entry["mapping"]
         self.assertEqual(len(set(seen.values())), 6, "the six mapping names are not six distinct constraints: %r" % seen)
         print("[T78] mapping: %s" % "; ".join("%d->%s" % (k, v) for k, v in sorted(seen.items())))
-
-    def test_the_class_matrix_matches_the_freedom_table(self):
-        observed = {}
-        for variant in VARIANTS:
-            for kind in range(6):
-                cell = self.rows[(variant, kind)]
-                observed[(variant, kind)] = cell["class"]
-                self.assertNotEqual(cell["class"], "UNDECIDED",
-                                    "the displacement %.4f of %s/%d falls inside the undecided band [%g, %g]: this criterion has no resolving power"
-                                    % (cell["move"], variant, kind, STAY_BELOW, MOVE_ABOVE))
-                self.assertEqual(cell["class"], EXPECTED_CLASS[variant][kind],
-                                 "type byte %d under the %s variant: expected %s, measured %s (displacement %.4f)"
-                                 % (kind, variant, EXPECTED_CLASS[variant][kind], cell["class"], cell["move"]))
-        for kind in range(6):
-            print("[T78] the classification vector of type %d is %s; the displacements are %s"
-                  % (kind, [observed[(v, kind)] for v in VARIANTS],
-                     " ".join("%s=%.4f" % (v, self.rows[(v, kind)]["move"]) for v in VARIANTS)))
 
     def test_a_wrong_byte_shows_up_in_the_name_and_in_the_behaviour(self):
         tag = "swap-4-to-3"
@@ -231,24 +208,6 @@ class JointFallbackTest(unittest.TestCase):
         _p, _t, cls.pair_b = probe_ok("pair-b-committed", os.path.join(FIXTURES, "collision-pair.b.pmx"),
                                       frames="10")
 
-    def test_an_unavailable_type_byte_falls_back_to_the_6dof_spring(self):
-        path, changed = patched_copy(PAIR, "pair-type6", joint=[("スライダー", "type", 6)])
-        self.assertTrue(changed, "the patch did not change a single byte: the input of this criterion is empty")
-        _proc, text, report = probe_ok("pair-type6", path, frames="10")
-        entry = report["joints"][0]
-        self.assertEqual(entry["type_byte"], -1,
-                         "a type byte outside the range is normalized to -1 by the reader, yet the report gives %r" % entry)
-        self.assertEqual(entry["type"], "unknown", entry)
-        self.assertTrue(entry["mapping"].startswith("btGeneric6DofSpringConstraint (fallback)"), entry)
-        self.assertTrue(entry["approximate"], entry)
-        self.assertIn("falling back to the 6DOF-spring reading", entry["note"], entry)
-        hits = any_warning(report, "PMX joint type byte is unavailable")
-        self.assertEqual(1, len(hits), report["warnings"])
-        self.assertIn("(byte -1", hits[0], hits[0])
-        self.assertIn("Consequence:", hits[0], hits[0])
-        self.assertTrue(any("type byte" in line and "outside the PMX range" in line for line in text.splitlines()),
-                        "the reader does not name that this file's joint type bytes are unusable:\n%s" % text)
-
     def test_the_reverse_proof_puts_the_byte_back_in_range(self):
         path, _changed = patched_copy(PAIR, "pair-type0", joint=[("スライダー", "type", 0)])
         _proc, _text, report = probe_ok("pair-type0", path, frames="10")
@@ -258,33 +217,6 @@ class JointFallbackTest(unittest.TestCase):
         self.assertEqual([], any_warning(report, "type byte is unavailable"), report["warnings"])
         with self.assertRaises(AssertionError):
             self.assertEqual(1, len(any_warning(report, "PMX joint type byte is unavailable")))
-
-    def test_a_joint_with_an_invalid_pair_is_skipped_by_name(self):
-        for tag, key, value, expected in (("pair-same", "rigid_body_b", 0, "0/0"),
-                                          ("pair-none", "rigid_body_a", -1, "-1/1")):
-            path, changed = patched_copy(PAIR, tag, joint=[("スライダー", key, value)])
-            self.assertTrue(changed, "%s: the patch changed no bytes" % tag)
-            _proc, _text, report = probe_ok(tag, path, frames="10")
-            entry = report["joints"][0]
-            self.assertEqual(entry["note"], "invalid rigid body pair", entry)
-            self.assertEqual("", entry["mapping"], entry)
-            hits = any_warning(report, "must be two different valid indices")
-            self.assertEqual(1, len(hits), report["warnings"])
-            self.assertIn(expected, hits[0], hits[0])
-            self.assertIn("the joint is skipped", hits[0], hits[0])
-            self.assertEqual(2, len(report["rigid_bodies"]), "the rigid body must not be affected by this path")
-
-    def test_a_joint_whose_rigid_body_was_skipped_is_skipped_too(self):
-        path, changed = patched_copy(PENDULUM, "pendulum-anchor-skipped", body=[("支点", "size", (0.0, 0.5, 0.5))])
-        self.assertTrue(changed, "the patch did not change a single byte")
-        _proc, _text, report = probe_ok("pendulum-anchor-skipped", path, frames="6")
-        self.assertEqual(["棒"], body_names(report), "a skipped rigid body must not show up in the report")
-        entry = report["joints"][0]
-        self.assertEqual(entry["note"], "referenced rigid body was skipped (invalid shape)", entry)
-        hits = any_warning(report, "one of the referenced rigid bodies was skipped earlier")
-        self.assertEqual(1, len(hits), report["warnings"])
-        shape_hits = any_warning(report, "sphere radius must be > 0")
-        self.assertEqual(1, len(shape_hits), report["warnings"])
 
 
 
@@ -329,41 +261,6 @@ class RigidBodyFenceTest(unittest.TestCase):
             self.assertIn("the rigid body is skipped", hits[0], hits[0])
             print("[T78] bad shape %s: %s" % (tag, hits[0][:170]))
 
-    def test_the_degenerate_box_is_built_and_reported_as_zero_thickness(self):
-        path, changed = patched_copy(CAPSULE_FIXTURE, "fence-degenerate",
-                                     body=[(CAPSULE_BODY, "shape", 1), (CAPSULE_BODY, "size", (0.5, 0.0, 0.5))])
-        self.assertTrue(changed)
-        _proc, _text, report = probe_ok("fence-degenerate", path, frames="6")
-        built = body_by_name(report, CAPSULE_BODY)
-        self.assertIsNotNone(built, "the degenerate box was dropped: %r" % body_names(report))
-        self.assertEqual(built["shape"], "box", built)
-        hits = any_warning(report, "zero thickness")
-        self.assertEqual(1, len(hits), report["warnings"])
-        self.assertIn("built as-is", hits[0], hits[0])
-        self.assertNotIn("the rigid body is skipped", hits[0], hits[0])
-
-    def test_an_out_of_range_collision_group_is_reported_and_masked(self):
-        path, changed = patched_copy(CAPSULE_FIXTURE, "fence-group16", body=[(CAPSULE_BODY, "group", 16)])
-        self.assertTrue(changed)
-        _proc, _text, report = probe_ok("fence-group16", path, frames="6")
-        built = body_by_name(report, CAPSULE_BODY)
-        self.assertEqual(built["collision_group"], 16, built)
-        hits = any_warning(report, "is outside 0..15")
-        self.assertEqual(1, len(hits), report["warnings"])
-        self.assertIn("using group 0", hits[0], hits[0])
-        self.assertIn("collide with the wrong set of bodies", hits[0], hits[0])
-
-    def test_a_zero_mask_is_reported_as_colliding_with_nothing(self):
-        path, changed = patched_copy(CAPSULE_FIXTURE, "fence-mask0", body=[(CAPSULE_BODY, "mask", 0)])
-        self.assertTrue(changed)
-        _proc, _text, report = probe_ok("fence-mask0", path, frames="6")
-        built = body_by_name(report, CAPSULE_BODY)
-        self.assertEqual(built["collision_mask"], 0, built)
-        hits = any_warning(report, "collision mask is 0")
-        self.assertEqual(1, len(hits), report["warnings"])
-        self.assertIn("pass through everything", hits[0], hits[0])
-        self.assertIn("no contacts are generated for it", hits[0], hits[0])
-
     def test_a_non_positive_mass_is_reported_as_immovable(self):
         for tag, value in (("mass0", 0.0), ("mass-neg", -1.0)):
             path, changed = patched_copy(CAPSULE_FIXTURE, "fence-" + tag, body=[(CAPSULE_BODY, "mass", value)])
@@ -374,31 +271,6 @@ class RigidBodyFenceTest(unittest.TestCase):
             hits = any_warning(report, "Bullet treats mass 0 as an immovable body (inverseMass = 0)")
             self.assertEqual(1, len(hits), "%s: %r" % (tag, report["warnings"]))
             self.assertIn("gravity and contacts will not move it", hits[0], hits[0])
-
-    def test_no_host_bone_is_reported_as_the_normalised_form(self):
-        path, changed = patched_copy(CAPSULE_FIXTURE, "fence-nobone", body=[(CAPSULE_BODY, "bone", -1)])
-        self.assertTrue(changed)
-        _proc, _text, report = probe_ok("fence-nobone", path, frames="6")
-        built = body_by_name(report, CAPSULE_BODY)
-        self.assertEqual(built["bone"], -1, built)
-        hits = any_warning(report, "treated as 'no host bone'")
-        self.assertEqual(1, len(hits), report["warnings"])
-        self.assertIn("nowhere to write the physics result back", hits[0], hits[0])
-        self.assertEqual([], any_warning(self.control, "no host bone"),
-                         "this warning must not appear in the positive control (the host bone exists)")
-
-    def test_the_reverse_proof_of_a_skipped_body_puts_the_value_back(self):
-        path, changed = patched_copy(CAPSULE_FIXTURE, "fence-capsule-legal",
-                                     body=[(CAPSULE_BODY, "size", (0.1, 0.5, 0.5))])
-        self.assertTrue(changed)
-        _proc, _text, report = probe_ok("fence-capsule-legal", path, frames="6")
-        built = body_by_name(report, CAPSULE_BODY)
-        self.assertIsNotNone(built, "after putting the legal radius back the rigid body still was not built")
-        self.assertEqual(built["shape"], "capsule", built)
-        self.assertEqual([], [line for line in report["warnings"] if "capsule radius" in line],
-                         report["warnings"])
-        with self.assertRaises(AssertionError):
-            self.assertIsNone(body_by_name(report, CAPSULE_BODY), "counter-evidence broken: after putting the legal value back the rigid body disappeared instead")
 
 
 
@@ -426,18 +298,6 @@ class ReaderRefusalTest(unittest.TestCase):
         _proc, _text, report = probe_ok("shape-byte-0", path, frames="6")
         self.assertEqual(body_by_name(report, "ブロック")["shape"], "sphere",
                          "after putting the in-spec shape bytes back it was not built")
-
-    def test_a_positive_out_of_range_host_bone_arrives_normalised_to_minus_one(self):
-        """PMX 的 -1 表示无宿主骨；正数越界会被读侧 nanoem 归一到 -1，引擎那条正数越界分支从文件走不到。"""
-        index_size = fb.pmx(fb.read_bytes(fixture(PAIR)))["widths"]["bone_index_size"]
-        self.assertEqual(1, index_size, "the bone index width of collision-pair.pmx changed: %d" % index_size)
-        path, changed = patched_copy(PAIR, "bone-99", body=[("ブロック", "bone", 99)])
-        self.assertTrue(changed)
-        _proc, _text, report = probe_ok("bone-99", path, frames="6")
-        built = body_by_name(report, "ブロック")
-        self.assertEqual(built["bone"], -1, "the out-of-range bone index was not normalized to -1: %r" % built)
-        hits = any_warning(report, "treated as 'no host bone'")
-        self.assertEqual(1, len(hits), report["warnings"])
 
 
 
@@ -502,61 +362,7 @@ class GuardTest(unittest.TestCase):
                              "but the profile says 1/(30 fps * 2) = 0.016666666666666666"),
     )
 
-    def test_the_three_unreachable_guards_are_silent_on_every_production_path(self):
-        _proc, text, report = probe_ok("inject-none", self.fixture, "--inject_substep", "none", frames="6")
-        for mode, needle in self.UNREACHABLE_GUARDS:
-            self.assertNotIn(needle, text, "without injection the warning %s appeared:\n%s" % (mode, text))
-        self.assertNotIn("deliberately illegal substep context", text, text)
-        self.assertEqual([], [line for line in report["warnings"]
-                              if "substep" in line or "step_seconds" in line or "begin_frame" in line],
-                         report["warnings"])
 
-    def test_each_unreachable_guard_has_a_red_arm_through_the_injection_seam(self):
-        _proc, _text, control = probe_ok("inject-none-keys", self.fixture, "--inject_substep", "none",
-                                         frames="6")
-        for mode, needle in self.UNREACHABLE_GUARDS:
-            proc, text, report = probe_ok("inject-" + mode, self.fixture, "--inject_substep", mode, frames="6")
-            self.assertEqual(0, proc.returncode, text)
-            # 警戒行以 [WARN] + 原文开头；缝自己那一行只是引用期望的原文，不算命中。
-            hits = [line for line in text.splitlines() if line.startswith("[WARN] " + needle)]
-            self.assertEqual(1, len(hits), "%s: it does not name that warning (%r):\n%s" % (mode, needle, text))
-            self.assertTrue(any(line.startswith("[WARN] --inject_substep " + mode) for line in text.splitlines()),
-                            "the seam does not name what was injected this time:\n%s" % text)
-            self.assertEqual(sorted(control.keys() - {"_stdout"}), sorted(report.keys() - {"_stdout"}),
-                             "%s: the injection changed the JSON key set of --output" % mode)
-            ledger = lambda run: {k: v for k, v in run["run"].items() if k != "stepper_steps"}
-            self.assertEqual(ledger(control), ledger(report),
-                             "%s: the injection changed that run's bookkeeping" % mode)
-            print("[T78] injection %s -> %s" % (mode, hits[0][:150]))
-
-
-
-    def test_the_sample_window_and_the_bones_switch_have_the_documented_shape(self):
-        frames, every = 10, 3
-        _p, _t, sampled = probe_ok("shape-every3", self.fixture, "--sample_every", str(every),
-                                   "--bones", "0", frames=str(frames))
-        expected = [index for index in range(frames) if index % every == 0 or index == frames - 1]
-        self.assertEqual([frame["frame"] for frame in sampled["frames"]], expected,
-                         "the set of sampled frames is not the rule stated in the output: %r" % [f["frame"] for f in sampled["frames"]])
-        self.assertEqual(len(expected), 4, "the premise of this case (4 sample frames) changed")
-        self.assertEqual({0}, {len(frame["bones"]) for frame in sampled["frames"]}, "--bones 0 still wrote bones")
-        self.assertEqual({2}, {len(frame["bodies"]) for frame in sampled["frames"]})
-        self.assertEqual(sampled["run"]["frames"], frames)
-        self.assertEqual(sampled["run"]["steps"], frames * sampled["run"]["substeps"],
-                         "steps must be exactly frames x N (the output has no skip column)")
-
-        _p, _t, with_bones = probe_ok("shape-bones1", self.fixture, "--sample_every", str(every),
-                                      "--bones", "1", frames=str(frames))
-        model = pmx_limits.read(self.fixture)
-        self.assertEqual({len(model["bones"])}, {len(frame["bones"]) for frame in with_bones["frames"]},
-                         "the bone count of --bones 1 is not the bone count of the model")
-
-        _p, _t, every1 = probe_ok("shape-every1", self.fixture, frames=str(frames))
-        self.assertEqual(list(range(frames)), [frame["frame"] for frame in every1["frames"]],
-                         "without --sample_every it must be every frame")
-        print("[T78] sampled frames %s; bone count with --bones 0 is %s, with --bones 1 is %s"
-              % ([f["frame"] for f in sampled["frames"]], sorted({len(f["bones"]) for f in sampled["frames"]}),
-                 sorted({len(f["bones"]) for f in with_bones["frames"]})))
 
     def test_the_two_switches_refuse_impossible_values_by_name(self):
         cases = (("--sample_every", "0", 1, "--sample_every must be an integer >= 1"),
@@ -624,12 +430,6 @@ class ProfileValidationTest(unittest.TestCase):
             for needle, failure in zip(needles, failures):
                 self.assertIn(needle, failure, failure)
             print("[T78] profile %s -> %s" % (tag, " | ".join(f[:70] for f in failures)))
-
-    def test_the_red_arm_is_that_branch_and_not_the_loader(self):
-        legal = self.variant("factor-legal", lambda d: d["additional_damping"].__setitem__("factor", 1.0))
-        proc = self.run_profile(legal)
-        self.assertEqual(0, proc.returncode, (proc.stdout or "") + (proc.stderr or ""))
-        self.assertEqual([], self.failures(proc))
 
 
 class JsonValueTest(unittest.TestCase):

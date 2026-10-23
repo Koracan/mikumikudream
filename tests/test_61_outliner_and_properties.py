@@ -500,32 +500,6 @@ class OneSceneTest(ProbeCase):
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
-    def test_the_drag_really_edited_the_session(self):
-        step, panel, _, gizmo = self.assert_op_invariant(
-            self.proc, 6, ok=True, status="ok", selection=BONE_PIVOT, pose_ok=True)
-        self.assertEqual(gizmo["edit_attempted"], "1", gizmo["raw"])
-        self.assertEqual(gizmo["edit_wrote"], "1", gizmo["raw"])
-        self.assertEqual(gizmo["edit_bypassed"], "0", gizmo["raw"])
-        self.assertEqual(step["state_fields"]["undo_depth"], "1", step["raw"])
-        self.assertEqual(step["state_fields"]["undo_cursor"], "1", step["raw"])
-        self.assertRegex(step["upload"], window_batch.IDENTITY_RE, step["raw"])
-        self.assertNotEqual(batch_digest(self.proc, 6), batch_digest(self.proc, 2),
-                            "the drag edited the session, yet the bytes to upload did not change: %s"
-                            % step["raw"])
-        live = field_map(panel["live"])["py"]
-        conclusion = field_map(panel["conclusion"])["py"]
-        self.assertEqual(display_value(live), display_value(conclusion), panel["raw"])
-        self.assertNotEqual(display_value(conclusion), 0.0, panel["raw"])
-
-    def test_the_gizmo_session_and_the_window_conclusion_are_the_same_session(self):
-        gizmo = gizmo_lines(self.proc)[6]
-        self.assertRegex(gizmo["gizmo_digest"], r"^%s$" % HEX64, gizmo["raw"])
-        self.assertEqual(gizmo["digest_same"], "1", gizmo["raw"])
-        assert_same_bytes_on_both_sides(self, self.proc, 6, gizmo)
-        self.assertEqual(gizmo["gizmo_digest"], gizmo["conclusion_digest"], gizmo["raw"])
-        self.assertNotEqual(gizmo["gizmo_digest"], gizmo_lines(self.proc)[2]["gizmo_digest"],
-                            "the digest is the same before and after the drag => this criterion is empty:\n%s" % gizmo["raw"])
-
     def test_every_op_keeps_the_two_sides_of_the_single_session_equal(self):
         for index in sorted(gizmo_lines(self.proc)):
             gizmo = gizmo_lines(self.proc)[index]
@@ -542,41 +516,6 @@ class OutlinerTest(ProbeCase):
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
-    def test_the_tree_lists_one_model_plus_every_bone(self):
-        for index in range(len(self.ops)):
-            outline = outline_lines(self.proc)[index]
-            self.assertEqual(outline["rows_matched"], "1",
-                             "the row count != 1 + the number of bones in the session: %s" % outline["raw"])
-            self.assertEqual(int(outline["rows"]), 1 + FIXTURE_BONES, outline["raw"])
-
-    def test_clicking_row_r_selects_bone_r_minus_one_through_the_command(self):
-        for index, row in ((2, 3), (3, 1)):
-            step, _, outline, gizmo = self.assert_op_invariant(
-                self.proc, index, ok=True, status="ok", selection=row - 1, pose_ok=True)
-            self.assertEqual(outline["selected_row"], str(row), outline["raw"])
-            self.assertEqual(outline["row_bone"], str(row - 1), outline["raw"])
-            self.assertEqual(step["command"], "select_bone", step["raw"])
-            self.assertEqual(step["action"], "mmdm_outliner_tree", step["raw"])
-            self.assertEqual(gizmo["edit_wrote"], "0", "clicking one row must not change the edit data: %s" % gizmo["raw"])
-            self.assertIn(outline["selected_name"], step["message"], step["raw"])
-
-    def test_the_model_row_clears_the_bone_selection(self):
-        step, panel, outline, _ = self.assert_op_invariant(
-            self.proc, 4, ok=True, status="ok", selection=-1, pose_ok=False)
-        self.assertEqual(outline["selected_row"], "0", outline["raw"])
-        self.assertEqual(outline["row_bone"], "-1", outline["raw"])
-        self.assertEqual(step["command"], "select_model", step["raw"])
-        self.assertEqual(panel["has_bone"], "0", panel["raw"])
-
-    def test_the_viewport_pick_selects_the_bone_and_the_outline_row_follows(self):
-        step, panel, outline, _ = self.assert_op_invariant(
-            self.proc, 5, ok=True, status="ok", selection=BONE_PIVOT, pose_ok=True)
-        self.assertEqual(step["command"], "pick", step["raw"])
-        self.assertEqual(outline["row_bone"], str(BONE_PIVOT), outline["raw"])
-        self.assertEqual(outline["selected_row"], str(BONE_PIVOT + 1), outline["raw"])
-        self.assertIn("pixel (%d, %d)" % self.pixel, step["message"], step["raw"])
-        self.assertIn("bones / hit", step["message"], step["raw"])
-
     def test_a_row_that_does_not_exist_is_refused_by_name(self):
         proc = run_probe(*(FIXTURE + [call("outline_row", row=9)]))
         self.assertNotEqual(proc.returncode, 0, "clicking a row that does not exist has to be a non-zero rc:\n%s" % text_of(proc))
@@ -585,13 +524,6 @@ class OutlinerTest(ProbeCase):
             selection=-1)
         self.assertEqual(outline["rows"], "5", outline["raw"])
         self.assertEqual(step["state_fields"]["undo_depth"], "0", step["raw"])
-
-    def test_a_pick_that_misses_clears_the_selection(self):
-        proc = run_probe(*(FIXTURE + [call("select_bone", index=BONE_PIVOT), call("pick", x=5, y=5)]))
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assert_op_invariant(proc, 3, ok=True, status="ok", selection=-1, pose_ok=False)
-        self.assertIn("no bone was hit", steps(proc)[3]["message"], blob)
 
     def test_the_real_character_lists_every_bone(self):
         model = os.path.relpath(gt.require_miku(), ROOT)
@@ -617,47 +549,6 @@ class PropertiesPanelTest(ProbeCase):
         cls.blob = text_of(cls.proc)
         cls.original = field_map(panel_lines(cls.proc)[2]["conclusion"])
 
-    def test_the_panel_shows_the_selected_bone_at_the_current_frame(self):
-        step, panel, outline, _ = self.assert_op_invariant(
-            self.proc, 2, ok=True, status="ok", selection=BONE_PIVOT, pose_ok=True)
-        self.assertEqual(panel["bone"], str(BONE_PIVOT), panel["raw"])
-        self.assertEqual(panel["name"], "支点", panel["raw"])
-        self.assertEqual(panel["frame"], "0", panel["raw"])
-        self.assertEqual(panel["fields"], "7", panel["raw"])
-        self.assertIn("'支点'", panel["pose_line"], panel["raw"])
-        self.assertIn("0", panel["pose_line"], panel["raw"])
-
-    def test_the_panel_follows_the_frame_and_the_bone(self):
-        proc = run_probe(*(FIXTURE + [call("select_bone", index=BONE_PIVOT), call("set_frame", frame=0),
-                                      call("set_frame", frame=5)]))
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        at0 = field_map(panel_lines(proc)[2]["conclusion"])
-        at5 = field_map(panel_lines(proc)[4]["conclusion"])
-        self.assertEqual(panel_lines(proc)[4]["frame"], "5", panel_lines(proc)[4]["raw"])
-        for key in ("py", "pz", "rx", "rw"):
-            self.assertNotEqual(at0[key], at5[key],
-                                "the panel values at frame 0 and frame 5 are the same (the panel does not follow the frame?): %s"
-                                % panel_lines(proc)[4]["raw"])
-
-    def test_changing_one_number_goes_through_the_seam_and_the_stack_grows_by_one(self):
-        self.remember_digest(self.proc, 2)
-        step, panel, _, gizmo = self.assert_op_invariant(
-            self.proc, 4, ok=True, status="ok",
-            selection=BONE_PIVOT, pose_ok=True, digest=True, stack=(1, 1))
-        self.assertEqual(step["command"], "edit_pose", step["raw"])
-        #   这一格记的是"哪张前台在问"：脚本够不到属性面板那张前台，所以它现在读到的是算子名。
-        #   面板那条路自己仍由这一条判据兜：同一个控件（[PROPS] 的 live 那一侧）必须与答案相等。
-        self.assertEqual(step["action"], "edit_pose", step["raw"])
-        self.assertEqual(gizmo["edit_operator"], "motion_set_key", gizmo["raw"])
-        self.assertEqual(gizmo["edit_translation"], "1",
-                         "what changed is the translation component => this time only the translation is written: %s" % gizmo["raw"])
-        self.assertEqual(gizmo["edit_rotation"], "0", gizmo["raw"])
-        self.assertIn("motion_set_key", step["message"], step["raw"])
-        self.assertEqual(field_map(panel["live"])["pz"], "2", panel["raw"])
-        self.assertRegex(step["upload"], window_batch.IDENTITY_RE, step["raw"])
-        self.assertNotEqual(batch_digest(self.proc, 4), batch_digest(self.proc, 2),
-                            "the batch of bytes to upload has to change after the edit: %s" % step["raw"])
-
     def test_undo_brings_the_number_and_the_bytes_back(self):
         step, panel, _, gizmo = self.assert_op_invariant(
             self.proc, 5, ok=True, status="ok", selection=BONE_PIVOT, pose_ok=True, stack=(1, 0))
@@ -675,109 +566,6 @@ class PropertiesPanelTest(ProbeCase):
             self.proc, 6, ok=True, status="ok", selection=BONE_PIVOT, pose_ok=True, stack=(1, 1))
         self.assertEqual(field_map(panel["live"])["pz"], "2", panel["raw"])
         self.assertNotEqual(gizmo["gizmo_digest"], self._before_digest, gizmo["raw"])
-
-    def test_a_rotation_component_only_covers_rotation(self):
-        proc = run_probe(*(FIXTURE + [call("select_bone", index=BONE_PIVOT),
-                                      call("edit_pose", component="ry", value=0.25), call("undo")]))
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        before = field_map(panel_lines(proc)[2]["conclusion"])
-        step, panel, _, gizmo = self.assert_op_invariant(
-            proc, 3, ok=True, status="ok", selection=BONE_PIVOT, pose_ok=True, stack=(1, 1))
-        self.assertEqual(gizmo["edit_rotation"], "1", gizmo["raw"])
-        self.assertEqual(gizmo["edit_translation"], "0",
-                         "what changed is the rotation component => this time the translation must not be written: %s" % gizmo["raw"])
-        self.assertNotEqual(display_value(field_map(panel["live"])["ry"]), display_value(before["ry"]),
-                            panel["raw"])
-        _, after, _, _ = self.assert_op_invariant(
-            proc, 4, ok=True, status="ok", selection=BONE_PIVOT, pose_ok=True, stack=(1, 0))
-        self.assertEqual(display_value(field_map(after["live"])["ry"]), display_value(before["ry"]),
-                         "undo has to restore the rotation component to its original value: %s" % after["raw"])
-
-    def test_an_empty_stack_undo_after_the_only_edit_is_refused(self):
-        proc = run_probe(*(FIXTURE + [call("select_bone", index=BONE_PIVOT),
-                                      call("edit_pose", component="pz", value=1), call("undo"), call("undo")]))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        _, panel, _, _ = self.assert_op_invariant(
-            proc, 5, ok=False, status="refused", words=("there is nothing to ",),
-            selection=BONE_PIVOT, pose_ok=True, stack=(1, 0))
-        self.assertEqual(field_map(panel["live"])["pz"], "0", panel["raw"])
-
-    def test_a_panel_edit_without_a_selected_bone_is_refused(self):
-        proc = run_probe(*(FIXTURE + [call("edit_pose", component="pz", value=1)]))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        step, panel, _, _ = self.assert_op_invariant(
-            proc, 2, ok=False, status="refused", words=("NO BONE IS SELECTED YET", "not a bone"),
-            selection=-1, pose_ok=False, stack=(0, 0))
-        self.assertIn("pz", step["message"], step["raw"])
-
-    def test_an_unknown_component_is_refused_by_name(self):
-        proc = run_probe(*(FIXTURE + [call("select_bone", index=BONE_PIVOT),
-                                      call("edit_pose", component=UNKNOWN_COMPONENT, value=1)]))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        self.assert_op_invariant(proc, 3, ok=False, status="refused",
-                                 words=("zz", "is not recognised", "px / py / pz"),
-                                 selection=BONE_PIVOT, pose_ok=True, stack=(0, 0))
-
-    def test_the_help_reports_exactly_the_parameters_the_entry_declares(self):
-        #   票 10：这一条原先判的是"拒绝文本给出完整语法"（那套动词的语法随 --op 一起退役）。换成同一处
-        #   参数面的另一头：帮助报的参数集合 == 入口声明，两向都判。
-        problems = help_versus_declaration_problems(PROBE_ENTRY)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_name_only_one_side_knows_turns_that_comparison_red(self):
-        declared = gui_entries.declared_params_of(PROBE_ENTRY) + ["zz-not-declared"]
-        shown = rendered_parameters(PROBE_ENTRY) + ["zz-not-rendered"]
-        problems = help_versus_declaration_problems(PROBE_ENTRY, declared=declared, helped=shown)
-        joined = "\n".join(problems)
-        self.assertEqual(len(problems), 2, joined)
-        self.assertIn("zz-not-declared", joined, joined)
-        self.assertIn("zz-not-rendered", joined, joined)
-
-    def test_an_out_of_range_frame_is_refused_and_does_not_move_anything(self):
-        proc = run_probe(*(FIXTURE + [call("select_bone", index=BONE_PIVOT),
-                                      call("set_frame", frame=FIXTURE_END + 1)]))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        self.assert_op_invariant(proc, 3, ok=False, status="refused",
-                                 words=("frame %d is not in" % (FIXTURE_END + 1), "must not be silently clamped"),
-                                 selection=BONE_PIVOT, pose_ok=True, stack=(0, 0))
-
-    def test_the_edit_bypass_injection_makes_a_panel_edit_a_named_refusal(self):
-        proc = run_probe(*(FIXTURE + [call("select_bone", index=BONE_PIVOT),
-                                      call("edit_pose", component="pz", value=2)]),
-                         env={"MMDM_EDIT_BYPASS": "direct-write"})
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        step, _, _, gizmo = self.assert_op_invariant(
-            proc, 3, ok=False, status="refused",
-            words=("the edit data CHANGED", "bypassed the only write-back seam", "ADR-0007"),
-            selection=BONE_PIVOT, pose_ok=True)
-        self.assertEqual(gizmo["edit_bypassed"], "1",
-                         "this time it has to be recorded as 'it went around the seam': %s" % gizmo["raw"])
-        self.assertEqual(step["state_fields"]["undo_depth"], "0",
-                         "a write-back that went around the seam must not leave an entry in the stack: %s" % step["raw"])
-
-    def test_the_real_character_pose_can_be_edited_and_undone(self):
-        model = os.path.relpath(gt.require_miku(), ROOT)
-        motion = os.path.relpath(gt.require_lamb(), ROOT)
-        proc = run_probe(call("open_model", path=model), call("open_motion", path=motion),
-                         call("select_bone", index=2), call("edit_pose", component="py", value=1.25),
-                         call("undo"))
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        before = field_map(panel_lines(proc)[2]["conclusion"])
-        step, panel, _, gizmo = self.assert_op_invariant(
-            proc, 3, ok=True, status="ok", selection=2, pose_ok=True, stack=(1, 1))
-        self.assertEqual(gizmo["edit_operator"], "motion_set_key", gizmo["raw"])
-        self.assertEqual(field_map(panel["live"])["py"], "1.25", panel["raw"])
-        _, after, _, _ = self.assert_op_invariant(
-            proc, 4, ok=True, status="ok", selection=2, pose_ok=True, stack=(1, 0))
-        self.assertEqual(display_value(field_map(after["live"])["py"]), display_value(before["py"]),
-                         after["raw"])
 
 
 class KeyposeTest(ProbeCase):
@@ -817,32 +605,6 @@ class KeyposeTest(ProbeCase):
         self.assertNotEqual(gizmo_lines(self.proc)[6]["gizmo_digest"], self._before_digest,
                             gizmo_lines(self.proc)[6]["raw"])
 
-    def test_keypose_without_a_selected_bone_is_refused(self):
-        proc = run_probe(*(FIXTURE + [call("trigger_action", action="mmdm_action_keypose")]))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        self.assert_op_invariant(proc, 2, ok=False, status="refused",
-                                 words=("NO BONE IS SELECTED YET", "key pose"),
-                                 selection=-1, pose_ok=False, stack=(0, 0))
-
-    def test_keypose_with_a_bone_name_that_does_not_exist_is_refused(self):
-        proc = run_probe(*(FIXTURE + [call("select_bone", index=BONE_PIVOT),
-                                      call("keypose", bone="no-such-bone", frame=-1)]))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        self.assert_op_invariant(proc, 3, ok=False, status="refused",
-                                 words=("no-such-bone", "is not in the model", "4 bones"),
-                                 selection=BONE_PIVOT, pose_ok=True, stack=(0, 0))
-
-    def test_keypose_at_a_frame_out_of_range_is_refused(self):
-        proc = run_probe(*(FIXTURE + [call("select_bone", index=BONE_PIVOT),
-                                      call("keypose", bone="支点", frame=FIXTURE_END + 1)]))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        self.assert_op_invariant(proc, 3, ok=False, status="refused",
-                                 words=("frame %d is not in" % (FIXTURE_END + 1),),
-                                 selection=BONE_PIVOT, pose_ok=True, stack=(0, 0))
-
 
 class TheDeclaredPoseComponentsTest(ProbeCase):
 
@@ -860,10 +622,6 @@ class TheDeclaredPoseComponentsTest(ProbeCase):
                        if 3 in cls.steps else None)
         cls.panel_names = sorted(field_map(cls.panel["live"])) if cls.panel else []
 
-    def test_the_declaration_the_refusal_and_the_panel_are_one_and_the_same_set(self):
-        problems = three_way_problems(self.declared, self.refused, self.panel_names)
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_changing_one_declared_value_turns_it_red_and_names_it(self):
         injected = list(self.declared)
         injected[0] = "qq"
@@ -873,16 +631,6 @@ class TheDeclaredPoseComponentsTest(ProbeCase):
         joined = "\n".join(problems)
         self.assertIn("qq", joined)
         self.assertIn(self.declared[0], joined, "when it goes red it has to name the missing one:\n%s" % joined)
-
-    def test_the_refusal_falling_behind_the_declaration_turns_it_red(self):
-        falling_behind = [name for name in self.refused if name != self.declared[-1]]
-        self.assertNotEqual(falling_behind, self.refused, "this injection changed nothing")
-        problems = three_way_problems(self.declared, falling_behind, self.panel_names)
-        self.assertTrue(problems, "the refusal line lost a name the declaration still carries and the"
-                                  " criterion is still green")
-        joined = "\n".join(problems)
-        self.assertIn(self.declared[-1], joined,
-                      "when it goes red it has to name the one that fell behind:\n%s" % joined)
 
 
 class ContractTest(ProbeCase):

@@ -198,20 +198,6 @@ class TheShapeLivesInOnePlaceTest(unittest.TestCase):
         self.assertIn("digest_frame", self.emitted["every reading named, about a frame"])
         self.assertNotIn("digest_frame", self.emitted["every reading named, not about a frame"])
 
-    def test_the_document_is_those_25_cells(self):
-        full = self.emitted["the ordinary answer"]
-        self.assertIsNotNone(full)
-        self.assertEqual(len(full), SESSION_CELLS, "the ordinary answer is not %d cells (the document grew"
-                         " by the save point cell; fix whichever of the two moved): %s"
-                         % (SESSION_CELLS, sorted(full)))
-        self.assertEqual(len(self.emitted["no session object"]), ENVELOPE_CELLS,
-                         "the no-session answer is not the envelope's %d cells: %s"
-                         % (ENVELOPE_CELLS, sorted(self.emitted["no session object"])))
-        named = self.emitted["every reading named, about a frame"]
-        self.assertEqual(len(named) - len(full), EVIDENCE_CELLS + APPEARANCE_CELLS + DIGEST_CELLS,
-                         "the three named readings do not add exactly those cells: %s"
-                         % (sorted(set(named) - set(full))))
-
 
 class TheShapeCriterionCanGoRedTest(unittest.TestCase):
 
@@ -229,20 +215,6 @@ class TheShapeCriterionCanGoRedTest(unittest.TestCase):
         self.assertEqual(shape_problems("the control arm", self.full, self.control()), [])
         self.assertTrue(self.control(), "the control group declared nothing at all => the counter-evidence spins on nothing")
 
-    def test_dropping_one_declared_cell_turns_it_red_and_names_it(self):
-        trimmed = [row for row in self.table if row[0] != "undo_cursor"]
-        self.assertEqual(len(trimmed), len(self.table) - 1,
-                         "the control group: undo_cursor is not declared exactly once")
-        problems = shape_problems("the dropped declaration", self.full, self.control(trimmed))
-        self.assertTrue(problems, "a declared cell was dropped and the criterion is still green")
-        self.assertIn("undo_cursor", "\n".join(problems))
-
-    def test_adding_one_declared_cell_turns_it_red_and_names_it(self):
-        grown = self.table + [("a_cell_nobody_emits", WITH_THE_SESSION)]
-        problems = shape_problems("the added declaration", self.full, self.control(grown))
-        self.assertTrue(problems, "a cell was declared and nothing emits it, and the criterion is still green")
-        self.assertIn("a_cell_nobody_emits", "\n".join(problems))
-
     def test_swapping_two_declared_cells_turns_it_red(self):
         swapped = list(self.table)
         first = [index for index, row in enumerate(swapped) if row[0] == "undo_depth"][0]
@@ -252,17 +224,6 @@ class TheShapeCriterionCanGoRedTest(unittest.TestCase):
         self.assertTrue(problems, "two declared cells were swapped and the criterion is still green (it judges the"
                                   " sets, not the order)")
         self.assertIn("another order", "\n".join(problems))
-
-    def test_a_cell_of_a_family_nobody_named_turns_it_red(self):
-        wrong = [(name, ALWAYS if when == WHEN_EVIDENCE else when)
-                 for name, when in self.table]
-        self.assertNotEqual(wrong, self.table, "the control group: no cell declares the evidence family")
-        wanted = expected_cells(wrong, True, False, True, False, False)
-        problems = shape_problems("a family declared as always there", self.emitted["only the appearance named"],
-                                  wanted)
-        self.assertTrue(problems, "a cell of a family nobody named was declared always-there and the criterion is"
-                                  " still green")
-        self.assertIn("product_bytes", "\n".join(problems))
 
 
 #  这一格判不了的事（2026-10，判据不读源码之后）：
