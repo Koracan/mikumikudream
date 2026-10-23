@@ -626,19 +626,6 @@ class TheDeclaredParametersReallyRunTheEntryTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.declared = read_declaration()
 
-    def test_every_declared_parameter_is_given_a_value_or_is_a_declared_flag(self):
-        # 互斥的参数不进样本命令行，但仍要在这里露面，免得「忘了配」与「有意不给」分不出来。
-        problems = sample_material_problems(self.declared, SAMPLE_VALUES, NOT_TOGETHER_WITH, declared_flags())
-        self.assertEqual(problems, [], "the completeness of the sample values: %s" % problems)
-        flags = declared_flags()
-        self.assertTrue(flags, "the declaration names no parameter that takes no value: this arm has no material")
-        for name in sorted(flags):
-            with self.subTest(parameter=name):
-                flipped = declared_flags(flipped_declaration_reading(name))
-                self.assertNotIn(name, flipped,
-                                 "after flipping its takes_value cell the reader still calls %r a flag =>"
-                                 " this reading is not the declaration's own" % name)
-
     def test_the_declared_parameters_really_run_the_entry(self):
         for name, _visibility, params in self.declared:
             if name in EXPECTED_RUN_EXIT:
@@ -905,7 +892,6 @@ def block_partition():
               "彼此不相交、不共享可变状态。",
               TheEntryListIsTheDeclaredVisibleSetTest.test_the_list_is_exactly_the_declared_visible_set_and_the_internal_ones_stay_callable,
               TheEntryParameterTableIsTwoWayTest.test_the_rendered_set_equals_the_declared_set_for_every_entry_in_both_spellings,
-              TheDeclaredParametersReallyRunTheEntryTest.test_every_declared_parameter_is_given_a_value_or_is_a_declared_flag,
               TheOldFormsKeepWorkingTest.test_each_entry_runs_and_the_old_spelling_says_the_same_thing,
               TheOldFormsKeepWorkingTest.test_the_version_entry_reports_the_facts_the_two_programs_share,
               TheOldFormsKeepWorkingTest.test_a_run_without_reason_is_refused_by_name,

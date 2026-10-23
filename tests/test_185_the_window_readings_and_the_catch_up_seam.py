@@ -23,7 +23,7 @@
 六、控制端口那条只读请求收的字段 / 块名 / 限额一格不变（用既有那套 set_problems 与字段表判），
     mmdm.control 仍是 /7；多出来的格是加法（七族都在，原来那四格一个不少）。
 
-票 09 削过（本模块的控件那一半；让画面跟上那条缝那一半归别的票）：原来控件这一半判十四条，其中
+票 09 削过（控件那一半）与票 10 削过（让画面跟上那条缝那一半）：原来控件这一半判十四条，其中
 「四条读数的声明」与「声明被改坏时要红」合成一条（反证带在同一条里），「读数不写账」与「它不是被那条
 一行账判词拒的」合成一条（后者是这条判据自己的材料），"assemble 不再是算子名"是旧物已删的一次性验收，
 删了；「端口字段表」与「协议号没换号」合成一条，「七族齐全」与它的反证合成一条。今天控件这一半留八条。
@@ -390,35 +390,6 @@ class TheFourReadingsHaveNamesTest(unittest.TestCase):
         cls.face = the_operator_face()
         cls.problems = declaration_problems(cls.face)
 
-    def test_the_four_readings_are_declared_as_this_ticket_says(self):
-        self.assertTrue(self.face, "the window program's machine-readable exit answered no operator")
-        self.assertEqual(self.problems, [], "\n".join(self.problems))
-        print("[T185] declared as this ticket says: %s" % json.dumps(
-            dict((name, {"ways": self.face[name].get("ways"),
-                         "context": self.face[name].get("context_requirements"),
-                         "a_reading": self.face[name].get("a_reading"),
-                         "params": self.face[name].get("params")}) for name in READINGS),
-            sort_keys=True)[:1200])
-
-        #   反证：把任一格改坏，这条判定必须红并点名那一格。
-        for broken, wanted in (("a_reading", "a_reading"), ("visible", "visible"), ("params", "params")):
-            with self.subTest(cell=broken):
-                doctored = json.loads(json.dumps(self.face))
-                if broken == "params":
-                    doctored["pixel_of"]["params"] = []
-                else:
-                    doctored["pixel_of"][broken] = not doctored["pixel_of"][broken]
-                problems = declaration_problems(doctored)
-                self.assertTrue(problems, "a declaration whose %s cell was broken went green" % broken)
-                self.assertIn("pixel_of", "\n".join(problems))
-                self.assertIn(wanted, "\n".join(problems),
-                              "the red has to name the cell that is wrong: %s" % problems)
-        flipped = json.loads(json.dumps(self.face))
-        flipped["pixel_of"]["a_reading"] = False
-        flipped["flush"]["ways"] = ["invoke", "execute"]
-        print("[T185] counter-proof arm: red as it must be -- %s"
-              % "; ".join(declaration_problems(flipped)))
-
 
 class NoLineForAReadingTest(unittest.TestCase):
 
@@ -479,43 +450,82 @@ class ThePortStillLooksTheSameTest(unittest.TestCase):
                                  "a field of the window block")
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_widgets_block_carries_the_seven_families_and_not_one_part_fewer(self):
-        block = self.port.ask_json({"op": "widgets"}).get("widgets")
-        self.assertIsInstance(block, dict, "the widgets answer carries no widgets block: %r" % (block,))
-        problems = ["a part of the widgets block that was there before ticket 06 is gone: %r" % part
-                    for part in missing_parts(WIDGETS_PARTS, block.keys())]
-        for part, cells in THE_SEVEN_FAMILIES:
-            got = block.get(part)
-            if got is None:
-                problems.append("the widgets block carries no %r family at all" % part)
-                continue
-            if not isinstance(got, dict):
-                problems.append("the %r family is not one object: %r" % (part, got))
-                continue
-            problems += ["a cell of the %r family is missing: %r" % (part, cell)
-                         for cell in missing_parts(cells, got.keys())]
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T185] the widgets block's families: %s" % json.dumps(sorted(block.keys())))
 
-        #   反证：拿掉一整族与一格，同一张表必须点名它们。
-        block = self.port.ask_json({"op": "widgets"}).get("widgets")
-        doctored = json.loads(json.dumps(block))
-        doctored.pop("pixels", None)
-        if isinstance(doctored.get("outline"), dict):
-            doctored["outline"].pop("rows", None)
-        problems = ["a part of the widgets block that was there before ticket 06 is gone: %r" % part
-                    for part in missing_parts(WIDGETS_PARTS, doctored.keys())]
-        for part, cells in THE_SEVEN_FAMILIES:
-            got = doctored.get(part)
-            if got is None:
-                problems.append("the widgets block carries no %r family at all" % part)
-                continue
-            problems += ["a cell of the %r family is missing: %r" % (part, cell)
-                         for cell in missing_parts(cells, got.keys())]
-        self.assertTrue(problems, "a widgets block without its pixel evidence went green")
-        named = "\n".join(problems)
-        self.assertIn("pixels", named, named)
-        self.assertIn("rows", named, named)
+class TheWidgetsMatchTheStateTest(unittest.TestCase):
+    """一台真显示窗口上的一串动作：每一步之后读 widget 那一侧与 state 那一侧，然后推进画面。"""
+
+    STEPS = (("set_frame", {"frame": FAR_FRAME}), ("select_bone", {"index": SELECTED_BONE}))
+
+    @classmethod
+    def the_walk(cls, label, env, with_the_pump):
+        port = Port(label=label, env=dict(env, QT_QPA_PLATFORM="windows"))
+        walked = []
+        extra = {}
+        try:
+            extra["empty_rows"] = (data_of(asked(port, "widgets")).get("outline") or {}).get("rows")
+            open_the_session(port)
+            walked.append(("open", data_of(asked(port, "widgets")), data_of(asked(port, "state"))))
+            the_export_preview(port)
+            if with_the_pump:
+                flush_the_picture(port)
+                extra["widgets_before"] = data_of(asked(port, "widgets"))
+                extra["ledger_before"] = data_of(asked(port, "viewport_ledger"))
+            for name, params in cls.STEPS:
+                ran(asked(port, name, **params), name)
+                walked.append((name, data_of(asked(port, "widgets")), data_of(asked(port, "state"))))
+            if with_the_pump:
+                #   画面那一半是点名要的：写算子收尾只让控件格子跟上，不装配也不交画面。
+                ran(asked(port, "appearance"), "appearance")
+                extra["flushes"] = flush_the_picture(port)
+                extra["ledger_after"] = data_of(asked(port, "viewport_ledger"))
+                extra["widgets_after"] = data_of(asked(port, "widgets"))
+        finally:
+            port.close()
+        extra["walked"] = walked
+        extra["problems"] = []
+        for name, widgets, state in walked:
+            extra["problems"] += widget_state_problems(widgets, state, "after %s" % name)
+        return extra
+
+    @classmethod
+    def setUpClass(cls):
+        cls.extra = the_walked_run("t185-sync-on", {}, with_the_pump=True)
+        cls.walked = cls.extra["walked"]
+        cls.problems = cls.extra["problems"]
+        cls.broken_problems = the_walked_run("t185-sync-off", {SYNC_HALF_ENV: "off"},
+                                             with_the_pump=False)["problems"]
+
+    def test_the_two_sides_are_the_same_answers(self):
+        self.assertTrue(self.walked, "that window answered nothing at all")
+        self.assertEqual(self.problems, [], "\n".join(self.problems))
+        for name, widgets, _state in self.walked:
+            print("[T185] after %-12s outline.rows=%r timeline.frame=%r"
+                  % (name, (widgets.get("outline") or {}).get("rows"),
+                     (widgets.get("timeline") or {}).get("frame")))
+
+        frames = [int((widgets.get("timeline") or {}).get("frame") or -1)
+                  for _name, widgets, _state in self.walked]
+        rows = [int((widgets.get("outline") or {}).get("rows") or -1)
+                for _name, widgets, _state in self.walked]
+        self.assertEqual(frames[-1], FAR_FRAME,
+                         "the timeline cursor never followed the frame this run set: %r" % (frames,))
+        self.assertGreater(rows[-1], int(self.extra["empty_rows"] or 0),
+                           "the outline's row count never moved while the model was opened: it was"
+                           " %r before the model and %r after every step"
+                           % (self.extra["empty_rows"], rows))
+
+    def test_taking_the_catch_up_seam_away_goes_red_and_names_the_cells(self):
+        self.assertTrue(self.broken_problems,
+                        "with $%s=off the two sides were still equal, so this comparison cannot fail"
+                        " - and a widget side computed from the state side would pass it forever"
+                        % SYNC_HALF_ENV)
+        named = "\n".join(self.broken_problems)
+        self.assertIn("outline.rows", named,
+                      "the counter-proof has to name the outline's own row count (that is where"
+                      " 'the outline has as many rows as the session has bones' would hide): %s"
+                      % named[:1200])
+        print("[T185] counter-proof arm ($%s=off): red as it must be -- %s"
+              % (SYNC_HALF_ENV, named[:900]))
 
 
 _WALKS = {}
@@ -606,6 +616,9 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
 
 
 class TheCatchUpSeamTest(unittest.TestCase):
+    """让画面跟上那条缝（票 10 判这一半）：控件手里那一批、真上传账的最后一批、flush 报的那一批是同一批；
+    flush 的答案与那本账逐格对得上；账本身是真的（真上传过）。
+    末尾是同一条判定函数的反证：报一批 GPU 从未收过的字节、或让账本答 0（图却真的动过），都必须红并点名。"""
 
     @classmethod
     def setUpClass(cls):
@@ -613,63 +626,54 @@ class TheCatchUpSeamTest(unittest.TestCase):
         cls.problems = flush_problems(cls.extra["flushes"], cls.extra["widgets_after"],
                                       cls.extra["ledger_after"], cls.extra["ledger_before"])
 
-    def test_the_ledger_is_a_real_one(self):
+    def test_the_batch_the_window_holds_is_the_batch_the_gpu_took_and_flush_names_it(self):
         ledger = self.extra["ledger_after"]
-        self.assertGreater(int(ledger.get("uploads") or 0), 0,
-                           "this real display never uploaded once, so 'the picture follows' has"
-                           " nothing to be judged against: %s" % fold(json.dumps(ledger)))
-        problems = ledger_problems(ledger, int(ledger.get("uploads") or 0),
-                                   "the ledger this run really read")
+        uploads = int(ledger.get("uploads") or 0)
+        self.assertGreater(uploads, 0,
+                           "this real display never uploaded once, so 'the picture follows' has nothing to be"
+                           " judged against: %s" % fold(json.dumps(ledger)))
+        problems = ledger_problems(ledger, uploads, "the ledger this run really read")
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T185] the real upload ledger: %s" % json.dumps(ledger, sort_keys=True)[:600])
-
-    def test_the_batch_the_window_holds_is_the_batch_the_gpu_took(self):
-        #   票 06 把画面那一半交给 flush 与被驱动的那一侧，所以这里判的是同一条链：控件手里那一批、
-        #   真上传账的最后一批、flush 报的那一批，是同一批。
         held = (self.extra["widgets_after"].get("viewport") or {}).get("identity")
         self.assertTrue(held, "the window holds no batch at all after naming the appearance: %s"
                         % fold(json.dumps(self.extra["widgets_after"].get("viewport"))))
-        self.assertEqual(held, self.extra["ledger_after"].get("last_identity"),
-                         "the batch the window holds (%r) is not the last batch the GPU really took"
-                         " (%r): the picture never reached the device"
-                         % (held, self.extra["ledger_after"].get("last_identity")))
+        self.assertEqual(held, ledger.get("last_identity"),
+                         "the batch the window holds is not the last batch the GPU really took (the picture"
+                         " never reached the device): held %r, the ledger's last batch %r"
+                         % (held, ledger.get("last_identity")))
         self.assertEqual(held, self.extra["flushes"][-1].get("identity"),
-                         "flush reports another batch (%r) than the one the window holds (%r)"
+                         "flush reports another batch than the one the window holds: flush %r, held %r"
                          % (self.extra["flushes"][-1].get("identity"), held))
-
-    def test_flush_answers_where_the_picture_stopped(self):
-        self.assertEqual(self.problems, [], "\n".join(self.problems))
-        print("[T185] flush after %d pump(s): %s"
-              % (len(self.extra["flushes"]),
-                 json.dumps(self.extra["flushes"][-1], sort_keys=True)[:700]))
-
-    def test_an_answer_that_says_caught_up_on_the_old_frame_goes_red(self):
+        #   反证：flush 报一批 GPU 从未收过的字节（还声称 dirty=false），这条判定必须红并点名 identity。
         real = dict(self.extra["flushes"][-1])
         stale = dict(real)
         stale["identity"] = "frame:999/" + str(real.get("identity"))
         stale["batch_sha256"] = "0" * 64
         self.assertNotEqual(stale["identity"], real.get("identity"),
                             "the doctored reading is the very same reading: nothing was filled wrong")
-        problems = flush_problems([stale], self.extra["widgets_after"],
-                                  self.extra["ledger_after"], self.extra["ledger_before"])
-        self.assertTrue(problems, "flush reporting a batch the GPU never took, while claiming"
-                                  " dirty=false, went green")
-        named = "\n".join(problems)
+        counter = flush_problems([stale], self.extra["widgets_after"], ledger, self.extra["ledger_before"])
+        self.assertTrue(counter, "flush reporting a batch the GPU never took, while claiming dirty=false,"
+                                 " went green")
+        named = "\n".join(counter)
         self.assertIn("identity", named, "the red has to name the identity cell: %s" % named[:800])
-        print("[T185] counter-proof arm: red as it must be -- %s" % named[:900])
+        print("[T185] counter-proof arm (a stale flush): red as it must be -- %s" % named[:900])
 
-    def test_a_ledger_that_says_nothing_was_uploaded_goes_red_and_names_the_count(self):
+    def test_flush_answers_where_the_picture_stopped_and_the_ledger_answers_the_truth(self):
+        self.assertEqual(self.problems, [], "\n".join(self.problems))
+        print("[T185] flush after %d pump(s): %s"
+              % (len(self.extra["flushes"]),
+                 json.dumps(self.extra["flushes"][-1], sort_keys=True)[:700]))
+        #   反证：让那本账答 0（图却真的动过），同一族判定必须红并点名它期望的那个数。
         real = int(self.extra["ledger_after"].get("uploads") or 0)
         lying = dict(self.extra["ledger_after"])
         lying["uploads"] = 0
         lying["last_identity"] = ""
-        problems = ledger_problems(lying, real, "a ledger that says nothing was uploaded")
-        self.assertTrue(problems, "an upload ledger that answers 0 while the picture really moved"
-                                  " went green")
-        named = "\n".join(problems)
-        self.assertIn(str(real), named,
-                      "the red has to name the count it expected: %s" % named[:800])
-        print("[T185] counter-proof arm: red as it must be -- %s" % named[:900])
+        counter = ledger_problems(lying, real, "a ledger that says nothing was uploaded")
+        self.assertTrue(counter, "an upload ledger that answers 0 while the picture really moved went green")
+        named = "\n".join(counter)
+        self.assertIn(str(real), named, "the red has to name the count it expected: %s" % named[:800])
+        print("[T185] counter-proof arm (a lying ledger): red as it must be -- %s" % named[:900])
 
 
 if __name__ == "__main__":

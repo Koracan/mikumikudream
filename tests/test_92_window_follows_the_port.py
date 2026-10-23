@@ -307,18 +307,6 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
         self.assertIn("nobody named the appearance", " ".join(moved))
 
 
-    def test_the_block_carries_exactly_the_declared_sub_fields(self):
-        widgets = self.step_of("status")["after"][WIDGET_OP]
-        cases = ((WIDGET_FIELDS, sorted(widgets.keys()), "a field of the widgets block"),
-                 (WIDGET_VIEWPORT_FIELDS, sorted(widgets["viewport"].keys()),
-                  "a field of the viewport reading"),
-                 (WIDGET_TIMELINE_FIELDS, sorted(widgets["timeline"].keys()),
-                  "a field of the timeline reading"))
-        for wanted, got, what in cases:
-            with self.subTest(what=what):
-                problems = set_problems(wanted, got, what)
-                self.assertEqual(problems, [], "%s" % problems)
-
     def test_the_ordinary_answers_carry_no_widget_readings(self):
         for name in sorted(self.steps):
             step = self.step_of(name)

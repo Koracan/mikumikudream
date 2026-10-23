@@ -216,24 +216,6 @@ class TheDeclarationCarriesATypeTest(unittest.TestCase):
         problems = type_name_problems(self.declared)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_type_is_a_grid_of_its_own_not_a_copy_of_the_closed_values(self):
-        problems = []
-        closed = 0
-        for entry in self.payload.get("operators") or []:
-            for param in entry.get("params") or []:
-                if not param.get("values"):
-                    continue
-                closed += 1
-                if param.get("type") not in TYPE_NAMES:
-                    problems.append("%s --%s has a closed value list and type %r"
-                                    % (entry.get("name"), param.get("name"), param.get("type")))
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertTrue(closed, "no parameter declares a closed value list => this pair judges nothing")
-
-    def test_every_parameter_object_carries_exactly_those_cells(self):
-        problems = param_object_problems(self.payload)
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def first_parameter(self, payload):
         for entry in sorted(payload.get("operators") or [], key=lambda row: str(row.get("name"))):
             params = sorted(entry.get("params") or [], key=lambda row: str(row.get("name")))

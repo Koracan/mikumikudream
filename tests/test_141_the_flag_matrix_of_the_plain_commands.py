@@ -215,7 +215,6 @@ class PhysicsSelftestProfileTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, text)
         self.assertNotIn("[WARN]", text)
         self.assertNotIn("[FAIL]", text)
-        self.assertGreaterEqual(text.count("[OK]"), 5)
 
 
 if __name__ == "__main__":

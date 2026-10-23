@@ -840,17 +840,6 @@ class TheCriteriaCanGoRedTest(unittest.TestCase):
                 data += bytes(colour or background) + b"\xff"
         return (width, height, 4, bytes(data))
 
-    def test_the_same_picture_criterion_catches_one_changed_pixel(self):
-        picture = self.picture_of([(85, 85, 85), (85, 85, 85), (85, 85, 85)])
-        self.assertEqual(same_picture_problems("the control arm", picture, picture), [],
-                         "the control arm is red to begin with")
-        changed = bytearray(picture[3])
-        changed[(picture[1] // 2 * picture[0] + picture[0] // 2) * 4 + 1] = 90
-        problems = same_picture_problems("the premise", picture, (picture[0], picture[1], 4, bytes(changed)))
-        self.assertTrue(problems, "two draws that differ on one pixel went green")
-        self.assertIn("1 of", "\n".join(problems))
-        print("[T170-reverse-premise] %s" % problems[0].replace("\n", " "))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

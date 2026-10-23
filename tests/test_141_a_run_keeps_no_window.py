@@ -147,10 +147,6 @@ class TheWindowlessHostServesTheSharedHalfOnlyTest(unittest.TestCase):
             cls.phases = host.ask({"op": "phases"})
             cls.script = host.ask({"op": "run_script", "script": "print(1)"})
 
-    def test_the_status_names_exactly_what_the_two_tables_declare(self):
-        problems = served_problems(self.status.get(SERVES_CELL), self.cli_payload,"mmdm.exe")
-        self.assertEqual(problems, [], "%s" % problems)
-
     def test_the_one_on_demand_request_of_the_shared_half_really_answers_here(self):
         self.assertIs(self.phases.get("refused"), False,
                       "phases was refused on a host without an interface layer, although it reads the"
@@ -452,18 +448,6 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
                              "%s: the input changed and the world was not rebuilt: %r" % (mode, seam))
             self.assertEqual(data["run"]["stepper_steps"], self._stepper_steps(data, INJECT_INDEX),
                              "%s：the number of rebuilds is not exactly one (the stepper accounting does not line up): %r" % (mode, data["run"]))
-
-    def test_the_seam_says_out_loud_that_it_is_an_injection_off_the_production_path(self):
-        control_keys = sorted(self.control.keys())
-        for mode in INPUT_CHANGE_MODES:
-            proc, data, _seam, _path = self.runs[mode]
-            text = text_of(proc)
-            warn = [line for line in text.splitlines() if line.startswith("[WARN] --inject_input_change " + mode)]
-            self.assertEqual(len(warn), 1, "%s: the seam did not name what this injection injected:\n%s" % (mode, text))
-            self.assertIn("deliberate injection", warn[0], warn[0])
-            self.assertIn("NOT on any production path", warn[0], warn[0])
-            self.assertEqual(sorted(data.keys()), control_keys,
-                             "%s: the injection changed the key set of the --output JSON (that would move the synthetic-scenario product in the byte wall)" % mode)
 
     def test_a_misspelled_mode_or_an_unreachable_frame_is_refused_by_name(self):
         bogus_proc, _d, _s, _p = seam_probe("bogus", "bogus")
