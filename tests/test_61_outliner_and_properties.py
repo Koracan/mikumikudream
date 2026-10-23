@@ -548,7 +548,7 @@ class PropertiesPanelTest(ProbeCase):
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
         cls.original = field_map(panel_lines(cls.proc)[2]["conclusion"])
-        cls.remember_digest(cls.proc, 2)
+        cls._before_digest = gizmo_lines(cls.proc)[2]["gizmo_digest"]
 
     def test_undo_brings_the_number_and_the_bytes_back(self):
         step, panel, _, gizmo = self.assert_op_invariant(
