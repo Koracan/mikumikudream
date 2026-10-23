@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 19：删了 1 条断言（探针自报的「15/15 检查通过」）：检查条数是器械的话术，留下的是它自己的退出码。重新立的条件：探针不再以退出码报它的结论。"""
 import os
 import subprocess
 import unittest
@@ -14,7 +15,6 @@ class MotionSamplerKeyOrderUnitTest(unittest.TestCase):
         proc = subprocess.run([UNIT], capture_output=True, text=True, encoding="utf-8",
                               errors="replace")
         print(proc.stdout, end="")
-        self.assertIn("15/15 检查通过", proc.stdout)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
 

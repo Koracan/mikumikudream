@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 19：删了 6 条反证（六种把 path_problems 的入参改坏的臂）：坏法都在判据自己的字典上，正控留下；红路径记在票 19 的注入表。重新立的条件：算子表里出现一条本模块认不出的窗口路径。"""
 #   这一族判的是"窗口自己的事留在窗口、它要做会话的事就得落在算子上"。
 #   口径（ADR-0045）：判据不读 src/ 下的文本。这里判的是产品自报的那张算子表（mmdm --api-json，一个不进
 #   窗口的进程），不是源码。
@@ -119,56 +120,6 @@ class TheWindowPathsAreOperatorsThatNeedAWindowTest(unittest.TestCase):
     def test_every_window_path_lands_on_an_operator_that_needs_a_window(self):
         problems = path_problems(table())
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_dropped_gesture_is_red_and_names_it(self):
-        self.assertEqual(path_problems(table()), [], "the control group is red to begin with")
-        faces = dict(table())
-        entry = dict(faces["move_camera"])
-        entry["params"] = [dict(row) for row in entry["params"]]
-        for row in entry["params"]:
-            if row["name"] == "gesture":
-                row["values"] = [value for value in row["values"] if value != "pan"]
-        faces["move_camera"] = entry
-        problems = path_problems(faces)
-        self.assertTrue(problems, "a gesture that is no longer declared anywhere stayed green")
-        self.assertIn("pan", " ".join(problems))
-        self.assertIn("move_camera", " ".join(problems))
-
-    def test_a_path_that_writes_edit_data_is_red_and_names_it(self):
-        faces = dict(table())
-        faces["toggle_panel"] = dict(faces["toggle_panel"], writes_edit_data=True)
-        problems = path_problems(faces)
-        self.assertTrue(problems, "a window path that writes edit data stayed green")
-        self.assertIn("toggle_panel", " ".join(problems))
-        self.assertIn("writes edit data", " ".join(problems))
-
-    def test_a_path_that_does_not_say_it_needs_a_window_is_red_and_names_it(self):
-        faces = dict(table())
-        faces["move_camera"] = dict(faces["move_camera"], context_requirements=["session"])
-        problems = path_problems(faces)
-        self.assertTrue(problems, "a window path that does not declare the window context stayed green")
-        self.assertIn("move_camera", " ".join(problems))
-        self.assertIn("window", " ".join(problems))
-
-    def test_a_retired_direct_call_that_got_a_name_of_its_own_is_red_and_names_it(self):
-        faces = dict(table())
-        faces["orbit_view"] = dict(faces["move_camera"])
-        problems = path_problems(faces)
-        self.assertTrue(problems, "a retired direct session call turned into an operator name stayed green")
-        self.assertIn("orbit_view", " ".join(problems))
-
-    def test_a_retired_name_whose_successor_moved_is_red_and_names_it(self):
-        moved = dict(RETIRED)
-        moved["align_view"] = ("toggle_panel", "align")
-        problems = path_problems(table(), retired=moved)
-        self.assertTrue(problems, "a retired path pointing at a value that operator does not have stayed green")
-        self.assertIn("align_view", " ".join(problems))
-        self.assertIn("toggle_panel", " ".join(problems))
-
-    def test_an_empty_list_is_red(self):
-        self.assertTrue(path_problems(table(), paths={}), "an empty list of window paths went green")
-        self.assertTrue(path_problems({}, paths=WINDOW_PATHS), "an empty operator table went green")
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

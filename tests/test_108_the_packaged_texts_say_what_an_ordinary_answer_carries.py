@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 19：删了 1 条（拿一段自己造的错脚本去证明判定函数会红）：那是器械的自证，不是产品行为；红路径改记在票 19 的注入表。重新立的条件：文档里那段示例开始读一个普通答案不带的格子而留下的那条接不住。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 # 这一份只剩"文档里那段示例能在一个真的会话上跑通、读到的就是这次会话自己的格子"。
@@ -196,22 +197,6 @@ class TheDocumentedExamplesRunOnTheLiveSessionTest(unittest.TestCase):
                           % (distinctive, blob))
         finally:
             self.run_script("mmdm.invoke_operator('set_frame', frame=%d)['data']" % frame)
-
-    def test_a_script_that_reads_the_absent_cell_turns_that_criterion_red(self):
-        self.assertIsNotNone(self.module_example,
-                             "the document shows no fenced example under %r"
-                             % api_doc.API_DOC_ENTRIES_HEADING)
-        good = [example_problems(api_doc.API_DOC_ENTRIES_HEADING,
-                                 py_run(self.verbatim(self.module_example), self.port.data))]
-        self.assertEqual(good, [[]], "the control arm is red to begin with: %r" % (good,))
-        bad = example_problems("a script that reads a cell an ordinary answer does not carry",
-                               py_run(self.verbatim(A_SCRIPT_THAT_READS_THE_ABSENT_CELL), self.port.data))
-        print("[T108] the counter-proof arm (a script that reads the absent cell): %s" % fold("; ".join(bad)))
-        self.assertNotEqual(bad, [], "a script that reads the absent cell ran as a judged-yes run =>"
-                                     " the criterion cannot tell a real reading from a wrong one")
-        self.assertIn("product_sha256", fold("\n".join(bad)),
-                      "the red has to name the cell that was read: %s" % fold("\n".join(bad)))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

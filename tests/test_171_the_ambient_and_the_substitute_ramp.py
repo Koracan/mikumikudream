@@ -22,6 +22,7 @@
     194、202、225（0.76..0.88），替身的暗端落在这一档之下就不再是替身，而是自己发明的一条更黑的分层；
     读数落在那条渐变的亮端（1.00）上则是取样坐标走到了错的一头。它判的是这两个端，不判渐变的形状。
 它不判：环境色在那盏灯正面那一侧的确切值、ramp 那两个端之间差多少、球面与轮廓、cpu 那一份（它不看材质段）。
+票 19：删了 6 条反证（把错的读数喂进四个纯判定函数）：坏法都在判据自己的入参上，正控（两块像素与它自己的前提）留下；红路径记在票 19 的注入表。重新立的条件：像素那一侧多出一种「读到了另一块」的坏法。
 """
 import json
 import os
@@ -327,45 +328,4 @@ class TheAmbientAndTheSubstituteRampTest(unittest.TestCase):
 
 # ---------------------------------------------------------------- 反证
 
-class TheCriteriaCanGoRedTest(unittest.TestCase):
-    """同一批判定函数喂进错的读数：每一条都要红，而且点名的正是那一件事。"""
 
-    def test_a_pixel_that_is_the_texture_plus_half_a_white_turns_the_ambient_criterion_red(self):
-        seen = (GREY_TEXEL + 127, GREY_TEXEL + 127, GREY_TEXEL + 127)
-        problems = ambient_problems("an ambient-added block", seen, GREY_TEXEL)
-        print("[T171-reverse-ambient] %s: %s" % (seen, problems[0] if problems else "no problem (wanted one)"))
-        self.assertTrue(problems, "a pixel that carries the texture plus half a white went through")
-        self.assertIn("something is being added", " ".join(problems))
-
-    def test_a_pixel_at_a_fifth_of_the_material_colour_turns_the_dark_end_criterion_red(self):
-        seen = (26, 26, 26)
-        problems = dark_end_problems("a too dark block", seen, GREY_TEXEL)
-        print("[T171-reverse-dark-end] %s: %s" % (seen, problems[0] if problems else "no problem (wanted one)"))
-        self.assertTrue(problems, "a pixel at a fifth of the material colour went through")
-        self.assertIn("the standard asset's own ramps end at 0.76..0.88", " ".join(problems))
-
-    def test_a_pixel_at_the_ramps_bright_end_turns_the_dark_end_criterion_red(self):
-        seen = (GREY_TEXEL, GREY_TEXEL, GREY_TEXEL)
-        problems = dark_end_problems("a block at the bright end", seen, GREY_TEXEL)
-        print("[T171-reverse-bright-end] %s: %s" % (seen, problems[0] if problems else "no problem (wanted one)"))
-        self.assertTrue(problems, "a block sitting at the substitute ramp's bright end went through: the criterion"
-                                  " would then only judge 'the ramp was dark enough', not which end it took")
-        self.assertIn("wrong end", " ".join(problems))
-
-    def test_a_material_that_declares_no_ambient_turns_the_premise_red(self):
-        material = {"ambient": [0.0, 0.0, 0.0]}
-        problems = declared_ambient_problems("a material with no ambient", material)
-        print("[T171-reverse-premise] %s: %s" % (material["ambient"], problems[0] if problems else "no problem"))
-        self.assertTrue(problems, "a material that declares no ambient colour passed a premise that needs 0.5")
-
-    def test_a_material_that_carries_a_toon_slot_turns_the_other_premise_red(self):
-        problems = toon_slot_problems("a material with a toon", {"toon_texture": 2, "toon_is_shared": False})
-        print("[T171-reverse-toon-slot] toon_texture=2: %s"
-              % (problems[0] if problems else "no problem (wanted one)"))
-        self.assertTrue(problems, "a material that carries a toon texture passed the \"no toon slot\" premise")
-
-    def test_two_blocks_that_read_the_same_turn_the_gap_criterion_red(self):
-        declared = (GREY_TEXEL, GREY_TEXEL, GREY_TEXEL)
-        edge = (GREY_TEXEL, GREY_TEXEL, GREY_TEXEL)
-        print("[T171-reverse-gap] both read %s: gap=%d" % (declared, declared[0] - edge[0]))
-        self.assertLess(declared[0] - edge[0], 15, "the two blocks that read the same were not flagged")

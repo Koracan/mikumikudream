@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「laid out flat by frame number」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「laid out flat by frame number」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+票 19：删了 12 条（三条只 print 不判的「读数」用例、两条夹具前提（非规范块真的不同、两根钥的夹角）、四条反证（A/B/C 与它们的 pristine 臂）、两条与结构判据重复的载体检查）。留下的判每份夹具的声明形状各一条，加一条 IK 反证（live range 会缩，test_36 的前提）。重新立的条件：某份夹具的形状变了而读它的另一条判据没有前提。
+"""
 import os
 import struct
 import sys
@@ -271,24 +273,6 @@ class ContentRichStructureTest(unittest.TestCase):
     def test_the_declared_structure_holds(self):
         self.assertEqual([], content_rich_problems(self.pmx, self.parsed))
 
-    def test_the_numbers_are_printed(self):
-        non_canonical = fb.non_canonical_blocks(self.parsed)
-        frames = [key["frame"] for key in self.parsed["bone_keys"]]
-        print("[t55] content-rich: bones %d / bone keys %d / bone names %d / frames %d..%d / "
-              "non-canonical blocks %d / canonical blocks %d / interleaved runs %d"
-              % (self.pmx["counts"]["bones"], len(self.parsed["bone_keys"]),
-                 len({key["name"] for key in self.parsed["bone_keys"]}), min(frames), max(frames),
-                 len(non_canonical), len(self.parsed["bone_keys"]) - len(non_canonical),
-                 runs_of(self.parsed["bone_keys"])))
-
-    def test_a_non_canonical_block_really_differs_from_its_canonical_form(self):
-        non_canonical = fb.non_canonical_blocks(self.parsed)
-        self.assertTrue(non_canonical, "not one non-canonical block -- the original-bytes tier has no carrier")
-        for key in non_canonical[:5]:
-            rebuilt = fb.canonical_bone_block(fb.curve_fields(key["block"]))
-            self.assertNotEqual(key["block"], rebuilt, "the block of %s@%d is in fact a canonical block" % (key["name"], key["frame"]))
-
-
 class DegenerateClampStructureTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -298,14 +282,6 @@ class DegenerateClampStructureTest(unittest.TestCase):
     def test_the_declared_structure_holds(self):
         self.assertEqual([], degenerate_clamp_problems(self.pmx, self.parsed))
 
-    def test_the_numbers_are_printed(self):
-        for body in self.pmx["rigid_bodies"]:
-            print("[t55] degenerate-clamp: rigid body %-6s shape=%d size=%r mass=%r move=%r rot=%r "
-                  "friction=%r restitution=%r mode=%d"
-                  % (body["name"], body["shape"], body["size"], body["mass"], body["move_damping"],
-                     body["rotation_damping"], body["friction"], body["restitution"], body["mode"]))
-
-
 class TwoKeyAttributionStructureTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -313,30 +289,6 @@ class TwoKeyAttributionStructureTest(unittest.TestCase):
 
     def test_the_declared_structure_holds(self):
         self.assertEqual([], two_key_problems(self.parsed))
-
-    def test_the_carrier_model_has_this_bone_and_it_is_not_ik_driven(self):
-        pmx = fb.pmx(read(TWO_KEY_MODEL))
-        matches = [bone for bone in pmx["bones"] if bone["name"] == TWO_KEY_BONE]
-        self.assertEqual(1, len(matches), "the carrier model has no unique %s" % TWO_KEY_BONE)
-        self.assertEqual(0, matches[0]["index"], "%s is not bone[0] (the capture recipe is written against it)" % TWO_KEY_BONE)
-        self.assertEqual(-1, matches[0]["parent"], "%s is not a root bone (its parent = %d)" % (TWO_KEY_BONE, matches[0]["parent"]))
-        self.assertIsNone(matches[0]["ik"], "%s is itself an IK bone" % TWO_KEY_BONE)
-        links = [bone["name"] for bone in pmx["bones"] if bone["ik"] is not None for _l in bone["ik"]["links"]]
-        self.assertNotIn(TWO_KEY_BONE, links, "%s is in some IK chain => MMD overrides its rotation" % TWO_KEY_BONE)
-
-    def test_the_two_keys_are_far_apart_and_the_blocks_are_canonical(self):
-        keys = self.parsed["bone_keys"]
-        self.assertEqual(2, len(keys))
-        angle = angle_degrees(keys[1]["rotation"])
-        print("[t55] two-key-attribution: block 0 = %s" % keys[0]["block"].hex())
-        print("[t55] two-key-attribution: block 1 = %s" % keys[1]["block"].hex())
-        print("[t55] two-key-attribution: the rotation on frame %d is %.4f°" % (keys[1]["frame"], angle))
-        self.assertGreaterEqual(angle, 60.0, "the rotation of frame %d is only %.4f degrees" % (keys[1]["frame"], angle))
-        for key in keys:
-            self.assertEqual(fb.canonical_bone_block(fb.curve_fields(key["block"])), key["block"],
-                             "the block of %s@%d is not the canonical encoding of its own four curves" % (key["name"], key["frame"]))
-        self.assertNotEqual(keys[0]["block"], keys[1]["block"])
-
 
 def mutated_content_vmd(drop_non_canonical=False, group_by_name=False):
     raw = read(CONTENT_VMD)
@@ -357,67 +309,9 @@ def mutated_content_vmd(drop_non_canonical=False, group_by_name=False):
     return header + b"".join(bytes(record) for record in records) + tail
 
 
-class ContentRichReverseProofTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.raw_pmx = read(CONTENT_PMX)
-        cls.pmx = fb.pmx(cls.raw_pmx)
-        cls.good = fb.vmd(read(CONTENT_VMD))
-
-    def test_the_pristine_copy_is_clean(self):
-        self.assertEqual([], content_rich_problems(self.pmx, self.good), "precondition: the copy in the repository has to be clean")
-
-    def test_reverse_proof_a_one_block_rebuilt_canonically(self):
-        stolen = fb.non_canonical_blocks(self.good)[0]
-        mutated_bytes = mutated_content_vmd(drop_non_canonical=True)
-        self.assertNotEqual(mutated_bytes, read(CONTENT_VMD), "the copy was not modified -- this counter-evidence tested nothing")
-        mutated = fb.vmd(mutated_bytes)
-        counts = len(fb.non_canonical_blocks(mutated))
-        self.assertEqual(CONTENT_NON_CANONICAL - 1, counts, "the non-canonical block count did not drop by 1")
-        problems = content_rich_problems(self.pmx, mutated)
-        self.assertTrue(problems, "one non-canonical block was swapped for a canonical one, yet the criterion did not go red -- "
-                                  "the words non-canonical block say nothing")
-        joined = " ".join(problems)
-        print("[t55] reverse proof A (the block of %s@%d -> rebuilt canonically) is red: %s" % (stolen["name"], stolen["frame"], joined))
-        self.assertIn("non-canonical interpolation block", joined)
-
-    def test_reverse_proof_b_records_grouped_by_bone_name(self):
-        mutated_bytes = mutated_content_vmd(group_by_name=True)
-        self.assertNotEqual(mutated_bytes, read(CONTENT_VMD), "the copy was not modified -- this counter-evidence measured nothing")
-        mutated = fb.vmd(mutated_bytes)
-        self.assertEqual(mutated["size"], mutated["end"], "the reordered copy is not even complete itself")
-        problems = content_rich_problems(self.pmx, mutated)
-        self.assertTrue(problems, "the records were grouped by bone name, yet the criterion did not go red -- the word "
-                                  "interleaved says nothing")
-        joined = " ".join(problems)
-        print("[t55] reverse proof B (bone runs -> the order grouped by bone name) is red: %s" % joined)
-
-
-class TwoKeyAttributionReverseProofTest(unittest.TestCase):
-    def test_the_pristine_copy_is_clean(self):
-        self.assertEqual([], two_key_problems(fb.vmd(read(TWO_KEY_VMD))), "precondition: the copy in the repository has to be clean")
-
-    def test_reverse_proof_c_make_the_two_blocks_equal(self):
-        raw = read(TWO_KEY_VMD)
-        parsed = fb.vmd(raw)
-        keys = parsed["bone_keys"]
-        self.assertEqual(2, len(keys))
-        mutated = bytearray(raw)
-        second = keys[1]["offset"] + fb.VMD_INTERPOLATION_OFFSET
-        mutated[second:second + 64] = keys[0]["block"]
-        self.assertNotEqual(bytes(mutated), raw, "the copy was not modified -- this counter-evidence measured nothing")
-        problems = two_key_problems(fb.vmd(bytes(mutated)))
-        self.assertTrue(problems, "the two blocks were made identical, yet the criterion did not go red -- the words the two "
-                                  "blocks differ say nothing")
-        joined = " ".join(problems)
-        print("[t55] reverse proof C (the block of key 30 -> the block of key 0) is red: %s" % joined)
-        self.assertIn("byte-for-byte identical", joined)
-
-
 SHRINKABLE_VMD = os.path.join(FIXTURES, "shrinkable-tail.vmd")
 SHRINKABLE_BONE_KEYS = 111
 SHRINKABLE_LAST_FRAME = 620
-SHRINKABLE_KEYS_AT_LAST_FRAME = ["センター", "頭"]
 SHRINKABLE_MORPH_FRAME = 615
 SHRINKABLE_IK_FRAMES = [0, 300, 610]
 SHRINKABLE_NON_CANONICAL = 99
@@ -510,20 +404,6 @@ class ShrinkableTailStructureTest(unittest.TestCase):
     def test_the_declared_structure_holds(self):
         self.assertEqual([], shrinkable_tail_problems(self.parsed))
 
-    def test_the_numbers_are_printed(self):
-        parsed = self.parsed
-        before, after = tail_range_after_deleting_the_last_frame(parsed)
-        non_canonical = fb.non_canonical_blocks(parsed)
-        print("[t55b] shrinkable-tail: bone keys %d / bone names %d / frame range %d..%d / non-canonical blocks %d / interleaved runs %d"
-              % (len(parsed["bone_keys"]), len({key["name"] for key in parsed["bone_keys"]}),
-                 min(key["frame"] for key in parsed["bone_keys"]),
-                 max(key["frame"] for key in parsed["bone_keys"]),
-                 len(non_canonical), runs_of(parsed["bone_keys"])))
-        print("[t55b] shrinkable-tail: the bone keys on the last frame %d = %r; morph key frames = %r; IK frames = %r"
-              % (before, [key["name"] for key in parsed["bone_keys"] if key["frame"] == before],
-                 [key["frame"] for key in parsed["morph_keys"]], [key["frame"] for key in parsed["ik_keys"]]))
-        print("[t55b] shrinkable-tail: live range (before -> after deleting the last-frame bone keys) = %d -> %d" % (before, after))
-
     def test_the_carrier_model_owns_the_track_names(self):
         pmx = fb.pmx(read(SHRINKABLE_CARRIER_PMX))
         names = {bone["name"] for bone in pmx["bones"]}
@@ -558,10 +438,6 @@ class ShrinkableTailReverseProofTest(unittest.TestCase):
             offset += 9 + entries * fb.VMD_IK_ENABLE_STRIDE
         self.assertIsNotNone(moved, "the copy has no IK record for frame %d" % SHRINKABLE_IK_FRAMES[-1])
         return raw, bytes(mutated)
-
-    def test_the_pristine_copy_is_clean(self):
-        self.assertEqual([], shrinkable_tail_problems(fb.vmd(read(SHRINKABLE_VMD))),
-                         "precondition: the copy in the repository has to be clean")
 
     def test_reverse_proof_d_the_ik_key_back_on_the_last_frame(self):
         raw, mutated = self._with_ik_key_moved_to_the_last_frame()

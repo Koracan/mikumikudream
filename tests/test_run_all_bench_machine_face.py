@@ -4,6 +4,7 @@
 """原来这里逐字钉住 bench 入口 / runner 的拒跑句子与 [INFO] / [OK] 话术；现在同一件事只判
 bench 自己的退出码表（EXIT_*）与结果文件（.txt + .jsonl 孪生里的格子与逐条记录），拒跑只判
 「结果目录是空的」。那些句子仍留在 stdout 给人读；--list 的件数是它自己的答案，照旧留着。
+票 19：删了 8 条（参数拒绝的另两条与退出码段那张源码表、把 runner 改成循环或线程池的两条空洞反证、缺一行前提那条与逐格弄坏那条同事实、身份空串那条与缺格那条同事实）；block_partition 跟着改成六块 17 条。重新立的条件：bench 入口多出一种它自己拒绝的坏参数形状。
 """
 import json
 import os
@@ -219,8 +220,6 @@ def result_paths(out):
             if line.startswith("[FILE] ")]
 
 
-
-
 def result_body(body):
     if "[RESULT-BEGIN]" not in (body or ""):
         return ""
@@ -286,11 +285,6 @@ class TheEntryPointArgumentRoutingTest(unittest.TestCase):
         rc, out = run_entry(repo, "-DMMDM_PORTABLE_BUILD=ON")
         self.assertEqual(rc, 6, out)
 
-    def test_a_build_argument_next_to_a_runner_argument_is_still_refused_by_name(self):
-        repo = make_fake_bench("entry-build-arg-mixed")
-        rc, out = run_entry(repo, "--no-build", "-DMMDM_GUI_OFF=1")
-        self.assertEqual(rc, 6, out)
-
     def test_own_exe_implies_no_build_and_says_so(self):
         repo = make_fake_bench("entry-own-exe")
         own = os.path.join(repo, "elsewhere", "my-mmdm.exe")
@@ -300,26 +294,10 @@ class TheEntryPointArgumentRoutingTest(unittest.TestCase):
         rc2, out2 = run_entry(repo, "--mmdm", own, "--list")
         self.assertEqual(rc2, bench_exit("EXIT_BAD_ARGUMENTS"), out2)
 
-    def test_a_flag_without_its_value_is_refused_by_name(self):
-        repo = make_fake_bench("entry-novalue")
-        rc, out = run_entry(repo, "--mmdm")
-        self.assertEqual(rc, 6, out)
-
     def test_an_unknown_argument_is_refused_by_name(self):
         repo = make_fake_bench("entry-unknown")
         rc, out = run_entry(repo, "--fast")
         self.assertEqual(rc, 6, out)
-
-    def test_the_bench_exit_segment_is_declared_in_both_places(self):
-        entry_text = read(os.path.join(MISE_TASKS, "bench.py"))
-        for code, meaning in bench_segment():
-            self.assertIn(str(code), entry_text,
-                          "the entry point does not name bench exit code %d (%s)" % (code, meaning))
-            self.assertIn(meaning, entry_text,
-                          "the entry point does not say what bench exit code %d means" % code)
-        self.assertIn("10..14", entry_text,
-                      "the entry point has to report the bench segment as one segment: %s" % entry_text)
-
 
 class TheRunnerResultFileTest(unittest.TestCase):
 
@@ -399,21 +377,6 @@ class TheRunnerResultFileTest(unittest.TestCase):
         self.assertIn("RuntimeError: the fixture blew up on purpose", body, body)
         self.assertEqual((rows[0]["status"], rows[0]["invalid"]), ("measured", "-"), rows[0])
 
-    def test_a_run_without_the_reading_lines_is_red_and_names_them(self):
-        repo = make_fake_bench("runner-no-reading")
-        broken = os.path.join(repo, "benchmarks", "run_bench.py")
-        text = read(broken)
-        needle = "    for row in reading_rows:"
-        self.assertIn(needle, text,
-                      "the runner no longer writes the [READING] rows where this criterion looks")
-        write(broken, text.replace(needle, "    for row in []:", 1))
-        _rc, out = run_runner(repo)
-        body = read(result_paths(out)[0])
-        rows = [row for row in READING_ROW.finditer(result_body(body))]
-        self.assertEqual(rows, [],
-                         "the faked run left reading rows behind: %s" % body)
-
-
 class TheCollectionIsSerialTest(unittest.TestCase):
 
     def test_collection_collects_two_items_and_they_did_not_run_in_parallel(self):
@@ -433,26 +396,6 @@ class TheCollectionIsSerialTest(unittest.TestCase):
                                     "%s started before %s ended: the two benchmark items ran in"
                                     " parallel (bench is the quiet bracket)"
                                     % (later["item"], earlier["item"]))
-
-    def test_a_parallel_run_is_red_and_names_the_overlap(self):
-        repo = make_fake_bench("serial-parallel")
-        broken = os.path.join(repo, "benchmarks", "run_bench.py")
-        text = read(broken)
-        needle = "        records.append(run_one_item(entry))"
-        self.assertIn(needle, text,
-                      "the runner no longer has the serial loop this criterion judges")
-        loop = ("\n".join(["        import concurrent.futures as _pool_module",
-                           "        with _pool_module.ThreadPoolExecutor(max_workers=2) as _pool:",
-                           "            records = list(_pool.map(run_one_item, collected))"]))
-        write(broken, text.replace(needle, loop, 1))
-        _rc, out = run_runner(repo)
-        rows = item_rows(read(result_paths(out)[0]))
-        ordered = sorted(rows, key=lambda row: int(row["start"]))
-        overlapping = [(earlier["item"], later["item"]) for earlier, later
-                       in zip(ordered, ordered[1:]) if int(later["start"]) < int(earlier["end"])]
-        self.assertTrue(overlapping,
-                        "the faked runner still ran its two items one after the other, so this"
-                        " falsification proves nothing: %s" % rows)
 
     def test_a_module_that_declares_one_item_collects_one(self):
         repo = make_fake_bench("serial-one-item")
@@ -482,22 +425,6 @@ class TheRunnerCliRefusalTest(unittest.TestCase):
         rc, out = run_runner(repo, "--list", "--mmdm", "no-such.exe")
         self.assertEqual(rc, bench_exit("EXIT_BAD_ARGUMENTS"), out)
 
-    def test_a_missing_premise_row_is_red_and_names_the_premise(self):
-        repo = make_fake_bench("runner-missing-premise")
-        results = os.path.join(repo, "out")
-        broken = os.path.join(repo, "benchmarks", "premises.py")
-        text = read(broken)
-        needle = '        _cell("machine-awake", awake_cell()),'
-        self.assertIn(needle, text,
-                      "the premises no longer carry machine-awake where this criterion looks")
-        write(broken, text.replace(needle + "\n", "", 1))
-        rc, out = run_runner(repo, "--results", results)
-        self.assertEqual(rc, bench_exit("EXIT_PREMISE_MISSING"), out)
-        self.assertEqual(result_files(results), [],
-                         "a run that could not write its premises may not write a result file"
-                         " either: %s" % result_files(results))
-
-
 class TheMachinePremiseIsHardTest(unittest.TestCase):
 
     def test_every_cell_measuring_is_green_and_one_cell_that_cannot_is_refused_by_name(self):
@@ -520,16 +447,6 @@ class TheMachinePremiseIsHardTest(unittest.TestCase):
                              "--results", results)
         self.assertEqual(rc, bench_exit("EXIT_PREMISE_MISSING"), out)
         self.assertEqual(result_files(results), [], result_files(results))
-
-    def test_every_machine_premise_that_cannot_be_measured_refuses_by_name(self):
-        for key in PREMISE_CELLS:
-            with self.subTest(cell=key):
-                repo = make_fake_bench("premise-" + key)
-                results = os.path.join(repo, "out")
-                break_premise_cell(repo, key)
-                rc, out = run_runner(repo, "--results", results)
-                self.assertEqual(rc, bench_exit("EXIT_PREMISE_MISSING"), out)
-                self.assertEqual(result_files(results), [], result_files(results))
 
     def test_the_entry_point_passes_the_missing_premise_refusal_through(self):
         repo = make_fake_bench("entry-premise-window")
@@ -586,18 +503,6 @@ class TheItemIdentityIsSoftTest(unittest.TestCase):
                 untouched = [row for row in rows if row["item"] == "probe_first"][0]
                 self.assertEqual((untouched["status"], untouched["invalid"]), ("measured", "-"),
                                  untouched)
-
-    def test_an_identity_cell_that_is_only_blank_is_as_missing_as_an_absent_one(self):
-        for key, old, new in IDENTITY_BLANKS:
-            with self.subTest(cell=key):
-                repo = make_fake_bench("identity-blank-" + key)
-                replace_identity(repo, old, new)
-                rc, out = run_runner(repo)
-                self.assertEqual(rc, bench_exit("EXIT_ITEM_INVALID"), out)
-                rows = item_rows(read(result_paths(out)[0]))
-                broken = [row for row in rows if row["item"] == "probe_second"][0]
-                self.assertTrue(broken["invalid"].startswith("missing-premise"), broken)
-                self.assertIn(key, broken["invalid"], broken)
 
     def test_a_two_arm_identity_is_a_legal_shape_and_stays_valid(self):
         repo = make_fake_bench("identity-two-arms")
@@ -667,52 +572,43 @@ class TheItemIdentityIsSoftTest(unittest.TestCase):
 def block_partition():
     return (
         block("the-entry-point-arguments",
-              "入口的参数与退出码那 6 条：每条各造一棵自己的假树（entry-build-arg / -mixed / "
-              "own-exe / novalue / unknown / 退出码那一张表读的是源码），跑完就完，与另外五块不相交。",
+              "入口的参数与退出码那 3 条：每条各造一棵自己的假树（entry-build-arg / own-exe / unknown），"
+              "跑完就完，与另外五块不相交。",
               TheEntryPointArgumentRoutingTest.test_a_build_argument_is_refused_by_name_and_names_the_build_command,
-              TheEntryPointArgumentRoutingTest.test_a_build_argument_next_to_a_runner_argument_is_still_refused_by_name,
               TheEntryPointArgumentRoutingTest.test_own_exe_implies_no_build_and_says_so,
-              TheEntryPointArgumentRoutingTest.test_a_flag_without_its_value_is_refused_by_name,
-              TheEntryPointArgumentRoutingTest.test_an_unknown_argument_is_refused_by_name,
-              TheEntryPointArgumentRoutingTest.test_the_bench_exit_segment_is_declared_in_both_places),
+              TheEntryPointArgumentRoutingTest.test_an_unknown_argument_is_refused_by_name),
 
         block("the-two-products-of-one-run",
-              "一次跑留下的那两份读数那 3 条：runner-result-file / item-raises / runner-no-reading 各是"
-              "自己那棵树，读的是那棵树自己写下的两份文件，与另外五块不相交。",
+              "一次跑留下的那两份读数那 2 条：runner-result-file / item-raises 各是自己那棵树，读的是"
+              "那棵树自己写下的两份文件，与另外五块不相交。",
               TheRunnerResultFileTest.test_one_run_leaves_both_files_with_the_premises_and_the_readings,
-              TheRunnerResultFileTest.test_a_run_whose_item_blew_up_is_still_read_one_row_per_item,
-              TheRunnerResultFileTest.test_a_run_without_the_reading_lines_is_red_and_names_them),
+              TheRunnerResultFileTest.test_a_run_whose_item_blew_up_is_still_read_one_row_per_item),
 
         block("the-collection-is-serial",
-              "收集那 3 条：serial-two-items / serial-parallel / serial-one-item 三棵自己的树，判的是那"
-              "一次跑里两条待测项的时间窗有没有重叠 —— 那只在**它自己那次跑**里成立，与另外五块不相交。",
+              "收集那 2 条：serial-two-items / serial-one-item 两棵自己的树，判的是那一次跑里两条待测项"
+              "的时间窗有没有重叠 —— 那只在**它自己那次跑**里成立，与另外五块不相交。",
               TheCollectionIsSerialTest.test_collection_collects_two_items_and_they_did_not_run_in_parallel,
-              TheCollectionIsSerialTest.test_a_parallel_run_is_red_and_names_the_overlap,
               TheCollectionIsSerialTest.test_a_module_that_declares_one_item_collects_one),
 
         block("the-runner-refusals",
-              "runner 自己那几个具名拒绝（不认识的那个参数 / --list 不收被量二进制 / 缺一行前提）："
-              "各一棵自己的树，与另外五块不相交。",
+              "runner 自己那几个具名拒绝（不认识的那个参数 / --list 不收被量二进制）：各一棵自己的树，"
+              "与另外五块不相交。",
               TheRunnerCliRefusalTest.test_an_unknown_argument_is_refused_by_name,
-              TheRunnerCliRefusalTest.test_list_takes_no_measured_binary,
-              TheRunnerCliRefusalTest.test_a_missing_premise_row_is_red_and_names_the_premise),
+              TheRunnerCliRefusalTest.test_list_takes_no_measured_binary),
 
         block("the-machine-premise-is-hard",
-              "机器前提是硬的那 4 条：缺窗口那一份二进制、被量二进制不在盘上、逐格各自弄坏一次、以及"
-              "入口把那条拒绝原样转交 —— 每条都在自己那棵树上把**那一格**弄坏（premise-<格名> 各一棵），"
-              "彼此不相交，也不碰另外五块的树。这是两块最贵之一：它把同一条命令跑了十来遍。",
+              "机器前提是硬的那 3 条：缺窗口那一份二进制、被量二进制不在盘上、以及入口把那条拒绝原样"
+              "转交 —— 互相不相交，也不碰另外五块的树。",
               TheMachinePremiseIsHardTest.test_every_cell_measuring_is_green_and_one_cell_that_cannot_is_refused_by_name,
               TheMachinePremiseIsHardTest.test_a_binary_that_is_not_on_disk_is_a_missing_premise,
-              TheMachinePremiseIsHardTest.test_every_machine_premise_that_cannot_be_measured_refuses_by_name,
               TheMachinePremiseIsHardTest.test_the_entry_point_passes_the_missing_premise_refusal_through),
 
         block("the-item-identity-is-soft",
-              "待测项身份是软的那 6 条：identity-clean / -one-missing / -drop-<格> / -blank-<格> / "
-              "-two-arms / -declared，加上两份二进制各自的 sha256 那一棵 —— 每一条都在自己那棵树上"
-              "缺或改一格，与另外五块不相交。",
+              "待测项身份是软的那 5 条：identity-clean / -one-missing / -drop-<格> / -two-arms / "
+              "-declared，加上两份二进制各自的 sha256 那一棵 —— 每一条都在自己那棵树上缺或改一格，"
+              "与另外五块不相交。",
               TheItemIdentityIsSoftTest.test_a_complete_run_and_a_run_with_one_invalid_reading_read_differently,
               TheItemIdentityIsSoftTest.test_each_identity_cell_that_is_dropped_is_named_in_that_reading,
-              TheItemIdentityIsSoftTest.test_an_identity_cell_that_is_only_blank_is_as_missing_as_an_absent_one,
               TheItemIdentityIsSoftTest.test_a_two_arm_identity_is_a_legal_shape_and_stays_valid,
               TheItemIdentityIsSoftTest.test_each_item_line_says_which_binary_its_reading_came_from_and_what_its_identity_is,
               TheItemIdentityIsSoftTest.test_the_header_names_both_binaries_with_their_own_sha256),

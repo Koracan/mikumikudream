@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 19：删了 3 条（干净副本那条前提、豁免文件不见那条与豁免陈旧同规则 C、build tree probe 陈旧那条与前者同规则）：A/B/C 三条规则各留一条红路。重新立的条件：落点纪律多出第四条规则。"""
 # SELF-TEST-MODULE: tests/run_all.py -- the test tree's temp root (build/test-tmp) has exactly one implementation
 import ast
 import importlib.util
@@ -252,7 +253,6 @@ def scan(root):
     return offenders, scanned
 
 
-
 class ScratchFilesHaveOneRootTest(unittest.TestCase):
 
     @classmethod
@@ -330,12 +330,6 @@ class ScratchFilesHaveOneRootTest(unittest.TestCase):
                          "the scan surface is not the whole tests/+tools/+mise-tasks/ surface (minus the"
                          " one implementation itself): %d vs %d" % (len(scanned), len(judged)))
 
-    def test_the_clean_copy_is_clean(self):
-        offenders, scanned = scan(self.root)
-        self.assertEqual([], verdict(offenders), "a clean copy is not clean (premise violated)")
-        self.assertEqual(len(scanned), len(COPY_FILES) - 1)
-
-
     def test_a_module_that_spells_the_temp_root_again_is_red_and_names_file_and_line(self):
         self._append(VICTIM_MODULE,
                      'SECOND_TMP = os.path.join(ROOT, "build", "%s", "t09")' % self.root_name)
@@ -354,14 +348,6 @@ class ScratchFilesHaveOneRootTest(unittest.TestCase):
                         "if red, it has to name file:line and the stray name:\n" + "\n".join(verdict(offenders)))
 
 
-    def test_an_exemption_whose_file_is_gone_is_red(self):
-        victim = sorted(EXEMPTIONS)[0]
-        self._remove(victim)
-        offenders = self._copy_offenders()
-        self.assertTrue(any(rule == "C" and why.startswith("%s: this exemption points at a file" % victim)
-                            for rule, _line, why in offenders),
-                        "a missing exemption file has to be named:\n" + "\n".join(verdict(offenders)))
-
     def test_an_exemption_that_is_no_longer_needed_is_red(self):
         victim = sorted(EXEMPTIONS)[0]
         mutated = self._read(victim).replace(self.root_name, self.root_name + "-gone")
@@ -371,16 +357,6 @@ class ScratchFilesHaveOneRootTest(unittest.TestCase):
         self.assertTrue(any(rule == "C" and why.startswith("%s: this exemption is stale" % victim)
                             for rule, _line, why in offenders),
                         "a stale exemption has to be named:\n" + "\n".join(verdict(offenders)))
-
-    def test_a_build_tree_probe_that_is_no_longer_there_is_red(self):
-        victim = sorted(BUILD_TREE_PROBES.values())[0]
-        name = [key for key, value in BUILD_TREE_PROBES.items() if value == victim][0]
-        self._patch(victim, self._read(victim).replace(name, name.replace("-", "_")))
-        offenders = self._copy_offenders()
-        self.assertTrue(any(rule == "C" and why.startswith("%s: this build tree probe is stale" % victim)
-                            for rule, _line, why in offenders),
-                        "a stale build tree probe has to be named:\n" + "\n".join(verdict(offenders)))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

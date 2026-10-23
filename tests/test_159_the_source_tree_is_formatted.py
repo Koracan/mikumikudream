@@ -7,6 +7,7 @@
 那是唯一不算缺陷的那种情形，而一条结论取决于「你什么时候跑的」判据，与一条读负载的判据是同
 一类缺陷（ADR-0043）。绿的那一跑说出它看了多少个文件；短了（HEAD 里没有 src/ 的 C/C++ 源、git
 读不动）就点名红，不借绿。
+票 19：删了 1 条（「git 读不动就红」与「HEAD 里没有 src/ 源就红」是同一件事：留下后者）与 1 条 summary 措辞断言（「clang-format <pin>」这句拼法）。重新立的条件：拒跑那条要机读理由时先让 runner 把它写进读数。
 """
 import os
 import re
@@ -414,13 +415,6 @@ class AShortReadingIsANamedRedTest(unittest.TestCase):
         report = judge_fixture(repo)
         self.assertFalse(report.ok, "an empty src/ tree was judged green:\n%s" % report.text())
         self.assertIn("no C/C++ source under src/", report.text(), report.text())
-
-    def test_a_tree_whose_git_fails_is_red_and_names_the_command(self):
-        repo = bare_repo("not-a-repo")
-        report = judge_fixture(repo)
-        self.assertFalse(report.ok, "a directory that is not a git repository was judged green:\n%s" % report.text())
-        self.assertIn("git ls-tree", report.text(), report.text())
-
 
 class AFormatToolOfAnotherVersionTest(unittest.TestCase):
 

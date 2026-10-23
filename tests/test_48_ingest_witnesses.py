@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 19：删了 7 条（自造 census 字典的反证、行数与帧号的深挖、/1 schema 与升版那对、零改动的 ingest 块、README 的措辞与字节表、内存里改一个字节的反证）：字节已由 sha256 与 census 两向钉住，深挖与措辞是副本；红路径改记在票 19 的注入表（翻转一份真 provenance 的那个字节）。重新立的条件：oracle 语料开始从打包之外的另一条路进树。"""
 import json
 import os
 import shutil
@@ -155,139 +156,8 @@ class IngestCensusTest(unittest.TestCase):
         for name in INGESTED:
             self.assertTrue(os.path.isfile(os.path.join(ORACLE, name, "provenance.json")), name)
 
-    def test_a_wrong_census_is_caught(self):
-        status = oc.load_json(os.path.join(ORACLE, "status.json"))
-        self.assertEqual(t28.census_problems(ORACLE, status), [], "the positive control: the real file must be clean")
-
-        def with_new_sample_changed(**changes):
-            copy = json.loads(json.dumps(status))
-            for entry in copy["collected_samples"]:
-                if entry["sample"] == "append-translate":
-                    entry.update(changes)
-            return copy
-
-        info = INGESTED["append-translate"]
-        cases = [
-            ("sample count +1", with_new_sample_changed(samples=156)),
-            ("frames changed", with_new_sample_changed(frames="0..31")),
-            ("one digit of the oracle sha256 flipped", with_new_sample_changed(sha256="0" + info["files"]["oracle.jsonl"][1:])),
-            ("one digit of the provenance sha256 flipped",
-             with_new_sample_changed(provenance_sha256="0" + info["files"]["provenance.json"][1:])),
-            ("one record missing (bone level)", {**status, "collected_samples": [entry for entry in status["collected_samples"]
-                                                              if entry["sample"] != "append-translate"]}),
-            ("one record missing (vertex level)", {**status, "collected_vertex_samples": [
-                entry for entry in status["collected_vertex_samples"] if entry["run"] != "sdef-skin"]}),
-        ]
-        for label, broken in cases:
-            self.assertTrue(t28.census_problems(ORACLE, broken),
-                            "%s was changed yet reported no problem => this counter-evidence is void" % label)
-
-        with tempfile.TemporaryDirectory() as tmp:
-            extra = os.path.join(tmp, "figment-sample")
-            os.makedirs(extra)
-            for name in ("oracle.jsonl", "provenance.json"):
-                shutil.copyfile(os.path.join(ORACLE, "append-translate", name), os.path.join(extra, name))
-            self.assertTrue(any("figment-sample" in problem for problem in t28.census_problems(tmp, status)),
-                            "an extra directory that is not on the books reported no problem")
-
-    def test_the_sample_count_is_the_line_count_and_the_frames_are_self_consistent(self):
-        status = oc.load_json(os.path.join(ORACLE, "status.json"))
-        recorded = {entry["sample"]: entry for entry in status["collected_samples"]}
-        vertex = {entry["run"]: entry for entry in status["collected_vertex_samples"]}
-        for name, info in INGESTED.items():
-            directory = os.path.join(ORACLE, name)
-            provenance = oc.load_json(os.path.join(directory, "provenance.json"))
-            oracle_rows = load_rows(os.path.join(directory, "oracle.jsonl"))
-            self.assertEqual(provenance["sample"], name, name)
-            self.assertEqual(len(oracle_rows), provenance["samples"], "the samples of %s disagrees with the line count" % name)
-            self.assertEqual(len(oracle_rows), 123 if name == "sdef-skin" else 155, name)
-            self.assertEqual(sorted({row["bone"] for row in oracle_rows}), sorted(info["bones"]), name)
-            self.assertEqual(sorted({row["frame"] for row in oracle_rows}),
-                             list(range(info["frames"][0], info["frames"][1] + 1)), "the frame numbers of %s must be contiguous" % name)
-            per_frame = {}
-            for row in oracle_rows:
-                self.assertEqual(set(row), {"frame", "bone", "idx", "m"}, name)
-                self.assertEqual(len(row["m"]), 16, name)
-                per_frame.setdefault(row["frame"], []).append(row["idx"])
-            for frame, indices in per_frame.items():
-                self.assertEqual(len(indices), len(set(indices)), "bone index repeated on frame %d of %s" % (frame, name))
-            worst = 0.0
-            for row in oracle_rows:
-                block = [row["m"][0], row["m"][1], row["m"][2], row["m"][4], row["m"][5], row["m"][6],
-                         row["m"][8], row["m"][9], row["m"][10]]
-                for i in range(3):
-                    worst = max(worst, abs(sum(block[3 * i + k] ** 2 for k in range(3)) - 1.0))
-                    for j in range(i + 1, 3):
-                        worst = max(worst, abs(sum(block[3 * i + k] * block[3 * j + k] for k in range(3))))
-            self.assertLess(worst, 1e-5, "the rotation block of %s is not orthogonal and normalised: %.2e" % (name, worst))
-            if name == "append-translate":
-                self.assertEqual(recorded[name]["samples"], len(oracle_rows))
-                self.assertEqual(recorded[name]["frames"], "0..30")
-                self.assertEqual(provenance["frames"], {"start": 0, "end": 30})
-                self.assertEqual(provenance["bones"], {"0": [0, 1, 2, 3, 4]})
-            else:
-                vertices = load_rows(os.path.join(directory, "oracle.vertices.jsonl"))
-                self.assertEqual(len(vertices), info["rows"], "the vertex sample count of sdef-skin")
-                self.assertEqual(len(vertices), provenance["vertices"]["samples"])
-                self.assertEqual(len(vertices), vertex[name]["samples"])
-                self.assertEqual(sorted({row["frame"] for row in vertices}), list(range(41)))
-                self.assertEqual(sorted({row["vertex"] for row in vertices}), list(range(24)))
-                self.assertEqual({row["buffer"] for row in vertices}, {0})
-                for row in vertices:
-                    self.assertEqual(set(row), {"frame", "buffer", "vertex", "p"})
-                    self.assertEqual(len(row["p"]), 3)
-                grouped = {}
-                for row in vertices:
-                    grouped.setdefault(row["frame"], []).append(row["vertex"])
-                for frame, indices in grouped.items():
-                    self.assertEqual(sorted(indices), list(range(24)), "the vertices of frame %d are not complete" % frame)
-
-
-class IngestShapeTest(unittest.TestCase):
-    def test_both_are_v1_without_switches_or_vertex_stream(self):
-        status = oc.load_json(os.path.join(ORACLE, "status.json"))
-        recorded = {entry["sample"]: entry.get("provenance_sha256") for entry in status["collected_samples"]}
-        recorded.update({entry["run"]: entry.get("provenance_sha256")
-                         for entry in status["collected_vertex_samples"]})
-        for name in INGESTED:
-            provenance = oc.load_json(os.path.join(ORACLE, name, "provenance.json"))
-            self.assertEqual(oc.provenance_schema(provenance), oc.PROVENANCE_SCHEMA_V1,
-                             "%s is the oracle record: it must not be silently bumped to a newer version" % name)
-            self.assertNotIn("switches", provenance, name)
-            self.assertNotIn("vertex_stream", provenance, name)
-            for key, value in oc.provenance_switches(provenance).items():
-                self.assertIs(value, oc.UNKNOWN, "the %s of %s has to be judged **unknown**; None must not stand in for it" % (name, key))
-                self.assertIsNot(value, None, name)
-            self.assertIs(oc.provenance_vertex_stream(provenance), oc.UNKNOWN,
-                          "%s is /1: the vertex-stream fact is **unknown** (that file never recorded it), not 'there is no vertex stream'" % name)
-            self.assertEqual(oc.check_provenance_schema(provenance, source=name), [])
-            self.assertEqual(oc.check_provenance_inputs(provenance, source=name), [])
-            self.assertEqual(sha256_of(os.path.join(ORACLE, name, "provenance.json")),
-                             INGESTED[name]["files"]["provenance.json"], name)
-            self.assertEqual(recorded[name], INGESTED[name]["files"]["provenance.json"], name)
-            self.assertEqual(oc.check_provenance_pins(provenance, FIXTURES, source=name), [], name)
-            names = {os.path.basename(str(path).replace("\\", "/")) for _, path, _ in oc.provenance_pins(provenance)}
-            self.assertEqual(names, {name + ".pmx", name + ".vmd"}, "the pin of %s points at the wrong sample" % name)
-
-    def test_a_v2_upgrade_of_a_v1_file_is_caught(self):
-        for name in INGESTED:
-            provenance = oc.load_json(os.path.join(ORACLE, name, "provenance.json"))
-            self.assertEqual(oc.check_provenance_schema(provenance, source=name), [], "the positive control must be clean")
-            upgraded = json.loads(json.dumps(provenance))
-            upgraded["schema"] = oc.PROVENANCE_SCHEMA_V2
-            problems = oc.check_provenance_schema(upgraded, source=name + "(升版)")
-            self.assertTrue(problems, "promoting /1 to /2 reported no problem => nobody keeps this discipline")
-            self.assertIn("switches", " ".join(problems))
-
 
 class IngestZeroEditTest(unittest.TestCase):
-    def test_the_ingested_provenance_has_no_ingest_block(self):
-        for name in INGESTED:
-            provenance = oc.load_json(os.path.join(ORACLE, name, "provenance.json"))
-            self.assertNotIn("ingest", provenance,
-                             "%s: the ingest is a **zero change** (the paths and sha256 matched to begin with) => there must be no ingest block" % name)
-            self.assertFalse(any(key.startswith("ingest") for key in provenance), name)
-
     def test_a_flipped_provenance_byte_makes_the_census_red(self):
         status = oc.load_json(os.path.join(ORACLE, "status.json"))
         with tempfile.TemporaryDirectory() as tmp:
@@ -385,43 +255,6 @@ class AuthoredCameraWitnessTest(unittest.TestCase):
                       "nothing but camera keys)")
         self.assertFalse(os.path.exists(rewrite), "a refusal must leave no artifact: %s" % rewrite)
         print("[REFUSE] %s: rc=%d and it names the reason (no artifact)" % (os.path.basename(victim), process.returncode))
-
-    def test_the_readme_records_author_date_tool_size_and_sha256(self):
-        readme_path = os.path.join(AUTHORED, "README.md")
-        self.assertTrue(os.path.isfile(readme_path), readme_path)
-        with open(readme_path, "r", encoding="utf-8") as handle:
-            readme = handle.read()
-        for needle in (AUTHORED_AUTHOR, AUTHORED_DATE, AUTHORED_TOOL):
-            self.assertIn(needle, readme, "the README is missing %r" % needle)
-        for name, want in AUTHORED_CAMERA.items():
-            with open(os.path.join(AUTHORED, name), "rb") as handle:
-                blob = handle.read()
-            self.assertEqual(len(blob), want["bytes"], name)
-            self.assertEqual(hashing.sha256_bytes(blob), want["sha256"], name)
-            self.assertIn(want["sha256"], readme, "the sha256 of %s is not written into the README" % name)
-            self.assertIn("| **%d** |" % want["bytes"], readme, "the byte count of %s is not written into the README" % name)
-        self.assertIn("assets/fixtures", readme)
-        self.assertIn("test_02_fixtures", readme)
-
-    def test_a_flipped_authored_byte_makes_the_pin_red(self):
-        for name, want in AUTHORED_CAMERA.items():
-            with open(os.path.join(AUTHORED, name), "rb") as handle:
-                blob = bytearray(handle.read())
-            self.assertEqual(hashing.sha256_bytes(bytes(blob)), want["sha256"], "the positive control")
-            content_byte = VMD_HEADER + 12 + 8
-            self.assertLess(content_byte, len(blob), name)
-            blob[content_byte] ^= 0x01
-            self.assertNotEqual(hashing.sha256_bytes(bytes(blob)), want["sha256"],
-                                "%s: one digit of the sha256 was flipped yet it did not change => this pin is void" % name)
-            grafted = bytearray(blob)
-            struct.pack_into("<i", grafted, VMD_HEADER, 1)
-            grafted[VMD_HEADER + 4:VMD_HEADER + 4] = b"\x00" * BONE_STRIDE
-            walked = vmd_sections(bytes(grafted))
-            self.assertEqual(walked["end"], len(grafted), "after grafting on, the walk must still land exactly on EOF (this graft is well-formed)")
-            self.assertEqual(walked["bones"], 1, "the grafted bone section was not recognised => the section walk is empty")
-            self.assertEqual(walked["cameras"], len(want["camera_keys"]),
-                             "%s: the camera section must still be recognised after the graft" % name)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

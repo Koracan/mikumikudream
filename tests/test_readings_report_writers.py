@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 19：删了 2 条（只缺一格那条与它上面那条同事实、dirty 回落那条与「回答来自这份读数自己那棵树」那条同事实）。重新立的条件：身份回落出现第三条来源。"""
 # SELF-TEST-MODULE: mise run test -- the writing side of the result files: the answer says who it is
 import glob
 import json
@@ -135,24 +136,6 @@ class TheReadingAnswersForItselfTest(unittest.TestCase):
         code, out, _err = run_tool("verdict", path)
         self.assertEqual(code, 0, out)
         self.assertIn("note:", out, "and the verb has to print it: %s" % out)
-
-    def test_only_the_cell_that_is_missing_is_named(self):
-        tree = make_git_tree("identity-partial-tree")
-        path = self._reading("partial.jsonl", tree,
-                             extra=(("head", "0123456789ab"), ("branch", "readings/02")))
-        ident = readings.identify(readings.load_run(path))
-        self.assertEqual(ident["commit"], "0123456789ab",
-                         "the recorded cell wins even when only one cell is missing")
-        self.assertEqual(ident["dirty_source"],
-                         "that tree's own git, read now (the file records no dirty cell)")
-        guess = [note for note in readings.verdict(readings.load_run(path))["notes"]
-                 if GUESS_NOTE in note]
-        self.assertEqual(len(guess), 1, "%r" % (guess,))
-        self.assertIn("dirty", guess[0])
-        self.assertNotIn("head", guess[0],
-                         "the head cell is recorded: it must not be named as missing: %s" % guess[0])
-
-
 
 class TheCompareContractIsOneDeclarationInTwoRenderingsTest(unittest.TestCase):
 
@@ -304,7 +287,6 @@ class TheBlockRecordCarriesItsOwnSceneTest(unittest.TestCase):
                       "and it has to say where that came from: %s" % out)
 
 
-
 ENTRY_REPO_TOOLS = ("pinned_python.py", "verify_python_pin.py")
 ENTRY_REPO_TESTS = ("run_all_collect.py", "window_ledger.py", "tmp_root.py", "not_judged.py")
 ENTRY_STEM = "20261001T100000Z-fast-j2"
@@ -449,23 +431,6 @@ class TheEntryPointPrintsTheVerdictTheReaderGaveTest(unittest.TestCase):
                       " (this fixture commit %s), not from the checkout around it: %r" % (head_here, printed[0]))
         self.assertIn("dirty=no", printed[0],
                       "and that tree is clean by construction (see the porcelain pin above): %r" % (printed[0],))
-
-    def test_the_fallback_answers_with_the_tree_this_reading_lives_in(self):
-        proc, path = self.entry_repo("entry-verdict-legacy-dirty", with_cells=False, dirty=True)
-        repo = repo_of(path)
-        dirty_lines = porcelain_lines(repo)
-        self.assertEqual(len(dirty_lines), 1,
-                         "this fixture is dirty in exactly one place: %r" % (dirty_lines,))
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        printed = self.printed_verdict(proc.stdout)
-        self.assertGreaterEqual(len(printed), 1, "the entry has to print the reading it wrote: %s"
-                                % proc.stdout)
-        head_here = git(repo, "rev-parse", "--short", "HEAD")
-        self.assertIn("@" + head_here, printed[0],
-                      "the tree it answers with has to be **this** one: %r" % (printed[0],))
-        self.assertIn("dirty=yes", printed[0],
-                      "a fixture tree that is dirty has to read back as dirty (%s): %r"
-                      % (dirty_lines, printed[0]))
 
     def test_the_entry_code_is_the_runner_code_not_the_verdicts(self):
         for rc, expected_code in (("1", 3), ("2", 3), ("3", 7)):
