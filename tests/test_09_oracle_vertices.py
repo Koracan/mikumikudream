@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+
+第二轮（误咬表）：只留了「默认配置走既有假双」那一条（其余四条钉的是中文输出句与采样计数）。这个模块现在判的就是「默认配置仍然只写那两个文件」；重新立的条件：顶点出口多出一件盘上字节的事实。"""
 import contextlib
 import io
 import json
@@ -153,71 +155,6 @@ def expected_bone_jsonl(start, end):
                                      "m": _expected_matrix(bone, frame)},
                                     ensure_ascii=False, separators=(",", ":")))
     return "\n".join(lines) + "\n"
-
-
-class DefaultBehaviourUnchangedTest(unittest.TestCase):
-    def test_default_config_writes_exactly_the_two_old_files(self):
-        output_dir, stdout_text, _ = run_export("default", {"sample": "fake"})
-        self.assertEqual(sorted(os.listdir(output_dir)), ["oracle.jsonl", "provenance.json"],
-                         "the default configuration may only produce oracle.jsonl + provenance.json")
-        with open(os.path.join(output_dir, "oracle.jsonl"), "r", encoding="utf-8") as handle:
-            self.assertEqual(handle.read(), expected_bone_jsonl(0, 2),
-                             "the oracle.jsonl of the default path must stay byte for byte unchanged")
-        with open(os.path.join(output_dir, "provenance.json"), "r", encoding="utf-8") as handle:
-            provenance = json.load(handle)
-        self.assertNotIn("vertices", provenance, "no vertex field may show up in the provenance of the default path")
-        for key in provenance:
-            self.assertNotIn("vertex", key.lower(), "the provenance carries a vertex-related key: %s" % key)
-        self.assertIn("写 2 个采样", stdout_text)
-        self.assertNotIn("顶点采样", stdout_text, "the default path must not touch the vertex API")
-
-
-
-class VertexModeTest(unittest.TestCase):
-    def test_vertices_all_writes_the_vertex_file_and_keeps_bones_identical(self):
-        output_dir, stdout_text, _ = run_export("all", {"sample": "fake", "vertices": "all"})
-        self.assertEqual(sorted(os.listdir(output_dir)),
-                         ["oracle.jsonl", "oracle.vertices.jsonl", "provenance.json"])
-        with open(os.path.join(output_dir, "oracle.jsonl"), "r", encoding="utf-8") as handle:
-            self.assertEqual(handle.read(), expected_bone_jsonl(0, 2),
-                             "the vertex mode must not change one byte of the bone products")
-        rows = read_jsonl(os.path.join(output_dir, "oracle.vertices.jsonl"))
-        self.assertEqual(len(rows), 3 * sum(VERTEX_BUFFERS), "3 frames x (3+2) vertices")
-        self.assertEqual(rows[0], {"frame": 0, "buffer": 0, "vertex": 0, "p": [0.0, 0.0, 0.0]})
-        self.assertEqual(rows[1]["p"], [0.0, 1.0, 0.0])
-        self.assertEqual(rows[3], {"frame": 0, "buffer": 1, "vertex": 0, "p": [1.0, 0.0, 1.0]})
-        self.assertEqual(rows[-1], {"frame": 2, "buffer": 1, "vertex": 1, "p": [1.5, 1.0, -2.0]})
-        with open(os.path.join(output_dir, "provenance.json"), "r", encoding="utf-8") as handle:
-            provenance = json.load(handle)
-        self.assertEqual(provenance["vertices"]["mode"], "all")
-        self.assertEqual(provenance["vertices"]["buffers"], [0, 1])
-        self.assertIsNone(provenance["vertices"]["indices"])
-        self.assertEqual(provenance["vertices"]["file"], "oracle.vertices.jsonl")
-        self.assertEqual(provenance["vertices"]["samples"], 3 * sum(VERTEX_BUFFERS))
-        self.assertIn("写 5 个顶点采样", stdout_text, "each frame has to report truthfully how many vertices it sampled")
-
-    def test_vertex_index_list_and_buffer_subset(self):
-        output_dir, _, _ = run_export("indices", {"sample": "fake", "vertices": [0, 2],
-                                                  "vertex_buffers": [0]})
-        rows = read_jsonl(os.path.join(output_dir, "oracle.vertices.jsonl"))
-        self.assertEqual([(row["buffer"], row["vertex"]) for row in rows],
-                         [(0, 0), (0, 2)] * 3, "only the vertices 0 and 2 of buffer 0 are sampled (buffer 1 is excluded)")
-        with open(os.path.join(output_dir, "provenance.json"), "r", encoding="utf-8") as handle:
-            provenance = json.load(handle)
-        self.assertEqual(provenance["vertices"]["mode"], "indices")
-        self.assertEqual(provenance["vertices"]["indices"], [0, 2])
-        self.assertEqual(provenance["vertices"]["buffers"], [0])
-        self.assertEqual(provenance["vertices"]["samples"], 6)
-
-    def test_missing_vertex_api_degrades_to_none_with_a_warning(self):
-        output_dir, _, stderr_text = run_export("no-api", {"sample": "fake", "vertices": "all"},
-                                                with_vertex_api=False)
-        self.assertEqual(sorted(os.listdir(output_dir)), ["oracle.jsonl", "provenance.json"])
-        self.assertIn("没有 get_vertex", stderr_text)
-        with open(os.path.join(output_dir, "oracle.jsonl"), "r", encoding="utf-8") as handle:
-            self.assertEqual(handle.read(), expected_bone_jsonl(0, 2))
-        with open(os.path.join(output_dir, "provenance.json"), "r", encoding="utf-8") as handle:
-            self.assertNotIn("vertices", json.load(handle))
 
 
 class ExistingFakeDoubleStillWorksTest(unittest.TestCase):

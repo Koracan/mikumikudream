@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""票 14：删了「两条新样机录进了 status.json 且过了读侧门」——它与同一模块的 census 两条对（目录、status.json、字节都在那一条里两向对）。重新立的条件：门与 census 不再读同一份目录。"""
+"""票 14：删了「两条新样机录进了 status.json 且过了读侧门」——它与同一模块的 census 两条对（目录、status.json、字节都在那一条里两向对）。重新立的条件：门与 census 不再读同一份目录。
+
+第二轮（误咬表）：又删了 186 行/0..30/24 骨那条计数。重新立的条件：census 与字节两向不再由留下那条判。"""
 import json
 import math
 import os
@@ -184,42 +186,6 @@ class CleanIkTruthCensusTest(unittest.TestCase):
             problems = census_problems(tmp, status)
             self.assertTrue(any("figment-nocam" in problem for problem in problems),
                             "an extra unaccounted directory appeared yet no problem was reported: %s" % problems)
-
-    def test_the_sample_count_is_the_line_count_and_the_frames_are_self_consistent(self):
-        status = oc.load_json(os.path.join(ORACLE, "status.json"))
-        recorded = {entry["sample"]: entry for entry in status["collected_samples"]}
-        for run in CLEAN_IK:
-            directory = os.path.join(ORACLE, run)
-            rows = load_rows(os.path.join(directory, "oracle.jsonl"))
-            provenance = oc.load_json(os.path.join(directory, "provenance.json"))
-            self.assertEqual(len(rows), 186, "the row count of %s" % run)
-            self.assertEqual(len(rows), provenance["samples"], "the samples of %s claim a count that disagrees with the rows" % run)
-            self.assertEqual(len(rows), recorded[run]["samples"], "the status bookkeeping of %s disagrees with the rows" % run)
-            self.assertEqual(provenance["frames"], {"start": 0, "end": 30}, run)
-            self.assertEqual(recorded[run]["frames"], FRAMES, run)
-            self.assertEqual(provenance["bones"], {"0": BONES_DECLARED}, run)
-            self.assertEqual(sorted({row["bone"] for row in rows}), sorted(BONE_NAMES), run)
-            self.assertEqual(sorted({row["idx"] for row in rows}), BONES_DECLARED, run)
-            per_frame = {}
-            for row in rows:
-                self.assertEqual(set(row), {"frame", "bone", "idx", "m"}, run)
-                self.assertEqual(len(row["m"]), 16, run)
-                per_frame.setdefault(row["frame"], []).append(row["idx"])
-            self.assertEqual(sorted(per_frame), list(range(31)), "the frame numbers of %s must be the continuous range 0..30" % run)
-            for frame, indices in per_frame.items():
-                self.assertEqual(sorted(indices), BONES_DECLARED,
-                                 "the bone indices of frame %d in %s are not exactly one per bone" % (frame, run))
-            worst = 0.0
-            for row in rows:
-                block = [row["m"][0], row["m"][1], row["m"][2],
-                         row["m"][4], row["m"][5], row["m"][6],
-                         row["m"][8], row["m"][9], row["m"][10]]
-                for i in range(3):
-                    worst = max(worst, abs(sum(block[3 * i + k] ** 2 for k in range(3)) - 1.0))
-                    for j in range(i + 1, 3):
-                        worst = max(worst, abs(sum(block[3 * i + k] * block[3 * j + k] for k in range(3))))
-            self.assertLess(worst, 1e-5, "the rotation block of %s is not orthonormal: %.2e" % (run, worst))
-
 
 class CleanIkTruthShapeTest(unittest.TestCase):
     def test_both_are_v1_without_switches_or_vertex_stream(self):

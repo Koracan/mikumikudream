@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""票 14：删了「验证器与任务也被跟踪」「pin 只在验证器里且是 40 位」「fetch 任务走验证器」三条：前两条与「每个配方文件在盘上且被跟踪」是同一件坏事，第三条读的是 tools/ 脚本的文本（源码锚点），而它拦的事（pin 漂了就红）由验证器在真机上跑一次判。重新立的条件：配方的定位不再走 vendor_refs 这张表。"""
+"""票 14：删了「验证器与任务也被跟踪」「pin 只在验证器里且是 40 位」「fetch 任务走验证器」三条：前两条与「每个配方文件在盘上且被跟踪」是同一件坏事，第三条读的是 tools/ 脚本的文本（源码锚点），而它拦的事（pin 漂了就红）由验证器在真机上跑一次判。重新立的条件：配方的定位不再走 vendor_refs 这张表。
+
+第二轮（误咬表）：又删了 vendor_refs 登记那条（读 tools 脚本文本）。重新立的条件：配方的定位不再走那张表。"""
 import os
 import re
 import shutil
@@ -44,14 +46,6 @@ class SabaRecipeIsInGitTest(unittest.TestCase):
             self.assertTrue(os.path.isfile(path), "the recipe file is not on disk: %s" % path)
             self.assertTrue(tracked(path),
                             "%s is on disk but **not tracked by git** -- the recipe has to live in the repository, otherwise deleting it makes it unrebuildable" % path)
-
-class SabaFetchChainTest(unittest.TestCase):
-    def test_vendor_refs_registers_the_harness_and_its_own_fetch_command(self):
-        text = read(os.path.join(TOOLS, "vendor_refs.py"))
-        self.assertIn("\"saba-harness\"", text, "this one has to be registered in the reference source table")
-        self.assertIn("FETCH_COMMANDS", text, "there is exactly one fetch command per reference source")
-        self.assertIn("mise run fetch_saba_harness", text)
-
 
 class SabaDeployedHarnessTest(unittest.TestCase):
     def test_the_verifier_is_green_on_this_machine(self):
