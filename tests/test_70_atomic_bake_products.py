@@ -55,9 +55,13 @@ def the_fixtures_opened(model=FIXTURE_MODEL, motion=FIXTURE_MOTION):
     return (one_call("open_model", path=model), one_call("open_motion", path=motion))
 
 
-def script_source(calls):
-    lines = ["import mmdm", "", "def call(name, **params):", "    try:",
-             "        mmdm.invoke_operator(name, **params)", "    except Exception:", "        pass", ""]
+def script_source(calls, catching=True):
+    lines = ["import mmdm", ""]
+    if catching:
+        lines += ["def call(name, **params):", "    try:",
+                  "        mmdm.invoke_operator(name, **params)", "    except Exception:", "        pass", ""]
+    else:
+        lines += ["def call(name, **params):", "    mmdm.invoke_operator(name, **params)", ""]
     for name, params in calls:
         rendered = "".join(", %s=%r" % (key, value) for key, value in sorted(params.items()))
         lines.append("call(%r%s)" % (name, rendered))
@@ -74,9 +78,10 @@ def script_path(source):
 
 def run_probe(*calls, **kwargs):
     env = kwargs.pop("env", None) or {}
+    catching = kwargs.pop("catching", True)
     if kwargs:
         raise TypeError("run_probe got unexpected keyword arguments: %r" % (kwargs,))
-    return run_raw("python", "--profile", "none", "--script", script_path(script_source(calls)), env=env)
+    return run_raw("python", "--profile", "none", "--script", script_path(script_source(calls, catching)), env=env)
 
 
 def steps(proc):

@@ -209,6 +209,11 @@ def assert_exported_product(test, proc, product, expected_sha256, dir_before=Non
     return step
 
 
+def run_probe_catching_nothing(*calls, **kwargs):
+    """这些臂判的正是"拒绝要被点名、而且这一跑不许看着像绿的"：脚本不去接住它，于是这一跑以拒绝收场。"""
+    return run_probe(*calls, catching=False, **kwargs)
+
+
 def assert_named_refusal(test, proc, words=(), path=None, product=None, source_sha=None):
     blob = text_of(proc)
     step = export_step(proc)
@@ -402,7 +407,7 @@ class FailurePathsTest(unittest.TestCase):
 
     def test_without_a_session_is_refused_by_name(self):
         product = work("no-session.vmd")
-        proc = run_probe(one_call("export_baked_vmd", path=product))
+        proc = run_probe_catching_nothing(one_call("export_baked_vmd", path=product))
         step = assert_named_refusal(self, proc, words=("carries no scene", "no session to act on"),
                                     product=product, source_sha=self.source_sha)
         self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
@@ -410,7 +415,7 @@ class FailurePathsTest(unittest.TestCase):
 
     def test_without_a_motion_is_refused_by_name(self):
         product = work("no-motion.vmd")
-        proc = run_probe(one_call("open_model", path=FIXTURE_MODEL), one_call("export_baked_vmd", path=product))
+        proc = run_probe_catching_nothing(one_call("open_model", path=FIXTURE_MODEL), one_call("export_baked_vmd", path=product))
         step = assert_named_refusal(self, proc, words=("has no motion yet",), product=product,
                                     source_sha=self.source_sha)
         self.assertEqual(step["state_fields"]["has_model"], "1", step["raw"])
@@ -420,7 +425,7 @@ class FailurePathsTest(unittest.TestCase):
         missing_dir = TMP + "/no-such-dir-anywhere"
         shutil.rmtree(absolute(missing_dir), ignore_errors=True)
         product = missing_dir + "/half.vmd"
-        proc = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=product))
+        proc = run_probe_catching_nothing(*the_fixtures_opened(), one_call("export_baked_vmd", path=product))
         assert_named_refusal(self, proc, words=("DIRECTORY", "does not exist", "NO half product"), path=product,
                              product=product, source_sha=self.source_sha)
         self.assertFalse(os.path.isdir(absolute(missing_dir)),
@@ -429,7 +434,7 @@ class FailurePathsTest(unittest.TestCase):
     def test_a_target_that_is_a_directory_is_refused_by_name(self):
         product = work("target-is-a-dir.vmd")
         os.makedirs(absolute(product), exist_ok=True)
-        proc = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=product))
+        proc = run_probe_catching_nothing(*the_fixtures_opened(), one_call("export_baked_vmd", path=product))
         assert_named_refusal(self, proc, words=("DIRECTORY", "cannot write"), path=product,
                              source_sha=self.source_sha)
         self.assertTrue(os.path.isdir(absolute(product)), "the refused export touched that directory: %s" % product)
@@ -442,7 +447,7 @@ class FailurePathsTest(unittest.TestCase):
         before = sha256_of(product)
         os.chmod(absolute(product), stat.S_IREAD)
         try:
-            proc = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=product))
+            proc = run_probe_catching_nothing(*the_fixtures_opened(), one_call("export_baked_vmd", path=product))
             step = assert_named_refusal(self, proc, words=("NO half product is left",), path=product,
                                         source_sha=self.source_sha)
             self.assertEqual(sha256_of(product), before,
@@ -455,7 +460,7 @@ class FailurePathsTest(unittest.TestCase):
         missing_dir = TMP + "/wrapper-no-such-dir"
         shutil.rmtree(absolute(missing_dir), ignore_errors=True)
         product = missing_dir + "/half.vmd"
-        proc = run_probe(*the_fixtures_opened(), one_call("export_baked_vmd", path=""),
+        proc = run_probe_catching_nothing(*the_fixtures_opened(), one_call("export_baked_vmd", path=""),
                          env={"MMDM_FILE_DIALOG_ANSWERS": product})
         step = assert_named_refusal(self, proc, words=("file dialog", "DIRECTORY", "does not exist"), path=product,
                                     product=product, source_sha=self.source_sha)
@@ -467,7 +472,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(step["state_fields"]["has_motion"], "1", step["raw"])
 
     def test_an_empty_answer_queue_is_a_named_refusal(self):
-        proc = run_probe(*the_fixtures_opened(),
+        proc = run_probe_catching_nothing(*the_fixtures_opened(),
                          one_call("trigger_action", action="mmdm_action_export_baked_vmd"),
                          env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
         step = assert_named_refusal(self, proc, words=("is EMPTY", "silently taken for the user cancelling"),
@@ -476,7 +481,7 @@ class FailurePathsTest(unittest.TestCase):
         assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
     def test_a_headless_menu_click_without_an_injection_refuses_by_name(self):
-        proc = run_probe(*the_fixtures_opened(),
+        proc = run_probe_catching_nothing(*the_fixtures_opened(),
                          one_call("trigger_action", action="mmdm_action_export_baked_vmd"))
         step = assert_named_refusal(self, proc, words=("$MMDM_FILE_DIALOG_ANSWERS", "platform=offscreen",
                                                        "a modal dialog is NEVER shown"),
