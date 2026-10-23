@@ -214,6 +214,21 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
             self.pkg, work_root=os.path.join(self.clean, "host-path"))
         self.assertEqual(rc, 0, "\n".join(lines))
 
+    def test_a_full_bake_runs_on_inputs_brought_from_outside(self):
+        proc = support.run_in(self, [self.cli(), "bake",
+                                     "--model", os.path.join(self.inbox, FIXTURE_MODEL),
+                                     "--motion", os.path.join(self.inbox, FIXTURE_MOTION),
+                                     "--output-dir", self.outbox,
+                                     "--start", "0", "--end", "3"], self.clean)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, blob)
+        self.assertIn("[OK] bake", blob)
+        produced = os.listdir(self.outbox)
+        self.assertTrue(any(name.endswith("_baked.vmd") for name in produced), produced)
+        self.assertIn("manifest.json", produced)
+        baked = [name for name in produced if name.endswith("_baked.vmd")][0]
+        self.assertGreater(os.path.getsize(os.path.join(self.outbox, baked)), 0)
+
     def test_the_run_read_nothing_from_the_repository(self):
         self.assertTrue(os.path.isdir(self.outbox), "run the bake first")
         manifest_path = os.path.join(self.outbox, "manifest.json")
@@ -322,12 +337,14 @@ def block_partition():
               TheZipIsByteReproducibleTest.test_the_extracted_tree_matches_the_manifest_file_by_file),
 
         block("the-clean-extract-acceptance",
-              "净化环境那 4 条共用**一个**解包现场（$TEMP 下解出来的那棵树与它自己的 in / out 两个"
+              "净化环境那 5 条共用**一个**解包现场（$TEMP 下解出来的那棵树与它自己的 in / out 两个"
               "盒子），所以它们必须同块：其中「这一次没从仓库里读」读的就是同块那次烘焙写下的那一份"
               "manifest。它与另外四块不相交 —— 那个根只有这一块写，交过来的 zip 只读。"
-              "票 13 删了「只用外部输入跑一次 bake」那条（与「没从仓库里读」同一件事的另一半读数）。",
+              "「只用外部输入跑一次 bake」那条是「没从仓库里读」的前提（它读的就是同块那次烘焙写下的那一份"
+              "manifest），按裁定 A 与它成对留着：两条共用同一个解包现场。",
               TheCleanExtractAcceptanceTest.test_the_environment_really_is_clean,
               TheCleanExtractAcceptanceTest.test_the_unpacked_command_line_program_really_is_a_host,
+              TheCleanExtractAcceptanceTest.test_a_full_bake_runs_on_inputs_brought_from_outside,
               TheCleanExtractAcceptanceTest.test_the_run_read_nothing_from_the_repository,
               TheCleanExtractAcceptanceTest.test_the_gui_really_renders_a_picture),
 
