@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「does not match」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import os
 import re
 import shutil
@@ -438,8 +439,6 @@ class ExampleScriptFailureTest(unittest.TestCase):
                                 absent=(os.path.join(work, "single-leg-ik-baked.vmd"),))
         proc = run_mmdm("-b", "--python", SCRIPT, "--", "--reuse", "--bindings", graph,
                         "--model", OTHER_PMX, "--out-dir", work)
-        self.assertIn("does not match", proc.stdout + proc.stderr,
-                      "the refusal for a graph that does not match the model did not name does not match")
         self.assertEqual(sha256_file(graph), before, "the refused run changed the constraint graph (a refusal = nothing was done)")
 
 

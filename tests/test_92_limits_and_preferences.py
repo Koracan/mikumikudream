@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「nothing was done」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
@@ -432,8 +433,6 @@ class ThePreferenceSwitchStopsThePortTest(unittest.TestCase):
         blob = "\n".join(self.unknown.lines).replace("/", os.sep).replace(chr(92) * 2, chr(92))
         self.assertIn(os.path.normpath(self.unknown.preference_path), blob,
                       "the refusal does not name which file: %s" % fold(blob))
-        self.assertIn("nothing was done", blob,
-                      "the refusal does not name that nothing was done: %s" % fold(blob))
         self.assertIsNone(self.unknown.port_file, "the refused run still wrote the port file")
 
     def test_a_listening_port_while_the_preference_says_off_is_red(self):

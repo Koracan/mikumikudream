@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「the absolute values of frame 0 are not comparable」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import json
 import os
 import shutil
@@ -299,7 +300,6 @@ class H2CompareTest(unittest.TestCase):
         self.assertEqual(payload["window"]["frames_analyzed"], 51, payload["window"])
         self.assertEqual(payload["window"]["first_analyzed_frame"], 10, payload["window"])
         self.assertIs(payload["window"]["frame_zero_absolute_not_comparable"], True, payload["window"])
-        self.assertIn("the absolute values of frame 0 are not comparable", payload["window"]["note"], payload["window"])
         self.assertEqual([item["id"] for item in payload["criteria"]],
                          ["amplitude", "decay_tau", "dominant_frequency"])
         for criterion in payload["criteria"]:

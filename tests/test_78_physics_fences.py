@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""PMX 关节类型字节 0..5 依次映射到 6DOF 弹簧 / 6DOF / P2P / ConeTwist / Slider / Hinge。"""
+"""PMX 关节类型字节 0..5 依次映射到 6DOF 弹簧 / 6DOF / P2P / ConeTwist / Slider / Hinge。
+削过（票 05）：原来这里钉的是4 条英文句子断言（例如「6DOF without springs」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+"""
 import json
 import math
 import os
@@ -276,7 +278,6 @@ class JointFallbackTest(unittest.TestCase):
             hits = [line for line in report["warnings"]
                     if "PMX type %d" % kind in line and "(approximate)" in line]
             self.assertEqual(1, len(hits), "the warning for type %d does not name that it is an approximate mapping: %r" % (kind, report["warnings"]))
-        self.assertIn("6DOF without springs", by_type[1]["note"], by_type[1])
         for kind, needle, report in ((4, "only the frame's X axis can slide/rotate", self.pair),
                                      (1, "MMD's conventions for this type are not verified", self.pair),
                                      (3, "swing1", self.pair_b)):
@@ -404,7 +405,6 @@ class RigidBodyFenceTest(unittest.TestCase):
         hits = any_warning(report, "zero thickness")
         self.assertEqual(1, len(hits), report["warnings"])
         self.assertIn("built as-is", hits[0], hits[0])
-        self.assertIn("inertia about that axis is 0", hits[0], hits[0])
         self.assertNotIn("the rigid body is skipped", hits[0], hits[0])
 
     def test_an_out_of_range_collision_group_is_reported_and_masked(self):
@@ -448,7 +448,6 @@ class RigidBodyFenceTest(unittest.TestCase):
         self.assertEqual(built["bone"], -1, built)
         hits = any_warning(report, "treated as 'no host bone'")
         self.assertEqual(1, len(hits), report["warnings"])
-        self.assertIn("host bone index -1 is out of range", hits[0], hits[0])
         self.assertIn("nowhere to write the physics result back", hits[0], hits[0])
         self.assertEqual([], any_warning(self.control, "no host bone"),
                          "this warning must not appear in the positive control (the host bone exists)")
@@ -504,7 +503,6 @@ class ReaderRefusalTest(unittest.TestCase):
         self.assertEqual(built["bone"], -1, "the out-of-range bone index was not normalized to -1: %r" % built)
         hits = any_warning(report, "treated as 'no host bone'")
         self.assertEqual(1, len(hits), report["warnings"])
-        self.assertIn("host bone index -1 is out of range", hits[0], hits[0])
 
 
 

@@ -1,3 +1,4 @@
+"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「nothing was moved」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import json
 import math
 import os
@@ -114,7 +115,6 @@ class ScaleIsRefusedTest(unittest.TestCase):
         self.assertIn("[FAIL]", proc.stdout)
         self.assertIn("scale (1, 1, 2)", proc.stdout)
         self.assertIn("non-uniform scale", proc.stdout)
-        self.assertIn("nothing was moved", proc.stdout)
         self.assertIsNone(data, "a refusal must not leave a product behind")
 
     def test_uniform_scale_is_refused_too(self):
@@ -133,13 +133,11 @@ class ScaleIsRefusedTest(unittest.TestCase):
         proc, _ = physics_probe("index-range", "--model", DROP, "--instance_transform", "1:t=1,0,0",
                                 "--frames", "2")
         self.assertNotEqual(proc.returncode, 0, proc.stdout)
-        self.assertIn("out of range", proc.stdout)
 
     def test_model2_offset_and_instance_transform_together_are_refused(self):
         proc, _ = physics_probe("two-transforms", "--model", CHAIN, "--model2", CHAIN,
                                 "--model2_offset", "1,0,0", "--instance_transform", "1:t=2,0,0", "--frames", "2")
         self.assertNotEqual(proc.returncode, 0, proc.stdout)
-        self.assertIn("no defensible winner", proc.stdout)
 
 
 class TwoInstancesPhysicsTest(unittest.TestCase):

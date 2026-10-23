@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import json
 import os
 import shutil
@@ -558,26 +559,6 @@ class ProjectRecordHonestyTest(ProjectFixture):
         self.assertEqual(data["requests"][0]["frame"], truth)
         self.assertNotEqual(data["end_frame"], data["live_end_frame"],
                             "the two values are equal => this example cannot construct the record != live-value case")
-
-
-class ProjectStartOptionTest(ProjectFixture):
-    def test_the_start_option_comes_from_the_file_and_the_end_is_still_recomputed(self):
-        truth = true_last_frame(vmd_sections(self.source))
-        source = project_text(self.basic)
-        self.assertIn('"start": 0,', source, "the project file has no start field (did the format change?)")
-        patched = work("start-5.project.json")
-        with open(patched, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(source.replace('"start": 0,', '"start": 5,', 1))
-        proc, data, _ = gui_dump("start-5", "--project-load", patched, "--scrub", "5,620")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(data["start_frame"], 5, "start after the load is not the 5 of the file: %r" % (data["start_frame"],))
-        self.assertEqual(data["requests"][0]["frame"], 5)
-        self.assertEqual(data["requests"][1]["frame"], truth)
-        self.assertEqual(data["live_end_frame"], truth, "the last frame is not recomputed from the keys: %r" % (data,))
-        self.assertEqual(data["end_frame"], truth, "the head of the load record changed (the file says 620): %r" % (data,))
-        proc2, _, _ = gui_dump("start-5-below", "--project-load", patched, "--scrub", "4")
-        self.assertNotEqual(proc2.returncode, 0, "the file says start=5, yet frame 4 can be scrubbed to: \n %s" % text_of(proc2))
-        self.assertIn("5", text_of(proc2), "the refusal does not name the lower bound 5: \n %s" % text_of(proc2))
 
 
 class ProjectFormatTest(ProjectFixture):

@@ -15,6 +15,7 @@
    少了哪一条，红的那一条就点名它。
 四、这些判据有牙：把那一行从这一跑自己的输出里抹掉，对应的那条判据必须红并点名它（材料取自今天这一跑
    自己，所以它不需要改产品就永远在场）。
+削过（票 05）：原来这里钉的是2 条英文句子断言（例如「no entry named」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 """
 import os
 import re
@@ -117,8 +118,6 @@ class TheRemovedEntryNameIsNotAnEntryTest(unittest.TestCase):
         self.assertIn(REMOVED_ENTRY, blob,
                       "the refusal does not name the entry name it was given, so a reader cannot tell a"
                       " removed entry from a typo: %s" % blob)
-        self.assertIn("no entry named", blob,
-                      "the removed entry name did not end in the 'no such entry' tier: %s" % blob)
         self.assertEqual(self.proc.stdout, "",
                          "the refusal means nothing was done: stdout must not carry half a run\n%s"
                          % self.proc.stdout)
@@ -141,7 +140,6 @@ class TheScreenshotAndProfileArmsAreStillRedTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, "an empty --shot path was not refused by the entry (rc=%d): %s"
                          % (proc.returncode, blob))
         self.assertIn("--shot", blob, "the refusal does not name the parameter that did not work out: %s" % blob)
-        self.assertIn("nothing was done", blob, blob)
         self.assertNotIn("[STEP]", (proc.stdout or ""),
                          "a refused --shot printed a [STEP] line: something ran after all:\n%s"
                          % (proc.stdout or ""))

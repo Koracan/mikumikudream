@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「Could not open file」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import json
 import math
 import os
@@ -149,7 +150,6 @@ class AbcSelftestTest(unittest.TestCase):
         self.assertNotEqual(p.returncode, 0)
         out = p.stdout + p.stderr
         self.assertIn("[FAIL]", out)
-        self.assertIn("Could not open file", out)
         self.assertFalse(os.path.exists(bad), "on failure it must not leave a half-written archive behind")
 
     def test_missing_required_parameter_fails(self):

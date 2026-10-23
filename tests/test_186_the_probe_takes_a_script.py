@@ -13,6 +13,7 @@
 
 两臂对照（冻结的旧二进制 vs 这一棵）是一次性验收，读过就记在票面与 ADR 里，不进测试：
 拿旧二进制当裁判，以后任何一次产品改动都要先通过一个已经不属于这棵树的形状。
+削过（票 05）：原来这里钉的是3 条英文句子断言（例如「t186: this line must reach stderr」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 """
 import os
 import re
@@ -193,9 +194,6 @@ class TheScriptConclusionIsNotHiddenTest(unittest.TestCase):
     def test_the_traceback_is_printed(self):
         self.assertIn("Traceback (most recent call last)", self.proc.stderr,
                       "the escaping exception left no traceback in stderr: %s" % text_of(self.proc)[-3000:])
-        self.assertIn("t186: this line must reach stderr", self.proc.stderr,
-                      "the traceback does not name the exception the script raised: %s"
-                      % text_of(self.proc)[-3000:])
 
     def test_the_run_is_not_green_and_the_calls_before_it_are_still_reported(self):
         self.assertNotEqual(self.proc.returncode, 0,
@@ -240,8 +238,6 @@ class ARefusedCallIsNamedTest(unittest.TestCase):
         blob = self.proc.stderr
         self.assertIn("select_bone", blob,
                       "the probe does not name the operator whose call was refused: %s" % text_of(self.proc)[-3000:])
-        self.assertIn("did not run", blob,
-                      "the probe does not say that this call did not run: %s" % text_of(self.proc)[-3000:])
         self.assertNotEqual(self.proc.returncode, 0,
                             "a refused call still concluded green: %s" % text_of(self.proc)[-3000:])
 
@@ -280,7 +276,6 @@ class TheEntryHelpFollowsTheInputTest(unittest.TestCase):
                          "the retired --op input was not refused (rc=%d): %s" % (proc.returncode, blob[-3000:]))
         self.assertIn("--op", blob, "the refusal does not name the input it was given: %s" % blob[-3000:])
         self.assertIn("--script", blob, "the refusal does not name the input this entry takes: %s" % blob[-3000:])
-        self.assertIn("the old verb dialect is gone", blob, blob[-3000:])
         self.assertNotIn("[STEP]", (proc.stdout or ""),
                          "the refusal printed a [STEP] line: something ran after all:\n%s" % blob[-3000:])
 

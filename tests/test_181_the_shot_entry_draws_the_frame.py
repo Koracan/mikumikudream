@@ -10,6 +10,7 @@
 两臂：viewport_render 写下的那一张（视口自己的帧缓冲）与 python 写下的那一张整窗图。
 模型像素是差分出来的：同一条命令再画一张，那一次两个实例在相机背后，于是两张不一样的地方
 就是模型（网格与坐标轴在两张里一模一样，相机也没动过）。
+削过（票 05）：原来这里钉的是1 条英文句子断言（例如「has no RHI at all」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 """
 import os
 import re
@@ -268,8 +269,6 @@ class TheShotEntryDrawsTheFrameTest(unittest.TestCase):
         self.assertNotEqual(self.offscreen["proc"].returncode, 0,
                             "no RHI can be obtained offscreen => it has to fail (no pretending it"
                             " drew):\n%s" % blob)
-        self.assertIn("has no RHI at all", blob,
-                      "it has to name that the top-level window has no RHI:\n%s" % blob)
         self.assertFalse(os.path.exists(self.offscreen["path"]),
                          "on failure it must not leave half a PNG behind")
 

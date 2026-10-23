@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是8 条英文句子断言（例如「tool MikuMikuDream 0.1.0 (Release)」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import hashlib
 import json
 import os
@@ -163,7 +164,6 @@ class ManifestSchemaTest(ManifestTestCase):
         self.assertIn("Bullet 2.76 (BT_BULLET_VERSION=276)", out)
         self.assertIn("physics profile=stable version=1", out)
         self.assertIn("sha256=" + sha256_of(self.profile), out)
-        self.assertIn("tool MikuMikuDream 0.1.0 (Release)", out)
         self.assertIn("substeps=2", out)
         self.assertIn("timeline fps=30 start=0 end=4 frames=5", out)
         self.assertIn("warnings (0)", out)
@@ -236,7 +236,6 @@ class ManifestVerifyFailureTest(ManifestTestCase):
         process = run_mmdm("report", "--verify", self.manifest)
         self.assertNotEqual(process.returncode, 0)
         out = process.stdout + process.stderr
-        self.assertIn("file not found", out)
         self.assertIn("mesh.abc", out)
         self.assertIn("outputs[0]", out)
 
@@ -258,7 +257,6 @@ class ManifestVerifyFailureTest(ManifestTestCase):
         write_json(self.manifest, manifest)
         process = run_mmdm("report", "--verify", self.manifest)
         self.assertNotEqual(process.returncode, 0)
-        self.assertIn("file not found", process.stdout + process.stderr)
 
         summary = run_mmdm("report", "--manifest", self.manifest)
         self.assertEqual(summary.returncode, 0, "stderr=%r" % summary.stderr)
@@ -313,11 +311,9 @@ class ManifestVerifyFailureTest(ManifestTestCase):
             handle.write("this is not json")
         process = run_mmdm("report", "--verify", self.manifest)
         self.assertNotEqual(process.returncode, 0)
-        self.assertIn("not valid JSON", process.stdout + process.stderr)
 
         process = run_mmdm("report", "--verify", os.path.join(self.case_dir, "missing-manifest.json"))
         self.assertNotEqual(process.returncode, 0)
-        self.assertIn("cannot open manifest", process.stdout + process.stderr)
 
     def test_json_format_failure_still_prints_one_json_document(self):
         self.make_abc()
@@ -335,10 +331,8 @@ class ManifestVerifyFailureTest(ManifestTestCase):
     def test_report_needs_exactly_one_mode(self):
         process = run_mmdm("report")
         self.assertNotEqual(process.returncode, 0)
-        self.assertIn("exactly one of", process.stdout + process.stderr)
         process = run_mmdm("report", "--manifest", self.manifest, "--verify", self.manifest)
         self.assertNotEqual(process.returncode, 0)
-        self.assertIn("exactly one of", process.stdout + process.stderr)
 
 
 class ManifestDeterminismTest(ManifestTestCase):
@@ -517,7 +511,6 @@ class DeterminismCheckerTest(ManifestTestCase):
         self.assertEqual(process.returncode, 0, out)
         self.assertIn("[OK] deterministic", out)
         self.assertIn("manifest.json", out)
-        self.assertIn("differs only in ignored JSON field(s) generated_at_utc", out)
 
     def test_checker_fails_when_the_stamp_exemption_is_disabled(self):
         process = self.checker("--no-ignore-json-fields",
