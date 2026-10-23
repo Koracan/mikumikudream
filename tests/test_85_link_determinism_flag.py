@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 15：删了「cache 与图对 GUI 的意见一致」——cache 里有没有 GUI 由 test_i 的两条（两个 exe 的链接边都在）与「图比构建描述新」判，这一条是同一件事实的第二个来源。重新立的条件：图可以在 cache 说没有 GUI 时仍然有一条 GUI 链接边。"""
 import os
 import re
 import sys
@@ -316,22 +317,6 @@ class EveryLinkEdgeIsDeterministicTest(unittest.TestCase):
         self.assertTrue(problems, "an empty graph went green: then this criterion judges nothing at all")
         self.assertEqual([], table)
         self.assertIn("has no target", joined)
-
-    def test_vi_the_cache_and_the_graph_agree_about_the_gui(self):
-        problems, table = graph_problems(self.graph, self.rules,
-                                          {os.path.normcase(common.CLI_BUILD_NAME)})
-        joined = "\n".join(problems)
-        linked = {entry["exe"] for entry in table}
-        gui = os.path.normcase(common.GUI_BUILD_NAME)
-        if gui_build_enabled(BUILD_DIR):
-            self.assertIn(gui, linked, joined)
-            self.assertIn(common.GUI_BUILD_NAME, joined,
-                          "after taking the GUI out of the expected set, the criterion must name it:\n" + joined)
-        else:
-            self.assertNotIn(gui, linked,
-                             "the cache has no trace of the GUI (%s), yet the graph has a link edge for %s"
-                             % (os.path.join(BUILD_DIR, "CMakeCache.txt"), common.GUI_BUILD_NAME))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

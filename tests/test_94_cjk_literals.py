@@ -27,7 +27,9 @@
 
 扫描器那套启发式的边界（字符字面量、raw string、缺引号停在行尾）仍有用例盯着，但那些用例只喂样本
 字符串：启发式是这份判据自己的那一半，喂真源码就又变成读 src/ 了。
-"""
+
+
+票 15：删了 3 条。字符字面量、注释剥离那是扫描器内部实现的两个样本，同一族留下「一条 CJK 字面量点名行号」「注释里的中文不算字面量」「原串跳过」「没有收尾引号停在行尾」「全角形式与 CJK 标点」五条；「每条登记都带一句为什么它是数据」判的是登记表的散文（含 must contain 'data' 这条措辞），两向对账那一向本来就不判它。重新立的条件：扫描器多出一种会漏读或误读真源码字面量的边界。"""
 import importlib.util
 import json
 import os
@@ -276,15 +278,6 @@ class TheScanBoundariesTest(unittest.TestCase):
                              "the full-width form / CJK punctuation %r was not caught (a scan that only"
                              " knows hanzi is too narrow)" % body)
 
-    def test_a_character_literal_does_not_open_a_string(self):
-        sample = ("const char quote = '\\\"';\n"
-                  "const char *a = \"ascii one\";\n"
-                  "const char *b = \"ascii two\";\n")
-        literals = [(lit.line, lit.body) for lit in scanner.literals_of(sample)]
-        self.assertEqual([(2, "ascii one"), (3, "ascii two")], literals,
-                         "the quote inside a character literal was taken for the string delimiter (the"
-                         " literals it read: %s)" % (literals,))
-
     def test_a_raw_string_is_skipped(self):
         sample = ("const char *shader = R\"hlsl(\n"
                   "  // 着色器文本里也有引号 \" 和中文注释\n"
@@ -310,20 +303,6 @@ class TheScanBoundariesTest(unittest.TestCase):
                          [(lit.line, lit.body) for lit in scanner.literals_of(sample)],
                          "the scan lost its place at the missing quote: it has to carry on from the next"
                          " line")
-
-    def test_stripping_comments_is_what_keeps_a_quote_inside_one_out(self):
-        sample = ("// 说明里带一个引号 \"，后面跟着一句中文\n"
-                  "const char *label = \"全ての親\";\n")
-        registry = [dict(path="x.cpp", kind="fixture-data-name", text="全ての親")]
-        bad, _table = reconcile(scanner.scan_text("x.cpp", sample), registry)
-        self.assertEqual([], bad, "the control group does not hold (it went red although the comments were"
-                                  " stripped):\n" + "\n".join(bad))
-
-        bad, _table = reconcile(scanner.scan_text("x.cpp", sample, strip=False), registry)
-        joined = reds(self, bad, "[CJK]")
-        self.assertIn("x.cpp", joined, "the red has to name the file:\n" + joined)
-        self.assertIn("后面跟着一句中文", joined,
-                      "the red has to name the literal that was read out of the comment:\n" + joined)
 
     def test_the_facts_do_not_depend_on_line_endings(self):
         for text in (self.SAMPLE, "const char *a = \"中文\";\nconst char *b = \"ascii\";\n"):
@@ -364,14 +343,6 @@ class TheReadingTest(unittest.TestCase):
 
 class TheAllowlistItselfTest(unittest.TestCase):
     """登记表自己的形状：每条都得说得清为什么那一条是数据而不是文本。这半边读的是 allowlist。"""
-
-    def test_every_entry_has_a_kind_and_a_reason(self):
-        for entry in load_allowlist():
-            reason = reason_of(entry)
-            self.assertTrue(reason.strip(),
-                            "this entry carries no reason (why it is data and not text): %r" % (entry,))
-            self.assertIn("data", reason.lower(),
-                          "the reason has to say why it is data and not text: %r" % (entry,))
 
     def test_an_entry_without_a_reason_is_red(self):
         entry = dict(path="x.cpp", kind="a-kind-nobody-wrote-down", text="全ての親")

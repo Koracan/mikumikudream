@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 15：删了 2 条注入（只写 text 不写 eol、src/ 那一族掉规则）——它们与留下的两条是同一件坏事（ADR-0016：判字节的路径必须有确定行尾），规则表那一份覆盖了路径清单的两端。重新立的条件：某条路径的行尾规则不再由 check_recorded_bytes_eol 读的那张表判。"""
 import importlib.util
 import json
 import os
@@ -104,20 +105,6 @@ class RecordedBytesEolTest(unittest.TestCase):
         self.assertIn("assets/oracle/sample/provenance.json", joined, joined)
         self.assertIn("has no fixed line endings", joined, joined)
         self.assertIn("text eol=lf", joined, "when red it must say which rule to add:\n" + joined)
-
-    def test_ii_b_text_without_eol_is_red_too(self):
-        self._write("assets/oracle/.gitattributes", "* text\n")
-        bad, _table = self.guard.problems(self.root)
-        joined = "\n".join(bad)
-        self.assertIn("the rule for", joined, "writing only text should go red:\n" + joined)
-        self.assertIn("text eol=lf", joined, joined)
-
-    def test_iii_b_the_trees_ticket_23_records_red_when_their_rule_is_dropped(self):
-        self._write("src/.gitattributes", "# 规则被抽掉了\n")
-        bad, _table = self.guard.problems(self.root)
-        joined = "\n".join(bad)
-        self.assertIn("src/sample.cpp", joined, "dropping the src/ line-ending rule did not go red, or did not name the file:\n" + joined)
-        self.assertIn("has no fixed line endings", joined, joined)
 
     def test_iii_a_stale_entry_reds(self):
         self.guard.RECORDED = list(self.guard.RECORDED) + [

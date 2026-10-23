@@ -2,6 +2,7 @@
 # 这条模块只剩一件事：任何被跟踪的文本文件都不许写出过程记录的路径。src/ 下的文件整棵不在射程里，两个
 # 理由各自的归属写清楚：注释的卫生（票号、文档指针）跟着被改的文件走，住在 pre-commit 钩子里，不进任何档
 # 位；而那底下字符串字面量里写这条路径的那一半，换形之后不再由任何判据点名（判据不许读源码，ADR-0045）。
+"""票 15：删了「每一种载体都被点名」——它与「把路径放回一个真实被跟踪文件后判据点名」是同一个判定函数的第二个样本。重新立的条件：出现一种载体（新的文件类型或写法）只有旧的一条能看见。"""
 import os
 import re
 import subprocess
@@ -100,20 +101,6 @@ class NoTrackedTextFileNamesWhereTheHistoryLivesTest(unittest.TestCase):
         self.assertEqual(history_pointer_offenders(files=[(rel, patched)]),
                          ["%s:%d hit '.scratch'" % (rel, expected_line)],
                          "the whole-tree pass did not name the file it was handed")
-
-    def test_every_kind_of_carrier_is_named(self):
-        samples = (
-            ("docs/build/some-guide.md", "过程与历史在 `.scratch/`。\n"),
-            ("CMakeLists.txt", "# 约定见 .scratch/feature/plan.md\n"),
-            ("tools/some_tool.py", chr(34) * 3 + "背景：观测报告 `.scratch/feature/research.md`。" + chr(34) * 3 + "\n"),
-            ("assets/oracle/.gitattributes", "# 机制表见 .scratch/feature/spec.md\n"),
-        )
-        for rel, sample in samples:
-            self.assertEqual(len(history_pointer_offenders(files=[(rel, sample)])), 1,
-                             "%s: the path in %r was not named -- a carrier that gets a pass is a hole"
-                             % (rel, sample))
-        self.assertEqual(history_marker_hits("        self.scratch_root = scratch_root\n"), [],
-                         "an identifier holding the same letters was read as a path")
 
     def test_the_exemption_list_is_short_and_every_entry_earns_its_place(self):
         self.assertEqual(len(MARKER_EXEMPT_FILES), 2,

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 15：删了 5 条。「宿主上也读到同一句导入失败」与「导入失败什么也没做」是「按名字导入失败、后面一行没跑」的两个重复臂；「src/ 下没有库直接链那套工具」是链接闭包那一条的树级版本；两向那一族的两条反证（另一带别的句子、一个名字开始能用）与留下的两条是同一个判定函数的第二个 doctored 形状；「吞掉了路径的拒绝」与「没有路径就跑」重复。重新立的条件：某个前门或链接行多出一种只有旧的一条能点名的坏法。"""
 import os
 import subprocess
 import sys
@@ -318,10 +319,6 @@ class ThisFrontEndHasNoInterfaceLayerAtItsExitTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertNotEqual(proc.returncode, 0, fold(proc.stdout + proc.stderr))
 
-    def test_the_same_sentence_is_read_at_import_time_on_the_host_with_no_interface_layer(self):
-        problems = host_exit_problems(self.data["run_script"])
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_that_import_failure_did_nothing(self):
         problems = nothing_done_problems(self.data["after"], self.data["script_after"])
         self.assertEqual(problems, [], "\n".join(problems))
@@ -446,17 +443,6 @@ class TheWindowlessProductCarriesNoInterfaceLayerTest(unittest.TestCase):
         self.assertIn("Qt6Gui.lib", joined, joined)
         self.assertIn("mmdm_core.lib", joined, joined)
 
-    def test_no_library_under_src_links_the_toolkit_itself(self):
-        offenders = [(name, toolkit_hits(self.links.libraries_linked_by(name)))
-                     for name in sorted(self.links.targets)
-                     if toolkit_hits(self.links.libraries_linked_by(name))]
-        self.assertEqual(offenders, [],
-                         "these librar(y/ies) link the interface layer's toolkit directly: %s -- a library that"
-                         " carries it can be linked into a windowless host" % offenders)
-        self.assertGreaterEqual(len(self.links.targets), 10,
-                                "only %d librar(y/ies) were read: this reading is walking almost nothing"
-                                % len(self.links.targets))
-
     def test_the_windowless_build_imports_no_qt(self):
         modules = imports_of(MMDM)
         problems = imports_problems(modules)
@@ -571,17 +557,6 @@ class TheSameRequestOnEveryFrontEndTest(unittest.TestCase):
         self.assertTrue(problems, "two different sentences on two front ends stayed green")
         self.assertIn(row, "\n".join(problems))
 
-    def test_a_sentence_from_the_other_band_turns_it_red_and_names_it(self):
-        broken = dict((row, dict(table)) for row, table in self.readings.items())
-        row = sorted(broken)[0]
-        sentence = "%s: refusing: this entry needs a window to run in and this call carries no" \
-                   " interactive context at all (ctx == nullptr), so nothing was done" % row
-        broken[row]["host-with-no-interface-layer"] = (REFUSED_CODE, sentence)
-        problems = absence_problems(broken, self.rows)
-        self.assertTrue(problems, "the 'the window is missing' sentence passed for 'this version has no"
-                                  " such operator'")
-        self.assertIn(row, "\n".join(problems))
-
     def test_one_front_end_with_another_code_turns_it_red_and_names_it(self):
         broken = dict((row, dict(table)) for row, table in self.readings.items())
         row = sorted(broken)[0]
@@ -589,15 +564,6 @@ class TheSameRequestOnEveryFrontEndTest(unittest.TestCase):
         problems = absence_problems(broken, self.rows)
         self.assertTrue(problems, "two different codes on two front ends stayed green")
         self.assertIn(row, "\n".join(problems))
-
-    def test_a_name_that_started_working_turns_it_red_and_names_it(self):
-        broken = dict((row, dict(table)) for row, table in self.readings.items())
-        row = sorted(broken)[0]
-        broken[row]["host-with-no-interface-layer"] = (0, "")
-        problems = absence_problems(broken, [row])
-        self.assertTrue(problems, "a name that stopped being absent stayed green")
-        self.assertIn(row, "\n".join(problems))
-
 
 class ThePathTakingActionTakesItsOwnPathTest(unittest.TestCase):
 
@@ -620,13 +586,6 @@ class ThePathTakingActionTakesItsOwnPathTest(unittest.TestCase):
         problems = path_taking_problems(self.data["with_path"], self.data["without_path"],
                                         self.data["model_state"], wanted)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_refusal_that_swallowed_the_path_turns_it_red_and_names_it(self):
-        problems = path_taking_problems(dict(self.data["with_path"], exit_code=0, ok=True),
-                                        dict(self.data["without_path"], exit_code=0, refused=False,
-                                             refusal=""), self.data["model_state"], "--path")
-        self.assertTrue(problems, "'the action ran without a path' stayed green")
-        self.assertIn("--path", "\n".join(problems))
 
     def test_a_session_with_no_model_turns_the_control_arm_red(self):
         problems = path_taking_problems(self.data["with_path"], self.data["without_path"], {}, "--path")

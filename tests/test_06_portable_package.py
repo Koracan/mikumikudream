@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 13）：原来这里还判随包文本怎么写（Qt 源码要约的四个词、README 的五个词、README 走查里删一段要红）、GUI smoke 的 key widgets=15/15、自检的三截输出（--version / --python-info / --data-dir）、窗口路径那三条与「缺插件的 smoke」。随包文本的写法归票 04；自检后两截分别由 test_01_python_home 与 test_05_portable_data 判；窗口路径由 test_15 判（带自己的正控与反证）；缺一个平台插件与那条窗口路径的反证是同一件坏事；再打一次包比摘要与 TheZipIsByteReproducibleTest 那一条重复。留下的是包里的事实：清单、sha256、白名单两向、字节可复现、许可与四个反证。重新立的条件：包里有一件事实不再由上面任何一条判。"""
 import json
 import os
 import shutil
@@ -158,21 +159,6 @@ class TheLicensesTravelWithThePackageTest(unittest.TestCase):
         self.assertEqual(common.sha256_file(packaged), common.sha256_file(copy),
                          "the one in licenses/ must be the very same file (not a second copy)")
 
-    def test_the_qt_source_offer_is_present(self):
-        offer = os.path.join(self.stage, "licenses", "Qt-SOURCE-OFFER.txt")
-        with open(offer, encoding="utf-8") as handle:
-            text = handle.read()
-        for needle in ("qtbase", "qt.io", "sha256", verify_qt.QT_VERSION):
-            self.assertIn(needle, text, "the Qt source offer has to mention %r" % needle)
-
-    def test_the_user_readme_is_present(self):
-        readme = os.path.join(self.stage, common.README_NAME)
-        with open(readme, encoding="utf-8") as handle:
-            text = handle.read()
-        for needle in (common.GUI_PACKAGE_NAME, common.CLI_PACKAGE_NAME, "licenses/", "manifest.json",
-                       "--data-dir"):
-            self.assertIn(needle, text, "the user README has to mention %r" % needle)
-
     def test_dropping_a_component_from_the_notices_turns_the_judge_red(self):
         tmp, copy = copy_stage(self.stage)
         try:
@@ -282,26 +268,6 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         self.assertFalse(os.path.normcase(self.clean).startswith(os.path.normcase(ROOT)),
                          "the acceptance must run **outside the repository**: %s" % self.clean)
 
-    def test_the_cli_self_checks_run_without_anything_installed(self):
-        proc = support.run_in(self, [self.cli(), "--version"], self.clean)
-        blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("MikuMikuDream %s" % common.project_version(), blob)
-
-        proc = support.run_in(self, [self.cli(), "--python-info"], self.clean)
-        blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("python home source: portable", blob,
-                      "the runtime must come from the packaged python/ (not from an installed one):\n%s" % blob)
-        self.assertIn(common.PYTHON_DIR, blob)
-
-        proc = support.run_in(self, [self.cli(), "--data-dir"], self.clean)
-        blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertEqual(os.path.normcase(self.pkg),
-                         os.path.normcase(self.data_root(blob)),
-                         "a writable unpack location => the data has to travel with the package:\n%s" % blob)
-
     @staticmethod
     def data_root(blob):
         for line in blob.splitlines():
@@ -341,62 +307,6 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         self.assertIn(self.clean.replace("\\", "/").lower(),
                       text.replace("\\", "/").lower(),
                       "the inputs in the manifest must all be in the clean area:\n%s" % text[:600])
-
-    def test_the_gui_smoke_test_builds_the_whole_widget_tree(self):
-        proc = support.run_in(self, [self.gui(), "--smoke-test"], self.clean)
-        blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("key widgets=15/15", blob)
-        self.assertIn("platform=offscreen", blob)
-        self.assertIn("Qt build %s" % verify_qt.QT_VERSION, blob,
-                      "the Qt in the package must be exactly the pinned one:\n%s" % blob)
-
-    def test_the_window_path_walks_the_menu_in_the_purified_environment(self):
-        work = os.path.join(self.clean, "window-path")
-        shutil.rmtree(work, ignore_errors=True)
-        ops = check_portable.window_path_ops(os.path.join(work, "in"),
-                                             os.path.join(work, "out", "window-path.project.json"), 1)
-        #   那四个菜单项各一行脚本：判据的把手是**稳定名**，不是绕开菜单的旁路。
-        script = "\n".join(ops)
-        for needle in ("trigger_action', action='mmdm_action_import_pmx'",
-                       "trigger_action', action='mmdm_action_import_vmd'",
-                       "trigger_action', action='mmdm_action_save_project'",
-                       "trigger_action', action='mmdm_action_open_project'",
-                       "trigger_action', action='mmdm_action_new_project'"):
-            self.assertIn(needle, script,
-                          "the window path must be triggered from a **menu entry** (not a bypass around the menu): %r is not in %r"
-                          % (needle, ops))
-        rc, lines, blob = check_portable.check_window_path(self.pkg, work_root=work)
-        self.assertEqual(rc, 0, "\n".join(lines) + "\n\n---- raw probe output ----\n" + blob)
-        self.assertIn("platform=offscreen", blob,
-                      "the purified environment (QT_QPA_PLATFORM not in the PATH environment) must take the headless route:\n%s" % blob)
-        self.assertNotIn(ROOT.replace("\\", "/"), blob.replace("\\", "/"),
-                         "the window path criterion read something out of the repository:\n%s" % blob)
-        self.assertTrue(os.path.isfile(os.path.join(work, "out", "window-path.project.json")),
-                        "the save-project entry did not write the file into the working directory outside the package")
-        rc, more = check_portable.check_readmes(self.pkg)
-        self.assertEqual(rc, 0, "\n".join(more))
-
-    def test_the_window_path_refuses_to_bring_its_inputs_from_inside_the_package(self):
-        inside = os.path.join(self.pkg, "window-path-inside")
-        rc, lines, _blob = check_portable.check_window_path(self.pkg, work_root=inside)
-        blob = "\n".join(lines)
-        self.assertEqual(rc, 2, blob)
-        self.assertIn("the inputs were read from the package or the repository", blob)
-
-    def test_the_window_path_is_red_not_skipped_when_the_gui_exe_is_missing(self):
-        tmp = tempfile.mkdtemp(prefix="t06-no-gui-")
-        try:
-            copy = os.path.join(tmp, "pkg")
-            os.makedirs(copy)
-            with open(os.path.join(copy, common.README_NAME), "w", encoding="utf-8") as handle:
-                handle.write("（一棵没有 MikuMikuDream.exe 的树）\n")
-            rc, lines, _blob = check_portable.check_window_path(copy)
-            blob = "\n".join(lines)
-            self.assertEqual(rc, 2, blob)
-            self.assertIn(common.GUI_PACKAGE_NAME, blob)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_the_gui_really_renders_a_picture(self):
         shot = os.path.join(self.clean, "shot.png")
@@ -504,48 +414,6 @@ class TheCounterProofSetTest(unittest.TestCase):
         rc, lines = python_embed.check_package_runtime(self.stage)
         self.assertEqual(rc, 0, "\n".join(lines))
 
-    def test_proof_5_two_packs_agree_and_one_byte_differs(self):
-        tmp = tempfile.mkdtemp(prefix="t10-hash-")
-        try:
-            rc, blob, again = support.run_pack(stage_root=os.path.dirname(self.stage), dist=tmp,
-                                               extra=["--from-stage"])
-            self.assertEqual(rc, 0, blob)
-            self.assertEqual(common.sha256_file(again), common.sha256_file(self.zip))
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_proof_6_the_acceptance_is_not_blind_to_a_missing_plugin(self):
-        tmp, copy = copy_stage(self.stage)
-        try:
-            os.remove(os.path.join(copy, "platforms", "qoffscreen.dll"))
-            env = support.purified_env()
-            proc = subprocess.run([os.path.join(copy, common.GUI_PACKAGE_NAME), "--smoke-test"],
-                                  cwd=tmp, env=env, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace")
-            blob = proc.stdout + proc.stderr
-            self.assertNotEqual(proc.returncode, 0,
-                                "the offscreen platform plugin is missing and the headless GUI still starts?\n%s" % blob)
-            self.assertIn("offscreen", blob)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_proof_7_deleting_a_line_from_the_readme_walkthrough_turns_the_judge_red(self):
-        tmp, copy = copy_stage(self.stage)
-        try:
-            language = common.package_languages()[0]
-            actions, more = check_portable.packaged_actions(copy, language)
-            self.assertTrue(actions, "cannot read the menu list the packaged exe reports:\n%s" % "\n".join(more))
-            label = actions[-1]["label"]
-            check_portable.strip_walkthrough_bullet(copy, label)
-            rc, lines = check_portable.check_readme_walkthrough(copy, language, actions=actions)
-            blob = "\n".join(lines)
-            self.assertEqual(rc, 2, blob)
-            self.assertIn(label, blob, "the red has to name which entry is missing:\n%s" % blob)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-        rc, lines = check_portable.check_readmes(self.stage)
-        self.assertEqual(rc, 0, "the untouched package tree has to turn green:\n%s" % "\n".join(lines))
-
     def test_proof_9_blocking_the_data_root_turns_the_windowless_host_criterion_red(self):
         tmp, copy = copy_stage(self.stage)
         try:
@@ -625,12 +493,12 @@ def block_partition():
               TheManifestAndLayoutTest.test_the_build_info_lives_outside_the_package),
 
         block("the-licenses-and-the-packer-refusal",
-              "许可那 4 条读 stage 里的许可与 README（其中那条反证在一份**自己复制的**树上删掉一个"
+              "许可那 2 条读 stage 里的许可清单（其中那条反证在一份**自己复制的**树上删掉一个"
               "通知），打包脚本拒绝打坏树那 1 条也先把 stage 复制到自己的 tempfile.mkdtemp 下、再往"
-              "它自己那个 dist 里打 —— 两条路各自一份副本、各自的输出目录，与另外八块不相交。",
+              "它自己那个 dist 里打 —— 两条路各自一份副本、各自的输出目录，与另外八块不相交。"
+              "票 13 删了「随包文本哪一段怎么写」那两条（Qt 源码要约的四个词、README 的五个词）："
+              "随包文本的写法归票 04；包里那份文件在不在由许可清单与 manifest 的记账判。",
               TheLicensesTravelWithThePackageTest.test_every_component_is_declared_and_the_psf_text_is_kept,
-              TheLicensesTravelWithThePackageTest.test_the_qt_source_offer_is_present,
-              TheLicensesTravelWithThePackageTest.test_the_user_readme_is_present,
               TheLicensesTravelWithThePackageTest.test_dropping_a_component_from_the_notices_turns_the_judge_red,
               ThePackerRefusesToShipABrokenTreeTest.test_a_missing_required_file_stops_the_zip_from_existing),
 
@@ -644,18 +512,17 @@ def block_partition():
               TheZipIsByteReproducibleTest.test_the_extracted_tree_matches_the_manifest_file_by_file),
 
         block("the-clean-extract-acceptance",
-              "净化环境那 10 条共用**一个**解包现场（$TEMP 下解出来的那棵树与它自己的 in / out 两个"
+              "净化环境那 5 条共用**一个**解包现场（$TEMP 下解出来的那棵树与它自己的 in / out 两个"
               "盒子），所以它们必须同块：其中「这一次没从仓库里读」读的就是前一条烘焙写下的那一份"
-              "manifest。它与另外八块不相交 —— 那个根只有这一块写，交过来的 zip 只读。",
+              "manifest。它与另外八块不相交 —— 那个根只有这一块写，交过来的 zip 只读。"
+              "票 13 把自检那一条（--version / --python-info / --data-dir 三截，后两截分别由 "
+              "test_01_python_home 与 test_05_portable_data 判）、GUI smoke 构建整棵控件树那一条（"
+              "key widgets=15/15 是布局计数，窗口那一半归 09/10）与窗口路径那三条（同一条准则在 "
+              "test_15 里判，带自己的正控与反证）删了。",
               TheCleanExtractAcceptanceTest.test_the_environment_really_is_clean,
-              TheCleanExtractAcceptanceTest.test_the_cli_self_checks_run_without_anything_installed,
               TheCleanExtractAcceptanceTest.test_the_unpacked_command_line_program_really_is_a_host,
               TheCleanExtractAcceptanceTest.test_a_full_bake_runs_on_inputs_brought_from_outside,
               TheCleanExtractAcceptanceTest.test_the_run_read_nothing_from_the_repository,
-              TheCleanExtractAcceptanceTest.test_the_gui_smoke_test_builds_the_whole_widget_tree,
-              TheCleanExtractAcceptanceTest.test_the_window_path_walks_the_menu_in_the_purified_environment,
-              TheCleanExtractAcceptanceTest.test_the_window_path_refuses_to_bring_its_inputs_from_inside_the_package,
-              TheCleanExtractAcceptanceTest.test_the_window_path_is_red_not_skipped_when_the_gui_exe_is_missing,
               TheCleanExtractAcceptanceTest.test_the_gui_really_renders_a_picture),
 
         block("proof-a-deleted-dll",
@@ -676,18 +543,17 @@ def block_partition():
 
         block("proof-the-two-packs-and-the-runtime-series",
               "反证④读 stage 的 python dll（同一系列另一个 patch 必须放行、错系列必须点名，其中那半"
-              "在**自己复制的**树上读坏系列）；反证⑤把 zip 再打一次到自己的临时 dist 再比摘要。两条"
-              "的现场各自独立，也与另外八块不相交。",
-              TheCounterProofSetTest.test_proof_4_swapping_the_runtime_series,
-              TheCounterProofSetTest.test_proof_5_two_packs_agree_and_one_byte_differs),
+              "在**自己复制的**树上读坏系列）。票 13 删了原来并在这里的反证⑤（把 zip 再打一次比摘要）："
+              "它与 TheZipIsByteReproducibleTest 那一条是同一件坏事（同一棵树打两遍字节相同），"
+              "留了判整条打包管线的那一条。它与另外八块不相交。",
+              TheCounterProofSetTest.test_proof_4_swapping_the_runtime_series),
 
         block("proof-the-readings-that-run-the-binary",
-              "其余 5 条各自在自己的副本 / 自己的临时目录上起那个包里的程序：缺 offscreen 插件的"
-              "smoke、删掉 README 的一段、缺插件时的窗口路径、堵住 config 的数据根、喂坏一份脚本读数"
-              "（最后这一条连进程都不起，只喂判定函数）。每一条的坏法只落在它自己那份副本上，与另外"
-              "八块不相交。",
-              TheCounterProofSetTest.test_proof_6_the_acceptance_is_not_blind_to_a_missing_plugin,
-              TheCounterProofSetTest.test_proof_7_deleting_a_line_from_the_readme_walkthrough_turns_the_judge_red,
+              "其余 3 条各自在自己的副本 / 自己的临时目录上起那个包里的程序：缺插件时的窗口路径、"
+              "堵住 config 的数据根、喂坏一份脚本读数（最后这一条连进程都不起，只喂判定函数）。"
+              "每一条的坏法只落在它自己那份副本上，与另外八块不相交。票 13 删了「缺 offscreen 插件"
+              "的 smoke」与「删掉 README 一段」：前者与这条窗口路径的反证是同一件坏事（缺一个平台"
+              "插件要被点名），后者判的是随包文本哪一段怎么写（归票 04）。",
               TheCounterProofSetTest.test_proof_8_the_window_path_criterion_really_runs_the_binary,
               TheCounterProofSetTest.test_proof_9_blocking_the_data_root_turns_the_windowless_host_criterion_red,
               TheCounterProofSetTest.test_proof_12_a_reading_the_script_arm_cannot_be_green_on),

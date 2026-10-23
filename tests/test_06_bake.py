@@ -1,3 +1,4 @@
+"""削过（票 13）：原来这里还判「同一输入跑两遍逐字节相同」与「五条参数错误各回哪句话」。前者与 test_08_manifest 里两个 run 各跑一遍真实管线的确定性是同一件坏事（判一次就够）；后者既钉措辞又与 test_07_export_abc 的参数拒绝重复。留下的仍是产物字节、清单记账与 profile 交接。重新立的条件：bake 的确定性不再被那一趟覆盖，或某个拒绝不再有退出码可读。"""
 import json
 import os
 import struct
@@ -406,31 +407,6 @@ class TestBakeOutputs(unittest.TestCase):
         self.assertEqual(len(parse_vmd(os.path.join(on_dir, vmd_name(model)))["bones"]),
                          len(parse_vmd(os.path.join(off_dir, vmd_name(model)))["bones"]))
 
-    def test_two_runs_are_bit_identical(self):
-        checker = os.path.join(REPO_ROOT, "tools", "check_determinism.py")
-        model = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
-        motion = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
-        workdir = case_dir("determinism")
-        process = subprocess.run(
-            [sys.executable, checker, "--workdir", workdir, "--", MMDM, "bake", "--model", model,
-             "--motion", motion, "--output-dir", "{out}", "--start", "0", "--end", "40",
-             "--profile", PROFILE],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
-        self.assertEqual(process.returncode, 0, "check_determinism failed:\n%s\n%s"
-                         % (process.stdout, process.stderr))
-
-    def test_default_profile_warns_it_is_the_builtin_default(self):
-        model = os.path.join(FIXTURES, "single-body-drop.pmx")
-        motion = os.path.join(FIXTURES, "single-body-drop.vmd")
-        _out, process = bake("default-profile", model, motion, 0, 5)
-        text = combined(process)
-        self.assertIn("bake.physics_profile_builtin_default", text)
-        self.assertIn("built-in default", text)
-        _out2, named = bake("named-profile", model, motion, 0, 5, profile=PROFILE)
-        self.assertNotIn("bake.physics_profile_builtin_default", combined(named))
-        manifest = json.load(open(os.path.join(case_dir("named-profile"), "manifest.json"), encoding="utf-8"))
-        self.assertEqual(manifest["operators"][0]["params"]["profile_origin"], "file-path")
-
     def test_builtin_default_matches_the_named_stable_profile(self):
         model = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
         motion = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
@@ -463,25 +439,6 @@ class TestBakeOutputs(unittest.TestCase):
             self.assertEqual(inputs_builtin[key], inputs_named[key],
                              "the built-in default and the effective input %r of profiles/stable.json differ: %r vs %r"
                              % (key, inputs_builtin[key], inputs_named[key]))
-
-    def test_error_paths(self):
-        model = os.path.join(FIXTURES, "single-body-drop.pmx")
-        motion = os.path.join(FIXTURES, "single-body-drop.vmd")
-        cases = [
-            (["bake"], "requires --model"),
-            (["bake", "--model", model], "requires --output-dir"),
-            (["bake", "--model", model, "--output-dir", TMP, "--physics", "maybe"],
-             "--physics must be a switch"),
-            (["bake", "--model", model, "--output-dir", TMP, "--start", "10", "--end", "5"], "before --start"),
-            (["bake", "--model", model, "--motion", motion, "--output-dir", TMP, "--profile",
-              "no/such/profile.json"], "does not exist"),
-        ]
-        for args, needle in cases:
-            process = run_mmdm(*args)
-            self.assertNotEqual(process.returncode, 0, "expected a failure for %r" % (args,))
-            self.assertIn("[FAIL]", combined(process))
-            self.assertIn(needle, combined(process), "unexpected message for %r:\n%s" % (args, combined(process)))
-
 
 class RealAssetReplayFidelityTest(unittest.TestCase):
 

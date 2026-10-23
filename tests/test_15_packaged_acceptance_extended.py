@@ -10,7 +10,9 @@
 
 票 03：help 那条原来还判 kind 列表里没有旧 session 家族，是旧物已删；今天只判每个可见名字的
 help 真的说它是 operator。重新立旧 kind 缺席的判据：产品把 kind 闭集报成格。
-"""
+
+
+票 13：删了 6 条。语言那一族的「README 的散文是那种语言」与它的反证（抽掉一行、点名语言与那个 key）判的是随包文本怎么写（归票 04）；「读数是一个 key 就红」是「清空目录让窗口渲染 key」的第二个反证；windeployqt 不吃机器 PATH 那条与 test_03_qt_whitelist 的 test_the_candidates_do_not_depend_on_the_machine_path 是同一件坏事；ps1 shim 到达同一个窗口、shim 导出的两批字节与 GUI/CLI 逐字节相同这两条各是已有判据的第二次判决。重新立的条件：某个 shim 不再被留下的那条覆盖，或随包文本有一个不靠措辞判的事实。"""
 import ast
 import io
 import json
@@ -170,14 +172,6 @@ class ThePackagedCatalogDrivesTheWindowTest(unittest.TestCase):
                 rc, lines = check_portable.check_catalog_rendering(self.stage, language=language)
                 self.assertEqual(rc, 0, "\n".join(lines))
 
-    def test_the_readme_prose_of_each_language_is_that_language(self):
-        rc, lines = check_portable.check_readme_language_scope(self.stage)
-        self.assertEqual(rc, 0, "\n".join(lines))
-        blob = "\n".join(lines)
-        self.assertIn("the prose", blob,
-                      "the criterion has to **name** that it judged the prose of every language (conclusion (a)):\n%s" % blob)
-
-
 class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
 
     @classmethod
@@ -293,79 +287,6 @@ class TheCounterProofSetTest(unittest.TestCase):
         self.assert_red_then_green(
             ship_off, ["the preference switch has to default to on"],
             lambda tree: check_portable.check_control_port_in_purified_env(tree))
-
-    def test_proof_6_a_reading_that_is_a_key_is_red(self):
-        got = ["menu.file", "menu.edit"]
-        problems = [] if any(piece in ("文件", "编辑") for piece in got) else [
-            "the menu_titles rendered as keys instead of text: %r" % got]
-        self.assertTrue(problems, "after swapping the reading for key the verdict is still green => it is vacuous")
-        self.assertIn("menu.file", problems[0])
-
-    def test_proof_8_the_windeployqt_arm_does_not_eat_the_machine_path(self):
-        qt_root = support.require_qt(self)
-        exe = os.path.join(support.PORTABLE_EXE_DIR, common.GUI_BUILD_NAME)
-        if not os.path.isfile(exe):
-            support.require_portable_build(self)
-
-        env = common.purified_env()
-        real, _blob = deploy_qt.windeployqt_candidates(qt_root, exe)
-        clean, blob = deploy_qt.windeployqt_candidates(qt_root, exe, base=env)
-        self.assertTrue(real, "not one candidate was listed: \n%s" % blob[-300:])
-        self.assertEqual(sorted(clean), sorted(real),
-                         "the candidate list changed with the PATH (this machine happens to have another Qt / Windows SDK on its PATH)"
-                         "=> windeployqt consumes the environment of its caller: \n%s" % blob[-400:])
-        rc, lines = deploy_qt.crosscheck(qt_root, exe, base=env)
-        self.assertEqual(rc, 0, "with no Qt on the PATH that arm has to be green: \n%s" % "\n".join(lines))
-
-        self.assertIn("Qt6Network.dll", common.QT_DLL_WHITELIST,
-                      "the counter-evidence of this one assumes Qt6Network.dll is in the whitelist (it is the one the control port uses)")
-        saved = tuple(common.QT_DLL_WHITELIST)
-        try:
-            common.QT_DLL_WHITELIST = tuple(x for x in saved if x != "Qt6Network.dll")
-            rc, lines = deploy_qt.crosscheck(qt_root, exe, base=env)
-        finally:
-            common.QT_DLL_WHITELIST = saved
-        blob = "\n".join(lines)
-        self.assertEqual(rc, 2, "dropping a dll that really is in use did not turn red: \n%s" % blob)
-        self.assertIn("Qt6Network.dll", blob)
-        rc, lines = deploy_qt.crosscheck(qt_root, exe, base=env)
-        self.assertEqual(rc, 0, "after restoring it has to turn green:\n%s" % "\n".join(lines))
-
-    def test_proof_9_dropping_the_row_of_one_language_names_that_language_and_that_sentence(self):
-        key = "readme.agent.path"
-        languages = common.package_languages()
-        self.assertGreaterEqual(len(languages), 2,
-                                "with only one language this counter-evidence would judge nothing: %r" % (languages,))
-        victim = languages[-1]
-
-        def drop_that_column(tree):
-            path = os.path.join(tree, common.I18N_CATALOG_REL.replace("/", os.sep))
-            with io.open(path, encoding="utf-8", newline="") as handle:
-                rows = handle.read().split(chr(10))
-            row = key + chr(9) + victim + chr(9)
-            kept = [line for line in rows if not line.startswith(row)]
-            if len(kept) != len(rows) - 1:
-                raise AssertionError("the catalog inside the package has no %s row for %s"
-                                     " (the counter-evidence deleted nothing)" % (key, victim))
-            with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write(chr(10).join(kept))
-
-        tmp, copy = copy_stage(self.stage)
-        try:
-            drop_that_column(copy)
-            rc, lines = check_portable.check_readme_language_scope(copy)
-            blob = "\n".join(lines)
-            self.assertEqual(rc, 2, "deleting %s from the %s column left the criterion green:\n%s" % (key, victim, blob))
-            naming = [line for line in lines
-                      if line.startswith("[FAIL]") and key in line and victim in line]
-            self.assertTrue(naming,
-                            "the red lines have to name both the language %r and the sentence %r (one red line naming "
-                            "just one of the two is not enough):\n%s" % (victim, key, blob))
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-        rc, lines = check_portable.check_readme_language_scope(self.stage)
-        self.assertEqual(rc, 0, "after restoring it the criterion has to turn green:\n%s" % "\n".join(lines))
-
 
 # 截图算子要真窗口（离屏是无头空壳，按缺窗口具名拒绝），所以只注入 QT_QPA_PLATFORM=windows。
 
@@ -666,35 +587,6 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         self.assertNotEqual((int(live.get("width") or 0), int(live.get("height") or 0)), (0, 0),
                             "the live window readings are empty => that half of the criterion is scanning nothing")
 
-    def test_the_export_through_the_shim_writes_the_same_bytes_twice(self):
-        steps = self.the_drive()
-        out = os.path.join(self.work, "out")
-        os.makedirs(out, exist_ok=True)
-        products = [os.path.join(out, "baked-1.vmd"), os.path.join(out, "baked-2.vmd")]
-        for path in products:
-            if os.path.isfile(path):
-                os.remove(path)
-        proc, first = self.call_operator("export_baked_vmd", (products[0],))
-        self.assertTrue(os.path.isfile(products[0]),
-                        "the export answered rc=0 and wrote nothing: %s / %s"
-                        % (proc.stdout.decode("utf-8", "replace")[-200:], products[0]))
-        with open(products[0], "rb") as handle:
-            head = handle.read(30)
-        self.assertTrue(head.startswith(b"Vocaloid Motion Data"),
-                        "the product is not a VMD (first bytes: %r)" % head)
-        self.call_operator("export_baked_vmd", (products[1],))
-        self.assertEqual(common.sha256_file(products[1]), common.sha256_file(products[0]),
-                         "two exports of the same session wrote two different batches of bytes")
-        state = first.get("state") or {}
-        self.assertEqual(int(state.get("frame") or -1), self.scrub,
-                         "the export moved the session's frame: %r" % state)
-        self.assertIs(state.get("has_motion"), True, "the export dropped the motion: %r" % state)
-        self.assertEqual(int((steps[-1][3].get("state") or {}).get("undo_depth") or 0),
-                         int(state.get("undo_depth") or 0),
-                         "the export moved the undo stack: %r vs %r"
-                         % (steps[-1][3].get("state"), state))
-
-
     def test_the_bytes_to_upload_are_digested_for_the_state_the_shim_reached(self):
         steps = self.the_drive()
         driven = steps[-1][3].get("state") or {}
@@ -728,14 +620,6 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         for value in digests:
             self.assertEqual(len(value), 64, "the bytes to upload are not digested: %r" % digests)
 
-
-    def test_the_other_shim_reaches_the_same_window(self):
-        proc, response = self.call_ok(["status"], shim=MCP_SHIM_PS1)
-        self.assertEqual(int(response.get("port", 0)), self.port.port,
-                         "the ps1 shim talked to another port: %r" % response.get("port"))
-        self.assertIn("pid=%d" % self.port.proc.pid, proc.stderr.decode("utf-8", "replace"),
-                      "the ps1 shim did not report the pid of that window: %s"
-                      % proc.stderr.decode("utf-8", "replace")[-300:])
 
     def test_the_index_answers_without_the_window(self):
         proc, listed = self.call_ok(["list"])

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 14：删了「严格解析器读到文件尾」那一条——同一个新样机是否读得完由 test_our_reader_accepts_every_new_file（产品自己的读法）与样机自检里的 EOF 判一次。重新立的条件：有一份样机产品读得完而严格解析器读不完。"""
 import importlib.util
 import json
 import os
@@ -344,18 +345,6 @@ class NewCollectAssetsTest(unittest.TestCase):
             self.assertTrue(all(target == 1 for target, _ in exp["elements"]),
                             name + ": 表情 may only reference morphs")
             self.assertEqual(walker.o, len(read_bytes(path)), name + " did not read all the way to the end of the file")
-
-    def test_strict_parser_agrees_to_eof(self):
-        spec = importlib.util.spec_from_file_location("mmdm_pmx_strict_parser",
-                                                      os.path.join(ROOT, "tools", "pmx_strict_parser.py"))
-        module = importlib.util.module_from_spec(spec)
-        sys.modules["mmdm_pmx_strict_parser"] = module
-        spec.loader.exec_module(module)
-        for name in NEW_PMX:
-            path = os.path.join(FIXTURES, name)
-            report = module.analyze(name, read_bytes(path))
-            self.assertTrue(report["ok"], name + ": the strict parser says FAIL: %s" % report["errors"])
-            self.assertEqual(report["end"], report["size"], name + " did not parse to EOF")
 
     def test_sdef_vertex_is_really_sdef_and_has_a_bdef2_twin(self):
         names = [b["name"] for b in PmxWalker(read_bytes(os.path.join(FIXTURES, "sdef-skin.pmx")),

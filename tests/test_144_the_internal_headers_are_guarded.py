@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 15：删了见证对的三条（白名单头对外编得过、内部头对外编不过、内部头对库编得过）——它们判的是同一个具体头，而「每个内部头对外都编不过」「每个内部头对库都编得过」两条已经把那一族整个判了。留下的仍有：那一族非空、这一对编译只差那个宏、宏只给库、以及四条反证。重新立的条件：出现一个不在那一族里、却要靠见证对才能判的头。"""
 import glob
 import json
 import os
@@ -283,24 +284,6 @@ class TheWitnessPairTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.compile = world()["compile"]
-
-    def test_01_the_whitelist_header_compiles_for_an_outside_translation_unit(self):
-        result = self.compile.run(WITNESS_WHITELIST, "whitelist", macro=False)
-        self.assertEqual(result.returncode, 0,
-                         "a translation unit that includes session/app_session.h does not compile without %s:"
-                         " the public header of the session library is closed to the outside (this reading has"
-                         " to see a green compile, or 'the internal header does not compile' means nothing):"
-                         " %s" % (GUARD_MACRO, fold((result.stderr or "") + (result.stdout or ""))))
-
-    def test_02_the_internal_header_does_not_compile_for_an_outside_translation_unit(self):
-        result = self.compile.run(WITNESS_INTERNAL, "internal-without-guard", macro=False)
-        problems = guard_problems(result, "session/app_session_internal.h")
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_03_the_internal_header_compiles_for_the_library_itself(self):
-        result = self.compile.run(WITNESS_INTERNAL, "internal-with-guard", macro=True)
-        problems = acceptance_problems(result, "session/app_session_internal.h")
-        self.assertEqual(problems, [], "\n".join(problems))
 
     def test_04_a_failure_that_names_no_layer_is_red(self):
         silent = subprocess.CompletedProcess(args=[], returncode=2, stdout="",

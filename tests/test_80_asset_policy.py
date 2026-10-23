@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 14：删了「缺 lamb 的消费者要红」那一条——它与 test_50 的缺资产红臂、与这里缺 miku 那一条是同一件坏事（缺资产必须红、带取回入口）。重新立的条件：lamb 的定位不再走 tests/ground_truth.py 的同一条路。"""
 import glob
 import os
 import shutil
@@ -144,15 +145,6 @@ class AssetPolicyTest(unittest.TestCase):
             self.assertIn(gt.MIKU_DOWNLOAD_URL, text, "the reason of %s does not give the retrieval entry point:\n%s" % (module, text))
             self.assertIn("explicitly given but not there", text, "the reason of %s does not say which kind of absence it is:\n%s" % (module, text))
         print("[T80] explicit override missing: %s" % "; ".join("%s rc=%d" % (m, results[m]) for m in sorted(results)))
-
-    def test_a_missing_lamb_makes_its_consumers_red_with_their_retrieval_path(self):
-        for module in LAMB_CONSUMERS:
-            proc, text = run_arm(ROOT, module, PHYSICS_MODULES[module],
-                                 clean_env(MMDM_LAMB_FILE=MISSING_LAMB))
-            self.assertNotEqual(0, proc.returncode, "%s: a missing lamb override did not go red:\n%s" % (module, text))
-            self.assertIn(MISSING_LAMB, text, text)
-            self.assertIn(gt.LAMB_DOWNLOAD_URL, text, text)
-            print("[T80] lamb override missing: %s rc=%d" % (module, proc.returncode))
 
     def test_a_clean_clone_without_any_dsh_makes_every_arm_red(self):
         root, empty = prepare_clean_clone()

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是4 条英文句子断言（例如「the main-checkout candidate is unavailable」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是4 条英文句子断言（例如「the main-checkout candidate is unavailable」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+
+票 15：删了 5 条。git 给出意外形状那五条收成两条（不是仓库 / 输出不是两行），其余三条「git 不能跑」「锚不是树顶」「common dir 不叫 .git」是同一个「不猜」的第二个形状；「祖先链长度是 6」钉的是一个默认值，改深一层是合法改动；「第一个自动候选就是那个主检出」与「每条消息把主检出列在锚前」重复。重新立的条件：定位器多出一种会静默落到别的目录的坏法。"""
 import contextlib
 import os
 import shutil
@@ -256,27 +258,6 @@ class TheGitStepIsRobustTest(unittest.TestCase):
         self.assertIn("rc=128", why)
         self.assertIn("not a git repository", why)
 
-    def test_git_that_cannot_run_gives_no_candidate_and_a_reason(self):
-        runner = fake_git(raises=OSError("git 不在 PATH 上"))
-        main, why = dsh_root.git_main_checkout(self.anchor, runner=runner)
-        self.assertIsNone(main)
-        self.assertIn("cannot run git", why)
-
-    def test_an_anchor_that_is_not_the_top_of_its_git_tree_is_skipped(self):
-        top = os.path.join(self.anchor, "repo")
-        os.makedirs(os.path.join(top, "sub"))
-        runner = fake_git("%s\n%s\n" % (top, os.path.join(top, ".git")))
-        main, why = dsh_root.git_main_checkout(os.path.join(top, "sub"), runner=runner)
-        self.assertIsNone(main)
-        self.assertIn("the top", why)
-
-    def test_a_common_dir_that_is_not_named_dot_git_is_not_guessed(self):
-        runner = fake_git("%s\n%s\n" % (self.anchor,
-                                        os.path.join(self.anchor, "super", ".git", "modules", "x")))
-        main, why = dsh_root.git_main_checkout(self.anchor, runner=runner)
-        self.assertIsNone(main)
-        self.assertIn("--git-common-dir", why)
-
     def test_unexpected_output_is_not_guessed(self):
         main, why = dsh_root.git_main_checkout(self.anchor, runner=fake_git("only one line\n"))
         self.assertIsNone(main)
@@ -306,15 +287,6 @@ class TheGitStepIsRobustTest(unittest.TestCase):
                 dsh_root.dsh_root(("tda", "miku.pmx"), anchor=self.anchor),
                 "the default existence check is isdir => miku.pmx is a file, so it does not count as a hit")
 
-    def test_the_ancestor_chain_length_is_unchanged(self):
-        with auto_env(self.anchor):
-            self.assertEqual(len(dsh_root.candidates(("ground",), anchor=self.anchor, lookups=0)),
-                             2)
-            self.assertEqual(len(dsh_root.candidates(("ground",), anchor=self.anchor)),
-                             2 + dsh_root.ANCESTOR_LOOKUPS)
-            self.assertEqual(dsh_root.ANCESTOR_LOOKUPS, 6)
-
-
 class TheRealLayoutPutsTheMainCheckoutFirstTest(unittest.TestCase):
     def test_the_main_checkout_of_this_tree_resolves(self):
         main, why = dsh_root.main_checkout(ROOT)
@@ -322,16 +294,6 @@ class TheRealLayoutPutsTheMainCheckoutFirstTest(unittest.TestCase):
         self.assertTrue(os.path.isdir(os.path.join(main, ".git")),
                         "the .git of the main checkout root must be a **directory** (it is a file in a worktree, a directory in the main checkout): %s"
                         % main)
-
-    def test_the_first_automatic_candidate_is_that_main_checkout(self):
-        main, why = dsh_root.main_checkout(ROOT)
-        if main is None:                       # pragma: no cover
-            self.fail("cannot get the main checkout: %s" % why)
-        for name, parts in RESOURCES:
-            label, path = first_automatic(dsh_root.candidates(parts, anchor=ROOT))
-            self.assertEqual(path, os.path.join(main, ".dsh", *parts), name)
-            self.assertIn("main checkout", label)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 14：删了「两条新样机录进了 status.json 且过了读侧门」——它与同一模块的 census 两条对（目录、status.json、字节都在那一条里两向对）。重新立的条件：门与 census 不再读同一份目录。"""
 import json
 import math
 import os
@@ -128,14 +129,6 @@ def census_problems(oracle_root, status):
 
 
 class CleanIkTruthCensusTest(unittest.TestCase):
-    def test_the_two_new_samples_are_recorded_and_pass_the_reader_gate(self):
-        problems, checked, files = oc.check_all_provenances(ORACLE, FIXTURES)
-        self.assertEqual(problems, [], "the read-side gate reported problems:\n  " + "\n  ".join(problems))
-        self.assertGreater(checked, 0, "not one provenance record was examined => this assertion is vacuous")
-        self.assertEqual(files, len(oc.iter_provenance_files(ORACLE)))
-        checked_dirs = {os.path.basename(os.path.dirname(path)) for path in oc.iter_provenance_files(ORACLE)}
-        self.assertTrue(set(CLEAN_IK) <= checked_dirs, "the two of ticket 28 must be among the provenance records examined")
-
     def test_the_census_matches_the_directory_and_the_bytes(self):
         status = oc.load_json(os.path.join(ORACLE, "status.json"))
         problems = census_problems(ORACLE, status)

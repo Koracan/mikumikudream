@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是8 条英文句子断言（例如「tool MikuMikuDream 0.1.0 (Release)」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是8 条英文句子断言（例如「tool MikuMikuDream 0.1.0 (Release)」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+
+票 13：删了 9 条。summary 的逐句文案、手写 manifest 的缺失文件、不是 JSON 的 manifest、缺 profile 段与错类型这五条都在「读一份 manifest 的几个格子」这一族里各判一遍同一件事（留下的是字段名 / schema 版本 / 字节不符三条）；写两遍逐字节相同、带 stamp 跑两遍只差 stamp、abc 往返、两次烘焙同一 manifest 四条与 DeterminismCheckerTest 那一趟真实管线、test_verify_passes_for_a_fresh_manifest + 变更字节那一条重复。重新立的条件：这些形状不再由留下的那几条覆盖。"""
 import hashlib
 import json
 import os
@@ -154,20 +156,6 @@ class ManifestSchemaTest(ManifestTestCase):
         self.assertEqual(summary["manifest"]["physics"]["profile_sha256"], sha256_of(self.profile))
         self.assertEqual(summary["warning_count"], 0, "the manifest just written must not have missing entries or entries whose size does not match")
 
-    def test_summary_text_reports_the_key_numbers(self):
-        self.make_abc()
-        self.write_manifest()
-        process = run_mmdm("report", "--manifest", self.manifest)
-        self.assertEqual(process.returncode, 0, "stderr=%r" % process.stderr)
-        out = process.stdout
-        self.assertIn("[OK]", out)
-        self.assertIn("Bullet 2.76 (BT_BULLET_VERSION=276)", out)
-        self.assertIn("physics profile=stable version=1", out)
-        self.assertIn("sha256=" + sha256_of(self.profile), out)
-        self.assertIn("substeps=2", out)
-        self.assertIn("timeline fps=30 start=0 end=4 frames=5", out)
-        self.assertIn("warnings (0)", out)
-
     def test_sha256_matches_python_across_padding_and_chunk_boundaries(self):
         sizes = [0, 1, 55, 56, 63, 64, 65, 1000, 1048576, 1048577, 1200000]
         entries = []
@@ -218,17 +206,6 @@ class ManifestVerifyFailureTest(ManifestTestCase):
         self.assertIn(recorded, out, "the error text must give the expected hash")
         self.assertIn(actual, out, "the error text must give the actual hash")
 
-    def test_changed_size_fails_even_without_looking_at_the_hash(self):
-        self.make_abc()
-        self.write_manifest()
-        with open(self.abc, "ab") as handle:
-            handle.write(b"!")
-        process = run_mmdm("report", "--verify", self.manifest)
-        self.assertNotEqual(process.returncode, 0)
-        out = process.stdout + process.stderr
-        self.assertIn("bytes mismatch", out)
-        self.assertIn(str(os.path.getsize(self.abc)), out)
-
     def test_missing_output_file_fails_with_a_clear_message(self):
         self.make_abc()
         self.write_manifest()
@@ -239,30 +216,6 @@ class ManifestVerifyFailureTest(ManifestTestCase):
         self.assertIn("mesh.abc", out)
         self.assertIn("outputs[0]", out)
 
-    def test_missing_file_of_a_python_written_manifest_also_fails(self):
-        manifest = {
-            "schema": SCHEMA,
-            "tool": {"name": "MikuMikuDream", "version": "0.1.0", "build_kind": "Release"},
-            "bullet": {"version": "2.76", "bt_bullet_version": 276},
-            "conventions": {"coordinate_system": "mmd", "handedness": "left", "up_axis": "y",
-                            "unit": "mmd_unit_8cm", "fps": 30},
-            "timeline": {"fps": 30, "start": 0, "end": 0, "frames": 1},
-            "physics": {"profile_name": "stable", "profile_version": 1,
-                        "profile_sha256": sha256_of(self.profile), "substeps": 1, "gravity": [0, -98, 0]},
-            "inputs": [],
-            "outputs": [{"role": "baked_motion", "path": "nope/does-not-exist.vmd",
-                         "sha256": hashlib.sha256(b"anything").hexdigest(), "bytes": 8}],
-            "operators": [{"name": "bake", "params": {"model": "witness-model.pmx", "profile": "stable"}}],
-        }
-        write_json(self.manifest, manifest)
-        process = run_mmdm("report", "--verify", self.manifest)
-        self.assertNotEqual(process.returncode, 0)
-
-        summary = run_mmdm("report", "--manifest", self.manifest)
-        self.assertEqual(summary.returncode, 0, "stderr=%r" % summary.stderr)
-        self.assertIn("warnings (1)", summary.stdout)
-        self.assertIn("[WARN]", summary.stdout)
-
     def test_missing_required_field_fails_with_the_field_name(self):
         self.make_abc()
         self.write_manifest()
@@ -272,16 +225,6 @@ class ManifestVerifyFailureTest(ManifestTestCase):
         process = run_mmdm("report", "--verify", self.manifest)
         self.assertNotEqual(process.returncode, 0)
         self.assertIn("timeline.fps", process.stdout + process.stderr)
-
-    def test_missing_profile_section_fails(self):
-        self.make_abc()
-        self.write_manifest()
-        parsed = read_json(self.manifest)
-        del parsed["physics"]
-        write_json(self.manifest, parsed)
-        process = run_mmdm("report", "--verify", self.manifest)
-        self.assertNotEqual(process.returncode, 0)
-        self.assertIn("physics", process.stdout + process.stderr)
 
     def test_wrong_type_fails_with_the_field_name(self):
         self.make_abc()
@@ -306,15 +249,6 @@ class ManifestVerifyFailureTest(ManifestTestCase):
         self.assertIn("mmdm.manifest/2", out)
         self.assertIn(SCHEMA, out)
 
-    def test_not_json_and_not_a_file_fail_clearly(self):
-        with open(self.manifest, "w", encoding="utf-8") as handle:
-            handle.write("this is not json")
-        process = run_mmdm("report", "--verify", self.manifest)
-        self.assertNotEqual(process.returncode, 0)
-
-        process = run_mmdm("report", "--verify", os.path.join(self.case_dir, "missing-manifest.json"))
-        self.assertNotEqual(process.returncode, 0)
-
     def test_json_format_failure_still_prints_one_json_document(self):
         self.make_abc()
         self.write_manifest()
@@ -336,23 +270,6 @@ class ManifestVerifyFailureTest(ManifestTestCase):
 
 
 class ManifestDeterminismTest(ManifestTestCase):
-    def test_two_writes_are_bit_identical(self):
-        self.make_abc()
-        first = os.path.join(self.case_dir, "manifest-a.json")
-        second = os.path.join(self.case_dir, "manifest-b.json")
-        for target in (first, second):
-            process = run_mmdm("report", "--write-manifest", target,
-                               "--inputs", "model=" + FIXTURE_PMX, "--outputs", "mesh_abc=" + self.abc,
-                               "--profile", self.profile, "--end", "4")
-            self.assertEqual(process.returncode, 0, "stderr=%r" % process.stderr)
-        with open(first, "rb") as handle:
-            bytes_a = handle.read()
-        with open(second, "rb") as handle:
-            bytes_b = handle.read()
-        self.assertEqual(bytes_a, bytes_b, "the two manifests written are not bit for bit identical")
-        self.assertEqual(sha256_of(first), sha256_of(second))
-        self.assertNotIn(b"generated_at_utc", bytes_a)
-
     def test_stamp_only_differs_in_the_stamp_field(self):
         self.make_abc()
         plain = os.path.join(self.case_dir, "plain.json")
@@ -371,20 +288,6 @@ class ManifestDeterminismTest(ManifestTestCase):
             stamped_text = handle.read()
         stripped = re.sub(r',"generated_at_utc":"[^"]*"', "", stamped_text)
         self.assertEqual(plain_text, stripped, "apart from generated_at_utc they must be bit for bit identical")
-
-    def test_two_runs_with_stamp_differ_only_in_the_stamp_field(self):
-        self.make_abc()
-        first = os.path.join(self.case_dir, "stamp-a.json")
-        second = os.path.join(self.case_dir, "stamp-b.json")
-        common = ["--stamp", "1", "--inputs", "model=" + FIXTURE_PMX, "--outputs", "mesh_abc=" + self.abc,
-                  "--profile", self.profile, "--end", "4"]
-        self.assertEqual(run_mmdm("report", "--write-manifest", first, *common).returncode, 0)
-        self.assertEqual(run_mmdm("report", "--write-manifest", second, *common).returncode, 0)
-        with open(first, "r", encoding="utf-8") as handle:
-            text_a = re.sub(r',"generated_at_utc":"[^"]*"', "", handle.read())
-        with open(second, "r", encoding="utf-8") as handle:
-            text_b = re.sub(r',"generated_at_utc":"[^"]*"', "", handle.read())
-        self.assertEqual(text_a, text_b)
 
     def test_write_mode_rejects_inconsistent_timeline(self):
         process = run_mmdm("report", "--write-manifest", os.path.join(self.case_dir, "bad.json"),
@@ -536,49 +439,6 @@ class DeterminismCheckerTest(ManifestTestCase):
         out = process.stdout + process.stderr
         self.assertNotEqual(process.returncode, 0, out)
         self.assertIn("run1 only", out)
-
-
-class AbcSelftestEndToEndTest(ManifestTestCase):
-    def test_abc_artifact_round_trip(self):
-        self.make_abc()
-        self.assertGreater(os.path.getsize(self.abc), 1024)
-        self.write_manifest(outputs="mesh_abc=" + self.abc, inputs="model=" + FIXTURE_PMX)
-
-        parsed = read_json(self.manifest)
-        self.assertEqual(parsed["outputs"][0]["sha256"], sha256_of(self.abc))
-
-        ok = run_mmdm("report", "--verify", self.manifest)
-        self.assertEqual(ok.returncode, 0, "stderr=%r" % ok.stderr)
-        self.assertIn("[OK]", ok.stdout)
-
-        corrupt_one_byte(self.abc, offset=64)
-        bad = run_mmdm("report", "--verify", self.manifest)
-        self.assertNotEqual(bad.returncode, 0, "an ABC with one byte changed must make --verify fail")
-        self.assertIn(parsed["outputs"][0]["sha256"], bad.stdout + bad.stderr)
-        self.assertIn(sha256_of(self.abc), bad.stdout + bad.stderr)
-
-    def test_two_bakes_write_the_same_manifest_and_artifact(self):
-        manifests = []
-        for name in ("run1", "run2"):
-            run_dir = os.path.join(self.case_dir, name)
-            os.makedirs(run_dir)
-            process = run_mmdm("abc_selftest", "--output", "mesh.abc", "--expected-file", "expected.json",
-                               cwd=run_dir)
-            self.assertEqual(process.returncode, 0, "stderr=%r" % process.stderr)
-            process = run_mmdm("report", "--write-manifest", "manifest.json",
-                               "--inputs", "model=" + FIXTURE_PMX,
-                               "--outputs", "mesh_abc=mesh.abc",
-                               "--profile", self.profile, "--operators", "export_abc", "--end", "4",
-                               cwd=run_dir)
-            self.assertEqual(process.returncode, 0, "stderr=%r" % process.stderr)
-            manifests.append(os.path.join(run_dir, "manifest.json"))
-
-        first_abc = os.path.join(self.case_dir, "run1", "mesh.abc")
-        second_abc = os.path.join(self.case_dir, "run2", "mesh.abc")
-        self.assertEqual(sha256_of(first_abc), sha256_of(second_abc), "the two products of abc_selftest must be bit for bit identical")
-        self.assertEqual(sha256_of(manifests[0]), sha256_of(manifests[1]), "the two manifests must be bit for bit identical")
-        verify = run_mmdm("report", "--verify", manifests[1])
-        self.assertEqual(verify.returncode, 0, "stderr=%r" % verify.stderr)
 
 
 if __name__ == "__main__":

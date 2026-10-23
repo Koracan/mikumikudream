@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是12 条英文句子断言（例如「VERDICT : byte for byte identical」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是12 条英文句子断言（例如「VERDICT : byte for byte identical」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+
+票 15：删了 4 条。三个参考源的「验证器绿」收成一条（bullet，它把测得的摘要印在 pin 旁边）；「改 pin 让真 tarball 红」与「改 pin 让 nanoem 红」是同一件坏事；「显式 vendor 根缺这一份」与「显式 vendor 根不存在」是同一个「显式给了就必须红」。重新立的条件：某个参考源有一条只有旧的一条能判的取回路径。"""
 import contextlib
 import os
 import re
@@ -72,14 +74,6 @@ def copy_shared_modules(tree):
 
 
 class VendorScriptsAreInvokedTest(unittest.TestCase):
-    def test_nanoem_verify_is_green_using_its_default_reference(self):
-        require_or_skip(self, "nanoem")
-        proc = run_script(NANOEM)
-        out = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 0, out)
-        self.assertIn("[OK] reference source", out)
-        self.assertIn("30acffaa29f5d2eb9e997d69418f2e4b97b5894f", out)
-
     def test_bullet_verify_is_green_and_prints_the_measured_sha256(self):
         require_or_skip(self, "bullet")
         proc = run_script(BULLET)
@@ -90,14 +84,6 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
         self.assertTrue(found, "the measured sha256 has to be printed next to the pin:\n" + out)
         self.assertEqual(found.group(1), found.group(2), "the measured value and the pin must be equal character by character")
         self.assertEqual(len(found.group(1)), 64, "a sha256 is 64 hexadecimal characters")
-
-    def test_alembic_and_imath_verify_are_green(self):
-        require_or_skip(self, "alembic")
-        require_or_skip(self, "imath")
-        proc = run_script(ALEMBIC)
-        out = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 0, out)
-        self.assertIn("manifest sha256:", out)
 
     def test_every_script_can_regenerate_its_own_input(self):
         for name, ref in ((NANOEM, "nanoem"), (BULLET, "bullet"), (ALEMBIC, "alembic"),
@@ -144,27 +130,6 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0, "the pin was changed yet it is still green (then the pin is decoration):\n" + out)
         self.assertIn("[FAIL]", out)
 
-    def test_a_mutated_pin_rejects_the_real_bullet_tarball(self):
-        ref = require_or_skip(self, "bullet")
-        tree = os.path.join(TMP, "mutated-bullet")
-        shutil.rmtree(tree, ignore_errors=True)
-        os.makedirs(tree)
-        copy_shared_modules(tree)
-        text = read(os.path.join(TOOLS, BULLET))
-        mutated = re.sub(r'TGZ_SHA256 = "([0-9a-f]{64})"',
-                         lambda m: 'TGZ_SHA256 = "%s"' % ("f" * 63 + ("0" if m.group(1)[-1] != "0" else "1")),
-                         text, count=1)
-        self.assertNotEqual(mutated, text, "TGZ_SHA256 was not changed? then this counter-evidence does not hold")
-        script = os.path.join(tree, BULLET)
-        write(script, mutated)
-        vendor = os.path.join(ROOT, "third_party", "bullet-2.76")
-        proc = subprocess.run([PY, script, ref, vendor], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", cwd=ROOT)
-        out = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "the pin was changed yet it is still green:\n" + out)
-        self.assertIn("f" * 63, out)
-        self.assertIn("99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3", out)
-
     def test_one_changed_byte_in_the_vendored_tree_is_detected(self):
         ref = require_or_skip(self, "nanoem")
         tree = os.path.join(TMP, "byte-flip")
@@ -205,16 +170,6 @@ class VendorLocatorSkipContractTest(unittest.TestCase):
             text = str(caught.exception)
         self.assertIn(vendor_refs.VENDOR_DIR_ENV, text)
         self.assertIn("candidates searched", text)
-
-    def test_an_explicit_vendor_dir_without_this_reference_is_red(self):
-        empty = os.path.join(TMP, "empty-vendor-root")
-        os.makedirs(empty, exist_ok=True)
-        with env(vendor_refs.VENDOR_DIR_ENV, empty):
-            with self.assertRaises(vendor_refs.VendorRefBroken) as caught:
-                vendor_refs.require("nanoem")
-            text = str(caught.exception)
-        self.assertIn("does not hold that reference source", text)
-        self.assertIn("mise run fetch_vendor_refs", text)
 
     def test_pointing_at_the_real_vendor_root_is_green(self):
         resolved = vendor_refs.vendor_site()

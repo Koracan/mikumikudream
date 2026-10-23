@@ -20,7 +20,9 @@ out[0] = 1.0 - (yy + zz)），注册点之外出现一次就红。现在这四�
   原来：src/ 全树逐字找上面那些形迹，第二份实现落在任何一处都点名 文件:行。
   现在：compilers_of / header_dependents + targets_that_link（链接集合）拦「同一份实现被第二个目标编译」
         与「读到它的目标没有那条链接边」；不同名的手写副本这里判不了，票面登记了这处损失。
-"""
+
+
+票 15：删了「这份读数走过了整棵树」——test_60 的同名那一条判的是同一份链接集合读数（MIN_UNITS / MIN_TARGETS / entry_of），一处就够。重新立的条件：两份读数不再读同一张 build graph。"""
 import os
 import sys
 import unittest
@@ -96,20 +98,6 @@ class EngineMathHasOneHomeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.links = build_link_set.LinkSet.read()
-
-    def test_the_reading_covers_the_tree(self):
-        self.assertGreaterEqual(len(self.links.source_surface()), MIN_UNITS,
-                                "only %d compiled unit(s) are in the build graph: this reading is walking almost"
-                                " nothing" % len(self.links.source_surface()))
-        self.assertGreaterEqual(len(self.links.every_target()), MIN_TARGETS,
-                                "only %d target(s) are in the build graph: the link side of this reading is empty"
-                                % len(self.links.every_target()))
-        self.assertIsNotNone(self.links.entry_of(PHYSICS_HOME),
-                             "the physics library is not in the build graph: this reading would judge a tree that"
-                             " does not hold it (%s)" % sorted(self.links.every_target()))
-        self.assertTrue(self.links.header_dependents(MATHS_HEADER),
-                        "%s is a compile dependency of no target: the header moved, and the link-side criterion"
-                        " below would be green about nothing" % MATHS_HEADER)
 
     def test_the_double_maths_has_exactly_one_compiled_home(self):
         problems = home_problems(self.links)
