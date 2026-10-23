@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「how to complete it」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「how to complete it」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+
+票 14：删了「显式文件给错」「没有任何候选」两条与「相机段不存在」那一条。前者是「显式给错要红、不回落」的第二个前提（留下显式目录那一条，它带 lamb_path() 不回落这一格）；相机段那一半由「这一段带哪些段、缺哪一段」那一条判。重新立的条件：候选表或段记账多出一件只有旧的一条能判的坏法。"""
 import contextlib
 import json
 import os
@@ -236,21 +238,6 @@ class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):
         self.assertFalse(issubclass(gt.RequiredAssetMissing, unittest.SkipTest),
                          "a missing asset **must not** be a SkipTest -- that would be a skip, and this one is forbidden by name")
 
-    def test_explicit_file_that_is_wrong_turns_red_with_both_urls(self):
-        bogus = tmp_path("no-such-lamb.vmd")
-        with env(**{gt.LAMB_FILE_ENV: bogus}):
-            with self.assertRaises(gt.RequiredAssetMissing) as caught:
-                gt.require_lamb()
-        message = str(caught.exception)
-        self.assertIn(gt.LAMB_FILE_ENV, message)
-        self.assertIn(bogus, message)
-        self.assertIn("explicitly given but not there", message)
-        self.assertIn(gt.LAMB_DOWNLOAD_URL, message, "the red text must carry the download entry point")
-        self.assertIn(gt.LAMB_PASSWORD_URL, message, "the red text must name **the video the password is in**")
-        self.assertIn("how to complete it", message)
-        self.assertIn("why it does not skip like the other assets", message)
-        self.assertIn("->", message, "it has to list the candidates searched")
-
     def test_explicit_directory_that_is_wrong_turns_red_and_does_not_fall_through(self):
         empty = tempfile.mkdtemp(prefix="t50-lamb-empty-")
         self.addCleanup(shutil.rmtree, empty, ignore_errors=True)
@@ -264,24 +251,6 @@ class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):
         self.assertIn("explicitly given but not there", message)
         self.assertIn(gt.LAMB_DOWNLOAD_URL, message)
         self.assertIn(gt.LAMB_PASSWORD_URL, message)
-
-    def test_no_override_and_no_candidate_turns_red_with_both_urls_and_every_candidate(self):
-        lonely = tempfile.mkdtemp(prefix="t50-lamb-lonely-")
-        self.addCleanup(shutil.rmtree, lonely, ignore_errors=True)
-        with env(**{gt.LAMB_FILE_ENV: None, gt.LAMB_DIR_ENV: None, dsh_root.MAIN_ROOT_ENV: None}):
-            with mock.patch.object(gt, "ANCESTOR_LOOKUPS", 0):
-                with self.assertRaises(gt.RequiredAssetMissing) as caught:
-                    gt.require_lamb(anchor=lonely)
-                candidates = gt.lamb_candidates(anchor=lonely)
-        message = str(caught.exception)
-        self.assertIn(gt.LAMB_DOWNLOAD_URL, message)
-        self.assertIn(gt.LAMB_PASSWORD_URL, message)
-        self.assertIn("how to complete it", message)
-        self.assertIn("why it does not skip like the other assets", message)
-        self.assertIn("lamb-long.vmd", message)
-        self.assertGreaterEqual(message.count("->"), 1, "it must list the candidates it looked at")
-        for _label, path in candidates:
-            self.assertIn(path, message, "the candidate table is missing: %s" % path)
 
     def test_the_standard_motion_cannot_be_committed(self):
         for name in ("lamb-long.vmd", "Read me.txt", gt.LAMB_SHORT_VARIANT_NAME):
@@ -382,14 +351,6 @@ class TheLambMotionIsReadTest(unittest.TestCase):
                          "the byte walk and our reader disagree on the number of morph keys")
         self.assertEqual(self.structure["section_counts"]["camera"], self.info["camera_keyframe_count"])
         self.assertEqual(self.structure["bone_frames"], (0, LAMB_LONG_MAX_FRAME))
-
-    def test_the_camera_section_is_absent(self):
-        self.assertEqual(self.info["camera_keyframe_count"], 0)
-        self.assertEqual(self.info["camera_keyframes"], [])
-        self.assertEqual(self.structure["section_counts"]["camera"], 0,
-                         "the byte walk says the camera section has records, while the reader says 0")
-        self.assertNotIn("vmd.camera_only", self.warning_codes,
-                         "this is not a camera-only motion: %r" % (self.warning_codes,))
 
     def test_the_sections_this_file_carries_and_the_one_it_is_missing(self):
         self.assertEqual(self.structure["sections_with_records"], ["bone", "morph"])

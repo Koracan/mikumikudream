@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""票 14：删了「样机集变大不许让逐条判据变红」与「manifest census 只是诊断」两条——test_13_oracle_samples 里有同一份（同一个 helper、同一组断言），一样机集一处判。重新立的条件：顶点那份目录与骨架那份目录不再共用同一份 census。"""
 import json
 import os
 import tempfile
@@ -90,27 +91,6 @@ class VertexOracleSampleTest(unittest.TestCase):
             problems, _, _ = oc.check_all_provenances(root, FIXTURES)
             self.assertEqual(len(problems), 1, "changing one hex character must report exactly one problem: %s" % problems)
             self.assertIn("does not match", problems[0])
-
-    def test_a_grown_fixture_set_does_not_fail_this_check(self):
-        baseline = oc.fixture_census(ORACLE, FIXTURES)
-        base_checked = oc.check_all_provenances(ORACLE, FIXTURES)[1]
-        print(oc.census_message(baseline))
-        with tempfile.TemporaryDirectory() as tmp:
-            grown = oc.make_grown_fixtures(os.path.join(tmp, "fixtures"), extra=12)
-            census = oc.fixture_census(ORACLE, grown)
-            problems, checked, _ = oc.check_all_provenances(ORACLE, grown)
-            self.assertEqual(problems, [], "the sample set growing must not turn the per-record assertions red: %s" % problems)
-            self.assertEqual(census["samples_on_disk"], baseline["samples_on_disk"] + 24)
-            self.assertGreaterEqual(len(census["without_provenance"]), 12)
-            self.assertEqual(checked, base_checked)
-
-    def test_manifest_census_is_diagnostic_only(self):
-        census = oc.fixture_census(ORACLE, FIXTURES)
-        print("manifest sha256 = %s (%d records) -- **not** a judgement" % (
-            census.get("manifest_sha256"), census.get("manifest_fixtures")))
-        for line in oc.diagnostics_for_other_provenances(ORACLE, FIXTURES):
-            print("diagnostic (takes part in no assertion): " + line)
-        self.assertTrue(os.path.exists(os.path.join(FIXTURES, "manifest.json")))
 
     def test_record_shape_and_buffer_semantics(self):
         for run, (_, mode, samples, _) in RUNS.items():
