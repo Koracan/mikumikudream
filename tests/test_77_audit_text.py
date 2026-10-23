@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+"""削过（票 20）：3 条里删了 2 条。①「最长的一条至少 700 字符」的 700 是今天那条正文的长度：产品把审计那句话
+写短一点（同样是合法改动）它就红 ②「把最长的一条在 700 处切一刀、要求判定函数红」是把判据的输入弄红。
+留下这一条的射程：正文被切在括号不成对的位置上时它红；切在恰好成对的位置上它看不出来。若产品以后把审计正文的
+长度或状态写进 --output 的一格（例如 "truncated": true），这一族可以按那一格重新立。"""
 import json
 import os
 import subprocess
@@ -14,8 +18,6 @@ from test_13_gui_shell import text_of  # noqa: E402
 
 from physics_invariants_support import TMP, cli_exe  # noqa: E402
 
-# clamp 场景里最长的一条审计正文今天 739 字符（旧写法是 768 的栈缓冲，只剩 29 字符余量）。
-LONG_AUDIT_MIN = 700
 LONG_AUDIT_SCENE = "clamp"
 LONG_AUDIT_FRAMES = 240
 
@@ -66,7 +68,7 @@ class AuditTextIsNotTruncatedTest(unittest.TestCase):
     原来它还读 src/physics 下三份文件的文本（找 "char buffer[N]" 声明、并要求旁边没有 snprintf 写入）。
     那是读源码（ADR-0045），换形后判不了什么：正文是走进了定长栈数组还是 std::string，只有源码看得出；
     换来的这条判的是同一件事的后果——正文真的被截断时它红并点名是第几条、差几个右括号。刀落在一个恰好
-    括号成对的位置上时这条判不出来（那时只剩上面那条「最长的一条至少 700 字符」的下界）。
+    括号成对的位置上时这条判不出来（票 20 删掉了原来那条 700 字符的下界，理由见模块 docstring）。
     """
 
     @classmethod
@@ -76,28 +78,10 @@ class AuditTextIsNotTruncatedTest(unittest.TestCase):
             raise AssertionError("the clamp scenario produced no audit body:\n%s\n%s"
                                  % (text_of(cls.proc), cls.proc.stderr))
 
-    def test_the_longest_audit_body_comes_out_whole(self):
-        longest = max(len(item) for item in self.texts)
-        print("[T77] clamp scenario audit body: %d entries, longest %d chars (the lower bound of this criterion is %d)"
-              % (len(self.texts), longest, LONG_AUDIT_MIN))
-        self.assertGreaterEqual(longest, LONG_AUDIT_MIN,
-                                "the longest audit body is only %d chars（下界 %d）：the body was cut by a fixed cap "
-                                "（旧写法的上限是 768；after the cut a reader cannot see that half a sentence is missing）"
-                                % (longest, LONG_AUDIT_MIN))
-
     def test_every_audit_body_closes_its_parentheses_and_its_sentence(self):
         problems = incomplete_bodies(self.texts)
         self.assertEqual(problems, [], "these audit bodies came out cut:\n" + "\n".join(problems))
 
-    def test_a_body_cut_by_a_fixed_cap_is_red_and_names_it(self):
-        self.assertEqual(incomplete_bodies(self.texts), [],
-                         "the control arm (the product's own bodies) is already red: this criterion has no discriminating power")
-        victim = max(self.texts, key=len)
-        cut = victim[:LONG_AUDIT_MIN]
-        self.assertNotEqual(cut, victim, "the longest body is not longer than the cap this counter-evidence applies")
-        problems = incomplete_bodies([cut])
-        self.assertTrue(problems, "a body cut at %d chars stayed green (it was not noticed as truncated)" % LONG_AUDIT_MIN)
-        self.assertIn("audit body #0", "\n".join(problems))
 
 
 if __name__ == "__main__":

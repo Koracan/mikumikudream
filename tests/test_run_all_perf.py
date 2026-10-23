@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """原来这里判 [INFO] 那一行 stdout 上的 perf=N 与「不能出现在 stdout」，
 现在同一件事读读数里的 kind=perf 记录（条数与逐格字段）；[INFO] 那句话仍留给人和入口读。
+
+票 20：删了 2 条。①「两种 INFO 变体（-j 95 被夹到 8 之后那一种）都带着同一条 perf 记录」与「一块一行」那条
+是同一个事实 ②「没有一块超时就只剩 work 那一行」与「同样的块在目标之下一条也不产出」重复。另外删掉了
+「[MODULE] / [BLOCK] 一定排在 [PERF] 那一行前面」这两句：那钉的是读数文件内部的行的次序，不是产品的行为。
 """
 # SELF-TEST-MODULE: tests/run_all.py -- the PERF channel
 import json
@@ -167,9 +171,6 @@ class OverTargetBlockIsNamedTest(unittest.TestCase):
         self.assertEqual(row["rc"], "0")
         self.assertEqual(row["cases"], "1")
         body = harness.result_body(proc)
-        at = body.index("[PERF] module=test_aaa_slow")
-        self.assertLess(body.index("[MODULE] module=test_aaa_slow"), at)
-        self.assertLess(body.index("[BLOCK] module=test_aaa_slow"), at, body)
         self.assertNotIn("[PERF]", harness.module_text(body, "test_aaa_slow"),
                          "it is a row of its own, not part of the module transcript")
 
@@ -212,20 +213,6 @@ class OverTargetBlockIsNamedTest(unittest.TestCase):
         self.assertNotIn("[OVER-BUDGET]", body, "the cold-start budget is not this channel's business")
 
 
-class BothInfoVariantsCarryTheCountTest(unittest.TestCase):
-
-    def test_the_count_survives_on_both_info_variants(self):
-        normal = over_target()
-        clamped = run_once("clamped", "perf-clamp", {"test_aaa_slow.py": SLEEPING},
-                           "-j", "99", env=dict(OVER_ENV))
-        self.assertEqual(normal.returncode, 0, normal.stdout + normal.stderr)
-        self.assertEqual(clamped.returncode, 0, clamped.stdout + clamped.stderr)
-        for proc in (normal, clamped):
-            records = [record for record in jsonl_records(proc) if record["kind"] == "perf"]
-            self.assertEqual(len([item for item in records if "module" in item]), 1,
-                             "both INFO variants carry the same perf record: %r" % records)
-
-
 class OneRowPerOverTargetBlockTest(unittest.TestCase):
 
     def test_two_blocks_two_rows_and_a_count_of_two(self):
@@ -247,28 +234,6 @@ class OneRowPerOverTargetBlockTest(unittest.TestCase):
 
 
 class TheRunWorkRowTest(unittest.TestCase):
-
-    def test_the_work_row_is_there_even_when_no_block_is_over_the_target(self):
-        proc = below_target()
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        body = harness.result_body(proc)
-        self.assertEqual([shape for shape, _ in perf_lines(body)], ["run"],
-                         "no block is over the target here, and the work row is still there: %r"
-                         % (perf_lines(body),))
-        row = work_rows(body)[0]
-        block = [line for line in body.splitlines() if line.startswith("[BLOCK] ")][0]
-        block_elapsed = float(re.search(r"elapsed=([\d.]+)s", block).group(1))
-        self.assertEqual(row["blocks"], "1", row)
-        self.assertAlmostEqual(seconds(row["work"]), block_elapsed, delta=0.05, msg=row)
-        self.assertAlmostEqual(seconds(row["floor"]), seconds(row["work"]), delta=0.01,
-                               msg="at -j 1 the floor is the work itself: %r" % (row,))
-        shapes = [line.split("]")[0] + (" run" if line.startswith("[PERF] run ") else "")
-                  for line in body.splitlines() if line.startswith(("[RUN]", "[PERF] "))]
-        self.assertEqual(shapes, ["[RUN", "[PERF run"], shapes)
-        records = [record for record in jsonl_records(proc) if record["kind"] == "perf"]
-        self.assertEqual(len(records), 1, "no block is over the target, so only the work row exists: %r" % records)
-        self.assertEqual(harness.run_record(proc).get("unknown"), 0,
-                         "the work row is a hint, not a verdict: %r" % harness.run_record(proc))
 
     def test_the_floor_divides_the_work_by_the_jobs_the_run_really_used(self):
         repo = harness.make_repo("work-floor", {"test_aaa_one.py": harness.trivial_module(cases=1),

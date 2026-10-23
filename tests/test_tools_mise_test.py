@@ -6,6 +6,15 @@ ran-tests.marker、configure-args.txt 与文件 mtime。删掉的三条是只剩
 （同一条件由 test_build_failure_blocks_tests 的 rc=2 + 没有 marker 判）、--help 的用法文本（措辞，
 读数里没有孪生）、以及「先 build 后 run」的 stdout 先后（build 是否真的发生由 configure-args.txt 判）。
 若入口哪天写出自己的读数文件，这些句子再按读数格子重新立。
+
+票 20：34 条里删了 10 条。①「两个码表不许漂移」读的是 mise-tasks/test.py 的源码文本（三行 import 与两个常量
+字面量，外加一句 markdown 加粗的表格行）：映射本身由两条行为判据判（runner 的产品红是 3、没有判定是 7）
+②「rc=-1 也是失败」与「build 失败就没跑测试」是同一件坏事的第二个输入 ③「-j 也到 runner 而不到 build」与
+「--tier 也到 runner」同一个事实 ④build 参数「在 -- 之后」和「与 runner 参数混着写」是同一个拒绝规则的另两种写法
+⑤「匹配不到东西的 pattern 仍然放行」与「收窄的 pattern 原样到达 runner」同一个事实 ⑥「runner 参数穿过整条链」
+与 ③ 重复 ⑦「全量档测的是开发版那个 exe」与「全量档建了开发版再建便携版」在同一份 stub 读数里
+⑧「--no-build 在全量档里也不建便携版」与「--no-build 什么都不 configure」同一个事实 ⑨「--mmdm 蕴含 --no-build」
+的后半句（它不建默认那个 exe）与「--mmdm 原样到达 runner」是同一条 argv 断言的兩面。
 """
 
 import os
@@ -254,12 +263,6 @@ class TestEntryPointFailureContractTest(unittest.TestCase):
         self.assertEqual(rc, 2, out)
         self.assertFalse(os.path.exists(marker), "the build failed yet the tests ran anyway: %s" % out)
 
-    def test_negative_build_rc_is_still_a_failure(self):
-        repo, marker = make_fake_repo("build-neg", build_rc="-1")
-        rc, out = run_driver(repo)
-        self.assertEqual(rc, 2, out)
-        self.assertFalse(os.path.exists(marker), "rc=-1 was taken for success and the tests ran: %s" % out)
-
     # 原来这里还有 test_build_rc_is_reported_in_the_message：判失败消息里带着真实的 build rc。
     # 那是入口的一句散文；同一条件（build 失败就没跑测试）由 test_build_failure_blocks_tests 的
     # rc=2 + 没有 ran-tests.marker 判。若入口开始写自己的读数（带 build-rc 格子），再重新立。
@@ -301,14 +304,6 @@ class TestEntryPointFailureContractTest(unittest.TestCase):
         rc, out = self.stub_run_with("code-no-verdict", run_all_collect.RUN_EXIT_NO_VERDICT)
         self.assertEqual(rc, 7, out)
 
-    def test_the_two_code_tables_do_not_drift(self):
-        text = read_text(os.path.join(ROOT, "mise-tasks", "test.py"))
-        self.assertIn("from run_all_collect import RUN_EXIT_NO_VERDICT as RUNNER_NO_VERDICT_RC", text)
-        self.assertIn("EXIT_TESTS_FAILED = 3", text)
-        self.assertIn("EXIT_NO_VERDICT = 7", text)
-        self.assertRegex(text, r"\*\*7 这一次没有判定\*\*",
-                         "the entry's own table has to name its own code: %s" % text[:400])
-
 
 @unittest.skipUnless(os.name == "nt", "the argument-splitting and named-refusal chain only makes sense on Windows")
 class TestEntryPointArgumentRoutingTest(unittest.TestCase):
@@ -322,36 +317,11 @@ class TestEntryPointArgumentRoutingTest(unittest.TestCase):
         self.assertEqual(runner_flags_in(configure_args(repo, "build")), [],
                          "a runner argument was forwarded to the build (the real entry point would hand it to cmake): %s" % out)
 
-    def test_the_jobs_switch_reaches_the_runner_and_not_the_build(self):
-        repo, _marker = make_fake_repo("build-jobs")
-        rc, out = run_driver(repo, args=("-j", "2"))
-        self.assertEqual(rc, 0, out)
-        self.assertEqual(stub_header(repo, "jobs"), "2", out)
-        self.assertEqual(runner_flags_in(configure_args(repo, "build")), [],
-                         "a runner argument was forwarded to the build: %s" % out)
-
     def test_a_build_argument_is_refused_by_name_and_names_the_build_command(self):
         repo, marker = make_fake_repo("build-define")
         rc, out = run_task(repo, args=("-DMMDM_PORTABLE_BUILD=ON",))
         self.assertEqual(rc, 6, out)
         self.assertEqual(configure_args(repo, "build"), "", "having refused it, it ran the build anyway: %s" % out)
-        self.assertFalse(os.path.exists(marker), "having refused it, it ran the tests anyway: %s" % out)
-
-    def test_a_build_argument_after_the_separator_is_refused_by_name(self):
-        # mise 会把 -- 吃掉，两种写法落到入口 argv 上是同一条路。
-        repo, marker = make_fake_repo("build-define-ddash")
-        rc, out = run_task(repo, args=("--", "-DMMDM_PORTABLE_BUILD=ON"))
-        self.assertEqual(rc, 6, out)
-        self.assertEqual(configure_args(repo, "build"), "", "having refused it, it ran the build anyway: %s" % out)
-        self.assertFalse(os.path.exists(marker), "having refused it, it ran the tests anyway: %s" % out)
-
-    def test_a_build_argument_next_to_a_runner_argument_is_still_refused_by_name(self):
-        repo, marker = make_fake_repo("build-define-mixed")
-        rc, out = run_task(repo, args=("--tier", "full", "-DMMDM_PORTABLE_BUILD=ON"))
-        self.assertEqual(rc, 6, out)
-        self.assertEqual(configure_args(repo, "build"), "", "having refused it, it ran the build anyway: %s" % out)
-        self.assertEqual(configure_args(repo, "build/portable-build"), "",
-                         "having refused it, it ran the portable build anyway: %s" % out)
         self.assertFalse(os.path.exists(marker), "having refused it, it ran the tests anyway: %s" % out)
 
     def test_an_unknown_argument_is_refused_by_name(self):
@@ -409,14 +379,6 @@ class TestEntryPointArgumentRoutingTest(unittest.TestCase):
         self.assertIn("test_zzz_*", argv)
         self.assertNotIn("test_zzz_*.py", argv,
                          "the entry point may not rewrite the pattern the runner was given: %s" % argv)
-
-    def test_a_pattern_matching_nothing_is_still_let_through(self):
-        repo, marker = make_fake_repo("build-nothing-pattern")
-        rc, out = run_driver(repo, args=("--pattern", "test_zzz_nothing.py"))
-        self.assertEqual(rc, 0, out)
-        argv = stub_argv(repo)
-        self.assertIn("--pattern", argv)
-        self.assertIn("test_zzz_nothing.py", argv)
 
     def test_no_argument_is_still_build_then_the_fast_tier(self):
         repo, marker = make_fake_repo("build-fast")
@@ -491,22 +453,6 @@ class TestTaskCompositionTest(unittest.TestCase):
         self.assertNotEqual(configure_args(repo, "build"), "",
                             "the self-test tier has to configure the dev build exactly once")
 
-    def test_the_full_tier_still_measures_the_dev_exe(self):
-        # 全量档跑的是 build/mmdm.exe；便携那份只喂打包前置，被测的是开发版。
-        repo, _marker = make_fake_repo("task-full-exe")
-        rc, out = run_task(repo, args=("--tier", "full"))
-        self.assertEqual(rc, 0, out)
-        argv = [os.path.normcase(arg) for arg in stub_argv(repo)]
-        self.assertIn(os.path.normcase(os.path.join(repo, "build", "mmdm.exe")), argv,
-                      "what the full tier tested is not the portable one: %s" % out)
-
-    def test_a_runner_flag_reaches_the_runner_through_the_whole_task(self):
-        repo, _marker = make_fake_repo("task-tier")
-        rc, out = run_task(repo, args=("--tier", "full"))
-        self.assertEqual(rc, 0, out)
-        self.assertEqual(stub_header(repo, "tier"), "full",
-                         "a runner argument got eaten on the way through the chain: %s" % out)
-
 
 @unittest.skipUnless(os.name == "nt", "the --no-build / --mmdm chain only makes sense on Windows")
 class TestNoBuildTest(unittest.TestCase):
@@ -524,17 +470,6 @@ class TestNoBuildTest(unittest.TestCase):
         self.assertEqual(stub_header(repo, "tier"), "fast", out)
         self.assertTrue(os.path.exists(marker), "after --no-build the runner still has to reach a verdict: %s" % out)
 
-    def test_no_build_also_skips_the_portable_build_in_the_full_tier(self):
-        repo, marker = make_fake_repo("task-nobuild-full")
-        rc, out = run_task(repo, args=("--no-build", "--tier", "full"))
-        self.assertEqual(rc, 0, out)
-        self.assertEqual(configure_args(repo, "build"), "", out)
-        self.assertEqual(configure_args(repo, "build/portable-build"), "",
-                         "--no-build builds nothing at all even in the full tier: %s" % out)
-        self.assertEqual(stub_header(repo, "tier"), "full",
-                         "--no-build must not eat the runner arguments as well: %s" % out)
-        self.assertTrue(os.path.exists(marker), out)
-
     def test_no_build_and_allow_stale_binary_are_orthogonal(self):
         repo, marker = make_fake_repo("task-orthogonal")
         rc, out = run_task(repo, args=("--no-build", "--allow-stale-binary"))
@@ -544,18 +479,6 @@ class TestNoBuildTest(unittest.TestCase):
         self.assertIn("--allow-stale-binary", argv,
                       "--no-build must not take --allow-stale-binary down with it (the two are orthogonal): %s" % out)
         self.assertTrue(os.path.exists(marker), out)
-
-    def test_mmdm_implies_no_build_and_says_so(self):
-        repo, _marker = make_fake_repo("task-own-exe")
-        own = os.path.join(repo, "elsewhere", "my-mmdm.exe")
-        _write(own, "not a real exe; the stub runner never runs it\n")
-        exe = os.path.join(repo, "build", "mmdm.exe")
-        before = os.stat(exe).st_mtime_ns
-        rc, out = run_task(repo, args=("--mmdm", own))
-        self.assertEqual(rc, 0, out)
-        self.assertEqual(configure_args(repo, "build"), "",
-                         "it was given its own exe yet it still built the default one for it: %s" % out)
-        self.assertEqual(os.stat(exe).st_mtime_ns, before, out)
 
     def test_mmdm_reaches_the_runner_untouched(self):
         repo, _marker = make_fake_repo("task-own-exe-passthrough")
@@ -609,68 +532,57 @@ class TestNoBuildDoesNotEatTheGuardTest(unittest.TestCase):
 def block_partition():
     return (
         block("failure-contract",
-              "the entry point's failure contract: a failing build / a negative rc / the real rc carried into the"
-              " verdict / a failing pin -- every one of them has to leave the cases unrun (no ran-tests.marker);"
-              " plus the mapping of the runner's own exit codes onto this entry point's code table (ticket 03:"
-              " the runner's product-red code stays this entry's 3, and its 'no verdict was produced' code gets"
-              " this entry's own 7). Eight of the eight make their own fake repo (build-fail / build-neg /"
-              " py-pin-bad / py-pin-version / build-ok / code-product-red / code-no-verdict) with"
-              " their own ran-tests.marker and build/test-results/stub.txt; the ninth reads the entry point's"
-              " own source and builds nothing. These cases' product paths do not intersect and they share no"
-              " mutable state.",
+              "the entry point's failure contract: a failing build / the real rc carried into the verdict / a"
+              " failing pin -- every one of them has to leave the cases unrun (no ran-tests.marker); plus the"
+              " mapping of the runner's own exit codes onto this entry point's code table (ticket 03: the"
+              " runner's product-red code stays this entry's 3, and its 'no verdict was produced' code gets this"
+              " entry's own 7). Each of the six makes its own fake repo (build-fail / py-pin-bad / py-pin-version /"
+              " build-ok / code-product-red / code-no-verdict) with its own ran-tests.marker and"
+              " build/test-results/stub.txt. These cases' product paths do not intersect and they share no mutable"
+              " state.",
               TestEntryPointFailureContractTest.test_build_failure_blocks_tests,
-              TestEntryPointFailureContractTest.test_negative_build_rc_is_still_a_failure,
               TestEntryPointFailureContractTest.test_a_bad_python_prefix_blocks_the_build_and_the_tests,
               TestEntryPointFailureContractTest.test_a_wrong_pin_series_blocks_the_tests,
               TestEntryPointFailureContractTest.test_successful_build_runs_the_tests,
               TestEntryPointFailureContractTest
               .test_a_product_red_from_the_runner_is_still_the_entrys_tests_failed,
-              TestEntryPointFailureContractTest.test_the_runner_no_verdict_code_gets_the_entrys_own_code,
-              TestEntryPointFailureContractTest.test_the_two_code_tables_do_not_drift),
+              TestEntryPointFailureContractTest.test_the_runner_no_verdict_code_gets_the_entrys_own_code),
 
         block("refusals",
               "the arm of the argument routing that is refused before anything is built: a build argument is sent"
               " to mise run build, an unknown name is refused by name, a flag without its value, an unknown tier,"
               " and the default pattern written out. What this arm judges is that not"
               " a single byte was built, so its own build/ must not even hold configure-args.txt. Each makes its own"
-              " fake repo (build-define / build-define-ddash / build-define-mixed / build-unknown / build-novalue /"
-              " build-badtier / build-default-pattern, whose case runs three times and makes"
-              " build-default-pattern-list the second time and build-default-pattern-suffixless the third /"
-              " build-help) -- their product paths do not intersect and they share no mutable state.",
+              " fake repo (build-define / build-unknown / build-novalue / build-badtier / build-default-pattern,"
+              " whose case runs three times and makes build-default-pattern-list the second time and"
+              " build-default-pattern-suffixless the third) -- their product paths do not intersect and they share"
+              " no mutable state.",
               TestEntryPointArgumentRoutingTest
               .test_a_build_argument_is_refused_by_name_and_names_the_build_command,
-              TestEntryPointArgumentRoutingTest.test_a_build_argument_after_the_separator_is_refused_by_name,
-              TestEntryPointArgumentRoutingTest
-              .test_a_build_argument_next_to_a_runner_argument_is_still_refused_by_name,
               TestEntryPointArgumentRoutingTest.test_an_unknown_argument_is_refused_by_name,
               TestEntryPointArgumentRoutingTest.test_a_runner_flag_without_its_value_is_refused_by_name,
               TestEntryPointArgumentRoutingTest.test_an_unknown_tier_is_refused_before_anything_is_built,
               TestEntryPointArgumentRoutingTest.test_the_default_pattern_is_refused_before_anything_is_built),
 
         block("entry-runs",
-              "the arm of the routing that is let through: runner arguments reach the runner untouched, a narrow"
-              " pattern is not refused (with or without its .py suffix), no argument at all builds first and then"
-              " runs the fast tier, and --help through mise builds and runs nothing. Each of the six makes its own"
-              " fake repo (build-tier / build-jobs / build-narrow-pattern, whose case runs twice and makes"
-              " build-narrow-pattern-suffixless the second time / build-nothing-pattern / build-fast / help--help /"
-              " help-h / help----help) with its own ran-tests.marker and build/test-results/stub.txt. These cases' product"
-              " paths do not intersect and they share no mutable state.",
+              "the arm of the routing that is let through: a runner argument reaches the runner and not the build,"
+              " a narrow pattern is not refused (with or without its .py suffix), no argument at all builds first"
+              " and then runs the fast tier, and --help through mise builds and runs nothing. Each of the four"
+              " makes its own fake repo (build-tier / build-narrow-pattern, whose case runs twice and makes"
+              " build-narrow-pattern-suffixless the second time / build-fast / help--help / help-h / help----help)"
+              " with its own ran-tests.marker and build/test-results/stub.txt. These cases' product paths do not"
+              " intersect and they share no mutable state.",
               TestEntryPointArgumentRoutingTest.test_the_tier_switch_reaches_the_runner_and_not_the_build,
-              TestEntryPointArgumentRoutingTest.test_the_jobs_switch_reaches_the_runner_and_not_the_build,
               TestEntryPointArgumentRoutingTest.test_a_narrower_pattern_is_let_through_to_the_runner,
-              TestEntryPointArgumentRoutingTest.test_a_pattern_matching_nothing_is_still_let_through,
               TestEntryPointArgumentRoutingTest.test_no_argument_is_still_build_then_the_fast_tier,
               TestEntryPointArgumentRoutingTest.test_help_through_mise_builds_and_runs_nothing),
 
         block("full-tier-composition",
               "what the full tier builds: the dev variant and then the portable one (each configure receives its own"
-              " MMDM_PORTABLE_BUILD), both products are on disk, the one under test is the dev one, and a runner"
-              " argument survives the whole chain. Each of the three makes its own fake repo (task-full /"
-              " task-full-exe / task-tier) with its own configure-args.txt and mmdm.exe under build/ and"
-              " build/portable-build/. These cases' product paths do not intersect and they share no mutable state.",
-              TestTaskCompositionTest.test_the_full_tier_builds_the_dev_variant_then_the_portable_one,
-              TestTaskCompositionTest.test_the_full_tier_still_measures_the_dev_exe,
-              TestTaskCompositionTest.test_a_runner_flag_reaches_the_runner_through_the_whole_task),
+              " MMDM_PORTABLE_BUILD) and both products are on disk. It makes its own fake repo (task-full) with its"
+              " own configure-args.txt and mmdm.exe under build/ and build/portable-build/. These cases' product"
+              " paths do not intersect and they share no mutable state.",
+              TestTaskCompositionTest.test_the_full_tier_builds_the_dev_variant_then_the_portable_one),
 
         block("fast-and-self-test-composition",
               "what the fast tier and the self-test tier build: both configure exactly once and neither builds the"
@@ -683,16 +595,14 @@ def block_partition():
               .test_the_self_test_tier_configures_once_and_never_builds_the_portable_one),
 
         block("no-build",
-              "the --no-build family: it configures nothing while the cases still run, it does not eat the runner"
-              " arguments, --mmdm implies it and says so in a line of its own, and a given exe reaches the runner"
-              " unchanged; and it does not exempt the stale guard (those two cases use the real runner plus a"
-              " src/main.cpp with a chosen mtime). Each of the seven makes its own fake repo (task-nobuild /"
-              " task-nobuild-full / task-orthogonal / task-own-exe / task-own-exe-passthrough / stale-nobuild /"
-              " fresh-nobuild). These cases' product paths do not intersect and they share no mutable state.",
+              "the --no-build family: it configures nothing while the cases still run, a given exe (--mmdm)"
+              " reaches the runner unchanged, it does not eat --allow-stale-binary, and it does not exempt the"
+              " stale guard (those two cases use the real runner plus a src/main.cpp with a chosen mtime). Each of"
+              " the four makes its own fake repo (task-nobuild / task-orthogonal / task-own-exe-passthrough /"
+              " stale-nobuild / fresh-nobuild). These cases' product paths do not intersect and they share no"
+              " mutable state.",
               TestNoBuildTest.test_no_build_runs_no_configure_at_all_but_the_tests_still_run,
-              TestNoBuildTest.test_no_build_also_skips_the_portable_build_in_the_full_tier,
               TestNoBuildTest.test_no_build_and_allow_stale_binary_are_orthogonal,
-              TestNoBuildTest.test_mmdm_implies_no_build_and_says_so,
               TestNoBuildTest.test_mmdm_reaches_the_runner_untouched,
               TestNoBuildDoesNotEatTheGuardTest
               .test_no_build_still_refuses_a_stale_binary_with_rc_2_and_names_the_newest_source,

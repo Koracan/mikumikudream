@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""削过（票 20）：删了 3 条。三条反证都是把内存里的读数换一种布局（把 digest 格写成 0、把两臂的 product 拼成
+一个、把 upload 批次的 sha 抄成另一臂的）再要求判定函数红：坏法落在判定函数的输入上，不在产品上，删。留下的
+那条正控（两个预览交出来的 product 是同一批字节、两臂各自是两套世界）要红，只需让 real-time 预览自己造一份
+product（见票 20 的注入表）。若哪天端口把「这条命令重算了多少帧」写成一份独立读数，代价那条可以按那份读数重新立。
+"""
 
 import json
 import os
@@ -414,77 +419,16 @@ class TheSmallScriptInTheTwoPreviewsTest(unittest.TestCase):
                              "the %s arm carried %d step(s) instead of %d (one edit per frame)"
                              % (arm["declared"], len(arm["steps"]), len(DEPTHS)))
 
-    def test_commands_that_changed_nothing_turn_the_premise_red(self):
-        control = premise_problems("the real-time arm", self.real_time)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-
-        def broken(label, change):
-            arm = dict(self.real_time)
-            arm["steps"] = []
-            for step in self.real_time["steps"]:
-                blank = dict(step)
-                blank["witness"] = [dict(entry) for entry in (step.get("witness") or [])]
-                arm["steps"].append(change(blank))
-            problems = premise_problems(label, arm)
-            self.assertTrue(problems, "%s: that reading is still taken as a premise: %r" % (label, problems))
-            return problems
-
-        def no_digest(blank):
-            blank["edit"] = dict(blank["edit"])
-            blank["edit"]["digest"] = {CALLS_KEY: 0, MS_KEY: 0.0,
-                                       "phase_before": {CALLS_KEY: 3, MS_KEY: 1.0},
-                                       "phase_after": {CALLS_KEY: 3, MS_KEY: 1.0}}
-            return blank
-        self.assertIn(DIGEST_PHASE, "\n".join(broken("the edit request computed no digest", no_digest)))
-
-        def same_value(blank):
-            blank["witness"][1]["digest_value"] = blank["witness"][0]["digest_value"]
-            return blank
-        self.assertIn("EQUAL", "\n".join(broken("the edit changed no value", same_value)))
-
-        def no_undo(blank):
-            blank["witness"][1]["undo_depth"] = blank["witness"][0]["undo_depth"]
-            return blank
-        self.assertIn("no undo step", "\n".join(broken("the product recorded no edit", no_undo)))
-
 
     def test_the_real_time_arm_reports_the_same_product_as_the_all_export_run(self):
         problems = product_identity_problems("the two arms", self.real_time, self.export)
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertEqual(self.real_time["product_sha256"], self.export["product_sha256"])
 
-    def test_an_arm_that_reports_another_product_turns_that_criterion_red(self):
-        control = product_identity_problems("the two arms", self.real_time, self.export)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        other = dict(self.export)
-        other["product_sha256"] = "0" * 64
-        problems = product_identity_problems("the two arms", self.real_time, other)
-        self.assertTrue(problems, "two arms that hand over different products are still judged as fine: %r"
-                                  % (problems,))
-        joined = "\n".join(problems)
-        self.assertIn("product_sha256", joined)
-        self.assertIn("0" * 16, joined)
-        missing = dict(self.export)
-        missing["product_sha256"] = ""
-        missing["product_bytes"] = 0
-        problems = product_identity_problems("the two arms", self.real_time, missing)
-        self.assertTrue(problems, "an arm that reports no product at all is still judged as fine: %r"
-                                  % (problems,))
-        self.assertIn("product_sha256", "\n".join(problems))
-
     def test_the_two_arms_really_are_two_worlds(self):
         problems = two_worlds_problems("the two arms", self.real_time, self.export)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_two_arms_that_upload_the_same_bytes_turn_that_control_red(self):
-        control = two_worlds_problems("the two arms", self.real_time, self.export)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        merged = dict(self.export)
-        merged["own_appearance"] = self.real_time["own_appearance"]
-        problems = two_worlds_problems("the two arms", self.real_time, merged)
-        self.assertTrue(problems, "two arms that hand over the same batch while each stands in its own copy are"
-                                  " still judged as fine: %r" % (problems,))
-        self.assertIn(str(self.real_time["own_appearance"])[:16], "\n".join(problems))
 
 
 if __name__ == "__main__":

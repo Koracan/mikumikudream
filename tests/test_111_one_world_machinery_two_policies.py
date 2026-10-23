@@ -12,6 +12,10 @@ evaluations 各自是什么），--preview 那一格流到世界里去的起点�
 向后的比较、还看得见「这一帧的世界已经走过」。判不了：那是源码文本的形状。今天由 timeline_dump 自报的
 world_rebuild_reason / rewinds / evaluations / digest 那几格判，反证是 $MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT
 那三条注入（frame-rewound / world-inputs-changed / same-frame-rerun）。
+
+票 20：删了「孪生臂不是同一个世界」那条（同一个事实——三臂两两可分——由
+test_the_two_previews_are_two_worlds_from_the_first_frame 判）。continue_probe 那一族不在这里判，但它还住在
+这份文件里（tests/test_141_a_run_keeps_no_window.py 从这里导入它），所以它没有跟着搬走。
 """
 import json
 import os
@@ -311,11 +315,6 @@ class TheSameFrameRerunJudgmentTest(unittest.TestCase):
                             "the real-time copy and the export copy came out the same before the edit: one of "
                             "the two is not doing what it says (the real-time world carries no seed transient)")
 
-    def test_the_twin_arm_is_not_trivially_the_same_world(self):
-        self.assertNotEqual(self.rt["before_sha256"], self.here["before_sha256"],
-                            "the replayed world and the world seeded on that frame are the same before the "
-                            "edit, so the equality after it would not mean anything")
-
     def test_the_realtime_world_is_reseeded_on_the_frame_it_stands_on(self):
         self.assertEqual(self.rt["after_sha256"], self.here["after_sha256"],
                          "after the edit the real-time world is neither the export replay nor the world of a "
@@ -332,11 +331,8 @@ class TheSameFrameRerunJudgmentTest(unittest.TestCase):
                          "the weakened arm is not the same session as the control arm before the edit")
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
-
-
-
+# 上面那一段读数是本模块自己的；下面这几个名字是 tests/test_141_a_run_keeps_no_window.py 拿去用的
+# （continue_substeps 那一族已经搬到那边，helper 留在这里是因为它也属于同一台世界机器）。
 CLI_EXE = os.path.join(ROOT, "build", "mmdm.exe")
 CONTINUE_K = 3
 CONTINUE_FRAMES = 5
@@ -357,5 +353,9 @@ def continue_probe(env=None):
         with open(out, encoding="utf-8") as handle:
             data = json.load(handle)
     return proc, data
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
 
 

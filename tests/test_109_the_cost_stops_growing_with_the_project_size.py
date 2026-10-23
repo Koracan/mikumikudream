@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""削过（票 20）：删了「拿一份手写的前一版读数喂进判定函数、要求它红」那条——那是把判定函数的输入换一种记账布局
+弄红，判的是今天这个写法，不是产品。它拦的那件事（一条普通命令不再重算与工程大小有关的几个阶段）由留下的
+test_the_phases_that_used_to_grow_do_not_move_on_an_ordinary_command 判。要给它一次红，只需往产品里注入一次
+「一条普通命令里重算一次 edit_digest」（坏法与红输出见票 20 的注入表）；若哪天产品把每个阶段的调用次数写成一份
+独立的读数文件，这一条可以按那份读数重新立。"""
 import json
 import os
 import platform
@@ -40,10 +45,6 @@ EDIT_VALUE_STEP = 0.0001
 
 def edit_value(repeat):
     return scale_motion.PROBE_VALUE + repeat * EDIT_VALUE_STEP
-
-
-BEFORE_SIZE_PHASE_CALLS = {"edit_digest": 1, "motion_encode": 0, "viewport_assembly": 3,
-                           "outline_and_live_range": 1}
 
 
 def fold(text, limit=1200):
@@ -227,22 +228,6 @@ class TheCostStopsGrowingWithTheProjectSizeTest(unittest.TestCase):
                                    for phase in SIZE_PHASES)))
                 problems += size_phase_problems(bracket["label"], bracket["delta"], SIZE_PHASES)
         self.assertEqual(problems, [], "\n".join(problems))
-
-
-    def test_the_phase_criterion_is_red_on_the_shape_it_replaced(self):
-        control = []
-        for scale in self.scales:
-            for bracket in scale["reads"]:
-                control += size_phase_problems(bracket["label"], bracket["delta"], SIZE_PHASES)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        before = dict((phase, {CALLS_KEY: calls, MS_KEY: 1.0})
-                      for phase, calls in BEFORE_SIZE_PHASE_CALLS.items())
-        problems = size_phase_problems("a command from before the change", before, SIZE_PHASES)
-        self.assertTrue(problems, "an ordinary command that still digests the whole edit data is judged"
-                                  " as fine => this criterion spins on nothing")
-        self.assertIn("edit_digest", "\n".join(problems),
-                      "when it goes red it has to name the phase it judged: %s" % problems)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
