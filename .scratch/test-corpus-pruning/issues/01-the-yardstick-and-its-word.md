@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] 3~5 个真实误咬案例记在票面：改动是什么、哪条判据红了、最后改的是判据还是产品；每个都指得出 git 提交或已结的票
 - [x] 测试准则的 §8 扩成"什么该删"：三删两留、两问的次序、"同一件坏事只留一条"、准入那条（一条新判据要答得出它拦住的是哪一件真实会出错的事）；不新增任何机器判据
@@ -13,6 +13,8 @@
 - [x] 两处散文改动不碰任何测试文件，快档的用例数因此逐字不变
 
 ## Comments
+
+落账：分支 `pr/prune-01` 提交 `126d8553`，已合入 main（合并提交 `abb746c2`）。快档 3244 例 / 221 模块，与删前逐字相同。
 
 实现：两个散文文件（`docs/agents/test-disciplines.md` 的 §8 与 §7.1 末段、`docs/glossary/verification.md` 的**误咬**）加这一页的 Comments。没有动 `tests/`、`src/`、`tools/`、`mise.toml` 与 `mise-tasks/`；机器判据一条没加。§8 末尾原来粘着一段讲源码审计射程的话（§7.1 的东西），改写 §8 时把它移回 §7.1，内容一字未动。
 
