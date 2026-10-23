@@ -59,16 +59,16 @@
 - `test_63_export_baked_vmd`：删 1 例（action ledger 迁移）；入口参数两向对账留下并改名去掉 removed_name 那一半。
 - `test_73_vmd_physics_byte`：删 1 例（旧 warning code 不再出现）；第 63 字节与其它 warning 的反证留下。
 - `test_84_api_json_exit`：删 1 例（旧 schema 号不在字节里）；本版 schema 与 ways 格两向对账留下。
-- `test_84_skill_pointers`：删 1 例（旧 session 段不再被 skill 指向）；skill 指针落点与文档对账留下。
+- `test_84_skill_pointers`：本票原删 1 例（旧 session 段不再被 skill 指向）；合并 main 后整份文件已由票 04 删除，本票这 1 例随之作废。
 - `test_92_window_follows_the_port`：删 1 例（旧 busy 拒绝句不在答案里）；队列真的等待与反证留下。
 - `test_98_mcp_can_act`：删 0；用法动词那条只留 op/py 正控，去掉 session/shot 缺席断言。
 - `test_125_the_readings_are_their_own_operators`：删 1 例（旧 face_note 单元格已空）。
 - `test_188_the_probe_is_the_python_entry`：删 1 例（旧入口名不在 --help 清单）；具名拒绝留下。
 - `test_28_gui_screenshot`：删 0；帮助第一段只留四个当前入口，删旧 flag 缺席的断言。
-- `test_108` / `test_118`：删 0；文档只留模块示例正控，删已删 section/preview 缺席断言；两份 counter-proof 仍在。
+- `test_108` / `test_118`：本票只删了文档缺席断言（不改用例数）；合并 main 后票 04 已删整族文档用例，本票这两处改写作废，以 main 为准。
 - `test_15_packaged_acceptance_extended`：删 0；help 只留 operator kind 正控，删旧 session kind 缺席。
 - `test_97_mcp_skeleton`：删 0；state help 只留 kind 与 --api-json 的两向相等，删旧 session kind 缺席。
-- `test_186` / `test_87` / `test_64`：删 0；帮助/拒绝只留 --script 正控，删旧 --op 缺席；旧输入仍按名拒绝。
+- `test_186` / `test_87` / `test_64`：帮助/拒绝只留 --script 正控，删旧 --op 缺席；旧输入仍按名拒绝。合并 main 后 `test_87` 的那条正控已被票 05 整条删除，本票在该条的改写作废；`test_186` / `test_64` 保留。
 - `test_124_session_actions_are_operators`：只加 docstring，记 152 的 H4 去向。
 - `window_ledger`：删 test_131 的冷启预算与理由行；顺手修 test_184 那条已经过时的“旧二进制另一臂”理由，改为同跑算术反证。
 
@@ -100,7 +100,7 @@
 | `test_09` | 把答案里 `inputs.ours.sha256` 改成 `not-the-baseline` | 期望真实 BASELINE 的 `c927da2f…`，实际 `not-the-baseline` | `H2CompareTest.test_real_dump_as_ours_fails_until_physics_lands` |
 | `test_59` | 把旧 `--op` 拒绝的期望 rc 从 2 改成 0 | 期望 rc=0，实际 rc=2（`the retired --op input was not refused`） | `FailurePathsTest.test_the_retired_dialect_is_refused_by_name` |
 | `test_64` | 期望拒绝里出现 `--nope` | 期望 `--nope`，实际 `requires --script` | `FailurePathTest.test_the_shot_without_a_script_is_refused_by_name` |
-| `test_87` | 期望帮助里出现 `--nope <value>` | 期望 `--nope <value>`，实际 `--script <value>` | `TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_owning_internal_entry_documents_its_one_input` |
+| `test_87` | 作废：main 票 05 已删该用例；本票在该条的旧输入缺席删除随 main 一起 | — | 合并后不再有这条判据 |
 | `test_186` | 期望帮助里出现 `--nope <value>` | 期望 `--nope <value>`，实际 `--script <value>` | `TheEntryHelpFollowsTheInputTest.test_the_help_declares_the_one_input` |
 | `test_188` | 旧入口名拒绝的期望 rc 从 2 改成 0 | 期望 rc=0，实际 rc=2（`no entry named 'window_probe'`） | `TheRemovedEntryNameIsNotAnEntryTest.test_the_removed_entry_name_is_no_entry_any_more` |
 | `test_98` | 用法动词期望 `py` 改成 `nope` | 期望 `nope`，实际动词表 `['help','kill','list','op','py','request','status']` | `TheVerbsSpeakTheCommandLinesArgumentsTest.test_the_usage_text_lists_the_two_verbs` |
@@ -109,8 +109,8 @@
 | `test_84_api_json_exit` | 期望 schema 改成 `mmdm.api/10` | 期望 `mmdm.api/11`，实际 `mmdm.api/10` | `TheWayCellsAndTheNewNumberArriveTogetherTest.test_the_shape_it_reports_is_the_new_number` |
 | `test_92` | 把 frozen 队列计数的 0 改成好读数（`waited_ms=1`、`waited_polls=MIN_WIRE_TICKS_WHILE_QUEUED`） | 期望 `problems` 非空，实际 `[]`（`after freezing the wire counters the queueing criterion is still green`） | `TheBusyWindowDoesNotFreezeThePortTest.test_a_counter_that_only_moves_when_the_window_is_free_is_red` |
 | `test_125` | 把 `assertTrue(wanted, …)` 改成 `assertTrue(False, …)` | 期望该 reading 有声明格，实际 `the reading state owns no declared cell` | `TheReadingsAnswerThroughTheOperatorFaceTest.test_each_reading_answers_with_exactly_its_own_family` |
-| `test_108` | 期望 module example 为 None | 期望 None，实际两行示例 `['import mmdm', 'print(...)']` | `TheDocumentedExamplesRunOnTheLiveSessionTest.test_the_document_shows_the_module_example` |
-| `test_118` | 同上 | 期望 None，实际两行示例 | `TheDocumentedPreviewExampleRunsOnTheLiveSessionTest.test_the_document_shows_the_module_example` |
+| `test_108` | 作废：main 票 04 已删整族文档用例 | — | 合并后不再有这条判据 |
+| `test_118` | 作废：main 票 04 已删整族文档用例 | — | 合并后不再有这条判据 |
 | `test_97` | help 答复的 name 期望 `nope` | 期望 `nope`，实际 `bake` | `NoLiveWindowTest.test_list_and_help_work_without_a_live_window_and_send_not_a_single_request` |
 | `test_60` | smoke 期望 `key widgets=14/14` | 期望 `14/14`，实际 `15/15` | `ContractTest.test_the_smoke_test_contract_is_untouched` |
 | `test_61` | 期望 `mmdm_nope` | 期望 `mmdm_nope`，实际 `mmdm_outliner_tree` | `ContractTest.test_the_panel_widgets_live_inside_the_existing_ones` |
@@ -121,3 +121,26 @@
 | `test_141_the_counter_proofs` | 只删 4 条旧面单元用例，未改剩下 3 条计时算术 | — | 剩下三臂自己的反证仍在（`test_a_half_recorded_as_zero_puts_that_money_back…` 等） |
 | `test_124` / `test_141_the_command_line` | 只改 docstring / 注释里的去向，无判据改动 | — | 不新增事实 |
 | `window_ledger` | 只删 test_131 预算/理由并修 test_184 过时理由 | — | 自检档 451 绿（`test_run_all_cold_start_budget` 覆盖） |
+### 合并 main 的冲突逐文件解法定表
+
+main 的 567f0313 带来票 04/05/06 的删除；以下是 15 个冲突文件的解法。原则是两边的删除都留，不回贴任何一边已经删掉的判据。
+
+| 文件 | main 那一侧改了什么 | 本票那一侧改了什么 | 留下的形状 | 作废 |
+| --- | --- | --- | --- | --- |
+| test_09_oracle.py | 票 05 删 1 条英文句子断言，并写“削过（票 05）”docstring | 删 synthetic BASELINE 的 sha pin，写“旧录制 pin”docstring | 两份 docstring 合成一段；BASELINE pin 仍删；main 删掉的句子断言不回贴 | 无 |
+| test_11_cli_closure.py | 票 05 删 1 条英文句子断言 | 删 CLOSURE_VMD_SHA256/BYTES，改判同跑自报 sha/bytes | 两份 docstring 合成一段；旧 pin 仍删；main 的句子删除保留 | 无 |
+| test_40_ik_graph_from_model.py | 票 05 删 1 条整条用例 | 删 MIKU_GRAPH_BYTES/SHA256 与字面计数 | 两份 docstring 合成一段；图对 PMX 的判据留；main 的整条删除保留 | 无 |
+| test_129_one_name_two_paths.py | 票 05 删 test_the_exit_reports_this_row_in_exactly_one_block | 本票只删了该用例里的旧 session 缺席断言，仍保留用例 | 采用 main 的整条删除；本票在该用例里的改写不再存在 | 是（该用例的旧 session 缺席删除） |
+| test_59_window_wiring.py | 票 05 删 5 条句子断言、1 条整条用例；冲突处保留 test_no_display_label_keeps_the_fossil_ticket_suffix | 本票删 3 条旧物已删用例，其中一条正是它 | 两份 docstring 合成一段；采用本票的删除（main 没有删它），main 的句子删除保留 | 无 |
+| test_61_outliner_and_properties.py | 票 05 删 2 条句子断言；冲突处保留 test_the_export_ticket_has_its_own_judgement_now | 本票删 2 条 ticket 迁移用例，其中一条正是它 | 两份 docstring 合成一段；采用本票的删除，main 的句子删除保留 | 无 |
+| test_64_window_input_parity.py | 票 05 删 3 条句子断言 | 删“拒绝里没有旧 --op”的缺席断言 | 两份 docstring 合成一段；两边删除都留；--script 正控留 | 无 |
+| test_65_physics_in_the_window.py | 票 05 删 2 条句子断言 | 删“显示文本不带旧票后缀”的缺席断言 | 两份 docstring 合成一段；两边删除都留；view item 的 command 正控留 | 无 |
+| test_73_vmd_physics_byte.py | 票 05 删 1 条句子断言、1 条整条用例 | 删旧 warning code 缺席用例 | 两份 docstring 合成一段；第 63 字节与其它 warning 反证留；两边删除都留 | 无 |
+| test_84_api_json_exit.py | 票 04 删文档族三条判据，docstring 以“机读出口自己”为准 | 删旧 schema 号 mmdm.api/10 缺席用例 | 采用 main docstring；本票只保留非文档的旧 schema 删除；文档族以 main 为准 | 无 |
+| test_87_gui_entries.py | 票 05 删 1 条句子断言、2 条整条用例，冲突处删 test_the_owning_internal_entry_documents_its_one_input | 本票在该用例里删旧 --op 缺席断言并保留用例 | 采用 main 的整条删除；本票在该用例里的改写不再存在；其它 --op 缺席删除保留 | 是（该用例的旧输入缺席删除） |
+| test_15_packaged_acceptance_extended.py | 票 04 删文档族，docstring 以“包内验收的其余各面”为准 | 删 help 的旧 session kind 缺席断言 | 采用 main docstring；本票只保留非文档的 session kind 删除；文档族以 main 为准 | 无 |
+| test_108_the_packaged_texts_say_what_an_ordinary_answer_carries.py | 票 04 整族删文档判据（冲突处两边方法都删） | 本票只把 module example 用例改成去掉已删 section 缺席断言 | 整个文件采用 main（git checkout --theirs）；本票的 reshape 不存在 | 是（module example reshape） |
+| test_118_the_packaged_texts_say_which_copy.py | 票 04 整族删文档判据（冲突处两边方法都删） | 本票只把 preview example 用例改成去掉已删 script 缺席断言 | 整个文件采用 main（git checkout --theirs）；本票的 reshape 不存在 | 是（preview example reshape） |
+| test_84_skill_pointers.py | 票 04 整份删 | 本票删 1 条旧 session 段缺席用例 | 整份保持删除（git rm）；本票那 1 例随文件一起消失 | 是（整文件删除覆盖） |
+
+合并后的新读数（fast / full 窄跑 / self-test）见本节末尾；本票原来的 36 例删除计数是相对 13e5a7d8 的，不含 main 上票 04/05/06 的删除。

@@ -17,6 +17,7 @@
 为什么这份 payload 是构造的：这份文档由出口渲染，而它有没有随包走不由这里判（这里没有包）。
 打包那一趟的逐字节对账住在 tools/check_portable_docs.py 的 check_api_internal_doc（包里那个程序
 自己的出口 + 同一份渲染），这里用同一份 payload 走同一条入口把两边接上。
+削过（票 05）：原来这里钉的是2 条英文句子断言（例如「mise run build」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 """
 import copy
 import importlib.util
@@ -510,10 +511,6 @@ class TheCommandWithoutAPackageTest(unittest.TestCase):
         self.assertEqual(out, b"", "a refused run printed part of a document: %r" % out[:200])
         self.assertIn(os.path.join(env[ENV_BUILD], common.GUI_BUILD_NAME), err,
                       "the refusal has to name the program it looked for: %s" % err.strip()[-600:])
-        self.assertIn("mise run build", err,
-                      "the refusal has to name how to build it: %s" % err.strip()[-600:])
-        self.assertIn("mise run fetch_qt", err,
-                      "the refusal has to name how to fetch the Qt it needs: %s" % err.strip()[-600:])
 
     def test_a_program_that_will_not_run_is_refused_by_name_and_no_document_is_printed(self):
         require_the_command()

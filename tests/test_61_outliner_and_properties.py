@@ -4,6 +4,8 @@
 原来两条判「action ledger 只搬了一格 / export ticket 05 已经做完」，是一次性验收；
 面板与动作的真实读数由本模块的 panel/action 一族判，action 集合与菜单接线由 test_59 判。
 重新立 ticket 账的条件：迁移票面重放，不进测试。
+
+票 05 削过：原来这里钉的是2 条英文句子断言（例如「size + visibility checked on 8 of them」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -915,7 +917,6 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=15/15", blob)
-        self.assertIn("size + visibility checked on 8 of them", blob)
         self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are there by objectName (the interface copy comes from the language catalog, the criterion does not judge the wording): %s" % blob)
 
     def test_the_panel_widgets_live_inside_the_existing_ones(self):

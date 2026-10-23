@@ -4,6 +4,8 @@
 原来这里用 CLOSURE_VMD_SHA256/BYTES 钉住上一版一次验收的产物字节；那是旧录制 pin，
 产品换一种同样正确的写法就红。现在判的是同一跑里脚本自报的 sha/字节数与盘上一致。
 重新立旧 pin 的条件：只有重放某次历史验收时才该做一次，写在票面，不进测试。
+
+票 05 削过：原来这里钉的是1 条英文句子断言（例如「does not match」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 """
 import os
 import re
@@ -444,8 +446,6 @@ class ExampleScriptFailureTest(unittest.TestCase):
                                 absent=(os.path.join(work, "single-leg-ik-baked.vmd"),))
         proc = run_mmdm("-b", "--python", SCRIPT, "--", "--reuse", "--bindings", graph,
                         "--model", OTHER_PMX, "--out-dir", work)
-        self.assertIn("does not match", proc.stdout + proc.stderr,
-                      "the refusal for a graph that does not match the model did not name does not match")
         self.assertEqual(sha256_file(graph), before, "the refused run changed the constraint graph (a refusal = nothing was done)")
 
 

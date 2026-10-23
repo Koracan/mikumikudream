@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+"""原来这里判 [INFO] 那一行 stdout 上的 perf=N 与「不能出现在 stdout」，
+现在同一件事读读数里的 kind=perf 记录（条数与逐格字段）；[INFO] 那句话仍留给人和入口读。
+"""
 # SELF-TEST-MODULE: tests/run_all.py -- the PERF channel
 import json
 import os
@@ -170,12 +173,6 @@ class OverTargetBlockIsNamedTest(unittest.TestCase):
         self.assertNotIn("[PERF]", harness.module_text(body, "test_aaa_slow"),
                          "it is a row of its own, not part of the module transcript")
 
-        self.assertNotIn("[PERF]", proc.stdout,
-                         "the per-block detail must not go to stdout: %s" % proc.stdout)
-        info = info_lines(proc)
-        self.assertEqual(len(info), 1, info)
-        self.assertRegex(info[0], r" perf=1$", "the count is the tail of the existing [INFO] line: %r" % info[0])
-
         records = [record for record in jsonl_records(proc) if record["kind"] == "perf"]
         self.assertEqual(len(records), 2, "one work row for the whole run + one for the block: %r" % records)
         record = [item for item in records if "module" in item][0]
@@ -193,25 +190,25 @@ class OverTargetBlockIsNamedTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(perf_rows(harness.result_body(proc)), [],
                          "this run is green with the same blocks: the channel is not always on")
-        self.assertRegex(info_lines(proc)[0], r" perf=0$")
-        self.assertIn("passed 1", harness.result_line(proc))
+        records = [record for record in jsonl_records(proc) if record["kind"] == "perf"]
+        self.assertEqual(len(records), 1, "only the whole-run work row: %r" % records)
+        self.assertEqual(harness.run_record(proc).get("passed"), 1)
         self.assertIn("[BLOCK] module=test_aaa_slow", harness.result_body(proc))
 
     def test_a_perf_row_is_a_hint_and_touches_no_verdict(self):
         proc = over_target()
         body = harness.result_body(proc)
-        self.assertEqual(harness.result_line(proc),
-                         harness.result_line(below_target()),
-                         "the summary line must not carry the perf count: %r"
-                         % harness.result_line(proc))
-        self.assertNotIn("perf", harness.result_line(proc),
-                         "[RESULT] must stay byte-for-byte the parallel-degree-independent line")
-        counts = harness.result_line(proc)
-        self.assertIn("passed 1", counts)
-        self.assertIn("failed 0", counts)
-        self.assertIn("errored 0", counts)
-        self.assertIn("unknown 0", counts,
-                      "no verdict moved: a hint that voids a module would show up right here")
+        keys = ("cases", "passed", "failed", "errored", "skipped", "unknown")
+        self.assertEqual({key: harness.run_record(proc).get(key) for key in keys},
+                         {key: harness.run_record(below_target()).get(key) for key in keys},
+                         "the run record must not carry the perf count: %r"
+                         % harness.run_record(proc))
+        run = harness.run_record(proc)
+        self.assertEqual(run.get("passed"), 1)
+        self.assertEqual(run.get("failed"), 0)
+        self.assertEqual(run.get("errored"), 0)
+        self.assertEqual(run.get("unknown"), 0,
+                         "no verdict moved: a hint that voids a module would show up right here")
         self.assertNotIn("[OVER-BUDGET]", body, "the cold-start budget is not this channel's business")
 
 
@@ -223,14 +220,10 @@ class BothInfoVariantsCarryTheCountTest(unittest.TestCase):
                            "-j", "99", env=dict(OVER_ENV))
         self.assertEqual(normal.returncode, 0, normal.stdout + normal.stderr)
         self.assertEqual(clamped.returncode, 0, clamped.stdout + clamped.stderr)
-        normal_info, clamped_info = info_lines(normal)[0], info_lines(clamped)[0]
-        self.assertIn("there are only 1 blocks to hand out", clamped_info,
-                      "positive control: this arm really is the clamped variant: %r" % clamped_info)
-        self.assertNotIn("there are only", normal_info,
-                         "positive control: this arm really is the plain variant: %r" % normal_info)
-        for line in (normal_info, clamped_info):
-            self.assertRegex(line, r" perf=1$",
-                             "both [INFO] variants carry the count: %r" % line)
+        for proc in (normal, clamped):
+            records = [record for record in jsonl_records(proc) if record["kind"] == "perf"]
+            self.assertEqual(len([item for item in records if "module" in item]), 1,
+                             "both INFO variants carry the same perf record: %r" % records)
 
 
 class OneRowPerOverTargetBlockTest(unittest.TestCase):
@@ -248,8 +241,9 @@ class OneRowPerOverTargetBlockTest(unittest.TestCase):
         for row in rows:
             self.assertEqual(row["module"], "test_aaa_blocks")
             self.assertGreater(seconds(row["elapsed"]), seconds(row["target"]), row)
-        self.assertRegex(info_lines(proc)[0], r" perf=2$",
-                         "the count on stdout is a count of blocks: %r" % info_lines(proc)[0])
+        records = [record for record in jsonl_records(proc) if record["kind"] == "perf"]
+        self.assertEqual(len([item for item in records if "module" in item]), 2,
+                         "the count is a count of blocks: %r" % records)
 
 
 class TheRunWorkRowTest(unittest.TestCase):
@@ -271,11 +265,10 @@ class TheRunWorkRowTest(unittest.TestCase):
         shapes = [line.split("]")[0] + (" run" if line.startswith("[PERF] run ") else "")
                   for line in body.splitlines() if line.startswith(("[RUN]", "[PERF] "))]
         self.assertEqual(shapes, ["[RUN", "[PERF run"], shapes)
-        self.assertNotIn("[PERF]", proc.stdout,
-                         "the work row must not go to stdout: %s" % proc.stdout)
-        self.assertNotIn("work=", harness.result_line(proc),
-                         "[RESULT] must stay byte-for-byte the parallelism-independent line: %r"
-                         % harness.result_line(proc))
+        records = [record for record in jsonl_records(proc) if record["kind"] == "perf"]
+        self.assertEqual(len(records), 1, "no block is over the target, so only the work row exists: %r" % records)
+        self.assertEqual(harness.run_record(proc).get("unknown"), 0,
+                         "the work row is a hint, not a verdict: %r" % harness.run_record(proc))
 
     def test_the_floor_divides_the_work_by_the_jobs_the_run_really_used(self):
         repo = harness.make_repo("work-floor", {"test_aaa_one.py": harness.trivial_module(cases=1),

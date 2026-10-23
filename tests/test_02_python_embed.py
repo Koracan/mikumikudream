@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「the positive control and」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import os
 import re
 import shutil
@@ -62,8 +63,6 @@ class ThePinnedArchiveTest(unittest.TestCase):
         proc = run([support.PYTHON, os.path.join(TOOLS, "python_embed.py"), "--self-test"])
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("the positive control and", blob)
-        self.assertIn("all 7 counter-evidence cases hold", blob)
 
 
 class TheLayoutRuleTest(unittest.TestCase):

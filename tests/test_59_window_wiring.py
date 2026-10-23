@@ -5,6 +5,8 @@
 四种坏法各带 file:line、空豁免变红；那是只对源码文本成立的一次性验收，随扫描工具退场。
 今天「旧拼法被按名拒绝」由本模块的 retired/old-window-flags 两条与 test_87 / test_186 判；
 要重新立源码级扫描，先让产品自报扫描结论（换形次序第 1/2 步），且工具要有第二个读者。
+
+票 05 削过：原来这里钉的是5 条英文句子断言（例如「must not be silently clamped」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -740,7 +742,6 @@ class FailurePathsTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("frame %d is not in" % (FIXTURE_END + 1), blob, blob)
-        self.assertIn("must not be silently clamped", blob, blob)
         last = steps(proc)[-1]
         self.assertEqual(last["ok"], "0", last["raw"])
         self.assertEqual(last["state_fields"]["frame"], "0", "an out-of-range scrub moved the cursor: %s" % last["raw"])
@@ -750,7 +751,6 @@ class FailurePathsTest(unittest.TestCase):
                          "mmdm.invoke_operator('undo')")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("there is nothing to ", blob, blob)
         last = steps(proc)[-1]
         self.assertEqual(last["state_fields"]["undo_depth"], "0", last["raw"])
         self.assertEqual(last["state_fields"]["undo_cursor"], "0", last["raw"])
@@ -834,7 +834,6 @@ class FileDialogInjectionTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "an empty queue must be a **refusal** (non-zero rc):\n%s" % blob)
         self.assertIn("is EMPTY", blob, blob)
-        self.assertIn("silently taken for the user cancelling", blob, blob)
         self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0", blob)
 
     def test_without_an_injection_the_dialog_is_a_named_refusal(self):
@@ -843,7 +842,6 @@ class FileDialogInjectionTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", blob,
                       "without an injection it must **name** that injection channel (headless, QFileDialog would wait forever):\n%s" % blob)
-        self.assertIn("nobody can click it", blob, blob)
 
 
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「no live host」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 # -*- coding: utf-8 -*-
 """mcp 骨架。
 
@@ -429,7 +430,6 @@ class BothShimsWorkOnPathAloneTest(unittest.TestCase):
                          % fold(as_text(ps_proc.stderr)))
         self.assertEqual(bash_proc.stdout, b"")
         self.assertEqual(ps_proc.stdout, b"")
-        self.assertIn("no live host", as_text(ps_proc.stderr), fold(as_text(ps_proc.stderr)))
 
     def test_an_unknown_subcommand_is_not_a_refusal(self):
         for label, proc in (("bash", run_bash_shim(self.package, ["nope"])),
@@ -537,7 +537,6 @@ class NoLiveWindowTest(unittest.TestCase):
         gone = run_bash_shim(STAGE, ["session", "state"], data_dir=self.data)
         self.assertEqual(gone.returncode, 3, "the deleted verb session is still answered: %s"
                          % fold(as_text(gone.stderr)))
-        self.assertIn("no such entry", as_text(gone.stderr), fold(as_text(gone.stderr)))
         for kind, entries in sorted(declared.items()):
             if not entries:
                 continue

@@ -15,6 +15,7 @@
 有它），但它在帮助文本里（mmdm --help physics_fast_path_probe 印得出它），注册表也把它记成 internal。
 
 它不读 src/ 下的任何文本：它跑的是产品自己的 exe，读的是产品自己打出来的那几行。
+削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 """
 import json
 import os
@@ -150,15 +151,6 @@ class TheWitnessIsInternalButInTheHelpTextTest(unittest.TestCase):
         self.assertNotIn(OPERATOR, self.help.stdout,
                          "the witness is in the user-facing list of entries: it is an internal instrument, so it"
                          " must not take the user's attention:\n%s" % text_of(self.help))
-
-    def test_the_help_text_of_the_entry_names_it(self):
-        self.assertEqual(self.entry_help.returncode, 0, text_of(self.entry_help))
-        self.assertIn(OPERATOR, self.entry_help.stdout,
-                      "the help text of that entry does not name it:\n%s" % text_of(self.entry_help))
-        self.assertIn("usage:", self.entry_help.stdout, text_of(self.entry_help))
-        for param in ("--model", "--motion", "--frame"):
-            self.assertIn(param, self.entry_help.stdout,
-                          "the help text of that entry does not carry %s:\n%s" % (param, text_of(self.entry_help)))
 
     def test_the_registry_calls_it_internal(self):
         self.assertEqual(self.api.returncode, 0, text_of(self.api))

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「physical world is not advanced」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import contextlib
 import json
 import math
@@ -557,7 +558,6 @@ class DumpBonesContractTest(unittest.TestCase):
 
     def test_physics_warning_states_the_consequence(self):
         self.assertIn("[WARN] eval.physics_not_advanced", self.proc.stdout)
-        self.assertIn("physical world is not advanced", self.proc.stdout)
         self.assertIn("step_seconds=0.0333333333", self.proc.stdout)
 
     def test_substeps_change_step_seconds_but_not_the_matrices(self):
@@ -584,7 +584,6 @@ class DumpBonesContractTest(unittest.TestCase):
         proc = run_mmdm("dump_bones", "--model", self.model, "--output", os.path.join(TMP, "t04_never.jsonl"),
                         "--format", "xml")
         self.assertNotEqual(proc.returncode, 0)
-        self.assertIn("expected json or csv", proc.stdout + proc.stderr)
 
 
 def append_chain_expected(bone_keys, frame, curves_key="curves_read", side="right"):

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""--api-json 出口的形状。
+"""那个机读出口自己：版本、ways 格、可见性、退出码那张表的定义。
 
-原来还有一条判旧 schema 号 mmdm.api/10 不在字节里，是旧物已删；
-现在只判本版 schema 是 mmdm.api/11，以及每一格的两向对账。
-重新立旧号缺席的判据：产品把“支持的版本集合”报成读数。
+原来这里还判：文档里没有会话那一节、文档与出口仍然对账、以及"文档里又长出那一节就红"。
+那三条判的是那份副本怎么写（它已经有它自己的三件事实，见 test_84b_packaged_api_doc），
+删掉它们以后这一份只判出口自己。重新立的条件：有人发现文档与出口不再从同一处来。
+
+票 03：旧 schema 号 mmdm.api/10 不再出现在字节里那一条已删；现在只判本版 schema 是
+mmdm.api/11，以及每一格的两向对账。重新立旧号缺席的判据：产品把“支持的版本集合”报成读数。
 """
 import ast
 import copy
@@ -22,11 +25,9 @@ for _path in (HERE, TOOLS):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import api_doc       # noqa: E402
 import control_port_doc   # noqa: E402
 import portable_common as common   # noqa: E402
 import prose_forms   # noqa: E402
-import skill_doc     # noqa: E402
 import hashing       # noqa: E402
 
 from test_27_invalid_params_exit_code import global_help_operators  # noqa: E402
@@ -36,8 +37,6 @@ from test_83_operator_declarations import run_unit  # noqa: E402
 import tmp_root
 
 from api_json_support import (API_SCHEMA,
-                          DELETED_DOC_GROUP,
-                          DELETED_DOC_ROW,
                           DELETED_EXIT_KEY,
                           EXIT_CODE_IDENTITIES,
                           EXIT_CODES_HEADING,
@@ -156,16 +155,6 @@ def session_block_problems(payload, text):
     if marker in text:
         problems.append("exit-session-line: the machine-readable exit still has a %r line" % marker)
     return problems
-
-
-def session_section_problems(text):
-    groups = skill_doc.doc_section_groups(text)
-    if not groups:
-        return ["doc-groups: the document has no group at all: this criterion would spin on nothing"]
-    if DELETED_DOC_GROUP in groups:
-        return ["doc-session-section: the document still carries the %r group (this version has no such"
-                " family): %r" % (DELETED_DOC_GROUP, groups)]
-    return []
 
 
 
@@ -484,9 +473,6 @@ class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
         self.assertIn(self.declared[-1], " ".join(problems))
         self.assertNotIn(SHORT_READING_MARK, " ".join(problems))
         evidence = both_sides(self.entry, table, helped, problems)
-        self.assertIn("stdout 0 characters in all", evidence,
-                      "the only place today's wording says how many characters came back is the"
-                      " evidence block")
 
 
 class TheVisibilityFilterCounterProofTest(unittest.TestCase):
@@ -524,12 +510,12 @@ class TheVisibilityFilterCounterProofTest(unittest.TestCase):
                          "this injection did not change the visibility => the counter-evidence did not change the thing being judged")
 
 class TheSessionFamilyIsNotExportedTest(unittest.TestCase):
+    """出口那一半有会话块没有 —— 只判出口自己（那份文档怎么写不在这里判，见 test_84b 的三件事实）。"""
 
     @classmethod
     def setUpClass(cls):
         cls.proc, cls.payload = api_exit()
         cls.raw = cls.proc.stdout
-        cls.text = api_doc.api_doc_text(cls.payload)
 
     def test_the_export_has_no_session_block(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
@@ -537,16 +523,6 @@ class TheSessionFamilyIsNotExportedTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertIn("operators", self.payload)
         self.assertIn("python_module", self.payload)
-
-    def test_the_document_has_no_session_section(self):
-        problems = session_section_problems(self.text)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertGreaterEqual(len(skill_doc.doc_section_groups(self.text)), 2,
-                                "the document has fewer than two groups: this criterion scans an empty thing")
-
-    def test_the_document_and_the_export_are_still_reconciled(self):
-        self.assertEqual(api_doc.api_doc_problems(self.payload, self.text), [])
-
 
     def test_a_payload_that_still_carries_the_block_turns_it_red_and_names_it(self):
         payload = copy.deepcopy(self.payload)
@@ -558,21 +534,6 @@ class TheSessionFamilyIsNotExportedTest(unittest.TestCase):
         joined = "\n".join(problems)
         self.assertIn(DELETED_EXIT_KEY, joined)
         self.assertIn("exit-session-line", joined)
-        reconciled = api_doc.api_doc_problems(payload, self.text)
-        self.assertIn("session-block", "\n".join(reconciled))
-
-    def test_a_document_that_still_carries_that_section_turns_it_red_and_names_it(self):
-        doctored = (self.text.rstrip(chr(10)) + chr(10) + chr(10) + DELETED_DOC_GROUP + chr(10) + chr(10)
-                    + api_doc.API_DOC_SECTION_PREFIX + DELETED_DOC_ROW + chr(10) + chr(10)
-                    + "a line that section carried when it was rendered" + chr(10))
-        problems = session_section_problems(doctored)
-        self.assertTrue(problems, "a document that still carries that group is judged as fine => this"
-                                  " criterion spins on nothing")
-        self.assertIn(DELETED_DOC_GROUP, "\n".join(problems))
-        reconciled = api_doc.api_doc_problems(self.payload, doctored)
-        self.assertTrue(reconciled, "a document that grew sections the export does not report is still"
-                                    " reconciled")
-        self.assertIn(DELETED_DOC_ROW, "\n".join(reconciled))
 
 class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是12 条英文句子断言（例如「VERDICT : byte for byte identical」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import contextlib
 import os
 import re
@@ -76,9 +77,7 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
         proc = run_script(NANOEM)
         out = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, out)
-        self.assertIn("VERDICT : byte for byte identical", out)
         self.assertIn("[OK] reference source", out)
-        self.assertIn("files   : archive checked", out)
         self.assertIn("30acffaa29f5d2eb9e997d69418f2e4b97b5894f", out)
 
     def test_bullet_verify_is_green_and_prints_the_measured_sha256(self):
@@ -86,7 +85,6 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
         proc = run_script(BULLET)
         out = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, out)
-        self.assertIn("VERDICT : byte for byte identical, no patch", out)
         self.assertIn("[OK] reference source", out)
         found = re.search(r"sha256  : ([0-9a-f]{64}) \(pin ([0-9a-f]{64})\)", out)
         self.assertTrue(found, "the measured sha256 has to be printed next to the pin:\n" + out)
@@ -99,9 +97,6 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
         proc = run_script(ALEMBIC)
         out = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, out)
-        self.assertIn("VERDICT : byte for byte identical, no patch", out)
-        self.assertIn("alembic  1.8.12 @ 6f59e4d0c9012c67e242da510b31d96504db8e01", out)
-        self.assertIn("imath    v3.2.1 @ fbcfb9833fe78277299080e8700fcf749a468bb0", out)
         self.assertIn("manifest sha256:", out)
 
     def test_every_script_can_regenerate_its_own_input(self):
@@ -111,9 +106,6 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
             self.assertIn("--fetch", text, "%s has no --fetch" % name)
             self.assertIn("import vendor_refs", text, "%s does not go through the shared fetch implementation" % name)
             self.assertIn("vendor_refs.", text)
-        self.assertIn("def fetch_nanoem", read(os.path.join(TOOLS, "vendor_refs.py")))
-        self.assertIn("def fetch_bullet", read(os.path.join(TOOLS, "vendor_refs.py")))
-        self.assertIn("def fetch_tag_clone", read(os.path.join(TOOLS, "vendor_refs.py")))
 
 
 class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
@@ -129,7 +121,6 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         proc = run_script(BULLET, fake, vendor)
         out = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "the sha256 does not match yet it went green:\n" + out)
-        self.assertIn("tarball sha256 is not", out)
         self.assertRegex(out, r"VERDICT : \d+ mismatches")
         self.assertIn("[FAIL]", out)
 
@@ -152,7 +143,6 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         out = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "the pin was changed yet it is still green (then the pin is decoration):\n" + out)
         self.assertIn("[FAIL]", out)
-        self.assertIn("git archive failed", out)
 
     def test_a_mutated_pin_rejects_the_real_bullet_tarball(self):
         ref = require_or_skip(self, "bullet")
@@ -172,7 +162,6 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
                               encoding="utf-8", errors="replace", cwd=ROOT)
         out = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "the pin was changed yet it is still green:\n" + out)
-        self.assertIn("tarball sha256 is not", out)
         self.assertIn("f" * 63, out)
         self.assertIn("99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3", out)
 

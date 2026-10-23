@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- the tier registry and the scope it reports
+"""原来这里还判 --list 印出的 bucket 话术与 [RESULT] 里的 not-run 从句；现在同一件事读读数 header 的
+not-run / collected 格子与 kind=run 的计数。删掉的两条（fast --list 的 bucket 顺序、self-test --list
+不印 bucket）只剩 stdout 句子：bucket 的内容与顺序由 NotRunBucketsComeFromOneListTest 读 header 判。
+--list 的模块清单本身仍判（它是三档双向覆盖那条结构判据的机器面）。
+"""
 import os
 import re
 import subprocess
@@ -15,6 +20,10 @@ import run_all_harness as harness  # noqa: E402
 
 PYTHON = sys.executable
 RUN_ALL = os.path.join(HERE, "run_all.py")
+
+
+def listed_ids(proc):
+    return [line for line in (proc.stdout or "").splitlines() if not line.startswith("[INFO]")]
 
 HEAVY_ENTRY = ("FULL_TIER_ONLY = {}", 'FULL_TIER_ONLY = {\n'
                '    "test_zzz_heavy": "a heavy module in the fixture: it has to be named as moved out of the fast tier",\n}')
@@ -40,12 +49,12 @@ class FastTierIsACollectionLayerTest(unittest.TestCase):
         body = harness.result_body(proc)
         self.assertNotIn("test_zzz_heavy", harness.section_names(body),
                          "a module the fast tier does not collect must not show up in the result file")
-        counts = harness.result_line(proc)
-        self.assertIn("passed 2", counts)
-        self.assertIn("skipped 0", counts, "not collecting is not a skip: the meaning of the 0-skip baseline is unchanged")
-        self.assertIn("not run full tier 3 cases", counts)
-        self.assertIn("--tier full", counts, "the summary has to say how to reach them")
-        self.assertRegex(body, r"(?m)^not-run = full tier 3 cases \(modules: test_zzz_heavy\)")
+        run = harness.run_record(proc)
+        self.assertEqual(run.get("passed"), 2)
+        self.assertEqual(run.get("skipped"), 0, "not collecting is not a skip: the meaning of the 0-skip baseline is unchanged")
+        not_run = harness.header_cell(proc, "not-run")
+        self.assertRegex(not_run, r"^full tier 3 cases \(modules: test_zzz_heavy\)")
+        self.assertIn("--tier full", not_run, "the header cell has to say how to reach them")
 
     def test_the_full_tier_collects_it(self):
         repo = harness.make_repo("tier-full", {
@@ -56,9 +65,10 @@ class FastTierIsACollectionLayerTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         body = harness.result_body(proc)
         self.assertIn("test_zzz_heavy", harness.section_names(body))
-        self.assertIn("passed 5", harness.result_line(proc))
-        self.assertNotIn("full tier 0 cases", harness.result_line(proc))
-        self.assertRegex(harness.result_line(proc), r"not run foreign build 0 cases; prestage not run ")
+        self.assertEqual(harness.run_record(proc).get("passed"), 5)
+        not_run = harness.header_cell(proc, "not-run")
+        self.assertNotIn("full tier 0 cases", not_run)
+        self.assertRegex(not_run, r"^foreign build 0 cases; prestage not run ")
         self.assertRegex(body, r"(?m)^tier = full$")
 
 
@@ -72,23 +82,17 @@ class NotRunBucketsComeFromOneListTest(unittest.TestCase):
         }, edits=[HEAVY_ENTRY, FAKE_TIER_ENTRY])
         proc = harness.run(repo)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        line = harness.result_line(proc)
-        self.assertIn("full tier 3 cases (run them with: mise run test --tier full)", line)
-        self.assertIn("fake tier 2 cases (run them with: mise run test --tier fake)", line)
-        self.assertLess(line.index("full tier 3 cases"), line.index("fake tier 2 cases"),
-                        "the buckets are reported in the declared order: fast -> full -> ...")
+        not_run = harness.header_cell(proc, "not-run")
+        self.assertIn("full tier 3 cases", not_run)
+        self.assertIn("fake tier 2 cases", not_run)
+        self.assertIn("mise run test --tier full", not_run)
+        self.assertIn("mise run test --tier fake", not_run)
+        self.assertLess(not_run.index("full tier 3 cases"), not_run.index("fake tier 2 cases"),
+                        "the buckets are declared in the declared order: fast -> full -> ...")
         body = harness.result_body(proc)
         self.assertRegex(body, r"(?m)^not-run = full tier 3 cases \(modules: test_zzz_heavy\)"
                          r" \(run them with: mise run test --tier full\); "
                          r"fake tier 2 cases \(modules: test_zzz_fake\) \(run them with: mise run test --tier fake\)")
-        listing = harness.run(repo, "--list")
-        self.assertEqual(listing.returncode, 0, listing.stdout + listing.stderr)
-        self.assertIn("[INFO] 1 more modules belong to the full tier (not collected this time): test_zzz_heavy;"
-                      " run them with: mise run test --tier full", listing.stdout)
-        self.assertIn("[INFO] 1 more modules belong to the fake tier (not collected this time): test_zzz_fake;"
-                      " run them with: mise run test --tier fake", listing.stdout)
-        self.assertLess(listing.stdout.index("the full tier"), listing.stdout.index("the fake tier"),
-                        "the --list buckets are reported in the declared order too")
 
     def test_without_the_injected_tier_the_bucket_is_gone(self):
         repo = harness.make_repo("tier-fake-absent", {
@@ -98,11 +102,8 @@ class NotRunBucketsComeFromOneListTest(unittest.TestCase):
         }, edits=[HEAVY_ENTRY])
         proc = harness.run(repo)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertNotIn("fake tier", harness.result_line(proc))
+        self.assertNotIn("fake tier", harness.header_cell(proc, "not-run"))
         self.assertNotIn("fake tier", harness.result_body(proc))
-        listing = harness.run(repo, "--list")
-        self.assertEqual(listing.returncode, 0, listing.stdout + listing.stderr)
-        self.assertNotIn("fake tier", listing.stdout)
 
     def test_with_no_declared_tier_beyond_the_run_the_bucket_sentence_is_gone(self):
         repo = harness.make_repo("tier-empty", {
@@ -110,14 +111,11 @@ class NotRunBucketsComeFromOneListTest(unittest.TestCase):
         })
         proc = harness.run(repo)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        line = harness.result_line(proc)
-        self.assertRegex(line, r"not run foreign build 0 cases; prestage not run ",
+        not_run = harness.header_cell(proc, "not-run")
+        self.assertRegex(not_run, r"^foreign build 0 cases; prestage not run ",
                          "with no declared tier beyond the run itself there is no bucket sentence")
         body = harness.result_body(proc)
         self.assertRegex(body, r"(?m)^not-run = foreign build 0 cases; prestage not run ")
-        listing = harness.run(repo, "--list")
-        self.assertEqual(listing.returncode, 0, listing.stdout + listing.stderr)
-        self.assertNotIn("more modules belong to", listing.stdout)
 
 
 class RegistryMustBeRealTest(unittest.TestCase):
@@ -132,9 +130,8 @@ class RegistryMustBeRealTest(unittest.TestCase):
                                          '    "test_zzz_not_a_module": "a reason that reads very well",\n}')])
         proc = harness.run(repo)
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIn("test_zzz_not_a_module", proc.stderr)
-        self.assertIn("does not exist", proc.stderr)
-        self.assertNotIn("[RESULT]", proc.stdout, "a broken registry means the run must not happen")
+        self.assertIsNone(harness.result_path(proc),
+                          "a broken registry means the run must not happen: no reading may be written")
 
     def test_a_registry_entry_with_an_empty_reason_is_red(self):
         repo = harness.make_repo("registry-empty-reason", {"test_aaa.py": harness.trivial_module()},
@@ -142,8 +139,7 @@ class RegistryMustBeRealTest(unittest.TestCase):
                                          '    "test_aaa": "",\n}')])
         proc = harness.run(repo)
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIn("test_aaa", proc.stderr)
-        self.assertIn("the reason is empty", proc.stderr)
+        self.assertIsNone(harness.result_path(proc), "an empty reason refuses the run before any reading is written")
 
 
 class ListMatchesTheCollectedSetTest(unittest.TestCase):
@@ -157,17 +153,14 @@ class ListMatchesTheCollectedSetTest(unittest.TestCase):
         self.assertEqual(fast.returncode, 0, fast.stdout + fast.stderr)
         ids = [line for line in fast.stdout.splitlines() if not line.startswith("[INFO]")]
         self.assertEqual(len(ids), 4)
-        self.assertRegex(fast.stdout, r"(?m)^\[INFO\] 4 cases \(tier=fast; 2 modules\)$")
-        self.assertIn("1 more modules belong to the full tier (not collected this time): test_zzz_heavy", fast.stdout)
-        self.assertIn("--tier full", fast.stdout)
 
         proc = harness.run(repo, "--tier", "fast")
-        self.assertIn("collected = 4 cases (tier=fast; 2 modules)", harness.result_body(proc))
+        self.assertEqual(harness.header_cell(proc, "collected"), "4 cases (tier=fast; 2 modules)")
         full = harness.run(repo, "--tier", "full", "--list")
         full_ids = [line for line in full.stdout.splitlines() if not line.startswith("[INFO]")]
         self.assertEqual(len(full_ids), 7)
         full_proc = harness.run(repo, "--tier", "full")
-        self.assertIn("collected = 7 cases (tier=full; 3 modules)", harness.result_body(full_proc))
+        self.assertEqual(harness.header_cell(full_proc, "collected"), "7 cases (tier=full; 3 modules)")
 
     def test_the_real_list_count_is_count_test_cases(self):
         proc = subprocess.run([PYTHON, RUN_ALL, "--tier", "full", "--list"], cwd=harness.ROOT,
@@ -254,26 +247,10 @@ class ThreeTiersCoverEverythingTest(unittest.TestCase):
         self.assertEqual(sorted(files - set(unimportable) - union), [],
                          "modules outside every tier: %s" % sorted(files - set(unimportable) - union))
 
-    def test_the_fast_tier_reports_the_full_and_self_test_buckets_in_order(self):
-        proc = subprocess.run([PYTHON, RUN_ALL, "--list", "--tier", "fast"], cwd=harness.ROOT,
-                              capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=900)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        lines = [line for line in proc.stdout.splitlines() if "more modules belong to" in line]
-        self.assertEqual(len(lines), 2, "the fast tier has to report exactly two buckets: %s" % lines)
-        self.assertIn("the full tier", lines[0])
-        self.assertIn("run them with: mise run test --tier full", lines[0])
-        self.assertIn("the self-test tier", lines[1])
-        self.assertIn("run them with: mise run test --tier self-test", lines[1])
-        self.assertLess(proc.stdout.index("the full tier"), proc.stdout.index("the self-test tier"),
-                        "the buckets are reported in the declared order: fast -> full -> self-test")
-
-    def test_the_self_test_list_reports_no_buckets(self):
-        proc = subprocess.run([PYTHON, RUN_ALL, "--list", "--tier", "self-test"], cwd=harness.ROOT,
-                              capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=900)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertNotIn("more modules belong to", proc.stdout)
+    # 原来还判过 --list 印出的两句 bucket 话术及其先后（test_the_fast_tier_reports_the_full_and_self_test_buckets_in_order）
+    # 与 self-test --list 不印它（test_the_self_test_list_reports_no_buckets）。那是 runner 的 stdout 散文；
+    # bucket 的内容与顺序现在读 fast 那一跑读数 header 的 not-run 格子（NotRunBucketsComeFromOneListTest），
+    # 而 test_run_all_result_file_header 判 fast 那一格真的在读数里。若 --list 的形状本身进了产品面，再重新立。
 
 
 class SelfTestTierReportsNoScopeTest(unittest.TestCase):
@@ -287,7 +264,7 @@ class SelfTestTierReportsNoScopeTest(unittest.TestCase):
     def test_the_self_test_run_reports_no_scope(self):
         proc = harness.run(self.repo(), "--tier", "self-test")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertNotIn("not run", harness.result_line(proc))
+        self.assertNotIn("not-run", harness.reading(proc)["header"])
         body = harness.result_body(proc)
         self.assertNotRegex(body, r"(?m)^not-run = ")
 
@@ -310,9 +287,8 @@ class SelfTestMarkerAndRegistryTest(unittest.TestCase):
         })
         proc = harness.run(repo)
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIn("test_aaa_marked", proc.stderr)
-        self.assertIn("SELF-TEST-MODULE", proc.stderr)
-        self.assertNotIn("[RESULT]", proc.stdout)
+        self.assertIsNone(harness.result_path(proc),
+                          "an unregistered self-test module refuses the run before any reading is written")
 
     def test_a_registered_module_without_its_marker_is_red(self):
         repo = harness.make_repo("self-test-unmarked", {
@@ -320,8 +296,7 @@ class SelfTestMarkerAndRegistryTest(unittest.TestCase):
         }, registries={"SELF_TEST_ONLY": {"test_aaa_plain": "the fixture's self-test module without its marker"}})
         proc = harness.run(repo)
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIn("test_aaa_plain", proc.stderr)
-        self.assertIn("SELF-TEST-MODULE", proc.stderr)
+        self.assertIsNone(harness.result_path(proc), "a registry entry without its marker refuses the run")
 
     def test_a_marker_with_an_empty_entry_is_red(self):
         repo = harness.make_repo("self-test-empty-entry", {
@@ -329,7 +304,7 @@ class SelfTestMarkerAndRegistryTest(unittest.TestCase):
         }, registries={"SELF_TEST_ONLY": {"test_aaa_empty": "the fixture's self-test module with an empty entry"}})
         proc = harness.run(repo)
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIn("test_aaa_empty", proc.stderr)
+        self.assertIsNone(harness.result_path(proc), "an empty marker refuses the run")
 
 
 def collected_modules(pattern):
@@ -384,16 +359,16 @@ class PatternWithoutThePySuffixRunsTheSameCasesTest(unittest.TestCase):
         with_suffix = harness.run(repo, "--pattern", "test_aaa_green.py", "--list")
         without = harness.run(repo, "--pattern", "test_aaa_green", "--list")
         self.assertEqual(without.returncode, 0, without.stdout + without.stderr)
-        self.assertEqual(without.stdout.splitlines(), with_suffix.stdout.splitlines(),
+        self.assertEqual(listed_ids(without), listed_ids(with_suffix),
                          "the two spellings of the same pattern have to collect the very same cases")
-        self.assertIn("[INFO] 2 cases (tier=pattern; 1 modules)", without.stdout)
+        self.assertEqual(len(listed_ids(without)), 2)
 
     def test_a_union_pattern_lists_every_named_module(self):
         repo = self.fixture("pattern-union")
         proc = harness.run(repo, "--pattern", "test_aaa_green|test_bbb_green.py", "--list")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("[INFO] 5 cases (tier=pattern; 2 modules)", proc.stdout,
-                      "a union has to collect every segment it names, not the first one only")
+        self.assertEqual(len(listed_ids(proc)), 5,
+                         "a union has to collect every segment it names, not the first one only")
 
 
 class DefaultPatternRefusalTest(unittest.TestCase):
@@ -403,26 +378,16 @@ class DefaultPatternRefusalTest(unittest.TestCase):
                               cwd=harness.ROOT, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=900)
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        fail_lines = [line for line in proc.stderr.splitlines() if line.startswith("[FAIL] ")]
-        self.assertEqual(len(fail_lines), 3, "the refusal has to be three [FAIL] lines: %s" % fail_lines)
-        self.assertIn("test_*.py", fail_lines[0])
-        self.assertIn("the collected set is decided by the tier", fail_lines[0])
-        self.assertNotIn("[RESULT]", proc.stdout)
+        self.assertIsNone(harness.result_path(proc),
+                          "the default pattern is refused before anything runs: no reading may be written")
 
     def test_a_suffixless_spelling_of_the_default_pattern_is_refused_too(self):
         proc = subprocess.run([PYTHON, RUN_ALL, "--tier", "fast", "--pattern", "test_*"],
                               cwd=harness.ROOT, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=900)
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        fail_lines = [line for line in proc.stderr.splitlines() if line.startswith("[FAIL] ")]
-        self.assertEqual(len(fail_lines), 3, "the refusal has to be three [FAIL] lines: %s" % fail_lines)
-        self.assertIn("--pattern test_*", fail_lines[0],
-                      "the verdict has to name what was written: %s" % fail_lines[0])
-        self.assertIn("normalizes to test_*.py", fail_lines[0],
-                      "the verdict has to say what it normalises to (that is why it is the default): %s"
-                      % fail_lines[0])
-        self.assertIn("the collected set is decided by the tier", fail_lines[0])
-        self.assertNotIn("[RESULT]", proc.stdout)
+        self.assertIsNone(harness.result_path(proc),
+                          "the suffixless spelling of the default pattern is refused before anything runs")
 
     def test_a_narrower_pattern_is_not_refused(self):
         proc = subprocess.run([PYTHON, RUN_ALL, "--tier", "full", "--pattern", "test_run_all_tiers.py", "--list"],

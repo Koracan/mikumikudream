@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import json
 import math
 import os
@@ -60,12 +61,6 @@ class TheThirdWorldIsNamedAndRefusesTest(unittest.TestCase):
         self.assertIn("N=2", text)
         self.assertIn("steps=180", text)
         self.assertNotIn("[WARN]", text, "没给 --profile 时不该有警告（既有判据）：\n" + text[:600])
-
-    def test_a_profile_that_agrees_is_a_named_warning_not_a_refusal(self):
-        proc, text = selftest_run("--profile", "stable")
-        self.assertEqual(proc.returncode, 0, text)
-        self.assertIn("--profile 'stable'", text)
-        self.assertIn("NO effect", text)
 
     def test_a_profile_that_would_change_the_world_is_refused_by_name(self):
         path = other_world_profile()

@@ -1,3 +1,4 @@
+"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import json
 import math
 import os
@@ -468,24 +469,6 @@ class ClampWarningTest(PhysicsCase):
         body = body_of(data, "clamp_negative")
         self.assertEqual(body["angular_damping_file"], -1.0)
         self.assertEqual(body["angular_damping_effective"], 0.0)
-
-    def test_warnings_state_the_consequence(self):
-        warnings = self.data["warnings"]
-        clipped = [w for w in warnings if "out of range and Bullet 2.76 clamps it" in w]
-        self.assertEqual(len(clipped), 4, warnings)
-        for text in clipped:
-            self.assertIn("btRigidBody.cpp:149-153", text)
-            self.assertIn("Consequence:", text)
-        angular = [w for w in clipped if "angular damping 2" in w][0]
-        self.assertIn("tilt_clamped", angular)
-        self.assertIn("clamps it to 1", angular)
-        self.assertIn("forced to zero on every step", angular)
-        self.assertIn("cannot keep spinning", angular)
-        self.assertIn("still tips flat", angular)
-        linear = [w for w in clipped if "linear damping 1.5" in w][0]
-        self.assertIn("cannot fall, slide or coast", linear)
-        negative = [w for w in clipped if "linear damping -0.5" in w][0]
-        self.assertIn("no damping at all", negative)
 
     def test_linear_clamp_freezes_the_body_in_mid_air(self):
         data = self.data

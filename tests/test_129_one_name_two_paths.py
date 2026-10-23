@@ -5,6 +5,8 @@
 原来 test_it_still_writes_the_recorded_bytes 用上一版产物 sha/字节数/sample 数钉住无头那条路；
 那是旧录制 pin。现在同一条事实改判两次同输入的字节相等，并与同一跑另一条路的第一行逐字节对账。
 重新立旧 pin 的条件：只有重放某次历史验收时才该做一次，写在票面，不进测试。
+
+票 05 削过：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import ast
@@ -744,10 +746,6 @@ class TheDeclarationTableSaysWhichPathTakesWhatTest(unittest.TestCase):
                          "naming a model must be optional on the interactive path (the headless path's own"
                          " requirement is its own refusal): %r" % params.get(PIN))
 
-    def test_the_exit_reports_this_row_in_exactly_one_block(self):
-        rows = [entry for entry in self.payload.get("operators") or [] if entry.get("name") == NAME]
-        self.assertEqual(len(rows), 1, "the exit reports %s in %d blocks (one name carries one table): %r"
-                         % (NAME, len(rows), rows))
 
 
 if __name__ == "__main__":

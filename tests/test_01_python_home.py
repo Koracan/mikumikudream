@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「python home source: portable」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import os
 import re
 import shutil
@@ -210,17 +211,10 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         proc = run([os.path.join(root, "mmdm.exe"), "--python-info"], cwd=root, env=unset_mmdm_env())
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("python home source: portable", blob, blob)
         self.assertIn("python abi: ", blob, blob)
-        self.assertIn("baked MMDM_PYTHON_HOME:", blob, blob)
         self.assertIn("[candidate]", blob, "the candidate table must be printed line by line (including the ones looked for but absent):\n" + blob)
         self.assertIn(norm(os.path.join(root, "python")).lower(), norm(blob).lower(), blob)
         self.assertNotIn("[TRACE]", blob)
-
-    def test_the_flag_rejects_an_extra_argument(self):
-        proc = run([MMDM, "--python-info", "extra"], env=unset_mmdm_env())
-        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIn("--python-info takes no arguments", proc.stderr)
 
     def test_the_pth_file_is_named_after_the_abi(self):
         root = self.stage("pth-name")
@@ -313,7 +307,6 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         proc = run([os.path.join(root, "mmdm.exe"), "--python-info"], cwd=root, env=unset_mmdm_env())
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("python home source: baked", blob, blob)
         self.assertIn("[WARN]", blob,
                       "the fallback needs a visible notice (silently reusing the build machine path is the failure mode ticket 01 exists to kill)")
         baked, _info = baked_home(root)

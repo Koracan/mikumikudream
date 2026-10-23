@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「NOT ONE camera key」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import hashlib
 import json
@@ -334,8 +335,6 @@ class DefaultCameraFallbackTest(CameraComparison):
             self.assertEqual(sample["camera"]["source"], "vmd-key-defaults")
             self.assertFalse(sample["camera"]["from_track"])
         blob = text_of(self.proc)
-        self.assertIn("NOT ONE camera key", blob,
-                      "falling back to the default camera has to be stated in the log (the same bookkeeping as ticket 14 section 13.7):\n%s" % blob)
 
     def test_the_fallback_is_exactly_the_vmd_key_defaults(self):
         for sample in self.data["requests"]:

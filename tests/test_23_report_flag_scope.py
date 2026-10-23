@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import json
 import os
 import re
@@ -115,11 +116,6 @@ class OutOfScopeFlagGuardTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("[OK] report --verify", proc.stdout)
 
-    def test_plain_artifacts_is_unchanged(self):
-        proc, document = report_json(self.manifest)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("h1", document)
-        self.assertEqual(document["h1"]["mode"], "stability")
 
 
 class ExitCodeIsTheVerdictTest(unittest.TestCase):

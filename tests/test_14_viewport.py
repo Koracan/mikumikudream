@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「NOT ONE camera key」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import hashlib
 import json
@@ -292,7 +293,6 @@ class ViewportDataPathTest(unittest.TestCase):
         self.assertEqual(data["camera"]["fov"], 30)
         self.assertTrue(data["camera"]["perspective"])
         self.assertEqual([round(v, 6) for v in data["camera"]["look_at"]], [0.0, 10.0, 0.0])
-        self.assertIn("NOT ONE camera key", blob, "the log has to name this fact:\n%s" % blob)
 
     def test_viewport_size_changes_the_aspect_and_therefore_the_projection(self):
         _proc, wide, _path = dump_json("aspect-wide.json", "--viewport-size", "1280x800",
@@ -367,7 +367,6 @@ class ViewportInjectionTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("999999", blob, "out of range has to name that vertex number:\n%s" % blob)
-        self.assertIn("out of range", blob, blob)
 
     def test_bad_instance_spec_is_refused_by_name(self):
         path = os.path.join(TMP, "bad-instances.json")
@@ -447,7 +446,6 @@ class ViewportRenderModeTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0,
                             "no RHI can be obtained offscreen => it has to fail (no pretending it drew):\n%s"
                             % blob)
-        self.assertIn("has no RHI at all", blob, "it has to name that the top-level window has no RHI:\n%s" % blob)
         self.assertFalse(os.path.exists(shot), "on failure it must not leave half a PNG behind")
 
     def test_the_two_shapes_are_two_entries_and_each_takes_only_its_own(self):

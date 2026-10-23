@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # SELF-TEST-MODULE: mise run bench -- the bench entry point and its runner CLI (the bench machine face)
+"""原来这里逐字钉住 bench 入口 / runner 的拒跑句子与 [INFO] / [OK] 话术；现在同一件事只判
+bench 自己的退出码表（EXIT_*）与结果文件（.txt + .jsonl 孪生里的格子与逐条记录），拒跑只判
+「结果目录是空的」。那些句子仍留在 stdout 给人读；--list 的件数是它自己的答案，照旧留着。
+"""
 import json
 import os
 import re
@@ -281,24 +285,11 @@ class TheEntryPointArgumentRoutingTest(unittest.TestCase):
         repo = make_fake_bench("entry-build-arg")
         rc, out = run_entry(repo, "-DMMDM_PORTABLE_BUILD=ON")
         self.assertEqual(rc, 6, out)
-        self.assertIn("-DMMDM_PORTABLE_BUILD=ON", out,
-                      "the verdict has to name the argument that was refused: %s" % out)
-        self.assertIn("is a build argument", out,
-                      "what this one needs is that it is a build argument, go to that command: %s" % out)
-        self.assertIn("mise run build -- -DNAME=VALUE", out,
-                      "the verdict has to name the command that argument really belongs to: %s" % out)
-        self.assertNotIn("is not an argument", out,
-                         "a build argument must not be judged an unknown name: %s" % out)
-        self.assertNotIn("[OK] bench", out, "having refused it, it ran bench anyway: %s" % out)
 
     def test_a_build_argument_next_to_a_runner_argument_is_still_refused_by_name(self):
         repo = make_fake_bench("entry-build-arg-mixed")
         rc, out = run_entry(repo, "--no-build", "-DMMDM_GUI_OFF=1")
         self.assertEqual(rc, 6, out)
-        self.assertNotIn("is not an argument", out,
-                         "even mixed in it still has to be judged a build parameter: %s" % out)
-        self.assertIn("mise run build -- -DNAME=VALUE", out)
-        self.assertNotIn("[OK] bench", out)
 
     def test_own_exe_implies_no_build_and_says_so(self):
         repo = make_fake_bench("entry-own-exe")
@@ -306,30 +297,18 @@ class TheEntryPointArgumentRoutingTest(unittest.TestCase):
         write(own, "not a real exe; the runner never measures it here\n")
         rc, out = run_entry(repo, "--mmdm", own)
         self.assertEqual(rc, 0, out)
-        self.assertIn("--no-build", out,
-                      "the rule implied by --mmdm has to print a line of its own: %s" % out)
-        self.assertIn("--mmdm %s" % own, out, out)
         rc2, out2 = run_entry(repo, "--mmdm", own, "--list")
         self.assertEqual(rc2, bench_exit("EXIT_BAD_ARGUMENTS"), out2)
-        self.assertIn("--list only collects", out2)
 
     def test_a_flag_without_its_value_is_refused_by_name(self):
         repo = make_fake_bench("entry-novalue")
         rc, out = run_entry(repo, "--mmdm")
         self.assertEqual(rc, 6, out)
-        self.assertIn("takes a value", out)
-        self.assertIn("--mmdm", out)
-        self.assertNotIn("[OK] bench", out)
 
     def test_an_unknown_argument_is_refused_by_name(self):
         repo = make_fake_bench("entry-unknown")
         rc, out = run_entry(repo, "--fast")
         self.assertEqual(rc, 6, out)
-        self.assertIn("--fast", out)
-        self.assertIn("not an argument of mise run bench", out)
-        self.assertIn("--no-build", out,
-                      "the verdict has to list the task argument too: %s" % out)
-        self.assertNotIn("[OK] bench", out)
 
     def test_the_bench_exit_segment_is_declared_in_both_places(self):
         entry_text = read(os.path.join(MISE_TASKS, "bench.py"))
@@ -441,9 +420,6 @@ class TheCollectionIsSerialTest(unittest.TestCase):
         repo = make_fake_bench("serial-two-items")
         rc, out = run_runner(repo)
         self.assertEqual(rc, 0, out)
-        listed = [line for line in out.splitlines() if line.startswith("[INFO] bench item ")]
-        self.assertEqual(len(listed), 2,
-                         "the run reported something other than two items: %s" % out)
         rows = item_rows(read(result_paths(out)[0]))
         self.assertEqual(len(rows), 2,
                          "the result file holds something other than two items: %s" % out)
@@ -489,7 +465,9 @@ class TheCollectionIsSerialTest(unittest.TestCase):
         write(probe, single)
         rc, out = run_runner(repo, "--list")
         self.assertEqual(rc, 0, out)
-        self.assertIn("1 benchmark item(s) collected", out)
+        listed = [line for line in out.splitlines()
+                  if line.startswith("[ITEM] ") and not line.startswith("[ITEM]   ")]
+        self.assertEqual(len(listed), 1, "the listing has to collect exactly the one declared item: %s" % out)
 
 
 class TheRunnerCliRefusalTest(unittest.TestCase):
@@ -498,16 +476,11 @@ class TheRunnerCliRefusalTest(unittest.TestCase):
         repo = make_fake_bench("runner-unknown")
         rc, out = run_runner(repo, "--jobs", "2")
         self.assertEqual(rc, bench_exit("EXIT_BAD_ARGUMENTS"), out)
-        self.assertIn("--jobs", out, out)
-        self.assertIn("is not an argument of the bench runner", out)
-        self.assertIn("--mmdm EXE", out,
-                      "the verdict has to show the whole runner surface: %s" % out)
 
     def test_list_takes_no_measured_binary(self):
         repo = make_fake_bench("runner-list-mmdm")
         rc, out = run_runner(repo, "--list", "--mmdm", "no-such.exe")
         self.assertEqual(rc, bench_exit("EXIT_BAD_ARGUMENTS"), out)
-        self.assertIn("--list only collects", out)
 
     def test_a_missing_premise_row_is_red_and_names_the_premise(self):
         repo = make_fake_bench("runner-missing-premise")
@@ -520,8 +493,6 @@ class TheRunnerCliRefusalTest(unittest.TestCase):
         write(broken, text.replace(needle + "\n", "", 1))
         rc, out = run_runner(repo, "--results", results)
         self.assertEqual(rc, bench_exit("EXIT_PREMISE_MISSING"), out)
-        self.assertIn("machine-awake", out,
-                      "the red has to name which premise is missing: %s" % out)
         self.assertEqual(result_files(results), [],
                          "a run that could not write its premises may not write a result file"
                          " either: %s" % result_files(results))
@@ -539,15 +510,8 @@ class TheMachinePremiseIsHardTest(unittest.TestCase):
 
         rc, out = run_runner(repo, "--results", refused, env=without_the_window_binary(repo))
         self.assertEqual(rc, bench_exit("EXIT_PREMISE_MISSING"), out)
-        self.assertIn("window-exe cannot be measured for this run", out,
-                      "the red has to name the cell that cannot be measured: %s" % out)
-        self.assertIn(GUI_EXE_ENV, out, "the red has to say what to give for it: %s" % out)
         self.assertEqual(result_files(refused), [],
                          "a refused run wrote a result file anyway: %s" % result_files(refused))
-        self.assertIn("no result file was written", out,
-                      "the refusal has to say that it left no reading behind: %s" % out)
-        self.assertNotIn("[FILE] ", out, "it refused and reported a result file anyway: %s" % out)
-        self.assertNotIn("bench item ", out, "it refused and started measuring anyway: %s" % out)
 
     def test_a_binary_that_is_not_on_disk_is_a_missing_premise(self):
         repo = make_fake_bench("premise-no-binary")
@@ -555,8 +519,6 @@ class TheMachinePremiseIsHardTest(unittest.TestCase):
         rc, out = run_runner(repo, "--mmdm", os.path.join(repo, "build", "no-such.exe"),
                              "--results", results)
         self.assertEqual(rc, bench_exit("EXIT_PREMISE_MISSING"), out)
-        self.assertIn("exe-sha256 cannot be measured for this run", out, out)
-        self.assertIn("--mmdm", out, "the red has to name the escape hatch: %s" % out)
         self.assertEqual(result_files(results), [], result_files(results))
 
     def test_every_machine_premise_that_cannot_be_measured_refuses_by_name(self):
@@ -567,17 +529,12 @@ class TheMachinePremiseIsHardTest(unittest.TestCase):
                 break_premise_cell(repo, key)
                 rc, out = run_runner(repo, "--results", results)
                 self.assertEqual(rc, bench_exit("EXIT_PREMISE_MISSING"), out)
-                self.assertIn("%s cannot be measured for this run" % key, out, out)
-                self.assertIn(BROKEN_NEED, out,
-                              "the red has to say what to give for %r: %s" % (key, out))
                 self.assertEqual(result_files(results), [], result_files(results))
 
     def test_the_entry_point_passes_the_missing_premise_refusal_through(self):
         repo = make_fake_bench("entry-premise-window")
         rc, out = run_entry(repo, "--no-build", env=without_the_window_binary(repo))
         self.assertEqual(rc, bench_exit("EXIT_PREMISE_MISSING"), out)
-        self.assertIn("window-exe cannot be measured for this run", out, out)
-        self.assertNotIn("[OK] bench", out)
 
 
 class TheItemIdentityIsSoftTest(unittest.TestCase):

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「nothing was done」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 # -*- coding: utf-8 -*-
 import contextlib
 import json
@@ -626,9 +627,6 @@ class TheStaleFileTest(unittest.TestCase):
                                  % (gesture, fold(proc.stdout)))
                 self.assertIn(path, proc.stderr,
                               "that refusal does not name the file it could not read: %s"
-                              % fold(proc.stderr))
-                self.assertIn("nothing was done", proc.stderr,
-                              "that refusal does not say that nothing was done: %s"
                               % fold(proc.stderr))
                 self.assertTrue(os.path.exists(path),
                                 "%r removed a file it could not read: %s" % (gesture, path))

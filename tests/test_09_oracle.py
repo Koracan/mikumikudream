@@ -4,6 +4,8 @@
 原来 real-dump-as-ours 那条用例末尾钉住 chain-hang.dump_bones.jsonl 的 sha256；
 那份合成基线是旧录制的产物，pin 只把这一棵树钉在上一版。现在只判这跑里的 ours/oracle 两侧真的不同、
 读到的 ours 就是 BASELINE 的当前字节。重新立 pin 的条件：某次采集重放，写在票面。
+
+票 05 削过：原来这里钉的是1 条英文句子断言（例如「the absolute values of frame 0 are not comparable」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 """
 import json
 import os
@@ -304,7 +306,6 @@ class H2CompareTest(unittest.TestCase):
         self.assertEqual(payload["window"]["frames_analyzed"], 51, payload["window"])
         self.assertEqual(payload["window"]["first_analyzed_frame"], 10, payload["window"])
         self.assertIs(payload["window"]["frame_zero_absolute_not_comparable"], True, payload["window"])
-        self.assertIn("the absolute values of frame 0 are not comparable", payload["window"]["note"], payload["window"])
         self.assertEqual([item["id"] for item in payload["criteria"]],
                          ["amplitude", "decay_tau", "dominant_frequency"])
         for criterion in payload["criteria"]:

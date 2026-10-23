@@ -33,6 +33,7 @@ subtexture 的算式（各家实现互相矛盾，本仓明写不做）、cpu �
 成对交付：每条判据旁边都有一条把坏读数喂进同一个判定函数的反证（两块取到同一区域、加算不比乘算亮、绕行之后
 颜色没变、subtexture 那块与没有球面的对照块不同、日志缺行 / 重行 / 条数不对），外加两次产品侧真注入：把球面
 uv 换成顶点自带的 uv（第三条判据红）、把 subtexture 当成乘算画（第四条判据红）。
+削过（票 05）：原来这里钉的是1 条英文句子断言（例如「without a sphere map」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 """
 import json
 import math
@@ -986,7 +987,6 @@ class TheCriteriaCanGoRedTest(unittest.TestCase):
         problems = no_sphere_problems("a doctored frame", (40, 60, 100), (153, 128, 102))
         self.assertTrue(problems, "a block whose material declares the subtexture mode but was drawn with a sphere"
                                   " map went green")
-        self.assertIn("without a sphere map", "\n".join(problems))
         print("[T169-reverse-subtexture] %s" % problems[0].replace("\n", " "))
 
     def test_a_missing_a_repeated_or_a_miscounted_subtexture_line_turns_the_log_criterion_red(self):

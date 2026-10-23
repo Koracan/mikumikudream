@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+"""原来这里在 stdout 上找 rc=7 与 not-run 那两句；现在读 stage 记录的 rc、header 的
+prestage / prestage-command 格子、verdict 格子与 kind=run 的计数。外部假 pack 自己打印的行
+（[FAKE-PACK] ...）照旧留着：那是外部工具的 stdout，被 runner 原样搬进读数转录。
+"""
 # SELF-TEST-MODULE: tests/run_all.py -- the shared packaging prestage
 import glob
 import os
@@ -91,8 +95,8 @@ class PackagingHappensOnceTest(unittest.TestCase):
         body = harness.result_body(proc)
         self.assertEqual(body.count("[STAGE] packaging happens exactly once"), 1, body[:2000])
         self.assertIn("[FAKE-PACK] staged", body)
-        self.assertIn("prestage = ran once: %s" % pack, body)
-        self.assertIn("passed %d" % len(run_all.PACKAGE_STAGE_CONSUMERS), harness.result_line(proc))
+        self.assertEqual(harness.header_cell(proc, "prestage"), "ran once: %s" % pack)
+        self.assertEqual(harness.run_record(proc).get("passed"), len(run_all.PACKAGE_STAGE_CONSUMERS))
 
     def test_a_failing_prestage_short_circuits_the_whole_run_and_names_itself(self):
         repo = consumer_repo("pack-fail")
@@ -103,16 +107,17 @@ class PackagingHappensOnceTest(unittest.TestCase):
                             "nothing was judged here: the product-red code would be a lie")
         self.assertNotEqual(proc.returncode, run_all.RUN_EXIT_REFUSED,
                             "the prestage did run; this is not a refusal")
-        self.assertIn("rc=7", proc.stdout + proc.stderr)
-        self.assertIn(pack, proc.stderr, "the short circuit has to name the command that failed")
-        self.assertIn("[FAKE-PACK] boom", proc.stderr)
+        stages = harness.records(proc, "stage")
+        self.assertEqual([row.get("rc") for row in stages], [7],
+                         "the stage record has to carry the real pack exit code: %r" % stages)
+        self.assertEqual(harness.header_cell(proc, "prestage-command"), pack)
         self.assertEqual(ran_modules(repo), [], "the prestage failed => not a single module may run")
         body = harness.result_body(proc)
         self.assertEqual(harness.section_names(body), [], "a short-circuited run has no module sections")
         self.assertIn("[STAGE] prestage failed => short-circuiting the whole run: rc=7 command=%s" % pack, body)
-        self.assertIn("not run everything", harness.result_line(proc))
-        self.assertIn("prestage = failed => short-circuiting the whole run", body)
-        self.assertIn("verdict = nothing-ran", body, body[:1500])
+        self.assertEqual(harness.header_cell(proc, "verdict"), "nothing-ran")
+        self.assertTrue(harness.header_cell(proc, "collected").startswith("0 cases"),
+                        harness.header_cell(proc, "collected"))
         self.assertEqual(len(invocations(repo)), 1)
 
     def test_no_consumer_means_no_pack(self):

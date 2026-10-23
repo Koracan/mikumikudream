@@ -325,6 +325,51 @@ def result_body(proc):
         return handle.read()
 
 
+def reading_from_path(path):
+    """一份已经写在盘上的读数：header 的格子 + 逐条记录（机读孪生）。没有就是空的那一份。"""
+    empty = {"path": path, "header": {}, "records": []}
+    if not path:
+        return empty
+    jsonl = os.path.splitext(path)[0] + ".jsonl"
+    if not os.path.isfile(jsonl):
+        return empty
+    with open(jsonl, "r", encoding="utf-8") as handle:
+        rows = [json.loads(line) for line in handle.read().splitlines() if line.strip()]
+    header = next((row["fields"] for row in rows if row.get("kind") == "header"), {})
+    return {"path": path, "header": header,
+            "records": [row for row in rows if row.get("kind") != "header"]}
+
+
+def reading(proc):
+    return reading_from_path(result_path(proc))
+
+
+def reading_from_text(text):
+    """一段 stdout 里只借 [FILE] 那个指针找到读数，不读它的句子。"""
+    for line in (text or "").splitlines():
+        if line.startswith("[FILE] "):
+            return reading_from_path(line[len("[FILE] "):].split(" (")[0].strip())
+    return {"path": None, "header": {}, "records": []}
+
+
+def header_cell(proc, key):
+    return reading(proc)["header"].get(key)
+
+
+def records(proc, kind):
+    return [row for row in reading(proc)["records"] if row.get("kind") == kind]
+
+
+def run_record(proc):
+    rows = records(proc, "run")
+    return rows[0] if rows else {}
+
+
+def case_records(proc, module=None):
+    rows = records(proc, "case")
+    return [row for row in rows if module is None or row.get("module") == module]
+
+
 def stdout_lines(proc):
     return [line for line in (proc.stdout or "").splitlines() if line.strip()]
 

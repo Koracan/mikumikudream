@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是4 条英文句子断言（例如「the main-checkout candidate is unavailable」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import contextlib
 import os
 import shutil
@@ -225,11 +226,6 @@ class TheMainCheckoutStepIsLoadBearingTest(unittest.TestCase):
                              os.path.join(self.wt, ".dsh", "vendor", "nanoem"))
             self.assertEqual(verify_qt.qt_root_auto(anchor=self.wt)[0],
                              os.path.join(self.wt, ".dsh", *QT_SUB))
-            self.assertIn("the main-checkout candidate is unavailable", ground_message(self.wt))
-            self.assertIn("the main-checkout candidate is unavailable", vendor_refs.vendor_site(self.wt).describe())
-            self.assertIn("the main-checkout candidate is unavailable",
-                          dsh_root.render(verify_qt.qt_candidates(anchor=self.wt))
-                          + dsh_root.main_note(dsh_root.main_checkout(self.wt)[1]))
             self.assertNotEqual(ground_file(self.wt),
                                 os.path.join(self.main, ".dsh", "ground", "sample.vmd"))
 
@@ -292,8 +288,6 @@ class TheGitStepIsRobustTest(unittest.TestCase):
             cands = dsh_root.candidates(("vendor",), anchor=self.anchor)
             self.assertTrue(all("main checkout" not in label for label, _path in cands), cands)
             self.assertTrue(cands[0][0].startswith("<anchor>"), cands)
-            self.assertIn("the main-checkout candidate is unavailable (counter-evidence: no git)",
-                          dsh_root.main_note(dsh_root.main_checkout(self.anchor)[1]))
             self.assertNotIn("main checkout", dsh_root.render(cands))
 
     def test_every_candidate_is_an_absolute_path_and_exists_checked(self):

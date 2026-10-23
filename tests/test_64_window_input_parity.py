@@ -3,6 +3,8 @@
 
 原来 shot-without-script 那条还判拒绝里没有旧 --op，是旧物已删；
 今天只判拒绝点名 python / --script 且不落文件。重新立旧输入缺席的判据：产品把入口参数表作为一格读数。
+
+票 05 削过：原来这里钉的是3 条英文句子断言（例如「no session yet」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -570,7 +572,6 @@ class WindowShotTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("--shot", blob, blob)
-        self.assertIn("no session yet", blob, blob)
         self.assertFalse(os.path.exists(out), "a refusal still wrote a file: %s" % out)
 
     def test_the_shot_offscreen_is_refused_by_name(self):
@@ -579,7 +580,6 @@ class WindowShotTest(ProbeCase):
         proc = run_probe(*(FIXTURE + [call("set_frame", frame=5)]), shot=out)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
-        self.assertIn("needs a REAL WINDOW", blob, blob)
         self.assertIn("offscreen", blob, blob)
         self.assertFalse(os.path.exists(out), "a refusal still wrote a file: %s" % out)
 
@@ -645,7 +645,6 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=15/15", blob)
-        self.assertIn("size + visibility checked on 8 of them", blob)
         self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are there by objectName (the interface text goes through the language catalogue, the criterion does not judge the wording): %s" % blob)
 
     def test_the_action_list_is_untouched(self):

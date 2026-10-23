@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「physics is NOT advanced」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import json
 import os
 import shutil
@@ -127,7 +128,6 @@ class ExportAbcFixtureTest(unittest.TestCase):
         self.assertEqual(manifest["physics"]["profile_name"], "none")
         self.assertEqual(manifest["physics"]["profile_sha256"], hashing.sha256_bytes(b"none"))
         self.assertEqual(manifest["physics"]["gravity"], [0, 0, 0])
-        self.assertIn("physics is NOT advanced", out)
 
     def test_face_indices_are_passed_through_unchanged(self):
         _, _, expected = self.export(self.drop_pmx, "faces.abc", motion=self.drop_vmd,
@@ -271,7 +271,6 @@ class ExportAbcFixtureTest(unittest.TestCase):
         self.assertNotEqual(process.returncode, 0)
         out = process.stdout + process.stderr
         self.assertIn("[FAIL]", out)
-        self.assertIn("does not exist", out)
 
 
     def test_two_runs_are_bit_identical(self):

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「disagree on physics.profile_sha256」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import json
 import os
 import shutil
@@ -169,14 +170,12 @@ class ComposeFailureTest(unittest.TestCase):
         bad = self.tampered("bad-physics.json", lambda doc: doc["physics"].__setitem__("profile_sha256", "0" * 64))
         proc, target = self.compose(self.bake_manifest + "," + bad, "composed-bad-physics.json")
         self.assertEqual(proc.returncode, 1, proc.stdout)
-        self.assertIn("disagree on physics.profile_sha256", proc.stderr or proc.stdout)
         self.assertFalse(os.path.exists(target), "on failure it must not leave a half-written manifest behind")
 
     def test_stale_sha_in_an_upstream_is_rejected(self):
         bad = self.tampered("bad-sha.json", lambda doc: doc["outputs"][0].__setitem__("sha256", "a" * 64))
         proc, target = self.compose(self.bake_manifest + "," + bad, "composed-bad-sha.json")
         self.assertEqual(proc.returncode, 1, proc.stdout)
-        self.assertIn("does not match the bytes on disk", proc.stderr or proc.stdout)
         self.assertIn("aaaa", proc.stderr or proc.stdout)
         self.assertFalse(os.path.exists(target))
 
@@ -185,7 +184,6 @@ class ComposeFailureTest(unittest.TestCase):
                             lambda doc: doc["inputs"][1].__setitem__("path", "no-such-motion.vmd"))
         proc, target = self.compose(bad, "composed-missing.json")
         self.assertEqual(proc.returncode, 1, proc.stdout)
-        self.assertIn("cannot re-hash inputs entry", proc.stderr or proc.stdout)
         self.assertFalse(os.path.exists(target))
 
     def test_compose_without_sources_is_rejected(self):

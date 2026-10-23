@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是8 条英文句子断言（例如「no such entry」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 # -*- coding: utf-8 -*-
 """mcp 前端能动作。
 
@@ -548,7 +549,6 @@ class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
                 gone = run_mcp([verb], self.data)
                 self.assertEqual(gone.returncode, 3, "%r is not 'no such entry' any more: %s"
                                  % (verb, fold(as_text(gone.stderr))))
-                self.assertIn("no such entry", as_text(gone.stderr), fold(as_text(gone.stderr)))
                 self.assertEqual(gone.stdout, b"", "%s wrote to stdout although it is not an entry" % verb)
 
     def test_the_usage_text_lists_the_two_verbs(self):
@@ -582,9 +582,6 @@ class TheDataRootAnswerIsDeliveredTest(unittest.TestCase):
                          "an answer that never got out was not refused by name (rc=%s): %s"
                          % (proc.returncode, fold(as_text(proc.stderr))))
         blob = as_text(proc.stderr)
-        self.assertIn("answer could not be written", blob,
-                      "the refusal does not name the lost answer: %s" % fold(blob))
-        self.assertIn("nothing was done", blob, fold(blob))
 
     def test_an_answer_that_breaks_after_the_first_line_is_a_named_refusal(self):
         proc = run_cli(["--data-dir"], self.data,
@@ -596,9 +593,6 @@ class TheDataRootAnswerIsDeliveredTest(unittest.TestCase):
                          "a half-delivered answer was not refused (rc=%s): %s"
                          % (proc.returncode, fold(as_text(proc.stderr))))
         blob = as_text(proc.stderr)
-        self.assertIn("last line could not be written", blob,
-                      "the refusal does not name which part was lost: %s" % fold(blob))
-        self.assertIn("the data dirs were created", blob, fold(blob))
 
     def test_an_answer_nobody_is_listening_for_is_a_named_refusal(self):
         read_fd, write_fd = os.pipe()
@@ -624,8 +618,6 @@ class TheDataRootAnswerIsDeliveredTest(unittest.TestCase):
         self.assertEqual(rc, 2,
                          "an answer nobody could receive left rc=%s (the judged-yes with a lost answer"
                          " shape): %s" % (rc, fold(blob)))
-        self.assertIn("answer could not be written", blob,
-                      "the refusal does not name the lost answer: %s" % fold(blob))
 
     def test_the_wrapper_names_what_it_received_when_the_child_cannot_deliver(self):
         answer = fixed_answer(0, op="run_operator")
@@ -639,10 +631,6 @@ class TheDataRootAnswerIsDeliveredTest(unittest.TestCase):
                          " written (rc=%s): %s / %s"
                          % (proc.returncode, fold(blob), fold(as_text(proc.stdout))))
         self.assertEqual(proc.stdout, b"", "a refusal wrote to stdout: %r" % proc.stdout[:200])
-        self.assertIn("the answer arrived as", blob,
-                      "the wrapper does not say how many bytes it received: %s" % fold(blob))
-        self.assertIn("answer could not be written", blob,
-                      "the wrapper does not carry the child's own reason: %s" % fold(blob))
 
 
 
