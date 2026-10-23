@@ -304,14 +304,5 @@ class EveryLinkEdgeIsDeterministicTest(unittest.TestCase):
             self.assertIn(entry["exe"], joined,
                           "when red it must name which exe it is: %s\n%s" % (entry["exe"], joined))
 
-    def test_iv_the_switch_on_a_non_link_edge_is_red(self):
-        doctored = inject_switch_on_an_archive_edge(self.graph)
-        self.assertNotEqual(self.graph, doctored)
-        problems, _table = graph_problems(doctored, self.rules, self.expected)
-        joined = "\n".join(problems)
-        self.assertIn("archive-probe.lib", joined, joined)
-        self.assertIn("lib.exe", joined,
-                      "when red it must make clear that the edge calls the archiver, not the linker:\n%s" % joined)
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

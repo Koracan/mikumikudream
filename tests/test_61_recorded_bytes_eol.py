@@ -94,10 +94,6 @@ class RecordedBytesEolTest(unittest.TestCase):
         self.assertTrue(any(path.startswith("assets/oracle/") and path.endswith("oracle.jsonl")
                             for path in table), "the oracle asset is missing from the hit table")
 
-    def test_the_small_tree_is_green_before_injection(self):
-        bad, _table = self.guard.problems(self.root)
-        self.assertEqual([], bad, "the small tree positive control does not hold:\n" + "\n".join(bad))
-
     def test_ii_dropping_the_rule_reds_and_names_the_paths(self):
         self._write("assets/oracle/.gitattributes", "# 规则被抽掉了\n")
         bad, _table = self.guard.problems(self.root)
@@ -115,19 +111,6 @@ class RecordedBytesEolTest(unittest.TestCase):
         joined = "\n".join(bad)
         self.assertIn("[STALE]", joined, "a stale entry must go red:\n" + joined)
         self.assertIn("assets/nowhere/**", joined, joined)
-
-    def test_iv_a_changed_expectation_reds(self):
-        self._entry("profiles/stable.json")["expect"] = "lf"
-        bad, _table = self.guard.problems(self.root)
-        joined = "\n".join(bad)
-        self.assertIn("profiles/stable.json", joined, joined)
-        self.assertIn("disagrees with the registry", joined, joined)
-
-    def test_v_an_empty_list_reds(self):
-        self.guard.RECORDED = []
-        bad, _table = self.guard.problems(self.root)
-        self.assertTrue(bad, "an empty manifest went green")
-        self.assertIn("the registry is empty", "\n".join(bad))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

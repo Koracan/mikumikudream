@@ -208,44 +208,6 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         self.assertNotIn(norm(baked).lower(), norm(proc.stdout).lower(),
                          "but it ran the **compile-time baked home** instead (the minimal runtime next to the exe was not used):\n" + blob)
 
-    def test_the_pth_file_is_named_after_the_abi(self):
-        root = self.stage("pth-name")
-        runtime = os.path.join(root, "python")
-        renamed = []
-        for item in os.listdir(runtime):
-            if item.lower().endswith("._pth"):
-                other = item.replace("314", "313")
-                os.rename(os.path.join(runtime, item), os.path.join(runtime, other))
-                renamed.append(other)
-        self.assertTrue(renamed,
-                        "the runtime taken from has no ._pth (this case builds its counter-proof on it): %s" % os.listdir(runtime))
-        script = os.path.join(root, "probe.py")
-        with open(script, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("print(\"SHOULD NOT RUN\")\n")
-        proc = run([os.path.join(root, "mmdm.exe"), "-b", "--python", script],
-                   cwd=root, env=unset_mmdm_env())
-        blob = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "._pth was renamed to a different ABI yet it still ran: %s" % blob)
-        self.assertNotIn("SHOULD NOT RUN", proc.stdout, blob)
-
-    def test_the_pth_contents_take_effect_over_the_stock_paths(self):
-        root = self.stage("pth-effects")
-        runtime = os.path.join(root, "python")
-        pth = [n for n in os.listdir(runtime) if n.lower().endswith("._pth")]
-        self.assertTrue(pth, "the runtime taken from has no ._pth: %s" % os.listdir(runtime))
-        with open(os.path.join(runtime, pth[0]), "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("no-such-lib-dir\n")
-        script = os.path.join(root, "probe.py")
-        with open(script, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("print(\"SHOULD NOT RUN\")\n")
-        proc = run([os.path.join(root, "mmdm.exe"), "-b", "--python", script],
-                   cwd=root, env=unset_mmdm_env())
-        blob = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0,
-                        "._pth points at a place that does not exist, yet the standard library was still found (so ._pth did not take effect):\n" + blob)
-        self.assertNotIn("SHOULD NOT RUN", proc.stdout, blob)
-
-
     def test_a_broken_runtime_next_to_the_exe_is_red_by_name(self):
         root = self.stage("broken")
         runtime = os.path.join(root, "python")

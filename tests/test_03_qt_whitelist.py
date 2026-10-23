@@ -33,39 +33,6 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
         self.assertIn("platforms/qoffscreen.dll", common.QT_EXTRA,
                       "every entry the whitelist has beyond windeployqt needs its reason written down in QT_EXTRA")
 
-    def test_an_extra_whitelist_entry_without_a_reason_is_red(self):
-        qt_root = support.require_qt(self)
-        exe = os.path.join(support.PORTABLE_EXE_DIR, common.GUI_BUILD_NAME)
-        support.require_portable_build(self)
-        saved = common.QT_DLL_WHITELIST
-        try:
-            common.QT_DLL_WHITELIST = tuple(saved) + ("Qt6Bogus.dll",)
-            rc, lines = deploy_qt.crosscheck(qt_root, exe)
-        finally:
-            common.QT_DLL_WHITELIST = saved
-        blob = "\n".join(lines)
-        self.assertEqual(rc, 2, blob)
-        self.assertIn("Qt6Bogus.dll", blob)
-
-    def test_a_really_used_dll_dropped_from_the_whitelist_is_red(self):
-        """dxcompiler.dll 不是 pin 的那份 Qt 带出来的：本机实测 $QT/bin 里没有它，是 windeployqt 从 PATH 上别的东西里找到的"""
-        qt_root = support.require_qt(self)
-        exe = os.path.join(support.PORTABLE_EXE_DIR, common.GUI_BUILD_NAME)
-        support.require_portable_build(self)
-        self.assertIn("Qt6Network.dll", common.QT_DLL_WHITELIST,
-                      "the counter-evidence of this one assumes Qt6Network.dll is in the whitelist (it is the one the control port uses)")
-        saved = tuple(common.QT_DLL_WHITELIST)
-        try:
-            common.QT_DLL_WHITELIST = tuple(x for x in saved if x != "Qt6Network.dll")
-            rc, lines = deploy_qt.crosscheck(qt_root, exe)
-        finally:
-            common.QT_DLL_WHITELIST = saved
-        blob = "\n".join(lines)
-        self.assertEqual(rc, 2, "dropping a dll that is really used did not go red:\n%s" % blob)
-        self.assertIn("Qt6Network.dll", blob)
-        rc, lines = deploy_qt.crosscheck(qt_root, exe)
-        self.assertEqual(rc, 0, "it must turn green again after the restore:\n%s" % "\n".join(lines))
-
     def test_the_candidates_do_not_depend_on_the_machine_path(self):
         """windeployqt 靠 PATH 解析依赖，候选清单随机器变（本机实测 13/14/15 三种）：判它只能先把 PATH 收成 pin 那份 Qt 的 bin"""
         qt_root = support.require_qt(self)

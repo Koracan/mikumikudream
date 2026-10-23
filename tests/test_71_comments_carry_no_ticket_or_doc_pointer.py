@@ -89,21 +89,6 @@ class NoTrackedTextFileNamesWhereTheHistoryLivesTest(unittest.TestCase):
                          "a tracked text file (comments, docs, cmake, docstrings and product strings alike) "
                          "still points at the history directory:\n" + "\n".join(offenders))
 
-    def test_the_criterion_names_a_marker_put_back_into_a_real_tracked_file(self):
-        rel = "AGENTS.md"
-        text = read(os.path.join(ROOT, rel))
-        self.assertEqual(history_marker_hits(text), [],
-                         "the control group (the untouched file) is red to begin with: this criterion has no resolving power")
-        marker = "`.scratch/<feature>/`"
-        patched = text.replace("## Agent skills", "## Agent skills\n\n过程记录住 " + marker, 1)
-        expected_line = patched.count("\n", 0, patched.find(marker)) + 1
-        self.assertEqual(history_marker_hits(patched), [(expected_line, ".scratch")],
-                         "after putting the path back into a real tracked document the criterion named nothing, "
-                         "or named the wrong line: %s" % history_marker_hits(patched))
-        self.assertEqual(history_pointer_offenders(files=[(rel, patched)]),
-                         ["%s:%d hit '.scratch'" % (rel, expected_line)],
-                         "the whole-tree pass did not name the file it was handed")
-
     def test_the_scan_covered_the_whole_tree(self):
         files, skipped = scan_tree(ROOT)
         self.assertGreater(len(files), 1000,

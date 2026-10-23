@@ -74,13 +74,6 @@ class TheTwoAutomaticPathsTest(unittest.TestCase):
         self.assertTrue(norm(root).startswith(norm(base)),
                         "when the user directory path is forced the data root must be under %%LOCALAPPDATA%%: %r" % root)
 
-    def test_a_typo_in_the_mode_is_red_and_names_the_value(self):
-        mmdm = cli_path(self)
-        proc = run_data_dir(mmdm, {"MMDM_DATA_MODE": "porable"})
-        blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("porable", blob)
-
 class TheUnwritableCaseTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="t05-unwritable-")

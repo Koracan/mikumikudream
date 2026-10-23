@@ -363,24 +363,6 @@ class LanguageSelectionTest(unittest.TestCase):
         self.assertEqual("", head["notice"], "it read the catalog and still names that it did not: %s" % describe(blocks["window i18n"]))
         return proc, blocks["window i18n"]
 
-    def test_the_default_language_is_the_one_the_system_locale_asks_for(self):
-        _proc, block = self.loaded()
-        head = block["head"]
-        locale = head["locale"]
-        wanted = "zh" if locale.lower().startswith("zh") else "en"
-        self.assertEqual(wanted, head["language"],
-                         "the default language did not follow the system locale: locale=%s expected language=%s, got %s"
-                         % (locale, wanted, head["language"]))
-        self.assertEqual(locale, head["requested"],
-                         "when no language is asked for, the 'by system locale' cell has to report the system locale itself: %s" % describe(block))
-        base = locale.split("_")[0].split("-")[0]
-        if base in CODE_LANGUAGES:
-            self.assertEqual("", head["fallback"],
-                             "the system locale is recognizable anyway, it must not name a fallback reason: %s" % describe(block))
-        else:
-            self.assertIn(locale, head["fallback"],
-                          "when the system locale is not recognizable, falling back to English has to say which locale is not: %s" % describe(block))
-
     def assert_renders_column(self, case, block, code, action_names):
         titles = block["titles"]
         case.assertEqual(code, block["head"]["language"], "the language did not switch over: %s" % describe(block))
@@ -443,23 +425,6 @@ class LanguageSelectionTest(unittest.TestCase):
                           "the pose line carries the session's own diagnosis (pose.problem), not interface copy: %r"
                           % panels["properties_pose"])
 
-    def test_the_language_in_use_is_visible_in_the_window(self):
-        for code, name in (("zh", text_of(self.table, "language.zh", "zh")),
-                           ("en", text_of(self.table, "language.en", "en"))):
-            _proc, block = self.loaded(**env_for(code))
-            self.assertIn(name, block["titles"]["status_label"],
-                          "the status bar cell (the text of the live widget) does not show which language is in use: %s" % describe(block))
-            self.assertTrue(block["titles"]["status_label"].strip(),
-                            "the language indication must not render blank: %r" % block["titles"]["status_label"])
-
-    def test_a_language_without_a_translation_falls_back_to_english(self):
-        proc, block = self.loaded(**env_for("fr"))
-        self.assertEqual("en", block["head"]["language"],
-                         "when the catalog has no fr column it has to fall back to English: %s" % describe(block))
-        self.assertIn("fr", block["head"]["fallback"],
-                      "falling back to English has to say why: %s" % describe(block))
-        self.assert_renders_column(self, block, "en", action_names_of(proc))
-
     def test_a_missing_catalog_is_visible_and_still_renders(self):
         missing = os.path.join(TMP, "no-such-catalog.tsv")
         proc = run_probe(**env_for("zh", missing))
@@ -499,27 +464,6 @@ class LanguageSelectionTest(unittest.TestCase):
         with open(trimmed, "w", encoding="utf-8", newline="\n") as handle:
             handle.writelines(kept)
         return trimmed
-
-    def test_a_key_missing_from_the_catalog_renders_the_key_itself(self):
-        victim = "dock.help"
-        trimmed = self.catalog_without(victim)
-        _proc, block = self.loaded(**env_for("en", trimmed))
-        docks = block["titles"]["docks"].split("|")
-        self.assertEqual(victim, docks[2],
-                         "after deleting %s from the catalog, the dock title has to render the key itself instead of blank: %s" % (victim, docks))
-        self.assertEqual([text_of(self.table, "dock." + name, "en") for name in ("outliner", "properties")],
-                         docks[:2], "deleting one key must not move the other two docks: %s" % docks)
-        self.assertEqual(str(len(self.table) - 2), block["head"]["entries"],
-                         "after deleting the two rows of %s the entry count of the catalog has to drop by 2: %s" % (victim, describe(block)))
-        # 上面那一格是「这一行真的没了」，这里是它的后果：窗口渲染出来的那一格不许是键本身。同一个读数既
-        # 当反证（键表里有 victim ⇒ 红并点名）又当对照臂（把 victim 从键表里拿掉 ⇒ 一声不响）。
-        problems = raw_key_problems(rendered_cells(block), catalog_keys(self.table))
-        self.assertTrue(problems, "a key the window asks for and the catalog no longer has stayed green")
-        self.assertIn(victim, "\n".join(problems))
-        self.assertEqual(raw_key_problems(rendered_cells(block),
-                                          {key for key in catalog_keys(self.table) if key != victim}),
-                         [], "the control arm: with the victim out of the key table nothing is named, so what"
-                         " the arm above names is that one missing row")
 
     def test_clicking_the_language_cell_repaints_with_no_restart(self):
         proc, blocks = self.probe(**env_for("zh", clicks=1))

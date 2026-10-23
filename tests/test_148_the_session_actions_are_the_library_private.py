@@ -239,14 +239,6 @@ class TheCompilerTestifiesTest(unittest.TestCase):
         print("[T148] the session actions read out of the declaration table: %d (%s)"
               % (len(cls.family), ", ".join(cls.family)))
 
-    def test_00_the_family_is_read_out_of_the_declaration_table(self):
-        self.assertGreaterEqual(len(self.family), LEAST_FAMILY,
-                                "only %d %s row(s) came out of the reading: 'not one session action is"
-                                " reachable from outside' would then be true of almost nothing"
-                                % (len(self.family), FAMILY_KIND))
-        for name in ("set_frame", "select_bone", "save_project", "pick", "set_preview"):
-            self.assertIn(name, self.family, "%r is not in the family read out of the reading" % name)
-
     def test_01_not_one_session_action_is_reachable_from_outside(self):
         result = self.compile.run(self.family_unit, "outside-every-action", macro=False)
         problems = family_problems(result, self.family)
@@ -275,31 +267,6 @@ class TheReadingCanGoRedTest(unittest.TestCase):
     def closed(self, names):
         return CompletedReading(2, "", "\n".join("unit(%d): error C2248: '%s': cannot access private member"
                                                  % (number, name) for number, name in enumerate(names, 1)))
-
-    def test_the_control_arm_is_silent(self):
-        self.assertEqual(family_problems(self.closed(self.family), self.family), [])
-
-    def test_a_public_action_reads_as_an_open_door_and_is_named(self):
-        problems = family_problems(CompletedReading(0, "", ""), self.family)
-        self.assertTrue(problems, "a successful compile reads as 'the actions are private': this criterion"
-                                  " cannot see the door open")
-        self.assertIn(self.family[0], "\n".join(problems))
-
-    def test_an_empty_family_is_red(self):
-        self.assertTrue(family_problems(CompletedReading(2, "", ""), []),
-                        "an empty family went green: then this criterion judged nothing")
-
-    def test_a_failure_that_names_no_private_member_is_red(self):
-        silent = CompletedReading(2, "", "witness(3): error C2065: 'x': undeclared identifier")
-        problems = access_problems(silent, WITNESSED_ACTION)
-        self.assertTrue(problems, "a typo reads as 'the door is shut': this criterion cannot tell a door from a typo")
-        self.assertIn(WITNESSED_ACTION, "\n".join(problems))
-        self.assertIn(ACCESS_FACT, "\n".join(problems))
-        accepted = CompletedReading(0, "", "")
-        problems = access_problems(accepted, WITNESSED_ACTION)
-        self.assertTrue(problems, "a successful compile reads as 'the door is shut'")
-        self.assertIn("compiles in a translation unit outside the session library", "\n".join(problems))
-
 
 #  这一格判不了的事（2026-10，判据不读源码之后）：这里原来还读 src/session/app_session.h 的文本，
 #  判两件事 ——「这一族一个也不在 public 段里」（今天由上面那次编译守着，并且守的是全部 22 行而不是

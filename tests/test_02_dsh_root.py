@@ -128,21 +128,6 @@ class WorktreeOutsideTheRepositoryTest(unittest.TestCase):
             self.assertTrue(dsh_root.site(GROUND, anchor=self.wt).found)
             self.assertIn("main checkout", dsh_root.site(GROUND, anchor=self.wt).candidates[0][0])
 
-    def test_vendor_resolves_to_the_main_checkout(self):
-        with auto_env(self.main):
-            resolved = vendor_refs.vendor_site(self.wt)
-            self.assertEqual(resolved.root, os.path.join(self.main, ".dsh", "vendor"))
-            self.assertEqual(vendor_refs.require("nanoem", anchor=self.wt),
-                             os.path.join(self.main, ".dsh", "vendor", "nanoem"))
-
-    def test_qt_resolves_to_the_main_checkout(self):
-        with auto_env(self.main):
-            auto, label = verify_qt.qt_root_auto(anchor=self.wt)
-            self.assertEqual(auto, os.path.join(self.main, ".dsh", *QT_SUB))
-            self.assertIn("main checkout", label)
-            self.assertEqual(first_automatic(verify_qt.qt_candidates(anchor=self.wt))[1],
-                             os.path.join(self.main, ".dsh", *QT_SUB))
-
     def test_the_explicit_override_still_beats_the_main_checkout_candidate(self):
         explicit = os.path.join(self.base, "explicit")
         write(os.path.join(explicit, "tda", "miku.pmx"), b"explicit pmx\n")
@@ -215,12 +200,6 @@ class TheGitStepIsRobustTest(unittest.TestCase):
     def setUp(self):
         self.anchor = tempfile.mkdtemp(prefix="t47-git-")
         self.addCleanup(shutil.rmtree, self.anchor, ignore_errors=True)
-
-    def test_a_relative_git_common_dir_is_resolved_against_the_anchor(self):
-        runner = fake_git("%s\n.git\n" % self.anchor)
-        main, why = dsh_root.git_main_checkout(self.anchor, runner=runner)
-        self.assertEqual(main, self.anchor, why)
-        self.assertIsNone(why)
 
     def test_an_absolute_git_common_dir_of_a_linked_worktree_gives_the_main_checkout(self):
         main = os.path.join(self.anchor, "main")

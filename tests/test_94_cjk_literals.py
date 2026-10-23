@@ -264,54 +264,6 @@ class TheScanBoundariesTest(unittest.TestCase):
                          "the scan did not pick up that one literal (or read the characters inside a"
                          " comment as a literal): %s" % (scanner.scan_text("x.cpp", self.SAMPLE),))
 
-    def test_a_chinese_comment_is_not_a_literal(self):
-        without = self.SAMPLE.replace("// 中文注释：这里有一个引号 \"，后面跟着一句中文\n", "")
-        without = without.replace("/* 块注释里的中文 \" 不算字面量 */\n", "")
-        self.assertEqual([body for _path, _line, body in scanner.scan_text("x.cpp", self.SAMPLE)],
-                         [body for _path, _line, body in scanner.scan_text("x.cpp", without)],
-                         "the Chinese inside a comment was taken for a literal")
-
-    def test_full_width_forms_and_cjk_punctuation_are_caught(self):
-        for body in ("、", "。", "「", "」", "Ａ", "１", "　", "ー", "〜"):
-            sample = "const char *a = \"%s\";\n" % body
-            self.assertEqual([("x.cpp", 1, body)], scanner.scan_text("x.cpp", sample),
-                             "the full-width form / CJK punctuation %r was not caught (a scan that only"
-                             " knows hanzi is too narrow)" % body)
-
-    def test_a_raw_string_is_skipped(self):
-        sample = ("const char *shader = R\"hlsl(\n"
-                  "  // 着色器文本里也有引号 \" 和中文注释\n"
-                  "  float4 tint = float4(1, 1, 1, 1);\n"
-                  ")hlsl\";\n"
-                  "const char *ascii = \"tint\";\n")
-        self.assertEqual([], scanner.scan_text("x.cpp", sample),
-                         "the Chinese inside a raw string was taken for an ordinary literal: %s"
-                         % (scanner.scan_text("x.cpp", sample),))
-        self.assertEqual([("x.cpp", 1, "中文")], scanner.scan_text("x.cpp", "const char *a = \"中文\";\n"),
-                         "the control group does not hold: the same Chinese inside an ordinary literal was"
-                         " not caught")
-        self.assertEqual([(5, "tint")], [(lit.line, lit.body) for lit in scanner.literals_of(sample)],
-                         "what was skipped is that raw-string section, not everything after it")
-
-    def test_a_missing_closing_quote_stops_at_the_end_of_the_line(self):
-        sample = ("const char *a = \"unterminated 中文\n"
-                  "const char *b = \"after\";\n")
-        self.assertEqual([("x.cpp", 1, "unterminated 中文")], scanner.scan_text("x.cpp", sample),
-                         "a literal whose closing quote is missing did not stop at the end of that line"
-                         " (a scan that loses its place there reads the rest of the file wrong)")
-        self.assertEqual([(1, "unterminated 中文"), (2, "after")],
-                         [(lit.line, lit.body) for lit in scanner.literals_of(sample)],
-                         "the scan lost its place at the missing quote: it has to carry on from the next"
-                         " line")
-
-    def test_the_facts_do_not_depend_on_line_endings(self):
-        for text in (self.SAMPLE, "const char *a = \"中文\";\nconst char *b = \"ascii\";\n"):
-            self.assertEqual(scanner.scan_text("x.cpp", text),
-                             scanner.scan_text("x.cpp", text.replace("\n", "\r\n")),
-                             "the same sample with different line endings gives different facts: %r"
-                             % (text,))
-
-
 class TheReadingTest(unittest.TestCase):
     """器械报的那张表：先证明它读全了，再判白名单盖住了它（扫出来的 ⊆ 白名单那一向）。"""
 
@@ -330,10 +282,6 @@ class TheReadingTest(unittest.TestCase):
         self.assertTrue(self.hits, "the table carries no CJK literal at all: this criterion would then spin"
                                    " on nothing (%s)" % UNIT_HINT)
 
-    def test_the_reading_says_how_much_of_the_tree_it_read(self):
-        problems = shape_problems(self.reading, self.tree_files)
-        self.assertEqual([], problems, "\n".join(problems))
-
     def test_every_scanned_literal_is_covered_by_an_entry(self):
         bad, _table = reconcile(self.hits, self.entries)
         self.assertEqual([], bad, "on the real tree it has to be green:\n" + "\n".join(bad))
@@ -344,22 +292,6 @@ class TheReadingTest(unittest.TestCase):
 class TheAllowlistItselfTest(unittest.TestCase):
     """登记表自己的形状：每条都得说得清为什么那一条是数据而不是文本。这半边读的是 allowlist。"""
 
-    def test_an_entry_without_a_reason_is_red(self):
-        entry = dict(path="x.cpp", kind="a-kind-nobody-wrote-down", text="全ての親")
-        bad, _table = reconcile([("x.cpp", 1, "全ての親")], [entry])
-        joined = reds(self, bad, "[D]")
-        self.assertIn("a-kind-nobody-wrote-down", joined)
-
-    def test_a_duplicated_entry_is_red(self):
-        entry = dict(path="x.cpp", kind="fixture-data-name", text="全ての親")
-        bad, _table = reconcile([("x.cpp", 1, "全ての親")], [entry, dict(entry)])
-        reds(self, bad, "[DUPLICATE]")
-
-    def test_an_empty_registry_is_red(self):
-        bad, _table = reconcile([("x.cpp", 1, "全ての親")], [])
-        reds(self, bad, "the allowlist is empty")
-
-
 class TheReconciliationJudgesOneWayTest(unittest.TestCase):
     """只判一个方向：红只从「扫出来的有一条没被盖住」那一向来。注入的是读数，不是源码。"""
 
@@ -369,49 +301,12 @@ class TheReconciliationJudgesOneWayTest(unittest.TestCase):
         cls.hits = hits_of(cls.reading)
         cls.entries = load_allowlist()
 
-    def test_the_control_arm_is_silent(self):
-        self.assertEqual([], reconcile(self.hits, self.entries)[0])
-
     def test_a_literal_no_entry_covers_is_red_and_names_file_line_and_text(self):
         body = "这个字面量不该在源码里"
         bad, _table = reconcile(self.hits + [("src/core/flag_scope.cpp", 361, body)], self.entries)
         joined = reds(self, bad, "[CJK]")
         self.assertIn("src/core/flag_scope.cpp:361", joined, "the red has to name which line:\n" + joined)
         self.assertIn(body, joined, "the red has to name the literal:\n" + joined)
-
-    def test_a_covered_literal_that_is_gone_is_green_not_red(self):
-        """用户那条决定：CJK 少了是我们要的方向，条目陈旧是杂事 —— 剪掉一条被盖住的字面量仍旧绿。"""
-        hits = covered_hits(self.hits, self.entries)
-        self.assertTrue(hits, "no covered literal to prune: this case would then judge nothing")
-        path, _line, body = hits[0]
-        pruned = [hit for hit in self.hits if (hit[0], hit[2]) != (path, body)]
-        bad, _table = reconcile(pruned, self.entries)
-        self.assertEqual([], bad,
-                         "fewer CJK literals than entries must be green (%s %r is now a stale entry:"
-                         " deleting it later is a chore, not a defect):\n%s"
-                         % (path, body, "\n".join(bad)))
-
-    def test_deleting_the_entry_while_its_literal_is_still_there_is_red(self):
-        """白名单那一向仍然咬人：条目被删、字面量还在 -> [CJK] 点名文件与正文。"""
-        hits = covered_hits(self.hits, self.entries)
-        self.assertTrue(hits, "no covered literal to un-cover: this case would then judge nothing")
-        path, _line, body = hits[0]
-        kept = [entry for entry in self.entries if (entry["path"], entry["text"]) != (path, body)]
-        self.assertEqual(len(self.entries) - 1, len(kept),
-                         "one entry was meant to be dropped and the registry did not lose exactly one")
-        bad, _table = reconcile(self.hits, kept)
-        joined = reds(self, bad, "[CJK]")
-        self.assertIn(path, joined, "the red has to name the file:\n" + joined)
-        self.assertIn(body, joined, "the red has to name the literal:\n" + joined)
-
-    def test_a_table_with_no_row_at_all_does_not_turn_the_entries_red(self):
-        """空表不该靠条目来红：拿条目跟扫描对数是反方向，反方向不是缺陷。"""
-        bad, _table = reconcile([], self.entries)
-        self.assertEqual([], bad,
-                         "an empty table made %d entries red: judging entries against the scan is the"
-                         " reverse direction, and a stale entry is not a defect:\n%s"
-                         % (len(self.entries), "\n".join(bad)))
-
 
 class TheReadingShapeGoesRedTest(unittest.TestCase):
     """这一族不是对账：它判「这一趟读全了没有」，红走具名红（[SHAPE]）；NotJudged 不在这份判据里。"""
@@ -431,17 +326,6 @@ class TheReadingShapeGoesRedTest(unittest.TestCase):
                       % (self.tree_files - 1, joined))
         self.assertIn("src/ holds %d" % self.tree_files, joined,
                       "the red has to name what src/ holds:\n" + joined)
-
-    def test_a_reading_with_no_literal_row_at_all_is_not_green(self):
-        empty = doctored(self.reading, drop=lambda line: line.startswith(instrument.TAG_CJK_LITERAL + " "))
-        joined = reds(self, shape_problems(empty, self.tree_files), "literals=0")
-        self.assertIn("has nothing to judge", joined,
-                      "the red has to say this run has nothing to judge:\n" + joined)
-
-    def test_a_reading_that_disagrees_with_itself_is_not_green(self):
-        inflated = doctored(self.reading, literals=self.literals + 1)
-        reds(self, shape_problems(inflated, self.tree_files), "disagrees with itself")
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

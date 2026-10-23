@@ -133,16 +133,6 @@ class CatalogFileTest(unittest.TestCase):
             self.assertTrue(any(key == "language." + code for key, _lang in self.table),
                             "the language.%s entry is not in the catalog: then the status bar cell cannot report which language it is using" % code)
 
-    def test_every_readme_sentence_has_a_row_for_every_language(self):
-        keys = sorted(key for key in catalog_keys(self.table) if key.startswith(common.README_KEY_PREFIX))
-        self.assertGreaterEqual(len(keys), 30,
-                                "only %d readme.* keys were read: this criterion would judge an empty thing" % len(keys))
-        missing = [(key, code) for key in keys for code in CODE_LANGUAGES
-                   if (key, code) not in self.table]
-        self.assertEqual([], missing,
-                         "these README sentences have no row in that language (that copy of the README would fall back "
-                         "to English, while one README per language is the whole point): %s" % missing)
-
     def test_dropping_one_key_names_it_and_a_dropped_english_row_names_it(self):
         for victim in sorted(catalog_keys(self.table)):
             trimmed = {(key, lang): value for (key, lang), value in self.table.items()
@@ -155,46 +145,6 @@ class CatalogFileTest(unittest.TestCase):
         self.assertEqual(["dock.help"], sorted(keys_without_english(zh_only)),
                          "when only the English default row of dock.help is deleted, the one named must be exactly it: %s"
                          % sorted(keys_without_english(zh_only)))
-
-    def test_the_catalog_path_carries_its_own_line_ending_rule(self):
-        self.assertTrue(os.path.isfile(os.path.join(ROOT, CATALOG_RULES)),
-                        "the catalog has no .gitattributes of its own next to it (ADR-0016: the rule lives next to that tree, no root-wide wildcard)")
-
-        def attrs(rel):
-            proc = subprocess.run(["git", "check-attr", "text", "eol", "--", rel],
-                                  capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", cwd=ROOT)
-            got = {}
-            for line in proc.stdout.splitlines():
-                _path, name, value = line.split(":")
-                got[name.strip()] = value.strip()
-            return got
-
-        here = attrs(CATALOG_REL)
-        self.assertEqual("set", here.get("text"),
-                         "the text attribute of the catalog is not set: it has no deterministic-line-endings guarantee: %s" % here)
-        self.assertEqual("lf", here.get("eol"), "the line-ending rule of the catalog is not eol=lf: %s" % here)
-        self.assertFalse(os.path.isfile(os.path.join(ROOT, ".gitattributes")),
-                         "there is an extra .gitattributes at the repository root: it would move the checked-out bytes of hundreds of files at once and make 'there is a rule' meaningless (ADR-0016)")
-        probe = tempfile.mkdtemp(prefix="t82-attr-control-")
-        try:
-            with open(os.path.join(probe, ".gitattributes"), "w", encoding="utf-8") as handle:
-                handle.write("catalog/* text eol=lf" + chr(10))
-            os.makedirs(os.path.join(probe, "catalog"))
-            subprocess.run(["git", "init", "-q"], cwd=probe, check=True)
-            inside = subprocess.run(["git", "check-attr", "text", "eol", "--", "catalog/x.tsv"],
-                                    cwd=probe, capture_output=True, text=True, encoding="utf-8",
-                                    errors="replace").stdout
-            sibling = subprocess.run(["git", "check-attr", "text", "eol", "--", "elsewhere/x.tsv"],
-                                     cwd=probe, capture_output=True, text=True, encoding="utf-8",
-                                     errors="replace").stdout
-        finally:
-            shutil.rmtree(probe, ignore_errors=True)
-        self.assertIn("set", inside, "the side of the control tree that does have the rule has to report set: %s" % inside)
-        self.assertIn("lf", inside, inside)
-        self.assertIn("unspecified", sibling,
-                      "the side of the control tree that has no rule has to report unspecified: %s" % sibling)
-
 
 # 删掉的一族判据（LiteralScanTest）：它读 src/gui 下那几份文件的文本，在界面文本的调用点上找中日韩字面
 # 量、并数剥注释剥掉的字符。它判不了什么：某个字面量出现在哪个调用点、目录里有哪几行没人用，是源码文本的

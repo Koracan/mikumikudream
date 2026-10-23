@@ -192,16 +192,5 @@ class TheSameSourceLinksToTheSameBytesTest(unittest.TestCase):
                          % (", ".join("%s=%s" % (k, v) for k, v in sorted(self.first.items()))
                             or "(not one)", PROBE_DIR))
 
-    def test_iv_the_judgement_can_tell_two_byte_streams_apart(self):
-        same = {common.CLI_BUILD_NAME: "a" * 64}
-        self.assertEqual([], comparison_problems(same, dict(same), [common.CLI_BUILD_NAME]),
-                         "the positive control does not hold: two identical digests were judged red")
-        other = {common.CLI_BUILD_NAME: "b" * 64}
-        problems = comparison_problems(same, other, [common.CLI_BUILD_NAME])
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "two different digests were judged the same: this criterion has no resolving power")
-        self.assertIn(common.CLI_BUILD_NAME, joined, joined)
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

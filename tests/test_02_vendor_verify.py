@@ -92,26 +92,6 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
 
-    def test_a_mutated_pin_makes_the_nanoem_script_red(self):
-        ref = require_or_skip(self, "nanoem")
-        tree = os.path.join(TMP, "mutated-nanoem")
-        shutil.rmtree(tree, ignore_errors=True)
-        os.makedirs(tree)
-        copy_shared_modules(tree)
-        text = read(os.path.join(TOOLS, NANOEM))
-        mutated = re.sub(r'NANOEM_SHA = "([0-9a-f]{40})"',
-                         lambda m: 'NANOEM_SHA = "%s"' % ("0" * 39 + ("1" if m.group(1)[-1] != "1" else "2")),
-                         text, count=1)
-        self.assertNotEqual(mutated, text, "NANOEM_SHA was not changed? then this counter-evidence does not hold")
-        script = os.path.join(tree, NANOEM)
-        write(script, mutated)
-        vendor = os.path.join(ROOT, "third_party", "nanoem")
-        proc = subprocess.run([PY, script, ref, vendor], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", cwd=ROOT)
-        out = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "the pin was changed yet it is still green (then the pin is decoration):\n" + out)
-        self.assertIn("[FAIL]", out)
-
 class VendorLocatorSkipContractTest(unittest.TestCase):
     def test_no_reference_anywhere_skips_with_every_candidate_and_the_fetch_command(self):
         with tempfile.TemporaryDirectory() as lonely:

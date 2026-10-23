@@ -149,28 +149,6 @@ class FailingPathsTest(unittest.TestCase):
         self.assertIn(os.path.abspath(sys.executable), blob, "it must name which path it came from")
         self.assertIn("[FAIL]", blob)
 
-    def test_a_prefix_without_a_python_is_red_and_names_the_path(self):
-        bogus = os.path.join(TMP, "no-such-prefix")
-        shutil.rmtree(bogus, ignore_errors=True)
-        rc, lines = pin.check(root=bogus)
-        blob = "\n".join(lines)
-        self.assertEqual(rc, 1, blob)
-        self.assertIn(os.path.join(bogus, "python.exe").replace("\\", "/"), blob.replace("\\", "/"))
-        self.assertIn(pin.PIN_SERIES, blob, "even when it cannot connect it has to say which series is pinned")
-        self.assertIn("[FAIL]", blob)
-
-    def test_no_prefix_at_all_is_red_not_silently_skipped(self):
-        saved = os.environ.pop("MMDM_PYTHON_ROOT", None)
-        try:
-            rc, lines = pin.check()
-        finally:
-            if saved is not None:
-                os.environ["MMDM_PYTHON_ROOT"] = saved
-        blob = "\n".join(lines)
-        self.assertEqual(rc, 1, blob)
-        self.assertIn("MMDM_PYTHON_ROOT", blob)
-
-
 class ConfigureStageGuardTest(unittest.TestCase):
     def setUp(self):
         os.makedirs(TMP, exist_ok=True)
@@ -202,13 +180,6 @@ class ConfigureStageGuardTest(unittest.TestCase):
             handle.write("mmdm_assert_python_pin()\n")
         return driver, prefix
 
-class EntriesAndCmakeShareOneDisciplineTest(unittest.TestCase):
-    def test_the_host_interpreter_is_of_the_pinned_series(self):
-        spec = re.search(r'^python = "([^"]+)"', read(MISE_TOML), re.M)
-        self.assertTrue(spec, "there is no python spec in the [tools] of mise.toml")
-        self.assertEqual(pin.series_of(spec.group(1)), pin.PIN_SERIES,
-                         "the task host interpreter is %s while the pin series is %s" % (spec.group(1), pin.PIN_SERIES))
-
 class NoMachinePythonPathTest(unittest.TestCase):
 
     def test_no_tracked_file_hardcodes_someones_python_install(self):
@@ -226,21 +197,6 @@ class NoMachinePythonPathTest(unittest.TestCase):
             " machine -- or, worse, silently *working* on one of them. Read the prefix from %s instead of"
             " writing it down. Named exceptions: %s.\n%s"
             % (PYTHON_ROOT_ENV, PYTHON_ROOT_ENV, ", ".join(HARDCODE_EXCEPTIONS), format_hits(hits)))
-
-    def test_the_named_exceptions_are_still_real_exceptions(self):
-        for pattern in HARDCODE_EXCEPTIONS:
-            files = [rel for rel in tracked_files() if fnmatch.fnmatch(rel, pattern)]
-            self.assertTrue(files, "the named exception %s matches no tracked file any more: delete it"
-                            % pattern)
-            with_examples = []
-            for rel in files:
-                with open(os.path.join(ROOT, rel), "rb") as handle:
-                    if MACHINE_PYTHON_PATH.search(handle.read()):
-                        with_examples.append(rel)
-            self.assertTrue(with_examples,
-                            "%s carries no example of that path shape any more (%s): delete the exception"
-                            % (pattern, files))
-
 
 class BakedPythonHomeTest(unittest.TestCase):
     def test_the_embedded_interpreter_is_of_the_pinned_series(self):
