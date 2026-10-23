@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """原来这里判 [FAIL] / [RESULT] 两句 stdout 散文；现在同一件事读读数：kind=case 的 status/reason
 与 kind=run 的计数（边界那句话由 runner 搬进 fail 那条记录的 reason）。
+票 18 削过：「删掉一个键也要红」与「留下一个键要红」是同一件坏事的第二个输入（留下的正控仍按名点名键与模块）；三档结构判据一条未动。重新立的条件：环境边界那条读数再长出新的格子。
 """
 # SELF-TEST-MODULE: tests/run_all.py -- the worker environment boundary
 import json
@@ -163,16 +164,6 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
         self.assertEqual(rows.get(self.LEAK_CASE), "fail",
                          "the leaking case's own [CASE] line has to carry the verdict: %s" % rows)
         self.assertEqual(rows.get(self.TRIVIAL_CASE), "pass", rows)
-        self.assert_account_closes(proc)
-
-    def test_a_module_that_removes_a_key_is_red_and_named_by_key(self):
-        repo, exe = fake_repo("env-drop", "test_aa_drops_a_key.py", DROPS_A_KEY)
-        proc = run_fake(repo, exe)
-        blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 1, blob)
-        drop = self.leak_reason(proc, self.DROP_CASE)
-        self.assertIn("MMDM_EXE", drop, blob)
-        self.assertIn("missing after", drop, "dropping a key has to be named too: %s" % blob)
         self.assert_account_closes(proc)
 
     def test_a_module_that_puts_every_key_back_is_green(self):

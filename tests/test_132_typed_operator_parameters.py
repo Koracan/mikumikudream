@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 18 削过：两条「把另一个前端读成 1 / 接受这个拼法」是把改过的读数喂回判定函数的反证，靠弄坏内部写法才红。重新立的条件：类型闸的答复里出现一格「这一格是闸判的还是实现判的」，那时可以按产品级反证再立。"""
+
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -735,29 +737,6 @@ class TheFourFrontEndsAgreeOnOneIllShapedValueTest(unittest.TestCase):
     def test_a_switch_value_gets_one_conclusion_at_the_four_front_ends(self):
         problems = switch_front_problems(self.switch_readings, SWITCH_FRONT_PARAM, self.switch_type_name)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_letting_the_implementation_judge_the_spelling_turns_it_red(self):
-        self.assertEqual(switch_front_problems(self.switch_readings, SWITCH_FRONT_PARAM, self.switch_type_name),
-                         [], "the positive control is not green => this counter-evidence proves nothing")
-        for text in SWITCH_FRONT_TAKEN:
-            broken = dict((label, dict(rows)) for label, rows in self.switch_readings.items())
-            label = sorted(broken)[0]
-            broken[label][text] = (1, "--%s must be 'on' or 'off', got '%s'" % (SWITCH_FRONT_PARAM, text))
-            problems = switch_front_problems(broken, SWITCH_FRONT_PARAM, self.switch_type_name)
-            self.assertTrue(problems, "%r read the way this ticket deletes stayed green" % text)
-            self.assertIn("--" + SWITCH_FRONT_PARAM, " ".join(problems))
-            self.assertIn(text, " ".join(problems))
-
-    def test_one_front_end_answering_with_a_conversion_turns_it_red(self):
-        readings = {"cli": self.cli, "python-export": self.python_export,
-                    "window-script": self.window_script, "port": self.port_execute[:2]}
-        self.assertEqual(same_conclusion_problems(readings, CASE_PARAM, self.type_name), [],
-                         "the positive control is not green => this counter-evidence proves nothing")
-        quiet = dict((label, (0, "--%s taken as written" % CASE_PARAM)) for label in readings)
-        problems = same_conclusion_problems(quiet, CASE_PARAM, self.type_name)
-        self.assertTrue(problems, "front ends that accepted the value silently stayed green")
-        self.assertIn("cli", " ".join(problems))
-        self.assertIn(str(REFUSED_CODE), " ".join(problems))
 
 
 if __name__ == "__main__":

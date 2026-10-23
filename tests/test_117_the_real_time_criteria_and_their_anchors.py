@@ -10,6 +10,7 @@
 今天由两条臂的产品读数判：同一个脚本在两个预览下各报一次 state / appearance / evidence，逐格比
 appearance_in_the_export_state 与那三格 evidence，并要求两条臂在自己的副本里交接的字节不是同一批（「实时
 预览不污染产品」）。两个预览的起点与切换的读数由 test_115 判。
+票 18 削过：原来每一条事实旁边还各喂一份改过的读数（自己动了游标 / 世界走开 / 两臂同一批字节 / 少一份 evidence）给同一个判定函数，那五条是靠弄坏内部写法才红的反证（裁定 A：产品换一种同样正确的写法它们就误咬），删了；能红这件事记成票面一次注入。重新立的条件：这些格子变成产品自报的机器面（读数里带一格「这份读数是真是假」），那时同一件坏事可以按产品级反证再判一次。
 """
 
 import json
@@ -367,50 +368,11 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertGreater(int(self.after.get("beats") or 0), 0)
 
-    def test_a_window_that_moves_the_cursor_turns_that_criterion_red(self):
-        control = running_problems("the standing window", self.before, self.after)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        frozen = dict(self.after)
-        frozen["appearance"] = self.before.get("appearance")
-        frozen["handovers"] = self.before.get("handovers")
-        problems = running_problems("the standing window", self.before, frozen)
-        self.assertTrue(problems, "a window whose named appearance and hand-over count both stood still while the"
-                                  " resident advancement ran is still judged as fine")
-        joined = "\n".join(problems)
-        self.assertIn("appearance", joined)
-        self.assertIn("hand-over", joined)
-        pushed = dict(self.after)
-        pushed["frame"] = int(self.after.get("frame") or 0) + 1
-        problems = running_problems("the standing window", self.before, pushed)
-        self.assertTrue(problems, "a world that pushed the cursor is still judged as fine")
-        self.assertIn("cursor", "\n".join(problems))
-        away = dict(self.after)
-        away["world_frame"] = int(self.after.get("world_frame") or 0) + 1
-        problems = running_problems("the standing window", self.before, away)
-        self.assertTrue(problems, "a world frame that walked away from the cursor's frame is still judged as fine")
-        self.assertIn("world frame moved", "\n".join(problems))
-        silent = dict(self.after)
-        silent["beats"] = 0
-        problems = running_problems("the standing window", self.before, silent)
-        self.assertTrue(problems, "a window whose resident phase recorded nothing is still judged as fine")
-        self.assertIn(RESIDENT_PHASE, "\n".join(problems))
-
 
     def test_the_world_keeps_going_on_the_frame_the_cursor_stands_on(self):
         problems = relation_problems("the standing window in the real-time preview", self.after, STAND_FRAME,
                                      "on-the-cursor", wanted_world=STAND_FRAME)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_world_that_walked_away_from_the_cursor_turns_that_criterion_red(self):
-        control = relation_problems("the standing window", self.after, STAND_FRAME, "on-the-cursor",
-                                    wanted_world=STAND_FRAME)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        drifted = dict(self.after)
-        drifted["world_frame"] = STAND_FRAME + 3
-        problems = relation_problems("the standing window", drifted, STAND_FRAME, "on-the-cursor",
-                                     wanted_world=STAND_FRAME)
-        self.assertTrue(problems, "a world that stands on another frame than the cursor is still judged as fine")
-        self.assertIn(str(STAND_FRAME + 3), "\n".join(problems))
 
     def test_in_the_export_preview_the_two_cells_may_differ_and_are_reported_as_they_are(self):
         wanted_frame = STAND_FRAME + CURSOR_MOVE
@@ -421,25 +383,6 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
         self.assertNotEqual(self.after_move.get("world_frame"), self.after_move.get("frame"),
                             "the two cells read the same number here, so this criterion did not judge the"
                             " 'they may differ' half at all: %s" % describe(self.after_move))
-
-    def test_a_cursor_move_that_carried_the_world_turns_that_criterion_red(self):
-        wanted_frame = STAND_FRAME + CURSOR_MOVE
-        control = relation_problems("the same window in the export preview", self.after_move, wanted_frame,
-                                    "may-differ", wanted_world=self.world_before_move)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        carried = dict(self.after_move)
-        carried["world_frame"] = wanted_frame
-        problems = relation_problems("the same window in the export preview", carried, wanted_frame, "may-differ",
-                                     wanted_world=self.world_before_move)
-        self.assertTrue(problems, "a cursor move that carried the world along is still judged as fine")
-        self.assertIn("carry the world along", "\n".join(problems))
-        ran_away = dict(self.after_move)
-        walked = int(self.world_before_move or 0) + 1
-        ran_away["world_frame"] = walked
-        problems = relation_problems("the same window in the export preview", ran_away, wanted_frame, "may-differ",
-                                     wanted_world=self.world_before_move)
-        self.assertTrue(problems, "a world that moved on its own while only the cursor was moved is judged fine")
-        self.assertIn(str(walked), "\n".join(problems))
 
 
 
@@ -505,46 +448,6 @@ class TheProductDoesNotDependOnTheCopyTest(unittest.TestCase):
     def test_the_two_arms_really_are_two_worlds(self):
         problems = two_worlds_problems("the two entry arms", self.opened_real_time, self.all_export)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_one_arm_that_wrote_other_bytes_turns_that_criterion_red(self):
-        control = product_identity_problems("the two entry arms", self.opened_real_time, self.all_export)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        other = dict(self.all_export)
-        other["product_sha256"] = "0" * 64
-        problems = product_identity_problems("the two entry arms", self.opened_real_time, other)
-        self.assertTrue(problems, "two arms whose products differ are still judged as fine")
-        joined = "\n".join(problems)
-        self.assertIn("product_sha256", joined)
-        self.assertIn("0" * 12, joined)
-        missing = dict(self.all_export)
-        missing["product_bytes"] = 0
-        missing["edit_digest"] = ""
-        problems = product_identity_problems("the two entry arms", self.opened_real_time, missing)
-        self.assertTrue(problems, "an arm that reports no evidence at all is still judged as fine")
-        self.assertIn("edit_digest", "\n".join(problems))
-        stale = dict(self.all_export)
-        stale["appearance_in_the_export_state"] = self.opened_real_time.get("appearance_in_own_copy")
-        problems = product_identity_problems("the two entry arms", self.opened_real_time, stale)
-        self.assertTrue(problems, "two arms that hand over different bytes in the export state are still judged"
-                                  " as fine")
-        joined = "\n".join(problems)
-        self.assertIn("appearance_in_the_export_state", joined)
-        self.assertIn(str(self.opened_real_time.get("appearance_in_own_copy"))[:12], joined)
-        same = dict(self.all_export)
-        same["preview_before"] = REAL_TIME
-        problems = product_identity_problems("the two entry arms", self.opened_real_time, same)
-        self.assertTrue(problems, "two arms opened in the same copy are still judged as fine")
-        self.assertIn(REAL_TIME, "\n".join(problems))
-
-    def test_two_arms_that_hand_over_the_same_bytes_turn_the_control_red(self):
-        control = two_worlds_problems("the two entry arms", self.opened_real_time, self.all_export)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        merged = dict(self.all_export)
-        merged["appearance_in_own_copy"] = self.opened_real_time.get("appearance_in_own_copy")
-        problems = two_worlds_problems("the two entry arms", self.opened_real_time, merged)
-        self.assertTrue(problems, "two arms that hand over the same batch while each stands in its own copy are"
-                                  " still judged as fine")
-        self.assertIn(str(self.opened_real_time.get("appearance_in_own_copy"))[:12], "\n".join(problems))
 
 
 if __name__ == "__main__":

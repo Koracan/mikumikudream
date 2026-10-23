@@ -8,6 +8,7 @@
 tests/test_84b_packaged_api_doc.py（被打包这一趟渲染出来、进了包内清单、清单里的摘要等于盘上字节）。
 重新立的条件：有人发现渲染器不再被那三件事实覆盖到（例如渲染器悄悄少一节而字节仍与出口一致），
 或者文档开始从打包器之外的地方进包。
+票 18 削过：注释行那一条（喂一份合成目录给解析器，且真目录的注释已在留下那一条的读数里）、空语言那一格（与「三格」同一个格式拒绝）、「tools/ 里没有第二份语言表」那一条（旧物已删 + 读 tools/ 的源码文本）。重新立的条件：语言表变成产品自报的一份读数（--api-json 报 languages 那一格）。
 """
 import os
 import sys
@@ -59,16 +60,6 @@ class TheCatalogIsTheOnlyLanguageListTest(unittest.TestCase):
             self.assertEqual(len(row.split("\t")), 3,
                              "line %d is not three TAB separated fields: %r" % (number, row[:60]))
 
-    def test_a_comment_line_is_not_mistaken_for_a_language(self):
-        with open(self.catalog, encoding="utf-8") as handle:
-            body = handle.read()
-        noisy = "# 这一行是注释，不是一种语言\n" + body + "\n# 收尾也是一行注释\n"
-        path = self.fake_catalog("with-comment.tsv", noisy)
-        self.assertEqual(common.catalog_languages(path), common.catalog_languages(),
-                         "after adding comment lines the language set that is read changed: the comments were taken for languages")
-        real = set(common.catalog_languages())
-        self.assertNotIn("这一行是注释", real, "a comment line was read as a language")
-
     def test_a_row_that_is_not_three_fields_is_red_and_names_the_line(self):
         path = self.fake_catalog("short-row.tsv", "action.quit\ten\n"
                                  + open(self.catalog, encoding="utf-8").read())
@@ -77,13 +68,6 @@ class TheCatalogIsTheOnlyLanguageListTest(unittest.TestCase):
         joined = str(caught.exception)
         self.assertIn("line 1", joined, joined)
         self.assertIn("2 TAB separated fields", joined, joined)
-
-    def test_a_row_with_an_empty_language_is_red(self):
-        path = self.fake_catalog("empty-lang.tsv", "action.quit\t\tQuit\n"
-                                 + open(self.catalog, encoding="utf-8").read())
-        with self.assertRaises(ValueError) as caught:
-            common.catalog_languages(path)
-        self.assertIn("line 1", str(caught.exception))
 
     def test_the_text_column_is_not_mistaken_for_a_language(self):
         real = set(common.catalog_languages())
@@ -103,17 +87,6 @@ class TheCatalogIsTheOnlyLanguageListTest(unittest.TestCase):
         self.assertIn(missing, joined, "when it goes red it has to name which one is missing: %s" % joined)
         self.assertIn(common.I18N_CATALOG_REL, joined,
                       "when it goes red it also has to say where in the repository that catalog lives: %s" % joined)
-
-    def test_there_is_no_second_language_list_left_in_tools(self):
-        self.assertFalse(hasattr(common, "PRODUCT_UI_LANGUAGE"),
-                         "portable_common still keeps the fallback to a single interface language: the catalog is the only source")
-        hits = []
-        for name in sorted(os.listdir(TOOLS)):
-            if name.endswith(".py"):
-                with open(os.path.join(TOOLS, name), encoding="utf-8", errors="replace") as handle:
-                    if "PRODUCT_UI_LANGUAGE" in handle.read():
-                        hits.append(name)
-        self.assertEqual(hits, [], "there are still files reading that fallback constant: %s" % hits)
 
 
 if __name__ == "__main__":

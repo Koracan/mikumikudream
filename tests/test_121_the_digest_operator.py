@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+票 18 削过：operator 入口与控制台两条路各再判一次「同一个摘要」，与 timeline_dump 那一条是同一件坏事（一处实现、一个值）；喂六份合成读数给判定函数那条是弄坏内部写法才红的反证。重新立的条件：某条前端不再与另外两条共用同一份实现，那时「同一个值」要按前端再判。
+"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -333,59 +335,12 @@ class TheDigestOperatorTest(unittest.TestCase):
         problems += count_problems(named["label"], 1, named["delta"])
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_operator_entry_computes_the_same_value(self):
-        print("[T121] run_operator %s -> ok=%r refused=%r text=%s"
-              % (DIGEST_OPERATOR, self.operator_entry.get("ok"), self.operator_entry.get("refused"),
-                 fold(self.operator_entry.get("text"))))
-        self.assertTrue(self.operator_entry.get("ok"),
-                        "the operator entry did not run: %s" % fold(json.dumps(self.operator_entry)))
-        value = self.answers[EDIT_SCOPE].get(VALUE_CELL)
-        self.assertIn(str(value), self.operator_entry.get("text") or "",
-                      "the operator entry ran but did not name the digest the script face computed")
-
-    def test_the_console_face_computes_the_same_value(self):
-        value = self.answers[FRAME_SCOPE].get(VALUE_CELL)
-        print("[T121] console face rc=%d values=%s" % (self.console["returncode"], self.console["values"]))
-        self.assertEqual(self.console["returncode"], 0, "the window probe went red: %s" % self.console["tail"])
-        self.assertTrue(self.console["values"], "the console face printed no digest at all: %s"
-                                                % self.console["tail"])
-        self.assertEqual(self.console["values"][-1], value,
-                         "the digest operator read through the console computed another value (%r) than the"
-                         " same operator read through the script face (%r)" % (self.console["values"][-1], value))
-
     def test_the_ordinary_answer_carries_none_of_those_cells(self):
         keys = sorted(self.ordinary.keys())
         print("[T121] the ordinary answer's cells: %s" % keys)
         for cell in DIGEST_CELLS:
             self.assertNotIn(cell, keys, "an ordinary command's answer carries %r, so the digest leaks out of"
                                          " the request that named it" % cell)
-
-    def test_the_criteria_go_red_when_a_scope_answers_nothing(self):
-        for scope in SCOPES:
-            control = case_problems("the named request", scope, self.answers[scope],
-                                    frame=WARM_FRAME, wanted=self.today[scope])
-            self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        good = str(self.answers[EDIT_SCOPE].get(VALUE_CELL))
-        broken = {
-            "the value is empty": {SCOPE_CELL: EDIT_SCOPE, VALUE_CELL: ""},
-            "the value cell is missing": {SCOPE_CELL: EDIT_SCOPE},
-            "the value is not a sha256": {SCOPE_CELL: EDIT_SCOPE, VALUE_CELL: good[:63]},
-            "the value is another scope's": {SCOPE_CELL: EDIT_SCOPE, VALUE_CELL: self.today[FRAME_SCOPE]},
-            "the scope cell is another scope": {SCOPE_CELL: FRAME_SCOPE, VALUE_CELL: good},
-            "the frame cell is missing": {SCOPE_CELL: FRAME_SCOPE, VALUE_CELL: good},
-        }
-        for label, answer in sorted(broken.items()):
-            problems = case_problems("the named request", EDIT_SCOPE, answer,
-                                     frame=WARM_FRAME, wanted=self.today[EDIT_SCOPE])
-            self.assertTrue(problems, "%s: a reading with %s is still judged as fine => this criterion spins on"
-                                      " nothing" % (label, label))
-            self.assertIn(EDIT_SCOPE, "\n".join(problems),
-                          "when it goes red it has to name the scope it judged: %s" % problems)
-        for label, wanted, reading in (("the digest request", 1, {DIGEST_PHASE: {CALLS_KEY: 0}}),
-                                       ("a command that changed nothing", 0, {DIGEST_PHASE: {CALLS_KEY: 1}})):
-            problems = count_problems(label, wanted, reading)
-            self.assertTrue(problems, "%s: a bracket reading %r is still judged as fine" % (label, reading))
-            self.assertIn(label, "\n".join(problems), "it has to name the bracket it judged: %s" % problems)
 
 
 if __name__ == "__main__":

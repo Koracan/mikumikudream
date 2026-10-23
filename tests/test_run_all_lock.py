@@ -3,6 +3,7 @@
 """两份整跑共用 build/test-tmp/<module>/：实测第二份会删掉第一份的产物，所以第二份必须启动即点名拒绝。
 原来嵌套那一跑还判 [RESULT] passed / already holds this checkout 两句 stdout 散文；现在只判两跑的退出码
 （0 放行 / 2 拒跑）与「拒跑没有写出读数」，放行那一跑只从它自己的 [FILE] 指针去读读数。
+票 18 削过：「一份活 pid 的手放锁被按名拒绝」与「第二份整跑被拒」是同一件坏事的第二个输入（且它要手放一份锁）。重新立的条件：锁的读数里出现「谁持有它、它是怎么来的」。
 """
 import json
 import os
@@ -244,31 +245,6 @@ class StaleLockTest(unittest.TestCase):
         self.assertEqual(rc, 0, "a stale lock must not stop the run:\n%s\n%s" % (out, err))
         self.assertEqual(harness.reading_from_text(out)["records"][0].get("passed"), 2)
         self.assertFalse(os.path.exists(path), "the run releases the lock it took over")
-
-    def test_a_lock_held_by_a_live_pid_is_refused_by_name(self):
-        repo = harness.make_repo("lock-live", {
-            "test_aaa_holder.py": HOLDER_MODULE,
-            "test_bbb_quick.py": harness.trivial_module(cases=1),
-        })
-        alive = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"])
-        try:
-            path = hand_place_lock(repo, alive.pid, "hand-placed-live")
-            before = result_files(repo)
-            proc = harness.run(repo, "-j", "2")
-            self.assertEqual(proc.returncode, 2,
-                             "a live pid on the lock is the refusal case:\n%s\n%s" % (proc.stdout, proc.stderr))
-            self.assertIn(path, proc.stderr, "the refusal has to name the lock file by path")
-            self.assertIn(str(alive.pid), proc.stderr,
-                          "the refusal has to name the pid that holds it")
-            self.assertIsNone(harness.reading_from_text(proc.stdout)["path"],
-                              "a refused run is not a run")
-            self.assertFalse(os.path.exists(products(repo)),
-                             "the refusal has to happen before a single module runs (that module writes here)")
-            self.assertEqual(result_files(repo), before, "a refused run must not write a result file")
-        finally:
-            open(release(repo), "w").close()
-            alive.kill()
-            alive.wait()
 
 
 if __name__ == "__main__":

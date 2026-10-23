@@ -4,6 +4,7 @@
 not-run / collected 格子与 kind=run 的计数。删掉的两条（fast --list 的 bucket 顺序、self-test --list
 不印 bucket）只剩 stdout 句子：bucket 的内容与顺序由 NotRunBucketsComeFromOneListTest 读 header 判。
 --list 的模块清单本身仍判（它是三档双向覆盖那条结构判据的机器面）。
+票 18 削过：注册表的两条反证（编一个不存在的模块、空理由）、自检档那三条标记反证、bucket 的两条同族臂、--list 与计数那一条（与真树 --list 同一事实）、self-test 那一跑再报一次 not-run 的控制臂、normalize_pattern 的五条单元用例（判的是 runner 内部那个函数）、pattern 那两条窄跑臂、无后缀默认 pattern 的拒绝（与默认 pattern 被拒同一事实）、「DEFAULT_PATTERN 不在两侧漂移」（读 mise-tasks/test.py 的源码文本）。三档双向覆盖、注册表两向、分块这几条结构判据一条未动。重新立的条件：注册表与档位进 runner 自己写下的机读读数。
 """
 import os
 import re
@@ -94,29 +95,6 @@ class NotRunBucketsComeFromOneListTest(unittest.TestCase):
                          r" \(run them with: mise run test --tier full\); "
                          r"fake tier 2 cases \(modules: test_zzz_fake\) \(run them with: mise run test --tier fake\)")
 
-    def test_without_the_injected_tier_the_bucket_is_gone(self):
-        repo = harness.make_repo("tier-fake-absent", {
-            "test_aaa_light.py": harness.trivial_module(cases=2),
-            "test_zzz_heavy.py": harness.trivial_module(cases=3),
-            "test_zzz_fake.py": harness.trivial_module(cases=2),
-        }, edits=[HEAVY_ENTRY])
-        proc = harness.run(repo)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertNotIn("fake tier", harness.header_cell(proc, "not-run"))
-        self.assertNotIn("fake tier", harness.result_body(proc))
-
-    def test_with_no_declared_tier_beyond_the_run_the_bucket_sentence_is_gone(self):
-        repo = harness.make_repo("tier-empty", {
-            "test_aaa_light.py": harness.trivial_module(cases=2),
-        })
-        proc = harness.run(repo)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        not_run = harness.header_cell(proc, "not-run")
-        self.assertRegex(not_run, r"^foreign build 0 cases; prestage not run ",
-                         "with no declared tier beyond the run itself there is no bucket sentence")
-        body = harness.result_body(proc)
-        self.assertRegex(body, r"(?m)^not-run = foreign build 0 cases; prestage not run ")
-
 
 class RegistryMustBeRealTest(unittest.TestCase):
     def test_the_real_registry_names_real_modules_with_non_empty_reasons(self):
@@ -124,44 +102,8 @@ class RegistryMustBeRealTest(unittest.TestCase):
         self.assertEqual(run_all.registry_problems(run_all.FULL_TIER_ONLY), [])
         self.assertEqual(run_all.registry_problems(run_all.PACKAGE_STAGE_CONSUMERS), [])
 
-    def test_a_registry_entry_naming_a_module_that_does_not_exist_is_red(self):
-        repo = harness.make_repo("registry-bogus", {"test_aaa.py": harness.trivial_module()},
-                                 edits=[("FULL_TIER_ONLY = {}", 'FULL_TIER_ONLY = {\n'
-                                         '    "test_zzz_not_a_module": "a reason that reads very well",\n}')])
-        proc = harness.run(repo)
-        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIsNone(harness.result_path(proc),
-                          "a broken registry means the run must not happen: no reading may be written")
-
-    def test_a_registry_entry_with_an_empty_reason_is_red(self):
-        repo = harness.make_repo("registry-empty-reason", {"test_aaa.py": harness.trivial_module()},
-                                 edits=[("FULL_TIER_ONLY = {}", 'FULL_TIER_ONLY = {\n'
-                                         '    "test_aaa": "",\n}')])
-        proc = harness.run(repo)
-        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIsNone(harness.result_path(proc), "an empty reason refuses the run before any reading is written")
-
 
 class ListMatchesTheCollectedSetTest(unittest.TestCase):
-    def test_list_reflects_the_tier_and_the_counts_agree(self):
-        repo = harness.make_repo("list-tier", {
-            "test_aaa_one.py": harness.trivial_module(cases=2),
-            "test_bbb_two.py": harness.trivial_module(cases=2),
-            "test_zzz_heavy.py": harness.trivial_module(cases=3),
-        }, edits=[HEAVY_ENTRY])
-        fast = harness.run(repo, "--tier", "fast", "--list")
-        self.assertEqual(fast.returncode, 0, fast.stdout + fast.stderr)
-        ids = [line for line in fast.stdout.splitlines() if not line.startswith("[INFO]")]
-        self.assertEqual(len(ids), 4)
-
-        proc = harness.run(repo, "--tier", "fast")
-        self.assertEqual(harness.header_cell(proc, "collected"), "4 cases (tier=fast; 2 modules)")
-        full = harness.run(repo, "--tier", "full", "--list")
-        full_ids = [line for line in full.stdout.splitlines() if not line.startswith("[INFO]")]
-        self.assertEqual(len(full_ids), 7)
-        full_proc = harness.run(repo, "--tier", "full")
-        self.assertEqual(harness.header_cell(full_proc, "collected"), "7 cases (tier=full; 3 modules)")
-
     def test_the_real_list_count_is_count_test_cases(self):
         proc = subprocess.run([PYTHON, RUN_ALL, "--tier", "full", "--list"], cwd=harness.ROOT,
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -268,11 +210,6 @@ class SelfTestTierReportsNoScopeTest(unittest.TestCase):
         body = harness.result_body(proc)
         self.assertNotRegex(body, r"(?m)^not-run = ")
 
-    def test_the_same_repo_as_a_fast_run_still_reports_the_not_run_key(self):
-        proc = harness.run(self.repo(), "--tier", "fast")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertRegex(harness.result_body(proc), r"(?m)^not-run = ")
-
 
 class SelfTestMarkerAndRegistryTest(unittest.TestCase):
 
@@ -280,31 +217,6 @@ class SelfTestMarkerAndRegistryTest(unittest.TestCase):
         self.assertEqual(run_all.self_test_registry_problems(), [])
         self.assertEqual(sorted(run_all.declared_self_test_modules()), sorted(run_all.SELF_TEST_ONLY),
                          "the marked modules and the registry keys have to be the same set")
-
-    def test_a_marked_module_that_is_not_in_the_registry_is_red(self):
-        repo = harness.make_repo("self-test-unregistered", {
-            "test_aaa_marked.py": SELF_TEST_MARKED,
-        })
-        proc = harness.run(repo)
-        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIsNone(harness.result_path(proc),
-                          "an unregistered self-test module refuses the run before any reading is written")
-
-    def test_a_registered_module_without_its_marker_is_red(self):
-        repo = harness.make_repo("self-test-unmarked", {
-            "test_aaa_plain.py": harness.trivial_module(),
-        }, registries={"SELF_TEST_ONLY": {"test_aaa_plain": "the fixture's self-test module without its marker"}})
-        proc = harness.run(repo)
-        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIsNone(harness.result_path(proc), "a registry entry without its marker refuses the run")
-
-    def test_a_marker_with_an_empty_entry_is_red(self):
-        repo = harness.make_repo("self-test-empty-entry", {
-            "test_aaa_empty.py": "# SELF-TEST-MODULE:  -- the entry under test is missing\n" + harness.trivial_module(),
-        }, registries={"SELF_TEST_ONLY": {"test_aaa_empty": "the fixture's self-test module with an empty entry"}})
-        proc = harness.run(repo)
-        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIsNone(harness.result_path(proc), "an empty marker refuses the run")
 
 
 def collected_modules(pattern):
@@ -314,37 +226,12 @@ def collected_modules(pattern):
 class PatternNormalisationTest(unittest.TestCase):
     """少写 .py 的 pattern 静默收 0 个模块而 rc 仍是 0（看起来像绿），所以归一化要判"""
 
-    def test_a_segment_without_the_suffix_gets_the_suffix_filled_in(self):
-        self.assertEqual(run_all.normalize_pattern("test_84_api_json_exit"),
-                         "test_84_api_json_exit.py")
-        for given in ("test_84_api_json_exit.py", "test_84_*.py", "test_*.py"):
-            self.assertEqual(run_all.normalize_pattern(given), given)
-
-    def test_not_giving_a_pattern_stays_not_giving_one(self):
-        self.assertIsNone(run_all.normalize_pattern(None),
-                          "no --pattern at all means the tier decides; it is not the default string")
-
-    def test_the_suffixless_spelling_of_the_default_pattern_lands_on_the_default(self):
-        self.assertEqual(run_all.normalize_pattern("test_*"), run_all.DEFAULT_PATTERN)
-
-    def test_a_union_normalises_segment_by_segment(self):
-        self.assertEqual(run_all.normalize_pattern("test_aaa.py|test_bbb"), "test_aaa.py|test_bbb.py")
-        self.assertEqual(run_all.normalize_pattern("test_aaa|test_bbb"), "test_aaa.py|test_bbb.py")
-
     def test_the_collected_modules_do_not_depend_on_the_suffix(self):
         want = collected_modules("test_84_api_json_exit.py")
         self.assertEqual(want, ["test_84_api_json_exit"],
                          "the module this ticket names has to really exist in tests/")
         self.assertEqual(collected_modules("test_84_api_json_exit"), want)
         self.assertEqual(collected_modules("test_84_api_json_exit*"), want)
-
-    def test_a_union_collects_every_named_module_and_counts_a_module_once(self):
-        first = collected_modules("test_run_all_tiers.py")
-        second = collected_modules("test_run_all_result_file.py")
-        self.assertEqual(collected_modules("test_run_all_tiers|test_run_all_result_file"),
-                         sorted(set(first) | set(second)))
-        self.assertEqual(collected_modules("test_run_all_tiers.py|test_run_all_tiers.py"), first,
-                         "a module named twice is still one module")
 
 
 class PatternWithoutThePySuffixRunsTheSameCasesTest(unittest.TestCase):
@@ -353,22 +240,6 @@ class PatternWithoutThePySuffixRunsTheSameCasesTest(unittest.TestCase):
         return harness.make_repo(name, {
             "test_aaa_green.py": harness.trivial_module(cases=2),
             "test_bbb_green.py": harness.trivial_module(cases=3)})
-
-    def test_the_suffixless_pattern_lists_exactly_the_same_thing(self):
-        repo = self.fixture("pattern-suffixless")
-        with_suffix = harness.run(repo, "--pattern", "test_aaa_green.py", "--list")
-        without = harness.run(repo, "--pattern", "test_aaa_green", "--list")
-        self.assertEqual(without.returncode, 0, without.stdout + without.stderr)
-        self.assertEqual(listed_ids(without), listed_ids(with_suffix),
-                         "the two spellings of the same pattern have to collect the very same cases")
-        self.assertEqual(len(listed_ids(without)), 2)
-
-    def test_a_union_pattern_lists_every_named_module(self):
-        repo = self.fixture("pattern-union")
-        proc = harness.run(repo, "--pattern", "test_aaa_green|test_bbb_green.py", "--list")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertEqual(len(listed_ids(proc)), 5,
-                         "a union has to collect every segment it names, not the first one only")
 
 
 class DefaultPatternRefusalTest(unittest.TestCase):
@@ -381,26 +252,11 @@ class DefaultPatternRefusalTest(unittest.TestCase):
         self.assertIsNone(harness.result_path(proc),
                           "the default pattern is refused before anything runs: no reading may be written")
 
-    def test_a_suffixless_spelling_of_the_default_pattern_is_refused_too(self):
-        proc = subprocess.run([PYTHON, RUN_ALL, "--tier", "fast", "--pattern", "test_*"],
-                              cwd=harness.ROOT, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=900)
-        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIsNone(harness.result_path(proc),
-                          "the suffixless spelling of the default pattern is refused before anything runs")
-
     def test_a_narrower_pattern_is_not_refused(self):
         proc = subprocess.run([PYTHON, RUN_ALL, "--tier", "full", "--pattern", "test_run_all_tiers.py", "--list"],
                               cwd=harness.ROOT, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=900)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-
-    def test_the_default_pattern_does_not_drift_between_the_two_sides(self):
-        with open(os.path.join(harness.ROOT, "mise-tasks", "test.py"), "r", encoding="utf-8") as handle:
-            text = handle.read()
-        match = re.search(r'(?m)^DEFAULT_PATTERN = "(.*)"$', text)
-        self.assertTrue(match, "mise-tasks/test.py has to declare DEFAULT_PATTERN")
-        self.assertEqual(run_all.DEFAULT_PATTERN, match.group(1))
 
 
 if __name__ == "__main__":

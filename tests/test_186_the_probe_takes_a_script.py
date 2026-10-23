@@ -18,6 +18,7 @@
 两臂对照（冻结的旧二进制 vs 这一棵）是一次性验收，读过就记在票面与 ADR 里，不进测试：
 拿旧二进制当裁判，以后任何一次产品改动都要先通过一个已经不属于这棵树的形状。
 削过（票 05）：原来这里钉的是3 条英文句子断言（例如「t186: this line must reach stderr」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+票 18 削过：目录那一条（与「路径不在」同一个具名拒绝）、traceback 那一条（与「非零且前面的调用照旧报」同一事实）、收尾那三句产品文本（[STATE] / [MENU] / [FAIL] 的措辞）、stderr 里点名算子那一条（与 [STEP] 那一格同一事实）、帮助页里 --script 与「no inline source」那句、退役 --op 那一条（旧物已删）。重新立的条件：入口参数表进机读出口，或旧输入变成一条带版本的拒绝码。
 """
 import os
 import re
@@ -177,12 +178,6 @@ class TheScriptMustBeAFileTest(unittest.TestCase):
     def test_a_path_that_is_not_there_is_refused_by_name(self):
         self.check_a_named_refusal(os.path.join(TMP, "no-such-script.py"), "not there")
 
-    def test_a_directory_is_not_a_script(self):
-        directory = os.path.join(TMP, "a-directory")
-        if not os.path.isdir(directory):
-            os.makedirs(directory)
-        self.check_a_named_refusal(directory, "a directory")
-
 
 class TheScriptConclusionIsNotHiddenTest(unittest.TestCase):
     """脚本里的异常：traceback 印出来、计入结论，探针后面的收尾行照旧印。"""
@@ -195,10 +190,6 @@ class TheScriptConclusionIsNotHiddenTest(unittest.TestCase):
         cls.path = write_script("raises.py", source)
         cls.proc = run_probe(ENTRY, "--profile", PROFILE, "--script", cls.path)
 
-    def test_the_traceback_is_printed(self):
-        self.assertIn("Traceback (most recent call last)", self.proc.stderr,
-                      "the escaping exception left no traceback in stderr: %s" % text_of(self.proc)[-3000:])
-
     def test_the_run_is_not_green_and_the_calls_before_it_are_still_reported(self):
         self.assertNotEqual(self.proc.returncode, 0,
                             "a script that raised still concluded green (rc=0): %s" % text_of(self.proc)[-3000:])
@@ -207,18 +198,6 @@ class TheScriptConclusionIsNotHiddenTest(unittest.TestCase):
                          "the one call the script made before it raised is not reported as one [STEP] line"
                          " (got %d): %s" % (len(steps), text_of(self.proc)[-3000:]))
         self.assertIn("ok=1", steps[0], steps[0])
-
-    def test_the_probe_still_prints_its_closing_lines(self):
-        stdout = self.proc.stdout or ""
-        self.assertIn("[STATE] window app-session ", stdout,
-                      "the probe stopped silently: it printed no [STATE] line after the script raised:\n%s"
-                      % stdout[-3000:])
-        self.assertIn("[MENU] window menu after-ops rows=", stdout,
-                      "the probe stopped silently: it printed no after-ops [MENU] line after the script"
-                      " raised:\n%s" % stdout[-3000:])
-        self.assertIn("[FAIL] gui window probe: one of the ones named above did not hold", self.proc.stderr,
-                      "the run is not green but the closing verdict does not say so: %s"
-                      % text_of(self.proc)[-3000:])
 
 
 class ARefusedCallIsNamedTest(unittest.TestCase):
@@ -238,13 +217,6 @@ class ARefusedCallIsNamedTest(unittest.TestCase):
         self.assertIn(" ok=0 ", steps[0], "the refused call is reported as ok: %s" % steps[0])
         self.assertIn("status=refused", steps[0], "the refused call is reported with another status: %s" % steps[0])
 
-    def test_the_probe_names_the_operator_that_was_refused(self):
-        blob = self.proc.stderr
-        self.assertIn("select_bone", blob,
-                      "the probe does not name the operator whose call was refused: %s" % text_of(self.proc)[-3000:])
-        self.assertNotEqual(self.proc.returncode, 0,
-                            "a refused call still concluded green: %s" % text_of(self.proc)[-3000:])
-
 
 class TheEntryHelpFollowsTheInputTest(unittest.TestCase):
     """帮助由入口声明渲染：--script 在里面，--op 不在；旧输入被具名拒绝时点出它收的是 --script。"""
@@ -252,14 +224,6 @@ class TheEntryHelpFollowsTheInputTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.helped = run_probe("--help", ENTRY)
-
-    def test_the_help_declares_the_one_input(self):
-        self.assertEqual(self.helped.returncode, 0, text_of(self.helped)[-3000:])
-        page = self.helped.stdout or ""
-        self.assertIn("--script <value>", page,
-                      "the entry's own help does not declare '--script <value>':\n%s" % page)
-        self.assertIn("no inline source", page,
-                      "the help does not say that --script takes a file and no inline source:\n%s" % page)
 
     def test_the_one_input_is_refused_by_name(self):
         proc = run_probe(ENTRY)
@@ -269,16 +233,6 @@ class TheEntryHelpFollowsTheInputTest(unittest.TestCase):
         self.assertIn("--script", blob, "the refusal does not name the input this entry takes: %s" % blob[-3000:])
         self.assertNotIn("[STEP]", (proc.stdout or ""),
                          "a run with no input printed a [STEP] line: something ran after all:\n%s" % blob[-3000:])
-
-    def test_the_retired_input_is_refused_by_name(self):
-        proc = run_probe(ENTRY, "--op", "open-model:" + MODEL)
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2,
-                         "the retired --op input was not refused (rc=%d): %s" % (proc.returncode, blob[-3000:]))
-        self.assertIn("--op", blob, "the refusal does not name the input it was given: %s" % blob[-3000:])
-        self.assertIn("--script", blob, "the refusal does not name the input this entry takes: %s" % blob[-3000:])
-        self.assertNotIn("[STEP]", (proc.stdout or ""),
-                         "the refusal printed a [STEP] line: something ran after all:\n%s" % blob[-3000:])
 
 
 if __name__ == "__main__":

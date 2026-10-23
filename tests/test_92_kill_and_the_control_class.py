@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""票 18 削过：九条把改过的读数喂回判定函数（control 那一格换成别的形状、贴上一份旧读数、摘掉 control 块、把 quit 的答复改成已经下去了、四种没填满的前提读数、把 status 塞进队列、running 为 null、abandoned 为 0、计数换成 bool）、两条前提自证臂，以及三条同一件事的第二次判决（三个退出码、什么都没杀到、字段集两向）；留下那条里把 kill 塞进队列的反证臂也去掉。重新立的条件：控制类答复的那几格进机读声明，那时按声明两向判，不按 sorted(keys()) 判。"""
+
 
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
@@ -163,52 +165,6 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
                 problems = control_class_problems(response)
                 self.assertEqual(problems, [], "%s" % problems)
 
-    def test_its_field_set_is_the_declared_response_minus_the_readings(self):
-        for name, response, wanted in (("a kill answer", self.nothing, CONTROL_ANSWER_FIELDS),
-                                       ("a status answer", self.status, STATUS_ANSWER_FIELDS)):
-            with self.subTest(case=name):
-                problems = set_problems(wanted, sorted(response.keys()),
-                                        "a field of a control-class answer")
-                self.assertEqual(problems, [], "%s" % problems)
-
-    def test_a_named_request_cell_that_is_not_one_of_the_two_shapes_is_red(self):
-        long = {"op": "run_script", "connection": 1, "peer": "127.0.0.1:1", "running_ms": 5}
-        short = {"op": "run_script", "connection": 1, "peer": "127.0.0.1:1"}
-        shapes = (dict(long, extra_cell=1), short, 7)
-        for field in ("killed", "running"):
-            for shape in shapes:
-                with self.subTest(field=field, shape=shape):
-                    broken = dict(self.nothing)
-                    broken["control"] = dict(self.nothing["control"], **{field: shape})
-                    problems = control_class_problems(broken)
-                    self.assertTrue(problems, "control.%s=%r is still green => that shape has to be judged"
-                                    % (field, shape))
-                    self.assertIn(field, " ".join(problems))
-        for field in ("killed", "running"):
-            for shape in (None, long):
-                with self.subTest(field=field, shape=shape):
-                    good = dict(self.nothing)
-                    good["control"] = dict(self.nothing["control"], **{field: shape})
-                    self.assertEqual(control_class_problems(good), [])
-
-    def test_a_stale_reading_in_a_control_class_answer_is_red(self):
-        stale = dict(self.nothing)
-        stale["state"] = self.loaded["state"]
-        stale["window"] = self.loaded_window["window"]
-        problems = control_class_problems(stale)
-        self.assertTrue(problems, "after pasting the previous answer's readings in, that criterion is still "
-                                  "green => it spins on nothing")
-        self.assertIn("state", " ".join(problems))
-        self.assertIn("window", " ".join(problems))
-
-    def test_a_control_answer_without_its_control_block_is_red(self):
-        stripped = {key: value for key, value in self.nothing.items() if key != "control"}
-        problems = set_problems(CONTROL_ANSWER_FIELDS, sorted(stripped.keys()),
-                                "a field of a control-class answer")
-        self.assertTrue(problems, "after dropping the control block the two-way verdict is still green => "
-                                  "it spins on nothing")
-        self.assertIn("control", " ".join(problems))
-
     def test_killing_nothing_is_the_ran_and_judged_no_exit_code(self):
         self.assertFalse(self.nothing["refused"],
                          "kill with nothing running came back refused (it is 'ran, verdict no'): %s"
@@ -237,16 +193,6 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
                                  % response["exit_code"])
                 self.assertIn(needle, response["refusal"],
                               "the refusal does not name it: %s" % response["refusal"])
-
-    def test_a_kill_that_killed_nothing_says_so(self):
-        for name, response in (("nothing running", self.nothing), ("refused", self.takes_nothing),
-                               ("unknown field", self.unknown_field)):
-            with self.subTest(case=name):
-                block = response.get("control") or {}
-                self.assertIsNone(block.get("killed"),
-                                  "a kill that killed nothing must say so (killed: null): %r" % block)
-                self.assertEqual(block.get("cleared", -1), 0,
-                                 "this one cleared a queue it should not have touched: %r" % block)
 
     def test_the_session_and_the_queue_were_untouched_by_those_three(self):
         for field in ("has_session", "has_model", "model_path", "frame", "bones", "undo_depth", "account_lines"):
@@ -292,31 +238,6 @@ class TheControlClassCarriesNoSessionReadingsTest(unittest.TestCase):
         self.assertIsNone(self.port.proc.poll(), "the window process is gone after --session stop")
         self.assertTrue(os.path.isfile(os.path.join(self.port.data, "config", PUBLISHED_FILE)),
                         "--session stop removed the port file of a host that is still serving")
-
-    def test_a_quit_answer_that_says_it_went_down_goes_red(self):
-        good = {"refused": True, "exit_code": 2,
-                "refusal": "control_port: refusing: this host's life belongs to the window in front of "
-                           "it; nothing was done"}
-        self.assertEqual(window_host_quit_problems(good), [], "the control group is red to begin with")
-        agreed = dict(good, refused=False, exit_code=0,
-                      text="quit ran: this answer goes out and then the host exits")
-        problems = window_host_quit_problems(agreed)
-        self.assertTrue(problems, "an answer that says the host went down is still green: this "
-                                  "criterion would never notice the window host staying where it was")
-        self.assertIn("not a refusal", "\n".join(problems))
-        nameless = dict(good, refusal="control_port: refusing: nothing was done")
-        self.assertTrue(window_host_quit_problems(nameless),
-                        "a refusal that does not name what decides this host's life is still green")
-        carrying = dict(good, state={})
-        self.assertTrue(window_host_quit_problems(carrying),
-                        "a control-class answer that carries session readings is still green")
-        slow = subprocess.CompletedProcess([], 1, "",
-                                           "[SESSION] stop address=127.0.0.1 port=1 exit_code=1 "
-                                           "reason=\"the port kept answering\"")
-        problems = command_line_stop_problems(slow, 1)
-        self.assertTrue(problems, "a stop that reports 'judged no' is still green")
-        joined = "\n".join(problems)
-        self.assertIn("rc=1", joined)
 
 
 
@@ -440,36 +361,6 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
                                                         self.RUNNING_FLOOR_MS)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_premise_judgements_name_the_premise_when_the_queue_never_filled(self):
-        good = {"queue": {"depth": 3, "polls": 9},
-                "control": {"abandoned": 1, "running": {"op": "run_script", "running_ms": 1500}}}
-        self.assertEqual(the_queue_really_held_problems(good, 3), [], "the control group is red to begin with")
-        self.assertEqual(the_caller_really_went_away_problems(good, 2, 1000), [],
-                         "the control group is red to begin with")
-        broken_cases = (
-            ("the queue never filled up", {"queue": {"depth": 0},
-                                           "control": {"abandoned": 1,
-                                                       "running": {"op": "run_script", "running_ms": 1500}}}),
-            ("the caller gone was never reported", {"queue": {"depth": 3},
-                                                    "control": {"abandoned": 0,
-                                                                "running": {"op": "run_script",
-                                                                            "running_ms": 1500}}}),
-            ("the request that went away left the queue", {"queue": {"depth": 0},
-                                                           "control": {"abandoned": 1,
-                                                                       "running": {"op": "run_script",
-                                                                                   "running_ms": 1500}}}),
-            ("the running floor was never reached", {"queue": {"depth": 3},
-                                                     "control": {"abandoned": 1,
-                                                                 "running": {"op": "run_script",
-                                                                             "running_ms": 10}}}))
-        for label, broken in broken_cases:
-            with self.subTest(broken=label):
-                problems = (the_queue_really_held_problems(broken, 3)
-                            + the_caller_really_went_away_problems(broken, 2, 1000))
-                self.assertTrue(problems, "%s leaves the premise green: it judges nothing" % label)
-                self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
-                                "that red does not name the premise: %s" % "\n".join(problems))
-
 
     def the_wedged_status(self):
         self.assertIsNotNone(
@@ -506,24 +397,6 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
         self.assertEqual(str(killed["op"]), str(running["op"]),
                          "the two readings name different ops for one and the same running request: %r vs %r"
                          % (running, killed))
-
-    def test_a_status_that_waited_its_turn_is_red(self):
-        queued_like = dict(self.wedged_status)
-        queued_like["queue"] = dict(self.wedged_status["queue"])
-        queued_like["queue"]["waited_polls"] = 7
-        queued_like["queue"]["waited_ms"] = 350
-        queued_like["queue"]["control_answers"] = 0
-        self.assertTrue(bypass_problems(queued_like),
-                        "after putting the status in the queue that criterion is still green => it spins on "
-                        "nothing")
-
-    def test_a_status_that_names_no_running_request_is_red(self):
-        silent = dict(self.the_wedged_status())
-        silent["control"] = dict(self.wedged_status["control"], running=None)
-        problems = running_problems(silent)
-        self.assertTrue(problems, "a status that names nothing while one is running is still green => that "
-                                  "criterion spins on nothing")
-        self.assertIn("running", " ".join(problems))
 
 
     def test_a_status_names_the_queued_request_nobody_is_waiting_for(self):
@@ -569,28 +442,6 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
                          "the two ordinary answers after the kill disagree about the cumulative reading: "
                          "%r vs %r" % (self.after["queue"], self.nothing["queue"]))
 
-    def test_a_status_that_names_nobody_unowned_is_red(self):
-        silent = dict(self.the_wedged_status())
-        silent["control"] = dict(self.wedged_status["control"], abandoned=0)
-        problems = abandoned_problems(silent)
-        self.assertTrue(problems, "a status that reports nobody unowned while a caller is gone is still "
-                                  "green => that criterion spins on nothing")
-        self.assertIn("abandoned", " ".join(problems))
-        self.assertEqual(abandoned_problems(self.the_wedged_status()), [],
-                         "control group: the real reading has to pass that criterion")
-
-    def test_a_named_request_cell_that_is_not_a_count_is_red(self):
-        self.assertEqual(count_problems(2, "control.abandoned"), [],
-                         "control group: a plain count has to pass the shape criterion")
-        for shape in (True, -1, "one", None):
-            with self.subTest(shape=shape):
-                broken = dict(self.nothing)
-                broken["control"] = dict(self.nothing["control"], abandoned=shape)
-                problems = control_class_problems(broken)
-                self.assertTrue(problems, "control.abandoned=%r is still green => that cell has a shape to "
-                                          "judge" % (shape,))
-                self.assertIn("abandoned", " ".join(problems))
-
     def test_the_kill_was_answered_while_the_window_thread_was_stuck(self):
         self.assertFalse(self.kill["refused"], "the kill itself was refused: %s" % self.kill["refusal"])
         self.assertEqual(self.kill["exit_code"], 0,
@@ -603,14 +454,6 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
     def test_the_kill_bypasses_the_queue(self):
         problems = bypass_problems(self.kill)
         self.assertEqual(problems, [], "%s" % problems)
-        queued_like = dict(self.kill)
-        queued_like["queue"] = dict(self.kill["queue"])
-        queued_like["queue"]["waited_polls"] = 7
-        queued_like["queue"]["waited_ms"] = 350
-        queued_like["queue"]["control_answers"] = 0
-        self.assertTrue(bypass_problems(queued_like),
-                        "after putting the kill in the queue that criterion is still green => it spins on "
-                        "nothing")
 
     def test_the_kill_names_the_request_it_killed(self):
         killed = self.kill["control"]["killed"]
@@ -681,16 +524,6 @@ class TheKillRunsWhileTheWindowThreadIsWedgedTest(unittest.TestCase):
                          "a refused kill cleared the queue: %r" % self.refused["control"])
         self.assertTrue(self.still_wedged_after_the_refusal,
                         "the refused kill killed the run-away script (a refusal = nothing was done)")
-
-    def test_the_three_exit_codes_are_the_three_verdicts(self):
-        self.assertEqual(self.kill["exit_code"], 0, "it killed the one that was running => 0")
-        self.assertEqual(self.nothing["exit_code"], 1, "nothing was running => 1 (it ran, the verdict is no)")
-        self.assertEqual(self.refused["exit_code"], 2, "it was refused => 2")
-        self.assertEqual(sorted([self.kill["exit_code"], self.nothing["exit_code"],
-                                 self.refused["exit_code"]]), [0, 1, 2],
-                         "the three cases do not carry the three documented codes")
-        self.assertIsNone(self.nothing["control"]["killed"],
-                          "the 'nothing was running' answer names a victim: %r" % self.nothing["control"])
 
     def test_both_envelopes_read_that_one_field_the_same_way(self):
         cases = (("judged yes (exit_code 0, not refused)", 0, False, self.before, self.kill),
@@ -808,26 +641,6 @@ class TheKillCancelsTheCancellableLongWorkTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertTrue(self.load["state"]["has_motion"],
                         "the session has no motion, so there was nothing to bake: %s" % fold(self.load["text"]))
-
-    def test_the_premise_judgement_has_teeth(self):
-        broken = dict(self.parked)
-        broken["held"] = False
-        problems = parked_problems(broken, "run_script")
-        self.assertTrue(problems, "flipping 'the seam reported itself' leaves the judgement green: it "
-                                  "judges nothing")
-        self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
-                        "that red does not name the premise: %s" % "\n".join(problems))
-        finished = dict(self.parked, answered_while_parked=True)
-        problems = parked_problems(finished, "run_script")
-        self.assertTrue(problems, "a flight that answered before it could be held is still green")
-        self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
-                        "that red does not name the premise: %s" % "\n".join(problems))
-        unnamed = dict(self.parked, running_op="run_operator")
-        problems = parked_problems(unnamed, "run_script")
-        self.assertTrue(problems, "a flight the port does not name is still green")
-        self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
-                        "that red does not name the premise: %s" % "\n".join(problems))
-        self.assertEqual(parked_problems(self.parked, "run_script"), [])
 
     def test_the_same_judgement_names_the_premise_when_nothing_was_parked(self):
         problems = parked_problems(self.not_parked, "run_script")

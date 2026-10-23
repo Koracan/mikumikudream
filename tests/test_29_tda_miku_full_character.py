@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""票 18 削过：「缺资产是红不是跳」那一条（判的是 ground_truth 里两个类的继承关系，是测试机器的内部形状）、显式文件给错与「没有覆盖、没有模型时红并列出候选」那两条（与显式目录给错同一事实，且判的是那三段话术）、贴图那一组（与「模型不能被提交」同一个 .gitignore 事实）。重新立的条件：缺资产的拒绝里出现一格机读的 code，那时三种覆盖形状可以各判一条。"""
+
 import json
 import math
 import os
@@ -60,12 +62,6 @@ def read_jsonl(path):
 
 
 class TheModelIsRequiredNotSkippedTest(unittest.TestCase):
-    def test_the_missing_asset_error_is_a_failure_not_a_skip(self):
-        self.assertTrue(issubclass(gt.RequiredAssetMissing, AssertionError),
-                        "a missing asset must be an AssertionError (one failure), not some kind of warning")
-        self.assertFalse(issubclass(gt.RequiredAssetMissing, unittest.SkipTest),
-                         "a missing asset **must not** be a SkipTest -- that would be a skip, and this one is forbidden by name")
-
     def test_explicit_directory_that_is_wrong_turns_red_and_does_not_fall_through(self):
         import unittest.mock as mock
         with mock.patch.dict(os.environ, {"MMDM_TDA_DIR": tmp_path("definitely-not-here")}):
@@ -78,43 +74,12 @@ class TheModelIsRequiredNotSkippedTest(unittest.TestCase):
             self.assertIn("explicitly given but not there", message)
             self.assertIn("MMDM_TDA_DIR", message)
 
-    def test_explicit_file_that_is_wrong_turns_red(self):
-        import unittest.mock as mock
-        with mock.patch.dict(os.environ, {"MMDM_TDA_MIKU": tmp_path("nope.pmx")}):
-            with self.assertRaises(gt.RequiredAssetMissing) as ctx:
-                gt.require_miku()
-            self.assertIn("MMDM_TDA_MIKU", str(ctx.exception))
-            self.assertIn(gt.MIKU_DOWNLOAD_URL, str(ctx.exception))
-
-    def test_no_override_and_no_model_turns_red_with_url_and_every_candidate(self):
-        import unittest.mock as mock
-        saved = {key: os.environ.pop(key) for key in (gt.TDA_DIR_ENV, gt.TDA_MIKU_ENV)
-                 if key in os.environ}
-        try:
-            with mock.patch.object(gt, "ANCESTOR_LOOKUPS", 0):
-                ctx = self.assertRaises(gt.RequiredAssetMissing)
-                with ctx:
-                    gt.require_miku(anchor=tmp_path("empty-anchor"))
-            message = str(ctx.exception)
-            self.assertIn(gt.MIKU_DOWNLOAD_URL, message)
-            self.assertIn("how to complete it", message)
-            self.assertIn("why it is not in the repository", message)
-            self.assertGreaterEqual(message.count("->"), 1, "it must list the candidates it looked at")
-            self.assertIn("miku.pmx", message)
-        finally:
-            os.environ.update(saved)
-
     def test_the_model_cannot_be_committed(self):
         relpath = os.path.join(".dsh", "tda", "miku.pmx")
         ignored, why = git_ignores(relpath)
         self.assertTrue(ignored,
                         "%s must be ignored by git (%s). The TDA clause forbids redistributing the unprocessed raw model; "
                         "committing it = violating the licence. Check that the .dsh rule is still in .gitignore." % (relpath, why))
-
-    def test_the_same_guard_covers_the_textures_next_to_it(self):
-        for name in ("body00_MikuAp.tga", "face_MikuAp.tga", "skin_s.bmp"):
-            ignored, why = git_ignores(os.path.join(".dsh", "tda", name))
-            self.assertTrue(ignored, ".dsh/tda/%s must be ignored too (%s)" % (name, why))
 
 
 class TheFullCharacterModelLoadsTest(unittest.TestCase):
