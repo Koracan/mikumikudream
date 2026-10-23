@@ -172,29 +172,6 @@ class TheMenuFaceTest(unittest.TestCase):
                                       self.ran, self.refused)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_a_menu_item_wired_to_another_command_or_a_click_that_did_nothing_turns_that_criterion_red(self):
-        control = menu_face_problems("the menu item " + RESET_ACTION, self.actions.get(RESET_ACTION),
-                                     self.ran, self.refused)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        elsewhere = dict(self.actions.get(RESET_ACTION) or {})
-        elsewhere["command"] = "set_preview"
-        problems = menu_face_problems("the menu item " + RESET_ACTION, elsewhere, self.ran, self.refused)
-        self.assertTrue(problems, "a menu item wired to another command is still judged as fine")
-        self.assertIn(RESET_COMMAND, "\n".join(problems))
-        accepted = dict(self.refused or {})
-        accepted["status"] = "ok"
-        accepted["ok"] = "1"
-        problems = menu_face_problems("the menu item " + RESET_ACTION, self.actions.get(RESET_ACTION),
-                                      self.ran, accepted)
-        self.assertTrue(problems, "a click that was ACCEPTED in the export preview is still judged as fine")
-        self.assertIn("export", "\n".join(problems))
-        silent = dict(self.ran or {})
-        silent["message"] = "reset physics: nothing to say"
-        problems = menu_face_problems("the menu item " + RESET_ACTION, self.actions.get(RESET_ACTION),
-                                      silent, self.refused)
-        self.assertTrue(problems, "a click whose conclusion names no reseed is still judged as fine")
-        self.assertIn(RESEEDED_AT, "\n".join(problems))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -539,36 +539,5 @@ class TheGpuCullsTheBackFaceTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
 
-class TheCriteriaCanGoRedTest(unittest.TestCase):
-    """反证：把坏读数喂进同一个判定函数，它们必须红并点名是哪一块、哪个视角，或者点名前提没成立。"""
-
-    #: 一台站在这一排方块前面（-z 那一边）的相机；样机的两块各自朝一边。
-    CAMERA = {"eye": [0.0, 10.0, -45.0], "look_at": [0.0, 10.0, 0.0]}
-    BLOCKS = [{"name": PLUS_Z, "normal": [0.0, 0.0, 1.0], "centre": [-9.0, 9.5, 0.0], "culling_disabled": False,
-               "vertices": 4},
-              {"name": MINUS_Z, "normal": [0.0, 0.0, -1.0], "centre": [0.0, 9.5, 0.0], "culling_disabled": False,
-               "vertices": 4},
-              {"name": UNCULLED, "normal": [0.0, 0.0, -1.0], "centre": [9.0, 9.5, 0.0], "culling_disabled": True,
-               "vertices": 4}]
-
-    def counts(self):
-        expected = front_expectations(self.BLOCKS, self.CAMERA["eye"])
-        return expected, {name: (11000 if want else 0) for name, want in expected.items()}
-
-    def test_the_expectations_follow_the_normals_not_a_hand_written_table(self):
-        flipped = [dict(block, normal=[-value for value in block["normal"]]) for block in self.BLOCKS]
-        here = front_expectations(self.BLOCKS, self.CAMERA["eye"])
-        there = front_expectations(flipped, self.CAMERA["eye"])
-        self.assertNotEqual(here, there, "turning every declared normal around left the expectations as they"
-                                         " were: they do not follow the normals at all")
-        self.assertEqual(mirrored(here, self.BLOCKS), there,
-                         "the mirror of this view's expectations is not what the other side of the same normals"
-                         " gives, so the two views are not judges of one another")
-        self.assertTrue(here[UNCULLED] and there[UNCULLED],
-                        "turning a declared normal around moved the block whose material disables culling:"
-                        " that block's expectation may never depend on the normals")
-        print("[T165-reverse-normals] front view: %s | normals turned around: %s"
-              % (sorted(here.items()), sorted(there.items())))
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

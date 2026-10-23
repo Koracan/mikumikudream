@@ -316,40 +316,5 @@ class TheGpuDrawsOncePerMaterialTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
 
-class TheCriteriaCanGoRedTest(unittest.TestCase):
-    """反证：把坏读数喂进同一个判定函数，它们必须红并点名是哪个材质。"""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.materials = asset_materials(CLEAN)
-
-    def colour_of(self, slot, level=200):
-        rgb = self.materials[slot]["diffuse"][:3]
-        return tuple(int(round(value * level)) for value in rgb)
-
-    def picture(self, bands, width=300, height=80, background=(63, 63, 63)):
-        """中间一半是几条竖条，其余是背景（None = 那一条也是背景）。"""
-        step = width // len(bands)
-        data = bytearray()
-        for y in range(height):
-            for x in range(width):
-                inside = height // 4 <= y < height - height // 4
-                colour = background
-                if inside:
-                    colour = bands[min(x // step, len(bands) - 1)] or background
-                data += bytes(colour) + b"\x00"
-        return (width, height, 4, bytes(data))
-
-    def test_a_picture_without_a_gradient_has_no_third_colour_at_all(self):
-        red = self.colour_of(0)
-        blue = self.colour_of(1)
-        self.assertEqual(len(stranger_pixels(self.picture((red, blue)), self.materials)), 0,
-                         "a picture of exactly the two material colours reports pixels of a third colour, so"
-                         " the counter the cpu arm is judged on counts everything")
-        self.assertEqual(len(stranger_pixels(self.picture((red, None, blue)), self.materials)), 0,
-                         "a gap of background between the two blocks was counted as a third colour: the"
-                         " background is not something the model paints")
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -541,13 +541,6 @@ class TheClientKeepsTheConnectionOpenUntilTheAnswerTest(unittest.TestCase):
         self.assertEqual(server.after_nul, b"",
                          "the client sent bytes after the NUL that ends its request: %r" % server.after_nul)
 
-    def test_a_client_that_half_closes_is_red(self):
-        calls, _server, body = self.observe(lambda port: exchange(port, b'{"op": "status"}', half_close=True))
-        self.assertIsNotNone(body, "the half-closing client never got an answer either")
-        problems = client_shape_problems(calls, len(body))
-        self.assertTrue(problems, "a client that half-closes is still judged as not having sent EOF => this "
-                                  "criterion spins on nothing")
-        self.assertIn("shutdown", "\n".join(problems))
 
 class TheKillVerbIsOneCommandOnTheWireTest(unittest.TestCase):
 

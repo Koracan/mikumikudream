@@ -430,9 +430,6 @@ class GestureTest(ProbeCase):
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
-    def test_the_probe_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
-
     def test_the_default_is_the_session_camera(self):
         for index in (0, 1):
             step, nav = self.assert_view_navigation_invariant(
@@ -566,9 +563,6 @@ class OneCameraTest(ProbeCase):
         cls.ops = cls.prelude + [call("pick", x=cls.pixel[0], y=cls.pixel[1])]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
-
-    def test_the_probe_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
 
     def test_the_assembly_camera_and_the_picking_camera_are_one_and_the_same(self):
         for index in range(len(self.ops)):

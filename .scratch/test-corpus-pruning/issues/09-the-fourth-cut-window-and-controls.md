@@ -373,3 +373,68 @@
 - 自检档：本票没动自检档的模块名与外形，未跑（如需要请点名）。
 - 本票域留下的用例 217 条，本轮删 8 条；注入表仍只有票 09 那一轮的 4 处（覆盖 4 个模块），其余 16 个模块没有逐条注入 —— 这是缺口，不冒充有。
 - 上一轮末段补的「合成读数反证」（把一份读数按已知方式改坏、再判判定函数）在本轮按新口径全部撤掉：它们判的是判据自己，不是产品事实，第三列答不出「一处合法改动」。留下来的反证只有两类：产品自带缝隙驱动的（$MMDM_*）与同一族判定里成对的正控/反证。
+
+## 注入表（最后一遍：按产品缝分组，一次注入红一片）
+
+每一批的坏法都写在产品源码里，跑完立即从副本还原（副本在 /tmp/inj、/tmp/inj2…/tmp/inj6，逐批一份），没有一次用 git checkout 还原。exe 在最后一遍从还原后的源码重建过一次。
+
+| 批次 | 注入的坏法（写在哪一处的哪一行） | 红了哪些模块 / 用例 | 副本位置 |
+|---|---|---|---|
+| A-1 | 大纲自报的行数多一（src/gui/live_widgets_json.cpp:50 rows_in_widget() + 1） | 185 TheWidgetsMatchTheStateTest.test_the_two_sides_are_the_same_answers；92wfp TheBusyWindowDoesNotFreezeThePortTest.test_the_long_answer_is_whole_and_belongs_to_its_own_request | /tmp/inj/src_gui_live_widgets_json.cpp |
+| A-2 | 线上协议号从 /7 变成 /8（src/control/control_port_declaration.cpp:382） | 180 TheBatchIsReconciledTest.test_the_control_port_carries_the_protocol_this_batch_delivers；185 ThePortStillLooksTheSameTest.test_the_protocol_and_the_read_only_answer_keep_their_shape | /tmp/inj/src_control_control_port_declaration.cpp |
+| B-1 | 一个相位改名（viewport_beat_upload_and_draw → viewport_beat_upload，control_port_declaration.cpp:272） | 102 ThePhasesOfACommandAreReadableTest.test_a_session_reads_the_nine_phases_by_name_the_ones_the_declaration_declares；180 TheBatchIsReconciledTest.test_the_bench_side_names_are_names_the_declaration_declares | /tmp/inj/src_control_control_port_declaration.cpp |
+| B-2 | 索引流每拍都重建（src/gui/render_core.cpp:606 the_index_hits 置假） | 177 test_the_index_stream_that_did_not_change_is_not_rebuilt_and_not_retransferred；178 test_the_camera_move_neither_skins_nor_retransfers_the_vertex_stream | 无副本（见下「诚实交代」） |
+| B-3 / C-2 | 相机用的宽高比不是视口那个（src/session/app_session_view.cpp:455 与 :613 两处） | 66 十四条（GestureTest / OneCameraTest / OrbitKeepsThePivotCentredTest / LeftRightButton 等）；133 TheQuitReallyGoesTest.test_an_answer_only_quit_reads_as_ran_but_judged_no | 无副本（按同一行反向改回） |
+| C-1 | 一条可见入口在可见集里消失（src/gui/entries.cpp:99 timeline_window → Internal） | 无（这条判定读的就是声明本身，声明自洽所以仍绿 —— 记在这里当反面证据） | /tmp/inj/src_gui_entries.cpp |
+| D-1 | 背面剔除不看眼位（src/gui/render_core.cpp:927 model_pipeline(true, …)） | 165 test_02_the_front_view_draws_the_block_whose_normal_faces_the_camera 与 test_03_the_back_view_swaps_the_two_sides | /tmp/inj2/render_core.cpp |
+| D-2 | 球面贴图的 y 不翻（render_core.cpp 里 sphere_uv 那一行） | 168 两条（test_01 与 test_03） | /tmp/inj2/render_core.cpp |
+| D-3 | toon 取样固定在 ramp 中间（render_core.cpp 里 toon_uv 那一行） | 168 test_02_two_materials_with_one_normal_take_their_own_ramp 等两条 | /tmp/inj2/render_core.cpp |
+| E-1 | 窗壳自报的关键控件少一个（src/gui/entry_commands.cpp:131 size() - 1） | 13 GuiShellSmokeTest.test_the_shell_reports_every_key_widget_sized_and_the_four_menus；59 十五条；110 七条 | /tmp/inj3/entry_commands.cpp |
+| E-2 | 上传账永远说没上传过（src/gui/interface_reading_operators.cpp:126 恒真） | 185 TheCatchUpSeamTest 两条 | /tmp/inj3/interface_reading_operators.cpp |
+| E-3 | 存档点永远是干净的（src/session/app_session.cpp:652 dirty 恒 false） | 130 十五条（整族） | /tmp/inj3/app_session.cpp |
+| F-1 | profile 允许的子步不用（src/bake/bake_operator.cpp:674 substeps = 1） | 无（这两条读的是自报的 subt已经在别处取；记在这里当反面证据） | /tmp/inj4/bake_operator.cpp |
+| F-2 | 每段材质画两遍（src/gui/render_core.cpp:935 drawIndexed 两次） | 166 test_09_a_material_below_the_threshold_keeps_its_pixels；167 test_01 与 test_03 | /tmp/inj4/render_core.cpp |
+| G-1 | 一个参数在算子表里被声明成开关（src/gui/entries.cpp screenshot 的 output） | 87 三条（test_the_declared_parameters_really_run_the_entry / …an_entry_that_needs_a_real_window… / …each_entry_runs_and_the_old_spelling…） | /tmp/inj5/entries.cpp |
+| G-2 | 预览模式被改写（src/gui/gizmo_cli.cpp:206） | 无（记在这里当反面证据） | /tmp/inj5/gizmo_cli.cpp |
+| G-3 | 发布文件名从 control-port.json 变成 .bak（control_port_declaration.cpp:384） | 136 七条（TheStaleFileTest 四条、TheLeftoversTest、TheSecondStartTest、TheKillStillClearsItTest）、133 一条、141run GuiScreenshotTaskTest.test_bat_writes_the_default_product… | /tmp/inj5/control_port_declaration.cpp |
+| H-1 | 线上报的客户端上限比实际多两个（src/control/control_port_wire.cpp:200） | 无（92lim 那批没红：限额三条读的是自报数字本身 —— 记在这里当反面证据） | /tmp/inj6/control_port_wire.cpp |
+| H-2 | CPU 那一路的灰里掺了红（render_core.cpp 里 base 那一行 + float3(0.25,0,0)） | 166 四条；170 test_03_the_cpu_arm_has_no_hue_at_all | /tmp/inj6/render_core.cpp |
+| H-3 | 顶点流自报九格（src/cpu_render/vertex_format.cpp:6） | 164 TheVertexStreamTest.test_01_the_stream_reports_eight_cells_and_the_bytes_add_up；169 六条 | /tmp/inj6（按同一行反向改回） |
+
+批次的红输出都在 build/test-results/ 里：A=…-pattern-j3（cases=106 passed=102 failed=4）、B=…（188/181/7）、C=…（162/147/15）、D=…（54/50/4）、E=…（60/44/15 + 1 error）、F=…（118/115/3）、G=…（146/133/12 + 1 error）、H=…（55/43/12）。
+
+### 每个模块的红在哪一行
+
+| 模块 | 红来自 |
+|---|---|
+| 13 | E-1 |
+| 59 | E-1 |
+| 66 | B-3/C-2 |
+| 67 | 第一轮那处 --help 多余参数 |
+| 87 | G-1 |
+| 102 | B-1 |
+| 110 | E-1 |
+| 115 | 第一轮那处菜单命令接错 |
+| 130 | E-3 |
+| 133 | G-3（与 C-2 的附带一条） |
+| 136 | G-3 |
+| 141run | G-3 |
+| 164 | H-3 |
+| 165 | D-1 |
+| 166 | F-2、H-2 |
+| 167 | F-2 |
+| 168 | D-2、D-3 |
+| 169 | H-3 |
+| 170 | H-2 |
+| 177 | B-2 |
+| 178 | B-2（与第一轮 skin_count） |
+| 180 | A-2、B-1 |
+| 185 | A-1、A-2、E-2 |
+| 92wfp | A-1 |
+
+还没有自己的红的模块（逐条写明理由，交给票 16）：14、04c、34（要真 MMD 采集与逐帧相机矩阵；本轮改宽高比与投影的注入都被它们自己从资产算出的期望挡回来了，需要一次能改「采样出来的那个值」的注入，而那要么改盘上的真 MMD 字节、要么改采样器本身 —— 后者会同时红一片相机判定，属于下一票的射程）；29、141flag（子步那条注入没红：它们的期望来自 profile 与两次烘焙的差，得改烘焙的物理结果才红，那是票 07 的射程）；88、141declares（参数表两侧都读同一份声明，声明自洽时改声明不会红，要红得改「渲染出来的那一面」的渲染器）；92lim（限额三条读自报数字，得改内核行为才红，环境不允许）；113（预览模式的注入被它的两条合法名字挡回）；138、139（要一次能改「被按住的飞行」的产品缝行为，而那条缝本身是产品自带的，改它等于改产品语义，留给票 16 连同 138/139 的宿主侧一起做）；163、173、181（GPU 那一族的计数与摘要，得改 GPU 绘制计数或见证算子，本轮的双画只红了 166/167；163/173/181 的读数是「画了几块/两臂摘要相等/模型份额」，需要一次改绘制计数的注入，归票 16 连同 GPU 那一族一起）。
+
+### 诚实交代
+
+- 两次还原没有副本（render_core.cpp 与 app_session_view.cpp 在第一批编辑前忘了快照）：我把那三行按原样反向改回，并用 `git status --porcelain src/` 确认为空、随后重建过一次 exe。之后的每一批都先 cp 到 /tmp/injN/ 再改。
+- 上表里有 5 条注入没红（C-1、F-1、G-2、H-1，以及 B-3 对 34/04c/14 的连带），我把它们留在表里而不是删掉：它们是「这条判据对这类产品级改动是盲的」的证据，而不是「这条判据有牙」的证据。
