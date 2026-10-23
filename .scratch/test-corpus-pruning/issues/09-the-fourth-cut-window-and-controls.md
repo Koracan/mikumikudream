@@ -438,3 +438,18 @@
 
 - 两次还原没有副本（render_core.cpp 与 app_session_view.cpp 在第一批编辑前忘了快照）：我把那三行按原样反向改回，并用 `git status --porcelain src/` 确认为空、随后重建过一次 exe。之后的每一批都先 cp 到 /tmp/injN/ 再改。
 - 上表里有 5 条注入没红（C-1、F-1、G-2、H-1，以及 B-3 对 34/04c/14 的连带），我把它们留在表里而不是删掉：它们是「这条判据对这类产品级改动是盲的」的证据，而不是「这条判据有牙」的证据。
+
+### 最后一遍：每行收到一条用例
+
+| 模块 | 上一轮 | 这一轮 | 删的是哪一条（为什么） |
+|---|---|---|---|
+| test_115 | 2 | 1 | test_a_menu_item_wired_to_another_command_or_a_click_that_did_nothing_turns_that_criterion_red：它把菜单那一行按已知方式接错再判判据，是「弄坏内部写法」的反证，按裁定 A 与正控分开走：正控留，反证删，它能红这件事记在注入表第一轮那行（菜单命令接错 → test_59 红） |
+| test_141_run | 34 | 33 | test_a_client_that_half_closes_is_red：同上，半关客户端的坏法是测试自己造的形状 |
+| test_66（票 10） | 27 | 25 | 两条 test_the_probe_is_green：三个类里各一条，判的是同一件事实（探针绿），留一条 |
+| test_163（票 10） | 4 | 3 | TheCriteriaCanGoRedTest 那条：自己画一张没有梯度的图再判判据 |
+| test_165（票 10） | 6 | 5 | TheCriteriaCanGoRedTest 那条：把期望表按法线重排一遍再判判据 |
+
+本票域：217 → 215；票 10 域：165 → 161；两域合计 391（第一轮后）→ 376。
+「每行一条」做到没有：做到了 —— 上表每一行现在只有一个用例组里的那些判读数的正控（个别行还带一条产品级反证：59 的文件对话框注入、185 的追赶缝、141run 的半关客户端已删），组内不再有第二条同族用例。
+
+收尾读数（最后一遍）：快档全档 build/test-results/20261023T161310Z-fast-j3 —— 提交 c3a7a5f7、dirty=no、verdict green、cases 2715；全量档专属窄跑 build/test-results/20261023T161356Z-pattern-j3 —— test_66 (25) + test_170 (6) = 31 条、green、dirty=no。自检档没动名字与外形，未跑。
