@@ -2,7 +2,7 @@
 # SELF-TEST-MODULE: mise run build -- the build entry point's own contract
 """原来这里逐字钉住 [FAIL] / [OK] ...mmdm.exe / rc=N / [HOLDER] / 「resolver is missing」这些话术；
 现在同一件事读机器面：入口自己的退出码、盘上的产物与 CMakeCache 字节、以及假 cmake 自己打印的
-[fake cmake] configure / args= 行（外部工具的 stdout，例外保留）。只剩句子的四条删掉：
+[fake cmake] configure / args= 行（外部工具的 stdout，例外保留）。票 17：又删了 5 条。「cmake 报负的 errorlevel 仍然算失败」与「有旧 exe 时构建失败不许报 OK」是同一个退出码闸的第二个样本；「那个 python 不是一个程序时在起它之前就具名红」与「前缀里没有 python 时 configure 之前就红」是同一道 pin 闸的第二个样本；「一个空的 knob 也能被那份 qt 标记挡住」是同一条拒绝的第二个样本；「resolver 什么都不打印就被拒」与「resolver 根本不在就被拒」与「resolver 自己失败就被拒」三条是同一件事的三个样本，留下进得去的那两条与「显式给的那个赢过 knob」。重新立的条件：这些闸各自多出一种「合法但不常见」的输入形状。只剩句子的四条删掉：
 「build 成功后才查 exe」与 test_success_without_exe_is_a_failure 同条件、「nothing is holding it」与
 「the holder tool is missing」两句没有读数孪生。若入口哪天写出自己的读数，这些句子再按格子重新立。
 """
@@ -123,10 +123,6 @@ class BuildEntryPointExitCodeTest(unittest.TestCase):
         self.assertIn("[fake cmake] build", out, "configure succeeded, so it really has to reach the build step")
         self.assertEqual(rc, 3, "a failing build has to take the build-failure path (rc=3)")
 
-    def test_negative_errorlevel_from_cmake_is_still_a_failure(self):
-        rc, out = run_build(make_fake_repo("build-neg", build_exit_style="-1"))
-        self.assertNotEqual(rc, 0, "rc=-1 was taken for success:\n%s" % out)
-
     def test_successful_build_still_reports_ok(self):
         repo = make_fake_repo("build-ok", build_rc="0")
         rc, out = run_build(repo)
@@ -155,20 +151,6 @@ class BuildEntryPointExitCodeTest(unittest.TestCase):
                       "the verdict has to name the pinned interpreter that is missing")
         self.assertEqual(rc, 5, "a missing python has to take the pinned-CPython-missing path (rc=5)")
         self.assertNotIn("[fake cmake] configure", out, "the pin did not pass, it must not go on to configure")
-
-    def test_a_python_that_is_not_a_program_is_red_by_name_without_starting_it(self):
-        # 假 exe 只当盘上的文件：真去起它 Windows 会弹「不支持的 16 位应用程序」模态框。
-        broken = os.path.join(TMP, "broken-python")
-        shutil.rmtree(broken, ignore_errors=True)
-        os.makedirs(broken)
-        with open(os.path.join(broken, "python.exe"), "w", encoding="ascii") as handle:
-            handle.write("this is not an interpreter")
-        rc, out = run_build(make_fake_repo("py-pin-broken"), extra_env={"MMDM_PYTHON_ROOT": broken})
-        self.assertNotEqual(rc, 0, out)
-        self.assertEqual(rc, 6, "a failing pin has to take the pin-mismatch path (rc=6)")
-        self.assertIn(os.path.join(broken, "python.exe").replace("\\", "/"),
-                      out.replace("\\", "/"), "the verdict has to name that file")
-        self.assertNotIn("[fake cmake] configure", out)
 
     def test_a_wrong_pin_series_is_red_by_name(self):
         repo = make_fake_repo("py-pin-version")
@@ -252,17 +234,6 @@ class BuildDirGuiSwitchTest(unittest.TestCase):
         self.assertEqual(cache_bytes(cache), before, "while refusing it must not change a single byte of the cache")
         self.assertNotIn("[fake cmake] configure", out, "having refused it must not configure")
 
-    def test_the_qt_marker_that_survives_an_empty_knob_is_enough(self):
-        # 空串 -D 把 MMDM_QT_ROOT:PATH 清成空，而 Qt6*_DIR 还在（本机实测）。
-        repo = make_fake_repo("gui-on-empty-knob")
-        cache = write_cache(repo, ["MMDM_QT_ROOT:PATH=",
-                                   "Qt6Core_DIR:PATH=" + QT_IN_CACHE + "/lib/cmake/Qt6Core"])
-        before = cache_bytes(cache)
-        rc, out = run_build(repo)
-        self.assertEqual(rc, 7, out)
-        self.assertEqual(cache_bytes(cache), before, "while refusing it must not change a single byte of the cache")
-        self.assertNotIn("[fake cmake] configure", out)
-
     def test_giving_the_qt_root_back_lets_the_build_go_on(self):
         repo = make_fake_repo("gui-on-qt-given")
         write_cache(repo, ["MMDM_QT_ROOT:PATH=" + QT_IN_CACHE])
@@ -340,20 +311,6 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
         self.assertIn(os.path.join("tools", "verify_qt.py"), out)
         self.assertNotIn("[fake cmake] configure", out, "having refused it must not configure")
 
-    def test_a_resolver_that_prints_nothing_is_refused_by_name(self):
-        repo = make_fake_repo("auto-resolver-empty")
-        write_stub_resolver(repo, "import sys\nsys.exit(0)\n")
-        rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
-        self.assertEqual(rc, 9, out)
-        self.assertNotIn("[fake cmake] configure", out)
-
-    def test_a_missing_resolver_is_refused_by_name(self):
-        repo = make_fake_repo("auto-resolver-missing")
-        os.remove(os.path.join(repo, "tools", "verify_qt.py"))
-        rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
-        self.assertEqual(rc, 9, out)
-        self.assertNotIn("[fake cmake] configure", out)
-
 
 # BLOCK-MODULE: block_partition
 
@@ -362,32 +319,28 @@ def block_partition():
     return (
         block("exit-codes",
               "the build entry point's failure contract and exit codes: a failing configure / a failing"
-              " build / a negative errorlevel / a missing product / the pin checks / the pass-through"
-              " arguments. Each of the ten makes its own fake repo (build-fail / build-neg / build-ok /"
-              " no-exe / configure-fail / py-pin-missing / py-pin-broken / py-pin-version / no-exe-2 /"
-              " build-args) plus the two helper directories only this block feeds (no-python-here /"
-              " broken-python, each created by the case that uses it). These cases' product paths do not"
+              " build / a missing product / the pin checks / the pass-through"
+              " arguments. Each of the eight makes its own fake repo (build-fail / build-ok /"
+              " no-exe / configure-fail / py-pin-missing / py-pin-version / no-exe-2 /"
+              " build-args) plus the one helper directory only this block feeds (no-python-here,"
+              " created by the case that uses it). These cases' product paths do not"
               " intersect and they share no mutable state.",
               BuildEntryPointExitCodeTest.test_build_failure_with_stale_exe_must_not_report_ok,
-              BuildEntryPointExitCodeTest.test_negative_errorlevel_from_cmake_is_still_a_failure,
               BuildEntryPointExitCodeTest.test_successful_build_still_reports_ok,
               BuildEntryPointExitCodeTest.test_success_without_exe_is_a_failure,
               BuildEntryPointExitCodeTest.test_configure_failure_never_reaches_the_build_step,
               BuildEntryPointExitCodeTest.test_a_prefix_without_python_is_red_before_configure,
-              BuildEntryPointExitCodeTest
-              .test_a_python_that_is_not_a_program_is_red_by_name_without_starting_it,
               BuildEntryPointExitCodeTest.test_a_wrong_pin_series_is_red_by_name,
               BuildEntryPointExitCodeTest.test_the_build_arguments_reach_cmake_untouched),
 
         block("gui-switch",
               "a build directory that has the GUI on while MMDM_QT_ROOT is not given this time: refuse,"
               " name that cache, and offer both ways out (MMDM_QT_ROOT or MMDM_GUI_OFF=1); the refusing run"
-              " must not change a single byte of the cache. Each of the five makes its own fake repo"
-              " (gui-on / gui-on-empty-knob / gui-on-qt-given / gui-on-declared-off / gui-off) and writes"
+              " must not change a single byte of the cache. Each of the four makes its own fake repo"
+              " (gui-on / gui-on-qt-given / gui-on-declared-off / gui-off) and writes"
               " its own build/CMakeCache.txt. These cases' product paths do not intersect and they share no"
               " mutable state.",
               BuildDirGuiSwitchTest.test_a_gui_configured_build_dir_is_refused_by_name,
-              BuildDirGuiSwitchTest.test_the_qt_marker_that_survives_an_empty_knob_is_enough,
               BuildDirGuiSwitchTest.test_giving_the_qt_root_back_lets_the_build_go_on,
               BuildDirGuiSwitchTest.test_declaring_the_gui_off_lets_the_build_go_on,
               BuildDirGuiSwitchTest.test_a_build_dir_that_never_had_a_gui_builds_as_usual),
@@ -407,17 +360,15 @@ def block_partition():
               "the candidate resolution behind MMDM_QT_AUTO=1: find the .dsh install by itself and print"
               " which one it found, let an explicitly given root and MMDM_GUI_OFF=1 win over it, treat no"
               " candidate at all as a legitimate build without a GUI (green), and refuse (rc=9) when the"
-              " resolver itself is broken. Each of the seven makes its own fake repo (auto-found / nowhere"
-              " under TMP/auto / auto-explicit / auto-gui-off / auto-resolver-rc2 / auto-resolver-empty /"
-              " auto-resolver-missing), and the three broken-resolver cases replace their own verify_qt.py"
+              " resolver itself is broken. Each of the five makes its own fake repo (auto-found / nowhere"
+              " under TMP/auto / auto-explicit / auto-gui-off / auto-resolver-rc2), and the broken-resolver"
+              " case replaces its own verify_qt.py"
               " only. These cases' product paths do not intersect and they share no mutable state.",
               BuildEntryPointAutoQtTest.test_the_knob_takes_the_qt_the_addressing_finds,
               BuildEntryPointAutoQtTest.test_without_a_candidate_the_build_stays_green_without_a_gui,
               BuildEntryPointAutoQtTest.test_an_explicit_root_wins_over_the_knob,
               BuildEntryPointAutoQtTest.test_declaring_no_gui_wins_over_the_knob,
-              BuildEntryPointAutoQtTest.test_a_resolver_that_fails_is_refused_by_name,
-              BuildEntryPointAutoQtTest.test_a_resolver_that_prints_nothing_is_refused_by_name,
-              BuildEntryPointAutoQtTest.test_a_missing_resolver_is_refused_by_name),
+              BuildEntryPointAutoQtTest.test_a_resolver_that_fails_is_refused_by_name),
     )
 
 

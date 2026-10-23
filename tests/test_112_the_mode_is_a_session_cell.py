@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。"""
+"""行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。
+
+票 17：删了 11 条。七条「把某一格造坏之后那条判据变红」是弄坏内部读法的反证（平台答成另一个、开关落到别处、拒绝落回默认、开关进了撤销栈、工程文件带着这一格、这一格熬过工程关开、某个面读了另一格），红记在票 17 的注入表里；「真窗口上端口与脚本读同一格」是无窗口那一半的同名用例在第二个平台上的重演；「那条命令没被声明就红」是「声明的命令出现在机读出口里」的反证；「一个没人认识的名字保持同一句拒绝」与无窗口那一半的「没人认识的名字被拒且什么都没改」是同一件。重新立的条件：产品把「这一格是哪一版」做成读数里的一格。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
@@ -53,11 +55,6 @@ def state_of(answer):
 
 def cell_of(answer):
     return str(state_of(answer).get("preview") or "")
-
-
-def undo_of(answer):
-    block = state_of(answer)
-    return (block.get("undo_depth"), block.get("undo_cursor"))
 
 
 
@@ -291,32 +288,10 @@ class TheHeadlessSessionTest(unittest.TestCase):
         problems = default_cell_problems("the offscreen session", self.opened, EXPORT)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_that_default_turns_red_when_the_platform_earns_the_other_one(self):
-        control = default_cell_problems("the offscreen session", self.opened, EXPORT)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        drifted = dict(self.opened)
-        drifted["preview"] = REAL_TIME
-        problems = default_cell_problems("the offscreen session", drifted, EXPORT)
-        self.assertTrue(problems, "a headless session that reports the real-time preview is still judged as fine")
-        joined = "\n".join(problems)
-        self.assertIn(REAL_TIME, joined)
-        self.assertIn(EXPORT, joined)
-
 
     def test_the_switch_sets_the_cell(self):
         problems = switch_problems("the switch", self.switched, REAL_TIME)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_switch_that_lands_nowhere_turns_that_criterion_red(self):
-        control = switch_problems("the switch", self.switched, REAL_TIME)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        stuck = dict(self.switched)
-        stuck["state"] = dict(state_of(self.switched))
-        stuck["state"]["preview"] = EXPORT
-        problems = switch_problems("the switch", stuck, REAL_TIME)
-        self.assertTrue(problems, "a set_preview that leaves the cell where it was is still judged as fine")
-        self.assertIn(EXPORT, "\n".join(problems))
-        self.assertIn(REAL_TIME, "\n".join(problems))
 
 
     def test_an_unknown_name_is_refused_by_name_and_changes_nothing(self):
@@ -324,34 +299,10 @@ class TheHeadlessSessionTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertEqual(cell_of(self.refused), REAL_TIME, "the refused name moved the cell")
 
-    def test_a_refusal_that_falls_back_to_the_default_turns_that_criterion_red(self):
-        control = refusal_problems("the refused name", self.refused, "nonsense", REAL_TIME)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        fell_back = dict(self.refused)
-        fell_back["state"] = dict(state_of(self.refused))
-        fell_back["state"]["preview"] = EXPORT
-        problems = refusal_problems("the refused name", fell_back, "nonsense", REAL_TIME)
-        self.assertTrue(problems, "an unknown name that silently fell back to the default is still judged as fine")
-        self.assertIn(EXPORT, "\n".join(problems))
-        accepted = dict(self.refused)
-        accepted["ok"] = True
-        accepted["exit_code"] = 0
-        problems = refusal_problems("the refused name", accepted, "nonsense", REAL_TIME)
-        self.assertTrue(problems, "an unknown name that was ACCEPTED is still judged as fine")
-
 
     def test_the_switch_is_not_an_edit(self):
         problems = not_an_edit_problems("the switch", self.before, self.after)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_switch_that_reaches_the_undo_stack_turns_that_criterion_red(self):
-        control = not_an_edit_problems("the switch", self.before, self.after)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        pushed = dict(self.after)
-        pushed["undo_depth"] = int(self.after.get("undo_depth") or 0) + 1
-        problems = not_an_edit_problems("the switch", self.before, pushed)
-        self.assertTrue(problems, "a mode switch that pushed an undo-stack entry is still judged as fine")
-        self.assertIn("undo", "\n".join(problems))
 
 
     def test_the_cell_is_not_inside_the_project_file(self):
@@ -363,14 +314,6 @@ class TheHeadlessSessionTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T112] the project file's members: %s" % sorted(key_names(document)))
 
-    def test_a_project_file_that_carries_the_cell_turns_that_criterion_red(self):
-        control = project_file_problems("the project file", {"format": "mmdm.project/1", "session": {}})
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        problems = project_file_problems("the project file",
-                                        {"format": "mmdm.project/1", "preview": REAL_TIME})
-        self.assertTrue(problems, "a project file that carries the preview cell is still judged as fine")
-        self.assertIn("preview", "\n".join(problems))
-
     def test_reopening_the_project_returns_to_the_default(self):
         answer = self.run_script("mmdm.invoke_operator('open_project', path=%r)['data']" % self.project)
         self.assertTrue(answer.get("ok"), "open_project did not run: %s" % fold(json.dumps(answer)))
@@ -379,13 +322,6 @@ class TheHeadlessSessionTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T112] after reopening the project the cell is %s (it had been switched to %s)"
               % (reading.get("preview"), REAL_TIME))
-
-    def test_a_cell_that_survives_a_project_close_and_open_turns_that_criterion_red(self):
-        survived = dict(self.opened)
-        survived["preview"] = REAL_TIME
-        problems = default_cell_problems("the reopened project", survived, EXPORT)
-        self.assertTrue(problems, "a cell that travelled with the project is still judged as fine")
-        self.assertIn(REAL_TIME, "\n".join(problems))
 
 
     def test_the_port_the_script_and_the_account_line_read_the_same_cell(self):
@@ -407,24 +343,6 @@ class TheHeadlessSessionTest(unittest.TestCase):
         problems = same_cell_problems("the three faces", readings)
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertEqual(by_script, REAL_TIME, "the script did not read back the switched cell")
-
-    def test_a_face_that_reads_another_cell_turns_that_criterion_red(self):
-        answer = self.run_script(SCRIPT_PRINTS_THE_CELL)
-        by_script = self.printed(answer, "CELL").strip()
-        lines = answer.get("log") or []
-        control = same_cell_problems("the three faces",
-                                     (("the port answer", cell_of(answer)),
-                                      ("the script's own state()", by_script),
-                                      ("the session's own account line", cell_in(lines[0]))))
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        problems = same_cell_problems("the three faces",
-                                      (("the port answer", EXPORT),
-                                       ("the script's own state()", by_script),
-                                       ("the session's own account line", cell_in(lines[0]))))
-        self.assertTrue(problems, "a port answer that reports another preview is still judged as fine")
-        joined = "\n".join(problems)
-        self.assertIn(EXPORT, joined)
-        self.assertIn(REAL_TIME, joined)
 
 
 class TheRealWindowTest(unittest.TestCase):
@@ -463,25 +381,6 @@ class TheRealWindowTest(unittest.TestCase):
     def test_a_real_window_that_can_draw_defaults_to_the_real_time_preview(self):
         problems = default_cell_problems("the real-display window", self.opened, REAL_TIME)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_that_default_turns_red_when_it_reports_the_export_preview(self):
-        control = default_cell_problems("the real-display window", self.opened, REAL_TIME)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        drifted = dict(self.opened)
-        drifted["preview"] = EXPORT
-        problems = default_cell_problems("the real-display window", drifted, REAL_TIME)
-        self.assertTrue(problems, "a real window that reports the export preview is still judged as fine")
-        joined = "\n".join(problems)
-        self.assertIn(EXPORT, joined)
-        self.assertIn(REAL_TIME, joined)
-
-    def test_the_port_and_the_script_read_the_same_cell_there_too(self):
-        by_script = self.printed(self.script_face, "CELL").strip()
-        problems = same_cell_problems("the two faces on a real window",
-                                      (("the port answer", cell_of(self.script_face)),
-                                       ("the script's own state()", by_script)))
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(by_script, REAL_TIME, "the script did not read the real-time preview back")
 
 
 class TheMenuCarriesTheSameCommandTest(unittest.TestCase):
@@ -536,24 +435,6 @@ class TheMenuCarriesTheSameCommandTest(unittest.TestCase):
         entry = [item for item in payload["operators"] if item.get("name") == SESSION_COMMAND][0]
         print("[T112] --api-json reports: %s" % json.dumps(entry, sort_keys=True))
 
-    def test_that_verdict_turns_red_when_the_command_is_not_declared(self):
-        payload = run_api_json()
-        control = api_json_problems("--api-json", payload)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        stripped = dict(payload)
-        stripped["operators"] = [item for item in payload["operators"]
-                                 if item.get("name") != SESSION_COMMAND]
-        problems = api_json_problems("--api-json", stripped)
-        self.assertTrue(problems, "the exit lost this operator and the criterion is still green")
-        self.assertIn(SESSION_COMMAND, "\n".join(problems))
-        wrong = json.loads(json.dumps(payload))
-        for item in wrong["operators"]:
-            if item.get("name") == SESSION_COMMAND:
-                item["params"][0]["values"] = [EXPORT]
-        problems = api_json_problems("--api-json", wrong)
-        self.assertTrue(problems, "a closed set that lost a value is still judged as fine")
-        self.assertIn(REAL_TIME, "\n".join(problems))
-
 
 class TheEntryParameterStillOpensWithTheSameNameTest(unittest.TestCase):
 
@@ -572,18 +453,6 @@ class TheEntryParameterStillOpensWithTheSameNameTest(unittest.TestCase):
                          "the entry parameter did not open the session (rc=%d): %s" % (proc.returncode, fold(blob)))
         self.assertIn("CELL " + REAL_TIME, blob,
                       "the session opened by --preview %s does not report that cell: %s" % (REAL_TIME, fold(blob)))
-
-    def test_an_unknown_name_keeps_the_same_refusal(self):
-        proc = run_script_entry(["python", "--script", self.script, "--model", MODEL,
-                                 "--preview", "realtime"])
-        blob = (proc.stdout or "") + (proc.stderr or "")
-        print("[T112] --preview realtime: rc=%d text=%s" % (proc.returncode, fold(blob)[:300]))
-        self.assertEqual(proc.returncode, 2, "an unknown --preview value was not refused: %s" % fold(blob))
-        self.assertIn("--preview", blob)
-        self.assertIn(EXPORT, blob)
-        self.assertIn(REAL_TIME, blob)
-        self.assertIn("realtime", blob, "the refusal has to name the value it got: %s" % fold(blob))
-        self.assertNotIn("CELL ", blob, "a refusal means nothing was done: %s" % fold(blob))
 
 
 if __name__ == "__main__":

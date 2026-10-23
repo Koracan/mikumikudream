@@ -5,6 +5,12 @@
 原来 test_131 判 console 与 control port 跑同一份脚本都到 DONE；那份跨前端的等价随旧面整份删除。
 今天 script entry 与 control port 各自的答案读数由本模块的 TheControlPortAnswersWithBothHalvesTest
 与 test_129 判；「两端跑同一份脚本」没有单独判据，要重立时先让产品把同一格在两份答案里报出来。
+
+票 17：删了 7 条。两条只判「这一跑绿了 / 会话是开着的」的前提删掉；「两个点名窗口的动作被拒且什么都没做」
+在脚本入口与在控制端口上是同一件事，留端口那条（它的读数更全：refused 格、拒绝点名、没有 data 格、状态未动）；
+「那一层加进来的名字不在没有界面的那个前端上」是「两个出口恰好差那一层的算子」那条的同义反复；
+三条把出口的算子表造坏（改名 / 少一个 / 一格不同 / 两张一样的表）是弄坏内部读法的反证，
+它们的红记在票 17 的注入表里。重新立的条件：那三条反证对应的坏法改成产品级（改出口里的值而不是改副本里的表）。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -92,11 +98,6 @@ class TheScriptDrivesTheSessionThroughTheOperatorTest(unittest.TestCase):
                                   capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT, env=env)
         cls.fields = fields_of(cls.proc.stdout)
 
-    def test_the_run_itself_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, fold(self.proc.stdout + self.proc.stderr))
-        self.assertIn("RAN", self.fields, "the script printed nothing the criterion can read: %s"
-                      % fold(self.proc.stdout + self.proc.stderr))
-
     def unique(self, key):
         return sorted(set(self.fields.get(key) or []))
 
@@ -115,19 +116,6 @@ class TheScriptDrivesTheSessionThroughTheOperatorTest(unittest.TestCase):
     def test_the_old_face_reads_the_same_frame(self):
         self.assertEqual(self.unique("OLD_FACE_FRAME"), ["5"],
                          "the old face and the operator face disagree about the session they just drove: %s"
-                         % fold(self.proc.stdout + self.proc.stderr))
-
-    def test_the_actions_that_name_a_window_are_refused_and_do_nothing(self):
-        self.assertEqual(self.unique("REFUSED"), ["screenshot 2", "window 2"],
-                         "the two window actions were not refused by name (rc=2): %s"
-                         % fold(self.proc.stdout + self.proc.stderr))
-        self.assertNotIn("NOT_REFUSED", self.fields)
-        self.assertNotIn("OTHER", self.fields)
-        self.assertEqual(self.unique("ACCOUNT_BEFORE"), self.unique("ACCOUNT_AFTER"),
-                         "a refused action touched the session account: %s"
-                         % fold(self.proc.stdout + self.proc.stderr))
-        self.assertEqual(self.unique("FRAME_AFTER"), ["5"],
-                         "a refused action moved the session: %s"
                          % fold(self.proc.stdout + self.proc.stderr))
 
 
@@ -155,9 +143,6 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
     @classmethod
     def ask(cls, request):
         return cls.port.ask_json(request)
-
-    def test_the_session_was_open_for_this_request(self):
-        self.assertEqual(self.script_report.get("exit_code"), 0, fold(json.dumps(self.script_report))[:600])
 
     def test_the_answer_carries_the_conclusion_and_the_data(self):
         answer = self.answer
@@ -261,34 +246,6 @@ class TheInterfaceLayerRegistersItsOwnOperatorsTest(unittest.TestCase):
         self.assertGreaterEqual(len(self.headless), 20,
                                 "only %d operator(s) on the front end with no interface layer"
                                 % len(self.headless))
-
-    def test_the_names_that_layer_adds_are_not_on_the_front_end_that_has_no_layer(self):
-        headless_names = [str(row.get("name")) for row in self.headless]
-        for name in self.extra:
-            with self.subTest(operator=name):
-                self.assertNotIn(name, headless_names,
-                                 "%s is on the front end that has no interface layer" % name)
-
-    def test_a_name_the_other_front_end_dropped_turns_it_red_and_names_it(self):
-        self.assertEqual(self.problems, [], "the control group is red to begin with")
-        victim = str(self.headless[-1].get("name"))
-        dropped = [row for row in self.windowed if str(row.get("name")) != victim]
-        problems, _extra = front_end_difference_problems(self.headless, dropped)
-        self.assertTrue(problems, "an operator the window front end quietly dropped stayed green")
-        self.assertIn(victim, "\n".join(problems))
-
-    def test_another_cell_on_a_shared_row_turns_it_red_and_names_it(self):
-        victim = str(self.headless[0].get("name"))
-        doctored = [dict(row, summary=str(row.get("summary")) + " (and another word)")
-                    if str(row.get("name")) == victim else row for row in self.windowed]
-        problems, _extra = front_end_difference_problems(self.headless, doctored)
-        self.assertTrue(problems, "a shared operator reported differently by the two exits stayed green")
-        self.assertIn(victim, "\n".join(problems))
-
-    def test_two_tables_that_are_the_same_turns_it_red(self):
-        problems, _extra = front_end_difference_problems(self.headless, self.headless)
-        self.assertTrue(problems, "two identical operator tables stayed green: then 'the layer adds its"
-                                  " own operators' is not readable")
 
 
 if __name__ == "__main__":
