@@ -678,11 +678,6 @@ class ThePinIsReallyLiveTest(unittest.TestCase):
                          digest_of(DRIVE_FIELDS["stage"], "new.jsonl"),
                          "dropping the pin cell changed the product the interactive path writes")
 
-    def test_the_rest_of_the_run_is_unaffected_by_that_drop(self):
-        self.assertEqual(digest_of(self.stage, "new.jsonl"),
-                         digest_of(DRIVE_FIELDS["stage"], "new.jsonl"),
-                         "dropping the pin cell changed the product the interactive path writes")
-
 
 
 if __name__ == "__main__":

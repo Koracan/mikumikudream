@@ -213,19 +213,6 @@ class TheTwoAccountsTest(unittest.TestCase):
         self.assertEqual(bar.split(COUNT_CELL + "=", 1)[1].split(" ", 1)[0],
                          self.rows[acting]["state_fields"][COUNT_CELL], bar)
 
-    def test_the_line_count_check_goes_red_when_a_window_action_writes_two_lines(self):
-        victim = WINDOW_TRIGGERS[0]
-        doctored = dict(self.rows)
-        fixed = dict(self.rows[victim])
-        fixed["record_delta"] = str(int(fixed["record_delta"]) + 1)
-        doctored[victim] = fixed
-        problems = one_line_problems(doctored, SESSION_TRIGGERS + WINDOW_TRIGGERS)
-        self.assertTrue(problems, "fed a reading where a window action wrote two accounting lines, the"
-                                  " criterion stayed green => it spins on nothing")
-        self.assertIn(victim, " ".join(problems))
-        control = one_line_problems(self.rows, SESSION_TRIGGERS + WINDOW_TRIGGERS)
-        self.assertEqual(control, [], "the control arm (this run's own readings) is not green: %s" % control)
-
 
 class TheAccountThroughTheControlPortTest(unittest.TestCase):
 
@@ -315,15 +302,6 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
         self.assertEqual(answer.get("log"), [],
                          "a refused action answered with a session-account line: %r"
                          % (answer.get("log"),))
-
-    def test_the_slice_check_goes_red_when_the_cell_holds_the_whole_account(self):
-        doctored = dict(self.acting)
-        doctored["log"] = ["[OK] open_model: ..."] * int(self.before)
-        problems = slice_problems(doctored, self.before, self.after, "set_frame")
-        self.assertTrue(problems, "fed a cell holding the whole account, the criterion stayed green")
-        self.assertIn("slice", " ".join(problems))
-        self.assertEqual(slice_problems(self.acting, self.before, self.after, "set_frame"), [],
-                         "the control arm (this run's own answer) is not green")
 
 
 VIEW_STATE_ACTIONS = ("move_camera", "toggle_panel")
@@ -503,31 +481,6 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
         self.assertIn("declared a reading", named,
                       "the red has to say what it expected (that operator is declared a reading and a reading"
                       " writes not one accounting line): %s" % named[:800])
-
-    def test_a_row_that_leaves_the_table_is_red_and_named(self):
-        self.assertEqual(view_state_problems(self.decl_names, self.operators), [], "the control group")
-        self.assertEqual(bookkeeping_problems(self.decl_names, self.operators), [], "the control group")
-        #   反证一：输入路长进声明表（当作一条会话操作）⇒ 红并点名那张表。
-        problems = view_state_problems(self.decl_names | {"navigate_view"}, self.operators)
-        self.assertTrue(problems, "the input path that became a row of the declaration table went green")
-        self.assertIn("session declaration table", "\n".join(problems), "\n".join(problems))
-        #   反证二：看的方式少了一行 ⇒ 红并点名那一个。
-        problems = view_state_problems(self.decl_names - {"toggle_panel"}, self.operators)
-        self.assertTrue(problems, "a way of looking that is not a session action went green")
-        self.assertIn("toggle_panel", "\n".join(problems), "\n".join(problems))
-        #   反证三：看的方式在算子面上不见了（脚本叫不到它）⇒ 红并点名那一个。
-        problems = view_state_problems(self.decl_names, self.operators - {"move_camera"})
-        self.assertTrue(problems, "a way of looking that is not an operator of this version went green")
-        self.assertIn("move_camera", "\n".join(problems), "\n".join(problems))
-        #   反证四：记账那一条长进声明表（当作一条会话操作）⇒ 红并点名那张表。
-        problems = bookkeeping_problems(self.decl_names | {"note_playback"}, self.operators)
-        self.assertTrue(problems, "a bookkeeping name that became a row of the declaration table went green")
-        self.assertIn("session declaration table", "\n".join(problems), "\n".join(problems))
-        #   反证五：记账那一条长出算子面（脚本叫得到它）⇒ 红并点名那条算子。
-        problems = bookkeeping_problems(self.decl_names, self.operators | {"note_console"})
-        self.assertTrue(problems, "a bookkeeping name that grew an operator face went green")
-        self.assertIn("note_console", "\n".join(problems), "\n".join(problems))
-        self.assertIn("operator", "\n".join(problems), "\n".join(problems))
 
 
 if __name__ == "__main__":

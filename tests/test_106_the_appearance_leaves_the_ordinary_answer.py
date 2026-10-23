@@ -200,32 +200,6 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         print("[T106]   viewport_assembly calls in this bracket = %r" % (record["assembly_calls"],))
         return record
 
-
-    def test_an_ordinary_answer_carries_no_upload_identity_and_no_widget_readings(self):
-        print("[T106] the premise: %s, %s cpu(s), offscreen window"
-              % (platform.platform(), os.cpu_count()))
-        print("[T106] an ordinary answer's cells: %s" % json.dumps(self.ordinary_keys))
-        print("[T106] the named request's cells:  %s" % json.dumps(self.named_keys))
-        problems = carried_appearance_problems("an ordinary operator answer", self.ordinary_keys)
-        problems += carried_appearance_problems("the port answer's state block", self.envelope_state_cells)
-        self.assertEqual(problems, [], "\n".join(problems))
-        problems = named_answer_problems(self.ordinary_keys, self.named_keys)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T106] an ordinary response's cells: %s" % json.dumps(self.ordinary_response_keys))
-        print("[T106] a widgets answer's cells:    %s" % json.dumps(self.widgets_keys))
-        extra = sorted(set(self.widgets_keys) - set(self.ordinary_response_keys))
-        missing = sorted(set(self.ordinary_response_keys) - set(self.widgets_keys))
-        self.assertEqual(missing, [], "the widgets answer is missing envelope fields: %s" % missing)
-        self.assertEqual(extra, [WIDGETS_OP],
-                         "a widgets answer differs from an ordinary answer by %s, and the only thing it"
-                         " may add is %r" % (extra, WIDGETS_OP))
-        self.assertEqual(sorted(self.widgets.keys()),
-                         sorted(WIDGET_FIELDS),
-                         "the live widget readings block does not carry the parts it is supposed to"
-                         " (how many times the session named itself is one account; how many times the"
-                         " same state was re-assembled for another pixel pair is another): %s"
-                         % json.dumps(self.widgets))
-
     def test_the_named_request_answers_with_the_identity_and_the_shape(self):
         reading = {name: self.named_answer.get(name) for name in APPEARANCE_CELLS}
         print("[T106] the named request answered: %s" % json.dumps(reading, sort_keys=True))
@@ -243,57 +217,6 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
                            "the named request reports a batch with no vertex in it: %r" % (reading,))
         self.assertGreater(int(reading.get(INDICES_CELL) or 0), 0,
                            "the named request reports a batch with no index in it: %r" % (reading,))
-
-    def test_the_named_read_and_the_window_report_the_same_batch(self):
-        viewport = (self.widgets_after_the_naming or {}).get("viewport") or {}
-        print("[T106] the named request's identity: %s"
-              % self.named_answer.get(IDENTITY_CELL))
-        print("[T106] the viewport widget's own scene: %s" % json.dumps(viewport))
-        self.assertRegex(str(viewport.get("identity")), BATCH_IDENTITY,
-                         "the viewport widget holds no scene of its own: %r" % (viewport,))
-        self.assertEqual(viewport.get("identity"), self.named_answer.get(IDENTITY_CELL),
-                         "the batch the named request assembled and the one the window holds are not"
-                         " the same one: %r vs %r"
-                         % (self.named_answer.get(IDENTITY_CELL), viewport.get("identity")))
-        self.assertRegex(str(viewport.get("batch_sha256")), HEX64,
-                         "the window's own reading carries no content digest for the batch it holds: %r"
-                         % (viewport.get("batch_sha256"),))
-        self.assertEqual(viewport.get("batch_sha256"), self.named_answer.get(BATCH_CELL),
-                         "the batch the named request assembled and the one the window holds are not"
-                         " byte-for-byte the same: %r vs %r"
-                         % (self.named_answer.get(BATCH_CELL), viewport.get("batch_sha256")))
-        timeline = (self.widgets_after_the_naming or {}).get("timeline") or {}
-        self.assertEqual(int(timeline.get("frame")), int(self.named_answer.get("frame")),
-                         "the timeline panel is not standing on the frame this batch is for: %r vs"
-                         " frame %r" % (timeline, self.named_answer.get("frame")))
-
-    def test_the_viewport_assembly_phase_does_not_move_over_an_ordinary_bracket(self):
-        bracket = self.brackets["an ordinary command"]
-        problems = assembly_count_problems(bracket["label"], 0, bracket["delta"])
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_naming_the_appearance_moves_that_phase(self):
-        bracket = self.brackets["the appearance named"]
-        calls = bracket["assembly_calls"]
-        print("[T106] the named bracket ran the viewport assembly %r time(s)" % (calls,))
-        self.assertTrue((calls or 0) > 0,
-                        "naming the appearance assembled nothing (the viewport_assembly phase ran %r"
-                        " time(s)): %s" % (calls, json.dumps(bracket["delta"])))
-
-    def test_putting_the_appearance_back_into_every_answer_turns_that_criterion_red(self):
-        control = carried_appearance_problems("an ordinary operator answer", self.ordinary_keys)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        control = carried_appearance_problems("the ordinary answer asked after the appearance was named",
-                                              self.after_the_naming)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-
-        every_answer = set(self.ordinary_keys) | set(APPEARANCE_CELLS)
-        problems = carried_appearance_problems("an ordinary operator answer", every_answer)
-        self.assertTrue(problems, "an answer that carries the identity and the shape of the batch"
-                                  " is still judged as fine => this criterion spins on nothing")
-        for name in APPEARANCE_CELLS:
-            self.assertIn(name, "\n".join(problems),
-                          "when it goes red it has to name the cell it judged: %s" % problems)
 
 
 

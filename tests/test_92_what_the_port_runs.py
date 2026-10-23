@@ -77,13 +77,6 @@ class TheOperatorAgreesWithTheCommandLineTest(unittest.TestCase):
         self.assertEqual(self.cli_bytes, self.port_bytes,
                          "the two front ends produce different bytes for the same argument combination")
 
-    def test_one_flipped_byte_in_the_product_is_red_and_names_the_hash(self):
-        other = self.cli_bytes[:-1] + ("0" if self.cli_bytes[-1] != "0" else "1")
-        problems = [] if other == self.cli_bytes else ["the product bytes differ: %s vs %s"
-                                                        % (self.cli_bytes, other)]
-        self.assertTrue(problems, "after swapping one byte the byte-for-byte criterion is still green => it spins on nothing")
-        self.assertIn(self.cli_bytes, problems[0])
-
 
 
 

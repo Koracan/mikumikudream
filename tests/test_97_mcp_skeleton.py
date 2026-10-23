@@ -368,17 +368,6 @@ class BothShimsWorkOnPathAloneTest(unittest.TestCase):
         self.assertEqual(parse_json(helped.stdout).get("name"), "bake",
                          "help did not answer for bake: %s" % fold(as_text(helped.stdout)))
 
-    def test_the_ps1_shim_answers_with_only_its_folder_on_path(self):
-        listed = run_ps_shim(self.package, ["list"], by_name=True)
-        self.assertEqual(listed.returncode, 0, "the ps1 shim found no command to run: %s"
-                         % fold(as_text(listed.stderr)))
-        self.assertTrue(parse_json(listed.stdout).get("operators"),
-                        "no operators: %s" % fold(as_text(listed.stdout)))
-        bash_listed = run_bash_shim(self.package, ["list"])
-        self.assertEqual(listed.stdout, bash_listed.stdout,
-                         "the two shims answered differently for the same question:\n%s\n%s"
-                         % (fold(as_text(listed.stdout)), fold(as_text(bash_listed.stdout))))
-
 
 
 

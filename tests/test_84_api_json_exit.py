@@ -170,15 +170,6 @@ class TheExitItselfTest(unittest.TestCase):
                          % (payload.get("schema"), API_SCHEMA))
         self.assertTrue(payload["version"], "the exit has to report the version (it is the one and only version literal of the document)")
 
-    def test_it_only_reads_the_registry_and_leaves_nothing_on_disk(self):
-        work = empty_cwd("read-only")
-        proc, _payload = api_exit(cwd=work)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(os.listdir(work), [], "this exit created files in an empty directory: %s" % work)
-        for line in proc.stdout.splitlines():
-            self.assertFalse(line.startswith(("[OK]", "[INFO]", "[FAIL]")),
-                             "the exit printed operator run output (it must not run a single operator): %r" % line)
-
     def test_two_runs_are_byte_identical(self):
         first = run_mmdm("--api-json").stdout.encode("utf-8")
         second = run_mmdm("--api-json").stdout.encode("utf-8")
@@ -198,16 +189,6 @@ class TheWayCellsAndTheNewNumberArriveTogetherTest(unittest.TestCase):
         cls.proc = run_mmdm("--api-json")
         cls.payload = json.loads(cls.proc.stdout) if cls.proc.returncode == 0 else {}
 
-    def test_every_operator_and_every_parameter_reports_its_ways(self):
-        problems = ways_cell_problems(self.payload)
-        self.assertEqual(problems, [], "\n".join(problems))
-        operators = self.payload["operators"]
-        cells = sum(1 for entry in operators) + sum(len(entry["params"]) for entry in operators)
-        self.assertGreater(cells, 1, "the criterion judged %d way cell(s): it would not notice a missing"
-                                     " one" % cells)
-        print("[T84-ways] %d operator cells + %d parameter cells carry %r"
-              % (len(operators), sum(len(entry["params"]) for entry in operators), list(WAY_NAMES)))
-
 class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
 
     @classmethod
@@ -223,64 +204,6 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
                                 "the set of visible entries the help lists == the one the exit reports")
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_every_operator_documents_exactly_the_parameters_it_declares(self):
-        for entry in payload_operators(self.payload):
-            with self.subTest(operator=entry["name"]):
-                helped = run_mmdm("--help", entry["name"])
-                require_well_formed([help_reading(entry["name"], helped,
-                                                 [str(param["name"]) for param in entry["params"]])])
-                self.assertEqual(helped.returncode, 0, text_of(helped))
-                table = help_param_table(helped.stdout)
-                declared = {param["name"]: bool(param["required"]) for param in entry["params"]}
-                problems = set_problems("params(%s)" % entry["name"], set(table), set(declared),
-                                        "the per-operator parameter sets (the table the help renders vs the one the exit reports)")
-                self.assertEqual(problems, [], both_sides(entry, table, helped, problems))
-                for name, required in declared.items():
-                    self.assertTrue(table[name][1],
-                                    both_sides(entry, table, helped,
-                                               ["%s --%s: the help renders this row without a value, and"
-                                                " every parameter takes one" % (entry["name"], name)]))
-                    self.assertEqual(table[name][0], required,
-                                     both_sides(entry, table, helped,
-                                                ["%s --%s: the required flag disagrees with the rendered help"
-                                                 % (entry["name"], name)]))
-
-    def test_the_visible_partition_is_the_one_the_registry_unit_expects(self):
-        decl = unit_decl_sets()
-        self.assertIsNotNone(decl["internal"], "the unit binary did not report the internal set:\n%s" % decl["text"][:400])
-        internal = names_of(payload_operators(self.payload, visible=False))
-        problems = set_problems("internal", internal, decl["internal"],
-                                "which entries are internal (the expectation the registry records for the tested binary vs the one the exit reports)")
-        self.assertEqual(problems, [], "\n".join(problems))
-        visible = names_of(payload_operators(self.payload, visible=True))
-        self.assertEqual(sorted(internal + visible), names_of(payload_operators(self.payload)),
-                         "the exit own visible + internal must be exactly all the operators (one missing means an operator whose visibility was not reported)")
-
-    def test_needs_context_is_exactly_the_set_that_answers_about_the_context(self):
-        decl = unit_decl_sets()
-        self.assertIsNotNone(decl["context_rule"],
-                             "the unit binary did not report the context-rule set:\n%s" % decl["text"][:400])
-        needs = names_of([entry for entry in payload_operators(self.payload)
-                          if entry["requires_context"]])
-        problems = set_problems("requires-context", needs, decl["context_rule"],
-                                "which entries need an execution context (the context-rule set vs the bit the exit reports)")
-        self.assertEqual(problems, [], "\n".join(problems))
-        for entry in payload_operators(self.payload):
-            bits = entry["context_requirements"]
-            self.assertEqual(entry["requires_context"], bool(bits),
-                             "%s: requires_context contradicts context_requirements" % entry["name"])
-            self.assertTrue(set(bits) <= {"window", "session", "ik_constraint_graph"},
-                            "%s: reported context kinds that are not defined: %r" % (entry["name"], bits))
-
-    def test_every_refusal_type_carries_the_refused_code(self):
-        #   那张四个值的表由 TheExitCodesHaveOneDefinitionTest 判（名字、数、两句人话，两个出口各一份、
-        #   两向对账）；这一条只判拒绝那一族自己那一格：它们带的是「什么都没做」那一个码。
-        refusals = self.payload["python_module"]["refusals"]
-        self.assertTrue(refusals, "the exit reports no refusal type at all")
-        for row in refusals:
-            self.assertEqual(row["exit_code"], 2,
-                             "the code of a %s refusal is not 2 (a refusal has exactly one definition)" % row["exception"])
-
     def test_all_four_exit_codes_are_reachable_on_this_front_end(self):
         judged_yes = run_mmdm("version")
         self.assertEqual(judged_yes.returncode, 0, text_of(judged_yes))
@@ -294,33 +217,6 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
             handle.write("raise ValueError(%r)\n" % "boom")
         crashed = run_mmdm("-b", "--python", script)
         self.assertEqual(crashed.returncode, 1, "the script crashing on its own is 1:\n%s" % text_of(crashed))
-
-    def test_the_named_classes_and_entries_exist_in_the_real_module(self):
-        module = self.payload["python_module"]
-        self.assertEqual(module["name"], "mmdm", "the module name is the one that gets imported")
-        wanted_entries = [entry["name"] for entry in module["entries"]]
-        wanted_refusals = [row["exception"] for row in module["refusals"]]
-        script = os.path.join(TMP, "surface.py")
-        source = ["import mmdm"]
-        source.append("print(%r, [name for name in %r if callable(getattr(mmdm, name, None))])"
-                     % ("ENTRY", tuple(wanted_entries)))
-        source.append("print(%r, [name for name in %r if hasattr(mmdm, name)])"
-                     % ("REFUSAL", tuple(wanted_refusals)))
-        with open(script, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("\n".join(source) + "\n")
-        proc = run_mmdm("-b", "--python", script)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        fields = {}
-        for line in proc.stdout.splitlines():
-            key, _sep, value = line.partition(" ")
-            if key in ("ENTRY", "REFUSAL"):
-                fields[key] = ast.literal_eval(value)
-        self.assertEqual(fields.get("ENTRY"), wanted_entries,
-                         "the module entries the exit reports do not line up one by one with the callables in the real "
-                         "module:\n%s" % text_of(proc))
-        self.assertEqual(fields.get("REFUSAL"), wanted_refusals,
-                         "the refusal types the exit reports do not line up one by one with the classes in the real "
-                         "module:\n%s" % text_of(proc))
 
 class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
 
@@ -344,10 +240,6 @@ class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
 
     def test_the_exit_reports_the_four_codes_with_their_names_their_numbers_and_their_meanings(self):
         problems = exit_code_identity_problems(self.payload.get("exit_codes"), "mmdm --api-json")
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_four_names_do_not_take_a_name_this_exit_already_uses(self):
-        problems = exit_code_name_collision_problems(self.payload)
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_help_page_renders_that_same_table(self):
@@ -403,61 +295,6 @@ class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
                          "a short reading must not be told as the product not rendering it: %s" % report)
         with self.assertRaises(ShortReading):
             require_well_formed([reading])
-
-    def test_a_page_that_lost_its_last_row_is_named_as_this_runs_reading(self):
-        page = self.cut_at_a_line_boundary()
-        reading = self.reading(page)
-        self.assertTrue(reading[2], "a page that lost its last parameter row was judged well formed")
-        report = short_reading_report(*reading)
-        print("[T84-reading] the same page, cut at a line boundary:\n%s" % report)
-        self.assertIn(SHORT_READING_MARK, report)
-        self.assertIn(self.name, report)
-        self.assertIn("%d character" % len(page), report,
-                      "the report has to say how many characters came back: %s" % report)
-        self.assertIn(self.declared[-1], report,
-                      "the report has to name which row is missing: %s" % report)
-        self.assertNotIn("does not render", report)
-
-    def test_a_listing_that_stops_inside_a_pair_is_named_as_this_runs_reading(self):
-        text = "".join((self.listing_proc.stdout or "").splitlines(True)[:-1])
-        reading = listing_reading(FedReading(text))
-        self.assertTrue(reading[2], "a listing that lost its last summary line was judged well formed")
-        report = short_reading_report(*reading)
-        print("[T84-reading] the same listing, cut inside a pair:\n%s" % report)
-        self.assertIn(SHORT_READING_MARK, report)
-        self.assertIn("stops in the middle of a pair", report)
-
-    def test_a_complete_reading_that_disagrees_with_the_exit_still_reds(self):
-        page = run_mmdm("--help", self.name)
-        shape = help_reading(self.name, page, self.declared)
-        self.assertEqual(shape[2], [], "the real page of %s is not well formed: %r"
-                         % (self.name, shape[2]))
-        table = help_param_table(page.stdout)
-        declared = {str(param["name"]): bool(param["required"]) for param in self.entry["params"]}
-        declared.pop(self.declared[-1])
-        problems = set_problems("params(%s)" % self.name, set(table), set(declared),
-                                "the per-operator parameter sets (the table the help renders vs the"
-                                " one the exit reports)")
-        print("[T84-reading] a complete reading against a declaration that lost --%s: %s"
-              % (self.declared[-1], problems[0]))
-        self.assertTrue(problems, "a declaration that disagrees with a complete reading stayed green")
-        self.assertIn(self.declared[-1], problems[0])
-
-
-    def test_without_the_shape_check_the_same_reading_blames_the_product(self):
-        helped = FedReading("")
-        table = help_param_table(helped.stdout)
-        declared = {param["name"]: bool(param["required"]) for param in self.entry["params"]}
-        problems = set_problems("params(%s)" % self.name, set(table), set(declared),
-                                "the per-operator parameter sets (the table the help renders vs the"
-                                " one the exit reports)")
-        print("[T84-reading] the same reading without the shape check: %d problem(s), the first one:"
-              " %s" % (len(problems), problems[0]))
-        self.assertTrue(problems, "an empty reading has to come out as today's wording without the check")
-        self.assertIn("the params(%s) side does not" % self.name, " ".join(problems))
-        self.assertIn(self.declared[-1], " ".join(problems))
-        self.assertNotIn(SHORT_READING_MARK, " ".join(problems))
-        evidence = both_sides(self.entry, table, helped, problems)
 
     def test_a_reading_that_came_back_with_zero_characters_is_named_as_this_runs_reading(self):
         reading = self.reading("")

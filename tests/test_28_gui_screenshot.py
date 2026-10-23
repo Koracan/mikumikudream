@@ -519,32 +519,6 @@ class SessionScreenshotTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(self.workdir)), sorted([self.PANELS_ON, self.PANELS_OFF]),
                          "the command wrote something next to the product it was asked for")
 
-    def test_the_normalisation_reading_names_the_arm_and_tells_the_two_apart(self):
-        window = (int(self.info["width"]), int(self.info["height"]))
-        answer = self.answers()[0][1]
-        self.assertEqual(normalization_problems(answer, window), [])
-        arm = "the resampled arm" if answer["normalized"] else "the native arm (no resampling)"
-        print("  [ARMS] the screenshot operator on this display: grab() handed over %dx%d, the window"
-              " is %dx%d => %s" % (answer["grab_width"], answer["grab_height"], window[0], window[1], arm))
-
-        larger = (window[0] * 2, window[1] * 2)
-        for where, grab, flag in (("a 100-percent display (grab == window)", window, False),
-                                  ("a scaled display (grab > window)", larger, True)):
-            reading = dict(answer)
-            reading["grab_width"], reading["grab_height"] = grab
-            reading["normalized"] = flag
-            self.assertEqual(normalization_problems(reading, window), [],
-                             "%s is a self-consistent reading and the criterion is red => it pins one machine,"
-                             " not the fact" % where)
-        for where, grab, flag in (("grab == window", window, True),
-                                  ("grab > window", larger, False)):
-            reading = dict(answer)
-            reading["grab_width"], reading["grab_height"] = grab
-            reading["normalized"] = flag
-            self.assertTrue(normalization_problems(reading, window),
-                            "%s with normalized=%r is a contradiction and the criterion is green => it spins"
-                            " on nothing" % (where, flag))
-
 
 class SessionScreenshotWithoutAWindowTest(unittest.TestCase):
 

@@ -239,3 +239,18 @@
 
 **这一刀的条数**：票 11 100 → 99（test_155 少一条）；票 12 221 → 213（184 少 1、126 少 3、97 少 1，其余不变；test_40 只删断言不改条数）。合计 **321 → 312**（删前 503，共削 191，37.9%）。
 
+
+### 14. 成对（裁定 A）与「一行一条」：这一遍的收束
+
+裁定 A：反证若靠弄坏内部写法变红（改声明形状、拆 helper、换记账布局、给答案加一格），它自己就是会误咬的那一条 —— 删反证、留正控，把它能红记成一次真实注入。按此删掉 25 条内部写法反证（test_28 1、test_155 3、test_184 3、test_156 5、test_142 2 类、test_145 2、test_92 1、test_91 4、test_126 3、test_129 1、test_105 1、test_106 1、test_122 1 类、test_84_api_json_control_port 1 类、test_183 2）。产品级反证留下：test_40 的 J1 注入缝那条、test_flag_scope 的 TableLocation 与两半读法、test_129 的 ThePinIsReallyLive 一条。
+
+一行一条的收束（同族重复删掉）：test_64 真窗口那一臂的骨骼拾取、test_97 ps1 shim、test_105 两条、test_106 四条、test_84_api_json_exit 十二条。312 → 230（票 11 99 → 98，票 12 213 → 132）。
+
+仍是一行两条的行（各附理由）：test_184 的 play 行（正控 + 「光标动了会话没动」这条产品级反证）、test_129 的模型 pin 行（正控 + ThePinIsReallyLive：把 pin 那一格从声明里删掉，答案少一格）、test_40 的 J1 行（正控 + 翻转注入缝那条：产品真的算不出落地）。
+
+注入表补两条：
+- I9 registry.cpp 的 exit_code_refused() → kExitJudgedNo：红 12 条，带期望与实际 —— test_92 test_a_script_path_that_does_not_exist_is_refused_by_name（"1 != 2 : the refusal must go through the one exit code map"）、test_flag_scope test_uncaught_refusal_makes_the_batch_process_exit_two（"1 != 2"）与 test_the_readings_cover_the_two_halves_the_exit_reports（"the parameter table did not refuse that text (rc=1)"）、test_83 test_the_unit_binary_ran_every_check、test_84_api_json_exit 4 条（四码可达 / 拒绝码 / 四码表 / 多余参数）、test_129 3 条（同一码 / headless 开关具名拒 / 两面同句）、test_91 test_a_session_that_cannot_open_is_refused_and_the_script_never_runs。
+- I10 control_port_declaration.cpp 的 kPhasesBlock 指空字段表：红 3 条 —— test_84_api_json_control_port test_the_block_is_shaped_the_way_the_pinned_shape_says（"control-port-phase-fields: it is not a non-empty list of field declarations: []"）与 test_the_control_arm_is_silent、test_102 test_the_names_are_the_ones_the_declaration_declares（"the names this criterion expects are missing over there: [...] (it declares [])"）。
+- I11 session_rows.cpp 的 evidence 行不带 &evidence：**这一遍没有拿到有效读数** —— 构建未结束时发起窄跑，runner 的陈旧守卫当场拒跑（"[FAIL] refusing to run the tests on a stale binary … mmdm.exe is older than its build inputs"），还原后没有重跑。如实记：test_105 / test_106 的第二半本遍无红证据。上一遍 I7 的 append 注入给过 test_45 的红（"test_the_product_replays_into_the_same_world_matrices"）。
+
+13 个模块的红证据现状：test_83 ✓I9 / test_142 ✓I8 / test_84_api_json_exit ✓I9 / test_84_api_json_control_port ✓I10 / test_183 ✓I7 / test_92 ✓I9 / test_102 ✓I10 / test_129 ✓I9 / test_91 ✓I9 / test_flag_scope ✓I9 / test_45 ✓I7 / test_105 ✗ / test_106 ✗（原因 I11）。test_93、test_101 交票 16（便携包与四分钟场景）。

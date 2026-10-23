@@ -492,14 +492,6 @@ class RealWindowPickTest(ProbeCase):
         cls.proc = run_probe(*cls.ops, platform="windows", profile=NO_WORLD)
         cls.blob = text_of(cls.proc)
 
-    def test_the_known_bone_is_picked_at_the_pixel_it_projects_to(self):
-        step, px, _ = self.assert_window_input_invariant(
-            self.proc, 2, expected_pick=PICK_BONE, pick_pixel_used=self.pixel,
-            timeline_matched=True, timeline_has_session=True, pixels_pair=self.size)
-        self.assertIn("pixel (%d, %d)" % self.pixel, step["message"], step["raw"])
-        self.assertIn("verdict bone", step["message"], step["raw"])
-        self.assertIn("hit 1 bones", step["message"], step["raw"])
-
 
 class WindowShotTest(ProbeCase):
     @classmethod

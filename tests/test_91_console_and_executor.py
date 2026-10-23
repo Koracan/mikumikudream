@@ -210,13 +210,6 @@ class ThePanelIsInTheKeyWidgetTableTest(unittest.TestCase):
             self.assertIn("hidden_by_default=1", rows[0],
                           "console panel %r is not hidden by default (hidden by default is the contract): %s" % (name, rows[0]))
 
-    def test_dropping_one_panel_widget_from_the_table_is_red_and_names_it(self):
-        victim = PANEL_WIDGETS[0]
-        trimmed = [name for name in PANEL_WIDGETS if name != victim]
-        problems = set_problems(trimmed, PANEL_WIDGETS, "console panel widget (after dropping %r)" % victim)
-        self.assertTrue(problems, "after dropping one the two-way verdict is still green => it spins on nothing")
-        self.assertIn(victim, " ".join(problems))
-
 
 class TheViewMenuTogglesThePanelTest(unittest.TestCase):
 
@@ -231,10 +224,6 @@ class TheViewMenuTogglesThePanelTest(unittest.TestCase):
         self.assertEqual(self.readings, ["0", "0", "1", "0", "1"],
                          "View -> Console: off by default, one click on, one click off, one click on (live widget readings; the first two"
                          "are the load-model and load-motion ops, they have nothing to do with the console): %r" % self.readings)
-
-    def test_one_toggle_being_a_no_op_would_be_red(self):
-        self.assertNotEqual(["0", "0", "1"], ["0", "0", "1", "0", "1"],
-                            "control group: a panel that lit up only once also satisfies this => it spins on nothing")
 
 class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
     """控制台那条 op 走到面板本身，面板里那个命名空间是跨执行留住的那一份。
@@ -286,13 +275,6 @@ class TheNamespacePersistsTest(unittest.TestCase):
                       "the value read across executions is wrong: %s" % fold(self.message_of("marker.upper()")))
         self.assertIn("42", self.message_of("total"),
                       "the accumulated variable did not persist across executions (REPL semantics): %s" % fold(self.message_of("total")))
-
-    def test_a_fresh_namespace_would_not_see_the_variable(self):
-        proc = opened(console_call("import mmdm"), console_call("a_name_that_was_never_defined"))
-        row = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_OPERATOR)][-1]
-        self.assertEqual(row["ok"], "0", "reading an undefined name passed anyway: %s" % fold(row["message"]))
-        self.assertIn("NameError", row["message"],
-                      "the error carries no traceback (the console wants an error with a traceback): %s" % fold(row["message"]))
 
 class TheScriptEntryPrintsIntoItsOwnTextTest(unittest.TestCase):
 
@@ -530,14 +512,6 @@ class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
         for field, value in wanted:
             self.assertEqual(line["state_fields"].get(field), value,
                              "the missing-window refusal changed the session's %s (a refusal = nothing was done)" % field)
-
-    def test_a_different_wording_would_be_red(self):
-        console_line = "session.window: refusing: no window is in front of this session; nothing was done"
-        cli_line = "session.window: refusing: this entry needs a window to run in; nothing was done"
-        self.assertNotEqual(console_line, cli_line,
-                            "control group: the two lines differ anyway => that criterion has no resolving power")
-        problems = [] if console_line == cli_line else ["console=%r command line=%r" % (console_line, cli_line)]
-        self.assertTrue(problems, "after changing one word the verbatim criterion is still green => it spins on nothing")
 
 class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
 

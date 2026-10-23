@@ -246,21 +246,6 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
               % (record["encode_calls"], record["undo_depth_before"], record["undo_depth_after"]))
         return record
 
-
-    def test_an_ordinary_answer_carries_neither_the_digest_nor_the_product(self):
-        print("[T105] the premise: %s, %s cpu(s), offscreen window"
-              % (platform.platform(), os.cpu_count()))
-        print("[T105] an ordinary answer's cells: %s" % json.dumps(self.ordinary_keys))
-        print("[T105] the evidence request cells: %s" % json.dumps(self.named_keys))
-        print("[T105] the digest request cells:   %s" % json.dumps(self.digest_keys))
-        problems = carried_evidence_problems("an ordinary operator answer", self.ordinary_keys)
-        problems += carried_evidence_problems("the port answer state block", self.envelope_cells)
-        problems += carried_digest_problems("an ordinary operator answer", self.ordinary_keys)
-        problems += carried_digest_problems("the evidence request answer", self.named_keys)
-        self.assertEqual(problems, [], "\n".join(problems))
-        problems = named_answer_problems(self.ordinary_keys, self.named_keys)
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_the_named_request_answers_with_the_product_and_not_with_the_digest(self):
         reading = self.named_answer
         print("[T105] the evidence request answered: %s"
@@ -272,38 +257,6 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         self.assertNotIn(DIGEST_CELL, reading,
                          "the evidence request handed out the edit-data digest: that 64-bit value belongs"
                          " to the request that names it (%s)" % DIGEST_COMMAND)
-
-    def test_the_digest_comes_from_the_request_that_names_it(self):
-        value = str(self.digest_answer.get(DIGEST_VALUE_CELL) or "")
-        print("[T105] the digest request answered scope=%r value=%s"
-              % (self.digest_answer.get("digest_scope"), value))
-        self.assertEqual(self.digest_answer.get("digest_scope"), DIGEST_SCOPE,
-                         "the digest request answered for another scope: %r" % (self.digest_answer,))
-        self.assertRegex(value, HEX64,
-                         "the digest request value is not a sha256: %r" % (value,))
-        self.assertNotIn(DIGEST_VALUE_CELL, self.named_keys,
-                         "the evidence request carries the digest value cell, so the two requests are not"
-                         " two requests after all")
-
-    def test_putting_the_evidence_back_into_every_answer_turns_that_criterion_red(self):
-        control = carried_evidence_problems("an ordinary operator answer", self.ordinary_keys)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        control = carried_evidence_problems("the ordinary answer asked after the evidence was named",
-                                            self.after_the_naming)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-
-        every_answer = set(self.ordinary_keys) | set(EVIDENCE_CELLS)
-        problems = carried_evidence_problems("an ordinary operator answer", every_answer)
-        self.assertTrue(problems, "an answer that carries the product is still judged as fine =>"
-                                  " this criterion spins on nothing")
-        for name in EVIDENCE_CELLS:
-            self.assertIn(name, "\n".join(problems),
-                          "when it goes red it has to name the cell it judged: %s" % problems)
-        with_the_digest = set(self.named_keys) | {DIGEST_CELL}
-        problems = carried_digest_problems("the evidence request answer", with_the_digest)
-        self.assertTrue(problems, "an evidence answer that carries the edit-data digest is still judged as"
-                                  " fine => this criterion spins on nothing")
-        self.assertIn(DIGEST_CELL, "\n".join(problems))
 
 
 if __name__ == "__main__":
