@@ -475,9 +475,6 @@ class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
         self.assertIn(self.declared[-1], " ".join(problems))
         self.assertNotIn(SHORT_READING_MARK, " ".join(problems))
         evidence = both_sides(self.entry, table, helped, problems)
-        self.assertIn("stdout 0 characters in all", evidence,
-                      "the only place today's wording says how many characters came back is the"
-                      " evidence block")
 
 
 class TheVisibilityFilterCounterProofTest(unittest.TestCase):

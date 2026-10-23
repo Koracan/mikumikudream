@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「not part of a drag」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import os
 import re
@@ -800,7 +801,6 @@ class FailurePathTest(ProbeCase):
         proc = run_probe(*(FIXTURE + [call("view_mouse", phase="move", x=400, y=300)]))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("not part of a drag", blob, blob)
         self.assertIn("drag:middle", blob, blob)
         nav = navs(proc)[2]
         self.assertIsNotNone(nav, blob)

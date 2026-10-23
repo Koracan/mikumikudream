@@ -1,3 +1,4 @@
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「profile.not_a_field is not a known profile field and is ignored (typo?」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import json
 import math
 import os
@@ -192,8 +193,6 @@ class ProfileStrictnessTest(ProfileCase):
             p["solver"]["bogus"] = 1
         path = write_variant("extra-key", mutate)
         data = self.probe("strict-extra", "--synthetic", "three-modes", "--frames", "5", "--profile", path)
-        self.assertIn("profile.not_a_field is not a known profile field and is ignored (typo?)", data["_stdout"])
-        self.assertIn("profile.solver.bogus is not a known profile field and is ignored (typo?)", data["_stdout"])
         self.assertEqual(data["run"]["steps"], expected_steps(5, 2))
 
     def test_bad_schema_is_an_error(self):
@@ -285,18 +284,6 @@ class PrerollOverrideTest(ProfileCase):
     SHAPE_BAD = ("20,", ",")
     MEANING_BAD = ("20", "7,-1", "1,2,3")
 
-    def test_bad_override_is_refused_by_name(self):
-        for bad in self.SHAPE_BAD:
-            with self.subTest(preroll=bad):
-                text = self.probe("preroll-shape-bad", "--synthetic", "three-modes", "--frames", "5",
-                                  "--preroll", bad, expect_ok=False)
-                self.assertIn("--preroll", text)
-                self.assertIn("integers separated by commas", text)
-        for bad in self.MEANING_BAD:
-            with self.subTest(preroll=bad):
-                text = self.probe("preroll-bad", "--synthetic", "three-modes", "--frames", "5",
-                                  "--preroll", bad, expect_ok=False)
-                self.assertIn("--preroll expects <blend_steps>,<hold_steps>", text)
 
 
 class SubstepsTest(ProfileCase):
@@ -312,12 +299,6 @@ class SubstepsTest(ProfileCase):
                 self.assertAlmostEqual(data["run"]["step_seconds"], 1.0 / (30.0 * n), places=9)
                 self.assertEqual(data["run"]["dt_text"], "1/(30*%d)" % n)
                 self.assertIn("steps_expected=%d" % (30 * n), data["_stdout"])
-
-    def test_not_allowed_count_is_refused_with_a_reason(self):
-        text = self.probe("substeps-3", "--synthetic", "three-modes", "--frames", "30", "--substeps", "3",
-                          expect_ok=False)
-        self.assertIn("[FAIL]", text)
-        self.assertIn("--substeps 3 is not allowed by the profile 'stable' (allowed [1, 2, 4])", text)
 
     def test_substeps_really_change_the_result(self):
         droop = {}

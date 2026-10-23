@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是5 条英文句子断言（例如「must not be silently clamped」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -335,14 +336,6 @@ class ActionListContractTest(unittest.TestCase):
             self.assertNotIn("（票", fields["label"],
                              "%s: its display text still carries the fossilised ticket suffix 「（票 N）」: %r" % (name, fields["label"]))
             self.assertTrue(fields["label"].strip(), "%s: its display text is empty" % name)
-
-    def test_the_properties_panel_no_longer_says_it_is_a_placeholder(self):
-        panel = panel_text(self.proc)
-        self.assertIsNotNone(panel, "the probe printed no [PANEL] line (the properties panel cell):\n%s" % self.blob)
-        self.assertEqual(panel["name"], "mmdm_properties_state")
-        self.assertEqual(panel["found"], "1", "that cell is not in the properties panel:\n%s" % self.blob)
-        self.assertNotIn("属性占位", panel["text"], "the properties panel is still placeholder text: %r" % panel["text"])
-        self.assertNotIn("（票", panel["text"], "the properties panel still carries the fossilised ticket suffix 「（票 N）」: %r" % panel["text"])
 
     def test_the_menu_titles_and_the_key_widget_contract_are_untouched(self):
         self.assertIn("key widgets=15/15", self.proc.stdout, self.blob)
@@ -747,7 +740,6 @@ class FailurePathsTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("frame %d is not in" % (FIXTURE_END + 1), blob, blob)
-        self.assertIn("must not be silently clamped", blob, blob)
         last = steps(proc)[-1]
         self.assertEqual(last["ok"], "0", last["raw"])
         self.assertEqual(last["state_fields"]["frame"], "0", "an out-of-range scrub moved the cursor: %s" % last["raw"])
@@ -757,7 +749,6 @@ class FailurePathsTest(unittest.TestCase):
                          "mmdm.invoke_operator('undo')")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("there is nothing to ", blob, blob)
         last = steps(proc)[-1]
         self.assertEqual(last["state_fields"]["undo_depth"], "0", last["raw"])
         self.assertEqual(last["state_fields"]["undo_cursor"], "0", last["raw"])
@@ -778,7 +769,6 @@ class FailurePathsTest(unittest.TestCase):
                          " parameter face):\n%s" % blob)
         self.assertIn("--op", blob, "the refusal does not name the input it was given: %s" % blob)
         self.assertIn("--script", blob, "the refusal does not name the input this entry takes: %s" % blob)
-        self.assertIn("the old verb dialect is gone", blob, blob)
         self.assertEqual(proc.stdout, "", proc.stdout)
         self.assertNotIn("[STEP]", blob, "a refusal means nothing at all happened:\n%s" % blob)
 
@@ -843,7 +833,6 @@ class FileDialogInjectionTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "an empty queue must be a **refusal** (non-zero rc):\n%s" % blob)
         self.assertIn("is EMPTY", blob, blob)
-        self.assertIn("silently taken for the user cancelling", blob, blob)
         self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0", blob)
 
     def test_without_an_injection_the_dialog_is_a_named_refusal(self):
@@ -852,7 +841,6 @@ class FileDialogInjectionTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", blob,
                       "without an injection it must **name** that injection channel (headless, QFileDialog would wait forever):\n%s" % blob)
-        self.assertIn("nobody can click it", blob, blob)
 
 
 

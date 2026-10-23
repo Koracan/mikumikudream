@@ -1,3 +1,4 @@
+"""削过（票 05）：原来这里钉的是4 条英文句子断言（例如「physical world is not advanced」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import json
 import math
 import os
@@ -68,14 +69,10 @@ class DumpBonesPhysicsSeamTest(unittest.TestCase):
     def test_no_profile_keeps_the_fk_only_contract(self):
         out = self.fk_proc.stdout + self.fk_proc.stderr
         self.assertIn("[WARN] " + NOT_ADVANCED, out)
-        self.assertIn("physical world is not advanced", out)
-        self.assertIn("physics driven bones stay at their animated pose", out)
 
     def test_profile_really_advances_physics(self):
         out = self.phys_proc.stdout + self.phys_proc.stderr
         self.assertNotIn(NOT_ADVANCED, out)
-        self.assertIn("physics: profile 'stable'", out)
-        self.assertIn("rigid bodies and joints are advanced", out)
         self.assertIn("step_seconds=0.01666666667", out)
         self.assertNotIn("[FAIL]", out)
 

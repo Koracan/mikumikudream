@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是5 条英文句子断言（例如「got --op twice」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import hashlib
 import json
@@ -831,10 +832,6 @@ class GizmoEntryHelpTest(unittest.TestCase):
                     argv = [OPERATOR, "--output", os.path.join(TMP, "twice.json")] + argv[1:]
                 twice_op = run(*argv)
                 blob = text_of(twice_op)
-                self.assertNotIn("got --op twice", blob,
-                                 "%s does not take a second op (it is the one repeatable parameter): %s" % (name, blob))
-                self.assertNotIn("duplicate parameter --op", blob,
-                                 "%s does not take a second op (it is the one repeatable parameter): %s" % (name, blob))
                 twice_other = run(*(argv[:-2] + ["--radius", "0.5", "--radius", "0.6"]))
                 blob = text_of(twice_other)
                 self.assertEqual(twice_other.returncode, 2, blob)
@@ -876,17 +873,12 @@ class GizmoEntryHelpTest(unittest.TestCase):
                 blob = text_of(parsed)
                 self.assertEqual(parsed.returncode, 1,
                                  "the operator %r named by the grammar text was not taken by the parser: %s" % (op, blob))
-                self.assertNotIn("is not recognised (only", blob,
-                                 "the parser refused the operator %r although the grammar text names it: %s" % (op, blob))
         for invented in ("no_such_op:1", "another-op"):
             with self.subTest(op=invented):
                 parsed = run_cli("gizmo_dump", "--output", os.path.join(TMP, "op.json"),
                                  "--model", NO_SUCH_MODEL, "--op", invented)
                 blob = text_of(parsed)
                 self.assertEqual(parsed.returncode, 2, blob)
-                self.assertIn("is not recognised (only", blob,
-                              "an operator %r that nobody declared must be named as refused: %s" % (invented, blob))
-                self.assertIn("nothing was done", blob, "a refusal is nothing was done: %s" % blob)
 
     def test_dropping_one_operator_from_the_syntax_is_red_and_names_it(self):
         syntax = syntax_bytes()

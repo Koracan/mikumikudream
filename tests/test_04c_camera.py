@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「is before --start」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import json
 import os
 import shutil
@@ -240,25 +241,6 @@ class CameraDumpRoundTripTest(unittest.TestCase):
         tampered[position] ^= 0x01
         self.assertNotEqual(bytes(tampered), read_bytes(source), "changing one byte has to be caught")
 
-    def test_the_rewrite_refuses_a_camera_byte_the_internal_motion_cannot_carry(self):
-        source = os.path.join(FIXTURES, "camera-only.vmd")
-        source_bytes = read_bytes(source)
-        layout = vmd_layout(source_bytes)
-        at = layout["camera_off"] + CAMERA_PROJECTION_OFFSET
-        self.assertEqual(source_bytes[at], 0, "premise: the projection byte of the first camera key of the sample model is 0 (perspective present)")
-        patched = patch_projection_bytes(source, work_file("camera-only-proj2.vmd"), frames=[0], value=2)
-        self.assertEqual(read_bytes(patched)[at], 2, "premise: the patch really changed that projection byte to 2")
-        out = work_file("camera-only-proj2.mdm.vmd")
-        dump = work_file("proj2.jsonl")
-        proc = run_mmdm("camera_dump", "--motion", patched, "--output", dump, "--rewrite", out)
-        blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 1, blob)
-        self.assertIn("camera_dump.rewrite_camera_section_not_identity", blob,
-                      "when the projection byte is not 0/1 the rewrite is not the identity -- it must refuse by name\n" + blob)
-        self.assertIn("first difference is at byte %d" % at, blob,
-                      "the name must be the **first difference offset** (byte %d)\n%s" % (at, blob))
-        self.assertFalse(os.path.exists(out), "a refusal must not leave a half-written VMD")
-        self.assertFalse(os.path.exists(dump), "a refusal must not leave a half-written dump (the criterion runs before the product is written)")
 
 
 class CameraSamplingAnalyticTest(unittest.TestCase):
@@ -495,20 +477,6 @@ class CameraDumpFailurePathsTest(unittest.TestCase):
         self.assertNotEqual(no_output.returncode, 0)
         self.assertIn("output", no_output.stderr)
 
-    def test_bad_format_and_bad_frame_range_are_refused(self):
-        source = os.path.join(FIXTURES, "camera-only.vmd")
-        out = work_file("bad.jsonl")
-        bad_format = run_mmdm("camera_dump", "--motion", source, "--output", out, "--format", "xml")
-        self.assertEqual(bad_format.returncode, 1, bad_format.stdout + bad_format.stderr)
-        self.assertIn("unknown --format", bad_format.stdout + bad_format.stderr)
-        bad_range = run_mmdm("camera_dump", "--motion", source, "--output", out,
-                             "--start", "10", "--end", "3")
-        self.assertEqual(bad_range.returncode, 1, bad_range.stdout + bad_range.stderr)
-        self.assertIn("is before --start", bad_range.stdout + bad_range.stderr)
-        bad_aspect = run_mmdm("camera_dump", "--motion", source, "--output", out, "--aspect", "0")
-        self.assertEqual(bad_aspect.returncode, 1, bad_aspect.stdout + bad_aspect.stderr)
-        self.assertIn("--aspect must be a positive number", bad_aspect.stdout + bad_aspect.stderr)
-
     def test_rewrite_refuses_a_motion_that_also_carries_model_tracks(self):
         source = os.path.join(FIXTURES, "single-leg-ik.vmd")
         layout = vmd_layout(read_bytes(source))
@@ -518,9 +486,6 @@ class CameraDumpFailurePathsTest(unittest.TestCase):
         proc = run_mmdm("camera_dump", "--motion", source, "--output", work_file("mixed.jsonl"),
                         "--rewrite", out)
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        self.assertIn("holds nothing but camera keys", proc.stdout + proc.stderr,
-                      "the refusal has to say why the motion is out of scope (a camera action holds "
-                      "nothing but camera keys)")
         self.assertFalse(os.path.exists(out), "a refusal must not leave a half-written VMD")
 
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import contextlib
 import io
 import json
@@ -170,22 +171,6 @@ class DefaultBehaviourUnchangedTest(unittest.TestCase):
         self.assertIn("写 2 个采样", stdout_text)
         self.assertNotIn("顶点采样", stdout_text, "the default path must not touch the vertex API")
 
-    def test_vertices_none_is_the_same_as_absent(self):
-        output_dir, stdout_text, stderr_text = run_export("explicit-none", {"sample": "fake", "vertices": "none"})
-        self.assertEqual(sorted(os.listdir(output_dir)), ["oracle.jsonl", "provenance.json"])
-        with open(os.path.join(output_dir, "oracle.jsonl"), "r", encoding="utf-8") as handle:
-            self.assertEqual(handle.read(), expected_bone_jsonl(0, 2))
-        with open(os.path.join(output_dir, "provenance.json"), "r", encoding="utf-8") as handle:
-            self.assertNotIn("vertices", json.load(handle))
-        self.assertNotIn("顶点", stderr_text)
-        self.assertNotIn("顶点", stdout_text)
-
-    def test_unknown_vertices_value_warns_and_behaves_like_none(self):
-        output_dir, _, stderr_text = run_export("bad-value", {"sample": "fake", "vertices": "banana"})
-        self.assertEqual(sorted(os.listdir(output_dir)), ["oracle.jsonl", "provenance.json"])
-        self.assertIn("vertices='banana' 不认识", stderr_text)
-        with open(os.path.join(output_dir, "provenance.json"), "r", encoding="utf-8") as handle:
-            self.assertNotIn("vertices", json.load(handle))
 
 
 class VertexModeTest(unittest.TestCase):

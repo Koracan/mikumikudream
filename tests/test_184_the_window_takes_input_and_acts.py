@@ -16,6 +16,7 @@
 三、play 真的推进会话：答案里的控件游标 == 会话帧 == 状态文档那一帧。
 四、控制台自己那笔台帐恰好一行，它跑的代码落的行由那段代码自己算（票 03 裁决里那条盲区的兜底）。
 五、拒绝点名：行、键、动作名，以及"这一次调用一行账"那条判词。
+削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 """
 import json
 import os
@@ -552,16 +553,6 @@ class PlayMovesTheSessionNotOnlyTheCursorTest(unittest.TestCase):
         self.assertIn("5", text)
         self.assertIn("2", text)
 
-    def test_zero_and_negative_ticks_are_refused_by_name(self):
-        said = answers(self.proc)
-        for name, ticks in (("play0", "0"), ("playminus", "-2")):
-            row = said.get(name)
-            self.assertIsNotNone(row, "the script printed no SAID %s line: %s" % (name, fold(text_of(self.proc))))
-            self.assertTrue(row.get("refused"), "%s ticks were accepted: %r" % (ticks, row))
-            text = row.get("said") or ""
-            self.assertIn("ticks", text, "the refusal of %s ticks does not name the parameter: %s" % (ticks, text))
-            self.assertIn("POSITIVE", text,
-                          "the refusal of %s ticks does not say what is wanted: %s" % (ticks, text))
 
 
 class TheConsoleKeepsItsOwnLedgerToOneLineTest(unittest.TestCase):

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「how to complete it」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import contextlib
 import json
 import os
@@ -330,8 +331,6 @@ class TheMissingWitnessSimulationIsRedTest(unittest.TestCase):
         self.assertIn("RequiredAssetMissing", output, "the type of red must be RequiredAssetMissing:\n" + output)
         self.assertIn(gt.LAMB_DOWNLOAD_URL, output, "if red, it must carry the download entry point:\n" + output)
         self.assertIn(gt.LAMB_PASSWORD_URL, output, "if red, it must carry **the video the password is in**:\n" + output)
-        self.assertIn("how to complete it", output, "the red has to say how to complete it:\n" + output)
-        self.assertIn("why it does not skip like the other assets", output, "the red has to say why it does not skip:\n" + output)
         self.assertIn(bogus, output, "if red, it must name that explicitly given path:\n" + output)
         self.assertGreaterEqual(output.count("->"), len(candidates),
                                 "the candidate table must be complete line by line (%d entries):\n%s" % (len(candidates), output))

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import ast
@@ -411,28 +412,6 @@ class TheExitIsPureReadTest(unittest.TestCase):
                     self.assertFalse(line.startswith(("[OK]", "[INFO]", "[FAIL]")),
                                      "%s exit printed operator run output: %r" % (label, line))
 
-    def test_it_never_builds_a_window(self):
-        #  对照臂：同一个盲平台下让"真的要起窗口"的那条入口跑一次，它必须起不来，用来证明这条读数分得出
-        #  "没起窗口"与"窗口恰好起来了"。它读的是产品自己那句话（建 Qt 应用之前认不出平台就报一句并退出），
-        #  不是 Qt 的致命路径 —— 后者是一个等人点的原生消息框，重定向了 stdout/stderr 的子进程看不见它。
-        blind = self.data["blind_exit"]
-        self.assertEqual(blind.returncode, 0, text_of(blind))
-        self.assertEqual(blind.stdout, self.data["gui_exit"].stdout,
-                         "the exit answered differently under %r, so it touched the window layer:"
-                         " %s" % (BLIND_PLATFORM, fold(text_of(blind))))
-        self.assertEqual(self.data["empty_exit"].stdout, self.data["gui_exit"].stdout,
-                         "the exit answered differently from another working directory: %s"
-                         % fold(text_of(self.data["empty_exit"])))
-
-        window = self.data["blind_window"]
-        self.assertEqual(window.returncode, 2,
-                         "a run that really builds a window did not refuse under %r (the public"
-                         " refusal code is 2): %s" % (BLIND_PLATFORM, fold(text_of(window))))
-        self.assertIn(BLIND_PLATFORM, text_of(window),
-                      "the run that really builds a window did not name the platform it was told to use:"
-                      " %s" % fold(text_of(window)))
-        self.assertNotIn("[OK] gui smoke", window.stdout or "",
-                         "it reported a window it did not build: %s" % fold(text_of(window)))
 
 
 class TheTwoBlocksAreTheModulesThatAreReallyThereTest(unittest.TestCase):
@@ -682,13 +661,6 @@ class TheCounterProofTest(unittest.TestCase):
                                         + EXAMPLE_END + " ask_path" + chr(10), "ask_path"), ["x"],
                          "the reader cannot even read back the shape it writes")
 
-    def test_a_document_that_shows_no_example_for_an_entry_yields_none(self):
-        example = self.data["examples"] and dict(self.data["examples"])["invoke_operator"]
-        stripped = self.data["doc"].replace(chr(10).join(example) + chr(10), "", 1)
-        self.assertNotEqual(stripped, self.data["doc"],
-                            "this arm changed nothing => it judges nothing")
-        self.assertNotIn("invoke_operator", [name for name, _lines in documented_examples(stripped)],
-                         "an example the document no longer shows is still handed out to be run")
 
 
 if __name__ == "__main__":

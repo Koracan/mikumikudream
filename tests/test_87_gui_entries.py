@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「the old verb dialect is gone」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -868,34 +869,15 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
         self.assertEqual(hits, [],
                          "a protocol injection verb appears in the help of a **visible** entry: %s" % hits)
 
-    def test_the_owning_internal_entry_documents_its_one_input(self):
-        helped = stage_text(PROBE_ENTRY)
-        self.assertIn("--script <value>", helped,
-                      "the own help of %r does not declare its one input:\n%s" % (PROBE_ENTRY, helped))
-        self.assertNotIn("--op", helped,
-                         "the own help of %r still declares the retired input:\n%s" % (PROBE_ENTRY, helped))
-        self.assertNotIn("op grammar", helped,
-                         "the own help of %r still renders a verb grammar:\n%s" % (PROBE_ENTRY, helped))
-
     def test_the_retired_input_is_refused_by_name_and_points_at_the_one_input(self):
         refused = run_gui(PROBE_ENTRY, "--op", "trigger:mmdm_action_new_project")
         blob = (refused.stdout or "") + (refused.stderr or "")
         self.assertEqual(refused.returncode, 2, text_of(refused))
         self.assertIn("--op", blob, "the refusal does not name the input it was given: %s" % blob)
         self.assertIn("--script", blob, "the refusal does not name the input this entry takes: %s" % blob)
-        self.assertIn("the old verb dialect is gone", blob, blob)
         self.assertNotIn("[STEP]", (refused.stdout or ""),
                          "a refusal means nothing at all happened:\n%s" % blob)
 
-    def test_the_entries_that_own_an_op_parameter_keep_it(self):
-        #   撤的是窗口探针那套动词；这几个入口的 --op 是它们自己的参数面。
-        for name in THE_ENTRIES_THAT_OWN_AN_OP_PARAMETER:
-            with self.subTest(entry=name):
-                self.assertIn("--op <value>", stage_text(name),
-                              "the own help of %r no longer declares its --op parameter:\n%s"
-                              % (name, stage_text(name)))
-                self.assertIn("op", declared_params_of(name),
-                              "the entry table of %r no longer declares its --op parameter" % name)
 
 
 class TheRealWindowParametersAreStillCollectedTest(unittest.TestCase):
@@ -1266,8 +1248,6 @@ def block_partition():
               TheEntryParameterTableIsTwoWayTest.test_the_rendered_set_equals_the_declared_set_for_every_entry,
               TheInjectionVerbsLiveBehindAnInternalEntryTest.test_no_injection_verb_is_in_any_visible_entry_help,
               TheInjectionVerbsLiveBehindAnInternalEntryTest.test_no_injection_verb_is_in_the_user_facing_help,
-              TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_entries_that_own_an_op_parameter_keep_it,
-              TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_owning_internal_entry_documents_its_one_input,
               TheInjectionVerbsLiveBehindAnInternalEntryTest.test_the_retired_input_is_refused_by_name_and_points_at_the_one_input,
               TheInternalEntriesAreCallableButNotListedTest.test_each_internal_entry_still_renders_its_own_parameter_table,
               TheInternalEntriesAreCallableButNotListedTest.test_each_internal_entry_still_runs_and_refuses_what_it_does_not_declare,

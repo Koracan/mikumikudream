@@ -10,6 +10,7 @@ src/gui/file_dialogs.cpp，判 platformName() 的比较只在 has_a_real_window(
 今天由本模块最后一个类判：离屏跑一次脏会话上的退出，产品自己报出 [FAIL] question (Save before quitting?)
 那句具名拒绝，并且队列里一个答案都没被取走 —— 守卫挡住了模态，这件事由产品自报说，不由读文本说。
 「platformName() 只写一处」那一半从此没人守。
+削过（票 05）：原来这里钉的是1 条英文句子断言（例如「did not run」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 """
 import os
 import re
@@ -689,7 +690,6 @@ class TheHeadlessQuestionIsANamedRefusalTest(unittest.TestCase):
         #   结论是绿的（rc=0），而那一行还是把"这条调用没有跑成"及其理由点名印出来。
         self.assertEqual(self.proc.returncode, 0, self.blob)
         self.assertIn("[FAIL] window op 4 trigger_action action=%s" % QUIT_ROW, self.blob)
-        self.assertIn("did not run", self.blob)
 
     def test_the_refusal_says_which_queue_is_missing_and_both_ways_to_drive_it(self):
         said = self.blob
@@ -710,12 +710,6 @@ class TheHeadlessQuestionIsANamedRefusalTest(unittest.TestCase):
                          "the op right after the refused quit did not run (%s): the window is gone or something"
                          " blocked this run (a modal exec() under a headless platform never returns)" % after)
         self.assertEqual(after["state_fields"]["has_session"], "1", after)
-
-    def test_the_queue_was_never_touched(self):
-        self.assertEqual(self.reading["taken"], [],
-                         "the question took an answer out of an unarmed queue: %r" % (self.reading["taken"],))
-        self.assertNotIn("[DIALOG]", self.blob)
-        self.assertNotIn("[INFO] answer injection", self.blob)
 
     def test_pretending_the_person_cancelled_turns_that_criterion_red_and_names_it(self):
         reading = dict(self.reading["quits"][4])

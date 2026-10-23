@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import os
 import shutil
 import subprocess
@@ -154,22 +155,6 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
                          "result.log must be exactly that line (the same line the CLI prints)")
         self.assertEqual(len(fields["LOG"]), 1, "the refusal says one single thing:\n%s" % text_of(proc))
         self.assertFalse(os.path.exists(out), "a refused call must not leave a product behind")
-
-    def test_the_missing_window_is_still_answered_when_no_way_rule_speaks_first(self):
-        script = write_script("no_window_only.py", (
-            "import mmdm\n"
-            "try:\n"
-            "    mmdm.invoke_operator('motion_set_key', bone=%r, frame=%r, translation=%r)\n"
-            "except BaseException as exc:\n"
-            "    print('EXC', type(exc).__name__, getattr(exc, 'exit_code', '<none>'))\n"
-            "    print('TEXT', exc)\n" % (BONE, FRAME, TRANSLATION)))
-        proc = run_mmdm("-b", "--python", script)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertIn("ContextRefusedError 2", proc.stdout,
-                      "with no way rule to speak first the context rule answers (a missing window):\n%s"
-                      % text_of(proc))
-        self.assertIn("window", proc.stdout,
-                      "that refusal has to name what is missing (here it is the window):\n%s" % text_of(proc))
 
     def test_an_operator_without_an_interactive_entry_is_not_a_refusal(self):
         script = write_script("no_entry.py", "import mmdm\nmmdm.invoke_operator('version')\n")

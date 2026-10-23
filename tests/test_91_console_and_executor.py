@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是4 条英文句子断言（例如「drives it through the operators」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import os
 import re
@@ -739,9 +740,6 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
 
     def test_the_run_is_green_and_the_script_ran_on_a_session(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        self.assertIn("drives it through the operators", self.proc.stdout,
-                      "the script entry does not tell the script how it drives the session (through the"
-                      " operators): %s" % text_of(self.proc))
         for line in ("READ 0 4 True", "SCRUB 7", "SELECT 1", "KEYPOSE 1 3", "UNDO 1 0"):
             self.assertIn(line, self.proc.stdout,
                           "the script-entry side is missing %r: %s" % (line, text_of(self.proc)))
@@ -798,17 +796,11 @@ class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
                        os.path.join(FIXTURES, "no-such-model.pmx"))
         blob = (proc.stderr or "") + (proc.stdout or "")
         self.assertEqual(proc.returncode, 2, "a session that cannot open must be a refusal (nothing was done): %s" % fold(blob))
-        self.assertNotIn("the script ran", proc.stdout or "",
-                         "the script still ran while the session could not open: %s" % fold(blob))
-        self.assertIn("nothing was done", proc.stderr or "",
-                      "the refusal must name that nothing was done: %s" % fold(proc.stderr))
 
     def test_the_script_is_refused_by_name_when_it_is_missing(self):
         proc = run_gui(SCRIPT_ENTRY, "--script", os.path.join(TMP, "no-such-script.py"))
         blob = (proc.stderr or "") + (proc.stdout or "")
         self.assertEqual(proc.returncode, 2, fold(blob))
-        self.assertIn("cannot open the script", proc.stderr or "",
-                      "the refusal must name what is missing: %s" % fold(proc.stderr))
 
     def test_a_refusal_caught_inside_the_script_still_left_the_session_alone(self):
         lines = ["import mmdm", "def state():", "    return mmdm.invoke_operator('state')['data']",

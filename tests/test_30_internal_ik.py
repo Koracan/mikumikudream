@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「exactly one of --goal」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 import json
 import math
 import os
@@ -252,7 +253,6 @@ class ResidualTest(unittest.TestCase):
         proc, _, _ = run_internal_ik("goal-both", "--chain", "hip,knee", "--end", "ankle",
                                      "--goal", GOAL_OFF_AXIS, "--goal_bone", "ankle")
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        self.assertIn("exactly one of --goal", proc.stdout + proc.stderr)
 
     def test_same_input_twice_is_bit_identical(self):
         first = run_internal_ik("determinism-a", "--chain", "hip,knee", "--end", "ankle", "--goal", GOAL_OFF_AXIS)

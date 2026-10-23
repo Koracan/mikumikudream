@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 # -*- coding: utf-8 -*-
 import json
 import os
@@ -459,14 +460,6 @@ class PrerollOverrideTest(unittest.TestCase):
                 self.assertEqual(proc.returncode, 2, "--preroll %r was accepted anyway:\n%s" % (bad, text))
                 self.assertIn("--preroll", text, text)
                 self.assertIn("integers separated by commas", text, text)
-
-    def test_values_whose_shape_is_right_are_still_refused_by_name(self):
-        for bad in self.MEANING_BAD:
-            with self.subTest(preroll=bad):
-                proc = self.bake_with(bad, "bad-" + bad.replace(",", "_").replace("-", "m"))
-                text = (proc.stdout or "") + (proc.stderr or "")
-                self.assertEqual(proc.returncode, 1, "--preroll %r was accepted anyway:\n%s" % (bad, text))
-                self.assertIn("--preroll expects <blend_steps>,<hold_steps>", text, text)
 
     def test_it_needs_physics_on(self):
         directory = workdir("refused-off")
