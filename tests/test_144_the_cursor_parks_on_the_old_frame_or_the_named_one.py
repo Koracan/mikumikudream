@@ -79,7 +79,7 @@ def run_probe(**kwargs):
     platform = kwargs.pop("platform", "offscreen")
     if kwargs:
         raise TypeError("run_probe got extra keyword arguments: %r" % (kwargs,))
-    argv = ["window_probe", "--script", probe_script([line for _label, line in STEPS])]
+    argv = ["python", "--script", probe_script([line for _label, line in STEPS])]
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")

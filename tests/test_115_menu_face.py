@@ -61,12 +61,12 @@ def trigger(action):
     return "mmdm.invoke_operator('trigger_action', action=%r)" % action
 
 
-def run_window_probe(script):
+def run_python_entry(script):
     environment = gui_environment()
     process_env = dict(os.environ)
     process_env["PATH"] = environment.qt_bin + os.pathsep + process_env.get("PATH", "")
     process_env["QT_QPA_PLATFORM"] = "offscreen"
-    argv = ["window_probe", "--profile", "stable", "--script", script]
+    argv = ["python", "--profile", "stable", "--script", script]
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", env=process_env, cwd=ROOT)
 
@@ -147,7 +147,7 @@ class TheMenuFaceTest(unittest.TestCase):
                  trigger(RESET_ACTION),
                  trigger("mmdm_action_view_preview_export"),
                  trigger(RESET_ACTION)]
-        cls.proc = run_window_probe(write_script(lines))
+        cls.proc = run_python_entry(write_script(lines))
         cls.blob = (cls.proc.stdout or "") + (cls.proc.stderr or "")
         cls.actions = probe_actions(cls.proc)
         cls.steps = probe_steps(cls.proc)

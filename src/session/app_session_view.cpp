@@ -272,7 +272,7 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
             "the upload ledger (Viewport::uploads()) needs a REAL WINDOW: this is HEADLESS (platform=offscreen) - "
             "the offscreen platform plugin has no RhiBasedRendering capability => the viewport gets no RHI => NOT ONE upload happens,"
             " so the ledger is necessarily empty. An empty ledger is NOT green (headless, that-the-picture-follows cannot be judged at all: the ledger is written when the GPU really receives a batch)."
-            " To read the real ledger: set QT_QPA_PLATFORM=windows and run the same window_probe entry again"
+            " To read the real ledger: set QT_QPA_PLATFORM=windows and run the same python entry again"
             " (src/gui/main.cpp waits for a REAL upload after every op, then hands the uploads() ledger over here).";
         last_error_ = outcome.message;
         return finish(std::move(outcome));

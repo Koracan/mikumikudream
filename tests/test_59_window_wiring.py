@@ -196,7 +196,7 @@ def run_script_probe(*lines, **kwargs):
     profile = kwargs.pop("profile", "none")
     if kwargs:
         raise TypeError("run_script_probe got unexpected keyword arguments: %r" % (kwargs,))
-    argv = ["window_probe"]
+    argv = ["python"]
     if profile is not None:
         argv += ["--profile", profile]
     argv += ["--script", script_file(lines)]
@@ -771,7 +771,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(steps(proc)[-1]["state_fields"]["selected_bone"], "-1", blob)
 
     def test_the_retired_dialect_is_refused_by_name(self):
-        proc = run_raw("window_probe", "--op", "trigger:mmdm_action_new_project")
+        proc = run_raw("python", "--op", "trigger:mmdm_action_new_project")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2,
                          "the retired --op input was not refused by the entry (rc=2 is the refusal of the"
@@ -793,19 +793,19 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(the_operator_of(last), "trigger_action", last["raw"])
 
     def test_another_family_s_parameter_is_refused_by_name_and_nothing_happens(self):
-        proc = run_raw("window_probe", "--smoke-test")
+        proc = run_raw("python", "--smoke-test")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("window_probe", blob, blob)
+        self.assertIn("python", blob, blob)
         self.assertIn("--smoke-test", blob, blob)
         self.assertEqual(proc.stdout, "", proc.stdout)
         self.assertNotIn("[STEP]", blob, "a refusal means nothing at all happened:\n%s" % blob)
 
-    def test_the_window_probe_names_the_one_input_it_needs(self):
-        proc = run_raw("window_probe")
+    def test_the_python_entry_names_the_one_input_it_needs(self):
+        proc = run_raw("python")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("window_probe", blob, blob)
+        self.assertIn("python", blob, blob)
         self.assertIn("--script", blob, blob)
         self.assertNotIn("--op", blob, "the refusal still speaks of the retired input:\n%s" % blob)
         self.assertEqual(proc.stdout, "", proc.stdout)
@@ -859,8 +859,8 @@ class FileDialogInjectionTest(unittest.TestCase):
 
 
 RETIRED_FLAGS = ("--window-probe", "--window-op", "--window-shot")
-#: 窗口探针那个入口的稳定名字（本模块有两族读它的入口表）
-PROBE_ENTRY = "window_probe"
+#: 驱动窗口那个入口的稳定名字（票 13 之后探针并进了它；本模块有两族读它的入口表）
+PROBE_ENTRY = "python"
 
 
 class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
@@ -904,7 +904,7 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
         self.assertEqual(lines[-1]["record_lines"], "1", lines[-1]["raw"])
 
     def test_a_parameter_that_is_not_declared_repeatable_is_refused_when_given_twice(self):
-        proc = run_raw("window_probe", "--script", script_file(["mmdm.invoke_operator('undo')"]),
+        proc = run_raw("python", "--script", script_file(["mmdm.invoke_operator('undo')"]),
                        "--profile", "none", "--profile", "stable")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
@@ -940,15 +940,17 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
                                  % (spelling, blob.count(spelling), blob))
 
     def test_the_entry_table_is_the_only_place_that_declares_this_family_s_parameters(self):
-        #   声明那一半读器械自报（入口表就三格：唯一那条输入 script，加上共享参数组里的 profile / shot）；
-        #   "别的族那个参数真的被拒"由
+        #   声明那一半读器械自报（票 13 之后这一条入口把两边合在一起：唯一那条输入 script、会话来源那三组、
+        #   以及原先只住在探针上的 shot）；"别的族那个参数真的被拒"由
         #   FailurePathsTest.test_another_family_s_parameter_is_refused_by_name_and_nothing_happens 判
         #   （同一条命令行再起一次窗口买不到新信息，冷启预算不付第二次）。
         declared = declared_params_of(PROBE_ENTRY)
-        self.assertEqual(sorted(declared), ["profile", "script", "shot"],
+        expected = ["camera-aspect", "end", "frame", "ik-graph", "model", "motion", "no-frame-cache",
+                    "preview", "profile", "project-load", "script", "shot", "start", "substeps"]
+        self.assertEqual(sorted(declared), expected,
                          "the entry table of the window front end declares %r for that entry (expected exactly"
-                         " profile / script / shot: the one input and the shared parameter groups, and"
-                         " nothing else)" % (sorted(declared),))
+                         " %r: the one input, the three session-source groups and the shot, and nothing else)"
+                         % (sorted(declared), expected))
 
 
 

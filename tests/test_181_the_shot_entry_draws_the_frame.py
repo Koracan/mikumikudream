@@ -3,11 +3,11 @@
 # WINDOW-MODULE: 本模块起窗口进程（真窗口上画出来的那一帧只有真窗口才有），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """真窗口上 viewport_render --shot 写下的那张图，就是它当帧画的那一帧。
 
-射程：产品的两条入口（viewport_render 与 window_probe）、它们写下的 PNG，以及它们自己报的那几格
+射程：产品的两条入口（viewport_render 与 python）、它们写下的 PNG，以及它们自己报的那几格
 （上传上去的那一批的身份、视口在整窗图里的位置与它自己的那一对像素）。
 不读源码，不读墙钟。
 
-两臂：viewport_render 写下的那一张（视口自己的帧缓冲）与 window_probe 写下的那一张整窗图。
+两臂：viewport_render 写下的那一张（视口自己的帧缓冲）与 python 写下的那一张整窗图。
 模型像素是差分出来的：同一条命令再画一张，那一次两个实例在相机背后，于是两张不一样的地方
 就是模型（网格与坐标轴在两张里一模一样，相机也没动过）。
 """
@@ -157,7 +157,7 @@ def share_problems(shot, window):
 
 class TheShotEntryDrawsTheFrameTest(unittest.TestCase):
     """真窗口上 viewport_render --shot 写下的那张图：模型在里面，而且它占视口高度的那一份与
-    同一次跑里 window_probe --shot 那张整窗图里模型占的那一份对得上。"""
+    同一次跑里 python --shot 那张整窗图里模型占的那一份对得上。"""
 
     @classmethod
     def setUpClass(cls):
@@ -197,7 +197,7 @@ class TheShotEntryDrawsTheFrameTest(unittest.TestCase):
             handle.write("import mmdm\n"
                          "mmdm.invoke_operator('open_model', path=%r)\n"
                          "mmdm.invoke_operator('open_motion', path=%r)\n" % (MODEL, MOTION))
-        proc = run_gui("window_probe", "--profile", "none", "--script", script,
+        proc = run_gui("python", "--profile", "none", "--script", script,
                        "--shot", shot_path("window-probe-shot.png"), platform="windows")
         blob = text_of(proc)
         if proc.returncode != 0:

@@ -148,15 +148,23 @@ int run_gui_entry(const mmdm::gui::Entry &entry, const std::vector<std::string> 
         return mmdm::gui::run_viewport_mode(viewport, argc, argv);
     }
     if (entry.name == "python") {
-        mmdm::gui::TimelineArgs script;
+        mmdm::gui::TimelineArgs source;
         std::string message;
-        if (!mmdm::gui::timeline_args_from_entry(entry.name, parsed, &script, &message)) {
+        if (!mmdm::gui::timeline_args_from_entry(entry.name, parsed, &source, &message)) {
             std::fprintf(stderr, "%s\n", message.c_str());
             std::fflush(stderr);
             return mmdm::exit_code_refused();
         }
-        use_offscreen_unless_overridden_or_stop();
-        return mmdm::gui::run_timeline_mode(script, argc, argv);
+        WindowScriptRequest request;
+        if (!window_script_request_from(entry.name, parsed, &request, &message)) {
+            std::fprintf(stderr, "%s\n", message.c_str());
+            std::fflush(stderr);
+            return mmdm::exit_code_refused();
+        }
+        request.session_request = source.request;
+        request.frame_given = source.frame_given;
+        request.frame_hint = source.frame_hint;
+        return runWindowScript(request, argc, argv);
     }
     if (entry.name == "timeline_window" || entry.name == "timeline_probe") {
         mmdm::gui::TimelineArgs timeline;
@@ -168,16 +176,6 @@ int run_gui_entry(const mmdm::gui::Entry &entry, const std::vector<std::string> 
         }
         use_offscreen_unless_overridden_or_stop();
         return mmdm::gui::run_timeline_mode(timeline, argc, argv);
-    }
-    if (entry.name == "window_probe") {
-        WindowProbeRequest request;
-        std::string message;
-        if (!window_probe_request_from(parsed, &request, &message)) {
-            std::fprintf(stderr, "%s\n", message.c_str());
-            std::fflush(stderr);
-            return mmdm::exit_code_refused();
-        }
-        return runWindowProbe(request, argc, argv);
     }
     if (entry.name == "gizmo_probe" || entry.name == "gizmo_window") {
         mmdm::gui::GizmoArgs gizmo;

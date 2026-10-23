@@ -34,7 +34,7 @@ FIXTURE_MODEL_NAME = "単関節振り子"
 FIXTURE_BONES = 4
 FIXTURE_END = 40
 NOT_A_MODEL = "docs/build/qt-gui.md"
-PROBE_ENTRY = "window_probe"
+PROBE_ENTRY = "python"
 
 TMP = tmp_root.tmp_dir("t60-file-actions")
 

@@ -493,7 +493,7 @@ class TheMenuCarriesTheSameCommandTest(unittest.TestCase):
             handle.write("import mmdm\n"
                          "mmdm.invoke_operator('open_model', path=%r)\n"
                          "mmdm.invoke_operator('trigger_action', action=%r)\n" % (MODEL, MENU_REAL_TIME))
-        argv = ["window_probe", "--profile", "none", "--script", script]
+        argv = ["python", "--profile", "none", "--script", script]
         proc = run_script_entry(argv)
         cls.blob = (proc.stdout or "") + (proc.stderr or "")
         if proc.returncode != 0:

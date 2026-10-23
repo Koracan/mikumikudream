@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（每一次都是 window_probe 入口的一次启动），所以它在
+# WINDOW-MODULE: 本模块起窗口进程（每一次都是 python 入口的一次启动），所以它在
 #   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """探针收一份脚本（票 07）：唯一那条输入，与冻结的旧二进制对同一批事实行。
 
@@ -43,7 +43,9 @@ TMP = tmp_root.tmp_dir("t186-the-probe-takes-a-script")
 MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 
-ENTRY = "window_probe"
+ENTRY = "python"
+#: 冻结的那一份只认这个入口名（它比今天这一棵早一个票）：对照臂只能按那个名字问它。
+FROZEN_ENTRY = "window_probe"
 PROFILE = "none"
 
 #: 同一串操作的两份写法：(--op 那一份动词串, 脚本里那一行)。期望值来自这张表，不是被测实现自己报的。
@@ -111,9 +113,9 @@ def run_probe(*argv):
                           errors="replace", cwd=ROOT, env=arm_environment(environment.exe))
 
 
-#   冻结的旧二进制只认 --op：那一串走它，今天这一棵走 --script。两边比的是"做了什么"。
+#   冻结的旧二进制只认 --op 与它自己那个入口名：那一串走它，今天这一棵走 --script。两边比的是"做了什么"。
 def run_the_frozen_op_arm(exe):
-    argv = [ENTRY, "--profile", PROFILE]
+    argv = [FROZEN_ENTRY, "--profile", PROFILE]
     for op, _line in THE_SAME_STRING:
         argv += ["--op", op]
     return subprocess.run([exe, *argv], capture_output=True, text=True, encoding="utf-8",
@@ -374,7 +376,7 @@ class TheEntryHelpFollowsTheInputTest(unittest.TestCase):
     def test_the_one_input_is_refused_by_name(self):
         proc = run_probe(ENTRY)
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, "window_probe with no input was not refused (rc=%d): %s"
+        self.assertEqual(proc.returncode, 2, "python with no input was not refused (rc=%d): %s"
                          % (proc.returncode, blob[-3000:]))
         self.assertIn("--script", blob, "the refusal does not name the input this entry takes: %s" % blob[-3000:])
         self.assertNotIn("--op", blob, "the refusal still speaks of the retired input: %s" % blob[-3000:])

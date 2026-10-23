@@ -128,7 +128,7 @@ class TheWindowPathRunsUnderTheNewEntryNameTest(unittest.TestCase):
         work, tried = common.work_dir_outside(common.REPO_ROOT, root)
         self.assertIsNotNone(work, "cannot build a working directory outside the package: %s" % "; ".join(tried))
         try:
-            rc, blob = check_portable.run_window_probe(
+            rc, blob = check_portable.run_window_script(
                 root, [check_portable.window_path_entry("mmdm_action_help_about")], cwd=work,
                 entry=check_portable.WINDOW_PATH_LEGACY_FLAG)
         finally:
@@ -308,7 +308,7 @@ class TheCounterProofSetTest(unittest.TestCase):
             blob = "\n".join(lines)
             self.assertEqual(rc, 2,
                              "the package-level break left the window-path criterion green: \n%s" % blob)
-            self.assertIn("window_probe", blob,
+            self.assertIn("python", blob,
                           "the red line does not name that entry point: \n%s" % blob)
             rc, lines = check_portable.check_control_port_in_purified_env(copy)
             blob = "\n".join(lines)
@@ -803,7 +803,7 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         ops = ["mmdm.invoke_operator('open_model', path=%r)" % self.fixtures[check_portable.WINDOW_PATH_MODEL],
                "mmdm.invoke_operator('open_motion', path=%r)" % self.fixtures[check_portable.WINDOW_PATH_MOTION],
                check_portable.window_path_scrub(self.scrub)]
-        rc, blob = check_portable.run_window_probe(self.copy, ops, cwd=self.work,
+        rc, blob = check_portable.run_window_script(self.copy, ops, cwd=self.work,
                                                   env=common.purified_env())
         self.assertEqual(rc, 0, "the packaged window path did not run: %s" % blob[-400:])
         probe = check_portable.parse_steps(blob)

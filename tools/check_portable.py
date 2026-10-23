@@ -72,7 +72,7 @@ from check_portable_window import (
     BATCH_IDENTITY_RE, parse_batches, parse_state_text, parse_steps,
     parse_actions, probe_summary, fixture_facts, model_facts,
     window_path_ops, window_path_entry, window_path_scrub, write_window_path_script,
-    window_path_answers, run_window_probe, packaged_actions,
+    window_path_answers, run_window_script, packaged_actions,
     check_window_path_entry_name, I18N_TITLES_RE, CATALOG_TITLE_KEYS, catalog_rows,
     i18n_titles, check_catalog_rendering, judge_window_path, check_window_path
 )
@@ -116,7 +116,7 @@ __all__ = [
     "package_catalog", "packaged_actions", "packaged_api_exit", "parse_actions",
     "parse_batches", "parse_state_text", "parse_steps", "port_line_fields",
     "probe_summary", "reported_data_root", "run_the_packaged_cli",
-    "run_window_probe", "self_test", "session_lines", "strip_walkthrough_bullet",
+    "run_window_script", "self_test", "session_lines", "strip_walkthrough_bullet",
     "window_path_answers", "window_path_entry", "window_path_ops", "window_path_scrub",
     "write_window_path_script",
 ]

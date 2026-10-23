@@ -268,7 +268,7 @@ class TheDigestOperatorTest(unittest.TestCase):
              % (CONSOLE_MARK, DIGEST_COMMAND, FRAME_SCOPE, VALUE_CELL)])
         script = write_script("console-face.py",
                               ["mmdm.invoke_operator('console', code=%r)['data']" % code])
-        argv = [environment.exe, "window_probe", "--script", script]
+        argv = [environment.exe, "python", "--script", script]
         proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", env=env, cwd=ROOT)
         # 探针那几行里既有打印的行也有回显的代码行（代码里就带那个标记），所以只认跟着 64 位十六进制的那几次

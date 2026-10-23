@@ -375,7 +375,7 @@ def run_probe(*lines, **kwargs):
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
     env.pop(INJECTION_ENV, None)
-    argv = [environment.exe, "window_probe", "--script", probe_script(lines)]
+    argv = [environment.exe, "python", "--script", probe_script(lines)]
     return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", env=env, cwd=ROOT)
 

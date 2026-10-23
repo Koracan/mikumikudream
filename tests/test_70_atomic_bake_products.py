@@ -76,7 +76,7 @@ def run_probe(*calls, **kwargs):
     env = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_probe got unexpected keyword arguments: %r" % (kwargs,))
-    return run_raw("window_probe", "--profile", "none", "--script", script_path(script_source(calls)), env=env)
+    return run_raw("python", "--profile", "none", "--script", script_path(script_source(calls)), env=env)
 
 
 def steps(proc):
@@ -295,7 +295,7 @@ def probe_env(extra=None):
 
 
 def gui_argv(calls, profile="none"):
-    return ["window_probe", "--profile", profile, "--script", script_path(script_source(calls))]
+    return ["python", "--profile", profile, "--script", script_path(script_source(calls))]
 
 
 def start_gui_probe(cwd, calls, profile="none", extra_env=None):

@@ -46,10 +46,6 @@ JOINED = {
 }
 
 NOT_JOINED_YET = {
-    "window_probe": "它实现了第 2 层里的 --profile（整行读那份共享声明，所以这一句与别处**逐字相同**，"
-                    "那句话没有豁免），但这一层还有 substeps / end / ik-graph 三项它没有实现 ⇒ 接不了整层。"
-                    "豁免的是「整层」，不是那句话：接进来就得声明三个它不接受的参数。第 1 层与第 3 层它一"
-                    "项都不声明（它不建会话），见 NOT_A_TIER。",
     "gizmo_probe": "它实现了第 3 层里的 --preview（整行读那份共享声明，所以那一行与时间轴那一族"
                    "**逐字相同**）：这一族每条入口各自开一个会话，世界从哪开始真的流到世界里去了。"
                    "同一层还有 project-load / no-frame-cache / camera-aspect 三项它没有实现（它的宽高比就是"
@@ -63,10 +59,6 @@ NOT_A_TIER = {
         "声明四个它不接受的参数，帮助会骗人。",
     ("viewport_render", "session_load_params"):
         "同上（真窗口渲染那一条也只是装配一帧：它不建会话、不建世界；宽高比也来自那一对像素）。",
-    ("window_probe", "session_source_params"):
-        "它不建会话：模型 / 动作 / 起始帧三项对它无处可用。",
-    ("window_probe", "session_load_params"):
-        "同上：工程装载 / 帧缓存 / 相机宽高比 / 世界从哪开始这几项都住在会话装载那条路上，窗口探针没有那条路。",
 }
 
 NO_MODEL_VERDICT = {
@@ -363,7 +355,8 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
     def test_a_member_is_word_for_word_wherever_any_entry_declares_it(self):
         declaring = sorted(name for name, params in self.by_name.items()
                            if not set(params).isdisjoint(self.every_member()))
-        self.assertGreaterEqual(len(declaring), 7,
+        #   票 13 之后声明组里某一项的是 6 条入口：并进来的那一条（原先探针只声明 profile）不再单独计数。
+        self.assertGreaterEqual(len(declaring), 6,
                                 "only %d entries declare a member of the session source: the verdict would read nothing (%s)"
                                 % (len(declaring), declaring))
         tables = {}
@@ -418,18 +411,22 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         self.assertIn(victim, " ".join(problems))
 
     def test_one_word_drift_in_a_partly_joined_family_is_red_and_names_it(self):
-        singles = [name for name in sorted(NOT_JOINED_YET)
-                   if len(set(self.by_name[name]) & self.every_member()) == 1]
-        self.assertTrue(singles,
-                        "not one family on the 'not joined yet' list declares exactly one group member: this"
+        #   票 13 之后"只声明一个组员"的那一族（就是并进来的那条入口）不在了：落点换成一张名单上**部分**
+        #   加入的那一族 —— 它声明了组里的若干项、但不是整层，判的仍是那一行逐字相同。
+        partly = [name for name in sorted(NOT_JOINED_YET)
+                  if 0 < len(set(self.by_name[name]) & self.every_member()) < len(self.every_member())]
+        self.assertTrue(partly,
+                        "not one family on the 'not joined yet' list declares a part of the session source: this"
                         " counter-evidence has nowhere to land (the families there: %s)"
                         % sorted((name, sorted(set(self.by_name[name]) & self.every_member()))
                                  for name in NOT_JOINED_YET if name in self.by_name))
-        victim_entry = singles[0]
-        self.assertIn(victim_entry, self.by_name, "the counter-evidence has to land on a family that really takes exactly one item")
+        victim_entry = partly[0]
+        self.assertIn(victim_entry, self.by_name, "the counter-evidence has to land on a family that really takes"
+                                                  " a part of the session source")
         members = sorted(set(self.by_name[victim_entry]) & set(self.every_member()))
-        self.assertEqual(len(members), 1,
-                         "the premise of the counter-evidence is that this family declares exactly one group member: %s" % members)
+        self.assertLess(len(members), len(self.every_member()),
+                        "the premise of the counter-evidence is that this family takes a part, not the whole tier: %s"
+                        % members)
         victim = members[0]
         row = rendered_table(victim_entry)[victim]
         position = min(5, len(row[2]) - 1)

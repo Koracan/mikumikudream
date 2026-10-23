@@ -202,7 +202,7 @@ def run_probe(*ops, **kwargs):
     profile = kwargs.pop("profile", "none")
     if kwargs:
         raise TypeError("run_probe got surplus keyword arguments: %r" % (kwargs,))
-    argv = ["window_probe"]
+    argv = ["python"]
     if profile is not None:
         argv += ["--profile", profile]
     if ops:
@@ -324,7 +324,7 @@ def actions(proc):
     return out
 
 
-PROBE_ENTRY = "window_probe"
+PROBE_ENTRY = "python"
 #: 帮助页里那一行"这里开始一个长名字"的形状（只读产品打印的文本）
 A_PARAMETER_ROW = re.compile(r"^[ \t]+(?P<name>--[a-z][a-z0-9-]*)\b")
 

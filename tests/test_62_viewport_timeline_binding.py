@@ -184,7 +184,7 @@ def probe_launch(serves_prefixes, *ops, **kwargs):
     profile = kwargs.pop("profile", "none")
     if kwargs:
         raise TypeError("run_probe got an unexpected keyword argument: %r" % (kwargs,))
-    base = ["window_probe"]
+    base = ["python"]
     if profile is not None:
         base += ["--profile", profile]
     program, env = probe_env(platform, extra)
@@ -353,7 +353,7 @@ def dump_path(name):
     return os.path.join(TMP, name)
 
 
-PROBE_ENTRY = "window_probe"
+PROBE_ENTRY = "python"
 #: 帮助页里那一行"这里开始一个长名字"的形状（只读产品打印的文本）
 A_PARAMETER_ROW = re.compile(r"^[ \t]+(?P<name>--[a-z][a-z0-9-]*)\b")
 
@@ -550,7 +550,7 @@ class ViewportPixelTest(ProbeCase):
                          % (line["camera"], camera, line["raw"]))
         self.assertAlmostEqual(float(aspect), size[0] / float(size[1]), delta=1e-6, msg=line["raw"])
 
-    def test_a_real_window_probe_also_uses_its_own_widget_geometry(self):
+    def test_a_real_python_entry_also_uses_its_own_widget_geometry(self):
         smoke = run_gui("--smoke-test", platform="windows")
         self.assertEqual(smoke.returncode, 0, text_of(smoke))
         size = smoke_viewport_size(smoke)
@@ -849,13 +849,6 @@ class ContractTest(ProbeCase):
         names = [action["objectName"] for action in found.values()]
         for op_name in ("assemble", "ledger", "play"):
             self.assertNotIn(op_name, names, names)
-
-    def test_the_entry_stays_internal_and_out_of_the_user_facing_help(self):
-        helped = run_gui("--help")
-        self.assertEqual(helped.returncode, 0, text_of(helped))
-        self.assertNotIn("window_probe", helped.stdout, helped.stdout)
-
-
 
 
 class UploadLedgerCellsTest(ProbeCase):

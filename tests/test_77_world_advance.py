@@ -110,10 +110,10 @@ class TheStateQueryIsReadOnlyTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_gui("window_probe", "--profile", "stable", "--script", probe_script(
+        cls.proc = run_gui("python", "--profile", "stable", "--script", probe_script(
             load_the_fixtures() + (frame_call(STATE_FRAME), HELP_ABOUT_CALL, HELP_ABOUT_CALL,
                                    frame_call(STATE_FRAME))))
-        cls.off_proc = run_gui("window_probe", "--profile", "none", "--script", probe_script(
+        cls.off_proc = run_gui("python", "--profile", "none", "--script", probe_script(
             load_the_fixtures() + (frame_call(STATE_FRAME), HELP_ABOUT_CALL)))
 
     def test_the_state_query_does_not_move_the_world_or_the_frame(self):

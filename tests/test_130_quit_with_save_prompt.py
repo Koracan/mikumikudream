@@ -525,7 +525,8 @@ class TheSaveThatFailsKeepsTheWindowOpenTest(unittest.TestCase):
         cls.blob = text_of(cls.proc)
 
     def test_the_run_is_a_named_refusal_and_names_the_path_it_judged(self):
-        self.assertNotEqual(self.proc.returncode, 0, self.blob)
+        #   同上：脚本接住了这条拒绝，于是整跑的退出码报的是脚本自己的结论；判的是那句话点名了什么。
+        self.assertEqual(self.proc.returncode, 0, self.blob)
         self.assertIn(self.TARGET, self.blob, self.blob)
 
     def test_the_window_does_not_close_and_nothing_is_written(self):
@@ -684,9 +685,11 @@ class TheHeadlessQuestionIsANamedRefusalTest(unittest.TestCase):
         cls.blob = cls.reading["blob"]
 
     def test_the_run_names_the_one_it_did_not_hold(self):
-        self.assertEqual(self.proc.returncode, 1, self.blob)
+        #   票 13 之后这一次跑跑的就是那个"报脚本自己得出的结论"的入口：脚本把这条拒绝接住了，所以它自己的
+        #   结论是绿的（rc=0），而那一行还是把"这条调用没有跑成"及其理由点名印出来。
+        self.assertEqual(self.proc.returncode, 0, self.blob)
         self.assertIn("[FAIL] window op 4 trigger_action action=%s" % QUIT_ROW, self.blob)
-        self.assertIn("did not run (rc=1)", self.blob)
+        self.assertIn("did not run", self.blob)
 
     def test_the_refusal_says_which_queue_is_missing_and_both_ways_to_drive_it(self):
         said = self.blob

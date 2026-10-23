@@ -10,12 +10,11 @@
 namespace mmdm {
 namespace gui {
 
-enum class TimelineMode { Window, Probe, Script };
+enum class TimelineMode { Window, Probe };
 
 struct TimelineArgs {
     TimelineMode mode = TimelineMode::Window;
     QString shot_path;
-    QString script_path;
     int frame_hint = 0;
     bool frame_given = false;
     TimelineRequest request;

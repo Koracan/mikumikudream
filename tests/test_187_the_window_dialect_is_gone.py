@@ -7,8 +7,8 @@
 逐字的事实，所以它只能以工具结论的形状出现在这里（先例：tools/check_cjk_literals.py 与它那条判据）。
 
 一、那两个方言文件不在；工具的扫描面自己报出来（它扫了哪些根、禁了哪些名字），这一跑真的扫了东西。
-二、反证：一份拷贝上三种坏法各来一次 —— 一个函数里把 --op 交给 window_probe、src 下留一个方言符号、一条什么
-    都不覆盖的豁免 —— 工具各红一次，并点名文件与行。
+二、反证：一份拷贝上四种坏法各来一次 —— 一个函数里把 --op 交给 python、一个函数里把退役的入口名
+    window_probe 交出去、src 下留一个方言符号、一条什么都不覆盖的豁免 —— 工具各红一次，并点名文件与行。
 三、这一棵树本身干净：工具 rc=0，命中全部有具名豁免。
 
 它判不了的：别人手里那份旧二进制怎么想（那是基线臂的事，test_184 / test_186 判）；产品自己接不接受 --op
@@ -117,7 +117,7 @@ class TheScanHasTeethTest(unittest.TestCase):
 
     def test_a_call_that_hands_op_to_the_probe_is_named_with_its_file_and_line(self):
         source = ("def drive():\n"
-                  "    argv = [\"window_probe\", \"--profile\", \"none\"]\n"
+                  "    argv = [\"python\", \"--profile\", \"none\"]\n"
                   "    argv += [\"--op\", \"trigger:mmdm_action_new_project\"]\n"
                   "    return argv\n")
         root = fake_tree("dirty-call-site", {"tools/example_probe.py": source})
@@ -128,9 +128,20 @@ class TheScanHasTeethTest(unittest.TestCase):
         self.assertIn("--op", blob, blob)
         self.assertIn("drive", blob, "the hit does not name the function it is in:\n%s" % blob)
 
+    def test_a_call_that_hands_the_removed_entry_name_in_is_named_with_its_file_and_line(self):
+        source = ("def drive():\n"
+                  "    return run([\"window_probe\", \"--script\", \"one.py\"])\n")
+        root = fake_tree("old-entry-name", {"tools/example_probe.py": source})
+        proc = run_tool(fake_tool(root, without_exemptions(tool_text())), root)
+        blob = blob_of(proc)
+        self.assertEqual(proc.returncode, 1, blob)
+        self.assertIn("tools/example_probe.py:2", blob, blob)
+        self.assertIn("window_probe", blob, blob)
+        self.assertIn("drive", blob, "the hit does not name the function it is in:\n%s" % blob)
+
     def test_a_clean_copy_is_green_so_the_arm_above_is_not_red_by_construction(self):
         source = ("def drive():\n"
-                  "    return [\"window_probe\", \"--script\", \"one.py\"]\n")
+                  "    return [\"python\", \"--script\", \"one.py\"]\n")
         root = fake_tree("clean-copy", {"tools/example_probe.py": source})
         proc = run_tool(fake_tool(root, without_exemptions(tool_text())), root)
         self.assertEqual(proc.returncode, 0, blob_of(proc))

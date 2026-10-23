@@ -143,6 +143,11 @@ class ScriptInterpreter {
     long long executions_ = 0;
 };
 
+// 这一次执行 print 出来的字节是否已经实时写到了真的标准输出：capture 把每一段写穿过去，写穿成功就是"已经在那里
+// 了"，前端不必再把 report.text 重放一遍（重放会让同一份输出出现两次）。
+
+bool script_stdout_was_forwarded();
+
 // request_interrupt 不等 GIL：PyErr_SetInterrupt 只置中断标志（async-signal-safe），纯 Python 循环也能收到；阻塞在 C 调用里的一段收不到。
 
 void interrupt_running_script();
