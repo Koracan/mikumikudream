@@ -116,12 +116,18 @@ _FAMILIES = {}
 # family() 是这本账的唯一入口：一个家族 = 一次窗口调用跑一条脚本，同一串只起一次窗口。
 def family(*calls, **kwargs):
     env = kwargs.pop("env", None) or {}
+    catching = kwargs.pop("catching", True)
     if kwargs:
         raise TypeError("family() got an unexpected keyword argument: %r" % (kwargs,))
-    key = (script_source(calls), tuple(sorted(env.items())))
+    key = (script_source(calls, catching), tuple(sorted(env.items())))
     if key not in _FAMILIES:
-        _FAMILIES[key] = run_probe(*calls, env=env)
+        _FAMILIES[key] = run_probe(*calls, env=env, catching=catching)
     return _FAMILIES[key]
+
+
+#  判"拒绝要被点名、而且这一跑不许看着像绿的"那几族：脚本不去接住拒绝，于是这一跑以拒绝收场。
+def refusing_family(*calls, **kwargs):
+    return family(*calls, catching=False, **kwargs)
 
 
 
@@ -287,7 +293,7 @@ class ImportTest(unittest.TestCase):
 class FeedingTheWrongKindTest(unittest.TestCase):
 
     def test_a_vmd_fed_to_the_pmx_entry_does_not_load_a_motion(self):
-        proc = family(*IMPORT_OPS, env=WRONG_KIND_ENV)
+        proc = refusing_family(*IMPORT_OPS, env=WRONG_KIND_ENV)
         step = assert_named_refusal(self, proc, words=("not a PMX",), path=FIXTURE_MOTION,
                                     state={"has_session": "0", "has_model": "0", "has_motion": "0"},
                                     index=0)
@@ -297,7 +303,7 @@ class FeedingTheWrongKindTest(unittest.TestCase):
                                    why="a refused import did nothing to the session: %s" % step["raw"])
 
     def test_a_pmx_fed_to_the_vmd_entry_does_not_open_a_model(self):
-        proc = family(*IMPORT_OPS, env=WRONG_KIND_ENV)
+        proc = refusing_family(*IMPORT_OPS, env=WRONG_KIND_ENV)
         step = assert_named_refusal(self, proc, words=("no model yet",), path=FIXTURE_MODEL,
                                     state={"has_session": "0", "has_model": "0", "has_motion": "0"},
                                     index=1)
@@ -308,7 +314,7 @@ class FeedingTheWrongKindTest(unittest.TestCase):
 class TheOtherRefusalOnTheSameTwoEntriesTest(unittest.TestCase):
 
     def test_a_vmd_without_a_model_is_refused_by_name(self):
-        proc = family(*NO_MODEL_OPS, env=NO_MODEL_ENV)
+        proc = refusing_family(*NO_MODEL_OPS, env=NO_MODEL_ENV)
         step = assert_named_refusal(self, proc, words=("no model yet",), path=FIXTURE_MOTION,
                                     state={"has_session": "0", "has_model": "0", "has_motion": "0"},
                                     index=0)
@@ -316,7 +322,7 @@ class TheOtherRefusalOnTheSameTwoEntriesTest(unittest.TestCase):
         assert_one_accounting_line(self, step, account=0, why=step["raw"])
 
     def test_a_non_pmx_fed_to_the_pmx_entry_is_refused_by_name_and_leaves_the_session_alone(self):
-        proc = family(*NO_MODEL_OPS, env=NO_MODEL_ENV)
+        proc = refusing_family(*NO_MODEL_OPS, env=NO_MODEL_ENV)
         step = assert_named_refusal(self, proc, words=("not a PMX",), path=NOT_A_MODEL,
                                     state={"has_model": "1", "model": FIXTURE_MODEL_NAME}, index=2)
         self.assertEqual(step["action"], "mmdm_action_import_pmx", step["raw"])
@@ -453,13 +459,13 @@ class ProjectCommandsTest(unittest.TestCase):
 class DialogPathTest(unittest.TestCase):
     def test_an_empty_answer_queue_is_a_named_refusal(self):
         proc = run_probe(one_call("trigger_action", action="mmdm_action_import_pmx"),
-                         env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
+                         env={"MMDM_FILE_DIALOG_ANSWERS": ";"}, catching=False)
         step = assert_named_refusal(self, proc, words=("is EMPTY", "silently taken for the user cancelling"),
                                     state={"has_session": "0"})
         assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
     def test_a_headless_menu_click_without_an_injection_refuses_all_three_by_name(self):
-        proc = family(*HEADLESS_CLICK_OPS)
+        proc = refusing_family(*HEADLESS_CLICK_OPS)
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "clicking a menu headless without an injection must give a non-zero rc:\n%s" % blob)
         import_step = one_step(proc, 0)
@@ -517,7 +523,7 @@ class DialogPathTest(unittest.TestCase):
 class ErrorSurfaceTest(unittest.TestCase):
 
     def test_a_refused_file_action_is_written_into_the_status_bar_and_on_stderr(self):
-        proc = family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
+        proc = refusing_family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
         blob = text_of(proc)
         missing = NO_SESSION_MISSING_MODEL
         self.assertNotEqual(proc.returncode, 0, blob)
@@ -544,7 +550,7 @@ class ErrorSurfaceTest(unittest.TestCase):
 class FailurePathsTest(unittest.TestCase):
 
     def test_a_non_existent_model_from_the_dialog_is_refused_by_the_wrapper(self):
-        proc = family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
+        proc = refusing_family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
         missing = NO_SESSION_MISSING_MODEL
         assert_named_refusal(self, proc, words=("file dialog", "does not exist"), path=missing,
                              state={"has_session": "0"}, index=0)
@@ -554,7 +560,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertFalse(os.path.exists(absolute(missing)), "a file that does not exist must not be created: %s" % missing)
 
     def test_a_non_existent_project_from_the_dialog_is_refused_by_the_wrapper(self):
-        proc = family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
+        proc = refusing_family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
         missing = NO_SESSION_MISSING_PROJECT
         assert_named_refusal(self, proc, words=("file dialog", "does not exist"), path=missing,
                              state={"has_session": "0"}, index=1)
@@ -564,7 +570,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertFalse(os.path.exists(absolute(missing)))
 
     def test_saving_without_a_session_is_refused_by_name(self):
-        proc = family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
+        proc = refusing_family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
         target = NO_SESSION_SAVE_TARGET
         step = assert_named_refusal(self, proc, words=("carries no scene", "no session to act on"),
                                     state={"has_session": "0"}, index=2)
@@ -574,12 +580,12 @@ class FailurePathsTest(unittest.TestCase):
         self.assertFalse(os.path.exists(absolute(target)), "it wrote out a file although there is no session: %s" % target)
 
     def test_an_open_of_a_directory_is_refused_by_name(self):
-        proc = family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
+        proc = refusing_family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
         assert_named_refusal(self, proc, words=("is not a regular file", "directory"), path="assets/fixtures",
                              state={"has_session": "0"}, index=3)
 
     def test_a_non_existent_motion_from_the_dialog_is_refused_by_the_wrapper(self):
-        proc = family(*BAD_PROJECT_OPS, env=BAD_PROJECT_ENV)
+        proc = refusing_family(*BAD_PROJECT_OPS, env=BAD_PROJECT_ENV)
         missing = MISSING_MOTION
         assert_named_refusal(self, proc, words=("file dialog", "does not exist"), path=missing,
                              state={"has_model": "1", "has_motion": "0"}, index=2)
@@ -587,14 +593,14 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(dialogs[2]["source"], "queue-rejected", dialogs[2])
 
     def test_a_project_that_is_not_json_is_refused_by_name_and_leaves_the_session_alone(self):
-        proc = family(*BAD_PROJECT_OPS, env=BAD_PROJECT_ENV)
+        proc = refusing_family(*BAD_PROJECT_OPS, env=BAD_PROJECT_ENV)
         bad = BAD_PROJECT
         step = assert_named_refusal(self, proc, words=("cannot be used",), path=bad,
                                     state={"has_model": "1", "model": FIXTURE_MODEL_NAME}, index=1)
         self.assertEqual(step["command"], "open_project", step["raw"])
 
     def test_a_save_into_a_directory_that_does_not_exist_is_refused_by_the_wrapper(self):
-        proc = family(*SAVE_TARGET_OPS, env=SAVE_TARGET_ENV)
+        proc = refusing_family(*SAVE_TARGET_OPS, env=SAVE_TARGET_ENV)
         missing_dir = SAVE_MISSING_DIR
         target = SAVE_WRAPPER_TARGET
         assert_named_refusal(self, proc, words=("file dialog", "DIRECTORY", "does not exist", "NO half file"),
@@ -606,7 +612,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertFalse(os.path.isdir(absolute(missing_dir)), "the wrapper must not create directories on the user's behalf: %s" % missing_dir)
 
     def test_a_save_into_a_missing_directory_is_also_refused_when_the_path_is_explicit(self):
-        proc = family(*SAVE_TARGET_OPS, env=SAVE_TARGET_ENV)
+        proc = refusing_family(*SAVE_TARGET_OPS, env=SAVE_TARGET_ENV)
         missing_dir = SAVE_EXPLICIT_DIR
         target = SAVE_EXPLICIT_TARGET
         assert_named_refusal(self, proc, path=target, state={"has_model": "1"}, index=2)
@@ -617,7 +623,7 @@ class FailurePathsTest(unittest.TestCase):
 class ContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.proc = family(one_call("trigger_action", action="mmdm_action_new_project"))
+        cls.proc = refusing_family(one_call("trigger_action", action="mmdm_action_new_project"))
 
     def test_the_action_ledger_only_changed_the_three_ticket_numbers(self):
         proc, blob = self.proc, text_of(self.proc)

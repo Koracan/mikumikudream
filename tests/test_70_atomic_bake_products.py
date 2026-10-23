@@ -56,15 +56,23 @@ def the_fixtures_opened(model=FIXTURE_MODEL, motion=FIXTURE_MOTION):
 
 
 def script_source(calls, catching=True):
-    lines = ["import mmdm", ""]
+    """一份脚本：catching=True 时每条调用都被接住（探针只印事实，判据自己比对）；
+    catching=False 时每条调用都照旧跑完、跑完再按"有没有拒绝"收尾，于是这一跑不以绿收场。"""
+    lines = ["import mmdm", "import sys", "", "REFUSED = []", ""]
     if catching:
         lines += ["def call(name, **params):", "    try:",
                   "        mmdm.invoke_operator(name, **params)", "    except Exception:", "        pass", ""]
     else:
-        lines += ["def call(name, **params):", "    mmdm.invoke_operator(name, **params)", ""]
+        lines += ["def call(name, **params):", "    try:",
+                  "        answer = mmdm.invoke_operator(name, **params)", "    except Exception as problem:",
+                  "        REFUSED.append((name, str(problem)))", "        return",
+                  "    if not (answer or {}).get('ok', True):",
+                  "        REFUSED.append((name, (answer or {}).get('message')))", ""]
     for name, params in calls:
         rendered = "".join(", %s=%r" % (key, value) for key, value in sorted(params.items()))
         lines.append("call(%r%s)" % (name, rendered))
+    if not catching:
+        lines += ["", "if REFUSED:", "    print('the script was refused: %r' % (REFUSED,))", "    sys.exit(1)"]
     return "\n".join(lines) + "\n"
 
 
@@ -771,7 +779,7 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         product = work("clobbered.vmd")
         proc = run_probe(one_call("open_model", path=relative_model), one_call("open_motion", path=FIXTURE_MOTION),
                          one_call("save_project", path=relative_model),
-                         one_call("export_baked_vmd", path=product))
+                         one_call("export_baked_vmd", path=product), catching=False)
         blob = text_of(proc)
         step = steps(proc)[-1]
         self.assertEqual(step["op"], "export_baked_vmd path=" + product, step["raw"])
