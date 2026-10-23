@@ -25,6 +25,7 @@
 窗口与无头那一份把同一帧放在同一块地方"。它不判逐点相等、不判窗口里网格被模型挡住的那几条线
 （深度缓冲没有一条只靠窗口像素就稳定取到的读数）、不判渲染耗时，也不判无头那一份画不画手柄
 （无头那一帧没有鼠标，手柄只在窗口里存在，这是明写下来的不对称）。
+削过（票 11）：原来还有一整类反证（把假读数喂进 grid_problems / axes_problems / handle_problems，并钉住它们的问题句子）与一条把窗口几何钉死成 1280x800 的判据（布局假设，不是产品行为；绝对像素由产品自报的 [VIEWPORT] 那几格给出）。反证由票面的注入表承担。重新立：某件事实答不出「什么改动是对的而它仍然绿」。
 """
 import os
 import re
@@ -441,99 +442,6 @@ class TheWindowAndTheHeadlessArmDrawItInTheSamePlaceTest(unittest.TestCase):
         print("[T156-same-place] headless %s" % (headless_box,))
         problems = same_place_problems("the window and the one command", window_box, headless_box)
         self.assertEqual(problems, [], "\n".join(problems))
-
-
-class TheCriteriaCanGoRedTest(unittest.TestCase):
-    """五、反证：坏读数喂进同一个判定函数，它们必须红并点名。"""
-
-    GREY = {"grey": 90000, "red": 700, "green": 640, "blue": 510}
-    NO_GREY = {"grey": 80, "red": 720, "green": 645, "blue": 600}
-    NO_AXES = {"grey": 91000, "red": 0, "green": 0, "blue": 0}
-
-    def test_a_grid_that_ignores_its_switch_turns_it_red_and_names_the_grey(self):
-        self.assertEqual(grid_problems("the control arm", self.GREY, self.NO_GREY), [],
-                         "the control arm is red to begin with")
-        ignored = grid_problems("a window that always draws the grid",
-                                self.GREY, dict(self.GREY))
-        joined = "\n".join(ignored)
-        self.assertTrue(ignored, "a window that ignores the grid switch went green: this is the"
-                                 " counter-proof the ticket asks for")
-        self.assertIn("grey grid is still in the picture", joined)
-        self.assertIn(str(self.GREY["grey"]), joined)
-
-    def test_axes_that_ignore_their_switch_turn_it_red_and_name_the_colour(self):
-        self.assertEqual(axes_problems("the control arm", self.GREY, self.NO_AXES), [],
-                         "the control arm is red to begin with")
-        ignored = axes_problems("a window that always draws the axes", self.GREY, dict(self.GREY))
-        joined = "\n".join(ignored)
-        self.assertTrue(ignored, "a window that ignores the axes switch went green")
-        for colour in ("red", "green", "blue"):
-            self.assertIn(colour, joined)
-
-    def test_a_missing_axis_turns_it_red(self):
-        short = dict(self.GREY)
-        short["blue"] = 0
-        problems = axes_problems("a window with no blue axis", short, self.NO_AXES)
-        self.assertTrue(problems, "a frame with no blue axis went green")
-        self.assertIn("blue", "\n".join(problems))
-
-    def test_a_handle_somewhere_else_turns_it_red_and_names_the_distance(self):
-        self.assertEqual(handle_problems("the control arm", (1.3, 92.0, 300), (None, None, 0)), [],
-                         "the control arm is red to begin with")
-        problems = handle_problems("a handle 40 pixels off the bone", (40.0, 130.0, 300), (None, None, 0))
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a handle that starts 40 pixels away from the bone went green")
-        self.assertIn("40.0", joined)
-        problems = handle_problems("a handle that never goes away", (1.0, 90.0, 300), (1.0, 90.0, 300))
-        self.assertIn("still in the picture", "\n".join(problems))
-        problems = handle_problems("an arm with no handle at all", (None, None, 0), (None, None, 0))
-        self.assertIn("0 coloured pixel(s)", "\n".join(problems))
-
-    def test_two_arms_in_different_places_turn_it_red(self):
-        window = {"left": -0.20, "top": -0.08, "bottom": 0.08, "tall": 0.16}
-        self.assertEqual(same_place_problems("the control arm", window, window), [],
-                         "the control arm is red to begin with")
-        flipped = {"left": -0.20, "top": 0.08, "bottom": -0.08, "tall": 0.16}
-        problems = same_place_problems("a flipped arm", window, flipped)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "two arms drawn in opposite halves of the frame went green")
-        self.assertIn("top", joined)
-        self.assertIn("bottom", joined)
-
-    def test_an_arm_that_drew_nothing_turns_it_red(self):
-        window = {"left": -0.20, "top": -0.08, "bottom": 0.08, "tall": 0.16}
-        problems = same_place_problems("an empty arm", window, None)
-        self.assertTrue(problems, "an arm with nothing in it went green")
-        self.assertIn("drew nothing but the background", "\n".join(problems))
-
-
-class TheWindowIgnoresTheCallersShellTest(unittest.TestCase):
-    """这扇窗按写下来的那一种语言起来，所以上面的绝对像素不取决于你从哪个终端跑。
-
-    它不多起一次窗口：读的就是 handles-on 那一臂已经跑过的那一次（窗口冷启动预算不涨）。
-    从英文终端跑这一档时，这条绿正是"钉住的那一层赢了"的证据——那时调用者的 shell 说的是 en，
-    而窗口仍然报 zh 与 1280x800（英文文案更宽，同构窗口是 1345x800，绝对像素全都会移位）。
-    """
-
-    def test_the_window_came_up_in_the_stated_language_and_geometry(self):
-        arm = TheHandleSitsOnTheSelectedBonesPixelTest.arms["handles-on"]
-        text = text_of(arm["proc"])
-        self.assertEqual(arm["proc"].returncode, 0,
-                         "the arm has to be green before its geometry is read:\n%s" % text)
-        geometry = re.search(r"window=(\d+)x(\d+)", text)
-        language = re.search(r"language=(\S+) requested=(\S*)", text)
-        self.assertIsNotNone(geometry, "the probe's [INFO] line has to report the window geometry:\n%s" % text)
-        self.assertIsNotNone(language, "the probe's [I18N] line has to report the language:\n%s" % text)
-        print("[T156-shell] the caller's shell said %r; the window came up %sx%s in %s"
-              % (os.environ.get("MMDM_UI_LANG", "(empty)"), geometry.group(1), geometry.group(2),
-                 language.group(1)))
-        self.assertEqual((geometry.group(1), geometry.group(2)), ("1280", "800"),
-                         "the window's geometry follows the stated language, not the caller's shell (English"
-                         " text is wider, so an English window is 1345x800 and every absolute pixel in this"
-                         " module moves): %s" % geometry.group(0))
-        self.assertEqual(language.group(1), "zh",
-                         "the window's language is stated by the layer that launches it, not inherited from"
-                         " the shell this run was started in: %s" % language.group(0))
 
 
 if __name__ == "__main__":

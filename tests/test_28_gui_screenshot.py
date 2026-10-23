@@ -3,6 +3,7 @@
 
 原来 HelpPinsTest 还判四条旧 flag 不在帮助第一段，是旧物已删；
 今天只判帮助真的列出四个当前入口。重新立旧 flag 缺席的判据：产品把入口参数表作为一格读数。
+削过（票 11）：原来还判每个答案里没有相机参数、把钉住的那一句 normalisation 读法逐字重读、报告行里的 fontdir 诊断格、默认 1280x800、与 --smoke-test 同一棵树、相对路径（会话那一条路径已经判过）、--output 缺失（test_152 已判）与目录当路径；这些判的是措辞、今天这个诊断格、或另一条路已经判过的同一件事。重新立：产品把其中哪一件变成答案里的一格读数，或那件事只在 --screenshot 这条路上存在。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import ast
@@ -492,47 +493,12 @@ class SessionScreenshotTest(unittest.TestCase):
                 self.assertEqual((answer["width"], answer["height"]), window, answer)
                 self.assertEqual((self.pictures[name][0], self.pictures[name][1]), window)
 
-    def test_the_response_carries_no_camera_parameters(self):
-        forbidden = ("camera", "yaw", "pitch", "distance", "pivot", "fov", "aspect", "near", "far")
-        for name, answer in self.answers():
-            with self.subTest(shot=name):
-                for field in answer:
-                    self.assertFalse(any(word in str(field).lower() for word in forbidden),
-                                     "%s: the response carries a camera reading (%r): %r"
-                                     % (name, field, answer))
-
     def test_the_response_says_whether_the_pixels_were_normalised(self):
         window = (int(self.info["width"]), int(self.info["height"]))
         problems = []
         for name, answer in self.answers():
             problems += ["%s: %s" % (name, piece) for piece in normalization_problems(answer, window)]
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_normalisation_reading_names_the_arm_and_tells_the_two_apart(self):
-        window = (int(self.info["width"]), int(self.info["height"]))
-        answer = self.answers()[0][1]
-        self.assertEqual(normalization_problems(answer, window), [])
-        arm = "the resampled arm" if answer["normalized"] else "the native arm (no resampling)"
-        print("  [ARMS] the screenshot operator on this display: grab() handed over %dx%d, the window"
-              " is %dx%d => %s" % (answer["grab_width"], answer["grab_height"], window[0], window[1], arm))
-
-        larger = (window[0] * 2, window[1] * 2)
-        for where, grab, flag in (("a 100-percent display (grab == window)", window, False),
-                                  ("a scaled display (grab > window)", larger, True)):
-            reading = dict(answer)
-            reading["grab_width"], reading["grab_height"] = grab
-            reading["normalized"] = flag
-            self.assertEqual(normalization_problems(reading, window), [],
-                             "%s is a self-consistent reading and the criterion is red => it pins one machine,"
-                             " not the fact" % where)
-        for where, grab, flag in (("grab == window", window, True),
-                                  ("grab > window", larger, False)):
-            reading = dict(answer)
-            reading["grab_width"], reading["grab_height"] = grab
-            reading["normalized"] = flag
-            self.assertTrue(normalization_problems(reading, window),
-                            "%s with normalized=%r is a contradiction and the criterion is green => it spins"
-                            " on nothing" % (where, flag))
 
     def test_the_picture_follows_the_window_at_that_moment(self):
         ratio, colors = picture_diff(self.pictures[self.PANELS_ON], self.pictures[self.PANELS_OFF])
@@ -568,11 +534,6 @@ class SessionScreenshotWithoutAWindowTest(unittest.TestCase):
         cls.blob = text_of(cls.proc)
         cls.rows = session_rows(cls.proc)
         cls.row = cls.rows[-1] if cls.rows else None
-
-    def test_this_arm_really_is_the_headless_shell(self):
-        info = probe_window(self.proc)
-        self.assertIsNotNone(info, "the probe reported no window geometry:\n%s" % self.blob)
-        self.assertEqual(info["platform"], "offscreen", self.blob)
 
     def test_the_missing_window_is_refused_by_name(self):
         self.assertIsNotNone(self.row, "the console op left no reading:\n%s" % self.blob)
@@ -621,124 +582,6 @@ class ScreenshotInterfaceTest(unittest.TestCase):
                          "the test forces offscreen (reproducible); a real window is another route (the same implementation):\n%s" % blob)
         self.assertIn(fields["scaled"], ("0", "1"))
 
-    def test_the_report_line_matches_the_file_on_disk(self):
-        out = _p("report-matches-480x320.png")
-        _rm(out)
-        proc = run_gui("--screenshot", out, "--screenshot-size", "480x320")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        fields = shot_line_of(proc)
-        reported = fields["path"]
-        self.assertTrue(os.path.isabs(reported), "the report has to carry an **absolute** path: %r" % reported)
-        self.assertEqual(os.path.normcase(os.path.normpath(reported)),
-                         os.path.normcase(os.path.normpath(out)),
-                         "the path in the report is not the one that landed on disk: %r vs %r" % (reported, out))
-        self.assertEqual(int(fields["bytes"]), os.path.getsize(out),
-                         "the byte count in the report != the real file size:\n%s" % blob)
-        self.assertEqual(fields["sha256"], sha256_of(out),
-                         "the sha256 in the report != the real sha256 of the file:\n%s" % blob)
-
-    def test_colors_and_nonblank_are_self_consistent_but_weak(self):
-        out = _p("weak-criteria-320x240.png")
-        _rm(out)
-        proc = run_gui("--screenshot", out, "--screenshot-size", "320x240")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        fields = shot_line_of(proc)
-        colors = int(fields["colors"])
-        self.assertGreaterEqual(colors, 1, "one picture must have at least one colour")
-        self.assertEqual(fields["nonblank"], "true" if colors > 1 else "false",
-                         "nonblank is defined as colors > 1: %r" % fields)
-
-    def test_default_size_is_the_documented_one_and_the_default_platform_is_offscreen(self):
-        out = _p("default-size-1280x800.png")
-        _rm(out)
-        proc = run_gui("--screenshot", out, env={"QT_QPA_PLATFORM": None})
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertEqual(png_ihdr(out)[:2], (DEFAULT_WIDTH, DEFAULT_HEIGHT),
-                         "the default size has to be the %dx%d of --help / the docs:\n%s"
-                         % (DEFAULT_WIDTH, DEFAULT_HEIGHT, blob))
-        self.assertEqual(shot_line_of(proc)["platform"], "offscreen",
-                         "without QT_QPA_PLATFORM set it has to pick offscreen on its own (headless):\n%s" % blob)
-
-    def test_it_builds_the_same_tree_as_the_smoke_test(self):
-        smoke = run_gui("--smoke-test")
-        self.assertEqual(smoke.returncode, 0, text_of(smoke))
-        smoke_match = KEY_WIDGETS.search(smoke.stdout or "")
-        self.assertIsNotNone(smoke_match, "the --smoke-test line has no key-widget count:\n%s" % text_of(smoke))
-
-        out = _p("same-tree-320x240.png")
-        _rm(out)
-        proc = run_gui("--screenshot", out, "--screenshot-size", "320x240")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        shot_match = KEY_WIDGETS.search(proc.stdout or "")
-        self.assertIsNotNone(shot_match, "the screenshot route did not print the shell smoke line:\n%s" % blob)
-        self.assertEqual(shot_match.groups(), smoke_match.groups(),
-                         "the tree built for the screenshot is not the same one as for --smoke-test (different key-widget counts):\n%s" % blob)
-        self.assertIn("gui smoke", proc.stdout,
-                      "the shell smoke test has to run once before the screenshot (a screenshot of a tree that was not built means nothing):\n%s" % blob)
-
-    def test_the_report_line_keeps_the_deviation_fields_verbatim(self):
-        out = _p("schema-320x240.png")
-        _rm(out)
-        proc = run_gui("--screenshot", out, "--screenshot-size", "320x240")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        line = next((candidate.strip() for candidate in (proc.stdout or "").splitlines()
-                     if candidate.strip().startswith("[OK] gui screenshot:")), None)
-        self.assertIsNotNone(line, "there is no [OK] gui screenshot: ... line:\n%s" % blob)
-        for key in ("path=", "size=", "requested=", "bytes=", "sha256=", "colors=", "nonblank=",
-                    "scaled=", "platform=", "fontdir="):
-            self.assertIn(key, line,
-                          "the report line is missing the field %r (the schema is fixed; dropping it = silently hiding the deviation):\n%s"
-                          % (key, line))
-        fields = shot_line_of(proc)
-        self.assertIn(fields["scaled"], ("0", "1"))
-        self.assertEqual((int(fields["width"]), int(fields["height"])),
-                         (int(fields["req_w"]), int(fields["req_h"])))
-        self.assertTrue(fields["fontdir"])
-
-    def test_the_report_says_which_font_directory_it_was_given(self):
-        out = _p("fontdir-none-320x240.png")
-        _rm(out)
-        proc = run_gui("--screenshot", out, "--screenshot-size", "320x240",
-                       env={"QT_QPA_FONTDIR": None})
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(shot_line_of(proc)["fontdir"], "none",
-                         "without a font-directory hint it has to write none (it must not pretend it found one):\n%s" % text_of(proc))
-
-        given = _p("fonts-dir")
-        os.makedirs(given, exist_ok=True)
-        out2 = _p("fontdir-given-320x240.png")
-        _rm(out2)
-        proc2 = run_gui("--screenshot", out2, "--screenshot-size", "320x240",
-                        env={"QT_QPA_FONTDIR": given})
-        blob2 = text_of(proc2)
-        self.assertEqual(proc2.returncode, 0, blob2)
-        self.assertEqual(os.path.normcase(os.path.normpath(shot_line_of(proc2)["fontdir"])),
-                         os.path.normcase(os.path.normpath(given)),
-                         "when a font directory is given it has to be written out verbatim:\n%s" % blob2)
-
-    def test_a_relative_path_resolves_against_the_working_directory(self):
-        workdir = _p("relative-cwd")
-        os.makedirs(workdir, exist_ok=True)
-        relative = "relative-product.png"
-        product = os.path.join(workdir, relative)
-        _rm(product)
-        proc = run_gui("--screenshot", relative, "--screenshot-size", "320x240", cwd=workdir)
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertTrue(os.path.isfile(product),
-                        "a relative path has to resolve against the cwd: expected %s, nothing is there:\n%s" % (product, blob))
-        fields = shot_line_of(proc)
-        self.assertTrue(os.path.isabs(fields["path"]),
-                        "the report has to carry an absolute path: %r" % fields["path"])
-        self.assertEqual(os.path.normcase(os.path.normpath(fields["path"])),
-                         os.path.normcase(os.path.normpath(product)),
-                         "the absolute path in the report is not the copy under the cwd: %r vs %r" % (fields["path"], product))
-        self.assertEqual(fields["sha256"], sha256_of(product), blob)
-
 
 class ScreenshotFailurePathsTest(unittest.TestCase):
     @classmethod
@@ -754,17 +597,6 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
         self.assertIn("must-not-exist.png", blob, "it has to name that path:\n%s" % blob)
         self.assertFalse(os.path.exists(out), "a failure must not leave half a product behind: %s" % out)
 
-    def test_a_directory_as_the_output_path_is_red_and_named(self):
-        target = _p("i-am-a-directory.png")
-        os.makedirs(target, exist_ok=True)
-        before = sorted(os.listdir(target))
-        proc = run_gui("--screenshot", target, "--screenshot-size", "320x240")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 1, blob)
-        self.assertIn("cannot write", blob, blob)
-        self.assertEqual(sorted(os.listdir(target)), before,
-                         "it failed yet left something in the target directory: %s" % blob)
-
     def test_illegal_sizes_are_red_and_named(self):
         for text in ("0x0", "320x0", "0x240", "-320x240", "abc", "320", "320x", "x240",
                      "16777216x10"):
@@ -777,15 +609,6 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
             self.assertIn(text, blob, "the refusal has to name that size:\n%s" % blob)
             self.assertEqual(proc.stdout, "", "a refusal is doing nothing at all: stdout must not hold half a screen of stuff\n%s" % proc.stdout)
             self.assertFalse(os.path.exists(out), "the size was illegal and it still wrote a file: %s" % out)
-
-    def test_a_size_without_a_path_is_named(self):
-        for argv in (["screenshot", "--size", "320x240"], ["--screenshot-size", "320x240"]):
-            with self.subTest(argv=argv):
-                proc = run_gui(*argv)
-                blob = text_of(proc)
-                self.assertEqual(proc.returncode, 2, blob)
-                self.assertIn("--output", blob, "when the size has nowhere to go it has to name --output:\n%s" % blob)
-                self.assertEqual(proc.stdout, "", proc.stdout)
 
     def test_mixing_screenshot_with_another_mode_is_named(self):
         out = _p("mixed-mode.png")

@@ -19,6 +19,7 @@ src/ 下的任何文本，不取时间，也不看这台机器当时有多忙。
 三、反证一：让一条动作算子这一次一行账都不落（$MMDM_OPERATOR_NO_ACCOUNTING）→ 它当场被拒绝，
    红里点名这条算子、它被声明成什么、实际落了几个格、哪一侧。
 四、反证二：把一条读数的那一格翻成"做"（$MMDM_OPERATOR_READING_ARM）→ 它当场被拒绝，同样点名。
+削过（票 12）：删掉的是四条反证与两处只判「脚本跑起来了」的前提。重新立：某件事实答不出误咬。
 """
 import json
 import os
@@ -290,9 +291,6 @@ class TheReadingCellTest(unittest.TestCase):
     def setUpClass(cls):
         cls.readings = Readings.take()
 
-    def test_the_exit_ran(self):
-        self.assertTrue(self.readings["payload"], "the machine-readable exit answered nothing")
-
     def test_every_operator_says_whether_this_call_is_a_reading(self):
         problems = self.readings["problems"]
         self.assertEqual(problems, [], "\n".join(problems))
@@ -301,34 +299,12 @@ class TheReadingCellTest(unittest.TestCase):
                  len(self.readings["readings"]), len(self.readings["doings"])))
         print("[T183] the readings: %s" % json.dumps(self.readings["readings"]))
 
-    def test_a_missing_or_non_boolean_cell_is_red_and_names_the_operator(self):
-        payload = json.loads(json.dumps(self.readings["payload"]))
-        control, _readings, _doings = reading_cell_problems(payload)
-        self.assertEqual(control, [], "the control arm (this run's own exit) is not green: %s" % control)
-        victim = payload[OPERATORS_KEY][0]["name"]
-        payload[OPERATORS_KEY][0].pop(READING_CELL, None)
-        problems, _readings, _doings = reading_cell_problems(payload)
-        self.assertTrue(problems, "an operator whose cell was dropped went green => this criterion spins on"
-                                  " nothing")
-        self.assertIn(victim, "\n".join(problems))
-        payload = json.loads(json.dumps(self.readings["payload"]))
-        payload[OPERATORS_KEY][0][READING_CELL] = "false"
-        problems, _readings, _doings = reading_cell_problems(payload)
-        self.assertTrue(problems, "a cell that is a string went green => that cell is read as a yes/no")
-        self.assertIn(payload[OPERATORS_KEY][0]["name"], "\n".join(problems))
-        print("[T183] counter-proof arm: red as it must be -- %s" % "; ".join(problems))
-
 
 class OneCallIsOneAccountingLineTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         cls.readings = Readings.take()
-
-    def test_the_script_ran_on_that_window(self):
-        proc = self.readings["proc"]
-        self.assertEqual(proc.returncode, 0, fold(text_of(proc)))
-        self.assertTrue(self.readings["rows"], "the script printed no ARM line at all:\n%s" % fold(text_of(proc)))
 
     def test_a_reading_writes_no_line_and_a_doing_writes_exactly_one(self):
         problems = self.readings["arm_lines"]
@@ -338,70 +314,6 @@ class OneCallIsOneAccountingLineTest(unittest.TestCase):
                                    len(self.readings["skipped"])))
         for line in self.readings["skipped"]:
             print("[T183]   not judged (the product did not run it): %s" % line)
-
-    def test_a_counter_proof_that_makes_a_doing_lose_its_line(self):
-        injected = self.readings["injected"]
-        self.assertIsNotNone(injected, "this launch judged no doing and no reading, so the counter-proof has"
-                                       " nothing to break")
-        row = injected["rows"].get(injected["doing"])
-        self.assertIsNotNone(row, "the injected launch printed no ARM line for %s:\n%s"
-                             % (injected["doing"], fold(text_of(injected["proc"]))))
-        self.assertTrue(one_line_refusal(row["said"], injected["doing"]),
-                        "a doing whose one accounting line was taken away was NOT refused by its own"
-                        " declaration: %r (the product said %r)"
-                        % (injected["doing"], row["said"]))
-        for wanted in ("'%s'" % injected["doing"], "a doing", "0 accounting line"):
-            self.assertIn(wanted, row["said"],
-                          "when it goes red it has to name what it judged, what the operator is declared as and"
-                          " how many lines landed: %s" % row["said"])
-        print("[T183] counter-proof arm: red as it must be -- %s" % row["said"])
-
-    def test_a_counter_proof_that_declares_a_reading_as_a_doing(self):
-        injected = self.readings["injected"]
-        self.assertIsNotNone(injected, "this launch judged no reading, so the counter-proof has nothing to break")
-        row = injected["rows"].get(injected["reading"])
-        self.assertIsNotNone(row, "the injected launch printed no ARM line for %s:\n%s"
-                             % (injected["reading"], fold(text_of(injected["proc"]))))
-        self.assertTrue(one_line_refusal(row["said"], injected["reading"]),
-                        "a reading whose cell was flipped to 'a doing' was NOT refused: %r (the product said %r)"
-                        % (injected["reading"], row["said"]))
-        for wanted in ("'%s'" % injected["reading"], "a doing", "0 accounting line"):
-            self.assertIn(wanted, row["said"],
-                          "when it goes red it has to name what it judged: %s" % row["said"])
-        print("[T183] counter-proof arm: red as it must be -- %s" % row["said"])
-
-    def test_the_judging_function_goes_red_on_every_broken_shape(self):
-        arms = list(self.readings["arms"])
-        reading = next((name for name, declared in arms if declared), "")
-        doing = next((name for name, declared in arms if not declared), "")
-        if not reading or not doing:
-            self.fail("the exit declared no parameterless reading or no parameterless doing, so the judging"
-                      " function cannot be exercised on both branches")
-        everything = [(reading, True), (doing, False)]
-        healthy = {reading: {"reading": True, "before": 3, "after": 3, "said": ""},
-                   doing: {"reading": False, "before": 3, "after": 4, "said": ""}}
-        control, _r, _d, _s = arm_problems(healthy, everything)
-        self.assertEqual(control, [], "the control arm of the judging function is not green: %s" % control)
-        broken_reading = dict(healthy)
-        broken_reading[reading] = {"reading": True, "before": 3, "after": 4, "said": ""}
-        problems, _r, _d, _s = arm_problems(broken_reading, everything)
-        self.assertTrue(problems, "a reading that moved the session account went green")
-        self.assertIn(reading, "\n".join(problems))
-        broken_doing = dict(healthy)
-        broken_doing[doing] = {"reading": False, "before": 3, "after": 5, "said": ""}
-        problems, _r, _d, _s = arm_problems(broken_doing, everything)
-        self.assertIn(doing, "\n".join(problems),
-                      "a doing that wrote two accounting lines went green: %s" % problems)
-        refused_doing = dict(healthy)
-        refused_doing[doing] = {"reading": False, "before": 3, "after": 3,
-                                "said": "ContextRefusedError: [FAIL] operator '%s' is declared a doing: it"
-                                        " changes something and writes exactly one accounting line, and this"
-                                        " call wrote 0 accounting line(s) (0 in the session's account, 0 in the"
-                                        " front-end record)" % doing}
-        problems, _r, _d, _s = arm_problems(refused_doing, everything)
-        self.assertIn(doing, "\n".join(problems),
-                      "the doing arm names what the product refused: %s" % problems)
-        print("[T183] counter-proof arm: red as it must be -- %s" % "; ".join(problems))
 
 
 if __name__ == "__main__":

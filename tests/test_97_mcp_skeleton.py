@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「no live host」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「no live host」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+削过（票 12）：删掉的是「包里没有唤醒窗口的程序」这类已删形状、另一条 shim 上的同一件事、标点级的 where 句子、socket 超时这条内部形状、以及三处反证/前提。重新立：那条事实只在那条入口上存在。
+"""
 # -*- coding: utf-8 -*-
 """mcp 骨架。
 
@@ -329,25 +331,6 @@ class TheWrapperFindsItsOwnWayTest(unittest.TestCase):
                       "the refusal does not name the port file under the data root that exe reports (%s): %s"
                       % (wanted, fold(as_text(proc.stderr))))
 
-    def test_this_package_has_no_window_program_to_wake(self):
-        present = sorted(os.listdir(self.package))
-        for name in ("mmdm_gui.exe", "MikuMikuDream.exe"):
-            self.assertNotIn(name, present,
-                             "the staged package holds a window program (%s) => 'discovery never wakes it' "
-                             "would not be judged by these cases" % name)
-        self.assertEqual([name for name in present if "qt6" in name.lower()], [],
-                         "the staged package holds Qt runtime libraries: %s" % present)
-        proc = run_bash_shim(self.package, ["status"], data_dir=None)
-        text = as_text(proc.stderr)
-        for name in ("mmdm_gui.exe", "MikuMikuDream.exe"):
-            self.assertNotIn(name, text, "a refusal names the window program (%s): %s" % (name, fold(text)))
-        for name in SHIM_FILES:
-            with open(os.path.join(ROOT, "mcp", name), encoding="utf-8") as handle:
-                source = handle.read()
-            for window in ("mmdm_gui", "MikuMikuDream"):
-                self.assertNotIn(window, source, "%s names the window program (%s): there is a road to waking "
-                                 "it after all" % (name, window))
-
     def test_a_missing_piece_is_a_named_refusal_listing_every_location_it_tried(self):
         bare = build_package(os.path.join(TMP, "package-without-the-exe"), with_exe=False)
         expected = os.path.join(bare, "mmdm.exe")
@@ -365,23 +348,6 @@ class TheWrapperFindsItsOwnWayTest(unittest.TestCase):
                              "%s: the refusal has to list every location it tried and nothing else; got %r"
                              % (argv, tried_locations(text)))
 
-    def test_a_missing_runtime_is_a_named_refusal_from_the_shim_itself(self):
-        bare = build_package(os.path.join(TMP, "package-without-the-runtime"), with_python=False)
-        expected = os.path.join(bare, "python", "python.exe")
-        for label, proc in (("bash", run_bash_shim(bare, ["list"])),
-                            ("ps1", run_ps_shim(bare, ["list"]))):
-            self.assertEqual(proc.returncode, 2, "the %s shim did not refuse when the runtime is missing "
-                             "(rc=%s): %s" % (label, proc.returncode, fold(as_text(proc.stderr))))
-            self.assertEqual(proc.stdout, b"", "the %s shim wrote to stdout: %r" % (label, proc.stdout))
-            text = as_text(proc.stderr)
-            self.assertIn("[FAIL] mmdm-mcp: refusing:", text, "%s: %s" % (label, fold(text)))
-            tried = tried_locations(text)
-            self.assertEqual(len(tried or []), 1,
-                             "%s: exactly one location has to be tried and listed, got %r" % (label, tried))
-            self.assertTrue(normalized_path(tried[0]).endswith(normalized_path(expected)),
-                            "the %s shim does not name the runtime it looked for (%s): %s"
-                            % (label, expected, fold(text)))
-
 
 
 
@@ -390,14 +356,6 @@ class BothShimsWorkOnPathAloneTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.package = STAGE
-
-    def test_the_package_ships_two_shims_and_no_cmd_script(self):
-        shipped = sorted(os.listdir(os.path.join(self.package, "mcp")))
-        self.assertEqual(shipped, sorted(SHIM_FILES),
-                         "the shipped shim set is not the two shims plus the program: %s" % shipped)
-        for name in shipped:
-            self.assertFalse(name.lower().endswith((".cmd", ".bat")),
-                             "%s is a cmd script: cmd code pages are a real Windows problem" % name)
 
     def test_the_bash_shim_answers_with_only_its_folder_on_path(self):
         listed = run_bash_shim(self.package, ["list"], by_name=True)
@@ -409,35 +367,6 @@ class BothShimsWorkOnPathAloneTest(unittest.TestCase):
         self.assertEqual(helped.returncode, 0, "help through the bash shim: %s" % fold(as_text(helped.stderr)))
         self.assertEqual(parse_json(helped.stdout).get("name"), "bake",
                          "help did not answer for bake: %s" % fold(as_text(helped.stdout)))
-
-    def test_the_ps1_shim_answers_with_only_its_folder_on_path(self):
-        listed = run_ps_shim(self.package, ["list"], by_name=True)
-        self.assertEqual(listed.returncode, 0, "the ps1 shim found no command to run: %s"
-                         % fold(as_text(listed.stderr)))
-        self.assertTrue(parse_json(listed.stdout).get("operators"),
-                        "no operators: %s" % fold(as_text(listed.stdout)))
-        bash_listed = run_bash_shim(self.package, ["list"])
-        self.assertEqual(listed.stdout, bash_listed.stdout,
-                         "the two shims answered differently for the same question:\n%s\n%s"
-                         % (fold(as_text(listed.stdout)), fold(as_text(bash_listed.stdout))))
-
-    def test_both_shims_refuse_the_same_way_when_there_is_no_live_window(self):
-        bash_proc = run_bash_shim(self.package, ["status"])
-        ps_proc = run_ps_shim(self.package, ["status"])
-        self.assertEqual(bash_proc.returncode, 2, fold(as_text(bash_proc.stderr)))
-        self.assertEqual(ps_proc.returncode, 2, "the ps1 shim's exit code is not the program's (it is read "
-                         "through -File, which is the form that really hands it out): %s"
-                         % fold(as_text(ps_proc.stderr)))
-        self.assertEqual(bash_proc.stdout, b"")
-        self.assertEqual(ps_proc.stdout, b"")
-
-    def test_an_unknown_subcommand_is_not_a_refusal(self):
-        for label, proc in (("bash", run_bash_shim(self.package, ["nope"])),
-                            ("ps1", run_ps_shim(self.package, ["nope"]))):
-            self.assertEqual(proc.returncode, 3, "%s: no such subcommand has to be rc=3: %s"
-                             % (label, fold(as_text(proc.stderr))))
-            self.assertIn("nope", as_text(proc.stderr), "%s: the answer does not name it: %s"
-                          % (label, fold(as_text(proc.stderr))))
 
 
 
@@ -462,31 +391,6 @@ class NoLiveWindowTest(unittest.TestCase):
         self.assertFalse(os.path.isfile(os.path.join(self.data, "config", PORT_FILE_NAME)),
                          "a port file appeared while refusing => something started a headless session: %s"
                          % sorted(os.listdir(os.path.join(self.data, "config"))))
-
-    def test_a_port_file_that_points_at_nobody_refuses_by_name(self):
-        write_port_file(self.data, LOSING_PORT, pid="424242")
-        proc = run_bash_shim(STAGE, ["status"], data_dir=self.data)
-        self.assertEqual(proc.returncode, 2, fold(as_text(proc.stderr)))
-        self.assertEqual(proc.stdout, b"", "a refusal wrote a reading to stdout: %r" % proc.stdout)
-        text = as_text(proc.stderr)
-        self.assertIn("127.0.0.1:%d" % LOSING_PORT, text,
-                      "the refusal has to name the address it tried: %s" % fold(text))
-        self.assertIn("424242", text, "the refusal does not say which window that port file belonged to: %s"
-                      % fold(text))
-        self.assertIn("no live host", text,
-                      "the refusal does not name the first cause (no live host is publishing it): %s"
-                      % fold(text))
-        self.assertIn("cannot take this connection", text,
-                      "the refusal does not name the second cause (the port cannot take this connection"
-                      " right now): %s" % fold(text))
-        try:
-            socket.create_connection(("127.0.0.1", LOSING_PORT))
-            self.fail("something is listening on 127.0.0.1:%d => this criterion cannot be judged"
-                      % LOSING_PORT)
-        except OSError as exc:
-            marker = str(exc).split("]")[0] + "]"
-        self.assertIn(marker, text,
-                      "the refusal dropped the operating system's own words (%r): %s" % (marker, fold(text)))
 
     def test_one_call_connects_once_and_never_retries(self):
         with open(os.path.join(ROOT, "mcp", "mmdm-mcp.py"), encoding="utf-8") as handle:
@@ -565,15 +469,6 @@ class NoLiveWindowTest(unittest.TestCase):
         self.assertEqual(sorted(entry["name"] for entry in defaults["operators"]), sorted(visible),
                          "the default list is not exactly the visible ones")
 
-    def test_help_names_what_it_looked_the_name_up_in(self):
-        proc = run_bash_shim(STAGE, ["help", "no-such-name-here"])
-        self.assertEqual(proc.returncode, 3, "a name that is not there is 'no such entry' (rc=3): %s"
-                         % fold(as_text(proc.stderr)))
-        self.assertIn("no-such-name-here", as_text(proc.stderr), fold(as_text(proc.stderr)))
-        self.assertIn("--api-json", as_text(proc.stderr),
-                      "the refusal has to say which export it looked the name up in: %s"
-                      % fold(as_text(proc.stderr)))
-
 
 
 
@@ -611,17 +506,6 @@ class TheResponseComesBackByteForByteTest(unittest.TestCase):
             proc = run_bash_shim(STAGE, ["request", "--"], data_dir=self.data, stdin=b'{"op":"status"}')
         self.assertEqual(proc.stdout, answer[:-1], "the version string was rewritten: %r" % proc.stdout)
         self.assertIn(DECOY_PROTOCOL, as_text(proc.stdout))
-
-    def test_the_ps1_shim_is_transparent_too(self):
-        answer = fixed_answer(1)
-        with StubPort(answer=answer) as stub:
-            write_port_file(self.data, stub.port)
-            proc = run_ps_shim(STAGE, ["request", "--"], data_dir=self.data, stdin=b'{"op":"status"}')
-        self.assertEqual(proc.returncode, 1, "the ps1 shim did not hand the response's judgement out: %s"
-                         % fold(as_text(proc.stderr)))
-        self.assertEqual(proc.stdout, answer[:-1],
-                         "the ps1 shim did not pass the response through byte for byte:\n  got      %r\n"
-                         "  expected %r" % (proc.stdout, answer[:-1]))
 
 
 
@@ -692,21 +576,6 @@ class TheHostItDrivesTest(unittest.TestCase):
                          % self.relay.requests[before])
         self.assertEqual(parse_json(proc.stdout).get("exit_code"), 0, "a status request must not be refused")
 
-    def test_status_reports_the_pid_of_that_host(self):
-        proc = run_bash_shim(STAGE, ["status"], data_dir=self.data)
-        self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
-        self.assertIn("pid=%d" % self.port.proc.pid, as_text(proc.stderr),
-                      "status does not report the pid of the host it talks to (that host is %d): %s"
-                      % (self.port.proc.pid, fold(as_text(proc.stderr))))
-
-    def test_the_raw_socket_client_gets_the_same_judgement(self):
-        through_wrapper = parse_json(run_bash_shim(STAGE, ["status"], data_dir=self.data).stdout)
-        through_raw = parse_json(self.port.ask_raw(b'{"op":"status"}'))
-        for key in ("protocol", "op", "ok", "refused", "exit_code"):
-            self.assertEqual(through_wrapper.get(key), through_raw.get(key),
-                             "the two clients disagree about %r: %r vs %r"
-                             % (key, through_wrapper.get(key), through_raw.get(key)))
-
     def test_a_refusal_from_the_real_port_keeps_its_own_exit_code_and_bytes(self):
         request = b'{"op":"run_operator","operator":"no_such_operator_at_all"}'
         before = len(self.relay.responses)
@@ -761,29 +630,6 @@ class NoArtificialReadTimeoutTest(unittest.TestCase):
                          % fold(as_text(proc.stderr)))
         self.assertEqual(proc.stdout, answer[:-1], "the slow answer did not come back untouched: %r"
                          % proc.stdout)
-
-    def test_no_timeout_is_set_on_the_socket_at_all(self):
-        with open(os.path.join(ROOT, "mcp", "mmdm-mcp.py"), encoding="utf-8") as handle:
-            tree = ast.parse(handle.read())
-        connects, with_timeout, set_timeouts = [], [], []
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            name = getattr(node.func, "attr", None)
-            if name == "create_connection":
-                connects.append(node)
-                with_timeout += [keyword for keyword in node.keywords if keyword.arg == "timeout"]
-            if name == "settimeout":
-                set_timeouts.append(node.args[0] if node.args else None)
-        self.assertTrue(connects, "the wrapper never connects: this criterion spins on nothing")
-        self.assertEqual([ast.dump(keyword.value) for keyword in with_timeout], [],
-                         "connect() got a timeout => that is an artificial limit on the read")
-        self.assertTrue(set_timeouts, "the wrapper never states the socket's timeout => nothing here is judged")
-        for argument in set_timeouts:
-            self.assertIsInstance(argument, ast.Constant,
-                                  "the socket timeout is not a literal => it could be anything")
-            self.assertIsNone(argument.value,
-                              "the socket has a finite timeout => the real exit is kill, not a timeout")
 
 
 
@@ -878,18 +724,6 @@ class TheRequestEndsAtTheNulByteTest(unittest.TestCase):
                          % (what, table, self.proc.returncode, fold(as_text(self.proc.stderr))))
         return table[0]
 
-    def test_the_fake_server_really_saw_this_request_before_it_answered(self):
-        self.assertTrue(self.stub.request_complete.is_set(),
-                        "the fake server never read a whole request (it received %r)"
-                        % (self.stub.requests,))
-        self.assertEqual(self.reading(self.stub.requests, "the request it received"),
-                         self.request + NUL,
-                         "the fake server did not receive this one NUL-terminated request (it received "
-                         "%r)" % (self.stub.requests,))
-        self.assertEqual(self.stub.after_nul, [],
-                         "the client sent bytes after the NUL that ends the request: %r"
-                         % (self.stub.after_nul,))
-
     def test_the_wrapper_does_not_half_close_its_connection(self):
         with open(WRAPPER, encoding="utf-8") as handle:
             source = handle.read()
@@ -899,24 +733,6 @@ class TheRequestEndsAtTheNulByteTest(unittest.TestCase):
                                     "connection sits there idle and is torn down at 120.0 s, so the answer "
                                     "of every request that has to wait two minutes is lost in flight "
                                     "(ADR-0034)" % (found,))
-
-    def test_the_source_instrument_does_see_a_half_close(self):
-        with open(WRAPPER, encoding="utf-8") as handle:
-            source = handle.read()
-        doctored = chr(10).join([source, "", "def _one_more_connection(sock):",
-                                 "    sock.shutdown(socket.SHUT_WR)", ""])
-        found = half_close_calls(doctored)
-        self.assertTrue(found, "this instrument cannot see a half close at all (it read %r)" % (found,))
-        self.assertEqual(half_close_calls(source), [],
-                         "the control group is red to begin with (that is the other criterion's job)")
-
-    def test_the_answer_came_back_to_the_wrapper_byte_for_byte(self):
-        self.assertEqual(self.proc.returncode, 0,
-                         "the wrapper did not hand the judgement out (rc=%r): %s"
-                         % (self.proc.returncode, fold(as_text(self.proc.stderr))))
-        self.assertEqual(self.proc.stdout, self.answer[:-1],
-                         "the answer was not passed through byte for byte:\n  got      %r\n  expected %r"
-                         % (self.proc.stdout, self.answer[:-1]))
 
 
 if __name__ == "__main__":

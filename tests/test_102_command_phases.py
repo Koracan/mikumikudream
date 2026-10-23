@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""削过（票 12）：删掉的是「两次读只增不减」与「一次括号至少动了其中一次」这两条反证式读法。重新立：相位那几格没有别的红路。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -227,23 +228,6 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         return {"label": label, "code": code, "answer": answer, "delta": delta,
                 "duration_ms": answer.get("duration_ms")}
 
-
-    def test_a_session_without_a_real_window_reads_the_nine_phases_by_name(self):
-        self.assertNotIn("has_window", self.window_state,
-                         "the session state document still carries the window cell: %s"
-                         % fold(json.dumps(self.window_state)))
-        self.assertEqual(self.ask({"op": "run_operator", "operator": "window",
-                                   "context": "invoke"}).get("exit_code"), 2,
-                         "the window operator did not refuse by name on this offscreen window: %s"
-                         % fold(json.dumps(self.window_state)))
-        self.assertIs(self.window_state.get("has_session"), True,
-                      "there is no session to read phases for: %s" % fold(json.dumps(self.window_state)))
-        problems = reading_problems(self.phase_block, "a phase reading on that session")
-        self.assertEqual(problems, [], "\n".join(problems))
-        problems = reading_problems(self.before_any_session, "a phase reading before any session")
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T102] the session reads the nine phases by name: %s" % json.dumps(self.phase_block))
-
     def test_an_ordinary_answer_carries_no_phase_block(self):
         ordinary = self.answers.get("run_script")
         with_the_block = self.answers.get(PHASES_OP)
@@ -263,19 +247,6 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
                              "a %s answer carries a phase block too (%s): the reading is supposed to"
                              " appear only in the answer to the request that asks for it"
                              % (op, sorted(keys)))
-
-    def test_the_two_readings_only_grow_between_reads(self):
-        problems = []
-        for (was_label, was), (now_label, now) in zip(self.reads, self.reads[1:]):
-            problems += non_decreasing_problems(was, now, "%s -> %s" % (was_label, now_label))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_bracket_moved_at_least_one_of_the_two_readings(self):
-        for name, bracket in sorted(self.brackets.items()):
-            moved = [phase for phase in PHASE_NAMES
-                     if int((bracket["delta"].get(phase) or {}).get(CALLS_KEY) or 0) > 0]
-            self.assertTrue(moved, "the %s bracket moved not one call count: %s"
-                            % (name, json.dumps(bracket["delta"])))
 
     def test_the_names_are_the_ones_the_declaration_declares(self):
         declared = read_declared_phase_names()

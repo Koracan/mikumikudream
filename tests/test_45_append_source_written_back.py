@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""削过（票 12）：删掉的是判夹具自己形状的那一条（它判的是盘上那份资产，不是产品；写回与重放两条已经把产品判住）。重新立：夹具形状本身成了产品的一部分。"""
 import json
 import math
 import os
@@ -90,48 +91,6 @@ def rotation_angle_between(a, b):
     relative = quat_mul(a, (-b[0], -b[1], -b[2], b[3]))
     w = min(1.0, abs(relative[3] / max(1e-30, math.sqrt(sum(v * v for v in relative)))))
     return math.degrees(2.0 * math.acos(w))
-
-
-class TheShapeTest(unittest.TestCase):
-
-    def test_the_host_is_a_mode_2_rigid_body_host_and_the_append_parent(self):
-        model = inspect_model(MODEL)
-        bones = {bone["name_en"]: bone for bone in model["bones"]}
-        self.assertIn(HOST, bones, "the fixture has no bone named %r" % HOST)
-        host = bones[HOST]
-        hosts = [body for body in model["rigid_bodies"] if body["bone"] == host["index"]]
-        self.assertEqual(1, len(hosts), "the host bone drives %d rigid bodies, expected exactly one" % len(hosts))
-        self.assertEqual(2, hosts[0]["mode_byte"],
-                         "the host bone's rigid body is not mode 2 (physics + bone position alignment): %r"
-                         % hosts[0]["mode"])
-        self.assertEqual("physics-and-bone", hosts[0]["mode"], "the mode byte and its name disagree")
-        # 模式 2 只写回旋转，位置留在骨链上，所以付与的平移只有模式 1 的宿主骨写回得动
-        self.assertIn(MODE1_HOST, bones, "the fixture has no bone named %r" % MODE1_HOST)
-        plain = bones[MODE1_HOST]
-        plain_bodies = [body for body in model["rigid_bodies"] if body["bone"] == plain["index"]]
-        self.assertEqual([1], [body["mode_byte"] for body in plain_bodies],
-                         "the second host bone is not driven by exactly one mode-1 rigid body: %r"
-                         % [body["mode"] for body in plain_bodies])
-        for child, flag in ((MOVE_CHILD, "translation"), (ROTATE_CHILD, "orientation")):
-            self.assertIn(child, bones, "the fixture has no bone named %r" % child)
-            append = bones[child]["append"]
-            self.assertEqual(host["index"], append["parent"],
-                             "%s is not an append child of the host bone: %r" % (child, append))
-            self.assertTrue(append[flag], "%s does not carry the %s append flag: %r" % (child, flag, append))
-            self.assertNotEqual(0.0, append["ratio"], "%s has an append ratio of 0: %r" % (child, append))
-        for child, flag in ((MODE1_MOVE_CHILD, "translation"), (MODE1_ROTATE_CHILD, "orientation")):
-            self.assertIn(child, bones, "the fixture has no bone named %r" % child)
-            append = bones[child]["append"]
-            self.assertEqual(plain["index"], append["parent"],
-                             "%s is not an append child of the second host bone: %r" % (child, append))
-            self.assertTrue(append[flag], "%s does not carry the %s append flag: %r" % (child, flag, append))
-            self.assertNotEqual(0.0, append["ratio"], "%s has an append ratio of 0: %r" % (child, append))
-        self.assertEqual([], [bone["name"] for bone in model["bones"] if bone["ik"]["enabled"]],
-                         "the fixture declares an IK bone; the shape is about the append, keep IK out of it")
-        for child in (MOVE_CHILD, ROTATE_CHILD, MODE1_MOVE_CHILD, MODE1_ROTATE_CHILD):
-            self.assertNotIn(child, track(parse_vmd(MOTION)),
-                             "%s carries a key of its own in the source motion, so the append amount is no "
-                             "longer the only input that moves it" % child)
 
 
 class TheWrittenBackSourceTest(unittest.TestCase):

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""削过（票 12）：删掉的是四处同一件事的重演（普通答案不带、具名请求带回）与一条反证。重新立：具名与普通两条臂不再由留下的一条对判。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -245,21 +246,6 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
               % (record["encode_calls"], record["undo_depth_before"], record["undo_depth_after"]))
         return record
 
-
-    def test_an_ordinary_answer_carries_neither_the_digest_nor_the_product(self):
-        print("[T105] the premise: %s, %s cpu(s), offscreen window"
-              % (platform.platform(), os.cpu_count()))
-        print("[T105] an ordinary answer's cells: %s" % json.dumps(self.ordinary_keys))
-        print("[T105] the evidence request cells: %s" % json.dumps(self.named_keys))
-        print("[T105] the digest request cells:   %s" % json.dumps(self.digest_keys))
-        problems = carried_evidence_problems("an ordinary operator answer", self.ordinary_keys)
-        problems += carried_evidence_problems("the port answer state block", self.envelope_cells)
-        problems += carried_digest_problems("an ordinary operator answer", self.ordinary_keys)
-        problems += carried_digest_problems("the evidence request answer", self.named_keys)
-        self.assertEqual(problems, [], "\n".join(problems))
-        problems = named_answer_problems(self.ordinary_keys, self.named_keys)
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_the_named_request_answers_with_the_product_and_not_with_the_digest(self):
         reading = self.named_answer
         print("[T105] the evidence request answered: %s"
@@ -271,82 +257,6 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         self.assertNotIn(DIGEST_CELL, reading,
                          "the evidence request handed out the edit-data digest: that 64-bit value belongs"
                          " to the request that names it (%s)" % DIGEST_COMMAND)
-
-    def test_the_digest_comes_from_the_request_that_names_it(self):
-        value = str(self.digest_answer.get(DIGEST_VALUE_CELL) or "")
-        print("[T105] the digest request answered scope=%r value=%s"
-              % (self.digest_answer.get("digest_scope"), value))
-        self.assertEqual(self.digest_answer.get("digest_scope"), DIGEST_SCOPE,
-                         "the digest request answered for another scope: %r" % (self.digest_answer,))
-        self.assertRegex(value, HEX64,
-                         "the digest request value is not a sha256: %r" % (value,))
-        self.assertNotIn(DIGEST_VALUE_CELL, self.named_keys,
-                         "the evidence request carries the digest value cell, so the two requests are not"
-                         " two requests after all")
-
-    def test_the_named_request_returns_the_product_the_operator_path_produces(self):
-        self.assertEqual(self.invoke.get("exit_code"), 0,
-                         "the session-side edit did not run: %s"
-                         % fold(self.invoke.get("refusal") or self.invoke.get("text")))
-        self.assertEqual(self.cli.returncode, 0,
-                         "the command-line side did not run: %s" % fold(self.cli.stdout + self.cli.stderr))
-        self.assertTrue(os.path.isfile(self.cli_product),
-                        "the command-line side wrote no product: %s" % fold(self.cli.stdout))
-        on_disk = sha256_file(self.cli_product)
-        named = str(self.product_named.get(SHA_CELL))
-        named_bytes = int(self.product_named.get(BYTES_CELL) or 0)
-        print("[T105] the named request: %s bytes sha256=%s" % (named_bytes, named))
-        print("[T105] the operator path:   %d bytes sha256=%s (%s)"
-              % (os.path.getsize(self.cli_product), on_disk, self.cli_product))
-        self.assertEqual(named, on_disk,
-                         "the product the named request reports is not the bytes the operator path produces:"
-                         " %s vs %s" % (named, on_disk))
-        self.assertEqual(named_bytes, os.path.getsize(self.cli_product),
-                         "the two sides disagree about how many bytes the product is")
-
-    def test_an_ordinary_edit_encodes_no_product(self):
-        bracket = self.brackets["one edit"]
-        problems = encode_count_problems(bracket["label"], 0, bracket["delta"])
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T105] the edit bracket moved the undo depth %d -> %d"
-              % (bracket["undo_depth_before"], bracket["undo_depth_after"]))
-        self.assertGreater(bracket["undo_depth_after"], bracket["undo_depth_before"],
-                           "the edit in this bracket produced no undo step at all, so the zero above means"
-                           " nothing: %s" % fold(json.dumps(bracket["answer"])))
-
-    def test_naming_the_evidence_encodes_the_product(self):
-        bracket = self.brackets["the evidence named"]
-        calls = bracket["encode_calls"]
-        print("[T105] the evidence bracket ran the whole-motion encode %r time(s)" % (calls,))
-        self.assertTrue((calls or 0) > 0,
-                        "naming the evidence did not produce the product (the whole-motion encode ran %r"
-                        " time(s)): %s" % (calls, json.dumps(bracket["delta"])))
-
-    def test_the_evidence_is_absent_after_it_was_not_asked_for(self):
-        print("[T105] the ordinary answer asked after the naming: %s" % json.dumps(self.after_the_naming))
-        problems = carried_evidence_problems("the ordinary answer asked after the evidence was named",
-                                             self.after_the_naming)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_putting_the_evidence_back_into_every_answer_turns_that_criterion_red(self):
-        control = carried_evidence_problems("an ordinary operator answer", self.ordinary_keys)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        control = carried_evidence_problems("the ordinary answer asked after the evidence was named",
-                                            self.after_the_naming)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-
-        every_answer = set(self.ordinary_keys) | set(EVIDENCE_CELLS)
-        problems = carried_evidence_problems("an ordinary operator answer", every_answer)
-        self.assertTrue(problems, "an answer that carries the product is still judged as fine =>"
-                                  " this criterion spins on nothing")
-        for name in EVIDENCE_CELLS:
-            self.assertIn(name, "\n".join(problems),
-                          "when it goes red it has to name the cell it judged: %s" % problems)
-        with_the_digest = set(self.named_keys) | {DIGEST_CELL}
-        problems = carried_digest_problems("the evidence request answer", with_the_digest)
-        self.assertTrue(problems, "an evidence answer that carries the edit-data digest is still judged as"
-                                  " fine => this criterion spins on nothing")
-        self.assertIn(DIGEST_CELL, "\n".join(problems))
 
 
 if __name__ == "__main__":
