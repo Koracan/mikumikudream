@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 18 削过：两条把摘掉 / 改类型的参数表喂回判定函数的反证、一条把读数改坏的臂、面板三次读数（与「每个开关读回来」同一事实）、两份工程逐字节相同（与「撤销栈与存盘点没动」同一件坏事，且 test_150 已判同一件事）、像素那两条反证臂。重新立的条件：开关的像素差成为一个独立读数，或工程文件那一格换成机读的「这一格没进工程」。"""
+
 import json
 import os
 import re
@@ -275,37 +277,6 @@ class TheTwoParameterTablesTest(unittest.TestCase):
         problems = face_problems(self.faces, "render_frame")
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_a_dropped_or_retyped_switch_is_red_and_named(self):
-        self.assertEqual(face_problems(self.faces, "render_display"), [],
-                         "the control arm is red to begin with")
-        dropped = json.loads(json.dumps(self.faces))
-        dropped["render_display"]["params"] = [item for item in dropped["render_display"]["params"]
-                                                if item.get("name") != "axes"]
-        problems = face_problems(dropped, "render_display")
-        self.assertTrue(problems, "a dropped switch went green")
-        self.assertIn("axes", "\n".join(problems))
-
-        retyped = json.loads(json.dumps(self.faces))
-        for item in retyped["render_display"]["params"]:
-            if item.get("name") == "grid":
-                item["type"] = "text"
-        problems = face_problems(retyped, "render_display")
-        self.assertTrue(problems, "a switch that changed its type went green")
-        self.assertIn("grid", "\n".join(problems))
-
-        wrong_way = json.loads(json.dumps(self.faces))
-        for item in wrong_way["render_frame"]["params"]:
-            if item.get("name") == "gizmo":
-                item["ways"] = ["invoke"]
-        problems = face_problems(wrong_way, "render_frame")
-        self.assertTrue(problems, "a pin that moved onto the session way went green")
-        self.assertIn("gizmo", "\n".join(problems))
-
-    def test_a_face_that_is_empty_or_off_the_table_is_red(self):
-        self.assertTrue(face_problems({}, "render_display"), "an empty operator face went green")
-        self.assertTrue(face_problems(self.faces, "no_such_operator"),
-                        "an operator this criterion carries no expectation for went green")
-
 
 class TheSwitchesOnTheSessionTest(unittest.TestCase):
 
@@ -359,12 +330,6 @@ class TheSwitchesOnTheSessionTest(unittest.TestCase):
                 problems = reading_problems(answer, arm, expected)
                 self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_three_readings_really_changed_between_presses(self):
-        first = switch_reading(self.presses["gizmo off"][0])
-        last = switch_reading(self.presses["all on"][0])
-        self.assertEqual(first.get("gizmo"), "off", fold(json.dumps(first)))
-        self.assertEqual(last, {"gizmo": "on", "grid": "on", "axes": "on"}, fold(json.dumps(last)))
-
     def test_the_two_refusals_are_named(self):
         for arm, (answer, names) in sorted(self.refusals.items()):
             with self.subTest(arm=arm):
@@ -381,13 +346,6 @@ class TheSwitchesOnTheSessionTest(unittest.TestCase):
                          "the undo stack holds %r entry/entries after four presses: %s"
                          % (self.state_after.get("undo_depth"), fold(json.dumps(self.state_after))))
 
-    def test_the_project_file_is_byte_identical_before_and_after(self):
-        self.assertTrue(os.path.isfile(self.before_file), fold(json.dumps(self.loaded)))
-        self.assertTrue(os.path.isfile(self.after_file), fold(json.dumps(self.saved_again)))
-        self.assertEqual(sha256_of(self.before_file), sha256_of(self.after_file),
-                         "the project file written after four presses is not the same one: a display"
-                         " switch got into the project file")
-
     def test_the_session_account_gained_one_line_per_press(self):
         presses = [answer for answer, _expected in self.presses.values() if answer.get("exit_code") == 0]
         before = self.state_before.get("account_lines")
@@ -398,30 +356,6 @@ class TheSwitchesOnTheSessionTest(unittest.TestCase):
                          "the session account went from %r to %r over %d press(es): every press writes"
                          " exactly one line, and the two refusals write none"
                          % (before, after, len(presses)))
-
-    def test_a_reading_that_lost_a_switch_or_a_refusal_that_names_nothing_is_red(self):
-        answer, expected = self.presses["grid off"]
-        control = reading_problems(answer, "grid off", expected)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % "\n".join(control))
-        lost = dict(answer)
-        lost["text"] = "render_display: display: grid=off"
-        problems = reading_problems(lost, "grid off", expected)
-        self.assertTrue(problems, "an answer that reports one switch of three went green")
-        self.assertIn("gizmo", "\n".join(problems))
-        moved = dict(answer)
-        moved["text"] = "render_display: display: gizmo=on grid=on axes=on"
-        problems = reading_problems(moved, "grid off", expected)
-        self.assertTrue(problems, "an answer whose grid cell reads back on went green")
-        self.assertIn("grid", "\n".join(problems))
-
-        refusal, names = self.refusals["nothing named"]
-        for broken, why in ((dict(refusal, exit_code=0), "a refusal reported as success"),
-                            ({"exit_code": 2, "refused": True, "refusal": "refused"}, "a refusal that names"
-                             " nothing")):
-            problems = refusal_problems(broken, "nothing named", names)
-            self.assertTrue(problems, "%s went green" % why)
-        self.assertTrue(reading_problems({}, "grid off", {"gizmo": "on", "grid": "off", "axes": "on"}),
-                        "an empty answer went green")
 
 
 class TheTwoArmsOfOneHeadlessCommandTest(unittest.TestCase):
@@ -496,24 +430,6 @@ class TheTwoArmsOfOneHeadlessCommandTest(unittest.TestCase):
                          % (self.procs[GIZMO_OFF].stdout or "", self.procs[GIZMO_OFF].stderr or ""))
         self.assertIsNotNone(self.readings[GIZMO_OFF],
                              "the gizmo arm wrote no picture of its own")
-
-    def test_a_grid_that_stayed_on_the_picture_is_red_and_names_that_cell(self):
-        problems = overlay_problems(self.readings[DEFAULT_ARM], GRID_OFF)
-        self.assertTrue(problems, "an arm whose grid stayed on the picture went green")
-        self.assertIn("grey", "\n".join(problems))
-        problems = overlay_problems(self.readings[DEFAULT_ARM], AXES_OFF)
-        self.assertTrue(problems, "an arm whose axes stayed on the picture went green")
-        self.assertIn("red", "\n".join(problems))
-        problems = overlay_problems(self.readings[DEFAULT_ARM], BOTH_OFF)
-        self.assertTrue(problems, "an arm with both switches on the picture went green")
-        self.assertIn("grey", "\n".join(problems))
-
-    def test_an_arm_with_no_picture_or_no_expectation_is_red(self):
-        self.assertTrue(overlay_problems(None, GRID_OFF), "an arm with no reading went green")
-        self.assertTrue(overlay_problems(self.readings[DEFAULT_ARM], NO_PIXEL_EXPECTATION),
-                        "an arm with no pixel expectation went green")
-        self.assertTrue(overlay_problems({"red": 5}, GRID_OFF),
-                        "a reading missing its cells went green")
 
 
 if __name__ == "__main__":

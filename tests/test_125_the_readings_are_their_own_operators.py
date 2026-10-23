@@ -5,6 +5,7 @@
 原来 test_the_reading_rows_do_not_carry_the_face_note_any_more 判旧 face_note 单元格已空，是旧物已删；
 今天由“每个 reading 行声明自己的 face、答案带着自己的 family”判。
 重新立 face_note 判据：声明表把它作为一格读数。
+票 18 削过：三条「把别的 family 的格子塞进来 / 一分钱不付 / 一次请求算两遍」是喂合成读数给同一个判定函数，靠弄坏内部写法才红（裁定 A），坏法记成票面一次注入。重新立的条件：产品自报里出现「这次请求付了哪几笔」这类形状读数的新格子。
 """
 import json
 import os
@@ -463,58 +464,6 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
             problems += reading_answer_problems("the envelope state of the %s request" % name,
                                                 sorted(envelope), self.base, self.owners, self.table)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_putting_every_family_into_every_answer_turns_that_criterion_red(self):
-        for reading in self.names:
-            record = self.readings[reading]
-            wanted = family_cells(self.owners, self.table, reading, record["about_a_frame"])
-            control = reading_answer_problems(reading, record["operator"]["cells"], wanted,
-                                              self.owners, self.table)
-            self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-            everything = sorted(set(record["operator"]["cells"]) | set(self.family_of_everyone()))
-            problems = reading_answer_problems(reading, everything, wanted, self.owners, self.table)
-            self.assertTrue(problems, "an answer that carries every family is still judged as fine => this"
-                                      " criterion spins on nothing")
-            stray = [name for name in self.family_of_everyone()
-                     if cell_owner(self.owners, self.table, name) != reading
-                     and name not in record["operator"]["cells"]]
-            self.assertTrue(stray, "this reading's answer already carries every other family's cell, so the"
-                                   " counter-evidence below would spin on nothing")
-            for name in stray[:3]:
-                self.assertIn(name, "\n".join(problems),
-                              "when it goes red it has to name the cell it judged: %s" % problems)
-
-    def test_a_reading_that_did_not_pay_turns_the_phase_criterion_red(self):
-        for reading in ("evidence", "appearance", "digest"):
-            record = self.readings[reading]
-            wanted = quiet_phases(WORK_PHASE[reading])
-            control = phase_problems(reading, record["delta"], wanted)
-            self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-            nothing = dict((phase, {CALLS_KEY: 0}) for phase in EXPENSIVE_PHASES)
-            problems = phase_problems(reading, nothing, wanted)
-            self.assertTrue(problems, "a request that paid for nothing is still judged as fine => this"
-                                      " criterion spins on nothing")
-            self.assertIn(WORK_PHASE[reading], "\n".join(problems))
-            somebody_else = dict(nothing)
-            for phase in EXPENSIVE_PHASES:
-                if phase != WORK_PHASE[reading]:
-                    somebody_else[phase] = {CALLS_KEY: 3}
-            problems = phase_problems(reading, somebody_else, wanted)
-            self.assertTrue(problems, "a request that paid for another family's work is still judged as fine"
-                                      " => this criterion spins on nothing")
-            self.assertIn(WORK_PHASE[reading], "\n".join(problems))
-
-    def test_two_digests_in_one_request_turn_that_criterion_red(self):
-        arm = self.readings["digest"]
-        wanted = quiet_phases(WORK_PHASE["digest"], exact=(1, 1))
-        control = phase_problems("the digest reading (edit_data)", arm["delta"], wanted)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        twice = dict((phase, {CALLS_KEY: 0}) for phase in EXPENSIVE_PHASES)
-        twice["edit_digest"] = {CALLS_KEY: 2}
-        problems = phase_problems("the digest reading (edit_data)", twice, wanted)
-        self.assertTrue(problems, "a request that computed the digest twice is still judged as fine => this"
-                                  " criterion spins on nothing")
-        self.assertIn("edit_digest", "\n".join(problems))
 
 
 if __name__ == "__main__":

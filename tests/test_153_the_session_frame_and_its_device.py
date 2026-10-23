@@ -22,6 +22,7 @@
 
 本模块只起 mmdm.exe（后台宿主与命令行那两条路），一个 mmdm_gui.exe 都不起 —— 所以它不占
 tests/window_ledger.py 那一张窗口冷启预算表。
+票 18 削过：整族 TheCriterionCanGoRed（五条喂合成读数）、另一支动作那一条（与编辑器相机那一条同一事实的第二个臂）、「这条请求没动那批字节」（与「没动会话那一格」同一件坏事）、未知渲染器名与命令行未知名字（与 gpu 那一条同一个闭集拒绝）、工程重开那一格（与「工程里没有这一格」同一件坏事）、并集表里那两条反证臂。重新立的条件：相机那一格进状态读数、或渲染器的闭集进机读出口。
 """
 import json
 import os
@@ -281,17 +282,6 @@ class TheSessionWayWritesOneFrameTest(unittest.TestCase):
             (png_pixels(self.repeated_path), sha256_of(self.repeated_path)))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_another_motion_puts_its_camera_into_the_picture(self):
-        self.answer("the other motion", self.other_camera)
-        cameras = (camera_of(self.first), camera_of(self.other_camera))
-        self.assertTrue(all(cameras), "one of the two answers reports no camera at all: %r"
-                        % (cameras,))
-        self.assertNotEqual(cameras[0], cameras[1],
-                            "the two motions give the same session camera, so this arm judges nothing")
-        problems = different_pictures_problems("the camera arm", png_pixels(self.first_path),
-                                              png_pixels(self.other_camera_path))
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_the_editor_camera_moves_the_picture_because_it_is_the_sessions_view_camera(self):
         self.answer("the navigation", self.editor_camera)
         self.answer("before the navigation", self.before_the_navigation)
@@ -312,11 +302,6 @@ class TheSessionWayWritesOneFrameTest(unittest.TestCase):
                         % fold(json.dumps(self.state_before)))
         problems = unchanged_problems("render_frame", self.state_before, self.state_after)
         problems += world_problems("render_frame", self.state_after)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_request_moved_no_byte_of_that_batch(self):
-        problems = unchanged_problems("render_frame", self.appearance_before, self.appearance_after,
-                                      IDENTITY_CELLS)
         self.assertEqual(problems, [], "\n".join(problems))
 
 
@@ -441,17 +426,6 @@ class TheRenderDeviceCellTest(unittest.TestCase):
         self.assertEqual(self.after_gpu.get("render_device"), "cpu",
                          "a refused choice moved the cell: %s" % fold(json.dumps(self.after_gpu)))
 
-    def test_a_name_nobody_knows_is_refused_too(self):
-        answer = self.a_name_nobody_knows
-        self.assertEqual(answer.get("exit_code"), 2,
-                         "a renderer name outside the closed set is a refusal (exit code 2): %s"
-                         % fold(json.dumps(answer)))
-        self.assertIn("metal", answer_text(answer),
-                      "the refusal does not name the value it was given: %s"
-                      % fold(answer_text(answer)))
-        self.assertEqual(self.after_unknown.get("render_device"), "cpu",
-                         "a refused name moved the cell: %s" % fold(json.dumps(self.after_unknown)))
-
 
 # ============================ 三、工程文件往返不带这一格 ============================
 
@@ -491,13 +465,6 @@ class TheProjectFileDoesNotCarryTheCellTest(unittest.TestCase):
                          "the project file carries the renderer cell, and that is a fact of this host"
                          " (which renderers it can honour), not of the project: %s"
                          % fold(json.dumps(document), 400))
-
-    def test_reopening_it_leaves_the_hosts_default_in_the_cell(self):
-        self.assertTrue(self.reopened.get("ok"), "the project was never reopened: %s"
-                        % fold(json.dumps(self.reopened)))
-        self.assertEqual(self.after.get("render_device"), "cpu",
-                         "after a round trip the cell is not this host's default any more: %s"
-                         % fold(json.dumps(self.after)))
 
 
 # ============================ 四、命令行那一版：并集表与那些拒绝 ============================
@@ -545,20 +512,6 @@ class TheMachineReadableExitReportsTheUnionTableTest(unittest.TestCase):
         face = operator_face()
         problems = union_table_problems(face)
         self.assertEqual(problems, [], "\n".join(problems))
-        #   反面：少了开关、或者把 device 写成只属于无头那一跑，判定必须红并点名。
-        trimmed = dict(face)
-        entry = dict(trimmed["render_frame"])
-        entry["params"] = [param for param in entry["params"] if param.get("name") != "grid"]
-        trimmed["render_frame"] = entry
-        self.assertTrue(union_table_problems(trimmed), "a parameter table without grid went green")
-        wrong = dict(face)
-        entry = dict(wrong["render_frame"])
-        entry["params"] = [dict(param, **{WAYS_KEY: ["execute"]}) if param.get("name") == "device"
-                           else param for param in entry["params"]]
-        wrong["render_frame"] = entry
-        problems = union_table_problems(wrong)
-        self.assertTrue(problems, "a device parameter that belongs to the headless way only went green")
-        self.assertIn("device", "\n".join(problems))
 
 
 class TheSessionWayRefusesTheHeadlessParametersTest(unittest.TestCase):
@@ -618,17 +571,6 @@ class TheHeadlessWayOnTheCommandLineTest(unittest.TestCase):
         self.assertIn("renderer", text, "the refusal does not say what is missing:\n%s" % text)
         self.assertFalse(os.path.isfile(target), "a refused run left %s behind" % target)
 
-    def test_a_renderer_name_outside_the_closed_set_is_refused_too(self):
-        target = out_path("must-not-be-written-unknown.png")
-        if os.path.isfile(target):
-            os.remove(target)
-        proc = run_cli("render_frame", "--model", os.path.join(FIXTURES, MODEL + ".pmx"),
-                       "--frame", str(FRAME), "--device", "metal", "--output", target)
-        self.assertEqual(proc.returncode, 2,
-                         "a renderer name outside the closed set is a refusal:\n%s"
-                         % ((proc.stdout or "") + (proc.stderr or "")))
-        self.assertFalse(os.path.isfile(target), "a refused run left %s behind" % target)
-
     def test_the_headless_way_takes_the_three_display_switches(self):
         target = out_path("the-headless-way-with-switches.png")
         if os.path.isfile(target):
@@ -667,49 +609,6 @@ class TheCriterionCanGoRedTest(unittest.TestCase):
         port = getattr(cls, "port", None)
         if port is not None:
             port.close()
-
-    def test_the_control_arm_is_silent(self):
-        self.assertEqual(unchanged_problems("the control arm", self.state, self.state), [])
-        self.assertEqual(product_problems("the control arm", self.answer, self.target), [])
-        self.assertTrue(self.state, "this counter-proof would spin on an empty reading")
-
-    def test_a_frame_that_moved_turns_it_red_and_names_the_cell(self):
-        #   票面那一条反证：让装配顺手把世界推到别的帧 —— 那几格必须变，这条判定必须红。
-        moved = dict(self.state)
-        moved["frame"] = int(self.state.get("frame") or 0) + 1
-        problems = unchanged_problems("a world pushed to another frame", self.state, moved)
-        self.assertTrue(problems, "a session state whose frame moved went green")
-        self.assertIn("frame", "\n".join(problems))
-        pushed = dict(self.state)
-        pushed["world_frame"] = moved["frame"]
-        problems = world_problems("a world pushed to another frame", pushed)
-        self.assertTrue(problems, "a world left on a frame the session does not stand on went green")
-        self.assertIn("world", "\n".join(problems))
-
-    def test_a_batch_that_changed_turns_it_red_and_names_the_cell(self):
-        changed = dict(self.appearance)
-        changed["upload_identity"] = str(self.appearance.get("upload_identity") or "") + " (another batch)"
-        problems = unchanged_problems("another batch", self.appearance, changed, IDENTITY_CELLS)
-        self.assertTrue(problems, "a batch identity that changed went green")
-        self.assertIn("upload_identity", "\n".join(problems))
-
-    def test_a_product_that_is_not_the_file_turns_it_red_and_names_it(self):
-        doctored = dict(self.answer)
-        doctored["outputs"] = [dict(self.answer["outputs"][0], sha256="0" * 64)]
-        problems = product_problems("a wrong digest", doctored, self.target)
-        self.assertTrue(problems, "an answer whose sha256 is not the file's went green")
-        self.assertIn("sha256", "\n".join(problems))
-        missing = dict(self.answer)
-        missing["outputs"] = []
-        problems = product_problems("no product at all", missing, self.target)
-        self.assertTrue(problems, "an answer that registers no product went green")
-        self.assertIn("product", "\n".join(problems))
-
-    def test_two_identical_pictures_are_not_a_difference(self):
-        same = png_pixels(self.target)
-        problems = different_pictures_problems("the same picture twice", same, same)
-        self.assertTrue(problems, "two identical arms went green as a difference")
-        self.assertIn("the same pixels", "\n".join(problems))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「size + visibility checked on 8 of them」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「size + visibility checked on 8 of them」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+票 18 削过：真窗口那一份的几何（与无头那一份同一事实）、「appearance 那一步点名了它用的像素」（判的是那句话）、三条无会话 / 新工程 / 无会话播放的拒绝（同一件坏事的三个前提）、帮助两向对账的反证臂、真窗口几何与 dump 再判一次、两条窗口契约（15 个控件、23 条动作 —— 计数锚点与旧物已删）、上传账那一条把数字改坏的反证。重新立的条件：控件与动作清单进机读出口，或上传账那几格换成产品自报的形状读数。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import hashlib
 import os
@@ -551,19 +553,6 @@ class ViewportPixelTest(ProbeCase):
                          % (line["camera"], camera, line["raw"]))
         self.assertAlmostEqual(float(aspect), size[0] / float(size[1]), delta=1e-6, msg=line["raw"])
 
-    def test_a_real_python_entry_also_uses_its_own_widget_geometry(self):
-        smoke = run_gui("--smoke-test", platform="windows")
-        self.assertEqual(smoke.returncode, 0, text_of(smoke))
-        size = smoke_viewport_size(smoke)
-        self.assertIsNotNone(size, text_of(smoke))
-        proc = run_probe(*(FIXTURE + [call("set_frame", frame=5)]), platform="windows")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        info = probe_info(proc)
-        self.assertEqual(info["platform"], "windows", info)
-        self.assertEqual((int(info["width"]), int(info["height"])), size,
-                         "in the real window the probe reports %sx%s != the widget's size=%dx%d in the smoke output:\n%s"
-                         % (info["width"], info["height"], size[0], size[1], info))
-
 
 class ScrubbingTest(ProbeCase):
     def test_scrubbing_moves_the_bytes_and_the_widget_follows(self):
@@ -694,41 +683,8 @@ class EditReassemblyTest(ProbeCase):
         self.assertEqual(viewports(proc)[4]["conclusion_frame"], viewports(proc)[5]["conclusion_frame"],
                          "after the edit the frame number must not drift (the same frame recomputed):\n%s" % viewports(proc)[5]["raw"])
 
-    def test_the_assemble_op_names_the_pixels_it_used(self):
-        proc = run_probe(*(FIXTURE + [call("set_frame", frame=6), call("appearance")]))
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        step, viewport, _ = self.assert_viewport_and_timeline_invariant(
-            proc, 3, previous=viewports(proc)[2])
-        #   票 05：同一批装配只剩 appearance 一个答案，所以这一条读它的那一句。
-        self.assertIn("appearance: frame 6", step["message"], step["raw"])
-        self.assertEqual(step["command"], "appearance", step["raw"])
-        pixels = [row for row in proc.stdout.splitlines() if row.startswith("[PIXELS]")][3]
-        self.assertIn("widget=%sx%s" % (viewport["width"], viewport["height"]), pixels, pixels)
-        self.assertIn("matched=1", pixels,
-                      "the pixels this assembly used are not the widget's own pair:\n%s" % pixels)
-        self.assertEqual(batch_of(viewport), batch_of(viewports(proc)[2]), viewport["raw"])
-
 
 class FailurePathTest(ProbeCase):
-    def test_assembling_without_a_session_is_refused_by_name(self):
-        proc = run_probe(call("appearance"))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        step, viewport, _ = self.assert_viewport_and_timeline_invariant(
-            proc, 0, ok=False, status="refused", words=("appearance", "no scene"),
-            scene_upload="-", timeline_has_session=False)
-        self.assertEqual(step["command"], "appearance", step["raw"])
-        self.assertEqual(viewport["conclusion_upload"], "-", viewport["raw"])
-
-    def test_assembling_after_a_new_project_does_not_leave_a_scene(self):
-        proc = run_probe(call("open_model", path=FIXTURE_MODEL), call("trigger_action", action="mmdm_action_new_project"),
-                         call("appearance"))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        self.assert_viewport_and_timeline_invariant(
-            proc, 2, ok=False, status="refused", words=("no scene",), previous=viewports(proc)[1],
-            scene_upload="-", timeline_has_session=False)
-
     def test_a_frame_out_of_range_is_refused_by_name(self):
         proc = run_probe(*(FIXTURE + [call("set_frame", frame=FIXTURE_END + 1)]))
         blob = text_of(proc)
@@ -738,13 +694,6 @@ class FailurePathTest(ProbeCase):
             words=("frame %d is not in" % (FIXTURE_END + 1), "[0, %d]" % FIXTURE_END),
             previous=viewports(proc)[1])
         self.assertEqual(viewports(proc)[2]["session_frame"], "0", viewports(proc)[2]["raw"])
-
-    def test_playing_without_a_session_is_refused_by_name(self):
-        proc = run_probe(call("play", ticks=3))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        self.assert_viewport_and_timeline_invariant(
-            proc, 0, ok=False, status="refused", words=("play", "no session yet"))
 
     def test_asking_for_the_real_upload_ledger_offscreen_is_refused_by_name(self):
         proc = run_probe(*(FIXTURE + [call("set_frame", frame=5), call("viewport_ledger")]))
@@ -763,15 +712,6 @@ class FailurePathTest(ProbeCase):
         #   参数面的另一头：帮助报的参数集合 == 入口声明，两向都判。
         problems = help_versus_declaration_problems(PROBE_ENTRY)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_name_only_one_side_knows_turns_that_comparison_red(self):
-        declared = gui_entries.declared_params_of(PROBE_ENTRY) + ["zz-not-declared"]
-        shown = rendered_parameters(PROBE_ENTRY) + ["zz-not-rendered"]
-        problems = help_versus_declaration_problems(PROBE_ENTRY, declared=declared, helped=shown)
-        joined = "\n".join(problems)
-        self.assertEqual(len(problems), 2, joined)
-        self.assertIn("zz-not-declared", joined, joined)
-        self.assertIn("zz-not-rendered", joined, joined)
 
 
 class RealWindowUploadTest(ProbeCase):
@@ -808,47 +748,6 @@ class RealWindowUploadTest(ProbeCase):
         self.assertEqual(viewports(proc)[5]["upload_vertex_bytes"], "0", viewports(proc)[5]["raw"])
         self.assertNotRegex(steps(proc)[5]["message"], HEX64, steps(proc)[5]["raw"])
 
-    def test_the_real_window_geometry_is_the_widgets_and_the_dump_agrees(self):
-        proc = run_probe(*(FIXTURE + [call("set_frame", frame=5)]), platform="windows")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        line = viewports(proc)[2]
-        # 尺寸取同一次探针的读数：面板宽度跟着文案走，跨进程比就变成比两次布局。
-        size = (int(line["width"]), int(line["height"]))
-        pixels = [row for row in proc.stdout.splitlines() if row.startswith("[PIXELS]")][2].strip()
-        self.assertIn("widget=%dx%d" % size, pixels, pixels)
-        dump = run_cli("viewport_dump", "--output", dump_path("dump-real.json"),
-                       "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
-                       "--frame", "5", "--viewport-size", "%dx%d" % size)
-        self.assertEqual(dump.returncode, 0, text_of(dump))
-        aspect, camera = dump_camera(dump)
-        self.assertEqual(line["aspect"], aspect, line["raw"])
-        self.assertEqual(line["camera"], camera, line["raw"])
-
-
-class ContractTest(ProbeCase):
-    def test_the_key_widget_contract_is_untouched(self):
-        proc = run_gui("--smoke-test")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("key widgets=15/15", blob)
-        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are present by objectName (the UI text goes through the language catalog, this criterion does not judge wording): %s" % blob)
-
-    def test_the_action_list_is_untouched(self):
-        proc = run_probe(call("trigger_action", action="mmdm_action_new_project"))
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        found = actions(proc)
-        self.assertEqual(len(found), 23, sorted(found))
-        self.assertIn("mmdm_action_view_gizmo", found, sorted(found))
-        self.assertIn("mmdm_action_view_grid", found, sorted(found))
-        self.assertIn("mmdm_action_view_axes", found, sorted(found))
-        self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
-        self.assertEqual(found["mmdm_action_export_baked_vmd"]["ticket"], "0",
-                         found["mmdm_action_export_baked_vmd"])
-        names = [action["objectName"] for action in found.values()]
-        for op_name in ("assemble", "ledger", "play"):
-            self.assertNotIn(op_name, names, names)
-
 
 class UploadLedgerCellsTest(ProbeCase):
     """上传账那条具名读数答出这一拍重建了什么（真窗口那一半：无头那一份照旧具名拒绝）。"""
@@ -881,25 +780,6 @@ class UploadLedgerCellsTest(ProbeCase):
                          % (viewport["upload_vertex_bytes"], expected["vertex_bytes"], viewport["raw"]))
         problems = ledger_cell_problems(ledger_cells_of(step["message"]), expected)
         self.assertEqual(problems, [], "\n".join(problems) + "\n" + step["raw"])
-
-    def test_a_wrong_cell_is_red_and_names_the_number_it_read(self):
-        step, viewport = self.the_real_ledger()
-        expected = ledger_expectations(viewport)
-        doctored = re.sub(r"created_vertex_buffers=\d+", "created_vertex_buffers=99", step["message"])
-        self.assertNotEqual(doctored, step["message"],
-                            "the doctored reading is the very same reading: nothing was filled wrong")
-        problems = ledger_cell_problems(ledger_cells_of(doctored), expected)
-        self.assertTrue(problems, "a cell that reads 99 instead of the number of buffers this beat really"
-                              " created is green: this criterion cannot see a wrong number")
-        self.assertIn("99", " ".join(problems), "\n".join(problems))
-        #   索引流那一格是同一件事：这一拍它该是 0（没变就不重建），填错要红。
-        doctored_index = re.sub(r"created_index_buffers=\d+", "created_index_buffers=5", step["message"])
-        self.assertNotEqual(doctored_index, step["message"],
-                            "the doctored reading is the very same reading: nothing was filled wrong")
-        problems = ledger_cell_problems(ledger_cells_of(doctored_index), expected)
-        self.assertTrue(problems, "a cell that reads 5 instead of the 0 index buffers this beat really created"
-                              " is green: this criterion cannot see a wrong number")
-        self.assertIn("5", " ".join(problems), "\n".join(problems))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""票 18 削过：默认块那一条（默认块 x1=y1、x2=y2，翻转映射读出来也是同一条直线，判不出方向；它的期望值 21/45/66 又是被测实现自己算的），留下翻转块那一条（同一件坏事，只有它能判别）。重新立的条件：规范里给出默认块那条直线的三个解析值。"""
+
 import json
 import math
 import os
@@ -69,12 +71,6 @@ def angles_for(tag, block):
 
 
 class VmdCurveSemanticsTest(unittest.TestCase):
-    def test_default_block_is_read_as_a_linear_curve(self):
-        frames = angles_for("default", default_block(20, 20, 107, 107))
-        self.assertAlmostEqual(frames[7], 21.0, delta=2e-3)
-        self.assertAlmostEqual(frames[15], 45.0, delta=2e-3)
-        self.assertAlmostEqual(frames[22], 66.0, delta=2e-3)
-
     def test_the_flip_readings_linear_block_is_not_linear_for_us(self):
         frames = angles_for("flipped-fixpoint", default_block(20, 90, 107, 17))
         self.assertGreater(abs(frames[15] - 45.0), 3.0,

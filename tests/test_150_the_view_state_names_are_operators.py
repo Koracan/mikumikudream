@@ -39,6 +39,7 @@ test_126 的逐 op 读数判，而"这几条路落在算子上、并且那件事
 # WINDOW-MODULE: 本模块起一次窗口进程（一台离屏窗口的控制端口）：三条算子里有一条只住在界面层那一半
 #   （set_language），而"这一版有没有这条算子"是链接期的事实 —— 那一条只在链接了那一层的程序里问得到。
 #   同一个进程还给出"端口那条路"与"Python 出口那条路"两份答复（同码同句那一半）。
+票 18 削过：三条把摘掉一个参数、换一个类型、改一个闭集取值、换码、换一句话的合成读数喂回判定函数的反证，靠弄坏内部写法才红（裁定 A），坏法记成票面一次注入。重新立的条件：出口里出现一格「这张参数表是哪一版声明的」。
 """
 import json
 import os
@@ -219,34 +220,6 @@ class TheViewStateOperatorFaceTest(unittest.TestCase):
         problems = table_problems(self.faces)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_a_dropped_parameter_type_or_value_is_red_and_named(self):
-        """反证：同一份判定函数喂三种坏读数（摘一个参数 / 换一个类型 / 改一个闭集取值）⇒ 红并点名。"""
-        dropped = json.loads(json.dumps(self.faces))
-        dropped["move_camera"]["params"] = [item for item in dropped["move_camera"]["params"]
-                                           if item.get("name") != "steps"]
-        problems = table_problems(dropped)
-        self.assertTrue(problems, "a dropped parameter went green")
-        self.assertIn("move_camera", "\n".join(problems))
-        self.assertIn("steps", "\n".join(problems))
-
-        retyped = json.loads(json.dumps(self.faces))
-        for item in retyped["move_camera"]["params"]:
-            if item.get("name") == "dx":
-                item["type"] = "text"
-        problems = table_problems(retyped)
-        self.assertTrue(problems, "a parameter that changed its type went green")
-        self.assertIn("dx", "\n".join(problems))
-
-        renamed = json.loads(json.dumps(self.faces))
-        renamed["toggle_panel"]["params"][0]["values"] = ["viewport", "timeline", "panels"]
-        problems = table_problems(renamed)
-        self.assertTrue(problems, "a closed set that lost a value went green")
-        self.assertIn("toggle_panel", "\n".join(problems))
-
-    def test_an_empty_face_is_red(self):
-        self.assertTrue(table_problems({}), "an empty operator face went green: then it judged nothing")
-        self.assertTrue(table_problems(self.faces, {}), "an empty expected table went green")
-
 
 
 def ask_the_port(port, name, params):
@@ -341,27 +314,6 @@ class TheSameRequestOnTwoPathsTest(unittest.TestCase):
                                  "%s answered rc=%r (a refusal is exit code 2): %s"
                                  % (label, answer.get("exit_code"), fold(json.dumps(answer))))
                 self.assertIs(answer.get("refused"), True, fold(json.dumps(answer)))
-
-    def test_a_different_code_or_a_different_sentence_is_red_and_named(self):
-        """反证：同一份判定函数喂三种坏读数（换码 / 换一句话 / 一条路什么都没答）⇒ 红并点名那一臂。"""
-        label, _name, _params = SAME_ANSWER_ARMS[0]
-        port_answer = self.from_the_port[label]
-        script_answer = self.from_the_script[label]
-        renumbered = dict(script_answer)
-        renumbered["exit_code"] = 1
-        problems = same_answer_problems(port_answer, renumbered, label)
-        self.assertTrue(problems, "a different exit code on the two paths went green")
-        self.assertIn(label, "\n".join(problems))
-        reworded = dict(script_answer)
-        reworded["refusal"] = str(script_answer.get("refusal") or "") + " (and another word)"
-        problems = same_answer_problems(port_answer, reworded, label)
-        self.assertTrue(problems, "two different sentences went green")
-        self.assertIn(label, "\n".join(problems))
-        problems = same_answer_problems(port_answer, {}, label)
-        self.assertTrue(problems, "a path that answered nothing went green")
-        self.assertIn(label, "\n".join(problems))
-        self.assertEqual(same_answer_problems(port_answer, script_answer, label), [],
-                         "the control arm is red to begin with")
 
 
 class TheThreeThingsReallyHappenTest(unittest.TestCase):

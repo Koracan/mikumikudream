@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """原来这里还判 runner 的 stdout 点名了越预算的模块；现在同一件事读 kind=run 的 unknown 计数，
 模块名由读数里的 [MODULE] / kind=module 记录与 header 的 collected 担着。
+票 18 削过：八条把预算表 / 宿主表在进程里改一格（空理由、抽掉一条、挪一个模块、多一个类、只留标签）的反证 —— 那是弄坏一份声明的形状才红（裁定 A）；两条 WindowColdStartCounter 的单元用例判的是 runner 内部那个类的形状。坏法记成票面一次注入（改副本里的 window_ledger 一行）。重新立的条件：窗口冷启预算进 runner 自己写下的读数行（今天它在 [MODULE] 行里）。
 """
 # SELF-TEST-MODULE: tests/run_all.py -- the window cold-start budget
 import os
@@ -107,31 +108,6 @@ class BudgetTableShapeTest(unittest.TestCase):
         self.assertEqual(sorted(declared - table), [],
                          "these modules declare that they start windows and have no budget => nobody judges their cold-start count")
 
-    def test_a_budget_with_no_reason_is_refused(self):
-        table = dict(run_all.WINDOW_COLD_START_BUDGETS)
-        name = sorted(table)[0]
-        table[name] = (table[name][0], "   ")
-        saved = run_all.WINDOW_COLD_START_BUDGETS
-        run_all.WINDOW_COLD_START_BUDGETS = table
-        try:
-            problems = run_all.cold_start_budget_problems()
-        finally:
-            run_all.WINDOW_COLD_START_BUDGETS = saved
-        self.assertTrue(any(name in problem and "the reason is empty" in problem for problem in problems),
-                        problems)
-
-    def test_a_module_that_starts_windows_without_a_budget_is_refused(self):
-        saved = run_all.WINDOW_COLD_START_BUDGETS
-        dropped = sorted(saved)[0]
-        run_all.WINDOW_COLD_START_BUDGETS = {name: value for name, value in saved.items()
-                                             if name != dropped}
-        try:
-            problems = run_all.cold_start_budget_problems()
-        finally:
-            run_all.WINDOW_COLD_START_BUDGETS = saved
-        self.assertTrue(any(dropped in problem for problem in problems),
-                        "after deleting one budget this criterion is still green => it spins on nothing: %s" % problems)
-
 
 class HostDistributionTableTest(unittest.TestCase):
 
@@ -139,83 +115,6 @@ class HostDistributionTableTest(unittest.TestCase):
         self.assertEqual(run_all.host_distribution_problems(), [],
                          "the host-distribution table and the cold-start budget table do not agree "
                          "(one module, one host)")
-
-    def test_a_module_that_moved_and_kept_its_budget_is_refused(self):
-        moved = sorted(run_all.WINDOWLESS_HOST_MODULES)[0]
-        saved = run_all.WINDOW_COLD_START_BUDGETS
-        table = dict(saved)
-        table[moved] = (1, "a budget a module that moved to the host with no window must not have")
-        run_all.WINDOW_COLD_START_BUDGETS = table
-        try:
-            problems = run_all.host_distribution_problems()
-        finally:
-            run_all.WINDOW_COLD_START_BUDGETS = saved
-        self.assertTrue(any(moved in problem for problem in problems),
-                        "a module registered on both hosts is still green: %s" % problems)
-
-    def test_a_reason_that_is_empty_is_refused(self):
-        stayed = sorted(run_all.WINDOW_HOST_REASONS)[0]
-        saved = run_all.WINDOW_HOST_REASONS
-        table = dict(saved)
-        table[stayed] = "   "
-        run_all.WINDOW_HOST_REASONS = table
-        try:
-            problems = run_all.host_distribution_problems()
-        finally:
-            run_all.WINDOW_HOST_REASONS = saved
-        self.assertTrue(any(stayed in problem and "the reason is empty" in problem for problem in problems),
-                        problems)
-
-    def test_a_module_the_table_forgets_is_refused(self):
-        saved = run_all.WINDOW_HOST_REASONS
-        dropped = sorted(saved)[0]
-        run_all.WINDOW_HOST_REASONS = dict((name, why) for name, why in saved.items() if name != dropped)
-        try:
-            problems = run_all.host_distribution_problems()
-        finally:
-            run_all.WINDOW_HOST_REASONS = saved
-        self.assertTrue(any(dropped in problem for problem in problems), problems)
-
-    def test_a_reason_without_a_class_tag_is_refused(self):
-        stayed = sorted(run_all.WINDOW_HOST_REASONS)[0]
-        saved = run_all.WINDOW_HOST_REASONS
-        table = dict(saved)
-        table[stayed] = "some prose with no class tag at all"
-        run_all.WINDOW_HOST_REASONS = table
-        try:
-            problems = run_all.host_distribution_problems()
-        finally:
-            run_all.WINDOW_HOST_REASONS = saved
-        self.assertTrue(any(stayed in problem and "known host classes" in problem for problem in problems),
-                        problems)
-
-    def test_a_class_that_no_reason_uses_is_refused(self):
-        saved = window_ledger.WINDOW_HOST_CLASSES
-        table = dict(saved)
-        table["script-blocked"] = "a class that no reason on the window side carries any more"
-        window_ledger.WINDOW_HOST_CLASSES = table
-        try:
-            problems = run_all.host_distribution_problems()
-        finally:
-            window_ledger.WINDOW_HOST_CLASSES = saved
-        self.assertTrue(any("script-blocked" in problem and "no reason uses it" in problem
-                            for problem in problems),
-                        "a class with no row is still green => the two-way check is missing: %s" % problems)
-        self.assertEqual(run_all.host_distribution_problems(), [],
-                         "the control group (the untouched table) is red to begin with")
-
-    def test_a_reason_that_is_only_a_tag_is_refused(self):
-        stayed = sorted(run_all.WINDOW_HOST_REASONS)[0]
-        saved = run_all.WINDOW_HOST_REASONS
-        table = dict(saved)
-        table[stayed] = "[window-run] "
-        run_all.WINDOW_HOST_REASONS = table
-        try:
-            problems = run_all.host_distribution_problems()
-        finally:
-            run_all.WINDOW_HOST_REASONS = saved
-        self.assertTrue(any(stayed in problem and "only the class tag" in problem for problem in problems),
-                        problems)
 
 
 class ColdStartIsCountedNotEstimatedTest(unittest.TestCase):
@@ -248,29 +147,6 @@ class ColdStartIsCountedNotEstimatedTest(unittest.TestCase):
         self.assertGreater(harness.run_record(proc).get("unknown") or 0, 0,
                            "going over budget leaves the module's cases undetermined: %s"
                            % harness.run_record(proc))
-
-    def test_the_budget_is_a_ceiling_not_a_target(self):
-        repo = window_repo("under-budget", ONE_WINDOW_PER_ASSERTION, budget=99)
-        proc = harness.run(repo, "-j", "1")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertNotIn("[OVER-BUDGET]", harness.result_body(proc))
-
-
-class TheCounterIsOnTheProcessSeamTest(unittest.TestCase):
-
-    def test_the_counter_notices_a_window_launch_only(self):
-        counter = run_all.WindowColdStartCounter()
-        counter.note([os.path.join("somewhere", run_all.WINDOW_BINARY_NAME), "--help", "x"])
-        counter.note(["C:\\elsewhere\\mmdm.exe", "--version"])
-        counter.note("not a list")
-        counter.note([42])
-        self.assertEqual(counter.count, 1)
-        self.assertTrue(counter.commands and run_all.WINDOW_BINARY_NAME in counter.commands[0])
-
-    def test_the_counter_takes_a_relative_path_too(self):
-        counter = run_all.WindowColdStartCounter()
-        counter.note([run_all.WINDOW_BINARY_NAME])
-        self.assertEqual(counter.count, 1)
 
 
 if __name__ == "__main__":

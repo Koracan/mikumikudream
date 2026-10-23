@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+"""票 18 削过：「纯向前不是回溯」是留下那一条的反面臂（同一事实）；「physics off 的键集与 physics on 相同」比两次答案的键集（sorted(keys()) 那种锚点，产品加一格合法读数它就红）。重新立的条件：world_rewound 之外，产品再自报一格「这一帧是怎么来的」（从起点重建 / 顺推）。"""
+
 # 这个模块只判产品的读数：往回溯那一次会话自报的 world_rewound 那一格。原来它还在源码文本里数
 # 「谁读了那个旗、谁把结论写成散文」，那三条 helper 在本模块没有调用者（票 06 的口径），且在邻居
 # 模块里靠读 src/ 文本下结论（ADR-0045 不许），已删；判不了什么写在文末。
@@ -43,26 +45,6 @@ class RewindIsAFlagNotProseTest(unittest.TestCase):
         self.assertFalse(second["frame_mismatch"],
                          "after the rebuild the bytes of the same frame have to be identical bit for bit: %r" % (second,))
         self.assertTrue(second["physics_advanced"], second)
-
-    def test_a_forward_only_request_is_not_a_rewind_but_does_advance_physics(self):
-        self.assertEqual([s["frame"] for s in self.forward["requests"]], [0, 4])
-        for sample in self.forward["requests"]:
-            self.assertFalse(sample["rewound"],
-                             "a purely forward request does not rebuild the world, so rewound must not be true: %r" % (sample,))
-            self.assertTrue(sample["physics_advanced"],
-                            "the negative control has to show rewound is not a synonym of physics-on, "
-                            "so physics really has to have advanced  along the way: %r" % (sample,))
-        self.assertEqual(self.forward["rewinds"], 0)
-
-    def test_physics_off_answers_the_same_questions_with_false(self):
-        self.assertEqual([s["frame"] for s in self.off["requests"]], [12, 8])
-        for sample in self.off["requests"]:
-            self.assertIn("rewound", sample)
-            self.assertFalse(sample["rewound"], sample)
-            self.assertFalse(sample["physics_advanced"], sample)
-        self.assertEqual(sorted(self.off["requests"][0].keys()),
-                         sorted(self.back["requests"][0].keys()),
-                         "physics off and physics on have to give the same set of keys (a missing report is not a state)")
 
 
 # 删掉的判据（原来由本模块定义、由邻模块调用，本模块自己没有调用者）：

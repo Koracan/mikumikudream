@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """原来这里判 stderr 上那两句 foreign 解释与 [RESULT] 行里的 not-run 从句；
 现在同一件事读 header 的 not-run 格子 + kind=case 的 status；foreign 的解释仍留在 stderr 给人读。
+票 18 削过：「图里认得那个二进制时就照常判」是留下那一条的控制臂（同一事实的第二个输入），而留下那一条自己已断言同跑里另一个模块 passed=1。重新立的条件：foreign 那一条读数再长出新的格子。
 """
 # SELF-TEST-MODULE: tests/run_all.py -- the foreign-binary watch
 import os
@@ -69,19 +70,6 @@ class ForeignBinaryTest(unittest.TestCase):
                          [run_all.NOT_RUN_STATUS],
                          "a module that ran a foreign artifact takes part in nothing: %s" % rows)
         self.assertEqual(harness.account(body)["problems"], [])
-
-    def test_the_same_module_is_judged_once_the_graph_knows_the_binary(self):
-        repo = repo_with_a_leftover_gui("known", {
-            "test_aaa_window.py": GUI_CONSUMER,
-            "test_bbb_cli.py": harness.trivial_module(cases=1),
-        }, ninja=("mmdm.exe", "mmdm_gui.exe"))
-        proc = harness.run(repo, "-j", "2")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertEqual(harness.section_names(harness.result_body(proc)),
-                         ["test_aaa_window", "test_bbb_cli"])
-        self.assertIn("passed 2", harness.result_line(proc))
-        self.assertNotIn("[NOT-RUN]", harness.result_body(proc))
-        self.assertIn("foreign build 0 cases", harness.result_line(proc))
 
     def test_a_leftover_binary_nobody_runs_does_not_disturb_the_run(self):
         repo = harness.make_repo("unused-leftover", {
