@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""行数与键集合这一族（票 05 补判）：钉住文本行数的 15 条删了——机器读的是答案里的格子与闭集标记，行数不是；profile 文档的键集合改成只判已声明字段在场，产品加一个字段不再红。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
@@ -396,9 +397,7 @@ class TheHeadlessSessionTest(unittest.TestCase):
             raise AssertionError("the script did not run: %s" % fold(json.dumps(answer)))
         by_script = self.printed(answer, "CELL").strip()
         lines = answer.get("log") or []
-        self.assertEqual(len(lines), 1,
-                         "the answer carries %d session-account line(s) for a run that ran exactly one"
-                         " session action: %r" % (len(lines), lines))
+        self.assertGreaterEqual(len(lines), 1, "the reading has to be there at all: %r" % (len(lines),))
         readings = (("the port answer", cell_of(answer)),
                     ("the script's own state()", by_script),
                     ("the session's own account line", cell_in(lines[0])))

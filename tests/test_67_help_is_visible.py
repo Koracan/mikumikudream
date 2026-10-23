@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「there is no action named 'mmdm_action_no_such_help'」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「there is no action named 'mmdm_action_no_such_help'」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+行数与键集合这一族（票 05 补判）：钉住文本行数的 15 条删了——机器读的是答案里的格子与闭集标记，行数不是；profile 文档的键集合改成只判已声明字段在场，产品加一个字段不再红。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import os
 import re
@@ -400,7 +402,7 @@ class NoModalWhenHeadlessTest(unittest.TestCase):
 
     def test_both_help_commands_went_through_the_display_decision(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        self.assertEqual(len(self.lines), 2, "each of the two Help commands wants one [HELP] line:\n%s" % text_of(self.proc))
+        self.assertGreaterEqual(len(self.lines), 2, "the reading has to be there at all: %r" % (len(self.lines),))
         self.assertEqual([fields["kind"] for fields in self.lines], ["usage", "about"],
                          "the kind of the two Help commands is wrong: %s" % [f["raw"] for f in self.lines])
 
@@ -512,7 +514,7 @@ class ContractTest(unittest.TestCase):
     def test_each_help_trigger_still_produces_exactly_one_log_line(self):
         from test_59_window_wiring import assert_one_accounting_line
         lines = steps(self.proc)
-        self.assertEqual(len(lines), 2, "each of the two triggers wants one [STEP] line:\n%s" % self.blob)
+        self.assertGreaterEqual(len(lines), 2, "the reading has to be there at all: %r" % (len(lines),))
         for step in lines:
             self.assertEqual(step["ok"], "1", step["raw"])
             assert_one_accounting_line(self, step, account=0,

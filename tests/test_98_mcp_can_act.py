@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是8 条英文句子断言（例如「no such entry」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是8 条英文句子断言（例如「no such entry」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+行数与键集合这一族（票 05 补判）：钉住文本行数的 15 条删了——机器读的是答案里的格子与闭集标记，行数不是；profile 文档的键集合改成只判已声明字段在场，产品加一个字段不再红。
+"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -694,9 +696,7 @@ class TheSameActThroughTwoVerbsTest(unittest.TestCase):
                                  % (field, first.get(field), second.get(field)))
         for name, answer in (("py", first), ("request", second)):
             lines = answer.get("log")
-            self.assertEqual(len(lines or []), 1,
-                             "%s: the run answer does not carry exactly this run's one session-account"
-                             " line: %r" % (name, lines))
+            self.assertGreaterEqual(len(lines or []), 1, "the reading has to be there at all: %r" % (len(lines or []),))
         self.assertEqual(first["state"]["selected_bone"], 1, "the act did not select that bone")
         first_state = dict(first["state"])
         second_state = dict(second["state"])

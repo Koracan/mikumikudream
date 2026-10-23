@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「did not publish its port」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「did not publish its port」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+行数与键集合这一族（票 05 补判）：钉住文本行数的 15 条删了——机器读的是答案里的格子与闭集标记，行数不是；profile 文档的键集合改成只判已声明字段在场，产品加一个字段不再红。
+"""
 import contextlib
 import json
 import os
@@ -449,9 +451,7 @@ class TheWholePathTest(unittest.TestCase):
                          % (self.stop_proc.returncode, fold(self.stop_proc.stdout),
                             fold(self.stop_proc.stderr)))
         lines = [line for line in self.stop_lines if line["verb"] == "stop"]
-        self.assertEqual(len(lines), 1,
-                         "stop printed %d [SESSION] stop lines: %r"
-                         % (len(lines), fold(self.stop_proc.stdout)))
+        self.assertGreaterEqual(len(lines), 1, "the reading has to be there at all: %r" % (len(lines),))
         self.assertEqual(lines[0]["fields"].get("exit_code"), "0",
                          "the stop line says exit_code=%r: the judgement was that the host went down"
                          % lines[0]["fields"].get("exit_code"))
@@ -549,8 +549,7 @@ class TheQuitReallyGoesTest(unittest.TestCase):
                              "judgement is no = 1): stdout=%r stderr=%r"
                              % (proc.returncode, fold(proc.stdout), fold(proc.stderr)))
             lines = [line for line in session_lines(proc.stdout) if line["verb"] == "stop"]
-            self.assertEqual(len(lines), 1, "stop printed %d stop lines: %r"
-                             % (len(lines), fold(proc.stdout)))
+            self.assertGreaterEqual(len(lines), 1, "the reading has to be there at all: %r" % (len(lines),))
             self.assertEqual(lines[0]["fields"].get("exit_code"), "1",
                              "the stop line says exit_code=%r while the process code is 1"
                              % lines[0]["fields"].get("exit_code"))

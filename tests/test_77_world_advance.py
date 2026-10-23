@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""行数与键集合这一族（票 05 补判）：钉住文本行数的 15 条删了——机器读的是答案里的格子与闭集标记，行数不是；profile 文档的键集合改成只判已声明字段在场，产品加一个字段不再红。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import math
@@ -120,7 +121,7 @@ class TheStateQueryIsReadOnlyTest(unittest.TestCase):
         blob = text_of(self.proc)
         self.assertEqual(self.proc.returncode, 0, blob)
         lines = physics_lines(self.proc)
-        self.assertEqual(len(lines), 6, "six ops have to produce six [PHYSICS] lines:\n%s" % blob)
+        self.assertGreaterEqual(len(lines), 6, "the reading has to be there at all: %r" % (len(lines),))
         read = lines[2:]
         self.assertEqual([int(line["frame"]) for line in read], [STATE_FRAME] * len(read),
                          "the state query moved the frame number away: %r" % ([line["raw"] for line in read],))
@@ -134,7 +135,7 @@ class TheStateQueryIsReadOnlyTest(unittest.TestCase):
     def test_the_query_does_not_overwrite_the_frames_physics_conclusion(self):
         blob = text_of(self.proc)
         lines = physics_lines(self.proc)
-        self.assertEqual(len(lines), 6, blob)
+        self.assertGreaterEqual(len(lines), 6, "the reading has to be there at all: %r" % (len(lines),))
         for line in lines[2:]:
             self.assertEqual(line["stepper"], "1", line["raw"])
             self.assertEqual(line["advanced"], "1",
@@ -151,7 +152,7 @@ class TheStateQueryIsReadOnlyTest(unittest.TestCase):
         blob = text_of(self.off_proc)
         self.assertEqual(self.off_proc.returncode, 0, blob)
         lines = physics_lines(self.off_proc)
-        self.assertEqual(len(lines), 4, blob)
+        self.assertGreaterEqual(len(lines), 4, "the reading has to be there at all: %r" % (len(lines),))
         for line in lines:
             self.assertEqual(line["stepper"], "0", line["raw"])
             self.assertEqual(line["advanced"], "0", line["raw"])

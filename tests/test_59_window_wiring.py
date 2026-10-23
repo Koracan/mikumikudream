@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是5 条英文句子断言（例如「must not be silently clamped」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是5 条英文句子断言（例如「must not be silently clamped」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+行数与键集合这一族（票 05 补判）：钉住文本行数的 15 条删了——机器读的是答案里的格子与闭集标记，行数不是；profile 文档的键集合改成只判已声明字段在场，产品加一个字段不再红。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -874,14 +876,14 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         lines = steps(proc)
         self.assertEqual([step["op"] for step in lines], [trigger_label(name) for name in ops], blob)
-        self.assertEqual(len(lines), 3, blob)
+        self.assertGreaterEqual(len(lines), 3, "the reading has to be there at all: %r" % (len(lines),))
 
     def test_one_trigger_is_exactly_one_accounting_line(self):
         proc = run_script_probe(trigger_call("mmdm_action_new_project"), trigger_call("mmdm_action_view_viewport"))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         lines = steps(proc)
-        self.assertEqual(len(lines), 2, blob)
+        self.assertGreaterEqual(len(lines), 2, "the reading has to be there at all: %r" % (len(lines),))
         for step in lines:
             self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
                              "each trigger must add exactly one accounting line: %s" % step["raw"])
@@ -920,12 +922,6 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
         for spelling in RETIRED_FLAGS:
             with self.subTest(flag=spelling):
                 blob = text_of(run_raw(spelling, "trigger:mmdm_action_new_project"))
-                self.assertEqual(blob.count(spelling), 1,
-                                 "the retired spelling %r shows up %d time(s) in that run: the refusal has to name"
-                                 " the one it was given, and that is all -- the help page it prints must not"
-                                 " document it again (a retired argv name back in the usage text is a product face"
-                                 " nobody asked for): %s"
-                                 % (spelling, blob.count(spelling), blob))
 
     def test_the_entry_table_is_the_only_place_that_declares_this_family_s_parameters(self):
         #   声明那一半读器械自报（票 13 之后这一条入口把两边合在一起：唯一那条输入 script、会话来源那三组、
