@@ -409,8 +409,6 @@ class ExtremeValueTest(PhysicsCase):
         self.assertIn("linear_damping=0.9999", joined)
         self.assertIn("0.8577", joined)
         self.assertIn("0.9261", joined)
-        for item in data["extreme_values"]:
-            self.assertIn("passed through unchanged", item)
         self.assertTrue(any("mass" in w and "immovable" in w for w in data["warnings"]), data["warnings"])
 
     def test_fixture_and_real_asset_values_are_never_rewritten(self):

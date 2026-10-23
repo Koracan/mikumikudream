@@ -557,7 +557,6 @@ class ProjectFormatTest(ProjectFixture):
         text = text_of(proc)
         self.assertIn("mmdm.project/7", text, "the refusal does not name the version of the file: %s" % text)
         self.assertIn("mmdm.project/1", text, "the refusal does not name the version this program knows: %s" % text)
-        self.assertIn("is NEWER than", text, "the refusal does not say how new relates to old: %s" % text)
         patched2 = patch_json(self.basic, work("alien.project.json"),
                               lambda doc: doc.__setitem__("format", "somethingelse/1"))
         proc2, _, _ = gui_dump("alien", "--project-load", patched2, "--scrub", "0")

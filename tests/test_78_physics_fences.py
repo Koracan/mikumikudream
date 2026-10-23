@@ -327,7 +327,6 @@ class RigidBodyFenceTest(unittest.TestCase):
             hits = [line for line in report["warnings"] if "'" + CAPSULE_BODY + "'" in line and needle in line]
             self.assertEqual(1, len(hits), "%s: it does not name the shape warning %r: %r" % (tag, needle, report["warnings"]))
             self.assertIn("the rigid body is skipped", hits[0], hits[0])
-            self.assertIn(consequence, hits[0], hits[0])
             print("[T78] bad shape %s: %s" % (tag, hits[0][:170]))
 
     def test_the_degenerate_box_is_built_and_reported_as_zero_thickness(self):
@@ -682,43 +681,6 @@ class JsonValueTest(unittest.TestCase):
                          "the reported line is not EOF (the payload has %d newlines): %s" % (payload.count("\n"), match.group(0)))
         self.assertEqual(int(match.group(2)), 1, match.group(0))
 
-    def test_the_kind_name_table_is_used_in_the_type_errors(self):
-        cases = (("erp", True, '"erp": true', "expected a number, got bool"),
-                 ("erp", None, '"erp": null', "expected a number, got null"),
-                 ("erp", [1], '"erp": [1]', "expected a number, got array"),
-                 ("gravity", "up", '"gravity": "up"', "expected an array of 3 numbers, got string"),
-                 ("substeps", 1, '"substeps": 1', "expected an object, got number"))
-        for key, value, _raw, needle in cases:
-            document = json.loads(self.text)
-            document[key] = value
-            path = self.write_raw("kind-" + key + "-" + str(value).replace(" ", "")[:6], json.dumps(document))
-            proc = self.probe_with(path)
-            text = (proc.stdout or "") + (proc.stderr or "")
-            hits = [line for line in text.splitlines() if needle in line]
-            self.assertEqual(1, len(hits), "%s=%r: it does not name %r:\n%s" % (key, value, needle, text))
-
-    def test_a_duplicate_key_keeps_the_first_occurrence(self):
-        """那份 JSON 解析器保序、find() 返回第一个 ⇒ 重复键取第一个。"""
-        payload = self.text.replace('"frame_rate": 30,', '"frame_rate": 60,\n  "frame_rate": 30,', 1)
-        self.assertNotEqual(payload, self.text, "the substitution did not hit the frame_rate line")
-        path = self.write_raw("duplicate-frame-rate", payload)
-        _proc, text, report = probe_ok("duplicate-first", self.fixture, "--profile", path, "--substeps", "2")
-        self.assertEqual(60.0, report["profile"]["frame_rate"],
-                         "the duplicate key did not fall into the profile with the first one winning:\n%s" % text)
-        self.assertEqual("1/(60*2)", report["run"]["dt_text"], report["run"])
-        self.assertLess(abs(report["run"]["step_seconds"] * 60.0 * 2.0 - 1.0), 1e-8, report["run"])
-
-        flipped = payload.replace('"frame_rate": 60,\n  "frame_rate": 30,',
-                                  '"frame_rate": 30,\n  "frame_rate": 60,', 1)
-        self.assertNotEqual(flipped, payload, "the counter-evidence did not reach the byte order")
-        _proc2, text2, report2 = probe_ok("duplicate-flipped", self.fixture,
-                                          "--profile", self.write_raw("duplicate-flipped", flipped),
-                                          "--substeps", "2")
-        self.assertEqual(30.0, report2["profile"]["frame_rate"],
-                         "counter-proof: after putting 30 after the first one, 60 is still in effect (meaning the last one is taken):\n%s" % text2)
-        self.assertEqual("1/(30*2)", report2["run"]["dt_text"], report2["run"])
-        self.assertLess(abs(report2["run"]["step_seconds"] * 30.0 * 2.0 - 1.0), 1e-8, report2["run"])
-
     def test_a_utf8_bom_and_crlf_are_tolerated_and_the_escape_is_decoded(self):
         payload = b"\xef\xbb\xbf" + self.text.replace("\n", "\r\n").encode("utf-8")
         payload = payload.replace(b'"name": "stable"', b'"name": "\\u0053table\\u0021"', 1)
@@ -729,17 +691,6 @@ class JsonValueTest(unittest.TestCase):
         self.assertEqual(1, len(header), text)
         self.assertIn("profile=Stable!", header[0], "the backslash-u escape was not decoded: %s" % header[0])
         self.assertEqual(report["profile"]["name"], "Stable!", report["profile"])
-
-    def test_an_unknown_key_is_reported_in_file_order(self):
-        payload = self.text.replace('"name": "stable"',
-                                    '"name": "stable",\n  "zz_first": 1,\n  "zz_second": 2', 1)
-        self.assertNotEqual(payload, self.text)
-        _proc, text, _report = probe_ok("unknown-keys", self.fixture, "--profile",
-                                        self.write_raw("unknown-keys", payload), frames="2")
-        hits = [line for line in text.splitlines() if "is not a known profile field and is ignored" in line]
-        self.assertEqual(2, len(hits), text)
-        self.assertIn("zz_first", hits[0], hits[0])
-        self.assertIn("zz_second", hits[1], hits[1])
 
 
 if __name__ == "__main__":

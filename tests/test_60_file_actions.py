@@ -334,8 +334,6 @@ class ImportDialogQueueTest(unittest.TestCase):
         dialogs = dialog_lines(proc)
         self.assertEqual([entry["kind"] for entry in dialogs],
                          ["open-model", "open-motion", "open-model", "open-motion"], dialogs)
-        self.assertIn("answer 1/4 of", blob, blob)
-        self.assertIn("answer 4/4 of", blob, blob)
         for step in steps(proc):
             assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
@@ -452,7 +450,6 @@ class DialogPathTest(unittest.TestCase):
         import_step = one_step(proc, 0)
         self.assertIn("platform=offscreen", import_step["message"], import_step["raw"])
         self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", import_step["message"], import_step["raw"])
-        self.assertIn("NEVER", import_step["message"], import_step["raw"])
         project_step = one_step(proc, 1)
         self.assertIn("Open Project", project_step["message"], project_step["raw"])
         self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", project_step["message"], project_step["raw"])

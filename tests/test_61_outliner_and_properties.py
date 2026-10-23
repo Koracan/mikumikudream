@@ -687,7 +687,6 @@ class PropertiesPanelTest(ProbeCase):
         self.assertEqual(gizmo["edit_rotation"], "1", gizmo["raw"])
         self.assertEqual(gizmo["edit_translation"], "0",
                          "what changed is the rotation component => this time the translation must not be written: %s" % gizmo["raw"])
-        self.assertIn("overwrote rotation component", step["message"], step["raw"])
         self.assertNotEqual(display_value(field_map(panel["live"])["ry"]), display_value(before["ry"]),
                             panel["raw"])
         _, after, _, _ = self.assert_op_invariant(

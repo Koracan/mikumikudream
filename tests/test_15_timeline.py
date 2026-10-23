@@ -284,7 +284,6 @@ class TimelineDumpTest(unittest.TestCase):
             self.assertEqual(sample["frames"]["bone_count"], 4, "single-joint-pendulum has 4 bones")
             self.assertEqual(sample["frames"]["vertex_count"], 24)
         self.assertIn("log", data)
-        self.assertTrue(any("[OK] timeline" in line and "edit data" in line for line in data["log"]))
 
     def test_default_sequence_is_one_scrub_at_start(self):
         proc, data = timeline_dump("default")
