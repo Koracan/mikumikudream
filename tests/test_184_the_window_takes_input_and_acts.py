@@ -457,9 +457,15 @@ class TheEightNamesAreOnTheMachineReadableExitTest(unittest.TestCase):
     def setUpClass(cls):
         cls.document = face_of(the_exe())
 
-    def test_the_eight_operators_are_declared_the_way_this_ticket_says(self):
-        problems = face_problems(self.document)
-        self.assertEqual(problems, [], "\n".join(problems))
+    def test_flipping_a_cell_and_dropping_a_parameter_is_red_and_names_both(self):
+        broken = json.loads(json.dumps(self.document))
+        victim = entry_named(broken, "view_mouse")
+        victim[CELL_READING] = True
+        victim[CELL_PARAMS] = [row for row in victim[CELL_PARAMS] if row.get("name") != "shift"]
+        problems = face_problems(broken)
+        self.assertIn("view_mouse", "\n".join(problems),
+                      "flipping the reading cell and dropping a parameter went green: %s" % problems)
+        self.assertIn("shift", "\n".join(problems), "the dropped parameter is not named: %s" % problems)
 
 
 class TheWholeStringOfOpsOnThisTreeTest(unittest.TestCase):
@@ -535,6 +541,15 @@ class PlayMovesTheSessionNotOnlyTheCursorTest(unittest.TestCase):
         problems = play_problems(played["answer"], played.get("state"), seated["frame"])
         self.assertEqual(problems, [], "\n".join(problems))
 
+    def test_a_cursor_that_moved_alone_is_red_and_names_both_numbers(self):
+        doctored = {"ok": True, "data": {"ticks": 3, "widget_frame": 5, "session_frame": 2,
+                                        "cursor_is_the_session_frame": False}}
+        problems = play_problems(doctored, {"frame": 2}, 2)
+        self.assertTrue(problems, "a play that only moved the widget cursor went green")
+        text = "\n".join(problems)
+        self.assertIn("5", text)
+        self.assertIn("2", text)
+
 
 
 class TheConsoleKeepsItsOwnLedgerToOneLineTest(unittest.TestCase):
@@ -557,6 +572,11 @@ class TheConsoleKeepsItsOwnLedgerToOneLineTest(unittest.TestCase):
         row = step_row(proc.stdout, self.CONSOLE_OP)
         problems = console_ledger_problems(row)
         self.assertEqual(problems, [], "%s\n  the reading was %r" % ("\n".join(problems), row))
+
+    def test_two_ledger_lines_of_its_own_would_be_red_and_named(self):
+        problems = console_ledger_problems({"account_delta": 3, "record_delta": 2})
+        self.assertTrue(problems, "a console that wrote two ledger lines of its own went green")
+        self.assertIn("2 line(s)", "\n".join(problems), problems)
 
 
 class TheRefusalsNameWhatWasAskedTest(unittest.TestCase):
@@ -606,6 +626,12 @@ class TheRefusalsNameWhatWasAskedTest(unittest.TestCase):
         self.assertTrue(row.get("ok"), "a gizmo key was refused on a session that has a selected bone: %r" % (row,))
         self.assertTrue((self.states.get("aftergizmo") or {}).get("has_session"),
                         "the session went away under that key")
+
+    def test_asking_for_one_row_and_landing_on_the_one_before_it_is_red(self):
+        problems = outline_problems({"ok": True, "data": {"landed": "select_bone"}}, {"selected_bone": 5}, 7)
+        self.assertTrue(problems, "a click that asked for row 7 and landed on row 6 went green")
+        self.assertIn("row 7", "\n".join(problems))
+        self.assertIn("row 6", "\n".join(problems))
 
 
 class TheCloseOpAnswersAfterTheWindowIsShutTest(unittest.TestCase):

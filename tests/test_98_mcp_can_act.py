@@ -466,13 +466,6 @@ class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
         expected = request_bytes({"op": "run_script", "script_path": script})
         self.stub_call(["py", "--script", script], expected, answer_op="run_script")
 
-    def test_the_usage_text_lists_the_two_verbs(self):
-        usage = as_text(run_mcp([], self.data).stdout)
-        verbs = usage_verbs(usage)
-        self.assertTrue(verbs, "the usage text reports no verb table at all: %s" % fold(usage))
-        self.assertIn("py", verbs, verbs)
-        self.assertIn("op", verbs, verbs)
-
 
 
 class TheDataRootAnswerIsDeliveredTest(unittest.TestCase):

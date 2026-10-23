@@ -519,6 +519,32 @@ class SessionScreenshotTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(self.workdir)), sorted([self.PANELS_ON, self.PANELS_OFF]),
                          "the command wrote something next to the product it was asked for")
 
+    def test_the_normalisation_reading_names_the_arm_and_tells_the_two_apart(self):
+        window = (int(self.info["width"]), int(self.info["height"]))
+        answer = self.answers()[0][1]
+        self.assertEqual(normalization_problems(answer, window), [])
+        arm = "the resampled arm" if answer["normalized"] else "the native arm (no resampling)"
+        print("  [ARMS] the screenshot operator on this display: grab() handed over %dx%d, the window"
+              " is %dx%d => %s" % (answer["grab_width"], answer["grab_height"], window[0], window[1], arm))
+
+        larger = (window[0] * 2, window[1] * 2)
+        for where, grab, flag in (("a 100-percent display (grab == window)", window, False),
+                                  ("a scaled display (grab > window)", larger, True)):
+            reading = dict(answer)
+            reading["grab_width"], reading["grab_height"] = grab
+            reading["normalized"] = flag
+            self.assertEqual(normalization_problems(reading, window), [],
+                             "%s is a self-consistent reading and the criterion is red => it pins one machine,"
+                             " not the fact" % where)
+        for where, grab, flag in (("grab == window", window, True),
+                                  ("grab > window", larger, False)):
+            reading = dict(answer)
+            reading["grab_width"], reading["grab_height"] = grab
+            reading["normalized"] = flag
+            self.assertTrue(normalization_problems(reading, window),
+                            "%s with normalized=%r is a contradiction and the criterion is green => it spins"
+                            " on nothing" % (where, flag))
+
 
 class SessionScreenshotWithoutAWindowTest(unittest.TestCase):
 
@@ -581,26 +607,6 @@ class ScreenshotInterfaceTest(unittest.TestCase):
         self.assertEqual(fields["platform"], "offscreen",
                          "the test forces offscreen (reproducible); a real window is another route (the same implementation):\n%s" % blob)
         self.assertIn(fields["scaled"], ("0", "1"))
-
-    def test_the_report_line_keeps_the_deviation_fields_verbatim(self):
-        out = _p("schema-320x240.png")
-        _rm(out)
-        proc = run_gui("--screenshot", out, "--screenshot-size", "320x240")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        line = next((candidate.strip() for candidate in (proc.stdout or "").splitlines()
-                     if candidate.strip().startswith("[OK] gui screenshot:")), None)
-        self.assertIsNotNone(line, "there is no [OK] gui screenshot: ... line:\n%s" % blob)
-        for key in ("path=", "size=", "requested=", "bytes=", "sha256=", "colors=", "nonblank=",
-                    "scaled=", "platform=", "fontdir="):
-            self.assertIn(key, line,
-                          "the report line is missing the field %r (the schema is fixed; dropping it = silently hiding the deviation):\n%s"
-                          % (key, line))
-        fields = shot_line_of(proc)
-        self.assertIn(fields["scaled"], ("0", "1"))
-        self.assertEqual((int(fields["width"]), int(fields["height"])),
-                         (int(fields["req_w"]), int(fields["req_h"])))
-        self.assertTrue(fields["fontdir"])
 
 
 class ScreenshotFailurePathsTest(unittest.TestCase):

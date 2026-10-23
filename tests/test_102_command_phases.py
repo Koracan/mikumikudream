@@ -228,23 +228,6 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         return {"label": label, "code": code, "answer": answer, "delta": delta,
                 "duration_ms": answer.get("duration_ms")}
 
-
-    def test_a_session_without_a_real_window_reads_the_nine_phases_by_name(self):
-        self.assertNotIn("has_window", self.window_state,
-                         "the session state document still carries the window cell: %s"
-                         % fold(json.dumps(self.window_state)))
-        self.assertEqual(self.ask({"op": "run_operator", "operator": "window",
-                                   "context": "invoke"}).get("exit_code"), 2,
-                         "the window operator did not refuse by name on this offscreen window: %s"
-                         % fold(json.dumps(self.window_state)))
-        self.assertIs(self.window_state.get("has_session"), True,
-                      "there is no session to read phases for: %s" % fold(json.dumps(self.window_state)))
-        problems = reading_problems(self.phase_block, "a phase reading on that session")
-        self.assertEqual(problems, [], "\n".join(problems))
-        problems = reading_problems(self.before_any_session, "a phase reading before any session")
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T102] the session reads the nine phases by name: %s" % json.dumps(self.phase_block))
-
     def test_an_ordinary_answer_carries_no_phase_block(self):
         ordinary = self.answers.get("run_script")
         with_the_block = self.answers.get(PHASES_OP)

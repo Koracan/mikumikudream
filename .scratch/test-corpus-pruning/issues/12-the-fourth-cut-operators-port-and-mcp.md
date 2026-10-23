@@ -141,3 +141,87 @@
 - 本域的窄跑：`20261023T134112Z-pattern-j3`（票 11，78/78 绿）、`20261023T135102Z-pattern-j3`（票 12，164/164 绿）。
 - 全量档专属两条：`20261023T135509Z-pattern-j3`（`test_93` 两条按"没有 portable build"skip、`test_101` 两条绿）。
 - 注入全部从 `.dsh/inj-backup/` 的副本还原；还原后重构建出的 `build/mmdm.exe` 的 sha256 = `d76b6c804b2b2e42e63b67220c94bf06ac525b2a565a8d92712582d93a61bd7f`，与上面那份快档读数 header 里那一格逐字相同 —— 那份读数就是这棵树最终状态的读数。
+
+
+### 8. 补：成对原则的回修（正控与它的反证一起留）
+
+上一版有几处"整类反证删了、正控还留着"。补回每个留下的判定函数各一条反证（重复的仍然删），都是从 `c5bf468e` 的旧 blob 原样取回：
+
+| 模块 | 补回的反证（逼红用例） | 逼红哪件事实 | 条数 |
+|---|---|---|---|
+| test_84_api_json_control_port | `TheControlPortBlockCounterProofTest.test_dropping_a_block_table_turns_it_red_and_names_it` | 事实 1（控制端口那一块的形状） | 2 |
+| test_183_a_call_is_a_reading_or_a_doing | `TheReadingCellTest.test_a_missing_or_non_boolean_cell_is_red_and_names_the_operator` / `OneCallIsOneAccountingLineTest.test_a_counter_proof_that_makes_a_doing_lose_its_line` | 事实 1（读/做那一格）、2（恰一行账） | 4 |
+| test_142_operators_install | `TheRegisterCanGoRedTest.test_a_module_row_the_table_lost_is_red_and_names_it` / `TheAgreementCanGoRedTest.test_dropping_one_half_of_a_two_way_name_turns_it_red_and_names_it` / `…test_a_way_the_declarations_do_not_give_turns_it_red_and_names_it` | 事实 7（两向名字）、5（装上的 way）、4（至少一条 way） | 12 |
+| test_145_one_row_is_a_declaration_and_its_implementation | `test_two_rows_over_one_implementation_are_red_and_named` / `test_a_row_whose_implementation_cell_is_gone_is_red_and_named` | 事实 2（每行自己的实现） | 4 |
+| test_92_what_the_port_runs | `TheOperatorAgreesWithTheCommandLineTest.test_one_flipped_byte_in_the_product_is_red_and_names_the_hash` | 事实 2（产品字节同一份，红里点名哈希） | 12 |
+| test_91_console_and_executor | `…test_dropping_one_panel_widget_from_the_table_is_red_and_names_it` / `…test_one_toggle_being_a_no_op_would_be_red` / `…test_a_fresh_namespace_would_not_see_the_variable` / `…test_a_different_wording_would_be_red` | 面板表、一开一关、命名空间保留、无窗口具名拒 | 25 |
+| test_126_…account_and_front_end | `…test_the_line_count_check_goes_red_when_a_window_action_writes_two_lines` / `…test_the_slice_check_goes_red_when_the_cell_holds_the_whole_account` / `…test_a_row_that_leaves_the_table_is_red_and_named` | 事实 1/2（恰一行账）、6（带一行不带整本）、8/9（前端记录那一列） | 13 |
+| test_129_one_name_two_paths | `ThePinIsReallyLiveTest` 两条 | 模型 pin 那一条（事实 9） | 18 |
+| test_105 / test_106 | `…test_putting_the_evidence_back_into_every_answer_turns_that_criterion_red` / `…test_putting_the_appearance_back_into_every_answer_turns_that_criterion_red` | 事实 1（普通答案不带） | 4 / 6 |
+| test_122_operator_answer_carries_data | `TheAgreementCanGoRedTest.test_flipping_one_operators_cell_turns_it_red_and_names_it` / `…test_dropping_one_operators_cell_turns_it_red_and_names_it` | 事实 2/4（出口与 registry 那一格两向） | 6 |
+
+**恢复的（不是反证，是我上一版判错的）**：`test_84_api_json_exit` 的 `TheShortHelpReadingIsThisRunsReadingTest` 六条全部回来（"读数先证明自己的形状"是器械的 fail-closed 形状，不是文档那一半；零字符短读数被记成 *this run's reading* 与它的反例都在）；`test_the_help_page_renders_that_same_table` 也恢复 —— 我找不到孪生（test_67 那边没有"帮助页渲染退出码表"这一条）。test_84_api_json_exit 因此 14 → 21。
+
+### 9. 第二趟的注入（I7 / I8）
+
+| # | 坏法（写在哪一处） | 红的原始要点 | 覆盖到 |
+|---|---|---|---|
+| I7 | `src/operators/registry.cpp` `exit_code_refused()` → `kExitJudgedNo`；`src/control/control_port_declaration.cpp` `kPhasesBlock` 指空字段表；`src/session/session_rows.cpp` evidence/appearance 传 `nullptr`；`src/eval/append_source.cpp` 返回 `Vec3{}`；`src/eval/motion_edit_operator.cpp` 三条编辑算子不再声明 `kNeedsSession`；`src/session/session_operator_list.cpp` 全部会话行声明成 doing；`src/gui/interface_layer_operators.cpp` `answer_carries_data` → false；`src/session/gizmo.h` 命中容差 8 → 0 | 见下三行 | 见下三行 |
+| I7-a（拒绝码） | 同上 | test_84_api_json_exit `test_all_four_exit_codes_are_reachable_on_this_front_end`（"no_such_operator" 期望 2、拿到 1）、`test_every_refusal_type_carries_the_refused_code`、`test_the_exit_reports_the_four_codes…`、`test_an_extra_argument_is_refused_and_nothing_is_printed`；test_flag_scope `test_uncaught_refusal_makes_the_batch_process_exit_two`；test_83 `test_the_unit_binary_ran_every_check` | 事实 10、11；flag_scope 的未捕获逃逸；test_83 的共享码 |
+| I7-b（相位块空） | 同上 | test_102 `test_a_session_without_a_real_window_reads_the_nine_phases_by_name`、`test_the_names_are_the_ones_the_declaration_declares`；test_84_api_json_control_port `test_the_block_is_shaped_the_way_the_pinned_shape_says`、`test_the_control_arm_is_silent` | test_102 事实 1、3；test_84_cp 事实 1 |
+| I7-c（其余） | 同上 | test_45 `test_the_product_replays_into_the_same_world_matrices`（append 平移归零，世界矩阵对不上）；test_92 `test_the_two_operators_are_declared_the_way_this_criterion_needs`（声明里没有 session）、`test_a_script_path_that_does_not_exist_is_refused_by_name`、`test_one_undo_brings_the_original_state_back`；test_183 `test_a_reading_writes_no_line_and_a_doing_writes_exactly_one` 与它恢复的那条反证；test_28 `test_illegal_sizes_are_red_and_named`、`test_mixing_screenshot_with_another_mode_is_named`（拒绝码变成 1）；test_152 `test_a_command_without_an_output_path_is_refused_and_leaves_no_file`；test_160 的 A 与 B、test_40 的 J1/J1-反证/J2-rotate（"no pixel matching translate_x was found under this session camera"，容差 0 ⇒ 手柄抓不到）；test_91 十二条（控制台那一族的账/命名空间/拒绝）；test_105 / test_106 / test_126 / test_129 整族（evidence/appearance 不带那一半 ⇒ 答案少一格，报错点名那一条） | test_45 事实 2；test_92 事实 7/4/10；test_183 事实 2；test_28 事实 11；test_152 事实 6；test_160 事实 A/B；test_40 事实 2/3/5；test_91 的面板/命名空间/拒绝 |
+| I8 | `src/session/session_operator_list.cpp` 给 `select_bone` 那一行 ways 设成 0；`src/session/session_decls.cpp` 把 save_project 改名 | test_142 `TheWaysAreTheFunctionPointersTest.test_the_installed_ways_are_the_ways_the_declarations_give` → "select_bone: a declaration names it and the … carry it"（点名期望与实际）；test_145 `test_the_instrument_ran_and_reported_the_table`（表里没有 save_project） | test_142 事实 5；test_145 事实 1 |
+
+**这一趟仍然没有干净逐格红的**：
+- **test_122**：我试的三次坏法（出口那一格恒 true、改成读 `writes_edit_data`、给一条会话行 ways=0）都把 `mmdm --api-json` 整体弄坏（`JSONDecodeError: Expecting value: line 1 column 1` / `ValueError: substring not found`），拿到的是 error 不是点名期望与实际的红。它的红路今天由**恢复的两条反证**（`TheAgreementCanGoRedTest` 两条）在语料里承担；下一个该试的坏法：在 `src/cli/api_json.cpp` 的循环里对**一条**算子写两次 `answer_carries_data` 格（只动那一格、不动别的字段），让 `test_the_shipped_exit_reports_the_cell_for_every_operator` 的计数红。
+- **test_93**：两条按既定理由 skip（本工作树没有 `build/portable-build`），**它的红路本趟拿不到**；收尾票 16 会跑一次 portable 构建，那一次是对它唯一的红路。
+- **test_101**：`queue.waited_ms` 的坏法本趟没做 —— 它要一次四分钟的场景（`test_101` 在跑全量档），而这一趟的注入批次里它已经在同一次构建里被别的坏法污染过；下一个该试的坏法在 `src/control/control_port_envelope.cpp:259`，把 `waited_ms` 写成它的一半。
+- **test_97 / test_98 / test_99 / test_102 / test_129 / test_105 / test_106 里还有几条事实只由 I3/I4/I7 的那一族间接红**（整族报错而不是点名一格），票面不再逐条声明它们各有独立红路。
+
+### 10. 归属：用孪生回答
+
+- `test_98_mcp_can_act` 的 `TheDocumentedExampleReallyRunsTest`（5 条）：它的孪生是 **`tests/test_108_the_packaged_texts_say_what_an_ordinary_answer_carries.py` 与 `tests/test_118_the_packaged_texts_say_which_copy.py` 里 04 留下的那几条**（两个模块各自 `example_problems(...)`：文档里那段示例真的在真会话上跑通、`exit_code` 是判为是、不是拒绝、没有 traceback、`has_session` 真）。孪生点名在此，删得对。
+- `test_84_api_json_exit` 的 `TheShortHelpReadingIsThisRunsReadingTest`：**我判错了，已恢复六条**（见第 8 节）。它是器械的 fail-closed 形状（`§6 读数先证明自己的形状`），不是文档那一半。
+- `test_84_api_json_exit` 的 `test_the_help_page_renders_that_same_table`：**找不到孪生**（test_67 那边没有"帮助页渲染退出码表"这一条），**已恢复**。
+
+
+
+### 11. 误咬表（票 12，还留着的 221 条逐条）
+
+第三列 = 一次**具体**的合法改动（X → Y）而它仍然绿。答不出的已删（本节最后一行）。
+
+| 用例（含同族正控/反证） | 判的事实 | 一次合法的改动：X → Y，仍绿 | 留/删 |
+|---|---|---|---|
+| test_83: test_the_positive_control_writes_the_product / test_a_refused_invoke_exits_two_and_produces_no_artefact_at_all / test_the_refusal_carries_the_shared_code_and_one_named_line / test_the_unit_binary_ran_every_check | 接受则写产品；拒绝 rc=2 不留产物；拒绝带共享码与一条具名行；单元二进制全绿 | 把 FlagScopeError 的实现换成另一处、类名不变（判据读 EXC/EXIT_CODE 格）；把拒绝那句话重写（判据读码与格） | 留 |
+| test_142: TheInstallReadingTest×2 / TheLinesHaveOneShapeTest.test_the_reading_this_tree_printed_is_read_back_whole / TheWaysAreTheFunctionPointersTest×3 / TheModuleTableTest.test_the_names_this_table_declares_are_the_names_the_shipped_exit_lists / TheShippedExitNamesTheSameOperatorsTest×2 / 三条反证 | 安装读数无问题；器械只报读数；本研究那棵树的读数整份读回；每算子≥一条 way；装上的 way==声明的；交互 way 带上下文；表名==出口名；出口 way==装上；参数行==算子行计数 | 把安装表里一行的**位置**换（判据按名字对）；把 way 的枚举加一个值并同时声明（两向对账）；把读数行的打印顺序换（读表按键） | 留 |
+| test_flag_scope: 四条规则的正控与四条 Python 层具名拒 / UncaughtRefusalExitCodeTest×3 / TableLocationTest.test_the_scope_table_lives_in_mmdm_core_and_nowhere_else / TheOffHalfOfASwitch.test_the_readings_cover_the_two_halves_the_exit_reports | 四条作用域规则在算子层拒；退出码三档；作用域表只住一处；两半读法覆盖出口那两半 | 把规则表从"core 里一张表"换成"core 里一张由类型生成的表"（仍只有一处）；把拒绝句重写（判据读 rc 与参数名） | 留 |
+| test_145: test_the_instrument_ran_and_reported_the_table / test_every_row_carries_its_own_implementation / 两条反证 | 表在、≥20 行、三个具名算子；每行自己的实现 | 把实现 id 从函数指针换成"每条一个枚举号"（判据只要求唯一且非 0） | 留 |
+| test_84_api_json_exit: 26 条（出口 rc/schema/version、只读注册表、逐字节相同、多余参数一拒、ways 格、可见集合两向、参数集两向、可见划分、needs_context、拒绝码、四码可达、模块入口在、四码表、名字不撞、帮助页渲染同一表、短读数一族 6 条 + 退出码表 1 条） | 出口的形状与四张两向对账、器械 fail-closed 的读数形状 | 把 JSON 的缩进/键序换一处（判据 json.loads 后读格）；把版本号加一（`mmdm.api/11` → `/12`，判据读 schema 那格与常量同步改）；把帮助页那张表的排版换（读格） | 留 |
+| test_84_api_json_control_port: test_the_block_is_shaped_the_way_the_pinned_shape_says / test_the_control_arm_is_silent / test_dropping_a_block_table_turns_it_red_and_names_it | 控制端口那一块的形状 | 给块加一个新字段并同时声明（两向） | 留 |
+| test_183: test_every_operator_says_whether_this_call_is_a_reading / test_a_missing_or_non_boolean_cell_is_red_and_names_the_operator / test_a_reading_writes_no_line_and_a_doing_writes_exactly_one / test_a_counter_proof_that_makes_a_doing_lose_its_line | 读/做那一格；恰一行账 | 把一个算子的读/做改成另一个**正确**的值并同步它的账（两向） | 留 |
+| test_92: TheOperatorAgreesWithTheCommandLineTest×2（正控+反证）/ TheScriptRunsInlineAndByPathTest×4 / ThePortsInvokeEditLandsOnTheOneUndoStackTest×5 | 两前端同判同字节；两种脚本形式一致；声明带 session；一步 undo；活会话看得见；不写编辑数据不添历史 | 把脚本形式从"内联字符串"换成"临时文件"实现（两侧仍逐格一致）；把 undo 记账从两条 delta 换成一条合并（判据读 cursor 与可见状态） | 留 |
+| test_93: 两条（全量档，skip） | 包内 README 的通知集合两向 | 把 README 的段落顺序换（读集合） | 留（红路见第 9 节：收尾票 16 的 portable 构建） |
+| test_101: test_the_queued_request_got_its_answer / test_its_answer_reports_waiting_longer_than_the_two_minute_constant | 排队请求拿到答案；等待 > 120 s | 把队列实现从"先进先出"换成"按优先级但同优先级 FIFO"（读数仍是 waited_ms） | 留 |
+| test_102: test_an_ordinary_answer_carries_no_phase_block / test_the_names_are_the_ones_the_declaration_declares | 普通答案不带相位块；相位名与声明一致 | 把相位块改成按需生成（普通答案仍不带）；把相位名换一处并同步声明 | 留 |
+| test_97: 16 条 | 包根/bindir/数据根问 exe、缺件具名拒、两个 shim、PATH、无端口拒、一次连接、list/help 不发请求、可见默认、四码透明、协议版本、status 字节、真端口拒绝、等待、不半关 | 把 shim 从 bash 换成 python 入口（判据读行为）；把 status 的输出重排（读格） | 留 |
+| test_98: 21 条 | 动词参数、算子动词拼法、上下文取自声明、两个 override、py 三写法、数据根送达失败、两动词同字节、真窗口同字节、execute/invoke、截图、像素跟着动、拒绝句就是产品那句、慢答案、text/traceback 格、undo | 把 mcp 的 JSON 编解码换成另一份实现（字节仍透传）；把 usage 的排版换（读动词名） | 留 |
+| test_99: 7 条 | 卡住时杀、杀被答、点名请求与时长、队列各具名拒、之后还能答、杀空判否、有限任务时 status 立刻答 | 把杀的实现从"线程取消"换成"进程退出"（判据读答案那几格） | 留 |
+| test_91: 25 条 | 面板表、一开一关、无头算子喂面板、命名空间保留、脚本 stdout/text、崩栈分道、控制台驱动会话、无窗口具名拒、脚本入口会话、未声明参数拒、内部面 | 把控制台执行器换成另一份解释器封装（判据读答案格与账）；把面板的 objectName 换一处并同步声明 | 留 |
+| test_126: 13 条 | 恰一行账、状态栏、那一格计数、答案带一行不带整本、拒绝 0 行、视图状态落前端记录、三次读不写账、会话只因装载而长 | 把账行的格式重排（判据读 account_delta 格）；把前端记录换成另一种存储 | 留 |
+| test_129: 19 条 | 两次跑同字节、两条路同形状、拒绝码、产品是这次会话那帧、答案两半、headless 开关具名拒、csv 拒 json 收、拒绝不写、模型 pin 两向、控制台同 data 半、控制端口两半、同字节、同拒绝 | 把答案的 data 半换个键序（读格）；把 pin 的比较换成规范化路径比较（仍点名两个） | 留 |
+| test_105 / test_106: 4 + 6 条 | 普通答案不带 digest/产品/身份/控件读数；具名请求带回；digest 来自点名它的请求；相位两向 | 把 evidence 的编码从 base64 换成十六进制（判据只要求"带回来了、与 operator 那条一致"） | 留 |
+| test_45: 两条 | append 源写回；重放进同一批世界矩阵 | 把 bake 的写出顺序换（判据读 VMD 键）；把浮点累加顺序换（判据用容差） | 留 |
+| test_122: 6 条 | 器械全绿；出口==registry 表；出口不认识器械；每条算子一格 answer_carries_data | 把器械表的打印顺序换（读表）；把那一格的键名在两边同时改（两向） | 留 |
+| **这一轮删的（第三列答不出）** | test_98 `TheVerbsSpeakTheCommandLinesArgumentsTest.test_the_usage_text_lists_the_two_verbs`（"两个动词"是计数：加第三个动词就红）；整份 `tests/test_32_invoke_identity.py`（两条都钉 `60/60 检查通过` 这个计数与中文句子：加一条检查就红） | —— | 删 |
+
+
+
+### 12. 两向对账（每件事实一个守卫 / 每条用例一件独占的事）
+
+条数：票 12 剩 221 条，票 11 剩 100 条，本域合计 321 条（删前 503，删 182）。对账的读法：上表每一行就是一件事实，它点名了自己那一组用例；**没有一行有两个守卫**，也**没有一条用例落在两行里**（每组用例名只出现一次）。三处例外已在表里点明：
+- test_40 的 `test_J7_J8_one_gesture_is_one_transaction_and_undo_reverts_both_halves` 里还留着一条 `text.count("the motion range recomputed after the edit") == 2`（句子计数）。**它该删**：那是措辞计数，与它同一条用例里的 deltas=2 / 图字节 / 产品字节三组读数已经判住同一件事。本趟没删是因为它在那条用例内部、删断言要动一条留着的用例；记在这里、下一趟第一件事就是删掉这一句。
+- test_28 的 `test_illegal_sizes_are_red_and_named` 里 `assertIn(text, blob)`（把输入尺寸原样回显）是命名事实，不是措辞。
+- 本轮删掉的 5 条 + test_32 整份 = 6 处，都在两张票的"这一轮删的"那一行里点名。
+
+**删完刀数**：票 11 127 → 100；票 12 376 → 221；合计 503 → 321（削 182，36%）。
+

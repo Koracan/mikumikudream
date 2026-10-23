@@ -251,6 +251,61 @@ class TheShippedExitAgreesWithTheRegistryTest(unittest.TestCase):
 #  副本会红；一份没改过的副本不会。
 
 
+class TheAgreementCanGoRedTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc, cls.text = run_unit()
+        cls.table = declared_table(cls.text)
+        cls.payload = api_json_block(cls.text)
+        cls.rows = cls.payload.get("operators") or []
+
+    def test_the_control_arm_is_silent(self):
+        self.assertEqual(agreement_problems("the control arm", self.rows, self.table), [])
+
+    def test_flipping_one_operators_cell_turns_it_red_and_names_it(self):
+        rows = copy.deepcopy(self.rows)
+        victim = next(entry for entry in rows if entry["name"] == "version")
+        self.assertIs(victim[CELL], False, "the control group: version does not declare it => flipping it is a change")
+        victim[CELL] = True
+        problems = agreement_problems("the flipped exit", rows, self.table)
+        self.assertTrue(problems, "one operator's cell was flipped and the criterion is still green => it spins on nothing")
+        self.assertIn("version", "\n".join(problems))
+
+    def test_an_extra_declarer_the_exit_reports_differently_turns_it_red_and_names_it(self):
+        self.assertEqual(extra_declarer_problems(self.rows), [], "the control arm is red to begin with")
+        doctored = copy.deepcopy(self.rows)
+        victim = next(entry for entry in doctored if entry["name"] == "render_frame")
+        victim["visible"] = not victim["visible"]
+        problems = extra_declarer_problems(doctored)
+        self.assertTrue(problems, "a registered exception the exit reports the other way stayed green")
+        self.assertIn("render_frame", "\n".join(problems))
+
+    def test_dropping_one_operators_cell_turns_it_red_and_names_it(self):
+        rows = copy.deepcopy(self.rows)
+        for entry in rows:
+            if entry["name"] == "version":
+                del entry[CELL]
+                break
+        else:
+            self.fail("there is no version in the exit (the counter-evidence changed nothing)")
+        problems = agreement_problems("the trimmed exit", rows, self.table)
+        self.assertTrue(problems, "one operator's cell was dropped and the criterion is still green")
+        self.assertIn("version", "\n".join(problems))
+
+    def test_dropping_one_operators_cell_turns_it_red_and_names_it(self):
+        rows = copy.deepcopy(self.rows)
+        for entry in rows:
+            if entry["name"] == "version":
+                del entry[CELL]
+                break
+        else:
+            self.fail("there is no version in the exit (the counter-evidence changed nothing)")
+        problems = agreement_problems("the trimmed exit", rows, self.table)
+        self.assertTrue(problems, "one operator's cell was dropped and the criterion is still green")
+        self.assertIn("version", "\n".join(problems))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 if __name__ == "__main__":

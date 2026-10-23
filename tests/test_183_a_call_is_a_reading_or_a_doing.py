@@ -299,6 +299,23 @@ class TheReadingCellTest(unittest.TestCase):
                  len(self.readings["readings"]), len(self.readings["doings"])))
         print("[T183] the readings: %s" % json.dumps(self.readings["readings"]))
 
+    def test_a_missing_or_non_boolean_cell_is_red_and_names_the_operator(self):
+        payload = json.loads(json.dumps(self.readings["payload"]))
+        control, _readings, _doings = reading_cell_problems(payload)
+        self.assertEqual(control, [], "the control arm (this run's own exit) is not green: %s" % control)
+        victim = payload[OPERATORS_KEY][0]["name"]
+        payload[OPERATORS_KEY][0].pop(READING_CELL, None)
+        problems, _readings, _doings = reading_cell_problems(payload)
+        self.assertTrue(problems, "an operator whose cell was dropped went green => this criterion spins on"
+                                  " nothing")
+        self.assertIn(victim, "\n".join(problems))
+        payload = json.loads(json.dumps(self.readings["payload"]))
+        payload[OPERATORS_KEY][0][READING_CELL] = "false"
+        problems, _readings, _doings = reading_cell_problems(payload)
+        self.assertTrue(problems, "a cell that is a string went green => that cell is read as a yes/no")
+        self.assertIn(payload[OPERATORS_KEY][0]["name"], "\n".join(problems))
+        print("[T183] counter-proof arm: red as it must be -- %s" % "; ".join(problems))
+
 
 class OneCallIsOneAccountingLineTest(unittest.TestCase):
 
@@ -314,6 +331,23 @@ class OneCallIsOneAccountingLineTest(unittest.TestCase):
                                    len(self.readings["skipped"])))
         for line in self.readings["skipped"]:
             print("[T183]   not judged (the product did not run it): %s" % line)
+
+    def test_a_counter_proof_that_makes_a_doing_lose_its_line(self):
+        injected = self.readings["injected"]
+        self.assertIsNotNone(injected, "this launch judged no doing and no reading, so the counter-proof has"
+                                       " nothing to break")
+        row = injected["rows"].get(injected["doing"])
+        self.assertIsNotNone(row, "the injected launch printed no ARM line for %s:\n%s"
+                             % (injected["doing"], fold(text_of(injected["proc"]))))
+        self.assertTrue(one_line_refusal(row["said"], injected["doing"]),
+                        "a doing whose one accounting line was taken away was NOT refused by its own"
+                        " declaration: %r (the product said %r)"
+                        % (injected["doing"], row["said"]))
+        for wanted in ("'%s'" % injected["doing"], "a doing", "0 accounting line"):
+            self.assertIn(wanted, row["said"],
+                          "when it goes red it has to name what it judged, what the operator is declared as and"
+                          " how many lines landed: %s" % row["said"])
+        print("[T183] counter-proof arm: red as it must be -- %s" % row["said"])
 
 
 if __name__ == "__main__":

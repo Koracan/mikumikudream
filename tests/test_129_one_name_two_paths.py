@@ -659,6 +659,31 @@ class TheDeclarationTableSaysWhichPathTakesWhatTest(unittest.TestCase):
                          " requirement is its own refusal): %r" % params.get(PIN))
 
 
+class ThePinIsReallyLiveTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.fields, cls.stage = drive_launch({PIN_INJECTION: PIN_OFF}, label="injected")
+
+    def test_with_the_cell_dropped_the_wrong_model_is_silently_adopted(self):
+        self.assertEqual(self.fields.get("FACE_PIN_WRONG", []), [],
+                         "the pin fired although %s=%s was set: %r"
+                         % (PIN_INJECTION, PIN_OFF, self.fields.get("FACE_PIN_WRONG")))
+        reading = only(self.fields, "READING_PIN_WRONG")
+        self.assertIn("frame", reading,
+                      "the wrong model was adopted and the call did not run: %r" % reading)
+
+    def test_the_rest_of_the_run_is_unaffected_by_that_drop(self):
+        self.assertEqual(digest_of(self.stage, "new.jsonl"),
+                         digest_of(DRIVE_FIELDS["stage"], "new.jsonl"),
+                         "dropping the pin cell changed the product the interactive path writes")
+
+    def test_the_rest_of_the_run_is_unaffected_by_that_drop(self):
+        self.assertEqual(digest_of(self.stage, "new.jsonl"),
+                         digest_of(DRIVE_FIELDS["stage"], "new.jsonl"),
+                         "dropping the pin cell changed the product the interactive path writes")
+
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -582,24 +582,6 @@ class FailurePathTest(ProbeCase):
 
 class ContractTest(ProbeCase):
 
-    def test_the_action_list_is_untouched(self):
-        proc = run_probe(call("trigger_action", action="mmdm_action_new_project"))
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        found = {}
-        for line in proc.stdout.splitlines():
-            match = ACTION_LINE.match(line.strip())
-            if match:
-                found[match.group("name")] = line.strip()
-        self.assertEqual(len(found), 23, sorted(found))
-        self.assertIn("mmdm_action_view_gizmo", found, sorted(found))
-        self.assertIn("mmdm_action_view_grid", found, sorted(found))
-        self.assertIn("mmdm_action_view_axes", found, sorted(found))
-        self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
-        self.assertIn("mmdm_action_view_physics", found, sorted(found))
-        self.assertIn("key widgets=15/15", blob, blob)
-        self.assertIn("mmdm_action_export_baked_vmd", found, sorted(found))
-
     def test_the_entry_help_names_the_shot_and_says_it_is_not_a_judgement(self):
         proc = run_gui("--help", "python")
         blob = text_of(proc)

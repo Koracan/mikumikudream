@@ -85,6 +85,22 @@ class TheAgreementCanGoRedTest(unittest.TestCase):
     def setUpClass(cls):
         cls.rows = read_unit().session_decls()
 
+    def test_two_rows_over_one_implementation_are_red_and_named(self):
+        victim = self.rows[-1]["name"]
+        donor = self.rows[0]["impl"]
+        doctored = [dict(row, impl=donor) if row["name"] == victim else row for row in self.rows]
+        problems = row_problems(doctored)
+        self.assertTrue(problems, "two rows sharing one implementation stayed green => it spins on nothing")
+        self.assertIn(victim, "\n".join(problems))
+        self.assertIn(self.rows[0]["name"], "\n".join(problems))
+
+    def test_a_row_whose_implementation_cell_is_gone_is_red_and_named(self):
+        victim = self.rows[0]["name"]
+        doctored = [dict(row, impl=NO_IMPLEMENTATION) if row["name"] == victim else row for row in self.rows]
+        problems = row_problems(doctored)
+        self.assertTrue(problems, "a row with no implementation stayed green")
+        self.assertIn(victim, "\n".join(problems))
+
 
 #  这一族判不了的事（2026-10，判据不读源码之后）：下面几条原来逐字读源码文本，被读的那件事实
 #  （某个记号在哪个文件里出现过几次）没有任何读数能替它说话，所以随源码扫描一起删掉：

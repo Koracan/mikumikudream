@@ -280,6 +280,21 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
                         "naming the appearance assembled nothing (the viewport_assembly phase ran %r"
                         " time(s)): %s" % (calls, json.dumps(bracket["delta"])))
 
+    def test_putting_the_appearance_back_into_every_answer_turns_that_criterion_red(self):
+        control = carried_appearance_problems("an ordinary operator answer", self.ordinary_keys)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        control = carried_appearance_problems("the ordinary answer asked after the appearance was named",
+                                              self.after_the_naming)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+
+        every_answer = set(self.ordinary_keys) | set(APPEARANCE_CELLS)
+        problems = carried_appearance_problems("an ordinary operator answer", every_answer)
+        self.assertTrue(problems, "an answer that carries the identity and the shape of the batch"
+                                  " is still judged as fine => this criterion spins on nothing")
+        for name in APPEARANCE_CELLS:
+            self.assertIn(name, "\n".join(problems),
+                          "when it goes red it has to name the cell it judged: %s" % problems)
+
 
 
 if __name__ == "__main__":

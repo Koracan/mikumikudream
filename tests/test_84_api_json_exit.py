@@ -350,6 +350,184 @@ class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
         problems = exit_code_name_collision_problems(self.payload)
         self.assertEqual(problems, [], "\n".join(problems))
 
+    def test_the_help_page_renders_that_same_table(self):
+        self.assertEqual(self.unreadable, [],
+                         "a line in the %r section of the help page cannot be read as a row (this exit"
+                         " reports %r): %r" % (EXIT_CODES_HEADING, sorted(self.reported), self.unreadable))
+        self.assertIsNotNone(self.helped,
+                             "the help page renders no %r section although the exit reports %r"
+                             % (EXIT_CODES_HEADING, sorted(self.reported)))
+        problems = exit_code_agreement_problems(self.reported, self.helped)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+
+class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        _proc, cls.payload = api_exit()
+        entries = payload_operators(cls.payload)
+        _count, cls.name = max((len(entry.get("params") or []), str(entry.get("name")))
+                               for entry in entries)
+        cls.entry = [entry for entry in entries if str(entry.get("name")) == cls.name][0]
+        cls.declared = [str(param.get("name")) for param in cls.entry.get("params") or []]
+        cls.page_proc = run_mmdm("--help", cls.name)
+        cls.listing_proc = run_mmdm("--help")
+        print("[T84-reading] the counter-evidence reads --help %s (%d declared parameter(s)); the listing"
+              " is %d characters" % (cls.name, len(cls.declared), len(cls.listing_proc.stdout or "")))
+
+    def reading(self, text, rc=0):
+        return help_reading(self.name, FedReading(text, rc=rc), self.declared)
+
+    def cut_at_a_line_boundary(self):
+        return "".join((self.page_proc.stdout or "").splitlines(True)[:-1])
+
+
+    def test_a_complete_reading_is_judged_well_formed(self):
+        for label, proc, problems in (self.reading(self.page_proc.stdout),
+                                      listing_reading(self.listing_proc)):
+            self.assertEqual(problems, [], "%s was judged short although it is the real reading" % label)
+
+
+    def test_a_reading_that_came_back_with_zero_characters_is_named_as_this_runs_reading(self):
+        reading = self.reading("")
+        self.assertTrue(reading[2], "a reading that came back with 0 characters was judged well formed")
+        report = short_reading_report(*reading)
+        print("[T84-reading] the same reading, 0 characters, rc=0:\n%s" % report)
+        self.assertIn(SHORT_READING_MARK, report)
+        self.assertIn(self.name, report)
+        self.assertIn("0 character", report)
+        self.assertIn(self.declared[0], report,
+                      "the report has to name which rows are missing: %s" % report)
+        self.assertNotIn("does not render", report,
+                         "a short reading must not be told as the product not rendering it: %s" % report)
+        with self.assertRaises(ShortReading):
+            require_well_formed([reading])
+
+    def test_a_page_that_lost_its_last_row_is_named_as_this_runs_reading(self):
+        page = self.cut_at_a_line_boundary()
+        reading = self.reading(page)
+        self.assertTrue(reading[2], "a page that lost its last parameter row was judged well formed")
+        report = short_reading_report(*reading)
+        print("[T84-reading] the same page, cut at a line boundary:\n%s" % report)
+        self.assertIn(SHORT_READING_MARK, report)
+        self.assertIn(self.name, report)
+        self.assertIn("%d character" % len(page), report,
+                      "the report has to say how many characters came back: %s" % report)
+        self.assertIn(self.declared[-1], report,
+                      "the report has to name which row is missing: %s" % report)
+        self.assertNotIn("does not render", report)
+
+    def test_a_listing_that_stops_inside_a_pair_is_named_as_this_runs_reading(self):
+        text = "".join((self.listing_proc.stdout or "").splitlines(True)[:-1])
+        reading = listing_reading(FedReading(text))
+        self.assertTrue(reading[2], "a listing that lost its last summary line was judged well formed")
+        report = short_reading_report(*reading)
+        print("[T84-reading] the same listing, cut inside a pair:\n%s" % report)
+        self.assertIn(SHORT_READING_MARK, report)
+        self.assertIn("stops in the middle of a pair", report)
+
+    def test_a_complete_reading_that_disagrees_with_the_exit_still_reds(self):
+        page = run_mmdm("--help", self.name)
+        shape = help_reading(self.name, page, self.declared)
+        self.assertEqual(shape[2], [], "the real page of %s is not well formed: %r"
+                         % (self.name, shape[2]))
+        table = help_param_table(page.stdout)
+        declared = {str(param["name"]): bool(param["required"]) for param in self.entry["params"]}
+        declared.pop(self.declared[-1])
+        problems = set_problems("params(%s)" % self.name, set(table), set(declared),
+                                "the per-operator parameter sets (the table the help renders vs the"
+                                " one the exit reports)")
+        print("[T84-reading] a complete reading against a declaration that lost --%s: %s"
+              % (self.declared[-1], problems[0]))
+        self.assertTrue(problems, "a declaration that disagrees with a complete reading stayed green")
+        self.assertIn(self.declared[-1], problems[0])
+
+
+    def test_without_the_shape_check_the_same_reading_blames_the_product(self):
+        helped = FedReading("")
+        table = help_param_table(helped.stdout)
+        declared = {param["name"]: bool(param["required"]) for param in self.entry["params"]}
+        problems = set_problems("params(%s)" % self.name, set(table), set(declared),
+                                "the per-operator parameter sets (the table the help renders vs the"
+                                " one the exit reports)")
+        print("[T84-reading] the same reading without the shape check: %d problem(s), the first one:"
+              " %s" % (len(problems), problems[0]))
+        self.assertTrue(problems, "an empty reading has to come out as today's wording without the check")
+        self.assertIn("the params(%s) side does not" % self.name, " ".join(problems))
+        self.assertIn(self.declared[-1], " ".join(problems))
+        self.assertNotIn(SHORT_READING_MARK, " ".join(problems))
+        evidence = both_sides(self.entry, table, helped, problems)
+
+    def test_a_reading_that_came_back_with_zero_characters_is_named_as_this_runs_reading(self):
+        reading = self.reading("")
+        self.assertTrue(reading[2], "a reading that came back with 0 characters was judged well formed")
+        report = short_reading_report(*reading)
+        print("[T84-reading] the same reading, 0 characters, rc=0:\n%s" % report)
+        self.assertIn(SHORT_READING_MARK, report)
+        self.assertIn(self.name, report)
+        self.assertIn("0 character", report)
+        self.assertIn(self.declared[0], report,
+                      "the report has to name which rows are missing: %s" % report)
+        self.assertNotIn("does not render", report,
+                         "a short reading must not be told as the product not rendering it: %s" % report)
+        with self.assertRaises(ShortReading):
+            require_well_formed([reading])
+
+    def test_a_page_that_lost_its_last_row_is_named_as_this_runs_reading(self):
+        page = self.cut_at_a_line_boundary()
+        reading = self.reading(page)
+        self.assertTrue(reading[2], "a page that lost its last parameter row was judged well formed")
+        report = short_reading_report(*reading)
+        print("[T84-reading] the same page, cut at a line boundary:\n%s" % report)
+        self.assertIn(SHORT_READING_MARK, report)
+        self.assertIn(self.name, report)
+        self.assertIn("%d character" % len(page), report,
+                      "the report has to say how many characters came back: %s" % report)
+        self.assertIn(self.declared[-1], report,
+                      "the report has to name which row is missing: %s" % report)
+        self.assertNotIn("does not render", report)
+
+    def test_a_listing_that_stops_inside_a_pair_is_named_as_this_runs_reading(self):
+        text = "".join((self.listing_proc.stdout or "").splitlines(True)[:-1])
+        reading = listing_reading(FedReading(text))
+        self.assertTrue(reading[2], "a listing that lost its last summary line was judged well formed")
+        report = short_reading_report(*reading)
+        print("[T84-reading] the same listing, cut inside a pair:\n%s" % report)
+        self.assertIn(SHORT_READING_MARK, report)
+        self.assertIn("stops in the middle of a pair", report)
+
+    def test_a_complete_reading_that_disagrees_with_the_exit_still_reds(self):
+        page = run_mmdm("--help", self.name)
+        shape = help_reading(self.name, page, self.declared)
+        self.assertEqual(shape[2], [], "the real page of %s is not well formed: %r"
+                         % (self.name, shape[2]))
+        table = help_param_table(page.stdout)
+        declared = {str(param["name"]): bool(param["required"]) for param in self.entry["params"]}
+        declared.pop(self.declared[-1])
+        problems = set_problems("params(%s)" % self.name, set(table), set(declared),
+                                "the per-operator parameter sets (the table the help renders vs the"
+                                " one the exit reports)")
+        print("[T84-reading] a complete reading against a declaration that lost --%s: %s"
+              % (self.declared[-1], problems[0]))
+        self.assertTrue(problems, "a declaration that disagrees with a complete reading stayed green")
+        self.assertIn(self.declared[-1], problems[0])
+
+    def test_without_the_shape_check_the_same_reading_blames_the_product(self):
+        helped = FedReading("")
+        table = help_param_table(helped.stdout)
+        declared = {param["name"]: bool(param["required"]) for param in self.entry["params"]}
+        problems = set_problems("params(%s)" % self.name, set(table), set(declared),
+                                "the per-operator parameter sets (the table the help renders vs the"
+                                " one the exit reports)")
+        print("[T84-reading] the same reading without the shape check: %d problem(s), the first one:"
+              " %s" % (len(problems), problems[0]))
+        self.assertTrue(problems, "an empty reading has to come out as today's wording without the check")
+        self.assertIn("the params(%s) side does not" % self.name, " ".join(problems))
+        self.assertIn(self.declared[-1], " ".join(problems))
+        self.assertNotIn(SHORT_READING_MARK, " ".join(problems))
+        evidence = both_sides(self.entry, table, helped, problems)
+
 
 
 

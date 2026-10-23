@@ -285,6 +285,26 @@ class TheEvidenceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
                          "the evidence request carries the digest value cell, so the two requests are not"
                          " two requests after all")
 
+    def test_putting_the_evidence_back_into_every_answer_turns_that_criterion_red(self):
+        control = carried_evidence_problems("an ordinary operator answer", self.ordinary_keys)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        control = carried_evidence_problems("the ordinary answer asked after the evidence was named",
+                                            self.after_the_naming)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+
+        every_answer = set(self.ordinary_keys) | set(EVIDENCE_CELLS)
+        problems = carried_evidence_problems("an ordinary operator answer", every_answer)
+        self.assertTrue(problems, "an answer that carries the product is still judged as fine =>"
+                                  " this criterion spins on nothing")
+        for name in EVIDENCE_CELLS:
+            self.assertIn(name, "\n".join(problems),
+                          "when it goes red it has to name the cell it judged: %s" % problems)
+        with_the_digest = set(self.named_keys) | {DIGEST_CELL}
+        problems = carried_digest_problems("the evidence request answer", with_the_digest)
+        self.assertTrue(problems, "an evidence answer that carries the edit-data digest is still judged as"
+                                  " fine => this criterion spins on nothing")
+        self.assertIn(DIGEST_CELL, "\n".join(problems))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
