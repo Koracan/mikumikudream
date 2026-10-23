@@ -11,3 +11,62 @@
 - [ ] "换形"清单单列：哪几条是按换形次序换成读数 / 退出码 / 闭集标记，而不是直接删
 - [ ] 票面 Comments 记下复核结论（放行，或点名改判哪几条）
 - [ ] 清单本身不改任何测试文件
+
+## Comments
+
+### 02 实施完成：清单已交，待用户复核
+
+清单文件：`.scratch/test-corpus-pruning/scan.md`（1150 行，其中第 2 节是 560 行判词）。
+复核结论：**待用户复核**。用户放行之前，03~15 不要按这张表动手。
+
+实测计数（与 `scan.md` 第 1 节逐字一致）
+
+- 用例全集 4135 条 / 268 模块（`20261023T070108Z-fast-j6` + `20261023T071943Z-full-j6` + `20261023T070521Z-self-test-j6` 的 `kind=case` 并集，逐条对得上 ast 索引，0 条缺、0 条多）
+- 模糊带 560 条 / 143 模块（票面旧数字 534）：判删 76、判留 452、换形 32
+- 判删分性质：措辞 45、内部形状与诊断串 23、计数与顺序 6、旧物已删 2
+- 判留分类：自报读数 212、格子名·算子名·退出码 163、产品行为 46、结构事实 13、盘上字节 12、i18n 完整性 3、随包文档带 sha256 3
+- 换形分次序：读产品已有读数 24（H1）、读器械自报 8（H2）
+- 整份删的模块：`test_31_fold_boundary`（6 条；5 条在本表且全判删，第 6 条 `test_the_self_check_tolerance_is_unchanged` 钉 `TOLERANCE_TEXT`，同一份新旧对照形状，随模块一起去）
+
+与票面旧数字的差异（口径不同，不是漏扫）
+
+- 模糊带 560 vs 534：旧口径把「单 token 的读数格」与「散文句子」算在同一族。本票把 181 条只钉英文散文的（`assertIn('single frame', proc.stdout)` 那种）摘出去归 05 的严格族，把 `name=value` 单元行与 `[MARKER]` 行补进来——后者才是"看起来像措辞、其实可能是产品面"的核心。
+- 三类严格数：本票只做粗测作对照。类目一（新旧对照）按 64-hex 字面量 + 名字口径 59 条 / 38 文件，类目二（旧物已删）按名字口径 67 条 / 35 文件，与票面的 122 / 49 同量级但口径不同；真正的类目一、二计数归 03。本表判删的 76 条里只有 2 条是旧物已删形状（本表 153、358），不与之重叠。
+
+扫描命令（可重放，四步）
+
+1. 用例全集：三份绿读数里每条 `kind=case` 的 `case` 字段取并集 → 4135 条 / 268 模块。
+2. file:line：对 `tests/test_*.py` 做 `ast` 走查（`Class.method` 与模块级 `test_*`），记 `lineno`。
+3. 断言抽字面量：`ast` 走查 `assert*`；`assertIn`/`assertEqual`/`assertNotEqual`/`assertNotIn`/`assertRegex`/`assertAlmostEqual`/`assertIs` 取前两个参数，其余取第一个；只留 `ast.Constant` 的字符串。
+4. 分流：目标表达式匹配 `stdout|stderr|blob|text|help|usage|doc|txt|payload|raw|log|output|lines|read()|read_text` 的进候选（741 条 / 153 模块）；字面量按 `--flag` / `[MARKER]` / snake_or_dotted / `name=value` / 单 token 分流的进本表（560 条），只剩散文的 181 条归 05。
+
+用例存在性核对脚本的原始输出
+
+```
+rows in section 2: 560
+case names not in the 4135 union: 0 []
+file:line mismatches: 0 []
+duplicate rows: []
+verdict counts from rows: {'留': 452, '删': 76, '换形': 32}
+modules covered: 143
+summary: 判删 76，判留 452，换形 32
+summary: 560 条用例 / 143 个模块
+```
+
+即：列了 560 条，全部命中三档并集的 case 记录，0 条不存在；file:line 逐条核过 560 条（读那一行必须以 `def <用例名>(` 开头），0 条对不上；无重复行。
+
+- 第 2 节 560 行 / 判删 76 / 判留 452 / 换形 32 / 覆盖 143 模块，与本节计数逐字一致
+- 整份删的模块 1 个，剩余未命中的 1 条与它的去向写在第 3 节
+- 换形 32 条单列在第 4 节，每条写明现在钉什么、该读哪一份读数
+- 附录列了 18 组「同一句判法在多处各判一遍」，供 07~15 收拢时照单子砍
+
+范围
+
+- 本票没有改任何 `tests/` / `src/` / `tools/` 文件；`git diff --name-only` 只含 `.scratch/` 下的两个文件（`scan.md` 与本票面）
+- 扫描中间件（ast 索引、断言表、判词表、三档并集）不是交付物，未进提交，留在 `.dsh/scan-02/`（已被 `.gitignore` 的 `.dsh` 覆盖）；用上面四步可以重算第 1 节的每个数
+- 没跑任何档位：本票只读三份基线读数，不产生新读数
+
+我认为需要用户拍板的两处口径分歧
+
+1. **拒因前缀码算不算产品面**：`collapse.source_not_reproducible` / `motion_edit.source_not_reproducible` / `internal_ik.invalid_constraint` 这类「`模块.原因:` + 句子」的拒因串，我判了**换形**（读答案里的 code/refusal 格或退出码），因为重命名一段未在任何文档里登记的串是合法改动。若用户认为「哪一条拒绝」必须由这个码指认，这 8 条（本表 104/106/121/282/325/334/336/354）应改判为**留**。
+2. **精确计数格算不算措辞**：`key widgets=15/15`（14 个模块各钉一遍）、`[OK] eval_probe: 8 checks passed`、`constraints=10 links=47` 我判了**留**（自报读数），但它们钉的是当天的计数，加一个控件或一条检查就会同时红。若要按误咬轴从严，这一族应改判为换形（读"找到几个"与"应有几个"两个独立的格）。
