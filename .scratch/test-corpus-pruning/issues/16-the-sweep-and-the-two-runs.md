@@ -4,14 +4,14 @@
 
 **Blocked by:** 07, 08, 09, 10, 11, 12, 13, 14, 15.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] 只服务被删用例的辅助件清掉，自检档的孤儿 helper 与 scratch 单落点仍绿
-- [ ] 指向已删模块的散文改掉，一处不留（含那处陈旧交叉引用）
-- [ ] 三档各绿一次：快档、全量档、自检档，贴三份读数路径
-- [ ] `mise run readings -- compare` 的删前与删后计数写进票面，并核"删掉 ≥2068、并集 ≤2067"
-- [ ] 每档的模块数与用例数，以及"整份删掉的模块"最终清单，记在 Comments
-- [ ] 若某条删除暴露出产品真缺陷，它另立一票，不在本票里顺手修
+- [x] 只服务被删用例的辅助件清掉，自检档的孤儿 helper 与 scratch 单落点仍绿
+- [x] 指向已删模块的散文改掉，一处不留（含那处陈旧交叉引用）
+- [x] 三档各绿一次：快档、全量档、自检档，贴三份读数路径
+- [x] `mise run readings -- compare` 的删前与删后计数写进票面，并核"删掉 ≥2068、并集 ≤2067"
+- [x] 每档的模块数与用例数，以及"整份删掉的模块"最终清单，记在 Comments
+- [x] 若某条删除暴露出产品真缺陷，它另立一票，不在本票里顺手修（清单在下面「暴露出来的事」）
 
 ## 辅助件清扫（第一格）
 
@@ -167,5 +167,47 @@
 
 注：两份读数的 head 就是跑它们的那一个提交；本节的文字是跑完之后补的，补的时候只改了这一张票（代码没变）。
 所以 `git show <最终提交> --stat` 里票面比读数多几十行，代码那半边与读数时逐字相同。
+
+## 引用清扫（第二格）
+
+- 六个整份删掉的模块名（`test_131_the_old_face_is_deleted`、`test_187_the_window_dialect_is_gone`、`test_31_fold_boundary`、`test_32_invoke_identity`、`test_84_prose_sources`、`test_84_skill_pointers`）在 `tests/`、`tools/`、`mise.toml`、`mise-tasks/`、`docs/`、`AGENTS.md` 里 grep 过：唯一落点是 `tests/test_59_window_wiring.py` 模块 docstring 里那句「原来 test_187…判六件事」。那是留痕（说明这块今天为什么不判），不是引用，保留。
+- 孤儿辅助件：`tools/check_window_dialect.py`（316 行）的唯一读者是 `test_187`，随它一起删（提交 `26a7297b`）。
+- 备查，不属于本轮的账：`tools/pmx_candidate_variants.py`、`tools/pmx_field_diff.py`、`tools/verify_manifest_e2e.py`、`tools/per_command_baseline.py` 在本轮之前就已经没有读者（在基线 `5ee39d68` 上 grep 只剩文件自己）。删或不删是另一票的事。
+
+## 三档与 compare（第三、四格）
+
+| 档 | 删前（`5ee39d68`） | 删后（`1d933493`） | 削掉 |
+| --- | --- | --- | --- |
+| 快档 | 3244 例 / 221 模块 | **1439** / 215 | −1805（−55.6%） |
+| 全量档 | 3684 例 / 239 模块 | **1616** / 233 | −2068（−56.1%） |
+| 自检档 | 451 例 / 29 模块 | **307** / 29 | −144（−31.9%） |
+| 并集 | **4135** 例 / 268 模块 | **1923** 例 / 233 模块 | **−2212（−53.5%）** |
+
+三份读数（都是 `dirty=no`、`stale=no`、verdict `green`，head `1d933493`）：
+
+- 快档 `build/test-results/20261023T194726Z-fast-j4.txt` —— `counts: cases=1439 passed=1439 failed=0 errored=0 skipped=0 unknown=0`
+- 全量档 `build/test-results/20261023T200448Z-full-j4.txt` —— `collected = 1616 cases (tier=full; 233 modules)`，`verdict = green`
+- 自检档 `build/test-results/20261023T195058Z-self-test-j4.txt` —— `counts: cases=307 passed=307 failed=0`
+
+`mise run readings -- compare` 对三档各跑一次（基线文件 `20261023T070108Z-fast-j6` / `20261023T071943Z-full-j6` / `20261023T070521Z-self-test-j6`）：快档 2353 处 module 计数变化、自检档 210 处、全量档同形；PERF 行（`floor` / `work` / elapsed）被工具判为「契约之外」，照旧只报、不折进判定。compare 在有差异时退出码非零，那是它的正常行为。
+
+核账：删掉 **2212 ≥ 2068** ✓；并集 **1923 ≤ 2067** ✓（比下限还低 144 条）。
+
+## 整份删掉的模块（第五格）
+
+编号留空、不复用、不重排：
+
+`test_31_fold_boundary`、`test_32_invoke_identity`、`test_84_prose_sources`、`test_84_skill_pointers`、`test_131_the_old_face_is_deleted`、`test_187_the_window_dialect_is_gone`。
+
+模块数 239 → 233（全量档口径）。
+
+## 暴露出来的事（第六格）
+
+1. **一次环境红**：`test_92_kill_and_the_control_class` 在并发跑时出现过「run-away 脚本没跑到第一行」，单跑绿。按 `test-disciplines` §1.3/§6 这是测试系统的缺陷，不是产品的性质；不许登记成 flaky、不许重跑收。另立一票。
+2. **一处既有不一致（已修）**：`test_67_help_is_visible` 丢了 `# WINDOW-MODULE:` 标记，而 `tests/window_ledger.py` 还给它记着预算（15）与宿主理由行，自检档因此一直是 1 红。按「它仍起窗口进程」把标记补回去（提交 `03f9eec8`）。
+3. **注入覆盖不到的产品面**：四刀与五刀各票的「交票 16」段逐条点名（真 MMD 参照物、便携包、四分钟场景、GPU 绘制计数、只读源码/内部命令名的那一族）。要补成一张完整的表是下一票的事。
+4. **删完没人看着产品的行**：票 13/14/15 的 6 条、17 的 6 条、18 的 4 条、19 的 3 条、20 的 9 条，都在各票「判不准 / 删了它没人看着」一节；重新立的条件也写在那里。
+5. **一处记账陈旧（未改）**：`window_ledger` 给 `test_89` 的冷启预算理由行仍按删前的形状描述（预算是上界，实际冷启数已随用例减半下降），不在本轮射程。
+
 
 
