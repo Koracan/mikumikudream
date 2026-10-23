@@ -64,14 +64,6 @@ EXEMPTIONS = {
      "TheRemovedEntryNameIsNotAnEntryTest.setUpClass"):
         "the refusal arm: the removed entry name is handed in on purpose, to prove the front end answers"
         " 'no entry named' instead of running something",
-    ("tests/test_184_the_window_takes_input_and_acts.py",
-     "TheWindowDoesTheSameThingAsBeforeTest.arm_problems"):
-        "the baseline arm: the frozen binary from before this change only speaks the old entry name and --op",
-    ("tests/test_184_the_window_takes_input_and_acts.py",
-     "TheWindowDoesTheSameThingAsBeforeTest.test_the_named_refusals_end_the_same_way"):
-        "the baseline arm of the refusals: the frozen binary only speaks the old entry name and --op",
-    ("tests/test_186_the_probe_takes_a_script.py", "run_the_frozen_op_arm"):
-        "the baseline arm: the frozen binary from before this change only speaks the old entry name and --op",
 }
 
 
