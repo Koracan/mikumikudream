@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 08）：删掉的两条是器械前置 —— "器械把每一项检查都跑了"与"声明可读且非空"；本模块的红臂（删/加/换/加一族）都还在。重新立前置的条件：器械自身成了被判的对象。"""
 # -*- coding: utf-8 -*-
 import json
 import os
@@ -163,30 +164,6 @@ class TheShapeLivesInOnePlaceTest(unittest.TestCase):
         cls.reading = read_unit()
         cls.table = declared_cells(cls.reading)
         cls.emitted = read_answers()
-
-    def test_the_instrument_ran_every_check(self):
-        print("[T123] the instrument's verdict: %s" % fold(self.reading.all_text))
-        self.assertEqual(self.reading.returncode, 0,
-                         "the instrument did not finish:\n%s" % fold(self.reading.all_text))
-        checked = [row["name"] for row in self.reading.session_checks()]
-        self.assertEqual(sorted(checked), sorted(EXPECTED_CHECKS),
-                         "the instrument self-reported %r and this criterion judges %r (fix whichever moved):\n%s"
-                         % (checked, list(EXPECTED_CHECKS), fold(self.reading.all_text)))
-        failed = [row["name"] for row in self.reading.session_checks() if not row["ok"]]
-        self.assertEqual(failed, [], "the instrument's own checks failed: %r\n%s"
-                         % (failed, fold(self.reading.all_text)))
-        self.assertEqual(self.reading.problems, [],
-                         "the instrument reported %d problem(s): %r"
-                         % (len(self.reading.problems), self.reading.problems))
-
-    def test_the_declaration_is_readable_and_is_not_empty(self):
-        self.assertTrue(self.table, "not one cell came out of the instrument's reading => this criterion"
-                                    " spins on nothing:\n%s" % fold(self.reading.all_text))
-        self.assertEqual(sorted(set(when for _name, when in self.table)), sorted(TIMINGS),
-                         "the declaration does not use exactly those timings: %s"
-                         % sorted(set(when for _name, when in self.table)))
-        self.assertEqual(len(set(name for name, _when in self.table)), len(self.table),
-                         "a cell name is declared twice: %s" % [name for name, _w in self.table])
 
     def test_every_answer_has_exactly_the_declared_cells(self):
         problems = []

@@ -4,7 +4,7 @@
 原来 test_the_graph_slot_is_named... 钉住 ticket 17 写下的旧摘要常量；那是旧录制读数。
 现在判同一次 run 的 edit_before/edit_after 相等且 edit_unchanged=true，不钉历史值。
 重新立旧摘要 pin 的条件：重放一次历史验收，写在票面，不进测试。
-"""
+第四刀（票 08）：删掉的"graph 格被命名且一次 scrub 不记编辑"与同模块的"纯时间轴 scrub 让栈空着"判同一件事（后者断言更多）；重新立的条件：graph 格单独成为一条产品读数。"""
 # 本模块不起窗口进程：读数走 mmdm.exe 的算子面，所以它不在 WINDOW_COLD_START_BUDGETS 与 WINDOW_HOST_REASONS 里
 import json
 import os
@@ -788,21 +788,6 @@ class EditDigestCoverageTest(unittest.TestCase):
         print("[t17] digest 1: the original %s / the byte-for-byte copy %s / one camera key changed %s"
               % (dump_a["edit_before_sha256"][:16], dump_b["edit_before_sha256"][:16],
                  dump_c["edit_before_sha256"][:16]))
-
-    def test_the_graph_slot_is_named_and_a_scrub_records_no_edit(self):
-        proc, data = timeline_dump("digest-pendulum-scrub5", PENDULUM_PMX, PENDULUM_VMD,
-                                   "--scrub", "5")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(data["edit_graph"], "graph=absent",
-                         "the graph cell is not the named value: %r" % (data["edit_graph"],))
-        self.assertTrue(data["edit_before_sha256"], "the digest cell is empty")
-        self.assertEqual(data["edit_after_sha256"], data["edit_before_sha256"],
-                         "a scrub with no edit changed the digest: %s -> %s"
-                         % (data["edit_before_sha256"], data["edit_after_sha256"]))
-        self.assertTrue(data["edit_unchanged"])
-        self.assertEqual(data["undo_depth"], 0)
-        print("[t17] digest 2+3: edit_digest() = %s, edit_graph=%s"
-              % (data["edit_before_sha256"][:16], data["edit_graph"]))
 
 
 if __name__ == "__main__":

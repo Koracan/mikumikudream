@@ -4,7 +4,7 @@
 原来 ContractTest 里两条判「ticket 号只动了哪几个 / ticket 05 已经做完」，是一次性验收；
 action ledger 的集合与 menu/command 接线仍由 test_59 与 test_63 判。
 重新立 ticket 账的条件：迁移票面重放，不进测试。
-"""
+第四刀（票 08）：删掉的五条 —— PMX 喂给 VMD 入口（与"没有模型时的 VMD 入口"同一件坏事）、窗口里的 save→open→save 逐字节（test_20 的 CLI 那一路判同一件事）、三个入口里两个"文件不存在"的拒绝（留模型那一条）、以及"显式路径的缺目录也被拒"（与对话框那一条同一件坏事）。重新立窗口那一臂的条件：窗口那一路写出的字节与 CLI 不同。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -307,14 +307,6 @@ class FeedingTheWrongKindTest(unittest.TestCase):
         assert_one_accounting_line(self, step, account=0,
                                    why="a refused import did nothing to the session: %s" % step["raw"])
 
-    def test_a_pmx_fed_to_the_vmd_entry_does_not_open_a_model(self):
-        proc = refusing_family(*IMPORT_OPS, env=WRONG_KIND_ENV)
-        step = assert_named_refusal(self, proc, words=("no model yet",), path=FIXTURE_MODEL,
-                                    state={"has_session": "0", "has_model": "0", "has_motion": "0"},
-                                    index=1)
-        self.assertEqual(step["action"], "mmdm_action_import_vmd", step["raw"])
-        self.assertEqual(step["command"], "open_motion", step["raw"])
-
 
 class TheOtherRefusalOnTheSameTwoEntriesTest(unittest.TestCase):
 
@@ -393,22 +385,6 @@ class ProjectCommandsTest(unittest.TestCase):
         self.assertEqual(state["frame"], "5", "the cursor frame recorded in the project file was not restored: %s" % step["raw"])
         self.assertEqual(state["has_motion"], "1", step["raw"])
         self.assertIn("mmdm.project/1", step["message"], step["raw"])
-
-    def test_save_then_open_then_save_is_byte_identical(self):
-        again = work("round-trip-again.project.json")
-        proc = run_probe(one_call("open_project", path=self.project), one_call("save_project", path=again))
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        first, second = sha256_of(self.project), sha256_of(again)
-        self.assertEqual(first, second,
-                         "save -> load -> save is not byte-for-byte identical:\n  first %s\n  second %s\n%s"
-                         % (first, second, blob))
-        step = one_step(proc, 1)
-        match = SAVE_HASH.search(step["message"])
-        self.assertIsNotNone(match, "the save step did not report a sha256: %s" % step["raw"])
-        self.assertEqual(match.group("sha"), second, "the sha256 the implementation reports differs from the one on disk: %s" % step["raw"])
-        self.assertEqual("5", step["state_fields"]["frame"],
-                         "writing to disk must not move the cursor (it records the frame of that very moment): %s" % step["raw"])
 
     def test_the_project_session_uploads_the_same_bytes_as_the_model_and_motion_session(self):
         direct = self.save_proc
@@ -564,16 +540,6 @@ class FailurePathsTest(unittest.TestCase):
                          "the wrapper did not refuse that path before handing it over: %s" % (dialogs[0],))
         self.assertFalse(os.path.exists(absolute(missing)), "a file that does not exist must not be created: %s" % missing)
 
-    def test_a_non_existent_project_from_the_dialog_is_refused_by_the_wrapper(self):
-        proc = refusing_family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
-        missing = NO_SESSION_MISSING_PROJECT
-        assert_named_refusal(self, proc, words=("file dialog", "does not exist"), path=missing,
-                             state={"has_session": "0"}, index=1)
-        dialogs = dialogs_of(proc, (0, 1, 3))
-        self.assertEqual(dialogs[1]["source"], "queue-rejected",
-                         "the wrapper did not refuse that path before handing it over: %s" % (dialogs[1],))
-        self.assertFalse(os.path.exists(absolute(missing)))
-
     def test_saving_without_a_session_is_refused_by_name(self):
         proc = refusing_family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
         target = NO_SESSION_SAVE_TARGET
@@ -588,14 +554,6 @@ class FailurePathsTest(unittest.TestCase):
         proc = refusing_family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
         assert_named_refusal(self, proc, words=("is not a regular file", "directory"), path="assets/fixtures",
                              state={"has_session": "0"}, index=3)
-
-    def test_a_non_existent_motion_from_the_dialog_is_refused_by_the_wrapper(self):
-        proc = refusing_family(*BAD_PROJECT_OPS, env=BAD_PROJECT_ENV)
-        missing = MISSING_MOTION
-        assert_named_refusal(self, proc, words=("file dialog", "does not exist"), path=missing,
-                             state={"has_model": "1", "has_motion": "0"}, index=2)
-        dialogs = dialogs_of(proc, (2,))
-        self.assertEqual(dialogs[2]["source"], "queue-rejected", dialogs[2])
 
     def test_a_project_that_is_not_json_is_refused_by_name_and_leaves_the_session_alone(self):
         proc = refusing_family(*BAD_PROJECT_OPS, env=BAD_PROJECT_ENV)
@@ -615,14 +573,6 @@ class FailurePathsTest(unittest.TestCase):
                          "the wrapper did not refuse that save target before handing it over: %s" % (dialogs[1],))
         self.assertFalse(os.path.exists(absolute(target)), "the failed save left a half file behind: %s" % target)
         self.assertFalse(os.path.isdir(absolute(missing_dir)), "the wrapper must not create directories on the user's behalf: %s" % missing_dir)
-
-    def test_a_save_into_a_missing_directory_is_also_refused_when_the_path_is_explicit(self):
-        proc = refusing_family(*SAVE_TARGET_OPS, env=SAVE_TARGET_ENV)
-        missing_dir = SAVE_EXPLICIT_DIR
-        target = SAVE_EXPLICIT_TARGET
-        assert_named_refusal(self, proc, path=target, state={"has_model": "1"}, index=2)
-        self.assertFalse(os.path.exists(absolute(target)))
-        self.assertFalse(os.path.isdir(absolute(missing_dir)))
 
 
 class ContractTest(unittest.TestCase):

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「worst-case.vmd: file level read then write is byte for byte」），3 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「worst-case.vmd: file level read then write is byte for byte」），3 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 08）：删掉的三条是 —— 十二个样本的自检全绿（措辞 + 聚合；逐字节那条由真实产物与 test_25 判）、以及"折叠仍拒绝不可复现的源"和"文件级自检仍报告它复现不了什么"两条（与 test_25_interleaved_tracks 是同一件坏事的第二、第三处来源）。重新立的条件：那两处在 test_25 被删而此处是唯一来源。"""
 import os
 import re
 import shutil
@@ -192,14 +193,6 @@ class FileLevelRoundTripTest(unittest.TestCase):
         print(proc.stdout)
         cls.proc = proc
 
-    def test_selftest_is_green_on_the_real_products_and_the_twelve_samples(self):
-        self.assertEqual(self.proc.returncode, 0, "mmdm_io_selftest is red:\n" + self.proc.stdout[-4000:])
-        self.assertNotIn("[FAIL]", self.proc.stdout)
-        for path in self.files:
-            name = os.path.basename(path)
-            self.assertIn("[INFO] %s: " % name, self.proc.stdout, "%s was not reached by the self-check" % name)
-            self.assertIn("%s: file level read then write is byte for byte" % name, self.proc.stdout)
-
     def test_the_real_mmd_product_is_byte_for_byte(self):
         source = mmd_authored(*CAM_AUTHORED_REL)
         self.assertEqual(sha256_of(source), CAM_AUTHORED_SHA, "the external product has been changed: first confirm that it is still the product of that MMD v9.32 run")
@@ -257,45 +250,6 @@ class TheJudgementWasNotRelaxedTest(unittest.TestCase):
         with open(cls.visible_path, "wb") as handle:
             handle.write(ik_visible_bytes())
 
-    def test_collapse_still_refuses_a_source_it_cannot_reproduce(self):
-        output = os.path.join(WORK, "ik-visible.collapsed.vmd")
-        if os.path.exists(output):
-            os.remove(output)
-        proc = run_mmdm("collapse", "--model", WORST_CASE_MODEL, "--motion", self.visible_path,
-                        "--output", output)
-        text = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0,
-                            "a source that does not fit was taken for reproducible -- has the criterion been relaxed to 'matching at record level'?\n" + text)
-        match = re.search(r"first difference is at byte (\d+)", text)
-        self.assertIsNotNone(match, "the error must name the first differing offset\n" + text)
-        at = int(match.group(1))
-        bone_end = 54 + 1 * 111
-        self.assertGreaterEqual(at, bone_end,
-                                "the first difference must land **after** the bone section (which ends at byte %d), actual byte %d\n%s" % (bone_end, at, text))
-        print("[INFO] ik-visible.vmd: collapse refused, first difference at byte %d (the bone section ends at byte %d)" % (at, bone_end))
-        for line in text.splitlines():
-            if "source_not_reproducible" in line:
-                print("[INFO] " + line.strip()[:400])
-        self.assertFalse(os.path.isfile(output), "a refusal must not leave a half-finished output behind")
-
-
-    def test_the_self_check_still_reports_what_it_cannot_reproduce(self):
-        if not os.path.isfile(IO_SELFTEST):
-            raise unittest.SkipTest("no build/mmdm_io_selftest.exe (run mise run build first)")
-        out_dir = os.path.join(WORK, "selftest-refused")
-        shutil.rmtree(out_dir, ignore_errors=True)
-        os.makedirs(out_dir, exist_ok=True)
-        proc = subprocess.run([IO_SELFTEST, out_dir, self.visible_path], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace")
-        text = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "a file that cannot hold it was taken for byte-for-byte reproducible (the self-check has no teeth)")
-        self.assertIn("[FAIL]", text)
-        self.assertIn("the read side's own re-encode check has nothing to report", text)
-        self.assertIn("first difference is at byte", text, "the error message must name the first differing offset")
-        self.assertIn("NOT byte for byte here", text)
-        for line in text.splitlines():
-            if "[FAIL]" in line and "ik-visible" in line:
-                print("[INFO] " + line.strip()[:500])
 
 
 if __name__ == "__main__":

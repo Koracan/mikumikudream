@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 08）：删掉的三条是判据自身的元性质（三个判官一起把折叠产物与另两个分开、键值判官分不出 A 与 B、密度与开关判官有第三种意见）—— 它们判的是判据能不能判别，不是产品行为；重新立的条件：那件区分力本身变成一条产品读数。"""
 import json
 import os
 import struct
@@ -465,42 +466,6 @@ class CandidateDistinguishingTest(unittest.TestCase):
 
     def judge_replay(self, tag, product):
         return replay_verdict(self.source_world, dump_world(tag, MODEL, product))
-
-    def test_the_three_judges_pass_the_folded_product_and_fail_the_other_two(self):
-        verdicts = {}
-        for name, parsed, product in (("A", self.a_vmd, self.product_a),
-                                      ("B", self.fold_on_vmd, self.fold_on),
-                                      ("C", self.fold_off_vmd, self.fold_off)):
-            changed, worst, worst_at = self.judge_replay("t37-replay-" + name, product)
-            verdicts[name] = (self.judge_ik_switch(parsed), self.judge_density(parsed), changed, worst, worst_at)
-            print("T37 CANDIDATE %s: ik_still_on=%s links_not_dense=%s frames_over_tol=%d/%d worst=%.9g at %s"
-                  % (name, verdicts[name][0], verdicts[name][1], len(changed), MAX_FRAME + 1, worst, worst_at))
-        self.assertEqual(verdicts["B"][0], [], "that IK is still on in the product of B (the whole-segment yield did not happen)")
-        self.assertEqual(verdicts["B"][1], [], "the chain-link track in the product of B is not dense over the whole segment")
-        self.assertEqual(verdicts["B"][2], [], "the replay of B's product does not match the source (> %g)" % REPLAY_TOL)
-        self.assertLessEqual(verdicts["B"][3], REPLAY_TOL)
-        self.assertEqual(verdicts["A"][0], [15], "the switch state of that IK in the product of A is not unchanged")
-        self.assertEqual(verdicts["A"][1], [IK_ROOT, IK_BONE], "the chain-link track of A is dense after all")
-        self.assertEqual(len(verdicts["A"][2]), MAX_FRAME + 1, "the replay of A does not drift on every frame")
-        self.assertGreater(verdicts["A"][3], 0.1, "the worst drift magnitude of A is wrong")
-        self.assertNotEqual(verdicts["C"][0], [], "that IK is still on at other frames in the product of C (the yield happens only at frame 20)")
-        self.assertEqual(verdicts["C"][1], [IK_ROOT, IK_BONE], "the chain-link track of C is dense after all")
-        self.assertGreater(len(verdicts["C"][2]), 0, "the replay of C does not drift")
-
-    def test_a_key_value_judge_cannot_tell_a_from_b(self):
-        a_raw, _offset = self.a_vmd.record_of(IK_BONE, ON_FRAME)
-        self.assertIsNotNone(a_raw)
-        self.assertEqual(a_raw[31:47], self.b_rotation_bytes,
-                         "candidates A and B no longer write the same numbers at 左ひざ@20 => the premise of this demonstration has changed")
-        self.assertNotEqual(self.judge_ik_switch(self.a_vmd), self.judge_ik_switch(self.fold_on_vmd))
-        self.assertNotEqual(self.judge_density(self.a_vmd), self.judge_density(self.fold_on_vmd))
-
-    def test_the_density_and_switch_judges_have_a_third_opinion(self):
-        self.assertEqual(self.judge_density(self.fold_off_vmd), [IK_ROOT, IK_BONE])
-        self.assertEqual(self.fold_off_vmd.keys_of(IK_BONE), [ON_FRAME],
-                         "the fold-off shape changed (ticket 19 records one key each @20)")
-        self.assertEqual(self.fold_on_vmd.keys_of(IK_BONE), list(range(0, MAX_FRAME + 1)),
-                         "the fold-on shape changed (ticket 19 records 0..30 dense)")
 
 
 class CarrierPremiseTest(unittest.TestCase):

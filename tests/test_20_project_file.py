@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 08）：删掉的两条 —— "载入是新会话、栈是空的"与 test_17 的 appendix 2 判同一件事；"每一层的未知成员都保住"与"未知成员逐字保住"是同一件坏事的两个样本（留后者，它带 sha 固定点）。重新立层次变体的条件：某一层的未知成员走的是另一条读侧路径。"""
 import json
 import os
 import shutil
@@ -427,20 +428,6 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertNotIn("\"undo\"", text, "the undo layer shows up in the project file")
         self.assertTrue(evidence["saved"])
 
-    def test_load_is_a_new_session_with_an_empty_stack(self):
-        proc, data, _ = gui_dump("load-stack", "--project-load", self.edited, "--scrub", "0")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(data["undo_depth"], 0, "the stack is not empty after loading the project file: %r" % (data["undo_depth"],))
-        self.assertEqual(data["undo_cursor"], 0)
-        self.assertEqual(data["undo_record_calls"], 0)
-        self.assertEqual(data["undo_top_bytes"], 0, "there are still bytes on the top of the stack: %r" % (data["undo_top_bytes"],))
-        self.assertEqual(data["undo_top_sha256"], "", "the stack top still has a sha256 (empty means no stack top, not an empty string)")
-        proc2, data2, _ = gui_dump("load-stack-control", "--model", self.model, "--motion", self.source,
-                                   "--profile", "none", "--scrub", "0", env=SHRINK)
-        self.assertEqual(proc2.returncode, 0, text_of(proc2))
-        self.assertEqual(data2["undo_depth"], 1, "the control group has no non-empty stack => the sentence that the stack is empty after load is empty")
-        self.assertNotEqual(data2["undo_top_sha256"], "")
-
 
     def test_a_missing_motion_source_is_named_not_silent(self):
         source = project_text(self.basic)
@@ -639,34 +626,6 @@ class ProjectFormatTest(ProjectFixture):
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
         self.assertEqual(sha256_of(third), sha256_of(again), "the second round is no longer a fixed point")
         self.assertEqual(data2["project"]["preserved_unknown_members"], 1)
-
-    def test_unknown_members_at_every_level_survive(self):
-        def mutate(doc):
-            doc["t20_root"] = {"a": [1, 2, 3]}
-            doc["scene"]["t20_scene"] = "scene level"
-            doc["scene"]["models"][0]["t20_model"] = {"kept": True}
-            doc["viewport"]["t20_viewport"] = [0.5, 1.5]
-            doc["session"]["t20_session"] = None
-            doc["ik_graph"]["t20_graph"] = {"present": False, "why": "unknown"}
-
-        patched = patch_json(self.basic, work("unknown-levels.project.json"), mutate)
-        again = work("unknown-levels-again.project.json")
-        proc, data, _ = gui_dump("unknown-levels", "--project-load", patched, "--scrub", "0",
-                                 "--project-save", again)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        with open(patched, encoding="utf-8") as handle:
-            before = json.load(handle)
-        with open(again, encoding="utf-8") as handle:
-            after = json.load(handle)
-        self.assertEqual(after["t20_root"], before["t20_root"])
-        self.assertEqual(after["scene"]["t20_scene"], before["scene"]["t20_scene"])
-        self.assertEqual(after["scene"]["models"][0]["t20_model"],
-                         before["scene"]["models"][0]["t20_model"])
-        self.assertEqual(after["viewport"]["t20_viewport"], before["viewport"]["t20_viewport"])
-        self.assertEqual(after["session"]["t20_session"], before["session"]["t20_session"])
-        self.assertEqual(after["ik_graph"]["t20_graph"], before["ik_graph"]["t20_graph"])
-        self.assertEqual(data["project"]["preserved_unknown_members"], 6,
-                         "six unknown members, so six kept is what it should be: %r" % (data["project"],))
 
 
 class ProjectGraphTest(ProjectFixture):

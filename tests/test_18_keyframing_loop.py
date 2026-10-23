@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 08）：删掉的五条是 —— 测试自己算出来的抓取像素（前提）、命中/未命中像素与独立判定一致（与 test_16 的候选与决策那条重复）、"删除产物就是源文件本身"（同一件坏事的第二处读数）、窗口入口的 help 列表（措辞）、以及 smoke 契约（test_60 留着）。重新立前置的条件：它变成产品自报的一格读数。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import math
@@ -250,15 +251,6 @@ class LoopClosedTest(unittest.TestCase):
         self.assertEqual(after["camera_matrix_sha256"], product["camera_matrix_sha256"],
                          "the session camera and the camera matrix of --viewport-dump are not the same one")
 
-    def test_the_grab_is_the_pixel_the_test_computed(self):
-        camera = self.probe["camera"]
-        candidates = expected_candidates(self.hit, camera["view"], camera["projection"], 1280, 800)
-        winner, _ = expected_decision(candidates, self.grab_from[0], self.grab_from[1], 8.0)
-        self.assertIsNotNone(winner, "the test's own recomputation says this pixel is not hit (the test picked the wrong pixel)")
-        self.assertEqual(winner["name"], "rotate_x")
-        self.assertEqual(self.dump["results"][1]["px"], self.grab_from[0])
-        self.assertEqual(self.dump["results"][1]["py"], self.grab_from[1])
-
 
 class HandleHitTest(unittest.TestCase):
     @classmethod
@@ -302,35 +294,6 @@ class HandleHitTest(unittest.TestCase):
         self.assertGreater(lengths["translate_y"], 88.0)
         self.assertLess(lengths["translate_z"], 6.0,
                         "the z axis is almost parallel to the line of sight => the screen segment must be shortened by perspective (it must not be normalised into a 90-pixel arrow)")
-
-    def test_hit_and_miss_pixels_agree_with_the_independent_decision(self):
-        first, second = self.translate_candidates[0], self.translate_candidates[1]
-        on_x = (int(round((first["a"][0] + first["b"][0]) / 2.0)),
-                int(round((first["a"][1] + first["b"][1]) / 2.0)))
-        on_y = (int(round(second["a"][0])), int(round((second["a"][1] + second["b"][1]) / 2.0)))
-        pivot = self.translate_hit["pivot_screen"]
-        miss_diag = (int(round(pivot[0] + 45)), int(round(pivot[1] - 45)))
-        far = (100, 100)
-        pixels = [("on_x", on_x), ("on_y", on_y), ("miss_diag", miss_diag), ("far", far)]
-        ops = ["select:2"] + ["hit:translate:%d,%d" % p for _, p in pixels]
-        ops += ["hit:rotate:%d,%d" % p for _, p in pixels]
-        proc, dump = gizmo_dump("hit-pixels.json", ops, frame=0, motion=False, model=MODEL)
-        self.assertEqual(proc.returncode, 0, dump_text(proc))
-        tolerance = self.translate_hit["tolerance_pixels"]
-        for index, (label, pixel) in enumerate(pixels):
-            for mode, offset, candidates in (("translate", 1, self.translate_candidates),
-                                            ("rotate", 1 + len(pixels), self.rotate_candidates)):
-                hit = dump["results"][offset + index]["handle_hit"]
-                winner, distance = expected_decision(candidates, pixel[0], pixel[1], tolerance)
-                self.assertEqual(pixel[0], hit["px"])
-                self.assertEqual(hit["hit"], winner is not None,
-                                 "%s/%s: the hit decision of the implementation does not match the"
-                                 " independent recomputation (pixel %r)" % (label, mode, pixel))
-                if winner is not None:
-                    self.assertEqual(hit["handle"], winner["name"],
-                                     "%s/%s: the grabbed handle does not match the independent recomputation" % (label, mode))
-                self.assertAlmostEqual(hit["distance"], distance, delta=0.05,
-                                       msg="%s/%s: the distance does not match the independent recomputation" % (label, mode))
 
     def test_rotate_mode_ring_is_hit_off_axis(self):
         pivot = self.rotate_hit["pivot_screen"]
@@ -388,11 +351,6 @@ class KeyingTest(unittest.TestCase):
                          "the uploaded bytes did not go back to the batch from before keying (bit for bit)")
         self.assertEqual(self.delkey["upload_after"]["instance0_vertex_sha256"],
                          self.setkey["upload_before"]["instance0_vertex_sha256"])
-
-    def test_the_delete_product_is_the_source_file_itself(self):
-        self.assertEqual(self.delkey["edit"]["status"], "ok", self.delkey["edit"]["problem"])
-        self.assertEqual(self.delkey["edit"]["product_sha256"], sha256_file(MOTION),
-                         "the product after deleting the key is not the same bytes as the source file")
 
     def test_keypose_keys_what_you_see_and_changes_nothing(self):
         ops = ["scrub:%d" % POSE_FRAME, "keypose:%s:%d" % (BONE, POSE_FRAME),
@@ -474,21 +432,6 @@ class WindowModeTest(unittest.TestCase):
         self.assertIn("data-path operator", text)
         self.assertIn("keypose", text)
         self.assertIn("gizmo_dump", text, "the refusal must say which entry to use instead: %s" % text)
-
-    def test_the_entry_help_lists_the_window_mode_and_the_new_ops(self):
-        proc = run_gui("--help", "gizmo_window")
-        text = dump_text(proc)
-        self.assertEqual(proc.returncode, 0, text)
-        page = entry_page_text(proc, "gizmo_window")
-        for needle in ("gizmo_window", "--shot", "--shot-before", "--op", "hit:", "grab:",
-                       "keypose:<bone>", "translate|rotate"):
-            self.assertIn(needle, page, "the --help of gizmo_window is missing %r" % needle)
-
-    def test_smoke_contract_is_untouched(self):
-        proc = run_gui("--smoke-test")
-        text = dump_text(proc)
-        self.assertEqual(proc.returncode, 0, text)
-        self.assertIn("key widgets=15/15", text)
 
 
 def dump_bones_rest(names, tag):

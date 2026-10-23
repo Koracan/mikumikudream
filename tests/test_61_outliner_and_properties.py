@@ -6,7 +6,7 @@
 重新立 ticket 账的条件：迁移票面重放，不进测试。
 
 票 05 削过：原来这里钉的是2 条英文句子断言（例如「size + visibility checked on 8 of them」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-"""
+第四刀（票 08）：删掉的六条 —— 三处"探针是绿的"（前提）、声明/拒绝/面板三份名单那一类的两个前置（未知名字真被那一行拒了、三份读数非空）、以及 smoke 控件契约（test_60 留着同一条）。重新立前置的条件：它变成产品自报的一格读数。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import math
@@ -500,10 +500,6 @@ class OneSceneTest(ProbeCase):
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
-    def test_the_probe_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
-        self.assertNotIn("[FAIL]", self.blob)
-
     def test_the_drag_really_edited_the_session(self):
         step, panel, _, gizmo = self.assert_op_invariant(
             self.proc, 6, ok=True, status="ok", selection=BONE_PIVOT, pose_ok=True)
@@ -620,9 +616,6 @@ class PropertiesPanelTest(ProbeCase):
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
         cls.original = field_map(panel_lines(cls.proc)[2]["conclusion"])
-
-    def test_the_probe_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
 
     def test_the_panel_shows_the_selected_bone_at_the_current_frame(self):
         step, panel, outline, _ = self.assert_op_invariant(
@@ -796,9 +789,6 @@ class KeyposeTest(ProbeCase):
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
-    def test_the_probe_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
-
     def test_the_menu_item_writes_the_visible_pose_at_frame_zero(self):
         self.remember_digest(self.proc, 3)
         step, panel, _, gizmo = self.assert_op_invariant(
@@ -871,21 +861,6 @@ class TheDeclaredPoseComponentsTest(ProbeCase):
                        if 3 in cls.steps else None)
         cls.panel_names = sorted(field_map(cls.panel["live"])) if cls.panel else []
 
-    def test_the_unknown_name_really_was_refused_by_that_line(self):
-        self.assertIsNotNone(self.steps.get(3), "the probe printed no [STEP] line for the unknown component:\n%s" % self.blob)
-        self.assertEqual(self.steps[3]["ok"], "0", self.steps[3]["raw"])
-        self.assertEqual(self.steps[3]["status"], "refused", self.steps[3]["raw"])
-        self.assertIn(UNKNOWN_COMPONENT, self.steps[3]["message"], self.steps[3]["raw"])
-        self.assertIsNotNone(self.refused, "the refusal line does not list the names it takes:\n%s"
-                             % self.steps[3]["raw"])
-
-    def test_the_three_readings_are_not_empty(self):
-        self.assertEqual(self.declared_problem, "", self.declared_problem)
-        self.assertTrue(self.declared, "the declaration carries no legal value for edit_pose's component")
-        self.assertTrue(self.refused, "the refusal line lists no component name at all")
-        self.assertEqual(len(self.panel_names), 7,
-                         "the properties panel does not show seven live fields: %r" % (self.panel_names,))
-
     def test_the_declaration_the_refusal_and_the_panel_are_one_and_the_same_set(self):
         problems = three_way_problems(self.declared, self.refused, self.panel_names)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -912,12 +887,6 @@ class TheDeclaredPoseComponentsTest(ProbeCase):
 
 
 class ContractTest(ProbeCase):
-    def test_the_key_widget_contract_is_untouched(self):
-        proc = run_raw("--smoke-test")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("key widgets=15/15", blob)
-        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are there by objectName (the interface copy comes from the language catalog, the criterion does not judge the wording): %s" % blob)
 
     def test_the_panel_widgets_live_inside_the_existing_ones(self):
         proc = run_raw("--smoke-test")

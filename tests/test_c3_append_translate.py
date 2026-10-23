@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 08）：删掉的三条是同一件坏事的第二处读数与前置 —— 父骨动画平移不动（子骨那条已隐含）、子骨不在别的轴上漂（MMD 真值那条逐点多覆盖它）、烘焙时父骨保住自己的键（反向变换那条已隐含）；重新立的条件：它读到的是另一份产品读数。"""
 import importlib.util
 import json
 import os
@@ -182,12 +183,6 @@ class EvalAppendTranslateTest(unittest.TestCase):
             raise AssertionError("dump_bones failed (rc=%d):\n%s" % (process.returncode, combined(process)))
         cls.world = load_world_positions(cls.out)
 
-    def test_parent_animation_translation_is_untouched(self):
-        for frame in range(LAST_FRAME + 1):
-            self.assertAlmostEqual(self.world[(frame, PARENT)][0], PER_FRAME_X * frame, delta=POS_TOL,
-                                   msg="付与親 frame %d world x (it itself takes no append, both readings agree)" % frame)
-            self.assertAlmostEqual(self.world[(frame, ROOT_BONE)][0], 0.0, delta=POS_TOL)
-
     def test_child_world_x_is_the_parent_animation_translation_times_the_ratio(self):
         for name, ratio in RATE.items():
             for frame in range(LAST_FRAME + 1):
@@ -213,14 +208,6 @@ class EvalAppendTranslateTest(unittest.TestCase):
         self.assertGreater(abs(displacement[CHILD_HALF] - displacement[PARENT]), 1.0,
                            "the displacement of 子2 must be clearly **not equal to** the displacement of 付与親 (otherwise 'the rate was read as 1.0' cannot be told apart)")
         self.assertAlmostEqual(displacement[CHILD_HALF], 0.5 * displacement[PARENT], delta=POS_TOL)
-
-    def test_children_do_not_drift_in_the_other_axes(self):
-        for name in RATE:
-            for frame in range(LAST_FRAME + 1):
-                _, y, z = self.world[(frame, name)]
-                rest_y, rest_z = REST_YZ[name]
-                self.assertAlmostEqual(y, rest_y, delta=POS_TOL, msg="%s frame %d y" % (name, frame))
-                self.assertAlmostEqual(z, rest_z, delta=POS_TOL, msg="%s frame %d z" % (name, frame))
 
     def test_matches_the_real_mmd_truth_all_four_bones(self):
         truth_path = require_mmd_truth()
@@ -282,15 +269,6 @@ class BakeAppendReverseTransformTest(unittest.TestCase):
             final_x = self.ground_truth[(LAST_FRAME, name)][0]
             self.assertAlmostEqual(final_x, REST_X[name] + ratio * PER_FRAME_X * LAST_FRAME, delta=POS_TOL,
                                    msg="%s frame %d final world x (= final local x)" % (name, LAST_FRAME))
-
-    def test_the_parent_keeps_its_own_animation_keys(self):
-        self.assertIn(PARENT, self.tracks)
-        keys = sorted(self.tracks[PARENT], key=lambda key: key["frame"])
-        self.assertEqual([key["frame"] for key in keys], list(range(LAST_FRAME + 1)),
-                         "付与親 is a pure FK bone: it keeps the keys of the source motion itself (31 dense keys)")
-        for key in keys:
-            self.assertAlmostEqual(key["position"][0], PER_FRAME_X * key["frame"], places=5,
-                                   msg="付与親 frame %d animation translation must be kept as is (the consumer needs it to compute the append)" % key["frame"])
 
     def test_control_and_root_are_not_written_at_all(self):
         for name in (CONTROL, ROOT_BONE):

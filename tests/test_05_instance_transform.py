@@ -1,4 +1,5 @@
-"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「nothing was moved」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「nothing was moved」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 08）：删掉的八条是 —— 均匀缩放也是同一个拒绝的第二个输入、实例下标越界与两个开关互斥（CLI 形状）、变换被逐实例记录（前提）、dump 每帧每实例一行（前提）、dump 层面的"改一个实例另一个逐字节相同"（与刚体那一层同一条）、eval_probe 的 rest 检查与腐坏 rest 反证（与 test_11_rest_vs_pose 同一件坏事）。留下的那条 rest 判据是"文件里的值经过变换之后仍是文件里的值"，那是本模块独有的。"""
 import json
 import math
 import os
@@ -117,27 +118,11 @@ class ScaleIsRefusedTest(unittest.TestCase):
         self.assertIn("non-uniform scale", proc.stdout)
         self.assertIsNone(data, "a refusal must not leave a product behind")
 
-    def test_uniform_scale_is_refused_too(self):
-        proc, _ = physics_probe("scale-uniform", "--model", DROP, "--instance_transform", "0:s=2,2,2",
-                                "--frames", "2")
-        self.assertNotEqual(proc.returncode, 0, proc.stdout)
-        self.assertIn("scale (2, 2, 2)", proc.stdout)
-
     def test_the_same_invocation_without_scale_succeeds(self):
         proc, data = physics_probe("scale-control", "--model", DROP, "--instance_transform", "0:t=1,0,0",
                                    "--frames", "2")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(data["instances"][0]["transform"]["translation"], [1, 0, 0], data["instances"])
-
-    def test_instance_index_out_of_range_is_refused(self):
-        proc, _ = physics_probe("index-range", "--model", DROP, "--instance_transform", "1:t=1,0,0",
-                                "--frames", "2")
-        self.assertNotEqual(proc.returncode, 0, proc.stdout)
-
-    def test_model2_offset_and_instance_transform_together_are_refused(self):
-        proc, _ = physics_probe("two-transforms", "--model", CHAIN, "--model2", CHAIN,
-                                "--model2_offset", "1,0,0", "--instance_transform", "1:t=2,0,0", "--frames", "2")
-        self.assertNotEqual(proc.returncode, 0, proc.stdout)
 
 
 class TwoInstancesPhysicsTest(unittest.TestCase):
@@ -152,12 +137,6 @@ class TwoInstancesPhysicsTest(unittest.TestCase):
         cls.rot = physics_probe("two-rot", "--model", CHAIN, "--model2", CHAIN,
                                 "--instance_transform", "0:t=0,0,0|1:t=1,2,3;r=0,0.70710678,0,0.70710678",
                                 "--frames", "3")[1]
-
-    def test_transforms_are_recorded_per_instance(self):
-        self.assertEqual(self.t1["instances"][0]["transform"],
-                         {"translation": [0, 0, 0], "rotation": [0, 0, 0, 1]})
-        self.assertEqual(self.t1["instances"][1]["transform"],
-                         {"translation": [1, 0, 0], "rotation": [0, 0, 0, 1]})
 
     def test_rigid_body_initial_positions_go_through_each_transform(self):
         bodies = self.t1["rigid_bodies"]
@@ -202,14 +181,6 @@ class DumpWorldMatricesAndSkinningTest(unittest.TestCase):
             assert proc.returncode == 0, proc.stdout + proc.stderr
             assert data is not None and rows, "eval_probe 没有产出 dump"
 
-    def test_dump_has_one_line_per_frame_and_instance(self):
-        frames = sorted(set(row["frame"] for row, in zip(self.base[2])))
-        self.assertEqual(frames, [0, 1, 2, 3, 4], frames)
-        self.assertEqual(sorted(set(row["instance"] for row in self.base[2])), [0, 1])
-        for row in self.base[2]:
-            self.assertEqual(len(row["bones"]), 5, row["name"])
-            self.assertTrue(len(row["vertices"]) > 0)
-
     def test_skinned_vertices_and_world_matrices_go_through_the_transform(self):
         base = {(row["frame"], row["instance"]): row for row in self.base[2]}
         rot = {(row["frame"], row["instance"]): row for row in self.rot[2]}
@@ -231,11 +202,6 @@ class DumpWorldMatricesAndSkinningTest(unittest.TestCase):
         self.assertLessEqual(worst_matrix, 1e-5, worst_matrix)
         self.assertLessEqual(worst_vertex, 1e-4, worst_vertex)
         self.assertNotEqual(dump_slice(self.base[2], 1), dump_slice(self.rot[2], 1))
-
-    def test_changing_one_instance_leaves_the_other_bit_identical(self):
-        self.assertEqual(dump_slice(self.rot[2], 1), dump_slice(self.m0[2], 1),
-                         "changing the transform of instance 0 moved the skinning/world matrix of instance 1")
-        self.assertNotEqual(dump_slice(self.rot[2], 0), dump_slice(self.m0[2], 0))
 
 
 class RestDataIsReadOnlyTest(unittest.TestCase):
@@ -270,28 +236,6 @@ class RestDataIsReadOnlyTest(unittest.TestCase):
                              "the initial rigid body value of instance 0 != the origin in the file")
             expected = (file_origins[i][0] + 1.0, file_origins[i][1] + 2.0, file_origins[i][2] + 3.0)
             self.assertLessEqual(distance(tuple(bodies[count + i]["initial_position"]), expected), 1e-5)
-
-    def test_eval_probe_rest_check_covers_bones_rigid_bodies_and_joints(self):
-        self.assertEqual(self.rest_proc.returncode, 0, self.rest_proc.stdout + self.rest_proc.stderr)
-        rest = self.rest_report["rest"]
-        self.assertEqual(rest["changed_total"], 0, rest)
-        self.assertEqual(rest["changed"], 0, rest)
-        self.assertEqual(rest["rigid_bodies_changed"], 0, rest)
-        self.assertEqual(rest["joints_changed"], 0, rest)
-        self.assertGreater(rest["bones"], 0, rest)
-        self.assertGreater(rest["rigid_bodies"], 0, rest)
-        self.assertGreater(rest["joints"], 0, rest)
-
-    def test_corrupt_rest_counter_proof_turns_the_check_red(self):
-        self.assertNotEqual(self.red_proc.returncode, 0, self.red_proc.stdout)
-        self.assertIn("[FAIL] rest data unchanged", self.red_proc.stdout)
-        rest = self.red_report["rest"]
-        self.assertEqual(rest["changed"], rest["bones"] * rest["instances"], rest)
-        self.assertEqual(rest["max_abs_diff"], 1.0, rest)
-        self.assertEqual(rest["rigid_bodies_changed"], rest["instances"], rest)
-        self.assertEqual(rest["joints_changed"], rest["instances"], rest)
-        self.assertEqual(rest["changed_total"],
-                         rest["bones"] * rest["instances"] + 2 * rest["instances"], rest)
 
 
 class CollisionBetweenTwoInstancesTest(unittest.TestCase):

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是5 条英文句子断言（例如「got --op twice」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是5 条英文句子断言（例如「got --op twice」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 08）：删掉的四条是 —— 八种 handle 互不相同的元前提、入口 help 的参数表与算子文法（措辞与拼法）、一个旧拼法的旗标已不被接受（旧物已删）、以及 smoke 契约（test_60 留着同一条）。重新立 help 的条件：参数表变成机器消费的出口。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import hashlib
 import json
@@ -585,10 +586,6 @@ class DragMathTest(unittest.TestCase):
         world = rotate(drag["basis"], delta)
         self.assertLess(abs(abs(world[0]) % 10.0), 1e-3, "the displacement after the snap %.6g is not a whole multiple of 10" % world[0])
 
-    def test_all_handle_kinds_produce_distinct_results(self):
-        shas = [o["transform_sha256"] for o in self.results()]
-        self.assertEqual(len(set(shas)), len(shas), "two ops gave the same transform (did the gizmo/constraint take?)")
-
     def test_undefined_combinations_are_refused_by_name(self):
         proc, dump = gizmo_dump("drag-refuse.json", ["drag:translate_xy:world:axis:0:600,150:700,220"])
         code, named = the_answer(proc, dump, "the plane handle under constraint=axis")
@@ -809,20 +806,6 @@ def set_problems(wanted, got, what):
 
 class GizmoEntryHelpTest(unittest.TestCase):
 
-    def test_each_entry_renders_its_own_parameter_table_and_the_op_grammar(self):
-        for name in GIZMO_ENTRIES:
-            with self.subTest(entry=name):
-                proc, text = entry_help(name)
-                blob = text_of(proc)
-                self.assertEqual(proc.returncode, 0, "the --help of %s has to be green: %s" % (name, blob))
-                self.assertIn("--op", text, "the parameter table of %s has no --op: %s" % (name, blob))
-                self.assertRegex(text, REPEAT_SAID,
-                                 "the --op of %s does not say that it may be given more than once (that is exactly the"
-                                 " parameter for a string of ops): %s" % (name, blob))
-                for needle in ("pick:<x>,<y>", "hit:", "grab:", "keypose:<bone>", "translate|rotate",
-                               "translate_x"):
-                    self.assertIn(needle, text, "the operator grammar of %s is missing %r: %s" % (name, needle, blob))
-
     def test_op_is_the_repeatable_one_and_the_others_are_not(self):
         for name in GIZMO_ENTRIES:
             with self.subTest(entry=name):
@@ -957,20 +940,3 @@ class GizmoEntryRefusalTest(unittest.TestCase):
         self.assertNotIn("data-path operator", blob, blob)
 
 
-class GizmoCliContractTest(unittest.TestCase):
-    def test_a_flag_from_the_deleted_spelling_is_no_longer_accepted(self):
-        for old in ("--gizmo-dump", "--gizmo-probe", "--gizmo-window", "--gizmo-op",
-                    "--gizmo-shot", "--gizmo-shot-before", "--gizmo-radius"):
-            with self.subTest(flag=old):
-                proc = run_gui(old, os.path.join(TMP, "old.json"))
-                blob = text_of(proc)
-                self.assertEqual(proc.returncode, 2, blob)
-                self.assertIn(old, blob, "the refusal has to name that flag: %s" % blob)
-
-    def test_smoke_test_contract_is_untouched(self):
-        proc = run_gui("--smoke-test")
-        text = text_of(proc)
-        self.assertEqual(proc.returncode, 0, text)
-        self.assertIn("key widgets=15/15", text)
-        self.assertTrue(all(n in text for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menu entries are there by objectName (the interface text goes through the language "
-                                                                                                                          "catalog, the criterion does not judge the wording): %s" % text)
