@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""票 15：删了 2 条。「装了模型的会话下面板也渲染目录列」与「渲染的面板就是目录行」是同一件坏事（多一处帧字面量的措辞假设）；「语言格是一个按钮、点击是真的点击」与「点一下语言格立即重绘」是同一件坏事的第二次判决，且窗口控件那一半归 09/10。i18n 完整性（每个 key 在每种语言都在）原样留下。重新立的条件：出现一条只有旧的一条能判的目录漂移。"""
 import ast
 import io
 import os
@@ -475,29 +476,6 @@ class LanguageSelectionTest(unittest.TestCase):
                           "the pose line carries the session's own diagnosis (pose.problem), not interface copy: %r"
                           % panels["properties_pose"])
 
-    def test_the_rendered_panels_follow_the_session_with_a_model_loaded(self):
-        for code in ("zh", "en"):
-            proc = run_probe(lines=("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
-                                    "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION),
-                             **env_for(code))
-            self.assertEqual(proc.returncode, 0, "the probe has to be green:\n%s" % probe_blob(proc))
-            block = i18n_blocks(proc)["window i18n after-ops"]
-            panels = block["panels"]
-            wanted_frame = text_of(self.table, "timeline.frame", code)
-            self.assertIn("帧" if code == "zh" else "Frame", wanted_frame,
-                          "the shape of timeline.frame in the catalog changed: %r" % wanted_frame)
-            self.assertTrue(panels["timeline_frame"].startswith(
-                wanted_frame.split("%")[0].strip()),
-                "with a session loaded, the frame-number cell is not the %s column of the catalog: %r" % (code, panels["timeline_frame"]))
-            self.assertTrue(panels["timeline_data"].startswith(
-                text_of(self.table, "timeline.data", code).split("%")[0].strip()),
-                "with a session loaded, the data line is not the %s column of the catalog: %r" % (code, panels["timeline_data"]))
-            self.assertEqual(text_of(self.table, "outliner.row.model", code), panels["outliner_kind"],
-                             "the kind of the first outliner row is not the %s column of the catalog: %r" % (code, panels["outliner_kind"]))
-            self.assertTrue(panels["properties_state"].startswith(
-                text_of(self.table, "prop.state.model", code).split("%")[0].strip()),
-                "the status line of the properties panel is not the %s column of the catalog: %r" % (code, panels["properties_state"]))
-
     def test_the_language_in_use_is_visible_in_the_window(self):
         for code, name in (("zh", text_of(self.table, "language.zh", "zh")),
                            ("en", text_of(self.table, "language.en", "en"))):
@@ -612,16 +590,6 @@ class LanguageSelectionTest(unittest.TestCase):
                          "after two clicks it has to be back to Chinese: %s" % describe(back))
         self.assertEqual(proc.returncode, proc2.returncode,
                          "clicking a language must not change the conclusion of the probe (the two rc must be the same)")
-
-    def test_the_language_cell_is_a_button_and_the_click_is_a_real_click(self):
-        _proc, block = self.loaded(**env_for("zh"))
-        self.assertIn("语言：", block["titles"]["status_label"],
-                      "the status bar cell does not say which language is in use now: %s" % describe(block))
-        _proc2, blocks = self.probe(**env_for("zh", clicks=1))
-        self.assertIn("Language:", blocks["window i18n after-clicks clicks=1"]["titles"]["status_label"],
-                      "after one click that cell did not switch to the wording of the other language: %s"
-                      % describe(blocks["window i18n after-clicks clicks=1"]))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

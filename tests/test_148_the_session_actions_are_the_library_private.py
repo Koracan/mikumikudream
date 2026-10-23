@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 15：删了 2 条读数反证（成员离开了类、编译从没提过这个名字）——留下的三条反证（公开动作、空家族、失败没点名私有成员）已经覆盖「门开着」「什么也没读到」「编译坏了当成门关着」。重新立的条件：读数的形状多出一种只有旧的一条能点名的误读。"""
 import os
 import sys
 import unittest
@@ -282,21 +283,6 @@ class TheReadingCanGoRedTest(unittest.TestCase):
         problems = family_problems(CompletedReading(0, "", ""), self.family)
         self.assertTrue(problems, "a successful compile reads as 'the actions are private': this criterion"
                                   " cannot see the door open")
-        self.assertIn(self.family[0], "\n".join(problems))
-
-    def test_a_member_that_left_the_class_is_named_as_such(self):
-        silent = CompletedReading(2, "", "unit(3): error C2039: '" + self.family[0]
-                                  + "': is not a member of 'mmdm::gui::AppSession'")
-        problems = family_problems(silent, self.family)
-        self.assertTrue(problems, "a name that is no member at all reads as 'not public': this criterion cannot"
-                                  " tell a shut door from a door that is not there")
-        self.assertIn(self.family[0], "\n".join(problems))
-
-    def test_a_name_the_compile_never_mentions_is_named(self):
-        silent = CompletedReading(2, "", "unit(3): error C2065: 'x': undeclared identifier")
-        problems = family_problems(silent, self.family)
-        self.assertEqual(len(problems), len(self.family),
-                         "a compile that names none of the family read as a verdict about it")
         self.assertIn(self.family[0], "\n".join(problems))
 
     def test_an_empty_family_is_red(self):

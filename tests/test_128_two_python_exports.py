@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+
+票 15：删了 7 条。两个程序的出口块、纯读、脚本能力、文档示例与反证各自只留一处：「这一侧也是只读」「操作层那块是那里的模块」「窗口程序导入两个模块」「没有答案可给」「没有走到另一条拒绝路」「两个窗口层示例打印驱动喂的答案」「第二个块是 null」都是同一件坏事的第二次判决或同一族的第二个形状。重新立的条件：某个出口多出一种只有旧的一条能点名的坏法。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import ast
@@ -376,16 +378,6 @@ class TheFrontEndKnowsItsOwnLayersTest(unittest.TestCase):
                          sorted([self.ui_name, str(self.gui_payload[OPERATOR_BLOCK_KEY]["name"])]),
                          "the two blocks do not name the two modules that program has: %r" % (names,))
 
-    def test_the_exit_is_read_only_on_this_side_too(self):
-        for label, proc in (("the command line's", self.data["cli_exit"]),
-                            ("the window program's", self.data["gui_exit"])):
-            with self.subTest(exit=label):
-                self.assertEqual(proc.returncode, 0, text_of(proc))
-                for line in (proc.stdout or "").splitlines():
-                    self.assertFalse(line.startswith(("[OK]", "[INFO]", "[FAIL]")),
-                                     "%s exit printed operator run output: %r" % (label, line))
-
-
 class TheExitIsPureReadTest(unittest.TestCase):
 
     @classmethod
@@ -426,12 +418,6 @@ class TheTwoBlocksAreTheModulesThatAreReallyThereTest(unittest.TestCase):
         self.assertIsNotNone(value, "the probe printed no %s line: %s" % (key, fold(text_of(self.data["asked"]))))
         return sorted(ast.literal_eval(value))
 
-    def test_the_operator_layer_block_is_the_module_that_is_there(self):
-        problems = block_vs_module_problems("mmdm", self.data["gui_payload"][OPERATOR_BLOCK_KEY],
-                                            self.module_names("OPERATOR_FUNCTIONS"),
-                                            self.module_names("OPERATOR_CLASSES"))
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_the_ui_layer_block_is_the_module_that_is_there(self):
         problems = block_vs_module_problems("mmdm_gui", self.data["gui_payload"][UI_BLOCK_KEY],
                                             self.module_names("UI_FUNCTIONS"),
@@ -462,15 +448,6 @@ class TheCommandLineFrontEndHasNoUiExitTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertNotEqual(proc.returncode, 0, text_of(proc))
 
-    def test_the_window_program_imports_both_modules(self):
-        self.assertIn("END", self.data["asked"].stdout or "",
-                      "the probe did not run to its end in the window program: %s"
-                      % fold(text_of(self.data["asked"])))
-        self.assertTrue(first(self.data["fields"], "UI_NAME"),
-                        "the window program did not import the ui layer's module: %s"
-                        % fold(text_of(self.data["asked"])))
-
-
 class TheUiLayerCapabilityIsCallableFromAScriptTest(unittest.TestCase):
 
     @classmethod
@@ -500,14 +477,6 @@ class TheUiLayerCapabilityIsCallableFromAScriptTest(unittest.TestCase):
         self.assertIsNone(first(self.fields, "BAD_ANSWER_WENT_THROUGH"),
                           "the bad answer was accepted after all: %s" % fold(text_of(self.data["asked"])))
 
-    def test_a_question_with_no_answer_left_is_refused(self):
-        self.assertEqual(first(self.fields, "NO_ANSWER_LEFT_REFUSED"), "2",
-                         "a question with nothing left in the queue was not refused: %s"
-                         % fold(text_of(self.data["asked"])))
-        self.assertIsNone(first(self.fields, "NO_ANSWER_LEFT_WENT_THROUGH"),
-                          "a question with nothing left in the queue was answered: %s"
-                          % fold(text_of(self.data["asked"])))
-
     def test_a_dialog_kind_that_is_not_declared_is_refused_and_named(self):
         self.assertEqual(first(self.fields, "UNKNOWN_KIND_REFUSED"), "2",
                          "an unknown kind of dialog was not refused: %s"
@@ -517,14 +486,6 @@ class TheUiLayerCapabilityIsCallableFromAScriptTest(unittest.TestCase):
                       "the refusal does not name the kind it judged: %s" % said)
         self.assertIn("save-project", said,
                       "the refusal does not name the kinds there are: %s" % said)
-
-    def test_no_arm_took_the_other_refusal_route(self):
-        for label in ("BAD_ANSWER", "NO_ANSWER_LEFT", "UNKNOWN_KIND"):
-            with self.subTest(arm=label):
-                self.assertIsNone(first(self.fields, label + "_OTHER"),
-                                  "%s raised something other than the refusal class: %s"
-                                  % (label, fold(text_of(self.data["asked"]))))
-
 
 class TheDocumentedExamplesRunOnTheWindowTest(unittest.TestCase):
 
@@ -582,15 +543,6 @@ class TheDocumentedExamplesRunOnTheWindowTest(unittest.TestCase):
                          "the session does not stand on the frame the documented example set: %s"
                          % fold(text_of(self.data["asked"])))
 
-    def test_the_two_window_layer_examples_print_the_answers_the_driver_fed(self):
-        self.assertEqual(self.output_of("ask_choice"), ["save"],
-                         "the documented question did not come back with the answer the driver fed: %s"
-                         % fold(text_of(self.data["asked"])))
-        self.assertEqual(self.output_of("ask_path"), [ASKED_PATH],
-                         "the documented path request did not come back with the path the driver fed: %s"
-                         % fold(text_of(self.data["asked"])))
-
-
 class TheCounterProofTest(unittest.TestCase):
 
     @classmethod
@@ -622,14 +574,6 @@ class TheCounterProofTest(unittest.TestCase):
         problems = layer_problems(payload, self.gui_payload, self.ui_name)
         self.assertTrue(problems, "an empty second block on the command line front end is still green"
                                   " => 'missing' and 'empty' cannot be told apart here")
-        self.assertIn(UI_BLOCK_KEY, "\n".join(problems))
-
-    def test_a_null_second_block_in_the_command_line_exit_turns_it_red(self):
-        payload = json.loads(json.dumps(self.cli_payload))
-        payload[UI_BLOCK_KEY] = None
-        problems = layer_problems(payload, self.gui_payload, self.ui_name)
-        self.assertTrue(problems, "a null second block on the command line front end is still green"
-                                  " => 'missing' and 'null' cannot be told apart here")
         self.assertIn(UI_BLOCK_KEY, "\n".join(problems))
 
     def test_an_entry_nobody_implemented_turns_it_red_and_names_it(self):

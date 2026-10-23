@@ -52,9 +52,9 @@ ALWAYS_ALLOWED = {
 EXEMPTIONS = [
     dict(
         path="tests/test_08_manifest.py",
-        count=3,
-        reason="the algorithmic correctness of the C++ implementations: all three hash payloads constructed **on the spot** (bytes(range(256)) * n, "
-               "b'anything'), used to check the manifest recipe; they are not the digest of any **recorded file**.",
+        count=2,
+        reason="the algorithmic correctness of the C++ implementations: both hash payloads constructed **on the spot** (bytes(range(256)) * n, and "
+               "the chunk stream of sha256_of itself), used to check the manifest recipe; they are not the digest of any **recorded file**.",
     ),
     dict(
         path="tests/test_14_viewport.py",

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""票 15：删了 4 条。「项目文件那一条日志里的指针」与「运动那一条」是同一件坏事（日志里的代码指针落在真文件上）；两处文档里「源码要约在哪里」的判据各写了一遍，留一处；「about 里没有哈希承诺」判的是那句话怎么写；「README 点到的 notices 两份都在」是「README 点到的每条路径都在」的子集。重新立的条件：某句日志或某份随包文本的指针不再被留下任何一条覆盖。"""
 import os
 import re
 import sys
@@ -161,12 +162,6 @@ class TheLoadLogsPointAtTheirOwnImplementationTest(unittest.TestCase):
             problems = pointer_problems(line)
             self.assertEqual(problems, [], "the pointer in the load log points at nothing: %s\nthe original sentence: %s" % (problems, line))
 
-    def test_the_project_path_sentence_points_at_a_file_that_is_there(self):
-        for line in log_lines(self.load_run, "deliberate difference"):
-            problems = pointer_problems(line)
-            self.assertEqual(problems, [], "the pointer in the project-file log points at nothing: %s\nthe original sentence: %s"
-                             % (problems, line))
-
     def test_a_pointer_at_a_file_that_is_not_there_is_red_and_names_it(self):
         line = log_lines(self.motion_run, "deliberate difference")[0]
         self.assertEqual(pointer_problems(line), [], "the control arm (the sentence the product printed) is red to begin with")
@@ -249,12 +244,6 @@ class TheAboutBoxOnlyNamesWhatThePackageHasTest(unittest.TestCase):
         problems = offer_problems(self.offer_text())
         self.assertEqual(problems, [], "the packaged %s does not spell out where to get the source: %s" % (SOURCE_OFFER, problems))
 
-    def test_the_about_box_makes_no_hash_promise(self):
-        problems = source_pointer_problems(self.payload, self.stage, "where to get the source")
-        self.assertEqual(problems, [], "the 'where to get the source' sentence in the about box: %s\npayload:\n%s"
-                         % (problems, self.payload))
-
-
 class TheLicensesReadmePointsAtTheGeneratedOfferTest(unittest.TestCase):
 
     @classmethod
@@ -270,24 +259,10 @@ class TheLicensesReadmePointsAtTheGeneratedOfferTest(unittest.TestCase):
         missing = missing_named_paths(self.readme, self.stage)
         self.assertEqual(missing, [], "licenses/README.md names these, but neither the repository nor the package has them: %s" % missing)
 
-    def test_the_notices_it_names_exists_in_the_repository_and_in_the_package(self):
-        self.assertIn("THIRD_PARTY_NOTICES", self.readme)
-        self.assertTrue(os.path.isfile(os.path.join(ROOT, "THIRD_PARTY_NOTICES")),
-                        "there is no THIRD_PARTY_NOTICES in the repository (licenses/README.md points at it)")
-        self.assertTrue(os.path.isfile(os.path.join(self.stage, "licenses", "THIRD_PARTY_NOTICES")),
-                        "there is no licenses/THIRD_PARTY_NOTICES in the package (licenses/README.md points at it)")
-
     def test_the_section_it_names_is_in_the_packaged_notices(self):
         notices = read_text(os.path.join(self.stage, "licenses", "THIRD_PARTY_NOTICES"))
         for needle in ("### 10.2 ", "发行包的最小附带集合"):
             self.assertIn(needle, notices, "%r, which the README points at, is not in the packaged THIRD_PARTY_NOTICES" % needle)
-
-    def test_the_offer_it_names_is_in_the_package_and_says_where(self):
-        path = os.path.join(self.stage, SOURCE_OFFER.replace("/", os.sep))
-        self.assertTrue(os.path.isfile(path), "the package has no %s" % SOURCE_OFFER)
-        problems = offer_problems(read_text(path))
-        self.assertEqual(problems, [], "the packaged %s does not spell out where to get the source: %s" % (SOURCE_OFFER, problems))
-
 
 if __name__ == "__main__":
     unittest.main()
