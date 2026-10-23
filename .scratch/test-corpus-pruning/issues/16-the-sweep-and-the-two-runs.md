@@ -20,7 +20,8 @@
 ⇒ 138 个。每个再 `git grep -n -w <名字>` 全仓（tests、tools、mise-tasks、src、docs、mise.toml、
 `.scratch/`）核一遍：只剩 def 那一行的才删。
 
-删掉 125 个函数 + 33 个只被它们用的模块级常量，分 70 个文件，净 -1650 行。没有删任何 `def test_`
+删掉 125 个函数 + 34 个只被它们用的模块级常量，分 71 个 tests 文件（另加 test_140 登记表里两行），
+净 -1656 行（1657 删 / 1 改：那处散文收窄）。没有删任何 `def test_`
 （`git diff -U0 -- tests | grep '^-def test_'` 为空），也没有新增。
 
 - 票面扫描直接命中的函数：117 个。
@@ -29,7 +30,7 @@
   `_expected_matrix`（test_09）、`transform_point`（test_14）、`ray_aabb`（test_16）、
   `distance_point_segment`（test_18）、`fixed_name_bytes`（test_32）、`angle_from_down`（test_76）、
   `unit_decl_set`（test_84）、`the_script_source`（test_186）。
-- 常量 33 个：同法核过（全仓只剩赋值那一行，其余落点全在被删函数体内），连同只描述它的 `#:` 段落一起删。
+- 常量 34 个：同法核过（全仓只剩赋值那一行，其余落点全在被删函数体内），连同只描述它的 `#:` 段落一起删。
   `TIMELINE_FPS`、`THE_SAME_STRING`、`UNIT_LINE_PREFIX` 是删完之后才孤立的（唯一读者是另一个被删的常量或函数）。
 
 按文件（函数数 + 常量数）：
@@ -52,7 +53,7 @@
 | test_106_the_appearance_leaves_the_ordinary_answer.py | 2 | 0 | carried_appearance_problems, assembly_count_problems |
 | test_107_nothing_replays_unless_someone_names_it.py | 1 | 0 | kept_problems |
 | test_11_rest_vs_pose.py | 1 | 0 | pmx_bytes_minimal |
-| test_114_the_world_keeps_running.py | 4 | 2 | resident_growth_problems, the_clocks_own_numbers_problems, replay_bracket_problems, play_carries_the_physics_problems, BEAT_MS, TIMELINE_FPS |
+| test_114_the_world_keeps_running.py | 4 | 3 | resident_growth_problems, the_clocks_own_numbers_problems, replay_bracket_problems, play_carries_the_physics_problems, BEAT_MS, TIMELINE_FPS, ONE_GRID_MS |
 | test_115_seed_transient.py | 1 | 0 | preroll_only_belongs_to_export_problems |
 | test_116_edits_read_the_pose_before_physics.py | 4 | 0 | axes_of, gestures_of, assembly_digest_of, gesture_problems |
 | test_118_the_packaged_texts_say_which_copy.py | 1 | 0 | another_preview_name |
@@ -143,10 +144,28 @@
   给 test_88 / test_89 的，尤其不能动。
 - 一处散文跟着改：`tests/test_137_the_interface_layer_is_absent.py` 里描述三个「家」的 `#:` 收窄成剩下的两个
   （另两个常量已删）。
+- 自检档的登记表跟着改（`tests/test_140_the_criteria_take_no_time.py`）：删掉 `the_clocks_own_numbers_problems`
+  与它那条 `elif lag > ONE_GRID_MS:` 之后，EXEMPT_SITES 里那一笔豁免、以及 COUNT_SHAPED 里
+  `if abs(walked - phase_beats) > allowance:` 这一行都成了「指向已经不在的源码」，两处一起删。
+  （删之前自检档红在 `test_140` 三条：两条判这笔陈旧豁免、一条判那行找不到。）
+- `tests/test_114_the_world_keeps_running.py` 的 `ONE_GRID_MS` 随它唯一的读者（那条被删的判据）一起删：
+  名字在 test_122 / test_140 里另有落点，所以第一轮按「全仓还有别的落点就跳过」没动它，第二轮按
+  「这一篇里已经没人读」才删。
 - 用例数不变：删的全是没人调用的代码，没有删/加/跳过任何 `def test_`。
 
 读数：
 
-<!-- READINGS -->
+- 快档（`mise run test --tier fast --no-build -j 4`）：`build/test-results/20261023T192836Z-fast-j4.txt`
+  （机读孪生 `…-fast-j4.jsonl`）—— head=8d676c08 dirty=no verdict=green collected=1439
+  （passed 1439 / failed 0 / errored 0 / skipped 0 / unknown 0，elapsed 416.6s）。
+- 自检档（`mise run test --tier self-test --no-build -j 4`）：`build/test-results/20261023T193236Z-self-test-j4.txt`
+  （机读孪生 `…-self-test-j4.jsonl`）—— head=8d676c08 dirty=no verdict=green collected=307
+  （passed 307 / failed 0 / errored 0 / skipped 0 / unknown 0，elapsed 223.1s）。
+
+用例数没有变：整份语料 1923 例（快 1439 + 全量 177 + 自检 307）。删前（befb01b9）与删后（8d676c08）用 AST
+逐一比过 `def test_` 的名字集合，291 个模块一个不差（1923 → 1923）。
+
+注：两份读数的 head 就是跑它们的那一个提交；本节的文字是跑完之后补的，补的时候只改了这一张票（代码没变）。
+所以 `git show <最终提交> --stat` 里票面比读数多几十行，代码那半边与读数时逐字相同。
 
 

@@ -38,7 +38,6 @@ RESIDENT_PHASE = "real_time_world_advance"
 REPLAY_PHASE = "evaluation_replay"
 ASSEMBLY_PHASE = "viewport_assembly"
 
-ONE_GRID_MS = 33
 NOMINAL_BEATS_PER_S = 30.0
 
 # 跨度是这一族器械的定义（秒），判据不掐表：换算成产品自报的格数再等它走满
