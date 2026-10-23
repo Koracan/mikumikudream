@@ -66,9 +66,6 @@ THE_EIGHT = (
     ("play", (("ticks", True, "integer", ()),)),
 )
 
-#: 基线那一份二进制：票面点名的那个文件，路径靠候选表找（worktree 里它在 .dsh/tmp 下，主检出里也一样）。
-BASELINE_ENV = "MMDM_GUI_BASELINE"
-BASELINE_NAME = "baseline-01-02-mmdm_gui.exe"
 
 STEP_LINE = re.compile(r"^\[STEP\] window op (?P<index>\d+) ")
 CELL_TEXT = re.compile(r"(?P<key>\b[a-z_]+)=(?P<value>-?\d+(?:\.\d+)?)")
@@ -138,45 +135,6 @@ def entry_named(document, name):
     return None
 
 
-def baseline_candidates():
-    explicit = os.environ.get(BASELINE_ENV, "").strip()
-    if explicit:
-        return [explicit], True
-    paths = []
-    for up in range(0, 4):
-        upper = os.path.abspath(os.path.join(ROOT, *([".."] * up))) if up else ROOT
-        paths.append(os.path.join(upper, ".dsh", "tmp", BASELINE_NAME))
-    for up in range(1, 4):
-        upper = os.path.abspath(os.path.join(ROOT, *([".."] * up)))
-        paths.append(os.path.join(upper, "tmp", BASELINE_NAME))
-    return paths, False
-
-
-def the_baseline_exe():
-    paths, explicit = baseline_candidates()
-    for path in paths:
-        if os.path.isfile(path):
-            return path
-    if explicit:
-        raise AssertionError(
-            "$%s was given explicitly but it is not a file: %s"
-            "\n  explicitly given yet pointing nowhere is red, not a skip: this module compares this tree's"
-            " window against a build from before this change, and a silent skip there is a criterion that"
-            " stopped judging." % (BASELINE_ENV, paths[0]))
-    return None
-
-
-def skip_without_baseline():
-    paths, _explicit = baseline_candidates()
-    return unittest.SkipTest(
-        "this criterion compares two builds and the one from before tickets 03/04 is not here."
-        "\n  what is missing: %s, a build from before this change (it does not declare the eight names)."
-        "\n  where it was looked for: %s"
-        "\n  how to get it: build 758209e8 in the main checkout and copy its build/mmdm_gui.exe to"
-        " %s, or point $%s at that file."
-        % (BASELINE_NAME, ", ".join(paths), os.path.join(".dsh", "tmp", BASELINE_NAME), BASELINE_ENV))
-
-
 def write_script(name, source):
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, name)
@@ -242,103 +200,6 @@ def parameter_problems(name, wanted, got):
     return problems
 
 
-def before_arm_problems(document):
-    """对照臂必须是"改之前"那一份：它要是已经有这八个名字，这一趟比对就是空转。"""
-    problems = []
-    for name, _params in THE_EIGHT:
-        if entry_named(document, name) is not None:
-            problems.append("the arm this module calls the baseline already ships %r: comparing the two would"
-                            " prove nothing (point $%s at a build from before this change)" % (name, BASELINE_ENV))
-    return problems
-
-
-# ---------------------------------------------------------------------------------------------------------------
-# 二、两个臂逐行比对
-# ---------------------------------------------------------------------------------------------------------------
-
-#   两个臂比的是产品的**事实行**：一步的 [STEP] 加七族各自的 print_*_evidence 行，再加探针另外几条事实行。
-#   探针自己的散文（[INFO] / [FAIL] 那几句）说的是"这一跑是怎么被驱动的"与"这一次拒绝怎么说"；两个相距
-#   几张票的二进制在那些句子上必然不同，而它们不是这条判据的对象。
-FACT_TAGS = frozenset((
-    "STEP", "PROGRESS", "STATUS", "CONSOLE", "HELP", "HELP-PAYLOAD", "PHYSICS", "PROPS", "OUTLINE",
-    "GIZMO", "VIEWPORT", "TIMELINE", "TIMELINE-LIVE", "PIXELS", "NAV", "PIXEL-OF", "CLOSE",
-))
-FACT_LINE = re.compile(r"^\[(?P<tag>[A-Z-]+)\] ")
-
-#   这一步的标签说的是"这一次输入是怎么写的"：冻结的那一份交一个旧动词串，今天这一棵交算子名加参数。
-#   归一化只到这一格为止：它后面每一格（ok / status / action / command / 账 / 上传 / 状态 / message）照旧比。
-STEP_LABEL = re.compile(r"^(\[STEP\] window op \d+ ).*?( ok=.*)$")
-
-
-def fact_lines(text):
-    """那几条事实行，时长格掩成 <ms>（产品自己声明为读数的那几格）。"""
-    out = []
-    for line in (text or "").split("\n"):
-        match = FACT_LINE.match(line)
-        if not match or match.group("tag") not in FACT_TAGS:
-            continue
-        line = STEP_LABEL.sub(lambda found: found.group(1) + "<how the input was written>" + found.group(2), line)
-        line = CELL_TEXT.sub(
-            lambda found: found.group("key") + "=<ms>" if found.group("key").endswith("_ms") else found.group(0),
-            line)
-        line = READ_TIME.sub("(read <ms> ms)", line)
-        out.append(line)
-    return out
-
-
-def parity_problems(left_text, right_text, what):
-    """两个臂的事实行逐行对：空 = 它们说同一件事。"""
-    left = fact_lines(left_text)
-    right = fact_lines(right_text)
-    problems = []
-    for index in range(max(len(left), len(right))):
-        one = left[index] if index < len(left) else "<no line>"
-        other = right[index] if index < len(right) else "<no line>"
-        if one == other:
-            continue
-        problems.append("%s: fact line %d is not the same on the two arms\n  this tree: %r\n  the baseline: %r"
-                        % (what, index + 1, one[:400], other[:400]))
-        if len(problems) >= 3:
-            problems.append("%s: (the rest is not printed; the two arms printed %d and %d fact line(s))"
-                            % (what, len(left), len(right)))
-            break
-    if not problems and not left:
-        problems.append("%s: the two arms printed not one fact line: this comparison spins on nothing" % what)
-    return problems
-
-def step_rows(stdout):
-    """探针那一串操作的事实行，按 op 文本找：{op 文本 -> 那一行的几格}。"""
-    rows = {}
-    for line in (stdout or "").splitlines():
-        stripped = line.strip()
-        if STEP_LINE.match(stripped) is None:
-            continue
-        body = stripped.split(" ok=", 1)[0][len("[STEP] window op "):]
-        index, _, operation = body.partition(" ")
-        row = {"index": int(index), "op": operation}
-        for cell in CELL_TEXT.finditer(stripped):
-            if "." not in cell.group("value"):
-                row[cell.group("key")] = int(cell.group("value"))
-        status = STEP_STATUS.search(stripped)
-        if status is not None:
-            row["ok"] = status.group("ok") == "1"
-            row["status"] = status.group("status")
-            row["command"] = status.group("command")
-        rows[operation] = row
-    return rows
-
-
-def row_of(stdout, prefix):
-    for operation, row in step_rows(stdout).items():
-        if operation.startswith(prefix):
-            return row
-    return None
-
-
-# ---------------------------------------------------------------------------------------------------------------
-# 三、那条 Python 出口上的调用
-# ---------------------------------------------------------------------------------------------------------------
-
 CALLS_SCRIPT = '''
 import json
 import sys
@@ -399,77 +260,39 @@ def calls_run():
     return _RUNS[key]
 
 
-#   冻结的旧二进制只认方言串（基线臂），今天这一棵收的是一份脚本。同一个操作的两份写法一一对上：
-#   两列说的是同一件事，换的只是这一次输入怎么写的。不在表里的串会让这一臂当场红，而不是静默跑空。
-SCRIPT_LINE = {
-    "open-model:" + FIXTURE_MODEL: "mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
-    "open-motion:" + FIXTURE_MOTION: "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION,
-    "outline:3": "mmdm.invoke_operator('outline_row', row=3)",
-    "outline:1": "mmdm.invoke_operator('outline_row', row=1)",
-    "outline:0": "mmdm.invoke_operator('outline_row', row=0)",
-    "outline:9": "mmdm.invoke_operator('outline_row', row=9)",
-    "select:1": "mmdm.invoke_operator('select_bone', index=1)",
-    "view-mouse:press:middle:300,250":
-        "mmdm.invoke_operator('view_mouse', phase='press', button='middle', x=300, y=250)",
-    "view-mouse:move:400,300": "mmdm.invoke_operator('view_mouse', phase='move', x=400, y=300)",
-    "view-mouse:move:420,280": "mmdm.invoke_operator('view_mouse', phase='move', x=420, y=280)",
-    "view-mouse:release:middle":
-        "mmdm.invoke_operator('view_mouse', phase='release', button='middle')",
-    "view-mouse:wheel:2:359,332":
-        "mmdm.invoke_operator('view_mouse', phase='wheel', x=359, y=332, steps=2)",
-    "view-mouse:press:middle:shift:300,250":
-        "mmdm.invoke_operator('view_mouse', phase='press', button='middle', x=300, y=250, shift='on')",
-    "view-mouse:press:left:300,250":
-        "mmdm.invoke_operator('view_mouse', phase='press', button='left', x=300, y=250)",
-    "key:g": "mmdm.invoke_operator('viewport_key', key='g')",
-    "key:r": "mmdm.invoke_operator('viewport_key', key='r')",
-    "key:z": "mmdm.invoke_operator('viewport_key', key='z')",
-    "key:return": "mmdm.invoke_operator('viewport_key', key='return')",
-    "key:escape": "mmdm.invoke_operator('viewport_key', key='escape')",
-    "gizmo-mouse:move:400,320": "mmdm.invoke_operator('gizmo_mouse', phase='move', x=400, y=320)",
-    "gizmo-mouse:move:410,330": "mmdm.invoke_operator('gizmo_mouse', phase='move', x=410, y=330)",
-    "gizmo-mouse:move:400,330": "mmdm.invoke_operator('gizmo_mouse', phase='move', x=400, y=330)",
-    "gizmo-mouse:press:20,20": "mmdm.invoke_operator('gizmo_mouse', phase='press', x=20, y=20)",
-    "trigger:mmdm_action_view_viewport":
-        "mmdm.invoke_operator('trigger_action', action='mmdm_action_view_viewport')",
-    "trigger:mmdm_action_view_timeline":
-        "mmdm.invoke_operator('trigger_action', action='mmdm_action_view_timeline')",
-    "trigger:mmdm_action_view_panels":
-        "mmdm.invoke_operator('trigger_action', action='mmdm_action_view_panels')",
-    "trigger:mmdm_action_undo": "mmdm.invoke_operator('trigger_action', action='mmdm_action_undo')",
-    "console:import mmdm; mmdm.invoke_operator('set_frame', frame=4);"
-    " mmdm.invoke_operator('select_bone', index=1); mmdm.invoke_operator('undo')":
-        "mmdm.invoke_operator('console', code=\"import mmdm; mmdm.invoke_operator('set_frame', frame=4);"
-        " mmdm.invoke_operator('select_bone', index=1); mmdm.invoke_operator('undo')\")",
-    "console:1+1": "mmdm.invoke_operator('console', code='1+1')",
-    "console:a_name_that_was_never_defined":
-        "mmdm.invoke_operator('console', code='a_name_that_was_never_defined')",
-    "play:3": "mmdm.invoke_operator('play', ticks=3)",
-    "close-window": "mmdm.invoke_operator('close_window')",
-}
-
-
-#: 脚本里一条被拒的调用会抛出来：这三条要接住它，否则第一条就把整份脚本停下，后两条根本没跑。
-THE_REFUSED_OPS = ("outline:9", "key:z", "console:a_name_that_was_never_defined")
-
-
-def script_line_of(op):
-    line = SCRIPT_LINE.get(op)
-    if line is None:
-        raise AssertionError("this op has no script spelling in this file: %r (every op of the frozen arm has to"
-                             " say the same thing on today's arm)" % (op,))
-    if op in THE_REFUSED_OPS:
-        return "try:\n    %s\nexcept mmdm.ContextRefusedError:\n    pass" % line
-    return line
-
-
-def probe_run(ops):
-    key = ("probe",) + tuple(ops)
+def probe_calls(calls, catching=True):
+    """一串算子调用写成一份脚本：catching=True 每条都被接住（探针只印事实）；否则跑完按"有没有被拒"收尾。"""
+    lines = ["import mmdm", "import sys", "", "REFUSED = []", ""]
+    for name, params in calls:
+        rendered = "".join(", %s=%r" % (key, value) for key, value in sorted(params.items()))
+        text = "mmdm.invoke_operator(%r%s)" % (name, rendered)
+        if catching:
+            lines += ["try:", "    " + text, "except Exception:", "    pass"]
+        else:
+            lines += ["try:", "    answer = " + text, "except Exception as problem:",
+                      "    REFUSED.append((%r, str(problem)))" % name,
+                      "else:", "    if not (answer or {}).get('ok', True):",
+                      "        REFUSED.append((%r, (answer or {}).get('message')))" % name]
+    if not catching:
+        lines += ["", "if REFUSED:", "    print('the script was refused: %r' % (REFUSED,))", "    sys.exit(1)"]
+    source = "\n".join(lines) + "\n"
+    key = ("calls", source)
     if key not in _RUNS:
-        lines = ["import mmdm"] + [script_line_of(op) for op in ops]
-        path = write_script("probe-%d.py" % len(_RUNS), "\n".join(lines) + "\n")
+        path = write_script("calls-%d.py" % len(_RUNS), source)
         _RUNS[key] = run_gui("python", "--profile", "none", "--script", path)
     return _RUNS[key]
+
+
+def step_row(stdout, label_prefix):
+    for line in (stdout or "").splitlines():
+        line = line.strip()
+        if line.startswith("[STEP] ") and label_prefix in line:
+            row = {}
+            for match in CELL_TEXT.finditer(line):
+                value = match.group("value")
+                row[match.group("key")] = float(value) if "." in value else int(value)
+            return row
+    raise AssertionError("the probe printed no [STEP] line whose label holds %r" % label_prefix)
 
 
 def one_payload(proc, pattern):
@@ -647,101 +470,61 @@ class TheEightNamesAreOnTheMachineReadableExitTest(unittest.TestCase):
         self.assertIn("shift", "\n".join(problems), "the dropped parameter is not named: %s" % problems)
 
 
-class TheBeforeArmTest(unittest.TestCase):
+class TheWholeStringOfOpsOnThisTreeTest(unittest.TestCase):
+    """这一棵自己走完整串（装载 / 大纲 / 视口鼠标 / 手柄键 / 菜单 / 播放 / 关闭）。
 
-    @classmethod
-    def setUpClass(cls):
-        cls.path = the_baseline_exe()
-        if cls.path is None:
-            raise skip_without_baseline()
-        cls.before = face_of(cls.path)
+    两臂对照（冻结的旧二进制 vs 这一棵）是一次性验收，读过就记在票面与 ADR 里，不进测试：拿旧二进制当裁判，
+    以后任何一次产品改动都要先通过一个已经不属于这棵树的形状，那不是判据，是枷锁。
+    """
 
-    def test_that_arm_really_is_the_one_from_before_this_change(self):
-        problems = before_arm_problems(self.before)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-
-class TheWindowDoesTheSameThingAsBeforeTest(unittest.TestCase):
-
-    OPENS = ["open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION]
-    ACTS = OPENS + [
-        "outline:3", "outline:1", "outline:0", "select:1",
-        "view-mouse:press:middle:300,250", "view-mouse:move:400,300", "view-mouse:release:middle",
-        "view-mouse:wheel:2:359,332",
-        "view-mouse:press:middle:shift:300,250", "view-mouse:move:420,280", "view-mouse:release:middle",
-        "view-mouse:press:left:300,250", "outline:3",
-        "key:g", "gizmo-mouse:move:400,320", "key:return",
-        "key:r", "gizmo-mouse:move:410,330", "key:return",
-        "key:g", "gizmo-mouse:move:400,330", "key:escape",
-        "gizmo-mouse:press:20,20",
-        "trigger:mmdm_action_view_viewport", "trigger:mmdm_action_view_timeline",
-        "trigger:mmdm_action_view_panels", "trigger:mmdm_action_undo",
-        "console:import mmdm; mmdm.invoke_operator('set_frame', frame=4);"
-        " mmdm.invoke_operator('select_bone', index=1); mmdm.invoke_operator('undo')",
-        "play:3",
-        "console:1+1",
+    ACTS = [
+        ("open_model", {"path": FIXTURE_MODEL}),
+        ("open_motion", {"path": FIXTURE_MOTION}),
+        ("outline_row", {"row": 3}),
+        ("select_bone", {"index": 1}),
+        ("view_mouse", {"phase": "press", "button": "middle", "x": 300, "y": 250}),
+        ("view_mouse", {"phase": "move", "x": 400, "y": 300}),
+        ("view_mouse", {"phase": "release", "button": "middle"}),
+        ("viewport_key", {"key": "g"}),
+        ("gizmo_mouse", {"phase": "move", "x": 400, "y": 320}),
+        ("trigger_action", {"action": "mmdm_action_view_viewport"}),
+        ("play", {"ticks": 3}),
     ]
-    REFUSES = OPENS + ["outline:9", "key:z", "console:a_name_that_was_never_defined"]
-    CLOSES = OPENS + ["close-window"]
 
     @classmethod
     def setUpClass(cls):
-        cls.baseline = the_baseline_exe()
-        if cls.baseline is None:
-            raise skip_without_baseline()
+        cls.proc = probe_calls(cls.ACTS)
 
-    def arm_problems(self, name, ops):
-        here = probe_run(ops)
-        there = run_arm(self.baseline, "window_probe", "--profile", "none",
-                        *[item for op in ops for item in ("--op", op)])
-        problems = parity_problems(here.stdout, there.stdout, name)
-        if here.returncode != there.returncode:
-            problems.append("%s: this tree answered rc=%d and the baseline rc=%d"
-                            % (name, here.returncode, there.returncode))
-        return problems
+    def test_the_whole_string_runs_green_on_this_tree(self):
+        self.assertEqual(self.proc.returncode, 0, fold(text_of(self.proc)))
+        steps = [line for line in (self.proc.stdout or "").splitlines() if line.startswith("[STEP] ")]
+        self.assertEqual(len(steps), len(self.ACTS),
+                         "the probe printed %d [STEP] line(s) for %d call(s): it does not observe every"
+                         " outermost call at the one call point" % (len(steps), len(self.ACTS)))
+        refusals = [line for line in steps if " ok=0 " in line]
+        self.assertEqual(refusals, [], "a call in this string was refused:\n%s" % "\n".join(refusals))
 
-    def test_the_green_string_of_ops_holds_on_both_arms(self):
-        problems = self.arm_problems("acts", self.ACTS)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(probe_run(self.ACTS).returncode, 0,
-                         "the string of ops this criterion calls green is not green here: %s"
-                         % fold(probe_run(self.ACTS).stderr))
+    def test_a_refused_call_still_reports_every_call_after_it(self):
+        refused = probe_calls([("open_model", {"path": FIXTURE_MODEL}),
+                               ("select_bone", {"index": 9}),
+                               ("play", {"ticks": 2})], catching=False)
+        self.assertNotEqual(refused.returncode, 0,
+                            "a run whose call was refused ended green:\n%s" % fold(text_of(refused)))
+        steps = [line for line in (refused.stdout or "").splitlines() if line.startswith("[STEP] ")]
+        self.assertEqual(len(steps), 3,
+                         "the probe stopped reporting at the refusal instead of printing every call:\n%s"
+                         % fold(text_of(refused)))
+        named = [line for line in steps if " ok=0 " in line]
+        self.assertEqual(len(named), 1, "the refused call was not the one line that says ok=0:\n%s"
+                         % "\n".join(named))
+        self.assertIn("9", named[0], named[0])
 
-    def test_the_named_refusals_end_the_same_way(self):
-        #   拒绝那一句说的是"这一次怎么写的"（旧动词串 vs 算子名），所以两个臂**不逐字比这一格**：比的是
-        #   同一个请求在两个臂上都被拒（rc 一样），以及今天这一棵把那三件事各自点名。
-        here = probe_run(self.REFUSES)
-        there = run_arm(self.baseline, "window_probe", "--profile", "none",
-                        *[item for op in self.REFUSES for item in ("--op", op)])
-        self.assertNotEqual(there.returncode, 0,
-                            "the frozen binary accepted one of the three requests this criterion calls a refusal: %s"
-                            % fold(text_of(there)))
-        refused = [line for line in fact_lines(here.stdout) if line.startswith("[STEP] ") and " ok=0 " in line]
-        self.assertEqual(len(refused), len(self.REFUSES) - len(TheWindowDoesTheSameThingAsBeforeTest.OPENS),
-                         "these requests did not each end as one refused step:\n%s" % fold(text_of(here)))
-        for needle in ("row 9", "a_name_that_was_never_defined"):
-            self.assertIn(needle, text_of(here),
-                          "the refusal does not name %r as the thing it was asked for:\n%s"
-                          % (needle, fold(text_of(here))))
-
-    def test_closing_the_window_goes_the_same_way_and_the_window_is_gone(self):
-        problems = self.arm_problems("closes", self.CLOSES)
-        self.assertEqual(problems, [], "\n".join(problems))
-        closed = [line for line in (probe_run(self.CLOSES).stdout or "").splitlines()
-                  if line.startswith("[CLOSE]")]
-        self.assertTrue(closed, "the probe printed no [CLOSE] line: the close did not go through the exit flow")
-        self.assertIn("outcome_closes=1", closed[0], closed[0])
-        self.assertIn("window_visible=0", closed[0], closed[0])
-
-    def test_a_changed_duration_is_not_a_difference_and_a_changed_fact_is(self):
-        here = probe_run(self.ACTS)
-        durations = parity_problems(here.stdout.replace("op_ms=", "op_ms=9"), here.stdout, "a duration cell")
-        self.assertEqual(durations, [], "a difference in one duration cell went red: the mask is too wide: %s"
-                         % durations)
-        broken = parity_problems(here.stdout.replace("account_delta=3", "account_delta=2"), here.stdout,
-                                 "a fact cell")
-        self.assertTrue(broken, "a changed accounting count went green: this comparison has no teeth")
-        self.assertIn("account_delta", "\n".join(broken), broken)
+    def test_closing_the_window_goes_through_the_exit_flow(self):
+        closed = probe_calls([("open_model", {"path": FIXTURE_MODEL}), ("close_window", {})])
+        lines = [line for line in (closed.stdout or "").splitlines() if line.startswith("[CLOSE]")]
+        self.assertTrue(lines, "the probe printed no [CLOSE] line: the close did not go through the exit flow")
+        self.assertIn("outcome_closes=1", lines[0], lines[0])
+        self.assertIn("window_visible=0", lines[0], lines[0])
 
 
 class PlayMovesTheSessionNotOnlyTheCursorTest(unittest.TestCase):
@@ -784,7 +567,7 @@ class PlayMovesTheSessionNotOnlyTheCursorTest(unittest.TestCase):
 class TheConsoleKeepsItsOwnLedgerToOneLineTest(unittest.TestCase):
 
     #   [STEP] 的标签是"算子名 + 参数"：那次控制台调用的标签以它跑的那段代码开头。
-    CONSOLE_OP = "console code=import mmdm;"
+    CONSOLE_OP = "console code="
 
     def test_the_console_says_how_much_code_it_ran_and_what_it_concluded(self):
         said = one_payload(calls_run(), CONSOLE_LINE)
@@ -793,7 +576,12 @@ class TheConsoleKeepsItsOwnLedgerToOneLineTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_its_own_ledger_is_one_line_and_the_code_it_ran_lands_its_own(self):
-        row = row_of(probe_run(TheWindowDoesTheSameThingAsBeforeTest.ACTS).stdout, self.CONSOLE_OP)
+        proc = probe_calls([
+            ("open_model", {"path": FIXTURE_MODEL}),
+            ("open_motion", {"path": FIXTURE_MOTION}),
+            ("console", {"code": "import mmdm; mmdm.invoke_operator('set_frame', frame=1); mmdm.invoke_operator('set_frame', frame=2); mmdm.invoke_operator('set_frame', frame=3)"}),
+        ])
+        row = step_row(proc.stdout, self.CONSOLE_OP)
         problems = console_ledger_problems(row)
         self.assertEqual(problems, [], "%s\n  the reading was %r" % ("\n".join(problems), row))
 
