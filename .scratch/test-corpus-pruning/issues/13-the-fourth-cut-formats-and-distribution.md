@@ -263,10 +263,13 @@
 按 `spec.md`「成对（2026-10-23 修订）」重做：**一行（一个事实）只留一条正控**，产品级反证可以再留一条；
 靠弄坏内部写法变红的反证（改副本里一份声明的形状、换记账布局、喂合成读数）一律删，坏法记成本节注入。
 
-**票 13：133 → 95 条**（06_bake 10→8、07_abc 6→6、07_export_abc 11→8、08_manifest 13→11、08_e2e 4→4、
-63 10→9、68 13→12、70 13→7、06_portable_package 24→15、15 15→7、93 3→2、182 11→6）。
-上表每一行现在正好挂一条用例；`test_06_portable_package` 的 `block_partition()` 已同步成 5 块 15 条
-（`partition_problems` 返回空）。
+**票 13：133 → 96 条**（06_bake 10→8、07_abc 6→6、07_export_abc 11→8、08_manifest 13→11、08_e2e 4→4、
+63 10→9、68 13→12、70 13→7、06_portable_package 24→16、15 15→7、93 3→2、182 11→6）。
+上表每一行现在正好挂一条用例，**只有一处例外**：06pp 净化验收那一行是「前提 + 读数」两条
+（`test_a_full_bake_runs_on_inputs_brought_from_outside` 与 `test_the_run_read_nothing_from_the_repository`）。
+后者读的就是前者写下的那份 manifest：删掉前者的那一轮实测直接红（`AssertionError: False is not true : run the bake first`，
+读数 `20261023T161249Z-pattern-j3`），所以按裁定 A 成对留下、同一个解包现场。
+`test_06_portable_package` 的 `block_partition()` 已同步成 5 块 16 条（`partition_problems` 返回空）。
 
 删掉的两类：
 - **内部写法反证**：08_manifest 的 `test_changed_output_byte` 一族只剩正控（坏字节注入见 J2）；`test_a_digest_that_does_not_match_is_refused_by_name`、
