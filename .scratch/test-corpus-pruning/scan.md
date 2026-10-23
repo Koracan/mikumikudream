@@ -20,10 +20,10 @@
 字面量按上面四条分流。量出来 741 条 / 153 模块；其中 181 条只钉一句英文散文（`assertIn('single frame', proc.stdout)`），
 那是纯措辞、不留歧义，归票 05 的严格族，不进本表。剩下的 560 条就是本表。
 
-本表实测计数：560 条用例 / 143 个模块；判删 76，判留 452，换形 32。
+本表实测计数：560 条用例 / 143 个模块；判删 76，判留 431，换形 53。
 判删按性质分：措辞 45、内部形状与诊断串 23、计数与顺序 6、旧物已删 2。
-判留按类分：自报读数 212、格子名·算子名·退出码 163、产品行为 46、结构事实 13、盘上字节 12、i18n 3、随包 sha256 3。
-换形按次序分：读产品已有读数 24、读器械自报 8。
+判留按类分：自报读数 192、格子名·算子名·退出码 162、产品行为 46、结构事实 13、盘上字节 12、i18n 3、随包 sha256 3。
+换形按次序分：读产品已有读数 45、读器械自报 8。
 
 与票面旧数字的差异：票面记模糊带 534 条；本表 560 条，多 26 条。原因有二。
 一是旧口径把「单 token 的读数格」与「散文句子」算在同一族：本表把散文句子（181 条）摘出去归 05，
@@ -32,14 +32,17 @@
 类目二（旧物已删）按名字口径 67 条 / 35 文件，与票面的 122 / 49 同量级但口径不同；
 真正的类目一、二计数归 03。本表判删的 76 条里只有 2 条是旧物已删形状（本表 153、358），其余都是措辞与内部形状。
 
-最值得复核的 10 条（判不准的都在这儿，没有在表里含糊过去）：
+复核按 3A 把「精确计数格」那一族 21 条从判留改判换形（读 found / expected 两格判相等，不钉字面量），
+所以本版的判留 / 换形计数与本表首版不同（判留 452 -> 431，换形 32 -> 53，判删不动）。
+
+最值得复核的 10 条（用户已逐条放行，见第 6 节；其中第 4、5、6 条按 3A 改判换形）：
 
 1. `test_180_the_batch_is_reconciled.TheBatchIsReconciledTest.test_a_protocol_number_that_is_not_this_batch_delivery_is_red_and_names_it`（tests/test_180_the_batch_is_reconciled.py:113）判留：mmdm.control/6 是控制端口的协议号（三处同一个号，身份不是措辞）
 2. `test_08b_fk_to_ik_snapshot.CollapseGuardsTest.test_a_source_motion_that_cannot_be_reproduced_byte_for_byte_is_refused`（tests/test_08b_fk_to_ik_snapshot.py:745）判换形：现在读拒因前缀串 collapse.source_not_reproducible，应读答案里那一条的 code/refusal 格（不存在则按 H4 删并留说明）
 3. `test_04_eval.DumpBonesContractTest.test_physics_warning_states_the_consequence`（tests/test_04_eval.py:558）判留：[WARN] eval.physics_not_advanced：警告码是自报读数的一格，不是句子
-4. `test_16_selection.GizmoCliContractTest.test_smoke_test_contract_is_untouched`（tests/test_16_selection.py:978）判留：key widgets=15/15：smoke 自报里"找到几个/应有几个"那一格（见附录：同一格在 14 个模块里各判一遍）
-5. `test_11_rest_vs_pose.EvalProbeChainHangTest.test_all_checks_pass`（tests/test_11_rest_vs_pose.py:176）判留：[OK] eval_probe: 8 checks passed 与逐检查的自报行（行里带的是检查名与计数）
-6. `test_40_ik_graph_from_model.DeriveOperatorTest.test_full_character_model_derives_all_ten_chains`（tests/test_40_ik_graph_from_model.py:176）判留：自报的两个计数格（constraints=10 links=47）都由那份模型推出来
+4. `test_16_selection.GizmoCliContractTest.test_smoke_test_contract_is_untouched`（tests/test_16_selection.py:978）判换形：15/15 是字面计数：该读 found / expected 两格判相等；同一格在 14 个模块各判一遍，收拢归第四刀
+5. `test_11_rest_vs_pose.EvalProbeChainHangTest.test_all_checks_pass`（tests/test_11_rest_vs_pose.py:176）判换形：8 checks passed 是字面计数；该读 checks found / checks expected 两格判相等（逐检查的自报行照旧）
+6. `test_40_ik_graph_from_model.DeriveOperatorTest.test_full_character_model_derives_all_ten_chains`（tests/test_40_ik_graph_from_model.py:176）判换形：constraints=10 links=47 是字面计数；该读推导出的条数与该模型的声明数两格判相等
 7. `test_08b_fk_to_ik_snapshot.ModelOwnIkTest.test_a_taken_over_frame_that_is_already_ik_off_leaves_the_ik_section_alone`（tests/test_08b_fk_to_ik_snapshot.py:724）判留：模型自己的 IK 段被保留/改写是盘上字节的事实（本用例另有字节判据；这条只补一行诊断，见附录收拢）
 8. `test_186_the_probe_takes_a_script.TheScriptConclusionIsNotHiddenTest.test_the_probe_still_prints_its_closing_lines`（tests/test_186_the_probe_takes_a_script.py:209）判留：探针自报行（[STATE] / [MENU] 行里的格）
 9. `test_140_the_criteria_take_no_time.DoctoredCopyTest.test_the_two_known_traps_stay_green`（tests/test_140_the_criteria_take_no_time.py:862）判留：器械元测试：把一份带 time.sleep( 的副本给扫描器，它必须点名——判的是扫描器会不会咬
@@ -158,11 +161,11 @@
 - test_06_bake.TestBakeOutputs.test_default_profile_warns_it_is_the_builtin_default (tests/test_06_bake.py:422) — 锚：`assertIn('bake.physics_profile_builtin_default', text)` — 留（产品自报读数）— bake.physics_profile_builtin_default：警告码是读数的一格
 - test_06_bake.TestBakeOutputs.test_writes_vmd_and_manifest_is_verifiable (tests/test_06_bake.py:202) — 锚：`assertIn('[OK] bake', text)` — 留（产品自报读数）— [OK] bake：bake 成功的自报行（带算子名）
 
-### test_06_portable_package — 判删 0 / 判留 10 / 换形 0（共 10 条，模块共 37 条用例）
+### test_06_portable_package — 判删 0 / 判留 9 / 换形 1（共 10 条，模块共 37 条用例）
 
 - test_06_portable_package.TheCleanExtractAcceptanceTest.test_a_full_bake_runs_on_inputs_brought_from_outside (tests/test_06_portable_package.py:317) — 锚：`assertIn('[OK] bake', blob)` — 留（产品自报读数）— [OK] bake：干净解包环境里这条自报行同样要出现
 - test_06_portable_package.TheCleanExtractAcceptanceTest.test_the_gui_really_renders_a_picture (tests/test_06_portable_package.py:401) — 锚：`assertIn('nonblank=true', blob)` — 留（产品自报读数）— nonblank=true：截图探针自报里那一格（画出来的不是空白）
-- test_06_portable_package.TheCleanExtractAcceptanceTest.test_the_gui_smoke_test_builds_the_whole_widget_tree (tests/test_06_portable_package.py:345) — 锚：`assertIn('key widgets=15/15', blob)`; `assertIn('platform=offscreen', blob)` — 留（产品自报读数）— key widgets=15/15 与 platform=offscreen 都是探针自报的格子
+- test_06_portable_package.TheCleanExtractAcceptanceTest.test_the_gui_smoke_test_builds_the_whole_widget_tree (tests/test_06_portable_package.py:345) — 锚：`assertIn('key widgets=15/15', blob)`; `assertIn('platform=offscreen', blob)` — 换形（次序 H1：产品已有的读数）— key widgets=15/15 是产品打印的字面计数；该读 found / expected 两格判相等（platform=offscreen 那一格照旧）
 - test_06_portable_package.TheCleanExtractAcceptanceTest.test_the_window_path_walks_the_menu_in_the_purified_environment (tests/test_06_portable_package.py:354) — 锚：`assertIn('platform=offscreen', blob)` — 留（产品自报读数）— platform=offscreen：这条真的在无窗口环境里走了菜单那条路
 - test_06_portable_package.TheCounterProofSetTest.test_proof_6_the_acceptance_is_not_blind_to_a_missing_plugin (tests/test_06_portable_package.py:517) — 锚：`assertIn('offscreen', blob)` — 留（产品自报读数）— offscreen 那一格：反证臂要证明这条验收不是瞎的
 - test_06_portable_package.TheCounterProofSetTest.test_proof_8_the_window_path_criterion_really_runs_the_binary (tests/test_06_portable_package.py:597) — 锚：`assertIn('offscreen', blob)` — 留（产品自报读数）— offscreen 那一格：判据真的跑到了那个二进制
@@ -277,9 +280,9 @@
 - test_11_cli_closure.OperatorDualPathTest.test_fk_to_ik_builds_the_same_constraint_graph_on_both_fronts (tests/test_11_cli_closure.py:118) — 锚：`assertIn('[driver] operator=fk_to_ik ok=True', py.stdout)` — 留（盘上字节）— 同上：约束图两条前端产出一致
 - test_11_cli_closure.OperatorDualPathTest.test_ik_takeover_writes_the_same_graph_and_the_same_goal_on_both_fronts (tests/test_11_cli_closure.py:135) — 锚：`assertIn('[driver] operator=ik_takeover ok=True', py_all.stdout)` — 留（盘上字节）— 同上：ik_takeover 的图与 goal 两条前端一致
 
-### test_11_rest_vs_pose — 判删 0 / 判留 4 / 换形 0（共 4 条，模块共 16 条用例）
+### test_11_rest_vs_pose — 判删 0 / 判留 3 / 换形 1（共 4 条，模块共 16 条用例）
 
-- test_11_rest_vs_pose.EvalProbeChainHangTest.test_all_checks_pass (tests/test_11_rest_vs_pose.py:176) — 锚：`assertIn('[OK] eval_probe: 8 checks passed', self.proc.stdout)`; `assertIn('[OK] skin() bind snapshot equals the live rest data', self.proc.stdout)` — 留（产品自报读数）— [OK] eval_probe: 8 checks passed 与逐检查的自报行（行里带的是检查名与计数）
+- test_11_rest_vs_pose.EvalProbeChainHangTest.test_all_checks_pass (tests/test_11_rest_vs_pose.py:176) — 锚：`assertIn('[OK] eval_probe: 8 checks passed', self.proc.stdout)`; `assertIn('[OK] skin() bind snapshot equals the live rest data', self.proc.stdout)` — 换形（次序 H1：产品已有的读数）— 8 checks passed 是字面计数；该读 checks found / checks expected 两格判相等（逐检查的自报行照旧）
 - test_11_rest_vs_pose.EvalProbeChainHangTest.test_rest_data_is_not_written_by_evaluation_or_physics (tests/test_11_rest_vs_pose.py:198) — 锚：`assertIn('[OK] rest data unchanged', self.proc.stdout)` — 留（产品自报读数）— [OK] rest data unchanged：探针自报
 - test_11_rest_vs_pose.NegativeControlTest.test_corrupted_rest_control_fails (tests/test_11_rest_vs_pose.py:303) — 锚：`assertIn('[FAIL] rest data unchanged', proc.stdout)`; `assertIn('[FAIL] skin() bind snapshot equals the live rest data', proc.stdout)` — 留（产品自报读数）— [FAIL] 那两行：坏掉 rest 数据时必须由自报行点名
 - test_11_rest_vs_pose.NegativeControlTest.test_shifted_comparison_control_fails (tests/test_11_rest_vs_pose.py:296) — 锚：`assertIn('[FAIL] repeat(fresh stepper, bit-identical)', proc.stdout)` — 留（产品自报读数）— [FAIL] repeat(fresh stepper, bit-identical)：自报行点名的是哪一条检查
@@ -425,20 +428,20 @@
 - test_15_packaged_acceptance_extended.TheCounterProofSetTest.test_proof_4_swapping_the_gui_for_the_cli_breaks_both_new_entry_arms (tests/test_15_packaged_acceptance_extended.py:302) — 锚：`assertIn('python', blob)` — 删（措辞）— 只判 blob 里有 python 这个词：判不了"换掉 GUI 那一条臂真的坏了"
 - test_15_packaged_acceptance_extended.TheCounterProofSetTest.test_proof_8_the_windeployqt_arm_does_not_eat_the_machine_path (tests/test_15_packaged_acceptance_extended.py:361) — 锚：`assertIn('Qt6Network.dll', blob)` — 留（盘上字节）— Qt6Network.dll：windeployqt 那一条臂不许吃掉机器路径
 
-### test_15_timeline — 判删 0 / 判留 8 / 换形 0（共 8 条，模块共 34 条用例）
+### test_15_timeline — 判删 0 / 判留 7 / 换形 1（共 8 条，模块共 34 条用例）
 
 - test_15_timeline.CliDisciplineTest.test_dump_without_model_is_refused (tests/test_15_timeline.py:652) — 锚：`assertIn('--model', text_of(proc))`; `assertIn('--project-load', text_of(proc))` — 留（答案里的格子名·算子名·退出码）— --model 与 --project-load：dump 缺参时点名
 - test_15_timeline.CliDisciplineTest.test_one_entry_takes_one_shape_and_nothing_else (tests/test_15_timeline.py:666) — 锚：`assertIn('timeline_probe', text_of(proc))`; `assertIn('--viewport-dump', text_of(proc))` 等 — 留（答案里的格子名·算子名·退出码）— timeline_probe 入口名与它自己那几张表对应的旗子
 - test_15_timeline.CliDisciplineTest.test_scrub_out_of_range_is_refused (tests/test_15_timeline.py:627) — 锚：`assertIn('41', text_of(proc))` — 留（产品行为）— 越界的 scrub 被点名（41 是那一帧的号）
 - test_15_timeline.CliDisciplineTest.test_substeps_without_a_real_profile_is_refused (tests/test_15_timeline.py:660) — 锚：`assertIn('--substeps', text_of(proc))` — 留（答案里的格子名·算子名·退出码）— --substeps 没有真 profile 时被拒并点名
 - test_15_timeline.CliDisciplineTest.test_unknown_argument_is_rc2_and_the_old_flags_are_gone (tests/test_15_timeline.py:697) — 锚：`assertIn('--timeline-fps', text_of(proc))` — 留（答案里的格子名·算子名·退出码）— --timeline-fps 是退场的旗子，被点名拒绝
-- test_15_timeline.Ticket13ContractTest.test_smoke_test_is_still_green (tests/test_15_timeline.py:795) — 锚：`assertIn('key widgets=15/15', text)`; `assertIn('mmdm_timeline', text)` — 留（答案里的格子名·算子名·退出码）— mmdm_timeline 是控件/入口名
+- test_15_timeline.Ticket13ContractTest.test_smoke_test_is_still_green (tests/test_15_timeline.py:795) — 锚：`assertIn('key widgets=15/15', text)`; `assertIn('mmdm_timeline', text)` — 换形（次序 H1：产品已有的读数）— smoke 的 key widgets=15/15 同族：该读 found / expected 两格判相等；入口名 mmdm_timeline 那一半照旧
 - test_15_timeline.Ticket13ContractTest.test_window_mode_can_write_a_png_for_the_eyes (tests/test_15_timeline.py:804) — 锚：`assertIn('[OK] gui screenshot', text_of(proc))` — 留（产品自报读数）— [OK] gui screenshot：窗口模式也能出一张 png
 - test_15_timeline.TimelineWidgetProbeTest.test_probe_without_session_still_has_the_widget (tests/test_15_timeline.py:761) — 锚：`assertIn('[OK]   mmdm_timeline [', text_of(proc))` — 留（产品自报读数）— [OK]   mmdm_timeline [：smoke 报告里逐控件的一行（行里带控件名）
 
-### test_16_selection — 判删 0 / 判留 7 / 换形 0（共 7 条，模块共 32 条用例）
+### test_16_selection — 判删 0 / 判留 6 / 换形 1（共 7 条，模块共 32 条用例）
 
-- test_16_selection.GizmoCliContractTest.test_smoke_test_contract_is_untouched (tests/test_16_selection.py:978) — 锚：`assertIn('key widgets=15/15', text)` — 留（产品自报读数）— key widgets=15/15：smoke 自报里"找到几个/应有几个"那一格（见附录：同一格在 14 个模块里各判一遍）
+- test_16_selection.GizmoCliContractTest.test_smoke_test_contract_is_untouched (tests/test_16_selection.py:978) — 锚：`assertIn('key widgets=15/15', text)` — 换形（次序 H1：产品已有的读数）— 15/15 是字面计数：该读 found / expected 两格判相等；同一格在 14 个模块各判一遍，收拢归第四刀
 - test_16_selection.GizmoEntryHelpTest.test_each_entry_renders_its_own_parameter_table_and_the_op_grammar (tests/test_16_selection.py:811) — 锚：`assertIn('--op', text)` — 留（答案里的格子名·算子名·退出码）— --op 是那个条目的参数名
 - test_16_selection.GizmoEntryHelpTest.test_op_is_the_repeatable_one_and_the_others_are_not (tests/test_16_selection.py:825) — 锚：`assertIn('--radius', blob)` — 留（答案里的格子名·算子名·退出码）— --radius 是可重复/不可重复的那一格
 - test_16_selection.GizmoEntryRefusalTest.test_renaming_the_recommended_entry_makes_that_judgement_red (tests/test_16_selection.py:952) — 锚：`assertIn('gizmo_dump', blob)` — 留（答案里的格子名·算子名·退出码）— gizmo_dump 是算子名：改掉推荐条目名要红
@@ -488,12 +491,12 @@
 - test_188_the_probe_is_the_python_entry.TheScreenshotAndProfileArmsAreStillRedTest.test_a_profile_name_that_does_not_exist_is_refused_by_name (tests/test_188_the_probe_is_the_python_entry.py:149) — 锚：`assertIn('--profile', blob)`; `assertNotIn('[STEP]', proc.stdout or '')` — 留（答案里的格子名·算子名·退出码）— --profile 不存在时按名字拒，且不跑窗口
 - test_188_the_probe_is_the_python_entry.TheScreenshotAndProfileArmsAreStillRedTest.test_a_shot_path_that_is_empty_is_refused_by_name (tests/test_188_the_probe_is_the_python_entry.py:137) — 锚：`assertIn('--shot', blob)`; `assertNotIn('[STEP]', proc.stdout or '')` — 留（答案里的格子名·算子名·退出码）— --shot 空路径按名字拒
 
-### test_18_keyframing_loop — 判删 2 / 判留 5 / 换形 0（共 7 条，模块共 22 条用例）
+### test_18_keyframing_loop — 判删 2 / 判留 4 / 换形 1（共 7 条，模块共 22 条用例）
 
 - test_18_keyframing_loop.HandleHitTest.test_headless_only_contracts (tests/test_18_keyframing_loop.py:359) — 锚：`assertIn('spin', dump_text(proc))` — 删（措辞）— 只判 dump 文本里出现 spin 这个词
 - test_18_keyframing_loop.HandleHitTest.test_injection_that_always_returns_the_nearest_is_caught_and_named (tests/test_18_keyframing_loop.py:348) — 锚：`assertIn('MMDM_GIZMO_HIT_NEAREST', text)` — 留（答案里的格子名·算子名·退出码）— MMDM_GIZMO_HIT_NEAREST 是注入缝的环境变量名
 - test_18_keyframing_loop.WindowModeTest.test_offscreen_window_mode_fails_by_name_and_leaves_no_png (tests/test_18_keyframing_loop.py:453) — 锚：`assertIn('RHI', text)` — 删（措辞）— 只判文本里有 RHI 三个字母
-- test_18_keyframing_loop.WindowModeTest.test_smoke_contract_is_untouched (tests/test_18_keyframing_loop.py:514) — 锚：`assertIn('key widgets=15/15', text)` — 留（产品自报读数）— key widgets=15/15：smoke 自报的分数格（见附录）
+- test_18_keyframing_loop.WindowModeTest.test_smoke_contract_is_untouched (tests/test_18_keyframing_loop.py:514) — 锚：`assertIn('key widgets=15/15', text)` — 换形（次序 H1：产品已有的读数）— 15/15 是字面计数：该读 found / expected 两格判相等
 - test_18_keyframing_loop.WindowModeTest.test_the_form_is_given_by_the_entry_name (tests/test_18_keyframing_loop.py:487) — 锚：`assertIn('gizmo_probe', text)`; `assertIn('--viewport-dump', text)` — 留（答案里的格子名·算子名·退出码）— gizmo_probe 入口名 + --viewport-dump 参数名
 - test_18_keyframing_loop.WindowModeTest.test_the_shot_parameter_belongs_to_the_window_entry_only (tests/test_18_keyframing_loop.py:468) — 锚：`assertIn('--shot', text)` — 留（答案里的格子名·算子名·退出码）— --shot 只属于窗口那一个条目
 - test_18_keyframing_loop.WindowModeTest.test_window_mode_refuses_data_path_ops_by_name (tests/test_18_keyframing_loop.py:497) — 锚：`assertIn('keypose', text)`; `assertIn('gizmo_dump', text)` — 留（答案里的格子名·算子名·退出码）— keypose 与 gizmo_dump：方言词与算子名的分界
@@ -615,11 +618,11 @@
 - test_33_write_back.SeamContractTest.test_a_drag_still_lands_through_the_same_seam (tests/test_33_write_back.py:481) — 锚：`assertIn('motion_set_key', edit['log'])` — 留（答案里的格子名·算子名·退出码）— motion_set_key 出现在编辑日志里（算子名是日志的格子）
 - test_33_write_back.SeamContractTest.test_the_probe_refuses_data_path_ops (tests/test_33_write_back.py:461) — 锚：`assertIn('scrub', text)`; `assertIn('gizmo_dump', text)` — 留（答案里的格子名·算子名·退出码）— scrub 是方言词、gizmo_dump 是算子名：探针不许收数据通路算子
 
-### test_34_session_camera — 判删 0 / 判留 3 / 换形 0（共 3 条，模块共 22 条用例）
+### test_34_session_camera — 判删 0 / 判留 2 / 换形 1（共 3 条，模块共 22 条用例）
 
 - test_34_session_camera.CameraAspectTest.test_a_bad_aspect_is_refused_by_name (tests/test_34_session_camera.py:310) — 锚：`assertIn('--camera-aspect', text_of(proc))` — 留（答案里的格子名·算子名·退出码）— --camera-aspect 取值非法时点名
 - test_34_session_camera.NoSecondCameraCopyTest.test_the_camera_does_not_come_from_the_cache (tests/test_34_session_camera.py:509) — 锚：`assertIn('$MMDM_TIMELINE_CACHE_CORRUPT=off-by-one', text_of(proc))` — 留（答案里的格子名·算子名·退出码）— $MMDM_TIMELINE_CACHE_CORRUPT=off-by-one：注入缝的名字与取值（产品面）
-- test_34_session_camera.ShellContractTest.test_smoke_test_still_reports_the_13_key_widgets (tests/test_34_session_camera.py:531) — 锚：`assertIn('key widgets=15/15', blob)` — 留（产品自报读数）— key widgets=15/15：smoke 自报的分数格（见附录）
+- test_34_session_camera.ShellContractTest.test_smoke_test_still_reports_the_13_key_widgets (tests/test_34_session_camera.py:531) — 锚：`assertIn('key widgets=15/15', blob)` — 换形（次序 H1：产品已有的读数）— 15/15 是字面计数：该读 found / expected 两格判相等
 
 ### test_36_session_honesty — 判删 0 / 判留 3 / 换形 1（共 4 条，模块共 8 条用例）
 
@@ -628,9 +631,9 @@
 - test_36_session_honesty.CarrierSelfCheckTest.test_write_back_names_it_loudly_and_still_saves (tests/test_36_session_honesty.py:202) — 锚：`assertIn('motion_edit.source_not_reproducible', text_of(proc))` — 留（产品自报读数）— 写回那条路要响亮地说出同一格，并且照样落盘
 - test_36_session_honesty.LiveEndBoundaryTest.test_play_refused_only_outside_the_live_end (tests/test_36_session_honesty.py:243) — 锚：`assertIn('end=615', text)` — 留（产品自报读数）— end=615：live 末尾那一格读数
 
-### test_37_refuse_ik_solved_keys — 判删 0 / 判留 4 / 换形 0（共 4 条，模块共 15 条用例）
+### test_37_refuse_ik_solved_keys — 判删 0 / 判留 3 / 换形 1（共 4 条，模块共 15 条用例）
 
-- test_37_refuse_ik_solved_keys.IndependentParserTest.test_the_fixture_ik_track_is_independently_0_off_15_on_30_off (tests/test_37_refuse_ik_solved_keys.py:269) — 锚：`assertIn("ik_track '左足ＩＫ' keyframes=3", output_text(proc))`; `assertIn('links=2', output_text(proc))` — 留（产品自报读数）— 独立解析器的自报：ik_track 的键数 3、links=2
+- test_37_refuse_ik_solved_keys.IndependentParserTest.test_the_fixture_ik_track_is_independently_0_off_15_on_30_off (tests/test_37_refuse_ik_solved_keys.py:269) — 锚：`assertIn("ik_track '左足ＩＫ' keyframes=3", output_text(proc))`; `assertIn('links=2', output_text(proc))` — 换形（次序 H1：产品已有的读数）— keyframes=3 与 links=2 是字面计数；该读解析出的键数、链数与该夹具声明的应有数两两判相等
 - test_37_refuse_ik_solved_keys.MainSamplerTest.test_the_same_append_child_accepts_a_translation_only_key (tests/test_37_refuse_ik_solved_keys.py:404) — 锚：`assertIn('ik_link_translation_only', text)` — 留（产品自报读数）— ik_link_translation_only：编辑结论码（答案里的一格）
 - test_37_refuse_ik_solved_keys.RefusalTest.test_a_bone_that_is_not_a_link_is_allowed (tests/test_37_refuse_ik_solved_keys.py:369) — 锚：`assertNotIn('ik_link_translation_only', output_text(proc))` — 留（产品自报读数）— 不是 link 的骨不许出现那个结论码（反证）
 - test_37_refuse_ik_solved_keys.RefusalTest.test_a_translation_only_on_a_link_at_an_on_frame_is_allowed_and_says_why (tests/test_37_refuse_ik_solved_keys.py:323) — 锚：`assertIn('ik_link_translation_only', text)`; `assertIn("'左足ＩＫ'", text)` — 留（产品自报读数）— 结论码 + 被点名的骨名（'左足ＩＫ'）
@@ -648,15 +651,15 @@
 - test_40_ik_grab_gui.IkGrabChannelGuiTest.test_J5_restore_direction_bypassing_the_operator_is_caught (tests/test_40_ik_grab_gui.py:327) — 锚：`assertIn('MMDM_TAKEOVER_BYPASS', text)` — 留（答案里的格子名·算子名·退出码）— 同上：回程方向那一臂
 - test_40_ik_grab_gui.IkGrabChannelGuiTest.test_J7_J8_one_gesture_is_one_transaction_and_undo_reverts_both_halves (tests/test_40_ik_grab_gui.py:364) — 锚：`assertIn('motion_restore_record', text)`; `assertIn('restored through the operator=true', text)` — 留（答案里的格子名·算子名·退出码）— motion_restore_record 是日志里的算子名
 
-### test_40_ik_graph_from_model — 判删 1 / 判留 1 / 换形 0（共 2 条，模块共 7 条用例）
+### test_40_ik_graph_from_model — 判删 1 / 判留 0 / 换形 1（共 2 条，模块共 7 条用例）
 
 - test_40_ik_graph_from_model.DeriveOperatorTest.test_a_graph_from_another_model_is_refused_by_name (tests/test_40_ik_graph_from_model.py:220) — 锚：`assertIn('6', text)` — 删（计数与顺序）— 只断言文本里有 6 这一个数字
-- test_40_ik_graph_from_model.DeriveOperatorTest.test_full_character_model_derives_all_ten_chains (tests/test_40_ik_graph_from_model.py:176) — 锚：`assertIn('constraints=10 links=47', proc.stdout)` — 留（产品自报读数）— 自报的两个计数格（constraints=10 links=47）都由那份模型推出来
+- test_40_ik_graph_from_model.DeriveOperatorTest.test_full_character_model_derives_all_ten_chains (tests/test_40_ik_graph_from_model.py:176) — 锚：`assertIn('constraints=10 links=47', proc.stdout)` — 换形（次序 H1：产品已有的读数）— constraints=10 links=47 是字面计数；该读推导出的条数与该模型的声明数两格判相等
 
-### test_41_fold_agrees_with_the_session — 判删 2 / 判留 1 / 换形 0（共 3 条，模块共 9 条用例）
+### test_41_fold_agrees_with_the_session — 判删 2 / 判留 0 / 换形 1（共 3 条，模块共 9 条用例）
 
 - test_41_fold_agrees_with_the_session.AppendLinkWriteBackTest.test_a_link_that_appends_its_parent_carries_its_append_in_the_written_key (tests/test_41_fold_agrees_with_the_session.py:644) — 锚：`assertIn('moved=false', text)`; `assertNotIn('collapse.selfcheck.bone:', text)` — 删（内部形状/诊断串）— notIn collapse.selfcheck.bone:：审计串
-- test_41_fold_agrees_with_the_session.FoldDoesNotSolveTest.test_a_snapshot_takeover_never_reaches_a_solver (tests/test_41_fold_agrees_with_the_session.py:532) — 锚：`assertIn('solves=0', takeover_lines[0])` — 留（产品自报读数）— solves=0：那格读数说求解器一次也没被走到
+- test_41_fold_agrees_with_the_session.FoldDoesNotSolveTest.test_a_snapshot_takeover_never_reaches_a_solver (tests/test_41_fold_agrees_with_the_session.py:532) — 锚：`assertIn('solves=0', takeover_lines[0])` — 换形（次序 H1：产品已有的读数）— solves=0 是字面计数；该读转移帧数格与求解次数格（没有转移就没有求解）判相等
 - test_41_fold_agrees_with_the_session.FoldHandsOutAProductTest.test_both_the_control_and_the_edit_hand_out_a_product (tests/test_41_fold_agrees_with_the_session.py:466) — 锚：`assertNotIn('collapse.selfcheck_failed', proc.stdout)` — 删（内部形状/诊断串）— notIn collapse.selfcheck_failed：诊断串
 
 ### test_50_lamb_witness — 判删 0 / 判留 1 / 换形 1（共 2 条，模块共 13 条用例）
@@ -664,10 +667,10 @@
 - test_50_lamb_witness.TheLambMotionIsReadTest.test_the_file_level_round_trip_refuses_and_names_the_missing_four_bytes (tests/test_50_lamb_witness.py:413) — 锚：`assertIn('source_not_reproducible', text)` — 换形（次序 H1：产品已有的读数）— 拒因前缀串 source_not_reproducible，读答案的 code 格
 - test_50_lamb_witness.TheMissingWitnessSimulationIsRedTest.test_a_copied_tree_outside_the_repo_with_a_bogus_override_is_red (tests/test_50_lamb_witness.py:310) — 锚：`assertNotIn('SkipTest', output)`; `assertIn('RequiredAssetMissing', output)` — 留（产品行为）— 拷出去的树缺真资产必须红（RequiredAssetMissing），不许 SkipTest
 
-### test_59_window_wiring — 判删 1 / 判留 12 / 换形 0（共 13 条，模块共 45 条用例）
+### test_59_window_wiring — 判删 1 / 判留 11 / 换形 1（共 13 条，模块共 45 条用例）
 
 - test_59_window_wiring.ActionListContractTest.test_probe_is_green_on_a_single_trigger (tests/test_59_window_wiring.py:310) — 锚：`assertNotIn('[FAIL]', self.blob)` — 留（产品自报读数）— notIn [FAIL]：单次触发那一跑是绿的
-- test_59_window_wiring.ActionListContractTest.test_the_menu_titles_and_the_key_widget_contract_are_untouched (tests/test_59_window_wiring.py:347) — 锚：`assertIn('key widgets=15/15', self.proc.stdout)` — 留（产品自报读数）— key widgets=15/15：菜单标题与控件契约那一格（见附录）
+- test_59_window_wiring.ActionListContractTest.test_the_menu_titles_and_the_key_widget_contract_are_untouched (tests/test_59_window_wiring.py:347) — 锚：`assertIn('key widgets=15/15', self.proc.stdout)` — 换形（次序 H1：产品已有的读数）— 15/15 是字面计数：该读 found / expected 两格判相等
 - test_59_window_wiring.ActionListContractTest.test_the_properties_panel_no_longer_says_it_is_a_placeholder (tests/test_59_window_wiring.py:339) — 锚：`assertNotIn('属性占位', panel['text'])`; `assertNotIn('（票', panel['text'])` — 删（旧物已删）— 面板"不再说自己是占位"、"不许出现（票"：旧物已删的一次性形状
 - test_59_window_wiring.FailurePathsTest.test_a_frame_without_a_model_is_refused_by_name (tests/test_59_window_wiring.py:732) — 锚：`assertIn('frame=10', blob)` — 留（产品行为）— 没有模型时按名字拒，并把帧号（frame=10）带出来
 - test_59_window_wiring.FailurePathsTest.test_an_unknown_action_name_is_refused_by_name (tests/test_59_window_wiring.py:785) — 锚：`assertIn('mmdm_action_no_such_action', blob)`; `assertIn('mmdm_action_new_project', blob)` — 留（答案里的格子名·算子名·退出码）— 不认识的动作名被点名，合法的那个（mmdm_action_new_project）仍在
@@ -680,35 +683,35 @@
 - test_59_window_wiring.TheScriptIsOneRepeatableParameterTest.test_a_parameter_that_is_not_declared_repeatable_is_refused_when_given_twice (tests/test_59_window_wiring.py:906) — 锚：`assertIn('--profile', blob)` — 留（答案里的格子名·算子名·退出码）— --profile 不许给两次（不可重复的参数）
 - test_59_window_wiring.TheScriptIsOneRepeatableParameterTest.test_the_ops_run_in_the_order_they_were_given (tests/test_59_window_wiring.py:868) — 锚：`assertNotIn('[FAIL]', blob)` — 留（产品自报读数）— notIn [FAIL]：这些算子按给定的顺序跑完
 
-### test_60_file_actions — 判删 0 / 判留 3 / 换形 0（共 3 条，模块共 29 条用例）
+### test_60_file_actions — 判删 0 / 判留 2 / 换形 1（共 3 条，模块共 29 条用例）
 
-- test_60_file_actions.ContractTest.test_the_smoke_test_contract_is_untouched (tests/test_60_file_actions.py:656) — 锚：`assertIn('key widgets=15/15', blob)` — 留（产品自报读数）— key widgets=15/15：smoke 契约（见附录）
+- test_60_file_actions.ContractTest.test_the_smoke_test_contract_is_untouched (tests/test_60_file_actions.py:656) — 锚：`assertIn('key widgets=15/15', blob)` — 换形（次序 H1：产品已有的读数）— 15/15 是字面计数：该读 found / expected 两格判相等
 - test_60_file_actions.DialogPathTest.test_a_headless_menu_click_without_an_injection_refuses_all_three_by_name (tests/test_60_file_actions.py:467) — 锚：`assertIn('offscreen', ('offscreen', 'dialog'))`; `assertIn('dialog', ('offscreen', 'dialog'))` — 留（产品行为）— 无窗口时三件事都被点名拒（offscreen / dialog 是拒因里的名字）
 - test_60_file_actions.ImportTest.test_each_entry_asks_for_one_file_and_the_entry_decides_what_runs (tests/test_60_file_actions.py:269) — 锚：`assertIn('*.pmx', dialogs[0]['filter'])`; `assertNotIn('*.vmd', dialogs[0]['filter'])` — 留（答案里的格子名·算子名·退出码）— *.pmx 是入口的文件过滤串，且不许把 *.vmd 混进来
 
-### test_61_outliner_and_properties — 判删 0 / 判留 3 / 换形 0（共 3 条，模块共 41 条用例）
+### test_61_outliner_and_properties — 判删 0 / 判留 2 / 换形 1（共 3 条，模块共 41 条用例）
 
-- test_61_outliner_and_properties.ContractTest.test_the_key_widget_contract_is_untouched (tests/test_61_outliner_and_properties.py:922) — 锚：`assertIn('key widgets=15/15', blob)` — 留（产品自报读数）— key widgets=15/15：控件契约（见附录）
+- test_61_outliner_and_properties.ContractTest.test_the_key_widget_contract_is_untouched (tests/test_61_outliner_and_properties.py:922) — 锚：`assertIn('key widgets=15/15', blob)` — 换形（次序 H1：产品已有的读数）— 15/15 是字面计数：该读 found / expected 两格判相等
 - test_61_outliner_and_properties.ContractTest.test_the_panel_widgets_live_inside_the_existing_ones (tests/test_61_outliner_and_properties.py:930) — 锚：`assertIn('mmdm_outliner_tree', blob)`; `assertIn('mmdm_properties_body', blob)` — 留（答案里的格子名·算子名·退出码）— mmdm_outliner_tree / mmdm_properties_body 是控件 id
 - test_61_outliner_and_properties.OneSceneTest.test_the_probe_is_green (tests/test_61_outliner_and_properties.py:495) — 锚：`assertNotIn('[FAIL]', self.blob)` — 留（产品自报读数）— notIn [FAIL]：一个场景的探针绿
 
-### test_62_viewport_timeline_binding — 判删 0 / 判留 1 / 换形 1（共 2 条，模块共 25 条用例）
+### test_62_viewport_timeline_binding — 判删 0 / 判留 0 / 换形 2（共 2 条，模块共 25 条用例）
 
-- test_62_viewport_timeline_binding.ContractTest.test_the_key_widget_contract_is_untouched (tests/test_62_viewport_timeline_binding.py:828) — 锚：`assertIn('key widgets=15/15', blob)` — 留（产品自报读数）— key widgets=15/15（见附录）
+- test_62_viewport_timeline_binding.ContractTest.test_the_key_widget_contract_is_untouched (tests/test_62_viewport_timeline_binding.py:828) — 锚：`assertIn('key widgets=15/15', blob)` — 换形（次序 H1：产品已有的读数）— 15/15 是字面计数：该读 found / expected 两格判相等
 - test_62_viewport_timeline_binding.RealWindowUploadTest.test_the_uploads_follow_the_scrub_and_clear_on_new_project (tests/test_62_viewport_timeline_binding.py:777) — 锚：`assertIn('[OK] gui viewport: requested=d3d11 backend=D3D11', blob)` — 换形（次序 H1：产品已有的读数）— 钉住整行 [OK] gui viewport: requested=d3d11 backend=D3D11；该读那一行的 requested / backend 格
 
-### test_63_export_baked_vmd — 判删 0 / 判留 5 / 换形 0（共 5 条，模块共 34 条用例）
+### test_63_export_baked_vmd — 判删 0 / 判留 4 / 换形 1（共 5 条，模块共 34 条用例）
 
 - test_63_export_baked_vmd.ContractTest.test_a_parameter_the_entry_does_not_declare_is_refused_by_name_and_nothing_runs (tests/test_63_export_baked_vmd.py:651) — 锚：`assertIn('--no-such-parameter', blob)`; `assertNotIn('[STEP]', proc.stdout or '')` — 留（产品行为）— 没声明的参数被原样点名，且什么也没跑（notIn [STEP]）
-- test_63_export_baked_vmd.ContractTest.test_the_smoke_test_contract_is_untouched (tests/test_63_export_baked_vmd.py:610) — 锚：`assertIn('key widgets=15/15', blob)` — 留（产品自报读数）— key widgets=15/15（见附录）
+- test_63_export_baked_vmd.ContractTest.test_the_smoke_test_contract_is_untouched (tests/test_63_export_baked_vmd.py:610) — 锚：`assertIn('key widgets=15/15', blob)` — 换形（次序 H1：产品已有的读数）— 15/15 是字面计数：该读 found / expected 两格判相等
 - test_63_export_baked_vmd.FailurePathsTest.test_a_target_directory_that_does_not_exist_is_refused_by_the_dialog_wrapper_too (tests/test_63_export_baked_vmd.py:459) — 锚：`assertIn('kind=export-baked-vmd', dialogs[0])`; `assertIn('source=queue-rejected', dialogs[0])` — 留（产品自报读数）— 对话框wrapper 那一格：kind=export-baked-vmd / source=queue-rejected
 - test_63_export_baked_vmd.ProductMatchesTheCliByteForByteTest.test_the_menu_item_goes_through_the_same_command_with_an_injected_answer (tests/test_63_export_baked_vmd.py:327) — 锚：`assertIn('kind=export-baked-vmd', dialogs[0])`; `assertIn('*.vmd', dialogs[0])` — 留（答案里的格子名·算子名·退出码）— *.vmd 是导出入口的文件过滤串
 - test_63_export_baked_vmd.ProductMatchesTheCliByteForByteTest.test_the_probe_is_green (tests/test_63_export_baked_vmd.py:256) — 锚：`assertNotIn('[FAIL]', self.blob)` — 留（产品自报读数）— notIn [FAIL]：探针绿
 
-### test_64_window_input_parity — 判删 0 / 判留 9 / 换形 1（共 10 条，模块共 23 条用例）
+### test_64_window_input_parity — 判删 0 / 判留 7 / 换形 3（共 10 条，模块共 23 条用例）
 
-- test_64_window_input_parity.ContractTest.test_the_action_list_is_untouched (tests/test_64_window_input_parity.py:647) — 锚：`assertIn('key widgets=15/15', blob)` — 留（产品自报读数）— key widgets=15/15：动作表与控件契约（见附录）
-- test_64_window_input_parity.ContractTest.test_the_key_widget_contract_is_untouched (tests/test_64_window_input_parity.py:639) — 锚：`assertIn('key widgets=15/15', blob)` — 留（产品自报读数）— key widgets=15/15（见附录）
+- test_64_window_input_parity.ContractTest.test_the_action_list_is_untouched (tests/test_64_window_input_parity.py:647) — 锚：`assertIn('key widgets=15/15', blob)` — 换形（次序 H1：产品已有的读数）— 15/15 是字面计数：该读 found / expected 两格判相等
+- test_64_window_input_parity.ContractTest.test_the_key_widget_contract_is_untouched (tests/test_64_window_input_parity.py:639) — 锚：`assertIn('key widgets=15/15', blob)` — 换形（次序 H1：产品已有的读数）— 15/15 是字面计数：该读 found / expected 两格判相等
 - test_64_window_input_parity.FailurePathTest.test_a_shot_without_a_path_is_refused (tests/test_64_window_input_parity.py:630) — 锚：`assertIn('--shot', blob)` — 留（答案里的格子名·算子名·退出码）— --shot 缺路径要点名
 - test_64_window_input_parity.FailurePathTest.test_a_zero_viewport_size_is_refused_by_name_and_never_silently_greened (tests/test_64_window_input_parity.py:607) — 锚：`assertIn('[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 is injected', blob)` — 留（产品自报读数）— [WARN] 行里带的是注入缝的名字与取值（$MMDM_WINDOW_ZERO_VIEWPORT=1）
 - test_64_window_input_parity.FailurePathTest.test_the_shot_without_a_script_is_refused_by_name (tests/test_64_window_input_parity.py:619) — 锚：`assertIn('python', blob)`; `assertIn('--script', blob)` 等 — 留（答案里的格子名·算子名·退出码）— 窗口那条路只剩 --script，--op 不许再出现
@@ -718,24 +721,24 @@
 - test_64_window_input_parity.WindowShotTest.test_the_shot_with_a_zero_viewport_is_refused_by_name (tests/test_64_window_input_parity.py:581) — 锚：`assertIn('--shot', blob)` — 留（答案里的格子名·算子名·退出码）— 零视口下 --shot 被点名
 - test_64_window_input_parity.WindowShotTest.test_the_shot_without_a_session_is_refused_by_name (tests/test_64_window_input_parity.py:561) — 锚：`assertIn('--shot', blob)` — 留（答案里的格子名·算子名·退出码）— 没有会话时 --shot 被点名
 
-### test_65_physics_in_the_window — 判删 0 / 判留 3 / 换形 0（共 3 条，模块共 34 条用例）
+### test_65_physics_in_the_window — 判删 0 / 判留 2 / 换形 1（共 3 条，模块共 34 条用例）
 
 - test_65_physics_in_the_window.FailurePathsTest.test_a_profile_path_that_does_not_exist_is_refused_at_parse_time (tests/test_65_physics_in_the_window.py:829) — 锚：`assertNotIn('[STEP]', blob)` — 留（产品自报读数）— notIn [STEP]：解析期就拒，窗口一步也没走
 - test_65_physics_in_the_window.FailurePathsTest.test_an_unknown_profile_name_is_refused_by_name (tests/test_65_physics_in_the_window.py:819) — 锚：`assertIn('does-not-exist-yet', blob)`; `assertIn('profiles', blob)` 等 — 留（产品行为）— 不认识的 profile 被点名，并把找过的目录（profiles）说出来
-- test_65_physics_in_the_window.TheSwitchIsVisibleTest.test_the_view_item_is_named_and_checkable (tests/test_65_physics_in_the_window.py:511) — 锚：`assertIn('key widgets=15/15', text_of(smoke))` — 留（产品自报读数）— key widgets=15/15：那个开关真的可见可勾（见附录）
+- test_65_physics_in_the_window.TheSwitchIsVisibleTest.test_the_view_item_is_named_and_checkable (tests/test_65_physics_in_the_window.py:511) — 锚：`assertIn('key widgets=15/15', text_of(smoke))` — 换形（次序 H1：产品已有的读数）— 15/15 是字面计数：该读 found / expected 两格判相等
 
-### test_66_viewport_navigation — 判删 0 / 判留 5 / 换形 1（共 6 条，模块共 35 条用例）
+### test_66_viewport_navigation — 判删 0 / 判留 4 / 换形 2（共 6 条，模块共 35 条用例）
 
-- test_66_viewport_navigation.ContractTest.test_the_key_widget_contract_is_untouched (tests/test_66_viewport_navigation.py:812) — 锚：`assertIn('key widgets=15/15', blob)` — 留（产品自报读数）— key widgets=15/15（见附录）
+- test_66_viewport_navigation.ContractTest.test_the_key_widget_contract_is_untouched (tests/test_66_viewport_navigation.py:812) — 锚：`assertIn('key widgets=15/15', blob)` — 换形（次序 H1：产品已有的读数）— 15/15 是字面计数：该读 found / expected 两格判相等
 - test_66_viewport_navigation.FailurePathTest.test_a_drag_without_a_press_is_refused_by_name (tests/test_66_viewport_navigation.py:799) — 锚：`assertIn('drag:middle', blob)` — 留（产品行为）— 没有按下就拖：那种手势规格（drag:middle）被点名
 - test_66_viewport_navigation.FailurePathTest.test_a_zero_viewport_is_refused_by_name (tests/test_66_viewport_navigation.py:772) — 锚：`assertIn('[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 is injected', blob)` — 留（产品自报读数）— [WARN] 行里的注入缝名字与取值
 - test_66_viewport_navigation.RealWindowTest.test_the_real_mouse_events_really_reach_the_widget (tests/test_66_viewport_navigation.py:873) — 锚：`assertIn('ledger=real', self.blob)` — 留（产品自报读数）— ledger=real：那一跑真的走了真窗口（读数里的一格）
 - test_66_viewport_navigation.RealWindowTest.test_the_real_window_python_entry_is_green_and_it_is_a_real_window (tests/test_66_viewport_navigation.py:866) — 锚：`assertIn('[OK] gui viewport: requested=d3d11 backend=D3D11', self.blob)` — 换形（次序 H1：产品已有的读数）— 钉住整行 [OK] gui viewport: …；读 requested / backend 两格
 - test_66_viewport_navigation.RealWindowTest.test_the_shot_is_written_and_the_report_matches_the_file (tests/test_66_viewport_navigation.py:893) — 锚：`assertIn('[SHOT] --shot', self.blob)` — 留（产品自报读数）— [SHOT] --shot：截图那条路的自报
 
-### test_67_help_is_visible — 判删 0 / 判留 15 / 换形 0（共 15 条，模块共 44 条用例）
+### test_67_help_is_visible — 判删 0 / 判留 14 / 换形 1（共 15 条，模块共 44 条用例）
 
-- test_67_help_is_visible.ContractTest.test_the_key_widget_contract_is_untouched (tests/test_67_help_is_visible.py:510) — 锚：`assertIn('key widgets=15/15', self.blob)` — 留（产品自报读数）— key widgets=15/15：help 模块的控件契约（见附录）
+- test_67_help_is_visible.ContractTest.test_the_key_widget_contract_is_untouched (tests/test_67_help_is_visible.py:510) — 锚：`assertIn('key widgets=15/15', self.blob)` — 换形（次序 H1：产品已有的读数）— 15/15 是字面计数：该读 found / expected 两格判相等
 - test_67_help_is_visible.ContractTest.test_the_two_help_actions_are_still_there_with_their_commands (tests/test_67_help_is_visible.py:501) — 锚：`assertEqual('mmdm_menu_help', 'mmdm_menu_help')` — 留（答案里的格子名·算子名·退出码）— mmdm_menu_help 是菜单 id，两条 help 动作挂在它下面
 - test_67_help_is_visible.FailurePathsTest.test_a_run_without_help_ops_prints_no_help_evidence (tests/test_67_help_is_visible.py:480) — 锚：`assertNotIn('[HELP]', text_of(proc))`; `assertNotIn('[HELP-PAYLOAD]', text_of(proc))` — 留（产品自报读数）— notIn [HELP] / [HELP-PAYLOAD]：没有 help 动作时不许有这些自报行
 - test_67_help_is_visible.FailurePathsTest.test_an_unknown_action_name_is_refused_by_name (tests/test_67_help_is_visible.py:466) — 锚：`assertIn('mmdm_action_no_such_help', blob)`; `assertIn('mmdm_action_help_usage', blob)` — 留（答案里的格子名·算子名·退出码）— 不认识的动作名被点名，合法的那条（mmdm_action_help_usage）仍在
@@ -784,9 +787,9 @@
 
 - test_77_implicit_ground.TheImplicitGroundIsNamedAndCatchesTest.test_the_world_s_ground_is_named_on_both_sides (tests/test_77_implicit_ground.py:87) — 锚：`assertIn('y=0 plane', blob)` — 留（产品自报读数）— y=0 plane：隐式地面在两边都被点名的那一格
 
-### test_77_non_finite_adjacent_holes — 判删 0 / 判留 1 / 换形 0（共 1 条，模块共 9 条用例）
+### test_77_non_finite_adjacent_holes — 判删 0 / 判留 0 / 换形 1（共 1 条，模块共 9 条用例）
 
-- test_77_non_finite_adjacent_holes.TheSettlingReadingDoesNotEraseANonFiniteMeasurementTest.test_the_seam_really_put_a_non_finite_body_in_the_world (tests/test_77_non_finite_adjacent_holes.py:90) — 锚：`assertIn('dynamic bodies=2', text)` — 留（产品自报读数）— dynamic bodies=2：注入之后世界构成那一格读数
+- test_77_non_finite_adjacent_holes.TheSettlingReadingDoesNotEraseANonFiniteMeasurementTest.test_the_seam_really_put_a_non_finite_body_in_the_world (tests/test_77_non_finite_adjacent_holes.py:90) — 锚：`assertIn('dynamic bodies=2', text)` — 换形（次序 H1：产品已有的读数）— dynamic bodies=2 是字面计数；该读世界里的刚体数与该模型声明的刚体数两格判相等
 
 ### test_77_non_finite_readings — 判删 0 / 判留 1 / 换形 0（共 1 条，模块共 12 条用例）
 
@@ -966,12 +969,12 @@
 
 - test_run_all_not_judged.AFakeRepoRunSaysNoVerdictTest.test_the_one_case_is_unknown_with_its_reason_and_the_run_says_no_verdict (tests/test_run_all_not_judged.py:104) — 锚：`assertEqual('test_aaa_not_judged.ProbeTest.test_a_says_it_cannot_judge', 'test_aaa_not_judged.ProbeTest.test_a_says_it_cannot_judge')` — 留（产品自报读数）— 读数里那条 case 的完整名字
 
-### test_run_all_parallel — 判删 0 / 判留 5 / 换形 0（共 5 条，模块共 11 条用例）
+### test_run_all_parallel — 判删 0 / 判留 4 / 换形 1（共 5 条，模块共 11 条用例）
 
 - test_run_all_parallel.CrashAndTimeoutTest.test_a_stalled_run_kills_the_hung_block_unknown_and_names_the_stall (tests/test_run_all_parallel.py:122) — 锚：`assertIn('[UNKNOWN] ', proc.stdout)`; `assertIn('test_hangs', blob)` — 留（产品自报读数）— [UNKNOWN] 行 + 卡住的那个测试名
 - test_run_all_parallel.HelpSurfaceTest.test_the_shard_arguments_stay_out_of_help (tests/test_run_all_parallel.py:210) — 锚：`assertIn('--tier', proc.stdout)`; `assertIn('--jobs', proc.stdout)` — 留（答案里的格子名·算子名·退出码）— --tier 与 --jobs 是入口的参数名
 - test_run_all_parallel.JobsArgumentTest.test_a_non_numeric_jobs_value_is_refused (tests/test_run_all_parallel.py:162) — 锚：`assertIn('--jobs', proc.stderr)` — 留（答案里的格子名·算子名·退出码）— 非数字的 --jobs 被拒
-- test_run_all_parallel.JobsArgumentTest.test_more_jobs_than_work_items_is_clamped_and_still_green (tests/test_run_all_parallel.py:167) — 锚：`assertIn('jobs=2', proc.stdout)` — 留（产品自报读数）— jobs=2 那一格（被钳住之后的实际数）
+- test_run_all_parallel.JobsArgumentTest.test_more_jobs_than_work_items_is_clamped_and_still_green (tests/test_run_all_parallel.py:167) — 锚：`assertIn('jobs=2', proc.stdout)` — 换形（次序 H1：产品已有的读数）— jobs=2 是字面计数；该读请求的 -j 与读数里实际生效的 jobs 两格判相等
 - test_run_all_parallel.JobsArgumentTest.test_zero_and_negative_jobs_are_refused_by_name (tests/test_run_all_parallel.py:154) — 锚：`assertIn('--jobs', proc.stderr)`; `assertNotIn('[RESULT]', proc.stdout)` — 留（答案里的格子名·算子名·退出码）— 零与负的 --jobs 按名字拒，且没有 [RESULT] 行
 
 ### test_run_all_perf — 判删 0 / 判留 2 / 换形 0（共 2 条，模块共 10 条用例）
@@ -1060,7 +1063,34 @@
 
 按 spec 的换形次序（产品已有读数 -> 器械自报 -> 产品新开关 -> 删掉并留说明）逐条给出它现在该读哪一份读数。
 
+复核 3A 之后新增的 21 条（原判留，现改判换形；锚都是产品打印出来的字面计数）：
+
+- `test_06_portable_package.TheCleanExtractAcceptanceTest.test_the_gui_smoke_test_builds_the_whole_widget_tree`（tests/test_06_portable_package.py:345）
+- `test_11_rest_vs_pose.EvalProbeChainHangTest.test_all_checks_pass`（tests/test_11_rest_vs_pose.py:176）
+- `test_15_timeline.Ticket13ContractTest.test_smoke_test_is_still_green`（tests/test_15_timeline.py:795）
+- `test_16_selection.GizmoCliContractTest.test_smoke_test_contract_is_untouched`（tests/test_16_selection.py:978）
+- `test_18_keyframing_loop.WindowModeTest.test_smoke_contract_is_untouched`（tests/test_18_keyframing_loop.py:514）
+- `test_34_session_camera.ShellContractTest.test_smoke_test_still_reports_the_13_key_widgets`（tests/test_34_session_camera.py:531）
+- `test_37_refuse_ik_solved_keys.IndependentParserTest.test_the_fixture_ik_track_is_independently_0_off_15_on_30_off`（tests/test_37_refuse_ik_solved_keys.py:269）
+- `test_40_ik_graph_from_model.DeriveOperatorTest.test_full_character_model_derives_all_ten_chains`（tests/test_40_ik_graph_from_model.py:176）
+- `test_41_fold_agrees_with_the_session.FoldDoesNotSolveTest.test_a_snapshot_takeover_never_reaches_a_solver`（tests/test_41_fold_agrees_with_the_session.py:532）
+- `test_59_window_wiring.ActionListContractTest.test_the_menu_titles_and_the_key_widget_contract_are_untouched`（tests/test_59_window_wiring.py:347）
+- `test_60_file_actions.ContractTest.test_the_smoke_test_contract_is_untouched`（tests/test_60_file_actions.py:656）
+- `test_61_outliner_and_properties.ContractTest.test_the_key_widget_contract_is_untouched`（tests/test_61_outliner_and_properties.py:922）
+- `test_62_viewport_timeline_binding.ContractTest.test_the_key_widget_contract_is_untouched`（tests/test_62_viewport_timeline_binding.py:828）
+- `test_63_export_baked_vmd.ContractTest.test_the_smoke_test_contract_is_untouched`（tests/test_63_export_baked_vmd.py:610）
+- `test_64_window_input_parity.ContractTest.test_the_action_list_is_untouched`（tests/test_64_window_input_parity.py:647）
+- `test_64_window_input_parity.ContractTest.test_the_key_widget_contract_is_untouched`（tests/test_64_window_input_parity.py:639）
+- `test_65_physics_in_the_window.TheSwitchIsVisibleTest.test_the_view_item_is_named_and_checkable`（tests/test_65_physics_in_the_window.py:511）
+- `test_66_viewport_navigation.ContractTest.test_the_key_widget_contract_is_untouched`（tests/test_66_viewport_navigation.py:812）
+- `test_67_help_is_visible.ContractTest.test_the_key_widget_contract_is_untouched`（tests/test_67_help_is_visible.py:510）
+- `test_77_non_finite_adjacent_holes.TheSettlingReadingDoesNotEraseANonFiniteMeasurementTest.test_the_seam_really_put_a_non_finite_body_in_the_world`（tests/test_77_non_finite_adjacent_holes.py:90）
+- `test_run_all_parallel.JobsArgumentTest.test_more_jobs_than_work_items_is_clamped_and_still_green`（tests/test_run_all_parallel.py:167）
+
+下面是全部换形条目（含上面这 21 条）。
+
 - `test_04c_camera.CameraDumpRoundTripTest.test_our_camera_only_fixture_round_trips_the_whole_file_byte_for_byte`（tests/test_04c_camera.py:158）次序 H1（产品已有的读数）— 现在钉：`assertNotIn('rewrite_camera_section_not_identity', proc.stdout + proc.stderr)` — 理由与落点：现在读"警告串不许出现"，应读答案里 warnings 那一格为空（collapse 的字节判据本身已在同模块）
+- `test_06_portable_package.TheCleanExtractAcceptanceTest.test_the_gui_smoke_test_builds_the_whole_widget_tree`（tests/test_06_portable_package.py:345）次序 H1（产品已有的读数）— 现在钉：`assertIn('key widgets=15/15', blob)`; `assertIn('platform=offscreen', blob)` — 理由与落点：key widgets=15/15 是产品打印的字面计数；该读 found / expected 两格判相等（platform=offscreen 那一格照旧）
 - `test_07_export_abc.ExportAbcFixtureTest.test_two_runs_are_bit_identical`（tests/test_07_export_abc.py:277）次序 H2（器械自报（读数文件里的格））— 现在钉：`assertIn('[OK] deterministic', process.stdout)` — 理由与落点：现在读工具 stdout 里的 [OK] deterministic，应读它的退出码（已在同一用例里判）
 - `test_08b_fk_to_ik_snapshot.ClearedInitialIsChainScopedTest.test_cleared_clears_only_the_chain_and_the_models_own_ik_keeps_its_animated_pose`（tests/test_08b_fk_to_ik_snapshot.py:846）次序 H1（产品已有的读数）— 现在钉：`assertNotIn('collapse.selfcheck.bone', cleared.stdout)` — 理由与落点：现在读"没有 collapse.selfcheck.bone 这一行"，应读该跑自检结论那一格（清空只作用于链，坏法会让那一格变）
 - `test_08b_fk_to_ik_snapshot.CollapseGuardsTest.test_a_source_motion_that_cannot_be_reproduced_byte_for_byte_is_refused`（tests/test_08b_fk_to_ik_snapshot.py:745）次序 H1（产品已有的读数）— 现在钉：`assertIn('collapse.source_not_reproducible', proc.stdout)` — 理由与落点：现在读拒因前缀串 collapse.source_not_reproducible，应读答案里那一条的 code/refusal 格（不存在则按 H4 删并留说明）
@@ -1072,22 +1102,42 @@
 - `test_10_whole_motion_fold.CounterProofIsSparseOnlyTest.test_the_same_knob_breaks_a_sparse_graph_and_this_is_the_regression_recipe`（tests/test_10_whole_motion_fold.py:516）次序 H1（产品已有的读数）— 现在钉：`assertIn('pmx_ik_fold=off', proc.stdout)` — 理由与落点：反证旋钮的坏法要读产物字节/退出码，不读它的诊断句子
 - `test_10_whole_motion_fold.CounterProofIsSparseOnlyTest.test_with_the_whole_motion_taken_over_the_knob_is_inert_and_the_product_stays_correct`（tests/test_10_whole_motion_fold.py:497）次序 H1（产品已有的读数）— 现在钉：`assertIn('pmx_ik_fold=off', proc.stdout)` — 理由与落点：同上：整段动作被接管后旋钮无效那一格要读答案读数
 - `test_10_whole_motion_fold.CounterProofTest.test_without_the_fold_the_untouched_frames_drift`（tests/test_10_whole_motion_fold.py:465）次序 H1（产品已有的读数）— 现在钉：`assertIn('pmx_ik_fold=off', proc.stdout)` — 理由与落点：漂移那一臂判的应是两个产物字节/读数之差，不是诊断句子
+- `test_11_rest_vs_pose.EvalProbeChainHangTest.test_all_checks_pass`（tests/test_11_rest_vs_pose.py:176）次序 H1（产品已有的读数）— 现在钉：`assertIn('[OK] eval_probe: 8 checks passed', self.proc.stdout)`; `assertIn('[OK] skin() bind snapshot equals the live rest data', self.proc.stdout)` — 理由与落点：8 checks passed 是字面计数；该读 checks found / checks expected 两格判相等（逐检查的自报行照旧）
 - `test_141_a_run_keeps_no_window.TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest.test_a_misspelled_mode_or_an_unreachable_frame_is_refused_by_name`（tests/test_141_a_run_keeps_no_window.py:527）次序 H1（产品已有的读数）— 现在钉：`assertIn("--inject_input_change 'bogus' is not one of: none | gravity | substeps | profile-identity", text_of(bogus_proc))`; `assertIn('--inject_input_frame needs --inject_input_change', text_of(alone))` — 理由与落点：现在读整句 "--inject_input_change 'bogus' is not one of: none / gravity / ..."；该读声明表里 values 那一列（闭集是对产品面，句子不是）
 - `test_141_the_flag_matrix_of_the_plain_commands.ExportAbcSubstepsKeptTest.test_no_profile_substeps_is_a_named_warning_recording_the_value`（tests/test_141_the_flag_matrix_of_the_plain_commands.py:168）次序 H1（产品已有的读数）— 现在钉：`assertIn('[WARN]', proc.stdout)`; `assertIn('--substeps 2 is recorded but has NO effect', proc.stdout)` — 理由与落点：现在读 [WARN] + 整句 "--substeps 2 is recorded but has NO effect"；该读警告的 code 格与声明表里 substeps 那一行
+- `test_15_timeline.Ticket13ContractTest.test_smoke_test_is_still_green`（tests/test_15_timeline.py:795）次序 H1（产品已有的读数）— 现在钉：`assertIn('key widgets=15/15', text)`; `assertIn('mmdm_timeline', text)` — 理由与落点：smoke 的 key widgets=15/15 同族：该读 found / expected 两格判相等；入口名 mmdm_timeline 那一半照旧
+- `test_16_selection.GizmoCliContractTest.test_smoke_test_contract_is_untouched`（tests/test_16_selection.py:978）次序 H1（产品已有的读数）— 现在钉：`assertIn('key widgets=15/15', text)` — 理由与落点：15/15 是字面计数：该读 found / expected 两格判相等；同一格在 14 个模块各判一遍，收拢归第四刀
+- `test_18_keyframing_loop.WindowModeTest.test_smoke_contract_is_untouched`（tests/test_18_keyframing_loop.py:514）次序 H1（产品已有的读数）— 现在钉：`assertIn('key widgets=15/15', text)` — 理由与落点：15/15 是字面计数：该读 found / expected 两格判相等
 - `test_21_eval_probe_selfchecks.EvalProbeRunsEverywhereTest.test_single_leg_ik_bind_snapshot_is_bit_identical`（tests/test_21_eval_probe_selfchecks.py:119）次序 H1（产品已有的读数）— 现在钉：`assertIn('[OK] skin() bind snapshot equals the live rest data: checked=yes vertices=24 max|delta|=0 worst_vertex=-1', proc.stdout)` — 理由与落点：现在钉住整行 [OK] skin() bind snapshot …：该读那一行里的格（checked / vertices / max/delta/）
 - `test_23_vmd_key_order.TheJudgementWasNotRelaxedTest.test_collapse_still_refuses_a_source_it_cannot_reproduce`（tests/test_23_vmd_key_order.py:310）次序 H1（产品已有的读数）— 现在钉：`assertIn('collapse.source_not_reproducible', text)` — 理由与落点：拒因前缀串 collapse.source_not_reproducible，读答案的 code 格或退出码
 - `test_32_motion_edit.RefusalTest.test_a_source_the_internal_representation_cannot_carry_is_refused`（tests/test_32_motion_edit.py:452）次序 H1（产品已有的读数）— 现在钉：`assertIn('motion_edit.source_not_reproducible', text)` — 理由与落点：拒因前缀串 motion_edit.source_not_reproducible，读答案的 code 格
+- `test_34_session_camera.ShellContractTest.test_smoke_test_still_reports_the_13_key_widgets`（tests/test_34_session_camera.py:531）次序 H1（产品已有的读数）— 现在钉：`assertIn('key widgets=15/15', blob)` — 理由与落点：15/15 是字面计数：该读 found / expected 两格判相等
 - `test_36_session_honesty.CarrierSelfCheckTest.test_not_reproducible_source_is_named_with_offset_and_both_lengths`（tests/test_36_session_honesty.py:175）次序 H1（产品已有的读数）— 现在钉：`assertIn('motion_edit.source_not_reproducible', text)` — 理由与落点：拒因前缀串 motion_edit.source_not_reproducible，读答案的 code 格
+- `test_37_refuse_ik_solved_keys.IndependentParserTest.test_the_fixture_ik_track_is_independently_0_off_15_on_30_off`（tests/test_37_refuse_ik_solved_keys.py:269）次序 H1（产品已有的读数）— 现在钉：`assertIn("ik_track '左足ＩＫ' keyframes=3", output_text(proc))`; `assertIn('links=2', output_text(proc))` — 理由与落点：keyframes=3 与 links=2 是字面计数；该读解析出的键数、链数与该夹具声明的应有数两两判相等
+- `test_40_ik_graph_from_model.DeriveOperatorTest.test_full_character_model_derives_all_ten_chains`（tests/test_40_ik_graph_from_model.py:176）次序 H1（产品已有的读数）— 现在钉：`assertIn('constraints=10 links=47', proc.stdout)` — 理由与落点：constraints=10 links=47 是字面计数；该读推导出的条数与该模型的声明数两格判相等
+- `test_41_fold_agrees_with_the_session.FoldDoesNotSolveTest.test_a_snapshot_takeover_never_reaches_a_solver`（tests/test_41_fold_agrees_with_the_session.py:532）次序 H1（产品已有的读数）— 现在钉：`assertIn('solves=0', takeover_lines[0])` — 理由与落点：solves=0 是字面计数；该读转移帧数格与求解次数格（没有转移就没有求解）判相等
 - `test_50_lamb_witness.TheLambMotionIsReadTest.test_the_file_level_round_trip_refuses_and_names_the_missing_four_bytes`（tests/test_50_lamb_witness.py:413）次序 H1（产品已有的读数）— 现在钉：`assertIn('source_not_reproducible', text)` — 理由与落点：拒因前缀串 source_not_reproducible，读答案的 code 格
+- `test_59_window_wiring.ActionListContractTest.test_the_menu_titles_and_the_key_widget_contract_are_untouched`（tests/test_59_window_wiring.py:347）次序 H1（产品已有的读数）— 现在钉：`assertIn('key widgets=15/15', self.proc.stdout)` — 理由与落点：15/15 是字面计数：该读 found / expected 两格判相等
+- `test_60_file_actions.ContractTest.test_the_smoke_test_contract_is_untouched`（tests/test_60_file_actions.py:656）次序 H1（产品已有的读数）— 现在钉：`assertIn('key widgets=15/15', blob)` — 理由与落点：15/15 是字面计数：该读 found / expected 两格判相等
+- `test_61_outliner_and_properties.ContractTest.test_the_key_widget_contract_is_untouched`（tests/test_61_outliner_and_properties.py:922）次序 H1（产品已有的读数）— 现在钉：`assertIn('key widgets=15/15', blob)` — 理由与落点：15/15 是字面计数：该读 found / expected 两格判相等
+- `test_62_viewport_timeline_binding.ContractTest.test_the_key_widget_contract_is_untouched`（tests/test_62_viewport_timeline_binding.py:828）次序 H1（产品已有的读数）— 现在钉：`assertIn('key widgets=15/15', blob)` — 理由与落点：15/15 是字面计数：该读 found / expected 两格判相等
 - `test_62_viewport_timeline_binding.RealWindowUploadTest.test_the_uploads_follow_the_scrub_and_clear_on_new_project`（tests/test_62_viewport_timeline_binding.py:777）次序 H1（产品已有的读数）— 现在钉：`assertIn('[OK] gui viewport: requested=d3d11 backend=D3D11', blob)` — 理由与落点：钉住整行 [OK] gui viewport: requested=d3d11 backend=D3D11；该读那一行的 requested / backend 格
+- `test_63_export_baked_vmd.ContractTest.test_the_smoke_test_contract_is_untouched`（tests/test_63_export_baked_vmd.py:610）次序 H1（产品已有的读数）— 现在钉：`assertIn('key widgets=15/15', blob)` — 理由与落点：15/15 是字面计数：该读 found / expected 两格判相等
+- `test_64_window_input_parity.ContractTest.test_the_action_list_is_untouched`（tests/test_64_window_input_parity.py:647）次序 H1（产品已有的读数）— 现在钉：`assertIn('key widgets=15/15', blob)` — 理由与落点：15/15 是字面计数：该读 found / expected 两格判相等
+- `test_64_window_input_parity.ContractTest.test_the_key_widget_contract_is_untouched`（tests/test_64_window_input_parity.py:639）次序 H1（产品已有的读数）— 现在钉：`assertIn('key widgets=15/15', blob)` — 理由与落点：15/15 是字面计数：该读 found / expected 两格判相等
 - `test_64_window_input_parity.RealWindowPickTest.test_the_probe_is_green_and_it_is_a_real_window`（tests/test_64_window_input_parity.py:505）次序 H1（产品已有的读数）— 现在钉：`assertIn('[OK] gui viewport: requested=d3d11 backend=D3D11', self.blob)` — 理由与落点：钉住整行 [OK] gui viewport: …；该读 requested / backend 两格
+- `test_65_physics_in_the_window.TheSwitchIsVisibleTest.test_the_view_item_is_named_and_checkable`（tests/test_65_physics_in_the_window.py:511）次序 H1（产品已有的读数）— 现在钉：`assertIn('key widgets=15/15', text_of(smoke))` — 理由与落点：15/15 是字面计数：该读 found / expected 两格判相等
+- `test_66_viewport_navigation.ContractTest.test_the_key_widget_contract_is_untouched`（tests/test_66_viewport_navigation.py:812）次序 H1（产品已有的读数）— 现在钉：`assertIn('key widgets=15/15', blob)` — 理由与落点：15/15 是字面计数：该读 found / expected 两格判相等
 - `test_66_viewport_navigation.RealWindowTest.test_the_real_window_python_entry_is_green_and_it_is_a_real_window`（tests/test_66_viewport_navigation.py:866）次序 H1（产品已有的读数）— 现在钉：`assertIn('[OK] gui viewport: requested=d3d11 backend=D3D11', self.blob)` — 理由与落点：钉住整行 [OK] gui viewport: …；读 requested / backend 两格
+- `test_67_help_is_visible.ContractTest.test_the_key_widget_contract_is_untouched`（tests/test_67_help_is_visible.py:510）次序 H1（产品已有的读数）— 现在钉：`assertIn('key widgets=15/15', self.blob)` — 理由与落点：15/15 是字面计数：该读 found / expected 两格判相等
 - `test_71_environment_boundary.ModuleBoundaryIsJudgedTest.test_a_module_that_leaves_a_key_behind_is_red_and_named_by_key_and_module`（tests/test_71_environment_boundary.py:140）次序 H2（器械自报（读数文件里的格））— 现在钉：`assertIn('[RESULT] passed 1, failed 1', proc.stdout)` — 理由与落点：现在读 stdout 的 [RESULT] passed 1, failed 1；该读那一跑自己的读数文件里的计数
 - `test_71_environment_boundary.ModuleBoundaryIsJudgedTest.test_a_module_that_puts_every_key_back_is_green`（tests/test_71_environment_boundary.py:176）次序 H2（器械自报（读数文件里的格））— 现在钉：`assertIn('[RESULT] passed 2, failed 0, errored 0', proc.stdout)`; `assertNotIn('[FAIL] ', blob)` — 理由与落点：同上：读读数文件里的 passed/failed，不读这句话
+- `test_77_non_finite_adjacent_holes.TheSettlingReadingDoesNotEraseANonFiniteMeasurementTest.test_the_seam_really_put_a_non_finite_body_in_the_world`（tests/test_77_non_finite_adjacent_holes.py:90）次序 H1（产品已有的读数）— 现在钉：`assertIn('dynamic bodies=2', text)` — 理由与落点：dynamic bodies=2 是字面计数；该读世界里的刚体数与该模型声明的刚体数两格判相等
 - `test_78_physics_fences.GuardTest.test_a_misspelled_injection_mode_is_refused_by_name`（tests/test_78_physics_fences.py:599）次序 H1（产品已有的读数）— 现在钉：`assertIn("--inject_substep 'bogus' is not one of: none | no-begin-frame | bad-range | bad-step-seconds", text)` — 理由与落点：整句 "--inject_substep 'bogus' is not one of: none / no-begin-frame / …"；该读声明表里 values 那一列
 - `test_80_asset_policy.AssetPolicyTest.test_a_missing_miku_makes_every_arm_red_with_the_retrieval_path`（tests/test_80_asset_policy.py:135）次序 H1（产品已有的读数）— 现在钉：`assertNotIn('skipped', text.lower())` — 理由与落点：现在读 text.lower() 里没有 skipped 这个词；该读那一跑的读数里 skipped 那一格
 - `test_83_operator_declarations.TheScriptFrontEndAsksTheOperator.test_a_refused_invoke_exits_two_and_produces_no_artefact_at_all`（tests/test_83_operator_declarations.py:103）次序 H1（产品已有的读数）— 现在钉：`assertIn('refusing', text_of(proc))` — 理由与落点：现在读文本里有 refusing 这个词；该读退出码 2 + 一个产物也没有
 - `test_readings_report_writers.TheEntryPointPrintsTheVerdictTheReaderGaveTest.test_it_names_how_many_it_saw_and_prints_no_verdict_when_it_cannot`（tests/test_readings_report_writers.py:491）次序 H2（器械自报（读数文件里的格））— 现在钉：`assertIn('[INFO] no verdict printed: 2 reading(s)', proc.stdout)` — 理由与落点：现在读 [INFO] no verdict printed: 2 reading(s) 这句 stdout；该读入口自己的计数格/退出码
+- `test_run_all_parallel.JobsArgumentTest.test_more_jobs_than_work_items_is_clamped_and_still_green`（tests/test_run_all_parallel.py:167）次序 H1（产品已有的读数）— 现在钉：`assertIn('jobs=2', proc.stdout)` — 理由与落点：jobs=2 是字面计数；该读请求的 -j 与读数里实际生效的 jobs 两格判相等
 - `test_run_all_stale_guard.StaleBinaryGuardTest.test_allow_stale_binary_flag_lets_it_through_with_a_warning`（tests/test_run_all_stale_guard.py:182）次序 H2（器械自报（读数文件里的格））— 现在钉：`assertIn('[WARN] stale binary', proc.stderr)`; `assertIn('[RESULT] passed 1, failed 0', proc.stdout)` — 理由与落点：现在读 [RESULT] passed 1, failed 0 这句 stdout；该读那一跑读数文件里的计数（[WARN] 那一半留着）
 - `test_run_all_tiers.NotRunBucketsComeFromOneListTest.test_an_injected_tier_shows_up_in_all_three_places_after_the_full_tier`（tests/test_run_all_tiers.py:67）次序 H2（器械自报（读数文件里的格））— 现在钉：`assertIn('[INFO] 1 more modules belong to the full tier (not collected this time): test_zzz_heavy; run them with: mise run test --tier full', listing.stdout)`; `assertIn('[INFO] 1 more modules belong to the fake tier (not collected this time): test_zzz_fake; run them with: mise run test --tier fake', listing.stdout)` — 理由与落点：两句完整的 [INFO] 句子（未收集模块清单）；该读 header 的 not-run 格
 - `test_run_all_tiers.PatternWithoutThePySuffixRunsTheSameCasesTest.test_a_union_pattern_lists_every_named_module`（tests/test_run_all_tiers.py:391）次序 H2（器械自报（读数文件里的格））— 现在钉：`assertIn('[INFO] 5 cases (tier=pattern; 2 modules)', proc.stdout)` — 理由与落点：整句 [INFO] 5 cases (tier=pattern; 2 modules)；该读 header 的 collected 格
@@ -1128,11 +1178,18 @@
 
 ## 6. 复核结论
 
-待用户复核。
+放行（用户原话：放行 + 1A 2A 3A）。三条各走 A：
 
-复核只看三处：第 1 节的 10 条（判不准的）、第 4 节的换形清单（判删但不肯留白的）、
-第 3 节那一个整份删的模块（`test_31_fold_boundary`）。其余 452 条判留的锚都落在产品面，
-判删的 45 条措辞都是整句英文或整行拼法。
+- 2A：拒因前缀码那一族（`collapse.source_not_reproducible` / `motion_edit.source_not_reproducible` /
+  `internal_ik.invalid_constraint` 这类）按本表判的换形执行；答案里没有 code / refusal 格时，
+  只判退出码 + 拒绝存在。
+- 3A：精确计数格那一族改判换形——解析 found / expected 两格判相等，不钉字面量；重复由第四刀收成一处。
+  本版据此把 21 条从判留改判换形，名单在第 4 节开头。
+- 1A：`test_131_the_old_face_is_deleted` 与 `test_187_the_window_dialect_is_gone` 整份删；
+  本表在这两只模块里判留的 8 条（152、155、246~251）由票 03 逐条交代「现在由谁守」，
+  或按换形第 4 步删掉并留一行说明。
+
+本版最终计数：判删 76、判留 431、换形 53。判留的锚都落在产品面，判删的 45 条措辞都是整句英文或整行拼法。
 
 ## 7. 这份表是怎么量出来的（可重放）
 
