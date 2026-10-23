@@ -6,7 +6,8 @@
 今天「旧拼法被按名拒绝」由本模块的 retired/old-window-flags 两条与 test_87 / test_186 判；
 要重新立源码级扫描，先让产品自报扫描结论（换形次序第 1/2 步），且工具要有第二个读者。
 
-票 05 削过：原来这里钉的是5 条英文句子断言（例如「must not be silently clamped」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+票 05 削过：原来这里钉的是 5 条英文句子断言（例如「must not be silently clamped」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+行数与键集合这一族（票 05 补判）：行数与计数留在原样 —— 它们判的是「读数少了一条」这件坏法，不是措辞；这一族只有一条退役拼法的出现次数删了（那是措辞）。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -915,6 +916,7 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
                 self.assertEqual(proc.returncode, 2,
                                  "the old spelling %r is still accepted: %s" % (spelling, blob))
                 self.assertIn(spelling, blob, blob)
+
 
     def test_the_entry_table_is_the_only_place_that_declares_this_family_s_parameters(self):
         #   声明那一半读器械自报（票 13 之后这一条入口把两边合在一起：唯一那条输入 script、会话来源那三组、
