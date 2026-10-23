@@ -177,3 +177,7 @@
 - i18n 完整性（`test_82_i18n_catalog`）：只删了一条句子断言，键表/孤儿判据未动，快档绿。
 - 答案里的格子名 / 算子名 / 退出码：一处没删（`--` 旗子名、`name=value` 单元、`[MARKER]` 行、`key widgets=15/15` 这类格都在）。
 - 判据不读源码、三档双向覆盖、分块全且不重、scratch 单落点：四条结构判据一条没动；只把 `test_133`、`test_87` 的 `block_partition()` 里被删的两条用例各去掉一行，块仍然全覆盖。
+
+### 合并 main 之后的 dirty=no 读数
+
+`build/test-results/20261023T133424Z-fast-j4.txt`：head = 34148634 / dirty = no / verdict = green / collected = 3048 cases (tier=fast; 217 modules)，failed=0 errored=0 skipped=0 unknown=0。合并把 03/04/06 的删除一起带进来（3176 → 3048），本票自己的删除量不变。
