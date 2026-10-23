@@ -144,3 +144,11 @@ main 的 567f0313 带来票 04/05/06 的删除；以下是 15 个冲突文件的
 | test_84_skill_pointers.py | 票 04 整份删 | 本票删 1 条旧 session 段缺席用例 | 整份保持删除（git rm）；本票那 1 例随文件一起消失 | 是（整文件删除覆盖） |
 
 合并后的新读数（fast / full 窄跑 / self-test）见本节末尾；本票原来的 36 例删除计数是相对 13e5a7d8 的，不含 main 上票 04/05/06 的删除。
+
+**合并后读数（都在 a4b2e0b7 上，dirty=no）**
+
+- 快档：`build/test-results/20261023T132318Z-fast-j4.txt`，header `head=a4b2e0b7 / dirty=no / verdict=green / collected=3048 cases (tier=fast; 217 modules)`，`counts: cases=3048 passed=3048 failed=0 errored=0 skipped=0 unknown=0 => green`。
+- 全量档窄跑（test_15 / 60 / 61 / 63 / 65）：`build/test-results/20261023T133553Z-pattern-j4.txt`，header `head=a4b2e0b7 / dirty=no / verdict=green / collected=163 cases (tier=pattern; 5 modules)`，`counts: cases=163 passed=163 failed=0 errored=0 skipped=0 unknown=0 => green`。
+- 自检档：`build/test-results/20261023T133009Z-self-test-j4.txt`，header `head=a4b2e0b7 / dirty=no / verdict=green / collected=442 cases (tier=self-test; 29 modules)`，`counts: cases=442 passed=442 failed=0 errored=0 skipped=0 unknown=0 => green`。
+
+合并把 main 上票 04/05/06 的删除也带进来，所以全树快档从本票原来的 3213 变成 3048，自检从 451 变成 442；本票自己的 36 例删除仍在，只是其中 test_84_skill_pointers 那 1 例随整文件删除一起消失。
