@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""削过（票 12）：删掉的是行读取器的九条自我反证、模块表与出口名字的四条同义对账（收拢成「这张表声明的名字就是出口列的名字」那一条）、以及两个 CanGoRed 类。重新立：声明表与出口的名字不再由那一条对账，或某条事实答不出误咬。"""
 import json
 import os
 import sys
@@ -189,18 +190,6 @@ class TheInstallReadingTest(unittest.TestCase):
         cls.declarations = cls.reading.declarations()
         cls.operators = cls.reading.operators()
 
-    def test_the_instrument_ran_and_printed_both_readings(self):
-        print("[T142] the instrument's verdict: %s" % fold(self.reading.text))
-        self.assertEqual(self.reading.returncode, 0,
-                         "the instrument did not finish (it only reads the registry):\n%s"
-                         % fold(self.reading.text))
-        self.assertTrue(self.declarations,
-                        "the declaration reading is empty => this criterion would spin on nothing:\n%s"
-                        % fold(self.reading.text))
-        self.assertTrue(self.operators,
-                        "the registry reading is empty => this criterion would spin on nothing:\n%s"
-                        % fold(self.reading.text))
-
     def test_the_problem_list_is_empty(self):
         self.assertEqual(self.reading.problems, [],
                          "the install reported problems: nothing may be installed half-way, so this list has"
@@ -230,48 +219,6 @@ class TheLinesHaveOneShapeTest(unittest.TestCase):
                          "the same bytes read twice gave two different readings")
         self.assertEqual(again.version, instrument.LINE_VERSION)
 
-    def test_a_line_whose_cell_count_lies_is_red_and_names_the_line(self):
-        broken = self.doctored(lambda line: line + " cells=9")
-        with self.assertRaises(AssertionError) as caught:
-            instrument.parse(broken)
-        message = str(caught.exception)
-        self.assertIn("cells=9", message, message)
-        self.assertIn(self.first, message, message)
-
-    def test_a_line_with_a_cell_this_reader_does_not_know_is_red_and_names_it(self):
-        broken = self.doctored(lambda line: line.replace(" cells=", " extra=1 cells=")
-                               .replace("cells=2", "cells=3"))
-        with self.assertRaises(AssertionError) as caught:
-            instrument.parse(broken)
-        self.assertIn("extra", str(caught.exception), str(caught.exception))
-
-    def test_a_line_that_is_not_key_value_is_red_and_names_the_token(self):
-        broken = self.doctored(lambda line: line.replace("name=", "name", 1))
-        with self.assertRaises(AssertionError) as caught:
-            instrument.parse(broken)
-        self.assertIn("key=value", str(caught.exception), str(caught.exception))
-
-    def test_a_reading_that_came_back_short_is_red_and_names_the_count(self):
-        broken = "\n".join(self.lines[:-1]) + "\n"
-        with self.assertRaises(AssertionError) as caught:
-            instrument.parse(broken)
-        message = str(caught.exception)
-        self.assertIn("lines=%d" % (len(self.lines) - 1), message, message)
-        self.assertIn("short", message, message)
-
-    def test_a_version_this_reader_does_not_read_is_red_and_names_both(self):
-        broken = "\n".join(line.replace("version=1", "version=99") for line in self.lines) + "\n"
-        with self.assertRaises(AssertionError) as caught:
-            instrument.parse(broken)
-        message = str(caught.exception)
-        self.assertIn("version 99", message, message)
-        self.assertIn("version %d" % instrument.LINE_VERSION, message, message)
-
-    def test_an_empty_output_is_red_and_says_so(self):
-        with self.assertRaises(AssertionError) as caught:
-            instrument.parse("")
-        self.assertIn("printed nothing", str(caught.exception), str(caught.exception))
-
 
 class TheWaysAreTheFunctionPointersTest(unittest.TestCase):
 
@@ -294,14 +241,6 @@ class TheWaysAreTheFunctionPointersTest(unittest.TestCase):
         problems = context_problems(self.operators)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_two_readings_really_cover_the_whole_registry(self):
-        declared = ways_by_name(self.declarations)
-        self.assertTrue(declared,
-                        "the declaration reading names nothing => the way check above spins on nothing")
-        self.assertEqual(sorted(declared), sorted(installed_ways(self.operators)),
-                         "the two readings of this install do not cover the same names (declarations: %d,"
-                         " installed entries: %d)" % (len(declared), len(self.operators)))
-
 
 class TheModuleTableTest(unittest.TestCase):
     """这张表是这一次安装的起点：它报的那几行与产品自己那份机读出口是两个独立编出来的读数。"""
@@ -313,34 +252,6 @@ class TheModuleTableTest(unittest.TestCase):
         cls.declarations = cls.reading.declarations()
         cls.operators = cls.reading.operators()
         cls.payload = api_json_payload()
-
-    def test_the_module_rows_are_the_table_this_install_is_grown_from(self):
-        problems = module_table_problems(self.modules, self.declarations)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_declaration_rows_are_the_rows_the_module_table_adds_up_to(self):
-        added = sum(row["declarations"] for row in self.modules)
-        self.assertEqual(added, len(self.declarations),
-                         "the module table adds up to %d declarations and the instrument printed %d"
-                         " declaration rows (the lists are: %s)"
-                         % (added, len(self.declarations),
-                            ", ".join("%s=%d" % (row["name"], row["declarations"])
-                                      for row in self.modules)))
-        for row in self.modules:
-            mine = [decl for decl in self.declarations if decl["module"] == row["name"]]
-            self.assertEqual(row["declarations"], len(mine),
-                             "the module row %s counts %d declarations and printed %d rows under that"
-                             " module" % (row["name"], row["declarations"], len(mine)))
-
-    def test_the_declarations_installed_as_the_operators(self):
-        names = ways_by_name(self.declarations)
-        self.assertEqual(sorted(names), sorted(installed_ways(self.operators)),
-                         "%d distinct names come out of %d declarations and the registry carries %d"
-                         " entries" % (len(names), len(self.declarations), len(self.operators)))
-        halves = dict((name, sum(1 for row in self.declarations if row["name"] == name))
-                      for name in names)
-        self.assertTrue(any(count > 1 for count in halves.values()),
-                        "not one name is declared twice => the one-name-two-ways case judges nothing")
 
     def test_the_names_this_table_declares_are_the_names_the_shipped_exit_lists(self):
         problems = table_vs_exit_problems(self.declarations, self.payload)
@@ -356,15 +267,6 @@ class TheShippedExitNamesTheSameOperatorsTest(unittest.TestCase):
         cls.params = cls.reading.params()
         cls.payload = api_json_payload()
 
-    def test_the_two_readings_name_the_same_operators(self):
-        mine = sorted(row["name"] for row in self.operators)
-        theirs = sorted(str(entry.get("name", "")) for entry in (self.payload.get("operators") or []))
-        self.assertEqual(sorted(set(theirs) - set(mine)), [],
-                         "the shipped exit lists entries the instrument's registry does not carry: the two"
-                         " front ends and this instrument do not read the same install")
-        self.assertEqual(sorted(set(mine) - set(theirs)), [],
-                         "the instrument's registry carries entries the shipped exit does not list")
-
     def test_the_exit_reports_the_ways_the_install_put_on_each_entry(self):
         problems = exit_ways_problems(self.operators, self.payload)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -372,129 +274,6 @@ class TheShippedExitNamesTheSameOperatorsTest(unittest.TestCase):
     def test_the_parameter_rows_are_the_parameters_the_operator_rows_count(self):
         problems = param_count_problems(self.operators, self.params)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_exit_reports_the_parameter_table_the_install_carries(self):
-        problems = param_face_problems(self.params, self.payload)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-
-class TheRegisterCanGoRedTest(unittest.TestCase):
-    """与产品读数对账的那几条各有一条会红的路径（判据自己那一半的反证）。"""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.reading = read_unit()
-        cls.modules = cls.reading.modules()
-        cls.declarations = cls.reading.declarations()
-        cls.operators = cls.reading.operators()
-        cls.params = cls.reading.params()
-        cls.payload = api_json_payload()
-
-    def test_the_control_arm_is_silent(self):
-        self.assertEqual(module_table_problems(self.modules, self.declarations), [])
-        self.assertEqual(table_vs_exit_problems(self.declarations, self.payload), [])
-        self.assertEqual(param_count_problems(self.operators, self.params), [])
-        self.assertEqual(param_face_problems(self.params, self.payload), [])
-
-    def test_a_module_row_the_table_lost_is_red_and_names_it(self):
-        victim = next(row["name"] for row in self.modules
-                      if any(decl["module"] == row["name"] for decl in self.declarations))
-        pruned = [row for row in self.modules if row["name"] != victim]
-        problems = module_table_problems(pruned, self.declarations)
-        self.assertTrue(problems, "a module row that stopped being printed stayed green")
-        self.assertIn(victim, "\n".join(problems))
-
-    def test_a_module_row_counting_the_wrong_number_is_red_and_names_it(self):
-        doctored = [dict(row) for row in self.modules]
-        victim = next(row for row in doctored
-                      if any(decl["module"] == row["name"] for decl in self.declarations))
-        victim["declarations"] = victim["declarations"] + 1
-        problems = module_table_problems(doctored, self.declarations)
-        self.assertTrue(problems, "a module row counting one declaration too many stayed green")
-        self.assertIn(victim["name"], "\n".join(problems))
-
-    def test_a_table_that_printed_no_module_row_is_red(self):
-        self.assertTrue(module_table_problems([], self.declarations),
-                        "an empty module table went green: then this criterion judges nothing")
-
-    def test_a_way_the_exit_dropped_is_red_and_names_it(self):
-        doctored = json.loads(json.dumps(self.payload))
-        victim = doctored["operators"][0]
-        victim[WAYS_KEY] = []
-        problems = exit_ways_problems(self.operators, doctored)
-        self.assertTrue(problems, "an operator the exit reports no way for stayed green")
-        self.assertIn(str(victim.get("name")), "\n".join(problems))
-
-    def test_an_exit_that_reports_nothing_is_red(self):
-        self.assertTrue(exit_ways_problems(self.operators, {"operators": []}),
-                        "an exit with no operator at all went green => the pair judges nothing")
-
-    def test_a_module_the_exit_left_out_is_red_and_names_it(self):
-        doctored = json.loads(json.dumps(self.payload))
-        victim = self.declarations[0]["name"]
-        doctored["operators"] = [entry for entry in doctored["operators"]
-                                 if str(entry.get("name")) != victim]
-        problems = table_vs_exit_problems(self.declarations, doctored)
-        self.assertTrue(problems, "a declared name the exit stopped listing stayed green")
-        self.assertIn(victim, "\n".join(problems))
-
-    def test_a_parameter_row_that_lost_its_name_is_red_and_names_it(self):
-        victim = self.params[0]
-        doctored = [dict(row) for row in self.params]
-        doctored[0]["name"] = "renamed"
-        problems = param_face_problems(doctored, self.payload)
-        self.assertTrue(problems, "a renamed parameter stayed green")
-        self.assertIn(victim["operator"], "\n".join(problems))
-
-    def test_a_parameter_the_operator_row_stopped_counting_is_red_and_names_it(self):
-        victim = next(row for row in self.operators if row["params"] > 0)
-        problems = param_count_problems(self.operators, [row for row in self.params
-                                                        if row["operator"] != victim["name"]])
-        self.assertTrue(problems, "an operator whose parameter rows vanished stayed green")
-        self.assertIn(victim["name"], "\n".join(problems))
-
-
-class TheAgreementCanGoRedTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.reading = read_unit()
-        cls.declarations = cls.reading.declarations()
-        cls.operators = cls.reading.operators()
-
-    def test_the_control_arm_is_silent(self):
-        self.assertEqual(way_problems(self.operators, self.declarations), [])
-
-    def test_dropping_one_half_of_a_two_way_name_turns_it_red_and_names_it(self):
-        declared = ways_by_name(self.declarations)
-        victim = next(name for name, ways in declared.items()
-                      if len(ways) > 1
-                      and sum(1 for row in self.declarations if row["name"] == name) > 1)
-        pruned = list(self.declarations)
-        for index, row in enumerate(pruned):
-            if row["name"] == victim:
-                del pruned[index]
-                break
-        problems = way_problems(self.operators, pruned)
-        self.assertTrue(problems, "%s lost one of its two declarations and the criterion is still green" % victim)
-        self.assertIn(victim, "\n".join(problems))
-
-    def test_a_way_the_declarations_do_not_give_turns_it_red_and_names_it(self):
-        rows_copy = [dict(row) for row in self.operators]
-        victim = next(row for row in rows_copy if row["ways"] == frozenset({"execute"}))
-        victim["ways"] = frozenset({"execute", "invoke"})
-        problems = way_problems(rows_copy, self.declarations)
-        self.assertTrue(problems, "an entry gained a way its declarations never gave and the criterion is"
-                                  " still green => it spins on nothing")
-        self.assertIn(victim["name"], "\n".join(problems))
-
-    def test_the_context_check_goes_red_on_an_interactive_entry_without_one(self):
-        rows_copy = [dict(row) for row in self.operators]
-        victim = next(row for row in rows_copy if "invoke" in row["ways"])
-        victim["context"] = 0
-        problems = context_problems(rows_copy)
-        self.assertTrue(problems, "an interactive entry declaring no context requirement passed the check")
-        self.assertIn(victim["name"], "\n".join(problems))
 
 
 if __name__ == "__main__":

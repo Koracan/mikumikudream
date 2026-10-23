@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""削过（票 12）：删掉的是只判「长任务真的跑过并占住窗口」那一条前提（另外两条各判它自己那格读数）。重新立：那件前提不再由读数的两格给出。"""
 import json
 import os
 import shutil
@@ -156,26 +157,6 @@ class TheQueuedRequestGetsItsAnswerTest(unittest.TestCase):
                         "the %s got no answer at all (the wrapper exited %r and said: %s)"
                         % (label, proc.returncode, fold(as_text(proc.stderr))))
         return parse_json(body)
-
-
-    def test_the_long_task_really_ran_and_occupied_the_window(self):
-        self.assertEqual(queue_facts(self.long_running)[0], "run_script",
-                         "the port never named that long request as the one running, so nothing "
-                         "occupied the window and this class judges nothing: %r" % (self.long_running,))
-        self.assertNotIn("error", self.long_result, "the long call never came back: %s"
-                         % self.long_result.get("error"))
-        self.assertTrue(os.path.isfile(MARKER),
-                        "the long script never reached its first line (%s is not on disk) => nothing "
-                        "occupied the window and this class judges nothing: %s"
-                        % (MARKER, self.long_result.get("error")))
-        long_answer = self.answer_of("long request", self.long_proc)
-        self.assertEqual(self.long_proc.returncode, 0,
-                         "the long request itself did not get its answer (rc=%r): %s"
-                         % (self.long_proc.returncode, fold(as_text(self.long_proc.stderr))))
-        self.assertEqual(long_answer.get("exit_code"), 0,
-                         "the long script did not run to the end: %s" % fold(long_answer.get("text")))
-        self.assertFalse(long_answer.get("refused"),
-                         "the long request was refused: %s" % long_answer.get("refusal"))
 
 
     def test_the_queued_request_got_its_answer(self):

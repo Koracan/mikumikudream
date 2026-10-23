@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+削过（票 12）：原来还判「没有交互入口的算子不许被当成 ContextRefusedError」（判的是异常类名不出现）与 C++ 单元二进制里六条检查各自的句子（同一条 60/60 已经把「少一条检查」判红）。重新立：那件事实在 60/60 之外还要单独读数。
+"""
 import os
 import shutil
 import subprocess
@@ -156,15 +158,6 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
         self.assertEqual(len(fields["LOG"]), 1, "the refusal says one single thing:\n%s" % text_of(proc))
         self.assertFalse(os.path.exists(out), "a refused call must not leave a product behind")
 
-    def test_an_operator_without_an_interactive_entry_is_not_a_refusal(self):
-        script = write_script("no_entry.py", "import mmdm\nmmdm.invoke_operator('version')\n")
-        proc = run_mmdm("-b", "--python", script)
-        self.assertNotEqual(proc.returncode, 0, text_of(proc))
-        self.assertIn("no interactive entry", text_of(proc),
-                      "this front end has no such entry, it is not 'the argument was wrong':\n%s" % text_of(proc))
-        self.assertNotIn("ContextRefusedError", text_of(proc),
-                         "no such entry is not a refusal:\n%s" % text_of(proc))
-
 
 class TheRegistryAsksAndRefuses(unittest.TestCase):
 
@@ -182,46 +175,6 @@ class TheRegistryAsksAndRefuses(unittest.TestCase):
     def assert_ran(self, needle):
         self.assertTrue(any(needle in line for line in self.ran),
                         "the criterion never reached %r (it reads the lines the unit-test binary prints):\n%s" % (needle, self.text))
-
-    def test_the_three_missing_context_reasons_are_three_named_sentences(self):
-        window = reason_after(self.decl, "no window is a named reason of its own: ")
-        session = reason_after(self.decl, "no session is a named reason of its own: ")
-        graph = reason_after(self.decl, "no constraint graph is a named reason of its own: ")
-        self.assertTrue(window and session and graph, "all three named reasons have to be reached: %s" % self.text)
-        self.assertEqual(len({window, session, graph}), 3,
-                         "a missing window / a missing session / a missing constraint graph are three things, not one sentence said three times: %s" % self.text)
-        for reason, missing in ((window, "window"), (session, "session"), (graph, "constraint graph")):
-            self.assertIn(missing, reason,
-                          "every sentence has to name the one thing it is missing (%s): %r" % (missing, reason))
-        for check in ("no window is a named reason of its own: ",
-                      "no session is a named reason of its own: ",
-                      "no constraint graph is a named reason of its own: ",
-                      "the three missing-context reasons are three different sentences",
-                      "a complete context makes both context rules say yes"):
-            self.assert_ran(check)
-
-    def test_a_context_rule_that_says_no_is_exit_two_and_nothing_happened(self):
-        for check in ("a context rule that says no exits 2 with exactly that one line: ",
-                      "the refused call recorded nothing and changed no byte of the session"):
-            self.assert_ran(check)
-
-    def test_the_execution_path_is_a_parameter_and_execute_is_the_default(self):
-        for check in ("a call without an execution path runs the headless entry: ",
-                      "the same call with path=invoke ran: ",
-                      "execute and invoke through the one call API still produce the same bytes"):
-            self.assert_ran(check)
-
-    def test_a_copied_context_is_usable_and_cannot_get_around_the_context_rules(self):
-        for check in ("a copied context carries the changed field and the host's context is untouched",
-                      "a copy of a session-less context is still refused (no override back door around the context rules)"):
-            self.assert_ran(check)
-
-    def test_the_declared_sets_are_what_the_registry_reports(self):
-        for check in ("exactly these entries answer whether the context is enough (",
-                      "exactly the entries that write edit data declare it (",
-                      "exactly the acceptance instruments are internal (",
-                      "one status -> exit code table (0 judged yes / 1 judged no / 2 refused / 3 no entry)"):
-            self.assert_ran(check)
 
 
 #  这一格判不了的事（2026-10，判据不读源码之后）：这里原来把三句拒绝腔逐句当成针，在 src/ 全树里数

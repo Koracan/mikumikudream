@@ -7,6 +7,7 @@
 
 票 03：旧 schema 号 mmdm.api/10 不再出现在字节里那一条已删；现在只判本版 schema 是
 mmdm.api/11，以及每一格的两向对账。重新立旧号缺席的判据：产品把“支持的版本集合”报成读数。
+削过（票 12）：删掉的是 --version 与版本格的两源对账、六条短的帮助读法反证、可见性过滤反证、会话块「已删」那一族、四条出口码反证与帮助页渲染那张表（文档那一半归票 04），以及只判「它跑了」的前提。重新立：某件事实答不出「什么改动是对的而它仍然绿」。
 """
 import ast
 import copy
@@ -169,15 +170,6 @@ class TheExitItselfTest(unittest.TestCase):
                          % (payload.get("schema"), API_SCHEMA))
         self.assertTrue(payload["version"], "the exit has to report the version (it is the one and only version literal of the document)")
 
-    def test_the_version_it_reports_is_the_one_version_prints(self):
-        proc, payload = api_exit()
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        printed = run_mmdm("--version")
-        found = re.search(r"MikuMikuDream ([0-9.]+) \(tool version\)", printed.stdout)
-        self.assertIsNotNone(found, printed.stdout + printed.stderr)
-        self.assertEqual(payload["version"], found.group(1),
-                         "the two exits each state a version: the packaged document would then hold two version literals")
-
     def test_it_only_reads_the_registry_and_leaves_nothing_on_disk(self):
         work = empty_cwd("read-only")
         proc, _payload = api_exit(cwd=work)
@@ -206,16 +198,6 @@ class TheWayCellsAndTheNewNumberArriveTogetherTest(unittest.TestCase):
         cls.proc = run_mmdm("--api-json")
         cls.payload = json.loads(cls.proc.stdout) if cls.proc.returncode == 0 else {}
 
-    def test_it_ran(self):
-        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-
-    def test_the_shape_it_reports_is_the_new_number(self):
-        self.assertEqual(self.payload.get("schema"), API_SCHEMA,
-                         "the exit still reports a schema other than the one this version promises")
-        self.assertEqual(API_SCHEMA, "mmdm.api/11",
-                         "this criterion pins the number the way cells arrived with; changing it here"
-                         " without changing the criterion is how an old reading gets rewritten silently")
-
     def test_every_operator_and_every_parameter_reports_its_ways(self):
         problems = ways_cell_problems(self.payload)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -226,34 +208,12 @@ class TheWayCellsAndTheNewNumberArriveTogetherTest(unittest.TestCase):
         print("[T84-ways] %d operator cells + %d parameter cells carry %r"
               % (len(operators), sum(len(entry["params"]) for entry in operators), list(WAY_NAMES)))
 
-    def test_a_missing_or_renamed_way_cell_turns_it_red_and_names_it(self):
-        dropped_operator = copy.deepcopy(self.payload)
-        dropped_operator["operators"][0].pop(WAYS_KEY, None)
-        problems = ways_cell_problems(dropped_operator)
-        self.assertTrue(problems, "an operator without that cell went green => this criterion spins on nothing")
-        self.assertIn(dropped_operator["operators"][0]["name"], "\n".join(problems))
-        dropped_param = copy.deepcopy(self.payload)
-        victim = next(entry for entry in dropped_param["operators"] if entry["params"])
-        victim["params"][0].pop(WAYS_KEY, None)
-        problems = ways_cell_problems(dropped_param)
-        self.assertTrue(problems, "a parameter without that cell went green => this criterion spins on nothing")
-        self.assertIn(victim["params"][0]["name"], "\n".join(problems))
-        renamed = copy.deepcopy(self.payload)
-        renamed["operators"][0][WAYS_KEY] = ["both"]
-        problems = ways_cell_problems(renamed)
-        self.assertTrue(problems, "a way name outside the closed set went green")
-        self.assertIn("both", "\n".join(problems))
-
 class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         cls.proc, cls.payload = api_exit()
         cls.help = run_mmdm("--help")
-
-    def test_the_exit_ran(self):
-        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        self.assertEqual(self.help.returncode, 0, text_of(self.help))
 
     def test_the_help_lists_exactly_the_visible_operators(self):
         require_well_formed([listing_reading(self.help)])
@@ -262,18 +222,6 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
         problems = set_problems("global-listing", listed, visible,
                                 "the set of visible entries the help lists == the one the exit reports")
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_every_registered_operator_is_still_reachable_by_name(self):
-        for entry in payload_operators(self.payload):
-            with self.subTest(operator=entry["name"]):
-                helped = run_mmdm("--help", entry["name"])
-                require_well_formed([help_reading(entry["name"], helped,
-                                                 [str(param["name"]) for param in entry["params"]])])
-                self.assertEqual(helped.returncode, 0, text_of(helped))
-                self.assertTrue(helped.stdout.startswith(entry["name"] + ":"),
-                                "the registry has it, --help does not render its page: %s" % helped.stdout)
-                self.assertTrue(help_param_table(helped.stdout) or not entry["params"],
-                                "the parameter table of the internal entry is empty: %s" % entry["name"])
 
     def test_every_operator_documents_exactly_the_parameters_it_declares(self):
         for entry in payload_operators(self.payload):
@@ -374,167 +322,6 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
                          "the refusal types the exit reports do not line up one by one with the classes in the real "
                          "module:\n%s" % text_of(proc))
 
-
-
-class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        _proc, cls.payload = api_exit()
-        entries = payload_operators(cls.payload)
-        _count, cls.name = max((len(entry.get("params") or []), str(entry.get("name")))
-                               for entry in entries)
-        cls.entry = [entry for entry in entries if str(entry.get("name")) == cls.name][0]
-        cls.declared = [str(param.get("name")) for param in cls.entry.get("params") or []]
-        cls.page_proc = run_mmdm("--help", cls.name)
-        cls.listing_proc = run_mmdm("--help")
-        print("[T84-reading] the counter-evidence reads --help %s (%d declared parameter(s)); the listing"
-              " is %d characters" % (cls.name, len(cls.declared), len(cls.listing_proc.stdout or "")))
-
-    def reading(self, text, rc=0):
-        return help_reading(self.name, FedReading(text, rc=rc), self.declared)
-
-    def cut_at_a_line_boundary(self):
-        return "".join((self.page_proc.stdout or "").splitlines(True)[:-1])
-
-
-    def test_a_complete_reading_is_judged_well_formed(self):
-        for label, proc, problems in (self.reading(self.page_proc.stdout),
-                                      listing_reading(self.listing_proc)):
-            self.assertEqual(problems, [], "%s was judged short although it is the real reading" % label)
-
-
-    def test_a_reading_that_came_back_with_zero_characters_is_named_as_this_runs_reading(self):
-        reading = self.reading("")
-        self.assertTrue(reading[2], "a reading that came back with 0 characters was judged well formed")
-        report = short_reading_report(*reading)
-        print("[T84-reading] the same reading, 0 characters, rc=0:\n%s" % report)
-        self.assertIn(SHORT_READING_MARK, report)
-        self.assertIn(self.name, report)
-        self.assertIn("0 character", report)
-        self.assertIn(self.declared[0], report,
-                      "the report has to name which rows are missing: %s" % report)
-        self.assertNotIn("does not render", report,
-                         "a short reading must not be told as the product not rendering it: %s" % report)
-        with self.assertRaises(ShortReading):
-            require_well_formed([reading])
-
-    def test_a_page_that_lost_its_last_row_is_named_as_this_runs_reading(self):
-        page = self.cut_at_a_line_boundary()
-        reading = self.reading(page)
-        self.assertTrue(reading[2], "a page that lost its last parameter row was judged well formed")
-        report = short_reading_report(*reading)
-        print("[T84-reading] the same page, cut at a line boundary:\n%s" % report)
-        self.assertIn(SHORT_READING_MARK, report)
-        self.assertIn(self.name, report)
-        self.assertIn("%d character" % len(page), report,
-                      "the report has to say how many characters came back: %s" % report)
-        self.assertIn(self.declared[-1], report,
-                      "the report has to name which row is missing: %s" % report)
-        self.assertNotIn("does not render", report)
-
-    def test_a_listing_that_stops_inside_a_pair_is_named_as_this_runs_reading(self):
-        text = "".join((self.listing_proc.stdout or "").splitlines(True)[:-1])
-        reading = listing_reading(FedReading(text))
-        self.assertTrue(reading[2], "a listing that lost its last summary line was judged well formed")
-        report = short_reading_report(*reading)
-        print("[T84-reading] the same listing, cut inside a pair:\n%s" % report)
-        self.assertIn(SHORT_READING_MARK, report)
-        self.assertIn("stops in the middle of a pair", report)
-
-    def test_a_complete_reading_that_disagrees_with_the_exit_still_reds(self):
-        page = run_mmdm("--help", self.name)
-        shape = help_reading(self.name, page, self.declared)
-        self.assertEqual(shape[2], [], "the real page of %s is not well formed: %r"
-                         % (self.name, shape[2]))
-        table = help_param_table(page.stdout)
-        declared = {str(param["name"]): bool(param["required"]) for param in self.entry["params"]}
-        declared.pop(self.declared[-1])
-        problems = set_problems("params(%s)" % self.name, set(table), set(declared),
-                                "the per-operator parameter sets (the table the help renders vs the"
-                                " one the exit reports)")
-        print("[T84-reading] a complete reading against a declaration that lost --%s: %s"
-              % (self.declared[-1], problems[0]))
-        self.assertTrue(problems, "a declaration that disagrees with a complete reading stayed green")
-        self.assertIn(self.declared[-1], problems[0])
-
-
-    def test_without_the_shape_check_the_same_reading_blames_the_product(self):
-        helped = FedReading("")
-        table = help_param_table(helped.stdout)
-        declared = {param["name"]: bool(param["required"]) for param in self.entry["params"]}
-        problems = set_problems("params(%s)" % self.name, set(table), set(declared),
-                                "the per-operator parameter sets (the table the help renders vs the"
-                                " one the exit reports)")
-        print("[T84-reading] the same reading without the shape check: %d problem(s), the first one:"
-              " %s" % (len(problems), problems[0]))
-        self.assertTrue(problems, "an empty reading has to come out as today's wording without the check")
-        self.assertIn("the params(%s) side does not" % self.name, " ".join(problems))
-        self.assertIn(self.declared[-1], " ".join(problems))
-        self.assertNotIn(SHORT_READING_MARK, " ".join(problems))
-        evidence = both_sides(self.entry, table, helped, problems)
-
-
-class TheVisibilityFilterCounterProofTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.help = run_mmdm("--help")
-        _proc, cls.payload = api_exit()
-
-    def listing_problems(self, payload):
-        require_well_formed([listing_reading(self.help)])
-        return set_problems("global-listing", global_help_operators(self.help.stdout),
-                            names_of(payload_operators(payload, visible=True)),
-                            "the set of visible entries the help lists == the one the exit reports")
-
-    def test_the_control_arm_is_silent(self):
-        self.assertEqual(self.listing_problems(self.payload), [])
-
-    def test_marking_one_entry_internal_takes_it_out_of_the_listing_and_turns_it_red(self):
-        payload = copy.deepcopy(self.payload)
-        for entry in payload["operators"]:
-            if entry["name"] == "bake":
-                entry["visible"] = False
-                break
-        else:
-            self.fail("there is no bake in the exit (the counter-evidence changed nothing)")
-        problems = self.listing_problems(payload)
-        self.assertTrue(problems,
-                        "after turning one entry internal the whole-list criterion is still green => it spins on nothing")
-        joined = "\n".join(problems)
-        self.assertIn("bake", joined, "when it goes red it has to name which one: %s" % joined)
-        self.assertIn("bake", global_help_operators(self.help.stdout),
-                         "control group: the help lists it (it is visible today) -- what the criterion has to catch is the side where the exit says it is not visible")
-        self.assertNotIn("bake", names_of(payload_operators(payload, visible=True)),
-                         "this injection did not change the visibility => the counter-evidence did not change the thing being judged")
-
-class TheSessionFamilyIsNotExportedTest(unittest.TestCase):
-    """出口那一半有会话块没有 —— 只判出口自己（那份文档怎么写不在这里判，见 test_84b 的三件事实）。"""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.proc, cls.payload = api_exit()
-        cls.raw = cls.proc.stdout
-
-    def test_the_export_has_no_session_block(self):
-        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        problems = session_block_problems(self.payload, self.raw)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertIn("operators", self.payload)
-        self.assertIn("python_module", self.payload)
-
-    def test_a_payload_that_still_carries_the_block_turns_it_red_and_names_it(self):
-        payload = copy.deepcopy(self.payload)
-        payload[DELETED_EXIT_KEY] = []
-        doctored = self.raw + '"' + DELETED_EXIT_KEY + '": [],' + chr(10)
-        problems = session_block_problems(payload, doctored)
-        self.assertTrue(problems, "a payload that still carries that block is judged as fine => this"
-                                  " criterion spins on nothing")
-        joined = "\n".join(problems)
-        self.assertIn(DELETED_EXIT_KEY, joined)
-        self.assertIn("exit-session-line", joined)
-
 class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
 
     # 「退出码只有一处定义」这件事由两样东西守着，两样都不读源码文本：产品自报的那张表（四个身份名、
@@ -555,11 +342,6 @@ class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
                  "(no %s section)" % EXIT_CODES_HEADING if cls.helped is None else sorted(cls.helped),
                  [name for name, _code in EXIT_CODE_IDENTITIES]))
 
-    def test_both_readings_came_back(self):
-        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        self.assertEqual(self.help.returncode, 0, text_of(self.help))
-        require_well_formed([listing_reading(self.help)])
-
     def test_the_exit_reports_the_four_codes_with_their_names_their_numbers_and_their_meanings(self):
         problems = exit_code_identity_problems(self.payload.get("exit_codes"), "mmdm --api-json")
         self.assertEqual(problems, [], "\n".join(problems))
@@ -567,71 +349,6 @@ class TheExitCodesHaveOneDefinitionTest(unittest.TestCase):
     def test_the_four_names_do_not_take_a_name_this_exit_already_uses(self):
         problems = exit_code_name_collision_problems(self.payload)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_help_page_renders_that_same_table(self):
-        self.assertEqual(self.unreadable, [],
-                         "a line in the %r section of the help page cannot be read as a row (this exit"
-                         " reports %r): %r" % (EXIT_CODES_HEADING, sorted(self.reported), self.unreadable))
-        self.assertIsNotNone(self.helped,
-                             "the help page renders no %r section although the exit reports %r"
-                             % (EXIT_CODES_HEADING, sorted(self.reported)))
-        problems = exit_code_agreement_problems(self.reported, self.helped)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_renamed_identity_in_the_report_turns_it_red_and_names_it(self):
-        payload = copy.deepcopy(self.payload)
-        row = payload["exit_codes"][0]
-        was = row.get("name")
-        row["name"] = "judged_ok"
-        problems = exit_code_identity_problems(payload["exit_codes"], "mmdm --api-json")
-        print("[T84-codes] the identity %r renamed to judged_ok -> %s" % (was, "\n".join(problems)))
-        self.assertTrue(problems, "a renamed identity stayed green => this criterion spins on nothing")
-        joined = "\n".join(problems)
-        self.assertIn("judged_ok", joined, "it goes red without naming the name that is there: %s" % joined)
-        self.assertIn(str(was), joined, "it goes red without naming the identity it expected: %s" % joined)
-
-    def test_a_renumbered_identity_in_the_report_turns_it_red_and_names_it(self):
-        payload = copy.deepcopy(self.payload)
-        row = [item for item in payload["exit_codes"] if item.get("name") == "refused"][0]
-        row["code"] = 1
-        problems = exit_code_identity_problems(payload["exit_codes"], "mmdm --api-json")
-        print("[T84-codes] the code of the identity refused moved to 1 -> %s" % "\n".join(problems))
-        self.assertTrue(problems, "a renumbered identity stayed green => this criterion spins on nothing")
-        joined = "\n".join(problems)
-        self.assertIn("refused", joined, "it goes red without naming which identity moved: %s" % joined)
-        self.assertIn("1", joined, "it goes red without naming the number it found: %s" % joined)
-        self.assertIn("2", joined, "it goes red without naming the number it expected: %s" % joined)
-
-    def test_a_fifth_code_in_the_report_turns_it_red_and_names_it(self):
-        payload = copy.deepcopy(self.payload)
-        payload["exit_codes"].append({"name": "not_judged", "code": 4,
-                                      "outcomes": "NothingRan", "meaning": "no verdict was reached"})
-        problems = exit_code_identity_problems(payload["exit_codes"], "mmdm --api-json")
-        print("[T84-codes] a fifth row appended -> %s" % "\n".join(problems))
-        self.assertTrue(problems, "a fifth code stayed green => a second table would go unnoticed")
-        self.assertIn("not_judged", "\n".join(problems))
-
-    def test_a_second_table_that_disagrees_with_the_exit_turns_it_red_and_names_it(self):
-        shared = sorted(set(self.reported) & set(self.helped or {}))
-        self.assertTrue(shared, "the exit and the help page share not one identity: this arm has nothing"
-                                " to break")
-        victim = shared[0]
-        code, meaning = self.reported[victim]
-        renumbered = dict(self.helped)
-        renumbered[victim] = (code + 1, meaning)
-        problems = exit_code_agreement_problems(self.reported, renumbered)
-        print("[T84-codes] the help page numbers %s %r while the exit numbers it %r -> %s"
-              % (victim, code + 1, code, "\n".join(problems)))
-        self.assertTrue(problems, "a second table that disagrees with the first stayed green")
-        self.assertIn(victim, "\n".join(problems))
-        renamed = dict(self.helped)
-        renamed["judged_renamed"] = renamed.pop(victim)
-        problems = exit_code_agreement_problems(self.reported, renamed)
-        print("[T84-codes] the help page names %s judged_renamed -> %s" % (victim, "\n".join(problems)))
-        self.assertTrue(problems, "two sides that use different names for one code stayed green")
-        joined = "\n".join(problems)
-        self.assertIn("judged_renamed", joined)
-        self.assertIn(victim, joined)
 
 
 

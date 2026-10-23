@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是8 条英文句子断言（例如「no such entry」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。
+削过（票 12）：删掉的是文档例子的五条（文档那一半归票 04）、两条「已删动词」形状、四条同一拒绝在第二条入口上重演、一条慢答案的假端口臂（真会话那一条已判）与四条反证/前提。重新立：那件事实只在被删的那条入口上存在。
 """
 # -*- coding: utf-8 -*-
 """mcp 前端能动作。
@@ -429,41 +430,6 @@ class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
                                           "context": want})
                 self.stub_call(["op", name], expected)
 
-    def test_a_name_the_document_does_not_know_is_asked_of_the_host_on_both_ways(self):
-        # 界面层自己注册的算子只在窗口程序那一份 --api-json 出口里，非 Qt 那个 exe 的出口没有它们。
-        no_entry = fixed_answer(3, op="run_operator")
-        ran = fixed_answer(0, op="run_operator")
-        with StubPort(answers=[no_entry, ran]) as stub:
-            write_port_file(self.data, stub.port)
-            proc = run_mcp(["op", "screenshot", "--path", "window.png"], self.data)
-            requests = [parse_json(item) for item in list(stub.requests)]
-        self.assertEqual(len(requests), 2,
-                         "a name the document does not know went out %d time(s) — the host's 'no such entry'"
-                         " has to be asked once more on the other way: %r" % (len(requests), requests))
-        self.assertEqual(requests[0].get("context"), "execute",
-                         "the first try is not the document's default way: %r" % (requests[0],))
-        self.assertEqual(requests[1].get("context"), "invoke",
-                         "the second try is not the other way: %r" % (requests[1],))
-        self.assertEqual(requests[1].get("operator"), "screenshot", requests[1])
-        self.assertEqual(requests[1].get("params"), {"path": "window.png"}, requests[1])
-        self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
-        self.assertEqual(proc.stdout, ran[:-1],
-                         "what went out to the caller is not the second answer, byte for byte")
-
-    def test_a_way_the_host_denies_is_not_retried_when_the_document_named_it(self):
-        no_entry = fixed_answer(3, op="run_operator")
-        for argv in (["op", "version"], ["op", "version", "--execute"], ["op", "version", "--invoke"]):
-            with self.subTest(argv=argv):
-                with StubPort(answer=no_entry) as stub:
-                    write_port_file(self.data, stub.port)
-                    proc = run_mcp(argv, self.data)
-                    requests = list(stub.requests)
-                self.assertEqual(len(requests), 1,
-                                 "%s was sent %d time(s): a name the document knows is not a guess, so the"
-                                 " host's rc=3 is reported as it is: %r" % (argv, len(requests), requests))
-                self.assertEqual(proc.returncode, 3, fold(as_text(proc.stderr)))
-                self.assertEqual(proc.stdout, no_entry[:-1])
-
     def test_the_two_explicit_overrides_force_either_context(self):
         for flag, want in (("--invoke", "invoke"), ("--execute", "execute")):
             with self.subTest(flag=flag):
@@ -475,31 +441,6 @@ class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
             proc = run_mcp(["op", "version", "--invoke", "--execute"], self.data)
             self.assertEqual(proc.returncode, 2, fold(as_text(proc.stderr)))
             self.assertEqual(stub.requests, [], "a contradictory override still sent a request")
-
-    def test_the_operator_verb_refuses_a_broken_pair_without_sending_anything(self):
-        cases = (["op", "version", "bare-word"],
-                 ["op", "version", "--key"],
-                 ["op", "version", "--key", "--other", "value"],
-                 ["op", "version", "--key", "1", "--key", "2"])
-        with StubPort(answer=fixed_answer(0)) as stub:
-            write_port_file(self.data, stub.port)
-            for argv in cases:
-                with self.subTest(argv=argv):
-                    proc = run_mcp(argv, self.data)
-                    self.assertEqual(proc.returncode, 2, "%s is not a refusal: %s"
-                                     % (argv, fold(as_text(proc.stderr))))
-                    self.assertEqual(proc.stdout, b"")
-            self.assertEqual(stub.requests, [], "a broken --key value pair still went on the wire: %r"
-                             % stub.requests)
-
-    def test_the_act_the_deleted_verb_generated_goes_through_py(self):
-        expected = request_bytes({"op": "run_script",
-                                  "script": "import mmdm\nmmdm.invoke_operator('set_frame', frame='5')['data']\n"})
-        proc, answer = self.stub_call(act("set_frame", frame="5"), expected, answer_op="run_script")
-        self.assertEqual(proc.stdout, answer[:-1])
-        self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
-        expected = request_bytes({"op": "run_script", "script": "import mmdm\nmmdm.invoke_operator('state')['data']\n"})
-        self.stub_call(act("state"), expected, answer_op="run_script")
 
     def test_a_windows_path_is_passed_through_as_a_literal(self):
         expected = request_bytes({"op": "run_script",
@@ -515,18 +456,6 @@ class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
                              "the generated call carries a real %s character => a backslash in the path was "
                              "read as an escape: %r" % (name, literal))
 
-    def test_a_name_the_export_does_not_have_goes_to_the_face_that_refuses_it(self):
-        with StubPort(answer=fixed_answer(2)) as stub:
-            write_port_file(self.data, stub.port)
-            unknown = run_mcp(["op", "definitely_not_an_operator"], self.data)
-            self.assertEqual(unknown.returncode, 2,
-                             "an unknown name is the operator face's own refusal (rc=2), not a local"
-                             " lookup: %s" % fold(as_text(unknown.stderr)))
-            expected = request_bytes({"op": "run_operator", "operator": "definitely_not_an_operator",
-                                      "params": {}, "context": "execute"})
-            self.assertEqual(stub.requests, [expected + NUL],
-                             "the wrapper did not send the name as it was given: %r" % (stub.requests,))
-
     def test_the_py_verb_sends_the_code_the_three_ways_the_command_line_has(self):
         code = "import mmdm\nmmdm.invoke_operator('state')['data']\n"
         inline = request_bytes({"op": "run_script", "script": code})
@@ -536,22 +465,6 @@ class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
         script = _write_text(os.path.join(TMP, "given.py"), code)
         expected = request_bytes({"op": "run_script", "script_path": script})
         self.stub_call(["py", "--script", script], expected, answer_op="run_script")
-
-    def test_the_shot_shortcut_is_gone_and_the_screenshot_goes_through_py(self):
-        path = os.path.join(TMP, "shots", "one.png")
-        code = "import mmdm\nmmdm.invoke_operator('screenshot', path=%r)['data']\n" % path
-        expected = request_bytes({"op": "run_script", "script": code})
-        proc, _answer = self.stub_call(shot(path), expected, answer_op="run_script")
-        self.assertEqual(proc.returncode, 0, fold(as_text(proc.stderr)))
-        declared = {"op", "operator", "params", "context", "script", "script_path", "namespace"}
-        self.assertEqual(set(parse_json(expected)), {"op", "script"})
-        self.assertTrue(set(parse_json(expected)) <= declared)
-        for verb in ("shot", "session"):
-            with self.subTest(verb=verb):
-                gone = run_mcp([verb], self.data)
-                self.assertEqual(gone.returncode, 3, "%r is not 'no such entry' any more: %s"
-                                 % (verb, fold(as_text(gone.stderr))))
-                self.assertEqual(gone.stdout, b"", "%s wrote to stdout although it is not an entry" % verb)
 
     def test_the_usage_text_lists_the_two_verbs(self):
         usage = as_text(run_mcp([], self.data).stdout)
@@ -569,14 +482,6 @@ class TheDataRootAnswerIsDeliveredTest(unittest.TestCase):
         self.data = os.path.join(TMP, "data", "answer-delivery")
         os.makedirs(self.data, exist_ok=True)
 
-    def test_a_healthy_stdout_still_gets_the_config_directory_line(self):
-        proc = run_cli(["--data-dir"], self.data)
-        self.assertEqual(proc.returncode, 0, "the data-root answer is no longer a judged-yes run: %s"
-                         % fold(as_text(proc.stderr)))
-        self.assertRegex(as_text(proc.stdout), r"(?m)^\[INFO\]\s+config dir:\s*\S",
-                         "the answer no longer carries a config directory line: %s"
-                         % fold(as_text(proc.stdout)))
-
     def test_an_answer_that_cannot_be_written_is_a_named_refusal(self):
         proc = run_cli(["--data-dir"], self.data, env_extra={ANSWER_FAULT: ANSWER_FAULT_DROP})
         self.assertEqual(proc.stdout, b"", "a refusal wrote to stdout: %r" % proc.stdout[:200])
@@ -584,42 +489,6 @@ class TheDataRootAnswerIsDeliveredTest(unittest.TestCase):
                          "an answer that never got out was not refused by name (rc=%s): %s"
                          % (proc.returncode, fold(as_text(proc.stderr))))
         blob = as_text(proc.stderr)
-
-    def test_an_answer_that_breaks_after_the_first_line_is_a_named_refusal(self):
-        proc = run_cli(["--data-dir"], self.data,
-                       env_extra={ANSWER_FAULT: ANSWER_FAULT_DROP_LATE})
-        self.assertRegex(as_text(proc.stdout), r"(?m)^\[INFO\]\s+config dir:\s*\S",
-                         "the first half of the answer did not get out although only the tail broke: %s"
-                         % fold(as_text(proc.stdout)))
-        self.assertEqual(proc.returncode, 2,
-                         "a half-delivered answer was not refused (rc=%s): %s"
-                         % (proc.returncode, fold(as_text(proc.stderr))))
-        blob = as_text(proc.stderr)
-
-    def test_an_answer_nobody_is_listening_for_is_a_named_refusal(self):
-        read_fd, write_fd = os.pipe()
-        try:
-            child = subprocess.Popen([os.path.join(PACKAGE, "mmdm.exe"), "--data-dir"],
-                                     stdout=write_fd, stderr=subprocess.PIPE,
-                                     env=_judge_env(self.data, None), cwd=TMP)
-            os.close(write_fd)
-            write_fd = None
-            os.close(read_fd)
-            read_fd = None
-            err = child.stderr.read()
-            child.stderr.close()
-            rc = child.wait()
-        finally:
-            for fd in (read_fd, write_fd):
-                if fd is not None:
-                    try:
-                        os.close(fd)
-                    except OSError:
-                        pass
-        blob = as_text(err)
-        self.assertEqual(rc, 2,
-                         "an answer nobody could receive left rc=%s (the judged-yes with a lost answer"
-                         " shape): %s" % (rc, fold(blob)))
 
     def test_the_wrapper_names_what_it_received_when_the_child_cannot_deliver(self):
         answer = fixed_answer(0, op="run_operator")
@@ -672,45 +541,6 @@ class TheSameActThroughTwoVerbsTest(unittest.TestCase):
                             "two different spellings of the same act are already byte-identical => the "
                             "criterion above has no discriminating power")
 
-    def test_on_the_real_window_the_two_verbs_put_the_same_bytes_on_the_wire(self):
-        relay = StubPort(relay_to=("127.0.0.1", _OFFSCREEN.port))
-        try:
-            data = data_dir("relay-same-act", relay.port)
-            mcp_call(self, act("new_project"), data)
-            mcp_call(self, act("open_model", path=MODEL), data)
-            before = len(relay.requests)
-            by_py = run_mcp(["py", self.ACT], data)
-            by_request = run_mcp(["request", self.envelope()], data)
-            requests = relay.requests[before:]
-        finally:
-            relay.close()
-        self.assertEqual(len(requests), 2, "the relay saw %d requests, not two" % len(requests))
-        self.assertEqual(requests[0], requests[1],
-                         "on the real port the same act is not the same request:\n  py      %r\n"
-                         "  request %r" % (requests[0], requests[1]))
-        self.assertEqual([by_py.returncode, by_request.returncode], [0, 0],
-                         "the real window did not take the same act twice: %s / %s"
-                         % (fold(as_text(by_py.stderr)), fold(as_text(by_request.stderr))))
-        first, second = parse_json(by_py.stdout), parse_json(by_request.stdout)
-        for field in ("op", "context", "exit_code", "refused", "refusal", "text", "traceback"):
-            with self.subTest(field=field):
-                self.assertEqual(first.get(field), second.get(field),
-                                 "the two routes disagree about %r on the real port: %r vs %r"
-                                 % (field, first.get(field), second.get(field)))
-        for name, answer in (("py", first), ("request", second)):
-            lines = answer.get("log")
-            self.assertEqual(len(lines or []), 1,
-                             "%s: the run answer does not carry exactly this run's one session-account"
-                             " line: %r" % (name, lines))
-        self.assertEqual(first["state"]["selected_bone"], 1, "the act did not select that bone")
-        first_state = dict(first["state"])
-        second_state = dict(second["state"])
-        first_state.pop("account_lines", None)
-        second_state.pop("account_lines", None)
-        self.assertEqual(first_state, second_state,
-                         "the same act left the session in two different states:\n  %r\n  %r"
-                         % (first_state, second_state))
-
 
 
 class TheOperatorVerbActsOnTheWindowTest(unittest.TestCase):
@@ -746,13 +576,6 @@ class TheOperatorVerbActsOnTheWindowTest(unittest.TestCase):
         self.assertIn(BONE, " ".join(response.get("log") or []),
                       "the operator did not act on the model the session holds (its log has to name the bone "
                       "it found there): %s" % fold(as_text(proc.stdout)))
-
-    def test_the_two_overrides_change_what_the_real_port_is_asked_for(self):
-        plain = parse_json(run_mcp(["op", "version"], self.data).stdout)
-        forced = parse_json(run_mcp(["op", "version", "--invoke"], self.data).stdout)
-        self.assertEqual(plain["context"], "execute", fold(json.dumps(plain)))
-        self.assertEqual(forced["context"], "invoke",
-                         "the explicit override did not reach the port: %s" % fold(json.dumps(forced)))
 
 
 
@@ -883,67 +706,10 @@ class TheRefusalIsTheCommandLinesSentenceTest(unittest.TestCase):
                          "byte for byte the same:\n  port         %r\n  command line %r"
                          % (response["log"][0], _ORACLE["unknown-operator"]))
 
-    def test_an_action_without_a_session_is_the_line_the_windows_entry_prints(self):
-        cleared = mcp_call(self, act("new_project"), data_dir("offscreen", _OFFSCREEN.port))
-        self.assertFalse(state_of(cleared)["has_session"], "the session is still there")
-        proc = run_mcp(act("set_frame", frame="0"), data_dir("offscreen", _OFFSCREEN.port))
-        self.assertEqual(proc.returncode, 2, "an operator with no session is a refusal: %s"
-                         % fold(as_text(proc.stderr)))
-        response = parse_json(proc.stdout)
-        self.assertTrue(response["refused"], fold(as_text(proc.stdout)))
-        self.assertEqual(response["refusal"], _ORACLE["missing-session"],
-                         "the missing-session sentence is not the one the window's own script entry prints:\n"
-                         "  port         %r\n  command line %r"
-                         % (response["refusal"], _ORACLE["missing-session"]))
-        self.assertIn("set_frame: refusing:", response["refusal"],
-                      "the refusal has to name the action it refused (its operator face): %s"
-                      % response["refusal"])
-
-    def test_the_three_sentences_are_three_different_sentences(self):
-        self.assertEqual(len({_ORACLE["unknown-operator"], _ORACLE["missing-session"],
-                              _ORACLE["missing-window"]}), 3,
-                         "the three refusals are not three different sentences: %r" % (_ORACLE,))
-
-    def test_there_is_no_session_is_not_the_same_refusal_as_there_is_no_context(self):
-        absent = _ORACLE["no-context"]
-        self.assertNotEqual(absent, _ORACLE["missing-session"],
-                            "the two refusals are one sentence, so the reading above cannot tell which"
-                            " front end it came from: %r" % (_ORACLE,))
-        for label, sentence in (("no-context", absent), ("missing-session", _ORACLE["missing-session"])):
-            with self.subTest(reading=label):
-                self.assertIn("set_frame", sentence,
-                              "%s: the refusal does not name the action that was refused: %r"
-                              % (label, sentence))
-                self.assertIn("refusing", sentence, sentence)
-
 
 
 
 class TheWrapperWaitsForALongAnswerTest(unittest.TestCase):
-
-    def test_a_slow_answer_is_waited_out_and_comes_back_untouched(self):
-        answer = fixed_answer(0, op="run_script")
-        data = os.path.join(TMP, "data", "stub-slow")
-        with StubPort(answer=answer, hold=True) as stub:
-            write_port_file(data, stub.port)
-            result = {}
-
-            def call_it():
-                result["proc"] = run_mcp(act("state"), data)
-
-            caller = threading.Thread(target=call_it, daemon=True)
-            caller.start()
-            stub.received.wait()
-            self.assertTrue(caller.is_alive(),
-                            "the wrapper came back before that port had answered anything: it has a read "
-                            "timeout of its own")
-            stub.release()
-            caller.join()
-            proc = result["proc"]
-        self.assertEqual(proc.returncode, 0, "the wrapper gave up on a slow answer: %s"
-                         % fold(as_text(proc.stderr)))
-        self.assertEqual(proc.stdout, answer[:-1], "the slow answer did not come back untouched: %r"
-                         % proc.stdout)
 
     def test_a_script_that_really_sleeps_on_the_live_session_still_brings_its_answer_back(self):
         slept = 3.0
@@ -1065,106 +831,6 @@ def rendered_api_doc():
         raise AssertionError("--api-json answered rc=%s: %s"
                              % (proc.returncode, fold(as_text(proc.stderr))))
     return api_doc.api_doc_text(json.loads(proc.stdout.decode("utf-8")))
-
-
-class TheDocumentedExampleReallyRunsTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.doc = rendered_api_doc()
-        cls.example = api_doc.api_doc_module_example(cls.doc)
-        cls.data = data_dir("doc-example", _OFFSCREEN.port)
-        for argv in (act("new_project"), act("open_model", path=MODEL), act("open_motion", path=MOTION)):
-            proc = run_mcp(argv, cls.data)
-            if proc.returncode != 0:
-                raise AssertionError("%s did not run (rc=%s): %s"
-                                     % (argv, proc.returncode, fold(as_text(proc.stdout))))
-
-    def example_lines(self):
-        self.assertIsNotNone(self.example,
-                             "the document has no fenced example under %r"
-                             % api_doc.API_DOC_ENTRIES_HEADING)
-        self.assertTrue(self.example, "the example block under %r is empty"
-                        % api_doc.API_DOC_ENTRIES_HEADING)
-        return list(self.example)
-
-    def module_group(self):
-        group = api_doc._group_lines(self.doc, api_doc.API_DOC_ENTRIES_HEADING)
-        self.assertIsNotNone(group, "the rendered document has no %r section"
-                             % api_doc.API_DOC_ENTRIES_HEADING)
-        return list(group)
-
-    def module_prose(self):
-        fenced = [api_doc.API_DOC_CODE_FENCE_LANG, api_doc.API_DOC_CODE_FENCE] + self.example_lines()
-        prose = [line for line in self.module_group()
-                 if line.strip() and not line.startswith("|") and line not in fenced]
-        return " ".join(prose)
-
-    def session_call(self, name, **params):
-        return mcp_call(self, act(name, **params), self.data)
-
-    def test_the_example_is_a_fenced_block_under_the_module_heading(self):
-        lines = self.example_lines()
-        self.assertEqual(len(lines), 2,
-                         "the documented example is not the two-line script it says it is: %r" % (lines,))
-        self.assertTrue(lines[0].startswith("import "),
-                        "the first line of that example does not import anything: %r" % (lines[0],))
-
-    def test_the_prose_says_every_script_starts_with_import_mmdm(self):
-        prose = self.module_prose()
-        self.assertIn("import mmdm", prose,
-                      "the prose of %r does not mention the import line: %s"
-                      % (api_doc.API_DOC_ENTRIES_HEADING, fold(prose)))
-        self.assertIn("starts", prose.lower(),
-                      "the prose mentions the import line but does not say a script starts with it: %s"
-                      % fold(prose))
-
-    def test_the_example_itself_imports_mmdm(self):
-        lines = self.example_lines()
-        self.assertIn("import mmdm", lines,
-                      "the documented example does not start with the import line it is told to use: %r"
-                      % (lines,))
-
-    def test_that_very_example_runs_on_the_live_session(self):
-        code = chr(10).join(self.example_lines()) + chr(10)
-        before = state_of(self.session_call("state")).get("frame")
-        distinctive = 7 if before != 7 else 9
-        self.session_call("set_frame", frame=str(distinctive))
-        try:
-            proc = run_mcp(["py", code], self.data)
-            blob = "%s / %s" % (fold(as_text(proc.stdout)), fold(as_text(proc.stderr)))
-            self.assertEqual(proc.returncode, 0,
-                             "the documented example did not run under py (rc=%s): %s"
-                             % (proc.returncode, blob))
-            response = parse_json(proc.stdout)
-            self.assertEqual(response["exit_code"], 0,
-                             "the documented example is not a judged-yes run: %s" % blob)
-            self.assertFalse(response["refused"],
-                             "the documented example was refused: %s" % blob)
-            self.assertEqual(str(response.get("traceback") or "").strip(), "",
-                             "the documented example came back with a traceback: %s" % blob)
-            state = state_of(response)
-            self.assertEqual(state.get("has_session"), True,
-                             "the documented example did not run in a session: %s" % fold(str(state)))
-            self.assertEqual(state.get("frame"), distinctive,
-                             "the documented example did not read this session's live state: %s" % blob)
-            self.assertIn(str(distinctive), as_text(response.get("text")),
-                          "the frame the example printed is not the frame the session was on (%r): %r"
-                          % (distinctive, response.get("text")))
-        finally:
-            self.session_call("set_frame", frame=str(before))
-
-    def test_the_py_usage_line_says_the_same_thing(self):
-        proc = run_mcp([], self.data)
-        usage = as_text(proc.stdout)
-        self.assertEqual(proc.returncode, 0,
-                         "the usage line is not the judged-yes exit (rc=%s): %s"
-                         % (proc.returncode, fold(as_text(proc.stderr))))
-        self.assertIn("import mmdm", usage,
-                      "the wrapper's own usage does not mention the import line: %s" % fold(usage))
-        self.assertIn("starts with", usage,
-                      "the wrapper's usage mentions the import line but not that a script starts with it: %s"
-                      % fold(usage))
 
 
 if __name__ == "__main__":

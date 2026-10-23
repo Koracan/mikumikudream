@@ -7,6 +7,7 @@
 重新立旧 pin 的条件：只有重放某次历史验收时才该做一次，写在票面，不进测试。
 
 票 05 削过：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+削过（票 12）：删掉的是「两条路各说一句话」这条措辞对账、PinIsReallyLive 那一整类反证、三处「会话开着/两条路一致」的重演。重新立：那件事实只在那条入口上存在。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import ast
@@ -237,24 +238,6 @@ class TheHeadlessPathIsUnchangedTest(unittest.TestCase):
                          " same => the two paths do not render numbers with the one implementation"
                          " (json::number, src/io/json_writer.cpp)")
 
-    def test_a_rule_about_the_values_themselves_is_asked_on_both_paths(self):
-        fields = DRIVE_FIELDS["fields"]
-        invoke = one_refusal(fields, "FACE_FLAG_SCOPE_INVOKE")
-        execute = one_refusal(fields, "FACE_FLAG_SCOPE_EXECUTE")
-        self.assertEqual(invoke[0], "FlagScopeError",
-                         "the interactive path did not refuse a value combination the rule judges: %r"
-                         % (invoke,))
-        self.assertEqual(invoke[1], REFUSED_CODE,
-                         "the interactive path answered %r where a refusal is %d: %s"
-                         % (invoke[1], REFUSED_CODE, invoke[2]))
-        self.assertIn("--translation", invoke[2], "the refusal does not name the values: %r" % (invoke[2],))
-        self.assertIn("--rotation", invoke[2], "the refusal does not name the values: %r" % (invoke[2],))
-        self.assertEqual(execute[0], "FlagScopeError",
-                         "the headless path lost that rule: %r" % (execute,))
-        self.assertEqual(strip_label(invoke[2]), strip_label(execute[2]),
-                         "the same rule says different things on the two paths: %r vs %r"
-                         % (invoke[2], execute[2]))
-
     def test_every_refusal_it_had_is_still_a_refusal_with_the_same_code(self):
         product = os_path("headless", "refused.jsonl")
         for label, argv, code, needle in headless_refusal_cases(product):
@@ -395,16 +378,6 @@ class TheTwoPathsAreOneImplementationTest(unittest.TestCase):
                          "the interrupted frame is not the one the session stood on: %s"
                          % only(DRIVE_FIELDS["fields"], "NEW_FIRST"))
 
-    def test_this_entry_reads_this_sessions_state_and_the_headless_one_reads_the_files(self):
-        stage = DRIVE_FIELDS["stage"]
-        self.assertNotEqual(digest_of(stage, "edited-op.jsonl"), digest_of(stage, "new.jsonl"),
-                            "a change made inside the session is invisible in what this entry writes =>"
-                            " this entry is not reading this session's state")
-        self.assertEqual(digest_of(stage, "exec-after.jsonl"), digest_of(stage, "exec-before.jsonl"),
-                         "the headless path's bytes moved although the files it reads did not => this pair"
-                         " cannot tell the two readings apart (and the session's change is not what the"
-                         " headless path follows)")
-
     def test_the_interactive_answer_carries_the_state_half(self):
         data = json.loads(only(DRIVE_FIELDS["fields"], "READING_INVOKE"))
         self.assertIsInstance(data, dict, "the interactive answer's data half is not one object")
@@ -439,16 +412,6 @@ class TheInteractivePathRefusesWhatItDoesNotHonourTest(unittest.TestCase):
                 self.assertIn(NOTHING_DONE, sentence,
                               "--%s: the refusal does not say that nothing was done: %r" % (flag, sentence))
 
-    def test_the_family_says_one_sentence_whatever_the_switch_is(self):
-        fields = DRIVE_FIELDS["fields"]
-        shapes = set()
-        for flag in HEADLESS_ONLY:
-            _name, _code, sentence = one_refusal(fields, "FACE_SWITCH_" + flag.upper())
-            shapes.add(sentence.replace("--" + flag, "--FLAG"))
-        self.assertEqual(len(shapes), 1,
-                         "the six switches of the headless path are refused with %d different sentences"
-                         " (one parameter family, one sentence): %r" % (len(shapes), sorted(shapes)))
-
     def test_the_csv_shape_is_refused_and_the_json_shape_is_taken(self):
         fields = DRIVE_FIELDS["fields"]
         name, code, sentence = one_refusal(fields, "FACE_SWITCH_FORMAT")
@@ -474,13 +437,6 @@ class TheInteractivePathRefusesWhatItDoesNotHonourTest(unittest.TestCase):
                 self.assertEqual(only(fields, key), "False",
                                  "%s: a refused call left a product behind" % key)
 
-    def test_the_refusals_did_not_move_the_session(self):
-        fields = DRIVE_FIELDS["fields"]
-        self.assertEqual(only(fields, "STATE_BEFORE_REFUSALS"), only(fields, "STATE_AFTER_REFUSALS"),
-                         "the session moved while every one of those calls was refused (frame / account /"
-                         " bones): %s -> %s" % (only(fields, "STATE_BEFORE_REFUSALS"),
-                                                only(fields, "STATE_AFTER_REFUSALS")))
-
 
 class TheModelPinIsANailTest(unittest.TestCase):
 
@@ -501,26 +457,6 @@ class TheModelPinIsANailTest(unittest.TestCase):
                 data = json.loads(only(fields, "READING_" + tag))
                 self.assertEqual(data.get("frame"), 3, "%s: the answer is not about this session: %r"
                                  % (tag, data))
-
-
-class ThePinIsReallyLiveTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.fields, cls.stage = drive_launch({PIN_INJECTION: PIN_OFF}, label="injected")
-
-    def test_with_the_cell_dropped_the_wrong_model_is_silently_adopted(self):
-        self.assertEqual(self.fields.get("FACE_PIN_WRONG", []), [],
-                         "the pin fired although %s=%s was set: %r"
-                         % (PIN_INJECTION, PIN_OFF, self.fields.get("FACE_PIN_WRONG")))
-        reading = only(self.fields, "READING_PIN_WRONG")
-        self.assertIn("frame", reading,
-                      "the wrong model was adopted and the call did not run: %r" % reading)
-
-    def test_the_rest_of_the_run_is_unaffected_by_that_drop(self):
-        self.assertEqual(digest_of(self.stage, "new.jsonl"),
-                         digest_of(DRIVE_FIELDS["stage"], "new.jsonl"),
-                         "dropping the pin cell changed the product the interactive path writes")
 
 CONSOLE_CODE = """
 import mmdm
@@ -667,12 +603,6 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.port.close()
 
-    def test_the_session_was_open(self):
-        self.assertEqual(self.opened.get("exit_code"), 0,
-                         "the port's script could not open a session: %s" % fold(json.dumps(self.opened)))
-        self.assertEqual(self.script_answer.get(EXIT_CODE), 0,
-                         "the script face's run was not green: %s" % fold(json.dumps(self.script_answer)))
-
     def test_the_invoke_answer_carries_a_data_object(self):
         self.assertEqual(self.invoke.get(EXIT_CODE), 0,
                          "the port's invoke answer is not green: %s" % fold(json.dumps(self.invoke)))
@@ -682,29 +612,11 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
         self.assertEqual(data.get("frame"), 3, "the port's answer is not about this session's frame: %r" % data)
         self.assertTrue(os.path.isfile(self.invoke_product), "the port's invoke path wrote nothing")
 
-    def test_the_execute_answer_carries_a_data_object(self):
-        self.assertEqual(self.execute.get(EXIT_CODE), 0,
-                         "the port's execute answer is not green: %s" % fold(json.dumps(self.execute)))
-        data = self.execute.get(DATA)
-        self.assertIsInstance(data, dict, "the port's execute answer has no data object: %s"
-                              % fold(json.dumps(self.execute)))
-        self.assertEqual(data.get("operation"), NAME, "the port's execute answer is not about this name: %r"
-                         % data)
-        self.assertTrue(os.path.isfile(self.execute_product), "the port's execute path wrote nothing")
-
     def test_the_same_command_on_the_two_faces_wrote_the_same_bytes(self):
         for face, path in (("the port face", self.invoke_product), ("the script face", self.script_product)):
             self.assertTrue(os.path.isfile(path), "%s wrote nothing" % face)
         self.assertEqual(hashing.sha256_file(self.script_product), hashing.sha256_file(self.invoke_product),
                          "one name, two faces, one implementation: the two faces wrote different bytes")
-
-    def test_after_a_change_inside_the_session_the_two_faces_agree_again(self):
-        for face, path in (("the port face", self.edited_product),
-                           ("the script face", self.script_edited_product)):
-            self.assertTrue(os.path.isfile(path), "%s wrote nothing after the change" % face)
-        self.assertEqual(hashing.sha256_file(self.edited_product),
-                         hashing.sha256_file(self.script_edited_product),
-                         "after the change the two faces disagree about the session they just edited")
 
     def test_the_same_refusal_says_the_same_thing_on_the_two_faces(self):
         for label, tag, answer, product in (

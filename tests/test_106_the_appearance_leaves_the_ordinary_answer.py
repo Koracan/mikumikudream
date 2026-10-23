@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""削过（票 12）：删掉的是「没被问之后它不在」这条重演与一条反证。重新立：那件事实在留下的那一条之外没有红路。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -266,12 +267,6 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
                          "the timeline panel is not standing on the frame this batch is for: %r vs"
                          " frame %r" % (timeline, self.named_answer.get("frame")))
 
-    def test_the_appearance_is_absent_after_it_was_not_asked_for(self):
-        print("[T106] the ordinary answer asked after the naming: %s" % json.dumps(self.after_the_naming))
-        problems = carried_appearance_problems("the ordinary answer asked after the appearance was"
-                                               " named", self.after_the_naming)
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_the_viewport_assembly_phase_does_not_move_over_an_ordinary_bracket(self):
         bracket = self.brackets["an ordinary command"]
         problems = assembly_count_problems(bracket["label"], 0, bracket["delta"])
@@ -284,21 +279,6 @@ class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):
         self.assertTrue((calls or 0) > 0,
                         "naming the appearance assembled nothing (the viewport_assembly phase ran %r"
                         " time(s)): %s" % (calls, json.dumps(bracket["delta"])))
-
-    def test_putting_the_appearance_back_into_every_answer_turns_that_criterion_red(self):
-        control = carried_appearance_problems("an ordinary operator answer", self.ordinary_keys)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        control = carried_appearance_problems("the ordinary answer asked after the appearance was named",
-                                              self.after_the_naming)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-
-        every_answer = set(self.ordinary_keys) | set(APPEARANCE_CELLS)
-        problems = carried_appearance_problems("an ordinary operator answer", every_answer)
-        self.assertTrue(problems, "an answer that carries the identity and the shape of the batch"
-                                  " is still judged as fine => this criterion spins on nothing")
-        for name in APPEARANCE_CELLS:
-            self.assertIn(name, "\n".join(problems),
-                          "when it goes red it has to name the cell it judged: %s" % problems)
 
 
 

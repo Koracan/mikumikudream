@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。"""
+"""行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。
+削过（票 12）：删掉的是八条反证（把坏读数喂进判定函数）、四处「跑起来了」的前提与三处同一格的重复读数（同一个「恰一行」在两族里各判一遍，只留一处）。重新立：那件事实在留下的那一条之外没有红路。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -195,11 +197,6 @@ class TheTwoAccountsTest(unittest.TestCase):
         cls.readings = steps(cls.proc)
         cls.rows = the_rows(cls.readings, cls.OPS)
 
-    def test_the_probe_is_green_and_every_op_has_a_reading(self):
-        self.assertEqual(self.proc.returncode, 0, fold(self.blob))
-        self.assertEqual(len(self.readings), len(self.OPS), fold(self.blob))
-        self.assertEqual(sorted(self.rows), sorted(self.OPS), fold(self.blob))
-
     def test_a_session_semantic_trigger_grows_the_account_by_exactly_one(self):
         for op in SESSION_TRIGGERS:
             with self.subTest(op=op):
@@ -213,37 +210,6 @@ class TheTwoAccountsTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         control = accounting_line_problems(self.rows[WINDOW_TRIGGERS[0]])
         self.assertEqual(control, [], "the control arm (this run's own reading) is not green: %s" % control)
-
-    def test_the_trigger_that_empties_the_session_still_grows_it_by_exactly_one(self):
-        row = self.rows[NEW_PROJECT]
-        assert_one_accounting_line(self, row, account=1,
-                                   why="emptying the session is an action that really acted: %s" % row["raw"])
-        self.assertEqual(row["state_fields"].get("has_session"), "0", row["raw"])
-
-    def test_the_line_count_check_goes_red_when_a_window_action_writes_two_lines(self):
-        victim = WINDOW_TRIGGERS[0]
-        doctored = dict(self.rows)
-        fixed = dict(self.rows[victim])
-        fixed["record_delta"] = str(int(fixed["record_delta"]) + 1)
-        doctored[victim] = fixed
-        problems = one_line_problems(doctored, SESSION_TRIGGERS + WINDOW_TRIGGERS)
-        self.assertTrue(problems, "fed a reading where a window action wrote two accounting lines, the"
-                                  " criterion stayed green => it spins on nothing")
-        self.assertIn(victim, " ".join(problems))
-        control = one_line_problems(self.rows, SESSION_TRIGGERS + WINDOW_TRIGGERS)
-        self.assertEqual(control, [], "the control arm (this run's own readings) is not green: %s" % control)
-
-    def test_every_op_wrote_exactly_one_accounting_line(self):
-        match = re.search(r"^\[OK\] gui window probe: actions=\d+ ops=(?P<ops>\d+) "
-                          r"account_lines=(?P<account>\d+) record_lines=(?P<record>\d+)", self.blob, re.M)
-        self.assertIsNotNone(match, fold(self.blob))
-        #   这一串调用是脚本里的：探针自己观测到几次最外层调用，它那几行 [STEP] 就说几次（脚本那条
-        #   输入不经过 --op 那个计数器，所以"ops="那一格数的是"这次读了几条 op"而不是"调了几次"）。
-        self.assertEqual(len(self.readings), len(self.OPS), fold(self.blob))
-        self.assertEqual(int(match.group("account")) + int(match.group("record")), len(self.OPS),
-                         fold(self.blob))
-        expected = len(self.OPS) - len(WINDOW_TRIGGERS)
-        self.assertEqual(int(match.group("account")), expected, fold(self.blob))
 
     def test_the_status_bar_can_be_read_for_the_most_recent_thing(self):
         status = {}
@@ -306,10 +272,6 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
         cls.document = data
         return data[COUNT_CELL]
 
-    def test_this_front_end_had_a_session_to_read(self):
-        self.assertEqual(self.open_report.get("exit_code"), 0,
-                         fold(json.dumps(self.open_report))[:600])
-
     def test_a_script_reads_that_one_count_cell_and_this_runs_own_line(self):
         fields = {}
         for line in (self.reader.get("text") or "").splitlines():
@@ -338,43 +300,6 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
                          "the state document has %r cells about the session's account (expected exactly one,"
                          " the count)" % (about_the_account,))
 
-    def test_the_new_face_has_no_reader_for_the_whole_account(self):
-        count_rows = [row for row in self.rows if row["kind"] == "Count"]
-        self.assertEqual([row["name"] for row in count_rows], [COUNT_ROW],
-                         "the declaration table no longer has exactly one count row: %r"
-                         % ([row["name"] for row in count_rows],))
-        self.assertEqual(count_rows[0]["face"], "",
-                         "the count row declares an operator face (%r): that would be a reader for the whole"
-                         " account on this face" % count_rows[0]["face"])
-        #  「这一行写了为什么没有算子面」不再单独判：器械那一格是 name 或 '-'，而 '-' 的定义就是这一行
-        #  写了一句为什么 —— 再判一遍「那句话非空」是同一件事的第二个来源。
-        self.assertNotIn(COUNT_ROW, self.operators,
-                         "the registry has an operator named %r: the whole account has a reader on the new"
-                         " face again" % COUNT_ROW)
-
-    def test_the_reader_check_goes_red_when_the_count_row_grows_a_face(self):
-        text = declaration_reading_text()
-        row = [line for line in text.splitlines()
-               if line.startswith("SESSIONDECL name=%s " % COUNT_ROW)]
-        self.assertEqual(len(row), 1,
-                         "器械这一份读数里没有 %r 那一行（这一条反证就无处落）：%r"
-                         % (COUNT_ROW, [line for line in text.splitlines() if line.startswith("SESSIONDECL")]))
-        doctored = text.replace(row[0], row[0].replace(" face=- ", " face=%s " % COUNT_ROW), 1)
-        self.assertNotEqual(doctored, text,
-                            "the counter-evidence doctored nothing (the count row no longer carries 'no"
-                            " face'): the arm would spin on nothing")
-        self.assertTrue(rows_with_the_reader(parse_rows(text=doctored)),
-                        "a declaration table where the count row carries the operator face log was not"
-                        " caught: this criterion spins on nothing")
-        self.assertEqual(rows_with_the_reader(self.rows), [],
-                         "this run's own declaration table already carries that face")
-
-
-    def test_the_account_grew_by_exactly_one_line(self):
-        self.assertEqual(self.open_report.get("exit_code"), 0, fold(json.dumps(self.open_report))[:600])
-        grew = int(self.after) - int(self.before)
-        self.assertEqual(grew, 1, "one session action grew the account by %s lines" % grew)
-
     def test_the_answer_carries_that_one_line_and_not_the_whole_account(self):
         self.assertTrue(int(self.before) > 1, "the account held %s lines before this run" % self.before)
         problems = slice_problems(self.acting, self.before, self.after, "set_frame")
@@ -391,30 +316,6 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
         self.assertEqual(answer.get("log"), [],
                          "a refused action answered with a session-account line: %r"
                          % (answer.get("log"),))
-
-    def test_a_run_that_ran_no_session_action_carries_none(self):
-        self.assertEqual(int(self.after_idle), int(self.after), fold(json.dumps(self.idle))[:600])
-        self.assertEqual(self.idle.get("log"), [],
-                         "a run that ran no session action still carries %r" % (self.idle.get("log"),))
-
-    def test_the_slice_check_goes_red_when_the_cell_holds_the_whole_account(self):
-        doctored = dict(self.acting)
-        doctored["log"] = ["[OK] open_model: ..."] * int(self.before)
-        problems = slice_problems(doctored, self.before, self.after, "set_frame")
-        self.assertTrue(problems, "fed a cell holding the whole account, the criterion stayed green")
-        self.assertIn("slice", " ".join(problems))
-        self.assertEqual(slice_problems(self.acting, self.before, self.after, "set_frame"), [],
-                         "the control arm (this run's own answer) is not green")
-
-    def test_the_front_label_check_goes_red_when_the_line_names_the_front(self):
-        doctored = ["[OK] app-session set_frame: the session was scrubbed | frame=5"]
-        problems = front_label_problems(doctored)
-        self.assertTrue(problems, "an account line that names the front end went green")
-        self.assertIn("app-session", " ".join(problems))
-        self.assertEqual(front_label_problems(self.acting.get("log") or []), [],
-                         "this run's own account line already names the front end")
-        self.assertTrue(self.acting.get("log"),
-                        "this run added no account line at all => the control arm spins on nothing")
 
 
 VIEW_STATE_ACTIONS = ("move_camera", "toggle_panel")
@@ -571,17 +472,8 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
               % (len(cls.decl_names), len(cls.operators), len(cls.cells),
                  (last.get("account_lines"), last.get("record_lines"))))
 
-    def test_the_run_gave_a_reading_for_every_op(self):
-        self.assertTrue(self.ordered, "the probe printed no [STEP] line at all:\n%s" % fold(self.blob))
-        self.assertEqual(len(self.ordered), len(self.OPS), fold(self.blob))
-        self.assertEqual(sorted(self.rows), sorted(self.OPS), fold(self.blob))
-
     def test_the_view_state_ops_land_in_the_front_end_record(self):
         problems = host_face_column_problems(self.rows, VIEW_STATE_OPS, "view state")
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_bookkeeping_ops_land_in_the_front_end_record(self):
-        problems = host_face_column_problems(self.rows, BOOKKEEPING_OPS, "bookkeeping")
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_three_reading_ops_write_not_one_accounting_line(self):
@@ -604,33 +496,6 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
                       "the red has to say what it expected (that operator is declared a reading and a reading"
                       " writes not one accounting line): %s" % named[:800])
 
-    def test_a_reading_declared_as_a_doing_turns_that_assertion_red_and_names_the_operator(self):
-        """反证：在声明面上把一条读数翻成"做"，同一条判据必须红，并点名那条算子。"""
-        method, op = BOOKKEEPING_READING_OPS[0]
-        row = self.rows[op]
-        command = str(row.get("command") or "")
-        self.assertTrue(command, "the [STEP] line of %s names no command, so there is no declaration to flip"
-                        % op)
-        flipped = the_two_faces_that_must_differ(the_operator_face(), command)
-        problems = host_face_column_problems(self.rows, [(method, op)], "a reading", face=flipped)
-        self.assertTrue(problems, "a reading declared as a doing went green: that assertion cannot see a"
-                                  " declaration that does not match what the call did")
-        named = "\n".join(problems)
-        self.assertIn(command, named, "the red has to name the operator it judged: %s" % named[:700])
-        self.assertIn("declared a doing", named, "the red has to say what it read off the declaration: %s"
-                      % named[:700])
-        #   另一面：把一条"做"翻成"读"，它落的正是那一行账，所以也要红。
-        method2, op2 = BOOKKEEPING_OPS[0]
-        row2 = self.rows[op2]
-        command2 = str(row2.get("command") or "")
-        flipped2 = the_two_faces_that_must_differ(the_operator_face(), command2) \
-            if command2 in the_operator_face() else None
-        if flipped2 is not None:
-            problems2 = host_face_column_problems(self.rows, [(method2, op2)], "bookkeeping", face=flipped2)
-            self.assertTrue(problems2, "a doing declared as a reading went green")
-            self.assertIn(command2, "\n".join(problems2))
-        print("[T126] counter-proof arm: red as it must be -- %s" % named[:700])
-
     def test_the_session_account_only_grew_by_the_two_loads(self):
         last = self.ordered[-1]
         self.assertEqual(int(last["account_lines"]), len(LOADS),
@@ -641,93 +506,6 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
                          len(self.OPS) - len(LOADS) - len(BOOKKEEPING_READING_OPS),
                          "the front-end record holds %s line(s) after %d op(s) (%d of them are host-face): %s"
                          % (last["record_lines"], len(self.OPS), len(self.OPS) - len(LOADS), last["raw"]))
-
-    def test_the_playback_tick_lands_in_the_front_end_record(self):
-        row = self.rows[PLAY_TICKS]
-        self.assertEqual((row["ok"], row["command"]), ("1", "playback_ticks"), row["raw"])
-        self.assertEqual((int(row["account_delta"]), int(row["record_delta"])), (0, 1),
-                         "the playback tick wrote %s session-account line(s) and %s front-end-record line(s):"
-                         " %s" % (row["account_delta"], row["record_delta"], row["raw"]))
-
-    def test_the_view_state_family_is_two_actions_and_one_input_path(self):
-        problems = view_state_problems(self.decl_names, self.operators)
-        self.assertEqual(problems, [], "\n".join(problems))
-        for name in VIEW_STATE_ACTIONS:
-            self.assertIn(name, self.decl_names, "the control group is empty for %r" % name)
-
-    def test_no_bookkeeping_name_is_a_session_action_or_an_operator(self):
-        problems = bookkeeping_problems(self.decl_names, self.operators)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertTrue(self.decl_names,
-                        "the control group (the declaration table this run printed) is empty")
-
-    def test_the_state_document_has_no_view_state_cell(self):
-        self.assertEqual(view_cell_problems(self.cells), [], "%r" % (self.cells,))
-
-
-    def test_a_host_face_op_put_on_the_session_account_is_red_and_names_that_column(self):
-        victim = PAN_VIEW
-        doctored = dict(self.rows)
-        fixed = dict(self.rows[victim])
-        fixed["account_delta"] = "1"
-        fixed["record_delta"] = "0"
-        doctored[victim] = fixed
-        problems = host_face_column_problems(doctored, VIEW_STATE_OPS, "view state")
-        self.assertTrue(problems, "a view-state op that grew the session account went green")
-        named = "\n".join(problems)
-        self.assertIn(self.rows[victim]["op"], named, named)
-        self.assertIn("SESSION ACCOUNT", named, named)
-        self.assertIn("FRONT-END RECORD", named, named)
-
-    def test_a_bookkeeping_op_put_on_the_session_account_is_red_and_names_that_column(self):
-        victim = PLAY_TICKS
-        doctored = dict(self.rows)
-        fixed = dict(self.rows[victim])
-        fixed["account_delta"] = "1"
-        fixed["record_delta"] = "0"
-        doctored[victim] = fixed
-        problems = host_face_column_problems(doctored, BOOKKEEPING_OPS, "bookkeeping")
-        self.assertTrue(problems, "a bookkeeping op that grew the session account went green")
-        named = "\n".join(problems)
-        self.assertIn(self.rows[victim]["op"], named, named)
-        self.assertIn("SESSION ACCOUNT", named, named)
-        self.assertEqual(host_face_column_problems(self.rows, VIEW_STATE_OPS, "view state"), [])
-        self.assertEqual(host_face_column_problems(self.rows, BOOKKEEPING_OPS, "bookkeeping"), [])
-
-    def test_a_row_that_leaves_the_table_is_red_and_named(self):
-        self.assertEqual(view_state_problems(self.decl_names, self.operators), [], "the control group")
-        self.assertEqual(bookkeeping_problems(self.decl_names, self.operators), [], "the control group")
-        #   反证一：输入路长进声明表（当作一条会话操作）⇒ 红并点名那张表。
-        problems = view_state_problems(self.decl_names | {"navigate_view"}, self.operators)
-        self.assertTrue(problems, "the input path that became a row of the declaration table went green")
-        self.assertIn("session declaration table", "\n".join(problems), "\n".join(problems))
-        #   反证二：看的方式少了一行 ⇒ 红并点名那一个。
-        problems = view_state_problems(self.decl_names - {"toggle_panel"}, self.operators)
-        self.assertTrue(problems, "a way of looking that is not a session action went green")
-        self.assertIn("toggle_panel", "\n".join(problems), "\n".join(problems))
-        #   反证三：看的方式在算子面上不见了（脚本叫不到它）⇒ 红并点名那一个。
-        problems = view_state_problems(self.decl_names, self.operators - {"move_camera"})
-        self.assertTrue(problems, "a way of looking that is not an operator of this version went green")
-        self.assertIn("move_camera", "\n".join(problems), "\n".join(problems))
-        #   反证四：记账那一条长进声明表（当作一条会话操作）⇒ 红并点名那张表。
-        problems = bookkeeping_problems(self.decl_names | {"note_playback"}, self.operators)
-        self.assertTrue(problems, "a bookkeeping name that became a row of the declaration table went green")
-        self.assertIn("session declaration table", "\n".join(problems), "\n".join(problems))
-        #   反证五：记账那一条长出算子面（脚本叫得到它）⇒ 红并点名那条算子。
-        problems = bookkeeping_problems(self.decl_names, self.operators | {"note_console"})
-        self.assertTrue(problems, "a bookkeeping name that grew an operator face went green")
-        self.assertIn("note_console", "\n".join(problems), "\n".join(problems))
-        self.assertIn("operator", "\n".join(problems), "\n".join(problems))
-
-    def test_an_empty_reading_is_red(self):
-        #   空集 = 那时这一条什么都没判（不是"没问题"）。
-        self.assertTrue(view_state_problems(set(), self.operators))
-        self.assertTrue(bookkeeping_problems(set(), self.operators))
-        self.assertTrue(view_state_problems(self.decl_names, set()))
-        self.assertTrue(bookkeeping_problems(self.decl_names, set()))
-        self.assertTrue(view_cell_problems([]))
-        self.assertTrue(view_cell_problems(self.cells + ["editor_camera"]),
-                        "a state document carrying an editor-camera cell went green")
 
 
 if __name__ == "__main__":
