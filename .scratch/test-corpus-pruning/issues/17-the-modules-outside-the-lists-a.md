@@ -382,3 +382,83 @@
    交票 16 在装好的机器上补一次红。
 8. 票面里的"约 310 条"与实测 289 的差：`def test` 行里混着夹具字符串（`CLASS_LEVEL_SKIP` 之类）里的假方法与假仓库探针类。
    本票所有 before/after 数都是 unittest 收集器量出来的。
+
+### 六、验收（原始输出）
+
+**1. 快档整档**（先提交再跑，`--no-build`）：
+
+```
+$ mise run test --tier fast --no-build -j 3
+[FILE] D:\Koracan\source\cpp\mikumikudream\.dsh\wt\prune-d2\build\test-results\20261023T181834Z-fast-j3.txt
+#20261023T181834Z-fast-j3 fast D:\Koracan\source\cpp\mikumikudream\.dsh\wt\prune-d2@ecc88369 ... (dirty=no, branch=pass5-a, ...)
+counts: cases=2106 passed=2106 failed=0 errored=0 skipped=0 unknown=0 => green
+[OK] tests
+```
+
+读数路径：`build/test-results/20261023T181834Z-fast-j3.txt`（head `ecc88369`，dirty=no，verdict=green，collected=2106，passed=2106）。
+本组 24 个模块在这一跑里的 `[MODULE]` 行（cases 与我第一节的数逐个相同）：
+
+```
+[MODULE] module=test_03_h2_window cases=7 blocks=1 window_cold_starts=0 window_cold_start_budget=-
+[MODULE] module=test_107_nothing_replays_unless_someone_names_it cases=8 blocks=1 window_cold_starts=2 window_cold_start_budget=2
+[MODULE] module=test_112_the_mode_is_a_session_cell cases=12 blocks=1 window_cold_starts=4 window_cold_start_budget=5
+[MODULE] module=test_124_session_actions_are_operators cases=6 blocks=1 window_cold_starts=3 window_cold_start_budget=3
+[MODULE] module=test_141_the_counter_proofs_are_arithmetic cases=2 blocks=1 window_cold_starts=0 window_cold_start_budget=-
+[MODULE] module=test_147_the_capability_list_names_operators cases=1 blocks=1 window_cold_starts=1 window_cold_start_budget=1
+[MODULE] module=test_175_the_batch_shares_the_asset_geometry cases=8 blocks=1 window_cold_starts=2 window_cold_start_budget=2
+[MODULE] module=test_18_interp_curve_attribution cases=2 blocks=1 window_cold_starts=0 window_cold_start_budget=-
+[MODULE] module=test_23_report_flag_scope cases=3 blocks=1 window_cold_starts=0 window_cold_start_budget=-
+[MODULE] module=test_27_invalid_params_exit_code cases=11 blocks=1 window_cold_starts=0 window_cold_start_budget=-
+[MODULE] module=test_30_internal_ik cases=14 blocks=1 window_cold_starts=0 window_cold_start_budget=-
+[MODULE] module=test_39_append_fixture_shape cases=4 blocks=1 window_cold_starts=0 window_cold_start_budget=-
+[MODULE] module=test_40_ik_graph_from_model cases=5 blocks=1 window_cold_starts=0 window_cold_start_budget=-
+[MODULE] module=test_40_ik_takeover_invoke cases=1 blocks=1 window_cold_starts=0 window_cold_start_budget=-
+[MODULE] module=test_74_mmd_tools_replay cases=6 blocks=1 window_cold_starts=0 window_cold_start_budget=-
+[MODULE] module=test_77_implicit_ground cases=3 blocks=1 window_cold_starts=0 window_cold_start_budget=-
+[MODULE] module=test_77_probe_world_and_identity cases=1 blocks=1 window_cold_starts=0 window_cold_start_budget=-
+[MODULE] module=test_89_session_source_group cases=13 blocks=1 window_cold_starts=20 window_cold_start_budget=35
+[MODULE] module=test_92_control_port cases=18 blocks=1 window_cold_starts=4 window_cold_start_budget=4
+```
+
+**2. 全量档专属模块**：本组 24 个模块**没有一个**在 `FULL_TIER_ONLY` 里。票面举例的 `test_92_control_port` 是全量档**也**收的
+快档模块（上面那一跑就收了它 18 条，`window_cold_starts=4`），所以没有 `--tier full --pattern` 需要跑的东西；
+`test_29_tda_miku_full_character` 不在本票的 24 个模块里。
+
+**3. 自检档**（动过 5 个自检档模块）：
+
+```
+$ mise run test --tier self-test --no-build -j 3
+[FILE] .../build/test-results/20261023T182739Z-self-test-j3.txt
+#20261023T182739Z-self-test-j3 self-test ...@ecc88369 ... (dirty=no, branch=pass5-a, ...)
+counts: cases=423 passed=422 failed=1 errored=0 skipped=0 unknown=0 => not green
+[FAIL] test_run_all_cold_start_budget.BudgetTableShapeTest.test_every_window_module_is_covered_and_every_budget_is_a_real_module:
+       + [] : the budget table holds a module that does not declare that it starts windows (either the declaration is missing or that entry is obsolete)
+```
+
+那一条红**不是本票的**，且在本票的基线上一样红：
+
+```
+$ git rev-parse --short 66108bdf   # 本票的基线
+$ (在 66108bdf 的干净工作树里) python -m unittest \
+    tests.test_run_all_cold_start_budget.BudgetTableShapeTest.test_every_window_module_is_covered_and_every_budget_is_a_real_module
++ [] : the budget table holds a module that does not declare that it starts windows (...)
+Ran 1 test ... FAILED (failures=1)
+```
+
+成因：`tests/window_ledger.py` 的冷启预算表里还留着 `test_67_help_is_visible`，而那份模块的 `# WINDOW-MODULE:` 标记
+在 `c9b9027c`（`pruning: the window, its entries and its control readings keep one judgement per bad thing`，是基线 `66108bdf` 的祖先）
+之后就不在文件里了（那份文件的第二行现在是 docstring）。`test_67` 与 `window_ledger` 都不在本票的 24 个模块里，
+所以我没有动它：修法是"在 `test_67` 里补回那一行自声明，或者在预算表里删掉那一行"，归 `test_67` 的拥有者。
+自检档里其余 422 条全绿（包括我动过的五份：`test_157` 4、`test_run_all_parallel` 6、`test_run_all_result_file` 29、
+`test_run_all_subtree` 6、`test_tools_mise_build` 17）。
+
+**4. 注入的红**：24 条，见第三节。原始日志：`build/test-tmp/pass5-a/inj.log`（每条 `[INJ I<n>] RED` + 首行失败理由）。
+驱动脚本 `build/test-tmp/pass5-a/inj.py` + `inj_config.py` 在 `build/test-tmp/` 下，不进仓。
+
+**5. 提交时连带的两处分块声明**：`test_run_all_result_file.block_partition()` 与 `test_tools_mise_build.block_partition()`
+点名了被删的用例，自检档第一次跑就抓到（`AttributeError: ... has no attribute 'test_a_hand_written_load_cell...'`，46 条记 unknown）。
+按"分块全且不重"把两块表改成剩下的用例与新的计数（29 = 29、17 = 17），再跑就只剩上面那条继承来的红。
+
+**关于 sha 的说明**：上面两跑都是在 `ecc88369` 上做的（当时 `dirty=no`）。本票的最后一次 amend 只加了这一节
+（`.scratch/` 下的一份 `.md`），`tests/` 与 `src/` 与 `ecc88369` 一字不差：`git show --stat <本票提交>` 里除这份票面之外
+只有那 23 个 `tests/*.py`。所以"dirty=no 的那一跑"对应的代码，与本票提交里的代码是同一批字节。
