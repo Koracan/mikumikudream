@@ -151,23 +151,6 @@ def phase_name_list_problems(label, names, declared, reason):
     return problems
 
 
-def the_phase_name_lists():
-    """四份 Python 侧的相位名表：读的是它们自己那份常量（活的，不是抄一遍的）。"""
-    import test_102_command_phases
-    import test_109_the_cost_stops_growing_with_the_project_size
-    import test_133_the_first_windowless_host
-    import session_action_cost
-    return [
-        ("tests/test_102_command_phases.py", test_102_command_phases.PHASE_NAMES, ""),
-        ("tests/test_109_the_cost_stops_growing_with_the_project_size.py",
-         test_109_the_cost_stops_growing_with_the_project_size.PHASE_NAMES, ""),
-        ("benchmarks/session_action_cost.py", session_action_cost.PHASE_NAMES, ""),
-        ("tests/test_133_the_first_windowless_host.py", test_133_the_first_windowless_host.WINDOW_ONLY_PHASES,
-         "these are the two phases only the window thread advances; the rest of the ledger is the session's own"
-         " and that host judges it there"),
-    ]
-
-
 class BeatWindow(object):
     """一个窗口宿主：那一拍真的在走，于是相位账里那一拍的几格都在动。"""
 

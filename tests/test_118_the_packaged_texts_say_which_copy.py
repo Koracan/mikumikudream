@@ -174,16 +174,6 @@ def example_reading_problems(label, printed, before_cell, switches, after_cell, 
     return problems
 
 
-def another_preview_name(payload):
-    declared = set()
-    for _command, values in switch_candidates(payload):
-        declared |= set(values)
-    for candidate in ("live", "realtime", "realtime-preview", "export-preview", "instant", "replay"):
-        if candidate not in declared:
-            return candidate
-    raise AssertionError("every candidate name is declared by that export: %r" % sorted(declared))
-
-
 class TheDocumentedPreviewExampleRunsOnTheLiveSessionTest(unittest.TestCase):
 
     @classmethod

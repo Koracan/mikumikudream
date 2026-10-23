@@ -224,10 +224,6 @@ CAPSULE_FIXTURE = TILT
 CAPSULE_BODY = "棒"
 
 
-def shape_warning(report, name):
-    return [line for line in report["warnings"] if "'" + name + "'" in line and "..." not in line]
-
-
 class RigidBodyFenceTest(unittest.TestCase):
 
     @classmethod

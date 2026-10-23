@@ -129,12 +129,6 @@ def read(path):
         return handle.read()
 
 
-
-
-def rows_with_the_reader(rows):
-    return [row["name"] for row in rows if row["kind"] == "Count" and row["face"]]
-
-
 def state_cells_of_document(document):
     """会话状态文档自己那几格：产品把这份文档写在 state 这条算子的答案里，判据只读它的键。"""
     return sorted(str(key) for key in (document or {}))
@@ -142,18 +136,6 @@ def state_cells_of_document(document):
 
 def operators_from_the_exit():
     return sorted(operator_face())
-
-
-def one_line_problems(rows, ops):
-    """这一串调用的每一条都恰好一行账：读的是产品自己那条声明，不是一张手抄的"该几行"表。"""
-    problems = []
-    for op in ops:
-        row = rows.get(op)
-        if row is None:
-            problems.append("%s: the probe printed no [STEP] line for it" % op)
-            continue
-        problems += accounting_line_problems(row, label=op)
-    return problems
 
 
 #: 前端那几个自称（"谁在问"那一格）与旧那一族的前缀：账行说的是会话上发生了什么，不是哪条
@@ -308,10 +290,6 @@ VIEW_STATE_ACTIONS = ("move_camera", "toggle_panel")
 VIEW_STATE_BRANCHES = ("orbit_view", "pan_view", "zoom_view", "align_view")
 VIEW_STATE_INPUT = ("navigate_view",)
 VIEW_STATE_METHODS = VIEW_STATE_ACTIONS + VIEW_STATE_BRANCHES + VIEW_STATE_INPUT
-#   票 05 之后 note_viewport_assembly 没有了：那一批装配只剩 appearance 一个答案，而 appearance 是
-#   声明表里的一行（不是记账）。剩下的几个名字仍然是库内私有的记账那一族。
-BOOKKEEPING_METHODS = ("note_refusal", "note_console", "note_viewport_ledger",
-                       "note_bone_pixel", "note_help_usage", "note_help_about", "note_quit", "note_playback")
 
 #: 这一族每一行脚本各一个名字：判据点名某一行时点的是它（标签那一格写的是"怎么写的"，不是
 #: 这条调用做了什么，所以那几行文本不是判据的把手）。
@@ -358,62 +336,6 @@ LOADS = ("mmdm.invoke_operator('open_model', path=%r)" % MODEL,
          "mmdm.invoke_operator('open_motion', path=%r)" % MOTION)
 HOST_FACE_OPS = (LOADS + tuple(op for _name, op in VIEW_STATE_OPS) + tuple(op for _name, op in BOOKKEEPING_OPS)
                  + tuple(op for _name, op in BOOKKEEPING_READING_OPS))
-
-
-def view_state_problems(decl_names, operators):
-    """看的方式那一族：两向对账，两边都是产品自己报的读数。
-
-    * 那两条动作是**声明表的行**（产品自己那份声明文本）——看的方式有算子名，于是它们与别的动作同形；
-    * 它们也是这一版的**算子**（算子面那一份读数）；
-    * 鼠标那条**输入路**不是声明表的行（按下 / 拖动 / 滚轮是输入，不是能力）。
-
-    换形前这里还读 src/session 下五份文件的文本，数 AppSession 上有哪些方法、名字带不带 view / note_。
-    那是读源码（ADR-0045），换形后判不了什么：某个方法存不存在、叫什么名字，从此没有判据点名。
-    """
-    problems = []
-    if not decl_names:
-        problems.append("the declaration table has no name at all: 'the view state is a session action'"
-                        " would then be judged against an empty table")
-    if not operators:
-        problems.append("this version's operator face is empty: 'the window clicks the same tool a script"
-                        " calls' would then be judged against an empty list")
-    for name in VIEW_STATE_ACTIONS:
-        if name not in decl_names:
-            problems.append("%r is not a row of the session declaration table: a way of looking is an"
-                            " operator (it is not an edit, so it is not on the session account either)" % name)
-        if name not in operators:
-            problems.append("%r is not an operator of this version: the tool the window clicks and the tool a"
-                            " script calls would be two different things" % name)
-    for name in VIEW_STATE_INPUT:
-        if name in decl_names:
-            problems.append("%r is a row of the session declaration table: the mouse path is input, not a"
-                            " capability (its produce is the camera step it computes, not a command a script"
-                            " sends with a pixel delta it would have to invent)" % name)
-    return problems
-
-
-def bookkeeping_problems(decl_names, operators):
-    """记账那一族不许有会话面：它既不是声明表的行，也不是这一版的算子。
-
-    同行上面那一条：换形前它读 src/session 的文本数方法名（带不带 note_、是不是会话对象上的方法），那是
-    读源码（ADR-0045），换形后判不了什么——那一族还剩哪些名字、名字怎么写，从此没有判据点名；留下的是两边
-    都是产品读数的两向对账：声明表与算子面。
-    """
-    problems = []
-    if not decl_names:
-        problems.append("the declaration table has no name at all: 'bookkeeping is not a session action' would"
-                        " then be judged against an empty table")
-    if not operators:
-        problems.append("this version's operator face is empty: 'no operator calls itself the same as a"
-                        " bookkeeping method' would then be judged against an empty list")
-    for name in BOOKKEEPING_METHODS:
-        if name in decl_names:
-            problems.append("%r is a row of the session declaration table: bookkeeping is not a session action"
-                            " (its one line belongs in the front-end record)" % name)
-        if name in operators:
-            problems.append("%r is an operator of this version: bookkeeping has no operator face (a bookkeeping"
-                            " method is not something a script calls)" % name)
-    return problems
 
 
 def view_cell_problems(cells):
@@ -485,4 +407,3 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

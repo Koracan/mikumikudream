@@ -304,37 +304,6 @@ def _replace(data, at, raw):
     return bytes(mutated)
 
 
-def offset_scaled(data, target_frame, factor):
-    vmd = parse_vmd(data)
-    for key in vmd["bone_keys"]:
-        if key["frame"] != target_frame:
-            continue
-        scaled = struct.pack("<3f", *[factor * value for value in key["position"]])
-        return _replace(data, key["offset"] + 19, scaled)
-    raise AssertionError("the copy has no key for frame %d" % target_frame)
-
-
-def rotation_non_identity(data, target_frame):
-    vmd = parse_vmd(data)
-    for key in vmd["bone_keys"]:
-        if key["frame"] != target_frame:
-            continue
-        half = math.radians(30.0) / 2.0
-        return _replace(data, key["offset"] + 31,
-                        struct.pack("<4f", math.sin(half), 0.0, 0.0, math.cos(half)))
-    raise AssertionError("the copy has no key for frame %d" % target_frame)
-
-
-def add_ik_key(data, name):
-    vmd = parse_vmd(data)
-    assert vmd["counts"]["ik"] == 0, "precondition: the IK segment of the original must be empty"
-    at = vmd["ik_count_offset"]
-    mutated = _replace(data, at, struct.pack("<I", 1))
-    record = struct.pack("<I", 0) + b"\x01" + struct.pack("<I", 1)
-    record += name.encode("cp932").ljust(15, b"\x00") + b"\x00" * 5 + b"\x01"
-    return mutated + record
-
-
 def add_camera_key(data):
     vmd = parse_vmd(data)
     assert vmd["counts"]["camera"] == 0, "precondition: the camera segment of the original must be empty"
@@ -343,14 +312,6 @@ def add_camera_key(data):
     camera_key += struct.pack("<3f", 0.0, 0.0, 0.0) + struct.pack("<I", 30)
     camera_key += bytes(range(24))
     return _replace(data, at, struct.pack("<I", 1) + camera_key)
-
-
-def load_ground_truth():
-    path = os.path.join(HERE, "ground_truth.py")
-    spec = importlib.util.spec_from_file_location("_t43_ground_truth", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 class NearReachMotionTest(unittest.TestCase):

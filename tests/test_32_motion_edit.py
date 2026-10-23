@@ -71,12 +71,6 @@ def output_text(proc):
     return proc.stdout + proc.stderr
 
 
-def fixed_name_bytes(text, size):
-    raw = text.encode("cp932")
-    assert len(raw) <= size, text
-    return raw + b"\x00" * (size - len(raw))
-
-
 def bone_records(blob):
     count = struct.unpack_from("<i", blob, HEADER)[0]
     start = HEADER + 4
@@ -112,11 +106,6 @@ def canonical_block(curves):
 
 def with_bone_count(blob, count):
     return blob[:HEADER] + struct.pack("<i", count) + blob[HEADER + 4:]
-
-
-def record_bytes(name, frame, position, rotation, block):
-    return (fixed_name_bytes(name, 15) + struct.pack("<I", frame) + struct.pack("<3f", *position)
-            + struct.pack("<4f", *rotation) + block)
 
 
 def first_bone_of(blob):

@@ -70,15 +70,6 @@ def delta_of(before, after):
     return delta
 
 
-def carried_appearance_problems(label, cells):
-    carried = sorted(name for name in APPEARANCE_CELLS if name in set(cells))
-    if not carried:
-        return []
-    return ["%s carries %s: the batch of bytes the viewport uploads (the assembly, its identity and its"
-            " content digest) is supposed to be **absent** from an ordinary answer and assembled only when"
-            " a request names it" % (label, ", ".join(carried))]
-
-
 def named_answer_problems(ordinary, named):
     problems = []
     missing = sorted(set(ordinary) - set(named))
@@ -91,19 +82,6 @@ def named_answer_problems(ordinary, named):
                         " the appearance is supposed to add exactly %s"
                         % (", ".join(extra) or "(nothing)", ", ".join(sorted(APPEARANCE_CELLS))))
     return problems
-
-
-def assembly_count_problems(label, wanted, delta):
-    calls = calls_of(delta, ASSEMBLY_PHASE)
-    if calls is None:
-        return ["%s: this bracket carries no call count for the viewport assembly (the reading for %s"
-                " is %r)" % (label, ASSEMBLY_PHASE, delta.get(ASSEMBLY_PHASE))]
-    if calls != wanted:
-        return ["%s: the viewport assembly ran %d time(s) inside this bracket; this bracket is supposed"
-                " to run it exactly %d (%s). More means a command nobody named still assembles the"
-                " batch it uploads" % (label, calls, wanted, json.dumps(delta.get(ASSEMBLY_PHASE)))]
-    return []
-
 
 
 class TheAppearanceLeavesTheOrdinaryAnswerTest(unittest.TestCase):

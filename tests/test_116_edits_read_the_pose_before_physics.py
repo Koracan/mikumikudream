@@ -168,23 +168,6 @@ def screens_of(document):
     return [list(hit["pivot_screen"]) for hit in hits_of(document)]
 
 
-def axes_of(hit):
-    return {candidate["name"]: list(candidate["axis"]) for candidate in hit["candidates"]}
-
-
-def gestures_of(document):
-    for result in reversed(results_of(document)):
-        if result.get("kind") in ("grab", "drag"):
-            return result
-    return None
-
-
-def assembly_digest_of(document):
-    if not isinstance(document, dict):
-        return ""
-    return str((document.get("upload_after") or {}).get("digest") or "")
-
-
 def panel_line(stdout):
     for line in (stdout or "").splitlines():
         if line.startswith(PANEL_MARKER):
@@ -231,24 +214,6 @@ def handle_pose_problems(label, arms):
             problems += same_pose_problems("%s (bone #%d)" % (label, bone), base[1][index], other[1][index],
                                            "the handle landing (pixels) of %s" % names[0],
                                            "the handle landing (pixels) of %s" % name)
-    return problems
-
-
-def gesture_problems(label, left, right):
-    problems = []
-    for key in ("handle", "pivot", "axes", "amount", "edit_after_sha256", "product_sha256", "wrote_edit"):
-        was, now = left.get(key), right.get(key)
-        if was != now:
-            problems.append("%s: %s = %r under one preview while %r under the other (%s vs %s)"
-                            % (label, key, was, now, left.get("preview"), right.get("preview")))
-    if not left.get("product_sha256") or not right.get("product_sha256"):
-        problems.append("%s: one of the two arms wrote no product at all (this comparison would be 'nothing"
-                        " happened' twice): %r / %r"
-                        % (label, left.get("product_sha256"), right.get("product_sha256")))
-    if left.get("assembly_digest") == right.get("assembly_digest"):
-        problems.append("%s: the bytes the window would draw are the SAME in both previews (%s): the two"
-                        " worlds did not diverge, so 'the edit's bytes agree' means nothing"
-                        % (label, left.get("assembly_digest")))
     return problems
 
 
@@ -379,4 +344,3 @@ class ThePanelEditWritesTheSameBytesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
-

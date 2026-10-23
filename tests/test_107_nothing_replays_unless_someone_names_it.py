@@ -103,14 +103,6 @@ def differs(before, after, cells):
     return problems
 
 
-def kept_problems(label, standing, after, cells):
-    problems = differs(standing, after, cells)
-    if not problems:
-        return []
-    return ["%s: the frame the world stands on and its own reading are supposed to stay put over a"
-            " command that changed nothing, but %s" % (label, "; ".join(problems))]
-
-
 def edit_version_of(identity):
     match = EDIT_VERSION.match(str(identity or ""))
     return int(match.group("edit")) if match else None

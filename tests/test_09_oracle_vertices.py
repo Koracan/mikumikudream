@@ -36,11 +36,6 @@ def _flat_matrix(bone, frame):
             0.1 * frame, 1.0 * bone, -0.05 * frame, 1.0]
 
 
-def _expected_matrix(bone, frame):
-    flat = _flat_matrix(bone, frame)
-    return [flat[column * 4 + row] for row in range(4) for column in range(4)]
-
-
 def _vertex_point(buf, vpos, frame):
     return [0.25 * frame + buf, float(vpos), -1.5 * frame + buf]
 
@@ -145,16 +140,6 @@ def run_export(name, config, start=0, end=2, fps=30.0, with_vertex_api=True):
 def read_jsonl(path):
     with open(path, "r", encoding="utf-8") as handle:
         return [json.loads(line) for line in handle if line.strip()]
-
-
-def expected_bone_jsonl(start, end):
-    lines = []
-    for frame in range(start, end + 1):
-        for bone, name in enumerate(BONES):
-            lines.append(json.dumps({"frame": frame, "bone": name, "idx": bone,
-                                     "m": _expected_matrix(bone, frame)},
-                                    ensure_ascii=False, separators=(",", ":")))
-    return "\n".join(lines) + "\n"
 
 
 class ExistingFakeDoubleStillWorksTest(unittest.TestCase):

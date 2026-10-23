@@ -118,17 +118,6 @@ def script_export(path):
     return "mmdm.invoke_operator('export_baked_vmd', path=%r)" % path
 
 
-#   一次注定被拒的装载 + 它后面那一步。脚本那条输入把一次拒绝抛成 ContextRefusedError（探针照样为它印
-#   一行 ok=0 status=refused，并且自己就把这一跑判成非零），而这条判据读的正是"装载失败之后那一步看到的
-#   会话" —— 所以这一串接住那次拒绝，继续往下走。
-def the_failed_load_string(project):
-    return ("try:",
-            "    mmdm.invoke_operator('open_project', path=%r)" % project,
-            "except mmdm.ContextRefusedError:",
-            "    pass",
-            script_frame(0))
-
-
 def work(name):
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, name)

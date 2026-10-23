@@ -243,18 +243,6 @@ def strip_switch(graph_text):
     return "\n".join(out)
 
 
-def inject_switch_on_an_archive_edge(graph_text):
-    injected = [
-        "",
-        "build injected\\archive-probe.lib: CXX_STATIC_LIBRARY_LINKER__mmdm_core_Release "
-        "src\\core\\CMakeFiles\\mmdm_core.dir\\app_paths.cpp.obj",
-        "  CONFIG = Release",
-        "  LINK_FLAGS = /machine:x64 /Brepro",
-        "",
-    ]
-    return graph_text + "\n".join(injected)
-
-
 def load_graph(build_dir=BUILD_DIR):
     with open(os.path.join(build_dir, GRAPH_NAME), "r", encoding="utf-8", errors="replace") as handle:
         return handle.read()

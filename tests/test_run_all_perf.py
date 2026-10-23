@@ -91,10 +91,6 @@ def header_target(body):
     return match.group("value"), match.group("note") or ""
 
 
-def info_lines(proc):
-    return [line for line in harness.stdout_lines(proc) if line.startswith("[INFO] ")]
-
-
 def jsonl_records(proc):
     path = run_all.jsonl_path(harness.result_path(proc))
     with open(path, "r", encoding="utf-8") as handle:

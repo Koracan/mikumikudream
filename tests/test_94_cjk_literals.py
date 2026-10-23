@@ -219,12 +219,6 @@ def reds(case, bad, needle):
     return joined
 
 
-def covered_hits(hits, entries):
-    """被条目盖住、且正文短到 [CJK] 那句红会原样点名它的那几条 (文件, 行, 正文)。"""
-    registry = {(entry["path"], entry["text"]) for entry in entries}
-    return [hit for hit in hits if (hit[0], hit[2]) in registry and len(hit[2]) <= 60]
-
-
 def doctored(reading, files=None, literals=None, drop=None):
     """同一份读数改一处、再让读者读一遍：drop 挑出要剪掉的行，files / literals 改它自称的规模。
 

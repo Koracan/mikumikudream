@@ -379,10 +379,6 @@ def named_refusal_problems(answer, name, needles):
     return problems
 
 
-def missing_parts(wanted, got):
-    return [part for part in wanted if part not in got]
-
-
 class TheFourReadingsHaveNamesTest(unittest.TestCase):
 
     @classmethod

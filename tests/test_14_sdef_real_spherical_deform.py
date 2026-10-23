@@ -167,25 +167,6 @@ def mat_inverse_rigid(g):
     return [[transposed[i][j] for j in range(3)] + [inverse_t[i]] for i in range(3)] + [[0.0, 0.0, 0.0, 1.0]]
 
 
-def transform_point(m, p):
-    return tuple(sum(m[i][j] * p[j] for j in range(3)) + m[i][3] for i in range(3))
-
-
-def bdef_blend(vertex, matrices, rest_matrices):
-    weight_sum = sum(vertex["weights"])
-    if weight_sum <= 0.0:
-        return tuple(vertex["position"])
-    acc = [0.0, 0.0, 0.0]
-    for bone, weight in zip(vertex["bones"], vertex["weights"]):
-        if weight == 0.0:
-            continue
-        skinning = mat_mul(matrices[bone], mat_inverse_rigid(rest_matrices[bone]))
-        point = transform_point(skinning, vertex["position"])
-        for k in range(3):
-            acc[k] += weight * point[k]
-    return tuple(acc)
-
-
 class SdefRealSphericalDeformTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

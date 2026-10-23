@@ -173,16 +173,6 @@ def panel_states(text):
             states.append(match.groupdict())
     return states
 
-
-def beat_period_problems(state, expected=NOMINAL_MS_TEXT):
-    reported = state.get("interval_ms")
-    if reported == expected:
-        return []
-    return ["the panel reports interval_ms=%r while one nominal beat is %r (1000/%d ms): that cell is how long a"
-            " beat is by definition, not the whole-millisecond remainder handed to the timer"
-            % (reported, expected, FPS)]
-
-
 BEAT_SCRIPT = """
 import json
 import mmdm

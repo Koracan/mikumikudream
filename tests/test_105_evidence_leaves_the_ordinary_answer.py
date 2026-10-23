@@ -87,23 +87,6 @@ def delta_of(before, after):
     return delta
 
 
-def carried_evidence_problems(label, cells):
-    carried = sorted(name for name in EVIDENCE_CELLS if name in set(cells))
-    if not carried:
-        return []
-    return ["%s carries %s: the evidence about the write-back product (the delivered bytes and their sha)"
-            " is supposed to be **absent** from an ordinary answer and produced only when a request names it"
-            % (label, ", ".join(carried))]
-
-
-def carried_digest_problems(label, cells):
-    if DIGEST_CELL not in set(cells):
-        return []
-    return ["%s carries %s: the edit data content digest belongs to the request that names it (the %s"
-            " command); the evidence request is about the product the motion encodes to"
-            % (label, DIGEST_CELL, DIGEST_COMMAND)]
-
-
 def named_answer_problems(ordinary, named):
     problems = []
     missing = sorted(set(ordinary) - set(named))

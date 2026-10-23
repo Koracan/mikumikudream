@@ -412,46 +412,6 @@ def cancel_verdict(reading, target_sha_before, target_existed):
     return {"ok": not problems, "why": "; ".join(problems)}
 
 
-def with_message(reading, message):
-    where, named, match = cancel_where(message)
-    fake = dict(reading)
-    fake["message"] = message
-    fake["where"] = where
-    fake["named"] = named
-    fake["frame"] = int(match.group("frame")) if match else None
-    fake["total"] = int(match.group("total")) if match else None
-    fake["stage"] = match.group("stage") if where == "stage" else None
-    fake["stage_step"] = int(match.group("step")) if where == "stage" else None
-    fake["stage_steps"] = int(match.group("steps")) if where == "stage" else None
-    return fake
-
-
-def tail_cancel_verdict(reading):
-    problems = []
-    if reading["where"] != "stage":
-        problems.append("the outcome does not name the finalize segment the cancel landed in (it names the boundary"
-                        " %r instead): that segment reports no frame at all, so a frame number there reads like the"
-                        " run had reached its very last frame - got: %s"
-                        % (reading["where"] or "(nothing)", reading["message"][:300]))
-        return {"ok": False, "why": "; ".join(problems)}
-    if not reading["stage"]:
-        problems.append("the outcome names an empty stage: %s" % reading["message"][:300])
-    if reading["stage_step"] is None or not reading["stage_steps"]:
-        problems.append("the outcome does not say which step of the %r stage the cancel landed on (step=%s/%s)"
-                        % (reading["stage"], reading["stage_step"], reading["stage_steps"]))
-    elif not 1 <= reading["stage_step"] <= reading["stage_steps"]:
-        problems.append("the step named (%s of %s) is not a step of that stage"
-                        % (reading["stage_step"], reading["stage_steps"]))
-    prog = reading["progress"]
-    if prog is None:
-        problems.append("there is no [PROGRESS] line for this export: the stage named in the outcome cannot be"
-                        " reconciled with what the front end really received")
-    elif reading["stage"] != prog["stage"]:
-        problems.append("the stage named in the outcome (%r) is not the stage the front end really saw last (%r)"
-                        % (reading["stage"], prog["stage"]))
-    return {"ok": not problems, "why": "; ".join(problems)}
-
-
 class ProgressIsRealTest(unittest.TestCase):
 
     @classmethod
@@ -645,44 +605,6 @@ class TheCriterionGoesRedForFakeCancelsTest(unittest.TestCase):
         self.assertIn("ok=1", verdict["why"], verdict["why"])
         self.assertIn("left a product behind", verdict["why"], verdict["why"])
         print("[T68] counter-proof 1 (the cancel is not offered at all): %s" % verdict["why"])
-
-def progress_line(**overrides):
-    fields = {
-        "index": 1, "ticks": 4500, "op_ms": 5000, "events": 40, "frames": 40,
-        "frame_first": 1, "frame_last": 40, "frame_total": 40, "per_frame": 1, "monotone": 1,
-        "stages": 1, "stage": "finalize", "stage_step": 1, "stage_steps": 1,
-        "first_event_ms": 100, "last_event_ms": 4600, "seq": "1,2,3",
-        "widget_seen": 1, "widget_visible_during": 1, "widget_ahead_max": 0, "widget_behind_max": 0,
-        "widget_low": 1, "widget_high": 40, "widget_during_value": 20, "widget_during_max": 40,
-        "widget_during_text": "20/40", "widget_found": 1, "widget_value": 40, "widget_max": 40,
-        "widget_visible": 1, "widget_text": "40/40",
-        "feedback_wired": 1, "feedback_mode": "signal", "feedback_callbacks": 1,
-        "feedback_widget_writes": 1, "feedback_thrown": 0,
-        "session_frames": 40, "session_first": 1, "session_last": 40, "session_total": 40,
-        "session_per_frame": 1, "session_monotone": 1, "session_stages": 1,
-        "session_stage": "finalize", "session_pumps": 900, "session_callback_errors": 0,
-        "session_callback_error": "",
-    }
-    fields.update(overrides)
-    return ("[PROGRESS] window op %(index)d ticks=%(ticks)d op_ms=%(op_ms)d events=%(events)d"
-            " frames=%(frames)d frame_first=%(frame_first)d frame_last=%(frame_last)d frame_total=%(frame_total)d"
-            " per_frame=%(per_frame)d monotone=%(monotone)d stages=%(stages)d stage=%(stage)s"
-            " stage_step=%(stage_step)d/%(stage_steps)d first_event_ms=%(first_event_ms)d"
-            " last_event_ms=%(last_event_ms)d seq=%(seq)s widget_seen=%(widget_seen)d"
-            " widget_visible_during=%(widget_visible_during)d widget_ahead_max=%(widget_ahead_max)d"
-            " widget_behind_max=%(widget_behind_max)d widget_low=%(widget_low)d widget_high=%(widget_high)d"
-            " widget_during_value=%(widget_during_value)d widget_during_max=%(widget_during_max)d"
-            " widget_during_text='%(widget_during_text)s' widget_found=%(widget_found)d"
-            " widget_value=%(widget_value)d widget_max=%(widget_max)d widget_visible=%(widget_visible)d"
-            " widget_text='%(widget_text)s' feedback_wired=%(feedback_wired)d"
-            " feedback_mode=%(feedback_mode)s feedback_callbacks=%(feedback_callbacks)d"
-            " feedback_widget_writes=%(feedback_widget_writes)d feedback_thrown=%(feedback_thrown)d"
-            " session_frames=%(session_frames)d session_first=%(session_first)d"
-            " session_last=%(session_last)d session_total=%(session_total)d"
-            " session_per_frame=%(session_per_frame)d session_monotone=%(session_monotone)d"
-            " session_stages=%(session_stages)d session_stage=%(session_stage)s"
-            " session_pumps=%(session_pumps)d session_callback_errors=%(session_callback_errors)d"
-            " session_callback_error='%(session_callback_error)s'") % fields
 
 
 class DoctoredReading(object):

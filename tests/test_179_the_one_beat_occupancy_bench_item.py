@@ -64,14 +64,6 @@ def write(path, text):
         handle.write(text)
 
 
-def copy_benchmarks(name):
-    """一棵假树，它的 benchmarks/ 是真的那一棵的副本（改坏的东西只落在副本上）。"""
-    root = os.path.join(TMP, name)
-    shutil.rmtree(root, ignore_errors=True)
-    shutil.copytree(BENCH, os.path.join(root, "benchmarks"))
-    return root
-
-
 def fake_bench(name):
     """一棵假 bench 树：runner 的那几份零件 + 一条便宜的假待测项（跑得起来，不起窗口）。"""
     return bench_face.make_fake_bench(name)

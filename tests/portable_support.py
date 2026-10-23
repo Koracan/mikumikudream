@@ -107,18 +107,6 @@ def require_portable_build(_testcase=None):
     return PORTABLE_EXE_DIR
 
 
-def build_portable():
-    argv = [MISE, "run", "portable-build"]
-    env = dict(os.environ)
-    env["MISE_TRUSTED_CONFIG_PATHS"] = ROOT
-    try:
-        proc = subprocess.run(argv, cwd=ROOT, env=env, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace")
-    except (OSError, subprocess.SubprocessError) as exc:
-        return 1, "cannot run %s: %s" % (" ".join(argv), exc)
-    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
-
-
 def package_paths(exe_dir=None, stage_root=None, dist=None):
     version = common.project_version() or "0.0.0"
     name = pack_portable.package_name(version)
@@ -184,14 +172,6 @@ def package_once(testcase, extra=()):
     if "result" not in _PACKAGE_CACHE:
         _PACKAGE_CACHE["result"] = package(testcase, extra=extra)
     return _PACKAGE_CACHE["result"]
-
-
-def stale_package():
-    result = _PACKAGE_CACHE.get("result")
-    if not result:
-        return True
-    zip_path, stage, _blob = result
-    return not (os.path.isfile(zip_path) and os.path.isfile(os.path.join(stage, common.MANIFEST_NAME)))
 
 
 def unpack_to(zip_path, dest):

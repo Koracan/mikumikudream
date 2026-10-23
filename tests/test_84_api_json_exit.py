@@ -111,54 +111,6 @@ def both_sides(entry, table, helped, problems):
     ])
 
 
-UNIT_LINE_PREFIX = "[ ok ] decl: "
-
-
-def unit_decl_set(text, marker):
-    lines = text.splitlines()
-    head = UNIT_LINE_PREFIX + marker
-    for index, line in enumerate(lines):
-        stripped = line.strip()
-        if not stripped.startswith(head):
-            continue
-        names = stripped[len(head):].split()
-        for tail in lines[index + 1:]:
-            if tail.strip().endswith(")"):
-                break
-            names += [part for part in tail.split() if part]
-        return names
-    return None
-
-
-def unit_decl_sets():
-    _proc, text = run_unit("api-json")
-    out = {key: unit_decl_set(text, marker) for key, marker in UNIT_DECL_MARKERS.items()}
-    out["text"] = text
-    return out
-
-
-
-EXIT_TOP_LEVEL_KEYS = ("control_port", "exit_codes", "operators", "python_module", "schema", "version")
-
-
-def session_block_problems(payload, text):
-    keys = set(payload) if isinstance(payload, dict) else set()
-    problems = []
-    missing = [key for key in EXIT_TOP_LEVEL_KEYS if key not in keys]
-    if missing:
-        problems.append("exit-keys: the export is not the object of keys it is contracted to be (missing %r,"
-                        " it has %r): this criterion would spin on nothing" % (missing, sorted(keys)))
-        return problems
-    if DELETED_EXIT_KEY in keys:
-        problems.append("exit-session-block: the machine-readable exit still carries a top-level %r block"
-                        " (this version has no such family)" % DELETED_EXIT_KEY)
-    marker = '"' + DELETED_EXIT_KEY + '":'
-    if marker in text:
-        problems.append("exit-session-line: the machine-readable exit still has a %r line" % marker)
-    return problems
-
-
-
 class TheExitItselfTest(unittest.TestCase):
 
     def test_it_exits_zero_and_prints_one_json_object(self):

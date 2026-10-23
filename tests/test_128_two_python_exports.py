@@ -262,23 +262,6 @@ def exit_module_names(payload):
     return sorted(str(block.get("name") or "") for block in module_blocks(payload).values())
 
 
-def block_vs_module_problems(label, block, functions, classes):
-    problems = []
-    wanted_functions = sorted(str(row.get("name", "")) for row in block.get("entries") or []
-                              if isinstance(row, dict))
-    wanted_classes = sorted(str(row.get("exception", "")) for row in block.get("refusals") or []
-                            if isinstance(row, dict))
-    for kind, wanted, got in (("entry", wanted_functions, functions),
-                              ("refusal", wanted_classes, classes)):
-        for name in sorted(set(wanted) - set(got)):
-            problems.append("%s: the exit reports the %s %s and the module does not have it"
-                            % (label, kind, name))
-        for name in sorted(set(got) - set(wanted)):
-            problems.append("%s: the module has the %s %s and the exit does not report it"
-                            % (label, kind, name))
-    return problems
-
-
 def import_refusal_problems(returncode, stdout, stderr):
     problems = []
     if returncode == 0:

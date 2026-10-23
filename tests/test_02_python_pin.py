@@ -89,10 +89,6 @@ def format_hits(hits):
     return "\n".join("  %s:%d: %s" % (rel, line, text) for rel, line, text in hits)
 
 
-def squash(text):
-    return re.sub(r"\s+", " ", text)
-
-
 def run(argv, **kwargs):
     return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", **kwargs)
@@ -219,4 +215,3 @@ class BakedPythonHomeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
-

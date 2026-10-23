@@ -167,15 +167,6 @@ def load_world_matrices(path):
     return table
 
 
-def per_frame_max_deviation(a, b):
-    out = {}
-    for (frame, bone) in sorted(set(a) & set(b)):
-        deviation = max(abs(x - y) for x, y in zip(a[(frame, bone)], b[(frame, bone)]))
-        if deviation > out.get(frame, -1.0):
-            out[frame] = deviation
-    return out
-
-
 def world_max_deviation(a, b):
     common = sorted(set(a) & set(b))
     worst = (0.0, None)
