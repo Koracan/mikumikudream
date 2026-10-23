@@ -627,13 +627,19 @@ class ContractTest(unittest.TestCase):
         self.assertIn(declared[0], "\n".join(parameter_set_problems(trimmed, printed, "a doctored table")),
                       "dropping one of the declared names from the table went green: this check has no teeth")
 
-    def test_the_new_op_is_named_in_the_entries_own_help_and_the_user_list_does_not(self):
+    def test_the_internal_entry_documents_exactly_the_parameters_it_declares_and_the_user_list_does_not(self):
+        #  这一条原本判的是"入口自己的帮助里写着那套动词语法、而用户看的那份帮助里没有"。动词串已经删了（票 12），
+        #  同一件事今天落在声明上：这个入口帮助里报的参数集合就是它声明的那些，一个不多一个不少。
         helped = text_of(run_raw("--help", "window_probe"))
-        self.assertIn("export-baked-vmd:<path>", helped,
-                      "the own help of this entry does not document that op:\n%s" % helped)
+        rendered = set(re.findall(r"^\s+--([a-z0-9-]+)", helped, re.MULTILINE))
+        declared = set(declared_params_of("window_probe"))
+        self.assertEqual(declared - rendered, set(),
+                         "the own help of this entry does not document every parameter it declares: %s\n%s"
+                         % (sorted(declared - rendered), helped))
+        self.assertEqual(rendered - declared, set(),
+                         "the own help of this entry documents a parameter it does not declare: %s\n%s"
+                         % (sorted(rendered - declared), helped))
         listed = text_of(run_raw("--help"))
-        self.assertNotIn("export-baked-vmd:", listed,
-                         "the user-facing --help must not document the op grammar of the protocol injection:\n%s" % listed)
         self.assertNotIn("window_probe", listed,
                          "the one meaning of an internal entry is not to be in the list:\n%s" % listed)
 

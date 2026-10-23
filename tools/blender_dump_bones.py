@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""blender_dump_bones.py -- headless Blender + mmd_tools bone-world-matrix dumper (ticket 06).
+r"""blender_dump_bones.py -- headless Blender + mmd_tools bone-world-matrix dumper (ticket 06).
 
 导入 PMX（可选再导一个 VMD），逐帧把每根骨的世界矩阵 dump 成 JSONL，一行一个 (frame, bone) 样本：
 
