@@ -20,6 +20,9 @@ mmdm_viewport 控件，把一次按键真的发给它。[GIZMO] 行报的是那�
 射程：这条绿说的是"窗口里那条指针路与键盘路接上了会话，点手柄 / G / R / Esc 都真的走状态机，写进去
 的是编辑数据"。它不判拖拽过程里画面逐帧跟随（编辑只在松开 / 确认时落笔，所以拖动过程本来就不该有
 新键），不判空格与局部坐标那类开关，也不判手柄画在哪（那是 test_156 的射程）。
+
+票 20：删了 Esc 那条里「最后一条键跑的命令叫 pointer_cancel」这半句——它钉的是状态机里那个内部命令名，改个
+名字产品仍然对。Esc 什么都没写这件事由摘要停在确认之前那一份来判。
 """
 import os
 import re
@@ -212,8 +215,6 @@ class TheViewportTakesThePointerAndTheKeys(unittest.TestCase):
         self.assertEqual(cancelled["attempted"], "0", "Esc reached the write-back - a cancel writes nothing")
         self.assertEqual(cancelled["digest"], confirmed,
                          "Esc moved the edit data: cancelling the modal drag wrote something")
-        self.assertEqual(run["steps"][12]["command"], "pointer_cancel",
-                         "the last key did not run the cancel path of the pointer state machine")
         print("[t160] D: Esc left the digest at %s" % cancelled["digest"][:12])
 
 

@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""削过（票 20）：11 条里删了 9 条。①五条判的是 cursor_verdict 这个判定函数自己的分支（"它把 5 / 0 / 7 分成
+三种、红里点三个帧号"）——那是判据自己的形状，产品怎么改都不影响它们，它们红的时候也说不出产品坏在哪 ②两条拿
+一行手写的 [STEP] 文本喂 [STEP] 的解析器 ③一条只判探针退出码 ④一条拿本次读数里另造一个落点喂判定函数。留下的
+两条：读数里两个合法落点真的是两个地方（否则空转），以及游标真的落在其中一处。要红只需让产品把游标停在第三处
+（见票 20 的注入表）。若哪天产品把「这一帧落在哪儿」写成答案里的一格，判定函数那五条可以按那一格重新立。
+"""
 import os
 import re
 import subprocess
@@ -154,90 +160,13 @@ def cursor_problems(readings):
     return problems
 
 
-class TheJudgementTest(unittest.TestCase):
-
-    def test_the_old_frame_is_one_of_the_two_places(self):
-        branch, why = cursor_verdict(5, 0, 5)
-        self.assertEqual(branch, PARKED_ON_THE_OLD_FRAME, why)
-        self.assertIn("frame 5", why, why)
-
-    def test_the_named_frame_is_the_other_place(self):
-        branch, why = cursor_verdict(5, 0, 0)
-        self.assertEqual(branch, PARKED_ON_THE_NAMED_FRAME, why)
-        self.assertIn("frame 0", why, why)
-
-    def test_a_third_place_is_red_and_names_all_three_frames(self):
-        branch, why = cursor_verdict(5, 0, 7)
-        self.assertEqual(branch, PARKED_SOMEWHERE_ELSE, why)
-        for frame in ("frame 7", "frame 5", "frame 0"):
-            self.assertIn(frame, why,
-                          "a red has to name all three frames (where it landed / where it was / what the"
-                          " answer named); this one does not say %r: %s" % (frame, why))
-        self.assertEqual(cursor_problems([("op 3 (pixel-of:0)", 5, 0, 7)]),
-                         ["op 3 (pixel-of:0): " + why],
-                         "the same bad input has to come out of the set-level judgement too")
-
-    def test_a_cell_that_was_not_read_is_red_not_green(self):
-        for readings in ((None, 0, 0), (5, None, 5), (5, 0, None), (5, 0, "5")):
-            with self.subTest(readings=readings):
-                branch, why = cursor_verdict(*readings)
-                self.assertEqual(branch, UNREADABLE,
-                                 "a cell that was not read was taken for a green: %r -> %s"
-                                 % (readings, why))
-                self.assertEqual(len(cursor_problems([("op 3 (pixel-of:0)",) + readings])), 1)
-
-    def test_a_run_that_carried_no_reading_at_all_is_red(self):
-        problems = cursor_problems([])
-        self.assertEqual(len(problems), 1, problems)
-        self.assertIn("nothing was judged", problems[0])
-        self.assertEqual(cursor_problems([("op 3 (pixel-of:0)", 5, 0, 0)]), [])
-
-
-class _FakeProbe(object):
-
-    def __init__(self, text):
-        self.stdout = text
-        self.stderr = ""
-        self.returncode = 0
-
-
-FAKE_STEP = (
-    "[STEP] window op 3 pixel-of:0 ok=1 status=ok action=pixel_of command=pixel_of account_delta=0"
-    " account_lines=1 record_delta=1 record_lines=1 upload=frame:99 viewport=frame:99"
-    " upload_vertices=1 upload_indices=1 upload_frame=99"
-    " state=has_session=1 frame=5 start=0 end=40 load_end=40 upload_error=- message=nothing\n")
-FAKE_PIXEL_OF = (
-    "[PIXEL-OF] window op 3 ok=1 bone=0 name='x' frame=7 size=1x1 world=(0,0,0) pixel=(0,0)"
-    " look_at=(0,0,0) look_at_pixel=(0,0) camera=- view=[] projection=[] error=-\n")
-
-
-class TheReadingTest(unittest.TestCase):
-
-    def test_the_cursor_comes_from_the_state_cell_and_not_from_a_neighbouring_cell(self):
-        proc = _FakeProbe(FAKE_STEP + FAKE_PIXEL_OF)
-        self.assertEqual(cursor_after(proc, 3), 5, "the cursor was not read off the state cell")
-        self.assertEqual(named_frame(proc, 3), 7, "the frame the answer named was not read off [PIXEL-OF]")
-
-    def test_a_missing_line_or_cell_is_red_and_never_a_zero(self):
-        for text in (FAKE_PIXEL_OF, FAKE_STEP.replace(" frame=5", "")):
-            with self.subTest(read="the cursor", text=text):
-                with self.assertRaises(AssertionError):
-                    cursor_after(_FakeProbe(text), 3)
-        for text in (FAKE_STEP, FAKE_STEP + FAKE_PIXEL_OF.replace("ok=1", "ok=0")):
-            with self.subTest(read="the named frame", text=text):
-                with self.assertRaises(AssertionError):
-                    named_frame(_FakeProbe(text), 3)
-
-
 class TheCursorParksOnOneOfTwoFramesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         cls.proc = run_probe()
         cls.blob = text_of(cls.proc)
-
-    def test_the_probe_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
+        assert cls.proc.returncode == 0, cls.blob
 
     def readings(self):
         out = []
@@ -260,18 +189,6 @@ class TheCursorParksOnOneOfTwoFramesTest(unittest.TestCase):
                                 "%s: the frame the answer named is the frame the cursor was already on, so"
                                 " the two legal places are one place and this criterion would run vacuously"
                                 % read["label"])
-
-    def test_a_third_landing_place_would_be_red_on_this_runs_own_numbers(self):
-        for read in self.readings():
-            third = max(read["before"], read["named"]) + 1
-            problems = cursor_problems([(read["label"], read["before"], read["named"], third)])
-            self.assertEqual(len(problems), 1,
-                             "%s: a landing place of %d (neither %d nor %d) was taken for a green: %r"
-                             % (read["label"], third, read["before"], read["named"], problems))
-            for frame in (third, read["before"], read["named"]):
-                self.assertIn("frame %d" % frame, problems[0],
-                              "%s: the red does not name frame %d: %s"
-                              % (read["label"], frame, problems[0]))
 
     def test_the_cursor_parks_on_the_old_frame_or_the_one_the_answer_named(self):
         readings = self.readings()

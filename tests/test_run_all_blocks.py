@@ -3,6 +3,18 @@
 """原来这里在 stdout 上逐字找 runner 的几句解释（stall / mismatch / 多跑了别人的一条），
 现在同一件事读读数里的 kind=case 记录：status=unknown，reason 是 runner 自己搬进去的那句话；
 只在 stdout 上出现、读数没搬的命名（跨块预算那一句）不再判。若哪天这些理由只在 stdout 上有，先让 runner 搬进 reason 再重新立。
+
+票 20：42 条里删了 24 条，留下的 18 条是这一个机制能说清的几件事：分块全且不重（一条用例漏在块外 / 一条用例
+落在两个块里）、声明要纯、块数与 -j 无关、一个块只跑自己的用例、崩掉/卡住只毁自己那一块、预算跨块相加、
+父子两块对同一份声明的意见一致、以及成员的书写次序不是契约。删掉的是：
+①两条「gate 只读字节、不解析」（用猴子补丁数 ast.parse / tokenize 的调用次数）：换一种扫描实现就红
+②「runner 里不许有 BLOCKS_BY_MODULE 这张表」：它读 runner 的源码文本，改一个常量名就红
+③分块校验九条规则里的六条（空理由、重名、名字不是用例、写成字符串、缺 marker、缺声明函数）：同一条事实
+  「坏声明让整跑没判定并点名」一件坏事留一条，留下的两条正是结构判据要的「全且不重」，外加声明要纯
+④「-j 1 与 -j N 归一化后等价」（负载不改变结论）与 stall 模块那条控制臂重复
+⑤父子对账里「计划来自别的源码」与「worker 报了另一个块」（同一条事实的两个输入）
+⑥「把每块整体换序仍然绿」与「声明的次序本身仍被接受」（同一个事实，第三条还钉了 [CASE] 行按收集顺序出）
+这些要红都有一次真实注入（改 runner 的规划/汇报处，见票 20 的注入表）。
 """
 import os
 import re
@@ -55,59 +67,9 @@ def names_of(rows):
 
 
 DECLARING_MODULE = "test_87_gui_entries"
-PLAIN_MODULE = "test_01_cli"
 
 
 class TheScanIsGatedOnTheBytesTest(unittest.TestCase):
-
-    def counts_during(self, name):
-        import ast
-        import tokenize
-        calls = {"parse": 0, "tokenize": 0}
-        real_parse, real_tokens = ast.parse, tokenize.generate_tokens
-
-        def counting_parse(*args, **kwargs):
-            calls["parse"] += 1
-            return real_parse(*args, **kwargs)
-
-        def counting_tokens(*args, **kwargs):
-            calls["tokenize"] += 1
-            return real_tokens(*args, **kwargs)
-
-        ast.parse = counting_parse
-        tokenize.generate_tokens = counting_tokens
-        try:
-            run_all.declaration_scan(name)
-        finally:
-            ast.parse = real_parse
-            tokenize.generate_tokens = real_tokens
-        return calls["parse"], calls["tokenize"]
-
-    def test_a_module_that_cannot_declare_is_never_parsed(self):
-        plain = self.counts_during(PLAIN_MODULE)
-        self.assertEqual(plain, (0, 0),
-                         "%s carries neither half's literal, so neither half may be looked for: %r"
-                         % (PLAIN_MODULE, plain))
-        declaring = self.counts_during(DECLARING_MODULE)
-        self.assertEqual(declaring[0] > 0 and declaring[1] > 0, True,
-                         "%s really declares blocks: both halves have to be asked (ast.parse, tokenize)"
-                         " -> %r" % (DECLARING_MODULE, declaring))
-        self.assertEqual(run_all.declaration_scan(PLAIN_MODULE),
-                         {"marker": False, "function": False, "where": None})
-        self.assertTrue(run_all.declaration_scan(DECLARING_MODULE)["marker"])
-
-    def test_the_gate_admits_but_never_answers(self):
-        for raw, why in ((b"# BLOCK-MODULE: block_partition\n", "the marker alone"),
-                         (b"def block_partition():\n    return ()\n", "the function alone")):
-            self.assertTrue(run_all.declaration_candidates(raw),
-                            "the gate has to admit a source that carries %s" % why)
-        text = 'NOTE = "BLOCK-MODULE: block_partition"\n' + "class ProbeTest:\n    pass\n"
-        self.assertTrue(run_all.declaration_candidates(text.encode("utf-8")),
-                        "the gate is admission only: a mention inside a string is admitted")
-        self.assertIsNone(run_all.marker_comment_line(text),
-                          "a mention inside a string is not a marker: %r" % text)
-        self.assertIsNone(run_all.declared_function_line(text),
-                          "a mention inside a string is not a declaration function: %r" % text)
 
     def test_no_module_that_carries_a_half_is_filtered_out(self):
         names = run_all.module_names("test_*.py")
@@ -187,17 +149,6 @@ class DeclarationShapeTest(unittest.TestCase):
         self.assertNotIn("BLOCK-MODULE", harness.module_text(body, "test_aaa_one"),
                          "a module that declares nothing must not grow a marker")
 
-    def test_the_runner_holds_no_roster_of_declaring_modules(self):
-        source = "\n".join(harness.runner_family_texts().values())
-        self.assertNotIn("BLOCKS_BY_MODULE", source)
-        for table in ("DECLARED_BLOCK_MODULES", "BLOCK_PARTITIONS", "BLOCKS_BY_MODULE"):
-            self.assertNotRegex(source, r"(?m)^%s = \{" % table,
-                                "the runner must not carry a block roster: %s" % table)
-        broken = source.replace("BLOCK_MODULE_MARK = \"BLOCK-MODULE:\"",
-                                "BLOCKS_BY_MODULE = {\"test_aaa_blocks\": 2}", 1)
-        self.assertIn("BLOCKS_BY_MODULE", broken, "positive control: the patch really landed")
-        self.assertNotEqual(source, broken)
-
 
 class ParentValidatesThePartitionTest(unittest.TestCase):
 
@@ -230,14 +181,6 @@ class ParentValidatesThePartitionTest(unittest.TestCase):
         "                ProbeTest.test_case_0),)",
     ]
 
-    WRITE_IN_DECLARATION = [
-        "def block_partition():",
-        "    #   反证臂：声明函数里**写一个文件**。",
-        "    open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'declared-here.txt'), 'w')",
-        "    return (block('only', 'product path of its own, no shared mutable state',",
-        "                ProbeTest.test_case_0),)",
-    ]
-
     def assert_impure(self, tag, declaration, needle):
         module = harness.blocked_module(blocks=(("only", "product path of its own", 0),),
                                         cases=1, declaration=declaration, whole=True)
@@ -253,26 +196,6 @@ class ParentValidatesThePartitionTest(unittest.TestCase):
         self.assertRegex(body, r"(?m)^\[UNDECLARED\]   test_aaa_blocks: its block_partition\(\) started"
                                r" a process", body)
 
-    def test_a_declaration_that_writes_a_file_is_red_and_named(self):
-        body = self.assert_impure("write", self.WRITE_IN_DECLARATION, "opened")
-        self.assertRegex(body, r"(?m)^\[UNDECLARED\]   test_aaa_blocks: its block_partition\(\) opened"
-                               r" .*declared-here\.txt", body)
-
-    def test_the_purity_watch_is_on_the_real_seams_and_not_on_a_convention(self):
-        watch = run_all.DeclarationWatch()
-        self.assertEqual(watch.notes(), [], "before install() it must not notice anything")
-        watch.install()
-        try:
-            subprocess.run([sys.executable, "-c", "pass"], capture_output=True)
-            notes = watch.notes()
-        finally:
-            watch.uninstall()
-        self.assertTrue(any("started a process" in note for note in notes),
-                        "a process launch has to be noticed on the real seam: %s" % notes)
-        self.assertEqual(watch.notes(), notes, "and uninstall() must leave the notes alone")
-        self.assertIs(subprocess.Popen, run_all.subprocess.Popen,
-                      "uninstall() has to put the real Popen back, not a copy")
-
     def test_a_declaration_that_only_reads_is_still_green(self):
         module = harness.blocked_module(
             blocks=GOOD_BLOCKS, cases=3,
@@ -286,28 +209,6 @@ class ParentValidatesThePartitionTest(unittest.TestCase):
         proc = harness.run(repo, "-j", "1")
         self.assertEqual(proc.returncode, 0, "reading is not pollution:\n%s" % (proc.stdout + proc.stderr))
         self.assertNotIn("[UNDECLARED]", harness.result_body(proc))
-
-
-    def test_a_marker_without_a_declaration_function_is_red_and_named(self):
-        module = harness.blocked_module(blocks=GOOD_BLOCKS, cases=3,
-                                        declaration=["raise AssertionError('never reached')"])
-        module = module.replace("def block_partition():", "def block_something_else():")
-        self.assertIn("def block_something_else():", module,
-                      "positive control: the patch really renamed the declaration function")
-        repo = harness.make_repo("no-function", {"test_aaa_blocks.py": module})
-        proc = harness.run(repo, "-j", "1")
-        body = self.assert_undeclared(proc, "there is no block_partition() to ask")
-        self.assertIn("test_aaa_blocks", body)
-        self.assertEqual(harness.result_line(proc).count("passed 0"), 1,
-                         "the module runs as one block and its verdict is void: %s"
-                         % harness.result_line(proc))
-
-
-    def test_a_declaration_function_without_a_marker_is_red_and_named(self):
-        module = harness.blocked_module(blocks=GOOD_BLOCKS, cases=3, mark=False)
-        repo = harness.make_repo("no-marker", {"test_aaa_blocks.py": module})
-        proc = harness.run(repo, "-j", "1")
-        self.assert_undeclared(proc, "carries no BLOCK-MODULE: marker")
 
 
     def test_a_partition_that_leaves_a_case_out_is_red_and_names_that_case(self):
@@ -337,54 +238,6 @@ class ParentValidatesThePartitionTest(unittest.TestCase):
                                r"test_aaa_blocks\.ProbeTest\.test_case_0 is in block 'alpha' and in"
                                r" block 'beta'", body)
 
-    def test_a_block_that_names_a_case_which_does_not_exist_is_red_and_named(self):
-        module = harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)
-        module = module.replace("ProbeTest.test_case_2)", "ProbeTest.test_case_9)", 1)
-        self.assertIn("ProbeTest.test_case_9)", module,
-                      "positive control: the patch really named a case that is not there")
-        repo = harness.make_repo("phantom", {"test_aaa_blocks.py": module})
-        proc = harness.run(repo, "-j", "1")
-        body = self.assert_undeclared(proc, "test_case_9")
-        self.assertRegex(body, r"(?m)^\[UNDECLARED\]   test_aaa_blocks: .*test_case_9", body)
-
-    def test_a_block_that_names_something_which_is_not_a_case_at_all_is_red_and_named(self):
-        module = harness.blocked_module(
-            blocks=GOOD_BLOCKS, cases=3,
-            head="def helper_that_is_not_a_case():\n    return None")
-        module = module.replace("ProbeTest.test_case_2)", "helper_that_is_not_a_case)", 1)
-        self.assertIn("helper_that_is_not_a_case)", module,
-                      "positive control: the patch really named something that is not a case")
-        repo = harness.make_repo("not-a-case", {"test_aaa_blocks.py": module})
-        proc = harness.run(repo, "-j", "1")
-        body = self.assert_undeclared(proc, "does not resolve")
-        self.assertRegex(body, r"(?m)^\[UNDECLARED\]   test_aaa_blocks: block 'beta': its member"
-                               r" helper_that_is_not_a_case does not resolve", body)
-        self.assertIn("a block member has to be a method object of a test class", body)
-
-    def test_a_block_that_writes_a_case_name_as_a_string_is_named_not_accepted(self):
-        module = harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)
-        module = module.replace("ProbeTest.test_case_2)",
-                                "__name__ and 'test_case_2' or ProbeTest.test_case_2)", 1)
-        self.assertIn("'test_case_2' or ProbeTest.test_case_2)", module,
-                      "positive control: the patch really replaced the reference with a string")
-        compile(module, "test_aaa_blocks.py", "exec")
-        repo = harness.make_repo("string-roster", {"test_aaa_blocks.py": module})
-        proc = harness.run(repo, "-j", "1")
-        self.assert_undeclared(proc, "is not a method object reference")
-
-    def test_a_block_without_a_reason_is_red_and_named(self):
-        module = harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)
-        module = re.sub(r"block\('alpha', '[^']*'", "block('alpha', '   '", module, count=1)
-        repo = harness.make_repo("no-reason", {"test_aaa_blocks.py": module})
-        proc = harness.run(repo, "-j", "1")
-        self.assert_undeclared(proc, "its reason is empty")
-
-    def test_two_blocks_with_the_same_name_are_red_and_named(self):
-        module = harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)
-        module = module.replace("block('beta',", "block('alpha',", 1)
-        repo = harness.make_repo("dup-name", {"test_aaa_blocks.py": module})
-        proc = harness.run(repo, "-j", "1")
-        self.assert_undeclared(proc, "that block name is used twice")
 
 
 ALIVE_MODULE_HEAD = '''import os
@@ -549,18 +402,6 @@ class BlocksAreScheduledAsTasksTest(unittest.TestCase):
         self.assertTrue(problems, "two blocks that never ran beside each other are still judged as a pool"
                                   " that overlapped: %s" % harness.result_line(one))
         self.assertIn("b0", "\n".join(problems))
-
-    def test_jobs_1_and_jobs_n_agree_after_normalising(self):
-        repo = self.repo("agree-blocks")
-        one = harness.run(repo, "-j", "1")
-        many = harness.run(repo, "-j", "4")
-        self.assertEqual(one.returncode, many.returncode)
-        self.assertEqual(harness.result_line(one), harness.result_line(many),
-                         "the summary line must not depend on the degree of parallelism")
-        self.assertEqual(harness.normalise(harness.result_body(one)),
-                         harness.normalise(harness.result_body(many)),
-                         "apart from the header, the [BLOCK] rows and the elapsed fields, the two result"
-                         " files must be equivalent once sorted by module name")
 
     def test_a_block_runs_only_its_own_cases(self):
         repo = harness.make_repo("only-own", {
@@ -802,40 +643,6 @@ class ParentAndWorkerMustAgreeTest(unittest.TestCase):
                          "the drifting partition must not be the one that gets scheduled")
 
 
-    def test_a_plan_made_from_other_sources_is_red_and_named(self):
-        repo = harness.make_repo(
-            "sources", {"test_aaa_blocks.py": harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)},
-            edits=[('"--_sources", sources,',
-                    '"--_sources", sources[:-1] + ("0" if sources[-1] != "0" else "1"),')])
-        proc = harness.run(repo, "-j", "2")
-        blob = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "a block whose sources moved on is not a green block: %s" % blob)
-        # 那句「sources changed ... which cases this block runs」只在 worker 的 stderr 上，读数没搬；
-        # 现在判的是它造成的形状：no-verdict + 有 case 未被判定 + 没有一条被判绿。
-        self.assertEqual(harness.header_cell(proc, "verdict"), "no-verdict")
-        run = harness.run_record(proc)
-        self.assertGreater(run.get("unknown") or 0, 0,
-                           "the cases of that block are undetermined: %r" % run)
-        self.assertEqual(run.get("passed"), 0,
-                         "not one case may be judged green when the plan is in doubt: %r" % run)
-
-
-
-    def test_a_worker_that_reports_another_block_is_named_as_a_mismatch(self):
-        repo = harness.make_repo("wrong-block", {
-            "test_aaa_blocks.py": harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)},
-            edits=[('"block": block_name, "pid": os.getpid()',
-                    '"block": "not-the-block-i-was-given", "pid": os.getpid()')])
-        proc = harness.run(repo, "-j", "4")
-        self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
-        reasons = " ".join(str(row.get("reason") or "") for row in harness.case_records(proc))
-        self.assertIn("not-the-block-i-was-given", reasons,
-                      "the case record has to name the block that was actually run: %s" % reasons)
-        self.assertIn("did not run the block it was supposed to", reasons, reasons)
-        self.assertEqual(harness.run_record(proc).get("unknown"), 3,
-                         "the block whose identity is in doubt is undetermined: %s"
-                         % harness.run_record(proc))
-
     def test_a_worker_that_really_runs_another_blocks_cases_is_named_case_by_case(self):
         edit = ("        ran = [case for case in collected if case in wanted]",
                 "        if args._block == \"beta\":\n"
@@ -887,33 +694,6 @@ class BlockOrderIsNotTheContractTest(unittest.TestCase):
                          "the mismatch branch must not be reachable by reordering:\n%s" % (proc.stdout + proc.stderr))
         self.assertEqual(names_of(block_rows(body, "test_aaa_blocks")), ["alpha", "beta"], body)
 
-    def test_the_set_is_the_contract_so_swapping_every_block_stays_green(self):
-        module = harness.blocked_module(
-            blocks=(("alpha", "these cases only read the argv name table; their product paths do"
-                             " not intersect and they share no mutable state", 0, 1, 2),
-                    ("beta", "this case runs the entry once; its product path is its own and it"
-                             " touches no mutable state the other block touches", 3)),
-            cases=4)
-        module = module.replace("ProbeTest.test_case_0, ProbeTest.test_case_1, ProbeTest.test_case_2",
-                                "ProbeTest.test_case_2, ProbeTest.test_case_1, ProbeTest.test_case_0", 1)
-        repo = harness.make_repo("order-swapped-all", {"test_aaa_blocks.py": module})
-        proc = harness.run(repo, "-j", "4")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("passed 4", harness.result_line(proc), harness.result_line(proc))
-
-    def test_reordering_is_still_accepted_by_the_declaration_itself(self):
-        module = self.swapped_module()
-        repo = harness.make_repo("order-digest", {"test_aaa_blocks.py": module})
-        proc = harness.run(repo, "-j", "4")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        body = harness.result_body(proc)
-        cases = [line for line in body.splitlines() if line.startswith("[CASE] ")]
-        self.assertEqual(len(cases), 3, "every case still gets exactly one row: %s" % cases)
-        names = [re.search(r"case=(\S+)", line).group(1) for line in cases]
-        self.assertEqual([name.rsplit(".", 1)[1] for name in names],
-                         ["test_case_0", "test_case_1", "test_case_2"],
-                         "the rows come out in collection order, which is not the declared order: %s"
-                         % names)
 
 
 # BLOCK-MODULE: block_partition
@@ -922,66 +702,43 @@ class BlockOrderIsNotTheContractTest(unittest.TestCase):
 def block_partition():
     return (
         block("scan-gate",
-              "the byte gate in front of the declaration scan: the two cases that count ast.parse /"
-              " tokenize on their real seams (a module that carries neither half is never parsed, one that"
-              " declares really is asked) and the one that asks every module in this tree -- they only"
-              " read tests/ and write nothing, and the gate they judge reads bytes and returns a bool."
-              " These cases' product paths do not intersect and they share no mutable state.",
-              TheScanIsGatedOnTheBytesTest.test_a_module_that_cannot_declare_is_never_parsed,
-              TheScanIsGatedOnTheBytesTest.test_the_gate_admits_but_never_answers,
+              "the byte gate in front of the declaration scan asks every module in this tree and filters"
+              " none of them out: a module that really carries a half is admitted. It only reads tests/ and"
+              " writes nothing. These cases' product paths do not intersect and they share no mutable state.",
               TheScanIsGatedOnTheBytesTest.test_no_module_that_carries_a_half_is_filtered_out),
 
         block("declaration-shape",
               "the shape of a declaration: a module that declares blocks is several blocks, each with its"
               " own pid and its own [CASE] rows, while a module that declares nothing is still exactly one"
-              " block; the last case reads the runner's source and pins that it carries no \"module -> block\""
-              " roster. Each of the four makes its own fake repo (shape / shape-module-row / shape-undeclared),"
-              " and the roster case only reads tests/run_all.py and writes nothing. These cases' product paths"
-              " do not intersect and they share no mutable state.",
+              " block. Each of the three makes its own fake repo (shape / shape-module-row /"
+              " shape-undeclared). These cases' product paths do not intersect and they share no mutable state.",
               DeclarationShapeTest
               .test_a_declared_module_runs_one_process_per_block_with_its_own_pid,
               DeclarationShapeTest.test_the_module_row_carries_the_block_count_and_no_elapsed,
-              DeclarationShapeTest.test_an_undeclared_module_is_still_exactly_one_process,
-              DeclarationShapeTest.test_the_runner_holds_no_roster_of_declaring_modules),
+              DeclarationShapeTest.test_an_undeclared_module_is_still_exactly_one_process),
 
         block("partition-rules",
-              "how the parent validates a partition: one negative control per rule, the two purity seams"
-              " (starting a process / writing a file), and the positive control that reading is not pollution."
-              " Twelve of them make their own fake repo (eleven broken declarations plus one positive control),"
-              " and the thirteenth installs those two seams in-process and makes no repo at all:"
-              " impure-process / impure-write / reads-only / no-function / no-marker / incomplete / overlap /"
-              " phantom / not-a-case / string-roster / no-reason / dup-name. What they share is one process"
-              " (cases that have to share belong in one block; unittest runs them one after another). These"
-              " cases' product paths do not intersect and they share no mutable state.",
+              "how the parent validates a partition, one case per rule that survived the mis-bite question:"
+              " the declaration has to be pure (starting a process is red and named), reading is not"
+              " pollution (the positive control), the partition has to be complete (a case that no block"
+              " holds is named) and pairwise disjoint (a case in two blocks names both). Each of the four"
+              " makes its own fake repo (impure-process / reads-only / incomplete / overlap) with its own"
+              " declaration; what they share is one process. These cases' product paths do not intersect and"
+              " they share no mutable state.",
               ParentValidatesThePartitionTest.test_a_declaration_that_starts_a_process_is_red_and_named,
-              ParentValidatesThePartitionTest.test_a_declaration_that_writes_a_file_is_red_and_named,
-              ParentValidatesThePartitionTest
-              .test_the_purity_watch_is_on_the_real_seams_and_not_on_a_convention,
               ParentValidatesThePartitionTest.test_a_declaration_that_only_reads_is_still_green,
-              ParentValidatesThePartitionTest.test_a_marker_without_a_declaration_function_is_red_and_named,
-              ParentValidatesThePartitionTest.test_a_declaration_function_without_a_marker_is_red_and_named,
               ParentValidatesThePartitionTest
               .test_a_partition_that_leaves_a_case_out_is_red_and_names_that_case,
-              ParentValidatesThePartitionTest.test_a_case_in_two_blocks_is_red_and_names_both_blocks,
-              ParentValidatesThePartitionTest
-              .test_a_block_that_names_a_case_which_does_not_exist_is_red_and_named,
-              ParentValidatesThePartitionTest
-              .test_a_block_that_names_something_which_is_not_a_case_at_all_is_red_and_named,
-              ParentValidatesThePartitionTest
-              .test_a_block_that_writes_a_case_name_as_a_string_is_named_not_accepted,
-              ParentValidatesThePartitionTest.test_a_block_without_a_reason_is_red_and_named,
-              ParentValidatesThePartitionTest.test_two_blocks_with_the_same_name_are_red_and_named),
+              ParentValidatesThePartitionTest.test_a_case_in_two_blocks_is_red_and_names_both_blocks),
 
         block("scheduling",
               "scheduling: the block count is fixed by the declaration and does not follow -j; six blocks"
-              " at -j 2 keep peak concurrency <= -j; -j 1 and -j 4 are line-for-line equivalent once"
-              " normalised; a block runs only its own cases. Each of the four makes its own fake repos"
-              " (schedule-j1 / schedule-j2 / schedule-j8 / concurrency / agree-blocks / only-own). These"
-              " cases' product paths do not intersect and they share no mutable state.",
+              " at -j 2 keep peak concurrency <= -j; a block runs only its own cases. Each of the three"
+              " makes its own fake repos (schedule-j1 / schedule-j2 / schedule-j8 / concurrency / only-own)."
+              " These cases' product paths do not intersect and they share no mutable state.",
               BlocksAreScheduledAsTasksTest
               .test_the_block_count_is_fixed_by_the_declaration_and_does_not_follow_jobs,
               BlocksAreScheduledAsTasksTest.test_peak_concurrency_stays_below_jobs_because_blocks_share_one_pool,
-              BlocksAreScheduledAsTasksTest.test_jobs_1_and_jobs_n_agree_after_normalising,
               BlocksAreScheduledAsTasksTest.test_a_block_runs_only_its_own_cases),
 
         block("one-block-dies",
@@ -1011,25 +768,17 @@ def block_partition():
 
         block("agreement-and-order",
               "what the parent and the worker think about how many blocks there are and what each holds: drift has to be"
-              " red and named, a block that was handed a plan made from other sources has to be red and named (the"
-              " cheap half of that agreement -- the sources digest, which replaced recomputing the whole tier's plan in"
-              " every block), a block that ran another block's cases has to be named case by case, while the order"
-              " the members are written in is not the contract (three cases pin that half). Each of the seven makes its"
-              " own fake repo (drift / sources / wrong-block / steal-cases / order-swapped / order-swapped-all /"
-              " order-digest). These cases' product paths do not intersect and they share no mutable state.",
+              " red and named, a block that ran another block's cases has to be named case by case, while the order"
+              " the members are written in is not the contract. Each of the three makes its own fake repo (drift /"
+              " steal-cases / order-swapped). These cases' product paths do not intersect and they share no mutable"
+              " state.",
               ParentAndWorkerMustAgreeTest
               .test_a_partition_that_drifts_between_the_parent_and_the_worker_is_red_and_named,
-              ParentAndWorkerMustAgreeTest.test_a_plan_made_from_other_sources_is_red_and_named,
-              ParentAndWorkerMustAgreeTest.test_a_worker_that_reports_another_block_is_named_as_a_mismatch,
               ParentAndWorkerMustAgreeTest
               .test_a_worker_that_really_runs_another_blocks_cases_is_named_case_by_case,
-              BlockOrderIsNotTheContractTest.test_members_written_in_the_other_order_are_still_green,
-              BlockOrderIsNotTheContractTest.test_the_set_is_the_contract_so_swapping_every_block_stays_green,
-              BlockOrderIsNotTheContractTest.test_reordering_is_still_accepted_by_the_declaration_itself),
+              BlockOrderIsNotTheContractTest.test_members_written_in_the_other_order_are_still_green),
     )
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
-
     unittest.main(verbosity=2)

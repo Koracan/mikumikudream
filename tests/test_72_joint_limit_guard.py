@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""削过（票 20）：9 条里删了 3 条。①「这份样机的盒子是零宽、四个关节都可判」是夹具前提（它钉的是资产的数字，
+换一份同样合法的样机就红）②「把预滚长度改成 0,0 之后这一族仍然是绿的」与真资产那条是同一件坏事跑第二遍。
+留下的 6 条判的是产品自己写的 ground-truth 帧：关节相对位移在不在资产声明的盒子里、起始那一帧的零点是骨架静置、
+以及不可判的那 35 个关节恰好是含 mode 2 的那些。"""
 import json
 import math
 import os
@@ -288,27 +292,6 @@ class ChainPinnedFixtureTest(unittest.TestCase):
         cls.posed_proc, cls.posed = run_bake(cls.model_path, FIXTURE + ".vmd", "fixture-posed")
         cls.rest_proc, cls.rest = run_bake(cls.model_path, None, "fixture-rest")
 
-    def test_the_mock_really_has_zero_width_boxes(self):
-        self.assertEqual(len(self.model["joints"]), 4, "the joint count of the sample changed")
-        for joint in self.model["joints"]:
-            self.assertEqual(list(joint["linear_lower_limit"]), [0.0, 0.0, 0.0],
-                             "the lower translation limit of %s is not zero-width: %s"
-                             % (joint["name"], joint["linear_lower_limit"]))
-            self.assertEqual(list(joint["linear_upper_limit"]), [0.0, 0.0, 0.0],
-                             "the upper translation limit of %s is not zero-width: %s"
-                             % (joint["name"], joint["linear_upper_limit"]))
-
-    def test_every_joint_of_the_mock_is_measurable(self):
-        self.assertGreater(len(self.model["joints"]), 0, "the sample has no joints")
-        for joint in self.model["joints"]:
-            self.assertIsNone(unmeasurable_reason(self.model, joint),
-                              "%s: the rigid body modes of the sample are not 0/1, the translation "
-                              "reading is not defined on it" % joint["name"])
-        result = measure(self.model, self.posed)
-        self.assertEqual(result["excluded"], [], "the sample must not have joints that cannot be judged")
-        self.assertEqual(result["measured"], len(self.posed) * len(self.model["joints"]),
-                         "the sample count of the sample must equal the frame count x the joint count")
-
     def test_the_joint_frames_are_the_assets_rest_data(self):
         frames = self.rest
         rows = frames[min(frames)]
@@ -362,19 +345,6 @@ class RealAssetJointLimitTest(unittest.TestCase):
 
     def test_the_real_asset_with_a_rest_start_stays_inside_its_boxes(self):
         assert_control_arm(self, self.model, self.rest, "the real asset (no motion fed)")
-
-    def test_the_family_stays_green_with_both_preroll_lengths_overridden_to_zero(self):
-        proc_zero, zero = run_bake(self.model_path, self.motion, "real-posed-preroll-zero", preroll="0,0")
-        proc_on, on = run_bake(self.model_path, self.motion, "real-posed-preroll-on", preroll="20,200")
-        zero_result = assert_criterion(self, self.model, zero,
-                                         "the real asset + lamb-long 0..120 (--preroll 0,0)")
-        on_result = assert_criterion(self, self.model, on,
-                                     "the real asset + lamb-long 0..120 (--preroll 20,200)")
-        print("[T72] the two runs side by side: --preroll 0,0 box worst %.4f / separation worst %.4f; "
-              "--preroll 20,200 box worst %.4f / separation worst %.4f (allowance %.2f units)"
-              % (zero_result["worst"]["box"]["excess"], zero_result["worst"]["separation"]["excess"],
-                 on_result["worst"]["box"]["excess"], on_result["worst"]["separation"]["excess"],
-                 ALLOWANCE_UNITS))
 
     def test_the_unmeasurable_joints_are_exactly_the_mode2_ones(self):
         """真资产 69 个关节：34 个两体都是 mode 0/1（可判）、35 个含 mode 2，位移判不了不是跳过"""

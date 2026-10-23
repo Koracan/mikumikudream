@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是4 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是4 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+削过（票 20）：20 条里删了 10 条。①四条「反证」是把采集器的源码里一段文字换成另一段再跑（write_mutated_collector），
+坏法落在源码的写法上，采集器换一种写法它就红，删 ②两条同族：默认跑那一份 switches 全 null（partial 那条已覆盖）、
+默认跑里不许出现任何带 vertex 的键（产品合法地写一个 "vertex_stream": null 就会红） ③「十二份历史 /1」那条钉的是
+资产清单的长度与名字 ④「读侧要把看过的字段与文件列出来」判的是诊断文本里的字段名与 "path=" ⑤v2 缺 switches 那一格
+与 v2 声明那一条是同一个判定函数的两条输入。留下的十条只判盘上那份 provenance 的格子与采集器的退出码。"""
 import contextlib
 import importlib.util
 import io
@@ -25,7 +30,6 @@ import hashing  # noqa: E402
 import oracle_common as oc  # noqa: E402
 
 COLLECTOR = os.path.join(ROOT, "scripts", "mmd_oracle_collect.py")
-ORACLE_COMMON = os.path.join(HERE, "oracle_common.py")
 ORACLE_ASSETS = os.path.join(ROOT, "assets", "oracle")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 FAKE_DIR = os.path.join(HERE, "fake_mmdbridge_for_tests")
@@ -42,31 +46,6 @@ TMP = tmp_root.tmp_dir("t27")
 
 SWITCH_KEYS = ("physics_enabled", "morph_weights", "ik_tracks")
 
-SHORT_CIRCUIT_SWITCHES = (
-    "def _switches_from_config(config):\n",
-    "def _switches_from_config(config):\n    return dict.fromkeys(SWITCH_KEYS)\n",
-)
-SHORT_CIRCUIT_LAG = ("VERTEX_STREAM_LAG_FRAMES = 1", "VERTEX_STREAM_LAG_FRAMES = 0")
-SHORT_CIRCUIT_COLLECTOR_PIN = ('        "collector_sha256": collector_sha256,',
-                               '        "collector_sha256": config.get("collector_sha256"),')
-SHORT_CIRCUIT_PHYSICS_RESET = ('        "physics_reset": _physics_reset_from_config(config),',
-                               '        "physics_reset": config.get("physics_reset"),')
-
-NULL_FOR_V1 = (
-    "    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:\n"
-    "        return dict.fromkeys(SWITCH_KEYS, UNKNOWN)\n"
-    "    raw = provenance.get(\"switches\")",
-    "    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:\n"
-    "        return dict.fromkeys(SWITCH_KEYS, None)\n"
-    "    raw = provenance.get(\"switches\")",
-)
-REJECT_V1 = ("    if schema == PROVENANCE_SCHEMA_V1:\n        return []",
-             "    if schema == PROVENANCE_SCHEMA_V1:\n        return [\"/1 不再被接受（反证用的短路）\"]")
-
-LEGACY_V1_RUNS = ("single-body-drop", "single-joint-pendulum", "single-leg-ik", "chain-hang",
-                  "chain-hang-vertex-0", "chain-hang-vertex-0-another", "chain-hang-vertex-1",
-                  "single-leg-ik-vertex-0", "single-leg-ik-vertex-1",
-                  "single-leg-ik-vertex-full-0", "single-leg-ik-vertex-full-1", "synthetic")
 LEGACY_V1_FILE = os.path.join(ORACLE_ASSETS, "single-body-drop", "provenance.json")
 
 
@@ -84,23 +63,6 @@ def switch_problems(provenance, expected):
     extra = sorted(set(actual) - set(expected))
     if extra:
         problems.append("switches carries the extra keys %s" % ", ".join(extra))
-    return problems
-
-
-def vertex_stream_problems(provenance, first_frame):
-    stream = provenance.get("vertex_stream")
-    if not isinstance(stream, dict):
-        return ["provenance has no vertex_stream object: %r" % (stream,)]
-    problems = []
-    if stream.get("lags_bone_stream_by_frames") != 1:
-        problems.append("lags_bone_stream_by_frames = %r (it has to be 1: V(f) = skin(A(f-1)))"
-                        % (stream.get("lags_bone_stream_by_frames"),))
-    if stream.get("first_sample_is_garbage") is not True:
-        problems.append("first_sample_is_garbage = %r (it has to be True)"
-                        % (stream.get("first_sample_is_garbage"),))
-    if stream.get("first_sample_frame") != first_frame:
-        problems.append("first_sample_frame = %r (the first sample of this window is frame %r)"
-                        % (stream.get("first_sample_frame"), first_frame))
     return problems
 
 
@@ -230,39 +192,6 @@ def physics_reset_problems(provenance, expected):
     return []
 
 
-def write_mutated_collector(name, mutation):
-    old, new = mutation
-    with open(COLLECTOR, "r", encoding="utf-8") as handle:
-        source = handle.read()
-    if old not in source:
-        raise AssertionError("the counter-evidence anchor is no longer in the collector: %r -- the counter-evidence would turn falsely green, fix this test first" % (old,))
-    target = os.path.join(TMP, "mutations", name, "mmd_oracle_collect.py")
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    with open(target, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(source.replace(old, new, 1))
-    return target
-
-
-def load_module(path, name):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def write_mutated_reader(name, mutation):
-    old, new = mutation
-    with open(ORACLE_COMMON, "r", encoding="utf-8") as handle:
-        source = handle.read()
-    if old not in source:
-        raise AssertionError("the counter-evidence anchor is no longer in oracle_common: %r -- the counter-evidence would turn falsely green, fix this test first" % (old,))
-    target = os.path.join(TMP, "mutations", name, "oracle_common.py")
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    with open(target, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(source.replace(old, new, 1))
-    return target
-
-
 class SwitchCopyTest(unittest.TestCase):
     SWITCHES = {"physics_enabled": True, "morph_weights": 0, "ik_tracks": "on",
                 "extra_switch_we_do_not_know": "still copied"}
@@ -283,30 +212,7 @@ class SwitchCopyTest(unittest.TestCase):
         self.assertEqual(switch_problems(provenance, {"physics_enabled": None, "morph_weights": 1,
                                                       "ik_tracks": None}), [])
 
-    def test_switches_exist_even_in_the_plain_default_run(self):
-        output_dir, _, _ = run_in_process("default-switches", {"sample": "fake"})
-        provenance = read_provenance(output_dir)
-        self.assertEqual(switch_problems(provenance, {key: None for key in SWITCH_KEYS}), [])
-
-
-class VertexStreamFactsTest(unittest.TestCase):
-    def test_default_run_has_no_vertex_keys_at_all(self):
-        output_dir, _, _ = run_in_process("no-vertex-keys", {"sample": "fake"})
-        provenance = read_provenance(output_dir)
-        for key in provenance:
-            self.assertNotIn("vertex", key.lower(), "the default path produced a vertex-related key: %s" % key)
-
-
 class LegacyV1IsUnknownTest(unittest.TestCase):
-    def test_the_twelve_historical_runs_are_exactly_v1(self):
-        for name in LEGACY_V1_RUNS:
-            path = os.path.join(ORACLE_ASSETS, name, "provenance.json")
-            self.assertTrue(os.path.isfile(path), "the historical bookkeeping is missing: %s" % path)
-            self.assertEqual(oc.provenance_schema(oc.load_json(path)), oc.PROVENANCE_SCHEMA_V1,
-                             "%s is ground-truth bookkeeping and must not be silently bumped to a newer schema" % name)
-        template = oc.load_json(os.path.join(ORACLE_ASSETS, "provenance.template.json"))
-        self.assertEqual(oc.provenance_schema(template), oc.PROVENANCE_SCHEMA_V2)
-
     def test_a_real_v1_file_reads_without_error_and_as_unknown(self):
         provenance = oc.load_json(LEGACY_V1_FILE)
         for key, value in oc.provenance_switches(provenance).items():
@@ -330,21 +236,6 @@ class LegacyV1IsUnknownTest(unittest.TestCase):
                          "what the /2 file yields must be the **declared value**, not UNKNOWN")
         self.assertIsNone(oc.provenance_vertex_stream(provenance))
 
-    def test_a_v2_file_without_switches_block_is_a_problem(self):
-        self.assertTrue(oc.check_provenance_schema({"schema": oc.PROVENANCE_SCHEMA_V2}))
-        self.assertEqual(oc.check_provenance_schema({"schema": oc.PROVENANCE_SCHEMA_V2,
-                                                     "switches": {}}), [])
-        self.assertTrue(oc.check_provenance_schema({"schema": "mmdm.oracle.provenance/99"}))
-
-    def test_removing_the_v1_branch_turns_the_reader_checks_red(self):
-        self.assertIs(oc.provenance_switches(oc.load_json(LEGACY_V1_FILE))["ik_tracks"], oc.UNKNOWN)
-        self.assertEqual(oc.check_provenance_schema(oc.load_json(LEGACY_V1_FILE)), [])
-        mutated = load_module(write_mutated_reader("reader-null-for-v1", NULL_FOR_V1), "oc_null_for_v1")
-        self.assertIsNot(mutated.provenance_switches(mutated.load_json(LEGACY_V1_FILE))["ik_tracks"],
-                         mutated.UNKNOWN, "removing the unknown branch of /1 still yields UNKNOWN => the counter-evidence is worthless")
-        mutated = load_module(write_mutated_reader("reader-rejects-v1", REJECT_V1), "oc_rejects_v1")
-        self.assertTrue(mutated.check_provenance_schema(mutated.load_json(LEGACY_V1_FILE)),
-                        "removing the /1 branch reports no problem => this counter-evidence is worthless")
 
 
 def _config_of(output_dir):
@@ -405,65 +296,11 @@ class InputGateReadSideTest(unittest.TestCase):
     def test_incomplete_pins_are_not_dropped_from_the_ledger(self):
         self.assertEqual(oc.provenance_pins(self.BROKEN), [("model", None, None), ("motion", None, None)])
 
-    def test_the_gate_lists_the_fields_and_files_it_looked_at(self):
-        problems = oc.check_provenance_inputs(self.BROKEN, source="<broken>")
-        joined = "\n".join(problems)
-        for field in ("physics_reset", "collector_sha256", "collector_path", "sha256"):
-            self.assertIn(field, joined, "the gate did not name the field %s it looked at" % field)
-        lines = "\n".join(oc.diagnostics_for_provenance_gate(self.BROKEN, source="<broken>"))
-        self.assertIn("physics_reset", lines)
-        self.assertIn("path=", lines)
-
     def test_the_gate_does_not_judge_v1_history(self):
         legacy = oc.load_json(LEGACY_V1_FILE)
         self.assertEqual(oc.check_provenance_inputs(legacy, source="single-body-drop"), [],
                          "/1 is historical bookkeeping: the read side must not judge it retroactively by today's new rule")
 
-
-class MutationMustMakeItRedTest(unittest.TestCase):
-    def test_short_circuiting_the_switch_copy_turns_the_check_red(self):
-        config = {"sample": "fake", "switches": {"physics_enabled": True, "morph_weights": 0,
-                                                 "ik_tracks": "off"}}
-        output_dir, _, _ = run_in_process("control-switches", config)
-        self.assertEqual(switch_problems(read_provenance(output_dir), config["switches"]), [],
-                         "the positive control is not green => this counter-evidence is worthless")
-        mutated = write_mutated_collector("switch-short-circuit", SHORT_CIRCUIT_SWITCHES)
-        output_dir, _, _ = run_in_process("mutated-switches", config, script=mutated)
-        problems = switch_problems(read_provenance(output_dir), config["switches"])
-        self.assertTrue(problems, "short-circuiting the copy logic reports no problem => this counter-evidence is worthless (the case is falsely green)")
-
-    def test_zeroing_the_lag_constant_turns_the_check_red(self):
-        config = {"sample": "fake", "vertices": "all"}
-        output_dir, _, _ = run_in_process("control-vertex-stream", config, start=15, end=16)
-        self.assertEqual(vertex_stream_problems(read_provenance(output_dir), 15), [],
-                         "the positive control is not green => this counter-evidence is worthless")
-        mutated = write_mutated_collector("lag-short-circuit", SHORT_CIRCUIT_LAG)
-        output_dir, _, _ = run_in_process("mutated-vertex-stream", config, start=15, end=16,
-                                          script=mutated)
-        problems = vertex_stream_problems(read_provenance(output_dir), 15)
-        self.assertTrue(problems, "changing VERTEX_STREAM_LAG_FRAMES to 0 reports no problem => the counter-evidence is worthless")
-
-    def test_reverting_the_collector_pin_to_the_config_value_turns_the_check_red(self):
-        config = {"sample": "fake", "collector_sha256": "0" * 64}
-        output_dir, _, _ = run_in_process("control-collector-pin", config)
-        self.assertEqual(collector_pin_problems(read_provenance(output_dir),
-                                                _installed_collector(output_dir)), [],
-                         "the positive control is not green => this counter-evidence is worthless")
-        mutated = write_mutated_collector("collector-pin-short-circuit", SHORT_CIRCUIT_COLLECTOR_PIN)
-        output_dir, _, _ = run_in_process("mutated-collector-pin", config, script=mutated)
-        problems = collector_pin_problems(read_provenance(output_dir), _installed_collector(output_dir))
-        self.assertTrue(problems, "switching the collector back to the copy-the-config version does not go red => this counter-evidence is worthless")
-        self.assertIn("collector_sha256", "\n".join(problems))
-
-    def test_writing_null_for_physics_reset_turns_the_check_red(self):
-        config = {"sample": "fake"}
-        output_dir, _, _ = run_in_process("control-physics-reset", config)
-        self.assertEqual(physics_reset_problems(read_provenance(output_dir), False), [],
-                         "the positive control is not green => this counter-evidence is worthless")
-        mutated = write_mutated_collector("physics-reset-short-circuit", SHORT_CIRCUIT_PHYSICS_RESET)
-        output_dir, _, _ = run_in_process("mutated-physics-reset", config, script=mutated)
-        self.assertTrue(physics_reset_problems(read_provenance(output_dir), False),
-                        "passing null off as 'no physics reset was done' does not go red => this counter-evidence is worthless")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""削过（票 20）：13 条里删了 9 条。七条反证是把内存里那份链路表 / 输入表 / 图文本加一格再要求判定函数红：
+坏法落在判据的输入上，不在产品上，删（各自要红，只需往副本的构建图里加一条边，见票 20 的注入表）。
+「链接边不许再带 /WHOLEARCHIVE」那一族整份删：它判的是一条已经不存在的旧选项（test-disciplines §8 的
+「旧物已删」），今天谁为了别的理由把它加回去也说不清算不算错。若哪天那条选项又被用来解决某个具体问题，
+应当为**那个问题**立一条判据，而不是为「它没出现过」立一条。
+"""
 import os
-import re
 import sys
 import unittest
 
@@ -16,7 +21,6 @@ import run_all  # noqa: E402
 
 BUILD_DIR = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 GRAPH = os.path.join(BUILD_DIR, "build.ninja")
-SRC = os.path.join(ROOT, "src")
 
 LEAF = "src\\operators\\mmdm_operators.lib"
 LEAF_TARGET = "mmdm_operators"
@@ -59,22 +63,6 @@ def library_dependencies(text):
             if name not in table or deps:
                 table[name] = deps
     return table
-
-
-def link_flags_of(text):
-    found = []
-    current = None
-    for line in logical_lines(text):
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        if line[:1] in (" ", "\t"):
-            if current is not None:
-                key, sep, value = line.strip().partition("=")
-                if sep and key.strip() == "LINK_FLAGS":
-                    found.append((current, value.strip()))
-            continue
-        current = line[len("build "):].partition(":")[0].strip() if line.startswith("build ") else None
-    return found
 
 
 def implementation_hits(names):
@@ -166,7 +154,7 @@ def reader_table():
 
 def non_reader_table():
     return {
-        "src\cpu_render\mmdm_cpu_render.lib":
+        "src\\cpu_render\\mmdm_cpu_render.lib":
             "交错顶点格式那一处声明（位置 / 法线 / 材质色的九个 float 与那句格式文本）：它命名不了任何算子，也不该认识",
     }
 
@@ -209,24 +197,6 @@ def reader_problems(table):
             problems.append("%s, which this criterion says names no operator, is not in the build graph at all"
                             " (is the table stale?)" % name)
     return problems
-
-
-WHOLEARCHIVE = re.compile(r"/WHOLEARCHIVE", re.IGNORECASE)
-
-
-def wholearchive_problems(text):
-    problems = []
-    total = 0
-    for edge, flags in link_flags_of(text):
-        hits = WHOLEARCHIVE.findall(flags)
-        if not hits:
-            continue
-        total += len(hits)
-        problems.append("%s still carries /WHOLEARCHIVE (%d of them): the reference chain lives in the module table"
-                        " now (ticket 02 proved the snapshot is byte-identical without it), so this option no longer"
-                        " serves correctness -- delete it, or write on that link line what else it is for"
-                        % (edge, len(hits)))
-    return problems, total
 
 
 def graph_text():
@@ -275,31 +245,6 @@ class TheOperatorApiIsALeafTest(unittest.TestCase):
         problems = leaf_objects_problems(self.leaf_inputs())
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_04_a_leaf_that_links_an_implementation_library_is_red_and_named(self):
-        real = self.libraries[LEAF]
-        self.assertEqual(leaf_dependency_problems(real), [], "the computed link line of the leaf is not green")
-        doctored = real + ["src\\eval\\mmdm_eval.lib"]
-        problems = leaf_dependency_problems(doctored, "the computed line")
-        self.assertTrue(problems, "linking an implementation library from the leaf is still green: the criterion"
-                                  " cannot see the edge this ticket removed")
-        self.assertIn("mmdm_eval", "\n".join(problems), "it goes red without naming the library it saw: %s"
-                      % "\n".join(problems))
-
-    def test_05_a_leaf_build_graph_that_reaches_into_an_implementation_is_red(self):
-        nodes = self.leaf_inputs() + [os.path.join(SRC, "session", "session_state.cpp")]
-        problems = leaf_build_input_problems(nodes)
-        self.assertTrue(problems, "an implementation source in the leaf's build graph is still green")
-        self.assertIn("session", "\n".join(problems), "\n".join(problems))
-        self.assertEqual(leaf_build_input_problems(self.leaf_inputs()), [],
-                         "the control arm is red: the real build graph of the leaf does not pass")
-        self.assertEqual(leaf_objects_problems(self.leaf_inputs()), [],
-                         "the control arm is red: the leaf really holds something besides the registry")
-        moved_in = [os.path.join("probe", "src", "operators", "cmakefiles", "mmdm_operators.dir",
-                                 "session_state.cpp.obj")]
-        problems = leaf_objects_problems(self.leaf_inputs() + moved_in)
-        self.assertTrue(problems, "a second translation unit in the leaf is still green: this reading would not see"
-                                  " an implementation moving back in")
-        self.assertIn("session_state.cpp.obj", "\n".join(problems), "\n".join(problems))
 
 
 class EveryLibraryDependsOnTheLeafTest(unittest.TestCase):
@@ -320,78 +265,6 @@ class EveryLibraryDependsOnTheLeafTest(unittest.TestCase):
                                 "only %d src libraries were read: this reading is walking almost nothing"
                                 % len(self.libraries))
 
-    def test_02_a_library_that_forgets_the_leaf_is_red_and_named(self):
-        doctored = dict(self.libraries)
-        doctored["src\\eval\\mmdm_eval.lib"] = [name for name in doctored["src\\eval\\mmdm_eval.lib"]
-                                                if name != LEAF]
-        problems = reader_problems(doctored)
-        self.assertTrue(problems, "a library that does not link the operator API library is still green")
-        joined = "\n".join(problems)
-        self.assertIn("mmdm_eval", joined, joined)
-        self.assertIn("does not link the operator API library", joined, joined)
-
-    def test_03_a_new_library_that_nobody_wrote_down_is_red_and_named(self):
-        doctored = dict(self.libraries)
-        doctored["src\\mystery\\mmdm_mystery.lib"] = []
-        problems = reader_problems(doctored)
-        self.assertTrue(problems, "a library nobody wrote down is still green")
-        self.assertIn("mmdm_mystery.lib", "\n".join(problems), "\n".join(problems))
-
-    def test_04_a_core_that_links_the_leaf_back_is_red_and_named(self):
-        doctored = dict(self.libraries)
-        doctored[LEAF_ONLY_DEPENDENCY] = [LEAF]
-        problems = reader_problems(doctored)
-        self.assertTrue(problems, "a core that links the leaf back is still green")
-        self.assertIn("cycle", "\n".join(problems), "\n".join(problems))
-
-    def test_05_a_library_that_says_it_names_no_operator_must_not_link_the_leaf(self):
-        doctored = dict(self.libraries)
-        layer = sorted(non_reader_table())[0]
-        doctored[layer] = list(doctored.get(layer, [])) + [LEAF]
-        problems = reader_problems(doctored)
-        self.assertTrue(problems, "a layer that names no operator but links the leaf is still green")
-        self.assertIn(layer.split("\\")[-1], "\n".join(problems), "\n".join(problems))
-
-    def test_06_an_empty_graph_is_red(self):
-        problems = reader_problems({})
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "an empty graph went green: then this criterion judges nothing")
-        for name in sorted(reader_table()):
-            self.assertIn(name, joined, "an empty graph does not even name %s" % name)
-
-
-class NoWholeArchiveRemainsTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        if not os.path.isfile(GRAPH):
-            raise AssertionError("there is no build graph at %s: the link line is the evidence (run mise run build"
-                                 " first -- that is not a skip, it is a missing criterion)" % GRAPH)
-        cls.text = graph_text()
-
-    def test_01_no_link_edge_carries_wholearchive(self):
-        problems, total = wholearchive_problems(self.text)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(total, 0, "the graph still carries %d /WHOLEARCHIVE option(s)" % total)
-        edges = link_flags_of(self.text)
-        self.assertGreater(len(edges), 10,
-                           "only %d link edges were walked: this reading is walking almost nothing" % len(edges))
-        self.assertTrue([edge for edge, _flags in edges if "mmdm.exe" in edge],
-                        "the graph has no link edge for mmdm.exe: %s" % ([edge for edge, _ in edges][:8],))
-
-    def test_02_a_link_edge_that_carries_it_again_is_red_and_named(self):
-        doctored = self.text + "\n".join((
-            "",
-            "build injected\\archive-probe.exe: CXX_EXECUTABLE_LINKER__mmdm_Release src\\cli\\main.cpp.obj",
-            "  LINK_FLAGS = /machine:x64 /WHOLEARCHIVE:src\\operators\\mmdm_operators.lib",
-            "",
-        ))
-        problems, total = wholearchive_problems(doctored)
-        self.assertTrue(problems, "/WHOLEARCHIVE on a link edge is still green: this criterion cannot see one")
-        self.assertEqual(total, 1, problems)
-        joined = "\n".join(problems)
-        self.assertIn("archive-probe.exe", joined, joined)
-        self.assertIn("no longer serves correctness", joined, joined)
 
 
 if __name__ == "__main__":

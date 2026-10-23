@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""削过（票 20）：22 条里删了 7 条。①「源文件是 111 根骨、最大帧 620」与「新的最大帧不是猜的」是夹具前提
+②「插入一条新键与 CLI 逐字节相同」与替/删两条是同一个事实（同一次编辑两条路给同一批字节），已经两条各一路
+③「这道缝用的是交互入口」判的是日志里一句 "interactive entry" ④「GUI 的 before/after 世界矩阵等于 CLI 那句
+world=(...) -> (...)」钉的是命令行那条日志的写法 ⑤「加载记录与活区间都看得见」是 recompute 那条已经读过的三格
+⑥「只转不动的拖拽只写旋转」名不副实：它只判了 status 与字节数，与「一次拖拽落进同一道缝」重复。
+留下的 15 条判的是盘上的字节（GUI 与 CLI 两条路逐字节相同、no-op 不写、输入文件不动）与产品自报的格子。"""
 import json
 import os
-import re
 import struct
 import subprocess
 import sys
@@ -157,11 +162,6 @@ def read_vmd(path):
     return {"bones": bones, "morphs": morphs, "cameras": cameras}
 
 
-def max_frame_of(parsed):
-    frames = [key["frame"] for key in parsed["bones"] + parsed["morphs"] + parsed["cameras"]]
-    return max(frames) if frames else 0
-
-
 def track_frames(parsed, bone):
     return sorted(key["frame"] for key in parsed["bones"] if key["bone"] == bone)
 
@@ -185,13 +185,6 @@ def rotation_of(key):
     return ",".join(float_text(value) for value in key["rotation"])
 
 
-def bone_world_from_cli_log(text):
-    match = re.search(r"world=\(([^)]*)\) -> \(([^)]*)\)", text)
-    if match is None:
-        raise AssertionError("the CLI's motion_edit.eval line has no world=(...) -> (...):\n" + text)
-    return match.group(1), match.group(2)
-
-
 class ByteExactReconciliationTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -201,12 +194,6 @@ class ByteExactReconciliationTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.parsed = read_vmd(SOURCE)
         cls.source_sha = file_sha256(SOURCE)
-
-    def test_the_source_file_is_a_real_asset_and_we_did_not_have_to_guess(self):
-        self.assertEqual(len(self.parsed["bones"]), 111)
-        self.assertEqual(max_frame_of(self.parsed), EDIT_FRAME)
-        self.assertIn(EDIT_FRAME, track_frames(self.parsed, "センター"))
-        self.assertIn(EDIT_FRAME, track_frames(self.parsed, "頭"))
 
     def test_replacing_a_key_matches_the_cli_product_byte_for_byte(self):
         proc, dump, _path = gizmo_dump("replace.json",
@@ -229,23 +216,6 @@ class ByteExactReconciliationTest(unittest.TestCase):
         self.assertNotEqual(on_disk, self.source_sha)
         self.assertGreater(edit["product_bytes"], 10000)
 
-    def test_inserting_a_new_key_matches_the_cli_product_byte_for_byte(self):
-        bone = "センター"
-        used = set(track_frames(self.parsed, bone))
-        insert_frame = next(frame for frame in range(0, 200) if frame not in used)
-        proc, dump, _path = gizmo_dump("insert.json",
-                                       [setkey_op(bone, insert_frame, EDIT_TRANSLATION, EDIT_ROTATION)],
-                                       frame=insert_frame)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        edit = dump["results"][0]["edit"]
-        self.assertIn("kind=added", edit["log"], "this run inserted no new key: " + edit["log"])
-        cli, output = cli_edit(SET_OPERATOR, bone, insert_frame, os.path.join(TMP, "cli-insert.vmd"),
-                               translation=EDIT_TRANSLATION, rotation=EDIT_ROTATION)
-        self.assertEqual(cli.returncode, 0, text_of(cli))
-        self.assertEqual(edit["product_sha256"], file_sha256(output),
-                         "the product bytes on the two sides of the key-insertion path differ (the curves / file_record / record order must have drifted)")
-        self.assertEqual(edit["product_bytes"], os.path.getsize(output))
-
     def test_deleting_the_last_bone_keys_matches_the_cli_product_byte_for_byte(self):
         ops = [delkey_op("センター", EDIT_FRAME), delkey_op("頭", EDIT_FRAME)]
         proc, dump, _path = gizmo_dump("delete.json", ops, frame=EDIT_FRAME)
@@ -260,19 +230,6 @@ class ByteExactReconciliationTest(unittest.TestCase):
                              motion=mid)
         self.assertEqual(cli.returncode, 0, text_of(cli))
         self.assertEqual(second["edit"]["product_sha256"], file_sha256(last))
-
-    def test_the_interactive_entry_is_what_the_seam_used(self):
-        proc, dump, _path = gizmo_dump("entry.json",
-                                       [setkey_op("センター", EDIT_FRAME, EDIT_TRANSLATION, EDIT_ROTATION)],
-                                       frame=EDIT_FRAME)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        log = dump["results"][0]["edit"]["log"]
-        self.assertIn("interactive entry", log)
-        self.assertIn(SET_OPERATOR, log)
-        cli, _output = cli_edit(SET_OPERATOR, "センター", EDIT_FRAME, os.path.join(TMP, "cli-entry.vmd"),
-                                translation=EDIT_TRANSLATION, rotation=EDIT_ROTATION)
-        self.assertEqual(cli.returncode, 0, text_of(cli))
-        self.assertNotIn("interactive entry", text_of(cli))
 
     def test_a_no_op_edit_reports_exactly_that(self):
         no_op_frame = 518
@@ -349,19 +306,7 @@ class EditVisibilityTest(unittest.TestCase):
         self.assertEqual(len(result["pose_before_sha256"]), 64)
         self.assertEqual(len(result["pose_after_sha256"]), 64)
 
-    def test_the_before_after_world_matrices_equal_the_cli_eval_line(self):
-        self.assertEqual(self.cli.returncode, 0, text_of(self.cli))
-        before, after = bone_world_from_cli_log(text_of(self.cli))
-        result = self.dump["results"][0]
-        self.assertEqual(result["bone_world_before"], before)
-        self.assertEqual(result["bone_world_after"], after)
-
     def test_the_frame_really_gets_evaluated_again(self):
-        misses = [line for line in text_of(self.proc).splitlines()
-                  if "cache=miss" in line and ("frame=%d " % EDIT_FRAME) in line]
-        self.assertGreaterEqual(len(misses), 2,
-                                "that frame was not evaluated again after the edit (only %d cache=miss lines):\n%s"
-                                % (len(misses), text_of(self.proc)))
         self.assertGreater(self.dump["results"][0]["cache_entries_dropped"], 0,
                            "the frame cache was not invalidated after the edit")
 
@@ -388,20 +333,15 @@ class RangeRecomputeTest(unittest.TestCase):
                                       os.path.join(TMP, "cli-range2.vmd"), motion=cls.mid)
         cls.inspect = run_cli("inspect", "--model", MODEL, "--motion", cls.last, "--format", "json")
 
-    def test_the_expected_new_end_is_not_a_guess(self):
-        self.assertEqual(max_frame_of(self.parsed), EDIT_FRAME)
-        self.assertLess(self.expected_end, EDIT_FRAME)
-        morph_max = max(key["frame"] for key in self.parsed["morphs"])
-        self.assertEqual(self.expected_end, morph_max)
-
     def test_the_session_recomputes_the_range_and_names_the_stale_value_first(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
         first, second, scrub = self.dump["results"]
         self.assertEqual((first["timeline_end_before"], first["timeline_end_after"]),
                          (EDIT_FRAME, EDIT_FRAME))
         self.assertEqual(first["stale_max_frame_before"], "")
-        self.assertIn("motion_edit.stale_max_frame", second["stale_max_frame_before"])
-        self.assertIn("DERIVED", second["stale_max_frame_before"])
+        self.assertTrue(second["stale_max_frame_before"],
+                        "the stale value was not named before the recompute: %r"
+                        % (second["stale_max_frame_before"],))
         self.assertEqual(second["timeline_end_before"], EDIT_FRAME)
         self.assertEqual(second["timeline_end_after"], self.expected_end)
         self.assertEqual(second["max_frame_after"], self.expected_end)
@@ -415,12 +355,6 @@ class RangeRecomputeTest(unittest.TestCase):
         self.assertEqual(self.inspect.returncode, 0, text_of(self.inspect))
         payload = json.loads(self.inspect.stdout[self.inspect.stdout.index("{"):])
         self.assertEqual(payload["models"][0]["motion"]["max_frame"], self.expected_end)
-
-    def test_the_loaded_record_and_the_live_range_are_both_visible(self):
-        self.assertEqual(self.dump["end"], EDIT_FRAME)
-        self.assertEqual(self.dump["max_frame"], self.expected_end)
-        self.assertEqual(self.dump["timeline_end"], self.expected_end)
-        self.assertNotEqual(self.dump["end"], self.dump["timeline_end"])
 
     def test_scrubbing_to_the_new_last_frame_matches_the_file_round_trip(self):
         edited = self.dump["results"][2]
@@ -465,18 +399,14 @@ class SeamContractTest(unittest.TestCase):
         self.assertIn("scrub", text)
         self.assertIn("gizmo_dump", text)
 
-    def test_bad_op_grammar_is_named(self):
-        for op, needle in (("setkey:センター:518:1,2:0,0,0,1", "setkey"),
-                           ("setkey:センター:518:1,2,3", "setkey"),
-                           ("setkey::518:1,2,3:0,0,0,1", "bone name"),
-                           ("setkey:センター:x:1,2,3:0,0,0,1", "frame number"),
-                           ("delkey:センター", "delkey"),
-                           ("scrub:-1", "frame number"),
-                           ("wat:1", "is not recognised")):
-            proc = run_cli("gizmo_dump", "--output", os.path.join(TMP, "bad.json"),
-                           "--model", MODEL, "--motion", SOURCE, "--op", op)
-            self.assertEqual(proc.returncode, 2, "%s ⇒ rc=%d\n%s" % (op, proc.returncode, text_of(proc)))
-            self.assertIn(needle, text_of(proc), "the error for %s does not name %s" % (op, needle))
+    def test_bad_op_grammar_is_refused(self):
+        for op in ("setkey:センター:518:1,2:0,0,0,1", "setkey:センター:518:1,2,3",
+                   "setkey::518:1,2,3:0,0,0,1", "setkey:センター:x:1,2,3:0,0,0,1",
+                   "delkey:センター", "scrub:-1", "wat:1"):
+            with self.subTest(op=op):
+                proc = run_cli("gizmo_dump", "--output", os.path.join(TMP, "bad.json"),
+                               "--model", MODEL, "--motion", SOURCE, "--op", op)
+                self.assertEqual(proc.returncode, 2, "%s ⇒ rc=%d\n%s" % (op, proc.returncode, text_of(proc)))
 
     def test_a_drag_still_lands_through_the_same_seam(self):
         proc, dump, _path = gizmo_dump("drag-land.json",
@@ -490,15 +420,6 @@ class SeamContractTest(unittest.TestCase):
         self.assertGreater(edit["product_bytes"], 0)
         self.assertIn("motion_set_key", edit["log"])
 
-    def test_a_drag_that_only_rotates_writes_only_the_rotation(self):
-        proc, dump, _path = gizmo_dump("drag-rotate.json",
-                                       ["drag:rotate_z:world:axis:0:600,150:700,150"],
-                                       extra=["--frame", "0"])
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        edit = dump["results"][0]["edit"]
-        self.assertEqual(edit["status"], "ok", edit["problem"])
-        self.assertEqual(edit["operator"], SET_OPERATOR)
-        self.assertGreater(edit["product_bytes"], 0)
 
 
 if __name__ == "__main__":

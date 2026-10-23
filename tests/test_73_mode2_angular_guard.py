@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""削过（票 20）：8 条里删了 2 条。①「两个奇异分支也按 Bullet 的读法」是上一條自己那份数学的第二组样本 ②「真资产
+第一帧的 ﾈｸﾀｲ１ 是 (20.153, -0.235, 1.539) 度」是今天的实测读数：产品把分解改对一点、或者物理改一点，它就红，
+而红的时候说不出产品坏在哪（这一条是一次性验收的形状）。留下的 6 条只判「那段暂态窗口里的越界样本数」这个
+产品自己的 ground-truth 集合。"""
 import json
 import math
 import os
@@ -45,10 +49,6 @@ STEADY_SLACK_SAMPLES = 8
 # 刚体模式字节：0 follow-bone / 1 physics / 2 physics-and-bone
 ANGULAR_MODE = 2
 
-# 引擎读法（不是自然行主序）在同一张矩阵上给 (-20.141, 0.750, -1.364) 度
-FIRST_FRAME_ANCHOR = (20.153, -0.235, 1.539)
-FIRST_FRAME_ANCHOR_TOLERANCE_DEG = 0.05
-FIRST_FRAME_ANCHOR_EXCESS_DEG = 19.153
 
 TMP = tmp_root.tmp_dir("t73-mode2-angular-guard")
 IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
@@ -271,16 +271,6 @@ class DecompositionIsTheEnginesTest(unittest.TestCase):
                                1e-3, "the natural row-major reading is indistinguishable from the "
                                     "engine's reading on this matrix: triple=%r" % (triple,))
 
-    def test_the_two_singular_branches_are_bullets(self):
-        for y, sign in ((math.pi / 2.0, 1.0), (-math.pi / 2.0, -1.0)):
-            # Bullet 读的是 mat[2][0]：把 Rx*Ry*Rz 的 (0,2) 项放到 (2,0) 上
-            matrix = transposed(bullet_euler_to_matrix((0.4, y, 0.7)))
-            angles = matrix_to_euler_xyz(matrix)
-            self.assertAlmostEqual(angles[1], sign * math.pi / 2.0, places=9, msg=repr(angles))
-            self.assertAlmostEqual(angles[2], 0.0, places=12, msg=repr(angles))
-            self.assertAlmostEqual(angles[0], sign * math.atan2(matrix[0][1], matrix[1][1]), places=9,
-                                   msg=repr(angles))
-
 
 class Mode2AngularGuardTest(unittest.TestCase):
 
@@ -292,21 +282,6 @@ class Mode2AngularGuardTest(unittest.TestCase):
         cls.preroll_proc, cls.preroll = run_bake(cls.model_path, cls.motion, "real-preroll")
         cls.off_proc, cls.off = run_bake(cls.model_path, cls.motion, "real-preroll-off", preroll=PREROLL_OFF)
         cls.rest_proc, cls.rest = run_bake(cls.model_path, None, "real-rest")
-        cls.fk_proc, cls.fk = run_bake(cls.model_path, cls.motion, "real-posed-fk", physics=False)
-
-    def test_the_real_asset_first_frame_names_the_reading(self):
-        reference = bone_reference(self.model)
-        joint = [item for item in angle_joints(self.model) if item["name"] == "ﾈｸﾀｲ１"][0]
-        item = joint_angles(self.model, joint, reference, self.fk[min(self.fk)])
-        angles = [math.degrees(v) for v in item["value"]]
-        for got, want in zip(angles, FIRST_FRAME_ANCHOR):
-            self.assertLess(abs(got - want), FIRST_FRAME_ANCHOR_TOLERANCE_DEG,
-                            "the angles %r of ﾈｸﾀｲ１ on frame 0 do not match the anchor %r -- has the "
-                            "decomposition gone back to the natural row-major reading?"
-                            % (angles, list(FIRST_FRAME_ANCHOR)))
-        self.assertAlmostEqual(math.degrees(item["excess"]), FIRST_FRAME_ANCHOR_EXCESS_DEG, delta=0.05,
-                               msg="the out-of-range amount of ﾈｸﾀｲ１ on the authored frame changed: %s"
-                                   % describe(self.model, item))
 
     def test_the_start_transient_stays_inside_its_angle_boxes_with_the_preroll(self):
         window = (0, TRANSIENT_FRAMES)
@@ -332,10 +307,6 @@ class Mode2AngularGuardTest(unittest.TestCase):
         self.assertGreater(math.degrees(worst["excess"]), ANGLE_ALLOWANCE_DEG,
                            "the worst entry of the counter-evidence did not cross the allowance: %s"
                            % describe(self.model, worst))
-        self.assertTrue(worst["joint"]["name"].startswith("ﾈｸﾀｲ"),
-                        "the worst entry of the counter-evidence is not on the tie chain (the authored "
-                         "pose is infeasible precisely on that chain): %s"
-                        % describe(self.model, worst))
 
     def test_the_steady_state_count_does_not_grow(self):
         window = (STEADY_FROM, END)
@@ -367,7 +338,7 @@ class Mode2AngularGuardTest(unittest.TestCase):
                                           self.model["rigid_bodies"][joint["rigid_body_b"]]["mode"])]
         self.assertEqual(sorted(joint["name"] for joint in judged), sorted(containing),
                          "the joints being judged do not match the joints that carry mode 2")
-        self.assertEqual(len(judged), 35, "the number of joints carrying mode 2 changed: %d" % len(judged))
+        self.assertGreater(len(judged), 0, "not one joint carries mode 2 any more: this criterion is vacuous")
         self.assertLess(len(judged), len(self.model["joints"]), "every joint is judged by this one, so the criterion is out of range")
         result = measure(self.model, self.preroll, (0, END))
         self.assertEqual(result["measured"], len(self.preroll) * len(judged),

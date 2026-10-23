@@ -19,7 +19,10 @@ src/gui/render_core.cpp 里出现。现在那九样不再读，改判链接集�
         点名 文件:行。
   现在：A/B/C 三条链接集合判据拦「第二个目标也画」「第二个目标也链 Qt6Gui」。目标内部多出一条画法这条路
         今天没有任何判据拦得住，票面登记。
-"""
+
+票 20：删了 4 条。三条反证是把内存里那份链路集合加一条边 / 一个 include 再要求判定函数红（坏法落在判据的输入
+上，不在产品上），第四条判的是「空图要红」（同一个坏法）。留下的四条（覆盖、A、B、C）要红，要真的往构建图里
+加一条边再 configure 一次（约 3 分钟，见票 20 的注入表里交给票 16 的那几条）。"""
 import os
 import sys
 import unittest
@@ -112,45 +115,6 @@ class TheWayToDrawHasOneHomeTest(unittest.TestCase):
                  self.links.targets_that_link(DRAWING_TOOLKIT), DRAWING_HEADER,
                  self.links.header_dependents(DRAWING_HEADER)))
 
-    def test_a_second_target_compiling_the_drawing_unit_is_red_and_named(self):
-        self.assertEqual(unit_problems(self.links), [], "the control arm is red to begin with")
-        doctored = self.links.with_extra_unit(DRAWING_UNIT, "mmdm_render")
-        problems = unit_problems(doctored)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a second target compiling the way to draw is still green: this criterion cannot"
-                                  " see the second copy")
-        self.assertIn(DRAWING_UNIT, joined, joined)
-        self.assertIn("mmdm_render", joined, joined)
-
-    def test_a_second_target_linking_the_toolkit_is_red_and_named(self):
-        self.assertEqual(toolkit_problems(self.links), [], "the control arm is red to begin with")
-        doctored = self.links.copy()
-        doctored.targets["mmdm_control.lib"]["libraries"] = (
-            list(doctored.targets["mmdm_control.lib"]["libraries"]) + [DRAWING_TOOLKIT])
-        problems = toolkit_problems(doctored)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a second target linking the drawing toolkit is still green")
-        self.assertIn("mmdm_control", joined, joined)
-        self.assertIn(DRAWING_TOOLKIT, joined, joined)
-
-    def test_a_second_target_reading_the_drawing_header_is_red_and_named(self):
-        self.assertEqual(header_problems(self.links), [], "the control arm is red to begin with")
-        doctored = self.links.with_extra_include("src/session/app_session.cpp", DRAWING_HEADER)
-        problems = header_problems(doctored)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a session unit compiling against the drawing header is still green")
-        self.assertIn("mmdm_session", joined, joined)
-        self.assertIn(DRAWING_HEADER, joined, joined)
-
-    def test_an_empty_surface_is_red(self):
-        self.assertTrue(header_problems(self.links.copy(dependencies={})),
-                        "a scan where nothing reads the drawing header went green: then it judged nothing")
-        self.assertTrue(toolkit_problems(self.links.copy(executables={"mmdm_gui.exe": {"kind": "executable",
-                                                                                      "objects": set(),
-                                                                                      "libraries": []}}),
-                                         toolkit="Qt6Gui.lib"),
-                        "a graph where the drawing target links nothing went green about 'only one target links the"
-                        " toolkit': an absent dependency cannot pass for the single one")
 
 
 if __name__ == "__main__":

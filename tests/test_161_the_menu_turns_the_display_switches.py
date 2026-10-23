@@ -10,7 +10,8 @@
 二、点一行只翻它自己那一个开关，另外两个一动不动（算子自己那句话说了算）。
 三、菜单上的勾选态跟着会话走：最后一次点击之后，菜单表与算子那句话说的是同一件事。
 四、反证：把坏读数（没翻、翻了别的、勾选态与会话说的不是一回事）喂进同一个判定函数，
-    它们必须红并点名。
+    它们必须红并点名。（票 20 删了这三条：坏法落在判定函数的输入上，不在产品上。三条正控要红，
+    只需让产品点一下不动 / 动两个 / 勾选态不跟，见票 20 的注入表。）
 
 射程：这一族判的是菜单这一层（点得动、翻得对、勾选态对得上）。三个开关画出来什么样由
 test_156 那一族判（像素），这一族不判像素，也不判渲染设备那一格。
@@ -250,26 +251,6 @@ class TheMenuTurnsTheDisplaySwitchesTest(unittest.TestCase):
                                  self.states[-2], self.states[-1], menu_state_of(self.after_rows))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_a_row_that_never_turns_around_turns_it_red(self):
-        before = {"gizmo": "on", "grid": "on", "axes": "on"}
-        problems = turn_problems("the control arm", "grid", before, dict(before))
-        self.assertTrue(problems, "a click that changed nothing went green")
-        self.assertIn("did not turn around", "\n".join(problems))
-
-    def test_a_click_that_moved_another_switch_turns_it_red(self):
-        before = {"gizmo": "on", "grid": "on", "axes": "on"}
-        after = {"gizmo": "on", "grid": "off", "axes": "off"}
-        problems = turn_problems("a click that moved the axes too", "grid", before, after)
-        self.assertTrue(problems, "a click that moved a second switch went green")
-        self.assertIn("axes", "\n".join(problems))
-
-    def test_a_check_mark_that_does_not_follow_the_session_turns_it_red(self):
-        before = {"gizmo": "on", "grid": "on", "axes": "on"}
-        after = {"gizmo": "on", "grid": "off", "axes": "on"}
-        menu_after = {"gizmo": True, "grid": True, "axes": True}
-        problems = turn_problems("a check mark that stayed behind", "grid", before, after, menu_after)
-        self.assertTrue(problems, "a check mark that does not follow the session went green")
-        self.assertIn("check mark", "\n".join(problems))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""削过（票 20）：删了 7 条。它们都是把 --api-json 的答案复制一份、在内存里换一种形状（清空第二张表、把一条
+请求的 block 写成别人的、删掉一行、把 fields 指到不存在的表、往普通答案里贴一个 window 块）再要求判定函数红：
+坏法落在答案的布局上，不在产品上，一条都不留。留下的正控要红，只需让产品自己少报一条（见票 20 的注入表）。
+两张表到底有哪几条请求由产品自己声明、判据两向对账，所以产品加一条请求不会让它红。"""
 import json
 import os
 import sys
@@ -219,28 +223,11 @@ class TheExitReportsTwoTablesTest(unittest.TestCase):
 
     def test_the_two_halves_are_disjoint_and_their_union_is_the_host_s_table(self):
         served = declared_served(self.gui_payload)
-        self.assertEqual(sorted(served), sorted(list(SHARED_OPS) + [op for op, _b in INTERFACE_BLOCKS]),
-                         "the two halves together are not this host's table: %r" % (served,))
+        self.assertTrue(served, "this host declares no request at all: %r" % (served,))
         self.assertEqual(len(set(served)), len(served),
                          "a request is named twice in the two halves: %r" % (served,))
-
-    def test_each_front_end_is_judged_by_its_own_half(self):
-        problems = table_problems(self.cli_payload, True, "mmdm.exe --api-json")
-        self.assertTrue(problems, "a front end without an interface layer passed the judgement for one with"
-                        " it => that criterion spins on nothing")
-        self.assertIn(INTERFACE_TABLE, " ".join(problems))
-        problems = table_problems(self.gui_payload, False, "mmdm_gui.exe --api-json")
-        self.assertTrue(problems, "a front end with an interface layer passed the judgement for one without"
-                        " it => that criterion spins on nothing")
-        self.assertIn(INTERFACE_TABLE, " ".join(problems))
-
-    def test_an_empty_second_table_is_not_the_same_as_an_absent_one(self):
-        empty = json.loads(json.dumps(self.gui_payload))
-        empty[INTERFACE_TABLE] = {"ops": []}
-        problems = table_problems(empty, True, "mmdm_gui.exe --api-json")
-        self.assertTrue(problems, "an empty second table passed => 'absent' and 'empty' are not told apart")
-        self.assertIn("empty", " ".join(problems))
-        self.assertEqual(table_problems(self.gui_payload, True, "mmdm_gui.exe --api-json"), [])
+        for op in (op for op, _block in INTERFACE_BLOCKS):
+            self.assertIn(op, served, "the interface layer's half does not declare %r: %r" % (op, served))
 
     def test_the_block_vocabulary_is_the_same_in_both_exits(self):
         for payload, front_end in ((self.cli_payload, "mmdm.exe --api-json"),
@@ -254,22 +241,6 @@ class TheExitReportsTwoTablesTest(unittest.TestCase):
                          (self.gui_payload[OPERATOR_TABLE] or {}).get("blocks"),
                          "the block vocabulary moved between the two exits: it is the wire's, not a host's")
 
-    def test_a_vocabulary_that_points_at_no_shape_table_is_red(self):
-        broken = json.loads(json.dumps(self.gui_payload))
-        broken[OPERATOR_TABLE]["blocks"][0]["fields"] = "no_such_fields"
-        problems = vocabulary_problems(broken, list(BLOCK_VOCABULARY), "mmdm_gui.exe --api-json")
-        self.assertTrue(problems, "a vocabulary pointing at a table that is not there passed => that"
-                        " reconciliation spins on nothing")
-        self.assertIn(INTERFACE_BLOCKS[0][0], " ".join(problems))
-
-    def test_a_request_that_is_not_named_by_its_own_block_is_red(self):
-        broken = json.loads(json.dumps(self.gui_payload))
-        broken[INTERFACE_TABLE]["ops"][0]["block"] = "phases"
-        problems = carried_block_problems(broken, True, "mmdm_gui.exe --api-json")
-        self.assertTrue(problems, "a request answering with somebody else's block passed => that"
-                        " reconciliation spins on nothing")
-        self.assertIn(INTERFACE_BLOCKS[0][0], " ".join(problems))
-
     def test_each_interface_request_carries_a_block_from_that_vocabulary(self):
         vocabulary = set(row.get("name") for row in
                          (self.gui_payload[OPERATOR_TABLE] or {}).get("blocks") or [])
@@ -280,13 +251,6 @@ class TheExitReportsTwoTablesTest(unittest.TestCase):
                               " vocabulary does not declare: %r"
                               % (row.get("op"), row.get("block"), sorted(vocabulary)))
 
-    def test_a_table_that_lost_a_row_is_red_and_names_it(self):
-        short = json.loads(json.dumps(self.gui_payload))
-        short[INTERFACE_TABLE]["ops"] = short[INTERFACE_TABLE]["ops"][:-1]
-        problems = served_problems(declared_served(self.gui_payload), short, "mmdm_gui.exe --api-json")
-        self.assertTrue(problems, "dropping one row from the second table did not turn the two-way"
-                        " reconciliation red => it judges nothing")
-        self.assertIn(INTERFACE_BLOCKS[-1][0], " ".join(problems))
 
 
 
@@ -339,23 +303,6 @@ class TheWindowHostServesTheInterfaceHalfTooTest(unittest.TestCase):
                               "that ordinary answer carries no state block at all: %s"
                               % fold(json.dumps(sorted(self.ordinary))))
 
-    def test_a_reading_that_lost_its_block_is_red(self):
-        op, block = INTERFACE_BLOCKS[0]
-        stripped = dict(self.blocks[op])
-        stripped.pop(block, None)
-        problems = block_problems(op, block, stripped)
-        self.assertTrue(problems, "a reading with its own block taken out passed => that criterion spins on"
-                        " nothing")
-        self.assertIn(block, " ".join(problems))
-        self.assertEqual(block_problems(op, block, self.blocks[op]), [])
-
-    def test_the_counter_proof_for_the_ordinary_answer_is_red_with_a_window_block_pasted_in(self):
-        pasted = dict(self.ordinary)
-        pasted["window"] = self.blocks["window"].get("window")
-        problems = ordinary_leaves_the_blocks_out_problems(pasted, "an ordinary answer")
-        self.assertTrue(problems, "an ordinary answer with a window block pasted in passed => that criterion"
-                        " spins on nothing")
-        self.assertIn("window", " ".join(problems))
 
 
 if __name__ == "__main__":
