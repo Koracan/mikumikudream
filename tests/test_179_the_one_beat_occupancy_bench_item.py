@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+"""原来这里在 refusals 之外还逐字找一句「exe cannot be measured for this run」；
+现在同一件事读退出码与「结果目录是空的」（refusal_problems 已经判这两样）。
+"""
 # -*- coding: utf-8 -*-
 # SELF-TEST-MODULE: mise run bench -- the one-beat occupancy bench item (the bench machine face)
 """这一票加的那一条 bench 待测项：声明齐两半、不进任何测试档、缺一格机器前提就拒绝开跑、
@@ -211,7 +214,7 @@ class ThePremiseIsHardTest(unittest.TestCase):
         files = sorted(os.listdir(results)) if os.path.isdir(results) else []
         problems = refusal_problems(proc.returncode, out, files)
         self.assertEqual(problems, [], "\n".join(problems))
-        self.assertIn("exe cannot be measured for this run", out, out)
+        self.assertEqual(files, [], "a refused run leaves no result file behind")
 
     def test_a_runner_that_lost_its_refusal_measures_instead_and_is_red(self):
         root = fake_bench("refusal-broken")

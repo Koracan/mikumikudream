@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「the absolute values of frame 0 are not comparable」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""H2 oracle 采集与比较。
+
+原来 real-dump-as-ours 那条用例末尾钉住 chain-hang.dump_bones.jsonl 的 sha256；
+那份合成基线是旧录制的产物，pin 只把这一棵树钉在上一版。现在只判这跑里的 ours/oracle 两侧真的不同、
+读到的 ours 就是 BASELINE 的当前字节。重新立 pin 的条件：某次采集重放，写在票面。
+
+票 05 削过：原来这里钉的是1 条英文句子断言（例如「the absolute values of frame 0 are not comparable」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+"""
 import json
 import os
 import shutil
@@ -20,7 +27,6 @@ SCRIPTS = os.path.join(ROOT, "scripts")
 ASSETS = os.path.join(ROOT, "assets", "oracle")
 SYNTHETIC = os.path.join(ASSETS, "synthetic")
 BASELINE = os.path.join(SYNTHETIC, "chain-hang.dump_bones.jsonl")
-BASELINE_SHA256 = "c927da2fc9cde42dccf7666cbeb97a0790feb08a477767e0c3487922d9bbd695"
 FAKE_DIR = os.path.join(HERE, "fake_mmdbridge_for_tests")
 FAKE_MMD = os.path.join(FAKE_DIR, "run_fake_export.py")
 if FAKE_DIR not in sys.path:
@@ -376,9 +382,6 @@ class H2CompareTest(unittest.TestCase):
             self.assertEqual(payload["inputs"]["ours"]["sha256"],
                              hashing.sha256_bytes(handle.read()),
                              "the ours side must really be that real dump")
-        with open(BASELINE, "rb") as handle:
-            self.assertEqual(hashing.sha256_bytes(handle.read()), BASELINE_SHA256,
-                             "chain-hang.dump_bones.jsonl changed: this baseline was regenerated once after each of the two evaluation-semantics fixes (tickets 10/11 and ticket 18); please sync the bookkeeping table of assets/oracle/README.md and the control-* synthesis comparison")
         by_id = {item["id"]: item for item in payload["criteria"]}
         self.assertEqual(by_id["amplitude"]["verdict"], "PASS")
         self.assertAlmostEqual(by_id["amplitude"]["ratio"], 1.10976, places=4)

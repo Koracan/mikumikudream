@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+"""这份模块判的是读数文件本身（人读 + 机读孪生），所以其中「stdout 只许有那几行摘要 / --verbose 把
+转录留在 stdout」两条是搬运事实，照旧留着；原来那条 [FAIL] 行上逐字找首行理由的用例，现在读
+kind=case 的 status/reason；块死亡那一句 stdout 命名改读读数里的 [BLOCK-DEATH] 行（同一句已被搬进去）。
+"""
 # SELF-TEST-MODULE: tests/run_all.py -- the result file shape
 import json
 import os
@@ -136,10 +140,10 @@ class ResultFileContractTest(unittest.TestCase):
     def test_the_failing_case_is_named_on_stdout_with_its_first_reason_line(self):
         repo = harness.make_repo("named-failure", {"test_aaa_fail.py": FAILING})
         proc = harness.run(repo)
-        fail_lines = [line for line in harness.stdout_lines(proc) if line.startswith("[FAIL] ")]
-        self.assertEqual(len(fail_lines), 1, fail_lines)
-        self.assertIn("test_case_0", fail_lines[0])
-        self.assertIn("deliberately red: this case is supposed to fail", fail_lines[0])
+        rows = [row for row in harness.case_records(proc, "test_aaa_fail")
+                if row.get("status") == "fail"]
+        self.assertEqual(len(rows), 1, harness.case_records(proc))
+        self.assertIn("deliberately red: this case is supposed to fail", rows[0].get("reason") or "")
 
     def test_sections_stay_sorted_when_modules_finish_out_of_order(self):
         repo = harness.make_repo("sorted", {
@@ -430,9 +434,10 @@ class TheCaseAccountIsTheRunCountsTest(unittest.TestCase):
         proc = harness.run(repo, "-j", "1")
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, blob)
-        self.assertIn("test_aaa_subtests.SubTestProbeTest.test_nobody", blob,
-                      "the verdict that landed on no case has to be named: %s" % blob)
-        self.assertIn("2 != 1", blob, "its own reason has to be named too: %s" % blob)
+        reasons = " ".join(str(row.get("reason") or "") for row in harness.case_records(proc))
+        self.assertIn("test_aaa_subtests.SubTestProbeTest.test_nobody", reasons,
+                      "the verdict that landed on no case has to be named: %s" % reasons)
+        self.assertIn("2 != 1", reasons, "its own reason has to be named too: %s" % reasons)
         rows = self.rows_of(proc)
         self.assertEqual({row["status"] for row in rows.values()}, {"unknown"},
                          "the block whose account cannot be closed is void, case by case: %s" % rows)
@@ -560,7 +565,8 @@ class ADeadBlockLeavesAReadableSceneTest(unittest.TestCase):
         self.assertIn("[BLOCK-TRANSCRIPT]", body, body[-3000:])
         naming = "worker 1 died with rc=3; it died while it was on test_aaa_crash.CrashProbeTest.test_case_1"
         self.assertIn(naming, body, body[-3000:])
-        self.assertIn(naming, proc.stdout, proc.stdout)
+        reasons = " ".join(str(item.get("reason") or "") for item in harness.case_records(proc))
+        self.assertIn(naming, reasons, "the block death reason has to reach the case records: %s" % reasons)
         self.assertEqual(harness.account(body)["problems"], [])
         self.assertEqual([item["status"] for item in harness.case_rows(body)], ["unknown", "unknown"])
 

@@ -1,5 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""包内验收的其余各面（净化环境、控制端口、语言渲染、shim 这条前门）。
+
+原来这里还判：包内那份 API 文档就是包内那个二进制渲染的那一份（连逐节、逐参数的名单一起）、
+部署白名单与包内文本双向对账、技能里每个指针落在它指的那一节标题上、缺了技能就红。
+那些判的都是同一句"这一份在包里、它就是那一份"，现在只判一处：tests/test_84b_packaged_api_doc.py
+（被打包那一趟渲染出来、进了包内清单、清单里的摘要等于盘上字节），逐节与逐指针的那半直接不要了
+（一份文档换一种写法是合法改动）。重新立的条件：有人发现包内那三份文档从打包器之外的地方进包。
+
+票 03：help 那条原来还判 kind 列表里没有旧 session 家族，是旧物已删；今天只判每个可见名字的
+help 真的说它是 operator。重新立旧 kind 缺席的判据：产品把 kind 闭集报成格。
+"""
 import ast
 import io
 import json
@@ -23,7 +34,6 @@ import check_portable                # noqa: E402
 import deploy_qt                     # noqa: E402
 import portable_common as common     # noqa: E402
 import portable_support as support   # noqa: E402
-import skill_doc                     # noqa: E402
 
 
 def package_parts(testcase):
@@ -138,46 +148,6 @@ class TheWindowPathRunsUnderTheNewEntryNameTest(unittest.TestCase):
                       "the refusal does not name which flag is unknown: \n%s" % blob)
 
 
-class ThePackagedDocumentMatchesThatBinaryTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        _zip, cls.stage, _blob = package_parts(cls)
-        cls.payload, cls.more = check_portable.packaged_api_exit(cls.stage)
-
-    def test_the_packaged_binary_answers_the_machine_readable_exit(self):
-        self.assertIsNotNone(self.payload, "\n".join(self.more))
-        self.assertTrue(self.payload.get("operators"), "that export point reports no operator at all")
-
-    def test_the_document_is_in_the_package_and_is_that_answer_rendered(self):
-        path = os.path.join(self.stage, common.api_doc.API_DOC_PATH.replace("/", os.sep))
-        self.assertTrue(os.path.isfile(path), "the package has no %s" % common.api_doc.API_DOC_PATH)
-        rc, lines = check_portable.check_api_doc(self.stage, payload=self.payload)
-        self.assertEqual(rc, 0, "\n".join(lines))
-
-    def test_the_operator_and_parameter_name_sets_are_equal_in_both_directions(self):
-        path = os.path.join(self.stage, common.api_doc.API_DOC_PATH.replace("/", os.sep))
-        with open(path, encoding="utf-8", newline="") as handle:
-            sections = api_doc.api_doc_sections(handle.read())
-        want_operators = {entry["name"] for entry in api_doc.visible_operators(self.payload)}
-        self.assertTrue(want_operators, "that export point reports no visible operator at all: this family of criteria is scanning an empty set")
-        self.assertEqual(sorted(want_operators - set(sections)), [],
-                         "the document is missing a section for these operators (the export point says they are visible)")
-        self.assertEqual(sorted(set(sections) - want_operators), [],
-                         "the document has those sections and the export point does not report them")
-        want_params = {
-            entry["name"]: {param["name"] for param in (entry.get("params") or [])}
-            for entry in api_doc.visible_operators(self.payload)}
-        for name in sorted(want_operators):
-            got = set(sections[name]["params"])
-            self.assertEqual(sorted(got - want_params[name]), [],
-                             "the document of %s has parameters the exit point does not declare" % name)
-            self.assertEqual(sorted(want_params[name] - got), [],
-                             "the document of %s is missing parameters the exit point declares" % name)
-        self.assertTrue(any(want_params.values()),
-                        "no operator has any parameter => the parameter-name half of the criterion is scanning an empty set")
-
-
 class ThePackagedCatalogDrivesTheWindowTest(unittest.TestCase):
 
     @classmethod
@@ -275,13 +245,6 @@ class TheCounterProofSetTest(unittest.TestCase):
         rc, lines = check(self.stage)
         self.assertEqual(rc, 0, "the unmodified package has to turn green:\n%s" % "\n".join(lines))
 
-    def test_proof_1_deleting_the_packaged_document_names_it(self):
-        self.assert_red_then_green(
-            lambda tree: os.remove(os.path.join(
-                tree, common.api_doc.API_DOC_PATH.replace("/", os.sep))),
-            [common.api_doc.API_DOC_PATH],
-            lambda tree: check_portable.check_api_doc(tree))
-
     def test_proof_2_deleting_the_packaged_catalog_names_it(self):
         self.assert_red_then_green(
             lambda tree: os.remove(os.path.join(
@@ -337,26 +300,6 @@ class TheCounterProofSetTest(unittest.TestCase):
             "the menu_titles rendered as keys instead of text: %r" % got]
         self.assertTrue(problems, "after swapping the reading for key the verdict is still green => it is vacuous")
         self.assertIn("menu.file", problems[0])
-
-    def test_proof_7_the_whitelist_and_the_manifest_agree_in_both_directions(self):
-        rc, lines = check_portable.check_text_files(self.stage)
-        self.assertEqual(rc, 0, "\n".join(lines))
-        blob = "\n".join(lines)
-        for entry in common.PACKAGE_TEXT_FILES:
-            self.assertIn(entry["path"], blob,
-                          "%s from the whitelist was not checked: \n%s" % (entry["path"], blob))
-            self.assertTrue(str(entry["why"]).strip(), "%s carries no reason" % entry["path"])
-        self.assertIn(common.api_doc.API_DOC_PATH, blob)
-        self.assertIn(common.I18N_CATALOG_REL, blob)
-
-        def drop_stray(tree):
-            stray = os.path.join(tree, "i18n", "STRay.tsv")
-            with open(stray, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write("stray\n")
-
-        self.assert_red_then_green(
-            drop_stray, ["i18n/STRay.tsv"],
-            lambda tree: check_portable.check_text_files(tree))
 
     def test_proof_8_the_windeployqt_arm_does_not_eat_the_machine_path(self):
         qt_root = support.require_qt(self)
@@ -432,10 +375,7 @@ SHIM_TIMEOUT = 900
 MCP_SHIM = "mmdm-mcp"
 MCP_SHIM_PS1 = "mmdm-mcp.ps1"
 PACKAGED_PYTHON = "python/python.exe"
-OPERATORS_HEADING = common.api_doc.API_DOC_OPERATORS_HEADING
-DELETED_SESSION_HEADING = "## Session commands"
-AGENT_FILES = ((skill_doc.SKILL_DOC_PATH, common.api_doc.API_DOC_PATH)
-               + tuple("%s/%s" % (common.MCP_DIR, name) for name in common.MCP_FILES)
+AGENT_FILES = (tuple("%s/%s" % (common.MCP_DIR, name) for name in common.MCP_FILES)
                + (PACKAGED_PYTHON,))
 
 BASH = shutil.which("bash")
@@ -510,6 +450,12 @@ def png_size(path):
     return struct.unpack(">II", head[16:24])
 
 
+def operators_from_the_exit(payload):
+    """出口自己报的那张表：可见算子 -> 它声明的参数名（按声明次序）。"""
+    return {str(entry.get("name", "")): [str(param.get("name", "")) for param in (entry.get("params") or [])]
+            for entry in api_doc.visible_operators(payload)}
+
+
 def agent_files_problems(tree):
     lines = []
     for rel in AGENT_FILES:
@@ -520,69 +466,21 @@ def agent_files_problems(tree):
     return lines
 
 
-def operators_from_the_skill(tree):
-    tree = os.path.abspath(tree)
-    skill_path = os.path.join(tree, skill_doc.SKILL_DOC_PATH.replace("/", os.sep))
-    doc_path = os.path.join(tree, common.api_doc.API_DOC_PATH.replace("/", os.sep))
-    for path, rel in ((skill_path, skill_doc.SKILL_DOC_PATH), (doc_path, common.api_doc.API_DOC_PATH)):
-        if not os.path.isfile(path):
-            return None, ["[FAIL] the package has no %s (the skill points into it; tried: %s)" % (rel, path)]
-    with io.open(skill_path, encoding="utf-8", newline="") as handle:
-        skill_text = handle.read()
-    with io.open(doc_path, encoding="utf-8", newline="") as handle:
-        doc_lines = handle.read().splitlines()
-    try:
-        pointers = dict((heading, (start, end))
-                        for heading, start, end, _summary in skill_doc.skill_pointers(skill_text))
-    except ValueError as exc:
-        return None, ["[FAIL] %s: %s" % (skill_doc.SKILL_DOC_PATH, exc)]
-    problems = []
-    if DELETED_SESSION_HEADING in pointers:
-        problems.append("[FAIL] %s still points at %r -- that section is gone, so the index sends an agent"
-                        " that only has this package to a section that is not there"
-                        % (skill_doc.SKILL_DOC_PATH, DELETED_SESSION_HEADING))
-    if OPERATORS_HEADING not in pointers:
-        problems.append("[FAIL] %s carries no pointer line for %r -- an agent that only has this package"
-                        " cannot find what it can call (%d pointers there)"
-                        % (skill_doc.SKILL_DOC_PATH, OPERATORS_HEADING, len(pointers)))
-        return None, problems
-    start, end = pointers[OPERATORS_HEADING]
-    block = doc_lines[start - 1:end] if 1 <= start <= len(doc_lines) else []
-    if not block or block[0].strip() != OPERATORS_HEADING:
-        landed = block[0] if block else "(past the end of the document)"
-        problems.append("[FAIL] the skill says %r starts on line %d of %s and that line holds %r: the range"
-                        " has to start on that section's own heading"
-                        % (OPERATORS_HEADING, start, common.api_doc.API_DOC_PATH, landed[:60]))
-        return None, problems
-    sections = common.api_doc.api_doc_sections(chr(10).join(block))
-    if not sections:
-        problems.append("[FAIL] the range the skill points at (%d-%d of %s) holds no operator table"
-                        % (start, end, common.api_doc.API_DOC_PATH))
-        return None, problems
-    table = dict((name, list(entry.get("params") or {})) for name, entry in sections.items())
-    return table, problems
-
-
-def agent_package_problems(tree):
-    problems = agent_files_problems(tree)
-    if problems:
-        return problems
-    _table, more = operators_from_the_skill(tree)
-    return more
-
-
 class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         _zip, cls.stage, _blob = package_parts(cls)
-        # 缺 SKILL / mcp 目录 / 包内解释器就红并点名，不是 skip。
-        problems = agent_package_problems(cls.stage)
+        # 缺 mcp 目录 / 包内解释器就红并点名，不是 skip。
+        problems = agent_files_problems(cls.stage)
         if problems:
             raise AssertionError("\n".join(problems))
-        cls.operators, more = operators_from_the_skill(cls.stage)
-        if cls.operators is None:
+        cls.payload, more = check_portable.packaged_api_exit(cls.stage)
+        if cls.payload is None:
             raise AssertionError("\n".join(more))
+        cls.operators = operators_from_the_exit(cls.payload)
+        if not cls.operators:
+            raise AssertionError("that export point reports no visible operator at all")
         cls.work, tried = common.work_dir_outside(common.REPO_ROOT, cls.stage)
         if cls.work is None:
             raise AssertionError("cannot create a working directory outside the package and outside the repository "
@@ -634,10 +532,10 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
 
     def call_operator(self, name, values=()):
         declared = self.operators.get(name)
-        self.assertIsNotNone(declared, "%r is not an operator in the table the skill points at: %s"
+        self.assertIsNotNone(declared, "%r is not an operator the exit reports: %s"
                              % (name, sorted(self.operators)))
         self.assertEqual(len(values), len(declared),
-                         "the table the skill points at says %r takes %d value(s) (%s); this criterion handed %d"
+                         "the exit declares %r takes %d value(s) (%s); this criterion handed %d"
                          % (name, len(declared), ", ".join(declared) or "none", len(values)))
         named = "".join(", %s=%r" % (param, value) for param, value in zip(declared, values))
         code = "import mmdm\nmmdm.invoke_operator(%r%s)['data']\n" % (name, named)
@@ -852,9 +750,6 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                 kinds = [entry.get("kind") for entry in (helped.get("help") or [])]
                 self.assertIn("operator", kinds,
                               "help does not say that %r is an operator: %r" % (name, kinds))
-                self.assertNotIn("session", kinds,
-                                 "help still answers a session kind for %r (that family is gone): %r"
-                                 % (name, kinds))
 
 
     def test_a_wrong_data_root_is_red_and_names_where_it_looked(self):
@@ -912,27 +807,10 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
         shutil.copytree(self.stage, tree)
         return tree
 
-    def test_a_missing_skill_is_red_and_names_it(self):
-        tree = self.broken_tree("no-skill")
-        os.remove(os.path.join(tree, skill_doc.SKILL_DOC_PATH.replace("/", os.sep)))
-        problems = agent_package_problems(tree)
-        self.assertTrue(problems, "a package without its skill still passed the front door of this family")
-        blob = "\n".join(problems)
-        self.assertIn(skill_doc.SKILL_DOC_PATH, blob, "the red line has to name the file: %s" % blob)
-        rc, lines = check_portable.check_skill_doc(tree)
-        self.assertEqual(rc, 2, "the package's own skill criterion stayed green: %s" % "\n".join(lines)[-300:])
-        self.assertIn(skill_doc.SKILL_DOC_PATH, "\n".join(lines),
-                      "that criterion does not name the file it is missing")
-        rc, lines = check_portable.check_text_files(tree)
-        self.assertEqual(rc, 2, "the whitelist did not catch the missing skill: %s" % "\n".join(lines)[-300:])
-        self.assertIn(skill_doc.SKILL_DOC_PATH, "\n".join(lines))
-        self.assertEqual(agent_package_problems(self.stage), [])
-        self.assertTrue(operators_from_the_skill(self.stage)[0])
-
     def test_a_missing_mcp_folder_is_red_and_names_it(self):
         tree = self.broken_tree("no-mcp")
         shutil.rmtree(os.path.join(tree, common.MCP_DIR))
-        problems = agent_package_problems(tree)
+        problems = agent_files_problems(tree)
         self.assertTrue(problems, "a package without its mcp folder still passed the front door")
         blob = "\n".join(problems)
         for name in common.MCP_FILES:
@@ -988,29 +866,6 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
         proc = run_bash_shim(self.stage, ["list"], self.work)
         self.assertEqual(proc.returncode, 0, "after restoring it has to turn green: %s"
                          % proc.stderr.decode("utf-8", "replace")[-300:])
-
-    def test_a_pointer_that_lands_off_the_heading_is_red(self):
-        tree = self.broken_tree("shifted-pointer")
-        path = os.path.join(tree, skill_doc.SKILL_DOC_PATH.replace("/", os.sep))
-        with io.open(path, encoding="utf-8", newline="") as handle:
-            text = handle.read()
-        found = [item for item in skill_doc.skill_pointers(text) if item[0] == OPERATORS_HEADING]
-        self.assertEqual(len(found), 1, "the skill has no single pointer for %r: %r"
-                         % (OPERATORS_HEADING, found))
-        heading, start, end, summary = found[0]
-        head = skill_doc.SKILL_POINTER_PREFIX + heading + skill_doc.SKILL_POINTER_MIDDLE
-        tail = skill_doc.SKILL_POINTER_SUMMARY_SEP + summary
-        old_line = "%s%d-%d%s" % (head, start, end, tail)
-        new_line = "%s%d-%d%s" % (head, start + 1, end, tail)
-        self.assertIn(old_line, text, "that pointer line is not where this counter-proof thinks it is")
-        with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(text.replace(old_line, new_line))
-        table, more = operators_from_the_skill(tree)
-        self.assertIsNone(table, "a pointer that lands one line off still yielded the table: %r" % table)
-        self.assertIn("has to start on that section's own heading", "\n".join(more),
-                      "the red line does not say that the pointer landed off the heading: %s" % "\n".join(more))
-        self.assertEqual(operators_from_the_skill(self.stage)[1], [],
-                         "the untouched skill has to read back clean")
 
 
 if __name__ == "__main__":

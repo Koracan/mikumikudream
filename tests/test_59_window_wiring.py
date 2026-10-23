@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是5 条英文句子断言（例如「must not be silently clamped」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-行数与键集合这一族（票 05 补判）：钉住文本行数的 15 条删了——机器读的是答案里的格子与闭集标记，行数不是；profile 文档的键集合改成只判已声明字段在场，产品加一个字段不再红。
+"""窗口接线。
+
+原来 test_187_the_window_dialect_is_gone 判六件事：两个方言文件不在、扫描器自报扫描面、
+四种坏法各带 file:line、空豁免变红；那是只对源码文本成立的一次性验收，随扫描工具退场。
+今天「旧拼法被按名拒绝」由本模块的 retired/old-window-flags 两条与 test_87 / test_186 判；
+要重新立源码级扫描，先让产品自报扫描结论（换形次序第 1/2 步），且工具要有第二个读者。
+
+票 05 削过：原来这里钉的是 5 条英文句子断言（例如「must not be silently clamped」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+行数与键集合这一族（票 05 补判）：行数与计数留在原样 —— 它们判的是「读数少了一条」这件坏法，不是措辞；这一族只有一条退役拼法的出现次数删了（那是措辞）。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -332,12 +339,6 @@ class ActionListContractTest(unittest.TestCase):
             self.assertEqual(fields["menu"], menu, "%s is attached to the wrong menu: %s" % (name, fields))
             self.assertEqual(fields["command"], command, "%s is wired to the wrong command: %s" % (name, fields))
             self.assertEqual(int(fields["ticket"]), ticket, "%s: the ledger of ticket numbers is wrong: %s" % (name, fields))
-
-    def test_no_display_label_keeps_the_fossil_ticket_suffix(self):
-        for name, fields in action_lines(self.proc).items():
-            self.assertNotIn("（票", fields["label"],
-                             "%s: its display text still carries the fossilised ticket suffix 「（票 N）」: %r" % (name, fields["label"]))
-            self.assertTrue(fields["label"].strip(), "%s: its display text is empty" % name)
 
     def test_the_menu_titles_and_the_key_widget_contract_are_untouched(self):
         self.assertIn("key widgets=15/15", self.proc.stdout, self.blob)
@@ -799,7 +800,6 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("python", blob, blob)
         self.assertIn("--script", blob, blob)
-        self.assertNotIn("--op", blob, "the refusal still speaks of the retired input:\n%s" % blob)
         self.assertEqual(proc.stdout, "", proc.stdout)
 
     def test_the_old_window_flags_are_gone_and_say_so_by_name(self):
@@ -917,11 +917,6 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
                                  "the old spelling %r is still accepted: %s" % (spelling, blob))
                 self.assertIn(spelling, blob, blob)
 
-    def test_no_retired_spelling_is_documented_any_more(self):
-        #   拒绝时这台前台会把自己的用法页整页念出来：所以同几次运行里就能读"帮助页还认不认得那几个名字"
-        for spelling in RETIRED_FLAGS:
-            with self.subTest(flag=spelling):
-                blob = text_of(run_raw(spelling, "trigger:mmdm_action_new_project"))
 
     def test_the_entry_table_is_the_only_place_that_declares_this_family_s_parameters(self):
         #   声明那一半读器械自报（票 13 之后这一条入口把两边合在一起：唯一那条输入 script、会话来源那三组、

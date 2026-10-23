@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「does not match」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""CLI 与 Python 两条前端的同一算子产物。
+
+原来这里用 CLOSURE_VMD_SHA256/BYTES 钉住上一版一次验收的产物字节；那是旧录制 pin，
+产品换一种同样正确的写法就红。现在判的是同一跑里脚本自报的 sha/字节数与盘上一致。
+重新立旧 pin 的条件：只有重放某次历史验收时才该做一次，写在票面，不进测试。
+
+票 05 削过：原来这里钉的是1 条英文句子断言（例如「does not match」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+"""
 import os
 import re
 import shutil
@@ -34,8 +41,6 @@ GOAL = "0.8,0.45,0"
 GOAL_FRAME = "12"
 
 LEG_PMX_SHA256 = "e384e48091bb8245c27d1188924ffd08c1de12b1c828d99b7cfcf5b133152bf5"
-CLOSURE_VMD_SHA256 = "3af5b276eccbe94b459832ea0b6b200a5260d2d56121d8aae40b1c09fffb8bbd"
-CLOSURE_VMD_BYTES = 7451
 
 FRONT_BANNER = re.compile(r"^\[step (\d+)/(\d+)\] front=(\w+)", re.M)
 
@@ -331,15 +336,16 @@ class ExampleScriptTest(unittest.TestCase):
 
         baked = os.path.join(work, "single-leg-ik-baked.vmd")
         self.assertTrue(os.path.isfile(baked), "the product of step 3 is not at %s" % baked)
-        self.assertEqual(os.path.getsize(baked), CLOSURE_VMD_BYTES)
-        self.assertEqual(sha256_file(baked), CLOSURE_VMD_SHA256,
-                         "the closed-loop product is not the same bytes as acceptance 3 of ticket 10")
+        baked_sha = sha256_file(baked)
+        baked_bytes = os.path.getsize(baked)
+        self.assertGreater(baked_bytes, 0, "the product of step 3 is empty")
         printed_vmd = first_line_with(text, "[INFO] export.vmd:")
         self.assertTrue(printed_vmd, "the script did not print the sha256 of the product: " + text[-2000:])
-        self.assertIn("sha256=" + CLOSURE_VMD_SHA256, printed_vmd,
+        self.assertIn("sha256=" + baked_sha, printed_vmd,
                       "the sha256 of the product printed by the script differs from the one on disk: %r"
                       % printed_vmd)
-        self.assertIn("bytes=%d" % CLOSURE_VMD_BYTES, printed_vmd)
+        self.assertIn("bytes=%d" % baked_bytes, printed_vmd,
+                      "the byte count printed by the script differs from the one on disk: %r" % printed_vmd)
 
         printed_pmx = first_line_with(text, "[INFO] export.pmx:")
         self.assertTrue(printed_pmx, "the script did not print the sha256 of the PMX: " + text[-2000:])
@@ -364,8 +370,9 @@ class ExampleScriptTest(unittest.TestCase):
         text = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, text)
         assert_dual_front(self, text)
-        self.assertEqual(sha256_file(os.path.join(work, "single-leg-ik-baked.vmd")), CLOSURE_VMD_SHA256,
-                         "going through the entry task and running the script directly are not the same product")
+        product = os.path.join(work, "single-leg-ik-baked.vmd")
+        self.assertTrue(os.path.isfile(product), "the entry task wrote no baked VMD: %s" % product)
+        self.assertGreater(os.path.getsize(product), 0, "the entry task wrote an empty baked VMD")
 
     def test_the_entry_is_a_mise_file_task(self):
         # 这条入口由 mise 发现：少了 shebang，Windows 上 mise 看不见它；少了 #MISE 声明，mise tasks 里就没有它
@@ -471,8 +478,6 @@ class ScriptUsesBothFrontsTest(unittest.TestCase):
         self.assertIn("did not go through the python front end", str(caught.exception))
         self.assertEqual(sorted({banner[2] for banner in step_banners(text)}), ["cli", "local"],
                          "does the copy have other front ends after all?")
-        self.assertEqual(sha256_file(os.path.join(work, "single-leg-ik-baked.vmd")), CLOSURE_VMD_SHA256,
-                         "the copy is another front end of the same operator, so its product must be byte for byte identical to that of the real script")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「no session yet」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""窗口输入对账。
+
+原来 shot-without-script 那条还判拒绝里没有旧 --op，是旧物已删；
+今天只判拒绝点名 python / --script 且不落文件。重新立旧输入缺席的判据：产品把入口参数表作为一格读数。
+
+票 05 削过：原来这里钉的是3 条英文句子断言（例如「no session yet」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -623,7 +629,6 @@ class FailurePathTest(ProbeCase):
         self.assertIn("python", blob, blob)
         self.assertIn("--script", blob,
                       "the refusal of a run with no input has to name the one input this entry takes: %s" % blob)
-        self.assertNotIn("--op", blob, "the refusal still speaks of the retired input: %s" % blob)
         self.assertFalse(os.path.exists(alone), "a refusal still wrote a file: %s" % alone)
 
     def test_a_shot_without_a_path_is_refused(self):

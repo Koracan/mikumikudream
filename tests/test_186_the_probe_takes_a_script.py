@@ -6,10 +6,14 @@
 
 判四件事，读的都是产品自报的读数（探针自己的事实行与退出码），不读 src/ 下的文本、不取时间：
 
+原来帮助与无输入两条还判 --op 不在页里 / 不在拒绝里，是旧物已删；今天只判 --script 在页里、
+无输入时拒绝点名 --script，旧输入被具名拒绝那一臂仍读 rc=2 与点名。重新立旧输入缺席的判据：
+产品把入口参数表作为一格读数。
+
 一、只收文件：一个不存在的路径、一个目录，各是具名拒绝（rc=2），stdout 里一个 [STEP] 都没有。
 二、脚本里的异常不让探针半途无声地停：traceback 在 stderr、结论非零，收尾行照旧印出来。
 三、脚本里一条被拒的调用，探针点名那条算子，而它后面那几条照旧各印一行。
-四、入口的帮助由声明渲染：--script 在里面，退役的动词输入不在（它是具名拒绝）。
+四、入口的帮助由声明渲染：--script 在里面；退役的动词输入仍按名拒绝（rc=2）。
 
 两臂对照（冻结的旧二进制 vs 这一棵）是一次性验收，读过就记在票面与 ADR 里，不进测试：
 拿旧二进制当裁判，以后任何一次产品改动都要先通过一个已经不属于这棵树的形状。
@@ -254,8 +258,6 @@ class TheEntryHelpFollowsTheInputTest(unittest.TestCase):
         page = self.helped.stdout or ""
         self.assertIn("--script <value>", page,
                       "the entry's own help does not declare '--script <value>':\n%s" % page)
-        self.assertNotIn("--op", page,
-                         "the entry's own help still declares the retired input:\n%s" % page)
         self.assertIn("no inline source", page,
                       "the help does not say that --script takes a file and no inline source:\n%s" % page)
 
@@ -265,7 +267,6 @@ class TheEntryHelpFollowsTheInputTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, "python with no input was not refused (rc=%d): %s"
                          % (proc.returncode, blob[-3000:]))
         self.assertIn("--script", blob, "the refusal does not name the input this entry takes: %s" % blob[-3000:])
-        self.assertNotIn("--op", blob, "the refusal still speaks of the retired input: %s" % blob[-3000:])
         self.assertNotIn("[STEP]", (proc.stdout or ""),
                          "a run with no input printed a [STEP] line: something ran after all:\n%s" % blob[-3000:])
 

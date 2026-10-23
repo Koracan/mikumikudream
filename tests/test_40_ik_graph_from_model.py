@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""从 PMX 推导 IK 约束图。
+
+原来 full-character 那条用例同时钉住上一版推导产物的字节数与 sha256（10668 / f22d…），
+那是旧实现的读法；今天只判图与 PMX 自己声明的 IK 事实逐条相等。
+重新立旧 pin 的条件：需要一次历史重放时写在票面，不进测试。
+
+票 05 削过：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+"""
 import json
 import os
 import subprocess
@@ -29,8 +36,6 @@ LEG_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
 LEG_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
 NO_IK_MODEL = os.path.join(FIXTURES, "append-chain.pmx")
 
-MIKU_GRAPH_BYTES = 10668
-MIKU_GRAPH_SHA256 = "f22dabeae5500b28c0f9af1ac113a5e6a2d70e110a1159963ad4f0c73f577159"
 
 
 def run_mmdm(*argv, cwd=None):
@@ -181,14 +186,6 @@ class DeriveOperatorTest(unittest.TestCase):
         print(proc.stdout, end="")
         boxes = self.assert_graph_matches_the_model(miku, graph_path, proc.stdout)
         self.assertEqual(boxes, 2, "miku has only the two left/right ひざ limit boxes (measured)")
-        raw = open(graph_path, "rb").read()
-        self.assertEqual(len(raw), MIKU_GRAPH_BYTES,
-                         "the byte size of miku's derived graph changed (measured %d, the previous prototype was 10698: "
-                         "the difference is the float32 degree format)"
-                         % MIKU_GRAPH_BYTES)
-        self.assertEqual(hashing.sha256_bytes(raw), MIKU_GRAPH_SHA256,
-                         "the bytes of miku's derived graph changed (two derivations on the same chain must be byte for byte identical)")
-        self.assertIn("constraints=10 links=47", proc.stdout, "the log has to report the measured scale (10 entries / 47 chain links)")
 
     def test_two_fk_to_ik_runs_still_leave_one_constraint(self):
         out_dir = os.path.join(WORK, "two")

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+"""原来这里判 [FAIL] / [RESULT] 两句 stdout 散文；现在同一件事读读数：kind=case 的 status/reason
+与 kind=run 的计数（边界那句话由 runner 搬进 fail 那条记录的 reason）。
+"""
 # SELF-TEST-MODULE: tests/run_all.py -- the worker environment boundary
 import json
 import os
@@ -127,10 +130,11 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
 
-    def leak_line(self, proc, blob):
-        lines = [line for line in blob.splitlines() if line.startswith("[FAIL] ")]
-        self.assertEqual(len(lines), 1, "there has to be exactly one verdict line: %s" % blob)
-        return lines[0]
+    def leak_reason(self, proc, case):
+        rows = [row for row in harness.case_records(proc) if row.get("case") == case]
+        self.assertEqual(len(rows), 1, "there has to be exactly one case record: %s" % rows)
+        self.assertEqual(rows[0].get("status"), "fail", rows)
+        return str(rows[0].get("reason") or "")
 
     def assert_account_closes(self, proc):
         account = harness.account(result_body(proc))
@@ -142,20 +146,19 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
         proc = run_fake(repo, exe)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 1, blob)
-        leak = self.leak_line(proc, blob)
-        self.assertIn("MMDM_LEAKED_KEY", leak, "the verdict has to name which key: %s" % blob)
-        self.assertIn(self.LEAK_CASE, leak,
-                      "the verdict has to name the **case** that changed it: %s" % blob)
+        leak = self.leak_reason(proc, self.LEAK_CASE)
+        self.assertIn("MMDM_LEAKED_KEY", leak, "the case record has to name which key: %s" % leak)
         self.assertIn("module test_aa_leaks_a_key", leak,
-                      "the verdict has to name which module changed it: %s" % blob)
-        self.assertIn("was missing before", leak, "the verdict has to spell out what it looked like before and after: %s" % blob)
-        self.assertNotIn("test_zzz_trivial_d3", leak,
-                         "a module that changed nothing must not be named along with it: %s" % blob)
+                      "the case record has to name which module changed it: %s" % leak)
+        self.assertIn("was missing before", leak,
+                      "the case record has to spell out what it looked like before and after: %s" % leak)
+        self.assertEqual(harness.case_records(proc, "test_zzz_trivial_d3")[0].get("status"), "pass",
+                         "a module that changed nothing must not be named along with it")
         body = result_body(proc)
         for line in ("test_leaves_a_key_behind (test_aa_leaks_a_key.LeaksTest.test_leaves_a_key_behind) ... ok",
                      "test_trivial_runs (test_zzz_trivial_d3.D3TrivialTest.test_trivial_runs) ... ok"):
             self.assertIn(line, body, "judging the environment must not swallow the cases themselves: %s" % body)
-        self.assertIn("[RESULT] passed 1, failed 1", proc.stdout, blob)
+        self.assertEqual(harness.run_record(proc).get("failed"), 1, blob)
         rows = {row["case"]: row["status"] for row in harness.case_rows(body)}
         self.assertEqual(rows.get(self.LEAK_CASE), "fail",
                          "the leaking case's own [CASE] line has to carry the verdict: %s" % rows)
@@ -167,8 +170,7 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
         proc = run_fake(repo, exe)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 1, blob)
-        drop = self.leak_line(proc, blob)
-        self.assertIn(self.DROP_CASE, drop, blob)
+        drop = self.leak_reason(proc, self.DROP_CASE)
         self.assertIn("MMDM_EXE", drop, blob)
         self.assertIn("missing after", drop, "dropping a key has to be named too: %s" % blob)
         self.assert_account_closes(proc)
@@ -178,8 +180,8 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
         proc = run_fake(repo, exe)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("[RESULT] passed 2, failed 0, errored 0", proc.stdout, blob)
-        self.assertNotIn("[FAIL] ", blob, "an environment that goes back key by key must not be judged red: %s" % blob)
+        run = harness.run_record(proc)
+        self.assertEqual((run.get("passed"), run.get("failed"), run.get("errored")), (2, 0, 0), blob)
         rows = {row["case"]: row["status"] for row in harness.case_rows(result_body(proc))}
         self.assertEqual(set(rows.values()), {"pass"},
                          "an environment that goes back key by key must not leave a verdict: %s" % rows)

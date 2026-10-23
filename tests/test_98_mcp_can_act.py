@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是8 条英文句子断言（例如「no such entry」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-行数与键集合这一族（票 05 补判）：钉住文本行数的 15 条删了——机器读的是答案里的格子与闭集标记，行数不是；profile 文档的键集合改成只判已声明字段在场，产品加一个字段不再红。
+行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。
 """
 # -*- coding: utf-8 -*-
+"""mcp 前端能动作。
+
+原来 test_the_usage_text_lists_no_deleted_verb 只判旧动词 session/shot 不在用法里，是旧物已删；
+现在只判用法里真的有 op / py 两个动词，删除的动词返回 rc=3 由 TheScreenshotVerbWritesTheWindowTest 一带判。
+重新立旧动词缺席的判据：产品把动词表作为一格读数报出来。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -547,15 +553,12 @@ class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
                                  % (verb, fold(as_text(gone.stderr))))
                 self.assertEqual(gone.stdout, b"", "%s wrote to stdout although it is not an entry" % verb)
 
-    def test_the_usage_text_lists_no_deleted_verb(self):
+    def test_the_usage_text_lists_the_two_verbs(self):
         usage = as_text(run_mcp([], self.data).stdout)
         verbs = usage_verbs(usage)
         self.assertTrue(verbs, "the usage text reports no verb table at all: %s" % fold(usage))
         self.assertIn("py", verbs, verbs)
         self.assertIn("op", verbs, verbs)
-        for gone in ("session", "shot"):
-            self.assertNotIn(gone, verbs, "the usage text still lists the deleted verb %r: %r"
-                             % (gone, verbs))
 
 
 

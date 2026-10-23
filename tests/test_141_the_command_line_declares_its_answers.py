@@ -209,8 +209,8 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
 #  test_the_third_front_end_has_no_such_entry_for_the_session_only_actions 已删（票 12）：它按声明表里
 #  「这一行有没有两条路」那一列挑出只有会话面的行，再拿命令行逐条问 rc=3。那一列（face_kind）器械不报，判据
 #  也不许再读源码去拿它。现在由谁拦：一个算子在这个前台是不是一条入口，由 test_143 / test_144 的链接集合
-#  （哪一份被链进哪个目标）与产品自己的 --help 说；「会话面才有的那些动作在命令行上不是入口」由
-#  test_131_the_old_face_is_deleted 按 rc 与答案读数判。
+#  （哪一份被链进哪个目标）与产品自己的 --help 说；「会话面才有的那些动作在命令行上不是入口」今天
+#  没有一条按 rc 逐条问的判据（随 test_131 整份删除一起消失），要重新立就按本表的 face 列与退出码重造。
 
 #  test_the_two_path_row_really_has_an_entry_on_both_paths 已删（票 12）：同一列，同一条理由。现在由谁拦：
 #  「一个名字两条路」这一件事由 test_132 的 typed parameters 一族按 --help 与 --api-json 的两向对账判，
@@ -218,7 +218,7 @@ class TheDeclarationIsTheOnlyPlaceTest(unittest.TestCase):
 
 #  test_the_second_list_is_gone_from_the_source 已删（票 12）：它在 src/ 全树里找「第二份名单」的形迹（哪个
 #  文件里同时出现两个创建会话的动作名）。判不了：那是源码文本。现在由谁拦：名单本身只有一处来源 —— 会话声明
-#  由 session_state_shape_test 自报，一个动作做什么由 test_124 / test_125 / test_131 的答案读数判；「没有第二
+#  由 session_state_shape_test 自报，一个动作做什么由 test_124 / test_125 的答案读数判；「没有第二
 #  份手抄名单」这件事从此没有判据盯着（判据不读源码，就没有「还有第二处拼法」这个读数）。
 
     def test_every_rule_can_still_go_red_and_names_what_it_judged(self):

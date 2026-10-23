@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「the old verb dialect is gone」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""窗口入口表。
+
+原来内部入口帮助那条还判 --op / “op grammar”不在页里，是旧物已删；
+今天只判 --script <value> 在页里，旧输入被具名拒绝仍读 rc=2 与点名。
+重新立旧拼写缺席的判据：产品把入口参数表作为一格读数。
+
+票 05 削过：原来这里钉的是1 条英文句子断言（例如「the old verb dialect is gone」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os

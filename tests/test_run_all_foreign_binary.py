@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+"""原来这里判 stderr 上那两句 foreign 解释与 [RESULT] 行里的 not-run 从句；
+现在同一件事读 header 的 not-run 格子 + kind=case 的 status；foreign 的解释仍留在 stderr 给人读。
+"""
 # SELF-TEST-MODULE: tests/run_all.py -- the foreign-binary watch
 import os
 import shutil
@@ -43,15 +46,17 @@ class ForeignBinaryTest(unittest.TestCase):
         }, ninja=("mmdm.exe",))
         proc = harness.run(repo, "-j", "2")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("is not a target of this build graph", proc.stderr)
-        self.assertIn("does not take part in the staleness verdict", proc.stderr)
-        line = harness.result_line(proc)
-        self.assertNotIn("full tier 0 cases", line)
-        self.assertIn("mmdm_gui.exe is not a target of this configuration", line)
-        self.assertIn("not run 1 case (test_aaa_window)", line)
-        self.assertIn('rebuild: mise run build', line)
-        self.assertIn("passed 1", line, "only the module that never touches it counts as passed")
-        self.assertNotIn("[FAIL] ", proc.stdout, "not run means it must not be judged red")
+        not_run = harness.header_cell(proc, "not-run")
+        self.assertNotIn("full tier 0 cases", not_run)
+        self.assertIn("mmdm_gui.exe is not a target of this configuration", not_run)
+        self.assertIn("not run 1 case (test_aaa_window)", not_run)
+        self.assertIn('rebuild: mise run build', not_run)
+        self.assertEqual(harness.run_record(proc).get("passed"), 1,
+                         "only the module that never touches it counts as passed")
+        self.assertEqual([row.get("status") for row in harness.case_records(proc)
+                          if row.get("module") == "test_aaa_window"],
+                         [run_all.NOT_RUN_STATUS],
+                         "not run means it must not be judged red")
         body = harness.result_body(proc)
         self.assertIn("[NOT-RUN] not run: it executed", harness.module_text(body, "test_aaa_window"))
         self.assertIn("mmdm_gui.exe", harness.module_text(body, "test_aaa_window"))

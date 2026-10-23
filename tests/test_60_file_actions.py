@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""文件动作。
+
+原来 ContractTest 里两条判「ticket 号只动了哪几个 / ticket 05 已经做完」，是一次性验收；
+action ledger 的集合与 menu/command 接线仍由 test_59 与 test_63 判。
+重新立 ticket 账的条件：迁移票面重放，不进测试。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -64,7 +70,6 @@ ACTIONS = {
     "mmdm_action_help_usage": ("mmdm_menu_help", "help_usage", 0),
     "mmdm_action_help_about": ("mmdm_menu_help", "help_about", 0),
 }
-STILL_NOT_IMPLEMENTED = {name: spec[2] for name, spec in ACTIONS.items() if spec[2] != 0}
 
 DIALOG_LINE = re.compile(
     r"^\[DIALOG\] kind=(?P<kind>\S+) what='(?P<what>.*?)' filter='(?P<filter>.*?)' "
@@ -621,37 +626,6 @@ class FailurePathsTest(unittest.TestCase):
 
 
 class ContractTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.proc = refusing_family(one_call("trigger_action", action="mmdm_action_new_project"))
-
-    def test_the_action_ledger_only_changed_the_three_ticket_numbers(self):
-        proc, blob = self.proc, text_of(self.proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        found = action_lines(proc)
-        expected = set(ACTIONS)
-        self.assertEqual(expected - set(found), set(),
-                         "these actions are missing from the window: %s\n%s" % (sorted(expected - set(found)), blob))
-        self.assertEqual(set(found) - expected, set(),
-                         "the window has these extra actions: %s\n%s" % (sorted(set(found) - expected), blob))
-        for name, fields in found.items():
-            menu, command, ticket = ACTIONS[name]
-            self.assertEqual(fields["menu"], menu, "%s is wired to the wrong menu: %s" % (name, fields))
-            self.assertEqual(fields["command"], command, "%s is wired to the wrong command: %s" % (name, fields))
-            self.assertEqual(int(fields["ticket"]), ticket, "the ticket ledger of %s is wrong: %s" % (name, fields))
-            self.assertNotIn("（票", fields["label"], "the display text of %s still carries a fossilised suffix: %s" % (name, fields))
-        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 23,
-                         "every entry of the action ledger must be ticket=0 by now (the old 16 plus "
-                         "align-session-camera, the two preview cells, reset physics, the two import entries "
-                         "and the three display switches")
-
-    def test_the_ticket_05_action_is_now_real_and_has_its_own_judgement(self):
-        self.assertEqual(STILL_NOT_IMPLEMENTED, {},
-                         "after ticket 05 there must be no entry left saying this ticket is not done yet")
-        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        fields = action_lines(self.proc)["mmdm_action_export_baked_vmd"]
-        self.assertEqual(int(fields["ticket"]), 0, fields)
-        self.assertNotIn("（票", fields["label"], fields)
 
     def test_the_smoke_test_contract_is_untouched(self):
         proc = run_raw("--smoke-test")

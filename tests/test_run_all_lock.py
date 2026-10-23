@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- the whole-run lock
-"""两份整跑共用 build/test-tmp/<module>/：实测第二份会删掉第一份的产物，所以第二份必须启动即点名拒绝。"""
+"""两份整跑共用 build/test-tmp/<module>/：实测第二份会删掉第一份的产物，所以第二份必须启动即点名拒绝。
+原来嵌套那一跑还判 [RESULT] passed / already holds this checkout 两句 stdout 散文；现在只判两跑的退出码
+（0 放行 / 2 拒跑）与「拒跑没有写出读数」，放行那一跑只从它自己的 [FILE] 指针去读读数。
+"""
 import json
 import os
 import subprocess
@@ -91,10 +94,8 @@ class NestedRunTest(unittest.TestCase):
                       ensure_ascii=False, indent=2)
         #   1) 持锁者的后代（判据自己起的那种嵌套整跑）必须放行：它与外层整跑共用这个 checkout。
         self.assertEqual(inherited["rc"], 0, inherited["stdout"] + inherited["stderr"])
-        self.assertIn("[RESULT] passed", inherited["stdout"])
         #   2) 逐字一样的一条命令，只是摘掉「我属于这次运行」那个标记 ⇒ 点名拒绝。
         self.assertEqual(independent["rc"], 2, independent["stdout"] + independent["stderr"])
-        self.assertIn("already holds this checkout", independent["stderr"])
 """
 
 
@@ -171,9 +172,8 @@ class OneWholeRunPerCheckoutTest(unittest.TestCase):
             self.assertIn(str(first.pid), err,
                           "the refusal has to name the pid that holds the lock (that is the run on %s):\n%s"
                           % (lock_path(repo), err))
-            self.assertNotIn("[RESULT]", out, "a refused run is not a run: there must be no verdict line")
-            self.assertNotIn("[FILE]", out, "a refused run must not leave a result file behind")
-            self.assertNotIn("[MODULE]", out + err, "not one module may have been dispatched")
+            self.assertIsNone(harness.reading_from_text(out)["path"],
+                              "a refused run is not a run: there must be no reading and no verdict line")
             self.assertEqual(read_text(stamp(repo)), owned,
                              "the refused run touched the first run's products directory")
             self.assertEqual(result_files(repo), before,
@@ -182,7 +182,7 @@ class OneWholeRunPerCheckoutTest(unittest.TestCase):
             open(release(repo), "w").close()
             rc, out, err = harness.finish(first)
         self.assertEqual(rc, 0, "the first run has to finish normally:\n%s\n%s" % (out, err))
-        self.assertIn("passed 2", harness.result_line_text(out))
+        self.assertEqual(harness.reading_from_text(out)["records"][0].get("passed"), 2)
         self.assertFalse(os.path.exists(lock_path(repo)),
                          "a run that ends releases its own lock: %s" % lock_path(repo))
 
@@ -213,6 +213,10 @@ class TheHoldersDescendantsAreLetThroughTest(unittest.TestCase):
         self.assertEqual(independent["rc"], 2,
                          "the same command without the marker is an independent whole run => refused:\n%s\n%s"
                          % (independent["stdout"], independent["stderr"]))
+        self.assertTrue(harness.reading_from_text(inherited["stdout"])["path"],
+                        "a nested run that was let through has to leave its own reading")
+        self.assertIsNone(harness.reading_from_text(independent["stdout"])["path"],
+                          "a refused nested run must not write a reading")
         self.assertIn(lock_path(repo), independent["stderr"])
 
 
@@ -238,7 +242,7 @@ class StaleLockTest(unittest.TestCase):
             open(release(repo), "w").close()
             rc, out, err = harness.finish(run)
         self.assertEqual(rc, 0, "a stale lock must not stop the run:\n%s\n%s" % (out, err))
-        self.assertIn("passed 2", harness.result_line_text(out))
+        self.assertEqual(harness.reading_from_text(out)["records"][0].get("passed"), 2)
         self.assertFalse(os.path.exists(path), "the run releases the lock it took over")
 
     def test_a_lock_held_by_a_live_pid_is_refused_by_name(self):
@@ -256,7 +260,8 @@ class StaleLockTest(unittest.TestCase):
             self.assertIn(path, proc.stderr, "the refusal has to name the lock file by path")
             self.assertIn(str(alive.pid), proc.stderr,
                           "the refusal has to name the pid that holds it")
-            self.assertNotIn("[RESULT]", proc.stdout, "a refused run is not a run")
+            self.assertIsNone(harness.reading_from_text(proc.stdout)["path"],
+                              "a refused run is not a run")
             self.assertFalse(os.path.exists(products(repo)),
                              "the refusal has to happen before a single module runs (that module writes here)")
             self.assertEqual(result_files(repo), before, "a refused run must not write a result file")
