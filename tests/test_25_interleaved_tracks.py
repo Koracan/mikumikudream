@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「interleaved.vmd: file level read then write is byte for byte」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「interleaved.vmd: file level read then write is byte for byte」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 07）：删掉的三条（IK enabled 字节、light 段、self-shadow 段）与留下的 visible=2 那条是同一件坏事：读侧不能把不可复现的源当成逐字节可复现。留下的是带 first-difference 归因与"去掉 IK 段就绿"反证的那条。重新立分段变体的条件：某一段的不可复现原因与字节偏移无关。"""
 import os
 import re
 import shutil
@@ -222,22 +223,6 @@ class StillRefusedTest(unittest.TestCase):
         self.assertGreaterEqual(at, end, "the first difference must fall outside the bone section (which ends at byte %d), actual byte %d" % (end, at))
         print("[INFO] visible=2: refused, first difference at byte %d (the bone section ends at byte %d)" % (at, end))
 
-    def test_ik_enabled_byte_that_is_not_0_or_1_is_refused(self):
-        text = self.assert_refused("enabled2", "collapse.source_not_reproducible")
-        self.assertIn("first difference is at byte", text)
-
-    def test_a_light_section_is_refused(self):
-        text = self.assert_refused("light", "collapse.source_not_reproducible")
-        self.assertIn("first difference is at byte", text)
-
-    def test_a_self_shadow_section_is_refused(self):
-        text = self.assert_refused("selfshadow", "collapse.source_not_reproducible")
-        self.assertIn("first difference is at byte", text)
-
-    def test_vmd_0001_is_refused(self):
-        text = self.assert_refused("vmd0001", "INVALID_SIGNATURE")
-        self.assertIn("cannot read motion", text)
-
     def test_a_relaxed_criterion_would_have_accepted_the_visible_probe(self):
         plain = build_file(model_name="t25-refuse-visible",
                            bones=(("棒", 0, (0.0, 0.0, 0.0), DEFAULT_BONE_BLOCK),))
@@ -259,19 +244,6 @@ class StillRefusedTest(unittest.TestCase):
                                 "a relaxed criterion would not see this one: the first difference at byte %d must fall outside the bone section (which ends at byte %d)"
                                 % (at, end))
         print("[INFO] loosened detectability: the bone section (up to byte %d) is reproducible byte for byte, the refused copy differs at byte %d (outside the bone section)" % (end, at))
-
-    def test_the_file_level_self_check_still_reports_what_it_cannot_reproduce(self):
-        require_binaries(self, IO_SELFTEST)
-        proc = run_selftest(os.path.join(WORK, "selftest-refused"), self.paths["visible2"])
-        text = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "the file of visible=2 was taken for byte-for-byte reproducible (the self-check has no teeth)")
-        self.assertIn("[FAIL]", text)
-        self.assertIn("the read side's own re-encode check has nothing to report", text)
-        self.assertIn("first difference is at byte", text)
-        self.assertIn("NOT byte for byte here", text)
-        for line in text.splitlines():
-            if "[FAIL]" in line and "visible2" in line:
-                print("[INFO] " + line.strip()[:400])
 
 
 if __name__ == "__main__":

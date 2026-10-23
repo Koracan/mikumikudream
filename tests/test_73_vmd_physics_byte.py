@@ -6,7 +6,7 @@
 重新立旧 code 的判据：产品把它作为一格读数报出来。
 
 票 05 削过：原来这里钉的是1 条英文句子断言（例如「content-rich.vmd: file level read then write is byte for byte」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-"""
+第四刀（票 07）：删掉的两条是同一件坏事的前置 —— 第 63 字节非零已由读写的逐字节相等自带（源字节 non-zero 在断言里），"每个烘焙产物的每个键都是 0"由"物理骨与非物理骨两族都看着"那条覆盖。重新立的条件：只判一条键族的样本出现。"""
 import json
 import os
 import shutil
@@ -128,17 +128,6 @@ class FixtureCarriesANonZeroPhysicsByteTest(unittest.TestCase):
                                   text=True, encoding="utf-8", errors="replace")
         cls.roundtrip = os.path.join(cls.roundtrip_dir, "content-rich.vmd.roundtrip.vmd")
 
-    def test_the_fixture_really_carries_non_zero_values_in_byte_63(self):
-        entries = byte63_entries(self.source)
-        non_zero = [entry for entry in entries if entry["value"] != 0]
-        self.assertTrue(non_zero,
-                        "not one of the %d bone keys of content-rich.vmd has a non-zero byte 63 -- this round-trip criterion has no carrier\n"
-                        "the distribution of the values of byte 63: %r"
-                        % (len(entries), sorted({entry["value"] for entry in entries})))
-        print("[t73] content-rich.vmd has %d bone keys, %d of them have a non-zero byte 63, values %r (the first is %s@%d at offset %d)"
-              % (len(entries), len(non_zero), sorted({entry["value"] for entry in non_zero}),
-                 non_zero[0]["name"], non_zero[0]["frame"], non_zero[0]["byte63_offset"]))
-
     def test_read_then_write_returns_that_byte_byte_for_byte(self):
         self.assertTrue(os.path.isfile(self.roundtrip), "the self test did not write the re-encoded result to disk: %s" % self.roundtrip)
         source = read_bytes(self.source)
@@ -185,20 +174,6 @@ class BakedProductsWriteZeroThereTest(unittest.TestCase):
         cls.drop_product = bake(cls.drop_dir, DROP_PMX, DROP_VMD, 0, 30)
         cls.content_product = bake(cls.content_dir, CONTENT_PMX, CONTENT_VMD, 0, 30)
         cls.physics_bones = physics_bone_names(DROP_PMX)
-
-    def test_every_key_of_every_baked_product_has_a_zero_byte_63(self):
-        problems = []
-        stats = []
-        for product in (self.drop_product, self.content_product):
-            entries = byte63_entries(product)
-            self.assertTrue(entries, "%s has not one bone key" % product)
-            problems += ["%s: %s" % (os.path.basename(product), line)
-                         for line in byte63_problem_lines(product)]
-            stats.append((os.path.basename(product), len(entries),
-                          sorted({entry["value"] for entry in entries})))
-        self.assertEqual([], problems,
-                         "a key in the baked product is not 0 at that byte (the write side has to be 0 throughout):\n" + "\n".join(problems))
-        print("[t73] byte 63 of the baked products is 0 throughout (bone key count, set of values): %r" % (stats,))
 
     def test_the_physics_and_the_non_physics_keys_are_both_watched(self):
         entries = byte63_entries(self.drop_product)

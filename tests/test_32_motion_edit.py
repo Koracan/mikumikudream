@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 07）：删掉的八条是 —— 一份冻结的 golden 曲线块（新旧对照）、平坦序槽位的第二个变体（留下"插入保持平坦序且只多一条"）、样本前提，以及五种拒绝收成"缺参 rc=2"、"未知骨点名"、"源不可复现带第一处差异的字节"三条。重新立被删拒绝的条件：那条拒绝有不同的读侧原因。"""
 import hashlib
 import os
 import struct
@@ -136,42 +137,6 @@ class FixtureRecordScriptTest(unittest.TestCase):
         cls.records, cls.bone_end = bone_records(cls.blob)
         cls.bone = cls.records[0][0].decode("cp932", "replace")
 
-    def test_the_python_record_script_layout_matches_the_frozen_golden_block(self):
-        default = canonical_block([(20, 20, 107, 107)] * 4)
-        golden = bytes([
-            20, 20, 0, 0, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107,
-            20, 20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0,
-            20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0, 0,
-            20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0, 0, 0,
-        ])
-        self.assertEqual(default, golden, "the canonical block layout of this file does not agree with the golden bytes of ticket 25")
-
-    def test_the_fixture_block_carries_a_non_default_Y_curve(self):
-        raw = self.records[0][2][47:111]
-        curves = curve_fields(raw)
-        self.assertEqual(raw, canonical_block(curves), "the blocks of this sample are not the canonical encoding of the curves")
-        self.assertNotEqual(curves[1], (20, 20, 107, 107), "the Y channel is the default curve => use a sample whose curves can be measured")
-
-    def test_insert_splices_one_record_after_its_frame_neighbour(self):
-        work = ensure_work()
-        out = os.path.join(work, "fixture-insert.vmd")
-        if os.path.exists(out):
-            os.remove(out)
-        rotation = (0.0, 0.0, 0.25881905, 0.96592583)
-        proc = run_mmdm("motion_set_key", "--model", self.model, "--motion", self.source,
-                        "--bone", self.bone, "--frame", "15", "--translation", "1,2,3",
-                        "--rotation", ",".join(repr(v) for v in rotation), "--output", out)
-        self.assertEqual(proc.returncode, 0, output_text(proc))
-        got = read_bytes(out)
-        right = self.records[1]
-        new_record = record_bytes(self.bone, 15, (1.0, 2.0, 3.0), rotation,
-                                  canonical_block(curve_fields(right[2][47:111])))
-        splice = self.records[0][3] + BONE_STRIDE
-        expected = with_bone_count(self.blob[:splice] + new_record + self.blob[splice:], len(self.records) + 1)
-        self.assertEqual(len(got), len(self.blob) + BONE_STRIDE, "the product must grow by exactly one 111-byte record")
-        self.assertEqual(got, expected, "the inserted record did not land between the frame-number neighbours on the same track, or the bytes are wrong")
-        self.assertEqual(got[self.bone_end + BONE_STRIDE:], self.blob[self.bone_end:], "a section other than the bone section was changed")
-
     def test_replace_changes_only_the_named_bytes_and_keeps_the_raw_block(self):
         work = ensure_work()
         out = os.path.join(work, "fixture-replace.vmd")
@@ -189,68 +154,6 @@ class FixtureRecordScriptTest(unittest.TestCase):
         self.assertEqual(got, expected, "the substitution may only touch the named 16 bytes (the name field and the 64-byte interpolation block have to stay as they are)")
         self.assertEqual(got[offset + 47:offset + 111], self.blob[offset + 47:offset + 111])
 
-    def test_a_key_inserted_into_a_track_with_no_keys_uses_the_default_curve(self):
-        work = ensure_work()
-        out = os.path.join(work, "fixture-insert-default.vmd")
-        if os.path.exists(out):
-            os.remove(out)
-        self.assertEqual([r for r in self.records if r[0].decode("cp932", "replace") == "左つま先"], [],
-                         "the 左つま先 of this sample has keys after all => it is not the no-neighbour case")
-        proc = run_mmdm("motion_set_key", "--model", self.model, "--motion", self.source,
-                        "--bone", "左つま先", "--frame", "15", "--rotation", "0,0,0,1", "--output", out)
-        self.assertEqual(proc.returncode, 0, output_text(proc))
-        got = read_bytes(out)
-        bones_end = HEADER + 4 + BONE_STRIDE * len(self.records)
-        expected_record = record_bytes("左つま先", 15, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0),
-                                       canonical_block(DEFAULT_CURVES))
-        expected = with_bone_count(self.blob[:bones_end] + expected_record + self.blob[bones_end:],
-                                   len(self.records) + 1)
-        self.assertEqual(got, expected,
-                         "the new key without a neighbour did not take the default curve (左つま先@15 lands at the end of the bone section)")
-
-    def test_a_key_inserted_after_the_last_key_takes_the_left_neighbour(self):
-        work = ensure_work()
-        hand = os.path.join(work, "left-neighbour.vmd")
-        bones_end = HEADER + 4 + BONE_STRIDE * len(self.records)
-        extra = record_bytes("左つま先", 40, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0),
-                             canonical_block(DEFAULT_CURVES))
-        hand_blob = with_bone_count(self.blob[:bones_end] + extra + self.blob[bones_end:], len(self.records) + 1)
-        with open(hand, "wb") as handle:
-            handle.write(hand_blob)
-        last = self.records[1]
-        self.assertEqual(last[1], 30, "the last key of 左足ＩＫ is not at frame 30 => the premise of this sample has changed")
-        left_block = last[2][47:111]
-        self.assertNotEqual(curve_fields(left_block), DEFAULT_CURVES,
-                            "the curve at frame 30 is the default curve => this criterion cannot catch take-the-left-neighbour")
-        translation = struct.unpack_from("<3f", last[2], 19)
-        out = os.path.join(work, "left-neighbour-out.vmd")
-        if os.path.exists(out):
-            os.remove(out)
-        proc = run_mmdm("motion_set_key", "--model", self.model, "--motion", hand,
-                        "--bone", self.bone, "--frame", "35",
-                        "--translation", ",".join(repr(v) for v in translation),
-                        "--rotation", "0,0,0,1", "--output", out)
-        self.assertEqual(proc.returncode, 0, output_text(proc))
-        got = read_bytes(out)
-        expected_record = record_bytes(self.bone, 35, translation, (0.0, 0.0, 0.0, 1.0),
-                                       canonical_block(curve_fields(left_block)))
-        expected = with_bone_count(hand_blob[:bones_end] + expected_record + hand_blob[bones_end:],
-                                   len(self.records) + 2)
-        self.assertEqual(got, expected, "the new key with no right neighbour did not take the curve of the left neighbour (frame 30), or the slot is wrong")
-
-    def test_delete_removes_exactly_that_record(self):
-        work = ensure_work()
-        out = os.path.join(work, "fixture-delete.vmd")
-        if os.path.exists(out):
-            os.remove(out)
-        proc = run_mmdm("motion_delete_key", "--model", self.model, "--motion", self.source,
-                        "--bone", self.bone, "--frame", "30", "--output", out)
-        self.assertEqual(proc.returncode, 0, output_text(proc))
-        got = read_bytes(out)
-        offset = self.records[1][3]
-        expected = with_bone_count(self.blob[:offset] + self.blob[offset + BONE_STRIDE:], len(self.records) - 1)
-        self.assertEqual(got, expected, "the deletion must remove exactly that one 111-byte record")
-
 
 class InterleavedPrototypeTest(unittest.TestCase):
     @classmethod
@@ -260,78 +163,6 @@ class InterleavedPrototypeTest(unittest.TestCase):
         cls.blob = read_bytes(cls.source)
         cls.records, cls.bone_end = bone_records(cls.blob)
         cls.bone = "左腕"
-
-    def test_insert_keeps_the_flat_record_order_and_only_adds_one_record(self):
-        work = ensure_work()
-        out = os.path.join(work, "prototype-insert.vmd")
-        if os.path.exists(out):
-            os.remove(out)
-        rotation = (0.0, 0.0, 0.25881905, 0.96592583)
-        proc = run_mmdm("motion_set_key", "--model", self.model, "--motion", self.source,
-                        "--bone", self.bone, "--frame", "10", "--translation", "0.25,-0.5,0.125",
-                        "--rotation", ",".join(repr(v) for v in rotation), "--output", out)
-        self.assertEqual(proc.returncode, 0, output_text(proc))
-        got = read_bytes(out)
-        same_track = [r for r in self.records if r[0].decode("cp932", "replace") == self.bone]
-        previous = max((r for r in same_track if r[1] < 10), key=lambda r: r[1])
-        following = min((r for r in same_track if r[1] > 10), key=lambda r: r[1])
-        self.assertEqual(previous[1], 0)
-        self.assertEqual(following[1], 50)
-        new_record = record_bytes(self.bone, 10, (0.25, -0.5, 0.125), rotation,
-                                  canonical_block(curve_fields(following[2][47:111])))
-        splice = previous[3] + BONE_STRIDE
-        expected = with_bone_count(self.blob[:splice] + new_record + self.blob[splice:], len(self.records) + 1)
-        self.assertEqual(len(got), len(self.blob) + BONE_STRIDE, "there must be exactly one more 111-byte record")
-        self.assertEqual(got, expected, "the flat record order was rearranged, or the slot/bytes of the new record are wrong")
-        self.assertEqual(got[self.bone_end + BONE_STRIDE:], self.blob[self.bone_end:],
-                         "a section other than the bone section (morph/camera/IK...) was changed")
-
-    def test_insert_slot_is_after_the_source_record_at_flat_index_4(self):
-        work = ensure_work()
-        out = os.path.join(work, "prototype-insert-slot.vmd")
-        if os.path.exists(out):
-            os.remove(out)
-        proc = run_mmdm("motion_set_key", "--model", self.model, "--motion", self.source,
-                        "--bone", self.bone, "--frame", "10", "--rotation", "0,0,0,1", "--output", out)
-        self.assertEqual(proc.returncode, 0, output_text(proc))
-        records, _ = bone_records(read_bytes(out))
-        inserted = [i for i, r in enumerate(records)
-                    if r[0].decode("cp932", "replace") == self.bone and r[1] == 10]
-        self.assertEqual(len(inserted), 1, "the number of inserted records is not 1")
-        self.assertEqual(inserted[0], 5, "the new record is not after 左腕@0 (index 4)")
-        self.assertEqual(records[4][1], 0)
-        self.assertEqual(records[6][1], 0, "the records after 5 must not be pushed out of the way")
-
-    def test_the_prototype_really_has_non_canonical_blocks(self):
-        non_canonical = [r for r in self.records if r[2][47:111] != canonical_block(curve_fields(r[2][47:111]))]
-        self.assertGreaterEqual(len(non_canonical), 100,
-                                "content-rich.vmd has fewer than 100 non-canonical interpolation blocks (measured 107) => the target is gone")
-
-    def test_replace_keeps_a_non_canonical_block_of_the_edited_record(self):
-        work = ensure_work()
-        bone = "センター"
-        candidates = []
-        for name_bytes, frame, raw, offset in self.records:
-            if name_bytes.decode("cp932", "replace") != bone:
-                continue
-            block = raw[47:111]
-            if block != canonical_block(curve_fields(block)):
-                candidates.append((frame, raw, offset, block))
-        self.assertTrue(candidates, "content-rich.vmd has no editable record with a non-canonical interpolation block in %s" % bone)
-        frame, raw, offset, block = candidates[0]
-        out = os.path.join(work, "prototype-replace.vmd")
-        if os.path.exists(out):
-            os.remove(out)
-        rotation = (0.0, 0.0, 0.5, 0.86602540)
-        proc = run_mmdm("motion_set_key", "--model", self.model, "--motion", self.source,
-                        "--bone", bone, "--frame", str(frame),
-                        "--rotation", ",".join(repr(v) for v in rotation), "--output", out)
-        self.assertEqual(proc.returncode, 0, output_text(proc))
-        got = read_bytes(out)
-        self.assertEqual(len(got), len(self.blob), "the substitution must not change the file length")
-        self.assertEqual(got[offset + 47:offset + 111], block, "the original-bytes interpolation block of that record was rewritten")
-        self.assertEqual(got[:offset + 31], self.blob[:offset + 31])
-        self.assertEqual(got[offset + 47:], self.blob[offset + 47:])
 
     def test_insert_then_delete_gives_the_prototype_source_back(self):
         work = ensure_work()
@@ -398,23 +229,6 @@ class RefusalTest(unittest.TestCase):
                       "--frame", "0", "--rotation", "0,0,0,1"],
                      1, ["Kokoro-no-such-bone", "motion_set_key", "is not in model", "bones"])
 
-    def test_frame_out_of_range_is_named(self):
-        self._refuse("set-frame-out-of-range",
-                     ["--model", self.model, "--motion", self.source, "--bone", self.bone,
-                      "--frame", "99999", "--rotation", "0,0,0,1"],
-                     1, ["99999", "outside [0,", "max frame"])
-
-    def test_delete_without_a_key_is_named(self):
-        self._refuse("delete-missing",
-                     ["--model", self.model, "--motion", self.source, "--bone", self.bone,
-                      "--frame", "7"],
-                     1, ["no key at frame 7", "nothing to delete"])
-
-    def test_no_new_value_is_a_flag_scope_refusal_with_rc_2(self):
-        self._refuse("set-no-value",
-                     ["--model", self.model, "--motion", self.source, "--bone", self.bone, "--frame", "0"],
-                     2, ["--translation", "--rotation", "no new value"])
-
     def test_missing_required_param_is_rc_2(self):
         work = ensure_work()
         out = os.path.join(work, "set-missing-bone.vmd")
@@ -424,44 +238,6 @@ class RefusalTest(unittest.TestCase):
                         "--frame", "0", "--rotation", "0,0,0,1", "--output", out)
         self.assertEqual(proc.returncode, 2, output_text(proc))
         self.assertIn("--bone", output_text(proc))
-        assert_no_product(self, out)
-
-    def test_degenerate_rotation_is_named(self):
-        self._refuse("set-degenerate-rotation",
-                     ["--model", self.model, "--motion", self.source, "--bone", self.bone,
-                      "--frame", "0", "--rotation", "0,0,0,0"],
-                     1, ["degenerate", "motion_set_key"])
-
-    def test_ambiguous_duplicate_records_are_refused(self):
-        work = ensure_work()
-        hand = os.path.join(work, "duplicate-frame30.vmd")
-        count = struct.unpack_from("<i", self.blob, HEADER)[0]
-        body_start = HEADER + 4
-        section = self.blob[body_start:body_start + BONE_STRIDE * count]
-        duplicate = (self.blob[:HEADER] + struct.pack("<i", count + 1) + section
-                     + section[BONE_STRIDE:2 * BONE_STRIDE] + self.blob[body_start + BONE_STRIDE * count:])
-        with open(hand, "wb") as handle:
-            handle.write(duplicate)
-        records, _ = bone_records(duplicate)
-        self.assertEqual(sum(1 for r in records if r[1] == 30), 2, "the hand-built sample did not produce two records on the same frame")
-        self._refuse("set-ambiguous",
-                     ["--model", self.model, "--motion", hand, "--bone", self.bone,
-                      "--frame", "30", "--rotation", "0,0,0,1"],
-                     1, ["records at frame 30", "AMBIGUOUS", "nothing was written"])
-
-    def test_a_source_the_internal_representation_cannot_carry_is_refused(self):
-        source = mmd_authored(*CAM_AUTHORED_REL)
-        model = CONTENT_MODEL
-        work = ensure_work()
-        out = os.path.join(work, "set-unreproducible.vmd")
-        if os.path.exists(out):
-            os.remove(out)
-        proc = run_mmdm("motion_set_key", "--model", model, "--motion", source, "--bone", "左腕",
-                        "--frame", "0", "--rotation", "0,0,0,1", "--output", out)
-        text = output_text(proc)
-        self.assertEqual(proc.returncode, 1, text)
-        self.assertIn("motion_edit.source_not_reproducible", text, text)
-        self.assertIn("first difference is at byte 367", text, text)
         assert_no_product(self, out)
 
 

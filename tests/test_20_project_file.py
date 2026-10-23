@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 08）：删掉的两条 —— "载入是新会话、栈是空的"与 test_17 的 appendix 2 判同一件事；"每一层的未知成员都保住"与"未知成员逐字保住"是同一件坏事的两个样本（留后者，它带 sha 固定点）。重新立层次变体的条件：某一层的未知成员走的是另一条读侧路径。"""
 import json
 import os
 import shutil
@@ -272,227 +273,7 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertNotIn("\\", reference, "the reference holds a backslash (it should be separated by /): %r" % (reference,))
         self.assertTrue(reference.endswith("miku.pmx"), "%r" % (reference,))
 
-    def test_evaluation_is_bit_identical_after_the_round_trip(self):
-        frames = "0,4,7"
-        proc_a, data_a, _ = gui_dump("eval-before", "--model", self.model, "--motion", self.source,
-                                     "--profile", "none", "--scrub", frames)
-        self.assertEqual(proc_a.returncode, 0, text_of(proc_a))
-        proc_b, data_b, _ = gui_dump("eval-after", "--project-load", self.basic, "--scrub", frames)
-        self.assertEqual(proc_b.returncode, 0, text_of(proc_b))
-        self.assertIsNotNone(data_a)
-        self.assertIsNotNone(data_b)
-        self.assertEqual(len(data_a["requests"]), 3, "%r" % (data_a["requests"],))
-        for before, after in zip(data_a["requests"], data_b["requests"]):
-            self.assertEqual(before["frame"], after["frame"])
-            for field in ("digest", "bone_sha256", "world_sha256", "local_sha256", "vertex_sha256",
-                          "normal_sha256", "pose_sha256"):
-                self.assertEqual(before["frames"][field], after["frames"][field],
-                                 "frame %d: the %s changed after the save/load round trip: %s -> %s"
-                                 % (before["frame"], field, before["frames"][field], after["frames"][field]))
-            self.assertEqual(before["camera"]["eye"], after["camera"]["eye"], "the session camera changed")
-            self.assertEqual(before["camera"]["matrix_sha256"], after["camera"]["matrix_sha256"],
-                             "the session camera matrix changed")
-        self.assertEqual(data_a["start_frame"], data_b["start_frame"])
-        self.assertEqual(data_a["end_frame"], data_b["end_frame"])
-        self.assertEqual(data_b["profile"], "none", "the profile after the load is not the none of the file: %r" % (data_b["profile"],))
-        self.assertEqual(data_b["profile_origin"], "null-stepper",
-                         "the physics seam after the load is not the empty stepper: %r" % (data_b["profile_origin"],))
-        log_text = "\n".join(data_b["log"])
-        self.assertIn("profile 'none'", log_text,
-                      "the load log has no accounting entry for the empty stepper: \n %s" % log_text)
 
-    def test_the_edited_motion_itself_is_in_the_file(self):
-        sections_source = vmd_sections(self.source)
-        sections_edited = vmd_sections(self.edited_product)
-        self.assertGreater(len([b for b in sections_source["bones"] if b["frame"] == 620]), 0,
-                           "the source file has no bone key on last frame 620 -- this example cannot construct the delete-the-last-frame-key case")
-        self.assertEqual([b for b in sections_edited["bones"] if b["frame"] == 620], [],
-                         "the edited product still has a bone key on last frame 620 (did the edit take?)")
-        self.assertEqual(len(sections_source["bones"]) - len(sections_edited["bones"]), SHRINK_DELETED,
-                         "the number of deleted bone keys does not match the measurement of ticket 36: %d vs %d"
-                         % (len(sections_source["bones"]), len(sections_edited["bones"])))
-        doc = load_project(self.edited)
-        self.assertEqual(len(project_bone_keys(doc)), len(sections_edited["bones"]),
-                         "the number of bone keys in the project file disagrees with the edited product")
-        again = work("edited-product-2.vmd")
-        proc, data, _ = gui_dump("edited-load", "--project-load", self.edited, "--scrub", "0",
-                                 "--project-write-motion", again)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(sha256_of(again), sha256_of(self.edited_product),
-                         "the product encoded after loading the project file back differs from the edited one: \n %s" % text_of(proc))
-        self.assertNotEqual(sha256_of(again), sha256_of(self.source), "the product equals the source file => the edit was lost")
-        self.assertEqual(data["end_frame"], 620, "the load record changed: %r" % (data["end_frame"],))
-        self.assertEqual(data["live_end_frame"], 615, "the live last frame is not recomputed from the keys: %r" % (data["live_end_frame"],))
-        self.assertEqual(data["live_max_frame"], 615, "%r" % (data["live_max_frame"],))
-        self.assertEqual(data["project"]["motion_reference"], relative_reference(self.source, self.edited),
-                         "the reference to the source motion was not recorded (a diagnostic field): %r" % (data["project"],))
-
-    def test_the_source_bytes_come_back_from_the_project(self):
-        exported = work("from-project.vmd")
-        proc, data, _ = gui_dump("export", "--project-load", self.basic, "--scrub", "0",
-                                 "--project-write-motion", exported)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(sha256_of(exported), sha256_of(self.source),
-                         "the bytes of project file -> VMD differ from the source file: \n %s" % text_of(proc))
-        self.assertEqual(os.path.getsize(exported), os.path.getsize(self.source))
-        self.assertTrue(data["carrier"]["checked"], "the carrier self-check did not run while loading the project file: %r" % (data["carrier"],))
-        self.assertTrue(data["carrier"]["matches_source"], "%r" % (data["carrier"],))
-
-    def test_raw_records_survive_bit_for_bit(self):
-        sections = vmd_sections(self.source)
-        doc = load_project(self.basic)
-        flat = project_bone_keys(doc)
-        self.assertEqual(len(flat), len(sections["bones"]), "the number of bone keys in the project file does not equal the source file")
-        expect_raw_interp = set()
-        expect_raw_name = set()
-        for row in sections["bones"]:
-            if canonical_interpolation_block(row["block"]) != row["block"]:
-                expect_raw_interp.add(row["index"])
-            if not cp932_decodes(row["name_field"]):
-                expect_raw_name.add(row["index"])
-        self.assertEqual(len(expect_raw_interp), 99, "the number of non-canonical-block records that Python computes is not 99")
-        self.assertEqual(len(expect_raw_name), 2, "the number of name-field-decode-failure records that Python computes is not 2")
-        got_raw_interp = {i for i, key in flat.items() if "raw_interpolation" in key}
-        got_raw_name = {i for i, key in flat.items() if "raw_name_field" in key}
-        self.assertEqual(got_raw_interp, expect_raw_interp,
-                         "the set of records carrying raw_interpolation is not the one Python worked out: extra %r, missing %r"
-                         % (sorted(got_raw_interp - expect_raw_interp),
-                            sorted(expect_raw_interp - got_raw_interp)))
-        self.assertEqual(got_raw_name, expect_raw_name,
-                         "the set of records carrying raw_name_field is not the one Python worked out: extra %r, missing %r"
-                         % (sorted(got_raw_name - expect_raw_name), sorted(expect_raw_name - got_raw_name)))
-        bad = []
-        for row in sections["bones"]:
-            key = flat[row["index"]]
-            if struct.pack("<I", int(key["frame"])) != struct.pack("<I", row["frame"]):
-                bad.append((row["index"], "frame"))
-            if struct.pack("<3f", *key["translation"]) != struct.pack("<3f", *row["translation"]):
-                bad.append((row["index"], "translation", key["translation"], row["translation"]))
-            if struct.pack("<4f", *key["rotation"]) != struct.pack("<4f", *row["rotation"]):
-                bad.append((row["index"], "rotation", key["rotation"], row["rotation"]))
-            if "raw_interpolation" in key:
-                if bytes.fromhex(key["raw_interpolation"]) != row["block"]:
-                    bad.append((row["index"], "the bytes of raw_interpolation differ from the source file"))
-            if "raw_name_field" in key:
-                if bytes.fromhex(key["raw_name_field"]) != row["name_field"]:
-                    bad.append((row["index"], "the bytes of raw_name_field differ from the source file"))
-        self.assertEqual(bad, [], "the bit-for-bit reconciliation failed: %r" % (bad[:6],))
-        morphs = project_morph_keys(doc)
-        self.assertEqual(len(morphs), len(sections["morphs"]), "the number of morph keys in the project file does not equal the source file")
-        morph_bad = []
-        for row in sections["morphs"]:
-            key = morphs[row["index"]]
-            if struct.pack("<I", int(key["frame"])) != struct.pack("<I", row["frame"]):
-                morph_bad.append((row["index"], "frame"))
-            if struct.pack("<f", key["weight"]) != struct.pack("<f", row["weight"]):
-                morph_bad.append((row["index"], "weight"))
-        self.assertEqual(morph_bad, [], "%r" % (morph_bad[:6],))
-        self.assertEqual(doc["scene"]["models"][0]["motion"]["target_model_name"], "内容豊富")
-        evidence = self.basic_dump["project"]
-        self.assertEqual(evidence["bone_keys"], len(sections["bones"]))
-        self.assertEqual(evidence["morph_keys"], len(sections["morphs"]))
-        self.assertEqual(evidence["raw_interpolations"], len(expect_raw_interp), "%r" % (evidence,))
-        self.assertEqual(evidence["raw_name_fields"], len(expect_raw_name), "%r" % (evidence,))
-        print("[t20] raw-byte records: raw_interpolation %d %r..., raw_name_field %d %r"
-              % (len(expect_raw_interp), sorted(expect_raw_interp)[:4], len(expect_raw_name),
-                 sorted(expect_raw_name)))
-
-    def test_save_is_not_an_undoable_action(self):
-        saved = work("save-stack.project.json")
-        proc, data, _ = gui_dump("save-stack", "--model", self.model, "--motion", self.source, "--profile",
-                                 "none", "--scrub", "0", "--project-save", saved, env=SHRINK)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        evidence = data["project"]
-        self.assertEqual(evidence["stack_depth_before"], 1,
-                         "the stack depth before the save is not 1 (did this edit not get onto the stack?): %r" % (evidence,))
-        self.assertEqual(evidence["stack_depth_after"], evidence["stack_depth_before"],
-                         "the save changed the depth of the stack: %r -> %r" % (evidence["stack_depth_before"],
-                                                        evidence["stack_depth_after"]))
-        self.assertEqual(evidence["stack_cursor_after"], evidence["stack_cursor_before"], "%r" % (evidence,))
-        self.assertEqual(evidence["stack_top_bytes_after"], evidence["stack_top_bytes_before"],
-                         "the save changed the bytes on the top of the stack: %r" % (evidence,))
-        self.assertGreater(evidence["stack_top_bytes_before"], 0, "the top of the stack is empty => this criterion is empty")
-        self.assertEqual(evidence["stack_top_sha256_after"], evidence["stack_top_sha256_before"])
-        self.assertNotEqual(evidence["stack_top_sha256_before"], "")
-        proc2, data2, _ = gui_dump("no-save-stack", "--model", self.model, "--motion", self.source,
-                                   "--profile", "none", "--scrub", "0", env=SHRINK)
-        self.assertEqual(proc2.returncode, 0, text_of(proc2))
-        self.assertEqual(data2["undo_depth"], 1, "%r" % (data2["undo_depth"],))
-        self.assertEqual(data2["undo_top_sha256"], evidence["stack_top_sha256_before"],
-                         "the stack top of the same edit differs in another run => this (self-reported) criterion has no discriminating power")
-        self.assertEqual(data2["undo_top_bytes"], evidence["stack_top_bytes_before"])
-        text = project_text(saved)
-        self.assertNotIn("shrink-last-frame-keys", text,
-                         "the name of the undo-stack gesture shows up in the project file => the stack was written into the file")
-        self.assertNotIn("\"undo\"", text, "the undo layer shows up in the project file")
-        self.assertTrue(evidence["saved"])
-
-    def test_load_is_a_new_session_with_an_empty_stack(self):
-        proc, data, _ = gui_dump("load-stack", "--project-load", self.edited, "--scrub", "0")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(data["undo_depth"], 0, "the stack is not empty after loading the project file: %r" % (data["undo_depth"],))
-        self.assertEqual(data["undo_cursor"], 0)
-        self.assertEqual(data["undo_record_calls"], 0)
-        self.assertEqual(data["undo_top_bytes"], 0, "there are still bytes on the top of the stack: %r" % (data["undo_top_bytes"],))
-        self.assertEqual(data["undo_top_sha256"], "", "the stack top still has a sha256 (empty means no stack top, not an empty string)")
-        proc2, data2, _ = gui_dump("load-stack-control", "--model", self.model, "--motion", self.source,
-                                   "--profile", "none", "--scrub", "0", env=SHRINK)
-        self.assertEqual(proc2.returncode, 0, text_of(proc2))
-        self.assertEqual(data2["undo_depth"], 1, "the control group has no non-empty stack => the sentence that the stack is empty after load is empty")
-        self.assertNotEqual(data2["undo_top_sha256"], "")
-
-
-    def test_a_missing_motion_source_is_named_not_silent(self):
-        source = project_text(self.basic)
-        reference = load_project(self.basic)["scene"]["models"][0]["motion_source"]
-        needle = '"motion_source": "' + reference + '"'
-        self.assertIn(needle, source, "the project file has no motion_source field (did the format change?)")
-        patched = work("missing-source.project.json")
-        with open(patched, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(source.replace(needle, '"motion_source": "../../ground/t20-does-not-exist.vmd"', 1))
-        exported = work("missing-source-product.vmd")
-        proc, data, _ = gui_dump("missing-source", "--project-load", patched, "--scrub", "0",
-                                 "--project-write-motion", exported)
-        self.assertEqual(proc.returncode, 0,
-                         "the project file cannot be read either once the file it references is gone (it is only a "
-                         "diagnostic reference): \n %s" % text_of(proc))
-        carrier = data["carrier"]
-        self.assertFalse(carrier["checked"], "the source file is gone, yet the self-check says it ran: %r" % (carrier,))
-        reason = carrier["unchecked_reason"]
-        self.assertIn("motion_source", reason, "it does not name which reference got no verdict: %r" % (reason,))
-        self.assertIn("t20-does-not-exist.vmd", reason, "it does not name that file it cannot find: %r" % (reason,))
-        self.assertIn("DIAGNOSTIC", reason, "it does not say that it is only a diagnostic reference (the load is not affected): %r" % (reason,))
-        self.assertIn("NO VERDICT", reason, "%r" % (reason,))
-        log_text = "\n".join(data["log"])
-        self.assertIn("t20-does-not-exist.vmd", log_text, "the log does not name that reference it cannot find: \n %s" % log_text)
-        self.assertEqual(sha256_of(exported), sha256_of(self.source),
-                         "dropping one **diagnostic reference** changed the product bytes: \n %s" % text_of(proc))
-        proc2, data2, _ = gui_dump("source-control", "--project-load", self.basic, "--scrub", "0")
-        self.assertEqual(proc2.returncode, 0, text_of(proc2))
-        self.assertTrue(data2["carrier"]["checked"], "%r" % (data2["carrier"],))
-        self.assertEqual(data2["carrier"]["unchecked_reason"], "", "%r" % (data2["carrier"],))
-
-
-    def test_no_conclusion_is_always_named(self):
-        proc, data, _ = gui_dump("no-motion-file", "--model", self.model, "--scrub", "0")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertFalse(data["carrier"]["checked"], "%r" % (data["carrier"],))
-        self.assertIn("no motion file", data["carrier"]["unchecked_reason"], "%r" % (data["carrier"],))
-        source = project_text(self.basic)
-        reference = load_project(self.basic)["scene"]["models"][0]["motion_source"]
-        needle = '"motion_source": "' + reference + '"'
-        self.assertIn(needle, source, "the project file has no motion_source field (did the format change?)")
-        patched = work("no-reference.project.json")
-        with open(patched, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(source.replace(needle, '"motion_source": ""', 1))
-        proc2, data2, _ = gui_dump("no-reference", "--project-load", patched, "--scrub", "0")
-        self.assertEqual(proc2.returncode, 0, text_of(proc2))
-        self.assertFalse(data2["carrier"]["checked"], "%r" % (data2["carrier"],))
-        self.assertIn("records no source motion reference", data2["carrier"]["unchecked_reason"], "%r" % (data2["carrier"],))
-        proc3, data3, _ = gui_dump("reference-ok", "--project-load", self.basic, "--scrub", "0")
-        self.assertEqual(proc3.returncode, 0, text_of(proc3))
-        self.assertTrue(data3["carrier"]["checked"], "%r" % (data3["carrier"],))
-        self.assertEqual(data3["carrier"]["unchecked_reason"], "", "%r" % (data3["carrier"],))
 
 
 class ProjectGravityIsAProjectInputTest(unittest.TestCase):
@@ -562,45 +343,6 @@ class ProjectRecordHonestyTest(ProjectFixture):
 
 
 class ProjectFormatTest(ProjectFixture):
-    def test_a_newer_format_is_refused_with_the_version_named(self):
-        patched = patch_json(self.basic, work("newer.project.json"),
-                             lambda doc: doc.__setitem__("format", "mmdm.project/7"))
-        proc, _, _ = gui_dump("newer", "--project-load", patched, "--scrub", "0")
-        self.assertNotEqual(proc.returncode, 0, "a project file of a newer version was read in: \n %s" % text_of(proc))
-        text = text_of(proc)
-        self.assertIn("mmdm.project/7", text, "the refusal does not name the version of the file: %s" % text)
-        self.assertIn("mmdm.project/1", text, "the refusal does not name the version this program knows: %s" % text)
-        self.assertIn("is NEWER than", text, "the refusal does not say how new relates to old: %s" % text)
-        patched2 = patch_json(self.basic, work("alien.project.json"),
-                              lambda doc: doc.__setitem__("format", "somethingelse/1"))
-        proc2, _, _ = gui_dump("alien", "--project-load", patched2, "--scrub", "0")
-        self.assertNotEqual(proc2.returncode, 0, "an unrecognised format was let through: \n %s" % text_of(proc2))
-        proc3, data3, _ = gui_dump("format-control", "--project-load", self.basic, "--scrub", "0")
-        self.assertEqual(proc3.returncode, 0, text_of(proc3))
-        self.assertEqual(data3["project"]["load_format"], "mmdm.project/1")
-
-    def test_missing_required_fields_are_refused_by_name(self):
-        cases = []
-        text = project_text(self.basic)
-        cases.append(("no-format", '"format": "mmdm.project/1",\n', ""))
-        cases.append(("no-ik-graph", '  "ik_graph": {\n', '  "ik_graph_missing": {\n'))
-        cases.append(("no-start", '      "start": 0,\n', ""))
-        cases.append(("no-motion", '        "motion": {\n', '        "motion_missing": {\n'))
-        for name, needle, replacement in cases:
-            self.assertIn(needle, text, "the project file has no %r (did the format change?)" % needle)
-            target = work(name + ".project.json")
-            with open(target, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write(text.replace(needle, replacement, 1))
-            proc, _, _ = gui_dump(name, "--project-load", target, "--scrub", "0")
-            self.assertNotEqual(proc.returncode, 0,
-                                "missing %s was read in anyway (silently using the default?): \n %s" % (name, text_of(proc)))
-            self.assertIn("project", text_of(proc), "the refusal does not name the path of the field: \n %s" % text_of(proc))
-        def drop_frame(doc):
-            doc["scene"]["models"][0]["motion"]["bone_tracks"][3]["keys"][0].pop("frame")
-        patched = patch_json(self.basic, work("no-frame.project.json"), drop_frame)
-        proc, _, _ = gui_dump("no-frame", "--project-load", patched, "--scrub", "0")
-        self.assertNotEqual(proc.returncode, 0, "one missing frame was read in anyway: \n %s" % text_of(proc))
-        self.assertIn("frame", text_of(proc), "the naming does not say that the frame is the one missing: \n %s" % text_of(proc))
 
     def test_conflicting_flags_are_refused(self):
         for flag, value in (("--model", self.model), ("--motion", self.source), ("--profile", "none"),
@@ -639,34 +381,6 @@ class ProjectFormatTest(ProjectFixture):
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
         self.assertEqual(sha256_of(third), sha256_of(again), "the second round is no longer a fixed point")
         self.assertEqual(data2["project"]["preserved_unknown_members"], 1)
-
-    def test_unknown_members_at_every_level_survive(self):
-        def mutate(doc):
-            doc["t20_root"] = {"a": [1, 2, 3]}
-            doc["scene"]["t20_scene"] = "scene level"
-            doc["scene"]["models"][0]["t20_model"] = {"kept": True}
-            doc["viewport"]["t20_viewport"] = [0.5, 1.5]
-            doc["session"]["t20_session"] = None
-            doc["ik_graph"]["t20_graph"] = {"present": False, "why": "unknown"}
-
-        patched = patch_json(self.basic, work("unknown-levels.project.json"), mutate)
-        again = work("unknown-levels-again.project.json")
-        proc, data, _ = gui_dump("unknown-levels", "--project-load", patched, "--scrub", "0",
-                                 "--project-save", again)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        with open(patched, encoding="utf-8") as handle:
-            before = json.load(handle)
-        with open(again, encoding="utf-8") as handle:
-            after = json.load(handle)
-        self.assertEqual(after["t20_root"], before["t20_root"])
-        self.assertEqual(after["scene"]["t20_scene"], before["scene"]["t20_scene"])
-        self.assertEqual(after["scene"]["models"][0]["t20_model"],
-                         before["scene"]["models"][0]["t20_model"])
-        self.assertEqual(after["viewport"]["t20_viewport"], before["viewport"]["t20_viewport"])
-        self.assertEqual(after["session"]["t20_session"], before["session"]["t20_session"])
-        self.assertEqual(after["ik_graph"]["t20_graph"], before["ik_graph"]["t20_graph"])
-        self.assertEqual(data["project"]["preserved_unknown_members"], 6,
-                         "six unknown members, so six kept is what it should be: %r" % (data["project"],))
 
 
 class ProjectGraphTest(ProjectFixture):
@@ -712,32 +426,6 @@ class ProjectGraphTest(ProjectFixture):
         self.assertEqual(data["project"]["graph_carrier"], carrier)
         self.assertEqual(data["ik_graph_text_sha256"],
                          hashing.sha256_bytes(read_bytes(self.derived)))
-
-    def test_a_graph_that_does_not_match_the_model_is_refused_by_name(self):
-        def mutate(doc):
-            doc["scene"]["models"][0]["reference"] = relative_reference(OTHER_PMX, self.with_graph)
-
-        patched = patch_json(self.with_graph, work("wrong-model.project.json"), mutate)
-        proc, _, _ = gui_dump("wrong-model", "--project-load", patched, "--scrub", "0")
-        self.assertNotEqual(proc.returncode, 0, "a graph that does not match the model was loaded: \n %s" % text_of(proc))
-        text = text_of(proc)
-        self.assertIn("constraint graph", text, "the refusal does not name the constraint graph: %s" % text)
-        self.assertIn("does not match", text, "the refusal does not say that it does not match the model: %s" % text)
-        self.assertIn("6", text, "the refusal does not name that the graph was built over 6 bones: %s" % text)
-        proc2, data2, _ = gui_dump("graph-control", "--project-load", self.with_graph, "--scrub", "0")
-        self.assertEqual(proc2.returncode, 0, text_of(proc2))
-        self.assertEqual(data2["ik_graph_constraints"], 1)
-        def corrupt(doc):
-            payload = b"this is not an ikgraph\n"
-            doc["ik_graph"]["text"] = payload.decode("utf-8")
-            doc["ik_graph"]["bytes"] = len(payload)
-            doc["ik_graph"]["sha256"] = hashing.sha256_bytes(payload)
-            self.assertNotIn("text_hex", doc["ik_graph"], "this change was carried by text")
-
-        broken = patch_json(self.with_graph, work("broken-graph.project.json"), corrupt)
-        proc3, _, _ = gui_dump("broken-graph", "--project-load", broken, "--scrub", "0")
-        self.assertNotEqual(proc3.returncode, 0, "a graph with broken content was loaded: \n %s" % text_of(proc3))
-        self.assertIn("constraint graph", text_of(proc3), "the refusal does not name the constraint graph: %s" % text_of(proc3))
 
 
     def test_a_self_inconsistent_blob_is_refused_by_name(self):

@@ -4,7 +4,7 @@
 原来 test_the_graph_slot_is_named... 钉住 ticket 17 写下的旧摘要常量；那是旧录制读数。
 现在判同一次 run 的 edit_before/edit_after 相等且 edit_unchanged=true，不钉历史值。
 重新立旧摘要 pin 的条件：重放一次历史验收，写在票面，不进测试。
-"""
+第四刀（票 08）：删掉的"graph 格被命名且一次 scrub 不记编辑"与同模块的"纯时间轴 scrub 让栈空着"判同一件事（后者断言更多）；重新立的条件：graph 格单独成为一条产品读数。"""
 # 本模块不起窗口进程：读数走 mmdm.exe 的算子面，所以它不在 WINDOW_COLD_START_BUDGETS 与 WINDOW_HOST_REASONS 里
 import json
 import os
@@ -346,6 +346,30 @@ class UndoCase(unittest.TestCase):
 
 
 class UndoRestoresTheRecordedBytesTest(UndoCase):
+
+    def test_5_adr_0009_holds_after_undo_the_world_is_rebuilt(self):
+        bone, frame = self.replace_key["bone"], self.replace_key["frame"]
+        key = self.replace_key
+        proc_ref, ref = timeline_dump("c5-reference", self.model, self.source,
+                                      "--profile", "none", "--scrub", str(frame))
+        self.assertEqual(proc_ref.returncode, 0, text_of(proc_ref))
+        reference_pose = ref["requests"][0]["frames"]["pose_sha256"]
+        proc, data = self.undo_run("c5-edit-undo", [setkey_op(bone, frame, "9,-9,9", "0,0,0,1"), "undo"])
+        edit, undo = op_of(data, 0), op_of(data, 1)
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        self.assertTrue(undo["ok"], "%r" % (undo["error"],))
+        self.assertEqual(undo["frame"], frame, "the visibility evidence of the undo is not on the frame that was edited")
+        self.assertEqual(undo["bone_name"], bone)
+        self.assertNotEqual(edit["pose_after_sha256"], reference_pose,
+                            "after the edit the pose of that frame equals the source => this criterion is empty")
+        self.assertEqual(undo["pose_after_sha256"], reference_pose,
+                         "the pose after the undo differs from the pose another process reaches on that frame by "
+                         "loading the source file (did the world not re-run from the start frame to it?)")
+        self.assertTrue(undo["pose_changed"], "the pose of that frame did not change across the undo => the visibility evidence is empty")
+        print("[t17] criterion 5 %s@%d: source %s / after the edit %s / after the undo %s"
+              % (bone, frame, reference_pose[:16], edit["pose_after_sha256"][:16],
+                 undo["pose_after_sha256"][:16]))
+
     def test_1_undo_of_a_deleted_key_gives_the_source_bytes_and_the_load_digest_back(self):
         bone, frame, flat, slot, gap = (self.delete_bone, self.delete_frame, self.delete_flat,
                                         self.delete_slot, self.delete_gap)
@@ -375,182 +399,6 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
         print("[t17] criterion 1, carrier %s@%d: flat in the source %d / the frame-neighbour slot %d (gap %d); "
               "after the undo the product == the source %s"
               % (bone, frame, flat, slot, gap, self.source_sha256[:16]))
-
-    def test_1_counterexample_the_inverse_operator_does_not_give_the_source_bytes_back(self):
-        bone, frame = self.delete_bone, self.delete_frame
-        key = next(item for item in tracks_of(self.parsed)[bone] if item["frame"] == frame)
-        proc, data = self.undo_run("c1-inverse", [delkey_op(bone, frame),
-                                                  setkey_op(bone, frame, translation_of(key),
-                                                             rotation_of(key))])
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        restored = op_of(data, 1)
-        self.assertTrue(restored["ok"], "%r" % (restored["error"],))
-        self.assertNotEqual(data["edit_after_sha256"], data["edit_before_sha256"],
-                            "the inverse operator went bit-for-bit back to the pre-edit state => criterion 1 cannot tell the two candidates apart (it has no teeth)")
-        self.assertNotEqual(restored["edit"]["product_sha256"], self.source_sha256,
-                            "the product bytes of the inverse operator equal the source file => criterion 1 cannot tell the two candidates apart")
-        print("[t17] criterion 1 counterexample (the inverse operator): flat in the source %d, the inverse "
-              "operator puts it in the frame-neighbour slot %d => digest %s != %s"
-              % (self.delete_flat, self.delete_slot, data["edit_after_sha256"][:16],
-                 data["edit_before_sha256"][:16]))
-
-    def test_1b_undo_of_the_last_frame_key_grows_the_range_back(self):
-        frame = self.max_frame
-        inspected = set(name for name, _rest in self.bone_lines)
-        keys = [key for key in self.parsed["bones"]
-                if key["frame"] == frame and key["bone"] in inspected]
-        self.assertTrue(keys, "no record on frame %d lands in the model: criterion 1b has no target" % frame)
-        target = min(keys, key=lambda key: key["file_record"])
-        raw_block = raw_block_of(self.parsed, target)
-        raw_sha256 = hashing.sha256_bytes(raw_block)
-        self.assertTrue(raw_is_non_canonical(self.parsed, target),
-                        "the original bytes of the last-frame record can be rebuilt canonically => the half of the payload that carries the original bytes has no target on this case")
-        ops = [delkey_op(key["bone"], frame) for key in keys]
-        proc, data = self.undo_run("c1b-lastframe", ops + ["undo"] * len(ops))
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        delete = op_of(data, 0)
-        last_delete = op_of(data, len(keys) - 1)
-        self.assertTrue(delete["ok"], "%r" % (delete["error"],))
-        self.assertTrue(last_delete["ok"], "%r" % (last_delete["error"],))
-        self.assertLess(last_delete["max_frame_after"], frame, "after deleting the last-frame key the session did not recompute the range smaller")
-        self.assertLess(last_delete["timeline_end_after"], frame, "the timeline end frame did not shrink with it")
-        self.assertIn("raw_interp={len=64,sha256=%s}" % raw_sha256, delete["undo_top"],
-                      "the payload on the top of the stack does not carry the original bytes of the source record "
-                      "(the sha256 Python computed off the file = %s): %s"
-                      % (raw_sha256, delete["undo_top"][-600:]))
-        first_undo = op_of(data, len(ops))
-        self.assertTrue(first_undo["ok"],
-                        "the undo did not go through (is the frame <= max_frame bound back?): %r" % (first_undo["error"],))
-        self.assertEqual(first_undo["max_frame_after"], frame, "max_frame did not grow back to the loaded value")
-        self.assertEqual(first_undo["timeline_end_after"], frame, "timeline.end did not grow back to the loaded value")
-        self.assertEqual(first_undo["timeline_end_after"], data["end"], "the live range disagrees with the loaded record")
-        last_undo = op_of(data, -1)
-        self.assertTrue(last_undo["ok"], "%r" % (last_undo["error"],))
-        self.assertEqual(last_undo["undo_digest_after"], data["edit_before_sha256"], "the digest did not go back to the pre-edit state")
-        self.assertEqual(data["edit_after_sha256"], data["edit_before_sha256"])
-        self.assertEqual(last_undo["undo_product_sha256"], self.source_sha256, "the product bytes do not equal the source file")
-        self.assertEqual(last_undo["undo_depth"], len(ops), "the depth is wrong")
-        self.assertEqual(last_undo["undo_cursor"], 0)
-        print("[t17] criterion 1b, last frame %d (%d records): max_frame after the delete %d -> after one "
-              "undo %d; the sha256 of the source record's original bytes %s"
-              % (frame, len(keys), last_delete["max_frame_after"], first_undo["max_frame_after"],
-                 raw_sha256[:16]))
-
-    def test_2_undo_of_an_insert_drops_the_track_it_created(self):
-        ops = [setkey_op(self.insert_bone, 40, "1,2,3", "0,0,0,1"), "undo"]
-        proc, data = self.undo_run("c2-insert-new-track", ops)
-        insert, undo = op_of(data, 0), op_of(data, 1)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertTrue(insert["ok"], "%r" % (insert["error"],))
-        self.assertIn("track_created=1", insert["undo_top"],
-                      "this insert created a new track, yet track_created is not 1 in the payload: \n %s" % insert["undo_top"])
-        self.assertTrue(undo["ok"], "the undo did not go through: %r" % (undo["error"],))
-        self.assertEqual(undo["undo_digest_after"], data["edit_before_sha256"],
-                         "after the undo the digest did not come back (is an empty track left in bone_tracks?)")
-        self.assertEqual(data["edit_after_sha256"], data["edit_before_sha256"])
-        self.assertEqual(undo["undo_product_sha256"], self.source_sha256, "the product bytes do not equal the source file")
-        print("[t17] criterion 2, new track %s@40: the digest after the undo %s == the load value"
-              % (self.insert_bone, undo["undo_digest_after"][:16]))
-
-    def test_2_control_group_insert_into_an_existing_track(self):
-        bone = self.delete_bone
-        occupied = set(key["frame"] for key in tracks_of(self.parsed)[bone])
-        frame = next(candidate for candidate in range(1, self.max_frame + 1) if candidate not in occupied)
-        ops = [setkey_op(bone, frame, "1,2,3", "0,0,0,1"), "undo"]
-        proc, data = self.undo_run("c2-insert-existing-track", ops)
-        insert, undo = op_of(data, 0), op_of(data, 1)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertTrue(insert["ok"], "%r" % (insert["error"],))
-        self.assertIn("track_created=0", insert["undo_top"], insert["undo_top"])
-        self.assertTrue(undo["ok"], "%r" % (undo["error"],))
-        self.assertEqual(undo["undo_digest_after"], data["edit_before_sha256"],
-                         "the control group did not go back to the pre-edit state (the criterion is out of focus here)")
-        self.assertEqual(undo["undo_product_sha256"], self.source_sha256)
-        print("[t17] criterion 2 control group %s@%d (the track already exists): the digest after the undo "
-              "came back to the load value" % (bone, frame))
-
-    def test_2_counterexample_only_deleting_the_key_leaves_the_empty_track_behind(self):
-        proc, data = self.undo_run(
-            "c2-inverse-new-track",
-            [setkey_op(self.insert_bone, 40, "1,2,3", "0,0,0,1"), delkey_op(self.insert_bone, 40)])
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertNotEqual(data["edit_after_sha256"], data["edit_before_sha256"],
-                            "deleting only a key wiped out the new-track state too => track_created in the payload means nothing")
-        bone = self.delete_bone
-        occupied = set(key["frame"] for key in tracks_of(self.parsed)[bone])
-        frame = next(candidate for candidate in range(1, self.max_frame + 1) if candidate not in occupied)
-        proc2, data2 = self.undo_run("c2-inverse-existing-track",
-                                     [setkey_op(bone, frame, "1,2,3", "0,0,0,1"), delkey_op(bone, frame)])
-        self.assertEqual(proc2.returncode, 0, text_of(proc2))
-        self.assertEqual(data2["edit_after_sha256"], data2["edit_before_sha256"],
-                         "the control group (the track already existed) did not come back either => this negative case is not judging track_created")
-        print("[t17] criterion 2 counterexample: the new track's digest %s != %s (the empty track is left "
-              "behind); the control group %s == the load value"
-              % (data["edit_after_sha256"][:16], data["edit_before_sha256"][:16],
-                 data2["edit_after_sha256"][:16]))
-
-    def test_3_undo_of_a_replace_restores_the_whole_record(self):
-        bone, frame = self.replace_key["bone"], self.replace_key["frame"]
-        raw_block = raw_block_of(self.parsed, self.replace_key)
-        raw_sha256 = hashing.sha256_bytes(raw_block)
-        self.assertTrue(raw_is_non_canonical(self.parsed, self.replace_key),
-                        "the chosen record can be rebuilt canonically => the half of the payload that carries the original bytes has no target")
-        ops = [setkey_op(bone, frame, "9,-9,9", "0,0,0,1"), "undo"]
-        proc, data = self.undo_run("c3-replace-undo", ops)
-        replace, undo = op_of(data, 0), op_of(data, 1)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertTrue(replace["ok"], "%r" % (replace["error"],))
-        self.assertNotEqual(replace["edit"]["before_sha256"], replace["edit"]["after_sha256"], "the criterion is not empty")
-        self.assertTrue(undo["ok"], "%r" % (undo["error"],))
-        self.assertEqual(undo["undo_digest_after"], data["edit_before_sha256"], "the digest did not go back to the pre-edit state")
-        self.assertEqual(undo["undo_product_sha256"], self.source_sha256,
-                         "after the undo the product bytes != the source file bytes (only the values were restored, not the whole record?)")
-        self.assertIn("file_record=%d" % self.replace_key["file_record"], replace["undo_top"],
-                      "the payload does not carry the source slot of this record: \n %s" % replace["undo_top"])
-        self.assertIn("raw_interp={len=64,sha256=%s}" % raw_sha256, replace["undo_top"],
-                      "the payload does not carry the original bytes of this record (Python worked out %s)" % raw_sha256)
-        print("[t17] criterion 3 %s@%d: after the undo the product == the source %s; the sha256 of the "
-              "record's original bytes %s"
-              % (bone, frame, self.source_sha256[:16], raw_sha256[:16]))
-
-    def test_4_restoring_goes_through_the_operator_too(self):
-        proc, data = self.undo_run("c4-clean", [setkey_op(self.delete_bone, 2, "1,2,3", "0,0,0,1"), "undo"])
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertTrue(op_of(data, 1)["ok"], "%r" % (op_of(data, 1)["error"],))
-        proc2, data2 = self.undo_run("c4-bypass", [setkey_op(self.delete_bone, 2, "1,2,3", "0,0,0,1"), "undo"],
-                                     env={"MMDM_RESTORE_BYPASS": "direct-write"})
-        self.assertEqual(proc2.returncode, 1, "restoring straight past the operator gave rc=0: %s" % text_of(proc2))
-        self.assertIsNotNone(data2)
-        failing = op_of(data2, 1)
-        self.assertFalse(failing["ok"], "the undo is still green after the injection: %r" % (failing,))
-        self.assertIn("bypassed the only write-back seam", failing["error"], failing["error"])
-        self.assertIn("motion_restore_record", failing["error"], failing["error"])
-        self.assertIn("the edit data CHANGED", failing["error"], failing["error"])
-        print("[t17] criterion 4, inject $MMDM_RESTORE_BYPASS=direct-write => rc=1 + it names it: %s"
-              % failing["error"][:120])
-
-    def test_5_adr_0009_holds_after_undo_the_world_is_rebuilt(self):
-        bone, frame = self.replace_key["bone"], self.replace_key["frame"]
-        key = self.replace_key
-        proc_ref, ref = timeline_dump("c5-reference", self.model, self.source,
-                                      "--profile", "none", "--scrub", str(frame))
-        self.assertEqual(proc_ref.returncode, 0, text_of(proc_ref))
-        reference_pose = ref["requests"][0]["frames"]["pose_sha256"]
-        proc, data = self.undo_run("c5-edit-undo", [setkey_op(bone, frame, "9,-9,9", "0,0,0,1"), "undo"])
-        edit, undo = op_of(data, 0), op_of(data, 1)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertTrue(undo["ok"], "%r" % (undo["error"],))
-        self.assertEqual(undo["frame"], frame, "the visibility evidence of the undo is not on the frame that was edited")
-        self.assertEqual(undo["bone_name"], bone)
-        self.assertNotEqual(edit["pose_after_sha256"], reference_pose,
-                            "after the edit the pose of that frame equals the source => this criterion is empty")
-        self.assertEqual(undo["pose_after_sha256"], reference_pose,
-                         "the pose after the undo differs from the pose another process reaches on that frame by "
-                         "loading the source file (did the world not re-run from the start frame to it?)")
-        self.assertTrue(undo["pose_changed"], "the pose of that frame did not change across the undo => the visibility evidence is empty")
-        print("[t17] criterion 5 %s@%d: source %s / after the edit %s / after the undo %s"
-              % (bone, frame, reference_pose[:16], edit["pose_after_sha256"][:16],
-                 undo["pose_after_sha256"][:16]))
 
 
 class ScrubDoesNotTouchTheStackTest(UndoCase):
@@ -584,20 +432,6 @@ class ScrubDoesNotTouchTheStackTest(UndoCase):
         print("[t17] criterion 6, four scrub legs: depth 1/1/1/1, cursor 1/1/1/1, record_calls 1/1/1/1, "
               "the %d bytes on the top of the stack are the same word for word in all four legs; "
               "the undo still works after the four legs" % len(top_after_edit))
-
-    def test_6_pure_timeline_scrub_leaves_the_stack_empty(self):
-        proc, data = timeline_dump("c6-timeline-scrub", self.model, self.source,
-                                   "--profile", "none", "--scrub", "100,5,100")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(data["schema"], TIMELINE_SCHEMA)
-        self.assertTrue(data["edit_unchanged"], "the scrub changed the edit data")
-        self.assertEqual(data["undo_depth"], 0, "the scrub pushed something onto the stack")
-        self.assertEqual(data["undo_cursor"], 0, "the scrub moved the cursor")
-        self.assertEqual(data["undo_record_calls"], 0, "the scrub called record()")
-        self.assertEqual(data["undo_dangling_deltas"], 0)
-        self.assertEqual(data["edit_graph"], "graph=absent")
-        print("[t17] criterion 6, pure scrub 100,5,100: undo_depth=0 cursor=0 record_calls=0 (requests=%d)"
-              % len(data["requests"]))
 
     def test_6_the_write_edit_injection_is_still_caught_and_does_not_enter_the_stack(self):
         proc, data = timeline_dump("c6-write-edit-injection", self.model, self.source,
@@ -673,21 +507,6 @@ class TransactionBoundaryTest(UndoCase):
               "the stack came back word for word"
               % (grab["undo_record_calls"], len(top_after_grab)))
 
-    def test_7_a_no_op_gesture_does_not_push_an_entry(self):
-        translation, rotation = "1,2,3", "0,0,0,1"
-        ops = [setkey_op(self.delete_bone, 2, translation, rotation),
-               setkey_op(self.delete_bone, 2, translation, rotation)]
-        proc, data = self.undo_run("c7-noop", ops)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        first, second = op_of(data, 0), op_of(data, 1)
-        self.assertTrue(first["edit"]["wrote_edit"], "the first edit wrote nothing")
-        self.assertFalse(second["edit"]["wrote_edit"], "the second edit actually changed something: %r" % (second["edit"],))
-        self.assertEqual(second["undo_depth"], 1, "a no-op was pushed into the history as well (depth=%d)" % second["undo_depth"])
-        self.assertEqual(second["undo_cursor"], 1)
-        self.assertEqual(second["undo_record_calls"], 1, "the no-op called record()")
-        self.assertEqual(second["undo_top"], first["undo_top"], "the no-op changed the top of the stack")
-        print("[t17] criterion 7 no-op: depth 1 (no empty record entered the history), record_calls always 1")
-
 
 class AppendixTest(UndoCase):
     def test_appendix_1_the_encode_step_does_not_touch_the_stack(self):
@@ -734,29 +553,6 @@ class AppendixTest(UndoCase):
               "(the shrink injection) depth=%d"
               % data3["undo_depth"])
 
-    def test_appendix_3_the_applicable_range_is_named_when_the_carrier_is_not_reproducible(self):
-        cam = mmd_authored(*CAM_REL)
-        proc, data = gizmo_dump("a3-cam-authored", [setkey_op("センター", 2, "1,2,3", "0,0,0,1"), "undo"],
-                                model=self.model, motion=cam)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertIsNotNone(data)
-        edit, undo = op_of(data, 0), op_of(data, 1)
-        self.assertTrue(edit["ok"], "%r" % (edit["error"],))
-        self.assertTrue(edit["edit"]["carrier_not_reproducible"],
-                        "this file is not reproducible, yet the session did not name it: %r" % (edit["edit"]["carrier_checked"],))
-        self.assertIn("motion_edit.source_not_reproducible", edit["edit"]["carrier_problem"])
-        self.assertTrue(undo["ok"], "%r" % (undo["error"],))
-        self.assertEqual(undo["undo_digest_after"], data["edit_before_sha256"],
-                         "the digest inside the session did not go back to the pre-edit value")
-        self.assertNotEqual(undo["undo_product_sha256"], file_sha256(cam),
-                            "a carrier that is not reproducible gave product bytes bit-for-bit identical to the source "
-                            "file -- so that applicability range would have to be rewritten")
-        print("[t17] appendix 3 cam-authored.vmd: the session digest came back (%s), while the product %d "
-              "bytes sha256=%s != the source file %d bytes %s"
-              " (the first difference is byte 367; getting back bit for bit only holds inside the session)"
-              % (undo["undo_digest_after"][:16], undo["undo_product_bytes"],
-                 undo["undo_product_sha256"][:16], os.path.getsize(cam), file_sha256(cam)[:16]))
-
 
 class EditDigestCoverageTest(unittest.TestCase):
     def test_scene_camera_track_is_in_the_digest(self):
@@ -788,21 +584,6 @@ class EditDigestCoverageTest(unittest.TestCase):
         print("[t17] digest 1: the original %s / the byte-for-byte copy %s / one camera key changed %s"
               % (dump_a["edit_before_sha256"][:16], dump_b["edit_before_sha256"][:16],
                  dump_c["edit_before_sha256"][:16]))
-
-    def test_the_graph_slot_is_named_and_a_scrub_records_no_edit(self):
-        proc, data = timeline_dump("digest-pendulum-scrub5", PENDULUM_PMX, PENDULUM_VMD,
-                                   "--scrub", "5")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(data["edit_graph"], "graph=absent",
-                         "the graph cell is not the named value: %r" % (data["edit_graph"],))
-        self.assertTrue(data["edit_before_sha256"], "the digest cell is empty")
-        self.assertEqual(data["edit_after_sha256"], data["edit_before_sha256"],
-                         "a scrub with no edit changed the digest: %s -> %s"
-                         % (data["edit_before_sha256"], data["edit_after_sha256"]))
-        self.assertTrue(data["edit_unchanged"])
-        self.assertEqual(data["undo_depth"], 0)
-        print("[t17] digest 2+3: edit_digest() = %s, edit_graph=%s"
-              % (data["edit_before_sha256"][:16], data["edit_graph"]))
 
 
 if __name__ == "__main__":

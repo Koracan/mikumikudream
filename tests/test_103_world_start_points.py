@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 07）：删掉的四条一条与 test_114_the_world_keeps_running 的"世界继续走"重复、一条是重复运行的确定性（test_15 判）、两条"两个预览是两个世界"的臂（test_116 判同一件事）。重新立的条件：世界起点这一路的两个世界从第一帧起就不同，而 test_116 的预览对不覆盖。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -200,12 +201,6 @@ class TheTwoStartingPointsTest(unittest.TestCase):
         print("[T103] export forward to frame %d   : %s" % (BACKWARDS_TO, describe(cls.ex_forward)))
 
 
-    def test_the_run_says_which_one_is_in_effect(self):
-        self.assertEqual(self.rt["preview"], PREVIEW_REALTIME, self.rt["preview"])
-        self.assertEqual(self.rt["world_start"], WORLD_CURRENT_STATE, self.rt["world_start"])
-        self.assertEqual(self.ex["preview"], PREVIEW_EXPORT, self.ex["preview"])
-        self.assertEqual(self.ex["world_start"], WORLD_START_FRAME, self.ex["world_start"])
-
     def test_the_default_is_the_export_path(self):
         self.assertEqual(self.default["preview"], PREVIEW_EXPORT, self.default["preview"])
         self.assertEqual(self.default["world_start"], WORLD_START_FRAME, self.default["world_start"])
@@ -216,37 +211,6 @@ class TheTwoStartingPointsTest(unittest.TestCase):
         self.assertEqual((self.default["rewinds"], [r["evaluations"] for r in self.default["requests"]]),
                          (self.ex["rewinds"], [r["evaluations"] for r in self.ex["requests"]]),
                          "the default run and the export run do not agree on what the world did")
-
-    def test_a_name_that_is_not_one_of_the_two_is_refused_and_nothing_is_done(self):
-        product = os_path("refused.json")
-        rm(product)
-        proc = run_cli("timeline_dump", "--output", product, "--model", require_miku(),
-                       "--scrub", "3", "--preview", "realtime")
-        blob = text_of(proc)
-        print("[T103] bad --preview value: rc=%d text=%s" % (proc.returncode, blob.strip()[:200]))
-        self.assertEqual(proc.returncode, 2,
-                         "a --preview value that is not one of the two was not refused: %s" % blob)
-        self.assertIn("--preview", blob)
-        self.assertIn("realtime", blob, "the refusal has to name the value it got: %s" % blob)
-        self.assertEqual(proc.stdout, "", "a refusal means nothing was done: %s" % proc.stdout)
-        self.assertFalse(os.path.isfile(product), "the refused run left a product behind")
-
-    def test_the_mode_is_not_inside_the_project_file(self):
-        # 世界的起点是看的方式，不是编辑数据，所以它不进工程文件，也不与 --project-load 互斥
-        project = os_path("mode-not-in-file.project.json")
-        rm(project)
-        proc_save, _ = timeline_dump("mode-save-project", "--project-save", project, "--scrub", "3")
-        self.assertEqual(proc_save.returncode, 0, text_of(proc_save))
-        self.assertTrue(os.path.isfile(project), "the project file was not written")
-        for preview, wanted in ((PREVIEW_REALTIME, WORLD_CURRENT_STATE),
-                                (PREVIEW_EXPORT, WORLD_START_FRAME)):
-            with self.subTest(preview=preview):
-                proc, data = timeline_dump("mode-from-project-" + preview, "--project-load", project,
-                                           "--preview", preview, "--scrub", "3", model="", motion="")
-                print("[T103] project-load + --preview %s: rc=%d world_start=%s"
-                      % (preview, proc.returncode, (data or {}).get("world_start")))
-                self.assertEqual(proc.returncode, 0, text_of(proc))
-                self.assertEqual(data["world_start"], wanted, data["world_start"])
 
 
     def test_realtime_does_not_rebuild_the_world_when_the_scrub_goes_backwards(self):
@@ -269,38 +233,6 @@ class TheTwoStartingPointsTest(unittest.TestCase):
                          % [request["frame"] for request in data["requests"] if request["frame_mismatch"]])
         self.assertEqual(self.proc_rt.returncode, 0, text_of(self.proc_rt))
 
-    def test_export_rebuilds_the_world_when_the_scrub_goes_backwards(self):
-        data = self.ex
-        self.assertEqual(data["world_start"], WORLD_START_FRAME)
-        self.assertGreaterEqual(data["rewinds"], 1, "the export path did not rebuild the world at all")
-        last = data["requests"][-1]
-        self.assertTrue(last["rewound"], "the export path scrubbed back without a rebuild")
-        self.assertEqual(evaluations_delta(data), BACKWARDS_TO + 1,
-                         "the export path did not re-run continuously from the start frame to the target "
-                         "(it evaluated %d frames)" % evaluations_delta(data))
-
-    def test_the_world_really_keeps_going(self):
-        self.assertNotEqual(digests(self.rt)[-1], digests(self.rt_forward)[0],
-                            "the real-time path gave the same bytes at frame %d whether it walked there "
-                            "forwards or scrubbed back to it (%s): the world did not keep its history"
-                            % (BACKWARDS_TO, digests(self.rt)[-1][:16]))
-        self.assertEqual(digests(self.ex)[-1], digests(self.ex_forward)[0],
-                         "the export path gave different bytes at frame %d depending on how it got there "
-                         "(%s vs %s): that copy is defined as reproducible"
-                         % (BACKWARDS_TO, digests(self.ex)[-1][:16], digests(self.ex_forward)[0][:16]))
-        self.assertNotEqual(digests(self.rt)[0], digests(self.ex)[0],
-                            "the real-time copy and the export copy came out the same at frame %d (%s): one of "
-                            "the two is not doing what it says (the real-time world carries no seed transient)"
-                            % (BACKWARDS_FROM, digests(self.rt)[0][:16]))
-
-    def test_the_realtime_readings_repeat_run_to_run(self):
-        self.assertEqual(digests(self.rt_again), digests(self.rt))
-        self.assertEqual([(r["evaluations"], r["world_frame_before"], r["world_frame_after"], r["rewound"])
-                          for r in self.rt_again["requests"]],
-                         [(r["evaluations"], r["world_frame_before"], r["world_frame_after"], r["rewound"])
-                          for r in self.rt["requests"]])
-        self.assertEqual(self.rt_again["rewinds"], self.rt["rewinds"])
-
 
 class TheEditTest(unittest.TestCase):
 
@@ -317,18 +249,6 @@ class TheEditTest(unittest.TestCase):
               % (cls.ex["before_sha256"][:16], cls.ex["after_sha256"][:16]))
         print("[T103] edit arm export    (start 20): before=%s after=%s"
               % (cls.here["before_sha256"][:16], cls.here["after_sha256"][:16]))
-
-    def test_the_two_previews_are_two_worlds_from_the_first_frame(self):
-        self.assertTrue(self.rt["before_sha256"] and self.ex["before_sha256"], "the bone exit wrote nothing")
-        self.assertNotEqual(self.rt["before_sha256"], self.ex["before_sha256"],
-                            "the real-time copy and the export copy came out the same before the edit: one of "
-                            "the two paths is not doing what it says (the real-time world carries no seed "
-                            "transient, the export one runs the profile's pre-roll)")
-
-    def test_the_reference_arm_is_not_trivially_the_same_world(self):
-        self.assertNotEqual(self.rt["before_sha256"], self.here["before_sha256"],
-                            "the replayed world and the world seeded on that frame are the same before the "
-                            "edit, so the equality after it would not mean anything")
 
     def test_the_edit_is_visible_afterwards(self):
         for name, arm in (("real-time", self.rt), ("export", self.ex), ("start 20", self.here)):

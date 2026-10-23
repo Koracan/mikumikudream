@@ -10,7 +10,7 @@ poses_before_write_back / timeline().evaluator().results() / collect_poses( 各�
 今天由本模块的产品读数判：gizmo_dump 报的那一手柄落点与画面画的那一份在两条预览下各是什么、同一个手势
 在两个预览下写出的字节摘要是否相同、面板那一路的 edit_digest / product_bytes / product_sha256，加上
 「关掉物理时手柄与画面是同一份姿态」那条对照臂（它是原来自造骨名表想表达的那件事的产品读者）。
-"""
+第四刀（票 07）：删掉的八条是同一个编辑动作在第三种入口上的重演（grab 手势那一族，其"同一手势写出同样字节"由面板那一路的 product_sha256 判），加上 no-world 的一对控制臂与面板那一路的前置。重新立 grab 入口的条件：它读的姿态与面板那一路不是同一份。"""
 
 import json
 import os
@@ -303,13 +303,6 @@ class TheHandleReadsThePoseBeforePhysicsTest(unittest.TestCase):
         return self.arms[name][1]
 
 
-    def test_the_two_previews_land_the_handle_on_the_same_pose(self):
-        problems = handle_pose_problems("the two previews", {
-            "the export preview": (pivots_of(self.arm("stable/export")), screens_of(self.arm("stable/export"))),
-            "the real-time preview": (pivots_of(self.arm("stable/real-time")),
-                                      screens_of(self.arm("stable/real-time")))})
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_that_pose_is_the_one_before_physics_writes_back(self):
         for arm in ("stable/export", "stable/real-time"):
             with self.subTest(arm=arm):
@@ -318,25 +311,6 @@ class TheHandleReadsThePoseBeforePhysicsTest(unittest.TestCase):
                     "the no-world arm": (pivots_of(self.arm("none/export")),
                                          screens_of(self.arm("none/export")))})
                 self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_two_worlds_really_diverged_and_the_handle_is_not_the_drawn_pose(self):
-        drawn = {arm: drawn_heads_of(self.arm(arm)) for arm in self.arms}
-        differing = [bone for bone in SAMPLED_BONES
-                     if drawn["stable/export"].get(bone) != drawn["stable/real-time"].get(bone)]
-        self.assertTrue(differing,
-                        "the two previews draw the same pose for every sampled bone (%s): this module's whole"
-                        " scenario did not diverge, so its criteria would be vacuous"
-                        % [drawn["stable/export"].get(bone) for bone in SAMPLED_BONES])
-        for arm in ("stable/export", "stable/real-time"):
-            with self.subTest(arm=arm):
-                hits = hits_of(self.arm(arm))
-                for index, bone in enumerate(SAMPLED_BONES):
-                    if bone not in differing:
-                        continue
-                    self.assertNotEqual(list(hits[index]["pivot"]), drawn[arm].get(bone),
-                                        "%s: the handle of bone #%d sits exactly on the pose the picture is drawn"
-                                        " from (%s) - the edit is reading the pass physics wrote back"
-                                        % (arm, bone, drawn[arm].get(bone)))
 
     def test_a_bone_physics_does_not_touch_is_bit_for_bit_the_drawn_pose(self):
         drawn = {arm: drawn_heads_of(self.arm(arm)) for arm in self.arms}
@@ -359,147 +333,6 @@ class TheHandleReadsThePoseBeforePhysicsTest(unittest.TestCase):
                                      " this is the behaviour from before the change)"
                                      % (arm, bone, hits[index]["pivot"], drawn[arm].get(bone)))
 
-    def test_no_world_means_the_handle_is_exactly_the_drawn_pose(self):
-        document = self.arm("none/export")
-        drawn = drawn_heads_of(document)
-        hits = hits_of(document)
-        self.assertTrue(hits, "the no-world arm ran no handle hit at all: %s"
-                        % fold(text_of(self.arms["none/export"][0])))
-        for index, bone in enumerate(SAMPLED_BONES):
-            with self.subTest(bone=bone):
-                self.assertEqual(list(hits[index]["pivot"]), drawn.get(bone),
-                                 "with no world the handle of bone #%d sits at %s while the picture is drawn from"
-                                 " %s: physics off must behave exactly as it did before (there the handle read the"
-                                 " drawn pass, and the two passes are one)"
-                                 % (bone, hits[index]["pivot"], drawn.get(bone)))
-
-    def test_a_handle_that_is_not_the_drawn_pose_turns_that_criterion_red(self):
-        drawn = {arm: drawn_heads_of(self.arm(arm)) for arm in self.arms}
-        moved = [bone for bone in SAMPLED_BONES
-                 if drawn["stable/export"].get(bone) != drawn["stable/real-time"].get(bone)]
-        self.assertTrue(moved, "the two previews do not move any sampled bone: this counter-evidence has no"
-                               " material on this machine")
-        bone = moved[0]
-        index = SAMPLED_BONES.index(bone)
-        control = handle_pose_problems("the two previews", {
-            "the export preview": (pivots_of(self.arm("stable/export")), screens_of(self.arm("stable/export"))),
-            "the real-time preview": (pivots_of(self.arm("stable/real-time")),
-                                      screens_of(self.arm("stable/real-time")))})
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        broken = pivots_of(self.arm("stable/export"))
-        self.assertNotEqual(list(broken[index]), drawn["stable/export"].get(bone))
-        broken[index] = drawn["stable/export"].get(bone)
-        problems = handle_pose_problems("the two previews", {
-            "the export preview": (broken, screens_of(self.arm("stable/export"))),
-            "the real-time preview": (pivots_of(self.arm("stable/real-time")),
-                                      screens_of(self.arm("stable/real-time")))})
-        self.assertTrue(problems, "a handle that sits on the drawn pose is still judged as fine")
-        joined = "\n".join(problems)
-        self.assertIn("bone #%d" % bone, joined)
-        self.assertIn("the pivot of", joined)
-
-    def test_a_handle_that_left_the_drawn_pose_turns_the_no_world_criterion_red(self):
-        document = self.arm("none/export")
-        drawn = drawn_heads_of(document)
-        hits = hits_of(document)
-        bone = SAMPLED_BONES[0]
-        index = SAMPLED_BONES.index(bone)
-        self.assertEqual(list(hits[index]["pivot"]), drawn.get(bone), "the control arm is red to begin with")
-        drifted = [hits[index]["pivot"][0] + 1.0] + list(hits[index]["pivot"][1:])
-        self.assertNotEqual(drifted, list(hits[index]["pivot"]))
-        problems = same_pose_problems("with no world, bone #%d" % bone, drifted, drawn.get(bone),
-                                      "the handle", "the drawn pose")
-        self.assertTrue(problems, "a handle that drifted off the drawn pose is still judged as fine")
-        joined = "\n".join(problems)
-        self.assertIn("the handle", joined)
-        self.assertIn("the drawn pose", joined)
-
-
-class TheSameGestureWritesTheSameBytesTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        os.makedirs(TMP, exist_ok=True)
-        index = SAMPLED_BONES.index(GRAB_BONE)
-        document = geometry_arms()["stable/export"][1]
-        screen = screens_of(document)[index]
-        cls.pixel = (int(round(screen[0])), int(round(screen[1])))
-        cls.pivot_of_the_handle = list(pivots_of(document)[index])
-        cls.grab_op = "grab:translate:local:axis:0:%d,%d:%d,%d" % (
-            cls.pixel[0], cls.pixel[1], cls.pixel[0] + GRAB_OFFSET[0], cls.pixel[1] + GRAB_OFFSET[1])
-        cls.ops = [DIVERGE_OP, "select:%d" % GRAB_BONE, cls.grab_op]
-        cls.arms = {}
-        for preview in PREVIEWS:
-            proc, doc = gizmo_dump("gesture-" + preview, cls.ops, WITH_WORLD, preview)
-            if proc.returncode != 0 or doc is None:
-                raise AssertionError("the grab arm of the %s preview did not run (rc=%d): %s"
-                                     % (preview, proc.returncode, fold(text_of(proc))))
-            cls.arms[preview] = (proc, doc)
-        for preview in PREVIEWS:
-            print("[T116] grab under %s: %s" % (preview, json.dumps(cls.reading(preview), sort_keys=True)))
-
-    @classmethod
-    def reading(cls, preview):
-        document = cls.arms[preview][1]
-        gesture = gestures_of(document)
-        if gesture is None:
-            return {"preview": preview}
-        edit = gesture.get("edit") or {}
-        hit = gesture.get("handle_hit") or {}
-        return {"preview": preview,
-                "handle": hit.get("handle") or "",
-                "pivot": list(hit.get("pivot") or []),
-                "axes": axes_of(hit) if hit.get("candidates") else {},
-                "amount": gesture.get("amount"),
-                "edit_after_sha256": edit.get("after_sha256") or "",
-                "product_sha256": edit.get("product_sha256") or "",
-                "wrote_edit": bool(edit.get("wrote_edit")),
-                "assembly_digest": assembly_digest_of(document)}
-
-    def test_the_grab_gesture_really_grabbed_a_handle_and_wrote_a_key(self):
-        for preview in PREVIEWS:
-            with self.subTest(preview=preview):
-                reading = self.reading(preview)
-                self.assertTrue(reading.get("handle"),
-                                "under %s the grab grabbed no handle at all: %s"
-                                % (preview, fold(text_of(self.arms[preview][0]))))
-                self.assertTrue(reading.get("wrote_edit"),
-                                "under %s the gesture wrote nothing: the edit block says %r"
-                                % (preview, (gestures_of(self.arms[preview][1]) or {}).get("edit")))
-
-    def test_the_same_gesture_writes_the_same_bytes_in_both_previews(self):
-        problems = gesture_problems("the same grab gesture", self.reading(EXPORT), self.reading(REAL_TIME))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_gesture_reads_the_pose_before_physics_writes_back(self):
-        for preview in PREVIEWS:
-            with self.subTest(preview=preview):
-                problems = same_pose_problems("the %s grab" % preview, self.reading(preview).get("pivot"),
-                                              self.pivot_of_the_handle, "the handle it grabbed with",
-                                              "the handle's landing place")
-                self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_reverting_one_arm_to_its_old_reading_turns_that_criterion_red(self):
-        left, right = self.reading(EXPORT), self.reading(REAL_TIME)
-        control = gesture_problems("the same grab gesture", left, right)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        broken = dict(right)
-        broken["pivot"] = list(left["pivot"][:1]) + [left["pivot"][1] + 0.5] + list(left["pivot"][2:])
-        broken["amount"] = (right.get("amount") or 0.0) + 1.0
-        problems = gesture_problems("the same grab gesture", left, broken)
-        self.assertTrue(problems, "a gesture that landed somewhere else is still judged as the same edit")
-        joined = "\n".join(problems)
-        self.assertIn("pivot", joined)
-        self.assertIn("amount", joined)
-        self.assertIn(REAL_TIME, joined)
-
-    def test_two_previews_that_draw_the_same_bytes_turn_the_divergence_premise_red(self):
-        left, right = self.reading(EXPORT), self.reading(REAL_TIME)
-        broken = dict(right)
-        broken["assembly_digest"] = left["assembly_digest"]
-        problems = gesture_problems("the same grab gesture", left, broken)
-        self.assertTrue(problems, "two arms that draw the same bytes are still judged as two worlds")
-        self.assertIn("did not diverge", "\n".join(problems))
 
 
 class ThePanelEditWritesTheSameBytesTest(unittest.TestCase):
@@ -530,15 +363,6 @@ class ThePanelEditWritesTheSameBytesTest(unittest.TestCase):
     def test_the_same_panel_edit_writes_the_same_bytes_in_both_previews(self):
         problems = panel_problems("the same panel edit", self.reading(EXPORT), self.reading(REAL_TIME))
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_edit_really_landed_on_the_bone_this_module_names(self):
-        for preview in PREVIEWS:
-            with self.subTest(preview=preview):
-                reading = self.reading(preview)
-                self.assertEqual(reading.get("edit_frame"), FRAME)
-                self.assertEqual(reading.get("assembly_frame"), FRAME)
-                self.assertTrue(reading.get("product_sha256"),
-                                "under %s the panel edit produced no product at all" % preview)
 
     def test_a_panel_edit_that_wrote_other_bytes_turns_that_criterion_red(self):
         left, right = self.reading(EXPORT), self.reading(REAL_TIME)

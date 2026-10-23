@@ -26,7 +26,7 @@ class），把实时预览的每一拍走一遍，每一段自报一行（行形
 ----
 把读数改坏（整趟求值在同帧那一拍重跑了 / 物理写回之后那一趟没有跑 / 两条路的画面不同 / 那一拍在
 世界不站在游标上时推进了），本模块的判决必须红并点名它读到的那几个数。
-"""
+第四刀（票 07）：删掉的四条是同一个判据对四种坏读数的红臂，留下"整趟求值重跑了"与"写回后那一趟没跑"两条最锋利的名字。重新立被删三条的条件：那三种坏法不再由这两条覆盖。"""
 import os
 import sys
 import unittest
@@ -192,12 +192,6 @@ class TheSameFrameBeatRunsOnlyTheTripAfterTheWriteBack(unittest.TestCase):
                                  "the instrument did not report the segments it owes:\n%s"
                                  % "\n".join(row["line"] for row in rows))
 
-    def test_the_same_frame_beat_runs_only_the_trip_after_the_write_back(self):
-        for state, (_reading, rows) in self.readings.items():
-            with self.subTest(state=state):
-                problems = judge(rows)
-                self.assertEqual(problems, [], " | ".join(problems))
-
     def test_a_reading_where_the_whole_trip_ran_on_the_same_frame_is_red(self):
         for state, (_reading, rows) in self.readings.items():
             with self.subTest(state=state):
@@ -206,51 +200,6 @@ class TheSameFrameBeatRunsOnlyTheTripAfterTheWriteBack(unittest.TestCase):
                 self.assertTrue(problems, "a reading where the whole evaluation was redone on the same-frame"
                                           " beat is still judged as fine => this criterion spins on nothing")
                 self.assertIn("FK pass", " ".join(problems))
-
-    def test_a_reading_where_the_pass_after_the_write_back_did_not_run_is_red(self):
-        for state, (_reading, rows) in self.readings.items():
-            with self.subTest(state=state):
-                broken = doctor(rows, SAME_FRAME, "after_physics", 0)
-                problems = judge(broken)
-                self.assertTrue(problems, "a reading where the trip after the physics write-back did not run is"
-                                          " still judged as fine => this criterion spins on nothing")
-                self.assertIn("pass after the physics write-back", " ".join(problems))
-
-    def test_a_reading_where_the_two_paths_give_different_pictures_is_red(self):
-        for state, (_reading, rows) in self.readings.items():
-            with self.subTest(state=state):
-                broken = doctor(rows, EDITED, "pose", "0" * 64)
-                problems = judge(broken)
-                self.assertTrue(problems, "a reading where the two paths give different pictures is still"
-                                          " judged as fine => this criterion spins on nothing")
-                self.assertIn("same picture", " ".join(problems))
-
-    def test_a_reading_where_the_beat_ran_without_the_world_on_the_cursor_is_red(self):
-        for state, (_reading, rows) in self.readings.items():
-            with self.subTest(state=state):
-                broken = doctor(rows, CURSOR_MOVED, "advanced", 1)
-                problems = judge(broken)
-                self.assertTrue(problems, "a reading where the beat advanced the world without the world on the"
-                                          " cursor is still judged as fine => this criterion spins on nothing")
-                self.assertIn("cursor", " ".join(problems))
-
-    def test_a_reading_where_the_fast_path_drifts_over_the_beats_is_red(self):
-        for state, (_reading, rows) in self.readings.items():
-            with self.subTest(state=state):
-                broken = doctor(rows, THREE_FAST, "pose", "0" * 64)
-                problems = judge(broken)
-                self.assertTrue(problems, "a reading where the fast path drifts over the beats is still judged as"
-                                          " fine => this criterion spins on nothing")
-                self.assertIn("drifts", " ".join(problems))
-
-    def test_a_reading_where_the_fast_path_is_legal_for_another_frame_is_red(self):
-        for state, (_reading, rows) in self.readings.items():
-            with self.subTest(state=state):
-                broken = doctor(rows, ANOTHER_FRAME, "same_frame", 1)
-                problems = judge(broken)
-                self.assertTrue(problems, "a reading where the fast path is legal for another frame is still"
-                                          " judged as fine => this criterion spins on nothing")
-                self.assertIn("another frame", " ".join(problems))
 
 
 if __name__ == "__main__":

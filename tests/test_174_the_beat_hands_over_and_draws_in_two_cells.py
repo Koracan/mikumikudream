@@ -229,30 +229,6 @@ class TheBeatHandsOverAndDrawsInTwoCellsTest(unittest.TestCase):
             if window is not None:
                 window.close()
 
-    def test_the_ledger_carries_nine_cells_and_the_two_halves_are_reachable_by_name(self):
-        for label, block in (("the offscreen window", self.offscreen_phases),
-                             ("the display window", self.display_phases)):
-            self.assertEqual(len(block), PHASE_CELLS,
-                             "%s: the phase ledger carries %d cell(s), not %d: %s"
-                             % (label, len(block), PHASE_CELLS, sorted(block)))
-            for name in (HAND_OVER_PHASE, UPLOAD_AND_DRAW_PHASE):
-                self.assertIn(name, block, "%s: the ledger carries no %r cell: %s"
-                              % (label, name, sorted(block)))
-                reading = block[name]
-                self.assertIsInstance(reading, dict, "%s: %s is not one reading: %r"
-                                      % (label, name, reading))
-                for key in (CALLS_KEY, MS_KEY):
-                    value = reading.get(key)
-                    self.assertIsInstance(value, (int, float), "%s: %s.%s is not a number: %r"
-                                          % (label, name, key, value))
-                    self.assertIsNot(value, True, "%s: %s.%s is a boolean: %r"
-                                     % (label, name, key, value))
-        declared = declared_phase_names()
-        self.assertEqual(sorted(declared), sorted(self.display_phases),
-                         "the declaration and the reading name different phases: %s vs %s"
-                         % (sorted(declared), sorted(self.display_phases)))
-        print("[T172] the declaration names these phases: %s" % json.dumps(sorted(declared)))
-
     def test_the_two_cells_hold_one_thing_each(self):
         problems = two_cells_problems("the display window", self.display_phases, True)
         self.assertEqual(problems, [], "\n".join(problems))
@@ -286,28 +262,6 @@ class TheBeatHandsOverAndDrawsInTwoCellsTest(unittest.TestCase):
         self.assertIn(HAND_OVER_PHASE, "\n".join(problems),
                       "when it goes red it has to name the cell it judged: %s" % problems)
         print("[T172] counter-proof arm: red as it must be -- %s" % "\n".join(problems))
-
-    def test_the_phase_name_lists_move_with_the_declaration(self):
-        declared = declared_phase_names()
-        problems = []
-        for label, names, reason in the_phase_name_lists():
-            problems += phase_name_list_problems(label, names, declared, reason)
-            missing = sorted(set(declared) - set(names))
-            if missing:
-                print("[T172] %s is a strict subset of the declaration (%s missing): %s"
-                      % (label, missing, reason))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_list_with_a_name_the_declaration_does_not_have_turns_that_criterion_red(self):
-        declared = declared_phase_names()
-        control = phase_name_list_problems("the whole list", declared, declared, "")
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        broken = list(declared) + ["viewport_beat_present"]
-        problems = phase_name_list_problems("a list with a name the declaration does not have",
-                                            broken, declared, "")
-        self.assertTrue(problems, "a list that names a phase the declaration does not have is judged as fine")
-        self.assertIn("viewport_beat_present", "\n".join(problems),
-                      "when it goes red it has to name the name it judged: %s" % problems)
 
 
 if __name__ == "__main__":

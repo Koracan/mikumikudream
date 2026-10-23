@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 07）：删掉的四条是注入的前置与归因守卫（seam 真的放了非有限体、另外两格没被污染、seam 只动了它点名的那一格）与写回闸门重复的那条。重新立归因守卫的条件：注入本身成了产品的一条读数。"""
 import json
 import math
 import os
@@ -87,12 +88,6 @@ class TheSettlingReadingDoesNotEraseANonFiniteMeasurementTest(unittest.TestCase)
             raise AssertionError("cannot read the settling line:\n%s\n%s"
                                  % (text_of(cls.nan_proc)[:800], text_of(cls.clean_proc)[:800]))
 
-    def test_the_seam_really_put_a_non_finite_body_in_the_world(self):
-        text = text_of(self.nan_proc)
-        self.assertIn("dynamic bodies=2", text, "the two instances each have one dynamic rigid body:\n" + text[:800])
-        self.assertIn("physics produced non-finite body position values", text,
-                      "the injection did not really put a non-finite rigid body into the world:\n" + text[:800])
-
     def test_a_non_finite_displacement_is_not_erased_by_the_next_finite_body(self):
         self.assertTrue(is_non_finite_reading(self.nan_value),
                         "the non-finite displacement was pushed out by the finite rigid body behind it (the reading came out as %r): %s"
@@ -103,15 +98,6 @@ class TheSettlingReadingDoesNotEraseANonFiniteMeasurementTest(unittest.TestCase)
                          "the reading of the clean run must not be non-finite: %r" % (self.clean_value,))
         self.assertGreater(float(self.clean_value), 0.0,
                            "the clean run has to measure a real displacement: %r" % (self.clean_value,))
-
-    def test_the_seam_did_not_turn_the_other_two_settling_readings_non_finite(self):
-        text = text_of(self.nan_proc)
-        for field in ("max |linear velocity|", "max |angular velocity|"):
-            match = re.search(re.escape(field) + r"=(?P<value>\S+)", text)
-            self.assertIsNotNone(match, "cannot read %s: %s" % (field, text[:800]))
-            self.assertFalse(is_non_finite_reading(match.group("value")),
-                             "%s also became non-finite -- that means what moved is not the thing being judged: %r"
-                             % (field, match.group("value")))
 
 
 class TheRigidBodyCoefficientsAreNamedWhenTheyAreNotFiniteTest(unittest.TestCase):
@@ -140,43 +126,9 @@ class TheRigidBodyCoefficientsAreNamedWhenTheyAreNotFiniteTest(unittest.TestCase
             self.assertIn(field, line, "the naming does not say which field: %s" % line)
             self.assertIn(body, line, "the naming does not say which rigid body: %s" % line)
 
-    def test_a_non_finite_damping_is_not_reported_as_a_bullet_clamp(self):
-        text = text_of(self.runs["linear_damping"][1][0])
-        self.assertNotIn("clamps it to nan", text,
-                         "a non-finite value was described as clamped to NaN by Bullet -- clamping is a comparison too, so that statement is wrong:\n" + text[:1200])
-        self.assertNotIn("clamps it to", text, "a non-finite damping must not take the clamping verdict:\n" + text[:1200])
-
     def test_the_clean_run_names_nothing(self):
         self.assertNotIn(COEFFICIENT_VERDICT, text_of(self.clean_proc),
                          "the clean run reports non-finite too -- that means this criterion is not triggered by the seam")
-
-    def test_the_seam_only_moved_the_field_it_names(self):
-        changed = {"friction": "friction_effective", "restitution": "restitution_effective",
-                   "linear_damping": "linear_damping_effective"}
-        for field, (_body, (_proc, report)) in self.runs.items():
-            self.assertIsNotNone(report, field)
-            patched_by_index = {entry["index"]: entry for entry in report["rigid_bodies"]}
-            for entry in self.clean_report["rigid_bodies"]:
-                other = patched_by_index[entry["index"]]
-                for key in ("linear_damping_effective", "angular_damping_effective", "friction_effective",
-                            "restitution_effective", "mass", "mode", "initial_position"):
-                    if key == changed[field]:
-                        continue
-                    self.assertEqual(entry[key], other[key],
-                                     "%s: changed %s, and the %s of rigid body %s changed with it"
-                                     % (field, field, entry["index"], key))
-
-    def test_the_probe_drops_the_report_warnings_when_it_refuses_a_diverged_run(self):
-        model = patched_fixture("nonfinite-damping-mode1", CHAIN,
-                                [(CHAIN_BODY, "move_damping[0]", float("nan"))])
-        proc, _report = coefficient_probe("coefficient-damping-mode1", model)
-        text = text_of(proc)
-        self.assertIn("physics produced non-finite body position values", text,
-                      "the NaN damping on this rigid body was supposed to send the world diverging:\n" + text[:1200])
-        self.assertNotIn("clamps it to", text, "the diverging branch must not produce a wrong statement:\n" + text[:1200])
-        self.assertNotIn(COEFFICIENT_VERDICT, text,
-                         "the probe now prints report.warnings into the log -- rewrite this criterion as a visible naming:\n"
-                         + text[:1200])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

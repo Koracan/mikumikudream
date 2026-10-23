@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第四刀（票 07）：删掉的 lag 增长一条原来是"这是读数不是判据"的自述，它只判读数的两个键名；重新立的条件：增长进了答案里的一格。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
@@ -497,20 +498,6 @@ class TheBeatClockKeepsItsScheduleTest(unittest.TestCase):
         problems = beat_clock_problems(fresh)
         self.assertTrue(problems, "a clock that owes its own schedule 500 ms is still judged as fine")
         self.assertIn("500", "\n".join(problems))
-
-    def test_the_growth_of_the_lag_is_a_reading_and_not_a_criterion(self):
-        for reading in self.judgeable:
-            self.assertIn("resident", reading["growth_ms"])
-            self.assertIn("clock", reading["growth_per_s"])
-        fresh = self.a_judgeable_reading()
-        fresh["growth_ms"] = {"resident": 5000.0, "clock": 5000.0}
-        fresh["growth_per_s"] = {"resident": 416.7, "clock": 416.7}
-        self.assertEqual(beat_clock_problems(fresh), [],
-                         "a bracket whose lag grew by 5 s is red on a cell that is a reading, not a criterion:"
-                         " that cell is the machine's own jitter, not the clock")
-        fresh["lost_ms_at_the_end"] = {"resident": 12.0, "clock": 12.0}
-        self.assertTrue(beat_clock_problems(fresh),
-                        "the same bracket with the lost time eaten is still judged as fine")
 
     def test_a_hold_that_never_did_hold_turns_the_premise_red(self):
         reading = self.a_judgeable_reading()

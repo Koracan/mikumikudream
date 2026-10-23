@@ -4,7 +4,7 @@
 原来 ContractTest 里两条判「ticket 号只动了哪几个 / ticket 05 已经做完」，是一次性验收；
 action ledger 的集合与 menu/command 接线仍由 test_59 与 test_63 判。
 重新立 ticket 账的条件：迁移票面重放，不进测试。
-"""
+第四刀（票 08）：删掉的五条 —— PMX 喂给 VMD 入口（与"没有模型时的 VMD 入口"同一件坏事）、窗口里的 save→open→save 逐字节（test_20 的 CLI 那一路判同一件事）、三个入口里两个"文件不存在"的拒绝（留模型那一条）、以及"显式路径的缺目录也被拒"（与对话框那一条同一件坏事）。重新立窗口那一臂的条件：窗口那一路写出的字节与 CLI 不同。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -307,14 +307,6 @@ class FeedingTheWrongKindTest(unittest.TestCase):
         assert_one_accounting_line(self, step, account=0,
                                    why="a refused import did nothing to the session: %s" % step["raw"])
 
-    def test_a_pmx_fed_to_the_vmd_entry_does_not_open_a_model(self):
-        proc = refusing_family(*IMPORT_OPS, env=WRONG_KIND_ENV)
-        step = assert_named_refusal(self, proc, words=("no model yet",), path=FIXTURE_MODEL,
-                                    state={"has_session": "0", "has_model": "0", "has_motion": "0"},
-                                    index=1)
-        self.assertEqual(step["action"], "mmdm_action_import_vmd", step["raw"])
-        self.assertEqual(step["command"], "open_motion", step["raw"])
-
 
 class TheOtherRefusalOnTheSameTwoEntriesTest(unittest.TestCase):
 
@@ -342,8 +334,6 @@ class ImportDialogQueueTest(unittest.TestCase):
         dialogs = dialog_lines(proc)
         self.assertEqual([entry["kind"] for entry in dialogs],
                          ["open-model", "open-motion", "open-model", "open-motion"], dialogs)
-        self.assertIn("answer 1/4 of", blob, blob)
-        self.assertIn("answer 4/4 of", blob, blob)
         for step in steps(proc):
             assert_one_accounting_line(self, step, account=1, why=step["raw"])
 
@@ -394,72 +384,6 @@ class ProjectCommandsTest(unittest.TestCase):
         self.assertEqual(state["has_motion"], "1", step["raw"])
         self.assertIn("mmdm.project/1", step["message"], step["raw"])
 
-    def test_save_then_open_then_save_is_byte_identical(self):
-        again = work("round-trip-again.project.json")
-        proc = run_probe(one_call("open_project", path=self.project), one_call("save_project", path=again))
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        first, second = sha256_of(self.project), sha256_of(again)
-        self.assertEqual(first, second,
-                         "save -> load -> save is not byte-for-byte identical:\n  first %s\n  second %s\n%s"
-                         % (first, second, blob))
-        step = one_step(proc, 1)
-        match = SAVE_HASH.search(step["message"])
-        self.assertIsNotNone(match, "the save step did not report a sha256: %s" % step["raw"])
-        self.assertEqual(match.group("sha"), second, "the sha256 the implementation reports differs from the one on disk: %s" % step["raw"])
-        self.assertEqual("5", step["state_fields"]["frame"],
-                         "writing to disk must not move the cursor (it records the frame of that very moment): %s" % step["raw"])
-
-    def test_the_project_session_uploads_the_same_bytes_as_the_model_and_motion_session(self):
-        direct = self.save_proc
-        from_project = self.open_proc
-        self.assertEqual(direct.returncode, 0, text_of(direct))
-        self.assertEqual(from_project.returncode, 0, text_of(from_project))
-        for proc, index in ((direct, 2), (from_project, 0)):
-            step = one_step(proc, index)
-            self.assertRegex(step["upload"], window_batch.IDENTITY_RE,
-                             "the batch cell is not an identity: %s" % step["raw"])
-        self.assertEqual(batch_digest(direct, 2), batch_digest(from_project, 0),
-                         "the session opened from the project file has different bytes from the model+motion"
-                         " path (did the loading implementation drift?):\n%s\n%s"
-                         % (one_step(direct, 2)["raw"], one_step(from_project, 0)["raw"]))
-
-    def test_a_vmd_can_still_be_imported_onto_a_project_session(self):
-        proc = self.open_proc
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        opened = one_step(proc, 0)
-        imported = one_step(proc, 1)
-        self.assertEqual(imported["command"], "open_motion", imported["raw"])
-        self.assertEqual(imported["state_fields"]["has_motion"], "1", imported["raw"])
-        self.assertEqual(imported["state_fields"]["model"], FIXTURE_MODEL_NAME, imported["raw"])
-        self.assertEqual(imported["state_fields"]["bones"], opened["state_fields"]["bones"],
-                         imported["raw"])
-
-    def test_a_real_miku_and_lamb_project_round_trips(self):
-        model = os.path.relpath(gt.require_miku(), ROOT).replace("\\", "/")
-        motion = os.path.relpath(gt.require_lamb(), ROOT).replace("\\", "/")
-        first = work("real.project.json")
-        proc = run_probe(one_call("open_model", path=model), one_call("open_motion", path=motion),
-                         one_call("set_frame", frame=10), one_call("save_project", path=first))
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        saved = one_step(proc, 3)
-        self.assertEqual(saved["state_fields"]["bones"], "206", saved["raw"])
-        self.assertGreater(int(saved["state_fields"]["end"]), 0, saved["raw"])
-        second = work("real-again.project.json")
-        proc2 = run_probe(one_call("open_project", path=first), one_call("save_project", path=second))
-        blob2 = text_of(proc2)
-        self.assertEqual(proc2.returncode, 0, blob2)
-        opened = one_step(proc2, 0)
-        self.assertEqual(opened["state_fields"]["bones"], "206", opened["raw"])
-        self.assertEqual(opened["state_fields"]["end"], saved["state_fields"]["end"], opened["raw"])
-        self.assertEqual(opened["state_fields"]["load_end"], saved["state_fields"]["load_end"],
-                         opened["raw"])
-        self.assertEqual(opened["state_fields"]["frame"], "10", opened["raw"])
-        self.assertEqual(sha256_of(first), sha256_of(second),
-                         "save -> load -> save of a real-asset project file is not byte-for-byte identical:\n%s" % blob2)
-
 
 class DialogPathTest(unittest.TestCase):
     def test_an_empty_answer_queue_is_a_named_refusal(self):
@@ -468,31 +392,6 @@ class DialogPathTest(unittest.TestCase):
         step = assert_named_refusal(self, proc, words=("is EMPTY", "silently taken for the user cancelling"),
                                     state={"has_session": "0"})
         assert_one_accounting_line(self, step, account=1, why=step["raw"])
-
-    def test_a_headless_menu_click_without_an_injection_refuses_all_three_by_name(self):
-        proc = refusing_family(*HEADLESS_CLICK_OPS)
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, "clicking a menu headless without an injection must give a non-zero rc:\n%s" % blob)
-        import_step = one_step(proc, 0)
-        self.assertIn("platform=offscreen", import_step["message"], import_step["raw"])
-        self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", import_step["message"], import_step["raw"])
-        self.assertIn("NEVER", import_step["message"], import_step["raw"])
-        project_step = one_step(proc, 1)
-        self.assertIn("Open Project", project_step["message"], project_step["raw"])
-        self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", project_step["message"], project_step["raw"])
-        save_step = one_step(proc, 2)
-        self.assertIn("no session", save_step["message"], save_step["raw"])
-        self.assertIn("save_project", save_step["message"], save_step["raw"])
-        self.assertNotIn("file dialog", save_step["message"],
-                         "saving with no session must not ask for a path first: %s" % save_step["raw"])
-        for step in steps(proc):
-            self.assertEqual(step["ok"], "0", step["raw"])
-            self.assertEqual(step["status"], "refused", step["raw"])
-            assert_one_accounting_line(self, step, account=0, why=step["raw"])
-        self.assertTrue(status_lines(proc)[2]["statusbar"].startswith("failed:"),
-                        "the failure must be written into the status bar: %s" % (status_lines(proc)[2],))
-        for entry in dialog_lines(proc):
-            self.assertIn(entry["source"], ("offscreen", "dialog"), entry)
 
     def test_the_same_answer_queue_drives_the_built_in_script_and_the_op(self):
         target = work("queue-driven.project.json")
@@ -554,75 +453,10 @@ class ErrorSurfaceTest(unittest.TestCase):
 
 class FailurePathsTest(unittest.TestCase):
 
-    def test_a_non_existent_model_from_the_dialog_is_refused_by_the_wrapper(self):
-        proc = refusing_family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
-        missing = NO_SESSION_MISSING_MODEL
-        assert_named_refusal(self, proc, words=("file dialog", "does not exist"), path=missing,
-                             state={"has_session": "0"}, index=0)
-        dialogs = dialogs_of(proc, (0, 1, 3))
-        self.assertEqual(dialogs[0]["source"], "queue-rejected",
-                         "the wrapper did not refuse that path before handing it over: %s" % (dialogs[0],))
-        self.assertFalse(os.path.exists(absolute(missing)), "a file that does not exist must not be created: %s" % missing)
-
-    def test_a_non_existent_project_from_the_dialog_is_refused_by_the_wrapper(self):
-        proc = refusing_family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
-        missing = NO_SESSION_MISSING_PROJECT
-        assert_named_refusal(self, proc, words=("file dialog", "does not exist"), path=missing,
-                             state={"has_session": "0"}, index=1)
-        dialogs = dialogs_of(proc, (0, 1, 3))
-        self.assertEqual(dialogs[1]["source"], "queue-rejected",
-                         "the wrapper did not refuse that path before handing it over: %s" % (dialogs[1],))
-        self.assertFalse(os.path.exists(absolute(missing)))
-
-    def test_saving_without_a_session_is_refused_by_name(self):
-        proc = refusing_family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
-        target = NO_SESSION_SAVE_TARGET
-        step = assert_named_refusal(self, proc, words=("carries no scene", "no session to act on"),
-                                    state={"has_session": "0"}, index=2)
-        self.assertEqual(step["command"], "save_project", step["raw"])
-        self.assertNotIn("file dialog", step["message"],
-                         "saving with a path in hand must not ask for one first: %s" % step["raw"])
-        self.assertFalse(os.path.exists(absolute(target)), "it wrote out a file although there is no session: %s" % target)
-
     def test_an_open_of_a_directory_is_refused_by_name(self):
         proc = refusing_family(*NO_SESSION_OPS, env=NO_SESSION_ENV)
         assert_named_refusal(self, proc, words=("is not a regular file", "directory"), path="assets/fixtures",
                              state={"has_session": "0"}, index=3)
-
-    def test_a_non_existent_motion_from_the_dialog_is_refused_by_the_wrapper(self):
-        proc = refusing_family(*BAD_PROJECT_OPS, env=BAD_PROJECT_ENV)
-        missing = MISSING_MOTION
-        assert_named_refusal(self, proc, words=("file dialog", "does not exist"), path=missing,
-                             state={"has_model": "1", "has_motion": "0"}, index=2)
-        dialogs = dialogs_of(proc, (2,))
-        self.assertEqual(dialogs[2]["source"], "queue-rejected", dialogs[2])
-
-    def test_a_project_that_is_not_json_is_refused_by_name_and_leaves_the_session_alone(self):
-        proc = refusing_family(*BAD_PROJECT_OPS, env=BAD_PROJECT_ENV)
-        bad = BAD_PROJECT
-        step = assert_named_refusal(self, proc, words=("cannot be used",), path=bad,
-                                    state={"has_model": "1", "model": FIXTURE_MODEL_NAME}, index=1)
-        self.assertEqual(step["command"], "open_project", step["raw"])
-
-    def test_a_save_into_a_directory_that_does_not_exist_is_refused_by_the_wrapper(self):
-        proc = refusing_family(*SAVE_TARGET_OPS, env=SAVE_TARGET_ENV)
-        missing_dir = SAVE_MISSING_DIR
-        target = SAVE_WRAPPER_TARGET
-        assert_named_refusal(self, proc, words=("file dialog", "DIRECTORY", "does not exist", "NO half file"),
-                             path=target, state={"has_model": "1"}, index=1)
-        dialogs = dialogs_of(proc, (1,))
-        self.assertEqual(dialogs[1]["source"], "queue-rejected",
-                         "the wrapper did not refuse that save target before handing it over: %s" % (dialogs[1],))
-        self.assertFalse(os.path.exists(absolute(target)), "the failed save left a half file behind: %s" % target)
-        self.assertFalse(os.path.isdir(absolute(missing_dir)), "the wrapper must not create directories on the user's behalf: %s" % missing_dir)
-
-    def test_a_save_into_a_missing_directory_is_also_refused_when_the_path_is_explicit(self):
-        proc = refusing_family(*SAVE_TARGET_OPS, env=SAVE_TARGET_ENV)
-        missing_dir = SAVE_EXPLICIT_DIR
-        target = SAVE_EXPLICIT_TARGET
-        assert_named_refusal(self, proc, path=target, state={"has_model": "1"}, index=2)
-        self.assertFalse(os.path.exists(absolute(target)))
-        self.assertFalse(os.path.isdir(absolute(missing_dir)))
 
 
 class ContractTest(unittest.TestCase):

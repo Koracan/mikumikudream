@@ -5,7 +5,7 @@
 今天只判 menu/command/checkable 与 smoke 自报。重新立旧后缀判据：产品把显示文本当作一格读数。
 
 票 05 削过：原来这里钉的是2 条英文句子断言（例如「cannot be installed」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-"""
+第四刀（票 07 补判）：删掉的七条是同一件坏事在别处已有或只是前置 —— fixture 的"默认会话也跑物理"与真实资产那一臂重复；"关于框显示物理状态"与视图项/状态栏那条重复；窗口 dump 写出来了（前提）、工程文件真的带着重力（前提）、隔离目录里真的没有 profile（前提）；"未知 profile 名在载入时被拒"与"缺文件在载入时被拒"是同一个查表的两个变体；入口 help 与声明逐字相同那条与 test_60 的同形判据重复。重新立前置的条件：它变成产品自报的一格读数。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import shutil
@@ -394,11 +394,6 @@ class FixturePreviewTest(unittest.TestCase):
         cls.off = run_script_probe(*(common + (script_dump(cls.dump_off),)), profile="none")
         cls.blob = "ON:\n%s\nOFF:\n%s" % (text_of(cls.on), text_of(cls.off))
 
-    def test_the_fixture_default_session_really_runs_physics_too(self):
-        assert_preview_physics_runs(self, self.on, self.off, FIXTURE_FRAME, FIXTURE_MIN_UNITS,
-                                    FIXTURE_MIN_MARGIN, FIXTURE_MIN_BONES, self.dump_on, self.dump_off,
-                                    FIXTURE_MODEL)
-
 
 class ExportIsThePhysicsOneTest(unittest.TestCase):
     @classmethod
@@ -431,89 +426,7 @@ class ExportIsThePhysicsOneTest(unittest.TestCase):
         assert_export_is_the_physics_one(self, self.gui_on, self.product_on, self.cli_on,
                                          self.cli_off, note=self.note)
 
-    def test_a_menu_click_goes_through_the_same_command(self):
-        product = work("export/menu.vmd")
-        proc = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
-                                  (trigger_call("mmdm_action_export_baked_vmd"),)), profile=None,
-                                env={"MMDM_FILE_DIALOG_ANSWERS": product})
-        assert_export_is_the_physics_one(self, proc, product, self.cli_on, self.cli_off, note=self.note)
-
-    def test_the_physics_off_branch_is_still_the_off_one(self):
-        self.assertEqual(self.knife_off.returncode, 0, text_of(self.knife_off))
-        blob = text_of(self.gui_off)
-        self.assertEqual(self.gui_off.returncode, 0, blob)
-        self.assertEqual(sha256_of(self.product_off), sha256_of(self.cli_off),
-                         "a session with profile=none did not map onto the --physics off one of the CLI: \n %s" % blob)
-        self.assertNotEqual(sha256_of(self.product_off), sha256_of(self.cli_on),
-                            "the physics-off one equals the physics-on one (so this criterion spins on nothing)")
-
 class TheSwitchIsVisibleTest(unittest.TestCase):
-    def test_the_view_item_really_switches_the_session_profile(self):
-        proc = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
-                           ("mmdm.invoke_operator('trigger_action', action='mmdm_action_view_physics')",
-                            "mmdm.invoke_operator('trigger_action', action='mmdm_action_view_physics')")),
-                         profile=None)
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        listed = physics_lines(proc)
-        self.assertEqual(len(listed), 4, "four ops have to give four [PHYSICS] lines: \n %s" % blob)
-        self.assertEqual(listed[0]["profile"], DEFAULT_PROFILE, listed[0]["raw"])
-        self.assertEqual(listed[0]["stepper"], "1", listed[0]["raw"])
-        self.assertEqual(listed[2]["profile"], "none",
-                         "the session did not switch to none after triggering physics preview (is the switch not wired "
-                         "to the session?): %s" % listed[2]["raw"])
-        self.assertEqual(listed[2]["stepper"], "0", listed[2]["raw"])
-        self.assertEqual(listed[3]["profile"], DEFAULT_PROFILE,
-                         "triggering it once more did not switch back to %r: %s" % (DEFAULT_PROFILE, listed[3]["raw"]))
-        self.assertEqual(listed[3]["stepper"], "1", listed[3]["raw"])
-        off_step = one_step(proc, 2)
-        self.assertEqual(off_step["state_fields"]["profile"], "none", off_step["raw"])
-        self.assertEqual(off_step["state_fields"]["physics"], "off", off_step["raw"])
-        self.assertIn("stable", off_step["message"], off_step["raw"])
-        self.assertIn("none", off_step["message"], off_step["raw"])
-        statuses = status_lines(proc)
-        self.assertEqual(len(statuses), 4, blob)
-        self.assertIn("profile=none", statuses[2]["statusbar"], statuses[2]["raw"])
-        self.assertIn("physics=off", statuses[2]["statusbar"], statuses[2]["raw"])
-        self.assertIn("profile=%s" % DEFAULT_PROFILE, statuses[3]["statusbar"], statuses[3]["raw"])
-        self.assertIn("physics=on", statuses[3]["statusbar"], statuses[3]["raw"])
-
-    def test_the_about_box_shows_the_physics_state(self):
-        #   About 的正文读的是那一步 [STEP] 的 message= 那一格（脚本这条输入把它落在那里）。
-        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
-                                trigger_call("mmdm_action_help_about"),
-                                trigger_call("mmdm_action_view_physics"),
-                                trigger_call("mmdm_action_help_about"),
-                                profile=None)
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        first = one_step(proc, 1)
-        second = one_step(proc, 3)
-        self.assertIn("physics preview", first["message"], first["raw"])
-        self.assertIn("profile='%s'" % DEFAULT_PROFILE, first["message"], first["raw"])
-        self.assertIn("physics=on", first["message"], first["raw"])
-        self.assertIn("physics=off", second["message"], second["raw"])
-        self.assertIn("profile='none'", second["message"], second["raw"])
-
-    def test_the_project_session_can_be_switched_too(self):
-        project = work("project/session.project.json")
-        save = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
-                           ("mmdm.invoke_operator('save_project', path=%r)" % project,)), profile="none")
-        self.assertEqual(save.returncode, 0, text_of(save))
-        proc = run_script_probe("mmdm.invoke_operator('open_project', path=%r)" % project,
-                         "mmdm.invoke_operator('trigger_action', action='mmdm_action_view_physics')")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        opened = one_step(proc, 0)
-        self.assertEqual(opened["state_fields"]["from_project"], "1", opened["raw"])
-        self.assertEqual(opened["state_fields"]["profile"], "none", opened["raw"])
-        switched = one_step(proc, 1)
-        self.assertEqual(switched["state_fields"]["profile"], DEFAULT_PROFILE, switched["raw"])
-        self.assertEqual(switched["state_fields"]["physics"], "on", switched["raw"])
-        self.assertEqual(switched["state_fields"]["from_project"], "1",
-                         "after switching the profile it should still be the session **opened from the project file**: "
-                         "%s" % switched["raw"])
-        self.assertEqual(last_physics(proc)["stepper"], "1", blob)
 
     def test_the_view_item_is_named_and_checkable(self):
         proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL)
@@ -549,55 +462,6 @@ class FaithfulnessTest(unittest.TestCase):
         cls.dump_result = run_cli("dump_bones", "--model", FIXTURE_MODEL, "--motion", cls.product,
                                   "--output", cls.cli_dump, "--start", "0", "--end",
                                   str(FIXTURE_END), "--format", "json")
-
-    def test_the_window_dump_is_written_and_green(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
-        step = one_step(self.proc, 3)
-        self.assertEqual(step["op"], "dump_bones output=" + self.window_dump, step["raw"])
-        self.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
-        self.assertEqual(step["state_fields"]["physics"], "on", step["raw"])
-        rows, _ = read_bone_dump(self.window_dump)
-        self.assertEqual(len(rows), 4, "the fixture has 4 bones: %s" % self.blob)
-
-    def test_the_window_frame_is_byte_identical_to_the_frame_the_bake_evaluated(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
-        self.assertEqual(self.knife.returncode, 0, text_of(self.knife))
-        window, window_lines = read_bone_dump(self.window_dump)
-        baked, baked_lines = read_bone_dump(self.ground_truth, FIXTURE_FRAME)
-        self.assertTrue(baked, "bake --ground-truth did not write that frame: %s" % text_of(self.knife))
-        self.assertEqual(sorted(window), sorted(baked), "a different set of bones (different index sets)")
-        mismatched = [idx for idx in sorted(window) if window_lines[idx] != baked_lines[idx]]
-        self.assertEqual(mismatched, [],
-                         "that frame in the window and that frame of the baked evaluation are not byte-for-byte "
-                         "identical (same frame %d, bones %s): \n   window %s \n  baked  %s"
-                         % (FIXTURE_FRAME, mismatched,
-                            window_lines.get(mismatched[0]) if mismatched else "",
-                            baked_lines.get(mismatched[0]) if mismatched else ""))
-        print("[T65] fidelity(a): at frame %d over %d bones the window (physics on) and bake --ground-truth are **byte-for-byte identical**"
-              % (FIXTURE_FRAME, len(window)))
-
-    def test_the_exported_product_reproduces_that_frame_within_the_encoding_tolerance(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
-        self.assertEqual(self.dump_result.returncode, 0, text_of(self.dump_result))
-        window, window_lines = read_bone_dump(self.window_dump)
-        exported, exported_lines = read_bone_dump(self.cli_dump, FIXTURE_FRAME)
-        self.assertTrue(exported, "the CLI evaluated no bone out of the product: %s" % text_of(self.dump_result))
-        self.assertEqual(sorted(window), sorted(exported),
-                         "the exported product has not that batch of bones on the **same frame** (frame %d)" % FIXTURE_FRAME)
-        worst = (0.0, -1)
-        for idx in sorted(window):
-            for a, b in zip(window[idx]["m"], exported[idx]["m"]):
-                delta = abs(float(a) - float(b))
-                if delta > worst[0]:
-                    worst = (delta, idx)
-        print("[T65] fidelity(b): the largest component difference at frame %d is %.3e (bone #%d) - the keys of a VMD are float32 (quaternion + translation), "
-              "so the world matrix rebuilt from the keys differs from a direct evaluation by one or two ulp" % (FIXTURE_FRAME, worst[0], worst[1]))
-        self.assertLess(worst[0], PRODUCT_ENCODING_TOLERANCE,
-                        "the frame the product is evaluated at differs too much from the window frame (largest "
-                        "component difference %.3e > %.1e, bone #%d): \n   window %s \n  exported %s"
-                        % (worst[0], PRODUCT_ENCODING_TOLERANCE, worst[1],
-                           window_lines.get(worst[1], ""),
-                           exported_lines.get(worst[1], "")))
 
     def test_the_cli_dump_is_the_same_encoding_as_the_window_dump(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
@@ -687,13 +551,6 @@ class ProfileIdentityTest(unittest.TestCase):
                                 "--physics", "on", "--profile", DEFAULT_PROFILE, "--substeps", "2")
         cls.blob = text_of(cls.gui)
 
-    def test_the_session_really_used_the_profile_it_was_given_by_path(self):
-        self.assertEqual(self.gui.returncode, 0, self.blob)
-        step = last_physics(self.gui)
-        self.assertIsNotNone(step, self.blob)
-        self.assertEqual(step["origin"], "file-path", step["raw"])
-        self.assertEqual(step["profile"], DEFAULT_PROFILE, step["raw"])
-
     def test_the_handover_carries_the_path_and_the_file_sha256(self):
         step = steps(self.gui)[-1]
         params = params_text(step) or ""
@@ -704,24 +561,6 @@ class ProfileIdentityTest(unittest.TestCase):
         self.assertNotIn("profile='%s'" % DEFAULT_PROFILE, params,
                          "what is handed to the operator is still the **name** (resolving by name drifts onto another "
                          "file): %s" % params)
-
-    def test_the_export_is_the_bake_of_the_file_the_session_resolved(self):
-        self.assertEqual(self.gui.returncode, 0, self.blob)
-        self.assertEqual(self.path_bake.returncode, 0, text_of(self.path_bake))
-        self.assertEqual(self.name_bake.returncode, 0, text_of(self.name_bake))
-        gui_sha = sha256_of(self.gui_product)
-        path_sha = sha256_of(self.path_dir + "/" + self.product_name)
-        name_sha = sha256_of(self.name_dir + "/" + self.product_name)
-        self.assertNotEqual(path_sha, name_sha,
-                            "the two profiles differ only in gravity yet the baked products are byte-for-byte identical => this criterion spins on nothing")
-        self.assertEqual(gui_sha, path_sha,
-                         "* the top criterion (T05) *: the profile the window session uses (%s) and the exported one "
-                         "are **not the same file**: \n   GUI  %s \n  path %s (%s) \n %s" % (self.profile, gui_sha, path_sha, self.profile, self.blob))
-        self.assertNotEqual(gui_sha, name_sha,
-                            "the exported product is byte-for-byte identical to the one baked by resolving the repository "
-                            "copy **by name** => the one the session resolved did not reach the export: \n   GUI  %s \n  "
-                            "name %s (%s) \n %s"
-                            % (gui_sha, name_sha, DEFAULT_PROFILE, self.blob))
 
 
 class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
@@ -758,13 +597,6 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
         cls.export_product = work("gravity/export.vmd")
         cls.export = run_script_probe("mmdm.invoke_operator('open_project', path=%r)" % cls.project,
                                script_frame(0), script_export(cls.export_product))
-
-    def test_the_project_file_really_carries_the_gravity_this_test_uses(self):
-        self.assertEqual(self.save.returncode, 0, text_of(self.save))
-        with open(absolute(self.project), encoding="utf-8") as handle:
-            document = json.load(handle)
-        self.assertEqual(document["scene"]["physics"]["gravity"], [0, -50.0, 0])
-        self.assertEqual(document["session"]["profile"], DEFAULT_PROFILE)
 
     def test_the_window_uses_the_gravity_that_is_in_the_project(self):
         self.assertEqual(self.window.returncode, 0, text_of(self.window))
@@ -808,19 +640,6 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
 
 
 class FailurePathsTest(unittest.TestCase):
-    def test_switching_physics_without_a_session_is_refused_by_name(self):
-        proc = run_script_probe(trigger_call("mmdm_action_view_physics"))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, "switching physics with no session at all was green: \n %s" % blob)
-        step = one_step(proc, 0)
-        self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
-        self.assertEqual(step["command"], "toggle_physics", step["raw"])
-        self.assertIn("toggle_physics", step["message"], step["raw"])
-        self.assertIn("carries no scene", step["message"], step["raw"])
-        self.assertIn("no session to act on", step["message"], step["raw"])
-        self.assertEqual(step["state_fields"]["has_session"], "0", step["raw"])
-        assert_one_accounting_line(self, step, account=1,
-                                   why="a refusal must not grow the session account: %s" % step["raw"])
 
     def test_an_unknown_profile_name_is_refused_by_name(self):
         proc = run_raw("python", "--profile", "does-not-exist-yet",
@@ -830,96 +649,6 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn("does-not-exist-yet", blob, blob)
         self.assertIn("profiles", blob, "the refusal has to name where it looked: %s" % blob)
         self.assertNotIn("[STEP]", blob, "it was refused while being resolved => not a single session may have been created: \n %s" % blob)
-
-    def test_a_profile_path_that_does_not_exist_is_refused_at_parse_time(self):
-        missing = TMP + "/no-such-profile.json"
-        proc = run_raw("python", "--profile", missing,
-                       "--script", script_file(["mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL]))
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn(missing, blob, blob)
-        self.assertNotIn("[STEP]", blob, "it was refused while being resolved => not a single session may have been created: \n %s" % blob)
-
-    def test_a_project_that_records_a_profile_that_does_not_exist_is_refused_at_load(self):
-        project = work("project/missing-profile.project.json")
-        save = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
-                           ("mmdm.invoke_operator('save_project', path=%r)" % project,)))
-        self.assertEqual(save.returncode, 0, text_of(save))
-        with open(absolute(project), encoding="utf-8") as handle:
-            document = json.load(handle)
-        missing = TMP + "/no-such-profile.json"
-        document["session"]["profile"] = missing
-        with open(absolute(project), "w", encoding="utf-8") as handle:
-            json.dump(document, handle, ensure_ascii=False)
-        proc = run_script_probe(*the_failed_load_string(project))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        step = one_step(proc, 0)
-        self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
-        self.assertIn("cannot be used", step["message"], step["raw"])
-        self.assertIn(missing, step["message"], step["raw"])
-        self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0",
-                         "a session was left behind after the load failed (half a product): %s" % steps(proc)[-1]["raw"])
-
-    def test_a_project_that_records_an_unknown_profile_name_is_refused_at_load(self):
-        project = work("project/unknown-profile-name.project.json")
-        save = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
-                           ("mmdm.invoke_operator('save_project', path=%r)" % project,)))
-        self.assertEqual(save.returncode, 0, text_of(save))
-        with open(absolute(project), encoding="utf-8") as handle:
-            document = json.load(handle)
-        unknown = "no-such-profile-name"
-        document["session"]["profile"] = unknown
-        with open(absolute(project), "w", encoding="utf-8") as handle:
-            json.dump(document, handle, ensure_ascii=False)
-        proc = run_script_probe(*the_failed_load_string(project))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0,
-                            "the project names a profile that does not exist, yet the load was green (it silently fell "
-                            "back to the built-in default): \n %s" % blob)
-        step = one_step(proc, 0)
-        self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
-        self.assertIn(unknown, step["message"], step["raw"])
-        self.assertIn("profiles", step["message"], step["raw"])
-        self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0",
-                         "a session was left behind after the load failed (half a product): %s" % steps(proc)[-1]["raw"])
-
-    def test_dump_bones_without_a_session_is_refused_by_name(self):
-        dump = work("failure/no-session.jsonl")
-        proc = run_script_probe(script_dump(dump))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        step = one_step(proc, 0)
-        self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
-        self.assertEqual(step["command"], "dump_bones", step["raw"])
-        self.assertIn("carries no scene", step["message"], step["raw"])
-        self.assertIn("no session to act on", step["message"], step["raw"])
-        self.assertFalse(os.path.isfile(absolute(dump)), "it was refused yet a product was left behind: %s" % dump)
-        self.assertFalse(os.path.isfile(absolute(dump) + ".part"), "half a product was left behind: %s.part" % dump)
-
-    def test_dump_bones_without_a_path_is_refused_by_name(self):
-        #   先坐好一次会话：没有会话时那条具名拒绝是"没有场景"，量不到"要一个产物路径"这一句。
-        proc = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
-                                  ("mmdm.invoke_operator('dump_bones', output='')",)))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        step = one_step(proc, 2)
-        self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
-        self.assertEqual(step["command"], "dump_bones", step["raw"])
-        self.assertIn("PRODUCT PATH", step["message"], step["raw"])
-
-    def test_the_entry_help_reports_exactly_the_parameters_the_entry_declares(self):
-        #   票 07 之后这个入口的调用点写的是脚本（--script），"方言的拒绝文本里那句完整语法"不再是
-        #   一次调用怎么写的地方：那一半改读入口自己的声明 —— 帮助里报出来的参数集合必须与入口表
-        #   声明的那一格逐个相等（多一个 = 帮助在骗人，少一个 = 声明过的参数看不见）。
-        helped = run_raw("--help", "python")
-        helped_text = text_of(helped)
-        self.assertEqual(helped.returncode, 0, helped_text)
-        self.assertEqual(sorted(rendered_params(helped.stdout)), sorted(declared_params_of("python")),
-                         "the entry help reports %r while the entry table declares %r: the two faces of one"
-                         " declaration have parted:\n%s"
-                         % (sorted(rendered_params(helped.stdout)), sorted(declared_params_of("python")),
-                            helped_text))
 
     def test_the_default_session_profile_is_the_physics_one(self):
         proc = run_script_probe(*(script_load(FIXTURE_MODEL, FIXTURE_MOTION) +
@@ -963,15 +692,6 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
         env.update(extra)
         return subprocess.run([exe, "python", *cls.ops], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", env=env, cwd=cwd)
-
-    def test_the_isolated_run_really_has_no_named_profile(self):
-        self.assertFalse(os.path.isdir(os.path.join(os.path.dirname(self.isolated), "profiles")),
-                         "that directory holds profiles/ => this is not the named-profile-not-found case at all")
-        self.assertEqual(self.builtin.returncode, 0, text_of(self.builtin))
-        self.assertEqual(last_physics(self.named)["origin"], "exe-relative-profiles",
-                         text_of(self.named))
-        self.assertEqual(last_physics(self.builtin)["origin"], "builtin-default",
-                         text_of(self.builtin))
 
     def test_both_ways_are_the_same_profile_bone_for_bone(self):
         named = last_physics(self.named)

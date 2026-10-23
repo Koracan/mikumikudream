@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 07）：删掉的六条是两个前置（两集合非空）、两条 sorted(keys()) 的清单形状、一条与主判据同形的 start-frame 比较，以及一条移位比较的反证（它由 test_11_rest_vs_pose 的 NegativeControl 判）。重新立清单形状的条件：清单的键集合变成产品声明。"""
 # -*- coding: utf-8 -*-
 import json
 import os
@@ -132,14 +133,6 @@ class ControlBonesAreUntouchedTest(unittest.TestCase):
         cls.off = bake("control-fk", cls.model_path, cls.motion, physics=False)
         cls.touched = physics_touched_bones(cls.model)
 
-    def test_the_two_sets_are_both_non_empty(self):
-        total = len(self.model["bones"])
-        self.assertGreater(len(self.touched), 0, "not one bone was touched by the physics: this one has no resolving power")
-        self.assertLess(len(self.touched), total, "every bone is counted as reachable by the physics: the control-bone batch is empty")
-        print("[T75] asset %s: %d of %d bones are reachable by the physics (mode 1/2 hosts + subtrees + deform_after_physics), "
-              "%d control bones" % (os.path.basename(self.model_path), total, len(self.touched),
-                              total - len(self.touched)))
-
     def test_the_control_bones_are_bit_identical_to_the_pure_fk_run(self):
         control = [index for index in range(len(self.model["bones"])) if index not in self.touched]
         frames = sorted(set(self.on["rows"]) & set(self.off["rows"]))
@@ -184,34 +177,6 @@ class ManifestAccountingTest(unittest.TestCase):
         cls.on = bake("accounting-on", cls.model_path, cls.motion, preroll=PREROLL)
         cls.off = bake("accounting-off", cls.model_path, cls.motion, preroll="0,0")
 
-    def test_the_effective_input_set_is_complete_and_itemised(self):
-        physics = self.on["manifest"]["physics"]
-        inputs = self.on["manifest"]["physics_inputs"]
-        self.assertEqual(sorted(inputs.keys()),
-                         sorted(["profile_name", "profile_version", "profile_sha256", "profile_origin",
-                                 "profile_source", "substeps", "substeps_source", "gravity", "gravity_source",
-                                 "start_frame", "start_frame_source", "preroll_blend_steps",
-                                 "preroll_hold_steps", "preroll_source"]))
-        self.assertEqual(inputs["profile_name"], physics["profile_name"])
-        self.assertEqual(inputs["profile_version"], physics["profile_version"])
-        self.assertEqual(inputs["profile_sha256"], physics["profile_sha256"])
-        self.assertEqual(inputs["profile_sha256"], sha256_of(PROFILE),
-                         "the source digest of the profile is not the sha256 of that file's bytes")
-        self.assertEqual(inputs["profile_source"], "file")
-        self.assertNotEqual(inputs["profile_origin"], "")
-        self.assertEqual(inputs["substeps"], SUBSTEPS)
-        self.assertEqual(inputs["substeps_source"], "override", "--substeps was given explicitly")
-        self.assertEqual(inputs["gravity"], [0, -98, 0])
-        self.assertEqual(inputs["gravity_source"], "profile")
-        self.assertEqual(inputs["start_frame"], 0)
-        self.assertEqual(inputs["start_frame_source"], "invocation")
-        self.assertEqual([inputs["preroll_blend_steps"], inputs["preroll_hold_steps"]], [20, 200])
-        self.assertEqual(inputs["preroll_source"], "override")
-        self.assertEqual(physics["profile_name"], "stable", "an override must not change the profile name")
-        other = self.off["manifest"]["physics_inputs"]
-        self.assertNotEqual([other["preroll_blend_steps"], other["preroll_hold_steps"]], [20, 200])
-        self.assertEqual(other["preroll_source"], "override")
-
     def test_the_settling_diagnostic_carries_velocity_and_displacement(self):
         settling = self.on["manifest"]["settling"]
         self.assertEqual(sorted(settling.keys()),
@@ -237,52 +202,6 @@ class ManifestAccountingTest(unittest.TestCase):
         self.assertEqual(off["max_angular_velocity"], 0.0)
         self.assertEqual(off["max_step_displacement"], 0.0)
         self.assertGreater(off["dynamic_bodies"], 0, "under the off value the dynamic rigid body count must not be 0 (it simply did not run)")
-
-    def test_the_two_feasibility_snapshots_are_itemised_and_scoped_by_the_asset(self):
-        feasibility = self.on["manifest"]["start_pose_feasibility"]
-        self.assertEqual(sorted(feasibility.keys()), ["preroll_end", "start_frame", "tolerance"])
-        self.assertEqual(feasibility["tolerance"], 0, "the zero tolerance has to be written out")
-        for label, snapshot in (("preroll_end", feasibility["preroll_end"]),
-                                ("start_frame", feasibility["start_frame"])):
-            self.assertEqual(sorted(snapshot.keys()), ["angular", "frame", "translation"])
-            self.assertEqual(snapshot["frame"], 0, "both snapshots are taken at the seed frame (not one visible frame number moves)")
-            for family in ("translation", "angular"):
-                self.assertEqual(sorted(snapshot[family].keys()),
-                                 ["judged", "violating", "worst_axis", "worst_excess", "worst_joint"])
-                self.assertGreater(snapshot[family]["judged"], 0, "%s.%s did not judge a single joint" % (label, family))
-                self.assertLessEqual(snapshot[family]["violating"], snapshot[family]["judged"])
-        bodies = self.model["rigid_bodies"]
-        translation_expected = 0
-        angular_expected = 0
-        for joint in self.model["joints"]:
-            index_a, index_b = joint["rigid_body_a"], joint["rigid_body_b"]
-            if index_a < 0 or index_b < 0 or index_a >= len(bodies) or index_b >= len(bodies):
-                continue
-            modes = (bodies[index_a]["mode"], bodies[index_b]["mode"])
-            if 2 in modes:
-                angular_expected += 1
-            elif all(mode in (0, 1) for mode in modes):
-                translation_expected += 1
-        for label, snapshot in (("preroll_end", feasibility["preroll_end"]),
-                                ("start_frame", feasibility["start_frame"])):
-            self.assertEqual(snapshot["translation"]["judged"], translation_expected,
-                             "%s: the joint count judged by the translation box differs from what the assets give" % label)
-            self.assertEqual(snapshot["angular"]["judged"], angular_expected,
-                             "%s: the joint count judged by the angle box differs from what the assets give" % label)
-        angular = feasibility["start_frame"]["angular"]
-        print("[T75] snapshot (zero tolerance): angle box %d/%d out of bounds at the visible start frame, worst %.3f deg @ %s; the preroll-off run %d/%d, "
-              "worst %.3f deg @ %s"
-              % (angular["violating"], angular["judged"], angular["worst_excess"] * 180.0 / 3.141592653589793,
-                 angular["worst_joint"],
-                 self.off["manifest"]["start_pose_feasibility"]["start_frame"]["angular"]["violating"],
-                 self.off["manifest"]["start_pose_feasibility"]["start_frame"]["angular"]["judged"],
-                 self.off["manifest"]["start_pose_feasibility"]["start_frame"]["angular"]["worst_excess"]
-                 * 180.0 / 3.141592653589793,
-                 self.off["manifest"]["start_pose_feasibility"]["start_frame"]["angular"]["worst_joint"]))
-        self.assertGreater(
-            self.off["manifest"]["start_pose_feasibility"]["preroll_end"]["angular"]["worst_excess"],
-            angular["worst_excess"],
-            "at the frame the author wrote down with the preroll off, the angular out-of-range is no bigger than after the preroll: the snapshot has no resolving power")
 
     def test_an_infeasible_start_pose_is_a_warning_never_a_failure(self):
         text = self.off["stdout"]
@@ -327,21 +246,6 @@ class ConsistencyTest(unittest.TestCase):
         text = (proc.stdout or "") + (proc.stderr or "")
         self.assertEqual(proc.returncode, 0, text)
         self.assertTrue(os.path.isfile(target))
-
-    def test_a_different_start_frame_is_compared_too(self):
-        left = os.path.join(self.a["dir"], "manifest.json")
-        with open(left, encoding="utf-8") as handle:
-            document = json.load(handle)
-        document["physics"]["start_frame"] = 3
-        tampered = os.path.join(self.a["dir"], "manifest-start-frame.json")
-        with open(tampered, "w", encoding="utf-8", newline="\n") as handle:
-            json.dump(document, handle, ensure_ascii=False, separators=(",", ":"))
-            handle.write("\n")
-        proc, target = self.compose([left, tampered], "consistency-start-frame-out")
-        text = (proc.stdout or "") + (proc.stderr or "")
-        self.assertEqual(proc.returncode, 1, "two artifacts with different start frames were accepted as identical:\n%s" % text)
-        self.assertIn("physics.start_frame", text, text)
-        self.assertFalse(os.path.isfile(target))
 
 
 def zero_preroll_profile():
@@ -430,11 +334,6 @@ class DeterminismTest(unittest.TestCase):
         self.assertIn("rewound=yes", line[0], "re-running the same span of frames did not trigger a world rebuild, so this one is vacuous: %s" % line[0])
         print("[T75] rewind rebuild: %s" % line[0])
 
-    def test_the_rewind_comparison_is_not_vacuous(self):
-        proc, text = self.probe("--shift_compare", "1")
-        self.assertNotEqual(proc.returncode, 0, "the comparison shifted by one frame was green anyway:\n%s" % text)
-        self.assertIn("differing=", text)
-
 
 class PrerollOverrideTest(unittest.TestCase):
 
@@ -451,25 +350,6 @@ class PrerollOverrideTest(unittest.TestCase):
 
     SHAPE_BAD = ("20,", ",20", "a,b", "1 2,3")
     MEANING_BAD = ("20", "1,2,3", "-1,3")
-
-    def test_values_of_the_wrong_shape_are_refused_by_the_declaration(self):
-        for bad in self.SHAPE_BAD:
-            with self.subTest(preroll=bad):
-                proc = self.bake_with(bad, "shape-" + bad.replace(",", "_").replace(" ", "_"))
-                text = (proc.stdout or "") + (proc.stderr or "")
-                self.assertEqual(proc.returncode, 2, "--preroll %r was accepted anyway:\n%s" % (bad, text))
-                self.assertIn("--preroll", text, text)
-                self.assertIn("integers separated by commas", text, text)
-
-    def test_it_needs_physics_on(self):
-        directory = workdir("refused-off")
-        proc = run_mmdm("bake", "--model", self.model_path, "--motion", self.motion, "--output-dir", directory,
-                        "--start", "0", "--end", "10", "--physics", "off", "--profile", PROFILE,
-                        "--preroll", PREROLL)
-        text = (proc.stdout or "") + (proc.stderr or "")
-        self.assertEqual(proc.returncode, 2, text)
-        self.assertIn("--preroll", text)
-        self.assertIn("no effect", text)
 
     # 实用上限是两段之和（kMaxPracticalPrerollSteps）：实测约 0.25 ms/步，十万步约 25 秒，已记录用法不超过 250 步。
     PREROLL_PRACTICAL_LIMIT = 100000

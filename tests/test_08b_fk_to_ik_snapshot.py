@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是9 条英文句子断言（例如「at most one of --goal」），4 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是9 条英文句子断言（例如「at most one of --goal」），4 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 07）：删掉的十一条是同一件坏事的变体与前置 —— 约束图的五种拒绝收成"给别的模型建的图"与"脏标记行被删"两条；逐字节相同的两个 fixture 臂留 single-leg-ik 一条；"只有第 12 帧变"留键那条；twist 的逐字节相同与 round-trip 的逐字节相同重复；"源不可复现"那一臂由 test_10_whole_motion_fold 的 BaselineNotRelaxedTest 判。重新立被删拒绝的条件：那条拒绝有不同的读侧原因。"""
 import json
 import math
 import os
@@ -379,26 +380,6 @@ class ConversionIsConstraintOnlyTest(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
         assert_identical_bytes(self, self.graph, again, "two conversions of the same input")
 
-    def test_deleting_the_constraint_graph_does_not_change_the_deliverable(self):
-        with_graph = tmp_path("delete-with-graph.vmd")
-        without_graph = tmp_path("delete-without-graph.vmd")
-        after_delete = tmp_path("delete-after.vmd")
-        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, self.graph).returncode, 0)
-        first = collapse(LEG_MODEL, LEG_MOTION, with_graph, "--bindings", self.graph)
-        second = collapse(LEG_MODEL, LEG_MOTION, without_graph)
-        for proc in (first, second):
-            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        os.remove(self.graph)
-        third = collapse(LEG_MODEL, LEG_MOTION, after_delete)
-        self.assertEqual(third.returncode, 0, third.stdout + third.stderr)
-        print("DELETE-GRAPH sizes=%s" % [os.path.getsize(p) for p in (LEG_MOTION, with_graph, without_graph,
-                                                                     after_delete)])
-        assert_identical_bytes(self, LEG_MOTION, with_graph, "collapse with the constraint graph vs the input")
-        assert_identical_bytes(self, LEG_MOTION, without_graph, "collapse without the constraint graph vs the input")
-        assert_identical_bytes(self, LEG_MOTION, after_delete, "collapse after deleting the constraint graph vs the input")
-        self.assertNotIn(b"mmdm.ik.constraint-graph", read_bytes(with_graph))
-        self.assertNotIn(b"constraint.0.link", read_bytes(with_graph))
-
     def test_conversion_refuses_an_illegal_chain_and_writes_no_graph(self):
         illegal = tmp_path("illegal.ikgraph")
         if os.path.exists(illegal):
@@ -406,17 +387,6 @@ class ConversionIsConstraintOnlyTest(unittest.TestCase):
         proc = convert(LEG_MODEL, LEG_MOTION, "knee,hip", LEG_END, illegal)
         self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertFalse(os.path.exists(illegal), "a constraint that cannot run must not leave a constraint graph behind")
-
-    def test_conversion_refuses_a_goal_and_a_goal_bone_together(self):
-        proc = convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, tmp_path("both-goals.ikgraph"),
-                       "--goal", GOAL_MOVED, "--goal_bone", "ankle")
-        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-
-    def test_conversion_requires_a_bindings_path(self):
-        proc = run_mmdm("fk_to_ik", "--model", LEG_MODEL, "--motion", LEG_MOTION, "--chain", LEG_CHAIN,
-                        "--end", LEG_END)
-        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("--bindings", proc.stdout + proc.stderr)
 
 
 class RoundTripByteIdentityTest(unittest.TestCase):
@@ -440,18 +410,6 @@ class RoundTripByteIdentityTest(unittest.TestCase):
 
     def test_repo_fixture_single_leg_ik(self):
         self._assert_round_trip_identity("single-leg-ik", LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END)
-
-    def test_repo_fixture_append_chain(self):
-        self._assert_round_trip_identity("append-chain", APPEND_MODEL, APPEND_MOTION, APPEND_CHAIN, APPEND_END)
-
-    def test_the_untouched_frames_are_the_sources_own_111_byte_records(self):
-        dense = dense_leg_motion(tmp_path("dense-identity.vmd"))
-        output, _ = self._round_trip("dense-identity", LEG_MODEL, dense, LEG_CHAIN, LEG_END)
-        source_records = {(k["name"], k["frame"]): k["raw"] for k in parse_vmd(dense)["bones"]}
-        output_records = {(k["name"], k["frame"]): k["raw"] for k in parse_vmd(output)["bones"]}
-        self.assertEqual(len(source_records), 62)
-        self.assertEqual(source_records, output_records)
-        print("ROUNDTRIP %d bone records identical byte for byte (111 bytes each)" % len(source_records))
 
 
 class TakeoverBoundaryTest(unittest.TestCase):
@@ -489,22 +447,6 @@ class TakeoverBoundaryTest(unittest.TestCase):
         self.assertEqual(tool_diff(proc.stdout)["frames"], [12])
         self.assertEqual(tool_diff(proc.stdout)["changed"], 2)
         self.assertEqual(tool_diff(proc.stdout)["added"], 0)
-
-    def test_dense_motion_only_that_frames_pose_changes(self):
-        output, proc = self._takeover("dense-pose12", self.dense, "--frame", "12", "--goal", GOAL_MOVED)
-        source_world = dump_world_matrices(LEG_MODEL, self.dense, "dense-pose-src", 0, 30)
-        output_world = dump_world_matrices(LEG_MODEL, output, "dense-pose-out", 0, 30)
-        changed = sorted(frame for frame in source_world if source_world[frame] != output_world[frame])
-        print("BOUNDARY dense pose changed frames=%s (of %d)" % (changed, len(source_world)))
-        self.assertEqual(changed, [12])
-        for frame in (0, 11, 13, 30):
-            self.assertEqual(source_world[frame], output_world[frame], "the pose of frame %d must be bit for bit identical" % frame)
-        print("BOUNDARY frame 11 hip matrix identical: %s" % (source_world[11][HIP] == output_world[11][HIP]))
-        solves = solve_lines(proc.stdout)
-        self.assertEqual([entry["frame"] for entry in solves], [12])
-        self.assertLess(solves[0]["residual"], 1e-4)
-        self.assertTrue(solves[0]["moved"])
-        self.assertLess(selfcheck(proc.stdout)["position"], 1e-4)
 
     def test_sparse_repo_fixture_changes_only_that_frames_pose_and_reports_the_segment(self):
         output, proc = self._takeover("sparse-mark12", LEG_MOTION, "--frame", "12", "--goal", GOAL_MOVED)
@@ -564,22 +506,6 @@ class TwistAmbiguityTest(unittest.TestCase):
         self.assertGreater(toe_delta, 0.05)
         self.assertAlmostEqual(knee_roll, TWIST_DEGREES, places=3)
         self.assertLess(knee_position, 1e-7)
-
-    def test_conversion_and_collapse_keep_the_twist_bit_for_bit(self):
-        graph = tmp_path("twist.ikgraph")
-        output = tmp_path("twist-collapsed.vmd")
-        self.assertEqual(convert(LEG_MODEL, self.twist, LEG_CHAIN, LEG_END, graph).returncode, 0)
-        proc = collapse(LEG_MODEL, self.twist, output, "--bindings", graph)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        print("TWIST roundtrip sha256 %s == %s" % (sha256_file(self.twist), sha256_file(output)))
-        assert_identical_bytes(self, self.twist, output, "convert -> collapse of the twist motion")
-        source_record = [k for k in parse_vmd(self.twist)["bones"] if k["name"] == HIP_NAME and k["frame"] == 0][0]
-        output_record = [k for k in parse_vmd(output)["bones"] if k["name"] == HIP_NAME and k["frame"] == 0][0]
-        self.assertEqual(source_record["raw"], output_record["raw"])
-        rolled = quat_from_matrix(dump_world_matrices(LEG_MODEL, output, "twist-out-pose", 0, 30)[0][HIP])
-        print("TWIST hip roll after the round trip=%.6f deg (quat=%s)"
-              % (quat_angle_degrees(rolled, (0.0, 0.0, 0.0, 1.0)), rolled))
-        self.assertAlmostEqual(quat_angle_degrees(rolled, (0.0, 0.0, 0.0, 1.0)), TWIST_DEGREES, places=2)
 
     def test_twist_is_the_initial_value_of_the_solve(self):
         goal = ("--frame", "12", "--goal", GOAL_MOVED)
@@ -685,19 +611,6 @@ class ModelOwnIkTest(unittest.TestCase):
 
 
 class CollapseGuardsTest(unittest.TestCase):
-    def test_a_source_motion_that_cannot_be_reproduced_byte_for_byte_is_refused(self):
-        interleaved = write_vmd(tmp_path("interleaved.vmd"), "付与チェーン",
-                               bone_keys=[("親", 0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)),
-                                          ("abcd日本語ですテスト", 10, (0.0, 0.2, 0.0), (0.0, 0.0, 0.0, 1.0)),
-                                          ("親", 20, (0.0, -1.0, 0.5), (0.258819, 0.0, 0.0, 0.965926))],
-                               ik_keys=[(0, [("親", True)])], ik_visible=2)
-        output = tmp_path("interleaved-collapsed.vmd")
-        if os.path.exists(output):
-            os.remove(output)
-        proc = collapse(APPEND_MODEL, interleaved, output)
-        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertFalse(os.path.exists(output), "on refusal it must not leave a product behind")
-        print("GUARD interleaved source refused: %s" % proc.stdout.strip().splitlines()[-1][:150])
 
     def test_a_constraint_graph_built_for_another_model_is_refused(self):
         graph = tmp_path("cross-model.ikgraph")
@@ -707,20 +620,6 @@ class CollapseGuardsTest(unittest.TestCase):
         proc2 = take_over(APPEND_MODEL, graph, "--frame", "1")
         self.assertNotEqual(proc2.returncode, 0, proc2.stdout + proc2.stderr)
 
-    def test_an_unknown_key_in_the_constraint_graph_is_refused(self):
-        graph = tmp_path("typo.ikgraph")
-        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
-        write_text(graph, read_text(graph) + "takeover.frames=0\n")
-        proc = collapse(LEG_MODEL, LEG_MOTION, tmp_path("typo.vmd"), "--bindings", graph)
-        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-
-    def test_a_misspelled_required_key_is_refused_instead_of_silently_dropping_a_dirty_mark(self):
-        graph = tmp_path("misspelled.ikgraph")
-        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
-        write_text(graph, read_text(graph).replace("takeover.count=0", "takeover.cout=0"))
-        proc = collapse(LEG_MODEL, LEG_MOTION, tmp_path("misspelled.vmd"), "--bindings", graph)
-        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-
     def test_a_dropped_dirty_mark_line_is_refused(self):
         graph = tmp_path("dropped-mark.ikgraph")
         self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
@@ -728,21 +627,6 @@ class CollapseGuardsTest(unittest.TestCase):
         write_text(graph, read_text(graph).replace("takeover.count=1", "takeover.count=2"))
         proc = collapse(LEG_MODEL, LEG_MOTION, tmp_path("dropped-mark.vmd"), "--bindings", graph)
         self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-
-    def test_ik_takeover_refuses_a_goal_with_a_multi_frame_list(self):
-        graph = tmp_path("multi-goal.ikgraph")
-        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
-        proc = take_over(LEG_MODEL, graph, "--frames", "1-3", "--goal", GOAL_MOVED)
-        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("single frame", proc.stdout)
-
-    def test_ik_takeover_refuses_both_frame_forms_and_neither(self):
-        graph = tmp_path("frame-forms.ikgraph")
-        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
-        neither = take_over(LEG_MODEL, graph)
-        self.assertNotEqual(neither.returncode, 0, neither.stdout + neither.stderr)
-        both = take_over(LEG_MODEL, graph, "--frame", "1", "--frames", "2")
-        self.assertNotEqual(both.returncode, 0, both.stdout + both.stderr)
 
 
 class DeterminismTest(unittest.TestCase):

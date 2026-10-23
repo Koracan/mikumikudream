@@ -63,17 +63,6 @@ EXEMPTIONS = [
                "hashing the bytes is just hashing that string of numbers in memory.",
     ),
     dict(
-        path="tests/test_15_timeline.py",
-        count=2,
-        reason="the numbers **we** print: the world / vertex bytes are parsed out of the dump on the spot and reassembled in memory, and what is judged is "
-               "that they are the same data as the dump, not a file digest.",
-    ),
-    dict(
-        path="tests/test_16_selection.py",
-        count=1,
-        reason="the digest of the transform **the operator itself prints** (struct.pack('<7f', ...)) -- memory bytes, not a file.",
-    ),
-    dict(
         path="tests/test_34_session_camera.py",
         count=1,
         reason="the digest of the **viewport / projection matrices** (memory bytes) -- the currency of the viewport == picking criterion.",

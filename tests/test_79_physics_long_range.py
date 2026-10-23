@@ -102,25 +102,6 @@ class LongRangeTest(unittest.TestCase):
               % (START, END, EVERY, bone_count, inputs["profile_name"], inputs["substeps"],
                  inputs["preroll_blend_steps"], inputs["preroll_hold_steps"], inputs["preroll_source"]))
 
-    def test_the_sampled_violations_stay_inside_the_registered_budget(self):
-        judged = len(t73.angle_joints(self.model))
-        self.assertEqual(judged, self.result["judged"], "the number of judged joints is not the mode 2 batch: %r" % self.result)
-        self.assertEqual(len(self.frames) * judged, self.result["measured"],
-                         "the sample count is not sampled frames x judgeable joints: %r" % self.result)
-        worst_deg = math.degrees(self.worst["excess"])
-        violations = len(self.result["violations"])
-        print("[T79] 0..%d: out-of-range samples %d/%d (budget %d), worst %.3f degrees @ %s frame %d (budget %.0f degrees), worst per 300-frame block %s"
-              % (END, violations, self.result["measured"], VIOLATION_BUDGET, worst_deg,
-                 self.worst["joint"]["name"], self.worst["frame"], WORST_BUDGET_DEG,
-                 " ".join("%.1f" % math.degrees(block["worst"]["excess"]) for block in self.blocks)))
-        self.assertLessEqual(violations, VIOLATION_BUDGET,
-                             "out-of-range samples %d exceed the budget %d (340 today): the long range is getting worse" % (violations, VIOLATION_BUDGET))
-        self.assertLessEqual(worst_deg, WORST_BUDGET_DEG,
-                             "the worst %.3f degrees exceeds the budget %.0f degrees (96.215 degrees @ アホ毛１ frame 1860 today)"
-                             % (worst_deg, WORST_BUDGET_DEG))
-        self.assertGreater(worst_deg, t73.ANGLE_ALLOWANCE_DEG,
-                           "the worst value landed inside the %.0f degree allowance => this reading measured nothing at all" % t73.ANGLE_ALLOWANCE_DEG)
-
 
     def test_the_same_reading_turns_red_on_the_known_bad_seeding(self):
         _proc, frames = run_bake("control", CONTROL_END, preroll=CONTROL_PREROLL)

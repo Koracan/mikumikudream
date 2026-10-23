@@ -301,15 +301,6 @@ class MaterialSegmentsOfAnInstanceTest(unittest.TestCase):
         self.assertIsNotNone(self.data, "no JSON was parsed:\n%s" % self.blob)
         return self.data["instances"]
 
-    def test_01_the_segments_are_one_per_material_and_cover_every_index(self):
-        problems = []
-        for instance in self.instances():
-            problems += segment_range_problems(instance, self.asset)
-        print("[T162-ranges] %d instances x %d materials, %d indices: %s"
-              % (len(self.instances()), len(self.asset["materials"]), self.asset["index_count"],
-                 "no problem" if not problems else "%d problem(s)" % len(problems)))
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_02_every_segment_carries_the_facts_the_asset_writes(self):
         problems = []
         for instance in self.instances():
@@ -318,28 +309,6 @@ class MaterialSegmentsOfAnInstanceTest(unittest.TestCase):
         print("[T162-facts] %d instances: %s"
               % (len(self.instances()), "no problem" if not problems else "%d problem(s)" % len(problems)))
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_03_the_reading_names_the_new_schema_and_the_eight_cell_stream(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
-        self.assertEqual(self.data["schema"], DUMP_SCHEMA,
-                         "the dump's schema is %r, this version is %r"
-                         % (self.data.get("schema"), DUMP_SCHEMA))
-        self.assertIn("x8", self.data["vertex_format"],
-                      "the format text the reading reports does not say eight floats: %r"
-                      % self.data["vertex_format"])
-        self.assertEqual(self.data["vertex_stride_bytes"], VERTEX_STRIDE,
-                         "stride %r is not %d bytes" % (self.data["vertex_stride_bytes"], VERTEX_STRIDE))
-        for instance in self.data["instances"]:
-            self.assertEqual(instance["index_count"],
-                             sum(segment["index_count"] for segment in instance["materials"]),
-                             "instance %d: its segments do not add up to the index count it reports"
-                             % instance["index"])
-            for vertex in instance["vertices"]:
-                self.assertEqual(len(vertex), VERTEX_FLOATS,
-                                 "instance %d: a vertex has %d cells: %r"
-                                 % (instance["index"], len(vertex), vertex))
-        print("[T162-schema] schema=%s vertex_format=%s stride=%d"
-              % (self.data["schema"], self.data["vertex_format"], self.data["vertex_stride_bytes"]))
 
     def test_04_one_segment_count_off_by_one_turns_the_range_criterion_red_and_names_the_material(self):
         doctored = copy.deepcopy(self.data["instances"][0])

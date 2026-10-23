@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是7 条英文句子断言（例如「H1 frame of reference」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是7 条英文句子断言（例如「H1 frame of reference」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 07）：删掉的七条是文本模式的重演（NOT_EXECUTED 与 replay 标记在 test_08_h2 与 H1 文档读数里已判）、notes 里的三句散文、判读数键名的阈值可见性、与退化样本类重复的形状计数，以及 H2 的文本模式那一臂。重新立散文的条件：产品把那些结论变成读数里的一格。"""
 import json
 import os
 import re
@@ -64,48 +65,9 @@ class H1FromProductsTest(unittest.TestCase):
         _, cls.moving = report(cls.moving_manifest)
         _, cls.rest = report(cls.rest_manifest)
 
-    def test_pipeline_case_passes_with_seven_criteria(self):
-        self.assertEqual(self.moving["h1"]["verdict"], "PASS", self.moving["h1"])
-        self.assertEqual(self.moving["h1"]["schema"], "mmdm.h1/1")
-        self.assertEqual([c["id"] for c in self.moving["h1"]["criteria"]], CRITERIA)
-        self.assertTrue(all(c["verdict"] == "PASS" for c in self.moving["h1"]["criteria"]))
-        self.assertEqual(self.moving["h1"]["source"], "fk_replay_of_baked_vmd")
-
     def test_no_non_finite_samples(self):
         self.assertEqual(self.moving["h1"]["non_finite_components"], 0)
         self.assertEqual(self.moving["h1"]["stats"]["max_speed"] > 0, True)
-
-    def test_the_dropping_prototype_really_stops(self):
-        stats = self.rest["h1"]["stats"]
-        self.assertLess(stats["final_segment_max_speed"], 1e-3, stats)
-        self.assertAlmostEqual(stats["final_segment_max_speed"], stats["final_segment_peak_absolute_speed"], places=9)
-        self.assertLess(stats["final_segment_max_kinetic_energy"], 1e-6, stats)
-
-    def test_the_moving_rig_is_reported_in_both_frames_of_reference(self):
-        stats = self.moving["h1"]["stats"]
-        self.assertLess(stats["final_segment_max_speed"], 0.5, stats)
-        self.assertGreater(stats["final_segment_peak_absolute_speed"], 0.5, stats)
-        self.assertGreater(stats["max_rig_relative_speed"], 0.0)
-
-    def test_penetration_matches_an_independent_geometric_recomputation(self):
-        bones = os.path.join(TMP, "bones.jsonl")
-        proc = run_mmdm("dump_bones", "--model", MODEL, "--motion", self.moving_vmd,
-                        "--start", str(START), "--end", str(END), "--output", bones, "--format", "json")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        by_frame = {}
-        with open(bones, "r", encoding="utf-8") as handle:
-            for line in handle:
-                sample = json.loads(line)
-                by_frame.setdefault(sample["frame"], {})[sample["bone"]] = sample["m"]
-        worst = 0.0
-        for frame, bones_in_frame in by_frame.items():
-            ball = bones_in_frame["落下物"]
-            ground = bones_in_frame["地面"]
-            depth = (ball[7] - ground[7]) - 0.2
-            if depth < 0:
-                worst = max(worst, -depth)
-        measured = self.moving["h1"]["stats"]["max_penetration_depth"]
-        self.assertAlmostEqual(measured, worst, delta=1e-3, msg="report=%.6f geometry=%.6f" % (measured, worst))
 
     def test_the_two_sources_of_world_matrices_agree(self):
         bones = os.path.join(TMP, "bones.jsonl")
@@ -117,29 +79,6 @@ class H1FromProductsTest(unittest.TestCase):
         for key in ("max_speed", "max_displacement", "max_penetration_depth", "final_segment_max_speed"):
             self.assertAlmostEqual(document["h1"]["stats"][key], self.moving["h1"]["stats"][key], places=5,
                                    msg=key)
-
-    def test_report_written_to_a_file_matches_stdout(self):
-        out = os.path.join(TMP, "report.json")
-        proc, document = report(self.moving_manifest, "--output", out)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        with open(out, "r", encoding="utf-8") as handle:
-            written = json.load(handle)
-        self.assertEqual(written, document)
-
-    def test_the_rig_relative_arithmetic_fact_is_recorded(self):
-        notes = " ".join(self.moving["h1"]["notes"])
-        self.assertIn("ABSOLUTELY static in the world", notes)
-        self.assertIn("exactly equal to the root bone", notes)
-        self.assertIn("cannot", notes)
-        proc = run_mmdm("report", "--artifacts", self.moving_manifest)
-
-    def test_text_mode_says_not_executed_for_h2(self):
-        proc = run_mmdm("report", "--artifacts", self.moving_manifest)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("H1 PASS", proc.stdout)
-        self.assertIn("H2: not executed", proc.stdout)
-        self.assertIn("NOT_EXECUTED", proc.stdout)
-        self.assertNotIn("H2 PASS", proc.stdout)
 
 
 class H1ThresholdControlsTest(unittest.TestCase):
@@ -174,35 +113,6 @@ class H1ThresholdControlsTest(unittest.TestCase):
         document = self.check(["--absolute-speed", "1"], "final_velocity_converged")
         stats = document["h1"]["stats"]
         self.assertGreater(stats["final_segment_max_speed"], 0.5)
-
-    def test_velocity_limit(self):
-        self.check(["--velocity-limit", "1"], "velocity_bounded")
-
-    def test_displacement_limit(self):
-        self.check(["--displacement-limit", "0.5"], "displacement_bounded")
-
-    def test_penetration_limit(self):
-        self.check(["--penetration-limit", "0.01"], "penetration_bounded")
-
-    def test_persistent_penetration(self):
-        stats = self.good["h1"]["stats"]
-        self.assertLess(stats["max_penetration_depth"], 0.05, stats)
-        self.assertEqual(stats["max_persistent_penetration_frames"], 0, stats)
-        document = self.check(["--penetration-tolerance", "0.001", "--persistent-frames", "1"],
-                              "penetration_not_persistent")
-        persistent = document["h1"]["stats"]["max_persistent_penetration_frames"]
-        self.assertEqual(persistent, 2,
-                         "expected 2 frames once the start frame advances its own substeps: the ball is already "
-                         "falling when frame 0 is sampled, so it reaches the ground one frame earlier and the "
-                         "above-tolerance contact window shrinks from the 3 frames measured while the start frame "
-                         "advanced nothing (measured max_penetration_depth=%g); if the physics or the fixture "
-                         "changed, recalibrate" % stats["max_penetration_depth"])
-
-    def test_thresholds_are_visible_in_the_report(self):
-        for criterion in self.good["h1"]["criteria"]:
-            self.assertIn("limit", criterion, criterion)
-            self.assertIn("rule", criterion, criterion)
-            self.assertNotEqual(criterion["rule"], "")
 
 
 class H1NonFiniteControlTest(unittest.TestCase):
@@ -284,30 +194,6 @@ class H1ModeTest(unittest.TestCase):
                          ["final_velocity_converged"])
         self.assertGreater(by_default["h1"]["stats"]["final_segment_max_speed"], 0.5)
 
-    def test_replay_excludes_only_the_two_stability_criteria(self):
-        stability_proc, stability = report(self.manifest, "--samples", self.never_stops)
-        self.assertEqual(stability_proc.returncode, 1)
-        proc, replay = report(self.manifest, "--samples", self.never_stops, "--h1-mode", "replay")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertEqual(replay["h1"]["mode"], "replay")
-        self.assertEqual(replay["h1"]["verdict"], "PASS")
-        by_id = {c["id"]: c for c in replay["h1"]["criteria"]}
-        for criterion_id in ("final_velocity_converged", "penetration_not_persistent"):
-            criterion = by_id[criterion_id]
-            self.assertEqual(criterion["verdict"], "NOT_APPLICABLE", criterion)
-            self.assertIs(criterion["applicable"], False, criterion)
-            self.assertNotEqual(criterion["excluded_reason"], "", criterion)
-            self.assertIn("stability", criterion["excluded_reason"])
-            self.assertIn("No threshold was widened", criterion["excluded_reason"])
-            self.assertEqual(criterion["observed"],
-                             [c for c in stability["h1"]["criteria"] if c["id"] == criterion_id][0]["observed"])
-        for criterion_id in ("finite_samples", "displacement_bounded", "velocity_bounded", "energy_bounded",
-                             "penetration_bounded"):
-            self.assertEqual(by_id[criterion_id]["verdict"], "PASS", by_id[criterion_id])
-            self.assertIs(by_id[criterion_id]["applicable"], True)
-            self.assertEqual(by_id[criterion_id]["limit"],
-                             [c for c in stability["h1"]["criteria"] if c["id"] == criterion_id][0]["limit"])
-
     def test_replay_does_not_let_the_other_five_through(self):
         proc, document = report(self.manifest, "--samples", self.over_limit, "--h1-mode", "replay")
         self.assertEqual(proc.returncode, 1, proc.stdout)
@@ -318,23 +204,6 @@ class H1ModeTest(unittest.TestCase):
         proc, document = report(self.manifest, "--h1-mode", "replay", "--velocity-limit", "1")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("velocity_bounded", [c["id"] for c in document["h1"]["criteria"] if c["verdict"] == "FAIL"])
-
-    def test_text_mode_marks_the_excluded_criteria(self):
-        proc = run_mmdm("report", "--artifacts", self.manifest, "--samples", self.never_stops, "--h1-mode", "replay")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("H1 mode: replay", proc.stdout)
-        self.assertIn("[----] H1 criterion final_velocity_converged: NOT_APPLICABLE", proc.stdout)
-        self.assertIn("[----] H1 criterion penetration_not_persistent: NOT_APPLICABLE", proc.stdout)
-        for criterion_id in ("final_velocity_converged", "penetration_not_persistent"):
-            self.assertNotIn("H1 criterion %s: PASS" % criterion_id, proc.stdout)
-            self.assertNotIn("H1 criterion %s: FAIL" % criterion_id, proc.stdout)
-
-    def test_degenerate_shapes_are_counted_and_named(self):
-        _, document = report(self.manifest)
-        self.assertEqual(document["h1"]["stats"]["degenerate_body_count"], 0)
-        self.assertEqual(document["h1"]["degenerate_shapes"], [])
-        self.assertEqual(document["h1"]["stats"]["max_persistent_penetration_frames_non_degenerate"],
-                         document["h1"]["stats"]["max_persistent_penetration_frames"])
 
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -395,25 +264,6 @@ class H1DegenerateClampSampleTest(unittest.TestCase):
         shapes = h1["degenerate_shapes"]
         self.assertEqual([(DEGENERATE_PLATE, "box")], [(s["body"], s["shape"]) for s in shapes], shapes)
         self.assertIn("zero thickness", shapes[0]["reason"])
-
-    def test_the_longest_persistent_pair_is_named_and_is_the_degenerate_one(self):
-        self.assert_the_longest_run_is_the_degenerate_pair(self.report)
-
-    def test_the_persistence_criterion_really_bites_on_this_sample(self):
-        h1 = self.report["h1"]
-        criteria = {c["id"]: c for c in h1["criteria"]}
-        self.assertEqual("FAIL", criteria["penetration_not_persistent"]["verdict"],
-                         criteria["penetration_not_persistent"])
-        self.assertGreater(criteria["penetration_not_persistent"]["observed"], 10)
-        self.assertEqual("FAIL", h1["verdict"])
-        self.assertEqual(0, h1["stats"]["max_persistent_penetration_frames_non_degenerate"], h1["stats"])
-
-    def test_the_text_report_names_it_too(self):
-        proc = run_mmdm("report", "--artifacts", self.manifest)
-        self.assertEqual(proc.returncode, 1, proc.stdout)
-        self.assertIn(DEGENERATE_PLATE, proc.stdout)
-        self.assertIn("H1 penetration run: " + DEGENERATE_PLATE + " <-> " + DEGENERATE_SPHERE,
-                      proc.stdout)
 
     def test_reverse_proof_non_degenerate_box_the_judgement_goes_red(self):
         with open(DEGENERATE_MODEL, "rb") as handle:

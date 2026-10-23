@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+第四刀（票 07）：删掉的 selfcheck 那一行是日志里的拼法（SCOPE=… 与"the N bone(s)"），不是产品读数；重新立的条件：折叠范围变成答案里的一格。"""
 import json
 import math
 import os
@@ -529,21 +530,6 @@ class FoldDoesNotSolveTest(MmdmTestCase):
                     self.assertTrue(takeover_lines, "there is no collapse.takeover line")
                     self.assertIn("solves=0", takeover_lines[0],
                                   "solves is not 0 in the snapshot takeover run: %s" % takeover_lines[0])
-
-
-class SelfCheckScopeTest(MmdmTestCase):
-    def test_the_selfcheck_names_the_folded_set_and_its_size_matches_the_model(self):
-        for tag, case in sorted(self.cases.items()):
-            line = case["numbers"]["control_selfcheck"]
-            subtree = link_subtree(case["asset"])
-            with self.subTest(asset=tag):
-                print("T41[%s] scope expects %d bones (the link subtree of the PMX %s): %s"
-                      % (tag, len(subtree), [bones_of(case["asset"])[i]["name"] for i in subtree], line[-220:]))
-                self.assertIn("SCOPE=ik_constraint_affected_bones", line,
-                              "the self check did not name the reconciliation scope: %s" % line)
-                self.assertIn("the %d bone(s)" % len(subtree), line,
-                              "the reconciliation scope of the self check does not match the link subtree "
-                              "derived from the PMX (%d bones): %s" % (len(subtree), line))
 
 
 class AppendClosureFollowsTest(MmdmTestCase):
