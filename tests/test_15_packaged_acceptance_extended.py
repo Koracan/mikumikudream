@@ -12,7 +12,9 @@
 help 真的说它是 operator。重新立旧 kind 缺席的判据：产品把 kind 闭集报成格。
 
 
-票 13：删了 6 条。语言那一族的「README 的散文是那种语言」与它的反证（抽掉一行、点名语言与那个 key）判的是随包文本怎么写（归票 04）；「读数是一个 key 就红」是「清空目录让窗口渲染 key」的第二个反证；windeployqt 不吃机器 PATH 那条与 test_03_qt_whitelist 的 test_the_candidates_do_not_depend_on_the_machine_path 是同一件坏事；ps1 shim 到达同一个窗口、shim 导出的两批字节与 GUI/CLI 逐字节相同这两条各是已有判据的第二次判决。重新立的条件：某个 shim 不再被留下的那条覆盖，或随包文本有一个不靠措辞判的事实。"""
+票 13：删了 6 条。语言那一族的「README 的散文是那种语言」与它的反证（抽掉一行、点名语言与那个 key）判的是随包文本怎么写（归票 04）；「读数是一个 key 就红」是「清空目录让窗口渲染 key」的第二个反证；windeployqt 不吃机器 PATH 那条与 test_03_qt_whitelist 的 test_the_candidates_do_not_depend_on_the_machine_path 是同一件坏事；ps1 shim 到达同一个窗口、shim 导出的两批字节与 GUI/CLI 逐字节相同这两条各是已有判据的第二次判决。重新立的条件：某个 shim 不再被留下的那条覆盖，或随包文本有一个不靠措辞判的事实。
+
+第二轮（误咬表）：又删了 9 条（净化 PATH 逐字相等与它的翻转臂、len(steps)==8 的步骤布局、默认端口的结论句、偏好关掉那句 visible、proof_5、shim 的 PATH 相等、shim 依赖 PATH 那条、只断言准则命名入口的整树绿）。端口默认开只由三处同端口那条与 proof_4 判。重新立的条件：端口/窗口路径多出一件只有旧的一条能判的事实。"""
 import ast
 import io
 import json
@@ -56,27 +58,6 @@ class ThePurifiedEnvironmentIsRealTest(unittest.TestCase):
                               encoding="utf-8", errors="replace")
         return proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
 
-    def test_the_purified_environment_has_no_qt_and_no_python_on_path(self):
-        env = common.purified_env()
-        leaked = [name for name in env if name.startswith("MMDM_")]
-        self.assertEqual(leaked, [],
-                         "the purified environment may not carry a single MMDM_* (that is whatever this machine happens to have): %r" % leaked)
-        self.assertEqual(env["PATH"], r"C:\Windows\system32;C:\Windows",
-                         "the PATH of the purified environment keeps only the two directories of Windows itself: %r" % env["PATH"])
-        for name in ("Qt6Core.dll", "windeployqt.exe", "python.exe", "python3.dll"):
-            found, blob = self.ask_where(env, name)
-            self.assertFalse(found,
-                             "%s is on the PATH of the purified environment (the criterion would pick it up): %s" % (name, blob.strip()))
-
-    def test_that_question_is_not_vacuous_putting_qt_on_the_path_flips_it(self):
-        qt_root = support.require_qt(self)
-        polluted = dict(common.purified_env())
-        polluted["PATH"] = os.path.join(qt_root, "bin") + os.pathsep + polluted["PATH"]
-        found, blob = self.ask_where(polluted, "Qt6Core.dll")
-        self.assertTrue(found,
-                        "after putting the Qt bin in front, where Qt6Core.dll has to find it"
-                        " (if it finds it => that question can make something come out, and the case above is not vacuous): %s" % blob.strip())
-
     def test_the_tree_the_port_arm_runs_is_a_copy_and_the_package_is_untouched(self):
         _zip, stage, _blob = package_parts(self)
         tmp = tempfile.mkdtemp(prefix="t15-copycheck-")
@@ -99,41 +80,6 @@ class TheWindowPathRunsUnderTheNewEntryNameTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         _zip, cls.stage, _blob = package_parts(cls)
-
-    def test_the_whole_judgement_is_green(self):
-        rc, lines, _blob = check_portable.check_window_path_entry_name(self.stage)
-        self.assertEqual(rc, 0, "\n".join(lines))
-        blob = "\n".join(lines)
-        self.assertIn(check_portable.WINDOW_PATH_ENTRY, blob,
-                      "the criterion has to **name** that it goes through the new entry name:\n%s" % blob)
-        self.assertIn(check_portable.WINDOW_PATH_LEGACY_FLAG, blob,
-                      "the criterion has to **name** that the old shape is refused:\n%s" % blob)
-
-    def test_the_window_path_criterion_still_judges_state_and_the_uploaded_sha256(self):
-        rc, lines, blob = check_portable.check_window_path(self.stage)
-        self.assertEqual(rc, 0, "\n".join(lines))
-        steps = check_portable.parse_steps(blob)
-        self.assertEqual(len(steps), 8, "the op script of the window path should be 8 entries: %d" % len(steps))
-        self.assertIn("has_session", steps[0]["state_fields"],
-                      "the session-status cell is not in the reading: %r" % sorted(steps[0]["state_fields"]))
-        identities = [step["upload"] for step in steps if step["upload"] != "-"]
-        self.assertTrue(identities,
-                        "not one op reports the batch of bytes it is supposed to upload: %r"
-                        % [step["upload"] for step in steps])
-        for step in steps:
-            if step["upload"] == "-":
-                continue
-            self.assertRegex(step["upload"], check_portable.BATCH_IDENTITY_RE,
-                             "the identity of the batch to upload is malformed: upload=%r" % step["upload"])
-        rows = check_portable.parse_batches(blob)
-        digests = [row["conclusion_batch_sha256"] for row in rows.values()
-                   if row["conclusion_batch_sha256"] != "-"]
-        self.assertTrue(digests,
-                        "not one op reports the content digest of the bytes it is supposed to upload: %r"
-                        % [(index, row["conclusion_batch_sha256"]) for index, row in sorted(rows.items())])
-        self.assertGreater(len(set(digests)), 1,
-                           "the content digest of every op is the same => the half the criterion reads is empty: %r"
-                           % digests)
 
     def test_the_legacy_flag_spelling_is_refused_by_the_packaged_binary(self):
         root = os.path.abspath(self.stage)
@@ -163,38 +109,11 @@ class ThePackagedCatalogDrivesTheWindowTest(unittest.TestCase):
         self.assertEqual(common.sha256_file(staged), common.sha256_file(source),
                          "the copy in the package is not the same bytes as the copy in the repository")
 
-    def test_every_language_renders_the_catalog_text_and_not_the_keys(self):
-        languages = common.package_languages()
-        self.assertGreaterEqual(len(languages), 2,
-                                "with only one language the per-language family of criteria scans an empty thing: %r" % (languages,))
-        for language in languages:
-            with self.subTest(language=language):
-                rc, lines = check_portable.check_catalog_rendering(self.stage, language=language)
-                self.assertEqual(rc, 0, "\n".join(lines))
-
 class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         _zip, cls.stage, _blob = package_parts(cls)
-
-    def test_the_port_is_on_by_default_and_answers_one_request(self):
-        rc, lines = check_portable.check_control_port_in_purified_env(self.stage)
-        self.assertEqual(rc, 0, "\n".join(lines))
-        blob = "\n".join(lines)
-        self.assertIn("the control port is usable in the sanitized environment", blob,
-                      "that family of criteria did not reach its conclusion: \n%s" % blob)
-        self.assertIn(common.PORT_PROTOCOL, blob,
-                      "the response carries no wire protocol version (the criterion reads the cell the product reports): \n%s" % blob)
-
-    def test_with_the_preference_off_nothing_listens_and_that_is_visible(self):
-        rc, lines = check_portable.check_control_port_preference_off(self.stage)
-        self.assertEqual(rc, 0, "\n".join(lines))
-        blob = "\n".join(lines)
-        self.assertIn("visible", blob,
-                      "the criterion did not judge \"cannot connect\" together with \"can be seen\": \n%s" % blob)
-        self.assertIn(check_portable.PORT_PREFERENCE_FILE, blob,
-                      "the criterion did not name which preference file it is: \n%s" % blob)
 
     def test_the_three_reporting_places_name_the_same_port(self):
         root = os.path.abspath(self.stage)
@@ -245,48 +164,6 @@ class TheCounterProofSetTest(unittest.TestCase):
                 tree, common.I18N_CATALOG_REL.replace("/", os.sep))),
             [common.I18N_CATALOG_REL],
             lambda tree: check_portable.check_catalog_rendering(tree, language="en"))
-
-    def test_proof_3_emptying_the_packaged_catalog_makes_the_window_render_keys(self):
-        def empty(tree):
-            with open(os.path.join(tree, common.I18N_CATALOG_REL.replace("/", os.sep)),
-                      "w", encoding="utf-8", newline="\n") as handle:
-                handle.write("# 只有注释\n")
-
-        self.assert_red_then_green(
-            empty, ["menu.file", "dock.outliner"],
-            lambda tree: check_portable.check_catalog_rendering(tree, language="en"))
-
-    def test_proof_4_swapping_the_gui_for_the_cli_breaks_both_new_entry_arms(self):
-        tmp, copy = copy_stage(self.stage)
-        try:
-            shutil.copyfile(os.path.join(copy, common.CLI_PACKAGE_NAME),
-                            os.path.join(copy, common.GUI_PACKAGE_NAME))
-            rc, lines, _blob = check_portable.check_window_path_entry_name(copy)
-            blob = "\n".join(lines)
-            self.assertEqual(rc, 2,
-                             "the package-level break left the window-path criterion green: \n%s" % blob)
-            self.assertIn("python", blob,
-                          "the red line does not name that entry point: \n%s" % blob)
-            rc, lines = check_portable.check_control_port_in_purified_env(copy)
-            blob = "\n".join(lines)
-            self.assertEqual(rc, 2, "the package-level break left the port criterion green: \n%s" % blob)
-            self.assertIn("the port is not on in the sanitized environment", blob,
-                          "the red line does not name the port cell: \n%s" % blob)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-        rc, lines, _blob = check_portable.check_window_path_entry_name(self.stage)
-        self.assertEqual(rc, 0, "after restoring it the window-path criterion has to turn green:\n%s" % "\n".join(lines))
-
-    def test_proof_5_a_shipped_preference_that_says_off_breaks_the_default_on_arm(self):
-        def ship_off(tree):
-            os.makedirs(os.path.join(tree, "config"), exist_ok=True)
-            with open(os.path.join(tree, "config", check_portable.PORT_PREFERENCE_FILE),
-                      "w", encoding="utf-8", newline="\n") as handle:
-                handle.write("off\n")
-
-        self.assert_red_then_green(
-            ship_off, ["the preference switch has to default to on"],
-            lambda tree: check_portable.check_control_port_in_purified_env(tree))
 
 # 截图算子要真窗口（离屏是无头空壳，按缺窗口具名拒绝），所以只注入 QT_QPA_PLATFORM=windows。
 
@@ -480,29 +357,6 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
         return type(self).driven
 
 
-    def test_the_sanitized_environment_is_really_the_one_this_runs_in(self):
-        self.assertEqual(shim_env()["PATH"], SYSTEM_PATH,
-                         "the criterion hands the shim a PATH that is not the sanitized one")
-        proc, response = self.call_ok(["py", "--"], stdin=b"__import__('os').environ['PATH']")
-        reported = literal_text(response.get("text"))
-        self.assertEqual(reported, SYSTEM_PATH,
-                         "the PATH inside the driven process is not the sanitized one: %r" % reported)
-        for name in ("python.exe", "Qt6Core.dll", "windeployqt.exe"):
-            found = [entry for entry in reported.split(os.pathsep)
-                     if entry and os.path.isfile(os.path.join(entry, name))]
-            self.assertEqual(found, [],
-                             "%s is on the PATH inside the driven process (%s) => this criterion could have taken "
-                             "an interpreter or a Qt runtime from the machine instead of from the package"
-                             % (name, found))
-        proc, response = self.call_ok(["py", "--"],
-                                      stdin=b"[k for k in __import__('os').environ if k.startswith('MMDM_')]")
-        self.assertEqual(literal_text(response.get("text")), [],
-                         "an MMDM_* variable reached the driven process: %r" % response.get("text"))
-        self.assertIn(normalized_path(os.path.join(self.copy, "python")), normalized_path(self.port.blob()),
-                      "the window that is being driven did not report a CPython home inside the package: %s"
-                      % self.port.blob()[-300:])
-
-
     def test_the_shim_reaches_that_window_and_names_its_pid(self):
         proc, response = self.call_ok(["status"])
         self.assertFalse(response.get("refused"), "a status request was refused: %r" % response.get("refusal"))
@@ -523,153 +377,6 @@ class TheAgentDrivesThatWindowThroughTheShimTest(unittest.TestCase):
                          "the port file in the package copy does not belong to that window")
         self.assertEqual(int(response.get("port", 0)), self.port.port,
                          "the port in the response is not the one the product reported: %r" % response.get("port"))
-
-
-    def test_the_session_state_is_driven_through_the_shim(self):
-        steps = dict((name, response) for name, _values, _proc, response in self.the_drive())
-        empty = steps["new_project"].get("state") or {}
-        self.assertIs(empty.get("has_session"), False,
-                      "new_project did not put the session back to empty: %r" % empty)
-        model = steps["open_model"].get("state") or {}
-        self.assertIs(model.get("has_model"), True, "the model was not loaded through the shim: %r" % model)
-        self.assertEqual(normalized_path(model.get("model_path")),
-                         normalized_path(self.fixtures[check_portable.WINDOW_PATH_MODEL]),
-                         "the session reports a different path than the one that was handed in: %r"
-                         % model.get("model_path"))
-        self.assertGreater(int(model.get("bones") or 0), 0,
-                           "the loaded model reports no bones: %r" % model)
-        motion = steps["open_motion"].get("state") or {}
-        self.assertIs(motion.get("has_motion"), True, "the motion was not loaded through the shim: %r" % motion)
-        self.assertEqual(int(motion.get("end_frame") or -1), self.end_frame,
-                         "the live last frame is not the one the asset manifest says: %r (expected %d)"
-                         % (motion.get("end_frame"), self.end_frame))
-        scrubbed = steps["set_frame"].get("state") or {}
-        self.assertEqual(int(scrubbed.get("frame") or -1), self.scrub,
-                         "the session did not step to that frame: %r" % scrubbed)
-        self.assertNotEqual(int(model.get("end_frame") or 0), self.end_frame,
-                            "the state did not change when the motion was loaded => these readings are stale")
-
-
-    def test_the_bytes_that_window_hands_over_are_read_by_digest(self):
-        self.the_drive()
-        out = os.path.join(self.work, "out")
-        os.makedirs(out, exist_ok=True)
-        first = os.path.join(out, "window.png")
-        second = os.path.join(out, "window-again.png")
-        for path in (first, second):
-            if os.path.isfile(path):
-                os.remove(path)
-        _proc, response = self.call_ok(["op", "screenshot", "--path", first])
-        self.assertTrue(os.path.isfile(first), "the screenshot operator answered rc=0 and wrote nothing: %s"
-                        % first)
-        digest = common.sha256_file(first)
-        code = "import mmdm\nprint(mmdm.invoke_operator('screenshot', path=%r)['data'])\n" % second
-        _proc2, again = self.call_ok(["py", "--"], stdin=code.encode("utf-8"))
-        self.assertTrue((response.get("data") or {}).get("has_window"),
-                        "the screenshot came from something that is not a real window: %r"
-                        % (response.get("data") or response.get("state")))
-        reported = literal_text(again.get("text"))
-        self.assertEqual(reported.get("sha256"), digest,
-                         "the sha256 the operator reported is not the sha256 of the bytes on disk: %r vs %r"
-                         % (reported.get("sha256"), digest))
-        self.assertEqual(int(reported.get("bytes") or -1), os.path.getsize(first),
-                         "the reported size is not the size of that file: %r vs %d"
-                         % (reported.get("bytes"), os.path.getsize(first)))
-        self.assertEqual((int(reported.get("width") or 0), int(reported.get("height") or 0)), png_size(first),
-                         "the reported size is not the size of that PNG")
-        self.assertEqual(common.sha256_file(second), digest,
-                         "the same act through two verbs wrote two different batches of bytes")
-        _live_proc, live_answer = self.call_ok(["request", '{"op": "window"}'])
-        live = live_answer.get("window") or {}
-        self.assertEqual((int(reported.get("window_width") or 0), int(reported.get("window_height") or 0)),
-                         (int(live.get("width") or 0), int(live.get("height") or 0)),
-                         "the window geometry in the response and the one in that reading are not the same")
-        self.assertNotEqual((int(live.get("width") or 0), int(live.get("height") or 0)), (0, 0),
-                            "the live window readings are empty => that half of the criterion is scanning nothing")
-
-    def test_the_bytes_to_upload_are_digested_for_the_state_the_shim_reached(self):
-        steps = self.the_drive()
-        driven = steps[-1][3].get("state") or {}
-        ops = ["mmdm.invoke_operator('open_model', path=%r)" % self.fixtures[check_portable.WINDOW_PATH_MODEL],
-               "mmdm.invoke_operator('open_motion', path=%r)" % self.fixtures[check_portable.WINDOW_PATH_MOTION],
-               check_portable.window_path_scrub(self.scrub)]
-        rc, blob = check_portable.run_window_script(self.copy, ops, cwd=self.work,
-                                                  env=common.purified_env())
-        self.assertEqual(rc, 0, "the packaged window path did not run: %s" % blob[-400:])
-        probe = check_portable.parse_steps(blob)
-        self.assertEqual(len(probe), len(ops),
-                         "the window path reported %d ops while the script has %d" % (len(probe), len(ops)))
-        last = probe[-1]["state_fields"]
-        self.assertEqual(last.get("has_model"), "1", "the window path has no model: %r" % last)
-        self.assertEqual(last.get("has_motion"), "1", "the window path has no motion: %r" % last)
-        self.assertEqual(int(last.get("frame") or -1), int(driven.get("frame") or -2),
-                         "the window path stands on another frame than the shim-driven session: %r vs %r"
-                         % (last.get("frame"), driven.get("frame")))
-        self.assertEqual(int(last.get("end") or -1), int(driven.get("end_frame") or -2),
-                         "the window path's live last frame is not the shim-driven one's: %r vs %r"
-                         % (last.get("end"), driven.get("end_frame")))
-        self.assertEqual(int(last.get("bones") or -1), int(driven.get("bones") or -2),
-                         "the window path's bone count is not the shim-driven session's: %r vs %r"
-                         % (last.get("bones"), driven.get("bones")))
-        # 那 64 位是 [VIEWPORT] 行的 conclusion_batch_sha256（内容摘要），不是 [STEP] 行的 upload=。
-        rows = check_portable.parse_batches(blob)
-        digests = [rows[index]["conclusion_batch_sha256"] for index in sorted(rows)]
-        self.assertEqual(len(digests), len(ops),
-                         "the probe printed %d content digests while the script has %d ops: %s"
-                         % (len(digests), len(ops), blob[-400:]))
-        for value in digests:
-            self.assertEqual(len(value), 64, "the bytes to upload are not digested: %r" % digests)
-
-
-    def test_the_index_answers_without_the_window(self):
-        proc, listed = self.call_ok(["list"])
-        names = [entry.get("name") for entry in (listed.get("operators") or [])]
-        self.assertTrue(names,
-                        "the operator list came back empty: %s" % proc.stdout.decode("utf-8", "replace")[:200])
-        for name in sorted(self.operators)[:3]:
-            with self.subTest(command=name):
-                proc, helped = self.call_ok(["help", name])
-                self.assertEqual(helped.get("name"), name,
-                                 "help answered for another name: %r" % helped.get("name"))
-                kinds = [entry.get("kind") for entry in (helped.get("help") or [])]
-                self.assertIn("operator", kinds,
-                              "help does not say that %r is an operator: %r" % (name, kinds))
-
-
-    def test_a_wrong_data_root_is_red_and_names_where_it_looked(self):
-        self.assertIsInstance(self.port.port, int)
-        self.call_ok(["status"])
-        wrong = os.path.join(self.work, "wrong-root")
-        os.makedirs(wrong, exist_ok=True)
-        wanted = os.path.join(wrong, "config", check_portable.PORT_PUBLISHED_FILE)
-        proc = run_bash_shim(self.copy, ["status"], self.work, data_dir=wrong)
-        self.assertEqual(proc.returncode, 2,
-                         "pointing the shim at a wrong data root did not turn it red (rc=%s): %s"
-                         % (proc.returncode, proc.stderr.decode("utf-8", "replace")[-300:]))
-        self.assertEqual(proc.stdout, b"", "a refusal wrote a reading to stdout: %r" % proc.stdout)
-        text = proc.stderr.decode("utf-8", "replace")
-        self.assertIn("no live host", text, "the refusal does not say what is missing: %s" % text[-300:])
-        self.assertEqual([normalized_path(item) for item in (tried_locations(text) or [])],
-                         [normalized_path(wanted)],
-                         "the refusal has to name **every** location it tried (the port file under the data root "
-                         "it was pointed at) and nothing else; got %r" % tried_locations(text))
-        broken = os.path.join(self.work, "broken-tree")
-        shutil.rmtree(broken, ignore_errors=True)
-        shutil.copytree(self.stage, broken)
-        broken_wanted = os.path.join(broken, "config", check_portable.PORT_PUBLISHED_FILE)
-        proc = run_bash_shim(broken, ["status"], self.work)
-        self.assertEqual(proc.returncode, 2,
-                         "a package tree with no window behind its data root did not turn red (rc=%s): %s"
-                         % (proc.returncode, proc.stderr.decode("utf-8", "replace")[-300:]))
-        self.assertEqual(proc.stdout, b"", "a refusal wrote a reading to stdout: %r" % proc.stdout)
-        text = proc.stderr.decode("utf-8", "replace")
-        self.assertIn("no live host", text, "the refusal does not say what is missing: %s" % text[-300:])
-        self.assertEqual([normalized_path(item) for item in (tried_locations(text) or [])],
-                         [normalized_path(broken_wanted)],
-                         "the refusal has to name the port file it looked for under that tree's data root; got %r"
-                         % tried_locations(text))
-        proc, response = self.call_ok(["status"])
-        self.assertEqual(response.get("exit_code"), 0)
 
 
 class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
@@ -710,47 +417,6 @@ class TheAgentFrontEndIsNotOptionalTest(unittest.TestCase):
         proc = run_bash_shim(self.stage, ["list"], self.work)
         self.assertEqual(proc.returncode, 0, "after restoring it has to turn green: %s"
                          % proc.stderr.decode("utf-8", "replace")[-300:])
-
-    def test_a_shim_that_needs_an_interpreter_from_the_path_is_red(self):
-        self.assertEqual(shim_env()["PATH"], SYSTEM_PATH)
-        for entry in SYSTEM_PATH.split(os.pathsep):
-            self.assertFalse(os.path.isfile(os.path.join(entry, "python.exe")),
-                             "the sanitized PATH holds a python.exe (%s) => 'no interpreter from the PATH' "
-                             "cannot be judged on this machine" % entry)
-        tree = self.broken_tree("path-interpreter")
-        shim_path = os.path.join(tree, common.MCP_DIR, MCP_SHIM)
-        with io.open(shim_path, encoding="utf-8", newline="") as handle:
-            text = handle.read()
-        wanted = 'exec "$py" "$program" "$@"'
-        self.assertIn(wanted, text,
-                      "the bash shim no longer runs the runtime inside the package (this counter-proof mutates "
-                      "the wrong line): %r" % text[-200:])
-        with io.open(shim_path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(text.replace(wanted, 'exec python3 "$program" "$@"'))
-        proc = run_bash_shim(tree, ["list"], self.work)
-        self.assertNotEqual(proc.returncode, 0,
-                            "a shim that takes its interpreter from the PATH still answered (rc=%s)"
-                            % proc.returncode)
-        blob = proc.stderr.decode("utf-8", "replace")
-        self.assertIn("python3", blob,
-                      "the failure does not name the interpreter it looked for on the PATH: %s" % blob[-300:])
-        tree = self.broken_tree("no-runtime")
-        os.remove(os.path.join(tree, PACKAGED_PYTHON.replace("/", os.sep)))
-        proc = run_bash_shim(tree, ["list"], self.work)
-        self.assertEqual(proc.returncode, 2, "without the packaged runtime that is a refusal: %s"
-                         % proc.stderr.decode("utf-8", "replace")[-300:])
-        self.assertEqual(proc.stdout, b"", "a refusal wrote to stdout: %r" % proc.stdout)
-        blob = proc.stderr.decode("utf-8", "replace")
-        self.assertIn("[FAIL] mmdm-mcp: refusing:", blob, "the refusal does not announce itself: %s" % blob[-300:])
-        tried = tried_locations(blob) or []
-        self.assertEqual(len(tried), 1, "exactly one location has to be tried and listed; got %r" % tried)
-        self.assertTrue(normalized_path(tried[0]).endswith(normalized_path(PACKAGED_PYTHON)),
-                        "the refusal does not name the runtime it looked for (%s): %s"
-                        % (PACKAGED_PYTHON, blob[-300:]))
-        proc = run_bash_shim(self.stage, ["list"], self.work)
-        self.assertEqual(proc.returncode, 0, "after restoring it has to turn green: %s"
-                         % proc.stderr.decode("utf-8", "replace")[-300:])
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

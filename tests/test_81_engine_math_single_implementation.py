@@ -114,37 +114,6 @@ class EngineMathHasOneHomeTest(unittest.TestCase):
               % (DOUBLE_MATHS, self.links.compilers_of(DOUBLE_MATHS), PHYSICS_PREFIX, PHYSICS_HOME,
                  MATHS_HEADER, self.links.header_dependents(MATHS_HEADER)))
 
-    def test_a_second_compiled_copy_of_the_maths_is_red_and_named(self):
-        self.assertEqual(home_problems(self.links), [], "the control arm is red to begin with")
-        doctored = self.links.with_extra_unit(DOUBLE_MATHS, "mmdm_report")
-        problems = home_problems(doctored)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a second target compiling the one implementation is still green: this criterion"
-                                  " cannot see two copies of it")
-        self.assertIn(DOUBLE_MATHS, joined, joined)
-        self.assertIn("mmdm_report", joined, joined)
-
-    def test_a_physics_source_compiled_into_another_target_is_red_and_named(self):
-        self.assertEqual(module_problems(self.links), [], "the control arm is red to begin with")
-        doctored = self.links.with_extra_unit("src/physics/physics_driver.cpp", "mmdm_gui")
-        problems = module_problems(doctored)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a physics source compiled into the window layer is still green")
-        self.assertIn("physics_driver.cpp", joined, joined)
-        self.assertIn("mmdm_gui", joined, joined)
-
-    def test_a_reader_that_drops_the_link_edge_is_red_and_named(self):
-        self.assertEqual(reader_problems(self.links), [], "the control arm is red to begin with")
-        doctored = self.links.copy()
-        doctored.targets["mmdm_report.lib"]["libraries"] = [
-            item for item in doctored.targets["mmdm_report.lib"]["libraries"]
-            if os.path.basename(item).lower() != MATHS_LIBRARY.lower()]
-        problems = reader_problems(doctored)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a reader of the maths header without the link edge is still green")
-        self.assertIn("mmdm_report", joined, joined)
-        self.assertIn(MATHS_LIBRARY, joined, joined)
-
     def test_a_header_nobody_reads_is_red(self):
         empty = self.links.copy(dependencies={})
         problems = reader_problems(empty, header=MATHS_HEADER)

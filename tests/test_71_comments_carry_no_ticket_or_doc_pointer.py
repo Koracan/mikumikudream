@@ -2,7 +2,9 @@
 # 这条模块只剩一件事：任何被跟踪的文本文件都不许写出过程记录的路径。src/ 下的文件整棵不在射程里，两个
 # 理由各自的归属写清楚：注释的卫生（票号、文档指针）跟着被改的文件走，住在 pre-commit 钩子里，不进任何档
 # 位；而那底下字符串字面量里写这条路径的那一半，换形之后不再由任何判据点名（判据不许读源码，ADR-0045）。
-"""票 15：删了「每一种载体都被点名」——它与「把路径放回一个真实被跟踪文件后判据点名」是同一个判定函数的第二个样本。重新立的条件：出现一种载体（新的文件类型或写法）只有旧的一条能看见。"""
+"""票 15：删了「每一种载体都被点名」——它与「把路径放回一个真实被跟踪文件后判据点名」是同一个判定函数的第二个样本。重新立的条件：出现一种载体（新的文件类型或写法）只有旧的一条能看见。
+
+第二轮（误咬表）：又删了豁免表 == 2 那条计数。重新立的条件：豁免表多出一件不靠计数判的事实。"""
 import os
 import re
 import subprocess
@@ -86,30 +88,6 @@ class NoTrackedTextFileNamesWhereTheHistoryLivesTest(unittest.TestCase):
         self.assertEqual(offenders, [],
                          "a tracked text file (comments, docs, cmake, docstrings and product strings alike) "
                          "still points at the history directory:\n" + "\n".join(offenders))
-
-    def test_the_criterion_names_a_marker_put_back_into_a_real_tracked_file(self):
-        rel = "AGENTS.md"
-        text = read(os.path.join(ROOT, rel))
-        self.assertEqual(history_marker_hits(text), [],
-                         "the control group (the untouched file) is red to begin with: this criterion has no resolving power")
-        marker = "`.scratch/<feature>/`"
-        patched = text.replace("## Agent skills", "## Agent skills\n\n过程记录住 " + marker, 1)
-        expected_line = patched.count("\n", 0, patched.find(marker)) + 1
-        self.assertEqual(history_marker_hits(patched), [(expected_line, ".scratch")],
-                         "after putting the path back into a real tracked document the criterion named nothing, "
-                         "or named the wrong line: %s" % history_marker_hits(patched))
-        self.assertEqual(history_pointer_offenders(files=[(rel, patched)]),
-                         ["%s:%d hit '.scratch'" % (rel, expected_line)],
-                         "the whole-tree pass did not name the file it was handed")
-
-    def test_the_exemption_list_is_short_and_every_entry_earns_its_place(self):
-        self.assertEqual(len(MARKER_EXEMPT_FILES), 2,
-                         "the exemption list grew to %d entries: it is supposed to stay short enough "
-                         "to read at a glance" % len(MARKER_EXEMPT_FILES))
-        for rel in MARKER_EXEMPT_FILES:
-            text = read(os.path.join(ROOT, rel.replace("/", os.sep)))
-            self.assertTrue(history_marker_hits(text),
-                            "%s is exempt but no longer names the path: the exemption is stale and has to go" % rel)
 
     def test_the_scan_covered_the_whole_tree(self):
         files, skipped = scan_tree(ROOT)

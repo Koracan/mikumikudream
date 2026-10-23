@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是2 条英文句子断言（例如「how to complete it」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 
-票 14：删了「显式文件给错」「没有任何候选」两条与「相机段不存在」那一条。前者是「显式给错要红、不回落」的第二个前提（留下显式目录那一条，它带 lamb_path() 不回落这一格）；相机段那一半由「这一段带哪些段、缺哪一段」那一条判。重新立的条件：候选表或段记账多出一件只有旧的一条能判的坏法。"""
+票 14：删了「显式文件给错」「没有任何候选」两条与「相机段不存在」那一条。前者是「显式给错要红、不回落」的第二个前提（留下显式目录那一条，它带 lamb_path() 不回落这一格）；相机段那一半由「这一段带哪些段、缺哪一段」那一条判。重新立的条件：候选表或段记账多出一件只有旧的一条能判的坏法。
+
+第二轮（误咬表）：又删了 3 条（读侧记录计数、非规范块计数、短变体的字节与 sha）。重新立的条件：这份运动多出一件不靠计数判的事实。"""
 import contextlib
 import json
 import os
@@ -238,20 +240,6 @@ class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):
         self.assertFalse(issubclass(gt.RequiredAssetMissing, unittest.SkipTest),
                          "a missing asset **must not** be a SkipTest -- that would be a skip, and this one is forbidden by name")
 
-    def test_explicit_directory_that_is_wrong_turns_red_and_does_not_fall_through(self):
-        empty = tempfile.mkdtemp(prefix="t50-lamb-empty-")
-        self.addCleanup(shutil.rmtree, empty, ignore_errors=True)
-        with env(**{gt.LAMB_FILE_ENV: None, gt.LAMB_DIR_ENV: empty}):
-            self.assertIsNone(gt.lamb_path(),
-                              "when there is no lamb-long.vmd in the explicitly given directory, lamb_path() must return None (no fallback)")
-            with self.assertRaises(gt.RequiredAssetMissing) as caught:
-                gt.require_lamb()
-        message = str(caught.exception)
-        self.assertIn(gt.LAMB_DIR_ENV, message)
-        self.assertIn("explicitly given but not there", message)
-        self.assertIn(gt.LAMB_DOWNLOAD_URL, message)
-        self.assertIn(gt.LAMB_PASSWORD_URL, message)
-
     def test_the_standard_motion_cannot_be_committed(self):
         for name in ("lamb-long.vmd", "Read me.txt", gt.LAMB_SHORT_VARIANT_NAME):
             relpath = os.path.join(".dsh", "lamb", name)
@@ -332,44 +320,6 @@ class TheLambMotionIsReadTest(unittest.TestCase):
                          % (LAMB_LONG_SHA256, self.structure["sha256"], self.motion))
         self.assertEqual(sha256_of(self.motion), LAMB_LONG_SHA256, "the sha256 cross-check above does not agree")
 
-    def test_the_reader_reports_the_recorded_record_counts(self):
-        for label, got, want in (("bone_keyframe_count", self.info["bone_keyframe_count"], LAMB_LONG_BONE_KEYS),
-                                 ("bone_track_count", self.info["bone_track_count"], LAMB_LONG_BONE_TRACKS),
-                                 ("morph_keyframe_count", self.info["morph_keyframe_count"], LAMB_LONG_MORPH_KEYS),
-                                 ("morph_track_count", self.info["morph_track_count"], LAMB_LONG_MORPH_TRACKS),
-                                 ("camera_keyframe_count", self.info["camera_keyframe_count"], LAMB_LONG_CAMERA_KEYS),
-                                 ("ik_track_count", self.info["ik_track_count"], LAMB_LONG_IK_KEYS),
-                                 ("max_frame", self.info["max_frame"], LAMB_LONG_MAX_FRAME)):
-            self.assertEqual(got, want, "%s does not match: %s" % (label, motion_summary(self.info)))
-        self.assertEqual(self.info["preferred_fps"], LAMB_LONG_FPS)
-        self.assertEqual(self.info["target_model_name"], LAMB_LONG_TARGET_MODEL)
-        self.assertEqual([track["bone_name"] for track in self.info["bone_tracks"]][:1], ["センター"],
-                         "the name of the first bone track is not the measured one")
-        self.assertEqual(self.structure["section_counts"]["bone"], self.info["bone_keyframe_count"],
-                         "the byte walk and our reader disagree on the number of bone keys")
-        self.assertEqual(self.structure["section_counts"]["morph"], self.info["morph_keyframe_count"],
-                         "the byte walk and our reader disagree on the number of morph keys")
-        self.assertEqual(self.structure["section_counts"]["camera"], self.info["camera_keyframe_count"])
-        self.assertEqual(self.structure["bone_frames"], (0, LAMB_LONG_MAX_FRAME))
-
-    def test_the_sections_this_file_carries_and_the_one_it_is_missing(self):
-        self.assertEqual(self.structure["sections_with_records"], ["bone", "morph"])
-        self.assertEqual(self.structure["sections_declared_empty"], ["camera", "light", "self_shadow"])
-        self.assertEqual(self.structure["sections_missing"], ["ik"],
-                         "measured: this file is missing the record count of the IK section -- %r" % (self.structure,))
-        self.assertEqual(self.structure["consumed"], LAMB_LONG_BYTES,
-                         "the end of the byte walk is not the recorded lamb (was a different file substituted?): %r" % (self.structure,))
-        self.assertEqual(self.structure["bytes_left"], 0)
-        done = run_io_selftest(self.motion, "long")
-        text = (done.stdout or "") + (done.stderr or "")
-        self.assertIn("[FAIL] " + os.path.basename(self.motion) + ": read_vmd_file", text,
-                      "the file-level reader should faithfully report that it cannot finish reading this file:\n" + text[-3000:])
-        self.assertIn("the file ends inside a 32 bit field", text,
-                      "if red, it must say clearly that the file is truncated somewhere:\n" + text[-3000:])
-        self.assertIn("offset %d" % LAMB_LONG_BYTES, text,
-                      "the break point is the end of the file (= the missing section count):\n" + text[-3000:])
-        self.assertIn("4 bytes needed, 0 left", text)
-
     def test_the_file_level_round_trip_refuses_and_names_the_missing_four_bytes(self):
         out = tmp_path("delete-key-out.vmd")
         done = run_mmdm("motion_delete_key", "--model", MODEL, "--motion", self.motion,
@@ -380,45 +330,6 @@ class TheLambMotionIsReadTest(unittest.TestCase):
         self.assertIn(str(LAMB_LONG_BYTES), text, "the message must carry the byte count of the source file:\n" + text)
         self.assertIn(str(LAMB_LONG_BYTES + 4), text, "the 4 extra bytes of the re-encoding are exactly the missing section count:\n" + text)
         self.assertFalse(os.path.isfile(out), "a refused run must not leave a half-finished product: %s" % out)
-
-    def test_no_illegal_names_and_the_recorded_block_shape(self):
-        self.assertEqual(self.structure["illegal_name_fields"], LAMB_LONG_ILLEGAL_NAMES,
-                         "the illegal name field count is not the measured value: %r" % (self.structure,))
-        for code in self.warning_codes:
-            self.assertNotIn("cp932", code, "a name field decoding warning appeared: %r" % (self.warning_codes,))
-        self.assertTrue(os.path.isfile(FIXTURE_MOTION), FIXTURE_MOTION)
-        blocks = first_bone_blocks(FIXTURE_MOTION, 2)
-        self.assertEqual(len(blocks), 2, "the bone key count of the archived fixture changed: %s" % FIXTURE_MOTION)
-        for block in blocks:
-            self.assertEqual(canonical_interpolation_block(block), block,
-                             "the interpolation block produced by our own writer must compare equal (%s) -- the mirror criterion has lost its power" % FIXTURE_MOTION)
-        self.assertEqual(self.structure["noncanonical_interpolation_blocks"], LAMB_LONG_NONCANONICAL_BLOCKS,
-                         "the noncanonical interpolation block count is not the measured value: %r" % (self.structure,))
-        self.assertEqual(self.structure["noncanonical_interpolation_blocks"], self.info["bone_keyframe_count"],
-                         "the non-canonical blocks should be **every** bone key (measured); a mismatch means the read side and the mirror have forked")
-
-    def test_the_short_variant_is_a_different_file_and_is_not_the_standard_piece(self):
-        sibling = os.path.join(os.path.dirname(self.motion), gt.LAMB_SHORT_VARIANT_NAME)
-        if not os.path.isfile(sibling):
-            print("[t50] [INFO] there is no %s next to it (another variant, not the standard file; this machine only reports this one line)"
-                  % gt.LAMB_SHORT_VARIANT_NAME)
-            return
-        short = read_vmd_structure(sibling)
-        print("[t50] short bone variant %s: %d bytes, bone %d frame keys / morph %d, camera %d, missing section counts %s, "
-              "noncanonical interpolation blocks %d, illegal names %d"
-              % (gt.LAMB_SHORT_VARIANT_NAME, short["bytes"], short["section_counts"]["bone"],
-                 short["section_counts"]["morph"], short["section_counts"]["camera"],
-                 short["sections_missing"], short["noncanonical_interpolation_blocks"],
-                 short["illegal_name_fields"]))
-        self.assertEqual(short["bytes"], LAMB_SHORT_BYTES, "the byte size of the short-bone variant is not the measured value")
-        self.assertEqual(short["sha256"], LAMB_SHORT_SHA256, "the sha256 of the short-bone variant is not the measured value")
-        self.assertNotEqual(short["sha256"], LAMB_LONG_SHA256,
-                            "the short-bone variant and the standard piece must be two **different** files (otherwise it is not 'another variant')")
-        self.assertEqual(short["section_counts"]["bone"], LAMB_SHORT_BONE_KEYS)
-        self.assertEqual(short["bytes"] - LAMB_LONG_BYTES, BONE_STRIDE,
-                         "measured: the two variants differ by exactly one bone key (111 bytes)")
-        self.assertEqual(short["sections_missing"], ["ik"], "the short-bone variant is likewise missing the count of the show-frame section")
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

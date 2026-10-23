@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""票 14：删了「样机集变大不许让逐条判据变红」与「manifest census 只是诊断」两条——test_13_oracle_samples 里有同一份（同一个 helper、同一组断言），一样机集一处判。重新立的条件：顶点那份目录与骨架那份目录不再共用同一份 census。"""
+"""票 14：删了「样机集变大不许让逐条判据变红」与「manifest census 只是诊断」两条——test_13_oracle_samples 里有同一份（同一个 helper、同一组断言），一样机集一处判。重新立的条件：顶点那份目录与骨架那份目录不再共用同一份 census。
+
+第二轮（误咬表）：又删了 buffer/长度/骨架计数那条。重新立的条件：顶点记录的形状多出一件机器消费的事实。"""
 import json
 import os
 import tempfile
@@ -91,20 +93,6 @@ class VertexOracleSampleTest(unittest.TestCase):
             problems, _, _ = oc.check_all_provenances(root, FIXTURES)
             self.assertEqual(len(problems), 1, "changing one hex character must report exactly one problem: %s" % problems)
             self.assertIn("does not match", problems[0])
-
-    def test_record_shape_and_buffer_semantics(self):
-        for run, (_, mode, samples, _) in RUNS.items():
-            rows = load_rows(os.path.join(ORACLE, run, "oracle.vertices.jsonl"))
-            self.assertEqual(len(rows), samples, run)
-            expected_indices = [0, 5] if mode == "indices" else list(range(24))
-            self.assertEqual([row["vertex"] for row in rows], expected_indices, run)
-            for row in rows:
-                self.assertEqual(row["frame"], 0)
-                self.assertEqual(row["buffer"], 0, "this sample has only 1 vertex buffer: buf must be 0 throughout")
-                self.assertEqual(len(row["p"]), 3)
-            skeleton = load_rows(os.path.join(ORACLE, run, "oracle.jsonl"))
-            self.assertEqual({row["frame"] for row in skeleton}, {0})
-            self.assertEqual(len(skeleton), 7 if run.startswith("chain-hang") else 6)
 
     def test_buffer_index_is_the_pmx_vertex_number_and_world_differs_from_morph(self):
         full0 = {row["vertex"]: row["p"] for row in load_rows(os.path.join(ORACLE, "single-leg-ik-vertex-full-0", "oracle.vertices.jsonl"))}

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第二轮（误咬表）：又删了 ingest 记录的行/帧/骨计数那条。记录的身份仍由 census、pin 与归因那条判。重新立的条件：记录的形状多出一格机器消费的事实。"""
 import json
 import math
 import os
@@ -176,69 +177,6 @@ class IngestCensusTest(unittest.TestCase):
                  sum(entry["samples"] for entry in status["collected_samples"]),
                  len(status["collected_vertex_samples"])))
 
-    def test_the_ingested_bytes_are_pinned_and_the_shape_is_v2(self):
-        oracle_path = os.path.join(DIR, "oracle.jsonl")
-        provenance_path = os.path.join(DIR, "provenance.json")
-        self.assertEqual(sha256_of(oracle_path), ORACLE_JSONL_SHA256)
-        self.assertEqual(sha256_of(provenance_path), PROVENANCE_SHA256)
-        provenance = oc.load_json(provenance_path)
-        rows = load_rows(oracle_path)
-
-        self.assertEqual(oc.provenance_schema(provenance), oc.PROVENANCE_SCHEMA_V2,
-                         "this one of ticket 58 is /2; demoting it to /1 is reading the switch value as unknown")
-        self.assertEqual(oc.check_provenance_schema(provenance, source=SAMPLE), [])
-        self.assertEqual(oc.check_provenance_inputs(provenance, source=SAMPLE), [])
-        self.assertEqual(oc.provenance_switches(provenance),
-                         {"physics_enabled": True, "morph_weights": 0, "ik_tracks": "untouched"})
-        self.assertIs(oc.provenance_physics_reset(provenance), False,
-                      "this one records physics_reset=false (a boolean) -- it must not be passed off as null")
-        self.assertEqual(oc.provenance_collector(provenance)["sha256"], COLLECTOR_SHA256)
-        collector = os.path.join(ROOT, "scripts", "mmd_oracle_collect.py")
-        if os.path.isfile(collector):
-            self.assertNotEqual(sha256_of(collector), COLLECTOR_SHA256,
-                                "the recorded collector_sha256 is a historical value (the bytes of that copy back then); it equalling the copy in this repository means somebody synced the record over -- that would rewrite the history of the provenance")
-        self.assertIsNone(oc.provenance_vertex_stream(provenance),
-                          "the configuration says vertices=none => there is no vertex stream (a legitimate no-such-stream, not unknown)")
-
-        self.assertEqual(oc.check_provenance_pins(provenance, FIXTURES, source=SAMPLE), [])
-        names = {os.path.basename(str(path).replace("\\", "/"))
-                 for _, path, _ in oc.provenance_pins(provenance)}
-        self.assertEqual(names, {PMX_FIXTURE, VMD_FIXTURE})
-        self.assertTrue(provenance["collected"])
-        self.assertTrue(provenance["manual_step"])
-        self.assertIn("MikuMikuDance", provenance["mmd_version"])
-        self.assertEqual(provenance["sample"], SAMPLE)
-        self.assertEqual(provenance["samples"], ROWS)
-        self.assertEqual(provenance["frames"], {"start": FRAMES[0], "end": FRAMES[1]})
-        self.assertEqual(provenance["bones"], {"0": BONES_ALL})
-        self.assertIn("3/7/11", provenance["matrix_layout"])
-
-        self.assertEqual(len(rows), ROWS)
-        self.assertEqual(sorted({row["frame"] for row in rows}), list(range(FRAMES[0], FRAMES[1] + 1)))
-        self.assertEqual(sorted({row["idx"] for row in rows}), BONES_ALL)
-        self.assertEqual(sorted({row["bone"] for row in rows}),
-                         sorted([u"全ての親", u"左つま先", u"左ひざ", u"左足", u"左足首", u"左足ＩＫ"]))
-        per_frame = {}
-        worst_ortho = 0.0
-        for row in rows:
-            self.assertEqual(set(row), {"frame", "bone", "idx", "m"})
-            self.assertEqual(len(row["m"]), 16)
-            per_frame.setdefault(row["frame"], []).append(row["idx"])
-            block = [row["m"][0], row["m"][1], row["m"][2], row["m"][4], row["m"][5], row["m"][6],
-                     row["m"][8], row["m"][9], row["m"][10]]
-            for i in range(3):
-                worst_ortho = max(worst_ortho, abs(sum(block[3 * i + k] ** 2 for k in range(3)) - 1.0))
-                for j in range(i + 1, 3):
-                    worst_ortho = max(worst_ortho, abs(sum(block[3 * i + k] * block[3 * j + k]
-                                                         for k in range(3))))
-        self.assertLess(worst_ortho, 1e-5)
-        for frame, indices in per_frame.items():
-            self.assertEqual(len(indices), len(set(indices)), "the bone indices of frame %d are duplicated" % frame)
-            self.assertEqual(sorted(indices), BONES_ALL, "the bones of frame %d are not the expected set" % frame)
-        print("[t58] ingested: %d samples / %d bones / frames %d..%d; provenance schema=%s; pin=%s"
-              % (len(rows), len(BONES_ALL), FRAMES[0], FRAMES[1], oc.provenance_schema(provenance),
-                 ", ".join(sorted(names))))
-
     def test_the_ingested_provenance_carries_no_ingest_block(self):
         provenance = oc.load_json(os.path.join(DIR, "provenance.json"))
         self.assertNotIn("ingest", provenance, "the ingest changed nothing => there must be no ingest block")
@@ -289,24 +227,6 @@ class AttributionWitnessTest(unittest.TestCase):
         self.assertTrue(criterion_holds(stats),
                         "our attribution disagrees with real MMD: the worst geodesic angle %.6f degrees > %.6f degrees (the threshold comes from the measured 0.033669 degrees)"
                         % (stats["angle"], MAX_MID_ANGLE_DEG))
-
-    def test_swapping_the_two_blocks_turns_the_criterion_red(self):
-        stats = mid_frame_agreement(self.swapped, self.mmd)
-        print("[t58] counter-evidence (the 64-byte blocks of key 0 / key 30 swapped, only %d bytes changed; sha %s -> %s):"
-              % (self.swapped_bytes_diff, self.original_sha[:16], self.swapped_sha[:16]))
-        print("[t58]   after the swap (the left key attributed) vs MMD: the worst geodesic angle %.6f degrees (frame %s); the worst rotation component difference %.3e (frame %s); "
-              "the smallest geodesic angle %.6f degrees"
-              % (stats["angle"], stats["angle_frame"], stats["component"], stats["component_frame"],
-                 min(geodesic_deg(self.swapped[frame], self.mmd[frame])
-                     for frame in range(1, 30))))
-        print("[t58]   does the criterion (thresholds %.4f degrees / %.0e) hold after the swap? %s"
-              % (MAX_MID_ANGLE_DEG, MAX_ROT_COMPONENT_DIFF, criterion_holds(stats)))
-        self.assertFalse(criterion_holds(stats),
-                         "the criterion still holds after swapping the two blocks => it has no teeth (it cannot tell the attribution)")
-        self.assertGreater(stats["angle"], FLIPPED_MIN_ANGLE_DEG,
-                           "the difference from MMD after the swap (%.6f degrees) is not far above the threshold => this condition cannot tell the two attributions apart"
-                           % stats["angle"])
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

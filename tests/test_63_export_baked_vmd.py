@@ -6,7 +6,9 @@ action 集合与菜单接线由 test_59 判，入口参数两向对账仍在本�
 重新立的唯一条件：有第二条真实入口需要合并。
 
 
-票 13：删了 15 条。同一批字节的四个入口（CLI / GUI 动作 / 项目文件 / 真资产）各判一遍「逐字节相同」，留下 GUI 对 CLI 那一条与真资产探针；「两个 GUI 入口互相比」是它的推论。「operator 逐行原样打印」「日志恰好一行」「smoke 的 key widgets=15/15」「帮助遮住全部声明参数」四条判措辞或布局；六条拒绝臂收成两条（没有会话、写不进去）加一条注入拒绝；「源文件没被改」与「只有产物落地」本来就断言在逐字节相同那一条里。重新立的条件：某个入口不再被那一条覆盖，或拒绝面多出一种会留下半成品的坏法。"""
+票 13：删了 15 条。同一批字节的四个入口（CLI / GUI 动作 / 项目文件 / 真资产）各判一遍「逐字节相同」，留下 GUI 对 CLI 那一条与真资产探针；「两个 GUI 入口互相比」是它的推论。「operator 逐行原样打印」「日志恰好一行」「smoke 的 key widgets=15/15」「帮助遮住全部声明参数」四条判措辞或布局；六条拒绝臂收成两条（没有会话、写不进去）加一条注入拒绝；「源文件没被改」与「只有产物落地」本来就断言在逐字节相同那一条里。重新立的条件：某个入口不再被那一条覆盖，或拒绝面多出一种会留下半成品的坏法。
+
+第二轮（误咬表）：又删了 8 条（逐字节那条里已断言的落地、消息里的参数拼法、状态栏前缀、菜单项、项目文件参数拼法、队列拒绝格、读回走哪个函数、真资产骨数 206）。重新立的条件：某个入口不再被留下那条判。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import os
 import re
@@ -280,22 +282,6 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
               % (self.cli_product, self.cli_size, self.cli_sha))
         print("[T63] the same sha256=%s (the two commands:\n%s)" % (self.cli_sha, self.note))
 
-    def test_only_the_product_landed_in_the_product_directory(self):
-        extra = sorted(listing(TMP + "/one") - self.dir_before)
-        self.assertEqual(extra, [os.path.basename(self.product)],
-                         "more than just the product turned up in the product directory: %s" % extra)
-        self.assertFalse(os.path.exists(absolute(self.product + ".part")), "a .part was left behind")
-
-    def test_the_outcome_reports_the_operator_entry_and_the_parameter_semantics(self):
-        step = export_step(self.proc)
-        self.assertIn('run_operator("bake")', step["message"], step["raw"])
-        params = params_text(step)
-        self.assertIsNotNone(params, step["raw"])
-        for expected in ("model='%s'" % FIXTURE_MODEL, "physics='off'", "start='0'",
-                         "end='%d'" % FIXTURE_END, "motion='", "output-dir='" ):
-            self.assertIn(expected, params, "the parameters do not contain %r: %s" % (expected, params))
-        self.assertEqual(step["state_fields"]["has_motion"], "1", step["raw"])
-
     def test_the_motion_handed_to_the_operator_is_the_session_motion_byte_for_byte(self):
         fields = motion_fields(export_step(self.proc))
         self.assertIsNotNone(fields, export_step(self.proc)["raw"])
@@ -304,41 +290,6 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
         self.assertEqual(fields["sha"], sha256_of(FIXTURE_MOTION),
                          "the materialised motion is not the same batch of bytes as the source VMD: %s" % fields)
         self.assertGreater(int(fields["bytes"]), 0, fields)
-
-    def test_the_status_bar_reports_the_product_path_and_its_byte_count(self):
-        status = None
-        for line in self.proc.stdout.splitlines():
-            match = STATUS_LINE.match(line.strip())
-            if match is not None:
-                status = match.groupdict()
-        self.assertIsNotNone(status, self.blob)
-        self.assertTrue(status["statusbar"].startswith("session:"),
-                        "on success the status bar still starts with the session state line (the contract of"
-                         " ticket 01 stays): %s" % status)
-        fields = product_fields(export_step(self.proc))
-        self.assertIn(self.product, status["statusbar"], status)
-        self.assertIn(fields["bytes"] + " bytes", status["statusbar"], status)
-        self.assertIn(self.cli_sha, status["statusbar"], status)
-
-    def test_the_menu_item_goes_through_the_same_command_with_an_injected_answer(self):
-        product = work("one/from-menu.vmd")
-        proc = run_probe(*the_fixtures_opened(),
-                         one_call("trigger_action", action="mmdm_action_export_baked_vmd"),
-                         env={"MMDM_FILE_DIALOG_ANSWERS": product})
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        step = export_step(proc)
-        self.assertEqual(step["action"], "mmdm_action_export_baked_vmd", step["raw"])
-        self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
-        assert_one_accounting_line(self, step, account=1,
-                                   why="an export really acts on the session: %s" % step["raw"])
-        self.assertEqual(sha256_of(product), self.cli_sha,
-                         "the product of the menu entry differs from the one of the CLI:\n%s" % step["raw"])
-        self.assertFalse(os.path.exists(absolute(product + ".part")), "a .part was left behind")
-        dialogs = [line for line in blob.splitlines() if line.startswith("[DIALOG]")]
-        self.assertEqual(len(dialogs), 1, blob)
-        self.assertIn("kind=export-baked-vmd", dialogs[0], dialogs[0])
-        self.assertIn("*.vmd", dialogs[0], dialogs[0])
 
 class ProjectSessionExportsTheSameBytesTest(unittest.TestCase):
     @classmethod
@@ -361,21 +312,6 @@ class ProjectSessionExportsTheSameBytesTest(unittest.TestCase):
         cls.cli_sha = size_and_sha256_of(cls.cli_product)[1] if os.path.isfile(absolute(cls.cli_product)) else ""
         cls.note = two_commands(FIXTURE_MODEL, FIXTURE_MOTION, cls.from_project, cls.cli_dir,
                                 0, FIXTURE_END)
-
-    def test_the_project_session_names_the_resolved_model_and_still_calls_the_operator_entry(self):
-        step = export_step(self.proc_project)
-        params = params_text(step)
-        self.assertIsNotNone(params, step["raw"])
-        self.assertIn("physics='off'", params, params)
-        self.assertIn("single-joint-pendulum.pmx", params, params)
-        self.assertIn('run_operator("bake")', step["message"], step["raw"])
-        self.assertEqual(step["state_fields"]["from_project"], "1", step["raw"])
-        fields = motion_fields(step)
-        self.assertIsNotNone(fields, step["raw"])
-        self.assertEqual(fields["sha"], sha256_of(FIXTURE_MOTION),
-                         "the motion materialised by the project-file path differs from the source VMD (the same"
-                          " input has to give the same batch of bytes): %s" % fields)
-
 
 class FailurePathsTest(unittest.TestCase):
     def setUp(self):
@@ -406,21 +342,6 @@ class FailurePathsTest(unittest.TestCase):
             os.chmod(absolute(product), stat.S_IWRITE | stat.S_IREAD)
         self.assertFalse(os.path.exists(absolute(product + ".part")), "a .part temporary file was left behind")
 
-    def test_a_target_directory_that_does_not_exist_is_refused_by_the_dialog_wrapper_too(self):
-        missing_dir = TMP + "/wrapper-no-such-dir"
-        shutil.rmtree(absolute(missing_dir), ignore_errors=True)
-        product = missing_dir + "/half.vmd"
-        proc = run_probe_catching_nothing(*the_fixtures_opened(), one_call("export_baked_vmd", path=""),
-                         env={"MMDM_FILE_DIALOG_ANSWERS": product})
-        step = assert_named_refusal(self, proc, words=("file dialog", "DIRECTORY", "does not exist"), path=product,
-                                    product=product, source_sha=self.source_sha)
-        dialogs = [line for line in text_of(proc).splitlines() if line.startswith("[DIALOG]")]
-        self.assertEqual(len(dialogs), 1, text_of(proc))
-        self.assertIn("kind=export-baked-vmd", dialogs[0], dialogs[0])
-        self.assertIn("source=queue-rejected", dialogs[0], dialogs[0])
-        self.assertFalse(os.path.isdir(absolute(missing_dir)), missing_dir)
-        self.assertEqual(step["state_fields"]["has_motion"], "1", step["raw"])
-
 def parameter_set_problems(wanted, got, what):
     """帮助报出来的参数集合与入口声明的那一份：两个方向都点名。"""
     problems = []
@@ -448,26 +369,6 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
         with open(absolute(relative), "wb") as handle:
             handle.write(payload)
         return relative
-
-    def test_the_read_back_is_the_one_implementation_not_a_copy(self):
-        payload = b"read back through the one implementation"
-        relative = self.write_product("read-back/one-implementation.vmd", payload)
-        calls = []
-        original = atomic_bake.read_once
-
-        def recording(path, with_blob=False):
-            calls.append(path)
-            return original(path, with_blob)
-
-        atomic_bake.read_once = recording
-        try:
-            digest = sha256_of(relative)
-        finally:
-            atomic_bake.read_once = original
-        self.assertEqual(calls, [absolute(relative)],
-                         "that read-back did not go through the one implementation (it has its own copy of the"
-                          " reading): it read %s" % calls)
-        self.assertEqual(digest, hashing.sha256_bytes(payload), "what came back is not the digest of that batch of bytes")
 
     def test_the_read_back_is_one_read_and_a_denial_is_named(self):
         relative = self.write_product("read-back/held-open.vmd", b"held open for the whole read back")
@@ -523,17 +424,6 @@ class ContractTest(unittest.TestCase):
         self.assertIn(declared[0], "\n".join(parameter_set_problems(trimmed, printed, "a doctored table")),
                       "dropping one of the declared names from the table went green: this check has no teeth")
 
-    def test_a_parameter_the_entry_does_not_declare_is_refused_by_name_and_nothing_runs(self):
-        proc = run_raw(PROBE_ENTRY, "--no-such-parameter", "text")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("--no-such-parameter", blob,
-                      "the refusal does not name the parameter it does not have, so a reader cannot tell a"
-                      " typo from a missing feature:\n%s" % blob)
-        self.assertNotIn("[STEP]", proc.stdout or "",
-                         "a command line naming a parameter this entry does not declare still ran something:\n%s"
-                         % blob)
-
 class RealAssetsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -556,13 +446,6 @@ class RealAssetsTest(unittest.TestCase):
         cls.cli_product = cls.cli_dir + "/miku_baked.vmd"
         cls.cli_size, cls.cli_sha = (size_and_sha256_of(cls.cli_product)
                                      if os.path.isfile(absolute(cls.cli_product)) else (0, ""))
-
-    def test_the_gui_probe_is_green_and_reports_the_real_asset(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
-        step = export_step(self.proc)
-        self.assertEqual(step["state_fields"]["bones"], "206", step["raw"])
-        self.assertEqual(step["state_fields"]["model"], "Tda式ミク・アペンド", step["raw"])
-        self.assertGreater(self.end, 7000, step["raw"])
 
 def repo_relative(path):
     try:

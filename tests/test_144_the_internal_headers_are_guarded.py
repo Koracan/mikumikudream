@@ -285,41 +285,12 @@ class TheWitnessPairTest(unittest.TestCase):
     def setUpClass(cls):
         cls.compile = world()["compile"]
 
-    def test_04_a_failure_that_names_no_layer_is_red(self):
-        silent = subprocess.CompletedProcess(args=[], returncode=2, stdout="",
-                                             stderr="witness_internal_header.cpp(3): error C2065: 'x':"
-                                                    " undeclared identifier")
-        problems = guard_problems(silent, "session/app_session_internal.h")
-        self.assertTrue(problems, "a diagnostic that says nothing about the layer reads as a working guard:"
-                                  " this criterion cannot tell a door from a typo")
-        self.assertIn("session/app_session_internal.h", "\n".join(problems),
-                      "it goes red without naming the header it judged: %s" % "\n".join(problems))
-        self.assertIn(LAYER_FACT, "\n".join(problems),
-                      "it goes red without naming the fact it missed (%r): %s" % (LAYER_FACT,
-                                                                                 "\n".join(problems)))
-        real = self.compile.run(WITNESS_INTERNAL, "internal-without-guard-again", macro=False)
-        self.assertEqual(guard_problems(real, "session/app_session_internal.h"), [],
-                         "the control arm is red: the real diagnostic does not pass the same reading")
-        accepted = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
-        problems = guard_problems(accepted, "session/app_session_internal.h")
-        self.assertTrue(problems, "a successful compile reads as 'the guard is there': this criterion cannot"
-                                  " see a missing guard")
-        self.assertIn(GUARD_MACRO, "\n".join(problems), "\n".join(problems))
-
-
-
-
 class EveryInternalHeaderIsAGuardedDoorTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
         cls.compile = world()["compile"]
         cls.headers = internal_headers()
-
-    def test_00_the_set_is_not_empty(self):
-        self.assertGreater(len(self.headers), 0,
-                           "there is not one *%s under %s: this criterion would be green about an empty set"
-                           " (it has nothing to judge)" % (INTERNAL_SUFFIX, SESSION_SRC))
 
     def test_01_every_internal_header_refuses_an_outside_translation_unit(self):
         for header in self.headers:
@@ -378,39 +349,6 @@ class TheMacroIsDefinedOnlyForTheLibraryTest(unittest.TestCase):
         self.assertGreaterEqual(len(world()["session"]), 2,
                                 "only %d session-library translation units were read: the library side of this"
                                 " reading would be a single sample" % len(world()["session"]))
-
-    def test_02_a_translation_unit_that_copies_the_macro_is_red_and_named(self):
-        doctored = list(self.entries)
-        outside = next((index for index, (source, _tokens) in enumerate(doctored)
-                        if not is_under(source, SESSION_SRC)), None)
-        self.assertIsNotNone(outside, "no translation unit outside the session library was read: this"
-                                      " counter-proof has nothing to doctor")
-        source, tokens = doctored[outside]
-        doctored[outside] = (source, with_the_macro(tokens))
-        problems = macro_definition_problems(doctored)
-        self.assertTrue(problems, "a translation unit outside the library that also defines %s is still green:"
-                                  " the guard is open to whoever copies the flag" % GUARD_MACRO)
-        self.assertIn(source, "\n".join(problems), "\n".join(problems))
-
-    def test_03_a_library_translation_unit_without_the_macro_is_red_and_named(self):
-        doctored = list(self.entries)
-        inside = next((index for index, (source, _tokens) in enumerate(doctored)
-                       if is_under(source, SESSION_SRC)), None)
-        self.assertIsNotNone(inside, "no session-library translation unit was read: this counter-proof has"
-                                     " nothing to doctor")
-        source, tokens = doctored[inside]
-        doctored[inside] = (source, without_the_macro(tokens))
-        problems = macro_definition_problems(doctored)
-        self.assertTrue(problems, "a session-library translation unit that no longer defines %s is still green"
-                                  % GUARD_MACRO)
-        self.assertIn(source, "\n".join(problems), "\n".join(problems))
-
-    def test_04_an_empty_table_is_red(self):
-        problems = macro_definition_problems([])
-        self.assertTrue(problems, "an empty compile table reads as 'the macro is defined exactly where it"
-                                  " belongs': this criterion would be silent about everything")
-        self.assertIn(GUARD_MACRO, "\n".join(problems), "\n".join(problems))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

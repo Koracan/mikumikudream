@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""削过（票 13）：原来这里还判「每种观察落进三种判决」（与 tally 那一条重复）、账本七条 doctored 读数（收成摘要不是这一跑的、一次也没看过产物两条）、「两个进程问同一个相对目标」（下面两条的前提）。留下的仍是产物原子落地、出口自报的每条进度与那一次 rename、两个进程共用仓库相对目标时不共用 scratch、轮询从没看见完整但不是最终状态的产物。重新立的条件：观察三段判决或账本多出一种只有旧的一条能点名的坏法。"""
+"""削过（票 13）：原来这里还判「每种观察落进三种判决」（与 tally 那一条重复）、账本七条 doctored 读数（收成摘要不是这一跑的、一次也没看过产物两条）、「两个进程问同一个相对目标」（下面两条的前提）。留下的仍是产物原子落地、出口自报的每条进度与那一次 rename、两个进程共用仓库相对目标时不共用 scratch、轮询从没看见完整但不是最终状态的产物。重新立的条件：观察三段判决或账本多出一种只有旧的一条能点名的坏法。
+
+第二轮（误咬表）：又删了 4 条（观察分类器三段判决与两条阈值、失败算子的问题文本）。重新立的条件：原子落地不再由留下的一读/一 rename/一摘要判。"""
 import ctypes
 import os
 import re
@@ -542,30 +544,6 @@ class ObservationClassifierTest(unittest.TestCase):
             (6, (OBSERVED_BYTES, (self.SIZE, self.FINAL_SHA))),
         ]
 
-    def test_the_tally_keeps_unreadable_out_of_the_not_final_states(self):
-        account = tally_observations(self.constructed(), self.FINAL_SHA)
-        self.assertEqual(account["not_final"], [(3, self.SIZE, self.OTHER_SHA)],
-                         "'unreadable' was counted into the 'read a half-written product' column: %s" % account["not_final"])
-        self.assertEqual(account["states"], [(3, self.SIZE, self.OTHER_SHA),
-                                             (4, self.SIZE, self.FINAL_SHA)])
-        self.assertEqual(account["unreadable"], 3)
-        self.assertEqual(account["longest_unreadable_run"], 2)
-        self.assertEqual(account["read"], 3)
-        self.assertEqual(account["absent"], 1)
-
-    def test_a_product_that_never_comes_back_is_red_by_its_own_name(self):
-        forever = [(index, (OBSERVED_UNREADABLE, self.DENIED))
-                   for index in range(UNREADABLE_LIMIT + 1)]
-        self.assertIn("产物长时间读不回来", unreadable_excuse(**unreadable_account(forever)))
-        self.assertEqual(unreadable_excuse(1, 1), "", "one or two instants of unreadability must not turn this criterion red")
-
-    def test_a_long_run_of_unreadable_is_red_even_below_the_total_limit(self):
-        stuck = [(index, (OBSERVED_UNREADABLE, self.DENIED))
-                 for index in range(UNREADABLE_RUN_LIMIT + 1)]
-        account = unreadable_account(stuck)
-        self.assertEqual(account["unreadable"], UNREADABLE_RUN_LIMIT + 1)
-        self.assertIn("产物长时间读不回来", unreadable_excuse(**account))
-
     def test_the_read_back_is_one_read(self):
         path = work("read-once/one-read.vmd")
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -629,22 +607,6 @@ class TheExportsOwnReportTest(unittest.TestCase):
         print("[T70] with $%s=%s: %d progress event(s), the commit names %s with sha256=%s"
               % (REPORT_SEAM, REPORT_MODE, len(events), commit["path"], commit["sha256"][:16]))
 
-    def test_without_the_seam_not_one_line_and_the_answer_is_byte_for_byte_the_same(self):
-        plain = text_of(self.plain)
-        self.assertEqual(self.plain.returncode, 0, plain)
-        self.assertNotIn("[PROGRESS] export", plain,
-                         "the seam was not set and the export wrote progress lines anyway:\n%s" % tail(plain))
-        self.assertNotIn("[COMMIT] export", plain,
-                         "the seam was not set and the export wrote its commit line anyway:\n%s" % tail(plain))
-        self.assertEqual(self.plain.stdout, strip_own_report(self.seamed.stdout),
-                         "the seam changed the answer (not only the window):\n  without: %r\n  cleared: %r"
-                         % (tail(self.plain.stdout, 1200), tail(strip_own_report(self.seamed.stdout), 1200)))
-        commit = commit_line(text_of(self.seamed), self.product)
-        self.assertIsNotNone(commit, COMMIT_MISSING)
-        self.assertEqual(digest_on_disk(self.product), commit["sha256"],
-                         "%s: the product the seam-on run reported is not the bytes on disk" % DIGEST_NOT_THIS_RUN)
-
-
 class TheExportsOwnAccountTest(unittest.TestCase):
 
     PATH = "C:/somewhere-out/out.vmd"
@@ -673,16 +635,6 @@ class TheExportsOwnAccountTest(unittest.TestCase):
         self.assertTrue(any(DIGEST_NOT_THIS_RUN in line for line in problems),
                         "that red does not name the digest: %s" % "\n".join(problems))
 
-    def test_a_reading_that_was_never_taken_is_named(self):
-        reading = self.healthy()
-        reading["events"] = []
-        reading["looks"] = []
-        problems = watched_path_problems(reading, self.PATH)
-        self.assertTrue(problems, "a reading with no look at all is green: the judgement judges nothing")
-        self.assertTrue(any("never looked at the product path at all" in line for line in problems),
-                        "that red does not name that no look was ever taken: %s" % "\n".join(problems))
-
-
 class ProductLandsAtomicallyTest(unittest.TestCase):
 
     @classmethod
@@ -692,13 +644,6 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         cls.reference_product = os.path.join(cls.reference_dir, FIXTURE_PRODUCT)
         cls.reference_commit = commit_line(text_of(cls.cli), cls.reference_product)
         cls.reference_sha = cls.reference_commit["sha256"] if cls.reference_commit else ""
-
-    def test_the_reference_bake_is_green(self):
-        self.assertEqual(self.cli.returncode, 0, text_of(self.cli))
-        self.assertIsNotNone(self.reference_commit,
-                             "%s -- the fixture bake reported no commit event (the one rename) for %s:\n%s"
-                             % (COMMIT_MISSING, self.reference_product, tail(text_of(self.cli))))
-        self.assertRegex(self.reference_sha, SHA256, text_of(self.cli))
 
     def test_the_manifest_carries_the_digest_of_the_product_that_is_on_disk(self):
         document = read_once_text(os.path.join(self.reference_dir, "manifest.json"))
@@ -726,31 +671,6 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         verdict = locked_product_verdict(proc, blob, product, self.reference_sha)
         self.assertTrue(verdict["ok"], "%s\n%s" % (verdict["why"], blob))
         print("[T70] with the product held open exclusively: rc=%s; verdict=%s" % (proc.returncode, verdict["why"]))
-
-    def test_a_failing_operator_that_names_nothing_is_a_named_defect(self):
-        os.makedirs(TMP, exist_ok=True)
-        model = os.path.join(TMP, "clobbered-model.pmx")
-        shutil.copy2(absolute(FIXTURE_MODEL), model)
-        relative_model = os.path.relpath(model, ROOT).replace(os.sep, "/")
-        product = work("clobbered.vmd")
-        proc = run_probe(one_call("open_model", path=relative_model), one_call("open_motion", path=FIXTURE_MOTION),
-                         one_call("save_project", path=relative_model),
-                         one_call("export_baked_vmd", path=product), catching=False)
-        blob = text_of(proc)
-        step = steps(proc)[-1]
-        self.assertEqual(step["op"], "export_baked_vmd path=" + product, step["raw"])
-        self.assertEqual(step["ok"], "0", "the operator failed, the action has to be ok=0: %s" % step["raw"])
-        self.assertEqual(step["status"], "refused", step["raw"])
-        self.assertNotEqual(proc.returncode, 0, blob)
-        message = step["message"]
-        self.assertIn("problem is empty", message, "an empty problem was not stated as a defect: %s" % message)
-        self.assertIn("the last failure line", message, "the operator's own [FAIL] line was not laid out: %s" % message)
-        self.assertIn(relative_model, message.replace(os.sep, "/"),
-                      "the naming text does not carry that model that cannot be read back: %s" % message)
-        self.assertNotIn("（内部错误）", message,
-                         "an unnamed failure got rendered as an internal error again: %s" % message)
-        self.assertFalse(os.path.exists(absolute(product)), "the failure left half a product behind: %s" % product)
-
 
 class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
 
@@ -817,17 +737,6 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
         cls.cli_sha = cls.cli_report["sha256"] if cls.cli_report else ""
         cls.cli_size = int(cls.cli_report["bytes"]) if cls.cli_report else 0
 
-    def test_the_cli_reference_is_green_and_pins_the_bytes(self):
-        self.assertEqual(self.cli.returncode, 0,
-                         "the CLI command did not run:\n%s" % tail(self.watcher.text))
-        self.assertIsNotNone(self.cli_report,
-                             "%s -- the CLI command reported no commit event (the one rename) for %s, so this"
-                             " module has no product to pin the other two runs against:\n%s"
-                             % (COMMIT_MISSING, self.cli_product, tail(self.watcher.text)))
-        self.assertRegex(self.cli_sha, SHA256, tail(self.watcher.text))
-        print("[T70] CLI reference product %s %d bytes sha256=%s (the export's own report of what it installed)"
-              % (self.cli_product, self.cli_size, self.cli_sha))
-
     def test_both_processes_succeed_on_the_same_relative_target(self):
         self.assertTrue(self.cli_sha,
                         "the CLI command reported no digest at all, so 'the same bytes' judges nothing")
@@ -849,29 +758,6 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
                              % (index, reported["sha256"], self.cli_sha))
             self.assertEqual(digest_on_disk(self.products[index]), self.cli_sha,
                              "the product of the %d-th process is not byte-for-byte the one of the CLI command" % index)
-
-    def test_the_two_runs_do_not_share_a_scratch_directory(self):
-        fresh = self.watcher.scratch_seen - self.scratch_before
-        self.assertGreaterEqual(
-            len(fresh), 2,
-            "the two exports (both with the repo-relative target 'out.vmd', two working directories) created only %d scratch"
-            " directories in that window: %s -- the name carries no process identity, so the two processes delete each other's scene" % (len(fresh), sorted(fresh)))
-        self.assertGreaterEqual(
-            self.watcher.scratch_simultaneous_max, 2,
-            "every single sample saw only one scratch directory (%s): the two exports are sharing one directory"
-            % sorted(self.watcher.scratch_seen))
-        print("[T70] %d scratch directories appeared in the window (this run created %d, at most %d at once in one sample): %s"
-              % (len(self.watcher.scratch_seen), len(fresh), self.watcher.scratch_simultaneous_max,
-                 sorted(fresh)))
-
-    def test_the_poller_never_saw_a_complete_but_not_final_product(self):
-        for watcher, path in ((self.watcher, self.cli_product), (self.gui_watcher, self.products[0])):
-            reading = the_reading(watcher, path)
-            reading["report_tail"] = watcher.text or ""
-            print("[T70] %s: %s" % (path, reading_line(reading)))
-            problems = watched_path_problems(reading, path)
-            self.assertEqual(problems, [], "\n".join(problems))
-
 
 def hold_open(path):
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)

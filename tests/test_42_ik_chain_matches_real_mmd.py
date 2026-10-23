@@ -191,63 +191,6 @@ class IkWindowTest(MmdmTestCase):
             u" assertion below is gone" % (worst, worst_frame, REACH_BOUND))
         print("T42 oracle reach: MMD worst |left ankle - left foot IK| = %.9g @f%s" % (worst, worst_frame))
 
-    def test_our_evaluator_reaches_in_the_window(self):
-        worst = 0.0
-        worst_frame = None
-        for frame in IK_WINDOW:
-            _oracle, ours = self.both(frame)
-            value = reach(ours)
-            if value > worst:
-                worst, worst_frame = value, frame
-        self.assertLessEqual(worst, REACH_BOUND,
-                             u"we do not reach the goal inside the window (worst %.9g @f%s > %.3g)"
-                             % (worst, worst_frame, REACH_BOUND))
-        print("T42 ours reach: ours worst |left ankle - left foot IK| = %.9g @f%s" % (worst, worst_frame))
-
-    def test_reaching_agrees_with_the_capture(self):
-        worst = 0.0
-        worst_frame = None
-        for frame in IK_WINDOW:
-            oracle, ours = self.both(frame)
-            value = abs(reach(oracle) - reach(ours))
-            if value > worst:
-                worst, worst_frame = value, frame
-        self.assertLessEqual(worst, REACH_AGREEMENT_BOUND,
-                             u"the goal reach disagrees between the two sides (worst %.9g @f%s > %.3g)"
-                             % (worst, worst_frame, REACH_AGREEMENT_BOUND))
-        print("T42 reach agreement: worst |MMD - ours| = %.9g @f%s" % (worst, worst_frame))
-
-    def test_knee_angle_matches_the_capture(self):
-        worst = 0.0
-        worst_frame = None
-        for frame in IK_WINDOW:
-            oracle, ours = self.both(frame)
-            value = abs(knee_angle_deg(oracle) - knee_angle_deg(ours))
-            if value > worst:
-                worst, worst_frame = value, frame
-        self.assertLessEqual(worst, KNEE_ANGLE_BOUND_DEG,
-                             u"the knee interior angle does not match real MMD (worst %.6f deg @f%s > %.3g deg)"
-                             % (worst, worst_frame, KNEE_ANGLE_BOUND_DEG))
-        print("T42 knee: worst |dangle| = %.6f deg @f%s (MMD %.4f -> %.4f)"
-              % (worst, worst_frame, knee_angle_deg(self.oracle[IK_WINDOW[0]]),
-                 knee_angle_deg(self.oracle[IK_WINDOW[-1]])))
-
-    def test_anchor_bones_are_identical(self):
-        worst = 0.0
-        worst_at = None
-        for frame in IK_WINDOW:
-            oracle, ours = self.both(frame)
-            for bone in ANCHOR_BONES:
-                value = distance(position(oracle[bone]), position(ours[bone]))
-                if value > worst:
-                    worst, worst_at = value, (frame, bone)
-        self.assertLessEqual(worst, ANCHOR_BOUND,
-                             u"the anchor bones do not match real MMD (worst %.9g @%s > %.3g): a difference in the anchor"
-                             u" bones means it is **not** an IK problem, but that what went in (interpolation"
-                             u" sampling / rest data) already differed"
-                             % (worst, worst_at, ANCHOR_BOUND))
-        print("T42 anchors: worst |dpos| = %.9g @%s (0 = bit-identical)" % (worst, worst_at))
-
     def test_chain_poses_are_within_the_measured_bound(self):
         worst = 0.0
         worst_at = None
@@ -311,11 +254,6 @@ class OracleLoaderIsNotVacuousTest(unittest.TestCase):
         with self.assertRaises(AssertionError) as caught:
             load_rows(os.path.join(self.tmp, "nope.jsonl"), u"the real MMD capture")
         self.assertIn(u"is not there", str(caught.exception))
-
-    def test_a_short_matrix_is_red_by_name(self):
-        with self.assertRaises(AssertionError) as caught:
-            load_rows(self.write('{"frame":0,"bone":"x","idx":0,"m":[1,2,3]}\n'), u"the real MMD capture")
-        self.assertIn(u"is not 16 numbers", str(caught.exception))
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 
-票 15：删了 7 条。两个程序的出口块、纯读、脚本能力、文档示例与反证各自只留一处：「这一侧也是只读」「操作层那块是那里的模块」「窗口程序导入两个模块」「没有答案可给」「没有走到另一条拒绝路」「两个窗口层示例打印驱动喂的答案」「第二个块是 null」都是同一件坏事的第二次判决或同一族的第二个形状。重新立的条件：某个出口多出一种只有旧的一条能点名的坏法。"""
+票 15：删了 7 条。两个程序的出口块、纯读、脚本能力、文档示例与反证各自只留一处：「这一侧也是只读」「操作层那块是那里的模块」「窗口程序导入两个模块」「没有答案可给」「没有走到另一条拒绝路」「两个窗口层示例打印驱动喂的答案」「第二个块是 null」都是同一件坏事的第二次判决或同一族的第二个形状。重新立的条件：某个出口多出一种只有旧的一条能点名的坏法。
+
+第二轮（误咬表）：又删了 2 条（用 embedded CPython 这句日志当锚的纯读臂、合成字符串喂示例读取器的臂）。重新立的条件：出口的纯读性有一格读数能判。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import ast
@@ -356,12 +358,6 @@ class TheFrontEndKnowsItsOwnLayersTest(unittest.TestCase):
         cls.gui_payload = cls.data["gui_payload"]
         cls.ui_name = first(cls.data["fields"], "UI_NAME") or ""
 
-    def test_the_ui_block_names_the_module_the_window_program_really_has(self):
-        self.assertTrue(self.ui_name, "the probe printed no module name: %s"
-                        % fold(text_of(self.data["asked"])))
-        problems = layer_problems(self.cli_payload, self.gui_payload, self.ui_name)
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_the_command_line_exit_reports_only_the_operator_layer(self):
         self.assertEqual(exit_module_names(self.cli_payload),
                          [str(self.cli_payload[OPERATOR_BLOCK_KEY]["name"])],
@@ -383,16 +379,6 @@ class TheExitIsPureReadTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.data = TheTwoExportsReadings.readings()
-
-    def test_it_reads_only_and_leaves_nothing_in_an_empty_directory(self):
-        proc = self.data["empty_exit"]
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        json.loads(proc.stdout)
-        self.assertEqual(os.listdir(self.data["empty_cwd"]), [],
-                         "this exit created files in an empty directory: %s" % self.data["empty_cwd"])
-        self.assertNotIn("embedded CPython", text_of(proc),
-                         "the exit started the embedded interpreter (that line is printed exactly"
-                         " when it starts): %s" % fold(text_of(proc)))
 
     def test_it_prints_no_operator_output(self):
         for label, proc in (("the command line's", self.data["cli_exit"]),
@@ -418,24 +404,6 @@ class TheTwoBlocksAreTheModulesThatAreReallyThereTest(unittest.TestCase):
         self.assertIsNotNone(value, "the probe printed no %s line: %s" % (key, fold(text_of(self.data["asked"]))))
         return sorted(ast.literal_eval(value))
 
-    def test_the_ui_layer_block_is_the_module_that_is_there(self):
-        problems = block_vs_module_problems("mmdm_gui", self.data["gui_payload"][UI_BLOCK_KEY],
-                                            self.module_names("UI_FUNCTIONS"),
-                                            self.module_names("UI_CLASSES"))
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_refusal_the_ui_block_names_is_the_operator_layer_class_itself(self):
-        self.assertEqual(first(self.fields, "SAME_REFUSAL_CLASS"), "1",
-                         "mmdm_gui's refusal class is not mmdm's own class object: %s"
-                         % fold(text_of(self.data["asked"])))
-        ui_refusals = [row["exception"] for row in self.data["gui_payload"][UI_BLOCK_KEY]["refusals"]]
-        operator_refusals = [row["exception"] for row in
-                             self.data["gui_payload"][OPERATOR_BLOCK_KEY]["refusals"]
-                             if row["status"] == "ContextRefused"]
-        self.assertEqual(ui_refusals, operator_refusals,
-                         "the ui layer declares a refusal that the operator layer does not declare")
-
-
 class TheCommandLineFrontEndHasNoUiExitTest(unittest.TestCase):
 
     @classmethod
@@ -460,33 +428,6 @@ class TheUiLayerCapabilityIsCallableFromAScriptTest(unittest.TestCase):
                          "the question did not come back with the answer fed to the queue: %s"
                          % fold(text_of(self.data["asked"])))
 
-    def test_the_path_is_the_one_the_driver_fed(self):
-        self.assertEqual(first(self.fields, "PATH"), ASKED_PATH,
-                         "the path the script was given is not the one the driver fed: %s"
-                         % fold(text_of(self.data["asked"])))
-
-    def test_an_answer_that_is_not_one_of_the_answers_is_refused_and_named(self):
-        self.assertEqual(first(self.fields, "BAD_ANSWER_REFUSED"), "2",
-                         "an answer outside the closed set was not refused (rc=2): %s"
-                         % fold(text_of(self.data["asked"])))
-        said = first(self.fields, "BAD_ANSWER_SAID") or ""
-        self.assertIn("nonsense", said, "the refusal does not name the answer it judged: %s" % said)
-        for option in ("save", "discard", "cancel"):
-            self.assertIn(option, said,
-                          "the refusal does not name the answers this question takes: %s" % said)
-        self.assertIsNone(first(self.fields, "BAD_ANSWER_WENT_THROUGH"),
-                          "the bad answer was accepted after all: %s" % fold(text_of(self.data["asked"])))
-
-    def test_a_dialog_kind_that_is_not_declared_is_refused_and_named(self):
-        self.assertEqual(first(self.fields, "UNKNOWN_KIND_REFUSED"), "2",
-                         "an unknown kind of dialog was not refused: %s"
-                         % fold(text_of(self.data["asked"])))
-        said = first(self.fields, "UNKNOWN_KIND_SAID") or ""
-        self.assertIn("no-such-dialog-kind", said,
-                      "the refusal does not name the kind it judged: %s" % said)
-        self.assertIn("save-project", said,
-                      "the refusal does not name the kinds there are: %s" % said)
-
 class TheDocumentedExamplesRunOnTheWindowTest(unittest.TestCase):
 
     @classmethod
@@ -502,34 +443,6 @@ class TheDocumentedExamplesRunOnTheWindowTest(unittest.TestCase):
             lines, "the %s example the document shows did not run to its end in the window program: %s"
             % (name, fold(text_of(self.data["asked"]))))
         return lines
-
-    def test_the_document_shows_one_example_per_entry_and_they_all_ran(self):
-        wanted = sorted(entry["name"] for key in (OPERATOR_BLOCK_KEY, UI_BLOCK_KEY)
-                        for entry in self.data["gui_payload"][key]["entries"])
-        self.assertTrue(wanted, "that export reports no module entry at all")
-        self.assertEqual(sorted(self.examples), wanted,
-                         "the document shows examples for %r and that export reports the entries %r"
-                         % (sorted(self.examples), wanted))
-        self.assertIn("DOC_EXAMPLES_END", self.stdout,
-                      "the documented examples did not run to the end: %s"
-                      % fold(text_of(self.data["asked"])))
-        for name in wanted:
-            with self.subTest(example=name):
-                self.assertTrue(self.output_of(name),
-                                "the %s example printed nothing at all: %s"
-                                % (name, fold(text_of(self.data["asked"]))))
-
-    def test_the_execute_example_prints_the_same_line_in_both_programs(self):
-        proc = self.data["cli_ran"]
-        self.assertEqual(proc.returncode, 0,
-                         "the documented execute_operator example did not run on the command line"
-                         " front end (rc=%s): %s" % (proc.returncode, fold(text_of(proc))))
-        printed = example_output(proc.stdout, "execute_operator")
-        self.assertIsNotNone(printed, "the documented example printed nothing on the command line"
-                             " front end: %s" % fold(text_of(proc)))
-        self.assertEqual(printed, self.output_of("execute_operator"),
-                         "the two programs printed different things for the same documented example:"
-                         " %r vs %r" % (printed, self.output_of("execute_operator")))
 
     def test_the_invoke_example_prints_the_frame_it_set_and_the_session_agrees(self):
         source = chr(10).join(self.examples["invoke_operator"])
@@ -559,53 +472,6 @@ class TheCounterProofTest(unittest.TestCase):
     def test_the_control_arm_is_silent(self):
         self.assertTrue(self.ui_name, "the counter-evidence has no module name to work with")
         self.assertEqual(layer_problems(self.cli_payload, self.gui_payload, self.ui_name), [])
-
-    def test_taking_the_ui_block_out_of_the_window_exit_turns_it_red_and_names_it(self):
-        payload = json.loads(json.dumps(self.gui_payload))
-        del payload[UI_BLOCK_KEY]
-        problems = layer_problems(self.cli_payload, payload, self.ui_name)
-        self.assertTrue(problems, "a window exit with only one block is still green => this criterion"
-                                  " spins on nothing")
-        self.assertIn(UI_BLOCK_KEY, "\n".join(problems))
-
-    def test_an_empty_block_in_the_command_line_exit_turns_it_red(self):
-        payload = json.loads(json.dumps(self.cli_payload))
-        payload[UI_BLOCK_KEY] = {"name": self.ui_name, "entries": [], "refusals": []}
-        problems = layer_problems(payload, self.gui_payload, self.ui_name)
-        self.assertTrue(problems, "an empty second block on the command line front end is still green"
-                                  " => 'missing' and 'empty' cannot be told apart here")
-        self.assertIn(UI_BLOCK_KEY, "\n".join(problems))
-
-    def test_an_entry_nobody_implemented_turns_it_red_and_names_it(self):
-        payload = json.loads(json.dumps(self.gui_payload))
-        victim = payload[UI_BLOCK_KEY]["entries"][0]["name"]
-        payload[UI_BLOCK_KEY]["entries"][0]["name"] = victim + "_not_in_the_module"
-        problems = block_vs_module_problems(
-            "mmdm_gui", payload[UI_BLOCK_KEY],
-            [name for name in self.module_names("UI_FUNCTIONS") if name != victim],
-            self.module_names("UI_CLASSES"))
-        self.assertTrue(problems, "an entry nobody implemented is still green => this criterion spins"
-                                  " on nothing")
-        self.assertIn(victim + "_not_in_the_module", "\n".join(problems))
-
-    def test_the_not_found_sentence_does_not_pass_for_the_named_refusal(self):
-        real = self.data["refused"]
-        self.assertEqual(import_refusal_problems(real.returncode, real.stdout, real.stderr), [],
-                         "the control arm (the words the product really prints) is already red")
-        problems = import_refusal_problems(1, "BEFORE\n",
-                                           "ImportError: No module named 'mmdm_gui'\n")
-        self.assertTrue(problems, "the interpreter's own 'no such name' sentence passes for the named"
-                                  " refusal => the two cannot be told apart here")
-        self.assertIn(NOT_FOUND_MARK, "\n".join(problems))
-
-    def test_an_example_that_did_not_finish_reads_as_a_failed_one(self):
-        self.assertIsNone(example_output(EXAMPLE_BEGIN + " ask_path" + chr(10), "ask_path"),
-                          "an example whose end marker never printed is read as if it had run")
-        self.assertEqual(example_output(EXAMPLE_BEGIN + " ask_path" + chr(10) + "x" + chr(10)
-                                        + EXAMPLE_END + " ask_path" + chr(10), "ask_path"), ["x"],
-                         "the reader cannot even read back the shape it writes")
-
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

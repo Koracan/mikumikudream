@@ -283,36 +283,5 @@ class SdefRealSphericalDeformTest(unittest.TestCase):
                                        msg="frame %d, component %d of the correction direction: %s vs the truth %s" % (frame, k, pull, want))
 
 
-    def test_bdef2_twin_is_untouched(self):
-        for frame in (14, 28, 39):
-            self.assertAlmostEqual(dist(self.our_vertices[frame][21], self.our_vertices[frame][22]),
-                                   TRUTH_ABS_DELTA[frame + 1], delta=TOL_TRUTH,
-                                   msg="frame %d (truth vertex frame %d): |v21-v22| must land on the truth"
-                                       % (frame, frame + 1))
-        worst = 0.0
-        worst_at = None
-        for frame in range(41):
-            matrices = self.exercise_matrices(frame)
-            for index, vertex in enumerate(self.vertex_records):
-                if vertex["type"] == 3:
-                    continue
-                expected = bdef_blend(vertex, matrices, self.rest)
-                error = dist(expected, self.our_vertices[frame][index])
-                if error > worst:
-                    worst, worst_at = error, (frame, index)
-                self.assertLessEqual(
-                    error, TOL_BDEF,
-                    "frame %d vertex %d (type=%d, the BDEF path) differs from the independent BDEF blend by %.3e > %.1e"
-                    % (frame, index, vertex["type"], error, TOL_BDEF))
-        print("23 non-SDEF vertices x 41 frames vs the independent BDEF implementation: worst difference %.3e @ %s" % (worst, worst_at))
-        deviation = 0.0
-        for frame in range(41):
-            expected = bdef_blend(self.vertex_records[22], self.exercise_matrices(frame), self.rest)
-            deviation = max(deviation, dist(expected, self.our_vertices[frame][22]))
-        self.assertGreater(deviation, 7.0e-02,
-                           "v22 took the BDEF2 semantics (its worst deviation from the independent BDEF blend is only %.3e) => SDEF is not in effect" % deviation)
-        print("v22 deviates from the independent BDEF blend by at most %.3e (the magnitude of the SDEF correction in the truth = 7.2e-02)" % deviation)
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是4 条英文句子断言（例如「the main-checkout candidate is unavailable」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 
-票 15：删了 5 条。git 给出意外形状那五条收成两条（不是仓库 / 输出不是两行），其余三条「git 不能跑」「锚不是树顶」「common dir 不叫 .git」是同一个「不猜」的第二个形状；「祖先链长度是 6」钉的是一个默认值，改深一层是合法改动；「第一个自动候选就是那个主检出」与「每条消息把主检出列在锚前」重复。重新立的条件：定位器多出一种会静默落到别的目录的坏法。"""
+票 15：删了 5 条。git 给出意外形状那五条收成两条（不是仓库 / 输出不是两行），其余三条「git 不能跑」「锚不是树顶」「common dir 不叫 .git」是同一个「不猜」的第二个形状；「祖先链长度是 6」钉的是一个默认值，改深一层是合法改动；「第一个自动候选就是那个主检出」与「每条消息把主检出列在锚前」重复。重新立的条件：定位器多出一种会静默落到别的目录的坏法。
+
+第二轮（误咬表）：又删了 4 条（候选标签 main checkout 的措辞与顺序、git 的 rc=128/not a git repository、two lines、<anchor> 标签）。重新立的条件：定位多出一种只有消息文本能判的坏法。"""
 import contextlib
 import os
 import shutil
@@ -126,44 +128,6 @@ class WorktreeOutsideTheRepositoryTest(unittest.TestCase):
             self.assertTrue(dsh_root.site(GROUND, anchor=self.wt).found)
             self.assertIn("main checkout", dsh_root.site(GROUND, anchor=self.wt).candidates[0][0])
 
-    def test_vendor_resolves_to_the_main_checkout(self):
-        with auto_env(self.main):
-            resolved = vendor_refs.vendor_site(self.wt)
-            self.assertEqual(resolved.root, os.path.join(self.main, ".dsh", "vendor"))
-            self.assertEqual(vendor_refs.require("nanoem", anchor=self.wt),
-                             os.path.join(self.main, ".dsh", "vendor", "nanoem"))
-
-    def test_qt_resolves_to_the_main_checkout(self):
-        with auto_env(self.main):
-            auto, label = verify_qt.qt_root_auto(anchor=self.wt)
-            self.assertEqual(auto, os.path.join(self.main, ".dsh", *QT_SUB))
-            self.assertIn("main checkout", label)
-            self.assertEqual(first_automatic(verify_qt.qt_candidates(anchor=self.wt))[1],
-                             os.path.join(self.main, ".dsh", *QT_SUB))
-
-    def test_every_message_lists_the_main_checkout_as_the_first_automatic_candidate(self):
-        with auto_env(self.main):
-            described = [
-                ("tda", gt._describe_miku_candidates(self.wt)),
-                ("vendor", vendor_refs.vendor_site(self.wt).describe()),
-                ("qt", dsh_root.render(verify_qt.qt_candidates(anchor=self.wt))),
-                ("ground", ground_message(self.wt)),
-            ]
-            by_name = dict(RESOURCES)
-            for name, text in described:
-                main_path = os.path.join(self.main, ".dsh", *by_name[name])
-                anchor_path = os.path.join(self.wt, ".dsh", *by_name[name])
-                self.assertIn(main_path, text, "the message of %s does not carry the main-checkout candidate: %s" % (name, text))
-                self.assertIn(anchor_path, text, "the message of %s does not carry the anchor candidate: %s" % (name, text))
-                self.assertLess(text.index(main_path), text.index(anchor_path),
-                                "in the message of %s the main checkout must come before the anchor: %s" % (name, text))
-            for name, parts in RESOURCES:
-                cands = dsh_root.candidates(parts, anchor=self.wt)
-                label, path = first_automatic(cands)
-                self.assertEqual(path, os.path.join(self.main, ".dsh", *parts),
-                                 "the first automatic candidate of %s must be the main checkout" % name)
-                self.assertIn("main checkout", label)
-
     def test_the_explicit_override_still_beats_the_main_checkout_candidate(self):
         explicit = os.path.join(self.base, "explicit")
         write(os.path.join(explicit, "tda", "miku.pmx"), b"explicit pmx\n")
@@ -237,39 +201,12 @@ class TheGitStepIsRobustTest(unittest.TestCase):
         self.anchor = tempfile.mkdtemp(prefix="t47-git-")
         self.addCleanup(shutil.rmtree, self.anchor, ignore_errors=True)
 
-    def test_a_relative_git_common_dir_is_resolved_against_the_anchor(self):
-        runner = fake_git("%s\n.git\n" % self.anchor)
-        main, why = dsh_root.git_main_checkout(self.anchor, runner=runner)
-        self.assertEqual(main, self.anchor, why)
-        self.assertIsNone(why)
-
     def test_an_absolute_git_common_dir_of_a_linked_worktree_gives_the_main_checkout(self):
         main = os.path.join(self.anchor, "main")
         os.makedirs(os.path.join(main, ".git"))
         runner = fake_git("%s\n%s\n" % (self.anchor, os.path.join(main, ".git").replace("\\", "/")))
         resolved, why = dsh_root.git_main_checkout(self.anchor, runner=runner)
         self.assertEqual(resolved, main, why)
-
-    def test_not_a_git_repository_gives_no_candidate_and_a_reason(self):
-        runner = fake_git("", rc=128, stderr="fatal: not a git repository (or any of the parent "
-                                            "directories): .git")
-        main, why = dsh_root.git_main_checkout(self.anchor, runner=runner)
-        self.assertIsNone(main)
-        self.assertIn("rc=128", why)
-        self.assertIn("not a git repository", why)
-
-    def test_unexpected_output_is_not_guessed(self):
-        main, why = dsh_root.git_main_checkout(self.anchor, runner=fake_git("only one line\n"))
-        self.assertIsNone(main)
-        self.assertIn("two lines", why)
-
-    def test_a_missing_main_candidate_leaves_the_candidate_list_and_a_note(self):
-        with env(**{dsh_root.MAIN_ROOT_ENV: None}), mock.patch.object(
-                dsh_root, "main_checkout", return_value=(None, "counter-evidence: no git")):
-            cands = dsh_root.candidates(("vendor",), anchor=self.anchor)
-            self.assertTrue(all("main checkout" not in label for label, _path in cands), cands)
-            self.assertTrue(cands[0][0].startswith("<anchor>"), cands)
-            self.assertNotIn("main checkout", dsh_root.render(cands))
 
     def test_every_candidate_is_an_absolute_path_and_exists_checked(self):
         with auto_env(self.anchor):

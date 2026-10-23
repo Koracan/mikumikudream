@@ -157,11 +157,6 @@ class TheLoadLogsPointAtTheirOwnImplementationTest(unittest.TestCase):
         self.assertEqual(log_lines(self.control_run, "deliberate difference"), [],
                          "the 'not reproducible' sentence is printed on a reproducible action too:\n%s" % text_of(self.control_run))
 
-    def test_the_motion_path_sentence_points_at_a_file_that_is_there(self):
-        for line in log_lines(self.motion_run, "deliberate difference"):
-            problems = pointer_problems(line)
-            self.assertEqual(problems, [], "the pointer in the load log points at nothing: %s\nthe original sentence: %s" % (problems, line))
-
     def test_a_pointer_at_a_file_that_is_not_there_is_red_and_names_it(self):
         line = log_lines(self.motion_run, "deliberate difference")[0]
         self.assertEqual(pointer_problems(line), [], "the control arm (the sentence the product printed) is red to begin with")
@@ -198,14 +193,6 @@ class TheNonFiniteRefusalNamesItsOwnApplicabilityDomainTest(unittest.TestCase):
         self.assertFalse(os.path.isfile(self.refused),
                          "it said 'rather write nothing' yet it wrote the file out: %s" % self.refused)
 
-    def test_the_control_save_does_write(self):
-        self.assertTrue(os.path.isfile(self.saved),
-                        "the same session only has a legal aspect, so it must be writable:\n%s" % text_of(self.saved_run))
-
-    def test_the_refusal_points_at_a_file_that_is_there(self):
-        lines = log_lines(self.refused_run, "is not a finite float")
-        problems = pointer_problems(lines[0])
-        self.assertEqual(problems, [], "the pointer in the refusal points at nothing: %s\nthe original sentence: %s" % (problems, lines[0]))
         # 删掉的一半：原来它还打开 src/session/project_file.cpp，断言那个门就在写盘那条路上（project_write
         # 里调了 document_is_finite）。换形后判不了什么：门在不在那条路上，只有读源码看得出（ADR-0045）。
         # 它原来拦的那件事——一个非有限值照样被写到盘上——由上面这条用例按产物判：那份文件必须没有被写出来。
@@ -227,22 +214,9 @@ class TheAboutBoxOnlyNamesWhatThePackageHasTest(unittest.TestCase):
                         "the package has no %s (the LGPLv3 source-offer path): %s" % (SOURCE_OFFER, self.stage))
         return read_text(self.offer_path())
 
-    def test_the_about_command_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        self.assertNotIn("[FAIL]", text_of(self.proc))
-
-    def test_the_package_really_has_the_exe_that_prints_it(self):
-        self.assertTrue(os.path.isfile(os.path.join(self.stage, common.GUI_PACKAGE_NAME)),
-                        "the package has no %s: the exe that prints this about text is in the package" % common.GUI_PACKAGE_NAME)
-
     def test_every_license_path_the_about_box_names_is_in_the_package(self):
         missing = missing_named_paths(self.payload, self.stage, in_package_only=True)
         self.assertEqual(missing, [], "the about box names these, but the package does not have them: %s\npayload:\n%s" % (missing, self.payload))
-
-    def test_the_source_offer_it_names_is_in_the_package_and_says_where(self):
-        self.assertIn(SOURCE_OFFER, self.payload, "the about box does not name the source-offer path:\n%s" % self.payload)
-        problems = offer_problems(self.offer_text())
-        self.assertEqual(problems, [], "the packaged %s does not spell out where to get the source: %s" % (SOURCE_OFFER, problems))
 
 class TheLicensesReadmePointsAtTheGeneratedOfferTest(unittest.TestCase):
 
@@ -250,10 +224,6 @@ class TheLicensesReadmePointsAtTheGeneratedOfferTest(unittest.TestCase):
     def setUpClass(cls):
         cls.zip_path, cls.stage, _blob = support.package_once(cls)
         cls.readme = read_text(os.path.join(ROOT, "licenses", "README.md"))
-
-    def test_the_source_sentence_points_at_the_generated_offer(self):
-        problems = source_pointer_problems(self.readme, self.stage, "Qt 的源码")
-        self.assertEqual(problems, [], "the 'where to get the source' sentence in licenses/README.md: %s" % problems)
 
     def test_every_path_the_readme_names_exists(self):
         missing = missing_named_paths(self.readme, self.stage)

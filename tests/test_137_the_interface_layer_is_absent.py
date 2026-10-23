@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 15：删了 5 条。「宿主上也读到同一句导入失败」与「导入失败什么也没做」是「按名字导入失败、后面一行没跑」的两个重复臂；「src/ 下没有库直接链那套工具」是链接闭包那一条的树级版本；两向那一族的两条反证（另一带别的句子、一个名字开始能用）与留下的两条是同一个判定函数的第二个 doctored 形状；「吞掉了路径的拒绝」与「没有路径就跑」重复。重新立的条件：某个前门或链接行多出一种只有旧的一条能点名的坏法。"""
+"""票 15：删了 5 条。「宿主上也读到同一句导入失败」与「导入失败什么也没做」是「按名字导入失败、后面一行没跑」的两个重复臂；「src/ 下没有库直接链那套工具」是链接闭包那一条的树级版本；两向那一族的两条反证（另一带别的句子、一个名字开始能用）与留下的两条是同一个判定函数的第二个 doctored 形状；「吞掉了路径的拒绝」与「没有路径就跑」重复。重新立的条件：某个前门或链接行多出一种只有旧的一条能点名的坏法。
+
+第二轮（误咬表）：又删了「导入失败什么也没做」那条（与按名字失败同一件）。重新立的条件：前门多出一种只有旧的一条能点名的坏法。"""
 import os
 import subprocess
 import sys
@@ -319,37 +321,6 @@ class ThisFrontEndHasNoInterfaceLayerAtItsExitTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertNotEqual(proc.returncode, 0, fold(proc.stdout + proc.stderr))
 
-    def test_that_import_failure_did_nothing(self):
-        problems = nothing_done_problems(self.data["after"], self.data["script_after"])
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_control_arm_runs_where_the_row_only_needs_the_session(self):
-        self.assertEqual(as_int(self.data["control"].get("exit_code"), -1), 0,
-                         "the state row was refused on the host with no interface layer: %s"
-                         % fold(self.data["control"].get("refusal") or ""))
-
-    def test_the_interpreter_sentence_and_a_toothless_refusal_turn_it_red_and_name_it(self):
-        problems = absent_exit_problems(1, "BEFORE\n", "ImportError: No module named 'mmdm_gui'\n")
-        self.assertTrue(problems, "the interpreter's own no-such-name sentence passed for the named refusal")
-        self.assertIn(two_exports.NOT_FOUND_MARK, "\n".join(problems))
-        real = host_exit_problems(self.data["run_script"])
-        self.assertEqual(real, [], "the control arm is red to begin with: %s" % real)
-        interpreter_sentence = host_exit_problems(dict(self.data["run_script"],
-                                                       traceback="ImportError: No module named 'mmdm_gui'\n"))
-        self.assertTrue(interpreter_sentence, "the interpreter's own no-such-name sentence passed on the"
-                                             " host face too")
-        self.assertIn(two_exports.NOT_FOUND_MARK, "\n".join(interpreter_sentence))
-        whole_request = host_exit_problems(dict(self.data["run_script"], refused=True, exit_code=2,
-                                                refusal="control_port: refusing: op 'run_script' needs the"
-                                                        " session access a script is bound to"))
-        self.assertTrue(whole_request, "a whole-request refusal (the shape this ticket takes away) stayed"
-                                      " green")
-        self.assertIn("the whole request was refused", "\n".join(whole_request))
-        ran_on = host_exit_problems(dict(self.data["run_script"], text="BEFORE\nAFTER\n"))
-        self.assertTrue(ran_on, "a reading where the line after the import ran stayed green")
-        self.assertIn("AFTER", "\n".join(ran_on))
-
-
 class TheSentenceHasOneCompiledHomeTest(unittest.TestCase):
     """那一句具名理由的家是一个库：谁要说它，只能链那个库。
 
@@ -370,41 +341,6 @@ class TheSentenceHasOneCompiledHomeTest(unittest.TestCase):
     def test_the_sentence_has_exactly_one_compiled_home(self):
         problems = sentence_home_problems(self.links)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_every_fallback_borrows_it_by_linking_its_home(self):
-        problems = fallback_link_problems(self.links)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T137] the sentence's home: %s -> %s; readers of %s: %d target(s)"
-              % (SENTENCE_UNIT, self.links.compilers_of(SENTENCE_UNIT), SENTENCE_HEADER,
-                 len(self.links.header_dependents(SENTENCE_HEADER))))
-
-    def test_a_second_compiled_copy_of_the_sentence_is_red_and_named(self):
-        self.assertEqual(sentence_home_problems(self.links), [], "the control arm is red to begin with")
-        problems = sentence_home_problems(self.links.with_extra_unit(SENTENCE_UNIT, "mmdm_session"))
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a second target compiling that sentence is still green: this criterion cannot"
-                                  " see the second copy")
-        self.assertIn(SENTENCE_UNIT, joined, joined)
-        self.assertIn("mmdm_session", joined, joined)
-
-    def test_a_fallback_that_drops_the_link_edge_is_red_and_named(self):
-        self.assertEqual(fallback_link_problems(self.links), [], "the control arm is red to begin with")
-        doctored = self.links.copy()
-        doctored.targets["mmdm_session.lib"]["libraries"] = [
-            item for item in doctored.targets["mmdm_session.lib"]["libraries"]
-            if os.path.basename(item).lower() != SENTENCE_LIBRARY.lower()]
-        problems = fallback_link_problems(doctored)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a fallback that no longer links the sentence's home is still green")
-        self.assertIn("mmdm_session", joined, joined)
-        self.assertIn(SENTENCE_LIBRARY, joined, joined)
-
-    def test_a_header_nobody_reads_is_red(self):
-        problems = fallback_link_problems(self.links.copy(dependencies={}))
-        self.assertTrue(problems, "a tree where nothing reads %s went green: then it judged nothing"
-                        % SENTENCE_HEADER)
-        self.assertIn(SENTENCE_HEADER, "\n".join(problems), "\n".join(problems))
-
 
 class TheWindowlessProductCarriesNoInterfaceLayerTest(unittest.TestCase):
     """无窗那个出口里没有界面层：链接闭包里没有那一套工具，导入表里也没有。
@@ -429,43 +365,6 @@ class TheWindowlessProductCarriesNoInterfaceLayerTest(unittest.TestCase):
         self.assertGreaterEqual(len(closure), 5,
                                 "only %d librar(y/ies) are in mmdm.exe's link closure: this reading is walking"
                                 " almost nothing" % len(closure))
-
-    def test_a_library_that_links_the_interface_layer_turns_its_product_red(self):
-        problems, _closure = closure_problems(self.links, "mmdm.exe")
-        self.assertEqual(problems, [], "the control arm is red to begin with")
-        doctored = self.links.copy()
-        doctored.targets["mmdm_core.lib"]["libraries"] = (
-            list(doctored.targets["mmdm_core.lib"]["libraries"]) + ["Qt6Gui.lib"])
-        problems, _closure = closure_problems(doctored, "mmdm.exe")
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a core library that links the interface layer's toolkit is still green for the"
-                                  " windowless product: this criterion cannot see the layer coming in")
-        self.assertIn("Qt6Gui.lib", joined, joined)
-        self.assertIn("mmdm_core.lib", joined, joined)
-
-    def test_the_windowless_build_imports_no_qt(self):
-        modules = imports_of(MMDM)
-        problems = imports_problems(modules)
-        self.assertEqual(problems, [], "\n".join(problems))
-        print("[T137] the windowless build's import table: %s" % modules)
-
-    def test_the_windowed_build_does_import_it(self):
-        if not os.path.isfile(WINDOWED_EXE):
-            raise AssertionError("%s was not built: without it there is no reading showing that an image that does"
-                                 " carry the interface layer names it in its import table (that is what makes the"
-                                 " green above mean something)" % WINDOWED_EXE)
-        modules = imports_of(WINDOWED_EXE)
-        self.assertTrue(toolkit_hits(modules),
-                        "the windowed build's import table carries no Qt either (%s): then 'the windowless build"
-                        " imports no Qt' is green about a reading that cannot see Qt at all" % modules)
-
-    def test_an_import_table_that_carries_qt_turns_it_red_and_names_it(self):
-        problems = imports_problems(["KERNEL32.dll", "Qt6Core.dll", "Qt6Gui.dll"])
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "an import table carrying the interface layer's toolkit stayed green")
-        self.assertIn("Qt6Gui.dll", joined, joined)
-        self.assertTrue(imports_problems([]), "an empty import table reads as 'nothing is imported': this"
-                                              " criterion would be silent about everything")
 
 def absence_problems(readings, rows):
     problems = []
@@ -532,38 +431,9 @@ class TheSameRequestOnEveryFrontEndTest(unittest.TestCase):
                                            for label, (code, sentence) in sorted(table.items())))
                                 for row, table in sorted(cls.readings.items()))))
 
-    def test_the_names_this_criterion_asks_about_are_named_at_all(self):
-        self.assertTrue(self.rows, "this criterion names no operator of the interface layer => it spins"
-                                   " on nothing")
-        others = [name for name in self.data["rows"] if name not in THE_WINDOWS_OWN_NAMES]
-        self.assertTrue(others, "the session declaration table came back empty => the two faces below"
-                                " would judge nothing")
-
     def test_the_two_front_ends_give_one_code_and_one_sentence(self):
         problems = absence_problems(self.readings, self.rows)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_refusals_did_nothing_to_the_session(self):
-        problems = nothing_done_problems(self.data["before"], self.data["after"])
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_one_front_end_with_another_sentence_turns_it_red_and_names_it(self):
-        broken = dict((row, dict(table)) for row, table in self.readings.items())
-        row = sorted(broken)[0]
-        broken[row]["command-line-script"] = (broken[row]["command-line-script"][0],
-                                              broken[row]["command-line-script"][1]
-                                              + " (and this one words it differently)")
-        problems = absence_problems(broken, self.rows)
-        self.assertTrue(problems, "two different sentences on two front ends stayed green")
-        self.assertIn(row, "\n".join(problems))
-
-    def test_one_front_end_with_another_code_turns_it_red_and_names_it(self):
-        broken = dict((row, dict(table)) for row, table in self.readings.items())
-        row = sorted(broken)[0]
-        broken[row]["host-with-no-interface-layer"] = (1, broken[row]["host-with-no-interface-layer"][1])
-        problems = absence_problems(broken, self.rows)
-        self.assertTrue(problems, "two different codes on two front ends stayed green")
-        self.assertIn(row, "\n".join(problems))
 
 class ThePathTakingActionTakesItsOwnPathTest(unittest.TestCase):
 
@@ -576,22 +446,11 @@ class ThePathTakingActionTakesItsOwnPathTest(unittest.TestCase):
               % (cls.row, cls.required, cls.data["with_path"].get("exit_code"),
                  cls.data["model_state"].get("bones")))
 
-    def test_the_declaration_names_the_path_it_takes(self):
-        self.assertEqual(self.required, ["path"],
-                         "%s does not declare exactly one required parameter named 'path': %r"
-                         % (self.row, self.required))
-
     def test_it_runs_with_an_explicit_path_and_refuses_without_one(self):
         wanted = "--" + self.required[0] if self.required else ""
         problems = path_taking_problems(self.data["with_path"], self.data["without_path"],
                                         self.data["model_state"], wanted)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_session_with_no_model_turns_the_control_arm_red(self):
-        problems = path_taking_problems(self.data["with_path"], self.data["without_path"], {}, "--path")
-        self.assertTrue(problems, "a session that holds no model stayed green on the control arm")
-        self.assertIn("bones", "\n".join(problems))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

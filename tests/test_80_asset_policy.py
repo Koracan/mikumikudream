@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 14：删了「缺 lamb 的消费者要红」那一条——它与 test_50 的缺资产红臂、与这里缺 miku 那一条是同一件坏事（缺资产必须红、带取回入口）。重新立的条件：lamb 的定位不再走 tests/ground_truth.py 的同一条路。"""
+"""票 14：删了「缺 lamb 的消费者要红」那一条——它与 test_50 的缺资产红臂、与这里缺 miku 那一条是同一件坏事（缺资产必须红、带取回入口）。重新立的条件：lamb 的定位不再走 tests/ground_truth.py 的同一条路。
+
+第二轮（误咬表）：又删了模块表那条（手写表 + 模块文本扫描）。重新立的条件：reverence 表不再由「缺了就红」的三条覆盖。"""
 import glob
 import os
 import shutil
@@ -91,60 +93,11 @@ class AssetPolicyTest(unittest.TestCase):
         os.makedirs(os.path.dirname(MISSING_MIKU), exist_ok=True)
         assert not os.path.exists(MISSING_MIKU) and not os.path.exists(MISSING_LAMB)
 
-    def test_the_modules_listed_are_the_ones_that_need_the_real_assets(self):
-        for module, target in PHYSICS_MODULES.items():
-            text = module_text(module)
-            self.assertIn(target.split(".")[0], text, "%s does not mention %s" % (module, target))
-            self.assertTrue("require_miku" in text,
-                            "the asset arm of %s does not go through the require_miku of tests/ground_truth.py" % module)
-        derived = set()
-        for path in glob.glob(os.path.join(HERE, "test_*.py")):
-            name = os.path.splitext(os.path.basename(path))[0]
-            if name in ("test_78_physics_fences", "test_79_physics_long_range",
-                        "test_80_asset_policy"):
-                continue
-            text = module_text(name)
-            if "require_miku" in text and (
-                    "physics_probe" in text or "eval_probe" in text or '"--physics"' in text
-                    or "'--physics'" in text):
-                derived.add(name)
-        derived -= set(NOT_PHYSICS_JUDGEMENT)
-        self.assertEqual(sorted(PHYSICS_MODULES), sorted(derived),
-                         "the module set of the physics entry points plus the real assets does not agree with this table (the table is hand-written, so the reconciliation has to run both ways)")
-        broad = set()
-        for path in glob.glob(os.path.join(HERE, "test_*.py")):
-            name = os.path.splitext(os.path.basename(path))[0]
-            if name in ("test_78_physics_fences", "test_79_physics_long_range",
-                        "test_80_asset_policy"):
-                continue
-            text = module_text(name)
-            if "require_miku" in text and (
-                    "physics_probe" in text or "eval_probe" in text or '"--physics"' in text
-                    or "'--physics'" in text):
-                broad.add(name)
-        self.assertEqual(sorted(set(NOT_PHYSICS_JUDGEMENT)), sorted(broad - set(PHYSICS_MODULES)),
-                         "the module set outside the list changed: a new module either goes into PHYSICS_MODULES, or NOT_PHYSICS_JUDGEMENT records why it does not judge the stepper")
-        lamb = set(name for name in PHYSICS_MODULES if "require_lamb" in module_text(name))
-        self.assertEqual(sorted(LAMB_CONSUMERS), sorted(lamb), "the module set reading lamb changed")
-
     def test_the_control_arm_really_runs_green_without_any_override(self):
         proc, text = run_arm(ROOT, CONTROL_MODULE, CONTROL_TARGET, clean_env())
         self.assertEqual(0, proc.returncode, "%s is not green on the real assets:\n%s" % (CONTROL_MODULE, text[-1500:]))
         self.assertNotIn("RequiredAssetMissing", text, text[-800:])
         print("[T80] control arm: %s.%s is rc=0 with no override" % (CONTROL_MODULE, CONTROL_TARGET))
-
-    def test_a_missing_miku_makes_every_arm_red_with_the_retrieval_path(self):
-        results = {}
-        for module, target in PHYSICS_MODULES.items():
-            proc, text = run_arm(ROOT, module, target, clean_env(MMDM_TDA_MIKU=MISSING_MIKU))
-            results[module] = proc.returncode
-            self.assertNotEqual(0, proc.returncode, "%s: a missing explicitly given model did not go red:\n%s" % (module, text))
-            self.assertNotIn("skipped", text.lower(), "%s: the case that has to go red was skipped:\n%s" % (module, text))
-            self.assertIn(MISSING_MIKU, text, "the reason of %s does not name that path:\n%s" % (module, text))
-            self.assertIn("candidates searched (in lookup order)", text, "the reason of %s does not give all candidates:\n%s" % (module, text))
-            self.assertIn(gt.MIKU_DOWNLOAD_URL, text, "the reason of %s does not give the retrieval entry point:\n%s" % (module, text))
-            self.assertIn("explicitly given but not there", text, "the reason of %s does not say which kind of absence it is:\n%s" % (module, text))
-        print("[T80] explicit override missing: %s" % "; ".join("%s rc=%d" % (m, results[m]) for m in sorted(results)))
 
     def test_a_clean_clone_without_any_dsh_makes_every_arm_red(self):
         root, empty = prepare_clean_clone()

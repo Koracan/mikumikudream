@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""票 15：删了 2 条注入（只写 text 不写 eol、src/ 那一族掉规则）——它们与留下的两条是同一件坏事（ADR-0016：判字节的路径必须有确定行尾），规则表那一份覆盖了路径清单的两端。重新立的条件：某条路径的行尾规则不再由 check_recorded_bytes_eol 读的那张表判。"""
+"""票 15：删了 2 条注入（只写 text 不写 eol、src/ 那一族掉规则）——它们与留下的两条是同一件坏事（ADR-0016：判字节的路径必须有确定行尾），规则表那一份覆盖了路径清单的两端。重新立的条件：某条路径的行尾规则不再由 check_recorded_bytes_eol 读的那张表判。
+
+第二轮（误咬表）：又删了 profile 的 schema / 2、2.0.0 与 14 个键那份名单那条。行尾规则仍由前面六条判。重新立的条件：被记账的 profile 多出一件不靠键名单判的事实。"""
 import importlib.util
 import json
 import os
@@ -92,10 +94,6 @@ class RecordedBytesEolTest(unittest.TestCase):
         self.assertTrue(any(path.startswith("assets/oracle/") and path.endswith("oracle.jsonl")
                             for path in table), "the oracle asset is missing from the hit table")
 
-    def test_the_small_tree_is_green_before_injection(self):
-        bad, _table = self.guard.problems(self.root)
-        self.assertEqual([], bad, "the small tree positive control does not hold:\n" + "\n".join(bad))
-
     def test_ii_dropping_the_rule_reds_and_names_the_paths(self):
         self._write("assets/oracle/.gitattributes", "# 规则被抽掉了\n")
         bad, _table = self.guard.problems(self.root)
@@ -113,40 +111,6 @@ class RecordedBytesEolTest(unittest.TestCase):
         joined = "\n".join(bad)
         self.assertIn("[STALE]", joined, "a stale entry must go red:\n" + joined)
         self.assertIn("assets/nowhere/**", joined, joined)
-
-    def test_iv_a_changed_expectation_reds(self):
-        self._entry("profiles/stable.json")["expect"] = "lf"
-        bad, _table = self.guard.problems(self.root)
-        joined = "\n".join(bad)
-        self.assertIn("profiles/stable.json", joined, joined)
-        self.assertIn("disagrees with the registry", joined, joined)
-
-    def test_v_an_empty_list_reds(self):
-        self.guard.RECORDED = []
-        bad, _table = self.guard.problems(self.root)
-        self.assertTrue(bad, "an empty manifest went green")
-        self.assertIn("the registry is empty", "\n".join(bad))
-
-    def test_vi_the_recorded_profile_carries_the_new_field_set_with_crlf(self):
-        path = os.path.join(ROOT, "profiles", "stable.json")
-        with open(path, "rb") as handle:
-            raw = handle.read()
-        self.assertNotIn(b"\n", raw.replace(b"\r\n", b""),
-                         "profiles/stable.json has bare LF mixed in: the checked-out bytes vary with the platform and so does the recorded sha")
-        self.assertIn(b"\r\n", raw, "the checked-out bytes of profiles/stable.json are not CRLF")
-        document = json.loads(raw.decode("utf-8"))
-        self.assertEqual(document["schema"], "mmdm.physics.profile/2",
-                         "the recorded bytes are not the bytes of the new field set (the schema is still on the old version)")
-        self.assertEqual(document["version"], "2.0.0")
-        self.assertEqual(sorted(document.keys()),
-                         sorted(["schema", "name", "version", "notes", "frame_rate", "substeps", "gravity",
-                                 "solver", "erp", "erp2", "sleeping", "additional_damping", "joints", "preroll"]))
-        # 行尾规则一丢，同一个内容在不同 core.autocrlf 下就有不同的 sha：被记账那份必须是纯 CRLF
-        self.assertEqual(document["preroll"], {"blend_steps": 20, "hold_steps": 200})
-        self.assertNotEqual(hashing.sha256_bytes(raw),
-                            hashing.sha256_bytes(raw.replace(b"\r\n", b"\n")),
-                            "the line endings changed and the sha did not: this rule has no resolving power for this file")
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

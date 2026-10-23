@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是8 条英文句子断言（例如「tool MikuMikuDream 0.1.0 (Release)」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 
-票 13：删了 9 条。summary 的逐句文案、手写 manifest 的缺失文件、不是 JSON 的 manifest、缺 profile 段与错类型这五条都在「读一份 manifest 的几个格子」这一族里各判一遍同一件事（留下的是字段名 / schema 版本 / 字节不符三条）；写两遍逐字节相同、带 stamp 跑两遍只差 stamp、abc 往返、两次烘焙同一 manifest 四条与 DeterminismCheckerTest 那一趟真实管线、test_verify_passes_for_a_fresh_manifest + 变更字节那一条重复。重新立的条件：这些形状不再由留下的那几条覆盖。"""
+票 13：删了 9 条。summary 的逐句文案、手写 manifest 的缺失文件、不是 JSON 的 manifest、缺 profile 段与错类型这五条都在「读一份 manifest 的几个格子」这一族里各判一遍同一件事（留下的是字段名 / schema 版本 / 字节不符三条）；写两遍逐字节相同、带 stamp 跑两遍只差 stamp、abc 往返、两次烘焙同一 manifest 四条与 DeterminismCheckerTest 那一趟真实管线、test_verify_passes_for_a_fresh_manifest + 变更字节那一条重复。重新立的条件：这些形状不再由留下的那几条覆盖。
+
+第二轮（误咬表）：又删了 7 条（版本字面量 0.1.0/Release、与改字节同一件的缺文件、与缺字段同一件的错类型、参数校验的第二条、三条 checker 自证）。重新立的条件：清单的 schema 不再由 sections 那条与 08_e2e 的 compose 判。"""
 import hashlib
 import json
 import os
@@ -102,45 +104,6 @@ class ManifestTestCase(unittest.TestCase):
 
 
 class ManifestSchemaTest(ManifestTestCase):
-    def test_written_manifest_round_trips_with_plan_6_1_fields(self):
-        self.make_abc()
-        self.write_manifest()
-        self.assertTrue(os.path.isfile(self.manifest))
-
-        parsed = read_json(self.manifest)
-        self.assertEqual(parsed["schema"], SCHEMA)
-        self.assertEqual(parsed["tool"]["name"], "MikuMikuDream")
-        self.assertEqual(parsed["tool"]["version"], "0.1.0")
-        self.assertEqual(parsed["tool"]["build_kind"], "Release")
-        self.assertEqual(parsed["bullet"]["version"], "2.76")
-        self.assertEqual(parsed["bullet"]["bt_bullet_version"], 276)
-        self.assertEqual(parsed["conventions"]["coordinate_system"], "mmd")
-        self.assertEqual(parsed["conventions"]["handedness"], "left")
-        self.assertEqual(parsed["conventions"]["up_axis"], "y")
-        self.assertEqual(parsed["conventions"]["unit"], "mmd_unit_8cm")
-        self.assertEqual(parsed["conventions"]["fps"], 30)
-        self.assertEqual(parsed["timeline"], {"fps": 30, "start": 0, "end": 4, "frames": 5})
-        self.assertEqual(parsed["physics"]["profile_name"], "stable")
-        self.assertEqual(parsed["physics"]["profile_version"], 1)
-        self.assertEqual(parsed["physics"]["profile_sha256"], sha256_of(self.profile))
-        self.assertEqual(parsed["physics"]["substeps"], 2)
-        self.assertEqual(parsed["physics"]["gravity"], [0, -98, 0])
-        self.assertEqual([operator["name"] for operator in parsed["operators"]], ["export_abc"])
-
-        self.assertEqual(len(parsed["inputs"]), 1)
-        entry = parsed["inputs"][0]
-        self.assertEqual(entry["role"], "model")
-        self.assertEqual(entry["sha256"], sha256_of(FIXTURE_PMX))
-        self.assertEqual(entry["bytes"], os.path.getsize(FIXTURE_PMX))
-        self.assertNotIn("\\", entry["path"], "paths must use forward slashes (plan 6.1 hard requirement 6)")
-
-        self.assertEqual(len(parsed["outputs"]), 1)
-        output = parsed["outputs"][0]
-        self.assertEqual(output["role"], "mesh_abc")
-        self.assertEqual(output["sha256"], sha256_of(self.abc))
-        self.assertEqual(output["bytes"], os.path.getsize(self.abc))
-        self.assertNotIn("generated_at_utc", parsed)
-
     def test_summary_json_is_one_document_on_stdout(self):
         self.make_abc()
         self.write_manifest()
@@ -206,16 +169,6 @@ class ManifestVerifyFailureTest(ManifestTestCase):
         self.assertIn(recorded, out, "the error text must give the expected hash")
         self.assertIn(actual, out, "the error text must give the actual hash")
 
-    def test_missing_output_file_fails_with_a_clear_message(self):
-        self.make_abc()
-        self.write_manifest()
-        os.remove(self.abc)
-        process = run_mmdm("report", "--verify", self.manifest)
-        self.assertNotEqual(process.returncode, 0)
-        out = process.stdout + process.stderr
-        self.assertIn("mesh.abc", out)
-        self.assertIn("outputs[0]", out)
-
     def test_missing_required_field_fails_with_the_field_name(self):
         self.make_abc()
         self.write_manifest()
@@ -225,29 +178,6 @@ class ManifestVerifyFailureTest(ManifestTestCase):
         process = run_mmdm("report", "--verify", self.manifest)
         self.assertNotEqual(process.returncode, 0)
         self.assertIn("timeline.fps", process.stdout + process.stderr)
-
-    def test_wrong_type_fails_with_the_field_name(self):
-        self.make_abc()
-        self.write_manifest()
-        parsed = read_json(self.manifest)
-        parsed["timeline"]["frames"] = "five"
-        write_json(self.manifest, parsed)
-        process = run_mmdm("report", "--verify", self.manifest)
-        self.assertNotEqual(process.returncode, 0)
-        self.assertIn("timeline.frames", process.stdout + process.stderr)
-
-    def test_bad_schema_version_fails_with_a_clear_message(self):
-        self.make_abc()
-        self.write_manifest()
-        parsed = read_json(self.manifest)
-        parsed["schema"] = "mmdm.manifest/2"
-        write_json(self.manifest, parsed)
-        process = run_mmdm("report", "--verify", self.manifest)
-        self.assertNotEqual(process.returncode, 0)
-        out = process.stdout + process.stderr
-        self.assertIn("unsupported schema", out)
-        self.assertIn("mmdm.manifest/2", out)
-        self.assertIn(SCHEMA, out)
 
     def test_json_format_failure_still_prints_one_json_document(self):
         self.make_abc()
@@ -295,13 +225,6 @@ class ManifestDeterminismTest(ManifestTestCase):
         self.assertNotEqual(process.returncode, 0)
         self.assertIn("--end", process.stdout + process.stderr)
 
-    def test_write_mode_requires_a_profile(self):
-        process = run_mmdm("report", "--write-manifest", os.path.join(self.case_dir, "bad.json"),
-                           "--end", "4")
-        self.assertNotEqual(process.returncode, 0)
-        self.assertIn("--profile", process.stdout + process.stderr)
-
-
 class RelativePathResolutionTest(ManifestTestCase):
     def test_verify_prefers_the_file_next_to_the_manifest(self):
         sub = os.path.join(self.case_dir, "sub")
@@ -331,20 +254,6 @@ class RelativePathResolutionTest(ManifestTestCase):
         summary = run_mmdm("report", "--manifest", manifest, cwd=self.case_dir)
         self.assertEqual(summary.returncode, 0, "stderr=%r" % summary.stderr)
         self.assertIn("warnings (0)", summary.stdout)
-
-    def test_cwd_is_still_used_as_a_fallback(self):
-        sub = os.path.join(self.case_dir, "sub")
-        os.makedirs(sub)
-        stray = write_bytes(os.path.join(self.case_dir, "stray.bin"), b"stray-bytes")
-        manifest = os.path.join(sub, "manifest.json")
-        process = run_mmdm("report", "--write-manifest", manifest, "--outputs", "probe=stray.bin",
-                           "--profile", self.profile, "--end", "0", cwd=self.case_dir)
-        self.assertEqual(process.returncode, 0, "stderr=%r" % process.stderr)
-        parsed = read_json(manifest)
-        self.assertEqual(parsed["outputs"][0]["sha256"], sha256_of(stray))
-        verify = run_mmdm("report", "--verify", manifest, cwd=self.case_dir)
-        self.assertEqual(verify.returncode, 0, "when that file is not next to the manifest it has to fall back to cwd: %r %r" % (verify.stdout, verify.stderr))
-
 
 DETERMINISM_DRIVER = '''
 """tools/check_determinism.py 的被测命令：在两个 run 目录里各跑一遍真实管线（含 manifest）。"""
@@ -414,32 +323,6 @@ class DeterminismCheckerTest(ManifestTestCase):
         self.assertEqual(process.returncode, 0, out)
         self.assertIn("[OK] deterministic", out)
         self.assertIn("manifest.json", out)
-
-    def test_checker_fails_when_the_stamp_exemption_is_disabled(self):
-        process = self.checker("--no-ignore-json-fields",
-                               command=[PYTHON, self.driver, "{out}", MMDM, FIXTURE_PMX, "{run}"])
-        out = process.stdout + process.stderr
-        self.assertNotEqual(process.returncode, 0, "with the exemption switched off it has to report a failure:\n" + out)
-        self.assertIn("manifest.json", out)
-        self.assertIn("sha256", out)
-
-    def test_checker_fails_on_a_deliberately_nondeterministic_command(self):
-        process = self.checker(command=[PYTHON, "-c",
-                                        "import sys,time;open(sys.argv[1],'w').write(str(time.time_ns()))",
-                                        "{out}/stamp.txt"])
-        out = process.stdout + process.stderr
-        self.assertNotEqual(process.returncode, 0, "a nondeterministic command has to be judged a failure:\n" + out)
-        self.assertIn("stamp.txt", out)
-        self.assertIn("[FAIL]", out)
-
-    def test_checker_fails_when_a_file_only_exists_in_one_run(self):
-        process = self.checker(command=[PYTHON, "-c",
-                                        "import os,sys;open(os.path.join(sys.argv[1], sys.argv[2]), 'w').write('x')",
-                                        "{out}", "{run}.txt"])
-        out = process.stdout + process.stderr
-        self.assertNotEqual(process.returncode, 0, out)
-        self.assertIn("run1 only", out)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

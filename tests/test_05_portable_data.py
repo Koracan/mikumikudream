@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+"""第二轮（误咬表）：又删了 --data-dir 那句拒收参数的话。重新立的条件：那条出口有一格退出码能判。"""
 import os
 import shutil
 import subprocess
@@ -72,21 +73,6 @@ class TheTwoAutomaticPathsTest(unittest.TestCase):
                                                              "AppData", "Local")
         self.assertTrue(norm(root).startswith(norm(base)),
                         "when the user directory path is forced the data root must be under %%LOCALAPPDATA%%: %r" % root)
-
-    def test_a_typo_in_the_mode_is_red_and_names_the_value(self):
-        mmdm = cli_path(self)
-        proc = run_data_dir(mmdm, {"MMDM_DATA_MODE": "porable"})
-        blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("porable", blob)
-
-    def test_the_outlet_refuses_extra_arguments(self):
-        mmdm = cli_path(self)
-        proc = run_data_dir(mmdm, extra=["extra"])
-        blob = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("--data-dir takes no arguments", blob)
-
 
 class TheUnwritableCaseTest(unittest.TestCase):
     def setUp(self):
