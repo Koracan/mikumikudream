@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """帮助页与它的两份副本。
 
 票 09 削过：原来 44 条判九件事，其中六件不是产品事实或不是这一件事的唯一来源——
