@@ -2,6 +2,12 @@
 # -*- coding: utf-8 -*-
 """削过（票 12）：删掉的是「两次读只增不减」与「一次括号至少动了其中一次」这两条反证式读法。重新立：相位那几格没有别的红路。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""削过（票 09）：原来五条判三件事，其中两件各被两条用例各判一遍——「九个相位按名字读得出来」与
+「声明里那九个名字与这里一致」（同一份表的两处来源，合成一条，反证：声明里少一个名字要红并点名）；
+「两次读数只增不减」与「一次括号真的推动了至少一个计数」（前者是后者的前提，合成一条：先判累积再判它
+真的在动）。删掉的还有一格"会话状态里不该再有 has_window"——那是旧物已删的一次性验收。
+要重新立那一格：产品把窗口那半的两格拆出来单独报（不再借累积表），那时"没有真窗口时它为零"才有读数可判。
+"""
 import json
 import os
 import subprocess
@@ -139,19 +145,6 @@ def the_window_half_names_money_problems(label, cpu_ms, beats, delta):
                         " recorded %r ms over %r beat(s) (%r ms per beat): the band is not that sum"
                         % (label, " and ".join(WINDOW_HALF_PHASES), round(without - with_it, 6), half_ms, beats,
                            per_beat))
-    return problems
-
-
-def non_decreasing_problems(earlier, later, label):
-    problems = []
-    for name in sorted(set(earlier) | set(later)):
-        was = earlier.get(name) if isinstance(earlier.get(name), dict) else {}
-        now = later.get(name) if isinstance(later.get(name), dict) else {}
-        for key in (CALLS_KEY, MS_KEY):
-            if float(now.get(key) or 0.0) < float(was.get(key) or 0.0):
-                problems.append("%s: %s went DOWN between two reads (%s: %r -> %r): this block is the"
-                                " accumulation of a whole session, not a per-request reading"
-                                % (label, name, key, was.get(key), now.get(key)))
     return problems
 
 

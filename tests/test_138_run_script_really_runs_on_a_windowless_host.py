@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 09 削过：删了9 条只做反证；留下的十四条判的是脚本在这个宿主上真跑、两台宿主同一份答案、一条能力按名拒绝、kill 收掉脚本。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -299,17 +301,6 @@ class TheScriptRunsAndDrivesThisHostsSessionTest(unittest.TestCase):
                          "this reading is of a session that already had a model: it cannot say what the"
                          " initial preview was")
 
-    def test_a_script_that_printed_nothing_is_red(self):
-        silent = dict(self.script, text="")
-        problems = live_session_problems(silent, self.after, self.empty)
-        self.assertTrue(problems, "a script that printed nothing passed => that criterion spins on nothing")
-        self.assertIn("BONES", "\n".join(problems))
-        self.assertEqual(live_session_problems(self.script, self.after, self.empty), [],
-                         "the control arm (this run's own reading) is red to begin with")
-
-
-
-
 class TheSameScriptOnBothHostsTest(unittest.TestCase):
 
     @classmethod
@@ -370,34 +361,6 @@ class TheSameScriptOnBothHostsTest(unittest.TestCase):
                 self.assertTrue(answer.get("log"), "%s answered no account slice although that script"
                                 " acted on the session: %s" % (label, fold(json.dumps(answer))[:200]))
 
-    def test_the_cells_that_were_compared_away_really_differ(self):
-        for cell in ("pid", "port"):
-            with self.subTest(cell=cell):
-                self.assertNotEqual(self.windowless_answer.get(cell), self.window_answer.get(cell),
-                                    "the two hosts report the same %r (%r): this criterion is not reading"
-                                    " two processes" % (cell, self.windowless_answer.get(cell)))
-        self.assertTrue((self.windowless_answer.get("queue") or {}).get("depth") is not None,
-                        "the queue cell is not the port's own account: %r"
-                        % (self.windowless_answer.get("queue"),))
-
-    def test_a_cell_that_differs_turns_the_comparison_red_and_names_it(self):
-        doctored = dict(self.window_answer)
-        doctored["state"] = dict(self.window_answer.get("state") or {}, frame=SCRUB_TO + 1)
-        problems = answer_problems(self.windowless_answer, doctored, "one script, two hosts")
-        self.assertTrue(problems, "two answers with different frames passed => that criterion spins on"
-                                  " nothing")
-        self.assertIn("state", " ".join(problems))
-
-    def test_a_dropped_process_cell_turns_the_comparison_red_too(self):
-        doctored = dict(self.window_answer)
-        doctored.pop("pid", None)
-        problems = answer_problems(self.windowless_answer, doctored, "one script, two hosts")
-        self.assertTrue(problems, "an answer missing the pid cell passed => 'compared away' rests on nothing")
-        self.assertIn("pid", " ".join(problems))
-
-
-
-
 class TheOneCapabilityIsRefusedByNameTest(unittest.TestCase):
 
     @classmethod
@@ -428,38 +391,6 @@ class TheOneCapabilityIsRefusedByNameTest(unittest.TestCase):
     def test_that_refusal_did_nothing(self):
         problems = nothing_done_problems(self.before, self.after)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_step_that_fails_with_the_interpreters_own_sentence_is_red(self):
-        broken_text = (self.script.get("text") or "").replace(
-            "IMPORT_REFUSED ", "IMPORT_REFUSED No module named 'mmdm_gui' // ")
-        problems = capability_problems(dict(self.script, text=broken_text))
-        self.assertTrue(problems, "the interpreter's own no-such-name sentence passed => that criterion"
-                                  " spins on nothing")
-        named = "\n".join(problems)
-        self.assertIn(NOT_FOUND_MARK, named)
-        self.assertIn(LAYER_MARK, named)
-        self.assertEqual(capability_problems(self.script), [],
-                         "the control arm (this run's own reading) is red to begin with")
-
-    def test_a_sentence_from_the_other_band_is_red_too(self):
-        sentence = ("window: refusing: this entry needs a window to run in and this call carries no"
-                    " interactive context at all (ctx == nullptr), so nothing was done")
-        broken = (self.script.get("text") or "").replace("ACTION_ABSENT ",
-                                                         "ACTION_ABSENT " + sentence + " // ")
-        problems = capability_problems(dict(self.script, text=broken))
-        self.assertTrue(problems, "the 'needs a window' sentence passed for 'this version has no such"
-                                  " operator'")
-        self.assertIn(MISSING_WINDOW_MARK, "\n".join(problems))
-
-    def test_a_request_refused_as_a_whole_is_red(self):
-        problems = capability_problems(dict(self.script, refused=True, exit_code=2,
-                                            refusal="control_port: refusing: op 'run_script' needs the"
-                                                    " session access a script is bound to"))
-        self.assertTrue(problems, "a whole-request refusal passed => that criterion spins on nothing")
-        self.assertIn("the request itself was refused", "\n".join(problems))
-
-
-
 
 class TheKillTakesDownARunAwayScriptTest(unittest.TestCase):
 
@@ -537,22 +468,6 @@ class TheKillTakesDownARunAwayScriptTest(unittest.TestCase):
                          % (self.nothing.get("exit_code"), fold(self.nothing.get("text"))))
         self.assertFalse(self.nothing.get("refused"),
                          "a kill with nothing running was refused: %s" % fold(self.nothing.get("refusal")))
-
-    def test_a_kill_that_named_nothing_is_red(self):
-        silent = dict(self.kill)
-        silent["control"] = dict(self.kill.get("control") or {}, killed=None)
-        problems = kill_problems(silent, self.spun)
-        self.assertTrue(problems, "a kill that named nothing passed => that criterion spins on nothing")
-        self.assertIn("named nothing", "\n".join(problems))
-
-    def test_a_kill_that_waited_in_the_queue_is_red(self):
-        queued_like = dict(self.kill)
-        queued_like["queue"] = dict(self.kill["queue"], waited_ms=350, waited_polls=7)
-        problems = kill_problems(queued_like, self.spun)
-        self.assertTrue(problems, "a kill that waited for the thing it kills passed => that criterion"
-                                  " spins on nothing")
-        self.assertIn("waited", "\n".join(problems))
-
 
 if __name__ == "__main__":
     unittest.main()

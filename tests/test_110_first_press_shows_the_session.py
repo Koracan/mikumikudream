@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+"""票 09 削过：原来九条，其中两条只做反证（"拍到一扇没人交接过的窗口"、"被交接两次 + 两帧同一张图"）。
+正控与它的反证是同一个单位，所以把它们并进各自的正控里；今天七条各判一件产品事实。
+"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -325,6 +328,21 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
                              "%s: the request ran while the session stood on frame %r, not %r"
                              % (label, record["first"]["state"].get("frame"), record["frame"]))
         self.assertEqual(problems, [], "\n".join(problems))
+        #   反证：把第一次那一份读数换成"拍到一扇没人交接过的窗口"，这条判定必须红并点名两份摘要。
+        record = self.presses[0]
+        control = same_bytes_problems("the first press after the cursor moved to %s" % record["label"],
+                                      record["first"], record["second"])
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        stale = dict(record["first"])
+        stale["reported"] = dict(record["first"]["reported"])
+        stale["reported"]["sha256"] = "0" * 64
+        problems = same_bytes_problems("the first press after the cursor moved to %s" % record["label"],
+                                       stale, record["second"])
+        self.assertTrue(problems, "a first press that photographed a window nobody had handed the"
+                                  " session to is still judged as fine => this criterion spins on"
+                                  " nothing")
+        self.assertIn("0" * 64, "\n".join(problems))
+        self.assertIn(str(record["second"]["reported"].get("sha256")), "\n".join(problems))
 
     def test_the_picture_follows_the_frame_the_cursor_moved_to(self):
         first = self.presses[0]["first"]
@@ -341,6 +359,15 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
             if size <= 0:
                 problems.append("the press on %s wrote an empty file" % record["label"])
         self.assertEqual(problems, [], "\n".join(problems))
+        #   反证：两帧拍到同一张图（把第二份读数换成第一份），这条判定必须红。
+        frozen = dict(self.presses[1]["first"])
+        frozen["reported"] = dict(first["reported"])
+        problems = frame_dependence_problems("the first press on frame %d against frame %d"
+                                            % (STAND_FRAME, OTHER_FRAME), first, frozen)
+        self.assertTrue(problems, "two frames that wrote the same picture are still judged as fine =>"
+                                  " that criterion spins on nothing")
+        self.assertEqual(frame_dependence_problems("the control arm", first,
+                                                   self.presses[1]["first"]), [])
 
     def test_every_press_reports_the_bytes_it_wrote_and_they_come_from_a_real_window(self):
         problems = []
@@ -372,6 +399,16 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
                                                   % record["label"], record["after_the_second"],
                                                  record["second"]["state"])
         self.assertEqual(problems, [], "\n".join(problems))
+        #   反证：把第一次按那一份读数写成"被交接了两次"，这条判定必须红并点名那个数。
+        record = self.presses[0]
+        control = handover_problems("the first press", record["before"], record["after_the_first"], 1)
+        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        twice = dict(record["after_the_first"])
+        twice[HANDOVERS_CELL] = int(record["after_the_first"].get(HANDOVERS_CELL) or 0) + 2
+        problems = handover_problems("the first press", record["before"], twice, 1)
+        self.assertTrue(problems, "a request that was handed the session twice is still judged as fine"
+                                  " => that criterion spins on nothing")
+        self.assertIn(str(twice[HANDOVERS_CELL]), "\n".join(problems))
 
     def test_the_batch_the_viewport_holds_carries_its_own_pixels(self):
         problems = []
@@ -391,42 +428,6 @@ class TheFirstPressShowsTheSessionTest(unittest.TestCase):
                                   " this criterion spins on nothing")
         self.assertIn("%dx%d" % (crooked["batch_width"], as_int(crooked.get("batch_height"), 0)),
                       "\n".join(problems))
-
-    def test_a_first_press_that_photographs_an_unhanded_window_turns_that_criterion_red(self):
-        record = self.presses[0]
-        control = same_bytes_problems("the first press after the cursor moved to %s" % record["label"],
-                                      record["first"], record["second"])
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        stale = dict(record["first"])
-        stale["reported"] = dict(record["first"]["reported"])
-        stale["reported"]["sha256"] = "0" * 64
-        problems = same_bytes_problems("the first press after the cursor moved to %s" % record["label"],
-                                       stale, record["second"])
-        self.assertTrue(problems, "a first press that photographed a window nobody had handed the"
-                                  " session to is still judged as fine => this criterion spins on"
-                                  " nothing")
-        self.assertIn("0" * 64, "\n".join(problems))
-        self.assertIn(str(record["second"]["reported"].get("sha256")), "\n".join(problems))
-
-    def test_handing_the_window_twice_and_a_picture_that_ignores_the_frame_turn_those_criteria_red(self):
-        record = self.presses[0]
-        control = handover_problems("the first press", record["before"], record["after_the_first"], 1)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        twice = dict(record["after_the_first"])
-        twice[HANDOVERS_CELL] = int(record["after_the_first"].get(HANDOVERS_CELL) or 0) + 2
-        problems = handover_problems("the first press", record["before"], twice, 1)
-        self.assertTrue(problems, "a request that was handed the session twice is still judged as fine"
-                                  " => that criterion spins on nothing")
-        self.assertIn(str(twice[HANDOVERS_CELL]), "\n".join(problems))
-        frozen = dict(record["second"])
-        frozen["reported"] = dict(record["first"]["reported"])
-        problems = frame_dependence_problems("the first press on frame %d against frame %d"
-                                            % (STAND_FRAME, OTHER_FRAME), record["first"], frozen)
-        self.assertTrue(problems, "two frames that wrote the same picture are still judged as fine =>"
-                                  " that criterion spins on nothing")
-        self.assertEqual(frame_dependence_problems("the control arm", record["first"],
-                                                   self.presses[1]["first"]), [])
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

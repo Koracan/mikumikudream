@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 10 削过：删了3 条只做反证（把材质计数改坏）；留下的四条判的是同一个材质一帧画一次、以及它自报的那几格。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""
 # WINDOW-MODULE: gpu 只在链了界面层的那个程序里（mmdm.exe 没有它，那是链接期事实），而它的真出图只有
 #   一台真窗口宿主才画得出来；这一条判的就是 gpu 画出来的像素。
 """gpu 按材质段逐段画，颜色来自段的 diffuse；cpu 那一份画的是没有色相的灰模。
@@ -312,88 +314,6 @@ class TheGpuDrawsOncePerMaterialTest(unittest.TestCase):
                   " with a hue" % (name, width, height, BACKGROUND, drawn, hues))
             problems += grey_problems("the cpu arm on " + name, picture, floor=MIN_GROUP_PIXELS)
         self.assertEqual(problems, [], "\n".join(problems))
-
-
-class TheCriteriaCanGoRedTest(unittest.TestCase):
-    """反证：把坏读数喂进同一个判定函数，它们必须红并点名是哪个材质。"""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.materials = asset_materials(CLEAN)
-
-    def colour_of(self, slot, level=200):
-        rgb = self.materials[slot]["diffuse"][:3]
-        return tuple(int(round(value * level)) for value in rgb)
-
-    def picture(self, bands, width=300, height=80, background=(63, 63, 63)):
-        """中间一半是几条竖条，其余是背景（None = 那一条也是背景）。"""
-        step = width // len(bands)
-        data = bytearray()
-        for y in range(height):
-            for x in range(width):
-                inside = height // 4 <= y < height - height // 4
-                colour = background
-                if inside:
-                    colour = bands[min(x // step, len(bands) - 1)] or background
-                data += bytes(colour) + b"\x00"
-        return (width, height, 4, bytes(data))
-
-    def test_two_blocks_of_one_colour_turn_the_cluster_criterion_red_and_name_the_material(self):
-        red = self.colour_of(0)
-        blue = self.colour_of(1)
-        self.assertEqual(cluster_problems("the control arm", self.picture((red, blue)), self.materials), [],
-                         "the control arm is red to begin with, so the counter-proof below proves nothing")
-        problems = cluster_problems("a doctored arm", self.picture((red, red)), self.materials)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a picture whose two blocks are one and the same colour went green: the"
-                                  " cluster criterion spins on nothing")
-        self.assertIn(self.materials[1]["name"], joined,
-                      "the red does not name the material whose colour is missing:\n%s" % joined)
-        print("[T163-reverse-clusters] %s" % problems[0].replace("\n", " "))
-
-    def test_a_third_colour_between_the_blocks_turns_the_junction_criterion_red_and_names_both_materials(self):
-        red = self.colour_of(0)
-        blue = self.colour_of(1)
-        self.assertEqual(junction_problems("the control arm", self.picture((red, blue)), self.materials), [],
-                         "the control arm is red to begin with, so the counter-proof below proves nothing")
-        problems = junction_problems("a doctored arm", self.picture((red, (120, 40, 120), blue)),
-                                     self.materials)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a picture with a band of a third colour between the two blocks went green")
-        for material in self.materials:
-            self.assertIn(material["name"], joined,
-                          "the red does not name %r among the two materials the junction is about:\n%s"
-                          % (material["name"], joined))
-        self.assertIn("(120, 40, 120)", joined,
-                      "the red does not say which colour it found between the blocks:\n%s" % joined)
-        print("[T163-reverse-junction] %s" % problems[0].replace("\n", " "))
-
-    def test_one_coloured_pixel_turns_the_cpu_grey_criterion_red_and_names_it(self):
-        grey = (85, 85, 85)
-        control = self.picture((grey, None))
-        self.assertEqual(grey_problems("the control arm", control, floor=10), [],
-                         "the control arm is red to begin with, so the counter-proof below proves nothing")
-        doctored = bytearray(control[3])
-        at = (control[1] // 2) * control[0] * control[2] + (control[0] // 2) * control[2]
-        red = self.colour_of(0)
-        doctored[at:at + 3] = bytes(red)
-        problems = grey_problems("a doctored frame", (control[0], control[1], control[2], bytes(doctored)),
-                                 floor=10)
-        joined = "\n".join(problems)
-        self.assertTrue(problems, "a frame with one coloured pixel went green: the grey criterion spins on"
-                                  " nothing")
-        self.assertIn(str(tuple(red)), joined)
-        print("[T163-reverse-grey] %s" % problems[0])
-
-    def test_a_picture_without_a_gradient_has_no_third_colour_at_all(self):
-        red = self.colour_of(0)
-        blue = self.colour_of(1)
-        self.assertEqual(len(stranger_pixels(self.picture((red, blue)), self.materials)), 0,
-                         "a picture of exactly the two material colours reports pixels of a third colour, so"
-                         " the counter the cpu arm is judged on counts everything")
-        self.assertEqual(len(stranger_pixels(self.picture((red, None, blue)), self.materials)), 0,
-                         "a gap of background between the two blocks was counted as a third colour: the"
-                         " background is not something the model paints")
 
 
 if __name__ == "__main__":

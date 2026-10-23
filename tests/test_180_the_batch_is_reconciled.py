@@ -18,6 +18,7 @@ bench 侧按名字取相位用的名字是产品自己声明的那张表里的�
 三，bench 侧按名字取的那几个相位名是产品自己声明的那张表里的名字；退掉的那一格
    （从前两件事共用一个名字）不许再出现在任何一份名单里。
    把一个名字换成它，同一段判读必须红。
+票 10 削过：删了3 条只做反证（旧协议号 / 旧 schema / 退役相位名）；留下的三条判的是三处同一个协议号、机读出口的 schema、以及 bench 侧按名字取的那几个相位。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
 """
 import json
 import os
@@ -110,49 +111,17 @@ class TheBatchIsReconciledTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T180] the protocol number: %s (the product, the test side, the packager)" % reported)
 
-    def test_a_protocol_number_that_is_not_this_batch_delivery_is_red_and_names_it(self):
-        control = protocol_problems(DELIVERED_PROTOCOL, DELIVERED_PROTOCOL, "the control arm")
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        problems = protocol_problems("mmdm.control/6", DELIVERED_PROTOCOL,
-                                     "the control port's own declaration (control_port.protocol)")
-        self.assertTrue(problems, "a protocol number that is not the one this delivery carries is judged as fine")
-        text = "\n".join(problems)
-        self.assertIn(DELIVERED_PROTOCOL, text, "when it goes red it has to name the number it expected: %s" % text)
-        self.assertIn("mmdm.control/6", text, "when it goes red it has to name the number it read: %s" % text)
-        print("[T180] counter-proof arm: red as it must be -- %s" % text)
-
     def test_the_outward_python_api_schema_moved_with_the_reading_cell(self):
         reported = self.payload.get("schema")
         problems = schema_problems(reported, DELIVERED_API_SCHEMA)
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T180] the outward machine-readable schema: %s" % reported)
 
-    def test_an_api_schema_that_moved_is_red_and_names_it(self):
-        control = schema_problems(DELIVERED_API_SCHEMA, DELIVERED_API_SCHEMA)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        problems = schema_problems("mmdm.api/10", DELIVERED_API_SCHEMA)
-        self.assertTrue(problems, "a schema number that moved is judged as fine")
-        text = "\n".join(problems)
-        self.assertIn(DELIVERED_API_SCHEMA, text, "when it goes red it has to name the number it expected: %s" % text)
-        self.assertIn("mmdm.api/10", text, "when it goes red it has to name the number it read: %s" % text)
-        print("[T180] counter-proof arm: red as it must be -- %s" % text)
-
     def test_the_bench_side_names_are_names_the_declaration_declares(self):
         names = bench_phase_names()
         problems = phase_name_problems("the bench item", names, self.declared)
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T180] the bench side reads these phases by name: %s" % json.dumps(sorted(names)))
-
-    def test_a_bench_side_name_the_declaration_does_not_have_is_red_and_names_it(self):
-        control = phase_name_problems("the bench item", bench_phase_names(), self.declared)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        broken = list(bench_phase_names()) + [RETIRED_PHASE]
-        problems = phase_name_problems("the bench item", broken, self.declared)
-        self.assertTrue(problems, "a name the declaration does not have is judged as fine")
-        text = "\n".join(problems)
-        self.assertIn(RETIRED_PHASE, text, "when it goes red it has to name the name it judged: %s" % text)
-        print("[T180] counter-proof arm: red as it must be -- %s" % text)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

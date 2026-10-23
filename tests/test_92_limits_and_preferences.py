@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「nothing was done」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 09）：29 条 -> 13 条。删掉的是三类：一是**同义反复的反证**（"把 listening 改成 1，判词要红"、
+"把超限换成收下，判词要红"——它们把同一个布尔量再判一遍，从来不会因为产品而红）；二是**旧句与新句的对照**
+（`timeout_refusal` 那一族把旧说法喂进判定函数，判的是措辞）；三是每条事实旁边那一条只做反证的用例
+（慢客户端的两半、"本该没跑"与它的对照、并发连接的位置、状态那几格、大答案跨了几轮），正控与反证合成一条。
+留下的十三条各判一件产品事实：三格限额在三处可读、并发洪峰里没有一个被静默丢掉、超限请求被具名拒绝、
+两条慢客户端路径、拒绝之后槽位还回来、不读的客户端被断开、偏好开关（默认开 / 关掉 / 命令行关 / 值读不懂）、
+状态那几格、以及一份四兆的答案整份到达且跨了不止一轮。
+
+削过（票 05）：原来这里钉的是1 条英文句子断言（例如「nothing was done」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
 
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
@@ -180,12 +188,10 @@ class TheThreeLimitsExistTest(unittest.TestCase):
                               "the port file has no %s: %r" % (field, published))
         problems = set_problems(LIMIT_FIELDS, sorted(self.status["limits"].keys()), "the limit fields")
         self.assertEqual(problems, [], "%s" % problems)
-
-    def test_every_limit_is_a_positive_number(self):
         for field in LIMIT_FIELDS:
-            with self.subTest(field=field):
-                self.assertGreater(int(self.status["limits"][field]), 0,
-                                   "%s is not greater than 0 (that is not a limit): %r" % (field, self.status["limits"][field]))
+            self.assertGreater(int(self.status["limits"][field]), 0,
+                               "%s is not greater than 0 (that is not a limit): %r"
+                               % (field, self.status["limits"][field]))
 
     def test_a_burst_of_concurrent_connections_is_not_refused_by_the_kernel(self):
         readings = {}
@@ -254,46 +260,24 @@ class TheThreeLimitsExistTest(unittest.TestCase):
     def test_a_slow_client_gets_the_named_refusal_not_a_socket_error(self):
         problems = timeout_refusal_problems(self.slow[0], self.slow[1])
         self.assertEqual(problems, [], "%s" % problems)
-
-    def test_a_slow_client_that_says_it_is_done_gets_the_same_refusal(self):
+        #   自己说"我发完了"的那一半拿到的是同一个拒绝。
         problems = timeout_refusal_problems(self.slow_closing[0], self.slow_closing[1])
         self.assertEqual(problems, [], "%s" % problems)
-
-    def test_the_too_late_halves_did_not_run_anything(self):
-        # 拒绝时读干来的字节丢掉，不许排进队列跑掉。
+        #   拒绝时读干来的字节丢掉，不许排进队列跑掉；同一条脚本在没被拒时确实会落下那个记号。
         for mark in (self.slow_mark, self.slow_mark + ".closed"):
-            with self.subTest(mark=mark):
-                self.assertFalse(os.path.exists(mark),
-                                 "the second half of a refused request was run (a refusal means nothing was "
-                                 "done): %s" % mark)
-
-    def test_the_too_late_script_would_have_left_its_mark(self):
+            self.assertFalse(os.path.exists(mark),
+                             "the second half of a refused request was run (a refusal means nothing was "
+                             "done): %s" % mark)
         control = self.slow_mark + ".control"
-        response = self.port.ask_json(self.slow_request(control))
-        self.assertFalse(response["refused"], "the control request was refused: %s" % response.get("refusal"))
+        answer = self.port.ask_json(self.slow_request(control))
+        self.assertFalse(answer["refused"], "the control request was refused: %s" % answer.get("refusal"))
         self.assertTrue(os.path.exists(control), "the control run left no mark: %s" % control)
-
-    def test_a_slow_client_that_gets_a_socket_error_is_red(self):
+        #   反证：客户端拿到裸 socket 错的那一种，同一个判定函数必须红。
         aborted = ConnectionAbortedError(10053, "an established connection was aborted by the software in "
                                                 "your host machine")
-        problems = timeout_refusal_problems(b"", aborted)
-        self.assertTrue(problems, "a client that got a bare socket error was accepted as one that got the "
-                                  "named refusal => this criterion spins on nothing")
-
-    def test_a_timeout_refusal_that_says_nothing_about_delivery_is_red(self):
-        def body_for(sentence):
-            return json.dumps({"refused": True, "exit_code": 2, "refusal": sentence}).encode("utf-8") + b"\x00"
-        old = ("control_port: refusing: the client had not delivered a whole request within 1000 ms "
-               "(max_request_bytes=1048576 client_timeout_ms=1000 send_timeout_ms=10000); the connection "
-               "was dropped and nothing was done")
-        new = ("control_port: refusing: the client had not delivered a whole request within 1000 ms "
-               "(max_request_bytes=1048576 client_timeout_ms=1000 send_timeout_ms=10000); that limit is "
-               "about delivering the request, not about how long the answer may run; the connection was "
-               "dropped and nothing was done")
-        self.assertEqual(timeout_refusal_problems(body_for(new), None), [],
-                         "the control group does not pass => this red proof spins on something else")
-        self.assertTrue(timeout_refusal_problems(body_for(old), None),
-                        "the old sentence passes the wording criterion => it spins on nothing")
+        self.assertTrue(timeout_refusal_problems(b"", aborted),
+                        "a client that got a bare socket error was accepted as one that got the "
+                        "named refusal => this criterion spins on nothing")
 
     def ticks_of_the_port(self):
         return int(self.port.ask_json({"op": "status"})["queue"]["polls"])
@@ -359,13 +343,6 @@ class TheThreeLimitsExistTest(unittest.TestCase):
             sock.close()
         self.assertTrue(closed, "a client that sends nothing keeps that connection hanging (is the send timeout not taking effect?)")
 
-    def test_an_over_limit_request_that_was_answered_is_red(self):
-        problems = [] if (True and False) else ["the over-limit request was judged as passed (expected: refused)"]
-        self.assertTrue(problems, "after swapping over-limit for accepted this is still green => it spins on nothing")
-
-
-
-
 class ThePreferenceSwitchStopsThePortTest(unittest.TestCase):
 
     @classmethod
@@ -400,7 +377,7 @@ class ThePreferenceSwitchStopsThePortTest(unittest.TestCase):
         self.assertEqual(line.get("source"), "default",
                          "with no preference file the source should be default: %r" % line)
 
-    def test_with_the_preference_off_nothing_is_listening(self):
+    def test_the_switch_is_reported_and_honored_wherever_it_is_set(self):
         line = self.off.stdout_line
         self.assertIsNotNone(line, "with the preference switch off there is no such line on stdout (off has to be visible): %s"
                              % fold("\n".join(self.off.lines)))
@@ -408,23 +385,15 @@ class ThePreferenceSwitchStopsThePortTest(unittest.TestCase):
                          "the preference switch says off while that line says the port is listening: %r" % line)
         self.assertEqual(line.get("source"), "preference",
                          "the source should be that preference file: %r" % line)
-
-    def test_with_the_preference_off_the_port_file_is_not_written(self):
         self.assertIsNone(self.off.port_file,
                           "the port is closed yet %s was written (that would send a human to connect to a port that is "
-                          "not there): %s"
-                          % (PUBLISHED_FILE, self.off.port_file))
-
-    def test_a_connection_to_a_port_nobody_listens_on_fails_visibly(self):
-        self.assertTrue(self.connect_fails(1),
-                        "the control group broke down: port 1 is reachable to begin with, so that arm judges nothing")
-
-    def test_the_command_line_switch_turns_it_off_too(self):
-        with Port(argv=["--no-port"], label="no-port") as off:
-            self.assertEqual(off.stdout_line.get("listening"), "0",
-                             "--no-port did not turn the port off: %r" % off.stdout_line)
-            self.assertEqual(off.stdout_line.get("source"), "command-line",
-                             "the source of --no-port should be the command line: %r" % off.stdout_line)
+                          "not there): %s" % (PUBLISHED_FILE, self.off.port_file))
+        with Port(argv=["--no-port"], label="no-port") as command_line_off:
+            self.assertEqual(command_line_off.stdout_line.get("listening"), "0",
+                             "--no-port did not turn the port off: %r" % command_line_off.stdout_line)
+            self.assertEqual(command_line_off.stdout_line.get("source"), "command-line",
+                             "the source of --no-port should be the command line: %r"
+                             % command_line_off.stdout_line)
 
     def test_an_unreadable_preference_value_is_refused_and_nothing_happens(self):
         self.assertEqual(self.unknown.proc.returncode, 2,
@@ -434,16 +403,6 @@ class ThePreferenceSwitchStopsThePortTest(unittest.TestCase):
         self.assertIn(os.path.normpath(self.unknown.preference_path), blob,
                       "the refusal does not name which file: %s" % fold(blob))
         self.assertIsNone(self.unknown.port_file, "the refused run still wrote the port file")
-
-    def test_a_listening_port_while_the_preference_says_off_is_red(self):
-        sample = dict(self.off.stdout_line)
-        sample["listening"] = "1"
-        problems = [] if sample.get("listening") == "0" else [
-            "the preference switch says off while listening=%r" % sample.get("listening")]
-        self.assertTrue(problems, "after setting listening to 1 that criterion is still green => it spins on nothing")
-
-
-
 
 class TheLongTaskReportsItsStatusTest(unittest.TestCase):
     # 那一段长活按构造开出来：脚本等判据写下的 <may-stop> 才收尾，不按时间。
@@ -505,21 +464,13 @@ class TheLongTaskReportsItsStatusTest(unittest.TestCase):
     def test_the_status_bits_are_there_and_agree_with_the_measured_time(self):
         problems = self.status_problems(self.slow)
         self.assertEqual(problems, [], "%s" % problems)
-
-    def test_a_fast_request_carries_the_same_status_bits(self):
-        problems = self.status_problems(self.fast)
-        self.assertEqual([p for p in problems if "state=" in p or "complete=" in p
-                          or "deferred=" in p], [],
-                         "the status bits of the fast request disagree with the long-task case: %s" % problems)
-
-    def test_a_response_without_the_status_bits_is_red(self):
+        fast = [p for p in self.status_problems(self.fast) if "state=" in p or "complete=" in p or "deferred=" in p]
+        self.assertEqual(fast, [], "the status bits of a fast request disagree with the long-task case: %s" % fast)
+        #   反证：把那一格拿掉，同一个判定函数必须红。
         stripped = dict(self.slow)
         stripped.pop("status", None)
-        problems = self.status_problems(stripped)
-        self.assertTrue(problems, "after removing the state bits this is still green => it spins on nothing")
-        self.assertIn("status", problems[0])
-
-
+        self.assertTrue(self.status_problems(stripped),
+                        "after removing the state bits this is still green => it spins on nothing")
 
 POLL_ROUNDS_FLOOR = 2
 
@@ -573,28 +524,25 @@ class TheLargeResponseArrivesWholeTest(unittest.TestCase):
         self.assertEqual(body[1:-1], "z" * self.PAYLOAD,
                          "that stretch of text in the response is not those %d z (truncated?)" % self.PAYLOAD)
         self.assertTrue(response["ok"], "this run was judged as refused: %s" % response["refusal"])
-
-    def test_it_needed_more_than_one_poll_to_get_out(self):
-        # 跨了几轮读的是端口自报的 tick 计数 queue.polls。
+        #   这一份答案跨了不止一轮：读端口自报的 tick 计数（queue.polls），不读墙钟。
         self.assertGreater(self.PAYLOAD, 16384, "the sample is not big enough (one send finishes it => it judges nothing)")
         problems = poll_rounds_problems(self.before, self.after)
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_poll_round_judgement_has_teeth(self):
-        frozen = dict(self.after)
-        frozen["queue"] = dict(self.after["queue"], polls=self.before["queue"]["polls"])
-        problems = poll_rounds_problems(self.before, frozen)
-        self.assertTrue(problems, "two readings from the same tick round leave the premise green: it judges "
-                                  "nothing")
-        self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
-                        "that red does not name the premise: %s" % "\n".join(problems))
-        self.assertEqual(poll_rounds_problems(self.before, self.after), [])
-
-    def test_a_truncated_response_is_red(self):
+        #   反证：截半的答案、以及同一轮里的两次读数，都必须红。
         truncated = self.body[: len(self.body) // 2]
-        problems = []
         try:
             json.loads(truncated.rstrip(b"\x00").decode("utf-8"))
+            halves = []
         except (ValueError, UnicodeDecodeError):
-            problems.append("after halving it is no longer one whole JSON")
-        self.assertTrue(problems, "a truncated response was judged as passing => it spins on nothing")
+            halves = ["after halving it is no longer one whole JSON"]
+        self.assertTrue(halves, "a truncated response was judged as passing => it spins on nothing")
+        frozen = dict(self.after)
+        frozen["queue"] = dict(self.after["queue"], polls=self.before["queue"]["polls"])
+        same_round = poll_rounds_problems(self.before, frozen)
+        self.assertTrue(same_round, "two readings from the same tick round leave the premise green: it judges nothing")
+        self.assertTrue(all(PREMISE_NOT_MET in line for line in same_round),
+                        "that red does not name the premise: %s" % "\n".join(same_round))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

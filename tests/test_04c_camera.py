@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「is before --start」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「is before --start」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。票 09/10 削过：删了2 条只做反证（改一个字节判往返、把约定的投影弄坏判这一条有分辨力）；相机那一族留下的十五条判的是盘上字节与相机矩阵的解析值。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""
 import json
 import os
 import shutil
@@ -227,22 +228,6 @@ class CameraDumpRoundTripTest(unittest.TestCase):
                          "the whole file must be byte-for-byte identical (source %d bytes sha256=%s / written back %d bytes sha256=%s)"
                          % (len(source_bytes), CAM_AUTHORED_SHA, len(out_bytes), sha256_of(out)))
 
-    def test_the_round_trip_check_catches_one_flipped_byte(self):
-        source = os.path.join(FIXTURES, "camera-only.vmd")
-        out = work_file("camera-only.mdm.vmd")
-        proc = run_mmdm("camera_dump", "--motion", source, "--output", work_file("camera-only.jsonl"),
-                        "--rewrite", out)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        tampered = bytearray(read_bytes(out))
-        layout = vmd_layout(tampered)
-        position = layout["camera_off"] + CAMERA_INTERP_OFFSET + 1
-        self.assertEqual(tampered[position], MMD_DEFAULT_GROUP[1],
-                         "the 2nd interpolation byte of the first camera key: the default block (x1,x2,y1,y2) = (20,107,20,107)")
-        tampered[position] ^= 0x01
-        self.assertNotEqual(bytes(tampered), read_bytes(source), "changing one byte has to be caught")
-
-
-
 class CameraSamplingAnalyticTest(unittest.TestCase):
     ASPECT = 16.0 / 9.0
     FRAME0_EYE = (-25.444342, 15.222302, 50.862529)
@@ -418,17 +403,6 @@ class CameraTwoFunctionIndependenceTest(unittest.TestCase):
             self.assertIn(',"projection":[', b)
             self.assertNotIn("view", a, "no matrix may appear when --aspect is not given")
         self.assertGreater(len(plain_lines), 0)
-
-    def test_the_projection_convention_check_has_discriminating_power(self):
-        f = FOV_VERTICAL_30
-        vertical = (f / self.ASPECT, f)
-        horizontal = (f, f * self.ASPECT)
-        self.assertGreater(abs(vertical[0] - horizontal[0]), 1.0)
-        self.assertGreater(abs(vertical[1] - horizontal[1]), 1.0)
-        self.assertAlmostEqual(vertical[0], 2.099278579, places=6)
-        self.assertAlmostEqual(vertical[1], 3.732050808, places=6)
-        self.assertAlmostEqual(horizontal[0], 3.732050808, places=6)
-        self.assertAlmostEqual(horizontal[1], 6.6347569912335596, places=6)
 
     def test_dump_is_byte_reproducible(self):
         first = work_file("repro-1.jsonl")

@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""削过（票 09）：原来 12 条判三件事，其中一件不是事实——「两个视口入口把 --preview 那一行帮助逐字渲染成
+时间轴那一族的同一行」判的是帮助页的措辞（合法改写就红，而"这个入口声明了 --preview"由 test_87 的两向
+对账判），整族删掉。剩下两件各收成一条：同一份视口脚本在两个合法预览下每一面读的都是这一次要的模式
+（含两次的世界起点不同），与一个不在合法值里的名字被具名拒绝、什么都没做；两条都把自己的反证带在
+同一条用例里（喂另一臂的读数 / 少点一个合法值）。要重新立逐字那一半：产品把参数表作为一格读数报出来，
+那时两边比的是读数，不是渲染出来的句子。
+"""
 
 import json
 import os
@@ -16,7 +23,6 @@ if HERE not in sys.path:
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_lamb, require_miku  # noqa: E402
-from api_json_support import entry_page_text  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -30,10 +36,6 @@ LEGAL = (EXPORT, REAL_TIME)
 # 名字到世界起点的映射：期望值就是 start-frame 与 current-state 这两个起点本身
 WORLD_START = {EXPORT: "start-frame", REAL_TIME: "current-state"}
 BAD_NAME = "realtime"
-
-PARAMETER = "preview"
-GIZMO_ENTRIES = ("gizmo_probe", "gizmo_window")
-TIMELINE_ENTRY = "timeline_window"
 
 VIEWPORT_SCRIPT = ("pick:640,300",
                    "drag:translate_x:world:axis:0:600,150:700,150",
@@ -194,59 +196,9 @@ def refusal_problems(label, blob, exit_code, stdout_empty, product_written, bad_
     return problems
 
 
-def first_difference(left, right):
-    for index, pair in enumerate(zip(left, right)):
-        if pair[0] != pair[1]:
-            return index + 1
-    return min(len(left), len(right)) + 1
-
-
-def row_fields(row):
-    match = ROW.match(row or "")
-    if match is None:
-        return None
-    return (match.group("token"), match.group("state"), match.group("help") or "")
-
-
-def param_row(entry_help, name):
-    lines = (entry_help or "").split("\n")
-    if "params:" not in lines:
-        return ""
-    for row in lines[lines.index("params:") + 1:]:
-        if not row.strip():
-            break
-        if row.startswith("  --" + name + " "):
-            return row.rstrip()
-    return ""
-
-
-def word_for_word_problems(label, reference_entry, reference_row, entry, row):
-    problems = []
-    if not reference_row:
-        problems.append("%s: the entry %r renders no --%s row at all" % (label, reference_entry, PARAMETER))
-    if not row:
-        problems.append("%s: the entry %r renders no --%s row at all" % (label, entry, PARAMETER))
-    if problems:
-        return problems
-    fields = (("the name", 0), ("requiredness", 1), ("the help sentence", 2))
-    for what, index in fields:
-        left = row_fields(reference_row)
-        right = row_fields(row)
-        if left is None or right is None:
-            problems.append("%s: a row of the parameter table is not \"name ... state ... help\": %r vs %r"
-                            % (label, reference_row, row))
-            break
-        if left[index] != right[index]:
-            problems.append("%s: the entry %r renders %s of --%s as %r while %r renders %r"
-                            " (from character %d onward it drifts)"
-                            % (label, entry, what, PARAMETER, right[index], reference_entry, left[index],
-                               first_difference(left[index], right[index])))
-    return problems
-
-
-
-
 class TheSameViewportScriptInBothModesTest(unittest.TestCase):
+    """一份视口脚本在两个合法预览下各跑一次：每一面（JSON 报告、收尾那一行）读的都是这一次要的那个模式，
+    而且两次读到的世界起点不同（否则"两个模式"只是同一个模式的两个名字）。末尾是本条自己的反证。"""
 
     @classmethod
     def setUpClass(cls):
@@ -263,7 +215,8 @@ class TheSameViewportScriptInBothModesTest(unittest.TestCase):
     def arm(self, name):
         return self.arms[name]
 
-    def test_both_runs_finish_and_every_op_of_the_script_runs(self):
+    def test_every_face_of_each_run_reads_the_mode_that_run_asked_for(self):
+        starts = []
         for name in LEGAL:
             with self.subTest(preview=name):
                 proc, document = self.arm(name)
@@ -271,66 +224,43 @@ class TheSameViewportScriptInBothModesTest(unittest.TestCase):
                                  "the same viewport script did not run to the end under --preview %s (rc=%d): %s"
                                  % (name, proc.returncode, fold(text_of(proc))))
                 problems = every_op_ran(document)
+                missing = [kind for kind in SCRIPT_KINDS if kind not in op_kinds(document)]
+                if missing:
+                    problems.append("the run under --preview %s did not run %s (it ran %s)"
+                                    % (name, missing, op_kinds(document)))
+                problems += mode_problems("the JSON report of the --preview %s run" % name, name,
+                                          document_facts(document))
+                problems += mode_problems("the closing line of the --preview %s run" % name, name,
+                                          summary_facts(proc.stdout))
+                problems += same_mode_problems("the two faces of the --preview %s run" % name,
+                                               (("JSON report", document_facts(document)),
+                                                ("closing summary line", summary_facts(proc.stdout))))
                 self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_script_really_picked_dragged_and_struck_a_key(self):
-        for name in LEGAL:
-            with self.subTest(preview=name):
-                kinds = op_kinds(self.arm(name)[1])
-                missing = [kind for kind in SCRIPT_KINDS if kind not in kinds]
-                self.assertEqual(missing, [],
-                                 "the run under --preview %s did not run %s (it ran %s)"
-                                 % (name, missing, kinds))
-
-    def test_each_run_reports_its_own_preview(self):
-        for name in LEGAL:
-            with self.subTest(preview=name):
-                problems = mode_problems("the --preview %s run" % name, name,
-                                         document_facts(self.arm(name)[1]))
-                self.assertEqual(problems, [], "\n".join(problems))
-        starts = sorted(document_facts(self.arm(name)[1])[1] for name in LEGAL)
-        self.assertEqual(starts, sorted(WORLD_START.values()),
+                starts.append(document_facts(document)[1])
+        self.assertEqual(sorted(starts), sorted(WORLD_START.values()),
                          "the two modes report the same world start %s: the two runs are not two modes" % starts)
 
-    def test_a_run_that_reports_the_other_preview_turns_that_criterion_red(self):
+        #   反证：这一条判的是"读数说它在这一个模式里"，所以把另一臂的读数喂进来必须红并点名两个模式。
         control = mode_problems("the --preview %s run" % REAL_TIME, REAL_TIME,
                                 document_facts(self.arm(REAL_TIME)[1]))
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        drifted = document_facts(self.arm(EXPORT)[1])
-        problems = mode_problems("the --preview %s run" % REAL_TIME, REAL_TIME, drifted)
-        self.assertTrue(problems, "a real-time run that reports the export preview is still judged as fine")
-        joined = "\n".join(problems)
-        self.assertIn(REAL_TIME, joined)
-        self.assertIn(EXPORT, joined)
-
-    def test_the_report_and_the_closing_line_read_the_same_mode(self):
-        for name in LEGAL:
-            with self.subTest(preview=name):
-                proc, document = self.arm(name)
-                faces = (("JSON report", document_facts(document)),
-                         ("closing summary line", summary_facts(proc.stdout)))
-                problems = same_mode_problems("the two faces of the --preview %s run" % name, faces)
-                self.assertEqual(problems, [], "\n".join(problems))
-                problems = mode_problems("the closing summary line of the --preview %s run" % name, name,
-                                         summary_facts(proc.stdout))
-                self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_closing_line_that_names_another_mode_turns_that_criterion_red(self):
+        drifted = mode_problems("the --preview %s run" % REAL_TIME, REAL_TIME,
+                                document_facts(self.arm(EXPORT)[1]))
+        self.assertTrue(drifted, "a real-time run that reports the export preview is still judged as fine")
+        self.assertIn(REAL_TIME, "\n".join(drifted))
+        self.assertIn(EXPORT, "\n".join(drifted))
         proc, document = self.arm(REAL_TIME)
-        faces = (("JSON report", document_facts(document)),
-                 ("closing summary line", summary_facts(proc.stdout)))
-        control = same_mode_problems("the two faces", faces)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        problems = same_mode_problems("the two faces",
-                                      (("JSON report", document_facts(document)),
-                                       ("closing summary line", (EXPORT, WORLD_START[EXPORT]))))
-        self.assertTrue(problems, "a closing line that names the other preview is still judged as fine")
-        joined = "\n".join(problems)
-        self.assertIn(EXPORT, joined)
-        self.assertIn(REAL_TIME, joined)
+        crossed = same_mode_problems("the two faces",
+                                     (("JSON report", document_facts(document)),
+                                      ("closing summary line", (EXPORT, WORLD_START[EXPORT]))))
+        self.assertTrue(crossed, "a closing line that names the other preview is still judged as fine")
+        self.assertIn(EXPORT, "\n".join(crossed))
+        self.assertIn(REAL_TIME, "\n".join(crossed))
 
 
 class AnUnknownNameIsRefusedByNameTest(unittest.TestCase):
+    """一个不在那一对合法值里的 --preview：拒绝要说清它拿到的是什么、合法的是哪两个，而且什么都没做。
+    末尾是同一条判定函数对着改坏了的读数（少点一个合法值 / 被当成 rc=0 收下）的反证。"""
 
     @classmethod
     def setUpClass(cls):
@@ -350,20 +280,16 @@ class AnUnknownNameIsRefusedByNameTest(unittest.TestCase):
         return refusal_problems("the refused --preview name", self.blob, self.proc.returncode,
                                 self.proc.stdout == "", self.left_a_product, BAD_NAME)
 
-    def test_the_refusal_names_the_value_it_got_and_both_legal_names(self):
+    def test_the_refusal_names_the_value_it_got_and_both_legal_names_and_does_nothing(self):
         problems = self.problems()
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_nothing_was_done(self):
         self.assertEqual(self.proc.stdout, "",
                          "a refusal means nothing was done: stdout must not carry half a screen of output: %s"
                          % fold(self.proc.stdout, 300))
         self.assertFalse(self.left_a_product,
                          "the refused run left a product behind: %s" % self.product)
 
-    def test_a_refusal_that_names_only_one_legal_name_turns_that_criterion_red(self):
-        control = self.problems()
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
+        #   反证：少点一个合法值、或把"收下了"当成读数，这条判定必须红并点名。
         for victim in LEGAL:
             with self.subTest(missing=victim):
                 problems = refusal_problems("the refused --preview name",
@@ -375,63 +301,6 @@ class AnUnknownNameIsRefusedByNameTest(unittest.TestCase):
         fell_back = refusal_problems("the refused --preview name", self.blob, 0, True, True, BAD_NAME)
         self.assertTrue(fell_back, "an unknown name that was ACCEPTED (rc=0) is still judged as fine")
         self.assertIn("exit_code", "\n".join(fell_back))
-
-
-class TheTwoFamiliesDeclareTheSameRowTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        os.makedirs(TMP, exist_ok=True)
-        cls.help = {}
-        for name in (TIMELINE_ENTRY,) + GIZMO_ENTRIES:
-            proc = run_gui("--help", name)
-            if proc.returncode != 0:
-                raise AssertionError("mmdm_gui --help %s is not green (rc=%d): %s"
-                                     % (name, proc.returncode, fold(text_of(proc))))
-            cls.help[name] = entry_page_text(proc, name)
-        cls.reference_row = param_row(cls.help[TIMELINE_ENTRY], PARAMETER)
-        if not cls.reference_row:
-            raise AssertionError("the entry %r renders no --%s row at all: %s"
-                                 % (TIMELINE_ENTRY, PARAMETER, fold(cls.help[TIMELINE_ENTRY])))
-        print("[T113] %s renders: %r" % (TIMELINE_ENTRY, cls.reference_row))
-        for name in GIZMO_ENTRIES:
-            print("[T113] %s renders: %r" % (name, param_row(cls.help[name], PARAMETER)))
-
-    def test_every_viewport_entry_renders_the_timeline_familys_row_word_for_word(self):
-        for name in GIZMO_ENTRIES:
-            with self.subTest(entry=name):
-                problems = word_for_word_problems("the --%s row" % PARAMETER, TIMELINE_ENTRY,
-                                                  self.reference_row, name,
-                                                  param_row(self.help[name], PARAMETER))
-                self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_row_that_drifted_by_one_word_turns_that_criterion_red(self):
-        entry = GIZMO_ENTRIES[0]
-        row = param_row(self.help[entry], PARAMETER)
-        control = word_for_word_problems("the --%s row" % PARAMETER, TIMELINE_ENTRY,
-                                         self.reference_row, entry, row)
-        self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
-        fields = row_fields(row)
-        self.assertIsNotNone(fields, "the row of %r does not look like a row of a parameter table: %r"
-                             % (entry, row))
-        token, state, help_text = fields
-        victim = "the" if "the" in help_text else help_text[:4]
-        drifted = (token, state, help_text.replace(victim, "a", 1))
-        self.assertNotEqual(drifted, fields, "this sample shows no change => the counter-evidence spins on nothing")
-        problems = word_for_word_problems("the --%s row" % PARAMETER, TIMELINE_ENTRY, self.reference_row,
-                                          entry, "  " + token + "  " + state + "  " + drifted[2])
-        self.assertTrue(problems, "after swapping one word the word-for-word criterion is still green")
-        joined = "\n".join(problems)
-        self.assertIn(entry, joined)
-        self.assertIn("help sentence", joined)
-        self.assertIn("from character", joined)
-
-    def test_a_missing_row_turns_that_criterion_red_and_names_the_entry(self):
-        entry = GIZMO_ENTRIES[-1]
-        problems = word_for_word_problems("the --%s row" % PARAMETER, TIMELINE_ENTRY, self.reference_row,
-                                          entry, "")
-        self.assertTrue(problems, "an entry that renders no --%s row at all is still judged as fine" % PARAMETER)
-        self.assertIn(entry, "\n".join(problems))
 
 
 if __name__ == "__main__":

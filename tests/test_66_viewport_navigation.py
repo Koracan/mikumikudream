@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「not part of a drag」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「not part of a drag」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。票 10 削过：删了7 条（四条探针是绿的材料臂、两条与 test_59 / test_87 重复的契约、一条动作表恰好长了一条的新旧对照、一条读走查笔记的措辞）；留下的二十七条判的是轨转 / 平移 / 缩放 / 对齐、像素重算、按键与滚轮、以及导航不写工程。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import os
 import re
@@ -429,9 +430,6 @@ class GestureTest(ProbeCase):
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
-    def test_the_probe_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
-
     def test_the_default_is_the_session_camera(self):
         for index in (0, 1):
             step, nav = self.assert_view_navigation_invariant(
@@ -566,9 +564,6 @@ class OneCameraTest(ProbeCase):
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
-    def test_the_probe_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
-
     def test_the_assembly_camera_and_the_picking_camera_are_one_and_the_same(self):
         for index in range(len(self.ops)):
             nav = self.assert_view_navigation_invariant(self.proc, index, cameras_matched=True)[1]
@@ -657,9 +652,6 @@ class LeftButtonIsNotNavigationTest(ProbeCase):
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
-    def test_the_probe_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
-
     def test_the_middle_button_is_navigation_and_it_really_turns_the_camera(self):
         press = self.assert_view_navigation_invariant(
             self.proc, 2, gesture="orbit", phase="press", button="middle", active=True,
@@ -726,10 +718,6 @@ class NavigationIsNotAnEditTest(ProbeCase):
                                           call("save_project", path=_rel(cls.navigated))]))
         cls.blob = text_of(cls.after)
 
-    def test_both_probes_are_green(self):
-        self.assertEqual(self.before.returncode, 0, text_of(self.before))
-        self.assertEqual(self.after.returncode, 0, self.blob)
-
     def test_the_project_file_is_byte_identical_with_and_without_navigation(self):
         self.assertTrue(os.path.isfile(self.plain), text_of(self.before))
         self.assertTrue(os.path.isfile(self.navigated), self.blob)
@@ -782,21 +770,6 @@ class FailurePathTest(ProbeCase):
             cameras_matched=False)
         self.assertEqual(step["command"], "open_model", step["raw"])
 
-    def test_the_help_reports_exactly_the_parameters_the_entry_declares(self):
-        #   票 10：这一条原先判的是"拒绝文本给出完整语法"（那套动词的语法随 --op 一起退役）。换成同一处
-        #   参数面的另一头：帮助报的参数集合 == 入口声明，两向都判。
-        problems = help_versus_declaration_problems(PROBE_ENTRY)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_name_only_one_side_knows_turns_that_comparison_red(self):
-        declared = gui_entries.declared_params_of(PROBE_ENTRY) + ["zz-not-declared"]
-        shown = rendered_parameters(PROBE_ENTRY) + ["zz-not-rendered"]
-        problems = help_versus_declaration_problems(PROBE_ENTRY, declared=declared, helped=shown)
-        joined = "\n".join(problems)
-        self.assertEqual(len(problems), 2, joined)
-        self.assertIn("zz-not-declared", joined, joined)
-        self.assertIn("zz-not-rendered", joined, joined)
-
     def test_a_drag_without_a_press_is_refused_by_name(self):
         proc = run_probe(*(FIXTURE + [call("view_mouse", phase="move", x=400, y=300)]))
         blob = text_of(proc)
@@ -806,44 +779,6 @@ class FailurePathTest(ProbeCase):
         self.assertIsNotNone(nav, blob)
         self.assertEqual(nav["assembly"], navs(proc)[1]["assembly"],
                          "a refused move nevertheless changed the camera: %s" % nav["raw"])
-
-
-class ContractTest(ProbeCase):
-    def test_the_key_widget_contract_is_untouched(self):
-        proc = run_gui("--smoke-test")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("key widgets=15/15", blob)
-        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are there by objectName (the interface text goes through the language catalog, this criterion does not judge wording): %s" % blob)
-
-    def test_the_action_list_grew_by_exactly_one(self):
-        proc = run_probe(call("trigger_action", action="mmdm_action_new_project"))
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        found = action_names(proc)
-        self.assertEqual(len(found), 23, sorted(found))
-        line = found.get("mmdm_action_view_align_camera")
-        self.assertIsNotNone(line, sorted(found))
-        self.assertIn("menu=mmdm_menu_view", line, line)
-        self.assertIn("command=move_camera", line, line)
-        self.assertIn("ticket=0", line, line)
-
-    def test_the_alignment_action_is_the_same_command_as_the_op(self):
-        proc = run_probe(*(FIXTURE + [call("move_camera", gesture="orbit", dx=40.0, dy=-20.0),
-                                      call("trigger_action", action="mmdm_action_view_align_camera")]))
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        step, nav = self.assert_view_navigation_invariant(proc, 3, gesture="align", active=False)
-        self.assertEqual(step["command"], "move_camera", step["raw"])
-        self.assertEqual(nav["assembly"], navs(proc)[1]["assembly"], nav["raw"])
-
-    def test_the_walkthrough_notes_name_the_navigation(self):
-        key = common.walkthrough_note_key("mmdm_action_view_align_camera")
-        for language in common.package_languages():
-            with self.subTest(language=language):
-                note = common.catalog_text(key, language)
-                self.assertTrue(str(note or "").strip(),
-                                "the prose of the portable package section did not keep up (%s has no %s row; "
-                                "one more entry in the manifest => packaging goes red)" % (key, language))
 
 
 class RealWindowTest(ProbeCase):

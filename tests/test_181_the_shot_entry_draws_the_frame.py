@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 10 削过：删了1 条只做反证（把模型挪到相机背后判它红）；留下的四条判的是 shot 里有模型、上传的那一批就是装配的那一批、模型占视口的份额与整窗图一致、以及离屏判否不留 PNG。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""
 # WINDOW-MODULE: 本模块起窗口进程（真窗口上画出来的那一帧只有真窗口才有），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """真窗口上 viewport_render --shot 写下的那张图，就是它当帧画的那一帧。
 
@@ -251,18 +253,6 @@ class TheShotEntryDrawsTheFrameTest(unittest.TestCase):
         window = model_reading(self.window_picture, self.window["rect"], colours)
         problems = share_problems(shot, window)
         self.assertEqual(problems, [], "%s" % problems)
-
-    def test_a_picture_without_the_model_is_red_and_names_it(self):
-        """反证：把模型挪到相机背后再画一张，那一张里没有模型 —— 头一条判据在它上面必须红，
-        并且点名图里没有模型像素。"""
-        _differing, colours = self.model_pixels()
-        empty = model_reading(self.empty_picture, (0, 0, self.empty_picture["width"],
-                                                   self.empty_picture["height"]), colours)
-        problems = share_problems(empty, empty)
-        self.assertTrue(problems,
-                        "a picture with no model in it is still green: this criterion cannot see an"
-                        " empty scene")
-        self.assertIn("no model pixels", " ".join(problems), "%s" % problems)
 
     def test_the_offscreen_platform_still_refuses_by_name_and_leaves_no_png(self):
         blob = self.offscreen["blob"]
