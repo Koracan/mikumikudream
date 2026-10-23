@@ -357,14 +357,6 @@ class BothShimsWorkOnPathAloneTest(unittest.TestCase):
     def setUpClass(cls):
         cls.package = STAGE
 
-    def test_the_package_ships_two_shims_and_no_cmd_script(self):
-        shipped = sorted(os.listdir(os.path.join(self.package, "mcp")))
-        self.assertEqual(shipped, sorted(SHIM_FILES),
-                         "the shipped shim set is not the two shims plus the program: %s" % shipped)
-        for name in shipped:
-            self.assertFalse(name.lower().endswith((".cmd", ".bat")),
-                             "%s is a cmd script: cmd code pages are a real Windows problem" % name)
-
     def test_the_bash_shim_answers_with_only_its_folder_on_path(self):
         listed = run_bash_shim(self.package, ["list"], by_name=True)
         self.assertEqual(listed.returncode, 0, "the bash shim found no command to run: %s"

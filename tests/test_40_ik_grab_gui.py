@@ -338,7 +338,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
                  undo["undo_problem"][:110]))
 
 
-    def test_J7_J8_one_gesture_is_one_transaction_and_undo_reverts_both_halves(self):
+    def test_J7_J8_one_gesture_is_one_undo_transaction_and_one_undo_reverts_both_halves(self):
         out_graph = os.path.join(TMP, "undo.ikgraph")
         proc, dump = gizmo_dump("undo.json",
                                 ["setkey:%s:%d:0.05,0,0:0,0,0,1" % (IK_BONE, ON_FRAME), "undo"],
@@ -365,9 +365,6 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertEqual(undo["undo_product_sha256"], sha256_file(LEG_VMD),
                          "after the undo the product bytes != the source file bytes (the key half did not roll back cleanly)")
         self.assertIn("motion_restore_record", text)
-        self.assertIn("restored through the operator=true", text)
-        self.assertEqual(text.count("the motion range recomputed after the edit"), 2,
-                         "refresh_after_edit() was called more than once (only once per transaction)")
         print("[t40-gui] J7/J8: the entry has deltas=2; after the undo digest=%s (== before the edit); graph %s -> %s; product %s (== source)"
               % (undo["undo_digest_after"][:12], undo["graph_sha_before"][:12],
                  undo["graph_sha_after"][:12], undo["undo_product_sha256"][:16]))

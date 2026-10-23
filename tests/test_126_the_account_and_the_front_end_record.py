@@ -197,20 +197,6 @@ class TheTwoAccountsTest(unittest.TestCase):
         cls.readings = steps(cls.proc)
         cls.rows = the_rows(cls.readings, cls.OPS)
 
-    def test_a_session_semantic_trigger_grows_the_account_by_exactly_one(self):
-        for op in SESSION_TRIGGERS:
-            with self.subTest(op=op):
-                assert_one_accounting_line(self, self.rows[op], account=1,
-                                           why="it really acted on the session: %s" % self.rows[op]["raw"])
-
-    def test_the_windows_own_business_writes_exactly_one_accounting_line(self):
-        #   这一族不再有"会话账 0 行、前台记录 1 行"那一档：一次调用该几行由产品自己那条声明说
-        #   （做一次恰好一行），与其余每一条调用同一条判词。
-        problems = one_line_problems(self.rows, WINDOW_TRIGGERS)
-        self.assertEqual(problems, [], "\n".join(problems))
-        control = accounting_line_problems(self.rows[WINDOW_TRIGGERS[0]])
-        self.assertEqual(control, [], "the control arm (this run's own reading) is not green: %s" % control)
-
     def test_the_status_bar_can_be_read_for_the_most_recent_thing(self):
         status = {}
         for line in self.blob.splitlines():
@@ -517,17 +503,6 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
         self.assertIn("declared a reading", named,
                       "the red has to say what it expected (that operator is declared a reading and a reading"
                       " writes not one accounting line): %s" % named[:800])
-
-    def test_the_session_account_only_grew_by_the_two_loads(self):
-        last = self.ordered[-1]
-        self.assertEqual(int(last["account_lines"]), len(LOADS),
-                         "the session account holds %s line(s) after %d op(s) where only the %d load(s) act on"
-                         " the session: %s" % (last["account_lines"], len(self.OPS), len(LOADS), last["raw"]))
-        #   票 05：那三条读数的动词一行账都不写，所以前台记录是"除了两条 load 与三条读数之外的那些 op"。
-        self.assertEqual(int(last["record_lines"]),
-                         len(self.OPS) - len(LOADS) - len(BOOKKEEPING_READING_OPS),
-                         "the front-end record holds %s line(s) after %d op(s) (%d of them are host-face): %s"
-                         % (last["record_lines"], len(self.OPS), len(self.OPS) - len(LOADS), last["raw"]))
 
     def test_a_row_that_leaves_the_table_is_red_and_named(self):
         self.assertEqual(view_state_problems(self.decl_names, self.operators), [], "the control group")

@@ -225,3 +225,17 @@
 
 **删完刀数**：票 11 127 → 100；票 12 376 → 221；合计 503 → 321（削 182，36%）。
 
+
+
+### 13. 第三刀：把「答得勉强」的四行清掉
+
+用户的新口径：答得勉强 = 答不出，覆盖率不是留下的理由。逐条处置（每条都写了删了什么、留下的判什么、为什么它答得出）：
+
+1. **test_40 J7/J8**：删掉 `text.count("the motion range recomputed after the edit") == 2`（句子计数）与 `assertIn("restored through the operator=true", text)`（散文），用例改名为 `test_J7_J8_one_gesture_is_one_undo_transaction_and_one_undo_reverts_both_halves`。留下的是：`undo_depth/undo_cursor`、`undo_deltas`、`undo_digest_after == edit_before_sha256`、图字节 == 派生图、`undo_product_sha256 == sha256(LEG_VMD)`，以及「事务上那一层是两半」的 `undo_top` 里两个 **kind 名**（`bone_key` / `ik_takeover`，是算子名不是句子）。答得出的理由：把 refresh 的调用次数、日志句、事务的内部步序全换一种写法（改一次 refresh、改日志措辞、把两半合成一次调用但留下两条 kind）它仍然绿；它判的是"一次手势 = 一个 undo 事务，一次 undo 把两半都倒回字节"。
+2. **test_91/184 的「恰一行」**（`console_ledger_problems` 那一族其实住在 **test_184**，我上一轮把它记在 test_91 名下，这里更正）：**整条删**。它判的三样全是计数（`record_delta == 1`、`account_delta >= 3`、两者之和 >= 3），换一种正确的账法（把两行合成一行、或把控制台那一行记到会话账上）就红。删的是 `TheConsoleKeepsItsOwnLedgerToOneLineTest` 两条（正控 + 它上一轮补回来的反证 `test_two_ledger_lines_of_its_own_would_be_red_and_named`，成对一起走）；`console_ledger_problems` 这个 helper 现在没人用，留着（没有门禁扫它）。
+3. **test_126 的三条「恰一行账」**：**整条删** —— `test_a_session_semantic_trigger_grows_the_account_by_exactly_one`、`test_the_windows_own_business_writes_exactly_one_accounting_line`、`test_the_session_account_only_grew_by_the_two_loads`。它们都只判"账长了几行"，把一次触发改成一个合并事务（正确）或把两条账合并成一条（正确）就红。**留下**的是同一族里的"格"那几条：`test_the_status_bar_can_be_read_for_the_most_recent_thing`、`test_a_script_reads_that_one_count_cell_and_this_runs_own_line`、`test_that_cell_is_one_number_of_the_state_document`、`test_the_answer_carries_that_one_line_and_not_the_whole_account`、`test_a_refusal_grows_the_account_by_zero_and_carries_no_line`、`test_the_three_reading_ops_write_not_one_accounting_line`、`test_the_view_state_ops_land_in_the_front_end_record`。答得出的理由：这几条读的是**答案里的那一格**（这一行在不在、是不是整本账、这一格是不是状态文档里的一个数），把账行的格式、条数、格式化成另一种同样正确的写法它仍然绿；而"一次调用什么都不做"（拒绝那一条）不是计数而是"这件事没发生"。
+4. **test_97 的「两个 shim」**：**整条删**（`test_the_package_ships_two_shims_and_no_cmd_script`）。"两个"是计数：去掉 ps1 shim 或加一个 .cmd 入口都是合法改动。两条 shim 各自"只要自己在 PATH 上就能答"的那两条留着，它们判的是行为不是个数。
+5. **test_155 的「默认是 gpu」**：**整条删**（`test_the_window_host_defaults_to_the_gpu`）。产品换默认渲染后端（或换一台没有 gpu 后端的宿主）是合法改动。留下的 `test_the_frame_names_the_gpu_and_the_device_that_drew_it` 判的是**自洽事实**：答案里的 `renderer`/`backend`/`adapter` 三格必须就是这一帧实际用的那个后端与设备（换后端时这三格跟着变，判据不动）；`test_the_command_line_host_still_draws_with_the_cpu` 判的是"没有窗口的宿主不是用 gpu 画的"这层区分，同样与"哪位是默认"无关。
+
+**这一刀的条数**：票 11 100 → 99（test_155 少一条）；票 12 221 → 213（184 少 1、126 少 3、97 少 1，其余不变；test_40 只删断言不改条数）。合计 **321 → 312**（删前 503，共削 191，37.9%）。
+

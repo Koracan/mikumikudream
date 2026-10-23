@@ -271,11 +271,6 @@ class TheWindowRunDrawsWithTheGpuTest(unittest.TestCase):
                         % (path, fold(json.dumps(self.gpu_answer), 600)))
         return png_pixels(path)
 
-    def test_the_window_host_defaults_to_the_gpu(self):
-        print("[T155] the window host's render device: %r" % (self.before.get("render_device"),))
-        problems = cell_problems("the window host", self.before, GPU)
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_the_frame_names_the_gpu_and_the_device_that_drew_it(self):
         print("[T155] the window run's frame: %s" % fold(json.dumps(answer_fields(self.gpu_answer))))
         problems = renderer_problems("the window run", self.gpu_answer, GPU, device_facts=True)

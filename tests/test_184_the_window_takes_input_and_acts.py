@@ -551,34 +551,6 @@ class PlayMovesTheSessionNotOnlyTheCursorTest(unittest.TestCase):
         self.assertIn("2", text)
 
 
-
-class TheConsoleKeepsItsOwnLedgerToOneLineTest(unittest.TestCase):
-
-    #   [STEP] 的标签是"算子名 + 参数"：那次控制台调用的标签以它跑的那段代码开头。
-    CONSOLE_OP = "console code="
-
-    def test_the_console_says_how_much_code_it_ran_and_what_it_concluded(self):
-        said = one_payload(calls_run(), CONSOLE_LINE)
-        self.assertIsNotNone(said, "the script printed no CONSOLE line: %s" % fold(text_of(calls_run())))
-        problems = console_answer_problems(said)
-        self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_its_own_ledger_is_one_line_and_the_code_it_ran_lands_its_own(self):
-        proc = probe_calls([
-            ("open_model", {"path": FIXTURE_MODEL}),
-            ("open_motion", {"path": FIXTURE_MOTION}),
-            ("console", {"code": "import mmdm; mmdm.invoke_operator('set_frame', frame=1); mmdm.invoke_operator('set_frame', frame=2); mmdm.invoke_operator('set_frame', frame=3)"}),
-        ])
-        row = step_row(proc.stdout, self.CONSOLE_OP)
-        problems = console_ledger_problems(row)
-        self.assertEqual(problems, [], "%s\n  the reading was %r" % ("\n".join(problems), row))
-
-    def test_two_ledger_lines_of_its_own_would_be_red_and_named(self):
-        problems = console_ledger_problems({"account_delta": 3, "record_delta": 2})
-        self.assertTrue(problems, "a console that wrote two ledger lines of its own went green")
-        self.assertIn("2 line(s)", "\n".join(problems), problems)
-
-
 class TheRefusalsNameWhatWasAskedTest(unittest.TestCase):
 
     @classmethod
