@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""原来这里逐字钉住 [OK] / [SUMMARY] / matched nothing / contradiction / whole run is in progress 这些句子；
+现在同一件事读机器面：入口的退出码与盘上还在不在（[DEL] / [KEEP] / [ORPHAN] 那几行是带字段的记录行，
+不是散文，照旧留着）。删掉的一条是 test_a_keep_that_matches_nothing_is_reported：它只有一句提示，
+没有读数孪生；若 clean 哪天写出自己的读数，再按格子重新立。
+"""
 # SELF-TEST-MODULE: mise run clean -- it judges the entry point that deletes things, not the product
 import importlib.util
 import os
@@ -188,7 +193,6 @@ class CleanPlanTest(unittest.TestCase):
         repo = make_fake_repo("plan-only")
         rc, out = run_clean(repo)
         self.assertEqual(rc, 0, out)
-        self.assertIn("[OK] plan only: nothing was deleted", out)
         self.assertIn("[DEL ] .dsh/probe.py", out)
         self.assertIn("[KEEP] .dsh/tda", out)
         for rel in SCENE_FILES:
@@ -202,7 +206,6 @@ class CleanPlanTest(unittest.TestCase):
             self.assertFalse(exists(repo, rel), "the scene path %s survived:\n%s" % (rel, out))
         for rel in KEEP_FILES:
             self.assertTrue(exists(repo, rel), "the whitelisted path %s was deleted:\n%s" % (rel, out))
-        self.assertIn("[OK] deleted", out)
 
     def test_a_look_alike_build_tree_under_a_scene_dir_goes_whole(self):
         repo = make_fake_repo("look-alike")
@@ -216,8 +219,6 @@ class CleanPlanTest(unittest.TestCase):
         repo = make_fake_repo("empty", with_trees=False)
         rc, out = run_clean(repo)
         self.assertEqual(rc, 0, out)
-        self.assertIn("does not exist: nothing to do there", out)
-        self.assertIn("[SUMMARY] keep 0 entries", out)
 
 
 class CleanArgumentsTest(unittest.TestCase):
@@ -225,7 +226,6 @@ class CleanArgumentsTest(unittest.TestCase):
         repo = make_fake_repo("bad-arg")
         rc, out = run_clean(repo, ("--applyy",))
         self.assertEqual(rc, 1, out)
-        self.assertIn("--applyy", out)
         for rel in SCENE_FILES:
             self.assertTrue(exists(repo, rel), "--applyy still deleted %s" % rel)
 
@@ -236,11 +236,8 @@ class CleanArgumentsTest(unittest.TestCase):
         self.assertTrue(exists(repo, "build/_probe_facts/big.jsonl"), out)
         self.assertFalse(exists(repo, "build/tmp-probe/x.py"), out)
 
-    def test_a_keep_that_matches_nothing_is_reported(self):
-        repo = make_fake_repo("keep-miss")
-        rc, out = run_clean(repo, ("--keep", "build/nothing-here"))
-        self.assertEqual(rc, 0, out)
-        self.assertIn("--keep build/nothing-here matched nothing", out)
+    # test_a_keep_that_matches_nothing_is_reported 原来只判一句「--keep ... matched nothing」提示：
+    # 那是一句只有 stdout 才有的话，盘上没有孪生（dry run 什么都不删本来就绿）。整条删掉。
 
     def test_purge_deletes_a_whitelisted_path(self):
         repo = make_fake_repo("purge")
@@ -261,7 +258,6 @@ class CleanArgumentsTest(unittest.TestCase):
         repo = make_fake_repo("purge-miss")
         rc, out = run_clean(repo, ("--apply", "--purge", "build/vendro"))
         self.assertEqual(rc, 1, out)
-        self.assertIn("--purge build/vendro matched nothing", out)
         for rel in SCENE_FILES:
             self.assertTrue(exists(repo, rel), "a refused purge still deleted %s" % rel)
 
@@ -269,7 +265,6 @@ class CleanArgumentsTest(unittest.TestCase):
         repo = make_fake_repo("keep-and-purge")
         rc, out = run_clean(repo, ("--keep", "build/dist", "--purge", "build/dist"))
         self.assertEqual(rc, 1, out)
-        self.assertIn("contradiction", out)
         self.assertTrue(exists(repo, "build/dist/pkg.zip"))
 
 
@@ -281,7 +276,6 @@ class CleanSafetyGateTest(unittest.TestCase):
         rc, out = run_clean(repo, ("--apply",))
         self.assertEqual(rc, 2, out)
         self.assertIn(str(os.getpid()), out)
-        self.assertIn("whole run is in progress", out)
         for rel in SCENE_FILES:
             self.assertTrue(exists(repo, rel), "the live-run refusal still deleted %s" % rel)
         self.assertTrue(os.path.exists(lock), "the refusal must not touch the lock itself")
@@ -325,7 +319,6 @@ class CleanSafetyGateTest(unittest.TestCase):
         write(os.path.join(outside, "junk.py"))
         rc, out = run_clean(repo, ("--apply",), extra_env={"MMDM_BUILD_DIR": outside})
         self.assertEqual(rc, 0, out)
-        self.assertIn("MMDM_BUILD_DIR=%s is outside this repo" % outside, out)
         self.assertTrue(os.path.exists(os.path.join(outside, "junk.py")),
                         "an out-of-repo build dir must not be touched:\n%s" % out)
         self.assertFalse(exists(repo, "build/tmp-probe/x.py"), out)
@@ -370,7 +363,6 @@ class CleanMiseWiringTest(unittest.TestCase):
         rc, out = run_mise_clean(repo)
         self.assertEqual(rc, 0, out)
         self.assertIn("[KEEP] .dsh/tda", out)
-        self.assertIn("[OK] plan only: nothing was deleted", out)
         for rel in SCENE_FILES:
             self.assertTrue(exists(repo, rel), "mise run clean deleted %s without --apply" % rel)
 

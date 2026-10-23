@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+"""原来这里还判 [INFO] 行上的 pattern=...、[RESULT] 里的 no-verdict 从句与 [UNKNOWN] 行；
+现在同一件事读 header 的 pattern / verdict / not-run 格子与 kind=run / kind=case 记录。
+两条用例的 stdout 断言因此删掉，用例本身仍判同一批格子。
+"""
 # SELF-TEST-MODULE: tests/run_all.py -- the shape and the identity of the run that leaves the reading
 import os
 import sys
@@ -70,8 +74,7 @@ class RunLabelAndScopePerModeTest(unittest.TestCase):
             self.assertIn("pattern = test_aaa_green.py", body,
                           "%s: the header has to carry the pattern that was really used: %s" % (label, body))
             self.assertIn("collected = 2 cases (tier=pattern; 1 modules)", body)
-            self.assertIn("pattern=test_aaa_green.py", proc.stdout,
-                          "%s: the [INFO] line has to carry the pattern that was really used" % label)
+            self.assertEqual(harness.header_cell(proc, "pattern"), "test_aaa_green.py")
 
     def test_a_pattern_that_collects_nothing_still_says_which_pattern_it_used(self):
         repo = self.plain_repo("pattern-nothing")
@@ -80,7 +83,7 @@ class RunLabelAndScopePerModeTest(unittest.TestCase):
         body = harness.result_body(proc)
         self.assertIn("pattern = test_zzz_nothing.py", body)
         self.assertIn("collected = 0 cases (tier=pattern; 0 modules)", body)
-        self.assertIn("pattern=test_zzz_nothing.py", proc.stdout)
+        self.assertEqual(harness.header_cell(proc, "pattern"), "test_zzz_nothing.py")
 
     def test_a_plain_run_carries_no_tier_requested_line(self):
         proc = harness.run(self.plain_repo("plain-label"))
@@ -96,16 +99,14 @@ class RunLabelAndScopePerModeTest(unittest.TestCase):
         self.assertIn("tier = self-test", body)
         self.assertNotIn("not-run", header_keys(body),
                          "a self-test run is an explicitly narrow run: it must not report a scope")
-        self.assertNotIn("not run", harness.result_line(proc),
-                         "the [RESULT] clause must not keep a dangling not-run tail")
-        self.assertNotIn("more modules belong to", proc.stdout)
+        self.assertNotIn("not-run", harness.reading(proc)["header"])
 
     def test_a_pattern_run_reports_no_scope_either(self):
         proc = harness.run(self.self_test_repo("scope-pattern"), "--pattern", "test_aaa_green.py")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         body = harness.result_body(proc)
         self.assertNotIn("not-run", header_keys(body))
-        self.assertNotIn("not run", harness.result_line(proc))
+        self.assertNotIn("not-run", harness.reading(proc)["header"])
 
     def test_a_fast_run_still_reports_its_scope(self):
         proc = harness.run(self.self_test_repo("scope-fast"), "--tier", "fast")
@@ -114,7 +115,7 @@ class RunLabelAndScopePerModeTest(unittest.TestCase):
         self.assertIn("not-run", header_keys(body))
         self.assertIn("not-run = self-test tier 2 cases (modules: test_aaa_green)"
                       " (run them with: mise run test --tier self-test); foreign build 0 cases", body)
-        self.assertIn("not run self-test tier 2 cases", harness.result_line(proc))
+        self.assertIn("self-test tier 2 cases", harness.header_cell(proc, "not-run"))
 
 
 class WhatThisRunProducedIsItsOwnShapeTest(unittest.TestCase):
@@ -133,8 +134,10 @@ class WhatThisRunProducedIsItsOwnShapeTest(unittest.TestCase):
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, blob)
         self.assertEqual(self.verdict_cell(proc), run_all.RUN_VERDICT_PRODUCT_RED, blob)
-        self.assertIn("failed 1", harness.result_line(proc), harness.result_line(proc))
-        self.assertNotIn("produced no verdict", harness.result_line(proc), harness.result_line(proc))
+        self.assertEqual(harness.run_record(proc).get("failed"), 1)
+        statuses = [row.get("status") for row in harness.case_records(proc)
+                    if row.get("module") == "test_aaa_fail"]
+        self.assertIn("fail", statuses, statuses)
         self.assertNotEqual(self.verdict_cell(proc), run_all.RUN_VERDICT_NO_VERDICT)
 
     def test_a_run_that_only_produced_unknowns_has_its_own_code(self):
@@ -144,11 +147,12 @@ class WhatThisRunProducedIsItsOwnShapeTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, "that is the product-red code")
         self.assertNotEqual(proc.returncode, run_all.RUN_EXIT_REFUSED, "that is the refusal code")
         self.assertEqual(self.verdict_cell(proc), run_all.RUN_VERDICT_NO_VERDICT, blob)
-        line = harness.result_line(proc)
-        self.assertIn("this run produced no verdict", line, line)
-        self.assertIn("a case nobody judged is not a case that was judged no", line, line)
-        self.assertIn("failed 0", line, line)
-        self.assertIn("[UNKNOWN] ", proc.stdout, blob)
+        run = harness.run_record(proc)
+        self.assertEqual(run.get("failed"), 0, blob)
+        self.assertGreaterEqual(run.get("unknown") or 0, 1, blob)
+        statuses = [row.get("status") for row in harness.case_records(proc)]
+        self.assertIn("unknown", statuses, blob)
+        self.assertEqual(statuses.count("fail"), 0, blob)
 
     def test_a_red_alongside_an_undetermined_case_is_still_a_product_red(self):
         proc = self.run_of("produced-red-and-unknown", {"test_aaa_fail.py": FAILING,
@@ -156,10 +160,11 @@ class WhatThisRunProducedIsItsOwnShapeTest(unittest.TestCase):
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, run_all.RUN_EXIT_PRODUCT_RED, blob)
         self.assertEqual(self.verdict_cell(proc), run_all.RUN_VERDICT_PRODUCT_RED, blob)
-        self.assertNotIn("produced no verdict", harness.result_line(proc), harness.result_line(proc))
-        line = harness.result_line(proc)
-        self.assertIn("unknown 2", line, line)
-        self.assertIn("case(s) were never judged (they are undetermined, not judged no)", line, line)
+        run = harness.run_record(proc)
+        self.assertEqual(run.get("unknown"), 2, blob)
+        statuses = [row.get("status") for row in harness.case_records(proc)]
+        self.assertEqual(statuses.count("unknown"), 2, blob)
+        self.assertEqual(statuses.count("fail"), 1, blob)
 
     def test_the_code_table_is_one_table_with_four_distinct_shapes(self):
         codes = (run_all.RUN_EXIT_OK, run_all.RUN_EXIT_PRODUCT_RED, run_all.RUN_EXIT_REFUSED,

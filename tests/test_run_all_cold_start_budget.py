@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+"""原来这里还判 runner 的 stdout 点名了越预算的模块；现在同一件事读 kind=run 的 unknown 计数，
+模块名由读数里的 [MODULE] / kind=module 记录与 header 的 collected 担着。
+"""
 # SELF-TEST-MODULE: tests/run_all.py -- the window cold-start budget
 import os
 import re
@@ -242,9 +245,9 @@ class ColdStartIsCountedNotEstimatedTest(unittest.TestCase):
         self.assertIsNotNone(named, "the result file does not name the module that went over budget:\n%s" % body)
         self.assertEqual(named.group("name"), "test_zzz_window")
         self.assertGreater(int(named.group("cold")), int(named.group("budget")))
-        self.assertIn("unknown", harness.result_line(proc))
-        self.assertIn("test_zzz_window", proc.stdout,
-                      "the naming has to land on stdout (that is where a human looks first)")
+        self.assertGreater(harness.run_record(proc).get("unknown") or 0, 0,
+                           "going over budget leaves the module's cases undetermined: %s"
+                           % harness.run_record(proc))
 
     def test_the_budget_is_a_ceiling_not_a_target(self):
         repo = window_repo("under-budget", ONE_WINDOW_PER_ASSERTION, budget=99)
