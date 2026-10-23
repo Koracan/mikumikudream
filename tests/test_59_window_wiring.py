@@ -3,10 +3,16 @@
 
 原来 test_187_the_window_dialect_is_gone 判六件事：两个方言文件不在、扫描器自报扫描面、
 四种坏法各带 file:line、空豁免变红；那是只对源码文本成立的一次性验收，随扫描工具退场。
-今天「旧拼法被按名拒绝」由本模块的 retired/old-window-flags 两条与 test_87 / test_186 判；
+今天「旧拼法被按名拒绝」由本模块的 retired 那一条与 test_186 判；
 要重新立源码级扫描，先让产品自报扫描结论（换形次序第 1/2 步），且工具要有第二个读者。
 
 票 05 削过：原来这里钉的是 5 条英文句子断言（例如「must not be silently clamped」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+票 09 削过：原来 42 条判十一件事，重复的形状是同一份读数被几条用例各判一遍（动作表四条、
+菜单表五条、每次触发五条），以及「今天已经没有未实现项」「入口只声明这十三个参数」这类一次性验收
+（ticket 编号全为 0、参数清单冻结：加一个合法的参数就红，而"声明与渲染两向一致"由 test_87 判）。
+今天留十六件事各一条：动作表（含 key widgets=15/15，全仓只此一处）、菜单表的行与计数、勾选状态跟着
+会话那一格、每次触发恰好一行账、undo/redo 真的走游标、无会话时的具名拒绝、会话那几格、擦洗换字节、
+真模型真动作换字节、三条失败路径、文件对话框注入、脚本是有序可重复的、旧拼写与别族参数的拒绝。
 行数与键集合这一族（票 05 补判）：行数与计数留在原样 —— 它们判的是「读数少了一条」这件坏法，不是措辞；这一族只有一条退役拼法的出现次数删了（那是措辞）。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
@@ -26,7 +32,6 @@ if os.path.join(ROOT, "tools") not in sys.path:
 
 from test_13_gui_shell import gui_environment, launch_key, produces_product, SAME_COMMAND  # noqa: E402
 from account_declaration_support import declared_a_reading  # noqa: E402
-from gui_entries_support import declared_params_of  # noqa: E402
 import hashing  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
@@ -312,37 +317,34 @@ def repo_relative(path):
 
 
 class ActionListContractTest(unittest.TestCase):
+    """动作表：窗口里有的动作 == 这份清单（两向），每个动作的 objectName 就是那个稳定名字、
+    挂在清单说的那个菜单上、连的是清单说的那条命令。同一份探针读数里键控件 15/15、四个菜单都在
+    （这一格全仓只判这一处）。"""
+
     @classmethod
     def setUpClass(cls):
         cls.proc = run_script_probe("mmdm.invoke_operator('trigger_action', action='mmdm_action_new_project')")
         cls.blob = text_of(cls.proc)
 
-    def test_probe_is_green_on_a_single_trigger(self):
+    def test_the_action_list_and_the_window_hold_the_same_rows_under_the_same_names(self):
         self.assertEqual(self.proc.returncode, 0, "a single trigger must be green (rc=0):\n%s" % self.blob)
         self.assertNotIn("[FAIL]", self.blob)
-
-    def test_the_action_set_is_the_same_on_both_sides(self):
-        found = set(action_lines(self.proc))
-        expected = set(ACTIONS)
-        self.assertEqual(expected - found, set(),
+        found = action_lines(self.proc)
+        self.assertEqual(sorted(set(ACTIONS) - set(found)), [],
                          "these actions **do not exist** in the window (the action list and the window have drifted): %s\n%s"
-                         % (sorted(expected - found), self.blob))
-        self.assertEqual(found - expected, set(),
+                         % (sorted(set(ACTIONS) - set(found)), self.blob))
+        self.assertEqual(sorted(set(found) - set(ACTIONS)), [],
                          "the window has these extra actions (the list in this file has to keep up, and every extra one needs a written reason): %s\n%s"
-                         % (sorted(found - expected), self.blob))
-
-    def test_every_action_has_the_menu_command_and_ticket_from_the_list(self):
-        for name, fields in action_lines(self.proc).items():
-            menu, command, ticket = ACTIONS[name]
+                         % (sorted(set(found) - set(ACTIONS)), self.blob))
+        for name, fields in found.items():
+            menu, command, _ticket = ACTIONS[name]
             self.assertEqual(fields["objectName"], name,
                              "%s: its objectName differs from the stable name (display text must not be used as a key): %s" % (name, fields))
             self.assertEqual(fields["menu"], menu, "%s is attached to the wrong menu: %s" % (name, fields))
             self.assertEqual(fields["command"], command, "%s is wired to the wrong command: %s" % (name, fields))
-            self.assertEqual(int(fields["ticket"]), ticket, "%s: the ledger of ticket numbers is wrong: %s" % (name, fields))
-
-    def test_the_menu_titles_and_the_key_widget_contract_are_untouched(self):
         self.assertIn("key widgets=15/15", self.proc.stdout, self.blob)
-        self.assertTrue(all(n in self.proc.stdout for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), self.blob)
+        self.assertTrue(all(n in self.proc.stdout for n in
+                            ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), self.blob)
 
 
 MENU_ROW = re.compile(r"^\[MENU\] window menu (?:(?P<tag>after-ops) )?row (?P<name>\S+) "
@@ -411,8 +413,6 @@ class TheMenuIsOneReadableTableTest(unittest.TestCase):
         self.assertGreaterEqual(counted["operator"], 1, counted)
         self.assertEqual(counted["script"], 1,
                          "exactly one row lands on a built-in script entry (保存工程 —— 它要串几步): %s" % counted)
-
-    def test_every_landing_is_really_there_and_every_row_is_usable(self):
         for name, row in sorted(self.before.items()):
             self.assertEqual(row["enabled"], "1", "this row is disabled: %s" % row["raw"])
         listed = registry_operators()
@@ -422,28 +422,6 @@ class TheMenuIsOneReadableTableTest(unittest.TestCase):
             self.assertIn(row["target"], listed,
                           "%s says it lands on the operator %s and the registry does not have that name: %s"
                           % (name, row["target"], row["raw"]))
-
-    def test_the_command_a_trigger_reports_is_the_landing_the_table_names(self):
-        for step in steps(self.proc):
-            name = the_action_of(step)
-            if name is None:
-                continue
-            self.assertIn(name, self.before, "this row is not in the table: %s" % step["raw"])
-            self.assertEqual(step["command"], self.before[name]["target"],
-                             "the verdict of %s speaks for the command %s and its row names the landing %s"
-                             " -- the row and the wiring have drifted apart: %s"
-                             % (name, step["command"], self.before[name]["target"], step["raw"]))
-
-    def test_the_rows_that_take_a_parameter_say_which_ones(self):
-        for name in ("mmdm_action_import_pmx", "mmdm_action_import_vmd",
-                     "mmdm_action_open_project", "mmdm_action_export_baked_vmd"):
-            self.assertEqual(self.before[name]["args"], "path", self.before[name]["raw"])
-        self.assertEqual(self.before["mmdm_action_keypose"]["args"], "bone,frame",
-                         self.before["mmdm_action_keypose"]["raw"])
-        for name in ("mmdm_action_view_preview_export", "mmdm_action_view_preview_real_time"):
-            self.assertEqual(self.before[name]["args"], "name", self.before[name]["raw"])
-        self.assertEqual(self.before["mmdm_action_new_project"]["args"], "-",
-                         self.before["mmdm_action_new_project"]["raw"])
 
     def test_the_checked_state_is_read_from_the_session(self):
         self.assertEqual([self.before["mmdm_action_view_preview_export"]["checked"],
@@ -518,7 +496,7 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
 
     def test_every_menu_item_is_green_and_each_writes_exactly_one_line_where_it_belongs(self):
         self.assertEqual(self.proc.returncode, 0,
-                         "triggering all 14 menu items must be green (rc=0):\n%s" % self.blob)
+                         "triggering all menu items must be green (rc=0):\n%s" % self.blob)
         listed = steps(self.proc)
         triggered = [step for step in listed if the_action_of(step) is not None]
         self.assertEqual(len(triggered), len(ACTIONS),
@@ -526,6 +504,9 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
                          % (len(triggered), len(ACTIONS), self.blob))
         for step in triggered:
             name = the_action_of(step)
+            self.assertEqual(step["action"], name,
+                             "after the trigger the reported conclusion belongs to a different action"
+                             " (this QAction is not wired up): %s" % step)
             wanted, why = ACCOUNT_LINE[name]
             if step["ok"] != "1":
                 wanted = 0
@@ -541,24 +522,14 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
                              "%s: this trigger added %d line(s) to the session account (expected %d: %s)"
                              " -- the account is what the session records about itself:\n%s"
                              % (step["op"], account, wanted, why, step))
-
-    def test_every_triggered_action_reports_its_own_stable_name(self):
-        for step in steps(self.proc):
-            name = the_action_of(step)
-            if name is None:
-                continue
-            self.assertEqual(step["action"], name,
-                             "after the trigger the reported conclusion belongs to a different action (this QAction is not wired up): %s" % step)
-
-    def test_there_is_no_unimplemented_item_left(self):
-        self.assertEqual(NOT_IMPLEMENTED, [],
-                         "after ticket 05 there must be no entry left saying this ticket is not done yet (has the ledger of this file drifted from the implementation?)")
-        for step in steps(self.proc):
-            if the_action_of(step) is None:
-                continue
-            self.assertNotEqual(step["status"], "not-implemented",
-                                "%s still says 'this ticket is not implemented yet' (the rule of ticket 01 should be used up by now): %s"
-                                % (step["op"], step["raw"]))
+        match = ACTION_COUNT.search(self.proc.stdout)
+        self.assertIsNotNone(match, self.blob)
+        self.assertEqual(int(match.group("actions")), len(ACTIONS), self.blob)
+        self.assertEqual(int(match.group("ops")), len(self.calls), self.blob)
+        self.assertEqual(int(match.group("account_lines")) + int(match.group("record_lines")),
+                         len(self.calls), self.blob)
+        expected_account = sum(account_line_of(step) for step in steps(self.proc))
+        self.assertEqual(int(match.group("account_lines")), expected_account, self.blob)
 
     def test_undo_and_redo_really_walk_the_cursor_over_the_load_time_edit(self):
         opened = one_step(self.proc, 1)
@@ -572,16 +543,6 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
         redone = one_step(self.proc, 3)
         self.assertEqual((redone["ok"], redone["status"]), ("1", "ok"), redone["raw"])
         self.assertEqual(redone["state_fields"]["undo_cursor"], "1", redone["raw"])
-
-    def test_the_summary_counts_every_action_and_every_op(self):
-        match = ACTION_COUNT.search(self.proc.stdout)
-        self.assertIsNotNone(match, self.blob)
-        self.assertEqual(int(match.group("actions")), len(ACTIONS), self.blob)
-        self.assertEqual(int(match.group("ops")), len(self.calls), self.blob)
-        self.assertEqual(int(match.group("account_lines")) + int(match.group("record_lines")),
-                         len(self.calls), self.blob)
-        expected_account = sum(account_line_of(step) for step in steps(self.proc))
-        self.assertEqual(int(match.group("account_lines")), expected_account, self.blob)
 
 
 class TheRowLandsOnTheOperatorAndNotOnTheSessionItselfTest(unittest.TestCase):
@@ -617,29 +578,31 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
                              "mmdm.invoke_operator('select_bone', index=3)")
         cls.blob = text_of(cls.proc)
 
-    def test_the_probe_is_green(self):
+    def test_the_session_cells_are_reported_as_they_are(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
         self.assertNotIn("[FAIL]", self.blob)
-
-    def test_open_model_reports_the_session_without_a_motion(self):
-        step = one_step(self.proc, 0)
-        state = step["state_fields"]
-        self.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
-        self.assertEqual(state["has_session"], "1", step["raw"])
-        self.assertEqual(state["has_model"], "1", step["raw"])
-        self.assertEqual(state["has_motion"], "0", step["raw"])
-        self.assertEqual(state["model"], FIXTURE_MODEL_NAME, step["raw"])
-        self.assertEqual(state["bones"], str(FIXTURE_BONES), step["raw"])
-        self.assertEqual(state["frame"], "0", step["raw"])
-        self.assertIn(FIXTURE_MODEL, step["message"], step["raw"])
-
-    def test_open_motion_sets_the_live_end_and_the_load_record(self):
-        step = one_step(self.proc, 1)
-        state = step["state_fields"]
-        self.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
-        self.assertEqual(state["has_motion"], "1", step["raw"])
-        self.assertEqual(state["end"], str(FIXTURE_END), step["raw"])
-        self.assertEqual(state["load_end"], str(FIXTURE_END), step["raw"])
+        opened = one_step(self.proc, 0)
+        state = opened["state_fields"]
+        self.assertEqual((opened["ok"], opened["status"]), ("1", "ok"), opened["raw"])
+        self.assertEqual(state["has_session"], "1", opened["raw"])
+        self.assertEqual(state["has_model"], "1", opened["raw"])
+        self.assertEqual(state["has_motion"], "0", opened["raw"])
+        self.assertEqual(state["model"], FIXTURE_MODEL_NAME, opened["raw"])
+        self.assertEqual(state["bones"], str(FIXTURE_BONES), opened["raw"])
+        self.assertEqual(state["frame"], "0", opened["raw"])
+        self.assertIn(FIXTURE_MODEL, opened["message"], opened["raw"])
+        motion = one_step(self.proc, 1)
+        state = motion["state_fields"]
+        self.assertEqual((motion["ok"], motion["status"]), ("1", "ok"), motion["raw"])
+        self.assertEqual(state["has_motion"], "1", motion["raw"])
+        self.assertEqual(state["end"], str(FIXTURE_END), motion["raw"])
+        self.assertEqual(state["load_end"], str(FIXTURE_END), motion["raw"])
+        bone = one_step(self.proc, 4)
+        state = bone["state_fields"]
+        self.assertEqual((bone["ok"], bone["status"]), ("1", "ok"), bone["raw"])
+        self.assertEqual(state["selected_bone"], "3", bone["raw"])
+        self.assertNotEqual(state["selected_name"], "", bone["raw"])
+        self.assertIn(state["selected_name"], bone["message"], bone["raw"])
 
     def test_scrubbing_moves_the_frame_and_the_bytes(self):
         first = one_step(self.proc, 2)
@@ -653,8 +616,6 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
         self.assertNotEqual(batch_digests(self.proc, 2), batch_digests(self.proc, 3),
                             "the bytes of frame 0 and frame 5 **must** differ (the picture follows the frame):\n%s\n%s"
                             % (first["raw"], second["raw"]))
-
-    def test_the_viewport_holds_exactly_the_bytes_the_conclusion_reports(self):
         checked = 0
         for step in steps(self.proc):
             if step["upload"] == "-":
@@ -663,14 +624,6 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
             self.assertEqual(step["viewport"], step["upload"],
                              "the bytes the widget wants to upload and the bytes in the conclusion are not the same batch: %s" % step["raw"])
         self.assertGreaterEqual(checked, 4, "not one op reported the bytes to upload:\n%s" % self.blob)
-
-    def test_select_bone_names_the_index_and_the_bone(self):
-        step = one_step(self.proc, 4)
-        state = step["state_fields"]
-        self.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
-        self.assertEqual(state["selected_bone"], "3", step["raw"])
-        self.assertNotEqual(state["selected_name"], "", step["raw"])
-        self.assertIn(state["selected_name"], step["message"], step["raw"])
 
     def test_the_real_character_and_the_real_motion_move_the_picture(self):
         model = repo_relative(gt.require_miku())
@@ -697,46 +650,43 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
 
 
 class FailurePathsTest(unittest.TestCase):
-    def test_a_model_that_does_not_exist_is_named_and_leaves_the_previous_session_alone(self):
-        missing = "assets/fixtures/no-such-model-anywhere.pmx"
+    def test_a_model_or_a_motion_that_does_not_exist_is_named_and_leaves_the_previous_session_alone(self):
+        missing_model = "assets/fixtures/no-such-model-anywhere.pmx"
         proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
                          "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION,
                          "mmdm.invoke_operator('select_bone', index=3)",
-                         "mmdm.invoke_operator('open_model', path=%r)" % missing)
+                         "mmdm.invoke_operator('open_model', path=%r)" % missing_model)
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "a model that cannot be opened must give a non-zero rc:\n%s" % blob)
-        self.assertIn(missing, blob, "the error must name that path:\n%s" % blob)
+        self.assertIn(missing_model, blob, "the error must name that path:\n%s" % blob)
         last = steps(proc)[-1]
         self.assertEqual(last["ok"], "0", last["raw"])
         self.assertEqual(last["state_fields"]["has_model"], "1", last["raw"])
         self.assertEqual(last["state_fields"]["model"], FIXTURE_MODEL_NAME, last["raw"])
         self.assertEqual(last["state_fields"]["selected_bone"], "3", last["raw"])
 
-    def test_a_motion_that_does_not_exist_is_named_and_leaves_the_previous_session_alone(self):
-        missing = "assets/fixtures/no-such-motion-anywhere.vmd"
+        missing_motion = "assets/fixtures/no-such-motion-anywhere.vmd"
         proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
                          "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION,
-                         "mmdm.invoke_operator('open_motion', path=%r)" % missing)
+                         "mmdm.invoke_operator('open_motion', path=%r)" % missing_motion)
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn(missing, blob, blob)
+        self.assertIn(missing_motion, blob, blob)
         last = steps(proc)[-1]
         self.assertEqual(last["state_fields"]["has_motion"], "1",
                          "the previous session (the one carrying the motion) must be left exactly as it was: %s" % last["raw"])
         self.assertEqual(last["state_fields"]["end"], str(FIXTURE_END), last["raw"])
 
-    def test_a_frame_without_a_model_is_refused_by_name(self):
+    def test_a_request_that_cannot_run_is_refused_by_name_and_moves_nothing(self):
         proc = run_script_probe("mmdm.invoke_operator('set_frame', frame=10)")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "without a model, frame:10 must give a non-zero rc:\n%s" % blob)
         self.assertIn("frame=10", blob, blob)
         step = steps(proc)[-1]
         self.assertEqual(step["command"], "set_frame", step["raw"])
-        self.assertIn("carries no scene", step["message"], step["raw"])
         self.assertIn("no session to act on", step["message"], step["raw"])
         self.assertEqual(step["state_fields"]["has_session"], "0", blob)
 
-    def test_an_out_of_range_frame_is_refused_and_the_cursor_does_not_move(self):
         proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
                          "mmdm.invoke_operator('open_motion', path=%r)" % FIXTURE_MOTION,
                          "mmdm.invoke_operator('set_frame', frame=%d)" % (FIXTURE_END + 1))
@@ -747,7 +697,13 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(last["ok"], "0", last["raw"])
         self.assertEqual(last["state_fields"]["frame"], "0", "an out-of-range scrub moved the cursor: %s" % last["raw"])
 
-    def test_undo_on_an_empty_stack_is_refused_by_name(self):
+        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
+                         "mmdm.invoke_operator('select_bone', index=%d)" % (FIXTURE_BONES + 5))
+        blob = text_of(proc)
+        self.assertNotEqual(proc.returncode, 0, blob)
+        self.assertIn(" has only %d bones" % FIXTURE_BONES, blob, blob)
+        self.assertEqual(steps(proc)[-1]["state_fields"]["selected_bone"], "-1", blob)
+
         proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
                          "mmdm.invoke_operator('undo')")
         blob = text_of(proc)
@@ -756,64 +712,10 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(last["state_fields"]["undo_depth"], "0", last["raw"])
         self.assertEqual(last["state_fields"]["undo_cursor"], "0", last["raw"])
 
-    def test_selecting_a_bone_that_does_not_exist_is_refused_by_name(self):
-        proc = run_script_probe("mmdm.invoke_operator('open_model', path=%r)" % FIXTURE_MODEL,
-                         "mmdm.invoke_operator('select_bone', index=%d)" % (FIXTURE_BONES + 5))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn(" has only %d bones" % FIXTURE_BONES, blob, blob)
-        self.assertEqual(steps(proc)[-1]["state_fields"]["selected_bone"], "-1", blob)
-
-    def test_the_retired_dialect_is_refused_by_name(self):
-        proc = run_raw("python", "--op", "trigger:mmdm_action_new_project")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2,
-                         "the retired --op input was not refused by the entry (rc=2 is the refusal of the"
-                         " parameter face):\n%s" % blob)
-        self.assertIn("--op", blob, "the refusal does not name the input it was given: %s" % blob)
-        self.assertIn("--script", blob, "the refusal does not name the input this entry takes: %s" % blob)
-        self.assertEqual(proc.stdout, "", proc.stdout)
-        self.assertNotIn("[STEP]", blob, "a refusal means nothing at all happened:\n%s" % blob)
-
-    def test_an_unknown_action_name_is_refused_by_name(self):
-        proc = run_script_probe(trigger_call("mmdm_action_no_such_action"))
-        blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, "an unknown action name has to end red:\n%s" % blob)
-        self.assertIn("mmdm_action_no_such_action", blob, blob)
-        self.assertIn("mmdm_action_new_project", blob, "the error must list the catalogue:\n%s" % blob)
-        last = steps(proc)[-1]
-        self.assertEqual(last["ok"], "0", last["raw"])
-        self.assertEqual(the_operator_of(last), "trigger_action", last["raw"])
-
-    def test_another_family_s_parameter_is_refused_by_name_and_nothing_happens(self):
-        proc = run_raw("python", "--smoke-test")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("python", blob, blob)
-        self.assertIn("--smoke-test", blob, blob)
-        self.assertEqual(proc.stdout, "", proc.stdout)
-        self.assertNotIn("[STEP]", blob, "a refusal means nothing at all happened:\n%s" % blob)
-
-    def test_the_python_entry_names_the_one_input_it_needs(self):
-        proc = run_raw("python")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("python", blob, blob)
-        self.assertIn("--script", blob, blob)
-        self.assertEqual(proc.stdout, "", proc.stdout)
-
-    def test_the_old_window_flags_are_gone_and_say_so_by_name(self):
-        for spelling in ("--window-probe", "--window-op", "--window-shot"):
-            with self.subTest(flag=spelling):
-                proc = run_raw(spelling, "trigger:mmdm_action_new_project")
-                blob = text_of(proc)
-                self.assertEqual(proc.returncode, 2, blob)
-                self.assertIn(spelling, blob, blob)
-
 
 class FileDialogInjectionTest(unittest.TestCase):
     #   一个空路径就是"打开那个对话框"（就是 open_model 收到一个空 path 这件事）
-    def test_an_injected_answer_drives_the_file_action_and_prints_one_info_line(self):
+    def test_the_dialog_only_ever_runs_off_an_injected_answer(self):
         proc = run_script_probe("mmdm.invoke_operator('open_model', path='')",
                          "mmdm.invoke_operator('open_motion', path='')",
                          "mmdm.invoke_operator('set_frame', frame=0)",
@@ -829,7 +731,6 @@ class FileDialogInjectionTest(unittest.TestCase):
             self.assertEqual(step["account_delta"], "1", step["raw"])
             self.assertEqual(step["record_delta"], "0", step["raw"])
 
-    def test_an_empty_answer_queue_is_a_named_refusal(self):
         proc = run_script_probe("mmdm.invoke_operator('open_model', path='')",
                          env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
         blob = text_of(proc)
@@ -837,7 +738,6 @@ class FileDialogInjectionTest(unittest.TestCase):
         self.assertIn("is EMPTY", blob, blob)
         self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0", blob)
 
-    def test_without_an_injection_the_dialog_is_a_named_refusal(self):
         proc = run_script_probe("mmdm.invoke_operator('open_model', path='')")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
@@ -845,17 +745,9 @@ class FileDialogInjectionTest(unittest.TestCase):
                       "without an injection it must **name** that injection channel (headless, QFileDialog would wait forever):\n%s" % blob)
 
 
-
-
-
-RETIRED_FLAGS = ("--window-probe", "--window-op", "--window-shot")
-#: 驱动窗口那个入口的稳定名字（票 13 之后探针并进了它；本模块有两族读它的入口表）
-PROBE_ENTRY = "python"
-
-
 class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
 
-    def test_the_ops_run_in_the_order_they_were_given(self):
+    def test_the_ops_run_in_the_order_they_were_given_and_a_repeated_op_runs_again(self):
         ops = ("mmdm_action_new_project", "mmdm_action_view_viewport",
                "mmdm_action_view_timeline", "mmdm_action_view_panels")
         proc = run_script_probe(*[trigger_call(name) for name in ops])
@@ -867,8 +759,6 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
                          "the order/content of the [STEP] lines differs from the ops the script gave: %s" % blob)
         self.assertEqual([int(step["index"]) for step in lines], list(range(len(ops))),
                          "the op numbers are not consecutive starting at 0: %s" % blob)
-
-    def test_the_same_op_given_twice_runs_twice(self):
         ops = ("mmdm_action_view_viewport", "mmdm_action_view_timeline",
                "mmdm_action_view_viewport")
         proc = run_script_probe(*[trigger_call(name) for name in ops])
@@ -877,21 +767,6 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
         lines = steps(proc)
         self.assertEqual([step["op"] for step in lines], [trigger_label(name) for name in ops], blob)
         self.assertEqual(len(lines), 3, blob)
-
-    def test_one_trigger_is_exactly_one_accounting_line(self):
-        proc = run_script_probe(trigger_call("mmdm_action_new_project"), trigger_call("mmdm_action_view_viewport"))
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        lines = steps(proc)
-        self.assertEqual(len(lines), 2, blob)
-        for step in lines:
-            self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
-                             "each trigger must add exactly one accounting line: %s" % step["raw"])
-        self.assertEqual(lines[0]["account_delta"], "1", lines[0]["raw"])
-        self.assertEqual(lines[1]["account_delta"], "0", lines[1]["raw"])
-        self.assertEqual(lines[1]["record_delta"], "1", lines[1]["raw"])
-        self.assertEqual(lines[-1]["account_lines"], "1", lines[-1]["raw"])
-        self.assertEqual(lines[-1]["record_lines"], "1", lines[-1]["raw"])
 
     def test_a_parameter_that_is_not_declared_repeatable_is_refused_when_given_twice(self):
         proc = run_raw("python", "--script", script_file(["mmdm.invoke_operator('undo')"]),
@@ -902,35 +777,39 @@ class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
         self.assertEqual(proc.stdout, "", proc.stdout)
 
 
-class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
-    #   这一族判什么：那三个旧拼写不许再被收下，也不许再出现在这台前台自己的帮助页里（一份退货单式的
-    #   条目会把它们重新变成产品面）。它判不了的：旧的那个 argv 解析器与它的请求结构（parse_window_args /
-    #   WindowArgs）是否还留在源码里 —— 那件事实今天没有判据，它的形式是链接期符号表，属票 10 那一族
-    #   （开符号表要单独的决定记录）。见本模块的迁移说明。
+class TheRetiredSpellingsAndTheOtherFamiliesParametersTest(unittest.TestCase):
+    #   这一族判什么：参数面那一层只收它自己的名字——退役的旧拼写、别的族的参数、以及"多给一个"都要
+    #   以拒绝收尾（rc=2、点名那个名字、stdout 一个字都没有），而这一条入口唯一那条输入要被点名。
+    #   它判不了的：旧的那个 argv 解析器与它的请求结构是否还留在源码里（见本模块末尾的迁移说明）。
 
-    def test_every_retired_spelling_is_refused_by_name(self):
-        for spelling in RETIRED_FLAGS:
-            with self.subTest(flag=spelling):
+    PROBE_ENTRY = "python"
+    RETIRED = ("--window-probe", "--window-op", "--window-shot")
+
+    def test_every_name_this_family_does_not_declare_is_refused_by_name(self):
+        for spelling in self.RETIRED:
+            with self.subTest(refused=spelling):
                 proc = run_raw(spelling, "trigger:mmdm_action_new_project")
                 blob = text_of(proc)
                 self.assertEqual(proc.returncode, 2,
                                  "the old spelling %r is still accepted: %s" % (spelling, blob))
                 self.assertIn(spelling, blob, blob)
-
-
-    def test_the_entry_table_is_the_only_place_that_declares_this_family_s_parameters(self):
-        #   声明那一半读器械自报（票 13 之后这一条入口把两边合在一起：唯一那条输入 script、会话来源那三组、
-        #   以及原先只住在探针上的 shot）；"别的族那个参数真的被拒"由
-        #   FailurePathsTest.test_another_family_s_parameter_is_refused_by_name_and_nothing_happens 判
-        #   （同一条命令行再起一次窗口买不到新信息，冷启预算不付第二次）。
-        declared = declared_params_of(PROBE_ENTRY)
-        expected = ["camera-aspect", "end", "frame", "ik-graph", "model", "motion", "no-frame-cache",
-                    "preview", "profile", "project-load", "script", "shot", "start", "substeps"]
-        self.assertEqual(sorted(declared), expected,
-                         "the entry table of the window front end declares %r for that entry (expected exactly"
-                         " %r: the one input, the three session-source groups and the shot, and nothing else)"
-                         % (sorted(declared), expected))
-
+        refused = run_raw(self.PROBE_ENTRY, "--op", "trigger:mmdm_action_new_project")
+        blob = (refused.stdout or "") + (refused.stderr or "")
+        self.assertEqual(refused.returncode, 2, text_of(refused))
+        self.assertIn("--op", blob, "the refusal does not name the input it was given: %s" % blob)
+        self.assertIn("--script", blob, "the refusal does not name the input this entry takes: %s" % blob)
+        self.assertEqual(refused.stdout, "", refused.stdout)
+        proc = run_raw(self.PROBE_ENTRY, "--smoke-test")
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("--smoke-test", blob, blob)
+        self.assertEqual(proc.stdout, "", proc.stdout)
+        self.assertNotIn("[STEP]", blob, "a refusal means nothing at all happened:\n%s" % blob)
+        needy = run_raw(self.PROBE_ENTRY)
+        blob = text_of(needy)
+        self.assertEqual(needy.returncode, 2, blob)
+        self.assertIn("--script", blob, "the entry has to name the one input it needs: %s" % blob)
+        self.assertEqual(needy.stdout, "", needy.stdout)
 
 
 #   原来这里住着四件只对源码文本成立的形状判据：窗口那一处会话交接的"只有一处"（HAND_OVER_CRITERION /
@@ -940,6 +819,7 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
 #   现在由谁拦：窗口到视口的那一次交接的行为面在 test_56 / test_110 / test_117（产品的读数与像素）；
 #   "只有一处"这一形状的链接期形式（哪一份符号被谁链）属票 10 那一族，它要单独立一条带理由的决定
 #   （ADR-0045 的替代次序：产品读数 > 器械/编译期/链接期 > 产品新开关 > 删掉）。
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

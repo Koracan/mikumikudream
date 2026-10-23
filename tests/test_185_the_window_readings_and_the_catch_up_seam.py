@@ -23,6 +23,11 @@
 六、控制端口那条只读请求收的字段 / 块名 / 限额一格不变（用既有那套 set_problems 与字段表判），
     mmdm.control 仍是 /7；多出来的格是加法（七族都在，原来那四格一个不少）。
 
+票 09 削过（本模块的控件那一半；让画面跟上那条缝那一半归别的票）：原来控件这一半判十四条，其中
+「四条读数的声明」与「声明被改坏时要红」合成一条（反证带在同一条里），「读数不写账」与「它不是被那条
+一行账判词拒的」合成一条（后者是这条判据自己的材料），"assemble 不再是算子名"是旧物已删的一次性验收，
+删了；「端口字段表」与「协议号没换号」合成一条，「七族齐全」与它的反证合成一条。今天控件这一半留八条。
+
 四个窗口进程：一份机读出口、一台离屏窗口的控制端口、一台真显示窗口、以及无法与它同乘一程的那一台
 （$MMDM_WINDOW_SYNC_HALF 是开机读一次的环境，所以"把那根线摘掉"要一个自己的进程）。
 """
@@ -385,10 +390,8 @@ class TheFourReadingsHaveNamesTest(unittest.TestCase):
         cls.face = the_operator_face()
         cls.problems = declaration_problems(cls.face)
 
-    def test_the_exit_ran(self):
-        self.assertTrue(self.face, "the window program's machine-readable exit answered no operator")
-
     def test_the_four_readings_are_declared_as_this_ticket_says(self):
+        self.assertTrue(self.face, "the window program's machine-readable exit answered no operator")
         self.assertEqual(self.problems, [], "\n".join(self.problems))
         print("[T185] declared as this ticket says: %s" % json.dumps(
             dict((name, {"ways": self.face[name].get("ways"),
@@ -397,7 +400,7 @@ class TheFourReadingsHaveNamesTest(unittest.TestCase):
                          "params": self.face[name].get("params")}) for name in READINGS),
             sort_keys=True)[:1200])
 
-    def test_a_broken_declaration_goes_red_and_names_the_cell(self):
+        #   反证：把任一格改坏，这条判定必须红并点名那一格。
         for broken, wanted in (("a_reading", "a_reading"), ("visible", "visible"), ("params", "params")):
             with self.subTest(cell=broken):
                 doctored = json.loads(json.dumps(self.face))
@@ -435,6 +438,14 @@ class NoLineForAReadingTest(unittest.TestCase):
         for name, before, after in self.account:
             problems += accounting_problems(before, after, name)
         self.assertEqual(problems, [], "\n".join(problems))
+        #   它也不是被那条"一次调用一行账"判词拒掉的（那样这条判据就是靠拒绝躲过去的）。
+        for name in READINGS:
+            answer = self.answers[name]
+            text = str(answer.get("refusal") or answer.get("text") or "")
+            self.assertNotIn(ONE_LINE_VERDICT, text,
+                             "%s was refused by the one-line judgment: %s" % (name, fold(text)))
+        for name in ("widgets", "flush", "pixel_of"):
+            self.assertTrue(data_of(self.answers[name]), "%s answered an empty data half" % name)
         print("[T185] the four readings, one call each: (name, account before, account after) = %s"
               % json.dumps(self.account))
 
@@ -446,33 +457,6 @@ class NoLineForAReadingTest(unittest.TestCase):
         print("[T185] viewport_ledger on an offscreen shell: %s"
               % fold(answer.get("refusal"))[:600])
 
-    def test_the_readings_are_not_refused_by_the_one_line_judgment(self):
-        problems = []
-        for name in READINGS:
-            answer = self.answers[name]
-            text = str(answer.get("refusal") or answer.get("text") or "")
-            if ONE_LINE_VERDICT in text:
-                problems.append("%s was refused by the one-line judgment: %s" % (name, fold(text)))
-        self.assertEqual(problems, [], "\n".join(problems))
-        for name in ("widgets", "flush", "pixel_of"):
-            with self.subTest(reading=name):
-                self.assertTrue(data_of(self.answers[name]),
-                                "%s answered an empty data half" % name)
-
-    def test_assemble_is_not_an_operator_name(self):
-        answer = self.port.ask_json({"op": "run_operator", "operator": "assemble", "context": "invoke"})
-        self.assertIs(answer.get("refused"), True,
-                      "asking for 'assemble' has to be refused - there is no operator of that name; it"
-                      " answered %s" % fold(json.dumps(answer))[:600])
-        self.assertIn("unknown operator", str(answer.get("refusal") or ""),
-                      "that answer has to say there is no operator of that name: %s"
-                      % fold(answer.get("refusal"))[:400])
-        self.assertNotIn("data", answer, "a refused answer carries no data half: %r" % sorted(answer))
-        face = the_operator_face()
-        self.assertIn("appearance", face,
-                      "the batch of bytes this session would upload is answered by 'appearance'")
-        self.assertNotIn("assemble", face, "'assemble' is not a second name for that same batch")
-
 
 class ThePortStillLooksTheSameTest(unittest.TestCase):
 
@@ -480,13 +464,11 @@ class ThePortStillLooksTheSameTest(unittest.TestCase):
     def setUpClass(cls):
         cls.port = the_offscreen_port()
 
-    def test_the_protocol_does_not_gain_a_number(self):
+    def test_the_protocol_and_the_read_only_answer_keep_their_shape(self):
         status = self.port.ask_json({"op": "status"})
         self.assertEqual(status.get("protocol"), PROTOCOL,
                          "the port reports %r; the live widget readings are an addition, not a new"
                          " protocol" % (status.get("protocol"),))
-
-    def test_the_read_only_requests_receive_the_same_fields_and_blocks(self):
         widgets_answer = self.port.ask_json({"op": "widgets"})
         window_answer = self.port.ask_json({"op": "window"})
         problems = set_problems(sorted(set(RESPONSE_FIELDS) | {"widgets"}), sorted(widgets_answer.keys()),
@@ -515,7 +497,7 @@ class ThePortStillLooksTheSameTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T185] the widgets block's families: %s" % json.dumps(sorted(block.keys())))
 
-    def test_a_short_block_goes_red_and_names_the_family(self):
+        #   反证：拿掉一整族与一格，同一张表必须点名它们。
         block = self.port.ask_json({"op": "widgets"}).get("widgets")
         doctored = json.loads(json.dumps(block))
         doctored.pop("pixels", None)
@@ -598,7 +580,6 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
                   % (name, (widgets.get("outline") or {}).get("rows"),
                      (widgets.get("timeline") or {}).get("frame")))
 
-    def test_the_widgets_really_moved_with_the_session(self):
         frames = [int((widgets.get("timeline") or {}).get("frame") or -1)
                   for _name, widgets, _state in self.walked]
         rows = [int((widgets.get("outline") or {}).get("rows") or -1)

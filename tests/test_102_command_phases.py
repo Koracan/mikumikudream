@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""削过（票 09）：原来五条判三件事，其中两件各被两条用例各判一遍——「九个相位按名字读得出来」与
+「声明里那九个名字与这里一致」（同一份表的两处来源，合成一条，反证：声明里少一个名字要红并点名）；
+「两次读数只增不减」与「一次括号真的推动了至少一个计数」（前者是后者的前提，合成一条：先判累积再判它
+真的在动）。删掉的还有一格"会话状态里不该再有 has_window"——那是旧物已删的一次性验收。
+要重新立那一格：产品把窗口那半的两格拆出来单独报（不再借累积表），那时"没有真窗口时它为零"才有读数可判。
+"""
 import json
 import os
 import subprocess
@@ -228,14 +234,7 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
                 "duration_ms": answer.get("duration_ms")}
 
 
-    def test_a_session_without_a_real_window_reads_the_nine_phases_by_name(self):
-        self.assertNotIn("has_window", self.window_state,
-                         "the session state document still carries the window cell: %s"
-                         % fold(json.dumps(self.window_state)))
-        self.assertEqual(self.ask({"op": "run_operator", "operator": "window",
-                                   "context": "invoke"}).get("exit_code"), 2,
-                         "the window operator did not refuse by name on this offscreen window: %s"
-                         % fold(json.dumps(self.window_state)))
+    def test_a_session_reads_the_nine_phases_by_name_the_ones_the_declaration_declares(self):
         self.assertIs(self.window_state.get("has_session"), True,
                       "there is no session to read phases for: %s" % fold(json.dumps(self.window_state)))
         problems = reading_problems(self.phase_block, "a phase reading on that session")
@@ -243,6 +242,27 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         problems = reading_problems(self.before_any_session, "a phase reading before any session")
         self.assertEqual(problems, [], "\n".join(problems))
         print("[T102] the session reads the nine phases by name: %s" % json.dumps(self.phase_block))
+
+        declared = read_declared_phase_names()
+        print("[T102] the declaration declares these phase names: %s" % json.dumps(sorted(declared)))
+        problems = declared_phase_names_problems("the port declaration (mmdm --api-json)",
+                                                declared, PHASE_NAMES)
+        self.assertEqual(problems, [], "\n".join(problems))
+        self.assertEqual(sorted(self.phase_block), sorted(PHASE_NAMES),
+                         "the answer carries %s while this criterion expects %s"
+                         % (sorted(self.phase_block), sorted(PHASE_NAMES)))
+        for name in WINDOW_HALF_PHASES:
+            self.assertIn(name, self.phase_block,
+                          "the half of one beat that %s is read out of the accumulations by name too: %s"
+                          % (name, json.dumps(self.phase_block)))
+        #   反证：声明里少掉那半拍的两个名字，这条判定必须红并点名缺的那个。
+        counter = declared_phase_names_problems(
+            "a declaration that has no name for the two halves of the beat",
+            [name for name in declared if name not in WINDOW_HALF_PHASES], PHASE_NAMES)
+        self.assertTrue(counter, "a declaration without %s is judged as fine => this criterion spins on"
+                                 " nothing" % " and ".join(WINDOW_HALF_PHASES))
+        self.assertIn(HAND_OVER_PHASE, "\n".join(counter),
+                      "when it goes red it has to name the phase that is missing: %s" % counter)
 
     def test_an_ordinary_answer_carries_no_phase_block(self):
         ordinary = self.answers.get("run_script")
@@ -264,40 +284,16 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
                              " appear only in the answer to the request that asks for it"
                              % (op, sorted(keys)))
 
-    def test_the_two_readings_only_grow_between_reads(self):
+    def test_the_block_is_an_accumulation_of_the_whole_session_and_it_really_counts(self):
         problems = []
         for (was_label, was), (now_label, now) in zip(self.reads, self.reads[1:]):
             problems += non_decreasing_problems(was, now, "%s -> %s" % (was_label, now_label))
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_bracket_moved_at_least_one_of_the_two_readings(self):
         for name, bracket in sorted(self.brackets.items()):
             moved = [phase for phase in PHASE_NAMES
                      if int((bracket["delta"].get(phase) or {}).get(CALLS_KEY) or 0) > 0]
             self.assertTrue(moved, "the %s bracket moved not one call count: %s"
                             % (name, json.dumps(bracket["delta"])))
-
-    def test_the_names_are_the_ones_the_declaration_declares(self):
-        declared = read_declared_phase_names()
-        print("[T102] the declaration declares these phase names: %s" % json.dumps(sorted(declared)))
-        problems = declared_phase_names_problems("the port declaration (mmdm --api-json)",
-                                                declared, PHASE_NAMES)
-        self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(sorted(self.phase_block), sorted(PHASE_NAMES),
-                         "the answer carries %s while this criterion expects %s"
-                         % (sorted(self.phase_block), sorted(PHASE_NAMES)))
-        for name in WINDOW_HALF_PHASES:
-            self.assertIn(name, self.phase_block,
-                          "the half of one beat that %s is read out of the accumulations by name too: %s"
-                          % (name, json.dumps(self.phase_block)))
-        counter = declared_phase_names_problems(
-            "a declaration that has no name for the two halves of the beat",
-            [name for name in declared if name not in WINDOW_HALF_PHASES], PHASE_NAMES)
-        self.assertTrue(counter, "a declaration without %s is judged as fine => this criterion spins on"
-                                 " nothing" % " and ".join(WINDOW_HALF_PHASES))
-        self.assertIn(HAND_OVER_PHASE, "\n".join(counter),
-                      "when it goes red it has to name the phase that is missing: %s" % counter)
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

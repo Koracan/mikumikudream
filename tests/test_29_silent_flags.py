@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""削过（票 09）：原来这里判五条，其中两条是同一件事的两遍——「不合法的 --substeps 在每个入口都被拒」
+与「每个入口拒它的那句话逐字相同」（后者钉的是措辞，产品换一种说法就红）；「每个入口都判到了」是
+前一条自己的材料，不是另一件事。今天留两条：允许值真的被用上（读数里 substeps 那一格 == 给的那个数，
+不是被悄悄忽略），与不允许的值 / 不是数的值在每个入口都被具名拒绝。要重新立「同一句话」那一半：
+产品把拒因变成答案里的 code 格而不是一行散文，那时两处拒因是否一致才判得住。
+"""
 import json
 import os
 import re
@@ -46,9 +52,6 @@ def read_bytes(path):
 ILLEGAL_SUBSTEPS = ("3", "1024")
 ALLOWED_SUBSTEPS = ("2", "4")
 NOT_A_COUNT = ("0", "abc")
-REFUSAL_HEAD = ("--substeps %s is not allowed by the profile 'stable' (allowed [1, 2, 4]): the substep count "
-                "is the physical discretisation, so a value outside the profile would make the result "
-                "incomparable with anything recorded")
 REFUSAL_ENTRIES = ("dump_bones", "bake", "export_abc", "physics_probe", "eval_probe")
 
 def matrix_physics_probe(substeps):
@@ -147,13 +150,11 @@ class IllegalSubstepsIsRefusedAtEveryEntryTest(unittest.TestCase):
             print("[T29]   --substeps %-4s -> %s" % (substeps, {e: cls.table[substeps][e][0].returncode
                                                                 for e in judged}))
 
-    def test_the_matrix_judged_every_entry_it_can(self):
+    def test_an_allowed_substeps_is_accepted_everywhere_and_really_used(self):
         for entry in REFUSAL_ENTRIES:
             self.assertIn(entry, self.table["2"],
                           "the matrix is missing the CLI entry %s (then this criterion is speaking on its behalf): %s"
                           % (entry, sorted(self.table["2"])))
-
-    def test_an_allowed_substeps_is_accepted_everywhere_and_really_used(self):
         for substeps in ALLOWED_SUBSTEPS:
             for entry, (proc, text, recorded) in sorted(self.table[substeps].items()):
                 with self.subTest(substeps=substeps, entry=entry):
@@ -163,7 +164,7 @@ class IllegalSubstepsIsRefusedAtEveryEntryTest(unittest.TestCase):
                                      "%s took --substeps %s but the product records %r (that means it was silently ignored)"
                                      % (entry, substeps, recorded))
 
-    def test_an_illegal_substeps_is_refused_at_every_entry(self):
+    def test_a_substeps_the_profile_does_not_allow_is_refused_at_every_entry(self):
         for substeps in ILLEGAL_SUBSTEPS:
             for entry, (proc, text, _recorded) in sorted(self.table[substeps].items()):
                 with self.subTest(substeps=substeps, entry=entry):
@@ -173,17 +174,6 @@ class IllegalSubstepsIsRefusedAtEveryEntryTest(unittest.TestCase):
                     self.assertIn("--substeps", text, "the refusal of %s does not name the flag:\n%s" % (entry, text))
                     self.assertIn("'stable'", text, "the refusal of %s does not name the profile:\n%s" % (entry, text))
                     self.assertIn("[1, 2, 4]", text, "the refusal of %s does not name the allowed set:\n%s" % (entry, text))
-
-    def test_the_cli_entries_refuse_with_the_same_sentence(self):
-        for substeps in ILLEGAL_SUBSTEPS:
-            for entry in REFUSAL_ENTRIES:
-                proc, text, _recorded = self.table[substeps][entry]
-                with self.subTest(substeps=substeps, entry=entry):
-                    self.assertNotEqual(proc.returncode, 0, text)
-                    self.assertIn(REFUSAL_HEAD % substeps, text,
-                                  "the refusal of %s is not the same sentence as the one at another entry:\n%s" % (entry, text))
-
-    def test_a_value_that_is_not_a_count_is_refused_everywhere(self):
         for substeps in NOT_A_COUNT:
             for entry, (proc, text, _recorded) in sorted(self.table[substeps].items()):
                 with self.subTest(substeps=substeps, entry=entry):

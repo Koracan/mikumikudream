@@ -10,6 +10,12 @@ src/gui/file_dialogs.cpp，判 platformName() 的比较只在 has_a_real_window(
 今天由本模块最后一个类判：离屏跑一次脏会话上的退出，产品自己报出 [FAIL] question (Save before quitting?)
 那句具名拒绝，并且队列里一个答案都没被取走 —— 守卫挡住了模态，这件事由产品自报说，不由读文本说。
 「platformName() 只写一处」那一半从此没人守。
+削过（票 09）：27 条 -> 16 条。删掉的两族都只做反证（TheCounterProofTest 三条：把问句那一格抹掉、
+让存档点永远干净 / 永远脏；QuitReadingCanGoRedTest 五条：把 asked 那一格合掉、把走到的那一支换掉、
+落到另一个入口上、存档点读错），它们的正控在 TheMenuPathTest / TheClosePathTest 里；正控的反证今天由
+注入的坏法给（票面那张表：把这一支改坏，读数当场红），不再养一份"只对着判定函数弄坏读数"的用例。
+另外两条"the_run_is_green"是别条用例自己的材料，并进了相邻那一条。
+
 削过（票 05）：原来这里钉的是1 条英文句子断言（例如「did not run」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 """
 import os
@@ -352,11 +358,9 @@ class TheMenuPathTest(unittest.TestCase):
         cls.SAVED = cls.reading["saved"]
         cls.saved_sha256 = cls.reading["saved_sha256"]
 
-    def test_the_run_is_green(self):
+    def test_the_menu_row_names_the_entry_the_save_branch_lands_on(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
         self.assertNotIn("[FAIL]", self.blob)
-
-    def test_the_menu_row_names_the_entry_the_save_branch_lands_on(self):
         self.assertIn(SAVE_ROW, self.menu, self.blob)
         target = self.menu[SAVE_ROW]["target"]
         self.assertTrue(target, self.menu[SAVE_ROW])
@@ -454,10 +458,6 @@ class TheClosePathTest(unittest.TestCase):
         cls.closes = close_readings(cls.proc)
         cls.taken = answers_taken(cls.proc)
 
-    def test_the_run_is_green(self):
-        self.assertEqual(self.proc.returncode, 0, self.blob)
-        self.assertNotIn("[FAIL]", self.blob)
-
     def test_the_close_route_asks_once_and_the_cancelled_close_leaves_the_window_open(self):
         problems = quit_problems("the cancelled close (#4)", self.quits.get(4),
                                  state_of(self.proc, 4)["state_fields"],
@@ -494,12 +494,6 @@ class TheCleanCloseIsNeverAskedAboutTest(unittest.TestCase):
     def setUpClass(cls):
         cls.proc = run_script_probe(call("open_model", path=FIXTURE_MODEL), refused(call("close_window")))
         cls.blob = text_of(cls.proc)
-
-    def test_the_run_is_green_with_an_unarmed_answer_queue(self):
-        self.assertEqual(self.proc.returncode, 0,
-                         "closing a window that has nothing unsaved must not ask anything (with no answer"
-                         " queue armed, asking is a named refusal):\n%s" % self.blob)
-        self.assertNotIn("[FAIL]", self.blob)
 
     def test_the_reading_says_it_was_not_asked_and_the_window_really_closed(self):
         reading = quit_readings(self.proc).get(1)
@@ -541,121 +535,6 @@ class TheSaveThatFailsKeepsTheWindowOpenTest(unittest.TestCase):
                          "the save path created a directory on the user's behalf")
         self.assertEqual(state_of(self.proc, 4)["state_fields"]["dirty"], "1",
                          "the session has to stay dirty: nothing was saved")
-
-
-class TheCounterProofTest(unittest.TestCase):
-
-    def menu_target(self, proc):
-        return menu_rows(proc)[SAVE_ROW]["target"]
-
-    def test_dropping_the_question_turns_that_criterion_red_and_names_the_cell(self):
-        proc = run_script_probe(call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
-                                *EDIT_OPS, refused(call("trigger_action", action=QUIT_ROW)),
-                                env={"MMDM_QUIT_PROMPT": "off"})
-        blob = text_of(proc)
-        print("[T130] $MMDM_QUIT_PROMPT=off -> %s" % fold(blob, 700))
-        reading = quit_readings(proc).get(4)
-        self.assertIsNotNone(reading, blob)
-        self.assertEqual(reading["dirty"], "1", blob)
-        problems = quit_problems("the quit with unsaved changes ($MMDM_QUIT_PROMPT=off)", reading,
-                                 state_of(proc, 4)["state_fields"],
-                                 {"dirty": "1", "asked": "1", "branch": SAVE, "closes": "1"})
-        self.assertTrue(problems, "the question was dropped on purpose and the criterion is still green"
-                                  " => it cannot tell 'it asks once' from 'it never asks'")
-        joined = "\n".join(problems)
-        self.assertIn("asked", joined, "when it goes red it has to name the cell that moved: %s" % joined)
-
-    def test_a_save_point_that_is_always_clean_turns_both_criteria_red_and_names_the_cell(self):
-        proc = run_script_probe(call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
-                                *EDIT_OPS, refused(call("trigger_action", action=QUIT_ROW)),
-                                env={"MMDM_SESSION_DIRTY": "off"})
-        blob = text_of(proc)
-        print("[T130] $MMDM_SESSION_DIRTY=off -> %s" % fold(blob, 700))
-        after_edit = state_of(proc, 3)["state_fields"]
-        problems = save_point_problems("the save point ($MMDM_SESSION_DIRTY=off)",
-                                       [("the state right after an edit", after_edit["dirty"], "1",
-                                         "改动之后算脏：编辑数据比存盘点更靠后了")])
-        self.assertTrue(problems, "the save point was folded to 'always clean' and the criterion is still green"
-                                  " => the three rules of this ticket are not judged")
-        self.assertIn("dirty", "\n".join(problems))
-        reading = quit_readings(proc).get(4)
-        self.assertIsNotNone(reading, blob)
-        self.assertEqual(reading["asked"], "0",
-                         "with that cell folded to 'always clean' the quit has to stop asking (that is the"
-                         " dangerous direction this counter-proof stands for): %r" % (reading,))
-        asked_problems = quit_problems("the quit ($MMDM_SESSION_DIRTY=off)", reading, after_edit,
-                                       {"dirty": "1", "asked": "1", "branch": SAVE, "closes": "1"})
-        self.assertTrue(asked_problems, blob)
-        self.assertIn("asked", "\n".join(asked_problems))
-
-    def test_a_save_point_that_is_always_dirty_turns_the_load_rule_red(self):
-        proc = run_script_probe(call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
-                                refused(call("trigger_action", action=QUIT_ROW)),
-                                env={"MMDM_SESSION_DIRTY": "on", "MMDM_FILE_DIALOG_ANSWERS": DISCARD})
-        blob = text_of(proc)
-        print("[T130] $MMDM_SESSION_DIRTY=on -> %s" % fold(blob, 700))
-        after_load = state_of(proc, 1)["state_fields"]
-        problems = save_point_problems("the save point ($MMDM_SESSION_DIRTY=on)",
-                                       [("the state right after the load", after_load["dirty"], "0",
-                                         "装载之后不算脏：存盘点就记在装载完成那一刻")])
-        self.assertTrue(problems, "the save point was folded to 'always dirty' and the criterion is still green")
-        self.assertIn("dirty", "\n".join(problems))
-        reading = quit_readings(proc).get(2)
-        self.assertIsNotNone(reading, blob)
-        self.assertEqual(reading["asked"], "1", reading)
-
-
-class QuitReadingCanGoRedTest(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.reading = the_menu_path_run()
-        cls.proc = cls.reading["proc"]
-        cls.quits = cls.reading["quits"]
-        cls.menu_target = cls.reading["menu"][SAVE_ROW]["target"]
-
-    def doctored(self, reading, **changes):
-        out = dict(reading)
-        out.update(changes)
-        return out
-
-    def test_the_control_arm_is_silent(self):
-        reading = self.quits[9]
-        self.assertEqual(quit_problems("the control arm (#9)", reading,
-                                       state_of(self.proc, 9)["state_fields"],
-                                       {"dirty": "1", "asked": "1", "branch": CANCEL, "closes": "0"}), [])
-        self.assertEqual(landed_problems("the control arm (#5)", self.quits[5], self.menu_target), [])
-
-    def test_folding_the_asked_cell_away_turns_it_red_and_names_it(self):
-        problems = quit_problems("a quit that never asked", self.doctored(self.quits[8], asked="0"),
-                                 state_of(self.proc, 8)["state_fields"],
-                                 {"dirty": "1", "asked": "1", "branch": DISCARD, "closes": "1"})
-        self.assertTrue(problems, "a quit that silently stopped asking stayed green")
-        self.assertIn("asked", "\n".join(problems))
-
-    def test_swapping_the_branch_turns_it_red_and_names_it(self):
-        problems = quit_problems("a quit whose branch moved", self.doctored(self.quits[8], branch=CANCEL),
-                                 state_of(self.proc, 8)["state_fields"],
-                                 {"dirty": "1", "asked": "1", "branch": DISCARD, "closes": "1"})
-        self.assertTrue(problems, "the branch cell was swapped and the criterion stayed green")
-        self.assertIn("branch", "\n".join(problems))
-
-    def test_a_landing_on_another_entry_turns_it_red_and_names_both_entries(self):
-        problems = landed_problems("a landing on a second script",
-                                   self.doctored(self.quits[5], landed="script:save_the_project"),
-                                   self.menu_target)
-        self.assertTrue(problems, "the second entrance was not caught by the criterion")
-        joined = "\n".join(problems)
-        self.assertIn("save_the_project", joined)
-        self.assertIn(self.menu_target, joined)
-
-    def test_a_save_point_read_wrong_turns_that_criterion_red_and_names_it(self):
-        problems = save_point_problems("a save point read wrong",
-                                       [("the state right after an edit",
-                                         state_of(self.proc, 4)["state_fields"]["dirty"], "0",
-                                         "改动之后算脏")])
-        self.assertTrue(problems, "a save point read the other way round stayed green")
-        self.assertIn("dirty", "\n".join(problems))
 
 
 _HEADLESS_REFUSAL_RUN = {}
@@ -710,16 +589,6 @@ class TheHeadlessQuestionIsANamedRefusalTest(unittest.TestCase):
                          "the op right after the refused quit did not run (%s): the window is gone or something"
                          " blocked this run (a modal exec() under a headless platform never returns)" % after)
         self.assertEqual(after["state_fields"]["has_session"], "1", after)
-
-    def test_pretending_the_person_cancelled_turns_that_criterion_red_and_names_it(self):
-        reading = dict(self.reading["quits"][4])
-        reading["branch"] = CANCEL
-        problems = quit_problems("the same run, pretending the person cancelled", reading,
-                                 state_of(self.proc, 5)["state_fields"],
-                                 {"dirty": "1", "asked": "0", "branch": "-", "closes": "0"})
-        self.assertTrue(problems, "the refusal read as 'the person cancelled' stayed green")
-        self.assertIn("branch", "\n".join(problems))
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

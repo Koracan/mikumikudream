@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「has no bin」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「has no bin」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。票 09 削过：删了7 条（6 条只做反证 + 1 条状态文档里已经没有窗口那一格的旧物已删）；留下的三十六条判的是无窗口那一份宿主、整条链、世界按输入重建、kill 一条命令与它的两个码。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""
 import os
 import sys
 import json
@@ -130,18 +131,6 @@ class TheContinueOnTheSameFrameEntryTest(unittest.TestCase):
                              for line in self.proc.stdout.splitlines()),
                          "the continue entry reported a rewind: %s" % self.proc.stdout)
 
-    def test_the_reset_counter_proof_is_red_on_the_same_readings(self):
-        run = self.reset["run"]
-        self.assertNotEqual(run["continue_steps_delta"], CONTINUE_K,
-                            "the reset counter-proof still took exactly k steps: the criterion cannot see "
-                            "a reset")
-        self.assertTrue(run["continue_steps_delta"] < 0,
-                        "a reset re-runs the pre-roll, so the step ledger must jump: %r" % run)
-        self.assertTrue(any("world_rewound=1" in line for line in self.reset_proc.stdout.splitlines()),
-                        "the reset counter-proof did not report the rewind it caused: %s"
-                        % self.reset_proc.stdout)
-
-
 class TheWindowlessHostServesTheSharedHalfOnlyTest(unittest.TestCase):
 
     @classmethod
@@ -209,17 +198,6 @@ class TheWindowlessHostServesTheSharedHalfOnlyTest(unittest.TestCase):
                     self.assertIn(name, sentence,
                                   "the refusal for %s does not report %r among the requests this host"
                                   " serves: %s" % (op, name, fold(sentence)))
-
-    def test_a_status_that_names_a_request_this_host_does_not_serve_is_red(self):
-        served = list(self.status.get(SERVES_CELL) or []) + [INTERFACE_BLOCKS[0][0]]
-        problems = served_problems(served, self.cli_payload, "mmdm.exe")
-        self.assertTrue(problems, "a served list with an extra name passed => that reconciliation spins on"
-                        " nothing")
-        self.assertIn(INTERFACE_BLOCKS[0][0], " ".join(problems))
-        dropped = (self.status.get(SERVES_CELL) or [])[1:]
-        problems = served_problems(dropped, self.cli_payload, "mmdm.exe")
-        self.assertTrue(problems, "a served list missing a name passed => that reconciliation spins on nothing")
-        self.assertIn(SHARED_OPS[0], " ".join(problems))
 
     def test_an_ordinary_answer_on_this_host_carries_none_of_the_three_blocks(self):
         self.assertTrue(self.ordinary.get("ok"), "run_operator version is not ok here: %s"
@@ -342,32 +320,10 @@ class TheWholeChainTest(unittest.TestCase):
         self.assertEqual(reported_sha, sha256_file(self.out),
                          "the sha256 the export reported is not the one on disk: %s" % fold(text))
 
-    def test_the_state_document_lost_the_window_cell_and_kept_the_rest_in_order(self):
-        self.assertNotIn("has_window", self.the_state,
-                         "the session state document still carries the window cell: %s"
-                         % json.dumps(self.the_state, sort_keys=True))
-        wanted = shape.expected_cells(shape.read_declared_cells(), True, False, False, False, False)
-        problems = shape.shape_problems("a real answer from a host with no window", self.the_state,
-                                        wanted)
-        self.assertEqual(problems, [], "\n".join(problems))
-
     def test_the_preview_starts_as_the_export_preview_here(self):
         self.assertEqual(self.the_state.get("preview"), EXPORT,
                          "a host with no window does not read the export preview: %s"
                          % json.dumps(self.the_state, sort_keys=True))
-
-    def test_the_counter_proof_the_chain_moved_the_session_at_all(self):
-        control = []
-        if self.the_state.get("has_model") is not True:
-            control.append("the session has no model => every reading above would be about an empty one")
-        if str(data_of(self.before_edit).get("product_sha256")) == \
-                str(data_of(self.after_edit).get("product_sha256")):
-            control.append("the edit did not move the encoded bytes => 'the undo brought them back'"
-                           " judged nothing")
-        if self.the_state.get("preview") == self.empty.get("preview") and self.empty.get("has_session"):
-            control.append("the preview reads the same before and after loading => it is not a reading")
-        self.assertEqual(control, [], "\n".join(control))
-
 
 class GuiScreenshotTaskTest(unittest.TestCase):
     @classmethod
@@ -609,17 +565,6 @@ class TheClientKeepsTheConnectionOpenUntilTheAnswerTest(unittest.TestCase):
                                   "criterion spins on nothing")
         self.assertIn("shutdown", "\n".join(problems))
 
-    def test_the_shape_judgement_has_teeth_on_a_connection_closed_early(self):
-        self.assertEqual(client_shape_problems([("sendall", 17), ("recv", 20), ("recv", 0), ("close",)], 20),
-                         [], "the control group is red to begin with")
-        self.assertTrue(client_shape_problems([("sendall", 17), ("close",)], 21),
-                        "a client that closed without taking the answer is still green")
-        self.assertTrue(client_shape_problems([("sendall", 17), ("recv", 20), ("close",)], 21),
-                        "a client that stopped reading in the middle of the answer is still green")
-        self.assertTrue(client_shape_problems([("recv", 20), ("recv", 0), ("close",)], 20),
-                        "a client that never sent a request is still green")
-
-
 class TheKillVerbIsOneCommandOnTheWireTest(unittest.TestCase):
 
     def setUp(self):
@@ -699,21 +644,6 @@ class TheKillVerbIsOneCommandOnTheWireTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, "the port's refusal did not come back as 2: %s"
                          % fold(as_text(proc.stderr)))
 
-    def test_a_rewritten_answer_or_a_wrong_exit_code_is_red(self):
-        answer = fixed_answer(0, killed=VICTIM)
-        with StubPort(answer=answer) as stub:
-            write_port_file(self.data, stub.port)
-            proc = wrapper_call(["kill"], self.data)
-        self.assertEqual(transparency_problems(proc, answer), [],
-                         "control group: a faithful pass-through has to be green")
-        self.assertTrue(transparency_problems(Said(proc.stdout[:-1], proc.returncode), answer),
-                        "a rewritten answer is still green => that criterion spins on nothing")
-        self.assertTrue(transparency_problems(Said(proc.stdout, 7), answer),
-                        "an exit code that disagrees with the answer is still green")
 
-    def test_a_kill_that_names_no_victim_is_red(self):
-        nothing = parse_json(fixed_answer(1, killed=None)[:-1])
-        problems = victim_problems(nothing)
-        self.assertTrue(problems, "a kill that names no victim is still green => that criterion spins on "
-                                  "nothing")
-        self.assertIn("exit_code", " ".join(problems))
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

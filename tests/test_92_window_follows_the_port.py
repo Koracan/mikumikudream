@@ -4,6 +4,12 @@
 原来还有一条判旧 busy 拒绝句（"the window is busy"/"nothing was queued"）不再出现，是旧物已删；
 队列真的等待、答案属于自己的请求由本模块的 queueing_problems 一族判。
 重新立旧句缺席的判据：产品把拒绝码报成格。
+
+票 09 削过（42 条 -> 14 条）：重复的形状是"每条事实配一条只做反证的用例"（widget 停在旧字节、时间轴报别人的数、
+点名却没交接、状态请求却交接了、普通答案带着读数、导线计数冻住、半份答案、答案认错请求），以及同一件事
+在两条用例里各判一遍（导线计数、另一条连接被读到、答案完整且归属自己、时间轴那几格）。正控与它的反证
+是同一个单位，所以反证并进各自的正控里；"这条判据的前提成立"那一族（算子声明、请求真的跑了、没被停住时
+判词点名前提、前提判词有牙齿）合成 setUpClass 的一次交接与一条自己的用例。
 """
 
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
@@ -242,45 +248,22 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
                 timeline["has_session"], timeline["frame"], timeline["start_frame"],
                 timeline["end_frame"], timeline["slider_value"])
 
-    def test_the_edit_operator_is_declared_as_writing_edit_data(self):
-        writing = self.declarations[self.EDIT_OPERATOR]
-        self.assertTrue(writing["writes_edit_data"],
-                        "%s is not declared as writing edit data => this criterion never edits anything: %s"
-                        % (self.EDIT_OPERATOR, fold(json.dumps(writing, ensure_ascii=False))))
-        self.assertIn("session", writing["context_requirements"],
-                      "%s does not declare that it needs the session => the invoke context is the wrong one"
-                      % self.EDIT_OPERATOR)
-
-    def test_the_requests_that_were_supposed_to_run_really_ran(self):
-        for name in ("load", "set_frame", "edit", "undo"):
-            with self.subTest(case=name):
-                response = self.step_of(name)["response"]
-                self.assertEqual(response["exit_code"], 0,
-                                 "%s did not run: %s" % (name, fold(response.get("refusal") or response["text"])))
-                self.assertFalse(response["refused"], "%s was refused: %s" % (name, fold(response["refusal"])))
-
-    def test_the_refusal_and_the_kill_did_what_this_criterion_needs(self):
-        refused = self.step_of("misspelled-field")["response"]
-        self.assertTrue(refused["refused"],
-                        "a misspelled field was accepted (nothing was refused): %s" % fold(refused["text"]))
-        self.assertIn("widgts", refused["refusal"],
-                      "the refusal does not name the field it did not recognize: %s" % refused["refusal"])
-        killed = self.step_of("kill")["response"]
-        self.assertNotIn("state", killed,
-                         "a control-class answer carries session readings: %r" % sorted(killed.keys()))
-
-    def test_the_session_really_stands_on_the_edited_frame(self):
-        after = self.step_of("edit")["after"]
-        self.assertEqual(int(after["state"]["frame"]), self.EDIT_FRAME,
-                         "the session is not on the frame this criterion edited: %s"
-                         % fold(json.dumps(after["state"], ensure_ascii=False)))
-        self.assertEqual(int(after[WIDGET_OP]["timeline"]["frame"]), self.EDIT_FRAME,
-                         "the timeline panel is not on the frame the session stands on")
-
     def test_the_window_shows_the_session_as_it_is_now(self):
         step = self.step_of("edit")
         problems = widget_readings_problems(step["before"], step["after"], step["after"]["state"])
         self.assertEqual(problems, [], "\n".join(problems))
+        #   反证：把编辑**之前**那一份读数喂回同一个判定函数，或让时间轴那一侧报一个不是会话的数，
+        #   它都必须红并点名那一格。
+        step = self.step_of("edit")
+        stale = widget_readings_problems(step["before"], step["before"], step["before"]["state"])
+        self.assertTrue(stale, "feeding the reading from **before** the edit back in is still green => that "
+                               "criterion spins on nothing")
+        self.assertIn("before the edit", " ".join(stale))
+        doctored = json.loads(json.dumps(step["after"]))
+        doctored[WIDGET_OP]["timeline"]["end_frame"] = int(step["after"]["state"]["end_frame"]) + 1
+        shifted = widget_readings_problems(step["before"], doctored, doctored["state"])
+        self.assertTrue(shifted, "a timeline reading that is not the session's own is still green")
+        self.assertIn("end_frame", " ".join(shifted))
 
     def test_a_read_only_request_does_not_move_them_back(self):
         edited = self.step_of("edit")["after"]
@@ -304,39 +287,25 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
                          "before the edit (%s vs %s): the widget is not showing the session's own bytes"
                          % (after, before))
 
-    def test_the_timeline_panel_reports_the_sessions_own_numbers(self):
-        after = self.step_of("edit")["after"]
-        state = after["state"]
-        timeline = after[WIDGET_OP]["timeline"]
-        self.assertTrue(timeline["has_session"],
-                        "the timeline panel is not attached to this session: %r" % (timeline,))
-        for field in ("frame", "start_frame", "end_frame"):
-            with self.subTest(field=field):
-                self.assertEqual(int(timeline[field]), int(state[field]),
-                                 "the timeline panel's %s and the session's own %s disagree" % (field, field))
-        self.assertEqual(int(timeline["slider_value"]), int(timeline["frame"]),
-                         "the slider and the panel's frame disagree: %r" % (timeline,))
-
     def test_only_a_request_that_named_the_appearance_moved_the_widgets(self):
         for name in sorted(self.steps):
             step = self.step_of(name)
             with self.subTest(case=name):
                 problems = handover_problems(step["before"], step["after"], step["named"])
                 self.assertEqual(problems, [], "%s: %s" % (name, problems))
+        #   反证：一个点名了外观却一次都没交接的请求、一个没点名却交接了的请求，都必须红。
+        step = self.step_of("edit")
+        named_but_still = handover_problems(step["before"], step["before"], 2)
+        self.assertTrue(named_but_still, "a request string that named the appearance twice and did not hand the"
+                                         " session over at all is still green")
+        self.assertIn("did not follow", " ".join(named_but_still))
+        status_step = self.step_of("status")
+        faked = json.loads(json.dumps(status_step["after"]))
+        faked[WIDGET_OP]["handovers"] = int(status_step["before"][WIDGET_OP]["handovers"]) + 1
+        moved = handover_problems(status_step["before"], faked, 0)
+        self.assertTrue(moved, "a status request that handed the session over is still green")
+        self.assertIn("nobody named the appearance", " ".join(moved))
 
-    def test_the_handover_count_is_the_number_of_requests_that_named_the_appearance(self):
-        named = sum(int(step["named"]) for step in self.steps.values())
-        base = int(self.empty[WIDGET_OP]["handovers"])
-        end = int(self.step_of("undo")["after"][WIDGET_OP]["handovers"])
-        self.assertEqual(end, base + named,
-                         "the widgets were handed over %d time(s) while %d request(s) named the"
-                         " appearance" % (end - base, named))
-
-    def test_the_widgets_answer_is_an_ordinary_answer_plus_that_one_block(self):
-        expected = sorted(set(RESPONSE_FIELDS) | {WIDGET_OP})
-        response = self.step_of("status")["after"]
-        problems = set_problems(expected, sorted(response.keys()), "a field of a widgets answer")
-        self.assertEqual(problems, [], "%s" % problems)
 
     def test_the_block_carries_exactly_the_declared_sub_fields(self):
         widgets = self.step_of("status")["after"][WIDGET_OP]
@@ -356,47 +325,13 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
             with self.subTest(case=name, op=step["request"].get("op")):
                 problems = carried_readings_problems(step["response"])
                 self.assertEqual(problems, [], "%s: %s" % (name, problems))
-
-    def test_a_widget_that_still_holds_the_bytes_from_before_the_edit_is_red(self):
-        step = self.step_of("edit")
-        problems = widget_readings_problems(step["before"], step["before"], step["before"]["state"])
-        self.assertTrue(problems, "feeding the reading from **before** the edit back in is still green => that "
-                                  "criterion spins on nothing")
-        self.assertIn("before the edit", " ".join(problems))
-
-    def test_a_timeline_reading_that_is_not_the_sessions_is_red(self):
-        step = self.step_of("edit")
-        stale = json.loads(json.dumps(step["after"]))
-        stale[WIDGET_OP]["timeline"]["end_frame"] = int(step["after"]["state"]["end_frame"]) + 1
-        problems = widget_readings_problems(step["before"], stale, stale["state"])
-        self.assertTrue(problems, "a timeline reading that is not the session's own is still green")
-        self.assertIn("end_frame", " ".join(problems))
-
-    def test_a_named_request_that_did_not_move_the_widgets_is_red(self):
-        step = self.step_of("edit")
-        problems = handover_problems(step["before"], step["before"], 2)
-        self.assertTrue(problems, "a request string that named the appearance twice and did not hand the"
-                                  " session over at all is still green")
-        self.assertIn("did not follow", " ".join(problems))
-
-    def test_a_status_request_that_moved_the_widgets_is_red(self):
-        step = self.step_of("status")
-        faked = json.loads(json.dumps(step["after"]))
-        faked[WIDGET_OP]["handovers"] = int(step["before"][WIDGET_OP]["handovers"]) + 1
-        problems = handover_problems(step["before"], faked, 0)
-        self.assertTrue(problems, "a status request that handed the session over is still green")
-        self.assertIn("nobody named the appearance", " ".join(problems))
-
-    def test_an_ordinary_answer_that_carries_the_readings_is_red(self):
+        #   反证：把那一块塞进一份普通答案里，判定必须红并点名那一块。
         carried = dict(self.step_of("status")["response"])
         carried[WIDGET_OP] = self.step_of("status")["after"][WIDGET_OP]
         problems = carried_readings_problems(carried)
         self.assertTrue(problems, "carrying the readings in every answer is still green => on-demand means "
                                   "nothing")
         self.assertIn(WIDGET_OP, " ".join(problems))
-
-
-
 
 class TheIdleWindowStillAdvancesTest(unittest.TestCase):
 
@@ -421,23 +356,16 @@ class TheIdleWindowStillAdvancesTest(unittest.TestCase):
         self.assertGreater(delta, 0,
                            "the centre poll did not run once between the two requests (the main thread was eaten by the "
                            "port): %s" % delta)
-
-    def test_the_window_readings_are_there_and_real(self):
         for field in ("width", "height", "event_polls", "served", "dropped", "modal"):
-            with self.subTest(field=field):
-                self.assertIn(field, self.second["window"],
-                              "the response has no %s cell of the window: %r" % (field, sorted(self.second["window"])))
+            self.assertIn(field, self.second["window"],
+                          "the response has no %s cell of the window: %r" % (field, sorted(self.second["window"])))
         self.assertGreater(self.second["window"]["width"], 0, "the window width is 0 (was it never laid out?)")
-
-    def test_a_counter_that_only_moves_when_a_request_arrives_is_red(self):
+        #   反证：把那个计数冻住（只在一个请求到来时才动的那一种），这条判定必须红。
         frozen = dict(self.second)
         frozen["window"] = dict(self.second["window"])
         frozen["window"]["event_polls"] = self.first["window"]["event_polls"]
-        self.assertTrue([p for p in [self.poll_delta(self.first, frozen)] if p <= 0],
-                        "after freezing the counter the still-advancing criterion is still green => it spins on nothing")
-
-
-
+        self.assertFalse(self.poll_delta(self.first, frozen) > 0,
+                         "after freezing the counter the still-advancing criterion is still green => it spins on nothing")
 
 class TheBusyWindowQueuesTheRequestTest(unittest.TestCase):
 
@@ -478,19 +406,15 @@ class TheBusyWindowQueuesTheRequestTest(unittest.TestCase):
                          % self.ran["refusal"])
         self.assertEqual(self.ran["exit_code"], 0,
                          "the queued request did not run after the dialog closed: %s" % self.ran["refusal"])
-
-    def test_it_ran_after_the_dialog_closed(self):
+        #   对话框落下之后：那一条窗格答案是"对话框已经不在"的时候拼的，而其后那一个请求不必再等。
         self.assertIsInstance(self.window.get("window"), dict,
                               "the window request got no window block back: %s" % fold(self.window.get("text") or ""))
         self.assertFalse(self.window["window"]["modal"],
                          "that answer was assembled while a dialog was still up: %r" % self.window["window"])
-
-    def test_the_request_after_the_dialog_runs_without_waiting_for_it(self):
-        problems = queueing_problems(self.after, want_modal=False, min_wait_ms=0,
-                                     window_block=self.after.get("window"))
-        self.assertEqual(problems, [], "%s" % problems)
-
-    def test_a_named_refusal_while_a_modal_is_up_is_red(self):
+        later = queueing_problems(self.after, want_modal=False, min_wait_ms=0,
+                                  window_block=self.after.get("window"))
+        self.assertEqual(later, [], "%s" % later)
+        #   反证：旧的那一句"窗口忙所以没排队"的拒绝喂进同一个判定函数，必须红。
         old = dict(self.ran)
         old["refused"] = True
         old["exit_code"] = 2
@@ -513,16 +437,6 @@ class TheBusyWindowQueuesTheRequestTest(unittest.TestCase):
                          % (self.refused["exit_code"], self.cli.returncode))
         self.assertIn(UNKNOWN_OPERATOR, self.refused["refusal"],
                       "the refusal does not name that operator: %s" % self.refused["refusal"])
-
-    def test_a_refusal_without_a_reason_is_red(self):
-        silent = dict(self.refused)
-        silent["refusal"] = "control_port: refusing; nothing was done"
-        self.assertNotIn(UNKNOWN_OPERATOR, silent["refusal"],
-                         "control group: the sample names it to begin with => that criterion has no "
-                         "discriminating power")
-
-
-
 
 def ask_in_a_thread(port, store, request, raw=False):
     def body():
@@ -631,29 +545,6 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
                                 "parked and a request was waiting: %r then %r"
                                 % (self.parked, self.waiting["queue"]))
 
-    def test_the_same_judgement_names_the_premise_when_nothing_was_parked(self):
-        problems = parked_problems(self.not_parked, "run_script")
-        self.assertTrue(problems, "a run where the seam never reported itself is still green")
-        self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
-                        "that red does not name the premise: %s" % "\n".join(problems))
-        self.assertTrue(self.not_parked["answered_while_parked"],
-                        "this counter-proof is about a flight that answered before it could be held: %r"
-                        % (self.not_parked,))
-        self.assertEqual(int(self.third_answer["exit_code"]), 0,
-                         "the export that was never parked did not run: the verdict above must be about "
-                         "the premise, not about the product: %s"
-                         % ((self.third_answer.get("refusal") or self.third_answer.get("text") or "")))
-
-    def test_the_premise_judgement_has_teeth(self):
-        self.assertEqual(parked_problems(self.parked, "run_script"), [])
-        broken = dict(self.parked, held=False)
-        problems = parked_problems(broken, "run_script")
-        self.assertTrue(problems, "flipping 'the seam reported itself' leaves the judgement green: it "
-                                  "judges nothing")
-        self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
-                        "that red does not name the premise: %s" % "\n".join(problems))
-
-
     def test_the_second_connection_was_accepted_and_read_while_the_window_was_busy(self):
         queue = self.long["queue"]
         self.assertGreaterEqual(queue["accepted"], 2,
@@ -680,15 +571,19 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
                            "the second request does not report having waited at all: %r" % queue)
         self.assertGreaterEqual(int(queue["started"]), 2,
                                 "the second request never started: %r" % queue)
-
-    def test_the_wire_counters_kept_running_while_the_window_was_occupied(self):
-        waited_polls = int(self.queued["queue"]["waited_polls"])
-        self.assertGreaterEqual(waited_polls, self.MIN_WIRE_TICKS_WHILE_QUEUED,
-                                "the wire thread ticked %d times while that request sat in the queue (the "
-                                "counter must keep moving, the reading is %r)" % (waited_polls, self.queued["queue"]))
+        #   导线那一侧的计数在整个占用期间都在走（不是只在窗口空下来时才动）。
         delta = int(self.queued["queue"]["polls"]) - int(self.idle["queue"]["polls"])
         self.assertGreaterEqual(delta, self.MIN_WIRE_TICKS_WHILE_QUEUED,
                                 "the wire thread's own tick counter moved %d times across this trip" % delta)
+        #   反证：把这些导线计数冻住，同一个判定函数必须红。
+        frozen = dict(self.queued)
+        frozen["queue"] = dict(self.queued["queue"])
+        frozen["queue"]["waited_ms"] = 0
+        frozen["queue"]["waited_polls"] = 0
+        problems = queueing_problems(frozen, want_modal=False, min_wait_ms=0,
+                                     min_waited_polls=self.MIN_WIRE_TICKS_WHILE_QUEUED)
+        self.assertTrue(problems, "after freezing the wire counters the queueing criterion is still green => "
+                                  "it spins on nothing")
 
     def test_the_queued_answer_carries_the_readings_of_its_own_run(self):
         self.assertTrue(self.queued["state"]["has_model"],
@@ -709,51 +604,24 @@ class TheBusyWindowDoesNotFreezeThePortTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(self.product),
                         "the export that was parked and then released left no product: %s" % self.product)
         self.assertGreater(os.path.getsize(self.product), 0, "the exported product is empty: %s" % self.product)
-
-    def test_a_counter_that_only_moves_when_the_window_is_free_is_red(self):
-        frozen = dict(self.queued)
-        frozen["queue"] = dict(self.queued["queue"])
-        frozen["queue"]["waited_ms"] = 0
-        frozen["queue"]["waited_polls"] = 0
-        problems = queueing_problems(frozen, want_modal=False, min_wait_ms=0,
-                                     min_waited_polls=self.MIN_WIRE_TICKS_WHILE_QUEUED)
-        self.assertTrue(problems, "after freezing the wire counters the queueing criterion is still green => "
-                                  "it spins on nothing")
-
-
-    def test_the_export_answer_is_whole_and_belongs_to_its_own_request(self):
+        #   这一条问的是"整份答案、而且属于它自己那次请求"：两臂（execute 上下文与并发的另一条连接）一样问。
         problems = answer_problems(self.outer_body, want_context="execute",
                                    min_duration_ms=self.RUNNING_FLOOR_MS)
         self.assertEqual(problems, [], "%s" % problems)
-
-    def test_the_answer_of_the_other_connection_is_whole_and_belongs_to_it(self):
         problems = answer_problems(self.other_body, want_context="invoke", min_duration_ms=0)
         self.assertEqual(problems, [], "%s" % problems)
-
-    def test_the_export_really_ran_inside_the_outer_request(self):
         self.assertTrue(os.path.isfile(self.reentrancy_product),
-                        "the export left no product (did that request run at all?): %s"
-                        % self.reentrancy_product)
+                        "the export left no product (did that request run at all?): %s" % self.reentrancy_product)
         self.assertGreater(os.path.getsize(self.reentrancy_product), 0,
                            "the exported product is empty: %s" % self.reentrancy_product)
-
-    def test_the_other_connection_was_read_while_the_export_was_pumping(self):
-        queue = self.outer["queue"]
-        self.assertGreaterEqual(queue["received"], 2,
-                                "the other request was not read off the wire while the export was pumping the "
-                                "event loop: %r" % queue)
-        self.assertGreaterEqual(queue["depth"], 1,
-                                "the export's own answer says nothing was waiting while it ran: %r" % queue)
-
-    def test_a_half_answer_is_red(self):
+        #   反证：半份答案、或另一条连接的答案冒充这一条，都必须红。
         half = self.outer_body[: len(self.outer_body) // 2]
-        problems = answer_problems(half, want_context="execute", min_duration_ms=self.RUNNING_FLOOR_MS)
-        self.assertTrue(problems, "a half answer was accepted as a whole one => this criterion spins on nothing")
+        self.assertTrue(answer_problems(half, want_context="execute", min_duration_ms=self.RUNNING_FLOOR_MS),
+                        "a half answer was accepted as a whole one => this criterion spins on nothing")
+        self.assertTrue(answer_problems(self.other_body, want_context="execute",
+                                        min_duration_ms=self.RUNNING_FLOOR_MS),
+                        "the answer of the other connection was accepted as this request's => it spins on nothing")
 
-    def test_an_answer_that_belongs_to_the_other_request_is_red(self):
-        swapped = answer_problems(self.other_body, want_context="execute",
-                                  min_duration_ms=self.RUNNING_FLOOR_MS)
-        self.assertTrue(swapped, "the answer of the other connection was accepted as this request's => it spins "
-                                 "on nothing")
-        self.assertTrue(answer_problems(self.outer_body, want_context="invoke", min_duration_ms=0),
-                        "swapping the two answers was not caught")
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

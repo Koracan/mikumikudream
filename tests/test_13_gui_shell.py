@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「gui shell came up headless」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是3 条英文句子断言（例如「gui shell came up headless」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+票 09 削过：原来四件事各一条用例，其中两件是同一件事的另一遍——「每个变大的控件各一条可见性读数」与
+「外壳起来了」判的是同一次 --smoke-test 的同一份读数（现在一条里逐格判：每个键控件都在、尺寸非 0、
+四个菜单按 objectName 在），「--version 报的 Qt 是钉住的那个版本」钉的是仓库的 Qt pin（合法升级就红），
+今天「build 与 runtime 是同一个 Qt」由 test_87 与 test_67 判（它们读产品自报的两格，不钉版本号）；
+「-- 之后的参数到达脚本」只判 rc=0（脚本打出来的 argv 一个字也没判），是空壳。
+重新立的条件：产品把键控件清单作为一格读数报出来（那时「清单 == 读数」才判得住，不必逐名 assertIn）。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import os
 import re
@@ -188,7 +194,7 @@ def text_of(proc):
 
 
 class GuiShellSmokeTest(unittest.TestCase):
-    def test_smoke_is_green_and_names_every_key_widget(self):
+    def test_the_shell_reports_every_key_widget_sized_and_the_four_menus(self):
         proc = run_gui("--smoke-test")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, "the headless smoke test has to be green (rc=0):\n%s" % blob)
@@ -196,11 +202,9 @@ class GuiShellSmokeTest(unittest.TestCase):
         self.assertIn("platform=offscreen", blob, "the smoke test has to really run on offscreen:\n%s" % blob)
         for name in KEY_WIDGET_NAMES:
             self.assertIn(name, proc.stdout, "the smoke report has to name this key widget: %s\n%s" % (name, blob))
-
-    def test_every_sized_key_widget_is_visible_and_has_a_non_zero_size(self):
-        proc = run_gui("--smoke-test")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
+        self.assertTrue(all(n in proc.stdout for n in
+                            ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")),
+                        "all four menus are there by objectName (the interface copy comes from the language catalog, the criterion does not judge the wording):\n%s" % proc.stdout)
         sizes = {}
         for line in proc.stdout.splitlines():
             match = SIZE_LINE.match(line.strip())
@@ -212,20 +216,6 @@ class GuiShellSmokeTest(unittest.TestCase):
             width, height = sizes[name]
             self.assertGreater(width, 0, "the width of %s is 0 (the layout did not put it in?)" % name)
             self.assertGreater(height, 0, "the height of %s is 0 (the layout did not put it in?)" % name)
-
-    def test_the_four_menus_are_there_by_object_name(self):
-        proc = run_gui("--smoke-test")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertTrue(all(n in proc.stdout for n in
-                              ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")),
-                        "all four menus are there by objectName (the interface copy comes from the language catalog, the criterion does not judge the wording):\n%s" % proc.stdout)
-
-    def test_version_reports_the_pinned_qt_at_build_and_runtime(self):
-        proc = run_gui("--version")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("Qt: build %s / runtime %s" % (QT_VERSION, QT_VERSION), blob)
 
 
 
@@ -260,15 +250,6 @@ print("GUI_PY_OK", version["operator"], dump["operator"], len(dump["log"]))
         self.assertTrue(os.path.isfile(out), "the dump_bones product did not land on disk:\n%s" % blob)
         self.assertGreater(os.path.getsize(out), 0, "the product is an empty file")
 
-    def test_script_arguments_after_the_separator_reach_the_script(self):
-        script = self.write_script("argv.py", """import sys
-
-print("ARGV", sys.argv[1:])
-""")
-        proc = run_gui("--python", script, "--", "alpha", "beta")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, "running it with the script argument has to be rc=0 too:\n%s" % blob)
-
 
 class GuiShellCounterProofsTest(unittest.TestCase):
     @classmethod
@@ -281,7 +262,7 @@ class GuiShellCounterProofsTest(unittest.TestCase):
             handle.write(body)
         return path
 
-    def test_unknown_operator_is_red_and_named(self):
+    def test_the_two_refusals_of_the_script_entry_are_refusals(self):
         script = self.write_script("missing-operator.py", """import mmdm
 
 mmdm.execute_operator("no_such_operator_at_all")
@@ -292,7 +273,6 @@ mmdm.execute_operator("no_such_operator_at_all")
         self.assertIn("unknown operator", blob)
         self.assertIn("no_such_operator_at_all", blob, "the error has to name that operator:\n%s" % blob)
 
-    def test_out_of_range_flag_is_refused_with_the_cli_exit_code_and_named(self):
         out = os.path.join(TMP, "must-not-exist.jsonl")
         if os.path.exists(out):
             os.remove(out)
@@ -308,6 +288,7 @@ mmdm.execute_operator("dump_bones", model=%(model)r, motion=%(motion)r,
         self.assertIn("--substeps", blob, "the error has to name that flag:\n%s" % blob)
         self.assertIn("--profile", blob, "the error has to say what it needs in order to take effect:\n%s" % blob)
         self.assertFalse(os.path.exists(out), "a refusal = nothing was done (it must not leave half a product behind)")
+
 
 
 if __name__ == "__main__":

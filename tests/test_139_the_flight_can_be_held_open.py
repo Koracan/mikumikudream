@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+"""票 09 削过：删了3 条（两条只做反证 + 一条缝没开时判词要点名前提）；留下的四条判的是飞行真的被按住并放开、缝不改一个答案字节与产物字节、没开缝时什么都没变、以及被 kill 的导出不动既有产物。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""
 import json
 import os
 import re
@@ -198,26 +200,6 @@ class TheFlightCanBeHeldOpenTest(unittest.TestCase):
                          "product byte" % (self.held["product_sha256"], self.plain["product_sha256"]))
         self.assertEqual(self.held["product_bytes"], self.plain["product_bytes"], "two different product sizes")
 
-    def test_the_answer_comparison_has_teeth(self):
-        broken = dict(self.held)
-        answer = dict(broken["answer"])
-        answer["exit_code"] = 7
-        broken["answer"] = answer
-        problems = answer_problems(broken, self.plain)
-        self.assertTrue(any("exit_code" in line for line in problems),
-                        "changing a cell of the answer leaves the comparison green: it compares nothing: %s"
-                        % "\n".join(problems))
-        torn = dict(self.held)
-        answer = dict(torn["answer"])
-        log = list(answer["log"])
-        log[-1] = log[-1] + " "
-        answer["log"] = log
-        torn["answer"] = answer
-        problems = answer_problems(torn, self.plain)
-        self.assertTrue(any("'log'" in line for line in problems),
-                        "one byte changed inside the export's own conclusion line is not caught: %s"
-                        % "\n".join(problems))
-
     def test_without_the_seam_the_window_is_never_opened(self):
         self.assertFalse(marked(self.off, HELD),
                          "the seam reported itself although %s was not set: unset must be byte-for-byte the "
@@ -246,25 +228,6 @@ class TheFlightCanBeHeldOpenTest(unittest.TestCase):
         self.assertEqual(self.stopped["product_sha256"], self.held["product_sha256"],
                          "the cancelled run touched the product that was already there (it was %s, it is now "
                          "%s)" % (self.held["product_sha256"], self.stopped["product_sha256"]))
-
-
-    def test_the_same_judgement_names_the_premise_when_the_seam_is_absent(self):
-        problems = held_open_problems(self.plain)
-        self.assertTrue(problems,
-                        "the judgement is green on a run where the flight was never parked: it judges nothing")
-        for line in problems:
-            self.assertIn(PREMISE, line, "this red does not name the premise: %s" % line)
-        self.assertEqual(self.plain["answer"].get("exit_code"), 0)
-        self.assertGreater(self.plain["product_bytes"], 0)
-
-    def test_the_judgement_has_teeth(self):
-        broken = dict(self.held)
-        broken["parked"] = False
-        problems = held_open_problems(broken)
-        self.assertTrue(problems, "flipping 'it was parked' leaves the judgement green: it has no teeth")
-        self.assertTrue(all(PREMISE in line for line in problems),
-                        "that red does not name the premise: %s" % "\n".join(problems))
-        self.assertEqual(held_open_problems(self.held), [])
 
 
 if __name__ == "__main__":

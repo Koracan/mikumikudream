@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是3 条英文句子断言（例如「did not publish its port」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。
+票 09 削过：删了4 条只做反证；留下的二十七条判的是无窗口宿主起停、端口声明、闸与号。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
 """
 import contextlib
 import json
@@ -607,21 +608,6 @@ class TheCollectionIsBoundToTheProcessTest(unittest.TestCase):
         problems = second_collection_problems(again, why_again, host.identity)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_a_second_collection_that_really_acts_is_red(self):
-        record = process_identity.Record(4242, 1, "fed on purpose by this arm")
-        for outcome in (process_identity.GONE, process_identity.SOMEONE_ELSE, process_identity.UNKNOWN):
-            with self.subTest(outcome=outcome):
-                self.assertEqual(second_collection_problems(outcome, "fed on purpose", record), [],
-                                 "%r means nothing was done, but this arm counts it as an action"
-                                 % outcome)
-        acted = second_collection_problems(process_identity.COLLECTED, "it collected it all over again",
-                                          record)
-        self.assertTrue(acted, "a second collection that collected something is still green")
-        self.assertIn(process_identity.COLLECTED, "\n".join(acted))
-        unnamed = second_collection_problems("something-nobody-named", "fed on purpose", record)
-        self.assertTrue(unnamed, "an answer nobody named is counted as 'nothing was done': this criterion"
-                                 " would never notice a second action")
-
     def test_a_collection_with_nothing_recorded_does_nothing(self):
         outcome, why = process_identity.collect(None)
         self.assertEqual(outcome, process_identity.UNKNOWN,
@@ -798,21 +784,6 @@ class TheNoWindowProcessTest(unittest.TestCase):
         self.assertEqual(problems, [], "%s (the account so far: %s)"
                          % ("; ".join(problems), LAUNCHES))
 
-    def test_a_doctored_account_with_a_window_launch_goes_red(self):
-        problems = window_launch_problems({"mmdm.exe": 12, "mmdm_gui.exe": 1})
-        self.assertTrue(problems, "an account with a window launch is still green: this criterion cannot "
-                                  "see one")
-        self.assertIn("mmdm_gui.exe", " ".join(problems),
-                      "it goes red without naming the process it saw: %s" % problems)
-
-    def test_an_account_that_started_nothing_reads_as_a_problem(self):
-        problems = window_launch_problems({})
-        self.assertTrue(problems, "an empty account reads as 'no window process': this criterion would be "
-                                  "silent about anything at all")
-
-
-
-
 def gesture_as_operator_problems(names):
     return ["the gesture name %r is an operator: it would show up in the window menu, the console and "
             "mcp (Story 19)" % name for name in GESTURES if name in names]
@@ -830,12 +801,6 @@ class TheGestureIsNotAnOperatorTest(unittest.TestCase):
                          "the registry carries a gesture name: %s" % fold(", ".join(self.names)))
         self.assertIn("version", self.names,
                       "the registry does not carry 'version': this reading is not reading the registry")
-
-    def test_a_doctored_registry_goes_red_and_names_the_gesture(self):
-        problems = gesture_as_operator_problems(list(self.names) + ["start"])
-        self.assertTrue(problems, "adding a gesture name to the registry is still green: this criterion "
-                                  "is vacuous")
-        self.assertIn("'start'", " ".join(problems), "it goes red without naming the gesture: %s" % problems)
 
     def test_the_help_carries_the_gesture(self):
         self.assertEqual(self.help_proc.returncode, 0,
@@ -1025,15 +990,12 @@ def block_partition():
               TheNumberIsHeldUntilThisArmIsDoneTest.test_a_number_that_was_let_go_cannot_be_handed_over,
 
               TheNoWindowProcessTest.test_this_path_started_no_window_process,
-              TheNoWindowProcessTest.test_a_doctored_account_with_a_window_launch_goes_red,
-              TheNoWindowProcessTest.test_an_account_that_started_nothing_reads_as_a_problem,
 
               TheLibraryGraphTest.test_the_command_line_program_links_no_qt,
               TheLibraryGraphTest.test_the_port_core_and_the_session_library_link_no_qt,
               TheLibraryGraphTest.test_the_port_core_tus_compile_without_qt_or_the_interface_layer,
 
               TheGestureIsNotAnOperatorTest.test_the_gesture_names_are_not_operators,
-              TheGestureIsNotAnOperatorTest.test_a_doctored_registry_goes_red_and_names_the_gesture,
               TheGestureIsNotAnOperatorTest.test_the_help_carries_the_gesture,
 
               TheNamedRefusalsTest.test_naming_the_gesture_without_a_value_is_refused,
@@ -1043,7 +1005,6 @@ def block_partition():
               TheNamedRefusalsTest.test_an_option_this_gesture_does_not_take_is_refused,
 
               TheCollectionIsBoundToTheProcessTest.test_the_collection_collects_the_host_it_recorded,
-              TheCollectionIsBoundToTheProcessTest.test_a_second_collection_that_really_acts_is_red,
               TheCollectionIsBoundToTheProcessTest.test_a_collection_with_nothing_recorded_does_nothing,
               TheCollectionIsBoundToTheProcessTest.test_a_number_that_now_names_another_process_is_left_alone),
     )

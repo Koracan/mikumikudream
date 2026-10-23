@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是1 条英文句子断言（例如「nothing was done」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。
+票 09 削过：删了5 条只做反证；留下的十二条判的是一个数据根一台宿主、残留与陈旧文件、退出与 kill 清队列。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
 """
 # -*- coding: utf-8 -*-
 import contextlib
@@ -462,32 +463,6 @@ class TheSecondStartTest(unittest.TestCase):
         self.assertTrue(one_host_problems([winner, quiet], 1234, 11, body),
                         "a refusal that names neither the port nor the pid is still green")
 
-    def test_two_starts_that_both_won_go_red(self):
-        winner = (0, "[SESSION] start address=127.0.0.1 port=1234 protocol=p pid=11 authentication=none",
-                  "")
-        loser = (2, "",
-                 "[FAIL] --session start: the host process 22 exited before it published its port "
-                 "(nothing was done) [FAIL] --session host: a host is already serving this data root: "
-                 "port=1234 pid=11, published in x; nothing was done")
-        body = '{"address":"127.0.0.1","port":1234,"protocol":"p","pid":"11"}'
-        self.assertEqual(one_host_problems([winner, loser], 1234, 11, body), [],
-                         "the control group is red to begin with")
-        both = (0, "[SESSION] start address=127.0.0.1 port=5678 protocol=p pid=22 authentication=none",
-                "")
-        problems = one_host_problems([winner, both], 1234, 11, body)
-        self.assertTrue(problems, "two hosts on one data root is still green: this criterion would "
-                                  "never notice the very thing it is for")
-        self.assertIn("2 of the two starts", " ".join(problems))
-        elsewhere = '{"address":"127.0.0.1","port":5678,"protocol":"p","pid":"22"}'
-        problems = one_host_problems([winner, loser], 1234, 11, elsewhere)
-        self.assertTrue(problems, "a port file naming another host is still green")
-        self.assertIn("5678", " ".join(problems))
-        self.assertTrue(one_host_problems([winner, loser], 1234, 11, None),
-                        "a data root with no port file at all is still green")
-        quiet = (2, "", "[FAIL] --session start: nothing was done")
-        self.assertTrue(one_host_problems([winner, quiet], 1234, 11, body),
-                        "a refusal that names neither the port nor the pid is still green")
-
     def test_the_same_root_takes_a_host_again_once_that_one_is_gone(self):
         data = a_data_root("again-after-a-stop")
         with a_host(data) as first:
@@ -502,29 +477,6 @@ class TheSecondStartTest(unittest.TestCase):
                                 "the second host came back on the very same port %d: this reading "
                                 "cannot tell it from the first one" % second.port)
             self.assertTrue(second.alive(), "the host started after a stop is not running")
-
-    def test_a_refusal_that_does_not_name_the_host_goes_red(self):
-        good = subprocess.CompletedProcess([], 2, "",
-                                           "[FAIL] --session start: a host is already serving this data "
-                                           "root: port=1234 pid=5678, published in x; nothing was done")
-        self.assertEqual(already_serving_problems(good, 1234, 5678), [],
-                         "the control group is red to begin with")
-        doctored = subprocess.CompletedProcess([], 2, "",
-                                               "[FAIL] --session start: a host is already serving this "
-                                               "data root; a second host was not started; nothing was "
-                                               "done")
-        problems = already_serving_problems(doctored, 1234, 5678)
-        self.assertTrue(problems, "a refusal that names neither the port nor the pid is still green: "
-                                  "this criterion would be silent about the two numbers it is for")
-        joined = "\n".join(problems)
-        self.assertIn("1234", joined)
-        self.assertIn("5678", joined)
-        loud = subprocess.CompletedProcess([], 0, "[SESSION] start port=1234 pid=5678\n", "")
-        self.assertTrue(already_serving_problems(loud, 1234, 5678),
-                        "a second start that 'succeeded' on stdout is still green")
-
-
-
 
 class TheLeftoversTest(unittest.TestCase):
 
@@ -543,23 +495,6 @@ class TheLeftoversTest(unittest.TestCase):
                              % (stopped.returncode, fold(stopped.stdout), fold(stopped.stderr)))
         problems = leftovers_problems(before, repository_state(), while_up, files_in(data))
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_a_round_that_left_something_goes_red(self):
-        root_before = ["config/" + PORT_FILE_NAME]
-        self.assertEqual(leftovers_problems([], [], root_before, []), [],
-                         "the control group is red to begin with")
-        repo = leftovers_problems([], ["?? build/test-tmp/oops"], root_before, [])
-        self.assertTrue(repo, "a round that added a file to the repository is still green")
-        self.assertIn("oops", "\n".join(repo))
-        root = leftovers_problems([], [], root_before + ["config/control-port.log"], [])
-        self.assertTrue(root, "a data root that grew a second file is still green")
-        self.assertIn("control-port.log", "\n".join(root))
-        left = leftovers_problems([], [], root_before, ["config/" + PORT_FILE_NAME])
-        self.assertTrue(left, "a data root that still holds the port file after the host went down is "
-                             "still green")
-
-
-
 
 class TheStaleFileTest(unittest.TestCase):
 
@@ -737,41 +672,6 @@ class TheExitClearsTheQueueTest(unittest.TestCase):
                 self.assertIs(answer.get("refused"), False,
                               "the %s request was refused on a host nobody is leaving" % label)
 
-    def test_the_premise_judgement_names_the_premise_when_nothing_was_parked(self):
-        good = {"held": True, "running_op": "run_operator", "queue_depth": 2, "held_path": "x/held"}
-        self.assertEqual(the_flight_is_parked_problems(good, 2), [],
-                         "the control group is red to begin with")
-        broken_cases = (("the seam never reported itself", dict(good, held=False)),
-                        ("the queue never filled up", dict(good, queue_depth=0)),
-                        ("the port does not name that request", dict(good, running_op=None)))
-        for label, broken in broken_cases:
-            with self.subTest(broken=label):
-                problems = the_flight_is_parked_problems(broken, 2)
-                self.assertTrue(problems, "%s leaves the premise green: it judges nothing" % label)
-                self.assertTrue(all(PREMISE_NOT_MET in line for line in problems),
-                                "that red does not name the premise: %s" % "\n".join(problems))
-
-    def test_a_refusal_that_does_not_name_what_it_waited_behind_goes_red(self):
-        good = {"refused": True, "exit_code": 2,
-                "refusal": "control_port: refusing: the host was asked by name to exit; nothing was "
-                           "done (it was waiting behind the run_operator request)"}
-        self.assertEqual(cleared_refusal_problems(good, "run_operator"), [],
-                         "the control group is red to begin with")
-        silent = {"refused": True, "exit_code": 2,
-                  "refusal": "control_port: refusing: the queue was cleared"}
-        problems = cleared_refusal_problems(silent, "run_operator")
-        self.assertTrue(problems, "a refusal that says neither 'nothing was done' nor what it waited "
-                                  "behind is still green")
-        self.assertIn("nothing was done", "\n".join(problems))
-        self.assertTrue(cleared_refusal_problems({"refused": False, "exit_code": 0, "refusal": ""},
-                                                 "run_operator"),
-                        "an answer that ran through is still green")
-        self.assertTrue(cleared_refusal_problems(None, "run_operator"),
-                        "no answer at all is still green")
-
-
-
-
 class TheKillStillClearsItTest(unittest.TestCase):
 
     def test_kill_clears_the_queue_the_same_way_and_the_host_stays(self):
@@ -832,15 +732,13 @@ def block_partition():
               "与另外四块不相交。",
               TheSecondStartTest.test_the_second_start_is_refused_and_names_the_host_that_is_running,
               TheSecondStartTest.test_the_same_root_takes_a_host_again_once_that_one_is_gone,
-              TheSecondStartTest.test_two_starts_that_really_overlap_leave_exactly_one_host,
-              TheSecondStartTest.test_two_starts_that_both_won_go_red,
-              TheSecondStartTest.test_a_refusal_that_does_not_name_the_host_goes_red),
+              TheSecondStartTest.test_two_starts_that_really_overlap_leave_exactly_one_host),
 
         block("no-leftovers",
               "起-收一轮前后：仓库的账与数据根里的文件清单（自己起一台、收掉）。它与另外四块不相交"
               "（自己的数据根、自己的宿主），而且只读仓库、不写它。",
               TheLeftoversTest.test_a_round_leaves_nothing_behind,
-              TheLeftoversTest.test_a_round_that_left_something_goes_red),
+),
 
         block("the-stale-file",
               "陈旧那份端口文件：起的时候点名清掉、只停的时候点名清掉、带空格的那一份照样读得回来、"
@@ -858,8 +756,7 @@ def block_partition():
               TheExitClearsTheQueueTest.test_the_exit_refuses_every_queued_request_by_name,
               TheExitClearsTheQueueTest.test_stop_takes_that_host_down_with_two_requests_waiting,
               TheExitClearsTheQueueTest.test_two_requests_get_their_own_answers_when_nobody_is_leaving,
-              TheExitClearsTheQueueTest.test_the_premise_judgement_names_the_premise_when_nothing_was_parked,
-              TheExitClearsTheQueueTest.test_a_refusal_that_does_not_name_what_it_waited_behind_goes_red),
+),
 
         block("kill-still-clears-it",
               "kill 那一条语义的对照臂：同一条长活、同样两条排队的请求，kill 清队列时那句话同形，而"
