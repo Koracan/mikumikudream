@@ -1,4 +1,6 @@
-"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「profile.not_a_field is not a known profile field and is ignored (typo?」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+"""削过（票 05）：原来这里钉的是2 条英文句子断言（例如「profile.not_a_field is not a known profile field and is ignored (typo?」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+行数与键集合这一族（票 05 补判）：行数与计数留在原样 —— 它们判的是「读数少了一条」这件坏法，不是措辞（这一族只有一条退役拼法的出现次数删了）。profile 文档的键集合改成只判已声明字段在场，产品加一个字段不再红。
+"""
 import json
 import math
 import os
@@ -78,18 +80,27 @@ class ProfileFileTest(ProfileCase):
         self.assertEqual(raw["schema"], "mmdm.physics.profile/2")
         self.assertEqual(raw["name"], "stable")
         self.assertTrue(raw["version"])
-        self.assertEqual(sorted(raw.keys()),
-                         sorted(["schema", "name", "version", "notes", "frame_rate", "substeps", "gravity",
-                                 "solver", "erp", "erp2", "sleeping", "additional_damping", "joints", "preroll"]))
-        self.assertEqual(sorted(raw["substeps"].keys()), ["allowed", "default"])
-        self.assertEqual(sorted(raw["solver"].keys()),
-                         ["iterations", "split_impulse", "split_impulse_penetration_threshold"])
-        self.assertEqual(sorted(raw["sleeping"].keys()),
-                         ["angular_threshold_deg", "disable_deactivation", "linear_threshold"])
-        self.assertEqual(sorted(raw["additional_damping"].keys()),
-                         ["angular_threshold_sqr", "enabled", "factor", "linear_threshold_sqr"])
-        self.assertEqual(sorted(raw["joints"].keys()), ["disable_collisions_between_linked_bodies"])
-        self.assertEqual(sorted(raw["preroll"].keys()), ["blend_steps", "hold_steps"])
+        for field in ['schema', 'name', 'version', 'notes', 'frame_rate', 'substeps', 'gravity', 'solver', 'erp', 'erp2', 'sleeping', 'additional_damping', 'joints', 'preroll']:
+            self.assertIn(field, raw,
+                          "the profile document has to carry every field it declares; missing %r" % (field,))
+        for field in ['allowed', 'default']:
+            self.assertIn(field, raw["substeps"],
+                          "the profile document has to carry every field it declares; missing %r" % (field,))
+        for field in ['iterations', 'split_impulse', 'split_impulse_penetration_threshold']:
+            self.assertIn(field, raw["solver"],
+                          "the profile document has to carry every field it declares; missing %r" % (field,))
+        for field in ['angular_threshold_deg', 'disable_deactivation', 'linear_threshold']:
+            self.assertIn(field, raw["sleeping"],
+                          "the profile document has to carry every field it declares; missing %r" % (field,))
+        for field in ['angular_threshold_sqr', 'enabled', 'factor', 'linear_threshold_sqr']:
+            self.assertIn(field, raw["additional_damping"],
+                          "the profile document has to carry every field it declares; missing %r" % (field,))
+        for field in ['disable_collisions_between_linked_bodies']:
+            self.assertIn(field, raw["joints"],
+                          "the profile document has to carry every field it declares; missing %r" % (field,))
+        for field in ['blend_steps', 'hold_steps']:
+            self.assertIn(field, raw["preroll"],
+                          "the profile document has to carry every field it declares; missing %r" % (field,))
 
     def test_values_are_the_documented_ones(self):
         raw = self.raw
