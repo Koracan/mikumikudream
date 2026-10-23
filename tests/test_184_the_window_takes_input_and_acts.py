@@ -70,7 +70,6 @@ THE_EIGHT = (
 
 
 STEP_LINE = re.compile(r"^\[STEP\] window op (?P<index>\d+) ")
-CELL_TEXT = re.compile(r"(?P<key>\b[a-z_]+)=(?P<value>-?\d+(?:\.\d+)?)")
 READ_TIME = re.compile(r"\(read [0-9.]+ ms\)")
 PLAY_LINE = re.compile(r"^PLAY (?P<json>\{.*\})$")
 CONSOLE_LINE = re.compile(r"^CONSOLE (?P<json>\{.*\})$")
@@ -285,18 +284,6 @@ def probe_calls(calls, catching=True):
     return _RUNS[key]
 
 
-def step_row(stdout, label_prefix):
-    for line in (stdout or "").splitlines():
-        line = line.strip()
-        if line.startswith("[STEP] ") and label_prefix in line:
-            row = {}
-            for match in CELL_TEXT.finditer(line):
-                value = match.group("value")
-                row[match.group("key")] = float(value) if "." in value else int(value)
-            return row
-    raise AssertionError("the probe printed no [STEP] line whose label holds %r" % label_prefix)
-
-
 def one_payload(proc, pattern):
     for line in (proc.stdout or "").splitlines():
         match = pattern.match(line.strip())
@@ -428,23 +415,6 @@ def name_refusal_problems(said, wanted_names):
     text = said.get("said") or ""
     return ["the refusal does not name %r: %s" % (name, text[:400]) for name in wanted_names
             if name not in text]
-
-
-def console_answer_problems(said):
-    """控制台的答案报它跑了多少字节的代码与结论。"""
-    if not isinstance(said, dict) or not said.get("ok"):
-        return ["console did not answer ok for print(6 * 7): %r" % (said,)]
-    data = said.get("data") or {}
-    code = "print(6 * 7)"
-    problems = []
-    if not isinstance(data.get("bytes"), int) or data["bytes"] < len(code):
-        problems.append("console reports bytes=%r for a piece of code that is %d bytes long"
-                        % (data.get("bytes"), len(code)))
-    if "42" not in str(data.get("verdict")):
-        problems.append("console's verdict does not carry what the code printed (42): %r" % (data.get("verdict"),))
-    if not data.get("judged_yes"):
-        problems.append("console reports judged_yes=%r for code that exited cleanly" % (data.get("judged_yes"),))
-    return problems
 
 
 # ---------------------------------------------------------------------------------------------------------------

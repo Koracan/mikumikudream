@@ -77,19 +77,6 @@ def ground_file(anchor):
     return os.path.join(resolved.root, GROUND_SAMPLE[-1]) if resolved.root else None
 
 
-def ground_message(anchor):
-    resolved = dsh_root.site(GROUND, anchor=anchor)
-    return ("%s; candidates searched (in lookup order): %s%s"
-            % (resolved.root or "not found", resolved.render(), resolved.main_note()))
-
-
-def first_automatic(cands):
-    for label, path in cands:
-        if not label.startswith("$"):
-            return label, path
-    raise AssertionError("the candidate list carries no automatic candidate at all: %r" % (cands,))
-
-
 def build_tree(base):
     main = os.path.join(base, "main")
     wt = os.path.join(base, "wt")

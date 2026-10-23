@@ -138,16 +138,6 @@ def world_per_pixel(view, proj, height, pivot):
         return 2.0 / (p11 * height)
     return 2.0 * cam_z / (p11 * height)
 
-
-def distance_point_segment(p, a, b):
-    vx, vy = b[0] - a[0], b[1] - a[1]
-    wx, wy = p[0] - a[0], p[1] - a[1]
-    vv = vx * vx + vy * vy
-    s = 0.0 if vv <= 0.0 else max(0.0, min(1.0, (wx * vx + wy * vy) / vv))
-    cx, cy = a[0] + vx * s, a[1] + vy * s
-    return math.hypot(p[0] - cx, p[1] - cy)
-
-
 AXES = {"translate_x": (1.0, 0.0, 0.0), "translate_y": (0.0, 1.0, 0.0), "translate_z": (0.0, 0.0, 1.0),
         "rotate_x": (1.0, 0.0, 0.0), "rotate_y": (0.0, 1.0, 0.0), "rotate_z": (0.0, 0.0, 1.0)}
 
@@ -170,23 +160,6 @@ def expected_candidates(hit, view, proj, width, height):
         out.append({"name": name, "a": pivot_screen, "b": endpoint, "length": length,
                     "degenerate": length < 1.0, "axis": axis})
     return out
-
-
-def expected_decision(candidates, px, py, tolerance):
-    best, best_distance = None, None
-    for candidate in candidates:
-        if candidate["degenerate"]:
-            continue
-        if candidate.get("axis") is None:
-            distance = abs(math.hypot(px - candidate["center"][0], py - candidate["center"][1])
-                           - candidate["radius"])
-        else:
-            distance = distance_point_segment((px, py), candidate["a"], candidate["b"])
-        if best is None or distance < best_distance:
-            best, best_distance = candidate, distance
-    if best is None or best_distance > tolerance:
-        return None, best_distance
-    return best, best_distance
 
 
 def dump_text(proc):
@@ -408,28 +381,6 @@ def dump_bones_rest(names, tag):
     for name in names:
         assert name in out, "the CLI dump_bones has no %s" % name
     return out
-
-
-def vmd_bone_key(path, bone, frame):
-    with open(path, "rb") as handle:
-        data = handle.read()
-    offset = 50
-    count = struct.unpack_from("<I", data, offset)[0]
-    offset += 4
-    for _ in range(count):
-        raw = data[offset:offset + 15].split(b"\x00")[0]
-        name = None
-        for encoding in ("cp932", "utf-8"):
-            try:
-                name = raw.decode(encoding)
-                break
-            except UnicodeDecodeError:
-                continue
-        number = struct.unpack_from("<I", data, offset + 15)[0]
-        if name == bone and number == frame:
-            return struct.unpack_from("<3f", data, offset + 19)
-        offset += 111
-    return None
 
 
 class KeySpaceAnchorTest(unittest.TestCase):

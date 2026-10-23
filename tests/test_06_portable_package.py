@@ -51,11 +51,6 @@ def zip_root(copy):
     return os.path.dirname(copy)
 
 
-def manifest_paths(copy):
-    name = os.path.basename(copy)
-    return [name + "/" + rel for rel in common.walk_files(copy)]
-
-
 class TheManifestAndLayoutTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

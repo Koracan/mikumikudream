@@ -128,13 +128,6 @@ def samples_by_frame(rows):
     return out
 
 
-def samples_by_frame_idx(rows):
-    out = {}
-    for row in rows:
-        out.setdefault(row["frame"], {})[row["idx"]] = row["m"]
-    return out
-
-
 def inspect_json(model, motion=None):
     argv = ["inspect", "--model", model, "--format", "json"]
     if motion:
@@ -143,23 +136,6 @@ def inspect_json(model, motion=None):
     if proc.returncode != 0:
         raise AssertionError("inspect failed: %s" % (proc.stdout + proc.stderr))
     return json.loads(proc.stdout)["models"][0]
-
-
-def q_from_axis_angle(axis, radians):
-    x, y, z = axis
-    n = math.sqrt(x * x + y * y + z * z)
-    x, y, z = x / n, y / n, z / n
-    s = math.sin(radians * 0.5)
-    return (x * s, y * s, z * s, math.cos(radians * 0.5))
-
-
-def q_mul(a, b):
-    ax, ay, az, aw = a
-    bx, by, bz, bw = b
-    return (aw * bx + ax * bw + ay * bz - az * by,
-            aw * by - ax * bz + ay * bw + az * bx,
-            aw * bz + ax * by - ay * bx + az * bw,
-            aw * bw - ax * bx - ay * by - az * bz)
 
 
 def q_slerp(a, b, t):
@@ -176,16 +152,6 @@ def q_slerp(a, b, t):
     wa = math.sin((1.0 - t) * theta) / s
     wb = math.sin(t * theta) / s
     return tuple(p * wa + q * wb for p, q in zip(a, b))
-
-
-def q_rotate(q, v):
-    x, y, z, w = q
-    u = (x, y, z)
-    t = (u[1] * v[2] - u[2] * v[1] + v[0] * w,
-         u[2] * v[0] - u[0] * v[2] + v[1] * w,
-         u[0] * v[1] - u[1] * v[0] + v[2] * w)
-    c = (u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0])
-    return (v[0] + 2 * c[0], v[1] + 2 * c[1], v[2] + 2 * c[2])
 
 
 def mat4_trs(translation, rotation):
@@ -1010,24 +976,6 @@ class DualReadBlockTest(unittest.TestCase):
             self.assertEqual(len(block), 64)
             self.assertEqual(read_block_true(block), [curve] * 4, curve)
             self.assertEqual(read_block_transposed(block), [curve] * 4, curve)
-
-
-@contextlib.contextmanager
-def env_temporarily(**values):
-    saved = {name: os.environ.get(name) for name in values}
-    try:
-        for name, value in values.items():
-            if value is None:
-                os.environ.pop(name, None)
-            else:
-                os.environ[name] = value
-        yield
-    finally:
-        for name, value in saved.items():
-            if value is None:
-                os.environ.pop(name, None)
-            else:
-                os.environ[name] = value
 
 
 class OracleCrossCheckTest(unittest.TestCase):

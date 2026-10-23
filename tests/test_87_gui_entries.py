@@ -267,20 +267,6 @@ def taken_problems(entry, params, argv, proc):
     return problems
 
 
-def sample_material_problems(declared, samples, excluded, flags):
-    wanted = {param for _name, _visibility, params in declared for param in params}
-    problems = ["%s: no sample value, and no reason written why it is not given" % param
-                for param in sorted(wanted - set(samples) - set(excluded) - set(flags))]
-    problems += ["%s: nobody declares this sample value / mutual-exclusion note any more (either delete it,"
-                 " or write why it is still there)" % param
-                 for param in sorted((set(samples) | set(excluded)) - wanted)]
-    problems += ["%s: the mutual-exclusion note has no reason" % param for param in sorted(excluded)
-                 if not excluded[param].strip()]
-    problems += ["%s: the declaration says it takes no value, and no entry declares it any more" % param
-                 for param in sorted(set(flags) - wanted)]
-    return problems
-
-
 def same_run_problem(left, right, left_name, right_name):
     if left.returncode != right.returncode:
         return "the exit code of %s is %d, the one of %s is %d" % (left_name, left.returncode, right_name,
@@ -404,22 +390,6 @@ def declared_params(name, declared=None):
         if entry == name:
             return params
     return []
-
-
-def flipped_declaration_reading(name):
-    """把器械自报的那一行 takes_value 翻过来的一份读数：判据读的就是那一格，不是它自己的样本。"""
-    lines = []
-    flipped = 0
-    for line in report_reading().text.splitlines():
-        row = instrument_self_report.row_of(line) if line.strip() else None
-        if row is not None and row["tag"] == instrument_self_report.TAG_ENTRY_PARAM and row["name"] == name:
-            was = "0" if row["takes_value"] == 1 else "1"
-            line = re.sub(r"takes_value=[01]", "takes_value=" + was, line)
-            flipped += 1
-        lines.append(line)
-    if not flipped:
-        raise AssertionError("the instrument prints no parameter row for %r: this arm lost its material" % name)
-    return instrument_self_report.parse("\n".join(lines) + "\n")
 
 
 def derived_graph(path):

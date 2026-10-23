@@ -88,24 +88,6 @@ THE_READINGS = (
 )
 
 
-def missing_reading(blob, name, pattern):
-    """空串 = 这条读数在；否则点名少了哪一条。"""
-    if pattern.search(blob or ""):
-        return ""
-    return ("the %s reading is not in this entry's output any more: the merged entry has to print the same "
-            "process-level lines the probe printed" % name)
-
-
-_READING_RUN = {}
-
-
-def the_reading_run():
-    if "run" not in _READING_RUN:
-        _READING_RUN["run"] = run_entry(ENTRY, "--profile", PROFILE, "--script",
-                                        write_script("t188-readings.py", SCRIPT))
-    return _READING_RUN["run"]
-
-
 class TheRemovedEntryNameIsNotAnEntryTest(unittest.TestCase):
     """原来还判旧入口名不在 --help 清单里，是旧物已删；旧名被按名拒（rc=2、no entry named）仍在本类判。"""
 

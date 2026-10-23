@@ -80,17 +80,6 @@ class MalformedMotionTest(unittest.TestCase):
         self.assert_rejected(write_temp("t03-vmd-all-bad-names.vmd", bytes(broken)), expect_text="CP932")
 
 
-def interpolation_block_of(curves):
-    (xx1, xy1, xx2, xy2), (yx1, yy1, yx2, yy2), (zx1, zy1, zx2, zy2), (rx1, ry1, rx2, ry2) = curves
-    rows = [
-        [xx1, yx1, 0, 0, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2],
-        [yx1, zx1, rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0],
-        [zx1, rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0, 0],
-        [rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0, 0, 0],
-    ]
-    return bytes(value for row in rows for value in row)
-
-
 def true_curves_of_block(block):
     return [tuple(block[16 * ch + stride] for stride in (0, 4, 8, 12)) for ch in range(4)]
 

@@ -305,48 +305,6 @@ def bake_with_physics_and_substeps(spelling):
     return proc.returncode, text_of(proc)
 
 
-def off_half_problems(off_spellings, readings):
-    problems = []
-    if not off_spellings:
-        problems.append("no off spelling was read from the exit => this criterion judges nothing")
-    for spelling in off_spellings:
-        row = readings.get(spelling)
-        if row is None:
-            problems.append("--physics %r was not read at all" % spelling)
-            continue
-        code, blob = row
-        if code != REFUSED:
-            problems.append("--physics %r with --substeps 2 answered rc=%d instead of being refused with %d: that"
-                            " run takes no substep at all, so --substeps was dropped silently (%s)"
-                            % (spelling, code, REFUSED, fold(blob)))
-            continue
-        if "must be a switch" in blob:
-            problems.append("--physics %r with --substeps 2 was refused by the parameter table instead of by the"
-                            " rule about flags that would have no effect (%s)" % (spelling, fold(blob)))
-            continue
-        for needle in ("--substeps", "--physics"):
-            if needle not in blob:
-                problems.append("refusing --physics %r with --substeps 2 does not name %r (%s)"
-                                % (spelling, needle, fold(blob)))
-    return problems
-
-
-def on_half_problems(on_spellings, readings):
-    problems = []
-    if not on_spellings:
-        problems.append("no on spelling was read from the exit => this criterion judges nothing")
-    for spelling in on_spellings:
-        row = readings.get(spelling)
-        if row is None:
-            problems.append("--physics %r was not read at all" % spelling)
-            continue
-        code, blob = row
-        if code != 0:
-            problems.append("--physics %r with --substeps 2 answered rc=%d: that combination is honored, so it has"
-                            " to run (%s)" % (spelling, code, fold(blob)))
-    return problems
-
-
 class TheOffHalfOfASwitchComesFromTheTypeTest(unittest.TestCase):
 
     @classmethod

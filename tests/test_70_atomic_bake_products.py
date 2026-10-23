@@ -272,11 +272,6 @@ def commit_line(text, path):
     return commit_of(rows, path)
 
 
-def strip_own_report(text):
-    return "".join(line for line in (text or "").splitlines(True)
-                   if not line.startswith("[PROGRESS] export ") and not line.startswith("[COMMIT] export "))
-
-
 def work(name):
     path = os.path.join(TMP, name)
     if os.path.isfile(path):
@@ -423,22 +418,6 @@ class ProductWatcher(Drain):
         if self.scratch_root is not None:
             self.sample_scratch()
         Drain.run(self)
-
-
-def the_reading(watcher, path):
-    reading = {"path": path,
-               "events": [int(event["index"]) for event in watcher.events],
-               "looks": list(watcher.looks),
-               "commit": commit_of(watcher.commits, path),
-               "disk": None,
-               "disk_note": "",
-               "report_tail": ""}
-    try:
-        reading["disk"] = read_once(path)[1][:2]
-    except AssertionError as error:
-        reading["disk_note"] = str(error)
-    return reading
-
 
 COMMIT_MISSING = "the premise did not hold: that event was never reported"
 DIGEST_NOT_THIS_RUN = "this digest is not this run's"

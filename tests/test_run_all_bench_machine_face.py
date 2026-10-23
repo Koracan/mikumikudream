@@ -130,23 +130,6 @@ def without_the_window_binary(repo):
 
 PREMISE_CELLS = ("platform", "cpu-count", "cpu-frequency", "power-policy", "machine-awake",
                  "calibration", "exe", "exe-sha256", "window-exe", "window-exe-sha256")
-BROKEN_VALUE = "cannot be measured (the fixture broke this cell)"
-BROKEN_NEED = "give this fixture the cell it cannot measure"
-
-
-def break_premise_cell(repo, key):
-    path = os.path.join(repo, "benchmarks", "premises.py")
-    prefix = '        _cell("%s", ' % key
-    lines = read(path).splitlines(keepends=True)
-    for index, line in enumerate(lines):
-        if line.startswith(prefix):
-            lines[index] = '        _cell("%s", (False, "%s", "%s")),\n' % (key, BROKEN_VALUE,
-                                                                             BROKEN_NEED)
-            write(path, "".join(lines))
-            return
-    raise AssertionError("the premises no longer carry a cell named %r (no line starts with %r in"
-                         " %s)" % (key, prefix, path))
-
 
 IDENTITY_DROPS = (("command", '    return {"command": "bench-probe --read-only --tag second",',
                    '    return {"command": "",'),

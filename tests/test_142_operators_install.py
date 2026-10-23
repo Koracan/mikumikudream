@@ -86,35 +86,6 @@ def exit_ways_problems(operators, payload):
     return problems
 
 
-def module_table_problems(modules, declarations):
-    """模块表那一份读数自己跟自己两向对账：行数、每行数的格数、行与声明行谁也说不上对方。"""
-    printed = [row["name"] for row in modules]
-    if not printed:
-        return ["the instrument printed no module row at all: the table this install is grown from is the"
-                " thing this criterion judges, so an empty table is a red and not a pass"]
-    problems = []
-    for name in sorted(set(printed)):
-        if printed.count(name) > 1:
-            problems.append("%s: two module rows share this name (one row per list)" % name)
-    counted = {}
-    for row in declarations:
-        counted[row["module"]] = counted.get(row["module"], 0) + 1
-    for name in sorted(set(counted) - set(printed)):
-        problems.append("the module %s: %d declaration row(s) carry it and the table printed no module row"
-                        " for it (the table's own count lost a row)" % (name, counted[name]))
-    for row in modules:
-        mine = counted.get(row["name"], 0)
-        if row["declarations"] != mine:
-            problems.append("the module %s: its row says declarations=%d and %d declaration row(s) carry"
-                            " that module (the same table read twice disagrees with itself)"
-                            % (row["name"], row["declarations"], mine))
-    added = sum(row["declarations"] for row in modules)
-    if added != len(declarations):
-        problems.append("the module rows add up to %d declarations and the instrument printed %d"
-                        " declaration row(s)" % (added, len(declarations)))
-    return problems
-
-
 def table_vs_exit_problems(declarations, payload):
     """表里声明的那批名字与产品自己那份机读出口点名的名字：两个独立编出来的读数。"""
     mine = sorted(set(row["name"] for row in declarations))
@@ -145,35 +116,6 @@ def param_count_problems(operators, params):
                             % (row["name"], row["params"], mine))
     for name in sorted(set(counted) - set(row["name"] for row in operators)):
         problems.append("%s: parameter rows carry this name and no operator row does" % name)
-    return problems
-
-
-def param_face_problems(params, payload):
-    """参数表：器械报的那一份与出口报的那一份逐条对账（名字、必填、类型）。"""
-    mine = {}
-    for row in params:
-        mine.setdefault(row["operator"], []).append(row)
-    theirs = dict((str(entry.get("name", "")), entry.get("params") or [])
-                  for entry in payload.get("operators") or [])
-    if not theirs:
-        return ["the shipped exit reports no operator at all => this pair judges nothing"]
-    problems = []
-    for name in sorted(set(mine) & set(theirs)):
-        my_rows = mine[name]
-        their_rows = theirs[name]
-        if [row["name"] for row in my_rows] != [str(entry.get("name", "")) for entry in their_rows]:
-            problems.append("%s: the install carries the parameters %s and the shipped exit lists %s"
-                            % (name, [row["name"] for row in my_rows],
-                               [str(entry.get("name", "")) for entry in their_rows]))
-            continue
-        for row, entry in zip(my_rows, their_rows):
-            label = "the parameter %s of %s" % (row["name"], name)
-            if bool(row["required"]) != bool(entry.get("required")):
-                problems.append("%s: the install says required=%d and the shipped exit says %r"
-                                % (label, row["required"], entry.get("required")))
-            if row["type"] != str(entry.get("type", "")):
-                problems.append("%s: the install says the type %r and the shipped exit says %r"
-                                % (label, row["type"], entry.get("type")))
     return problems
 
 

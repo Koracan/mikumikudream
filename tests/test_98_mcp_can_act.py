@@ -98,14 +98,6 @@ def shot(path):
     return ["py", "import mmdm\nmmdm.invoke_operator('screenshot', path=%r)['data']\n" % path]
 
 
-def usage_verbs(usage):
-    for line in (usage or "").splitlines():
-        if line.startswith("The verbs are:"):
-            return sorted(piece.strip().rstrip(".") for piece in line.split(":", 1)[1].split(",")
-                          if piece.strip())
-    return []
-
-
 def stage_package():
     if os.path.isdir(PACKAGE):
         shutil.rmtree(PACKAGE)

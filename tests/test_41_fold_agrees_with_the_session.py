@@ -114,19 +114,6 @@ def sampled_key(tracks, name, frame):
     return earlier[-1] if earlier else entries[0]
 
 
-def qmul(a, b):
-    ax, ay, az, aw = a
-    bx, by, bz, bw = b
-    return (aw * bx + ax * bw + ay * bz - az * by,
-            aw * by - ax * bz + ay * bw + az * bx,
-            aw * bz + ax * by - ay * bx + az * bw,
-            aw * bw - ax * bx - ay * by - az * bz)
-
-
-def qconj(q):
-    return (-q[0], -q[1], -q[2], q[3])
-
-
 def qnorm(q):
     length = math.sqrt(sum(value * value for value in q))
     return tuple(value / length for value in q) if length else (0.0, 0.0, 0.0, 1.0)

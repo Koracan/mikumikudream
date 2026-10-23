@@ -71,10 +71,6 @@ def sha256_of(path):
     return hashing.sha256_bytes(read_bytes(path))
 
 
-def jvec(record, key):
-    return record[key]
-
-
 def parse_jsonl(path):
     with open(path, "r", encoding="utf-8") as handle:
         return [json.loads(line) for line in handle if line.strip()]

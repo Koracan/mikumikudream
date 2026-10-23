@@ -295,39 +295,6 @@ def vertex_records(path):
     return records
 
 
-def vmd_ik_section(path):
-    data = read_bytes(path)
-    offset = 30 + 20
-    (bone_count,) = struct.unpack_from("<i", data, offset)
-    offset += 4 + bone_count * 111
-    for stride in (34, 61, 28):
-        (count,) = struct.unpack_from("<i", data, offset)
-        offset += 4 + count * stride
-    (self_shadow,) = struct.unpack_from("<i", data, offset)
-    assert self_shadow == 0, (path, self_shadow)
-    offset += 4
-    ik_start = offset
-    (ik_count,) = struct.unpack_from("<i", data, offset)
-    offset += 4
-    frames = []
-    for _ in range(ik_count):
-        (frame,) = struct.unpack_from("<I", data, offset)
-        offset += 4
-        visible = data[offset]
-        offset += 1
-        (entry_count,) = struct.unpack_from("<i", data, offset)
-        offset += 4
-        entries = []
-        for _ in range(entry_count):
-            name = data[offset:offset + 20].split(b"\x00")[0].decode("cp932", "replace")
-            offset += 20
-            entries.append((name, data[offset]))
-            offset += 1
-        frames.append({"frame": frame, "visible": visible, "enables": entries})
-    assert offset == len(data), (path, offset, len(data))
-    return ik_start, frames, data
-
-
 class NewCollectAssetsTest(unittest.TestCase):
     def test_every_new_pmx_parses_to_eof_and_can_load_in_mmd_shape(self):
         for name in NEW_PMX:

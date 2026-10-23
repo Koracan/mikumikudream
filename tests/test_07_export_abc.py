@@ -38,12 +38,6 @@ def require_real_model():
     return gt.require_miku()
 
 
-def require_real_motion():
-    if not os.path.isfile(MOTION):
-        raise AssertionError("the in-repo motion is missing (the checkout is incomplete): %s" % MOTION)
-    return MOTION
-
-
 def run_mmdm(*argv, cwd=None):
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=cwd or TMP)

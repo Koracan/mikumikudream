@@ -44,15 +44,6 @@ ENTRY = "python"
 #: 冻结的那一份只认这个入口名（它比今天这一棵早一个票）：对照臂只能按那个名字问它。
 PROFILE = "none"
 
-#: 同一串操作的两份写法：(--op 那一份动词串, 脚本里那一行)。期望值来自这张表，不是被测实现自己报的。
-#: 每一对说的是同一件事：同一条算子、同一份参数。动作 / 命令那两格因此也相等（脚本那一行交出的是算子名）。
-THE_SAME_STRING = (
-    ("open-model:" + MODEL, "mmdm.invoke_operator('open_model', path=%r)" % MODEL),
-    ("open-motion:" + MOTION, "mmdm.invoke_operator('open_motion', path=%r)" % MOTION),
-    ("frame:5", "mmdm.invoke_operator('set_frame', frame=5)"),
-    ("select:1", "mmdm.invoke_operator('select_bone', index=1)"),
-    ("display:grid=off", "mmdm.invoke_operator('render_display', grid='off')"),
-)
 
 #: 比的那些行：一步的 [STEP]，加上那七族各自的 print_*_evidence 行（大纲 / 属性 / 帮助 / 控制台 / 视口 /
 #: 时间轴 / 像素），再加探针另外几条事实行。多比一条不是放宽，是收紧。
@@ -73,10 +64,6 @@ THE_STOPWATCH = re.compile(r"\b(?:op_ms|ticks|first_event_ms|last_event_ms)=-?\d
 #: 它后面的每一格（ok / status / action / command / account_* / record_* / upload* / viewport / state /
 #: message）说的是"做了什么"，一个字节都不许动。归一化不是空过场：下面有一条判据要求两边的标签真的不同。
 THE_LABEL = re.compile(r"^(\[STEP\] window op \d+ ).*?( ok=.*)$")
-
-
-def the_script_source():
-    return "import mmdm\n" + "".join(line + "\n" for _op, line in THE_SAME_STRING)
 
 
 def write_script(name, source):
@@ -107,16 +94,6 @@ def run_probe(*argv):
     environment = gui_environment()
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", cwd=ROOT, env=arm_environment(environment.exe))
-
-
-_SCRIPT_RUN = {}
-
-
-def run_the_script_arm():
-    if "run" not in _SCRIPT_RUN:
-        _SCRIPT_RUN["run"] = run_probe(ENTRY, "--profile", PROFILE, "--script",
-                                       write_script("the-same-string.py", the_script_source()))
-    return _SCRIPT_RUN["run"]
 
 
 def text_of(proc):
@@ -150,13 +127,6 @@ def first_difference(left, right):
             return ("the two inputs part at fact line %d (1-based %d):\n  --op     : %r\n  --script : %r"
                     % (index, index + 1, here, there))
     return ""
-
-
-def the_step_line(lines):
-    for index, line in enumerate(lines):
-        if line.startswith("[STEP] "):
-            return index
-    raise AssertionError("no [STEP] line in these fact lines: %r" % (lines[:3],))
 
 
 class TheScriptMustBeAFileTest(unittest.TestCase):

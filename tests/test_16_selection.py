@@ -232,37 +232,8 @@ def closest_ray_segment(origin, direction, a, b):
     return t, math.sqrt(dot(sub(p, q), sub(p, q)))
 
 
-def ray_aabb(origin, direction, mn, mx):
-    t0, t1 = 0.0, 1e30
-    for ax in range(3):
-        if abs(direction[ax]) <= 1e-12:
-            if origin[ax] < mn[ax] or origin[ax] > mx[ax]:
-                return None
-            continue
-        ta = (mn[ax] - origin[ax]) / direction[ax]
-        tb = (mx[ax] - origin[ax]) / direction[ax]
-        if ta > tb:
-            ta, tb = tb, ta
-        t0, t1 = max(t0, ta), min(t1, tb)
-        if t0 > t1:
-            return None
-    return t0
-
-
 def close(a, b, tol=2e-4):
     return abs(a - b) <= tol * max(1.0, abs(a), abs(b))
-
-
-def recon_candidates(origin, direction, candidates):
-    out = {}
-    for cand in candidates:
-        t, dist = closest_ray_segment(origin, direction, cand["head"], cand["tail"])
-        t_bone = t if dist <= cand["radius"] else None
-        t_bounds = None
-        if cand["bounds"] is not None:
-            t_bounds = ray_aabb(origin, direction, cand["bounds"]["min"], cand["bounds"]["max"])
-        out[cand["bone"]] = (t_bone, t_bounds)
-    return out
 
 
 def decide(candidates, recomputed, drop_bounds=False):
@@ -616,10 +587,6 @@ def syntax_bytes():
     return blob[start:stop]
 
 
-def op_token(op):
-    return op if ":" not in op else op.split(":")[0] + ":"
-
-
 def set_problems(wanted, got, what):
     problems = []
     if sorted(set(wanted) - set(got)):
@@ -683,5 +650,3 @@ class GizmoEntryRefusalTest(unittest.TestCase):
 
     def test_bad_arguments_are_named_with_a_nonzero_code(self):
         self.bad_arguments_are_named_with_a_nonzero_code()
-
-

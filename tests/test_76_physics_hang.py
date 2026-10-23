@@ -33,8 +33,6 @@ CONTROL_MODEL = "assets/fixtures/chain-mode1-hang.pmx"
 CONTROL_MOTION = "assets/fixtures/chain-mode1-hang.vmd"
 
 FIXTURE_POSITION_RATIO = 0.25
-# 方向对齐阈值：真资产锚在采集（领带最坏 2.36 度 / 髪远端 5.14 度 ⇒ 6.4 / 2.9 倍余量），样机侧是 90 度的 1/6。
-HANG_LIMIT_DEG = 15.0
 CONTROL_ANGLE_MARGIN = 0.6
 CONTROL_POSITION_MARGIN = 2.0
 
@@ -42,8 +40,6 @@ CONTROL_POSITION_MARGIN = 2.0
 MODE_FOLLOW_BONE = 0
 MODE_PHYSICS = 1
 MODE_PHYSICS_AND_BONE = 2
-
-NAME_WIDTH = 12
 
 
 def absolute(relative):
@@ -70,13 +66,6 @@ def position(matrix):
 def rotation(matrix):
     return ((matrix[0], matrix[1], matrix[2]), (matrix[4], matrix[5], matrix[6]),
             (matrix[8], matrix[9], matrix[10]))
-
-
-def angle_from_down(vector):
-    length = math.sqrt(sum(value * value for value in vector))
-    if length == 0.0:
-        return 0.0
-    return math.degrees(math.acos(max(-1.0, min(1.0, -vector[1] / length))))
 
 
 def rotation_angle_deg(a, b):
@@ -205,46 +194,6 @@ def displacement(frames_on, frames_off, index, window):
         if worst_frame is None or units > worst_units:
             worst_frame, worst_units = frame, units
     return worst_frame, worst_units
-
-
-
-def measure_positions(model, frames_on, frames_off, chain, window, bound_of):
-    rows = []
-    for index in chain["judged"]:
-        frame, units = displacement(frames_on, frames_off, index, window)
-        rows.append({"bone": model["bones"][index]["name"], "index": index, "frame": frame,
-                     "bound": bound_of(index), "units": units, "rule": "per-bone"})
-    rows.sort(key=lambda row: row["units"] - row["bound"])
-    return rows, [row for row in rows if row["units"] <= row["bound"]]
-
-
-def describe_positions(rows):
-    return "\n".join("  %-*s frame %3d: expected > %.6f units (%s), got %.6f units (short by %.6f)"
-                     % (NAME_WIDTH, row["bone"], row["frame"], row["bound"], row["rule"], row["units"],
-                        row["units"] - row["bound"]) for row in rows)
-
-
-def measure_directions(model, frames, chain, window, indices=None):
-    rows = []
-    for index in (chain["judged"] if indices is None else indices):
-        parent = model["bones"][index]["parent"]
-        worst_frame, worst_degrees = None, 0.0
-        for frame in window:
-            vector = subtract(position(world(frames, frame, index)), position(world(frames, frame, parent)))
-            degrees = angle_from_down(vector)
-            if worst_frame is None or degrees > worst_degrees:
-                worst_frame, worst_degrees = frame, degrees
-        rows.append({"bone": model["bones"][index]["name"], "index": index, "frame": worst_frame,
-                     "degrees": worst_degrees})
-    rows.sort(key=lambda row: -row["degrees"])
-    return rows
-
-
-def describe_directions(rows):
-    return "\n".join("  %-*s frame %3d: expected <= %.1f degrees, got %.3f degrees"
-                     % (NAME_WIDTH, row["bone"], row["frame"], HANG_LIMIT_DEG, row["degrees"])
-                     for row in rows)
-
 
 
 class FixtureHangTest(unittest.TestCase):

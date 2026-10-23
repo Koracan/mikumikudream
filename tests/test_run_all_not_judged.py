@@ -21,8 +21,6 @@ from run_all_report import block_case_verdicts  # noqa: E402
 REASON = ("this run's premise came back short: --help report -> rc=0, 0 character(s) came back"
           " / the rows the exit declares are missing: --stamp, --verify")
 
-PROBE_CASE = "test_aaa_not_judged.ProbeTest.test_a_says_it_cannot_judge"
-
 
 class _ProbeCase(object):
 
@@ -34,13 +32,6 @@ class _ProbeCase(object):
 
     def __str__(self):
         return self.name
-
-
-def one_case_block(**fields):
-    block = {"cases": [PROBE_CASE], "case_times": {}, "status": "ran",
-             "failures": [], "errors": [], "skipped": [], "not_judged": []}
-    block.update(fields)
-    return block
 
 
 def not_judged_module():
