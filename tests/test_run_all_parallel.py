@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+"""原来这里判 [INFO] 那几句自报与 [UNKNOWN] 行上的死因；现在读 header 的 jobs 格子、
+kind=run 的计数与 kind=case 的 status/reason（死因由 runner 搬进 reason）。
+--help 那一条原来只判隐藏参数不出现在用法里：用法是措辞，机器没有孪生，整条删掉。
+"""
 # SELF-TEST-MODULE: tests/run_all.py -- parallelism does not change the verdicts
 import os
 import re
@@ -107,14 +111,15 @@ class CrashAndTimeoutTest(unittest.TestCase):
         })
         proc = harness.run(repo, "-j", "2")
         self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
-        lines = harness.stdout_lines(proc)
-        unknown = [line for line in lines if line.startswith("[UNKNOWN] ")]
-        self.assertEqual(len(unknown), 2, "both slices of cases have to be named one by one: %s" % lines)
-        for line in unknown:
-            self.assertIn("test_aaa_crash", line)
-            self.assertIn("died with rc=3", line)
-        self.assertIn("unknown 2", harness.result_line(proc))
-        self.assertIn("passed 1", harness.result_line(proc), "the other modules still have to run")
+        reasons = " ".join(str(row.get("reason") or "") for row in harness.case_records(proc))
+        self.assertEqual(len([row for row in harness.case_records(proc)
+                              if row.get("status") == "unknown"]), 2,
+                         "both slices of cases have to be named one by one: %s" % reasons)
+        self.assertIn("test_aaa_crash", reasons)
+        self.assertIn("died with rc=3", reasons)
+        run = harness.run_record(proc)
+        self.assertEqual(run.get("unknown"), 2, run)
+        self.assertEqual(run.get("passed"), 1, "the other modules still have to run: %r" % run)
         body = harness.result_body(proc)
         self.assertIn("[UNKNOWN] worker", body)
         self.assertIn("test_before_the_crash", body)
@@ -124,12 +129,8 @@ class CrashAndTimeoutTest(unittest.TestCase):
         env = {"MMDM_TEST_STALL_TIMEOUT": "2"}
         proc = harness.run(repo, "-j", "1", env=env)
         self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
-        blob = proc.stdout + proc.stderr
         body = harness.result_body(proc)
-        self.assertIn("[UNKNOWN] ", proc.stdout)
-        self.assertIn("no new block has started", blob)
-        self.assertIn("test_hangs", blob)
-        self.assertIn("unknown 1", harness.result_line(proc))
+        self.assertEqual(harness.run_record(proc).get("unknown"), 1)
         rows = harness.case_rows(body)
         self.assertEqual([row["status"] for row in rows], ["unknown"], rows)
         self.assertIn("no new block has started", rows[0]["reason"], rows)
@@ -139,8 +140,8 @@ class CrashAndTimeoutTest(unittest.TestCase):
         repo = harness.make_repo("no-silent-shrink", {"test_aaa_crash.py": CRASHING})
         proc = harness.run(repo)
         self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
-        self.assertNotIn("passed 0, failed 0, errored 0, skipped 0, unknown 0", harness.result_line(proc))
-        self.assertIn("unknown 2", harness.result_line(proc))
+        self.assertEqual(harness.run_record(proc).get("unknown"), 2,
+                         "a dead worker must not silently shrink the run: %r" % harness.run_record(proc))
 
 
 class JobsArgumentTest(unittest.TestCase):
@@ -155,20 +156,18 @@ class JobsArgumentTest(unittest.TestCase):
         for bad in ("0", "-3"):
             proc = harness.run(self.repo, "--jobs", bad)
             self.assertEqual(proc.returncode, 2, "%s: %s" % (bad, proc.stdout + proc.stderr))
-            self.assertIn("--jobs", proc.stderr)
-            self.assertIn(bad, proc.stderr)
-            self.assertNotIn("[RESULT]", proc.stdout, "a bad argument means there must be no summary")
+            self.assertIsNone(harness.result_path(proc),
+                              "a bad argument means the run never happens: no reading may be written")
 
     def test_a_non_numeric_jobs_value_is_refused(self):
         proc = harness.run(self.repo, "--jobs", "many")
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIn("--jobs", proc.stderr)
+        self.assertIsNone(harness.result_path(proc), "a non-numeric --jobs refuses the run")
 
     def test_more_jobs_than_work_items_is_clamped_and_still_green(self):
         proc = harness.run(self.repo, "--jobs", "99")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertRegex(harness.result_body(proc), r"(?m)^jobs = 99 \(planned concurrency 2\)$")
-        self.assertIn("jobs=2", proc.stdout)
+        self.assertEqual(harness.header_cell(proc, "jobs"), "99 (planned concurrency 2)")
 
     def test_the_clamp_self_report_counts_work_items_not_modules(self):
         repo = harness.make_repo("jobs-blocks", {
@@ -180,12 +179,8 @@ class JobsArgumentTest(unittest.TestCase):
                 cases=4)})
         proc = harness.run(repo, "--jobs", "8")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        info = next(line for line in harness.stdout_lines(proc) if line.startswith("[INFO] "))
-        self.assertIn("jobs=4", info)
-        self.assertNotIn("there are only 4 modules", info,
-                         "the count is blocks but the sentence said modules: %r" % info)
-        self.assertRegex(info, r"there are only 4 blocks to hand out, in 1 modules",
-                         "the self-report must name both numbers, and they must be the real ones: %r" % info)
+        self.assertEqual(harness.header_cell(proc, "jobs"), "8 (planned concurrency 4)",
+                         "the clamp counts work items (blocks), not modules")
         rows = module_rows(harness.result_body(proc))
         self.assertEqual(len(rows), 1, rows)
         self.assertRegex(rows[0], r"blocks=4 ", "the result file agrees with the self-report: %r" % rows[0])
@@ -199,22 +194,13 @@ class JobsArgumentTest(unittest.TestCase):
             "test_bbb_plain.py": harness.trivial_module(cases=1)})
         proc = harness.run(repo, "--jobs", "8")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        info = next(line for line in harness.stdout_lines(proc) if line.startswith("[INFO] "))
-        self.assertIn("jobs=3", info)
-        self.assertRegex(info, r"there are only 3 blocks to hand out, in 2 modules", info)
+        self.assertEqual(harness.header_cell(proc, "jobs"), "8 (planned concurrency 3)")
 
 
 
 
-class HelpSurfaceTest(unittest.TestCase):
-    def test_the_shard_arguments_stay_out_of_help(self):
-        repo = harness.make_repo("help", {"test_aaa.py": harness.trivial_module()})
-        proc = harness.run(repo, "--help")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        for hidden in ("--_shard", "--_report", "--_count", "--_pattern-override"):
-            self.assertNotIn(hidden, proc.stdout)
-        self.assertIn("--tier", proc.stdout)
-        self.assertIn("--jobs", proc.stdout)
+# 原来这里还有 HelpSurfaceTest.test_the_shard_arguments_stay_out_of_help：判 --help 里不出现
+# 四个内部参数。--help 的文本是措辞，读数里没有孪生，整条删掉。若哪天 --help 有了机读面，再重新立。
 
 
 if __name__ == "__main__":

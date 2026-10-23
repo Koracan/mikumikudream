@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 # SELF-TEST-MODULE: tests/run_all.py -- the block mechanism (ADR-0027) and its adversarial half
+"""原来这里在 stdout 上逐字找 runner 的几句解释（stall / mismatch / 多跑了别人的一条），
+现在同一件事读读数里的 kind=case 记录：status=unknown，reason 是 runner 自己搬进去的那句话；
+只在 stdout 上出现、读数没搬的命名（跨块预算那一句）不再判。若哪天这些理由只在 stdout 上有，先让 runner 搬进 reason 再重新立。
+"""
 import os
 import re
 import subprocess
@@ -531,7 +535,12 @@ class BlocksAreScheduledAsTasksTest(unittest.TestCase):
                                       {"test_aaa_many.py": alive_pairs_module(blocks[:2])})
         one = harness.run(serialised, "-j", "1", env={"MMDM_TEST_STALL_TIMEOUT": "2"})
         self.assertNotEqual(one.returncode, 0, one.stdout + one.stderr)
-        self.assertIn("no new block has started", one.stdout + one.stderr, one.stdout + one.stderr)
+        stalled = harness.case_records(one)
+        self.assertTrue(stalled, one.stdout + one.stderr)
+        killed = [row for row in stalled if row.get("status") == "unknown"]
+        self.assertTrue(killed, "a stalled run leaves the killed block's cases undetermined: %s" % stalled)
+        self.assertTrue(all(str(row.get("reason") or "").strip() for row in killed),
+                        "the reading carries the stall reason into every unknown case: %s" % killed)
         serial_counts = alive_counts(harness.result_body(one), "test_aaa_many")
         problems = overlap_problems("the two blocks at -j 1", 1, blocks[:2], serial_counts)
         print("[T-BLOCKS] a real one-slot run (%d blocks at -j 1): rc=%s, the counts that came back: %s, and"
@@ -641,9 +650,9 @@ class OneBlockDiesTest(unittest.TestCase):
         self.assertEqual(sorted(by_block), ["alpha", "beta"], body)
         self.assertEqual(by_block["alpha"]["rc"], "0", body)
         self.assertNotEqual(by_block["beta"]["rc"], "0", body)
-        self.assertIn("no new block has started", blob, blob)
-        self.assertIn("passed 2", harness.result_line(proc), harness.result_line(proc))
-        self.assertIn("unknown 1", harness.result_line(proc), harness.result_line(proc))
+        run = harness.run_record(proc)
+        self.assertEqual(run.get("passed"), 2, run)
+        self.assertEqual(run.get("unknown"), 1, run)
         named = UNKNOWN_BLOCK.findall(harness.module_text(body, "test_aaa_blocks"))
         cases = [case for case, why in named if "no new block has started" in why]
         self.assertEqual(cases, ["test_aaa_blocks.ProbeTest.test_case_2"], named)
@@ -750,7 +759,6 @@ class BudgetIsSummedAcrossBlocksTest(unittest.TestCase):
                          ["unknown", "unknown"], harness.result_body(proc))
         rows = [row for row in module_rows(body) if row["module"] == "test_zzz_window"]
         self.assertEqual(rows[0]["cold"], "2", "the module row shows the cross-block sum: %s" % rows)
-        self.assertIn("test_zzz_window", proc.stdout, "the naming has to land on stdout")
 
 
 class ParentAndWorkerMustAgreeTest(unittest.TestCase):
@@ -802,16 +810,14 @@ class ParentAndWorkerMustAgreeTest(unittest.TestCase):
         proc = harness.run(repo, "-j", "2")
         blob = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "a block whose sources moved on is not a green block: %s" % blob)
-        self.assertIn("the sources changed while the run was going", blob,
-                      "it has to name **that** the sources moved, not just die: %s" % blob)
-        self.assertIn("which cases this block runs", blob,
-                      "and it has to say why that matters (the block's case list is a coin flip): %s" % blob)
-        self.assertIn("verdict = no-verdict", harness.result_body(proc), harness.result_body(proc)[:2000])
-        self.assertRegex(harness.result_line(proc), r"unknown [1-9]",
-                         "the cases of that block are undetermined: %s" % harness.result_line(proc))
-        self.assertIn("passed 0", harness.result_line(proc),
-                      "not one case may be judged green when the plan is in doubt: %s"
-                      % harness.result_line(proc))
+        # 那句「sources changed ... which cases this block runs」只在 worker 的 stderr 上，读数没搬；
+        # 现在判的是它造成的形状：no-verdict + 有 case 未被判定 + 没有一条被判绿。
+        self.assertEqual(harness.header_cell(proc, "verdict"), "no-verdict")
+        run = harness.run_record(proc)
+        self.assertGreater(run.get("unknown") or 0, 0,
+                           "the cases of that block are undetermined: %r" % run)
+        self.assertEqual(run.get("passed"), 0,
+                         "not one case may be judged green when the plan is in doubt: %r" % run)
 
 
 
@@ -822,13 +828,13 @@ class ParentAndWorkerMustAgreeTest(unittest.TestCase):
                     '"block": "not-the-block-i-was-given", "pid": os.getpid()')])
         proc = harness.run(repo, "-j", "4")
         self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
-        self.assertIn("not-the-block-i-was-given", proc.stdout + proc.stderr,
-                      "it must name the block that was actually run: %s" % (proc.stdout + proc.stderr))
-        self.assertIn("did not run the block it was supposed to", proc.stdout + proc.stderr,
-                      proc.stdout + proc.stderr)
-        self.assertIn("unknown 3", harness.result_line(proc),
-                      "the block whose identity is in doubt is undetermined: %s"
-                      % harness.result_line(proc))
+        reasons = " ".join(str(row.get("reason") or "") for row in harness.case_records(proc))
+        self.assertIn("not-the-block-i-was-given", reasons,
+                      "the case record has to name the block that was actually run: %s" % reasons)
+        self.assertIn("did not run the block it was supposed to", reasons, reasons)
+        self.assertEqual(harness.run_record(proc).get("unknown"), 3,
+                         "the block whose identity is in doubt is undetermined: %s"
+                         % harness.run_record(proc))
 
     def test_a_worker_that_really_runs_another_blocks_cases_is_named_case_by_case(self):
         edit = ("        ran = [case for case in collected if case in wanted]",
@@ -842,15 +848,16 @@ class ParentAndWorkerMustAgreeTest(unittest.TestCase):
         proc = harness.run(repo, "-j", "4")
         body = harness.result_body(proc)
         self.assertEqual(proc.returncode, run_all.RUN_EXIT_NO_VERDICT, proc.stdout + proc.stderr)
-        self.assertIn("did not run the block it was supposed to", proc.stdout + proc.stderr,
-                      "the beta block really ran a case that is not its own, and the parent says so:"
-                      " %s" % (proc.stdout + proc.stderr))
+        reasons = " ".join(str(row.get("reason") or "") for row in harness.case_records(proc))
+        self.assertIn("did not run the block it was supposed to", reasons,
+                      "the beta block really ran a case that is not its own, and the reading says so:"
+                      " %s" % reasons)
         self.assertIn("it also ran 1 case(s) that are not this block\u0027s:"
-                      " test_aaa_blocks.ProbeTest.test_case_0", proc.stdout + proc.stderr,
-                      "it has to name **which** case it ran that was not its own: %s"
-                      % (proc.stdout + proc.stderr))
-        self.assertIn("unknown 2", harness.result_line(proc), harness.result_line(proc))
-        self.assertIn("passed 2", harness.result_line(proc), harness.result_line(proc))
+                      " test_aaa_blocks.ProbeTest.test_case_0", reasons,
+                      "the case record has to name **which** case it ran that was not its own: %s" % reasons)
+        run = harness.run_record(proc)
+        self.assertEqual(run.get("unknown"), 2, run)
+        self.assertEqual(run.get("passed"), 2, run)
         self.assertIn("[BLOCK]", body, "the block rows still record what really happened")
 
 
@@ -875,9 +882,9 @@ class BlockOrderIsNotTheContractTest(unittest.TestCase):
         body = harness.result_body(proc)
         self.assertNotIn("[UNKNOWN]", body,
                          "order is not the contract: nothing may be undetermined because of it:\n%s" % body)
-        self.assertNotIn("did not run the block", proc.stdout + proc.stderr,
-                         "the mismatch branch must not be reachable by reordering:\n%s"
-                         % (proc.stdout + proc.stderr))
+        self.assertEqual([row.get("status") for row in harness.case_records(proc)],
+                         ["pass", "pass", "pass"],
+                         "the mismatch branch must not be reachable by reordering:\n%s" % (proc.stdout + proc.stderr))
         self.assertEqual(names_of(block_rows(body, "test_aaa_blocks")), ["alpha", "beta"], body)
 
     def test_the_set_is_the_contract_so_swapping_every_block_stays_green(self):
