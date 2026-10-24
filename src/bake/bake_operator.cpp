@@ -19,6 +19,7 @@
 #include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
 #include "report/digest.h"
+#include "core/env.h"
 
 #include <LinearMath/btScalar.h>
 
@@ -206,7 +207,7 @@ void remove_staging_file(const std::string &path) {
 
 bool no_nonfinite_gate_red_arm() {
     static const bool set = [] {
-        const char *text = std::getenv("MMDM_BAKE_NO_NONFINITE_GATE");
+        const char *text = mmdm::environment("MMDM_BAKE_NO_NONFINITE_GATE");
         return text != nullptr && std::strcmp(text, "1") == 0;
     }();
     return set;

@@ -1,10 +1,12 @@
 #include "cli/api_json.h"
 #include "cli/embedded_python.h"
 #include "cli/session_host.h"
+#include "core/file_ops.h"
 #include "core/switch.h"
 #include "operators/registry.h"
 #include "registration/registration.h"
 #include "runtime/data_dirs.h"
+#include "core/env.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -161,9 +163,8 @@ bool the_answer_went_out(std::string *why) {
     if (std::cout)
         return true;
     const int code = errno;
-    const char *text = std::strerror(code);
-    *why = std::string("stdout took none of it (errno ") + std::to_string(code) + ": " +
-           (text != nullptr ? text : "unknown") + "; failbit=" + std::to_string(static_cast<int>(std::cout.fail())) +
+    *why = std::string("stdout took none of it (errno ") + std::to_string(code) + ": " + mmdm::errno_text(code) +
+           "; failbit=" + std::to_string(static_cast<int>(std::cout.fail())) +
            " badbit=" + std::to_string(static_cast<int>(std::cout.bad())) + ")";
     return false;
 }
@@ -203,7 +204,7 @@ mmdm::ExitCode run_operator_command(const std::string &name, const mmdm::Params 
         break;
     }
     if (status == mmdm::CallStatus::Ran && !result.refused) {
-        const char *fault = std::getenv(kAnswerFaultEnv);
+        const char *fault = mmdm::environment(kAnswerFaultEnv);
         const std::string fault_value = (fault != nullptr) ? std::string(fault) : std::string();
         if (fault_value == "drop")
             std::cout.setstate(std::ios_base::badbit);
@@ -239,7 +240,7 @@ mmdm::ExitCode run_operator_command(const std::string &name, const mmdm::Params 
 // 帮助页与算子的答案同形：写完要确认它真的送出去了；送不出去就按拒绝收（rc=2）并点名，
 // 不交出「rc=0 + 空页」。那道窗（fault=drop）只开窗口：不改答案、产物字节与退出码。
 template <typename Render> mmdm::ExitCode answer_the_help_page(Render render) {
-    const char *fault = std::getenv(kAnswerFaultEnv);
+    const char *fault = mmdm::environment(kAnswerFaultEnv);
     if (fault != nullptr && std::string(fault) == "drop")
         std::cout.setstate(std::ios_base::badbit);
     render();
@@ -286,7 +287,7 @@ mmdm::ExitCode run_batch(const std::vector<std::string> &args) {
 }
 
 mmdm::ExitCode run_data_dir_command() {
-    const char *const fault = std::getenv("MMDM_DATA_DIR_ANSWER_FAULT");
+    const char *const fault = mmdm::environment("MMDM_DATA_DIR_ANSWER_FAULT");
     const std::string fault_value = (fault != nullptr) ? std::string(fault) : std::string();
     const bool answer_never_goes_out = fault_value == "drop";
     const bool answer_breaks_after_the_first_line = fault_value == "drop-late";

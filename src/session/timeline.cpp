@@ -1,4 +1,5 @@
 #include "session/timeline.h"
+#include "core/env.h"
 
 #include "core/physics_stepper.h"
 #include "eval/motion_edit.h"
@@ -514,7 +515,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             " a FLOATING POINT ACCUMULATION of += 1/fps per frame (it drifts). This is a TEST INJECTION"
             " (counter-proof of the timeline: the time base must go red), not a normal path.");
     }
-    if (const char *inject_input = std::getenv("MMDM_TIMELINE_INJECT_WORLD_INPUT");
+    if (const char *inject_input = mmdm::environment("MMDM_TIMELINE_INJECT_WORLD_INPUT");
         inject_input != nullptr && std::strcmp(inject_input, "") != 0) {
         inject_world_input_mode_ = inject_input;
         if (inject_world_input_mode_ != "none" && inject_world_input_mode_ != "gravity" &&
@@ -523,7 +524,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                         "' is not recognised: only 'none' / 'gravity' / 'profile-identity' are (a mistyped value "
                         "must not be silently ignored)");
         }
-        const char *inject_frame = std::getenv("MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME");
+        const char *inject_frame = mmdm::environment("MMDM_TIMELINE_INJECT_WORLD_INPUT_FRAME");
         char *parsed_end = nullptr;
         const long parsed = std::strtol(inject_frame == nullptr ? "" : inject_frame, &parsed_end, 10);
         if (inject_frame == nullptr || *inject_frame == '\0' || parsed_end == nullptr || *parsed_end != '\0' ||
@@ -566,7 +567,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         }
     }
 
-    if (const char *shrink = std::getenv("MMDM_TIMELINE_SHRINK_LAST_FRAME");
+    if (const char *shrink = mmdm::environment("MMDM_TIMELINE_SHRINK_LAST_FRAME");
         shrink != nullptr && std::strcmp(shrink, "1") == 0) {
         std::vector<std::string> deleted;
         std::string shrink_problem;

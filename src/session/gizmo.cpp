@@ -1,4 +1,5 @@
 #include "session/gizmo.h"
+#include "core/env.h"
 
 #include "io/json_writer.h"
 #include "report/digest.h"
@@ -420,7 +421,7 @@ float distance_point_segment_pixels(const Vec2 &p, const Vec2 &a, const Vec2 &b)
 }
 
 bool parse_bool_env(const char *name, bool *out) {
-    const char *text = std::getenv(name);
+    const char *text = mmdm::environment(name);
     if (text == nullptr || *text == '\0')
         return false;
     if (std::strcmp(text, "1") == 0 || std::strcmp(text, "true") == 0) {

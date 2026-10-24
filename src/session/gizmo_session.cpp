@@ -1,4 +1,5 @@
 #include "session/gizmo_session.h"
+#include "core/env.h"
 
 #include "eval/ik_pose.h"
 #include "eval/ik_takeover.h"
@@ -154,7 +155,7 @@ bool parse_quat_text(const std::string &text, Quat *out, std::string *error) {
 }
 
 bool env_bool(const char *name, bool *out) {
-    const char *text = std::getenv(name);
+    const char *text = mmdm::environment(name);
     if (text == nullptr || *text == '\0')
         return false;
     if (std::strcmp(text, "1") == 0 || std::strcmp(text, "true") == 0) {

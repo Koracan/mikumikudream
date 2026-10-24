@@ -1,4 +1,5 @@
 #include "registration/registration.h"
+#include "core/env.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -173,7 +174,7 @@ bool combine_the_declarations(Operator &out, const std::vector<Operator> &parts,
 //   造出的坏法，所以它自己那一声警告要说清这一句。
 void flip_the_reading_arm_if_injected(const std::string &name, Operator &op) {
     static const std::string injected = [] {
-        const char *text = std::getenv("MMDM_OPERATOR_READING_ARM");
+        const char *text = mmdm::environment("MMDM_OPERATOR_READING_ARM");
         if (text == nullptr || *text == '\0')
             return std::string();
         std::fprintf(stderr,

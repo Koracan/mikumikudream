@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""逐字节校验 vendored Bullet 2.76 与官方 tarball 完全一致（= 一行补丁都没打）。
+"""逐字节校验 vendored Bullet 2.76 与官方 tarball 一致：补丁表（PATCHES）之外的文件一个字节都不许差。
 
 用法（PATH 上的 python 是坏的 mise shim，请用真解释器）：
   <python> tools/verify_bullet_vendor.py [tarball] [vendor_dir]
@@ -16,6 +16,10 @@ Debian snapshot 最早是 `2.81-rev2613` 且是 `+dfsg` 重打包。**唯一**�
 `.../20160101164118id_/http://bullet.googlecode.com/files/bullet-2.76.tgz`
 （`id_` = 取原始字节、不要 archive.org 的包装页；必须跟随 302）。实测 6193578 B，
 sha256 = 99276578f52b59a9f3873ac1f654668d81029443644796daaeecbaeae1618385a3。
+
+补丁表：vendored 树默认逐字节等于 tarball；只允许 PATCHES 里登记过的文件不同，而且必须真的不同 ——
+盘上的字节仍与上游相同 = 这张表已经过期（同样算失败，否则那张表就是废纸）。每条 = 相对路径 ->
+(打完补丁后的 sha256, 一行理由)，摘要行点名已登记补丁的个数。
 
 校验范围 = tarball 里 bullet-2.76/src/ 下的：三个模块目录全部文件 + src/ 根目录的几个头文件
 （btBulletDynamicsCommon.h / btBulletCollisionCommon.h / Bullet-C-Api.h —— 第一版 vendoring 漏了它们，
@@ -42,6 +46,17 @@ MODULES = ("LinearMath", "BulletCollision", "BulletDynamics")
 SRC_ROOT_SKIP = {"CMakeLists.txt", "Makefile.am"}
 TAR_PREFIX = "bullet-2.76"
 MAX_DIFF_LINES = 20
+
+# ---- 补丁表（唯一来源；相对路径 -> (打完补丁后的 sha256, 一行理由)）----
+# 只有 clang-cl 需要这一处：三个一元负号的实参是 btSimdScalar（它同时能转 float 与 __m128），
+# clang 在两条内建 operator- 之间判歧义；显式写出 cl 本来就会选的那个 float 转换。
+PATCHES = {
+    "BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp": (
+        "938867d0887e641e45fb4f8c9c4c93f9498046afc1169d3b56c0f5839754b1a0",
+        "three unary minus on a btSimdScalar impulse are ambiguous under clang-cl; "
+        "-static_cast<float>(...) spells the float conversion cl applies",
+    ),
+}
 
 
 sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
@@ -117,10 +132,21 @@ def main(argv):
         disk_path = os.path.join(src_root, rel.replace("/", os.sep))
         if not os.path.exists(disk_path):
             problems.append("MISSING " + rel)
-        elif open(disk_path, "rb").read() != members[rel]:
+            continue
+        on_disk_bytes = open(disk_path, "rb").read()
+        if rel in PATCHES:
+            want_sha = PATCHES[rel][0]
+            got_sha = hashing.sha256_bytes(on_disk_bytes)
+            if got_sha != want_sha:
+                problems.append("PATCHED " + rel + " sha256 is not " + want_sha + " (got " + got_sha + ")")
+            if on_disk_bytes == members[rel]:
+                problems.append("STALE   " + rel + " is registered as patched but its bytes still equal the tarball")
+        elif on_disk_bytes != members[rel]:
             problems.append("DIFFER  " + rel)
     for rel in sorted(on_disk - set(members)):
         problems.append("EXTRA   " + rel)
+    for rel in sorted(set(PATCHES) - set(members)):
+        problems.append("PHANTOM " + rel + " is registered as patched but the tarball has no such file")
 
     for name in ("LICENSE", "BulletLicense.txt"):
         if not os.path.exists(os.path.join(vendor, name)):
@@ -135,11 +161,20 @@ def main(argv):
     print("vendor  : %s" % vendor)
     print("files   : tarball checked %d (.cpp %d / .h %d / root headers %d) | disk %d"
           % (len(members), n_cpp, n_h, n_root, len(on_disk)))
+    print("patches : %d registered" % len(PATCHES))
+    for rel in sorted(PATCHES):
+        print("  * %s: %s" % (rel, PATCHES[rel][1]))
     for p in problems[:MAX_DIFF_LINES]:
         print("  ! " + p)
     if len(problems) > MAX_DIFF_LINES:
         print("  ! ... and %d more" % (len(problems) - MAX_DIFF_LINES))
-    print("VERDICT : %s" % ("byte for byte identical, no patch" if not problems else "%d mismatches" % len(problems)))
+    if problems:
+        verdict = "%d mismatches" % len(problems)
+    elif PATCHES:
+        verdict = "%d registered patch(es); every other file byte for byte identical" % len(PATCHES)
+    else:
+        verdict = "byte for byte identical, no patch"
+    print("VERDICT : %s" % verdict)
     print("%s reference source %s (sha256 %s)" % ("[OK]" if not problems else "[FAIL]", tgz_path, actual_sha))
     return 1 if problems else 0
 

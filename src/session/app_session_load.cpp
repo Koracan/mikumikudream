@@ -1,4 +1,5 @@
 #include "session/app_session.h"
+#include "core/env.h"
 
 #include "core/file_ops.h"
 #include "eval/pose_components.h"
@@ -528,7 +529,7 @@ AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::stri
     return do_export_baked_vmd(resolved, action, origin);
 }
 std::string the_export_hold_dir() {
-    const char *const hold = std::getenv("MMDM_EXPORT_HOLD");
+    const char *const hold = mmdm::environment("MMDM_EXPORT_HOLD");
     return (hold == nullptr || *hold == '\0') ? std::string() : std::string(hold);
 }
 

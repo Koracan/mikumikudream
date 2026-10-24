@@ -14,10 +14,17 @@
 | 包内前缀 | `bullet-2.76/src/{LinearMath,BulletCollision,BulletDynamics}` |
 | 复制进本目录 | `src/{LinearMath,BulletCollision,BulletDynamics}` + `src/{Bullet-C-Api.h,btBulletCollisionCommon.h,btBulletDynamicsCommon.h}` + `LICENSE` + `BulletLicense.txt` |
 
-**为什么一行都不打补丁**：这套 2.76 源码在本工具链下（VS 18 / MSVC 14.51）已实测零补丁编过并跑通冒烟
-（`.dsh\spike\mise run build`：115 个 .cpp → `bullet276.lib` → `smoke.exe`）。一旦开始打补丁，
-“物理行为 = 官方 2.76” 这个前提就没了，而我们后面全靠它当物理真值。
-逐字节一致性由 `tools/verify_bullet_vendor.py` 校验（对着上面的 tgz 比 115 个 .cpp + 170 个 .h）。
+**与官方 tarball 的关系：逐字节一致，除一处登记在 `tools/verify_bullet_vendor.py` 的补丁。**
+那张补丁表（`PATCHES`）一条一行为：相对路径 → 打完补丁后的 sha256 + 一行理由；表外的文件仍逐字节比，
+表内的文件必须与上游**不同**（字节若还等于上游，说明这张表已经过期，校验同样红）。
+
+那唯一一处是 `BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp` 的三个一元负号：
+`-x.m_appliedImpulse` 写成 `-static_cast<float>(x.m_appliedImpulse)`。实参 `btSimdScalar` 同时能转
+`float` 与 `__m128`，clang 在两条内建 `operator-` 之间判二义；显式写出的正是 cl 本来就会选的那个
+`float` 转换（取 lane 0 再取负）。语义零变化、cl 编出来的字节不变，所以“物理行为 = 官方 2.76”这个前提成立。
+
+clang 侧另一处（`btSerializer.cpp` 的 C++11 窄化）不碰字节，只在 `CMakeLists.txt` 里给 `bullet276`
+这一个目标加一条 `-Wno-c++11-narrowing`，且只在编译器是 clang 系时生效；仓库级编译选项不动。
 
 **vendoring 范围**：三个模块目录 + `src/` 根目录下的三个头文件。
 根目录那几个头文件是必须的（`#include <btBulletDynamicsCommon.h>` 就是它），第一版漏了，

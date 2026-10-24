@@ -102,10 +102,10 @@ int runSelfTest(int argc, char **argv) {
     app.processEvents();
 
     std::printf("[OK] gui self-test: Qt build %s / runtime %s, platform=%s, "
-                "window=%dx%d, label(visible=%d)=%dx%d, top-level widgets=%d\n",
+                "window=%dx%d, label(visible=%d)=%dx%d, top-level widgets=%lld\n",
                 QT_VERSION_STR, qVersion(), qPrintable(QGuiApplication::platformName()), window.width(),
                 window.height(), label->isVisible() ? 1 : 0, label->width(), label->height(),
-                QApplication::topLevelWidgets().size());
+                static_cast<long long>(QApplication::topLevelWidgets().size()));
     std::fflush(stdout);
     return 0;
 }

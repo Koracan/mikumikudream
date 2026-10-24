@@ -1,4 +1,5 @@
 #include "cli/session_host.h"
+#include "core/env.h"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -599,7 +600,7 @@ int run_the_host(const SessionGesture &gesture) {
     const std::string body = port_file_body(wire.address, wire.port, current_process_id());
     std::string claim_problem = "another host is claiming this data root right now";
     bool claimed = false;
-    if (const char *const hold = std::getenv("MMDM_SESSION_HOST_CLAIM_HOLD"); hold != nullptr && *hold != '\0') {
+    if (const char *const hold = mmdm::environment("MMDM_SESSION_HOST_CLAIM_HOLD"); hold != nullptr && *hold != '\0') {
         std::this_thread::sleep_for(std::chrono::milliseconds(std::strtoll(hold, nullptr, 10)));
     }
     const long long claim_deadline = now_ms() + kClaimWaitMs;
@@ -636,7 +637,7 @@ int run_the_host(const SessionGesture &gesture) {
         return mmdm::exit_code_refused();
     }
 
-    const char *const publishing = std::getenv("MMDM_SESSION_HOST_PUBLISH");
+    const char *const publishing = mmdm::environment("MMDM_SESSION_HOST_PUBLISH");
     if (publishing == nullptr || std::string(publishing) != "silent") {
         say(port_line(kHostLineTag, wire.address, wire.port, current_process_id()));
     }

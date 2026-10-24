@@ -1,4 +1,5 @@
 #include "session/viewport_scene.h"
+#include "core/env.h"
 
 #include "cpu_render/bone_overlay.h"
 #include "eval/skeleton_evaluator.h"
@@ -331,7 +332,7 @@ ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string 
 std::string viewport_pose_identity(const TimelineSession &session) {
     //   这一条注入只为反证：把姿态身份恒等成"没变"，装配就一直跳过蒙皮，画面会停住
     //   （默认空 = 不注入，报的是这一份姿态自己的身份）。
-    const char *injected = std::getenv(kPoseIdentityEnv);
+    const char *injected = mmdm::environment(kPoseIdentityEnv);
     if (injected != nullptr && std::strcmp(injected, "stuck") == 0)
         return "stuck";
     return "frame:" + std::to_string(session.display_frame()) + "/edit:" + std::to_string(session.edit_version()) +

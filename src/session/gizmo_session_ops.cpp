@@ -1,4 +1,5 @@
 #include "session/gizmo_session.h"
+#include "core/env.h"
 
 #include "eval/ik_pose.h"
 #include "eval/ik_takeover.h"
@@ -118,7 +119,7 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
         }
     }
     std::string injected_seams;
-    if (const char *flip = std::getenv("MMDM_GIZMO_FLIP_AXIS")) {
+    if (const char *flip = mmdm::environment("MMDM_GIZMO_FLIP_AXIS")) {
         drag_request_.flip_axis = flip;
         const std::string seam = "$MMDM_GIZMO_FLIP_AXIS=" + std::string(flip);
         injected_seams += seam;

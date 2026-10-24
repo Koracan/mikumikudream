@@ -1,4 +1,5 @@
 #include "gui/session_executor.h"
+#include "core/env.h"
 
 #include "gui/file_dialogs.h"
 #include "gui/i18n.h"
@@ -234,7 +235,7 @@ AppOutcome run_the_script_row(AppSession &session, WindowSessionAccess &binding,
 const char *const kQuitPromptEnv = "MMDM_QUIT_PROMPT";
 
 std::string injected_quit_switch(const char *name) {
-    const char *value = std::getenv(name);
+    const char *value = mmdm::environment(name);
     if (value == nullptr || *value == '\0')
         return std::string();
     static std::vector<std::string> warned;
@@ -570,7 +571,7 @@ namespace {
 //   必须让控件跟上"那条判据唯一能造出的坏法，所以它自己那一声警告要说清这一句。
 bool the_sync_half_is_wanted() {
     static const bool wanted = [] {
-        const char *text = std::getenv("MMDM_WINDOW_SYNC_HALF");
+        const char *text = mmdm::environment("MMDM_WINDOW_SYNC_HALF");
         if (text == nullptr || std::string(text) != "off")
             return true;
         std::fprintf(stderr,

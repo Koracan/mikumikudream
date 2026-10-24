@@ -1,4 +1,5 @@
 #include "operators/registry.h"
+#include "core/env.h"
 
 #include "core/switch.h"
 #include "operators/interaction_context.h"
@@ -343,7 +344,7 @@ namespace {
 
 std::string silent_answer_injection() {
     static const std::string injected = [] {
-        const char *text = std::getenv("MMDM_OPERATOR_SILENT_ANSWER");
+        const char *text = mmdm::environment("MMDM_OPERATOR_SILENT_ANSWER");
         return text == nullptr ? std::string() : std::string(text);
     }();
     return injected;
@@ -353,7 +354,7 @@ enum class AnswerRefusalInjection { None, Drop, Force };
 
 AnswerRefusalInjection answer_refusal_injection() {
     static const AnswerRefusalInjection injected = [] {
-        const char *text = std::getenv("MMDM_OPERATOR_ANSWER_REFUSAL");
+        const char *text = mmdm::environment("MMDM_OPERATOR_ANSWER_REFUSAL");
         if (text == nullptr)
             return AnswerRefusalInjection::None;
         const std::string name(text);

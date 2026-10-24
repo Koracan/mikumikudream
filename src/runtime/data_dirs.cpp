@@ -1,4 +1,5 @@
 #include "runtime/data_dirs.h"
+#include "core/env.h"
 
 #include "core/app_paths.h"
 
@@ -37,7 +38,7 @@ std::string narrow(const std::wstring &wide) {
 }
 
 std::string env_value(const char *name) {
-    const char *value = std::getenv(name);
+    const char *value = mmdm::environment(name);
     return (value != nullptr && *value != 0) ? std::string(value) : std::string();
 }
 #endif
@@ -144,8 +145,10 @@ bool executable_dir_is_writable(std::string *why) {
 
 DataDirs resolve_data_dirs() {
     DataDirs dirs;
-    const std::string explicit_root = std::getenv(kDataDirEnv) != nullptr ? std::getenv(kDataDirEnv) : "";
-    const std::string forced_mode = std::getenv(kDataModeEnv) != nullptr ? std::getenv(kDataModeEnv) : "";
+    const char *const explicit_root_env = mmdm::environment(kDataDirEnv);
+    const char *const forced_mode_env = mmdm::environment(kDataModeEnv);
+    const std::string explicit_root = explicit_root_env != nullptr ? explicit_root_env : "";
+    const std::string forced_mode = forced_mode_env != nullptr ? forced_mode_env : "";
     const std::string exe_dir = executable_dir();
 
     if (!explicit_root.empty()) {

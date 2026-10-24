@@ -1,4 +1,5 @@
 #include "physics/physics_stepper_impl.h"
+#include "core/env.h"
 
 #include "core/instance_transform.h"
 #include "operators/registry.h"
@@ -27,7 +28,7 @@ namespace {
 
 bool eager_bone_report_red_arm() {
     static const bool set = [] {
-        const char *text = std::getenv("MMDM_PHYSICS_EAGER_BONE_REPORT");
+        const char *text = mmdm::environment("MMDM_PHYSICS_EAGER_BONE_REPORT");
         return text != nullptr && std::strcmp(text, "1") == 0;
     }();
     return set;
@@ -178,7 +179,7 @@ void BulletPhysicsStepper::begin_frame(Scene &scene, FrameIndex frame) {
 
 bool continue_resets_red_arm() {
     static const bool set = [] {
-        const char *text = std::getenv("MMDM_PHYSICS_CONTINUE_RESETS");
+        const char *text = mmdm::environment("MMDM_PHYSICS_CONTINUE_RESETS");
         return text != nullptr && std::strcmp(text, "1") == 0;
     }();
     return set;

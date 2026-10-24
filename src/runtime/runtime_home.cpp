@@ -1,4 +1,5 @@
 #include "runtime/runtime_home.h"
+#include "core/env.h"
 
 #include "core/app_paths.h"
 
@@ -141,7 +142,7 @@ std::string join_lines(const std::vector<std::string> &lines) {
 const char *const kPortablePythonDirName = "python";
 
 std::string baked_python_home() {
-    if (const char *env = std::getenv("MMDM_PYTHON_HOME"); env != nullptr && *env != 0)
+    if (const char *env = mmdm::environment("MMDM_PYTHON_HOME"); env != nullptr && *env != 0)
         return std::string(env);
 #ifdef MMDM_PYTHON_HOME
     return std::string(MMDM_PYTHON_HOME);

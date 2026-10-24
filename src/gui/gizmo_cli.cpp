@@ -1,4 +1,5 @@
 #include "gui/gizmo_cli.h"
+#include "core/env.h"
 
 #include "gui/platform_plugin.h"
 #include "gui/screenshot.h"
@@ -332,7 +333,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
                      "[FAIL] gizmo window: the skeleton has no viewport widget (MainWindow::viewport() in shell.h)\n");
         return 1;
     }
-    const char *env_rhi = std::getenv("MMDM_RHI_BACKEND");
+    const char *env_rhi = mmdm::environment("MMDM_RHI_BACKEND");
     const std::string env_name = env_rhi == nullptr ? std::string() : std::string(env_rhi);
     const RhiArgs resolved = resolve_rhi_request(std::string(), false, env_name, env_rhi != nullptr);
     if (!resolved.ok) {

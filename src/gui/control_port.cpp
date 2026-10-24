@@ -1,4 +1,5 @@
 #include "gui/control_port.h"
+#include "core/env.h"
 
 #include "control/control_port.h"
 #include "control/control_port_declaration.h"
@@ -485,7 +486,7 @@ ControlPortStart ControlPort::start(MainWindow &window, const ControlPortPlan &p
     const std::string shown = wire.address + ":" + std::to_string(wire.port);
     window.set_control_port_text(i18n::tr("status.control_port").arg(shown.c_str()));
 
-    const char *injection = std::getenv("MMDM_CONTROL_PORT_MODAL");
+    const char *injection = mmdm::environment("MMDM_CONTROL_PORT_MODAL");
     if (injection != nullptr && *injection != '\0' && std::string(injection) != "0") {
         const long long stays_up_ms = std::strtoll(injection, nullptr, 10);
         QDialog *dialog = new QDialog(&window);

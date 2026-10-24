@@ -429,7 +429,7 @@ std::string errno_detail() {
     const int code = errno;
     if (code == 0)
         return "the system left no error code";
-    return std::string(std::strerror(code)) + " (errno " + std::to_string(code) + ")";
+    return errno_text(code) + " (errno " + std::to_string(code) + ")";
 }
 
 std::string sha256_file(const std::string &path, std::string *err) {

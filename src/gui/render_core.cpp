@@ -1,4 +1,5 @@
 #include "gui/render_core.h"
+#include "core/env.h"
 
 #include "gui/viewport_rhi.h"
 
@@ -251,7 +252,7 @@ constexpr const char *kDirect3D11BackendName = "D3D11";
 //   这一条注入只为反证：让那一格报出别的名字，好证明"不是 Direct3D11 就退回每拍新建"这条前提在起作用
 //   （默认空 = 不注入，报的就是这台设备自己的名字）。
 std::string the_backend_name(QRhi *graphics) {
-    const char *forced = std::getenv("MMDM_VIEWPORT_BACKEND_NAME");
+    const char *forced = mmdm::environment("MMDM_VIEWPORT_BACKEND_NAME");
     if (forced != nullptr && *forced != 0)
         return forced;
     return rhi_backend_name(graphics);
