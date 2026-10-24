@@ -45,8 +45,8 @@ cmd /c call <vcvars64.bat> >nul & set
 
 | 文件 | 是什么 | 删掉的代价 |
 |---|---|---|
-| `ccache\\` | 编译缓存本体 | 下一棵树重新全量编（见 ADR-0049） |
-| `toolchain-env\\vcvars-*.json` | vcvars 读回来的环境 | 下一次构建 +17 s |
+| `ccache/` | 编译缓存本体 | 下一棵树重新全量编（见 ADR-0049） |
+| `toolchain-env/vcvars-*.json` | vcvars 读回来的环境 | 下一次构建 +17 s |
 | `ccache-version.json` | 启动器版本（经 mise shim 问一次要 1.2 s） | 下一次构建 +1.2 s |
 | `compiler-cache-stats.json` | 上一次 ccache 读数的快照 | 下一次有编译的构建少一行命中率读数 |
 

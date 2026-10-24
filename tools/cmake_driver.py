@@ -106,7 +106,9 @@ class Toolchain:
         return captured
 
     def _capture(self):
-        line = 'cmd /c call "%s" >nul & set' % self.vcvars
+        #   set 的输出跟的是 cmd 的代码页，而我们按 utf-8 解它：把子进程的代码页定成同一个，别让
+        #   带非 ASCII 的 PATH（用户名、盘符）悄悄读成替换字符。
+        line = 'cmd /c chcp 65001 >nul & call "%s" >nul & set' % self.vcvars
         proc = subprocess.run(line, capture_output=True, text=True, encoding="utf-8",
                               errors="replace")
         captured = {}

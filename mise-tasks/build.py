@@ -130,13 +130,19 @@ def requested_defines(argv):
     return wanted
 
 
-def configure_reasons(build_dir, argv):
+def configure_reasons(build_dir, argv, extra):
     """-> None 表示这一次不用 configure；否则一句话说明为什么还要。
 
     两条就够：这棵树上有过一次 configure（CMakeCache.txt 与 build.ninja 都在），且这次要传的每个
     `-D` 都已经是缓存里的那个值。CMakeLists 或某个 .cmake 变了不用这里管 —— `cmake --build` 自己会
     重跑 configure（build.ninja 里就有那条规则），重跑时用的正是缓存里这些值。
+
+    extra 是这个入口**不解释**的那些参数（`mise run build -- …` 原样转给 cmake 的）：它们不会被比较，
+    所以只要出现一个，就老实回去 configure —— 一条捷径不该把看不懂的东西当作没看见。
     """
+    for item in extra:
+        if not item.startswith("-D"):
+            return "this run passes %r, which this shortcut does not judge" % item
     cache_path = os.path.join(build_dir, "CMakeCache.txt")
     ninja_path = os.path.join(build_dir, "build.ninja")
     if not os.path.isfile(ninja_path):
@@ -303,7 +309,7 @@ def main(argv):
         qt_root = found or ""
     configure = configure_argv(root, build_dir, toolchain, python_root, qt_root, portable, cache,
                                argv)
-    stale = configure_reasons(build_dir, configure)
+    stale = configure_reasons(build_dir, configure, argv)
     if not stale:
         print("[INFO] configure skipped: %s already holds every -D of this run, and build.ninja is"
               " there (cmake --build re-runs it by itself when a CMakeLists changes)"
