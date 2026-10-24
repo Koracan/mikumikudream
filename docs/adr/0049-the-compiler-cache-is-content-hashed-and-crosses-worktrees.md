@@ -69,6 +69,12 @@ sccache 的 `basedirs` 住在**服务端**：它由服务启动那一刻的环�
 - **把命中率做成门禁**：它是读数（ADR-0037），门禁会让一次机器上的缓存状态判红一次改动。
 - **改用 `/Z7` 之类讨好缓存**：不为缓存改编译选项；真要改就单独量、单独记。
 - **便携构建吃缓存**：发布字节不该取决于谁先编过。
+- **用 `CCACHE_SLOPPINESS=time_macros` 把最后那 0.2% 也吃掉**：那一份是
+  `third_party/alembic/lib/Alembic/AbcCoreAbstract/Foundation.cpp` 第 71 行的
+  `"(built " << __DATE__ << " " << __TIME__ << ")"`；ccache 看到这两个宏就拒绝直接查表，preprocessed 的键里
+  含着展开后的时间，于是它每棵树真编一次（实测 3.93 s CPU）。而它**进产物**：`AbcCoreOgawa/AwImpl.cpp`
+  第 103 行把 `GetLibraryVersion()` 写进每个 ABC 归档的 `_ai_AlembicVersion` 元数据。缓存它等于让导出的
+  `.abc` 里带着"先编它的那棵树那一刻"的时间戳 —— 缓存不许改产物里能被人读到的事实，所以这一份按设计不缓存。
 - **缺工具时静默不编**：`auto` 走响亮 skip（一行，带取回命令），点名 `ccache` 则 rc 10。
 
 ## 后果
