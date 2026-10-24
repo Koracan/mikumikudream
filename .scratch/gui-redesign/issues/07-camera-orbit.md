@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** done（实现 commit `514abb23`）
+**Status:** done（实现 commit `a4dfae64`，合入 main 时 rebase）
 
 - [x] 任意 yaw 下竖拖，眼睛到 pivot 的距离不变，眼睛在垂直于相机右轴的平面里走
 - [x] yaw = 90° 时竖拖仍然移动眼睛
