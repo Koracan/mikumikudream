@@ -429,7 +429,13 @@ class TheSwitchIsVisibleTest(unittest.TestCase):
         self.assertEqual(match.group("command"), "toggle_physics", match.group(0))
         smoke = run_raw("--smoke-test")
         self.assertEqual(smoke.returncode, 0, text_of(smoke))
-        self.assertIn("key widgets=15/15", text_of(smoke))
+        counted = re.search(r"key widgets=(?P<found>\d+)/(?P<total>\d+)", text_of(smoke))
+        self.assertIsNotNone(counted, "the smoke reading carries no key-widget count at all: %s" % text_of(smoke))
+        self.assertEqual(counted.group("found"), counted.group("total"),
+                         "the smoke reading found %s of %s key widgets: one of them is gone from the window"
+                         " skeleton (the count itself is not pinned: adding a key widget is not a drift)"
+                         % (counted.group("found"), counted.group("total")))
+        self.assertGreater(int(counted.group("total")), 0, text_of(smoke))
         self.assertTrue(all(n in text_of(smoke) for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menu entries are there by objectName (the interface text goes through the language "
                                                                                                                                     "catalog, the criterion does not judge the wording): %s" % text_of(smoke))
 

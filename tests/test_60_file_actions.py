@@ -465,7 +465,13 @@ class ContractTest(unittest.TestCase):
         proc = run_raw("--smoke-test")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("key widgets=15/15", blob)
+        counted = re.search(r"key widgets=(?P<found>\d+)/(?P<total>\d+)", blob)
+        self.assertIsNotNone(counted, "the smoke reading carries no key-widget count at all: %s" % blob)
+        self.assertEqual(counted.group("found"), counted.group("total"),
+                         "the smoke reading found %s of %s key widgets: one of them is gone from the window"
+                         " skeleton (the count itself is not pinned: adding a key widget is not a drift)"
+                         % (counted.group("found"), counted.group("total")))
+        self.assertGreater(int(counted.group("total")), 0, blob)
         self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are there by objectName (the interface wording goes through the language"
                           " catalogue, the criterion does not judge phrasing): %s" % blob)
 
