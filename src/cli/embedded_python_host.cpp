@@ -65,17 +65,20 @@ int uncaught_refusal_exit_code() {
 }
 
 std::FILE *open_script(const std::string &path) {
+    std::FILE *fp = nullptr;
 #ifdef _WIN32
     const int wide_len = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
     if (wide_len > 0) {
         std::vector<wchar_t> wide(static_cast<std::size_t>(wide_len));
         MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wide.data(), wide_len);
-        std::FILE *fp = _wfopen(wide.data(), L"rb");
-        if (fp != nullptr)
+        if (_wfopen_s(&fp, wide.data(), L"rb") == 0 && fp != nullptr)
             return fp;
     }
+    fopen_s(&fp, path.c_str(), "rb");
+#else
+    fp = std::fopen(path.c_str(), "rb");
 #endif
-    return std::fopen(path.c_str(), "rb");
+    return fp;
 }
 
 bool pth_line(const std::string &raw, const std::string &base, std::vector<std::string> &entries, std::string &error) {

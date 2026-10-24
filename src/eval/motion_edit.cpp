@@ -258,13 +258,15 @@ std::string rotation_norm_warning(const Vec4 &q) {
                                   static_cast<double>(q.z) * q.z + static_cast<double>(q.w) * q.w);
     if (std::fabs(norm - 1.0) <= kRotationNormWarningDelta)
         return {};
-    char buffer[256];
-    std::snprintf(buffer, sizeof(buffer),
-                  "motion_set_key.rotation_not_unit: the rotation was written VERBATIM (this operator never "
-                  "normalizes silently) but its norm is %.9g, not 1 (|norm - 1| > %.3g). Consumers that expect a "
-                  "unit quaternion (MMD/Blender slerp) may show a different orientation than you expect",
-                  norm, kRotationNormWarningDelta);
-    return buffer;
+    const char *const format =
+        "motion_set_key.rotation_not_unit: the rotation was written VERBATIM (this operator never "
+        "normalizes silently) but its norm is %.9g, not 1 (|norm - 1| > %.3g). Consumers that expect a "
+        "unit quaternion (MMD/Blender slerp) may show a different orientation than you expect";
+    const int needed = std::snprintf(nullptr, 0, format, norm, kRotationNormWarningDelta);
+    std::string warning(static_cast<std::size_t>(needed) + 1, '\0');
+    std::snprintf(warning.data(), warning.size(), format, norm, kRotationNormWarningDelta);
+    warning.resize(static_cast<std::size_t>(needed));
+    return warning;
 }
 
 std::string stale_max_frame_warning(const Motion &motion, const Motion &camera_motion) {

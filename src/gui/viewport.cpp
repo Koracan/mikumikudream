@@ -1,4 +1,5 @@
 #include "gui/viewport.h"
+#include "core/env.h"
 
 #include "cpu_render/display_options.h"
 #include "cpu_render/raster.h"
@@ -38,6 +39,9 @@ const float *handle_colour(GizmoHandle handle) {
     case GizmoHandle::TranslateZ:
     case GizmoHandle::RotateZ:
         return cpu_render::kAxisZColour;
+    case GizmoHandle::TranslateYZ:
+    case GizmoHandle::TranslateZX:
+    case GizmoHandle::TranslateXY:
     case GizmoHandle::RotateView:
         break;
     }
@@ -395,7 +399,7 @@ void Viewport::render(QRhiCommandBuffer *cb) {
 namespace {
 
 bool widget_pixel_corrupt() {
-    const char *text = std::getenv("MMDM_GIZMO_WIDGET_CORRUPT");
+    const char *text = mmdm::environment("MMDM_GIZMO_WIDGET_CORRUPT");
     if (text == nullptr || *text == '\0')
         return false;
     return std::strcmp(text, "off-by-one-pixel") == 0;

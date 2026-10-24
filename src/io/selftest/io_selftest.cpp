@@ -509,7 +509,12 @@ int main(int argc, char **argv) {
     mmdm::io::write_vmd(second.string(), spec, nullptr, nullptr);
     std::vector<std::uint8_t> file_bytes;
     {
+#if defined(_WIN32)
+        std::FILE *f = nullptr;
+        fopen_s(&f, second.string().c_str(), "rb");
+#else
         std::FILE *f = std::fopen(second.string().c_str(), "rb");
+#endif
         if (f != nullptr) {
             std::fseek(f, 0, SEEK_END);
             const long n = std::ftell(f);
