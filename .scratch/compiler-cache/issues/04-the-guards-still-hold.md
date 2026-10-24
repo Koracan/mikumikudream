@@ -21,7 +21,7 @@ Type: task
 脚本：`.dsh/spike/cc/deps.py`，一次性）。命中时回放出来的是相对 build 目录的依赖行
 （`..\third_party\…`），ninja 自己按 build 目录解析，与绝对路径那版等价。
 
-**2. 快档仍绿。** `build/test-results/20261024T032729Z-fast-j14.txt`：
+**2. 快档仍绿。** `build/test-results/20261024T035739Z-fast-j14.txt`（最终提交 19a8c784）：
 `counts: cases=1439 passed=1439 failed=0 errored=0 skipped=0 unknown=0 => green`，头部 `stale=no`
 （陈旧守卫跑了，且判的是「不比构建输入旧」—— 也就是说它在缓存构建之后仍然问得到图）。
 
