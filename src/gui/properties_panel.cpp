@@ -4,15 +4,23 @@
 #include "session/app_session.h"
 #include "gui/i18n.h"
 
+#include <QtCore/QCoreApplication>
+#include <QtCore/QEvent>
 #include <QtCore/QObject>
 #include <QtCore/QString>
+#include <QtGui/QFocusEvent>
+#include <QtGui/QKeyEvent>
 #include <QtWidgets/QDoubleSpinBox>
 #include <QtWidgets/QLabel>
+#include <QtWidgets/QLineEdit>
 #include <QtWidgets/QSizepolicy>
 #include <QtWidgets/QVBoxLayout>
 #include <QtWidgets/QWidget>
 
+#include <cerrno>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 namespace mmdm {
 namespace gui {
@@ -20,12 +28,28 @@ namespace gui {
 namespace {
 
 constexpr int kPropertiesMinWidth = 320;
+constexpr double kFieldLimit = 1.0e6;
 
 std::string number_text(double value) {
     char buffer[64];
     std::snprintf(buffer, sizeof(buffer), "%.9g", value);
     return std::string(buffer);
 }
+
+//  步进（| 与箭头键）与"用户打的字"是两件事：控件自己在回车 / 失焦那一下解文本也会改数，那不是一次步进。
+class SteppedSpinBox : public QDoubleSpinBox {
+  public:
+    explicit SteppedSpinBox(QWidget *parent) : QDoubleSpinBox(parent) {}
+    std::function<void(double)> stepped;
+    void take_steps(int steps) { stepBy(steps); }
+
+  protected:
+    void stepBy(int steps) override {
+        QDoubleSpinBox::stepBy(steps);
+        if (stepped)
+            stepped(value());
+    }
+};
 
 }
 
@@ -52,6 +76,14 @@ PropertiesPanel::PropertiesPanel(QWidget *body) : body_(body) {
     pose_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(pose_label_);
 
+    problem_label_ = new QLabel(body_);
+    problem_label_->setObjectName(QString::fromUtf8(problem_label_object_name()));
+    problem_label_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    problem_label_->setWordWrap(true);
+    problem_label_->setTextFormat(Qt::PlainText);
+    problem_label_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    layout->addWidget(problem_label_);
+
     build_fields(body_);
     layout->addStretch(1);
 }
@@ -63,41 +95,264 @@ void PropertiesPanel::build_fields(QWidget *body) {
         QLabel *label = new QLabel(i18n::tr(std::string("prop.component.") + component.name), body);
         label->setObjectName(QString::fromUtf8(("mmdm_prop_label_" + std::string(component.name)).c_str()));
         label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        QDoubleSpinBox *box = new QDoubleSpinBox(body);
+        SteppedSpinBox *box = new SteppedSpinBox(body);
         box->setObjectName(QString::fromUtf8(field_object_name(component.name).c_str()));
-        box->setRange(-1.0e6, 1.0e6);
+        box->setRange(-kFieldLimit, kFieldLimit);
         box->setDecimals(6);
         box->setSingleStep(0.1);
         box->setKeyboardTracking(false);
         const std::string name = component.name;
-        // 不用 valueChanged：refresh() 会程序化设值，接了会把「刷新」变成一次编辑。
-
-        QObject::connect(box, &QDoubleSpinBox::editingFinished, body,
-                         [this, name, box]() { fire(name, box->value()); });
+        QObject::connect(box, &QDoubleSpinBox::editingFinished, body, [this, name]() { finished(name); });
+        //  步进改的是这一格的数：它同样是一拍预览，落笔仍在回车 / 失焦那一下。
+        box->stepped = [this, name](double value) { stepped(name, value); };
+        if (QLineEdit *edit = box->findChild<QLineEdit *>()) {
+            //  这一格要接住"不是数字"的那一下：控件自己的校验器会当场把它改回数字，判词就没有人看得见了。
+            edit->setValidator(nullptr);
+            QObject::connect(edit, &QLineEdit::textEdited, body,
+                             [this, name](const QString &text) { typed(name, text); });
+        }
         QVBoxLayout *layout = qobject_cast<QVBoxLayout *>(body->layout());
         if (layout != nullptr) {
             layout->addWidget(label);
             layout->addWidget(box);
         }
         fields_[name] = box;
+        typed_[name] = std::string();
+        shown_[name] = 0.0;
+        dirty_[name] = false;
         ++field_count_;
     }
 }
 
-void PropertiesPanel::fire(const std::string &component, double value) {
+QDoubleSpinBox *the_box(std::map<std::string, QDoubleSpinBox *> &fields, const std::string &component) {
+    const auto it = fields.find(component);
+    return it == fields.end() ? nullptr : it->second;
+}
+
+bool PropertiesPanel::parse(const std::string &component, const std::string &text, double *value,
+                            std::string *problem) const {
+    const std::string what = "change number (" + component + " = '" + text + "')";
+    const auto miss = [&problem, &what](const std::string &why) {
+        if (problem != nullptr)
+            *problem = what + ": " + why +
+                       " - NOTHING was written (no key, no undo entry), and the picture is back"
+                       " on the number this frame has";
+        return false;
+    };
+    if (text.empty())
+        return miss("the field is empty, and an empty field is not a number");
+    errno = 0;
+    char *end = nullptr;
+    const double parsed = std::strtod(text.c_str(), &end);
+    if (end == nullptr || end == text.c_str() || *end != '\0' || !std::isfinite(parsed))
+        return miss("that is not a number");
+    if (parsed < -kFieldLimit || parsed > kFieldLimit)
+        return miss("that is outside the range this field accepts (" + number_text(-kFieldLimit) + " .. " +
+                    number_text(kFieldLimit) + ")");
+    if (value != nullptr)
+        *value = parsed;
+    return true;
+}
+
+void PropertiesPanel::typed(const std::string &component, const QString &text) {
     if (refreshing_)
         return;
-    if (callback_)
-        callback_(component, value);
+    typed_[component] = text.toStdString();
+    dirty_[component] = true;
+    double value = 0.0;
+    if (!parse(component, typed_[component], &value, nullptr)) {
+        //  打到一半的 "-" / "1e" 不是一次拒绝：预览停在上一格，落笔那一下才点名。
+        return;
+    }
+    if (!preview_)
+        return;
+    std::string why;
+    if (!preview_(component, value, &why)) {
+        set_problem(why);
+        active_.clear();
+        return;
+    }
+    active_ = component;
+    set_problem(std::string());
+}
+
+void PropertiesPanel::stepped(const std::string &component, double value) {
+    if (refreshing_)
+        return;
+    typed_[component] = number_text(value);
+    dirty_[component] = true;
+    if (!preview_)
+        return;
+    std::string why;
+    if (!preview_(component, value, &why)) {
+        set_problem(why);
+        active_.clear();
+        return;
+    }
+    active_ = component;
+    set_problem(std::string());
+}
+
+void PropertiesPanel::finished(const std::string &component) {
+    if (refreshing_)
+        return;
+    if (!dirty_[component])
+        return; // 回车与失焦是同一个出口：这一次编辑只落一笔，第二个信号不再写一次
+    double value = 0.0;
+    std::string why;
+    if (!parse(component, typed_[component], &value, &why)) {
+        dirty_[component] = false;
+        active_.clear();
+        if (cancel_)
+            cancel_();
+        restore_the_field(component);
+        set_problem(why);
+        return;
+    }
+    dirty_[component] = false;
+    //  落笔之前这一格不再"拿着"候选姿态：写回缝读的是编辑数据，画面由这一次事务自己交出去。
+    active_.clear();
+    if (commit_) {
+        std::string problem;
+        if (!commit_(component, value, &problem)) {
+            restore_the_field(component);
+            set_problem(problem);
+            return;
+        }
+    }
+    set_problem(std::string());
+}
+
+void PropertiesPanel::restore_the_field(const std::string &component) {
+    QDoubleSpinBox *box = the_box(fields_, component);
+    if (box == nullptr)
+        return;
+    const auto shown = shown_.find(component);
+    const double value = shown == shown_.end() ? 0.0 : shown->second;
+    refreshing_ = true;
+    box->setValue(value);
+    refreshing_ = false;
+    typed_[component] = box->text().toStdString();
+}
+
+void PropertiesPanel::set_problem(const std::string &problem) {
+    problem_ = problem;
+    if (problem_label_ == nullptr)
+        return;
+    problem_label_->setText(QString::fromStdString(problem));
+}
+
+bool PropertiesPanel::type_into(const std::string &component, const std::string &text, std::string *problem) {
+    QDoubleSpinBox *box = the_box(fields_, component);
+    QLineEdit *edit = box == nullptr ? nullptr : box->findChild<QLineEdit *>();
+    const auto miss = [problem, &component](const std::string &why) {
+        if (problem != nullptr)
+            *problem = "the properties field '" + component + "': " + why;
+        return false;
+    };
+    if (box == nullptr)
+        return miss("this panel has no such field (only " + pose_component_names_text(" / ") + ")");
+    if (edit == nullptr)
+        return miss("the field holds no text input, so there is nowhere to type");
+    //  这条路口不碰焦点：焦点是窗口前台的事（一扇不在前台的窗口会因为别人的窗口抢走前台账而收到离开事件），
+    //  而这里要的是"这一格现在拿着这些字"，它由控件自己的编辑信号给。
+    edit->selectAll();
+    edit->insert(QString::fromStdString(text));
+    if (!problem_.empty()) {
+        if (problem != nullptr)
+            *problem = problem_;
+        return false;
+    }
+    return true;
+}
+
+bool PropertiesPanel::commit(const std::string &component, std::string *problem) {
+    QDoubleSpinBox *box = the_box(fields_, component);
+    QLineEdit *edit = box == nullptr ? nullptr : box->findChild<QLineEdit *>();
+    if (box == nullptr || edit == nullptr) {
+        if (problem != nullptr)
+            *problem = "the properties field '" + component + "' does not exist in this panel";
+        return false;
+    }
+    QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+    QCoreApplication::sendEvent(edit, &press);
+    if (!problem_.empty()) {
+        if (problem != nullptr)
+            *problem = problem_;
+        return false;
+    }
+    return true;
+}
+
+bool PropertiesPanel::blur(const std::string &component, std::string *problem) {
+    QDoubleSpinBox *box = the_box(fields_, component);
+    QLineEdit *edit = box == nullptr ? nullptr : box->findChild<QLineEdit *>();
+    if (box == nullptr || edit == nullptr) {
+        if (problem != nullptr)
+            *problem = "the properties field '" + component + "' does not exist in this panel";
+        return false;
+    }
+    //  焦点离开这一格：真的那一下由 Qt 交给握着焦点的那一格，这里把同一个离开事件交给控件自己 —— 同一个槽。
+    QFocusEvent leave(QEvent::FocusOut, Qt::OtherFocusReason);
+    QCoreApplication::sendEvent(box, &leave);
+    if (!problem_.empty()) {
+        if (problem != nullptr)
+            *problem = problem_;
+        return false;
+    }
+    return true;
+}
+
+bool PropertiesPanel::cancel(const std::string &component, std::string *problem) {
+    if (the_box(fields_, component) == nullptr) {
+        if (problem != nullptr)
+            *problem = "the properties field '" + component + "' does not exist in this panel";
+        return false;
+    }
+    active_.clear();
+    dirty_[component] = false;
+    if (cancel_)
+        cancel_();
+    restore_the_field(component);
+    set_problem(std::string());
+    return true;
+}
+
+bool PropertiesPanel::step(const std::string &component, int steps, std::string *problem) {
+    QDoubleSpinBox *box = the_box(fields_, component);
+    if (box == nullptr) {
+        if (problem != nullptr)
+            *problem = "the properties field '" + component + "' does not exist in this panel";
+        return false;
+    }
+    static_cast<SteppedSpinBox *>(box)->take_steps(steps);
+    if (!problem_.empty()) {
+        if (problem != nullptr)
+            *problem = problem_;
+        return false;
+    }
+    return true;
+}
+
+std::string PropertiesPanel::field_text(const std::string &component) const {
+    const auto it = fields_.find(component);
+    if (it == fields_.end() || it->second == nullptr)
+        return std::string();
+    const QLineEdit *edit = it->second->findChild<QLineEdit *>();
+    return edit == nullptr ? std::string() : edit->text().toStdString();
 }
 
 bool PropertiesPanel::commit_field(const std::string &component, double value) {
-    const auto it = fields_.find(component);
-    if (it != fields_.end() && it->second != nullptr) {
-        it->second->setValue(value);
-    }
-    fire(component, value);
-    return it != fields_.end();
+    QDoubleSpinBox *box = the_box(fields_, component);
+    if (box == nullptr)
+        return false;
+    refreshing_ = true;
+    box->setValue(value);
+    refreshing_ = false;
+    typed_[component] = number_text(value);
+    dirty_[component] = true;
+    finished(component);
+    return true;
 }
 
 void PropertiesPanel::refresh(AppSession &session) {
@@ -126,11 +381,17 @@ void PropertiesPanel::refresh(AppSession &session) {
     }
     //   这里走"只读已经算好的姿势"：刷新控件不许把世界推一帧（缝里那一步就是它）。
     const AppPose pose = session.pose_if_computed();
-    const AppState state_now = session.state();
     //   选中哪根骨不靠求值：会话自己那条读数就够，所以未算的那一帧里骨骼那几格照样跟上。
-    shown_bone_ = state_now.selected_bone;
-    shown_bone_name_ = state_now.selected_bone_name;
-    shown_frame_ = pose.frame >= 0 ? pose.frame : state_now.frame;
+    const int next_frame = pose.frame >= 0 ? pose.frame : state.frame;
+    if (state.selected_bone != shown_bone_ || next_frame != shown_frame_) {
+        //  换帧 / 换骨：会话已经把候选姿态清掉了，这一格不再拿着它，光标里的字也不再算一次编辑。
+        active_.clear();
+        for (auto &dirty : dirty_)
+            dirty.second = false;
+    }
+    shown_bone_ = state.selected_bone;
+    shown_bone_name_ = state.selected_bone_name;
+    shown_frame_ = next_frame;
     for (const PoseComponentDecl &component : pose_component_decls()) {
         const auto it = fields_.find(component.name);
         if (it == fields_.end() || it->second == nullptr)
@@ -147,13 +408,22 @@ void PropertiesPanel::refresh(AppSession &session) {
             const auto it = fields_.find(value.first);
             if (it == fields_.end() || it->second == nullptr)
                 continue;
+            shown_[value.first] = value.second;
+            if (value.first == active_)
+                continue; // 正在打字的这一格归用户：刷新不抢它的字
             it->second->setValue(value.second);
+            typed_[value.first] = it->second->text().toStdString();
         }
     } else {
         for (const PoseComponentDecl &component : pose_component_decls()) {
             const auto it = fields_.find(component.name);
-            if (it != fields_.end() && it->second != nullptr)
+            if (it != fields_.end() && it->second != nullptr) {
+                if (component.name == active_)
+                    continue;
                 it->second->setValue(0.0);
+                shown_[component.name] = 0.0;
+                typed_[component.name] = it->second->text().toStdString();
+            }
         }
         if (pose_label_ != nullptr) {
             pose_label_->setText(pose.problem.empty() ? i18n::tr("prop.pose_unreadable")
@@ -161,11 +431,6 @@ void PropertiesPanel::refresh(AppSession &session) {
         }
     }
     refreshing_ = false;
-}
-
-void PropertiesPanel::set_state_text(const QString &text) {
-    if (state_label_ != nullptr)
-        state_label_->setText(text);
 }
 
 PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
@@ -177,12 +442,18 @@ PropertiesPanel::LiveFields PropertiesPanel::live_fields() const {
     for (const PoseComponentDecl &component : pose_component_decls()) {
         const auto it = fields_.find(component.name);
         const double value = (it == fields_.end() || it->second == nullptr) ? 0.0 : it->second->value();
-        live.values.push_back({component.name, value});
+        double reported = value;
+        double parsed = 0.0;
+        if (component.name == active_) {
+            const auto typed = typed_.find(component.name);
+            if (typed != typed_.end() && parse(component.name, typed->second, &parsed, nullptr))
+                reported = parsed;
+        }
+        live.values.push_back({component.name, reported});
     }
-    if (pose_label_ != nullptr) {
+    if (pose_label_ != nullptr)
         live.pose_line = pose_label_->text().toStdString();
-        live.problem = live.pose_line;
-    }
+    live.problem = problem_;
     if (!fields_.empty()) {
         const auto first = fields_.begin();
         live.has_bone = first->second != nullptr && first->second->isEnabled();

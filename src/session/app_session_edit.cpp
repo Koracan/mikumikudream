@@ -18,6 +18,7 @@
 
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <deque>
 #include <filesystem>
@@ -306,6 +307,8 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    //   候选姿态不是编辑数据：落笔之前先把它交还给编辑数据（与拖动松手同一个形状），写回缝读的是编辑数据。
+    session_->clear_gesture_override();
     GizmoPoseEditRequest request;
     request.frame = session_->display_frame();
     request.bone_name = bone_name;
@@ -330,6 +333,90 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
                       (result.edit_has_rotation ? "rotation" : "translation") + " component; undo stack depth " +
                       std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor()) +
                       ")";
+    return finish(std::move(outcome));
+}
+
+AppOutcome AppSession::preview_pose_component(const std::string &component, double value, const std::string &action) {
+    AppOutcome outcome = begin("edit_pose", action);
+    outcome.edit_component = component;
+    outcome.edit_value = value;
+    const std::string what = "preview number (" + component + " = " + number_text(value) + ")";
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        outcome.status = "refused";
+        outcome.message =
+            what +
+            ": there is no session yet (first File -> New Project / Import PMX . VMD) - there is no motion to preview";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const int slot = pose_component_slot(component);
+    if (slot < 0) {
+        outcome.status = "refused";
+        outcome.message = what + ": that is not a pose component (only " + pose_component_names_text(" / ") + ")";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    if (!std::isfinite(value)) {
+        outcome.status = "refused";
+        outcome.message = what + ": that is not a finite number, and a candidate pose has to be one";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const int bone = selected_bone_index();
+    const std::string bone_name = selected_bone_name();
+    if (bone < 0 || bone_name.empty()) {
+        outcome.status = "refused";
+        outcome.message = what +
+                          ": NO BONE IS SELECTED YET - on which bone should this number be previewed?"
+                          " (click a bone in the viewport, or click a bone row in the structure view; the model row is"
+                          " the MODEL, not a bone)";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const FrameIndex frame = static_cast<FrameIndex>(session_->display_frame());
+    std::string problem;
+    if (!session_->ensure_evaluation_at(frame, &problem)) {
+        outcome.status = "refused";
+        outcome.message = what + " was refused:" + problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const std::vector<ModelEvaluation> &results = session_->evaluator().poses_before_write_back();
+    if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
+        outcome.status = "refused";
+        outcome.message =
+            what + ": frame " + std::to_string(frame) + " has no evaluated pose for bone #" + std::to_string(bone);
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const BonePose &pose = results[0].bones[static_cast<std::size_t>(bone)];
+    GestureOverride candidate;
+    candidate.bone = static_cast<BoneIndex>(bone);
+    const int translation_slots = pose_translation_component_count();
+    if (slot < translation_slots) {
+        candidate.has_translation = true;
+        candidate.translation = pose.anim_translate;
+        (&candidate.translation.x)[slot] = static_cast<float>(value);
+    } else {
+        candidate.has_rotation = true;
+        candidate.rotation = pose.anim_rotate;
+        (&candidate.rotation.x)[slot - translation_slots] = static_cast<float>(value);
+    }
+    session_->set_gesture_override(candidate);
+    if (!session_->beat_the_gesture(frame, &problem)) {
+        session_->clear_gesture_override();
+        outcome.status = "refused";
+        outcome.message = what + " was refused:" + problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = what + ": bone #" + std::to_string(bone) + " " + quote(bone_name) + " frame " +
+                      std::to_string(frame) +
+                      " is held as the gesture override (evaluation reads it after the motion and before the appends"
+                      " and the IK, so the child bones, the appends and the IK follow); no key, no undo entry, no"
+                      " replay, nothing in the project file";
     return finish(std::move(outcome));
 }
 

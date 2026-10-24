@@ -14,6 +14,7 @@
 #include <QtGui/QAction>
 #include <QtGui/QKeyEvent>
 
+#include <cstdlib>
 #include <string>
 #include <utility>
 #include <vector>
@@ -22,6 +23,7 @@
 #include "io/json_writer.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
+#include "eval/pose_components.h"
 #include "session/app_session.h"
 #include "session/editor_camera.h"
 
@@ -195,6 +197,29 @@ std::string the_action_names_text() {
 
 std::string the_structure_row_refusal(const std::string &name, const Params &values);
 
+std::string the_properties_field_refusal(const std::string &name, const Params &values) {
+    const std::string component = param_text(values, "component");
+    if (component.empty())
+        return name + ": refusing: --component is required (one of " + pose_component_names_text(" / ") +
+               "); nothing was done";
+    if (pose_component_slot(component) < 0)
+        return name + ": refusing: --component '" + component + "' is not a pose component (only " +
+               pose_component_names_text(" / ") + "); nothing was done";
+    const std::string phase = param_text(values, "phase");
+    if (phase != "typing" && phase != "step" && phase != "commit" && phase != "blur" && phase != "cancel")
+        return name + ": refusing: --phase must be one of typing / step / commit / blur / cancel (got '" + phase +
+               "'); nothing was done";
+    if (phase == "step") {
+        const std::string text = param_text(values, "text");
+        char *end = nullptr;
+        (void)std::strtol(text.c_str(), &end, 10);
+        if (text.empty() || end == nullptr || *end != '\0')
+            return name + ": refusing: a step needs --text as a whole number of notches (for example 1 or -1);"
+                          " nothing was done";
+    }
+    return std::string();
+}
+
 std::string the_window_key_refusal(const std::string &name, const Params &values) {
     const std::string key = param_text(values, "key");
     int ignored = 0;
@@ -302,6 +327,8 @@ std::string the_input_refusal(const std::string &name, const Params &values, con
             return name + ": refusing: --key must be one of delete (got '" + key + "'); nothing was done";
         return std::string();
     }
+    if (name == kPropertiesFieldOperatorName)
+        return the_properties_field_refusal(name, values);
     return std::string();
 }
 
@@ -775,6 +802,68 @@ OperatorResult run_the_time_display(MainWindow &window, const Params &values, co
 
 }
 
+//  属性面板的一格数值：文本进控件、控件发信号、面板那一侧决定"这一下是预览还是落笔"。答案只搬面板自己的读数。
+OperatorResult run_the_properties_field(MainWindow &window, const Params &values, const std::string &name) {
+    const std::string component = param_text(values, "component");
+    const std::string phase = param_text(values, "phase");
+    PropertiesPanel *panel = window.properties();
+    if (panel == nullptr) {
+        return the_refusal(window,
+                           window.session().note_refusal("properties_field", "mmdm_properties_body",
+                                                         "the properties field '" + component +
+                                                             "': this window has no properties panel"
+                                                             " (mmdm_properties_body is gone from the skeleton)"
+                                                             " - there is nowhere to type"),
+                           name);
+    }
+    const std::size_t account_before = window.session().session_account().size();
+    const std::size_t record_before = window.session().front_end_record().size();
+    std::string problem;
+    bool ok = false;
+    if (phase == "typing")
+        ok = panel->type_into(component, param_text(values, "text"), &problem);
+    else if (phase == "step")
+        ok = panel->step(component, static_cast<int>(std::strtol(param_text(values, "text").c_str(), nullptr, 10)),
+                         &problem);
+    else if (phase == "commit")
+        ok = panel->commit(component, &problem);
+    else if (phase == "blur")
+        ok = panel->blur(component, &problem);
+    else
+        ok = panel->cancel(component, &problem);
+    //  这一下若已经走了会话那一条路（预览 / 落笔），那一行账是它落的；这一次调用不再落第二行。
+    const bool the_inner_call_landed = window.session().session_account().size() != account_before ||
+                                       window.session().front_end_record().size() != record_before;
+    const std::string text = panel->field_text(component);
+    const std::string data = std::string("{\"surface\":") + json::quote(name) +
+                             ",\"has_window\":true,\"component\":" + json::quote(component) +
+                             ",\"phase\":" + json::quote(phase) + ",\"text\":" + json::quote(text) +
+                             ",\"holding\":" + json::quote(panel->holding_component()) + "}";
+    if (the_inner_call_landed) {
+        //  面板自己那一句拒绝或那一次落笔已经在会话那一侧成了账：答案搬它，别在这里另说一句；那一份答案也交给
+        //  窗口（它带着这一拍要交的那一批），于是门外不会再装配一次、再交一次。
+        OperatorResult out = the_answer_of_the_inner_command(window.the_answer_in_hand(), name);
+        out.data_json = data;
+        window.land_the_inner_answer(window.the_answer_in_hand());
+        return out;
+    }
+    if (!ok) {
+        const std::string said =
+            problem.empty() ? "the properties field '" + component + "' refused this " + phase + " and wrote nothing"
+                            : problem;
+        return the_refusal(window, window.session().note_refusal("properties_field", "mmdm_properties_body", said),
+                           name);
+    }
+    OperatorResult out;
+    out.ok = true;
+    out.log.assign(1, log_line(LogLevel::Ok, name + ": the properties field '" + component + "' took the " + phase +
+                                                 " (the field now holds '" + text + "'; holding='" +
+                                                 panel->holding_component() + "')"));
+    out.data_json = data;
+    window.session().note_what_this_call_did(name, out);
+    return out;
+}
+
 std::vector<Operator> interface_input_operators() {
     std::vector<Operator> ops;
     ops.push_back(make_a_window_operator(
@@ -867,6 +956,28 @@ std::vector<Operator> interface_input_operators() {
         },
         [the_name = std::string(kStructureKeyOperatorName)](const Params &values, InteractionContext &context) {
             return run_the_structure_key(*the_window_of(context), values, the_name, context.surface);
+        }));
+    ops.push_back(make_a_window_operator(
+        kPropertiesFieldOperatorName,
+        "type into one number field of the properties panel: the text the field now holds (typing), or Enter"
+        " (commit), or the focus leaving that field (blur), or the field being given up (cancel). Typing previews"
+        " the number through the same gesture override a drag holds; commit writes exactly one key and one undo"
+        " entry; a text that is not a number is refused by name and nothing is written",
+        {OperatorParam{"component", true,
+                       "which pose component of the panel to drive (the values cell lists the seven the panel has)",
+                       pose_component_names_text(","), ParamType::Text},
+         OperatorParam{"phase", true, "which part of editing this is (the values cell lists the five)",
+                       "typing,step,commit,blur,cancel", ParamType::Text},
+         OperatorParam{"text", false,
+                       "what the field holds after this typing (the typing phase: empty is a field whose text was"
+                       " selected and deleted), or how many notches one press of a step key means (the step phase)",
+                       "", ParamType::Text}},
+        [the_name = std::string(kPropertiesFieldOperatorName)](const Params &values,
+                                                               const InteractionContext *context) {
+            return the_input_refusal(the_name, values, context);
+        },
+        [the_name = std::string(kPropertiesFieldOperatorName)](const Params &values, InteractionContext &context) {
+            return run_the_properties_field(*the_window_of(context), values, the_name);
         }));
     ops.push_back(make_a_window_operator(
         kWindowKeyOperatorName,

@@ -397,12 +397,41 @@ MainWindow::MainWindow(QWidget *parent)
     addDockWidget(Qt::RightDockWidgetArea, properties);
     dock_properties_ = properties;
     properties_.reset(new PropertiesPanel(body));
-    properties_->set_edit_callback([this](const std::string &component, double value) {
+    //  输入中的预览只走那条手势覆盖（同一条算子、同一个 phase），落笔那一格才经过写回缝。
+    properties_->set_preview_callback([this](const std::string &component, double value, std::string *problem) {
         sync_viewport_size();
         mmdm::Params params;
         params["component"] = component;
         params["value"] = parameter_number_text(value);
-        run_the_session_operator("edit_pose", params, std::string("mmdm_properties_body"));
+        params["phase"] = "preview";
+        const AppOutcome &outcome = run_the_session_operator("edit_pose", params, std::string("mmdm_properties_body"));
+        if (!outcome.ok) {
+            if (problem != nullptr)
+                *problem = outcome.message;
+            return false;
+        }
+        return true;
+    });
+    properties_->set_commit_callback([this](const std::string &component, double value, std::string *problem) {
+        sync_viewport_size();
+        mmdm::Params params;
+        params["component"] = component;
+        params["value"] = parameter_number_text(value);
+        const AppOutcome &outcome = run_the_session_operator("edit_pose", params, std::string("mmdm_properties_body"));
+        if (!outcome.ok) {
+            if (problem != nullptr)
+                *problem = outcome.message;
+            return false;
+        }
+        return true;
+    });
+    properties_->set_cancel_callback([this]() {
+        if (TimelineSession *live = session_.timeline_session()) {
+            //  取消：覆盖交还给编辑数据，这一帧照着编辑数据再算一遍，再交一次画面（与拖动取消同一个形状）。
+            live->clear_gesture_override();
+            hand_over_the_beat();
+        }
+        refresh_panels();
     });
 
     QStatusBar *status = statusBar();

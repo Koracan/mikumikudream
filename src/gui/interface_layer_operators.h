@@ -35,6 +35,8 @@ extern const char *const kPlayOperatorName;
 //  带修饰键的窗口级按键入口（键位表的第二个读者）与播放 / 暂停那一条（表里第三行指向它）。
 extern const char *const kWindowKeyOperatorName;
 extern const char *const kPlayPauseOperatorName;
+//  属性面板那一格数值输入：打字 / 回车 / 离开这一格，走的是控件自己那一条路。
+extern const char *const kPropertiesFieldOperatorName;
 
 //  交互上下文里那一格宿主标记就是那个窗口：界面层那几族算子都从这里拿它。
 MainWindow *the_window_of(const InteractionContext &ctx);

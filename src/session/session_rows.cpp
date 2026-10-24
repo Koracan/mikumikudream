@@ -320,6 +320,10 @@ std::string refusal_edit_pose(const SessionMarker *session, const Params &params
     if (const std::string early = before_touching_the_session(session, "edit_pose"); !early.empty()) {
         return early;
     }
+    const std::string phase = mmdm::param_text(params, "phase");
+    if (!phase.empty() && phase != "commit" && phase != "preview") {
+        return "edit_pose: refusing: --phase must be one of commit / preview (got '" + phase + "'); nothing was done";
+    }
     double value = 0.0;
     return mmdm::param_number(params, "edit_pose", "value", &value);
 }
@@ -330,6 +334,11 @@ OperatorResult run_edit_pose(SessionMarker &marker, const Params &params, const 
     double value = 0.0;
     (void)mmdm::param_number(params, "edit_pose", "value", &value);
     AppSession &session = the_session(marker);
+    if (mmdm::param_text(params, "phase") == "preview") {
+        return the_answer(session, "edit_pose",
+                          SessionLibraryDoor::preview_pose(session, mmdm::param_text(params, "component"), value),
+                          surface);
+    }
     return the_answer(session, "edit_pose",
                       SessionLibraryDoor::edit_pose(session, mmdm::param_text(params, "component"), value), surface);
 }

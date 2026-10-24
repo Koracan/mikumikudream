@@ -34,6 +34,9 @@ struct SessionLibraryDoor {
     static AppOutcome edit_pose(AppSession &session, const std::string &component, double value) {
         return session.edit_pose(component, value);
     }
+    static AppOutcome preview_pose(AppSession &session, const std::string &component, double value) {
+        return session.preview_pose_component(component, value);
+    }
     static AppOutcome keypose(AppSession &session, const std::string &bone_name, int frame) {
         return session.keypose(bone_name, frame);
     }

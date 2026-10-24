@@ -644,6 +644,13 @@ class AppSession : public mmdm::SessionMarker {
     std::vector<std::string> record_;
     AppOutcome select_row(const std::string &row, const std::string &action = std::string());
     AppSelectedKey selected_key_;
+
+
+  public:
+    //   属性面板里的一个数字还没落笔：它走的是拖动那一条手势覆盖（求值读它，子骨、付与与 IK 跟着重解），
+    //   不写键、不涨撤销栈、不重放、不进工程文件。
+    AppOutcome preview_pose_component(const std::string &component, double value,
+                                      const std::string &action = std::string());
 };
 
 }
