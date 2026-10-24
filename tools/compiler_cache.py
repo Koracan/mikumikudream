@@ -11,6 +11,9 @@ CompilerCacheRefused（调用方失败）；auto 而工具不在盘上则响亮 
 import os
 import shutil
 import subprocess
+import sys
+
+import machine_cache
 
 MODE_ENV = "MMDM_COMPILER_CACHE"
 DIR_ENV = "MMDM_CCACHE_DIR"
@@ -36,12 +39,7 @@ class CompilerCacheRefused(Exception):
 
 
 def default_dir(environ=None):
-    env = os.environ if environ is None else environ
-    if os.name == "nt":
-        base = env.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
-        return os.path.join(base, "mikumikudream", "ccache")
-    base = env.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
-    return os.path.join(base, "mikumikudream", "ccache")
+    return machine_cache.path("ccache", environ=environ)
 
 
 def parse_stats(text):
@@ -57,6 +55,27 @@ def parse_stats(text):
     misses = values.get("cache_miss", 0)
     return {"requests": hits + misses, "hits": hits, "misses": misses,
             "size_bytes": values.get("cache_size_kibibyte", 0) * 1024}
+
+
+SNAPSHOT_NAME = "ccache-stats.json"
+
+
+def snapshot_path():
+    """上一次读数落在哪。读数要两次（这一次之前 / 之后），而问一次 ccache 要起一个进程 ——
+    所以「之前」那一次是上一次构建结尾存下来的，空构建一次都不用问。"""
+    return machine_cache.path(SNAPSHOT_NAME)
+
+
+def read_snapshot():
+    data = machine_cache.read_json(snapshot_path())
+    if not data or not isinstance(data.get("stats"), dict):
+        return None
+    return data["stats"]
+
+
+def write_snapshot(stats):
+    if stats is not None:
+        machine_cache.write_json(snapshot_path(), {"stats": stats})
 
 
 def delta(before, after):
@@ -88,14 +107,22 @@ class Selection(object):
         self.cache_dir = cache_dir
         self.root = root
         self.note = note
-        self.environ = dict(os.environ if environ is None else environ)
+        self.base_environ = dict(os.environ if environ is None else environ)
+        self.variables = {}
         if launcher:
-            self.environ.update({
+            self.variables = {
                 "CCACHE_DIR": cache_dir,
                 "CCACHE_BASEDIR": root,
                 "CCACHE_NOHASHDIR": "true",
                 "CCACHE_MAXSIZE": DEFAULT_MAX_SIZE,
-            })
+            }
+
+    @property
+    def environ(self):
+        """整份环境（`ccache --print-stats` 那种自己起的进程用）；构建那一步只要 `variables`。"""
+        env = dict(self.base_environ)
+        env.update(self.variables)
+        return env
 
     @property
     def enabled(self):
@@ -121,18 +148,35 @@ class Selection(object):
         except OSError:
             return None
         if proc.returncode != 0:
+            sys.stderr.write("[WARN] ccache --print-stats failed (rc=%d): %s\n" % (
+                proc.returncode, (proc.stderr or "").strip().splitlines()[:1] or "no message"))
             return None
         return parse_stats(proc.stdout)
 
 
 def _version(launcher, environ):
+    """启动器的版本。`ccache --version` 经 mise 的 shim 要 1.2 s（真二进制 0.1 s），而它每次构建
+    都问一遍只为打一行 —— 所以按启动器自己的身份（路径 + mtime + 大小）记在机器缓存里。
+    """
+    try:
+        stat = os.stat(launcher)
+    except OSError:
+        return "?"
+    stamp = [stat.st_mtime_ns, stat.st_size]
+    cache_file = machine_cache.path("ccache-version.json")
+    cached = machine_cache.read_json(cache_file)
+    if (cached and cached.get("launcher") == launcher and cached.get("stamp") == stamp
+            and isinstance(cached.get("version"), str)):
+        return cached["version"]
     try:
         proc = subprocess.run([launcher, "--version"], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", env=environ)
     except OSError:
         return "?"
     first = (proc.stdout or "").strip().splitlines()
-    return first[0].split()[-1] if first else "?"
+    version = first[0].split()[-1] if first else "?"
+    machine_cache.write_json(cache_file, {"launcher": launcher, "stamp": stamp, "version": version})
+    return version
 
 
 def resolve(mode, root, cache_dir="", tool="", portable=False, environ=None):

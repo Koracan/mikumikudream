@@ -133,7 +133,7 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
                     dirs_exist_ok=True)
     for name_ in ("pinned_python.py", "verify_python_pin.py", "gui_cache_guard.py",
                   "cmake_driver.py", "verify_qt.py", "dsh_root.py", "hashing.py",
-                  "compiler_cache.py"):
+                  "compiler_cache.py", "machine_cache.py"):
         shutil.copyfile(os.path.join(TOOLS, name_), os.path.join(repo, "tools", name_))
     for name_ in COPIED_TESTS:
         shutil.copyfile(os.path.join(HERE, name_), os.path.join(repo, "tests", name_))
@@ -142,7 +142,8 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
     _write(os.path.join(repo, "bin", "cmake.bat"), fake)
     for dummy in ("ninja.exe", "cl.exe"):
         _write(os.path.join(repo, "bin", dummy), "not a program; nothing may start this file\n")
-    _write(os.path.join(repo, "vcvars64.bat"), "@echo off\nset \"PATH=%~dp0bin;%PATH%\"\n")
+    _write(os.path.join(repo, "vcvars64.bat"),
+           "@echo off\nset \"PATH=%~dp0bin;%PATH%\"\nset \"INCLUDE=%~dp0bin\"\nset \"LIB=%~dp0bin\"\n")
     runner = os.path.join(repo, "tests", "run_all.py")
     if newest_src_mtime is None:
         with open(runner, "w", encoding="utf-8", newline="\n") as handle:
@@ -186,6 +187,7 @@ def entry_env(repo, extra_env=None):
     env["MMDM_CMAKE"] = os.path.join(repo, "bin", "cmake.bat")
     env["MMDM_NINJA"] = os.path.join(repo, "bin", "ninja.exe")
     env["MMDM_PYTHON_ROOT"] = PYTHON_PREFIX
+    env["MMDM_MACHINE_CACHE"] = os.path.join(repo, "machine-cache")
     env["MISE_TRUSTED_CONFIG_PATHS"] = repo
     env["MISE_TASK_OUTPUT"] = "interleave"
     for key, value in (extra_env or {}).items():

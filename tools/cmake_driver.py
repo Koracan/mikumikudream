@@ -1,14 +1,21 @@
 """工具链的路径解析与「跑在编译器环境里」这两件事的唯一实现（被 mise-tasks/ 的入口共用）。
 
-Windows 上 vcvars64.bat 只 set 环境、自己不留进程，所以它必须与 cmake **在同一个 cmd 进程**里；
-于是这里把每一步包成 `cmd /c "call vcvars >nul & <argv>"`。代价是 configure 与 build 各付一次
-vcvars（约 1 秒）；换来的是两个步骤的退出码仍然是两个 —— 「configure 失败」与「build 失败」
-在调用方那里不是同一件事（调用方要能把这两个码分开报出来）。
+Windows 上 vcvars64.bat 只 set 环境、自己不留进程，所以这里把它**跑一次、把环境读回来**：
+`cmd /c call vcvars >nul & set` 的输出按 vcvars 自己的身份（路径 + mtime + 大小）缓存成一份机器级的
+JSON（落点见 `tools/machine_cache.py`），之后 configure 与 build 各自是一个普通子进程、只带着这份
+环境跑。这机器上一次 vcvars 是 14 s，而它只是把 PATH / INCLUDE / LIB 铺好 —— 每次构建付三次
+（探 cl.exe、configure、build 各一次）曾是最贵的固定开销；缓存命中时现在是零次（ADR-0050）。
+
+换来的第二件事：configure 与 build 仍然是两个进程、两个退出码 —— 「configure 失败」与
+「build 失败」在调用方那里不是同一件事（调用方要能把这两个码分开报出来）。
 别的平台上没有 vcvars 这一步，argv 直接跑，编译器从 PATH 上取。
 """
 import os
 import shutil
 import subprocess
+
+import hashing
+import machine_cache
 
 #: Windows 默认指 VS 18 Community 自带的那一套（cl / cmake / ninja 都不在 PATH 上）。
 #: 别的平台这三个留空 = 用 PATH 上的同名工具。改机器改这三行，或 export 那三个 MMDM_* 覆盖。
@@ -27,8 +34,13 @@ ENV_NAMES = {
     "ninja": "MMDM_NINJA",
 }
 
-#: POSIX 上「编译器在不在」的候选（Windows 上那一步是 vcvars 之后的 `where cl.exe`）。
+#: POSIX 上「编译器在不在」的候选（Windows 上那一步是 vcvars 之后 PATH 上的 cl.exe）。
 POSIX_COMPILERS = ("cc", "clang", "gcc")
+
+#: 缓存的形状版本：捕获方式一变就加一，旧文件自然失效。
+ENV_CACHE_VERSION = 1
+#: 没有这三样就不算读到了编译器环境（PATH 缺了连 cmake 都起不来）。
+REQUIRED_ENV = ("PATH", "INCLUDE", "LIB")
 
 
 class ToolchainMissing(Exception):
@@ -41,7 +53,11 @@ class ToolchainMissing(Exception):
 
 
 def _wrap_arg(arg):
-    """cmd 的命令行拼法：调用方自己加了引号的（-DFOO="C:/a b"）原样过，含空格的补引号。"""
+    """命令行拼法：调用方自己带了引号的（-DFOO="C:/a b"）原样过，含空格的补引号。
+
+    不能改成 argv 的 list 形式：Python 的 list2cmdline 会把调用方写下的内层引号转义成 \"，
+    而 cl 与 cmake 都不认那个写法。
+    """
     if '"' in arg or " " not in arg:
         return arg
     return '"%s"' % arg
@@ -52,32 +68,92 @@ class Toolchain:
         self.vcvars = vcvars
         self.cmake = cmake
         self.ninja = ninja
+        self._environment = None
 
-    def wrap(self, argv):
-        """-> 真正该交给 subprocess 的命令（Windows 上是一条**整行**字符串，见下面为什么）。"""
+    # --- 编译器环境（Windows 上就是 vcvars 会 set 的那一整套）---
+
+    def environment(self):
+        """-> dict，或 POSIX 上的 None（继承）。捕获不了抛 ToolchainMissing。"""
+        if os.name != "nt":
+            return None
+        if self._environment is None:
+            self._environment = self._read_or_capture()
+        return self._environment
+
+    def _stamp(self):
+        try:
+            stat = os.stat(self.vcvars)
+        except OSError:
+            raise ToolchainMissing("vcvars", self.vcvars)
+        return [stat.st_mtime_ns, stat.st_size]
+
+    def _cache_file(self):
+        key = "%s|%s|%s" % (os.path.normcase(os.path.abspath(self.vcvars)), self._stamp(),
+                            ENV_CACHE_VERSION)
+        digest = hashing.sha256_bytes(key.encode("utf-8"))[:16]
+        return machine_cache.path("toolchain-env", "vcvars-%s.json" % digest)
+
+    def _read_or_capture(self):
+        cache_file = self._cache_file()
+        cached = machine_cache.read_json(cache_file)
+        if cached and cached.get("version") == ENV_CACHE_VERSION:
+            captured = cached.get("captured")
+            if isinstance(captured, dict) and all(name in captured for name in REQUIRED_ENV):
+                return captured
+        captured = self._capture()
+        machine_cache.write_json(cache_file, {"version": ENV_CACHE_VERSION, "vcvars": self.vcvars,
+                                              "stamp": self._stamp(), "captured": captured})
+        return captured
+
+    def _capture(self):
+        line = 'cmd /c call "%s" >nul & set' % self.vcvars
+        proc = subprocess.run(line, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace")
+        captured = {}
+        for row in (proc.stdout or "").splitlines():
+            name, separator, value = row.partition("=")
+            name = name.strip()
+            # Windows 的环境名不分大小写；"=C:=..." 那类伪变量没有名字，跳过。
+            if not separator or not name or name.startswith("="):
+                continue
+            captured[name.upper()] = value
+        missing = [name for name in REQUIRED_ENV if name not in captured]
+        if proc.returncode != 0 or missing:
+            raise ToolchainMissing(
+                "vcvars",
+                '%s (reading its environment failed: rc=%d, missing %s)'
+                % (self.vcvars, proc.returncode, ", ".join(missing) or "nothing"))
+        return captured
+
+    # --- 跑命令 ---
+
+    def _command_line(self, argv):
         argv = [str(item) for item in argv]
         if os.name != "nt":
             return argv
-        # 必须用字符串形式：argv 的 list 形式下 Python 的 list2cmdline 会把内层引号转义成 \"，
-        # 而 cmd 不认那个写法 —— 实测 vcvars 的路径带着 \" 进 cmd 就变成
-        # '"C:\...\vcvars64.bat"' is not recognized，整条构建链第一步就断。
-        # 分隔符是 & 而不是 && ：vcvars64.bat 在这台机器上会**装好环境却留下非零 errorlevel**
-        # （VsDevCmd 报 vsdevcmd/ext/Active 找不到就以非零退出）。用 && 时后面那条命令根本
-        # 不跑，于是「编译器到底在不在 PATH 上」永远测不出来 —— 判据得是编译器本身，不是
-        # vcvars 的退出码。
-        line = 'call "%s" >nul & %s' % (self.vcvars, " ".join(_wrap_arg(arg) for arg in argv))
-        return "cmd /c " + line
+        return " ".join(_wrap_arg(arg) for arg in argv)
 
-    def run(self, argv, cwd=None, env=None):
+    def _child_env(self, extra_env):
+        if os.name != "nt":
+            if not extra_env:
+                return None
+            env = dict(os.environ)
+            env.update(extra_env)
+            return env
+        env = dict(self.environment())
+        env.update(extra_env or {})
+        return env
+
+    def run(self, argv, cwd=None, extra_env=None):
         """在编译器环境里跑一条命令；输出原样透传（判据要看到 cmake 自己说的那些行）。
 
-        env 是**整份**环境（None = 继承）：编译缓存的 CCACHE_* 只对 ninja 起的那些 cl 有用，
-        而 cl 由 ninja 起 —— 所以它必须挂在这一步，不能只挂在旁边。
+        extra_env 只放「这一跑额外要加/改的那几个变量」（编译缓存的 CCACHE_*）：它是加在 vcvars
+        读回来的那套环境之上的，不是整份环境。
 
         退出码归一化成**有符号**的：cmd 把某些链接失败报成 -1，而 Windows 上 GetExitCodeProcess
         交给 Python 的是 4294967295 —— 判词要写 cmd 说的那个数，不是它的无符号写法。
         """
-        proc = subprocess.run(self.wrap(argv), cwd=cwd, env=env)
+        proc = subprocess.run(self._command_line(argv), cwd=cwd, env=self._child_env(extra_env))
         if proc.returncode > 0x7FFFFFFF:
             proc.returncode -= 0x100000000
         return proc
@@ -88,9 +164,14 @@ class Toolchain:
             found = next((name for name in POSIX_COMPILERS if shutil.which(name)), None)
             return bool(found), ("no C compiler on PATH (tried %s)" % " / ".join(POSIX_COMPILERS)
                                 if not found else found)
-        proc = subprocess.run(self.wrap(["where", "cl.exe"]), stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL)
-        return proc.returncode == 0, "rc=%d" % proc.returncode
+        try:
+            path = self.environment().get("PATH", "")
+        except ToolchainMissing as exc:
+            return False, str(exc)
+        found = shutil.which("cl.exe", path=path)
+        if not found:
+            return False, "no cl.exe on the PATH that %s sets" % self.vcvars
+        return True, found
 
 
 def toolchain(env=None):

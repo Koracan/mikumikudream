@@ -27,7 +27,7 @@ import tmp_root  # noqa: E402
 
 TOOLS_COPIED = ("pinned_python.py", "verify_python_pin.py", "gui_cache_guard.py",
                 "cmake_driver.py", "verify_qt.py", "dsh_root.py", "hashing.py",
-                "build_dir_holders.py", "compiler_cache.py")
+                "build_dir_holders.py", "compiler_cache.py", "machine_cache.py")
 PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
 BUILD_OK_LINE = re.compile(r"\[OK\].*mmdm\.exe")
 TMP = tmp_root.outside_tmp_dir("mmdm-mise-build")  # 每次整跑一个唯一落点：两棵树同时跑档位时不互删现场。
@@ -72,7 +72,8 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=Fal
     for dummy in ("ninja.exe", "cl.exe"):
         _write(os.path.join(repo, "bin", dummy), "not a program; nothing may start this file\n")
     _write(os.path.join(repo, "vcvars64.bat"),
-           "@echo off\nset \"PATH=%~dp0bin;%PATH%\"\n")
+           "@echo off\necho called>>\"%~dp0vcvars.log\"\nset \"PATH=%~dp0bin;%PATH%\"\n"
+           "set \"INCLUDE=%~dp0bin\"\nset \"LIB=%~dp0bin\"\n")
     return repo
 
 
@@ -100,6 +101,8 @@ def build_env(repo, extra_env=None):
     env["MMDM_NINJA"] = os.path.join(repo, "bin", "ninja.exe")
     env["MMDM_PYTHON_ROOT"] = PYTHON_PREFIX
     # 假树在仓外，mise 会当未信任配置，要指名信任，别让提示挂住。
+    # 机器缓存的落点指进假树：假 vcvars 的键不该写进这台机器真正的那份缓存里。
+    env["MMDM_MACHINE_CACHE"] = os.path.join(repo, "machine-cache")
     env["MISE_TRUSTED_CONFIG_PATHS"] = repo
     env["MISE_TASK_OUTPUT"] = "interleave"
     for key, value in (extra_env or {}).items():
@@ -217,6 +220,21 @@ def write_cache(repo, entries):
     return path
 
 
+def up_to_date_cache(repo, portable="OFF"):
+    """一份「上一次 configure 已经跑过」的现场：build.ninja 在，缓存里正好是这次要传的那些 -D。"""
+    _write(os.path.join(repo, "build", "build.ninja"), "# the ninja file a previous configure wrote\n")
+    return write_cache(repo, [
+        "CMAKE_MAKE_PROGRAM:FILEPATH=" + os.path.join(repo, "bin", "ninja.exe").replace("\\", "/"),
+        "CMAKE_BUILD_TYPE:STRING=Release",
+        "Python3_ROOT_DIR:PATH=" + PYTHON_PREFIX.replace("\\", "/"),
+        "MMDM_PYTHON_ROOT:PATH=" + PYTHON_PREFIX.replace("\\", "/"),
+        "MMDM_QT_ROOT:STRING=",
+        "MMDM_PORTABLE_BUILD:STRING=" + portable,
+        "CMAKE_C_COMPILER_LAUNCHER:STRING=",
+        "CMAKE_CXX_COMPILER_LAUNCHER:STRING=",
+    ])
+
+
 def cache_bytes(path):
     with open(path, "rb") as handle:
         return handle.read()
@@ -311,6 +329,47 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
         self.assertIn("rc=2", out, "the resolver exit code has to be carried out")
         self.assertIn(os.path.join("tools", "verify_qt.py"), out)
         self.assertNotIn("[fake cmake] configure", out, "having refused it must not configure")
+
+
+@unittest.skipUnless(os.name == "nt", "the vcvars64 + fake-toolchain chain only makes sense on Windows")
+class ToolchainEnvironmentTest(unittest.TestCase):
+    """vcvars 那条路：它跑几次、以及它换来的 configure 判定。"""
+
+    def test_the_compiler_environment_is_read_once_per_machine(self):
+        repo = make_fake_repo("env-once")
+        for attempt in (1, 2):
+            rc, out = run_build(repo)
+            self.assertEqual(rc, 0, "build %d: %s" % (attempt, out))
+        with open(os.path.join(repo, "vcvars.log"), encoding="utf-8") as handle:
+            calls = [line for line in handle.read().splitlines() if line.strip()]
+        self.assertEqual(len(calls), 1,
+                         "the machine reads vcvars once and reuses it; this fake tree was read %d times"
+                         % len(calls))
+
+
+@unittest.skipUnless(os.name == "nt", "the vcvars64 + fake-toolchain chain only makes sense on Windows")
+class ConfigureSkipTest(unittest.TestCase):
+    """configure 的判定：缓存里已经是这次要传的那些 -D 就不再 configure，否则一定要。"""
+
+    def test_an_up_to_date_build_dir_is_not_configured_again(self):
+        repo = make_fake_repo("configure-skip")
+        up_to_date_cache(repo)
+        rc, out = run_build(repo, extra_env={"MMDM_COMPILER_CACHE": "off"})
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("[fake cmake] configure", out,
+                         "every -D of this run is already in CMakeCache.txt, so configure has to be"
+                         " skipped instead of run again:\n%s" % out)
+        self.assertIn("[fake cmake] build", out)
+
+    def test_a_define_the_cache_does_not_hold_forces_configure(self):
+        repo = make_fake_repo("configure-differs")
+        up_to_date_cache(repo, portable="OFF")
+        rc, out = run_build(repo, extra_env={"MMDM_COMPILER_CACHE": "off",
+                                             "MMDM_PORTABLE_BUILD": "ON"})
+        self.assertEqual(rc, 0, out)
+        self.assertIn("[fake cmake] configure", out,
+                      "MMDM_PORTABLE_BUILD goes from OFF to ON, so the cached value is not the one"
+                      " this run asks for and configure has to run:\n%s" % out)
 
 
 class CompilerCacheSwitchTest(unittest.TestCase):
@@ -442,6 +501,19 @@ def block_partition():
               BuildEntryPointCompilerCacheTest.test_naming_the_cache_without_the_tool_refuses_before_configure,
               BuildEntryPointCompilerCacheTest.test_a_named_cache_reaches_the_configure_arguments,
               BuildEntryPointCompilerCacheTest.test_switching_it_off_clears_the_launcher_instead_of_leaving_the_old_value),
+
+        block("toolchain-environment",
+              "vcvars is read once per machine and the note it buys: two builds in one fake tree call the"
+              " fake vcvars exactly once (the captured environment is cached by vcvars' own identity), so a"
+              " second build in the same tree does not pay it again.",
+              ToolchainEnvironmentTest.test_the_compiler_environment_is_read_once_per_machine),
+
+        block("configure-skip",
+              "configure runs only when it must: an up-to-date build dir whose CMakeCache.txt already holds"
+              " every -D of the run is not configured again (cmake --build re-runs it by itself when a"
+              " CMakeLists changes), while a -D that differs from the cached one brings configure back.",
+              ConfigureSkipTest.test_an_up_to_date_build_dir_is_not_configured_again,
+              ConfigureSkipTest.test_a_define_the_cache_does_not_hold_forces_configure),
 
         block("compiler-cache-switch",
               "the switch's decision table, judged without ccache and without Windows: auto without a tool skips"

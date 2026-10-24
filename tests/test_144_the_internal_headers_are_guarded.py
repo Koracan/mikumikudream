@@ -169,26 +169,15 @@ def generated_unit(header, directory):
 
 
 def compiler_environment(toolchain):
-    """这台机器上一次 vcvars 要十几秒，而本模块要编十几份见证，所以整套环境只问它一次"""
+    """这台机器上一次 vcvars 要十几秒，而本模块要编十几份见证，所以整套环境只问 cmake_driver 一次
+    （它按 vcvars 自己的身份缓存那份读回来的环境，见 ADR-0050）"""
     if os.name != "nt":
         return dict(os.environ)
-    proc = subprocess.run(toolchain.wrap(["set"]), capture_output=True, text=True,
-                          encoding="utf-8", errors="replace")
-    printed = {}
-    for line in (proc.stdout or "").splitlines():
-        name, separator, value = line.partition("=")
-        if not separator or not name.strip():
-            continue
-        # Windows 的环境名不分大小写：同名不同写法的那一份留着最后见到的那个
-        printed[name.strip().upper()] = (name.strip(), value)
-    environment = dict(printed.values())
-    missing = [name for name in ("PATH", "INCLUDE", "LIB") if name not in printed]
-    if proc.returncode != 0 or missing:
-        raise AssertionError("the compiler environment could not be read (rc=%d, these are missing: %s):"
-                             " every witness in this module has to be compiled in it, so there is nothing to"
-                             " read without it (%s)" % (proc.returncode, missing or "nothing",
-                                                        fold((proc.stderr or "") + (proc.stdout or ""))))
-    return environment
+    try:
+        return dict(toolchain.environment())
+    except cmake_driver.ToolchainMissing as exc:
+        raise AssertionError("the compiler environment could not be read (%s): every witness in this"
+                             " module has to be compiled in it" % exc)
 
 
 class LibraryCompile(object):

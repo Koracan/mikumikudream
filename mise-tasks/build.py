@@ -11,6 +11,10 @@
     9 MMDM_QT_AUTO 的解析器坏了（不许猜，宁可拒绝）/
     10 点了名要用编译缓存却用不上（工具不在盘上，或这一次构建不许用共享缓存）
 
+configure 可以被跳过：build 目录里已经有 CMakeCache.txt 与 build.ninja、且这次要传的每个 -D 都已经是
+缓存里的那个值时，只跑 `cmake --build`（它自己会在 CMakeLists 变时重跑 configure）。跳掉的是每次约
+3 s 的 configure；configure 失败这个码因此不会出现在这种构建里。
+
 configure 与 build 为什么是两个码：曾经 cmd 在一次链接失败后把 %ERRORLEVEL% 报成 -1，
 而 if errorlevel 1 的语义是「>= 1」⇒ -1 被当成成功 ⇒ 上一枚 exe 还在盘上、脚本还打了 [OK]。
 这里拿的是归一化成有符号的 returncode，并且每一步都判「产物在不在」。
@@ -63,6 +67,9 @@ EXIT_GUARD_FAILED = 8
 EXIT_QT_REFUSED = 9
 EXIT_CACHE_REFUSED = 10
 
+#: ninja 自己的记账：它变了就说明这一次真的跑过边。
+NINJA_LOG = ".ninja_log"
+
 
 def fail(message):
     print("[FAIL] " + message, file=sys.stderr)
@@ -79,6 +86,70 @@ def run_tool(argv):
     except OSError as exc:
         fail("%s could not be started: %s" % (argv[0], exc))
         return 1
+
+
+def file_stamp(path):
+    """(mtime_ns, 大小)：没变就说明 ninja 这一次一条边都没跑。"""
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    return (stat.st_mtime_ns, stat.st_size)
+
+
+def cmake_cache_values(path):
+    """CMakeCache.txt 里那些 `NAME:TYPE=VALUE` 行 -> {NAME: VALUE}。读不成就给空（那就重新配置）。"""
+    values = {}
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if line.startswith(("//", "#", "\n")):
+                    continue
+                name, separator, rest = line.partition(":")
+                if not separator:
+                    continue
+                values[name.strip()] = rest.partition("=")[2].rstrip("\r\n")
+    except OSError:
+        return {}
+    return values
+
+
+def normalise_value(value):
+    """路径的两种写法（/ 与 \\、大小写）在 cmake 缓存里各写一遍，比较之前先抹平。"""
+    return os.path.normcase(value.strip().strip('"').replace("/", "\\"))
+
+
+def requested_defines(argv):
+    """argv 里的 `-DNAME=VALUE` -> [(NAME, VALUE)]（`-DNAME` 的意思是置 ON）。"""
+    wanted = []
+    for item in argv:
+        if not item.startswith("-D"):
+            continue
+        name, separator, value = item[2:].partition("=")
+        wanted.append((name.strip(), value if separator else "ON"))
+    return wanted
+
+
+def configure_reasons(build_dir, argv):
+    """-> None 表示这一次不用 configure；否则一句话说明为什么还要。
+
+    两条就够：这棵树上有过一次 configure（CMakeCache.txt 与 build.ninja 都在），且这次要传的每个
+    `-D` 都已经是缓存里的那个值。CMakeLists 或某个 .cmake 变了不用这里管 —— `cmake --build` 自己会
+    重跑 configure（build.ninja 里就有那条规则），重跑时用的正是缓存里这些值。
+    """
+    cache_path = os.path.join(build_dir, "CMakeCache.txt")
+    ninja_path = os.path.join(build_dir, "build.ninja")
+    if not os.path.isfile(ninja_path):
+        return "no build.ninja yet"
+    if not os.path.isfile(cache_path):
+        return "no CMakeCache.txt yet"
+    stored = cmake_cache_values(cache_path)
+    for name, value in requested_defines(argv):
+        if name not in stored:
+            return "%s is not in the cache yet" % name
+        if normalise_value(stored[name]) != normalise_value(value):
+            return "%s differs (cache %r, this run %r)" % (name, stored[name], value)
+    return None
 
 
 def resolve_auto_qt_root(python):
@@ -141,13 +212,55 @@ def who_is_holding_the_products(build_dir, python):
     return ["the holder tool said nothing (rc=%s)" % proc.returncode]
 
 
+def configure_argv(root, build_dir, toolchain, python_root, qt_root, portable, cache, extra):
+    """这一次 configure 会用的那一整条参数（也是判断「要不要 configure」的那一份）。"""
+    return [toolchain.cmake, "-S", root, "-B", build_dir, "-G", "Ninja",
+            '-DCMAKE_MAKE_PROGRAM="%s"' % toolchain.ninja,
+            "-DCMAKE_BUILD_TYPE=Release",
+            '-DPython3_ROOT_DIR="%s"' % python_root,
+            '-DMMDM_PYTHON_ROOT="%s"' % python_root,
+            '-DMMDM_QT_ROOT="%s"' % qt_root,
+            '-DMMDM_PORTABLE_BUILD="%s"' % portable] + cache.cmake_flags() + list(extra)
+
+
+def build_and_report(toolchain, cache, build_dir, root, python):
+    print("[INFO] build")
+    readings = compiler_cache.read_snapshot() if cache.enabled else None
+    log_path = os.path.join(build_dir, NINJA_LOG)
+    log_before = file_stamp(log_path)
+    built = toolchain.run([toolchain.cmake, "--build", build_dir], cwd=root,
+                          extra_env=cache.variables)
+    if cache.enabled:
+        if file_stamp(log_path) == log_before:
+            print("[INFO] compiler cache: no compile request this run (nothing was rebuilt)")
+        else:
+            after = cache.read_stats()
+            compiler_cache.write_snapshot(after)
+            print("[INFO] compiler cache: %s" % compiler_cache.format_delta(
+                compiler_cache.delta(readings, after)))
+    if built.returncode != 0:
+        fail("build failed (cmake --build rc=%d); %s was NOT rebuilt, do not trust a stale exe"
+             % (built.returncode, os.path.join(build_dir, "mmdm.exe")))
+        #   一句「打不开」不够：一个被中断过的整跑会把它起过的窗口留在机器上，而那些窗口按着的
+        #   正是这棵树 build 目录里的产物。所以这里点名它看得见的那些（只读、有界）。
+        for line in who_is_holding_the_products(build_dir, python):
+            fail(line)
+        return EXIT_BUILD
+
+    exe = os.path.join(build_dir, "mmdm.exe" if os.name == "nt" else "mmdm")
+    if not os.path.isfile(exe):
+        fail("build finished but %s is missing" % exe)
+        return EXIT_NO_EXE
+    print("[OK] %s" % exe)
+    return EXIT_OK
+
+
 def main(argv):
     root = os.path.abspath(ROOT)
     build_dir = os.path.abspath(env(ENV_BUILD_DIR) or os.path.join(root, "build"))
     portable = env(ENV_PORTABLE, "OFF")
     gui_off = env(ENV_GUI_OFF, "0")
     python_root = env(ENV_PYTHON_ROOT)
-    qt_root = env(ENV_QT_ROOT, "")
 
     # --- 工具链（判词点名 cmake/ninja 与 cl.exe 各自在哪一步不在）---
     try:
@@ -166,15 +279,21 @@ def main(argv):
         return EXIT_TOOLCHAIN
 
     python, rc = pinned_python.check(root=python_root, exit_missing=EXIT_PRECONDITION,
-                                    exit_no_checker=EXIT_PRECONDITION,
-                                    exit_pin=EXIT_PIN_FAILED)
+                                     exit_no_checker=EXIT_PRECONDITION,
+                                     exit_pin=EXIT_PIN_FAILED)
     if rc != EXIT_OK:
         return rc
-    if not os.path.isfile(GUI_GUARD):
-        fail('the GUI switch guard is missing: "%s"; refusing to configure without comparing the '
-             "build dir's cache" % GUI_GUARD)
-        return EXIT_PRECONDITION
 
+    try:
+        cache = compiler_cache.resolve(mode=env(ENV_CACHE, compiler_cache.AUTO), root=root,
+                                       cache_dir=env(ENV_CACHE_DIR), tool=env(ENV_CACHE_TOOL),
+                                       portable=portable == "ON")
+    except compiler_cache.CompilerCacheRefused as exc:
+        fail(str(exc))
+        return EXIT_CACHE_REFUSED
+    print("[INFO] compiler cache: %s" % cache.describe())
+
+    qt_root = env(ENV_QT_ROOT, "")
     if not qt_root and gui_off != "1" and env(ENV_QT_AUTO) == "1":
         found, rc = resolve_auto_qt_root(python)
         if rc != EXIT_OK:
@@ -182,7 +301,19 @@ def main(argv):
                  "build on purpose: set MMDM_GUI_OFF=1")
             return rc
         qt_root = found or ""
+    configure = configure_argv(root, build_dir, toolchain, python_root, qt_root, portable, cache,
+                               argv)
+    stale = configure_reasons(build_dir, configure)
+    if not stale:
+        print("[INFO] configure skipped: %s already holds every -D of this run, and build.ninja is"
+              " there (cmake --build re-runs it by itself when a CMakeLists changes)"
+              % os.path.join(build_dir, "CMakeCache.txt"))
+        return build_and_report(toolchain, cache, build_dir, root, python)
 
+    if not os.path.isfile(GUI_GUARD):
+        fail('the GUI switch guard is missing: "%s"; refusing to configure without comparing the '
+             "build dir's cache" % GUI_GUARD)
+        return EXIT_PRECONDITION
     guard_rc = run_tool([python, GUI_GUARD, "--build-dir", build_dir, "--qt-root", qt_root,
                          "--gui-off", gui_off])
     if guard_rc == 3:
@@ -195,49 +326,12 @@ def main(argv):
         fail('the GUI switch guard failed (rc=%d): "%s"' % (guard_rc, GUI_GUARD))
         return EXIT_GUARD_FAILED
 
-    try:
-        cache = compiler_cache.resolve(mode=env(ENV_CACHE, compiler_cache.AUTO), root=root,
-                                       cache_dir=env(ENV_CACHE_DIR), tool=env(ENV_CACHE_TOOL),
-                                       portable=portable == "ON")
-    except compiler_cache.CompilerCacheRefused as exc:
-        fail(str(exc))
-        return EXIT_CACHE_REFUSED
-    print("[INFO] compiler cache: %s" % cache.describe())
-
-    print("[INFO] configure %s -> %s" % (root, build_dir))
-    configure = [toolchain.cmake, "-S", root, "-B", build_dir, "-G", "Ninja",
-                 '-DCMAKE_MAKE_PROGRAM="%s"' % toolchain.ninja,
-                 "-DCMAKE_BUILD_TYPE=Release",
-                 '-DPython3_ROOT_DIR="%s"' % python_root,
-                 '-DMMDM_PYTHON_ROOT="%s"' % python_root,
-                 '-DMMDM_QT_ROOT="%s"' % qt_root,
-                 '-DMMDM_PORTABLE_BUILD="%s"' % portable] + cache.cmake_flags() + list(argv)
-    configured = toolchain.run(configure, cwd=root, env=cache.environ)
+    print("[INFO] configure %s -> %s (%s)" % (root, build_dir, stale))
+    configured = toolchain.run(configure, cwd=root, extra_env=cache.variables)
     if configured.returncode != 0:
         fail("cmake configure failed (rc=%d); no build was attempted" % configured.returncode)
         return EXIT_CONFIGURE
-
-    print("[INFO] build")
-    readings = cache.read_stats()
-    built = toolchain.run([toolchain.cmake, "--build", build_dir], cwd=root, env=cache.environ)
-    if cache.enabled:
-        print("[INFO] compiler cache: %s" % compiler_cache.format_delta(
-            compiler_cache.delta(readings, cache.read_stats())))
-    if built.returncode != 0:
-        fail("build failed (cmake --build rc=%d); %s was NOT rebuilt, do not trust a stale exe"
-             % (built.returncode, os.path.join(build_dir, "mmdm.exe")))
-        #   一句「打不开」不够：一个被中断过的整跑会把它起过的窗口留在机器上，而那些窗口按着的
-        #   正是这棵树 build 目录里的产物。所以这里点名它看得见的那些（只读、有界）。
-        for line in who_is_holding_the_products(build_dir, python):
-            fail(line)
-        return EXIT_BUILD
-
-    exe = os.path.join(build_dir, "mmdm.exe" if os.name == "nt" else "mmdm")
-    if not os.path.isfile(exe):
-        fail("build finished but %s is missing" % exe)
-        return EXIT_NO_EXE
-    print("[OK] %s" % exe)
-    return EXIT_OK
+    return build_and_report(toolchain, cache, build_dir, root, python)
 
 
 if __name__ == "__main__":

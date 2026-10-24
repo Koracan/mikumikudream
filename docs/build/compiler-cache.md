@@ -38,11 +38,14 @@ CCACHE_NOHASHDIR=true
 
 ## 读数
 
-`mise run build` 在构建前后各读一次 `ccache --print-stats`，最后打一行这一次构建自己的：
+`mise run build` 只在这一次真的跑过 ninja 边的时候才去问 ccache：`.ninja_log` 的 mtime 与大小没变
+= 一条边都没跑，那就不问（空构建一次都不问）。问了也只问一次 —— 上一次读到的总数存在机器级快照里
+（`compiler-cache-stats.json`，见 `tools/machine_cache.py`），这一次的差就是两数相减：
 
 ```
-[INFO] compiler cache: ccache 4.14.2 -> C:\Users\<you>\AppData\Local\mikumikudream\ccache | basedir <tree> + <main> | max 10G
+[INFO] compiler cache: ccache 4.14.2 -> C:\Users\<you>\AppData\Local\mikumikudream\ccache | basedir <tree> | max 10G
 [INFO] compiler cache: 455 requests: 410 hit / 45 miss (90.1%)
+[INFO] compiler cache: no compile request this run (nothing was rebuilt)
 ```
 
 它是读数，不是门禁：命中率低不判红。要手工看全局读数：`ccache --show-stats`。
