@@ -40,7 +40,7 @@ MMDM_PYTHON_ROOT = { value = "${MMDM_PYTHON_ROOT:-{{ tools.python.path }}}", too
 
 # 编译缓存（ccache）。auto = 盘上有 ccache 就用、没有就一行跳过（构建照常，取回命令写在那一行里）；
 # ccache = 点名，缺工具就失败（rc 10）；off = 这一次不用。实现与默认值只有一份：
-# tools/compiler_cache.py（CCACHE_BASEDIR 与 hash_dir 为什么那样给，见 ADR-0049 与 ADR-0056）。
+# tools/compiler_cache.py（CCACHE_BASEDIR、hash_dir 与启动器链为什么那样给，见 ADR-0049 与 ADR-0056）。
 MMDM_COMPILER_CACHE = "${MMDM_COMPILER_CACHE:-auto}"
 MMDM_CCACHE_DIR = "${MMDM_CCACHE_DIR:-}"
 MMDM_CCACHE = "${MMDM_CCACHE:-}"
