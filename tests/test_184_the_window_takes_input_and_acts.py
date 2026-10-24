@@ -525,10 +525,14 @@ class TheRefusalsNameWhatWasAskedTest(unittest.TestCase):
         self.assertIn("bone:9", text, "the refusal does not name the row it was asked for: %s" % text)
         self.assertIn("NOT exist", text, "the refusal does not say the row is not there: %s" % text)
 
-    def test_the_click_lands_on_the_row_that_really_is_there(self):
-        for identity in ("model:0", "bone:2", "bone:3"):
+    def test_a_bone_row_clicked_by_identity_selects_that_bone(self):
+        for identity in ("bone:2", "bone:3"):
             problems = structure_problems(self.structures.get(identity), self.states.get(identity), identity)
             self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_model_row_clicked_by_identity_selects_the_model_itself(self):
+        problems = structure_problems(self.structures.get("model:0"), self.states.get("model:0"), "model:0")
+        self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_key_no_widget_took_is_refused_and_says_so(self):
         row = self.said.get("key")
