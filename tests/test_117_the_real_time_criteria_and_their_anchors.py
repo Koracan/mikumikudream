@@ -11,6 +11,10 @@
 appearance_in_the_export_state 与那三格 evidence，并要求两条臂在自己的副本里交接的字节不是同一批（「实时
 预览不污染产品」）。两个预览的起点与切换的读数由 test_115 判。
 票 18 削过：原来每一条事实旁边还各喂一份改过的读数（自己动了游标 / 世界走开 / 两臂同一批字节 / 少一份 evidence）给同一个判定函数，那五条是靠弄坏内部写法才红的反证（裁定 A：产品换一种同样正确的写法它们就误咬），删了；能红这件事记成票面一次注入。重新立的条件：这些格子变成产品自报的机器面（读数里带一格「这份读数是真是假」），那时同一件坏事可以按产品级反证再判一次。
+
+「世界站在游标站的那一帧上」这一条不再钉死 6：判的是同一份 state 读数里那两格之间的关系。这条用例的窗口是真的窗口
+（常驻节拍要它是可见的），一次按键（方向键 -> step_frame）或一次播放就会把游标挪走，世界随后照着那个帧跑起来；
+把 6 钉死等于判「这中间没有人碰过窗口」，那不是产品的一格，也不是这台机器忙不忙能决定的事。
 """
 
 import json
@@ -186,9 +190,19 @@ def running_problems(label, before, after):
     return problems
 
 
+def whole_frame_problems(label, reading):
+    problems = []
+    for name in ("frame", "world_frame"):
+        value = reading.get(name)
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            problems.append("%s: the state reports %s=%r, which is no frame at all: there is no frame the world"
+                            " could stand on" % (label, name, value))
+    return problems
+
+
 def relation_problems(label, reading, wanted_frame, relation, wanted_world=None):
     problems = []
-    if reading.get("frame") != wanted_frame:
+    if wanted_frame is not None and reading.get("frame") != wanted_frame:
         problems.append("%s: the cursor should stand on frame %s and the state says %r"
                         % (label, wanted_frame, reading.get("frame")))
     world = reading.get("world_frame")
@@ -370,8 +384,12 @@ class TheRealWindowInTheRealTimePreviewTest(unittest.TestCase):
 
 
     def test_the_world_keeps_going_on_the_frame_the_cursor_stands_on(self):
-        problems = relation_problems("the standing window in the real-time preview", self.after, STAND_FRAME,
-                                     "on-the-cursor", wanted_world=STAND_FRAME)
+        #   判的是同一份 state 读数里那两格之间的关系（世界站在游标站的那一帧上），不是「游标还停在 6」那个数：
+        #   这条窗口是真的窗口，一次按键（step_frame）或一次播放都会把游标挪走，而世界随后照着那个帧跑起来
+        #   ——那是产品如实报出的输入，不是世界自己走开。数 6 锚在「这中间没有人碰过窗口」，那不是产品的一格。
+        label = "the standing window in the real-time preview"
+        problems = whole_frame_problems(label, self.after)
+        problems += relation_problems(label, self.after, None, "on-the-cursor")
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_in_the_export_preview_the_two_cells_may_differ_and_are_reported_as_they_are(self):
