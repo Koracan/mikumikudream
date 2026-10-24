@@ -228,6 +228,13 @@ class LibraryCompile(object):
         if not named_the_source:
             raise AssertionError("the session library's own compile command does not name its own source (%s):"
                                  " %s" % (self.source, " ".join(tokens)))
+        #   clang 报满 20 条错误就停（cl 的上限是 100）：27 个会话动作里最后 8 个因此一条诊断都
+        #   没被看见过 —— 那条判据在 clang 下只判了前 19 个。上限由编译器决定，不在源码里。
+        #   拼法用 -clang:（-Xclang 交给 cc1，而 -ferror-limit 是驱动选项；这些见证编译不过 ccache，
+        #   所以碰不到 -clang: 会让缓存静默失效那件事）。
+        if "clang" in os.path.basename(retargeted[0]).lower():
+            #   插在编译器后面：命令行末尾是 "-c -- <source>"，写在 -- 之后会被当成另一个输入文件。
+            retargeted.insert(1, "-clang:-ferror-limit=0")
         if include_first:
             retargeted.insert(1, "-I" + include_first)
         return retargeted
