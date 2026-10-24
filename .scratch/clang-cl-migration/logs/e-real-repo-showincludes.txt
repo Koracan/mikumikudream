@@ -1,0 +1,70 @@
+# Real repository (/d/Koracan/source/cpp/mikumikudream/.dsh/wt/gclang2), clang-cl 23.1.4, ccache 4.14.2.
+# Configured exactly as mise-tasks/build.py does, plus:
+#   -DCMAKE_C_COMPILER/-DCMAKE_CXX_COMPILER=clang-cl  -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+#   -DCMAKE_CXX_DEPFILE_FORMAT=msvc -DCMAKE_C_DEPFILE_FORMAT=msvc
+# CMake 4.3.1 then writes deps = msvc BUT still leaves '-clang:-MD -clang:-MT$out -clang:-MF'
+# in the command line (see the rule below). The dep channel was therefore completed by hand,
+# in the generated file only (cmake/ was NOT touched):
+#   cd /d/Koracan/source/cpp/mikumikudream/.dsh/wt/gclang2/.dsh/lab/clang-spike/repo-clang-msvcdeps/CMakeFiles && cp rules.ninja rules.ninja.orig
+#   sed -i 's/ -clang:-MD -clang:-MT$out -clang:-MF / \/showIncludes /g' rules.ninja
+
+## the rule as CMake wrote it (before the patch)
+rule CXX_COMPILER__mmdm_core_unscanned_Release
+  deps = msvc
+  command = ${LAUNCHER}${CODE_CHECK}C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\bin\clang-cl.exe  /nologo -TP $DEFINES $INCLUDES $FLAGS -clang:-MD -clang:-MT$out -clang:-MF /Fo$out /Fd$TARGET_COMPILE_PDB -c -- $in
+  description = Building CXX object $out
+
+## the rule after the patch (31 rules, 0 leftover -clang:-MD)
+showIncludes rules: 31  leftover -clang:-MD: 0
+rule CXX_COMPILER__mmdm_core_unscanned_Release
+  deps = msvc
+  command = ${LAUNCHER}${CODE_CHECK}C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\bin\clang-cl.exe  /nologo -TP $DEFINES $INCLUDES $FLAGS /showIncludes /Fo$out /Fd$TARGET_COMPILE_PDB -c -- $in
+  description = Building CXX object $out
+
+## first build: ninja -C <build> -k 0 mmdm_report  (cold cache, CMAKE_BUILD_PARALLEL_LEVEL=4)
+   full log: .dsh/lab/clang-spike/repo-build-showincludes.log (not committed: it is a lab artifact)
+   exit status was 1 — 189/194 edges; the only failures are two vendored Bullet TUs:
+     FAILED: [code=1] third_party/bullet-2.76/CMakeFiles/bullet276.dir/src/BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp.obj 
+     FAILED: [code=1] third_party/bullet-2.76/CMakeFiles/bullet276.dir/src/LinearMath/btSerializer.cpp.obj 
+   error lines: 23   (all of them inside third_party/bullet-2.76)
+   product-code warnings:
+     ..\..\..\..\third_party\nanoem\vendor\nanoem\ext\.\../nanoem_p.h(1052,5): warning: 'strncpy' is deprecated: This function or variable may be unsafe. Consider using strncpy_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+     ..\..\..\..\third_party\nanoem\vendor\nanoem\ext\.\../nanoem_p.h(1052,5): warning: 'strncpy' is deprecated: This function or variable may be unsafe. Consider using strncpy_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+     ..\..\..\..\third_party\nanoem\vendor\nanoem\ext\converter.c(472,13): warning: 'strncpy' is deprecated: This function or variable may be unsafe. Consider using strncpy_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+     ..\..\..\..\third_party\nanoem\vendor\nanoem\ext\converter.c(476,13): warning: 'strncpy' is deprecated: This function or variable may be unsafe. Consider using strncpy_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+   last edge reached:
+     [189/194]
+
+## ccache -s  (this is the point: 183 of 185 compiles are cacheable, vs 0 with CMake's default rule)
+Cacheable calls:    183 / 185 (98.92%)
+  Hits:               0 / 183 ( 0.00%)
+    Direct:           0
+    Preprocessed:     0
+  Misses:           183 / 183 (100.0%)
+Uncacheable calls:    2 / 185 ( 1.08%)
+Local storage:
+  Cache size (GiB): 0.0 / 5.0 ( 0.11%)
+  Hits:               0 / 183 ( 0.00%)
+  Misses:           183 / 183 (100.0%)
+
+## ninja -t deps: how many dependency lines, and how many of them are absolute
+   total dep lines:              20992
+   lines containing 'Koracan':   0
+   (0 = no absolute path into the repository at all; every repo-local dependency is relative)
+
+## one product object's dependency block
+src/report/CMakeFiles/mmdm_report.dir/h1.cpp.obj: #deps 233, deps mtime 8145558446917394 (VALID)
+    ../../../../../../../../../../../Windows Kits/10/include/10.0.26100.0/ucrt/assert.h
+    ../../../../../../../../../../../Windows Kits/10/include/10.0.26100.0/ucrt/corecrt.h
+    ../../../../../../../../../../../Windows Kits/10/include/10.0.26100.0/ucrt/corecrt_malloc.h
+    ../../../../../../../../../../../Windows Kits/10/include/10.0.26100.0/ucrt/corecrt_math.h
+    ../../../../../../../../../../../Windows Kits/10/include/10.0.26100.0/ucrt/corecrt_memcpy_s.h
+    ../../../../../../../../../../../Windows Kits/10/include/10.0.26100.0/ucrt/corecrt_memory.h
+    ../../../../../../../../../../../Windows Kits/10/include/10.0.26100.0/ucrt/corecrt_search.h
+    ../../../../../../../../../../../Windows Kits/10/include/10.0.26100.0/ucrt/corecrt_share.h
+
+## second build: nothing that compiled is rebuilt
+[0/2] Re-checking globbed directories...
+[1/7] Building CXX object third_party\bullet-2.76\CMakeFiles\bullet276.dir\src\LinearMath\btSerializer.cpp.obj
+[2/7] Building CXX object third_party\bullet-2.76\CMakeFiles\bullet276.dir\src\BulletDynamics\ConstraintSolver\btSequentialImpulseConstraintSolver.cpp.obj
+   (the two vendored Bullet TUs are retried because they still fail; no product TU is rebuilt)

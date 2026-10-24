@@ -1,0 +1,30 @@
+# clang-cl 23.1.4 without vcvars64.bat.
+# (a) only INCLUDE/LIB, built from vswhere output; (b) no INCLUDE/LIB at all, flags only.
+
+## (a) INCLUDE/LIB only
+mode=include-lib
+INCLUDE in env: True   LIB in env: True
+PATH=C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\bin;C:\Windows\System32;C:\Windows
+argv=C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\bin\clang-cl.exe /nologo -std:c++17 /EHsc /O2 /FoD:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\novcvars\out-include-lib\ /FeD:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\novcvars\out-include-lib\toy.exe D:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\novcvars\src\main.cpp
+rc=1  wall=1.99 s
+--- stderr ---
+clang-cl: warning: unable to find a Visual Studio installation; try running Clang from a developer command prompt [-Wmsvc-not-found]
+clang-cl: error: unable to execute command: program not executable
+clang-cl: error: linker command failed with exit code 1 (use -v to see invocation)
+
+## (b) no INCLUDE, no LIB: --target + -imsvc + /link /libpath, link.exe from PATH
+mode=flags-only
+INCLUDE in env: False   LIB in env: False
+PATH=C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\bin;C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\bin\HostX64\x64;C:\Windows\System32;C:\Windows
+argv=C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\bin\clang-cl.exe /nologo -std:c++17 /EHsc /O2 /FoD:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\novcvars\out-flags-only\ /FeD:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\novcvars\out-flags-only\toy.exe --target=x86_64-pc-windows-msvc -imsvcC:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include -imsvcD:\Windows Kits\10\Include\10.0.26100.0\ucrt -imsvcD:\Windows Kits\10\Include\10.0.26100.0\um -imsvcD:\Windows Kits\10\Include\10.0.26100.0\shared D:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\novcvars\src\main.cpp /link /libpath:C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\lib\x64 /libpath:D:\Windows Kits\10\Lib\10.0.26100.0\ucrt\x64 /libpath:D:\Windows Kits\10\Lib\10.0.26100.0\um\x64
+rc=0  wall=1.61 s
+run rc=0 output='novcvars 42 8'
+
+## is there an lld-link in the mise clang package?
+    entries matching lld/link in the clang bin dir: 1
+    C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\bin -> []
+
+## what a CMake clang-cl link rule actually calls (from log e's build directory)
+rule CXX_EXECUTABLE_LINKER__mmdm_io_selftest_Release
+  command = C:\WINDOWS\system32\cmd.exe /C "$PRE_LINK && "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -E vs_link_exe --msvc-ver=1951 --intdir=$OBJECT_DIR --rc="D:\Windows Kits\10\bin\10.0.26100.0\x64\rc.exe" --mt="D:\Windows Kits\10\bin\10.0.26100.0\x64\mt.exe" --manifests $MANIFESTS -- C:\PROGRA~1\MIB055~1\18\COMMUN~1\VC\Tools\MSVC\1451~1.362\bin\Hostx64\x64\link.exe /nologo $in  /out:$TARGET_FILE /implib:$TARGET_IMPLIB /pdb:$TARGET_PDB /version:0.0 $LINK_FLAGS $LINK_PATH $LINK_LIBRARIES && $POST_BUILD"
+  description = Linking CXX executable $TARGET_FILE
