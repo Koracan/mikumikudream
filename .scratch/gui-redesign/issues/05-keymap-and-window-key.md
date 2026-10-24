@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 词汇表与决定
 
-**Status:** done（实现 commit `035a3ec6`）
+**Status:** done（实现 commit `8460c469`，合入 main 时 rebase）
 
 - [x] 一份键位表同时喂菜单快捷键与按键入口；两处不各写一份
 - [x] Ctrl+Z 撤销一步、Ctrl+Shift+Z 重做一步；窗口与无窗口两条路都成立

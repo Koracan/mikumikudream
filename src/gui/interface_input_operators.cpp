@@ -1,11 +1,7 @@
 #include "gui/interface_input_operators.h"
 
 #include "gui/interface_layer_operators.h"
-<<<<<<< HEAD
-=======
 #include "gui/keymap.h"
-#include "gui/outliner.h"
->>>>>>> 035a3ec6 (the keymap feeds the menu's shortcuts and one window key entry)
 #include "gui/session_executor.h"
 #include "gui/shell.h"
 #include "gui/structure_view.h"
