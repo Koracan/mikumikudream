@@ -1,4 +1,5 @@
 #include "gui/viewport_cli.h"
+#include "core/env.h"
 
 #include "core/sha256.h"
 #include "gui/screenshot.h"
@@ -211,7 +212,7 @@ ViewportArgs viewport_args_from_entry(const Entry &entry, const EntryArgs &parse
     args.scene.instances_spec = kDefaultInstancesSpec;
     args.scene.width = kDefaultScreenshotWidth;
     args.scene.height = kDefaultScreenshotHeight;
-    if (const char *corrupt = std::getenv("MMDM_VIEWPORT_CORRUPT_VERTEX")) {
+    if (const char *corrupt = mmdm::environment("MMDM_VIEWPORT_CORRUPT_VERTEX")) {
         args.scene.corrupt_vertex = corrupt;
     }
 
@@ -279,7 +280,7 @@ ViewportArgs viewport_args_from_entry(const Entry &entry, const EntryArgs &parse
         }
     }
 
-    const char *env_rhi = std::getenv("MMDM_RHI_BACKEND");
+    const char *env_rhi = mmdm::environment("MMDM_RHI_BACKEND");
     const std::string env_name = env_rhi == nullptr ? std::string() : std::string(env_rhi);
     const std::string cli_name = parsed.value("backend");
     const bool cli_given = parsed.has("backend");

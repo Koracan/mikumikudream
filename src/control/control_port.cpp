@@ -1,4 +1,5 @@
 #include "control/control_port.h"
+#include "core/env.h"
 
 #include "cli/embedded_python.h"
 #include "control/control_port_declaration.h"
@@ -271,7 +272,7 @@ PortWireStart ControlPort::start_the_wire(int wanted_port) {
     impl.wanted_port = wanted_port;
     impl.session_for_cancel.store(impl.session);
     {
-        const char *listed = std::getenv("MMDM_CONTROL_PORT_SEND_FAULT");
+        const char *listed = mmdm::environment("MMDM_CONTROL_PORT_SEND_FAULT");
         const std::string rest = listed != nullptr ? listed : std::string();
         std::size_t at = 0;
         while (!rest.empty() && at <= rest.size()) {

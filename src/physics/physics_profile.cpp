@@ -1,4 +1,5 @@
 #include "physics/physics_profile.h"
+#include "core/env.h"
 
 #include "operators/registry.h"
 #include "physics/json_value.h"
@@ -592,7 +593,7 @@ bool is_documented_builtin_profile_name(const std::string &name_or_path) {
 }
 
 PhysicsProfileLoad resolve_physics_profile(const std::string &name_or_path) {
-    const char *env = std::getenv("MMDM_PROFILES_DIR");
+    const char *env = mmdm::environment("MMDM_PROFILES_DIR");
     return resolve_physics_profile_from(name_or_path, current_executable_dir(), env == nullptr ? std::string() : env);
 }
 

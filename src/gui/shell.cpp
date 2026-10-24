@@ -1,4 +1,5 @@
 #include "gui/shell.h"
+#include "core/env.h"
 
 #include "gui/i18n.h"
 #include "gui/interface_layer_operators.h"
@@ -134,7 +135,7 @@ bool layout_tree_contains(QLayout *layout, const QWidget *widget) {
 }
 
 bool window_zero_viewport() {
-    const char *text = std::getenv("MMDM_WINDOW_ZERO_VIEWPORT");
+    const char *text = mmdm::environment("MMDM_WINDOW_ZERO_VIEWPORT");
     return text != nullptr && *text != '\0' && std::string(text) != "0";
 }
 
@@ -498,7 +499,7 @@ MainWindow::MainWindow(QWidget *parent)
         progress_cancel_ = cancel;
     }
     {
-        const char *env = std::getenv("MMDM_EXPORT_CANCEL_AFTER");
+        const char *env = mmdm::environment("MMDM_EXPORT_CANCEL_AFTER");
         cancel_after_events_ = env == nullptr ? 0 : std::atoi(env);
         if (cancel_after_events_ > 0) {
             std::fprintf(
@@ -510,7 +511,7 @@ MainWindow::MainWindow(QWidget *parent)
         }
     }
     {
-        const char *env = std::getenv("MMDM_WINDOW_HIDDEN_MS");
+        const char *env = mmdm::environment("MMDM_WINDOW_HIDDEN_MS");
         if (env != nullptr && *env != '\0') {
             char *end = nullptr;
             const long parsed = std::strtol(env, &end, 10);
@@ -528,7 +529,7 @@ MainWindow::MainWindow(QWidget *parent)
         }
     }
     {
-        const char *env = std::getenv("MMDM_EXPORT_PROGRESS");
+        const char *env = mmdm::environment("MMDM_EXPORT_PROGRESS");
         export_progress_mode_ = (env == nullptr || *env == '\0') ? std::string("on") : std::string(env);
         if (export_progress_mode_ != "off") {
             session_.set_export_progress_callback(

@@ -1,4 +1,5 @@
 #include "session/timeline.h"
+#include "core/env.h"
 
 #include "core/physics_stepper.h"
 #include "eval/motion_edit.h"
@@ -64,7 +65,7 @@ std::string world_rebuild_reason_text(WorldRebuildReason reason) {
 namespace {
 
 WorldRebuildReason weakened_rebuild_judgment() {
-    const char *text = std::getenv("MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT");
+    const char *text = mmdm::environment("MMDM_TIMELINE_WEAKEN_REBUILD_JUDGMENT");
     if (text == nullptr)
         return WorldRebuildReason::None;
     const std::string name(text);

@@ -1,4 +1,5 @@
 #include "gui/shell.h"
+#include "core/env.h"
 
 #include "gui/session_executor.h"
 #include "gui/time_view.h"
@@ -34,7 +35,7 @@ void MainWindow::attach_the_time_view(bool seek) {
 namespace {
 //   反证注入：MMDM_WINDOW_SYNC_HALF=off 把整条缝关掉（没有缝，控件那一侧与状态那一侧就分家）。
 bool the_sync_half_is_wanted() {
-    const char *env = std::getenv("MMDM_WINDOW_SYNC_HALF");
+    const char *env = mmdm::environment("MMDM_WINDOW_SYNC_HALF");
     if (env == nullptr || std::string(env) != "off")
         return true;
     static bool warned = false;

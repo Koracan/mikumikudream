@@ -5,6 +5,7 @@
 #include "session/timeline_internal.h"
 #include "session/viewport_backends.h"
 #include "session/viewport_scene.h"
+#include "core/env.h"
 
 #include <cctype>
 #include <cstdio>
@@ -140,7 +141,7 @@ std::string request_from_params(const Params &params, ViewportSceneRequest &requ
     request.instances_spec = kDefaultInstancesSpec;
     if (!value_of(params, "instances").empty())
         request.instances_spec = value_of(params, "instances");
-    if (const char *corrupt = std::getenv("MMDM_VIEWPORT_CORRUPT_VERTEX")) {
+    if (const char *corrupt = mmdm::environment("MMDM_VIEWPORT_CORRUPT_VERTEX")) {
         request.corrupt_vertex = corrupt;
     }
 
@@ -212,7 +213,7 @@ std::string request_from_params(const Params &params, ViewportSceneRequest &requ
         request.height = height;
     }
 
-    const char *env_backend = std::getenv("MMDM_RHI_BACKEND");
+    const char *env_backend = mmdm::environment("MMDM_RHI_BACKEND");
     const std::string env_name = env_backend == nullptr ? std::string() : std::string(env_backend);
     const std::string cli_name = value_of(params, "backend");
     const bool cli_given = names(params, "backend");

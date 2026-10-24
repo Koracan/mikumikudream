@@ -4,6 +4,7 @@
 #include "report/digest.h"
 #include "session/timeline.h"
 #include "session/timeline_internal.h"
+#include "core/env.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -198,21 +199,22 @@ std::string request_from_params(const Params &params, TimelineRequest &request) 
         request.steps.push_back(step);
     }
 
-    if (const char *corrupt = std::getenv("MMDM_TIMELINE_CACHE_CORRUPT"); corrupt != nullptr && *corrupt != '\0') {
+    if (const char *corrupt = mmdm::environment("MMDM_TIMELINE_CACHE_CORRUPT");
+        corrupt != nullptr && *corrupt != '\0') {
         request.cache_corrupt = corrupt;
         if (request.cache_corrupt != "off-by-one") {
             return "timeline_dump cannot read $MMDM_TIMELINE_CACHE_CORRUPT='" + request.cache_corrupt +
                    "': only 'off-by-one' is known; nothing was done";
         }
     }
-    if (const char *base = std::getenv("MMDM_TIMELINE_TIME_BASE"); base != nullptr && *base != '\0') {
+    if (const char *base = mmdm::environment("MMDM_TIMELINE_TIME_BASE"); base != nullptr && *base != '\0') {
         request.time_base = base;
         if (request.time_base != kTimeBaseInteger && request.time_base != kTimeBaseFloat) {
             return "timeline_dump cannot read $MMDM_TIMELINE_TIME_BASE='" + request.time_base + "': only '" +
                    kTimeBaseInteger + "' and '" + kTimeBaseFloat + "' are known; nothing was done";
         }
     }
-    if (const char *write = std::getenv("MMDM_TIMELINE_WRITE_EDIT"); write != nullptr && *write != '\0') {
+    if (const char *write = mmdm::environment("MMDM_TIMELINE_WRITE_EDIT"); write != nullptr && *write != '\0') {
         long long frame = 0;
         if (!parse_int(write, frame) || frame < 0) {
             return "timeline_dump cannot read $MMDM_TIMELINE_WRITE_EDIT='" + std::string(write) +

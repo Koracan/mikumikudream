@@ -1,4 +1,5 @@
 #include "gui/viewport_rhi.h"
+#include "core/env.h"
 
 #include <QtGui/QGuiApplication>
 #include <QtGui/private/qguiapplication_p.h>
@@ -23,11 +24,11 @@ std::string lower(std::string text) {
 }
 
 std::string env_value(const char *name) {
-    const char *value = std::getenv(name);
+    const char *value = mmdm::environment(name);
     return value == nullptr ? std::string() : std::string(value);
 }
 
-bool env_present(const char *name) { return std::getenv(name) != nullptr; }
+bool env_present(const char *name) { return mmdm::environment(name) != nullptr; }
 
 std::string env_field(const char *name) {
     if (!env_present(name))

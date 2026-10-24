@@ -1,3 +1,5 @@
+#include "core/env.h"
+
 #include <QtCore/QByteArray>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QEventLoop>
@@ -985,7 +987,7 @@ int runWindowScript(const WindowScriptRequest &args, int argc, char **argv) {
         window.session().set_profile(args.profile);
     const bool headless = probe_is_headless();
     if (!headless) {
-        const char *env_rhi = std::getenv("MMDM_RHI_BACKEND");
+        const char *env_rhi = mmdm::environment("MMDM_RHI_BACKEND");
         const std::string env_name = env_rhi == nullptr ? std::string() : std::string(env_rhi);
         const mmdm::gui::RhiArgs resolved =
             mmdm::gui::resolve_rhi_request(std::string(), false, env_name, env_rhi != nullptr);

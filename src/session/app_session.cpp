@@ -1,4 +1,5 @@
 #include "session/app_session.h"
+#include "core/env.h"
 
 #include "core/file_ops.h"
 #include "cpu_render/renderer.h"
@@ -42,7 +43,7 @@ namespace app_session_detail {
 std::string yes_no(bool value) { return value ? "1" : "0"; }
 
 std::string the_injected_save_point() {
-    const char *value = std::getenv("MMDM_SESSION_DIRTY");
+    const char *value = mmdm::environment("MMDM_SESSION_DIRTY");
     if (value == nullptr || *value == '\0')
         return std::string();
     static bool warned = false;
@@ -167,13 +168,13 @@ bool parse_float_text(const std::string &text, float *out) {
 }
 
 bool window_no_frame_cache() {
-    const char *text = std::getenv("MMDM_WINDOW_NO_FRAME_CACHE");
+    const char *text = mmdm::environment("MMDM_WINDOW_NO_FRAME_CACHE");
     return text != nullptr && *text != '\0' && std::string(text) != "0";
 }
 
 bool the_model_pin_is_live() {
     static const bool live = [] {
-        const char *text = std::getenv("MMDM_SESSION_MODEL_NAIL");
+        const char *text = mmdm::environment("MMDM_SESSION_MODEL_NAIL");
         return text == nullptr || std::string(text) != "off";
     }();
     return live;
@@ -594,7 +595,7 @@ const PanelToggle *find_panel_toggle(const std::string &name) {
 }
 
 FileDialogAnswers::FileDialogAnswers() {
-    const char *value = std::getenv("MMDM_FILE_DIALOG_ANSWERS");
+    const char *value = mmdm::environment("MMDM_FILE_DIALOG_ANSWERS");
     if (value == nullptr || *value == '\0')
         return;
     armed_ = true;
@@ -754,7 +755,7 @@ namespace {
 //   所以它自己那一声警告要说清这一句。
 const std::string &the_operator_that_loses_its_line() {
     static const std::string name = [] {
-        const char *text = std::getenv("MMDM_OPERATOR_NO_ACCOUNTING");
+        const char *text = mmdm::environment("MMDM_OPERATOR_NO_ACCOUNTING");
         if (text == nullptr || *text == '\0')
             return std::string();
         std::fprintf(stderr,

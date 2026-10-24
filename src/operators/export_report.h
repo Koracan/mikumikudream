@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/env.h"
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -13,7 +14,7 @@ inline const char *export_report_value() { return "stdout"; }
 
 inline bool export_report_to_stdout() {
     static const bool on = []() {
-        const char *const mode = std::getenv(export_report_env());
+        const char *const mode = mmdm::environment(export_report_env());
         return mode != nullptr && std::string(mode) == std::string(export_report_value());
     }();
     return on;

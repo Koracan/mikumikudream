@@ -1,4 +1,5 @@
 #include "session/edit_seam.h"
+#include "core/env.h"
 
 #include "eval/ik_constraint_graph.h"
 #include "eval/vmd_draft.h"
@@ -233,7 +234,7 @@ void fill_product_evidence(EditOutcome &outcome, const TimelineSession &session)
 }
 
 bool restore_bypass_from_environment(std::string *warn_line) {
-    const char *text = std::getenv("MMDM_RESTORE_BYPASS");
+    const char *text = mmdm::environment("MMDM_RESTORE_BYPASS");
     const bool bypass = (text != nullptr && std::strcmp(text, "direct-write") == 0);
     if (warn_line != nullptr) {
         warn_line->clear();
@@ -252,7 +253,7 @@ bool restore_bypass_from_environment(std::string *warn_line) {
 }
 
 bool edit_bypass_from_environment(std::string *warn_line) {
-    const char *text = std::getenv("MMDM_EDIT_BYPASS");
+    const char *text = mmdm::environment("MMDM_EDIT_BYPASS");
     const bool bypass = (text != nullptr && std::strcmp(text, "direct-write") == 0);
     if (warn_line != nullptr) {
         warn_line->clear();
@@ -419,7 +420,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
 }
 
 TakeoverBypass takeover_bypass_from_environment(std::string *warn_line) {
-    const char *text = std::getenv("MMDM_TAKEOVER_BYPASS");
+    const char *text = mmdm::environment("MMDM_TAKEOVER_BYPASS");
     TakeoverBypass bypass = TakeoverBypass::None;
     std::string why;
     if (text != nullptr && *text != '\0') {

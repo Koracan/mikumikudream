@@ -1,4 +1,5 @@
 #include "session/selection.h"
+#include "core/env.h"
 
 #include "io/json_writer.h"
 
@@ -66,7 +67,7 @@ Closest closest_ray_segment(const Ray &ray, const Vec3 &a, const Vec3 &b) {
 }
 
 bool parse_bool_env(const char *name, bool *out) {
-    const char *text = std::getenv(name);
+    const char *text = mmdm::environment(name);
     if (text == nullptr || *text == '\0')
         return false;
     if (std::strcmp(text, "1") == 0 || std::strcmp(text, "true") == 0) {

@@ -1,4 +1,5 @@
 #include "control/control_port.h"
+#include "core/env.h"
 
 #include "cli/embedded_python.h"
 #include "control/control_port_declaration.h"
@@ -63,7 +64,7 @@ PortOutcome ControlPort::Impl::do_quit(const PendingRequest &item, ControlFacts 
         refused.text = refusal;
         return refused;
     }
-    const char *const injection = std::getenv("MMDM_CONTROL_PORT_QUIT_FAULT");
+    const char *const injection = mmdm::environment("MMDM_CONTROL_PORT_QUIT_FAULT");
     const bool answer_only = injection != nullptr && std::string(injection) == "answer-only";
     PortOutcome outcome;
     outcome.op = item.op;
