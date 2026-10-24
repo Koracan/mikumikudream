@@ -1,4 +1,4 @@
-# vendored Bullet 2.76（官方 tarball，未打补丁）。来源与 sha256 见同目录 README.md。
+# vendored Bullet 2.76（官方 tarball，一处登记补丁）。来源、sha256 与那处补丁见同目录 README.md。
 #
 # 只做两件事：把 src/{LinearMath,BulletCollision,BulletDynamics} 下的 .cpp 全部编成
 # 静态库 bullet276，并显式设成 /MD。tarball 自带的那几个 CMakeLists.txt 一律不使用。
@@ -24,6 +24,12 @@ if(MSVC)
   # 照搬本会话已实测通过的冒烟配方（plan §3），不要顺手“改进”。
   target_compile_options(bullet276 PRIVATE
     /EHsc /O2 /W0 /DNDEBUG /DWIN32 /D_WINDOWS /D_CRT_SECURE_NO_WARNINGS)
+endif()
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  # btSerializer.cpp 的 20 条 C++11 窄化是 2.76 自己的初始化写法（cl 不作声，clang 默认把它当错误）；
+  # 这条选项只给 bullet276，仓库级 CMAKE_CXX_FLAGS 不动。
+  target_compile_options(bullet276 PRIVATE -Wno-c++11-narrowing)
 endif()
 
 message(STATUS "bullet276: ${BULLET276_SOURCE_COUNT} 个 .cpp -> STATIC bullet276")
