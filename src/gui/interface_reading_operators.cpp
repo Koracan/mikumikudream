@@ -1,6 +1,7 @@
 #include "gui/interface_layer_operators.h"
 #include "gui/interface_reading_operators.h"
 
+#include "gui/capability_table.h"
 #include "gui/keymap.h"
 #include "gui/session_executor.h"
 #include "gui/shell.h"
@@ -22,6 +23,7 @@
 #include "io/json_writer.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
+#include "session/app_session.h"
 #include "session/viewport_scene.h"
 
 namespace mmdm {
@@ -34,6 +36,7 @@ const char *const kFlushOperatorName = "flush";
 const char *const kStructureViewOperatorName = "structure_view";
 const char *const kKeymapOperatorName = "keymap";
 const char *const kTimeViewOperatorName = "time_view";
+const char *const kCapabilityTableOperatorName = "capability_table";
 
 namespace {
 
@@ -358,6 +361,137 @@ OperatorResult the_time_view(const Params &params, InteractionContext &ctx) {
     return out;
 }
 
+//  一格"落地"由三件事说：那一条算子在注册表里、它有实现、而且它的声明里有会话那条路；它的触发在盘上真的有
+//  （菜单行在表里、窗口里真有那一项；输入算子在注册表里；窗口控件按 objectName 找得到），菜单行点下去落的还得
+//  正是这一格点名的算子。缺哪一样就点名哪一样，读的人不必自己去猜是哪一处断了。
+struct CapabilityCellFacts {
+    bool operator_present = false;
+    bool operator_implemented = false;
+    bool operator_in_a_session = false;
+    bool trigger_present = false;
+    bool lands_on_known = false;
+    std::string lands_on;
+    std::vector<std::string> missing;
+};
+
+std::string joined(const std::vector<std::string> &names, const char *separator) {
+    std::string out;
+    for (const std::string &name : names) {
+        if (!out.empty())
+            out += separator;
+        out += name;
+    }
+    return out;
+}
+
+CapabilityCellFacts the_facts_of_one_cell(const CapabilityRow &cell, const MainWindow &window) {
+    CapabilityCellFacts facts;
+    const Operator *op = Registry::instance().find(cell.operator_name);
+    facts.operator_present = op != nullptr;
+    if (op == nullptr) {
+        facts.missing.emplace_back("operator");
+    } else {
+        facts.operator_implemented = static_cast<bool>(op->invoke) || static_cast<bool>(op->execute);
+        if (!facts.operator_implemented)
+            facts.missing.emplace_back("implementation");
+        facts.operator_in_a_session = (op->declaration.ways & kWayInvoke) != 0;
+        if (!facts.operator_in_a_session)
+            facts.missing.emplace_back("session_way");
+    }
+    switch (cell.trigger) {
+    case CapabilityTrigger::MenuRow: {
+        const QString name = QString::fromUtf8(cell.trigger_name.c_str());
+        const AppAction *row = find_app_action(cell.trigger_name);
+        if (row != nullptr) {
+            facts.lands_on_known = true;
+            facts.lands_on = row->command;
+            if (facts.lands_on != cell.operator_name)
+                facts.missing.emplace_back("lands_elsewhere");
+        } else if (find_panel_toggle(cell.trigger_name) == nullptr) {
+            facts.missing.emplace_back("menu_row");
+        }
+        facts.trigger_present = window.findChild<QAction *>(name) != nullptr;
+        if (!facts.trigger_present)
+            facts.missing.emplace_back("menu_item");
+        break;
+    }
+    case CapabilityTrigger::InputOperator: {
+        const Operator *trigger = Registry::instance().find(cell.trigger_name);
+        facts.trigger_present =
+            trigger != nullptr && (static_cast<bool>(trigger->invoke) || static_cast<bool>(trigger->execute));
+        if (!facts.trigger_present)
+            facts.missing.emplace_back("input_operator");
+        break;
+    }
+    case CapabilityTrigger::WindowCell:
+        facts.trigger_present = window.findChild<QWidget *>(QString::fromUtf8(cell.trigger_name.c_str())) != nullptr;
+        if (!facts.trigger_present)
+            facts.missing.emplace_back("window_cell");
+        break;
+    }
+    return facts;
+}
+
+OperatorResult the_capability_table(const Params &params, InteractionContext &ctx) {
+    (void)params; // 这条读数没有参数：它答的是这一份声明与这一扇窗口对得上多少。
+    MainWindow *window = the_shell_of(ctx);
+    if (window == nullptr)
+        return the_refusal(ctx.surface, missing_context_reason(kNeedsWindow, kCapabilityTableOperatorName));
+    std::string rows = "[";
+    std::vector<std::string> not_landed;
+    long long cells = 0;
+    long long landed = 0;
+    for (const CapabilityRow &cell : capability_table()) {
+        const CapabilityCellFacts facts = the_facts_of_one_cell(cell, *window);
+        if (!facts.missing.empty())
+            not_landed.push_back(cell.name);
+        if (facts.missing.empty())
+            ++landed;
+        ++cells;
+        std::string missing = "[";
+        for (std::size_t index = 0; index < facts.missing.size(); ++index) {
+            if (index != 0)
+                missing += ",";
+            missing += json::quote(facts.missing[index]);
+        }
+        missing += "]";
+        if (rows != "[")
+            rows += ",";
+        rows += std::string("{") + json::quote("name") + ":" + json::quote(cell.name) + "," + json::quote("operator") +
+                ":" + json::quote(cell.operator_name) + "," + json::quote("trigger_kind") + ":" +
+                json::quote(capability_trigger_name(cell.trigger)) + "," + json::quote("trigger") + ":" +
+                json::quote(cell.trigger_name) + "," + json::quote("why") + ":" + json::quote(cell.why) + "," +
+                json::quote("operator_present") + ":" + (facts.operator_present ? "true" : "false") + "," +
+                json::quote("operator_implemented") + ":" + (facts.operator_implemented ? "true" : "false") + "," +
+                json::quote("operator_in_a_session") + ":" + (facts.operator_in_a_session ? "true" : "false") + "," +
+                json::quote("trigger_present") + ":" + (facts.trigger_present ? "true" : "false") + "," +
+                json::quote("lands_on_known") + ":" + (facts.lands_on_known ? "true" : "false") + "," +
+                json::quote("lands_on") + ":" + json::quote(facts.lands_on) + "," + json::quote("missing") + ":" +
+                missing + "}";
+    }
+    rows += "]";
+    OperatorResult out;
+    out.ok = true;
+    out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
+                    ",\"has_window\":true,\"cells\":" + json::integer(cells) + ",\"landed\":" + json::integer(landed) +
+                    ",\"not_landed\":[";
+    for (std::size_t index = 0; index < not_landed.size(); ++index) {
+        if (index != 0)
+            out.data_json += ",";
+        out.data_json += json::quote(not_landed[index]);
+    }
+    out.data_json += "],\"rows\":" + rows + "}";
+    out.log.assign(
+        1, log_line(not_landed.empty() ? LogLevel::Ok : LogLevel::Fail,
+                    std::string(kCapabilityTableOperatorName) + ": " + std::to_string(cells) + " cell(s), " +
+                        std::to_string(landed) + " of them land" +
+                        (not_landed.empty() ? std::string(" (every cell names an operator this build has and an entry"
+                                                          " this window really carries)")
+                                            : std::string("; NOT landed: ") + joined(not_landed, ", ")) +
+                        "; this is a reading: not one accounting line was written"));
+    return out;
+}
+
 Operator make_the_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
                           std::function<OperatorResult(const Params &, InteractionContext &)> answer) {
     Operator op{name,
@@ -419,6 +553,13 @@ std::vector<Operator> interface_reading_operators() {
                          " many of them are visible, which groups are folded, the row it has selected and whether"
                          " that is the row the session has selected",
                          {}, &the_structure_view),
+        make_the_reading(kCapabilityTableOperatorName,
+                         "what this build's capability table says and how much of it this window really carries: every"
+                         " cell (its stable name, the operator it lands on, how it is triggered and why the two are one"
+                         " thing), whether that operator is in the registry with an implementation and a session way,"
+                         " whether the trigger is there (the menu row and the live menu item, the input operator, the"
+                         " window's own widget), and which of those a cell is missing",
+                         {}, &the_capability_table),
         make_the_reading(kKeymapOperatorName,
                          "the keymap this window reads: every row (the combination, the menu item it names, the menu"
                          " that row sits in) next to the shortcut the live menu item actually carries, plus whether"
