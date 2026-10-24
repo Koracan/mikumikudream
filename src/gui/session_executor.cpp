@@ -132,7 +132,7 @@ struct CollectedParams {
     bool from_queue = false;
 };
 
-//   三个显示开关此刻各是开是关，只有一处知道：会话那一份。菜单那一行翻的是它，不是写死的值。
+//   四个显示开关此刻各是开是关，只有一处知道：会话那一份。菜单那一行翻的是它，不是写死的值。
 std::string the_flipped_display_switch(const AppSession &session, const std::string &name) {
     const cpu_render::DisplayOptions &display = session.display_options();
     if (name == "gizmo")
@@ -141,6 +141,8 @@ std::string the_flipped_display_switch(const AppSession &session, const std::str
         return display.grid ? "off" : "on";
     if (name == "axes")
         return display.axes ? "off" : "on";
+    if (name == "bones")
+        return display.bones ? "off" : "on";
     return std::string();
 }
 
@@ -476,6 +478,8 @@ bool the_row_is_checked(AppSession &session, const AppAction &row) {
                 return display.grid;
             if (name == "axes")
                 return display.axes;
+            if (name == "bones")
+                return display.bones;
         }
         return false;
     }

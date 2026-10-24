@@ -847,7 +847,7 @@ void MainWindow::hand_over_session_scene(ViewportScene &&next) {
         ++scene_handovers_;
     }
     if (viewport_ != nullptr) {
-        //   三个显示开关随每次交画面一起交下去：会话是唯一来源，控件不自己留一份。
+        //   显示开关随每次交画面一起交下去：会话是唯一来源，控件不自己留一份。
         viewport_->set_display_options(session_.display_options());
         // set_scene 会标脏，下一次 render 按身份重建该重建的那几族缓冲（顶点流那一族看批次身份）。
 

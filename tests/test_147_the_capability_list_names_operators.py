@@ -137,9 +137,9 @@ CAPABILITY_LIST = (
                "the View menu's reset-physics row discards the physics world's history and reseeds it on"
                " the frame the session stands on: reset_physics is that reset"),
     Capability("view.display_switches", "render_display",
-               "the handles over the selected bone, the world grid and the world axes can each be"
-               " switched on and off for the viewport: render_display takes the three switches, and one"
-               " call names at least one of them"),
+               "the handles over the selected bone, the world grid, the world axes and the selected"
+               " model's bone overlay can each be switched on and off for the viewport: render_display"
+               " takes the four switches, and one call names at least one of them"),
 )
 
 def window_operator_face():

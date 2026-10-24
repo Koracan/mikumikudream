@@ -436,7 +436,7 @@ const std::vector<AppAction> &app_actions() {
          "View: real-time preview - the world keeps going with the state it has and is not reproducible;"
          " editing is what looks at this one. The live cell is in the preview= field of the status bar line.",
          {{"name", AppArgFrom::Literal, kPreviewRealTime}}},
-        //   三个显示开关是会话的一格（render_display 那条算子改它），菜单这一行只把那一格翻个面：
+        //   显示开关（网格 / 坐标轴 / 手柄 / 骨骼叠加层）都是会话的一格（render_display 那条算子改它），菜单这一行只把那一格翻个面：
         //   参数的值由会话此刻那一份算出来（AppArgFrom::DisplaySwitch），不是写死的 on / off。
         {"mmdm_action_view_gizmo",
          "mmdm_menu_view",
@@ -519,6 +519,17 @@ const std::vector<AppAction> &app_actions() {
          "View: start or stop the resident playback beat (the same thing the timeline's play button does; it"
          " changes nothing in the edit data, so it is not an undo entry)",
          {}},
+        {"mmdm_action_view_bones",
+         "mmdm_menu_view",
+         "Bone Overlay",
+         AppActionLanding::Operator,
+         "render_display",
+         0,
+         false,
+         "View: the bone overlay of the selected model - a cross on each joint, the parent-child links, the"
+         " IK targets and the selected bone - the display switch the viewport draws it by; it is off unless"
+         " somebody names it, and it changes what is drawn, not the edit data",
+         {{"bones", AppArgFrom::DisplaySwitch, ""}}},
     };
     return actions;
 }
