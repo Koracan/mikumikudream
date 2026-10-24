@@ -78,6 +78,43 @@ AppEvidence AppSession::evidence() {
     return evidence;
 }
 
+AppIkGraph AppSession::ik_graph() const {
+    AppIkGraph reading;
+    if (session_ == nullptr)
+        return reading;
+    reading.has_session = true;
+    reading.source = session_->ik_graph_origin();
+    if (!session_->has_ik_graph())
+        return reading;
+    reading.has_graph = true;
+    reading.constraints = session_->ik_graph().constraints.size();
+    reading.taken_over = session_->ik_graph().takeover.size();
+    return reading;
+}
+
+AppOutcome AppSession::ik_graph_command(AppIkGraph *reading, const std::string &action) {
+    AppOutcome outcome = begin("ik_graph", action);
+    const AppIkGraph found = ik_graph();
+    if (reading != nullptr)
+        *reading = found;
+    if (!found.has_session) {
+        outcome.status = "refused";
+        outcome.message = "ik_graph: there is no session yet (first File -> New Project / Import PMX . VMD)"
+                          " - there is no constraint graph to report";
+        last_error_ = outcome.message;
+        return finish_a_reading(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message =
+        "ik_graph: constraints=" + std::to_string(found.constraints) +
+        " taken_over=" + std::to_string(found.taken_over) + " source=" + found.source +
+        (found.has_graph ? std::string()
+                         : std::string(" (this session holds no constraint graph at all: the grab-an-IK-bone"
+                                       " gesture has nothing to take a frame over on)"));
+    return finish_a_reading(std::move(outcome));
+}
+
 AppOutcome AppSession::evidence_command(AppEvidence *reading, const std::string &action) {
     AppOutcome outcome = begin("evidence", action);
     if (session_ == nullptr) {

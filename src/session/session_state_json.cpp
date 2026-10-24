@@ -6,7 +6,7 @@ namespace mmdm {
 namespace gui {
 
 std::string session_state_json(const AppSession &session, const std::string &surface, const AppEvidence *evidence,
-                               const AppAppearance *appearance, const AppDigest *digest) {
+                               const AppAppearance *appearance, const AppDigest *digest, const AppIkGraph *ik_graph) {
     const AppState state = session.state();
     mmdm::SessionStateCells cells;
     cells.has_model = state.has_model;
@@ -58,6 +58,13 @@ std::string session_state_json(const AppSession &session, const std::string &sur
         named_digest.value = digest->value;
         named_digest.frame = digest->frame;
         answer.digest = &named_digest;
+    }
+    mmdm::SessionIkGraph named_ik_graph;
+    if (ik_graph != nullptr) {
+        named_ik_graph.constraints = static_cast<long long>(ik_graph->constraints);
+        named_ik_graph.taken_over = static_cast<long long>(ik_graph->taken_over);
+        named_ik_graph.source = ik_graph->source;
+        answer.ik_graph = &named_ik_graph;
     }
     return mmdm::session_state_text(answer);
 }

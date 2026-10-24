@@ -136,6 +136,31 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
                 out.ok = true;
             continue;
         }
+        if (delta.kind == EditDeltaKind::IkGraph) {
+            const IkGraphDelta &image = delta.graph_image;
+            const std::string &text = undo_direction ? image.graph_before : image.graph_after;
+            if (text.empty()) {
+                clear_ik_graph();
+                out.graph_restored = true;
+            } else {
+                std::string graph_error;
+                const std::string &source = undo_direction ? image.source_before : image.source_after;
+                const std::string &origin = undo_direction ? image.origin_before : image.origin_after;
+                out.graph_restored = set_ik_graph_text(text, source, origin, &graph_error);
+                if (!out.graph_restored)
+                    out.graph_problem = graph_error;
+            }
+            if (!out.graph_restored) {
+                out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
+                              std::to_string(step + 1) + "/" + std::to_string(count) +
+                              "-th delta (the constraint graph image) (the session's single graph write point says:" +
+                              out.graph_problem + "). The cursor does NOT move (this step did not happen)";
+                break;
+            }
+            if (step + 1 == count)
+                out.ok = true;
+            continue;
+        }
         if (delta.kind != EditDeltaKind::BoneKey) {
             out.problem =
                 std::string("undo stack: one delta in this transaction has a kind with no restore path (kind=") +
@@ -170,7 +195,7 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
     log_.push_back(std::string("[INFO] timeline: ") + action + " '" + out.label + "' graph half: sha256 " +
                    (out.graph_sha256_before.empty() ? std::string("absent") : out.graph_sha256_before) + " -> " +
                    (out.graph_sha256_after.empty() ? std::string("absent") : out.graph_sha256_after) +
-                   " (restored through the operator=" + (out.graph_restored ? "true" : "false") +
+                   " (restored through the graph's single write point=" + (out.graph_restored ? "true" : "false") +
                    (out.graph_problem.empty() ? std::string() : (", named:" + out.graph_problem)) + ")");
     return out;
 }

@@ -33,6 +33,8 @@ extern const SessionDeclImpl kMoveCameraRow;
 extern const SessionDeclImpl kTogglePanelRow;
 extern const SessionDeclImpl kRenderDisplayRow;
 extern const SessionDeclImpl kSelectRowRow;
+extern const SessionDeclImpl kIkGraphRow;
+extern const SessionDeclImpl kBuildIkGraphRow;
 
 }
 }

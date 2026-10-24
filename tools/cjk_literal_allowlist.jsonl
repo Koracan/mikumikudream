@@ -167,6 +167,7 @@
 {"path": "src/report/h1.cpp", "kind": "mmd-fallback-name", "text": "body/accessory boxes that overlap by design, e.g. the flagship path's 21-frame run is 下半身 <-> ", "count": 1}
 {"path": "src/report/h1.cpp", "kind": "mmd-fallback-name", "text": "the longest run comes from 下半身 <-> L_belt_0_1, i.e. a body/accessory overlap in a real model, NOT from the ", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "**逐字节相同**）", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "Edit：从当前模型的 PMX IK 派生约束图装进会话（模型里每一根带 IK 的骨成为一条约束），", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "Edit：打关键帧（把这一帧看见的姿态写成键）", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "Edit：撤销（一次手势 = 一步）", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "Edit：重做", "count": 1}
@@ -184,12 +185,15 @@
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "View：物理预览（开/关）。切的是**会话的** profile：开 = stable（kAppSessionProfileDefault，", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "View：视口的显隐", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "View：面板（大纲 + 属性两个 dock）的显隐", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "从模型生成 IK 约束", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "以及 Help → 关于。", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "关于", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "对齐会话相机", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "导入 PMX 模型", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "导入 VMD 动作", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "打关键帧", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "抓 IK 骨就能接管某一帧。工程文件里带的图优先，显式生成会覆盖它并成为新的来源；", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "接管账非空时点名拒绝，除非显式强制。它说的是这张图从哪来，不声称 IK 解算的顺序已经与 MMD 一致", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "撤销", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "新建工程", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "时间轴", "count": 1}

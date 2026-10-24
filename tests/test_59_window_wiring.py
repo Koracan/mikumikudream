@@ -67,8 +67,14 @@ ACTIONS = {
     "mmdm_action_view_reset_physics": ("mmdm_menu_view", "reset_physics", 0),
     "mmdm_action_help_usage": ("mmdm_menu_help", "help_usage", 0),
     "mmdm_action_help_about": ("mmdm_menu_help", "help_about", 0),
+    "mmdm_action_build_ik_graph": ("mmdm_menu_edit", "build_ik_graph", 0),
 }
 NOT_IMPLEMENTED = [name for name, spec in ACTIONS.items() if spec[2] != 0]
+
+#   这几行在这个夹具上必定具名拒绝：单关节振子这个模型一根带 IK 的骨都没有，而"从模型生成 IK 约束"
+#   在模型没有 IK 时点名拒绝（与 ik_graph_from_model 同一句判词、同一处判定）。它们仍然走到产品那一处
+#   调用点，[STEP] 那一行照旧打出来；只是"这一跑必须绿"这条前提对它们不成立，下面按名字逐个判。
+REFUSED_ON_THIS_FIXTURE = {"mmdm_action_build_ik_graph"}
 
 #   同一个动作的两份写法：脚本里那一行，与探针为它印的 [STEP] 标签那一格（标签是"算子名 + 参数"）。
 #   两列说的是同一件事，换的只是这一次输入怎么写的。
@@ -148,6 +154,7 @@ ACCOUNT_LINE = {
     "mmdm_action_view_axes": (1, "显示开关（render_display）：改的是画出来的东西，不是编辑数据"),
     "mmdm_action_help_usage": (0, "帮助是窗口的事"),
     "mmdm_action_help_about": (0, "帮助是窗口的事"),
+    "mmdm_action_build_ik_graph": (1, "从模型派生一张约束图装进会话：它既是会话状态的一格，也是一条撤销项"),
 }
 
 INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
@@ -465,6 +472,10 @@ def the_trigger_all_run():
     for trigger in triggers:
         if trigger == "keypose":
             calls.append("mmdm.invoke_operator('select_bone', index=0)")
+        if "mmdm_action_" + trigger in REFUSED_ON_THIS_FIXTURE:
+            calls.append("try:\n    %s\nexcept mmdm.ContextRefusedError:\n    pass"
+                         % trigger_call("mmdm_action_" + trigger))
+            continue
         calls.append(trigger_call("mmdm_action_" + trigger))
     os.makedirs(TMP, exist_ok=True)
     project = os.path.join(TMP, "trigger-all.project.json")
@@ -505,6 +516,11 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
         self.assertEqual(len(triggered), len(ACTIONS),
                          "the number of triggered menu items is wrong: %d (expected %d)\n%s"
                          % (len(triggered), len(ACTIONS), self.blob))
+        refused = sorted(the_action_of(step) for step in triggered if step["ok"] != "1")
+        self.assertEqual(refused, sorted(REFUSED_ON_THIS_FIXTURE),
+                         "the menu items that did not conclude green on this session are %r, and only %r may"
+                         " (a model with no IK has nothing to derive a constraint from):\n%s"
+                         % (refused, sorted(REFUSED_ON_THIS_FIXTURE), self.blob))
         for step in triggered:
             name = the_action_of(step)
             self.assertEqual(step["action"], name,
