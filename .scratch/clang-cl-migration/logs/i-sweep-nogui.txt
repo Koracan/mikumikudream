@@ -1,0 +1,177 @@
+# build-nogui.log (condensed)
+
+[env] VCToolsInstallDir=C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231
+[env] LIB=C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/MSVC/14.51.36231/lib/x64;D:\Windows Kits\10\Lib\10.0.26100.0\ucrt\x64;D:\Windows Kits\10\Lib\10.0.26100.0\um\x64
+[env] PATH=C:\Windows\System32;C:\Windows;C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\bin;C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;C:\Users\korac\AppData\Local\mise\installs\python\3.14.7;C:\Users\korac\AppData\Local\mise\installs\python\3.14.7\Scripts
+[run] "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" --build D:\Koracan\source\cpp\mikumikudream\.dsh\wt\t02\.dsh\lab\clang-sweep\build-nogui -- -k 0 -j 7
+
+edges attempted 430 / 449, failed edges 2, error diagnostics 22, warning lines 75
+warnings in src: 66 lines, 53 unique file:line:col
+warnings in third_party: 9 lines, 7 unique file:line:col
+
+FAILED [code=1] third_party/bullet-2.76/CMakeFiles/bullet276.dir/src/BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp.obj
+  third_party/bullet-2.76/src/BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp(542,145): error: use of overloaded operator '-' is ambiguous (operand type 'btSimdScalar')
+  third_party/bullet-2.76/src/BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp(601,154): error: use of overloaded operator '-' is ambiguous (operand type 'btSimdScalar')
+  third_party/bullet-2.76/src/BulletDynamics/ConstraintSolver/btSequentialImpulseConstraintSolver.cpp(617,131): error: use of overloaded operator '-' is ambiguous (operand type 'btSimdScalar')
+
+FAILED [code=1] third_party/bullet-2.76/CMakeFiles/bullet276.dir/src/LinearMath/btSerializer.cpp.obj
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(2,25): error: constant expression evaluates to -79 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(212,1): error: constant expression evaluates to -128 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(212,33): error: constant expression evaluates to -112 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(214,31): error: constant expression evaluates to -40 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(214,41): error: constant expression evaluates to -16 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(214,47): error: constant expression evaluates to -88 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(215,30): error: constant expression evaluates to -32 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(215,36): error: constant expression evaluates to -40 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(215,46): error: constant expression evaluates to -48 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(263,39): error: constant expression evaluates to -128 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(263,51): error: constant expression evaluates to -127 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(264,5): error: constant expression evaluates to -126 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(264,16): error: constant expression evaluates to -125 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(264,27): error: constant expression evaluates to -124 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(264,38): error: constant expression evaluates to -123 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(264,49): error: constant expression evaluates to -122 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(265,5): error: constant expression evaluates to -121 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(265,16): error: constant expression evaluates to -120 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  third_party/bullet-2.76/src/LinearMath/btSerializer.cpp(265,27): error: constant expression evaluates to -119 which cannot be narrowed to type 'unsigned char' [-Wc++11-narrowing]
+  src/physics/bullet_physics_stepper_internal.h(149,29): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/physics/bullet_physics_stepper_internal.h(154,29): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/physics/bullet_physics_stepper_internal.h(160,33): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/physics/bullet_physics_stepper_internal.h(149,29): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/physics/bullet_physics_stepper_internal.h(154,29): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/physics/bullet_physics_stepper_internal.h(160,33): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/physics/bullet_physics_stepper.cpp(30,33): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/physics/bullet_physics_stepper.cpp(181,33): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/physics/bullet_physics_stepper_internal.h(149,29): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/physics/bullet_physics_stepper_internal.h(154,29): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/physics/bullet_physics_stepper_internal.h(160,33): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/physics/physics_profile.cpp(595,28): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/eval/motion_edit.cpp(262,5): warning: 'snprintf' will always be truncated; specified size is 256, but format string expands to at least 262 [-Wformat-truncation]
+  src/report/manifest.cpp(432,29): warning: 'strerror' is deprecated: This function or variable may be unsafe. Consider using strerror_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/operators/export_report.h(16,39): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/operators/export_report.h(16,39): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/app_session.cpp(45,30): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/app_session.cpp(170,29): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/app_session.cpp(176,33): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/app_session.cpp(597,30): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/app_session.cpp(757,33): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/operators/export_report.h(16,39): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/operators/export_report.h(16,39): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/operators/export_report.h(16,39): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/app_session_load.cpp(531,35): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/edit_seam.cpp(236,29): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/edit_seam.cpp(255,29): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/edit_seam.cpp(422,29): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/gizmo.cpp(423,29): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/gizmo_session.cpp(157,29): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/gizmo_session_ops.cpp(121,33): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/selection.cpp(69,29): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/timeline_dump_operator.cpp(201,36): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/timeline_dump_operator.cpp(208,33): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/timeline_dump_operator.cpp(215,34): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/timeline_world.cpp(67,29): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/timeline.cpp(517,41): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/timeline.cpp(526,41): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/timeline.cpp(569,35): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/runtime/data_dirs.cpp(40,30): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/runtime/data_dirs.cpp(147,44): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/runtime/data_dirs.cpp(147,82): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/runtime/data_dirs.cpp(148,42): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/runtime/data_dirs.cpp(148,81): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/viewport_dump_operator.cpp(143,36): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/viewport_dump_operator.cpp(215,36): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/runtime/runtime_home.cpp(144,32): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/session/viewport_scene.cpp(334,33): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/operators/export_report.h(16,39): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/bake/bake_operator.cpp(209,33): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/control/control_port.cpp(274,35): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/control/control_port_dispatch.cpp(66,40): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/registration/registration.cpp(176,33): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/io/selftest/io_selftest.cpp(512,29): warning: 'fopen' is deprecated: This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/cli/embedded_python_host.cpp(73,25): warning: '_wfopen' is deprecated: This function or variable may be unsafe. Consider using _wfopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/cli/embedded_python_host.cpp(78,17): warning: 'fopen' is deprecated: This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/cli/main.cpp(164,29): warning: 'strerror' is deprecated: This function or variable may be unsafe. Consider using strerror_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/cli/main.cpp(206,34): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/cli/main.cpp(289,36): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/cli/main.cpp(242,30): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/cli/embedded_python_host.cpp(73,25): warning: '_wfopen' is deprecated: This function or variable may be unsafe. Consider using _wfopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/cli/embedded_python_host.cpp(78,17): warning: 'fopen' is deprecated: This function or variable may be unsafe. Consider using fopen_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/cli/session_host.cpp(602,39): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  src/cli/session_host.cpp(639,41): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+
+## every warning line, repo-relative
+third_party/nanoem/vendor/nanoem/ext/./../nanoem_p.h(1052,5): 'strncpy' is deprecated: This function or variable may be unsafe. Consider using strncpy_s instead. To disable
+third_party/nanoem/vendor/nanoem/ext/./../nanoem_p.h(1052,5): 'strncpy' is deprecated: This function or variable may be unsafe. Consider using strncpy_s instead. To disable
+third_party/nanoem/vendor/nanoem/ext/converter.c(472,13): 'strncpy' is deprecated: This function or variable may be unsafe. Consider using strncpy_s instead. To disable
+third_party/nanoem/vendor/nanoem/ext/converter.c(476,13): 'strncpy' is deprecated: This function or variable may be unsafe. Consider using strncpy_s instead. To disable
+third_party/nanoem/vendor/nanoem/ext/converter.c(515,9): 'strncpy' is deprecated: This function or variable may be unsafe. Consider using strncpy_s instead. To disable
+third_party/nanoem/vendor/nanoem/ext/../nanoem_p.h(1052,5): 'strncpy' is deprecated: This function or variable may be unsafe. Consider using strncpy_s instead. To disable
+third_party/nanoem/vendor/nanoem/./nanoem_p.h(1052,5): 'strncpy' is deprecated: This function or variable may be unsafe. Consider using strncpy_s instead. To disable
+third_party/nanoem/vendor/nanoem/ext/././../nanoem_p.h(1052,5): 'strncpy' is deprecated: This function or variable may be unsafe. Consider using strncpy_s instead. To disable
+src/operators/registry.cpp(346,33): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/operators/registry.cpp(356,33): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+third_party/nanoem/vendor/nanoem/ext/./../nanoem_p.h(1052,5): 'strncpy' is deprecated: This function or variable may be unsafe. Consider using strncpy_s instead. To disable
+src/physics/bullet_physics_stepper_internal.h(149,29): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/physics/bullet_physics_stepper_internal.h(154,29): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/physics/bullet_physics_stepper_internal.h(160,33): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/physics/bullet_physics_stepper_internal.h(149,29): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/physics/bullet_physics_stepper_internal.h(154,29): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/physics/bullet_physics_stepper_internal.h(160,33): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/physics/bullet_physics_stepper.cpp(30,33): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/physics/bullet_physics_stepper.cpp(181,33): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/physics/bullet_physics_stepper_internal.h(149,29): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/physics/bullet_physics_stepper_internal.h(154,29): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/physics/bullet_physics_stepper_internal.h(160,33): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/physics/physics_profile.cpp(595,28): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/eval/motion_edit.cpp(262,5): 'snprintf' will always be truncated; specified size is 256, but format string expands to at least 262 [-Wforma
+src/report/manifest.cpp(432,29): 'strerror' is deprecated: This function or variable may be unsafe. Consider using strerror_s instead. To disab
+src/operators/export_report.h(16,39): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/operators/export_report.h(16,39): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/app_session.cpp(45,30): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/app_session.cpp(170,29): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/app_session.cpp(176,33): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/app_session.cpp(597,30): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/app_session.cpp(757,33): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/operators/export_report.h(16,39): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/operators/export_report.h(16,39): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/operators/export_report.h(16,39): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/app_session_load.cpp(531,35): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/edit_seam.cpp(236,29): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/edit_seam.cpp(255,29): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/edit_seam.cpp(422,29): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/gizmo.cpp(423,29): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/gizmo_session.cpp(157,29): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/gizmo_session_ops.cpp(121,33): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/selection.cpp(69,29): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/timeline_dump_operator.cpp(201,36): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/timeline_dump_operator.cpp(208,33): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/timeline_dump_operator.cpp(215,34): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/timeline_world.cpp(67,29): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/timeline.cpp(517,41): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/timeline.cpp(526,41): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/timeline.cpp(569,35): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/runtime/data_dirs.cpp(40,30): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/runtime/data_dirs.cpp(147,44): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/runtime/data_dirs.cpp(147,82): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/runtime/data_dirs.cpp(148,42): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/runtime/data_dirs.cpp(148,81): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/viewport_dump_operator.cpp(143,36): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/viewport_dump_operator.cpp(215,36): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/runtime/runtime_home.cpp(144,32): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/session/viewport_scene.cpp(334,33): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/operators/export_report.h(16,39): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/bake/bake_operator.cpp(209,33): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/control/control_port.cpp(274,35): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/control/control_port_dispatch.cpp(66,40): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/registration/registration.cpp(176,33): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/io/selftest/io_selftest.cpp(512,29): 'fopen' is deprecated: This function or variable may be unsafe. Consider using fopen_s instead. To disable dep
+src/cli/embedded_python_host.cpp(73,25): '_wfopen' is deprecated: This function or variable may be unsafe. Consider using _wfopen_s instead. To disable
+src/cli/embedded_python_host.cpp(78,17): 'fopen' is deprecated: This function or variable may be unsafe. Consider using fopen_s instead. To disable dep
+src/cli/main.cpp(164,29): 'strerror' is deprecated: This function or variable may be unsafe. Consider using strerror_s instead. To disab
+src/cli/main.cpp(206,34): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/cli/main.cpp(289,36): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/cli/main.cpp(242,30): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/cli/embedded_python_host.cpp(73,25): '_wfopen' is deprecated: This function or variable may be unsafe. Consider using _wfopen_s instead. To disable
+src/cli/embedded_python_host.cpp(78,17): 'fopen' is deprecated: This function or variable may be unsafe. Consider using fopen_s instead. To disable dep
+src/cli/session_host.cpp(602,39): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 
+src/cli/session_host.cpp(639,41): 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable 

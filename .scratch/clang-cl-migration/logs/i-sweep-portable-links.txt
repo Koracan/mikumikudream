@@ -1,0 +1,54 @@
+[env] VCToolsInstallDir=C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231
+[env] LIB=C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/MSVC/14.51.36231/lib/x64;D:\Windows Kits\10\Lib\10.0.26100.0\ucrt\x64;D:\Windows Kits\10\Lib\10.0.26100.0\um\x64
+[env] PATH=C:\Windows\System32;C:\Windows;C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\bin;C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;C:\Users\korac\AppData\Local\mise\installs\python\3.14.7;C:\Users\korac\AppData\Local\mise\installs\python\3.14.7\Scripts
+[run] "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe" -C D:\Koracan\source\cpp\mikumikudream\.dsh\wt\t02\.dsh\lab\clang-sweep\build-portable -f probe.ninja -k 0 -j 7
+
+ninja: Entering directory `D:\Koracan\source\cpp\mikumikudream\.dsh\wt\t02\.dsh\lab\clang-sweep\build-portable'
+[1/22] PROBE (object supplied out of band)
+Active code page: 65001
+[2/22] PROBE (object supplied out of band)
+Active code page: 65001
+[3/22] Linking CXX static library third_party\bullet-2.76\bullet276.lib
+Active code page: 65001
+[4/22] Linking CXX static library src\physics\mmdm_physics.lib
+Active code page: 65001
+[5/22] Linking CXX static library src\runtime\mmdm_runtime.lib
+Active code page: 65001
+[6/22] Linking CXX static library src\eval\mmdm_eval.lib
+Active code page: 65001
+[7/22] Linking CXX static library src\report\mmdm_report.lib
+Active code page: 65001
+[8/22] Linking CXX executable motion_sampler_key_order_test.exe
+Active code page: 65001
+[9/22] Linking CXX static library src\bake\mmdm_bake.lib
+Active code page: 65001
+[10/22] Linking CXX static library src\export\mmdm_export.lib
+Active code page: 65001
+[11/22] Linking CXX static library src\session\mmdm_session.lib
+Active code page: 65001
+[12/22] Linking CXX static library src\control\mmdm_control.lib
+Active code page: 65001
+[13/22] Linking CXX static library src\render\mmdm_render.lib
+Active code page: 65001
+[14/22] Linking CXX executable same_frame_beat_test.exe
+Active code page: 65001
+[15/22] Linking CXX static library src\registration\mmdm_registration.lib
+Active code page: 65001
+[16/22] Linking CXX executable session_state_shape_test.exe
+Active code page: 65001
+[17/22] Linking CXX executable window_entries_report.exe
+Active code page: 65001
+[18/22] Linking CXX executable motion_edit_invoke_identity_test.exe
+Active code page: 65001
+[19/22] Linking CXX executable operators_install_test.exe
+Active code page: 65001
+[20/22] Linking CXX executable operator_answer_carries_data_test.exe; copy C:\Users\korac\AppData\Local\mise\installs\python\3.14.7/python3.dll next to operator_answer_carries_data_test.exe; copy C:\Users\korac\AppData\Local\mise\installs\python\3.14.7/python314.dll next to operator_answer_carries_data_test.exe
+Active code page: 65001
+Active code page: 65001
+[21/22] Linking CXX executable mmdm_gui.exe; copy C:\Users\korac\AppData\Local\mise\installs\python\3.14.7/python3.dll next to mmdm_gui.exe; copy C:\Users\korac\AppData\Local\mise\installs\python\3.14.7/python314.dll next to mmdm_gui.exe
+Active code page: 65001
+Active code page: 65001
+[22/22] Linking CXX executable mmdm.exe; copy C:\Users\korac\AppData\Local\mise\installs\python\3.14.7/python3.dll next to mmdm.exe; copy C:\Users\korac\AppData\Local\mise\installs\python\3.14.7/python314.dll next to mmdm.exe
+Active code page: 65001
+Active code page: 65001
+[rc] 0
