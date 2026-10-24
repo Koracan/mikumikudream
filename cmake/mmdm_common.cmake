@@ -52,6 +52,14 @@ function(mmdm_apply_common_settings target)
   if(MSVC)
     target_compile_options(${target} PRIVATE /utf-8)
   endif()
+  #   票 04：FMA 收缩关掉。MSVC 的 /fp:precise 不会把 a*b+c 合成一条 FMA，clang 默认会 ——
+  #   同一份源码因此算出不同的浮点字节，而本仓的契约是「同一份源码产出逐字节相同的资产」：
+  #   assets/fixtures 里有 31 份被记账的字节就靠它，关掉之后逐字节回到 cl 打出来的那些。
+  #   拼法必须是 -Xclang：clang-cl 不认裸的 -ffp-contract=off，而 -clang: 前缀会让 ccache 把
+  #   整条命令行判成 unsupported_compiler_option、静默不缓存（实测）。
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(${target} PRIVATE -Xclang -ffp-contract=off)
+  endif()
 endfunction()
 
 # 各模块目录在 add_library(mmdm_<name> ...) 之后调用，登记给 CLI 链接（plan §2）。
