@@ -4,7 +4,7 @@
 
 **Blocked by:** 08 骨骼叠加层
 
-**Status:** done（实现 commit `67af38e0`）
+**Status:** done（实现 commit `63b041d1`，合入 main 时 rebase）
 
 - [x] 拖动时画面每显示帧跟随；实时预览下物理照跑，导出预览下世界不动
 - [x] 拖动期间撤销栈不增长；松手恰一条撤销项；取消不写任何东西
