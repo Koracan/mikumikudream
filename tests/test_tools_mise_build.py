@@ -5,7 +5,7 @@
 [fake cmake] configure / args= 行（外部工具的 stdout，例外保留）。票 17：又删了 5 条。「cmake 报负的 errorlevel 仍然算失败」与「有旧 exe 时构建失败不许报 OK」是同一个退出码闸的第二个样本；「那个 python 不是一个程序时在起它之前就具名红」与「前缀里没有 python 时 configure 之前就红」是同一道 pin 闸的第二个样本；「一个空的 knob 也能被那份 qt 标记挡住」是同一条拒绝的第二个样本；「resolver 什么都不打印就被拒」与「resolver 根本不在就被拒」与「resolver 自己失败就被拒」三条是同一件事的三个样本，留下进得去的那两条与「显式给的那个赢过 knob」。重新立的条件：这些闸各自多出一种「合法但不常见」的输入形状。只剩句子的四条删掉：
 「build 成功后才查 exe」与 test_success_without_exe_is_a_failure 同条件、「nothing is holding it」与
 「the holder tool is missing」两句没有读数孪生。若入口哪天写出自己的读数，这些句子再按格子重新立。
-票 04：vcvars 那一格（跑两次构建只读一次 vcvars）整条删掉 —— 那个旋钮与那份快照都不存在了；同一处
+票 04：跑两次构建只读一次编译器环境的那一格整条删掉 —— 那个旋钮与那份快照都不存在了；同一处
 换成「五个值里缺一个时，在 configure 之前点名失败」。假仓库的助手跟着造一份假 MSVC 工具目录与假 SDK 目录，
 假 cmake.bat 仍然只回显参数。
 """
@@ -486,16 +486,12 @@ class BuildEntryPointCompilerCacheTest(unittest.TestCase):
         rc, out = run_build(repo, extra_env={"MMDM_CCACHE": tool})
         self.assertEqual(rc, 0, out)
         for language in ("CXX", "C"):
-            chain = next((match.group(1) for line in out.splitlines()
-                          for match in [re.search(r"-DCMAKE_%s_COMPILER_LAUNCHER=(\S+)" % language, line)]
-                          if match), None)
-            self.assertIsNotNone(chain, "no -DCMAKE_%s_COMPILER_LAUNCHER reached cmake at all: %s"
-                                 % (language, out))
-            segments = chain.split(";")
-            self.assertEqual(segments[-1], tool,
-                             "the launcher chain has to end with the cache the caller named (the segments"
-                             " in front of it are the ones that run first): %s" % chain)
-            self.assertGreater(len(segments), 0, chain)
+            launcher = next((match.group(1) for line in out.splitlines()
+                             for match in [re.search(r"-DCMAKE_%s_COMPILER_LAUNCHER=(\S+)" % language, line)]
+                             if match), None)
+            self.assertEqual(launcher, tool,
+                             "the launcher has to be the cache the caller named, with nothing wrapped"
+                             " around it: %s" % launcher)
 
     def test_switching_it_off_clears_the_launcher_instead_of_leaving_the_old_value(self):
         repo = make_fake_repo("cache-off")
@@ -563,7 +559,7 @@ def block_partition():
 
         block("compiler-cache",
               "the compiler cache switch: a named cache that is not on disk is refused before configure (rc 10),"
-              " a named cache reaches both compiler-launcher arguments, and off really clears them. Each of the"
+              " a named cache is itself both compiler-launcher arguments, and off really clears them. Each of the"
               " three makes its own fake repo (cache-missing / cache-on / cache-off) and the tool it names is a"
               " file this block writes itself, so nothing depends on whether this machine has ccache.",
               BuildEntryPointCompilerCacheTest.test_naming_the_cache_without_the_tool_refuses_before_configure,
