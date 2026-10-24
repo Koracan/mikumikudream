@@ -2,6 +2,7 @@
 
 #include "gui/i18n.h"
 #include "gui/interface_layer_operators.h"
+#include "gui/keymap.h"
 #include "cpu_render/renderer.h"
 #include "session/phase_ledger.h"
 #include "gui/interface_layer_operators.h"
@@ -28,16 +29,19 @@
 #include <QtGui/QPaintEvent>
 #include <QtGui/QResizeEvent>
 #include <QtWidgets/QAbstractButton>
+#include <QtWidgets/QAbstractSpinBox>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QDockWidget>
 #include <QtWidgets/QHeaderView>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLayout>
+#include <QtWidgets/QLineEdit>
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QMenuBar>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QProgressBar>
 #include <QtWidgets/QStatusBar>
+#include <QtWidgets/QTextEdit>
 #include <QtWidgets/QToolButton>
 #include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QTreeWidgetItem>
@@ -132,6 +136,25 @@ bool layout_tree_contains(QLayout *layout, const QWidget *widget) {
 bool window_zero_viewport() {
     const char *text = std::getenv("MMDM_WINDOW_ZERO_VIEWPORT");
     return text != nullptr && *text != '\0' && std::string(text) != "0";
+}
+
+//  焦点在文本输入框时按键归输入框：打字、插入与它自己的撤销都在它那里，所以那个键不进键位表。
+//  这是一条关于"焦点在哪"的规则，不是关于某个键的：输入框没接的键（例如它不理的 Ctrl+P）也不归窗口。
+bool the_focus_is_a_text_input(const QWidget *focus) {
+    return qobject_cast<const QLineEdit *>(focus) != nullptr ||
+           qobject_cast<const QPlainTextEdit *>(focus) != nullptr ||
+           qobject_cast<const QTextEdit *>(focus) != nullptr ||
+           qobject_cast<const QAbstractSpinBox *>(focus) != nullptr;
+}
+
+//  菜单项此刻能不能按：撤销 / 重做读的是撤销栈自己的两格（游标与深度），其余读它的落点还在不在。
+bool the_row_can_act(const AppState &state, const AppAction &row) {
+    const std::string command = row.command;
+    if (command == "undo")
+        return state.undo_cursor > 0;
+    if (command == "redo")
+        return state.undo_cursor < state.undo_depth;
+    return the_landing_is_there(row);
 }
 
 bool managed_by_parent_layout(const QWidget *widget) {
@@ -562,6 +585,13 @@ void MainWindow::build_menus() {
             action->setCheckable(true);
         const QString name = action->objectName();
         QObject::connect(action, &QAction::triggered, this, [this, name]() { this->run_named_action(name); });
+        //  菜单项的快捷键读的是那份键位表：组合显示在菜单里，与按键入口是同一个事实的两个读者。
+        //  它只在菜单自己有焦点时才会被派发（快捷键上下文的默认值会让它在窗口里先于焦点控件吃掉这个键），
+        //  而激活只走窗口那一条按键入口：焦点在文本输入框时按键归输入框，栈空时撤销那一行是灰的也要答得出话。
+        if (const KeyRow *key = find_key_row_for_action(spec.name)) {
+            action->setShortcut(key_sequence(*key));
+            action->setShortcutContext(Qt::WidgetShortcut);
+        }
     }
 
     if (QMenu *view = menus.value(QString::fromUtf8("mmdm_menu_view"), nullptr); view != nullptr) {
@@ -585,13 +615,14 @@ void MainWindow::build_menus() {
 }
 
 void MainWindow::sync_menu_states() {
+    const AppState state = session_.state();
     for (const AppAction &spec : app_actions()) {
         QAction *action = findChild<QAction *>(QString::fromUtf8(spec.name));
         if (action == nullptr)
             continue;
         if (the_row_is_checkable(spec))
             action->setChecked(the_row_is_checked(session_, spec));
-        action->setEnabled(the_landing_is_there(spec));
+        action->setEnabled(the_row_can_act(state, spec));
     }
     if (action_console_ != nullptr) {
         action_console_->setChecked(console_ != nullptr && console_->visible());
@@ -663,6 +694,71 @@ void MainWindow::closeEvent(QCloseEvent *event) {
     } else {
         event->ignore();
     }
+}
+
+void MainWindow::keyPressEvent(QKeyEvent *event) {
+    if (event != nullptr) {
+        the_key_arrived(event);
+        if (last_key_delivery_.handled) {
+            event->accept();
+            return;
+        }
+    }
+    QMainWindow::keyPressEvent(event);
+}
+
+void MainWindow::the_key_arrived(QKeyEvent *event) {
+    KeyDelivery delivery;
+    delivery.attempted = true;
+    delivery.reached_the_window = true;
+    const QWidget *focus = focusWidget();
+    if (focus != nullptr && focus != this)
+        delivery.focus = focus->objectName().toStdString();
+    delivery.focus_is_a_text_input = the_focus_is_a_text_input(focus);
+    if (!delivery.focus_is_a_text_input) {
+        const Qt::KeyboardModifiers modifiers = event->modifiers();
+        const KeyRow *row = find_key_row(event->key(), (modifiers & Qt::ControlModifier) != 0,
+                                         (modifiers & Qt::ShiftModifier) != 0, (modifiers & Qt::AltModifier) != 0);
+        if (row != nullptr) {
+            delivery.the_keymap_was_consulted = true;
+            delivery.command = key_combination_text(*row);
+            delivery.action = row->action;
+            run_named_action(QString::fromUtf8(row->action));
+            delivery.landed = last_outcome_.command;
+            delivery.handled = true;
+        }
+    }
+    last_key_delivery_ = delivery;
+}
+
+MainWindow::KeyDelivery MainWindow::deliver_the_key(int key, Qt::KeyboardModifiers modifiers) {
+    KeyDelivery attempt;
+    attempt.attempted = true;
+    const bool shift = (modifiers & Qt::ShiftModifier) != 0;
+    const QWidget *focus = focusWidget();
+    if (focus != nullptr && focus != this)
+        attempt.focus = focus->objectName().toStdString();
+    attempt.focus_is_a_text_input = the_focus_is_a_text_input(focus);
+    const QLineEdit *input = qobject_cast<const QLineEdit *>(focus);
+    if (input != nullptr)
+        attempt.focus_input_chars = input->text().size();
+    //  这一下先给焦点控件：它收下了就是这个键归它（打字、它自己的撤销都在它那里）；它不收下才冒上来，
+    //  窗口这一层才按键位表问一次 —— 与真的按一下走的是同一条路。
+    last_key_delivery_ = KeyDelivery{};
+    const QString typed = QString::fromStdString(key_text_of(key, shift));
+    QKeyEvent press(QEvent::KeyPress, key, modifiers, typed);
+    QCoreApplication::sendEvent(focus != nullptr ? const_cast<QWidget *>(focus) : this, &press);
+    if (input != nullptr)
+        attempt.focus_input_chars = input->text().size();
+    KeyDelivery delivery = last_key_delivery_;
+    delivery.attempted = true;
+    if (delivery.focus.empty())
+        delivery.focus = attempt.focus;
+    delivery.focus_is_a_text_input = attempt.focus_is_a_text_input;
+    delivery.focus_input_chars = attempt.focus_input_chars;
+    delivery.taken_by_the_focus_widget = !delivery.reached_the_window;
+    last_key_delivery_ = delivery;
+    return delivery;
 }
 
 void MainWindow::sync_viewport_size() {
@@ -983,8 +1079,21 @@ void MainWindow::apply_view_flags(const AppViewFlags &flags) {
         dock_structure_->setVisible(flags.panels);
     if (dock_properties_ != nullptr)
         dock_properties_->setVisible(flags.panels);
-    if (console_ != nullptr)
+    if (console_ != nullptr) {
         console_->set_visible(flags.console);
+        //  面板开合的这一刻把键盘接到一处确定的地方：打开控制台接到它的输入行，关掉它还给视口。
+        //  只在开合那一下做（不是每次结论），否则用户正打字的那个控件会被一次重画抢走焦点。
+        if (flags.console != console_was_visible_) {
+            if (flags.console && console_->dock() != nullptr) {
+                if (QLineEdit *input =
+                        console_->dock()->findChild<QLineEdit *>(QString::fromUtf8("mmdm_console_input")))
+                    input->setFocus(Qt::OtherFocusReason);
+            } else if (viewport_ != nullptr) {
+                viewport_->setFocus(Qt::OtherFocusReason);
+            }
+        }
+        console_was_visible_ = flags.console;
+    }
 }
 
 void MainWindow::refresh_panels() {

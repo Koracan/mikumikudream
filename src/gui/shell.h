@@ -9,6 +9,7 @@
 
 #include <QtCore/QString>
 #include <QtCore/QVector>
+#include <QtCore/qnamespace.h>
 #include <QtWidgets/QMainWindow>
 
 #include <cstddef>
@@ -157,12 +158,31 @@ class MainWindow : public QMainWindow {
     void run_named_action(const QString &name);
     WindowSessionAccess *console_binding() { return console_binding_.get(); }
 
+    //  窗口级按键入口那一次按下的读数：这个键交给谁、键位表有没有被问过、命中了哪一行、那一行落了什么。
+    struct KeyDelivery {
+        bool attempted = false;
+        std::string command;
+        std::string action;
+        std::string landed;
+        std::string focus;
+        bool focus_is_a_text_input = false;
+        bool reached_the_window = false;
+        bool the_keymap_was_consulted = false;
+        bool taken_by_the_focus_widget = false;
+        bool handled = false;
+        int focus_input_chars = -1;
+    };
+    //  带修饰键的一次按键：焦点在文本输入框时按键归那个控件，否则按键位表交给它命名的那一个菜单项。
+    KeyDelivery deliver_the_key(int key, Qt::KeyboardModifiers modifiers);
+    const KeyDelivery &last_key_delivery() const { return last_key_delivery_; }
+
   protected:
     void resizeEvent(QResizeEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
     void changeEvent(QEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
 
   private:
     void build_menus();
@@ -177,6 +197,8 @@ class MainWindow : public QMainWindow {
     bool resident_beat_wanted() const;
     void apply_view_flags(const AppViewFlags &flags);
     void refresh_panels();
+    //  这一次按键进了窗口之后的那一段：按键位表分派（焦点在文本输入框时一个字都不问）。
+    void the_key_arrived(QKeyEvent *event);
 
     mmdm::SessionHost &host_;
     AppSession &session_;
@@ -218,6 +240,8 @@ class MainWindow : public QMainWindow {
     std::string export_progress_mode_;
     std::unique_ptr<StructureView> structure_;
     std::unique_ptr<PropertiesPanel> properties_;
+    KeyDelivery last_key_delivery_;
+    bool console_was_visible_ = false;
 };
 
 QString menu_titles(const QMainWindow &window);
