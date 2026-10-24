@@ -70,6 +70,10 @@ ACTIONS = {
     "mmdm_action_help_about": ("mmdm_menu_help", "help_about", 0),
     "mmdm_action_build_ik_graph": ("mmdm_menu_edit", "build_ik_graph", 0),
     "mmdm_action_play_pause": ("mmdm_menu_view", "play_pause", 0),
+    "mmdm_action_step_back_one": ("mmdm_menu_view", "step_frame", 0),
+    "mmdm_action_step_forward_one": ("mmdm_menu_view", "step_frame", 0),
+    "mmdm_action_step_back_ten": ("mmdm_menu_view", "step_frame", 0),
+    "mmdm_action_step_forward_ten": ("mmdm_menu_view", "step_frame", 0),
 }
 NOT_IMPLEMENTED = [name for name, spec in ACTIONS.items() if spec[2] != 0]
 
@@ -159,6 +163,10 @@ ACCOUNT_LINE = {
     "mmdm_action_help_about": (0, "帮助是窗口的事"),
     "mmdm_action_build_ik_graph": (1, "从模型派生一张约束图装进会话：它既是会话状态的一格，也是一条撤销项"),
     "mmdm_action_play_pause": (0, "播放 / 暂停开合的是窗口那一拍（前台账那一行），会话状态里没有这一格"),
+    "mmdm_action_step_back_one": (1, "步进挪的是会话的游标（会话状态那一格）"),
+    "mmdm_action_step_forward_one": (1, "步进挪的是会话的游标（会话状态那一格）"),
+    "mmdm_action_step_back_ten": (1, "步进挪的是会话的游标（会话状态那一格）"),
+    "mmdm_action_step_forward_ten": (1, "步进挪的是会话的游标（会话状态那一格）"),
 }
 
 INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",

@@ -62,6 +62,7 @@ struct SessionLibraryDoor {
         return session.select_key(row, frame);
     }
     static AppOutcome delete_key(AppSession &session) { return session.delete_key(); }
+    static AppOutcome step_frame(AppSession &session, int frames) { return session.step_frame(frames); }
 };
 
 }

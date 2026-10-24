@@ -574,6 +574,11 @@ WINDOW_COLD_START_BUDGETS = {
         " i18n and the i18n tips are that window's own cells, so that arm needs a window of its own). 5 is what"
         " the worker's own counter reads: every counter-proof of the module is arithmetic over that one run's"
         " own output, so it costs no window"),
+    "test_198_frame_stepping": (1, "the keyboard half is ONE offscreen window and cannot be shared: the key"
+        " presses land on one live widget tree, and the time view's own cursor / frame text are read after"
+        " each press, so a second launch would only be a second session to reconcile. The script half is a"
+        " host with no window (one mmdm.exe, which links no Qt) running the same session operators, which"
+        " costs this row no window at all. ONE is what the worker's own counter reads"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -919,6 +924,11 @@ WINDOW_HOST_REASONS = {
         " viewport really draw, so the upload-and-draw cell moves and the hand-over cell is still charged once per"
         " beat) - a host with no window serves neither. The phase names themselves are read from the machine-readable"
         " exit of the command line program, which costs this row no window",
+    "test_198_frame_stepping": "[window-run] the keyboard half is this window's own key entry: which widget"
+        " holds the keyboard, which menu item a combination lands on and whether the keymap was consulted, and"
+        " the time view's own cursor / frame text after each press - none of that exists on a host with no"
+        " widget. The script half (the relative step, the clamping and the world cell) is the same session"
+        " operator read on a host with no window, which costs this row no window",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事
