@@ -68,13 +68,16 @@ class Toolchain:
         line = 'call "%s" >nul & %s' % (self.vcvars, " ".join(_wrap_arg(arg) for arg in argv))
         return "cmd /c " + line
 
-    def run(self, argv, cwd=None):
+    def run(self, argv, cwd=None, env=None):
         """在编译器环境里跑一条命令；输出原样透传（判据要看到 cmake 自己说的那些行）。
+
+        env 是**整份**环境（None = 继承）：编译缓存的 CCACHE_* 只对 ninja 起的那些 cl 有用，
+        而 cl 由 ninja 起 —— 所以它必须挂在这一步，不能只挂在旁边。
 
         退出码归一化成**有符号**的：cmd 把某些链接失败报成 -1，而 Windows 上 GetExitCodeProcess
         交给 Python 的是 4294967295 —— 判词要写 cmd 说的那个数，不是它的无符号写法。
         """
-        proc = subprocess.run(self.wrap(argv), cwd=cwd)
+        proc = subprocess.run(self.wrap(argv), cwd=cwd, env=env)
         if proc.returncode > 0x7FFFFFFF:
             proc.returncode -= 0x100000000
         return proc

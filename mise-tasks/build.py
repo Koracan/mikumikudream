@@ -8,7 +8,8 @@
     0 绿 / 1 工具链不在 / 2 configure 失败 / 3 build 失败 / 4 构建成功但产物不在 /
     5 pin 校验器或 GUI 守卫不在 / 6 pin 不符（点名 found vs expected vs path）/
     7 构建目录里 GUI 是开的而这次没有 Qt（拒绝静默关掉）/ 8 守卫自己失败 /
-    9 MMDM_QT_AUTO 的解析器坏了（不许猜，宁可拒绝）
+    9 MMDM_QT_AUTO 的解析器坏了（不许猜，宁可拒绝）/
+    10 点了名要用编译缓存却用不上（工具不在盘上，或这一次构建不许用共享缓存）
 
 configure 与 build 为什么是两个码：曾经 cmd 在一次链接失败后把 %ERRORLEVEL% 报成 -1，
 而 if errorlevel 1 的语义是「>= 1」⇒ -1 被当成成功 ⇒ 上一枚 exe 还在盘上、脚本还打了 [OK]。
@@ -20,6 +21,9 @@ configure 与 build 为什么是两个码：曾经 cmd 在一次链接失败后�
    MMDM_PORTABLE_BUILD  ON = 便携变体（编译期 home 烘成空串，见 ADR-0015）
    MMDM_GUI_OFF         1 = 声明这次要没有 GUI
    MMDM_QT_AUTO         1 = 没人给 MMDM_QT_ROOT 时按 .dsh 候选自找
+   MMDM_COMPILER_CACHE  off / auto / ccache（默认 auto：盘上有就用，没有就一行跳过）
+   MMDM_CCACHE_DIR      ccache 的缓存目录
+   MMDM_CCACHE          ccache 可执行文件的路径（空 = 找 PATH）
 """
 import os
 import subprocess
@@ -30,6 +34,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import cmake_driver  # noqa: E402 —— 工具链解析与「跑在编译器环境里」只有一份实现
+import compiler_cache  # noqa: E402 —— 编译缓存的开关、启动器与读数只有一份实现
 import pinned_python  # noqa: E402 —— 「解释器在盘上且是 pin 认的系列」只有一份实现
 
 GUI_GUARD = os.path.join(ROOT, "tools", "gui_cache_guard.py")
@@ -42,6 +47,9 @@ ENV_PORTABLE = "MMDM_PORTABLE_BUILD"
 ENV_GUI_OFF = "MMDM_GUI_OFF"
 ENV_QT_ROOT = "MMDM_QT_ROOT"
 ENV_QT_AUTO = "MMDM_QT_AUTO"
+ENV_CACHE = compiler_cache.MODE_ENV
+ENV_CACHE_DIR = compiler_cache.DIR_ENV
+ENV_CACHE_TOOL = compiler_cache.TOOL_ENV
 
 EXIT_OK = 0
 EXIT_TOOLCHAIN = 1
@@ -53,6 +61,7 @@ EXIT_PIN_FAILED = 6
 EXIT_GUI_DROPPED = 7
 EXIT_GUARD_FAILED = 8
 EXIT_QT_REFUSED = 9
+EXIT_CACHE_REFUSED = 10
 
 
 def fail(message):
@@ -186,6 +195,15 @@ def main(argv):
         fail('the GUI switch guard failed (rc=%d): "%s"' % (guard_rc, GUI_GUARD))
         return EXIT_GUARD_FAILED
 
+    try:
+        cache = compiler_cache.resolve(mode=env(ENV_CACHE, compiler_cache.AUTO), root=root,
+                                       cache_dir=env(ENV_CACHE_DIR), tool=env(ENV_CACHE_TOOL),
+                                       portable=portable == "ON")
+    except compiler_cache.CompilerCacheRefused as exc:
+        fail(str(exc))
+        return EXIT_CACHE_REFUSED
+    print("[INFO] compiler cache: %s" % cache.describe())
+
     print("[INFO] configure %s -> %s" % (root, build_dir))
     configure = [toolchain.cmake, "-S", root, "-B", build_dir, "-G", "Ninja",
                  '-DCMAKE_MAKE_PROGRAM="%s"' % toolchain.ninja,
@@ -193,14 +211,17 @@ def main(argv):
                  '-DPython3_ROOT_DIR="%s"' % python_root,
                  '-DMMDM_PYTHON_ROOT="%s"' % python_root,
                  '-DMMDM_QT_ROOT="%s"' % qt_root,
-                 '-DMMDM_PORTABLE_BUILD="%s"' % portable] + list(argv)
-    configured = toolchain.run(configure, cwd=root)
+                 '-DMMDM_PORTABLE_BUILD="%s"' % portable] + cache.cmake_flags() + list(argv)
+    configured = toolchain.run(configure, cwd=root, env=cache.environ)
     if configured.returncode != 0:
         fail("cmake configure failed (rc=%d); no build was attempted" % configured.returncode)
         return EXIT_CONFIGURE
 
     print("[INFO] build")
-    built = toolchain.run([toolchain.cmake, "--build", build_dir], cwd=root)
+    readings = cache.read_stats()
+    built = toolchain.run([toolchain.cmake, "--build", build_dir], cwd=root, env=cache.environ)
+    print("[INFO] compiler cache: %s" % compiler_cache.format_delta(
+        compiler_cache.delta(readings, cache.read_stats())))
     if built.returncode != 0:
         fail("build failed (cmake --build rc=%d); %s was NOT rebuilt, do not trust a stale exe"
              % (built.returncode, os.path.join(build_dir, "mmdm.exe")))
