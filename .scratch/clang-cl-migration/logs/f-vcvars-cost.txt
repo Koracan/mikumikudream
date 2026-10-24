@@ -1,0 +1,41 @@
+# What the vcvars capture costs (tools/cmake_driver.py).
+# Cache location: <MMDM_MACHINE_CACHE or %LOCALAPPDATA%\mikumikudream>/toolchain-env/vcvars-<digest>.json
+# Key: vcvars path + mtime + size (ENV_CACHE_VERSION=1). Moved here with MMDM_MACHINE_CACHE,
+# so the real machine cache was not touched. One measurement per process.
+
+## cold: cache file unlinked before each run
+cold: 13.678 s  (PATH entries 109, INCLUDE 997 chars)  cache=D:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\vcmachine\toolchain-env\vcvars-99677e1964768de4.json
+cold: 13.561 s  (PATH entries 109, INCLUDE 997 chars)  cache=D:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\vcmachine\toolchain-env\vcvars-99677e1964768de4.json
+cold: 13.452 s  (PATH entries 109, INCLUDE 997 chars)  cache=D:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\vcmachine\toolchain-env\vcvars-99677e1964768de4.json
+
+## hot: the same cache file present
+hot: 0.000 s  (PATH entries 109, INCLUDE 997 chars)  cache=D:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\vcmachine\toolchain-env\vcvars-99677e1964768de4.json
+hot: 0.000 s  (PATH entries 109, INCLUDE 997 chars)  cache=D:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\vcmachine\toolchain-env\vcvars-99677e1964768de4.json
+hot: 0.000 s  (PATH entries 109, INCLUDE 997 chars)  cache=D:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\vcmachine\toolchain-env\vcvars-99677e1964768de4.json
+
+## where the capture lives and what it is keyed on
+        except OSError:
+            raise ToolchainMissing("vcvars", self.vcvars)
+        return [stat.st_mtime_ns, stat.st_size]
+
+    def _cache_file(self):
+        key = "%s|%s|%s" % (os.path.normcase(os.path.abspath(self.vcvars)), self._stamp(),
+                            ENV_CACHE_VERSION)
+        digest = hashing.sha256_bytes(key.encode("utf-8"))[:16]
+        return machine_cache.path("toolchain-env", "vcvars-%s.json" % digest)
+
+    def _read_or_capture(self):
+        cache_file = self._cache_file()
+        cached = machine_cache.read_json(cache_file)
+        if cached and cached.get("version") == ENV_CACHE_VERSION:
+            captured = cached.get("captured")
+            if isinstance(captured, dict) and all(name in captured for name in REQUIRED_ENV):
+                return captured
+        captured = self._capture()
+        machine_cache.write_json(cache_file, {"version": ENV_CACHE_VERSION, "vcvars": self.vcvars,
+                                              "stamp": self._stamp(), "captured": captured})
+        return captured
+
+    def _capture(self):
+        #   set 的输出跟的是 cmd 的代码页，而我们按 utf-8 解它：把子进程的代码页定成同一个，别让
+        #   带非 ASCII 的 PATH（用户名、盘符）悄悄读成替换字符。

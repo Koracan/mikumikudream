@@ -1,0 +1,88 @@
+# /showIncludes channel, clang-cl 23.1.4, ccache 4.14.2, two trees with identical layout
+#   t1 = /d/Koracan/source/cpp/mikumikudream/.dsh/wt/gclang2/.dsh/lab/clang-spike/t1      t2 = /d/Koracan/source/cpp/mikumikudream/.dsh/wt/gclang2/.dsh/lab/clang-spike/t2
+# Each build dir has its own CCACHE_BASEDIR; NO launcher shim (no tools/ccache_deps.py).
+# Rule (gen_ninja.py): clang-cl ... -MD /showIncludes /I<tree>\third_party /Fo<out> -c <tree>\src\main.cpp
+#                      deps = msvc   +   msvc_deps_prefix = Note: including file:
+
+## step 1: replay t1's edge through ccache while the cache is cold (a miss: the compiler speaks)
+COMMAND: C:\Users\korac\AppData\Local\mise\shims\ccache.exe "C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\bin\clang-cl.exe" /nologo -TP /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD /showIncludes /ID:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\t1\third_party /Foobj\main.obj -c D:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\t1\src\main.cpp
+rc=0  include-lines=15
+--- raw output ---
+Note: including file: ..\src\local.h
+Note: including file: ..\third_party\dep/dep.h
+Note: including file: C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\cstdio
+Note: including file:  C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\lib\clang\23\include\yvals_core.h
+Note: including file:   C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\yvals_core.h
+Note: including file:    C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\vcruntime.h
+Note: including file:     C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\sal.h
+Note: including file:      C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\concurrencysal.h
+Note: including file:     C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\lib\clang\23\include\vadefs.h
+Note: including file:      C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\vadefs.h
+Note: including file:    C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xkeycheck.h
+Note: including file:  D:\Windows Kits\10\include\10.0.26100.0\ucrt\stdio.h
+Note: including file:   D:\Windows Kits\10\include\10.0.26100.0\ucrt\corecrt.h
+Note: including file:   D:\Windows Kits\10\include\10.0.26100.0\ucrt\corecrt_wstdio.h
+Note: including file:    D:\Windows Kits\10\include\10.0.26100.0\ucrt\corecrt_stdio_config.h
+
+## step 2: ninja -C t1 (rebuilds the edge; the cache is warm now)
+ninja: Entering directory `D:/Koracan/source/cpp/mikumikudream/.dsh/wt/gclang2/.dsh/lab/clang-spike/t1/build-msvc-ccache-clang-cl'
+[1/2] CXX obj\main.obj
+[2/2] LINK toy.exe
+
+## step 3: replay t2's edge through the same cache (its CCACHE_BASEDIR is t2)
+COMMAND: C:\Users\korac\AppData\Local\mise\shims\ccache.exe "C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\bin\clang-cl.exe" /nologo -TP /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -MD /showIncludes /ID:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\t2\third_party /Foobj\main.obj -c D:\Koracan\source\cpp\mikumikudream\.dsh\wt\gclang2\.dsh\lab\clang-spike\t2\src\main.cpp
+rc=0  include-lines=15
+--- raw output ---
+Note: including file: ..\src\local.h
+Note: including file: ..\third_party\dep/dep.h
+Note: including file: C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\cstdio
+Note: including file:  C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\lib\clang\23\include\yvals_core.h
+Note: including file:   C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\yvals_core.h
+Note: including file:    C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\vcruntime.h
+Note: including file:     C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\sal.h
+Note: including file:      C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\concurrencysal.h
+Note: including file:     C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\lib\clang\23\include\vadefs.h
+Note: including file:      C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\vadefs.h
+Note: including file:    C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC\14.51.36231\include\xkeycheck.h
+Note: including file:  D:\Windows Kits\10\include\10.0.26100.0\ucrt\stdio.h
+Note: including file:   D:\Windows Kits\10\include\10.0.26100.0\ucrt\corecrt.h
+Note: including file:   D:\Windows Kits\10\include\10.0.26100.0\ucrt\corecrt_wstdio.h
+Note: including file:    D:\Windows Kits\10\include\10.0.26100.0\ucrt\corecrt_stdio_config.h
+
+## step 4: ninja -C t2
+ninja: Entering directory `D:/Koracan/source/cpp/mikumikudream/.dsh/wt/gclang2/.dsh/lab/clang-spike/t2/build-msvc-ccache-clang-cl'
+[1/2] CXX obj\main.obj
+[2/2] LINK toy.exe
+
+## step 5: ccache -s  (one miss from t1, one direct hit from t2)
+Cacheable calls:      4 /   4 (100.0%)
+  Hits:               3 /   4 (75.00%)
+    Direct:           3 /   3 (100.0%)
+    Preprocessed:     0 /   3 ( 0.00%)
+  Misses:             1 /   4 (25.00%)
+Local storage:
+  Cache size (GiB): 0.0 / 5.0 ( 0.00%)
+  Hits:               3 /   4 (75.00%)
+  Misses:             1 /   4 (25.00%)
+
+## step 6: ninja -C t2 -t deps
+obj/main.obj: #deps 8, deps mtime 8145560017193908 (VALID)
+    ../../../../../../../../../../../../Windows Kits/10/include/10.0.26100.0/ucrt/corecrt.h
+    ../../../../../../../../../../../../Windows Kits/10/include/10.0.26100.0/ucrt/corecrt_stdio_config.h
+    ../../../../../../../../../../../../Windows Kits/10/include/10.0.26100.0/ucrt/corecrt_wstdio.h
+    ../../../../../../../../../../../../Windows Kits/10/include/10.0.26100.0/ucrt/stdio.h
+    ../src/local.h
+    ../third_party/dep/dep.h
+    C:/Users/korac/AppData/Local/mise/installs/clang/23.1.4/Library/lib/clang/23/include/vadefs.h
+    C:/Users/korac/AppData/Local/mise/installs/clang/23.1.4/Library/lib/clang/23/include/yvals_core.h
+
+
+## step 7: does t2's dependency table mention t1 at all?
+(grep exit 1 — 1 means no match)
+
+## step 8: two builds in a row in t2
+ninja: Entering directory `D:/Koracan/source/cpp/mikumikudream/.dsh/wt/gclang2/.dsh/lab/clang-spike/t2/build-msvc-ccache-clang-cl'
+ninja: no work to do.
+--- second ---
+ninja: Entering directory `D:/Koracan/source/cpp/mikumikudream/.dsh/wt/gclang2/.dsh/lab/clang-spike/t2/build-msvc-ccache-clang-cl'
+ninja: no work to do.

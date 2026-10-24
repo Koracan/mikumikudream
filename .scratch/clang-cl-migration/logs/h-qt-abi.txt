@@ -1,0 +1,20 @@
+# Qt 6.11.2 (win64_msvc2022_64 binaries) consumed by clang-cl 23.1.4.
+# Qt dir: D:/Koracan/source/cpp/mikumikudream/.dsh/qt/6.11.2/msvc2022_64
+# A toy with find_package(Qt6 COMPONENTS Core) + QString/QStringList: the go/no-go gate,
+# because the Qt binaries are MSVC-built and clang-cl has to be ABI-compatible with them.
+
+## configure
+-- Performing Test HAVE_STDATOMIC
+-- Performing Test HAVE_STDATOMIC - Success
+-- Found WrapAtomic: TRUE
+-- Configuring done (11.8s)
+-- Generating done (0.1s)
+-- Build files have been written to: D:/Koracan/source/cpp/mikumikudream/.dsh/wt/gclang2/.dsh/lab/clang-spike/qt-toy/build
+
+## build
+[1/2] Building CXX object CMakeFiles\qttoy.dir\main.cpp.obj
+[2/2] Linking CXX executable qttoy.exe
+Active code page: 65001
+
+## run (Qt bin on PATH)
+rc=0  stdout='parts=3 last=Qt size=13'  stderr=''

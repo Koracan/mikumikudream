@@ -1,0 +1,27 @@
+# Machine-generated: what CMake 4.3.1 writes into the ninja rule for clang-cl.
+# Reproduce: python spike/populate.py t1 && bash spike/make_log_a.sh
+#   (configure: cmake -S t1 -B t1/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+#               -DCMAKE_CXX_COMPILER=<mise clang>/Library/bin/clang-cl.exe
+#               -DCMAKE_CXX_COMPILER_LAUNCHER=<mise shims>/ccache.exe)
+
+## configure
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done (9.5s)
+-- Generating done (0.3s)
+-- Build files have been written to: D:/Koracan/source/cpp/mikumikudream/.dsh/wt/gclang2/.dsh/lab/clang-spike/t1/build
+
+## grep -A6 '^rule CXX_COMPILER' $B/CMakeFiles/rules.ninja
+rule CXX_COMPILER__toy_unscanned_Release
+  depfile = $DEP_FILE
+  deps = gcc
+  command = ${LAUNCHER}${CODE_CHECK}C:\Users\korac\AppData\Local\mise\installs\clang\23.1.4\Library\bin\clang-cl.exe  /nologo -TP $DEFINES $INCLUDES $FLAGS -clang:-MD -clang:-MT$out -clang:-MF$DEP_FILE /Fo$out /Fd$TARGET_COMPILE_PDB -c -- $in
+  description = Building CXX object $out
+
+
+
+## grep -n 'deps = ' $B/CMakeFiles/rules.ninja $B/build.ninja
+/d/Koracan/source/cpp/mikumikudream/.dsh/wt/gclang2/.dsh/lab/clang-spike/t1/build/CMakeFiles/rules.ninja:25:  deps = gcc
+
+## compiler identification
+      The CXX compiler identification is Clang, found in:
