@@ -195,6 +195,8 @@ class MainWindow : public QMainWindow {
     void on_export_progress(const AppExportProgress &event);
     void resident_world_beat();
     bool resident_beat_wanted() const;
+    //   一拍的两半：装配（常驻那一份，一次蒙皮）与交接。拖动的一个显示帧与实时预览的常驻拍走的是同一处。
+    bool hand_over_the_beat();
     void apply_view_flags(const AppViewFlags &flags);
     void refresh_panels();
     //  这一次按键进了窗口之后的那一段：按键位表分派（焦点在文本输入框时一个字都不问）。

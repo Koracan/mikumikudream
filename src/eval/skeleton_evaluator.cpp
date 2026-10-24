@@ -279,7 +279,7 @@ struct Runtime {
         }
     }
 
-    void prepare_frame(FrameIndex frame) {
+    void prepare_frame(FrameIndex frame, const GestureOverride &candidate) {
         sampler.sample(frame, sampled);
         morph_weights = sampled.morph_weights;
         for (std::size_t i = 0; i < bone_count; i++) {
@@ -292,6 +292,15 @@ struct Runtime {
             st.append_rotate = Quat{};
             st.ik_rotate = Quat{};
             st.prev_euler = Vec3{};
+        }
+        //   候选姿态读的是键空间的那份数字，与求值自己从动作里读出来的是同一格：它压在动作之后、付与与 IK
+        //   之前，所以那根骨的子骨、付与与 IK 都从它重解。
+        if (candidate.holds() && static_cast<std::size_t>(candidate.bone) < bone_count) {
+            BoneState &st = state[static_cast<std::size_t>(candidate.bone)];
+            if (candidate.has_translation)
+                st.anim_translate = candidate.translation;
+            if (candidate.has_rotation)
+                st.anim_rotate = candidate.rotation;
         }
         apply_morphs();
     }
@@ -729,7 +738,7 @@ void SkeletonEvaluator::evaluate(Scene &scene, FrameIndex frame) {
         runtimes.emplace_back(model, sampler_for(i, model), &warnings_);
     }
     for (Runtime &runtime : runtimes)
-        runtime.prepare_frame(frame);
+        runtime.prepare_frame(frame, gesture_);
 
     for (Runtime &runtime : runtimes)
         runtime.evaluate_pass(false);
@@ -768,7 +777,7 @@ void SkeletonEvaluator::republish_after_physics(Scene &scene, FrameIndex frame) 
         runtimes.emplace_back(model, sampler_for(i, model), &warnings_);
     }
     for (Runtime &runtime : runtimes)
-        runtime.prepare_frame(frame);
+        runtime.prepare_frame(frame, gesture_);
     for (Runtime &runtime : runtimes)
         runtime.evaluate_pass(false);
     fk_passes_++;

@@ -42,6 +42,15 @@ std::string ik_off_without_graph_text(const DeformSkeleton &skeleton, BoneIndex 
            "'grab the IK bone = take this frame over' is not available here either. NOTHING was written.";
 }
 
+std::string physics_driven_refusal_text(const DeformSkeleton &skeleton, BoneIndex bone, FrameIndex frame) {
+    return "gizmo: refusing to key " + ik_bone_label(skeleton, bone) + " at frame " + std::to_string(frame) +
+           ": this session's physics world drove that bone's pose on this frame (the write-back in the pose channel"
+           " says so), so the key would not reproduce - under physics that bone's pose comes from the world, not"
+           " from the key, and the same key would show a different pose the moment the world runs again."
+           " The drag itself followed the pointer (the candidate pose is a gesture override, not edit data), and"
+           " NOTHING was written: no key, no undo entry.";
+}
+
 std::string rotate_handle_refusal_text(const DeformSkeleton &skeleton, BoneIndex bone, FrameIndex frame) {
     return "gizmo: refusing to grab the ROTATE handle of " + ik_bone_label(skeleton, bone) + " at frame " +
            std::to_string(frame) +
@@ -444,6 +453,9 @@ void GizmoSession::set_viewport_size(int width, int height) {
 void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &request) {
     request_ = request;
     timeline_ = &session;
+    //   换模型清空手势覆盖：候选姿态属于某一根骨上的那一份姿态，另一份模型里没有它。
+    session.clear_gesture_override();
+    gesture_assembly_ = ViewportAssembly{};
     log_.clear();
     timeline_log_seen_ = 0;
     selection_ = GizmoSelection{};
@@ -551,7 +563,16 @@ bool GizmoSession::evaluate_at(int frame, std::string *error) {
     return true;
 }
 
-bool GizmoSession::ensure_frame(std::string *error) { return evaluate_at(request_.frame, error); }
+void GizmoSession::land_on_the_displayed_frame() {
+    if (timeline_ != nullptr && timeline().display_frame() >= 0)
+        request_.frame = timeline().display_frame();
+}
+
+bool GizmoSession::ensure_frame(std::string *error) {
+    //   视口那条路没有"打开时定好帧"这回事：这个类不自己持有一个当前帧，会话的游标走到哪，那一帧就落在
+    //   哪一帧上（"落帧"由指针那几个入口点名，读一次不带这个名字）。
+    return evaluate_at(request_.frame, error);
+}
 
 SessionCamera GizmoSession::camera_view() const {
     return timeline().camera_at(static_cast<FrameIndex>(request_.frame));
@@ -743,6 +764,8 @@ std::string GizmoSession::pose_digest_at(int frame, int bone, std::string *bone_
 
 void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
     const auto finish_upload = [&]() {
+        if (!request_.upload_evidence)
+            return;
         result.upload_after = upload_evidence(result.frame, request_.width, request_.height);
         result.upload_changed =
             (result.upload_before.ok && result.upload_after.ok && !result.upload_before.digest.empty() &&
@@ -801,7 +824,8 @@ ViewportScene GizmoSession::assemble_upload_scene(int frame, int width, int heig
     request.frame = frame;
     request.width = width;
     request.height = height;
-    scene = build_viewport_scene_from_session(request, timeline());
+    //   常驻那一份：索引流与材质段按资产身份共享，顶点流原地覆写（不每一拍新建第二份装配）。
+    scene = assemble_viewport_scene(request, timeline(), &gesture_assembly_);
     for (const std::string &line : scene.log)
         note(line);
     if (!scene.ok && error != nullptr)
@@ -815,6 +839,8 @@ GizmoUploadEvidence GizmoSession::upload_evidence(int frame, int width, int heig
 }
 
 void GizmoSession::capture_upload_before(GizmoOpResult &result) {
+    if (!request_.upload_evidence)
+        return;
     result.upload_before = upload_evidence(result.frame, request_.width, request_.height);
 }
 

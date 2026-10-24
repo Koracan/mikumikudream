@@ -31,6 +31,7 @@ std::string float_text(float value);
 Quat key_space_rotation(const BonePose &pose);
 Vec3 key_space_translation(const BonePose &pose);
 std::string matrix_json(const Mat4 &matrix);
+std::string physics_driven_refusal_text(const DeformSkeleton &skeleton, BoneIndex bone, FrameIndex frame);
 Vec3 rest_local_translation(const DeformSkeleton &skeleton, BoneIndex index);
 std::string rotate_handle_refusal_text(const DeformSkeleton &skeleton, BoneIndex bone, FrameIndex frame);
 std::vector<std::string> split(const std::string &text, char separator);

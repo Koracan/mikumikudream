@@ -29,6 +29,8 @@ GizmoOpResult GizmoSession::press(float px, float py) {
         result.error = error;
         return result;
     }
+    //   切选择清空手势覆盖：候选姿态说的是某根骨上的那一份姿态。
+    timeline().clear_gesture_override();
     Ray ray;
     if (!pixel_ray(px, py, &ray, &error)) {
         result.error = error;
@@ -139,6 +141,8 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     }
     drag_request_.injected_seams = injected_seams;
 
+    //   这一次手势开始之前的那一份画面：一次手势只读一次（它在按下这一刻，不在松手那一拍里）。
+    capture_upload_before(*result);
     dragging_ = true;
     drag_violated_ = false;
     result->pivot = drag_request_.pivot;
@@ -272,6 +276,7 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
 }
 
 GizmoOpResult GizmoSession::press_grab(float px, float py) {
+    land_on_the_displayed_frame();
     GizmoOpResult result = prepare_result("press", -1);
     result.px = px;
     result.py = py;
@@ -313,6 +318,7 @@ GizmoOpResult GizmoSession::press_grab(float px, float py) {
 }
 
 GizmoOpResult GizmoSession::press_pointer(float px, float py) {
+    land_on_the_displayed_frame();
     if (drag_armed_) // 调用者已经点名了这次拖拽（探针的 drag op、脚本那一路）：照它说的拖
         return press(px, py);
     if (!selection_.bones.empty()) {
@@ -334,6 +340,7 @@ GizmoOpResult GizmoSession::press_pointer(float px, float py) {
 }
 
 GizmoOpResult GizmoSession::begin_modal(GizmoHandleMode mode, const GizmoDragSpec &spec, float px, float py) {
+    land_on_the_displayed_frame();
     GizmoOpResult result = prepare_result("grab", -1);
     result.px = px;
     result.py = py;
@@ -378,6 +385,8 @@ GizmoOpResult GizmoSession::cancel_drag() {
     dragging_ = false;
     drag_violated_ = false;
     transform_ = drag_start_;
+    //   取消清空手势覆盖：候选姿态从此不存在，画面回到编辑数据的那一份。
+    timeline().clear_gesture_override();
     result.ok = true;
     note("[INFO] gizmo: the drag was cancelled - nothing was written, the pose is what it was before the press");
     return result;
@@ -390,6 +399,16 @@ GizmoOpResult GizmoSession::move(float px, float py) {
     if (!dragging_) {
         result.error =
             "[FAIL] gizmo: no drag is in progress - a handle must be pressed before a move (the state machine of GizmoSession)";
+        return result;
+    }
+    const int live = timeline().display_frame();
+    if (live >= 0 && live != request_.frame) {
+        //   切帧把这一条手势作废了（覆盖已经清空）：指针还按着，也不该把这一条手势落到另一帧上。
+        dragging_ = false;
+        result.ok = false;
+        result.error = "[FAIL] gizmo: this drag was cancelled by a frame change (the session stands at frame " +
+                       std::to_string(live) + ", the drag started on frame " + std::to_string(request_.frame) +
+                       "): a candidate pose belongs to the frame it started on; NOTHING was written";
         return result;
     }
     Ray ray;
@@ -422,10 +441,54 @@ GizmoOpResult GizmoSession::move(float px, float py) {
         result.error = outcome.violation;
         return result;
     }
-    note("[INFO] gizmo: drag update pixel(" + float_text(px) + ", " + float_text(py) + ") axis=" + outcome.axis_name +
+    //   一次移动 = 一个显示帧 = 一拍：候选姿态进求值，再算这一帧。不写键、不落撤销项、不算摘要、不重放。
+    if (!hold_the_candidate_pose(result))
+        return result;
+    std::string beat_problem;
+    if (!timeline().beat_the_gesture(static_cast<FrameIndex>(request_.frame), &beat_problem)) {
+        result.ok = false;
+        result.error = beat_problem;
+        return result;
+    }
+    note("[INFO] gizmo: drag frame pixel(" + float_text(px) + ", " + float_text(py) + ") axis=" + outcome.axis_name +
          " amount=" + float_text(outcome.amount) + (outcome.snapped ? " (snapped)" : "") +
-         " -> transform_sha256=" + result.transform_sha256);
+         " -> transform_sha256=" + result.transform_sha256 +
+         " (the candidate pose is held as the gesture override and this frame was evaluated with it: no key, no"
+         " undo entry, no digest, no replay)");
     return result;
+}
+
+bool GizmoSession::hold_the_candidate_pose(GizmoOpResult &result) {
+    if (selection_.bones.empty()) {
+        result.ok = false;
+        result.error = "[FAIL] gizmo: this drag frame has no bone selected - a candidate pose belongs to one bone";
+        return false;
+    }
+    GestureOverride candidate;
+    candidate.bone = static_cast<BoneIndex>(selection_.bones.front());
+    const bool rotates = gizmo_handle_is_rotate(drag_spec_.handle);
+    candidate.has_translation = !rotates;
+    candidate.translation = transform_.translate;
+    candidate.has_rotation = rotates;
+    candidate.rotation = transform_.rotate;
+    timeline().set_gesture_override(candidate);
+    return true;
+}
+
+bool GizmoSession::the_pose_is_physics_driven(int bone) const {
+    const Scene &scene = timeline().scene();
+    if (scene.models.empty() || bone < 0)
+        return false;
+    const PoseChannel &channel = scene.models[0].pose;
+    if (!channel.aligned(scene.models[0].skeleton.bones.size()))
+        return false;
+    return static_cast<std::size_t>(bone) < channel.bones.size() && channel.bones[bone].physics_driven;
+}
+
+void GizmoSession::refuse_the_write(GizmoOpResult &result, const std::string &why) {
+    result.ok = false;
+    result.error = "[FAIL] " + why;
+    note("[WARN] gizmo: " + why);
 }
 
 GizmoOpResult GizmoSession::release() {
@@ -445,13 +508,22 @@ GizmoOpResult GizmoSession::release() {
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
     const std::string bone_name = skeleton.bones[static_cast<std::size_t>(selected)].name;
 
+    //   松手 = 落一次笔：覆盖交还给编辑数据，此后它不再存在（重放、整模型摘要与上传证据都只在这一下发生）。
+    timeline().clear_gesture_override();
     result.transform = transform_;
     result.transform_sha256 = gizmo_transform_sha256(transform_);
     result.bone = selected;
     result.bone_name = bone_name;
     result.frame = request_.frame;
     result.pose_before_sha256 = pose_digest_at(request_.frame, selected, &result.bone_world_before);
-    capture_upload_before(result);
+
+    //   物理驱动的骨允许拖（画面照跟），写键时点名拒绝：物理下的姿态不会复现，写一个键就是写一句没人兑现的话。
+    if (the_pose_is_physics_driven(selected)) {
+        refuse_the_write(result,
+                         physics_driven_refusal_text(skeleton, selected, static_cast<FrameIndex>(request_.frame)));
+        fill_range_after_edit(result);
+        return result;
+    }
 
     const bool rotates = gizmo_handle_is_rotate(drag_spec_.handle);
     const TakeoverSubject subject = takeover_subject_of(bone_name, request_.frame);
@@ -554,6 +626,8 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
         selection_.model = 0;
         selection_.bones.clear();
         selection_.bones.push_back(op.bone);
+        //   切选择清空手势覆盖。
+        timeline().clear_gesture_override();
         result.ok = true;
         result.bone = op.bone;
         result.bone_name = skeleton.bones[static_cast<std::size_t>(op.bone)].name;
@@ -720,6 +794,8 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
          (result.graph_problem.empty() ? std::string() : (", named:" + result.graph_problem)) + ")");
     result.ok = true;
     const auto finish_upload = [&]() {
+        if (!request_.upload_evidence)
+            return;
         result.upload_after = upload_evidence(target_frame, request_.width, request_.height);
         result.upload_changed =
             (result.upload_before.ok && result.upload_after.ok && !result.upload_before.digest.empty() &&
@@ -950,7 +1026,11 @@ std::string GizmoSession::selected_bone_name() const {
     return scene.models[0].skeleton.bones[static_cast<std::size_t>(bone)].name;
 }
 
-void GizmoSession::clear_selection() { selection_ = GizmoSelection{}; }
+void GizmoSession::clear_selection() {
+    selection_ = GizmoSelection{};
+    if (timeline_ != nullptr)
+        timeline().clear_gesture_override();
+}
 
 GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &request, int index) {
     GizmoOpResult result = prepare_result("panel_edit", index);
@@ -1156,6 +1236,13 @@ GizmoOpResult combine_drag_results(const GizmoOpResult &press, const GizmoOpResu
     combined.start_transform = press.start_transform;
     combined.snap = press.snap;
     combined.handle_hit = press.handle_hit;
+    //   松手那一拍不再读"笔之前"那一份画面：它由按下那一下交过来（一次手势一份，不每拍一份）。
+    if (!combined.upload_before.attempted) {
+        combined.upload_before = press.upload_before;
+        combined.upload_changed =
+            (combined.upload_before.ok && combined.upload_after.ok && !combined.upload_before.digest.empty() &&
+             combined.upload_before.digest != combined.upload_after.digest);
+    }
     if (combined.bone < 0) {
         combined.bone = press.bone;
         combined.bone_name = press.bone_name;

@@ -135,6 +135,10 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     request_ = request;
     session_sequence_++;
     meta_ = TimelineRun{};
+    //   换一份会话 = 换模型：手势覆盖只属于一条手势，不跟到另一份会话里。
+    gesture_ = GestureOverride{};
+    gesture_version_++;
+    resident_gesture_version_ = gesture_version_;
     note_edit_data_may_have_changed();
     undo_stack_.clear();
     ik_graph_ = IkConstraintGraph{};
@@ -738,6 +742,9 @@ bool TimelineSession::move_cursor(FrameIndex frame) {
         log_.push_back(last_error_);
         return false;
     }
+    //   切帧清空手势覆盖：候选姿态说的是某一帧上的那一份姿态，换一帧它就不是那条手势了。
+    if (display_frame_ != static_cast<int>(frame))
+        drop_the_gesture();
     display_frame_ = frame;
     log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) +
                    " cursor=only world=" + std::to_string(world_frame_) +
@@ -772,9 +779,13 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
         log_.push_back(last_error_);
         return sample;
     }
+    //   切帧清空手势覆盖（读一次也会把游标挪过去，所以这一处与 move_cursor 那一处说的是同一件事）。
+    if (display_frame_ != static_cast<int>(frame))
+        drop_the_gesture();
 
     const bool starts_over = world_starts_over();
-    const bool cache_in_play = request_.frame_cache && starts_over;
+    //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在这一条手势里）：缓存不许替它作答。
+    const bool cache_in_play = request_.frame_cache && starts_over && !gesture_.holds();
     if (cache_in_play) {
         const int key = cache_lookup_key(frame);
         sample.cache_key_frame = static_cast<FrameIndex>(key);
