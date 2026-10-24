@@ -58,8 +58,8 @@ namespace {
 
 constexpr int kExportPumpMillis = 5;
 
-constexpr int kOutlinerNameWidth = 150;
-constexpr int kOutlinerKindWidth = 100;
+constexpr int kStructureNameWidth = 150;
+constexpr int kStructureKindWidth = 100;
 constexpr int kStructureKeysWidth = 60;
 
 QString export_stage_label(const mmdm::gui::AppExportProgress &event) {
@@ -334,10 +334,10 @@ MainWindow::MainWindow(QWidget *parent)
     structure_tree->setHeaderLabels(
         {i18n::tr("structure.column.object"), i18n::tr("structure.column.kind"), i18n::tr("structure.column.keys")});
     structure_tree->header()->setSectionResizeMode(QHeaderView::Fixed);
-    structure_tree->header()->resizeSection(0, kOutlinerNameWidth);
-    structure_tree->header()->resizeSection(1, kOutlinerKindWidth);
+    structure_tree->header()->resizeSection(0, kStructureNameWidth);
+    structure_tree->header()->resizeSection(1, kStructureKindWidth);
     structure_tree->header()->resizeSection(2, kStructureKeysWidth);
-    structure_tree->setMinimumWidth(kOutlinerNameWidth + kOutlinerKindWidth);
+    structure_tree->setMinimumWidth(kStructureNameWidth + kStructureKindWidth);
     structure_tree->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     structure->setWidget(structure_tree);
     addDockWidget(Qt::LeftDockWidgetArea, structure);
