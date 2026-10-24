@@ -48,6 +48,7 @@ const char *const kCloseWindowOperatorName = "close_window";
 const char *const kPlayOperatorName = "play";
 const char *const kWindowKeyOperatorName = "window_key";
 const char *const kPlayPauseOperatorName = "play_pause";
+const char *const kPropertiesFieldOperatorName = "properties_field";
 
 namespace {
 

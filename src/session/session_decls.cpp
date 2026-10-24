@@ -296,8 +296,12 @@ const std::vector<SessionDecl> &session_decls() {
               ParamType::Text},
              {"value", "the new value of that component, as a decimal number", "", "", true, kWayInvoke,
               ParamType::Number},
+             {"phase",
+              "commit (the default) writes the key and lands one undo entry; preview holds the number as the gesture"
+              " override while the field is being typed (no key, no undo entry, no replay)",
+              "commit,preview", "", false, kWayInvoke, ParamType::Text},
          },
-         "set one pose component of the selected bone: edit_pose(component, value)",
+         "set one pose component of the selected bone: edit_pose(component, value, phase)",
          SessionDeclKind::Action,
          SessionDeclContext::Session,
          false,

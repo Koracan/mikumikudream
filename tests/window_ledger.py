@@ -543,6 +543,12 @@ WINDOW_COLD_START_BUDGETS = {
         " the arm that leaves the switch alone, the arm that clicks the row once and the arm that clicks it"
         " twice are three runs of their own. Every other reading of the module is that same run's [MENU] /"
         " [STEP] rows, which only the probe prints"),
+    "test_197_the_properties_follow_the_number": (2, "TWO windows, and no two of them can share one: ONE is"
+        " a real-display python script on the window program (the frame, the upload ledger, the state block, the"
+        " edit-data digest and the live properties panel are that window's own cells, read after every typed"
+        " number, after the Enter, after the blur and after the refusal), and ONE is a control-port window, which"
+        " is the only place the phase account (op=phases: the replay / assembly call counts) is readable, and"
+        " which is what says typing replays nothing. 2 is what the worker's own counter reads"),
     "test_192_a_drag_is_a_beat_per_displayed_frame": (3, "THREE windows on a real display, and no two of"
         " them can share one: TWO are the same python script, one per physics profile (the profile is chosen"
         " when the session is created, so the arm that refuses a physics-driven bone and its positive control"
@@ -851,6 +857,12 @@ WINDOW_HOST_REASONS = {
         " item is grey right now, and what the window does with a key that is not in its keymap - none of that"
         " exists on a host with no widget. The same two undo / redo steps are read a second time on a"
         " background host (mmdm.exe), which costs this row no window",
+    "test_197_the_properties_follow_the_number": "[window-run] the object under test is a live number field of"
+        " the window's properties panel: the text really goes into that field's own line edit, its own signals"
+        " drive the preview and the transaction, and the readings are that window's own cells (the upload ledger"
+        " with its skin count, the state block, the edit-data digest, the live widget values). A host with no"
+        " widget has no field to type at. ONE more launch is a control-port window, which is the only host that"
+        " answers the phase account (op=phases) the replay half is read from",
     "test_196_the_menu_opens_the_bone_overlay": "[window-run] what it judges is a **menu** row and the"
         " pixels that row opens: the check mark is a live widget's own cell (read from the session it"
         " follows) and the overlay is counted in a real window's screenshot inside the viewport rectangle"
