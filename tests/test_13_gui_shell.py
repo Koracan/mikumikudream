@@ -37,9 +37,9 @@ BUILD_QT = 'set MMDM_QT_ROOT=<Qt install root> && mise run build'
 TEST_QT = 'set MMDM_QT_ROOT=<Qt install root> && mise run test'
 
 KEY_WIDGET_NAMES = ("mmdm_menubar", "mmdm_menu_help", "mmdm_central", "mmdm_viewport",
-                    "mmdm_timeline", "mmdm_dock_outliner", "mmdm_dock_properties")
-SIZED_WIDGET_NAMES = ("mmdm_central", "mmdm_viewport", "mmdm_timeline", "mmdm_dock_outliner",
-                      "mmdm_outliner_tree", "mmdm_dock_properties", "mmdm_properties_body",
+                    "mmdm_timeline", "mmdm_dock_structure", "mmdm_dock_properties")
+SIZED_WIDGET_NAMES = ("mmdm_central", "mmdm_viewport", "mmdm_timeline", "mmdm_dock_structure",
+                      "mmdm_structure_tree", "mmdm_dock_properties", "mmdm_properties_body",
                       "mmdm_statusbar")
 
 SIZE_LINE = re.compile(r"^\[OK\]\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s+\[[^\]]*\]: visible=1 "

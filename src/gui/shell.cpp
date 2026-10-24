@@ -252,8 +252,6 @@ const QVector<KeyWidget> &key_widgets() {
         {"mmdm_central", KeyKind::Widget, "central area"},
         {"mmdm_viewport", KeyKind::Widget, "viewport placeholder"},
         {"mmdm_timeline", KeyKind::Widget, "timeline (frame number / time / scrub / play)"},
-        {"mmdm_dock_outliner", KeyKind::Widget, "panel: outliner (dock)"},
-        {"mmdm_outliner_tree", KeyKind::Widget, "panel content: the outliner tree"},
         {"mmdm_dock_structure", KeyKind::Widget, "panel: structure view (dock)"},
         {"mmdm_structure_tree", KeyKind::Widget, "panel content: the structure view tree"},
         {"mmdm_dock_properties", KeyKind::Widget, "panel: properties (dock)"},
@@ -280,7 +278,7 @@ MainWindow::MainWindow(QWidget *parent)
     if (pane_step_ > 0) {
         std::fprintf(stderr,
                      "[WARN] $MMDM_WINDOW_PANE_STEP=%d is injected: %d px after the first hand-over the"
-                     " outliner splitter is pushed that much further - this is a TEST INJECTION, not a normal"
+                     " structure splitter is pushed that much further - this is a TEST INJECTION, not a normal"
                      " path.\n",
                      pane_step_, pane_step_);
         std::fflush(stderr);
@@ -328,32 +326,6 @@ MainWindow::MainWindow(QWidget *parent)
     central_layout->addWidget(timeline, 0);
     timeline_ = timeline;
     setCentralWidget(central);
-
-    QDockWidget *outliner = new QDockWidget(i18n::tr("dock.outliner"), this);
-    outliner->setObjectName(QString::fromUtf8("mmdm_dock_outliner"));
-    QTreeWidget *tree = new QTreeWidget(outliner);
-    tree->setObjectName(QString::fromUtf8("mmdm_outliner_tree"));
-    tree->setHeaderLabels({i18n::tr("outliner.column.object"), i18n::tr("outliner.column.type")});
-    tree->header()->setSectionResizeMode(QHeaderView::Fixed);
-    tree->header()->resizeSection(0, kOutlinerNameWidth);
-    tree->header()->resizeSection(1, kOutlinerKindWidth);
-    tree->setMinimumWidth(kOutlinerNameWidth + kOutlinerKindWidth);
-    tree->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-    outliner->setWidget(tree);
-    addDockWidget(Qt::LeftDockWidgetArea, outliner);
-    dock_outliner_ = outliner;
-    outliner_tree_ = tree;
-    outliner_.reset(new OutlinerPanel(tree));
-    outliner_->set_row_callback([this](int bone) {
-        sync_viewport_size();
-        if (bone < 0) {
-            run_the_session_operator("select_model", mmdm::Params(), std::string("mmdm_outliner_tree"));
-            return;
-        }
-        mmdm::Params params;
-        params["index"] = std::to_string(bone);
-        run_the_session_operator("select_bone", params, std::string("mmdm_outliner_tree"));
-    });
 
     QDockWidget *structure = new QDockWidget(i18n::tr("dock.structure"), this);
     structure->setObjectName(QString::fromUtf8("mmdm_dock_structure"));
@@ -534,8 +506,6 @@ void MainWindow::retranslate_ui() {
             action->setStatusTip(i18n::action_tip(spec.name));
         }
     }
-    if (dock_outliner_ != nullptr)
-        dock_outliner_->setWindowTitle(i18n::tr("dock.outliner"));
     if (dock_structure_ != nullptr)
         dock_structure_->setWindowTitle(i18n::tr("dock.structure"));
     if (dock_properties_ != nullptr)
@@ -547,9 +517,6 @@ void MainWindow::retranslate_ui() {
     if (action_console_ != nullptr) {
         action_console_->setText(i18n::tr("view.console"));
         action_console_->setStatusTip(i18n::tr("view.console_tip"));
-    }
-    if (outliner_tree_ != nullptr) {
-        outliner_tree_->setHeaderLabels({i18n::tr("outliner.column.object"), i18n::tr("outliner.column.type")});
     }
     if (structure_tree_ != nullptr) {
         structure_tree_->setHeaderLabels({i18n::tr("structure.column.object"), i18n::tr("structure.column.kind"),
@@ -797,10 +764,10 @@ void MainWindow::hand_over_session_scene(ViewportScene &&next) {
             batch_width_ = pixels_width_;
             batch_height_ = pixels_height_;
         }
-        if (pane_step_ > 0 && !pane_step_fired_ && !next.instances.empty() && dock_outliner_ != nullptr) {
+        if (pane_step_ > 0 && !pane_step_fired_ && !next.instances.empty() && dock_structure_ != nullptr) {
             pane_step_fired_ = true;
-            const int width = dock_outliner_->width() + pane_step_;
-            QTimer::singleShot(0, this, [this, width]() { resizeDocks({dock_outliner_}, {width}, Qt::Horizontal); });
+            const int width = dock_structure_->width() + pane_step_;
+            QTimer::singleShot(0, this, [this, width]() { resizeDocks({dock_structure_}, {width}, Qt::Horizontal); });
         }
     }
 }
@@ -1012,8 +979,6 @@ void MainWindow::apply_view_flags(const AppViewFlags &flags) {
         viewport_->setVisible(flags.viewport);
     if (timeline_ != nullptr)
         timeline_->setVisible(flags.timeline);
-    if (dock_outliner_ != nullptr)
-        dock_outliner_->setVisible(flags.panels);
     if (dock_structure_ != nullptr)
         dock_structure_->setVisible(flags.panels);
     if (dock_properties_ != nullptr)
@@ -1025,8 +990,6 @@ void MainWindow::apply_view_flags(const AppViewFlags &flags) {
 void MainWindow::refresh_panels() {
     if (properties_ != nullptr)
         properties_->refresh(session_);
-    if (outliner_ != nullptr)
-        outliner_->refresh(session_);
     if (structure_ != nullptr)
         structure_->refresh(session_);
 }

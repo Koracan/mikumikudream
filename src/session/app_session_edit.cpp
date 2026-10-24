@@ -174,9 +174,9 @@ AppOutcome AppSession::select_index(int index, const char *command, const std::s
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "selected bone #" + std::to_string(index) + " " + quote(selected_bone_name()) +
-                      "(a viewport pick and an outline row click land on the SAME selected_bone and the same verdict)" +
-                      extra;
+    outcome.message =
+        "selected bone #" + std::to_string(index) + " " + quote(selected_bone_name()) +
+        "(a viewport pick and a structure view row click land on the SAME selected_bone and the same verdict)" + extra;
     return finish(std::move(outcome));
 }
 
@@ -196,8 +196,8 @@ AppOutcome AppSession::select_model(const std::string &action) {
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
-        "the MODEL (not a bone) was selected: the bone selection is cleared (selected_bone=-1) - row 0 of the outline is the model row;"
-        " the viewport and the outline look at that one state";
+        "the MODEL (not a bone) was selected: the bone selection is cleared (selected_bone=-1) - the model row of the"
+        " structure view is the model itself; the viewport and the structure view look at that one state";
     return finish(std::move(outcome));
 }
 
@@ -268,7 +268,7 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
         outcome.message =
             what +
             ": NO BONE IS SELECTED YET - on which bone should this number be written?"
-            " (click a bone in the viewport, or click a row in the outline; row 0 of the outline is the MODEL, not a bone)";
+            " (click a bone in the viewport, or click a bone row in the structure view; the model row is the MODEL, not a bone)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -315,7 +315,7 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
         outcome.status = "refused";
         outcome.message =
             "key pose: NO BONE IS SELECTED YET - the pose seen on this frame is to be written as a key on WHICH bone?"
-            " (click a bone in the viewport, or click a row in the outline; row 0 of the outline is the MODEL, not a bone)";
+            " (click a bone in the viewport, or click a bone row in the structure view; the model row is the MODEL, not a bone)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -479,7 +479,7 @@ AppPose AppSession::read_pose() {
     const int bone = gizmo_.selected_bone();
     if (bone < 0) {
         pose.problem =
-            "no bone selected (click a bone in the viewport, or a row in the outline; row 0 of the outline is the MODEL)";
+            "no bone selected (click a bone in the viewport, or a bone row in the structure view; the model row is the MODEL)";
         return pose;
     }
     const int frame = session_->display_frame();
@@ -515,7 +515,7 @@ AppPose AppSession::pose_if_computed() {
     const int bone = gizmo_.selected_bone();
     if (bone < 0) {
         pose.problem =
-            "no bone selected (click a bone in the viewport, or a row in the outline; row 0 of the outline is the MODEL)";
+            "no bone selected (click a bone in the viewport, or a bone row in the structure view; the model row is the MODEL)";
         return pose;
     }
     const int frame = session_->display_frame();

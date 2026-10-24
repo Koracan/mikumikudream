@@ -292,7 +292,7 @@ def cancel_window_run():
         one_call("open_model", path=FIXTURE_MODEL),
         one_call("export_baked_vmd", path=paths["no_motion"]),
         one_call("open_motion", path=FIXTURE_MOTION),
-        one_call("outline_row", row=1),
+        one_call("structure_row", row='bone:0'),
         one_call("keypose", bone="", frame=-1),
         one_call("undo"),
         one_call("export_baked_vmd", path=paths["missing"]),

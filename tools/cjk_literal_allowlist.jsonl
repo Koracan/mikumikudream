@@ -183,7 +183,7 @@
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "View：时间轴的显隐", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "View：物理预览（开/关）。切的是**会话的** profile：开 = stable（kAppSessionProfileDefault，", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "View：视口的显隐", "count": 1}
-{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "View：面板（大纲 + 属性两个 dock）的显隐", "count": 1}
+{"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "View：面板（结构视图 + 属性两个 dock）的显隐", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "以及 Help → 关于。", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "关于", "count": 1}
 {"path": "src/session/app_session.cpp", "kind": "gui-widget-copy", "text": "对齐会话相机", "count": 1}

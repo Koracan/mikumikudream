@@ -382,7 +382,7 @@ I18N_TITLES_RE = re.compile(
 #: add_menu 顺序与三个 dock 的顺序），key 那一列由这份表点���。
 CATALOG_TITLE_KEYS = (("window_title", ("window.title",)),
                       ("menu_titles", ("menu.file", "menu.edit", "menu.view", "menu.help")),
-                      ("docks", ("dock.outliner", "dock.properties", "dock.help")))
+                      ("docks", ("dock.structure", "dock.properties", "dock.help")))
 
 
 def catalog_rows(path):

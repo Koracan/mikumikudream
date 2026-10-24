@@ -185,7 +185,7 @@ WINDOW_COLD_START_BUDGETS = {
         " that is EMPTY (a different injection), the three headless clicks with no injection at all, the one-off"
         " probes (--smoke-test and the parse-time refusal), and the single open-model run whose status bar is read"
         " while the process is still green (a family that carries a refusal cannot be that arm: its rc is not 0)"),
-    "test_61_outliner_and_properties": (22, "outliner and properties: one window per family drives a string of ops and reads them op by op. 22 is what the worker's own counter reads after ticket 10: the same launches as before, plus ONE machine-readable exit of the window program (--api-json) that says whether a call is a reading or a doing - how many accounting lines it owes is read off that declaration, not off a verb list - and the parse-time refusal arm of the old grammar (one launch of the same program) became one render of that entry's own help, which is also one launch"),
+    "test_61_the_structure_view_and_properties": (22, "the structure view and the properties panel: one window per family drives a string of ops and reads them op by op. 22 is what the worker's own counter reads after ticket 10: the same launches as before, plus ONE machine-readable exit of the window program (--api-json) that says whether a call is a reading or a doing - how many accounting lines it owes is read off that declaration, not off a verb list - and the parse-time refusal arm of the old grammar (one launch of the same program) became one render of that entry's own help, which is also one launch"),
     "test_62_viewport_timeline_binding": (25, "the viewport/timeline binding: one window per family drives a string of ops. 25 is what the worker's own counter reads: the two arms that reconcile a probe's pixels against the viewport bytes read that reading from the command line program's viewport_dump operator, which starts no window - plus ONE machine-readable exit of the window program (--api-json): how many accounting lines a call owes is read off that operator's declaration, not off a verb list - plus the renders of that entry's own help where ticket 10 exchanged the old 'the refusal text gives the complete syntax' arm for 'the help's parameter set == the declaration'"),
     "test_63_export_baked_vmd": (21, "per-frame export of the bake: one window per frame (that is precisely what this family judges), the rest share; 21 is what the worker's own counter reads now that the materialise step runs the command line program (22 before that)"),
     "test_65_physics_in_the_window": (35, "physics in a real window: one window per family drives a string of ops and reads them op by op"),
@@ -674,7 +674,7 @@ WINDOW_HOST_REASONS = {
     "test_135_the_windowless_host_edits": "[window-run] one launch is an offscreen window with its control port: it is the reading that the very same refusal is worded word for word on the host that does have a window layer (through the port path and through the python export path inside that one process)",
     "test_138_run_script_really_runs_on_a_windowless_host": "[window-run] one launch is an offscreen window with its control port: it is the **second** host of 'the same script gives the same conclusion on both hosts' -- the host that has the interface layer. The other host, where this module's own readings come from (the script running, that one capability refusing by name, the kill), is a background host (mmdm.exe), which is not a window process at all. Nothing can be shared between the two: the comparison is between two processes, and the block of window readings is not read here at all",
     "test_60_file_actions": "[window-run] the file-action family runs through the window's own menu rows and dialogs (the [DIALOG] rows are read by op index): menus and dialogs are widgets of a live window",
-    "test_61_outliner_and_properties": "[window-run] the outliner and the properties panel are widgets: every reading is a live row of those panels plus a screenshot",
+    "test_61_the_structure_view_and_properties": "[window-run] the structure view and the properties panel are widgets: every reading is a live row of those panels plus a screenshot",
     "test_62_viewport_timeline_binding": "[window-run] the binding between the viewport and the timeline is a widget-level fact (cursor moves, timeline row, viewport repaint) plus a screenshot",
     "test_63_export_baked_vmd": "[window-run] the export is driven and read through the window's menu rows and probes, one window per frame of the bake: the per-frame-ness is what that family judges",
     "test_65_physics_in_the_window": "[window-run] physics in the window is read off the window's own rows and probes (every reading is what that live window shows after a string of ops)",
@@ -763,14 +763,14 @@ WINDOW_HOST_REASONS = {
         " material segments, the identity text) is an operator of the command line program and costs this row"
         " no window",
     "test_184_the_window_takes_input_and_acts": "[window-run] the object under test is the window's own"
-        " input and its own actions: a row is clicked, a pointer event is handed to the viewport, a key is"
+        " input and its own actions: a row of the structure view is clicked, a pointer event is handed to the viewport, a key is"
         " typed at it, a menu item is triggered, code is run in that window's console, the timeline is ticked"
         " and the window is closed - none of those exists in a host with no widget. Its counter-proofs are"
         " arithmetic over that same run's readings; a host with no window serves none of it",
     "test_185_the_window_readings_and_the_catch_up_seam": "[window-run] what it judges is the window's"
-        " own live widgets and its own upload ledger: the outline's row count, the properties panel's fields,"
+        " own live widgets and its own upload ledger: the properties panel's fields,"
         " the timeline cursor, the batch the viewport holds and the batches the GPU really took exist only"
-        " where that widget tree is attached - a host with no window has no outline row and no upload at all"
+        " where that widget tree is attached - a host with no window holds none of those and uploads nothing at all"
         " (the ledger is refused by name there). The flush arm needs a **real display**: an offscreen shell"
         " gets no RHI, so nothing is ever uploaded and 'the picture caught up' has nothing to be judged"
         " against. The declarations arm is that program's machine-readable exit (which of these names exist"

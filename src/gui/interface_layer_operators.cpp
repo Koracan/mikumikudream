@@ -33,7 +33,6 @@ const char *const kTheWindowReadingOperatorName = "window";
 const char *const kTheScreenshotOperatorName = "screenshot";
 const char *const kSetLanguageOperatorName = "set_language";
 
-const char *const kOutlineRowOperatorName = "outline_row";
 const char *const kStructureRowOperatorName = "structure_row";
 const char *const kStructureKeyOperatorName = "structure_key";
 const char *const kViewMouseOperatorName = "view_mouse";

@@ -1,7 +1,6 @@
 #include "gui/interface_input_operators.h"
 
 #include "gui/interface_layer_operators.h"
-#include "gui/outliner.h"
 #include "gui/session_executor.h"
 #include "gui/shell.h"
 #include "gui/structure_view.h"
@@ -254,28 +253,6 @@ OperatorResult the_view_mouse_answer(MainWindow &window, const std::string &name
     return answer;
 }
 
-OperatorResult run_the_outline_row(MainWindow &window, const Params &values, const std::string &name) {
-    OperatorResult out;
-    int row = 0;
-    if (const std::string bad = param_integer(values, name, "row", &row); !bad.empty()) {
-        out.refuse(bad);
-        return out;
-    }
-    OutlinerPanel *outliner = window.outliner();
-    if (outliner != nullptr && outliner->activate_row(row))
-        return the_landed_answer(window, name);
-    const int rows = outliner != nullptr ? outliner->rows_in_widget() : 0;
-    AppSession &session = window.session();
-    return the_refusal(window,
-                       session.note_refusal(
-                           "outline", "mmdm_outliner_tree",
-                           "outline row " + std::to_string(row) + " does NOT exist (the live widget currently has " +
-                               std::to_string(rows) + " rows; row 0 is the model, row r is bone r-1, the session has " +
-                               std::to_string(session.state().bones) +
-                               " bones) - clicking a row has to land on the row that really is there"),
-                       name);
-}
-
 OperatorResult run_the_view_mouse(MainWindow &window, const Params &values, const std::string &name) {
     ViewNavigationEvent event;
     if (const std::string bad = the_view_mouse_event(values, name, &event); !bad.empty()) {
@@ -495,18 +472,6 @@ OperatorResult run_the_structure_key(MainWindow &window, const Params &values, c
 
 std::vector<Operator> interface_input_operators() {
     std::vector<Operator> ops;
-    ops.push_back(make_a_window_operator(
-        kOutlineRowOperatorName,
-        "click one row of the outline: row 0 is the model, row r is bone r-1 (the selection and its one"
-        " accounting line are the session's own)",
-        {OperatorParam{"row", true, "which row to click: 0 is the model row, row r is bone r-1", "",
-                       ParamType::Integer}},
-        [the_name = std::string(kOutlineRowOperatorName)](const Params &values, const InteractionContext *context) {
-            return the_input_refusal(the_name, values, context);
-        },
-        [the_name = std::string(kOutlineRowOperatorName)](const Params &values, InteractionContext &context) {
-            return run_the_outline_row(*the_window_of(context), values, the_name);
-        }));
     ops.push_back(make_a_window_operator(
         kViewMouseOperatorName,
         "hand one pointer event to the viewport: press / move / release / wheel, in the viewport's own pixels"

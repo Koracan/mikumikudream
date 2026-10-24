@@ -191,7 +191,7 @@ OperatorResult the_live_widgets(const Params &params, InteractionContext &ctx) {
     out.data_json = window->live_widgets_json();
     out.log.assign(1, log_line(LogLevel::Ok, std::string(kWidgetsOperatorName) +
                                                  ": what the live widgets hold right now (the"
-                                                 " outline, the properties panel, the help panel, the"
+                                                 " properties panel, the help panel, the"
                                                  " console, the viewport batch, the timeline cursor and"
                                                  " the pixel evidence); this is a reading: not one"
                                                  " accounting line was written"));
@@ -309,7 +309,7 @@ std::vector<Operator> interface_reading_operators() {
                          " how many bytes really went up and why something was skipped",
                          {}, &the_upload_ledger),
         make_the_reading(kWidgetsOperatorName,
-                         "what the live widgets hold right now: the outline, the properties panel, the help panel,"
+                         "what the live widgets hold right now: the properties panel, the help panel,"
                          " the console, the viewport batch, the timeline cursor and the pixel evidence",
                          {}, &the_live_widgets),
         make_the_reading(kFlushOperatorName,
