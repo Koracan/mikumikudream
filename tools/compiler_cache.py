@@ -1,9 +1,15 @@
 """编译缓存的唯一实现：开关怎么读、启动器在哪、给哪个环境、读数怎么取。
 
-跨工作树命中要两条一起成立（ccache 4.14.2 + cl 14.51 实测）：
-  CCACHE_BASEDIR=<这棵树的根>  树内的绝对路径先在哈希输入里改写成相对，两棵树的相对布局才一样
-  CCACHE_NOHASHDIR=true         否则命令的 cwd（build 目录）以绝对路径进哈希，两棵树永远不同
-少一条就是 0 命中。两条都是**每次调用**的环境变量：没有守护进程，谁先起过服务都不影响这一棵。
+键里必须有构建目录（CCACHE_HASHDIR=true，ccache 的默认值，这里显式写死）。一次命中交回的不只是
+那份 .obj，还有填这一条的那棵树的 /showIncludes 回放 —— ccache 原样重播，而 cl 给「经 include 目录
+找到的头文件」印的是绝对路径。于是别人的构建目录一进这个键，这份对象的依赖表记的就是那棵树的
+文件：树还在，构建只是悄悄读了陌生人的头文件；树没了（分支收掉时它一定会没），ninja 手上就多出一条
+不存在的输入，那条边从此每一次构建都被判脏、又每一次都命回同一条记录 —— 构建不再幂等，而一行业务
+代码都没改。跨工作树的共享正是这么丢掉的：换来的是真实的那份依赖表，代价是每棵新树第一次全量。
+
+CCACHE_BASEDIR=<这棵树的根> 仍然给：它把树内的绝对路径在哈希输入里抹成相对，于是换一个位置放同一棵
+树时诊断文字与命令行的形态不变。两条都是每次调用的环境变量：没有守护进程，谁先起过服务都不影响
+这一棵。
 
 点名（MMDM_COMPILER_CACHE=ccache）而工具不在盘上、或者这个构建不许用缓存，都是
 CompilerCacheRefused（调用方失败）；auto 而工具不在盘上则响亮 skip：一行说清，构建照常。
@@ -113,7 +119,7 @@ class Selection(object):
             self.variables = {
                 "CCACHE_DIR": cache_dir,
                 "CCACHE_BASEDIR": root,
-                "CCACHE_NOHASHDIR": "true",
+                "CCACHE_HASHDIR": "true",
                 "CCACHE_MAXSIZE": DEFAULT_MAX_SIZE,
             }
 
