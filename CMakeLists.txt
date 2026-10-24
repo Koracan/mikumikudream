@@ -30,7 +30,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 # 每个 configure 都重写 <build>/compile_commands.json —— clangd（Zed 内置那个）的编译数据库。
-# clangd 不继承 vcvars 的环境（INCLUDE、VCINSTALLDIR 都不在），它只信数据库里每个 TU 的
+# clangd 不继承构建时的编译器环境（INCLUDE、VCINSTALLDIR 都不在），它只信数据库里每个 TU 的
 # 真实 flag / 宏 / include 路径；没有这份数据库，LSP 里每个 #include 都是 file not found。
 # 只碰 IDE 侧，不改任何编译与链接产物（exe 逐字节可复现那份判据不受影响）。
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)

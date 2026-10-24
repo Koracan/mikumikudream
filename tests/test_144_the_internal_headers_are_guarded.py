@@ -169,8 +169,8 @@ def generated_unit(header, directory):
 
 
 def compiler_environment(toolchain):
-    """这台机器上一次 vcvars 要十几秒，而本模块要编十几份见证，所以整套环境只问 cmake_driver 一次
-    （它按 vcvars 自己的身份缓存那份读回来的环境，见 ADR-0050）"""
+    """本模块要编十几份见证，所以整套环境只问 cmake_driver 一次；那是它当场解析出来的两个变量
+    （VCToolsInstallDir 与 LIB），不是一份读回来的快照（见 ADR-0059）"""
     if os.name != "nt":
         return dict(os.environ)
     try:

@@ -249,12 +249,13 @@ def build(log=print):
         raise vendor_refs.VendorRefFetchError("the toolchain is not there (%s): %s" % (exc.label, exc.path))
     ok, detail = toolchain.compiler_present()
     if not ok:
-        raise vendor_refs.VendorRefFetchError("no cl.exe on PATH after vcvars (%s)" % detail)
+        raise vendor_refs.VendorRefFetchError("no clang-cl on PATH (%s)" % detail)
     build_dir = os.path.join(source, "build")
     log("[INFO] configure %s -> %s" % (source, build_dir))
     rc = toolchain.run([toolchain.cmake, "-S", source, "-B", build_dir, "-G", "Ninja",
                         '-DCMAKE_MAKE_PROGRAM="%s"' % toolchain.ninja,
-                        "-DCMAKE_BUILD_TYPE=Release"], cwd=source).returncode
+                        "-DCMAKE_BUILD_TYPE=Release"] + toolchain.compiler_args(),
+                       cwd=source).returncode
     if rc != 0:
         raise vendor_refs.VendorRefFetchError("configure failed (rc=%d); the build was not attempted" % rc)
     log("[INFO] build saba_dump + saba_mmdphysics_bullet_compile_check")

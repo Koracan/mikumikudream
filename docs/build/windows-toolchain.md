@@ -2,7 +2,7 @@
 
 构建入口不认识「这台机器上 VS 装在哪」。编译器、cmake、ninja 都从 `PATH` 上来（mise 的 `[tools]`），
 MSVC 与 SDK 的那四个工具路径每次 configure 之前由 `vswhere` 与一条注册表查询当场解析，**不落缓存**。
-没有开发人员命令提示符这一步：不需要 `vcvars`，也不存在任何「读回来的环境」。
+没有开发人员命令提示符这一步：不需要任何环境捕获，也不存在任何「读回来的环境」。
 
 ## 编译器与 cmake/ninja 从 mise 来
 
@@ -15,6 +15,8 @@ MSVC 与 SDK 的那四个工具路径每次 configure 之前由 `vswhere` 与一
 | `ninja` | `ninja = "1.13.2"` | mise |
 
 依赖通道的注入吃的是 CMake 4.3 的两个未文档化变量，所以 CMake 的版本是构建正确性的一部分，不能随手升。
+依赖行由编译器自己的 `/showIncludes` 给出，注入挂在顶层 `project()` 的末尾；已知边界与理由见
+ADR-0058。
 
 构建入口比较 `PATH` 上 `clang-cl` 自报的 maj.min 与 `[tools]` 里声明的那个；不一致只打一行 `[WARN]`，
 退出码不变 —— 一次 mise 升级不该把一次改动判红。别的平台上没有这段比较：编译器从 `PATH` 上取
