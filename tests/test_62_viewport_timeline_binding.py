@@ -73,11 +73,12 @@ VIEWPORT = re.compile(
     r"uploads=(?P<uploads>\d+) upload_identity=(?P<upload_identity>\S+) "
     r"upload_frame=(?P<upload_frame>-?\d+) upload_vertex_bytes=(?P<upload_vertex_bytes>\d+) "
     r"dirty=(?P<dirty>[01]) ledger=(?P<ledger>\S+) flushed=(?P<flushed>[01])$")
-TIMELINE = re.compile(
-    r"^\[TIMELINE\] window op (?P<index>\d+) slider=(?P<slider>-?\d+) frame=(?P<frame>-?\d+) "
+TIME_VIEW = re.compile(
+    r"^\[TIME-VIEW\] window op (?P<index>\d+) cursor=(?P<cursor>-?\d+) frame=(?P<frame>-?\d+) "
     r"session_frame=(?P<session_frame>-?\d+) matched=(?P<matched>[01]) start=(?P<start>-?\d+) "
     r"end=(?P<end>-?\d+) load_end=(?P<load_end>-?\d+) playing=(?P<playing>[01]) "
-    r"has_session=(?P<has_session>[01]) cache=(?P<cache>\S+) error=(?P<error>.*)$")
+    r"has_session=(?P<has_session>[01]) rows=(?P<rows>\d+) zoom=(?P<zoom>\d+) scroll=(?P<scroll>-?\d+) "
+    r"filter_all=(?P<filter_all>[01]) line_x=(?P<line_x>-?\d+) cache=(?P<cache>\S+) error=(?P<error>.*)$")
 PROBE_INFO = re.compile(
     r"^\[INFO\] gui window probe: platform=(?P<platform>\S+) window=(?P<window>\S+) "
     r"viewport=(?P<width>\d+)x(?P<height>\d+) ")
@@ -112,7 +113,7 @@ ACTION_LINE = re.compile(
 # 「这一行是不是我这一族」与「这一行长什么样」分开：前者认得出来、后者读不懂的时候要红。
 STEP_SIG = re.compile(r"^\[STEP\] ")
 VIEWPORT_SIG = re.compile(r"^\[VIEWPORT\] ")
-TIMELINE_SIG = re.compile(r"^\[TIMELINE\] ")
+TIME_VIEW_SIG = re.compile(r"^\[TIME-VIEW\] ")
 ACTION_SIG = re.compile(r"^\[OK\]\s+window action ")
 
 
@@ -270,7 +271,7 @@ def batch_digest(proc, index):
 
 
 def timelines(proc):
-    return _line_map(proc, TIMELINE_SIG, TIMELINE)
+    return _line_map(proc, TIME_VIEW_SIG, TIME_VIEW)
 
 
 def probe_info(proc):
@@ -417,7 +418,7 @@ class ProbeCase(unittest.TestCase):
         timeline = timelines(proc).get(index)
         self.assertIsNotNone(step, "the probe printed no [STEP] line for op #%d:\n%s" % (index, blob))
         self.assertIsNotNone(viewport, "op #%d is missing its [VIEWPORT] line:\n%s" % (index, blob))
-        self.assertIsNotNone(timeline, "op #%d is missing its [TIMELINE] line:\n%s" % (index, blob))
+        self.assertIsNotNone(timeline, "op #%d is missing its [TIME-VIEW] line:\n%s" % (index, blob))
 
         expected = account_line_of_a_step(step) if account_delta is None else account_delta
         #   几行账读的是产品自己那条算子的声明（a_reading）：读一次一行都不写，做一次恰好一行；被框架在

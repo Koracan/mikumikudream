@@ -14,7 +14,7 @@
     "一次调用一行账"那条判词拒的；viewport_ledger 在没有真窗口时具名拒绝，拒绝里说清为什么空账不是绿。
 三、"控件那一侧 vs 状态那一侧"写成两条算子答案的相等：一台真显示窗口上做完一串动作，逐格比
     widgets 那一侧与 state 那一侧；红时点名是哪一格不等。反证：同一串动作在
-    $MMDM_WINDOW_SYNC_HALF=off 的那一台上必须红，而且必须点名 timeline.frame —— 这一格就是
+    $MMDM_WINDOW_SYNC_HALF=off 的那一台上必须红，而且必须点名 time_view.frame —— 这一格就是
     "把游标报成会话帧"那种自证式答案过不去的地方（控件那一侧与状态那一侧分别读，改一处不许两边一起变）。
 四、flush 的答案在真窗口上判得住：dirty / frames / identity / batch_sha256 / uploads 与那一批真上传
     一致（真上传账从 viewport_ledger 那条读数来，不从 flush 自己那几句话来）。反证：把 flush 的
@@ -72,14 +72,14 @@ THE_SIX_FAMILIES = (
     ("console", ("visible", "executions", "text_sha256")),
     ("viewport", ("frame", "identity", "batch_sha256", "instances", "camera_matrix_sha256",
                   "pixel_width", "pixel_height", "batch_width", "batch_height")),
-    ("timeline", ("has_session", "frame", "start_frame", "end_frame", "slider_value", "interval_ms",
-                  "beat_count", "schedule_lag_ms")),
+    ("time_view", ("has_session", "frame", "start_frame", "end_frame", "rows", "zoom", "scroll",
+                    "filter_all", "line_x", "interval_ms", "beat_count", "schedule_lag_ms")),
     ("pixels", ("widget_width", "widget_height", "assembly_width", "assembly_height",
                 "picking_width", "picking_height", "matched")),
 )
 
 #: 原来那四格：票 06 之后一个不少（多出来的格是加法）。
-WIDGETS_PARTS = ("handovers", "geometry_handovers", "viewport", "timeline")
+WIDGETS_PARTS = ("handovers", "geometry_handovers", "viewport", "time_view")
 
 #: 反证用的那一格注入：它是这个产品里唯一能造出"控件停在旧批次"的坏法。
 SYNC_HALF_ENV = "MMDM_WINDOW_SYNC_HALF"
@@ -236,14 +236,14 @@ def accounting_problems(before, after, name):
 def the_cells(widgets, state):
     """控件那一侧与状态那一侧要相等的那几张格：(名字, 控件那一侧, 状态那一侧)。"""
     properties = widgets.get("properties") or {}
-    timeline = widgets.get("timeline") or {}
+    time_view = widgets.get("time_view") or {}
     #   画面那一批（viewport.frame / identity）不在下面这张表里：同步那一半只让控件格子跟上，画面那一半
     #   是"GPU 真收下那一批"，由 flush 与被驱动的那一侧决定（本模块另有三条判据判它）。
     cells = [
         ("properties.bone", properties.get("bone"), state.get("selected_bone")),
-        ("timeline.frame", timeline.get("frame"), state.get("frame")),
-        ("timeline.start_frame", timeline.get("start_frame"), state.get("start_frame")),
-        ("timeline.end_frame", timeline.get("end_frame"), state.get("end_frame")),
+        ("time_view.frame", time_view.get("frame"), state.get("frame")),
+        ("time_view.start_frame", time_view.get("start_frame"), state.get("start_frame")),
+        ("time_view.end_frame", time_view.get("end_frame"), state.get("end_frame")),
     ]
     #   这一格只在"有一根骨被选中"时才是同一件事：没有选中时面板说的是整份会话，
     #   拿它与"选中哪一根骨"比就是拿两件不同的事比。
@@ -484,14 +484,14 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
         self.assertTrue(self.walked, "that window answered nothing at all")
         self.assertEqual(self.problems, [], "\n".join(self.problems))
         for name, widgets, _state in self.walked:
-            print("[T185] after %-12s timeline.frame=%r properties.bone=%r"
-                  % (name, (widgets.get("timeline") or {}).get("frame"),
+            print("[T185] after %-12s time_view.frame=%r properties.bone=%r"
+                  % (name, (widgets.get("time_view") or {}).get("frame"),
                      (widgets.get("properties") or {}).get("bone")))
 
-        frames = [int((widgets.get("timeline") or {}).get("frame") or -1)
+        frames = [int((widgets.get("time_view") or {}).get("frame") or -1)
                   for _name, widgets, _state in self.walked]
         self.assertEqual(frames[-1], FAR_FRAME,
-                         "the timeline cursor never followed the frame this run set: %r" % (frames,))
+                         "the time view cursor never followed the frame this run set: %r" % (frames,))
 
     def test_taking_the_catch_up_seam_away_goes_red_and_names_the_cells(self):
         self.assertTrue(self.broken_problems,
@@ -499,7 +499,7 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
                         " - and a widget side computed from the state side would pass it forever"
                         % SYNC_HALF_ENV)
         named = "\n".join(self.broken_problems)
-        self.assertIn("timeline.frame", named,
+        self.assertIn("time_view.frame", named,
                       "the counter-proof has to name the widget's own cursor (that is where"
                       " 'the cursor is the session frame' would hide): %s"
                       % named[:1200])
@@ -564,14 +564,14 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
         self.assertTrue(self.walked, "that window answered nothing at all")
         self.assertEqual(self.problems, [], "\n".join(self.problems))
         for name, widgets, _state in self.walked:
-            print("[T185] after %-12s timeline.frame=%r properties.bone=%r"
-                  % (name, (widgets.get("timeline") or {}).get("frame"),
+            print("[T185] after %-12s time_view.frame=%r properties.bone=%r"
+                  % (name, (widgets.get("time_view") or {}).get("frame"),
                      (widgets.get("properties") or {}).get("bone")))
 
-        frames = [int((widgets.get("timeline") or {}).get("frame") or -1)
+        frames = [int((widgets.get("time_view") or {}).get("frame") or -1)
                   for _name, widgets, _state in self.walked]
         self.assertEqual(frames[-1], FAR_FRAME,
-                         "the timeline cursor never followed the frame this run set: %r" % (frames,))
+                         "the time view cursor never followed the frame this run set: %r" % (frames,))
 
     def test_taking_the_catch_up_seam_away_goes_red_and_names_the_cells(self):
         self.assertTrue(self.broken_problems,
@@ -579,7 +579,7 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
                         " - and a widget side computed from the state side would pass it forever"
                         % SYNC_HALF_ENV)
         named = "\n".join(self.broken_problems)
-        self.assertIn("timeline.frame", named,
+        self.assertIn("time_view.frame", named,
                       "the counter-proof has to name the widget's own cursor (that is where"
                       " 'the cursor is the session frame' would hide): %s"
                       % named[:1200])

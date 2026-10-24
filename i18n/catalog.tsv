@@ -61,8 +61,8 @@ action.view_preview_real_time	en	Real-time Preview
 action.view_preview_real_time	zh	实时预览
 action.view_reset_physics	en	Reset Physics
 action.view_reset_physics	zh	重置物理
-action.view_timeline	en	Timeline
-action.view_timeline	zh	时间轴
+action.view_timeline	en	Time view
+action.view_timeline	zh	时间视图
 action.view_viewport	en	Viewport
 action.view_viewport	zh	视口
 action_tip.build_ik_graph	en	Edit: derive a constraint graph from this model's own PMX IK and put it in the session (every bone with an enabled IK becomes one constraint), so that grabbing an IK bone can take a frame over. A graph carried by a project file comes first, an explicit derivation overrides it and becomes the new source, and a non-empty takeover account is refused by name unless force is asked for. It says where the graph comes from; it does not say the solver's order already matches MikuMikuDance's
@@ -113,8 +113,8 @@ action_tip.view_preview_real_time	en	View: real-time preview (the world keeps go
 action_tip.view_preview_real_time	zh	View：实时预览（世界带着此刻的状态继续走，不可复现；编辑时看的就是这一份）。当前状态见状态栏那一行的 preview= 一格。
 action_tip.view_reset_physics	en	View: reset physics (discard the world's history and reseed it on the frame the session stands on: the frame number does not move, the motion is untouched, and it is not an edit). It only does anything in the real-time preview - the export preview replays from the start frame on every read, so it has no history to discard there. The live cell is in the preview= field of the status bar line.
 action_tip.view_reset_physics	zh	View：重置物理（丢弃世界的历史，在会话此刻站的那一帧上重新播种：帧号不动、动作一个字节不动、不算一次编辑）。它只在实时预览下做事 —— 导出预览里每一次需要世界的读都从起始帧重放，那里没有历史可丢。当前这一格见状态栏那一行的 preview= 一格。
-action_tip.view_timeline	en	View: show/hide the timeline
-action_tip.view_timeline	zh	View：时间轴的显隐
+action_tip.view_timeline	en	View: show/hide the time view
+action_tip.view_timeline	zh	View：时间视图的显隐
 action_tip.view_viewport	en	View: show/hide the viewport
 action_tip.view_viewport	zh	View：视口的显隐
 console.hint	en	Python: one line at a time; it runs on the session in this window (print and the value of a bare expression come back here)
@@ -301,8 +301,8 @@ readme.walkthrough.note.view_preview_real_time	en	switch this session to the rea
 readme.walkthrough.note.view_preview_real_time	zh	把这个会话切到实时预览：世界带着此刻的状态继续走，不可复现 —— 编辑时看的就是这一份。此刻这一格见状态栏那一行的 preview= 一格。
 readme.walkthrough.note.view_reset_physics	en	discard the physics world's history and reseed it on the frame you are standing on, then carry on (the frame number does not move, the motion is untouched, and it is not an edit). It only does anything in the real-time preview - the export preview replays from the start frame on every read, so it has no history to discard there. The live cell is in the preview= field of the status bar line.
 readme.walkthrough.note.view_reset_physics	zh	丢弃物理世界的历史，在你此刻站的那一帧上重新播种，然后接着往下走（帧号不动、动作一个字节不动、不算一次编辑）。它只在实时预览下做事 —— 导出预览里每一次需要世界的读都从起始帧重放，那里没有历史可丢。此刻这一格见状态栏那一行的 preview= 一格。
-readme.walkthrough.note.view_timeline	en	show / hide the timeline (dragging its slider is scrubbing)
-readme.walkthrough.note.view_timeline	zh	显示 / 隐藏时间轴（拖它的滑块就是擦洗）
+readme.walkthrough.note.view_timeline	en	show / hide the time view (its columns are whole frames and its diamonds are the keys)
+readme.walkthrough.note.view_timeline	zh	显示 / 隐藏时间视图（列是整数帧，菱形是有键的格子）
 readme.walkthrough.note.view_viewport	en	show / hide the viewport
 readme.walkthrough.note.view_viewport	zh	显示 / 隐藏视口
 readme.walkthrough.order	en	  the order is the menu order: install the model first, then the motion, then scrub / key / save.
@@ -339,26 +339,28 @@ structure.kind.special_frame	en	Special frame
 structure.kind.special_frame	zh	特殊枠
 structure.kind.ungrouped	en	Ungrouped
 structure.kind.ungrouped	zh	未分组
-timeline.data	en	Frame %1: cache=%2 %3
-timeline.data	zh	帧 %1：cache=%2 %3
-timeline.data_no_model	en	Frame %1 (no model loaded: the frame number and the time are still real; data via --timeline-dump)
-timeline.data_no_model	zh	帧 %1（没有装载模型：帧号/时刻照样是真的；数据见 --timeline-dump）
-timeline.frame	en	Frame %1 / [%2..%3]
-timeline.frame	zh	帧 %1 / [%2..%3]
-timeline.hint	en	Timeline: drag the slider to scrub frame by frame, or press play (the data comes from the evaluator; headless exit --timeline-dump)
-timeline.hint	zh	时间轴：拖动滑块逐帧擦洗，或点播放（数据来自求值器，无头出口 --timeline-dump）
-timeline.no_session	en	No session: File -> New Project / Import PMX / VMD (the timeline only reads the session; without one there are no frames to scrub)
-timeline.no_session	zh	没有会话：文件 → 新建工程 / 导入 PMX · VMD
-timeline.no_session_short	en	No session
-timeline.no_session_short	zh	没有会话
-timeline.pause	en	Pause
-timeline.pause	zh	暂停
-timeline.play	en	Play
-timeline.play	zh	播放
-timeline.play_tooltip	en	Play / Pause
-timeline.play_tooltip	zh	播放 / 暂停
-timeline.time	en	t = %1 s (%3 fps)
-timeline.time	zh	t = %1 s（%3 fps）
+time_view.data	en	Frame %1: cache=%2 %3
+time_view.data	zh	帧 %1：cache=%2 %3
+time_view.filter_all	en	All rows
+time_view.filter_all	zh	全部行
+time_view.filter_all_tooltip	en	Show every row of the row model (off: only the selected row and the rows with keys)
+time_view.filter_all_tooltip	zh	显示行模型的每一行（关闭时只显示选中的行与有键的行）
+time_view.frame_tooltip	en	Frame number: type a whole frame number and press Enter to move the cursor there
+time_view.frame_tooltip	zh	帧号：键入整数帧号并回车，把游标移到那里
+time_view.no_session	en	No session: File -> New Project / Import PMX / VMD (the time view only reads the session; without one there are no rows and no keys)
+time_view.no_session	zh	没有会话：文件 → 新建工程 / 导入 PMX · VMD
+time_view.no_session_short	en	No session
+time_view.no_session_short	zh	没有会话
+time_view.pause	en	Pause
+time_view.pause	zh	暂停
+time_view.play	en	Play
+time_view.play	zh	播放
+time_view.play_tooltip	en	Play / Pause
+time_view.play_tooltip	zh	播放 / 暂停
+time_view.range	en	Frame %1 / [%2..%3]
+time_view.range	zh	帧 %1 / [%2..%3]
+time_view.time	en	t = %1 s (%3 fps)
+time_view.time	zh	t = %1 s（%3 fps）
 view.console	en	Python Console
 view.console	zh	Python 控制台
 view.console_tip	en	View: show/hide the Python console panel (hidden by default). It runs on the session in this window, shares one executor with the script entry, and keeps its namespace between executions.

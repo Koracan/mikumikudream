@@ -1,7 +1,7 @@
 #include "gui/shell.h"
 
 #include "gui/session_executor.h"
-#include "gui/timeline_panel.h"
+#include "gui/time_view.h"
 #include "gui/viewport.h"
 
 #include "session/phase_ledger.h"
@@ -14,20 +14,20 @@
 
 namespace mmdm::gui {
 
-void MainWindow::attach_the_timeline(bool seek) {
-    if (timeline_ == nullptr)
+void MainWindow::attach_the_time_view(bool seek) {
+    if (time_view_ == nullptr)
         return;
     if (TimelineSession *live = session_.timeline_session()) {
         const AppState state = session_.state();
         const int initial = state.frame >= 0 ? state.frame : state.start_frame;
         //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range / sync_timer。
-        if (!seek && timeline_->attached_to(live)) {
-            timeline_->show_frame(initial);
+        if (!seek && time_view_->attached_to(live)) {
+            time_view_->show_frame(initial);
             return;
         }
-        timeline_->attach_session(live, state.start_frame, state.end_frame, initial, seek);
+        time_view_->attach_session(live, state.start_frame, state.end_frame, initial, seek);
     } else {
-        timeline_->detach_session();
+        time_view_->detach_session();
     }
 }
 
@@ -55,7 +55,7 @@ void MainWindow::sync_the_widgets_now() {
     //   同步那一半只有控件格子：选中行、属性字段、时间轴游标、状态栏那一格、菜单勾选。装配与交画面不
     //   在这里 —— 画面那一半是 GPU 真收下那一批，由 flush 与被驱动的那一侧决定。
     sync_viewport_size();
-    attach_the_timeline(false);
+    attach_the_time_view(false);
     refresh_panels();
     if (status_ != nullptr && session_.has_session())
         status_->showMessage(QString::fromUtf8(("session:" + session_.state_text()).c_str()));
@@ -84,13 +84,13 @@ void MainWindow::show_the_session_now() {
 }
 
 void MainWindow::show_the_session_now(ViewportScene &&next) {
-    if (timeline_ != nullptr) {
+    if (time_view_ != nullptr) {
         if (TimelineSession *live = session_.timeline_session()) {
             const AppState state = session_.state();
             const int initial = state.frame >= 0 ? state.frame : state.start_frame;
-            timeline_->attach_session(live, state.start_frame, state.end_frame, initial);
+            time_view_->attach_session(live, state.start_frame, state.end_frame, initial);
         } else {
-            timeline_->detach_session();
+            time_view_->detach_session();
         }
     }
     hand_over_session_scene(std::move(next));
@@ -124,16 +124,16 @@ bool MainWindow::resident_beat_wanted() const {
 }
 
 void MainWindow::sync_resident_beat() {
-    if (timeline_ == nullptr)
+    if (time_view_ == nullptr)
         return;
     const bool wanted = resident_beat_wanted();
     if (wanted == resident_beat_installed_)
         return;
     resident_beat_installed_ = wanted;
     if (wanted) {
-        timeline_->set_resident_beat([this]() { this->resident_world_beat(); });
+        time_view_->set_resident_beat([this]() { this->resident_world_beat(); });
     } else {
-        timeline_->set_resident_beat(std::function<void()>());
+        time_view_->set_resident_beat(std::function<void()>());
     }
 }
 

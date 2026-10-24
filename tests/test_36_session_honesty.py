@@ -42,14 +42,16 @@ CAM_REENCODED_BYTES = 379
 CAM_SOURCE_BYTES = 416
 CAM_FIRST_DIFFERENCE = 367
 PANEL_LINE = re.compile(
-    r"^\[OK\] gui timeline panel: slider=(?P<slider>\d+) value=(?P<value>-?\d+) frame=(?P<frame>-?\d+) "
+    r"^\[OK\] gui time view: rows=(?P<rows>\d+) zoom=(?P<zoom>\d+) scroll=(?P<scroll>-?\d+) "
+    r"scroll_row=(?P<scroll_row>-?\d+) filter_all=(?P<filter_all>\d) line_x=(?P<line_x>-?\d+) "
+    r"frame=(?P<frame>-?\d+) "
     r"start=(?P<start>-?\d+) end=(?P<end>-?\d+) playing=(?P<playing>\d) "
     r"interval_ms=(?P<interval_ms>\d+\.\d+) beat_count=(?P<beat_count>-?\d+) "
     r"schedule_lag_ms=(?P<schedule_lag_ms>-?\d+) "
     r"time=(?P<time>\S+) seconds=(?P<seconds>\S+) cache=(?P<cache>\S+) has_session=(?P<has_session>\d) "
     r"edit_records=(?P<edit_records>\d+) bone=(?P<bone>\S*) vertex=(?P<vertex>\S*) "
     r"digest=(?P<digest>\S*) error=(?P<error>.*?) load_end=(?P<load_end>-?\d+) "
-    r"identity=(?P<identity>\S*) ?$")
+    r"identity=(?P<identity>\S*) frame_error=(?P<frame_error>.*)$")
 INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_GIZMO_FLIP_AXIS",
               "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_GIZMO_WIDGET_CORRUPT", "MMDM_PICK_IGNORE_BOUNDS",

@@ -102,6 +102,13 @@ struct AppState {
     bool dirty = false;
 };
 
+//   选中的那个键：行身份 + 帧。它归会话持有：算子可读写、不进撤销栈、不进工程文件、也不跨会话。
+struct AppSelectedKey {
+    bool present = false;
+    std::string row;
+    int frame = -1;
+};
+
 struct AppPose {
     bool ok = false;
     int frame = 0;
@@ -461,6 +468,7 @@ class AppSession : public mmdm::SessionMarker {
     const AppCarriedEvidence &carried_evidence() const { return carried_; }
     GizmoSession &gizmo() { return gizmo_; }
     const GizmoSession &gizmo() const { return gizmo_; }
+    AppSelectedKey selected_key() const { return selected_key_; }
     AppPose selected_pose();
     //   读已经算好的那一帧的姿势：没算过就答 ok=false 并说清这一帧还没算，不去把世界推一帧。
     AppPose pose_if_computed();
@@ -531,6 +539,8 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome build_ik_graph(bool force, const std::string &action = std::string());
     AppOutcome edit_pose(const std::string &component, double value, const std::string &action = std::string());
     AppOutcome keypose(const std::string &bone_name, int frame, const std::string &action = std::string());
+    AppOutcome select_key(const std::string &row, int frame, const std::string &action = std::string());
+    AppOutcome delete_key(const std::string &action = std::string());
     AppOutcome undo(const std::string &action = std::string());
     AppOutcome redo(const std::string &action = std::string());
     AppOutcome set_preview(const std::string &name, const std::string &action = std::string());
@@ -631,6 +641,7 @@ class AppSession : public mmdm::SessionMarker {
     std::vector<std::string> account_;
     std::vector<std::string> record_;
     AppOutcome select_row(const std::string &row, const std::string &action = std::string());
+    AppSelectedKey selected_key_;
 };
 
 }

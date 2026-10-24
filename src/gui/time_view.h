@@ -1,0 +1,289 @@
+#pragma once
+
+#include "session/row_model.h"
+#include "session/timeline.h"
+
+#include <QtCore/QString>
+#include <QtWidgets/QWidget>
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+class QCheckBox;
+class QLabel;
+class QLineEdit;
+class QTimer;
+class QToolButton;
+
+namespace mmdm {
+namespace gui {
+
+class AppSession;
+
+//   格子那一半：行名一列，整数帧一列一列，有键的格子一个菱形，游标那一帧一条竖线。它不持有会话，
+//   画什么由外面交进来；点击只交出去"点到了哪一格"，谁去改会话不是它的事。
+class TimeGrid : public QWidget {
+  public:
+    explicit TimeGrid(QWidget *parent = nullptr);
+
+    static const char *object_name() { return "mmdm_time_view_grid"; }
+
+    static constexpr int kLabelWidth = 168;
+    static constexpr int kRowHeight = 16;
+    static constexpr int kRulerHeight = 14;
+
+    struct Cell {
+        std::string identity;
+        int frame = 0;
+        int x = 0;
+    };
+
+    void set_rows(const std::vector<Row> &rows, const std::vector<int> &visible);
+    void set_range(int start_frame, int end_frame);
+    void set_view(int px_per_frame, int scroll_frame, int scroll_row, int cursor_frame);
+
+    const std::vector<Cell> &cells() const { return cells_; }
+    //   真的画在格子里的那几格：行在可视那一段里、帧列也在可视那一段里（外面那几格画不出来）。
+    std::vector<Cell> visible_cells() const;
+    struct ChildName {
+        std::string name;
+        std::string kind;
+    };
+    int line_x() const { return line_x_; }
+    int px_per_frame() const { return px_per_frame_; }
+    int scroll_frame() const { return scroll_frame_; }
+    int scroll_row() const { return scroll_row_; }
+    int visible_rows() const { return static_cast<int>(visible_.size()); }
+    int rows_on_screen() const;
+    int columns_on_screen() const;
+    int x_of_frame(int frame) const;
+    int frame_of_x(int x) const;
+    int row_at(int y) const;
+    std::string identity_of_row(int row) const;
+    const Cell *cell_of(int row, int frame) const;
+
+    void set_cell_clicked(std::function<void(const std::string &, int)> callback) {
+        cell_clicked_ = std::move(callback);
+    }
+    void set_frame_clicked(std::function<void(int)> callback) { frame_clicked_ = std::move(callback); }
+    void set_delete_pressed(std::function<void()> callback) { delete_pressed_ = std::move(callback); }
+    //   滚轮是纯呈现的输入：缩放、横向滚帧、纵向滚行各一条，谁改那三格不是它的事。
+    void set_wheel_moved(std::function<void(int notches)> callback) { wheel_moved_ = std::move(callback); }
+    long long delete_presses() const { return delete_presses_; }
+    bool send_key(int key);
+
+  protected:
+    void paintEvent(QPaintEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+
+  private:
+    void rebuild_cells();
+
+    std::vector<Row> rows_;
+    std::vector<int> visible_;
+    std::vector<Cell> cells_;
+    int px_per_frame_ = 8;
+    int scroll_frame_ = 0;
+    int scroll_row_ = 0;
+    int cursor_frame_ = 0;
+    int start_frame_ = 0;
+    int end_frame_ = 0;
+    int line_x_ = 0;
+    long long delete_presses_ = 0;
+    std::function<void(const std::string &, int)> cell_clicked_;
+    std::function<void(int)> frame_clicked_;
+    std::function<void()> delete_pressed_;
+    std::function<void(int)> wheel_moved_;
+};
+
+//   时间视图：头部是播放按钮、帧号输入框与帧/时间读数，下面那一半是格子。缩放、滚动与行过滤是这一扇
+//   窗口自己的状态：不进撤销栈、不进工程文件、换一份会话就回默认。
+class TimeView : public QWidget {
+  public:
+    explicit TimeView(QWidget *parent = nullptr);
+    ~TimeView() override;
+
+    static const char *const kPlayName;
+    static const char *const kFrameName;
+    static const char *const kRangeName;
+    static const char *const kTimeName;
+    static const char *const kFilterName;
+    static const char *const kDataName;
+
+    static constexpr int kDefaultPxPerFrame = 8;
+    static constexpr int kMinPxPerFrame = 3;
+    static constexpr int kMaxPxPerFrame = 48;
+
+    //   seek=false：只让游标那一格跟上，不把世界推到这一帧（推世界是装配的事，不是控件的事）。
+    void attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame, bool seek = true);
+    void show_frame(int frame);
+    //   已经挂在这一份会话上时，"游标跟上"只是移游标：重挂会再走一次 set_range / sync_timer，那不是移游标。
+    bool attached_to(const TimelineSession *session) const { return session_ == session; }
+    void detach_session();
+    void refresh(AppSession &session);
+    void retranslate();
+
+    void set_range(int start_frame, int end_frame);
+    int start_frame() const { return start_; }
+    int end_frame() const { return end_; }
+    int load_end_frame() const { return load_end_frame_; }
+
+    void set_scrub_callback(std::function<void(int)> callback) { scrub_callback_ = std::move(callback); }
+    void set_resident_beat(std::function<void()> beat);
+
+    void set_frame(int frame);
+    int frame() const { return frame_; }
+    void play();
+    void pause();
+    void toggle_play();
+    bool playing() const { return playing_; }
+    void tick();
+
+    int schedule_lag_ms() const { return schedule_lag_ms_; }
+    int beat_count() const { return beat_count_; }
+
+    //   窗口私有的那三格。它们是纯呈现：不进撤销栈、不进工程文件、也不进会话账。
+    struct Display {
+        int px_per_frame = kDefaultPxPerFrame;
+        int scroll_frame = 0;
+        int scroll_row = 0;
+        bool filter_all = false;
+    };
+    Display display() const;
+    //   wanted 里为 -1 的那几格不动（只改被点名的那一格）。返回这一次真的变了的格数。
+    int set_display(int px_per_frame, int scroll_frame, int scroll_row, int filter_all);
+    bool filter_all() const { return filter_all_; }
+
+    //   帧号输入框提交一格文本。ok=false 时 problem 点名那段文本，游标与游标后面的世界一个字节都没动。
+    struct FrameSubmission {
+        bool ok = false;
+        int frame = 0;
+        std::string problem;
+    };
+    FrameSubmission submit_frame_text(const QString &text);
+    QString frame_text() const;
+
+    //   点一格：格子真的在那里才算。组与模型那两行是合计行（跳帧，但不选键）。
+    enum class CellClick { Unknown, Aggregate, Selected };
+    CellClick click_cell(const std::string &identity, int frame);
+    void set_cell_clicked(std::function<void(const std::string &, int)> callback);
+    void set_delete_pressed(std::function<void()> callback);
+    bool send_key(int key);
+    long long delete_presses() const;
+
+    TimeGrid *grid() const { return grid_; }
+
+    struct Report {
+        int frame = 0;
+        int start_frame = 0;
+        int end_frame = 0;
+        int load_end_frame = 0;
+        bool playing = false;
+        std::string interval_ms;
+        std::string time_text;
+        std::string seconds_text;
+        std::string cache;
+        std::string identity;
+        std::string digest;
+        std::string bone_sha256;
+        std::string vertex_sha256;
+        std::string edit_identity;
+        long long edit_records = 0;
+        bool has_session = false;
+        std::string error;
+        std::string frame_text_error;
+        int rows = 0;
+        int zoom = kDefaultPxPerFrame;
+        int scroll_frame = 0;
+        int scroll_row = 0;
+        bool filter_all = false;
+        int line_x = 0;
+    };
+    const Report &report() const { return report_; }
+    QString report_line() const;
+
+    //   这一格是时间视图自己的读数：画出来的行、菱形与竖线，加上那三格窗口私有的状态。
+    struct LiveReading {
+        bool has_session = false;
+        bool has_model = false;
+        int frame = 0;
+        int start_frame = 0;
+        int end_frame = 0;
+        int line_x = 0;
+        int px_per_frame = kDefaultPxPerFrame;
+        int scroll_frame = 0;
+        int scroll_row = 0;
+        bool filter_all = false;
+        int rows_on_screen = 0;
+        int columns_on_screen = 0;
+        std::vector<std::string> identities;
+        std::vector<std::string> row_model_identities;
+        bool identities_are_the_row_model = false;
+        std::vector<TimeGrid::Cell> cells;
+        std::size_t cells_total = 0;
+        std::vector<TimeGrid::ChildName> children;
+        std::string selected_row;
+        bool selected_key_present = false;
+        std::string selected_key_row;
+        int selected_key_frame = -1;
+        bool playing = false;
+        std::string frame_text;
+        std::string frame_text_error;
+    };
+    LiveReading live_reading(AppSession &session) const;
+
+  private:
+    void apply_frame(int frame, bool sync_text);
+    void refresh_labels();
+    void rebuild_rows(TimelineSession *live, const std::string &selected_row);
+    void sync_view();
+    void sync_range_from_session();
+    void sync_timer();
+    void arm_beat_clock();
+    void advance_beat_schedule();
+    void land_a_frame(int frame);
+    int clamp_scroll_frame(int frame) const;
+    int clamp_scroll_row(int row) const;
+
+    TimeGrid *grid_ = nullptr;
+    QToolButton *play_button_ = nullptr;
+    QLineEdit *frame_edit_ = nullptr;
+    QLabel *range_label_ = nullptr;
+    QLabel *time_label_ = nullptr;
+    QCheckBox *filter_box_ = nullptr;
+    QLabel *data_label_ = nullptr;
+    QTimer *timer_ = nullptr;
+    TimelineSession *session_ = nullptr;
+    std::vector<Row> rows_;
+    std::vector<int> visible_;
+    std::string selected_row_;
+    std::string row_model_selected_;
+    int start_ = 0;
+    int end_ = 0;
+    int load_end_frame_ = 0;
+    int frame_ = 0;
+    bool playing_ = false;
+    bool filter_all_ = false;
+    int px_per_frame_ = kDefaultPxPerFrame;
+    int scroll_frame_ = 0;
+    int scroll_row_ = 0;
+    std::string frame_text_error_;
+    std::function<void()> resident_beat_;
+    std::int64_t beat_anchor_ns_ = 0;
+    int beat_count_ = 0;
+    int schedule_lag_ms_ = 0;
+    std::function<void(int)> scrub_callback_;
+    std::function<void(const std::string &, int)> cell_clicked_;
+    std::function<void()> delete_pressed_;
+    Report report_;
+};
+
+std::string time_view_reading_json(const std::string &surface, const TimeView::LiveReading &reading);
+
+}
+}

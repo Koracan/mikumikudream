@@ -4,7 +4,7 @@
 #include "gui/screenshot.h"
 #include "gui/session_executor.h"
 #include "gui/shell.h"
-#include "gui/timeline_panel.h"
+#include "gui/time_view.h"
 #include "io/json_writer.h"
 
 #include <QtCore/QByteArray>
@@ -15,7 +15,8 @@
 #include <QtGui/QGuiApplication>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QLabel>
-#include <QtWidgets/QSlider>
+#include <QtWidgets/QCheckBox>
+#include <QtWidgets/QLineEdit>
 #include <QtWidgets/QToolButton>
 
 #include <algorithm>
@@ -285,12 +286,10 @@ WidgetLine find_named(const QMainWindow &window, const char *name, const char *w
     if (QToolButton *button = qobject_cast<QToolButton *>(found)) {
         extra = QString::fromUtf8("text='%1'").arg(button->text());
     }
-    if (QSlider *slider = qobject_cast<QSlider *>(found)) {
-        extra = QString::fromUtf8("value=%1 range=[%2..%3]")
-                    .arg(slider->value())
-                    .arg(slider->minimum())
-                    .arg(slider->maximum());
-    }
+    if (QLineEdit *box = qobject_cast<QLineEdit *>(found))
+        extra = QString::fromUtf8("text='%1'").arg(box->text());
+    if (QCheckBox *box = qobject_cast<QCheckBox *>(found))
+        extra = QString::fromUtf8("text='%1' checked=%2").arg(box->text()).arg(box->isChecked() ? 1 : 0);
     out.ok = true;
     out.line = std::string("[OK]   ") + name + " [" + what + "]: found=1 " + extra.toStdString();
     return out;
@@ -311,9 +310,10 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
         std::fflush(stderr);
         return 1;
     }
-    TimelinePanel *panel = window.timeline();
+    TimeView *panel = window.time_view();
     if (panel == nullptr) {
-        std::fprintf(stderr, "[FAIL] gui timeline probe: no widget with objectName=mmdm_timeline in the main window\n");
+        std::fprintf(stderr,
+                     "[FAIL] gui timeline probe: no widget with objectName=mmdm_time_view in the main window\n");
         return 1;
     }
 
@@ -348,13 +348,13 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
             " logic are judged (the frame number and the time are still real)\n");
     }
     const std::vector<std::pair<std::string, std::string>> widgets = {
-        {"mmdm_timeline", "the timeline widget (the placeholder here was replaced by a real one)"},
-        {TimelinePanel::kPlayName, "the play/pause button"},
-        {TimelinePanel::kSliderName, "the frame-by-frame scrub slider"},
-        {TimelinePanel::kFrameName, "the frame number label"},
-        {TimelinePanel::kTimeName, "the time label (the rational mapping frame number -> seconds)"},
-        {TimelinePanel::kDataName,
-         "the data line (frame number / cache / the frame's digest and the batch's identity)"},
+        {"mmdm_time_view", "the time view widget (the frame columns, the diamonds and the cursor line)"},
+        {TimeView::kPlayName, "the play/pause button"},
+        {TimeView::kFrameName, "the frame number box (type a whole frame number and submit it)"},
+        {TimeView::kRangeName, "the frame readout (which frame, and the live range)"},
+        {TimeView::kTimeName, "the time label (the rational mapping frame number -> seconds)"},
+        {TimeView::kFilterName, "the row filter switch (all rows / the selected row and the rows with keys)"},
+        {TimeView::kDataName, "the data line (frame number / cache / the frame's digest and the batch's identity)"},
     };
     int missing = 0;
     for (const auto &entry : widgets) {
@@ -417,10 +417,10 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
 int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
     QApplication app(argc, argv);
     MainWindow window;
-    TimelinePanel *panel = window.timeline();
+    TimeView *panel = window.time_view();
     if (panel == nullptr) {
         std::fprintf(stderr,
-                     "[FAIL] gui timeline window: no widget with objectName=mmdm_timeline in the main window\n");
+                     "[FAIL] gui timeline window: no widget with objectName=mmdm_time_view in the main window\n");
         return 1;
     }
     std::unique_ptr<TimelineSession> session;

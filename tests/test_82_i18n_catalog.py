@@ -398,25 +398,28 @@ class LanguageSelectionTest(unittest.TestCase):
         for code in ("zh", "en"):
             proc, block = self.loaded(**env_for(code))
             panels = block["panels"]
-            self.assertEqual(text_of(self.table, "timeline.no_session", code), panels["timeline_data"],
-                             "the timeline cell is not the %s column of the catalog: %r" % (code, panels["timeline_data"]))
+            self.assertEqual(text_of(self.table, "time_view.no_session", code), panels["time_view_data"],
+                             "the time view cell is not the %s column of the catalog: %r" % (code, panels["time_view_data"]))
             self.assertEqual(text_of(self.table, "prop.no_session", code), panels["properties_state"],
                              "the properties-panel cell is not the %s column of the catalog: %r" % (code, panels["properties_state"]))
-            tip_row = text_of(self.table, "timeline.play_tooltip", code)
-            interval = "".join(char for char in panels["timeline_play_tip"] if char.isdigit())
-            self.assertEqual(tip_row.replace("%1", interval), panels["timeline_play_tip"],
+            self.assertEqual(text_of(self.table, "time_view.play_tooltip", code), panels["time_view_play_tip"],
                              "the tooltip of the play button is not the %s column of the catalog: %r"
-                             % (code, panels["timeline_play_tip"]))
+                             % (code, panels["time_view_play_tip"]))
             self.assertEqual(text_of(self.table, "export.progress.tooltip", code),
                              panels["progress_tip"],
                              "the tooltip of the progress cell is not the %s column of the catalog: %r"
                              % (code, panels["progress_tip"]))
-            self.assertEqual(text_of(self.table, "timeline.play", code), panels["timeline_play"],
-                             "the text of the play button is not the %s column of the catalog: %r" % (code, panels["timeline_play"]))
-            self.assertEqual(text_of(self.table, "timeline.no_session_short", code),
-                             panels["timeline_frame"],
-                             "the timeline frame-number cell is not the %s column of the catalog: %r"
-                             % (code, panels["timeline_frame"]))
+            self.assertEqual(text_of(self.table, "time_view.play", code), panels["time_view_play"],
+                             "the text of the play button is not the %s column of the catalog: %r" % (code, panels["time_view_play"]))
+            #   帧号那一格现在是输入框：它的文案是提示（目录里那一行），不是帧号本身。
+            self.assertEqual(text_of(self.table, "time_view.frame_tooltip", code),
+                             panels["time_view_frame_tip"],
+                             "the tooltip of the frame box is not the %s column of the catalog: %r"
+                             % (code, panels["time_view_frame_tip"]))
+            self.assertEqual(text_of(self.table, "time_view.filter_all", code),
+                             panels["time_view_filter"],
+                             "the text of the row filter switch is not the %s column of the catalog: %r"
+                             % (code, panels["time_view_filter"]))
             self.assertIn("no session yet", panels["properties_pose"],
                           "the pose line carries the session's own diagnosis (pose.problem), not interface copy: %r"
                           % panels["properties_pose"])
@@ -444,8 +447,8 @@ class LanguageSelectionTest(unittest.TestCase):
         for name, shown in block["tips"].items():
             self.assertEqual("action_tip." + key_suffix(name, ACTION_PREFIX), shown,
                              "when the catalog cannot be read, the status tip has to render the key itself: %r" % shown)
-        self.assertEqual("timeline.no_session", panels["timeline_data"],
-                         "when the catalog cannot be read, the timeline cell has to render the key itself: %r" % panels["timeline_data"])
+        self.assertEqual("time_view.no_session", panels["time_view_data"],
+                         "when the catalog cannot be read, the time view cell has to render the key itself: %r" % panels["time_view_data"])
 
     def catalog_without(self, victim):
         """把那一行从目录的副本里删掉：产品照常读一份目录，只是少了这一行。"""
@@ -479,8 +482,8 @@ class LanguageSelectionTest(unittest.TestCase):
         self.assertEqual(text_of(self.table, "export.progress.tooltip", "en"),
                          after["panels"]["progress_tip"],
                          "the progress-bar tooltip did not repaint after the click: %r" % after["panels"]["progress_tip"])
-        self.assertNotEqual(before["panels"]["timeline_data"], after["panels"]["timeline_data"],
-                            "the timeline cell did not repaint after the click: %r" % after["panels"]["timeline_data"])
+        self.assertNotEqual(before["panels"]["time_view_data"], after["panels"]["time_view_data"],
+                            "the time view cell did not repaint after the click: %r" % after["panels"]["time_view_data"])
         proc2, blocks2 = self.probe(**env_for("zh", clicks=2))
         back = blocks2["window i18n after-clicks clicks=2"]
         self.assertEqual("zh", back["head"]["language"],

@@ -33,7 +33,7 @@
 #include "gui/viewport.h"
 #include "gui/viewport_cli.h"
 #include "gui/shell.h"
-#include "gui/timeline_panel.h"
+#include "gui/time_view.h"
 #include "gui/usage_text.h"
 #include "registration/registration.h"
 #include "report/digest.h"

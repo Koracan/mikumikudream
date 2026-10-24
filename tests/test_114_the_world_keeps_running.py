@@ -114,7 +114,7 @@ def resident_calls(phases):
 
 
 def clock_cell(widgets, key, missing=-1):
-    block = widgets.get("timeline")
+    block = widgets.get("time_view")
     value = (block or {}).get(key) if isinstance(block, dict) else None
     return int(value) if isinstance(value, int) and not isinstance(value, bool) else missing
 

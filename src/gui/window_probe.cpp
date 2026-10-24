@@ -38,7 +38,7 @@
 #include "gui/viewport.h"
 #include "gui/viewport_cli.h"
 #include "gui/shell.h"
-#include "gui/timeline_panel.h"
+#include "gui/time_view.h"
 #include "gui/usage_text.h"
 #include "report/digest.h"
 #include "physics/physics_profile.h"
@@ -207,40 +207,40 @@ QString live_label_text(const mmdm::gui::MainWindow &window, const char *object_
     return text;
 }
 
-void print_timeline_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
-    const mmdm::gui::TimelinePanel *panel = window.timeline();
+void print_time_view_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
+    const mmdm::gui::TimeView *view = window.time_view();
     const mmdm::gui::AppState state = window.session().state();
     const int session_frame = state.frame;
-    const mmdm::gui::TimelinePanel::Report report =
-        panel != nullptr ? panel->report() : mmdm::gui::TimelinePanel::Report{};
-    const int panel_frame = panel != nullptr ? panel->frame() : -1;
-    const bool live_says_no_session = live_label_text(window, mmdm::gui::TimelinePanel::kFrameName) ==
-                                      mmdm::gui::i18n::tr("timeline.no_session_short");
+    const mmdm::gui::TimeView::Report report = view != nullptr ? view->report() : mmdm::gui::TimeView::Report{};
+    const int cursor = view != nullptr ? view->frame() : -1;
+    const bool live_says_no_session =
+        live_label_text(window, mmdm::gui::TimeView::kRangeName) == mmdm::gui::i18n::tr("time_view.no_session_short");
     const bool matched =
-        panel != nullptr && (report.has_session ? (panel_frame == session_frame)
-                                                : (!state.has_session && !report.has_session && panel_frame == 0 &&
-                                                   report.slider_value == 0 && report.start_frame == 0 &&
-                                                   report.end_frame == 0 && live_says_no_session));
-    std::printf("[TIMELINE] window op %d slider=%d frame=%d session_frame=%d matched=%d start=%d end=%d "
-                "load_end=%d playing=%d has_session=%d cache=%s error=%s\n",
-                static_cast<int>(index), report.slider_value, panel_frame, session_frame, matched ? 1 : 0,
-                report.start_frame, report.end_frame, report.load_end_frame, report.playing ? 1 : 0,
-                report.has_session ? 1 : 0, report.cache.c_str(), report.error.empty() ? "-" : report.error.c_str());
+        view != nullptr &&
+        (report.has_session ? (cursor == session_frame)
+                            : (!state.has_session && !report.has_session && cursor == 0 && report.rows == 0 &&
+                               report.start_frame == 0 && report.end_frame == 0 && live_says_no_session));
+    std::printf("[TIME-VIEW] window op %d cursor=%d frame=%d session_frame=%d matched=%d start=%d end=%d "
+                "load_end=%d playing=%d has_session=%d rows=%d zoom=%d scroll=%d filter_all=%d line_x=%d cache=%s "
+                "error=%s\n",
+                static_cast<int>(index), cursor, report.frame, session_frame, matched ? 1 : 0, report.start_frame,
+                report.end_frame, report.load_end_frame, report.playing ? 1 : 0, report.has_session ? 1 : 0,
+                report.rows, report.zoom, report.scroll_frame, report.filter_all ? 1 : 0, report.line_x,
+                report.cache.c_str(), report.error.empty() ? "-" : report.error.c_str());
 }
 
-void print_timeline_live_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
-    const mmdm::gui::TimelinePanel *panel = window.timeline();
-    const mmdm::gui::TimelinePanel::Report report =
-        panel != nullptr ? panel->report() : mmdm::gui::TimelinePanel::Report{};
-    const QString frame_label = live_label_text(window, mmdm::gui::TimelinePanel::kFrameName);
-    const QString time_label = live_label_text(window, mmdm::gui::TimelinePanel::kTimeName);
-    const QString data_label = live_label_text(window, mmdm::gui::TimelinePanel::kDataName);
-    const bool says_no_session = frame_label == mmdm::gui::i18n::tr("timeline.no_session_short");
+void print_time_view_live_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
+    const mmdm::gui::TimeView *view = window.time_view();
+    const mmdm::gui::TimeView::Report report = view != nullptr ? view->report() : mmdm::gui::TimeView::Report{};
+    const QString range_label = live_label_text(window, mmdm::gui::TimeView::kRangeName);
+    const QString time_label = live_label_text(window, mmdm::gui::TimeView::kTimeName);
+    const QString data_label = live_label_text(window, mmdm::gui::TimeView::kDataName);
+    const bool says_no_session = range_label == mmdm::gui::i18n::tr("time_view.no_session_short");
     const bool no_session = says_no_session && !report.has_session;
-    std::printf("[TIMELINE-LIVE] window op %d no_session=%d frame_label=%s time_label=%s data_label=%s "
-                "slider=%d range=%d..%d\n",
-                static_cast<int>(index), no_session ? 1 : 0, qPrintable(frame_label), qPrintable(time_label),
-                qPrintable(data_label), report.slider_value, report.start_frame, report.end_frame);
+    std::printf("[TIME-VIEW-LIVE] window op %d no_session=%d range_label=%s time_label=%s data_label=%s "
+                "cursor=%d range=%d..%d\n",
+                static_cast<int>(index), no_session ? 1 : 0, qPrintable(range_label), qPrintable(time_label),
+                qPrintable(data_label), report.frame, report.start_frame, report.end_frame);
 }
 
 void print_pixels_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome) {
@@ -747,8 +747,8 @@ StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_
         flushed = window.flush_viewport_uploads(kWindowProbeWaitMillis);
     }
     print_viewport_evidence(window, index, outcome, headless, flushed, report.conclusion_upload_sha256);
-    print_timeline_evidence(window, index);
-    print_timeline_live_evidence(window, index);
+    print_time_view_evidence(window, index);
+    print_time_view_live_evidence(window, index);
     print_pixels_evidence(window, index, outcome);
     print_navigation_evidence(window, index, outcome, nav_before);
     print_bone_pixel_evidence(window, index, outcome);

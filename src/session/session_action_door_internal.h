@@ -55,6 +55,10 @@ struct SessionLibraryDoor {
         return session.render_display(wanted);
     }
     static AppOutcome build_ik_graph(AppSession &session, bool force) { return session.build_ik_graph(force); }
+    static AppOutcome select_key(AppSession &session, const std::string &row, int frame) {
+        return session.select_key(row, frame);
+    }
+    static AppOutcome delete_key(AppSession &session) { return session.delete_key(); }
 };
 
 }

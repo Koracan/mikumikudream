@@ -65,15 +65,17 @@ PIXELS = re.compile(
     r"assembly=(?P<assembly_w>[0-9]+)x(?P<assembly_h>[0-9]+) "
     r"picking=(?P<picking_w>[0-9]+)x(?P<picking_h>[0-9]+) matched=(?P<matched>[01]) "
     r"assembly_aspect=(?P<assembly_aspect>[^ ]+) picking_aspect=(?P<picking_aspect>[^ ]+)$")
-TIMELINE = re.compile(
-    r"^\[TIMELINE\] window op (?P<index>[0-9]+) slider=(?P<slider>-?[0-9]+) frame=(?P<frame>-?[0-9]+) "
+TIME_VIEW = re.compile(
+    r"^\[TIME-VIEW\] window op (?P<index>[0-9]+) cursor=(?P<cursor>-?[0-9]+) frame=(?P<frame>-?[0-9]+) "
     r"session_frame=(?P<session_frame>-?[0-9]+) matched=(?P<matched>[01]) start=(?P<start>-?[0-9]+) "
     r"end=(?P<end>-?[0-9]+) load_end=(?P<load_end>-?[0-9]+) playing=(?P<playing>[01]) "
-    r"has_session=(?P<has_session>[01]) cache=(?P<cache>[^ ]+) error=(?P<error>.*)$")
-TIMELINE_LIVE = re.compile(
-    r"^\[TIMELINE-LIVE\] window op (?P<index>[0-9]+) no_session=(?P<no_session>[01]) "
-    r"frame_label=(?P<frame_label>.*?) time_label=(?P<time_label>.*?) "
-    r"data_label=(?P<data_label>.*?) slider=(?P<slider>-?[0-9]+) "
+    r"has_session=(?P<has_session>[01]) rows=(?P<rows>[0-9]+) zoom=(?P<zoom>[0-9]+) "
+    r"scroll=(?P<scroll>-?[0-9]+) filter_all=(?P<filter_all>[01]) line_x=(?P<line_x>-?[0-9]+) "
+    r"cache=(?P<cache>[^ ]+) error=(?P<error>.*)$")
+TIME_VIEW_LIVE = re.compile(
+    r"^\[TIME-VIEW-LIVE\] window op (?P<index>[0-9]+) no_session=(?P<no_session>[01]) "
+    r"range_label=(?P<range_label>.*?) time_label=(?P<time_label>.*?) "
+    r"data_label=(?P<data_label>.*?) cursor=(?P<cursor>-?[0-9]+) "
     r"range=(?P<range_start>-?[0-9]+)[.][.](?P<range_end>-?[0-9]+)$")
 PROPS = re.compile(
     r"^\[PROPS\] window op (?P<index>[0-9]+) bone=(?P<bone>-?[0-9]+) name='(?P<name>[^']*)' "
@@ -222,11 +224,11 @@ def pixels_lines(proc):
 
 
 def timelines(proc):
-    return _line_map(proc, TIMELINE)
+    return _line_map(proc, TIME_VIEW)
 
 
 def timeline_live(proc):
-    return _line_map(proc, TIMELINE_LIVE)
+    return _line_map(proc, TIME_VIEW_LIVE)
 
 
 def props(proc):
@@ -409,7 +411,7 @@ class ProbeCase(unittest.TestCase):
                              "when the size is zero matched must not be 1 (that would take 'no pixel' for green):\n%s" % px["raw"])
             self.assertEqual(picking, ("0", "0"), px["raw"])
         timeline = timelines(proc).get(index)
-        self.assertIsNotNone(timeline, "op #%d is missing its [TIMELINE] line:\n%s" % (index, blob))
+        self.assertIsNotNone(timeline, "op #%d is missing its [TIME-VIEW] line:\n%s" % (index, blob))
         if timeline_matched is not None:
             self.assertEqual(timeline["matched"], "1" if timeline_matched else "0", timeline["raw"])
         if timeline_has_session is not None:
@@ -417,13 +419,13 @@ class ProbeCase(unittest.TestCase):
                              timeline["raw"])
         if no_session_labels:
             live = timeline_live(proc).get(index)
-            self.assertIsNotNone(live, "op #%d is missing its [TIMELINE-LIVE] line:\n%s" % (index, blob))
+            self.assertIsNotNone(live, "op #%d is missing its [TIME-VIEW-LIVE] line:\n%s" % (index, blob))
             self.assertEqual(live["no_session"], "1",
-                             "the session is already empty but the live label of the timeline widget does not say 'no session': %s" % live["raw"])
-            self.assertTrue(live["frame_label"].strip(),
-                            "the session is already empty but the frame-number field is blank: %s" % live["raw"])
-            self.assertEqual(live["slider"], "0",
-                             "the session is already empty but the slider is still parked at the old position: %s" % live["raw"])
+                             "the session is already empty but the live label of the time view does not say 'no session': %s" % live["raw"])
+            self.assertTrue(live["range_label"].strip(),
+                            "the session is already empty but the frame readout is blank: %s" % live["raw"])
+            self.assertEqual(live["cursor"], "0",
+                             "the session is already empty but the cursor line is still parked at the old position: %s" % live["raw"])
             self.assertEqual((live["range_start"], live["range_end"]), ("0", "0"), live["raw"])
             self.assertEqual(timeline["has_session"], "0", timeline["raw"])
             self.assertEqual(timeline["matched"], "1", timeline["raw"])
@@ -465,7 +467,7 @@ class NewProjectResetTest(ProbeCase):
             no_session_labels=True, pixels_pair=None)
         self.assertEqual(step["command"], "new_project", step["raw"])
         self.assertEqual(timeline["frame"], "0", timeline["raw"])
-        self.assertEqual(timeline["slider"], "0", timeline["raw"])
+        self.assertEqual(timeline["cursor"], "0", timeline["raw"])
         self.assertIn("has_session=0", step["state"], step["raw"])
         before = timelines(self.proc)[3]
         self.assertEqual((before["matched"], before["has_session"], before["frame"]),

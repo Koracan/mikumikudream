@@ -45,7 +45,7 @@ const QVector<KeyWidget> &key_widgets();
 
 class Viewport;
 
-class TimelinePanel;
+class TimeView;
 
 class WindowSessionAccess;
 
@@ -58,7 +58,7 @@ class MainWindow : public QMainWindow {
 
     Viewport *viewport() const { return viewport_; }
 
-    TimelinePanel *timeline() const { return timeline_; }
+    TimeView *time_view() const { return time_view_; }
 
     AppSession &session() { return session_; }
     const AppSession &session() const { return session_; }
@@ -105,7 +105,7 @@ class MainWindow : public QMainWindow {
     QString help_panel_text() const;
 
     void sync_resident_beat();
-    void attach_the_timeline(bool seek);
+    void attach_the_time_view(bool seek);
     void sync_the_widgets_now();
     //   这一次用户级调用到第几层：按窗口算，不按 WindowSessionAccess 实例算（一扇窗口里不止一个
     //   实例：窗口自己、控制台、控制端口、探针/脚本）。
@@ -220,7 +220,7 @@ class MainWindow : public QMainWindow {
     bool resyncing_pixels_ = false;
     int pane_step_ = 0;
     bool pane_step_fired_ = false;
-    TimelinePanel *timeline_ = nullptr;
+    TimeView *time_view_ = nullptr;
     QDockWidget *dock_structure_ = nullptr;
     StructureTree *structure_tree_ = nullptr;
     QDockWidget *dock_properties_ = nullptr;

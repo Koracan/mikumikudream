@@ -80,6 +80,8 @@ bool AppSession::load_request(const TimelineRequest &request, const std::string 
         return false;
     session_ = std::move(fresh);
     phase_totals_reset();
+    //   换一份会话就回默认：选中的键是会话持有的一格，不跨会话。
+    selected_key_ = AppSelectedKey{};
     gizmo_.adopt(*session_, gizmo_request);
     model_path_ = model_path;
     motion_path_ = request.motion_path;
@@ -201,6 +203,7 @@ AppOutcome AppSession::new_project(const std::string &action) {
     session_.reset();
     phase_totals_reset();
     gizmo_.release_session();
+    selected_key_ = AppSelectedKey{};
     model_path_.clear();
     motion_path_.clear();
     project_path_.clear();

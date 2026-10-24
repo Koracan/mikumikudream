@@ -97,15 +97,16 @@ WINDOW_FIELDS = ("width", "height", "event_polls", "served", "dropped", "modal",
 # 「交了几次」是两本账：有人点名那几次，与控件像素变了那几次。票 06 之后这一块还带上活控件那四族
 # （属性面板字段 / 帮助面板文本 / console 执行计数 / 像素证据），原来那四格一个不少 ——
 # 所以这张表仍然是那个块的全部格。
-WIDGET_FIELDS = ("handovers", "geometry_handovers", "viewport", "timeline",
+WIDGET_FIELDS = ("handovers", "geometry_handovers", "viewport", "time_view",
                  "properties", "help", "console", "pixels")
 # pixel_* 是控件此刻那一对，batch_* 是这一批装配时用的那一对；两对相等 = 配得上
 WIDGET_VIEWPORT_FIELDS = ("frame", "identity", "batch_sha256", "instances",
                           "camera_matrix_sha256", "pixel_width", "pixel_height",
                           "batch_width", "batch_height")
-# interval_ms 是名义周期（1000/30），不是「这一拍等了多久」
-WIDGET_TIMELINE_FIELDS = ("has_session", "frame", "start_frame", "end_frame", "slider_value",
-                          "interval_ms", "beat_count", "schedule_lag_ms")
+# interval_ms 是名义周期（1000/30），不是「这一拍等了多久」；frame 是游标那条竖线站的那一帧
+WIDGET_TIME_VIEW_FIELDS = ("has_session", "frame", "start_frame", "end_frame", "rows", "zoom",
+                           "scroll", "filter_all", "line_x", "interval_ms", "beat_count",
+                           "schedule_lag_ms")
 
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 BATCH_IDENTITY = re.compile(

@@ -21,6 +21,10 @@ extern const char *const kSetLanguageOperatorName;
 //   窗口接输入的那几件事与窗口自己那三件事的算子名：注册仍只有 interface_layer_operators() 那一份清单。
 extern const char *const kStructureRowOperatorName;
 extern const char *const kStructureKeyOperatorName;
+extern const char *const kTimeCellOperatorName;
+extern const char *const kTimeKeyOperatorName;
+extern const char *const kTimeFrameOperatorName;
+extern const char *const kTimeDisplayOperatorName;
 extern const char *const kViewMouseOperatorName;
 extern const char *const kGizmoMouseOperatorName;
 extern const char *const kViewportKeyOperatorName;
@@ -54,6 +58,7 @@ extern const char *const kFlushOperatorName;
 extern const char *const kStructureViewOperatorName;
 //  键位表自己那一条读数：表里那几行，与菜单项此刻真的带着的那个组合。
 extern const char *const kKeymapOperatorName;
+extern const char *const kTimeViewOperatorName;
 
 std::vector<mmdm::Operator> interface_reading_operators();
 
