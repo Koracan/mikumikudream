@@ -24,14 +24,18 @@ for _path in (HERE, ROOT, os.path.join(ROOT, "tests"), os.path.join(ROOT, "tools
         sys.path.insert(0, _path)
 
 from test_13_gui_shell import gui_environment                       # noqa: E402 —— 哪一份窗口二进制只有那一份
-from test_59_window_wiring import (                                # noqa: E402 —— 夹具的位置与那条窗口算子的路只有那一份
+from test_59_window_wiring import (                                # noqa: E402 —— 夹具的位置、那条窗口算子的路、状态那几格怎么读，只有那一份
     FIXTURE_MODEL,
     FIXTURE_MOTION,
+    parse_state,
     run_script_probe,
-    steps,
     text_of,
 )
-from test_62_viewport_timeline_binding import call, ledger_cells_of  # noqa: E402 —— 上传账那几格怎么读只有那一份
+from test_62_viewport_timeline_binding import (                   # noqa: E402 —— 一条算子调用的实参怎么拼、STEP 那一行怎么读、上传账那几格怎么读，都只有那一份
+    call,
+    ledger_cells_of,
+    steps,
+)
 from test_178_the_camera_move_does_not_skin import skin_count_of    # noqa: E402 —— 蒙皮次数那一格只有那一份
 from test_92_control_port import Port                              # noqa: E402 —— 起窗口 / 发请求只有那一份
 
@@ -56,9 +60,25 @@ LOAD_COMMAND = ("import mmdm; mmdm.invoke_operator('open_model', path=%r)['data'
                 "mmdm.invoke_operator('set_preview', name='real-time')['data']"
                 % (FIXTURE_MODEL, FIXTURE_MOTION))
 
+
+def operator_line(the_operator, **params):
+    """一条算子调用的整条脚本语句：实参仍由 tests/test_62 的 call() 那一份拼（一个字节不抄）。
+
+    call() 交回的是这条调用的实参（test_62 自己在它的 script_file 里套上 mmdm.invoke_operator(...)），
+    不是一条语句。把实参整条当语句写进脚本，脚本自己在 import 之后就 SyntaxError —— 产品根本没跑起来，
+    而读数会把"产品没跑"报成"产品被判否"。所以那一层必须在这里补上。
+    """
+    return "mmdm.invoke_operator(%s)" % call(the_operator, **params)
+
+
 #: 窗口算子那一路要跑的那串调用：装载、换一帧、然后问账（账答的是最后那一次上传）。
-LEDGER_OPS = (call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION),
-              call("set_frame", frame=5), call("viewport_ledger"))
+LEDGER_OPS = (operator_line("open_model", path=FIXTURE_MODEL),
+              operator_line("open_motion", path=FIXTURE_MOTION),
+              operator_line("set_frame", frame=5),
+              operator_line("viewport_ledger"))
+
+#: 问账的那一条算子（它答的是最后那一次上传；STEP 那一行的 command 这一格就是它）。
+LEDGER_OP = "viewport_ledger"
 
 #: 真显示：这一族读数要一台**真窗口**（无头那一族没有 RHI，上传账是空的）。
 REAL_DISPLAY = {"QT_QPA_PLATFORM": "windows"}
@@ -119,9 +139,12 @@ def _ledger_reading():
     if proc.returncode != 0:
         raise AssertionError("the window probe did not run (rc=%s): %s"
                              % (proc.returncode, text_of(proc)[-400:]))
-    rows = [row for row in steps(proc) if row.get("action") == "upload_ledger"]
+    parsed = steps(proc)
+    rows = [parsed[index] for index in sorted(parsed)
+            if (parsed[index].get("command") or "") == LEDGER_OP]
     if not rows:
-        raise AssertionError("the window printed no upload_ledger answer at all: %s" % text_of(proc)[-400:])
+        raise AssertionError("the window printed no %s answer at all (that operator's STEP line is where"
+                             " the ledger's own numbers are): %s" % (LEDGER_OP, text_of(proc)[-400:]))
     row = rows[-1]
     cells = ledger_cells_of(row.get("message"))
     if cells is None:
@@ -131,7 +154,7 @@ def _ledger_reading():
     if skin is None:
         raise AssertionError("the upload ledger's answer carries no skin count: %s" % row.get("message"))
     return {"cells": cells, "skin_count": skin, "message": row.get("message"),
-            "preview": (row.get("state_fields") or {}).get("preview")}
+            "preview": parse_state(row.get("state") or "").get("preview")}
 
 
 def one_beat_occupancy():
