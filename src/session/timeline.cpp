@@ -144,6 +144,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     editor_camera_ = EditorCamera{};
     editor_camera_.active = false;
     ik_graph_source_.clear();
+    ik_graph_origin_ = kIkGraphOriginNone;
     meta_.model_path = request.model_path;
     meta_.motion_path = request.motion_path;
     meta_.start_frame = request.start_frame;
@@ -574,6 +575,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     }
     std::string graph_text;
     std::string graph_label;
+    std::string graph_source;
+    std::string graph_origin;
     bool have_graph = false;
     if (!request.ik_graph_path.empty()) {
         std::vector<std::uint8_t> graph_bytes;
@@ -583,11 +586,13 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         }
         graph_text.assign(graph_bytes.begin(), graph_bytes.end());
         graph_label = "'" + request.ik_graph_path + "'";
-        ik_graph_source_ = request.ik_graph_path;
+        graph_source = request.ik_graph_path;
+        graph_origin = kIkGraphOriginFile;
         have_graph = true;
     } else if (!request.project_load_path.empty() && project_.graph.present) {
         graph_text = project_.graph.bytes;
-        ik_graph_source_ = project_.graph.source;
+        graph_source = project_.graph.source;
+        graph_origin = kIkGraphOriginProject;
         graph_label = "the opaque blob in the project file (carrier " + std::string(project_blob_carrier(graph_text)) +
                       ", source=" + (project_.graph.source.empty() ? std::string("<none>") : project_.graph.source) +
                       ")";
@@ -595,7 +600,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     }
     if (have_graph) {
         std::string graph_error;
-        if (!set_ik_graph_text(graph_text, &graph_error)) {
+        if (!set_ik_graph_text(graph_text, graph_source, graph_origin, &graph_error)) {
             return fail("the constraint graph " + graph_label + " cannot be used:" + graph_error);
         }
         meta_.ik_graph_text_bytes = ik_graph_text().size();

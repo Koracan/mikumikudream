@@ -37,7 +37,7 @@ const AppSession *the_session(const SessionMarker *marker) { return static_cast<
 
 OperatorResult the_answer(AppSession &session, const char *name, const AppOutcome &outcome, const std::string &surface,
                           const AppEvidence *evidence = nullptr, const AppAppearance *appearance = nullptr,
-                          const AppDigest *digest = nullptr) {
+                          const AppDigest *digest = nullptr, const AppIkGraph *ik_graph = nullptr) {
     OperatorResult result;
     if (!outcome.ok) {
         result.refuse(outcome.message.empty() ? std::string(name) + ": the action on this session refused it (status " +
@@ -49,7 +49,8 @@ OperatorResult the_answer(AppSession &session, const char *name, const AppOutcom
     }
     result.data_json = session_state_json(session, surface, (evidence != nullptr && outcome.ok) ? evidence : nullptr,
                                           (appearance != nullptr && outcome.ok) ? appearance : nullptr,
-                                          (digest != nullptr && outcome.ok) ? digest : nullptr);
+                                          (digest != nullptr && outcome.ok) ? digest : nullptr,
+                                          (ik_graph != nullptr && outcome.ok) ? ik_graph : nullptr);
     return result;
 }
 
@@ -126,6 +127,19 @@ OperatorResult run_digest(SessionMarker &marker, const Params &params, const std
         session.digest_command(mmdm::param_text(params, "scope"), mmdm::param_text(params, "frame"),
                                mmdm::param_text(params, "start_frame"), mmdm::param_text(params, "preview"), &digest);
     return the_answer(session, "digest", outcome, surface, nullptr, nullptr, &digest);
+}
+
+std::string refusal_ik_graph(const SessionMarker *session, const Params &, const std::string &) {
+    return before_touching_the_session(session, "ik_graph");
+}
+OperatorResult run_ik_graph(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_ik_graph(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
+    AppIkGraph reading;
+    const AppOutcome outcome = session.ik_graph_command(&reading);
+    return the_answer(session, "ik_graph", outcome, surface, nullptr, nullptr, nullptr, &reading);
 }
 
 std::string refusal_new_project(const SessionMarker *session, const Params &, const std::string &) {
@@ -506,6 +520,31 @@ OperatorResult run_toggle_panel(SessionMarker &marker, const Params &params, con
     return the_answer(session, "toggle_panel", SessionLibraryDoor::toggle_panel(session, panel), surface);
 }
 
+std::string refusal_build_ik_graph(const SessionMarker *session, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(session, "build_ik_graph"); !early.empty()) {
+        return early;
+    }
+    mmdm::Switch value;
+    const std::string text = mmdm::param_text(params, "force");
+    if (!text.empty() && !mmdm::parse_switch(text, &value)) {
+        return "build_ik_graph: refusing: --force takes " + mmdm::switch_expectation() + "; nothing was done";
+    }
+    return {};
+}
+
+OperatorResult run_build_ik_graph(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_build_ik_graph(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
+    mmdm::Switch value = mmdm::Switch::Off;
+    const std::string text = mmdm::param_text(params, "force");
+    if (!text.empty())
+        (void)mmdm::parse_switch(text, &value);
+    return the_answer(session, "build_ik_graph", SessionLibraryDoor::build_ik_graph(session, value == mmdm::Switch::On),
+                      surface);
+}
+
 //   给了、而且读得出来才算点名（--grid 后面没跟值时读成空串，与"没给"同一支）。
 bool a_named_switch(const Params &params, const char *name, mmdm::Switch *value) {
     const std::string text = mmdm::param_text(params, name);
@@ -601,6 +640,8 @@ const SessionDeclImpl kMoveCameraRow{run_move_camera, refusal_move_camera};
 const SessionDeclImpl kTogglePanelRow{run_toggle_panel, refusal_toggle_panel};
 const SessionDeclImpl kRenderDisplayRow{run_render_display, refusal_render_display};
 const SessionDeclImpl kSelectRowRow{run_select_row, refusal_select_row};
+const SessionDeclImpl kIkGraphRow{run_ik_graph, refusal_ik_graph};
+const SessionDeclImpl kBuildIkGraphRow{run_build_ik_graph, refusal_build_ik_graph};
 
 }
 }

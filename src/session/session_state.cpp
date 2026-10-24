@@ -22,6 +22,8 @@ bool cell_is_there(const SessionCellDecl &decl, const SessionState &state) {
         return state.digest != nullptr;
     case SessionCellWhen::WhenTheDigestIsAboutAFrame:
         return state.digest != nullptr && state.digest->frame >= 0;
+    case SessionCellWhen::WhenTheIkGraphIsNamed:
+        return state.ik_graph != nullptr;
     }
     return false;
 }
@@ -100,6 +102,12 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
         return json::quote(state.digest->value);
     case SessionCell::DigestFrame:
         return json::integer(state.digest->frame);
+    case SessionCell::IkGraphConstraints:
+        return json::integer(state.ik_graph->constraints);
+    case SessionCell::IkGraphTakenOver:
+        return json::integer(state.ik_graph->taken_over);
+    case SessionCell::IkGraphSource:
+        return json::quote(state.ik_graph->source);
     }
     return {};
 }
@@ -144,6 +152,9 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::DigestScope, "digest_scope", SessionCellWhen::WhenDigestIsNamed},
         {SessionCell::DigestValue, "digest_value", SessionCellWhen::WhenDigestIsNamed},
         {SessionCell::DigestFrame, "digest_frame", SessionCellWhen::WhenTheDigestIsAboutAFrame},
+        {SessionCell::IkGraphConstraints, "ik_graph_constraints", SessionCellWhen::WhenTheIkGraphIsNamed},
+        {SessionCell::IkGraphTakenOver, "ik_graph_taken_over", SessionCellWhen::WhenTheIkGraphIsNamed},
+        {SessionCell::IkGraphSource, "ik_graph_source", SessionCellWhen::WhenTheIkGraphIsNamed},
     };
     return table;
 }

@@ -419,7 +419,8 @@ std::string TimelineSession::ik_graph_sha256() const {
     return hash.hex_digest();
 }
 
-bool TimelineSession::set_ik_graph_text(const std::string &text, std::string *error) {
+bool TimelineSession::set_ik_graph_text(const std::string &text, const std::string &source, const std::string &origin,
+                                        std::string *error) {
     const auto fail = [error](const std::string &message) {
         if (error != nullptr)
             *error = message;
@@ -440,8 +441,20 @@ bool TimelineSession::set_ik_graph_text(const std::string &text, std::string *er
     }
     ik_graph_ = std::move(graph);
     has_ik_graph_ = true;
+    ik_graph_source_ = source;
+    ik_graph_origin_ = origin;
     note_edit_data_may_have_changed();
     return true;
+}
+
+void TimelineSession::clear_ik_graph() {
+    if (!has_ik_graph_ && ik_graph_source_.empty() && ik_graph_origin_ == kIkGraphOriginNone)
+        return;
+    ik_graph_ = IkConstraintGraph{};
+    has_ik_graph_ = false;
+    ik_graph_source_.clear();
+    ik_graph_origin_ = kIkGraphOriginNone;
+    note_edit_data_may_have_changed();
 }
 
 std::string TimelineSession::edit_graph_slot() const {

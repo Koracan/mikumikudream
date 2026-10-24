@@ -524,6 +524,12 @@ WINDOW_COLD_START_BUDGETS = {
         " two runs of their own. Everything else this module reads is the command line program (the"
         " offscreen frame that follows the switch, the 200-bone model's budget and the model over it), and"
         " that program does not link Qt, so those arms cost this row no window"),
+    "test_193_the_ik_graph_comes_from_the_model": (1, "ONE launch of the window program, and it cannot be"
+        " shared with anything: the whole window route is one offscreen python entry that presses the menu row,"
+        " grabs an IK handle on the viewport's own pixels and saves project files between the steps, so every"
+        " reading of that route comes off one session's own script. 1 is what the worker's own counter reads:"
+        " the other route of that module is the host with no window (one mmdm.exe, which links no Qt), and every"
+        " counter-proof is arithmetic over those two runs' own readings"),
     "test_188_the_probe_is_the_python_entry": (5, "FIVE launches of that program, and no two of them can"
         " share one: ONE hands the removed entry name in (the argv gate is that program's, and this arm judges"
         " that it answers 'no entry named'), ONE is the --help render (the entry list, where that name has to be"
@@ -560,7 +566,7 @@ WINDOWLESS_HOST_MODULES = {
         " the point: the three scales have to be measured on ONE session (a fresh launch per scale would pay"
         " a different warm-up inside the first bracket of each scale, and the paired readings would not be"
         " comparable), and that one launch starts no window at all",
-    "test_125_the_readings_are_their_own_operators": "the four named readings are asked through the"
+    "test_125_the_readings_are_their_own_operators": "the five named readings are asked through the"
         " **operator face** on ONE session (run_operator, context=invoke) and the same readings are asked"
         " through the **script face** (the JSON the script prints), each bracket reading the on-demand phase"
         " account before and after; every cell this criterion compares is that same session's own answer, and"
@@ -621,6 +627,12 @@ WINDOW_HOST_REASONS = {
     "test_92_limits_and_preferences": "[window-run] the preference switch is judged on the window program's own command line and its own report line (a fresh install / the file saying off / a value it does not recognize / --no-port), and the large-response arm reads the window block's poll counter - a host with no window prints none of that",
     "test_92_what_the_port_runs": "[window-run] the session readings the invoke-edit arms judge come from the on-demand widgets block (a live widget reading), and the same arm drives the port's invoke path: a host with no window has no widgets block to read",
     "test_92_window_follows_the_port": "[window-run] the whole family is the window following the port: live viewport / timeline-panel readings before and after every request, the on-demand window block, and a modal dialog that the window itself puts up",
+    "test_193_the_ik_graph_comes_from_the_model": "[window-run] one half of that module is the window's own:"
+        " it presses the menu row (the action list and the window tree are that program's), and it grabs an IK"
+        " bone by driving the viewport widget's own pointer path at real pixels (pixel_of projects the bone, then"
+        " press / move / release at that pixel) - a host with no widget has no pixel to project and no pointer to"
+        " drive. The other half is that same sequence on the host with no window, which is the point: the two"
+        " routes have to save the same bytes",
     "test_98_mcp_can_act": "[window-run] the wrapper's acting verbs put run_script on the wire (op=py is the surviving verb), and what keeps this module on the window host is its **real-display** arm: it proves the screenshot really writes that window as a PNG and that the pixels follow a change made through the wrapper - a host with no window has no picture to write. The other three launches are that same program as well (one offscreen window serves the operator / script / undo / refusal families, two are its script entry)",
     "test_99_mcp_kill": "[window-run] two of the things it judges are the **window's own**, and neither exists on a host with no window: tests/test_99_mcp_kill.py:113 sends op=window (WINDOW_REQUEST) and :633 window_reading() reads that answer, because the event_polls / statusbar_port cells only come back in the on-demand window block (:634); and the class ties the kill to that one live counter - tests/test_99_mcp_kill.py:742-747 asserts after_polls > before_polls, i.e. the window's own poll counter really moved across the wedging. The point of the whole family is the other one: tests/test_99_mcp_kill.py:771 test_the_kill_was_answered_while_the_window_thread_was_stuck() - the command still gets through and answers within 5 s **while** that window's thread really is wedged in an endless loop (:777-779). A host with no window has neither that block nor that thread",
     "test_102_command_phases": "[window-run] what it judges is the shape of the answer itself: a command here **is** one script request (a read command is several ops in one request), so the request boundary the phase account is read over is the script's own - and that answer is only obtainable in the window run, where the same session also answers the **widgets** block",

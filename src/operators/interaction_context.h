@@ -25,7 +25,7 @@ struct BoneKeyEdit {
     Vec4 rotation; // 四元数 (x,y,z,w) 与 VMD 文件同序：原样写入，不静默归一化。
 };
 
-enum class EditDeltaKind { BoneKey, IkTakeover };
+enum class EditDeltaKind { BoneKey, IkTakeover, IkGraph };
 
 struct BoneKeyDelta {
     std::size_t model = 0;
@@ -48,10 +48,21 @@ struct IkTakeoverDelta {
     std::string graph_after;
 };
 
+struct IkGraphDelta {
+    std::size_t model = 0;
+    std::string source_before;
+    std::string source_after;
+    std::string origin_before;
+    std::string origin_after;
+    std::string graph_before;
+    std::string graph_after;
+};
+
 struct EditDelta {
     EditDeltaKind kind = EditDeltaKind::BoneKey;
     BoneKeyDelta bone;
     IkTakeoverDelta graph;
+    IkGraphDelta graph_image;
 };
 
 class EditJournal {

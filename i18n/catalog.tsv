@@ -13,6 +13,8 @@
 # 与 export.cancel_tooltip 是进度旁边那个取消控件自己那两句 —— 判据（tests/test_68_export_progress.py）
 # 从目录读它们，不手抄（控件文案随语言变，判据不许跟机器区域走）。
 # 帮助 / 诊断 / 报告 / 端口结论那些接口文本永远不进目录：它们本来就是英文契约。
+action.build_ik_graph	en	Build IK Graph from Model
+action.build_ik_graph	zh	从模型生成 IK 约束
 action.export_baked_vmd	en	Export Baked VMD
 action.export_baked_vmd	zh	导出烘焙 VMD
 action.help_about	en	About
@@ -59,6 +61,8 @@ action.view_timeline	en	Timeline
 action.view_timeline	zh	时间轴
 action.view_viewport	en	Viewport
 action.view_viewport	zh	视口
+action_tip.build_ik_graph	en	Edit: derive a constraint graph from this model's own PMX IK and put it in the session (every bone with an enabled IK becomes one constraint), so that grabbing an IK bone can take a frame over. A graph carried by a project file comes first, an explicit derivation overrides it and becomes the new source, and a non-empty takeover account is refused by name unless force is asked for. It says where the graph comes from; it does not say the solver's order already matches MikuMikuDance's
+action_tip.build_ik_graph	zh	Edit：从当前模型的 PMX IK 派生一张约束图装进会话（模型里每一根带 IK 的骨成为一条约束），抓 IK 骨就能接管某一帧。工程文件里带的图优先，显式生成会覆盖它并成为新的来源；接管账非空时点名拒绝，除非显式强制。它说的是这张图从哪来，不声称 IK 解算的顺序已经与 MMD 一致
 action_tip.export_baked_vmd	en	File: export a baked VMD (runs bake through the operator entry so the session motion collapses into pure FK; the product is byte-identical to the CLI command)
 action_tip.export_baked_vmd	zh	File：导出烘焙 VMD（把这个会话的动作经算子入口跑 bake 塌陷成纯 FK；产物与 CLI 那条命令逐字节相同）
 action_tip.help_about	en	Help: about (version and platform)
@@ -253,6 +257,8 @@ readme.walkthrough.heading	en	Installing a model and a motion (follow along)
 readme.walkthrough.heading	zh	怎么把一个模型和一段动作装上（照着做）
 readme.walkthrough.lead	en	  the name on each line below is the menu item itself: this section is generated at packaging time out of the menu listing this program reports itself.
 readme.walkthrough.lead	zh	  下面每一行的名字就是菜单里的那一项：这一节是打包时从包里这个程序自己的菜单清单里生成的
+readme.walkthrough.note.build_ik_graph	en	derive the constraint graph from this model's own PMX IK; after that a grabbed IK bone takes the frame over (the solver's order is a separate open question - this only builds the graph)
+readme.walkthrough.note.build_ik_graph	zh	从当前模型自己的 PMX IK 派生约束图；之后抓住 IK 骨就能接管那一帧（解算顺序是另一个仍未定的议题 —— 这一项只负责把图建起来）
 readme.walkthrough.note.export_baked_vmd	en	bake this session's motion out as a VMD (byte-identical to what the command line mmdm.exe bake writes)
 readme.walkthrough.note.export_baked_vmd	zh	把这个会话的动作烘焙成 VMD 写出来（与命令行 mmdm.exe bake 的产物逐字节相同）
 readme.walkthrough.note.help_about	en	version / Qt / platform / licences and where to get the sources

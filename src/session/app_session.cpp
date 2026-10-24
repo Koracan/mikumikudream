@@ -498,6 +498,17 @@ const std::vector<AppAction> &app_actions() {
          false,
          "Help：关于（版本与平台）",
          {}},
+        {"mmdm_action_build_ik_graph",
+         "mmdm_menu_edit",
+         "从模型生成 IK 约束",
+         AppActionLanding::Operator,
+         "build_ik_graph",
+         0,
+         true,
+         "Edit：从当前模型的 PMX IK 派生约束图装进会话（模型里每一根带 IK 的骨成为一条约束），"
+         "抓 IK 骨就能接管某一帧。工程文件里带的图优先，显式生成会覆盖它并成为新的来源；"
+         "接管账非空时点名拒绝，除非显式强制。它说的是这张图从哪来，不声称 IK 解算的顺序已经与 MMD 一致",
+         {}},
     };
     return actions;
 }

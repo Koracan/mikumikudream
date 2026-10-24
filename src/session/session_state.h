@@ -12,6 +12,7 @@ enum class SessionCellWhen {
     WhenAppearanceIsNamed,
     WhenDigestIsNamed,
     WhenTheDigestIsAboutAFrame,
+    WhenTheIkGraphIsNamed,
 };
 
 enum class SessionCell {
@@ -51,6 +52,9 @@ enum class SessionCell {
     DigestScope,
     DigestValue,
     DigestFrame,
+    IkGraphConstraints,
+    IkGraphTakenOver,
+    IkGraphSource,
 };
 
 struct SessionCellDecl {
@@ -112,6 +116,12 @@ struct SessionDigest {
     long long frame = -1;
 };
 
+struct SessionIkGraph {
+    long long constraints = 0;
+    long long taken_over = 0;
+    std::string source;
+};
+
 struct SessionState {
     std::string surface;
     bool has_session = false;
@@ -119,6 +129,7 @@ struct SessionState {
     const SessionEvidence *evidence = nullptr;
     const SessionAppearance *appearance = nullptr;
     const SessionDigest *digest = nullptr;
+    const SessionIkGraph *ik_graph = nullptr;
 };
 
 std::string session_state_text(const SessionState &state);

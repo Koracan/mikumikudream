@@ -95,6 +95,17 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          SessionDeclFaceKind::Interactive,
          gui::kDigestRow},
+        {"ik_graph",
+         {},
+         "the constraint graph this session holds right now, read now: how many constraints it has, how many"
+         " entries its takeover account holds (one entry per frame whose IK chain was grabbed), and where this"
+         " session got the graph from (none / model / project / file)",
+         SessionDeclKind::NamedReading,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kIkGraphRow},
         {"new_project",
          {},
          "clear the session, the undo stack and the selection",
@@ -104,6 +115,22 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          SessionDeclFaceKind::Interactive,
          gui::kNewProjectRow},
+        {"build_ik_graph",
+         {{"force",
+           "on = drop the takeover account as part of this action (that is the only reason it is refused), off"
+           " = the default: a non-empty account refuses the derivation by name and nothing is written",
+           "on,off", "", false, kWayInvoke, ParamType::Switch}},
+         "derive this session's IK constraint graph from the current model's own PMX IK: every bone with an"
+         " enabled IK becomes exactly one constraint, the graph starts with an empty takeover account, and one"
+         " undo step puts back what the session held before (graph, account and source together):"
+         " build_ik_graph(force). It says where the graph comes from; it says nothing about whether the solver's"
+         " order matches MikuMikuDance's",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kBuildIkGraphRow},
         {"open_model",
          {{"path", "the PMX file to open as the session model", "", "", true, kWayInvoke, ParamType::Text}},
          "open a PMX as the session model: open_model(path)",

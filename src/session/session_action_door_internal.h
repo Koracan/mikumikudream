@@ -54,6 +54,7 @@ struct SessionLibraryDoor {
     static AppOutcome render_display(AppSession &session, const cpu_render::DisplayOptions &wanted) {
         return session.render_display(wanted);
     }
+    static AppOutcome build_ik_graph(AppSession &session, bool force) { return session.build_ik_graph(force); }
 };
 
 }

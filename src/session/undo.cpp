@@ -55,9 +55,21 @@ std::string graph_delta_text(const IkTakeoverDelta &graph) {
            bytes_text(std::vector<std::uint8_t>(graph.graph_after.begin(), graph.graph_after.end())) + "}]";
 }
 
+std::string graph_image_delta_text(const IkGraphDelta &image) {
+    const auto image_text = [](const std::string &text) {
+        return "{" + bytes_text(std::vector<std::uint8_t>(text.begin(), text.end())) + "}";
+    };
+    return "delta[kind=ik_graph,model=" + std::to_string(image.model) + ",source_before={'" + image.source_before +
+           "'},source_after={'" + image.source_after + "'},origin_before={'" + image.origin_before +
+           "'},origin_after={'" + image.origin_after + "'},graph_before=" + image_text(image.graph_before) +
+           ",graph_after=" + image_text(image.graph_after) + "]";
+}
+
 std::string edit_delta_text(const EditDelta &delta) {
     if (delta.kind == EditDeltaKind::IkTakeover)
         return graph_delta_text(delta.graph);
+    if (delta.kind == EditDeltaKind::IkGraph)
+        return graph_image_delta_text(delta.graph_image);
     if (delta.kind != EditDeltaKind::BoneKey)
         return "delta[kind=?]";
     const BoneKeyDelta &bone = delta.bone;

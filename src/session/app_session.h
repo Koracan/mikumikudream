@@ -185,6 +185,14 @@ struct AppExportProgressReport {
     long long pumps = 0;
 };
 
+struct AppIkGraph {
+    bool has_session = false;
+    bool has_graph = false;
+    std::size_t constraints = 0;
+    std::size_t taken_over = 0;
+    std::string source;
+};
+
 struct AppEvidence {
     bool has_session = false;
     bool product_ok = false;
@@ -421,6 +429,8 @@ class AppSession : public mmdm::SessionMarker {
     AppState state() const;
     AppPhysics physics();
     AppEvidence evidence();
+    AppIkGraph ik_graph() const;
+    AppOutcome ik_graph_command(AppIkGraph *reading, const std::string &action = std::string());
     AppOutcome evidence_command(AppEvidence *reading, const std::string &action = std::string());
     AppAppearance appearance();
     AppOutcome appearance_command(AppAppearance *reading, const std::string &action = std::string());
@@ -518,6 +528,7 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome select_bone(int index, const std::string &action = std::string());
     AppOutcome pick(float px, float py, const std::string &action = std::string());
     AppOutcome select_model(const std::string &action = std::string());
+    AppOutcome build_ik_graph(bool force, const std::string &action = std::string());
     AppOutcome edit_pose(const std::string &component, double value, const std::string &action = std::string());
     AppOutcome keypose(const std::string &bone_name, int frame, const std::string &action = std::string());
     AppOutcome undo(const std::string &action = std::string());

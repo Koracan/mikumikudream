@@ -69,7 +69,7 @@ def timing_owners(rows, table):
     for name, when, line in table:
         if when in owners:
             continue
-        matched = [reading for reading in names if reading in when.lower()]
+        matched = [reading for reading in names if reading.replace("_", "") in when.lower()]
         if len(matched) != 1:
             problems.append("this criterion cannot tell which reading the timing %s belongs to (%s): it is"
                             " claimed by %r and the readings this table declares are %r"
@@ -173,9 +173,9 @@ class TheReadingDeclarationIsOneTableTest(unittest.TestCase):
                               errors="replace", cwd=ROOT)
         cls.rc, cls.payload = proc.returncode, json.loads(proc.stdout)
 
-    def test_the_declaration_has_exactly_four_readings_and_each_has_a_face(self):
+    def test_the_declaration_has_exactly_five_readings_and_each_has_a_face(self):
         print("[T125] the readings this declaration table names: %r" % (self.names,))
-        self.assertEqual(len(self.names), 4,
+        self.assertEqual(len(self.names), 5,
                          "the session declaration table names %d row(s) as a named reading: %r"
                          % (len(self.names), self.names))
         faces = dict((row["name"], row["face"]) for row in self.rows if row["kind"] == READING_KIND)
@@ -440,6 +440,7 @@ class TheReadingsAnswerThroughTheOperatorFaceTest(unittest.TestCase):
             "evidence": ("product_bytes", "product_sha256"),
             "appearance": ("upload_batch_sha256", "upload_frame", "upload_vertices", "upload_indices"),
             "digest": ("digest_scope", "digest_value"),
+            "ik_graph": ("ik_graph_constraints", "ik_graph_taken_over", "ik_graph_source"),
         }
         problems = []
         for reading in self.names:

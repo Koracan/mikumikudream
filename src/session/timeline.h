@@ -40,6 +40,21 @@ struct SeedPreroll {
 
 SeedPreroll seed_preroll_for(WorldStartPoint start, const PhysicsProfile &profile);
 
+constexpr const char *kIkGraphOriginNone = "none";
+constexpr const char *kIkGraphOriginModel = "model";
+constexpr const char *kIkGraphOriginProject = "project";
+constexpr const char *kIkGraphOriginFile = "file";
+
+struct IkGraphBuildReport {
+    std::size_t ik_bones = 0;
+    std::size_t constraints = 0;
+    std::size_t links = 0;
+    std::size_t limit_boxes = 0;
+    std::size_t takeover_before = 0;
+    bool forced = false;
+    std::string source;
+};
+
 struct PreviewSwitchReadings {
     bool ok = false;
     std::string problem;
@@ -372,7 +387,10 @@ class TimelineSession {
     }
     std::string ik_graph_text() const;
     std::string ik_graph_sha256() const;
-    bool set_ik_graph_text(const std::string &text, std::string *error);
+    bool set_ik_graph_text(const std::string &text, const std::string &source, const std::string &origin,
+                           std::string *error);
+    void clear_ik_graph();
+    bool build_ik_graph_from_model(bool force, IkGraphBuildReport *report, std::string *problem);
 
     bool ensure_evaluation_at(FrameIndex frame, std::string *problem);
 
@@ -468,6 +486,7 @@ class TimelineSession {
     int project_record_end() const { return project_record_end_; }
     int project_frame() const { return project_.viewport.frame; }
     const std::string &ik_graph_source() const { return ik_graph_source_; }
+    const std::string &ik_graph_origin() const { return ik_graph_origin_; }
     bool write_motion_bytes(std::vector<std::uint8_t> *out, std::string *error);
     ProjectEvidence project_evidence() const;
 
@@ -501,6 +520,7 @@ class TimelineSession {
     ProjectDocument project_;
     int project_record_end_ = 0;
     std::string ik_graph_source_;
+    std::string ik_graph_origin_ = kIkGraphOriginNone;
     std::unique_ptr<PhysicsStepper> owned_stepper_;
     PhysicsProfile world_profile_;
     std::unique_ptr<SkeletonEvaluator> evaluator_;

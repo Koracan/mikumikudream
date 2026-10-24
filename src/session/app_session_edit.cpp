@@ -62,6 +62,40 @@ AppOutcome AppSession::set_frame(int frame, const std::string &action) {
     return finish(std::move(outcome));
 }
 
+AppOutcome AppSession::build_ik_graph(bool force, const std::string &action) {
+    AppOutcome outcome = begin("build_ik_graph", action);
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message =
+            "build_ik_graph: there is no session yet (first new project / import a model) - there is no PMX IK to "
+            "derive a constraint graph from, and nothing was written";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    IkGraphBuildReport report;
+    std::string problem;
+    if (!session_->build_ik_graph_from_model(force, &report, &problem)) {
+        outcome.status = "refused";
+        outcome.message = problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "build_ik_graph: the constraint graph was derived from this model's own PMX IK: constraints=" +
+                      std::to_string(report.constraints) + " from " + std::to_string(report.ik_bones) +
+                      " enabled IK bone(s), chain links=" + std::to_string(report.links) +
+                      ", limit boxes=" + std::to_string(report.limit_boxes) + ", source=" + report.source +
+                      " (the graph starts with an empty takeover account" +
+                      (report.forced ? "; force dropped the " + std::to_string(report.takeover_before) +
+                                           " entry/entries the former account held"
+                                     : std::string()) +
+                      "). One undo step puts back the graph this session held before, account and source together."
+                      " What this does NOT say: that the solver's order matches MikuMikuDance's - it only says where"
+                      " the graph comes from";
+    return finish(std::move(outcome));
+}
+
 std::string AppSession::reevaluate_at_the_live_frame() {
     if (session_ == nullptr)
         return std::string();
