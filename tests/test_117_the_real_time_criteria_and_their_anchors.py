@@ -15,6 +15,8 @@ appearance_in_the_export_state 与那三格 evidence，并要求两条臂在自�
 「世界站在游标站的那一帧上」这一条不再钉死 6：判的是同一份 state 读数里那两格之间的关系。这条用例的窗口是真的窗口
 （常驻节拍要它是可见的），一次按键（方向键 -> step_frame）或一次播放就会把游标挪走，世界随后照着那个帧跑起来；
 把 6 钉死等于判「这中间没有人碰过窗口」，那不是产品的一格，也不是这台机器忙不忙能决定的事。
+同一条理由也削了「跑着」那一条里那三句「没变」的判词（游标 / 视口那一帧 / 世界帧）：它们判的是同一件事。留着的是
+「这一段真的走了拍」与「两次读数里世界都站在游标站的那一帧上」——节拍把世界走开、或者世界停在别的帧上，都会红。
 """
 
 import json
@@ -170,20 +172,12 @@ def running_problems(label, before, after):
     if int(after.get("handovers") or 0) <= int(before.get("handovers") or 0):
         problems.append("%s: the hand-over count did not move (%s -> %s): the window was never handed the world"
                         " this beat produced" % (label, before.get("handovers"), after.get("handovers")))
-    if after.get("frame") != before.get("frame"):
-        problems.append("%s: the cursor moved (%r -> %r) while nobody operated it: the world running must not"
-                        " push the cursor" % (label, before.get("frame"), after.get("frame")))
-    if after.get("viewport_frame") != before.get("viewport_frame"):
-        problems.append("%s: the viewport's own frame moved (%r -> %r) while nobody operated it"
-                        % (label, before.get("viewport_frame"), after.get("viewport_frame")))
-    if after.get("world_frame") != before.get("world_frame"):
-        problems.append("%s: the world frame moved (%r -> %r): one beat is one frame's worth of physics ON the"
-                        " frame the world already stands on, it does not walk the world away"
-                        % (label, before.get("world_frame"), after.get("world_frame")))
-    if after.get("world_frame") != after.get("frame"):
-        problems.append("%s: the cursor stands on frame %r while the world stands on frame %r: in the real-time"
-                        " preview the world keeps going ON the frame the cursor stands on"
-                        % (label, after.get("frame"), after.get("world_frame")))
+    #   这一段只判两件事：节拍真的走了（上面那一格），以及两次读数里世界都站在游标站的那一帧上。
+    #   「游标没变 / 视口那一帧没变 / 世界帧没变」是同一件事的另一种说法：它锚在「这中间没有人碰过这条窗口」，
+    #   而这是一条真窗口，段内一次按键（step_frame）或一次播放就会把游标挪走，世界随后照着那个帧跑起来。
+    for name, reading in (("the reading before the stretch", before), ("the reading after the stretch", after)):
+        problems += whole_frame_problems(label + ", " + name, reading)
+        problems += relation_problems(label + ", " + name, reading, None, "on-the-cursor")
     if after.get("beats_ms") is not None and float(after.get("beats_ms") or 0.0) <= 0.0:
         problems.append("%s: %s recorded %r milliseconds over %s beat(s): the milliseconds cell does not move"
                         % (label, RESIDENT_PHASE, after.get("beats_ms"), after.get("beats")))
