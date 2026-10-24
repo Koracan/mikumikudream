@@ -1,28 +1,71 @@
-# Windows 上的工具链：vcvars 只问一次，configure 只在该跑时跑
+# Windows 上的工具链：五个值每次 configure 当场解析
 
-构建入口不猜 `cl.exe` / `cmake.exe` / `ninja.exe` 在哪：三个路径由 `MMDM_VCVARS` / `MMDM_CMAKE` /
-`MMDM_NINJA` 给出，默认指 VS 18 Community（`tools/cmake_driver.py` 的 `DEFAULTS`，与 `mise.toml` 的
-`[env]` 一起是唯一两处声明）。其余平台上没有 vcvars 这一步，三个工具从 `PATH` 上取。
+构建入口不认识「这台机器上 VS 装在哪」。编译器、cmake、ninja 都从 `PATH` 上来（mise 的 `[tools]`），
+MSVC 与 SDK 的那四个工具路径每次 configure 之前由 `vswhere` 与一条注册表查询当场解析，**不落缓存**。
+没有开发人员命令提示符这一步：不需要 `vcvars`，也不存在任何「读回来的环境」。
 
-## vcvars 每台机器只跑一次
+## 编译器与 cmake/ninja 从 mise 来
 
-`vcvars64.bat` 只 `set` 环境、自己不留进程。构建入口把它跑一次、把环境读回来：
+`mise.toml` 的 `[tools]` 是这三个工具唯一的版本声明：
+
+| 工具 | 声明 | 出处 |
+|---|---|---|
+| `clang-cl` | `clang = "23.1.4"` | mise 的 clang 包（`Library/bin/clang-cl.exe` 与它的 shim） |
+| `cmake` | `cmake = "4.3.1"` | mise |
+| `ninja` | `ninja = "1.13.2"` | mise |
+
+依赖通道的注入吃的是 CMake 4.3 的两个未文档化变量，所以 CMake 的版本是构建正确性的一部分，不能随手升。
+
+构建入口比较 `PATH` 上 `clang-cl` 自报的 maj.min 与 `[tools]` 里声明的那个；不一致只打一行 `[WARN]`，
+退出码不变 —— 一次 mise 升级不该把一次改动判红。别的平台上没有这段比较：编译器从 `PATH` 上取
+`cc` / `clang` / `gcc`。
+
+## 浮点：FMA 收缩关掉
+
+clang 默认把 `a * b + c` 合成一条 FMA，MSVC 的 `/fp:precise` 不会。同一份源码因此可能算出不同的浮点
+字节，而本仓的契约是「同一份源码产出逐字节相同的资产」—— `assets/fixtures` 里那些被记账的字节就是这条
+契约的样本。所以每个产品 target 都带 `-Xclang -ffp-contract=off`（见 `cmake/mmdm_common.cmake`）。
+拼法必须是 `-Xclang`：`-clang:` 前缀会让 ccache 把整条命令行判成 `unsupported_compiler_option`、
+静默不缓存。
+
+## 五个值：vswhere 与一条注册表查询
+
+每次 configure 之前解析这五个值，逐个断言在盘上：
+
+| 值 | 从哪来 |
+|---|---|
+| MSVC 工具目录 | `<VS>\VC\Tools\MSVC\<最高版本>`；`<VS>` 由 `vswhere` 答 |
+| `link.exe` | 上面那份 `bin\Hostx64\x64\link.exe` |
+| `lib.exe` | 同一目录下的 `lib.exe` |
+| `rc.exe` | `<SDK>\bin\<版本>\x64\rc.exe` |
+| `mt.exe` | 同一目录下的 `mt.exe` |
+
+`<VS>` 来自 `C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe`：
 
 ```
-cmd /c call <vcvars64.bat> >nul & set
+vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 ```
 
-读回来的那一整套按 vcvars **自己的身份**（路径 + mtime + 大小 + 缓存形状版本）为键，缓存在机器级目录：
+`<SDK>` 来自注册表（Python 的 `winreg`，不起 `reg.exe`）：`HKLM\SOFTWARE\Microsoft\Windows Kits\Installed Roots`
+的 `KitsRoot10`；第二来源是 `HKLM\SOFTWARE\WOW6432Node\Microsoft SDKs\Windows\v10.0` 的 `InstallationFolder`。
+SDK 版本取最高的那一个，但**三样都在**才算：`bin\<版本>\x64` 下的 `rc.exe` 与 `mt.exe`，以及
+`Include\<版本>`。只按数字取最高不够：本机 `bin` 里还有 10.0.14393.0 这类只剩工具的旧目录。
 
-```
-%LOCALAPPDATA%\mikumikudream\toolchain-env\vcvars-<16 位摘要>.json
-```
+两条覆盖：`MMDM_MSVC_ROOT` 与 `MMDM_WINSDK_ROOT` 指另一份 VS / SDK（判据也用它们造出「某一个值不在盘上」
+的现场）。解析顺序是：显式覆盖，其次是 `vswhere` / 注册表。缺任何一个值都在 configure 之前以点名的失败
+退出（退出码 1），判词点名是哪一个值、找过哪条路径、以及用哪个变量覆盖 —— 而不是等到链接期看见一句
+「打不开文件」。
 
-之后 configure 与 build 各是一个**普通子进程**，只带着这份环境跑 —— 所以两者仍然各有一个退出码，
-「configure 失败」与「build 失败」在调用方那里不是同一件事。本机一次 vcvars 是 14–17 s，
-它是空构建里最贵的那一段。
+## 子进程环境
 
-失效：升级 VS（vcvars 的 mtime 或大小变了）自动换键；要强制重读就删掉那个目录，代价是下一次慢 17 s。
+子进程只多两个变量，不是一份从别处捕获来的环境：
+
+- `VCToolsInstallDir` —— clang-cl 自己从它派生 MSVC 的头文件与库目录；
+- `LIB` —— 三个库目录（`<MSVC>\lib\x64`、`<SDK>\Lib\<版本>\ucrt\x64`、`<SDK>\Lib\<版本>\um\x64`），
+  交给那条直接起 `link.exe` 的链接规则：它不经编译器，自己派生不了库路径。
+
+configure 参数里另有 `-DCMAKE_C_COMPILER=clang-cl`、`-DCMAKE_CXX_COMPILER=clang-cl`、
+`-DCMAKE_LINKER`、`-DCMAKE_AR`、`-DCMAKE_RC_COMPILER`、`-DCMAKE_MT`。
 
 ## configure 什么时候跑
 
@@ -46,8 +89,8 @@ cmd /c call <vcvars64.bat> >nul & set
 | 文件 | 是什么 | 删掉的代价 |
 |---|---|---|
 | `ccache/` | 编译缓存本体 | 下一棵树重新全量编（见 ADR-0049） |
-| `toolchain-env/vcvars-*.json` | vcvars 读回来的环境 | 下一次构建 +17 s |
 | `ccache-version.json` | 启动器版本（经 mise shim 问一次要 1.2 s） | 下一次构建 +1.2 s |
 | `ccache-stats.json` | 上一次 ccache 读数的快照 | 下一次有编译的构建少一行命中率读数 |
 
+工具链不在里面：那五个值每次 configure 重新解析，升级 VS 或 SDK 之后不需要删任何缓存。
 落点可以用 `MMDM_MACHINE_CACHE` 挪走（判据用它把缓存关进自己的临时目录）。

@@ -5,6 +5,9 @@
 [fake cmake] configure / args= 行（外部工具的 stdout，例外保留）。票 17：又删了 5 条。「cmake 报负的 errorlevel 仍然算失败」与「有旧 exe 时构建失败不许报 OK」是同一个退出码闸的第二个样本；「那个 python 不是一个程序时在起它之前就具名红」与「前缀里没有 python 时 configure 之前就红」是同一道 pin 闸的第二个样本；「一个空的 knob 也能被那份 qt 标记挡住」是同一条拒绝的第二个样本；「resolver 什么都不打印就被拒」与「resolver 根本不在就被拒」与「resolver 自己失败就被拒」三条是同一件事的三个样本，留下进得去的那两条与「显式给的那个赢过 knob」。重新立的条件：这些闸各自多出一种「合法但不常见」的输入形状。只剩句子的四条删掉：
 「build 成功后才查 exe」与 test_success_without_exe_is_a_failure 同条件、「nothing is holding it」与
 「the holder tool is missing」两句没有读数孪生。若入口哪天写出自己的读数，这些句子再按格子重新立。
+票 04：vcvars 那一格（跑两次构建只读一次 vcvars）整条删掉 —— 那个旋钮与那份快照都不存在了；同一处
+换成「五个值里缺一个时，在 configure 之前点名失败」。假仓库的助手跟着造一份假 MSVC 工具目录与假 SDK 目录，
+假 cmake.bat 仍然只回显参数。
 """
 import os
 import re
@@ -20,6 +23,7 @@ if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+import cmake_driver  # noqa: E402
 import compiler_cache  # noqa: E402
 import verify_qt  # noqa: E402
 from run_all import block  # noqa: E402
@@ -38,6 +42,25 @@ def _write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="ascii", newline="\r\n") as handle:
         handle.write(text)
+
+
+FAKE_MSVC_VERSION = "14.99.99999"
+FAKE_SDK_VERSION = "10.0.99999.0"
+
+
+def make_fake_toolchain(repo):
+    """一份假的 MSVC 工具目录与一份假的 SDK：五个值各自能在这两棵树里被找到。"""
+    msvc_root = os.path.join(repo, "toolchain", "msvc")
+    msvc_bin = os.path.join(msvc_root, "VC", "Tools", "MSVC", FAKE_MSVC_VERSION, "bin", "Hostx64",
+                            "x64")
+    for dummy in ("link.exe", "lib.exe"):
+        _write(os.path.join(msvc_bin, dummy), "not a program; nothing may start this file\n")
+    sdk_root = os.path.join(repo, "toolchain", "sdk")
+    sdk_bin = os.path.join(sdk_root, "bin", FAKE_SDK_VERSION, "x64")
+    for dummy in ("rc.exe", "mt.exe"):
+        _write(os.path.join(sdk_bin, dummy), "not a program; nothing may start this file\n")
+    os.makedirs(os.path.join(sdk_root, "Include", FAKE_SDK_VERSION), exist_ok=True)
+    return msvc_root, sdk_root
 
 
 def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=False,
@@ -69,11 +92,9 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=Fal
     lines += [":fake_configure", "echo [fake cmake] configure",
               "echo [fake cmake] args=%*", "exit /b " + configure_rc]
     _write(os.path.join(repo, "bin", "cmake.bat"), "\n".join(lines) + "\n")
-    for dummy in ("ninja.exe", "cl.exe"):
+    for dummy in ("ninja.exe", "clang-cl.exe"):
         _write(os.path.join(repo, "bin", dummy), "not a program; nothing may start this file\n")
-    _write(os.path.join(repo, "vcvars64.bat"),
-           "@echo off\necho called>>\"%~dp0vcvars.log\"\nset \"PATH=%~dp0bin;%PATH%\"\n"
-           "set \"INCLUDE=%~dp0bin\"\nset \"LIB=%~dp0bin\"\n")
+    make_fake_toolchain(repo)
     return repo
 
 
@@ -95,13 +116,17 @@ def build_env(repo, extra_env=None):
     env.pop("MMDM_QT_ROOT", None)
     env.pop("MMDM_GUI_OFF", None)
     env.pop("MMDM_DSH_ROOT", None)
+    # 假工具在假树的 bin 里；PATH 上它们排在本机 mise 的那几个前面（mise 把自己的工具追加在后面），
+    # 于是「先 PATH」的那条解析找到的是这一份。
+    env["PATH"] = os.path.join(repo, "bin") + os.pathsep + env.get("PATH", "")
     env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
-    env["MMDM_VCVARS"] = os.path.join(repo, "vcvars64.bat")
     env["MMDM_CMAKE"] = os.path.join(repo, "bin", "cmake.bat")
     env["MMDM_NINJA"] = os.path.join(repo, "bin", "ninja.exe")
+    env["MMDM_MSVC_ROOT"] = os.path.join(repo, "toolchain", "msvc")
+    env["MMDM_WINSDK_ROOT"] = os.path.join(repo, "toolchain", "sdk")
     env["MMDM_PYTHON_ROOT"] = PYTHON_PREFIX
     # 假树在仓外，mise 会当未信任配置，要指名信任，别让提示挂住。
-    # 机器缓存的落点指进假树：假 vcvars 的键不该写进这台机器真正的那份缓存里。
+    # 机器缓存的落点指进假树：假树的读数不该写进这台机器真正的那份缓存里。
     env["MMDM_MACHINE_CACHE"] = os.path.join(repo, "machine-cache")
     env["MISE_TRUSTED_CONFIG_PATHS"] = repo
     env["MISE_TASK_OUTPUT"] = "interleave"
@@ -119,7 +144,7 @@ def run_build(repo, extra_env=None, args=()):
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
-@unittest.skipUnless(os.name == "nt", "the vcvars64 + fake-toolchain chain only makes sense on Windows")
+@unittest.skipUnless(os.name == "nt", "the fake-toolchain chain only makes sense on Windows")
 class BuildEntryPointExitCodeTest(unittest.TestCase):
     def test_build_failure_with_stale_exe_must_not_report_ok(self):
         rc, out = run_build(make_fake_repo("build-fail", build_rc="7"))
@@ -220,6 +245,16 @@ def write_cache(repo, entries):
     return path
 
 
+def compiler_cache_entries(repo):
+    """这一次 configure 会传的那几个编译器/工具 -D，按缓存的样子写出来（值取自假树此刻的解析）。"""
+    toolchain = cmake_driver.toolchain(env=build_env(repo))
+    entries = []
+    for item in toolchain.compiler_args():
+        name, _separator, value = item[2:].partition("=")
+        entries.append("%s:STRING=%s" % (name, value.strip('"')))
+    return entries
+
+
 def up_to_date_cache(repo, portable="OFF"):
     """一份「上一次 configure 已经跑过」的现场：build.ninja 在，缓存里正好是这次要传的那些 -D。"""
     _write(os.path.join(repo, "build", "build.ninja"), "# the ninja file a previous configure wrote\n")
@@ -232,7 +267,7 @@ def up_to_date_cache(repo, portable="OFF"):
         "MMDM_PORTABLE_BUILD:STRING=" + portable,
         "CMAKE_C_COMPILER_LAUNCHER:STRING=",
         "CMAKE_CXX_COMPILER_LAUNCHER:STRING=",
-    ])
+    ] + compiler_cache_entries(repo))
 
 
 def cache_bytes(path):
@@ -331,23 +366,39 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
         self.assertNotIn("[fake cmake] configure", out, "having refused it must not configure")
 
 
-@unittest.skipUnless(os.name == "nt", "the vcvars64 + fake-toolchain chain only makes sense on Windows")
-class ToolchainEnvironmentTest(unittest.TestCase):
-    """vcvars 那条路：它跑几次、以及它换来的 configure 判定。"""
+@unittest.skipUnless(os.name == "nt", "the MSVC / SDK resolution only makes sense on Windows")
+class ToolchainValueMissingTest(unittest.TestCase):
+    """五个值里缺一个：在 configure 之前点名失败，退出码是工具链那个码。"""
 
-    def test_the_compiler_environment_is_read_once_per_machine(self):
-        repo = make_fake_repo("env-once")
-        for attempt in (1, 2):
-            rc, out = run_build(repo)
-            self.assertEqual(rc, 0, "build %d: %s" % (attempt, out))
-        with open(os.path.join(repo, "vcvars.log"), encoding="utf-8") as handle:
-            calls = [line for line in handle.read().splitlines() if line.strip()]
-        self.assertEqual(len(calls), 1,
-                         "the machine reads vcvars once and reuses it; this fake tree was read %d times"
-                         % len(calls))
+    def test_a_value_that_is_not_on_disk_is_named_before_configure(self):
+        absent_msvc = os.path.join(TMP, "no-such-msvc-root")
+        repo = make_fake_repo("toolchain-missing-msvc")
+        rc, out = run_build(repo, extra_env={"MMDM_MSVC_ROOT": absent_msvc})
+        self.assertEqual(rc, 1, "a missing MSVC tool directory has to take the toolchain path (rc=1):\n%s" % out)
+        self.assertIn(absent_msvc, out, "the verdict has to name the path it was told to use")
+        self.assertIn("MSVC tool directory", out, "and it has to name which of the five values is missing")
+        self.assertNotIn("[fake cmake] configure", out, "the value was already missing, so configure must not run")
+
+        absent_sdk = os.path.join(TMP, "no-such-sdk-root")
+        repo = make_fake_repo("toolchain-missing-sdk")
+        rc, out = run_build(repo, extra_env={"MMDM_WINSDK_ROOT": absent_sdk})
+        self.assertEqual(rc, 1, "a missing Windows SDK has to take the toolchain path (rc=1):\n%s" % out)
+        self.assertIn(absent_sdk, out, "the verdict has to name the path it was told to use")
+        self.assertIn("Windows SDK", out, "and it has to name the SDK value that is missing")
+        self.assertNotIn("[fake cmake] configure", out, "the value was already missing, so configure must not run")
+
+        #   一份工具目录在、只是少一个工具的现场：点名的必须是那一个值，不是「整份 VS 不在」。
+        repo = make_fake_repo("toolchain-missing-lib")
+        partial = os.path.join(repo, "toolchain", "msvc-without-lib")
+        _write(os.path.join(partial, "VC", "Tools", "MSVC", FAKE_MSVC_VERSION, "bin", "Hostx64",
+                            "x64", "link.exe"), "not a program; nothing may start this file\n")
+        rc, out = run_build(repo, extra_env={"MMDM_MSVC_ROOT": partial})
+        self.assertEqual(rc, 1, "a missing lib.exe has to take the toolchain path (rc=1):\n%s" % out)
+        self.assertIn("MSVC lib.exe", out, "the verdict has to name lib.exe, not the whole installation")
+        self.assertNotIn("[fake cmake] configure", out, "the value was already missing, so configure must not run")
 
 
-@unittest.skipUnless(os.name == "nt", "the vcvars64 + fake-toolchain chain only makes sense on Windows")
+@unittest.skipUnless(os.name == "nt", "the fake-toolchain chain only makes sense on Windows")
 class ConfigureSkipTest(unittest.TestCase):
     """configure 的判定：缓存里已经是这次要传的那些 -D 就不再 configure，否则一定要。"""
 
@@ -519,11 +570,14 @@ def block_partition():
               BuildEntryPointCompilerCacheTest.test_a_named_cache_reaches_the_configure_arguments,
               BuildEntryPointCompilerCacheTest.test_switching_it_off_clears_the_launcher_instead_of_leaving_the_old_value),
 
-        block("toolchain-environment",
-              "vcvars is read once per machine and the note it buys: two builds in one fake tree call the"
-              " fake vcvars exactly once (the captured environment is cached by vcvars' own identity), so a"
-              " second build in the same tree does not pay it again.",
-              ToolchainEnvironmentTest.test_the_compiler_environment_is_read_once_per_machine),
+        block("toolchain-missing",
+              "the five values the build entry resolves per configure (the MSVC tool directory, link.exe,"
+              " lib.exe, rc.exe, mt.exe): each fake repo holds a fake MSVC and a fake SDK, and a value that is"
+              " not on disk has to fail by name before configure (rc=1), naming the value and the path it was"
+              " told to use. One case makes four fake repos (toolchain-missing-msvc / toolchain-missing-sdk /"
+              " toolchain-missing-lib, which adds a partial MSVC root of its own). These cases' product paths"
+              " do not intersect and they share no mutable state.",
+              ToolchainValueMissingTest.test_a_value_that_is_not_on_disk_is_named_before_configure),
 
         block("configure-skip",
               "configure runs only when it must: an up-to-date build dir whose CMakeCache.txt already holds"

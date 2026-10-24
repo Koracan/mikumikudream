@@ -122,6 +122,25 @@ def without_registries(text):
     return text
 
 
+FAKE_MSVC_VERSION = "14.99.99999"
+FAKE_SDK_VERSION = "10.0.99999.0"
+
+
+def make_fake_toolchain(repo):
+    """一份假的 MSVC 工具目录与一份假的 SDK：五个值各自能在这两棵树里被找到。"""
+    msvc_root = os.path.join(repo, "toolchain", "msvc")
+    msvc_bin = os.path.join(msvc_root, "VC", "Tools", "MSVC", FAKE_MSVC_VERSION, "bin", "Hostx64",
+                            "x64")
+    for dummy in ("link.exe", "lib.exe"):
+        _write(os.path.join(msvc_bin, dummy), "not a program; nothing may start this file\n")
+    sdk_root = os.path.join(repo, "toolchain", "sdk")
+    sdk_bin = os.path.join(sdk_root, "bin", FAKE_SDK_VERSION, "x64")
+    for dummy in ("rc.exe", "mt.exe"):
+        _write(os.path.join(sdk_bin, dummy), "not a program; nothing may start this file\n")
+    os.makedirs(os.path.join(sdk_root, "Include", FAKE_SDK_VERSION), exist_ok=True)
+    return msvc_root, sdk_root
+
+
 def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mtime=None,
                    newest_src_mtime=None):
     repo = os.path.join(TMP, name)
@@ -140,10 +159,9 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
     fake = (FAKE_CMAKE.replace("__RC__", build_rc)
             .replace("__CONFIGURE_RC__", configure_rc))
     _write(os.path.join(repo, "bin", "cmake.bat"), fake)
-    for dummy in ("ninja.exe", "cl.exe"):
+    for dummy in ("ninja.exe", "clang-cl.exe"):
         _write(os.path.join(repo, "bin", dummy), "not a program; nothing may start this file\n")
-    _write(os.path.join(repo, "vcvars64.bat"),
-           "@echo off\nset \"PATH=%~dp0bin;%PATH%\"\nset \"INCLUDE=%~dp0bin\"\nset \"LIB=%~dp0bin\"\n")
+    make_fake_toolchain(repo)
     runner = os.path.join(repo, "tests", "run_all.py")
     if newest_src_mtime is None:
         with open(runner, "w", encoding="utf-8", newline="\n") as handle:
@@ -182,10 +200,13 @@ def entry_env(repo, extra_env=None):
     env.pop("MMDM_QT_ROOT", None)
     env.pop("MMDM_GUI_OFF", None)
     env.pop("MMDM_DSH_ROOT", None)
+    # 假工具在假树的 bin 里；PATH 上它们排在本机 mise 的那几个前面（mise 把自己的工具追加在后面）。
+    env["PATH"] = os.path.join(repo, "bin") + os.pathsep + env.get("PATH", "")
     env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
-    env["MMDM_VCVARS"] = os.path.join(repo, "vcvars64.bat")
     env["MMDM_CMAKE"] = os.path.join(repo, "bin", "cmake.bat")
     env["MMDM_NINJA"] = os.path.join(repo, "bin", "ninja.exe")
+    env["MMDM_MSVC_ROOT"] = os.path.join(repo, "toolchain", "msvc")
+    env["MMDM_WINSDK_ROOT"] = os.path.join(repo, "toolchain", "sdk")
     env["MMDM_PYTHON_ROOT"] = PYTHON_PREFIX
     env["MMDM_MACHINE_CACHE"] = os.path.join(repo, "machine-cache")
     env["MISE_TRUSTED_CONFIG_PATHS"] = repo
@@ -258,7 +279,7 @@ def runner_flags_in(text):
     return [flag for flag in RUNNER_FLAGS if flag in tokens]
 
 
-@unittest.skipUnless(os.name == "nt", "the vcvars64 + fake-toolchain chain only makes sense on Windows")
+@unittest.skipUnless(os.name == "nt", "the fake-toolchain chain only makes sense on Windows")
 class TestEntryPointFailureContractTest(unittest.TestCase):
     def test_build_failure_blocks_tests(self):
         repo, marker = make_fake_repo("build-fail", build_rc="1")

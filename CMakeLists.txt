@@ -7,7 +7,9 @@ cmake_minimum_required(VERSION 3.20)
 # 紧跟着的 guard 查"那一段真的跑过"，两处都失效时 configure 红，而不是静默退回 depfile 通道。
 set(CMAKE_PROJECT_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/mmdm_dep_channel.cmake")
 
-project(MikuMikuDream VERSION 0.1.0 LANGUAGES CXX)
+# 票 04：C 也必须在这一句里第一次 enable —— 注入只挂在顶层 project() 的末尾，一门留给子目录去第一次
+# enable 的语言会静默退回 depfile 通道（见 cmake/mmdm_dep_channel.cmake 顶部）。
+project(MikuMikuDream VERSION 0.1.0 LANGUAGES C CXX)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/mmdm_dep_channel_guard.cmake")
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")

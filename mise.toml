@@ -16,7 +16,10 @@
 
 [tools]
 ccache = "4.14.2"
+clang = "23.1.4"
 clang-format = "23.1.3"
+cmake = "4.3.1"
+ninja = "1.13.2"
 # file task 的宿主解释器。它与 tools/verify_python_pin.py 的 PIN_SERIES 是同一条约束的两面：
 # 唯一来源仍是那个文件（tests/test_02_python_pin.py 钉住两边不漂），这里只保证任务脚本跑在同系列上。
 python = "3.14"
@@ -26,12 +29,15 @@ python = "3.14"
 # 新工作树里没有 .dsh（被 gitignore）而 Qt 全机只有主检出那一份，这一项免掉每个工作树各 export 一遍。
 MMDM_QT_AUTO = "1"
 
-# 工具链。Windows 上 cl.exe 与 VS 自带的 cmake/ninja 都不在 PATH 上；别的平台上这三个都留空，直接用
-# PATH 上的同名工具。**这三个旋钮的默认值在 tools/cmake_driver.py 的 DEFAULTS（唯一一份）**，这里只声明
-# 旋钮本身 —— 两份默认值各自会漂。
-MMDM_VCVARS = "${MMDM_VCVARS:-}"
+# 工具链。cmake 与 ninja 从 [tools] 来（PATH 优先）；这两个旋钮只是显式覆盖，DEFAULTS 里 VS 自带那条
+# 老路径是最后的兜底。路径解析的唯一实现在 tools/cmake_driver.py。
 MMDM_CMAKE = "${MMDM_CMAKE:-}"
 MMDM_NINJA = "${MMDM_NINJA:-}"
+
+# MSVC 工具目录与 Windows SDK 根：留空 = 由 vswhere 与注册表当场解析。设了 = 指另一份 VS / SDK
+# （判据用它造出「某一个值不在盘上」的现场）。
+MMDM_MSVC_ROOT = "${MMDM_MSVC_ROOT:-}"
+MMDM_WINSDK_ROOT = "${MMDM_WINSDK_ROOT:-}"
 
 # 嵌入 CPython 的前缀（ABI 就是它的；系列由 tools/verify_python_pin.py 钉住）。没显式给时由 mise 自己
 # 解析出那份工具 python —— tools = true 就是「这个值在**工具解析之后**才求值」，没有它模板只能看到

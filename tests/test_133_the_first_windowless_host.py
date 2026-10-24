@@ -696,7 +696,10 @@ def qt_include_problems(commands):
     problems = []
     for source, command in sorted(commands.items()):
         for token in (command or "").split():
-            if not (token.startswith("-I") or token.startswith("-external:I")):
+            #   -imsvc 是 clang-cl 给 system include 的拼法（CMake 给 clang-cl 的 Qt 头就用它）：
+            #   认不出它，gui 那 39 条 TU 在这条判据眼里一条 Qt 都没有，对照臂永远假绿。
+            if not (token.startswith("-I") or token.startswith("-external:I")
+                    or token.startswith("-imsvc")):
                 continue
             lowered = token.lower()
             if "qt" in lowered or "gui" in lowered:

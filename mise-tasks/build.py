@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-#MISE description="配置 + 构建开发版 -> build/mmdm.exe（vcvars64 + VS 自带的 cmake/ninja；别的平台用 PATH 上的）"
+#MISE description="配置 + 构建开发版 -> build/mmdm.exe（PATH 上的 clang-cl + mise 的 cmake/ninja；MSVC 与 SDK 的五个值当场解析）"
 """唯一那个构建入口：pin 校验 -> 工具链 -> GUI 开关守卫 -> configure -> build -> 产物点名。
 
 别的入口（便携构建、测试）都 mise run build 过来，这里不做第二个构建实现。
@@ -20,7 +20,7 @@ configure 与 build 为什么是两个码：曾经 cmd 在一次链接失败后�
 这里拿的是归一化成有符号的 returncode，并且每一步都判「产物在不在」。
 
  knobs（默认值全在 mise.toml 的 [env]，那里还留着为什么）：
-   MMDM_VCVARS / MMDM_CMAKE / MMDM_NINJA / MMDM_PYTHON_ROOT
+   MMDM_CMAKE / MMDM_NINJA / MMDM_MSVC_ROOT / MMDM_WINSDK_ROOT / MMDM_PYTHON_ROOT
    MMDM_BUILD_DIR       二进制去哪（便携构建有自己那份目录）
    MMDM_PORTABLE_BUILD  ON = 便携变体（编译期 home 烘成空串，见 ADR-0015）
    MMDM_GUI_OFF         1 = 声明这次要没有 GUI
@@ -30,14 +30,17 @@ configure 与 build 为什么是两个码：曾经 cmd 在一次链接失败后�
    MMDM_CCACHE          ccache 可执行文件的路径（空 = 找 PATH）
 """
 import os
+import re
+import shutil
 import subprocess
 import sys
+import tomllib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-import cmake_driver  # noqa: E402 —— 工具链解析与「跑在编译器环境里」只有一份实现
+import cmake_driver  # noqa: E402 —— 工具链解析与子进程环境只有一份实现
 import compiler_cache  # noqa: E402 —— 编译缓存的开关、启动器与读数只有一份实现
 import pinned_python  # noqa: E402 —— 「解释器在盘上且是 pin 认的系列」只有一份实现
 
@@ -69,6 +72,9 @@ EXIT_CACHE_REFUSED = 10
 
 #: ninja 自己的记账：它变了就说明这一次真的跑过边。
 NINJA_LOG = ".ninja_log"
+
+#: CMake 会把这两个 -D 的「程序名」换成绝对路径再写进缓存（见 cached_equals）。
+COMPILER_DEFINES = ("CMAKE_C_COMPILER", "CMAKE_CXX_COMPILER")
 
 
 def fail(message):
@@ -119,6 +125,22 @@ def normalise_value(value):
     return os.path.normcase(value.strip().strip('"').replace("/", "\\"))
 
 
+def cached_equals(name, stored, requested):
+    """缓存里的那个值是不是这一次请求的那一个。
+
+    CMake 把 -DCMAKE_C_COMPILER=clang-cl 代换成它在 PATH 上找到的那个文件的绝对路径再写进缓存，
+    所以这两个 -D 按「这个名字此刻指向哪个文件」比；不这么做的话每一次构建都会重新 configure。
+    找的时候先试 .exe：PATH 上 mise 的 .cmd shim 排在真的 clang-cl.exe 前面，而 CMake 认的是后者 ——
+    照 shutil.which 的默认顺序会把同一份编译器认成两个。
+    """
+    if normalise_value(stored) == normalise_value(requested):
+        return True
+    if name in COMPILER_DEFINES and requested and "\\" not in requested and "/" not in requested:
+        found = shutil.which(requested + ".exe") or shutil.which(requested)
+        return bool(found) and normalise_value(found) == normalise_value(stored)
+    return False
+
+
 def requested_defines(argv):
     """argv 里的 `-DNAME=VALUE` -> [(NAME, VALUE)]（`-DNAME` 的意思是置 ON）。"""
     wanted = []
@@ -153,7 +175,7 @@ def configure_reasons(build_dir, argv, extra):
     for name, value in requested_defines(argv):
         if name not in stored:
             return "%s is not in the cache yet" % name
-        if normalise_value(stored[name]) != normalise_value(value):
+        if not cached_equals(name, stored[name], value):
             return "%s differs (cache %r, this run %r)" % (name, stored[name], value)
     return None
 
@@ -193,8 +215,49 @@ def resolve_auto_qt_root(python):
     return root, EXIT_OK
 
 
-def toolchain_hint(label):
-    return env(cmake_driver.ENV_NAMES[label], cmake_driver.DEFAULTS.get(label, label))
+def declared_clang_version(root):
+    """mise.toml [tools] 里声明的 clang 版本；读不到就给空串（那时没有可比的那一边）。"""
+    try:
+        with open(os.path.join(root, "mise.toml"), "rb") as handle:
+            declared = (tomllib.load(handle).get("tools") or {}).get("clang", "")
+    except (OSError, tomllib.TOMLDecodeError):
+        return ""
+    return declared if isinstance(declared, str) else ""
+
+
+def maj_min(text):
+    match = re.match(r"(\d+)\.(\d+)", (text or "").strip())
+    return "%s.%s" % match.groups() if match else ""
+
+
+def compiler_version_note(compiler, declared):
+    """-> 一行 [WARN] 或 None。版本只是读数，不改变退出码。"""
+    wanted = maj_min(declared)
+    if not wanted:
+        return None
+    #   判据里的假 clang-cl 是一份文本，而 Windows 的加载器对一个不是 PE 的 .exe 会弹模态框（无人值守
+    #   整跑就挂在那里），所以先看那两个字节再决定要不要起它。.cmd / .bat 是 cmd 执行的，走得通。
+    try:
+        with open(compiler, "rb") as handle:
+            is_a_program = handle.read(2) == b"MZ"
+    except OSError:
+        return None
+    if not is_a_program and os.path.splitext(compiler)[1].lower() not in (".cmd", ".bat"):
+        return None
+    try:
+        proc = subprocess.run([compiler, "--version"], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for line in (proc.stdout or "").splitlines():
+        match = re.search(r"clang version (\d+\.\d+\.\d+)", line)
+        if match:
+            found = maj_min(match.group(1))
+            if found == wanted:
+                return None
+            return ("%s reports clang %s but mise.toml [tools] declares clang = %r; this run goes on"
+                    % (compiler, match.group(1), declared))
+    return None
 
 
 def who_is_holding_the_products(build_dir, python):
@@ -226,7 +289,8 @@ def configure_argv(root, build_dir, toolchain, python_root, qt_root, portable, c
             '-DPython3_ROOT_DIR="%s"' % python_root,
             '-DMMDM_PYTHON_ROOT="%s"' % python_root,
             '-DMMDM_QT_ROOT="%s"' % qt_root,
-            '-DMMDM_PORTABLE_BUILD="%s"' % portable] + cache.cmake_flags() + list(extra)
+            '-DMMDM_PORTABLE_BUILD="%s"' % portable] + toolchain.compiler_args() \
+        + cache.cmake_flags() + list(extra)
 
 
 def build_and_report(toolchain, cache, build_dir, root, python):
@@ -268,21 +332,19 @@ def main(argv):
     gui_off = env(ENV_GUI_OFF, "0")
     python_root = env(ENV_PYTHON_ROOT)
 
-    # --- 工具链（判词点名 cmake/ninja 与 cl.exe 各自在哪一步不在）---
+    # --- 工具链（判词点名 cmake/ninja、编译器与 MSVC/SDK 的五个值各自在哪一步不在）---
     try:
         toolchain = cmake_driver.toolchain()
     except cmake_driver.ToolchainMissing as exc:
-        if exc.label == "vcvars":
-            fail('vcvars64.bat was not found: "%s" (set %s at it)'
-                 % (exc.path, cmake_driver.ENV_NAMES["vcvars"]))
-        else:
-            fail('the cmake/ninja shipped with VS were not found: "%s" / "%s"'
-                 % (toolchain_hint("cmake"), toolchain_hint("ninja")))
+        fail(str(exc))
         return EXIT_TOOLCHAIN
     ok, detail = toolchain.compiler_present()
     if not ok:
-        fail('vcvars64.bat did not put cl.exe on PATH (%s): "%s"' % (detail, toolchain.vcvars))
+        fail("the compiler is not on PATH: %s" % detail)
         return EXIT_TOOLCHAIN
+    warning = compiler_version_note(toolchain.compiler, declared_clang_version(root))
+    if warning:
+        print("[WARN] " + warning)
 
     python, rc = pinned_python.check(root=python_root, exit_missing=EXIT_PRECONDITION,
                                      exit_no_checker=EXIT_PRECONDITION,
