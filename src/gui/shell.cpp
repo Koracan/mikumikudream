@@ -809,9 +809,13 @@ void MainWindow::the_pointer_outcome_arrived(const GizmoOpResult &result) {
     const std::string command = "pointer_" + (result.kind.empty() ? std::string("event") : result.kind);
     last_outcome_ = session_.note_gizmo_outcome(result, command, "mmdm_viewport");
     if (result.kind == "move") {
+        //   拖动的一个显示帧就是一拍：求值（候选姿态）已经由那一步做完，这里只剩装配与交接——常驻那一份
+        //   装配、一次蒙皮、一次交接，然后由视口把它传上去画出来。拖动里没有新键，所以没有落笔那几件事。
+        refresh_panels();
         if (status_ != nullptr)
             status_->showMessage(QString::fromUtf8(("session:" + session_.state_text()).c_str()));
-        return; // 拖拽过程里没有新键：重装配留到松开 / 确认那一下
+        hand_over_the_beat();
+        return;
     }
     apply_outcome(last_outcome_);
 }

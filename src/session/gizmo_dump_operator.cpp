@@ -106,6 +106,8 @@ bool parse_viewport_size(const std::string &text, int *width, int *height, std::
 }
 
 std::string request_from_params(const Params &params, GizmoSessionRequest &request) {
+    //   这一份读数要交"笔之前 / 笔之后"那一对上传字节，所以它点名要这份证据。
+    request.upload_evidence = true;
     if (names(params, "op")) {
         for (const std::string &text : split_lines(value_of(params, "op"))) {
             GizmoOp op;

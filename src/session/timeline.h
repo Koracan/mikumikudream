@@ -3,6 +3,7 @@
 #include "core/physics_stepper.h"
 #include "physics/physics_profile.h"
 #include "core/scene.h"
+#include "eval/gesture_override.h"
 #include "eval/skeleton_evaluator.h"
 #include "session/edit_seam.h"
 #include "session/session_camera.h"
@@ -409,13 +410,31 @@ class TimelineSession {
     PhysicsResetReadings reset_physics();
     bool continue_the_world_one_beat();
 
+    //   手势覆盖：拖动与数值输入期间的那一条候选姿态。求值读它（动作之后、IK 与付与之前），它不进撤销栈、
+    //   不进工程文件、导出里看不见。取消、切帧、切模型、切选择都清空它。
+    void set_gesture_override(const GestureOverride &candidate);
+    //   覆盖没了以后这一帧回到编辑数据的那一份姿态（取消与切选择都会走到这里），代价只有这一帧的一次重算：
+    //   不推世界、不重放历史。
+    void clear_gesture_override();
+    //   把这一帧照着此刻的那一份姿态再算一遍（不推世界、不重放）。False = 这一帧没有可重算的驻留状态。
+    bool republish_the_frame(FrameIndex frame);
+    bool has_gesture_override() const { return gesture_.holds(); }
+    const GestureOverride &gesture_override() const { return gesture_; }
+    long long gesture_version() const { return gesture_version_; }
+    //   拖动的一个显示帧：这一帧重算成候选姿态那一份。世界就站在这一帧时只把这一帧再算一遍（不推世界、
+    //   不重放历史：实时预览的物理由节拍推进，导出预览的世界本来就不动）；不站在这一帧时走读到这一帧的
+    //   那一条路。False = 这一帧没有可用的状态，理由进 problem。
+    bool beat_the_gesture(FrameIndex frame, std::string *problem);
+
     //   The three conditions the same-frame fast path is legal under, one answer each. The frame is an
     //   argument so that a caller can ask about a frame the world is not on.
     struct SameFrameConditions {
         bool same_frame = false;
         bool edit_version_unchanged = false;
+        //   手势覆盖换过一份，编好草的那一份驻留状态就不再是这一帧要的画面。
+        bool gesture_unchanged = true;
         bool on_the_cursor = false;
-        bool all_hold() const { return same_frame && edit_version_unchanged && on_the_cursor; }
+        bool all_hold() const { return same_frame && edit_version_unchanged && gesture_unchanged && on_the_cursor; }
     };
     SameFrameConditions same_frame_conditions(FrameIndex frame) const;
 
@@ -502,6 +521,8 @@ class TimelineSession {
     void note_warning(const std::string &code, const std::string &message);
     void apply_world_input_injection(FrameIndex frame);
     void apply_seed_preroll();
+    //   覆盖本身丢掉（不带那一帧的重算）：换帧与换模型走这一处，它们紧接着就要算别的。
+    void drop_the_gesture();
     void write_edit_record(FrameIndex frame);
     UndoOutcome redo_or_undo(bool undo_direction);
 
@@ -558,6 +579,9 @@ class TimelineSession {
     //   The edit version the resident state of the evaluator was made with: the fast path is legal
     //   only while that is still the current one.
     long long resident_edit_version_ = -1;
+    GestureOverride gesture_;
+    long long gesture_version_ = 0;
+    long long resident_gesture_version_ = 0;
     long long session_sequence_ = 0;
     long long content_sequence_ = 0;
     TimelineFrameSample scratch_;

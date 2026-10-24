@@ -168,6 +168,9 @@ struct GizmoSessionRequest {
     int width = 1280;
     int height = 800;
     float radius = kBonePickRadius;
+    //   上传证据只在被点名时算：读那一对字节的入口（gizmo_dump / gizmo_window）把它打开，
+    //   窗口里那条指针路不付这份钱。
+    bool upload_evidence = false;
     std::vector<GizmoOp> ops;
 };
 
@@ -326,6 +329,8 @@ class GizmoSession {
     GizmoOpResult run_undo_op(const GizmoOp &op, int index);
     void fill_stack_fields(GizmoOpResult &result) const;
     bool ensure_frame(std::string *error);
+    //   指针落帧：指针、手柄与拖拽落在会话的游标那一帧上（读一次不挪它 —— 读的那一帧由调用者点名）。
+    void land_on_the_displayed_frame();
     bool evaluate_at(int frame, std::string *error);
     //   只读地问一句：这一帧算过了吗（问它不会把世界推一帧）。
     GizmoOpResult run_edit_op(const GizmoOp &op, int index);
@@ -335,6 +340,11 @@ class GizmoSession {
     GizmoOpResult run_keypose_op(const GizmoOp &op, int index);
     bool begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOpResult *result);
     void capture_upload_before(GizmoOpResult &result);
+    //   这一显示帧的候选姿态：拖动改的是求值读什么（覆盖），不是编辑数据。
+    bool hold_the_candidate_pose(GizmoOpResult &result);
+    //   物理驱动的骨：这一帧的写回是物理做的，键写下去在物理下不会复现。
+    bool the_pose_is_physics_driven(int bone) const;
+    void refuse_the_write(GizmoOpResult &result, const std::string &why);
     struct TakeoverSubject {
         bool is_ik_bone = false;
         BoneIndex ik_bone = -1;
@@ -377,6 +387,8 @@ class GizmoSession {
     bool move_snapped_ = false;
     std::string move_axis_name_;
     Vec3 move_axis_vector_;
+    //   上传证据那一份装配的常驻输出：同一个对象每一拍原地覆写，不每次新建第二份。
+    ViewportAssembly gesture_assembly_;
 };
 
 GizmoOpResult combine_drag_results(const GizmoOpResult &press, const GizmoOpResult &released, int index);

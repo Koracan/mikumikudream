@@ -543,6 +543,13 @@ WINDOW_COLD_START_BUDGETS = {
         " the arm that leaves the switch alone, the arm that clicks the row once and the arm that clicks it"
         " twice are three runs of their own. Every other reading of the module is that same run's [MENU] /"
         " [STEP] rows, which only the probe prints"),
+    "test_192_a_drag_is_a_beat_per_displayed_frame": (3, "THREE windows on a real display, and no two of"
+        " them can share one: TWO are the same python script, one per physics profile (the profile is chosen"
+        " when the session is created, so the arm that refuses a physics-driven bone and its positive control"
+        " cannot ride in one process), and ONE is a control-port window, which is the only place the phase"
+        " account (op=phases: the replay / assembly / resident-beat call counts) and the resident beat are"
+        " readable. Every reading is that window's own cells - the upload ledger, the state block, the phase"
+        " account, the viewport's pixels - and 3 is what the worker's own counter reads"),
     "test_188_the_probe_is_the_python_entry": (5, "FIVE launches of that program, and no two of them can"
         " share one: ONE hands the removed entry name in (the argv gate is that program's, and this arm judges"
         " that it answers 'no entry named'), ONE is the --help render (the entry list, where that name has to be"
@@ -812,6 +819,11 @@ WINDOW_HOST_REASONS = {
         " window's own exit code. A host with no window serves none of it: it has no probe entry, no widget tree"
         " to read the seven families from, and no python exit bound to a window. The refusals (no input, the"
         " retired input) are that entry's own parameter face, which exists only there",
+    "test_192_a_drag_is_a_beat_per_displayed_frame": "[window-run] what starts a window here is the"
+        " drag itself: the upload ledger only exists where a real window really receives a batch, the resident"
+        " beat only runs in a window that is on screen, and a physics-driven bone's pose comes from a world that"
+        " a window's session has to run. A host with no window has no ledger to read, no beat to count and no"
+        " picture that follows a pointer",
     "test_189_the_bone_overlay_of_the_selected_model": "[window-run] what starts a window here is the"
         " picture the overlay is read in: the two arms read the viewport's own pixels out of a real window's"
         " screenshot and the window's own upload ledger, and neither exists on a host that draws no frame."

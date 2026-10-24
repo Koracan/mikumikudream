@@ -2,6 +2,7 @@
 
 #include "core/physics_stepper.h"
 #include "core/scene.h"
+#include "eval/gesture_override.h"
 #include "eval/math.h"
 #include "eval/motion_sampler.h"
 
@@ -52,6 +53,11 @@ class SkeletonEvaluator {
     void set_start_frame(FrameIndex frame);
     FrameIndex start_frame() const { return start_frame_; }
     bool start_frame_explicit() const { return start_frame_explicit_; }
+
+    //   手势覆盖：求值每算一帧都读它（动作之后、IK 与付与之前施加）。它不在求值结果里，也不是编辑数据。
+    void set_gesture_override(const GestureOverride &candidate) { gesture_ = candidate; }
+    void clear_gesture_override() { gesture_ = GestureOverride{}; }
+    const GestureOverride &gesture_override() const { return gesture_; }
 
     void evaluate(Scene &scene, FrameIndex frame);
 
@@ -112,6 +118,7 @@ class SkeletonEvaluator {
     std::string profile_;
     FrameIndex start_frame_ = kStartFrameAuto;
     bool start_frame_explicit_ = false;
+    GestureOverride gesture_;
     std::vector<EvalWarning> warnings_;
     std::vector<ModelEvaluation> results_;
     std::vector<ModelEvaluation> before_write_back_;

@@ -349,6 +349,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     GizmoSessionRequest request = args.session;
     request.width = args.session.width;
     request.height = args.session.height;
+    request.upload_evidence = true;
     TimelineSession timeline;
     GizmoSession session;
     std::string error;
@@ -548,6 +549,7 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     GizmoSessionRequest request = args.session;
     request.width = viewport->width();
     request.height = viewport->height();
+    request.upload_evidence = true;
     TimelineSession timeline;
     GizmoSession session;
     std::string error;

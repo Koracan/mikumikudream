@@ -98,18 +98,23 @@ void MainWindow::show_the_session_now(ViewportScene &&next) {
     sync_resident_beat();
 }
 
-void MainWindow::resident_world_beat() {
-    if (!session_.resident_world_beat())
-        return;
+bool MainWindow::hand_over_the_beat() {
     sync_viewport_size();
     if (viewport_ == nullptr)
-        return;
+        return false;
     AppSession::AppViewport assembly = session_.assemble_viewport();
     if (!assembly.ok)
-        return;
+        return false;
     viewport_->arm_beat_present();
     PhaseTimer timer(Phase::ViewportBeatHandOver);
     hand_over_session_scene(std::move(assembly.scene));
+    return true;
+}
+
+void MainWindow::resident_world_beat() {
+    if (!session_.resident_world_beat())
+        return;
+    hand_over_the_beat();
 }
 
 bool MainWindow::resident_beat_wanted() const {

@@ -287,6 +287,7 @@ PhysicsResetReadings TimelineSession::reset_physics() {
         evaluator_->evaluate(scene_, frame);
         evaluations_++;
         resident_edit_version_ = edit_version_;
+        resident_gesture_version_ = gesture_version_;
         content_sequence_++;
     }
     world_frame_ = static_cast<int>(frame);
@@ -320,6 +321,7 @@ TimelineSession::SameFrameConditions TimelineSession::same_frame_conditions(Fram
     SameFrameConditions conditions;
     conditions.same_frame = evaluator_ != nullptr && evaluator_->resident_frame() == frame;
     conditions.edit_version_unchanged = resident_edit_version_ == edit_version_;
+    conditions.gesture_unchanged = resident_gesture_version_ == gesture_version_;
     conditions.on_the_cursor = world_stands_on_the_cursor();
     return conditions;
 }
@@ -340,6 +342,7 @@ bool TimelineSession::continue_the_world_one_beat() {
             if (!fast) {
                 evaluator_->republish_after_physics(scene_, frame);
                 resident_edit_version_ = edit_version_;
+                resident_gesture_version_ = gesture_version_;
             }
             content_sequence_++;
             world_results_stale_ = false;
@@ -390,6 +393,7 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
             evaluator_->evaluate(scene_, frame);
             evaluations_++;
             resident_edit_version_ = edit_version_;
+            resident_gesture_version_ = gesture_version_;
         }
     }
     content_sequence_++;
