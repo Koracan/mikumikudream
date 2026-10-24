@@ -263,6 +263,9 @@ std::string rotation_norm_warning(const Vec4 &q) {
         "normalizes silently) but its norm is %.9g, not 1 (|norm - 1| > %.3g). Consumers that expect a "
         "unit quaternion (MMD/Blender slerp) may show a different orientation than you expect";
     const int needed = std::snprintf(nullptr, 0, format, norm, kRotationNormWarningDelta);
+    if (needed < 0)
+        return "motion_set_key.rotation_not_unit: the rotation was written VERBATIM (this operator never "
+               "normalizes silently) but its norm is not 1";
     std::string warning(static_cast<std::size_t>(needed) + 1, '\0');
     std::snprintf(warning.data(), warning.size(), format, norm, kRotationNormWarningDelta);
     warning.resize(static_cast<std::size_t>(needed));

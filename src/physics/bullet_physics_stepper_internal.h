@@ -147,13 +147,19 @@ struct GroundFilterCallback : public btOverlapFilterCallback {
 };
 
 inline bool no_ground_red_arm() {
-    const char *text = mmdm::environment("MMDM_PHYSICS_NO_GROUND");
-    return text != nullptr && std::strcmp(text, "1") == 0;
+    static const bool set = [] {
+        const char *text = mmdm::environment("MMDM_PHYSICS_NO_GROUND");
+        return text != nullptr && std::strcmp(text, "1") == 0;
+    }();
+    return set;
 }
 
 inline bool no_pose_seed_red_arm() {
-    const char *text = mmdm::environment("MMDM_PHYSICS_NO_POSE_SEED");
-    return text != nullptr && std::strcmp(text, "1") == 0;
+    static const bool set = [] {
+        const char *text = mmdm::environment("MMDM_PHYSICS_NO_POSE_SEED");
+        return text != nullptr && std::strcmp(text, "1") == 0;
+    }();
+    return set;
 }
 
 inline bool no_writeback_gate_red_arm() {
