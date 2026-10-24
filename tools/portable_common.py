@@ -517,32 +517,58 @@ SYSTEM_DLLS = frozenset(name.lower() for name in (
 ))
 
 
+def _cache_tool_dir(cache):
+    r"""CMakeCache 里那一套 MSVC 工具所在目录。
+
+    先看 link.exe：编译器换成 clang-cl 之后 CMAKE_CXX_COMPILER 指向 PATH 上的 shim，不在 VS 里，
+    而链接器仍然是 <VS>\VC\Tools\MSVC\<版本>\bin\Hostx64\x64\link.exe —— dumpbin 就住在它旁边。
+    没有它才退回编译器路径（cl 的年月里编译器就在那里）。TYPE 也不固定（:FILEPATH 与 :UNINITIALIZED 都在用）。
+    """
+    found = {}
+    if not os.path.isfile(cache):
+        return ""
+    with io.open(cache, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            for key in ("CMAKE_LINKER:", "CMAKE_CXX_COMPILER:"):
+                if line.startswith(key):
+                    found.setdefault(key, line.split("=", 1)[1].strip())
+    for key in ("CMAKE_LINKER:", "CMAKE_CXX_COMPILER:"):
+        if found.get(key):
+            return os.path.dirname(found[key])
+    return ""
+
+
 def dumpbin_candidates(root=REPO_ROOT):
-    """dumpbin.exe 的候选（按查找顺序）：$MMDM_DUMPBIN > 构建用的 MSVC 工具链 > 装了的 VS。"""
+    """dumpbin.exe 的候选（按查找顺序）：$MMDM_DUMPBIN > 构建用的 MSVC 工具链 > 工具链解析 > 装了的 VS。"""
     found = []
     declared = os.environ.get(DUMPBIN_ENV)
     if declared:
         found.append(("$%s (given explicitly)" % DUMPBIN_ENV, declared))
-    cache = os.path.join(root, "build", "CMakeCache.txt")
-    compiler = None
-    if os.path.isfile(cache):
-        with io.open(cache, encoding="utf-8", errors="replace") as handle:
-            for line in handle:
-                if line.startswith("CMAKE_CXX_COMPILER:FILEPATH="):
-                    compiler = line.split("=", 1)[1].strip()
-                    break
-    if compiler:
-        found.append(("the directory of CMAKE_CXX_COMPILER in build/CMakeCache.txt",
-                      os.path.join(os.path.dirname(compiler), "dumpbin.exe")))
+    tool_dir = _cache_tool_dir(os.path.join(root, "build", "CMakeCache.txt"))
+    if tool_dir:
+        found.append(("the MSVC tool directory build/CMakeCache.txt was built with",
+                      os.path.join(tool_dir, "dumpbin.exe")))
+    try:
+        import cmake_driver  # noqa: F401 —— 这台机器上 VS 装在哪只有那一份实现
+        msvc_root = cmake_driver.toolchain().values.get("msvc_root", "")
+    except Exception:  # noqa: BLE001 —— 解析不了不是这条判据的事：候选列表照旧往下走
+        msvc_root = ""
+    if msvc_root:
+        found.append(("the MSVC tool directory tools/cmake_driver.py resolved",
+                      os.path.join(msvc_root, "bin", "Hostx64", "x64", "dumpbin.exe")))
     base = r"C:\Program Files\Microsoft Visual Studio"
-    for edition in ("18", "17", "2022", "Community", "Professional", "Enterprise", "BuildTools"):
-        tools = os.path.join(base, edition, "VC", "Tools", "MSVC")
-        if not os.path.isdir(tools):
-            continue
-        for version in sorted(os.listdir(tools), reverse=True):
-            for host in ("Hostx64/x64", "Hostx64/x86", "Hostx86/x64"):
-                candidate = os.path.join(tools, version, "bin", *host.split("/"), "dumpbin.exe")
-                found.append(("VS %s %s" % (edition, version), candidate))
+    editions = ("18", "17", "2022", "Community", "Professional", "Enterprise", "BuildTools")
+    for edition in editions:
+        roots = [os.path.join(base, edition, "VC", "Tools", "MSVC")]
+        for instance in editions:
+            roots.append(os.path.join(base, edition, instance, "VC", "Tools", "MSVC"))
+        for tools in roots:
+            if not os.path.isdir(tools):
+                continue
+            for version in sorted(os.listdir(tools), reverse=True):
+                for host in ("Hostx64/x64", "Hostx64/x86", "Hostx86/x64"):
+                    candidate = os.path.join(tools, version, "bin", *host.split("/"), "dumpbin.exe")
+                    found.append(("VS %s %s" % (edition, version), candidate))
     return found
 
 
