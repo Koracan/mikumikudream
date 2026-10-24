@@ -619,6 +619,7 @@ class AppSession : public mmdm::SessionMarker {
     FileDialogAnswers dialogs_;
     std::vector<std::string> account_;
     std::vector<std::string> record_;
+    AppOutcome select_row(const std::string &row, const std::string &action = std::string());
 };
 
 }

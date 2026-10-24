@@ -225,7 +225,8 @@ std::vector<Fixture> make_fixtures() {
             make_blend_front_to_back(),
             make_toon_ramps(),
             make_sphere_maps(),
-            make_shading_facts()};
+            make_shading_facts(),
+            make_structure_groups()};
 }
 
 }

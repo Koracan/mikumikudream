@@ -181,9 +181,10 @@ void operator_declarations(const std::string& model_path, const std::string& mot
         if (op->declaration.writes_edit_data) declared_editors.push_back(name);
         if (op->declaration.visibility == mmdm::OperatorVisibility::Internal) declared_internal.push_back(name);
     }
-    //   render_frame 的两半都住在 src/render（它不在会话那张表里）。
+    //   render_frame 的两半都住在 src/render、row_model 住在 src/session（两条都不在会话那张表里）。
     std::vector<std::string> want_context_rule = {"content_digest", "ik_takeover", "motion_delete_key",
-                                                  "motion_restore_record", "motion_set_key", "render_frame"};
+                                                  "motion_restore_record", "motion_set_key", "render_frame",
+                                                  "row_model"};
     for (const mmdm::SessionDecl& row : mmdm::session_decls()) {
         if (row.face_note.empty()) want_context_rule.push_back(row.name);
     }

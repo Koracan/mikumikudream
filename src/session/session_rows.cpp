@@ -6,6 +6,7 @@
 #include "session/editor_camera.h"
 #include "session/app_session.h"
 #include "session/editor_camera.h"
+#include "session/row_model.h"
 #include "session/session_action_door_internal.h"
 #include "session/session_state_json.h"
 
@@ -545,6 +546,31 @@ OperatorResult run_render_display(SessionMarker &marker, const Params &params, c
     return the_answer(session, "render_display", SessionLibraryDoor::render_display(session, wanted), surface);
 }
 
+//   一行一行的寻址：这一格收的是一串身份（row_model 给出的那一串），它说的是"哪一行"，不是"第可见几行"。
+std::string refusal_select_row(const SessionMarker *session, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(session, "select_row"); !early.empty()) {
+        return early;
+    }
+    gui::RowIdentity identity;
+    const std::string text = mmdm::param_text(params, "row");
+    if (!gui::parse_row_identity(text, &identity)) {
+        return std::string("select_row: refusing: --row '") + text +
+               "' is not a row identity (a row is addressed as model:0, bone:<index>, ik:<index>,"
+               " group:<display frame index>, group:ungrouped, group:morph.<category> or morph:<index>);"
+               " nothing was done";
+    }
+    return {};
+}
+
+OperatorResult run_select_row(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_select_row(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
+    return the_answer(session, "select_row", SessionLibraryDoor::select_row(session, mmdm::param_text(params, "row")),
+                      surface);
+}
+
 } // namespace
 
 const SessionDeclImpl kStateRow{run_state, refusal_state};
@@ -574,6 +600,7 @@ const SessionDeclImpl kTogglePhysicsRow{run_toggle_physics, refusal_toggle_physi
 const SessionDeclImpl kMoveCameraRow{run_move_camera, refusal_move_camera};
 const SessionDeclImpl kTogglePanelRow{run_toggle_panel, refusal_toggle_panel};
 const SessionDeclImpl kRenderDisplayRow{run_render_display, refusal_render_display};
+const SessionDeclImpl kSelectRowRow{run_select_row, refusal_select_row};
 
 }
 }

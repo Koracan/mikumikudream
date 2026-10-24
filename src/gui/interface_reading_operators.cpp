@@ -27,6 +27,7 @@ const char *const kPixelOfOperatorName = "pixel_of";
 const char *const kViewportLedgerOperatorName = "viewport_ledger";
 const char *const kWidgetsOperatorName = "widgets";
 const char *const kFlushOperatorName = "flush";
+const char *const kStructureViewOperatorName = "structure_view";
 
 namespace {
 
@@ -234,6 +235,37 @@ OperatorResult the_catch_up(const Params &params, InteractionContext &ctx) {
     return out;
 }
 
+OperatorResult the_structure_view(const Params &params, InteractionContext &ctx) {
+    (void)params;
+    MainWindow *window = the_shell_of(ctx);
+    AppSession *session = the_session_of(ctx);
+    if (window == nullptr || session == nullptr) {
+        return the_refusal(ctx.surface, missing_context_reason(window == nullptr ? kNeedsWindow : kNeedsSession,
+                                                               kStructureViewOperatorName));
+    }
+    StructureView *view = window->structure();
+    if (view == nullptr) {
+        return the_refusal(ctx.surface, std::string(kStructureViewOperatorName) +
+                                            ": refusing: this window has no structure view widget"
+                                            " (mmdm_structure_tree is gone from the skeleton), so there are no rows"
+                                            " to read; nothing was read");
+    }
+    const StructureView::LiveReading reading = view->live_reading(*session);
+    OperatorResult out;
+    out.ok = true;
+    out.data_json = structure_reading_json(ctx.surface, reading);
+    out.log.assign(
+        1, log_line(LogLevel::Ok, std::string(kStructureViewOperatorName) + ": the live structure view holds " +
+                                      std::to_string(reading.rows) + " row(s) (" +
+                                      std::to_string(reading.visible_rows) + " visible, " +
+                                      std::to_string(reading.folded.size()) + " group(s) folded), its row identities" +
+                                      (reading.identities_match_the_row_model
+                                           ? " are the row model's, in the row model's order"
+                                           : " are NOT the row model's (the widget and the session disagree)") +
+                                      "; this is a reading: not one accounting line was written"));
+    return out;
+}
+
 Operator make_the_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
                           std::function<OperatorResult(const Params &, InteractionContext &)> answer) {
     Operator op{name,
@@ -284,6 +316,11 @@ std::vector<Operator> interface_reading_operators() {
                          "pump one beat of the event loop and answer where the picture stopped: dirty / frames /"
                          " identity / batch_sha256 / uploads ('it has not caught up' is that value, not a timeout)",
                          {}, &the_catch_up),
+        make_the_reading(kStructureViewOperatorName,
+                         "what the live structure view holds right now: the row identities in its own order, how"
+                         " many of them are visible, which groups are folded, the row it has selected and whether"
+                         " that is the row the session has selected",
+                         {}, &the_structure_view),
     };
 }
 

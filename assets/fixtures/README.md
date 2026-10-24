@@ -82,6 +82,8 @@
 | assets/fixtures/sphere-maps.vmd | vmd(model_motion) | 169 | {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0} | {"bone": [0], "morph": [], "camera": [], "ik": []} |
 | assets/fixtures/shading-facts.pmx | pmx | 171 | {"vertices": 8, "indices": 12, "materials": 2, "bones": 1, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0} | {} |
 | assets/fixtures/shading-facts.vmd | vmd(model_motion) | 171 | {"bone_keys": 1, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0} | {"bone": [0], "morph": [], "camera": [], "ik": []} |
+| assets/fixtures/structure-groups.pmx | pmx | 02 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 8, "morphs": 4, "frames": 4, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0} | {} |
+| assets/fixtures/structure-groups.vmd | vmd(model_motion) | 02 | {"bone_keys": 7, "morph_keys": 1, "camera_keys": 0, "ik_keys": 2} | {"bone": [0, 10, 20, 4, 14, 5, 7], "morph": [12], "camera": [], "ik": [0, 30]} |
 
 ## 畸变样本（触发解析失败与警告路径）
 
