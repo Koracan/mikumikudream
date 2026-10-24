@@ -395,7 +395,9 @@ class TimelineSession {
 
     bool ensure_evaluation_at(FrameIndex frame, std::string *problem);
 
-    const TimelineFrameSample &go_to(FrameIndex frame);
+    //   用户点名的那一帧：读到它、游标站过去，而一条手势覆盖到这里就结束了（候选姿态说的是用户站着的
+    //   那一帧上的那一份姿态）。节拍走的那一格不走这里，见 advance()。
+    const TimelineFrameSample &go_to(FrameIndex frame) { return go_to(frame, CursorMove::TheUserNamedIt); }
     bool move_cursor(FrameIndex frame);
     const TimelineFrameSample &advance();
     TimelineFrameState frame_state(FrameIndex frame) const;
@@ -510,6 +512,13 @@ class TimelineSession {
     ProjectEvidence project_evidence() const;
 
   private:
+    //   游标为什么动了：用户自己点了另一帧（步进 / 键入帧号 / 点菱形 / 切选择），还是节拍把它走了一格
+    //   （播放）。这两件事对一条手势覆盖不一样 —— 前者说的是"换了一帧，候选姿态不再是那条手势"，后者说的是
+    //   "这一条手势就走到了下一格"。判词只有 stand_on 那一处。
+    enum class CursorMove { TheUserNamedIt, TheBeatWalked };
+    //   游标的唯一落点：每一次换帧都从这里过，于是"这一次换帧对一条手势覆盖做了什么"只写着一份。
+    void stand_on(FrameIndex frame, CursorMove why);
+    const TimelineFrameSample &go_to(FrameIndex frame, CursorMove why);
     std::string shrink_line(FrameIndex last, int removed, int refused, const MotionRange &range);
     bool frame_in_live_range(FrameIndex frame) const;
     std::string out_of_range_text(FrameIndex frame) const;
@@ -521,7 +530,7 @@ class TimelineSession {
     void note_warning(const std::string &code, const std::string &message);
     void apply_world_input_injection(FrameIndex frame);
     void apply_seed_preroll();
-    //   覆盖本身丢掉（不带那一帧的重算）：换帧与换模型走这一处，它们紧接着就要算别的。
+    //   覆盖本身丢掉（不带那一帧的重算）：用户换了帧（stand_on）与换模型走这一处，它们紧接着就要算别的。
     void drop_the_gesture();
     void write_edit_record(FrameIndex frame);
     UndoOutcome redo_or_undo(bool undo_direction);

@@ -673,6 +673,7 @@ AppState AppSession::state() const {
     state.load_end_frame = meta.end_frame;
     state.frame = session_->display_frame();
     state.world_frame = session_->world_frame();
+    state.gesture_bone = session_->gesture_override().bone;
     state.undo_depth = session_->undo_depth();
     state.undo_cursor = session_->undo_cursor();
     state.bones = scene.models.empty() ? 0 : scene.models[0].skeleton.bones.size();

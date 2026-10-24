@@ -742,10 +742,8 @@ bool TimelineSession::move_cursor(FrameIndex frame) {
         log_.push_back(last_error_);
         return false;
     }
-    //   切帧清空手势覆盖：候选姿态说的是某一帧上的那一份姿态，换一帧它就不是那条手势了。
-    if (display_frame_ != static_cast<int>(frame))
-        drop_the_gesture();
-    display_frame_ = frame;
+    //   用户自己点的帧：换帧清空手势覆盖（判词在 stand_on 那一处，与节拍走的那一格共用同一份）。
+    stand_on(frame, CursorMove::TheUserNamedIt);
     log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) +
                    " cursor=only world=" + std::to_string(world_frame_) +
                    (world_frame_ == static_cast<int>(frame)
@@ -755,7 +753,7 @@ bool TimelineSession::move_cursor(FrameIndex frame) {
     return true;
 }
 
-const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
+const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove why) {
     scratch_ = TimelineFrameSample{};
     TimelineFrameSample &sample = scratch_;
     sample.frame = frame;
@@ -779,9 +777,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
         log_.push_back(last_error_);
         return sample;
     }
-    //   切帧清空手势覆盖（读一次也会把游标挪过去，所以这一处与 move_cursor 那一处说的是同一件事）。
-    if (display_frame_ != static_cast<int>(frame))
-        drop_the_gesture();
+    stand_on(frame, why);
 
     const bool starts_over = world_starts_over();
     //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在这一条手势里）：缓存不许替它作答。
@@ -820,7 +816,6 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
                            " (it records the data of frame " + std::to_string(found->second.frame) + " frames) world=" +
                            std::to_string(world_frame_) + " evaluations=" + std::to_string(evaluations_));
             sample.evaluations = evaluations_;
-            display_frame_ = frame;
             return sample;
         }
     }
@@ -851,7 +846,10 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
                          " any-frame-equals-running-from-the-start-frame rule is violated on the spot)";
             log_.push_back(violation_);
         }
-        frames_[frame] = sample.frames;
+        //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在那一拍里）：缓存不替它作答，这一份
+        //   "这一帧的字节"的记事本也一样 —— 否则一次播放中的拖动会把候选姿态的摘要记成那一帧的摘要。
+        if (!gesture_.holds())
+            frames_[frame] = sample.frames;
     }
 
     if (request_.write_edit_frame == frame && !write_edit_done_) {
@@ -874,13 +872,14 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
                    " physics_advanced=" + (sample.physics_advanced ? "yes" : "no") + " bone=" +
                    sample.frames.bone_sha256.substr(0, 16) + " vertex=" + sample.frames.vertex_sha256.substr(0, 16) +
                    " digest=" + sample.frames.digest.substr(0, 16) + " evaluations=" + std::to_string(evaluations_));
-    display_frame_ = frame;
     return sample;
 }
 
 const TimelineFrameSample &TimelineSession::advance() {
+    //   节拍走的那一格：播放推的是世界/拍，不是用户点了另一帧。这一格不动一条手势覆盖 —— 播放中拖着的
+    //   那一条手势就走在每一拍上，画面每拍跟着它走，松手才落在站的那一帧上。
     if (display_frame_ < 0)
-        return go_to(static_cast<FrameIndex>(request_.start_frame));
+        return go_to(static_cast<FrameIndex>(request_.start_frame), CursorMove::TheBeatWalked);
     const FrameIndex next = static_cast<FrameIndex>(display_frame_ + 1);
     if (next > scene_.timeline.end) {
         scratch_ = TimelineFrameSample{};
@@ -897,7 +896,7 @@ const TimelineFrameSample &TimelineSession::advance() {
         log_.push_back(last_error_);
         return scratch_;
     }
-    go_to(next);
+    go_to(next, CursorMove::TheBeatWalked);
     scratch_.kind = "play";
     return scratch_;
 }
