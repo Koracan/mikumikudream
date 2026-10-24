@@ -9,6 +9,12 @@
 # 这两个变量在 CMake 4.3 里没有文档 —— 于是这里做两件事：先确认这个 CMake 在 project() 之后仍然
 # 认得 depfile flags 那个名字，再把结果断言成 msvc 通道。断言之所以不是同义反复，靠的是前一件：
 # 名字被改掉时它先响。
+#
+# 这套落点唯一的边界条件：一门语言必须在**顶层** project() 里第一次 enable。CMAKE_PROJECT_INCLUDE 只在
+# 顶层 project() 的末尾被包含（按子项目名挂钩的是另一个变量 CMAKE_PROJECT_<name>_INCLUDE），而一门在
+# 子目录自己的 project() 里第一次打开的语言，会在那个作用域里被平台模块写成 depfile 通道，没有钩子回来
+# 改它：产物里只剩那一条规则是 deps = gcc，configure 一句都不说。C 因此在顶层 CMakeLists.txt 的
+# project(... LANGUAGES C CXX) 里声明；新加一门语言时照做，不要留给子目录去第一次 enable。
 
 foreach(_mmdm_lang C CXX)
   if(NOT DEFINED CMAKE_${_mmdm_lang}_COMPILER_LOADED)
