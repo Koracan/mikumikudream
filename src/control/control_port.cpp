@@ -31,7 +31,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #else
-#error "the control port is implemented for Windows only (the GUI target is built with vcvars64)"
+#error "the control port is implemented for Windows only (winsock2 is the wire there)"
 #endif
 
 #include "control/control_port_internal.h"

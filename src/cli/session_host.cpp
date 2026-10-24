@@ -6,7 +6,7 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #else
-#error "the session host is implemented for Windows only (the command line target is built with vcvars64)"
+#error "the session host is implemented for Windows only (Win32 named pipes and process handles are the host there)"
 #endif
 
 #include "control/control_port.h"

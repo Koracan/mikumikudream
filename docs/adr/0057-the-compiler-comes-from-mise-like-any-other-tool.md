@@ -29,3 +29,8 @@ mtime、大小与一个形状版本为键，缓存进 `%LOCALAPPDATA%\mikumikudr
 - 这次迁移不承诺墙钟与命中率。收益是删掉两段自造件；那两个数仍然只是读数，不进任何一档的红。
 - cl 在迁移结束时停止可构建，不留 `MMDM_COMPILER=cl` 之类的旋钮（那会是一条没人跑的回退）。
   逃生门是 `git revert`。
+- 全仓编译选项因此多了一条：clang 系带 `-Xclang -ffp-contract=off`。clang 默认把 `a * b + c` 合成
+  一条 FMA，MSVC 的 `/fp:precise` 不会，同一份源码于是可能算出差一个 ULP 的数 —— 实测
+  `assets/fixtures` 里 31 份被记账字节就是这么变的（`0x3DCCCCCC` 变 `0x3DCCCCCD`）。本仓的契约是
+  可复现的字节，不是最快，所以让编译器不收缩（重生成样机会连带改掉冻结的 sha256，那是改行为）。
+  拼法用 `-Xclang` 而不是 `-clang:`：后者会让 ccache 判成 unsupported_compiler_option，缓存静默归零。
