@@ -4,7 +4,7 @@
 
 **Blocked by:** 04 时间视图，05 键位表与带修饰键的按键入口
 
-**Status:** done（实现 commit `0add896b`）
+**Status:** done（实现 commit `47f82739`，合入 main 时 rebase）
 
 - [x] 步进算子存在：相对帧数、越界夹取、首末帧两端都能到达
 - [x] ←/→ 走一帧、PgUp/PgDn 走十帧，键盘与脚本两条路都成立
