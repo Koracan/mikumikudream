@@ -31,6 +31,8 @@ action.new_project	en	New Project
 action.new_project	zh	新建工程
 action.open_project	en	Open Project
 action.open_project	zh	打开工程
+action.play_pause	en	Play / Pause
+action.play_pause	zh	播放 / 暂停
 action.quit	en	Quit
 action.quit	zh	退出
 action.redo	en	Redo
@@ -79,6 +81,8 @@ action_tip.new_project	en	File: new project (clears the session, the undo stack 
 action_tip.new_project	zh	File：新建工程（把会话、撤销栈、选择都清回空）
 action_tip.open_project	en	File: open a project file (goes through the existing project file implementation; model references resolve relative to the project file and the motion is embedded in it)
 action_tip.open_project	zh	File：打开工程（走既有的工程文件实现；模型引用按相对工程文件解析、动作内嵌在文件里）
+action_tip.play_pause	en	View: start or stop the resident playback beat (the same thing the timeline's play button does; it changes nothing in the edit data, so it is not an undo entry)
+action_tip.play_pause	zh	View：开始或停下常驻的那一拍播放（与时间轴上那个播放按钮做的是同一件事；它不改编辑数据，所以不是一条撤销项）
 action_tip.quit	en	File: quit (when there are unsaved changes it asks once first: save / discard / cancel)
 action_tip.quit	zh	File：退出（有未保存的改动时先问一次：保存 / 不保存 / 取消）
 action_tip.redo	en	Edit: redo
@@ -263,6 +267,8 @@ readme.walkthrough.note.new_project	en	clear the session
 readme.walkthrough.note.new_project	zh	清空会话
 readme.walkthrough.note.open_project	en	open a project file saved earlier: the model references and the embedded motion come back together, and the cursor lands on the frame that was saved
 readme.walkthrough.note.open_project	zh	打开之前保存的工程文件：模型引用与内嵌的动作一起回来，游标落在存盘时那一帧
+readme.walkthrough.note.play_pause	en	start or stop the resident playback beat (the same thing the play button on the timeline does)
+readme.walkthrough.note.play_pause	zh	开始或停下常驻的那一拍播放（与时间轴上那个播放按钮做的是同一件事）
 readme.walkthrough.note.quit	en	close the window
 readme.walkthrough.note.quit	zh	关掉窗口
 readme.walkthrough.note.redo	en	put back the step that was undone

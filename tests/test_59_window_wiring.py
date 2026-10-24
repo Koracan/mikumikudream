@@ -31,7 +31,7 @@ if os.path.join(ROOT, "tools") not in sys.path:
     sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from test_13_gui_shell import gui_environment, launch_key, produces_product, SAME_COMMAND  # noqa: E402
-from account_declaration_support import declared_a_reading  # noqa: E402
+from account_declaration_support import declared_a_reading, the_operator_face  # noqa: E402
 import hashing  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
@@ -68,6 +68,7 @@ ACTIONS = {
     "mmdm_action_help_usage": ("mmdm_menu_help", "help_usage", 0),
     "mmdm_action_help_about": ("mmdm_menu_help", "help_about", 0),
     "mmdm_action_build_ik_graph": ("mmdm_menu_edit", "build_ik_graph", 0),
+    "mmdm_action_play_pause": ("mmdm_menu_view", "play_pause", 0),
 }
 NOT_IMPLEMENTED = [name for name, spec in ACTIONS.items() if spec[2] != 0]
 
@@ -155,6 +156,7 @@ ACCOUNT_LINE = {
     "mmdm_action_help_usage": (0, "帮助是窗口的事"),
     "mmdm_action_help_about": (0, "帮助是窗口的事"),
     "mmdm_action_build_ik_graph": (1, "从模型派生一张约束图装进会话：它既是会话状态的一格，也是一条撤销项"),
+    "mmdm_action_play_pause": (0, "播放 / 暂停开合的是窗口那一拍（前台账那一行），会话状态里没有这一格"),
 }
 
 INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
@@ -382,17 +384,6 @@ def menu_rows(proc, after=False):
     return out
 
 
-REGISTRY_EXE = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
-
-
-def registry_operators():
-    proc = subprocess.run([REGISTRY_EXE, "--api-json"], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", cwd=ROOT)
-    if proc.returncode != 0:
-        raise AssertionError("--api-json does not run (rc=%d): %s" % (proc.returncode, text_of(proc)))
-    return {entry.get("name") for entry in json.loads(proc.stdout).get("operators", [])}
-
-
 def menu_summary(proc, after=False):
     for line in proc.stdout.splitlines():
         match = MENU_SUMMARY.match(line.strip())
@@ -423,9 +414,16 @@ class TheMenuIsOneReadableTableTest(unittest.TestCase):
         self.assertEqual({key: int(value) for key, value in counted.items()},
                          {key: int(summary[key]) for key in counted},
                          "the summary counts and the rows do not agree: %s" % summary)
+        #   撤销 / 重做那两行的可按状态读的是会话的撤销栈（这一跑还没有会话，栈是空的）：
+        #   "每一行都按得动"这一条在它们身上问的是另一件事，那一格由 test_195 从三个栈状态上判。
+        from_the_stack = ("mmdm_action_undo", "mmdm_action_redo")
         for name, row in sorted(self.before.items()):
+            if name in from_the_stack:
+                continue
             self.assertEqual(row["enabled"], "1", "this row is disabled: %s" % row["raw"])
-        listed = registry_operators()
+        #   这张表是那一扇窗口的菜单：它落的算子要是**这个程序**（有界面层的那一份）里有的名字，
+        #   不是命令行那一份的表（界面层的算子只住在窗口这个程序里，这是链接期的事实）。
+        listed = set(the_operator_face())
         for name, row in sorted(self.before.items()):
             if row["landing"] != "operator":
                 continue

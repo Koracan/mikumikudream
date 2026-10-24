@@ -530,6 +530,14 @@ WINDOW_COLD_START_BUDGETS = {
         " reading of that route comes off one session's own script. 1 is what the worker's own counter reads:"
         " the other route of that module is the host with no window (one mmdm.exe, which links no Qt), and every"
         " counter-proof is arithmetic over those two runs' own readings"),
+    "test_195_the_keymap_and_the_window_key": (1, "the keymap and the window's key entry: ONE offscreen"
+        " window carries the whole string (open the fixtures, press the keys on an empty stack, make one edit,"
+        " Ctrl+Z, Ctrl+Shift+Z, type into the console's input line, close it again, play / pause, and read the"
+        " keymap's own row cells at three points of that one session). Every cell the criterion reads is that"
+        " window's own answer (the keymap reading, each key press's answer, the state document's undo cells and"
+        " the probe's [MENU] rows), so a second launch would only be a second session; the same two steps are"
+        " read a second time on a background host (mmdm.exe), which costs this row no window at all. ONE is"
+        " what the worker's own counter reads"),
     "test_188_the_probe_is_the_python_entry": (5, "FIVE launches of that program, and no two of them can"
         " share one: ONE hands the removed entry name in (the argv gate is that program's, and this arm judges"
         " that it answers 'no entry named'), ONE is the --help render (the entry list, where that name has to be"
@@ -804,6 +812,12 @@ WINDOW_HOST_REASONS = {
         " screenshot and the window's own upload ledger, and neither exists on a host that draws no frame."
         " The switch, the offscreen frame that follows it and the budget are read on the command line"
         " program, which costs this row no window",
+    "test_195_the_keymap_and_the_window_key": "[window-run] what it judges is this window's own key entry:"
+        " which widget holds the keyboard (the focus widget's own name, and how many characters the console's"
+        " input line holds before and after a key), which menu item a combination lands on, whether that menu"
+        " item is grey right now, and what the window does with a key that is not in its keymap - none of that"
+        " exists on a host with no widget. The same two undo / redo steps are read a second time on a"
+        " background host (mmdm.exe), which costs this row no window",
     "test_188_the_probe_is_the_python_entry": "[window-run] the object under test is that program's one"
         " window-driving entry and the name that is no longer an entry: the four process-level readings it prints"
         " (key widgets, the menu state, i18n, the i18n tips) are that window's own cells, the 'no such entry' arm"

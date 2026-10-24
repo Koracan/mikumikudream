@@ -42,6 +42,8 @@ const char *const kTriggerActionOperatorName = "trigger_action";
 const char *const kConsoleOperatorName = "console";
 const char *const kCloseWindowOperatorName = "close_window";
 const char *const kPlayOperatorName = "play";
+const char *const kWindowKeyOperatorName = "window_key";
+const char *const kPlayPauseOperatorName = "play_pause";
 
 namespace {
 

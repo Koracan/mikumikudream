@@ -116,6 +116,31 @@ OperatorResult run_the_play(MainWindow &window, const Params &values, const std:
 
 }
 
+OperatorResult run_the_play_pause(MainWindow &window, const std::string &name) {
+    OperatorResult out;
+    TimelinePanel *timeline = window.timeline();
+    if (timeline == nullptr) {
+        const AppOutcome refusal = window.session().note_refusal(
+            "playback_pause", "mmdm_timeline",
+            "play_pause: this window has no timeline widget (mmdm_timeline is gone from the skeleton) - there is"
+            " nothing to start or stop");
+        return the_answer_of_the_inner_command(window.land_the_inner_answer(refusal), name);
+    }
+    const bool was = timeline->playing();
+    timeline->toggle_play();
+    const bool now = timeline->playing();
+    out.ok = true;
+    out.log.assign(1, log_line(LogLevel::Ok, name + ": the resident playback beat " + (now ? "runs" : "is stopped") +
+                                                 " (it was " + (was ? "running" : "stopped") +
+                                                 "; the cursor stands on frame " + std::to_string(timeline->frame()) +
+                                                 ")"));
+    out.data_json = std::string("{\"surface\":\"mmdm_timeline\",\"has_window\":true,\"playing\":") +
+                    (now ? "true" : "false") + ",\"was_playing\":" + (was ? "true" : "false") +
+                    ",\"frame\":" + json::integer(timeline->frame()) + "}";
+    window.session().note_what_this_call_did(name, out);
+    return out;
+}
+
 std::vector<Operator> interface_action_operators() {
     std::vector<Operator> ops;
     ops.push_back(make_a_window_operator(
@@ -154,6 +179,17 @@ std::vector<Operator> interface_action_operators() {
         },
         [the_name = std::string(kPlayOperatorName)](const Params &values, InteractionContext &context) {
             return run_the_play(*the_window_of(context), values, the_name);
+        }));
+    ops.push_back(make_a_window_operator(
+        kPlayPauseOperatorName,
+        "start or stop the resident playback beat (the same thing the timeline's play button does; the beat's one"
+        " accounting line is the window's own)",
+        {},
+        [the_name = std::string(kPlayPauseOperatorName)](const Params &values, const InteractionContext *context) {
+            return the_action_refusal(the_name, values, context);
+        },
+        [the_name = std::string(kPlayPauseOperatorName)](const Params &, InteractionContext &context) {
+            return run_the_play_pause(*the_window_of(context), the_name);
         }));
     return ops;
 }

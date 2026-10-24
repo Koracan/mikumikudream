@@ -509,6 +509,16 @@ const std::vector<AppAction> &app_actions() {
          "抓 IK 骨就能接管某一帧。工程文件里带的图优先，显式生成会覆盖它并成为新的来源；"
          "接管账非空时点名拒绝，除非显式强制。它说的是这张图从哪来，不声称 IK 解算的顺序已经与 MMD 一致",
          {}},
+        {"mmdm_action_play_pause",
+         "mmdm_menu_view",
+         "Play / Pause",
+         AppActionLanding::Operator,
+         "play_pause",
+         0,
+         true,
+         "View: start or stop the resident playback beat (the same thing the timeline's play button does; it"
+         " changes nothing in the edit data, so it is not an undo entry)",
+         {}},
     };
     return actions;
 }

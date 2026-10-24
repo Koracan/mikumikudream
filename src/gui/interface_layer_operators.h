@@ -28,6 +28,9 @@ extern const char *const kTriggerActionOperatorName;
 extern const char *const kConsoleOperatorName;
 extern const char *const kCloseWindowOperatorName;
 extern const char *const kPlayOperatorName;
+//  带修饰键的窗口级按键入口（键位表的第二个读者）与播放 / 暂停那一条（表里第三行指向它）。
+extern const char *const kWindowKeyOperatorName;
+extern const char *const kPlayPauseOperatorName;
 
 //  交互上下文里那一格宿主标记就是那个窗口：界面层那几族算子都从这里拿它。
 MainWindow *the_window_of(const InteractionContext &ctx);
@@ -49,6 +52,8 @@ extern const char *const kViewportLedgerOperatorName;
 extern const char *const kWidgetsOperatorName;
 extern const char *const kFlushOperatorName;
 extern const char *const kStructureViewOperatorName;
+//  键位表自己那一条读数：表里那几行，与菜单项此刻真的带着的那个组合。
+extern const char *const kKeymapOperatorName;
 
 std::vector<mmdm::Operator> interface_reading_operators();
 

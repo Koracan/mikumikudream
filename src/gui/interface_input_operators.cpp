@@ -1,6 +1,11 @@
 #include "gui/interface_input_operators.h"
 
 #include "gui/interface_layer_operators.h"
+<<<<<<< HEAD
+=======
+#include "gui/keymap.h"
+#include "gui/outliner.h"
+>>>>>>> 035a3ec6 (the keymap feeds the menu's shortcuts and one window key entry)
 #include "gui/session_executor.h"
 #include "gui/shell.h"
 #include "gui/structure_view.h"
@@ -193,6 +198,14 @@ std::string the_action_names_text() {
 
 std::string the_structure_row_refusal(const std::string &name, const Params &values);
 
+std::string the_window_key_refusal(const std::string &name, const Params &values) {
+    const std::string key = param_text(values, "key");
+    int ignored = 0;
+    if (!key_named(key, &ignored))
+        return name + ": refusing: --key must be one of " + key_names_text() + " (got '" + key + "'); nothing was done";
+    return std::string();
+}
+
 std::string the_input_refusal(const std::string &name, const Params &values, const InteractionContext *ctx) {
     if (const std::string missing = the_window_is_missing(ctx, name); !missing.empty())
         return missing;
@@ -219,6 +232,8 @@ std::string the_input_refusal(const std::string &name, const Params &values, con
                    "' (the action list plus the panel switches are: " + the_action_names_text() + "); nothing was done";
         return std::string();
     }
+    if (name == kWindowKeyOperatorName)
+        return the_window_key_refusal(name, values);
     if (name == kStructureRowOperatorName)
         return the_structure_row_refusal(name, values);
     if (name == kStructureKeyOperatorName) {
@@ -366,6 +381,92 @@ OperatorResult run_the_trigger_action(MainWindow &window, const Params &values, 
     OperatorResult out;
     out.refuse(name + ": refusing: there is no action named '" + action + "'; nothing was done");
     return out;
+}
+
+//  带修饰键的一次按键交给窗口：它按键位表分派（焦点在文本输入框时那个键归输入框，不进表）。
+//  答案的那一半是"这一下交给了谁、命中了哪一行、那一行落了什么"，判据读它，不去猜。
+OperatorResult run_the_window_key(MainWindow &window, const Params &values, const std::string &name) {
+    const std::string key_name = param_text(values, "key");
+    int key = 0;
+    if (!key_named(key_name, &key)) {
+        OperatorResult out;
+        out.refuse(name + ": refusing: --key must be one of " + key_names_text() + " (got '" + key_name +
+                   "'); nothing was done");
+        return out;
+    }
+    Switch ctrl = Switch::Off;
+    Switch shift = Switch::Off;
+    Switch alt = Switch::Off;
+    parse_switch_or_default(param_text(values, "ctrl"), Switch::Off, &ctrl);
+    parse_switch_or_default(param_text(values, "shift"), Switch::Off, &shift);
+    parse_switch_or_default(param_text(values, "alt"), Switch::Off, &alt);
+    Qt::KeyboardModifiers modifiers = Qt::NoModifier;
+    if (ctrl == Switch::On)
+        modifiers |= Qt::ControlModifier;
+    if (shift == Switch::On)
+        modifiers |= Qt::ShiftModifier;
+    if (alt == Switch::On)
+        modifiers |= Qt::AltModifier;
+    const std::string combination =
+        key_combination_text(ctrl == Switch::On, shift == Switch::On, alt == Switch::On, key_name);
+    //  这一次调用落几行账：键位表那一行落的、与"焦点控件自己收下这个键"落的都是内层那一行，
+    //  这一条只在两者都没有落下时落它自己那一行。
+    const std::size_t lines_before =
+        window.session().session_account().size() + window.session().front_end_record().size();
+    const MainWindow::KeyDelivery delivery = window.deliver_the_key(key, modifiers);
+    const std::size_t lines_after =
+        window.session().session_account().size() + window.session().front_end_record().size();
+    const bool the_key_landed_a_line = lines_after == lines_before + 1;
+    const std::string data =
+        std::string("{\"surface\":") + json::quote(name) + ",\"has_window\":true,\"key\":" + json::quote(key_name) +
+        ",\"command\":" + json::quote(combination) + ",\"action\":" + json::quote(delivery.action) +
+        ",\"landed\":" + json::quote(delivery.landed) +
+        ",\"keymap_consulted\":" + (delivery.the_keymap_was_consulted ? "true" : "false") +
+        ",\"focus\":" + json::quote(delivery.focus) +
+        ",\"focus_is_a_text_input\":" + (delivery.focus_is_a_text_input ? "true" : "false") +
+        ",\"focus_input_chars\":" + json::integer(delivery.focus_input_chars) +
+        ",\"taken_by_the_focus_widget\":" + (delivery.taken_by_the_focus_widget ? "true" : "false") + "}";
+    if (delivery.handled) {
+        OperatorResult answer = the_answer_of_the_inner_command(window.the_inner_answer_landed(), name);
+        if (!answer.ok) {
+            //  内层那一句拒绝也要点名"按的是哪一个键"：栈空时读的人要知道是这一下没做成，而不是窗口没接。
+            const std::string said = combination + ": " + answer.refusal;
+            answer.refusal = said;
+            answer.log.assign(1, log_line(LogLevel::Fail, said));
+        }
+        answer.data_json = data;
+        return answer;
+    }
+    if (the_key_landed_a_line && delivery.taken_by_the_focus_widget) {
+        //  焦点控件自己收下了这个键，并且为它落了一行账（视口那条手势路就是这样）：这一条不再落自己的，
+        //  答案照旧是内层那一份。
+        OperatorResult answer = the_answer_of_the_inner_command(window.the_inner_answer_landed(), name);
+        answer.data_json = data;
+        return answer;
+    }
+    if (delivery.taken_by_the_focus_widget || delivery.focus_is_a_text_input) {
+        //  这个键真的交给了那个控件（打字、它自己的撤销都在它那里）：不是窗口这一侧做了什么，
+        //  所以答案说清"给了谁"，而这一次调用仍旧只落它自己那一行前台账。
+        OperatorResult answer;
+        answer.ok = true;
+        answer.log.assign(
+            1, log_line(LogLevel::Ok, name + ": the key " + combination + " went to the widget that has the focus (" +
+                                          (delivery.focus.empty() ? std::string("the window itself") : delivery.focus) +
+                                          (delivery.focus_is_a_text_input ? ", a text input" : "") +
+                                          "); the window's keymap was not consulted and nothing was"
+                                          " done to the session"));
+        answer.data_json = data;
+        window.session().note_what_this_call_did(name, answer);
+        return answer;
+    }
+    const std::string why = name + ": refusing: the key " + combination +
+                            " is not in the keymap (the keys this"
+                            " window acts on are " +
+                            keymap_text() + "); nothing was done";
+    OperatorResult answer = the_answer_of_the_inner_command(
+        window.land_the_inner_answer(window.session().note_refusal("window_key", name, why)), name);
+    answer.data_json = data;
+    return answer;
 }
 
 std::string the_structure_row_refusal(const std::string &name, const Params &values) {
@@ -562,6 +663,22 @@ std::vector<Operator> interface_input_operators() {
         },
         [the_name = std::string(kStructureKeyOperatorName)](const Params &values, InteractionContext &context) {
             return run_the_structure_key(*the_window_of(context), values, the_name, context.surface);
+        }));
+    ops.push_back(make_a_window_operator(
+        kWindowKeyOperatorName,
+        "press one key at this window, with the modifiers it is held with: the keymap says which menu item that"
+        " key runs (a text input that has the focus keeps its keys, and an empty undo stack still answers by name)",
+        {OperatorParam{"key", true,
+                       "which key to press, by name (a single letter, or one of the named keys the refusal lists)", "",
+                       ParamType::Text},
+         OperatorParam{"ctrl", false, "on = the control key is held down with this press", "", ParamType::Switch},
+         OperatorParam{"shift", false, "on = the shift key is held down with this press", "", ParamType::Switch},
+         OperatorParam{"alt", false, "on = the alt key is held down with this press", "", ParamType::Switch}},
+        [the_name = std::string(kWindowKeyOperatorName)](const Params &values, const InteractionContext *context) {
+            return the_input_refusal(the_name, values, context);
+        },
+        [the_name = std::string(kWindowKeyOperatorName)](const Params &values, InteractionContext &context) {
+            return run_the_window_key(*the_window_of(context), values, the_name);
         }));
     return ops;
 }

@@ -1,13 +1,16 @@
 #include "gui/interface_layer_operators.h"
 #include "gui/interface_reading_operators.h"
 
+#include "gui/keymap.h"
 #include "gui/session_executor.h"
 #include "gui/shell.h"
 #include "gui/viewport.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QEventLoop>
+#include <QtGui/QAction>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QKeySequence>
 #include <QtWidgets/QWidget>
 
 #include <functional>
@@ -28,6 +31,7 @@ const char *const kViewportLedgerOperatorName = "viewport_ledger";
 const char *const kWidgetsOperatorName = "widgets";
 const char *const kFlushOperatorName = "flush";
 const char *const kStructureViewOperatorName = "structure_view";
+const char *const kKeymapOperatorName = "keymap";
 
 namespace {
 
@@ -266,6 +270,59 @@ OperatorResult the_structure_view(const Params &params, InteractionContext &ctx)
     return out;
 }
 
+//  键位表自己那条读数：表里每一行，与菜单项此刻真的带着的那个组合并排放出来。
+//  两处读同一份表，所以这一条同时说明"表说要按什么"与"菜单上写着什么"。
+OperatorResult the_keymap(const Params &params, InteractionContext &ctx) {
+    (void)params;
+    MainWindow *window = the_shell_of(ctx);
+    if (window == nullptr)
+        return the_refusal(ctx.surface, missing_context_reason(kNeedsWindow, kKeymapOperatorName));
+    std::string table = "[";
+    long long rows = 0;
+    long long wired = 0;
+    long long agree = 0;
+    for (const KeyRow &row : keymap()) {
+        const std::string command = key_combination_text(row);
+        const std::string wanted = key_sequence(row).toString(QKeySequence::PortableText).toStdString();
+        const QAction *action = window->findChild<QAction *>(QString::fromUtf8(row.action));
+        const std::string carried =
+            action != nullptr ? action->shortcut().toString(QKeySequence::PortableText).toStdString() : std::string();
+        const AppAction *menu_row = find_app_action(row.action);
+        const bool same = !carried.empty() && carried == wanted;
+        if (!table.empty() && table != "[")
+            table += ",";
+        ++rows;
+        if (!carried.empty())
+            ++wired;
+        if (same)
+            ++agree;
+        table += std::string("{") + json::quote("command") + ":" + json::quote(command) + "," + json::quote("key") +
+                 ":" + json::quote(row.key) + "," + json::quote("ctrl") + ":" + (row.ctrl ? "true" : "false") + "," +
+                 json::quote("shift") + ":" + (row.shift ? "true" : "false") + "," + json::quote("alt") + ":" +
+                 (row.alt ? "true" : "false") + "," + json::quote("action") + ":" + json::quote(row.action) + "," +
+                 json::quote("menu") + ":" + json::quote(menu_row != nullptr ? menu_row->menu : "") + "," +
+                 json::quote("menu_target") + ":" + json::quote(menu_row != nullptr ? menu_row->command : "") + "," +
+                 json::quote("menu_shortcut") + ":" + json::quote(carried) + "," + json::quote("same_combination") +
+                 ":" + (same ? "true" : "false") + "," + json::quote("menu_row_enabled") + ":" +
+                 (action != nullptr && action->isEnabled() ? "true" : "false") + "," + json::quote("what") + ":" +
+                 json::quote(row.what) + "}";
+    }
+    table += "]";
+    OperatorResult out;
+    out.ok = true;
+    out.data_json = std::string("{\"surface\":") + json::quote(ctx.surface) +
+                    ",\"has_window\":true,\"count\":" + json::integer(rows) +
+                    ",\"with_a_menu_shortcut\":" + json::integer(wired) +
+                    ",\"the_two_readers_agree\":" + json::integer(agree) + ",\"table\":" + table + "}";
+    out.log.assign(1, log_line(LogLevel::Ok, std::string(kKeymapOperatorName) + ": the keymap has " +
+                                                 std::to_string(rows) + " row(s); " + std::to_string(wired) +
+                                                 " of them are carried by a menu item's shortcut and " +
+                                                 std::to_string(agree) +
+                                                 " of those carry the very combination this table names; this is a"
+                                                 " reading: not one accounting line was written"));
+    return out;
+}
+
 Operator make_the_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
                           std::function<OperatorResult(const Params &, InteractionContext &)> answer) {
     Operator op{name,
@@ -321,6 +378,11 @@ std::vector<Operator> interface_reading_operators() {
                          " many of them are visible, which groups are folded, the row it has selected and whether"
                          " that is the row the session has selected",
                          {}, &the_structure_view),
+        make_the_reading(kKeymapOperatorName,
+                         "the keymap this window reads: every row (the combination, the menu item it names, the menu"
+                         " that row sits in) next to the shortcut the live menu item actually carries, plus whether"
+                         " the two readers agree",
+                         {}, &the_keymap),
     };
 }
 
