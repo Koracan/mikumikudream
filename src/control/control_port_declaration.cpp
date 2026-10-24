@@ -200,13 +200,15 @@ const std::vector<ControlPortField> &control_port_widget_fields() {
          "pixel_width and pixel_height (the widget's own pixel pair right now) / "
          "batch_width and batch_height (the pair that batch was assembled for: the two "
          "pairs are equal exactly when the batch matches its own pixels)"},
-        {"timeline", true,
-         "the timeline panel's own readings: has_session / frame / start_frame / "
-         "end_frame / slider_value, plus the beat clock's own three numbers: interval_ms "
-         "(the nominal beat period in milliseconds, not how long one beat waited), "
-         "beat_count (how many beats that clock has walked since it was armed) and "
-         "schedule_lag_ms (how far behind its own schedule it is right now, never more "
-         "than one period)"},
+        {"time_view", true,
+         "the time view's own readings: has_session / frame (the cursor the current-frame "
+         "line stands on) / start_frame / end_frame / rows (how many rows the row filter "
+         "leaves) / zoom (pixels per whole frame) / scroll (the leftmost frame column) / "
+         "filter_all / line_x (the pixel the cursor line is drawn at), plus the beat "
+         "clock's own three numbers: interval_ms (the nominal beat period in "
+         "milliseconds, not how long one beat waited), beat_count (how many beats that "
+         "clock has walked since it was armed) and schedule_lag_ms (how far behind its "
+         "own schedule it is right now, never more than one period)"},
         //   这一块还带上活控件那四族：它们是加法（上面那四格一格没变，协议也不换号），而且只有
         //   一处实现——它们就是 widgets 那条算子的答案，端口那一面不另算一份。
         {"properties", true,

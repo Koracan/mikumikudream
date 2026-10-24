@@ -480,6 +480,38 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          SessionDeclFaceKind::Interactive,
          gui::kSelectRowRow},
+        {"select_key",
+         {
+             {"row",
+              "the row the key belongs to, by the identity the row model gives it (bone:<bone index>,"
+              " ik:<bone index>, morph:<index>, camera:0). The model row and the display-frame groups are"
+              " aggregates: a diamond on them says 'this frame has keys' and is refused here",
+              "", "", true, kWayInvoke, ParamType::Text},
+             {"frame",
+              "the frame the key stands on, as a whole number; the row has to have a key on exactly that frame", "", "",
+              true, kWayInvoke, ParamType::Integer},
+         },
+         "select the one key that row holds at that frame and move the cursor to it: select_key(row, frame)."
+         " The selected key is the session's own (no undo entry, not a byte of the project file), and it is what"
+         " delete_key deletes - a click on a diamond in the time view is this same call",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kSelectKeyRow},
+        {"delete_key",
+         {},
+         "delete the one key this session has selected (through motion_delete_key, the only key writer this"
+         " layer has), as exactly ONE undo step: undo once puts that key back and touches no other key."
+         " With no key selected, or with a morph / camera / ik key selected (that writer deletes bone keys"
+         " only), it is refused by name and nothing is written",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kDeleteKeyRow},
     };
     return table;
 }

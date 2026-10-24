@@ -550,6 +550,15 @@ WINDOW_COLD_START_BUDGETS = {
         " account (op=phases: the replay / assembly / resident-beat call counts) and the resident beat are"
         " readable. Every reading is that window's own cells - the upload ledger, the state block, the phase"
         " account, the viewport's pixels - and 3 is what the worker's own counter reads"),
+    "test_194_the_time_view": (1, "the time view is judged as one window's own panel: ONE offscreen"
+        " python entry carries the whole string (open the model and the motion, read the row model / the"
+        " structure view / the time view, turn the row filter on and off, zoom and scroll, click a diamond,"
+        " delete the selected key, undo it, type into the frame box twice, save project files between the"
+        " steps, and open a second session), and every criterion reads that one run's own readings plus the"
+        " project files it wrote. A second session has to be that same window's second session (the point is"
+        " that the window's own cells go back to their defaults when the session is replaced), and the"
+        " panel's own children are only readable inside that process. ONE is what the worker's own counter"
+        " reads"),
     "test_188_the_probe_is_the_python_entry": (5, "FIVE launches of that program, and no two of them can"
         " share one: ONE hands the removed entry name in (the argv gate is that program's, and this arm judges"
         " that it answers 'no entry named'), ONE is the --help render (the entry list, where that name has to be"
@@ -808,6 +817,13 @@ WINDOW_HOST_REASONS = {
         " against. The declarations arm is that program's machine-readable exit (which of these names exist"
         " is a link-time fact), and the 'no accounting line' arm is one offscreen window of the same program"
         " (that is where the one call point sits)",
+    "test_194_the_time_view": "[window-run] what it judges is that window's own time view: which rows it"
+        " shows and in which order, where it draws each diamond and the cursor line, which key a click selects,"
+        " whether the delete key deletes exactly that one key in one undo step, what the frame box does with a"
+        " text that is not a frame number, and which widgets that panel holds. None of those exists in a host"
+        " with no widget (it has no grid to draw into and no box to type at), and the two project files are"
+        " written by that same run's own session, so the 'the window's own cells do not travel with the"
+        " project' arm is a byte comparison over that run's products",
     "test_191_the_structure_view_selects_only": "[window-run] what it judges is that window's own structure"
         " view: which row the widget has selected, which groups it has folded, whether the rows it shows are the"
         " row model's rows in the row model's order, and what happened when the delete key was typed at it. None of"

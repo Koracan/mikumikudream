@@ -2,7 +2,7 @@
 
 #include "gui/console_panel.h"
 #include "gui/properties_panel.h"
-#include "gui/timeline_panel.h"
+#include "gui/time_view.h"
 #include "gui/viewport.h"
 #include "io/json_writer.h"
 #include "report/digest.h"
@@ -28,19 +28,22 @@ std::string MainWindow::live_widgets_json() const {
                json::quote("batch_height") + ":" + json::integer(static_cast<long long>(batch_height_));
         out += "," + json::quote("batch_sha256") + ":" + json::quote(viewport_scene_digest(scene)) + "}";
     }
-    out += "," + json::quote("timeline") + ":";
-    if (timeline_ == nullptr) {
+    out += "," + json::quote("time_view") + ":";
+    if (time_view_ == nullptr) {
         out += "null";
     } else {
-        const TimelinePanel::Report &report = timeline_->report();
+        const TimeView::Report &report = time_view_->report();
         out += "{" + json::quote("has_session") + ":" + std::string(report.has_session ? "true" : "false") + "," +
                json::quote("frame") + ":" + json::integer(report.frame) + "," + json::quote("start_frame") + ":" +
                json::integer(report.start_frame) + "," + json::quote("end_frame") + ":" +
-               json::integer(report.end_frame) + "," + json::quote("slider_value") + ":" +
-               json::integer(report.slider_value) + "," + json::quote("interval_ms") + ":" +
+               json::integer(report.end_frame) + "," + json::quote("rows") + ":" + json::integer(report.rows) + "," +
+               json::quote("zoom") + ":" + json::integer(report.zoom) + "," + json::quote("scroll") + ":" +
+               json::integer(report.scroll_frame) + "," + json::quote("filter_all") + ":" +
+               (report.filter_all ? "true" : "false") + "," + json::quote("line_x") + ":" +
+               json::integer(report.line_x) + "," + json::quote("interval_ms") + ":" +
                json::quote(nominal_beat_period_ms_text()) + "," + json::quote("beat_count") + ":" +
-               json::integer(timeline_->beat_count()) + "," + json::quote("schedule_lag_ms") + ":" +
-               json::integer(timeline_->schedule_lag_ms()) + "}";
+               json::integer(time_view_->beat_count()) + "," + json::quote("schedule_lag_ms") + ":" +
+               json::integer(time_view_->schedule_lag_ms()) + "}";
     }
     out += "," + json::quote("properties") + ":";
     if (properties_ == nullptr) {

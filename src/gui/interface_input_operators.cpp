@@ -5,6 +5,7 @@
 #include "gui/session_executor.h"
 #include "gui/shell.h"
 #include "gui/structure_view.h"
+#include "gui/time_view.h"
 #include "gui/viewport.h"
 #include "session/row_model.h"
 
@@ -202,6 +203,53 @@ std::string the_window_key_refusal(const std::string &name, const Params &values
     return std::string();
 }
 
+std::string the_time_cell_refusal(const std::string &name, const Params &values) {
+    RowIdentity identity;
+    const std::string text = param_text(values, "row");
+    if (!parse_row_identity(text, &identity)) {
+        return name + ": refusing: --row '" + text +
+               "' is not a row identity (a row is addressed as model:0, bone:<index>, ik:<index>,"
+               " group:<display frame index>, group:ungrouped, group:morph.<category> or morph:<index>);"
+               " nothing was done";
+    }
+    int frame = 0;
+    return param_integer(values, name, "frame", &frame);
+}
+
+std::string the_time_display_refusal(const std::string &name, const Params &values) {
+    int number = 0;
+    if (values.count("zoom") != 0) {
+        if (const std::string bad = param_integer(values, name, "zoom", &number); !bad.empty())
+            return bad;
+        if (number <= 0) {
+            return name + ": refusing: --zoom is pixels per frame and has to be a whole number above zero (got '" +
+                   param_text(values, "zoom") + "'); nothing was done";
+        }
+    }
+    for (const char *const cell : {"scroll", "scroll_row"}) {
+        if (values.count(cell) == 0)
+            continue;
+        if (const std::string bad = param_integer(values, name, cell, &number); !bad.empty())
+            return bad;
+        if (number < 0) {
+            return name + ": refusing: --" + cell + " has to be a whole number of frames / rows, zero or more (got '" +
+                   param_text(values, cell) + "'); nothing was done";
+        }
+    }
+    if (values.count("filter") != 0) {
+        const std::string filter = param_text(values, "filter");
+        if (filter != "all" && filter != "with_keys") {
+            return name + ": refusing: --filter must be all or with_keys (got '" + filter + "'); nothing was done";
+        }
+    }
+    if (values.count("zoom") == 0 && values.count("scroll") == 0 && values.count("scroll_row") == 0 &&
+        values.count("filter") == 0) {
+        return name + ": refusing: it has to name at least one of --zoom / --scroll / --scroll_row / --filter (a"
+                      " call that changes nothing is refused rather than counted as a press); nothing was done";
+    }
+    return std::string();
+}
+
 std::string the_input_refusal(const std::string &name, const Params &values, const InteractionContext *ctx) {
     if (const std::string missing = the_window_is_missing(ctx, name); !missing.empty())
         return missing;
@@ -232,6 +280,22 @@ std::string the_input_refusal(const std::string &name, const Params &values, con
         return the_window_key_refusal(name, values);
     if (name == kStructureRowOperatorName)
         return the_structure_row_refusal(name, values);
+    if (name == kTimeCellOperatorName)
+        return the_time_cell_refusal(name, values);
+    if (name == kTimeFrameOperatorName) {
+        if (param_text(values, "text").empty() && values.count("text") == 0)
+            return name + ": refusing: --text is the text the frame box holds (an empty box is refused by name"
+                          " rather than read as frame zero); nothing was done";
+        return std::string();
+    }
+    if (name == kTimeDisplayOperatorName)
+        return the_time_display_refusal(name, values);
+    if (name == kTimeKeyOperatorName) {
+        const std::string key = param_text(values, "key");
+        if (key != "delete")
+            return name + ": refusing: --key must be one of delete (got '" + key + "'); nothing was done";
+        return std::string();
+    }
     if (name == kStructureKeyOperatorName) {
         const std::string key = param_text(values, "key");
         if (key != "delete")
@@ -565,6 +629,150 @@ OperatorResult run_the_structure_key(MainWindow &window, const Params &values, c
     return out;
 }
 
+//   时间视图的输入那四条：点一格、按删除键、提交帧号输入框、改那三格窗口私有的呈现。
+OperatorResult run_the_time_cell(MainWindow &window, const Params &values, const std::string &name,
+                                 const std::string &surface) {
+    TimeView *view = window.time_view();
+    if (view == nullptr) {
+        return the_refusal(window,
+                           window.session().note_refusal("time_cell", "mmdm_time_view",
+                                                         "time cell: this window has no time view widget"
+                                                         " (mmdm_time_view is gone from the skeleton) - there"
+                                                         " is nowhere to click"),
+                           name);
+    }
+    const std::string row = param_text(values, "row");
+    int frame = 0;
+    (void)param_integer(values, name, "frame", &frame);
+    const TimeView::CellClick click = view->click_cell(row, frame);
+    if (click == TimeView::CellClick::Unknown) {
+        const TimeView::LiveReading reading = view->live_reading(window.session());
+        return the_refusal(
+            window,
+            window.session().note_refusal("time_cell", "mmdm_time_view",
+                                          "time cell (row '" + row + "', frame " + std::to_string(frame) +
+                                              "): the live time view draws NO diamond there (it draws " +
+                                              std::to_string(reading.cells_total) + " diamond(s) on " +
+                                              std::to_string(reading.identities.size()) +
+                                              " row(s); a cell is addressed by row identity and frame, not by pixels) -"
+                                              " clicking has to land on a diamond that really is there"),
+            name);
+    }
+    if (click == TimeView::CellClick::Aggregate) {
+        OperatorResult out;
+        out.ok = true;
+        out.log.assign(1,
+                       log_line(LogLevel::Ok, name + ": the row '" + row +
+                                                  "' is an aggregate row (the model row or a display-frame group):"
+                                                  " the diamond at frame " +
+                                                  std::to_string(frame) +
+                                                  " says this frame has keys, so the cursor moved there and NO key was"
+                                                  " selected"));
+        out.data_json = time_view_reading_json(surface, view->live_reading(window.session()));
+        window.session().note_what_this_call_did(name, out);
+        return out;
+    }
+    return the_landed_answer(window, name);
+}
+
+OperatorResult run_the_time_key(MainWindow &window, const Params &values, const std::string &name,
+                                const std::string &surface) {
+    (void)surface;
+    const std::string key_name = param_text(values, "key");
+    if (key_name != "delete") {
+        OperatorResult out;
+        out.refuse(name + ": refusing: --key must be one of delete (got '" + key_name + "'); nothing was done");
+        return out;
+    }
+    TimeView *view = window.time_view();
+    if (view == nullptr) {
+        return the_refusal(window,
+                           window.session().note_refusal("time_key", "mmdm_time_view",
+                                                         "time key '" + key_name +
+                                                             "': this window has no time view widget"
+                                                             " (mmdm_time_view is gone from the skeleton) -"
+                                                             " there is nothing to type at"),
+                           name);
+    }
+    if (!view->send_key(Qt::Key_Delete)) {
+        return the_refusal(window,
+                           window.session().note_refusal("time_key", "mmdm_time_view",
+                                                         "time key '" + key_name +
+                                                             "': the widget did NOT take this key - the time"
+                                                             " view has no keyboard path at all, so it cannot"
+                                                             " judge what a delete key would do"),
+                           name);
+    }
+    return the_landed_answer(window, name);
+}
+
+OperatorResult run_the_time_frame(MainWindow &window, const Params &values, const std::string &name,
+                                  const std::string &surface) {
+    TimeView *view = window.time_view();
+    if (view == nullptr) {
+        return the_refusal(window,
+                           window.session().note_refusal("time_frame", "mmdm_time_view",
+                                                         "time frame: this window has no time view widget"
+                                                         " (mmdm_time_view is gone from the skeleton) - there"
+                                                         " is no frame box to type at"),
+                           name);
+    }
+    const std::string text = param_text(values, "text");
+    const TimeView::FrameSubmission submission = view->submit_frame_text(QString::fromStdString(text));
+    if (!submission.ok) {
+        return the_refusal(window, window.session().note_refusal("time_frame", "mmdm_time_view", submission.problem),
+                           name);
+    }
+    OperatorResult out;
+    out.ok = true;
+    out.log.assign(1,
+                   log_line(LogLevel::Ok, name + ": the frame box took '" + text + "' and the cursor stands on frame " +
+                                              std::to_string(submission.frame) +
+                                              " (the frame number moved; the edit data was not touched)"));
+    out.data_json = time_view_reading_json(surface, view->live_reading(window.session()));
+    window.session().note_what_this_call_did(name, out);
+    return out;
+}
+
+OperatorResult run_the_time_display(MainWindow &window, const Params &values, const std::string &name,
+                                    const std::string &surface) {
+    TimeView *view = window.time_view();
+    if (view == nullptr) {
+        return the_refusal(window,
+                           window.session().note_refusal("time_display", "mmdm_time_view",
+                                                         "time display: this window has no time view widget"
+                                                         " (mmdm_time_view is gone from the skeleton) - there"
+                                                         " is nothing to zoom or scroll"),
+                           name);
+    }
+    int zoom = -1;
+    int scroll = -1;
+    int scroll_row = -1;
+    int filter = -1;
+    if (values.count("zoom") != 0)
+        (void)param_integer(values, name, "zoom", &zoom);
+    if (values.count("scroll") != 0)
+        (void)param_integer(values, name, "scroll", &scroll);
+    if (values.count("scroll_row") != 0)
+        (void)param_integer(values, name, "scroll_row", &scroll_row);
+    if (values.count("filter") != 0)
+        filter = param_text(values, "filter") == "all" ? 1 : 0;
+    const int changed = view->set_display(zoom, scroll, scroll_row, filter);
+    const TimeView::Display now = view->display();
+    OperatorResult out;
+    out.ok = true;
+    out.log.assign(1, log_line(LogLevel::Ok,
+                               name + ": px_per_frame=" + std::to_string(now.px_per_frame) + " scroll_frame=" +
+                                   std::to_string(now.scroll_frame) + " scroll_row=" + std::to_string(now.scroll_row) +
+                                   " filter=" + (now.filter_all ? "all" : "with_keys") +
+                                   " (cells changed=" + std::to_string(changed) +
+                                   "); these three are this window's own way of showing the panel: not one"
+                                   " undo entry, not one byte of the project file"));
+    out.data_json = time_view_reading_json(surface, view->live_reading(window.session()));
+    window.session().note_what_this_call_did(name, out);
+    return out;
+}
+
 }
 
 std::vector<Operator> interface_input_operators() {
@@ -675,6 +883,70 @@ std::vector<Operator> interface_input_operators() {
         },
         [the_name = std::string(kWindowKeyOperatorName)](const Params &values, InteractionContext &context) {
             return run_the_window_key(*the_window_of(context), values, the_name);
+        }));
+    ops.push_back(make_a_window_operator(
+        kTimeCellOperatorName,
+        "click one cell of the time view by the row's identity and the frame, not by its pixel: the row selects"
+        " that one key and the cursor moves to that frame (an aggregate row - the model row and the display-frame"
+        " groups - only moves the cursor, because a diamond there means 'this frame has keys')",
+        {OperatorParam{"row", true,
+                       "which row's key to click, by the identity the row model gives it (bone:<index>, ik:<index>,"
+                       " morph:<index>, camera:0, model:0, group:<display frame index>, group:ungrouped,"
+                       " group:morph.<category>)",
+                       "", ParamType::Text},
+         OperatorParam{"frame", true, "the frame the diamond stands on, as a whole number", "", ParamType::Integer}},
+        [the_name = std::string(kTimeCellOperatorName)](const Params &values, const InteractionContext *context) {
+            return the_input_refusal(the_name, values, context);
+        },
+        [the_name = std::string(kTimeCellOperatorName)](const Params &values, InteractionContext &context) {
+            return run_the_time_cell(*the_window_of(context), values, the_name, context.surface);
+        }));
+    ops.push_back(make_a_window_operator(
+        kTimeKeyOperatorName,
+        "type one key at the time view: the delete key deletes the ONE key this session has selected (through"
+        " motion_delete_key, exactly one undo step); with no key selected the session refuses it by name",
+        {OperatorParam{"key", true, "which key to type (the values cell lists the one this view judges)", "delete",
+                       ParamType::Text}},
+        [the_name = std::string(kTimeKeyOperatorName)](const Params &values, const InteractionContext *context) {
+            return the_input_refusal(the_name, values, context);
+        },
+        [the_name = std::string(kTimeKeyOperatorName)](const Params &values, InteractionContext &context) {
+            return run_the_time_key(*the_window_of(context), values, the_name, context.surface);
+        }));
+    ops.push_back(make_a_window_operator(
+        kTimeFrameOperatorName,
+        "type one text into the time view's frame box and submit it: a whole frame number moves the cursor to"
+        " that frame, and a text that is not one is refused by name with the text quoted (the session is not"
+        " touched)",
+        {OperatorParam{"text", true, "the text the frame box holds, unchanged (the refusal quotes it back)", "",
+                       ParamType::Text}},
+        [the_name = std::string(kTimeFrameOperatorName)](const Params &values, const InteractionContext *context) {
+            return the_input_refusal(the_name, values, context);
+        },
+        [the_name = std::string(kTimeFrameOperatorName)](const Params &values, InteractionContext &context) {
+            return run_the_time_frame(*the_window_of(context), values, the_name, context.surface);
+        }));
+    ops.push_back(make_a_window_operator(
+        kTimeDisplayOperatorName,
+        "set the time view's own three presentation cells - pixels per frame, the leftmost frame, the first"
+        " visible row - and its row filter (all rows, or only the selected row and the rows with keys); naming"
+        " none of them is refused. They are this window's own: no undo entry, no byte of the project file, and a"
+        " new session puts them back to their defaults",
+        {OperatorParam{"zoom", false, "pixels per whole frame, a whole number above zero (the zoom)", "",
+                       ParamType::Integer},
+         OperatorParam{"scroll", false, "the leftmost frame column the grid shows, zero or more", "",
+                       ParamType::Integer},
+         OperatorParam{"scroll_row", false, "the first row the grid shows, counted in visible rows, zero or more", "",
+                       ParamType::Integer},
+         OperatorParam{"filter", false,
+                       "all = show every row of the row model, with_keys = only the selected row"
+                       " and the rows that have keys (the default)",
+                       "all,with_keys", ParamType::Text}},
+        [the_name = std::string(kTimeDisplayOperatorName)](const Params &values, const InteractionContext *context) {
+            return the_input_refusal(the_name, values, context);
+        },
+        [the_name = std::string(kTimeDisplayOperatorName)](const Params &values, InteractionContext &context) {
+            return run_the_time_display(*the_window_of(context), values, the_name, context.surface);
         }));
     return ops;
 }

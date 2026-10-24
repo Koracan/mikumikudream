@@ -7,7 +7,7 @@
 #include "session/phase_ledger.h"
 #include "gui/interface_layer_operators.h"
 #include "gui/session_executor.h"
-#include "gui/timeline_panel.h"
+#include "gui/time_view.h"
 #include "gui/usage_text.h"
 #include "gui/viewport.h"
 #include "gui/viewport_rhi.h"
@@ -274,7 +274,10 @@ const QVector<KeyWidget> &key_widgets() {
         {"mmdm_menu_help", KeyKind::Node, "Help menu (the ticket requires a help menu)"},
         {"mmdm_central", KeyKind::Widget, "central area"},
         {"mmdm_viewport", KeyKind::Widget, "viewport placeholder"},
-        {"mmdm_timeline", KeyKind::Widget, "timeline (frame number / time / scrub / play)"},
+        {"mmdm_time_view", KeyKind::Widget, "time view (frame box / time / play / grid)"},
+        {"mmdm_time_view_grid", KeyKind::Widget, "time view content: the frame columns and the diamonds"},
+        {"mmdm_time_view_frame", KeyKind::Widget, "time view: the frame number box"},
+        {"mmdm_time_view_play", KeyKind::Widget, "time view: the play / pause button"},
         {"mmdm_dock_structure", KeyKind::Widget, "panel: structure view (dock)"},
         {"mmdm_structure_tree", KeyKind::Widget, "panel content: the structure view tree"},
         {"mmdm_dock_properties", KeyKind::Widget, "panel: properties (dock)"},
@@ -329,9 +332,9 @@ MainWindow::MainWindow(QWidget *parent)
     viewport_ = viewport;
     viewport->set_pixels_moved_callback([this]() { this->the_viewport_pixels_moved(); });
 
-    TimelinePanel *timeline = new TimelinePanel(central);
-    timeline->setObjectName(QString::fromUtf8("mmdm_timeline"));
-    timeline->set_scrub_callback([this](int) { sync_viewport_to_session(); });
+    TimeView *time_view = new TimeView(central);
+    time_view->setObjectName(QString::fromUtf8("mmdm_time_view"));
+    time_view->set_scrub_callback([this](int) { sync_viewport_to_session(); });
     viewport->set_view_navigation_callback(
         [this](const ViewNavigationEvent &event) { return this->navigate_view(event); });
     viewport->set_handle_provider([this]() {
@@ -346,8 +349,20 @@ MainWindow::MainWindow(QWidget *parent)
     viewport->set_gizmo_session(&session_.gizmo());
     viewport->set_gizmo_outcome_callback(
         [this](const GizmoOpResult &result) { this->the_pointer_outcome_arrived(result); });
-    central_layout->addWidget(timeline, 0);
-    timeline_ = timeline;
+    central_layout->addWidget(time_view, 0);
+    time_view_ = time_view;
+    //   一格菱形与一次删除走的是会话自己那两条算子：控件只交出去"点到了哪一格"，改会话的只有算子。
+    time_view->set_cell_clicked([this](const std::string &identity, int frame) {
+        sync_viewport_size();
+        mmdm::Params params;
+        params["row"] = identity;
+        params["frame"] = std::to_string(frame);
+        run_the_session_operator("select_key", params, std::string("mmdm_time_view"));
+    });
+    time_view->set_delete_pressed([this] {
+        sync_viewport_size();
+        run_the_session_operator("delete_key", mmdm::Params{}, std::string("mmdm_time_view"));
+    });
     setCentralWidget(central);
 
     QDockWidget *structure = new QDockWidget(i18n::tr("dock.structure"), this);
@@ -547,12 +562,8 @@ void MainWindow::retranslate_ui() {
     }
     if (status_language_ != nullptr)
         status_language_->setText(language_status_text());
-    if (timeline_ != nullptr) {
-        timeline_->set_range(timeline_->start_frame(), timeline_->end_frame());
-        if (auto *play = timeline_->findChild<QToolButton *>(QString::fromUtf8("mmdm_timeline_play"))) {
-            play->setToolTip(i18n::tr("timeline.play_tooltip"));
-        }
-    }
+    if (time_view_ != nullptr)
+        time_view_->retranslate();
     if (progress_ != nullptr)
         progress_->setToolTip(i18n::tr("export.progress.tooltip"));
     if (progress_cancel_ != nullptr) {
@@ -1077,8 +1088,8 @@ MainWindow::ExportProgressFeedback MainWindow::export_progress_feedback() const 
 void MainWindow::apply_view_flags(const AppViewFlags &flags) {
     if (viewport_ != nullptr)
         viewport_->setVisible(flags.viewport);
-    if (timeline_ != nullptr)
-        timeline_->setVisible(flags.timeline);
+    if (time_view_ != nullptr)
+        time_view_->setVisible(flags.timeline);
     if (dock_structure_ != nullptr)
         dock_structure_->setVisible(flags.panels);
     if (dock_properties_ != nullptr)
@@ -1105,6 +1116,8 @@ void MainWindow::refresh_panels() {
         properties_->refresh(session_);
     if (structure_ != nullptr)
         structure_->refresh(session_);
+    if (time_view_ != nullptr)
+        time_view_->refresh(session_);
 }
 
 QString i18n_tip_report(const QMainWindow &window, const QString &tag) {

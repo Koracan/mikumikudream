@@ -35,6 +35,10 @@ const char *const kSetLanguageOperatorName = "set_language";
 
 const char *const kStructureRowOperatorName = "structure_row";
 const char *const kStructureKeyOperatorName = "structure_key";
+const char *const kTimeCellOperatorName = "time_cell";
+const char *const kTimeKeyOperatorName = "time_key";
+const char *const kTimeFrameOperatorName = "time_frame";
+const char *const kTimeDisplayOperatorName = "time_display";
 const char *const kViewMouseOperatorName = "view_mouse";
 const char *const kGizmoMouseOperatorName = "gizmo_mouse";
 const char *const kViewportKeyOperatorName = "viewport_key";

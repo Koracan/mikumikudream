@@ -93,7 +93,7 @@ def beats_of(answer):
 
 def timeline_of(answer):
     block = answer.get("widgets")
-    cell = (block or {}).get("timeline")
+    cell = (block or {}).get("time_view")
     return cell if isinstance(cell, dict) else {}
 
 

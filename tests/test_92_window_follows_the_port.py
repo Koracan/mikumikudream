@@ -44,7 +44,7 @@ from control_port_support import (
     UNKNOWN_OPERATOR,
     WIDGET_FIELDS,
     WIDGET_OP,
-    WIDGET_TIMELINE_FIELDS,
+    WIDGET_TIME_VIEW_FIELDS,
     WIDGET_VIEWPORT_FIELDS,
     WINDOW_OP,
     Port,
@@ -132,15 +132,15 @@ def widget_readings_problems(before, after, state):
     if problems:
         return problems
     viewport = widgets["viewport"]
-    timeline = widgets["timeline"]
+    timeline = widgets["time_view"]
     if not isinstance(viewport, dict) or not isinstance(timeline, dict):
         return ["that block does not carry the two widgets' own readings: %r" % (widgets,)]
     for field in WIDGET_VIEWPORT_FIELDS:
         if field not in viewport:
             problems.append("the viewport reading is missing %r: %r" % (field, sorted(viewport.keys())))
-    for field in WIDGET_TIMELINE_FIELDS:
+    for field in WIDGET_TIME_VIEW_FIELDS:
         if field not in timeline:
-            problems.append("the timeline reading is missing %r: %r" % (field, sorted(timeline.keys())))
+            problems.append("the time view reading is missing %r: %r" % (field, sorted(timeline.keys())))
     if problems:
         return problems
     held_before = ((before or {}).get(WIDGET_OP) or {}).get("viewport") or {}
@@ -163,15 +163,15 @@ def widget_readings_problems(before, after, state):
         problems.append("the viewport's own scene is frame %s while the session stands at %s"
                         % (viewport["frame"], state["frame"]))
     if not timeline["has_session"]:
-        problems.append("the timeline panel is not attached to this session at all: %r" % (timeline,))
+        problems.append("the time view is not attached to this session at all: %r" % (timeline,))
     else:
         for field in ("frame", "start_frame", "end_frame"):
             if int(timeline[field]) != int(state[field]):
-                problems.append("the timeline panel's %s=%s is not the session's own %s: the panel is showing "
+                problems.append("the time view's %s=%s is not the session's own %s: the panel is showing "
                                 "something else" % (field, timeline[field], state[field]))
-        if int(timeline["slider_value"]) != int(timeline["frame"]):
-            problems.append("the timeline slider is at %s while the panel's frame is %s"
-                            % (timeline["slider_value"], timeline["frame"]))
+        if int(timeline["line_x"]) <= 0:
+            problems.append("the time view draws its cursor line at x=%s: there is no current-frame line to "
+                            "read" % (timeline["line_x"],))
     return problems
 
 
@@ -242,11 +242,11 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
 
     def readings_of(self, response):
         widgets = response[WIDGET_OP]
-        timeline = widgets["timeline"]
+        timeline = widgets["time_view"]
         return (widgets["viewport"]["identity"], widgets["viewport"]["frame"],
                 widgets["viewport"]["instances"],
                 timeline["has_session"], timeline["frame"], timeline["start_frame"],
-                timeline["end_frame"], timeline["slider_value"])
+                timeline["end_frame"], timeline["line_x"])
 
     def test_the_window_shows_the_session_as_it_is_now(self):
         step = self.step_of("edit")
@@ -260,9 +260,9 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
                                "criterion spins on nothing")
         self.assertIn("before the edit", " ".join(stale))
         doctored = json.loads(json.dumps(step["after"]))
-        doctored[WIDGET_OP]["timeline"]["end_frame"] = int(step["after"]["state"]["end_frame"]) + 1
+        doctored[WIDGET_OP]["time_view"]["end_frame"] = int(step["after"]["state"]["end_frame"]) + 1
         shifted = widget_readings_problems(step["before"], doctored, doctored["state"])
-        self.assertTrue(shifted, "a timeline reading that is not the session's own is still green")
+        self.assertTrue(shifted, "a time view reading that is not the session's own is still green")
         self.assertIn("end_frame", " ".join(shifted))
 
     def test_a_read_only_request_does_not_move_them_back(self):

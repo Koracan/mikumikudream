@@ -21,8 +21,8 @@ const ControlPortOpBlock kWindowOnDemand = {&control_port_window_block(), &read_
 
 const std::vector<ControlPortInterfaceOpDecl> kOps = {
     {"widgets",
-     "answer with the window's live widget readings (the viewport's own scene and the timeline panel's "
-     "own frame / live range / slider) without running anything",
+     "answer with the window's live widget readings (the viewport's own scene and the time view's own "
+     "cursor / live range / zoom / scroll / row filter) without running anything",
      "", &kWidgetsOnDemand},
     {"window",
      "answer with the live window readings (its geometry, the host thread's own counters, whether a "

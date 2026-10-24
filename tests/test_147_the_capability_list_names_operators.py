@@ -58,10 +58,20 @@ CAPABILITY_LIST = (
     Capability("file.export_baked_vmd", "export_baked_vmd",
                "the File menu's export row bakes this session's motion into a VMD: export_baked_vmd is"
                " that bake, and the file it writes is the one the command line writes byte for byte"),
-    Capability("timeline.scrub", "set_frame",
-               "the timeline's slider and its frame / time fields move the session's cursor to a frame:"
-               " set_frame moves that same cursor (the panel additionally runs the world so it can draw,"
-               " which is the panel's own business)"),
+    Capability("time_view.scrub", "set_frame",
+               "the time view's frame box moves the session's cursor to a frame: set_frame moves that same"
+               " cursor (the panel additionally runs the world so it can draw, which is the panel's own"
+               " business)"),
+    Capability("time_view.key_click", "select_key",
+               "clicking a diamond in the time view selects that one key and moves the cursor onto its frame:"
+               " select_key takes the row's identity and the frame and does exactly that (an aggregate row, the"
+               " model row and the display-frame groups, only moves the cursor)"),
+    Capability("time_view.key_delete", "delete_key",
+               "the delete key in the time view deletes the key that is selected and nothing else: delete_key"
+               " deletes exactly that one key through motion_delete_key and leaves one undo step"),
+    Capability("time_view.zoom_scroll_filter", "time_display",
+               "zooming, scrolling and the row filter change only what the time view shows: time_display sets"
+               " those cells and writes neither an undo entry nor a byte of the project file"),
     Capability("structure.row", "select_row",
                "clicking a bone or model row in the structure view selects what that row stands for:"
                " select_row takes the row's identity (not its visible position) and runs the same session"
@@ -111,9 +121,9 @@ CAPABILITY_LIST = (
     Capability("view.toggle_viewport", "toggle_panel",
                "the View menu's viewport row shows or hides the viewport: toggle_panel takes the cell's"
                " name as its panel parameter, and 'viewport' is that one"),
-    Capability("view.toggle_timeline", "toggle_panel",
-               "the View menu's timeline row shows or hides the timeline panel: the same toggle_panel"
-               " row, with panel='timeline'"),
+    Capability("view.toggle_time_view", "toggle_panel",
+               "the View menu's time view row shows or hides the time view: the same toggle_panel"
+               " row, with panel='timeline' (the panel cell keeps that name: it is the session's own)"),
     Capability("view.toggle_panels", "toggle_panel",
                "the View menu's panels row shows or hides the structure view and the properties docks: the"
                " same toggle_panel row, with panel='panels'"),

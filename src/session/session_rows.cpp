@@ -610,6 +610,46 @@ OperatorResult run_select_row(SessionMarker &marker, const Params &params, const
                       surface);
 }
 
+//   一个键的寻址：行身份 + 帧。它选的是"那一行在那一帧的那一个键"，不是"第几个键"。
+std::string refusal_select_key(const SessionMarker *session, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(session, "select_key"); !early.empty()) {
+        return early;
+    }
+    gui::RowIdentity identity;
+    const std::string text = mmdm::param_text(params, "row");
+    if (!gui::parse_row_identity(text, &identity)) {
+        return std::string("select_key: refusing: --row '") + text +
+               "' is not a row identity (a row is addressed as model:0, bone:<index>, ik:<index>,"
+               " group:<display frame index>, group:ungrouped, group:morph.<category> or morph:<index>);"
+               " nothing was done";
+    }
+    int frame = 0;
+    return mmdm::param_integer(params, "select_key", "frame", &frame);
+}
+
+OperatorResult run_select_key(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_select_key(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    int frame = 0;
+    (void)mmdm::param_integer(params, "select_key", "frame", &frame);
+    AppSession &session = the_session(marker);
+    return the_answer(session, "select_key",
+                      SessionLibraryDoor::select_key(session, mmdm::param_text(params, "row"), frame), surface);
+}
+
+std::string refusal_delete_key(const SessionMarker *session, const Params &, const std::string &) {
+    return before_touching_the_session(session, "delete_key");
+}
+
+OperatorResult run_delete_key(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_delete_key(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
+    return the_answer(session, "delete_key", SessionLibraryDoor::delete_key(session), surface);
+}
+
 } // namespace
 
 const SessionDeclImpl kStateRow{run_state, refusal_state};
@@ -642,6 +682,8 @@ const SessionDeclImpl kRenderDisplayRow{run_render_display, refusal_render_displ
 const SessionDeclImpl kSelectRowRow{run_select_row, refusal_select_row};
 const SessionDeclImpl kIkGraphRow{run_ik_graph, refusal_ik_graph};
 const SessionDeclImpl kBuildIkGraphRow{run_build_ik_graph, refusal_build_ik_graph};
+const SessionDeclImpl kSelectKeyRow{run_select_key, refusal_select_key};
+const SessionDeclImpl kDeleteKeyRow{run_delete_key, refusal_delete_key};
 
 }
 }

@@ -4,6 +4,7 @@
 #include "gui/keymap.h"
 #include "gui/session_executor.h"
 #include "gui/shell.h"
+#include "gui/time_view.h"
 #include "gui/viewport.h"
 
 #include <QtCore/QCoreApplication>
@@ -32,6 +33,7 @@ const char *const kWidgetsOperatorName = "widgets";
 const char *const kFlushOperatorName = "flush";
 const char *const kStructureViewOperatorName = "structure_view";
 const char *const kKeymapOperatorName = "keymap";
+const char *const kTimeViewOperatorName = "time_view";
 
 namespace {
 
@@ -323,6 +325,39 @@ OperatorResult the_keymap(const Params &params, InteractionContext &ctx) {
     return out;
 }
 
+OperatorResult the_time_view(const Params &params, InteractionContext &ctx) {
+    (void)params;
+    MainWindow *window = the_shell_of(ctx);
+    AppSession *session = the_session_of(ctx);
+    if (window == nullptr || session == nullptr) {
+        return the_refusal(ctx.surface, missing_context_reason(window == nullptr ? kNeedsWindow : kNeedsSession,
+                                                               kTimeViewOperatorName));
+    }
+    TimeView *view = window->time_view();
+    if (view == nullptr) {
+        return the_refusal(ctx.surface, std::string(kTimeViewOperatorName) +
+                                            ": refusing: this window has no time view widget (mmdm_time_view is gone"
+                                            " from the skeleton), so there are no rows, no diamonds and no cursor line"
+                                            " to read; nothing was read");
+    }
+    const TimeView::LiveReading reading = view->live_reading(*session);
+    OperatorResult out;
+    out.ok = true;
+    out.data_json = time_view_reading_json(ctx.surface, reading);
+    out.log.assign(1,
+                   log_line(LogLevel::Ok,
+                            std::string(kTimeViewOperatorName) + ": the live time view shows " +
+                                std::to_string(reading.identities.size()) + " row(s) and " +
+                                std::to_string(reading.cells_total) + " diamond(s) at " +
+                                std::to_string(reading.px_per_frame) + " px per frame (scrolled to frame " +
+                                std::to_string(reading.scroll_frame) + "), its cursor line stands on frame " +
+                                std::to_string(reading.frame) + " at x=" + std::to_string(reading.line_x) +
+                                (reading.filter_all ? " and every row is shown"
+                                                    : " and only the selected row and the rows with keys are shown") +
+                                "; this is a reading: not one accounting line was written"));
+    return out;
+}
+
 Operator make_the_reading(const char *name, const char *summary, std::vector<OperatorParam> params,
                           std::function<OperatorResult(const Params &, InteractionContext &)> answer) {
     Operator op{name,
@@ -373,6 +408,12 @@ std::vector<Operator> interface_reading_operators() {
                          "pump one beat of the event loop and answer where the picture stopped: dirty / frames /"
                          " identity / batch_sha256 / uploads ('it has not caught up' is that value, not a timeout)",
                          {}, &the_catch_up),
+        make_the_reading(kTimeViewOperatorName,
+                         "what the live time view holds right now: the row identities it shows in their own order,"
+                         " how many of them are on screen, every diamond it draws (identity, frame, the pixel it"
+                         " stands on), the cursor line's own pixel, and the three window-private cells (px per"
+                         " frame, the leftmost frame, the first visible row) plus the row filter",
+                         {}, &the_time_view),
         make_the_reading(kStructureViewOperatorName,
                          "what the live structure view holds right now: the row identities in its own order, how"
                          " many of them are visible, which groups are folded, the row it has selected and whether"

@@ -4,7 +4,7 @@
 #include "gui/interface_layer_operators.h"
 #include "gui/session_executor.h"
 #include "gui/shell.h"
-#include "gui/timeline_panel.h"
+#include "gui/time_view.h"
 
 #include <QtCore/QString>
 
@@ -89,26 +89,27 @@ OperatorResult run_the_play(MainWindow &window, const Params &values, const std:
         out.refuse(bad);
         return out;
     }
-    TimelinePanel *timeline = window.timeline();
-    if (timeline == nullptr) {
+    TimeView *time_view = window.time_view();
+    if (time_view == nullptr) {
         const AppOutcome refusal = window.session().note_refusal(
-            "playback_ticks", "mmdm_timeline",
-            "play: this window has no timeline widget (mmdm_timeline is gone from the skeleton) - there is"
+            "playback_ticks", "mmdm_time_view",
+            "play: this window has no time view widget (mmdm_time_view is gone from the skeleton) - there is"
             " nothing to advance");
         return the_answer_of_the_inner_command(window.land_the_inner_answer(refusal), name);
     }
-    const int from = timeline->frame();
-    timeline->play();
+    const int from = time_view->frame();
+    time_view->play();
     for (int tick = 0; tick < ticks; ++tick)
-        timeline->tick();
-    timeline->pause();
-    AppOutcome outcome = window.session().note_playback(ticks, from, timeline->frame(), window.session().state().frame);
+        time_view->tick();
+    time_view->pause();
+    AppOutcome outcome =
+        window.session().note_playback(ticks, from, time_view->frame(), window.session().state().frame);
     const int session_frame = window.session().state().frame;
     const bool cursor_is_the_session_frame = outcome.playback_widget_matches_session;
     const std::string landed = outcome.command;
     OperatorResult answer = the_answer_of_the_inner_command(window.land_the_inner_answer(std::move(outcome)), name);
     answer.data_json = std::string("{\"surface\":\"mmdm_gui\",\"has_window\":true,\"landed\":") + json::quote(landed) +
-                       ",\"ticks\":" + json::integer(ticks) + ",\"widget_frame\":" + json::integer(timeline->frame()) +
+                       ",\"ticks\":" + json::integer(ticks) + ",\"widget_frame\":" + json::integer(time_view->frame()) +
                        ",\"session_frame\":" + json::integer(session_frame) +
                        ",\"cursor_is_the_session_frame\":" + (cursor_is_the_session_frame ? "true" : "false") + "}";
     return answer;
@@ -118,25 +119,25 @@ OperatorResult run_the_play(MainWindow &window, const Params &values, const std:
 
 OperatorResult run_the_play_pause(MainWindow &window, const std::string &name) {
     OperatorResult out;
-    TimelinePanel *timeline = window.timeline();
-    if (timeline == nullptr) {
+    TimeView *time_view = window.time_view();
+    if (time_view == nullptr) {
         const AppOutcome refusal = window.session().note_refusal(
-            "playback_pause", "mmdm_timeline",
-            "play_pause: this window has no timeline widget (mmdm_timeline is gone from the skeleton) - there is"
+            "playback_pause", "mmdm_time_view",
+            "play_pause: this window has no time view widget (mmdm_time_view is gone from the skeleton) - there is"
             " nothing to start or stop");
         return the_answer_of_the_inner_command(window.land_the_inner_answer(refusal), name);
     }
-    const bool was = timeline->playing();
-    timeline->toggle_play();
-    const bool now = timeline->playing();
+    const bool was = time_view->playing();
+    time_view->toggle_play();
+    const bool now = time_view->playing();
     out.ok = true;
     out.log.assign(1, log_line(LogLevel::Ok, name + ": the resident playback beat " + (now ? "runs" : "is stopped") +
                                                  " (it was " + (was ? "running" : "stopped") +
-                                                 "; the cursor stands on frame " + std::to_string(timeline->frame()) +
+                                                 "; the cursor stands on frame " + std::to_string(time_view->frame()) +
                                                  ")"));
-    out.data_json = std::string("{\"surface\":\"mmdm_timeline\",\"has_window\":true,\"playing\":") +
+    out.data_json = std::string("{\"surface\":\"mmdm_time_view\",\"has_window\":true,\"playing\":") +
                     (now ? "true" : "false") + ",\"was_playing\":" + (was ? "true" : "false") +
-                    ",\"frame\":" + json::integer(timeline->frame()) + "}";
+                    ",\"frame\":" + json::integer(time_view->frame()) + "}";
     window.session().note_what_this_call_did(name, out);
     return out;
 }
