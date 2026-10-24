@@ -2,7 +2,13 @@
 # 模块目录用存在性检查注册，每个模块自带 CMakeLists.txt，顶层不碰别人的目录。
 cmake_minimum_required(VERSION 3.20)
 
+# 票 01：依赖行走编译器自己的 /showIncludes（规则里就是 deps = msvc）。注入与断言在
+# cmake/mmdm_dep_channel.cmake —— 它由 project() 的最后一步包含，所以这行必须在 project() 之前；
+# 紧跟着的 guard 查"那一段真的跑过"，两处都失效时 configure 红，而不是静默退回 depfile 通道。
+set(CMAKE_PROJECT_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/mmdm_dep_channel.cmake")
+
 project(MikuMikuDream VERSION 0.1.0 LANGUAGES CXX)
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/mmdm_dep_channel_guard.cmake")
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(mmdm_common)
