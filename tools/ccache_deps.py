@@ -111,25 +111,64 @@ class Rewriter(object):
         self.roots = roots
         self.cwd = cwd
         self.learned = {}
+        self.own_dirs = {}
+        self.unmappable = set()
         self.rewritten = 0
 
-    def reroot(self, text):
-        """外来的绝对路径 -> 本树里那份文件的绝对路径；搬不动给 None。"""
-        low = os.path.normcase(text)
+    def dir_is_own(self, directory):
+        """这个目录是不是本树自己的（不是别人的工作树、也不是树外）。按目录记忆。"""
+        key = os.path.normcase(directory)
+        cached = self.own_dirs.get(key)
+        if cached is None:
+            cached = self._compute_own(key)
+            self.own_dirs[key] = cached
+        return cached
+
+    def _compute_own(self, low_dir):
+        for root in self.roots:
+            base = os.path.normcase(root)
+            if low_dir == base:
+                return True
+            if low_dir.startswith(base + os.sep):
+                return not self._nested_worktree(low_dir, base)
+        return False
+
+    def _nested_worktree(self, low_dir, base):
+        """树根之下还有一层工作树（.dsh/wt/<名字>/）：那些文件不是本树的。"""
+        here = low_dir
+        while len(here) > len(base):
+            if os.path.exists(os.path.join(here, ".git")):
+                return True
+            parent = os.path.dirname(here)
+            if parent == here or parent == low_dir:
+                break
+            here = parent
+        return False
+
+    def reroot(self, absolute):
+        """外来路径 -> 本树里那份文件的绝对路径；搬不动给 None。"""
+        low = os.path.normcase(absolute)
+        directory = os.path.normcase(os.path.dirname(absolute))
+        if directory in self.unmappable:
+            return None
         for prefix, root in self.learned.items():
             if low.startswith(prefix):
-                fast = root + text[len(prefix):]
-                if os.path.isfile(fast):
+                fast = root + absolute[len(prefix):]
+                if os.path.isfile(fast) and self.dir_is_own(os.path.dirname(fast)):
                     return fast
                 break
-        parts = os.path.normpath(text).split(os.sep)
+        parts = os.path.normpath(absolute).split(os.sep)
         for count in range(1, len(parts)):
             suffix = os.sep.join(parts[-count:])
             for root in self.roots:
                 candidate = os.path.join(root, suffix)
-                if os.path.isfile(candidate):
-                    self.learned[low[:len(text) - len(suffix)]] = root + os.sep
-                    return candidate
+                if not os.path.isfile(candidate) or not self.dir_is_own(os.path.dirname(candidate)):
+                    continue
+                if os.path.normcase(candidate) == low:
+                    return None
+                self.learned[low[:len(absolute) - len(suffix)]] = root + os.sep
+                return candidate
+        self.unmappable.add(directory)
         return None
 
     def rewrite(self, line):
@@ -146,9 +185,14 @@ class Rewriter(object):
             text = raw.decode("utf-8")
         except UnicodeDecodeError:
             return line
-        if not path_like(text) or not os.path.isabs(text) or inside(text, self.roots):
+        if not path_like(text):
             return line
-        local = self.reroot(text)
+        #   相对的依赖行也要管：ccache 存储侧最常见的形态就是相对 cwd 的（base_dir 把命令行抹成
+        #   相对，cl 照着印），而它同样可能指向别的树。先按 cwd 解析成本树的绝对路径再判归属。
+        absolute = text if os.path.isabs(text) else os.path.normpath(os.path.join(self.cwd, text))
+        if os.path.isfile(absolute) and self.dir_is_own(os.path.dirname(absolute)):
+            return line
+        local = self.reroot(absolute)
         if local is None:
             return line
         spelling = relative_spelling(local, self.cwd)
