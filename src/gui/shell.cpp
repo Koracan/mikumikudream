@@ -60,6 +60,7 @@ constexpr int kExportPumpMillis = 5;
 
 constexpr int kOutlinerNameWidth = 150;
 constexpr int kOutlinerKindWidth = 100;
+constexpr int kStructureKeysWidth = 60;
 
 QString export_stage_label(const mmdm::gui::AppExportProgress &event) {
     QString label;
@@ -253,6 +254,8 @@ const QVector<KeyWidget> &key_widgets() {
         {"mmdm_timeline", KeyKind::Widget, "timeline (frame number / time / scrub / play)"},
         {"mmdm_dock_outliner", KeyKind::Widget, "panel: outliner (dock)"},
         {"mmdm_outliner_tree", KeyKind::Widget, "panel content: the outliner tree"},
+        {"mmdm_dock_structure", KeyKind::Widget, "panel: structure view (dock)"},
+        {"mmdm_structure_tree", KeyKind::Widget, "panel content: the structure view tree"},
         {"mmdm_dock_properties", KeyKind::Widget, "panel: properties (dock)"},
         {"mmdm_properties_body", KeyKind::Widget, "panel content: the properties body"},
         {"mmdm_statusbar", KeyKind::Widget, "status bar"},
@@ -350,6 +353,30 @@ MainWindow::MainWindow(QWidget *parent)
         mmdm::Params params;
         params["index"] = std::to_string(bone);
         run_the_session_operator("select_bone", params, std::string("mmdm_outliner_tree"));
+    });
+
+    QDockWidget *structure = new QDockWidget(i18n::tr("dock.structure"), this);
+    structure->setObjectName(QString::fromUtf8("mmdm_dock_structure"));
+    StructureTree *structure_tree = new StructureTree(structure);
+    structure_tree->setObjectName(QString::fromUtf8(StructureView::tree_object_name()));
+    structure_tree->setHeaderLabels(
+        {i18n::tr("structure.column.object"), i18n::tr("structure.column.kind"), i18n::tr("structure.column.keys")});
+    structure_tree->header()->setSectionResizeMode(QHeaderView::Fixed);
+    structure_tree->header()->resizeSection(0, kOutlinerNameWidth);
+    structure_tree->header()->resizeSection(1, kOutlinerKindWidth);
+    structure_tree->header()->resizeSection(2, kStructureKeysWidth);
+    structure_tree->setMinimumWidth(kOutlinerNameWidth + kOutlinerKindWidth);
+    structure_tree->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    structure->setWidget(structure_tree);
+    addDockWidget(Qt::LeftDockWidgetArea, structure);
+    dock_structure_ = structure;
+    structure_tree_ = structure_tree;
+    structure_.reset(new StructureView(structure_tree));
+    structure_->set_row_clicked([this](const std::string &identity) {
+        sync_viewport_size();
+        mmdm::Params params;
+        params["row"] = identity;
+        run_the_session_operator("select_row", params, std::string("mmdm_structure_tree"));
     });
 
     QDockWidget *properties = new QDockWidget(i18n::tr("dock.properties"), this);
@@ -509,6 +536,8 @@ void MainWindow::retranslate_ui() {
     }
     if (dock_outliner_ != nullptr)
         dock_outliner_->setWindowTitle(i18n::tr("dock.outliner"));
+    if (dock_structure_ != nullptr)
+        dock_structure_->setWindowTitle(i18n::tr("dock.structure"));
     if (dock_properties_ != nullptr)
         dock_properties_->setWindowTitle(i18n::tr("dock.properties"));
     if (dock_help_ != nullptr)
@@ -521,6 +550,10 @@ void MainWindow::retranslate_ui() {
     }
     if (outliner_tree_ != nullptr) {
         outliner_tree_->setHeaderLabels({i18n::tr("outliner.column.object"), i18n::tr("outliner.column.type")});
+    }
+    if (structure_tree_ != nullptr) {
+        structure_tree_->setHeaderLabels({i18n::tr("structure.column.object"), i18n::tr("structure.column.kind"),
+                                          i18n::tr("structure.column.keys")});
     }
     if (status_language_ != nullptr)
         status_language_->setText(language_status_text());
@@ -981,6 +1014,8 @@ void MainWindow::apply_view_flags(const AppViewFlags &flags) {
         timeline_->setVisible(flags.timeline);
     if (dock_outliner_ != nullptr)
         dock_outliner_->setVisible(flags.panels);
+    if (dock_structure_ != nullptr)
+        dock_structure_->setVisible(flags.panels);
     if (dock_properties_ != nullptr)
         dock_properties_->setVisible(flags.panels);
     if (console_ != nullptr)
@@ -992,6 +1027,8 @@ void MainWindow::refresh_panels() {
         properties_->refresh(session_);
     if (outliner_ != nullptr)
         outliner_->refresh(session_);
+    if (structure_ != nullptr)
+        structure_->refresh(session_);
 }
 
 QString i18n_tip_report(const QMainWindow &window, const QString &tag) {

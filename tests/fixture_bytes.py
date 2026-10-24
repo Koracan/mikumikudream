@@ -167,19 +167,22 @@ def pmx(data):
     for _ in range(frame_count):
         name, off = text(off)
         _name_en, off = text(off)
+        special_flag = data[off]
         off += 1
         count = int.from_bytes(data[off:off + 4], "little")
         off += 4
+        elements = []
         for _k in range(count):
             target = data[off]
             off += 1
             if target == 0:
-                off += widths["bone_index_size"]
+                element_index, off = index(off, "bone_index_size")
             elif target == 1:
-                off += widths["morph_index_size"]
+                element_index, off = index(off, "morph_index_size")
             else:
                 raise AssertionError("unknown frame element target %d" % target)
-        frames.append({"name": name, "count": count})
+            elements.append({"target": target, "index": element_index})
+        frames.append({"name": name, "special_flag": special_flag, "count": count, "elements": elements})
 
     rigid_count = int.from_bytes(data[off:off + 4], "little")
     off += 4

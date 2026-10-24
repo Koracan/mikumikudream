@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""票 02：行模型是会话侧的一条只读派生读数，而且它按盘上的字节排。
+
+这一支跑在**没有窗口的宿主**上（mmdm.exe --session start，不链 Qt）：行模型与那一串身份都是会话事实，
+删掉窗口也成立。期望值来自 assets/fixtures/structure-groups.pmx / .vmd 的字节（tests/fixture_bytes.py
+自己解析），不是被测实现自报的东西。
+
+判四件事：
+一、行序逐项：模型一行、PMX 表示枠顺序（组行在其内部骨序之前，内部骨序照文件里的顺序，不是骨序号顺序）、
+    未分组（不在任何表示枠里的骨一个不丢）、形态四个类别、相机一行、每根带 IK 的骨一行。
+二、每一行有键的帧：骨键 / 形态键 / IK 键 / 相机键，逐行对照 VMD 的字节。
+三、同一份动作读两次，答案的数据那一半逐字节相同；读一次一行账都不写。
+四、形态行今天存在、内容为空，而且读数自己说得出这一层没有求值支持。
+"""
+import json
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for _extra in (HERE, os.path.join(ROOT, "tools")):
+    if _extra not in sys.path:
+        sys.path.insert(0, _extra)
+
+import fixture_bytes as fb  # noqa: E402
+from windowless_host_support import PortOnAHostWithNoWindow  # noqa: E402
+
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+MODEL = os.path.join(FIXTURES, "structure-groups.pmx")
+MOTION = os.path.join(FIXTURES, "structure-groups.vmd")
+CAMERA_MOTION = os.path.join(FIXTURES, "camera-only.vmd")
+
+MORPH_CATEGORIES = ("system", "eyebrow", "eye", "mouth")
+
+
+def read_bytes(path):
+    with open(path, "rb") as handle:
+        return handle.read()
+
+
+def frame_map(keys, field):
+    out = {}
+    for key in keys:
+        out.setdefault(key[field], set()).add(key["frame"])
+    return out
+
+
+def ik_frames(vmd):
+    out = {}
+    for key in vmd["ik_keys"]:
+        for name, _enabled in key["enables"]:
+            out.setdefault(name, set()).add(key["frame"])
+    return out
+
+
+def sorted_frames(values):
+    return sorted(values or ())
+
+
+def bone_row(slot, bones, parent, bone_frames):
+    return {"identity": "bone:%d" % slot, "kind": "bone", "level": 2, "parent": parent,
+            "key_frames": sorted_frames(bone_frames.get(bones[slot]["name"]))}
+
+
+def expected_rows(pmx, vmd):
+    """盘上的字节说的是什么：行序、父行、身份与每一行有键的帧。"""
+    bones = pmx["bones"]
+    bone_frames = frame_map(vmd["bone_keys"], "name")
+    morph_frames = frame_map(vmd["morph_keys"], "name")
+    rows = [{"identity": "model:0", "kind": "model", "level": 0, "parent": ""}]
+    claimed = set()
+    for frame_index, frame in enumerate(pmx["frames"]):
+        children = []
+        for element in frame["elements"]:
+            if element["target"] != 0:
+                continue
+            slot = element["index"]
+            if slot in claimed:
+                continue
+            claimed.add(slot)
+            children.append(bone_row(slot, bones, "group:%d" % frame_index, bone_frames))
+        group_frames = set()
+        for child in children:
+            group_frames.update(child["key_frames"])
+        rows.append({"identity": "group:%d" % frame_index, "kind": "group", "level": 1, "parent": "model:0",
+                     "special": bool(frame["special_flag"]), "key_frames": sorted(group_frames),
+                     "name": frame["name"]})
+        rows.extend(children)
+    ungrouped = [bone_row(slot, bones, "group:ungrouped", bone_frames)
+                 for slot in range(len(bones)) if slot not in claimed]
+    if ungrouped:
+        ungrouped_frames = set()
+        for child in ungrouped:
+            ungrouped_frames.update(child["key_frames"])
+        rows.append({"identity": "group:ungrouped", "kind": "group", "level": 1, "parent": "model:0",
+                     "special": False, "key_frames": sorted(ungrouped_frames), "name": "ungrouped"})
+        rows.extend(ungrouped)
+    categories = list(MORPH_CATEGORIES)
+    if any(morph["category"] not in range(len(MORPH_CATEGORIES)) for morph in pmx["morphs"]):
+        categories.append("other")
+    for category in categories:
+        children = []
+        for index, morph in enumerate(pmx["morphs"]):
+            byte = morph["category"]
+            name = MORPH_CATEGORIES[byte] if byte < len(MORPH_CATEGORIES) else "other"
+            if name != category:
+                continue
+            children.append({"identity": "morph:%d" % index, "kind": "morph", "level": 2,
+                             "parent": "group:morph." + category,
+                             "key_frames": sorted_frames(morph_frames.get(morph["name"]))})
+        group_frames = set()
+        for child in children:
+            group_frames.update(child["key_frames"])
+        rows.append({"identity": "group:morph." + category, "kind": "group", "level": 1, "parent": "model:0",
+                     "special": False, "key_frames": sorted(group_frames), "name": category})
+        rows.extend(children)
+    rows.append({"identity": "camera:0", "kind": "camera", "level": 1, "parent": "model:0",
+                 "key_frames": sorted(vmd["camera_keys"])})
+    ik_by_name = ik_frames(vmd)
+    for slot, bone in enumerate(bones):
+        if not (bone["flags"] & fb.PMX_BONE_FLAG_IK):
+            continue
+        rows.append({"identity": "ik:%d" % slot, "kind": "ik", "level": 1, "parent": "model:0",
+                     "key_frames": sorted_frames(ik_by_name.get(bone["name"]))})
+    everything = set()
+    for row in rows:
+        everything.update(row.get("key_frames") or ())
+    rows[0]["key_frames"] = sorted(everything)
+    return rows
+
+
+def row_problems(expected, got):
+    problems = []
+    if len(expected) != len(got):
+        problems.append("the row model has %d row(s) and the bytes on disk say %d: %r"
+                        % (len(got), len(expected), [row.get("identity") for row in got]))
+    for index, want in enumerate(expected):
+        if index >= len(got):
+            break
+        have = got[index]
+        where = "row %d (%s)" % (index, want["identity"])
+        if have.get("identity") != want["identity"]:
+            problems.append("%s: the row model puts %r there" % (where, have.get("identity")))
+            continue
+        if have.get("kind") != want["kind"]:
+            problems.append("%s: kind=%r, the bytes say %r" % (where, have.get("kind"), want["kind"]))
+        if have.get("level") != want["level"]:
+            problems.append("%s: level=%r, the bytes say %r" % (where, have.get("level"), want["level"]))
+        if have.get("parent") != want["parent"]:
+            problems.append("%s: parent=%r, the bytes say %r" % (where, have.get("parent"), want["parent"]))
+        if "special" in want and bool(have.get("special")) != want["special"]:
+            problems.append("%s: special=%r, the bytes say %r" % (where, have.get("special"), want["special"]))
+        if "name" in want and have.get("name") != want["name"]:
+            problems.append("%s: name=%r, the bytes say %r" % (where, have.get("name"), want["name"]))
+        if list(have.get("key_frames") or ()) != list(want["key_frames"]):
+            problems.append("%s: key_frames=%r, the bytes on disk say %r"
+                            % (where, have.get("key_frames"), want["key_frames"]))
+    return problems
+
+
+def row_model_request():
+    return json.dumps({"op": "run_operator", "operator": "row_model", "context": "invoke"}).encode("utf-8")
+
+
+def raw_data_text(payload):
+    """答案里 data 那一格的原文：读两次逐字节相同，读的是这一份字节。"""
+    text = payload.split(b"\x00", 1)[0].decode("utf-8")
+    marker = '"data":'
+    at = text.find(marker)
+    if at < 0:
+        return None
+    at += len(marker)
+    depth = 0
+    in_string = False
+    escaped = False
+    for index in range(at, len(text)):
+        char = text[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char in "{[":
+            depth += 1
+        elif char in "}]":
+            depth -= 1
+            if depth == 0:
+                return text[at:index + 1]
+    return None
+
+
+class TheRowModelReadsTheDiskTest(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pmx = fb.pmx(read_bytes(MODEL))
+        cls.vmd = fb.vmd(read_bytes(MOTION))
+        cls.expected = expected_rows(cls.pmx, cls.vmd)
+        cls.port = PortOnAHostWithNoWindow(label="t190-row-model")
+        if cls.port.port is None:
+            raise AssertionError("the host with no window opened no control port at all")
+        cls.opened = [cls.port.ask_json({"op": "run_operator", "operator": name, "context": "invoke",
+                                        "params": {"path": path}})
+                      for name, path in (("open_model", MODEL), ("open_motion", MOTION))]
+        cls.account_before = cls.port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke"})
+        cls.raw_first = cls.port.ask_raw(row_model_request())
+        cls.raw_second = cls.port.ask_raw(row_model_request())
+        cls.answer_first = json.loads(cls.raw_first.split(b"\x00", 1)[0].decode("utf-8"))
+        cls.read_again = cls.port.ask_json({"op": "run_operator", "operator": "row_model", "context": "invoke"})
+        cls.account_after = cls.port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke"})
+
+    @classmethod
+    def tearDownClass(cls):
+        if getattr(cls, "port", None) is not None:
+            cls.port.close()
+
+    def test_the_fixture_on_disk_really_has_the_frames_and_the_ungrouped_bone(self):
+        """前提：这份样机自己就是"多表示枠 + 有骨不在任何枠里 + 四个类别都有形态"，不是空读。"""
+        self.assertGreaterEqual(len(self.pmx["frames"]), 4, self.pmx["frames"])
+        self.assertGreaterEqual(len(self.pmx["morphs"]), 4, self.pmx["morphs"])
+        self.assertTrue(any(frame["special_flag"] for frame in self.pmx["frames"]))
+        self.assertTrue([row for row in self.expected if row["identity"] == "group:ungrouped"],
+                        "this fixture has no bone outside every display frame: the ungrouped group would"
+                        " spin on nothing")
+        self.assertTrue([row for row in self.expected if row["kind"] == "ik"],
+                        "this fixture has no bone with an IK definition")
+        self.assertTrue(any(row.get("key_frames") for row in self.expected if row["kind"] == "morph"),
+                        "this fixture has no morph key: the morph row would carry nothing to judge")
+
+    def test_the_row_model_is_read_on_a_host_with_no_window(self):
+        for answer in self.opened:
+            self.assertEqual(answer.get("exit_code"), 0,
+                             "opening the fixture on the host with no window did not run: %r"
+                             % (answer.get("refusal"),))
+        self.assertIs((self.answer_first.get("data") or {}).get("has_model"), True,
+                      "the row model has no model on the host that just opened one")
+
+    def test_every_row_is_the_row_the_bytes_on_disk_describe(self):
+        rows = (self.answer_first.get("data") or {}).get("rows") or []
+        self.assertEqual(row_problems(self.expected, rows), [])
+
+    def test_the_counts_are_the_bytes_on_disk(self):
+        data = self.answer_first.get("data") or {}
+        bone_rows = [row for row in self.expected if row["kind"] == "bone"]
+        morph_rows = [row for row in self.expected if row["kind"] == "morph"]
+        ik_rows = [row for row in self.expected if row["kind"] == "ik"]
+        morph_items = sum(1 for frame in self.pmx["frames"] for element in frame["elements"]
+                          if element["target"] == 1)
+        self.assertEqual(data.get("rows_total"), len(self.expected))
+        self.assertEqual(data.get("groups"), len([row for row in self.expected if row["kind"] == "group"]))
+        self.assertEqual(data.get("bone_rows"), len(bone_rows))
+        self.assertEqual(data.get("morph_rows"), len(morph_rows))
+        self.assertEqual(data.get("camera_rows"), 1)
+        self.assertEqual(data.get("ik_rows"), len(ik_rows))
+        self.assertEqual(data.get("ungrouped_bones"),
+                         len([row for row in bone_rows if row["parent"] == "group:ungrouped"]))
+        self.assertEqual(data.get("morph_items_under_display_frames"), morph_items)
+        self.assertEqual(data.get("duplicate_bone_items"), 0)
+
+    def test_the_same_motion_read_twice_is_the_same_bytes(self):
+        first = raw_data_text(self.raw_first)
+        second = raw_data_text(self.raw_second)
+        self.assertIsNotNone(first, "the answer carries no data block to compare")
+        self.assertEqual(first, second,
+                         "two reads of the same motion answered two different documents: the row model"
+                         " is a derived reading, so it has to be byte-identical")
+        self.assertGreater(len(first), 100, "the data block is too short to be the row model: %r" % first[:120])
+
+    def test_a_read_writes_not_one_accounting_line(self):
+        before = (self.account_before.get("state") or {}).get("account_lines")
+        after = (self.account_after.get("state") or {}).get("account_lines")
+        self.assertIsNotNone(before)
+        self.assertEqual(before, after,
+                         "the three reads wrote accounting lines: account_lines went %r -> %r"
+                         % (before, after))
+
+    def test_a_row_identity_selects_that_row_with_no_window_at_all(self):
+        selected = self.port.ask_json({"op": "run_operator", "operator": "select_row", "context": "invoke",
+                                       "params": {"row": "bone:2"}})
+        self.assertEqual(selected.get("exit_code"), 0,
+                         "select_row(bone:2) was refused on the host with no window: %r"
+                         % (selected.get("refusal"),))
+        state = self.port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke"})
+        self.assertEqual((state.get("state") or {}).get("selected_bone"), 2,
+                         "a click by identity did not select bone 2 with no window at all: %r"
+                         % (state.get("state"),))
+        group = self.port.ask_json({"op": "run_operator", "operator": "select_row", "context": "invoke",
+                                    "params": {"row": "group:1"}})
+        self.assertIs(group.get("refused"), True,
+                      "a group row changed the selection (a group row only folds in the view): %r" % (group,))
+        self.assertIn("group:1", str(group.get("refusal") or ""))
+        after = self.port.ask_json({"op": "run_operator", "operator": "state", "context": "invoke"})
+        self.assertEqual((after.get("state") or {}).get("selected_bone"), 2,
+                         "clicking a group row changed the session's selection")
+
+    def test_the_morph_rows_say_this_layer_has_no_evaluation(self):
+        data = self.read_again.get("data") or {}
+        self.assertIs(data.get("morph_evaluation_supported"), False,
+                      "the reading claims morph evaluation support: %r" % (data.get("morph_evaluation_supported"),))
+        self.assertIn("no morph evaluation support", str(data.get("morph_note") or ""))
+        morph_rows = [row for row in data.get("rows") or [] if row.get("kind") == "morph"]
+        self.assertTrue(morph_rows, "the reading has no morph row at all")
+        for row in morph_rows:
+            self.assertIn("no morph evaluation support", str(row.get("empty_reason") or ""),
+                          "a morph row does not say why it is empty: %r" % (row,))
+
+
+class TheCameraRowFollowsTheCameraTrackTest(unittest.TestCase):
+
+    def test_the_camera_row_carries_the_camera_track_on_disk(self):
+        camera = fb.vmd(read_bytes(CAMERA_MOTION))
+        port = PortOnAHostWithNoWindow(label="t190-camera-row")
+        try:
+            if port.port is None:
+                raise AssertionError("the host with no window opened no control port at all")
+            port.ask_json({"op": "run_operator", "operator": "open_model", "context": "invoke",
+                           "params": {"path": MODEL}})
+            port.ask_json({"op": "run_operator", "operator": "open_motion", "context": "invoke",
+                           "params": {"path": CAMERA_MOTION}})
+            answer = port.ask_json({"op": "run_operator", "operator": "row_model", "context": "invoke"})
+        finally:
+            port.close()
+        rows = (answer.get("data") or {}).get("rows") or []
+        camera_rows = [row for row in rows if row.get("kind") == "camera"]
+        self.assertEqual(len(camera_rows), 1, "the row model has %d camera row(s)" % len(camera_rows))
+        self.assertEqual(list(camera_rows[0].get("key_frames") or ()), sorted(camera["camera_keys"]),
+                         "the camera row's key frames are not the camera track's frames on disk")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

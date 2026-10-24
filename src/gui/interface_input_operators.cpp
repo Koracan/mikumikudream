@@ -4,7 +4,9 @@
 #include "gui/outliner.h"
 #include "gui/session_executor.h"
 #include "gui/shell.h"
+#include "gui/structure_view.h"
 #include "gui/viewport.h"
+#include "session/row_model.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QString>
@@ -190,6 +192,8 @@ std::string the_action_names_text() {
     return joined_names(names, ", ");
 }
 
+std::string the_structure_row_refusal(const std::string &name, const Params &values);
+
 std::string the_input_refusal(const std::string &name, const Params &values, const InteractionContext *ctx) {
     if (const std::string missing = the_window_is_missing(ctx, name); !missing.empty())
         return missing;
@@ -214,6 +218,14 @@ std::string the_input_refusal(const std::string &name, const Params &values, con
         if (find_app_action(action) == nullptr && find_panel_toggle(action) == nullptr)
             return name + ": refusing: there is no action named '" + action +
                    "' (the action list plus the panel switches are: " + the_action_names_text() + "); nothing was done";
+        return std::string();
+    }
+    if (name == kStructureRowOperatorName)
+        return the_structure_row_refusal(name, values);
+    if (name == kStructureKeyOperatorName) {
+        const std::string key = param_text(values, "key");
+        if (key != "delete")
+            return name + ": refusing: --key must be one of delete (got '" + key + "'); nothing was done";
         return std::string();
     }
     return std::string();
@@ -379,6 +391,106 @@ OperatorResult run_the_trigger_action(MainWindow &window, const Params &values, 
     return out;
 }
 
+std::string the_structure_row_refusal(const std::string &name, const Params &values) {
+    mmdm::gui::RowIdentity identity;
+    const std::string text = param_text(values, "row");
+    if (!mmdm::gui::parse_row_identity(text, &identity)) {
+        return name + ": refusing: --row '" + text +
+               "' is not a row identity (a row is addressed as model:0, bone:<index>, ik:<index>,"
+               " group:<display frame index>, group:ungrouped, group:morph.<category> or morph:<index>);"
+               " nothing was done";
+    }
+    return std::string();
+}
+
+OperatorResult run_the_structure_row(MainWindow &window, const Params &values, const std::string &name,
+                                     const std::string &surface) {
+    OperatorResult out;
+    RowIdentity identity;
+    const std::string text = param_text(values, "row");
+    if (!parse_row_identity(text, &identity)) {
+        out.refuse(the_structure_row_refusal(name, values));
+        return out;
+    }
+    StructureView *view = window.structure();
+    if (view == nullptr) {
+        return the_refusal(window,
+                           window.session().note_refusal("structure_row", "mmdm_structure_tree",
+                                                         "structure row '" + text +
+                                                             "': this window has no structure view widget"
+                                                             " (mmdm_structure_tree is gone from the skeleton)"
+                                                             " - there is nowhere to click"),
+                           name);
+    }
+    AppSession &session = window.session();
+    switch (view->activate(text)) {
+    case StructureView::Activation::Unknown: {
+        const StructureView::LiveReading reading = view->live_reading(session);
+        return the_refusal(window,
+                           session.note_refusal("structure_row", "mmdm_structure_tree",
+                                                "structure row '" + text +
+                                                    "' does NOT exist in the live structure view (it holds " +
+                                                    std::to_string(reading.rows) +
+                                                    " row(s); a row is addressed by identity, not by position) -"
+                                                    " clicking a row has to land on the row that really is there"),
+                           name);
+    }
+    case StructureView::Activation::Folded: {
+        const StructureView::LiveReading reading = view->live_reading(session);
+        out.ok = true;
+        out.log.assign(1,
+                       log_line(LogLevel::Ok, name + ": the row '" + text +
+                                                  "' is a group: it expands or collapses and the session's selection is"
+                                                  " unchanged (the row this session has selected is '" +
+                                                  reading.session_selected_identity + "')"));
+        out.data_json = structure_reading_json(surface, reading);
+        session.note_what_this_call_did(name, out);
+        return out;
+    }
+    case StructureView::Activation::Selected:
+        break;
+    }
+    return the_landed_answer(window, name);
+}
+
+OperatorResult run_the_structure_key(MainWindow &window, const Params &values, const std::string &name,
+                                     const std::string &surface) {
+    const std::string key_name = param_text(values, "key");
+    if (key_name != "delete") {
+        OperatorResult out;
+        out.refuse(name + ": refusing: --key must be one of delete (got '" + key_name + "'); nothing was done");
+        return out;
+    }
+    StructureView *view = window.structure();
+    if (view == nullptr) {
+        return the_refusal(window,
+                           window.session().note_refusal("structure_key", "mmdm_structure_tree",
+                                                         "structure key '" + key_name +
+                                                             "': this window has no structure view widget"
+                                                             " (mmdm_structure_tree is gone from the skeleton)"
+                                                             " - there is nothing to type at"),
+                           name);
+    }
+    if (!view->send_key(Qt::Key_Delete)) {
+        return the_refusal(window,
+                           window.session().note_refusal("structure_key", "mmdm_structure_tree",
+                                                         "structure key '" + key_name +
+                                                             "': the widget did NOT take this key - the structure"
+                                                             " view has no keyboard path at all, so it cannot"
+                                                             " judge what a delete key would do"),
+                           name);
+    }
+    AppSession &session = window.session();
+    OperatorResult out;
+    out.ok = true;
+    out.log.assign(1,
+                   log_line(LogLevel::Ok, name + ": the structure view took the delete key and deleted nothing (it only"
+                                                 " selects: not one key of the motion was touched)"));
+    out.data_json = structure_reading_json(surface, view->live_reading(session));
+    session.note_what_this_call_did(name, out);
+    return out;
+}
+
 }
 
 std::vector<Operator> interface_input_operators() {
@@ -457,6 +569,34 @@ std::vector<Operator> interface_input_operators() {
         },
         [the_name = std::string(kTriggerActionOperatorName)](const Params &values, InteractionContext &context) {
             return run_the_trigger_action(*the_window_of(context), values, the_name);
+        }));
+    ops.push_back(make_a_window_operator(
+        kStructureRowOperatorName,
+        "click one row of the structure view by its identity, not by its position: the row this session's row"
+        " model gives that identity (a group row only expands or collapses and leaves the selection alone; a"
+        " bone / model row selects what it stands for through the session's own selection)",
+        {OperatorParam{"row", true,
+                       "which row to click, by the identity the row model gives it (model:0, bone:<index>,"
+                       " ik:<index>, group:<display frame index>, group:ungrouped, group:morph.<category> or"
+                       " morph:<index>)",
+                       "", ParamType::Text}},
+        [the_name = std::string(kStructureRowOperatorName)](const Params &values, const InteractionContext *context) {
+            return the_input_refusal(the_name, values, context);
+        },
+        [the_name = std::string(kStructureRowOperatorName)](const Params &values, InteractionContext &context) {
+            return run_the_structure_row(*the_window_of(context), values, the_name, context.surface);
+        }));
+    ops.push_back(make_a_window_operator(
+        kStructureKeyOperatorName,
+        "type one key at the structure view: the structure view only selects, so the delete key is taken and"
+        " not one key of the motion is deleted",
+        {OperatorParam{"key", true, "which key to type (the values cell lists the one this view judges)", "delete",
+                       ParamType::Text}},
+        [the_name = std::string(kStructureKeyOperatorName)](const Params &values, const InteractionContext *context) {
+            return the_input_refusal(the_name, values, context);
+        },
+        [the_name = std::string(kStructureKeyOperatorName)](const Params &values, InteractionContext &context) {
+            return run_the_structure_key(*the_window_of(context), values, the_name, context.surface);
         }));
     return ops;
 }

@@ -740,6 +740,26 @@
       "measures": "none",
       "pollution": "",
       "sha256": "de0379b335f038896ab8749d475e869f3f74f68bd7f7aeeae7c9ef8784c9be8a"
+    },
+    {
+      "path": "assets/fixtures/structure-groups.pmx",
+      "kind": "pmx",
+      "serves": "02",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 8, "morphs": 4, "frames": 4, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "6e825a55d8048fadbe00b75d0389a5be210d7782244f7221f36c65542f3a2e21"
+    },
+    {
+      "path": "assets/fixtures/structure-groups.vmd",
+      "kind": "vmd",
+      "serves": "02",
+      "counts": {"bone_keys": 7, "morph_keys": 1, "camera_keys": 0, "ik_keys": 2},
+      "key_frames": {"bone": [0, 10, 20, 4, 14, 5, 7], "morph": [12], "camera": [], "ik": [0, 30]},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone", "morph", "ik"],
+      "measures": "none",
+      "pollution": "",
+      "sha256": "c48cfb7614e016de707ca403ae3c754711df929357bb20245b0e50f09aee2113"
     }
   ],
   "malformed": [

@@ -1,0 +1,44 @@
+#include "session/row_model.h"
+
+#include "operators/interaction_context.h"
+#include "operators/registry.h"
+
+#include <string>
+
+namespace mmdm {
+namespace {
+
+const char *const kRowModelOperatorName = "row_model";
+
+OperatorResult run_the_row_model(const Params &params, InteractionContext &ctx) {
+    (void)params;
+    const gui::RowModel model = ctx.scene_read == nullptr ? gui::RowModel() : gui::build_row_model(*ctx.scene_read);
+    OperatorResult out;
+    out.ok = true;
+    out.data_json = gui::row_model_json(model);
+    out.log.assign(1, log_line(LogLevel::Ok,
+                               std::string(kRowModelOperatorName) + ": " + std::to_string(model.rows.size()) +
+                                   " row(s) (" + std::to_string(model.groups) + " group(s), " +
+                                   std::to_string(model.bone_rows) + " bone(s), " + std::to_string(model.morph_rows) +
+                                   " morph(s), " + std::to_string(model.camera_rows) + " camera row, " +
+                                   std::to_string(model.ik_rows) +
+                                   " ik row(s)); the morph rows are here and this"
+                                   " layer has no morph evaluation support; this is a reading: not one accounting"
+                                   " line was written"));
+    return out;
+}
+
+}
+
+Operator make_row_model_operator() {
+    Operator op{kRowModelOperatorName, {kWayInvoke, false, true, OperatorVisibility::Visible, true}};
+    op.summary = "the row model of this session, read now: one row per model / display-frame group / ungrouped"
+                 " group / morph category / morph / camera / ik bone, each with its stable identity, its display"
+                 " name, its level and the frames it has a key on. Rows are addressed by identity, not by visible"
+                 " position, and the morph rows say that this layer has no morph evaluation support";
+    op.context_requirements = kNeedsWindow;
+    op.invoke = [](const Params &params, InteractionContext &ctx) { return run_the_row_model(params, ctx); };
+    return op;
+}
+
+}

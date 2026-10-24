@@ -20,6 +20,8 @@ extern const char *const kSetLanguageOperatorName;
 
 //   窗口接输入那五件事与窗口自己那三件事的算子名：注册仍只有 interface_layer_operators() 那一份清单。
 extern const char *const kOutlineRowOperatorName;
+extern const char *const kStructureRowOperatorName;
+extern const char *const kStructureKeyOperatorName;
 extern const char *const kViewMouseOperatorName;
 extern const char *const kGizmoMouseOperatorName;
 extern const char *const kViewportKeyOperatorName;
@@ -47,6 +49,7 @@ extern const char *const kPixelOfOperatorName;
 extern const char *const kViewportLedgerOperatorName;
 extern const char *const kWidgetsOperatorName;
 extern const char *const kFlushOperatorName;
+extern const char *const kStructureViewOperatorName;
 
 std::vector<mmdm::Operator> interface_reading_operators();
 

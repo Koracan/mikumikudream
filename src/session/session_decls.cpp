@@ -436,6 +436,23 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          SessionDeclFaceKind::Interactive,
          gui::kRenderDisplayRow},
+        {"select_row",
+         {
+             {"row",
+              "the row to select, by the identity the row model gives it (bone:<bone index>, ik:<bone index>,"
+              " model:0). A group, a morph or the camera row stands for no selection in this session and is"
+              " refused by name",
+              "", "", true, kWayInvoke, ParamType::Text},
+         },
+         "select the bone or the model one row of the row model stands for: select_row(row). The selection is the"
+         " session's own (no undo entry, not a byte of the project file); a row that stands for no selection is"
+         " refused by name instead of clearing it",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kSelectRowRow},
     };
     return table;
 }

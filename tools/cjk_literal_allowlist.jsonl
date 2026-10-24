@@ -115,6 +115,23 @@
 {"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "移動付与子2", "count": 1}
 {"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "肘", "count": 2}
 {"path": "src/fixtures/fixture_specs_semantics.cpp", "kind": "fixture-data-name", "text": "腕元", "count": 1}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "構造グループ", "count": 1}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "全ての親", "count": 1}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "上半身", "count": 4}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "左腕", "count": 3}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "右腕", "count": 1}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "左足", "count": 2}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "右足", "count": 1}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "未登録", "count": 2}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "左足ＩＫ", "count": 2}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "材質0", "count": 1}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "まばたき", "count": 2}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "眉上", "count": 1}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "あ", "count": 1}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "まばたき２", "count": 1}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "体", "count": 1}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "表情", "count": 1}
+{"path": "src/fixtures/fixture_specs_structure.cpp", "kind": "fixture-data-name", "text": "足", "count": 1}
 {"path": "src/fixtures/fixture_specs_texts.h", "kind": "fixture-data-name", "text": "テスト押上", "count": 1}
 {"path": "src/fixtures/fixtures_operator.cpp", "kind": "fixture-data-name", "text": "# 测试样机（自动生成，勿手改）\\n\\n", "count": 1}
 {"path": "src/fixtures/fixtures_operator.cpp", "kind": "fixture-data-name", "text": "## 全部样机\\n\\n", "count": 1}

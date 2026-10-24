@@ -497,6 +497,13 @@ WINDOW_COLD_START_BUDGETS = {
         " starts, and 'take the catch-up seam away and the two sides part' needs a window where it really"
         " was taken away. FOUR is what the worker's own counter reads: every other counter-proof of this"
         " module is arithmetic over readings the criterion builds itself"),
+    "test_191_the_structure_view_selects_only": (1, "the structure view only selects: ONE offscreen window"
+        " carries the whole string (open the model and the motion, click a bone row by identity, fold a group,"
+        " click a bone inside the folded group, click the model row, type the delete key at the widget, and ask"
+        " the structure view reading after each step). Every cell the criterion reads is that one window's own"
+        " answer and the state document of that same session, so a second launch would only be a second session"
+        " to reconcile; the delete-key arm reads the row model of that same session before and after the key."
+        " ONE is what the worker's own counter reads"),
     "test_186_the_probe_takes_a_script": (7, "the probe's one input, and no two launches can share one. The string"
         " that drives the whole run is one; a path that is not there and a directory that is not a script are one each"
         " (a refusal has to be read off its own run); the crashing script is one; the script whose call is refused is"
@@ -529,6 +536,16 @@ WINDOW_COLD_START_BUDGETS = {
 }
 
 WINDOWLESS_HOST_MODULES = {
+    "test_190_the_row_model_reads_the_disk": "the whole family is the **row model** asked as a named"
+        " operator (run_operator, context=invoke) on ONE session of a host with no interface layer: two opens,"
+        " then the same reading twice, then one more read. Every cell it compares is that answer's own data"
+        " block (row identities, order, levels, parents and keyed frames) against the bytes of"
+        " assets/fixtures/structure-groups.pmx / .vmd, which the module parses itself with"
+        " tests/fixture_bytes.py; the 'a reading writes not one accounting line' arm reads the session's own"
+        " account_lines before and after those reads. A host with no window serves run_operator on its own"
+        " session (the launch is one mmdm.exe, which does not link Qt) and the row model is derived from the"
+        " scene, not from any widget: the reading is the same bytes one host over, and the point that it needs"
+        " no window is exactly what this module is here to judge",
     "test_97_mcp_skeleton": "the mcp wrapper is a **client of the port**: the only host launch in this module is one live port it talks to through the wrapper, and the two requests it puts on that wire are op=status and one named operator (a refusal arm). A host with no window serves both (its table is status / run_operator / run_script / phases / kill / quit), the readings it takes are that answer's own cells (the same bytes on both hosts), and a host that is not a Qt process means this module starts no window at all - so the criterion reads exactly what it read before, one host over",
     "test_109_the_cost_stops_growing_with_the_project_size": "the behaviour half of this family is a"
         " string of **run_script** requests on ONE session (the real model opened, then for each of the three"
@@ -759,6 +776,11 @@ WINDOW_HOST_REASONS = {
         " against. The declarations arm is that program's machine-readable exit (which of these names exist"
         " is a link-time fact), and the 'no accounting line' arm is one offscreen window of the same program"
         " (that is where the one call point sits)",
+    "test_191_the_structure_view_selects_only": "[window-run] what it judges is that window's own structure"
+        " view: which row the widget has selected, which groups it has folded, whether the rows it shows are the"
+        " row model's rows in the row model's order, and what happened when the delete key was typed at it. None of"
+        " those exists in a host with no widget - a host with no window has no tree to fold and no key to take -"
+        " and every counter-proof of the module is arithmetic over that one run's own readings",
     "test_186_the_probe_takes_a_script": "[window-run] what it judges is that program's probe entry: one"
         " window per launch, the fact lines that entry prints (each step's own cells and the seven families read"
         " off that window's live widgets, its viewport batch, its timeline cursor and its status line), and that"

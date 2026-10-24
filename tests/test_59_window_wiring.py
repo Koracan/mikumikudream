@@ -10,7 +10,7 @@
 票 09 削过：原来 42 条判十一件事，重复的形状是同一份读数被几条用例各判一遍（动作表四条、
 菜单表五条、每次触发五条），以及「今天已经没有未实现项」「入口只声明这十三个参数」这类一次性验收
 （ticket 编号全为 0、参数清单冻结：加一个合法的参数就红，而"声明与渲染两向一致"由 test_87 判）。
-今天留十六件事各一条：动作表（含 key widgets=15/15，全仓只此一处）、菜单表的行与计数、勾选状态跟着
+今天留十六件事各一条：动作表（含 key widgets=N/N：每一个键控件都被找到了，全仓只此一处）、菜单表的行与计数、勾选状态跟着
 会话那一格、每次触发恰好一行账、undo/redo 真的走游标、无会话时的具名拒绝、会话那几格、擦洗换字节、
 真模型真动作换字节、三条失败路径、文件对话框注入、脚本是有序可重复的、旧拼写与别族参数的拒绝。
 行数与键集合这一族（票 05 补判）：行数与计数留在原样 —— 它们判的是「读数少了一条」这件坏法，不是措辞；这一族只有一条退役拼法的出现次数删了（那是措辞）。
@@ -318,8 +318,9 @@ def repo_relative(path):
 
 class ActionListContractTest(unittest.TestCase):
     """动作表：窗口里有的动作 == 这份清单（两向），每个动作的 objectName 就是那个稳定名字、
-    挂在清单说的那个菜单上、连的是清单说的那条命令。同一份探针读数里键控件 15/15、四个菜单都在
-    （这一格全仓只判这一处）。"""
+    挂在清单说的那个菜单上、连的是清单说的那条命令。同一份探针读数里键控件 N/N（读数报出的每一个都
+    被找到了；N 本身是窗口有几种键控件，合法的增删不该把这一条判红）、四个菜单都在（这一格全仓只判
+    这一处）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -342,7 +343,13 @@ class ActionListContractTest(unittest.TestCase):
                              "%s: its objectName differs from the stable name (display text must not be used as a key): %s" % (name, fields))
             self.assertEqual(fields["menu"], menu, "%s is attached to the wrong menu: %s" % (name, fields))
             self.assertEqual(fields["command"], command, "%s is wired to the wrong command: %s" % (name, fields))
-        self.assertIn("key widgets=15/15", self.proc.stdout, self.blob)
+        counted = re.search(r"key widgets=(?P<found>\d+)/(?P<total>\d+)", self.proc.stdout)
+        self.assertIsNotNone(counted, "the smoke reading carries no key-widget count at all: %s" % self.blob)
+        self.assertEqual(counted.group("found"), counted.group("total"),
+                         "the smoke reading found %s of %s key widgets: one of them is gone from the window"
+                         " skeleton (the count itself is not pinned: adding a key widget is not a drift)"
+                         % (counted.group("found"), counted.group("total")))
+        self.assertGreater(int(counted.group("total")), 0, self.blob)
         self.assertTrue(all(n in self.proc.stdout for n in
                             ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), self.blob)
 

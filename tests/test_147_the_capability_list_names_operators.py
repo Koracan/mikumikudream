@@ -68,6 +68,14 @@ CAPABILITY_LIST = (
     Capability("outliner.model_row", "select_model",
                "clicking the outliner's first row selects the model itself instead of a bone:"
                " select_model is that selection with no bone in it"),
+    Capability("structure.row", "select_row",
+               "clicking a bone or model row in the structure view selects what that row stands for:"
+               " select_row takes the row's identity (not its visible position) and runs the same session"
+               " selection, so a fold, a filter or a scroll cannot change which row a click lands on"),
+    Capability("structure.group_row", "structure_row",
+               "clicking a group row in the structure view only expands or collapses it and leaves the"
+               " selection alone: structure_row is that click by identity, and it changes no session"
+               " selection for a group row"),
     Capability("viewport.click", "pick",
                "clicking a pixel of the viewport selects the bone under it, and a click that hits no bone"
                " clears the selection: pick takes that pixel pair and does exactly that"),

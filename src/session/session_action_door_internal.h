@@ -28,6 +28,9 @@ struct SessionLibraryDoor {
     static AppOutcome select_bone(AppSession &session, int index) { return session.select_bone(index); }
     static AppOutcome pick(AppSession &session, float px, float py) { return session.pick(px, py); }
     static AppOutcome select_model(AppSession &session) { return session.select_model(); }
+    static AppOutcome select_row(AppSession &session, const std::string &row) {
+        return session.select_row(row, "select_row");
+    }
     static AppOutcome edit_pose(AppSession &session, const std::string &component, double value) {
         return session.edit_pose(component, value);
     }

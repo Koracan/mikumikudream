@@ -40,6 +40,7 @@ NEW_PMX_VMD = [
     "chain-pinned",
     "chain-mode2-hang",
     "chain-mode1-hang",
+    "structure-groups",
 ]
 NEW_VMD_ONLY = [
     "two-key-attribution",

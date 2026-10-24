@@ -117,6 +117,8 @@ dock.outliner	en	Outliner
 dock.outliner	zh	大纲
 dock.properties	en	Properties
 dock.properties	zh	属性
+dock.structure	en	Structure
+dock.structure	zh	结构
 export.cancel	en	Cancel
 export.cancel	zh	取消
 export.cancel_tooltip	en	Cancel this export: it stops at the next frame boundary, nothing half-written is left on disk, and the file that was already there is untouched byte for byte
@@ -307,6 +309,30 @@ status.control_port_off	en	Control port: off (%1)
 status.control_port_off	zh	控制端口：已关（%1）
 status.language	en	Language: %1
 status.language	zh	语言：%1
+structure.column.keys	en	Keys
+structure.column.keys	zh	键
+structure.column.kind	en	Kind
+structure.column.kind	zh	类型
+structure.column.object	en	Object
+structure.column.object	zh	对象
+structure.kind.bone	en	Bone
+structure.kind.bone	zh	骨
+structure.kind.camera	en	Camera
+structure.kind.camera	zh	相机
+structure.kind.display_frame	en	Display frame
+structure.kind.display_frame	zh	表示枠
+structure.kind.ik	en	Bone (IK)
+structure.kind.ik	zh	骨（IK）
+structure.kind.model	en	PMX model
+structure.kind.model	zh	PMX 模型
+structure.kind.morph	en	Morph
+structure.kind.morph	zh	表情
+structure.kind.morph_category	en	Morph category
+structure.kind.morph_category	zh	表情类别
+structure.kind.special_frame	en	Special frame
+structure.kind.special_frame	zh	特殊枠
+structure.kind.ungrouped	en	Ungrouped
+structure.kind.ungrouped	zh	未分组
 timeline.data	en	Frame %1: cache=%2 %3
 timeline.data	zh	帧 %1：cache=%2 %3
 timeline.data_no_model	en	Frame %1 (no model loaded: the frame number and the time are still real; data via --timeline-dump)
