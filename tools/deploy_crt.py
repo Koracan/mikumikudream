@@ -71,13 +71,36 @@ def read_cache_entry(key, root=common.REPO_ROOT):
     return None
 
 
+def tool_path(root=common.REPO_ROOT):
+    """构建真的用过的那条 MSVC 工具路径。
+
+    先看 link.exe：编译器换成 clang-cl 之后 CMAKE_CXX_COMPILER 是 PATH 上的 shim，不在 VS 里，
+    而链接器仍然是 <VS>\\VC\\Tools\\MSVC\\<版本>\\bin\\Hostx64\\x64\\link.exe —— 它才是
+    「这一次构建用的是哪一套工具集」的那条路径。没有它才退回编译器路径（cl 的年月里编译器就在那里）。
+    """
+    return cache_entry("CMAKE_LINKER", root) or cache_entry("CMAKE_CXX_COMPILER", root)
+
+
+def cache_entry(name, root=common.REPO_ROOT):
+    """CMakeCache 里某一项的值，不关心它记成哪种 TYPE（:FILEPATH / :UNINITIALIZED / :STRING 都在用）。"""
+    path = build_cache_path(root)
+    if not os.path.isfile(path):
+        return None
+    prefix = name + ":"
+    with open(path, "r", encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            if line.startswith(prefix):
+                return line.split("=", 1)[1].strip()
+    return None
+
+
 def toolset_version(root=common.REPO_ROOT):
-    """工具集版本（例如 14.51.36231）：从构建真的用过的那条编译器路径里读。
+    """工具集版本（例如 14.51.36231）：从构建真的用过的那条工具路径里读。
 
     为什么不用 _MSC_VER：那是「编译器自称的版本」（19.51），与 Redist 目录名（14.51）不是同一套编号；
     而**目录名**才是「这一份运行库配哪一套工具集」的写法。同一条路径构建入口也用它（同源）。
     """
-    compiler = read_cache_entry("CMAKE_CXX_COMPILER:FILEPATH", root)
+    compiler = tool_path(root)
     if not compiler:
         return None
     parts = compiler.replace("\\", "/").split("/")
@@ -88,7 +111,7 @@ def toolset_version(root=common.REPO_ROOT):
 
 
 def vs_root_from_compiler(root=common.REPO_ROOT):
-    compiler = read_cache_entry("CMAKE_CXX_COMPILER:FILEPATH", root)
+    compiler = tool_path(root)
     if not compiler:
         return None
     parts = compiler.replace("\\", "/").split("/")
@@ -120,7 +143,7 @@ def redist_version_dirs(root=common.REPO_ROOT):
                 versions.remove(toolset)
                 versions.insert(0, toolset)
             for version in versions:
-                found.append(("%s (derived from CMAKE_CXX_COMPILER)" % version,
+                found.append(("%s (derived from the build's MSVC tool path)" % version,
                               os.path.join(base, version)))
     return found
 
