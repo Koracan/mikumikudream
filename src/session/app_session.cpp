@@ -519,6 +519,17 @@ const std::vector<AppAction> &app_actions() {
          "View: start or stop the resident playback beat (the same thing the timeline's play button does; it"
          " changes nothing in the edit data, so it is not an undo entry)",
          {}},
+        {"mmdm_action_view_bones",
+         "mmdm_menu_view",
+         "Bone Overlay",
+         AppActionLanding::Operator,
+         "render_display",
+         0,
+         false,
+         "View: the bone overlay of the selected model - a cross on each joint, the parent-child links, the"
+         " IK targets and the selected bone - the display switch the viewport draws it by; it is off unless"
+         " somebody names it, and it changes what is drawn, not the edit data",
+         {{"bones", AppArgFrom::DisplaySwitch, ""}}},
     };
     return actions;
 }

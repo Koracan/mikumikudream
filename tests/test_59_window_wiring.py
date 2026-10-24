@@ -62,6 +62,7 @@ ACTIONS = {
     "mmdm_action_view_gizmo": ("mmdm_menu_view", "render_display", 0),
     "mmdm_action_view_grid": ("mmdm_menu_view", "render_display", 0),
     "mmdm_action_view_axes": ("mmdm_menu_view", "render_display", 0),
+    "mmdm_action_view_bones": ("mmdm_menu_view", "render_display", 0),
     "mmdm_action_view_preview_export": ("mmdm_menu_view", "set_preview", 0),
     "mmdm_action_view_preview_real_time": ("mmdm_menu_view", "set_preview", 0),
     "mmdm_action_view_reset_physics": ("mmdm_menu_view", "reset_physics", 0),
@@ -153,6 +154,7 @@ ACCOUNT_LINE = {
     "mmdm_action_view_gizmo": (1, "显示开关（render_display）：改的是画出来的东西，不是编辑数据"),
     "mmdm_action_view_grid": (1, "显示开关（render_display）：改的是画出来的东西，不是编辑数据"),
     "mmdm_action_view_axes": (1, "显示开关（render_display）：改的是画出来的东西，不是编辑数据"),
+    "mmdm_action_view_bones": (1, "显示开关（render_display）：改的是画出来的东西，不是编辑数据"),
     "mmdm_action_help_usage": (0, "帮助是窗口的事"),
     "mmdm_action_help_about": (0, "帮助是窗口的事"),
     "mmdm_action_build_ik_graph": (1, "从模型派生一张约束图装进会话：它既是会话状态的一格，也是一条撤销项"),
@@ -446,7 +448,9 @@ class TheMenuIsOneReadableTableTest(unittest.TestCase):
         self.assertTrue(switch, "the trigger-all string does not switch the preview: %s" % self.blob)
         self.assertEqual(switch[-1]["state_fields"]["preview"], "real-time", switch[-1]["raw"])
         last = steps(self.proc)[-1]
-        want = {"mmdm_action_view_preview_real_time"}
+        #   这一串把每个显示开关各点一次：手柄 / 网格 / 坐标轴开在缺省上，点完是关；骨骼叠加层缺省关，
+        #   点完是开 —— 于是最后一次点击之后勾着的除了实时预览，还有它。
+        want = {"mmdm_action_view_preview_real_time", "mmdm_action_view_bones"}
         if last["state_fields"]["physics"] == "on":
             want.add("mmdm_action_view_physics")
         checked = {name for name, row in self.after.items() if row["checked"] == "1"}

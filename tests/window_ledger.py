@@ -538,6 +538,11 @@ WINDOW_COLD_START_BUDGETS = {
         " the probe's [MENU] rows), so a second launch would only be a second session; the same two steps are"
         " read a second time on a background host (mmdm.exe), which costs this row no window at all. ONE is"
         " what the worker's own counter reads"),
+    "test_196_the_menu_opens_the_bone_overlay": (3, "the menu row and the picture it opens: THREE"
+        " real-display windows, and no two of them can share one - --shot writes one picture per run, so"
+        " the arm that leaves the switch alone, the arm that clicks the row once and the arm that clicks it"
+        " twice are three runs of their own. Every other reading of the module is that same run's [MENU] /"
+        " [STEP] rows, which only the probe prints"),
     "test_188_the_probe_is_the_python_entry": (5, "FIVE launches of that program, and no two of them can"
         " share one: ONE hands the removed entry name in (the argv gate is that program's, and this arm judges"
         " that it answers 'no entry named'), ONE is the --help render (the entry list, where that name has to be"
@@ -818,6 +823,12 @@ WINDOW_HOST_REASONS = {
         " item is grey right now, and what the window does with a key that is not in its keymap - none of that"
         " exists on a host with no widget. The same two undo / redo steps are read a second time on a"
         " background host (mmdm.exe), which costs this row no window",
+    "test_196_the_menu_opens_the_bone_overlay": "[window-run] what it judges is a **menu** row and the"
+        " pixels that row opens: the check mark is a live widget's own cell (read from the session it"
+        " follows) and the overlay is counted in a real window's screenshot inside the viewport rectangle"
+        " the probe reports - a host with no widget has neither a row to tick nor a picture to write."
+        " THREE launches, one per state of that switch (untouched / after one click / after the second"
+        " click), because --shot writes one picture per run and the two states of a switch are two pictures",
     "test_188_the_probe_is_the_python_entry": "[window-run] the object under test is that program's one"
         " window-driving entry and the name that is no longer an entry: the four process-level readings it prints"
         " (key widgets, the menu state, i18n, the i18n tips) are that window's own cells, the 'no such entry' arm"
