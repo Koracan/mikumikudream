@@ -13,8 +13,9 @@ bench 侧按名字取相位用的名字是产品自己声明的那张表里的�
 三条，各带一条会失败的路径（反证臂住在判读函数里，红里点名判的是哪一格、期望什么、实际拿到什么）：
 一，协议号：产品自己声明的那个号是这一批交付的号（mmdm.control/7），读它的两处是同一个串。
    把期望换成旧号（/6），同一段判读必须红。
-二，对外的 Python API 号跟着这一批动了：机读出口的 schema 是 mmdm.api/11 ——
-   每个算子多了一格"这是读数吗"，少报一格就是另一种承诺。把期望换成 /10，同一段判读必须红。
+二，对外的 Python API 号跟着这一批动了：机读出口的 schema 是 mmdm.api/12 ——
+   这一批给算子面加了名字也加了格（可见名 / 参数格 / 取值格），少报一格就是另一种承诺。
+   把期望换成 /11，同一段判读必须红。
 三，bench 侧按名字取的那几个相位名是产品自己声明的那张表里的名字；退掉的那一格
    （从前两件事共用一个名字）不许再出现在任何一份名单里。
    把一个名字换成它，同一段判读必须红。
@@ -37,8 +38,8 @@ import one_beat_occupancy                             # noqa: E402
 
 #: The control port protocol number this delivery carries (the product declares it).
 DELIVERED_PROTOCOL = "mmdm.control/7"
-#: The schema number of the outward machine-readable document: every operator gained the reading cell.
-DELIVERED_API_SCHEMA = "mmdm.api/11"
+#: The schema number of the outward machine-readable document: this batch added names and cells.
+DELIVERED_API_SCHEMA = "mmdm.api/12"
 #: The retired phase cell: the hand-over and the upload-and-draw used to share one name.
 RETIRED_PHASE = "viewport_beat_present"
 

@@ -77,7 +77,7 @@ def operator(name, summary, visible, ways, parameters, reading, requires_context
 def fixture_payload():
     """这个模块判的那一份出口（形状 = --api-json 报的：两块模块块 + 逐算子那些格）。"""
     return {
-        "schema": "mmdm.api/11",
+        "schema": "mmdm.api/12",
         "version": "0.0.0-fixture",
         "exit_codes": [
             {"name": "judged_yes", "code": 0, "outcomes": "Ran (judged yes)",
