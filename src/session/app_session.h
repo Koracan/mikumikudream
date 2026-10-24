@@ -99,6 +99,8 @@ struct AppState {
     bool physics = false;
     std::string preview;
     std::string render_device;
+    //   手势覆盖握着的那根骨（-1 = 手上没有候选姿态）。
+    int gesture_bone = -1;
     bool dirty = false;
 };
 

@@ -42,6 +42,7 @@ enum class SessionCell {
     Preview,
     Dirty,
     RenderDevice,
+    GestureBone,
     ProductBytes,
     ProductSha256,
     UploadIdentity,
@@ -95,6 +96,8 @@ struct SessionStateCells {
     std::string preview;
     bool dirty = false;
     std::string render_device; // 这一跑用哪个渲染器（闭集见 render_device_names_text；不进工程文件）
+    //   手势覆盖握着的那根骨（-1 = 手上没有候选姿态）：拖动期间它是会话的一格活状态，不进撤销栈、不进工程。
+    long long gesture_bone = -1;
 };
 
 struct SessionEvidence {

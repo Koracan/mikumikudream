@@ -82,6 +82,8 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
         return flag(cells.dirty);
     case SessionCell::RenderDevice:
         return json::quote(cells.render_device);
+    case SessionCell::GestureBone:
+        return json::integer(cells.gesture_bone);
     case SessionCell::ProductBytes:
         return json::integer(state.evidence->product_bytes);
     case SessionCell::ProductSha256:
@@ -142,6 +144,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::Preview, "preview", SessionCellWhen::WithTheSession},
         {SessionCell::Dirty, "dirty", SessionCellWhen::WithTheSession},
         {SessionCell::RenderDevice, "render_device", SessionCellWhen::WithTheSession},
+        {SessionCell::GestureBone, "gesture_bone", SessionCellWhen::WithTheSession},
         {SessionCell::ProductBytes, "product_bytes", SessionCellWhen::WhenEvidenceIsNamed},
         {SessionCell::ProductSha256, "product_sha256", SessionCellWhen::WhenEvidenceIsNamed},
         {SessionCell::UploadIdentity, "upload_identity", SessionCellWhen::WhenAppearanceIsNamed},

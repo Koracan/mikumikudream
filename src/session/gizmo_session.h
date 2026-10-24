@@ -331,6 +331,9 @@ class GizmoSession {
     bool ensure_frame(std::string *error);
     //   指针落帧：指针、手柄与拖拽落在会话的游标那一帧上（读一次不挪它 —— 读的那一帧由调用者点名）。
     void land_on_the_displayed_frame();
+    //   这一条手势被换帧带走了吗：会话把覆盖收走了（用户自己点了另一帧，判词在 TimelineSession::stand_on
+    //   那一处）。覆盖还在 = 那一格是节拍走的，拖动跟着它走；覆盖没了 = 手势到此为止，指针还按着也不写。
+    bool the_frame_change_took_the_gesture(int live) const;
     bool evaluate_at(int frame, std::string *error);
     //   只读地问一句：这一帧算过了吗（问它不会把世界推一帧）。
     GizmoOpResult run_edit_op(const GizmoOp &op, int index);

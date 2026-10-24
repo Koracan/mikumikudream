@@ -402,15 +402,17 @@ GizmoOpResult GizmoSession::move(float px, float py) {
         return result;
     }
     const int live = timeline().display_frame();
-    if (live >= 0 && live != request_.frame) {
-        //   切帧把这一条手势作废了（覆盖已经清空）：指针还按着，也不该把这一条手势落到另一帧上。
+    if (the_frame_change_took_the_gesture(live)) {
+        //   用户自己点了另一帧：那一条手势到此为止（覆盖已经被会话收走），指针还按着也不该把它落到另一帧上。
         dragging_ = false;
         result.ok = false;
         result.error = "[FAIL] gizmo: this drag was cancelled by a frame change (the session stands at frame " +
-                       std::to_string(live) + ", the drag started on frame " + std::to_string(request_.frame) +
-                       "): a candidate pose belongs to the frame it started on; NOTHING was written";
+                       std::to_string(live) + ", the drag stood on frame " + std::to_string(request_.frame) +
+                       "): a candidate pose belongs to the frame it was on; NOTHING was written";
         return result;
     }
+    //   覆盖还在、而游标被节拍走了一格：拖动跟着那一格走（它就是在这一帧上拖的），这一条手势不丢。
+    land_on_the_displayed_frame();
     Ray ray;
     std::string error;
     if (!pixel_ray(px, py, &ray, &error)) {
@@ -458,6 +460,10 @@ GizmoOpResult GizmoSession::move(float px, float py) {
     return result;
 }
 
+bool GizmoSession::the_frame_change_took_the_gesture(int live) const {
+    return live >= 0 && live != request_.frame && timeline_ != nullptr && !timeline().has_gesture_override();
+}
+
 bool GizmoSession::hold_the_candidate_pose(GizmoOpResult &result) {
     if (selection_.bones.empty()) {
         result.ok = false;
@@ -499,6 +505,18 @@ GizmoOpResult GizmoSession::release() {
         return result;
     }
     dragging_ = false;
+    const int live = timeline().display_frame();
+    if (the_frame_change_took_the_gesture(live)) {
+        //   用户自己点了另一帧、而指针还没抬：这一条手势不落在另一帧上（覆盖已经在会话那一处被收走，
+        //   画面是编辑数据那一份）。什么都不写。
+        result.error = "[FAIL] gizmo: no key is written: this drag was cancelled by a frame change (the session"
+                       " stands at frame " +
+                       std::to_string(live) + ", the drag stood on frame " + std::to_string(request_.frame) +
+                       "): a candidate pose belongs to the frame it was on; NOTHING was written";
+        return result;
+    }
+    //   松手写在站的那一帧上：播放中拖过几拍之后，会话的游标已经不在按下那一帧上了。
+    land_on_the_displayed_frame();
     if (selection_.bones.empty()) {
         result.error = "[FAIL] gizmo: no bone is selected at release (the state machine is out of step)";
         return result;
