@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** done（实现 commit `109c14cf`）
+**Status:** done（实现 commit `2cd95912`，合入 main 时 rebase 并对齐 ADR 号）
 
 - [x] 视口里看得见关节球、父子连线、IK 目标与选中骨高亮；只画选中的模型
 - [x] 关掉叠加层后叠加层像素归零；离屏渲染帧同样跟着开关走
