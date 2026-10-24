@@ -32,20 +32,24 @@
 harness 需要的那部分（`src/` + `external/glm/include` + `external/spdlog/include` + `LICENCE`）
 复制到 `.dsh/vendor/saba/`，副本里**一个字节都没改**。
 
-## 2. 构建配方（cmake/ninja 不在 PATH 上）
+## 2. 构建配方（cmake/ninja 来自 mise）
 
     mise run saba_harness_build
 
 `tools/verify_saba_harness.py` 的 `build()` 做三件事（与仓里的构建入口共用 `tools/cmake_driver.py`）：
 
-1. `call "%MMDM_VCVARS%"`（默认 VS 18 Community 的 `vcvars64.bat`）并检查 `cl.exe` 真的在 PATH 上（这一步在 `tools/cmake_driver.py` 里，每条 cmake 命令行各包一次）；
+1. 解析工具链：`cmake` / `ninja` / `clang-cl` 从 `PATH` 上取（mise 的 `[tools]`），MSVC 与 SDK 的五个值
+   由 `vswhere` 与一条注册表查询当场解析，缺一个就在 configure 之前点名失败。
 
-2. 用 VS 自带的 cmake/ninja（`Common7\IDE\CommonExtensions\Microsoft\CMake\...`）configure + build：
-   `cmake -S <harness> -B <harness>\build -G Ninja -DCMAKE_MAKE_PROGRAM=<ninja> -DCMAKE_BUILD_TYPE=Release`；
+2. configure + build：
+   `cmake -S <harness> -B <harness>\build -G Ninja -DCMAKE_MAKE_PROGRAM=<ninja> -DCMAKE_BUILD_TYPE=Release`，
+   外加 `-DCMAKE_C_COMPILER` / `-DCMAKE_CXX_COMPILER` 与 `CMAKE_LINKER` / `CMAKE_AR` /
+   `CMAKE_RC_COMPILER` / `CMAKE_MT` —— 与构建入口同一份解析，不另写一份。
 3. 把 `build\saba_dump.exe` 复制到本目录（测试找的就是这个路径）。
 
-可覆盖的环境变量：`MMDM_VCVARS` / `MMDM_CMAKE` / `MMDM_NINJA`。退出码：1 = 没有 cl/cmake/ninja，
-2 = configure 失败，3 = build 失败，4 = 没有产物，5 = 复制失败。**任何一步失败都不会打印 [OK]。**
+可覆盖的环境变量：`MMDM_CMAKE` / `MMDM_NINJA` / `MMDM_MSVC_ROOT` / `MMDM_WINSDK_ROOT`。
+退出码：1 = 没有 clang-cl/cmake/ninja，2 = configure 失败，3 = build 失败，4 = 没有产物，5 = 复制失败。
+**任何一步失败都不会打印 [OK]。**
 
 编译选项：`/std:c++14`（saba 的 `CMakeLists.txt` 就是 C++14）、`/MP /W3`、`UNICODE/_UNICODE`。
 include：上游 `src/`、`external/glm/include`、`external/spdlog/include`、以及**仓库 vendored 的
