@@ -18,7 +18,7 @@ ADR-0049 之后，新建工作树的第一次构建从 240 s 变成 92 s（455 �
    变了不归这里管 —— `cmake --build` 自己会重跑 configure，重跑时用的就是缓存里这些值。任一 `-D` 对不上
    就一定 configure，那一跑里 GUI 开关守卫照旧先跑。
 3. **读数只在这一次真跑过边时才问。** `.ninja_log` 的 mtime 与大小没变 = 一条边都没跑，那就不问 ccache；
-   要问也只问一次，上一次读到的总数存在机器级快照里（`compiler-cache-stats.json`）。
+   要问也只问一次，上一次读到的总数存在机器级快照里（`ccache-stats.json`）。
 4. **启动器版本按启动器自己的身份缓存**（`ccache --version` 经 mise 的 shim 要 1.1 s，真二进制 0.11 s）。
 
 每条代价都可逆：机器级缓存那几份删掉只是下一次慢一点（vcvars 17 s、版本探测 1.1 s）。
@@ -55,7 +55,7 @@ ADR-0049 之后，新建工作树的第一次构建从 240 s 变成 92 s（455 �
 ## 后果
 
 - 机器级缓存目录现在有四个住客（`ccache/`、`toolchain-env/`、`ccache-version.json`、
-  `compiler-cache-stats.json`），落点可用 `MMDM_MACHINE_CACHE` 挪走；判据用它把缓存关进临时目录。
+  `ccache-stats.json`），落点可用 `MMDM_MACHINE_CACHE` 挪走；判据用它把缓存关进临时目录。
 - configure 不再是每次构建都发生的事：它的失败码（rc 2）只出现在「-D 变了」或「第一次构建」那两种跑里。
 - 判据：`tests/test_tools_mise_build.py` 多两格 —— `toolchain-environment`（同一棵假树跑两次构建，
   假 vcvars 只被调用一次）与 `configure-skip`（缓存里齐了的 -D 不再 configure；有一个对不上就一定 configure）。
