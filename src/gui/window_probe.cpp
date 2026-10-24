@@ -793,6 +793,7 @@ void copy_the_records_the_call_left(mmdm::gui::AppSession &session, const mmdm::
         outcome->export_progress = carried.export_progress;
         outcome->log_line = carried.log_line;
         outcome->status = carried.status;
+        outcome->cursor_only = carried.cursor_only;
     }
     const mmdm::gui::AppWriteBack &write_back = session.last_write_back();
     if (write_back.generation != call.write_back_generation_before) {

@@ -63,6 +63,46 @@ AppOutcome AppSession::set_frame(int frame, const std::string &action) {
     return finish(std::move(outcome));
 }
 
+AppOutcome AppSession::step_frame(int frames, const std::string &action) {
+    AppOutcome outcome = begin("step_frame", action);
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message = "step_frame(" + std::to_string(frames) +
+                          "): there is no session yet (first new project / import a model) - there is no cursor"
+                          " to move";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const int start = session_->meta().start_frame;
+    const int live_end = static_cast<int>(session_->timeline_end());
+    const int end = live_end < start ? start : live_end;
+    const int before = session_->display_frame() >= 0 ? session_->display_frame() : start;
+    const long long asked = static_cast<long long>(before) + static_cast<long long>(frames);
+    long long target = asked;
+    if (target < start)
+        target = start;
+    if (target > end)
+        target = end;
+    const bool clamped = target != asked;
+    if (!session_->move_cursor(static_cast<FrameIndex>(target))) {
+        outcome.status = "refused";
+        outcome.message = "step_frame(" + std::to_string(frames) + ") was refused:" + session_->last_error();
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.cursor_only = true;
+    outcome.message = "step_frame(" + std::to_string(frames) + "): the cursor moved from frame " +
+                      std::to_string(before) + " to " + std::to_string(target) +
+                      (clamped ? " (asked for frame " + std::to_string(asked) + ", clamped to the " +
+                                     (target == start ? std::string("first") : std::string("last")) + " frame)"
+                               : std::string()) +
+                      "; the world stands at frame " + std::to_string(session_->world_frame()) +
+                      " and was not run (a step moves the cursor only: it is not a play beat)";
+    return finish(std::move(outcome));
+}
+
 AppOutcome AppSession::build_ik_graph(bool force, const std::string &action) {
     AppOutcome outcome = begin("build_ik_graph", action);
     if (session_ == nullptr) {

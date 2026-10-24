@@ -516,6 +516,19 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          SessionDeclFaceKind::Interactive,
          gui::kDeleteKeyRow},
+        {"step_frame",
+         {{"frames",
+           "how many frames to move the cursor by, as a whole number (negative moves back); a step past either"
+           " end is clamped to the first / last frame and says so, and zero is refused by name",
+           "", "", true, kWayInvoke, ParamType::Integer}},
+         "move the cursor by a relative number of frames: step_frame(frames). It clamps at the first and the last"
+         " frame; the world is not run, so the frame the world stands on does not move (a step is not a play beat)",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kStepFrameRow},
     };
     return table;
 }

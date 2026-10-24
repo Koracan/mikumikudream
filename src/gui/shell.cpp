@@ -990,6 +990,12 @@ void MainWindow::apply_outcome(AppOutcome &outcome) {
             std::fflush(stderr);
         }
     }
+    if (outcome.cursor_only) {
+        //   这一步只挪了游标：世界没有跑，所以画面与姿态仍是世界那一帧，跟着游标的那几格自己跟上。
+        outcome.pose = session_.pose_if_computed();
+        sync_the_widgets_now();
+        return;
+    }
     if (!outcome.upload_attempted)
         session_.name_the_appearance(&outcome);
     outcome.pose = session_.selected_pose();

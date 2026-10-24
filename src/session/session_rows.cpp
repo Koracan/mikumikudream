@@ -659,6 +659,31 @@ OperatorResult run_delete_key(SessionMarker &marker, const Params &params, const
     return the_answer(session, "delete_key", SessionLibraryDoor::delete_key(session), surface);
 }
 
+std::string refusal_step_frame(const SessionMarker *session, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(session, "step_frame"); !early.empty()) {
+        return early;
+    }
+    int frames = 0;
+    if (const std::string bad = mmdm::param_integer(params, "step_frame", "frames", &frames); !bad.empty()) {
+        return bad;
+    }
+    if (frames == 0) {
+        return std::string("step_frame: refusing: --frames 0 walks nowhere (a press that changes nothing is"
+                           " refused rather than counted as a step); nothing was done");
+    }
+    return {};
+}
+
+OperatorResult run_step_frame(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_step_frame(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    int frames = 0;
+    (void)mmdm::param_integer(params, "step_frame", "frames", &frames);
+    AppSession &session = the_session(marker);
+    return the_answer(session, "step_frame", SessionLibraryDoor::step_frame(session, frames), surface);
+}
+
 } // namespace
 
 const SessionDeclImpl kStateRow{run_state, refusal_state};
@@ -693,6 +718,7 @@ const SessionDeclImpl kIkGraphRow{run_ik_graph, refusal_ik_graph};
 const SessionDeclImpl kBuildIkGraphRow{run_build_ik_graph, refusal_build_ik_graph};
 const SessionDeclImpl kSelectKeyRow{run_select_key, refusal_select_key};
 const SessionDeclImpl kDeleteKeyRow{run_delete_key, refusal_delete_key};
+const SessionDeclImpl kStepFrameRow{run_step_frame, refusal_step_frame};
 
 }
 }

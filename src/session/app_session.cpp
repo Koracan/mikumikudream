@@ -530,6 +530,42 @@ const std::vector<AppAction> &app_actions() {
          " IK targets and the selected bone - the display switch the viewport draws it by; it is off unless"
          " somebody names it, and it changes what is drawn, not the edit data",
          {{"bones", AppArgFrom::DisplaySwitch, ""}}},
+        {"mmdm_action_step_back_one",
+         "mmdm_menu_view",
+         "Previous Frame",
+         AppActionLanding::Operator,
+         "step_frame",
+         0,
+         true,
+         "View: move the cursor back one frame (clamped to the first frame); the world is not run",
+         {{"frames", AppArgFrom::Literal, "-1"}}},
+        {"mmdm_action_step_forward_one",
+         "mmdm_menu_view",
+         "Next Frame",
+         AppActionLanding::Operator,
+         "step_frame",
+         0,
+         false,
+         "View: move the cursor forward one frame (clamped to the last frame); the world is not run",
+         {{"frames", AppArgFrom::Literal, "1"}}},
+        {"mmdm_action_step_back_ten",
+         "mmdm_menu_view",
+         "Back 10 Frames",
+         AppActionLanding::Operator,
+         "step_frame",
+         0,
+         false,
+         "View: move the cursor back ten frames (clamped to the first frame); the world is not run",
+         {{"frames", AppArgFrom::Literal, "-10"}}},
+        {"mmdm_action_step_forward_ten",
+         "mmdm_menu_view",
+         "Forward 10 Frames",
+         AppActionLanding::Operator,
+         "step_frame",
+         0,
+         false,
+         "View: move the cursor forward ten frames (clamped to the last frame); the world is not run",
+         {{"frames", AppArgFrom::Literal, "10"}}},
     };
     return actions;
 }
@@ -762,6 +798,7 @@ AppOutcome AppSession::finish(AppOutcome outcome, TheCallWrites it_writes) {
         carried_.log_line = outcome.log_line;
         carried_.status = outcome.status;
         carried_.view_nav = outcome.view_nav;
+        carried_.cursor_only = outcome.cursor_only;
     }
     outcome.views = views_;
     return outcome;

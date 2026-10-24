@@ -39,6 +39,14 @@ action.redo	en	Redo
 action.redo	zh	重做
 action.save_project	en	Save Project
 action.save_project	zh	保存工程
+action.step_back_one	en	Previous Frame
+action.step_back_one	zh	上一帧
+action.step_back_ten	en	Back 10 Frames
+action.step_back_ten	zh	后退十帧
+action.step_forward_one	en	Next Frame
+action.step_forward_one	zh	下一帧
+action.step_forward_ten	en	Forward 10 Frames
+action.step_forward_ten	zh	前进十帧
 action.undo	en	Undo
 action.undo	zh	撤销
 action.view_align_camera	en	Align Camera to Session
@@ -91,6 +99,14 @@ action_tip.redo	en	Edit: redo
 action_tip.redo	zh	Edit：重做
 action_tip.save_project	en	File: save the project file (goes through the existing project file implementation; saving is not an undoable action)
 action_tip.save_project	zh	File：保存工程（走既有的工程文件实现；存盘不是可撤销动作）
+action_tip.step_back_one	en	View: move the cursor back one frame (clamped to the first frame); the world is not run
+action_tip.step_back_one	zh	View：游标后退一帧（到头就停在首帧）；不推进物理世界
+action_tip.step_back_ten	en	View: move the cursor back ten frames (clamped to the first frame); the world is not run
+action_tip.step_back_ten	zh	View：游标后退十帧（到头就停在首帧）；不推进物理世界
+action_tip.step_forward_one	en	View: move the cursor forward one frame (clamped to the last frame); the world is not run
+action_tip.step_forward_one	zh	View：游标前进一帧（到头就停在末帧）；不推进物理世界
+action_tip.step_forward_ten	en	View: move the cursor forward ten frames (clamped to the last frame); the world is not run
+action_tip.step_forward_ten	zh	View：游标前进十帧（到头就停在末帧）；不推进物理世界
 action_tip.undo	en	Edit: undo (one gesture = one step)
 action_tip.undo	zh	Edit：撤销（一次手势 = 一步）
 action_tip.view_align_camera	en	View: align the viewport camera to the session camera (the camera track in the motion / the default camera) - after orbiting, panning or zooming with the mouse, press it to snap back

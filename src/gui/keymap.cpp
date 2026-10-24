@@ -20,7 +20,7 @@ const NamedKey kNamedKeys[] = {
     {"space", Qt::Key_Space}, {"escape", Qt::Key_Escape},       {"return", Qt::Key_Return},
     {"tab", Qt::Key_Tab},     {"backspace", Qt::Key_Backspace}, {"delete", Qt::Key_Delete},
     {"left", Qt::Key_Left},   {"right", Qt::Key_Right},         {"up", Qt::Key_Up},
-    {"down", Qt::Key_Down},
+    {"down", Qt::Key_Down},   {"pageup", Qt::Key_PageUp},       {"pagedown", Qt::Key_PageDown},
 };
 
 int key_of_name(const std::string &name) {
@@ -46,6 +46,14 @@ const std::vector<KeyRow> &keymap() {
         {"p", true, false, false, "mmdm_action_play_pause",
          "start or stop the resident playback beat; the space bar stays the viewport's own key (a modal drag"
          " confirms with it)"},
+        {"left", false, false, false, "mmdm_action_step_back_one",
+         "move the cursor back one frame, clamped to the first frame; the world is not run"},
+        {"right", false, false, false, "mmdm_action_step_forward_one",
+         "move the cursor forward one frame, clamped to the last frame; the world is not run"},
+        {"pageup", false, false, false, "mmdm_action_step_back_ten",
+         "move the cursor back ten frames, clamped to the first frame; the world is not run"},
+        {"pagedown", false, false, false, "mmdm_action_step_forward_ten",
+         "move the cursor forward ten frames, clamped to the last frame; the world is not run"},
     };
     return rows;
 }
