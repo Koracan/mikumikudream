@@ -21,7 +21,12 @@ std::string bullet_version_text() {
 }
 
 std::string compiler_text() {
-#ifdef _MSC_VER
+#if defined(__clang__)
+    char buf[128];
+    std::snprintf(buf, sizeof(buf), "clang-cl %d.%d.%d (C++17)", __clang_major__, __clang_minor__,
+                  __clang_patchlevel__);
+    return buf;
+#elif defined(_MSC_VER)
     char buf[128];
     std::snprintf(buf, sizeof(buf), "MSVC _MSC_VER=%d (C++17)", _MSC_VER);
     return buf;
