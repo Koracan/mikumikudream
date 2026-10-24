@@ -16,24 +16,26 @@ D9002「忽略未知选项」，cl 把引号包含解析到的路径一律规范
 相同（两棵树是同一份源码的同一个布局）。于是一条外来绝对路径搬进本树的办法，是取它最长的、在本树
 树根下确实存在的那个尾段 —— 取最长是为了不会把 src/a/x.h 认成 src/b/x.h，要求存在是为了绝不换成
 另一份文件。落在这棵树里的行一个字节都不动；系统头（Windows SDK、Qt、Python）在本树树根下找不出
-对应的尾段，也一个字节都不动。找不出就原样保留 —— 那时构建的状态与没有本文件时一模一样（缺一条输
-入 ⇒ 那条边脏），不会静默换成别的文件。
+对应的尾段，也一个字节都不动。找不出就原样保留。
 
-树根取 CCACHE_BASEDIR（构建那一步本来就给）；本树的那些外来前缀学到之后按前缀直连，不每条都去
-探测。用法：ccache_deps.py <命令> [参数...]。stdout 逐行读一行改一行写一行（构建要看到活的进度），
+承诺只到这两句：改写后的依赖行**不会指向别的树**，也**绝不换成本树里的另一份文件**。
+「依赖表一定是本树的」不是这条机制的承诺 —— 一条引号包含的头在本树里找不出同一尾段时它原样保留，
+那条边于是与没有本文件时一样（缺一条输入 ⇒ 脏）。这是它做不到的事，写在 ADR-0056 里。
+
+**它坏了不许把编译拖死**：改写只是构建链上一段前置命令，所以这段循环里任何自身异常（编码、正则、
+路径形状没想到）都退化成「把这一行原样写出去」，一条 stderr 说明一次，退出码仍然是被代理那条命令
+的退出码。最坏情况于是等于没有本文件：编译照跑，ninja 拿到的就是 ccache 原本吐出来的字节。
+
+树根取 CCACHE_BASEDIR（构建那一步本来就给）；本树的外来前缀学到之后按前缀直连，不每条都去探测。
+用法：ccache_deps.py <命令> [参数...]。stdout 逐行读一行改一行写一行（构建要看到活的进度），
 stderr 直通，退出码就是子进程的退出码。
+
+启动成本按毫秒算（这是每次编译都要付的钱）：只 import os / subprocess / sys，不用 re（依赖行的切分
+是手写的），启动器链里带 -S -E（跳过 site 与 PYTHON* 环境）。
 """
 import os
-import re
 import subprocess
 import sys
-
-#: 依赖行的结构：<本地化的前缀以 ':' 结尾><一到多个空格><路径>。前缀自身也含 ':'（本地化的那句
-#: 「注意: 包含文件:」），所以前缀按**最后一个**后面跟着空格的 ':' 切（贪婪）。路径必须至少含一
-#: 个分隔符，否则 x.cpp(3): note: see declaration of 'y' 那种诊断也会被判成依赖行。
-DEP_LINE = re.compile(rb"^(?P<head>[^\r\n]*):(?P<space> +)(?P<path>[^\r\n]+?)$")
-PATHY = re.compile(rb"^(?:[A-Za-z]:[\\/]|[\\/]{1,2}|[.\w][\w .$@+~()-]*[\\/])"
-                   rb"[\w .$@+~()\\/-]*[\\/][\w .$@+~()-]+$")
 
 
 def _binary(stream):
@@ -72,6 +74,36 @@ def relative_spelling(path, cwd):
     return text.replace("/", "\\")
 
 
+def split_dep(body):
+    """依赖行 -> (前缀, 空格, 路径)；不是依赖行给 None。
+
+    切在**最后一个**后面跟着空格的 ':'：本地化前缀自己也含 ':'（中文那句「注意: 包含文件:」）。
+    """
+    index = len(body)
+    while index > 0:
+        index = body.rfind(b":", 0, index)
+        if index <= 0:
+            return None
+        end = index + 1
+        while end < len(body) and body[end:end + 1] == b" ":
+            end += 1
+        if end > index + 1 and end < len(body):
+            return body[:index], body[index + 1:end], body[end:]
+    return None
+
+
+def path_like(text):
+    """这一段看起来是路径，而不是诊断里的散文（'note: see declaration of x' 那种）。"""
+    if len(text) < 3 or (os.sep not in text and "/" not in text):
+        return False
+    if ":" in text[2:]:
+        return False
+    for char in text:
+        if char < " " or char == "\x7f":
+            return False
+    return True
+
+
 class Rewriter(object):
     """一条依赖行 -> 这棵树里的拼法（能搬就搬，搬不动一个字节都不动）。"""
 
@@ -80,14 +112,16 @@ class Rewriter(object):
         self.cwd = cwd
         self.learned = {}
         self.rewritten = 0
-        self.kept = 0
 
     def reroot(self, text):
-        """外来的绝对路径 -> 本树里那份同名文件的绝对路径；搬不动给 None。"""
+        """外来的绝对路径 -> 本树里那份文件的绝对路径；搬不动给 None。"""
         low = os.path.normcase(text)
         for prefix, root in self.learned.items():
             if low.startswith(prefix):
-                return root + text[len(prefix):]
+                fast = root + text[len(prefix):]
+                if os.path.isfile(fast):
+                    return fast
+                break
         parts = os.path.normpath(text).split(os.sep)
         for count in range(1, len(parts)):
             suffix = os.sep.join(parts[-count:])
@@ -104,26 +138,24 @@ class Rewriter(object):
             body, eol = body[:-1], b"\n"
             if body.endswith(b"\r"):
                 body, eol = body[:-1], b"\r\n"
-        match = DEP_LINE.match(body)
-        if not match or not PATHY.match(match.group("path")):
+        parts = split_dep(body)
+        if parts is None:
             return line
+        head, space, raw = parts
         try:
-            text = match.group("path").decode("utf-8")
+            text = raw.decode("utf-8")
         except UnicodeDecodeError:
             return line
-        if not os.path.isabs(text) or inside(text, self.roots):
+        if not path_like(text) or not os.path.isabs(text) or inside(text, self.roots):
             return line
         local = self.reroot(text)
         if local is None:
-            self.kept += 1
             return line
         spelling = relative_spelling(local, self.cwd)
         if spelling is None:
-            self.kept += 1
             return line
         self.rewritten += 1
-        return b"%s:%s%s%s" % (match.group("head"), match.group("space"),
-                               spelling.encode("utf-8"), eol)
+        return b"%s:%s%s%s" % (head, space, spelling.encode("utf-8"), eol)
 
 
 def main(argv, environ=None):
@@ -138,8 +170,17 @@ def main(argv, environ=None):
         sys.stderr.write("ccache_deps.py: %s\n" % exc)
         return 1
     out = _binary(sys.stdout.buffer)
+    degraded = False
     for line in iter(child.stdout.readline, b""):
-        out.write(rewriter.rewrite(line))
+        try:
+            line = rewriter.rewrite(line)
+        except Exception as exc:
+            if not degraded:
+                sys.stderr.write("[WARN] ccache_deps: this run passes lines through unchanged (%s: %s);"
+                                 " the build itself is unaffected\n"
+                                 % (type(exc).__name__, exc))
+                degraded = True
+        out.write(line)
         out.flush()
     child.stdout.close()
     code = child.wait()
