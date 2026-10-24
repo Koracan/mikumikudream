@@ -18,7 +18,10 @@ namespace {
 
 //   /10 → /11：每个算子多一格 a_reading（这一次调用是"读"还是"做"）。少报一格就是另一种承诺：
 //   读 /10 的人会把"没写"读成"这条不是读数"，于是一条读数被要求落账、或者一条动作一行都不落却看不出。
-const char kApiJsonSchema[] = "mmdm.api/11";
+//   /11 → /12：界面的这一批同时加了名字与格 —— 6 条可见算子名（row_model / select_row / select_key /
+//   delete_key / step_frame / build_ik_graph）、edit_pose 多一格 phase、render_display 多一格取值 bones。
+//   名字与格都是这一版对外报出来的东西，读 /11 的人手里这三样一格都没有。
+const char kApiJsonSchema[] = "mmdm.api/12";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 
