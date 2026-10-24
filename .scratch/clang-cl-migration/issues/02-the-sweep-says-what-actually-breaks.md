@@ -11,7 +11,7 @@
 
 **Blocked by:** 无（可以立刻开始）
 
-**Status:** ready-for-agent
+**Status:** done（读数全在 ../B-sweep.md 与 ../logs/i-sweep-*.txt）
 **Type:** research
 
 - [ ] 全部目标（含 GUI 与便携构建的配置）各跑一次，记录成功/失败的边数与目标名。
