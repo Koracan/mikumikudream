@@ -434,9 +434,17 @@ class BuildEntryPointCompilerCacheTest(unittest.TestCase):
         _write(tool, "not a program; the fake cmake never runs a compiler\n")
         rc, out = run_build(repo, extra_env={"MMDM_CCACHE": tool})
         self.assertEqual(rc, 0, out)
-        self.assertIn("-DCMAKE_CXX_COMPILER_LAUNCHER=" + tool, out,
-                      "the launcher has to reach the configure arguments handed to cmake")
-        self.assertIn("-DCMAKE_C_COMPILER_LAUNCHER=" + tool, out)
+        for language in ("CXX", "C"):
+            chain = next((match.group(1) for line in out.splitlines()
+                          for match in [re.search(r"-DCMAKE_%s_COMPILER_LAUNCHER=(\S+)" % language, line)]
+                          if match), None)
+            self.assertIsNotNone(chain, "no -DCMAKE_%s_COMPILER_LAUNCHER reached cmake at all: %s"
+                                 % (language, out))
+            segments = chain.split(";")
+            self.assertEqual(segments[-1], tool,
+                             "the launcher chain has to end with the cache the caller named (the segments"
+                             " in front of it are the ones that run first): %s" % chain)
+            self.assertGreater(len(segments), 0, chain)
 
     def test_switching_it_off_clears_the_launcher_instead_of_leaving_the_old_value(self):
         repo = make_fake_repo("cache-off")
