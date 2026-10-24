@@ -80,3 +80,9 @@ left / right / pageup / pagedown，菜单那一侧带着同一组合（Left / Ri
   把它的射程改成"这三行都在、菜单都带着同一组合"，功能提交 `0add896b` 再加行。
 - `test_59_window_wiring` 的动作表 / 账目表、`window_ledger` 的窗口预算与理由、`i18n/catalog.tsv` 的
   action / action_tip 行都跟着补了；`app_actions()` 只在表尾追加四行。
+
+
+## 收尾补记（tech lead，合入后由我补）
+
+快档不跑打包前置，所以这一票缺的那一条在 `--tier full` 的打包前置里才现形：四行 `readme.walkthrough.note.step_*`（en + zh）没写，打包器按"菜单多了一行，README 那一段就得跟着有人话"点名八处红。已在 `i18n/catalog.tsv` 补齐（en + zh 各四行，插在 `save_project` 与 `undo` 之间，保持既有排序），打包前置随后绿（zip 72 项、30387765 字节）。
+公开的账：`mise run test` 的快档看不到这一格，只有 `--tier full` 的打包前置看得到。

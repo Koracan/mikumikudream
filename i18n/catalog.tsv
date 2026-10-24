@@ -295,6 +295,14 @@ readme.walkthrough.note.redo	en	put back the step that was undone
 readme.walkthrough.note.redo	zh	把撤销掉的那一步再做回来
 readme.walkthrough.note.save_project	en	write the current session out as a project file (the model is referenced by a relative path, the motion is embedded) - pick it up again next time
 readme.walkthrough.note.save_project	zh	把当前会话写成工程文件（模型按相对路径引用、动作内嵌在文件里）—— 下次接着做
+readme.walkthrough.note.step_back_one	en	move the cursor back one frame (it stops at the first frame); the world is not run
+readme.walkthrough.note.step_back_one	zh	游标后退一帧（到头就停在首帧）；不推进物理世界
+readme.walkthrough.note.step_back_ten	en	move the cursor back ten frames (it stops at the first frame); the world is not run
+readme.walkthrough.note.step_back_ten	zh	游标后退十帧（到头就停在首帧）；不推进物理世界
+readme.walkthrough.note.step_forward_one	en	move the cursor forward one frame (it stops at the last frame); the world is not run
+readme.walkthrough.note.step_forward_one	zh	游标前进一帧（到头就停在末帧）；不推进物理世界
+readme.walkthrough.note.step_forward_ten	en	move the cursor forward ten frames (it stops at the last frame); the world is not run
+readme.walkthrough.note.step_forward_ten	zh	游标前进十帧（到头就停在末帧）；不推进物理世界
 readme.walkthrough.note.undo	en	undo the last edit (one gesture = one step; scrubbing does not enter the undo stack)
 readme.walkthrough.note.undo	zh	退掉上一次编辑（一次手势 = 一步；擦洗不进撤销栈）
 readme.walkthrough.note.view_align_camera	en	align the viewport camera to the session camera (the camera track in the motion / the default camera). After turning or pushing the view with the mouse (middle-drag = orbit, shift+middle-drag = pan, wheel = dolly), press it to snap back to the session camera (what is exported is always the session camera - the mouse camera is only how you look, it never enters the project file)
