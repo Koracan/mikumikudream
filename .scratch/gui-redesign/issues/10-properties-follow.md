@@ -4,7 +4,7 @@
 
 **Blocked by:** 09 拖动 = 一拍
 
-**Status:** done（实现 commit `ad49c30f`）
+**Status:** done（实现 commit `86b3e6b5`，合入 main 时 rebase）
 
 - [x] 改数字时预览跟手（同一条覆盖，不是另写一条路）
 - [x] 回车或失焦落一次事务；连续输入只留一条撤销项
