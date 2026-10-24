@@ -1,6 +1,6 @@
 # 49. 编译缓存按内容哈希跨工作树共享，发布构建不吃它
 
-**状态：** 已接受（2026-10-24）
+**状态：** 已接受（2026-10-24）。「跨工作树共享」那一半由 [ADR-0056](0056-the-cache-key-carries-the-build-directory.md) 作废：命中交回的依赖表记的是填这一条的那棵树，树没了那条边就永远脏。缓存本身、开关三档、便携构建不吃缓存仍然成立。
 
 新建一棵工作树后的第一次 `mise run build` 不再付一整轮全量：构建入口在 configure 时把
 `CMAKE_CXX_COMPILER_LAUNCHER` / `CMAKE_C_COMPILER_LAUNCHER` 指给 ccache，缓存按「预处理后的源码 +
@@ -13,7 +13,7 @@
 build 那一步（起 `cl` 的是 ninja，挂在旁边没用）。开关、启动器、环境、读数各一份实现在
 `tools/compiler_cache.py`；三格旋钮在 `mise.toml` 的 `[env]` 里声明。
 
-跨树命中要两条成对成立：
+跨树命中要两条成对成立（两条都已被 ADR-0056 退掉后一条）：
 
 ```
 CCACHE_BASEDIR=<这棵树的根>     树内的绝对路径在哈希输入里先抹成相对，两棵树的相对布局才一样

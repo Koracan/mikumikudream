@@ -1,8 +1,8 @@
-# 编译缓存：跨工作树的第二次构建不再全量
+# 编译缓存：同一个构建目录的第二次构建不再全量
 
 构建入口把编译交给 ccache：`CMAKE_CXX_COMPILER_LAUNCHER` / `CMAKE_C_COMPILER_LAUNCHER` 在
-`mise-tasks/build.py` 里作为 configure 参数传下去。缓存按「预处理后的源码 + 编译参数」做内容哈希，
-所以它不关心这棵树在哪 —— 换一棵工作树、同一份提交，第二棵直接吃第一棵编出来的对象。
+`mise-tasks/build.py` 里作为 configure 参数传下去。缓存按「预处理后的源码 + 编译参数 + 构建目录」做
+内容哈希。
 
 ## 三格旋钮
 
@@ -18,21 +18,27 @@
 
 默认值与「为什么默认 auto」只有一份：`tools/compiler_cache.py`。
 
-## 跨树命中靠的两条
+## 键里为什么有构建目录
 
 ```
-CCACHE_BASEDIR=<这棵树的根>
-CCACHE_NOHASHDIR=true
+CCACHE_BASEDIR=<这棵树的根>   树内的绝对路径在哈希输入里抹成相对 build 目录的形式（命令行与诊断文字不变形）
+CCACHE_HASHDIR=true           键里有 cwd：一次命中只可能来自同一个构建目录
 ```
 
-- `CCACHE_BASEDIR` 把树内的绝对路径在哈希输入里抹成**相对 build 目录**的形式 —— 两棵树的相对布局一样，
-  键才一样。
-- `hash_dir` 默认是开的，它把命令的 cwd（build 目录）以绝对路径算进哈希 ⇒ 两棵树永远不同。所以必须关。
-- 天花板：GUI 的 include 指着主检出的 `.dsh/qt/**`（Qt 全机只一份）。主树里那串路径在它自己的根下、
-  被抹成 `..\.dsh\qt\…`；工作树里同一份目录在树外，只好原样绝对。于是**主树 → 工作树**有 44 个
-  Qt 翻译单元不命中（命中率 90%），而**工作树 → 工作树**全命中（99.8%）：同一层级的树对 Qt 用同一个形态。
-- 永远不命中的还有一份：`third_party/alembic/…/Foundation.cpp` —— ccache 在里面看到 `__TIME__`，
-  按时间敏感处理，每棵树重编一次。
+`CCACHE_HASHDIR` 不是性能旋钮，是正确性。一次命中交回的不只是那份 `.obj`，还有填这条记录那次编译器
+写进 stdout 的东西 —— ccache 原样重播，`/showIncludes` 就在里面，而 cl 对「经 include 目录找到的头文件」
+印的是**绝对路径**。于是别人的构建目录一进这个键，这份对象的依赖表记的就是那棵树的文件：
+
+- 那棵树还在：构建悄悄读了陌生人的头文件（编得出来，但不该这样）。
+- 那棵树没了（分支收掉时它一定会没）：`ninja` 手上多一条不存在的输入，那条边**每一次**构建都被判脏，
+  而每一次重编又是一次命中、交回同一条记录 —— 构建不再幂等，一行业务代码都没改。
+
+跨工作树的共享因此被退掉（ADR-0056）：每棵新工作树的第一次构建是全量，同一路径上的同一个构建目录
+仍然命中 —— `build/` 的第二次构建、`build/link-probe` 的第二次 test_86 都不付编译钱。把同一棵树换一个
+位置放等于全 miss。
+
+永远不命中的还有一份：`third_party/alembic/…/Foundation.cpp` —— ccache 在里面看到 `__TIME__`，
+按时间敏感处理，每个构建目录重编一次。
 
 两条都由 `tools/compiler_cache.py` 挂到 build 那一步的环境里（起 cl 的是 ninja，挂在旁边没用）。
 
@@ -44,7 +50,7 @@ CCACHE_NOHASHDIR=true
 
 ```
 [INFO] compiler cache: ccache 4.14.2 -> C:\Users\<you>\AppData\Local\mikumikudream\ccache | basedir <tree> | max 10G
-[INFO] compiler cache: 455 requests: 410 hit / 45 miss (90.1%)
+[INFO] compiler cache: 455 requests: 0 hit / 455 miss (0.0%)
 [INFO] compiler cache: no compile request this run (nothing was rebuilt)
 ```
 
