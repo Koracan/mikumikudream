@@ -21,12 +21,13 @@ AUTO = "auto"
 CCACHE = "ccache"
 MODES = (OFF, AUTO, CCACHE)
 
-#: 名字与取回命令是同一个事实的两半：缺工具时那句话点的就是这条命令。
+#: 版本只在 PIN 里写一次：缺工具时那句话点的取回命令也由它拼出来。
 PIN = "4.14.2"
 FETCH = "mise use -g ccache@" + PIN
-KNOWN_GOOD = "ccache 4.14.2 / cl 14.51 (VS 18), MSVC"
+KNOWN_GOOD = "ccache %s / cl 14.51 (VS 18), MSVC" % PIN
 
-#: 第一份全量缓存约 2 GB（455 个 TU）；上限给到 10 G，够多留几套工具链而不至于无声涨成几十 G。
+#: 455 个翻译单元的第一份全量缓存实测 41 MB（ccache 自己那句 "size 41.0 MB, files 1073"）；
+#: 上限给到 10 G，够留好几套工具链，又不至于让它无声涨成几十 G。
 DEFAULT_MAX_SIZE = "10G"
 
 
@@ -161,7 +162,7 @@ def resolve(mode, root, cache_dir="", tool="", portable=False, environ=None):
         return Selection(OFF, note="no ccache on PATH (%s), so this build compiles without one"
                         % FETCH)
     if not os.path.isfile(launcher):
-        raise CompilerCacheRefused("%s=%r is not a file" % (TOOL_ENV, launcher))
+        raise CompilerCacheRefused("%s=%s is not a file" % (TOOL_ENV, launcher))
 
     cache_dir = os.path.abspath(cache_dir or default_dir(env))
     return Selection(chosen, launcher=launcher, version=_version(launcher, env), cache_dir=cache_dir,

@@ -20,13 +20,14 @@ if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+import compiler_cache  # noqa: E402
 import verify_qt  # noqa: E402
 from run_all import block  # noqa: E402
 import tmp_root  # noqa: E402
 
 TOOLS_COPIED = ("pinned_python.py", "verify_python_pin.py", "gui_cache_guard.py",
                 "cmake_driver.py", "verify_qt.py", "dsh_root.py", "hashing.py",
-                "build_dir_holders.py")
+                "build_dir_holders.py", "compiler_cache.py")
 PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
 BUILD_OK_LINE = re.compile(r"\[OK\].*mmdm\.exe")
 TMP = tmp_root.outside_tmp_dir("mmdm-mise-build")  # 每次整跑一个唯一落点：两棵树同时跑档位时不互删现场。
@@ -312,7 +313,70 @@ class BuildEntryPointAutoQtTest(unittest.TestCase):
         self.assertNotIn("[fake cmake] configure", out, "having refused it must not configure")
 
 
+class CompilerCacheSwitchTest(unittest.TestCase):
+    """开关的判决表：自动 / 点名 / 关掉 各自的下场。不需要 ccache，也不需要 Windows。"""
+
+    def test_auto_without_a_tool_skips_loudly_with_the_fetch_command(self):
+        selection = compiler_cache.resolve("auto", HERE, environ={"PATH": "", "LOCALAPPDATA": TMP})
+        self.assertFalse(selection.enabled)
+        self.assertIn(compiler_cache.FETCH, selection.note,
+                      "a skip that does not name how to fetch the tool is a silent one")
+
+    def test_naming_it_without_a_tool_is_refused_by_name(self):
+        with self.assertRaises(compiler_cache.CompilerCacheRefused) as caught:
+            compiler_cache.resolve("ccache", HERE, environ={"PATH": "", "LOCALAPPDATA": TMP})
+        self.assertIn(compiler_cache.FETCH, str(caught.exception))
+
+    def test_a_portable_build_never_uses_the_shared_cache(self):
+        tool = os.path.join(TMP, "ccache-for-portable.exe")
+        _write(tool, "nothing may start this file\n")
+        self.assertFalse(compiler_cache.resolve("auto", HERE, tool=tool, portable=True).enabled)
+        with self.assertRaises(compiler_cache.CompilerCacheRefused):
+            compiler_cache.resolve("ccache", HERE, tool=tool, portable=True)
+
+    def test_an_unknown_mode_is_refused_instead_of_guessing(self):
+        with self.assertRaises(compiler_cache.CompilerCacheRefused):
+            compiler_cache.resolve("sometimes", HERE, environ={"PATH": ""})
+
+    def test_off_passes_an_empty_launcher_so_a_previous_value_cannot_survive(self):
+        selection = compiler_cache.resolve("off", HERE)
+        self.assertFalse(selection.enabled)
+        self.assertEqual(selection.cmake_flags(),
+                         ["-DCMAKE_C_COMPILER_LAUNCHER=", "-DCMAKE_CXX_COMPILER_LAUNCHER="])
+
+
 # BLOCK-MODULE: block_partition
+
+@unittest.skipUnless(os.name == "nt", "the compiler cache reaches cmake through the same fake-toolchain chain")
+class BuildEntryPointCompilerCacheTest(unittest.TestCase):
+    """编译缓存开关的三条事实：看场合开、点名却用不上就拒绝、关掉时把旧值清成空。
+    它们不需要真的 ccache：一个目录名当工具就够了。"""
+
+    def test_naming_the_cache_without_the_tool_refuses_before_configure(self):
+        repo = make_fake_repo("cache-missing")
+        absent = os.path.join(repo, "no-ccache-here", "ccache.exe")
+        rc, out = run_build(repo, extra_env={"MMDM_COMPILER_CACHE": "ccache", "MMDM_CCACHE": absent})
+        self.assertEqual(rc, 10, "naming a cache that is not on disk has to take the cache's own exit code:\n" + out)
+        self.assertIn(absent, out, "the verdict has to name the path it was told to use")
+        self.assertNotIn("[fake cmake] configure", out, "having refused it must not configure")
+
+    def test_a_named_cache_reaches_the_configure_arguments(self):
+        repo = make_fake_repo("cache-on")
+        tool = os.path.join(repo, "bin", "ccache.exe")
+        _write(tool, "not a program; the fake cmake never runs a compiler\n")
+        rc, out = run_build(repo, extra_env={"MMDM_CCACHE": tool})
+        self.assertEqual(rc, 0, out)
+        self.assertIn("-DCMAKE_CXX_COMPILER_LAUNCHER=" + tool, out,
+                      "the launcher has to reach the configure arguments handed to cmake")
+        self.assertIn("-DCMAKE_C_COMPILER_LAUNCHER=" + tool, out)
+
+    def test_switching_it_off_clears_the_launcher_instead_of_leaving_the_old_value(self):
+        repo = make_fake_repo("cache-off")
+        rc, out = run_build(repo, extra_env={"MMDM_COMPILER_CACHE": "off"})
+        self.assertEqual(rc, 0, out)
+        args_line = next(line for line in out.splitlines() if "[fake cmake] args=" in line)
+        self.assertNotRegex(args_line, r"-DCMAKE_C[XX]*_COMPILER_LAUNCHER=\S",
+                            "off has to pass an empty launcher, so a value left in CMakeCache cannot survive")
 
 
 def block_partition():
@@ -369,6 +433,26 @@ def block_partition():
               BuildEntryPointAutoQtTest.test_an_explicit_root_wins_over_the_knob,
               BuildEntryPointAutoQtTest.test_declaring_no_gui_wins_over_the_knob,
               BuildEntryPointAutoQtTest.test_a_resolver_that_fails_is_refused_by_name),
+
+        block("compiler-cache",
+              "the compiler cache switch: a named cache that is not on disk is refused before configure (rc 10),"
+              " a named cache reaches both compiler-launcher arguments, and off really clears them. Each of the"
+              " three makes its own fake repo (cache-missing / cache-on / cache-off) and the tool it names is a"
+              " file this block writes itself, so nothing depends on whether this machine has ccache.",
+              BuildEntryPointCompilerCacheTest.test_naming_the_cache_without_the_tool_refuses_before_configure,
+              BuildEntryPointCompilerCacheTest.test_a_named_cache_reaches_the_configure_arguments,
+              BuildEntryPointCompilerCacheTest.test_switching_it_off_clears_the_launcher_instead_of_leaving_the_old_value),
+
+        block("compiler-cache-switch",
+              "the switch's decision table, judged without ccache and without Windows: auto without a tool skips"
+              " loudly and names the fetch command, naming it without a tool is refused, a portable build never"
+              " takes the shared cache, an unknown mode is refused rather than guessed, and off passes an empty"
+              " launcher so a value left in CMakeCache cannot survive. Nothing here starts a compiler.",
+              CompilerCacheSwitchTest.test_auto_without_a_tool_skips_loudly_with_the_fetch_command,
+              CompilerCacheSwitchTest.test_naming_it_without_a_tool_is_refused_by_name,
+              CompilerCacheSwitchTest.test_a_portable_build_never_uses_the_shared_cache,
+              CompilerCacheSwitchTest.test_an_unknown_mode_is_refused_instead_of_guessing,
+              CompilerCacheSwitchTest.test_off_passes_an_empty_launcher_so_a_previous_value_cannot_survive),
     )
 
 

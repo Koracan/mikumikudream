@@ -132,7 +132,8 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", stale_exe=True, exe_mti
     shutil.copytree(os.path.join(ROOT, "mise-tasks"), os.path.join(repo, "mise-tasks"),
                     dirs_exist_ok=True)
     for name_ in ("pinned_python.py", "verify_python_pin.py", "gui_cache_guard.py",
-                  "cmake_driver.py", "verify_qt.py", "dsh_root.py", "hashing.py"):
+                  "cmake_driver.py", "verify_qt.py", "dsh_root.py", "hashing.py",
+                  "compiler_cache.py"):
         shutil.copyfile(os.path.join(TOOLS, name_), os.path.join(repo, "tools", name_))
     for name_ in COPIED_TESTS:
         shutil.copyfile(os.path.join(HERE, name_), os.path.join(repo, "tests", name_))

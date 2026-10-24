@@ -220,8 +220,9 @@ def main(argv):
     print("[INFO] build")
     readings = cache.read_stats()
     built = toolchain.run([toolchain.cmake, "--build", build_dir], cwd=root, env=cache.environ)
-    print("[INFO] compiler cache: %s" % compiler_cache.format_delta(
-        compiler_cache.delta(readings, cache.read_stats())))
+    if cache.enabled:
+        print("[INFO] compiler cache: %s" % compiler_cache.format_delta(
+            compiler_cache.delta(readings, cache.read_stats())))
     if built.returncode != 0:
         fail("build failed (cmake --build rc=%d); %s was NOT rebuilt, do not trust a stale exe"
              % (built.returncode, os.path.join(build_dir, "mmdm.exe")))
