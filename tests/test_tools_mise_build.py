@@ -361,6 +361,15 @@ class ConfigureSkipTest(unittest.TestCase):
                          " skipped instead of run again:\n%s" % out)
         self.assertIn("[fake cmake] build", out)
 
+    def test_an_argument_the_shortcut_does_not_judge_forces_configure(self):
+        repo = make_fake_repo("configure-extra")
+        up_to_date_cache(repo)
+        rc, out = run_build(repo, extra_env={"MMDM_COMPILER_CACHE": "off"}, args=("--some-cmake-flag",))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("[fake cmake] configure", out,
+                      "an argument this shortcut does not judge has to bring configure back, not be"
+                      " skipped over:\n%s" % out)
+
     def test_a_define_the_cache_does_not_hold_forces_configure(self):
         repo = make_fake_repo("configure-differs")
         up_to_date_cache(repo, portable="OFF")
@@ -513,6 +522,7 @@ def block_partition():
               " every -D of the run is not configured again (cmake --build re-runs it by itself when a"
               " CMakeLists changes), while a -D that differs from the cached one brings configure back.",
               ConfigureSkipTest.test_an_up_to_date_build_dir_is_not_configured_again,
+              ConfigureSkipTest.test_an_argument_the_shortcut_does_not_judge_forces_configure,
               ConfigureSkipTest.test_a_define_the_cache_does_not_hold_forces_configure),
 
         block("compiler-cache-switch",
