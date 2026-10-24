@@ -312,6 +312,12 @@ void RenderCore::release() {
     screen_wire_pipeline_ = nullptr;
     delete screen_wire_buffer_;
     screen_wire_buffer_ = nullptr;
+    delete bone_wire_pipeline_;
+    bone_wire_pipeline_ = nullptr;
+    delete bone_wire_buffer_;
+    bone_wire_buffer_ = nullptr;
+    bone_wire_vertices_ = 0;
+    bone_wire_capacity_ = 0;
     //   贴图与采样器是这台设备的资源：核心放下它们之前，逐段的着色资源（引用它们的那一批）已经在上一步删掉了。
     textures_.release();
     graphics_ = nullptr;
@@ -354,6 +360,12 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     screen_wire_pipeline_ = nullptr;
     delete screen_wire_buffer_;
     screen_wire_buffer_ = nullptr;
+    delete bone_wire_pipeline_;
+    bone_wire_pipeline_ = nullptr;
+    delete bone_wire_buffer_;
+    bone_wire_buffer_ = nullptr;
+    bone_wire_vertices_ = 0;
+    bone_wire_capacity_ = 0;
     ready_ = false;
     graphics_ = graphics;
     target_ = target;
@@ -494,8 +506,10 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     };
     world_wire_pipeline_ = make_wire_pipeline(shader_resources_, true);
     screen_wire_pipeline_ = make_wire_pipeline(pixel_shader_resources_, false);
-    if (world_wire_pipeline_ == nullptr || screen_wire_pipeline_ == nullptr) {
-        *failure = "[FAIL] viewport: cannot create the two line pipelines of the overlays (D3DCompile rejected the "
+    //   骨骼叠加层读世界那一份相机、并且不开深度测试：它在世界坐标里，却不该被模型挡住（关节在哪是它答的）。
+    bone_wire_pipeline_ = make_wire_pipeline(shader_resources_, false);
+    if (world_wire_pipeline_ == nullptr || screen_wire_pipeline_ == nullptr || bone_wire_pipeline_ == nullptr) {
+        *failure = "[FAIL] viewport: cannot create the three line pipelines of the overlays (D3DCompile rejected the "
                    "line HLSL or the wire layout)";
         return false;
     }
@@ -848,6 +862,37 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
         skipped.push_back("this batch carries no world line");
     }
     world_line_identity_ = frame.world_line_identity;
+    //   骨骼叠加层那一条线：世界坐标、随姿态每拍重建，所以它不看任何身份 —— 这一拍有它就把这一拍的字节
+    //   送上去，没有它就把这一层放下。上限由生成它的那一处（cpu_render）按名拒绝，这里一个顶点都不丢。
+    const std::vector<float> bone_wires = wire_stream(frame.bone_overlay);
+    tally.facts.bone_overlay_vertices = bone_wires.size() / kWireFloats;
+    tally.facts.bone_overlay_budget = frame.bone_overlay_budget;
+    if (!bone_wires.empty()) {
+        const std::size_t vertices = bone_wires.size() / kWireFloats;
+        if (bone_wire_buffer_ == nullptr || vertices > bone_wire_capacity_) {
+            delete bone_wire_buffer_;
+            bone_wire_buffer_ = graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer,
+                                                     static_cast<quint32>(bone_wires.size() * sizeof(float)));
+            if (!bone_wire_buffer_->create()) {
+                *failure = "[FAIL] viewport: cannot create the vertex buffer of the bone overlay (" +
+                           std::to_string(bone_wires.size() * sizeof(float)) + " bytes)";
+                delete bone_wire_buffer_;
+                bone_wire_buffer_ = nullptr;
+                bone_wire_capacity_ = 0;
+                return false;
+            }
+            bone_wire_capacity_ = static_cast<std::uint32_t>(vertices);
+        }
+        batch->updateDynamicBuffer(bone_wire_buffer_, 0, bone_wires.size() * sizeof(float), bone_wires.data());
+        bone_wire_vertices_ = static_cast<std::uint32_t>(vertices);
+        tally.facts.bone_overlay_rebuilds += 1;
+    } else {
+        delete bone_wire_buffer_;
+        bone_wire_buffer_ = nullptr;
+        bone_wire_capacity_ = 0;
+        bone_wire_vertices_ = 0;
+        skipped.push_back("this batch carries no bone overlay (the switch is off or nothing was selected)");
+    }
     last_batch_identity_ = frame.batch_identity;
     if (skipped.empty()) {
         tally.facts.skipped = "nothing was skipped";
@@ -942,6 +987,13 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
         const QRhiCommandBuffer::VertexInput input(world_wire_buffer_, 0);
         cb->setVertexInput(0, 1, &input);
         cb->draw(world_wire_vertices_);
+    }
+    if (bone_wire_pipeline_ != nullptr && bone_wire_buffer_ != nullptr && bone_wire_vertices_ > 0) {
+        cb->setGraphicsPipeline(bone_wire_pipeline_);
+        cb->setShaderResources(shader_resources_);
+        const QRhiCommandBuffer::VertexInput input(bone_wire_buffer_, 0);
+        cb->setVertexInput(0, 1, &input);
+        cb->draw(bone_wire_vertices_);
     }
     if (screen_wire_pipeline_ != nullptr && screen_wire_buffer_ != nullptr && !handles.empty()) {
         cb->setGraphicsPipeline(screen_wire_pipeline_);

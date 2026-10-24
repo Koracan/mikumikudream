@@ -150,6 +150,9 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
         ",\"created_index_buffers\":" + json::integer(static_cast<long long>(facts.created_index_buffers)) +
         ",\"created_material_buffers\":" + json::integer(static_cast<long long>(facts.created_material_buffers)) +
         ",\"created_world_line_buffers\":" + json::integer(static_cast<long long>(facts.created_world_line_buffers)) +
+        ",\"bone_overlay_rebuilds\":" + json::integer(static_cast<long long>(facts.bone_overlay_rebuilds)) +
+        ",\"bone_overlay_vertices\":" + json::integer(static_cast<long long>(facts.bone_overlay_vertices)) +
+        ",\"bone_overlay_budget\":" + json::integer(static_cast<long long>(facts.bone_overlay_budget)) +
         ",\"uploaded_vertex_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_vertex_bytes)) +
         ",\"uploaded_index_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_index_bytes)) +
         ",\"skipped\":" + json::quote(facts.skipped) + "}";
@@ -167,6 +170,9 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
                                    " created_index_buffers=" + std::to_string(facts.created_index_buffers) +
                                    " created_material_buffers=" + std::to_string(facts.created_material_buffers) +
                                    " created_world_line_buffers=" + std::to_string(facts.created_world_line_buffers) +
+                                   " bone_overlay_rebuilds=" + std::to_string(facts.bone_overlay_rebuilds) +
+                                   " bone_overlay_vertices=" + std::to_string(facts.bone_overlay_vertices) +
+                                   " bone_overlay_budget=" + std::to_string(facts.bone_overlay_budget) +
                                    " uploaded_vertex_bytes=" + std::to_string(facts.uploaded_vertex_bytes) +
                                    " uploaded_index_bytes=" + std::to_string(facts.uploaded_index_bytes) +
                                    " skipped=" + facts.skipped));
@@ -264,7 +270,11 @@ std::vector<Operator> interface_reading_operators() {
             &the_bone_pixel),
         make_the_reading(kViewportLedgerOperatorName,
                          "the batches the GPU really took from this window's viewport, refused by name when this"
-                         " host has no real window (an empty ledger is not green)",
+                         " host has no real window (an empty ledger is not green): what the last beat rebuilt"
+                         " (the vertex, index, material, world-line and bone-overlay families), the bone overlay's"
+                         " own three cells (how many times it was rebuilt, how many line vertices it carries"
+                         " and the budget it was measured against),"
+                         " how many bytes really went up and why something was skipped",
                          {}, &the_upload_ledger),
         make_the_reading(kWidgetsOperatorName,
                          "what the live widgets hold right now: the outline, the properties panel, the help panel,"

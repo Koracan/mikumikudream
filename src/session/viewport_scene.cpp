@@ -1,5 +1,6 @@
 #include "session/viewport_scene.h"
 
+#include "cpu_render/bone_overlay.h"
 #include "eval/skeleton_evaluator.h"
 #include "session/phase_ledger.h"
 #include "session/timeline.h"
@@ -268,6 +269,38 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance, const 
     data->vertex_count = positions.size();
     data->triangle_count = geometry->indices.size() / 3;
     return true;
+}
+
+//   骨骼叠加层：从这一份姿态里取出每根骨的世界位置（骨的世界矩阵原点就是它的关节），连同父骨与 IK 目标
+//   交给 cpu_render 那一处唯一的生成处；它自己说这一层有多少顶点、超没超上限。只画选中的那一个模型。
+void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const ModelInstance &model,
+                           const ModelEvaluation &evaluation, int selected_bone) {
+    const std::vector<Bone> &bones = model.skeleton.bones;
+    std::vector<cpu_render::BoneOverlayBone> entries;
+    entries.resize(bones.size());
+    for (std::size_t at = 0; at < bones.size(); at++) {
+        const Mat4 &world = at < evaluation.bones.size() ? evaluation.bones[at].world : Mat4();
+        entries[at].joint = mat4_transform_point(world, Vec3{});
+        entries[at].parent = bones[at].parent;
+        entries[at].has_ik = bones[at].ik.enabled;
+        entries[at].ik_target = bones[at].ik.enabled ? bones[at].ik.target : -1;
+    }
+    cpu_render::BoneOverlayRequest request;
+    request.bones = entries.data();
+    request.count = entries.size();
+    request.selected = selected_bone;
+    const cpu_render::BoneOverlay overlay = cpu_render::bone_overlay_of(request);
+    scene->bone_overlay_vertices = overlay.vertices;
+    scene->bone_overlay_budget = overlay.budget;
+    if (!overlay.refusal.empty()) {
+        scene->log.push_back("[WARN] viewport: " + overlay.refusal);
+        return;
+    }
+    scene->bones = overlay.segments;
+    scene->log.push_back("[INFO] viewport: bone overlay of model #" + std::to_string(model_index) + ": bones " +
+                         std::to_string(entries.size()) + ", line vertices " + std::to_string(overlay.vertices) +
+                         ", budget " + std::to_string(overlay.budget) + ", selected bone " +
+                         std::to_string(selected_bone));
 }
 
 void fill_camera(ViewportScene *scene, const SessionCamera &session_camera, float aspect) {
@@ -548,6 +581,10 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     scene.asset_geometry_reused = assets.reused();
     scene.asset = assets.identity();
 
+    //   骨骼叠加层只画选中的那一个模型：这一条数据路径没有选中项，所以它是第 0 份实例、没有高亮的骨。
+    if (request.bones)
+        fill_the_bone_overlay(&scene, 0, world.models[0], results[0], -1);
+
     const SessionCamera session_camera =
         session_camera_at(camera_motion.camera_keyframes, camera_source, static_cast<FrameIndex>(request.frame));
     if (!session_camera.from_track) {
@@ -778,6 +815,12 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     scene.asset_geometry_id = assembly->assets.id();
     scene.asset_geometry_reused = assembly->assets.reused();
     scene.asset = assembly->assets.identity();
+
+    if (request.bones) {
+        const std::size_t model = request.selected_model < instance_count ? request.selected_model : 0;
+        fill_the_bone_overlay(&scene, model, world.models[model], session.evaluator().results()[model],
+                              request.selected_bone);
+    }
 
     const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
     fill_camera(&scene, camera, scene.aspect);

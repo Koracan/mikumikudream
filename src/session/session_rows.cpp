@@ -519,10 +519,10 @@ std::string refusal_render_display(const SessionMarker *session, const Params &p
     }
     mmdm::Switch value;
     if (!a_named_switch(params, "gizmo", &value) && !a_named_switch(params, "grid", &value) &&
-        !a_named_switch(params, "axes", &value)) {
-        return "render_display: refusing: it has to name at least one of --gizmo / --grid / --axes"
-               " (a call that changes nothing is refused rather than counted as a press); nothing"
-               " was done";
+        !a_named_switch(params, "axes", &value) && !a_named_switch(params, "bones", &value)) {
+        return "render_display: refusing: it has to name at least one of --gizmo / --grid / --axes /"
+               " --bones (a call that changes nothing is refused rather than counted as a press);"
+               " nothing was done";
     }
     return {};
 }
@@ -540,6 +540,8 @@ OperatorResult run_render_display(SessionMarker &marker, const Params &params, c
         wanted.grid = value == mmdm::Switch::On;
     if (a_named_switch(params, "axes", &value))
         wanted.axes = value == mmdm::Switch::On;
+    if (a_named_switch(params, "bones", &value))
+        wanted.bones = value == mmdm::Switch::On;
     return the_answer(session, "render_display", SessionLibraryDoor::render_display(session, wanted), surface);
 }
 

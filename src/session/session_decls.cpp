@@ -408,21 +408,28 @@ const std::vector<SessionDecl> &session_decls() {
          {
              {"gizmo",
               "on = draw the handles over the selected bone, off = leave them out, and not naming"
-              " it leaves the switch as it is; name at least one of the three",
+              " it leaves the switch as it is; name at least one of the four",
               "", "", false, kWayInvoke, ParamType::Switch},
              {"grid",
               "on = draw the world grid, off = leave it out, and not naming it leaves the switch"
-              " as it is; name at least one of the three",
+              " as it is; name at least one of the four",
               "", "", false, kWayInvoke, ParamType::Switch},
              {"axes",
               "on = draw the three world axes (red x, green y, blue z), off = leave them out, and"
-              " not naming it leaves the switch as it is; name at least one of the three",
+              " not naming it leaves the switch as it is; name at least one of the four",
+              "", "", false, kWayInvoke, ParamType::Switch},
+             {"bones",
+              "on = draw the selected model's skeleton over it (a cross per joint, the parent links,"
+              " the IK targets and the selected bone), off = leave that layer out (it is off unless"
+              " somebody names it), and not naming it leaves the switch as it is; name at least one"
+              " of the four",
               "", "", false, kWayInvoke, ParamType::Switch},
          },
-         "switch the three display switches - the handles over the selected bone, the world grid and the"
-         " world axes - which is what drawing a frame looks like and not what the edit data is:"
-         " render_display(gizmo, grid, axes), where naming none of them is refused. It changes a way of"
-         " looking, not the edit data: not one entry of the undo stack, not one byte of the project file",
+         "switch the four display switches - the handles over the selected bone, the world grid, the"
+         " world axes and the bone overlay of the selected model - which is what drawing a frame looks"
+         " like and not what the edit data is: render_display(gizmo, grid, axes, bones), where naming none"
+         " of them is refused. It changes a way of looking, not the edit data: not one entry of the undo"
+         " stack, not one byte of the project file",
          SessionDeclKind::Action,
          SessionDeclContext::Session,
          false,

@@ -477,10 +477,10 @@ def run_cli(*argv):
                           errors="replace", cwd=ROOT)
 
 
-#: 那九个参数各自的适用域（票面那一张并集表：前七个只属于无头那一跑，output 与 device 两条路都用）。
+#: 那十个参数各自的适用域（票面那一张并集表：前八个只属于无头那一跑，output 与 device 两条路都用）。
 PARAM_WAYS = {
     "model": ["execute"], "motion": ["execute"], "start": ["execute"], "frame": ["execute"],
-    "gizmo": ["execute"], "grid": ["execute"], "axes": ["execute"],
+    "gizmo": ["execute"], "grid": ["execute"], "axes": ["execute"], "bones": ["execute"],
     "output": ["execute", "invoke"], "device": ["execute", "invoke"],
 }
 
@@ -508,14 +508,14 @@ def union_table_problems(face, expected=PARAM_WAYS):
 
 
 class TheMachineReadableExitReportsTheUnionTableTest(unittest.TestCase):
-    def test_the_headless_program_reports_one_name_with_nine_parameters_and_two_ways(self):
+    def test_the_headless_program_reports_one_name_with_ten_parameters_and_two_ways(self):
         face = operator_face()
         problems = union_table_problems(face)
         self.assertEqual(problems, [], "\n".join(problems))
 
 
 class TheSessionWayRefusesTheHeadlessParametersTest(unittest.TestCase):
-    """只属于无头那一跑的那七个参数在会话那一路按名字拒绝（框架那一档），且一个文件都不留。"""
+    """只属于无头那一跑的那八个参数在会话那一路按名字拒绝（框架那一档），且一个文件都不留。"""
 
     @classmethod
     def setUpClass(cls):
@@ -527,7 +527,7 @@ class TheSessionWayRefusesTheHeadlessParametersTest(unittest.TestCase):
         cls.arms = {}
         for name, value in (("model", os.path.join(FIXTURES, MODEL + ".pmx")), ("motion", "x.vmd"),
                             ("start", "0"), ("frame", str(FRAME)), ("gizmo", "off"), ("grid", "off"),
-                            ("axes", "off")):
+                            ("axes", "off"), ("bones", "off")):
             target = out_path("must-not-be-written-%s.png" % name)
             if os.path.isfile(target):
                 os.remove(target)

@@ -210,6 +210,10 @@ struct UploadFacts {
     std::size_t created_world_line_buffers = 0;
     std::size_t uploaded_vertex_bytes = 0;
     std::size_t uploaded_index_bytes = 0;
+    //   骨骼叠加层那一条线自己的两格：这一拍把它重建并送上去几次、它这一拍带多少顶点。
+    std::size_t bone_overlay_rebuilds = 0;
+    std::size_t bone_overlay_vertices = 0;
+    std::size_t bone_overlay_budget = 0;
     //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。
     std::size_t skin_count = 0;
     std::string skipped;

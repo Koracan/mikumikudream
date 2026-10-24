@@ -511,6 +511,12 @@ WINDOW_COLD_START_BUDGETS = {
         " started with the two counter-proof injections (each of those two cells is read once per process, so"
         " they cannot ride along with the plain launch). 3 is what the worker's own counter reads: every"
         " counter-proof of that module besides those two is arithmetic over readings the worker builds itself"),
+    "test_189_the_bone_overlay_of_the_selected_model": (2, "the overlay in the picture: TWO windows, and"
+        " no two of them can share one - the switch is turned once per window and the picture is written at"
+        " the end of that window, so the arm that shows the layer and the arm that has it switched off are"
+        " two runs of their own. Everything else this module reads is the command line program (the"
+        " offscreen frame that follows the switch, the 200-bone model's budget and the model over it), and"
+        " that program does not link Qt, so those arms cost this row no window"),
     "test_188_the_probe_is_the_python_entry": (5, "FIVE launches of that program, and no two of them can"
         " share one: ONE hands the removed entry name in (the argv gate is that program's, and this arm judges"
         " that it answers 'no entry named'), ONE is the --help render (the entry list, where that name has to be"
@@ -759,6 +765,11 @@ WINDOW_HOST_REASONS = {
         " window's own exit code. A host with no window serves none of it: it has no probe entry, no widget tree"
         " to read the seven families from, and no python exit bound to a window. The refusals (no input, the"
         " retired input) are that entry's own parameter face, which exists only there",
+    "test_189_the_bone_overlay_of_the_selected_model": "[window-run] what starts a window here is the"
+        " picture the overlay is read in: the two arms read the viewport's own pixels out of a real window's"
+        " screenshot and the window's own upload ledger, and neither exists on a host that draws no frame."
+        " The switch, the offscreen frame that follows it and the budget are read on the command line"
+        " program, which costs this row no window",
     "test_188_the_probe_is_the_python_entry": "[window-run] the object under test is that program's one"
         " window-driving entry and the name that is no longer an entry: the four process-level readings it prints"
         " (key widgets, the menu state, i18n, the i18n tips) are that window's own cells, the 'no such entry' arm"

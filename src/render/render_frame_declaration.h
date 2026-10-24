@@ -21,7 +21,7 @@ extern const char *const kRenderFrameSummary;
 struct FrameImageOutcome;
 std::string render_frame_answer_line(const FrameImageOutcome &outcome);
 
-//   三个显示开关（gizmo / grid / axes）那一段：值由开关那个类型读（core/switch.h）。
+//   四个显示开关（gizmo / grid / axes / bones）那一段：值由开关那个类型读（core/switch.h）。
 //   空串 = 认了（*out 写好了）；非空 = **一句**具名理由（这一句就是那一次拒绝的全部说法）。
 std::string render_frame_display_options(const Params &params, cpu_render::DisplayOptions *out);
 
