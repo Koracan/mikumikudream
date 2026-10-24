@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""削过（票 05）：原来这里钉的是1 条英文句子断言（例如「not part of a drag」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。票 10 削过：删了7 条（四条探针是绿的材料臂、两条与 test_59 / test_87 重复的契约、一条动作表恰好长了一条的新旧对照、一条读走查笔记的措辞）；留下的二十七条判的是轨转 / 平移 / 缩放 / 对齐、像素重算、按键与滚轮、以及导航不写工程。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+"""票 07：轨道那两条判欧拉角增量的判据删了（yaw 的差等于 dx 乘 0.01、pitch 的差等于 dy 乘 0.01）。它们判不了
+"绕哪根轴转"——两次跑（改前与改后）那两条都是绿的，数值只说明 pitch 加了多少，说明不了眼睛怎么动。
+换成几何：眼睛到 pivot 的距离、眼睛的位移是否落在垂直于相机右轴的平面里、yaw = 90 度时眼睛是否真的动、
+俯仰撞界后那一段是否被读数点名。期望值全部从 [PIXEL-OF] 那一行自报的视图矩阵与 look_at 里算，不读源码。
+削过（票 05）：原来这里钉的是1 条英文句子断言（例如「not part of a drag」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。票 10 削过：删了7 条（四条探针是绿的材料臂、两条与 test_59 / test_87 重复的契约、一条动作表恰好长了一条的新旧对照、一条读走查笔记的措辞）；留下的二十七条判的是轨转 / 平移 / 缩放 / 对齐、像素重算、按键与滚轮、以及导航不写工程。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+import math
 import os
 import re
 import struct
@@ -34,7 +39,6 @@ PICK_MOTION = "assets/fixtures/pendulum-free.vmd"
 PICK_BONE = 1
 PICK_BONE_NAME = "支点"
 
-ORBIT_RADIANS_PER_PIXEL = 0.01
 PITCH_LIMIT = 1.5
 MIN_DISTANCE = 5.0
 MAX_DISTANCE = 400.0
@@ -264,6 +268,26 @@ def numbers(text):
     return tuple(float(piece.strip()) for piece in text.split(","))
 
 
+def camera_frame(pixel):
+    """[PIXEL-OF] 那一行报的视图矩阵里那三样几何：眼睛、右轴、前向。
+
+    视图矩阵是相机世界变换的刚性逆（src/eval/camera.cpp 的 mat4_inverse_rigid），所以它第 i 行就是那个
+    旋转的第 i 列：右轴 = 第一列、前向 = 第三列，眼睛由那三列与平移解出来。判据因此只读产品自己报的
+    矩阵，不重算相机。
+    """
+    view = [float(piece) for piece in pixel["view"].split(",")]
+    eye = tuple(-(view[i] * view[3] + view[4 + i] * view[7] + view[8 + i] * view[11]) for i in range(3))
+    return eye, (view[0], view[1], view[2]), (view[8], view[9], view[10])
+
+
+def distance_to(a, b):
+    return math.sqrt(sum((left - right) ** 2 for left, right in zip(a, b)))
+
+
+def dot_of(a, b):
+    return sum(left * right for left, right in zip(a, b))
+
+
 FIXTURE = [call("open_model", path=PICK_MODEL), call("open_motion", path=PICK_MOTION)]
 PROBE_ENTRY = "python"
 #: 这一族里"做一次恰好一行"、而那一行落在**前台记录**里（不是会话账）的那几条：相机手势。
@@ -420,12 +444,34 @@ class ProbeCase(unittest.TestCase):
 
 
 class GestureTest(ProbeCase):
+    #   轨道的几何那几条在同一个窗口里跑（同一个会话、同一串调用，冷启预算不动）：先在平视下竖直拖两次，
+    #   再把 yaw 转到四分之一圈、转到 124 度各竖直拖一次，最后两次撞俯仰的界。每一对竖拖都夹在两次
+    #   pixel_of 中间，所以几何是这条会话自己前后两步的读数。
+    VERTICAL_AT_YAW_ZERO, VERTICAL_AT_A_QUARTER_TURN, VERTICAL_AT_A_WIDE_YAW = 9, 13, 17
+    PITCH_TO_THE_BOUND, PITCH_TO_THE_BOUND_AGAIN = 19, 21
+
     @classmethod
     def setUpClass(cls):
         cls.ops = FIXTURE + [call("move_camera", gesture="orbit", dx=40.0, dy=-20.0),
                              call("move_camera", gesture="pan", dx=30.0, dy=-10.0),
                              call("move_camera", gesture="zoom", steps=3),
                              call("move_camera", gesture="align"),
+                             call("pixel_of", bone=1),
+                             call("move_camera", gesture="orbit", dx=0.0, dy=20.0),
+                             call("pixel_of", bone=1),
+                             call("move_camera", gesture="orbit", dx=0.0, dy=45.0),
+                             call("pixel_of", bone=1),
+                             call("move_camera", gesture="orbit", dx=157.0, dy=0.0),
+                             call("pixel_of", bone=1),
+                             call("move_camera", gesture="orbit", dx=0.0, dy=45.0),
+                             call("pixel_of", bone=1),
+                             call("move_camera", gesture="orbit", dx=60.0, dy=0.0),
+                             call("pixel_of", bone=1),
+                             call("move_camera", gesture="orbit", dx=0.0, dy=-30.0),
+                             call("pixel_of", bone=1),
+                             call("move_camera", gesture="orbit", dx=0.0, dy=1000.0),
+                             call("pixel_of", bone=1),
+                             call("move_camera", gesture="orbit", dx=0.0, dy=100.0),
                              call("pixel_of", bone=1)]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
@@ -443,14 +489,6 @@ class GestureTest(ProbeCase):
         step, nav = self.assert_view_navigation_invariant(
             self.proc, 2, gesture="orbit", active=True, source="editor-camera",
             cameras_matched=True, cameras_differ_from_session=False, nav_events=0, handled=0)
-        seeded = navs(self.proc)[1]
-        self.assertAlmostEqual((float(nav["yaw"]) - float(seeded["yaw"]))
-                               - 40 * ORBIT_RADIANS_PER_PIXEL, 0.0, delta=1e-4, msg=nav["raw"])
-        # dy 是控件局部像素（y 向下）：往下拖 dy>0 ⇒ pitch 变大，往上拖 dy<0 ⇒ pitch 变小
-        self.assertAlmostEqual((float(nav["pitch"]) - float(seeded["pitch"]))
-                               - (-20) * ORBIT_RADIANS_PER_PIXEL, 0.0, delta=1e-4,
-                               msg="the vertical direction of orbit has the same sign as dy (dragging down = pitch grows):\n%s\n%s"
-                                   % (nav["raw"], seeded["raw"]))
         self.assertAlmostEqual(float(nav["distance"]), float(navs(self.proc)[1]["distance"]),
                                delta=1e-4, msg="orbiting must not change the distance: %s" % nav["raw"])
         self.assert_camera_changed(self.proc, 2, 1, changed=True)
@@ -461,6 +499,89 @@ class GestureTest(ProbeCase):
         self.assertEqual(batch_digest(self.proc, 2), batch_digest(self.proc, 1),
                          "the camera was turned yet the bytes to be uploaded changed (the camera is not part of"
                          " the batch): %s" % self.blob)
+
+    def assert_a_vertical_drag_turns_about_the_cameras_own_right_axis(self, drag_index, where):
+        """一次竖直拖前后的几何：距离、右轴、眼睛的位移与俯仰的方向，判的是绕哪根轴，不是 pitch 加了多少。"""
+        before_index, after_index = drag_index - 1, drag_index + 1
+        dy = float(navs(self.proc)[drag_index]["dy"])
+        pixels = pixel_ofs(self.proc)
+        before = pixels.get(before_index)
+        after = pixels.get(after_index)
+        for index, pixel in ((before_index, before), (after_index, after)):
+            self.assertIsNotNone(pixel, "op %d has no [PIXEL-OF] line (the geometry of the orbit is read off it):\n%s"
+                                        % (index, self.blob))
+            self.assertEqual(pixel["ok"], "1", pixel["raw"])
+        eye_before, right_before, forward_before = camera_frame(before)
+        eye_after, right_after, forward_after = camera_frame(after)
+        pivot = numbers(before["look_at"])
+        print("[T66-orbit] %s: eye %r -> %r, right %r -> %r, forward %r -> %r, pivot %r"
+              % (where, eye_before, eye_after, right_before, right_after, forward_before, forward_after, pivot))
+        self.assertAlmostEqual(distance_to(eye_before, pivot), distance_to(eye_after, pivot), delta=1e-3,
+                               msg="the distance from the eye to the pivot changed (%s): a vertical drag must turn"
+                                   " the camera around its pivot, never move it closer or further\n%s\n%s"
+                                   % (where, before["raw"], after["raw"]))
+        self.assertLess(distance_to(right_before, right_after), 1e-3,
+                        msg="the camera's own right axis moved (%s): a vertical drag has to turn about that axis, and"
+                            " a rotation leaves its own axis where it was\n%s\n%s"
+                            % (where, before["raw"], after["raw"]))
+        travelled = distance_to(eye_after, eye_before)
+        self.assertGreater(travelled, 1e-3,
+                           msg="the eye did not move at all (%s), so 'it travels in the plane perpendicular to the"
+                               " right axis' would hold vacuously\n%s\n%s" % (where, before["raw"], after["raw"]))
+        along_right = dot_of(tuple(a - b for a, b in zip(eye_after, eye_before)), right_before)
+        self.assertLess(abs(along_right), 1e-3 * travelled,
+                        msg="the eye travelled %.4f of its %.4f units of travel along the camera's own right axis"
+                            " (%s): a vertical drag that rotates about the world x axis instead shoves the eye out of"
+                            " that plane\n%s\n%s"
+                            % (along_right, travelled, where, before["raw"], after["raw"]))
+        self.assertNotEqual(dy, 0.0, navs(self.proc)[drag_index]["raw"])
+        self.assertLess((forward_after[1] - forward_before[1]) * dy, 0.0,
+                        msg="a drag of dy=%r did not tilt the camera that way (%s): dragging down has to look"
+                            " further down, dragging up further up\n%s\n%s"
+                            % (dy, where, before["raw"], after["raw"]))
+
+    def test_a_vertical_drag_keeps_the_distance_and_goes_round_the_cameras_own_right_axis(self):
+        for drag_index, where in ((self.VERTICAL_AT_YAW_ZERO, "at yaw 0"),
+                                  (self.VERTICAL_AT_A_QUARTER_TURN, "at yaw = a quarter turn"),
+                                  (self.VERTICAL_AT_A_WIDE_YAW, "at yaw = 124 degrees")):
+            self.assert_a_vertical_drag_turns_about_the_cameras_own_right_axis(drag_index, where)
+
+    def test_at_yaw_90_a_vertical_drag_really_moves_the_eye(self):
+        drag = navs(self.proc)[self.VERTICAL_AT_A_QUARTER_TURN]
+        yaw = float(drag["yaw"])
+        self.assertAlmostEqual(yaw, math.pi / 2.0, delta=0.05,
+                               msg="this criterion stands where the old orbit degenerated into a spin in place,"
+                                   " yaw = 90 degrees; the yaw this run reads is %r: %s" % (yaw, drag["raw"]))
+        before = pixel_ofs(self.proc)[self.VERTICAL_AT_A_QUARTER_TURN - 1]
+        after = pixel_ofs(self.proc)[self.VERTICAL_AT_A_QUARTER_TURN + 1]
+        moved = distance_to(camera_frame(after)[0], camera_frame(before)[0])
+        print("[T66-orbit] yaw=%r: a vertical drag of %s pixels moved the eye %.4f MMD units"
+              % (yaw, drag["dy"], moved))
+        self.assertGreater(moved, 5.0,
+                           msg="at yaw = 90 degrees a vertical drag moved the eye only %.4f MMD units (of the %s"
+                               " MMD units between the eye and its pivot): that is the camera spinning in place"
+                               " instead of going round its own right axis\n%s\n%s"
+                               % (moved, drag["distance"], before["raw"], after["raw"]))
+
+    def test_the_pitch_bound_is_named_and_the_part_beyond_it_is_readable(self):
+        at_the_bound = self.assert_view_navigation_invariant(
+            self.proc, self.PITCH_TO_THE_BOUND, gesture="orbit", clamped=True, clamp="pitch")[1]
+        again = self.assert_view_navigation_invariant(
+            self.proc, self.PITCH_TO_THE_BOUND_AGAIN, gesture="orbit", clamped=True, clamp="pitch")[1]
+        for nav in (at_the_bound, again):
+            self.assertAlmostEqual(float(nav["pitch"]), PITCH_LIMIT, delta=1e-4,
+                                   msg="the pitch is not held on its bound: %s" % nav["raw"])
+        print("[T66-orbit] the bound: pitch %r, the drag past it reads clamp=%r clamped=%r, and the camera matrix"
+              " after it is %s"
+              % (again["pitch"], again["clamp"], again["clamped"], again["assembly"]))
+        self.assert_camera_changed(self.proc, self.PITCH_TO_THE_BOUND_AGAIN + 1, self.PITCH_TO_THE_BOUND + 1,
+                                   changed=False)
+        for index in (self.PITCH_TO_THE_BOUND, self.PITCH_TO_THE_BOUND_AGAIN):
+            pixel = pixel_ofs(self.proc)[index + 1]
+            forward = camera_frame(pixel)[2]
+            self.assertGreater(forward[1], -0.999,
+                               msg="the camera looked straight up or down (forward.y = %r) after op %d: the bound has"
+                                   " to keep it from flipping over\n%s" % (forward[1], index, pixel["raw"]))
 
     def test_pan_moves_the_pivot_and_keeps_the_angles(self):
         before = navs(self.proc)[2]

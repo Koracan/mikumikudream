@@ -18,8 +18,33 @@ void fill_step(EditorCameraStep *step, const EditorCamera &before, const EditorC
     step->distance_after = after.distance;
 }
 
+//   朝向是 Ry(yaw)·Rx(pitch)·Rz(roll)：yaw 绕世界上方向，pitch 绕相机自己的右轴（pitch 一变右轴不动），
+//   所以 yaw=90° 时竖拖也还转得动。共享的欧拉合成是 Rx·Ry·Rz，表达不了这件事，那边一个字节不许改。
+Quat editor_camera_orientation(const EditorCamera &editor) {
+    const Quat yaw = quat_from_axis_angle(Vec3{0.0f, 1.0f, 0.0f}, editor.yaw);
+    const Quat pitch = quat_from_axis_angle(Vec3{1.0f, 0.0f, 0.0f}, editor.pitch);
+    const Quat roll = quat_from_axis_angle(Vec3{0.0f, 0.0f, 1.0f}, editor.roll);
+    return quat_mul(quat_mul(yaw, pitch), roll);
+}
+
+//   上面那条合成的逆：把一份朝向拆成 (yaw, pitch, roll)，好让从会话相机种下来的编辑器相机原样接住它
+//   （第一下轨道不许跳）。矩阵元素的下标是 m[row][col]。
+void editor_camera_angles_of(const Quat &orientation, float *yaw, float *pitch, float *roll) {
+    const Mat4 m = mat4_from_quat(orientation);
+    const float sp = std::fmax(-1.0f, std::fmin(1.0f, -mat4_at(m, 1, 2)));
+    *pitch = std::asin(sp);
+    if (std::fabs(sp) < 0.999999f) {
+        *yaw = std::atan2(mat4_at(m, 0, 2), mat4_at(m, 2, 2));
+        *roll = std::atan2(mat4_at(m, 1, 0), mat4_at(m, 1, 1));
+        return;
+    }
+    //   正上/正下：yaw 与 roll 退化成同一个自由度，把 roll 定在 0 上由 yaw 一条说清。
+    *yaw = std::atan2(-mat4_at(m, 2, 0), mat4_at(m, 2, 1) * (sp < 0.0f ? -1.0f : 1.0f));
+    *roll = 0.0f;
+}
+
 void camera_basis(const EditorCamera &editor, Vec3 *right, Vec3 *up) {
-    const Quat rotation = quat_from_euler_xyz(Vec3{editor.pitch, editor.yaw, 0.0f});
+    const Quat rotation = editor_camera_orientation(editor);
     *right = quat_rotate(rotation, Vec3{1.0f, 0.0f, 0.0f});
     *up = quat_rotate(rotation, Vec3{0.0f, 1.0f, 0.0f});
 }
@@ -30,8 +55,7 @@ EditorCamera editor_camera_from(const CameraParameters &camera) {
     EditorCamera editor;
     editor.active = true;
     editor.pivot = camera.look_at;
-    editor.yaw = camera.angle.y;
-    editor.pitch = camera.angle.x;
+    editor_camera_angles_of(quat_from_euler_xyz(camera.angle), &editor.yaw, &editor.pitch, &editor.roll);
     editor.distance = -camera.distance;
     editor.fov_degrees = camera.fov_degrees;
     editor.perspective = camera.perspective;
@@ -42,7 +66,7 @@ CameraParameters editor_camera_parameters(const EditorCamera &editor, FrameIndex
     CameraParameters camera;
     camera.frame = frame;
     camera.look_at = editor.pivot;
-    camera.angle = Vec3{editor.pitch, editor.yaw, 0.0f};
+    camera.angle = euler_xyz_from_quat(editor_camera_orientation(editor), Vec3{editor.pitch, editor.yaw, editor.roll});
     camera.distance = -editor.distance;
     camera.fov_degrees = editor.fov_degrees;
     camera.perspective = editor.perspective;

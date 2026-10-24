@@ -494,5 +494,55 @@ class NoSecondCameraCopyTest(CameraComparison):
         self.assertEqual(first["camera"]["matrix_sha256"], second["camera"]["matrix_sha256"])
 
 
+#: 票 07 的会话相机那一格，是改动前（基线 52c8821a 的二进制）从同一份读数上抄下来的逐帧相机：
+#: 帧号 -> (view/projection 的 matrix_sha256, eye)。判据拿它与改动后逐字节比。
+#: 它看着的只有一件事：共享的欧拉组合（src/eval/camera.*）与会话相机那条路一个字节都没动——
+#: 那条路上的帧带着 yaw 与 roll（帧 5/15/22/30），合成顺序一挪它立刻不同。谁要改那个顺序（那有自己的
+#: 一票，还没有锚点），就得有意地重抄这张表：那是它该红的时刻，不是它误咬。
+SESSION_CAMERA_BYTES = {
+    0: ("2bcdd32b78b6b1211bb2c642e7b54538d6c6b7d10732c9631d7e655cbc99763f", [0, 10.4958353, -24.8751049]),
+    5: ("06f2a378e8db747a0c76c03eb68df1eee55db9c52df05f28472f4c5bd346bd6f",
+        [-1.59877503, 10.884758, -35.5985451]),
+    15: ("d7e1dade0799022480119b026addfdc31c76f3fc54e7839664c6f2cb95eb28cd",
+         [-21.7655506, 10.2409077, -40.3576965]),
+    22: ("c8b295992f4ac30ef53e4ed3b7fe354233b974ee180ba6cc946817d6631790a7",
+         [-7.20483208, 4.47062397, -38.0454559]),
+    30: ("f939f9a77d2cc08202e23faf2873cbf4c4e47adf71268cf5eac45f06dd36ffef",
+         [2.34360886, -1.09699464, -11.1832542]),
+}
+
+
+class TheSessionCameraKeepsTheBytesItHadTest(CameraComparison):
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP, exist_ok=True)
+        require_fixture(MODEL)
+        require_fixture(CAM_MOTION)
+        cls.proc, cls.data = timeline_dump("session-camera-bytes.json", "--scrub",
+                                           ",".join(str(f) for f in CAM_FRAMES),
+                                           "--camera-aspect", ASPECT_TEXT)
+
+    def test_every_frame_of_the_camera_action_reads_exactly_as_before(self):
+        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
+        seen = {}
+        for sample in self.data["requests"]:
+            seen[sample["frame"]] = sample["camera"]
+        self.assertEqual(sorted(seen), sorted(SESSION_CAMERA_BYTES),
+                         "the frames this run read (%r) are not the frames the baseline was taken on (%r)"
+                         % (sorted(seen), sorted(SESSION_CAMERA_BYTES)))
+        for frame in sorted(SESSION_CAMERA_BYTES):
+            digest, eye = SESSION_CAMERA_BYTES[frame]
+            camera = seen[frame]
+            print("[T34-session-camera] frame %d eye=%r matrix_sha256=%s" % (frame, camera["eye"], camera["matrix_sha256"]))
+            self.assertEqual(camera["matrix_sha256"], digest,
+                             "the session camera's view and projection at frame %d are not the bytes they were before"
+                             " the editor camera started to orbit around its own right axis (this is the export"
+                             " contract: the mouse navigation must not touch it, and the shared euler composition"
+                             " must not move either)" % frame)
+            self.assertEqual(packed(camera["eye"]), packed(eye),
+                             "the session camera's eye at frame %d is not bit-identical to the one it had before"
+                             " (this run prints %r)" % (frame, camera["eye"]))
+
+
 if __name__ == "__main__":
     unittest.main()

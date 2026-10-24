@@ -20,6 +20,7 @@ struct EditorCamera {
     Vec3 pivot;
     float yaw = 0.0f;
     float pitch = 0.0f;
+    float roll = 0.0f;
     float distance = 45.0f;
     float fov_degrees = 30.0f;
     bool perspective = true;
