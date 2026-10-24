@@ -1,6 +1,6 @@
 # 49. 编译缓存按内容哈希跨工作树共享，发布构建不吃它
 
-**状态：** 已接受（2026-10-24）。「跨工作树共享」那一半曾被作废一次，现由 [ADR-0056](0056-the-dependency-lines-cross-trees-with-the-cache.md) 恢复：键不带构建目录，回放里那几条外来绝对路径由启动器链里的改写者搬进本树。缓存本身、开关三档、便携构建不吃缓存仍然成立。
+**状态：** 已接受（2026-10-24）。「跨工作树共享」那一半曾被作废一次，现由 [ADR-0056](0056-the-dependency-lines-cross-trees-with-the-cache.md) 恢复，再由 [ADR-0058](0058-the-dependency-lines-come-from-showincludes.md) 收敛成两条：键不带构建目录，base_dir 把命令行抹成相对 cwd，命中回放天然落回本树。启动器链里那段改写器已经删掉，理由见 0058。缓存本身、开关三档、便携构建不吃缓存仍然成立。
 
 新建一棵工作树后的第一次 `mise run build` 不再付一整轮全量：构建入口在 configure 时把
 `CMAKE_CXX_COMPILER_LAUNCHER` / `CMAKE_C_COMPILER_LAUNCHER` 指给 ccache，缓存按「预处理后的源码 +
@@ -13,7 +13,7 @@
 build 那一步（起 `cl` 的是 ninja，挂在旁边没用）。开关、启动器、环境、读数各一份实现在
 `tools/compiler_cache.py`；三格旋钮在 `mise.toml` 的 `[env]` 里声明。
 
-跨树命中要三条成对成立（第三条由 ADR-0056 加，前两条是这里那两条）：
+跨树命中要两条成对成立（ADR-0056 当时还加了第三条，启动器链上的改写器；它在 ADR-0058 里删掉了）：
 
 ```
 CCACHE_BASEDIR=<这棵树的根>     树内的绝对路径在哈希输入里先抹成相对，两棵树的相对布局才一样
