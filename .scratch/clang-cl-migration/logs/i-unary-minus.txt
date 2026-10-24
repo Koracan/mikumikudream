@@ -1,0 +1,42 @@
+# what a unary minus on the SIMD scalar means: cl vs clang-cl (cl 14.51 / clang 23.1.4)
+
+The struct below reproduces btSimdScalar from third_party/bullet-2.76/src/BulletDynamics/ConstraintSolver/btSolverBody.h:86-131
+verbatim (union of __m128 + float[4], implicit operator __m128, operator const __m128, operator float),
+minus the operator+/operator* free functions that header also defines.
+
+## main.cpp
+    #include <intrin.h>
+    #include <cstdio>
+    
+    struct S {
+        S() {}
+        S(float fl) : m_vec128(_mm_set1_ps(fl)) {}
+        S(__m128 v) : m_vec128(v) {}
+        union { __m128 m_vec128; float m_floats[4]; };
+        __m128 get128() { return m_vec128; }
+        operator __m128() { return m_vec128; }
+        operator const __m128() const { return m_vec128; }
+        operator float() const { return m_floats[0]; }
+    };
+    
+    int main() {
+        float lanes[4] = {1.f, 2.f, 3.f, 4.f};
+        S s(_mm_loadu_ps(lanes));
+        S r = -s;
+        printf("%g %g %g %g\n", r.m_floats[0], r.m_floats[1], r.m_floats[2], r.m_floats[3]);
+        S sub = S(0.f) - s;
+        printf("%g %g %g %g\n", sub.m_floats[0], sub.m_floats[1], sub.m_floats[2], sub.m_floats[3]);
+        return 0;
+    }
+
+## cl /nologo /EHsc /O2 /std:c++17 main.cpp  (vcvars64, VS 18 cl 14.51.36231)
+    first line: S r = -s;  second line: S sub = S(0.f) - s;   s lanes = {1,2,3,4}
+    -1 -1 -1 -1
+    -1 -1 -1 -1
+    => MSVC resolves through operator float(): lane 0 negated, then broadcast by btSimdScalar(float).
+
+## clang-cl /nologo /EHsc /O2 -std:c++17 main.cpp
+    .dsh/lab/clang-sweep/unary_minus/main.cpp(18,11): error: use of overloaded operator '-' is ambiguous (operand type 'S')
+       18 |     S r = -s;
+          |           ^~
+    .dsh/lab/clang-sweep/unary_minus/main.cpp(18,11): note: built-in candidate operator-(float)
