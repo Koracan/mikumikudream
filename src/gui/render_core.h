@@ -83,6 +83,10 @@ struct RenderCoreFrame {
     std::vector<RenderCoreWire> in_the_world;
     //   世界线那一族的身份（显示声明）：变了才重建那一条线，没变就留着上一拍那一份。
     std::size_t world_line_identity = 0;
+    //   骨骼叠加层：世界坐标、随姿态每拍重建、不做深度遮挡（它要与前面那两族各走各的账）。
+    std::vector<RenderCoreWire> bone_overlay;
+    //   这一层自己的上限（生成它的那一处按它拒绝）：账上跟着它自己的两格一起报出去。
+    std::size_t bone_overlay_budget = 0;
     //   这一批的身份：顶点流按它决定重传还是命中（身份没变 = 姿态没变 = 那些字节已经在设备上）。
     std::string batch_identity;
     //   这一批蒙了几次（装配那一半数出来的那一格，这一格只是把它带到上传账里）。
@@ -157,6 +161,11 @@ class RenderCore {
     QRhiShaderResourceBindings *pixel_shader_resources_ = nullptr;
     QRhiGraphicsPipeline *world_wire_pipeline_ = nullptr;
     QRhiGraphicsPipeline *screen_wire_pipeline_ = nullptr;
+    //   骨骼叠加层那一条线：世界坐标的相机 uniform、不开深度测试；它自己的缓冲与顶点数只归它自己。
+    QRhiGraphicsPipeline *bone_wire_pipeline_ = nullptr;
+    QRhiBuffer *bone_wire_buffer_ = nullptr;
+    std::uint32_t bone_wire_vertices_ = 0;
+    std::uint32_t bone_wire_capacity_ = 0;
     QRhiBuffer *world_wire_buffer_ = nullptr;
     std::uint32_t world_wire_vertices_ = 0;
     QRhiBuffer *screen_wire_buffer_ = nullptr;

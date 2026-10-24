@@ -44,6 +44,11 @@ std::vector<OperatorParam> render_frame_params() {
          "draw the three world axes (default on); the headless entry only: the interactive entry draws"
          " the session's own display switches, so it refuses --axes by name instead of ignoring it",
          "", ParamType::Switch, kWayExecute},
+        {"bones", false,
+         "draw the selected model's skeleton over it, a cross per joint plus the parent links, the IK"
+         " targets and the selected bone (default off); the headless entry only: the interactive entry"
+         " draws the session's own display switches, so it refuses --bones by name instead of ignoring it",
+         "", ParamType::Switch, kWayExecute},
         {"output", true, "where the PNG is written (an empty path writes nothing); both entries write it", "",
          ParamType::Text, kWayInvoke | kWayExecute},
         {"device", false,
@@ -66,15 +71,19 @@ std::string render_frame_display_options(const Params &params, cpu_render::Displ
     struct One {
         const char *name;
         bool *cell;
+        Switch unspoken;
     };
-    //   缺省就是显示声明那一份（三项全 on）：这里不写第二份缺省。
+    //   缺省就是显示声明那一份（这里不写第二份缺省）：点了名的开关才把那一格换成点名的值。
     *out = cpu_render::DisplayOptions();
-    const One cells[] = {{"gizmo", &out->gizmo}, {"grid", &out->grid}, {"axes", &out->axes}};
+    const One cells[] = {{"gizmo", &out->gizmo, Switch::On},
+                         {"grid", &out->grid, Switch::On},
+                         {"axes", &out->axes, Switch::On},
+                         {"bones", &out->bones, Switch::Off}};
     for (const One &one : cells) {
         const auto at = params.find(one.name);
         const std::string given = at == params.end() ? std::string() : at->second;
-        Switch value = Switch::On;
-        if (!parse_switch_or_default(given, Switch::On, &value)) {
+        Switch value = one.unspoken;
+        if (!parse_switch_or_default(given, one.unspoken, &value)) {
             return std::string("render_frame takes ") + switch_expectation() + " for --" + one.name + ", and '" +
                    given + "' is not one of them; nothing was done";
         }

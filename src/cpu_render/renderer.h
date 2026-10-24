@@ -17,6 +17,13 @@ namespace cpu_render {
 constexpr const char *kCpuRendererName = "cpu";
 constexpr const char *kGpuRendererName = "gpu";
 
+// 世界坐标的一条线段。网格、坐标轴与骨骼叠加层的线段都装在它里面。
+struct OverlaySegment {
+    Vec3 from;
+    Vec3 to;
+    float colour[3];
+};
+
 // 借来的指针，调用期间有效。顶点已经是场景世界坐标（装配那一步把实例变换做过了）。
 struct RenderInstanceView {
     const float *vertices = nullptr;
@@ -41,6 +48,10 @@ struct RenderRequest {
     Vec3 eye;
     std::vector<RenderInstanceView> instances;
     DisplayOptions display;
+    //   骨骼叠加层那一条线（世界坐标、不做深度遮挡）：装配已经按开关给过它，两个渲染器照着画。
+    std::vector<OverlaySegment> bones;
+    //   那一条线自己的上限（生成它的那一处按它拒绝）：读数把它与顶点数一起报出去。
+    std::size_t bones_budget = 0;
 };
 
 struct RenderImage {

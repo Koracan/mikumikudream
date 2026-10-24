@@ -74,6 +74,18 @@ struct Canvas {
         if (z >= depth[at])
             return;
         depth[at] = z;
+        write(at, red, green, blue);
+    }
+
+    // 不做深度遮挡的那一条线层：它照写自己的像素，也不动深度（后面的东西与它无关，它不与谁争前后）。
+    void put_on_top(int x, int y, float red, float green, float blue) {
+        if (x < 0 || y < 0 || x >= width || y >= height)
+            return;
+        write(static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x), red, green,
+              blue);
+    }
+
+    void write(std::size_t at, float red, float green, float blue) {
         std::uint8_t *pixel = rgba8.data() + at * 4;
         pixel[0] = to_byte(red);
         pixel[1] = to_byte(green);
@@ -240,7 +252,8 @@ bool clip_to_the_canvas(ScreenSpan &span, int width, int height) {
     return false;
 }
 
-void draw_segment(Canvas &canvas, const Mat4 &view, const Mat4 &projection, const OverlaySegment &segment) {
+void draw_segment(Canvas &canvas, const Mat4 &view, const Mat4 &projection, const OverlaySegment &segment,
+                  bool depth_tested) {
     // 相机 z 就是透视投影的 w。裁在眼前极近处，剩下的交给深度：NDC z 在 [0,1] 之外的像素写不进来。
     constexpr float kInFrontOfTheEye = 1e-3f;
     Vec4 eye0 = transform4(view, segment.from.x, segment.from.y, segment.from.z);
@@ -281,8 +294,12 @@ void draw_segment(Canvas &canvas, const Mat4 &view, const Mat4 &projection, cons
     const int steps = static_cast<int>(std::ceil(std::fmax(std::fabs(dx), std::fabs(dy)))) + 1;
     for (int step = 0; step <= steps; step++) {
         const float t = static_cast<float>(step) / static_cast<float>(steps);
-        canvas.put(static_cast<int>(std::lround(span.x0 + dx * t)), static_cast<int>(std::lround(span.y0 + dy * t)),
-                   span.z0 + dz * t, segment.colour[0], segment.colour[1], segment.colour[2]);
+        const int x = static_cast<int>(std::lround(span.x0 + dx * t));
+        const int y = static_cast<int>(std::lround(span.y0 + dy * t));
+        if (depth_tested)
+            canvas.put(x, y, span.z0 + dz * t, segment.colour[0], segment.colour[1], segment.colour[2]);
+        else
+            canvas.put_on_top(x, y, segment.colour[0], segment.colour[1], segment.colour[2]);
     }
 }
 
@@ -352,7 +369,11 @@ RenderImage raster_the_frame(const RenderRequest &request) {
     }
 
     for (const OverlaySegment &segment : overlay_segments(request.display)) {
-        draw_segment(canvas, request.view, request.projection, segment);
+        draw_segment(canvas, request.view, request.projection, segment, true);
+    }
+    // 骨骼叠加层是第三条线层：世界坐标、最后画、不与谁争前后（它要读的是关节在哪，不是关节被什么挡住）。
+    for (const OverlaySegment &segment : request.bones) {
+        draw_segment(canvas, request.view, request.projection, segment, false);
     }
 
     image.ok = true;

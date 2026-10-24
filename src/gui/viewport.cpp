@@ -105,9 +105,10 @@ void Viewport::set_scene(ViewportScene scene) {
     update();
 }
 
-//   三个开关换了就要重交一遍：网格与坐标轴的线段是随这一批上传的，不是每帧现生成。
+//   四个开关换了就要重交一遍：网格、坐标轴与骨骼叠加层的线段是随这一批上传的，不是每帧现生成。
 void Viewport::set_display_options(const cpu_render::DisplayOptions &options) {
-    if (display_.gizmo == options.gizmo && display_.grid == options.grid && display_.axes == options.axes)
+    if (display_.gizmo == options.gizmo && display_.grid == options.grid && display_.axes == options.axes &&
+        display_.bones == options.bones)
         return;
     display_ = options;
     resources_dirty_ = true;
@@ -220,6 +221,17 @@ RenderCoreFrame Viewport::render_core_frame() {
         wire.colour[2] = segment.colour[2];
         frame.in_the_world.push_back(wire);
     }
+    //   骨骼叠加层那一条线由装配按开关与选中项生成（会话那一份），控件不自己再筛一遍。
+    for (const cpu_render::OverlaySegment &segment : scene_.bones) {
+        RenderCoreWire wire;
+        wire.from = segment.from;
+        wire.to = segment.to;
+        wire.colour[0] = segment.colour[0];
+        wire.colour[1] = segment.colour[1];
+        wire.colour[2] = segment.colour[2];
+        frame.bone_overlay.push_back(wire);
+    }
+    frame.bone_overlay_budget = scene_.bone_overlay_budget;
     const float to_device_pixels = width() > 0 && frame.pixels.width() > 0
                                        ? static_cast<float>(frame.pixels.width()) / static_cast<float>(width())
                                        : 1.0f;

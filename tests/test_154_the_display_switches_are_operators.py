@@ -70,14 +70,16 @@ EXPECTED_FACES = {
         "exact_params": True,
         "params": (("gizmo", "switch", False, ON_THE_SESSION_WAY),
                    ("grid", "switch", False, ON_THE_SESSION_WAY),
-                   ("axes", "switch", False, ON_THE_SESSION_WAY)),
+                   ("axes", "switch", False, ON_THE_SESSION_WAY),
+                   ("bones", "switch", False, ON_THE_SESSION_WAY)),
     },
     "render_frame": {
         "ways": ["execute", "invoke"],
         "exact_params": False,
         "params": (("gizmo", "switch", False, ON_THE_HEADLESS_WAY),
                    ("grid", "switch", False, ON_THE_HEADLESS_WAY),
-                   ("axes", "switch", False, ON_THE_HEADLESS_WAY)),
+                   ("axes", "switch", False, ON_THE_HEADLESS_WAY),
+                   ("bones", "switch", False, ON_THE_HEADLESS_WAY)),
     },
 }
 

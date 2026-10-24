@@ -54,6 +54,8 @@ Operator make_render_frame_operator() {
         gui::ViewportSceneRequest scene_request;
         scene_request.model_path = model_path;
         scene_request.motion_path = param_text(params, "motion");
+        //   骨骼叠加层那个开关与它同一条显示声明：装配按它决定这一批带不带那一条线。
+        scene_request.bones = display.bones;
         // 装配的缺省摆放（第二个实例沿 x +12）：留空会让两个实例叠在同一处。
         scene_request.instances_spec = gui::kDefaultInstancesSpec;
         for (const char *const name : {"start", "frame"}) {
