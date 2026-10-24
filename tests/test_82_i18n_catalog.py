@@ -369,7 +369,7 @@ class LanguageSelectionTest(unittest.TestCase):
                          titles["menu_titles"].split(","),
                          "the menu titles are not the %s column of the catalog: %s" % (code, describe(block)))
         case.assertEqual([text_of(case.table, "dock." + name, code) for name in
-                          ("outliner", "properties", "help")],
+                          ("structure", "properties", "help")],
                          titles["docks"].split("|"),
                          "the dock titles are not the %s column of the catalog: %s" % (code, describe(block)))
         case.assertEqual(status_label_expected(case.table, code), titles["status_label"],

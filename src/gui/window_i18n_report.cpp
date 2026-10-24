@@ -64,11 +64,11 @@ QString i18n_report(const QMainWindow &window, const QString &tag) {
         action_labels << (action != nullptr ? action->text() : QString::fromUtf8("-"));
     }
     const QString docks = flat(
-        QStringList{dock_title("mmdm_dock_outliner"), dock_title("mmdm_dock_properties"), dock_title("mmdm_dock_help")}
+        QStringList{dock_title("mmdm_dock_structure"), dock_title("mmdm_dock_properties"), dock_title("mmdm_dock_help")}
             .join(QLatin1Char('|')));
-    const QTreeWidget *tree = window.findChild<QTreeWidget *>(QString::fromUtf8("mmdm_outliner_tree"));
-    const QString outliner_kind = flat(tree != nullptr && tree->topLevelItemCount() > 0 ? tree->topLevelItem(0)->text(1)
-                                                                                        : QString::fromUtf8("-"));
+    const QTreeWidget *tree = window.findChild<QTreeWidget *>(QString::fromUtf8("mmdm_structure_tree"));
+    const QString structure_kind = flat(
+        tree != nullptr && tree->topLevelItemCount() > 0 ? tree->topLevelItem(0)->text(1) : QString::fromUtf8("-"));
     const QString panels =
         QStringList{
             QStringLiteral("properties_state=") + child_label("mmdm_properties_state"),
@@ -78,7 +78,7 @@ QString i18n_report(const QMainWindow &window, const QString &tag) {
             QStringLiteral("timeline_data=") + child_label("mmdm_timeline_data"),
             QStringLiteral("timeline_play=") + child_button("mmdm_timeline_play"),
             QStringLiteral("timeline_play_tip=") + child_tip("mmdm_timeline_play"),
-            QStringLiteral("outliner_kind=") + outliner_kind,
+            QStringLiteral("structure_kind=") + structure_kind,
             QStringLiteral("progress_tip=") + child_tip("mmdm_progress"),
             QStringLiteral("progress_cancel=") + child_button("mmdm_progress_cancel"),
             QStringLiteral("progress_cancel_tip=") + child_tip("mmdm_progress_cancel"),

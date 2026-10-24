@@ -8,7 +8,7 @@
 #（行尾规则在本目录的 .gitattributes 里，见 ADR-0016）。
 #
 # 这一份管的是窗口这一层的全部界面文本：菜单与动作（含状态提示）、面板与窗口标题、
-# 按钮与树表头、状态栏语言格，以及时间轴 / 属性面板 / 大纲面板自己印在控件上的那几句。
+# 按钮与树表头、状态栏语言格，以及时间轴 / 属性面板 / 结构视图自己印在控件上的那几句。
 # 导出那一格的文案是独立的两条 key：export.progress.cancel 是进度条那一句里的尾注、export.cancel
 # 与 export.cancel_tooltip 是进度旁边那个取消控件自己那两句 —— 判据（tests/test_68_export_progress.py）
 # 从目录读它们，不手抄（控件文案随语言变，判据不许跟机器区域走）。
@@ -95,8 +95,8 @@ action_tip.view_gizmo	en	View: the three handles over the selected bone in the v
 action_tip.view_gizmo	zh	View：视口里选中骨骼上那三个手柄的显隐（开 / 关）
 action_tip.view_grid	en	View: the world grid on the ground in the viewport - turn it on / off
 action_tip.view_grid	zh	View：视口里地面上那张世界网格的显隐（开 / 关）
-action_tip.view_panels	en	View: show/hide the panels (the outliner and the properties docks)
-action_tip.view_panels	zh	View：面板（大纲 + 属性两个 dock）的显隐
+action_tip.view_panels	en	View: show/hide the panels (the structure view and the properties docks)
+action_tip.view_panels	zh	View：面板（结构视图 + 属性两个 dock）的显隐
 action_tip.view_physics	en	View: physics preview (on/off). It switches the session profile: on = stable (physics really advances), off = none (pure FK/IK). The current state is in the profile= / physics= fields of the status bar and in Help -> About.
 action_tip.view_physics	zh	View：物理预览（开/关）。切的是会话的 profile：开 = stable（kAppSessionProfileDefault，真的推进物理）；关 = none（纯 FK/IK）。当前状态见状态栏那一行的 profile= / physics= 两格，以及 Help → 关于。
 action_tip.view_preview_export	en	View: export preview (the world runs continuously from the start frame to the frame you stand on, bit-for-bit reproducible; delivery and criteria read this one). The current state is in the preview= cell of the status bar line.
@@ -117,8 +117,6 @@ dock.console	en	Python console
 dock.console	zh	Python 控制台
 dock.help	en	Help
 dock.help	zh	帮助
-dock.outliner	en	Outliner
-dock.outliner	zh	大纲
 dock.properties	en	Properties
 dock.properties	zh	属性
 dock.structure	en	Structure
@@ -151,16 +149,6 @@ menu.help	en	Help
 menu.help	zh	帮助
 menu.view	en	View
 menu.view	zh	视图
-outliner.column.object	en	Object
-outliner.column.object	zh	对象
-outliner.column.type	en	Type
-outliner.column.type	zh	类型
-outliner.row.bone	en	Bone
-outliner.row.bone	zh	骨
-outliner.row.bone_ik	en	Bone (IK)
-outliner.row.bone_ik	zh	骨（IK）
-outliner.row.model	en	PMX model
-outliner.row.model	zh	PMX 模型
 prop.component.px	en	Position X (key space: one of the three numbers in a VMD key)
 prop.component.px	zh	位置 X
 prop.component.py	en	Position Y
@@ -265,12 +253,12 @@ readme.walkthrough.note.help_about	en	version / Qt / platform / licences and whe
 readme.walkthrough.note.help_about	zh	版本 / Qt/ 平台 / 许可与源码获取路径
 readme.walkthrough.note.help_usage	en	show the same copy as the command line --help in the Help panel at the bottom of the window (scrollable, selectable), and that status-bar line takes the same text; under a headless (offscreen) run the panel does not light up - the conclusion goes to the status bar and the command log only
 readme.walkthrough.note.help_usage	zh	把与命令行 --help 同一份的用法显示在窗口底部的「帮助 / Help」面板里（可滚动、可选中），状态栏那一行也接上同一段文本；无头（offscreen）下不亮面板 —— 结论只进状态栏与命令日志
-readme.walkthrough.note.import_pmx	en	pick a .pmx to install a model (it is drawn in the viewport and its bones are listed in the outliner)
-readme.walkthrough.note.import_pmx	zh	选一个 .pmx 装上模型（视口里画出来、大纲里列出骨头）
+readme.walkthrough.note.import_pmx	en	pick a .pmx to install a model (it is drawn in the viewport and its bones are listed in the structure view)
+readme.walkthrough.note.import_pmx	zh	选一个 .pmx 装上模型（视口里画出来、结构视图里列出骨头）
 readme.walkthrough.note.import_vmd	en	pick a .vmd to load motion into this session (there are frames to scrub on the timeline at the bottom)
 readme.walkthrough.note.import_vmd	zh	选一个 .vmd 把动作装进这个会话（底部时间轴上有帧可擦了）
-readme.walkthrough.note.keypose	en	click a bone in the outliner on the left first, then write the pose you see at this frame as a key
-readme.walkthrough.note.keypose	zh	先在左边大纲里点一根骨，再把这一帧看见的姿态写成键
+readme.walkthrough.note.keypose	en	click a bone in the structure view on the left first, then write the pose you see at this frame as a key
+readme.walkthrough.note.keypose	zh	先在左边结构视图里点一根骨，再把这一帧看见的姿态写成键
 readme.walkthrough.note.new_project	en	clear the session
 readme.walkthrough.note.new_project	zh	清空会话
 readme.walkthrough.note.open_project	en	open a project file saved earlier: the model references and the embedded motion come back together, and the cursor lands on the frame that was saved
@@ -291,8 +279,8 @@ readme.walkthrough.note.view_gizmo	en	draw the three handles over the selected b
 readme.walkthrough.note.view_gizmo	zh	在选中的骨骼上画那三个手柄，或者不画
 readme.walkthrough.note.view_grid	en	draw the world grid on the ground, or leave it out
 readme.walkthrough.note.view_grid	zh	在地面上画那张世界网格，或者不画
-readme.walkthrough.note.view_panels	en	show / hide the panels on the left (outliner + properties)
-readme.walkthrough.note.view_panels	zh	显示 / 隐藏左边的面板（大纲 + 属性）
+readme.walkthrough.note.view_panels	en	show / hide the panels on the left (structure view + properties)
+readme.walkthrough.note.view_panels	zh	显示 / 隐藏左边的面板（结构视图 + 属性）
 readme.walkthrough.note.view_physics	en	turn this session's physics preview on / off: on = really advance the physics with the stable profile (the same one the export and the command-line bake use by default), off = pure FK / IK (none). The current state is on that status-bar line (profile= / physics=); flipping it once rebuilds the session with the new profile (the undo stack and the selection are cleared)
 readme.walkthrough.note.view_physics	zh	开 / 关这个会话的物理预览：开 = 用 stable 那份 profile 真的推进物理（与导出、与命令行 bake 的默认同一份），关 = 纯 FK / IK（none）。当前状态看状态栏那一行（profile= / physics=）；切一次 = 用新 profile 重建会话（撤销栈与选择清空）
 readme.walkthrough.note.view_preview_export	en	switch this session to the export preview: the world runs continuously from the start frame to the frame you stand on, bit for bit reproducible - what delivery and the criteria read. The live cell is in the preview= field of the status bar line.

@@ -321,19 +321,16 @@ void print_panel_evidence(mmdm::gui::MainWindow &window, std::size_t index, cons
                 outcome.pose.problem.empty() ? live.pose_line.c_str() : outcome.pose.problem.c_str());
 }
 
-void print_outline_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome) {
-    const mmdm::gui::OutlinerPanel *panel = window.outliner();
-    const mmdm::gui::AppState state = window.session().state();
-    const int rows = panel != nullptr ? panel->rows_in_widget() : 0;
-    const int selected_row = panel != nullptr ? panel->selected_row() : -1;
-    const int row_bone = panel != nullptr ? panel->selected_bone() : -2;
-    const std::string name = panel != nullptr ? panel->selected_name() : std::string();
-    const bool rows_matched = rows == static_cast<int>(state.bones) + 1;
-    const bool matched = row_bone == state.selected_bone;
-    std::printf("[OUTLINE] window op %zu rows=%d session_bones=%zu rows_matched=%d selected_row=%d "
-                "row_bone=%d conclusion_bone=%d selected_name='%s' matched=%d\n",
-                index, rows, state.bones, rows_matched ? 1 : 0, selected_row, row_bone, state.selected_bone,
-                name.c_str(), matched ? 1 : 0);
+void print_structure_evidence(mmdm::gui::MainWindow &window, std::size_t index) {
+    mmdm::gui::StructureView *view = window.structure();
+    mmdm::gui::StructureView::LiveReading reading;
+    if (view != nullptr)
+        reading = view->live_reading(window.session());
+    std::printf("[STRUCTURE] window op %zu rows=%zu row_model_rows=%zu identities_match=%d has_selection=%d "
+                "selected_identity='%s' session_identity='%s' selection_matches=%d\n",
+                index, reading.rows, reading.row_model_rows, reading.identities_match_the_row_model ? 1 : 0,
+                reading.has_selection ? 1 : 0, reading.selected_identity.c_str(),
+                reading.session_selected_identity.c_str(), reading.selection_matches_the_session ? 1 : 0);
 }
 
 void print_gizmo_evidence(mmdm::gui::MainWindow &window, std::size_t index, const mmdm::gui::AppOutcome &outcome,
@@ -741,7 +738,7 @@ StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_
     print_help_evidence(window, index, outcome);
     print_physics_evidence(window, index);
     print_panel_evidence(window, index, outcome);
-    print_outline_evidence(window, index, outcome);
+    print_structure_evidence(window, index);
     report.conclusion_upload_sha256 =
         outcome.upload_scene.ok ? viewport_scene_digest(outcome.upload_scene) : std::string();
     print_gizmo_evidence(window, index, outcome, report.conclusion_upload_sha256);

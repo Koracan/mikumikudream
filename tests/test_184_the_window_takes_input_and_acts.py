@@ -51,7 +51,7 @@ CELL_PARAMS = "params"
 #: view_mouse 多一格 shift：shift+middle 是 pan、plain middle 是 orbit 是产品既有的事实（test_66 钉着），
 #: 不装这一格就等于把 pan 从两个出口里一起删掉。实测过，与票面表的这一处差写在回报里。
 THE_EIGHT = (
-    ("outline_row", (("row", True, "integer", ()),)),
+    ("structure_row", (("row", True, "text", ()),)),
     ("view_mouse", (("phase", True, "text", ("press", "move", "release", "wheel")),
                     ("button", False, "text", ("left", "middle", "right")),
                     ("x", False, "number", ()),
@@ -235,10 +235,10 @@ say("SAID play0", said("play", ticks=0))
 say("SAID playminus", said("play", ticks=-2))
 say("SAID action", said("trigger_action", action="no_such_action_at_all"))
 say("SAID key", said("viewport_key", key="z"))
-say("SAID outline7", said("outline_row", row=7))
-for row in (3, 4):
-    say("OUTLINE %d" % row, said("outline_row", row=row))
-    say("STATE %d" % row, cell())
+say("SAID structure9", said("structure_row", row="bone:9"))
+for row in ("model:0", "bone:2", "bone:3"):
+    say("STRUCTURE %s" % row, said("structure_row", row=row))
+    say("STATE %s" % row, cell())
 say("SAID gizmo", said("viewport_key", key="g"))
 say("STATE aftergizmo", cell())
 say("SAID trigger", said("trigger_action", action="mmdm_action_view_viewport"))
@@ -313,8 +313,8 @@ def states(proc):
     return tagged(proc, "STATE")
 
 
-def outlines(proc):
-    return tagged(proc, "OUTLINE")
+def structures(proc):
+    return tagged(proc, "STRUCTURE")
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -370,23 +370,28 @@ def console_ledger_problems(row):
     return problems
 
 
-def outline_problems(answer, state, wanted_row):
-    """点第 r 行要真的落到第 r 行上（0 是模型行，r 是骨 r-1）。"""
+def structure_problems(answer, state, wanted_identity):
+    """按身份点一行要真的落到那一行上：bone:<index> 是那根骨，model:0 是模型本身（selected_bone=-1）。"""
     if not isinstance(answer, dict) or not answer.get("ok"):
-        return ["outline_row(%d) did not answer ok: %r" % (wanted_row, answer)]
+        return ["structure_row(%r) did not answer ok: %r" % (wanted_identity, answer)]
     data = answer.get("data") or {}
     problems = []
-    if data.get("landed") != "select_bone":
-        problems.append("outline_row(%d) landed %r and a click on a row lands on the selection"
-                        % (wanted_row, data.get("landed")))
+    if data.get("landed") != "select_row":
+        problems.append("structure_row(%r) landed %r and a click on a row lands on the session's own selection"
+                        % (wanted_identity, data.get("landed")))
     if state is None:
-        return problems + ["the state document was not read after outline_row(%d): nothing to compare to"
-                           % wanted_row]
+        return problems + ["the state document was not read after structure_row(%r): nothing to compare to"
+                           % (wanted_identity,)]
     selected = state.get("selected_bone")
-    landed_row = None if selected is None else int(selected) + 1
-    if landed_row != wanted_row:
-        problems.append("it asked for row %d and the selection is bone %r, which is row %r: a click has to land"
-                        " on the row that really is there" % (wanted_row, selected, landed_row))
+    if wanted_identity == "model:0":
+        if selected is None or int(selected) != -1:
+            problems.append("it asked for the model row and the selection is bone %r: the model row selects"
+                            " the model itself, not a bone" % (selected,))
+        return problems
+    wanted_bone = int(wanted_identity.split(":", 1)[1])
+    if selected is None or int(selected) != wanted_bone:
+        problems.append("it asked for the row %r and the selection is bone %r: a click has to land on the row"
+                        " that really is there" % (wanted_identity, selected))
     return problems
 
 
@@ -429,7 +434,7 @@ class TheEightNamesAreOnTheMachineReadableExitTest(unittest.TestCase):
 
 
 class TheWholeStringOfOpsOnThisTreeTest(unittest.TestCase):
-    """这一棵自己走完整串（装载 / 大纲 / 视口鼠标 / 手柄键 / 菜单 / 播放 / 关闭）。
+    """这一棵自己走完整串（装载 / 结构视图 / 视口鼠标 / 手柄键 / 菜单 / 播放 / 关闭）。
 
     两臂对照（冻结的旧二进制 vs 这一棵）是一次性验收，读过就记在票面与 ADR 里，不进测试：拿旧二进制当裁判，
     以后任何一次产品改动都要先通过一个已经不属于这棵树的形状，那不是判据，是枷锁。
@@ -438,7 +443,7 @@ class TheWholeStringOfOpsOnThisTreeTest(unittest.TestCase):
     ACTS = [
         ("open_model", {"path": FIXTURE_MODEL}),
         ("open_motion", {"path": FIXTURE_MOTION}),
-        ("outline_row", {"row": 3}),
+        ("structure_row", {"row": "bone:2"}),
         ("select_bone", {"index": 1}),
         ("view_mouse", {"phase": "press", "button": "middle", "x": 300, "y": 250}),
         ("view_mouse", {"phase": "move", "x": 400, "y": 300}),
@@ -509,21 +514,25 @@ class TheRefusalsNameWhatWasAskedTest(unittest.TestCase):
         cls.proc = calls_run()
         cls.said = answers(cls.proc)
         cls.states = states(cls.proc)
-        cls.outlines = outlines(cls.proc)
+        cls.structures = structures(cls.proc)
 
-    def test_a_row_that_is_not_there_is_refused_by_number(self):
-        row = self.said.get("outline7")
-        self.assertIsNotNone(row, "the script printed no reading for outline_row(7): %s"
+    def test_a_row_that_is_not_there_is_refused_by_name(self):
+        row = self.said.get("structure9")
+        self.assertIsNotNone(row, "the script printed no reading for structure_row('bone:9'): %s"
                              % fold(text_of(self.proc)))
         self.assertTrue(row.get("refused"), "a row that is not there was accepted: %r" % (row,))
         text = row.get("said") or ""
-        self.assertIn("row 7", text, "the refusal does not name the row it was asked for: %s" % text)
+        self.assertIn("bone:9", text, "the refusal does not name the row it was asked for: %s" % text)
         self.assertIn("NOT exist", text, "the refusal does not say the row is not there: %s" % text)
 
-    def test_the_click_lands_on_the_row_that_really_is_there(self):
-        for row in (3, 4):
-            problems = outline_problems(self.outlines.get(str(row)), self.states.get(str(row)), row)
+    def test_a_bone_row_clicked_by_identity_selects_that_bone(self):
+        for identity in ("bone:2", "bone:3"):
+            problems = structure_problems(self.structures.get(identity), self.states.get(identity), identity)
             self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_model_row_clicked_by_identity_selects_the_model_itself(self):
+        problems = structure_problems(self.structures.get("model:0"), self.states.get("model:0"), "model:0")
+        self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_key_no_widget_took_is_refused_and_says_so(self):
         row = self.said.get("key")

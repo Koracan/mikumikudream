@@ -3,7 +3,6 @@
 #include "control/host.h"
 #include "session/app_session.h"
 #include "gui/console_panel.h"
-#include "gui/outliner.h"
 #include "gui/properties_panel.h"
 #include "gui/structure_view.h"
 #include "gui/usage_text.h"
@@ -25,7 +24,6 @@ class QPlainTextEdit;
 class QProgressBar;
 class QStatusBar;
 class QToolButton;
-class QTreeWidget;
 
 namespace mmdm {
 namespace gui {
@@ -66,7 +64,6 @@ class MainWindow : public QMainWindow {
 
     mmdm::SessionHost &host() { return host_; }
 
-    OutlinerPanel *outliner() const { return outliner_.get(); }
     StructureView *structure() const { return structure_.get(); }
     PropertiesPanel *properties() const { return properties_.get(); }
     ConsolePanel *console() const { return console_.get(); }
@@ -200,11 +197,9 @@ class MainWindow : public QMainWindow {
     int pane_step_ = 0;
     bool pane_step_fired_ = false;
     TimelinePanel *timeline_ = nullptr;
-    QDockWidget *dock_outliner_ = nullptr;
     QDockWidget *dock_structure_ = nullptr;
     StructureTree *structure_tree_ = nullptr;
     QDockWidget *dock_properties_ = nullptr;
-    QTreeWidget *outliner_tree_ = nullptr;
     QStatusBar *status_ = nullptr;
     QToolButton *status_language_ = nullptr;
     QLabel *status_port_ = nullptr;
@@ -221,7 +216,6 @@ class MainWindow : public QMainWindow {
     std::function<void(const AppExportProgress &)> export_progress_observer_;
     ExportProgressFeedback export_feedback_;
     std::string export_progress_mode_;
-    std::unique_ptr<OutlinerPanel> outliner_;
     std::unique_ptr<StructureView> structure_;
     std::unique_ptr<PropertiesPanel> properties_;
 };

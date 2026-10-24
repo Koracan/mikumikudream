@@ -62,12 +62,6 @@ CAPABILITY_LIST = (
                "the timeline's slider and its frame / time fields move the session's cursor to a frame:"
                " set_frame moves that same cursor (the panel additionally runs the world so it can draw,"
                " which is the panel's own business)"),
-    Capability("outliner.bone_row", "select_bone",
-               "clicking a bone row in the outliner selects that bone: select_bone takes the bone index"
-               " and selects it"),
-    Capability("outliner.model_row", "select_model",
-               "clicking the outliner's first row selects the model itself instead of a bone:"
-               " select_model is that selection with no bone in it"),
     Capability("structure.row", "select_row",
                "clicking a bone or model row in the structure view selects what that row stands for:"
                " select_row takes the row's identity (not its visible position) and runs the same session"
@@ -121,7 +115,7 @@ CAPABILITY_LIST = (
                "the View menu's timeline row shows or hides the timeline panel: the same toggle_panel"
                " row, with panel='timeline'"),
     Capability("view.toggle_panels", "toggle_panel",
-               "the View menu's panels row shows or hides the outliner and the properties docks: the"
+               "the View menu's panels row shows or hides the structure view and the properties docks: the"
                " same toggle_panel row, with panel='panels'"),
     Capability("view.toggle_console", "toggle_panel",
                "the View menu's console row shows or hides the Python console dock: the same toggle_panel"

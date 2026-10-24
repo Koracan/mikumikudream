@@ -48,7 +48,7 @@ CONSOLE_OPERATOR = "console"
 UNDO_ACTION = "mmdm_action_undo"
 REDO_ACTION = "mmdm_action_redo"
 SET_FRAME_7 = "mmdm.invoke_operator('set_frame', frame=7)['data']"
-OUTLINE_ROW_2 = "mmdm.invoke_operator('outline_row', row=2)['data']"
+STRUCTURE_ROW_1 = "mmdm.invoke_operator('structure_row', row='bone:1')['data']"
 SCRIPT_ENTRY = "python"
 
 # 那两句具名拒绝只有一处实现：判据不抄它们，只把两个前端读到的逐字比
@@ -421,7 +421,7 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
                           "mmdm.invoke_operator('set_frame', frame=7)['data']",
                           "mmdm.invoke_operator('select_bone', index=1)['data']",
                           "mmdm.invoke_operator('keypose', bone=None, frame=3)['data']")]
-        cls.ops += [SET_FRAME_7, OUTLINE_ROW_2, trigger(UNDO_ACTION),
+        cls.ops += [SET_FRAME_7, STRUCTURE_ROW_1, trigger(UNDO_ACTION),
                     console_call("mmdm.invoke_operator('dump_bones', output=%r)['data']" % cls.bones),
                     trigger(REDO_ACTION), console_call("mmdm.invoke_operator('undo')['data']")]
         rm(cls.bones)
@@ -447,13 +447,14 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         self.assertEqual(timeline["state_fields"].get("frame"), "7",
                          "the next window-native op (the timeline path) does not read frame 7 => those are two sessions")
 
-    def test_selecting_a_bone_is_the_same_selection_the_outliner_makes(self):
+    def test_selecting_a_bone_is_the_same_selection_the_structure_view_makes(self):
         after = self.state_at(self.console_indexes()[2])
         self.assertEqual(after.get("selected_bone"), "1",
                          "the window reading did not follow the console selecting bone 1")
-        outline = [row for row in self.rows if row["action"] == "mmdm_outliner_tree"][0]
-        self.assertEqual(outline["state_fields"].get("selected_bone"), "1",
-                         "row 2 of the outline did not select bone 1 (the two paths do not select the same thing)")
+        structure = [row for row in self.rows if row["action"] == "mmdm_structure_tree"][0]
+        self.assertEqual(structure["state_fields"].get("selected_bone"), "1",
+                         "the structure view's bone:1 row did not select bone 1 (the two paths do not select"
+                         " the same thing)")
 
     def test_the_undo_stack_is_the_one_the_menu_path_uses(self):
         pressed = self.state_at(self.console_indexes()[3])

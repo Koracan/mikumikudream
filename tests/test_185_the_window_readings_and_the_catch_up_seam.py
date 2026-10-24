@@ -14,14 +14,14 @@
     "一次调用一行账"那条判词拒的；viewport_ledger 在没有真窗口时具名拒绝，拒绝里说清为什么空账不是绿。
 三、"控件那一侧 vs 状态那一侧"写成两条算子答案的相等：一台真显示窗口上做完一串动作，逐格比
     widgets 那一侧与 state 那一侧；红时点名是哪一格不等。反证：同一串动作在
-    $MMDM_WINDOW_SYNC_HALF=off 的那一台上必须红，而且必须点名 outline.rows —— 这一格就是
-    "把大纲行数报成会话骨数"那种自证式答案过不去的地方（控件行与状态分别读，改一处不许两边一起变）。
+    $MMDM_WINDOW_SYNC_HALF=off 的那一台上必须红，而且必须点名 timeline.frame —— 这一格就是
+    "把游标报成会话帧"那种自证式答案过不去的地方（控件那一侧与状态那一侧分别读，改一处不许两边一起变）。
 四、flush 的答案在真窗口上判得住：dirty / frames / identity / batch_sha256 / uploads 与那一批真上传
     一致（真上传账从 viewport_ledger 那条读数来，不从 flush 自己那几句话来）。反证：把 flush 的
     identity 换成这一拍之前那一批（"报成已跟上而画的是旧帧"）喂进同一个判定函数，红并点名 identity。
 五、assemble 不再是一个名字：拿它当算子名调用得到"没有这条算子"那一档；同一批装配只剩 appearance。
 六、控制端口那条只读请求收的字段 / 块名 / 限额一格不变（用既有那套 set_problems 与字段表判），
-    mmdm.control 仍是 /7；多出来的格是加法（七族都在，原来那四格一个不少）。
+    mmdm.control 仍是 /7；多出来的格是加法（六族都在，原来那四格一个不少）。
 
 票 09 削过（控件那一半）与票 10 削过（让画面跟上那条缝那一半）：原来控件这一半判十四条，其中
 「四条读数的声明」与「声明被改坏时要红」合成一条（反证带在同一条里），「读数不写账」与「它不是被那条
@@ -64,10 +64,9 @@ PARAMETER_TABLES = {
 
 READINGS = tuple(sorted(PARAMETER_TABLES))
 
-#: 七族各自那几格（票 06 要的：大纲行、属性面板字段、帮助面板文本、console 执行计数、
+#: 六族各自那几格（票 06 要的：属性面板字段、帮助面板文本、console 执行计数、
 #: 视口那一批的 identity / 摘要 / 尺寸、时间轴游标与区间、像素证据）。
-THE_SEVEN_FAMILIES = (
-    ("outline", ("rows", "selected_row", "selected_bone", "selected_name", "wired")),
+THE_SIX_FAMILIES = (
     ("properties", ("has_bone", "bone", "bone_name", "frame", "fields", "pose_line", "values")),
     ("help", ("bytes", "lines", "sha256", "panel_visible", "display")),
     ("console", ("visible", "executions", "text_sha256")),
@@ -236,25 +235,19 @@ def accounting_problems(before, after, name):
 
 def the_cells(widgets, state):
     """控件那一侧与状态那一侧要相等的那几张格：(名字, 控件那一侧, 状态那一侧)。"""
-    outline = widgets.get("outline") or {}
     properties = widgets.get("properties") or {}
     timeline = widgets.get("timeline") or {}
     #   画面那一批（viewport.frame / identity）不在下面这张表里：同步那一半只让控件格子跟上，画面那一半
     #   是"GPU 真收下那一批"，由 flush 与被驱动的那一侧决定（本模块另有三条判据判它）。
-    bones = state.get("bones")
     cells = [
-        ("outline.rows", outline.get("rows"), None if bones is None else int(bones) + 1),
-        ("outline.selected_bone", outline.get("selected_bone"), state.get("selected_bone")),
         ("properties.bone", properties.get("bone"), state.get("selected_bone")),
         ("timeline.frame", timeline.get("frame"), state.get("frame")),
         ("timeline.start_frame", timeline.get("start_frame"), state.get("start_frame")),
         ("timeline.end_frame", timeline.get("end_frame"), state.get("end_frame")),
     ]
-    #   这两格只在"有一根骨被选中"时才是同一件事：没有选中时面板说的是整份会话，大纲说的是第 0 行
-    #   （模型那一行），拿它们与"选中哪一根骨"比就是拿两件不同的事比。
+    #   这一格只在"有一根骨被选中"时才是同一件事：没有选中时面板说的是整份会话，
+    #   拿它与"选中哪一根骨"比就是拿两件不同的事比。
     if int(state.get("selected_bone", -1)) >= 0:
-        cells.append(("outline.selected_name", outline.get("selected_name"),
-                      state.get("selected_bone_name")))
         cells.append(("properties.bone_name", properties.get("bone_name"),
                       state.get("selected_bone_name")))
     if properties.get("has_bone") is True:
@@ -272,9 +265,6 @@ def widget_state_problems(widgets, state, label):
     if not state.get("has_session"):
         return ["%s: this window has no session, so 'the widgets hold the session' would be judged"
                 " against nothing" % label]
-    if not state.get("bones"):
-        return ["%s: the session has no bone at all, so the outline's row count cannot move with it"
-                % label]
     for name, here, there in the_cells(widgets, state):
         if here is None or there is None:
             problems.append("%s: %s is missing on one side (%r on the widget side, %r on the state"
@@ -458,7 +448,6 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
         walked = []
         extra = {}
         try:
-            extra["empty_rows"] = (data_of(asked(port, "widgets")).get("outline") or {}).get("rows")
             open_the_session(port)
             walked.append(("open", data_of(asked(port, "widgets")), data_of(asked(port, "state"))))
             the_export_preview(port)
@@ -495,20 +484,14 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
         self.assertTrue(self.walked, "that window answered nothing at all")
         self.assertEqual(self.problems, [], "\n".join(self.problems))
         for name, widgets, _state in self.walked:
-            print("[T185] after %-12s outline.rows=%r timeline.frame=%r"
-                  % (name, (widgets.get("outline") or {}).get("rows"),
-                     (widgets.get("timeline") or {}).get("frame")))
+            print("[T185] after %-12s timeline.frame=%r properties.bone=%r"
+                  % (name, (widgets.get("timeline") or {}).get("frame"),
+                     (widgets.get("properties") or {}).get("bone")))
 
         frames = [int((widgets.get("timeline") or {}).get("frame") or -1)
                   for _name, widgets, _state in self.walked]
-        rows = [int((widgets.get("outline") or {}).get("rows") or -1)
-                for _name, widgets, _state in self.walked]
         self.assertEqual(frames[-1], FAR_FRAME,
                          "the timeline cursor never followed the frame this run set: %r" % (frames,))
-        self.assertGreater(rows[-1], int(self.extra["empty_rows"] or 0),
-                           "the outline's row count never moved while the model was opened: it was"
-                           " %r before the model and %r after every step"
-                           % (self.extra["empty_rows"], rows))
 
     def test_taking_the_catch_up_seam_away_goes_red_and_names_the_cells(self):
         self.assertTrue(self.broken_problems,
@@ -516,9 +499,9 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
                         " - and a widget side computed from the state side would pass it forever"
                         % SYNC_HALF_ENV)
         named = "\n".join(self.broken_problems)
-        self.assertIn("outline.rows", named,
-                      "the counter-proof has to name the outline's own row count (that is where"
-                      " 'the outline has as many rows as the session has bones' would hide): %s"
+        self.assertIn("timeline.frame", named,
+                      "the counter-proof has to name the widget's own cursor (that is where"
+                      " 'the cursor is the session frame' would hide): %s"
                       % named[:1200])
         print("[T185] counter-proof arm ($%s=off): red as it must be -- %s"
               % (SYNC_HALF_ENV, named[:900]))
@@ -545,7 +528,6 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
         walked = []
         extra = {}
         try:
-            extra["empty_rows"] = (data_of(asked(port, "widgets")).get("outline") or {}).get("rows")
             open_the_session(port)
             walked.append(("open", data_of(asked(port, "widgets")), data_of(asked(port, "state"))))
             the_export_preview(port)
@@ -582,20 +564,14 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
         self.assertTrue(self.walked, "that window answered nothing at all")
         self.assertEqual(self.problems, [], "\n".join(self.problems))
         for name, widgets, _state in self.walked:
-            print("[T185] after %-12s outline.rows=%r timeline.frame=%r"
-                  % (name, (widgets.get("outline") or {}).get("rows"),
-                     (widgets.get("timeline") or {}).get("frame")))
+            print("[T185] after %-12s timeline.frame=%r properties.bone=%r"
+                  % (name, (widgets.get("timeline") or {}).get("frame"),
+                     (widgets.get("properties") or {}).get("bone")))
 
         frames = [int((widgets.get("timeline") or {}).get("frame") or -1)
                   for _name, widgets, _state in self.walked]
-        rows = [int((widgets.get("outline") or {}).get("rows") or -1)
-                for _name, widgets, _state in self.walked]
         self.assertEqual(frames[-1], FAR_FRAME,
                          "the timeline cursor never followed the frame this run set: %r" % (frames,))
-        self.assertGreater(rows[-1], int(self.extra["empty_rows"] or 0),
-                           "the outline's row count never moved while the model was opened: it was"
-                           " %r before the model and %r after every step"
-                           % (self.extra["empty_rows"], rows))
 
     def test_taking_the_catch_up_seam_away_goes_red_and_names_the_cells(self):
         self.assertTrue(self.broken_problems,
@@ -603,9 +579,9 @@ class TheWidgetsMatchTheStateTest(unittest.TestCase):
                         " - and a widget side computed from the state side would pass it forever"
                         % SYNC_HALF_ENV)
         named = "\n".join(self.broken_problems)
-        self.assertIn("outline.rows", named,
-                      "the counter-proof has to name the outline's own row count (that is where"
-                      " 'the outline has as many rows as the session has bones' would hide): %s"
+        self.assertIn("timeline.frame", named,
+                      "the counter-proof has to name the widget's own cursor (that is where"
+                      " 'the cursor is the session frame' would hide): %s"
                       % named[:1200])
         print("[T185] counter-proof arm ($%s=off): red as it must be -- %s"
               % (SYNC_HALF_ENV, named[:900]))

@@ -80,11 +80,11 @@ PROPS = re.compile(
     r"frame=(?P<frame>-?[0-9]+) has_bone=(?P<has_bone>[01]) fields=(?P<fields>[0-9]+) "
     r"matched=(?P<matched>[01]) live=\[(?P<live>[^\]]*)\] conclusion=\[(?P<conclusion>[^\]]*)\] "
     r"pose_line=(?P<pose_line>.*)$")
-OUTLINE = re.compile(
-    r"^\[OUTLINE\] window op (?P<index>[0-9]+) rows=(?P<rows>[0-9]+) session_bones=(?P<session_bones>[0-9]+) "
-    r"rows_matched=(?P<rows_matched>[01]) selected_row=(?P<selected_row>-?[0-9]+) "
-    r"row_bone=(?P<row_bone>-?[0-9]+) conclusion_bone=(?P<conclusion_bone>-?[0-9]+) "
-    r"selected_name='(?P<selected_name>[^']*)' matched=(?P<matched>[01])$")
+STRUCTURE = re.compile(
+    r"^\[STRUCTURE\] window op (?P<index>[0-9]+) rows=(?P<rows>[0-9]+) "
+    r"row_model_rows=(?P<row_model_rows>[0-9]+) identities_match=(?P<identities_match>[01]) "
+    r"has_selection=(?P<has_selection>[01]) selected_identity='(?P<selected_identity>[^']*)' "
+    r"session_identity='(?P<session_identity>[^']*)' selection_matches=(?P<selection_matches>[01])$")
 SHOT = re.compile(
     r"^\[OK\] gui screenshot: path=(?P<path>.+?) size=(?P<width>[0-9]+)x(?P<height>[0-9]+) "
     r"requested=(?P<req_w>[0-9]+)x(?P<req_h>[0-9]+) bytes=(?P<bytes>[0-9]+) sha256=(?P<sha256>[0-9a-f]{64}) "
@@ -233,8 +233,8 @@ def props(proc):
     return _line_map(proc, PROPS)
 
 
-def outlines(proc):
-    return _line_map(proc, OUTLINE)
+def structures(proc):
+    return _line_map(proc, STRUCTURE)
 
 
 def probe_info(proc):
@@ -473,14 +473,14 @@ class NewProjectResetTest(ProbeCase):
 
     def test_the_panels_go_back_to_no_session(self):
         panel = props(self.proc)[4]
-        outline = outlines(self.proc)[4]
+        structure = structures(self.proc)[4]
         self.assertEqual(panel["has_bone"], "0", panel["raw"])
         self.assertIn("no session yet", panel["pose_line"], panel["raw"])
         for key, value in field_map(panel["live"]).items():
             self.assertEqual(float(value), 0.0,
                              "the panel is still repeating the numbers of the previous bone (%s=%s): %s" % (key, value, panel["raw"]))
-        self.assertEqual(outline["rows"], "0", outline["raw"])
-        self.assertEqual(outline["row_bone"], "-1", outline["raw"])
+        self.assertEqual(structure["rows"], "0", structure["raw"])
+        self.assertEqual(structure["has_selection"], "0", structure["raw"])
 
 
 class RealWindowPickTest(ProbeCase):

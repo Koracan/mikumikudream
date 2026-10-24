@@ -18,8 +18,7 @@ extern const char *const kTheScreenshotOperatorName;
 //   这个窗口用哪一种界面语言（一个必填的语言代码）。
 extern const char *const kSetLanguageOperatorName;
 
-//   窗口接输入那五件事与窗口自己那三件事的算子名：注册仍只有 interface_layer_operators() 那一份清单。
-extern const char *const kOutlineRowOperatorName;
+//   窗口接输入的那几件事与窗口自己那三件事的算子名：注册仍只有 interface_layer_operators() 那一份清单。
 extern const char *const kStructureRowOperatorName;
 extern const char *const kStructureKeyOperatorName;
 extern const char *const kViewMouseOperatorName;

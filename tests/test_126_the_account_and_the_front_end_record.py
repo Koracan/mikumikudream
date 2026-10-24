@@ -299,7 +299,7 @@ ZOOM_VIEW = "mmdm.invoke_operator('move_camera', gesture='zoom', steps=2)"
 ALIGN_VIEW = "mmdm.invoke_operator('move_camera', gesture='align')"
 VIEW_MOUSE_PRESS = "mmdm.invoke_operator('view_mouse', phase='press', button='middle', x=100, y=100)"
 PANEL_TOGGLE = trigger("mmdm_action_view_panels")
-OUTLINE_ROW = "mmdm.invoke_operator('outline_row', row=9)"
+STRUCTURE_ROW = "mmdm.invoke_operator('structure_row', row='bone:9')"
 CONSOLE_ONE_LINE = "mmdm.invoke_operator('console', code='print(1)')"
 HELP_USAGE = trigger("mmdm_action_help_usage")
 HELP_ABOUT = trigger("mmdm_action_help_about")
@@ -318,7 +318,7 @@ VIEW_STATE_OPS = (
     ("toggle_panel", PANEL_TOGGLE),
 )
 BOOKKEEPING_OPS = (
-    ("note_refusal", OUTLINE_ROW),
+    ("note_refusal", STRUCTURE_ROW),
     ("note_console", CONSOLE_ONE_LINE),
     ("note_help_usage", HELP_USAGE),
     ("note_help_about", HELP_ABOUT),

@@ -391,7 +391,7 @@ const std::vector<AppAction> &app_actions() {
          "toggle_panel",
          0,
          false,
-         "View：面板（大纲 + 属性两个 dock）的显隐",
+         "View：面板（结构视图 + 属性两个 dock）的显隐",
          {{"panel", AppArgFrom::Literal, "panels"}}},
         {"mmdm_action_view_physics",
          "mmdm_menu_view",

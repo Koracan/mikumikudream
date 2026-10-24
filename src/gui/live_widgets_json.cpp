@@ -1,7 +1,6 @@
 #include "gui/shell.h"
 
 #include "gui/console_panel.h"
-#include "gui/outliner.h"
 #include "gui/properties_panel.h"
 #include "gui/timeline_panel.h"
 #include "gui/viewport.h"
@@ -42,16 +41,6 @@ std::string MainWindow::live_widgets_json() const {
                json::quote(nominal_beat_period_ms_text()) + "," + json::quote("beat_count") + ":" +
                json::integer(timeline_->beat_count()) + "," + json::quote("schedule_lag_ms") + ":" +
                json::integer(timeline_->schedule_lag_ms()) + "}";
-    }
-    out += "," + json::quote("outline") + ":";
-    if (outliner_ == nullptr) {
-        out += "null";
-    } else {
-        out += "{" + json::quote("rows") + ":" + json::integer(outliner_->rows_in_widget()) + "," +
-               json::quote("selected_row") + ":" + json::integer(outliner_->selected_row()) + "," +
-               json::quote("selected_bone") + ":" + json::integer(outliner_->selected_bone()) + "," +
-               json::quote("selected_name") + ":" + json::quote(outliner_->selected_name()) + "," +
-               json::quote("wired") + ":" + (outliner_->wired() ? "true" : "false") + "}";
     }
     out += "," + json::quote("properties") + ":";
     if (properties_ == nullptr) {

@@ -52,7 +52,7 @@ const std::vector<ControlPortOpDecl> &control_port_shared_ops() {
         {"phases",
          "answer with how long each phase of this session's work has taken so far (a call count and a "
          "total in milliseconds per phase: the edit data digest, the whole-motion encode, the viewport "
-         "assembly, the evaluation replay, the state and log line, the outliner and the live range, the "
+         "assembly, the evaluation replay, the state and log line, the live range, the "
          "resident beat of the real-time preview, the hand-over of that beat to the window and the "
          "upload-and-draw that follows it) "
          "without running anything",
@@ -207,12 +207,8 @@ const std::vector<ControlPortField> &control_port_widget_fields() {
          "beat_count (how many beats that clock has walked since it was armed) and "
          "schedule_lag_ms (how far behind its own schedule it is right now, never more "
          "than one period)"},
-        //   这一块还带上活控件那五族：它们是加法（上面那四格一格没变，协议也不换号），而且只有
+        //   这一块还带上活控件那四族：它们是加法（上面那四格一格没变，协议也不换号），而且只有
         //   一处实现——它们就是 widgets 那条算子的答案，端口那一面不另算一份。
-        {"outline", true,
-         "the outline widget's own readings: rows (how many rows that widget holds right "
-         "now: the model row plus one per bone) / selected_row / selected_bone / "
-         "selected_name / wired"},
         {"properties", true,
          "the properties panel's own readings: has_bone / bone / bone_name / frame (the "
          "frame that panel shows) / fields (how many component fields it holds) / "
@@ -255,7 +251,7 @@ const std::vector<ControlPortField> &control_port_phase_fields() {
          "the session state snapshot and the accounting line a command composes"
          " (the session's own account when the action really acted, the front-end"
          " record otherwise)"},
-        {"outline_and_live_range", true, "the outliner tree rebuild and the live-range recompute"},
+        {"outline_and_live_range", true, "the live-range recompute"},
         {"real_time_world_advance", true,
          "one beat of the resident advancement of the real-time preview: "
          "the world takes one more frame's worth of physics on the frame it "

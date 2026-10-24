@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""大纲与属性面板。
+"""结构视图与属性面板。
 
 原来两条判「action ledger 只搬了一格 / export ticket 05 已经做完」，是一次性验收；
 面板与动作的真实读数由本模块的 panel/action 一族判，action 集合与菜单接线由 test_59 判。
@@ -39,7 +39,7 @@ BONE_PIVOT = 1
 BONE_TIP = 3
 FIXTURE_END = 40
 
-TMP = tmp_root.tmp_dir("t61-outliner-and-properties")
+TMP = tmp_root.tmp_dir("t61-structure-view-and-properties")
 VIEWPORT_SIZE = re.compile(r"mmdm_viewport \[[^\]]*\]: visible=1 size=(?P<width>\d+)x(?P<height>\d+)$")
 _PIXEL_CACHE = {}
 
@@ -123,11 +123,11 @@ PROPS = re.compile(
     r"frame=(?P<frame>-?\d+) has_bone=(?P<has_bone>[01]) fields=(?P<fields>\d+) "
     r"matched=(?P<matched>[01]) live=\[(?P<live>[^\]]*)\] conclusion=\[(?P<conclusion>[^\]]*)\] "
     r"pose_line=(?P<pose_line>.*)$")
-OUTLINE = re.compile(
-    r"^\[OUTLINE\] window op (?P<index>\d+) rows=(?P<rows>\d+) session_bones=(?P<session_bones>\d+) "
-    r"rows_matched=(?P<rows_matched>[01]) selected_row=(?P<selected_row>-?\d+) "
-    r"row_bone=(?P<row_bone>-?\d+) conclusion_bone=(?P<conclusion_bone>-?\d+) "
-    r"selected_name='(?P<selected_name>[^']*)' matched=(?P<matched>[01])$")
+STRUCTURE = re.compile(
+    r"^\[STRUCTURE\] window op (?P<index>\d+) rows=(?P<rows>\d+) row_model_rows=(?P<row_model_rows>\d+) "
+    r"identities_match=(?P<identities_match>[01]) has_selection=(?P<has_selection>[01]) "
+    r"selected_identity='(?P<selected_identity>[^']*)' session_identity='(?P<session_identity>[^']*)' "
+    r"selection_matches=(?P<selection_matches>[01])$")
 GIZMO = re.compile(
     r"^\[GIZMO\] window op (?P<index>\d+) gizmo_digest=(?P<gizmo_digest>\S+) "
     r"conclusion_digest=(?P<conclusion_digest>\S+) digest_same=(?P<digest_same>[01]) "
@@ -301,8 +301,8 @@ def panel_lines(proc):
     return _line_map(proc, PROPS)
 
 
-def outline_lines(proc):
-    return _line_map(proc, OUTLINE)
+def structure_lines(proc):
+    return _line_map(proc, STRUCTURE)
 
 
 def gizmo_lines(proc):
@@ -429,9 +429,9 @@ class ProbeCase(unittest.TestCase):
         step = steps(proc).get(index)
         self.assertIsNotNone(step, "the probe printed no [STEP] line for the %d-th op:\n%s" % (index, blob))
         panel = panel_lines(proc).get(index)
-        outline = outline_lines(proc).get(index)
+        structure = structure_lines(proc).get(index)
         gizmo = gizmo_lines(proc).get(index)
-        self.assertIsNotNone(outline, "the %d-th op is missing its [OUTLINE] line:\n%s" % (index, blob))
+        self.assertIsNotNone(structure, "the %d-th op is missing its [STRUCTURE] line:\n%s" % (index, blob))
         self.assertIsNotNone(panel, "the %d-th op is missing its [PROPS] line:\n%s" % (index, blob))
         self.assertIsNotNone(gizmo, "the %d-th op is missing its [GIZMO] line:\n%s" % (index, blob))
 
@@ -454,14 +454,16 @@ class ProbeCase(unittest.TestCase):
         for word in words:
             self.assertIn(word, step["message"],
                           "the conclusion of op '%s' does not name %r: %s" % (step["op"], word, step["raw"]))
-        self.assertEqual(outline["row_bone"], outline["conclusion_bone"],
-                         "the outliner line (bone %s) and the session conclusion (bone %s) are not the same -- the selection did not reach the conclusion: %s"
-                         % (outline["row_bone"], outline["conclusion_bone"], outline["raw"]))
-        self.assertEqual(outline["matched"], "1", outline["raw"])
+        self.assertEqual(structure["selected_identity"], structure["session_identity"],
+                         "the row the structure view holds ('%s') and the row the session has selected ('%s') are"
+                         " not the same -- the click did not reach the session's own selection: %s"
+                         % (structure["selected_identity"], structure["session_identity"], structure["raw"]))
+        self.assertEqual(structure["selection_matches"], "1", structure["raw"])
         if selection is not None:
             self.assertEqual(step["state_fields"]["selected_bone"], str(selection),
                              "selected_bone in the session conclusion does not match the expectation: %s" % step["raw"])
-            self.assertEqual(outline["conclusion_bone"], str(selection), outline["raw"])
+            wanted_row = "bone:%s" % selection if int(selection) >= 0 else "model:0"
+            self.assertEqual(structure["session_identity"], wanted_row, structure["raw"])
         self.assertEqual(panel["matched"], "1",
                          "the numbers in the properties panel **live widget** and the ones in the conclusion are not the same batch (matched=0): %s\n%s"
                          % (panel["raw"], step["raw"]))
@@ -486,7 +488,7 @@ class ProbeCase(unittest.TestCase):
                              "the depth of the undo stack does not match the expectation: %s" % step["raw"])
             self.assertEqual(step["state_fields"]["undo_cursor"], str(cursor),
                              "the cursor of the undo stack does not match the expectation: %s" % step["raw"])
-        return step, panel, outline, gizmo
+        return step, panel, structure, gizmo
 
     def remember_digest(self, proc, index):
         self.__class__._before_digest = gizmo_lines(proc)[index]["gizmo_digest"]
@@ -507,37 +509,36 @@ class OneSceneTest(ProbeCase):
             assert_same_bytes_on_both_sides(self, self.proc, index, gizmo)
 
 
-class OutlinerTest(ProbeCase):
+class StructureViewTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
         cls.pixel = pick_pixel()
-        cls.ops = FIXTURE + [call("outline_row", row=3), call("outline_row", row=1), call("outline_row", row=0),
-                             pick_op()]
+        cls.ops = FIXTURE + [call("structure_row", row="bone:2"), call("structure_row", row="bone:0"),
+                             call("structure_row", row="model:0"), pick_op()]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
     def test_a_row_that_does_not_exist_is_refused_by_name(self):
-        proc = run_probe(*(FIXTURE + [call("outline_row", row=9)]))
+        proc = run_probe(*(FIXTURE + [call("structure_row", row="bone:9")]))
         self.assertNotEqual(proc.returncode, 0, "clicking a row that does not exist has to be a non-zero rc:\n%s" % text_of(proc))
-        step, _, outline, _ = self.assert_op_invariant(
-            proc, 2, ok=False, status="refused", words=("outline row 9", "does NOT exist", "4 bones"),
-            selection=-1)
-        self.assertEqual(outline["rows"], "5", outline["raw"])
+        step, _, structure, _ = self.assert_op_invariant(
+            proc, 2, ok=False, status="refused", words=("bone:9", "does NOT exist"), selection=-1)
+        self.assertEqual(structure["identities_match"], "1", structure["raw"])
         self.assertEqual(step["state_fields"]["undo_depth"], "0", step["raw"])
 
-    def test_the_real_character_lists_every_bone(self):
+    def test_the_real_character_addresses_every_bone(self):
         model = os.path.relpath(gt.require_miku(), ROOT)
         motion = os.path.relpath(gt.require_lamb(), ROOT)
         proc = run_probe(call("open_model", path=model), call("open_motion", path=motion),
-                         call("outline_row", row=7))
+                         call("structure_row", row="bone:6"))
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        outline = outline_lines(proc)[2]
-        self.assertEqual(outline["session_bones"], "206", outline["raw"])
-        self.assertEqual(outline["rows"], "207", outline["raw"])
-        self.assertEqual(outline["rows_matched"], "1", outline["raw"])
-        self.assertEqual(outline["row_bone"], "6", outline["raw"])
-        self.assertEqual(outline["conclusion_bone"], "6", outline["raw"])
+        step, _, structure, _ = self.assert_op_invariant(proc, 2, ok=True, status="ok", selection=6)
+        self.assertEqual(step["state_fields"]["bones"], "206", step["raw"])
+        self.assertEqual(structure["identities_match"], "1", structure["raw"])
+        self.assertEqual(structure["rows"], structure["row_model_rows"], structure["raw"])
+        self.assertEqual(structure["session_identity"], "bone:6", structure["raw"])
+        self.assertEqual(structure["selection_matches"], "1", structure["raw"])
 
 
 class PropertiesPanelTest(ProbeCase):
@@ -640,7 +641,7 @@ class ContractTest(ProbeCase):
         proc = run_raw("--smoke-test")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("mmdm_outliner_tree", blob, blob)
+        self.assertIn("mmdm_structure_tree", blob, blob)
         self.assertIn("mmdm_properties_body", blob, blob)
 
 
