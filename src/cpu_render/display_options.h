@@ -27,16 +27,17 @@ constexpr float kHandleViewColour[3] = {0.95f, 0.86f, 0.32f};
 // 平移手柄端点那个方块的半边（像素）。
 constexpr float kHandleTipPixels = 4.0f;
 
-// 骨骼叠加层的三个颜色：关节、IK 目标、选中的那一根。三格都不与坐标轴那三格同色：
+// 骨骼叠加层的三个颜色：关节、IK 目标、选中的那一档。三格都不与坐标轴那三格同色：
 // 叠加层关掉时画面里还剩什么，读的人要说得清。
 constexpr float kBoneJointColour[3] = {0.20f, 0.95f, 0.95f};
 constexpr float kBoneIkTargetColour[3] = {1.00f, 0.85f, 0.20f};
 constexpr float kBoneSelectedColour[3] = {1.00f, 0.15f, 0.85f};
 
-// 关节标记是画在相机平面里的圆或方，它到关节有多远（MMD 单位，一单位约 8cm）；选中的那一根画得
-// 更大，好在别的标记里认出来。
+// 关节标记是画在相机平面里的圆或方，它到关节有多远（MMD 单位，一单位约 8cm）：整组选中的骨比普通标记
+// 大一圈，主选中那一根再大一圈，于是它在整组里认得出是哪一根。
 constexpr float kBoneJointRadius = 0.4f;
-constexpr float kBoneSelectedRadius = 0.8f;
+constexpr float kBoneSelectedRadius = 0.6f;
+constexpr float kBoneMainRadius = 1.0f;
 
 // 骨骼叠加层这一条线层的顶点上限：一份两百多根骨、几乎每根都画的骨架（圆圈十二段、方框四段）
 // 连它的三分之一都用不到，而七百根全是圆圈的骨架进不来 —— 进不来时整层按名拒绝，不画一半。

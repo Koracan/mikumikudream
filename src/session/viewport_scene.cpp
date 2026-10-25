@@ -293,23 +293,21 @@ std::string left_out_names_text(const std::vector<std::string> &names) {
 }
 
 //   骨骼叠加层：从这一份姿态里取出每根骨的世界位置（骨的世界矩阵原点就是它的关节）、它能不能平移与它的
-//   IK 目标，连同相机的右轴与上轴交给 cpu_render 那一处唯一的生成处；它自己说这一层有多少顶点、超没超上限。
+//   IK 目标，连同整组选中的骨、其中的主选中与相机的右轴与上轴交给 cpu_render 那一处唯一的生成处；它自己说
+//   这一层有多少顶点、超没超上限、标成选中的有几根。
 //   只画选中的那一个模型。进这一层的只有操作得动的骨（可见 / 可操作 / 不是物理骨骼，读的是拾取那同一处规则），
 //   其余按名留在读数里。
 void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const ModelInstance &model,
-                           const ModelEvaluation &evaluation, int selected_bone) {
+                           const ModelEvaluation &evaluation, const std::vector<int> &selected_bones, int main_bone) {
     const std::vector<Bone> &bones = model.skeleton.bones;
     std::vector<int> entry_of_bone(bones.size(), -1);
     std::vector<cpu_render::BoneOverlayBone> entries;
     std::vector<std::string> left_out;
-    int drawn_selected = -1;
     for (std::size_t at = 0; at < bones.size(); at++) {
         if (!the_bone_can_be_handled(model, at)) {
             left_out.push_back(bones[at].name);
             continue;
         }
-        if (static_cast<int>(at) == selected_bone)
-            drawn_selected = static_cast<int>(entries.size());
         entry_of_bone[at] = static_cast<int>(entries.size());
         const Mat4 &world = at < evaluation.bones.size() ? evaluation.bones[at].world : Mat4();
         cpu_render::BoneOverlayBone entry;
@@ -329,10 +327,19 @@ void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const 
             bone.ik.enabled && bone.ik.target >= 0 && target < bones.size() ? entry_of_bone[target] : -1;
         entry++;
     }
+    std::vector<int> drawn_selected;
+    for (const int bone : selected_bones) {
+        if (bone >= 0 && static_cast<std::size_t>(bone) < bones.size() && entry_of_bone[bone] >= 0)
+            drawn_selected.push_back(entry_of_bone[bone]);
+    }
     cpu_render::BoneOverlayRequest request;
     request.bones = entries.data();
     request.count = entries.size();
-    request.selected = drawn_selected;
+    request.selected = drawn_selected.data();
+    request.selected_count = drawn_selected.size();
+    const bool the_main_is_drawn =
+        main_bone >= 0 && static_cast<std::size_t>(main_bone) < bones.size() && entry_of_bone[main_bone] >= 0;
+    request.main_selected = the_main_is_drawn ? entry_of_bone[main_bone] : -1;
     //   相机的右轴与上轴：视图矩阵头两行就是这两根轴在世界里的方向，标记就画在它们张成的平面里。
     const Mat4 &view = scene->matrices.view;
     request.camera_right = normalize(Vec3{mat4_at(view, 0, 0), mat4_at(view, 0, 1), mat4_at(view, 0, 2)});
@@ -342,12 +349,15 @@ void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const 
     scene->bone_overlay_filtered_bones = left_out.size();
     scene->bone_overlay_vertices = overlay.vertices;
     scene->bone_overlay_budget = overlay.budget;
+    scene->bone_overlay_selected_bones = overlay.selected;
+    scene->bone_overlay_selected_bone = the_main_is_drawn ? main_bone : -1;
     scene->log.push_back(
         "[INFO] viewport: bone overlay of model #" + std::to_string(model_index) + ": bones " +
         std::to_string(entries.size() + left_out.size()) + ", drawn " + std::to_string(entries.size()) + ", filtered " +
         std::to_string(left_out.size()) + ", circles " + std::to_string(overlay.circles) + ", squares " +
         std::to_string(overlay.squares) + ", line vertices " + std::to_string(overlay.vertices) + ", budget " +
-        std::to_string(overlay.budget) + ", selected bone " + std::to_string(selected_bone));
+        std::to_string(overlay.budget) + ", selected " + std::to_string(overlay.selected) + ", main bone " +
+        std::to_string(scene->bone_overlay_selected_bone));
     if (!left_out.empty()) {
         scene->log.push_back("[INFO] viewport: the bone overlay left out " + std::to_string(left_out.size()) + " of " +
                              std::to_string(bones.size()) +
@@ -651,10 +661,10 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     fill_camera(&scene, session_camera, scene.aspect);
     scene.camera_matrix_sha256 = session_camera_matrix_sha256(scene.camera, scene.aspect);
 
-    //   骨骼叠加层只画选中的那一个模型：这一条数据路径没有选中项，所以它是第 0 份实例、没有高亮的骨。
+    //   骨骼叠加层只画选中的那一个模型：这一条数据路径没有选中项，所以它是第 0 份实例、没有一个高亮的骨。
     //   它排在相机之后：那些标记画在相机的右轴与上轴张成的平面里。
     if (request.bones)
-        fill_the_bone_overlay(&scene, 0, world.models[0], results[0], -1);
+        fill_the_bone_overlay(&scene, 0, world.models[0], results[0], std::vector<int>(), -1);
 
     scene.identity = identity_of(scene, "data-path", 0, 0).text();
 
@@ -888,7 +898,7 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     if (request.bones) {
         const std::size_t model = request.selected_model < instance_count ? request.selected_model : 0;
         fill_the_bone_overlay(&scene, model, world.models[model], session.evaluator().results()[model],
-                              request.selected_bone);
+                              request.selected_bones, request.selected_bone);
     }
     scene.identity =
         identity_of(scene, session.preview_text(), session.content_sequence(), session.edit_version()).text();

@@ -300,6 +300,8 @@ bool Viewport::upload_the_scene(QRhiCommandBuffer *cb, std::string *failure) {
     //   骨骼叠加层那两格账是装配那一半数出来的（画了几根、滤掉了几根）：这一拍传了多少字节与它无关。
     record.facts.bone_overlay_drawn_bones = scene_.bone_overlay_drawn_bones;
     record.facts.bone_overlay_filtered_bones = scene_.bone_overlay_filtered_bones;
+    record.facts.bone_overlay_selected_bones = scene_.bone_overlay_selected_bones;
+    record.facts.bone_overlay_selected_bone = scene_.bone_overlay_selected_bone;
     uploads_.push_back(record);
     report_.uploads = uploads_.size();
     report_.identity = record.identity;

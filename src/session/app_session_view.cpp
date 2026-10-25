@@ -114,6 +114,7 @@ AppSession::AppViewport AppSession::assemble_viewport() {
     //   骨骼叠加层那个开关与选中项都读会话自己那一份：装配只照着它们生成本批要交出去的那一条线。
     request.bones = display_.bones;
     request.selected_model = gizmo_.has_session() ? gizmo_.selection().model : 0;
+    request.selected_bones = selected_bone_indices();
     request.selected_bone = selected_bone_index();
     result.scene = assemble_viewport_scene(request, *session_, &resident_assembly_);
     if (!result.scene.ok) {
@@ -327,6 +328,8 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
                        " bone_overlay_budget=" + std::to_string(facts.bone_overlay_budget) +
                        " bone_overlay_drawn_bones=" + std::to_string(facts.bone_overlay_drawn_bones) +
                        " bone_overlay_filtered_bones=" + std::to_string(facts.bone_overlay_filtered_bones) +
+                       " bone_overlay_selected_bones=" + std::to_string(facts.bone_overlay_selected_bones) +
+                       " bone_overlay_selected_bone=" + std::to_string(facts.bone_overlay_selected_bone) +
                        " uploaded_vertex_bytes=" + std::to_string(facts.uploaded_vertex_bytes) +
                        " uploaded_index_bytes=" + std::to_string(facts.uploaded_index_bytes) +
                        " skipped=" + answered.skipped;

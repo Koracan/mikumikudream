@@ -469,6 +469,13 @@ class TheWindowShowsTheOverlayOfTheSelectedModelTest(unittest.TestCase):
         #   每根骨都可见可操作，所以被滤掉的必须是 0）。
         drawn = int(on["cells"]["bone_overlay_drawn_bones"])
         filtered = int(on["cells"]["bone_overlay_filtered_bones"])
+        #   这条臂只选中了一根：那一根既是"选中"那一档的唯一一根，又是主选中。
+        selected = int(on["cells"]["bone_overlay_selected_bones"])
+        main_bone = int(on["cells"]["bone_overlay_selected_bone"])
+        if (selected, main_bone) != (1, SELECTED_BONE):
+            problems.append("the ledger says %d bone(s) are marked as selected and the main one is %d, and this"
+                            " arm clicked exactly one bone (#%d): one bone selected is both the group and the"
+                            " main selection" % (selected, main_bone, SELECTED_BONE))
         sample_bones = len(fixture_bytes.pmx(open(fixture(MODEL), "rb").read())["bones"])
         if drawn + filtered != sample_bones:
             problems.append("the ledger says %d bone(s) drawn and %d filtered, and the sample's skeleton"
@@ -489,11 +496,15 @@ class TheWindowShowsTheOverlayOfTheSelectedModelTest(unittest.TestCase):
             problems.append("the overlay carries %d line vertices against a budget of %d: the cell says it"
                             " was measured against a budget it does not fit" % (vertices, budget))
         for cell in ("bone_overlay_rebuilds", "bone_overlay_vertices", "bone_overlay_drawn_bones",
-                     "bone_overlay_filtered_bones"):
+                     "bone_overlay_filtered_bones", "bone_overlay_selected_bones"):
             if int(off["cells"][cell]) != 0:
                 problems.append("with the overlay switched off the %s cell reads %s: nothing of that layer"
                                 " was built, so that cell has to drop to 0"
                                 % (cell, off["cells"][cell]))
+        if int(off["cells"]["bone_overlay_selected_bone"]) != -1:
+            problems.append("with the overlay switched off the main selection's cell reads %s: a layer nobody"
+                            " built has none (-1, which is not a bone's index)"
+                            % off["cells"]["bone_overlay_selected_bone"])
         self.assertEqual(problems, [], "\n".join(problems))
 
 

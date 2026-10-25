@@ -165,6 +165,8 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
         ",\"bone_overlay_budget\":" + json::integer(static_cast<long long>(facts.bone_overlay_budget)) +
         ",\"bone_overlay_drawn_bones\":" + json::integer(static_cast<long long>(facts.bone_overlay_drawn_bones)) +
         ",\"bone_overlay_filtered_bones\":" + json::integer(static_cast<long long>(facts.bone_overlay_filtered_bones)) +
+        ",\"bone_overlay_selected_bones\":" + json::integer(static_cast<long long>(facts.bone_overlay_selected_bones)) +
+        ",\"bone_overlay_selected_bone\":" + json::integer(static_cast<long long>(facts.bone_overlay_selected_bone)) +
         ",\"uploaded_vertex_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_vertex_bytes)) +
         ",\"uploaded_index_bytes\":" + json::integer(static_cast<long long>(facts.uploaded_index_bytes)) +
         ",\"skipped\":" + json::quote(facts.skipped) + "}";
@@ -187,6 +189,8 @@ OperatorResult the_upload_ledger(const Params &params, InteractionContext &ctx) 
                                    " bone_overlay_budget=" + std::to_string(facts.bone_overlay_budget) +
                                    " bone_overlay_drawn_bones=" + std::to_string(facts.bone_overlay_drawn_bones) +
                                    " bone_overlay_filtered_bones=" + std::to_string(facts.bone_overlay_filtered_bones) +
+                                   " bone_overlay_selected_bones=" + std::to_string(facts.bone_overlay_selected_bones) +
+                                   " bone_overlay_selected_bone=" + std::to_string(facts.bone_overlay_selected_bone) +
                                    " uploaded_vertex_bytes=" + std::to_string(facts.uploaded_vertex_bytes) +
                                    " uploaded_index_bytes=" + std::to_string(facts.uploaded_index_bytes) +
                                    " skipped=" + facts.skipped));
