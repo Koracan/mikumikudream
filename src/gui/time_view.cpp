@@ -162,6 +162,18 @@ void TimeGrid::set_view(int px_per_frame, int scroll_frame, int scroll_row, int 
     update();
 }
 
+void TimeGrid::set_selection(const std::vector<std::string> &selected, const std::string &main) {
+    selection_ = selected;
+    main_selection_ = main;
+    update();
+}
+
+TimeGrid::RowMark TimeGrid::row_mark(const std::string &identity) const {
+    if (identity.empty() || std::find(selection_.begin(), selection_.end(), identity) == selection_.end())
+        return RowMark::None;
+    return identity == main_selection_ ? RowMark::Main : RowMark::Selected;
+}
+
 void TimeGrid::rebuild_cells() {
     cells_.clear();
     for (int slot = 0; slot < static_cast<int>(visible_.size()); ++slot) {
@@ -279,10 +291,17 @@ void TimeGrid::paintEvent(QPaintEvent *event) {
         const int y = kRulerHeight + slot * kRowHeight;
         if (slot % 2 == 1)
             painter.fillRect(QRect(0, y, width(), kRowHeight), palette().alternateBase().color().lighter(103));
-        painter.setPen(palette().color(QPalette::WindowText));
-        const QString name = QFontMetrics(font()).elidedText(
+        const RowMark mark = row_mark(rows_[static_cast<std::size_t>(index)].identity.text());
+        if (mark != RowMark::None)
+            painter.fillRect(QRect(0, y, kLabelWidth, kRowHeight), palette().color(QPalette::Highlight));
+        QFont name_font = font();
+        name_font.setBold(mark == RowMark::Main);
+        painter.setFont(name_font);
+        painter.setPen(palette().color(mark == RowMark::None ? QPalette::WindowText : QPalette::HighlightedText));
+        const QString name = QFontMetrics(name_font).elidedText(
             QString::fromStdString(rows_[static_cast<std::size_t>(index)].name), Qt::ElideRight, kLabelWidth - 10);
         painter.drawText(QRect(4, y, kLabelWidth - 8, kRowHeight), Qt::AlignLeft | Qt::AlignVCenter, name);
+        painter.setFont(font());
         painter.setPen(palette().color(QPalette::Mid));
         painter.drawLine(0, y + kRowHeight - 1, width(), y + kRowHeight - 1);
     }
@@ -524,16 +543,19 @@ void TimeView::refresh(AppSession &session) {
         attach_session(live, session.state().start_frame, session.state().end_frame,
                        session.state().frame >= 0 ? session.state().frame : session.state().start_frame, false);
     const AppState state = session.state();
-    //   结构视图选中的是一组骨；一根都没选中时"选中的那几行"就是模型行（行过滤那两档都读它）。
-    selected_rows_.clear();
+    //   结构视图选中的是一组骨，主选中是其中当家那一根；一根都没选中时"选中的那几行"只剩模型行
+    //   （行过滤那两档读它），但画成选中的一行都没有——那一格说的是"这一行属于那份集合"。
+    selection_.clear();
+    main_selection_.clear();
     if (state.has_model) {
-        if (state.selected_bone_indices.empty()) {
-            selected_rows_.push_back(row_identity_text(RowKind::Model, 0));
-        } else {
-            for (const int bone : state.selected_bone_indices)
-                selected_rows_.push_back(row_identity_text(RowKind::Bone, bone));
-        }
+        for (const int bone : state.selected_bone_indices)
+            selection_.push_back(row_identity_text(RowKind::Bone, bone));
+        main_selection_ = state.selected_bone >= 0 ? row_identity_text(RowKind::Bone, state.selected_bone)
+                                                   : row_identity_text(RowKind::Model, 0);
     }
+    selected_rows_ = selection_;
+    if (selected_rows_.empty() && state.has_model)
+        selected_rows_.push_back(row_identity_text(RowKind::Model, 0));
     if (live != nullptr)
         rebuild_rows(live);
     sync_view();
@@ -577,6 +599,8 @@ void TimeView::detach_session() {
     filter_ = RowFilter::Selected;
     last_followed_frame_ = -1;
     selected_rows_.clear();
+    selection_.clear();
+    main_selection_.clear();
     rows_.clear();
     visible_.clear();
     frame_text_error_.clear();
@@ -889,6 +913,7 @@ void TimeView::sync_view() {
         return;
     scroll_frame_ = clamp_scroll_frame(scroll_frame_);
     grid_->set_rows(rows_, visible_);
+    grid_->set_selection(selection_, main_selection_);
     grid_->set_range(start_, end_);
     grid_->set_view(px_per_frame_, scroll_frame_, scroll_row_, frame_);
     report_.rows = grid_->visible_rows();
@@ -1040,6 +1065,20 @@ TimeView::LiveReading TimeView::live_reading(AppSession &session) const {
         out.cells_total = grid_->cells().size();
         for (int slot = 0; slot < grid_->visible_rows(); ++slot)
             out.identities.push_back(grid_->identity_of_row(slot));
+        //   画成选中的行：数与身份都从格子自己那一处标记来，按它这一档持有的行算。
+        for (int slot = 0; slot < grid_->visible_rows(); ++slot) {
+            const std::string identity = grid_->identity_of_row(slot);
+            const TimeGrid::RowMark mark = grid_->row_mark(identity);
+            if (mark == TimeGrid::RowMark::None)
+                continue;
+            ++out.selected_rows;
+            out.selected_row_identities.push_back(identity);
+            if (mark == TimeGrid::RowMark::Main) {
+                ++out.main_mark_rows;
+                if (out.main_mark_identity.empty())
+                    out.main_mark_identity = identity;
+            }
+        }
     }
     if (hscroll_ != nullptr) {
         out.hscroll.minimum = hscroll_->minimum();
@@ -1065,6 +1104,10 @@ TimeView::LiveReading TimeView::live_reading(AppSession &session) const {
         out.children.push_back(TimeGrid::ChildName{
             plain(child->objectName()),
             child->metaObject() == nullptr ? std::string() : std::string(child->metaObject()->className())});
+    }
+    if (state.has_model) {
+        for (const int bone : state.selected_bone_indices)
+            out.selected_identities.push_back(row_identity_text(RowKind::Bone, bone));
     }
     out.selected_row = state.has_model
                            ? (state.selected_bone >= 0 ? row_identity_text(RowKind::Bone, state.selected_bone)
@@ -1146,6 +1189,11 @@ std::string time_view_reading_json(const std::string &surface, const TimeView::L
            json::quote("identities_are_the_row_model") + ":" +
            (reading.identities_are_the_row_model ? "true" : "false") + "," + json::quote("cells_total") + ":" +
            json::integer(static_cast<long long>(reading.cells_total)) + "," + json::quote("cells") + ":" + cells + "," +
+           json::quote("selected_rows") + ":" + json::integer(static_cast<long long>(reading.selected_rows)) + "," +
+           json::quote("selected_row_identities") + ":" + quote_list(reading.selected_row_identities) + "," +
+           json::quote("main_mark_rows") + ":" + json::integer(static_cast<long long>(reading.main_mark_rows)) + "," +
+           json::quote("main_mark_identity") + ":" + json::quote(reading.main_mark_identity) + "," +
+           json::quote("selected_identities") + ":" + quote_list(reading.selected_identities) + "," +
            json::quote("selected_row") + ":" + json::quote(reading.selected_row) + "," +
            json::quote("selected_key_present") + ":" + (reading.selected_key_present ? "true" : "false") + "," +
            json::quote("selected_key_row") + ":" + json::quote(reading.selected_key_row) + "," +
