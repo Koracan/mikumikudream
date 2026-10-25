@@ -3,16 +3,17 @@
 # WINDOW-MODULE: 本模块起两次窗口进程（一次走"装载 → 两个显示开关 → 改一次 → 存盘 → 切预览 → 握着拖动"，
 #   一次走"改一次 → 存到缺目录被拒 → 打开不存在的模型被拒"），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""状态行只说五格，未存盘在标题栏一颗星。
+"""状态行只说产品声明过的格，未存盘在标题栏一颗星。
 
 判的是产品自己报出来的读数与盘上的字节：探针每一步的 [STATUS]（状态栏那一刻的原文）、[TITLE]（标题栏那一刻的
 原文）、[STEP] 里那一份会话状态（state= 那半句，与 test_130 读 dirty 是同一个口），机读会话状态（脚本最后一步
 读 state 算子的 data）与存盘写出的那个工程文件。
 
-一、状态行只说那五格：每一条成功的 [STATUS] 行以 session: 起头，紧跟的格名恰好是 undo_depth / undo_cursor /
-   physics / preview / candidate_poses 五个（多一个少一个都红）；那五格跟着会话走 —— 翻物理开关时 physics
-   翻、切到实时预览时 preview 变成 real-time、改一次之后 undo_depth 与 undo_cursor 都从 0 变成 1、按着光标
-   拖一帧之后 candidate_poses 从 0 变成 1。
+一、状态行只报产品自己声明过的格：每一条成功的 [STATUS] 行以 session: 起头，格名都在产品自报的那份会话状态
+   声明表里（多报一格、少报一格都不在这里判 —— 这一行有几格不是这一条的事实）；其中 undo_depth / undo_cursor /
+   physics / preview / candidate_poses 这几格跟着会话走 —— 翻物理开关时 physics 翻、切到实时预览时 preview
+   变成 real-time、改一次之后 undo_depth 与 undo_cursor 都从 0 变成 1、按着光标拖一帧之后 candidate_poses
+   从 0 变成 1。
 二、失败时状态行原样说出那一句判词：存到缺目录的路径被拒、打开不存在的模型被拒，那两行都以 failed: 起头，
    后面那一整句与该步答案里的判词逐字相同，并点名那个路径。
 三、标题栏的星只认"工程未存盘"：装载之后没有星；翻两个显示开关、切预览都不产生星；改一次之后标题是
@@ -20,16 +21,16 @@
 四、拖一根骨、光标还按着、什么都没有落笔：候选姿态握着那根骨（机读状态 gesture_bones 那一格身份数组里就是
    会话说它选中的那根骨，candidate_poses 那一格说 1），标题没有星，撤销栈与存盘点都一动不动 —— 候选姿态
    不是一次编辑。
-五、那两句散文不在状态行里：整条状态行逐句找 this drag moves / this drag moved 与
-   holds a candidate pose / hold candidate poses / waits to be keyed，一条里有一个都红。
+五、状态行里没有格以外的片段：这一行按空白切开，每一段都是 name=value；分号后面除了帮助那一句之外也一样。
+   一句散文（整句或半句）因此混不进来。
 六、星不进翻译目录：i18n/catalog.tsv 里 window.title 那两行都不带星号。
 
 判不了的：标题被重设了几次（"只在值变化时重设"这一次没有读数，产品换一种同样正确的写法也看不出来）；
 那颗星是不是真的画在屏幕上（离屏那条路没有屏幕；判据读的是窗口自己的标题那一格）。
 
 反证：一、二、三、四、五各有产品级的另一臂 —— 盘上那个文件真的写出来 / 那个目录真的不存在 / 那一次编辑真的
-落进了撤销栈 / 坏读数里那一格与这一句。第六条的坏法是往目录里加一颗星，那是改产品数据（不是改答案里的值），
-所以它只留正控，能红这件事记在票 09 的 Comments 里的一次真实注入上。
+落进了撤销栈 / 坏读数里那一格与那一个片段。第六条的坏法是往目录里加一颗星，那是改产品数据（不是改答案里的
+值），所以它只留正控。
 """
 import json
 import os
@@ -45,6 +46,7 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
 
 from test_70_atomic_bake_products import one_call, run_raw, script_path, script_source, steps  # noqa: E402
 from test_82_i18n_catalog import read_catalog, text_of as catalog_text  # noqa: E402
+from test_123_session_state_shape import read_declared_cells  # noqa: E402
 
 import tmp_root  # noqa: E402
 
@@ -59,13 +61,6 @@ STATUS_LINE = re.compile(
     r"statusbar=(?P<statusbar>.*)$")
 TITLE_LINE = re.compile(r"^\[TITLE\] window op (?P<index>\d+) title='(?P<title>.*)'$")
 STATE_JSON = re.compile(r"^\[STATE-JSON\] (?P<json>\{.*\})$")
-CELL = re.compile(r"(?P<name>[a-z_]+)=(?P<value>\S*)")
-
-#   状态行只说这五格（名单在产品那一侧；这一份是"打印什么"的期望，来自 spec 的窗口呈现那一节）。
-STATUS_CELLS = ["undo_depth", "undo_cursor", "physics", "preview", "candidate_poses"]
-#: 状态行里不许再出现的那两句散文（两个时态的拖拽计数，以及候选那一句的三个片段）。
-STATUS_PROSE = ("this drag moves", "this drag moved", "holds a candidate pose", "hold candidate poses",
-                "waits to be keyed")
 
 STAR = " *"
 
@@ -173,30 +168,82 @@ def fold(proc, limit=3000):
                       if line.strip())[:limit]
 
 
-def session_cells(statusbar):
-    """状态行那一格里的那半句格名（session: 之后、第一条分号之前）；不是 session: 开头时返回 None 与原文。"""
+def session_part(statusbar):
+    """状态行里"会话现在是什么样"那一句（session: 之后、第一条分号之前）；不是 session: 开头时返回 None。"""
     head = statusbar.split("; ")[0]
     if not head.startswith("session:"):
-        return None, statusbar
-    return [match.group("name") for match in CELL.finditer(head[len("session:"):])], head
+        return None
+    return head[len("session:"):]
+
+
+def fragments_of(text):
+    """一句话按空白切成片段；单引号里的空白不切（值是会话自己写的一句带空格的文本时）。"""
+    out, current, quoted = [], [], False
+    for character in text:
+        if character == "'":
+            quoted = not quoted
+        if character == " " and not quoted:
+            if current:
+                out.append("".join(current))
+                current = []
+            continue
+        current.append(character)
+    if current:
+        out.append("".join(current))
+    return out
 
 
 def cells_from_a_line(statusbar):
-    return {match.group("name"): match.group("value") for match in CELL.finditer(statusbar.split("; ")[0])}
+    part = session_part(statusbar)
+    if part is None:
+        return {}
+    cells = {}
+    for fragment in fragments_of(part):
+        name, equals, value = fragment.partition("=")
+        if equals and name:
+            cells[name] = value.strip("'")
+    return cells
 
 
-def prose_problems(statuses):
+def declared_cell_problems(statuses, declared):
+    """状态行上的每一个格名都得在产品自己那份会话状态声明表里。"""
     problems = []
     for index in sorted(statuses):
         bar = statuses[index]["statusbar"]
-        for sentence in STATUS_PROSE:
-            if sentence in bar:
-                problems.append("op #%d carries the prose %r in the status line: %r"
-                                % (index, sentence, bar[:300]))
+        if not bar.startswith("session:"):
+            problems.append("op #%d does not carry a session line at all: %r" % (index, bar[:300]))
+            continue
+        for name in sorted(cells_from_a_line(bar)):
+            if name not in declared:
+                problems.append("op #%d says the cell %r, and the product's session-state declaration has no"
+                                " such cell (declared: %s): %r"
+                                % (index, name, ", ".join(sorted(declared)), bar[:300]))
     return problems
 
 
-class TheStatusLineSaysFiveCellsTest(unittest.TestCase):
+def bare_fragment_problems(statuses):
+    """状态行里不属于任何一格的片段：这一行按空白切开，每一段都是 name=value；分号后面除了帮助那一句
+    （Help -> ...）之外也一样。一句散文因此混不进来。"""
+    problems = []
+    for index in sorted(statuses):
+        bar = statuses[index]["statusbar"]
+        if not bar.startswith("session:"):
+            problems.append("op #%d does not carry a session line at all: %r" % (index, bar[:300]))
+            continue
+        for segment in bar.split(";"):
+            segment = segment.strip()
+            if not segment or segment.startswith("Help -> "):
+                continue
+            if segment.startswith("session:"):
+                segment = segment[len("session:"):]
+            for fragment in fragments_of(segment):
+                if "=" not in fragment:
+                    problems.append("op #%d carries %r in its status line, and that fragment is no name=value"
+                                    " cell: %r" % (index, fragment, bar[:300]))
+    return problems
+
+
+class TheStatusLineNamesItsCellsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
@@ -209,6 +256,7 @@ class TheStatusLineSaysFiveCellsTest(unittest.TestCase):
         cls.refused = runs["refused"]
         cls.refused_steps = steps(cls.refused)
         cls.refused_status = statuses(cls.refused)
+        cls.declared = set(name for name, _when, _line in read_declared_cells())
 
     def step(self, reading, index):
         for step in reading:
@@ -223,21 +271,14 @@ class TheStatusLineSaysFiveCellsTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(self.good),
                         "the run's own save never wrote the project file down:\n%s" % fold(self.green))
 
-    def test_a_successful_line_names_exactly_the_five_cells(self):
-        problems = []
-        for index in sorted(self.green_status):
-            names, head = session_cells(self.green_status[index]["statusbar"])
-            if names is None:
-                problems.append("op #%d does not carry a session line at all: %r"
-                                % (index, self.green_status[index]["statusbar"]))
-                continue
-            if sorted(names) != sorted(STATUS_CELLS):
-                problems.append("op #%d prints %r where the status line says only %r: %r"
-                                % (index, names, STATUS_CELLS, head))
-        print("[T210-status] %d line(s); each says %s" % (len(self.green_status), STATUS_CELLS))
+    def test_a_successful_line_names_only_declared_cells(self):
+        problems = declared_cell_problems(self.green_status, self.declared)
+        cells = sum(len(cells_from_a_line(line["statusbar"])) for line in self.green_status.values())
+        print("[T210-status] %d line(s), %d cell(s) on them; the product's session-state declaration names"
+              " %d cell(s)" % (len(self.green_status), cells, len(self.declared)))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_five_cells_follow_the_session(self):
+    def test_the_named_cells_follow_the_session(self):
         problems = []
         before_switch = cells_from_a_line(self.green_status[GREEN_STEPS["display_switch"]]["statusbar"])
         after_switch = cells_from_a_line(self.green_status[GREEN_STEPS["physics_switch"]]["statusbar"])
@@ -270,17 +311,17 @@ class TheStatusLineSaysFiveCellsTest(unittest.TestCase):
                  before_drag.get("candidate_poses"), after_drag.get("candidate_poses")))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_neither_sentence_is_in_the_status_line(self):
-        problems = prose_problems(self.green_status)
-        print("[T210-prose] %d line(s) read for %r" % (len(self.green_status), STATUS_PROSE))
+    def test_the_status_line_carries_no_bare_fragment(self):
+        problems = bare_fragment_problems(self.green_status)
+        print("[T210-fragments] %d line(s) read" % len(self.green_status))
         self.assertEqual(problems, [], "\n".join(problems))
         broken = {0: {"statusbar": "session:undo_depth=0; this drag moved 1 bone"}}
-        self.assertTrue(prose_problems(broken),
-                        "a status line that carries the drag sentence was accepted as prose-free")
+        self.assertTrue(bare_fragment_problems(broken),
+                        "a status line that carries the drag sentence was accepted as cells only")
         clean = {0: {"statusbar": "session:undo_depth=0 undo_cursor=0 physics=off preview=export"
-                                  " candidate_poses=0"}}
-        self.assertEqual(prose_problems(clean), [],
-                         "a status line that carries no prose was judged as carrying it")
+                                  " candidate_poses=0 dirty=0"}}
+        self.assertEqual(bare_fragment_problems(clean), [],
+                         "a status line that carries cells only was judged as carrying a bare fragment")
 
     def test_a_refused_command_is_in_the_status_line_verbatim(self):
         refused = [(int(step["index"]), step["status"]) for step in self.refused_steps if step["ok"] != "1"]

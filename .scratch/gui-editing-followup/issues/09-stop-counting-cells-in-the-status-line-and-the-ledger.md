@@ -8,13 +8,63 @@
 
 要改成：判**点名的那几格各自的值**、以及**名字都来自产品自己那份声明**，不判总格数、不判整行文本逐字相等；产品多出一格（合法的加法）必须仍然绿。
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `test_126`：不再点数，改成"状态行每一格的名字都在产品声明的字段表里"（拿产品自报的那份表来比，不写死一份）+ "我关心的那几格取到我期望的值"
-- [ ] `test_210`：同上；"没有一个散文句"改成判"这一行解析不出任何不带 `=` 的片段"，不判整行逐字相等
-- [ ] `test_62`：上传账那条改成取名字到值的映射再点名叫的那几个键，产品多一格不许红
-- [ ] 每条都给出"产品多一格仍然绿"的证明：在副本上给产品答案塞一格额外的具名格（或改产品让它多报一格），这几条仍然绿；再把其中**我关心的那格的值**改坏，必须红并点名
-- [ ] 三处各 20 次隔离跑全绿（这些不起窗口，几十秒的事）
-- [ ] 票的 Comments 里写清：改前哪一条会误咬、改后它为什么不会再误咬（§8 主问的答案）
+- [x] `test_126`：不再点数，改成"状态行每一格的名字都在产品声明的字段表里"（拿产品自报的那份表来比，不写死一份）+ "我关心的那几格取到我期望的值"
+- [x] `test_210`：同上；"没有一个散文句"改成判"这一行解析不出任何不带 `=` 的片段"，不判整行逐字相等
+- [x] `test_62`：上传账那条改成取名字到值的映射再点名叫的那几个键，产品多一格不许红
+- [x] 每条都给出"产品多一格仍然绿"的证明：在副本上给产品答案塞一格额外的具名格（或改产品让它多报一格），这几条仍然绿；再把其中**我关心的那格的值**改坏，必须红并点名
+- [x] 三处各 20 次隔离跑全绿（这些不起窗口，几十秒的事）
+- [x] 票的 Comments 里写清：改前哪一条会误咬、改后它为什么不会再误咬（§8 主问的答案）
 
 ## Comments
+
+### 改了什么
+
+- `tests/test_126_the_account_and_the_front_end_record.py`：`STATUS_CELLS`（五格）改成 `NAMED_CELLS`（这一条真正读值的三格：undo_depth / undo_cursor / candidate_poses）。状态行按 `session:` 那一段解析成"名字到值"，每个名字必须在产品自报的声明表里（`read_declared_cells()`，即 `session_state_shape_test` 的 SESSIONCELL 行）；三格的值与同一步 `[STEP] state=` 里同一格比。红里点名是哪一格、期望什么、实际什么。
+- `tests/test_210_the_status_line_and_the_star.py`：删掉 `STATUS_CELLS` 和"名字集合恰好等于五格"的整表比对；新增 `declared_cell_problems`（每个格名都在产品的会话状态声明表里）与 `bare_fragment_problems`（状态行按空白切，每一段都必须是 `name=value`；分号后面除 `Help -> ...` 之外同理）。"五格跟着会话走"改成 `test_the_named_cells_follow_the_session`，读的还是那几格的值。散文黑名单（this drag moves / ...）删掉，换成"解析不出不带 `=` 的片段"。
+- `tests/test_62_viewport_timeline_binding.py`：`CELLS` 正则删掉；`ledger_cells_of` 从 `this batch ` 之后按"空格 + 下一个格名"切出名字到值的映射；`ledger_cell_problems` 只点名叫 `identity`、四类 created 缓冲、两格 uploaded 字节、`skipped`。产品多一格（或把一格插在 identity 后面）不红。
+
+### §8 主问：哪种合法改动会让它红，改后为什么不会
+
+- test_126：旧的五格名单要求状态行必须印 `physics` 与 `preview`，而这一条不读这两格的值；产品把状态行收窄成它真正要读的那几格（两格仍在会话状态声明里、仍能从 `state` 读到）就会红 —— 那是判今天的名单，不是判产品。改后点名的三格是这一条真正比较值的三格；加格、改不在名单里的格名都不红（实测见下）。
+- test_210：旧的两条都会误咬合法的加法。`sorted(names) != sorted(STATUS_CELLS)` 在状态行多印一格时红（实测见下）；散文黑名单在一格的值里出现这些词时红（值也是产品数据）。改后：加一格只要名字在声明表里就绿；散文只在"这一行出现了一段不是 name=value 的文字"时红，格的值里有什么词不判。
+- test_62：旧正则把十五个格按顺序钉死，`identity=(.*?)` 还会把紧跟在 identity 后面的一格吞进 identity 的值里；产品加一格合法的账就读错（实测见下）。改后按"名字到值"取，只点名叫那几格；多一格不红，少一格或坏值会点名。
+
+### 验收一：产品多一格仍然绿
+
+副本注入住在 `.dsh/inject/`（不进提交）：`wrap.cmd` 包住 `build/mmdm_gui.exe`，`filter.py` 只改写那一份 stdout 里的一格，`MMDM_INJECT` 选注入。起到的就是"产品在副本上多报一格 / 改坏一格"的同一份读数。
+
+- 状态行多一格（`status-extra`：每行 `session:` 后面追加 `dirty=0`，这是声明表里已有的格）：
+  `MMDM_GUI_EXE=<tree>/.dsh/inject/wrap.cmd MMDM_INJECT=status-extra python tests/test_126_the_account_and_the_front_end_record.py TheTwoAccountsTest`
+  → `Ran 1 test in 1.508s` / `OK`，`[T126-status] 6 cell(s) on the status line; the product's session-state declaration names 44`
+  `MMDM_GUI_EXE=<tree>/.dsh/inject/wrap.cmd MMDM_INJECT=status-extra python tests/test_210_the_status_line_and_the_star.py`
+  → `Ran 9 tests in 2.890s` / `OK`，`[T210-status] 12 line(s), 72 cell(s) on them; the product's session-state declaration names 44 cell(s)`
+- 对照：把 HEAD 上的 test_210 取成 `tests/_old_210_injection.py` 跑同一份注入 → `FAILED (failures=1)`，红里 `op #1 prints ['undo_depth', 'undo_cursor', 'physics', 'preview', 'candidate_poses', 'dirty'] where the status line says only ['undo_depth', 'undo_cursor', 'physics', 'preview', 'candidate_poses']`（九条成功行逐条红）。跑完即删。
+- 上传账多一格（`ledger-extra`：在 identity 后面插 `created_uniform_buffers=0`）：
+  `MMDM_GUI_EXE=<tree>/.dsh/inject/wrap.cmd MMDM_INJECT=ledger-extra python tests/test_62_viewport_timeline_binding.py UploadLedgerCellsTest` → `Ran 1 test in 2.743s` / `OK`
+  对照（HEAD 上的 test_62）→ `FAILED (failures=1)`，红里 `the cells name the batch 'frame:.../indices:72 created_uniform_buffers=0' while the ledger's last identity is 'frame:.../indices:72'`。
+- test_126 的旧表在"加一格"上并不红（它只逐个要求那五格在）；它误咬的是上面 §8 说的"收窄状态行/改名"。改后加一格不红这一半见上面 `[T126-status] 6 cell(s)`。
+
+### 验收二：我关心的那格值坏了必须红
+
+- `MMDM_INJECT=status-undo`（只把状态行的 `undo_depth` 改成 7，同一步的 `[STEP] state=` 不动）→ test_126 红：
+  `the status line's undo_depth cell reads '7' while the session state of that same step reads '1': 'session:undo_depth=7 undo_cursor=1 physics=off preview=export candidate_poses=0'`
+- `MMDM_INJECT=status-physics`（每一行 `physics=on`）→ test_210 红：
+  `the physics cell did not move over View -> physics preview ('on' -> 'on')`
+- `MMDM_INJECT=ledger-bad`（`uploaded_vertex_bytes=0`）→ test_62 红：
+  `the uploaded vertex bytes cell reads 0, expected 768`
+
+### 验收三：三处各 20 次隔离跑
+
+- `python tests/test_126_the_account_and_the_front_end_record.py` ×20（每次一个新进程）→ `test_126 green runs: 20/20`
+- `python tests/test_210_the_status_line_and_the_star.py` ×20 → `test_210 green runs: 20/20`
+- `python tests/test_62_viewport_timeline_binding.py` ×20 → 第一批 `19/20`，第二批 `20/20`。
+  第一批的 run 5 红在 `UploadLedgerCellsTest`：`the uploaded vertex bytes cell reads 0, expected 768`，同一条读数的 skipped 说 `the vertex stream hit (the batch identity did not change: the pose did not change, the vertex bytes are already on the device)`，`uploads=5`：最后一拍是合法的缓存命中。这是 test_62 里"最后一拍就是带几何那一拍"这条既有前提与负载相关（§0.2），不是本票改的三处判法；只报不改。
+
+### 顺手看见的别的"数格数"形状（只报不改）
+
+- `tests/test_126...py` 的 `test_that_cell_is_one_number_of_the_state_document`：`about_the_account == [COUNT_CELL]`，要求状态文档里名字带 account 的格恰好一格。产品再多一格关于账的读数就红。
+- `tests/test_126...py` 的 `slice_problems` / `test_a_script_reads_that_one_count_cell...`：`len(lines) != grew`、`len(lines) == 1`，数的是这一跑落了几行账（这一条自己用"多了不是合法改动会做的事"解释过，但形仍是数行数）。
+- `tests/test_62...py` 的 `test_the_ledger_answers_what_this_beat_rebuilt`：上面那条"最后一拍"前提（负载相关）。
+
