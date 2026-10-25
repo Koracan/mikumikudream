@@ -180,7 +180,7 @@ def files_from_git(mode):
 def main(argv):
     parser = argparse.ArgumentParser(add_help=True)
     parser.add_argument("--staged", action="store_true", help="这次提交里 src/ 的文件（读暂存 blob）")
-    parser.add_argument("--all", action="store_true", help="git 跟踪的 src/ 下全部文件（读工作树）")
+    parser.add_argument("--all", action="store_true", help="src/ 下被追踪与新增的全部文件（读工作树）")
     parser.add_argument("paths", nargs="*", help="显式点名的文件（不给 --staged / --all 时用）")
     args = parser.parse_args(argv)
     if args.staged and args.all:
@@ -189,14 +189,12 @@ def main(argv):
     mode = "staged" if args.staged else ("all" if args.all else "")
 
     try:
-        if mode:
-            wanted = files_from_git(mode)
-        else:
-            wanted = args.paths
+        wanted = args.paths if args.paths else (files_from_git(mode) if mode else [])
         scope = [path for path in wanted
                  if path.startswith("src/") and path.endswith(SOURCE_SUFFIXES)
                  and (mode == "staged" or os.path.isfile(os.path.join(ROOT, path)))]
-        if mode == "all" and len(scope) < MIN_FILES_ALL:
+        whole_tree = mode == "all" and not args.paths
+        if whole_tree and len(scope) < MIN_FILES_ALL:
             raise RuntimeError("only %d source file(s) under src/ were found (this tree is not that small): "
                                "a scan that read nothing is not a clean tree" % len(scope))
         hits = []
