@@ -27,20 +27,20 @@ constexpr float kHandleViewColour[3] = {0.95f, 0.86f, 0.32f};
 // 平移手柄端点那个方块的半边（像素）。
 constexpr float kHandleTipPixels = 4.0f;
 
-// 骨骼叠加层的四个颜色：关节、父子连线、IK 目标、选中的那一根。四格都不与坐标轴那三格同色：
+// 骨骼叠加层的三个颜色：关节、IK 目标、选中的那一根。三格都不与坐标轴那三格同色：
 // 叠加层关掉时画面里还剩什么，读的人要说得清。
 constexpr float kBoneJointColour[3] = {0.20f, 0.95f, 0.95f};
-constexpr float kBoneLinkColour[3] = {0.30f, 0.95f, 0.45f};
-constexpr float kBoneIkTargetColour[3] = {1.00f, 0.55f, 0.10f};
+constexpr float kBoneIkTargetColour[3] = {1.00f, 0.85f, 0.20f};
 constexpr float kBoneSelectedColour[3] = {1.00f, 0.15f, 0.85f};
 
-// 关节那个十字三条臂各到多远（MMD 单位，一单位约 8cm）；选中的那一根画得更大，好在别的十字里认出来。
-constexpr float kBoneJointHalfLength = 0.4f;
-constexpr float kBoneSelectedHalfLength = 0.8f;
+// 关节标记是画在相机平面里的圆或方，它到关节有多远（MMD 单位，一单位约 8cm）；选中的那一根画得
+// 更大，好在别的标记里认出来。
+constexpr float kBoneJointRadius = 0.4f;
+constexpr float kBoneSelectedRadius = 0.8f;
 
-// 骨骼叠加层这一条线层的顶点上限：一份模型两百根骨（每根三段十字、一条连线）加几十个 IK 目标还在它
-// 一半以内，而一个上万根的骨架进不来 —— 进不来时整层按名拒绝，不画一半。
-constexpr std::size_t kMaxBoneOverlayVertices = 4096;
+// 骨骼叠加层这一条线层的顶点上限：一份两百多根骨、几乎每根都画的骨架（圆圈十二段、方框四段）
+// 连它的三分之一都用不到，而七百根全是圆圈的骨架进不来 —— 进不来时整层按名拒绝，不画一半。
+constexpr std::size_t kMaxBoneOverlayVertices = 16384;
 
 struct DisplayOptions {
     bool gizmo = true;

@@ -2,16 +2,19 @@
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程（两次：叠加层开着的一次、关着的一次），所以它在 tests/window_ledger.py
 #   的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""骨骼叠加层：关节十字、父子连线、IK 目标与选中骨高亮，只画选中的那一个模型；开关跟着显示声明走，
-离屏渲染帧也含它；它有自己的一格上传账读数；两百根骨在预算内，超预算时点名而不是静默丢弃。
+"""骨骼叠加层：关节上的圆圈与方框、IK 目标标记与选中骨高亮，只画选中的那一个模型；开关跟着显示声明走，
+离屏渲染帧也含它；它有自己的一格上传账读数；两百多根骨在预算内，超预算时点名而不是静默丢弃。
 
-射程：真窗口那一份读整窗图里视口那一片的像素（四族颜色各一簇、位置落在产品自报的 [PIXEL-OF] 上），
-加上窗口自己的上传账那三格；离屏那一份读一条命令写出的 PNG 与它自己那句话（bones / line vertices /
-budget）。每一条都是同一次跑内两臂之差，不与存盘基线比；不判墙钟、不看这台机器当时多忙、不读源码。
+射程：真窗口那一份读整窗图里视口那一片的像素（三族颜色各一簇、位置落在产品自报的 [PIXEL-OF] 上），
+加上窗口自己的上传账那三格；离屏那一份读一条命令写出的 PNG 与它自己那句话（画了几根、圆圈与方框各几根、
+line vertices / budget）。每一条都是同一次跑内两臂之差，不与存盘基线比；不判墙钟、不看这台机器当时多忙、
+不读源码。
 
-四族颜色（关节青、连线绿、IK 目标橙、选中品红）读的是显示声明里那四格；这里按"哪一族占优"读，不钉
-逐字节的 RGB——与既有那几条读坐标轴红绿蓝的判据同一个形状。样机是白材质的那几份，于是带彩的像素只
-可能来自叠加层。
+三族颜色（关节青、IK 目标金、选中品红）读的是显示声明里那三格；这里按"哪一族占优"读，不钉逐字节的
+RGB——与既有那几条读坐标轴红绿蓝的判据同一个形状。样机是白材质的那几份，于是带彩的像素只可能来自叠加层。
+
+圆与方的根数是产品自己报的两个数：它们等于这份资产自己的骨骼 flags 分出来的不可平移与可平移的骨。
+形状本身（侧看、俯视都不退化成一根线）由 tests/test_220 判。
 """
 import os
 import re
@@ -47,7 +50,13 @@ PLAIN_BONE = 1
 TWO_HUNDRED_BONES_MODEL = "miku"
 TWO_HUNDRED_BONES_MIN = 200
 # 一份自造的、远超预算的骨架：预算之外的那一件输入由判据自己造（它就是那一份资产）。
+#   它们都是不可平移的骨，于是每根是一个圆圈（圆圈比方框贵三倍的顶点）。
 OVER_BUDGET_BONES = 900
+# 一份两百多根骨、物理骨很少的骨架：几乎每根都进这一层，其中只有少数几根能平移。
+MANY_BONES = 220
+MANY_MOVABLE_BONES = 25
+# PMX 骨骼 flags 的那一位：可平移（fixture_bytes 只带了另外几位，读的是同一张表）。
+PMX_BONE_FLAG_MOVABLE = 0x0004
 # 一份自造的、三条过滤规则各滤掉一根的骨架：骨名就是判据自己写进资产的那几个。
 THREE_RULES = (("plain0", 0x0002 | 0x0004 | 0x0008 | 0x0010),
                ("invisible1", 0x0002 | 0x0004 | 0x0010),
@@ -59,14 +68,17 @@ THREE_RULES = (("plain0", 0x0002 | 0x0004 | 0x0008 | 0x0010),
 PHYSICS_BODIES = ({"name": "driven", "bone": 3, "mode": 2},)
 
 BACKGROUND = (63, 63, 63)
-# 每一族在视口里是几十个像素；一个偶然的像素不是十字/一条连线。
+# 每一族在视口里是几十个像素；一个偶然的像素不是一个标记。
 MIN_FAMILY_PIXELS = 12
-# 叠加层落在它自己那根骨的像素上：十字就画在那个点上，容差是"附近"这一句的界线（今天量到 0.4~0.7）。
-PLACED_TOLERANCE = 8.0
+# 叠加层落在它自己那根骨的像素上：标记把那个点围在中间。看的是那颗骨骼像素四周一小段之内的像素，
+# 那个点每一边都要被越过至少这么多像素（一个标记的半径是十几个像素）。
+PLACED_REACH = 40.0
+PLACED_MARGIN = 3.0
 
-# 产品自己那句话里的那五个数：一句说画了几根 / 滤掉了几根 / 多少顶点 / 按哪个上限量（画了与整层拒绝都读它）。
-REPORT_NAMES = re.compile(r"bone overlay[^\n]*?bones (\d+), drawn (\d+), filtered (\d+), line vertices (\d+), "
-                          r"budget (\d+)")
+# 产品自己那句话里的那几个数：一句说画了几根 / 滤掉了几根 / 圆圈与方框各几根 / 多少顶点 / 按哪个上限量
+# （画了与整层拒绝都读它）。
+REPORT_NAMES = re.compile(r"bone overlay[^\n]*?bones (\d+), drawn (\d+), filtered (\d+), circles (\d+), "
+                          r"squares (\d+), line vertices (\d+), budget (\d+)")
 # 被滤掉的那几根怎么被点名：一句"left out N of M bone(s) (...): 名字, 名字, ...(+K more)"。
 LEFT_OUT = re.compile(r"the bone overlay left out (\d+) of (\d+) bone\(s\)[^:]*: (.*)$", re.MULTILINE)
 
@@ -150,22 +162,27 @@ def pixels_in(picture, viewport):
 
 
 def family_of(colour):
-    """这一像素属于叠加层的哪一族（都不属于 = None）。"""
+    """这一像素属于叠加层的哪一族（都不属于 = None）。
+
+    三族各是一个色相：青（关节）、金（IK 目标）、品红（选中）。读的是三格彼此的比例，不钉绝对值——
+    同一个颜色在真窗口那张整窗图里与离屏那条命令写出的图里亮度并不一样。
+    """
     red, green, blue = colour[0], colour[1], colour[2]
-    if red < 80 and green > 180 and blue > 180:
+    top = max(colour)
+    if top < 60:
+        return None
+    if red * 2 <= green and red * 2 <= blue and abs(green - blue) <= 0.2 * top:
         return "joint"
-    if green > 150 and red < 120 and blue < 120:
-        return "link"
-    if red > 150 and 80 < green < 180 and blue < 80:
+    if blue * 1.4 <= red and blue * 1.4 <= green and red >= 0.8 * green:
         return "ik"
-    if red > 150 and green < 80 and blue > 120:
+    if green * 2 <= red and green * 2 <= blue:
         return "selected"
     return None
 
 
 def overlay_pixels(picture, viewport):
     """视口那一片里叠加层各族的像素位置。"""
-    found = {"joint": [], "link": [], "ik": [], "selected": []}
+    found = {"joint": [], "ik": [], "selected": []}
     for x, y, colour in pixels_in(picture, viewport):
         if colour == BACKGROUND:
             continue
@@ -176,20 +193,19 @@ def overlay_pixels(picture, viewport):
 
 
 def drawn_problems(label, found, floors=None):
-    """这一臂里四族都在：关节、连线、IK 目标、选中的那一根各是一簇像素。"""
-    floors = floors or {"joint": MIN_FAMILY_PIXELS, "link": MIN_FAMILY_PIXELS, "ik": MIN_FAMILY_PIXELS,
-                        "selected": MIN_FAMILY_PIXELS}
+    """这一臂里三族都在：关节、IK 目标、选中的那一根各是一簇像素。"""
+    floors = floors or {"joint": MIN_FAMILY_PIXELS, "ik": MIN_FAMILY_PIXELS, "selected": MIN_FAMILY_PIXELS}
     problems = []
     for family in sorted(floors):
         if len(found[family]) < floors[family]:
-            problems.append("%s: the %s family holds %d pixel(s) in the viewport and a segment of it is at"
-                            " least %d (the four families are the ones the overlay is made of)"
+            problems.append("%s: the %s family holds %d pixel(s) in the viewport and a marker of it is at"
+                            " least %d (the three families are the ones the overlay is made of)"
                             % (label, family, len(found[family]), floors[family]))
     return problems
 
 
 def taken_out_problems(label, found):
-    """这一臂里叠加层归零：关掉之后那四族一个像素都不剩。"""
+    """这一臂里叠加层归零：关掉之后那三族一个像素都不剩。"""
     problems = []
     for family in sorted(found):
         if found[family]:
@@ -199,20 +215,34 @@ def taken_out_problems(label, found):
     return problems
 
 
-def nearest_problems(label, found, family, bone, pixel, tolerance=PLACED_TOLERANCE):
-    """那一族画在自己那根骨的像素上（最近的那一个像素在容差之内）。"""
-    if not found[family]:
-        return ["%s: the %s family has no pixel at all, so where it was drawn cannot be read" % (label, family)]
-    nearest = min(((x - pixel[0]) ** 2 + (y - pixel[1]) ** 2) ** 0.5 for x, y in found[family])
-    if nearest > tolerance:
-        return ["%s: the nearest %s pixel is %.1f pixels away from bone %d's own pixel (%.1f, %.1f) and that"
-                " layer is drawn on it (allowed: within %.0f pixels)"
-                % (label, family, nearest, bone, pixel[0], pixel[1], tolerance)]
+def around_problems(label, found, family, bone, pixel, reach=PLACED_REACH):
+    """那一族把那根骨的像素围在中间：它在这一段之内的像素四面都越过了那个点。
+
+    一个标记是围在关节外的一圈线，"最近的那个像素"离关节有多远并不说明它画在哪；四面上都有它，才是
+    "这个标记画在这个关节上"（换个形状、换个粗细都还是这个事实）。
+    """
+    near = [(x, y) for x, y in found[family]
+            if abs(x - pixel[0]) <= reach and abs(y - pixel[1]) <= reach]
+    if not near:
+        return ["%s: the %s family holds not one pixel within %.0f pixels of bone %d's own pixel (%.1f, %.1f),"
+                " so that marker is not drawn on it" % (label, family, reach, bone, pixel[0], pixel[1])]
+    left = min(x for x, _y in near)
+    right = max(x for x, _y in near)
+    top = min(y for _x, y in near)
+    bottom = max(y for _x, y in near)
+    sides = {"left": left < pixel[0] - PLACED_MARGIN, "right": right > pixel[0] + PLACED_MARGIN,
+             "above": top < pixel[1] - PLACED_MARGIN, "below": bottom > pixel[1] + PLACED_MARGIN}
+    if not all(sides.values()):
+        return ["%s: the %s marker's pixels near bone %d span x %d..%d and y %d..%d while the bone stands on"
+                " (%.1f, %.1f): it does not reach %s of it, so that marker is not drawn around the joint"
+                % (label, family, bone, left, right, top, bottom, pixel[0], pixel[1],
+                   " or ".join(side for side in ("left", "right", "above", "below") if not sides[side]))]
     return []
 
 
 def report_of(text):
-    """产品自己那句话里的五个数 -> (bones, drawn, filtered, line vertices, budget)，没有那一句时是 None。"""
+    """产品自己那句话里的那几个数 ->
+    (bones, drawn, filtered, circles, squares, line vertices, budget)，没有那一句时是 None。"""
     match = REPORT_NAMES.search(text or "")
     if match is None:
         return None
@@ -249,6 +279,17 @@ def split_of(pmx):
     return drawn, left_out
 
 
+def kinds_of(pmx):
+    """这份资产自己的两种关节标记：(画成圆圈的骨名, 画成方框的骨名)，只数画得出来的那些。
+
+    不可平移的骨画圆圈，能平移的画方框；"能平移"读的是 PMX 骨骼 flags 的那一位。
+    """
+    flags_of = {bone["name"]: bone["flags"] for bone in pmx["bones"]}
+    drawn, _left_out = split_of(pmx)
+    return ([name for name in drawn if not flags_of[name] & PMX_BONE_FLAG_MOVABLE],
+            [name for name in drawn if flags_of[name] & PMX_BONE_FLAG_MOVABLE])
+
+
 def the_bones_of(path):
     with open(path, "rb") as handle:
         return fixture_bytes.pmx(handle.read())
@@ -268,13 +309,29 @@ def run_the_command(model, motion, name, *argv):
 
 
 def a_model_with(bone_count, path):
-    """一条 bone_count 根骨、一根刚体也没有的链子（每根都可见、可操作、能平移）。"""
-    return a_model_out_of([("bone%d" % index, 0x0002 | 0x0004 | 0x0008 | 0x0010) for index in range(bone_count)], [],
-                          path)
+    """一条 bone_count 根骨、一根刚体也没有的链子（每根都可见、可操作、只能旋转，于是画成圆圈）。"""
+    return a_model_out_of([("bone%d" % index, 0x0002 | 0x0008 | 0x0010) for index in range(bone_count)], [], path)
 
 
-def a_model_out_of(bones, bodies, path):
-    """一份自造的 PMX：一个三角形、一份白材质、bones 这一串 (名字, flags) 的链子，外加 bodies 这几个刚体。"""
+def a_model_with_a_few_movable_bones(bone_count, movable_count, path):
+    """一条 bone_count 根骨、一根刚体也没有的链子：前 movable_count 根能平移，其余只能旋转。
+
+    真的骨架就长这样：能平移的只是少数几根，绝大多数关节画成圆圈。
+    """
+    bones = []
+    for index in range(bone_count):
+        flags = 0x0002 | 0x0008 | 0x0010
+        if index < movable_count:
+            flags |= PMX_BONE_FLAG_MOVABLE
+        bones.append(("bone%d" % index, flags))
+    return a_model_out_of(bones, [], path)
+
+
+def a_model_out_of(bones, bodies, path, joints=None):
+    """一份自造的 PMX：一个三角形、一份白材质、bones 这一串 (名字, flags) 的链子，外加 bodies 这几个刚体。
+
+    joints 不给时是一条沿 Y 的链子；给了就是那几根关节各在哪。
+    """
     import struct
 
     def text(value):
@@ -297,8 +354,9 @@ def a_model_out_of(bones, bodies, path):
     out += struct.pack("<b", -1) + text("") + struct.pack("<i", 3)
     out += struct.pack("<i", len(bones))
     for index, (name, flags) in enumerate(bones):
+        joint = joints[index] if joints is not None else (0.0, 0.05 * index, 0.0)
         out += text(name) + text("")
-        out += struct.pack("<3f", 0.0, 0.05 * index, 0.0)
+        out += struct.pack("<3f", joint[0], joint[1], joint[2])
         out += struct.pack("<H", 0xFFFF if index == 0 else index - 1)
         out += struct.pack("<i", 0) + struct.pack("<H", flags)
         out += struct.pack("<3f", 0.0, 1.0, 0.0)
@@ -363,7 +421,7 @@ class TheWindowShowsTheOverlayOfTheSelectedModelTest(unittest.TestCase):
                              % (name, text_of(arm["proc"])))
         return arm
 
-    def test_the_joints_the_links_the_ik_target_and_the_selected_bone_are_drawn(self):
+    def test_the_joints_the_ik_target_and_the_selected_bone_are_drawn(self):
         arm = self.arm("bone-overlay-on")
         print("[T189-drawn] pixels per family: %s"
               % {family: len(arm["found"][family]) for family in sorted(arm["found"])})
@@ -379,18 +437,17 @@ class TheWindowShowsTheOverlayOfTheSelectedModelTest(unittest.TestCase):
         problems += drawn_problems("the overlay switched on", on)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_each_family_is_drawn_on_its_own_bones_pixel(self):
+    def test_each_marker_that_stands_alone_is_drawn_on_its_own_bones_pixel(self):
         arm = self.arm("bone-overlay-on")
         pixels = arm["pixels"]
         for bone in (SELECTED_BONE, IK_TARGET_BONE, PLAIN_BONE):
             self.assertIn(bone, pixels, "the probe printed no [PIXEL-OF] line for bone %d:\n%s"
                           % (bone, text_of(arm["proc"])))
         print("[T189-placed] bone pixels: %s" % {bone: pixels[bone] for bone in sorted(pixels)})
-        problems = nearest_problems("the selected bone", arm["found"], "selected", SELECTED_BONE,
-                                    pixels[SELECTED_BONE])
-        problems += nearest_problems("the IK target", arm["found"], "ik", IK_TARGET_BONE,
-                                     pixels[IK_TARGET_BONE])
-        problems += nearest_problems("a plain joint", arm["found"], "joint", PLAIN_BONE, pixels[PLAIN_BONE])
+        problems = around_problems("the selected bone", arm["found"], "selected", SELECTED_BONE,
+                                   pixels[SELECTED_BONE])
+        problems += around_problems("the IK target", arm["found"], "ik", IK_TARGET_BONE,
+                                    pixels[IK_TARGET_BONE])
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_overlay_has_its_own_cell_in_the_upload_ledger(self):
@@ -466,13 +523,14 @@ class TheOffscreenFrameFollowsTheSwitchTest(unittest.TestCase):
               % ({family: len(self.pictures["offscreen-on"][family]) for family in sorted(self.pictures["offscreen-on"])},
                  {family: len(self.pictures["offscreen-off"][family]) for family in sorted(self.pictures["offscreen-off"])}))
         problems = drawn_problems("the one command with --bones on", self.pictures["offscreen-on"],
-                                  {"joint": MIN_FAMILY_PIXELS, "link": MIN_FAMILY_PIXELS, "ik": MIN_FAMILY_PIXELS})
+                                  {"joint": MIN_FAMILY_PIXELS, "ik": MIN_FAMILY_PIXELS})
         problems += taken_out_problems("the one command without it", self.pictures["offscreen-off"])
         self.assertEqual(problems, [], "\n".join(problems))
 
 
 class TheBudgetOfTheOverlayTest(unittest.TestCase):
-    """四：两百根骨在预算内；超预算时点名，而画面里一个叠加层像素都没有。"""
+    """四：两百多根骨在预算内（真的资产与一份几乎每根都画的骨架各一臂）；超预算时点名，而画面里一个
+    叠加层像素都没有。"""
 
     @classmethod
     def setUpClass(cls):
@@ -480,9 +538,11 @@ class TheBudgetOfTheOverlayTest(unittest.TestCase):
         cls.pictures = {}
         cls.procs = {}
         miku = ground_truth.require_miku(ROOT)
-        #   网格与坐标轴关掉：那两族里有一根绿轴，它与连线的绿是同一族，留着就分不清是谁画的。
+        #   网格与坐标轴关掉：坐标轴是红绿蓝三根线，留着就分不清是谁画的。
         overlays_off = ("--grid", "off", "--axes", "off")
         arms = (("two-hundred-bones", miku, fixture("single-joint-pendulum", ".vmd"),
+                 overlays_off + ("--bones", "on")),
+                ("nearly-all-drawn", cls.almost_every_bone_model(), fixture("single-joint-pendulum", ".vmd"),
                  overlays_off + ("--bones", "on")),
                 ("over-budget", cls.over_budget_model(), fixture("single-joint-pendulum", ".vmd"),
                  overlays_off + ("--bones", "on")))
@@ -499,6 +559,12 @@ class TheBudgetOfTheOverlayTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         return a_model_with(OVER_BUDGET_BONES, picture_path("over-budget.pmx"))
 
+    @classmethod
+    def almost_every_bone_model(cls):
+        os.makedirs(TMP, exist_ok=True)
+        return a_model_with_a_few_movable_bones(MANY_BONES, MANY_MOVABLE_BONES,
+                                                picture_path("nearly-all-drawn.pmx"))
+
     def arm(self, name):
         self.assertEqual(self.procs[name].returncode, 0,
                          "the %s arm has to be green before its numbers are read:\n%s%s"
@@ -511,7 +577,7 @@ class TheBudgetOfTheOverlayTest(unittest.TestCase):
     def test_two_hundred_bones_of_one_model_fit_the_budget(self):
         miku = ground_truth.require_miku(ROOT)
         asset_bones = len(fixture_bytes.pmx(open(miku, "rb").read())["bones"])
-        bones, drawn, filtered, vertices, budget = self.arm("two-hundred-bones")
+        bones, drawn, filtered, _circles, _squares, vertices, budget = self.arm("two-hundred-bones")
         print("[T189-budget] %d bones (%d drawn, %d filtered) -> %d line vertices against a budget of %d"
               % (bones, drawn, filtered, vertices, budget))
         problems = []
@@ -536,8 +602,37 @@ class TheBudgetOfTheOverlayTest(unittest.TestCase):
                                   {"joint": MIN_FAMILY_PIXELS})
         self.assertEqual(problems, [], "\n".join(problems))
 
+    def test_a_skeleton_of_two_hundred_odd_bones_with_few_physics_bones_is_not_refused(self):
+        model = self.almost_every_bone_model()
+        bones, drawn, filtered, circles, squares, vertices, budget = self.arm("nearly-all-drawn")
+        circles_expected, squares_expected = kinds_of(the_bones_of(model))
+        print("[T189-budget] the almost-fully-drawn arm: %d bones (%d drawn, %d filtered, %d circles,"
+              " %d squares) -> %d line vertices against a budget of %d"
+              % (bones, drawn, filtered, circles, squares, vertices, budget))
+        problems = []
+        if bones != MANY_BONES:
+            problems.append("the line names %d bones and this input carries %d" % (bones, MANY_BONES))
+        if bones < TWO_HUNDRED_BONES_MIN:
+            problems.append("this arm was meant to judge a skeleton of at least %d bones and it has %d"
+                            % (TWO_HUNDRED_BONES_MIN, bones))
+        if (drawn, filtered) != (MANY_BONES, 0):
+            problems.append("the line says %d drawn / %d filtered, and every one of this skeleton's %d bones is"
+                            " visible, operable and driven by no rigid body" % (drawn, filtered, MANY_BONES))
+        if (circles, squares) != (len(circles_expected), len(squares_expected)):
+            problems.append("the line says %d circles / %d squares and this skeleton's own flags leave %d"
+                            " circle(s) / %d square(s)" % (circles, squares, len(circles_expected),
+                                                          len(squares_expected)))
+        if vertices > budget:
+            problems.append("this skeleton needs %d line vertices against a budget of %d, so the whole layer was"
+                            " refused: a skeleton of %d bones that almost every one of them belongs in has to fit"
+                            % (vertices, budget, bones))
+        self.assertIn("nearly-all-drawn", self.pictures, "the almost-fully-drawn arm wrote no readable picture")
+        problems += drawn_problems("the almost-fully-drawn model", self.pictures["nearly-all-drawn"],
+                                   {"joint": MIN_FAMILY_PIXELS})
+        self.assertEqual(problems, [], "\n".join(problems))
+
     def test_a_model_over_the_budget_is_named_and_not_one_pixel_is_drawn(self):
-        bones, drawn, filtered, vertices, budget = self.arm("over-budget")
+        bones, drawn, filtered, _circles, _squares, vertices, budget = self.arm("over-budget")
         print("[T189-budget] the over-budget arm: %d bones (%d drawn, %d filtered) -> %d line vertices"
               " against a budget of %d" % (bones, drawn, filtered, vertices, budget))
         problems = []
@@ -556,14 +651,20 @@ class TheBudgetOfTheOverlayTest(unittest.TestCase):
 
 
 def split_problems(label, blob, pmx, must_filter_something=False):
-    """这一层的两格账与点名那一句的判据：放进来的是哪一份读数，红绿就跟着它走。"""
+    """这一层的三笔账（放进来几根、圆圈与方框各几根）与点名那一句的判据：放进来的是哪一份读数，红绿就跟着它走。"""
     report = report_of(blob)
     left_out = left_out_of(blob)
     if report is None:
-        return ["%s: the run printed no line naming its bones / drawn / filtered / line vertices / budget" % label]
-    bones, drawn, filtered, _vertices, _budget = report
+        return ["%s: the run printed no line naming its bones / drawn / filtered / circles / squares / line"
+                " vertices / budget" % label]
+    bones, drawn, filtered, circles, squares, _vertices, _budget = report
     expected_drawn, expected_left = split_of(pmx)
+    circles_expected, squares_expected = kinds_of(pmx)
     problems = []
+    if (circles, squares) != (len(circles_expected), len(squares_expected)):
+        problems.append("%s: the line says %d circles / %d squares and this asset's own flags leave %d"
+                        " circle(s) / %d square(s) among the bones this layer draws"
+                        % (label, circles, squares, len(circles_expected), len(squares_expected)))
     if (drawn, filtered) != (len(expected_drawn), len(expected_left)):
         problems.append("%s: the line says %d drawn / %d filtered and this asset's own three rules leave %d"
                         " drawn / %d filtered" % (label, drawn, filtered, len(expected_drawn), len(expected_left)))
@@ -618,8 +719,9 @@ class TheBonesThisLayerLeavesOutTest(unittest.TestCase):
                          "the %s arm has to be green before its numbers are read:\n%s"
                          % (name, (self.procs[name].stdout or "") + (self.procs[name].stderr or "")))
         self.assertIsNotNone(self.reports[name],
-                             "the %s arm printed no line naming its bones / drawn / filtered / line vertices /"
-                             " budget:\n%s" % (name, (self.procs[name].stdout or "")[-2000:]))
+                             "the %s arm printed no line naming its bones / drawn / filtered / circles /"
+                             " squares / line vertices / budget:\n%s"
+                             % (name, (self.procs[name].stdout or "")[-2000:]))
         return (self.procs[name].stdout or "") + (self.procs[name].stderr or "")
 
     def test_each_of_the_three_rules_takes_its_own_bone_out_and_names_it(self):
@@ -649,11 +751,14 @@ class TheBonesThisLayerLeavesOutTest(unittest.TestCase):
         left_out = left_out_of(blob)
         self.assertIsNotNone(report)
         self.assertIsNotNone(left_out)
-        bones, drawn, filtered, _vertices, _budget = report
+        bones, drawn, filtered, circles, squares, _vertices, _budget = report
         named, _of_bones, spoken, more = left_out
         doctored = (("a drawn bone more", blob.replace("drawn %d," % drawn, "drawn %d," % (drawn + 1), 1)),
                     ("a filtered bone fewer", blob.replace("filtered %d," % filtered, "filtered %d,"
                                                            % (filtered - 1), 1)),
+                    ("a circle claimed as a square", blob.replace("circles %d," % circles,
+                                                                  "circles %d," % (circles - 1), 1).replace(
+                                                      "squares %d," % squares, "squares %d," % (squares + 1), 1)),
                     ("one name dropped", blob.replace(", %s" % spoken[-1], "", 1)),
                     ("one more bone claimed unspoken", blob.replace("(+%d more)" % more, "(+%d more)" % (more + 1))))
         for label, broken in doctored:
