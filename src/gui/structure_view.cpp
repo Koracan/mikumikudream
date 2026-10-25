@@ -9,13 +9,16 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QHash>
 #include <QtCore/QString>
-#include <QtGui/QGuiApplication>
+#include <QtGui/QFont>
 #include <QtGui/QFontMetrics>
+#include <QtGui/QGuiApplication>
 #include <QtGui/QKeyEvent>
+#include <QtWidgets/QAbstractItemView>
 #include <QtWidgets/QHeaderView>
 #include <QtWidgets/QScrollBar>
 #include <QtWidgets/QTreeWidgetItem>
 
+#include <algorithm>
 #include <functional>
 #include <string>
 #include <utility>
@@ -73,6 +76,9 @@ void StructureTree::keyPressEvent(QKeyEvent *event) {
 StructureView::StructureView(StructureTree *tree) : tree_(tree) {
     if (tree_ == nullptr)
         return;
+    //   一行可以被标成选中，也可以只是当前行：整组选中靠控件自己的 selection，当前行另带那一格字重。
+    tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    tree_->setIndentation(kIndentation);
     if (QHeaderView *header = tree_->header()) {
         //   三栏只由人拖与那条窗口算子改：默认值只有这一份，刷新行模型不重算宽度。
         header->setSectionResizeMode(QHeaderView::Interactive);
@@ -196,18 +202,36 @@ void StructureView::sync_selection(AppSession &session) {
     if (tree_ == nullptr)
         return;
     const AppState state = session.state();
+    //   整组选中读的是会话那一格身份数组；主选中是它最后那一根，也就是控件的当前行。
+    std::vector<std::string> selected;
+    if (state.has_model) {
+        for (const int bone : state.selected_bone_indices)
+            selected.push_back(row_identity_text(RowKind::Bone, bone));
+    }
     std::string wanted;
     if (state.has_model) {
         wanted = state.selected_bone >= 0 ? row_identity_text(RowKind::Bone, state.selected_bone)
                                           : row_identity_text(RowKind::Model, 0);
     }
-    QTreeWidgetItem *item = wanted.empty() ? nullptr : item_of(wanted);
-    if (item == nullptr) {
-        tree_->setCurrentItem(nullptr);
-        return;
-    }
+    QTreeWidgetItem *main_item = wanted.empty() ? nullptr : item_of(wanted);
+    const bool previous = updating_;
+    updating_ = true;
+    //   当前行要先落：控件落当前行时会清掉别的选中，整组得在它之后才画得上去。
     //   折叠是窗口私有的状态：刷新不替人展开一个组（选中项落在折起来的组里时它就那么待着）。
-    tree_->setCurrentItem(item);
+    tree_->setCurrentItem(main_item);
+    for (QTreeWidgetItem *item : all_items()) {
+        const bool in_the_set = std::find(selected.begin(), selected.end(), identity_of(item)) != selected.end();
+        item->setSelected(in_the_set);
+        //   那一格字重说的是"整组里当家的那一行"：集合空的时候没有当家的，也就没有这一格。
+        const bool marked = in_the_set && item == main_item;
+        if (item->font(0).bold() != marked) {
+            QFont font = item->font(0);
+            font.setBold(marked);
+            for (int column = 0; column < 3; ++column)
+                item->setFont(column, font);
+        }
+    }
+    updating_ = previous;
 }
 
 StructureView::Activation StructureView::activate(const std::string &identity, SelectMode mode) {
@@ -314,7 +338,20 @@ StructureView::LiveReading StructureView::live_reading(AppSession &session) {
             ++out.visible_rows;
         if (item->childCount() > 0 && !item->isExpanded())
             out.folded.push_back(identity_of(item));
+        //   这一行退了多少像素：折起来的组里那些行控件没有摆出来，量不到就报 -1。
+        const QRect placed = tree_->visualRect(tree_->indexFromItem(item));
+        out.row_indents.push_back(RowIndent{identity_of(item), placed.isValid() ? placed.x() : -1});
+        if (item->isSelected()) {
+            ++out.selected_rows;
+            out.selected_row_identities.push_back(identity_of(item));
+        }
+        if (item->font(0).bold()) {
+            ++out.main_mark_rows;
+            if (out.main_mark_identity.empty())
+                out.main_mark_identity = identity_of(item);
+        }
     }
+    out.indentation = tree_->indentation();
     QTreeWidgetItem *current = tree_->currentItem();
     if (current != nullptr) {
         out.has_selection = true;
@@ -348,9 +385,10 @@ StructureView::LiveReading StructureView::live_reading(AppSession &session) {
         out.hscroll.value = bar->value();
     }
     //   名字那一栏画不下的行：把它的完整名字与它此刻带着的悬停提示一起交出来。
-    const QFontMetrics metrics(tree_->font());
+    //   量的是这一行自己的字（主选中那一行重一格，换用树自己的字量会把它的宽度算小）。
     for (QTreeWidgetItem *item : items) {
         const QString name = item->text(0);
+        const QFontMetrics metrics(item->font(0).resolve(tree_->font()));
         if (metrics.horizontalAdvance(name) > out.columns.object)
             out.elided_names.push_back(
                 ElidedName{identity_of(item), name.toStdString(), item->toolTip(0).toStdString()});
@@ -369,6 +407,17 @@ std::string elided_list(const StructureView::LiveReading &reading) {
                json::quote(name.name) + "," + json::quote("tooltip") + ":" + json::quote(name.tooltip) + "}";
     }
     return out;
+}
+
+std::string indent_list(const StructureView::LiveReading &reading) {
+    std::string out = "[";
+    for (std::size_t index = 0; index < reading.row_indents.size(); ++index) {
+        if (index != 0)
+            out += ",";
+        out += "{" + json::quote("identity") + ":" + json::quote(reading.row_indents[index].identity) + "," +
+               json::quote("indent") + ":" + json::integer(reading.row_indents[index].indent) + "}";
+    }
+    return out + "]";
 }
 
 std::string quote_list(const std::vector<std::string> &values) {
@@ -392,8 +441,14 @@ std::string structure_reading_json(const std::string &surface, const StructureVi
            quote_list(reading.folded) + "," + json::quote("has_selection") + ":" +
            (reading.has_selection ? "true" : "false") + "," + json::quote("selected_identity") + ":" +
            json::quote(reading.selected_identity) + "," + json::quote("selected_identities") + ":" +
-           quote_list(reading.selected_identities) + "," + json::quote("session_selected_identity") + ":" +
-           json::quote(reading.session_selected_identity) + "," + json::quote("selection_matches_the_session") + ":" +
+           quote_list(reading.selected_identities) + "," + json::quote("selected_rows") + ":" +
+           json::integer(static_cast<long long>(reading.selected_rows)) + "," + json::quote("selected_row_identities") +
+           ":" + quote_list(reading.selected_row_identities) + "," + json::quote("main_mark_rows") + ":" +
+           json::integer(static_cast<long long>(reading.main_mark_rows)) + "," + json::quote("main_mark_identity") +
+           ":" + json::quote(reading.main_mark_identity) + "," + json::quote("indentation") + ":" +
+           json::integer(reading.indentation) + "," + json::quote("row_indents") + ":" + indent_list(reading) + "," +
+           json::quote("session_selected_identity") + ":" + json::quote(reading.session_selected_identity) + "," +
+           json::quote("selection_matches_the_session") + ":" +
            (reading.selection_matches_the_session ? "true" : "false") + "," + json::quote("row_model_rows") + ":" +
            json::integer(static_cast<long long>(reading.row_model_rows)) + "," +
            json::quote("identities_match_the_row_model") + ":" +
