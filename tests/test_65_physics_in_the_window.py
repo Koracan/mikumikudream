@@ -68,6 +68,7 @@ PHYSICS_LINE = re.compile(
 STATUS_LINE = re.compile(
     r"^\[STATUS\] window op (?P<index>\d+) path=(?P<path>\S*) from_queue=(?P<from_queue>[01]) "
     r"statusbar=(?P<statusbar>.*)$")
+STATE_JSON = re.compile(r"^\[STATE-JSON\] (?P<json>\{.*\})$")
 ACTION_LINE = re.compile(
     r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=(?P<objectName>\S+) "
     r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
@@ -112,6 +113,20 @@ def script_frame(frame):
 
 def script_dump(path):
     return "mmdm.invoke_operator('dump_bones', output=%r)" % path
+
+
+def script_state_answer():
+    """最后一步读机读会话状态：那两格不再印在状态行上，读数从它自己的出口取。"""
+    return ("import json",
+            "print('[STATE-JSON] ' + json.dumps(mmdm.invoke_operator('state')['data'], sort_keys=True))")
+
+
+def state_answer(proc):
+    for line in (proc.stdout or "").splitlines():
+        match = STATE_JSON.match(line.strip())
+        if match:
+            return json.loads(match.group("json"))
+    raise AssertionError("this run printed no machine-readable session state:\n%s" % text_of(proc))
 
 
 def script_export(path):
@@ -674,7 +689,7 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
                 shutil.copy2(candidate, os.path.join(cls.isolated, name))
         cls.ops = ["--script", script_file(script_load(os.path.join(ROOT, FIXTURE_MODEL),
                                                         os.path.join(ROOT, FIXTURE_MOTION)) +
-                                            (script_frame(FIXTURE_FRAME),))]
+                                            (script_frame(FIXTURE_FRAME),) + script_state_answer())]
         cls.named = cls.probe(cls.environment.exe, ROOT, {})
         cls.builtin = cls.probe(os.path.join(cls.isolated, "mmdm_gui.exe"), cls.isolated,
                                 {"MMDM_PROFILES_DIR": cls.empty})
@@ -712,8 +727,11 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
         self.assertIn("stable", named[0], named[0])
         self.assertIn("profiles", named[0], named[0])
         self.assertIn("MMDM_PROFILES_DIR", named[0], named[0])
+        state = state_answer(self.builtin)
+        self.assertEqual(state.get("profile_origin"), "builtin-default",
+                         "the machine-readable session state does not say where the profile came from: %r\n%s"
+                         % (state.get("profile_origin"), text_of(self.builtin)))
         status = status_lines(self.builtin)[-1]
-        self.assertIn("profile_origin=builtin-default", status["statusbar"], status["raw"])
         self.assertIn("physics=on", status["statusbar"], status["raw"])
 
 

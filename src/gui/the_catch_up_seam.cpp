@@ -58,8 +58,8 @@ void MainWindow::sync_the_widgets_now() {
     sync_viewport_size();
     attach_the_time_view(false);
     refresh_panels();
-    if (status_ != nullptr && session_.has_session())
-        status_->showMessage(QString::fromUtf8(("session:" + session_.state_text()).c_str()));
+    if (session_.has_session())
+        write_the_session_status_line();
     sync_menu_states();
     sync_resident_beat();
 }
@@ -69,9 +69,8 @@ void MainWindow::sync_viewport_to_session() {
     if (viewport_ == nullptr)
         return;
     AppSession::AppViewport assembly = session_.assemble_viewport();
-    if (status_ != nullptr && session_.has_session()) {
-        status_->showMessage(QString::fromUtf8(("session:" + session_.state_text()).c_str()));
-    }
+    if (session_.has_session())
+        write_the_session_status_line();
     hand_over_session_scene(assembly.ok ? std::move(assembly.scene) : ViewportScene{});
     refresh_panels();
 }

@@ -40,6 +40,9 @@ MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
 COUNT_CELL = "account_lines"
 COUNT_ROW = "log"
+#  状态行只说四格（撤销深度、撤销游标、物理开合、预览模式）：账号那一格不在这四格里，所以"状态栏跟得上会话"
+#  这一条判的是那四格里的撤销两格（keypose 是一次编辑，它们从 0 变 1）。
+STATUS_CELLS = ("undo_depth", "undo_cursor", "physics", "preview")
 
 def trigger(action):
     return "mmdm.invoke_operator('trigger_action', action=%r)" % action
@@ -191,9 +194,10 @@ class TheTwoAccountsTest(unittest.TestCase):
         self.assertTrue(bar.startswith("session:"),
                         "after an action that acted, the status bar does not carry that command's own"
                         " reading: %r" % bar)
-        self.assertIn(COUNT_CELL + "=", bar, bar)
-        self.assertEqual(bar.split(COUNT_CELL + "=", 1)[1].split(" ", 1)[0],
-                         self.rows[acting]["state_fields"][COUNT_CELL], bar)
+        for cell in STATUS_CELLS:
+            self.assertIn(cell + "=", bar, bar)
+            self.assertEqual(bar.split(cell + "=", 1)[1].split(" ", 1)[0],
+                             self.rows[acting]["state_fields"][cell], bar)
 
 
 class TheAccountThroughTheControlPortTest(unittest.TestCase):

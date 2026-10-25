@@ -580,6 +580,13 @@ WINDOW_COLD_START_BUDGETS = {
         " each press, so a second launch would only be a second session to reconcile. The script half is a"
         " host with no window (one mmdm.exe, which links no Qt) running the same session operators, which"
         " costs this row no window at all. ONE is what the worker's own counter reads"),
+    "test_210_the_status_line_and_the_star": (2, "the status line and the title are two cells of ONE window:"
+        " ONE offscreen python entry carries the whole green string (open the fixture, flip two display switches,"
+        " edit once, save the project, switch the preview, then hold a bone with the pointer down and move it),"
+        " and ONE more carries the two refusals (a save into a directory that is not there, an open of a model"
+        " that is not there) - a refusal writes the failed: line into that same status bar and leaves the star"
+        " alone, and the probe prints one [STATUS] / [TITLE] pair per call, so those two readings cannot be"
+        " separated from the calls that make them. TWO is what the worker's own counter reads"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -929,6 +936,11 @@ WINDOW_HOST_REASONS = {
         " the time view's own cursor / frame text after each press - none of that exists on a host with no"
         " widget. The script half (the relative step, the clamping and the world cell) is the same session"
         " operator read on a host with no window, which costs this row no window",
+    "test_210_the_status_line_and_the_star": "[window-run] what it judges is the two cells a window wears: the"
+        " status bar's own message (the widget's currentMessage, read after every call) and the window's own"
+        " title (QWidget::windowTitle, the only place the star can be). A host with no window has neither a"
+        " status bar to print into nor a title to set, and the star's whole point is that a person looking at"
+        " that window does not close an unsaved project",
 }
 
 # 数窗口冷启的钩子按可执行文件名认，不依赖 PATH 与环境变量，任何机器上数的是同一件事

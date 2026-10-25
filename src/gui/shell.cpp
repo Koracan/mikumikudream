@@ -299,7 +299,6 @@ MainWindow::MainWindow(QWidget *parent)
     //   窗口这一台缺省 gpu；兑现不了的名字什么都不改，所以那一格留在会话自己的初值（cpu）上。
     session_.the_host_draws_with(cpu_render::kGpuRendererName);
     setObjectName(QString::fromUtf8("mmdm_main_window"));
-    setWindowTitle(i18n::tr("window.title"));
     resize(1280, 800);
     pane_step_ = pane_step_pixels();
     if (pane_step_ > 0) {
@@ -560,7 +559,7 @@ MainWindow::~MainWindow() {
 }
 
 void MainWindow::retranslate_ui() {
-    setWindowTitle(i18n::tr("window.title"));
+    the_title_follows_the_save_point();
     if (QMenuBar *bar = menuBar(); bar != nullptr) {
         for (QAction *menu_action : bar->actions()) {
             if (QMenu *menu = menu_action->menu(); menu != nullptr) {
@@ -853,8 +852,7 @@ void MainWindow::the_pointer_outcome_arrived(const GizmoOpResult &result) {
         //   拖动的一个显示帧就是一拍：求值（候选姿态）已经由那一步做完，这里只剩装配与交接——常驻那一份
         //   装配、一次蒙皮、一次交接，然后由视口把它传上去画出来。拖动里没有新键，所以没有落笔那几件事。
         refresh_panels();
-        if (status_ != nullptr)
-            status_->showMessage(QString::fromUtf8(("session:" + session_.state_text()).c_str()));
+        write_the_session_status_line();
         hand_over_the_beat();
         return;
     }
@@ -965,11 +963,53 @@ void MainWindow::resizeEvent(QResizeEvent *event) {
     sync_viewport_size();
 }
 
+namespace {
+
+//  状态行只说这几格（撤销深度、撤销游标、物理开合、预览模式）：名单之外的格仍然在会话状态那一份里，
+//  只是不印在这一行。名单按格名写，所以它是"这一行印什么"的唯一一份声明。
+const char *const kStatusLineCells[] = {"undo_depth", "undo_cursor", "physics", "preview"};
+
+std::string the_cells_the_status_line_says(const std::string &state_text) {
+    std::string text;
+    std::string field;
+    bool quoted = false;
+    const auto keep = [&text](const std::string &one) {
+        const std::string::size_type equals = one.find('=');
+        if (equals == std::string::npos)
+            return;
+        const std::string name = one.substr(0, equals);
+        for (const char *known : kStatusLineCells) {
+            if (name == known) {
+                if (!text.empty())
+                    text += " ";
+                text += one;
+                return;
+            }
+        }
+    };
+    for (const char character : state_text) {
+        if (character == '\'')
+            quoted = !quoted;
+        if (character == ' ' && !quoted) {
+            keep(field);
+            field.clear();
+            continue;
+        }
+        field.push_back(character);
+    }
+    keep(field);
+    return text;
+}
+
+} // namespace
+
+std::string MainWindow::the_status_cells_text() const { return the_cells_the_status_line_says(session_.state_text()); }
+
 std::string MainWindow::the_status_text_of(const AppOutcome &outcome) const {
-    //  状态栏那一格的两句话：成功了说的是"会话现在是什么样"，失败了说的是"这一条判词"。写在这里一处，
-    //  因为除了应用那一步之外，这一格还要在算子返回之后补写一次（同步那一半会把它刷成成功那句）。
+    //  状态栏那一格的两句话：成功了说的是"会话现在是什么样"（只挑那四格与这一条命令的结果），失败了说的是
+    //  "这一条判词"。写在这里一处，因为除了应用那一步之外，这一格还要在算子返回之后补写一次。
     if (outcome.ok) {
-        std::string text = "session:" + session_.state_text();
+        std::string text = "session:" + the_status_cells_text();
         if (!outcome.product_summary.empty())
             text += "; " + outcome.product_summary;
         if (!outcome.help_payload.empty()) {
@@ -981,11 +1021,39 @@ std::string MainWindow::the_status_text_of(const AppOutcome &outcome) const {
     return outcome.command.empty() ? std::string() : "failed: " + outcome.message;
 }
 
+void MainWindow::write_the_status_line(const AppOutcome &outcome) {
+    if (status_ == nullptr)
+        return;
+    const std::string text = the_status_text_of(outcome);
+    if (!text.empty())
+        status_->showMessage(QString::fromUtf8(text.c_str()));
+}
+
+void MainWindow::write_the_session_status_line() {
+    if (status_ == nullptr)
+        return;
+    status_->showMessage(QString::fromUtf8(("session:" + the_status_cells_text()).c_str()));
+}
+
+QString MainWindow::the_window_title() const {
+    QString title = i18n::tr("window.title");
+    if (session_.state().dirty)
+        title += QString::fromUtf8(" *");
+    return title;
+}
+
+void MainWindow::the_title_follows_the_save_point() {
+    const QString title = the_window_title();
+    if (title == window_title_)
+        return;
+    window_title_ = title;
+    setWindowTitle(title);
+}
+
 void MainWindow::apply_outcome(AppOutcome &outcome) {
+    the_title_follows_the_save_point();
     if (status_ != nullptr) {
-        const std::string text = the_status_text_of(outcome);
-        if (!text.empty())
-            status_->showMessage(QString::fromUtf8(text.c_str()));
+        write_the_status_line(outcome);
         if (!outcome.ok && !outcome.command.empty()) {
             std::fprintf(stderr, "[FAIL] %s\n", outcome.message.c_str());
             std::fflush(stderr);

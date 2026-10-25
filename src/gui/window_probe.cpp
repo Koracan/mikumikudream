@@ -736,6 +736,12 @@ StepReport print_the_facts_of_one_step(mmdm::gui::MainWindow &window, std::size_
                     outcome.file_path.empty() ? "-" : outcome.file_path.c_str(), outcome.file_from_queue ? 1 : 0,
                     qPrintable(held));
     }
+    {
+        QString title = window.windowTitle();
+        title.replace(QString::fromUtf8("\n"), QString::fromUtf8(" / "));
+        title.replace(QString::fromUtf8("'"), QString::fromUtf8("\\'"));
+        std::printf("[TITLE] window op %d title='%s'\n", static_cast<int>(index), qPrintable(title));
+    }
     print_console_evidence(window, index);
     print_help_evidence(window, index, outcome);
     print_physics_evidence(window, index);

@@ -189,6 +189,13 @@ class MainWindow : public QMainWindow {
     void sync_menu_states();
     void apply_outcome(AppOutcome &outcome);
     std::string the_status_text_of(const AppOutcome &outcome) const;
+    //  状态行那一格只有这一处写法：四格挑出来的会话状态，前面一个 session:。
+    std::string the_status_cells_text() const;
+    void write_the_status_line(const AppOutcome &outcome);
+    void write_the_session_status_line();
+    //  标题栏那颗星读的是会话那一格"未存盘"；标题只在它变了的时候重设一次。
+    QString the_window_title() const;
+    void the_title_follows_the_save_point();
     void show_the_session_now(ViewportScene &&next);
     void hand_over_session_scene(ViewportScene &&next);
     void show_help_payload(const AppOutcome &outcome);
@@ -227,6 +234,7 @@ class MainWindow : public QMainWindow {
     QStatusBar *status_ = nullptr;
     QToolButton *status_language_ = nullptr;
     QLabel *status_port_ = nullptr;
+    QString window_title_;
     int language_hook_ = -1;
     QDockWidget *dock_help_ = nullptr;
     QPlainTextEdit *help_text_ = nullptr;
