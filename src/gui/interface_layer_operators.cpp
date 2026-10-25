@@ -35,6 +35,7 @@ const char *const kSetLanguageOperatorName = "set_language";
 
 const char *const kStructureRowOperatorName = "structure_row";
 const char *const kStructureKeyOperatorName = "structure_key";
+const char *const kStructureDisplayOperatorName = "structure_display";
 const char *const kTimeCellOperatorName = "time_cell";
 const char *const kTimeKeyOperatorName = "time_key";
 const char *const kTimeFrameOperatorName = "time_frame";

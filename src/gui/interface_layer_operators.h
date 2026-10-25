@@ -21,6 +21,7 @@ extern const char *const kSetLanguageOperatorName;
 //   窗口接输入的那几件事与窗口自己那三件事的算子名：注册仍只有 interface_layer_operators() 那一份清单。
 extern const char *const kStructureRowOperatorName;
 extern const char *const kStructureKeyOperatorName;
+extern const char *const kStructureDisplayOperatorName;
 extern const char *const kTimeCellOperatorName;
 extern const char *const kTimeKeyOperatorName;
 extern const char *const kTimeFrameOperatorName;

@@ -33,7 +33,6 @@
 #include <QtWidgets/QAbstractSpinBox>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QDockWidget>
-#include <QtWidgets/QHeaderView>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLayout>
 #include <QtWidgets/QLineEdit>
@@ -62,10 +61,6 @@ namespace gui {
 namespace {
 
 constexpr int kExportPumpMillis = 5;
-
-constexpr int kStructureNameWidth = 150;
-constexpr int kStructureKindWidth = 100;
-constexpr int kStructureKeysWidth = 60;
 
 QString export_stage_label(const mmdm::gui::AppExportProgress &event) {
     QString label;
@@ -372,11 +367,7 @@ MainWindow::MainWindow(QWidget *parent)
     structure_tree->setObjectName(QString::fromUtf8(StructureView::tree_object_name()));
     structure_tree->setHeaderLabels(
         {i18n::tr("structure.column.object"), i18n::tr("structure.column.kind"), i18n::tr("structure.column.keys")});
-    structure_tree->header()->setSectionResizeMode(QHeaderView::Fixed);
-    structure_tree->header()->resizeSection(0, kStructureNameWidth);
-    structure_tree->header()->resizeSection(1, kStructureKindWidth);
-    structure_tree->header()->resizeSection(2, kStructureKeysWidth);
-    structure_tree->setMinimumWidth(kStructureNameWidth + kStructureKindWidth);
+    structure_tree->setMinimumWidth(StructureView::kDefaultObjectWidth + StructureView::kDefaultKindWidth);
     structure_tree->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     structure->setWidget(structure_tree);
     addDockWidget(Qt::LeftDockWidgetArea, structure);

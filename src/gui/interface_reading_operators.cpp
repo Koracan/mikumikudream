@@ -264,14 +264,21 @@ OperatorResult the_structure_view(const Params &params, InteractionContext &ctx)
     out.ok = true;
     out.data_json = structure_reading_json(ctx.surface, reading);
     out.log.assign(
-        1, log_line(LogLevel::Ok, std::string(kStructureViewOperatorName) + ": the live structure view holds " +
-                                      std::to_string(reading.rows) + " row(s) (" +
-                                      std::to_string(reading.visible_rows) + " visible, " +
-                                      std::to_string(reading.folded.size()) + " group(s) folded), its row identities" +
-                                      (reading.identities_match_the_row_model
-                                           ? " are the row model's, in the row model's order"
-                                           : " are NOT the row model's (the widget and the session disagree)") +
-                                      "; this is a reading: not one accounting line was written"));
+        1, log_line(LogLevel::Ok,
+                    std::string(kStructureViewOperatorName) + ": the live structure view holds " +
+                        std::to_string(reading.rows) + " row(s) (" + std::to_string(reading.visible_rows) +
+                        " visible, " + std::to_string(reading.folded.size()) + " group(s) folded), its row identities" +
+                        (reading.identities_match_the_row_model
+                             ? " are the row model's, in the row model's order"
+                             : " are NOT the row model's (the widget and the session disagree)") +
+                        "; its three columns are " + std::to_string(reading.columns.object) + " / " +
+                        std::to_string(reading.columns.kind) + " / " + std::to_string(reading.columns.keys) + " px (" +
+                        std::to_string(reading.elided_names.size()) +
+                        " name(s) do not fit the first one, and the nearest scroll the header holds is" + " " +
+                        std::to_string(reading.hscroll.minimum) + ".." + std::to_string(reading.hscroll.maximum) +
+                        " at " + std::to_string(reading.hscroll.value) +
+                        ");"
+                        " this is a reading: not one accounting line was written"));
     return out;
 }
 
@@ -551,7 +558,9 @@ std::vector<Operator> interface_reading_operators() {
         make_the_reading(kStructureViewOperatorName,
                          "what the live structure view holds right now: the row identities in its own order, how"
                          " many of them are visible, which groups are folded, the row it has selected and whether"
-                         " that is the row the session has selected",
+                         " that is the row the session has selected, the three column widths and the horizontal"
+                         " scroll of the header, and every name the object column cannot show whole next to the"
+                         " hover text it carries",
                          {}, &the_structure_view),
         make_the_reading(kCapabilityTableOperatorName,
                          "what this build's capability table says and how much of it this window really carries: every"

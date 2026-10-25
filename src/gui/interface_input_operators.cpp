@@ -275,6 +275,35 @@ std::string the_time_display_refusal(const std::string &name, const Params &valu
     return std::string();
 }
 
+//  结构视图那三栏的宽度：三格都是整数，越界与非法值各自点名，而且算子那一侧与实现读的是同一段。
+std::string the_structure_column(const Params &values, const std::string &name, const char *cell, int *out) {
+    if (values.count(cell) == 0) {
+        return name + ": refusing: --" + cell +
+               " is the width in pixels of that column and this call does not name it (the three are --object /"
+               " --kind / --keys); nothing was done";
+    }
+    if (const std::string bad = param_integer(values, name, cell, out); !bad.empty())
+        return bad;
+    if (*out < StructureView::kMinColumnWidth || *out > StructureView::kMaxColumnWidth) {
+        return name + ": refusing: --" + cell + " " + std::to_string(*out) +
+               " is outside the range a column can have (" + std::to_string(StructureView::kMinColumnWidth) + ".." +
+               std::to_string(StructureView::kMaxColumnWidth) + " px); nothing was done";
+    }
+    return std::string();
+}
+
+std::string the_structure_columns(const Params &values, const std::string &name, StructureView::Columns *out) {
+    StructureView::Columns wanted;
+    if (const std::string bad = the_structure_column(values, name, "object", &wanted.object); !bad.empty())
+        return bad;
+    if (const std::string bad = the_structure_column(values, name, "kind", &wanted.kind); !bad.empty())
+        return bad;
+    if (const std::string bad = the_structure_column(values, name, "keys", &wanted.keys); !bad.empty())
+        return bad;
+    *out = wanted;
+    return std::string();
+}
+
 std::string the_input_refusal(const std::string &name, const Params &values, const InteractionContext *ctx) {
     if (const std::string missing = the_window_is_missing(ctx, name); !missing.empty())
         return missing;
@@ -326,6 +355,10 @@ std::string the_input_refusal(const std::string &name, const Params &values, con
         if (key != "delete")
             return name + ": refusing: --key must be one of delete (got '" + key + "'); nothing was done";
         return std::string();
+    }
+    if (name == kStructureDisplayOperatorName) {
+        StructureView::Columns wanted;
+        return the_structure_columns(values, name, &wanted);
     }
     if (name == kPropertiesFieldOperatorName)
         return the_properties_field_refusal(name, values);
@@ -656,6 +689,43 @@ OperatorResult run_the_structure_key(MainWindow &window, const Params &values, c
     return out;
 }
 
+//   结构视图三栏的宽度：三格都是整数，越界与非法值各具名拒绝；这三格是这扇窗口自己的，不是编辑。
+OperatorResult run_the_structure_display(MainWindow &window, const Params &values, const std::string &name,
+                                         const std::string &surface) {
+    StructureView *view = window.structure();
+    if (view == nullptr) {
+        return the_refusal(window,
+                           window.session().note_refusal("structure_display", "mmdm_structure_tree",
+                                                         "structure display: this window has no structure view"
+                                                         " widget (mmdm_structure_tree is gone from the skeleton) -"
+                                                         " there are no columns to set"),
+                           name);
+    }
+    StructureView::Columns wanted;
+    if (const std::string bad = the_structure_columns(values, name, &wanted); !bad.empty()) {
+        OperatorResult out;
+        out.refuse(bad);
+        return out;
+    }
+    const int changed = view->set_columns(wanted.object, wanted.kind, wanted.keys);
+    const StructureView::Columns now = view->columns();
+    OperatorResult out;
+    out.ok = true;
+    out.log.assign(
+        1, log_line(LogLevel::Ok, name + ": columns object=" + std::to_string(now.object) +
+                                      " kind=" + std::to_string(now.kind) + " keys=" + std::to_string(now.keys) +
+                                      " (changed=" + std::to_string(changed) +
+                                      "); these three are this window's own way of showing the panel: not one"
+                                      " undo entry, not one byte of the project file, and a new window puts"
+                                      " them back to " +
+                                      std::to_string(StructureView::kDefaultObjectWidth) + " / " +
+                                      std::to_string(StructureView::kDefaultKindWidth) + " / " +
+                                      std::to_string(StructureView::kDefaultKeysWidth)));
+    out.data_json = structure_reading_json(surface, view->live_reading(window.session()));
+    window.session().note_what_this_call_did(name, out);
+    return out;
+}
+
 //   时间视图的输入那四条：点一格、按删除键、提交帧号输入框、改那三格窗口私有的呈现。
 OperatorResult run_the_time_cell(MainWindow &window, const Params &values, const std::string &name,
                                  const std::string &surface) {
@@ -956,6 +1026,24 @@ std::vector<Operator> interface_input_operators() {
         },
         [the_name = std::string(kStructureKeyOperatorName)](const Params &values, InteractionContext &context) {
             return run_the_structure_key(*the_window_of(context), values, the_name, context.surface);
+        }));
+    ops.push_back(make_a_window_operator(
+        kStructureDisplayOperatorName,
+        "set the structure view's own three column widths in pixels - the object column, the kind column and the"
+        " keys column; the widths are this window's own: no undo entry, no byte of the project file, and a new"
+        " window puts them back to 150 / 100 / 60",
+        {OperatorParam{"object", true, "the width in pixels of the object column (the row's own name)", "",
+                       ParamType::Integer},
+         OperatorParam{"kind", true, "the width in pixels of the kind column (what kind of row it is)", "",
+                       ParamType::Integer},
+         OperatorParam{"keys", true, "the width in pixels of the keys column (how many keys that row has)", "",
+                       ParamType::Integer}},
+        [the_name = std::string(kStructureDisplayOperatorName)](const Params &values,
+                                                                const InteractionContext *context) {
+            return the_input_refusal(the_name, values, context);
+        },
+        [the_name = std::string(kStructureDisplayOperatorName)](const Params &values, InteractionContext &context) {
+            return run_the_structure_display(*the_window_of(context), values, the_name, context.surface);
         }));
     ops.push_back(make_a_window_operator(
         kPropertiesFieldOperatorName,

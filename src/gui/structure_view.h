@@ -22,6 +22,9 @@ class StructureTree : public QTreeWidget {
 
     long long delete_keys_ignored() const { return delete_keys_ignored_; }
 
+    //   表头的宽度是这条横向滚动条的唯一来源：改完宽度让它自己重算那几格，读数才不会落后一拍。
+    void sync_the_scroll_ranges() { updateGeometries(); }
+
   protected:
     void keyPressEvent(QKeyEvent *event) override;
 
@@ -33,6 +36,32 @@ class StructureView {
   public:
     enum class Activation { Unknown, Selected, Folded };
 
+    static constexpr int kDefaultObjectWidth = 150;
+    static constexpr int kDefaultKindWidth = 100;
+    static constexpr int kDefaultKeysWidth = 60;
+    static constexpr int kMinColumnWidth = 24;
+    static constexpr int kMaxColumnWidth = 4000;
+
+    struct Columns {
+        int object = kDefaultObjectWidth;
+        int kind = kDefaultKindWidth;
+        int keys = kDefaultKeysWidth;
+    };
+
+    struct Scrollbar {
+        int minimum = 0;
+        int maximum = 0;
+        int page_step = 0;
+        int value = 0;
+    };
+
+    //   名字那一栏装不下的行：完整名字与它此刻带着的悬停提示。
+    struct ElidedName {
+        std::string identity;
+        std::string name;
+        std::string tooltip;
+    };
+
     explicit StructureView(StructureTree *tree);
 
     static const char *tree_object_name() { return "mmdm_structure_tree"; }
@@ -42,6 +71,11 @@ class StructureView {
     Activation activate(const std::string &identity);
 
     bool send_key(int key);
+
+    //   三栏此刻的宽度读的是表头自己的那三格，不另记一份（手拖与算子走的是同一条路）。
+    Columns columns() const;
+    //   把三栏收进能画出来的范围再交给表头；返回这一次真的变了的格数。
+    int set_columns(int object, int kind, int keys);
 
     struct LiveReading {
         std::size_t rows = 0;
@@ -55,6 +89,12 @@ class StructureView {
         std::size_t row_model_rows = 0;
         bool identities_match_the_row_model = false;
         long long delete_keys_ignored = 0;
+        Columns columns;
+        int columns_total = 0;
+        int panel_width = 0;
+        int first_column_x = 0;
+        Scrollbar hscroll;
+        std::vector<ElidedName> elided_names;
     };
     LiveReading live_reading(AppSession &session);
 

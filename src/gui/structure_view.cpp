@@ -9,7 +9,10 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QHash>
 #include <QtCore/QString>
+#include <QtGui/QFontMetrics>
 #include <QtGui/QKeyEvent>
+#include <QtWidgets/QHeaderView>
+#include <QtWidgets/QScrollBar>
 #include <QtWidgets/QTreeWidgetItem>
 
 #include <functional>
@@ -69,12 +72,44 @@ void StructureTree::keyPressEvent(QKeyEvent *event) {
 StructureView::StructureView(StructureTree *tree) : tree_(tree) {
     if (tree_ == nullptr)
         return;
+    if (QHeaderView *header = tree_->header()) {
+        //   三栏只由人拖与那条窗口算子改：默认值只有这一份，刷新行模型不重算宽度。
+        header->setSectionResizeMode(QHeaderView::Interactive);
+        header->setStretchLastSection(false);
+        header->setMinimumSectionSize(kMinColumnWidth);
+    }
+    set_columns(kDefaultObjectWidth, kDefaultKindWidth, kDefaultKeysWidth);
     QObject::connect(tree_, &QTreeWidget::currentItemChanged, tree_,
                      [this](QTreeWidgetItem *current, QTreeWidgetItem *) {
                          if (updating_ || current == nullptr)
                              return;
                          notify(identity_of(current));
                      });
+}
+
+StructureView::Columns StructureView::columns() const {
+    Columns out;
+    if (tree_ == nullptr || tree_->header() == nullptr)
+        return out;
+    out.object = tree_->header()->sectionSize(0);
+    out.kind = tree_->header()->sectionSize(1);
+    out.keys = tree_->header()->sectionSize(2);
+    return out;
+}
+
+int StructureView::set_columns(int object, int kind, int keys) {
+    if (tree_ == nullptr || tree_->header() == nullptr)
+        return 0;
+    const Columns before = columns();
+    const int wanted[3] = {object, kind, keys};
+    for (int column = 0; column < 3; ++column)
+        tree_->header()->resizeSection(column, qBound(kMinColumnWidth, wanted[column], kMaxColumnWidth));
+    const Columns after = columns();
+    const int changed = (after.object != before.object ? 1 : 0) + (after.kind != before.kind ? 1 : 0) +
+                        (after.keys != before.keys ? 1 : 0);
+    if (changed != 0)
+        tree_->sync_the_scroll_ranges();
+    return changed;
 }
 
 std::vector<QTreeWidgetItem *> StructureView::all_items() const {
@@ -115,7 +150,9 @@ void StructureView::refresh(AppSession &session) {
         //   （那会把信号里还在用的那一项删掉）。
         for (std::size_t index = 0; index < items.size(); ++index) {
             const Row &row = model.rows[index];
-            items[index]->setText(0, QString::fromStdString(row.name));
+            const QString name = QString::fromStdString(row.name);
+            items[index]->setText(0, name);
+            items[index]->setToolTip(0, name);
             items[index]->setText(1, kind_label(row));
             items[index]->setText(2, QString::number(static_cast<qulonglong>(row.key_frames.size())));
         }
@@ -135,7 +172,9 @@ void StructureView::refresh(AppSession &session) {
         QTreeWidgetItem *parent_item =
             row.parent.empty() ? nullptr : by_identity.value(QString::fromStdString(row.parent), nullptr);
         QTreeWidgetItem *item = parent_item != nullptr ? new QTreeWidgetItem(parent_item) : new QTreeWidgetItem(tree_);
-        item->setText(0, QString::fromStdString(row.name));
+        const QString name = QString::fromStdString(row.name);
+        item->setText(0, name);
+        item->setToolTip(0, name);
         item->setText(1, kind_label(row));
         item->setText(2, QString::number(static_cast<qulonglong>(row.key_frames.size())));
         item->setData(0, kIdentityRole, identity);
@@ -247,10 +286,39 @@ StructureView::LiveReading StructureView::live_reading(AppSession &session) {
             out.identities_match_the_row_model = false;
     }
     out.delete_keys_ignored = tree_->delete_keys_ignored();
+    out.columns = columns();
+    out.columns_total = out.columns.object + out.columns.kind + out.columns.keys;
+    out.panel_width = tree_->viewport() != nullptr ? tree_->viewport()->width() : 0;
+    out.first_column_x = tree_->columnViewportPosition(0);
+    if (const QScrollBar *bar = tree_->horizontalScrollBar()) {
+        out.hscroll.minimum = bar->minimum();
+        out.hscroll.maximum = bar->maximum();
+        out.hscroll.page_step = bar->pageStep();
+        out.hscroll.value = bar->value();
+    }
+    //   名字那一栏画不下的行：把它的完整名字与它此刻带着的悬停提示一起交出来。
+    const QFontMetrics metrics(tree_->font());
+    for (QTreeWidgetItem *item : items) {
+        const QString name = item->text(0);
+        if (metrics.horizontalAdvance(name) > out.columns.object)
+            out.elided_names.push_back(
+                ElidedName{identity_of(item), name.toStdString(), item->toolTip(0).toStdString()});
+    }
     return out;
 }
 
 namespace {
+
+std::string elided_list(const StructureView::LiveReading &reading) {
+    std::string out;
+    for (const StructureView::ElidedName &name : reading.elided_names) {
+        if (!out.empty())
+            out += ",";
+        out += "{" + json::quote("identity") + ":" + json::quote(name.identity) + "," + json::quote("name") + ":" +
+               json::quote(name.name) + "," + json::quote("tooltip") + ":" + json::quote(name.tooltip) + "}";
+    }
+    return out;
+}
 
 std::string quote_list(const std::vector<std::string> &values) {
     std::string out = "[";
@@ -278,7 +346,17 @@ std::string structure_reading_json(const std::string &surface, const StructureVi
            json::integer(static_cast<long long>(reading.row_model_rows)) + "," +
            json::quote("identities_match_the_row_model") + ":" +
            (reading.identities_match_the_row_model ? "true" : "false") + "," + json::quote("delete_keys_ignored") +
-           ":" + json::integer(reading.delete_keys_ignored) + "}";
+           ":" + json::integer(reading.delete_keys_ignored) + "," + json::quote("columns") + ":{" +
+           json::quote("object") + ":" + json::integer(reading.columns.object) + "," + json::quote("kind") + ":" +
+           json::integer(reading.columns.kind) + "," + json::quote("keys") + ":" + json::integer(reading.columns.keys) +
+           "}," + json::quote("columns_total") + ":" + json::integer(reading.columns_total) + "," +
+           json::quote("panel_width") + ":" + json::integer(reading.panel_width) + "," + json::quote("first_column_x") +
+           ":" + json::integer(reading.first_column_x) + "," + json::quote("hscroll") + ":{" + json::quote("minimum") +
+           ":" + json::integer(reading.hscroll.minimum) + "," + json::quote("maximum") + ":" +
+           json::integer(reading.hscroll.maximum) + "," + json::quote("page_step") + ":" +
+           json::integer(reading.hscroll.page_step) + "," + json::quote("value") + ":" +
+           json::integer(reading.hscroll.value) + "}," + json::quote("elided_names") + ":[" + elided_list(reading) +
+           "]}";
 }
 
 }
