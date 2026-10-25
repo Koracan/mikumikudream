@@ -40,9 +40,9 @@ MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
 COUNT_CELL = "account_lines"
 COUNT_ROW = "log"
-#  状态行只说四格（撤销深度、撤销游标、物理开合、预览模式）：账号那一格不在这四格里，所以"状态栏跟得上会话"
-#  这一条判的是那四格里的撤销两格（keypose 是一次编辑，它们从 0 变 1）。
-STATUS_CELLS = ("undo_depth", "undo_cursor", "physics", "preview")
+#  状态行只说五格（撤销深度、撤销游标、物理开合、预览模式、候选姿态数）：账号那一格不在这五格里，所以
+#  "状态栏跟得上会话"这一条判的是那五格里的撤销两格（keypose 是一次编辑，它们从 0 变 1）与候选那一格（没有候选是 0）。
+STATUS_CELLS = ("undo_depth", "undo_cursor", "physics", "preview", "candidate_poses")
 
 def trigger(action):
     return "mmdm.invoke_operator('trigger_action', action=%r)" % action

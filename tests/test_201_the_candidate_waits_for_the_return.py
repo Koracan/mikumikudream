@@ -10,7 +10,8 @@ selected_bone）、行模型里的键帧、pixel_of 读的世界位置，以及�
 
 一、拖一根骨、松手：零条键、零条撤销项、工程不变脏；候选姿态在机读状态那一格里看得见（身份 = 骨的名字），
    而那一格里没有帧。
-二、状态行一句话点名候选姿态的骨数与两个键；没有候选时那一句不在。
+二、状态行说此刻有几根骨握着候选姿态（candidate_poses=1）；候选那句散文与这一次拖拽动了几根骨那一句都不在
+   状态行里；切模型清空候选之后那一格回到 0。
 三、切换选择不清空：点另一根骨、点空白取消选择之后，候选姿态仍在，之前挪好的值也没丢。
 四、同一根骨再拖一次是接着候选继续挪，不是回到上一次松手前的值。
 五、回车：恰好一条撤销项，画面停在用户摆出来的姿态上，候选姿态清空。
@@ -294,16 +295,21 @@ class TheCandidatePoseWaitsForTheReturn(unittest.TestCase):
         print("[t201] A: gesture_bones %r after the release, undo %r, dirty %r, keys %r"
               % (held.get("gesture_bones"), held.get("undo_depth"), held.get("dirty"), held.get("keys")))
 
-    # 二、状态行那一句话
-    def test_B_the_status_line_names_how_many_bones_wait_and_the_two_keys(self):
-        with_candidate = [bar for bar in self.status
-                          if "Return" in bar and "Esc" in bar and "1 bone" in bar]
+    # 二、状态行那一格说握着候选的骨数，不说散文
+    def test_B_the_status_line_says_how_many_candidates_are_held_and_never_the_prose(self):
+        with_candidate = [bar for bar in self.status if "candidate_poses=1" in bar]
         self.assertTrue(with_candidate,
-                        "not one status line names the waiting candidate pose (the bone count and the two keys):"
-                        " %r" % (self.status[-2:],))
-        self.assertNotIn("candidate pose", self.status[-1],
-                         "the last thing the window did (opening another model) still shows a candidate pose on the"
-                         " status line: %r" % (self.status[-1],))
+                        "not one status line says candidate_poses=1 while the session holds a candidate pose:"
+                        " %r" % (self.status[-3:],))
+        prose = [bar for bar in self.status
+                 if any(sentence in bar for sentence in
+                        ("candidate pose", "Return writes it", "waits to be keyed", "this drag moved",
+                         "this drag moves"))]
+        self.assertEqual(prose, [],
+                         "a status line still carries the candidate or the drag prose: %r" % (prose[:2],))
+        self.assertIn("candidate_poses=0", self.status[-1],
+                      "the last thing the window did (opening another model) does not say the candidate is gone:"
+                      " %r" % (self.status[-1],))
         print("[t201] B: the status line with a candidate ends with %r" % (with_candidate[0][-110:],))
 
     # 三、切换选择不清空

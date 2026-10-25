@@ -19,10 +19,11 @@ export_baked_vmd 写出来的 VMD 字节（每根骨在那一帧的键空间数�
 五、一根骨都没选中时回车具名拒绝，撤销栈不动。
 六、组里夹着一根物理骨骼时整条拒绝、点名是它、一条键都不写；把那一根从组里拿掉之后同一串写得下去。
 七、IK 链头被旋转手势写键时整条拒绝、点名是它、一条键都不写；把链头从组里拿掉之后写得下去。
-八、状态行说出这一次动了几根骨（1 根与 3 根两臂都读它）。这一条单独起一个窗口并关掉
-   MMDM_WINDOW_SYNC_HALF：脚本入口在每一条"做一次"的调用之后会把状态行按会话状态重写一遍，那一写会把
-   释放那一下写下的产物摘要盖掉（真实鼠标那条路上没有这第二写）。注入只关掉这第二个写者，判据读的仍是
-   产品自己写出的那一行。
+八、状态行只说机器可读的那几格，其中 candidate_poses 说此刻有几根骨握着候选姿态：没拖之前是 0，拖一根还
+   没回车是 1，Esc 放下之后回到 0，拖三根是 3，回车把键写下去之后是 0。this drag moved N bones 与候选那一句
+   散文都不许出现在任何一条状态行里。这一条单独起一个窗口并关掉 MMDM_WINDOW_SYNC_HALF：脚本入口在每一条
+   "做一次"的调用之后会把状态行按会话状态重写一遍，真实鼠标那条路上没有这第二写。注入只关掉这第二个写者，
+   判据读的仍是产品自己写出的那一行。
 
 判不了的：模型实例被转过 180° 时的那一臂（这条路上没有产品面能摆出非恒等的实例变换，那条换算由
 test_200 用父骨旋转判）；"每根绕自己的关节"在子骨上的世界轨迹（FK 下父骨一转，子骨当然绕着父骨走，
@@ -87,7 +88,17 @@ IK_END = (340.0, 260.0)
 IK_GOOD_END = (300.0, 240.0)
 
 MARK = "T203 "
-STATUS = re.compile(r"^\[STATUS\] window op \d+ .*?statusbar=(?P<bar>.*)$")
+STATUS = re.compile(r"^\[STATUS\] window op (?P<index>\d+) .*?statusbar=(?P<bar>.*)$")
+STATUS_CELL = re.compile(r"(?P<name>[a-z_]+)=(?P<value>\S*)")
+#: 状态行里不许再出现的那两句散文（两个时态的拖拽计数，以及候选那一句的三个片段）。
+STATUS_PROSE = ("this drag moves", "this drag moved", "holds a candidate pose", "hold candidate poses",
+                "waits to be keyed")
+#: 这一趟每一步落在哪一格上（STATUS_SCRIPT 的调用顺序）：那几步的 candidate_poses 是这条判据读的东西。
+STATUS_ONE_GRAB = 3
+STATUS_ONE_RELEASE = 5
+STATUS_ESCAPE = 6
+STATUS_THREE_RELEASE = 12
+STATUS_AFTER_RETURN = 13
 EPSILON = 2.0e-4
 INJECTIONS = ("MMDM_WINDOW_SYNC_HALF", "MMDM_GIZMO_HIT_NEAREST", "MMDM_GIZMO_FLIP_AXIS",
               "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_PICK_IGNORE_BOUNDS", "MMDM_PICK_NEAREST_BONE",
@@ -146,7 +157,8 @@ def st():
     cells = named("state")
     return {"depth": cells.get("undo_depth"), "cursor": cells.get("undo_cursor"),
             "dirty": cells.get("dirty"), "sel": cells.get("selected_bone"),
-            "set": cells.get("selected_bones"), "held": cells.get("gesture_bones")}
+            "set": cells.get("selected_bones"), "held": cells.get("gesture_bones"),
+            "candidate_poses": cells.get("candidate_poses")}
 
 
 def world(bone):
@@ -318,7 +330,8 @@ def say(tag, **cells):
 def st():
     cells = named("state")
     return {"depth": cells.get("undo_depth"), "cursor": cells.get("undo_cursor"),
-            "set": cells.get("selected_bones"), "held": cells.get("gesture_bones")}
+            "set": cells.get("selected_bones"), "held": cells.get("gesture_bones"),
+            "candidate_poses": cells.get("candidate_poses")}
 
 
 def keys(bone):
@@ -380,6 +393,10 @@ def release(end):
     mmdm.invoke_operator("gizmo_mouse", phase="release", x=end[0], y=end[1])
 
 
+def returned():
+    mmdm.invoke_operator("viewport_key", key="return")
+
+
 mmdm.invoke_operator("open_model", path=MODEL)
 mmdm.invoke_operator("open_motion", path=MOTION)
 select(UPPER)
@@ -389,6 +406,7 @@ select(UPPER)
 select(NECK, "add")
 select(HEAD, "add")
 release(STATUS_3_END)
+returned()
 """
 
 
@@ -469,11 +487,11 @@ def readings(blob):
 
 
 def status_lines(blob):
-    bars = []
+    bars = {}
     for raw in (blob or "").splitlines():
         match = STATUS.match(raw)
         if match is not None:
-            bars.append(match.group("bar"))
+            bars[int(match.group("index"))] = match.group("bar")
     return bars
 
 
@@ -618,11 +636,51 @@ def refusal_problems(cells, bone_name, depth_before):
     return problems
 
 
-def status_problems(bars, count):
-    wanted = "this drag moved %d %s" % (count, "bone" if count == 1 else "bones")
+def candidates(cells):
+    value = cells.get("candidate_poses")
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise AssertionError("the reading 'candidate_poses' is not an integer in %r" % (cells,))
+    return value
+
+
+def log_problems(blob):
     problems = []
-    if not any(wanted in bar for bar in bars):
-        problems.append("not one status line says %r: %r" % (wanted, bars[-3:]))
+    for line in (blob or "").splitlines():
+        if not line.startswith("[STEP] "):
+            continue
+        for sentence in ("waits to be keyed", "holds a candidate pose", "hold candidate poses"):
+            if sentence in line:
+                problems.append("a log line still carries the candidate prose %r: %r"
+                                % (sentence, line[:400]))
+    return problems
+
+
+def status_cells(bar):
+    return {match.group("name"): match.group("value")
+            for match in STATUS_CELL.finditer(str(bar).split("; ")[0])}
+
+
+def status_problems(bars):
+    problems = []
+    for label, index, wanted in (("before the drag", STATUS_ONE_GRAB, 0),
+                                 ("one dragged bone before the Return", STATUS_ONE_RELEASE, 1),
+                                 ("after Esc dropped it", STATUS_ESCAPE, 0),
+                                 ("three dragged bones before the Return", STATUS_THREE_RELEASE, 3),
+                                 ("after the Return wrote the keys", STATUS_AFTER_RETURN, 0)):
+        bar = bars.get(index)
+        if bar is None:
+            problems.append("%s left no status-bar line behind" % label)
+            continue
+        got = status_cells(bar).get("candidate_poses")
+        if got != str(wanted):
+            problems.append("%s: the status line reads candidate_poses=%r, expected %r: %r"
+                            % (label, got, wanted, str(bar)[:300]))
+    for index in sorted(bars):
+        bar = str(bars[index])
+        for sentence in STATUS_PROSE:
+            if sentence in bar:
+                problems.append("the status line of op #%d carries the prose %r: %r"
+                                % (index, sentence, bar[:300]))
     return problems
 
 
@@ -690,6 +748,9 @@ class ADragMovesTheSelectedGroup(unittest.TestCase):
         self.assertEqual(held.get("held"), ["上半身", "首", "頭"],
                          "the drag did not hold a candidate pose on the whole selected group: %r"
                          % (held.get("held"),))
+        self.assertEqual(candidates(held), 3,
+                         "the candidate_poses cell reads %r while three bones hold a candidate pose"
+                         % (held.get("candidate_poses"),))
         for name in ("upper", "neck", "head"):
             start = before["before"][name]
             during = held["during"][name]
@@ -697,6 +758,9 @@ class ADragMovesTheSelectedGroup(unittest.TestCase):
                             "the drag moved %r nowhere: a gesture moves every selected bone (%r -> %r)"
                             % (name, start, during))
         self.assertIs(written.get("ok"), True, written.get("said"))
+        self.assertEqual(candidates(written), 0,
+                         "the Return wrote the keys but candidate_poses still reads %r"
+                         % (written.get("candidate_poses"),))
         baseline = self.export("rot-baseline")
         after = self.export("translate-after")
         names = ["上半身", "首", "頭"]
@@ -720,7 +784,9 @@ class ADragMovesTheSelectedGroup(unittest.TestCase):
         held = self.reading("rotate-held")
         written = self.reading("rotate-written")
         self.assertEqual(held.get("held"), ["上半身", "首", "頭"], held.get("held"))
+        self.assertEqual(candidates(held), 3, held.get("candidate_poses"))
         self.assertIs(written.get("ok"), True, written.get("said"))
+        self.assertEqual(candidates(written), 0, written.get("candidate_poses"))
         baseline = self.export("rot-baseline")
         after = self.export("rotate-after")
         names = ["上半身", "首", "頭"]
@@ -746,7 +812,13 @@ class ADragMovesTheSelectedGroup(unittest.TestCase):
         self.assertEqual(self.reading("partial-held").get("held"), ["上半身"],
                          "the candidate was not held by the one bone that was dragged: %r"
                          % (self.reading("partial-held").get("held"),))
+        self.assertEqual(candidates(self.reading("partial-held")), 1,
+                         "the candidate_poses cell does not say one bone holds a candidate pose: %r"
+                         % (self.reading("partial-held").get("candidate_poses"),))
         self.assertIs(written.get("ok"), True, written.get("said"))
+        self.assertEqual(candidates(written), 0,
+                         "the Return wrote the keys but candidate_poses still reads %r"
+                         % (written.get("candidate_poses"),))
         for name in ("upper", "neck", "head"):
             self.assertIn(FRAME, written["keys"][name],
                           "the Return did not key %r at this frame: %r" % (name, written["keys"][name]))
@@ -801,6 +873,9 @@ class ADragMovesTheSelectedGroup(unittest.TestCase):
         self.assertEqual(cells.get("set"), [], "this arm still had a selection: %r" % (cells.get("set"),))
         problems = refusal_problems(cells, "NO BONE IS SELECTED", self.reading("partial-undone").get("depth"))
         self.assertFalse(problems, "; ".join(problems))
+        self.assertEqual(candidates(cells), 0,
+                         "the refused Return left a candidate count behind: %r"
+                         % (cells.get("candidate_poses"),))
         print("[t203] E: %r" % (cells.get("said")[:140],))
 
     #   六、组里夹着物理骨骼：整条拒绝并点名；拿掉之后写得下去
@@ -810,6 +885,11 @@ class ADragMovesTheSelectedGroup(unittest.TestCase):
         without = self.physics_reading("physics-without")
         self.assertEqual(before.get("set"), ["支点", "棒", "先端"],
                          "this arm did not select the group with the physics bone in it: %r" % (before.get("set"),))
+        for label, cells in (("before the Return", before), ("the physics refusal", refused),
+                             ("after the physics bone was removed", without)):
+            self.assertEqual(candidates(cells), 0,
+                             "%s: candidate_poses reads %r although no drag was made"
+                             % (label, cells.get("candidate_poses")))
         problems = refusal_problems(refused, "棒", before.get("depth"))
         self.assertFalse(problems, "; ".join(problems))
         self.assertEqual(refused["keys"], before["keys"],
@@ -833,8 +913,14 @@ class ADragMovesTheSelectedGroup(unittest.TestCase):
         self.assertEqual(held.get("held"), ["左つま先", "左足ＩＫ"],
                          "the rotation gesture did not hold a candidate on the IK head: %r"
                          % (held.get("held"),))
+        self.assertEqual(candidates(held), 2,
+                         "the candidate_poses cell reads %r while two bones hold a candidate pose"
+                         % (held.get("candidate_poses"),))
         problems = refusal_problems(refused, "左足ＩＫ", before.get("depth"))
         self.assertFalse(problems, "; ".join(problems))
+        self.assertEqual(candidates(refused), 2,
+                         "the refused Return dropped the candidate count: %r"
+                         % (refused.get("candidate_poses"),))
         self.assertIn("ROTATE handle", str(refused.get("said") or ""),
                       "the refusal is not the same sentence the rotate handle of an IK head gets today: %r"
                       % (refused.get("said"),))
@@ -846,6 +932,9 @@ class ADragMovesTheSelectedGroup(unittest.TestCase):
                          "the refused Return changed the edit data")
         without = self.reading("ik-without-head")
         self.assertIs(without.get("ok"), True, without.get("said"))
+        self.assertEqual(candidates(without), 0,
+                         "with the IK head removed the Return did not clear the candidate count: %r"
+                         % (without.get("candidate_poses"),))
         self.assertEqual(without["depth"], before.get("depth") + 1,
                          "with the IK head removed the rotation Return did not land one undo entry"
                          " (%r -> %r)" % (before.get("depth"), without.get("depth")))
@@ -855,11 +944,13 @@ class ADragMovesTheSelectedGroup(unittest.TestCase):
         print("[t203] G: %r; without the head depth %r -> %r"
               % ((refused.get("said") or "")[:120], before.get("depth"), without.get("depth")))
 
-    #   八、状态行说出这一次动了几根骨
-    def test_H_the_status_line_says_how_many_bones_this_drag_moved(self):
-        problems = status_problems(self.status, 1) + status_problems(self.status, 3)
+    #   八、状态行说此刻有几根骨握着候选姿态，不说散文
+    def test_H_the_status_line_says_how_many_candidate_poses_are_held(self):
+        problems = status_problems(self.status) + log_problems(self.status_blob)
         self.assertFalse(problems, "; ".join(problems))
-        print("[t203] H: %r" % ([bar for bar in self.status if "this drag moved" in bar][-2:],))
+        print("[t203] H: %r" % ({index: self.status.get(index)
+                                 for index in (STATUS_ONE_GRAB, STATUS_ONE_RELEASE, STATUS_ESCAPE,
+                                               STATUS_THREE_RELEASE, STATUS_AFTER_RETURN)},))
 
     #   成对的反证：同一套判据喂给坏读数，各条都必须红
     def test_I_the_same_judgements_turn_red_on_bad_readings(self):
@@ -885,9 +976,20 @@ class ADragMovesTheSelectedGroup(unittest.TestCase):
         moved_stack = {"ok": False, "said": "棒 NOTHING was written", "depth": 1}
         self.assertTrue(refusal_problems(moved_stack, "棒", 0),
                         "a refusal that moved the undo stack was accepted")
-        self.assertTrue(status_problems([], 3), "no status line was accepted as the drag count")
-        self.assertTrue(status_problems(["session:x; this drag moved 1 bone"], 3),
-                        "the 1-bone sentence was accepted as the 3-bone count")
+        self.assertTrue(status_problems({}), "no status line was accepted as the candidate count")
+        wrong = dict(self.status)
+        wrong[STATUS_THREE_RELEASE] = "session:undo_depth=0 undo_cursor=0 physics=off preview=export" \
+                                      " candidate_poses=1"
+        self.assertTrue(status_problems(wrong),
+                        "a 1-candidate count was accepted at the three-bone step")
+        prose = dict(self.status)
+        prose[STATUS_ONE_RELEASE] = str(prose.get(STATUS_ONE_RELEASE, "")) + "; this drag moved 1 bone"
+        self.assertTrue(status_problems(prose), "a status line carrying the drag sentence was accepted")
+        self.assertEqual(log_problems("[STEP] window op 0 open_model ok=1 message=nothing"), [],
+                         "a clean log line was judged as carrying the candidate prose")
+        self.assertTrue(log_problems("[STEP] window op 0 open_model ok=1 message=1 bone holds a candidate pose"
+                                     " that waits to be keyed"),
+                        "a log line carrying the candidate prose was accepted")
 
 
 def key_table_from(table, name, position):

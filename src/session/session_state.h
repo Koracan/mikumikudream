@@ -47,6 +47,7 @@ enum class SessionCell {
     Dirty,
     RenderDevice,
     GestureBones,
+    CandidatePoses,
     ProductBytes,
     ProductSha256,
     UploadIdentity,
@@ -106,6 +107,8 @@ struct SessionStateCells {
     //   手势覆盖握着的那几根骨（身份 = 骨的名字；空 = 手上没有候选姿态）：拖动与数值输入期间它是会话的
     //   一格活状态，不进撤销栈、不进工程文件，候选的帧不在这里（它恒等于游标那一帧）。
     std::vector<std::string> gesture_bones;
+    //   此刻有几根骨握着候选姿态（0 = 没有候选）：与 gesture_bones 同一个事实的计数那一面，状态行读它。
+    long long candidate_poses = 0;
 };
 
 struct SessionEvidence {
