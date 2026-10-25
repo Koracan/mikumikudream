@@ -72,3 +72,10 @@
 3. **多了一条具名拒绝**：被点名的面板此刻不在屏幕上（停靠面板收起了，例如默认收起的控制台）时，算子按名拒绝而不是报一个"它得到 0 像素"的绿。判据先用 `trigger_action mmdm_action_view_console` 把它叫出来再点它。
 
 判不了的：**鼠标按住那条分隔线拖过去的那一下**（那一下没有读数，也不许数像素）；判据读的是同一个分隔位置经算子驱动后那两块的高度 —— 鼠标与算子改的是同一个 `QSplitter`，但"手拖真的动了"这件事今天只能由"这个分隔器存在且可被程序改"间接回答。
+
+批末收尾补记（由集成方记）：这个模块自己算工程文件的 sha256，而那一行守在窗口程序的嵌入解释器里跑的脚本中——`tools/hashing.py` 在那里 import 不到（那个解释器的路径装的是应用自己的模块）。因此它按 `tools/check_sha256_implementations.py` 的既有口径登记成一条豁免（一处、带理由），不是第二份实现。自检档先前因此一红：
+
+    $ mise run test --tier self-test -j 14
+    [FAIL] test_sha256_guard_runs_in_self_test...: [RED] [A] an unregistered raw implementation: tests/test_212_...:96
+    $ mise run test --pattern "test_212*|test_sha256_guard*|test_60*" --no-build -j 4     # 登记之后
+    counts: cases=43 passed=43 failed=0 errored=0 skipped=0 unknown=0 => green
