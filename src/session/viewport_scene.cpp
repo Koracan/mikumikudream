@@ -4,6 +4,7 @@
 #include "cpu_render/bone_overlay.h"
 #include "eval/skeleton_evaluator.h"
 #include "session/phase_ledger.h"
+#include "session/selection.h"
 #include "session/timeline.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
@@ -272,36 +273,87 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance, const 
     return true;
 }
 
+//   这一层点名"被滤掉的那几根"时最多写几个名字（与别处那份点名清单同一个上限）；再多就说还剩几根。
+constexpr std::size_t kLeftOutNameCap = 16;
+
+std::string left_out_names_text(const std::vector<std::string> &names) {
+    std::string text;
+    for (std::size_t at = 0; at < names.size(); at++) {
+        if (at == kLeftOutNameCap) {
+            text += ",...(+";
+            text += std::to_string(names.size() - kLeftOutNameCap);
+            text += " more)";
+            break;
+        }
+        if (!text.empty())
+            text += ", ";
+        text += names[at];
+    }
+    return text;
+}
+
 //   骨骼叠加层：从这一份姿态里取出每根骨的世界位置（骨的世界矩阵原点就是它的关节），连同父骨与 IK 目标
 //   交给 cpu_render 那一处唯一的生成处；它自己说这一层有多少顶点、超没超上限。只画选中的那一个模型。
+//   进这一层的只有操作得动的骨（可见 / 可操作 / 不是物理骨骼，读的是拾取那同一处规则），其余按名留在读数里。
 void fill_the_bone_overlay(ViewportScene *scene, std::size_t model_index, const ModelInstance &model,
                            const ModelEvaluation &evaluation, int selected_bone) {
     const std::vector<Bone> &bones = model.skeleton.bones;
+    std::vector<int> entry_of_bone(bones.size(), -1);
     std::vector<cpu_render::BoneOverlayBone> entries;
-    entries.resize(bones.size());
+    std::vector<std::string> left_out;
+    int drawn_selected = -1;
     for (std::size_t at = 0; at < bones.size(); at++) {
+        if (!the_bone_can_be_handled(model, at)) {
+            left_out.push_back(bones[at].name);
+            continue;
+        }
+        if (static_cast<int>(at) == selected_bone)
+            drawn_selected = static_cast<int>(entries.size());
+        entry_of_bone[at] = static_cast<int>(entries.size());
         const Mat4 &world = at < evaluation.bones.size() ? evaluation.bones[at].world : Mat4();
-        entries[at].joint = mat4_transform_point(world, Vec3{});
-        entries[at].parent = bones[at].parent;
-        entries[at].has_ik = bones[at].ik.enabled;
-        entries[at].ik_target = bones[at].ik.enabled ? bones[at].ik.target : -1;
+        cpu_render::BoneOverlayBone entry;
+        entry.joint = mat4_transform_point(world, Vec3{});
+        entry.has_ik = bones[at].ik.enabled;
+        entries.push_back(entry);
+    }
+    //   父骨与 IK 目标是骨架里的号，这一层里的号是滤过之后的那一套：第二趟照着对照表各查一次。
+    std::size_t entry = 0;
+    for (std::size_t at = 0; at < bones.size(); at++) {
+        if (entry_of_bone[at] < 0)
+            continue;
+        const Bone &bone = bones[at];
+        const std::size_t parent = static_cast<std::size_t>(bone.parent);
+        const std::size_t target = static_cast<std::size_t>(bone.ik.target);
+        entries[entry].parent = bone.parent >= 0 && parent < bones.size() ? entry_of_bone[parent] : -1;
+        entries[entry].ik_target =
+            bone.ik.enabled && bone.ik.target >= 0 && target < bones.size() ? entry_of_bone[target] : -1;
+        entry++;
     }
     cpu_render::BoneOverlayRequest request;
     request.bones = entries.data();
     request.count = entries.size();
-    request.selected = selected_bone;
+    request.selected = drawn_selected;
     const cpu_render::BoneOverlay overlay = cpu_render::bone_overlay_of(request);
+    scene->bone_overlay_drawn_bones = entries.size();
+    scene->bone_overlay_filtered_bones = left_out.size();
     scene->bone_overlay_vertices = overlay.vertices;
     scene->bone_overlay_budget = overlay.budget;
+    scene->log.push_back("[INFO] viewport: bone overlay of model #" + std::to_string(model_index) + ": bones " +
+                         std::to_string(entries.size() + left_out.size()) + ", drawn " +
+                         std::to_string(entries.size()) + ", filtered " + std::to_string(left_out.size()) +
+                         ", line vertices " + std::to_string(overlay.vertices) + ", budget " +
+                         std::to_string(overlay.budget) + ", selected bone " + std::to_string(selected_bone));
+    if (!left_out.empty()) {
+        scene->log.push_back("[INFO] viewport: the bone overlay left out " + std::to_string(left_out.size()) + " of " +
+                             std::to_string(bones.size()) +
+                             " bone(s) (invisible, not handleable, or driven by a physics rigid body): " +
+                             left_out_names_text(left_out));
+    }
     if (!overlay.refusal.empty()) {
         scene->log.push_back("[WARN] viewport: " + overlay.refusal);
         return;
     }
     scene->bones = overlay.segments;
-    scene->log.push_back("[INFO] viewport: bone overlay of model #" + std::to_string(model_index) + ": bones " +
-                         std::to_string(entries.size()) + ", line vertices " + std::to_string(overlay.vertices) +
-                         ", budget " + std::to_string(overlay.budget) + ", selected bone " +
-                         std::to_string(selected_bone));
 }
 
 void fill_camera(ViewportScene *scene, const SessionCamera &session_camera, float aspect) {

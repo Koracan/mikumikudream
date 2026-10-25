@@ -221,6 +221,22 @@ PickInjection pick_injection_from_environment(std::string *warn_line) {
     return injection;
 }
 
+bool the_bone_can_be_handled(const ModelInstance &model, std::size_t bone) {
+    if (bone >= model.skeleton.bones.size())
+        return false;
+    const Bone &candidate = model.skeleton.bones[bone];
+    if (!candidate.visible || !candidate.user_handleable)
+        return false;
+    const BoneIndex index = static_cast<BoneIndex>(bone);
+    for (const RigidBody &body : model.rigid_bodies) {
+        if (body.bone != index)
+            continue;
+        if (body.mode == RigidBodyMode::Physics || body.mode == RigidBodyMode::PhysicsAndBone)
+            return false;
+    }
+    return true;
+}
+
 PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const CameraParameters &camera, int width,
                      int height, float px, float py, float radius) {
     PickResult result;
@@ -266,7 +282,7 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         const Bone &bone = skeleton.bones[i];
         candidate.bone = static_cast<int>(i);
         candidate.name = bone.name;
-        candidate.pickable = bone.visible && bone.user_handleable;
+        candidate.pickable = the_bone_can_be_handled(scene.models[0], i);
         candidate.radius = radius;
         const Mat4 &world = eval.bones[i].world;
         candidate.head = Vec3{world.m[3], world.m[7], world.m[11]};

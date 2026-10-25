@@ -278,13 +278,17 @@ class TheHandleReadsThePoseBeforePhysicsTest(unittest.TestCase):
                 self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_bone_physics_does_not_touch_is_bit_for_bit_the_drawn_pose(self):
+        #  这一条的第二个半边是"画面从哪一份姿态画的"：那个读数就是视口拾取带回来的候选，
+        #  于是它只对**拾取看得见**的骨有话可说（不是物理骨骼、可见、可操作的骨才有候选）。
         drawn = {arm: drawn_heads_of(self.arm(arm)) for arm in self.arms}
         untouched = [bone for bone in SAMPLED_BONES
-                     if drawn["none/export"].get(bone) == drawn["stable/export"].get(bone)
+                     if drawn["none/export"].get(bone) is not None
+                     and drawn["none/export"].get(bone) == drawn["stable/export"].get(bone)
                      and drawn["none/export"].get(bone) == drawn["stable/real-time"].get(bone)]
         self.assertTrue(untouched,
-                        "not one of the sampled bones %s is left alone by physics (%s): then this criterion has"
-                        " nothing to say (its premise is the reading, not a bone-name list)"
+                        "not one of the sampled bones %s is drawn by the viewport's pick and left alone by"
+                        " physics (%s): then this criterion has nothing to say (its premise is the reading, not"
+                        " a bone-name list)"
                         % (list(SAMPLED_BONES), [drawn["none/export"].get(bone) for bone in SAMPLED_BONES]))
         for arm in ("stable/export", "stable/real-time"):
             with self.subTest(arm=arm):
