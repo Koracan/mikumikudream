@@ -1,6 +1,7 @@
 #include "eval/camera.h"
 
 #include <cmath>
+#include <string>
 
 namespace mmdm {
 
@@ -61,6 +62,41 @@ CameraViewProjection camera_view_projection(const CameraParameters &camera, floa
     out.projection = camera.perspective ? perspective_matrix(camera.fov_degrees, aspect)
                                         : orthographic_matrix(camera.distance, aspect);
     return out;
+}
+
+bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width, int height, const Vec3 &point,
+                            Vec2 *out, std::string *error) {
+    const auto fail = [error](const std::string &message) {
+        if (error != nullptr)
+            *error = message;
+        return false;
+    };
+    if (out == nullptr)
+        return fail("no output pixel given");
+    if (width <= 0 || height <= 0)
+        return fail("viewport pixels must be non-zero, got " + std::to_string(width) + "x" + std::to_string(height));
+    const float p00 = projection.m[0];
+    const float p11 = projection.m[5];
+    if (p00 == 0.0f || p11 == 0.0f)
+        return fail("the projection matrix is degenerate (m[0] or m[5] is 0): it cannot be projected");
+
+    const Vec3 camera = mat4_transform_point(view, point);
+    const bool orthographic = (projection.m[15] != 0.0f);
+    float ndc_x = 0.0f;
+    float ndc_y = 0.0f;
+    if (orthographic) {
+        ndc_x = p00 * camera.x;
+        ndc_y = p11 * camera.y;
+    } else {
+        if (!(camera.z > 0.0f))
+            return fail(
+                "the point is BEHIND the camera (camera space z <= 0): under a perspective projection it has no pixel");
+        ndc_x = p00 * camera.x / camera.z;
+        ndc_y = p11 * camera.y / camera.z;
+    }
+    out->x = (ndc_x + 1.0f) * 0.5f * static_cast<float>(width);
+    out->y = (1.0f - ndc_y) * 0.5f * static_cast<float>(height);
+    return true;
 }
 
 }

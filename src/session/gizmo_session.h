@@ -14,7 +14,7 @@
 namespace mmdm {
 namespace gui {
 
-constexpr const char *kGizmoSchema = "mmdm_gui.gizmo.dump/1";
+constexpr const char *kGizmoSchema = "mmdm_gui.gizmo.dump/2";
 
 struct GizmoPoseFields {
     bool ok = false;
@@ -92,6 +92,8 @@ struct GizmoOpResult {
     std::string bone_name;
     std::string source;
     float t = -1.0f;
+    float pixel_distance = 0.0f;
+    float marker_reach = 0.0f;
     std::size_t candidates = 0;
     std::size_t hits = 0;
     std::vector<PickCandidate> pick_detail;
@@ -182,7 +184,6 @@ struct GizmoSessionRequest {
     int substeps = 0;
     int width = 1280;
     int height = 800;
-    float radius = kBonePickRadius;
     //   上传证据只在被点名时算：读那一对字节的入口（gizmo_dump / gizmo_window）把它打开，
     //   窗口里那条指针路不付这份钱。
     bool upload_evidence = false;
@@ -200,7 +201,6 @@ struct GizmoRun {
     std::string world_start;
     int width = 0, height = 0;
     float aspect = 1.6f;
-    float radius = kBonePickRadius;
     CameraParameters camera;
     std::string camera_source;
     bool camera_from_track = false;

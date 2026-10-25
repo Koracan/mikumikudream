@@ -45,7 +45,6 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.aspect = (request.width > 0 && request.height > 0)
                      ? static_cast<float>(request.width) / static_cast<float>(request.height)
                      : 1.6f;
-    run.radius = request.radius;
     run.profile = request.profile;
 
     TimelineSession timeline;
@@ -192,7 +191,6 @@ std::string gizmo_run_json(const GizmoRun &run) {
     out += ",\"world_start\":" + json::quote(run.world_start);
     out += ",\"viewport\":{\"width\":" + json::integer(run.width) + ",\"height\":" + json::integer(run.height) +
            ",\"aspect\":" + json::number(run.aspect) + "}";
-    out += ",\"radius\":" + json::number(run.radius);
     out += ",\"camera_source\":" + json::quote(run.camera_source);
     out += ",\"camera_from_track\":" + std::string(run.camera_from_track ? "true" : "false");
     out += ",\"camera_matrix_sha256\":" + json::quote(run.camera_matrix_sha256);
@@ -239,6 +237,8 @@ std::string gizmo_run_json(const GizmoRun &run) {
         out += ",\"source\":" + json::quote(result.source);
         out += ",\"t\":";
         out += (result.t >= 0.0f) ? json::number(result.t) : std::string("null");
+        out += ",\"pixel_distance\":" + json::number(result.pixel_distance);
+        out += ",\"marker_reach\":" + json::number(result.marker_reach);
         out += ",\"candidate_count\":" + json::integer(static_cast<long long>(result.candidates));
         out += ",\"hit_count\":" + json::integer(static_cast<long long>(result.hits));
         out += ",\"candidates\":" + pick_candidates_json(result.pick_detail);
@@ -370,7 +370,9 @@ std::string gizmo_run_summary(const GizmoRun &run) {
             std::string pick_text;
             if (result.picked && !result.source.empty()) {
                 pick_text = "bone #" + std::to_string(result.bone) + " '" + result.bone_name + "' via " +
-                            result.source + " t=" + float_text(result.t);
+                            result.source + " t=" + float_text(result.t) + " (pixel distance " +
+                            float_text(result.pixel_distance) + " of marker reach " + float_text(result.marker_reach) +
+                            ")";
             } else if (result.picked) {
                 pick_text = "bone #" + std::to_string(result.bone) + " '" + result.bone_name + "'";
             } else if (!result.bone_name.empty()) {

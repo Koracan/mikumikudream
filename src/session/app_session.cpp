@@ -143,7 +143,6 @@ GizmoSessionRequest gizmo_request_for(const TimelineSession &session, const std:
     request.substeps = session.meta().substeps;
     request.width = viewport_width;
     request.height = viewport_height;
-    request.radius = kBonePickRadius;
     return request;
 }
 

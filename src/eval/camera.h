@@ -30,4 +30,8 @@ struct CameraViewProjection {
 
 CameraViewProjection camera_view_projection(const CameraParameters &camera, float aspect);
 
+//  世界里的一个点 -> 视口像素（左上角原点）。投影只有这一处；拾取与手柄读的是同一个映射。
+bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width, int height, const Vec3 &point,
+                            Vec2 *out, std::string *error);
+
 }

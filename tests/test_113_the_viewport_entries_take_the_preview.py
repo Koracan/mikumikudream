@@ -37,13 +37,13 @@ LEGAL = (EXPORT, REAL_TIME)
 WORLD_START = {EXPORT: "start-frame", REAL_TIME: "current-state"}
 BAD_NAME = "realtime"
 
-VIEWPORT_SCRIPT = ("pick:640,300",
-                   "drag:translate_x:world:axis:0:600,150:700,150",
-                   "hit:translate:640,300",
-                   "keypose:\u30bb\u30f3\u30bf\u30fc:1")
+#   这一串手势按在哪一个像素上由产品自己回答：先选一根骨，再问它投到哪个像素（select + hit:translate:0,0
+#   的 pivot_screen）。写死一个像素在"只点标记"之后就跟不上动作把关节挪到哪去了。
+SCRIPT_BONE = 2  # センター
 SCRIPT_KINDS = ("pick", "drag", "keypose")
+SCRIPT_LENGTH = 4
 
-INJECTIONS = ("MMDM_PICK_IGNORE_BOUNDS", "MMDM_PICK_NEAREST_BONE", "MMDM_GIZMO_FLIP_AXIS",
+INJECTIONS = ("MMDM_PICK_IGNORE_MARKER", "MMDM_PICK_NEAREST_BONE", "MMDM_GIZMO_FLIP_AXIS",
               "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_GIZMO_WIDGET_CORRUPT", "MMDM_EDIT_BYPASS")
 
 PREVIEW_FACT = re.compile(r"\bpreview=(\S+)")
@@ -94,12 +94,34 @@ def run_cli(*argv, **kwargs):
 
 
 
+def marker_pixel(tag):
+    path = os.path.join(TMP, tag + "-pixel.json")
+    rm(path)
+    argv = ["gizmo_dump", "--output", path, "--model", require_miku(), "--motion", require_lamb(),
+            "--op", "select:%d" % SCRIPT_BONE, "--op", "hit:translate:0,0"]
+    proc = run_cli(*argv)
+    if proc.returncode != 0 or not os.path.isfile(path):
+        raise AssertionError("the pixel probe was refused: %s" % fold(text_of(proc)))
+    with open(path, encoding="utf-8") as handle:
+        document = json.load(handle)
+    pivot = document["results"][-1]["handle_hit"]["pivot_screen"]
+    return int(round(float(pivot[0]))), int(round(float(pivot[1])))
+
+
+def viewport_script(tag="marker"):
+    px, py = marker_pixel(tag)
+    return ("pick:%d,%d" % (px, py),
+            "drag:translate_x:world:axis:0:%d,%d:%d,%d" % (px, py, px + 100, py),
+            "hit:translate:%d,%d" % (px, py),
+            "keypose:\u30bb\u30f3\u30bf\u30fc:1")
+
+
 def run_viewport(tag, preview):
     path = os.path.join(TMP, tag + ".json")
     rm(path)
     argv = ["gizmo_dump", "--output", path, "--model", require_miku(), "--motion", require_lamb(),
             "--preview", preview]
-    for op in VIEWPORT_SCRIPT:
+    for op in viewport_script(tag):
         argv += ["--op", op]
     proc = run_cli(*argv)
     document = None
@@ -141,9 +163,9 @@ def every_op_ran(document):
     if not isinstance(document, dict):
         return ["the JSON report did not land (there is no account of the ops at all)"]
     results = document.get("results") or []
-    if len(results) != len(VIEWPORT_SCRIPT):
+    if len(results) != SCRIPT_LENGTH:
         problems.append("this run carries %d op results while the script has %d ops"
-                        % (len(results), len(VIEWPORT_SCRIPT)))
+                        % (len(results), SCRIPT_LENGTH))
     for result in results:
         if not isinstance(result, dict) or not result.get("ok"):
             problems.append("the op %r did not run: %s"
@@ -269,7 +291,7 @@ class AnUnknownNameIsRefusedByNameTest(unittest.TestCase):
         rm(cls.product)
         argv = ["gizmo_dump", "--output", cls.product, "--model", require_miku(),
                 "--motion", require_lamb(), "--preview", BAD_NAME]
-        for op in VIEWPORT_SCRIPT:
+        for op in viewport_script("refused"):
             argv += ["--op", op]
         cls.proc = run_cli(*argv)
         cls.blob = (cls.proc.stdout or "") + (cls.proc.stderr or "")

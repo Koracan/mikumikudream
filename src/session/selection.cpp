@@ -1,8 +1,10 @@
 #include "session/selection.h"
 #include "core/env.h"
 
+#include "cpu_render/bone_marker.h"
 #include "io/json_writer.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -12,59 +14,9 @@ namespace gui {
 namespace {
 
 constexpr float kEpsilon = 1e-12f;
+constexpr float kMarkerCentrePixels = 0.5f;
 
 std::string float_text(float value) { return json::number(value); }
-
-struct Closest {
-    float t = 0.0f;
-    float distance = 0.0f;
-};
-
-Closest closest_ray_segment(const Ray &ray, const Vec3 &a, const Vec3 &b) {
-    const Vec3 d1 = ray.direction;
-    const Vec3 d2 = b - a;
-    const Vec3 w0 = ray.origin - a;
-    const float a1 = dot(d1, d1);
-    const float e1 = dot(d2, d2);
-    const float b1 = dot(d1, d2);
-    const float c1 = dot(d1, w0);
-    const float f1 = dot(d2, w0);
-    const float denom = a1 * e1 - b1 * b1;
-
-    float t = 0.0f;
-    float s = 0.0f;
-    if (e1 <= kEpsilon) {
-        s = 0.0f;
-        t = -c1;
-    } else if (std::fabs(denom) > kEpsilon * a1 * e1) {
-        t = (b1 * f1 - c1 * e1) / denom;
-        s = (a1 * f1 - b1 * c1) / denom;
-    } else {
-        s = 0.0f;
-        t = -c1;
-    }
-    if (s < 0.0f) {
-        s = 0.0f;
-        t = -c1 / a1;
-    } else if (s > 1.0f) {
-        s = 1.0f;
-        t = (b1 - c1) / a1;
-    }
-    if (t < 0.0f) {
-        t = 0.0f;
-        s = (e1 > kEpsilon) ? (f1 / e1) : 0.0f;
-        if (s < 0.0f)
-            s = 0.0f;
-        if (s > 1.0f)
-            s = 1.0f;
-    }
-    const Vec3 p = ray.origin + d1 * t;
-    const Vec3 q = a + d2 * s;
-    Closest out;
-    out.t = t;
-    out.distance = length(p - q);
-    return out;
-}
 
 bool parse_bool_env(const char *name, bool *out) {
     const char *text = mmdm::environment(name);
@@ -85,8 +37,51 @@ std::string jvec3(const Vec3 &v) {
     return "[" + json::number(v.x) + "," + json::number(v.y) + "," + json::number(v.z) + "]";
 }
 
+std::string jvec2(const Vec2 &v) { return "[" + json::number(v.x) + "," + json::number(v.y) + "]"; }
+
 bool same_decision(const PickDecision &a, const PickDecision &b) {
     return a.hit == b.hit && a.bone == b.bone && a.source == b.source && a.t == b.t;
+}
+
+bool inside_outline(float px, float py, const Vec2 *points, std::size_t count) {
+    bool inside = false;
+    for (std::size_t at = 0, previous = count - 1; at < count; previous = at++) {
+        const Vec2 &a = points[at];
+        const Vec2 &b = points[previous];
+        if (((a.y > py) != (b.y > py)) && (px < (b.x - a.x) * (py - a.y) / (b.y - a.y) + a.x))
+            inside = !inside;
+    }
+    return inside;
+}
+
+//   一句话说清标记被谁占住：拾取的判据只有一条，屏幕上的那几个数就是它。
+const char *rule_source(PickRule rule) {
+    switch (rule) {
+    case PickRule::Marker:
+        return "marker";
+    case PickRule::MarkerCentre:
+        return "marker-centre";
+    case PickRule::NearestBone:
+        return "nearest";
+    }
+    return "marker";
+}
+
+bool rule_hits(const PickCandidate &candidate, PickRule rule, bool normal_only) {
+    const bool covered = normal_only ? candidate.inside_normal : candidate.inside;
+    switch (rule) {
+    case PickRule::Marker:
+        return covered;
+    case PickRule::MarkerCentre:
+        return covered && candidate.pixel_distance <= kMarkerCentrePixels;
+    case PickRule::NearestBone:
+        return candidate.marker_reach > 0.0f;
+    }
+    return false;
+}
+
+float rule_order(const PickCandidate &candidate, PickRule rule) {
+    return rule == PickRule::NearestBone ? candidate.pixel_distance : candidate.depth;
 }
 
 }
@@ -130,87 +125,56 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
     return true;
 }
 
-bool ray_capsule_hit(const Ray &ray, const Vec3 &a, const Vec3 &b, float radius, float *t) {
-    const Closest closest = closest_ray_segment(ray, a, b);
-    if (closest.distance > radius)
-        return false;
-    if (t != nullptr)
-        *t = closest.t;
-    return true;
-}
-
-bool ray_aabb_hit(const Ray &ray, const Vec3 &mn, const Vec3 &mx, float *t) {
-    float t0 = 0.0f;
-    float t1 = 1e30f;
-    const float origin[3] = {ray.origin.x, ray.origin.y, ray.origin.z};
-    const float direction[3] = {ray.direction.x, ray.direction.y, ray.direction.z};
-    const float lower[3] = {mn.x, mn.y, mn.z};
-    const float upper[3] = {mx.x, mx.y, mx.z};
-    for (int axis = 0; axis < 3; axis++) {
-        if (std::fabs(direction[axis]) <= kEpsilon) {
-            if (origin[axis] < lower[axis] || origin[axis] > upper[axis])
-                return false;
-            continue;
-        }
-        float ta = (lower[axis] - origin[axis]) / direction[axis];
-        float tb = (upper[axis] - origin[axis]) / direction[axis];
-        if (ta > tb) {
-            const float swap = ta;
-            ta = tb;
-            tb = swap;
-        }
-        if (ta > t0)
-            t0 = ta;
-        if (tb < t1)
-            t1 = tb;
-        if (t0 > t1)
-            return false;
-    }
-    if (t != nullptr)
-        *t = t0;
-    return true;
-}
-
-PickDecision decide_pick_core(const std::vector<PickCandidate> &candidates, int dropped) {
+PickDecision best_of(const std::vector<PickCandidate> &candidates, PickRule rule, bool normal_only) {
     PickDecision best;
+    float best_order = 0.0f;
     for (const PickCandidate &candidate : candidates) {
-        if (!candidate.pickable)
+        if (!candidate.pickable || !rule_hits(candidate, rule, normal_only))
             continue;
-        const float t_bone = (dropped == 2) ? -1.0f : candidate.t_bone;
-        const float t_bounds = (dropped == 1 || !candidate.has_bounds) ? -1.0f : candidate.t_bounds;
-        if (t_bone < 0.0f && t_bounds < 0.0f)
+        const float order = rule_order(candidate, rule);
+        //   离相机近的赢；两颗在同一个深度上（骨骼叠在同一条视线上）时，光标离哪个标记的圆心更近就选哪个，
+        //   于是"选中那一根画得更大"不会把它旁边那一根从光标底下抢走。
+        const bool closer_to_camera = best.hit && order < best_order;
+        const bool same_depth_nearer_centre =
+            best.hit && order == best_order && candidate.pixel_distance < best.pixel_distance;
+        const bool same_pixel_lower_t =
+            best.hit && order == best_order && candidate.pixel_distance == best.pixel_distance && candidate.t < best.t;
+        const bool same_all_lower_bone = best.hit && order == best_order &&
+                                         candidate.pixel_distance == best.pixel_distance && candidate.t == best.t &&
+                                         candidate.bone < best.bone;
+        if (best.hit && !(closer_to_camera || same_depth_nearer_centre || same_pixel_lower_t || same_all_lower_bone))
             continue;
-        const bool use_bone = (t_bone >= 0.0f) && (t_bounds < 0.0f || t_bone <= t_bounds);
-        const float t = use_bone ? t_bone : t_bounds;
-        const char *source = use_bone ? "bone" : "bounds";
-        if (!best.hit) {
-            best.hit = true;
-            best.bone = candidate.bone;
-            best.name = candidate.name;
-            best.source = source;
-            best.t = t;
-            continue;
-        }
-        if (t < best.t || (t == best.t && best.source != "bone" && use_bone)) {
-            best.bone = candidate.bone;
-            best.name = candidate.name;
-            best.source = source;
-            best.t = t;
-        }
+        best.hit = true;
+        best.bone = candidate.bone;
+        best.name = candidate.name;
+        best.source = rule_source(rule);
+        best.t = candidate.t;
+        best.pixel_distance = candidate.pixel_distance;
+        best.marker_reach = candidate.marker_reach;
+        best_order = order;
     }
     return best;
 }
 
+PickDecision decide_pick_core(const std::vector<PickCandidate> &candidates, PickRule rule) {
+    if (rule == PickRule::Marker || rule == PickRule::MarkerCentre) {
+        const PickDecision own_marker = best_of(candidates, rule, true);
+        if (own_marker.hit)
+            return own_marker;
+    }
+    return best_of(candidates, rule, false);
+}
+
 PickInjection pick_injection_from_environment(std::string *warn_line) {
     PickInjection injection;
-    parse_bool_env("MMDM_PICK_IGNORE_BOUNDS", &injection.ignore_bounds);
+    parse_bool_env("MMDM_PICK_IGNORE_MARKER", &injection.ignore_marker);
     parse_bool_env("MMDM_PICK_NEAREST_BONE", &injection.nearest_bone);
     if (warn_line != nullptr)
         warn_line->clear();
-    if (injection.ignore_bounds && warn_line != nullptr) {
+    if (injection.ignore_marker && warn_line != nullptr) {
         *warn_line =
-            "[WARN] pick: $MMDM_PICK_IGNORE_BOUNDS is injected: the bounds criterion is DROPPED from the verdict"
-            " (the ray only intersects the bone capsules). This is a TEST INJECTION (counter-proof: ignoring the bounds must go red),"
+            "[WARN] pick: $MMDM_PICK_IGNORE_MARKER is injected: the marker's SHAPE is dropped from the verdict"
+            " (only its centre pixel is left). This is a TEST INJECTION (counter-proof: dropping the shape must go red),"
             " not a normal path.";
     } else if (injection.nearest_bone && warn_line != nullptr) {
         *warn_line =
@@ -238,13 +202,23 @@ bool the_bone_can_be_handled(const ModelInstance &model, std::size_t bone) {
 }
 
 PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const CameraParameters &camera, int width,
-                     int height, float px, float py, float radius) {
+                     int height, float px, float py, const std::vector<int> &selected_bones, int main_bone) {
     PickResult result;
     result.px = px;
     result.py = py;
     result.width = width;
     result.height = height;
-    result.radius = radius;
+    result.selected_bone = main_bone;
+    const auto the_tier_of = [&selected_bones, main_bone](std::size_t index) {
+        const int bone = static_cast<int>(index);
+        if (bone == main_bone)
+            return cpu_render::BoneMarkerTier::Main;
+        for (const int one : selected_bones) {
+            if (one == bone)
+                return cpu_render::BoneMarkerTier::Selected;
+        }
+        return cpu_render::BoneMarkerTier::Normal;
+    };
     result.camera = camera;
     result.aspect = (width > 0 && height > 0) ? static_cast<float>(width) / static_cast<float>(height) : 1.6f;
 
@@ -260,20 +234,21 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         result.error = "[FAIL] pick: the scene has no model instance (no skeleton to pick)";
         return result;
     }
-    const DeformSkeleton &skeleton = scene.models[0].skeleton;
+    const ModelInstance &model = scene.models[0];
+    const DeformSkeleton &skeleton = model.skeleton;
     if (eval.bones.size() != skeleton.bones.size()) {
         result.error = "[FAIL] pick: the evaluated result does not line up with the skeleton (" +
                        std::to_string(eval.bones.size()) + " vs " + std::to_string(skeleton.bones.size()) +
                        "): a misaligned pose is worse than no pose at all";
         return result;
     }
-    if (eval.skinned_positions.size() != scene.models[0].vertices.size()) {
-        result.error = "[FAIL] pick: the skinned vertices do not line up with the asset vertices (" +
-                       std::to_string(eval.skinned_positions.size()) + " vs " +
-                       std::to_string(scene.models[0].vertices.size()) +
-                       "): the bounding box comes from the SKINNED vertices; without them there is no bounding box";
-        return result;
-    }
+
+    const CameraViewProjection matrices = camera_view_projection(camera, result.aspect);
+    //   标记画在相机的右轴与上轴张成的平面里：这两个轴与画那一份读的是同一个视图矩阵。
+    const Vec3 camera_right =
+        normalize(Vec3{mat4_at(matrices.view, 0, 0), mat4_at(matrices.view, 0, 1), mat4_at(matrices.view, 0, 2)});
+    const Vec3 camera_up =
+        normalize(Vec3{mat4_at(matrices.view, 1, 0), mat4_at(matrices.view, 1, 1), mat4_at(matrices.view, 1, 2)});
 
     const std::size_t bone_count = skeleton.bones.size();
     result.candidates.resize(bone_count);
@@ -282,91 +257,75 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         const Bone &bone = skeleton.bones[i];
         candidate.bone = static_cast<int>(i);
         candidate.name = bone.name;
-        candidate.pickable = the_bone_can_be_handled(scene.models[0], i);
-        candidate.radius = radius;
+        candidate.pickable = the_bone_can_be_handled(model, i);
+        const cpu_render::BoneMarkerTier tier = the_tier_of(i);
+        candidate.marker_radius = cpu_render::bone_marker_radius(tier);
         const Mat4 &world = eval.bones[i].world;
-        candidate.head = Vec3{world.m[3], world.m[7], world.m[11]};
-        if (bone.has_connection_bone && bone.connection_bone >= 0 &&
-            static_cast<std::size_t>(bone.connection_bone) < eval.bones.size()) {
-            const Mat4 &tail_world = eval.bones[static_cast<std::size_t>(bone.connection_bone)].world;
-            candidate.tail = Vec3{tail_world.m[3], tail_world.m[7], tail_world.m[11]};
-        } else {
-            candidate.tail = mat4_transform_point(world, bone.connection_offset);
+        candidate.joint = Vec3{world.m[3], world.m[7], world.m[11]};
+        if (!candidate.pickable) {
+            result.candidates[i].t = -1.0f;
+            continue;
         }
+        result.pickable_count += 1;
+
+        Vec3 outline[cpu_render::kBoneMarkerCircleVertices];
+        const std::size_t count = cpu_render::bone_marker_vertex_count(bone.movable);
+        cpu_render::bone_marker_outline(candidate.joint, candidate.marker_radius, bone.movable, camera_right, camera_up,
+                                        outline);
+
+        bool projected = project_world_to_pixel(matrices.view, matrices.projection, width, height, candidate.joint,
+                                                &candidate.marker_center, nullptr);
+        Vec2 corners[cpu_render::kBoneMarkerCircleVertices];
+        for (std::size_t at = 0; projected && at < count; at++) {
+            std::string project_error;
+            if (!project_world_to_pixel(matrices.view, matrices.projection, width, height, outline[at], &corners[at],
+                                        &project_error)) {
+                projected = false;
+            }
+        }
+        if (!projected)
+            continue;
+
+        candidate.pixel_distance = std::sqrt((px - candidate.marker_center.x) * (px - candidate.marker_center.x) +
+                                             (py - candidate.marker_center.y) * (py - candidate.marker_center.y));
+        for (std::size_t at = 0; at < count; at++) {
+            const float dx = corners[at].x - candidate.marker_center.x;
+            const float dy = corners[at].y - candidate.marker_center.y;
+            candidate.marker_reach = std::max(candidate.marker_reach, std::sqrt(dx * dx + dy * dy));
+        }
+        candidate.inside = inside_outline(px, py, corners, count);
+        candidate.inside_normal = candidate.inside;
+        if (tier != cpu_render::BoneMarkerTier::Normal) {
+            //  选中那一根画得更大；它自己那个普通圈还是画着的，于是另算一次，好在别人点自己那个圈时让路。
+            Vec3 normal_outline[cpu_render::kBoneMarkerCircleVertices];
+            Vec2 normal_corners[cpu_render::kBoneMarkerCircleVertices];
+            cpu_render::bone_marker_outline(
+                candidate.joint, cpu_render::bone_marker_radius(cpu_render::BoneMarkerTier::Normal), bone.movable,
+                camera_right, camera_up, normal_outline);
+            bool normal_projected = true;
+            for (std::size_t at = 0; normal_projected && at < count; at++)
+                normal_projected = project_world_to_pixel(matrices.view, matrices.projection, width, height,
+                                                          normal_outline[at], &normal_corners[at], nullptr);
+            if (normal_projected)
+                candidate.inside_normal = inside_outline(px, py, normal_corners, count);
+        }
+        if (!candidate.inside)
+            continue;
+        result.hit_count += 1;
+        candidate.depth = mat4_transform_point(matrices.view, candidate.joint).z;
+        candidate.t = dot(candidate.joint - result.ray.origin, result.ray.direction);
     }
 
-    const ModelInstance &model = scene.models[0];
-    for (std::size_t v = 0; v < model.vertices.size(); v++) {
-        const Vertex &vertex = model.vertices[v];
-        const Vec3 &position = eval.skinned_positions[v];
-        for (int k = 0; k < vertex.num_bone_weights && k < kMaxVertexBoneWeights; k++) {
-            const VertexBoneWeight &weight = vertex.bone_weights[static_cast<std::size_t>(k)];
-            if (!(weight.weight > 0.0f))
-                continue;
-            if (weight.bone < 0 || static_cast<std::size_t>(weight.bone) >= bone_count)
-                continue;
-            PickCandidate &candidate = result.candidates[static_cast<std::size_t>(weight.bone)];
-            if (!candidate.has_bounds) {
-                candidate.has_bounds = true;
-                candidate.bounds_min = position;
-                candidate.bounds_max = position;
-            } else {
-                if (position.x < candidate.bounds_min.x)
-                    candidate.bounds_min.x = position.x;
-                if (position.y < candidate.bounds_min.y)
-                    candidate.bounds_min.y = position.y;
-                if (position.z < candidate.bounds_min.z)
-                    candidate.bounds_min.z = position.z;
-                if (position.x > candidate.bounds_max.x)
-                    candidate.bounds_max.x = position.x;
-                if (position.y > candidate.bounds_max.y)
-                    candidate.bounds_max.y = position.y;
-                if (position.z > candidate.bounds_max.z)
-                    candidate.bounds_max.z = position.z;
-            }
-            candidate.influence++;
-        }
-    }
-
-    for (PickCandidate &candidate : result.candidates) {
-        if (candidate.pickable) {
-            result.pickable_count++;
-            float t = -1.0f;
-            if (ray_capsule_hit(result.ray, candidate.head, candidate.tail, candidate.radius, &t)) {
-                candidate.t_bone = t;
-            }
-            if (candidate.has_bounds) {
-                if (ray_aabb_hit(result.ray, candidate.bounds_min, candidate.bounds_max, &t)) {
-                    candidate.t_bounds = t;
-                }
-            }
-        }
-        if (candidate.t_bone >= 0.0f || candidate.t_bounds >= 0.0f)
-            result.hit_count++;
-    }
-
-    const PickDecision correct = decide_pick_core(result.candidates, 0);
-    result.decision = decide_pick_core(result.candidates, result.injection.ignore_bounds ? 1 : 0);
-    if (result.injection.nearest_bone) {
-        float best_distance = 0.0f;
-        for (const PickCandidate &candidate : result.candidates) {
-            if (!candidate.pickable)
-                continue;
-            const Closest closest = closest_ray_segment(result.ray, candidate.head, candidate.tail);
-            if (result.decision.bone < 0 || closest.t < best_distance) {
-                best_distance = closest.t;
-                result.decision.hit = true;
-                result.decision.bone = candidate.bone;
-                result.decision.name = candidate.name;
-                result.decision.source = "bone";
-                result.decision.t = closest.t;
-            }
-        }
-    }
+    const PickRule correct_rule = PickRule::Marker;
+    const PickRule injected_rule = result.injection.ignore_marker
+                                       ? PickRule::MarkerCentre
+                                       : (result.injection.nearest_bone ? PickRule::NearestBone : PickRule::Marker);
+    const PickDecision correct = decide_pick_core(result.candidates, correct_rule);
+    result.decision = decide_pick_core(result.candidates, injected_rule);
 
     if (result.injection.active() && !same_decision(result.decision, correct)) {
         result.violation =
-            "[FAIL] pick: the injection made the verdict deviate from the correct verdict ($MMDM_PICK_IGNORE_BOUNDS / "
+            "[FAIL] pick: the injection made the verdict deviate from the correct verdict ($MMDM_PICK_IGNORE_MARKER / "
             "$MMDM_PICK_NEAREST_BONE): correct verdict = " +
             (correct.hit ? ("bone#" + std::to_string(correct.bone) + " '" + correct.name + "' via " + correct.source +
                             " t=" + float_text(correct.t))
@@ -393,20 +352,16 @@ std::string pick_candidates_json(const std::vector<PickCandidate> &candidates) {
         first = false;
         out += "{\"bone\":" + json::integer(candidate.bone);
         out += ",\"name\":" + json::quote(candidate.name);
-        out += ",\"head\":" + jvec3(candidate.head);
-        out += ",\"tail\":" + jvec3(candidate.tail);
-        out += ",\"radius\":" + json::number(candidate.radius);
-        out += ",\"influence\":" + json::integer(static_cast<long long>(candidate.influence));
-        out += ",\"bounds\":";
-        if (candidate.has_bounds) {
-            out += "{\"min\":" + jvec3(candidate.bounds_min) + ",\"max\":" + jvec3(candidate.bounds_max) + "}";
-        } else {
-            out += "null";
-        }
-        out += ",\"t_bone\":";
-        out += (candidate.t_bone >= 0.0f) ? json::number(candidate.t_bone) : std::string("null");
-        out += ",\"t_bounds\":";
-        out += (candidate.t_bounds >= 0.0f) ? json::number(candidate.t_bounds) : std::string("null");
+        out += ",\"head\":" + jvec3(candidate.joint);
+        out += ",\"marker_radius\":" + json::number(candidate.marker_radius);
+        out += ",\"marker\":" + jvec2(candidate.marker_center);
+        out += ",\"marker_reach\":" + json::number(candidate.marker_reach);
+        out += ",\"marker_hit\":" + std::string(candidate.inside ? "true" : "false");
+        out += ",\"own_marker_hit\":" + std::string(candidate.inside_normal ? "true" : "false");
+        out += ",\"pixel_distance\":" + json::number(candidate.pixel_distance);
+        out += ",\"t\":";
+        out += (candidate.t >= 0.0f) ? json::number(candidate.t) : std::string("null");
+        out += ",\"depth\":" + json::number(candidate.depth);
         out += "}";
     }
     out += "]";
@@ -415,13 +370,13 @@ std::string pick_candidates_json(const std::vector<PickCandidate> &candidates) {
 
 std::string pick_result_json(const PickResult &result) {
     std::string out = "{";
-    out += "\"schema\":\"mmdm_gui.pick.dump/1\"";
+    out += "\"schema\":\"mmdm_gui.pick.dump/2\"";
     out += ",\"px\":" + json::number(result.px);
     out += ",\"py\":" + json::number(result.py);
     out += ",\"width\":" + json::integer(result.width);
     out += ",\"height\":" + json::integer(result.height);
     out += ",\"aspect\":" + json::number(result.aspect);
-    out += ",\"radius\":" + json::number(result.radius);
+    out += ",\"selected_bone\":" + json::integer(result.selected_bone);
     out += ",\"ray\":{\"origin\":" + jvec3(result.ray.origin) + ",\"direction\":" + jvec3(result.ray.direction) + "}";
     out += ",\"camera\":{\"frame\":" + json::integer(result.camera.frame) +
            ",\"look_at\":" + jvec3(result.camera.look_at) + ",\"angle\":" + jvec3(result.camera.angle) +
@@ -438,8 +393,10 @@ std::string pick_result_json(const PickResult &result) {
            ",\"source\":" + json::quote(result.decision.source);
     out += ",\"t\":";
     out += (result.decision.t >= 0.0f) ? json::number(result.decision.t) : std::string("null");
+    out += ",\"pixel_distance\":" + json::number(result.decision.pixel_distance);
+    out += ",\"marker_reach\":" + json::number(result.decision.marker_reach);
     out += "}";
-    out += ",\"injection\":{\"ignore_bounds\":" + std::string(result.injection.ignore_bounds ? "true" : "false") +
+    out += ",\"injection\":{\"ignore_marker\":" + std::string(result.injection.ignore_marker ? "true" : "false") +
            ",\"nearest_bone\":" + std::string(result.injection.nearest_bone ? "true" : "false") + "}";
     out += ",\"error\":" + json::quote(result.error);
     out += ",\"violation\":" + json::quote(result.violation);

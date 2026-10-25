@@ -31,13 +31,13 @@ import tmp_root
 
 TMP = tmp_root.tmp_dir("t33-write-back")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
-DUMP_SCHEMA = "mmdm_gui.gizmo.dump/1"
+DUMP_SCHEMA = "mmdm_gui.gizmo.dump/2"
 SET_OPERATOR = "motion_set_key"
 DELETE_OPERATOR = "motion_delete_key"
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 SHIPPED_SOURCE = os.path.join(FIXTURES, "shrinkable-tail.vmd")
 
-INJECTIONS = ("MMDM_EDIT_BYPASS", "MMDM_PICK_IGNORE_BOUNDS", "MMDM_PICK_NEAREST_BONE",
+INJECTIONS = ("MMDM_EDIT_BYPASS", "MMDM_PICK_IGNORE_MARKER", "MMDM_PICK_NEAREST_BONE",
               "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_GIZMO_WIDGET_CORRUPT")
 
 EDIT_FRAME = 620
@@ -110,6 +110,16 @@ def gizmo_dump(name, ops, extra=(), env=None, motion=None, frame=None):
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
     return proc, data, path
+
+
+def marker_pixel(name, bone=2):
+    """产品自己报出来的那颗关节像素（select + hit:translate:0,0 的 pivot_screen）：只点标记之后，
+    手写一个像素就跟不上动作把关节挪到哪去了。"""
+    proc, dump, _path = gizmo_dump(name, ["select:%d" % bone, "hit:translate:0,0"], extra=["--frame", "0"])
+    if dump is None:
+        raise AssertionError("the pixel probe was refused: %s" % text_of(proc))
+    pivot = dump["results"][-1]["handle_hit"]["pivot_screen"]
+    return int(round(float(pivot[0]))), int(round(float(pivot[1])))
 
 
 def cli_edit(kind, bone, frame, output, motion=None, translation=None, rotation=None):
@@ -410,7 +420,8 @@ class SeamContractTest(unittest.TestCase):
 
     def test_a_drag_and_the_return_still_land_through_the_same_seam(self):
         #   一次手势 = 拖 + 回车：松手只结束那一次拖拽，写键的是回车那一下（keypose 那条动作）。
-        drag = "drag:translate_x:world:axis:0:600,150:700,150"
+        px, py = marker_pixel("drag-pixel.json")
+        drag = "drag:translate_x:world:axis:0:%d,%d:%d,%d" % (px, py, px + 100, py)
         first, first_dump, _first_path = gizmo_dump("drag-land-first.json", [drag], extra=["--frame", "0"])
         self.assertEqual(first.returncode, 0, text_of(first))
         bone = first_dump["results"][0].get("bone_name") or ""
