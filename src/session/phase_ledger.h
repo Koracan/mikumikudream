@@ -36,6 +36,10 @@ PhaseTotals phase_totals();
 void phase_totals_reset();
 std::string phase_totals_json();
 
+//   交下去的一笔可以比它所属的那份账活得更久（交下去的那一批要到下一次画才记进"上传+画"那一格）：
+//   重置之后活过头的那一笔不许记进新账，所以它得有个名字说出自己属于哪份账。
+long long phase_epoch();
+
 class PhaseTimer {
   public:
     explicit PhaseTimer(Phase phase);

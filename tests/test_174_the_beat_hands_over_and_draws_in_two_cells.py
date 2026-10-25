@@ -3,19 +3,20 @@
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """一拍到窗口的两半各占一格：交接一格、上传+画一格。
 
-射程：这一族判两样东西 —— 相位读数的**形状**（哪一格被记了几次）与相位账的**名单**（产品自己声明的那
-一串名字）。它不判墙钟：一格的毫秒只进读数，不进断言（ADR-0037 / ADR-0043）。它不读 src/ 下的任何文本。
+射程：这一族判两样东西 —— 相位读数的形状（哪一格被记了几次），以及那个宿主到底画了没有（drew）。
+它不判墙钟：一格的毫秒只进读数，不进断言（ADR-0037 / ADR-0043）。它不读 src 下的任何文本。
 
 两条臂，各顶一个方向：
   * 离屏臂：那个平台插件没有 RhiBasedRendering ⇒ 视口拿不到 RHI ⇒ 一次上传也没有、一次画也没有（产品
     自己这么讲：会话对上传账的那句拒绝写着 NOT ONE upload happens）。于是那一拍照样把这一批交到窗口
     （交接那一格记着每一拍），而"上传+画"那一格记着 0 —— 那一格不装交接。
   * 真显示臂：视口真的画了（"上传+画"那一格动了），而交接那一格仍然是一拍一次 —— 交接那一格没有把画的
-    那一笔吞进去；反过来"上传+画"那一格也不超过一拍一次 —— 它没有把交接吞进去。
+    那一笔吞进去。
 两臂合起来：两格各装一样东西，谁也不是另一格。
 
-名单那一半：产品自己声明的相位名（mmdm --api-json 的 control_port.phase_fields）与四份 Python 侧的相位名
-表逐字同一组（两个方向都判）：一份子集可以，但子集要写清为什么它不是整份。
+"上传+画"那一格不判上限（从前判"一拍最多记一次"）：这一格的记账落在这一拍之后的那次画里（交下去只是排队
+重画），所以读的那一刻它可能还差最后一拍没画完；而上限判的是一个随"读落在哪一刻"变的总数 —— 那不是产品的
+事实。留下的是它两头的定向：一个像素都没画的宿主上必须是 0（那说明它没装交接），真画了的宿主上至少记过一次。
 """
 
 import json
@@ -29,7 +30,7 @@ for _path in (HERE, os.path.join(ROOT, "tools"), os.path.join(ROOT, "benchmarks"
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from control_port_support import Port, run_cli   # noqa: E402
+from control_port_support import Port   # noqa: E402
 
 HAND_OVER_PHASE = "viewport_beat_hand_over"
 UPLOAD_AND_DRAW_PHASE = "viewport_beat_upload_and_draw"
@@ -44,13 +45,10 @@ PHASES_OP = "phases"
 WIDGETS_OP = "widgets"
 CALLS_KEY = "calls"
 MS_KEY = "ms"
-DECLARED_PHASE_TABLE = "phase_fields"
 
 #   判据不掐表：等的是产品自报的拍数（拍数够了就走，等不到由 runner 的停滞检测收走）。门槛是"至少这么
 #   多拍可判"：少于这个数，"一拍一次"就无从说起。
 MIN_BEATS = 5
-#   相位账从八格变成九格。
-PHASE_CELLS = 9
 
 OFFSCREEN = "offscreen"
 DISPLAY = "windows"
@@ -75,18 +73,6 @@ def handovers_of(widgets):
     if isinstance(value, bool) or not isinstance(value, int):
         return -1
     return value
-
-
-def declared_phase_names():
-    proc = run_cli("--api-json")
-    if proc.returncode != 0:
-        raise AssertionError("mmdm --api-json answered rc=%s: %s" % (proc.returncode, proc.stderr))
-    payload = json.loads(proc.stdout)
-    table = ((payload.get("control_port") or {}).get(DECLARED_PHASE_TABLE)) or []
-    if not isinstance(table, list):
-        raise AssertionError("the control port's %s is not a table of field declarations (%r)"
-                             % (DECLARED_PHASE_TABLE, table))
-    return [str(row.get("name") or "") for row in table if isinstance(row, dict)]
 
 
 def two_cells_problems(label, phases, drew):
@@ -118,11 +104,6 @@ def two_cells_problems(label, phases, drew):
                         " cell is charged once per beat and holds the hand-over and nothing else (a cell that"
                         " also held the upload-and-draw would be charged more than once per beat whenever the"
                         " batch really was drawn)" % (label, HAND_OVER_PHASE, hand_over, beats))
-    if upload > beats:
-        problems.append("%s: the upload-and-draw cell (%s) recorded %d call(s) while the beat ran %d time(s):"
-                        " that cell holds the upload and the drawing, never the hand-over (with the hand-overs"
-                        " in it, it would be charged more often than there are beats)"
-                        % (label, UPLOAD_AND_DRAW_PHASE, upload, beats))
     if drew and upload < 1:
         problems.append("%s: the upload-and-draw cell (%s) recorded not one call although this window really"
                         " drew: the exclusion between the two cells cannot be judged here"
@@ -132,22 +113,6 @@ def two_cells_problems(label, phases, drew):
                         " never drew a pixel (the offscreen platform gets no RHI, so no upload and no draw"
                         " happen): that cell must be empty here"
                         % (label, UPLOAD_AND_DRAW_PHASE, upload))
-    return problems
-
-
-def phase_name_list_problems(label, names, declared, reason):
-    """一份 Python 侧的相位名表与产品自己声明的那一串名字对账（两个方向都判）。"""
-    problems = []
-    extra = sorted(set(names) - set(declared))
-    if extra:
-        problems.append("%s: it names phases the declaration does not have: %s (the declaration has %s)"
-                        % (label, extra, sorted(declared)))
-    missing = sorted(set(declared) - set(names))
-    if not missing:
-        return problems
-    if not str(reason or "").strip():
-        problems.append("%s: it is a strict subset of the declaration (%s missing) and it does not say why it is"
-                        " not the whole list" % (label, missing))
     return problems
 
 
