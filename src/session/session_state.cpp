@@ -52,6 +52,8 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
         return json::integer(cells.start_frame);
     case SessionCell::EndFrame:
         return json::integer(cells.end_frame);
+    case SessionCell::LoadEnd:
+        return json::integer(cells.load_end);
     case SessionCell::UndoDepth:
         return json::integer(cells.undo_depth);
     case SessionCell::UndoCursor:
@@ -70,6 +72,8 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
         return json::quote(cells.project_path);
     case SessionCell::Profile:
         return json::quote(cells.profile);
+    case SessionCell::ProfileOrigin:
+        return json::quote(cells.profile_origin);
     case SessionCell::Substeps:
         return json::integer(cells.substeps);
     case SessionCell::StepSeconds:
@@ -129,6 +133,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::WorldFrame, "world_frame", SessionCellWhen::WithTheSession},
         {SessionCell::StartFrame, "start_frame", SessionCellWhen::WithTheSession},
         {SessionCell::EndFrame, "end_frame", SessionCellWhen::WithTheSession},
+        {SessionCell::LoadEnd, "load_end", SessionCellWhen::WithTheSession},
         {SessionCell::UndoDepth, "undo_depth", SessionCellWhen::WithTheSession},
         {SessionCell::UndoCursor, "undo_cursor", SessionCellWhen::WithTheSession},
         {SessionCell::SelectedBone, "selected_bone", SessionCellWhen::WithTheSession},
@@ -138,6 +143,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::FromProject, "from_project", SessionCellWhen::WithTheSession},
         {SessionCell::ProjectPath, "project_path", SessionCellWhen::WithTheSession},
         {SessionCell::Profile, "profile", SessionCellWhen::WithTheSession},
+        {SessionCell::ProfileOrigin, "profile_origin", SessionCellWhen::WithTheSession},
         {SessionCell::Substeps, "substeps", SessionCellWhen::WithTheSession},
         {SessionCell::StepSeconds, "step_seconds", SessionCellWhen::WithTheSession},
         {SessionCell::Physics, "physics", SessionCellWhen::WithTheSession},
