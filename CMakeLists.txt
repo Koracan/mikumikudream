@@ -83,7 +83,3 @@ if(MMDM_QT_AVAILABLE)
   add_subdirectory(src/gui)
 endif()
 
-# ---- 票 04：CJK 字面量在构建期出表，编进一个不进包的器械（cmake/mmdm_cjk_literals.cmake）----
-# 扫描只出事实；判决是 tests/test_94_cjk_literals.py，它读器械的自报行，不读 src/ 的文本。
-include(mmdm_cjk_literals)
-mmdm_add_cjk_literals_instrument()

@@ -3,12 +3,10 @@
 # saba_harness/** text eol=crlf 仍然赢 —— 同一个 .gitattributes 里多条规则按出现顺序应用，
 # **后匹配的那条赢**。
 #
-# 为什么 tools/ 现在也需要一条通配：票 23 的整树判据就住在这一棵里 ——
-# tools/check_cjk_literals.py 把 src/ 下每一条含中日韩字符的字面量**原文**逐字记进
-# tools/cjk_literal_allowlist.jsonl 并且双向判（树上多一条红、清单里少一条也红）。
-# 逐字比对 ⇒ 判的是字节；而 core.autocrlf=true 来自**系统级** gitconfig，没有规则时同一份内容
-# 换一台机器检出就是另一份字节 ⇒ 那条判据的输入会随机器变。text eol=lf 让 blob 与检出都恒为 LF
-# （历史一个字节都不动：这 30 个文件的 blob 本来就是 LF）。
+# 为什么 tools/ 也需要一条通配：这里的脚本被它们自己的判据逐字读（也出现在文档给的复算配方里），
+# 而逐字比对判的是字节；core.autocrlf=true 来自**系统级** gitconfig，没有规则时同一份内容换一台机器
+# 检出就是另一份字节。text eol=lf 让 blob 与检出都恒为 LF（历史一个字节都不动：这批文件的 blob 本来
+# 就是 LF）。
 * text eol=lf
 
 # 被记账的字节必须有**确定的行尾**（ADR-0016）。

@@ -20,7 +20,7 @@
 #include "fixtures/fixture_specs.h"
 #include "fixtures/fixture_specs_builders.h"
 #include "fixtures/fixture_specs_makers.h"
-#include "fixtures/fixture_specs_texts.h"
+#include "mmd/names.h"
 
 namespace mmdm {
 namespace fixtures {
@@ -48,23 +48,23 @@ Fixture make_chain_pinned() {
     f.id = "chain-pinned";
     f.serves = "72";
     io::PmxFile &m = f.pmx;
-    m.model_name = "ピン留め鎖";
+    m.model_name = mmd::names::kSampleModelPinnedChain;
     m.model_name_en = f.id;
     m.setting.bone_index_size = 1;
-    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
-    m.bones.push_back(make_bone("アンカー", "anchor", 0, 0.0f, 3.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneAllParent, "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleBoneAnchor, "anchor", 0, 0.0f, 3.0f, 0.0f));
     for (int i = 0; i < 4; ++i) {
         const std::string index = std::to_string(i);
-        m.bones.push_back(make_bone("ピン" + index, "pin" + index, i == 0 ? 1 : 1 + i, 0.0f, 2.5f - 0.5f * float(i),
-                                    0.5f + 0.5f * float(i)));
+        m.bones.push_back(make_bone(mmd::names::kSamplePinPrefix + index, "pin" + index, i == 0 ? 1 : 1 + i, 0.0f,
+                                    2.5f - 0.5f * float(i), 0.5f + 0.5f * float(i)));
     }
     make_tube(m, 2, 4, 0.2f);
     m.textures.push_back("tex/fixture.png");
-    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_material(m, mmd::names::kSampleMaterialZero, static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
     io::PmxRigidBody anchor;
-    anchor.name = "アンカー";
+    anchor.name = mmd::names::kSampleBoneAnchor;
     anchor.name_en = "anchor";
     anchor.bone_index = 1;
     anchor.group = 3;
@@ -79,7 +79,7 @@ Fixture make_chain_pinned() {
     m.rigid_bodies.push_back(anchor);
     for (int i = 0; i < 4; ++i) {
         io::PmxRigidBody pin;
-        pin.name = "ピン" + std::to_string(i);
+        pin.name = mmd::names::kSamplePinPrefix + std::to_string(i);
         pin.name_en = "pin" + std::to_string(i);
         pin.bone_index = 2 + i;
         pin.group = 2;
@@ -101,7 +101,7 @@ Fixture make_chain_pinned() {
     }
     for (int i = 0; i < 4; ++i) {
         io::PmxJoint joint;
-        joint.name = "ジョイント" + std::to_string(i);
+        joint.name = mmd::names::kSampleJointPrefix + std::to_string(i);
         joint.name_en = "joint" + std::to_string(i);
         joint.type = io::PmxJointType::Generic6DofSpring;
         joint.rigidbody_a = i;
@@ -128,23 +128,23 @@ Fixture make_chain_hang_under_bend(const std::string &id, io::PmxPhysicsMode lin
     f.id = id;
     f.serves = "76";
     io::PmxFile &m = f.pmx;
-    m.model_name = "垂れ鎖";
+    m.model_name = mmd::names::kSampleModelHangingChain;
     m.model_name_en = "chain-hang-under-bend";
     m.setting.bone_index_size = 1;
-    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
-    m.bones.push_back(make_bone("親", "parent", 0, 0.0f, 3.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneAllParent, "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleBoneParent, "parent", 0, 0.0f, 3.0f, 0.0f));
     for (int i = 0; i < 5; ++i) {
         const std::string index = std::to_string(i);
-        m.bones.push_back(
-            make_bone("リンク" + index, "link" + index, i == 0 ? 1 : 1 + i, 0.0f, 3.0f - 0.4f * float(i + 1), 0.0f));
+        m.bones.push_back(make_bone(mmd::names::kSampleLinkPrefix + index, "link" + index, i == 0 ? 1 : 1 + i, 0.0f,
+                                    3.0f - 0.4f * float(i + 1), 0.0f));
     }
     make_tube(m, 2, 5, 0.2f);
     m.textures.push_back("tex/fixture.png");
-    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_material(m, mmd::names::kSampleMaterialZero, static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
     io::PmxRigidBody anchor;
-    anchor.name = "アンカー";
+    anchor.name = mmd::names::kSampleBoneAnchor;
     anchor.name_en = "anchor";
     anchor.bone_index = 1;
     anchor.group = 0;
@@ -157,7 +157,7 @@ Fixture make_chain_hang_under_bend(const std::string &id, io::PmxPhysicsMode lin
     m.rigid_bodies.push_back(anchor);
     for (int i = 0; i < 5; ++i) {
         io::PmxRigidBody link;
-        link.name = "リンク" + std::to_string(i);
+        link.name = mmd::names::kSampleLinkPrefix + std::to_string(i);
         link.name_en = "link" + std::to_string(i);
         link.bone_index = 2 + i;
         link.group = 1;
@@ -176,7 +176,7 @@ Fixture make_chain_hang_under_bend(const std::string &id, io::PmxPhysicsMode lin
     }
     for (int i = 0; i < 5; ++i) {
         io::PmxJoint ball;
-        ball.name = "ボール" + std::to_string(i);
+        ball.name = mmd::names::kSampleBallPrefix + std::to_string(i);
         ball.name_en = "ball" + std::to_string(i);
         ball.type = io::PmxJointType::Point2Point;
         ball.rigidbody_a = i;

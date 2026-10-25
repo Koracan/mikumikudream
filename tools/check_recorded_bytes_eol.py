@@ -65,22 +65,18 @@ RECORDED = [
     # ---- ② 文档里给读者的复算配方指向的路径 ------------------------------------------------
     dict(pattern="third_party/**", expect="bytes",
          why="THIRD_PARTY_NOTICES records a sha256 per file (the bullet blob is CRLF and has to be compared byte for byte with the official tarball)"),
-    # ---- 3. the side ticket 23 records verbatim (the whole-tree CJK literal criterion) ---------------
+    # ---- ③ 源码与判据所在的树 --------------------------------------------------------------
     dict(pattern="src/**", expect="lf",
-         why="ticket 23 records the exact body of every CJK string literal under src/ in "
-             "tools/cjk_literal_allowlist.jsonl and judges one way (a literal the registry does not cover is red; "
-             "an entry whose literal is gone is not). That is a byte-for-byte comparison, so the "
-             "checkout has to be fixed (ADR-0016): without the rule the same content checks out as CRLF under "
-             "core.autocrlf=true and the input of that criterion would depend on the machine. The blobs are "
-             "already LF, so this adds no history rewrite"),
+         why="src/ is read verbatim: diagnostics, instrument self-reports and string literals are the input of "
+             "criteria and readings, and that is a byte-for-byte comparison, so the checkout has to be fixed "
+             "(ADR-0016): without the rule the same content checks out as CRLF under core.autocrlf=true and that "
+             "input would depend on the machine. The blobs are already LF, so this adds no history rewrite"),
     dict(pattern="tests/**", expect="lf",
-         why="the criterion of ticket 23 lives here, and dozens of other criteria compare source lines and "
-             "diagnostics verbatim; same reasoning as src/ -- a verdict that depends on core.autocrlf is a "
-             "verdict about the machine, not about the code"),
+         why="dozens of criteria compare source lines and diagnostics verbatim; same reasoning as src/ -- a "
+             "verdict that depends on core.autocrlf is a verdict about the machine, not about the code"),
     dict(pattern="tools/**", expect="lf",
-         why="tools/check_cjk_literals.py and tools/cjk_literal_allowlist.jsonl (ticket 23) are here: that "
-             "registry records the exact text of every CJK literal under src/, so this tree is a recorded side too. "
-             "tools/saba_harness/** keeps its own crlf rule (PER_FILE below)"),
+         why="the tool scripts are read and diffed verbatim by the criteria that drive them, so this tree is a "
+             "recorded side too. tools/saba_harness/** keeps its own crlf rule (PER_FILE below)"),
     dict(pattern="scripts/**", expect="lf",
          why="scripts/h2_compare.py compares the ground-truth byte stream verbatim and "
              "scripts/mmd_oracle_collect.py sits next to it; without a rule of their own these were the only "

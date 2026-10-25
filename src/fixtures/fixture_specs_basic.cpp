@@ -20,7 +20,7 @@
 #include "fixtures/fixture_specs.h"
 #include "fixtures/fixture_specs_builders.h"
 #include "fixtures/fixture_specs_makers.h"
-#include "fixtures/fixture_specs_texts.h"
+#include "mmd/names.h"
 
 namespace mmdm {
 namespace fixtures {
@@ -98,19 +98,19 @@ Fixture make_single_body_drop() {
     f.id = "single-body-drop";
     f.serves = "05,06";
     io::PmxFile &m = f.pmx;
-    m.model_name = "単体落下";
+    m.model_name = mmd::names::kSampleModelSingleBodyDrop;
     m.model_name_en = f.id;
     m.setting.bone_index_size = 1;
-    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
-    m.bones.push_back(make_bone("地面", "ground", 0, 0.0f, 0.0f, 0.0f));
-    m.bones.push_back(make_bone("落下物", "faller", 0, 0.0f, 1.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneAllParent, "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleBoneGround, "ground", 0, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleBoneFaller, "faller", 0, 0.0f, 1.0f, 0.0f));
     make_tube(m, 2, 1, 0.2f);
     m.textures.push_back("tex/fixture.png");
-    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_material(m, mmd::names::kSampleMaterialZero, static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
     io::PmxRigidBody ground;
-    ground.name = "地面";
+    ground.name = mmd::names::kSampleBoneGround;
     ground.name_en = "ground";
     ground.bone_index = 1;
     ground.group = 0;
@@ -126,7 +126,7 @@ Fixture make_single_body_drop() {
     ground.mode = io::PmxPhysicsMode::Static;
     m.rigid_bodies.push_back(ground);
     io::PmxRigidBody faller;
-    faller.name = "落下物";
+    faller.name = mmd::names::kSampleBoneFaller;
     faller.name_en = "faller";
     faller.bone_index = 2;
     faller.group = 1;
@@ -151,20 +151,20 @@ Fixture make_single_joint_pendulum() {
     f.id = "single-joint-pendulum";
     f.serves = "05,06";
     io::PmxFile &m = f.pmx;
-    m.model_name = "単関節振り子";
+    m.model_name = mmd::names::kSampleModelSingleJointPendulum;
     m.model_name_en = f.id;
     m.setting.vertex_index_size = 2;
-    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
-    m.bones.push_back(make_bone("支点", "pivot", 0, 0.0f, 1.0f, 0.0f));
-    m.bones.push_back(make_bone("棒", "rod", 1, 0.3f, 0.7f, 0.0f));
-    m.bones.push_back(make_bone("先端", "tip", 2, 0.6f, 0.4f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneAllParent, "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleBonePivot, "pivot", 0, 0.0f, 1.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleBoneRod, "rod", 1, 0.3f, 0.7f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleBoneTip, "tip", 2, 0.6f, 0.4f, 0.0f));
     make_tube(m, 2, 2, 0.2f);
     m.textures.push_back("tex/fixture.png");
-    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_material(m, mmd::names::kSampleMaterialZero, static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
     io::PmxRigidBody pivot;
-    pivot.name = "支点";
+    pivot.name = mmd::names::kSampleBonePivot;
     pivot.name_en = "pivot";
     pivot.bone_index = 1;
     pivot.group = 0;
@@ -176,7 +176,7 @@ Fixture make_single_joint_pendulum() {
     pivot.mode = io::PmxPhysicsMode::Static;
     m.rigid_bodies.push_back(pivot);
     io::PmxRigidBody rod;
-    rod.name = "棒";
+    rod.name = mmd::names::kSampleBoneRod;
     rod.name_en = "rod";
     rod.bone_index = 2;
     rod.group = 1;
@@ -193,7 +193,7 @@ Fixture make_single_joint_pendulum() {
     rod.mode = io::PmxPhysicsMode::Dynamic;
     m.rigid_bodies.push_back(rod);
     io::PmxJoint joint;
-    joint.name = "P2Pジョイント";
+    joint.name = mmd::names::kSampleJointP2P;
     joint.name_en = "p2p";
     joint.type = io::PmxJointType::Point2Point;
     joint.rigidbody_a = 0;
@@ -210,23 +210,23 @@ Fixture make_chain_hang() {
     f.id = "chain-hang";
     f.serves = "05,06";
     io::PmxFile &m = f.pmx;
-    m.model_name = "鎖";
+    m.model_name = mmd::names::kSampleModelChain;
     m.model_name_en = f.id;
     m.setting.bone_index_size = 2;
-    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
-    m.bones.push_back(make_bone("アンカー", "anchor", 0, 0.0f, 2.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneAllParent, "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleBoneAnchor, "anchor", 0, 0.0f, 2.0f, 0.0f));
     for (int i = 0; i < 5; ++i) {
         const std::string index = std::to_string(i);
-        m.bones.push_back(
-            make_bone("リンク" + index, "link" + index, i == 0 ? 1 : 1 + i, 0.0f, 1.8f - 0.3f * float(i), 0.0f));
+        m.bones.push_back(make_bone(mmd::names::kSampleLinkPrefix + index, "link" + index, i == 0 ? 1 : 1 + i, 0.0f,
+                                    1.8f - 0.3f * float(i), 0.0f));
     }
     make_tube(m, 2, 5, 0.2f);
     m.textures.push_back("tex/fixture.png");
-    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_material(m, mmd::names::kSampleMaterialZero, static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
     io::PmxRigidBody anchor;
-    anchor.name = "アンカー";
+    anchor.name = mmd::names::kSampleBoneAnchor;
     anchor.name_en = "anchor";
     anchor.bone_index = 1;
     anchor.group = 0;
@@ -239,7 +239,7 @@ Fixture make_chain_hang() {
     m.rigid_bodies.push_back(anchor);
     for (int i = 0; i < 5; ++i) {
         io::PmxRigidBody link;
-        link.name = "リンク" + std::to_string(i);
+        link.name = mmd::names::kSampleLinkPrefix + std::to_string(i);
         link.name_en = "link" + std::to_string(i);
         link.bone_index = 2 + i;
         link.group = 1;
@@ -257,7 +257,7 @@ Fixture make_chain_hang() {
         m.rigid_bodies.push_back(link);
     }
     io::PmxJoint hinge;
-    hinge.name = "ヒンジ";
+    hinge.name = mmd::names::kSampleJointHinge;
     hinge.type = io::PmxJointType::Hinge;
     hinge.rigidbody_a = 0;
     hinge.rigidbody_b = 1;
@@ -265,7 +265,7 @@ Fixture make_chain_hang() {
     m.joints.push_back(hinge);
     for (int i = 0; i < 4; ++i) {
         io::PmxJoint spring;
-        spring.name = "スプリング" + std::to_string(i);
+        spring.name = mmd::names::kSampleJointSpring + std::to_string(i);
         spring.type = io::PmxJointType::Generic6DofSpring;
         spring.rigidbody_a = 1 + i;
         spring.rigidbody_b = 2 + i;
@@ -294,15 +294,15 @@ Fixture make_single_leg_ik() {
     f.id = "single-leg-ik";
     f.serves = "04,06";
     io::PmxFile &m = f.pmx;
-    m.model_name = "左脚ＩＫ";
+    m.model_name = mmd::names::kSampleModelLeftLegIk;
     m.model_name_en = f.id;
     m.setting.bone_index_size = 1;
-    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
-    m.bones.push_back(make_bone("左足", "hip", 0, 0.5f, 0.75f, 0.0f));
-    m.bones.push_back(make_bone("左ひざ", "knee", 1, 0.5f, 0.42f, 0.0f));
-    m.bones.push_back(make_bone("左足首", "ankle", 2, 0.5f, 0.08f, 0.0f));
-    m.bones.push_back(make_bone("左つま先", "toe", 3, 0.5f, 0.02f, 0.15f));
-    io::PmxBone ik = make_bone("左足ＩＫ", "leg_ik", 0, 0.5f, 0.75f, 0.0f);
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneAllParent, "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneLeftLeg, "hip", 0, 0.5f, 0.75f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneLeftKnee, "knee", 1, 0.5f, 0.42f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneLeftAnkle, "ankle", 2, 0.5f, 0.08f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneLeftToe, "toe", 3, 0.5f, 0.02f, 0.15f));
+    io::PmxBone ik = make_bone(mmd::names::kMmdBoneLeftLegIk, "leg_ik", 0, 0.5f, 0.75f, 0.0f);
     ik.flags |= io::pmx_bone_flag::kIk;
     ik.ik_target_bone_index = 3;
     ik.ik_loop = 40;
@@ -324,7 +324,7 @@ Fixture make_single_leg_ik() {
     m.bones.push_back(ik);
     make_tube(m, 1, 4, 0.2f);
     m.textures.push_back("tex/fixture.png");
-    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_material(m, mmd::names::kSampleMaterialZero, static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
     f.measures = VmdSegment::kIk;
@@ -356,25 +356,27 @@ Fixture make_append_chain() {
     f.id = "append-chain";
     f.serves = "04,06";
     io::PmxFile &m = f.pmx;
-    m.model_name = "付与チェーン";
+    m.model_name = mmd::names::kSampleModelAppendChain;
     m.model_name_en = f.id;
-    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
-    m.bones.push_back(make_bone("親", "parent", 0, 0.0f, 0.5f, 0.0f));
-    io::PmxBone rotate_child = make_bone("回転付与子", "rotate_child", 1, 0.0f, 1.0f, 0.0f);
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneAllParent, "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleBoneParent, "parent", 0, 0.0f, 0.5f, 0.0f));
+    io::PmxBone rotate_child =
+        make_bone(mmd::names::kSampleBoneRotationAppendChild, "rotate_child", 1, 0.0f, 1.0f, 0.0f);
     rotate_child.flags |= io::pmx_bone_flag::kAppendRotate;
     rotate_child.append_parent_index = 1;
     rotate_child.append_weight = 0.6f;
     m.bones.push_back(rotate_child);
-    io::PmxBone move_child = make_bone("移動付与子", "move_child", 2, 0.0f, 1.5f, 0.0f);
+    io::PmxBone move_child =
+        make_bone(mmd::names::kSampleBoneTranslationAppendChild, "move_child", 2, 0.0f, 1.5f, 0.0f);
     move_child.flags |= io::pmx_bone_flag::kAppendMove | io::pmx_bone_flag::kAppendRotate;
     move_child.append_parent_index = 2;
     move_child.append_weight = 0.35f;
     m.bones.push_back(move_child);
-    const std::string long_name = "abcd日本語ですテスト";
+    const std::string long_name = mmd::names::kSampleBoneMixedScript;
     m.bones.push_back(make_bone(long_name, "long_name", 3, 0.0f, 2.0f, 0.0f));
     make_tube(m, 1, 4, 0.2f);
     m.textures.push_back("tex/fixture.png");
-    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_material(m, mmd::names::kSampleMaterialZero, static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
     f.known_pollution = kLegacyCameraViolation;
@@ -393,25 +395,25 @@ Fixture make_collision_pair() {
     for (int which = 0; which < 2; ++which) {
         io::PmxFile &m = which == 0 ? f.pmx : f.pmx_second;
         const std::string suffix = which == 0 ? "a" : "b";
-        m.model_name = which == 0 ? "衝突対A" : "衝突対B";
+        m.model_name = which == 0 ? mmd::names::kSampleModelCollisionPairA : mmd::names::kSampleModelCollisionPairB;
         m.model_name_en = f.id + "." + suffix;
         m.setting.vertex_index_size = which == 0 ? 4 : 1;
         m.setting.rigidbody_index_size = which == 0 ? 2 : 1;
-        m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
-        m.bones.push_back(make_bone("アンカー", "anchor", 0, 0.0f, 1.0f, 0.0f));
-        m.bones.push_back(make_bone("ブロック", "block", 0, 0.0f, 0.3f, 0.0f));
+        m.bones.push_back(make_bone(mmd::names::kMmdBoneAllParent, "root", -1, 0.0f, 0.0f, 0.0f));
+        m.bones.push_back(make_bone(mmd::names::kSampleBoneAnchor, "anchor", 0, 0.0f, 1.0f, 0.0f));
+        m.bones.push_back(make_bone(mmd::names::kSampleBoneBlock, "block", 0, 0.0f, 0.3f, 0.0f));
         make_tube(m, 1, 2, 0.2f);
         m.textures.push_back("tex/fixture.png");
-        add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+        add_material(m, mmd::names::kSampleMaterialZero, static_cast<std::int32_t>(m.indices.size()));
         m.morphs.push_back(io::PmxMorph{});
-        m.morphs.back().name = "にっこり";
+        m.morphs.back().name = mmd::names::kMmdMorphSmile;
         m.morphs.back().category = io::PmxMorphCategory::Mouth;
         m.morphs.back().type = io::PmxMorphType::Vertex;
         m.morphs.back().vertex_offsets.push_back(vtx_offset(0, 0.0f, 0.05f, 0.0f));
         m.morphs.back().vertex_offsets.push_back(vtx_offset(5, 0.0f, -0.05f, 0.0f));
         add_root_frame(m, true);
         io::PmxRigidBody anchor;
-        anchor.name = "アンカー";
+        anchor.name = mmd::names::kSampleBoneAnchor;
         anchor.bone_index = 1;
         anchor.group = 0;
         anchor.mask = 0xffff;
@@ -422,7 +424,7 @@ Fixture make_collision_pair() {
         anchor.mode = io::PmxPhysicsMode::Static;
         m.rigid_bodies.push_back(anchor);
         io::PmxRigidBody block;
-        block.name = "ブロック";
+        block.name = mmd::names::kSampleBoneBlock;
         block.bone_index = 2;
         block.group = 1;
         block.mask = 0xffff;
@@ -441,7 +443,7 @@ Fixture make_collision_pair() {
         m.rigid_bodies.push_back(block);
         if (which == 0) {
             io::PmxJoint slider;
-            slider.name = "スライダー";
+            slider.name = mmd::names::kSampleJointSlider;
             slider.type = io::PmxJointType::Slider;
             slider.rigidbody_a = 0;
             slider.rigidbody_b = 1;
@@ -458,7 +460,7 @@ Fixture make_collision_pair() {
             m.joints.push_back(generic);
         } else {
             io::PmxJoint cone;
-            cone.name = "コーンツイスト";
+            cone.name = mmd::names::kSampleJointConeTwist;
             cone.type = io::PmxJointType::ConeTwist;
             cone.rigidbody_a = 0;
             cone.rigidbody_b = 1;
@@ -472,7 +474,7 @@ Fixture make_collision_pair() {
     f.known_pollution = kLegacyCameraViolation;
     f.vmd = make_basic_motion(f.pmx.model_name, original_bone_name(f.pmx, "root"), 30, true);
     io::VmdMorphKey morph_key;
-    morph_key.morph_name = "にっこり";
+    morph_key.morph_name = mmd::names::kMmdMorphSmile;
     morph_key.frame = 15;
     morph_key.weight = 0.5f;
     f.vmd.morph_keys.push_back(morph_key);
@@ -485,7 +487,7 @@ Fixture make_pmx21_soft_body() {
     f.serves = "03,06";
     io::PmxFile &m = f.pmx;
     m.version = 2.1f;
-    m.model_name = "軟体21";
+    m.model_name = mmd::names::kSampleModelSoftBody21;
     m.model_name_en = f.id;
     m.setting.encoding = io::PmxEncoding::Utf8;
     m.setting.additional_uv = 2;
@@ -493,14 +495,14 @@ Fixture make_pmx21_soft_body() {
     m.setting.bone_index_size = 2;
     m.setting.morph_index_size = 2;
     m.setting.rigidbody_index_size = 2;
-    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
-    m.bones.push_back(make_bone("アンカー", "anchor", 0, 0.0f, 1.0f, 0.0f));
-    m.bones.push_back(make_bone("布", "cloth", 0, 0.0f, 0.6f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneAllParent, "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleBoneAnchor, "anchor", 0, 0.0f, 1.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleBoneCloth, "cloth", 0, 0.0f, 0.6f, 0.0f));
     make_tube(m, 1, 2, 0.3f);
     m.textures.push_back("tex/fixture.png");
-    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_material(m, mmd::names::kSampleMaterialZero, static_cast<std::int32_t>(m.indices.size()));
     io::PmxRigidBody anchor;
-    anchor.name = "アンカー";
+    anchor.name = mmd::names::kSampleBoneAnchor;
     anchor.bone_index = 1;
     anchor.shape = io::PmxShape::Sphere;
     anchor.size[0] = 0.05f;
@@ -509,13 +511,13 @@ Fixture make_pmx21_soft_body() {
     anchor.mode = io::PmxPhysicsMode::Static;
     m.rigid_bodies.push_back(anchor);
     io::PmxMorph flip;
-    flip.name = "フリップ";
+    flip.name = mmd::names::kMmdMorphFlip;
     flip.category = io::PmxMorphCategory::Other;
     flip.type = io::PmxMorphType::Flip;
     flip.flip_offsets.push_back(io::PmxMorphFlipOffset{0, 0.5f});
     m.morphs.push_back(flip);
     io::PmxMorph impulse;
-    impulse.name = "インパルス";
+    impulse.name = mmd::names::kSampleMorphImpulse;
     impulse.category = io::PmxMorphCategory::Other;
     impulse.type = io::PmxMorphType::Impulse;
     io::PmxMorphImpulseOffset offset;
@@ -528,7 +530,7 @@ Fixture make_pmx21_soft_body() {
     m.morphs.push_back(impulse);
     add_root_frame(m, true);
     io::PmxSoftBody soft;
-    soft.name = "軟体";
+    soft.name = mmd::names::kSampleSoftBody;
     soft.name_en = "soft";
     soft.shape = 0;
     soft.material_index = 0;
@@ -573,7 +575,7 @@ Fixture make_pmx21_soft_body() {
     f.known_pollution = kLegacyCameraViolation;
     io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "cloth"), 30, true);
     io::VmdMorphKey morph_key;
-    morph_key.morph_name = "フリップ";
+    morph_key.morph_name = mmd::names::kMmdMorphFlip;
     morph_key.frame = 10;
     morph_key.weight = 1.0f;
     vmd.morph_keys.push_back(morph_key);

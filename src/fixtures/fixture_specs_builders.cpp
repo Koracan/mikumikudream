@@ -18,7 +18,7 @@
 #include "fixtures/fixture_specs.h"
 
 #include "fixtures/fixture_specs_builders.h"
-#include "fixtures/fixture_specs_texts.h"
+#include "mmd/names.h"
 
 namespace mmdm {
 namespace fixtures {
@@ -106,7 +106,7 @@ void add_root_frame(io::PmxFile &model, bool with_exp) {
     model.frames.push_back(root);
     if (with_exp) {
         io::PmxFrame exp;
-        exp.name = "表情";
+        exp.name = mmd::names::kSampleFrameExpression;
         exp.special_flag = 1;
         for (std::size_t i = 0; i < model.morphs.size(); ++i) {
             io::PmxFrameElement me;
@@ -131,7 +131,7 @@ constexpr float kFixtureMorphOffset = 0.05f;
 
 void add_test_vertex_morph(io::PmxFile &model) {
     io::PmxMorph morph;
-    morph.name = kFixtureMorphName;
+    morph.name = mmd::names::kSampleMorphTestPushUp;
     morph.name_en = "test-push";
     morph.category = io::PmxMorphCategory::Other;
     morph.type = io::PmxMorphType::Vertex;

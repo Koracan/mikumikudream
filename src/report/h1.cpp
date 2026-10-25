@@ -781,7 +781,7 @@ bool compute_h1(const H1Options &options, H1Report *out, std::string *err) {
         "any other pair -- they overlap by construction, so a run driven by one is not evidence of a physics failure; "
         "the report names them separately (stats.degenerate_body_count / degenerate_shapes, and "
         "penetration_pairs[].degenerate) so the two cases can be told apart. Measured on a real full-character path: "
-        "the longest run comes from 下半身 <-> L_belt_0_1, i.e. a body/accessory overlap in a real model, NOT from the "
+        "the longest run comes from the lower-body bone <-> L_belt_0_1, i.e. a body/accessory overlap in a real model, NOT from the "
         "degenerate zero-thickness boxes at all (historical trigger; the witness was removed by policy, its numbers "
         "are not reproducible and are no longer a criterion)",
         "tolerance " + h1_number_text(tolerance) + " mmd units | longest run over all pairs " +
@@ -798,7 +798,7 @@ bool compute_h1(const H1Options &options, H1Report *out, std::string *err) {
         const std::string why_penetration =
             "this criterion is about physics STABILITY (a contact must not stay sunk); an animation replay is pure FK, "
             "so nothing pushes overlapping bodies apart: any pair that is animated into an overlap -- real models ship "
-            "body/accessory boxes that overlap by design, e.g. the flagship path's 21-frame run is 下半身 <-> "
+            "body/accessory boxes that overlap by design, e.g. the flagship path's 21-frame run is the lower-body bone <-> "
             "L_belt_0_1 -- stays sunk for the whole clip. The observed value is still reported. Use --h1-mode stability "
             "(the default) to judge it. No threshold was widened";
         for (H1Criterion &criterion : report.criteria) {

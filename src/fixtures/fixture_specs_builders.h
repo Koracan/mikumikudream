@@ -8,6 +8,9 @@
 namespace mmdm {
 namespace fixtures {
 
+inline constexpr const char *kLegacyCameraViolation =
+    "a model motion carrying a 3-key camera segment: the bytes are frozen (registered, never regenerated)";
+
 void make_tube(io::PmxFile &model, int first_bone, int bone_count, float height);
 io::PmxBone make_bone(const std::string &name, const std::string &name_en, std::int32_t parent, float x, float y,
                       float z);

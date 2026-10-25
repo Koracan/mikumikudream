@@ -90,7 +90,9 @@ exe 同级的 `i18n/catalog.tsv`，界面在运行期读它（改文案只要重
 将来要做的是把 Qt 官方 translations 拉进包里。帮助、诊断行、报告行、端口与控制台的结论是
 英文接口文本（判据逐字钉着），不进目录；`window.title` 两列相同（品牌名）。
 判据读界面文案的地方一律读稳定读数（objectName / 布尔 / 键名 / 计数）或从目录读，
-不许留一句跟着机器区域走的中文字面量，`tests/test_82_i18n_catalog.py` 逐条盯着这件事。
+不许留一句跟着机器区域走的中文字面量：已经渲染出来的格子由 `tests/test_82_i18n_catalog.py` 盯着，
+`src/` 下一个 CJK 字面量都不许有这件事由 `scripts/lint/source_hygiene.py` 扫（pre-commit 钩子与
+`mise run lint` 是同一个实现的两个入口）。
 
 ## 校验这个构建 `tools/verify_qt.py`
 

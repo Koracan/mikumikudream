@@ -8,6 +8,7 @@
 #include "fixtures/fixture_specs.h"
 #include "fixtures/fixture_specs_builders.h"
 #include "fixtures/fixture_specs_makers.h"
+#include "mmd/names.h"
 
 namespace mmdm {
 namespace fixtures {
@@ -60,19 +61,19 @@ Fixture make_structure_groups() {
     f.id = "structure-groups";
     f.serves = "02";
     io::PmxFile &m = f.pmx;
-    m.model_name = "構造グループ";
+    m.model_name = mmd::names::kSampleModelStructureGroup;
     m.model_name_en = f.id;
     m.setting.bone_index_size = 2;
     m.setting.vertex_index_size = 2;
     m.setting.morph_index_size = 1;
-    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
-    m.bones.push_back(make_bone("上半身", "spine", 0, 0.0f, 1.0f, 0.0f));
-    m.bones.push_back(make_bone("左腕", "arm_l", 1, 0.5f, 1.2f, 0.0f));
-    m.bones.push_back(make_bone("右腕", "arm_r", 1, -0.5f, 1.2f, 0.0f));
-    m.bones.push_back(make_bone("左足", "leg_l", 0, 0.3f, 0.2f, 0.0f));
-    m.bones.push_back(make_bone("右足", "leg_r", 0, -0.3f, 0.2f, 0.0f));
-    m.bones.push_back(make_bone("未登録", "loose", 0, 0.0f, 0.5f, 0.4f));
-    io::PmxBone ik = make_bone("左足ＩＫ", "leg_ik", 0, 0.3f, 0.2f, 0.0f);
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneAllParent, "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneUpperBody, "spine", 0, 0.0f, 1.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneLeftArm, "arm_l", 1, 0.5f, 1.2f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneRightArm, "arm_r", 1, -0.5f, 1.2f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneLeftLeg, "leg_l", 0, 0.3f, 0.2f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneRightLeg, "leg_r", 0, -0.3f, 0.2f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleBoneLoose, "loose", 0, 0.0f, 0.5f, 0.4f));
+    io::PmxBone ik = make_bone(mmd::names::kMmdBoneLeftLegIk, "leg_ik", 0, 0.3f, 0.2f, 0.0f);
     ik.flags |= io::pmx_bone_flag::kIk;
     ik.ik_target_bone_index = 4;
     ik.ik_loop = 40;
@@ -84,28 +85,28 @@ Fixture make_structure_groups() {
     m.bones.push_back(ik);
 
     make_tube(m, 1, 4, 1.0f);
-    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_material(m, mmd::names::kSampleMaterialZero, static_cast<std::int32_t>(m.indices.size()));
 
-    m.morphs.push_back(vertex_morph("まばたき", "blink", io::PmxMorphCategory::Eye));
-    m.morphs.push_back(vertex_morph("眉上", "brow_up", io::PmxMorphCategory::Eyebrow));
-    m.morphs.push_back(vertex_morph("あ", "mouth_a", io::PmxMorphCategory::Mouth));
-    m.morphs.push_back(vertex_morph("まばたき２", "blink_system", io::PmxMorphCategory::System));
+    m.morphs.push_back(vertex_morph(mmd::names::kMmdMorphBlink, "blink", io::PmxMorphCategory::Eye));
+    m.morphs.push_back(vertex_morph(mmd::names::kMmdMorphBrowUp, "brow_up", io::PmxMorphCategory::Eyebrow));
+    m.morphs.push_back(vertex_morph(mmd::names::kMmdMorphA, "mouth_a", io::PmxMorphCategory::Mouth));
+    m.morphs.push_back(vertex_morph(mmd::names::kMmdMorphBlink2, "blink_system", io::PmxMorphCategory::System));
 
     io::PmxFrame root = display_frame("Root", 1);
     add_bone_element(&root, 0);
     m.frames.push_back(root);
 
-    io::PmxFrame body = display_frame("体", 0);
+    io::PmxFrame body = display_frame(mmd::names::kSampleFrameBody, 0);
     add_bone_element(&body, 2);
     add_bone_element(&body, 1);
     m.frames.push_back(body);
 
-    io::PmxFrame expression = display_frame("表情", 1);
+    io::PmxFrame expression = display_frame(mmd::names::kSampleFrameExpression, 1);
     for (std::int32_t index = 0; index < static_cast<std::int32_t>(m.morphs.size()); ++index)
         add_morph_element(&expression, index);
     m.frames.push_back(expression);
 
-    io::PmxFrame legs = display_frame("足", 0);
+    io::PmxFrame legs = display_frame(mmd::names::kSampleFrameLegs, 0);
     add_bone_element(&legs, 4);
     add_bone_element(&legs, 5);
     m.frames.push_back(legs);
@@ -115,15 +116,15 @@ Fixture make_structure_groups() {
     io::VmdFile &vmd = f.vmd;
     vmd.version = 2;
     vmd.model_name = m.model_name;
-    vmd.bone_keys.push_back(bone_key_at("上半身", 0, 0.0f));
-    vmd.bone_keys.push_back(bone_key_at("上半身", 10, 0.1f));
-    vmd.bone_keys.push_back(bone_key_at("上半身", 20, 0.2f));
-    vmd.bone_keys.push_back(bone_key_at("左腕", 4, 0.0f));
-    vmd.bone_keys.push_back(bone_key_at("左腕", 14, 0.0f));
-    vmd.bone_keys.push_back(bone_key_at("左足", 5, 0.0f));
-    vmd.bone_keys.push_back(bone_key_at("未登録", 7, 0.0f));
+    vmd.bone_keys.push_back(bone_key_at(mmd::names::kMmdBoneUpperBody, 0, 0.0f));
+    vmd.bone_keys.push_back(bone_key_at(mmd::names::kMmdBoneUpperBody, 10, 0.1f));
+    vmd.bone_keys.push_back(bone_key_at(mmd::names::kMmdBoneUpperBody, 20, 0.2f));
+    vmd.bone_keys.push_back(bone_key_at(mmd::names::kMmdBoneLeftArm, 4, 0.0f));
+    vmd.bone_keys.push_back(bone_key_at(mmd::names::kMmdBoneLeftArm, 14, 0.0f));
+    vmd.bone_keys.push_back(bone_key_at(mmd::names::kMmdBoneLeftLeg, 5, 0.0f));
+    vmd.bone_keys.push_back(bone_key_at(mmd::names::kSampleBoneLoose, 7, 0.0f));
     io::VmdMorphKey morph_key;
-    morph_key.morph_name = "まばたき";
+    morph_key.morph_name = mmd::names::kMmdMorphBlink;
     morph_key.frame = 12;
     morph_key.weight = 0.5f;
     vmd.morph_keys.push_back(morph_key);
@@ -131,7 +132,7 @@ Fixture make_structure_groups() {
     ik_key.frame = 0;
     ik_key.visible = true;
     io::VmdIkEnable enable;
-    enable.bone_name = "左足ＩＫ";
+    enable.bone_name = mmd::names::kMmdBoneLeftLegIk;
     enable.enabled = false;
     ik_key.ik_enables.push_back(enable);
     vmd.ik_keys.push_back(ik_key);

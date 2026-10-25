@@ -244,11 +244,10 @@ struct Runtime {
                 parent[i] >= 0 ? skeleton.bones[static_cast<std::size_t>(parent[i])].origin : Vec3{};
             state[i].initial_translate = bone.origin - parent_origin;
             if (bone.append.external) {
-                warn(
-                    "eval.append_external_parent_skipped",
-                    "bone '" + bone.name +
-                        "' appends an external parent (the PMX 外部親 / external-parent field); this build does not evaluate "
-                        "across models, so this bone's append weight is 0");
+                warn("eval.append_external_parent_skipped",
+                     "bone '" + bone.name +
+                         "' appends an external parent (the PMX external-parent field); this build does not evaluate "
+                         "across models, so this bone's append weight is 0");
             }
         }
 

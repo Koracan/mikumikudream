@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-# SELF-TEST-MODULE: scripts/githooks/pre-commit -- the comment rule the hook carries
-"""票 17：删了 2 条。「块注释里的票号也被拒」与「一行注释点名一份文档被拒且点名文件与行」是同一条规则的第二个样本；「把合并跳过那三行摘掉之后同一个合并被拒」是弄坏副本里那份钩子文本的反证（裁定 A：内部写法的反证删掉，红记在票 17 的注入表里）。重新立的条件：钩子把「这一次为什么让路」写成自己的读数（一句具名的自报），那时让路与不让路都能直接读。"""
+# SELF-TEST-MODULE: scripts/githooks/pre-commit -- the two source rules the hook carries (comments, CJK literals)
+"""票 17：删了 2 条。「块注释里的票号也被拒」与「一行注释点名一份文档被拒且点名文件与行」是同一条规则的第二个样本；「把合并跳过那三行摘掉之后同一个合并被拒」是弄坏副本里那份钩子文本的反证（裁定 A：内部写法的反证删掉，红记在票 17 的注入表里）。重新立的条件：钩子把「这一次为什么让路」写成自己的读数（一句具名的自报），那时让路与不让路都能直接读。
+
+这里判钩子的两条规则：注释卫生，与「src/ 下的字符串字面量不带 CJK，唯一例外是 src/mmd/names.h」。两条都是钩子 + mise run lint 一份实现（scripts/lint/source_hygiene.py），钩子只判这次提交的文件，所以假仓库里那条带着 CJK 的旧文件必须一路活到最后一个用例。"""
 import os
 import shutil
 import subprocess
@@ -63,12 +65,17 @@ def make_repo(name, hook=None):
         git(repo, "config", key, value)
     shutil.copyfile(os.path.join(ROOT, "mise.toml"), os.path.join(repo, "mise.toml"))
     shutil.copyfile(os.path.join(ROOT, ".clang-format"), os.path.join(repo, ".clang-format"))
+    lint_dir = os.path.join(repo, "scripts", "lint")
+    os.makedirs(lint_dir, exist_ok=True)
+    shutil.copyfile(os.path.join(ROOT, "scripts", "lint", "source_hygiene.py"),
+                    os.path.join(lint_dir, "source_hygiene.py"))
     write(repo, ".gitattributes", "* text eol=lf\n")
     write(repo, "src/plain.cpp", "int plain(void) { return 2; }\n")
     # 这条注释是规则搬进钩子之前的树留下的：它已经违例，而它不在后续那些提交里。
     write(repo, "src/untouched.h", "int untouched(void);\n// 票 12: the sweep that dropped this line\n")
+    write(repo, "src/legacy.h", 'inline const char *kLegacyName = "全ての親";\n')
     git(repo, "add", "--", ".gitattributes", ".clang-format", "mise.toml",
-        "src/plain.cpp", "src/untouched.h")
+        "src/plain.cpp", "src/untouched.h", "src/legacy.h")
     rc, out = git(repo, "commit", "-q", "-m", "base: the tree as it was before the rule moved")
     assert rc == 0, "the base commit of the fake repo did not happen:\n%s" % out
     if hook is not None:
@@ -136,7 +143,7 @@ class TheHookJudgesOnlyTheSourceFilesOfThisCommitTest(unittest.TestCase):
         write(repo, "src/plain.cpp",
               "int plain(void) { return 2; }\n"
               "\n"
-              "const char *help = \"see docs/build/qt-gui.md § 3 and 票 12\";\n"
+              "const char *help = \"see docs/build/qt-gui.md § 3 and ticket 12\";\n"
               "const char *shader = R\"hlsl(\n"
               "  // § 3: this is HLSL text, not a C++ comment\n"
               ")hlsl\";\n")
@@ -144,6 +151,51 @@ class TheHookJudgesOnlyTheSourceFilesOfThisCommitTest(unittest.TestCase):
                          "src/plain.cpp")
         self.assertEqual(rc, 0, "a string literal and a raw string were read as comments:\n%s" % out)
         self.assertNotIn("[pre-commit]", out, out)
+
+
+class TheHookJudgesTheCjkLiteralsOfThisCommitTest(unittest.TestCase):
+
+    def test_a_cjk_literal_is_refused_by_file_and_line(self):
+        repo = make_repo("cjk", hook=hook_text())
+        write(repo, "src/plain.cpp",
+              "int plain(void) { return 2; }\n"
+              "\n"
+              'inline const char *kName = "全ての親";\n')
+        rc, out = commit(repo, "violating: a CJK literal in a source file", "src/plain.cpp")
+        self.assertNotEqual(rc, 0, "a CJK string literal under src/ was let through:\n%s" % out)
+        self.assertIn("[pre-commit] refusing the commit", out, out)
+        self.assertIn("src/plain.cpp:3: cjk-literal:", out,
+                      "the refusal has to name the file, the line and the rule:\n%s" % out)
+        rc, log = git(repo, "log", "--format=%s")
+        self.assertNotIn("violating: a CJK literal in a source file", log, log)
+
+    def test_the_names_file_is_the_only_file_allowed_to_hold_cjk(self):
+        repo = make_repo("cjk-names", hook=hook_text())
+        write(repo, "src/mmd/names.h", 'inline constexpr const char *kMmdBoneAllParent = "全ての親";\n')
+        rc, out = commit(repo, "clean: the one file that holds the names", "src/mmd/names.h")
+        self.assertEqual(rc, 0, "src/mmd/names.h is the whitelist and was refused anyway:\n%s" % out)
+        write(repo, "src/mmd/other.h", 'inline constexpr const char *kOtherName = "全ての親";\n')
+        rc, out = commit(repo, "violating: a second file starts holding names", "src/mmd/other.h")
+        self.assertNotEqual(rc, 0, "the whitelist is a list of paths, and a second path went through:\n%s" % out)
+        self.assertIn("src/mmd/other.h:1: cjk-literal:", out, out)
+
+    def test_a_cjk_comment_is_not_a_literal(self):
+        repo = make_repo("cjk-comment", hook=hook_text())
+        write(repo, "src/plain.cpp",
+              "int plain(void) { return 2; }\n"
+              "\n"
+              "// 注释里的中文是本仓的惯例，这条规矩只管字面量\n"
+              "int second(void) { return 3; }\n")
+        rc, out = commit(repo, "clean: the comment is Chinese, which is the convention here", "src/plain.cpp")
+        self.assertEqual(rc, 0, "a Chinese comment was read as a string literal:\n%s" % out)
+
+    def test_a_cjk_literal_in_a_file_this_commit_does_not_touch_is_not_read(self):
+        repo = make_repo("cjk-legacy", hook=hook_text())
+        write(repo, "src/plain.cpp", "int plain(void) { return 2; }\n\nint second(void) { return 3; }\n")
+        rc, out = commit(repo, "clean: the hook reads this commit's files only", "src/plain.cpp")
+        self.assertEqual(rc, 0, "a file that this commit does not touch was read anyway:\n%s" % out)
+        self.assertIn("全ての親", read(repo, "src/legacy.h"),
+                      "src/legacy.h lost its CJK literal: this case can no longer show anything")
 
 
 class TheMergeCommitIsSkippedByTheExistingConventionTest(unittest.TestCase):

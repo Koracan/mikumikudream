@@ -46,7 +46,7 @@ NEW_VMD_ONLY = [
     "two-key-attribution",
     "shrinkable-tail",
 ]
-HAND_MAINTAINED = ("disciplines.md",)
+HAND_MAINTAINED = ("disciplines.md", "README.template.md")
 
 MALFORMED = [
     "truncated-bone.pmx",

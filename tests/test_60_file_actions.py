@@ -72,7 +72,7 @@ ACTIONS = {
 }
 
 DIALOG_LINE = re.compile(
-    r"^\[DIALOG\] kind=(?P<kind>\S+) what='(?P<what>.*?)' filter='(?P<filter>.*?)' "
+    r"^\[DIALOG\] kind=(?P<kind>\S+) filter='(?P<filter>.*?)' "
     r"source=(?P<source>\S+) path=(?P<path>.*)$")
 STATUS_LINE = re.compile(
     r"^\[STATUS\] window op (?P<index>\d+) path=(?P<path>\S*) from_queue=(?P<from_queue>[01]) "

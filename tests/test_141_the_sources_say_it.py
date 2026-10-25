@@ -150,9 +150,9 @@ class CatalogFileTest(unittest.TestCase):
 # 量、并数剥注释剥掉的字符。它判不了什么：某个字面量出现在哪个调用点、目录里有哪几行没人用，是源码文本的
 # 形状，判据不许读源码（ADR-0045），它读的那几张扫描面（SCAN_FILES / EXEMPT_UI_TEXT / comment_spans）也
 # 随之从 tests/test_82_i18n_catalog.py 删掉。它原来拦的两件事现在各有接班人：窗口真的把某个键渲染成点路径
-# 时，tests/test_82_i18n_catalog.py 那条 raw-key 判据在读数上点名它；字面量清点由构建期的 CJK 表与
-# tools/cjk_literal_allowlist.jsonl 的单向对账判（票 04）：扫出来的字面量没被 allowlist 盖住就红，反过来
-# 「条目变空」不是缺陷 —— CJK 越少越好，条目以后还要删。
+# 时，tests/test_82_i18n_catalog.py 那条 raw-key 判据在读数上点名它；src/ 下一个 CJK 字面量都不许有这件事
+# 由 pre-commit 钩子与 mise run lint 扫（scripts/lint/source_hygiene.py，白名单是 src/mmd/names.h 一个文件）：
+# 源码文本的卫生跟着被改的文件走，不进任何档位，判据也不读 src/。
 
 
 class CatalogReachabilityTest(unittest.TestCase):

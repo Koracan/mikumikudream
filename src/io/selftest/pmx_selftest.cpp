@@ -1,6 +1,7 @@
 #include "fixtures/probe.h"
 
 #include "io/pmx_file.h"
+#include "mmd/names.h"
 
 #include <cstdio>
 #include <filesystem>
@@ -85,21 +86,21 @@ mmdm::io::PmxFile make_spec() {
     model.setting.bone_index_size = 1;
     model.setting.morph_index_size = 1;
     model.setting.rigidbody_index_size = 1;
-    model.model_name = "自检モデル";
+    model.model_name = mmdm::mmd::names::kSampleModelSelftest;
     model.model_name_en = "io selftest";
-    model.model_comment = "PMX 写侧自检：用途写在 comment 里";
+    model.model_comment = "PMX writer selftest: the purpose of this file is in its comment field";
     model.model_comment_en = "pmx write side selftest";
     make_mesh(model);
     model.textures.push_back("tex/selftest.png");
 
     mmdm::io::PmxMaterial m0;
-    m0.name = "材質0";
+    m0.name = mmdm::mmd::names::kSampleMaterialZero;
     m0.diffuse_texture_index = 0;
     m0.sphere_texture_index = -1;
     m0.index_count = static_cast<std::int32_t>(model.indices.size());
     model.materials.push_back(m0);
     mmdm::io::PmxMaterial m1;
-    m1.name = "材質1";
+    m1.name = mmdm::mmd::names::kSampleMaterialOne;
     m1.common_toon = 1;
     m1.toon_texture_index = 3;
     m1.index_count = 0;
@@ -107,7 +108,7 @@ mmdm::io::PmxFile make_spec() {
 
     using namespace mmdm::io;
     PmxBone root;
-    root.name = "全ての親";
+    root.name = mmdm::mmd::names::kMmdBoneAllParent;
     root.name_en = "root";
     root.parent_index = -1;
     root.layer = 0;
@@ -116,7 +117,7 @@ mmdm::io::PmxFile make_spec() {
     model.bones.push_back(root);
 
     PmxBone spine;
-    spine.name = "上半身";
+    spine.name = mmdm::mmd::names::kMmdBoneUpperBody;
     spine.parent_index = 0;
     spine.layer = 1;
     spine.flags = pmx_bone_flag::kRotatable | pmx_bone_flag::kMovable | pmx_bone_flag::kVisible |
@@ -128,7 +129,7 @@ mmdm::io::PmxFile make_spec() {
     model.bones.push_back(spine);
 
     PmxBone neck;
-    neck.name = "首";
+    neck.name = mmdm::mmd::names::kMmdBoneNeck;
     neck.parent_index = 1;
     neck.layer = 2;
     neck.flags = pmx_bone_flag::kRotatable | pmx_bone_flag::kVisible | pmx_bone_flag::kFixedAxis |
@@ -146,7 +147,7 @@ mmdm::io::PmxFile make_spec() {
     model.bones.push_back(neck);
 
     PmxBone foot;
-    foot.name = "左足";
+    foot.name = mmdm::mmd::names::kMmdBoneLeftLeg;
     foot.parent_index = 1;
     foot.layer = 3;
     foot.flags = pmx_bone_flag::kRotatable | pmx_bone_flag::kMovable | pmx_bone_flag::kVisible;
@@ -154,7 +155,7 @@ mmdm::io::PmxFile make_spec() {
     model.bones.push_back(foot);
 
     PmxBone knee;
-    knee.name = "左ひざ";
+    knee.name = mmdm::mmd::names::kMmdBoneLeftKnee;
     knee.parent_index = 3;
     knee.layer = 3;
     knee.flags = pmx_bone_flag::kRotatable | pmx_bone_flag::kVisible;
@@ -162,7 +163,7 @@ mmdm::io::PmxFile make_spec() {
     model.bones.push_back(knee);
 
     PmxBone ik;
-    ik.name = "左足ＩＫ";
+    ik.name = mmdm::mmd::names::kMmdBoneLeftLegIk;
     ik.parent_index = 0;
     ik.layer = 3;
     ik.flags = pmx_bone_flag::kRotatable | pmx_bone_flag::kMovable | pmx_bone_flag::kVisible | pmx_bone_flag::kIk;
@@ -186,7 +187,7 @@ mmdm::io::PmxFile make_spec() {
     model.bones.push_back(ik);
 
     PmxMorph vertex_morph;
-    vertex_morph.name = "にっこり";
+    vertex_morph.name = mmdm::mmd::names::kMmdMorphSmile;
     vertex_morph.category = PmxMorphCategory::Mouth;
     vertex_morph.type = PmxMorphType::Vertex;
     vertex_morph.vertex_offsets.push_back({0, {0.0f, 0.1f, 0.0f}});
@@ -194,7 +195,7 @@ mmdm::io::PmxFile make_spec() {
     model.morphs.push_back(vertex_morph);
 
     PmxMorph flip;
-    flip.name = "フリップ";
+    flip.name = mmdm::mmd::names::kMmdMorphFlip;
     flip.category = PmxMorphCategory::Other;
     flip.type = PmxMorphType::Flip;
     flip.flip_offsets.push_back({0, 0.5f});
@@ -208,7 +209,7 @@ mmdm::io::PmxFile make_spec() {
     model.frames.push_back(frame);
 
     PmxRigidBody ground;
-    ground.name = "地面";
+    ground.name = mmdm::mmd::names::kSampleBoneGround;
     ground.bone_index = 0;
     ground.group = 0;
     ground.mask = 0xffff;
@@ -225,7 +226,7 @@ mmdm::io::PmxFile make_spec() {
     model.rigid_bodies.push_back(ground);
 
     PmxRigidBody ball;
-    ball.name = "球";
+    ball.name = mmdm::mmd::names::kSampleRigidBodyBall;
     ball.bone_index = 1;
     ball.group = 1;
     ball.mask = 0x0001;
@@ -240,7 +241,7 @@ mmdm::io::PmxFile make_spec() {
     model.rigid_bodies.push_back(ball);
 
     PmxRigidBody capsule;
-    capsule.name = "カプセル";
+    capsule.name = mmdm::mmd::names::kSampleRigidBodyCapsule;
     capsule.bone_index = 2;
     capsule.group = 2;
     capsule.mask = 0x0003;
@@ -260,7 +261,7 @@ mmdm::io::PmxFile make_spec() {
     model.joints.push_back(p2p);
 
     PmxJoint spring;
-    spring.name = "6DOFスプリング";
+    spring.name = mmdm::mmd::names::kSampleJointSixDofSpring;
     spring.type = PmxJointType::Generic6DofSpring;
     spring.rigidbody_a = 0;
     spring.rigidbody_b = 1;

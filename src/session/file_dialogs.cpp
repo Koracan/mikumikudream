@@ -20,31 +20,14 @@ FileDialogRequest file_dialog_request(FileDialogKind kind) {
     request.kind = kind;
     switch (kind) {
     case FileDialogKind::OpenModel:
-        request.what = "Import PMX: open a model";
-        request.caption = "打开 PMX 模型";
-        request.filter = "PMX 模型 (*.pmx);;全部文件 (*)";
-        break;
     case FileDialogKind::OpenMotion:
-        request.what = "Import VMD: open a motion";
-        request.caption = "打开 VMD 动作";
-        request.filter = "VMD 动作 (*.vmd);;全部文件 (*)";
-        break;
     case FileDialogKind::OpenProject:
-        request.what = "Open Project";
-        request.caption = "打开工程文件";
-        request.filter = "工程文件 (*.project.json *.json);;全部文件 (*)";
         break;
     case FileDialogKind::SaveProject:
-        request.what = "Save Project";
-        request.caption = "保存工程文件";
-        request.filter = "工程文件 (*.project.json *.json);;全部文件 (*)";
-        request.suggested = "未命名.project.json";
+        request.suggested = kSuggestedProjectName;
         break;
     case FileDialogKind::ExportBakedVmd:
-        request.what = "Export Baked VMD";
-        request.caption = "导出烘焙 VMD（产物是一个 .vmd）";
-        request.filter = "VMD 动作 (*.vmd);;全部文件 (*)";
-        request.suggested = "未命名_baked.vmd";
+        request.suggested = kSuggestedExportName;
         break;
     }
     return request;

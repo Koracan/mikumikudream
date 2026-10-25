@@ -20,7 +20,7 @@
 #include "fixtures/fixture_specs.h"
 #include "fixtures/fixture_specs_builders.h"
 #include "fixtures/fixture_specs_makers.h"
-#include "fixtures/fixture_specs_texts.h"
+#include "mmd/names.h"
 
 namespace mmdm {
 namespace fixtures {
@@ -149,7 +149,7 @@ Fixture make_miku_leg_ik_near_reach() {
     f.vmd_kind = VmdKind::kModelMotion;
     f.measures = VmdSegment::kNone;
     const LegChainGeometry chain = miku_leg_chain();
-    f.vmd = make_reach_sweep_motion("Tda式ミク", "左足ＩＫ", chain, 120);
+    f.vmd = make_reach_sweep_motion(mmd::names::kSampleModelTdaMiku, mmd::names::kMmdBoneLeftLegIk, chain, 120);
     return f;
 }
 
@@ -218,7 +218,8 @@ Fixture make_miku_leg_ik_near_reach_theta3p75() {
     f.vmd_kind = VmdKind::kModelMotion;
     f.measures = VmdSegment::kNone;
     const LegChainGeometry chain = miku_leg_chain();
-    f.vmd = make_theta_reach_sweep_motion("Tda式ミク", "左足ＩＫ", chain, kTiltZeroDegrees, 120);
+    f.vmd = make_theta_reach_sweep_motion(mmd::names::kSampleModelTdaMiku, mmd::names::kMmdBoneLeftLegIk, chain,
+                                          kTiltZeroDegrees, 120);
     return f;
 }
 
@@ -230,7 +231,8 @@ Fixture make_miku_leg_ik_near_reach_theta6p40() {
     f.vmd_kind = VmdKind::kModelMotion;
     f.measures = VmdSegment::kNone;
     const LegChainGeometry chain = miku_leg_chain();
-    f.vmd = make_theta_reach_sweep_motion("Tda式ミク", "左足ＩＫ", chain, kTiltTenDegrees, 120);
+    f.vmd = make_theta_reach_sweep_motion(mmd::names::kSampleModelTdaMiku, mmd::names::kMmdBoneLeftLegIk, chain,
+                                          kTiltTenDegrees, 120);
     return f;
 }
 }

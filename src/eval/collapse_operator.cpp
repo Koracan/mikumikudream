@@ -12,6 +12,7 @@
 #include "io/vmd_file.h"
 #include "io/vmd_reader.h"
 #include "operators/registry.h"
+#include "mmd/names.h"
 
 #include <algorithm>
 #include <cmath>
@@ -972,11 +973,14 @@ Operator make_collapse_operator() {
                           "path the internal CCD's answer freezes such bones at the source pose while a pure FK "
                           "replay lets them follow -- that is the documented applicability limit of --goal "
                           "(measured on the miku leg chain; the reading itself is policy-removed, all of it on "
-                          "左足D / 左ひざD / 左足首D)",
+                          "%s / %s / %s)",
                           worst_out_of_scope_frame,
                           worst_out_of_scope_bone >= 0 ? ik_bone_label(skeleton, worst_out_of_scope_bone).c_str() : "?",
                           static_cast<double>(worst_out_of_scope_position),
-                          static_cast<double>(worst_out_of_scope_rotation));
+                          static_cast<double>(worst_out_of_scope_rotation),
+                          (std::string(mmd::names::kMmdBoneLeftLeg) + "D").c_str(),
+                          (std::string(mmd::names::kMmdBoneLeftKnee) + "D").c_str(),
+                          (std::string(mmd::names::kMmdBoneLeftAnkle) + "D").c_str());
             warn(buffer);
         }
         if (worst_position > kSelfCheckPositionTolerance || worst_rotation > kSelfCheckRotationTolerance) {
