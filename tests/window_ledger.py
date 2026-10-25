@@ -61,6 +61,14 @@ WINDOW_COLD_START_BUDGETS = {
         " a fact about two evaluations inside one live process. Everything else that module judges (the key-space"
         " numbers handed to the write-back, the world step, the rotation quaternion) is read from gizmo_dump, an"
         " operator of the command line program, which costs no window at all"),
+    "test_211_the_structure_columns_can_be_dragged": (3, "the structure view's own three column widths: THREE"
+        " launches of the window program, and no two of them can share one. ONE window drives the whole string (the"
+        " widths and the reading that follows them, the hover text of a name its column cannot show whole, the"
+        " header's horizontal scrollbar, the project's bytes around a width change, and a refresh of the rows):"
+        " every reading is that live widget's own state, and one script is one process. ONE window nobody has"
+        " touched reads the three defaults back - a window reset is a second process, not a second call. ONE is"
+        " that program's machine-readable exit: the operator's declaration is a link-time fact of the program"
+        " that links the interface layer"),
     "test_199_the_capability_table_lands": (2, "the capability table: TWO launches of the window program,"
         " and neither can share the other. ONE is a real window whose script reads the table's own reading and"
         " then clicks every menu cell once: what a menu row really lands on and whether the input entries answer"
@@ -726,6 +734,11 @@ WINDOW_HOST_REASONS = {
         " really done on one live session (that one's own cells before and after, and the project file it"
         " wrote). set_language exists only in the program that links the interface layer, so its rows are"
         " judged on that program as well",
+    "test_211_the_structure_columns_can_be_dragged": "[window-run] what it judges is a live widget's own state:"
+        " the three column widths of the structure tree, which row names the object column cannot show whole and"
+        " what hover text those rows carry, and the header's horizontal scrollbar - none of that exists where no"
+        " window is attached. The operator that drives the widths exists only in the program that links the"
+        " interface layer, so its declaration is read from that program's own machine-readable exit",
     "test_199_the_capability_table_lands": "[window-run] two launches: one real window whose script reads"
         " the capability table's own reading (the table is the product's declaration, and 'the window really"
         " carries this entry' is a live widget question) and clicks every menu cell once (what a menu row lands"
