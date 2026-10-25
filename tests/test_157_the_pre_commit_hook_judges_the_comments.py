@@ -131,8 +131,8 @@ class TheHookJudgesOnlyTheSourceFilesOfThisCommitTest(unittest.TestCase):
         rc, out = commit(repo, "violating: a comment points at a document", "src/plain.cpp")
         self.assertNotEqual(rc, 0, "a comment pointing at docs/build/qt-gui.md was let through:\n%s" % out)
         self.assertIn("[pre-commit] refusing the commit", out, out)
-        self.assertIn("src/plain.cpp:3: docs/", out,
-                      "the refusal has to name the file and the line the pointer sits on:\n%s" % out)
+        self.assertIn("src/plain.cpp:3: comment: docs/", out,
+                      "the refusal has to name the file, the line and the rule the pointer sits on:\n%s" % out)
         self.assertIn("§ 3", out, "the refusal has to name the word it judged:\n%s" % out)
         rc, log = git(repo, "log", "--format=%s")
         self.assertNotIn("violating: a comment points at a document", log,
