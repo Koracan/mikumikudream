@@ -21,7 +21,10 @@ namespace {
 //   /11 → /12：界面的这一批同时加了名字与格 —— 6 条可见算子名（row_model / select_row / select_key /
 //   delete_key / step_frame / build_ik_graph）、edit_pose 多一格 phase、render_display 多一格取值 bones。
 //   名字与格都是这一版对外报出来的东西，读 /11 的人手里这三样一格都没有。
-const char kApiJsonSchema[] = "mmdm.api/12";
+//   /12 → /13：编辑手感这一批改了一格键名（gesture_bone → gesture_bones，候选从一根骨变成一组）、改了一格
+//   取值与它的缺省（time_display 的 filter：selected / with_keys / all，缺省从 with_keys 变成 selected），
+//   另加了几格读数与两条 Internal 名字。读 /12 的人会把"候选握着谁"读成整数、把 filter 的缺省读成"有键的"。
+const char kApiJsonSchema[] = "mmdm.api/13";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 
