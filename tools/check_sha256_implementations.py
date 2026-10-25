@@ -74,6 +74,13 @@ EXEMPTIONS = [
                " the digest of any recorded file, and the planner has to stay importable in the fake repos the runner"
                "'s own criteria build (those trees hold no tools/ at all, so it cannot reach the one implementation).",
     ),
+    dict(
+        path="tests/test_212_the_divider_between_the_viewport_and_the_time_view.py",
+        count=1,
+        reason="the digest is taken inside the **script payload** that the window program runs in its own embedded interpreter:"
+               " tools/hashing.py is not importable there (that interpreter's path holds the application's modules, not this"
+               " repository's tools), and the bytes it hashes are the project file on disk -- the same object sha256_file reads.",
+    ),
 ]
 
 #: 这一面扫哪几棵树、什么后缀、按哪些形迹判、红的时候用哪个标号与哪句话收尾。
