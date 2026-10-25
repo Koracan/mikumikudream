@@ -27,7 +27,11 @@ namespace {
 //   /13 → /14：反馈这一批说"选中的是一组"这件事在三处视图里都读得到（结构视图与时间视图各多五格、上传账多
 //   两格），状态行多一格 candidate_poses（也就多一格会话读数），而拾取那条算子不再收 --radius（判的是画出来
 //   的那个标记的图形）。读 /13 的人少五格、也还以为拾取收一个半径参数。
-const char kApiJsonSchema[] = "mmdm.api/14";
+//   /14 → /15：骨骼叠加层改成一根骨一个标记（MMD 那套：圆 / 方 + 圈内实心 + 朝子骨的方向线），读数
+//   多报标记的半径、描边、内部实心、三族颜色、实心块数、方向线条数与弦高比例；拾取那一条不再投影世界
+//   轮廓，改判投影后的圆心加像素半径，它的 dump 升到 /3 且不再报 selected_bone 那一格。读 /14 的人少
+//   这几格、也还会按旧的两圈形状去读。
+const char kApiJsonSchema[] = "mmdm.api/15";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 
