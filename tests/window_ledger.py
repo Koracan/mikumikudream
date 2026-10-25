@@ -597,6 +597,16 @@ WINDOW_COLD_START_BUDGETS = {
         " that is not there) - a refusal writes the failed: line into that same status bar and leaves the star"
         " alone, and the probe prints one [STATUS] / [TITLE] pair per call, so those two readings cannot be"
         " separated from the calls that make them. TWO is what the worker's own counter reads"),
+    "test_212_the_divider_between_the_viewport_and_the_time_view": (3, "THREE launches of the window"
+        " program, and none of them can share another: TWO are real-display windows on the python entry. The"
+        " window reading this ticket adds its two cells to (viewport_height / time_view_height) is refused by name"
+        " on the offscreen platform - that path has no real window - so the arm that drives the divider string and"
+        " reads the two heights back after every call has to be a real-display one, and the arm that judges 'a"
+        " window started afterwards is back at the 28 percent default' is a second cold window (a cached run would"
+        " be the same window's answer). ONE is that program's machine-readable exit (the operator's face is a"
+        " link-time fact, only readable inside the program that has the interface layer), which builds no window."
+        " 3 is what the worker's own counter reads: every counter-proof of this module is arithmetic over those"
+        " runs' own readings"),
 }
 
 WINDOWLESS_HOST_MODULES = {
@@ -679,6 +689,11 @@ WINDOW_HOST_REASONS = {
     "test_87_gui_entries": "[window-run] the object under test is the window program's own entry face: the parameter table each of those 12 entries renders, the visibility partition, whether the internal entries stay callable, whether an entry refuses a name it does not declare, and the names its help starts a line with against that program's declaration table - every reading is a run of that program (one render per entry, one probe per entry, two refusal probes per entry). The help half judges the same subject from the other side: the help that program prints and the parameter parser it really runs. Both halves are about that exe and about no host that has no window: there is no request on that host that answers either of them",
     "test_88_viewport_entries": "[window-run] what still starts a window here is the pixel and RHI half (the entry that really draws a frame and writes a PNG, the one that asks this machine's backend) together with those two entries' own --help renders: pixels, RHI, and what that program prints about its own declarations and refuses by name. The data-path reading is an operator of the command line program - its parameter table, its named refusals and the bytes it writes are read there - so it costs this row no window",
     "test_89_session_source_group": "[window-run] the session's source parameter group is judged on the window program's own entry face: what each of those entries renders and takes, read off byte-identical command lines that share one window, plus the probes with real fixtures. The three readings' own parameter tables (and their no---model verdicts) are read on the command line program's operators, which cost no window",
+    "test_212_the_divider_between_the_viewport_and_the_time_view": "[window-run] the object under test is the"
+        " live layout of the window: the two heights are read out of that program's own window reading, which is"
+        " refused by name on the offscreen platform (no real window), so the two data arms start real-display"
+        " windows and read the widgets' own geometry - a host with no interface layer has neither that reading nor"
+        " those widgets; the seventh arm reads that program's own machine-readable exit",
     "test_91_console_and_executor": "[window-run] the console front end lives in the window (its text is what that window captured), and the ConsoleDrivesTheSessionInFrontOfTheUserTest family is read through python-entry rows: what is left here is that live front end",
     "test_92_control_port": "[window-run] the readings are the live window's own: the port number is read out of the status-bar cell, and an ordinary answer's field set is judged on the two on-demand blocks (widgets / window) - a host with no window has neither the cell nor those blocks",
     "test_92_kill_and_the_control_class": "[window-run] the window is what several arms turn on: the window block's own counter of answers that could not be written (the send-fault window) and the kill that ends a run-away script while the window's thread is wedged; and one arm has to be started with the send-fault switch, which no other host launch carries",

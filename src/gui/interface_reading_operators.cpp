@@ -515,10 +515,15 @@ TheWindowAnswer the_window_answer(const MainWindow &window, const std::string &s
     answer.width = window.width();
     answer.height = window.height();
     const MainWindow::ViewportLedger ledger = window.viewport_ledger();
+    //  上下分隔那两块的高度：这条读数与分隔算子的答案读的是同一处（the_pane_pixels），谁都不另量一遍。
+    const int viewport_height = window.the_pane_pixels(AppPanel::Viewport);
+    const int time_view_height = window.the_pane_pixels(AppPanel::Timeline);
     answer.json = std::string("{\"surface\":") + json::quote(surface) +
                   ",\"has_window\":true,\"width\":" + json::integer(answer.width) +
                   ",\"height\":" + json::integer(answer.height) +
-                  ",\"uploads\":" + json::integer(static_cast<long long>(ledger.uploads)) + "}";
+                  ",\"uploads\":" + json::integer(static_cast<long long>(ledger.uploads)) +
+                  ",\"viewport_height\":" + json::integer(viewport_height) +
+                  ",\"time_view_height\":" + json::integer(time_view_height) + "}";
     return answer;
 }
 

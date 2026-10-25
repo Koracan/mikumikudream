@@ -41,12 +41,12 @@
 #include <QtWidgets/QMenuBar>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QProgressBar>
+#include <QtWidgets/QSplitter>
 #include <QtWidgets/QStatusBar>
 #include <QtWidgets/QTextEdit>
 #include <QtWidgets/QToolButton>
 #include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QTreeWidgetItem>
-#include <QtWidgets/QVBoxLayout>
 #include <QtWidgets/QWidget>
 
 #include <charconv>
@@ -92,15 +92,13 @@ QString menu_label(const std::string &object_name) {
     return i18n::tr("menu." + suffix);
 }
 
+//  上下分隔的缺省是视口 72 / 时间视图 28：两个数同进同出，窗口改宽时按同一比例分。
+constexpr int kViewportStretch = 72;
+constexpr int kTimeViewStretch = 28;
+
 bool pixel_moves_are_ignored() {
     const QString text = qEnvironmentVariable("MMDM_VIEWPORT_IGNORE_GEOMETRY");
     return text == QString::fromUtf8("1");
-}
-
-int pane_step_pixels() {
-    bool ok = false;
-    const int pixels = qEnvironmentVariable("MMDM_WINDOW_PANE_STEP").toInt(&ok);
-    return ok && pixels > 0 ? pixels : 0;
 }
 
 std::string parameter_number_text(double value) {
@@ -300,15 +298,6 @@ MainWindow::MainWindow(QWidget *parent)
     session_.the_host_draws_with(cpu_render::kGpuRendererName);
     setObjectName(QString::fromUtf8("mmdm_main_window"));
     resize(1280, 800);
-    pane_step_ = pane_step_pixels();
-    if (pane_step_ > 0) {
-        std::fprintf(stderr,
-                     "[WARN] $MMDM_WINDOW_PANE_STEP=%d is injected: %d px after the first hand-over the"
-                     " structure splitter is pushed that much further - this is a TEST INJECTION, not a normal"
-                     " path.\n",
-                     pane_step_, pane_step_);
-        std::fflush(stderr);
-    }
 
     console_.reset(new ConsolePanel(this));
     console_binding_ =
@@ -319,16 +308,14 @@ MainWindow::MainWindow(QWidget *parent)
 
     build_menus();
 
-    QWidget *central = new QWidget(this);
+    QSplitter *central = new QSplitter(Qt::Vertical, this);
     central->setObjectName(QString::fromUtf8("mmdm_central"));
-    QVBoxLayout *central_layout = new QVBoxLayout(central);
-    central_layout->setContentsMargins(0, 0, 0, 0);
-    central_layout->setSpacing(0);
+    central->setChildrenCollapsible(false);
 
     Viewport *viewport = new Viewport(central);
     viewport->setObjectName(QString::fromUtf8("mmdm_viewport"));
     viewport->setMinimumSize(64, 64);
-    central_layout->addWidget(viewport, 1);
+    central->addWidget(viewport);
     viewport_ = viewport;
     viewport->set_pixels_moved_callback([this]() { this->the_viewport_pixels_moved(); });
 
@@ -349,7 +336,11 @@ MainWindow::MainWindow(QWidget *parent)
     viewport->set_gizmo_session(&session_.gizmo());
     viewport->set_gizmo_outcome_callback(
         [this](const GizmoOpResult &result) { this->the_pointer_outcome_arrived(result); });
-    central_layout->addWidget(time_view, 0);
+    central->addWidget(time_view);
+    central->setStretchFactor(0, kViewportStretch);
+    central->setStretchFactor(1, kTimeViewStretch);
+    central->setSizes({kViewportStretch, kTimeViewStretch});
+    central_splitter_ = central;
     time_view_ = time_view;
     //   一格菱形与一次删除走的是会话自己那两条算子：控件只交出去"点到了哪一格"，改会话的只有算子。
     time_view->set_cell_clicked([this](const std::string &identity, int frame) {
@@ -825,6 +816,102 @@ void MainWindow::sync_viewport_size() {
     pixels_height_ = viewport_->height();
 }
 
+bool MainWindow::the_pane_is_shown(AppPanel panel) const {
+    switch (panel) {
+    case AppPanel::Viewport:
+        return viewport_ != nullptr && viewport_->isVisible();
+    case AppPanel::Timeline:
+        return time_view_ != nullptr && time_view_->isVisible();
+    case AppPanel::Panels:
+        return dock_structure_ != nullptr && dock_structure_->isVisible();
+    case AppPanel::Console:
+        return console_ != nullptr && console_->dock() != nullptr && console_->dock()->isVisible();
+    }
+    return false;
+}
+
+MainWindow::PaneExtent MainWindow::the_pane_extent(AppPanel panel) const {
+    PaneExtent extent;
+    //  共边的两块分同一段长度：被点名的那一块自己有一个下限，另一块也有一个，剩下的都在这一段里。
+    const auto between = [](int total, int own_minimum, int other_minimum) {
+        PaneExtent out;
+        out.minimum = own_minimum;
+        out.maximum = total - other_minimum;
+        if (out.maximum < out.minimum)
+            out.maximum = out.minimum;
+        return out;
+    };
+    switch (panel) {
+    case AppPanel::Viewport:
+        if (central_splitter_ == nullptr || viewport_ == nullptr || time_view_ == nullptr)
+            return extent;
+        return between(central_splitter_->height() - central_splitter_->handleWidth(), viewport_->minimumHeight(),
+                       time_view_->minimumHeight());
+    case AppPanel::Timeline:
+        if (central_splitter_ == nullptr || viewport_ == nullptr || time_view_ == nullptr)
+            return extent;
+        return between(central_splitter_->height() - central_splitter_->handleWidth(), time_view_->minimumHeight(),
+                       viewport_->minimumHeight());
+    case AppPanel::Panels:
+        if (dock_structure_ == nullptr || centralWidget() == nullptr)
+            return extent;
+        return between(dock_structure_->width() + centralWidget()->width(), dock_structure_->minimumSizeHint().width(),
+                       centralWidget()->minimumSizeHint().width());
+    case AppPanel::Console: {
+        QDockWidget *dock = console_ != nullptr ? console_->dock() : nullptr;
+        if (dock == nullptr || centralWidget() == nullptr)
+            return extent;
+        return between(dock->height() + centralWidget()->height(), dock->minimumSizeHint().height(),
+                       centralWidget()->minimumSizeHint().height());
+    }
+    }
+    return extent;
+}
+
+int MainWindow::the_pane_pixels(AppPanel panel) const {
+    switch (panel) {
+    case AppPanel::Viewport:
+        return viewport_ != nullptr ? viewport_->height() : 0;
+    case AppPanel::Timeline:
+        return time_view_ != nullptr ? time_view_->height() : 0;
+    case AppPanel::Panels:
+        return dock_structure_ != nullptr ? dock_structure_->width() : 0;
+    case AppPanel::Console:
+        return console_ != nullptr && console_->dock() != nullptr ? console_->dock()->height() : 0;
+    }
+    return 0;
+}
+
+bool MainWindow::put_the_pane_at(AppPanel panel, int pixels) {
+    const PaneExtent extent = the_pane_extent(panel);
+    if (!the_pane_is_shown(panel) || pixels < extent.minimum || pixels > extent.maximum)
+        return false;
+    switch (panel) {
+    case AppPanel::Viewport:
+    case AppPanel::Timeline: {
+        if (central_splitter_ == nullptr)
+            return false;
+        const int total = central_splitter_->height() - central_splitter_->handleWidth();
+        const int viewport_pixels = panel == AppPanel::Viewport ? pixels : total - pixels;
+        central_splitter_->setSizes({viewport_pixels, total - viewport_pixels});
+        break;
+    }
+    case AppPanel::Panels:
+        if (dock_structure_ == nullptr)
+            return false;
+        resizeDocks({dock_structure_}, {pixels}, Qt::Horizontal);
+        break;
+    case AppPanel::Console: {
+        QDockWidget *dock = console_ != nullptr ? console_->dock() : nullptr;
+        if (dock == nullptr)
+            return false;
+        resizeDocks({dock}, {pixels}, Qt::Vertical);
+        break;
+    }
+    }
+    return true;
+}
+
 void MainWindow::the_viewport_pixels_moved() {
     if (pixel_moves_are_ignored())
         return;
@@ -861,6 +948,7 @@ void MainWindow::the_pointer_outcome_arrived(const GizmoOpResult &result) {
 
 void MainWindow::showEvent(QShowEvent *event) {
     QMainWindow::showEvent(event);
+    place_the_default_divider();
     if (hidden_for_ms_ > 0 && !hidden_scheduled_) {
         hidden_scheduled_ = true;
         const int span = hidden_for_ms_;
@@ -902,11 +990,6 @@ void MainWindow::hand_over_session_scene(ViewportScene &&next) {
             viewport_->set_scene(std::move(next));
             batch_width_ = pixels_width_;
             batch_height_ = pixels_height_;
-        }
-        if (pane_step_ > 0 && !pane_step_fired_ && !next.instances.empty() && dock_structure_ != nullptr) {
-            pane_step_fired_ = true;
-            const int width = dock_structure_->width() + pane_step_;
-            QTimer::singleShot(0, this, [this, width]() { resizeDocks({dock_structure_}, {width}, Qt::Horizontal); });
         }
     }
 }
@@ -960,7 +1043,19 @@ MainWindow::ViewportLedger MainWindow::viewport_ledger() const {
 
 void MainWindow::resizeEvent(QResizeEvent *event) {
     QMainWindow::resizeEvent(event);
+    place_the_default_divider();
     sync_viewport_size();
+}
+
+void MainWindow::place_the_default_divider() {
+    if (the_divider_was_placed_ || central_splitter_ == nullptr || viewport_ == nullptr || time_view_ == nullptr)
+        return;
+    const int total = central_splitter_->height() - central_splitter_->handleWidth();
+    if (total <= viewport_->minimumHeight() + time_view_->minimumHeight())
+        return;
+    const int lower = total * kTimeViewStretch / (kViewportStretch + kTimeViewStretch);
+    the_divider_was_placed_ = true;
+    central_splitter_->setSizes({total - lower, lower});
 }
 
 namespace {

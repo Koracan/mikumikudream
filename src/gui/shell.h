@@ -23,6 +23,7 @@ class QLabel;
 class QMenu;
 class QPlainTextEdit;
 class QProgressBar;
+class QSplitter;
 class QStatusBar;
 class QToolButton;
 
@@ -71,6 +72,16 @@ class MainWindow : public QMainWindow {
 
     void sync_viewport_size();
     void sync_viewport_to_session();
+    //  上下（视口 / 时间视图）与左右（结构视图 / 控制台）各一条可拖分隔：被点名的那一块拿走多少像素，
+    //  与它共边的那一块就少多少；这个数只住在这扇窗口里（不进撤销栈、不进工程文件、换窗口回默认）。
+    struct PaneExtent {
+        int minimum = 0;
+        int maximum = 0;
+    };
+    PaneExtent the_pane_extent(AppPanel panel) const;
+    int the_pane_pixels(AppPanel panel) const;
+    bool the_pane_is_shown(AppPanel panel) const;
+    bool put_the_pane_at(AppPanel panel, int pixels);
     void the_pointer_outcome_arrived(const GizmoOpResult &result);
     void show_the_session_now();
     void the_viewport_pixels_moved();
@@ -185,6 +196,8 @@ class MainWindow : public QMainWindow {
     void keyPressEvent(QKeyEvent *event) override;
 
   private:
+    //  缺省那条分隔位置：窗口第一次有了真实高度时按 72 / 28 摆一次，之后归鼠标与算子。
+    void place_the_default_divider();
     void build_menus();
     void sync_menu_states();
     void apply_outcome(AppOutcome &outcome);
@@ -225,8 +238,8 @@ class MainWindow : public QMainWindow {
     int batch_width_ = 0;
     int batch_height_ = 0;
     bool resyncing_pixels_ = false;
-    int pane_step_ = 0;
-    bool pane_step_fired_ = false;
+    QSplitter *central_splitter_ = nullptr;
+    bool the_divider_was_placed_ = false;
     TimeView *time_view_ = nullptr;
     QDockWidget *dock_structure_ = nullptr;
     StructureTree *structure_tree_ = nullptr;

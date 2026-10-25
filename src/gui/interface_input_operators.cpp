@@ -10,6 +10,7 @@
 #include "session/row_model.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QEventLoop>
 #include <QtCore/QString>
 #include <QtGui/QAction>
 #include <QtGui/QKeyEvent>
@@ -275,6 +276,34 @@ std::string the_time_display_refusal(const std::string &name, const Params &valu
     return std::string();
 }
 
+std::string the_divider_refusal(const std::string &name, const Params &values, const InteractionContext *ctx) {
+    const std::string panel_name = param_text(values, "panel");
+    AppPanel panel = AppPanel::Viewport;
+    if (!app_panel_from_name(panel_name, &panel))
+        return name + ": refusing: --panel '" + panel_name + "' is not a panel of this window (it has " +
+               app_panel_names_text(" / ") + "); nothing was done";
+    int pixels = 0;
+    if (const std::string bad = param_integer(values, name, "pixels", &pixels); !bad.empty())
+        return bad;
+    if (ctx == nullptr)
+        return std::string(); // 框架那一位已经点过名了
+    const MainWindow *window = the_window_of(*ctx);
+    if (window == nullptr)
+        return std::string();
+    if (!window->the_pane_is_shown(panel))
+        return name + ": refusing: the panel '" + panel_name +
+               "' is not on screen right now (its dock is hidden), so it has no pixels to take; show it first;"
+               " nothing was done";
+    const MainWindow::PaneExtent extent = window->the_pane_extent(panel);
+    if (pixels < extent.minimum || pixels > extent.maximum)
+        return name + ": refusing: --pixels " + std::to_string(pixels) + " is outside what the panel '" + panel_name +
+               "' can take in this window (" + std::to_string(extent.minimum) + " .. " +
+               std::to_string(extent.maximum) +
+               " px: below that the panel is not a panel any more, above it the pane"
+               " it shares that edge with is squeezed under its own minimum); nothing was done";
+    return std::string();
+}
+
 std::string the_input_refusal(const std::string &name, const Params &values, const InteractionContext *ctx) {
     if (const std::string missing = the_window_is_missing(ctx, name); !missing.empty())
         return missing;
@@ -329,6 +358,8 @@ std::string the_input_refusal(const std::string &name, const Params &values, con
     }
     if (name == kPropertiesFieldOperatorName)
         return the_properties_field_refusal(name, values);
+    if (name == kDividerOperatorName)
+        return the_divider_refusal(name, values, ctx);
     return std::string();
 }
 
@@ -802,6 +833,46 @@ OperatorResult run_the_time_display(MainWindow &window, const Params &values, co
 
 }
 
+OperatorResult run_the_divider(MainWindow &window, const Params &values, const std::string &name,
+                               const std::string &surface) {
+    const std::string panel_name = param_text(values, "panel");
+    AppPanel panel = AppPanel::Viewport;
+    (void)app_panel_from_name(panel_name, &panel);
+    int pixels = 0;
+    (void)param_integer(values, name, "pixels", &pixels);
+    const MainWindow::PaneExtent extent = window.the_pane_extent(panel);
+    if (!window.put_the_pane_at(panel, pixels)) {
+        OperatorResult out;
+        out.refuse(name + ": refusing: the panel '" + panel_name + "' cannot take " + std::to_string(pixels) +
+                   " px in this window right now (" + std::to_string(extent.minimum) + " .. " +
+                   std::to_string(extent.maximum) + " px); nothing was done");
+        return out;
+    }
+    //  改的是版式：让布局真的走完一遍，再把控件自己那两个数读回来，答案不搬请求。
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    const int viewport_height = window.the_pane_pixels(AppPanel::Viewport);
+    const int time_view_height = window.the_pane_pixels(AppPanel::Timeline);
+    const int pane_pixels = window.the_pane_pixels(panel);
+    OperatorResult out;
+    out.ok = true;
+    out.log.assign(
+        1, log_line(LogLevel::Ok, name + ": the panel '" + panel_name + "' -> " + std::to_string(pane_pixels) +
+                                      " px (asked " + std::to_string(pixels) + ", it can take " +
+                                      std::to_string(extent.minimum) + " .. " + std::to_string(extent.maximum) +
+                                      " px); the viewport is " + std::to_string(viewport_height) +
+                                      " px and the time view " + std::to_string(time_view_height) +
+                                      " px; these are this window's own cells: not one undo entry, not one byte of"
+                                      " the project file"));
+    out.data_json = std::string("{\"surface\":") + json::quote(surface) +
+                    ",\"has_window\":true,\"panel\":" + json::quote(panel_name) +
+                    ",\"pixels\":" + json::integer(pixels) + ",\"pane_pixels\":" + json::integer(pane_pixels) +
+                    ",\"minimum\":" + json::integer(extent.minimum) + ",\"maximum\":" + json::integer(extent.maximum) +
+                    ",\"viewport_height\":" + json::integer(viewport_height) +
+                    ",\"time_view_height\":" + json::integer(time_view_height) + "}";
+    window.session().note_what_this_call_did(name, out);
+    return out;
+}
+
 //  属性面板的一格数值：文本进控件、控件发信号、面板那一侧决定"这一下是预览还是落笔"。答案只搬面板自己的读数。
 OperatorResult run_the_properties_field(MainWindow &window, const Params &values, const std::string &name) {
     const std::string component = param_text(values, "component");
@@ -1058,6 +1129,26 @@ std::vector<Operator> interface_input_operators() {
         },
         [the_name = std::string(kTimeDisplayOperatorName)](const Params &values, InteractionContext &context) {
             return run_the_time_display(*the_window_of(context), values, the_name, context.surface);
+        }));
+    ops.push_back(make_a_window_operator(
+        kDividerOperatorName,
+        "give one panel of this window that many pixels: viewport and timeline are the two halves of the vertical"
+        " divider, panels is the structure dock's own width, console is the console dock's height. The pixels a panel"
+        " can take are bounded by its own minimum and by the pane it shares that edge with, and a panel that is not on"
+        " screen has none; an unknown panel name, a missing pixel count and a value out of that range are refused by"
+        " name. These are this window's own cells: not one undo entry, not one byte of the project file, and every"
+        " window starts at its own default",
+        {OperatorParam{"panel", /*required=*/true, "which panel gets the pixels (the values cell lists the four)",
+                       app_panel_names_text(","), ParamType::Text},
+         OperatorParam{"pixels", /*required=*/true,
+                       "how many pixels that panel gets: a whole number inside what it can take (the answer reports"
+                       " the range it used)",
+                       "", ParamType::Integer}},
+        [the_name = std::string(kDividerOperatorName)](const Params &values, const InteractionContext *context) {
+            return the_input_refusal(the_name, values, context);
+        },
+        [the_name = std::string(kDividerOperatorName)](const Params &values, InteractionContext &context) {
+            return run_the_divider(*the_window_of(context), values, the_name, context.surface);
         }));
     return ops;
 }
