@@ -34,7 +34,7 @@ class Viewport : public QRhiWidget {
     void set_display_options(const cpu_render::DisplayOptions &options);
     const cpu_render::DisplayOptions &display_options() const { return display_; }
 
-    void arm_beat_present() { beat_present_pending_ = true; }
+    void arm_beat_present();
 
     void set_rhi_policy(const RhiRequest &request, bool enforce);
     bool enforced() const { return enforce_; }
@@ -153,6 +153,7 @@ class Viewport : public QRhiWidget {
     bool resources_ready_ = false;
     bool resources_dirty_ = true;
     bool beat_present_pending_ = false;
+    long long beat_present_epoch_ = -1;
     std::vector<UploadRecord> uploads_;
     RenderCore core_; // 画法与这一批几何的 buffer 都在它手里，控件不持有第二份
 

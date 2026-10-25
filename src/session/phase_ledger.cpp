@@ -8,6 +8,7 @@ namespace {
 
 struct Accumulator {
     PhaseReading phase[kPhaseCount];
+    long long epoch = 0;
 };
 
 Accumulator &accumulator() {
@@ -48,7 +49,10 @@ void phase_totals_reset() {
     Accumulator &one = accumulator();
     for (int i = 0; i < kPhaseCount; i++)
         one.phase[i] = PhaseReading{};
+    one.epoch += 1;
 }
+
+long long phase_epoch() { return accumulator().epoch; }
 
 std::string phase_totals_json() {
     const Accumulator &one = accumulator();

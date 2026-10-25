@@ -126,6 +126,11 @@ void Viewport::set_rhi_policy(const RhiRequest &request, bool enforce) {
     setApi(request.api);
 }
 
+void Viewport::arm_beat_present() {
+    beat_present_pending_ = true;
+    beat_present_epoch_ = phase_epoch();
+}
+
 void Viewport::reset_resources() {
     resources_ready_ = false;
     core_.release();
@@ -367,7 +372,7 @@ void Viewport::initialize(QRhiCommandBuffer *cb) {
 void Viewport::render(QRhiCommandBuffer *cb) {
     //   常驻那一拍交下来的那一批：它被**画出去**是在这个回合里，不在那一拍自己那一次调用里
     //   （交下去只是排队重画）。所以"画出去"那一段记在这里，而不是拿一次空的 update() 冒充。
-    const bool presenting_the_beat = beat_present_pending_;
+    const bool presenting_the_beat = beat_present_pending_ && beat_present_epoch_ == phase_epoch();
     beat_present_pending_ = false;
     //   什么都没画出去（RHI 没起来 / 资源没建起来）：这一拍那一半没有发生，也就不记它。
     if (!report_.ok || !resources_ready_)
