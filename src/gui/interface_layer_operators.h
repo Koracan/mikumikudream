@@ -38,6 +38,8 @@ extern const char *const kWindowKeyOperatorName;
 extern const char *const kPlayPauseOperatorName;
 //  属性面板那一格数值输入：打字 / 回车 / 离开这一格，走的是控件自己那一条路。
 extern const char *const kPropertiesFieldOperatorName;
+//  分隔位置那一格：哪一块面板得到多少像素（上下与左右各一条分隔，同一条算子驱动）。
+extern const char *const kDividerOperatorName;
 
 //  交互上下文里那一格宿主标记就是那个窗口：界面层那几族算子都从这里拿它。
 MainWindow *the_window_of(const InteractionContext &ctx);
