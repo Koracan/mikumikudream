@@ -96,3 +96,12 @@
 ### 判不了的一件事
 
 标题"只在值变化时重设"没有读数：产品把同一个标题重设一百次，外面看不出来。这一票不立那条判据。
+
+### 快档
+
+    $ mise run test --no-build -j 3        # 全快档（提交之后、重编之后的那一次）
+    [RUN] tier=fast jobs=3 elapsed=459.5s cases=1548 pass=1548 fail=0 error=0 skip=0 unknown=0
+    counts: cases=1548 passed=1548 failed=0 errored=0 skipped=0 unknown=0 => green
+
+（提交时 pre-commit 的 clang-format 动过 `src/gui/shell.cpp` 的排版，只动空白与换行：重编之后
+`test_210*|test_60*|test_65*|test_126*|test_67*|test_82*` 56/56 又跑了一遍绿，然后再跑一次全快档，读数在上。）
