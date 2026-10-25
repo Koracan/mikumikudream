@@ -94,9 +94,6 @@ CELL_NAME = re.compile(r"^[a-z_]+$")
 BATCH_NUMBERS = re.compile(
     r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:(?P<instances>\d+)/"
     r"vertices:(?P<vertices>\d+)/indices:(?P<indices>\d+)$")
-#   顶点流是八格 float（位置 / 法线 / uv），索引是四字节一个的整数：顶点流的步长与索引的步长。
-VERTEX_STRIDE = 32
-INDEX_STRIDE = 4
 ACTION_LINE = re.compile(
     r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=(?P<objectName>\S+) "
     r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
@@ -286,7 +283,10 @@ def actions(proc):
 
 
 def ledger_cells_of(message):
-    """上传账那条具名读数里的格：名字到值。这一段之前那几句（传了几次、身份是哪一批）不读。"""
+    """上传账那条具名读数里的格：名字到值。这一段之前那几句（传了几次、身份是哪一批）不读。
+
+    键就是产品印出来的名字（created_vertex_buffers / uploaded_vertex_bytes ...），这里不做重命名：
+    判据读的是产品自己的读数，不是本模块给它起的别名。"""
     text = message or ""
     start = text.find(LEDGER_MARKER)
     if start < 0:
@@ -300,14 +300,10 @@ def ledger_cells_of(message):
 
 
 def ledger_expectations(viewport):
-    """这一格该答什么：批身份里的那几个数，加上这一批整条顶点流与索引流的字节。"""
+    """这一拍该答什么：这一批是哪一批，以及没变的那几族不重建、不重传。"""
     identity = viewport["upload_identity"]
-    match = BATCH_NUMBERS.match(identity)
-    if match is None:
+    if BATCH_NUMBERS.match(identity) is None:
         return None
-    numbers = match.groupdict()
-    vertices = int(numbers["vertices"])
-    indices = int(numbers["indices"])
     return {
         "identity": identity,
         #   这一拍是"几何没变的那一拍"：索引流、材质段与世界线都不重建、不重传（身份没变就留着
@@ -316,20 +312,21 @@ def ledger_expectations(viewport):
         "created_index_buffers": 0,
         "created_material_buffers": 0,
         "created_world_line_buffers": 0,
-        #   顶点流传的是整条流（不是被更新的那一段）；索引流一个字节也没有再传。
-        "uploaded_vertex_bytes": vertices * VERTEX_STRIDE,
+        #   索引流一个字节也没有再传。
         "uploaded_index_bytes": 0,
     }
 
 
 #   这一条读的是这几格各自的值。名单是"我要读哪几格"，不是"这一段该有几格"：
 #   这一拍多答一格（合法的加法）不在这里判。
+#   这一条不读 uploaded_vertex_bytes：上传账答的是最后一拍，而一次重画可以合法地再记一拍缓存命中
+#   （身份没变、字节已经在设备上，那一格就是 0）。最后一拍是不是带几何那一拍不由产品说出来，所以
+#   这一格在这里没有确定的期望值；整条流的字节由 test_177 在它自己那一拍上判。
 NAMED_LEDGER_CELLS = (
     ("created vertex buffers", "created_vertex_buffers"),
     ("created index buffers", "created_index_buffers"),
     ("created material buffers", "created_material_buffers"),
     ("created world-line buffers", "created_world_line_buffers"),
-    ("uploaded vertex bytes", "uploaded_vertex_bytes"),
     ("uploaded index bytes", "uploaded_index_bytes"),
 )
 
@@ -794,10 +791,6 @@ class UploadLedgerCellsTest(ProbeCase):
                                 "this run uploaded %s time(s): the record the ledger answers has to be a beat"
                                 " AFTER the first one that carried the geometry, otherwise those cells would"
                                 " answer that first beat and not the beat after it" % viewport["uploads"])
-        #   旧格没改义：这一批的顶点字节仍然是整条流（顶点个数 × 顶点流的步长），不是被上传的那一段。
-        self.assertEqual(int(viewport["upload_vertex_bytes"]), expected["uploaded_vertex_bytes"],
-                         "the vertex bytes of this batch are %s, expected the whole stream (%d bytes):\n%s"
-                         % (viewport["upload_vertex_bytes"], expected["uploaded_vertex_bytes"], viewport["raw"]))
         problems = ledger_cell_problems(ledger_cells_of(step["message"]), expected)
         self.assertEqual(problems, [], "\n".join(problems) + "\n" + step["raw"])
 

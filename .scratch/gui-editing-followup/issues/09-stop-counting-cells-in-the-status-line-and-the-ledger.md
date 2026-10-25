@@ -68,3 +68,16 @@
 - `tests/test_126...py` 的 `slice_problems` / `test_a_script_reads_that_one_count_cell...`：`len(lines) != grew`、`len(lines) == 1`，数的是这一跑落了几行账（这一条自己用"多了不是合法改动会做的事"解释过，但形仍是数行数）。
 - `tests/test_62...py` 的 `test_the_ledger_answers_what_this_beat_rebuilt`：上面那条"最后一拍"前提（负载相关）。
 
+### 追补：合并后的回归（test_177 / test_178 / test_189 与 test_62 的最后一拍）
+
+- 回归：`ledger_cells_of` 现在按产品名字返回（`created_vertex_buffers` …），而 test_177 / test_178 的表还拿旧 `CELLS` 正则的短 group 名（`vertex_buffers` …）取格，全量档 10 条 KeyError。189 已经用产品名字，未改。
+- 改法：test_177 / test_178 的表与直接取格全部换成长名；`ledger_cells_of` 的 docstring 写明"键就是产品印出来的名字，这里不做重命名"；test_62 的 `ledger_expectations` / `NAMED_LEDGER_CELLS` 不再读 `uploaded_vertex_bytes`。
+- test_62 的"最后一拍就是带几何那一拍"前提：产品只报最后一拍的 facts，一次重画可以合法地再记一拍缓存命中（身份没变、字节已在设备上 → `uploaded_vertex_bytes=0`），而"最后一拍是不是带几何那一拍"没有读数能回答。按 §0.2 删掉这一格的期望（`uploaded_vertex_bytes` 与 `[VIEWPORT] upload_vertex_bytes` 的整条流断言），不加等待、不放宽阈值。少的覆盖：test_62 不再判"这一拍把整条顶点流传上去"；这一面仍由 test_177 的 `test_the_vertex_stream_is_uploaded_when_the_batch_identity_changed` 在它自己那一拍上判（它同样读最后一拍；若它也在负载下红，按同一条处理）。
+- 读数：
+  - `mise run test --no-build --pattern 'test_62*|test_126*|test_210*|test_177*|test_178*|test_189*' -j 4` ×3（提交后跑，`dirty=no`）→ 每趟 `passed 52, failed 0, errored 0, skipped 0, unknown 0`，`stale=no`；读数在 `build/test-results/*-pattern-j4.txt|jsonl`。
+  - 隔离跑（每次一个新进程）：test_62 20/20；test_177 20/20；test_178 20/20；test_126 20/20；test_210 20/20；test_189 20/20。
+  - 坏值：`MMDM_INJECT=ledger-created-bad` 把 `created_vertex_buffers` 改成 7 → `the created vertex buffers cell reads 7, expected 0`。
+  - 加一格：`MMDM_INJECT=ledger-extra` 插 `created_uniform_buffers=0` → OK；`MMDM_INJECT=ledger-vertex-bad` 把 `uploaded_vertex_bytes` 改成 0 → 也 OK（即上面说的覆盖缺口，实测）。
+  - 注入副本：`.dsh/inject/wrap.cmd` 包住 `build/mmdm_gui.exe`，`filter.py` 只改那份 stdout 里的一格；不进提交。
+
+
