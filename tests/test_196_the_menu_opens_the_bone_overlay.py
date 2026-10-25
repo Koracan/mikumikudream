@@ -7,7 +7,7 @@
 判的是产品自己报出来的两样东西。其一是探针的读数：`[MENU]` 行（这一行挂在哪个菜单、落在哪条命令上、
 参数叫什么、可不可勾选、点之前与点之后的勾选态）与 `[STEP]` 行（render_display 自己那句
 `display: gizmo=off grid=off axes=off bones=on`）。其二是一次真窗口写出的整窗 PNG 里视口那一片的像素：
-骨骼叠加层那四族颜色（关节十字 / 父子连线 / IK 目标 / 选中骨高亮）各数一簇，关掉时四族都是零。
+骨骼叠加层那三族颜色（关节的圆圈与方框 / IK 目标 / 选中骨高亮）各数一簇，关掉时三族都是零。
 
 一、这一行在 View 菜单里、落在 render_display 上、参数是 bones、可勾选；会话那一格关着时未勾、
     点开之后勾。
@@ -15,9 +15,9 @@
 三、按 C 一次：同一个动作由键位表落到这一行上，开关翻到 on，像素同样从零变成非零。
 四、再按一次 C：开关回到 off，像素归零。
 
-射程：不判四族各自的形状与位置（test_189 判）、不判离屏那一帧（test_189 判）、不判菜单文案（目录那一份
+射程：不判三族各自的形状与位置（test_189 与 test_220 判）、不判离屏那一帧（test_189 判）、不判菜单文案（目录那一份
 判）；不取时间（不读任何钟、不设界，等待就是等那一跑自己结束），也不打开 src/ 下的任何文件。像素只在
-探针自报的视口矩形里数，颜色族读的是显示声明里那四格；每一条都是同一次跑内两臂之差，不与存盘基线比。
+探针自报的视口矩形里数，颜色族读的是显示声明里那三格；每一条都是同一次跑内两臂之差，不与存盘基线比。
 """
 import os
 import re
@@ -69,7 +69,7 @@ def shot_path(name):
 def the_script(clicks):
     """打开样机、站到第 0 帧、选中一根骨，把网格 / 坐标轴 / 手柄关掉，再点这一行或按这把键若干次。
 
-    前五个调用里那三个开关只为腾出画面：四族的绿与坐标轴的绿同色，留着就分不清是谁画的。
+    前五个调用里那三个开关只为腾出画面：那些线与坐标轴同色系，留着就分不清是谁画的。
     """
     calls = [one_call("open_model", path=fixture(MODEL)),
              one_call("open_motion", path=fixture(MODEL, ".vmd")),
@@ -215,7 +215,7 @@ class TheMenuOpensTheBoneOverlayTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_c_key_turns_the_layer_on_and_the_picture_follows(self):
-        """按一次 C：开关翻到 on，画面里就出现那四族；同一个动作走菜单那一行，两张图必须一样满。"""
+        """按一次 C：开关翻到 on，画面里就出现那三族；同一个动作走菜单那一行，两张图必须一样满。"""
         pressed = self.arm("key-on")
         clicked = self.arm("on")
         step = step_at(pressed["blob"], SETUP_CALLS)
