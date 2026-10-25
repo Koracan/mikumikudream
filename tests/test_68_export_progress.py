@@ -2,7 +2,9 @@
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """削过（票 13）：原来这里还判长真资产那一族的五条（进度覆盖整段、真产物落地、又一次「进度不是命令」）与三条拒绝臂，五条 doctored 读数，尾段两条。长真资产那几条与夹具那几条是同一件坏事（真资产的产物字节由 test_63 的真资产臂判，只留「长跑下事件循环真的转了」）；三条拒绝臂与 test_63 的拒绝面重复（这里只留「回调抛异常不许冻住窗口」）；doctored 读数收成两条（倒进最后、窗口冻住），尾段收成「取消落在尾段」一条。留下的仍是进度是真实的帧序列、控件跟着走、取消真的取消、产物字节不变。重新立的条件：进度在某个入口上不再有读数可读，或某个 doctored 形状不再被留下的两条点名。
 
-第二轮（误咬表）：又删了 7 条（长真资产骨数/末帧、取消的账本拆分与 undo 数字、尾段阶段名、doctored 结论句、判据自己的读数形状三条）。重新立的条件：取消或进度在某个入口上不再有读数可读。"""
+第二轮（误咬表）：又删了 7 条（长真资产骨数/末帧、取消的账本拆分与 undo 数字、尾段阶段名、doctored 结论句、判据自己的读数形状三条）。重新立的条件：取消或进度在某个入口上不再有读数可读。
+
+第三轮（稳不住就删）：删掉「导出期间事件循环真的转过」那一条，连同它的判据函数与那本 doctored 读数。它判的其实是两个墙钟比值：第一条进度来得不晚于这次调用的后半段（first_event_ms 的两倍不超过 op_ms），帧进度铺开在这件事的四分之一以上（last_event_ms 减 first_event_ms，四倍不少于 op_ms）。分母里装着泵看不见的那一段：导出前编码会话动作、建临时目录、写临时动作、起工作线程，那是近固定的一笔（实测 8..435 ms），不随导出长短走，而夹具那 41 帧的烘焙只有几十毫秒，于是两个比值跟着机器忙不忙横着走。空载 6 跑 head 15..43%、span 50..85%；带负载 90 跑 head 3..87%、span 7..85%，其中 6 跑越线，红原话是「the first frame progress only came at 435 ms of a 496 ms bake」与「the frame progress spans only 83 ms of a 745 ms bake」，而每一跑的产品都是齐的：42 条事件、41 帧 +1、monotone、pumps 2..17、ticks 4..81 —— ticks 那一臂一次也没红过，红的一直是两个比值。换成配对的形状也立不住：泵的轮数实测 1..7，单轮的跑法见过 6/40，那时 41 帧全落进同一批。少了的一面：探针自己那只 1 ms 定时器给出的、产品改不动的外部证据 —— 界面线程在导出期间真的回到过 Qt 事件循环；产品自报的 session_pumps 仍由取消那一条判着。重新立的条件：产品能自报一件不看钟的配对（每一批帧带着它被送达时事件循环已经转过的次数，且这件事不被两个线程的调度先后吃掉），或者出现一件只有这条看得见、ticks 与 session_pumps 都看不见的坏法。"""
 import os
 import re
 import shutil
@@ -141,33 +143,6 @@ def fixture_cli_sha():
         raise AssertionError("that CLI command is not green by itself (without it there is no second thing to compare byte for byte):\n%s"
                              % text_of(proc))
     return sha256_of(product), product
-
-
-def assert_responsive(test, proc, note=""):
-    prog = progress_of(proc)
-    test.assertIsNotNone(prog, "no [PROGRESS] line:\n%s\n%s" % (note, text_of(proc)[-4000:]))
-    ticks = int(prog["ticks"])
-    op_ms = int(prog["op_ms"])
-    first_ms = int(prog["first_event_ms"])
-    last_ms = int(prog["last_event_ms"])
-    test.assertGreater(ticks, 0,
-                       "the event loop did not turn **even once** during the export (ticks=%d) => the window is frozen while baking:\n%s"
-                       % (ticks, note))
-    test.assertGreater(int(prog["session_pumps"]), 0,
-                       "the session never asked the window to turn the event loop (session_pumps=0):\n%s\n%s" % (note, prog))
-    test.assertGreater(op_ms, 0, "this export reports no duration at all (op_ms=%d):\n%s\n%s"
-                       % (op_ms, note, prog))
-    test.assertLessEqual(first_ms * 2, op_ms,
-                         "the first frame progress only came at %d ms of a %d ms bake: the progress was not"
-                         " streamed while the frames were baked, it was dumped at the end:\n%s\n%s"
-                         % (first_ms, op_ms, note, prog))
-    test.assertGreaterEqual((last_ms - first_ms) * 4, op_ms,
-                            "the frame progress spans only %d ms of a %d ms bake: the events arrived in one"
-                            " lump instead of spread over the bake (that is what a frozen window looks like):\n%s\n%s"
-                            % (last_ms - first_ms, op_ms, note, prog))
-    print("[T68] responsiveness: op_ms=%d ticks=%d pumps=%s (progress %d..%d ms: %d%% of the bake)"
-          % (op_ms, ticks, prog["session_pumps"], first_ms, last_ms, 100 * (last_ms - first_ms) // max(op_ms, 1)))
-    return prog
 
 
 def assert_frame_progress(test, proc, note=""):
@@ -457,9 +432,6 @@ class ProgressIsRealTest(unittest.TestCase):
               % (prog["widget_value"], prog["widget_max"], prog["widget_low"], prog["widget_high"],
                  prog["widget_ahead_max"], prog["widget_behind_max"], prog["widget_during_text"]))
 
-    def test_the_event_loop_turned_during_the_fixture_export(self):
-        assert_responsive(self, self.proc, note=self.note)
-
     def test_the_cancel_decision_is_written_on_the_interface_and_in_the_outcome(self):
         step = step_of(self.proc)
         assert_cancel_is_written(self, step, progress_of(self.proc), note=self.note)
@@ -606,20 +578,6 @@ class TheCriterionGoesRedForFakeCancelsTest(unittest.TestCase):
         self.assertIn("left a product behind", verdict["why"], verdict["why"])
         print("[T68] counter-proof 1 (the cancel is not offered at all): %s" % verdict["why"])
 
-
-class DoctoredReading(object):
-
-    def __init__(self, line):
-        self.stdout = line + "\n"
-        self.stderr = ""
-
-
-class TheResponsivenessCriterionCanGoRedTest(unittest.TestCase):
-
-    def why_red(self, text):
-        with self.assertRaises(AssertionError) as caught:
-            assert_responsive(self, DoctoredReading(text), note="a doctored reading")
-        return str(caught.exception)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

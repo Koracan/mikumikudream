@@ -530,10 +530,6 @@ class TheCriteriaHalfTest(unittest.TestCase):
          'enough = seen["held"] and seen["running_ms"] >= int(want_running_ms)'),
     )
 
-    RATIO_SHAPED = (
-        ("tests/test_68_export_progress.py", "test.assertLessEqual(first_ms * 2, op_ms,"),
-    )
-
     @classmethod
     def setUpClass(cls):
         # 真树只扫一遍（两百多个模块，一次约四秒）：两条腿判的是同一份读数
@@ -548,8 +544,7 @@ class TheCriteriaHalfTest(unittest.TestCase):
               " parameter / [CEILING] an upper bound on a duration-shaped reading (assertLess* / a"
               " < comparison in an assertion / a > or >= failure condition whose left side is a"
               " duration-shaped reading) -- against a number this module declares, never against another"
-              " duration-shaped reading: two readings of one run are a ratio, and load lifts both sides"
-              " together")
+              " duration-shaped reading: a ratio of two readings of one run is not an upper bound")
         print("[T140] the name convention: a name is a duration reading when its first word is one of"
               " %s, or its last word is one of %s -- and the reading is the LEFT side of a comparison"
               " (names that do not say what they are are not judged)"
@@ -624,21 +619,6 @@ class TheCriteriaHalfTest(unittest.TestCase):
             self.assertNotIn(number, found,
                              "%s:%d is not a duration reading (or is a floor) and it was reported"
                              % (rel, number))
-
-
-    def test_a_ratio_between_two_readings_is_not_reported(self):
-        for rel, needle in self.RATIO_SHAPED:
-            self.assertIn(rel, self.scanned, "%s is a premise of this arm and it is not on the surface"
-                          % rel)
-            text = read_module(ROOT, rel)
-            stripped = [line.strip() for line in text.splitlines()]
-            self.assertIn(needle, stripped,
-                          "%s no longer carries %r: this premise has to move with it" % (rel, needle))
-            number = stripped.index(needle) + 1
-            found = [line for _rule, _file, line, _source, _why in scan_of_one(rel, text)]
-            self.assertNotIn(number, found,
-                             "%s:%d compares two duration-shaped readings of one run, and a ratio is not"
-                             " an upper bound: %s" % (rel, number, found))
 
 
 class DoctoredCopyTest(unittest.TestCase):
