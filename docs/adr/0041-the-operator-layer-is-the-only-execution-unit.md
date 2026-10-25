@@ -228,4 +228,13 @@
 
   两条**改了产品自报的说明文本**、因此不涉及号但要说清的：`--bones` 的参数说明（"每个关节一个十字加父子连线"改成"不可平移的画圆圈、能平移的画方框，父子之间不连线"）与时间视图控件表里那一行（"行过滤开关"改成三个按钮各叫什么）。它们是同一件事的说明，改的是副本跟着事实走，不是承诺的形状。
 
+- **补记（"选中的是一组"这一批：三处视图都读得到、状态行多一格、拾取不再收半径）：`mmdm.api` `/13` → `/14`，而 `mmdm.control` 这一版**不涨**（停在 `/7`）。**
 
+  换号的理由是**格与参数一起动了**：
+
+  - **加格（读数，四处）**：结构视图那条读数多 `selected_rows` / `selected_row_identities` / `main_mark_rows` / `main_mark_identity` / `indentation` / `row_indents`（整组选中的行都画成选中、主选中那一行另有一格、一级缩进几个像素）；时间视图那条读数多 `selected_rows` / `selected_row_identities` / `main_mark_rows` / `main_mark_identity` / `selected_identities`（与结构视图同形）；上传账多 `bone_overlay_selected_bones` / `bone_overlay_selected_bone`（标成选中的骨几根、主选中是哪一根）；会话状态多 `candidate_poses`（此刻几根骨握着候选，整数，不分单复数）。
+  - **少一个参数（一处）**：拾取那条算子（`gizmo_mouse` / `gizmo_dump` / 探针与窗口的参数表）**不再收 `--radius`**——拾取判的是画出来的那个标记的图形，半径只有一处来源（显示声明里的三档：普通 / 选中 / 主选中）。根 JSON 里那一格 `radius` 跟着退场，`mmdm_gui.gizmo.dump` 升到 `/2`（`pick dump` 同步）。
+  - **状态行**：从四格变五格，末格是 `candidate_poses=<整数>`；候选那句散文（`N bones hold candidate poses that waits to be keyed…`）从状态行与 `product_summary` 里一并退场。
+  - **一条注入改名**：`MMDM_PICK_IGNORE_BOUNDS` → `MMDM_PICK_IGNORE_MARKER`（判法从"包围盒"换成"标记形状"），`MMDM_PICK_NEAREST_BONE` 原义保留。
+
+  `mmdm.control` 这一版**不涨**的判据与前几条同源：端口收的请求、信封字段、`params` 收的 JSON 种类、限额与协议号逐格相同；这一批没有动端口的任何一格。

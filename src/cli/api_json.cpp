@@ -24,7 +24,10 @@ namespace {
 //   /12 → /13：编辑手感这一批改了一格键名（gesture_bone → gesture_bones，候选从一根骨变成一组）、改了一格
 //   取值与它的缺省（time_display 的 filter：selected / with_keys / all，缺省从 with_keys 变成 selected），
 //   另加了几格读数与两条 Internal 名字。读 /12 的人会把"候选握着谁"读成整数、把 filter 的缺省读成"有键的"。
-const char kApiJsonSchema[] = "mmdm.api/13";
+//   /13 → /14：反馈这一批说"选中的是一组"这件事在三处视图里都读得到（结构视图与时间视图各多五格、上传账多
+//   两格），状态行多一格 candidate_poses（也就多一格会话读数），而拾取那条算子不再收 --radius（判的是画出来
+//   的那个标记的图形）。读 /13 的人少五格、也还以为拾取收一个半径参数。
+const char kApiJsonSchema[] = "mmdm.api/14";
 
 std::string quoted(const std::string &value) { return json::quote(value); }
 

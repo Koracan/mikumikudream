@@ -38,7 +38,7 @@ BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
 TMP = tmp_root.tmp_dir("t84-api-json")
 
-API_SCHEMA = "mmdm.api/13"
+API_SCHEMA = "mmdm.api/14"
 #: 退出码那四个名字与四个数。判据自己写这一份期望：数来自 ADR-0024 那张表，名字来自这一版给它们起
 #: 的那一组身份 —— 两样都不是被测代码造出来的。
 EXIT_CODE_IDENTITIES = (("judged_yes", 0), ("judged_no", 1), ("refused", 2), ("no_entry", 3))

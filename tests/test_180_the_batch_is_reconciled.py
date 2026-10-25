@@ -13,10 +13,9 @@ bench 侧按名字取相位用的名字是产品自己声明的那张表里的�
 三条，各带一条会失败的路径（反证臂住在判读函数里，红里点名判的是哪一格、期望什么、实际拿到什么）：
 一，协议号：产品自己声明的那个号是这一批交付的号（mmdm.control/7），读它的两处是同一个串。
    把期望换成旧号（/6），同一段判读必须红。
-二，对外的 Python API 号跟着这一批动了：机读出口的 schema 是 mmdm.api/13 ——
-   这一批改了一格键名（gesture_bone → gesture_bones）与一格取值及其缺省（time_display 的 filter），
-   另加了几格读数，读旧号的人会把"候选握着谁"读成整数、把 filter 的缺省读成"有键的"。
-   把期望换成 /12，同一段判读必须红。
+二，对外的 Python API 号跟着这一批动了：机读出口的 schema 是 mmdm.api/14 ——
+   这一批加了几格读数（两块视图各五格、上传账两格、状态行与状态各一格 candidate_poses），
+   并且拾取那条算子不再收 --radius。把期望换成 /13，同一段判读必须红。
 三，bench 侧按名字取的那几个相位名是产品自己声明的那张表里的名字；退掉的那一格
    （从前两件事共用一个名字）不许再出现在任何一份名单里。
    把一个名字换成它，同一段判读必须红。
@@ -40,7 +39,7 @@ import one_beat_occupancy                             # noqa: E402
 #: The control port protocol number this delivery carries (the product declares it).
 DELIVERED_PROTOCOL = "mmdm.control/7"
 #: The schema number of the outward machine-readable document: this batch added names and cells.
-DELIVERED_API_SCHEMA = "mmdm.api/13"
+DELIVERED_API_SCHEMA = "mmdm.api/14"
 #: The retired phase cell: the hand-over and the upload-and-draw used to share one name.
 RETIRED_PHASE = "viewport_beat_present"
 

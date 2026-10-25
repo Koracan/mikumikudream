@@ -299,9 +299,9 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
             //  选中那一根画得更大；它自己那个普通圈还是画着的，于是另算一次，好在别人点自己那个圈时让路。
             Vec3 normal_outline[cpu_render::kBoneMarkerCircleVertices];
             Vec2 normal_corners[cpu_render::kBoneMarkerCircleVertices];
-            cpu_render::bone_marker_outline(
-                candidate.joint, cpu_render::bone_marker_radius(cpu_render::BoneMarkerTier::Normal), bone.movable,
-                camera_right, camera_up, normal_outline);
+            cpu_render::bone_marker_outline(candidate.joint,
+                                            cpu_render::bone_marker_radius(cpu_render::BoneMarkerTier::Normal),
+                                            bone.movable, camera_right, camera_up, normal_outline);
             bool normal_projected = true;
             for (std::size_t at = 0; normal_projected && at < count; at++)
                 normal_projected = project_world_to_pixel(matrices.view, matrices.projection, width, height,

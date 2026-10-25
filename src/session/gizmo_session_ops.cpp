@@ -41,8 +41,8 @@ GizmoOpResult GizmoSession::press(float px, float py, SelectMode mode) {
     const Scene &scene = timeline().scene();
     const ModelEvaluation &eval = timeline().evaluator().results().front();
     const CameraParameters camera = camera_view().camera;
-    const PickResult pick = pick_bone(scene, eval, camera, request_.width, request_.height, px, py,
-                                     selection_.bones, selection_.main());
+    const PickResult pick =
+        pick_bone(scene, eval, camera, request_.width, request_.height, px, py, selection_.bones, selection_.main());
     result.candidates = pick.pickable_count;
     result.hits = pick.hit_count;
     result.pick_detail = pick.candidates;
