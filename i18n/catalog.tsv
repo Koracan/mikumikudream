@@ -137,6 +137,24 @@ console.hint	en	Python: one line at a time; it runs on the session in this windo
 console.hint	zh	Python：一行一行地写；它跑在这个窗口的会话上（print 与裸表达式的值会回到这里）
 console.run	en	Run
 console.run	zh	运行
+dialog.export-baked-vmd.caption	en	Export baked VMD (the product is a .vmd)
+dialog.export-baked-vmd.caption	zh	导出烘焙 VMD（产物是一个 .vmd）
+dialog.filter.all	en	All files
+dialog.filter.all	zh	全部文件
+dialog.filter.model	en	PMX model
+dialog.filter.model	zh	PMX 模型
+dialog.filter.motion	en	VMD motion
+dialog.filter.motion	zh	VMD 动作
+dialog.filter.project	en	Project file
+dialog.filter.project	zh	工程文件
+dialog.open-model.caption	en	Import PMX model
+dialog.open-model.caption	zh	打开 PMX 模型
+dialog.open-motion.caption	en	Import VMD motion
+dialog.open-motion.caption	zh	打开 VMD 动作
+dialog.open-project.caption	en	Open project file
+dialog.open-project.caption	zh	打开工程文件
+dialog.save-project.caption	en	Save project file
+dialog.save-project.caption	zh	保存工程文件
 dock.console	en	Python console
 dock.console	zh	Python 控制台
 dock.help	en	Help

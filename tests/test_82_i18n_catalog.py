@@ -328,6 +328,12 @@ class KeySetTest(unittest.TestCase):
         cls.action_names = action_names_of(cls.proc)
         cls.component_names = component_names_of(cls.proc)
 
+    def dialog_keys(self):
+        """对话框的键：探针从不打开对话框，所以这份名单按 kind 手写在这里，与 src/session 的 FileDialogKind 同宽。"""
+        kinds = ("open-model", "open-motion", "open-project", "save-project", "export-baked-vmd")
+        return ({"dialog.%s.caption" % kind for kind in kinds}
+                | {"dialog.filter.model", "dialog.filter.motion", "dialog.filter.project", "dialog.filter.all"})
+
     def asked_keys(self):
         return (action_keys_from_names(self.action_names)
                 | menu_keys_from_names()
@@ -335,7 +341,18 @@ class KeySetTest(unittest.TestCase):
                 | {"language." + code for code in CODE_LANGUAGES}
                 | packager_readme_keys()
                 | walkthrough_note_keys(self.action_names)
-                | control_port_note_keys(NOTICE_IDS))
+                | control_port_note_keys(NOTICE_IDS)
+                | self.dialog_keys())
+
+    def test_every_asked_key_has_an_english_row(self):
+        missing = sorted(key for key in self.asked_keys() if (key, "en") not in self.table)
+        self.assertEqual([], missing,
+                         "the window asks for these keys and the catalog carries no English row for them "
+                         "(tr() would render the key itself): %s" % missing)
+        missing_zh = sorted(key for key in self.asked_keys() if (key, "zh") not in self.table)
+        self.assertEqual([], missing_zh,
+                         "these asked keys have an English row but no Chinese one, so switching the language "
+                         "falls back to English: %s" % missing_zh)
 
 class LanguageSelectionTest(unittest.TestCase):
 

@@ -225,8 +225,8 @@ Operator make_camera_dump_operator() {
         if (keys.empty()) {
             return fail("camera_dump: '" + motion_param->second +
                         "' carries 0 camera keyframes, so there is nothing to evaluate; refusing to exit 0 on "
-                        "an evaluation that never happened (pass a camera motion, e.g. one saved with MMD's "
-                        "'カメラ・照明・セルフ影を保存')");
+                        "an evaluation that never happened (pass a camera motion, e.g. one saved with MMD's own "
+                        "camera / lighting / self-shadow save entry)");
         }
 
         FrameIndex last_key_frame = keys[0].frame;

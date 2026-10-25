@@ -1,9 +1,8 @@
 # ADR-0016：判据读到的文本必须落在一条确定行尾的规则上，否则同一条判据在不同 checkout 上
 # 看到的不是同一份字节。
 #
-# 为什么是 tests/ —— 票 23 的整树判据（tools/check_cjk_literals.py）本身住在 tests/ 下，它逐字比对
-# src/ 里 715 条字面量的原文；tests/ 里另有几十条判据逐字比对源码行与诊断文本。core.autocrlf=true
-# 来自**系统级** gitconfig，没有规则时同一份内容在不同机器上检出成不同字节。
+# 为什么是 tests/ —— 这里几十条判据逐字比对源码行与诊断文本。core.autocrlf=true 来自**系统级**
+# gitconfig，没有规则时同一份内容在不同机器上检出成不同字节。
 #
 # `text eol=lf` = blob 恒为 LF + 检出恒为 LF（换机器也确定）。不改任何历史 blob。
 * text eol=lf

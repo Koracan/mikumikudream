@@ -8,3 +8,5 @@
 manifest.json text eol=lf
 README.md text eol=lf
 disciplines.md text eol=lf
+# 生成 README.md 的散文模板：生成器读它、不写它（tests/test_02_fixtures.py 的 HAND_MAINTAINED）。
+README.template.md text eol=lf

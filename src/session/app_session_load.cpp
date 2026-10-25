@@ -193,7 +193,7 @@ bool AppSession::load_project(const std::string &path, std::string *error, const
 
 std::string AppSession::suggested_project_name() const {
     if (project_path_.empty())
-        return "未命名.project.json";
+        return kSuggestedProjectName;
     const std::size_t slash = project_path_.find_last_of("/\\");
     return slash == std::string::npos ? project_path_ : project_path_.substr(slash + 1);
 }
@@ -335,7 +335,8 @@ FileDialogResult AppSession::ask_for_a_path(const FileDialogRequest &request) {
         return host_.ask_a_path(request, &dialogs_);
     FileDialogResult result;
     result.source = "no-interface-layer";
-    result.error = missing_interface_layer_reason("file dialog (" + request.what + ")");
+    result.error =
+        missing_interface_layer_reason("file dialog (" + std::string(file_dialog_kind_name(request.kind)) + ")");
     return result;
 }
 

@@ -18,11 +18,12 @@ enum class FileDialogKind {
     ExportBakedVmd,
 };
 
+inline constexpr const char *kSuggestedProjectName = "untitled.project.json";
+inline constexpr const char *kSuggestedExportName = "untitled_baked.vmd";
+
+// 只有路径建议留在这里：标题与过滤器是文案，由窗口那一侧按 kind 从语言目录取（会话层不链 Qt）。
 struct FileDialogRequest {
     FileDialogKind kind = FileDialogKind::OpenModel;
-    std::string what;
-    std::string caption;
-    std::string filter;
     std::string suggested;
 };
 

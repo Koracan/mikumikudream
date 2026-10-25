@@ -1,15 +1,18 @@
 #include "fixtures/fixtures_operator.h"
 
+#include "core/app_paths.h"
 #include "fixtures/fixture_specs.h"
 #include "fixtures/probe.h"
 #include "io/pmx_file.h"
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
+#include "mmd/names.h"
 
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -151,15 +154,15 @@ std::vector<MalformedFixture> make_malformed() {
 
     {
         io::PmxFile model;
-        model.model_name = "不正剛体参照";
+        model.model_name = mmd::names::kSampleModelBadBoneRef;
         model.model_name_en = "bad-bone-ref";
         model.setting.bone_index_size = 2;
         model.bones.push_back(io::PmxBone{});
-        model.bones.back().name = "全ての親";
+        model.bones.back().name = mmd::names::kMmdBoneAllParent;
         model.bones.back().parent_index = -1;
         model.bones.back().tail_offset[1] = 0.2f;
         model.bones.push_back(io::PmxBone{});
-        model.bones.back().name = "壊れた剛体の宿主";
+        model.bones.back().name = mmd::names::kSampleBoneBrokenRigidBodyHost;
         model.bones.back().parent_index = 0;
         model.bones.back().tail_offset[1] = 0.2f;
         model.vertices.push_back(io::PmxVertex{});
@@ -173,7 +176,7 @@ std::vector<MalformedFixture> make_malformed() {
         model.vertices[2].skinning.bone_index[0] = 1;
         model.indices.insert(model.indices.end(), {0, 1, 2});
         io::PmxMaterial material;
-        material.name = "材質";
+        material.name = mmd::names::kSampleMaterialBare;
         material.index_count = 3;
         model.materials.push_back(material);
         io::PmxFrame frame;
@@ -182,7 +185,7 @@ std::vector<MalformedFixture> make_malformed() {
         frame.elements.push_back(io::PmxFrameElement{0, 0});
         model.frames.push_back(frame);
         io::PmxRigidBody body;
-        body.name = "壊れた剛体";
+        body.name = mmd::names::kSampleRigidBodyBroken;
         body.bone_index = 200;
         body.shape = io::PmxShape::Sphere;
         body.size[0] = 0.1f;
@@ -458,29 +461,53 @@ std::string manifest_json(const std::vector<ManifestEntry> &entries, const std::
     return out;
 }
 
-std::string readme_md(const std::vector<ManifestEntry> &entries, const std::vector<MalformedEntry> &malformed) {
-    std::string out;
-    out += "# 测试样机（自动生成，勿手改）\n\n";
-    out += "由 mmdm generate_fixtures --output-dir assets/fixtures 生成：幂等、确定性\n";
-    out += "（同一输入 → 逐位相同的字节）。这张表只记从**字节**读出来的事实（类型、计数、关键帧、\n";
-    out += "通道声明与冻结值）；描述性的说明不进产物、也不进这张表。\n\n";
-    out += "样机都是自造的极小模型（顶点几十、骨骼 ≤ 12、刚体 ≤ 6），不含任何第三方 EULA 资产，\n";
-    out += "因此可以进仓库（ADR-0005 的「模型资产不进仓库」说的是作者 EULA 的第三方资产）。\n\n";
-    out += "通道纪律、含相机段的 VMD 清单与冻结值锚定的理由见 `disciplines.md`（人工维护，不是生成的）。\n\n";
-    out += "## 全部样机\n\n";
-    out += "| 文件 | 类型 | 服务票 | 计数 | 关键帧（bone/morph/camera/ik） |\n";
-    out += "|---|---|---|---|---|\n";
+bool read_text(const std::string &path, std::string *text, std::string *err) {
+    std::ifstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary);
+    if (!file) {
+        if (err != nullptr)
+            *err = "cannot open " + path;
+        return false;
+    }
+    text->assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    return true;
+}
+
+// README.md 是产物，它的散文住在 assets/fixtures/README.template.md（src/ 之外）：构建把模板拷到 exe
+// 旁边，生成器只往两处空位里缝表格。模板缺失时点名失败，而不是写一份没有散文的 README。
+bool readme_md(const std::vector<ManifestEntry> &entries, const std::vector<MalformedEntry> &malformed,
+               std::string *out, std::string *error) {
+    const std::string template_path = path_join(executable_dir(), path_join("fixtures", "README.template.md"));
+    std::string text;
+    std::string read_error;
+    if (!read_text(template_path, &text, &read_error)) {
+        if (error != nullptr)
+            *error = read_error + " (the build copies assets/fixtures/README.template.md to <exe dir>/fixtures/)";
+        return false;
+    }
+    std::string fixture_rows;
     for (const ManifestEntry &e : entries) {
         const std::string kind_text = e.kind == "vmd" ? std::string("vmd(") + vmd_kind_name(e.vmd_kind) + ")" : e.kind;
-        out += "| " + e.logical_path + " | " + kind_text + " | " + e.serves + " | " + e.counts_json + " | " +
-               e.key_frames_json + " |\n";
+        fixture_rows += "| " + e.logical_path + " | " + kind_text + " | " + e.serves + " | " + e.counts_json + " | " +
+                        e.key_frames_json + " |\n";
     }
-    out += "\n## 畸变样本（触发解析失败与警告路径）\n\n| 文件 | 校验器期望 | 实测 |\n|---|---|---|\n";
+    std::string malformed_rows;
     for (const MalformedEntry &e : malformed) {
-        out += "| " + std::string(kLogicalPrefix) + "malformed/" + e.file_name + " | " + e.expect + " | " +
-               (e.observed.empty() ? std::string("-") : e.observed) + " |\n";
+        malformed_rows += "| " + std::string(kLogicalPrefix) + "malformed/" + e.file_name + " | " + e.expect + " | " +
+                          (e.observed.empty() ? std::string("-") : e.observed) + " |\n";
     }
-    return out;
+    const std::string fixtures_slot = "{{FIXTURES}}\n";
+    const std::string malformed_slot = "{{MALFORMED}}\n";
+    const std::size_t fixtures_at = text.find(fixtures_slot);
+    const std::size_t malformed_at = text.find(malformed_slot);
+    if (fixtures_at == std::string::npos || malformed_at == std::string::npos) {
+        if (error != nullptr)
+            *error = template_path + " carries no {{FIXTURES}} / {{MALFORMED}} slot";
+        return false;
+    }
+    text.replace(malformed_at, malformed_slot.size(), malformed_rows);
+    text.replace(fixtures_at, fixtures_slot.size(), fixture_rows);
+    *out = text;
+    return true;
 }
 
 }
@@ -667,7 +694,13 @@ Operator make_generate_fixtures_operator() {
             }
         }
         const std::string manifest = manifest_json(entries, malformed_entries);
-        const std::string readme = readme_md(entries, malformed_entries);
+        std::string readme;
+        std::string readme_error;
+        if (!readme_md(entries, malformed_entries, &readme, &readme_error)) {
+            result.log.push_back(log_line(LogLevel::Fail, "README template: " + readme_error));
+            result.ok = false;
+            return result;
+        }
         std::string err;
         const std::vector<std::uint8_t> manifest_bytes(manifest.begin(), manifest.end());
         const std::vector<std::uint8_t> readme_bytes(readme.begin(), readme.end());

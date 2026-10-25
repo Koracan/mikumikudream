@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""器械自报行的唯一读者：把器械 stdout 解析成结构（行、模块表、声明、算子、参数、CJK 字面量表）。
+"""器械自报行的唯一读者：把器械 stdout 解析成结构（行、模块表、声明、算子、参数、入口表）。
 
 行形是固定的，一行一件事实：
 
@@ -17,12 +17,8 @@
              context=<None|Session> creates=<0|1> face=<算子名|-> params=<n> impl=<n> cells=7
     BEAT name=<这一段的名字> advanced=<0|1> fk=<n> write_backs=<n> after_physics=<n> same_frame=<0|1>
          edit_unchanged=<0|1> on_cursor=<0|1> pose=<摘要> cells=9
-    CJK_SCAN files=<扫了几个源文件> literals=<表里有几条> cells=2
-    CJK_LITERAL path=<文件> line=<行> body=<字面量正文> cells=3
 
 每一行以 cells= 收尾，数的是它前面的格；PROBLEM 是唯一没有格的行，它那件事实就是一整句。
-path 与 body 这两格带转义（反斜杠 \\、空格 \s、制表 \t、回车 \r、换行 \n，别的字节原样），
-因为一行是空格分隔的 key=value，而一条中文正文里就有空格；其余格原样，不解转义。
 一条行要么整份认得、要么整份拒绝：版本不是本读者读的那一版、格数与格对不上、多一格少一格，
 都当场抛 AssertionError 并点名那一行（期望什么 / 拿到什么）。判据只 import 这一份，不另写正则。
 """
@@ -41,8 +37,6 @@ TAG_SESSIONCHECK = "SESSIONCHECK"
 TAG_SESSIONCELL = "SESSIONCELL"
 TAG_SESSIONDECL = "SESSIONDECL"
 TAG_BEAT = "BEAT"
-TAG_CJK_SCAN = "CJK_SCAN"
-TAG_CJK_LITERAL = "CJK_LITERAL"
 TAG_ENTRY = "ENTRY"
 TAG_ENTRY_PARAM = "ENTRY_PARAM"
 
@@ -52,18 +46,14 @@ WHEN_TOKENS = ("Always", "WithTheSession", "WhenEvidenceIsNamed", "WhenAppearanc
               "WhenDigestIsNamed", "WhenTheDigestIsAboutAFrame", "WhenTheIkGraphIsNamed")
 KIND_TOKENS = ("Action", "NamedReading", "Count")
 CONTEXT_TOKENS = ("None", "Session")
-COUNT_CELLS = ("version", "lines", "declarations", "context", "params", "impl", "line", "files",
-               "literals", "fk", "write_backs", "after_physics")
+COUNT_CELLS = ("version", "lines", "declarations", "context", "params", "impl", "fk", "write_backs",
+               "after_physics")
 FLAG_CELLS = ("writes_edit_data", "answer_carries_data", "required", "ok", "creates",
               "takes_value", "repeatable", "advanced", "same_frame", "edit_unchanged", "on_cursor")
 WAYS_CELLS = ("ways",)
 ONE_OF_CELLS = {"visibility": VISIBILITY_TOKENS, "when": WHEN_TOKENS, "kind": KIND_TOKENS}
 #  context 这一格在 OPERATOR 行上是数、在 SESSIONDECL 行上是闭集里的一个词：按行分开读
 ONE_OF_BY_TAG = {(TAG_SESSIONDECL, "context"): CONTEXT_TOKENS}
-
-#: 这两格按行形转义（空格分隔的一行里放不下一句带空格的中文）；解转义只有这一份实现。
-ESCAPED_CELLS = ("path", "body")
-ESCAPES = {"\\": "\\", "s": " ", "t": "\t", "r": "\r", "n": "\n"}
 
 ROW_CELLS = {
     TAG_INSTRUMENT: ("version", "lines"),
@@ -77,8 +67,6 @@ ROW_CELLS = {
     TAG_SESSIONDECL: ("name", "kind", "context", "creates", "face", "params", "impl"),
     TAG_BEAT: ("name", "advanced", "fk", "write_backs", "after_physics", "same_frame",
               "edit_unchanged", "on_cursor", "pose"),
-    TAG_CJK_SCAN: ("files", "literals"),
-    TAG_CJK_LITERAL: ("path", "line", "body"),
     TAG_ENTRY: ("name", "visibility", "params"),
     TAG_ENTRY_PARAM: ("name", "entry", "required", "takes_value", "repeatable"),
 }
@@ -111,23 +99,6 @@ def _ways(line, tag, value):
     return frozenset(tokens)
 
 
-def _unescaped(line, tag, text):
-    out, index = [], 0
-    while index < len(text):
-        char = text[index]
-        if char != "\\":
-            out.append(char)
-            index += 1
-            continue
-        token = text[index + 1:index + 2]
-        if token not in ESCAPES:
-            raise AssertionError("a %s line carries the escape \\%s, this reader knows %s: %r"
-                                 % (tag, token, " ".join("\\" + key for key in ESCAPES), line))
-        out.append(ESCAPES[token])
-        index += 2
-    return "".join(out)
-
-
 def cell_value(line, key, tag, text):
     if (tag, key) in ONE_OF_BY_TAG:
         allowed = ONE_OF_BY_TAG[(tag, key)]
@@ -135,8 +106,6 @@ def cell_value(line, key, tag, text):
             raise AssertionError("a %s line carries %r where this reader reads %s: %r"
                                  % (tag, text, "/".join(allowed), line))
         return text
-    if key in ESCAPED_CELLS:
-        return _unescaped(line, tag, text)
     if key in COUNT_CELLS:
         return _counted(line, tag, text)
     if key in FLAG_CELLS:
@@ -248,12 +217,6 @@ class Reading(object):
 
     def beats(self):
         return self.rows(TAG_BEAT)
-
-    def cjk_scan(self):
-        return self.rows(TAG_CJK_SCAN)
-
-    def cjk_literals(self):
-        return self.rows(TAG_CJK_LITERAL)
 
     def entries(self):
         return self.rows(TAG_ENTRY)

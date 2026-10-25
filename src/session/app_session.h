@@ -37,12 +37,10 @@ struct AppActionArg {
 struct AppAction {
     const char *name;
     const char *menu;
-    const char *label;
     AppActionLanding landing;
     const char *command;
     int ticket;
     bool separator_before;
-    const char *what;
     std::vector<AppActionArg> args;
 };
 

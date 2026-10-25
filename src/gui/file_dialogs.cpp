@@ -1,5 +1,6 @@
 #include "gui/file_dialogs.h"
 
+#include "gui/i18n.h"
 #include "gui/session_executor.h"
 
 #include <QtCore/QDir>
@@ -16,10 +17,47 @@ namespace {
 
 std::string quote(const std::string &text) { return std::string("'") + text + "'"; }
 
-std::string report_line(const FileDialogRequest &request, const std::string &source, const std::string &path) {
-    return std::string("[DIALOG] kind=") + file_dialog_kind_name(request.kind) + " what=" + quote(request.what) +
-           " filter=" + quote(request.filter) + " source=" + source +
-           " path=" + (path.empty() ? std::string("-") : quote(path));
+// 对话框的标题与过滤器是文案，键按 kind 派生，落在 i18n/catalog.tsv：会话层不链 Qt，
+// 也就拿不到语言目录。过滤器里的 glob 段留在这里，目录缺行时它仍然成立。
+std::string dialog_caption(FileDialogKind kind) {
+    switch (kind) {
+    case FileDialogKind::OpenModel:
+        return i18n::tr("dialog.open-model.caption").toStdString();
+    case FileDialogKind::OpenMotion:
+        return i18n::tr("dialog.open-motion.caption").toStdString();
+    case FileDialogKind::OpenProject:
+        return i18n::tr("dialog.open-project.caption").toStdString();
+    case FileDialogKind::SaveProject:
+        return i18n::tr("dialog.save-project.caption").toStdString();
+    case FileDialogKind::ExportBakedVmd:
+        return i18n::tr("dialog.export-baked-vmd.caption").toStdString();
+    }
+    return std::string();
+}
+
+std::string dialog_filter(FileDialogKind kind) {
+    const QString all = i18n::tr("dialog.filter.all") + QString::fromUtf8(" (*)");
+    QString head;
+    switch (kind) {
+    case FileDialogKind::OpenModel:
+        head = i18n::tr("dialog.filter.model") + QString::fromUtf8(" (*.pmx)");
+        break;
+    case FileDialogKind::OpenMotion:
+    case FileDialogKind::ExportBakedVmd:
+        head = i18n::tr("dialog.filter.motion") + QString::fromUtf8(" (*.vmd)");
+        break;
+    case FileDialogKind::OpenProject:
+    case FileDialogKind::SaveProject:
+        head = i18n::tr("dialog.filter.project") + QString::fromUtf8(" (*.project.json *.json)");
+        break;
+    }
+    return (head + QString::fromUtf8(";;") + all).toStdString();
+}
+
+std::string report_line(const FileDialogRequest &request, const std::string &filter, const std::string &source,
+                        const std::string &path) {
+    return std::string("[DIALOG] kind=") + file_dialog_kind_name(request.kind) + " filter=" + quote(filter) +
+           " source=" + source + " path=" + (path.empty() ? std::string("-") : quote(path));
 }
 
 std::string declared_options_text(const std::vector<std::string> &options) {
@@ -50,7 +88,7 @@ bool file_dialog_answer_is_usable(const FileDialogRequest &request, const std::s
     const QFileInfo info(QString::fromUtf8(path.c_str()));
     const auto fail = [&](const std::string &why) {
         if (error != nullptr)
-            *error = "[FAIL] file dialog (" + request.what + "): " + why;
+            *error = "[FAIL] file dialog (" + std::string(file_dialog_kind_name(request.kind)) + "): " + why;
         return false;
     };
     if (is_save_kind(request.kind)) {
@@ -168,14 +206,15 @@ ChoiceAnswer ask_a_question(const std::string &question, const std::vector<std::
 
 FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *answers) {
     FileDialogResult result;
+    const std::string filter = dialog_filter(request.kind);
     std::string path;
     if (answers != nullptr && answers->armed()) {
         std::string note;
         std::string error;
-        if (!answers->next_answer("file dialog injection", request.what, &path, &note, &error)) {
+        if (!answers->next_answer("file dialog injection", file_dialog_kind_name(request.kind), &path, &note, &error)) {
             result.source = "queue-exhausted";
             result.error = error;
-            result.report = report_line(request, result.source, std::string());
+            result.report = report_line(request, filter, result.source, std::string());
             return result;
         }
         result.from_queue = true;
@@ -184,7 +223,7 @@ FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *a
     } else if (!has_a_real_window()) {
         result.source = "offscreen";
         result.error =
-            "[FAIL] file dialog (" + request.what +
+            "[FAIL] file dialog (" + std::string(file_dialog_kind_name(request.kind)) +
             "): a REAL file dialog is required, but this is HEADLESS (platform=" +
             QGuiApplication::platformName().toStdString() +
             ") - under a headless platform a modal dialog is NEVER shown (nobody can click it and QFileDialog would wait forever,"
@@ -192,24 +231,24 @@ FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *a
             " 1) a headless test sets $MMDM_FILE_DIALOG_ANSWERS=<path>[;<path>...] to inject the answers"
             " (the only entry point is FileDialogAnswers); 2) under a real window (set QT_QPA_PLATFORM=windows)"
             " this one shows a real QFileDialog.";
-        result.report = report_line(request, result.source, std::string());
+        result.report = report_line(request, filter, result.source, std::string());
         return result;
     } else {
-        const QString caption = QString::fromUtf8(request.caption.c_str());
-        const QString filter = QString::fromUtf8(request.filter.c_str());
+        const QString caption = QString::fromStdString(dialog_caption(request.kind));
+        const QString qt_filter = QString::fromStdString(filter);
         QString chosen;
         if (is_save_kind(request.kind)) {
             chosen =
-                QFileDialog::getSaveFileName(nullptr, caption, QString::fromUtf8(request.suggested.c_str()), filter);
+                QFileDialog::getSaveFileName(nullptr, caption, QString::fromUtf8(request.suggested.c_str()), qt_filter);
         } else {
-            chosen = QFileDialog::getOpenFileName(nullptr, caption, QString(), filter);
+            chosen = QFileDialog::getOpenFileName(nullptr, caption, QString(), qt_filter);
         }
         if (chosen.isEmpty()) {
             result.source = "cancel";
-            result.error = "[FAIL] file dialog (" + request.what +
+            result.error = "[FAIL] file dialog (" + std::string(file_dialog_kind_name(request.kind)) +
                            "): the real dialog produced NO path (the user cancelled) - say so by name,"
                            " never pretend it succeeded (same rule as the injected queue: no-response is not green).";
-            result.report = report_line(request, result.source, std::string());
+            result.report = report_line(request, filter, result.source, std::string());
             return result;
         }
         path = chosen.toStdString();
@@ -220,12 +259,12 @@ FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *a
     if (!file_dialog_answer_is_usable(request, path, &why)) {
         result.source += "-rejected";
         result.error = why;
-        result.report = report_line(request, result.source, path);
+        result.report = report_line(request, filter, result.source, path);
         return result;
     }
     result.answered = true;
     result.path = path;
-    result.report = report_line(request, result.source, path);
+    result.report = report_line(request, filter, result.source, path);
     return result;
 }
 

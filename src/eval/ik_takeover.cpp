@@ -2,6 +2,7 @@
 
 #include "eval/ik_cli_text.h"
 #include "eval/ik_pose.h"
+#include "mmd/names.h"
 
 #include <algorithm>
 #include <string>
@@ -52,8 +53,8 @@ bool ik_takeover_resolve_subject(const IkConstraintGraph &graph, const DeformSke
     out_ik_bone = -1;
     const std::string token = ik_trim(raw_token);
     if (token.empty()) {
-        error = "no chain was named: --chain wants the IK bone's own name (e.g. the model's '左足ＩＫ'), a "
-                "constraint name, or a constraint index";
+        error = std::string("no chain was named: --chain wants the IK bone's own name (e.g. the model's '") +
+                mmd::names::kMmdBoneLeftLegIk + "'), a constraint name, or a constraint index";
         return false;
     }
     if (graph.constraints.empty()) {

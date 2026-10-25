@@ -190,10 +190,11 @@ std::string ik_solved_refusal_text(const DeformSkeleton &skeleton, const std::st
             "the folded ANIM rotation into DENSE link keys, so a consumer that only plays FK reproduces the pose "
             "(ticket 19 measured this fixture's collapsed fold at <= 2.3e-07).";
     if (kind == BoneKeyEditKind::Set) {
-        text += " --translation alone IS accepted here: MMD's IK only produces a LOCAL ROTATION on the link (its "
-                "goal is the IK bone's world POSITION), so the translation you give is carried by the key; a "
-                "ROTATION key is meaningful only on a frame where this IK is switched OFF (this motion's 表示枠 IK "
-                "track decides which frames those are -- with no record for it the default is ON on every frame).";
+        text +=
+            " --translation alone IS accepted here: MMD's IK only produces a LOCAL ROTATION on the link (its "
+            "goal is the IK bone's world POSITION), so the translation you give is carried by the key; a "
+            "ROTATION key is meaningful only on a frame where this IK is switched OFF (this motion's display-frame IK "
+            "track decides which frames those are -- with no record for it the default is ON on every frame).";
     }
     text += " Nothing was written.";
     return text;

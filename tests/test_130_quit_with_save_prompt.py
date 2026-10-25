@@ -75,11 +75,8 @@ DIALOG_LINE = re.compile(r"^\[DIALOG\] kind=(?P<kind>\S+) .* source=(?P<source>\
 #   注记印在哪一步由那条路决定（它是懒的：落在下一次调用的那一段里，末尾那次调用之后就没人印了），
 #   记账总是跟着那一次调用。两条读的是同一个事件，读谁都算；同一个路径只算一次。
 INJECTION_LINE = re.compile(r"^\[INFO\] file dialog injection:(?P<what>.+?) -> '(?P<path>[^']*)'")
-DIALOG_KINDS = {
-    "Save Project": "save-project",
-    "Import VMD: open a motion": "open-motion",
-    "Import PMX: open a model": "open-model",
-}
+# 注入队列那条 [INFO] 记的是 kind 名（会话层不再带一句英文 what：文案在语言目录里）。
+DIALOG_KINDS = {"save-project", "open-motion", "open-model"}
 STEP_LINE = re.compile(r"^\[STEP\] window op (?P<index>\d+) ")
 
 CLEAN = "clean"
@@ -179,7 +176,7 @@ def paths_asked(proc):
             if not match:
                 continue
             what = match.group("what").strip()
-            entry = {"kind": DIALOG_KINDS.get(what, "-"), "what": what, "source": "queue",
+            entry = {"kind": what if what in DIALOG_KINDS else "-", "what": what, "source": "queue",
                      "path": match.group("path"), "op": index}
             if (entry["kind"], entry["path"]) in seen:
                 continue

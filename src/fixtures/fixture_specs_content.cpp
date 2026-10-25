@@ -20,7 +20,7 @@
 #include "fixtures/fixture_specs.h"
 #include "fixtures/fixture_specs_builders.h"
 #include "fixtures/fixture_specs_makers.h"
-#include "fixtures/fixture_specs_texts.h"
+#include "mmd/names.h"
 
 namespace mmdm {
 namespace fixtures {
@@ -87,16 +87,16 @@ Fixture make_content_rich() {
     f.id = "content-rich";
     f.serves = "17,18,20,23,25,32,33,35,36,37";
     io::PmxFile &m = f.pmx;
-    m.model_name = "内容豊富";
+    m.model_name = mmd::names::kSampleModelContentRich;
     m.model_name_en = f.id;
     m.setting.bone_index_size = 2;
     m.setting.vertex_index_size = 2;
-    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
-    m.bones.push_back(make_bone("左足", "hip", 0, 0.5f, 0.75f, 0.0f));
-    m.bones.push_back(make_bone("左ひざ", "knee", 1, 0.5f, 0.42f, 0.0f));
-    m.bones.push_back(make_bone("左足首", "ankle", 2, 0.5f, 0.08f, 0.0f));
-    m.bones.push_back(make_bone("左つま先", "toe", 3, 0.5f, 0.02f, 0.15f));
-    io::PmxBone ik = make_bone("左足ＩＫ", "leg_ik", 0, 0.5f, 0.75f, 0.0f);
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneAllParent, "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneLeftLeg, "hip", 0, 0.5f, 0.75f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneLeftKnee, "knee", 1, 0.5f, 0.42f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneLeftAnkle, "ankle", 2, 0.5f, 0.08f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneLeftToe, "toe", 3, 0.5f, 0.02f, 0.15f));
+    io::PmxBone ik = make_bone(mmd::names::kMmdBoneLeftLegIk, "leg_ik", 0, 0.5f, 0.75f, 0.0f);
     ik.flags |= io::pmx_bone_flag::kIk;
     ik.ik_target_bone_index = 3;
     ik.ik_loop = 40;
@@ -116,27 +116,29 @@ Fixture make_content_rich() {
     hip_link.angle_limit = false;
     ik.ik_links.push_back(hip_link);
     m.bones.push_back(ik);
-    m.bones.push_back(make_bone("親", "append_parent", 0, 0.0f, 0.5f, 0.0f));
-    io::PmxBone rotate_child = make_bone("回転付与子", "rotate_child", 6, 0.0f, 1.0f, 0.0f);
+    m.bones.push_back(make_bone(mmd::names::kSampleBoneParent, "append_parent", 0, 0.0f, 0.5f, 0.0f));
+    io::PmxBone rotate_child =
+        make_bone(mmd::names::kSampleBoneRotationAppendChild, "rotate_child", 6, 0.0f, 1.0f, 0.0f);
     rotate_child.flags |= io::pmx_bone_flag::kAppendRotate;
     rotate_child.append_parent_index = 6;
     rotate_child.append_weight = 0.6f;
     m.bones.push_back(rotate_child);
-    io::PmxBone move_child = make_bone("移動付与子", "move_child", 7, 0.0f, 1.5f, 0.0f);
+    io::PmxBone move_child =
+        make_bone(mmd::names::kSampleBoneTranslationAppendChild, "move_child", 7, 0.0f, 1.5f, 0.0f);
     move_child.flags |= io::pmx_bone_flag::kAppendMove | io::pmx_bone_flag::kAppendRotate;
     move_child.append_parent_index = 7;
     move_child.append_weight = 0.35f;
     m.bones.push_back(move_child);
-    m.bones.push_back(make_bone("センター", "center", 0, 0.0f, 0.9f, 0.0f));
-    m.bones.push_back(make_bone("上半身", "upper", 9, 0.0f, 1.1f, 0.0f));
-    m.bones.push_back(make_bone("首", "neck", 10, 0.0f, 1.4f, 0.0f));
-    m.bones.push_back(make_bone("頭", "head", 11, 0.0f, 1.6f, 0.0f));
-    m.bones.push_back(make_bone("左腕", "arm_l", 10, 0.4f, 1.3f, 0.0f));
-    m.bones.push_back(make_bone("左ひじ", "elbow_l", 13, 0.8f, 1.2f, 0.0f));
-    m.bones.push_back(make_bone("左手首", "wrist_l", 14, 1.2f, 1.1f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneCenter, "center", 0, 0.0f, 0.9f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneUpperBody, "upper", 9, 0.0f, 1.1f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneNeck, "neck", 10, 0.0f, 1.4f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneHead, "head", 11, 0.0f, 1.6f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneLeftArm, "arm_l", 10, 0.4f, 1.3f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneLeftElbow, "elbow_l", 13, 0.8f, 1.2f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneLeftWrist, "wrist_l", 14, 1.2f, 1.1f, 0.0f));
     make_tube(m, 1, 4, 0.2f);
     m.textures.push_back("tex/fixture.png");
-    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_material(m, mmd::names::kSampleMaterialZero, static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
     f.measures = VmdSegment::kNone;
@@ -215,21 +217,21 @@ Fixture make_degenerate_clamp() {
     f.id = "degenerate-clamp";
     f.serves = "05,08";
     io::PmxFile &m = f.pmx;
-    m.model_name = "退化夾取";
+    m.model_name = mmd::names::kSampleModelDegenerateGrip;
     m.model_name_en = f.id;
     m.setting.bone_index_size = 1;
-    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
-    m.bones.push_back(make_bone("薄板", "plate", 0, 0.0f, 1.0f, 0.0f));
-    m.bones.push_back(make_bone("貫通球", "sphere", 0, 0.0f, 1.05f, 0.06f));
-    m.bones.push_back(make_bone("角減衰", "angular_clamp", 0, 3.0f, 1.0f, 0.0f));
-    m.bones.push_back(make_bone("線減衰", "linear_clamp", 0, 5.0f, 1.0f, 0.0f));
-    m.bones.push_back(make_bone("合法高", "legal_high", 0, 7.0f, 1.0f, 0.0f));
-    m.bones.push_back(make_bone("摩擦零", "zero_friction", 0, 9.0f, 1.0f, 0.0f));
-    m.bones.push_back(make_bone("巨質量", "huge_mass", 0, 11.0f, 1.0f, 0.0f));
-    m.bones.push_back(make_bone("動作元", "motion_holder", 0, 0.0f, 2.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kMmdBoneAllParent, "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleRigidBodyThinPlate, "plate", 0, 0.0f, 1.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleRigidBodyPiercingSphere, "sphere", 0, 0.0f, 1.05f, 0.06f));
+    m.bones.push_back(make_bone(mmd::names::kSampleRigidBodyAngularDamping, "angular_clamp", 0, 3.0f, 1.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleRigidBodyLinearDamping, "linear_clamp", 0, 5.0f, 1.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleRigidBodyLegalHigh, "legal_high", 0, 7.0f, 1.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleRigidBodyZeroFriction, "zero_friction", 0, 9.0f, 1.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleRigidBodyHugeMass, "huge_mass", 0, 11.0f, 1.0f, 0.0f));
+    m.bones.push_back(make_bone(mmd::names::kSampleBoneMotionHolder, "motion_holder", 0, 0.0f, 2.0f, 0.0f));
     make_tube(m, 1, 4, 0.2f);
     m.textures.push_back("tex/fixture.png");
-    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_material(m, mmd::names::kSampleMaterialZero, static_cast<std::int32_t>(m.indices.size()));
     add_test_vertex_morph(m);
     add_root_frame(m, true);
     f.measures = VmdSegment::kNone;
@@ -260,20 +262,20 @@ Fixture make_degenerate_clamp() {
         rb.mode = mode;
         m.rigid_bodies.push_back(rb);
     };
-    add_body("薄板", "plate", 1, io::PmxShape::Box, 0.3f, 0.3f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.5f,
-             io::PmxPhysicsMode::Static);
-    add_body("貫通球", "sphere", 2, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 0.0f, 1.05f, 0.06f, 0.0f, 0.0f, 0.0f, 0.0f,
-             0.5f, io::PmxPhysicsMode::Static);
-    add_body("角減衰", "angular_clamp", 3, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 3.0f, 0.5f, 0.0f, 1.0f, 0.05f, 2.0f,
-             0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
-    add_body("線減衰", "linear_clamp", 4, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 5.0f, 1.0f, 0.0f, 1.0f, 1.5f, 0.05f,
-             0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
-    add_body("合法高", "legal_high", 5, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 7.0f, 1.0f, 0.0f, 1.0f, 0.9999f, 0.99f,
-             0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
-    add_body("摩擦零", "zero_friction", 6, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 9.0f, 1.0f, 0.0f, 1.0f, 0.05f,
-             0.05f, 0.0f, 0.0f, io::PmxPhysicsMode::Dynamic);
-    add_body("巨質量", "huge_mass", 7, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 11.0f, 1.0f, 0.0f, 1e30f, 0.05f, 0.05f,
-             0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
+    add_body(mmd::names::kSampleRigidBodyThinPlate, "plate", 1, io::PmxShape::Box, 0.3f, 0.3f, 0.0f, 0.0f, 1.0f, 0.0f,
+             0.0f, 0.0f, 0.0f, 0.0f, 0.5f, io::PmxPhysicsMode::Static);
+    add_body(mmd::names::kSampleRigidBodyPiercingSphere, "sphere", 2, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 0.0f,
+             1.05f, 0.06f, 0.0f, 0.0f, 0.0f, 0.0f, 0.5f, io::PmxPhysicsMode::Static);
+    add_body(mmd::names::kSampleRigidBodyAngularDamping, "angular_clamp", 3, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f,
+             3.0f, 0.5f, 0.0f, 1.0f, 0.05f, 2.0f, 0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
+    add_body(mmd::names::kSampleRigidBodyLinearDamping, "linear_clamp", 4, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f,
+             5.0f, 1.0f, 0.0f, 1.0f, 1.5f, 0.05f, 0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
+    add_body(mmd::names::kSampleRigidBodyLegalHigh, "legal_high", 5, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 7.0f,
+             1.0f, 0.0f, 1.0f, 0.9999f, 0.99f, 0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
+    add_body(mmd::names::kSampleRigidBodyZeroFriction, "zero_friction", 6, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f,
+             9.0f, 1.0f, 0.0f, 1.0f, 0.05f, 0.05f, 0.0f, 0.0f, io::PmxPhysicsMode::Dynamic);
+    add_body(mmd::names::kSampleRigidBodyHugeMass, "huge_mass", 7, io::PmxShape::Sphere, 0.15f, 0.0f, 0.0f, 11.0f, 1.0f,
+             0.0f, 1e30f, 0.05f, 0.05f, 0.2f, 0.5f, io::PmxPhysicsMode::Dynamic);
 
     const std::string holder = original_bone_name(m, "motion_holder");
     io::VmdFile vmd;
@@ -312,12 +314,12 @@ Fixture make_two_key_attribution() {
     f.vmd_kind = VmdKind::kModelMotion;
     io::VmdFile vmd;
     vmd.version = 2;
-    vmd.model_name = "左脚ＩＫ";
+    vmd.model_name = mmd::names::kSampleModelLeftLegIk;
     const io::VmdBezier slow_start[4] = {curve(110, 10, 120, 120), curve(110, 10, 120, 120), curve(110, 10, 120, 120),
                                          curve(110, 10, 120, 120)};
     const io::VmdBezier hard_start[4] = {curve(10, 110, 20, 120), curve(10, 110, 20, 120), curve(10, 110, 20, 120),
                                          curve(10, 110, 20, 120)};
-    const std::string bone = "全ての親";
+    const std::string bone = mmd::names::kMmdBoneAllParent;
     io::VmdBoneKey k0 = bone_key(bone, 0, 0.0f, 0.0f, 0.0f);
     for (int c = 0; c < 4; ++c)
         k0.curve[c] = slow_start[c];
@@ -353,18 +355,18 @@ Fixture make_shrinkable_tail() {
         return out;
     };
     const std::vector<ContentBoneSchedule> schedule = {
-        {"左足ＩＫ", zero_then({300})},
-        {"センター", zero_then_end(frames_step(480, 540, 2))},
-        {"上半身", zero_then(frames_step(20, 600, 20))},
-        {"頭", zero_then_end({})},
-        {"左腕", zero_then(frames_step(50, 550, 50))},
-        {"左ひじ", zero_then(frames_step(40, 600, 40))},
-        {"左手首", zero_then({100, 250, 380, 500})},
-        {"全ての親", zero_then({310})},
-        {"左つま先", zero_then({310})},
-        {"首", zero_then({310})},
-        {"左ひざ", {0}},
-        {"左足首", {0}},
+        {mmd::names::kMmdBoneLeftLegIk, zero_then({300})},
+        {mmd::names::kMmdBoneCenter, zero_then_end(frames_step(480, 540, 2))},
+        {mmd::names::kMmdBoneUpperBody, zero_then(frames_step(20, 600, 20))},
+        {mmd::names::kMmdBoneHead, zero_then_end({})},
+        {mmd::names::kMmdBoneLeftArm, zero_then(frames_step(50, 550, 50))},
+        {mmd::names::kMmdBoneLeftElbow, zero_then(frames_step(40, 600, 40))},
+        {mmd::names::kMmdBoneLeftWrist, zero_then({100, 250, 380, 500})},
+        {mmd::names::kMmdBoneAllParent, zero_then({310})},
+        {mmd::names::kMmdBoneLeftToe, zero_then({310})},
+        {mmd::names::kMmdBoneNeck, zero_then({310})},
+        {mmd::names::kMmdBoneLeftKnee, {0}},
+        {mmd::names::kMmdBoneLeftAnkle, {0}},
     };
     const std::uint32_t kBadNameFrames[] = {605, 608};
     struct Pending {
@@ -397,7 +399,7 @@ Fixture make_shrinkable_tail() {
     });
     io::VmdFile vmd;
     vmd.version = 2;
-    vmd.model_name = "内容豊富";
+    vmd.model_name = mmd::names::kSampleModelContentRich;
     for (const Pending &item : pending) {
         io::VmdBezier curves[4];
         for (int c = 0; c < 4; ++c)
@@ -419,7 +421,7 @@ Fixture make_shrinkable_tail() {
     ik0.frame = 0;
     ik0.visible = true;
     io::VmdIkEnable enable0;
-    enable0.bone_name = "左足ＩＫ";
+    enable0.bone_name = mmd::names::kMmdBoneLeftLegIk;
     enable0.enabled = false;
     ik0.ik_enables.push_back(enable0);
     vmd.ik_keys.push_back(ik0);
@@ -431,7 +433,7 @@ Fixture make_shrinkable_tail() {
     ik2.frame = 610;
     vmd.ik_keys.push_back(ik2);
     io::VmdMorphKey morph;
-    morph.morph_name = kFixtureMorphName;
+    morph.morph_name = mmd::names::kSampleMorphTestPushUp;
     morph.frame = 615;
     morph.weight = 1.0f;
     vmd.morph_keys.push_back(morph);

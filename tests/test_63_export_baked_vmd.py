@@ -83,7 +83,7 @@ STATUS_LINE = re.compile(
     r"^\[STATUS\] window op (?P<index>\d+) path=(?P<path>\S*) from_queue=(?P<from_queue>[01]) "
     r"statusbar=(?P<statusbar>.*)$")
 DIALOG_LINE = re.compile(
-    r"^\[DIALOG\] kind=(?P<kind>\S+) what='(?P<what>.*?)' filter='(?P<filter>.*?)' "
+    r"^\[DIALOG\] kind=(?P<kind>\S+) filter='(?P<filter>.*?)' "
     r"source=(?P<source>\S+) path=(?P<path>.*)$")
 PRODUCT = re.compile(r"the product (?P<bytes>\d+) bytes sha256=(?P<sha>[0-9a-f]{64})")
 MOTION = re.compile(r"materialised (?P<bytes>\d+) bytes sha256=(?P<sha>[0-9a-f]{64}), the single encoder "
