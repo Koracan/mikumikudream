@@ -45,9 +45,10 @@ std::vector<OperatorParam> render_frame_params() {
          " the session's own display switches, so it refuses --axes by name instead of ignoring it",
          "", ParamType::Switch, kWayExecute},
         {"bones", false,
-         "draw the selected model's skeleton over it, a cross per joint plus the parent links, the IK"
-         " targets and the selected bone (default off); the headless entry only: the interactive entry"
-         " draws the session's own display switches, so it refuses --bones by name instead of ignoring it",
+         "draw the selected model's skeleton over it, a circle at a joint that cannot translate and a"
+         " square at one that can (both facing the camera), the IK targets and the selected bone"
+         " (default off); the headless entry only: the interactive entry draws the session's own display"
+         " switches, so it refuses --bones by name instead of ignoring it",
          "", ParamType::Switch, kWayExecute},
         {"output", true, "where the PNG is written (an empty path writes nothing); both entries write it", "",
          ParamType::Text, kWayInvoke | kWayExecute},

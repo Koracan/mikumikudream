@@ -450,10 +450,10 @@ const std::vector<SessionDecl> &session_decls() {
               " not naming it leaves the switch as it is; name at least one of the four",
               "", "", false, kWayInvoke, ParamType::Switch},
              {"bones",
-              "on = draw the selected model's skeleton over it (a cross per joint, the parent links,"
-              " the IK targets and the selected bone), off = leave that layer out (it is off unless"
-              " somebody names it), and not naming it leaves the switch as it is; name at least one"
-              " of the four",
+              "on = draw the selected model's skeleton over it (a circle at a joint that cannot"
+              " translate and a square at one that can, both facing the camera, the IK targets and the"
+              " selected bone), off = leave that layer out (it is off unless somebody names it), and"
+              " not naming it leaves the switch as it is; name at least one of the four",
               "", "", false, kWayInvoke, ParamType::Switch},
          },
          "switch the four display switches - the handles over the selected bone, the world grid, the"
