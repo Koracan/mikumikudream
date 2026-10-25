@@ -119,7 +119,8 @@ say("VIEW frame", view())
 say("STATE frame", cell())
 say("SAID private", said("time_display", zoom=31, scroll=2, filter="all"))
 say("STATE private", cell())
-say("SAID back", said("time_display", zoom=8, scroll=0, filter="with_keys"))
+say("SAID back", said("time_display", zoom=8, scroll=0, filter="selected"))
+say("VIEW back", view())
 say("SAID new", said("new_project"))
 say("VIEW reset", view())
 say("SAID open2", said("open_model", path=@MODEL@))
@@ -302,34 +303,33 @@ class TheTwoViewsReadOneRowModelTest(unittest.TestCase):
         self.assertGreater(len(shown.get("identities") or []), 0,
                            "the time view shows not one row with a session loaded: %r" % (shown,))
 
-    def test_the_default_filter_keeps_the_rows_with_keys_and_the_selected_one(self):
-        model = payload(self.proc, "ROWS", "all")
-        rows = model.get("rows") or []
-        wanted = set(row["identity"] for row in rows if row.get("key_frames"))
+    def test_the_default_filter_keeps_the_rows_the_structure_view_has_selected(self):
         shown = view(self.proc, "default")
-        self.assertIs(shown.get("filter_all"), False)
+        self.assertEqual(shown.get("filter"), "selected", "%r" % (shown,))
         self.assertEqual(shown.get("rows"), len(shown.get("identities") or []))
         self.assertGreater(len(shown.get("identities") or []), 0, "%r" % (shown,))
-        for identity in shown.get("identities") or []:
-            self.assertIn(identity, wanted,
-                          "the time view shows the row %r although it has no key and is not selected"
-                          % (identity,))
+        #   这一跑在这一格上还没有选中任何骨：可见行就是模型行那一行，不是一片空白，也不是全部行。
+        self.assertEqual(shown.get("identities"), ["model:0"],
+                         "with no bone selected the time view shows more than the model row: %r"
+                         % (shown.get("identities"),))
 
     def test_the_switch_shows_every_row_of_the_row_model_and_keeps_the_identities(self):
         model = payload(self.proc, "ROWS", "all")
         identities = [row["identity"] for row in model.get("rows") or []]
         self.assertIs(said(self.proc, "all").get("ok"), True, fold(text_of(self.proc)))
         every = view(self.proc, "all")
-        self.assertIs(every.get("filter_all"), True, "%r" % (every,))
+        self.assertEqual(every.get("filter"), "all", "%r" % (every,))
         self.assertEqual(every.get("identities"), identities,
-                         "with the filter off the time view shows something other than the row model's rows:"
+                         "on the widest level the time view shows something other than the row model's rows:"
                          " the row identities must not change with the filter")
         self.assertGreater(every.get("rows"), view(self.proc, "default").get("rows"),
                            "the switch did not add a single row")
         self.assertIs(said(self.proc, "keys").get("ok"), True)
-        back = view(self.proc, "keys")
+        self.assertEqual(view(self.proc, "keys").get("filter"), "with_keys")
+        back = view(self.proc, "back")
+        self.assertEqual(back.get("filter"), "selected", "the switch did not come back to the default level")
         self.assertEqual(back.get("identities"), view(self.proc, "default").get("identities"),
-                         "turning the filter back off did not give the same rows back")
+                         "coming back to the default level did not give the same rows back")
 
 
 class TheDiamondsSitOnWholeFramesTest(unittest.TestCase):
@@ -538,7 +538,7 @@ class TheWindowPrivateCellsTest(unittest.TestCase):
         self.assertEqual(int(second["scroll_frame"]), int(second["start_frame"]),
                          "a new session kept the old scroll: %r" % (second,))
         self.assertEqual(int(second["scroll_row"]), 0, "a new session kept the old row scroll: %r" % (second,))
-        self.assertIs(second.get("filter_all"), False, "a new session kept the old row filter: %r" % (second,))
+        self.assertEqual(second.get("filter"), "selected", "a new session kept the old row filter: %r" % (second,))
 
 
 class ThePanelAndTheRetiredSliderTest(unittest.TestCase):

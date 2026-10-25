@@ -69,6 +69,10 @@ WINDOW_COLD_START_BUDGETS = {
         " touched reads the three defaults back - a window reset is a second process, not a second call. ONE is"
         " that program's machine-readable exit: the operator's declaration is a link-time fact of the program"
         " that links the interface layer"),
+    "test_204_the_time_view_shows_the_selected_rows": (1, "the time view's row set: ONE launch of the window"
+        " program carries the whole string (no bone selected / one bone / three bones in two groups / the three"
+        " row levels / one refused level / a click on a diamond and its delete / a new session). Every reading is"
+        " that live panel's own row reading in a process that built the panel, and one script is one process"),
     "test_199_the_capability_table_lands": (2, "the capability table: TWO launches of the window program,"
         " and neither can share the other. ONE is a real window whose script reads the table's own reading and"
         " then clicks every menu cell once: what a menu row really lands on and whether the input entries answer"
@@ -760,6 +764,10 @@ WINDOW_HOST_REASONS = {
         " really done on one live session (that one's own cells before and after, and the project file it"
         " wrote). set_language exists only in the program that links the interface layer, so its rows are"
         " judged on that program as well",
+    "test_204_the_time_view_shows_the_selected_rows": "[window-run] what it judges is which rows a live grid"
+        " really shows and in what order: the row identities the panel reports after a selection, the level the"
+        " panel says it is on, the diamonds that follow from it, and the project file's bytes around a level"
+        " switch - a host with no window has no grid to lay rows out in and no selection to follow",
     "test_211_the_structure_columns_can_be_dragged": "[window-run] what it judges is a live widget's own state:"
         " the three column widths of the structure tree, which row names the object column cannot show whole and"
         " what hover text those rows carry, and the header's horizontal scrollbar - none of that exists where no"

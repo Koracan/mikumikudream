@@ -267,8 +267,10 @@ std::string the_time_display_refusal(const std::string &name, const Params &valu
     }
     if (values.count("filter") != 0) {
         const std::string filter = param_text(values, "filter");
-        if (filter != "all" && filter != "with_keys") {
-            return name + ": refusing: --filter must be all or with_keys (got '" + filter + "'); nothing was done";
+        RowFilter named = RowFilter::Selected;
+        if (!row_filter_named(filter, &named)) {
+            return name + ": refusing: --filter must be one of " + row_filter_names_text(" / ") + " (got '" + filter +
+                   "'); nothing was done";
         }
     }
     if (values.count("zoom") == 0 && values.count("scroll") == 0 && values.count("scroll_row") == 0 &&
@@ -896,19 +898,22 @@ OperatorResult run_the_time_display(MainWindow &window, const Params &values, co
         (void)param_integer(values, name, "scroll", &scroll);
     if (values.count("scroll_row") != 0)
         (void)param_integer(values, name, "scroll_row", &scroll_row);
-    if (values.count("filter") != 0)
-        filter = param_text(values, "filter") == "all" ? 1 : 0;
+    if (values.count("filter") != 0) {
+        RowFilter named = RowFilter::Selected;
+        (void)row_filter_named(param_text(values, "filter"), &named);
+        filter = static_cast<int>(named);
+    }
     const int changed = view->set_display(zoom, scroll, scroll_row, filter);
     const TimeView::Display now = view->display();
     OperatorResult out;
     out.ok = true;
-    out.log.assign(1, log_line(LogLevel::Ok,
-                               name + ": px_per_frame=" + std::to_string(now.px_per_frame) + " scroll_frame=" +
-                                   std::to_string(now.scroll_frame) + " scroll_row=" + std::to_string(now.scroll_row) +
-                                   " filter=" + (now.filter_all ? "all" : "with_keys") +
-                                   " (cells changed=" + std::to_string(changed) +
-                                   "); these three are this window's own way of showing the panel: not one"
-                                   " undo entry, not one byte of the project file"));
+    out.log.assign(
+        1, log_line(LogLevel::Ok, name + ": px_per_frame=" + std::to_string(now.px_per_frame) +
+                                      " scroll_frame=" + std::to_string(now.scroll_frame) + " scroll_row=" +
+                                      std::to_string(now.scroll_row) + " filter=" + row_filter_name(now.filter) +
+                                      " (cells changed=" + std::to_string(changed) +
+                                      "); these cells are this window's own way of showing the panel: not one"
+                                      " undo entry, not one byte of the project file"));
     out.data_json = time_view_reading_json(surface, view->live_reading(window.session()));
     window.session().note_what_this_call_did(name, out);
     return out;
@@ -1220,10 +1225,11 @@ std::vector<Operator> interface_input_operators() {
         }));
     ops.push_back(make_a_window_operator(
         kTimeDisplayOperatorName,
-        "set the time view's own three presentation cells - pixels per frame, the leftmost frame, the first"
-        " visible row - and its row filter (all rows, or only the selected row and the rows with keys); naming"
-        " none of them is refused. They are this window's own: no undo entry, no byte of the project file, and a"
-        " new session puts them back to their defaults",
+        "set the time view's own presentation cells - pixels per frame, the leftmost frame, the first visible"
+        " row - and its row filter (selected = the rows the structure view has selected together with their"
+        " groups and the model row, with_keys = the rows that have keys, all = every row of the row model);"
+        " naming none of them is refused. They are this window's own: no undo entry, no byte of the project file,"
+        " and a new session puts them back to their defaults",
         {OperatorParam{"zoom", false, "pixels per whole frame, a whole number above zero (the zoom)", "",
                        ParamType::Integer},
          OperatorParam{"scroll", false, "the leftmost frame column the grid shows, zero or more", "",
@@ -1231,9 +1237,9 @@ std::vector<Operator> interface_input_operators() {
          OperatorParam{"scroll_row", false, "the first row the grid shows, counted in visible rows, zero or more", "",
                        ParamType::Integer},
          OperatorParam{"filter", false,
-                       "all = show every row of the row model, with_keys = only the selected row"
-                       " and the rows that have keys (the default)",
-                       "all,with_keys", ParamType::Text}},
+                       "selected = only the rows the structure view has selected, plus their groups and the model"
+                       " row (the default), with_keys = the rows that have keys, all = every row of the row model",
+                       "selected,with_keys,all", ParamType::Text}},
         [the_name = std::string(kTimeDisplayOperatorName)](const Params &values, const InteractionContext *context) {
             return the_input_refusal(the_name, values, context);
         },

@@ -367,8 +367,12 @@ time_view.data	en	Frame %1: cache=%2 %3
 time_view.data	zh	帧 %1：cache=%2 %3
 time_view.filter_all	en	All rows
 time_view.filter_all	zh	全部行
-time_view.filter_all_tooltip	en	Show every row of the row model (off: only the selected row and the rows with keys)
-time_view.filter_all_tooltip	zh	显示行模型的每一行（关闭时只显示选中的行与有键的行）
+time_view.filter_all_tooltip	en	Which rows the time view shows: Selected rows = the rows selected in the structure view together with their groups and the model row, With keys = the rows that have a key, All rows = every row of the row model
+time_view.filter_all_tooltip	zh	时间视图显示哪些行：选中的行 = 结构视图里选中的那几行连同它们的组与模型行，有键的行 = 有键的那几行，全部行 = 行模型的每一行
+time_view.filter_selected	en	Selected rows
+time_view.filter_selected	zh	选中的行
+time_view.filter_with_keys	en	With keys
+time_view.filter_with_keys	zh	有键的行
 time_view.frame_tooltip	en	Frame number: type a whole frame number and press Enter to move the cursor there
 time_view.frame_tooltip	zh	帧号：键入整数帧号并回车，把游标移到那里
 time_view.no_session	en	No session: File -> New Project / Import PMX / VMD (the time view only reads the session; without one there are no rows and no keys)

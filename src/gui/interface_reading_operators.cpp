@@ -358,17 +358,16 @@ OperatorResult the_time_view(const Params &params, InteractionContext &ctx) {
     OperatorResult out;
     out.ok = true;
     out.data_json = time_view_reading_json(ctx.surface, reading);
-    out.log.assign(1,
-                   log_line(LogLevel::Ok,
-                            std::string(kTimeViewOperatorName) + ": the live time view shows " +
-                                std::to_string(reading.identities.size()) + " row(s) and " +
-                                std::to_string(reading.cells_total) + " diamond(s) at " +
-                                std::to_string(reading.px_per_frame) + " px per frame (scrolled to frame " +
-                                std::to_string(reading.scroll_frame) + "), its cursor line stands on frame " +
-                                std::to_string(reading.frame) + " at x=" + std::to_string(reading.line_x) +
-                                (reading.filter_all ? " and every row is shown"
-                                                    : " and only the selected row and the rows with keys are shown") +
-                                "; this is a reading: not one accounting line was written"));
+    out.log.assign(
+        1, log_line(LogLevel::Ok, std::string(kTimeViewOperatorName) + ": the live time view shows " +
+                                      std::to_string(reading.identities.size()) + " row(s) and " +
+                                      std::to_string(reading.cells_total) + " diamond(s) at " +
+                                      std::to_string(reading.px_per_frame) + " px per frame (scrolled to frame " +
+                                      std::to_string(reading.scroll_frame) + "), its cursor line stands on frame " +
+                                      std::to_string(reading.frame) + " at x=" + std::to_string(reading.line_x) +
+                                      "; the row filter is " + row_filter_name(reading.filter) +
+                                      " (the rows this panel shows are that filter's answer over the row model);"
+                                      " this is a reading: not one accounting line was written"));
     return out;
 }
 
@@ -562,7 +561,8 @@ std::vector<Operator> interface_reading_operators() {
                          "what the live time view holds right now: the row identities it shows in their own order,"
                          " how many of them are on screen, every diamond it draws (identity, frame, the pixel it"
                          " stands on), the cursor line's own pixel, and the three window-private cells (px per"
-                         " frame, the leftmost frame, the first visible row) plus the row filter",
+                         " frame, the leftmost frame, the first visible row) plus the row filter, which is one of"
+                         " selected / with_keys / all",
                          {}, &the_time_view),
         make_the_reading(kStructureViewOperatorName,
                          "what the live structure view holds right now: the row identities in its own order, how"

@@ -12,7 +12,6 @@
 #include <string>
 #include <vector>
 
-class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QResizeEvent;
@@ -24,6 +23,14 @@ namespace mmdm {
 namespace gui {
 
 class AppSession;
+
+//   时间视图的行过滤三档：只看选中的那几行（连同它们的组与模型行）、看有键的行（连同选中的那几行）、
+//   看全部行。名字的拼法只在这里一处，算子的拒绝与读数都读它。
+enum class RowFilter { Selected, WithKeys, All };
+
+const char *row_filter_name(RowFilter filter);
+bool row_filter_named(const std::string &name, RowFilter *out);
+std::string row_filter_names_text(const std::string &separator);
 
 //   格子那一半：行名一列，整数帧一列一列，有键的格子一个菱形，游标那一帧一条竖线。它不持有会话，
 //   画什么由外面交进来；点击只交出去"点到了哪一格"，谁去改会话不是它的事。
@@ -115,6 +122,8 @@ class TimeView : public QWidget {
     static const char *const kRangeName;
     static const char *const kTimeName;
     static const char *const kFilterName;
+    static const char *const kFilterKeysName;
+    static const char *const kFilterSelectedName;
     static const char *const kDataName;
     //   格子的两条滚动条：横向那条覆盖整条时间轴，纵向那条按可见行分页。
     static const char *const kHScrollName;
@@ -157,12 +166,12 @@ class TimeView : public QWidget {
         int px_per_frame = kDefaultPxPerFrame;
         int scroll_frame = 0;
         int scroll_row = 0;
-        bool filter_all = false;
+        RowFilter filter = RowFilter::Selected;
     };
     Display display() const;
     //   wanted 里为 -1 的那几格不动（只改被点名的那一格）。返回这一次真的变了的格数。
-    int set_display(int px_per_frame, int scroll_frame, int scroll_row, int filter_all);
-    bool filter_all() const { return filter_all_; }
+    int set_display(int px_per_frame, int scroll_frame, int scroll_row, int filter);
+    RowFilter filter() const { return filter_; }
     //   纵向滚动的下界：最后一页停在底部（不是停在最后一根骨，那会在下面留一片空白）。
     int last_scroll_row() const;
 
@@ -233,7 +242,7 @@ class TimeView : public QWidget {
         int px_per_frame = kDefaultPxPerFrame;
         int scroll_frame = 0;
         int scroll_row = 0;
-        bool filter_all = false;
+        RowFilter filter = RowFilter::Selected;
         int rows_on_screen = 0;
         int columns_on_screen = 0;
         std::vector<std::string> identities;
@@ -260,7 +269,8 @@ class TimeView : public QWidget {
   private:
     void apply_frame(int frame, bool sync_text);
     void refresh_labels();
-    void rebuild_rows(TimelineSession *live, const std::string &selected_row);
+    void rebuild_rows(TimelineSession *live);
+    void sync_filter_buttons();
     void sync_view();
     void sync_scrollbars();
     void follow_the_cursor();
@@ -277,7 +287,7 @@ class TimeView : public QWidget {
     QLineEdit *frame_edit_ = nullptr;
     QLabel *range_label_ = nullptr;
     QLabel *time_label_ = nullptr;
-    QCheckBox *filter_box_ = nullptr;
+    QToolButton *filter_buttons_[3] = {nullptr, nullptr, nullptr};
     QLabel *data_label_ = nullptr;
     QScrollBar *hscroll_ = nullptr;
     QScrollBar *vscroll_ = nullptr;
@@ -285,14 +295,14 @@ class TimeView : public QWidget {
     TimelineSession *session_ = nullptr;
     std::vector<Row> rows_;
     std::vector<int> visible_;
-    std::string selected_row_;
-    std::string row_model_selected_;
+    //   结构视图选中的那几行（没有选中任何骨时是模型行）：行过滤的前两档都读它。
+    std::vector<std::string> selected_rows_;
     int start_ = 0;
     int end_ = 0;
     int load_end_frame_ = 0;
     int frame_ = 0;
     bool playing_ = false;
-    bool filter_all_ = false;
+    RowFilter filter_ = RowFilter::Selected;
     int px_per_frame_ = kDefaultPxPerFrame;
     int scroll_frame_ = 0;
     int scroll_row_ = 0;

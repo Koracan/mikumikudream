@@ -15,7 +15,7 @@
 #include <QtGui/QPaintEvent>
 #include <QtGui/QResizeEvent>
 #include <QtGui/QWheelEvent>
-#include <QtWidgets/QCheckBox>
+#include <QtWidgets/QButtonGroup>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
@@ -37,11 +37,27 @@ const char *const TimeView::kFrameName = "mmdm_time_view_frame";
 const char *const TimeView::kRangeName = "mmdm_time_view_range";
 const char *const TimeView::kTimeName = "mmdm_time_view_time";
 const char *const TimeView::kFilterName = "mmdm_time_view_filter";
+const char *const TimeView::kFilterKeysName = "mmdm_time_view_filter_with_keys";
+const char *const TimeView::kFilterSelectedName = "mmdm_time_view_filter_selected";
 const char *const TimeView::kDataName = "mmdm_time_view_data";
 const char *const TimeView::kHScrollName = "mmdm_time_view_hscroll";
 const char *const TimeView::kVScrollName = "mmdm_time_view_vscroll";
 
 namespace {
+
+//   一档的三个名字：算子参数取的那一个（闭集的一处来源）、控件名、目录那一行的键。
+struct RowFilterDecl {
+    RowFilter filter;
+    const char *value;
+    const char *object_name;
+    const char *catalog_key;
+};
+
+const RowFilterDecl kRowFilters[3] = {
+    {RowFilter::Selected, "selected", TimeView::kFilterSelectedName, "time_view.filter_selected"},
+    {RowFilter::WithKeys, "with_keys", TimeView::kFilterKeysName, "time_view.filter_with_keys"},
+    {RowFilter::All, "all", TimeView::kFilterName, "time_view.filter_all"},
+};
 
 std::string plain(const QString &text) { return text.toUtf8().toStdString(); }
 
@@ -86,6 +102,34 @@ bool whole_frame(const QString &text, int *out) {
     return true;
 }
 
+}
+
+const char *row_filter_name(RowFilter filter) {
+    for (const RowFilterDecl &decl : kRowFilters) {
+        if (decl.filter == filter)
+            return decl.value;
+    }
+    return kRowFilters[0].value;
+}
+
+bool row_filter_named(const std::string &name, RowFilter *out) {
+    for (const RowFilterDecl &decl : kRowFilters) {
+        if (name == decl.value) {
+            *out = decl.filter;
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string row_filter_names_text(const std::string &separator) {
+    std::string out;
+    for (const RowFilterDecl &decl : kRowFilters) {
+        if (!out.empty())
+            out += separator;
+        out += decl.value;
+    }
+    return out;
 }
 
 TimeGrid::TimeGrid(QWidget *parent) : QWidget(parent) {
@@ -352,9 +396,15 @@ TimeView::TimeView(QWidget *parent) : QWidget(parent) {
     row->addWidget(time_label_);
 
     row->addStretch(1);
-    filter_box_ = new QCheckBox(this);
-    filter_box_->setObjectName(QString::fromUtf8(kFilterName));
-    row->addWidget(filter_box_);
+    QButtonGroup *filter_group = new QButtonGroup(this);
+    for (const RowFilterDecl &decl : kRowFilters) {
+        QToolButton *button = new QToolButton(this);
+        button->setObjectName(QString::fromUtf8(decl.object_name));
+        button->setCheckable(true);
+        filter_buttons_[static_cast<int>(decl.filter)] = button;
+        filter_group->addButton(button, static_cast<int>(decl.filter));
+        row->addWidget(button);
+    }
     outer->addLayout(row);
 
     QHBoxLayout *grid_row = new QHBoxLayout();
@@ -385,12 +435,7 @@ TimeView::TimeView(QWidget *parent) : QWidget(parent) {
     });
     QObject::connect(play_button_, &QToolButton::clicked, this, [this] { toggle_play(); });
     QObject::connect(frame_edit_, &QLineEdit::returnPressed, this, [this] { submit_frame_text(frame_edit_->text()); });
-    QObject::connect(filter_box_, &QCheckBox::toggled, this, [this](bool on) {
-        filter_all_ = on;
-        rebuild_rows(session_, row_model_selected_);
-        sync_view();
-        refresh_labels();
-    });
+    QObject::connect(filter_group, &QButtonGroup::idClicked, this, [this](int id) { set_display(-1, -1, -1, id); });
     grid_->set_cell_clicked([this](const std::string &identity, int frame) {
         if (cell_clicked_)
             cell_clicked_(identity, frame);
@@ -420,6 +465,7 @@ TimeView::TimeView(QWidget *parent) : QWidget(parent) {
             return;
         set_display(-1, -1, value, -1);
     });
+    sync_filter_buttons();
     retranslate();
     sync_view();
     refresh_labels();
@@ -434,9 +480,12 @@ void TimeView::retranslate() {
     }
     if (frame_edit_ != nullptr)
         frame_edit_->setToolTip(i18n::tr("time_view.frame_tooltip"));
-    if (filter_box_ != nullptr) {
-        filter_box_->setText(i18n::tr("time_view.filter_all"));
-        filter_box_->setToolTip(i18n::tr("time_view.filter_all_tooltip"));
+    for (const RowFilterDecl &decl : kRowFilters) {
+        QToolButton *button = filter_buttons_[static_cast<int>(decl.filter)];
+        if (button == nullptr)
+            continue;
+        button->setText(i18n::tr(decl.catalog_key));
+        button->setToolTip(i18n::tr("time_view.filter_all_tooltip"));
     }
     refresh_labels();
 }
@@ -451,16 +500,13 @@ void TimeView::attach_session(TimelineSession *session, int start_frame, int end
         px_per_frame_ = kDefaultPxPerFrame;
         scroll_frame_ = start_;
         scroll_row_ = 0;
-        filter_all_ = false;
+        filter_ = RowFilter::Selected;
         frame_text_error_.clear();
         last_followed_frame_ = -1;
-        if (filter_box_ != nullptr) {
-            const QSignalBlocker blocker(*filter_box_);
-            filter_box_->setChecked(false);
-        }
+        sync_filter_buttons();
     }
     frame_ = clamp_int(initial_frame, start_, end_);
-    rebuild_rows(session_, row_model_selected_);
+    rebuild_rows(session_);
     if (seek)
         apply_frame(frame_, true);
     else
@@ -478,12 +524,18 @@ void TimeView::refresh(AppSession &session) {
         attach_session(live, session.state().start_frame, session.state().end_frame,
                        session.state().frame >= 0 ? session.state().frame : session.state().start_frame, false);
     const AppState state = session.state();
-    row_model_selected_ = state.has_model
-                              ? (state.selected_bone >= 0 ? row_identity_text(RowKind::Bone, state.selected_bone)
-                                                          : row_identity_text(RowKind::Model, 0))
-                              : std::string();
+    //   结构视图选中的是一组骨；一根都没选中时"选中的那几行"就是模型行（行过滤那两档都读它）。
+    selected_rows_.clear();
+    if (state.has_model) {
+        if (state.selected_bone_indices.empty()) {
+            selected_rows_.push_back(row_identity_text(RowKind::Model, 0));
+        } else {
+            for (const int bone : state.selected_bone_indices)
+                selected_rows_.push_back(row_identity_text(RowKind::Bone, bone));
+        }
+    }
     if (live != nullptr)
-        rebuild_rows(live, row_model_selected_);
+        rebuild_rows(live);
     sync_view();
     refresh_labels();
 }
@@ -522,19 +574,15 @@ void TimeView::detach_session() {
     px_per_frame_ = kDefaultPxPerFrame;
     scroll_frame_ = 0;
     scroll_row_ = 0;
-    filter_all_ = false;
+    filter_ = RowFilter::Selected;
     last_followed_frame_ = -1;
-    selected_row_.clear();
-    row_model_selected_.clear();
+    selected_rows_.clear();
     rows_.clear();
     visible_.clear();
     frame_text_error_.clear();
     if (timer_ != nullptr && timer_->isActive())
         timer_->stop();
-    if (filter_box_ != nullptr) {
-        const QSignalBlocker blocker(*filter_box_);
-        filter_box_->setChecked(false);
-    }
+    sync_filter_buttons();
     sync_timer();
     report_ = Report{};
     sync_view();
@@ -694,11 +742,11 @@ TimeView::Display TimeView::display() const {
     out.px_per_frame = px_per_frame_;
     out.scroll_frame = scroll_frame_;
     out.scroll_row = scroll_row_;
-    out.filter_all = filter_all_;
+    out.filter = filter_;
     return out;
 }
 
-int TimeView::set_display(int px_per_frame, int scroll_frame, int scroll_row, int filter_all) {
+int TimeView::set_display(int px_per_frame, int scroll_frame, int scroll_row, int filter) {
     int changed = 0;
     if (px_per_frame >= 0) {
         const int wanted = clamp_int(px_per_frame, kMinPxPerFrame, kMaxPxPerFrame);
@@ -713,16 +761,13 @@ int TimeView::set_display(int px_per_frame, int scroll_frame, int scroll_row, in
         scroll_frame_ = wanted;
     }
     //   行过滤先落：它换掉的是可见行的集合，"最后一页停在底部"要按换完之后的那个集合算。
-    if (filter_all >= 0) {
-        const bool wanted = filter_all != 0;
-        if (wanted != filter_all_) {
+    if (filter >= 0) {
+        const RowFilter wanted = static_cast<RowFilter>(clamp_int(filter, 0, 2));
+        if (wanted != filter_) {
             ++changed;
-            filter_all_ = wanted;
-            if (filter_box_ != nullptr) {
-                const QSignalBlocker blocker(*filter_box_);
-                filter_box_->setChecked(wanted);
-            }
-            rebuild_rows(session_, row_model_selected_);
+            filter_ = wanted;
+            sync_filter_buttons();
+            rebuild_rows(session_);
         }
     }
     if (scroll_row >= 0) {
@@ -801,20 +846,42 @@ TimeView::FrameSubmission TimeView::submit_frame_text(const QString &text) {
 
 QString TimeView::frame_text() const { return frame_edit_ == nullptr ? QString() : frame_edit_->text(); }
 
-void TimeView::rebuild_rows(TimelineSession *live, const std::string &selected_row) {
-    selected_row_ = selected_row;
+void TimeView::rebuild_rows(TimelineSession *live) {
     RowModel model;
     if (live != nullptr)
         model = build_row_model(live->scene());
     rows_ = model.rows;
     visible_.clear();
-    for (std::size_t index = 0; index < rows_.size(); ++index) {
-        const Row &row = rows_[index];
-        const bool shown = filter_all_ || !row.key_frames.empty() || row.identity.text() == selected_row_;
-        if (shown)
+    switch (filter_) {
+    case RowFilter::Selected:
+        //   选中的那几行连同从模型行到它们的那条祖先链；一根骨都没选中时只剩模型行。
+        for (const int index : row_indices_with_ancestors(model, selected_rows_))
+            visible_.push_back(index);
+        break;
+    case RowFilter::WithKeys:
+        for (std::size_t index = 0; index < rows_.size(); ++index) {
+            const Row &row = rows_[index];
+            const bool selected =
+                std::find(selected_rows_.begin(), selected_rows_.end(), row.identity.text()) != selected_rows_.end();
+            if (selected || !row.key_frames.empty())
+                visible_.push_back(static_cast<int>(index));
+        }
+        break;
+    case RowFilter::All:
+        for (std::size_t index = 0; index < rows_.size(); ++index)
             visible_.push_back(static_cast<int>(index));
+        break;
     }
     scroll_row_ = clamp_scroll_row(scroll_row_);
+}
+
+//   三个按钮就是那一格的读者：档次换了它们跟着换，点哪一个都走 set_display 那一条路。
+void TimeView::sync_filter_buttons() {
+    for (const RowFilterDecl &decl : kRowFilters) {
+        QToolButton *button = filter_buttons_[static_cast<int>(decl.filter)];
+        if (button != nullptr)
+            button->setChecked(decl.filter == filter_);
+    }
 }
 
 void TimeView::sync_view() {
@@ -828,7 +895,7 @@ void TimeView::sync_view() {
     report_.zoom = px_per_frame_;
     report_.scroll_frame = scroll_frame_;
     report_.scroll_row = scroll_row_;
-    report_.filter_all = filter_all_;
+    report_.filter_all = filter_ == RowFilter::All;
     report_.line_x = grid_->line_x();
     sync_scrollbars();
 }
@@ -986,7 +1053,7 @@ TimeView::LiveReading TimeView::live_reading(AppSession &session) const {
         out.vscroll.page_step = vscroll_->pageStep();
         out.vscroll.value = vscroll_->value();
     }
-    out.filter_all = filter_all_;
+    out.filter = filter_;
     const AppSelectedKey key = session.selected_key();
     out.selected_key_present = key.present;
     out.selected_key_row = key.row;
@@ -1069,8 +1136,8 @@ std::string time_view_reading_json(const std::string &surface, const TimeView::L
            json::integer(reading.line_x) + "," + json::quote("px_per_frame") + ":" +
            json::integer(reading.px_per_frame) + "," + json::quote("scroll_frame") + ":" +
            json::integer(reading.scroll_frame) + "," + json::quote("scroll_row") + ":" +
-           json::integer(reading.scroll_row) + "," + json::quote("filter_all") + ":" +
-           (reading.filter_all ? "true" : "false") + "," + json::quote("rows_on_screen") + ":" +
+           json::integer(reading.scroll_row) + "," + json::quote("filter") + ":" +
+           json::quote(row_filter_name(reading.filter)) + "," + json::quote("rows_on_screen") + ":" +
            json::integer(reading.rows_on_screen) + "," + json::quote("columns_on_screen") + ":" +
            json::integer(reading.columns_on_screen) + "," + json::quote("rows") + ":" +
            json::integer(static_cast<long long>(reading.identities.size())) + "," + json::quote("identities") + ":" +

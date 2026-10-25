@@ -56,6 +56,9 @@ struct RowModel {
 };
 
 RowModel build_row_model(const Scene &scene);
+//   这几行连同从模型行到它们的那条祖先链（模型 -> 组 -> 骨）：下标按行模型里的顺序给出，不重复。
+//   "祖先"只读 Row::parent，行身份与行序都不参与。
+std::vector<int> row_indices_with_ancestors(const RowModel &model, const std::vector<std::string> &identities);
 std::string row_model_json(const RowModel &model);
 const Row *find_row(const RowModel &model, const RowIdentity &identity);
 const Row *find_row(const RowModel &model, const std::string &identity_text);

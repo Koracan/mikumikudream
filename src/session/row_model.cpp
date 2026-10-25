@@ -377,6 +377,31 @@ RowModel build_row_model(const Scene &scene) {
     return model;
 }
 
+std::vector<int> row_indices_with_ancestors(const RowModel &model, const std::vector<std::string> &identities) {
+    std::map<std::string, int> index_of;
+    for (std::size_t index = 0; index < model.rows.size(); ++index) {
+        const std::string text = model.rows[index].identity.text();
+        index_of.emplace(text, static_cast<int>(index));
+    }
+    std::vector<bool> wanted(model.rows.size(), false);
+    for (const std::string &identity : identities) {
+        std::string cursor = identity;
+        while (!cursor.empty()) {
+            const auto found = index_of.find(cursor);
+            if (found == index_of.end() || wanted[static_cast<std::size_t>(found->second)])
+                break;
+            wanted[static_cast<std::size_t>(found->second)] = true;
+            cursor = model.rows[static_cast<std::size_t>(found->second)].parent;
+        }
+    }
+    std::vector<int> out;
+    for (std::size_t index = 0; index < wanted.size(); ++index) {
+        if (wanted[index])
+            out.push_back(static_cast<int>(index));
+    }
+    return out;
+}
+
 const Row *find_row(const RowModel &model, const RowIdentity &identity) {
     for (const Row &row : model.rows) {
         if (row.identity.text() == identity.text())
