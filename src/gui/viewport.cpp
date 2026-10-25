@@ -822,6 +822,17 @@ void Viewport::keyPressEvent(QKeyEvent *event) {
         return;
     }
     const int key = event->key();
+    if (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Space) {
+        //   回车确认：这一条拖拽到此为止（候选姿态留在会话里），把它写成键的是窗口那一条动作。
+        if (gizmo_->dragging())
+            gizmo_->release();
+        modal_dragging_ = false;
+        gizmo_events_.events += 1;
+        if (confirm_)
+            confirm_();
+        event->accept();
+        return;
+    }
     if (key == Qt::Key_G || key == Qt::Key_R) {
         if (gizmo_->dragging())
             gizmo_->cancel_drag(); // 再按一次是换成另一种拖拽，不是叠上去
@@ -836,11 +847,6 @@ void Viewport::keyPressEvent(QKeyEvent *event) {
             event->accept();
             return;
         }
-        if (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Space) {
-            confirm_modal_gizmo();
-            event->accept();
-            return;
-        }
         if (key == Qt::Key_X || key == Qt::Key_Y || key == Qt::Key_Z) {
             modal_axis_ = key == Qt::Key_X ? 'x' : (key == Qt::Key_Y ? 'y' : 'z');
             gizmo_->cancel_drag();
@@ -848,6 +854,12 @@ void Viewport::keyPressEvent(QKeyEvent *event) {
             event->accept();
             return;
         }
+    }
+    if (key == Qt::Key_Escape && gizmo_->holding_a_candidate()) {
+        //   Esc 丢掉候选姿态：指针那条路松手之后它还在会话里握着，这一步不写任何东西，撤销栈也不动。
+        cancel_modal_gizmo();
+        event->accept();
+        return;
     }
     QRhiWidget::keyPressEvent(event);
 }

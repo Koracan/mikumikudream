@@ -309,6 +309,8 @@ class GizmoSession {
     GizmoOpResult begin_modal(GizmoHandleMode mode, const GizmoDragSpec &spec, float px, float py);
     //   取消这次拖拽：什么都不写，姿态停在拖拽之前。
     GizmoOpResult cancel_drag();
+    //   手上有没有候选姿态：两条拖拽路上 Esc 都要能丢掉它，视口那条按键路与按键那条路读的是这一格。
+    bool holding_a_candidate() const { return timeline_ != nullptr && timeline().has_gesture_override(); }
 
     ViewportScene assemble_upload_scene(int frame, int width, int height, std::string *error);
     GizmoUploadEvidence upload_evidence(int frame, int width, int height);
@@ -393,6 +395,11 @@ class GizmoSession {
     bool move_snapped_ = false;
     std::string move_axis_name_;
     Vec3 move_axis_vector_;
+    //   这一条拖拽压上去之前的那一份姿态：写键那一下的 before/after 两头分别属于按下与回车，
+    //   候选姿态在两者之间一直压在求值上，所以"它压上去之前"只能在按下那一刻读。
+    int candidate_seed_bone_ = -1;
+    std::string candidate_seed_pose_sha256_;
+    std::string candidate_seed_bone_world_;
     //   上传证据那一份装配的常驻输出：同一个对象每一拍原地覆写，不每次新建第二份。
     ViewportAssembly gesture_assembly_;
 };

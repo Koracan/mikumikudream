@@ -498,21 +498,43 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
         self.assertIn("transform_sha256", text)
 
 
+def keypose_after(the_ops, frame=0, name="drags"):
+    """一次手势 = 拖 + 回车：先跑一遍拿到那一串像素拾到的骨头名，再把 keypose:<骨>:<帧> 接在它后面。"""
+    first, first_dump = gizmo_dump(name + "-first.json", the_ops)
+    if first_dump is None:
+        raise AssertionError("the first run did not land in the JSON: %s" % text_of(first))
+    bone = ""
+    for op in first_dump["results"]:
+        if op.get("bone_name"):
+            bone = op["bone_name"]
+            break
+    if not bone:
+        raise AssertionError("not one op of the first run picked a bone: %r" % (first_dump["results"],))
+    return gizmo_dump(name + "-confirmed.json", list(the_ops) + ["keypose:%s:%d" % (bone, frame)])
+
+
 class WriteBackSeamTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         global MODEL
         MODEL = require_miku()
         os.makedirs(TMP, exist_ok=True)
-        cls.proc, cls.dump = gizmo_dump("writeback.json", DRAGS_AFTER_A_TRANSLATE)
+        cls.proc, cls.dump = keypose_after(DRAGS_AFTER_A_TRANSLATE, name="writeback")
+        cls.written = len(DRAGS_AFTER_A_TRANSLATE)
 
     def test_write_back_goes_through_the_operator_and_lands(self):
         code, named = the_answer(self.proc, self.dump, "the write-back drags")
         self.assertEqual(code, 0, named)
         self.assertFalse(self.dump["edit_unchanged"],
-                         "after the drag the read-only digest of the edit data did not change -- the edit did not land (either the operator never ran or it was refused)")
+                         "after the Return the read-only digest of the edit data did not change -- the edit did not land (either the operator never ran or it was refused)")
         self.assertNotEqual(self.dump["edit_before_sha256"], self.dump["edit_after_sha256"])
-        for op in self.dump["results"]:
+        for op in self.dump["results"][:self.written]:
+            self.assertFalse(op["edit"]["attempted"],
+                             "op %d is a release that reached the write-back seam: a release only ends the drag"
+                             % op["index"])
+            self.assertEqual(op["undo_depth"], 0, "op %d put something on the undo stack" % op["index"])
+        touched = 0
+        for op in self.dump["results"][self.written:]:
             edit = op["edit"]
             self.assertTrue(edit["attempted"], "op %d does not go through the write-back seam at all" % op["index"])
             self.assertEqual(edit["operator"], "motion_set_key", "the name of the operator that wrote back is not the pinned one")
@@ -532,15 +554,24 @@ class WriteBackSeamTest(unittest.TestCase):
             self.assertTrue(op["range_recomputed"])
             self.assertEqual(op["stale_max_frame_after"], "",
                              "after the session recompute the independent criterion still shouts stale => the recompute is wrong")
+            touched += 1
+        self.assertEqual(touched, 1, "the Return wrote %d time(s) in one gesture" % touched)
 
     def test_bypass_injection_is_caught_and_named(self):
-        proc, dump = gizmo_dump("writeback-bypass.json", DRAGS[:1], env={"MMDM_EDIT_BYPASS": "direct-write"})
+        drag = DRAGS[:1]
+        first, first_dump = gizmo_dump("writeback-bypass-first.json", drag)
+        bone = (first_dump["results"][0].get("bone_name") or "") if first_dump else ""
+        self.assertTrue(bone, "the drag picked no bone name: %s" % text_of(first))
+        proc, dump = gizmo_dump("writeback-bypass.json", drag + ["keypose:%s:0" % bone],
+                                env={"MMDM_EDIT_BYPASS": "direct-write"})
         code, combined = the_answer(proc, dump, "the drag with $MMDM_EDIT_BYPASS=direct-write")
         self.assertEqual(code, 1, combined)
         self.assertIn("MMDM_EDIT_BYPASS", combined)
         self.assertIn("BYPASS", combined)
         self.assertTrue(dump["violation"], "the dump does not record this violation")
-        op = dump["results"][0]
+        self.assertFalse(dump["results"][0]["edit"]["attempted"],
+                         "the release of the drag reached the write-back seam")
+        op = dump["results"][1]
         self.assertTrue(op["edit"]["bypassed"])
         self.assertTrue(op["edit"]["wrote_edit"])
         self.assertFalse(dump["edit_unchanged"], "the bypassing run did not even change the edit data (did the injection not take?)")

@@ -710,7 +710,7 @@ AppState AppSession::state() const {
     state.load_end_frame = meta.end_frame;
     state.frame = session_->display_frame();
     state.world_frame = session_->world_frame();
-    state.gesture_bone = session_->gesture_override().bone;
+    state.gesture_bones = candidate_bone_names();
     state.undo_depth = session_->undo_depth();
     state.undo_cursor = session_->undo_cursor();
     state.bones = scene.models.empty() ? 0 : scene.models[0].skeleton.bones.size();
@@ -726,6 +726,20 @@ AppState AppSession::state() const {
     else if (injected_dirty == "on")
         state.dirty = true;
     return state;
+}
+
+std::vector<std::string> AppSession::candidate_bone_names() const {
+    std::vector<std::string> names;
+    if (session_ == nullptr || session_->scene().models.empty())
+        return names;
+    const GestureOverride &candidate = session_->gesture_override();
+    if (!candidate.holds())
+        return names;
+    const DeformSkeleton &skeleton = session_->scene().models[0].skeleton;
+    if (static_cast<std::size_t>(candidate.bone) >= skeleton.bones.size())
+        return names;
+    names.push_back(skeleton.bones[static_cast<std::size_t>(candidate.bone)].name);
+    return names;
 }
 
 std::string AppSession::state_text() const { return describe_state(state()); }
@@ -781,6 +795,16 @@ AppOutcome AppSession::finish(AppOutcome outcome, TheCallWrites it_writes) {
         return std::string(outcome.ok ? "[OK]" : "[FAIL]") + " " + outcome.command + ": " + outcome.message + " | " +
                describe_state(outcome.state);
     };
+    //   候选姿态待落笔：它不是一次编辑（不脏、不进撤销栈），但读了状态行的人要能看见它。
+    const std::vector<std::string> candidates = candidate_bone_names();
+    if (!candidates.empty()) {
+        const std::string sentence =
+            std::to_string(candidates.size()) +
+            (candidates.size() == 1 ? " bone holds a candidate pose" : " bones hold candidate poses") +
+            " that waits to be keyed: Return writes it, Esc drops it";
+        outcome.product_summary =
+            outcome.product_summary.empty() ? sentence : outcome.product_summary + "; " + sentence;
+    }
     outcome.state = state();
     {
         PhaseTimer timer(Phase::StateAndLog);

@@ -92,6 +92,7 @@ class Viewport : public QRhiWidget {
     void set_pixels_moved_callback(std::function<void()> callback) { pixels_moved_ = std::move(callback); }
 
     //   一条指针 / 键盘事件的结果交回窗口：状态栏、面板与重画都在窗口那一层（控件只跑状态机）。
+    void set_confirm_callback(std::function<void()> callback) { confirm_ = std::move(callback); }
     void set_gizmo_outcome_callback(std::function<void(const GizmoOpResult &)> callback) {
         gizmo_outcome_ = std::move(callback);
     }
@@ -161,6 +162,8 @@ class Viewport : public QRhiWidget {
     GizmoMouseDelivery gizmo_delivery_ = GizmoMouseDelivery::Direct;
     std::string delivery_failure_;
     std::function<void(const GizmoOpResult &)> gizmo_outcome_;
+    //   回车确认：视口收下这个键（与 G / R / Esc 同一处），落笔那一条动作归窗口 —— 视口自己没有会话。
+    std::function<void()> confirm_;
     bool modal_dragging_ = false;
     bool modal_rotate_ = false;
     char modal_axis_ = 0;

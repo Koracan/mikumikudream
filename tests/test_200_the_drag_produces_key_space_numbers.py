@@ -111,14 +111,49 @@ def pivot_pixels(quat):
     return pixel_of_a_pose(dump, -1)
 
 
+#   写键那一下才有的那几格：手势的两头（before/after）、交给写回的那份键与它的形状。
+WRITE_ONLY_FIELDS = ("transform", "transform_sha256", "bone_world_before", "bone_world_after",
+                     "pose_before_sha256", "pose_after_sha256", "pose_changed", "edit", "edit_transform_given",
+                     "edit_transform", "edit_has_translation", "edit_has_rotation", "range_recomputed",
+                     "stale_max_frame_after")
+
+
+def one_gesture(text, dump):
+    """一次手势 = 拖 + 回车：松手那一格报它摆到的那一份数，回车那一格报写下去的那一份键。"""
+    released = dump["results"][-2]
+    written = dump["results"][-1]
+    if written.get("kind") != "keypose":
+        raise AssertionError("the ops this run was given do not end on the Return: %s" % text)
+    merged = dict(released)
+    for field in WRITE_ONLY_FIELDS:
+        if field in written:
+            merged[field] = written[field]
+    merged["ok"] = bool(released.get("ok") and written.get("ok"))
+    merged["released"] = released
+    merged["written"] = written
+    return merged
+
+
+def gesture(name, ops, env_overrides=None):
+    """一次手势 = 拖 + 回车：先跑一遍拿到那串像素拾到的骨头，再把 keypose:<骨>:<帧> 接在它后面。"""
+    first, first_dump = gizmo_dump(name + ".picked", ops, env_overrides=env_overrides)
+    if first_dump is None:
+        raise AssertionError("no report was written: %s" % text_of(first))
+    bone = (first_dump["results"][-1].get("bone_name") or "") if first_dump["results"] else ""
+    if not bone:
+        raise AssertionError("the gesture picked no bone at all: %s" % text_of(first))
+    proc, dump = gizmo_dump(name, list(ops) + ["keypose:%s:%d" % (bone, FRAME)],
+                            env_overrides=env_overrides)
+    if dump is None:
+        raise AssertionError("no report was written: %s" % text_of(proc))
+    return text_of(proc), one_gesture(text_of(proc), dump)
+
+
 def drag(ops_name, quat, op_text, env_overrides=None):
     px, py = pivot_pixels(quat)
     ops = with_parent(quat, ["select:%d" % CHILD_BONE,
                              op_text % (px, py, px + DRAG_PIXELS, py)])
-    proc, dump = gizmo_dump(ops_name, ops, env_overrides=env_overrides)
-    if dump is None:
-        raise AssertionError("no report was written:\n%s" % text_of(proc))
-    return text_of(proc), dump["results"][-1]
+    return gesture(ops_name, ops, env_overrides=env_overrides)
 
 
 def close(a, b, what):
@@ -202,11 +237,10 @@ class TheDragProducesKeySpaceNumbers(unittest.TestCase):
         text = text_of(proc)
         self.assertIsNotNone(probe, text)
         px, py = pixel_of_a_pose(probe, -1)
-        proc, dump = gizmo_dump("drag-root.json",
-                                ["select:%d" % ROOT_BONE,
-                                 "drag:translate_x:world:axis:0:%r,%r:%r,%r" % (px, py, px + DRAG_PIXELS, py)])
-        text = text_of(proc)
-        result = dump["results"][-1]
+        text, result = gesture("drag-root.json",
+                                 ["select:%d" % ROOT_BONE,
+                                  "drag:translate_x:world:axis:0:%r,%r:%r,%r"
+                                  % (px, py, px + DRAG_PIXELS, py)])
         self.assertTrue(result["ok"], text)
         before = world_of(result["bone_world_before"])
         after = world_of(result["bone_world_after"])
@@ -220,12 +254,10 @@ class TheDragProducesKeySpaceNumbers(unittest.TestCase):
 
     def test_F_a_world_axis_rotation_lands_conjugated_by_the_parents_world_rotation(self):
         px, py = pivot_pixels(HALF_TURN)
-        proc, dump = gizmo_dump("rotate-half.json",
+        text, result = gesture("rotate-half.json",
                                 with_parent(HALF_TURN, ["select:%d" % CHILD_BONE,
                                                         "drag:rotate_x:world:axis:0:%r,%r:%r,%r"
                                                         % (px, py, px, py + DRAG_PIXELS)]))
-        text = text_of(proc)
-        result = dump["results"][-1]
         self.assertTrue(result["ok"], text)
         angle = float(result["amount"])
         self.assertNotEqual(angle, 0.0, "the rotation drag turned nothing | %s" % text)

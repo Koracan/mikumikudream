@@ -30,8 +30,6 @@ GizmoOpResult GizmoSession::press(float px, float py) {
         result.error = error;
         return result;
     }
-    //   切选择清空手势覆盖：候选姿态说的是某根骨上的那一份姿态。
-    timeline().clear_gesture_override();
     Ray ray;
     if (!pixel_ray(px, py, &ray, &error)) {
         result.error = error;
@@ -101,6 +99,8 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     const Bone &selected_bone = skeleton.bones[static_cast<std::size_t>(selected)];
     drag_spec_ = spec;
     drag_start_ = GizmoTransform{key_space_translation(pose), key_space_rotation(pose)};
+    candidate_seed_bone_ = selected;
+    candidate_seed_pose_sha256_ = pose_digest_at(request_.frame, selected, &candidate_seed_bone_world_);
     //   键空间那一份换算的另一个输入：按下那一刻父骨的世界旋转（整条手势不变）。
     drag_parent_world_ = parent_world_rotation(selected);
     transform_ = drag_start_;
@@ -398,17 +398,21 @@ GizmoOpResult GizmoSession::cancel_drag() {
     GizmoOpResult result = prepare_result("cancel", -1);
     result.bone = selected_bone();
     result.bone_name = selected_bone_name();
-    if (!dragging_) {
-        result.error = "[FAIL] gizmo: no drag is in progress - there is nothing to cancel";
+    if (!dragging_ && !timeline().has_gesture_override()) {
+        result.error =
+            "[FAIL] gizmo: no drag is in progress and no candidate pose is held - there is nothing to cancel";
         return result;
     }
     dragging_ = false;
     drag_violated_ = false;
     transform_ = drag_start_;
-    //   取消清空手势覆盖：候选姿态从此不存在，画面回到编辑数据的那一份。
+    candidate_seed_bone_ = -1;
+    candidate_seed_pose_sha256_.clear();
+    candidate_seed_bone_world_.clear();
+    //   取消丢掉候选姿态（拖拽还在也好、松手之后还握着也好）：画面回到编辑数据的那一份。
     timeline().clear_gesture_override();
     result.ok = true;
-    note("[INFO] gizmo: the drag was cancelled - nothing was written, the pose is what it was before the press");
+    note("[INFO] gizmo: the candidate pose was dropped - nothing was written, the pose is the one the keys put there");
     return result;
 }
 
@@ -521,7 +525,6 @@ void GizmoSession::refuse_the_write(GizmoOpResult &result, const std::string &wh
 }
 
 GizmoOpResult GizmoSession::release() {
-    EditGesture gesture(timeline().undo_stack(), "drag-release");
     GizmoOpResult result = prepare_result("release", -1);
     if (!dragging_) {
         result.error = "[FAIL] gizmo: no drag is in progress - a press is required before a release";
@@ -530,99 +533,32 @@ GizmoOpResult GizmoSession::release() {
     dragging_ = false;
     const int live = timeline().display_frame();
     if (the_frame_change_took_the_gesture(live)) {
-        //   用户自己点了另一帧、而指针还没抬：这一条手势不落在另一帧上（覆盖已经在会话那一处被收走，
-        //   画面是编辑数据那一份）。什么都不写。
-        result.error = "[FAIL] gizmo: no key is written: this drag was cancelled by a frame change (the session"
-                       " stands at frame " +
+        //   用户自己点了另一帧、而指针还没抬：候选姿态已经在会话那一处被收走，这一次松手什么都不留、也不写。
+        result.error = "[FAIL] gizmo: this drag was cancelled by a frame change (the session stands at frame " +
                        std::to_string(live) + ", the drag stood on frame " + std::to_string(request_.frame) +
-                       "): a candidate pose belongs to the frame it was on; NOTHING was written";
+                       "): a candidate pose belongs to the frame it was on, so this drag leaves none;"
+                       " NOTHING was written";
         return result;
     }
-    //   松手写在站的那一帧上：播放中拖过几拍之后，会话的游标已经不在按下那一帧上了。
+    //   松手只结束这一次拖拽：候选姿态留在会话里（求值照旧读它，画面就停在它上面），写键的是回车那一下。
     land_on_the_displayed_frame();
-    if (selection_.bones.empty()) {
-        result.error = "[FAIL] gizmo: no bone is selected at release (the state machine is out of step)";
-        return result;
-    }
-    const int selected = selection_.bones.front();
-    const Scene &scene = timeline().scene();
-    const DeformSkeleton &skeleton = scene.models[0].skeleton;
-    const std::string bone_name = skeleton.bones[static_cast<std::size_t>(selected)].name;
-
-    //   松手 = 落一次笔：覆盖交还给编辑数据，此后它不再存在（重放、整模型摘要与上传证据都只在这一下发生）。
-    timeline().clear_gesture_override();
     result.transform = transform_;
     result.transform_sha256 = gizmo_transform_sha256(transform_);
-    result.bone = selected;
-    result.bone_name = bone_name;
+    result.bone = selected_bone();
+    result.bone_name = selected_bone_name();
     result.frame = request_.frame;
-    result.pose_before_sha256 = pose_digest_at(request_.frame, selected, &result.bone_world_before);
-
-    //   物理驱动的骨允许拖（画面照跟），写键时点名拒绝：物理下的姿态不会复现，写一个键就是写一句没人兑现的话。
-    if (the_pose_is_physics_driven(selected)) {
-        refuse_the_write(result,
-                         physics_driven_refusal_text(skeleton, selected, static_cast<FrameIndex>(request_.frame)));
-        fill_range_after_edit(result);
-        return result;
-    }
-
-    const bool rotates = gizmo_handle_is_rotate(drag_spec_.handle);
-    const TakeoverSubject subject = takeover_subject_of(bone_name, request_.frame);
-    result.takeover_considered = subject.is_ik_bone;
-    result.takeover_ik_off = subject.is_ik_bone && !subject.ik_on_at_frame;
-    if (subject.is_ik_bone && rotates) {
-        refuse_takeover(result,
-                        rotate_handle_refusal_text(skeleton, subject.ik_bone, static_cast<FrameIndex>(request_.frame)));
-        fill_range_after_edit(result);
-        return result;
-    }
-    if (subject.is_ik_bone && !subject.ik_on_at_frame) {
-        refuse_takeover(result, subject.ik_off_message);
-        fill_range_after_edit(result);
-        return result;
-    }
-    EditRequest edit;
-    edit.kind = EditKind::Set;
-    edit.frame = request_.frame;
-    edit.bone = selected;
-    edit.bone_name = bone_name;
-    edit.transform = transform_;
-    edit.has_translation = !rotates;
-    edit.has_rotation = rotates;
-    result.edit_transform_given = true;
-    result.edit_transform = edit.transform;
-    result.edit_has_translation = edit.has_translation;
-    result.edit_has_rotation = edit.has_rotation;
-    const mmdm::BoneSelection view = selection_view();
-    result.edit = apply_edit_request(timeline(), edit, &view, &timeline().carrier());
-    if (result.edit.ok && subject.is_graph_chain) {
-        run_takeover_for(result, subject, request_.frame, view);
-    } else if (result.edit.ok && subject.is_ik_bone) {
-        note(
-            "[INFO] gizmo: this grab is on an IK BONE THE MODEL ITSELF CARRIES ('" + bone_name +
-            "'), but this session's graph has no such chain => only the key is written, no takeover marker (without a graph there is no takeover at all;"
-            "--ik-graph is the entry point of that graph)");
-    }
-    fill_range_after_edit(result);
     result.amount = move_amount_;
     result.snapped = move_snapped_;
     result.axis_name = move_axis_name_;
     result.axis_vector = move_axis_vector_;
-    result.ok = !drag_violated_ && result.edit.ok && (result.takeover_attempted ? result.takeover.ok : true);
     result.constraint = gizmo_constraint_name(drag_spec_.constraint);
-    note("[INFO] gizmo: drag end bone #" + std::to_string(selected) + " '" + bone_name +
-         "' transform_sha256=" + result.transform_sha256 + "; write-back seam: operator '" + result.edit.operator_name +
-         "' found=" + (result.edit.operator_found ? "1" : "0") + " status=" + result.edit.status +
-         " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") + " (edit data digest " + result.edit.before_sha256 +
-         " -> " + result.edit.after_sha256 + ")");
-    if (result.edit.bypassed) {
-        result.ok = false;
-        result.error = result.edit.problem;
-    }
-    for (const std::string &line : split(result.edit.log, '\n')) {
-        if (!line.empty())
-            note(line);
-    }
+    result.ok = true;
+    note("[INFO] gizmo: drag end bone #" + std::to_string(result.bone) + " '" + result.bone_name +
+         "' transform_sha256=" + result.transform_sha256 +
+         "; nothing was written: the candidate pose is held (Return writes it into a key, Esc drops it)");
+    //   松手是这条手势的收尾：这一帧照旧装配一次（拖动帧那几拍留下的是只跑了物理的那一份结果，它不带
+    //   蒙皮顶点，而拾取读的就是它）；不写键，所以不重算区间。
+    fill_range_after_edit(result);
     return result;
 }
 
@@ -667,8 +603,6 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
         selection_.model = 0;
         selection_.bones.clear();
         selection_.bones.push_back(op.bone);
-        //   切选择清空手势覆盖。
-        timeline().clear_gesture_override();
         result.ok = true;
         result.bone = op.bone;
         result.bone_name = skeleton.bones[static_cast<std::size_t>(op.bone)].name;
@@ -771,6 +705,8 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
         capture_upload_before(result);
     }
 
+    //   撤销清空候选姿态：候选说的是"将要写进去的那一份"，编辑数据一被撤回去，它就不再是那一份了。
+    timeline().clear_gesture_override();
     const UndoOutcome outcome = redo ? timeline().redo() : timeline().undo();
     result.undo_attempted = outcome.attempted;
     result.undo_ok = outcome.ok;
@@ -967,6 +903,9 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     result.bone_name = op.edit_bone;
     selection_.model = 0;
     selection_.bones.assign(1, bone);
+    //   落笔那一下也结束手上那一条拖拽：候选姿态里装的就是它摆到的那一份数。
+    dragging_ = false;
+    drag_violated_ = false;
 
     const BonePose &pose = results[0].bones[static_cast<std::size_t>(bone)];
     const Bone &selected_bone = skeleton.bones[static_cast<std::size_t>(bone)];
@@ -976,8 +915,38 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     result.transform = key_space;
     result.transform_sha256 = gizmo_transform_sha256(key_space);
 
-    result.pose_before_sha256 = pose_digest_at(op.edit_frame, result.bone, &result.bone_world_before);
+    //   before 那一头是候选姿态压上去之前的姿态：按下那一刻读的那一份（没有候选时就是这一帧的编辑数据）。
+    if (candidate_seed_bone_ == result.bone && !candidate_seed_pose_sha256_.empty()) {
+        result.pose_before_sha256 = candidate_seed_pose_sha256_;
+        result.bone_world_before = candidate_seed_bone_world_;
+    } else {
+        result.pose_before_sha256 = pose_digest_at(op.edit_frame, result.bone, &result.bone_world_before);
+    }
     capture_upload_before(result);
+
+    //   候选姿态是"你摆到的那一份"，它落在哪根骨上由覆盖自己说：物理驱动的那根与摆着旋转的 IK 链头
+    //   整条拒绝，且绝不半写（别的骨上没有候选，这条路上也只有这一根）。
+    const GestureOverride candidate = timeline().gesture_override();
+    const bool commits_a_candidate = candidate.holds() && candidate.bone == bone;
+    if (commits_a_candidate && the_pose_is_physics_driven(bone)) {
+        refuse_the_write(result, physics_driven_refusal_text(skeleton, bone, static_cast<FrameIndex>(op.edit_frame)));
+        fill_range_after_edit(result);
+        return result;
+    }
+    const TakeoverSubject subject = takeover_subject_of(op.edit_bone, op.edit_frame);
+    result.takeover_considered = subject.is_ik_bone;
+    result.takeover_ik_off = subject.is_ik_bone && !subject.ik_on_at_frame;
+    if (commits_a_candidate && subject.is_ik_bone && candidate.has_rotation) {
+        refuse_takeover(result,
+                        rotate_handle_refusal_text(skeleton, subject.ik_bone, static_cast<FrameIndex>(op.edit_frame)));
+        fill_range_after_edit(result);
+        return result;
+    }
+    if (commits_a_candidate && subject.is_ik_bone && !subject.ik_on_at_frame) {
+        refuse_takeover(result, subject.ik_off_message);
+        fill_range_after_edit(result);
+        return result;
+    }
 
     EditRequest edit;
     edit.kind = EditKind::Set;
@@ -994,7 +963,21 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
 
     const mmdm::BoneSelection view = selection_view();
     result.edit = apply_edit_request(timeline(), edit, &view, &timeline().carrier());
+    if (result.edit.ok && commits_a_candidate && subject.is_graph_chain) {
+        run_takeover_for(result, subject, op.edit_frame, view);
+    } else if (result.edit.ok && commits_a_candidate && subject.is_ik_bone) {
+        note(
+            "[INFO] gizmo: this key write lands on an IK BONE THE MODEL ITSELF CARRIES ('" + op.edit_bone +
+            "'), but this session's graph has no such chain => only the key is written, no takeover marker (without a graph there is no takeover at all)");
+    }
     fill_range_after_edit(result);
+    //   候选姿态交出给编辑数据：回车之后它不再存在（这一帧再算一遍读的就是刚写下的那个键）。
+    if (result.edit.ok && commits_a_candidate) {
+        timeline().clear_gesture_override();
+        candidate_seed_bone_ = -1;
+        candidate_seed_pose_sha256_.clear();
+        candidate_seed_bone_world_.clear();
+    }
 
     result.ok = result.edit.ok && !result.edit.bypassed;
     result.error = result.ok ? std::string() : result.edit.problem;
@@ -1005,7 +988,8 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
          vec3_values_to_text(rest_local_translation(skeleton, bone)) +
          "), the key space takes the animated translation; write-back seam:" + " the operator '" +
          result.edit.operator_name + "' status=" + result.edit.status +
-         " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0"));
+         " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
+         (commits_a_candidate ? " (this key wrote the candidate pose and the candidate is gone)" : ""));
     for (const std::string &line : split(result.edit.log, '\n')) {
         if (!line.empty())
             note(line);
@@ -1067,11 +1051,7 @@ std::string GizmoSession::selected_bone_name() const {
     return scene.models[0].skeleton.bones[static_cast<std::size_t>(bone)].name;
 }
 
-void GizmoSession::clear_selection() {
-    selection_ = GizmoSelection{};
-    if (timeline_ != nullptr)
-        timeline().clear_gesture_override();
-}
+void GizmoSession::clear_selection() { selection_ = GizmoSelection{}; }
 
 GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &request, int index) {
     GizmoOpResult result = prepare_result("panel_edit", index);

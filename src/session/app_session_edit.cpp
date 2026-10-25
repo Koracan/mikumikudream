@@ -181,6 +181,8 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    //   撤销清空候选姿态：候选说的是"将要写进去的那一份"，编辑数据一被撤回去，它就不再是那一份了。
+    session_->clear_gesture_override();
     const UndoOutcome step = undo_direction ? session_->undo() : session_->redo();
     outcome.undo_attempted = true;
     outcome.undo_depth_before = step.depth_before;
@@ -469,6 +471,15 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    if (beat_runs_) {
+        outcome.status = "refused";
+        outcome.message =
+            "key pose: the resident playback beat is RUNNING - the frame a key would land on is whichever frame the beat"
+            " has walked to by then, so it is not the frame you picked (stop the beat first); NOTHING was written and"
+            " the undo stack did not move";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
     std::string name = bone_name;
     if (name.empty())
         name = selected_bone_name();
@@ -569,11 +580,20 @@ AppOutcome AppSession::note_gizmo_outcome(const GizmoOpResult &result, const std
                ") axis=" + (result.axis_name.empty() ? std::string("-") : result.axis_name) +
                " amount=" + number_text(result.amount);
     } else if (result.kind == "cancel") {
-        what = "the modal drag was cancelled: nothing was written, the pose is what it was before the grab";
+        what = "the candidate pose was dropped: nothing was written, and the picture is back on the pose the keys put"
+               " there";
+    } else if (result.kind == "release") {
+        at = " at " + where;
+        const std::vector<std::string> candidates = candidate_bone_names();
+        what = "the drag ended and wrote nothing" +
+               (candidates.empty() ? std::string(" (there is no candidate pose to write)")
+                                   : (" (the candidate pose of " + std::to_string(candidates.size()) +
+                                      (candidates.size() == 1 ? " bone" : " bones") +
+                                      " is held: Return writes it into a key, Esc drops it)"));
     } else if (result.kind == "grab") {
         at = " at " + where;
         what = "a modal drag was started on bone #" + std::to_string(result.bone) + " " + quote(result.bone_name) +
-               " (move the pointer, then Return / left button confirms and Esc cancels)";
+               " (move the pointer, then Return writes the candidate pose into a key and Esc drops it)";
     } else if (result.edit.attempted) {
         what = "bone #" + std::to_string(result.bone) + " " + quote(result.bone_name) + " handle " +
                (result.axis_name.empty() ? std::string("-") : result.axis_name) + " transform " +

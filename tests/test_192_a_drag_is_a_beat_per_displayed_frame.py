@@ -2,30 +2,29 @@
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程（一次真窗口的脚本跑一个 profile，一次控制端口的窗口），所以它在
 #   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""拖动 = 一拍：一个显示帧就是一次求值、一次蒙皮、一次交接，落笔只在松手那一下。
+"""拖动 = 一拍：一个显示帧就是一次求值、一次蒙皮、一次交接；松手只结束这次拖拽，回车才落笔。
 
 判的都是产品自报的读数，同一次跑内两臂之差，不与任何存盘基线比：
 
 一、画面跟着拖动走：真窗口那一跑里，每个拖动帧之后上传账多一条记录（uploads 涨 1），被拖骨的子骨世界位置
-   在拖动中变了（pixel_of 读的那三格），而松手之后读到的子骨位置就是最后一个拖动帧的样子（写下去的那个键
-   复现了你看见的）。
-二、覆盖只喂给求值：拖动中读子骨的世界位置会变，而编辑数据（撤销栈深度）一动不动。
-三、撤销栈：拖动中不变，松手恰一条，取消零条；写回缝在一次手势里只被调用一次。
-四、松手才落笔：那一次手势里重放与整模型摘要各恰好一次（phases 的 evaluation_replay 那一格在拖动帧是 0、
-   在松手那一拍涨；整模型摘要就在那一格里算）。
-五、一次编辑不再新建第二份装配：每一拍的上传账读数里 skin_count 是 1，不是 2（控制端口那一侧装配那一格
-   的调用次数不在这里判：同一段脚本两次跑出 1 与 4，那是控制端口的异步，不是产品的那一拍）。
-六、物理驱动的骨：同一个脚本、两份 profile，物理下的那根骨松手被点名拒绝（什么都没写），关掉物理之后同一条
-   手势写得下去 —— 拒绝来自物理，不是来自那根骨。
+   在拖动中变了（pixel_of 读的那三格）；松手之后子骨位置就是最后一个拖动帧的样子（候选姿态留在会话里），
+   回车那一下写下去的键复现的也是它，而一次撤销把画面放回拖动之前的那一份。
+二、覆盖只喂给求值：拖动中读子骨的世界位置会变，而编辑数据（撤销栈深度、脏那一格）一动不动。
+三、撤销栈：拖动中不变，松手也不变，回车恰一条，取消零条；写回缝在一次手势里只被调用一次。
+四、松手不落笔、回车才落笔：拖动帧与松手那一拍的重放是 0，回车那一拍涨（整模型摘要就在那一格里算）。
+五、一次编辑不再新建第二份装配：每一拍的上传账读数里 skin_count 是 1，不是 2。
+六、物理驱动的骨：同一个脚本、两份 profile，物理下的那根骨按回车被点名拒绝（什么都没写、撤销栈不动），
+   关掉物理之后同一条手势写得下去 —— 拒绝来自物理，不是来自那根骨。
 七、两臂对照：导出预览下拖动帧不推世界、不重放（world_frame 停在那一帧、evaluation_replay 是 0）；实时预览
    下拖动开着的时候常驻拍照走（那一格在拖动期间还在涨），而拖动帧自己不推世界。这是两份预览各自的定义。
 八、一边播放一边拖（票 04 报上来的那一格）：实时预览下播放开着、拖动还握着走过三拍 —— 每一拍只推一格游标，
-   那一格推完、指针事件还没到时覆盖还握着（gesture_bone 仍是那根骨）、撤销栈不涨、子骨的世界位置逐拍跟着
-   拖动走；松手恰一条撤销项，键落在松手时站的那一帧上（不是按下那一帧），松手后子骨的位置就是最后一拍
+   那一格推完、指针事件还没到时覆盖还握着（gesture_bones 里仍是那根骨）、撤销栈不涨、子骨的世界位置逐拍跟着
+   拖动走；回车恰一条撤销项，键落在回车时站的那一帧上（不是按下那一帧），回车后子骨的位置就是最后一拍
    看见的那一份。
 
 判不了的：拖动跟随的帧率与落后（那些只进 mise run bench，绝对读数只记不判）；覆盖进不进工程文件、导出里看不
-看得见（那是导出那几条判据的射程）；属性面板数值输入那条路不在这一票里。
+看得见（那是导出那几条判据的射程）；候选姿态的清空口（切帧 / 切模型 / 撤销 / Esc）与状态行那一句话是
+test_201 的射程。
 
 跑过的注入（各改一处、重编、跑本模块，跑完改回去）：
 
@@ -34,7 +33,7 @@
 * 拖动帧绕开"世界就站在这一帧"的近路、每帧都去读 ⇒ "画面跟着拖动走"那一条红（子骨一动不动：候选姿态
   没进这一帧的求值）。
 * 把"这一格是节拍走的、不是用户点的另一帧"那一条判断去掉（换帧一律清空覆盖）⇒ 第八条红：第一拍之后
-  gesture_bone 变成 -1（覆盖被节拍收走），指针那一格被当作换了帧而作废。
+  gesture_bones 变成空（覆盖被节拍收走），指针那一格被当作换了帧而作废。
 """
 import json
 import os
@@ -69,7 +68,7 @@ PHYSICS_BONE = 2
 DRAG_FRAME = 0
 #   物理那根骨只在世界走到第 5 帧才由物理写回姿态，所以拒绝那一条判据把游标停在那里。
 PHYSICS_FRAME = 5
-#   一遍播放一遍拖：从第 0 帧起拖着不动，播放开着推三拍（第 1 / 2 / 3 帧），松手落在第 3 帧上。
+#   一遍播放一遍拖：从第 0 帧起拖着不动，播放开着推三拍（第 1 / 2 / 3 帧），回车落在第 3 帧上。
 RIDE_FRAME = 0
 RIDE_BEATS = 3
 FIRST_PIXELS = 20.0
@@ -113,11 +112,13 @@ def ledger():
 def state():
     cells = named('state')
     return {"undo_depth": cells.get('undo_depth'),
+            "undo_cursor": cells.get('undo_cursor'),
             "frame": cells.get('frame'),
             "world_frame": cells.get('world_frame'),
             "preview": cells.get('preview'),
             "profile": cells.get('profile'),
-            "gesture_bone": cells.get('gesture_bone')}
+            "dirty": cells.get('dirty'),
+            "gesture_bones": cells.get('gesture_bones')}
 
 def keys(bone):
     """那一根骨在行模型里的键帧（行身份 bone:<index>）；行不在就是 None。"""
@@ -136,7 +137,7 @@ def drag_frame(x, y):
         return False
 
 def returned():
-    """模态拖拽的松手（回车那一下）：True = 产品收下了这一下。"""
+    """回车那一下（把候选姿态写成键）：True = 产品收下了这一下。"""
     try:
         return bool(mmdm.invoke_operator('viewport_key', key='return').get('ok'))
     except Exception:
@@ -166,29 +167,29 @@ named('viewport_key', key='escape')
 line("cancel-after", child=world(CHILD), **state(), **ledger())
 
 px, py = pixel(BONE_INDEX)
-line("drag-before", child=world(CHILD), **state(), **ledger())
+line("drag-before", child=world(CHILD), keys=keys(BONE_INDEX), **state(), **ledger())
 named('gizmo_mouse', phase='press', x=px, y=py)
 named('gizmo_mouse', phase='move', x=px + FIRST_PIXELS, y=py)
 line("drag-frame-1", child=world(CHILD), **state(), **ledger())
 named('gizmo_mouse', phase='move', x=px + SECOND_PIXELS, y=py)
 line("drag-frame-2", child=world(CHILD), **state(), **ledger())
 named('gizmo_mouse', phase='release', x=px + SECOND_PIXELS, y=py)
-line("drag-after", child=world(CHILD), **state(), **ledger())
+line("drag-after-release", child=world(CHILD), keys=keys(BONE_INDEX), **state(), **ledger())
+line("drag-after-return", return_ok=returned(), **state())
+line("drag-after", child=world(CHILD), keys=keys(BONE_INDEX), **state(), **ledger())
+named('undo')
+line("drag-undone", child=world(CHILD), keys=keys(BONE_INDEX), **state())
 
 named('set_frame', frame=PHYSICS_NUMBER)
 named('select_bone', index=PHYSICS_INDEX)
-line("physics-before", **state(), **ledger())
+line("physics-before", keys=keys(PHYSICS_INDEX), **state(), **ledger())
 named('viewport_key', key='g')
 named('gizmo_mouse', phase='move', x=MODAL_X + FIRST_PIXELS, y=MODAL_Y)
 line("physics-during", **state())
-try:
-    refused = not mmdm.invoke_operator('viewport_key', key='return').get('ok')
-except Exception:
-    refused = True
-line("physics-after", refused=refused, **state(), **ledger())
+line("physics-after", refused=not returned(), keys=keys(PHYSICS_INDEX), **state(), **ledger())
 
 #   一遍播放一遍拖（票 04 报上来的那一格）：播放开着的时候覆盖不被丢掉，画面每拍跟着拖动走，
-#   松手只写一次键、写在你松手时站的那一帧上。
+#   回车只写一次键、写在你回车时站的那一帧上。
 #   这里用模态拖拽（G / 回车）：它按在游标那一帧上，于是这一格的读数不必先读像素（读像素会把会话落到
 #   gizmo 上一处按过的帧上，那是 test_144 自己的口径）；拖动本身是同一处 move / release / 覆盖。
 named('set_preview', name='real-time')
@@ -323,6 +324,14 @@ def number(cells, cell):
     return value
 
 
+def holding(cells):
+    """机读状态那一格里候选姿态握着的那几根骨（身份 = 名字）。"""
+    value = cells.get("gesture_bones")
+    if not isinstance(value, list):
+        raise AssertionError("the reading 'gesture_bones' is not a list in %r: %r" % (sorted(cells), cells))
+    return value
+
+
 class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
     """真窗口那一跑：画面跟着每个拖动帧走、覆盖只喂求值、撤销栈、上传账的蒙皮次数、物理那根骨。"""
 
@@ -334,25 +343,29 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
         ride = ["ride-before", "ride-held"] + ["ride-beat-%d" % index for index in range(1, RIDE_BEATS + 1)] + \
             ["ride-after", "ride-after-child"]
         missing = [tag for tag in ("opened", "cancel-before", "cancel-during", "cancel-after", "drag-before",
-                                   "drag-frame-1", "drag-frame-2", "drag-after", "physics-before", "physics-during",
+                                   "drag-frame-1", "drag-frame-2", "drag-after-release", "drag-after-return",
+                                   "drag-after", "drag-undone", "physics-before", "physics-during",
                                    "physics-after") + tuple(ride) if tag not in cls.cells]
         if missing:
             raise AssertionError("the script printed no %r line(s):\n%s" % (missing, cls.none_blob[-4000:]))
 
-    def test_the_picture_follows_every_dragged_frame(self):
-        """一：每个拖动帧之后上传账多一条记录，子骨的世界位置真的跟着变。"""
+    def test_the_picture_follows_every_dragged_frame_and_the_return_writes_what_you_saw(self):
+        """一 + 三：每个拖动帧之后上传账多一条记录，子骨的世界位置真的跟着变；松手不变，回车写的也是它。"""
         cells = self.cells
         uploaded = [number(cells[tag], "uploads")
-                    for tag in ("drag-before", "drag-frame-1", "drag-frame-2", "drag-after")]
+                    for tag in ("drag-before", "drag-frame-1", "drag-frame-2", "drag-after-release", "drag-after")]
         self.assertGreaterEqual(uploaded[0], 1, cells["drag-before"])
         self.assertEqual(uploaded[1], uploaded[0] + 1,
                          "the first dragged frame did not hand over exactly one batch (uploads %r): the picture does"
                          " not follow the drag" % (uploaded,))
         self.assertEqual(uploaded[2], uploaded[1] + 1,
                          "the second dragged frame did not hand over exactly one batch (uploads %r)" % (uploaded,))
-        self.assertEqual(uploaded[3], uploaded[2] + 1,
-                         "the release did not hand over exactly one batch (uploads %r): the written pose never"
-                         " reached the picture" % (uploaded,))
+        self.assertEqual(uploaded[3], uploaded[2],
+                         "the release handed over a batch of its own (uploads %r): a release changes nothing on the"
+                         " picture - the candidate pose is already the one that was drawn" % (uploaded,))
+        self.assertEqual(uploaded[4], uploaded[3] + 1,
+                         "the Return did not hand over exactly one batch (uploads %r): the written pose never reached"
+                         " the picture" % (uploaded,))
         rest = cells["drag-before"]["child"]
         first = cells["drag-frame-1"]["child"]
         second = cells["drag-frame-2"]["child"]
@@ -361,63 +374,93 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
                         " pose never reached the evaluation (child %r -> %r)" % (rest, first))
         self.assertTrue(moved(first, second),
                         "the child bone did not move on the second dragged frame (child %r -> %r)" % (first, second))
-        self.assertTrue(same(second, cells["drag-after"]["child"]),
+        self.assertTrue(same(second, cells["drag-after-release"]["child"]),
                         "the pose after the release is not the pose the last dragged frame showed (child %r -> %r):"
-                        " the key written at the release does not reproduce what you saw"
+                        " the candidate pose did not outlive the release"
+                        % (second, cells["drag-after-release"]["child"]))
+        self.assertTrue(same(second, cells["drag-after"]["child"]),
+                        "the pose after the Return is not the pose the last dragged frame showed (child %r -> %r):"
+                        " the key written by the Return does not reproduce what you saw"
                         % (second, cells["drag-after"]["child"]))
-        for tag in ("drag-frame-1", "drag-frame-2", "drag-after"):
+        self.assertTrue(same(rest, cells["drag-undone"]["child"]),
+                        "one undo did not put the picture back on the pose from before the drag (child %r -> %r)"
+                        % (rest, cells["drag-undone"]["child"]))
+        for tag in ("drag-frame-1", "drag-frame-2", "drag-after-release", "drag-after"):
             self.assertEqual(number(cells[tag], "frame"), DRAG_FRAME, cells[tag])
             self.assertEqual(number(cells[tag], "world_frame"), DRAG_FRAME,
                              "the world moved off the frame the drag runs on (%r): a dragged frame must not step or"
                              " replay the world in the export preview" % (cells[tag],))
             self.assertEqual(cells[tag]["preview"], "export", cells[tag])
-        print("[t192] A: uploads %r, child %r -> %r -> %r -> %r"
-              % (uploaded, rest, first, second, cells["drag-after"]["child"]))
+        print("[t192] A: uploads %r, child %r -> %r -> %r -> %r -> %r -> undo %r"
+              % (uploaded, rest, first, second, cells["drag-after-release"]["child"], cells["drag-after"]["child"],
+                 cells["drag-undone"]["child"]))
 
     def test_one_full_mesh_skin_per_beat_and_never_two(self):
         """五：上传账读数里每一拍只蒙一次皮：一次编辑不再新建第二份装配。"""
         cells = self.cells
-        counts = [number(cells[tag], "skin_count") for tag in ("drag-frame-1", "drag-frame-2", "drag-after")]
-        self.assertEqual(counts, [1, 1, 1],
-                         "the upload ledger reports skin_count=%r for the two dragged frames and the release,"
-                         " expected 1 each: one displayed frame is one beat, and one beat assembles once" % (counts,))
-        for tag in ("drag-frame-1", "drag-frame-2", "drag-after"):
+        counts = [number(cells[tag], "skin_count")
+                  for tag in ("drag-frame-1", "drag-frame-2", "drag-after-release", "drag-after")]
+        self.assertEqual(counts, [1, 1, 1, 1],
+                         "the upload ledger reports skin_count=%r for the two dragged frames, the release and the"
+                         " Return, expected 1 each: one displayed frame is one beat, and one beat assembles once"
+                         % (counts,))
+        for tag in ("drag-frame-1", "drag-frame-2", "drag-after-release", "drag-after"):
             self.assertGreater(number(cells[tag], "uploaded_vertex_bytes"), 0,
                                "the beat of %r transferred no vertex bytes: the ledger record does not belong to a"
                                " pose that changed" % tag)
-        print("[t192] E: skin_count per dragged frame and at the release = %r" % (counts,))
+        print("[t192] E: skin_count per dragged frame, at the release and at the Return = %r" % (counts,))
 
-    def test_the_undo_stack_grows_once_at_the_release_and_never_on_a_frame(self):
-        """三：拖动中不涨，松手恰一条，取消零条；写回缝一次手势只调一次。"""
+    def test_the_undo_stack_grows_once_at_the_return_and_never_on_a_frame(self):
+        """三：拖动中不涨、松手也不涨，回车恰一条，取消零条；写回缝一次手势只调一次。"""
         cells = self.cells
         self.assertEqual(number(cells["cancel-before"], "undo_depth"), 0, cells["cancel-before"])
         self.assertEqual(number(cells["cancel-during"], "undo_depth"), 0,
                          "the dragged frame of the cancelled gesture put something on the undo stack")
         self.assertEqual(number(cells["cancel-after"], "undo_depth"), 0,
-                         "cancelling a drag left an undo entry: a cancel writes nothing")
+                         "dropping the candidate left an undo entry: a drop writes nothing")
         self.assertEqual(number(cells["drag-before"], "undo_depth"), 0)
         self.assertEqual(number(cells["drag-frame-1"], "undo_depth"), 0,
                          "a dragged frame put something on the undo stack: the candidate pose is not edit data")
         self.assertEqual(number(cells["drag-frame-2"], "undo_depth"), 0)
+        self.assertEqual(number(cells["drag-after-release"], "undo_depth"), 0,
+                         "the release put something on the undo stack (depth %r): a release only ends the drag"
+                         % (cells["drag-after-release"]["undo_depth"],))
         self.assertEqual(number(cells["drag-after"], "undo_depth"), 1,
-                         "the release did not land exactly one undo entry (depth %r)"
+                         "the Return did not land exactly one undo entry (depth %r)"
                          % cells["drag-after"]["undo_depth"])
+        self.assertEqual(number(cells["drag-undone"], "undo_depth"), 1)
+        self.assertEqual(holding(cells["drag-after-release"]), ["支点"],
+                         "the release left no candidate pose in the session (%r): the drag arm this criterion reads"
+                         " was never open" % (cells["drag-after-release"].get("gesture_bones"),))
+        self.assertEqual(holding(cells["drag-after"]), [],
+                         "the Return left the candidate pose in the session (%r): a candidate that was written is"
+                         " gone" % (cells["drag-after"].get("gesture_bones"),))
+        self.assertEqual(cells["drag-after-release"]["dirty"], False,
+                         "the candidate pose made the project dirty: it is not an edit")
+        self.assertEqual(cells["drag-after"]["dirty"], True,
+                         "the Return wrote a key and the project is still clean: the key is an edit")
         edits = gizmo_edits(self.none_blob)
         printed = steps_of(self.none_blob)
         moves = [index for index, step in printed.items() if step["command"] == "pointer_move"]
         releases = sorted(index for index, step in printed.items() if step["command"] == "pointer_release")
+        returns = sorted(index for index, step in printed.items() if step["command"] == "keypose")
         self.assertGreaterEqual(len(moves), 2, "the script drove no pointer moves at all")
         self.assertTrue(releases, "the script never released the drag")
+        self.assertTrue(returns, "the script never pressed Return")
         for index in moves:
             self.assertEqual(edits.get(index, {}).get("wrote", 0), 0,
                              "a dragged frame went through the write-back seam (op %d): a candidate pose is not edit"
                              " data" % index)
-        self.assertEqual(edits.get(releases[0], {}).get("wrote"), 1,
-                         "the release did not go through the write-back seam exactly once (op %d): %r"
-                         % (releases[0], edits.get(releases[0])))
-        print("[t192] C: undo depth 0 on both dragged frames, %r after the release, 0 kept by the cancel;"
-              " the seam wrote at op %r and no dragged frame wrote"
-              % (cells["drag-after"]["undo_depth"], releases[0]))
+        for index in releases:
+            self.assertEqual(edits.get(index, {}).get("wrote", 0), 0,
+                             "the release went through the write-back seam (op %d): a release only ends the drag"
+                             % index)
+        self.assertEqual(edits.get(returns[0], {}).get("wrote"), 1,
+                         "the Return did not go through the write-back seam exactly once (op %d): %r"
+                         % (returns[0], edits.get(returns[0])))
+        print("[t192] C: undo depth 0 on both dragged frames and at the release, %r after the Return, 0 kept by the"
+              " cancel; the seam wrote at op %r and no dragged frame wrote"
+              % (cells["drag-after"]["undo_depth"], returns[0]))
 
     def test_the_cancel_puts_the_pose_back_and_writes_nothing(self):
         """一 + 三：取消把画面放回编辑数据的那一份，且一个字节都没写。"""
@@ -431,6 +474,7 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
         self.assertTrue(same(rest, after),
                         "after the cancel the child bone is not back where the edit data puts it (%r -> %r): the"
                         " candidate pose outlived the gesture it belonged to" % (rest, after))
+        self.assertEqual(holding(cells["cancel-after"]), [], cells["cancel-after"])
         cancels = [index for index, step in steps_of(self.none_blob).items()
                    if step["command"] == "pointer_cancel"]
         self.assertTrue(cancels, "the script never cancelled the modal drag")
@@ -439,7 +483,7 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
         print("[t192] A/C: cancel child %r -> %r -> %r" % (rest, dragged, after))
 
     def test_a_physics_driven_bone_is_refused_by_name_and_nothing_is_written(self):
-        """六：同一个脚本、两份 profile：物理下松手被拒绝，关掉物理同一条手势写得下去。"""
+        """六：同一个脚本、两份 profile：物理下回车被拒绝，关掉物理同一条手势写得下去。"""
         physics = cells_of(self.physics_blob)
         plain = self.cells
         for cells, label, blob in ((physics, "physics on", self.physics_blob),
@@ -454,23 +498,38 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
         self.assertEqual(number(physics["physics-after"], "undo_depth"), rest_before,
                          "keying a physics-driven bone changed the undo stack (%r -> %r): the refusal must write"
                          " nothing" % (rest_before, physics["physics-after"]["undo_depth"]))
+        self.assertEqual((number(physics["physics-after"], "undo_cursor"),
+                          number(physics["physics-before"], "undo_cursor")),
+                         (number(physics["physics-before"], "undo_cursor"),
+                          number(physics["physics-before"], "undo_cursor")),
+                         "keying a physics-driven bone moved the undo cursor")
+        self.assertIsInstance(physics["physics-before"].get("keys"), list, physics["physics-before"])
+        self.assertEqual(sorted(set(physics["physics-after"]["keys"]) - set(physics["physics-before"]["keys"])), [],
+                         "the refused Return wrote a key anyway: the keys went %r -> %r"
+                         % (physics["physics-before"].get("keys"), physics["physics-after"].get("keys")))
         refused = [step for step in steps_of(self.physics_blob).values() if step["status"] == "refused"]
         self.assertTrue(refused, "the physics arm refused nothing at all:\n%s" % self.physics_blob[-4000:])
         self.assertTrue(physics["physics-after"].get("refused") is True,
-                        "the release of the physics-driven bone reported no refusal: %r"
+                        "the Return on the physics-driven bone reported no refusal: %r"
                         % (physics["physics-after"],))
-        plain_before = number(plain["physics-before"], "undo_depth")
-        self.assertEqual(number(plain["physics-after"], "undo_depth"), plain_before + 1,
-                         "the same gesture on the same bone with physics off wrote no key (%r -> %r): the refusal is"
-                         " not about physics, it is about the bone"
-                         % (plain_before, plain["physics-after"]["undo_depth"]))
+        plain_before = number(plain["physics-before"], "undo_cursor")
+        self.assertEqual(number(plain["physics-after"], "undo_cursor"), plain_before + 1,
+                         "the same gesture on the same bone with physics off wrote no key (undo cursor %r -> %r):"
+                         " the refusal is not about physics, it is about the bone"
+                         % (plain_before, plain["physics-after"]["undo_cursor"]))
+        self.assertIsInstance(plain["physics-before"].get("keys"), list, plain["physics-before"])
+        self.assertEqual(sorted(set(plain["physics-after"]["keys"]) - set(plain["physics-before"]["keys"])),
+                         [PHYSICS_FRAME],
+                         "the same gesture on the same bone with physics off wrote no key at frame %d: the keys"
+                         " went %r -> %r" % (PHYSICS_FRAME, plain["physics-before"].get("keys"),
+                                             plain["physics-after"].get("keys")))
         print("[t192] F: refused with physics on (undo %r -> %r), written with physics off (undo %r -> %r)"
               % (rest_before, physics["physics-after"]["undo_depth"],
                  plain_before, plain["physics-after"]["undo_depth"]))
 
     def test_the_drag_rides_the_beat_and_the_key_lands_on_the_frame_it_stands_on(self):
         """八（票 04 报上来的那一格）：播放开着时按住拖过三拍 —— 覆盖不被丢掉、画面每拍跟着拖动走、撤销栈不涨；
-        松手恰一条撤销项，键落在松手时站的那一帧上（不是按下那一帧）。"""
+        回车恰一条撤销项，键落在回车时站的那一帧上（不是按下那一帧）。"""
         cells = self.cells
         before = cells["ride-before"]
         held = cells["ride-held"]
@@ -481,9 +540,9 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
         self.assertEqual(number(held, "frame"), RIDE_FRAME, held)
         self.assertIs(held.get("dragged"), True,
                       "the grab plus one move did not hold a drag (the move was refused): %r" % (held,))
-        self.assertEqual(number(held, "gesture_bone"), BONE,
-                         "the grab plus one move did not hold a candidate pose (gesture_bone %r): the drag arm"
-                         " this criterion reads was never open" % (held.get("gesture_bone"),))
+        self.assertEqual(holding(held), ["支点"],
+                         "the grab plus one move did not hold a candidate pose (gesture_bones %r): the drag arm"
+                         " this criterion reads was never open" % (held.get("gesture_bones"),))
         self.assertEqual(number(held, "undo_depth"), number(before, "undo_depth"),
                          "a dragged frame put something on the undo stack (%r -> %r)"
                          % (before.get("undo_depth"), held.get("undo_depth")))
@@ -493,10 +552,10 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
             frame = RIDE_FRAME + index
             self.assertEqual(number(beat["walked"], "frame"), frame,
                              "beat %d did not walk the cursor one frame (%r)" % (index, beat["walked"]))
-            self.assertEqual(number(beat["walked"], "gesture_bone"), BONE,
+            self.assertEqual(holding(beat["walked"]), ["支点"],
                              "beat %d dropped the gesture override before any pointer event reached the drag"
-                             " (gesture_bone %r): the drag would vanish silently while the beat plays"
-                             % (index, beat["walked"].get("gesture_bone")))
+                             " (gesture_bones %r): the drag would vanish silently while the beat plays"
+                             % (index, beat["walked"].get("gesture_bones")))
             self.assertIs(beat.get("dragged"), True,
                           "beat %d did not accept the pointer's own frame: the pointer is still down, so a"
                           " dragged frame on the frame the beat walked to must be accepted (it was refused,"
@@ -505,9 +564,9 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
                              "beat %d left the cursor on frame %r instead of frame %d (%r): the read of that"
                              " beat's picture did not keep the cursor on the frame the beat walked to"
                              % (index, beat.get("frame"), frame, beat))
-            self.assertEqual(number(beat, "gesture_bone"), BONE,
-                             "beat %d left no candidate pose held (gesture_bone %r)"
-                             % (index, beat.get("gesture_bone")))
+            self.assertEqual(holding(beat), ["支点"],
+                             "beat %d left no candidate pose held (gesture_bones %r)"
+                             % (index, beat.get("gesture_bones")))
             self.assertEqual(number(beat, "undo_depth"), number(held, "undo_depth"),
                              "beat %d put the candidate pose on the undo stack (%r -> %r)"
                              % (index, held.get("undo_depth"), beat.get("undo_depth")))
@@ -526,38 +585,38 @@ class TheDragFollowsEveryDisplayedFrameTest(unittest.TestCase):
                             " (child %r -> %r): the picture stopped following the drag while the beat played"
                             % (RIDE_FRAME + index, children[index], children[index + 1]))
 
-        #   二、松手：恰一条撤销项，写在你松手时站的那一帧上。
+        #   二、回车：恰一条撤销项，写在回车时站的那一帧上。
         release_frame = number(after, "frame")
         self.assertEqual(release_frame, RIDE_FRAME + RIDE_BEATS,
-                         "the release happened on frame %r instead of the frame the drag had been walked to (%d)"
+                         "the Return happened on frame %r instead of the frame the drag had been walked to (%d)"
                          % (release_frame, RIDE_FRAME + RIDE_BEATS))
         self.assertEqual(number(after, "undo_depth"), number(held, "undo_depth") + 1,
-                         "the release did not land exactly one undo entry (depth %r -> %r)"
+                         "the Return did not land exactly one undo entry (depth %r -> %r)"
                          % (held.get("undo_depth"), after.get("undo_depth")))
         self.assertIs(after.get("return_ok"), True,
-                      "the release (the modal drag's return) was refused, so it wrote nothing: %r" % (after,))
-        self.assertEqual(number(after, "gesture_bone"), -1,
-                         "after the release a candidate pose is still held (gesture_bone %r): the gesture outlived"
-                         " the write" % (after.get("gesture_bone"),))
+                      "the Return of the modal drag was refused, so it wrote nothing: %r" % (after,))
+        self.assertEqual(holding(after), [],
+                         "after the Return a candidate pose is still held (gesture_bones %r): the gesture outlived"
+                         " the write" % (after.get("gesture_bones"),))
         self.assertIsInstance(after.get("keys"), list, after)
         self.assertIsInstance(held.get("keys"), list, held)
         gained = sorted(set(after["keys"]) - set(held["keys"]))
         self.assertEqual(gained, [release_frame],
-                         "the key did not land on the frame the drag stood on at the release: the rows' key frames"
+                         "the key did not land on the frame the drag stood on at the Return: the rows' key frames"
                          " went %r -> %r (gained %r, the standing frame is %d)"
                          % (held.get("keys"), after.get("keys"), gained, release_frame))
         self.assertEqual(cells["ride-after-child"]["frame"], release_frame,
-                         "after the release the child bone was read on frame %r while the drag stood on frame %r"
+                         "after the Return the child bone was read on frame %r while the drag stood on frame %r"
                          " (%r)" % (cells["ride-after-child"].get("frame"), release_frame,
                                     cells["ride-after-child"]))
         self.assertTrue(same(beats[-1]["child"], last_child),
-                         "the pose after the release is not the pose the last played beat showed (child %r -> %r):"
+                         "the pose after the Return is not the pose the last played beat showed (child %r -> %r):"
                          " what was keyed is not what you saw on that frame"
                          % (beats[-1]["child"], last_child))
         print("[t192] B: %d beat(s) while the drag was held: frames %r, child %r, gesture %r, undo %r;"
-              " the release wrote frame %d and the row's keys went %r -> %r"
+              " the Return wrote frame %d and the row's keys went %r -> %r"
               % (RIDE_BEATS, [beat.get("frame") for beat in beats], [beat.get("child") for beat in beats],
-                 [beat.get("gesture_bone") for beat in beats], [beat.get("undo_depth") for beat in beats],
+                 [beat.get("gesture_bones") for beat in beats], [beat.get("undo_depth") for beat in beats],
                  release_frame, held.get("keys"), after.get("keys")))
 
 
@@ -577,7 +636,7 @@ def phase_delta(before, after):
 
 
 class TheCloseOutCostsHappenOnceTest(unittest.TestCase):
-    """控制端口那条 phases 读数：一次手势里重放只在松手那一下涨，拖动帧一格都不涨；装配一帧一次。"""
+    """控制端口那条 phases 读数：一次手势里重放只在回车那一下涨，拖动帧与松手一格都不涨；装配一帧一次。"""
 
     @classmethod
     def setUpClass(cls):
@@ -599,6 +658,7 @@ class TheCloseOutCostsHappenOnceTest(unittest.TestCase):
         cls.frame_two = cls.bracket("frame-2", cls.dragged(1))
         cls.release = cls.bracket("release", "mmdm.invoke_operator('gizmo_mouse', phase='release', x=%r, y=%r)['ok']"
                                   % (MODAL_PIXEL[0] + SECOND_PIXELS, MODAL_PIXEL[1]))
+        cls.returned = cls.bracket("return", "mmdm.invoke_operator('viewport_key', key='return')['ok']")
 
     @classmethod
     def dragged(cls, step):
@@ -629,25 +689,25 @@ class TheCloseOutCostsHappenOnceTest(unittest.TestCase):
         if getattr(cls, "port", None) is not None:
             cls.port.close()
 
-    def test_the_replay_happens_once_at_the_release_and_never_on_a_frame(self):
-        """四：拖动帧的 phases 里重放是 0；松手那一拍涨（整模型摘要就在那一格里算）。"""
-        for label in ("press", "frame-1", "frame-2"):
+    def test_the_replay_happens_once_at_the_return_and_never_on_a_frame(self):
+        """四：拖动帧与松手那一拍的 phases 里重放是 0；回车那一拍涨（整模型摘要就在那一格里算）。"""
+        for label in ("press", "frame-1", "frame-2", "release"):
             record = self.brackets()[label]
             self.assertTrue(record["answer"].get("ok"), "the %s bracket did not run: %r"
                             % (label, record["answer"].get("text")))
             self.assertEqual(record["delta"].get(REPLAY_PHASE, 0), 0,
-                             "the %s bracket replayed the world (evaluation_replay=%r): a dragged frame must not"
-                             " replay anything" % (label, record["delta"].get(REPLAY_PHASE)))
-        release = self.brackets()["release"]
-        self.assertGreaterEqual(release["delta"].get(REPLAY_PHASE, 0), 1,
-                                "the release replayed nothing at all (evaluation_replay=%r): the edit never reached"
-                                " the world" % release["delta"].get(REPLAY_PHASE))
+                             "the %s bracket replayed the world (evaluation_replay=%r): a dragged frame and a release"
+                             " must not replay anything" % (label, record["delta"].get(REPLAY_PHASE)))
+        written = self.brackets()["return"]
+        self.assertGreaterEqual(written["delta"].get(REPLAY_PHASE, 0), 1,
+                                "the Return replayed nothing at all (evaluation_replay=%r): the edit never reached"
+                                " the world" % written["delta"].get(REPLAY_PHASE))
         print("[t192] D: replay per bracket %r"
               % ({label: record["delta"].get(REPLAY_PHASE) for label, record in self.brackets().items()},))
 
     def brackets(self):
         return {"press": self.press, "frame-1": self.frame_one, "frame-2": self.frame_two,
-                "release": self.release, "pivot": self.pivot}
+                "release": self.release, "return": self.returned, "pivot": self.pivot}
 
     def test_the_world_keeps_running_while_a_drag_is_open_in_the_real_time_preview(self):
         """七：实时预览下拖动开着的时候常驻拍照走，而拖动帧自己不推世界、不重放。"""

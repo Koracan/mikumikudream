@@ -1,28 +1,27 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起窗口进程（三次：一次只读那颗骨头的像素，一次点手柄拖拽 + 空处按下，一次
-#   G / R / Esc 三条键），所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""视口自己拿指针与按键：点手柄能拖，G / R 能起一条模态拖拽，Esc 一个字节都不写。
+# WINDOW-MODULE: 本模块起窗口进程（三次：一次只读那颗骨头的像素，一次点手柄拖拽 + 回车落笔 + 空处按下，
+#   一次 G / R / 回车 / Esc / 模态里的一次左键），所以它在 tests/window_ledger.py 的
+#   WINDOW_COLD_START_BUDGETS 里有一笔预算。
+"""视口自己拿指针与按键：点手柄能拖，松手不落笔，回车才写键；G / R 起一条模态拖拽，Esc 一个字节都不写。
 
 判的是真窗口（python）里控件自己那条鼠标 / 键盘路：探针把一次按下 / 移动 / 松开真的交给
 mmdm_viewport 控件，把一次按键真的发给它。[GIZMO] 行报的是那一次跑里编辑数据的内容摘要，[STEP] 行报
 的是那一次的命令、状态与记账。每一条都是同一次跑内两臂之差，不与任何存盘基线比。
 
-一、点在手柄上按下、拖 20 像素、松开：松开那一臂的编辑数据摘要与按下之前不同，且 edit_wrote=1、
-   edit_translation=1（写进去的是这颗骨头在这个帧上的一个平移键）。
+一、点在手柄上按下、拖 20 像素、松开：这三步编辑数据摘要一个字节都不动，edit_attempted=0；紧跟着
+   按回车那一臂才写：edit_wrote=1、摘要变了，写的是一整份姿态（平移与旋转两格都是 1）。
 二、反证：同一份样机、同一次跑，点在没有手柄也没有骨头的地方：摘要一个字节都不动，edit_attempted=0
    - 这条把"手柄没点中却写了东西"与"点哪儿都写"两种坏读数都点名。
-三、G：按 G 起一条平移模态拖拽（起点是按下那一刻指针所在的像素），指针移动 20 像素，回车确认：
-   摘要变了、edit_translation=1。
-四、R：同一份会话里按 R 起一条旋转模态，回车确认：摘要变了、edit_rotation=1。
-五、Esc：按 G、移动指针，再按 Esc：摘要停在 Esc 之前那一份（取消就是什么都不写）。
+三、G：按 G 起一条平移模态拖拽，指针移动 20 像素，回车确认：摘要变了、edit_wrote=1。
+四、R：同一份会话里按 R 起一条旋转模态，回车确认：摘要又变一次。
+五、Esc：按 G、移动指针，再按 Esc：摘要停在 Esc 之前那一份（丢弃就是什么都不写）。
+六、模态拖拽里的一次左键不再是确认：按 G、移动指针、在视口里左键按一下 —— 摘要不动、edit_attempted=0
+   （候选姿态还在会话里：写它的是回车，不是这一下）。
 
-射程：这条绿说的是"窗口里那条指针路与键盘路接上了会话，点手柄 / G / R / Esc 都真的走状态机，写进去
-的是编辑数据"。它不判拖拽过程里画面逐帧跟随（编辑只在松开 / 确认时落笔，所以拖动过程本来就不该有
-新键），不判空格与局部坐标那类开关，也不判手柄画在哪（那是 test_156 的射程）。
-
-票 20：删了 Esc 那条里「最后一条键跑的命令叫 pointer_cancel」这半句——它钉的是状态机里那个内部命令名，改个
-名字产品仍然对。Esc 什么都没写这件事由摘要停在确认之前那一份来判。
+射程：这条绿说的是"窗口里那条指针路与键盘路接上了会话，点手柄 / 回车 / G / R / Esc 都真的走状态机，
+写进去的是编辑数据"。它不判拖拽过程里画面逐帧跟随（那是 test_192 的射程），不判空格那类开关，也不判
+候选姿态的清空口（test_201 的射程）。
 """
 import os
 import re
@@ -134,6 +133,14 @@ def pivot_pixel():
     return float(reading["px"]), float(reading["py"])
 
 
+#   指针那一臂那几步的序号（按下 / 移动 / 松开 / 回车 / 空处按下）：判据读的就是这几个号上的 [GIZMO] 行。
+POINTER_PRESS = 3
+POINTER_MOVE = 4
+POINTER_RELEASE = 5
+POINTER_RETURN = 6
+POINTER_EMPTY = 7
+
+
 def pointer_run():
     px, py = pivot_pixel()
     px, py = pixel(px), pixel(py)
@@ -142,8 +149,24 @@ def pointer_run():
            call("gizmo_mouse", phase="press", x=px, y=py),
            call("gizmo_mouse", phase="move", x=pixel(px + DRAG_PIXELS), y=py),
            call("gizmo_mouse", phase="release", x=pixel(px + DRAG_PIXELS), y=py),
+           call("viewport_key", key="return"),
            empty]
     return run_probe("pointer", ops)
+
+
+#   键盘那一臂那几步的序号：G / 移动 / 回车 / R / 移动 / 回车 / G / 移动 / Esc / G / 移动 / 左键按下。
+MODAL_G = 4
+MODAL_MOVE = 5
+MODAL_RETURN = 6
+MODAL_R = 7
+MODAL_R_MOVE = 8
+MODAL_R_RETURN = 9
+MODAL_ESCAPE_G = 10
+MODAL_ESCAPE_MOVE = 11
+MODAL_ESCAPE = 12
+MODAL_CLICK_G = 13
+MODAL_CLICK_MOVE = 14
+MODAL_CLICK = 15
 
 
 def key_run():
@@ -159,63 +182,92 @@ def key_run():
            call("viewport_key", key="return"),
            call("viewport_key", key="g"),
            call("gizmo_mouse", phase="move", x=pixel(px - DRAG_PIXELS), y=py),
-           call("viewport_key", key="escape")]
+           call("viewport_key", key="escape"),
+           call("viewport_key", key="g"),
+           call("gizmo_mouse", phase="move", x=pixel(px - DRAG_PIXELS), y=pixel(py - DRAG_PIXELS)),
+           call("gizmo_mouse", phase="press", x=px, y=py)]
     return run_probe("keys", ops)
 
 
 class TheViewportTakesThePointerAndTheKeys(unittest.TestCase):
-    def test_A_a_drag_on_a_handle_writes_one_translation_key(self):
+    def test_A_a_drag_on_a_handle_holds_a_candidate_and_the_return_writes_it(self):
         run = pointer_run()
         self.assertEqual(run["proc"].returncode, 0, run["blob"][-6000:])
         before = run["gizmos"][2]["digest"]
-        grabbed = run["gizmos"][3]
+        grabbed = run["gizmos"][POINTER_PRESS]
         self.assertEqual(grabbed["attempted"], "0", "pressing a handle must not write anything yet")
         self.assertEqual(grabbed["digest"], before, "the press alone changed the edit data")
-        released = run["gizmos"][5]
-        self.assertEqual(released["attempted"], "1", "the release of a handle drag never reached the write-back")
-        self.assertEqual(released["wrote"], "1", "the release of a handle drag wrote no key")
-        self.assertEqual(released["translation"], "1", "the handle drag wrote something that is not a translation")
-        self.assertNotEqual(released["digest"], before,
-                            "the edit data digest did not move: the drag was delivered but nothing was written")
-        print("[t160] A: handle drag %s -> %s (edit %s)" % (before[:12], released["digest"][:12],
-                                                             released["operator"]))
+        moved = run["gizmos"][POINTER_MOVE]
+        self.assertEqual(moved["attempted"], "0", "a dragged frame reached the write-back")
+        released = run["gizmos"][POINTER_RELEASE]
+        self.assertEqual(released["attempted"], "0",
+                         "the release of a handle drag reached the write-back: a release only ends the drag, the"
+                         " candidate pose stays in the session")
+        self.assertEqual(released["digest"], before,
+                         "the release of a handle drag changed the edit data: %s -> %s"
+                         % (before[:12], released["digest"][:12]))
+        written = run["gizmos"][POINTER_RETURN]
+        self.assertEqual(written["attempted"], "1", "the Return after the drag never reached the write-back")
+        self.assertEqual(written["wrote"], "1", "the Return after the drag wrote no key")
+        self.assertEqual(written["translation"], "1", "Return wrote something without a translation")
+        self.assertEqual(written["rotation"], "1", "Return wrote something without a rotation")
+        self.assertNotEqual(written["digest"], before,
+                            "the edit data digest did not move: the candidate pose was never written")
+        print("[t160] A: press/move/release left the digest at %s; Return wrote %s (edit %s)"
+              % (before[:12], written["digest"][:12], written["operator"]))
 
     def test_B_a_press_away_from_the_handles_writes_nothing(self):
         run = pointer_run()
         self.assertEqual(run["proc"].returncode, 0, run["blob"][-6000:])
-        dragged = run["gizmos"][5]
-        empty = run["gizmos"][6]
+        written = run["gizmos"][POINTER_RETURN]
+        empty = run["gizmos"][POINTER_EMPTY]
         self.assertEqual(empty["attempted"], "0", "a press on empty pixels reached the write-back")
         self.assertEqual(empty["wrote"], "0", "a press on empty pixels wrote a key")
-        self.assertEqual(empty["digest"], dragged["digest"],
+        self.assertEqual(empty["digest"], written["digest"],
                          "the edit data moved when nothing was grabbed - the digest does not tell the two apart")
         print("[t160] B: press on empty pixels left the digest at %s" % empty["digest"][:12])
 
-    def test_C_g_and_r_start_a_modal_drag_that_writes_on_confirm(self):
+    def test_C_g_and_r_start_a_modal_drag_that_writes_on_the_return(self):
         run = key_run()
         self.assertEqual(run["proc"].returncode, 0, run["blob"][-6000:])
-        start = run["gizmos"][3]["digest"]
-        pressed = run["gizmos"][4]
+        start = run["gizmos"][MODAL_G]["digest"]
+        pressed = run["gizmos"][MODAL_G]
         self.assertEqual(pressed["attempted"], "0", "pressing G is not a write: it only starts the drag")
-        translated = run["gizmos"][6]
-        self.assertEqual(translated["attempted"], "1", "confirming the G drag never reached the write-back")
-        self.assertEqual(translated["translation"], "1", "G wrote something that is not a translation")
+        self.assertEqual(run["gizmos"][MODAL_MOVE]["attempted"], "0", "a modal drag frame reached the write-back")
+        translated = run["gizmos"][MODAL_RETURN]
+        self.assertEqual(translated["attempted"], "1", "Return after the G drag never reached the write-back")
+        self.assertEqual(translated["wrote"], "1", "Return after the G drag wrote no key")
         self.assertNotEqual(translated["digest"], start, "G + move + Return wrote nothing")
-        rotated = run["gizmos"][9]
-        self.assertEqual(rotated["attempted"], "1", "confirming the R drag never reached the write-back")
-        self.assertEqual(rotated["rotation"], "1", "R wrote something that is not a rotation")
+        rotated = run["gizmos"][MODAL_R_RETURN]
+        self.assertEqual(rotated["attempted"], "1", "Return after the R drag never reached the write-back")
+        self.assertEqual(rotated["wrote"], "1", "Return after the R drag wrote no key")
         self.assertNotEqual(rotated["digest"], translated["digest"], "R + move + Return wrote nothing")
         print("[t160] C: G %s -> %s, R -> %s" % (start[:12], translated["digest"][:12], rotated["digest"][:12]))
 
-    def test_D_escape_cancels_the_modal_drag(self):
+    def test_D_escape_drops_the_candidate_and_writes_nothing(self):
         run = key_run()
         self.assertEqual(run["proc"].returncode, 0, run["blob"][-6000:])
-        confirmed = run["gizmos"][9]["digest"]
-        cancelled = run["gizmos"][12]
-        self.assertEqual(cancelled["attempted"], "0", "Esc reached the write-back - a cancel writes nothing")
-        self.assertEqual(cancelled["digest"], confirmed,
-                         "Esc moved the edit data: cancelling the modal drag wrote something")
-        print("[t160] D: Esc left the digest at %s" % cancelled["digest"][:12])
+        confirmed = run["gizmos"][MODAL_R_RETURN]["digest"]
+        dropped = run["gizmos"][MODAL_ESCAPE]
+        self.assertEqual(dropped["attempted"], "0", "Esc reached the write-back - a drop writes nothing")
+        self.assertEqual(dropped["digest"], confirmed,
+                         "Esc moved the edit data: dropping the candidate wrote something")
+        print("[t160] D: Esc left the digest at %s" % dropped["digest"][:12])
+
+    def test_E_a_left_click_inside_a_modal_drag_no_longer_confirms(self):
+        run = key_run()
+        self.assertEqual(run["proc"].returncode, 0, run["blob"][-6000:])
+        confirmed = run["gizmos"][MODAL_R_RETURN]["digest"]
+        self.assertEqual(run["gizmos"][MODAL_CLICK_G]["attempted"], "0", "pressing G wrote something")
+        self.assertEqual(run["gizmos"][MODAL_CLICK_MOVE]["attempted"], "0", "a modal drag frame wrote something")
+        clicked = run["gizmos"][MODAL_CLICK]
+        self.assertEqual(clicked["attempted"], "0",
+                         "a left click inside a modal drag reached the write-back: the left button is no longer"
+                         " the modal drag's confirmation")
+        self.assertEqual(clicked["digest"], confirmed,
+                         "a left click inside a modal drag changed the edit data (%s -> %s)"
+                         % (confirmed[:12], clicked["digest"][:12]))
+        print("[t160] E: the left click inside the modal drag left the digest at %s" % clicked["digest"][:12])
 
 
 if __name__ == "__main__":

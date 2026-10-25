@@ -177,12 +177,20 @@ class IkGrabChannelGuiTest(unittest.TestCase):
     def test_J1_grab_translate_handle_takes_the_frame_over(self):
         (px, py), _ = find_handle_pixel("leg", "translate", "translate_x")
         out_graph = os.path.join(TMP, "grab20.ikgraph")
+        #   一次手势 = 拖 + 回车：松开只结束这次拖拽，写键与接管标记都在回车那一下（keypose 那条动作）。
         proc, dump = gizmo_dump("grab20.json",
                                 ["select:%d" % IK_BONE_INDEX,
-                                 "grab:translate:world:axis:0:%.1f,%.1f:%.1f,%.1f" % (px, py, px + 20, py)],
+                                 "grab:translate:world:axis:0:%.1f,%.1f:%.1f,%.1f" % (px, py, px + 20, py),
+                                 "keypose:%s:%d" % (IK_BONE, ON_FRAME)],
                                 extra=["--ik-graph", DERIVED, "--ik-graph-out", out_graph])
         self.assertEqual(proc.returncode, 0, digest_text(proc))
-        result = dump["results"][1]
+        grabbed = dump["results"][1]
+        result = dump["results"][2]
+        self.assertTrue(grabbed["ok"], grabbed.get("error"))
+        self.assertFalse(grabbed["edit"]["attempted"],
+                         "the release of the grab reached the write-back seam: a release only ends the drag")
+        self.assertEqual(grabbed["undo_depth"], 0, "the release of the grab left an entry on the undo stack")
+        self.assertEqual(result["kind"], "keypose")
         self.assertTrue(result["ok"], result.get("error"))
         self.assertTrue(result["takeover_considered"], "this grab was not treated as a takeover (the bone is an IK bone)")
         self.assertEqual(result["takeover_chain"], IK_BONE)
@@ -192,14 +200,18 @@ class IkGrabChannelGuiTest(unittest.TestCase):
 
         before = world_position(result["bone_world_before"])
         after = world_position(result["bone_world_after"])
-        axis = [float(piece) for piece in result["drag"]["axis_vector"]]
+        axis = [float(piece) for piece in grabbed["drag"]["axis_vector"]]
         along = sum((after[i] - before[i]) * axis[i] for i in range(3))
-        amount = float(result["amount"])
+        amount = float(grabbed["amount"])
         self.assertGreater(abs(amount), 1e-6, "this drag moved nothing (amount ~= 0) => the criterion is vacuous")
         self.assertLess(abs(along - amount), 1e-3 * max(1.0, abs(amount)),
                         "the bone world matrix displacement along the handle axis %.9g disagrees with amount %.9g (the contract does not hold)" % (along, amount))
         self.assertTrue(result["pose_changed"], "the pose digest did not change => the edit is not visible")
-        self.assertTrue(result["upload_changed"], "the uploaded bytes did not change => the picture did not follow")
+        self.assertNotEqual(result["upload_after"]["digest"], grabbed["upload_before"]["digest"],
+                            "the uploaded bytes did not change across the gesture => the picture did not follow")
+        self.assertFalse(result["upload_changed"],
+                         "writing the candidate pose changed the bytes to upload: the key does not reproduce what the"
+                         " drag showed")
 
         self.assertNotEqual(result["graph_sha_before"], result["graph_sha_after"], "the sha of the graph text did not change")
         self.assertEqual(result["graph_sha_before"], sha256_file(DERIVED))
@@ -278,11 +290,12 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         out_graph = os.path.join(TMP, "rotate.ikgraph")
         proc, dump = gizmo_dump("rotate.json",
                                 ["select:%d" % IK_BONE_INDEX,
-                                 "grab:rotate:world:axis:0:%.1f,%.1f:%.1f,%.1f" % (rx, ry, rx + 10, ry)],
+                                 "grab:rotate:world:axis:0:%.1f,%.1f:%.1f,%.1f" % (rx, ry, rx + 10, ry),
+                                 "keypose:%s:%d" % (IK_BONE, ON_FRAME)],
                                 extra=["--ik-graph", DERIVED, "--ik-graph-out", out_graph])
         text = digest_text(proc)
         self.assertEqual(proc.returncode, 1, text)
-        result = dump["results"][1]
+        result = dump["results"][2]
         self.assertTrue(result["takeover_refused"], "the rotation handle holding the IK bone was not picked by name")
         self.assertIn("ROTATE handle", result["takeover_problem"])
         self.assertIn("NOTHING was written", result["takeover_problem"])

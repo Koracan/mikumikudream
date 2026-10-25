@@ -169,21 +169,27 @@ class DragSeedEntranceTest(unittest.TestCase):
             raise AssertionError(cls.probe_text)
         pivot = probe_dump["results"][-1]["handle_hit"]["pivot_screen"]
         px, py = int(round(pivot[0])), int(round(pivot[1]))
+        #   一次手势 = 拖 + 回车：松开只结束这次拖拽，写键的是回车那一下（keypose 那条动作）。
         ops = ["select:%d" % index,
-               "grab:rotate:world:axis:0:%d,%d:%d,%d" % (px, py, px + 100, py)]
+               "grab:rotate:world:axis:0:%d,%d:%d,%d" % (px, py, px + 100, py),
+               "keypose:%s:%d" % (ROTATION_CHILD, FRAME)]
         cls.proc, cls.dump = gizmo_dump("drag.json", ops)
         cls.text = text_of(cls.proc)
 
     def test_the_drag_seed_is_the_bones_own_key(self):
         self.assertIsNotNone(self.dump, self.text)
+        grabbed = self.dump["results"][-2]
         result = self.dump["results"][-1]
-        self.assertEqual(result["kind"], "grab")
-        self.assertTrue(result["ok"], self.text)
+        self.assertEqual(grabbed["kind"], "grab")
+        self.assertTrue(grabbed["ok"], self.text)
+        self.assertFalse(grabbed["edit"]["attempted"],
+                         "the release of the grab reached the write-back seam: a release only ends the drag")
+        self.assertEqual(result["kind"], "keypose")
         self.assertTrue(result["edit_request"]["has_rotation"], self.text)
         expected = f32_normalize(key_at(MOTION, ROTATION_CHILD, FRAME)[2])
-        self.assertTrue(same_f32(result["drag"]["start"]["rotate"], expected),
+        self.assertTrue(same_f32(grabbed["drag"]["start"]["rotate"], expected),
                         "the drag seed is not the key-space number | seed = %s | expected = %s | %s"
-                        % (result["drag"]["start"]["rotate"], list(expected), self.text))
+                        % (grabbed["drag"]["start"]["rotate"], list(expected), self.text))
 
 
 if __name__ == "__main__":

@@ -182,16 +182,21 @@ class LoopClosedTest(unittest.TestCase):
         cls.grab_from = (int(round((rotate_x["a"][0] + rotate_x["b"][0]) / 2.0)),
                          int(round((rotate_x["a"][1] + rotate_x["b"][1]) / 2.0)))
         cls.grab_to = (cls.grab_from[0], cls.grab_from[1] + 100)
+        #   一次手势 = 拖 + 回车：松手只结束这次拖拽，写键的是回车那一下（keypose 那条动作）。
         cls.ops = ["select:2",
-                   "grab:rotate:world:axis:0:%d,%d:%d,%d" % (cls.grab_from + cls.grab_to)]
+                   "grab:rotate:world:axis:0:%d,%d:%d,%d" % (cls.grab_from + cls.grab_to),
+                   "keypose:%s:%d" % (BONE, MOTION_FRAME)]
         cls.proc, cls.dump = gizmo_dump("loop-grab.json", cls.ops)
-        cls.result = cls.dump["results"][1] if cls.dump else None
+        cls.grab = cls.dump["results"][1] if cls.dump else None
+        cls.result = cls.dump["results"][2] if cls.dump and len(cls.dump["results"]) > 2 else None
         cls.source_dump = viewport_dump("loop-source.json", MODEL, MOTION, MOTION_FRAME)
         cls.cli_product = os.path.join(TMP, "loop-cli.vmd")
 
     def test_grab_reports_the_handle_it_grabbed(self):
         self.assertEqual(self.proc.returncode, 0, dump_text(self.proc))
-        hit = self.result["handle_hit"]
+        self.assertFalse(self.grab["edit"]["attempted"],
+                         "the release of the grab reached the write-back seam: a release only ends the drag")
+        hit = self.grab["handle_hit"]
         self.assertTrue(hit["ok"], "the hit test never ran: %s" % hit["error"])
         self.assertTrue(hit["hit"], "it did not grab any handle (what ticket 18 asks for is the mouse really grabbing the red arrow)")
         self.assertEqual(hit["handle"], "rotate_x",
@@ -201,21 +206,29 @@ class LoopClosedTest(unittest.TestCase):
 
     def test_uploaded_bytes_change_and_equal_the_new_evaluation(self):
         self.assertEqual(self.proc.returncode, 0, dump_text(self.proc))
-        before = self.result["upload_before"]
+        #   这条手势的两头：按在骨头上的那一下收着"编辑数据原本的字节"，回车那一下收着"写完之后要传的字节"。
+        before = self.grab["upload_before"]
         after = self.result["upload_after"]
         self.assertEqual(before["instance0_vertex_sha256"],
                          self.source_dump["instances"][0]["vertex_bytes_sha256"],
                          "the bytes to be uploaded **before** the edit differ from the independent producer (the source motion of --viewport-dump)")
-        self.assertTrue(self.result["upload_changed"], "the uploaded bytes did not change after the edit (the closed loop is broken)")
+        self.assertNotEqual(after["digest"], before["digest"],
+                            "the uploaded bytes did not change across the gesture (the closed loop is broken)")
+        self.assertFalse(self.result["upload_changed"],
+                         "writing the candidate pose changed the bytes to upload: the key does not reproduce what the"
+                         " drag showed")
         self.assertNotEqual(after["instance0_vertex_sha256"], before["instance0_vertex_sha256"])
         self.assertNotEqual(after["digest"], before["digest"])
         self.assertEqual(after["vertex_bytes"], before["vertex_bytes"], "the vertex byte count must not change (the geometry did not change)")
         request = self.result["edit_request"]
-        self.assertTrue(request["has_rotation"])
-        self.assertFalse(request["has_translation"], "the rotate handle must not write the translation component")
-        written = ",".join(repr(float(v)) for v in request["transform"]["rotate"])
+        self.assertTrue(request["has_rotation"], "the Return wrote no rotation component")
+        self.assertTrue(request["has_translation"],
+                        "the Return writes the whole pose: the translation half is missing")
+        written_rotation = ",".join(repr(float(v)) for v in request["transform"]["rotate"])
+        written_translation = ",".join(repr(float(v)) for v in request["transform"]["translate"])
         cli = run_cli("motion_set_key", "--model", MODEL, "--motion", MOTION, "--output", self.cli_product,
-                      "--bone", BONE, "--frame", str(MOTION_FRAME), "--rotation", written)
+                      "--bone", BONE, "--frame", str(MOTION_FRAME), "--rotation", written_rotation,
+                      "--translation", written_translation)
         self.assertEqual(cli.returncode, 0, dump_text(cli))
         product = viewport_dump("loop-cli.json", MODEL, self.cli_product, MOTION_FRAME)
         self.assertEqual(after["instance0_vertex_sha256"],

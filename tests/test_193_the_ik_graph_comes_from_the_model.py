@@ -109,13 +109,15 @@ def shared_script(directory, route):
     if route == "window":
         build = ("a = mmdm.invoke_operator('trigger_action', action='%s')\n"
                  "print('MENU ok=%%s landed=%%s' %% (a['ok'], (a.get('data') or {}).get('landed')))" % ACTION)
+        #   像素上那一次手势是“按 / 拖 / 松 / 回车”：松开只结束这次拖拽，接管标记与键都在回车那一下写。
         grab = ("d = mmdm.invoke_operator('pixel_of', bone=%d)['data']\n"
                 "px, py = d['pixel_x'], d['pixel_y']\n"
                 "mmdm.invoke_operator('select_bone', index=%d)\n"
                 "mmdm.invoke_operator('gizmo_mouse', phase='press', x=px, y=py)\n"
                 "mmdm.invoke_operator('gizmo_mouse', phase='move', x=px + 20.0, y=py)\n"
-                "a = mmdm.invoke_operator('gizmo_mouse', phase='release', x=px + 20.0, y=py)\n"
-                "print('GRAB ok=%%s' %% a['ok'])" % (IK_INDEX, IK_INDEX))
+                "released = mmdm.invoke_operator('gizmo_mouse', phase='release', x=px + 20.0, y=py)\n"
+                "a = mmdm.invoke_operator('viewport_key', key='return')\n"
+                "print('GRAB ok=%%s released=%%s' %% (a['ok'], released['ok']))" % (IK_INDEX, IK_INDEX))
     else:
         build = "mmdm.invoke_operator('%s')" % OPERATOR
         grab = ("a = mmdm.invoke_operator('ik_takeover', chain=%r, frame=0)\n"
@@ -414,7 +416,7 @@ class TheGrabbedIkBoneTakesTheFrameOverTest(unittest.TestCase):
 
     def test_in_the_window_the_pixels_of_the_handles_take_the_frame_over(self):
         reading = window_reading()["reading"]
-        self.assertEqual(reading["lines"].get("GRAB"), ["GRAB ok=True"],
+        self.assertEqual(reading["lines"].get("GRAB"), ["GRAB ok=True released=True"],
                          "the grab in the viewport was refused: %s" % fold(window_reading()["blob"], 2000))
         self.assertEqual(step_of(reading, "grabbed")[1], 1,
                          "the grabbed frame is not in the takeover account: %r"
@@ -422,7 +424,7 @@ class TheGrabbedIkBoneTakesTheFrameOverTest(unittest.TestCase):
 
     def test_on_the_host_with_no_window_the_operator_takes_the_frame_over(self):
         reading = headless_reading()["reading"]
-        self.assertEqual(reading["lines"].get("GRAB"), ["GRAB ok=True"],
+        self.assertTrue((reading["lines"].get("GRAB") or [""])[0].startswith("GRAB ok=True"),
                          "the takeover on the host with no window was refused: %s"
                          % fold(headless_reading()["blob"], 2000))
         self.assertEqual(step_of(reading, "grabbed")[1], 1,

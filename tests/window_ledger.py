@@ -362,9 +362,10 @@ WINDOW_COLD_START_BUDGETS = {
     "test_160_the_viewport_takes_the_pointer_and_the_gizmo_keys": (3, "three window launches and no two of them"
         " can share a window: ONE only reads the pixel of the bone the handles are drawn over (the drag op string"
         " has to be built after that reading, so it cannot ride along with the arm that presses there), ONE drives"
-        " the pointer arm (press on the handle, move, release, and then a press on empty pixels as the"
-        " counter-proof of the same run), and ONE drives the keyboard arm (G, R and Esc in one session, because"
-        " each confirm writes a key and only that running session carries the history the three arms compare)."
+        " the pointer arm (press on the handle, move, release, the Return that writes it, and then a press on"
+        " empty pixels as the counter-proof of the same run), and ONE drives the keyboard arm (G, R and Esc in"
+        " one session, because each confirm writes a key and only that running session carries the history"
+        " the three arms compare)."
         " The readings are the probe's own op-by-op cells, which only that program prints"),
     "test_156_the_window_shows_the_grid_the_axes_and_the_handles": (7, "seven window launches, and no two of"
         " them can share a window: one picture is one run (--shot writes the window once, at the end of that"
@@ -565,6 +566,11 @@ WINDOW_COLD_START_BUDGETS = {
         " account (op=phases: the replay / assembly / resident-beat call counts) and the resident beat are"
         " readable. Every reading is that window's own cells - the upload ledger, the state block, the phase"
         " account, the viewport's pixels - and 3 is what the worker's own counter reads"),
+    "test_201_the_candidate_waits_for_the_return": (1, "ONE python-entry window carries the whole string: every"
+        " arm is a step of the same live session (the candidate pose is cleared by a frame change, an undo and"
+        " another model, and each of those needs the history the steps before it left), and the status-line"
+        " sentence is that window's own live status bar, which only the probe entry prints. 1 is what the"
+        " worker's own counter reads"),
     "test_194_the_time_view": (1, "the time view is judged as one window's own panel: ONE offscreen"
         " python entry carries the whole string (open the model and the motion, read the row model / the"
         " structure view / the time view, turn the row filter on and off, zoom and scroll, click a diamond,"
@@ -861,6 +867,12 @@ WINDOW_HOST_REASONS = {
         " beat only runs in a window that is on screen, and a physics-driven bone's pose comes from a world that"
         " a window's session has to run. A host with no window has no ledger to read, no beat to count and no"
         " picture that follows a pointer",
+    "test_201_the_candidate_waits_for_the_return": "[window-run] what it judges is a live window's own cells:"
+        " the status bar sentence that says a candidate pose waits (a QLabel only a window has), the machine"
+        " state read off that window's session after every step, and the row model's key frames the Return"
+        " writes. A host with no widget has no status bar to read the sentence from, and the steps are one"
+        " session's history (the undo stack, the world, the frame the candidate belongs to) - a second launch"
+        " would be a different session",
     "test_189_the_bone_overlay_of_the_selected_model": "[window-run] what starts a window here is the"
         " picture the overlay is read in: the two arms read the viewport's own pixels out of a real window's"
         " screenshot and the window's own upload ledger, and neither exists on a host that draws no frame."
