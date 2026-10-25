@@ -185,6 +185,8 @@ struct SessionSceneRequest {
     int frame = 0;
     int width = 1280;
     int height = 800;
+    //  窗口自己的缩放：视口像素是逻辑像素，标记的尺寸也按逻辑像素给，设备像素那一份只在读数里出现。
+    float device_pixel_ratio = 1.0f;
     //   骨骼叠加层的四格：开关、画哪一个模型（只画选中的那一个）、整组选中的骨（骨架里的号），
     //   以及其中的主选中（-1 = 没有选中的骨）。
     bool bones = false;

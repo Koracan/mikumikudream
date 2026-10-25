@@ -27,21 +27,28 @@ constexpr float kHandleViewColour[3] = {0.95f, 0.86f, 0.32f};
 // 平移手柄端点那个方块的半边（像素）。
 constexpr float kHandleTipPixels = 4.0f;
 
-// 骨骼叠加层的三个颜色：关节、IK 目标、选中的那一档。三格都不与坐标轴那三格同色：
-// 叠加层关掉时画面里还剩什么，读的人要说得清。
-constexpr float kBoneJointColour[3] = {0.20f, 0.95f, 0.95f};
-constexpr float kBoneIkTargetColour[3] = {1.00f, 0.85f, 0.20f};
-constexpr float kBoneSelectedColour[3] = {1.00f, 0.15f, 0.85f};
+// 骨骼叠加层的颜色：不在选中组里的骨一棵蓝、在选中组里的骨一棵红、带 IK 那根骨的空隙是黄的。
+// 那份读数把这三组数照原样报出来，于是"这一族用的是哪一组数"只有这一处来源。
+constexpr float kBoneJointColour[3] = {0.392f, 0.392f, 0.902f};
+constexpr float kBoneSelectedColour[3] = {0.929f, 0.078f, 0.357f};
+constexpr float kBoneIkFillColour[3] = {1.00f, 0.6078f, 0.00f};
 
-// 关节标记是画在相机平面里的圆或方，它到关节有多远（MMD 单位，一单位约 8cm）：整组选中的骨比普通标记
-// 大一圈，主选中那一根再大一圈，于是它在整组里认得出是哪一根。
-constexpr float kBoneJointRadius = 0.4f;
-constexpr float kBoneSelectedRadius = 0.6f;
-constexpr float kBoneMainRadius = 1.0f;
+// 标记的尺寸是逻辑像素：它跟着窗口的缩放走，不跟着相机远近走。一个标记是三层——外描边、一圈空隙、
+// 中间那块实心；尺寸只有这里一处，窗口把自己的 device pixel ratio 交进来，读数据此另报一份设备像素。
+constexpr float kBoneMarkerDiameterLogicalPixels = 15.0f;
+constexpr float kBoneMarkerRadiusLogicalPixels = kBoneMarkerDiameterLogicalPixels * 0.5f;
+constexpr float kBoneMarkerStrokeLogicalPixels = 2.0f;
+constexpr float kBoneMarkerInnerRadiusLogicalPixels = 3.5f;
+constexpr float kBoneMarkerDirectionLogicalPixels = 18.0f;
+// 中间那块实心与 IK 那条空隙都是几条线拼出来的：各几行说在这里。
+constexpr int kBoneSolidFillRows = 5;
+constexpr int kBoneIkFillRows = 3;
+// 标记画在相机的右轴与上轴张成的平面里，描边是一条一像素宽的线：一条边用两圈轮廓拼出它的宽度。
+constexpr int kBoneMarkerStrokeOutlines = 3;
 
-// 骨骼叠加层这一条线层的顶点上限：一份两百多根骨、几乎每根都画的骨架（圆圈十二段、方框四段）
-// 连它的三分之一都用不到，而七百根全是圆圈的骨架进不来 —— 进不来时整层按名拒绝，不画一半。
-constexpr std::size_t kMaxBoneOverlayVertices = 16384;
+// 骨骼叠加层这一条线层的顶点上限：一份两百多根骨、几乎每根都画的骨架（圆是三十二边的两层轮廓加一块
+// 实心）用掉它一半上下，而九百根全是圆圈的骨架进不来 —— 进不来时整层按名拒绝，不画一半。
+constexpr std::size_t kMaxBoneOverlayVertices = 65536;
 
 struct DisplayOptions {
     bool gizmo = true;

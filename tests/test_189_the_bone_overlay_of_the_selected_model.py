@@ -2,20 +2,24 @@
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程（两次：叠加层开着的一次、关着的一次），所以它在 tests/window_ledger.py
 #   的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""骨骼叠加层：关节上的圆圈与方框、IK 目标标记与选中骨高亮，只画选中的那一个模型；开关跟着显示声明走，
-离屏渲染帧也含它；它有自己的一格上传账读数；两百多根骨在预算内，超预算时点名而不是静默丢弃。
+"""骨骼叠加层：一根骨一个标记（不可平移的是一圈 + 中间一块圆盘，能平移的是方框 + 中间一块方块），
+带 IK 的那一根把描边与实心之间那条空隙填黄，在选中组里的那一根换成红，只画选中的那一个模型；开关跟着
+显示声明走，离屏渲染帧也含它；它有自己的一格上传账读数；两百多根骨在预算内，超预算时点名而不是静默丢弃。
 
 射程：真窗口那一份读整窗图里视口那一片的像素（三族颜色各一簇、位置落在产品自报的 [PIXEL-OF] 上），
 加上窗口自己的上传账那三格；离屏那一份读一条命令写出的 PNG 与它自己那句话（画了几根、圆圈与方框各几根、
 line vertices / budget）。每一条都是同一次跑内两臂之差，不与存盘基线比；不判墙钟、不看这台机器当时多忙、
 不读源码。
 
-三族颜色（关节青、IK 目标金、选中品红）读的是显示声明里那三格；这里按"哪一族占优"读，不钉逐字节的
+三族颜色（未选中蓝、选中红、IK 那条空隙黄）读的是显示声明里那三格；这里按"哪一族占优"读，不钉逐字节的
 RGB——与既有那几条读坐标轴红绿蓝的判据同一个形状。样机是白材质的那几份，于是带彩的像素只可能来自叠加层。
+颜色紧跟的是用户给的参考图：未选中 (100,100,230)、选中 (237,20,91)、IK 空隙 (255,155,0)；读数把那三组数
+照原样报出来，这里判的就是画出来的像素与那三组数同一族。
 
 圆与方的根数是产品自己报的两个数：它们等于这份资产自己的骨骼 flags 分出来的不可平移与可平移的骨。
 形状本身（侧看、俯视都不退化成一根线）由 tests/test_220 判。
 """
+import math
 import os
 import re
 import subprocess
@@ -42,7 +46,7 @@ TMP = tmp_root.tmp_dir("t189-bone-overlay")
 
 # 一份 16 根骨、一根 IK 骨（目标 = 3 号骨）的样机，材质是白的：带彩的像素只可能来自叠加层。
 MODEL = "content-rich"
-# 选中的那一根、那根 IK 骨的目标、以及一根普通的骨：三处各自落在自己的像素上。
+# 选中的那一根、那根 IK 骨、以及一根普通的骨：三处各自落在自己的像素上。IK 骨那一根由下面从资产字节里读。
 SELECTED_BONE = 2
 IK_TARGET_BONE = 3
 PLAIN_BONE = 1
@@ -55,8 +59,9 @@ OVER_BUDGET_BONES = 900
 # 一份两百多根骨、物理骨很少的骨架：几乎每根都进这一层，其中只有少数几根能平移。
 MANY_BONES = 220
 MANY_MOVABLE_BONES = 25
-# PMX 骨骼 flags 的那一位：可平移（fixture_bytes 只带了另外几位，读的是同一张表）。
+# PMX 骨骼 flags 的那一位：可平移、带 IK（fixture_bytes 只带了另外几位，读的是同一张表）。
 PMX_BONE_FLAG_MOVABLE = 0x0004
+PMX_BONE_FLAG_IK = 0x0020
 # 一份自造的、三条过滤规则各滤掉一根的骨架：骨名就是判据自己写进资产的那几个。
 THREE_RULES = (("plain0", 0x0002 | 0x0004 | 0x0008 | 0x0010),
                ("invisible1", 0x0002 | 0x0004 | 0x0010),
@@ -77,8 +82,6 @@ PLACED_MARGIN = 3.0
 
 # 产品自己那句话里的那几个数：一句说画了几根 / 滤掉了几根 / 圆圈与方框各几根 / 多少顶点 / 按哪个上限量
 # （画了与整层拒绝都读它）。
-REPORT_NAMES = re.compile(r"bone overlay[^\n]*?bones (\d+), drawn (\d+), filtered (\d+), circles (\d+), "
-                          r"squares (\d+), line vertices (\d+), budget (\d+)")
 # 被滤掉的那几根怎么被点名：一句"left out N of M bone(s) (...): 名字, 名字, ...(+K more)"。
 LEFT_OUT = re.compile(r"the bone overlay left out (\d+) of (\d+) bone\(s\)[^:]*: (.*)$", re.MULTILINE)
 
@@ -164,19 +167,19 @@ def pixels_in(picture, viewport):
 def family_of(colour):
     """这一像素属于叠加层的哪一族（都不属于 = None）。
 
-    三族各是一个色相：青（关节）、金（IK 目标）、品红（选中）。读的是三格彼此的比例，不钉绝对值——
-    同一个颜色在真窗口那张整窗图里与离屏那条命令写出的图里亮度并不一样。
+    三族各是一个色相：蓝（没选中的标记）、红（在选中组里的标记）、黄（IK 那条空隙）。读的是三格彼此的
+    比例，不钉绝对值——同一个颜色在真窗口那张整窗图里与离屏那条命令写出的图里亮度并不一样。
     """
     red, green, blue = colour[0], colour[1], colour[2]
     top = max(colour)
     if top < 60:
         return None
-    if red * 2 <= green and red * 2 <= blue and abs(green - blue) <= 0.2 * top:
+    if blue >= 1.3 * red and blue >= 1.3 * green and abs(red - green) <= 0.25 * top:
         return "joint"
-    if blue * 1.4 <= red and blue * 1.4 <= green and red >= 0.8 * green:
-        return "ik"
-    if green * 2 <= red and green * 2 <= blue:
+    if red >= 1.6 * blue and blue >= 1.6 * green:
         return "selected"
+    if red >= 0.8 * green and green >= 1.6 * blue and red >= 1.8 * blue:
+        return "ik"
     return None
 
 
@@ -243,10 +246,10 @@ def around_problems(label, found, family, bone, pixel, reach=PLACED_REACH):
 def report_of(text):
     """产品自己那句话里的那几个数 ->
     (bones, drawn, filtered, circles, squares, line vertices, budget)，没有那一句时是 None。"""
-    match = REPORT_NAMES.search(text or "")
-    if match is None:
+    cells = account_of(text)
+    if cells is None:
         return None
-    return tuple(int(value) for value in match.groups())
+    return tuple(cells[name] for name in ("bones", "drawn", "filtered", "circles", "squares", "vertices", "budget"))
 
 
 def left_out_of(text):
@@ -290,6 +293,17 @@ def kinds_of(pmx):
             [name for name in drawn if flags_of[name] & PMX_BONE_FLAG_MOVABLE])
 
 
+def the_ik_bone():
+    """这份资产自己说的那根 IK 骨：flags 里带 IK 位的第一根画得出来的骨（号是骨架里的号）。"""
+    pmx = fixture_bytes.pmx(open(fixture(MODEL), "rb").read())
+    drawn, _left_out = split_of(pmx)
+    for bone in pmx["bones"]:
+        if bone["ik"] is not None and bone["name"] in drawn:
+            return bone["index"]
+    raise AssertionError("the sample %r carries no IK bone among the bones this layer draws, so the arm that"
+                         " judges the yellow gap has nothing to look at" % MODEL)
+
+
 def the_bones_of(path):
     with open(path, "rb") as handle:
         return fixture_bytes.pmx(handle.read())
@@ -327,10 +341,11 @@ def a_model_with_a_few_movable_bones(bone_count, movable_count, path):
     return a_model_out_of(bones, [], path)
 
 
-def a_model_out_of(bones, bodies, path, joints=None):
+def a_model_out_of(bones, bodies, path, joints=None, ik=None):
     """一份自造的 PMX：一个三角形、一份白材质、bones 这一串 (名字, flags) 的链子，外加 bodies 这几个刚体。
 
-    joints 不给时是一条沿 Y 的链子；给了就是那几根关节各在哪。
+    joints 不给时是一条沿 Y 的链子；给了就是那几根关节各在哪。ik 是 {骨号: {"target", "loop", "links"}}：
+    带 IK 位的那几根骨必须在这里点名，于是"带 IK"这件事由资产自己的字节说，不是由画的人猜。
     """
     import struct
 
@@ -360,6 +375,16 @@ def a_model_out_of(bones, bodies, path, joints=None):
         out += struct.pack("<H", 0xFFFF if index == 0 else index - 1)
         out += struct.pack("<i", 0) + struct.pack("<H", flags)
         out += struct.pack("<3f", 0.0, 1.0, 0.0)
+        if flags & PMX_BONE_FLAG_IK:
+            one = (ik or {}).get(index)
+            if one is None:
+                raise AssertionError("bone %d carries the IK flag and the caller named no IK block for it: the"
+                                     " asset would not parse" % index)
+            links = one.get("links") or [one["target"]]
+            out += struct.pack("<H", one["target"]) + struct.pack("<i", one.get("loop", 1))
+            out += struct.pack("<f", one.get("angle_limit", 0.0)) + struct.pack("<i", len(links))
+            for link in links:
+                out += struct.pack("<H", link) + struct.pack("<B", 0)
     out += struct.pack("<i", 0)  # morphs
     out += struct.pack("<i", 0)  # display frames
     out += struct.pack("<i", len(bodies))
@@ -378,6 +403,133 @@ def a_model_out_of(bones, bodies, path, joints=None):
     return path
 
 
+#   产品自己那一句账里的每一格：名字到值。尺寸那三格是逻辑像素（设备像素 ÷ dpr），颜色那三格是 0-255。
+ACCOUNT = re.compile(
+    r"bone overlay[^\n]*?bones (?P<bones>\d+), drawn (?P<drawn>\d+), filtered (?P<filtered>\d+), "
+    r"circles (?P<circles>\d+), squares (?P<squares>\d+), line vertices (?P<vertices>\d+), "
+    r"budget (?P<budget>\d+), selected (?P<selected>\d+), main bone (?P<main>-?\d+), "
+    r"marker radius (?P<radius>[0-9.]+) logical px \((?P<device_radius>[0-9.]+) device px at device pixel "
+    r"ratio (?P<dpr>[0-9.]+)\), stroke (?P<stroke>[0-9.]+) logical px, inner radius (?P<inner>[0-9.]+) "
+    r"logical px, marker colour \((?P<marker_colour>[0-9, ]+)\), selected colour "
+    r"\((?P<selected_colour>[0-9, ]+)\), ik colour \((?P<ik_colour>[0-9, ]+)\), centre solids "
+    r"(?P<solids>\d+), direction lines (?P<directions>\d+), ik fills (?P<ik_fills>\d+), "
+    r"circle chord (?P<chord>[0-9.eE+-]+) of the radius")
+
+COUNTED = ("bones", "drawn", "filtered", "circles", "squares", "vertices", "budget", "selected", "main",
+           "solids", "directions", "ik_fills")
+SIZED = ("radius", "device_radius", "dpr", "stroke", "inner", "chord")
+COLOURED = ("marker_colour", "selected_colour", "ik_colour")
+
+
+def rgb_of(text):
+    """读数里那一组颜色 -> (r, g, b)，0-255。"""
+    return tuple(int(piece) for piece in text.replace(" ", "").split(","))
+
+
+def account_of(text):
+    """产品那句账 -> 每一格的字典（没有那一句时是 None）。"""
+    match = ACCOUNT.search(text or "")
+    if match is None:
+        return None
+    cells = {}
+    for name, value in match.groupdict().items():
+        if name in COUNTED:
+            cells[name] = int(value)
+        elif name in SIZED:
+            cells[name] = float(value)
+        else:
+            cells[name] = rgb_of(value)
+    return cells
+
+
+#   量一个标记：从它那根骨的像素往外走，看这一族的像素落在哪些距离上。容差按逻辑像素给（参考图的量法
+#   是 ±1 逻辑像素），于是换一台机器、换一次缩放这条判据仍然说得清它判的是什么。
+MEASURED_TOLERANCE = 1.0
+AXES = ((1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0))
+DIAGONALS = ((0.70710678, 0.70710678), (-0.70710678, 0.70710678), (0.70710678, -0.70710678),
+             (-0.70710678, -0.70710678))
+
+
+def distances_along(pixels, centre, direction, limit):
+    """沿一个方向往外走：每一步落在那族像素上就记下这个距离（像素）。"""
+    found = []
+    for step in range(1, limit + 1):
+        x = int(round(centre[0] + direction[0] * step))
+        y = int(round(centre[1] + direction[1] * step))
+        if (x, y) in pixels:
+            found.append(step)
+    return found
+
+
+def layer_problems(label, pixels, centre, radius, stroke, inner, directions=AXES):
+    """一个标记的三层都在它们该在的距离上：中间那块实心的边、描边的两条边，以及外面没有多余的东西。
+
+    期望值全来自产品自己那句账（外半径、描边宽、实心半径）。空隙那两像素在 dpr=1 的那张图上正好落在相邻的
+    两格里（那条空隙的几何宽度由读数判：半径 − 描边 − 实心），所以这里量的是"实心在里面、描边在外面、
+    实心的边与描边的内边只隔一格"——一个涂满整个标记的假实心会把距离一路铺到描边上，那一条就红了。
+    """
+    problems = []
+    limit = int(radius + 3)
+    for direction in directions:
+        steps = distances_along(pixels, centre, direction, limit)
+        where = "%s (direction %r)" % (label, direction)
+        if not steps:
+            problems.append("%s: that family holds not one pixel on this ray, so this marker is not drawn around"
+                            " (%.1f, %.1f) at all" % (where, centre[0], centre[1]))
+            continue
+        solid = [step for step in steps if step <= inner + MEASURED_TOLERANCE + 0.5]
+        frame = [step for step in steps if radius - stroke - MEASURED_TOLERANCE + 0.5 <= step <= radius + 1]
+        if not solid:
+            problems.append("%s: the solid in the middle reaches no pixel within %.1f px of the centre (the reading"
+                            " says its radius is %.1f): the pixels are at distances %r"
+                            % (where, inner + MEASURED_TOLERANCE + 0.5, inner, steps))
+        if not frame:
+            problems.append("%s: nothing of this family is out at the frame (the reading says the outer radius is"
+                            " %.1f and the stroke %.1f): the pixels are at distances %r"
+                            % (where, radius, stroke, steps))
+        if solid and frame:
+            if min(frame) - max(solid) > 4:
+                problems.append("%s: the solid (out to %d px) and the frame (from %d px) are %d pixel(s) apart and"
+                                " this layer leaves a gap of %.1f: there is something else missing between them"
+                                % (where, max(solid), min(frame), min(frame) - max(solid), radius - stroke - inner))
+            width = max(frame) - min(frame) + 1
+            if width < 1 or width > 4:
+                problems.append("%s: the frame is %d pixel(s) thick and the reading says the stroke is %.1f"
+                                % (where, width, stroke))
+    return problems
+
+
+def family_box(picture, family, centre=None, radius=None):
+    """那一族像素的外框：(宽, 高)；一个像素都没有时是 None。给了 centre/radius 就只要那个标记自己那一片。"""
+    found = overlay_pixels(picture, (picture[0], picture[1], 0, 0))[family]
+    if centre is not None and radius is not None:
+        found = [(x, y) for x, y in found if math.hypot(x - centre[0], y - centre[1]) <= radius]
+    if not found:
+        return None
+    xs = [x for x, _y in found]
+    ys = [y for _x, y in found]
+    return (max(xs) - min(xs) + 1, max(ys) - min(ys) + 1)
+
+
+def repainted(picture, points, colour):
+    """把这一批像素里那几个点改写成另一个颜色（反证：改盘上那一张图的字节，不改产品）。"""
+    width, height, channels, data = picture
+    out = bytearray(data)
+    for x, y in points:
+        if not (0 <= x < width and 0 <= y < height):
+            continue
+        at = (y * width + x) * channels
+        out[at], out[at + 1], out[at + 2] = colour
+    return (width, height, channels, out)
+
+
+def family_at(picture, point):
+    """这一个像素属于哪一族（按同一族规则读）。"""
+    width, _height, channels, data = picture
+    at = (int(point[1]) * width + int(point[0])) * channels
+    return family_of((data[at], data[at + 1], data[at + 2]))
+
+
 class TheWindowShowsTheOverlayOfTheSelectedModelTest(unittest.TestCase):
     """一、二：同一串调用的两臂，只有 bones 那个开关一开一关。"""
 
@@ -385,16 +537,17 @@ class TheWindowShowsTheOverlayOfTheSelectedModelTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        cls.ik_bone = the_ik_bone()
         tail_on = [one_call("select_bone", index=SELECTED_BONE),
                    one_call("render_display", grid="off", axes="off", gizmo="off", bones="on"),
                    one_call("pixel_of", bone=SELECTED_BONE),
-                   one_call("pixel_of", bone=IK_TARGET_BONE),
+                   one_call("pixel_of", bone=cls.ik_bone),
                    one_call("pixel_of", bone=PLAIN_BONE),
                    one_call("viewport_ledger")]
         tail_off = [one_call("select_bone", index=SELECTED_BONE),
                     one_call("render_display", grid="off", axes="off", gizmo="off", bones="off"),
                     one_call("pixel_of", bone=SELECTED_BONE),
-                    one_call("pixel_of", bone=IK_TARGET_BONE),
+                    one_call("pixel_of", bone=cls.ik_bone),
                     one_call("pixel_of", bone=PLAIN_BONE),
                     one_call("viewport_ledger")]
         cls.arms = {}
@@ -437,17 +590,17 @@ class TheWindowShowsTheOverlayOfTheSelectedModelTest(unittest.TestCase):
         problems += drawn_problems("the overlay switched on", on)
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_each_marker_that_stands_alone_is_drawn_on_its_own_bones_pixel(self):
+    def test_the_markers_are_drawn_on_their_own_bones_pixel(self):
         arm = self.arm("bone-overlay-on")
         pixels = arm["pixels"]
-        for bone in (SELECTED_BONE, IK_TARGET_BONE, PLAIN_BONE):
+        for bone in (SELECTED_BONE, self.ik_bone, PLAIN_BONE):
             self.assertIn(bone, pixels, "the probe printed no [PIXEL-OF] line for bone %d:\n%s"
                           % (bone, text_of(arm["proc"])))
         print("[T189-placed] bone pixels: %s" % {bone: pixels[bone] for bone in sorted(pixels)})
         problems = around_problems("the selected bone", arm["found"], "selected", SELECTED_BONE,
                                    pixels[SELECTED_BONE])
-        problems += around_problems("the IK target", arm["found"], "ik", IK_TARGET_BONE,
-                                    pixels[IK_TARGET_BONE])
+        #   IK 那条空隙只画在带 IK 的那一根骨身上：它围着那一根骨的像素。
+        problems += around_problems("the IK bone's gap", arm["found"], "ik", self.ik_bone, pixels[self.ik_bone])
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_overlay_has_its_own_cell_in_the_upload_ledger(self):

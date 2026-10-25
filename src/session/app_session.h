@@ -490,6 +490,8 @@ class AppSession : public mmdm::SessionMarker {
     //   读已经算好的那一帧的姿势：没算过就答 ok=false 并说清这一帧还没算，不去把世界推一帧。
     AppPose pose_if_computed();
     void set_viewport_size(int width, int height);
+    //  窗口的缩放：标记的尺寸定义在逻辑像素里，设备像素那一份是它乘上这个数（读数报两份）。
+    void set_viewport_pixel_ratio(float ratio);
     int viewport_width() const { return viewport_width_; }
     int viewport_height() const { return viewport_height_; }
     bool viewport_size_known() const { return viewport_width_ > 0 && viewport_height_ > 0; }
@@ -649,6 +651,7 @@ class AppSession : public mmdm::SessionMarker {
     } nav_drag_;
     int viewport_width_ = 0;
     int viewport_height_ = 0;
+    float viewport_pixel_ratio_ = 1.0f;
     ExportProgressCallback export_progress_callback_;
     std::function<void()> pump_;
     bool export_in_progress_ = false;
