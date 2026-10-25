@@ -149,6 +149,9 @@ struct ViewportScene {
     //   这一层自己的两格账：画了几根、按三条（不可见 / 不可操作 / 物理骨骼）滤掉了几根。两者之和是骨架骨数。
     std::size_t bone_overlay_drawn_bones = 0;
     std::size_t bone_overlay_filtered_bones = 0;
+    //   整组选中里标成"选中"那一档的骨头数，与其中哪一根是主选中（-1 = 没有）：后者是骨架里的号。
+    std::size_t bone_overlay_selected_bones = 0;
+    int bone_overlay_selected_bone = -1;
     std::string identity;
     std::size_t vertex_bytes = 0;
     std::size_t index_bytes = 0;
@@ -182,9 +185,11 @@ struct SessionSceneRequest {
     int frame = 0;
     int width = 1280;
     int height = 800;
-    //   骨骼叠加层的三格：开关、画哪一个模型（只画选中的那一个）、高亮哪一根骨（-1 = 没有选中的骨）。
+    //   骨骼叠加层的四格：开关、画哪一个模型（只画选中的那一个）、整组选中的骨（骨架里的号），
+    //   以及其中的主选中（-1 = 没有选中的骨）。
     bool bones = false;
     std::size_t selected_model = 0;
+    std::vector<int> selected_bones;
     int selected_bone = -1;
 };
 

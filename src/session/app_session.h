@@ -238,6 +238,9 @@ struct UploadFacts {
     //   这一层自己的两格账：画了几根骨、按三条（不可见 / 不可操作 / 物理骨骼）滤掉了几根。两者之和是骨架骨数。
     std::size_t bone_overlay_drawn_bones = 0;
     std::size_t bone_overlay_filtered_bones = 0;
+    //   整组选中里标成"选中"那一档的骨头数，与其中哪一根是主选中（-1 = 没有）。
+    std::size_t bone_overlay_selected_bones = 0;
+    int bone_overlay_selected_bone = -1;
     //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。
     std::size_t skin_count = 0;
     std::string skipped;

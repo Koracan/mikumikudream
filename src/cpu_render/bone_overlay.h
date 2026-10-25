@@ -22,8 +22,11 @@ struct BoneOverlayBone {
 struct BoneOverlayRequest {
     const BoneOverlayBone *bones = nullptr;
     std::size_t count = 0;
-    // 选中的那一根（-1 = 没有选中的骨）：它画得更大、换一个颜色。
-    int selected = -1;
+    // 整组选中的骨（这一层里的号）：每一根都换到"选中"那一档颜色；越界的那几个不算。
+    const int *selected = nullptr;
+    std::size_t selected_count = 0;
+    // 主选中那一根（这一层里的号，-1 = 没有）：它还在同一档颜色上画得更大，于是整组里认得出是哪一根。
+    int main_selected = -1;
     // 相机的右轴与上轴，世界空间：标记画在这两根轴张成的平面里，于是从任何视角看都是同一个形状。
     Vec3 camera_right = vec3(1.0f, 0.0f, 0.0f);
     Vec3 camera_up = vec3(0.0f, 1.0f, 0.0f);
@@ -37,6 +40,9 @@ struct BoneOverlay {
     std::size_t budget = 0;
     std::size_t circles = 0;
     std::size_t squares = 0;
+    // 标成"选中"那一档的骨有几根，其中主选中是哪一根（-1 = 没有）：两者之和与 drawn 自洽。
+    std::size_t selected = 0;
+    int main_selected = -1;
     std::string refusal;
 };
 

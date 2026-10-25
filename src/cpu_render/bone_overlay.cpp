@@ -68,6 +68,17 @@ bool the_target_is_inside(const BoneOverlayRequest &request, int target) {
     return target >= 0 && static_cast<std::size_t>(target) < request.count;
 }
 
+//   标成选中的那一组：越界的那几个是别的一条骨架的号，这一层里没有它们，于是不算。
+std::vector<int> the_selected_group(const BoneOverlayRequest &request) {
+    std::vector<int> group;
+    for (std::size_t at = 0; at < request.selected_count; at++) {
+        const int index = request.selected[at];
+        if (the_target_is_inside(request, index))
+            group.push_back(index);
+    }
+    return group;
+}
+
 constexpr std::size_t kTargetSegments = 2;
 
 } // namespace
@@ -77,6 +88,9 @@ BoneOverlay bone_overlay_of(const BoneOverlayRequest &request) {
     overlay.budget = kMaxBoneOverlayVertices;
     if (request.bones == nullptr || request.count == 0)
         return overlay;
+    const std::vector<int> selected = the_selected_group(request);
+    overlay.selected = selected.size();
+    overlay.main_selected = the_target_is_inside(request, request.main_selected) ? request.main_selected : -1;
     std::size_t segments = 0;
     for (std::size_t at = 0; at < request.count; at++) {
         segments += marker_segments(request.bones[at].movable);
@@ -87,8 +101,10 @@ BoneOverlay bone_overlay_of(const BoneOverlayRequest &request) {
         if (request.bones[at].has_ik)
             segments += kTargetSegments;
     }
-    if (request.selected >= 0 && static_cast<std::size_t>(request.selected) < request.count)
-        segments += marker_segments(request.bones[request.selected].movable);
+    for (const int index : selected)
+        segments += marker_segments(request.bones[index].movable);
+    if (overlay.main_selected >= 0)
+        segments += marker_segments(request.bones[overlay.main_selected].movable);
     overlay.vertices = segments * 2;
     if (overlay.vertices > overlay.budget) {
         overlay.refusal = "bone overlay: bones " + std::to_string(request.count) + ", line vertices " +
@@ -107,10 +123,16 @@ BoneOverlay bone_overlay_of(const BoneOverlayRequest &request) {
             add_target_marker(&overlay.segments, at_joint, kBoneJointRadius, request, kBoneIkTargetColour);
         }
     }
-    if (request.selected >= 0 && static_cast<std::size_t>(request.selected) < request.count) {
-        const BoneOverlayBone &selected = request.bones[request.selected];
-        add_joint_marker(&overlay.segments, selected.joint, kBoneSelectedRadius, selected.movable, request,
+    //   整组选中的骨：同一档颜色，比普通标记大一圈（同一个半径上会与普通标记那条线重合）。
+    for (const int index : selected) {
+        const BoneOverlayBone &bone = request.bones[index];
+        add_joint_marker(&overlay.segments, bone.joint, kBoneSelectedRadius, bone.movable, request,
                          kBoneSelectedColour);
+    }
+    //   主选中那一根：还是这一档颜色，再大一圈。
+    if (overlay.main_selected >= 0) {
+        const BoneOverlayBone &bone = request.bones[overlay.main_selected];
+        add_joint_marker(&overlay.segments, bone.joint, kBoneMainRadius, bone.movable, request, kBoneSelectedColour);
     }
     overlay.vertices = overlay.segments.size() * 2;
     return overlay;
