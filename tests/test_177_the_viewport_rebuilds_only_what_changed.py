@@ -73,15 +73,18 @@ class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
         blob = text_of(proc)
         if proc.returncode != 0:
             raise AssertionError("the window probe did not run (rc=%d):\n%s" % (proc.returncode, blob))
-        step = steps(proc).get(cls.LEDGER_OP)
-        viewport = viewports(proc).get(cls.LEDGER_OP)
+        rows = steps(proc)
+        views = viewports(proc)
+        step = rows.get(cls.LEDGER_OP)
+        viewport = views.get(cls.LEDGER_OP)
         if step is None or viewport is None:
             raise AssertionError("the probe printed no line for the ledger op:\n%s" % blob)
         cells = ledger_cells_of(step["message"])
         if cells is None:
             raise AssertionError("the upload ledger's answer carries none of the cells that say what this beat"
                                  " rebuilt:\n%s" % step["raw"])
-        return {"step": step, "viewport": viewport, "cells": cells, "blob": blob}
+        return {"step": step, "viewport": viewport, "cells": cells, "blob": blob,
+                "steps": rows, "viewports": views}
 
     def whole_stream(self, reading):
         numbers = BATCH_NUMBERS.match(reading["viewport"]["upload_identity"])
@@ -100,6 +103,24 @@ class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
                 "created_world_line_buffers": 0,
                 "uploaded_vertex_bytes": whole["vertices"],
                 "uploaded_index_bytes": 0}
+
+    def changed_beat(self, reading):
+        """这一跑里批次身份（产品自报的 conclusion_batch_sha256）与上一拍不同的那一拍（最后一个这样的一拍）。
+
+        上传账只答缓存里最后一拍的 facts，而那最后一拍不一定是身份变的那一拍（一次重画可以合法地再记
+        一拍缓存命中）；这里按产品自己报的批摘要找出身份真的换了的那一拍。
+        """
+        views = reading["viewports"]
+        indices = sorted(views)
+        changed = None
+        for position in range(1, len(indices)):
+            previous = views[indices[position - 1]].get("conclusion_batch_sha256")
+            current = views[indices[position]].get("conclusion_batch_sha256")
+            if previous in (None, "-") or current in (None, "-"):
+                continue
+            if current != previous:
+                changed = indices[position]
+        return changed
 
     def assert_a_beat_after_the_first_one(self, reading):
         uploads = int(reading["viewport"]["uploads"])
@@ -136,17 +157,35 @@ class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
 
     def test_the_vertex_stream_is_uploaded_when_the_batch_identity_changed(self):
         reading = self.d3d11
-        whole = self.whole_stream(reading)
-        self.assertEqual(int(reading["cells"]["uploaded_vertex_bytes"]), whole["vertices"],
-                         "the vertex stream was transferred %d byte(s), expected the whole stream (%d bytes):"
-                         " the accounting must not become the updated part"
-                         % (int(reading["cells"]["uploaded_vertex_bytes"]), whole["vertices"]))
-        self.assertEqual(int(reading["viewport"]["upload_vertex_bytes"]), whole["vertices"],
-                         "the whole-stream cell reads %s byte(s), expected %d: the batch still carries the whole"
-                         " vertex stream" % (reading["viewport"]["upload_vertex_bytes"], whole["vertices"]))
-        self.assertGreater(int(reading["cells"]["uploaded_vertex_bytes"]), 0,
-                         "no vertex byte was transferred at all: the batch identity changed, so the whole vertex"
-                         " stream has to go up again")
+        beat = self.changed_beat(reading)
+        self.assertIsNotNone(
+            beat,
+            "this run has no beat whose batch identity changed: every [VIEWPORT] line carries the same"
+            " conclusion_batch_sha256, so this criterion would judge a beat that did not change the batch:\n%s"
+            % reading["blob"])
+        change = reading["viewports"][beat]
+        whole = self.whole_stream({"viewport": change})
+        self.assertEqual(int(change["upload_vertex_bytes"]), whole["vertices"],
+                         "the upload_vertex_bytes cell of the beat whose batch identity changed (op #%d) reads"
+                         " %s byte(s), expected the whole stream (%d bytes): the accounting must not become the"
+                         " updated part" % (beat, change["upload_vertex_bytes"], whole["vertices"]))
+        self.assertGreater(int(change["upload_vertex_bytes"]), 0,
+                         "op #%d is the beat whose batch identity changed (%s) and it transferred no vertex"
+                         " byte at all: the whole vertex stream has to go up again"
+                         % (beat, change["upload_identity"]))
+        ledger = reading["viewport"]
+        if (int(ledger["uploads"]) == int(change["uploads"])
+                and ledger["upload_identity"] == change["upload_identity"]):
+            cells = reading["cells"]
+            self.assertEqual(int(cells["uploaded_vertex_bytes"]), whole["vertices"],
+                             "the upload ledger's last record is still the beat whose batch identity changed"
+                             " (the upload count did not grow past op #%d), yet its uploaded_vertex_bytes cell"
+                             " reads %s, expected the whole stream (%d bytes)"
+                             % (beat, cells["uploaded_vertex_bytes"], whole["vertices"]))
+        print("[T177-upload] the beat whose batch identity changed is op #%d: identity=%s batch=%s"
+              " upload_vertex_bytes=%s (whole stream %d); the ledger's upload count %s -> %s"
+              % (beat, change["upload_identity"], change["conclusion_batch_sha256"],
+                 change["upload_vertex_bytes"], whole["vertices"], change["uploads"], ledger["uploads"]))
 
     def test_a_backend_that_is_not_direct3d11_creates_the_vertex_buffer_again_every_beat(self):
         """反例臂：后端判断报出别的名字（产品已有那一格）时，新建数必须回到每拍 1。"""
