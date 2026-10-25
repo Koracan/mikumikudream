@@ -66,6 +66,13 @@ struct GizmoUploadEvidence {
     std::string instance0_transform;
 };
 
+//   手势里一根骨交给求值（或交给写回缝）的键空间那一份数：候选与落笔读的都是它。
+struct GizmoBoneKey {
+    int bone = -1;
+    std::string bone_name;
+    GizmoTransform transform;
+};
+
 struct GizmoOpResult {
     int index = 0;
     std::string kind;
@@ -91,6 +98,9 @@ struct GizmoOpResult {
     std::string handle, space, constraint;
     GizmoTransform transform;
     std::string transform_sha256;
+    //   这一次手势动的那一组骨：每根骨一份键空间的数（平移还是旋转由 axis_name 那一格说）。
+    std::size_t moved_bones = 0;
+    std::vector<GizmoBoneKey> group;
     std::string axis_name;
     float amount = 0.0f;
     bool snapped = false;
@@ -332,6 +342,12 @@ class GizmoSession {
     void drain_timeline_log();
 
   private:
+    //   这一条拖拽动的那一组骨：按下那一刻各自的键空间起点与父骨世界旋转（整条手势不变）。
+    struct DragBone {
+        BoneIndex bone = -1;
+        GizmoTransform key_space;
+        Quat parent_world;
+    };
     bool hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::string *error);
     GizmoOpResult run_op_inner(const GizmoOp &op, int index);
     GizmoOpResult run_undo_op(const GizmoOp &op, int index);
@@ -355,6 +371,8 @@ class GizmoSession {
     void capture_upload_before(GizmoOpResult &result);
     //   这一显示帧的候选姿态：拖动改的是求值读什么（覆盖），不是编辑数据。
     bool hold_the_candidate_pose(GizmoOpResult &result);
+    //   这根骨在这一次拖拽里那一份键空间的数（同一个世界增量各按自己的父骨换算）。
+    GizmoKeySpace key_space_of(const GizmoDragOutcome &outcome, const DragBone &bone) const;
     //   物理驱动的骨：这一帧的写回是物理做的，键写下去在物理下不会复现。
     bool the_pose_is_physics_driven(int bone) const;
     void refuse_the_write(GizmoOpResult &result, const std::string &why);
@@ -390,6 +408,10 @@ class GizmoSession {
     GizmoDragRequest drag_request_;
     GizmoTransform drag_start_;
     Quat drag_parent_world_;
+    std::vector<DragBone> drag_bones_;
+    std::size_t drag_main_ = 0;
+    //   最近一帧的候选姿态（每根骨一份键空间的值）：松手那一拍原样报出去，不重算第二次。
+    std::vector<GizmoBoneKey> gesture_group_;
     GizmoDragSpec drag_spec_;
     bool drag_armed_ = false;
     GizmoDragSpec grab_spec_;

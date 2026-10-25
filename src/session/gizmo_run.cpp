@@ -260,6 +260,16 @@ std::string gizmo_run_json(const GizmoRun &run) {
         out += ",\"axis_vector\":[" + json::number(result.axis_vector.x) + "," + json::number(result.axis_vector.y) +
                "," + json::number(result.axis_vector.z) + "]}";
         out += ",\"transform_sha256\":" + json::quote(result.transform_sha256);
+        out += ",\"moved_bones\":" + json::integer(static_cast<long long>(result.moved_bones));
+        out += ",\"group\":[";
+        for (std::size_t i = 0; i < result.group.size(); i++) {
+            if (i != 0)
+                out += ",";
+            out += "{\"bone\":" + json::integer(result.group[i].bone);
+            out += ",\"bone_name\":" + json::quote(result.group[i].bone_name);
+            out += ",\"transform\":" + gizmo_transform_json(result.group[i].transform) + "}";
+        }
+        out += "]";
         out += ",\"edit\":" + edit_outcome_json(result.edit);
         out += ",\"takeover_considered\":" + std::string(result.takeover_considered ? "true" : "false");
         out += ",\"takeover_attempted\":" + std::string(result.takeover_attempted ? "true" : "false");

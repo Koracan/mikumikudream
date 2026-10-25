@@ -735,12 +735,12 @@ std::vector<std::string> AppSession::candidate_bone_names() const {
     if (session_ == nullptr || session_->scene().models.empty())
         return names;
     const GestureOverride &candidate = session_->gesture_override();
-    if (!candidate.holds())
-        return names;
     const DeformSkeleton &skeleton = session_->scene().models[0].skeleton;
-    if (static_cast<std::size_t>(candidate.bone) >= skeleton.bones.size())
-        return names;
-    names.push_back(skeleton.bones[static_cast<std::size_t>(candidate.bone)].name);
+    for (const GestureOverrideBone &entry : candidate.bones) {
+        if (!entry.holds() || static_cast<std::size_t>(entry.bone) >= skeleton.bones.size())
+            continue;
+        names.push_back(skeleton.bones[static_cast<std::size_t>(entry.bone)].name);
+    }
     return names;
 }
 
