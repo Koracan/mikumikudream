@@ -15,6 +15,8 @@
 class QCheckBox;
 class QLabel;
 class QLineEdit;
+class QResizeEvent;
+class QScrollBar;
 class QTimer;
 class QToolButton;
 
@@ -114,6 +116,9 @@ class TimeView : public QWidget {
     static const char *const kTimeName;
     static const char *const kFilterName;
     static const char *const kDataName;
+    //   格子的两条滚动条：横向那条覆盖整条时间轴，纵向那条按可见行分页。
+    static const char *const kHScrollName;
+    static const char *const kVScrollName;
 
     static constexpr int kDefaultPxPerFrame = 8;
     static constexpr int kMinPxPerFrame = 3;
@@ -158,6 +163,8 @@ class TimeView : public QWidget {
     //   wanted 里为 -1 的那几格不动（只改被点名的那一格）。返回这一次真的变了的格数。
     int set_display(int px_per_frame, int scroll_frame, int scroll_row, int filter_all);
     bool filter_all() const { return filter_all_; }
+    //   纵向滚动的下界：最后一页停在底部（不是停在最后一根骨，那会在下面留一片空白）。
+    int last_scroll_row() const;
 
     //   帧号输入框提交一格文本。ok=false 时 problem 点名那段文本，游标与游标后面的世界一个字节都没动。
     struct FrameSubmission {
@@ -207,6 +214,14 @@ class TimeView : public QWidget {
     const Report &report() const { return report_; }
     QString report_line() const;
 
+    //   一条滚动条此刻的四个数：它就是控件自己的读数，不是另记的一份。
+    struct Scrollbar {
+        int minimum = 0;
+        int maximum = 0;
+        int page_step = 0;
+        int value = 0;
+    };
+
     //   这一格是时间视图自己的读数：画出来的行、菱形与竖线，加上那三格窗口私有的状态。
     struct LiveReading {
         bool has_session = false;
@@ -234,14 +249,21 @@ class TimeView : public QWidget {
         bool playing = false;
         std::string frame_text;
         std::string frame_text_error;
+        Scrollbar hscroll;
+        Scrollbar vscroll;
     };
     LiveReading live_reading(AppSession &session) const;
+
+  protected:
+    void resizeEvent(QResizeEvent *event) override;
 
   private:
     void apply_frame(int frame, bool sync_text);
     void refresh_labels();
     void rebuild_rows(TimelineSession *live, const std::string &selected_row);
     void sync_view();
+    void sync_scrollbars();
+    void follow_the_cursor();
     void sync_range_from_session();
     void sync_timer();
     void arm_beat_clock();
@@ -257,6 +279,8 @@ class TimeView : public QWidget {
     QLabel *time_label_ = nullptr;
     QCheckBox *filter_box_ = nullptr;
     QLabel *data_label_ = nullptr;
+    QScrollBar *hscroll_ = nullptr;
+    QScrollBar *vscroll_ = nullptr;
     QTimer *timer_ = nullptr;
     TimelineSession *session_ = nullptr;
     std::vector<Row> rows_;
@@ -272,6 +296,9 @@ class TimeView : public QWidget {
     int px_per_frame_ = kDefaultPxPerFrame;
     int scroll_frame_ = 0;
     int scroll_row_ = 0;
+    //   跟随只在游标真的换了一帧时决定要不要翻页：同一帧上反复刷新不把人的手滚动作废。
+    int last_followed_frame_ = -1;
+    bool syncing_scrollbars_ = false;
     std::string frame_text_error_;
     std::function<void()> resident_beat_;
     std::int64_t beat_anchor_ns_ = 0;

@@ -13,11 +13,13 @@
 #include <QtGui/QMouseEvent>
 #include <QtGui/QPainter>
 #include <QtGui/QPaintEvent>
+#include <QtGui/QResizeEvent>
 #include <QtGui/QWheelEvent>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
+#include <QtWidgets/QScrollBar>
 #include <QtWidgets/QToolButton>
 #include <QtWidgets/QVBoxLayout>
 
@@ -36,6 +38,8 @@ const char *const TimeView::kRangeName = "mmdm_time_view_range";
 const char *const TimeView::kTimeName = "mmdm_time_view_time";
 const char *const TimeView::kFilterName = "mmdm_time_view_filter";
 const char *const TimeView::kDataName = "mmdm_time_view_data";
+const char *const TimeView::kHScrollName = "mmdm_time_view_hscroll";
+const char *const TimeView::kVScrollName = "mmdm_time_view_vscroll";
 
 namespace {
 
@@ -353,8 +357,19 @@ TimeView::TimeView(QWidget *parent) : QWidget(parent) {
     row->addWidget(filter_box_);
     outer->addLayout(row);
 
+    QHBoxLayout *grid_row = new QHBoxLayout();
+    grid_row->setContentsMargins(0, 0, 0, 0);
+    grid_row->setSpacing(0);
     grid_ = new TimeGrid(this);
-    outer->addWidget(grid_, 1);
+    grid_row->addWidget(grid_, 1);
+    vscroll_ = new QScrollBar(Qt::Vertical, this);
+    vscroll_->setObjectName(QString::fromUtf8(kVScrollName));
+    grid_row->addWidget(vscroll_);
+    outer->addLayout(grid_row, 1);
+
+    hscroll_ = new QScrollBar(Qt::Horizontal, this);
+    hscroll_->setObjectName(QString::fromUtf8(kHScrollName));
+    outer->addWidget(hscroll_);
 
     data_label_ = new QLabel(this);
     data_label_->setObjectName(QString::fromUtf8(kDataName));
@@ -394,6 +409,17 @@ TimeView::TimeView(QWidget *parent) : QWidget(parent) {
             set_display(-1, -1, scroll_row_ - notches, -1);
         }
     });
+    //   控件那一侧的滚动条与算子那一侧的 set_display 是同一条路：拉一下就是改那一格，别的不动。
+    QObject::connect(hscroll_, &QScrollBar::valueChanged, this, [this](int value) {
+        if (syncing_scrollbars_)
+            return;
+        set_display(-1, value, -1, -1);
+    });
+    QObject::connect(vscroll_, &QScrollBar::valueChanged, this, [this](int value) {
+        if (syncing_scrollbars_)
+            return;
+        set_display(-1, -1, value, -1);
+    });
     retranslate();
     sync_view();
     refresh_labels();
@@ -427,6 +453,7 @@ void TimeView::attach_session(TimelineSession *session, int start_frame, int end
         scroll_row_ = 0;
         filter_all_ = false;
         frame_text_error_.clear();
+        last_followed_frame_ = -1;
         if (filter_box_ != nullptr) {
             const QSignalBlocker blocker(*filter_box_);
             filter_box_->setChecked(false);
@@ -463,6 +490,7 @@ void TimeView::refresh(AppSession &session) {
 
 void TimeView::show_frame(int frame) {
     frame_ = clamp_int(frame, start_, end_);
+    follow_the_cursor();
     if (frame_edit_ != nullptr && !frame_edit_->hasFocus()) {
         const QSignalBlocker blocker(*frame_edit_);
         frame_edit_->setText(QString::number(frame_));
@@ -495,6 +523,7 @@ void TimeView::detach_session() {
     scroll_frame_ = 0;
     scroll_row_ = 0;
     filter_all_ = false;
+    last_followed_frame_ = -1;
     selected_row_.clear();
     row_model_selected_.clear();
     rows_.clear();
@@ -523,12 +552,19 @@ void TimeView::set_range(int start_frame, int end_frame) {
 
 int TimeView::clamp_scroll_frame(int frame) const { return clamp_int(frame, start_, std::max(start_, end_)); }
 
-int TimeView::clamp_scroll_row(int row) const {
-    return clamp_int(row, 0, std::max(0, static_cast<int>(visible_.size()) - 1));
+int TimeView::last_scroll_row() const {
+    const int total = static_cast<int>(visible_.size());
+    const int page = grid_ != nullptr ? grid_->rows_on_screen() : 0;
+    if (page <= 0)
+        return std::max(0, total - 1);
+    return std::max(0, total - page);
 }
+
+int TimeView::clamp_scroll_row(int row) const { return clamp_int(row, 0, last_scroll_row()); }
 
 void TimeView::apply_frame(int frame, bool sync_text) {
     frame_ = clamp_int(frame, start_, end_);
+    follow_the_cursor();
     if (sync_text && frame_edit_ != nullptr && !frame_edit_->hasFocus()) {
         const QSignalBlocker blocker(*frame_edit_);
         frame_edit_->setText(QString::number(frame_));
@@ -639,6 +675,7 @@ void TimeView::tick() {
         return;
     }
     frame_ = clamp_int(session_->display_frame(), start_, end_);
+    follow_the_cursor();
     report_.cache = sample.cache;
     report_.identity = sample.identity.text();
     report_.digest = sample.frames.digest;
@@ -675,12 +712,7 @@ int TimeView::set_display(int px_per_frame, int scroll_frame, int scroll_row, in
             ++changed;
         scroll_frame_ = wanted;
     }
-    if (scroll_row >= 0) {
-        const int wanted = clamp_scroll_row(scroll_row);
-        if (wanted != scroll_row_)
-            ++changed;
-        scroll_row_ = wanted;
-    }
+    //   行过滤先落：它换掉的是可见行的集合，"最后一页停在底部"要按换完之后的那个集合算。
     if (filter_all >= 0) {
         const bool wanted = filter_all != 0;
         if (wanted != filter_all_) {
@@ -692,6 +724,12 @@ int TimeView::set_display(int px_per_frame, int scroll_frame, int scroll_row, in
             }
             rebuild_rows(session_, row_model_selected_);
         }
+    }
+    if (scroll_row >= 0) {
+        const int wanted = clamp_scroll_row(scroll_row);
+        if (wanted != scroll_row_)
+            ++changed;
+        scroll_row_ = wanted;
     }
     sync_view();
     refresh_labels();
@@ -792,6 +830,41 @@ void TimeView::sync_view() {
     report_.scroll_row = scroll_row_;
     report_.filter_all = filter_all_;
     report_.line_x = grid_->line_x();
+    sync_scrollbars();
+}
+
+//   两条滚动条就是那三格的读者：横向那条的起止即会话的时间轴，纵向那条的下界是最后一页。
+void TimeView::sync_scrollbars() {
+    if (grid_ == nullptr || hscroll_ == nullptr || vscroll_ == nullptr)
+        return;
+    syncing_scrollbars_ = true;
+    hscroll_->setRange(start_, std::max(start_, end_));
+    hscroll_->setPageStep(std::max(1, grid_->columns_on_screen()));
+    hscroll_->setSingleStep(1);
+    hscroll_->setValue(scroll_frame_);
+    vscroll_->setRange(0, last_scroll_row());
+    vscroll_->setPageStep(std::max(1, grid_->rows_on_screen()));
+    vscroll_->setSingleStep(1);
+    vscroll_->setValue(scroll_row_);
+    syncing_scrollbars_ = false;
+}
+
+//   游标跑出可视范围才翻一页，把它停在靠左约四分之一处；在范围内就一个字节都不动。
+void TimeView::follow_the_cursor() {
+    if (grid_ == nullptr || frame_ == last_followed_frame_)
+        return;
+    last_followed_frame_ = frame_;
+    const int columns = grid_->columns_on_screen();
+    if (columns <= 0)
+        return;
+    if (frame_ >= scroll_frame_ && frame_ < scroll_frame_ + columns)
+        return;
+    scroll_frame_ = clamp_scroll_frame(frame_ - std::max(1, columns / 4));
+}
+
+void TimeView::resizeEvent(QResizeEvent *event) {
+    QWidget::resizeEvent(event);
+    sync_view();
 }
 
 void TimeView::refresh_labels() {
@@ -901,6 +974,18 @@ TimeView::LiveReading TimeView::live_reading(AppSession &session) const {
         for (int slot = 0; slot < grid_->visible_rows(); ++slot)
             out.identities.push_back(grid_->identity_of_row(slot));
     }
+    if (hscroll_ != nullptr) {
+        out.hscroll.minimum = hscroll_->minimum();
+        out.hscroll.maximum = hscroll_->maximum();
+        out.hscroll.page_step = hscroll_->pageStep();
+        out.hscroll.value = hscroll_->value();
+    }
+    if (vscroll_ != nullptr) {
+        out.vscroll.minimum = vscroll_->minimum();
+        out.vscroll.maximum = vscroll_->maximum();
+        out.vscroll.page_step = vscroll_->pageStep();
+        out.vscroll.value = vscroll_->value();
+    }
     out.filter_all = filter_all_;
     const AppSelectedKey key = session.selected_key();
     out.selected_key_present = key.present;
@@ -970,6 +1055,12 @@ std::string time_view_reading_json(const std::string &surface, const TimeView::L
                     json::quote("kind") + ":" + json::quote(reading.children[index].kind) + "}";
     }
     children += "]";
+    const auto bar = [](const TimeView::Scrollbar &scrollbar) {
+        return std::string("{") + json::quote("minimum") + ":" + json::integer(scrollbar.minimum) + "," +
+               json::quote("maximum") + ":" + json::integer(scrollbar.maximum) + "," + json::quote("page_step") + ":" +
+               json::integer(scrollbar.page_step) + "," + json::quote("value") + ":" + json::integer(scrollbar.value) +
+               "}";
+    };
     return std::string("{") + json::quote("surface") + ":" + json::quote(surface) + "," + json::quote("has_window") +
            ":true," + json::quote("has_session") + ":" + (reading.has_session ? "true" : "false") + "," +
            json::quote("has_model") + ":" + (reading.has_model ? "true" : "false") + "," + json::quote("frame") + ":" +
@@ -994,7 +1085,9 @@ std::string time_view_reading_json(const std::string &surface, const TimeView::L
            json::quote("selected_key_frame") + ":" + json::integer(reading.selected_key_frame) + "," +
            json::quote("playing") + ":" + (reading.playing ? "true" : "false") + "," + json::quote("frame_text") + ":" +
            json::quote(reading.frame_text) + "," + json::quote("frame_text_error") + ":" +
-           json::quote(reading.frame_text_error) + "," + json::quote("children") + ":" + children + "}";
+           json::quote(reading.frame_text_error) + "," + json::quote("children") + ":" + children + "," +
+           json::quote("hscroll") + ":" + bar(reading.hscroll) + "," + json::quote("vscroll") + ":" +
+           bar(reading.vscroll) + "}";
 }
 
 }

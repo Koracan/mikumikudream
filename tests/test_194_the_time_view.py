@@ -10,6 +10,10 @@
 会话）-> 缩放 / 滚动 / 行过滤不进撤销栈也不进工程文件、换一份会话回默认 -> 这块面板里有播放按钮与帧 / 时间
 读数，而旧滑块那一族一个部件都不在。
 
+票 05：游标跑出可视范围后横向翻页、停在靠左约四分之一；在范围内时手动滚开不走回；格子下面一条覆盖整条
+时间轴的横向滚动条与右边一条纵向滚动条（各自的最小 / 最大 / 一页 / 当前位置都在读数里），纵向夹紧是"最后
+一页停在底部"；这些滚动与跟随都不进撤销栈、不进工程文件、换一份会话回默认。
+
 期望值全部来自产品自报的读数（行模型、结构视图读数、时间视图读数、会话状态、工程文件字节），不读 src/
 下的任何文本。
 """
@@ -123,6 +127,36 @@ say("SAID openm2", said("open_motion", path=@MOTION@))
 say("VIEW second", view())
 say("WIDGETS blocks", mmdm.invoke_operator("widgets")["data"])
 say("VIEW children", view())
+
+#   票 05：游标跟随与两条滚动条。先把缩放抬到"整条时间轴一屏装不下"，否则游标永远跑不出去。
+def a_narrow_zoom():
+    zoom = 8
+    said("time_display", zoom=zoom, scroll=0)
+    span = int(view()["end_frame"]) - int(view()["start_frame"])
+    while int(view()["columns_on_screen"]) >= span and zoom < 48:
+        zoom = min(48, zoom + 8)
+        said("time_display", zoom=zoom, scroll=0)
+    return zoom
+
+
+say("STATE beforefollow", cell())
+say("ZOOM narrow", {"zoom": a_narrow_zoom()})
+say("VIEW narrow", view())
+_narrow = view()
+_target = min(int(_narrow["end_frame"]),
+              int(_narrow["scroll_frame"]) + int(_narrow["columns_on_screen"]) + 1)
+say("PICK followtarget", {"frame": _target})
+say("SAID followfar", said("time_frame", text=str(_target)))
+say("VIEW followed", view())
+say("SAID manual", said("time_display", scroll=int(view()["scroll_frame"]) + 1))
+say("VIEW manual", view())
+say("SAID landagain", said("time_frame", text=str(_target)))
+say("VIEW landed", view())
+say("SAID bottom", said("time_display", filter="all", scroll_row=100000))
+say("VIEW bottom", view())
+say("SAID top", said("time_display", filter="with_keys", scroll_row=0))
+say("VIEW top", view())
+say("STATE afterfollow", cell())
 '''
 
 TAG = re.compile(r"^(?P<tag>[A-Z][A-Z ]*[A-Z]) (?P<name>\S+) (?P<json>\{.*\})$")
@@ -207,6 +241,19 @@ def said(proc, name):
 
 def shape(cells):
     return sorted((entry["identity"], entry["frame"]) for entry in cells)
+
+
+def shared_shape(left, right):
+    """两份读数共同看得见的那一段帧里的菱形。
+
+    翻页之后两份读数各自露出的窗口可以不一样（跟随本来就会挪它），所以"同一份键集合"只能在那段
+    共同的帧上比；两份各自的总数另比一次。
+    """
+    first = max(int(left["scroll_frame"]), int(right["scroll_frame"]))
+    last = min(int(left["scroll_frame"]) + int(left["columns_on_screen"]),
+               int(right["scroll_frame"]) + int(right["columns_on_screen"]))
+    keep = lambda reading: [entry for entry in shape(reading["cells"]) if first <= entry[1] < last]
+    return keep(left), keep(right), (first, last)
 
 
 def by_identity(cells):
@@ -385,9 +432,21 @@ class TheKeyUnderTheDiamondTest(unittest.TestCase):
                       "the key is gone but the session still says one is selected")
 
     def test_one_undo_puts_that_key_back_and_nothing_else_changes(self):
-        clicked = shape(view(self.proc, "clicked")["cells"])
-        undone = shape(view(self.proc, "undone")["cells"])
-        self.assertEqual(undone, clicked, "one undo did not put back exactly the keys the delete removed")
+        clicked = view(self.proc, "clicked")
+        undone = view(self.proc, "undone")
+        self.assertEqual(int(undone["cells_total"]), int(clicked["cells_total"]),
+                         "the whole grid holds %d diamond(s) after the undo and held %d before the delete:"
+                         " one undo did not put back exactly the keys the delete removed"
+                         % (int(undone["cells_total"]), int(clicked["cells_total"])))
+        before, after, window = shared_shape(clicked, undone)
+        self.assertGreater(len(before), 0,
+                           "the two readings share no visible frame (window %r), so this compares nothing"
+                           % (window,))
+        self.assertEqual(after, before,
+                         "over the frames both readings show (%r) one undo did not put back exactly the keys"
+                         " the delete removed: missing %r, extra %r"
+                         % (window, [entry for entry in before if entry not in after],
+                            [entry for entry in after if entry not in before]))
         before = state(self.proc, "beforedelete")
         undone = state(self.proc, "afterundo")
         deleted = state(self.proc, "afterdelete")
@@ -511,6 +570,166 @@ class ThePanelAndTheRetiredSliderTest(unittest.TestCase):
         self.assertIn("time_view", blocks, "the widgets reading has no time view block: %r" % (blocks,))
         self.assertNotIn("timeline", blocks,
                          "the widgets reading still carries the retired panel's block: %r" % (blocks,))
+
+
+class TheTimeViewFollowsTheCursorTest(unittest.TestCase):
+    """票 05：游标跑出可视范围才翻页，停在靠左约四分之一；在范围内时手动滚开不走回。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc = the_run()
+
+    def test_the_timeline_does_not_fit_on_one_screen(self):
+        narrow = view(self.proc, "narrow")
+        span = int(narrow["end_frame"]) - int(narrow["start_frame"])
+        self.assertGreater(int(narrow["columns_on_screen"]), 0, "%r" % (narrow,))
+        self.assertLess(int(narrow["columns_on_screen"]), span,
+                        "the whole timeline fits on one screen (%d column(s) for %d frame(s)), so the cursor can"
+                        " never run out of view and nothing below this point judges the follow rule: %r"
+                        % (int(narrow["columns_on_screen"]), span, narrow))
+
+    def test_the_cursor_that_runs_out_of_view_turns_the_page_and_lands_inside_it(self):
+        narrow = view(self.proc, "narrow")
+        followed = view(self.proc, "followed")
+        cursor = int(followed["frame"])
+        self.assertEqual(cursor, int(payload(self.proc, "PICK", "followtarget")["frame"]),
+                         "the frame box did not land on the frame it was given: %r" % (followed,))
+        left = int(narrow["scroll_frame"])
+        first = left + int(narrow["columns_on_screen"])
+        self.assertGreaterEqual(cursor, first,
+                                "the frame box landed on frame %d while the view still shows frames [%d..%d):"
+                                " the cursor did not run out of view, so this reading judges no follow"
+                                % (cursor, left, first))
+        self.assertEqual(int(followed["hscroll"]["value"]), int(followed["scroll_frame"]))
+        shown_from = int(followed["scroll_frame"])
+        shown_to = shown_from + int(followed["columns_on_screen"])
+        self.assertGreaterEqual(cursor, shown_from,
+                                "the cursor stands on frame %d while the page now starts at frame %d: it is"
+                                " outside the visible columns [%d..%d)" % (cursor, shown_from, shown_from, shown_to))
+        self.assertLess(cursor, shown_to,
+                        "the cursor stands on frame %d while the visible columns are [%d..%d): the page did not"
+                        " bring it into view" % (cursor, shown_from, shown_to))
+        columns = int(followed["columns_on_screen"])
+        offset = cursor - shown_from
+        self.assertGreater(offset, 0,
+                           "the page put the cursor in the leftmost column (offset 0), not about a quarter in:"
+                           " %r" % (followed,))
+        self.assertLessEqual(offset, columns // 2,
+                             "the page put the cursor %d column(s) in of %d, which is not the left-hand part of"
+                             " the grid: %r" % (offset, columns, followed))
+
+    def test_a_manual_scroll_away_stays_put_while_the_cursor_is_in_view(self):
+        followed = view(self.proc, "followed")
+        manual = view(self.proc, "manual")
+        self.assertEqual(int(manual["scroll_frame"]), int(followed["scroll_frame"]) + 1,
+                         "the view did not scroll by the one frame it was asked for: %r -> %r"
+                         % (followed["scroll_frame"], manual["scroll_frame"]))
+        cursor = int(manual["frame"])
+        self.assertGreaterEqual(cursor, int(manual["scroll_frame"]))
+        self.assertLess(cursor, int(manual["scroll_frame"]) + int(manual["columns_on_screen"]),
+                        "the manual scroll pushed the cursor out of view, so this arm judges no follow")
+        landed = view(self.proc, "landed")
+        self.assertIs(said(self.proc, "landagain").get("ok"), True, fold(text_of(self.proc)))
+        self.assertEqual(int(landed["frame"]), cursor)
+        self.assertEqual(int(landed["scroll_frame"]), int(manual["scroll_frame"]),
+                         "landing on the frame the cursor already stood on pulled the view back from frame %d to"
+                         " frame %d: a manual scroll is undone although the cursor never left the visible columns"
+                         % (int(manual["scroll_frame"]), int(landed["scroll_frame"])))
+
+
+class TheTwoScrollbarsTest(unittest.TestCase):
+    """票 05：格子下面一条覆盖整条时间轴的横向滚动条，右边一条按可见行分页的纵向滚动条。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc = the_run()
+
+    def test_the_panel_carries_one_real_scrollbar_on_each_side(self):
+        children = view(self.proc, "children").get("children") or []
+        kinds = dict((entry["name"], entry["kind"]) for entry in children)
+        for name in ("mmdm_time_view_hscroll", "mmdm_time_view_vscroll"):
+            self.assertEqual(kinds.get(name), "QScrollBar",
+                             "%r is not a scrollbar in this panel: %r" % (name, sorted(kinds)))
+
+    def test_the_horizontal_scrollbar_spans_the_whole_timeline(self):
+        for name in ("narrow", "manual", "bottom"):
+            shown = view(self.proc, name)
+            bar = shown["hscroll"]
+            self.assertEqual(int(bar["minimum"]), int(shown["start_frame"]),
+                             "reading %r: the horizontal scrollbar starts at %r, the timeline at %r"
+                             % (name, bar["minimum"], shown["start_frame"]))
+            self.assertEqual(int(bar["maximum"]), int(shown["end_frame"]),
+                             "reading %r: the horizontal scrollbar ends at %r, the timeline at %r"
+                             % (name, bar["maximum"], shown["end_frame"]))
+            self.assertEqual(int(bar["value"]), int(shown["scroll_frame"]),
+                             "reading %r: the horizontal thumb stands at %r while the grid is scrolled to frame %r"
+                             % (name, bar["value"], shown["scroll_frame"]))
+            self.assertEqual(int(bar["page_step"]), int(shown["columns_on_screen"]),
+                             "reading %r: one page of the horizontal scrollbar is %r frame(s), the grid shows %r"
+                             " column(s)" % (name, bar["page_step"], shown["columns_on_screen"]))
+
+    def test_the_horizontal_scrollbar_follows_the_frame_it_is_driven_to(self):
+        narrow = view(self.proc, "narrow")
+        followed = view(self.proc, "followed")
+        self.assertNotEqual(int(followed["scroll_frame"]), int(narrow["scroll_frame"]),
+                            "the page never turned, so this reading judges no scrollbar")
+        self.assertEqual(int(followed["hscroll"]["value"]), int(followed["scroll_frame"]))
+        manual = view(self.proc, "manual")
+        self.assertEqual(int(manual["hscroll"]["value"]), int(manual["scroll_frame"]))
+        top = view(self.proc, "top")
+        self.assertEqual(int(top["hscroll"]["value"]), int(top["scroll_frame"]))
+
+    def test_the_vertical_scrollbar_stops_with_the_last_page_at_the_bottom(self):
+        bottom = view(self.proc, "bottom")
+        rows = int(bottom["rows"])
+        on_screen = int(bottom["rows_on_screen"])
+        self.assertGreater(on_screen, 0, "not one row fits on the screen: %r" % (bottom,))
+        self.assertGreater(rows, on_screen,
+                           "every row already fits on the screen (%d of %d), so the bottom clamp is not judged"
+                           % (on_screen, rows))
+        self.assertEqual(int(bottom["scroll_row"]), rows - on_screen,
+                         "scrolled all the way down the grid stops at row %d of %d with %d row(s) on screen: the"
+                         " last page is not at the bottom (that leaves %d blank row(s) below)"
+                         % (int(bottom["scroll_row"]), rows, on_screen,
+                            rows - on_screen - int(bottom["scroll_row"])))
+        bar = bottom["vscroll"]
+        self.assertEqual(int(bar["minimum"]), 0)
+        self.assertEqual(int(bar["maximum"]), rows - on_screen)
+        self.assertEqual(int(bar["value"]), rows - on_screen)
+        self.assertEqual(int(bar["page_step"]), on_screen)
+        top = view(self.proc, "top")
+        self.assertEqual(int(top["scroll_row"]), 0, "scrolling back up did not come back to the first row")
+        self.assertEqual(int(top["vscroll"]["value"]), 0)
+
+    def test_the_new_session_puts_both_scrollbars_back(self):
+        second = view(self.proc, "second")
+        self.assertEqual(int(second["hscroll"]["value"]), int(second["scroll_frame"]))
+        self.assertEqual(int(second["vscroll"]["value"]), int(second["scroll_row"]))
+        self.assertEqual(int(second["scroll_frame"]), int(second["start_frame"]))
+        self.assertEqual(int(second["scroll_row"]), 0)
+
+    def test_where_the_view_stands_is_readable_from_the_reading(self):
+        for name in ("narrow", "followed", "manual", "bottom"):
+            shown = view(self.proc, name)
+            first = int(shown["scroll_frame"])
+            last = first + int(shown["columns_on_screen"])
+            start = int(shown["start_frame"])
+            end = int(shown["end_frame"])
+            self.assertGreaterEqual(first, start, "reading %r: the grid is scrolled before the first frame of the"
+                                                  " timeline %r" % (name, shown))
+            self.assertLessEqual(first, end, "reading %r: the grid is scrolled past the last frame of the timeline"
+                                             " %r" % (name, shown))
+            self.assertGreater(min(last, end), first,
+                               "reading %r: the visible columns [%d..%d) hold no frame of the timeline [%d..%d]"
+                               % (name, first, last, start, end))
+
+    def test_scrolling_is_not_an_edit(self):
+        before = state(self.proc, "beforefollow")
+        after = state(self.proc, "afterfollow")
+        for cell in ("undo_depth", "undo_cursor", "dirty"):
+            self.assertEqual(after[cell], before[cell],
+                             "scrolling the grid moved %r from %r to %r: these cells are the window's own"
+                             % (cell, before[cell], after[cell]))
 
 
 if __name__ == "__main__":
