@@ -295,12 +295,14 @@ struct Runtime {
         }
         //   候选姿态读的是键空间的那份数字，与求值自己从动作里读出来的是同一格：它压在动作之后、付与与 IK
         //   之前，所以那根骨的子骨、付与与 IK 都从它重解。
-        if (candidate.holds() && static_cast<std::size_t>(candidate.bone) < bone_count) {
-            BoneState &st = state[static_cast<std::size_t>(candidate.bone)];
-            if (candidate.has_translation)
-                st.anim_translate = candidate.translation;
-            if (candidate.has_rotation)
-                st.anim_rotate = candidate.rotation;
+        for (const GestureOverrideBone &entry : candidate.bones) {
+            if (!entry.holds() || static_cast<std::size_t>(entry.bone) >= bone_count)
+                continue;
+            BoneState &st = state[static_cast<std::size_t>(entry.bone)];
+            if (entry.has_translation)
+                st.anim_translate = entry.translation;
+            if (entry.has_rotation)
+                st.anim_rotate = entry.rotation;
         }
         apply_morphs();
     }

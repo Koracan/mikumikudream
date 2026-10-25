@@ -439,18 +439,20 @@ AppOutcome AppSession::preview_pose_component(const std::string &component, doub
         return finish(std::move(outcome));
     }
     const BonePose &pose = results[0].bones[static_cast<std::size_t>(bone)];
-    GestureOverride candidate;
-    candidate.bone = static_cast<BoneIndex>(bone);
+    GestureOverrideBone entry;
+    entry.bone = static_cast<BoneIndex>(bone);
     const int translation_slots = pose_translation_component_count();
     if (slot < translation_slots) {
-        candidate.has_translation = true;
-        candidate.translation = pose.anim_translate;
-        (&candidate.translation.x)[slot] = static_cast<float>(value);
+        entry.has_translation = true;
+        entry.translation = pose.anim_translate;
+        (&entry.translation.x)[slot] = static_cast<float>(value);
     } else {
-        candidate.has_rotation = true;
-        candidate.rotation = pose.anim_rotate;
-        (&candidate.rotation.x)[slot - translation_slots] = static_cast<float>(value);
+        entry.has_rotation = true;
+        entry.rotation = pose.anim_rotate;
+        (&entry.rotation.x)[slot - translation_slots] = static_cast<float>(value);
     }
+    GestureOverride candidate;
+    candidate.put(entry);
     session_->set_gesture_override(candidate);
     if (!session_->beat_the_gesture(frame, &problem)) {
         session_->clear_gesture_override();
@@ -493,8 +495,9 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     if (name.empty()) {
         outcome.status = "refused";
         outcome.message =
-            "key pose: NO BONE IS SELECTED YET - the pose seen on this frame is to be written as a key on WHICH bone?"
-            " (click a bone in the viewport, or click a bone row in the structure view; the model row is the MODEL, not a bone)";
+            "key pose: NO BONE IS SELECTED YET - the selection IS the write target, so there is no bone to write the"
+            " pose seen on this frame into (click a bone in the viewport, or click a bone row in the structure view;"
+            " the model row is the MODEL, not a bone); NOTHING was written and the undo stack did not move";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -505,20 +508,23 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     op.edit_frame = target;
     const GizmoOpResult result = gizmo_.run_op(op, 0);
     fill_edit(&outcome, result);
+    const std::string what = name.empty() ? std::string("the selected group") : ("bone '" + name + "'");
     if (!result.ok) {
         outcome.status = "refused";
-        outcome.message =
-            "key pose (bone '" + name + "' frame " + std::to_string(target) + ") was refused:" + result.error;
+        outcome.message = "key pose (" + what + " frame " + std::to_string(target) + ") was refused:" + result.error;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.edit_bone = name;
+    outcome.edit_bone = result.bone_name;
     outcome.edit_frame = target;
+    const std::size_t written = result.group.empty() ? 1 : result.group.size();
     outcome.message =
-        "key pose: bone #" + std::to_string(result.bone) + " " + quote(name) + " frame " + std::to_string(target) +
-        " wrote one key (through the operator '" + result.edit.operator_name +
+        "key pose: " + std::to_string(written) + (written == 1 ? " bone" : " bones") + " frame " +
+        std::to_string(target) + " wrote " + std::to_string(written) + (written == 1 ? " key" : " keys") +
+        " in one transaction (one undo entry; main bone #" + std::to_string(result.bone) + " " +
+        quote(result.bone_name) + "; through the operator '" + result.edit.operator_name +
         "' of the write-back seam: wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
         "; the pose sha256 of this frame " + result.pose_before_sha256 + " -> " + result.pose_after_sha256 +
         " (identical => the frame you saw was not changed by this key write); undo stack depth " +
@@ -574,6 +580,10 @@ AppOutcome AppSession::note_gizmo_outcome(const GizmoOpResult &result, const std
     }
     outcome.ok = true;
     outcome.status = "ok";
+    if ((result.kind == "move" || result.kind == "release") && result.moved_bones > 0) {
+        outcome.product_summary = "this drag " + std::string(result.kind == "move" ? "moves " : "moved ") +
+                                  std::to_string(result.moved_bones) + (result.moved_bones == 1 ? " bone" : " bones");
+    }
     if (result.kind == "press") {
         outcome.view_nav.attempted = true;
         outcome.view_nav.gesture = "select";

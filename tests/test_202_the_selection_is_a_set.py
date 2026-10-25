@@ -365,8 +365,8 @@ class TheSelectionIsASet(unittest.TestCase):
                          "the properties panel shows a bone that is not the main selection: %r" % (cells.get("props"),))
         self.assertEqual(cells.get("props", {}).get("name"), name_of(self.names, TIP_BONE),
                          "the properties panel names another bone: %r" % (cells.get("props"),))
-        self.assertEqual(cells.get("held"), [name_of(self.names, TIP_BONE)],
-                         "the G gesture did not land on the main selection (gesture_bones %r)"
+        self.assertEqual(cells.get("held"), [name_of(self.names, WAY_BONE), name_of(self.names, TIP_BONE)],
+                         "the G gesture did not move the whole selected group (gesture_bones %r)"
                          % (cells.get("held"),))
         dropped = self.reading("gesture-dropped")
         self.assertEqual(dropped.get("held"), [], "Esc left the candidate pose behind: %r" % (dropped.get("held"),))
@@ -379,12 +379,12 @@ class TheSelectionIsASet(unittest.TestCase):
                          "Ctrl + a press on empty pixels dropped the set that was being assembled: %r"
                          % (ctrl.get("set"),))
         held = self.reading("held")
-        self.assertEqual(held.get("held"), [name_of(self.names, TIP_BONE)],
-                         "this arm did not hold a candidate pose before the blank click: %r"
-                         % (held.get("held"),))
+        self.assertEqual(held.get("held"), [name_of(self.names, WAY_BONE), name_of(self.names, TIP_BONE)],
+                         "this arm did not hold a candidate pose on the whole selected group before the blank"
+                         " click: %r" % (held.get("held"),))
         blank = self.reading("blank-press")
         self.assert_selection("blank-press", [])
-        self.assertEqual(blank.get("held"), [name_of(self.names, TIP_BONE)],
+        self.assertEqual(blank.get("held"), [name_of(self.names, WAY_BONE), name_of(self.names, TIP_BONE)],
                          "clicking empty space dropped the candidate pose (gesture_bones %r)"
                          % (blank.get("held"),))
         dropped = self.reading("blank-dropped")
