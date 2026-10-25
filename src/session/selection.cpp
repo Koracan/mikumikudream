@@ -43,17 +43,6 @@ bool same_decision(const PickDecision &a, const PickDecision &b) {
     return a.hit == b.hit && a.bone == b.bone && a.source == b.source && a.t == b.t;
 }
 
-bool inside_outline(float px, float py, const Vec2 *points, std::size_t count) {
-    bool inside = false;
-    for (std::size_t at = 0, previous = count - 1; at < count; previous = at++) {
-        const Vec2 &a = points[at];
-        const Vec2 &b = points[previous];
-        if (((a.y > py) != (b.y > py)) && (px < (b.x - a.x) * (py - a.y) / (b.y - a.y) + a.x))
-            inside = !inside;
-    }
-    return inside;
-}
-
 //   一句话说清标记被谁占住：拾取的判据只有一条，屏幕上的那几个数就是它。
 const char *rule_source(PickRule rule) {
     switch (rule) {
@@ -67,13 +56,12 @@ const char *rule_source(PickRule rule) {
     return "marker";
 }
 
-bool rule_hits(const PickCandidate &candidate, PickRule rule, bool normal_only) {
-    const bool covered = normal_only ? candidate.inside_normal : candidate.inside;
+bool rule_hits(const PickCandidate &candidate, PickRule rule) {
     switch (rule) {
     case PickRule::Marker:
-        return covered;
+        return candidate.inside;
     case PickRule::MarkerCentre:
-        return covered && candidate.pixel_distance <= kMarkerCentrePixels;
+        return candidate.inside && candidate.pixel_distance <= kMarkerCentrePixels;
     case PickRule::NearestBone:
         return candidate.marker_reach > 0.0f;
     }
@@ -125,15 +113,14 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
     return true;
 }
 
-PickDecision best_of(const std::vector<PickCandidate> &candidates, PickRule rule, bool normal_only) {
+PickDecision best_of(const std::vector<PickCandidate> &candidates, PickRule rule) {
     PickDecision best;
     float best_order = 0.0f;
     for (const PickCandidate &candidate : candidates) {
-        if (!candidate.pickable || !rule_hits(candidate, rule, normal_only))
+        if (!candidate.pickable || !rule_hits(candidate, rule))
             continue;
         const float order = rule_order(candidate, rule);
-        //   离相机近的赢；两颗在同一个深度上（骨骼叠在同一条视线上）时，光标离哪个标记的圆心更近就选哪个，
-        //   于是"选中那一根画得更大"不会把它旁边那一根从光标底下抢走。
+        //   离相机近的赢；两颗在同一个深度上（骨骼叠在同一条视线上）时，光标离哪个标记的圆心更近就选哪个。
         const bool closer_to_camera = best.hit && order < best_order;
         const bool same_depth_nearer_centre =
             best.hit && order == best_order && candidate.pixel_distance < best.pixel_distance;
@@ -157,12 +144,7 @@ PickDecision best_of(const std::vector<PickCandidate> &candidates, PickRule rule
 }
 
 PickDecision decide_pick_core(const std::vector<PickCandidate> &candidates, PickRule rule) {
-    if (rule == PickRule::Marker || rule == PickRule::MarkerCentre) {
-        const PickDecision own_marker = best_of(candidates, rule, true);
-        if (own_marker.hit)
-            return own_marker;
-    }
-    return best_of(candidates, rule, false);
+    return best_of(candidates, rule);
 }
 
 PickInjection pick_injection_from_environment(std::string *warn_line) {
@@ -202,23 +184,12 @@ bool the_bone_can_be_handled(const ModelInstance &model, std::size_t bone) {
 }
 
 PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const CameraParameters &camera, int width,
-                     int height, float px, float py, const std::vector<int> &selected_bones, int main_bone) {
+                     int height, float px, float py) {
     PickResult result;
     result.px = px;
     result.py = py;
     result.width = width;
     result.height = height;
-    result.selected_bone = main_bone;
-    const auto the_tier_of = [&selected_bones, main_bone](std::size_t index) {
-        const int bone = static_cast<int>(index);
-        if (bone == main_bone)
-            return cpu_render::BoneMarkerTier::Main;
-        for (const int one : selected_bones) {
-            if (one == bone)
-                return cpu_render::BoneMarkerTier::Selected;
-        }
-        return cpu_render::BoneMarkerTier::Normal;
-    };
     result.camera = camera;
     result.aspect = (width > 0 && height > 0) ? static_cast<float>(width) / static_cast<float>(height) : 1.6f;
 
@@ -244,11 +215,6 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
     }
 
     const CameraViewProjection matrices = camera_view_projection(camera, result.aspect);
-    //   标记画在相机的右轴与上轴张成的平面里：这两个轴与画那一份读的是同一个视图矩阵。
-    const Vec3 camera_right =
-        normalize(Vec3{mat4_at(matrices.view, 0, 0), mat4_at(matrices.view, 0, 1), mat4_at(matrices.view, 0, 2)});
-    const Vec3 camera_up =
-        normalize(Vec3{mat4_at(matrices.view, 1, 0), mat4_at(matrices.view, 1, 1), mat4_at(matrices.view, 1, 2)});
 
     const std::size_t bone_count = skeleton.bones.size();
     result.candidates.resize(bone_count);
@@ -258,8 +224,9 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         candidate.bone = static_cast<int>(i);
         candidate.name = bone.name;
         candidate.pickable = the_bone_can_be_handled(model, i);
-        const cpu_render::BoneMarkerTier tier = the_tier_of(i);
-        candidate.marker_radius = cpu_render::bone_marker_radius(tier);
+        //   标记在屏幕上恒定的那个半径：画那一份读的也是它，于是"画出来的"与"点得到的"是同一个数。
+        candidate.marker_radius = cpu_render::kBoneMarkerRadiusLogicalPixels;
+        candidate.marker_reach = candidate.marker_radius;
         const Mat4 &world = eval.bones[i].world;
         candidate.joint = Vec3{world.m[3], world.m[7], world.m[11]};
         if (!candidate.pickable) {
@@ -268,47 +235,12 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         }
         result.pickable_count += 1;
 
-        Vec3 outline[cpu_render::kBoneMarkerCircleVertices];
-        const std::size_t count = cpu_render::bone_marker_vertex_count(bone.movable);
-        cpu_render::bone_marker_outline(candidate.joint, candidate.marker_radius, bone.movable, camera_right, camera_up,
-                                        outline);
-
-        bool projected = project_world_to_pixel(matrices.view, matrices.projection, width, height, candidate.joint,
-                                                &candidate.marker_center, nullptr);
-        Vec2 corners[cpu_render::kBoneMarkerCircleVertices];
-        for (std::size_t at = 0; projected && at < count; at++) {
-            std::string project_error;
-            if (!project_world_to_pixel(matrices.view, matrices.projection, width, height, outline[at], &corners[at],
-                                        &project_error)) {
-                projected = false;
-            }
-        }
-        if (!projected)
+        if (!project_world_to_pixel(matrices.view, matrices.projection, width, height, candidate.joint,
+                                    &candidate.marker_center, nullptr))
             continue;
-
         candidate.pixel_distance = std::sqrt((px - candidate.marker_center.x) * (px - candidate.marker_center.x) +
                                              (py - candidate.marker_center.y) * (py - candidate.marker_center.y));
-        for (std::size_t at = 0; at < count; at++) {
-            const float dx = corners[at].x - candidate.marker_center.x;
-            const float dy = corners[at].y - candidate.marker_center.y;
-            candidate.marker_reach = std::max(candidate.marker_reach, std::sqrt(dx * dx + dy * dy));
-        }
-        candidate.inside = inside_outline(px, py, corners, count);
-        candidate.inside_normal = candidate.inside;
-        if (tier != cpu_render::BoneMarkerTier::Normal) {
-            //  选中那一根画得更大；它自己那个普通圈还是画着的，于是另算一次，好在别人点自己那个圈时让路。
-            Vec3 normal_outline[cpu_render::kBoneMarkerCircleVertices];
-            Vec2 normal_corners[cpu_render::kBoneMarkerCircleVertices];
-            cpu_render::bone_marker_outline(candidate.joint,
-                                            cpu_render::bone_marker_radius(cpu_render::BoneMarkerTier::Normal),
-                                            bone.movable, camera_right, camera_up, normal_outline);
-            bool normal_projected = true;
-            for (std::size_t at = 0; normal_projected && at < count; at++)
-                normal_projected = project_world_to_pixel(matrices.view, matrices.projection, width, height,
-                                                          normal_outline[at], &normal_corners[at], nullptr);
-            if (normal_projected)
-                candidate.inside_normal = inside_outline(px, py, normal_corners, count);
-        }
+        candidate.inside = candidate.pixel_distance <= candidate.marker_reach;
         if (!candidate.inside)
             continue;
         result.hit_count += 1;
@@ -357,7 +289,6 @@ std::string pick_candidates_json(const std::vector<PickCandidate> &candidates) {
         out += ",\"marker\":" + jvec2(candidate.marker_center);
         out += ",\"marker_reach\":" + json::number(candidate.marker_reach);
         out += ",\"marker_hit\":" + std::string(candidate.inside ? "true" : "false");
-        out += ",\"own_marker_hit\":" + std::string(candidate.inside_normal ? "true" : "false");
         out += ",\"pixel_distance\":" + json::number(candidate.pixel_distance);
         out += ",\"t\":";
         out += (candidate.t >= 0.0f) ? json::number(candidate.t) : std::string("null");
@@ -370,13 +301,12 @@ std::string pick_candidates_json(const std::vector<PickCandidate> &candidates) {
 
 std::string pick_result_json(const PickResult &result) {
     std::string out = "{";
-    out += "\"schema\":\"mmdm_gui.pick.dump/2\"";
+    out += "\"schema\":\"mmdm_gui.pick.dump/3\"";
     out += ",\"px\":" + json::number(result.px);
     out += ",\"py\":" + json::number(result.py);
     out += ",\"width\":" + json::integer(result.width);
     out += ",\"height\":" + json::integer(result.height);
     out += ",\"aspect\":" + json::number(result.aspect);
-    out += ",\"selected_bone\":" + json::integer(result.selected_bone);
     out += ",\"ray\":{\"origin\":" + jvec3(result.ray.origin) + ",\"direction\":" + jvec3(result.ray.direction) + "}";
     out += ",\"camera\":{\"frame\":" + json::integer(result.camera.frame) +
            ",\"look_at\":" + jvec3(result.camera.look_at) + ",\"angle\":" + jvec3(result.camera.angle) +

@@ -606,20 +606,9 @@ GizmoHandleGeometry gizmo_handle_geometry(const GizmoHitRequest &request) {
     const Mat4 world = mat4_inverse_rigid(request.view);
     out.view_forward = normalize(mat4_transform_direction(world, Vec3{0.0f, 0.0f, 1.0f}));
 
-    const Vec3 pivot_camera = mat4_transform_point(request.view, request.pivot);
-    const float p11 = request.projection.m[5];
-    const bool orthographic = (request.projection.m[15] != 0.0f);
-    const float height_f = static_cast<float>(request.height);
-    if (p11 == 0.0f || height_f <= 0.0f) {
-        return fail(
-            "[FAIL] gizmo hit: the projection matrix / viewport height is degenerate (p11 = " + float_text(p11) +
-            ", height = " + std::to_string(request.height) + "): the world length of the handle cannot be computed");
-    }
-    const float world_per_pixel = orthographic ? (2.0f / (p11 * height_f)) : (2.0f * pivot_camera.z / (p11 * height_f));
-    if (!(world_per_pixel > 0.0f)) {
-        return fail(
-            "[FAIL] gizmo hit: the pivot is BEHIND the camera (camera space z = " + float_text(pivot_camera.z) +
-            " <= 0): under a perspective projection the world length of the handle cannot be computed and there is no pixel to click");
+    float world_per_pixel = 0.0f;
+    if (!world_per_pixel_at(request.view, request.projection, request.height, request.pivot, &world_per_pixel, &why)) {
+        return fail("[FAIL] gizmo hit: the world length of the handle cannot be computed: " + why);
     }
     const float handle_world_length = request.handle_pixels * world_per_pixel;
 

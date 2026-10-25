@@ -811,6 +811,7 @@ void MainWindow::sync_viewport_size() {
         return;
     }
     session_.set_viewport_size(viewport_->width(), viewport_->height());
+    session_.set_viewport_pixel_ratio(static_cast<float>(viewport_->devicePixelRatio()));
     pixels_width_ = viewport_->width();
     pixels_height_ = viewport_->height();
 }

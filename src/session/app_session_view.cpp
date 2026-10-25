@@ -60,6 +60,8 @@ bool AppSession::resident_loop_wanted() const {
     return session_ != nullptr && session_->world_stands_on_the_cursor();
 }
 
+void AppSession::set_viewport_pixel_ratio(float ratio) { viewport_pixel_ratio_ = ratio > 0.0f ? ratio : 1.0f; }
+
 void AppSession::set_viewport_size(int width, int height) {
     viewport_width_ = width > 0 ? width : 0;
     viewport_height_ = height > 0 ? height : 0;
@@ -116,6 +118,7 @@ AppSession::AppViewport AppSession::assemble_viewport() {
     request.selected_model = gizmo_.has_session() ? gizmo_.selection().model : 0;
     request.selected_bones = selected_bone_indices();
     request.selected_bone = selected_bone_index();
+    request.device_pixel_ratio = viewport_pixel_ratio_;
     result.scene = assemble_viewport_scene(request, *session_, &resident_assembly_);
     if (!result.scene.ok) {
         result.problem = result.scene.error;

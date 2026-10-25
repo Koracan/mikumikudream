@@ -30,13 +30,12 @@ struct PickCandidate {
     std::string name;
     bool pickable = false;
     Vec3 joint;
-    //  这一根骨的标记有多大（MMD 单位）与它在屏幕上的中心、伸手范围（像素）：三个数都来自画那一份。
+    //  这一根骨的标记在屏幕上有多大（视口像素，与画那一份读的是同一个数）与它的中心：拾取判的就是这两个，
+    //  不再去投影世界里那一圈轮廓。
     float marker_radius = 0.0f;
     Vec2 marker_center;
     float marker_reach = 0.0f;
     bool inside = false;
-    //  选中那一根的标记画得更大；那个更大的圈只在没有别的骨自己的标记盖住这个像素时才可拾。
-    bool inside_normal = false;
     float pixel_distance = 0.0f;
     //  沿射线到关节的参数与相机空间深度：重叠的标记里取深度小的那一根。
     float t = -1.0f;
@@ -71,7 +70,6 @@ struct PickResult {
     float px = 0.0f, py = 0.0f;
     int width = 0, height = 0;
     float aspect = 1.6f;
-    int selected_bone = -1;
     Ray ray;
     CameraParameters camera;
     std::vector<PickCandidate> candidates;
@@ -81,8 +79,10 @@ struct PickResult {
     PickInjection injection;
 };
 
+//  拾取只认"画出来的那个标记"：投影后的圆心加它的像素半径，于是点哪个标记就选哪根骨。它不读选中项：
+//  标记的尺寸与颜色都不随选中变，谁来点都一样。
 PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const CameraParameters &camera, int width,
-                     int height, float px, float py, const std::vector<int> &selected_bones, int main_bone);
+                     int height, float px, float py);
 
 std::string pick_result_json(const PickResult &result);
 
