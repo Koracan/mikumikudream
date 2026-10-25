@@ -101,6 +101,8 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     const Bone &selected_bone = skeleton.bones[static_cast<std::size_t>(selected)];
     drag_spec_ = spec;
     drag_start_ = GizmoTransform{key_space_translation(pose), key_space_rotation(pose)};
+    //   键空间那一份换算的另一个输入：按下那一刻父骨的世界旋转（整条手势不变）。
+    drag_parent_world_ = parent_world_rotation(selected);
     transform_ = drag_start_;
 
     drag_request_ = GizmoDragRequest{};
@@ -162,6 +164,23 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
          float_text(drag_start_.rotate.y) + ", " + float_text(drag_start_.rotate.z) + ", " +
          float_text(drag_start_.rotate.w) + ")");
     return true;
+}
+
+Quat GizmoSession::parent_world_rotation(int bone) {
+    const std::vector<ModelEvaluation> &poses = edit_pose_pass(timeline());
+    if (poses.empty() || timeline().scene().models.empty() || bone < 0)
+        return Quat{};
+    const DeformSkeleton &skeleton = timeline().scene().models[0].skeleton;
+    if (static_cast<std::size_t>(bone) >= skeleton.bones.size() ||
+        static_cast<std::size_t>(bone) >= poses[0].bones.size())
+        return Quat{};
+    const BoneIndex parent = skeleton.bones[static_cast<std::size_t>(bone)].parent;
+    if (parent >= 0 && static_cast<std::size_t>(parent) < poses[0].bones.size())
+        return quat_normalize(quat_from_mat4(poses[0].bones[static_cast<std::size_t>(parent)].world));
+    //   根骨的父链就是模型实例变换：实例矩阵只有求值那一处会造，而它已经折进了这一根骨的世界矩阵，
+    //   所以用"世界 ÷ 自身局部"把它读回来，不在这里再造第二份实例矩阵。
+    const BonePose &pose = poses[0].bones[static_cast<std::size_t>(bone)];
+    return quat_normalize(quat_mul(quat_from_mat4(pose.world), quat_conjugate(quat_from_mat4(pose.local))));
 }
 
 bool GizmoSession::hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::string *error) {
@@ -425,10 +444,13 @@ GizmoOpResult GizmoSession::move(float px, float py) {
         result.error = outcome.error;
         return result;
     }
-    transform_ = outcome.transform;
+    //   世界空间的那一个增量在这里换成键空间的数，只做一次、且在候选姿态之前：候选姿态里装的是键空间
+    //   的数（求值把它按在动画通道上），所以拖动期间画面跟的就是换算之后的姿态。
+    const GizmoKeySpace key_space = gizmo_key_space(drag_start_, outcome, drag_parent_world_);
+    transform_ = key_space.transform;
     result.ok = true;
     move_amount_ = outcome.amount;
-    move_snapped_ = outcome.snapped;
+    move_snapped_ = outcome.snapped || key_space.snapped;
     move_axis_name_ = outcome.axis_name;
     move_axis_vector_ = outcome.axis;
     result.axis_vector = outcome.axis;
@@ -436,7 +458,7 @@ GizmoOpResult GizmoSession::move(float px, float py) {
     result.transform_sha256 = gizmo_transform_sha256(transform_);
     result.axis_name = outcome.axis_name;
     result.amount = outcome.amount;
-    result.snapped = outcome.snapped;
+    result.snapped = move_snapped_;
     result.constraint = gizmo_constraint_name(outcome.used_constraint);
     if (!outcome.violation.empty()) {
         drag_violated_ = true;

@@ -53,6 +53,14 @@ WINDOW_COLD_START_BUDGETS = {
         " language switch) together with the undo stack / save point / project file readings around them:" 
         " that session has to be loaded and saved first, and the readings are that session's own cells"
         " before and after"),
+    "test_200_the_drag_produces_key_space_numbers": (2, "the key-space drag: TWO launches, and neither can share"
+        " the other's window. ONE reads the pixel the bone sits on (pixel_of): that pixel is the pivot a drag has to"
+        " start at, and a script cannot compute it, so the run that presses must be a run of its own. The other drives"
+        " press / move / pixel_of / release / pixel_of at that pixel and reads the bone's world position twice - after"
+        " the move and after the release - because 'the candidate pose the drag holds is the pose the key lands on' is"
+        " a fact about two evaluations inside one live process. Everything else that module judges (the key-space"
+        " numbers handed to the write-back, the world step, the rotation quaternion) is read from gizmo_dump, an"
+        " operator of the command line program, which costs no window at all"),
     "test_199_the_capability_table_lands": (2, "the capability table: TWO launches of the window program,"
         " and neither can share the other. ONE is a real window whose script reads the table's own reading and"
         " then clicks every menu cell once: what a menu row really lands on and whether the input entries answer"
@@ -926,6 +934,13 @@ WINDOW_HOST_REASONS = {
         " viewport really draw, so the upload-and-draw cell moves and the hand-over cell is still charged once per"
         " beat) - a host with no window serves neither. The phase names themselves are read from the machine-readable"
         " exit of the command line program, which costs this row no window",
+    "test_200_the_drag_produces_key_space_numbers": "[window-run] what starts this window is the picture a drag"
+        " really shows: the module hands press / move / release to the mmdm_viewport widget and reads one bone's"
+        " world position after the move and after the release, because 'the candidate pose the drag holds is the"
+        " pose the key lands on' is a fact about two evaluations inside one live process - a host with no widget"
+        " has no pointer to drive and no evaluated picture to read. The key-space numbers themselves (the"
+        " conversion, the two handles, the modal path, the rotation quaternion) are read from gizmo_dump, an"
+        " operator of the command line program, which costs this row no window",
     "test_198_frame_stepping": "[window-run] the keyboard half is this window's own key entry: which widget"
         " holds the keyboard, which menu item a combination lands on and whether the keymap was consulted, and"
         " the time view's own cursor / frame text after each press - none of that exists on a host with no"

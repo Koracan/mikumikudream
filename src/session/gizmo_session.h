@@ -342,6 +342,8 @@ class GizmoSession {
     GizmoOpResult run_grab_op(const GizmoOp &op, int index);
     GizmoOpResult run_keypose_op(const GizmoOp &op, int index);
     bool begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOpResult *result);
+    //   父骨在该帧的世界旋转（根骨的父链就是模型实例变换）：键空间那一份换算读它。
+    Quat parent_world_rotation(int bone);
     void capture_upload_before(GizmoOpResult &result);
     //   这一显示帧的候选姿态：拖动改的是求值读什么（覆盖），不是编辑数据。
     bool hold_the_candidate_pose(GizmoOpResult &result);
@@ -379,6 +381,7 @@ class GizmoSession {
     GizmoTransform transform_;
     GizmoDragRequest drag_request_;
     GizmoTransform drag_start_;
+    Quat drag_parent_world_;
     GizmoDragSpec drag_spec_;
     bool drag_armed_ = false;
     GizmoDragSpec grab_spec_;

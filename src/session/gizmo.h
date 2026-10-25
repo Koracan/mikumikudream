@@ -60,15 +60,28 @@ struct GizmoDragOutcome {
     bool ok = false;
     std::string error;
     std::string violation;
-    GizmoTransform transform;
+    //   收尾产出的是世界空间的那一个增量：平移是位移向量，旋转是绕世界轴 axis 转 angle。
+    bool rotates = false;
+    Vec3 world_translate;
     Vec3 axis;
     std::string axis_name;
     float amount = 0.0f;
     bool snapped = false;
+    float component_snap = 0.0f;
     GizmoConstraint used_constraint = GizmoConstraint::Axis;
 };
 
 GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray);
+
+struct GizmoKeySpace {
+    GizmoTransform transform;
+    bool snapped = false;
+};
+
+//   世界空间的那一个增量换成键空间的数：换算只有这一处，两种手柄、指针拖拽与 G / R 都读它。
+//   parent_world_rotation 是父骨在该帧的世界旋转（根骨的父链就是模型实例变换）。
+GizmoKeySpace gizmo_key_space(const GizmoTransform &start, const GizmoDragOutcome &drag,
+                              const Quat &parent_world_rotation);
 
 Vec3 gizmo_handle_axis(GizmoHandle handle, const Quat &basis);
 

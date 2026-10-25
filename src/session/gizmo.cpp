@@ -205,7 +205,6 @@ Vec3 gizmo_handle_axis(GizmoHandle handle, const Quat &basis) {
 
 GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
     GizmoDragOutcome outcome;
-    outcome.transform = request.start;
     outcome.axis_name = gizmo_handle_name(request.handle);
 
     const bool rotate = is_rotate_handle(request.handle);
@@ -305,17 +304,13 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
                 displacement = used_axis * amount;
             }
         }
-        Vec3 local_delta = quat_rotate(quat_conjugate(request.basis), displacement);
-        if (request.snap > 0.0f && effective != GizmoConstraint::Axis) {
-            const float sx = snap_value(local_delta.x, request.snap);
-            const float sy = snap_value(local_delta.y, request.snap);
-            const float sz = snap_value(local_delta.z, request.snap);
-            outcome.snapped = (sx != local_delta.x || sy != local_delta.y || sz != local_delta.z);
-            local_delta = Vec3{sx, sy, sz};
-        }
-        outcome.transform.translate = request.start.translate + local_delta;
+        //   产出的是世界那一份位移，不是键空间的数：坐标系只决定手柄画在哪三根轴上（GizmoSpace 之后
+        //   不再承担除一次父骨旋转的职责），换算在 gizmo_key_space 那一处、只做一次。
+        outcome.world_translate = displacement;
+        outcome.component_snap = (request.snap > 0.0f && effective != GizmoConstraint::Axis) ? request.snap : 0.0f;
         outcome.axis = used_axis;
     } else {
+        outcome.rotates = true;
         Vec3 world_axis = axis;
         if (request.handle == GizmoHandle::RotateView) {
             if (request.constraint != GizmoConstraint::View) {
@@ -355,9 +350,6 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
                 angle = snapped_degrees * kPi / 180.0f;
             }
         }
-        const Vec3 local_axis = quat_rotate(quat_conjugate(request.basis), world_axis);
-        outcome.transform.rotate =
-            quat_normalize(quat_mul(quat_from_axis_angle(local_axis, angle), request.start.rotate));
         outcome.axis = world_axis;
     }
 
@@ -382,6 +374,28 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
         }
     }
     return outcome;
+}
+
+GizmoKeySpace gizmo_key_space(const GizmoTransform &start, const GizmoDragOutcome &drag,
+                              const Quat &parent_world_rotation) {
+    GizmoKeySpace out;
+    const Quat to_key_space = quat_conjugate(quat_normalize(parent_world_rotation));
+    if (drag.rotates) {
+        const Vec3 key_axis = quat_rotate(to_key_space, drag.axis);
+        out.transform.rotate = quat_normalize(quat_mul(quat_from_axis_angle(key_axis, drag.amount), start.rotate));
+        out.snapped = drag.snapped;
+        return out;
+    }
+    Vec3 delta = quat_rotate(to_key_space, drag.world_translate);
+    if (drag.component_snap > 0.0f) {
+        const float sx = snap_value(delta.x, drag.component_snap);
+        const float sy = snap_value(delta.y, drag.component_snap);
+        const float sz = snap_value(delta.z, drag.component_snap);
+        out.snapped = (sx != delta.x || sy != delta.y || sz != delta.z);
+        delta = Vec3{sx, sy, sz};
+    }
+    out.transform.translate = start.translate + delta;
+    return out;
 }
 
 std::string gizmo_transform_sha256(const GizmoTransform &transform) {
