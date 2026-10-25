@@ -105,6 +105,8 @@ struct AppState {
     std::string render_device;
     //   手势覆盖握着的那几根骨（身份 = 骨的名字；空 = 手上没有候选姿态），候选的帧不在这里。
     std::vector<std::string> gesture_bones;
+    //   此刻有几根骨握着候选姿态（0 = 没有候选）：状态行那一格读它，身份数组由 gesture_bones 说。
+    int candidate_poses = 0;
     bool dirty = false;
 };
 

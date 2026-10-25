@@ -3,29 +3,33 @@
 # WINDOW-MODULE: 本模块起两次窗口进程（一次走"装载 → 两个显示开关 → 改一次 → 存盘 → 切预览 → 握着拖动"，
 #   一次走"改一次 → 存到缺目录被拒 → 打开不存在的模型被拒"），所以它在 tests/window_ledger.py 的
 #   WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""状态行只说四格，未存盘在标题栏一颗星。
+"""状态行只说五格，未存盘在标题栏一颗星。
 
 判的是产品自己报出来的读数与盘上的字节：探针每一步的 [STATUS]（状态栏那一刻的原文）、[TITLE]（标题栏那一刻的
 原文）、[STEP] 里那一份会话状态（state= 那半句，与 test_130 读 dirty 是同一个口），机读会话状态（脚本最后一步
 读 state 算子的 data）与存盘写出的那个工程文件。
 
-一、状态行只说那四格：每一条成功的 [STATUS] 行以 session: 起头，紧跟的格名恰好是 undo_depth / undo_cursor /
-   physics / preview 四个（多一个少一个都红）；那四格跟着会话走 —— 翻物理开关时 physics 翻、切到实时预览时
-   preview 变成 real-time、改一次之后 undo_depth 与 undo_cursor 都从 0 变成 1。
+一、状态行只说那五格：每一条成功的 [STATUS] 行以 session: 起头，紧跟的格名恰好是 undo_depth / undo_cursor /
+   physics / preview / candidate_poses 五个（多一个少一个都红）；那五格跟着会话走 —— 翻物理开关时 physics
+   翻、切到实时预览时 preview 变成 real-time、改一次之后 undo_depth 与 undo_cursor 都从 0 变成 1、按着光标
+   拖一帧之后 candidate_poses 从 0 变成 1。
 二、失败时状态行原样说出那一句判词：存到缺目录的路径被拒、打开不存在的模型被拒，那两行都以 failed: 起头，
    后面那一整句与该步答案里的判词逐字相同，并点名那个路径。
 三、标题栏的星只认"工程未存盘"：装载之后没有星；翻两个显示开关、切预览都不产生星；改一次之后标题是
    "装载时那个标题 + 空格 + 星"；存到缺目录被拒之后星还在；真的写出那个文件之后星消失。
 四、拖一根骨、光标还按着、什么都没有落笔：候选姿态握着那根骨（机读状态 gesture_bones 那一格身份数组里就是
-   会话说它选中的那根骨），标题没有星，撤销栈与存盘点都一动不动 —— 候选姿态不是一次编辑。
-五、星不进翻译目录：i18n/catalog.tsv 里 window.title 那两行都不带星号。
+   会话说它选中的那根骨，candidate_poses 那一格说 1），标题没有星，撤销栈与存盘点都一动不动 —— 候选姿态
+   不是一次编辑。
+五、那两句散文不在状态行里：整条状态行逐句找 this drag moves / this drag moved 与
+   holds a candidate pose / hold candidate poses / waits to be keyed，一条里有一个都红。
+六、星不进翻译目录：i18n/catalog.tsv 里 window.title 那两行都不带星号。
 
 判不了的：标题被重设了几次（"只在值变化时重设"这一次没有读数，产品换一种同样正确的写法也看不出来）；
 那颗星是不是真的画在屏幕上（离屏那条路没有屏幕；判据读的是窗口自己的标题那一格）。
 
-反证：一、二、三、四各有产品级的另一臂 —— 盘上那个文件真的写出来 / 那个目录真的不存在 / 那一次编辑真的落进了
-撤销栈。第五条的坏法是往目录里加一颗星，那是改产品数据（不是改答案里的值），所以它只留正控，能红这件事记在票
-09 的 Comments 里的一次真实注入上。
+反证：一、二、三、四、五各有产品级的另一臂 —— 盘上那个文件真的写出来 / 那个目录真的不存在 / 那一次编辑真的
+落进了撤销栈 / 坏读数里那一格与这一句。第六条的坏法是往目录里加一颗星，那是改产品数据（不是改答案里的值），
+所以它只留正控，能红这件事记在票 09 的 Comments 里的一次真实注入上。
 """
 import json
 import os
@@ -57,8 +61,11 @@ TITLE_LINE = re.compile(r"^\[TITLE\] window op (?P<index>\d+) title='(?P<title>.
 STATE_JSON = re.compile(r"^\[STATE-JSON\] (?P<json>\{.*\})$")
 CELL = re.compile(r"(?P<name>[a-z_]+)=(?P<value>\S*)")
 
-#   状态行只说这四格（名单在产品那一侧；这一份是"打印什么"的期望，来自 spec 的窗口呈现那一节）。
-STATUS_CELLS = ["undo_depth", "undo_cursor", "physics", "preview"]
+#   状态行只说这五格（名单在产品那一侧；这一份是"打印什么"的期望，来自 spec 的窗口呈现那一节）。
+STATUS_CELLS = ["undo_depth", "undo_cursor", "physics", "preview", "candidate_poses"]
+#: 状态行里不许再出现的那两句散文（两个时态的拖拽计数，以及候选那一句的三个片段）。
+STATUS_PROSE = ("this drag moves", "this drag moved", "holds a candidate pose", "hold candidate poses",
+                "waits to be keyed")
 
 STAR = " *"
 
@@ -178,7 +185,18 @@ def cells_from_a_line(statusbar):
     return {match.group("name"): match.group("value") for match in CELL.finditer(statusbar.split("; ")[0])}
 
 
-class TheStatusLineSaysFourCellsTest(unittest.TestCase):
+def prose_problems(statuses):
+    problems = []
+    for index in sorted(statuses):
+        bar = statuses[index]["statusbar"]
+        for sentence in STATUS_PROSE:
+            if sentence in bar:
+                problems.append("op #%d carries the prose %r in the status line: %r"
+                                % (index, sentence, bar[:300]))
+    return problems
+
+
+class TheStatusLineSaysFiveCellsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
@@ -205,7 +223,7 @@ class TheStatusLineSaysFourCellsTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(self.good),
                         "the run's own save never wrote the project file down:\n%s" % fold(self.green))
 
-    def test_a_successful_line_names_exactly_the_four_cells(self):
+    def test_a_successful_line_names_exactly_the_five_cells(self):
         problems = []
         for index in sorted(self.green_status):
             names, head = session_cells(self.green_status[index]["statusbar"])
@@ -219,7 +237,7 @@ class TheStatusLineSaysFourCellsTest(unittest.TestCase):
         print("[T210-status] %d line(s); each says %s" % (len(self.green_status), STATUS_CELLS))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_four_cells_follow_the_session(self):
+    def test_the_five_cells_follow_the_session(self):
         problems = []
         before_switch = cells_from_a_line(self.green_status[GREEN_STEPS["display_switch"]]["statusbar"])
         after_switch = cells_from_a_line(self.green_status[GREEN_STEPS["physics_switch"]]["statusbar"])
@@ -239,12 +257,30 @@ class TheStatusLineSaysFourCellsTest(unittest.TestCase):
         if after_preview.get("preview") == before_edit.get("preview"):
             problems.append("the preview cell did not move over the preview switch (%r)"
                             % (after_preview.get("preview"),))
-        print("[T210-cells] physics %r -> %r; undo %r/%r -> %r/%r; preview %r -> %r"
+        before_drag = cells_from_a_line(self.green_status[GREEN_STEPS["drag_grab"]]["statusbar"])
+        after_drag = cells_from_a_line(self.green_status[GREEN_STEPS["drag_frame"]]["statusbar"])
+        if (before_drag.get("candidate_poses"), after_drag.get("candidate_poses")) != ("0", "1"):
+            problems.append("the candidate_poses cell went %r -> %r over one drag frame while no key was"
+                            " written" % (before_drag.get("candidate_poses"), after_drag.get("candidate_poses")))
+        print("[T210-cells] physics %r -> %r; undo %r/%r -> %r/%r; preview %r -> %r; candidate_poses %r -> %r"
               % (before_switch.get("physics"), after_switch.get("physics"),
                  before_edit.get("undo_depth"), before_edit.get("undo_cursor"),
                  after_edit.get("undo_depth"), after_edit.get("undo_cursor"),
-                 before_edit.get("preview"), after_preview.get("preview")))
+                 before_edit.get("preview"), after_preview.get("preview"),
+                 before_drag.get("candidate_poses"), after_drag.get("candidate_poses")))
         self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_neither_sentence_is_in_the_status_line(self):
+        problems = prose_problems(self.green_status)
+        print("[T210-prose] %d line(s) read for %r" % (len(self.green_status), STATUS_PROSE))
+        self.assertEqual(problems, [], "\n".join(problems))
+        broken = {0: {"statusbar": "session:undo_depth=0; this drag moved 1 bone"}}
+        self.assertTrue(prose_problems(broken),
+                        "a status line that carries the drag sentence was accepted as prose-free")
+        clean = {0: {"statusbar": "session:undo_depth=0 undo_cursor=0 physics=off preview=export"
+                                  " candidate_poses=0"}}
+        self.assertEqual(prose_problems(clean), [],
+                         "a status line that carries no prose was judged as carrying it")
 
     def test_a_refused_command_is_in_the_status_line_verbatim(self):
         refused = [(int(step["index"]), step["status"]) for step in self.refused_steps if step["ok"] != "1"]
@@ -364,6 +400,9 @@ class TheStarFollowsTheSavePointTest(unittest.TestCase):
         if not isinstance(held, list) or list(held) != [dragged]:
             problems.append("nothing is held after the drag frames (gesture_bones reads %r, expected the dragged"
                             " bone %r alone): the arms below would spin on an empty gesture" % (held, dragged))
+        if after_state.get("candidate_poses") != len(held):
+            problems.append("the candidate_poses cell reads %r while gesture_bones holds %r"
+                            % (after_state.get("candidate_poses"), held))
         undo_before = self.field(self.green_steps, GREEN_STEPS["drag_grab"] - 1, "undo_depth")
         for label, index in (("the grab", GREEN_STEPS["drag_grab"]),
                              ("the drag frame", GREEN_STEPS["drag_frame"]),
@@ -377,8 +416,8 @@ class TheStarFollowsTheSavePointTest(unittest.TestCase):
             if self.field(self.green_steps, index, "undo_depth") != undo_before:
                 problems.append("%s: the undo stack moved (%r -> %r)"
                                 % (label, undo_before, self.field(self.green_steps, index, "undo_depth")))
-        print("[T210-drag] gesture_bones=%r undo_depth=%r dirty=%r title=%r"
-              % (after_state.get("gesture_bones"),
+        print("[T210-drag] gesture_bones=%r candidate_poses=%r undo_depth=%r dirty=%r title=%r"
+              % (after_state.get("gesture_bones"), after_state.get("candidate_poses"),
                  self.field(self.green_steps, GREEN_STEPS["drag_frame"], "undo_depth"),
                  self.field(self.green_steps, GREEN_STEPS["drag_frame"], "dirty"),
                  self.green_titles.get(GREEN_STEPS["drag_frame"])))

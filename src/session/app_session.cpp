@@ -83,6 +83,7 @@ std::string describe_state(const AppState &state) {
     text += " physics=" + std::string(state.physics ? "on" : "off");
     text += " substeps=" + std::to_string(state.substeps);
     text += " preview=" + (state.preview.empty() ? std::string("-") : state.preview);
+    text += " candidate_poses=" + std::to_string(state.candidate_poses);
     text += " dirty=" + yes_no(state.dirty);
     return text;
 }
@@ -713,6 +714,7 @@ AppState AppSession::state() const {
     state.frame = session_->display_frame();
     state.world_frame = session_->world_frame();
     state.gesture_bones = candidate_bone_names();
+    state.candidate_poses = static_cast<int>(state.gesture_bones.size());
     state.undo_depth = session_->undo_depth();
     state.undo_cursor = session_->undo_cursor();
     state.bones = scene.models.empty() ? 0 : scene.models[0].skeleton.bones.size();
@@ -797,16 +799,6 @@ AppOutcome AppSession::finish(AppOutcome outcome, TheCallWrites it_writes) {
         return std::string(outcome.ok ? "[OK]" : "[FAIL]") + " " + outcome.command + ": " + outcome.message + " | " +
                describe_state(outcome.state);
     };
-    //   候选姿态待落笔：它不是一次编辑（不脏、不进撤销栈），但读了状态行的人要能看见它。
-    const std::vector<std::string> candidates = candidate_bone_names();
-    if (!candidates.empty()) {
-        const std::string sentence =
-            std::to_string(candidates.size()) +
-            (candidates.size() == 1 ? " bone holds a candidate pose" : " bones hold candidate poses") +
-            " that waits to be keyed: Return writes it, Esc drops it";
-        outcome.product_summary =
-            outcome.product_summary.empty() ? sentence : outcome.product_summary + "; " + sentence;
-    }
     outcome.state = state();
     {
         PhaseTimer timer(Phase::StateAndLog);

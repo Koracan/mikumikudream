@@ -1059,9 +1059,9 @@ void MainWindow::place_the_default_divider() {
 
 namespace {
 
-//  状态行只说这几格（撤销深度、撤销游标、物理开合、预览模式）：名单之外的格仍然在会话状态那一份里，
+//  状态行只说这几格（撤销深度、撤销游标、物理开合、预览模式、候选姿态数）：名单之外的格仍然在会话状态那一份里，
 //  只是不印在这一行。名单按格名写，所以它是"这一行印什么"的唯一一份声明。
-const char *const kStatusLineCells[] = {"undo_depth", "undo_cursor", "physics", "preview"};
+const char *const kStatusLineCells[] = {"undo_depth", "undo_cursor", "physics", "preview", "candidate_poses"};
 
 std::string the_cells_the_status_line_says(const std::string &state_text) {
     std::string text;
@@ -1100,12 +1100,10 @@ std::string the_cells_the_status_line_says(const std::string &state_text) {
 std::string MainWindow::the_status_cells_text() const { return the_cells_the_status_line_says(session_.state_text()); }
 
 std::string MainWindow::the_status_text_of(const AppOutcome &outcome) const {
-    //  状态栏那一格的两句话：成功了说的是"会话现在是什么样"（只挑那四格与这一条命令的结果），失败了说的是
-    //  "这一条判词"。写在这里一处，因为除了应用那一步之外，这一格还要在算子返回之后补写一次。
+    //  状态栏那一格的两句话：成功了说的是"会话现在是什么样"（只挑那五格），失败了说的是"这一条判词"。
+    //  写在这里一处，因为除了应用那一步之外，这一格还要在算子返回之后补写一次。
     if (outcome.ok) {
         std::string text = "session:" + the_status_cells_text();
-        if (!outcome.product_summary.empty())
-            text += "; " + outcome.product_summary;
         if (!outcome.help_payload.empty()) {
             text += "; Help -> " + (outcome.help_kind == "about" ? std::string("about") : std::string("usage")) + ":" +
                     one_line(outcome.help_payload);
