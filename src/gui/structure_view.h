@@ -43,6 +43,8 @@ class StructureView {
     static constexpr int kDefaultKeysWidth = 60;
     static constexpr int kMinColumnWidth = 24;
     static constexpr int kMaxColumnWidth = 4000;
+    //   一级缩进的像素数：三级树（模型 -> 表示枠组 -> 骨）因此一共退 2 格。
+    static constexpr int kIndentation = 6;
 
     struct Columns {
         int object = kDefaultObjectWidth;
@@ -62,6 +64,12 @@ class StructureView {
         std::string identity;
         std::string name;
         std::string tooltip;
+    };
+
+    //   一行此刻退了多少像素：量的是控件画出来的那一格，不是把层级再算一遍。
+    struct RowIndent {
+        std::string identity;
+        int indent = 0;
     };
 
     explicit StructureView(StructureTree *tree);
@@ -89,6 +97,14 @@ class StructureView {
         std::string selected_identity;
         //   整组选中的行（主线在最后）：会话那一格身份数组的读者，不是第二处住址。
         std::vector<std::string> selected_identities;
+        //   控件自己画成选中的那几行：这一格量的是画出来的东西，与会话那一格成对读。
+        std::size_t selected_rows = 0;
+        std::vector<std::string> selected_row_identities;
+        //   主选中那一行另带的那一格（字重），以及它落在哪一行。
+        std::size_t main_mark_rows = 0;
+        std::string main_mark_identity;
+        int indentation = 0;
+        std::vector<RowIndent> row_indents;
         std::string session_selected_identity;
         bool selection_matches_the_session = false;
         std::size_t row_model_rows = 0;

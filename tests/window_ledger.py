@@ -578,6 +578,14 @@ WINDOW_COLD_START_BUDGETS = {
         " account (op=phases: the replay / assembly / resident-beat call counts) and the resident beat are"
         " readable. Every reading is that window's own cells - the upload ledger, the state block, the phase"
         " account, the viewport's pixels - and 3 is what the worker's own counter reads"),
+    "test_213_the_structure_view_shows_the_whole_selection": (1, "the structure view's own drawing: ONE"
+        " offscreen python entry carries the whole string (the fixtures opened, one bone clicked, two more added"
+        " across two display-frame groups, one taken out of the set, the model row to empty it) and every cell"
+        " this module reads is that live widget's own reading (how many rows it draws as selected and which,"
+        " which one row carries the main-selection mark, one level of indentation and how far each row really"
+        " sits) together with the session's own state answer after every step. ONE is what the worker's own"
+        " counter reads: every counter-proof of this module is arithmetic over readings the criterion builds"
+        " itself"),
     "test_202_the_selection_is_a_set": (1, "ONE python-entry window carries the whole string: every arm is a"
         " step of the same live session (the set is assembled through one entry and then read through another,"
         " the candidate pose is held across a blank click, and the selection goes back to its default when"
@@ -928,6 +936,12 @@ WINDOW_HOST_REASONS = {
         " beat only runs in a window that is on screen, and a physics-driven bone's pose comes from a world that"
         " a window's session has to run. A host with no window has no ledger to read, no beat to count and no"
         " picture that follows a pointer",
+    "test_213_the_structure_view_shows_the_whole_selection": "[window-run] what it judges is a live widget's"
+        " own drawing state: how many rows the structure tree marks as selected and which they are, which single"
+        " row carries the main selection's own mark (the widget's font on that row), and how many pixels one level"
+        " of the tree indents a row - none of that exists where no window is attached, and the rows the reading is"
+        " compared against come from the row model, a session reading. Every counter-proof of this module is"
+        " arithmetic over readings the criterion builds itself",
     "test_202_the_selection_is_a_set": "[window-run] what it judges is a live window's own cells: the"
         " selection's identity array and its main selection are that session's own state, the structure view's"
         " reading is that live widget's row identities, the properties panel's bone is a widget cell, and the"
