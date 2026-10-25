@@ -20,7 +20,7 @@ from test_59_window_wiring import (  # noqa: E402
 )
 from test_92_control_port import Port  # noqa: E402
 from test_123_session_state_shape import (  # noqa: E402
-    declaration_reading_text, read_declaration_rows as parse_rows,
+    declaration_reading_text, read_declaration_rows as parse_rows, read_declared_cells,
 )
 from api_json_support import operator_face  # noqa: E402
 from account_declaration_support import (  # noqa: E402
@@ -40,9 +40,9 @@ MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
 COUNT_CELL = "account_lines"
 COUNT_ROW = "log"
-#  状态行只说五格（撤销深度、撤销游标、物理开合、预览模式、候选姿态数）：账号那一格不在这五格里，所以
-#  "状态栏跟得上会话"这一条判的是那五格里的撤销两格（keypose 是一次编辑，它们从 0 变 1）与候选那一格（没有候选是 0）。
-STATUS_CELLS = ("undo_depth", "undo_cursor", "physics", "preview", "candidate_poses")
+#  这一条读的是状态行上这三格各自的值：撤销深度、撤销游标、候选姿态数。名单是"我要读哪几格"，
+#  不是"这一行该有几格"——产品多报一格、少报一格不在名单里的格，都不该让这一条红。
+NAMED_CELLS = ("undo_depth", "undo_cursor", "candidate_poses")
 
 def trigger(action):
     return "mmdm.invoke_operator('trigger_action', action=%r)" % action
@@ -79,6 +79,15 @@ STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
 
 def parse_state(text):
     return {match.group("key"): match.group("value").strip("'") for match in STATE_FIELD.finditer(text)}
+
+
+def status_line_cells(bar):
+    """状态行里"会话现在是什么样"那一句的格：名字到值。帮助那一句（"; Help -> ..."）不是这一句。"""
+    head = bar.split("; ")[0]
+    if not head.startswith("session:"):
+        return None
+    return {match.group("key"): match.group("value").strip("'")
+            for match in STATE_FIELD.finditer(head[len("session:"):])}
 
 
 def steps(proc):
@@ -194,10 +203,24 @@ class TheTwoAccountsTest(unittest.TestCase):
         self.assertTrue(bar.startswith("session:"),
                         "after an action that acted, the status bar does not carry that command's own"
                         " reading: %r" % bar)
-        for cell in STATUS_CELLS:
-            self.assertIn(cell + "=", bar, bar)
-            self.assertEqual(bar.split(cell + "=", 1)[1].split(" ", 1)[0],
-                             self.rows[acting]["state_fields"][cell], bar)
+        cells = status_line_cells(bar) or {}
+        declared = set(name for name, _when, _line in read_declared_cells())
+        problems = []
+        for name in sorted(cells):
+            if name not in declared:
+                problems.append("the status line says the cell %r, and the product's session-state declaration"
+                                " has no such cell: the names on that line come from that declaration: %r"
+                                % (name, bar))
+        state = self.rows[acting]["state_fields"]
+        for name in NAMED_CELLS:
+            if name not in cells:
+                problems.append("the status line does not carry the %r cell at all: %r" % (name, bar))
+            elif cells[name] != state.get(name):
+                problems.append("the status line's %s cell reads %r while the session state of that same step"
+                                " reads %r: %r" % (name, cells[name], state.get(name), bar))
+        print("[T126-status] %d cell(s) on the status line; the product's session-state declaration names %d"
+              % (len(cells), len(declared)))
+        self.assertEqual(problems, [], "\n".join(problems))
 
 
 class TheAccountThroughTheControlPortTest(unittest.TestCase):

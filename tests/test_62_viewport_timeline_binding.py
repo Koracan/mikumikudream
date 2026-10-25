@@ -86,23 +86,10 @@ SMOKE_VIEWPORT = re.compile(
     r"^\[OK\]\s+mmdm_viewport \[[^\]]*\]: visible=1 size=(?P<width>\d+)x(?P<height>\d+)$")
 DUMP_CAMERA = re.compile(
     r"aspect=(?P<aspect>\S+) camera_matrix_sha256=(?P<camera>[0-9a-f]{64})")
-#   上传账那条具名读数里新添的几格：这一拍新建了几个缓冲、传了多少字节、凭什么跳过。
-CELLS = re.compile(
-    r"this batch identity=(?P<identity>.*?) "
-    r"created_vertex_buffers=(?P<vertex_buffers>\d+) "
-    r"created_index_buffers=(?P<index_buffers>\d+) "
-    r"created_material_buffers=(?P<material_buffers>\d+) "
-    r"created_world_line_buffers=(?P<world_line_buffers>\d+) "
-    r"bone_overlay_rebuilds=(?P<bone_overlay_rebuilds>\d+) "
-    r"bone_overlay_vertices=(?P<bone_overlay_vertices>\d+) "
-    r"bone_overlay_budget=(?P<bone_overlay_budget>\d+) "
-    r"bone_overlay_drawn_bones=(?P<bone_overlay_drawn_bones>\d+) "
-    r"bone_overlay_filtered_bones=(?P<bone_overlay_filtered_bones>\d+) "
-    r"bone_overlay_selected_bones=(?P<bone_overlay_selected_bones>\d+) "
-    r"bone_overlay_selected_bone=(?P<bone_overlay_selected_bone>-?\d+) "
-    r"uploaded_vertex_bytes=(?P<vertex_bytes>\d+) "
-    r"uploaded_index_bytes=(?P<index_bytes>\d+) "
-    r"skipped=(?P<skipped>.*)$")
+#   上传账那条具名读数：从 "this batch " 之后取名字到值的映射。格与格之间是"一个空格 + 下一个格名"，
+#   最后一格 skipped 的值是一整句话（里面有空格），所以不按空白硬切；这一段里有几格不是判据的事实。
+LEDGER_MARKER = "this batch "
+CELL_NAME = re.compile(r"^[a-z_]+$")
 #   批身份里的那几个数：这一批带了多少实例、顶点与索引。
 BATCH_NUMBERS = re.compile(
     r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:(?P<instances>\d+)/"
@@ -299,9 +286,17 @@ def actions(proc):
 
 
 def ledger_cells_of(message):
-    """上传账那条具名读数里的新格：这一拍新建了几个缓冲、传了多少字节、凭什么跳过。"""
-    match = CELLS.search(message or "")
-    return match.groupdict() if match else None
+    """上传账那条具名读数里的格：名字到值。这一段之前那几句（传了几次、身份是哪一批）不读。"""
+    text = message or ""
+    start = text.find(LEDGER_MARKER)
+    if start < 0:
+        return None
+    cells = {}
+    for fragment in re.split(r" (?=[a-z_]+=)", text[start + len(LEDGER_MARKER):].strip()):
+        name, equals, value = fragment.partition("=")
+        if equals and CELL_NAME.match(name):
+            cells[name] = value
+    return cells
 
 
 def ledger_expectations(viewport):
@@ -317,37 +312,54 @@ def ledger_expectations(viewport):
         "identity": identity,
         #   这一拍是"几何没变的那一拍"：索引流、材质段与世界线都不重建、不重传（身份没变就留着
         #   上一拍那一份），顶点流每拍照旧上传而容量不变就复用那一份缓冲（Direct3D11 那一格）。
-        "vertex_buffers": 0,
-        "index_buffers": 0,
-        "material_buffers": 0,
-        "world_line_buffers": 0,
+        "created_vertex_buffers": 0,
+        "created_index_buffers": 0,
+        "created_material_buffers": 0,
+        "created_world_line_buffers": 0,
         #   顶点流传的是整条流（不是被更新的那一段）；索引流一个字节也没有再传。
-        "vertex_bytes": vertices * VERTEX_STRIDE,
-        "index_bytes": 0,
+        "uploaded_vertex_bytes": vertices * VERTEX_STRIDE,
+        "uploaded_index_bytes": 0,
     }
+
+
+#   这一条读的是这几格各自的值。名单是"我要读哪几格"，不是"这一段该有几格"：
+#   这一拍多答一格（合法的加法）不在这里判。
+NAMED_LEDGER_CELLS = (
+    ("created vertex buffers", "created_vertex_buffers"),
+    ("created index buffers", "created_index_buffers"),
+    ("created material buffers", "created_material_buffers"),
+    ("created world-line buffers", "created_world_line_buffers"),
+    ("uploaded vertex bytes", "uploaded_vertex_bytes"),
+    ("uploaded index bytes", "uploaded_index_bytes"),
+)
 
 
 def ledger_cell_problems(cells, expected):
     problems = []
     if cells is None:
-        return ["the upload ledger's answer carries none of the cells that say what this beat rebuilt"
-                " (the created vertex / index / material / world-line buffers, the uploaded vertex and"
-                " index bytes, and why something was skipped)"]
-    if cells["identity"] != expected["identity"]:
+        return ["the upload ledger's answer carries no 'this batch ' reading at all: it does not say what this"
+                " beat rebuilt (the created vertex / index / material / world-line buffers, the uploaded vertex"
+                " and index bytes, and why something was skipped)"]
+    if "identity" not in cells:
+        problems.append("the upload ledger's answer carries no 'identity' cell: the answer does not say which"
+                        " batch these cells belong to")
+    elif cells["identity"] != expected["identity"]:
         problems.append("the cells name the batch %r while the ledger's last identity is %r: the answer does"
                         " not say which batch these cells belong to"
                         % (cells["identity"], expected["identity"]))
-    for name, key in (("created vertex buffers", "vertex_buffers"),
-                      ("created index buffers", "index_buffers"),
-                      ("created material buffers", "material_buffers"),
-                      ("created world-line buffers", "world_line_buffers"),
-                      ("uploaded vertex bytes", "vertex_bytes"),
-                      ("uploaded index bytes", "index_bytes")):
-        got = int(cells[key])
-        want = expected[key]
-        if got != want:
-            problems.append("the %s cell reads %d, expected %d" % (name, got, want))
-    if not cells["skipped"].strip():
+    for label, key in NAMED_LEDGER_CELLS:
+        if key not in cells:
+            problems.append("the upload ledger's answer carries no %r cell (%s): the reading does not say"
+                            " what this beat rebuilt" % (key, label))
+        elif not cells[key].isdigit():
+            problems.append("the %s cell reads %r, and that is not a whole number (%s)"
+                            % (label, cells[key], key))
+        elif int(cells[key]) != expected[key]:
+            problems.append("the %s cell reads %s, expected %d" % (label, cells[key], expected[key]))
+    if "skipped" not in cells:
+        problems.append("the upload ledger's answer carries no 'skipped' cell: the reading does not say why"
+                        " something was skipped")
+    elif not cells["skipped"].strip():
         problems.append("the skipped cell is empty: the reading does not say why something was skipped")
     return problems
 
@@ -783,9 +795,9 @@ class UploadLedgerCellsTest(ProbeCase):
                                 " AFTER the first one that carried the geometry, otherwise those cells would"
                                 " answer that first beat and not the beat after it" % viewport["uploads"])
         #   旧格没改义：这一批的顶点字节仍然是整条流（顶点个数 × 顶点流的步长），不是被上传的那一段。
-        self.assertEqual(int(viewport["upload_vertex_bytes"]), expected["vertex_bytes"],
+        self.assertEqual(int(viewport["upload_vertex_bytes"]), expected["uploaded_vertex_bytes"],
                          "the vertex bytes of this batch are %s, expected the whole stream (%d bytes):\n%s"
-                         % (viewport["upload_vertex_bytes"], expected["vertex_bytes"], viewport["raw"]))
+                         % (viewport["upload_vertex_bytes"], expected["uploaded_vertex_bytes"], viewport["raw"]))
         problems = ledger_cell_problems(ledger_cells_of(step["message"]), expected)
         self.assertEqual(problems, [], "\n".join(problems) + "\n" + step["raw"])
 
