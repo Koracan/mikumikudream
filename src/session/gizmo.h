@@ -93,10 +93,6 @@ Vec3 gizmo_handle_axis(GizmoHandle handle, const Quat &basis);
 std::string gizmo_transform_sha256(const GizmoTransform &transform);
 std::string gizmo_transform_json(const GizmoTransform &transform);
 
-struct Vec2 {
-    float x = 0.0f, y = 0.0f;
-};
-
 constexpr float kGizmoHandlePixels = 90.0f;
 constexpr float kGizmoHitTolerancePixels = 8.0f;
 
@@ -109,9 +105,6 @@ std::vector<GizmoHandle> gizmo_handle_mode_handles(GizmoHandleMode mode);
 std::string gizmo_drag_grab_syntax_text();
 
 std::string gizmo_op_syntax_text();
-
-bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width, int height, const Vec3 &point,
-                            Vec2 *out, std::string *error);
 
 struct GizmoHitRequest {
     Mat4 view;

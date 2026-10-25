@@ -50,10 +50,6 @@ std::string backend_help() {
            "know is refused rather than turned into the default one";
 }
 
-std::string gizmo_radius_help() {
-    return "bone capsule radius in MMD units (default " + json::number(kBonePickRadius) + ")";
-}
-
 const std::vector<Entry> &table() {
     static const std::vector<Entry> kEntries = {
         {"python",
@@ -132,7 +128,6 @@ const std::vector<Entry> &table() {
                   "only pick / select / hit / drag / grab run here; repeat this parameter; " + gizmo_op_syntax_text(),
                   true},
                  {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
-                 {"radius", false, true, gizmo_radius_help()},
                  member_param("session_load_params", "preview"),
              },
              session_source_params(), session_range_params(), viewport_params())},
@@ -145,7 +140,6 @@ const std::vector<Entry> &table() {
                   "only pick / select / hit / drag / grab run here; repeat this parameter; " + gizmo_op_syntax_text(),
                   true},
                  {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
-                 {"radius", false, true, gizmo_radius_help()},
                  {"shot", false, true, "save the frame buffer after the last operator (to look at, not to judge)"},
                  {"shot-before", false, true, "save the frame buffer before the first operator (to look at)"},
                  member_param("session_load_params", "preview"),

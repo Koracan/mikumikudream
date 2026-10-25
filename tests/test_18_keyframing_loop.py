@@ -39,7 +39,7 @@ HEAD_PARENT = "首"
 MODEL = None
 MOTION = None
 
-INJECTIONS = ("MMDM_GIZMO_HIT_NEAREST", "MMDM_PICK_IGNORE_BOUNDS", "MMDM_PICK_NEAREST_BONE",
+INJECTIONS = ("MMDM_GIZMO_HIT_NEAREST", "MMDM_PICK_IGNORE_MARKER", "MMDM_PICK_NEAREST_BONE",
               "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_GIZMO_WIDGET_CORRUPT",
               "MMDM_EDIT_BYPASS", "MMDM_VIEWPORT_CORRUPT_VERTEX", "MMDM_TIMELINE_CACHE_CORRUPT",
               "MMDM_RHI_BACKEND")
@@ -380,6 +380,19 @@ class WindowModeTest(unittest.TestCase):
         self.assertIn("gizmo_dump", text, "the refusal must say which entry to use instead: %s" % text)
 
 
+def bone_index(name, tag):
+    """产品自己的 dump_bones 报出的骨号：select: 只收号，不收名字。"""
+    path = os.path.join(TMP, "%s.jsonl" % tag)
+    proc = run_cli("dump_bones", "--model", MODEL, "--start", "0", "--end", "0", "--output", path)
+    assert proc.returncode == 0, dump_text(proc)
+    with open(path, "r", encoding="utf-8") as handle:
+        for line in handle:
+            record = json.loads(line)
+            if record.get("bone") == name:
+                return int(record["idx"])
+    raise AssertionError("the CLI dump_bones has no bone named %r" % name)
+
+
 def dump_bones_rest(names, tag):
     path = os.path.join(TMP, "%s.jsonl" % tag)
     proc = run_cli("dump_bones", "--model", MODEL, "--start", "0", "--end", "0", "--output", path)
@@ -403,8 +416,12 @@ class KeySpaceAnchorTest(unittest.TestCase):
         MODEL = require_miku()
         MOTION = CONTENT_MOTION
         os.makedirs(TMP, exist_ok=True)
+        #   这一串从结构视图那条路选中头颅：视口里它自己的标记与舌头那几根几乎同像素，按"重叠取离相机近的"
+        #   会点到舌头上去。这里要的是"某根骨被选中之后的键空间数"，不是拾取本身。
+        cls.head_index = bone_index(HEAD_BONE, "space-head-index")
+        cls.select_op = "select:%d" % cls.head_index
         cls.probe_proc, cls.probe = gizmo_dump(
-            "space-geometry.json", ["pick:600,150", "hit:translate:640,150"],
+            "space-geometry.json", [cls.select_op, "hit:translate:0,0"],
             frame=0, motion=False, model=MODEL)
         assert cls.probe_proc.returncode == 0, dump_text(cls.probe_proc)
         cls.hit = cls.probe["results"][1]["handle_hit"]
@@ -413,7 +430,7 @@ class KeySpaceAnchorTest(unittest.TestCase):
         axis_x = [c for c in candidates if c["name"] == "translate_x"][0]
         cls.press = (int(round((axis_x["a"][0] + axis_x["b"][0]) / 2.0)),
                      int(round((axis_x["a"][1] + axis_x["b"][1]) / 2.0)))
-        cls.ops = ["pick:600,150",
+        cls.ops = [cls.select_op,
                    "grab:translate:world:axis:0:%d,%d:%d,%d"
                    % (cls.press[0], cls.press[1], cls.press[0] + 100, cls.press[1])]
         cls.proc, cls.dump = gizmo_dump("space-grab.json", cls.ops, frame=0, motion=False, model=MODEL)
@@ -421,7 +438,7 @@ class KeySpaceAnchorTest(unittest.TestCase):
 
     def test_keypose_in_the_rest_pose_writes_zero(self):
         proc, dump = gizmo_dump("space-keypose-rest.json",
-                                ["pick:600,150", "keypose:%s:0" % HEAD_BONE],
+                                [self.select_op, "keypose:%s:0" % HEAD_BONE],
                                 frame=0, motion=False, model=MODEL)
         self.assertEqual(proc.returncode, 0, dump_text(proc))
         pick, key = dump["results"]

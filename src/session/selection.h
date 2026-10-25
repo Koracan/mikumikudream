@@ -17,13 +17,8 @@ struct Ray {
     Vec3 direction;
 };
 
-constexpr float kBonePickRadius = 0.4f;
-
 bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width, int height, float px, float py,
                         Ray *out, std::string *error);
-
-bool ray_capsule_hit(const Ray &ray, const Vec3 &a, const Vec3 &b, float radius, float *t);
-bool ray_aabb_hit(const Ray &ray, const Vec3 &mn, const Vec3 &mx, float *t);
 
 //  视口里操作得动的那一根骨：可见、可操作，且不是物理骨骼（挂在动态刚体上的宿主骨由物理驱动，人挪它不算数）。
 //  骨骼叠加层画哪几根与视口点得中哪一根读的是这一处，于是"画出来的"与"点得到的"永远是同一组骨；
@@ -34,13 +29,18 @@ struct PickCandidate {
     int bone = -1;
     std::string name;
     bool pickable = false;
-    Vec3 head, tail;
-    float radius = kBonePickRadius;
-    std::size_t influence = 0;
-    bool has_bounds = false;
-    Vec3 bounds_min, bounds_max;
-    float t_bone = -1.0f;
-    float t_bounds = -1.0f;
+    Vec3 joint;
+    //  这一根骨的标记有多大（MMD 单位）与它在屏幕上的中心、伸手范围（像素）：三个数都来自画那一份。
+    float marker_radius = 0.0f;
+    Vec2 marker_center;
+    float marker_reach = 0.0f;
+    bool inside = false;
+    //  选中那一根的标记画得更大；那个更大的圈只在没有别的骨自己的标记盖住这个像素时才可拾。
+    bool inside_normal = false;
+    float pixel_distance = 0.0f;
+    //  沿射线到关节的参数与相机空间深度：重叠的标记里取深度小的那一根。
+    float t = -1.0f;
+    float depth = 0.0f;
 };
 
 struct PickDecision {
@@ -49,14 +49,18 @@ struct PickDecision {
     std::string name;
     std::string source;
     float t = -1.0f;
+    float pixel_distance = 0.0f;
+    float marker_reach = 0.0f;
 };
 
-PickDecision decide_pick_core(const std::vector<PickCandidate> &candidates, int dropped);
+enum class PickRule { Marker, MarkerCentre, NearestBone };
+
+PickDecision decide_pick_core(const std::vector<PickCandidate> &candidates, PickRule rule);
 
 struct PickInjection {
-    bool ignore_bounds = false;
+    bool ignore_marker = false;
     bool nearest_bone = false;
-    bool active() const { return ignore_bounds || nearest_bone; }
+    bool active() const { return ignore_marker || nearest_bone; }
 };
 PickInjection pick_injection_from_environment(std::string *warn_line);
 
@@ -67,7 +71,7 @@ struct PickResult {
     float px = 0.0f, py = 0.0f;
     int width = 0, height = 0;
     float aspect = 1.6f;
-    float radius = kBonePickRadius;
+    int selected_bone = -1;
     Ray ray;
     CameraParameters camera;
     std::vector<PickCandidate> candidates;
@@ -78,7 +82,7 @@ struct PickResult {
 };
 
 PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const CameraParameters &camera, int width,
-                     int height, float px, float py, float radius);
+                     int height, float px, float py, int selected_bone);
 
 std::string pick_result_json(const PickResult &result);
 

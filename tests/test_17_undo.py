@@ -32,7 +32,7 @@ import tmp_root
 
 TMP = tmp_root.tmp_dir("t17-undo")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
-DUMP_SCHEMA = "mmdm_gui.gizmo.dump/1"
+DUMP_SCHEMA = "mmdm_gui.gizmo.dump/2"
 TIMELINE_SCHEMA = "mmdm_gui.timeline.dump/1"
 SHIPPED_SOURCE = os.path.join(ROOT, "assets", "fixtures", "shrinkable-tail.vmd")
 AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")
@@ -55,7 +55,7 @@ PENDULUM_VMD = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.v
 
 INJECTIONS = ("MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS", "MMDM_TIMELINE_WRITE_EDIT",
               "MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_CACHE_CORRUPT",
-              "MMDM_TIMELINE_TIME_BASE", "MMDM_PICK_IGNORE_BOUNDS", "MMDM_PICK_NEAREST_BONE",
+              "MMDM_TIMELINE_TIME_BASE", "MMDM_PICK_IGNORE_MARKER", "MMDM_PICK_NEAREST_BONE",
               "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_GIZMO_WIDGET_CORRUPT")
 
 
@@ -441,7 +441,7 @@ class TransactionBoundaryTest(UndoCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        probe, data = gizmo_dump("c7-probe", ["pick:600,150", "hit:translate:640,150"], model=cls.model)
+        probe, data = gizmo_dump("c7-probe", ["pick:640,300", "hit:translate:640,300"], model=cls.model)
         if data is None:
             raise AssertionError("the geometry probe did not land in the JSON: %s" % text_of(probe))
         midpoint = None
@@ -459,7 +459,7 @@ class TransactionBoundaryTest(UndoCase):
     def grab_ops(self):
         #   一次手势是"拖 + 回车落笔"：松手只结束这一次拖拽，写键的是回车那一下（keypose 那条动作）。
         x, y = self.press
-        return ["pick:600,150", "grab:translate:world:axis:0:%d,%d:%d,%d" % (x, y, x + 100, y),
+        return ["pick:640,300", "grab:translate:world:axis:0:%d,%d:%d,%d" % (x, y, x + 100, y),
                 "keypose:%s:0" % self.bone_name]
 
     def test_7_one_gesture_is_one_transaction(self):

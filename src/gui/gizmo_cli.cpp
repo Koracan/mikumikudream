@@ -39,17 +39,6 @@ bool parse_int_arg(const std::string &text, long long *out) {
     return true;
 }
 
-bool parse_float_arg(const std::string &text, float *out) {
-    if (text.empty())
-        return false;
-    char *end = nullptr;
-    const float value = std::strtof(text.c_str(), &end);
-    if (end == nullptr || *end != '\0')
-        return false;
-    *out = value;
-    return true;
-}
-
 std::string op_result_line(int index, const GizmoOpResult &result, const std::string &tag) {
     if (!result.ok) {
         return tag + "op " + std::to_string(index) + " " + result.kind + ": " + result.error;
@@ -205,12 +194,6 @@ bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *ou
                               "'");
             }
             out->session.preview = text;
-            continue;
-        }
-        if (name == "radius") {
-            if (!parse_float_arg(text, &out->session.radius) || !(out->session.radius > 0.0f)) {
-                return refuse("needs a number above zero after --radius, got '" + text + "'");
-            }
             continue;
         }
         if (name == "start" || name == "end" || name == "frame" || name == "substeps") {

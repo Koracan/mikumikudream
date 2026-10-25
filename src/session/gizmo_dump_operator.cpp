@@ -119,12 +119,6 @@ std::string request_from_params(const Params &params, GizmoSessionRequest &reque
             request.ops.push_back(op);
         }
     }
-    if (names(params, "radius")) {
-        const std::string text = value_of(params, "radius");
-        if (!parse_float(text, request.radius) || !(request.radius > 0.0f)) {
-            return "gizmo_dump needs a number above zero after --radius, got '" + text + "'; nothing was done";
-        }
-    }
     if (names(params, "preview")) {
         const std::string text = value_of(params, "preview");
         WorldStartPoint point = WorldStartPoint::StartFrame;
@@ -202,10 +196,6 @@ void push_lines(const std::string &text, std::vector<std::string> &out) {
     }
 }
 
-std::string radius_help() {
-    return "bone capsule radius in MMD units (default " + json::number(GizmoSessionRequest().radius) + ")";
-}
-
 std::string preview_help() {
     return std::string("which preview this session is in: '") + kPreviewExport +
            "' runs the world continuously from the start frame to the frame asked for (bit-for-bit reproducible;"
@@ -246,7 +236,6 @@ Operator make_gizmo_dump_operator() {
              gizmo_op_syntax_text(),
          "", ParamType::Text, kWaysNotWritten, true},
         {"frame", false, "the frame this run evaluates (default: the start frame)", "", ParamType::Integer},
-        {"radius", false, radius_help(), "", ParamType::Number},
         {"preview", false, preview_help(), "", ParamType::Text},
         {"model", false,
          "the model (.pmx) the geometry comes from; the evaluator's own skinning produces every vertex, normal and"

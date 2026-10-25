@@ -84,7 +84,6 @@ SAMPLE_VALUES = {
     "camera-aspect": "1.6",
     "preview": "export",
     "scrub": "0",
-    "radius": "0.5",
     "shot-before": "declared-shot-before.png",
 }
 

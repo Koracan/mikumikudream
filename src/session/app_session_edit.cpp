@@ -312,14 +312,17 @@ AppOutcome AppSession::pick(float px, float py, const std::string &action) {
                                  std::to_string(result.candidates) + " bones / hit " + std::to_string(result.hits) +
                                  " bones, verdict " +
                                  (result.picked ? (result.source.empty() ? std::string("-") : result.source)
-                                                : std::string("(no criterion hit at all)")) +
-                                 ", t=" + number_text(result.t);
+                                                : std::string("(no marker holds this pixel)")) +
+                                 ", t=" + number_text(result.t) + ", marker reach " + number_text(result.marker_reach) +
+                                 " px, pixel distance " + number_text(result.pixel_distance) + " px";
     if (!result.picked) {
         outcome.ok = true;
         outcome.status = "ok";
         outcome.message = "viewport pick (" + number_text(px) + ", " + number_text(py) + "): no bone was hit" +
                           evidence +
-                          " => the selection is cleared (that is not a failure: clicking empty space selects nothing)";
+                          " => the selection is cleared (that is not a failure: clicking empty space selects nothing;"
+                          " the bones whose influenced-vertex bounding boxes pass under this pixel are NOT markers and"
+                          " are not picked)";
         return finish(std::move(outcome));
     }
     AppOutcome selected = select_index(result.bone, SelectMode::Replace, "pick", action, evidence);

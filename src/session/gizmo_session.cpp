@@ -428,9 +428,6 @@ bool GizmoSession::validate_request(const GizmoSessionRequest &request, bool req
         return fail("both width and height of --viewport-size must be > 0 (got " + std::to_string(request.width) + "x" +
                     std::to_string(request.height) + ")");
     }
-    if (!(request.radius > 0.0f)) {
-        return fail("the bone capsule radius must be > 0 (got " + float_text(request.radius) + ")");
-    }
     if (require_ops && request.ops.empty()) {
         return fail(
             "not a single --gizmo-op was given: what picking/dragging should run has to be named (the syntax is in --help)");
@@ -488,8 +485,8 @@ void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &re
             " it is no camera that was read - the source and this line both say so (the same accounting as in the viewport work).");
     }
     note("[INFO] gizmo: viewport " + std::to_string(request_.width) + "x" + std::to_string(request_.height) +
-         " aspect=" + float_text(viewport_aspect()) + ", bone capsule radius " + float_text(request_.radius) +
-         " units (the dump and the verdict both use this one number)");
+         " aspect=" + float_text(viewport_aspect()) +
+         " (the dump and the pick use the same camera and the same viewport pixels)");
     if (timeline().has_ik_graph()) {
         note(
             "[INFO] gizmo: this session holds a CONSTRAINT GRAPH:" + std::to_string(ik_graph_constraints()) +
