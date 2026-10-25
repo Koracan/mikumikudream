@@ -101,13 +101,13 @@ def camera_move_problems(cells, skin, before, after):
     elif skin != 0:
         problems.append("the skin count reads %d, expected 0: the pose did not change, so the assembly must"
                         " not skin a single vertex this beat" % skin)
-    if int(cells["vertex_bytes"]) != 0:
+    if int(cells["uploaded_vertex_bytes"]) != 0:
         problems.append("the uploaded vertex bytes read %d, expected 0: the pose did not change, so those bytes"
                         " are already on the device and none of them may be transferred again"
-                        % int(cells["vertex_bytes"]))
-    if int(cells["vertex_buffers"]) != 0:
+                        % int(cells["uploaded_vertex_bytes"]))
+    if int(cells["created_vertex_buffers"]) != 0:
         problems.append("the created vertex buffers read %d, expected 0: the vertex stream hit, so no buffer"
-                        " may be built for it" % int(cells["vertex_buffers"]))
+                        " may be built for it" % int(cells["created_vertex_buffers"]))
     if before["camera"] == after["camera"]:
         problems.append("the camera digest did not change (%s before and after the camera move): the picture was"
                         " not redrawn, so this beat proves nothing" % before["camera"])
@@ -123,14 +123,15 @@ def grid_problems(cells, skin):
     problems = []
     if cells is None:
         return ["the upload ledger's answer carries none of the cells that say what this beat rebuilt"]
-    wanted = {"vertex_buffers": 0, "index_buffers": 0, "material_buffers": 0,
-              "world_line_buffers": 1, "vertex_bytes": 0, "index_bytes": 0}
-    for name, key in (("created vertex buffers", "vertex_buffers"),
-                      ("created index buffers", "index_buffers"),
-                      ("created material buffers", "material_buffers"),
-                      ("created world-line buffers", "world_line_buffers"),
-                      ("uploaded vertex bytes", "vertex_bytes"),
-                      ("uploaded index bytes", "index_bytes")):
+    wanted = {"created_vertex_buffers": 0, "created_index_buffers": 0,
+              "created_material_buffers": 0, "created_world_line_buffers": 1,
+              "uploaded_vertex_bytes": 0, "uploaded_index_bytes": 0}
+    for name, key in (("created vertex buffers", "created_vertex_buffers"),
+                      ("created index buffers", "created_index_buffers"),
+                      ("created material buffers", "created_material_buffers"),
+                      ("created world-line buffers", "created_world_line_buffers"),
+                      ("uploaded vertex bytes", "uploaded_vertex_bytes"),
+                      ("uploaded index bytes", "uploaded_index_bytes")):
         got = int(cells[key])
         if got != wanted[key]:
             problems.append("the %s cell reads %d, expected %d: only the world lines may move when the grid"
@@ -151,10 +152,10 @@ def full_pass_problems(cells, skin, whole):
         return ["the upload ledger's answer carries none of the cells that say what this beat rebuilt"]
     if whole is None:
         return ["the ledger's last identity is not a batch identity, so the whole vertex stream is unknown"]
-    if int(cells["vertex_bytes"]) != whole:
+    if int(cells["uploaded_vertex_bytes"]) != whole:
         problems.append("the uploaded vertex bytes read %d, expected the whole stream (%d bytes): a pose change"
                         " goes straight back to the full pass"
-                        % (int(cells["vertex_bytes"]), whole))
+                        % (int(cells["uploaded_vertex_bytes"]), whole))
     if skin is None:
         problems.append("the ledger's answer carries no skin count: the reading does not say how many times"
                         " the assembly skinned this beat")

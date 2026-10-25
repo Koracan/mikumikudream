@@ -68,3 +68,25 @@
 - `tests/test_126...py` 的 `slice_problems` / `test_a_script_reads_that_one_count_cell...`：`len(lines) != grew`、`len(lines) == 1`，数的是这一跑落了几行账（这一条自己用"多了不是合法改动会做的事"解释过，但形仍是数行数）。
 - `tests/test_62...py` 的 `test_the_ledger_answers_what_this_beat_rebuilt`：上面那条"最后一拍"前提（负载相关）。
 
+### 追补：合并后的回归（test_177 / test_178 / test_189 与 test_62 的最后一拍）
+
+- 回归：`ledger_cells_of` 现在按产品名字返回（`created_vertex_buffers` …），而 test_177 / test_178 的表还拿旧 `CELLS` 正则的短 group 名（`vertex_buffers` …）取格，全量档 10 条 KeyError。189 已经用产品名字，未改。
+- 改法：test_177 / test_178 的表与直接取格全部换成长名；`ledger_cells_of` 的 docstring 写明"键就是产品印出来的名字，这里不做重命名"；test_62 的 `ledger_expectations` / `NAMED_LEDGER_CELLS` 不再读 `uploaded_vertex_bytes`。
+- test_62 的"最后一拍就是带几何那一拍"前提：产品只报最后一拍的 facts，一次重画可以合法地再记一拍缓存命中（身份没变、字节已在设备上 → `uploaded_vertex_bytes=0`），而"最后一拍是不是带几何那一拍"没有读数能回答。按 §0.2 删掉这一格的期望（`uploaded_vertex_bytes` 与 `[VIEWPORT] upload_vertex_bytes` 的整条流断言），不加等待、不放宽阈值。少的覆盖：test_62 不再判"这一拍把整条顶点流传上去"；这一面仍由 test_177 的 `test_the_vertex_stream_is_uploaded_when_the_batch_identity_changed` 在它自己那一拍上判（它同样读最后一拍；若它也在负载下红，按同一条处理）。
+- 读数：
+  - `mise run test --no-build --pattern 'test_62*|test_126*|test_210*|test_177*|test_178*|test_189*' -j 4` ×3（提交后跑，`dirty=no`）→ 每趟 `passed 52, failed 0, errored 0, skipped 0, unknown 0`，`stale=no`；读数在 `build/test-results/*-pattern-j4.txt|jsonl`。
+  - 隔离跑（每次一个新进程）：test_62 20/20；test_177 20/20；test_178 20/20；test_126 20/20；test_210 20/20；test_189 20/20。
+  - 坏值：`MMDM_INJECT=ledger-created-bad` 把 `created_vertex_buffers` 改成 7 → `the created vertex buffers cell reads 7, expected 0`。
+  - 加一格：`MMDM_INJECT=ledger-extra` 插 `created_uniform_buffers=0` → OK；`MMDM_INJECT=ledger-vertex-bad` 把 `uploaded_vertex_bytes` 改成 0 → 当时的 test_62 已不读它；本条追补后由 test_177 判红（见下）。
+  - 注入副本：`.dsh/inject/wrap.cmd` 包住 `build/mmdm_gui.exe`，`filter.py` 只改那份 stdout 里的一格；不进提交。
+
+### 追补二：test_177 的整条流判在"身份变了的那一拍"，不在最后一拍
+
+- 改法：`test_the_vertex_stream_is_uploaded_when_the_batch_identity_changed` 不再取 ledger 的最后一拍。它在同一跑的 `[VIEWPORT]` 行里取 `conclusion_batch_sha256` 与上一拍不同的那一拍（`changed_beat`），判那一拍的 `upload_vertex_bytes` 等于整条流（`upload_identity` 里的顶点数 × 32），并要它 > 0。找不出这样一拍就是红，红里说"这一跑没有任何一拍换过批次身份"。
+- ledger 的 `uploaded_vertex_bytes` 仍是最后一拍的格：只有当 `[VIEWPORT] uploads` 与身份都证明最后一拍仍是身份变的那一拍时，才额外判它（数量没长 = 没有新记录追加）；否则不判（那一拍是合法的缓存命中）。
+- 读数：
+  - `python tests/test_177_the_viewport_rebuilds_only_what_changed.py` ×20（每次新进程）→ `test_177 green runs: 20/20`。
+  - 产品级反证：`MMDM_INJECT=ledger-vertex-bad`（只把 `uploaded_vertex_bytes` 改成 0）→ 红：`the upload ledger's last record is still the beat whose batch identity changed (the upload count did not grow past op #2), yet its uploaded_vertex_bytes cell reads 0, expected the whole stream (768 bytes)`；`MMDM_INJECT=viewport-vertex-bad`（`upload_vertex_bytes=0`）→ 红：`the upload_vertex_bytes cell of the beat whose batch identity changed (op #2) reads 0 byte(s), expected the whole stream (768 bytes)`。
+  - 验收时 `mise run test --no-build --pattern 'test_62*|test_126*|test_210*|test_177*|test_178*|test_189*' -j 4` 3 趟，每趟 `passed 52, failed 0, errored 0, skipped 0, unknown 0`，`dirty=no` / `stale=no`。
+
+

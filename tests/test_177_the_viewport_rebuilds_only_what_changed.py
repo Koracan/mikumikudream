@@ -39,14 +39,15 @@ VERTEX_STRIDE = 32
 INDEX_STRIDE = 4
 
 
+#   这一族读的是产品自己印出来的格名：上传账那条读数里的名字就是这几个。
 def cell_problems(cells, expected):
     problems = []
-    for name, key in (("created vertex buffers", "vertex_buffers"),
-                      ("created index buffers", "index_buffers"),
-                      ("created material buffers", "material_buffers"),
-                      ("created world-line buffers", "world_line_buffers"),
-                      ("uploaded vertex bytes", "vertex_bytes"),
-                      ("uploaded index bytes", "index_bytes")):
+    for name, key in (("created vertex buffers", "created_vertex_buffers"),
+                      ("created index buffers", "created_index_buffers"),
+                      ("created material buffers", "created_material_buffers"),
+                      ("created world-line buffers", "created_world_line_buffers"),
+                      ("uploaded vertex bytes", "uploaded_vertex_bytes"),
+                      ("uploaded index bytes", "uploaded_index_bytes")):
         got = int(cells[key])
         want = expected[key]
         if got != want:
@@ -72,15 +73,18 @@ class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
         blob = text_of(proc)
         if proc.returncode != 0:
             raise AssertionError("the window probe did not run (rc=%d):\n%s" % (proc.returncode, blob))
-        step = steps(proc).get(cls.LEDGER_OP)
-        viewport = viewports(proc).get(cls.LEDGER_OP)
+        rows = steps(proc)
+        views = viewports(proc)
+        step = rows.get(cls.LEDGER_OP)
+        viewport = views.get(cls.LEDGER_OP)
         if step is None or viewport is None:
             raise AssertionError("the probe printed no line for the ledger op:\n%s" % blob)
         cells = ledger_cells_of(step["message"])
         if cells is None:
             raise AssertionError("the upload ledger's answer carries none of the cells that say what this beat"
                                  " rebuilt:\n%s" % step["raw"])
-        return {"step": step, "viewport": viewport, "cells": cells, "blob": blob}
+        return {"step": step, "viewport": viewport, "cells": cells, "blob": blob,
+                "steps": rows, "viewports": views}
 
     def whole_stream(self, reading):
         numbers = BATCH_NUMBERS.match(reading["viewport"]["upload_identity"])
@@ -93,12 +97,30 @@ class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
     def expected(self, reading, vertex_buffers):
         """这一拍该答什么：没变的那三族不重建、不重传；批次身份变了的那一拍把整条顶点流重传上去。"""
         whole = self.whole_stream(reading)
-        return {"vertex_buffers": vertex_buffers,
-                "index_buffers": 0,
-                "material_buffers": 0,
-                "world_line_buffers": 0,
-                "vertex_bytes": whole["vertices"],
-                "index_bytes": 0}
+        return {"created_vertex_buffers": vertex_buffers,
+                "created_index_buffers": 0,
+                "created_material_buffers": 0,
+                "created_world_line_buffers": 0,
+                "uploaded_vertex_bytes": whole["vertices"],
+                "uploaded_index_bytes": 0}
+
+    def changed_beat(self, reading):
+        """这一跑里批次身份（产品自报的 conclusion_batch_sha256）与上一拍不同的那一拍（最后一个这样的一拍）。
+
+        上传账只答缓存里最后一拍的 facts，而那最后一拍不一定是身份变的那一拍（一次重画可以合法地再记
+        一拍缓存命中）；这里按产品自己报的批摘要找出身份真的换了的那一拍。
+        """
+        views = reading["viewports"]
+        indices = sorted(views)
+        changed = None
+        for position in range(1, len(indices)):
+            previous = views[indices[position - 1]].get("conclusion_batch_sha256")
+            current = views[indices[position]].get("conclusion_batch_sha256")
+            if previous in (None, "-") or current in (None, "-"):
+                continue
+            if current != previous:
+                changed = indices[position]
+        return changed
 
     def assert_a_beat_after_the_first_one(self, reading):
         uploads = int(reading["viewport"]["uploads"])
@@ -110,58 +132,76 @@ class TheViewportRebuildsOnlyWhatChangedTest(unittest.TestCase):
     def test_the_index_stream_that_did_not_change_is_not_rebuilt_and_not_retransferred(self):
         reading = self.d3d11
         self.assert_a_beat_after_the_first_one(reading)
-        self.assertEqual(int(reading["cells"]["index_buffers"]), 0,
+        self.assertEqual(int(reading["cells"]["created_index_buffers"]), 0,
                          "the index stream did not change between the two beats, yet %d index buffer(s) were"
                          " created: the index stream was rebuilt for nothing"
-                         % int(reading["cells"]["index_buffers"]))
-        self.assertEqual(int(reading["cells"]["index_bytes"]), 0,
+                         % int(reading["cells"]["created_index_buffers"]))
+        self.assertEqual(int(reading["cells"]["uploaded_index_bytes"]), 0,
                          "the index stream did not change between the two beats, yet %d index byte(s) were"
                          " transferred: it was re-transmitted for nothing"
-                         % int(reading["cells"]["index_bytes"]))
+                         % int(reading["cells"]["uploaded_index_bytes"]))
 
     def test_the_material_segments_that_did_not_change_are_not_rebuilt(self):
         reading = self.d3d11
         self.assert_a_beat_after_the_first_one(reading)
-        self.assertEqual(int(reading["cells"]["material_buffers"]), 0,
+        self.assertEqual(int(reading["cells"]["created_material_buffers"]), 0,
                          "the material segments did not change between the two beats, yet the material family"
-                         " was rebuilt %d time(s)" % int(reading["cells"]["material_buffers"]))
+                         " was rebuilt %d time(s)" % int(reading["cells"]["created_material_buffers"]))
 
     def test_the_world_lines_that_did_not_change_are_not_rebuilt(self):
         reading = self.d3d11
         self.assert_a_beat_after_the_first_one(reading)
-        self.assertEqual(int(reading["cells"]["world_line_buffers"]), 0,
+        self.assertEqual(int(reading["cells"]["created_world_line_buffers"]), 0,
                          "the grid and the axes did not change between the two beats, yet the world-line buffer"
-                         " was built %d time(s)" % int(reading["cells"]["world_line_buffers"]))
+                         " was built %d time(s)" % int(reading["cells"]["created_world_line_buffers"]))
 
     def test_the_vertex_stream_is_uploaded_when_the_batch_identity_changed(self):
         reading = self.d3d11
-        whole = self.whole_stream(reading)
-        self.assertEqual(int(reading["cells"]["vertex_bytes"]), whole["vertices"],
-                         "the vertex stream was transferred %d byte(s), expected the whole stream (%d bytes):"
-                         " the accounting must not become the updated part"
-                         % (int(reading["cells"]["vertex_bytes"]), whole["vertices"]))
-        self.assertEqual(int(reading["viewport"]["upload_vertex_bytes"]), whole["vertices"],
-                         "the whole-stream cell reads %s byte(s), expected %d: the batch still carries the whole"
-                         " vertex stream" % (reading["viewport"]["upload_vertex_bytes"], whole["vertices"]))
-        self.assertGreater(int(reading["cells"]["vertex_bytes"]), 0,
-                         "no vertex byte was transferred at all: the batch identity changed, so the whole vertex"
-                         " stream has to go up again")
+        beat = self.changed_beat(reading)
+        self.assertIsNotNone(
+            beat,
+            "this run has no beat whose batch identity changed: every [VIEWPORT] line carries the same"
+            " conclusion_batch_sha256, so this criterion would judge a beat that did not change the batch:\n%s"
+            % reading["blob"])
+        change = reading["viewports"][beat]
+        whole = self.whole_stream({"viewport": change})
+        self.assertEqual(int(change["upload_vertex_bytes"]), whole["vertices"],
+                         "the upload_vertex_bytes cell of the beat whose batch identity changed (op #%d) reads"
+                         " %s byte(s), expected the whole stream (%d bytes): the accounting must not become the"
+                         " updated part" % (beat, change["upload_vertex_bytes"], whole["vertices"]))
+        self.assertGreater(int(change["upload_vertex_bytes"]), 0,
+                         "op #%d is the beat whose batch identity changed (%s) and it transferred no vertex"
+                         " byte at all: the whole vertex stream has to go up again"
+                         % (beat, change["upload_identity"]))
+        ledger = reading["viewport"]
+        if (int(ledger["uploads"]) == int(change["uploads"])
+                and ledger["upload_identity"] == change["upload_identity"]):
+            cells = reading["cells"]
+            self.assertEqual(int(cells["uploaded_vertex_bytes"]), whole["vertices"],
+                             "the upload ledger's last record is still the beat whose batch identity changed"
+                             " (the upload count did not grow past op #%d), yet its uploaded_vertex_bytes cell"
+                             " reads %s, expected the whole stream (%d bytes)"
+                             % (beat, cells["uploaded_vertex_bytes"], whole["vertices"]))
+        print("[T177-upload] the beat whose batch identity changed is op #%d: identity=%s batch=%s"
+              " upload_vertex_bytes=%s (whole stream %d); the ledger's upload count %s -> %s"
+              % (beat, change["upload_identity"], change["conclusion_batch_sha256"],
+                 change["upload_vertex_bytes"], whole["vertices"], change["uploads"], ledger["uploads"]))
 
     def test_a_backend_that_is_not_direct3d11_creates_the_vertex_buffer_again_every_beat(self):
         """反例臂：后端判断报出别的名字（产品已有那一格）时，新建数必须回到每拍 1。"""
         reading = self.other_backend
         self.assert_a_beat_after_the_first_one(reading)
         whole = self.whole_stream(reading)
-        self.assertEqual(int(reading["cells"]["vertex_buffers"]), whole["instances"],
+        self.assertEqual(int(reading["cells"]["created_vertex_buffers"]), whole["instances"],
                          "the backend judgment reported a backend that is not Direct3D11, so the vertex buffer"
                          " has to be created again on every beat: the cells read %d, expected %d"
-                         % (int(reading["cells"]["vertex_buffers"]), whole["instances"]))
-        self.assertEqual(int(reading["cells"]["vertex_bytes"]), whole["vertices"],
+                         % (int(reading["cells"]["created_vertex_buffers"]), whole["instances"]))
+        self.assertEqual(int(reading["cells"]["uploaded_vertex_bytes"]), whole["vertices"],
                          "the whole vertex stream must still be transferred on that backend: %d byte(s),"
-                         " expected %d" % (int(reading["cells"]["vertex_bytes"]), whole["vertices"]))
-        self.assertEqual(int(self.d3d11["cells"]["vertex_buffers"]), 0,
+                         " expected %d" % (int(reading["cells"]["uploaded_vertex_bytes"]), whole["vertices"]))
+        self.assertEqual(int(self.d3d11["cells"]["created_vertex_buffers"]), 0,
                          "on Direct3D11 the vertex buffer is reused (the capacity did not change), so the"
-                         " created count reads %d" % int(self.d3d11["cells"]["vertex_buffers"]))
+                         " created count reads %d" % int(self.d3d11["cells"]["created_vertex_buffers"]))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
