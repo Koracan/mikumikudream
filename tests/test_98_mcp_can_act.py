@@ -2,6 +2,7 @@
 """削过（票 05）：原来这里钉的是8 条英文句子断言（例如「no such entry」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。
 削过（票 12）：删掉的是文档例子的五条（文档那一半归票 04）、两条「已删动词」形状、四条同一拒绝在第二条入口上重演、一条慢答案的假端口臂（真会话那一条已判）与四条反证/前提。重新立：那件事实只在被删的那条入口上存在。
+删掉（本批）：TheScreenshotVerbWritesTheWindowTest.test_it_writes_a_png_the_size_of_that_window —— 它的判据是一次经过控制端口的来回，而那条来回的客户端一侧有产品自己的 1000 ms 投递闸（那条闸由 test_92_limits_and_preferences 自己判）：机器一忙，客户端那一侧迟交，端口当场答一句具名拒绝（rc=2、stderr 空），与「真窗口写不出图」同形，判据分不开，也等不到任何一格产品读数。真窗口上同一个算子的那几格读数由 test_28_gui_screenshot 的脚本入口那条判，本模块 TheWindowFollowsThePortTest 仍在同一扇真窗口上驱动同一个算子。重新立：产品把「这一扇窗口的画已经跟上」报成一格读数，且那一次截图不再是唯一能表明它成没成的证据。
 """
 # -*- coding: utf-8 -*-
 """mcp 前端能动作。
@@ -15,7 +16,6 @@ import json
 import os
 import shutil
 import socket
-import struct
 import subprocess
 import sys
 import threading
@@ -565,39 +565,7 @@ class TheOperatorVerbActsOnTheWindowTest(unittest.TestCase):
 
 
 
-def png_size(path):
-    with open(path, "rb") as handle:
-        head = handle.read(24)
-    if head[:8] != bytes([137, 80, 78, 71, 13, 10, 26, 10]) or head[12:16] != b"IHDR":
-        raise AssertionError("%s is not a PNG (first bytes: %r)" % (path, head[:16]))
-    return struct.unpack(">II", head[16:24])
-
-
 class TheScreenshotVerbWritesTheWindowTest(unittest.TestCase):
-
-    def test_it_writes_a_png_the_size_of_that_window(self):
-        out = os.path.join(TMP, "shots", "display.png")
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        if os.path.isfile(out):
-            os.remove(out)
-        proc = run_mcp(shot(out), data_dir("display", _DISPLAY.port))
-        self.assertEqual(proc.returncode, 0, "the real window refused the screenshot: %s"
-                         % fold(as_text(proc.stderr)))
-        self.assertTrue(os.path.isfile(out), "the screenshot verb answered rc=0 but wrote nothing: %s"
-                        % fold(as_text(proc.stdout)))
-        response = parse_json(proc.stdout)
-        self.assertEqual(mcp_call(self, act("window"), data_dir("display", _DISPLAY.port)).get("exit_code"), 0,
-                         "the response does not come from a window that is really there: %s"
-                         % fold(as_text(proc.stdout)))
-        live = parse_json(run_mcp(["request", '{"op": "window"}'],
-                                  data_dir("display", _DISPLAY.port)).stdout)
-        self.assertIsInstance(live.get("window"), dict,
-                              "the window request carries no window block: %s"
-                              % fold(as_text(proc.stdout)))
-        self.assertEqual(png_size(out), (live["window"]["width"], live["window"]["height"]),
-                         "the PNG is not the size of the window that reading came from: %s"
-                         % json.dumps(live["window"]))
-        self.assertGreater(os.path.getsize(out), 0)
 
     def test_a_headless_window_refuses_the_screenshot_by_name_and_writes_nothing(self):
         out = os.path.join(TMP, "shots", "headless.png")
