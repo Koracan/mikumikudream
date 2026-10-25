@@ -356,8 +356,8 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
         {TimeView::kRangeName, "the frame readout (which frame, and the live range)"},
         {TimeView::kTimeName, "the time label (the rational mapping frame number -> seconds)"},
         {TimeView::kFilterName, "the row filter: the 'all rows' button of the three (the 'selected rows' one is"
-                               " mmdm_time_view_filter_selected, the 'with keys' one is"
-                               " mmdm_time_view_filter_with_keys)"},
+                                " mmdm_time_view_filter_selected, the 'with keys' one is"
+                                " mmdm_time_view_filter_with_keys)"},
         {TimeView::kDataName, "the data line (frame number / cache / the frame's digest and the batch's identity)"},
     };
     int missing = 0;
