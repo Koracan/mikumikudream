@@ -8,7 +8,8 @@
 一、父骨被转过 180°：拖世界 +X 的手柄，骨的世界位置沿 +X 走，而写进键里的那一格是 -X。
 二、父骨被转过 90°：同上，键里的数是 +Z（父骨自己的那一根轴），不是世界那一格。
 三、同一串像素拖两种手柄（world / local）：骨的世界位移与键里的数逐位相同——换算只做了一次。
-四、G / R 那条模态路（grab）与指针拖拽交给写回的是同一份数。
+四、G / R 那条模态路（grab）与指针拖拽交给写回的是同一份数——两条路比的是同一根骨上的同一份数
+    （指针那条路的按下先拾取，拾到哪一根读它自己的读数，模态那条就从那一根起手）。
 五、根骨（没有父骨）走同一条换算，父链取模型实例的变换：实例是恒等时键里的数就等于世界位移。
 六、绕世界 X 拖旋转手柄：骨绕的确实是世界那根轴（世界位置不动），键里的四元数是父骨世界旋转共轭过的。
 七、拖动期间的画面跟的就是换算之后的姿态：移动之后与落笔之后那颗骨的世界位置相同（松手前后画面不跳）。
@@ -45,6 +46,9 @@ ROOT_BONE = 0
 PIVOT_BONE_NAME = "支点"
 WINDOW_BONE = 1
 CHILD_BONE = 2
+# 先端：棒（物理骨骼）的子骨。视口拾取在棒自己的像素上拾到的就是它，于是指针那条路要落在
+# 这一根骨自己的像素上才与模态那条路是同一条路、同一根骨。
+POINTER_BONE = 3
 
 HALF_TURN = "0,1,0,0"                       # 180 degrees about Y
 QUARTER_TURN = "0,0.70710678,0,0.70710678"  # 90 degrees about Y
@@ -102,18 +106,18 @@ def pixel_of_a_pose(dump, index):
     return float(reading[0]), float(reading[1])
 
 
-def pivot_pixels(quat):
-    proc, dump = gizmo_dump("pivot-%s.json" % quat.replace(",", "_"),
-                            with_parent(quat, ["select:%d" % CHILD_BONE, "hit:translate:640,400"]))
+def pivot_pixels(quat, bone=CHILD_BONE):
+    proc, dump = gizmo_dump("pivot-%d-%s.json" % (bone, quat.replace(",", "_")),
+                            with_parent(quat, ["select:%d" % bone, "hit:translate:640,400"]))
     text = text_of(proc)
     if dump is None or not dump["results"][-1]["ok"]:
         raise AssertionError("the pivot probe was refused:\n%s" % text)
     return pixel_of_a_pose(dump, -1)
 
 
-def drag(ops_name, quat, op_text, env_overrides=None):
-    px, py = pivot_pixels(quat)
-    ops = with_parent(quat, ["select:%d" % CHILD_BONE,
+def drag(ops_name, quat, op_text, env_overrides=None, bone=CHILD_BONE, pixels=None):
+    px, py = pixels if pixels is not None else pivot_pixels(quat, bone=bone)
+    ops = with_parent(quat, ["select:%d" % bone,
                              op_text % (px, py, px + DRAG_PIXELS, py)])
     proc, dump = gizmo_dump(ops_name, ops, env_overrides=env_overrides)
     if dump is None:
@@ -186,16 +190,32 @@ class TheDragProducesKeySpaceNumbers(unittest.TestCase):
               % (local["transform"]["translate"][0], world["transform"]["translate"][0]))
 
     def test_D_the_modal_path_hands_the_same_numbers_to_the_write_back(self):
+        """两条路比的必须是同一根骨上的同一份数。
+
+        两条路必须落在同一根骨、同一串像素上：指针那条路的按下先拾取，而视口拾取看不见的骨它拾不到，
+        所以这一臂按在 POINTER_BONE 自己的像素上，并从指针那一臂自己的读数里读回它真的拾到了哪一根，
+        再让模态那一臂从那一根骨、同一串像素起手。判的是"两条路交给写回的是不是同一份数"，与那根骨
+        是谁无关。
+        """
+        pixels = pivot_pixels(HALF_TURN, bone=POINTER_BONE)
         drag_text, pointer = drag("drag-half-pointer.json", HALF_TURN,
-                                  "drag:translate_x:world:axis:0:%r,%r:%r,%r")
-        grab_text, modal = drag("grab-half.json", HALF_TURN,
-                                "grab:translate:world:axis:0:%r,%r:%r,%r")
+                                  "drag:translate_x:world:axis:0:%r,%r:%r,%r",
+                                  bone=POINTER_BONE, pixels=pixels)
         self.assertTrue(pointer["ok"], drag_text)
+        self.assertTrue(pointer["picked"],
+                        "the pointer path picked no bone at all, so the two paths cannot be compared | %s"
+                        % drag_text)
+        picked = int(pointer["bone"])
+        grab_text, modal = drag("grab-half.json", HALF_TURN,
+                                "grab:translate:world:axis:0:%r,%r:%r,%r", bone=picked, pixels=pixels)
         self.assertTrue(modal["ok"], grab_text)
         close(modal["transform"]["translate"][0], pointer["transform"]["translate"][0],
-              "the G / R modal path and the pointer path answered two different key-space numbers")
-        print("[t200] D: grab %r / drag %r" % (modal["transform"]["translate"][0],
-                                               pointer["transform"]["translate"][0]))
+              "the G / R modal path and the pointer path answered two different key-space numbers"
+              " (the pointer path picked bone #%d '%s' and the modal path was started on that same bone)"
+              % (picked, pointer["bone_name"]))
+        print("[t200] D: bone #%d '%s' -> grab %r / drag %r"
+              % (picked, pointer["bone_name"], modal["transform"]["translate"][0],
+                 pointer["transform"]["translate"][0]))
 
     def test_E_a_root_bone_goes_through_the_same_conversion(self):
         proc, probe = gizmo_dump("pivot-root.json", ["select:%d" % ROOT_BONE, "hit:translate:640,400"])
