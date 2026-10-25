@@ -48,6 +48,15 @@ TWO_HUNDRED_BONES_MODEL = "miku"
 TWO_HUNDRED_BONES_MIN = 200
 # 一份自造的、远超预算的骨架：预算之外的那一件输入由判据自己造（它就是那一份资产）。
 OVER_BUDGET_BONES = 900
+# 一份自造的、三条过滤规则各滤掉一根的骨架：骨名就是判据自己写进资产的那几个。
+THREE_RULES = (("plain0", 0x0002 | 0x0004 | 0x0008 | 0x0010),
+               ("invisible1", 0x0002 | 0x0004 | 0x0010),
+               ("nohandle2", 0x0002 | 0x0004 | 0x0008),
+               ("physics3", 0x0002 | 0x0004 | 0x0008 | 0x0010),
+               ("plain4", 0x0002 | 0x0004 | 0x0008 | 0x0010),
+               ("plain5", 0x0002 | 0x0004 | 0x0008 | 0x0010))
+# 刚体模式：1 = 物理演算、2 = 物理演算 + 骨位置合わせ。两种都由物理驱动宿主骨。
+PHYSICS_BODIES = ({"name": "driven", "bone": 3, "mode": 2},)
 
 BACKGROUND = (63, 63, 63)
 # 每一族在视口里是几十个像素；一个偶然的像素不是十字/一条连线。
@@ -55,8 +64,11 @@ MIN_FAMILY_PIXELS = 12
 # 叠加层落在它自己那根骨的像素上：十字就画在那个点上，容差是"附近"这一句的界线（今天量到 0.4~0.7）。
 PLACED_TOLERANCE = 8.0
 
-# 产品自己那句话里的三个名字：bs 那句（画了）与点名拒绝那句（没画）都读同一组名字。
-REPORT_NAMES = re.compile(r"bone overlay[^\n]*?bones (\d+), line vertices (\d+), budget (\d+)")
+# 产品自己那句话里的那五个数：一句说画了几根 / 滤掉了几根 / 多少顶点 / 按哪个上限量（画了与整层拒绝都读它）。
+REPORT_NAMES = re.compile(r"bone overlay[^\n]*?bones (\d+), drawn (\d+), filtered (\d+), line vertices (\d+), "
+                          r"budget (\d+)")
+# 被滤掉的那几根怎么被点名：一句"left out N of M bone(s) (...): 名字, 名字, ...(+K more)"。
+LEFT_OUT = re.compile(r"the bone overlay left out (\d+) of (\d+) bone\(s\)[^:]*: (.*)$", re.MULTILINE)
 
 
 def shot_path(name):
@@ -200,11 +212,46 @@ def nearest_problems(label, found, family, bone, pixel, tolerance=PLACED_TOLERAN
 
 
 def report_of(text):
-    """产品自己那句话里的三个名字 -> (bones, line vertices, budget)，没有那一句时是 None。"""
+    """产品自己那句话里的五个数 -> (bones, drawn, filtered, line vertices, budget)，没有那一句时是 None。"""
     match = REPORT_NAMES.search(text or "")
     if match is None:
         return None
     return tuple(int(value) for value in match.groups())
+
+
+def left_out_of(text):
+    """产品点名"被滤掉的那几根"那一句 -> (点名了几根, 骨架骨数, 名字列表, 没点名的还剩几根)。"""
+    match = LEFT_OUT.search(text or "")
+    if match is None:
+        return None
+    spoken = [piece.strip() for piece in match.group(3).split(",") if piece.strip()]
+    more = 0
+    if spoken and spoken[-1].startswith("...(+"):
+        more = int(spoken[-1].split("+", 1)[1].split(" ", 1)[0])
+        spoken = spoken[:-1]
+    return (int(match.group(1)), int(match.group(2)), spoken, more)
+
+
+def split_of(pmx):
+    """这份资产自己的分法：(画得出来的骨名, 被三条滤掉的骨名)，按骨架顺序。
+
+    三条规则来自词汇表：可见、可操作、不是物理骨骼（与刚体关联且被动态刚体驱动的宿主骨）。
+    """
+    physics = {body["bone"] for body in pmx["rigid_bodies"] if body["mode"] in (1, 2)}
+    drawn, left_out = [], []
+    for bone in pmx["bones"]:
+        flags = bone["flags"]
+        if not (flags & fixture_bytes.PMX_BONE_FLAG_VISIBLE) or not (flags & fixture_bytes.PMX_BONE_FLAG_OPERABLE) \
+                or bone["index"] in physics:
+            left_out.append(bone["name"])
+        else:
+            drawn.append(bone["name"])
+    return drawn, left_out
+
+
+def the_bones_of(path):
+    with open(path, "rb") as handle:
+        return fixture_bytes.pmx(handle.read())
 
 
 def the_picture(name):
@@ -221,7 +268,13 @@ def run_the_command(model, motion, name, *argv):
 
 
 def a_model_with(bone_count, path):
-    """一份自造的 PMX：一个三角形、一份白材质、一条 bone_count 根骨的链子。"""
+    """一条 bone_count 根骨、一根刚体也没有的链子（每根都可见、可操作、能平移）。"""
+    return a_model_out_of([("bone%d" % index, 0x0002 | 0x0004 | 0x0008 | 0x0010) for index in range(bone_count)], [],
+                          path)
+
+
+def a_model_out_of(bones, bodies, path):
+    """一份自造的 PMX：一个三角形、一份白材质、bones 这一串 (名字, flags) 的链子，外加 bodies 这几个刚体。"""
     import struct
 
     def text(value):
@@ -242,15 +295,26 @@ def a_model_with(bone_count, path):
     out += struct.pack("<B", 0) + struct.pack("<4f", 0.0, 0.0, 0.0, 1.0) + struct.pack("<f", 0.0)
     out += struct.pack("<b", -1) + struct.pack("<b", -1) + struct.pack("<B", 0) + struct.pack("<B", 0)
     out += struct.pack("<b", -1) + text("") + struct.pack("<i", 3)
-    out += struct.pack("<i", bone_count)
-    for index in range(bone_count):
-        out += text("bone%d" % index) + text("")
+    out += struct.pack("<i", len(bones))
+    for index, (name, flags) in enumerate(bones):
+        out += text(name) + text("")
         out += struct.pack("<3f", 0.0, 0.05 * index, 0.0)
         out += struct.pack("<H", 0xFFFF if index == 0 else index - 1)
-        out += struct.pack("<i", 0) + struct.pack("<H", 0x0002 | 0x0004 | 0x0008 | 0x0010)
+        out += struct.pack("<i", 0) + struct.pack("<H", flags)
         out += struct.pack("<3f", 0.0, 1.0, 0.0)
-    for _section in ("morphs", "frames", "rigid bodies", "joints"):
-        out += struct.pack("<i", 0)
+    out += struct.pack("<i", 0)  # morphs
+    out += struct.pack("<i", 0)  # display frames
+    out += struct.pack("<i", len(bodies))
+    for body in bodies:
+        out += text(body["name"]) + text("")
+        out += struct.pack("<h", body["bone"])
+        out += struct.pack("<B", 0) + struct.pack("<H", 0) + struct.pack("<B", 0)
+        out += struct.pack("<3f", 0.5, 0.5, 0.5)
+        out += struct.pack("<3f", 0.0, 0.0, 0.0) + struct.pack("<3f", 0.0, 0.0, 0.0)
+        out += struct.pack("<f", 1.0) + struct.pack("<f", 0.5) + struct.pack("<f", 0.5)
+        out += struct.pack("<f", 0.0) + struct.pack("<f", 0.5)
+        out += struct.pack("<B", body["mode"])
+    out += struct.pack("<i", 0)  # joints
     with open(path, "wb") as handle:
         handle.write(bytes(out))
     return path
@@ -344,6 +408,19 @@ class TheWindowShowsTheOverlayOfTheSelectedModelTest(unittest.TestCase):
         rebuilds = int(on["cells"]["bone_overlay_rebuilds"])
         vertices = int(on["cells"]["bone_overlay_vertices"])
         budget = int(on["cells"]["bone_overlay_budget"])
+        #   这一层自己的两格账：画了几根、滤掉了几根，两者之和是这副骨架的骨数（这份样机一根刚体也没有，
+        #   每根骨都可见可操作，所以被滤掉的必须是 0）。
+        drawn = int(on["cells"]["bone_overlay_drawn_bones"])
+        filtered = int(on["cells"]["bone_overlay_filtered_bones"])
+        sample_bones = len(fixture_bytes.pmx(open(fixture(MODEL), "rb").read())["bones"])
+        if drawn + filtered != sample_bones:
+            problems.append("the ledger says %d bone(s) drawn and %d filtered, and the sample's skeleton"
+                            " carries %d: the two cells have to add up to the skeleton"
+                            % (drawn, filtered, sample_bones))
+        if drawn != sample_bones or filtered != 0:
+            problems.append("the ledger says %d drawn / %d filtered for a sample whose bones are all visible,"
+                            " operable and driven by no rigid body (%d bones): every one of them belongs in"
+                            " this layer" % (drawn, filtered, sample_bones))
         if rebuilds < 1:
             problems.append("the overlay was on and the pose really moved, yet its own cell says it was"
                             " rebuilt %d time(s) this beat: a layer nobody can see being rebuilt cannot be"
@@ -354,10 +431,11 @@ class TheWindowShowsTheOverlayOfTheSelectedModelTest(unittest.TestCase):
         elif budget < 1 or vertices > budget:
             problems.append("the overlay carries %d line vertices against a budget of %d: the cell says it"
                             " was measured against a budget it does not fit" % (vertices, budget))
-        for cell in ("bone_overlay_rebuilds", "bone_overlay_vertices"):
+        for cell in ("bone_overlay_rebuilds", "bone_overlay_vertices", "bone_overlay_drawn_bones",
+                     "bone_overlay_filtered_bones"):
             if int(off["cells"][cell]) != 0:
                 problems.append("with the overlay switched off the %s cell reads %s: nothing of that layer"
-                                " was rebuilt, so that cell has to drop to 0"
+                                " was built, so that cell has to drop to 0"
                                 % (cell, off["cells"][cell]))
         self.assertEqual(problems, [], "\n".join(problems))
 
@@ -431,10 +509,11 @@ class TheBudgetOfTheOverlayTest(unittest.TestCase):
         return self.report[name]
 
     def test_two_hundred_bones_of_one_model_fit_the_budget(self):
-        asset_bones = len(fixture_bytes.pmx(open(ground_truth.require_miku(ROOT), "rb").read())["bones"])
-        bones, vertices, budget = self.arm("two-hundred-bones")
-        print("[T189-budget] %d bones -> %d line vertices against a budget of %d"
-              % (bones, vertices, budget))
+        miku = ground_truth.require_miku(ROOT)
+        asset_bones = len(fixture_bytes.pmx(open(miku, "rb").read())["bones"])
+        bones, drawn, filtered, vertices, budget = self.arm("two-hundred-bones")
+        print("[T189-budget] %d bones (%d drawn, %d filtered) -> %d line vertices against a budget of %d"
+              % (bones, drawn, filtered, vertices, budget))
         problems = []
         if bones != asset_bones:
             problems.append("the arm's own line says %d bones and the asset carries %d"
@@ -442,6 +521,13 @@ class TheBudgetOfTheOverlayTest(unittest.TestCase):
         if bones < TWO_HUNDRED_BONES_MIN:
             problems.append("this arm was meant to judge a model of at least %d bones and it has %d"
                             % (TWO_HUNDRED_BONES_MIN, bones))
+        if drawn + filtered != bones:
+            problems.append("the line says %d drawn and %d filtered, and %d bones: the two cells have to add"
+                            " up to the skeleton" % (drawn, filtered, bones))
+        expected_drawn, expected_left = split_of(the_bones_of(miku))
+        if (drawn, filtered) != (len(expected_drawn), len(expected_left)):
+            problems.append("the line says %d drawn / %d filtered and this asset's own three rules leave %d"
+                            " drawn / %d filtered" % (drawn, filtered, len(expected_drawn), len(expected_left)))
         if not 0 < vertices <= budget:
             problems.append("%d line vertices against a budget of %d: a model of %d bones has to fit"
                             % (vertices, budget, bones))
@@ -451,18 +537,131 @@ class TheBudgetOfTheOverlayTest(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_a_model_over_the_budget_is_named_and_not_one_pixel_is_drawn(self):
-        bones, vertices, budget = self.arm("over-budget")
-        print("[T189-budget] the over-budget arm: %d bones -> %d line vertices against a budget of %d"
-              % (bones, vertices, budget))
+        bones, drawn, filtered, vertices, budget = self.arm("over-budget")
+        print("[T189-budget] the over-budget arm: %d bones (%d drawn, %d filtered) -> %d line vertices"
+              " against a budget of %d" % (bones, drawn, filtered, vertices, budget))
         problems = []
         if bones != OVER_BUDGET_BONES:
             problems.append("the line names %d bones and this input carries %d" % (bones, OVER_BUDGET_BONES))
+        if drawn != OVER_BUDGET_BONES or filtered != 0:
+            problems.append("the over-budget input draws %d bone(s) and filters %d out, and every one of its"
+                            " %d bones is visible, operable and driven by no rigid body"
+                            % (drawn, filtered, OVER_BUDGET_BONES))
         if not vertices > budget:
             problems.append("this input needs %d line vertices against a budget of %d: it is not over the"
                             " budget, so nothing was named" % (vertices, budget))
         self.assertIn("over-budget", self.pictures, "the over-budget arm wrote no readable picture")
         problems += taken_out_problems("the over-budget model", self.pictures["over-budget"])
         self.assertEqual(problems, [], "\n".join(problems))
+
+
+def split_problems(label, blob, pmx, must_filter_something=False):
+    """这一层的两格账与点名那一句的判据：放进来的是哪一份读数，红绿就跟着它走。"""
+    report = report_of(blob)
+    left_out = left_out_of(blob)
+    if report is None:
+        return ["%s: the run printed no line naming its bones / drawn / filtered / line vertices / budget" % label]
+    bones, drawn, filtered, _vertices, _budget = report
+    expected_drawn, expected_left = split_of(pmx)
+    problems = []
+    if (drawn, filtered) != (len(expected_drawn), len(expected_left)):
+        problems.append("%s: the line says %d drawn / %d filtered and this asset's own three rules leave %d"
+                        " drawn / %d filtered" % (label, drawn, filtered, len(expected_drawn), len(expected_left)))
+    if drawn + filtered != bones:
+        problems.append("%s: the line says %d drawn and %d filtered, and its skeleton carries %d bones"
+                        % (label, drawn, filtered, bones))
+    if must_filter_something and filtered < 1:
+        problems.append("%s: this asset carries physics bones and the layer filtered none of them out" % label)
+    if left_out is None:
+        problems.append("%s: the line does not name the bones it left out at all" % label)
+        return problems
+    named, of_bones, spoken, more = left_out
+    if (named, of_bones) != (len(expected_left), bones):
+        problems.append("%s: the left-out line says %d of %d bone(s) and this asset filters %d of %d"
+                        % (label, named, of_bones, len(expected_left), bones))
+    if spoken != expected_left[:len(spoken)]:
+        problems.append("%s: the names it lists are not the first ones the three rules leave out: it says %r"
+                        " and the rules leave out %r in this order" % (label, spoken, expected_left))
+    if len(spoken) + more != len(expected_left):
+        problems.append("%s: it names %d bone(s) and says %d more, and the three rules leave out %d"
+                        % (label, len(spoken), more, len(expected_left)))
+    return problems
+
+
+class TheBonesThisLayerLeavesOutTest(unittest.TestCase):
+    """五：这一层只画操作得动的骨——两格账加起来是骨架骨数，被滤掉的那几根按名点出来。
+
+    两条臂的期望值都来自资产自己的字节（tests/fixture_bytes.py 解析出的骨骼 flags 与刚体模式）：
+    一份是判据自己造的三条规则各一根的骨架（名字因此是判据写下去的那几个），一份是真资产 miku
+    （它的物理骨骼多到点名会被截断，于是读的是"点名的是期望清单的前几个"与"还剩几根"）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP, exist_ok=True)
+        cls.procs = {}
+        cls.reports = {}
+        cls.left_out = {}
+        cls.models = {"three-rules": a_model_out_of(list(THREE_RULES), list(PHYSICS_BODIES),
+                                                    picture_path("three-rules.pmx")),
+                      "miku": ground_truth.require_miku(ROOT)}
+        for name, model in cls.models.items():
+            proc, _target = run_the_command(model, fixture("single-joint-pendulum", ".vmd"), name + ".png",
+                                            "--grid", "off", "--axes", "off", "--bones", "on")
+            blob = (proc.stdout or "") + (proc.stderr or "")
+            cls.procs[name] = proc
+            cls.reports[name] = report_of(blob)
+            cls.left_out[name] = left_out_of(blob)
+
+    def blob(self, name):
+        self.assertEqual(self.procs[name].returncode, 0,
+                         "the %s arm has to be green before its numbers are read:\n%s"
+                         % (name, (self.procs[name].stdout or "") + (self.procs[name].stderr or "")))
+        self.assertIsNotNone(self.reports[name],
+                             "the %s arm printed no line naming its bones / drawn / filtered / line vertices /"
+                             " budget:\n%s" % (name, (self.procs[name].stdout or "")[-2000:]))
+        return (self.procs[name].stdout or "") + (self.procs[name].stderr or "")
+
+    def test_each_of_the_three_rules_takes_its_own_bone_out_and_names_it(self):
+        blob = self.blob("three-rules")
+        expected_drawn, expected_left = split_of(the_bones_of(self.models["three-rules"]))
+        print("[T189-left-out] three-rules: %s; the line names %s"
+              % (report_of(blob), left_out_of(blob)))
+        self.assertEqual(expected_left, ["invisible1", "nohandle2", "physics3"],
+                         "the criterion's own three-rule split of the sample it wrote is wrong: %r"
+                         % (expected_left,))
+        problems = split_problems("the three-rule sample", blob, the_bones_of(self.models["three-rules"]),
+                                  must_filter_something=True)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_real_asset_is_split_the_way_its_own_bytes_say(self):
+        blob = self.blob("miku")
+        print("[T189-left-out] miku: %s; the line names %r"
+              % (report_of(blob), (left_out_of(blob) or (0, 0, [], 0))[2]))
+        problems = split_problems("the real asset", blob, the_bones_of(self.models["miku"]),
+                                  must_filter_something=True)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_line_with_one_number_changed_is_caught(self):
+        """反证：把产品那句话里的一个数或一个名字改掉，同一份判据必须红。"""
+        blob = self.blob("miku")
+        report = report_of(blob)
+        left_out = left_out_of(blob)
+        self.assertIsNotNone(report)
+        self.assertIsNotNone(left_out)
+        bones, drawn, filtered, _vertices, _budget = report
+        named, _of_bones, spoken, more = left_out
+        doctored = (("a drawn bone more", blob.replace("drawn %d," % drawn, "drawn %d," % (drawn + 1), 1)),
+                    ("a filtered bone fewer", blob.replace("filtered %d," % filtered, "filtered %d,"
+                                                           % (filtered - 1), 1)),
+                    ("one name dropped", blob.replace(", %s" % spoken[-1], "", 1)),
+                    ("one more bone claimed unspoken", blob.replace("(+%d more)" % more, "(+%d more)" % (more + 1))))
+        for label, broken in doctored:
+            with self.subTest(doctored=label):
+                self.assertNotEqual(broken, blob, "the criterion could not even build the counter-proof (%s)" % label)
+                self.assertTrue(split_problems("the doctored line (%s)" % label, broken, the_bones_of(self.models["miku"])),
+                                "the criterion stayed green on a line whose %s was changed: it is not judging that"
+                                " number" % label)
 
 
 if __name__ == "__main__":

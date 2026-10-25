@@ -325,6 +325,8 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
                        " bone_overlay_rebuilds=" + std::to_string(facts.bone_overlay_rebuilds) +
                        " bone_overlay_vertices=" + std::to_string(facts.bone_overlay_vertices) +
                        " bone_overlay_budget=" + std::to_string(facts.bone_overlay_budget) +
+                       " bone_overlay_drawn_bones=" + std::to_string(facts.bone_overlay_drawn_bones) +
+                       " bone_overlay_filtered_bones=" + std::to_string(facts.bone_overlay_filtered_bones) +
                        " uploaded_vertex_bytes=" + std::to_string(facts.uploaded_vertex_bytes) +
                        " uploaded_index_bytes=" + std::to_string(facts.uploaded_index_bytes) +
                        " skipped=" + answered.skipped;

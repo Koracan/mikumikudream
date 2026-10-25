@@ -146,6 +146,9 @@ struct ViewportScene {
     //   这一层自己报的两个数：它有多少顶点、上限是多少（超了整层没画，理由进 log）。
     std::size_t bone_overlay_vertices = 0;
     std::size_t bone_overlay_budget = 0;
+    //   这一层自己的两格账：画了几根、按三条（不可见 / 不可操作 / 物理骨骼）滤掉了几根。两者之和是骨架骨数。
+    std::size_t bone_overlay_drawn_bones = 0;
+    std::size_t bone_overlay_filtered_bones = 0;
     std::string identity;
     std::size_t vertex_bytes = 0;
     std::size_t index_bytes = 0;

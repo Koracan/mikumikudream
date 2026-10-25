@@ -35,9 +35,10 @@ MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 UNDO = "mmdm_action_undo"
 REDO = "mmdm_action_redo"
 PLAY_PAUSE = "mmdm_action_play_pause"
+BONES = "mmdm_action_view_bones"
 THE_THREE = {UNDO, REDO, PLAY_PAUSE}
-# 票面明写的那两条：Ctrl+Z 撤销、Ctrl+Shift+Z 重做。Qt 给它们的拼法就是这个。
-PROMISED = {UNDO: ("ctrl+z", "Ctrl+Z"), REDO: ("ctrl+shift+z", "Ctrl+Shift+Z")}
+# 票面明写的那三条：Ctrl+Z 撤销、Ctrl+Shift+Z 重做、C 开关骨骼叠加层。Qt 给它们的拼法就是这个。
+PROMISED = {UNDO: ("ctrl+z", "Ctrl+Z"), REDO: ("ctrl+shift+z", "Ctrl+Shift+Z"), BONES: ("c", "C")}
 CONSOLE_INPUT = "mmdm_console_input"
 
 SCRIPT = '''
@@ -55,7 +56,7 @@ def cell():
 
 def cells():
     state = cell()
-    return {"depth": state.get("undo_depth"), "cursor": state.get("undo_cursor")}
+    return {"depth": state.get("undo_depth"), "cursor": state.get("undo_cursor"), "dirty": state.get("dirty")}
 
 
 def keymap():
@@ -102,6 +103,13 @@ say("SAID undo_after_console", said("window_key", key="z", ctrl=True))
 say("CELLS after_console", cells())
 say("SAID play_pause_on", said("window_key", key="p", ctrl=True))
 say("SAID play_pause_off", said("window_key", key="p", ctrl=True))
+say("CELLS beforec", cells())
+say("SAID window_c_on", said("window_key", key="c"))
+say("SAID console_on_c", said("toggle_panel", panel="console"))
+say("SAID typing_c", said("window_key", key="c"))
+say("SAID console_off_c", said("toggle_panel", panel="console"))
+say("SAID window_c_off", said("window_key", key="c"))
+say("CELLS afterc_off", cells())
 say("KEYMAP last", keymap())
 say("CELLS last", cells())
 '''
@@ -166,6 +174,36 @@ def said(proc, name):
 
 def keymap(proc, name):
     return reading(proc, "KEYMAP", name)
+
+
+#  一次 window_key 的 [STEP] 行：产品那句话里的那一格（显示声明的第四个开关的两态）。
+STEP_ROW = re.compile(r"^\[STEP\] window op (?P<index>\d+) (?P<op>.+?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
+                      r".*message=(?P<message>.*)$")
+BONES_SWITCH = re.compile(r"\bbones=(on|off)\b")
+
+
+def switch_after_each_press(blob, key):
+    """每一次 window_key key=<key> 之后那句话里的开关：'on' / 'off'，那句话没报这一格时是 None。"""
+    found = []
+    for line in (blob or "").splitlines():
+        match = STEP_ROW.match(line.strip())
+        if match is None or match.group("op").strip() != "window_key key=%s" % key:
+            continue
+        switch = BONES_SWITCH.search(match.group("message") or "")
+        found.append(switch.group(1) if switch else None)
+    return found
+
+
+def press_problems(blob, key, wanted=("on", None, "off")):
+    """这一串按键之后那句话里的开关对不对：喂哪一份读数进来，红绿就跟着它走。"""
+    presses = switch_after_each_press(blob, key)
+    if len(presses) != len(wanted):
+        return ["this run pressed %s %d time(s) and %d step reading(s) report the switch: %r"
+                % (key, len(wanted), len(presses), presses)]
+    if list(presses) != list(wanted):
+        return ["the presses report the switch as %r and it has to read %r (the first press flips it, the one"
+                " that goes to a text input changes nothing, the next flips it back)" % (presses, list(wanted))]
+    return []
 
 
 def row_of(payload, action):
@@ -405,6 +443,90 @@ class TheKeymapAndTheWindowKeyTest(unittest.TestCase):
                          % (data.get("focus"),))
         self.assertIs(data.get("keymap_consulted"), True)
         self.assertEqual(data.get("landed"), "undo")
+
+    # 五之二、C 键开 / 关骨骼叠加层：它改的是画面，不是编辑数据
+    def test_the_c_key_carries_the_bone_overlay_row_of_the_table(self):
+        """表里那一行说的是 c，菜单项带着 C，这个键落的正是那一行的事。"""
+        command, shortcut = PROMISED[BONES]
+        row = row_of(keymap(self.proc, "edited"), BONES)
+        print("[T195-bones-key] %r" % (row,))
+        problems = []
+        if row.get("key") != command or row.get("command") != command:
+            problems.append("%s: the table gives it the key %r (%r) and this batch promises %r"
+                            % (BONES, row.get("key"), row.get("command"), command))
+        if row.get("menu_shortcut") != shortcut:
+            problems.append("%s: the menu item shows %r instead of %s"
+                            % (BONES, row.get("menu_shortcut"), shortcut))
+        if row.get("same_combination") is not True:
+            problems.append("%s: the menu item and the table carry different combinations (%r / %r)"
+                            % (BONES, row.get("menu_shortcut"), row.get("command")))
+        if row.get("menu") != "mmdm_menu_view" or row.get("menu_target") != "render_display":
+            problems.append("%s: it names the menu row %r / %r instead of the View menu's render_display row"
+                            % (BONES, row.get("menu"), row.get("menu_target")))
+        if row.get("menu_row_enabled") is not True:
+            problems.append("%s: the menu row is grey right now" % BONES)
+        for name in ("window_c_on", "window_c_off"):
+            pressed = said(self.proc, name).get("data") or {}
+            if pressed.get("action") != BONES:
+                problems.append("%s: pressing c landed on %r instead of %s" % (name, pressed.get("action"), BONES))
+            if pressed.get("landed") != "render_display":
+                problems.append("%s: pressing c landed %r while the menu row runs render_display"
+                                % (name, pressed.get("landed")))
+            if pressed.get("keymap_consulted") is not True:
+                problems.append("%s: the key reached the window but the keymap was not consulted" % name)
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_c_key_flips_the_switch_and_leaves_the_edit_data_alone(self):
+        """按一次开、再按一次关，中间隔着一次"c 归输入框"：三次按键之后那句话里的开关是 on / 无 / off。"""
+        before = cells(self.proc, "beforec")
+        after = cells(self.proc, "afterc_off")
+        presses = switch_after_each_press(text_of(self.proc), "c")
+        print("[T195-bones-cells] before=%r after=%r presses=%r" % (before, after, presses))
+        problems = press_problems(text_of(self.proc), "c", ["on", None, "off"])
+        if (after.get("depth"), after.get("cursor")) != (before.get("depth"), before.get("cursor")):
+            problems.append("the two presses moved the undo stack: depth/cursor %r -> %r"
+                            % ((before.get("depth"), before.get("cursor")),
+                               (after.get("depth"), after.get("cursor"))))
+        if after.get("dirty") != before.get("dirty"):
+            problems.append("the two presses changed the unsaved-changes cell: %r -> %r"
+                            % (before.get("dirty"), after.get("dirty")))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_changed_switch_reading_is_caught(self):
+        """反证：把三次按键里那句话的开关改一处，同一份判据必须红。"""
+        blob = text_of(self.proc)
+        broken = (("the first press reported as off", blob.replace("bones=on", "bones=off", 1)),
+                  ("the last press reported as on", blob.replace("bones=off\n", "bones=on\n", 1)),
+                  ("one press dropped", "\n".join(line for line in blob.splitlines()
+                                                   if "window_key key=c" not in line)))
+        for label, doctored in broken:
+            with self.subTest(doctored=label):
+                self.assertNotEqual(doctored, blob, "the criterion could not even build the counter-proof (%s)"
+                                    % label)
+                self.assertTrue(press_problems(doctored, "c", ["on", None, "off"]),
+                                "the criterion stayed green on a reading whose %s was changed" % label)
+
+    def test_a_text_input_keeps_the_c_key_too(self):
+        """焦点在文本输入框里时 c 归输入框：它打出一个字，开关不动。"""
+        opened = said(self.proc, "console_on_c").get("data") or {}
+        typed = said(self.proc, "typing_c")
+        print("[T195-bones-typing] %r / %r" % (opened, typed.get("data")))
+        problems = []
+        data = typed.get("data") or {}
+        if data.get("focus") != CONSOLE_INPUT:
+            problems.append("opening the console did not put the keyboard in its input line (%r)"
+                            % (data.get("focus"),))
+        if data.get("focus_is_a_text_input") is not True:
+            problems.append("the answer does not say the focus was a text input: %r" % (data,))
+        if data.get("keymap_consulted") is not False:
+            problems.append("typing c into the input consulted the keymap: %r" % (data,))
+        if data.get("action") or data.get("landed"):
+            problems.append("typing c into the input still landed on %r / %r"
+                            % (data.get("action"), data.get("landed")))
+        if data.get("focus_input_chars") != 1:
+            problems.append("typing c into the input put %r character(s) there"
+                            % (data.get("focus_input_chars"),))
+        self.assertEqual(problems, [], "\n".join(problems))
 
     # 六、既有视口专用的按键入口保持原样
     def test_the_viewport_keeps_its_own_keys(self):

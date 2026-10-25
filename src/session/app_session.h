@@ -231,6 +231,9 @@ struct UploadFacts {
     std::size_t bone_overlay_rebuilds = 0;
     std::size_t bone_overlay_vertices = 0;
     std::size_t bone_overlay_budget = 0;
+    //   这一层自己的两格账：画了几根骨、按三条（不可见 / 不可操作 / 物理骨骼）滤掉了几根。两者之和是骨架骨数。
+    std::size_t bone_overlay_drawn_bones = 0;
+    std::size_t bone_overlay_filtered_bones = 0;
     //   这一批蒙了几次（装配那一半数出来的那一格）：姿态没变时它是 0。
     std::size_t skin_count = 0;
     std::string skipped;

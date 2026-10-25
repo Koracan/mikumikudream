@@ -25,6 +25,11 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
 bool ray_capsule_hit(const Ray &ray, const Vec3 &a, const Vec3 &b, float radius, float *t);
 bool ray_aabb_hit(const Ray &ray, const Vec3 &mn, const Vec3 &mx, float *t);
 
+//  视口里操作得动的那一根骨：可见、可操作，且不是物理骨骼（挂在动态刚体上的宿主骨由物理驱动，人挪它不算数）。
+//  骨骼叠加层画哪几根与视口点得中哪一根读的是这一处，于是"画出来的"与"点得到的"永远是同一组骨；
+//  结构视图不读它：要选一根被滤掉的骨，走那条路。
+bool the_bone_can_be_handled(const ModelInstance &model, std::size_t bone);
+
 struct PickCandidate {
     int bone = -1;
     std::string name;

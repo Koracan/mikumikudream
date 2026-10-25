@@ -39,6 +39,8 @@ PICK_MODEL = "assets/fixtures/pendulum-free.pmx"
 PICK_MOTION = "assets/fixtures/pendulum-free.vmd"
 PICK_BONE = 1
 PICK_BONE_NAME = "支点"
+# 这份样机里唯一那根物理骨骼：它挂在一个「物理演算 + 骨位置合わせ」的刚体上，于是视口不画它也不点它。
+FILTERED_BONE = 2
 OTHER_BONE_NAME = "棒"
 
 TMP = tmp_root.tmp_dir("t64-window-input-parity")
@@ -307,14 +309,14 @@ def viewport_size_of(platform, profile=None):
     return (int(width), int(height))
 
 
-def pick_pixel(platform, profile=None):
+def pick_pixel(platform, profile=None, bone=PICK_BONE):
     width, height = viewport_size_of(platform, profile=profile)
-    dump = tmp_path("pick-pixel-%dx%d.json" % (width, height))
+    dump = tmp_path("pick-pixel-%d-%dx%d.json" % (bone, width, height))
     argv = ["gizmo_dump", "--output", dump, "--model", PICK_MODEL, "--motion", PICK_MOTION]
     if profile is not None:
         argv += ["--profile", profile]
     proc = run_cli(*(argv + ["--viewport-size", "%dx%d" % (width, height),
-                             "--op", "select:%d" % PICK_BONE, "--op", "hit:translate:0,0"]))
+                             "--op", "select:%d" % bone, "--op", "hit:translate:0,0"]))
     if proc.returncode != 0:
         raise AssertionError("gizmo_dump went red (no projected pixel for that bone):\n%s" % text_of(proc))
     with open(dump, encoding="utf-8") as handle:
@@ -332,6 +334,34 @@ def field_map(text):
         key, value = piece.split(":", 1)
         out[key.strip()] = value.strip()
     return out
+
+
+def selected_bone_of(step):
+    """[STEP] 行里那份会话状态文档的这一格："selected_bone=N"。"""
+    return int((step["state"].split("selected_bone=")[1]).split(" ")[0])
+
+
+def not_picked_problems(label, state):
+    """点在被滤掉的那根骨自己的像素上之后：视口不许把它选上。"""
+    selected = int((state.split("selected_bone=")[1]).split(" ")[0])
+    if selected == FILTERED_BONE:
+        return ["%s: picking on the pixel bone #%d projects to selected it (its own state reads"
+                " selected_bone=%d) - the viewport has to be blind to the bones this layer leaves out"
+                % (label, FILTERED_BONE, selected)]
+    return []
+
+
+def row_selected_problems(label, state, name=OTHER_BONE_NAME):
+    """结构视图那一行仍然选得中它：过滤只进视口那条拾取。"""
+    problems = []
+    selected = int((state.split("selected_bone=")[1]).split(" ")[0])
+    if selected != FILTERED_BONE:
+        problems.append("%s: clicking the structure view's row for bone #%d selected %d instead (its own state"
+                        " reads selected_bone=%d)" % (label, FILTERED_BONE, selected, selected))
+    if name not in state:
+        problems.append("%s: the selected bone's own name is not the one that row names (%r): %s"
+                        % (label, name, state))
+    return problems
 
 
 def account_line_of_a_step(step):
@@ -436,8 +466,12 @@ class PixelsOneSourceTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
         cls.pixel, cls.size = pick_pixel("offscreen")
+        cls.filtered_pixel, cls.filtered_size = pick_pixel("offscreen", bone=FILTERED_BONE)
         cls.ops = [call("open_model", path=PICK_MODEL), call("open_motion", path=PICK_MOTION),
-                   call("pick", x=cls.pixel[0], y=cls.pixel[1])]
+                   call("pick", x=cls.pixel[0], y=cls.pixel[1]),
+                   call("select_bone", index=PICK_BONE),
+                   call("pick", x=cls.filtered_pixel[0], y=cls.filtered_pixel[1]),
+                   call("structure_row", row="bone:%d" % FILTERED_BONE)]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
@@ -451,6 +485,35 @@ class PixelsOneSourceTest(ProbeCase):
             timeline_matched=True, timeline_has_session=True)
         self.assertIn("pixel (%d, %d)" % self.pixel, step["message"], step["raw"])
         self.assertEqual(px["matched"], "1", px["raw"])
+
+    def test_the_bone_the_overlay_leaves_out_is_not_picked(self):
+        """点在物理骨骼自己投出来的那个像素上：视口不会把它选上。"""
+        step, px, _ = self.assert_window_input_invariant(self.proc, 4, pixels_pair=self.filtered_size)
+        print("[T64-filtered-pick] selected_bone after the pick on bone #%d's pixel: %d"
+              % (FILTERED_BONE, selected_bone_of(step)))
+        problems = not_picked_problems("the pick on the physics bone's own pixel", step["state"])
+        problems += ["%s" % px["raw"]] if problems else []
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_structure_view_still_selects_that_bone(self):
+        """同一根骨从结构视图那一行仍然选得中：过滤只进视口那条拾取。"""
+        step, _px, _ = self.assert_window_input_invariant(self.proc, 5)
+        print("[T64-filtered-pick] selected_bone after the structure view's row for bone #%d: %d"
+              % (FILTERED_BONE, selected_bone_of(step)))
+        problems = row_selected_problems("the structure view's row", step["state"])
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_a_reading_that_selected_it_is_caught(self):
+        """反证：把那一格改成被滤掉的那根骨，同一份判据必须红（两半各一条）。"""
+        picked = steps(self.proc)[4]
+        row = steps(self.proc)[5]
+        broken = re.sub(r"selected_bone=-?\d+", "selected_bone=%d" % FILTERED_BONE, picked["state"], count=1)
+        self.assertNotEqual(broken, picked["state"], "the criterion could not even build the counter-proof")
+        self.assertTrue(not_picked_problems("the doctored state", broken),
+                        "the pick criterion stayed green on a state that named the physics bone")
+        away = re.sub(r"selected_bone=-?\d+", "selected_bone=%d" % PICK_BONE, row["state"], count=1)
+        self.assertTrue(row_selected_problems("the doctored state", away),
+                        "the structure-view criterion stayed green on a state that named another bone")
 
 
 class NewProjectResetTest(ProbeCase):

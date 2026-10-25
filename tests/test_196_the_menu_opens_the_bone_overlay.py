@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起三次真窗口（叠加层关着 / 点一次 / 点两次），所以它在 tests/window_ledger.py
-#   的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+# WINDOW-MODULE: 本模块起四次真窗口（叠加层关着 / 点一次 / 按一次 C / 按两次 C），所以它在
+#   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """View 菜单里那一行开的是骨骼叠加层：显示声明的第四格（ADR-0055），勾选态读会话那一份。
 
 判的是产品自己报出来的两样东西。其一是探针的读数：`[MENU]` 行（这一行挂在哪个菜单、落在哪条命令上、
@@ -12,7 +12,8 @@
 一、这一行在 View 菜单里、落在 render_display 上、参数是 bones、可勾选；会话那一格关着时未勾、
     点开之后勾。
 二、点它一次：会话那一格从 off 变 on，同一帧的像素从零变成非零。
-三、再点一次：会话那一格回到 off，像素归零。
+三、按 C 一次：同一个动作由键位表落到这一行上，开关翻到 on，像素同样从零变成非零。
+四、再按一次 C：开关回到 off，像素归零。
 
 射程：不判四族各自的形状与位置（test_189 判）、不判离屏那一帧（test_189 判）、不判菜单文案（目录那一份
 判）；不取时间（不读任何钟、不设界，等待就是等那一跑自己结束），也不打开 src/ 下的任何文件。像素只在
@@ -35,7 +36,7 @@ from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from test_152_one_command_one_png import fixture, png_pixels  # noqa: E402
 from test_161_the_menu_turns_the_display_switches import menu_rows, step_at  # noqa: E402
 from test_189_the_bone_overlay_of_the_selected_model import (  # noqa: E402
-    overlay_pixels, taken_out_problems, viewport_of)
+    drawn_problems, overlay_pixels, taken_out_problems, viewport_of)
 from test_59_window_wiring import action_lines  # noqa: E402
 from test_70_atomic_bake_products import one_call, script_path, script_source  # noqa: E402
 
@@ -51,8 +52,10 @@ COMMAND = "render_display"
 MODEL = "content-rich"
 SELECTED_BONE = 2
 
-#   每一臂点几次这一行：关着的一臂一次都不点（缺省关），另外两臂分别点一次、点两次。
-ARMS = (("off", ()), ("on", (ROW,)), ("on-then-off", (ROW, ROW)))
+#   每一臂动几次这一行或这把键：关着的一臂一次都不动（缺省关），菜单那一行点一次，C 键按一次、按两次。
+CLICK = one_call("trigger_action", action=ROW)
+PRESS = one_call("window_key", key="c")
+ARMS = (("off", ()), ("on", (CLICK,)), ("key-on", (PRESS,)), ("on-then-off", (PRESS, PRESS)))
 SETUP_CALLS = 5
 
 DISPLAY_BONES = re.compile(r"\bbones=(on|off)\b")
@@ -64,7 +67,7 @@ def shot_path(name):
 
 
 def the_script(clicks):
-    """打开样机、站到第 0 帧、选中一根骨，把网格 / 坐标轴 / 手柄关掉，再点这一行若干次。
+    """打开样机、站到第 0 帧、选中一根骨，把网格 / 坐标轴 / 手柄关掉，再点这一行或按这把键若干次。
 
     前五个调用里那三个开关只为腾出画面：四族的绿与坐标轴的绿同色，留着就分不清是谁画的。
     """
@@ -73,7 +76,7 @@ def the_script(clicks):
              one_call("set_frame", frame=0),
              one_call("select_bone", index=SELECTED_BONE),
              one_call("render_display", gizmo="off", grid="off", axes="off")]
-    calls += [one_call("trigger_action", action=name) for name in clicks]
+    calls += list(clicks)
     return script_source(tuple(calls))
 
 
@@ -172,7 +175,7 @@ class TheMenuOpensTheBoneOverlayTest(unittest.TestCase):
             if action["command"] != COMMAND:
                 problems.append("%s: it runs %s instead of %s" % (name, action["command"], COMMAND))
         print("[T196-checked] the row's check mark after the ops: %s" % checked)
-        wanted = {"off": False, "on": True, "on-then-off": False}
+        wanted = {"off": False, "on": True, "key-on": True, "on-then-off": False}
         for name in sorted(wanted):
             if name in checked and checked[name] != wanted[name]:
                 problems.append("%s: the row's check mark is %s while the session's own cell says the"
@@ -211,12 +214,32 @@ class TheMenuOpensTheBoneOverlayTest(unittest.TestCase):
                             " its four families: %s" % counts_of(on["found"]))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_the_second_click_puts_it_back_to_zero(self):
+    def test_the_c_key_turns_the_layer_on_and_the_picture_follows(self):
+        """按一次 C：开关翻到 on，画面里就出现那四族；同一个动作走菜单那一行，两张图必须一样满。"""
+        pressed = self.arm("key-on")
+        clicked = self.arm("on")
+        step = step_at(pressed["blob"], SETUP_CALLS)
+        problems = []
+        if step is None:
+            problems.append("the press on c left no reading behind")
+        else:
+            if (step["ok"], step["status"]) != ("1", "ok"):
+                problems.append("the press on c was refused: %s" % step["message"])
+            if bones_of(step) != "on":
+                problems.append("the press on c says %r where the session's own cell has to read bones=on: %s"
+                                % (bones_of(step), step["message"]))
+        print("[T196-pixels] after one press of c: %s (the menu row's own arm: %s)"
+              % (counts_of(pressed["found"]), counts_of(clicked["found"])))
+        problems.extend(drawn_problems("the overlay the c key opened", pressed["found"]))
+        self.assertEqual(problems, [], "\n".join(problems))
+
+    def test_the_second_press_of_c_puts_it_back_to_zero(self):
         arm = self.arm("on-then-off")
         problems = []
         first = step_at(arm["blob"], SETUP_CALLS)
         second = step_at(arm["blob"], SETUP_CALLS + 1)
-        for label, step, wanted in (("the first click", first, "on"), ("the second click", second, "off")):
+        for label, step, wanted in (("the first press of c", first, "on"),
+                                    ("the second press of c", second, "off")):
             if step is None:
                 problems.append("%s left no reading behind" % label)
                 continue
@@ -225,8 +248,8 @@ class TheMenuOpensTheBoneOverlayTest(unittest.TestCase):
             if bones_of(step) != wanted:
                 problems.append("%s says %r where the session's own cell has to read bones=%s: %s"
                                 % (label, bones_of(step), wanted, step["message"]))
-        print("[T196-pixels] after two clicks: %s" % counts_of(arm["found"]))
-        problems.extend(taken_out_problems("the overlay after the second click", arm["found"]))
+        print("[T196-pixels] after two presses of c: %s" % counts_of(arm["found"]))
+        problems.extend(taken_out_problems("the overlay after the second press of c", arm["found"]))
         self.assertEqual(problems, [], "\n".join(problems))
 
 

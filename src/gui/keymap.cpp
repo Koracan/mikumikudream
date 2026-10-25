@@ -54,6 +54,8 @@ const std::vector<KeyRow> &keymap() {
          "move the cursor back ten frames, clamped to the first frame; the world is not run"},
         {"pagedown", false, false, false, "mmdm_action_step_forward_ten",
          "move the cursor forward ten frames, clamped to the last frame; the world is not run"},
+        {"c", false, false, false, "mmdm_action_view_bones",
+         "show or hide the bone overlay of the selected model; it changes what is drawn, not the edit data"},
     };
     return rows;
 }

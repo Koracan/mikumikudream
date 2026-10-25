@@ -547,11 +547,11 @@ WINDOW_COLD_START_BUDGETS = {
         " the probe's [MENU] rows), so a second launch would only be a second session; the same two steps are"
         " read a second time on a background host (mmdm.exe), which costs this row no window at all. ONE is"
         " what the worker's own counter reads"),
-    "test_196_the_menu_opens_the_bone_overlay": (3, "the menu row and the picture it opens: THREE"
-        " real-display windows, and no two of them can share one - --shot writes one picture per run, so"
-        " the arm that leaves the switch alone, the arm that clicks the row once and the arm that clicks it"
-        " twice are three runs of their own. Every other reading of the module is that same run's [MENU] /"
-        " [STEP] rows, which only the probe prints"),
+    "test_196_the_menu_opens_the_bone_overlay": (4, "the menu row, the key that names it, and the picture it"
+        " opens: FOUR real-display windows, and no two of them can share one - --shot writes one picture per"
+        " run, so the arm that leaves the switch alone, the arm that clicks the row once, the arm that presses"
+        " C once and the arm that presses it twice are four runs of their own. Every other reading of the"
+        " module is that same run's [MENU] / [STEP] rows, which only the probe prints"),
     "test_197_the_properties_follow_the_number": (2, "TWO windows, and no two of them can share one: ONE is"
         " a real-display python script on the window program (the frame, the upload ledger, the state block, the"
         " edit-data digest and the live properties panel are that window's own cells, read after every typed"
@@ -882,8 +882,9 @@ WINDOW_HOST_REASONS = {
         " pixels that row opens: the check mark is a live widget's own cell (read from the session it"
         " follows) and the overlay is counted in a real window's screenshot inside the viewport rectangle"
         " the probe reports - a host with no widget has neither a row to tick nor a picture to write."
-        " THREE launches, one per state of that switch (untouched / after one click / after the second"
-        " click), because --shot writes one picture per run and the two states of a switch are two pictures",
+        " FOUR launches, one per state of that switch (untouched / after one click / after one press of the"
+        " key that names that row / after that key's second press), because --shot writes one picture per run"
+        " and the two states of a switch are two pictures",
     "test_188_the_probe_is_the_python_entry": "[window-run] the object under test is that program's one"
         " window-driving entry and the name that is no longer an entry: the four process-level readings it prints"
         " (key widgets, the menu state, i18n, the i18n tips) are that window's own cells, the 'no such entry' arm"
