@@ -33,7 +33,8 @@ bool row_filter_named(const std::string &name, RowFilter *out);
 std::string row_filter_names_text(const std::string &separator);
 
 //   格子那一半：行名一列，整数帧一列一列，有键的格子一个菱形，游标那一帧一条竖线。它不持有会话，
-//   画什么由外面交进来；点击只交出去"点到了哪一格"，谁去改会话不是它的事。
+//   画什么由外面交进来；点击只交出去"点到了哪一格"，谁去改会话不是它的事。行名那一列按交进来的那一组
+//   把行画成选中，当家那一行字重再重一格。
 class TimeGrid : public QWidget {
   public:
     explicit TimeGrid(QWidget *parent = nullptr);
@@ -50,9 +51,15 @@ class TimeGrid : public QWidget {
         int x = 0;
     };
 
+    //   一行画成什么样：不在选中的那一组里、是那一组的一员、或者就是那一组的当家那一行。
+    enum class RowMark { None, Selected, Main };
+
     void set_rows(const std::vector<Row> &rows, const std::vector<int> &visible);
     void set_range(int start_frame, int end_frame);
     void set_view(int px_per_frame, int scroll_frame, int scroll_row, int cursor_frame);
+    void set_selection(const std::vector<std::string> &selected, const std::string &main);
+    //   画与读数读的都是这一处：一行的标记只有这一个答案。
+    RowMark row_mark(const std::string &identity) const;
 
     const std::vector<Cell> &cells() const { return cells_; }
     //   真的画在格子里的那几格：行在可视那一段里、帧列也在可视那一段里（外面那几格画不出来）。
@@ -96,6 +103,8 @@ class TimeGrid : public QWidget {
     std::vector<Row> rows_;
     std::vector<int> visible_;
     std::vector<Cell> cells_;
+    std::vector<std::string> selection_;
+    std::string main_selection_;
     int px_per_frame_ = 8;
     int scroll_frame_ = 0;
     int scroll_row_ = 0;
@@ -251,6 +260,11 @@ class TimeView : public QWidget {
         std::vector<TimeGrid::Cell> cells;
         std::size_t cells_total = 0;
         std::vector<TimeGrid::ChildName> children;
+        std::size_t selected_rows = 0;
+        std::vector<std::string> selected_row_identities;
+        std::size_t main_mark_rows = 0;
+        std::string main_mark_identity;
+        std::vector<std::string> selected_identities;
         std::string selected_row;
         bool selected_key_present = false;
         std::string selected_key_row;
@@ -297,6 +311,9 @@ class TimeView : public QWidget {
     std::vector<int> visible_;
     //   结构视图选中的那几行（没有选中任何骨时是模型行）：行过滤的前两档都读它。
     std::vector<std::string> selected_rows_;
+    //   会话里整组选中的那几根（画成选中的行就是它们）与其中当家那一根。
+    std::vector<std::string> selection_;
+    std::string main_selection_;
     int start_ = 0;
     int end_ = 0;
     int load_end_frame_ = 0;

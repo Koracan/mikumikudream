@@ -586,6 +586,14 @@ WINDOW_COLD_START_BUDGETS = {
         " sits) together with the session's own state answer after every step. ONE is what the worker's own"
         " counter reads: every counter-proof of this module is arithmetic over readings the criterion builds"
         " itself"),
+    "test_214_the_time_view_draws_the_whole_selection": (1, "the time view's own drawing: ONE offscreen python"
+        " entry carries the whole string (the fixtures opened, one bone clicked, two more added across two"
+        " display-frame groups, the row level switched to all and to the rows-with-keys one and back, one bone"
+        " taken out of the set, the model row to empty it) and every cell this module reads is that live grid's"
+        " own reading (how many of the rows it holds it draws as selected and which, which one row carries the"
+        " main-selection mark) together with the session's own state answer after every step. ONE is what the"
+        " worker's own counter reads: every counter-proof of this module is arithmetic over readings the"
+        " criterion builds itself"),
     "test_202_the_selection_is_a_set": (1, "ONE python-entry window carries the whole string: every arm is a"
         " step of the same live session (the set is assembled through one entry and then read through another,"
         " the candidate pose is held across a blank click, and the selection goes back to its default when"
@@ -942,6 +950,11 @@ WINDOW_HOST_REASONS = {
         " of the tree indents a row - none of that exists where no window is attached, and the rows the reading is"
         " compared against come from the row model, a session reading. Every counter-proof of this module is"
         " arithmetic over readings the criterion builds itself",
+    "test_214_the_time_view_draws_the_whole_selection": "[window-run] what it judges is a live grid's own"
+        " drawing state: how many of the rows the grid holds it marks as selected and which they are, and which"
+        " single row carries the main selection's own mark - none of that exists where no window is attached,"
+        " and the rows it is compared against come from the row model plus the session's own state answer."
+        " Every counter-proof of this module is arithmetic over readings the criterion builds itself",
     "test_202_the_selection_is_a_set": "[window-run] what it judges is a live window's own cells: the"
         " selection's identity array and its main selection are that session's own state, the structure view's"
         " reading is that live widget's row identities, the properties panel's bone is a widget cell, and the"
