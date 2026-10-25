@@ -67,3 +67,7 @@
 ### 没做
 
 - 没跑全量档、没跑自检档、没打包、没动别的票与 ADR-0051/0054/0055/0060。
+### 合进 main 之后的两条跨票红（票 10 / 票 09 先落地造成的交互，收尾时改判据）
+
+- 票 10 落地后这条臂的像素必须换：`test_16_selection.HeadlessEqualsGuiTest` 的 `OPS` 原来按 (740,161) 按下，票 10 让物理骨不再可拾取之后那个像素一个可拾取的骨都没有（`[FAIL] gizmo: pixel (740, 161) has no pickable bone (101 candidates, 0 hits): a drag must pick the skeleton bone first.`）。现在那两串像素从产品自己的读数读出来：一次 `gizmo_dump` 的 `pick:640,300` + `hit:rotate:640,300`，那根骨的枢轴投影（`handle_hit.pivot_screen`）就是后面两串拖拽按下的像素（`(640, 343)`），没有手填新的常量。判的还是"独立 gizmo_dump 与 GUI 探针逐 op 的 `transform_sha256` 相同"，一条断言没改。读数：红 `passed 65, failed 1`（20261025T075958Z-pattern-j14.txt），绿 `passed 66, failed 0`。
+- 候选那一格改名之后，票 09 的判据跟着改读：`test_210_the_status_line_and_the_star` 原来读机读状态的 `gesture_bone`（整数），票 02 把那一格改成 `gesture_bones`（身份数组，旧名不留别名），所以它红在 `nothing is held after the drag frames (gesture_bone reads None, expected 1)`。现在读 `gesture_bones`，并要求这个数组恰好就是会话说它选中的那根骨（`selected_bone_name`）——"谁握着候选"这件事仍被点名，而"标题没有星、撤销栈与存盘点一动不动、候选不是一次编辑"那几句判词一个字没改。读数：红 `passed 7, failed 1`（20261025T080039Z-pattern-j14.txt），绿 `passed 8, failed 0`；两条一起 `passed 74, failed 0`。

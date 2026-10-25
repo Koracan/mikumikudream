@@ -16,8 +16,8 @@
    后面那一整句与该步答案里的判词逐字相同，并点名那个路径。
 三、标题栏的星只认"工程未存盘"：装载之后没有星；翻两个显示开关、切预览都不产生星；改一次之后标题是
    "装载时那个标题 + 空格 + 星"；存到缺目录被拒之后星还在；真的写出那个文件之后星消失。
-四、拖一根骨、光标还按着、什么都没有落笔：候选姿态握着那根骨（机读状态 gesture_bone 那一格），标题没有星，
-   撤销栈与存盘点都一动不动 —— 候选姿态不是一次编辑。
+四、拖一根骨、光标还按着、什么都没有落笔：候选姿态握着那根骨（机读状态 gesture_bones 那一格身份数组里就是
+   会话说它选中的那根骨），标题没有星，撤销栈与存盘点都一动不动 —— 候选姿态不是一次编辑。
 五、星不进翻译目录：i18n/catalog.tsv 里 window.title 那两行都不带星号。
 
 判不了的：标题被重设了几次（"只在值变化时重设"这一次没有读数，产品换一种同样正确的写法也看不出来）；
@@ -359,10 +359,11 @@ class TheStarFollowsTheSavePointTest(unittest.TestCase):
         problems = []
         clean = self.green_titles.get(GREEN_STEPS["open_model"])
         after_state = machine_state(self.green)
-        if after_state.get("gesture_bone") != DRAGGED_BONE:
-            problems.append("nothing is held after the drag frames (gesture_bone reads %r, expected %d): the"
-                            " arms below would spin on an empty gesture"
-                            % (after_state.get("gesture_bone"), DRAGGED_BONE))
+        held = after_state.get("gesture_bones")
+        dragged = after_state.get("selected_bone_name")
+        if not isinstance(held, list) or list(held) != [dragged]:
+            problems.append("nothing is held after the drag frames (gesture_bones reads %r, expected the dragged"
+                            " bone %r alone): the arms below would spin on an empty gesture" % (held, dragged))
         undo_before = self.field(self.green_steps, GREEN_STEPS["drag_grab"] - 1, "undo_depth")
         for label, index in (("the grab", GREEN_STEPS["drag_grab"]),
                              ("the drag frame", GREEN_STEPS["drag_frame"]),
@@ -376,8 +377,8 @@ class TheStarFollowsTheSavePointTest(unittest.TestCase):
             if self.field(self.green_steps, index, "undo_depth") != undo_before:
                 problems.append("%s: the undo stack moved (%r -> %r)"
                                 % (label, undo_before, self.field(self.green_steps, index, "undo_depth")))
-        print("[T210-drag] gesture_bone=%r undo_depth=%r dirty=%r title=%r"
-              % (after_state.get("gesture_bone"),
+        print("[T210-drag] gesture_bones=%r undo_depth=%r dirty=%r title=%r"
+              % (after_state.get("gesture_bones"),
                  self.field(self.green_steps, GREEN_STEPS["drag_frame"], "undo_depth"),
                  self.field(self.green_steps, GREEN_STEPS["drag_frame"], "dirty"),
                  self.green_titles.get(GREEN_STEPS["drag_frame"])))

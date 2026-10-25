@@ -456,17 +456,29 @@ def plane_hit(origin, direction, point, normal):
     return add(origin, mul(direction, t))
 
 
+def a_picked_pivot():
+    """那根骨的枢轴投影：这一串像素从产品自己的读数读出来（拾取与手柄都说它落在哪一像素上）。"""
+    proc, dump = gizmo_dump("pivot.json", ["pick:640,300", "hit:rotate:640,300"])
+    if dump is None or not dump["results"][-1]["ok"]:
+        raise AssertionError("the pivot probe was refused:\n%s" % text_of(proc))
+    pivot = dump["results"][-1]["handle_hit"]["pivot_screen"]
+    return int(round(float(pivot[0]))), int(round(float(pivot[1])))
+
+
 class HeadlessEqualsGuiTest(unittest.TestCase):
-    OPS = ["pick:640,300",
-           "drag:translate_x:world:axis:0:600,150:700,150",
-           "drag:rotate_z:world:axis:0:740,161:840,161",
-           "drag:translate_xy:world:plane:5:740,161:844,235"]
+    #   物理骨不再可拾取（那条规则变了）：这串像素里的两根骨各由产品自己的枢轴投影给坐标。
+    OPS = None
 
     @classmethod
     def setUpClass(cls):
         global MODEL
         MODEL = require_miku()
         os.makedirs(TMP, exist_ok=True)
+        px, py = a_picked_pivot()
+        cls.OPS = ["pick:640,300",
+                   "drag:translate_x:world:axis:0:600,150:700,150",
+                   "drag:rotate_z:world:axis:0:%d,%d:%d,%d" % (px, py, px + 100, py),
+                   "drag:translate_xy:world:plane:5:%d,%d:%d,%d" % (px, py, px + 104, py + 74)]
         argv = ["gizmo_probe", "--model", MODEL]
         for op in cls.OPS:
             argv += ["--op", op]
