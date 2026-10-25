@@ -32,6 +32,9 @@ SOURCE_SUFFIXES = (".c", ".cpp", ".h", ".hpp")
 #: 文件级白名单：src/ 下唯一允许写 CJK 字面量的文件。表里多一行就是"又开了一个洞"。
 ALLOWED_FILES = ("src/mmd/names.h",)
 
+#: 整树那一遍的下界：扫到的文件少于这个数就红，免得"扫了个空"也算干净（src/ 现在有 300 多个）。
+MIN_FILES_ALL = 50
+
 #: CJK 与随它来的全角 / 标点形式。这张表是仓里 CJK 的唯一定义：哪一个码点算中日韩，只有这一处说。
 CJK = re.compile(
     "[\u1100-\u11ff\u2e80-\u2eff\u3000-\u303f\u3040-\u30ff\u3100-\u318f"
@@ -193,6 +196,9 @@ def main(argv):
         scope = [path for path in wanted
                  if path.startswith("src/") and path.endswith(SOURCE_SUFFIXES)
                  and (mode == "staged" or os.path.isfile(os.path.join(ROOT, path)))]
+        if mode == "all" and len(scope) < MIN_FILES_ALL:
+            raise RuntimeError("only %d source file(s) under src/ were found (this tree is not that small): "
+                               "a scan that read nothing is not a clean tree" % len(scope))
         hits = []
         for path in scope:
             text = read_staged(path) if mode == "staged" else read_worktree(path)

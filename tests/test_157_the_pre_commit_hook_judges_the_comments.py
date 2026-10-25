@@ -198,6 +198,19 @@ class TheHookJudgesTheCjkLiteralsOfThisCommitTest(unittest.TestCase):
                       "src/legacy.h lost its CJK literal: this case can no longer show anything")
 
 
+class TheWholeTreeEntryRefusesToReadNothingTest(unittest.TestCase):
+
+    def test_a_tree_that_is_too_small_is_red_not_green(self):
+        repo = make_repo("vacuum", hook=hook_text())
+        script = os.path.join(repo, "scripts", "lint", "source_hygiene.py")
+        proc = subprocess.run([sys.executable, script, "--all"], cwd=repo, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
+        self.assertEqual(proc.returncode, 2,
+                         "a whole-tree scan that found almost no file came back green:\n%s%s"
+                         % (proc.stdout, proc.stderr))
+        self.assertIn("a scan that read nothing is not a clean tree", proc.stderr, proc.stderr)
+
+
 class TheMergeCommitIsSkippedByTheExistingConventionTest(unittest.TestCase):
 
     def merge_scenario(self, name, hook):
