@@ -574,6 +574,11 @@ WINDOW_COLD_START_BUDGETS = {
         " account (op=phases: the replay / assembly / resident-beat call counts) and the resident beat are"
         " readable. Every reading is that window's own cells - the upload ledger, the state block, the phase"
         " account, the viewport's pixels - and 3 is what the worker's own counter reads"),
+    "test_202_the_selection_is_a_set": (1, "ONE python-entry window carries the whole string: every arm is a"
+        " step of the same live session (the set is assembled through one entry and then read through another,"
+        " the candidate pose is held across a blank click, and the selection goes back to its default when"
+        " another model is opened) - a second launch would be a second session's set, and the structure view's"
+        " own reading is that live widget's cell. 1 is what the worker's own counter reads"),
     "test_201_the_candidate_waits_for_the_return": (1, "ONE python-entry window carries the whole string: every"
         " arm is a step of the same live session (the candidate pose is cleared by a frame change, an undo and"
         " another model, and each of those needs the history the steps before it left), and the status-line"
@@ -902,6 +907,12 @@ WINDOW_HOST_REASONS = {
         " beat only runs in a window that is on screen, and a physics-driven bone's pose comes from a world that"
         " a window's session has to run. A host with no window has no ledger to read, no beat to count and no"
         " picture that follows a pointer",
+    "test_202_the_selection_is_a_set": "[window-run] what it judges is a live window's own cells: the"
+        " selection's identity array and its main selection are that session's own state, the structure view's"
+        " reading is that live widget's row identities, the properties panel's bone is a widget cell, and the"
+        " pointer entry really presses the viewport widget at a pixel the probe projected - none of that exists"
+        " on a host with no window, and the steps are one session's history (a second launch would be a different"
+        " session's selection)",
     "test_201_the_candidate_waits_for_the_return": "[window-run] what it judges is a live window's own cells:"
         " the status bar sentence that says a candidate pose waits (a QLabel only a window has), the machine"
         " state read off that window's session after every step, and the row model's key frames the Return"

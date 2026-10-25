@@ -32,6 +32,8 @@ enum class SessionCell {
     UndoCursor,
     SelectedBone,
     SelectedBoneName,
+    //   整组选中的骨（身份 = 骨的名字，按点击顺序）：单值那一格是它的最后一根，也就是主选中。
+    SelectedBones,
     Bones,
     AccountLines,
     FromProject,
@@ -88,6 +90,7 @@ struct SessionStateCells {
     long long undo_cursor = 0;
     long long selected_bone = -1;
     std::string selected_bone_name;
+    std::vector<std::string> selected_bones;
     long long bones = 0;
     long long account_lines = 0;
     bool from_project = false;

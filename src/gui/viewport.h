@@ -119,7 +119,7 @@ class Viewport : public QRhiWidget {
 
     std::vector<GizmoOpResult> run_gizmo_ops(const std::vector<GizmoOp> &ops);
 
-    void deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pressed);
+    void deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pressed, bool ctrl = false);
 
   protected:
     void initialize(QRhiCommandBuffer *cb) override;

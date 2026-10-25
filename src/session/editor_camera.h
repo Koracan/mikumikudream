@@ -80,6 +80,8 @@ struct ViewNavigationEvent {
     ViewPointerPhase phase = ViewPointerPhase::Press;
     ViewPointerButton button = ViewPointerButton::Middle;
     bool shift = false;
+    //   拾取那一路读它：Ctrl + 左键是加选（导航不看这一格）。
+    bool ctrl = false;
     float x = 0.0f, y = 0.0f;
     int steps = 0;
 };

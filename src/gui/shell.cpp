@@ -369,10 +369,11 @@ MainWindow::MainWindow(QWidget *parent)
     dock_structure_ = structure;
     structure_tree_ = structure_tree;
     structure_.reset(new StructureView(structure_tree));
-    structure_->set_row_clicked([this](const std::string &identity) {
+    structure_->set_row_clicked([this](const std::string &identity, SelectMode mode) {
         sync_viewport_size();
         mmdm::Params params;
         params["row"] = identity;
+        params["mode"] = select_mode_name(mode);
         run_the_session_operator("select_row", params, std::string("mmdm_structure_tree"));
     });
 

@@ -689,6 +689,8 @@ AppState AppSession::state() const {
     state.account_lines = account_.size();
     state.selected_bone = selected_bone_index();
     state.selected_bone_name = selected_bone_name();
+    state.selected_bones = selected_bone_names();
+    state.selected_bone_indices = selected_bone_indices();
     state.preview = preview_;
     //   它与"装载过什么"无关，所以在没有会话对象的那次早退之前。
     state.render_device = render_device_;

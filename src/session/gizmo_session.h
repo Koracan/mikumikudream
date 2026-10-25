@@ -48,6 +48,8 @@ struct GizmoOp {
     std::string edit_bone;
     int edit_frame = 0;
     GizmoTransform edit_transform;
+    //   拾取怎么改集合：一次普通点击替换，Ctrl + 左键加选。
+    SelectMode select_mode = SelectMode::Replace;
 };
 
 struct GizmoUploadEvidence {
@@ -144,8 +146,11 @@ struct GizmoOpResult {
 
 struct GizmoSelection {
     std::size_t model = 0;
+    //   按点击顺序排列：最后一个就是主选中（手柄与属性面板读它）。
     std::vector<BoneIndex> bones;
     bool empty() const { return bones.empty(); }
+    BoneIndex main() const { return bones.empty() ? -1 : bones.back(); }
+    void apply(BoneIndex bone, SelectMode mode);
 };
 
 struct GizmoDragSpec {
@@ -276,7 +281,7 @@ class GizmoSession {
     };
     BonePixelProjection project_bone_pixel(int bone);
 
-    GizmoOpResult press(float px, float py);
+    GizmoOpResult press(float px, float py, SelectMode mode = SelectMode::Replace);
     GizmoOpResult move(float px, float py);
     GizmoOpResult release();
 
@@ -304,7 +309,7 @@ class GizmoSession {
     GizmoOpResult press_grab(float px, float py);
 
     //   窗口里的一次点击：手柄优先（命中就拖），手柄之外才是拾取骨头。
-    GizmoOpResult press_pointer(float px, float py);
+    GizmoOpResult press_pointer(float px, float py, SelectMode mode = SelectMode::Replace);
     //   键盘那条模态拖拽（G / R）：不需要手柄，从指针当前那一像素起拖。
     GizmoOpResult begin_modal(GizmoHandleMode mode, const GizmoDragSpec &spec, float px, float py);
     //   取消这次拖拽：什么都不写，姿态停在拖拽之前。
@@ -320,7 +325,8 @@ class GizmoSession {
     std::string selected_bone_name() const;
     const GizmoTransform &transform() const { return transform_; }
     const GizmoSelection &selection() const { return selection_; }
-    int selected_bone() const { return selection_.bones.empty() ? -1 : selection_.bones.front(); }
+    int selected_bone() const { return selection_.main(); }
+    const std::vector<BoneIndex> &selected_bones() const { return selection_.bones; }
 
     GizmoOpResult run_op(const GizmoOp &op, int index);
     void drain_timeline_log();

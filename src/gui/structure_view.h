@@ -1,5 +1,7 @@
 #pragma once
 
+#include "session/gizmo.h"
+
 #include <QtWidgets/QTreeWidget>
 
 #include <cstddef>
@@ -68,7 +70,8 @@ class StructureView {
 
     void refresh(AppSession &session);
 
-    Activation activate(const std::string &identity);
+    //   一次点击怎么改集合：普通点击替换，Ctrl 加选，Shift 从锚点连选（由控件自己的当前行算出那一段）。
+    Activation activate(const std::string &identity, SelectMode mode = SelectMode::Replace);
 
     bool send_key(int key);
 
@@ -84,6 +87,8 @@ class StructureView {
         std::vector<std::string> folded;
         bool has_selection = false;
         std::string selected_identity;
+        //   整组选中的行（主线在最后）：会话那一格身份数组的读者，不是第二处住址。
+        std::vector<std::string> selected_identities;
         std::string session_selected_identity;
         bool selection_matches_the_session = false;
         std::size_t row_model_rows = 0;
@@ -98,18 +103,22 @@ class StructureView {
     };
     LiveReading live_reading(AppSession &session);
 
-    void set_row_clicked(std::function<void(const std::string &identity)> callback) { callback_ = std::move(callback); }
+    void set_row_clicked(std::function<void(const std::string &identity, SelectMode mode)> callback) {
+        callback_ = std::move(callback);
+    }
     bool wired() const { return static_cast<bool>(callback_); }
 
   private:
     QTreeWidgetItem *item_of(const std::string &identity) const;
     std::vector<QTreeWidgetItem *> all_items() const;
-    void notify(const std::string &identity);
+    void notify(const std::string &identity, SelectMode mode);
+    void notify_a_click(QTreeWidgetItem *current, QTreeWidgetItem *previous);
+    void notify_a_range(QTreeWidgetItem *current, QTreeWidgetItem *previous);
     void sync_selection(AppSession &session);
 
     StructureTree *tree_ = nullptr;
     bool updating_ = false;
-    std::function<void(const std::string &)> callback_;
+    std::function<void(const std::string &, SelectMode)> callback_;
 };
 
 //   一条读数里那几格：活控件自己的行序 / 可见行 / 折叠了哪几组 / 当前行 / 与会话选中的那一行是不是同一行。

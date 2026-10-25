@@ -410,12 +410,12 @@ bool widget_pixel_corrupt() {
 
 } // namespace
 
-void Viewport::deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pressed) {
+void Viewport::deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pressed, bool ctrl) {
     const QPointF local(static_cast<double>(x), static_cast<double>(y));
     const QPointF global(mapToGlobal(local.toPoint()));
     const Qt::MouseButton button = (type == QEvent::MouseMove) ? Qt::NoButton : Qt::LeftButton;
     const Qt::MouseButtons buttons = pressed ? Qt::LeftButton : Qt::NoButton;
-    QMouseEvent event(type, local, global, button, buttons, Qt::NoModifier);
+    QMouseEvent event(type, local, global, button, buttons, ctrl ? Qt::ControlModifier : Qt::NoModifier);
     if (gizmo_delivery_ == GizmoMouseDelivery::QtEvent) {
         const int before = gizmo_events_.events;
         QCoreApplication::sendEvent(this, &event);
@@ -594,7 +594,10 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
     setFocus(Qt::MouseFocusReason);
     last_px_ = px;
     last_py_ = py;
-    gizmo_events_.press = gizmo_->grab_armed() ? gizmo_->press_grab(px, py) : gizmo_->press_pointer(px, py);
+    const SelectMode select_mode =
+        (event->modifiers() & Qt::ControlModifier) != 0 ? SelectMode::Add : SelectMode::Replace;
+    gizmo_events_.press =
+        gizmo_->grab_armed() ? gizmo_->press_grab(px, py) : gizmo_->press_pointer(px, py, select_mode);
     gizmo_events_.events += 1;
     report_gizmo_outcome(gizmo_events_.press);
     event->accept();

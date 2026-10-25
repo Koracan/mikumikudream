@@ -39,8 +39,9 @@ mmdm::InteractionContext &SessionBorrow::borrow(const std::string &operator_name
     ctx_.frame = static_cast<FrameIndex>(state.frame);
     selection_.model = 0;
     selection_.bones.clear();
-    if (state.selected_bone >= 0) {
-        selection_.bones.push_back(static_cast<std::size_t>(state.selected_bone));
+    for (const int bone : state.selected_bone_indices) {
+        if (bone >= 0)
+            selection_.bones.push_back(static_cast<std::size_t>(bone));
     }
     ctx_.selection = &selection_;
     ctx_.digest_sources = &digests_;

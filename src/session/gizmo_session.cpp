@@ -10,6 +10,7 @@
 #include "io/json_writer.h"
 #include "operators/registry.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -668,6 +669,27 @@ mmdm::BoneSelection GizmoSession::selection_view() const {
     view.model = selection_.model;
     view.bones = selection_.bones;
     return view;
+}
+
+void GizmoSelection::apply(BoneIndex bone, SelectMode mode) {
+    if (bone < 0)
+        return;
+    const auto found = std::find(bones.begin(), bones.end(), bone);
+    switch (mode) {
+    case SelectMode::Replace:
+        bones.assign(1, bone);
+        return;
+    case SelectMode::Add:
+        //   已经在里面的一根再点一次只是成为主选中：集合不长出第二个同一根骨。
+        if (found != bones.end())
+            bones.erase(found);
+        bones.push_back(bone);
+        return;
+    case SelectMode::Remove:
+        if (found != bones.end())
+            bones.erase(found);
+        return;
+    }
 }
 
 GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::string &bone_name, int frame) const {

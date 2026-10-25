@@ -24,14 +24,19 @@ enum class GizmoHandle {
 };
 enum class GizmoSpace { World, Local };
 enum class GizmoConstraint { Axis, Plane, View };
+//   一次点击怎么改集合：替换（清空再加）、加选（并进去）、移除（拿掉那一根）。
+enum class SelectMode { Replace, Add, Remove };
 
 bool parse_gizmo_handle(const std::string &text, GizmoHandle *out);
 bool parse_gizmo_space(const std::string &text, GizmoSpace *out);
 bool parse_gizmo_constraint(const std::string &text, GizmoConstraint *out);
+bool parse_select_mode(const std::string &text, SelectMode *out);
 const char *gizmo_handle_name(GizmoHandle handle);
 const char *gizmo_space_name(GizmoSpace space);
 const char *gizmo_constraint_name(GizmoConstraint constraint);
+const char *select_mode_name(SelectMode mode);
 std::string gizmo_handle_list();
+std::string select_mode_list();
 
 bool gizmo_handle_is_rotate(GizmoHandle handle);
 

@@ -51,7 +51,8 @@ CELL_PARAMS = "params"
 #: view_mouse 多一格 shift：shift+middle 是 pan、plain middle 是 orbit 是产品既有的事实（test_66 钉着），
 #: 不装这一格就等于把 pan 从两个出口里一起删掉。实测过，与票面表的这一处差写在回报里。
 THE_EIGHT = (
-    ("structure_row", (("row", True, "text", ()),)),
+    ("structure_row", (("row", True, "text", ()),
+                       ("mode", False, "text", ("replace", "add", "remove")))),
     ("view_mouse", (("phase", True, "text", ("press", "move", "release", "wheel")),
                     ("button", False, "text", ("left", "middle", "right")),
                     ("x", False, "number", ()),
@@ -60,7 +61,8 @@ THE_EIGHT = (
                     ("shift", False, "switch", ()))),
     ("gizmo_mouse", (("phase", True, "text", ("press", "move", "release")),
                      ("x", True, "number", ()),
-                     ("y", True, "number", ()))),
+                     ("y", True, "number", ()),
+                     ("ctrl", False, "switch", ()))),
     ("viewport_key", (("key", True, "text", ("g", "r", "x", "y", "z", "escape", "return", "space")),)),
     ("trigger_action", (("action", True, "text", ()),)),
     ("console", (("code", True, "text", ()),)),

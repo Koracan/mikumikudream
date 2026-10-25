@@ -8,7 +8,7 @@
 namespace mmdm {
 namespace gui {
 
-AppOutcome AppSession::select_row(const std::string &row, const std::string &action) {
+AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const std::string &action) {
     RowIdentity identity;
     if (!parse_row_identity(row, &identity)) {
         return note_refusal("select_row", action,
@@ -39,7 +39,7 @@ AppOutcome AppSession::select_row(const std::string &row, const std::string &act
         return select_model(action);
     case RowKind::Bone:
     case RowKind::Ik:
-        return select_bone(found->identity.index, action);
+        return select_bone(found->identity.index, mode, action);
     case RowKind::Group:
         return note_refusal("select_row", action,
                             "select_row: the row '" + asked +

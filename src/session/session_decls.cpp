@@ -474,10 +474,16 @@ const std::vector<SessionDecl> &session_decls() {
               " model:0). A group, a morph or the camera row stands for no selection in this session and is"
               " refused by name",
               "", "", true, kWayInvoke, ParamType::Text},
+             {"mode",
+              "how this click changes the selection: replace clears the set and selects this one, add puts it into"
+              " the set (the last one clicked becomes the main selection), remove takes it out. The default is"
+              " replace",
+              "replace,add,remove", "", false, kWayInvoke, ParamType::Text},
          },
-         "select the bone or the model one row of the row model stands for: select_row(row). The selection is the"
-         " session's own (no undo entry, not a byte of the project file); a row that stands for no selection is"
-         " refused by name instead of clearing it",
+         "select the bone or the model one row of the row model stands for: select_row(row, mode). The selection is"
+         " a set of bones in the order they were clicked, and the last one is the main selection (the one the handle"
+         " is drawn over and the properties panel shows). It is the session's own (no undo entry, not a byte of the"
+         " project file); a row that stands for no selection is refused by name instead of clearing it",
          SessionDeclKind::Action,
          SessionDeclContext::Session,
          false,

@@ -132,6 +132,9 @@ std::string the_gizmo_mouse_event(const Params &values, const std::string &name,
     if (const std::string bad = param_number(values, name, "y", &number); !bad.empty())
         return bad;
     event->y = static_cast<float>(number);
+    Switch held = Switch::Off;
+    parse_switch_or_default(param_text(values, "ctrl"), Switch::Off, &held);
+    event->ctrl = held == Switch::On;
     return std::string();
 }
 
@@ -467,7 +470,7 @@ OperatorResult run_the_gizmo_mouse(MainWindow &window, const Params &values, con
                            name);
     const int before = viewport->gizmo_events().events;
     viewport->deliver_gizmo_mouse(pointer_type_of(event.phase), event.x, event.y,
-                                  event.phase != ViewPointerPhase::Release);
+                                  event.phase != ViewPointerPhase::Release, event.ctrl);
     if (viewport->gizmo_events().events == before) {
         //  判词只该说这一拍控件没接，而"没接"有两处不同原因：没有手柄会话，和"有会话、但这一相只在
         //  进行中的拖拽里计数"。点错那一个会把读的人引去查一件本来没问题的事。
@@ -629,6 +632,12 @@ std::string the_structure_row_refusal(const std::string &name, const Params &val
                " group:<display frame index>, group:ungrouped, group:morph.<category> or morph:<index>);"
                " nothing was done";
     }
+    SelectMode mode = SelectMode::Replace;
+    const std::string mode_text = param_text(values, "mode");
+    if (!mode_text.empty() && !parse_select_mode(mode_text, &mode)) {
+        return name + ": refusing: --mode must be one of " + select_mode_list() + " (got '" + mode_text +
+               "'); nothing was done";
+    }
     return std::string();
 }
 
@@ -651,8 +660,12 @@ OperatorResult run_the_structure_row(MainWindow &window, const Params &values, c
                                                              " - there is nowhere to click"),
                            name);
     }
+    SelectMode mode = SelectMode::Replace;
+    const std::string mode_text = param_text(values, "mode");
+    if (!mode_text.empty())
+        (void)parse_select_mode(mode_text, &mode);
     AppSession &session = window.session();
-    switch (view->activate(text)) {
+    switch (view->activate(text, mode)) {
     case StructureView::Activation::Unknown: {
         const StructureView::LiveReading reading = view->live_reading(session);
         return the_refusal(window,
@@ -1037,7 +1050,11 @@ std::vector<Operator> interface_input_operators() {
         {OperatorParam{"phase", true, "which phase of the pointer this is (the values cell lists the three)",
                        "press,move,release", ParamType::Text},
          OperatorParam{"x", true, "the pixel the pointer is at, horizontal", "", ParamType::Number},
-         OperatorParam{"y", true, "the pixel the pointer is at, vertical", "", ParamType::Number}},
+         OperatorParam{"y", true, "the pixel the pointer is at, vertical", "", ParamType::Number},
+         OperatorParam{"ctrl", false,
+                       "on = the control key is held down with this event (a press on a bone then adds it to the"
+                       " selection instead of replacing the selection with it)",
+                       "", ParamType::Switch}},
         [the_name = std::string(kGizmoMouseOperatorName)](const Params &values, const InteractionContext *context) {
             return the_input_refusal(the_name, values, context);
         },
@@ -1079,7 +1096,12 @@ std::vector<Operator> interface_input_operators() {
                        "which row to click, by the identity the row model gives it (model:0, bone:<index>,"
                        " ik:<index>, group:<display frame index>, group:ungrouped, group:morph.<category> or"
                        " morph:<index>)",
-                       "", ParamType::Text}},
+                       "", ParamType::Text},
+         OperatorParam{"mode", false,
+                       "how this click changes the selection: replace clears the set and selects this row, add puts"
+                       " it into the set (the last one clicked becomes the main selection), remove takes it out."
+                       " The default is replace (a plain click)",
+                       "replace,add,remove", ParamType::Text}},
         [the_name = std::string(kStructureRowOperatorName)](const Params &values, const InteractionContext *context) {
             return the_input_refusal(the_name, values, context);
         },

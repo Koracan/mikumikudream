@@ -9,6 +9,7 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QHash>
 #include <QtCore/QString>
+#include <QtGui/QGuiApplication>
 #include <QtGui/QFontMetrics>
 #include <QtGui/QKeyEvent>
 #include <QtWidgets/QHeaderView>
@@ -80,10 +81,10 @@ StructureView::StructureView(StructureTree *tree) : tree_(tree) {
     }
     set_columns(kDefaultObjectWidth, kDefaultKindWidth, kDefaultKeysWidth);
     QObject::connect(tree_, &QTreeWidget::currentItemChanged, tree_,
-                     [this](QTreeWidgetItem *current, QTreeWidgetItem *) {
+                     [this](QTreeWidgetItem *current, QTreeWidgetItem *previous) {
                          if (updating_ || current == nullptr)
                              return;
-                         notify(identity_of(current));
+                         notify_a_click(current, previous);
                      });
 }
 
@@ -209,7 +210,7 @@ void StructureView::sync_selection(AppSession &session) {
     tree_->setCurrentItem(item);
 }
 
-StructureView::Activation StructureView::activate(const std::string &identity) {
+StructureView::Activation StructureView::activate(const std::string &identity, SelectMode mode) {
     QTreeWidgetItem *item = item_of(identity);
     if (item == nullptr)
         return Activation::Unknown;
@@ -221,15 +222,63 @@ StructureView::Activation StructureView::activate(const std::string &identity) {
         updating_ = previous;
         return Activation::Folded;
     }
-    if (tree_->currentItem() == item) {
-        notify(identity);
-        return Activation::Selected;
-    }
+    const bool previous = updating_;
+    updating_ = true;
     for (QTreeWidgetItem *parent = item->parent(); parent != nullptr; parent = parent->parent())
         parent->setExpanded(true);
     tree_->setCurrentItem(item);
     tree_->scrollToItem(item);
+    updating_ = previous;
+    notify(identity, mode);
     return Activation::Selected;
+}
+
+void StructureView::notify_a_click(QTreeWidgetItem *current, QTreeWidgetItem *previous) {
+    const std::string kind = current->data(0, kKindRole).toString().toStdString();
+    if (kind == row_kind_name(RowKind::Group))
+        return;
+    //   模型行选的是模型本身：它不是一个可以加进去的骨。
+    if (kind == row_kind_name(RowKind::Model)) {
+        notify(identity_of(current), SelectMode::Replace);
+        return;
+    }
+    const Qt::KeyboardModifiers modifiers = QGuiApplication::keyboardModifiers();
+    if ((modifiers & Qt::ShiftModifier) != 0) {
+        notify_a_range(current, previous);
+        return;
+    }
+    notify(identity_of(current), (modifiers & Qt::ControlModifier) != 0 ? SelectMode::Add : SelectMode::Replace);
+}
+
+void StructureView::notify_a_range(QTreeWidgetItem *current, QTreeWidgetItem *previous) {
+    const std::vector<QTreeWidgetItem *> items = all_items();
+    int anchor = -1;
+    int target = -1;
+    for (std::size_t index = 0; index < items.size(); ++index) {
+        if (items[index] == previous)
+            anchor = static_cast<int>(index);
+        if (items[index] == current)
+            target = static_cast<int>(index);
+    }
+    const std::string kind = current->data(0, kKindRole).toString().toStdString();
+    const bool a_bone = kind == row_kind_name(RowKind::Bone) || kind == row_kind_name(RowKind::Ik);
+    if (anchor < 0 || target < 0 || !a_bone) {
+        notify(identity_of(current), SelectMode::Add);
+        return;
+    }
+    const int from = anchor < target ? anchor : target;
+    const int to = anchor < target ? target : anchor;
+    for (int index = from; index <= to; ++index) {
+        if (items[static_cast<std::size_t>(index)] == current)
+            continue;
+        const std::string row_kind =
+            items[static_cast<std::size_t>(index)]->data(0, kKindRole).toString().toStdString();
+        if (row_kind != row_kind_name(RowKind::Bone) && row_kind != row_kind_name(RowKind::Ik))
+            continue;
+        notify(identity_of(items[static_cast<std::size_t>(index)]), SelectMode::Add);
+    }
+    //   最后点的那一根决定主选中，所以它永远最后交出去。
+    notify(identity_of(current), SelectMode::Add);
 }
 
 bool StructureView::send_key(int key) {
@@ -241,9 +290,9 @@ bool StructureView::send_key(int key) {
     return tree_->delete_keys_ignored() != before;
 }
 
-void StructureView::notify(const std::string &identity) {
+void StructureView::notify(const std::string &identity, SelectMode mode) {
     if (callback_)
-        callback_(identity);
+        callback_(identity, mode);
 }
 
 StructureView::LiveReading StructureView::live_reading(AppSession &session) {
@@ -272,6 +321,8 @@ StructureView::LiveReading StructureView::live_reading(AppSession &session) {
         out.selected_identity = identity_of(current);
     }
     const AppState state = session.state();
+    for (const int bone : state.selected_bone_indices)
+        out.selected_identities.push_back(row_identity_text(RowKind::Bone, bone));
     if (state.has_model) {
         out.session_selected_identity = state.selected_bone >= 0 ? row_identity_text(RowKind::Bone, state.selected_bone)
                                                                  : row_identity_text(RowKind::Model, 0);
@@ -340,7 +391,8 @@ std::string structure_reading_json(const std::string &surface, const StructureVi
            json::quote("identities") + ":" + quote_list(reading.identities) + "," + json::quote("folded") + ":" +
            quote_list(reading.folded) + "," + json::quote("has_selection") + ":" +
            (reading.has_selection ? "true" : "false") + "," + json::quote("selected_identity") + ":" +
-           json::quote(reading.selected_identity) + "," + json::quote("session_selected_identity") + ":" +
+           json::quote(reading.selected_identity) + "," + json::quote("selected_identities") + ":" +
+           quote_list(reading.selected_identities) + "," + json::quote("session_selected_identity") + ":" +
            json::quote(reading.session_selected_identity) + "," + json::quote("selection_matches_the_session") + ":" +
            (reading.selection_matches_the_session ? "true" : "false") + "," + json::quote("row_model_rows") + ":" +
            json::integer(static_cast<long long>(reading.row_model_rows)) + "," +

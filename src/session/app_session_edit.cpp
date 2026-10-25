@@ -211,7 +211,7 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
 AppOutcome AppSession::undo(const std::string &action) { return undo_or_redo(true, action); }
 AppOutcome AppSession::redo(const std::string &action) { return undo_or_redo(false, action); }
 
-AppOutcome AppSession::select_index(int index, const char *command, const std::string &action,
+AppOutcome AppSession::select_index(int index, SelectMode mode, const char *command, const std::string &action,
                                     const std::string &extra) {
     AppOutcome outcome = begin(command, action);
     if (session_ == nullptr || session_->scene().models.empty()) {
@@ -242,6 +242,7 @@ AppOutcome AppSession::select_index(int index, const char *command, const std::s
     GizmoOp op;
     op.kind = GizmoOp::Kind::SelectBone;
     op.bone = index;
+    op.select_mode = mode;
     const GizmoOpResult result = gizmo_.run_op(op, 0);
     if (!result.ok) {
         outcome.status = "refused";
@@ -251,14 +252,20 @@ AppOutcome AppSession::select_index(int index, const char *command, const std::s
     }
     outcome.ok = true;
     outcome.status = "ok";
+    const std::vector<std::string> selected = selected_bone_names();
     outcome.message =
-        "selected bone #" + std::to_string(index) + " " + quote(selected_bone_name()) +
-        "(a viewport pick and a structure view row click land on the SAME selected_bone and the same verdict)" + extra;
+        "selected bone #" + std::to_string(index) + " " + quote(selected_bone_name()) + " with mode " +
+        select_mode_name(mode) + ": the selection holds " + std::to_string(selected.size()) +
+        (selected.size() == 1 ? " bone" : " bones") +
+        " and its main one (the one the handle is drawn over and the"
+        " properties panel shows) is the last one clicked (a viewport pick and a structure view row click land on the"
+        " SAME selected_bone and the same verdict)" +
+        extra;
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::select_bone(int index, const std::string &action) {
-    return select_index(index, "select_bone", action, std::string());
+AppOutcome AppSession::select_bone(int index, SelectMode mode, const std::string &action) {
+    return select_index(index, mode, "select_bone", action, std::string());
 }
 
 AppOutcome AppSession::select_model(const std::string &action) {
@@ -273,8 +280,9 @@ AppOutcome AppSession::select_model(const std::string &action) {
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
-        "the MODEL (not a bone) was selected: the bone selection is cleared (selected_bone=-1) - the model row of the"
-        " structure view is the model itself; the viewport and the structure view look at that one state";
+        "the MODEL (not a bone) was selected: the bone selection is cleared (selected_bone=-1, selected_bones=[]) -"
+        " the model row of the structure view is the model itself; the viewport and the structure view look at that"
+        " one state";
     return finish(std::move(outcome));
 }
 
@@ -307,7 +315,6 @@ AppOutcome AppSession::pick(float px, float py, const std::string &action) {
                                                 : std::string("(no criterion hit at all)")) +
                                  ", t=" + number_text(result.t);
     if (!result.picked) {
-        gizmo_.clear_selection();
         outcome.ok = true;
         outcome.status = "ok";
         outcome.message = "viewport pick (" + number_text(px) + ", " + number_text(py) + "): no bone was hit" +
@@ -315,7 +322,7 @@ AppOutcome AppSession::pick(float px, float py, const std::string &action) {
                           " => the selection is cleared (that is not a failure: clicking empty space selects nothing)";
         return finish(std::move(outcome));
     }
-    AppOutcome selected = select_index(result.bone, "pick", action, evidence);
+    AppOutcome selected = select_index(result.bone, SelectMode::Replace, "pick", action, evidence);
     selected.pick_hit = true;
     selected.pick_bone = result.bone;
     selected.pick_bone_name = result.bone_name;
@@ -741,6 +748,27 @@ int AppSession::selected_bone_index() const { return gizmo_.has_session() ? gizm
 
 std::string AppSession::selected_bone_name() const {
     return gizmo_.has_session() ? gizmo_.selected_bone_name() : std::string();
+}
+
+std::vector<int> AppSession::selected_bone_indices() const {
+    std::vector<int> indices;
+    if (!gizmo_.has_session())
+        return indices;
+    for (const BoneIndex bone : gizmo_.selected_bones())
+        indices.push_back(static_cast<int>(bone));
+    return indices;
+}
+
+std::vector<std::string> AppSession::selected_bone_names() const {
+    std::vector<std::string> names;
+    if (!gizmo_.has_session() || session_ == nullptr || session_->scene().models.empty())
+        return names;
+    const DeformSkeleton &skeleton = session_->scene().models[0].skeleton;
+    for (const BoneIndex bone : gizmo_.selected_bones()) {
+        if (static_cast<std::size_t>(bone) < skeleton.bones.size())
+            names.push_back(skeleton.bones[static_cast<std::size_t>(bone)].name);
+    }
+    return names;
 }
 
 }

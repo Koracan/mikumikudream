@@ -607,6 +607,12 @@ std::string refusal_select_row(const SessionMarker *session, const Params &param
                " group:<display frame index>, group:ungrouped, group:morph.<category> or morph:<index>);"
                " nothing was done";
     }
+    SelectMode mode = SelectMode::Replace;
+    const std::string mode_text = mmdm::param_text(params, "mode");
+    if (!mode_text.empty() && !parse_select_mode(mode_text, &mode)) {
+        return std::string("select_row: refusing: --mode must be one of ") + select_mode_list() + " (got '" +
+               mode_text + "'); nothing was done";
+    }
     return {};
 }
 
@@ -614,9 +620,13 @@ OperatorResult run_select_row(SessionMarker &marker, const Params &params, const
     const std::string early = refusal_select_row(&marker, params, surface);
     if (!early.empty())
         return the_refusal(early);
+    SelectMode mode = SelectMode::Replace;
+    const std::string mode_text = mmdm::param_text(params, "mode");
+    if (!mode_text.empty())
+        (void)parse_select_mode(mode_text, &mode);
     AppSession &session = the_session(marker);
-    return the_answer(session, "select_row", SessionLibraryDoor::select_row(session, mmdm::param_text(params, "row")),
-                      surface);
+    return the_answer(session, "select_row",
+                      SessionLibraryDoor::select_row(session, mmdm::param_text(params, "row"), mode), surface);
 }
 
 //   一个键的寻址：行身份 + 帧。它选的是"那一行在那一帧的那一个键"，不是"第几个键"。

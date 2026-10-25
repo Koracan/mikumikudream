@@ -88,6 +88,10 @@ struct AppState {
     std::size_t undo_cursor = 0;
     int selected_bone = -1;
     std::string selected_bone_name;
+    //   整组选中的骨（身份 = 骨的名字，按点击顺序，最后一个就是主选中）：单值那一格是它的最后一个。
+    std::vector<std::string> selected_bones;
+    //   同一组的骨下标（窗口那一侧的读者用它把身份数组翻成行身份；不进机读状态）。
+    std::vector<int> selected_bone_indices;
     std::size_t bones = 0;
     std::size_t account_lines = 0;
     bool from_project = false;
@@ -543,7 +547,7 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome dump_bones(const std::string &path, const std::string &action = std::string(),
                           const std::string &model_pin = std::string());
     AppOutcome set_frame(int frame, const std::string &action = std::string());
-    AppOutcome select_bone(int index, const std::string &action = std::string());
+    AppOutcome select_bone(int index, SelectMode mode = SelectMode::Replace, const std::string &action = std::string());
     AppOutcome pick(float px, float py, const std::string &action = std::string());
     AppOutcome select_model(const std::string &action = std::string());
     AppOutcome build_ik_graph(bool force, const std::string &action = std::string());
@@ -591,7 +595,8 @@ class AppSession : public mmdm::SessionMarker {
     void reevaluate_after_edit(AppOutcome *outcome);
     void fill_appearance_from(AppOutcome *outcome, const AppViewport &assembly);
     void fill_edit(AppOutcome *outcome, const GizmoOpResult &result);
-    AppOutcome select_index(int index, const char *command, const std::string &action, const std::string &extra);
+    AppOutcome select_index(int index, SelectMode mode, const char *command, const std::string &action,
+                            const std::string &extra);
     AppPose read_pose();
     std::string about_text();
     std::string physics_state_text();
@@ -605,6 +610,8 @@ class AppSession : public mmdm::SessionMarker {
                                   const std::string &button);
     int selected_bone_index() const;
     std::string selected_bone_name() const;
+    std::vector<std::string> selected_bone_names() const;
+    std::vector<int> selected_bone_indices() const;
     //   候选姿态握着的那几根骨的身份（骨的名字）：机读状态那一格与状态行那句话都读它。
     std::vector<std::string> candidate_bone_names() const;
 
@@ -653,7 +660,8 @@ class AppSession : public mmdm::SessionMarker {
     FileDialogAnswers dialogs_;
     std::vector<std::string> account_;
     std::vector<std::string> record_;
-    AppOutcome select_row(const std::string &row, const std::string &action = std::string());
+    AppOutcome select_row(const std::string &row, SelectMode mode = SelectMode::Replace,
+                          const std::string &action = std::string());
     AppSelectedKey selected_key_;
     AppOutcome step_frame(int frames, const std::string &action = std::string());
 
