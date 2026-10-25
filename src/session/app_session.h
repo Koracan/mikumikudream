@@ -99,8 +99,8 @@ struct AppState {
     bool physics = false;
     std::string preview;
     std::string render_device;
-    //   手势覆盖握着的那根骨（-1 = 手上没有候选姿态）。
-    int gesture_bone = -1;
+    //   手势覆盖握着的那几根骨（身份 = 骨的名字；空 = 手上没有候选姿态），候选的帧不在这里。
+    std::vector<std::string> gesture_bones;
     bool dirty = false;
 };
 
@@ -464,6 +464,8 @@ class AppSession : public mmdm::SessionMarker {
     void borrow_interaction_context(const std::string &operator_name, mmdm::InteractionContext *context);
     bool resident_world_beat();
     bool resident_loop_wanted() const;
+    //   驻留节拍此刻在不在跑：这是窗口那一侧的读数，回车落笔要它，所以窗口每次把按键交进来时说一次。
+    void note_the_beat_runs(bool running) { beat_runs_ = running; }
     std::string state_text() const;
     const std::vector<std::string> &session_account() const { return account_; }
     const std::vector<std::string> &front_end_record() const { return record_; }
@@ -603,6 +605,8 @@ class AppSession : public mmdm::SessionMarker {
                                   const std::string &button);
     int selected_bone_index() const;
     std::string selected_bone_name() const;
+    //   候选姿态握着的那几根骨的身份（骨的名字）：机读状态那一格与状态行那句话都读它。
+    std::vector<std::string> candidate_bone_names() const;
 
     const std::string &the_sessions_default_preview() const { return default_preview_; }
 
@@ -610,6 +614,7 @@ class AppSession : public mmdm::SessionMarker {
     std::string default_preview_;
     mmdm::HostMarker *host_marker_ = nullptr;
     bool this_call_loses_its_line_ = false;
+    bool beat_runs_ = false;
     std::string surface_;
     std::unique_ptr<SessionBorrow> borrow_;
     std::unique_ptr<TimelineSession> session_;

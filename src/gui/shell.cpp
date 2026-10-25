@@ -331,6 +331,11 @@ MainWindow::MainWindow(QWidget *parent)
     viewport->set_gizmo_session(&session_.gizmo());
     viewport->set_gizmo_outcome_callback(
         [this](const GizmoOpResult &result) { this->the_pointer_outcome_arrived(result); });
+    //  回车确认那条动作：驻留节拍在不在跑是窗口这一侧的读数（播放中写在哪一帧不可预测），交键时说一次。
+    viewport->set_confirm_callback([this]() {
+        session_.note_the_beat_runs(time_view_ != nullptr && time_view_->playing());
+        run_named_action(QString::fromUtf8("mmdm_action_keypose"));
+    });
     central->addWidget(time_view);
     central->setStretchFactor(0, kViewportStretch);
     central->setStretchFactor(1, kTimeViewStretch);
@@ -741,7 +746,9 @@ void MainWindow::the_key_arrived(QKeyEvent *event) {
         const Qt::KeyboardModifiers modifiers = event->modifiers();
         const KeyRow *row = find_key_row(event->key(), (modifiers & Qt::ControlModifier) != 0,
                                          (modifiers & Qt::ShiftModifier) != 0, (modifiers & Qt::AltModifier) != 0);
-        if (row != nullptr) {
+        //  回车是视口自己的手势键（与 G / R / Esc 同一处）：视口收下它、调那一条确认动作，这里不再派发。
+        const bool the_viewport_took_the_key = row != nullptr && std::string(row->key) == "return";
+        if (row != nullptr && !the_viewport_took_the_key) {
             delivery.the_keymap_was_consulted = true;
             delivery.command = key_combination_text(*row);
             delivery.action = row->action;

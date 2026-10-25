@@ -452,10 +452,15 @@ class TransactionBoundaryTest(UndoCase):
         if midpoint is None:
             raise AssertionError("the probe has no translate_x candidate: %r" % (data["results"][1],))
         cls.press = midpoint
+        cls.bone_name = data["results"][0].get("bone_name") or ""
+        if not cls.bone_name:
+            raise AssertionError("the probe picked no bone name: %r" % (data["results"][0],))
 
     def grab_ops(self):
+        #   一次手势是"拖 + 回车落笔"：松手只结束这一次拖拽，写键的是回车那一下（keypose 那条动作）。
         x, y = self.press
-        return ["pick:600,150", "grab:translate:world:axis:0:%d,%d:%d,%d" % (x, y, x + 100, y)]
+        return ["pick:600,150", "grab:translate:world:axis:0:%d,%d:%d,%d" % (x, y, x + 100, y),
+                "keypose:%s:0" % self.bone_name]
 
     def test_7_one_gesture_is_one_transaction(self):
         proc, data = self.undo_run("c7-grab", self.grab_ops(), motion=None)
@@ -464,37 +469,44 @@ class TransactionBoundaryTest(UndoCase):
         self.assertEqual(seam_calls(data), 1, "the seam was called %d times in one gesture" % seam_calls(data))
         grab = op_of(data, 1)
         self.assertEqual(grab["kind"], "grab")
-        self.assertTrue(grab["edit"]["attempted"], "the grab did not reach the seam")
-        self.assertTrue(grab["edit"]["wrote_edit"], "the grab wrote nothing at all? %r" % (grab["edit"],))
-        self.assertEqual(grab["undo_depth"], 1, "one gesture is not one transaction (depth=%d)" % grab["undo_depth"])
-        self.assertEqual(grab["undo_cursor"], 1)
-        self.assertEqual(grab["undo_record_calls"], 1, "record() was called %d times in one gesture"
-                         % grab["undo_record_calls"])
-        self.assertEqual(grab["undo_dangling_deltas"], 0, "a delta landed outside the transaction")
-        print("[t17] criterion 7 grab: the seam was called %d times, depth=1, record_calls=1 (pixel %s)"
+        self.assertFalse(grab["edit"]["attempted"],
+                         "the release of a grab reached the seam: a release only ends the drag")
+        self.assertEqual(grab["undo_depth"], 0, "the release put something on the undo stack (depth=%d)"
+                         % grab["undo_depth"])
+        written = op_of(data, 2)
+        self.assertEqual(written["kind"], "keypose")
+        self.assertTrue(written["edit"]["attempted"], "the Return did not reach the seam")
+        self.assertTrue(written["edit"]["wrote_edit"], "the Return wrote nothing at all? %r" % (written["edit"],))
+        self.assertEqual(written["undo_depth"], 1, "one gesture is not one transaction (depth=%d)"
+                         % written["undo_depth"])
+        self.assertEqual(written["undo_cursor"], 1)
+        self.assertEqual(written["undo_record_calls"], 1, "record() was called %d times in one gesture"
+                         % written["undo_record_calls"])
+        self.assertEqual(written["undo_dangling_deltas"], 0, "a delta landed outside the transaction")
+        print("[t17] criterion 7 grab+Return: the seam was called %d times, depth=1, record_calls=1 (pixel %s)"
               % (seam_calls(data), self.press))
 
     def test_7_undo_and_redo_move_the_cursor_only(self):
         ops = self.grab_ops() + ["undo", "redo"]
         proc, data = self.undo_run("c7-grab-undo-redo", ops, motion=None)
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        grab, undo, redo = op_of(data, 1), op_of(data, 2), op_of(data, 3)
-        top_after_grab = grab["undo_top"]
+        written, undo, redo = op_of(data, 2), op_of(data, 3), op_of(data, 4)
+        top_after_the_return = written["undo_top"]
         self.assertTrue(undo["ok"], "%r" % (undo["error"],))
         self.assertEqual(undo["undo_depth"], 1, "the undo pushed onto the stack by itself (depth=%d)" % undo["undo_depth"])
         self.assertEqual(undo["undo_cursor"], 0)
         self.assertEqual(undo["undo_top"], "", "after the undo the top of the stack should be empty")
-        self.assertEqual(undo["undo_record_calls"], grab["undo_record_calls"], "the undo called record()")
+        self.assertEqual(undo["undo_record_calls"], written["undo_record_calls"], "the undo called record()")
         self.assertEqual(undo["undo_digest_after"], data["edit_before_sha256"], "the undo did not go back to the load digest")
         self.assertTrue(redo["ok"], "%r" % (redo["error"],))
         self.assertEqual(redo["undo_depth"], 1, "the redo pushed onto the stack by itself")
         self.assertEqual(redo["undo_cursor"], 1)
-        self.assertEqual(redo["undo_top"], top_after_grab, "the bytes on the top of the stack after the redo differ from the original")
+        self.assertEqual(redo["undo_top"], top_after_the_return, "the bytes on the top of the stack after the redo differ from the original")
         self.assertEqual(redo["undo_digest_after"], undo["undo_digest_before"], "the redo did not go back to the digest from before the undo")
-        self.assertEqual(redo["undo_record_calls"], grab["undo_record_calls"], "the redo called record()")
+        self.assertEqual(redo["undo_record_calls"], written["undo_record_calls"], "the redo called record()")
         print("[t17] criterion 7 undo/redo: depth always 1, record_calls always %d, the %d bytes on the top of "
               "the stack came back word for word"
-              % (grab["undo_record_calls"], len(top_after_grab)))
+              % (written["undo_record_calls"], len(top_after_the_return)))
 
 
 class AppendixTest(UndoCase):

@@ -34,7 +34,7 @@ std::string session_state_json(const AppSession &session, const std::string &sur
     cells.physics = state.physics;
     cells.preview = state.preview;
     cells.render_device = state.render_device;
-    cells.gesture_bone = state.gesture_bone;
+    cells.gesture_bones = state.gesture_bones;
     cells.dirty = state.dirty;
     mmdm::SessionState answer;
     answer.surface = surface;

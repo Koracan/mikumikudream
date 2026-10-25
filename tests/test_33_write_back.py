@@ -408,12 +408,24 @@ class SeamContractTest(unittest.TestCase):
                                "--model", MODEL, "--motion", SOURCE, "--op", op)
                 self.assertEqual(proc.returncode, 2, "%s ⇒ rc=%d\n%s" % (op, proc.returncode, text_of(proc)))
 
-    def test_a_drag_still_lands_through_the_same_seam(self):
+    def test_a_drag_and_the_return_still_land_through_the_same_seam(self):
+        #   一次手势 = 拖 + 回车：松手只结束那一次拖拽，写键的是回车那一下（keypose 那条动作）。
+        drag = "drag:translate_x:world:axis:0:600,150:700,150"
+        first, first_dump, _first_path = gizmo_dump("drag-land-first.json", [drag], extra=["--frame", "0"])
+        self.assertEqual(first.returncode, 0, text_of(first))
+        bone = first_dump["results"][0].get("bone_name") or ""
+        self.assertTrue(bone, "the drag picked no bone name: %r" % (first_dump["results"][0],))
+        self.assertFalse(first_dump["results"][0]["edit"]["attempted"],
+                         "the release of a drag reached the seam: a release only ends the drag")
         proc, dump, _path = gizmo_dump("drag-land.json",
-                                       ["drag:translate_x:world:axis:0:600,150:700,150"],
+                                       [drag, "keypose:%s:0" % bone],
                                        extra=["--frame", "0"])
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        edit = dump["results"][0]["edit"]
+        self.assertFalse(dump["results"][0]["edit"]["attempted"],
+                         "the release of a drag went through the write-back seam")
+        self.assertEqual(dump["results"][0]["undo_depth"], 0,
+                         "the release of a drag put something on the undo stack")
+        edit = dump["results"][1]["edit"]
         self.assertEqual(edit["operator"], SET_OPERATOR)
         self.assertEqual(edit["status"], "ok", edit["problem"])
         self.assertTrue(edit["wrote_edit"])
