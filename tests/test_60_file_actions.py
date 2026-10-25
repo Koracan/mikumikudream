@@ -26,7 +26,7 @@ from test_59_window_wiring import (  # noqa: E402
     assert_one_accounting_line, run_cli, run_raw, text_of,
 )
 from test_70_atomic_bake_products import (  # noqa: E402
-    one_call, one_step, run_probe, script_source, steps, the_fixtures_opened,
+    one_call, one_step, run_probe, script_path, script_source, steps, the_fixtures_opened,
 )
 from gui_entries_support import PARAM_ROW, declared_params_of  # noqa: E402
 from test_63_export_baked_vmd import parameter_set_problems  # noqa: E402
@@ -81,6 +81,23 @@ ACTION_LINE = re.compile(
     r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=(?P<objectName>\S+) "
     r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
 SAVE_HASH = re.compile(r"sha256=(?P<sha>[0-9a-f]{64})")
+STATE_JSON = re.compile(r"^\[STATE-JSON\] (?P<json>\{.*\})$")
+
+
+def the_state_answer(proc):
+    """机读会话状态：这一次跑最后一步读的那一份（状态行不再印那几格，读数从它自己的出口取）。"""
+    for line in (proc.stdout or "").splitlines():
+        match = STATE_JSON.match(line.strip())
+        if match:
+            return json.loads(match.group("json"))
+    raise AssertionError("this run printed no machine-readable session state:\n%s" % text_of(proc))
+
+
+def probe_with_the_state_answer(*calls):
+    source = script_source(calls)
+    source += ("\nimport json\n"
+               "print('[STATE-JSON] ' + json.dumps(mmdm.invoke_operator('state')['data'], sort_keys=True))\n")
+    return run_raw("python", "--profile", "none", "--script", script_path(source))
 
 
 def work(name, text=None):
@@ -442,13 +459,17 @@ class ErrorSurfaceTest(unittest.TestCase):
                       "the very same refusal must land **verbatim** on one stderr line:\n%s" % blob)
 
     def test_a_successful_command_puts_the_session_state_back_into_the_status_bar(self):
-        proc = run_probe(one_call("open_model", path=FIXTURE_MODEL))
-        self.assertEqual(proc.returncode, 0, text_of(proc))
+        proc = probe_with_the_state_answer(one_call("open_model", path=FIXTURE_MODEL))
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 0, blob)
         status = status_lines(proc)[0]
         self.assertTrue(status["statusbar"].startswith("session:"), status)
-        self.assertIn("has_model=1", status["statusbar"], status)
         self.assertEqual(status["path"], FIXTURE_MODEL,
                          "the path= of a file action has to say where the path came from: %s" % (status,))
+        state = the_state_answer(proc)
+        self.assertIs(state.get("has_model"), True,
+                      "the machine-readable session state does not say a model is loaded: %r\n%s"
+                      % (state, blob))
 
 
 class FailurePathsTest(unittest.TestCase):

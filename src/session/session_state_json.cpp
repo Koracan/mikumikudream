@@ -18,6 +18,7 @@ std::string session_state_json(const AppSession &session, const std::string &sur
     cells.world_frame = state.world_frame;
     cells.start_frame = state.start_frame;
     cells.end_frame = state.end_frame;
+    cells.load_end = state.load_end_frame;
     cells.undo_depth = static_cast<long long>(state.undo_depth);
     cells.undo_cursor = static_cast<long long>(state.undo_cursor);
     cells.selected_bone = state.selected_bone;
@@ -27,6 +28,7 @@ std::string session_state_json(const AppSession &session, const std::string &sur
     cells.from_project = state.from_project;
     cells.project_path = state.project_path;
     cells.profile = state.profile;
+    cells.profile_origin = state.profile_origin;
     cells.substeps = state.substeps;
     cells.step_seconds = state.step_seconds;
     cells.physics = state.physics;

@@ -27,6 +27,7 @@ enum class SessionCell {
     WorldFrame,
     StartFrame,
     EndFrame,
+    LoadEnd,
     UndoDepth,
     UndoCursor,
     SelectedBone,
@@ -36,6 +37,7 @@ enum class SessionCell {
     FromProject,
     ProjectPath,
     Profile,
+    ProfileOrigin,
     Substeps,
     StepSeconds,
     Physics,
@@ -81,6 +83,7 @@ struct SessionStateCells {
     long long world_frame = -1;
     long long start_frame = 0;
     long long end_frame = 0;
+    long long load_end = 0;
     long long undo_depth = 0;
     long long undo_cursor = 0;
     long long selected_bone = -1;
@@ -90,6 +93,7 @@ struct SessionStateCells {
     bool from_project = false;
     std::string project_path;
     std::string profile;
+    std::string profile_origin;
     long long substeps = 0;
     double step_seconds = 0.0;
     bool physics = false;
