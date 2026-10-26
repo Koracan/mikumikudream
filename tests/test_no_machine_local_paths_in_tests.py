@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: tests/*.py -- the test tree's own path hygiene (no module builds a path out of a machine-local absolute path)
 import ast
 import glob
 import os
