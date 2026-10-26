@@ -27,13 +27,12 @@ for _extra in (HERE, TOOLS):
 
 import hashing  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
-from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
+from api_json_support import entry_page_text  # noqa: E402
 
 import tmp_root
 
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
-FIXTURE_BONES = 4
 BONE_PIVOT = 1
 
 PICK_MODEL = "assets/fixtures/pendulum-free.pmx"
@@ -51,8 +50,6 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS",
               "MMDM_TAKEOVER_BYPASS", "MMDM_VIEWPORT_CORRUPT_VERTEX", "MMDM_RHI_BACKEND",
               "MMDM_WINDOW_NO_FRAME_CACHE", "MMDM_WINDOW_ZERO_VIEWPORT")
-
-HEX64 = r"[0-9a-f]{64}"
 
 # [STEP] 里那一格是"这一次输入怎么写的"：--op 那条路交一个动词串，脚本那条路交算子名加参数（可能带空格）。
 STEP = re.compile(
@@ -95,12 +92,6 @@ SHOT = re.compile(
     r"requested=(?P<req_w>[0-9]+)x(?P<req_h>[0-9]+) bytes=(?P<bytes>[0-9]+) sha256=(?P<sha256>[0-9a-f]{64}) "
     r"colors=(?P<colors>[0-9]+) nonblank=(?P<nonblank>true|false) scaled=(?P<scaled>[01]) "
     r"platform=(?P<platform>[^ ]+) fontdir=(?P<fontdir>.+)$")
-PROBE_INFO = re.compile(
-    r"^\[INFO\] gui window probe: platform=(?P<platform>[^ ]+) window=(?P<window>[^ ]+) "
-    r"viewport=(?P<width>[0-9]+)x(?P<height>[0-9]+) ")
-SMOKE_VIEWPORT = re.compile(
-    r"^\[OK\]\s+mmdm_viewport \[[^\]]*\]: visible=1 size=(?P<width>[0-9]+)x(?P<height>[0-9]+)$")
-ACTION_LINE = re.compile(r"^\[OK\]\s+window action (?P<name>[^ ]+) ")
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
@@ -240,22 +231,6 @@ def props(proc):
 
 def structures(proc):
     return _line_map(proc, STRUCTURE)
-
-
-def probe_info(proc):
-    for line in proc.stdout.splitlines():
-        match = PROBE_INFO.match(line.strip())
-        if match:
-            return match.groupdict()
-    return None
-
-
-def smoke_viewport_size(proc):
-    for line in proc.stdout.splitlines():
-        match = SMOKE_VIEWPORT.match(line.strip())
-        if match:
-            return int(match.group("width")), int(match.group("height"))
-    return None
 
 
 def shot_line_of(proc):
@@ -616,13 +591,12 @@ class FailurePathTest(ProbeCase):
 
 class ContractTest(ProbeCase):
 
-    def test_the_entry_help_names_the_shot_and_says_it_is_not_a_judgement(self):
+    def test_the_entry_help_names_the_shot_it_takes(self):
         proc = run_gui("--help", "python")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         page = entry_page_text(proc, "python")
-        for word in ("--shot", "not a judgement"):
-            self.assertIn(word, page, blob)
+        self.assertIn("--shot", page, blob)
 
 
 if __name__ == "__main__":

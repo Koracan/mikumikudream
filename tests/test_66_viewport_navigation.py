@@ -26,12 +26,8 @@ for _path in (HERE, TOOLS):
 from test_13_gui_shell import gui_environment  # noqa: E402
 import hashing  # noqa: E402
 import window_batch  # noqa: E402
-import portable_common as common  # noqa: E402
-
 import tmp_root
 
-FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
-FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 PICK_MODEL = "assets/fixtures/pendulum-free.pmx"
 PICK_MOTION = "assets/fixtures/pendulum-free.vmd"
 PICK_BONE = 1
@@ -49,8 +45,6 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS",
               "MMDM_TAKEOVER_BYPASS", "MMDM_VIEWPORT_CORRUPT_VERTEX", "MMDM_RHI_BACKEND",
               "MMDM_WINDOW_NO_FRAME_CACHE", "MMDM_WINDOW_ZERO_VIEWPORT")
-
-HEX64 = r"[0-9a-f]{64}"
 
 # [STEP] 里那一格是"这一次输入怎么写的"：--op 那条路交一个动词串，脚本那条路交算子名加参数（可能带空格）。
 STEP = re.compile(
@@ -86,11 +80,6 @@ PHYSICS = re.compile(
     r"stepper=(?P<stepper>[01]) advanced=(?P<advanced>[01]) frame=(?P<frame>-?[0-9]+) "
     r"bones=(?P<bones>[0-9]+) world_sha256=(?P<world_sha256>[^ ]+) bone_sha256=(?P<bone_sha256>[^ ]+) "
     r"pose_sha256=(?P<pose_sha256>[^ ]+) vertex_sha256=(?P<vertex_sha256>[^ ]+)$")
-PIXELS = re.compile(
-    r"^\[PIXELS\] window op (?P<index>[0-9]+) widget=(?P<widget_w>[0-9]+)x(?P<widget_h>[0-9]+) "
-    r"assembly=(?P<assembly_w>[0-9]+)x(?P<assembly_h>[0-9]+) "
-    r"picking=(?P<picking_w>[0-9]+)x(?P<picking_h>[0-9]+) matched=(?P<matched>[01]) "
-    r"assembly_aspect=(?P<assembly_aspect>[^ ]+) picking_aspect=(?P<picking_aspect>[^ ]+)$")
 SHOT = re.compile(
     r"^\[OK\] gui screenshot: path=(?P<path>.+?) size=(?P<width>[0-9]+)x(?P<height>[0-9]+) "
     r"requested=(?P<req_w>[0-9]+)x(?P<req_h>[0-9]+) bytes=(?P<bytes>[0-9]+) sha256=(?P<sha256>[0-9a-f]{64}) "
@@ -99,7 +88,6 @@ SHOT = re.compile(
 PROBE_INFO = re.compile(
     r"^\[INFO\] gui window probe: platform=(?P<platform>[^ ]+) window=(?P<window>[^ ]+) "
     r"viewport=(?P<width>[0-9]+)x(?P<height>[0-9]+) ")
-ACTION_LINE = re.compile(r"^\[OK\]\s+window action (?P<name>[^ ]+) ")
 #   真窗口那一行视口后端里只读 backend 这一格：前面几格（requested=、adapter=）与后面的排版都不判。
 GUI_VIEWPORT_BACKEND = re.compile(r"^\[OK\] gui viewport: .*?\bbackend=(?P<backend>\S+)")
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -193,25 +181,12 @@ def batch_digest(proc, index):
     return value
 
 
-def pixels_lines(proc):
-    return _line_map(proc, PIXELS)
-
-
 def probe_info(proc):
     for line in proc.stdout.splitlines():
         match = PROBE_INFO.match(line.strip())
         if match:
             return match.groupdict()
     return None
-
-
-def action_names(proc):
-    found = {}
-    for line in proc.stdout.splitlines():
-        match = ACTION_LINE.match(line.strip())
-        if match:
-            found[match.group("name")] = line.strip()
-    return found
 
 
 def gui_viewport_backend(proc):

@@ -5,7 +5,7 @@
 **Status:** ready-for-agent
 **Type:** task
 **Worktree:** `.dsh/wt/tc13`（branch `test-cleanup/13-ledger-help`）
-**Files:** `tests/test_61_the_structure_view_and_properties.py`、`tests/test_64_window_input_parity.py`、`tests/test_66_viewport_navigation.py`。其它文件禁止改。
+**Files:** `tests/test_61_the_structure_view_and_properties.py`、`tests/test_64_window_input_parity.py`、`tests/test_66_viewport_navigation.py`、`tests/window_ledger.py`（验收前追加授权）。其它文件禁止改。
 **Depends on:** 无
 
 - 删 test_61/66 的 `help_versus_declaration_problems` 与调用（帮助渲染与器械读同一份 `entry.params`）。
@@ -73,9 +73,37 @@
 2. 三处 `words` needle（`carries no scene` / `no session to act on` / `real widget pixels` / `0x0` / `bone:9` / `does NOT exist` / `move_camera` / `no session`）。这一面覆盖没了的是"拒绝里点到哪句话、哪句成因"。重新立的条件：产品把成因做成答案里的一格（code / reason），那时按那一格判。
 3. `[OK] gui viewport:` 整行形状里除 `backend` 之外的排版（`requested=` 的位置、格序、格数）。重新立的条件：那一行里别的格变成这一臂要判的事实（例如 `adapter=` 的型号）。
 
+### 验收前的四条尾巴（追加授权，同一分支）
+
+1. **test_64 的最后一处散文 needle。** 位置：`test_64_window_input_parity.py` 的 `ContractTest`（改前 `test_the_entry_help_names_the_shot_and_says_it_is_not_a_judgement`，改后 `test_the_entry_help_names_the_shot_it_takes`）。删的是 `for word in ("--shot", "not a judgement")` 里那半句 `"not a judgement"` —— 它判的是产品怎么写那句话（"这个参数只是给眼睛看，不作判决"），换一句同样正确的说明就红。留下的是这一条真正判的三样：`rc == 0`（这页答得出来）、`entry_page_text(proc, "python")`（那页自己的形状契约：标题是 `python:`、`usage:` 与 `params:` 两段都在、每行参数读得成一行、usage 里点到的长名字段落里都有且反向也不多），以及产品点名的参数 `--shot` 出现在这一页上（`--help` 的格式契约，§0.3 第 1 条允许）。用例名去掉 `_and_says_it_is_not_a_judgement`，否则名字会说它判一件已经不再判的事。
+   - 反证（改捕获读数：真页 `mmdm_gui --help python` 的副本，把 `run_gui` 换成喂这份副本）：`A` 真页 => GREEN；`A'` 把那句说明改写成另一句（删掉的 needle 不再是判据）=> GREEN；`A''` 抽掉 `--shot` 那一行参数（usage 里仍点着它）=> RED（`ShortReading`：usage 点了名、参数表没有这一行）；`A'''` 把参数改名（`--shot` -> `--picture`）=> RED（`'--shot' not found`）；`A''''` 抽掉 `params:` 这一段 => RED（`ShortReading`）；`A'''''` rc 改成 2 => RED（`2 != 0`）。
+2. **改前就无读者的死代码。** 先用 AST 扫过三个模块的每个顶层函数 / 赋值：判"本模块内零次 `Load`"，再全仓 `tests/ tools/ mise-tasks/` 找 `from test_XX import NAME` 与 `test_XX.NAME`（`test_144` 从 `test_66` 取的 `INJECTIONS` / `PIXEL_OF` / `text_of` 都在，留）。删掉的：
+   - `test_61`：`actions`（连同只喂它的 `ACTION_LINE`）、`FIXTURE_BONES`、`FIXTURE_END`。
+   - `test_64`：`probe_info`（连同 `PROBE_INFO`）、`smoke_viewport_size`（连同 `SMOKE_VIEWPORT`）、`HEX64`、`ACTION_LINE`、`FIXTURE_BONES`，以及没读的 import `entry_listing_text`。
+   - `test_66`：`pixels_lines`（连同 `PIXELS`）、`action_names`（连同 `ACTION_LINE`）、`HEX64`、`FIXTURE_MODEL`、`FIXTURE_MOTION`，以及没读的 import `portable_common as common`。
+   - 有没有其实还有读者的名字：没有。唯一一个"像是还有跨文件读者"的是 `actions`（粗搜在 `run_all_collect.py` / `window_ledger.py` 里命中），逐个看过是那两份文件里的英文单词 "action(s)" 与模块名恰好同处一段，不是 import、也不是属性访问；真正的 import 名单只有 `test_144`，取的是上面那三个名字。
+   - 删完再扫一遍：三个模块的顶层名字零死项（只剩 unittest 按名字收的 `TestCase` 子类，那不是死代码），没读的 import 也归零；`py_compile` 通过，两趟 pattern 绿（下）。
+3. **`tests/window_ledger.py` 的两条过期预算理由。** 票面点的是 `test_66` 那一条（"the arm that asked for the complete syntax in a refusal text became renders of that entry's own help (the help's parameter set == the declaration)"）；同一张表里 `test_61` 那一条也写着"became one render of that entry's own help"，本票之后两个模块都不再渲染任何帮助页（`grep -c -- '--help'` 都是 0），一起改成只描述现在还在的启动与判据：
+   - `test_66`：一族一个窗口（同一份脚本共用一次启动），真窗口那一臂再加一次启动（画一遍并写一张 PNG）；点击用的像素来自命令行程序的 gizmo 读数（不花窗口）；23 仍是上界，帮助页不再启动。
+   - `test_61`：一族一个窗口，外加一次 `--smoke-test` 启动（派生像素要用它报的视口尺寸）；gizmo 读数与 `--api-json` 都是命令行程序的（不花窗口）；22 仍是上界，帮助渲染已不在。
+   - 预算数字一个没动（`test_61` 22、`test_66` 23），实测 `window_cold_starts` 也一个没动（8 / 16）：本项只改理由那句话。读数：`test_run_all_cold_start_budget*` 与 `test_readings_report_writers*` 共 20 条用例绿（`test_the_table_itself_has_no_problems` 就是 `run_all.cold_start_budget_problems() == []`，它过了说明新理由非空且这张表仍自洽）。
+
+#### 这一轮的两趟绿读数
+
+`mise run build`（无重编：`[OK] …\build\mmdm.exe`）之后，`mise run test --no-build --pattern 'test_61*|test_64*|test_66*' -j 2` 连跑两趟：
+
+| 读数 | 结论 |
+|---|---|
+| `build/test-results/20261026T152222Z-pattern-j2.txt` | `counts: cases=54 passed=54 failed=0 errored=0 skipped=0 unknown=0 => green` |
+| `build/test-results/20261026T152313Z-pattern-j2.txt` | 同上，green |
+| `build/test-results/20261026T152736Z-pattern-j2.txt`（提交 `81952627` 之后那一趟，`dirty=no`） | 同上，green |
+| `build/test-results/20261026T152348Z-pattern-j2.txt`（`--pattern 'test_run_all_cold_start_budget*|test_readings_report_writers*'`） | `counts: cases=20 passed=20 failed=0 errored=0 skipped=0 unknown=0 => green` |
+
+用例数仍是 54（改名不算新增或删除；`^    def test_` 仍是 9 / 14 / 28），`[MODULE]` 的 `window_cold_starts` 仍是 8 / 10 / 16。
+
 ### 未决
 
-- `test_64` 仍有一处读 `--help`：`test_the_entry_help_names_the_shot_and_says_it_is_not_a_judgement`（文件末尾那一段）判 `--shot` 与散文 `"not a judgement"`。它不在本票清单里，没动；它是 §0.3 同族（散文 needle），留给下一波。
-- `tests/window_ledger.py:213` 给 `test_66` 那 23 次窗口预算写的理由里还有 "the arm that asked for the complete syntax in a refusal text became renders of that entry's own help (the help's parameter set == the declaration)"。本票之后该模块不再渲染帮助，这句话过期了（预算 23 仍是上界，实测 `window_cold_starts=16`）。该文件不在本票 `Files` 里，没动。
-- 改前就无读者的死代码，本票没顺手删（不在清单里）：`test_61` 的 `actions`、`FIXTURE_BONES`、`FIXTURE_END`；`test_64` 的 `probe_info`、`smoke_viewport_size`、`HEX64`、`ACTION_LINE`、`FIXTURE_BONES` 与没读的 import `entry_listing_text`；`test_66` 的 `pixels_lines`、`action_names`、`HEX64`、`FIXTURE_MODEL`、`FIXTURE_MOTION` 与没读的 import `portable_common as common`。这些在票 20 的 `Files` 之外，留给收尾。
+- `tests/window_ledger.py` 里 `test_61` 的 22 与 `test_66` 的 23 都还是历史上界（实测 8 / 16）；这次只改理由那句话，没有收紧数字。要收紧成实测值得先有一次整档读数，不在这张票里。
+- 死代码扫描只扫了本票的三个模块；票 20 的 `Files` 之外若还有同类，留到收尾。
+- `test_61` / `test_64` / `test_66` 的 docstring 里仍留着票 05/07/08/10 的历史行（spec 说模块 docstring 只留一行 tombstone，但那些是此前各票留下的，本票只加自己那一行，没有回溯删除）。
 

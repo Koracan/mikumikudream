@@ -33,10 +33,8 @@ import tmp_root
 
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
-FIXTURE_BONES = 4
 BONE_PIVOT = 1
 BONE_TIP = 3
-FIXTURE_END = 40
 
 TMP = tmp_root.tmp_dir("t61-structure-view-and-properties")
 VIEWPORT_SIZE = re.compile(r"mmdm_viewport \[[^\]]*\]: visible=1 size=(?P<width>\d+)x(?P<height>\d+)$")
@@ -135,9 +133,6 @@ GIZMO = re.compile(
     r"edit_wrote=(?P<edit_wrote>[01]) edit_bypassed=(?P<edit_bypassed>[01]) "
     r"edit_operator=(?P<edit_operator>\S+) edit_translation=(?P<edit_translation>[01]) "
     r"edit_rotation=(?P<edit_rotation>[01])$")
-ACTION_LINE = re.compile(
-    r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=(?P<objectName>\S+) "
-    r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
 STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
 
 
@@ -320,15 +315,6 @@ def field_map(text):
 
 def display_value(text):
     return round(float(text), 6)
-
-
-def actions(proc):
-    out = {}
-    for line in proc.stdout.splitlines():
-        match = ACTION_LINE.match(line.strip())
-        if match:
-            out[match.group("name")] = match.groupdict()
-    return out
 
 
 FIXTURE = [call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION)]
