@@ -23,6 +23,8 @@
 本模块只起 mmdm.exe（后台宿主与命令行那两条路），一个 mmdm_gui.exe 都不起 —— 所以它不占
 tests/window_ledger.py 那一张窗口冷启预算表。
 票 18 削过：整族 TheCriterionCanGoRed（五条喂合成读数）、另一支动作那一条（与编辑器相机那一条同一事实的第二个臂）、「这条请求没动那批字节」（与「没动会话那一格」同一件坏事）、未知渲染器名与命令行未知名字（与 gpu 那一条同一个闭集拒绝）、工程重开那一格（与「工程里没有这一格」同一件坏事）、并集表里那两条反证臂。重新立的条件：相机那一格进状态读数、或渲染器的闭集进机读出口。
+票 21c：删了两条「那句拒绝里含 renderer 这个词」（会话那一路与命令行那一路各一条）——措辞不判；请求里那个值
+（gpu）、退出码 2、那一格没被挪动留下。重新立的条件：产品把「缺的是渲染器」报成一格读数，那时判那一格。
 """
 import json
 import os
@@ -420,9 +422,6 @@ class TheRenderDeviceCellTest(unittest.TestCase):
                          "gpu is not in this build's renderer table, so choosing it is a refusal"
                          " (exit code 2): %s" % fold(json.dumps(answer)))
         self.assertIn("gpu", answer_text(answer), "the refusal names no renderer at all")
-        self.assertIn("renderer", answer_text(answer),
-                      "the refusal does not say that what is missing is the renderer: %s"
-                      % fold(answer_text(answer)))
         self.assertEqual(self.after_gpu.get("render_device"), "cpu",
                          "a refused choice moved the cell: %s" % fold(json.dumps(self.after_gpu)))
 
@@ -568,7 +567,6 @@ class TheHeadlessWayOnTheCommandLineTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2,
                          "this build carries cpu and no gpu, so choosing gpu is a refusal:\n%s" % text)
         self.assertIn("gpu", text, "the refusal does not name the renderer it was given:\n%s" % text)
-        self.assertIn("renderer", text, "the refusal does not say what is missing:\n%s" % text)
         self.assertFalse(os.path.isfile(target), "a refused run left %s behind" % target)
 
     def test_the_headless_way_takes_the_three_display_switches(self):

@@ -7,7 +7,12 @@
 两条慢客户端路径、拒绝之后槽位还回来、不读的客户端被断开、偏好开关（默认开 / 关掉 / 命令行关 / 值读不懂）、
 状态那几格、以及一份四兆的答案整份到达且跨了不止一轮。
 
-削过（票 05）：原来这里钉的是1 条英文句子断言（例如「nothing was done」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。"""
+削过（票 05）：原来这里钉的是1 条英文句子断言（例如「nothing was done」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
+
+票 21c：删了三条判「那一行 / 那份红长什么样」的——「[PORT] 那一行里有 field=（紧挨着等号）」（改成把那一行解析成格子，
+判三个键在；键序与渲染方式不再判）、「快请求的 status 位按判据自己消息里的 state= / complete= / deferred= 过滤」（改成与同一
+趟长任务那一臂的 status 三格直接比）、「两轮读数落在同一 tick 时红的理由行里含 PREMISE_NOT_MET」（红了就够了）。重新立的
+条件：[PORT] 那一行不再是 key=value 形制、或 status 三格变成每请求自报之外的东西。"""
 
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
@@ -151,6 +156,18 @@ def burst_once(port, count):
 
 
 
+LIMITS_CELL = "limits"
+
+
+def port_line_cells(line):
+    world = dict(line or {})
+    for piece in str(world.get(LIMITS_CELL, "")).split(" "):
+        key, sep, value = piece.partition("=")
+        if sep:
+            world[key] = value
+    return world
+
+
 class TheThreeLimitsExistTest(unittest.TestCase):
 
     @classmethod
@@ -176,14 +193,15 @@ class TheThreeLimitsExistTest(unittest.TestCase):
 
     def test_all_three_limits_are_reported_where_a_client_can_read_them(self):
         line = self.port.stdout_line
+        cells = port_line_cells(line)
         published = self.port.port_file
-        raw = " ".join(line for line in self.port.lines if line.startswith("[PORT] "))
+        self.assertTrue(cells, "the [PORT] line is not there at all: %r" % (self.port.lines,))
         for field in LIMIT_FIELDS:
             with self.subTest(field=field):
                 self.assertIn(field, self.status["limits"],
                               "the response has no %s cell: %r" % (field, sorted(self.status["limits"])))
-                self.assertIn(field + "=", raw,
-                              "the stdout line has no %s: %r" % (field, line))
+                self.assertIn(field, cells,
+                              "the [PORT] line carries no %s cell: %r" % (field, line))
                 self.assertIn(field, published.get("limits", {}),
                               "the port file has no %s: %r" % (field, published))
         problems = set_problems(LIMIT_FIELDS, sorted(self.status["limits"].keys()), "the limit fields")
@@ -464,8 +482,11 @@ class TheLongTaskReportsItsStatusTest(unittest.TestCase):
     def test_the_status_bits_are_there_and_agree_with_the_measured_time(self):
         problems = self.status_problems(self.slow)
         self.assertEqual(problems, [], "%s" % problems)
-        fast = [p for p in self.status_problems(self.fast) if "state=" in p or "complete=" in p or "deferred=" in p]
-        self.assertEqual(fast, [], "the status bits of a fast request disagree with the long-task case: %s" % fast)
+        slow_bits = dict((cell, (self.slow.get("status") or {}).get(cell)) for cell in STATUS_FIELDS)
+        fast_bits = dict((cell, (self.fast.get("status") or {}).get(cell)) for cell in STATUS_FIELDS)
+        self.assertEqual(fast_bits, slow_bits,
+                         "the status bits of a fast request (%r) disagree with the long-task case (%r)"
+                         % (fast_bits, slow_bits))
         #   反证：把那一格拿掉，同一个判定函数必须红。
         stripped = dict(self.slow)
         stripped.pop("status", None)
@@ -540,8 +561,6 @@ class TheLargeResponseArrivesWholeTest(unittest.TestCase):
         frozen["queue"] = dict(self.after["queue"], polls=self.before["queue"]["polls"])
         same_round = poll_rounds_problems(self.before, frozen)
         self.assertTrue(same_round, "two readings from the same tick round leave the premise green: it judges nothing")
-        self.assertTrue(all(PREMISE_NOT_MET in line for line in same_round),
-                        "that red does not name the premise: %s" % "\n".join(same_round))
 
 
 if __name__ == "__main__":
