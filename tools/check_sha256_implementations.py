@@ -51,6 +51,14 @@ ALWAYS_ALLOWED = {
 #: 这些**不是**"别的地方的实现"，而是**别的东西**（内存里的数、当场构造的 payload、别的解释器上的一行脚本）。
 EXEMPTIONS = [
     dict(
+        path="tests/test_193_the_ik_graph_comes_from_the_model.py",
+        count=1,
+        reason="inside the script this module hands to the session: it rewrites one line of a saved project's"
+               " constraint-graph blob and then has to keep that blob's recorded sha256 **consistent with the"
+               " bytes it just wrote**. It digests the file's own payload (the project's blob carrier), not a"
+               " second implementation of the product's digest.",
+    ),
+    dict(
         path="tests/test_08_manifest.py",
         count=2,
         reason="the algorithmic correctness of the C++ implementations: both hash payloads constructed **on the spot** (bytes(range(256)) * n, and "
