@@ -11,6 +11,9 @@
 票 21c：删了「with_a_menu_shortcut / the_two_readers_agree 这两个计数器都等于 count」——同义反复：count 就是表长，
 那两个计数器由同一份表算出，产品换一种同样正确的实现两侧仍是一份读数。逐行的 menu_shortcut 与 same_combination 留下。
 重新立的条件：那两个计数器不再由同一份表算出（各自独立来源）。
+票 09：g / r 从视口的按键处理搬进键位表，所以第六条跟着改判——原来它判的是「窗口那条入口不去问表，g 归视口控件」，
+那正是这张票要反过来的一件事；现在它判的是同一件事的正面：焦点在视口时 g 仍旧起得来，而这一下是窗口按表里那一行派发的
+（keymap_consulted、action 与表里那一行一致）；Esc 不在表里，仍旧由视口控件自己收下。判的形状没有变松：两条路各判一次。
 """
 import json
 import os
@@ -527,26 +530,45 @@ class TheKeymapAndTheWindowKeyTest(unittest.TestCase):
                             % (data.get("focus_input_chars"),))
         self.assertEqual(problems, [], "\n".join(problems))
 
-    # 六、既有视口专用的按键入口保持原样
-    def test_the_viewport_keeps_its_own_keys(self):
+    # 六、视口那条按键路：g 归键位表（票 09），Esc 仍归视口控件自己
+    def test_the_gesture_key_comes_from_the_table_and_the_escape_stays_the_viewports(self):
         problems = []
         for name, key in (("viewport_g", "g"), ("viewport_escape", "escape")):
             answer = said(self.proc, name)
             if answer.get("ok") is not True:
                 problems.append("the viewport no longer takes the key %r: %r" % (key, answer.get("said")))
-        #  窗口那条入口把视口的键原样交下去：键位表没被问过，是焦点那个控件（视口）自己收下的。
-        for name, key in (("window_g", "g"), ("window_escape", "escape")):
-            answer = said(self.proc, name)
-            data = answer.get("data") or {}
-            if answer.get("ok") is not True:
-                problems.append("the window's key entry no longer hands the viewport's key %r to it: %r"
-                                % (key, answer.get("said")))
-                continue
+        #  g 落在表里那一行上：窗口问一次表，那一行的处理者是视口那条手势入口（它去问当前的手势目标是谁）。
+        gesture_row = None
+        for row in keymap(self.proc, "edited").get("table") or ():
+            if row.get("key") == "g":
+                gesture_row = row
+        if gesture_row is None:
+            problems.append("the keymap holds no row for the key 'g': that key has no declaration at all")
+        else:
+            pressed = said(self.proc, "window_g")
+            data = pressed.get("data") or {}
+            if pressed.get("ok") is not True:
+                problems.append("the key 'g' with the keyboard on the viewport was refused: %r"
+                                % (pressed.get("said"),))
+            elif data.get("focus") != "mmdm_viewport":
+                problems.append("this press was not made while the viewport held the keyboard (%r)" % (data.get("focus"),))
+            elif data.get("keymap_consulted") is not True:
+                problems.append("the key 'g' reached the window and the keymap was not consulted: %r" % (data,))
+            elif data.get("action") != gesture_row.get("action"):
+                problems.append("the key 'g' landed on %r while the table's row for it says %r"
+                                % (data.get("action"), gesture_row.get("action")))
+        #  Esc 不在表里：模态拖拽里那一下取消仍旧是视口自己的键，焦点控件自己收下它。
+        answer = said(self.proc, "window_escape")
+        data = answer.get("data") or {}
+        if answer.get("ok") is not True:
+            problems.append("the window's key entry no longer hands the viewport's key 'escape' to it: %r"
+                            % (answer.get("said"),))
+        else:
             if data.get("keymap_consulted") is not False:
-                problems.append("the window's key entry consulted the keymap for the viewport's key %r: %r"
-                                % (key, data))
+                problems.append("the window's key entry consulted the keymap for the viewport's key 'escape': %r"
+                                % (data,))
             if data.get("focus") != "mmdm_viewport" or data.get("taken_by_the_focus_widget") is not True:
-                problems.append("the viewport's key %r was not taken by the viewport itself: %r" % (key, data))
+                problems.append("the viewport's key 'escape' was not taken by the viewport itself: %r" % (data,))
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertEqual(cells(self.proc, "afterviewport"), cells(self.proc, "redone"),
                          "the viewport's own gesture keys (g then escape) left an edit behind")
