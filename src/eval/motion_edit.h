@@ -7,8 +7,11 @@
 #include "operators/registry.h"
 
 #include <string>
+#include <vector>
 
 namespace mmdm {
+
+struct SampledMotion;
 
 struct EditOutcome {
     bool ok = false;
@@ -105,6 +108,64 @@ struct ControllerKeyRestore {
 
 // 把一笔控制器撤销项照着一个方向落下去（撤销读 before 那一头，重做读 after 那一头）。
 bool apply_controller_key_restore(Scene &scene, const ControllerKeyRestore &restore, std::string &error);
+
+// 模型自带 IK 的开关（Motion::ik_tracks）：一次读、一次写，都是这一份。
+struct IkSwitchReading {
+    bool bone_found = false;
+    // 那根骨自己带一条 IK：不带的骨写一条开关记录也没有人读。
+    bool is_ik_bone = false;
+    std::string bone;
+    FrameIndex frame = 0;
+    // 这一帧有没有这条骨自己的开关记录。
+    bool has_key = false;
+    // 这一帧这条 IK 是开还是关（最近一条不晚于这一帧的记录；一条都没有 = 开）。
+    bool enabled = true;
+};
+
+IkSwitchReading read_ik_switch(const ModelInstance &model, const std::string &bone, FrameIndex frame);
+
+struct IkSwitchEditOutcome {
+    bool ok = false;
+    bool refused = false;
+    bool changed = false;
+    std::string message;
+    std::string note;
+    EditDelta delta;
+    bool had_key = false;
+    bool has_key = false;
+    bool track_created = false;
+    FrameIndex frame = 0;
+};
+
+// 写 Motion::ik_tracks 的唯一入口：值按「帧 + 骨 + 开关」落下去。不新建不是 IK 的骨的轨道，
+// 也不把一个帧推到动作区间之外（撑长动作是另一件事）。
+IkSwitchEditOutcome set_ik_switch(InteractionContext &ctx, const std::string &bone, FrameIndex frame, bool enabled);
+
+// 折叠折掉一条 IK 时写哪几笔，只有这一份：折叠那一帧关掉、区间之后（下一帧）那一帧按源动作恢复。
+// 源动作在折叠帧上已经关着时什么也不写（消费者本来就不在那里解这条链）。
+struct IkSwitchConcession {
+    bool writes = false;
+    FrameIndex off_frame = 0;
+    FrameIndex restore_frame = 0;
+    bool restore_enabled = true;
+};
+
+IkSwitchConcession ik_switch_concession(FrameIndex frame, bool on_at_frame, bool on_at_restore);
+
+// 这一帧这条骨上的旋转键会被哪一条模型自带 IK 盖掉（写入者守门用的是同一处判定）；-1 = 没有。
+BoneIndex ik_bone_driving(const DeformSkeleton &skeleton, const SampledMotion &sampled, BoneIndex bone);
+
+// 一笔 IK 开关的撤销项：这一帧那条骨原来有没有记录、值是什么。
+struct IkSwitchRestore {
+    std::size_t model = 0;
+    std::string bone;
+    FrameIndex frame = 0;
+    bool record_present = false;
+    IkKeyframe record;
+    bool drop_track_if_empty = false;
+};
+
+bool apply_ik_switch_restore(Scene &scene, const IkSwitchRestore &restore, std::string &error);
 
 constexpr const char *kMotionRestoreRecordOperatorName = "motion_restore_record";
 

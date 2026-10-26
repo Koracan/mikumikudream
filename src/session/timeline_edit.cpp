@@ -158,6 +158,29 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
                 out.ok = true;
             continue;
         }
+        if (delta.kind == EditDeltaKind::IkSwitch) {
+            const IkSwitchDelta &ik = delta.ik_switch;
+            IkSwitchRestore restore;
+            restore.model = ik.model;
+            restore.bone = ik.bone;
+            restore.frame = ik.frame;
+            restore.record_present = undo_direction ? ik.had_key : ik.has_key;
+            restore.record = undo_direction ? ik.before : ik.after;
+            restore.drop_track_if_empty = (!ik.had_key && ik.track_created);
+            std::string restore_error;
+            if (!apply_ik_switch_restore(scene_for_write_back(), restore, restore_error)) {
+                out.restore_problem = restore_error;
+                out.problem = std::string("undo stack: ") + action + " was refused while restoring the " +
+                              std::to_string(step + 1) + "/" + std::to_string(count) +
+                              "-th delta (a model IK switch) (" + restore_error +
+                              "). The cursor does NOT move (this step did not happen); the ones already applied"
+                              " stay in the data truthfully";
+                break;
+            }
+            if (step + 1 == count)
+                out.ok = true;
+            continue;
+        }
         if (delta.kind != EditDeltaKind::BoneKey) {
             out.problem =
                 std::string("undo stack: one delta in this transaction has a kind with no restore path (kind=") +

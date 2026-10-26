@@ -484,11 +484,16 @@ Operator make_collapse_operator() {
                     conflicting_ik.push_back(static_cast<BoneIndex>(b));
             }
 
+            //   折叠一条 IK 要写哪两笔，语义只有一份（motion_edit 的 ik_switch_concession）：折叠那一帧关掉、
+            //   区间之后那一帧按源动作恢复。会话折叠写的也是这一份，这里只把它落到这份逐字节保序的 draft 上。
             const auto concede_frame_ik = [&](FrameIndex frame) {
                 for (BoneIndex ik_bone : conflicting_ik) {
                     const std::string name = skeleton.bones[static_cast<std::size_t>(ik_bone)].name;
                     const bool enabled_at_frame = sample_at(frame).ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
-                    if (!enabled_at_frame) {
+                    const bool restore_state =
+                        enabled_at_frame && sample_at(frame + 1).ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
+                    const IkSwitchConcession concession = ik_switch_concession(frame, enabled_at_frame, restore_state);
+                    if (!concession.writes) {
                         std::snprintf(buffer, sizeof(buffer),
                                       "collapse.pmx_ik: frame=%d bone=%s state=off_in_the_source (nothing written: the "
                                       "consumer's replay will not solve this chain on this frame)",
@@ -496,11 +501,6 @@ Operator make_collapse_operator() {
                         info(buffer);
                         continue;
                     }
-                    const FrameIndex restore_frame = frame + 1;
-                    const bool restore_state =
-                        sample_at(restore_frame).ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
-                    std::vector<std::pair<std::string, bool>> &at_frame = output.ik_frames[frame];
-                    std::vector<std::pair<std::string, bool>> &at_restore = output.ik_frames[restore_frame];
                     const auto set_state = [&name](std::vector<std::pair<std::string, bool>> &list, bool value) {
                         for (std::pair<std::string, bool> &state : list) {
                             if (state.first == name) {
@@ -510,16 +510,16 @@ Operator make_collapse_operator() {
                         }
                         list.push_back(std::make_pair(name, value));
                     };
-                    set_state(at_frame, false);
-                    set_state(at_restore, restore_state);
+                    set_state(output.ik_frames[concession.off_frame], false);
+                    set_state(output.ik_frames[concession.restore_frame], concession.restore_enabled);
                     std::snprintf(
                         buffer, sizeof(buffer),
                         "collapse.pmx_ik: frame=%d bone=%s state=on_in_the_source -> wrote off@%d and restored "
                         "the source state (%s)@%d, so ONLY this frame's semantics change: the model's own IK "
-                        "would otherwise re-solve this chain when a consumer replays the file and overwrite "
+                        "would otherwise re-solve this chain when a consumer replays it and overwrite "
                         "the FK keys we just wrote",
-                        frame, ik_bone_label(skeleton, ik_bone).c_str(), frame, restore_state ? "on" : "off",
-                        restore_frame);
+                        frame, ik_bone_label(skeleton, ik_bone).c_str(), concession.off_frame,
+                        concession.restore_enabled ? "on" : "off", concession.restore_frame);
                     info(buffer);
                 }
             };

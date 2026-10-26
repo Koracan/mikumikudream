@@ -25,7 +25,7 @@ struct BoneKeyEdit {
     Vec4 rotation; // 四元数 (x,y,z,w) 与 VMD 文件同序：原样写入，不静默归一化。
 };
 
-enum class EditDeltaKind { BoneKey, IkGraph, ControllerKeys };
+enum class EditDeltaKind { BoneKey, IkGraph, ControllerKeys, IkSwitch };
 
 struct BoneKeyDelta {
     std::size_t model = 0;
@@ -58,6 +58,18 @@ struct ControllerKeyDelta {
     std::vector<ControllerKeyframe> keys_before;
 };
 
+// 一条模型自带 IK 开关的一笔：这一帧那条骨原来有没有开关记录、值是什么，两头都记下来。
+struct IkSwitchDelta {
+    std::size_t model = 0;
+    std::string bone;
+    FrameIndex frame = 0;
+    bool track_created = false;
+    bool had_key = false;
+    bool has_key = false;
+    IkKeyframe before;
+    IkKeyframe after;
+};
+
 struct IkGraphDelta {
     std::size_t model = 0;
     std::string source_before;
@@ -73,6 +85,7 @@ struct EditDelta {
     BoneKeyDelta bone;
     IkGraphDelta graph_image;
     ControllerKeyDelta controller;
+    IkSwitchDelta ik_switch;
 };
 
 class EditJournal {
