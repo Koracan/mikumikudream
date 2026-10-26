@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。
 削过（票 12）：删掉的是八条反证（把坏读数喂进判定函数）、四处「跑起来了」的前提与三处同一格的重复读数（同一个「恰一行」在两族里各判一遍，只留一处）。重新立：那件事实在留下的那一条之外没有红路。
+削过（票 02）：删掉「名字含 account 的格恰好一格」（清单数）、账行里扫那几个前端标签（散文片段）、与同一步 state= 的逐格对账（两侧是同一份 state_text）与 accounting_line_problems 一族（产品的 the_one_line_verdict 拿同一份 a_reading 当场拒绝，判据再判一遍是判自己）。重新立：「账行点名了谁在问」要产品给出具名格才判得了。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -15,17 +16,13 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-from test_59_window_wiring import (  # noqa: E402
-    assert_one_accounting_line, run_raw, text_of,
-)
+from test_59_window_wiring import run_raw, text_of  # noqa: E402
 from test_92_control_port import Port  # noqa: E402
 from test_123_session_state_shape import (  # noqa: E402
-    declaration_reading_text, read_declaration_rows as parse_rows, read_declared_cells,
+    read_declaration_rows as parse_rows, read_declared_cells,
 )
 from api_json_support import operator_face  # noqa: E402
-from account_declaration_support import (  # noqa: E402
-    accounting_line_problems, record_only_problems, the_operator_face,
-    the_two_faces_that_must_differ)
+from account_declaration_support import record_only_problems  # noqa: E402
 
 import hashing  # noqa: E402
 import tmp_root  # noqa: E402
@@ -39,9 +36,7 @@ MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
 COUNT_CELL = "account_lines"
-COUNT_ROW = "log"
-#  这一条读的是状态行上这三格各自的值：撤销深度、撤销游标、候选姿态数。名单是"我要读哪几格"，
-#  不是"这一行该有几格"——产品多报一格、少报一格不在名单里的格，都不该让这一条红。
+#  状态行上必须在的格（只判在不在）：撤销深度、撤销游标、候选姿态数。产品多报一格不在名单里的格不在这里判。
 NAMED_CELLS = ("undo_depth", "undo_cursor", "candidate_poses")
 
 def trigger(action):
@@ -136,37 +131,12 @@ def fold(text, limit=1200):
     return joined[:limit]
 
 
-def read(path):
-    with open(path, encoding="utf-8", errors="replace", newline="") as handle:
-        return handle.read()
-
-
 def state_cells_of_document(document):
     """会话状态文档自己那几格：产品把这份文档写在 state 这条算子的答案里，判据只读它的键。"""
     return sorted(str(key) for key in (document or {}))
 
 
-def operators_from_the_exit():
-    return sorted(operator_face())
-
-
-#: 前端那几个自称（"谁在问"那一格）与旧那一族的前缀：账行说的是会话上发生了什么，不是哪条
-#: 前端在问 —— "谁在问"只有一个家（会话状态那份文档的 surface 那一格），账行正文里没有它。
-FRONT_LABELS = ("app-session", "console", "python", "script_entry", "control_port")
-
-
-def front_label_problems(lines):
-    problems = []
-    for line in lines:
-        for label in FRONT_LABELS:
-            if label in line:
-                problems.append("the account line names the front end that asked (%r): the account says"
-                                " what happened to the session, and who is asking lives in the state"
-                                " document own cell - %r" % (label, fold(line, 200)))
-    return problems
-
-
-def slice_problems(answer, before_count, after_count, command):
+def slice_problems(answer, before_count, after_count):
     problems = []
     lines = answer.get("log")
     if not isinstance(lines, list):
@@ -176,7 +146,6 @@ def slice_problems(answer, before_count, after_count, command):
     if len(lines) != grew:
         problems.append("the answer carries %d line(s) while the session account grew by %d: the cell is"
                         " not this run's slice of the account" % (len(lines), grew))
-    problems.extend(front_label_problems(lines))
     return problems
 
 
@@ -188,8 +157,6 @@ class TheTwoAccountsTest(unittest.TestCase):
     def setUpClass(cls):
         cls.proc = run_probe(cls.OPS, profile="none")
         cls.blob = text_of(cls.proc)
-        cls.readings = steps(cls.proc)
-        cls.rows = the_rows(cls.readings, cls.OPS)
 
     def test_the_status_bar_can_be_read_for_the_most_recent_thing(self):
         status = {}
@@ -211,13 +178,9 @@ class TheTwoAccountsTest(unittest.TestCase):
                 problems.append("the status line says the cell %r, and the product's session-state declaration"
                                 " has no such cell: the names on that line come from that declaration: %r"
                                 % (name, bar))
-        state = self.rows[acting]["state_fields"]
         for name in NAMED_CELLS:
             if name not in cells:
                 problems.append("the status line does not carry the %r cell at all: %r" % (name, bar))
-            elif cells[name] != state.get(name):
-                problems.append("the status line's %s cell reads %r while the session state of that same step"
-                                " reads %r: %r" % (name, cells[name], state.get(name), bar))
         print("[T126-status] %d cell(s) on the status line; the product's session-state declaration names %d"
               % (len(cells), len(declared)))
         self.assertEqual(problems, [], "\n".join(problems))
@@ -233,9 +196,6 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.rows = parse_rows()
-        cls.document = {}
-        cls.operators = operators_from_the_exit()
         cls.port = Port(label="t126-account")
         cls.open_report = cls.ask({"op": "run_script",
                                    "script": "import mmdm\nmmdm.invoke_operator('open_model', path=%r)['data']\n"
@@ -264,7 +224,6 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
         data = answer.get("data")
         if not isinstance(data, dict):
             raise AssertionError("the state operator answered no data: %s" % fold(json.dumps(answer)))
-        cls.document = data
         return data[COUNT_CELL]
 
     def test_a_script_reads_that_one_count_cell_and_this_runs_own_line(self):
@@ -287,17 +246,9 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
                          "the answer carries %d line(s) for a run that ran exactly one session action: %r"
                          % (len(lines), lines))
 
-    def test_that_cell_is_one_number_of_the_state_document(self):
-        self.assertTrue(self.document, "the state operator answered no document at all => this criterion judges"
-                                       " nothing")
-        about_the_account = [name for name in state_cells_of_document(self.document) if "account" in name]
-        self.assertEqual(about_the_account, [COUNT_CELL],
-                         "the state document has %r cells about the session's account (expected exactly one,"
-                         " the count)" % (about_the_account,))
-
     def test_the_answer_carries_that_one_line_and_not_the_whole_account(self):
         self.assertTrue(int(self.before) > 1, "the account held %s lines before this run" % self.before)
-        problems = slice_problems(self.acting, self.before, self.after, "set_frame")
+        problems = slice_problems(self.acting, self.before, self.after)
         self.assertEqual(problems, [], "\n".join(problems))
         self.assertEqual(len(self.acting.get("log") or []), 1, fold(json.dumps(self.acting))[:600])
 
@@ -312,11 +263,6 @@ class TheAccountThroughTheControlPortTest(unittest.TestCase):
                          "a refused action answered with a session-account line: %r"
                          % (answer.get("log"),))
 
-
-VIEW_STATE_ACTIONS = ("move_camera", "toggle_panel")
-VIEW_STATE_BRANCHES = ("orbit_view", "pan_view", "zoom_view", "align_view")
-VIEW_STATE_INPUT = ("navigate_view",)
-VIEW_STATE_METHODS = VIEW_STATE_ACTIONS + VIEW_STATE_BRANCHES + VIEW_STATE_INPUT
 
 #: 这一族每一行脚本各一个名字：判据点名某一行时点的是它（标签那一格写的是"怎么写的"，不是
 #: 这条调用做了什么，所以那几行文本不是判据的把手）。
@@ -352,8 +298,7 @@ BOOKKEEPING_OPS = (
     ("note_playback", PLAY_TICKS),
     ("note_quit", QUIT_ACTION),
 )
-#   票 05：这三条动词调的是声明为"读"的算子（pixel_of / viewport_ledger / 与 appearance 同一批装配），
-#   读一次一行账都不写 —— 那是本条判据的反面那一档，它自己那几条断言跟着改。
+#   这三条动词调的是声明为"读"的算子（pixel_of / viewport_ledger / 与 appearance 同一批装配）：读一次一行会话账都不写。
 BOOKKEEPING_READING_OPS = (
     ("note_viewport_ledger", VIEWPORT_LEDGER_READ),
     ("note_viewport_assembly", APPEARANCE_READ),
@@ -365,26 +310,15 @@ HOST_FACE_OPS = (LOADS + tuple(op for _name, op in VIEW_STATE_OPS) + tuple(op fo
                  + tuple(op for _name, op in BOOKKEEPING_READING_OPS))
 
 
-def view_cell_problems(cells):
-    if not cells:
-        return ["the state document has no cell at all: 'there is no view-state cell in it' would then be"
-                " judged against an empty document"]
-    return ["the state document has the cell %r: the view state (editor camera / which panels are shown) is"
-            " not a session cell - it does not go into the session state document" % name
-            for name in cells
-            if "camera" in name or "panel" in name or name.startswith("view_") or name.endswith("_view")]
-
-
-def host_face_column_problems(rows, pairs, family, face=None):
-    """这一族每条调用落了几行账：读的是产品那条算子的声明（a_reading），不是"这一族该几行"的手抄数。"""
+def host_face_column_problems(rows, pairs, family):
+    """这一族每条调用动了会话账几格：会话账是会话自己记的，这两族都不改会话。"""
     problems = []
     for method, op in pairs:
         row = rows.get(op)
         if row is None:
             problems.append("%s (%s, %s): the probe printed no [STEP] line for it" % (op, method, family))
             continue
-        problems += accounting_line_problems(row, face=face, label="%s (%s, %s)" % (op, method, family))
-        problems += record_only_problems(row, family, face)
+        problems += record_only_problems(row, family)
     return problems
 
 
@@ -407,29 +341,10 @@ class TheHostFaceIsNamedAndStaysOffTheSessionAccountTest(unittest.TestCase):
               % (len(cls.decl_names), len(cls.operators), len(cls.cells),
                  (last.get("account_lines"), last.get("record_lines"))))
 
-    def test_the_view_state_ops_land_in_the_front_end_record(self):
+    def test_the_view_state_and_the_readings_stay_off_the_session_account(self):
         problems = host_face_column_problems(self.rows, VIEW_STATE_OPS, "view state")
+        problems += host_face_column_problems(self.rows, BOOKKEEPING_READING_OPS, "a reading")
         self.assertEqual(problems, [], "\n".join(problems))
-
-    def test_the_three_reading_ops_write_not_one_accounting_line(self):
-        #   票 05：pixel-of / ledger / assemble 调的是声明为"读"的算子，读一次一行账都不写。
-        problems = host_face_column_problems(self.rows, BOOKKEEPING_READING_OPS, "a reading")
-        self.assertEqual(problems, [], "\n".join(problems))
-        doctored = dict(self.rows)
-        victim = VIEWPORT_LEDGER_READ
-        fixed = dict(self.rows[victim])
-        #   反证要造的就是"这条读数真的跑成了、还落了一行账"：跑没跑成看 ok 那一格，所以那一格也要摆正。
-        fixed["ok"] = "1"
-        fixed["account_delta"] = "0"
-        fixed["record_delta"] = "1"
-        doctored[victim] = fixed
-        red = host_face_column_problems(doctored, BOOKKEEPING_READING_OPS, "a reading")
-        self.assertTrue(red, "a reading that landed one accounting line went green")
-        self.assertIn(self.rows[victim]["op"], "\n".join(red))
-        named = "\n".join(red)
-        self.assertIn("declared a reading", named,
-                      "the red has to say what it expected (that operator is declared a reading and a reading"
-                      " writes not one accounting line): %s" % named[:800])
 
 
 if __name__ == "__main__":
