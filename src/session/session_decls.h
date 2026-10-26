@@ -50,6 +50,11 @@ struct SessionDecl {
     bool creates_the_session = false;
     std::string face_note;
     SessionDeclFaceKind face_kind = SessionDeclFaceKind::Interactive;
+    //   这一行在算子表里露不露面（Visible = 进 --help 清单与随包文档，Internal = 仍可按名调用）。
+    //   这是这一格的唯一来源：算子的可见性由 session_operator_list.cpp 读这一格装上，不另列名单。
+    //   同名两半的行（TwoWays）由注册表的合成规则决定整条露不露面（有一半 Internal 整条就 Internal），
+    //   所以这一格说的一直是「这一半」。
+    OperatorVisibility visibility = OperatorVisibility::Visible;
     SessionDeclImpl impl;
 };
 
