@@ -145,5 +145,11 @@
 
 给后面票的契约：见上面那一节（06 / 07 / 08 各一条）。
 
-跑法与读数：`mise run build` 绿；`mise run test --pattern 'test_242*' --no-build -j 7` → 31 例全绿；
-`mise run test --no-build -j 7`（整档快档）绿（读数见提交说明）；`mise run lint` 干净。
+跑法与读数（在本工作树 `c05/build-controllers` 上真跑）：
+
+- `mise run build` → 绿。
+- `mise run test --pattern 'test_242*' --no-build -j 7` → `passed 31, failed 0, errored 0, skipped 0, unknown 0`。
+- 整档快档 `mise run test --no-build -j 7`（收尾那一次，跑在提交 f903384f 上、`dirty=no`）
+  → `cases=1754 passed=1754 failed=0 errored=0 skipped=0 unknown=0 => green`，读数在
+  `build/test-results/20261026T202458Z-fast-j7.txt`。
+- `mise run lint` → 干净。
