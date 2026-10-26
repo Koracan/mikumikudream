@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 削过（票 12）：原来还判「没有交互入口的算子不许被当成 ContextRefusedError」（判的是异常类名不出现）与 C++ 单元二进制里六条检查各自的句子（同一条 60/60 已经把「少一条检查」判红）。重新立：那件事实在 60/60 之外还要单独读数。
+票 12 削过（状态表、读数、帮助这一批）：器械那句「60/60 检查通过」的汇总换成数检查自己的行（[ ok ] 一条检查一行；输出里那两句 [FAIL] 是产品自己的拒绝，不算检查），期望值 UNIT_CHECKS 不变；拒绝里只判它点名了那个没有位置的参数 --model，整句措辞不判（原来还钉了 "refusing" 与 "not accepted by the interactive entry"）。重新立措辞的条件：拒绝的成因进答案的具名格（cause / code）。
 """
 import os
 import shutil
@@ -31,8 +32,6 @@ UNIT_HINT = ("build first (or set MMDM_BUILD): the target is motion_edit_invoke_
 
 UNIT_CHECKS = 60
 
-DECL_PREFIX = "decl: "
-
 
 def run_unit(name):
     out_dir = os.path.join(WORK, name)
@@ -44,19 +43,9 @@ def run_unit(name):
     return proc, proc.stdout + proc.stderr
 
 
-def decl_lines(text):
-    out = []
-    for line in text.splitlines():
-        for tag in ("[ ok ] ", "[FAIL] "):
-            if line.startswith(tag + DECL_PREFIX):
-                out.append(line[len(tag) + len(DECL_PREFIX):])
-                break
-    return out
-
-
-def ran(text):
-    return [line[len("[ ok ] " + DECL_PREFIX):] for line in text.splitlines()
-            if line.startswith("[ ok ] " + DECL_PREFIX)]
+def checked_lines(text):
+    """一条检查自己那一行：这个器械每条检查印一行 "[ ok ] "，汇总那句是另一个写法，不判它。"""
+    return [line for line in text.splitlines() if line.startswith("[ ok ] ")]
 
 
 def run_mmdm(*argv):
@@ -107,10 +96,8 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
                          "the refusal has to be exit code 2 (a refusal = nothing was done):\n%s" % text_of(proc))
         self.assertFalse(os.path.exists(out),
                          "the refused call left a product behind (not even half a file is allowed): %s" % out)
-        self.assertIn("refusing", text_of(proc),
-                      "the refusal has to be one named reason, not one vague refusal:\n%s" % text_of(proc))
         # 这一串参数带 --model/--motion/--output，交互那条路不收它们 ⇒ 先开口的是路的规则（registry.h 冻结的顺序）。
-        self.assertIn("not accepted by the interactive entry", text_of(proc),
+        self.assertIn("--model", text_of(proc),
                       "this refusal has to name the parameter that has no place here:\n%s" % text_of(proc))
 
     def test_the_refusal_carries_the_shared_code_and_one_named_line(self):
@@ -157,25 +144,22 @@ class TheRegistryAsksAndRefuses(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.proc, cls.text = run_unit("declarations")
-        cls.decl = decl_lines(cls.text)
-        cls.ran = ran(cls.text)
 
     def test_the_unit_binary_ran_every_check(self):
         self.assertTrue(os.path.isfile(UNIT), "%s was not built (%s)" % (UNIT, UNIT_HINT))
         self.assertEqual(self.proc.returncode, 0, self.text)
-        self.assertIn("%d/%d 检查通过" % (UNIT_CHECKS, UNIT_CHECKS), self.text)
-
-    def assert_ran(self, needle):
-        self.assertTrue(any(needle in line for line in self.ran),
-                        "the criterion never reached %r (it reads the lines the unit-test binary prints):\n%s" % (needle, self.text))
+        ran = checked_lines(self.text)
+        self.assertEqual(len(ran), UNIT_CHECKS,
+                         "the binary printed %d check line(s) and this criterion expects %d (fix whichever"
+                         " moved):\n%s" % (len(ran), UNIT_CHECKS, self.text))
 
 
 #  这一格判不了的事（2026-10，判据不读源码之后）：这里原来把三句拒绝腔逐句当成针，在 src/ 全树里数
 #  它在几个文件里出现过。它拦的是「同一句拒绝被前端又抄了一份，两份从此各自漂移」。抄没抄只有源码文本
 #  说得清：两份一模一样的副本在前端打出来的每一个字都与一份实现打出来的一样，没有任何读数能分开它们。
 #  所以那一族判据（三句各在哪几个文件里 + 扫描面自身的那条自检 + 往前端抄一份的控制臂）随扫描一起删掉。
-#  仍然由读数守着的那半：三句是三个不同的句子、每句点名它缺的那一样（上面那条，读的是器械打出来的
-#  那几行）。这里从此没人守「这三句只在算子层写了一份」。
+#  仍然由读数守着的那半：拒绝里点名了那个没有位置的参数（--model）与 rc=2、不留产物（上面那条）。这里从此
+#  没人守「这三句只在算子层写了一份」。
 
 
 if __name__ == "__main__":

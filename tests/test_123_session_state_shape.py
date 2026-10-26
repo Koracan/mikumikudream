@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""第四刀（票 08）：删掉的两条是器械前置 —— "器械把每一项检查都跑了"与"声明可读且非空"；本模块的红臂（删/加/换/加一族）都还在。重新立前置的条件：器械自身成了被判的对象。"""
+"""第四刀（票 08）：删掉的两条是器械前置 —— "器械把每一项检查都跑了"与"声明可读且非空"；本模块的红臂（删/加/换/加一族）都还在。重新立前置的条件：器械自身成了被判的对象。
+票 12 削过：格序那一段（"同一套格写在另一种顺序里"）与它的交换反证一起删了 —— JSON 对象的顺序不是产品承诺，同一套格换一种同样正确的顺序不该红。留下的红臂是少一格 / 多一格。重新立格序的条件：格序变成产品承诺（进 --help、ADR 或出口的具名读数）。"""
 # -*- coding: utf-8 -*-
 import json
 import os
@@ -146,9 +147,6 @@ def shape_problems(label, emitted, wanted):
     if extra:
         problems.append("%s: the text carries %d cell(s) the declaration does not name: %s"
                         % (label, len(extra), ", ".join(extra)))
-    if not missing and not extra and got != wanted:
-        problems.append("%s: the same cells in another order (declared: %s / emitted: %s)"
-                        % (label, ", ".join(wanted), ", ".join(got)))
     return problems
 
 
@@ -218,16 +216,6 @@ class TheShapeCriterionCanGoRedTest(unittest.TestCase):
     def test_the_control_arm_is_silent(self):
         self.assertEqual(shape_problems("the control arm", self.full, self.control()), [])
         self.assertTrue(self.control(), "the control group declared nothing at all => the counter-evidence spins on nothing")
-
-    def test_swapping_two_declared_cells_turns_it_red(self):
-        swapped = list(self.table)
-        first = [index for index, row in enumerate(swapped) if row[0] == "undo_depth"][0]
-        second = [index for index, row in enumerate(swapped) if row[0] == "undo_cursor"][0]
-        swapped[first], swapped[second] = swapped[second], swapped[first]
-        problems = shape_problems("the swapped declaration", self.full, self.control(swapped))
-        self.assertTrue(problems, "two declared cells were swapped and the criterion is still green (it judges the"
-                                  " sets, not the order)")
-        self.assertIn("another order", "\n".join(problems))
 
 
 #  这一格判不了的事（2026-10，判据不读源码之后）：
