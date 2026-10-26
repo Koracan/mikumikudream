@@ -5,18 +5,20 @@
 **Status:** ready-for-agent
 **Type:** task
 **Worktree:** `.dsh/wt/tc21c`（branch `test-cleanup/21c-spotcheck-c`）
-**Files:** `tests/test_113_the_viewport_entries_take_the_preview.py`、`tests/test_153_the_session_frame_and_its_device.py`、`tests/test_195_the_keymap_and_the_window_key.py`、`tests/test_102_command_phases.py`、`tests/test_124_session_actions_are_operators.py`、`tests/test_127_the_answer_says_it_refused.py`、`tests/test_134_the_port_declares_what_this_host_serves.py`、`tests/test_92_limits_and_preferences.py`、`tests/test_98_mcp_can_act.py`。其它文件禁止改。
+**Files:** `tests/test_113_the_viewport_entries_take_the_preview.py`、`tests/test_153_the_session_frame_and_its_device.py`、`tests/test_195_the_keymap_and_the_window_key.py`、`tests/test_102_command_phases.py`、`tests/test_124_session_actions_are_operators.py`、`tests/test_127_the_answer_says_it_refused.py`、`tests/test_134_the_port_declares_what_this_host_serves.py`、`tests/test_92_limits_and_preferences.py`、`tests/test_98_mcp_can_act.py`、`tests/test_97_mcp_skeleton.py`、`tests/test_141_a_run_keeps_no_window.py`。其它文件禁止改。
 **Depends on:** 无
 
 - 删判据自身的报告措辞（test_113 / test_127 / test_92）与 `"renderer"` / `"refusing:"` 这类散文；留值 / 标记 / 退出码。
 - 把"有且仅有 / 有序"改成 `assertIn`：test_113 的起点集合、test_102 的 extra 与 PHASE_NAMES、test_134 的 SHARED_OPS 与 INTERFACE_BLOCKS；test_124 的 `"<name>:"` 前缀改成读 `refusal_operator` 格。
 - test_195 的同义反复删；test_92 的 `field + "=" in raw` 改成解析 `[PORT]` 行再判键在。
 - 留 rc / status / 具名格 / 独立两面。
+- 同族扩围（验收前加进来）：`test_97` 与 `test_141` 里那两句 `[FAIL] mmdm-mcp: refusing:` needle 按 `test_98` 的同一处理——留 `[FAIL]` 标记与动词名，删掉 `refusing:` 这段措辞。
 
 **Acceptance:**
 - [x] `mise run build` 后 `mise run test --no-build --pattern 'test_113*|test_153*|test_195*|test_102*|test_124*|test_127*|test_134*|test_92_limits*|test_98*' -j 2` 绿。（4 趟全绿，见读数表）
 - [x] 至少两条改写反证（加一条相位 / 一条请求仍绿；删掉名字红）。五处改写各做了一组，见反证表。
 - [x] 只改上述文件；`## Readings` 写清删掉的覆盖与读数；提交并回报 branch + sha。
+- [x] 扩围：`mise run test --no-build --pattern 'test_97*|test_141*' -j 2` 两趟绿（81 条，见读数节）。
 
 ## Readings
 
@@ -71,6 +73,27 @@
 
 - test_113 那两条"合法改动"的读数要在这一栏里读：第三个预览加进 LEGAL 时 WORLD_START 也会一起长，所以旧的集合比较在那一格本来也是绿的（票面与审计 §5 第 1 行说的"红"在那一格不成立）；旧形状真正看不见的是"两个模式把起点报反"，改后点名到模式。
 
+### 扩围：test_97 / test_141（验收前加进来）
+
+同一趟跑法（`--no-build`、`-j 2`），exe-sha256 仍是 `3155e4bc…`：
+
+| 时刻（结果文件 `build/test-results/<时刻>-pattern-j2.txt`） | 树的状态 | cases | pass | fail | skip |
+|---|---|---:|---:|---:|---:|
+| `20261026T155642Z` | 扩围第 1 趟 | 81 | 81 | 0 | 0 |
+| `20261026T155733Z` | 扩围第 2 趟 | 81 | 81 | 0 | 0 |
+
+- 两句 needle 都住在已有的一条 subTest 臂里：用例数不因改写而变（没有新增用例，也没有空转的臂）。
+- 反证（驱动 `build/test-tmp/tc21c-ce/driver2.py`，只读 shim 的 stderr 与它的副本）：
+
+| 面 | 喂进去的 | 改前 | 改后 |
+|---|---|---|---|
+| test_97 缺 exe | 真拒绝（包里没有 mmdm.exe） | green | green |
+| | 同一句去掉 `[FAIL]` 标记 | RED | RED |
+| test_141 kill | 真拒绝（`kill now`） | green | green |
+| | 同一句去掉 `refusing:` | RED | green |
+| | 同一句去掉 `[FAIL]` 标记 | RED | RED |
+| | 拒绝不点名词（`too many arguments`） | green（旧 needle 只看程序名与 `refusing:`，看不见动词） | RED（点名缺的那个动词） |
+
 ### 删掉了哪一面覆盖，重新立的条件
 
 1. `test_113` `L271-273` / `L278-280` / `L320-322` / `L324-325`：删掉的是"红的理由行里要含那两个合法的预览名 / 含被抹掉的那个值 / 含 `exit_code`"——判的是判据自己那份报告的措辞。"喂另一臂的读数必须红"仍由同一条的 `assertTrue` 判，"拒绝少点一个合法值必须红"由逐值 `assertTrue` 判。重新立的条件：产品把拒绝或读数漂移的原因报成答案里的 code 格，那时判那一格的名字与值。
@@ -82,6 +105,7 @@
 7. `test_92` `L467-468`：删掉的是按判据自己消息里的 `state=` / `complete=` / `deferred=` 过滤——消息一改口径，这条就变成空转。同一件真事（快请求与长任务那一跑的 status 三格一致）改成拿两臂的 `status` 格直接比，覆盖没丢。
 8. `test_92` `L543-544`：删掉的是"红的理由行里含 `PREMISE_NOT_MET`"；"两轮读数落在同一 tick 时红的理由行里含 `PREMISE_NOT_MET`"由 `assertTrue(same_round, ...)` 判。重新立的条件：那条前提变成产品答案里的一格。
 9. `test_98` `L389` `[FAIL] mmdm-mcp: refusing:`：把整句 needle 换成两个值——`[FAIL]` 这个标记（`docs/build` 的格式）与拒绝身上那个动词名（`op` / `py` / `request`）。`refusing:` 与程序名的排布是措辞，不判。
+10. `test_97` `L343`：留 `[FAIL]` 这个标记；这一臂的拒绝点名的是缺的那一件（`mmdm.exe` 与它试过的位置，同一条里已有两句判），不点名动词，所以没有第二个值可留。`test_141` `L605`：同一句 needle 换成 `[FAIL]` + 动词名 `kill`——后者是真值，产品今天就在拒绝里点名它。重新立的条件：shim 把拒绝的种类（缺件 / 参数不对 / 找不到端口）报成一格。
 
 ### 与票面的出入
 
@@ -96,6 +120,5 @@
 
 ### 未决
 
-1. `test_97_mcp_skeleton` `L343` 与 `test_141_a_run_keeps_no_window` `L605` 仍带同一句 `[FAIL] mmdm-mcp: refusing:` needle，不在本票 Files 里，留给下一张票（同一把尺子：留 `[FAIL]` 与动词名）。
-2. 本票只跑了 pattern，没有快档 / 全量档 / 自检档读数。
+1. 本票只跑了 pattern：主 pattern 4 趟、扩围 pattern 2 趟（外加提交后一趟），没有快档 / 全量档 / 自检档读数。
 

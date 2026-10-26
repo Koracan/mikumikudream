@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是2 条英文句子断言（例如「has no bin」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。票 09 削过：删了7 条（6 条只做反证 + 1 条状态文档里已经没有窗口那一格的旧物已删）；留下的三十六条判的是无窗口那一份宿主、整条链、世界按输入重建、kill 一条命令与它的两个码。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
 票 15a 削过：删了 3 句产品判词（"no request op named"、"outside the driven range"、"were both given"）；退出码、refused / exit_code 与拒绝里点名的算子仍在判。
+票 21c：把「拒绝那一行逐字含 [FAIL] mmdm-mcp: refusing:」换成两个值 —— [FAIL] 这个标记（docs/build 的格式）与动词名 kill；
+refusing: 与程序名的排布是措辞，不判。重新立的条件：shim 把拒绝的种类报成一格。
 """
 import os
 import sys
@@ -602,7 +604,10 @@ class TheKillVerbIsOneCommandOnTheWireTest(unittest.TestCase):
                     self.assertEqual(proc.returncode, 2, "%s is not a refusal (rc=%r): %s"
                                      % (argv, proc.returncode, fold(as_text(proc.stderr))))
                     self.assertEqual(proc.stdout, b"", "%s wrote to stdout while refusing" % argv)
-                    self.assertIn("[FAIL] mmdm-mcp: refusing:", as_text(proc.stderr), fold(as_text(proc.stderr)))
+                    text = as_text(proc.stderr)
+                    self.assertIn("[FAIL]", text, fold(text))
+                    self.assertIn(argv[0], text,
+                                  "%r is refused without naming the verb it refused: %s" % (argv, fold(text)))
             self.assertEqual(stub.requests, [], "a refused kill still went on the wire: %r" % stub.requests)
 
     def test_a_kill_request_with_an_extra_field_is_the_ports_business(self):
