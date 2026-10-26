@@ -4,7 +4,6 @@
 票 03 削过：三条读数（[STEP] / [VIEWPORT] / [TIME-VIEW]）与批身份改成按具名格取，产品合法加一格不再让整个模块红；删了帮助与声明两向对账、会话账「读一次零行、做一次一行」的同义反复、以及措辞断言（播放、越界帧、离屏账、真窗口的上传次数那句）。重新立的条件：那些措辞变成答案里的具名格（例如一次拒绝的 cause），或产品自报一次调用该落几行账的形状。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-import hashlib
 import os
 import re
 import subprocess
@@ -23,7 +22,6 @@ import tmp_root
 
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
-FIXTURE_BONES = 4
 BONE_PIVOT = 1
 FIXTURE_END = 40
 
@@ -84,7 +82,6 @@ VIEWPORT_CELLS = ("viewport", "viewport_at", "session_frame", "scene_frame", "sc
                   "upload_frame", "upload_vertex_bytes", "dirty", "ledger", "flushed")
 TIME_VIEW_CELLS = ("cursor", "frame", "session_frame", "matched", "start", "end", "load_end", "playing",
                    "has_session", "rows", "zoom", "scroll", "filter_all", "line_x", "cache", "error")
-ACTION_CELLS = ("found", "objectName", "menu", "command", "ticket", "label")
 GUI_VIEWPORT_CELLS = ("requested", "backend")
 
 #   [STEP] 那一格是"这一次输入怎么写的"：--op 那条路交一个动词串，脚本那条路交算子名加参数（可能带空格）。
@@ -92,7 +89,6 @@ GUI_VIEWPORT_CELLS = ("requested", "backend")
 STEP_HEAD = re.compile(r"^\[STEP\] window op (?P<index>-?\d+) (?P<op>.*?) (?=ok=)")
 VIEWPORT_HEAD = re.compile(r"^\[VIEWPORT\] window op (?P<index>-?\d+) ")
 TIME_VIEW_HEAD = re.compile(r"^\[TIME-VIEW\] window op (?P<index>-?\d+) ")
-ACTION_HEAD = re.compile(r"^\[OK\]\s+window action (?P<name>\S+) ")
 GUI_VIEWPORT_HEAD = re.compile(r"^\[OK\] gui viewport: ")
 PROBE_INFO = re.compile(
     r"^\[INFO\] gui window probe: platform=(?P<platform>\S+) window=(?P<window>\S+) "
@@ -114,7 +110,6 @@ BATCH_NUMBERS = re.compile(
 STEP_SIG = re.compile(r"^\[STEP\] ")
 VIEWPORT_SIG = re.compile(r"^\[VIEWPORT\] ")
 TIME_VIEW_SIG = re.compile(r"^\[TIME-VIEW\] ")
-ACTION_SIG = re.compile(r"^\[OK\]\s+window action ")
 
 
 # 会落产物的 op 不进账：第二次调用要的是新产物。
@@ -337,10 +332,6 @@ def smoke_viewport_size(proc):
         if match:
             return int(match.group("width")), int(match.group("height"))
     return None
-
-
-def actions(proc):
-    return _line_map(proc, ACTION_SIG, ACTION_HEAD, ACTION_CELLS, key="name")
 
 
 def gui_viewport_cells(proc):
