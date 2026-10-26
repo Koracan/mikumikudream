@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是2 条英文句子断言（例如「has no bin」），1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。票 09 削过：删了7 条（6 条只做反证 + 1 条状态文档里已经没有窗口那一格的旧物已删）；留下的三十六条判的是无窗口那一份宿主、整条链、世界按输入重建、kill 一条命令与它的两个码。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+票 15a 削过：删了 3 句产品判词（"no request op named"、"outside the driven range"、"were both given"）；退出码、refused / exit_code 与拒绝里点名的算子仍在判。
 """
 import os
 import sys
@@ -181,9 +182,6 @@ class TheWindowlessHostServesTheSharedHalfOnlyTest(unittest.TestCase):
                                  % (op, answer.get("exit_code")))
                 sentence = answer.get("refusal") or ""
                 self.assertIn(op, sentence, "the refusal line does not name %r: %s" % (op, fold(sentence)))
-                self.assertIn("no request op named", sentence,
-                              "%s is not refused as a request this host does not take (it is in the table"
-                              " but refuses): %s" % (op, fold(sentence)))
 
     def test_the_refusal_reports_the_same_list_the_status_reports(self):
         served = self.status.get(SERVES_CELL) or []
@@ -456,13 +454,11 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
                       text_of(bogus_proc), text_of(bogus_proc))
         far, _d2, _s2, _p2 = seam_probe("far", "gravity", frame=99)
         self.assertEqual(far.returncode, 1, text_of(far))
-        self.assertIn("outside the driven range", text_of(far), text_of(far))
         alone, _d3, _s3, _p3 = seam_probe("alone", None, extra=["--inject_input_frame", "2"])
         self.assertEqual(alone.returncode, 1, text_of(alone))
         self.assertIn("--inject_input_frame needs --inject_input_change", text_of(alone), text_of(alone))
         stacked, _d4, _s4, _p4 = seam_probe("stacked", "gravity", extra=["--inject_substep", "bad-range"])
         self.assertEqual(stacked.returncode, 1, text_of(stacked))
-        self.assertIn("were both given", text_of(stacked), text_of(stacked))
 
 
 class TheWorldProvesHowFarTheFrameAdvancedTest(unittest.TestCase):

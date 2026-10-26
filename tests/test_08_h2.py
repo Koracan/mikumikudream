@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是1 条英文句子断言（例如「exit code policy: H1 and H2」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-第四刀（票 07）：删掉的十二条是同一件坏事的形状变体 —— "没跑"的九种输入塌成三条（无文件、executed=false 却带 PASS、坏 JSON），退出码政策留"H2 失败仍 rc0"与"开关打开时未执行 rc1"两条，查找位置留"清单目录压过 cwd"与"cwd 兜底"两条。重新立变形输入的条件：某一种输入走的是另一条读侧路径。"""
+第四刀（票 07）：删掉的十二条是同一件坏事的形状变体 —— "没跑"的九种输入塌成三条（无文件、executed=false 却带 PASS、坏 JSON），退出码政策留"H2 失败仍 rc0"与"开关打开时未执行 rc1"两条，查找位置留"清单目录压过 cwd"与"cwd 兜底"两条。重新立变形输入的条件：某一种输入走的是另一条读侧路径。
+票 15a 削过：删了 3 条措辞（"not executed" 两处、报告里那句 "exit code policy: H1 and H2"）；H2 的 status / executed / ok 与退出码仍在判。重新立的条件：政策那句话变成清单里的一格。"""
 import json
 import os
 import shutil
@@ -146,7 +147,6 @@ class H2ExecutedTest(H2Case):
         text = run_mmdm("report", "--artifacts", os.path.join(directory, "manifest.json")).stdout
         self.assertIn("H2 PASS", text)
         self.assertIn("synthetic", text)
-        self.assertNotIn("not executed", text)
         self.assertNotIn("NOT_EXECUTED", text)
 
     def test_a_hand_written_h2_json_flips_the_state(self):
@@ -201,9 +201,6 @@ class H2ExitCodePolicyTest(H2Case):
         self.assertEqual(document["h2"]["status"], "NOT_EXECUTED")
         self.assertEqual(document["h1"]["verdict"], "PASS")
         self.assertIs(document["ok"], False)
-        text = run_mmdm("report", "--artifacts", os.path.join(directory, "manifest.json"), "--require-h2", "1").stdout
-        self.assertIn("exit code policy: H1 and H2", text)
-        self.assertIn("not executed", text)
 
 
 class H2PathTest(H2Case):

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""第四刀（票 07）：删掉的十二条是"同一帧换一条路算出来还是同样的字节"这一件坏事的四个路径变体（留三路一致与 cache hit 两条）、一条 edit 数据的重演、三条 CLI 旧旗标与形状判据（旧物已删）、两条把探针十步逐行钉住的控件序列，以及窗口 PNG 与 smoke 契约两条（截图与控件各有自己的模块）。重新立控件序列的条件：它变成控件自报的读数格。"""
+"""第四刀（票 07）：删掉的十二条是"同一帧换一条路算出来还是同样的字节"这一件坏事的四个路径变体（留三路一致与 cache hit 两条）、一条 edit 数据的重演、三条 CLI 旧旗标与形状判据（旧物已删）、两条把探针十步逐行钉住的控件序列，以及窗口 PNG 与 smoke 契约两条（截图与控件各有自己的模块）。重新立控件序列的条件：它变成控件自报的读数格。
+票 15a 削过：删了 4 句判词（"edit data"、回到第 2 帧两次数值不同那句、缓存交了别的帧那句、"is not in [start, end]"）；退出码、wrote_edit 的帧、frame_mismatch / cache_mismatch 与两份摘要仍在判。重新立的条件：这些各给出具名的格。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import hashlib
 import json
@@ -360,12 +361,9 @@ class EditDataTest(unittest.TestCase):
         self.assertEqual(data["edit_records_after"], 1)
         wrote = [s for s in data["requests"] if s["wrote_edit"]]
         self.assertEqual([s["frame"] for s in wrote], [2])
-        self.assertIn("edit data", text_of(proc))
         self.assertTrue(any(s["frame_mismatch"] for s in data["requests"]),
                         "not one request reports frame_mismatch although frame 2 came out different"
                         " the second time: %s" % text_of(proc))
-        self.assertIn("after going back to frame 2 the computed bytes differ from the FIRST time"
-                      " this frame was reached", text_of(proc))
 
 
 class CacheCorruptionProofTest(unittest.TestCase):
@@ -374,8 +372,6 @@ class CacheCorruptionProofTest(unittest.TestCase):
                                    env={"MMDM_TIMELINE_CACHE_CORRUPT": "off-by-one"})
         self.assertEqual(proc.returncode, 1, "handing back the previous frame from the cache did not go red: %s" % text_of(proc))
         self.assertIsNotNone(data)
-        text = text_of(proc)
-        self.assertIn("the frame cache handed back the data of ANOTHER frame", text)
         self.assertTrue(any("$MMDM_TIMELINE_CACHE_CORRUPT=off-by-one" in line and "TEST INJECTION" in line
                             for line in data["log"]),
                         "no line named that this is a test injection with a [WARN] while the injection was in effect "
@@ -421,7 +417,6 @@ class CliDisciplineTest(unittest.TestCase):
         self.assertEqual(data["end_frame"], 5)
         proc_bad, _ = timeline_dump("end-bad", "--end", "5", "--scrub", "6")
         self.assertEqual(proc_bad.returncode, 1)
-        self.assertIn("is not in [start, end]", text_of(proc_bad))
 
     def test_bad_scrub_syntax_is_rc2(self):
         for value in ("-1", "1,,2", "abc", ""):

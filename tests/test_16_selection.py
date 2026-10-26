@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是5 条英文句子断言（例如「got --op twice」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-第四刀（票 08）：删掉的四条是 —— 八种 handle 互不相同的元前提、入口 help 的参数表与算子文法（措辞与拼法）、一个旧拼法的旗标已不被接受（旧物已删）、以及 smoke 契约（test_60 留着同一条）。重新立 help 的条件：参数表变成机器消费的出口。"""
+第四刀（票 08）：删掉的四条是 —— 八种 handle 互不相同的元前提、入口 help 的参数表与算子文法（措辞与拼法）、一个旧拼法的旗标已不被接受（旧物已删）、以及 smoke 契约（test_60 留着同一条）。重新立 help 的条件：参数表变成机器消费的出口。
+票 15a 削过：删了 4 句判词（两处 "correct verdict"、"is NOT the same result"、算子日志里的 "interactive entry"）；退出码、注入变量名、transform_sha256 与写回那一组格仍在判。重新立的条件：写回路径以一格写明它走的是哪个入口。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import hashlib
 import json
@@ -311,7 +312,6 @@ class PickTest(unittest.TestCase):
         self.assertEqual(code, 1, named)
         self.assertIn("MMDM_PICK_IGNORE_MARKER", named,
                       "the injection was caught but the answer does not name that variable: " + named)
-        self.assertIn("correct verdict", named)
 
     def test_nearest_bone_injection_is_caught_and_named(self):
         #   (100, 100) 一个标记都不在：正确判法是"没命中"，而注入恒返回最近的那一根骨。
@@ -321,7 +321,6 @@ class PickTest(unittest.TestCase):
         self.assertEqual(code, 1, named)
         self.assertIn("MMDM_PICK_NEAREST_BONE", named,
                       "the injection was caught but the answer does not name that variable: " + named)
-        self.assertIn("correct verdict", named)
 
 
 class DragMathTest(unittest.TestCase):
@@ -518,7 +517,6 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
         proc = run_gui(*argv, env={"MMDM_GIZMO_WIDGET_CORRUPT": "off-by-one-pixel"})
         text = text_of(proc)
         self.assertEqual(proc.returncode, 1, text)
-        self.assertIn("is NOT the same result", text)
         self.assertIn("transform_sha256", text)
 
 
@@ -582,8 +580,6 @@ class WriteBackSeamTest(unittest.TestCase):
             self.assertTrue(edit["ok"])
             self.assertTrue(edit["wrote_edit"])
             self.assertTrue(edit["changed"])
-            self.assertIn("interactive entry", edit["log"],
-                          "the operator log has no interactive-entry line -- this seam may go through execute (the CLI path)")
             self.assertGreater(edit["product_bytes"], 0, "the write-back succeeded but there are no product bytes")
             self.assertEqual(len(edit["product_sha256"]), 64, "the product bytes have no sha256")
             self.assertEqual(edit["product_error"], "")

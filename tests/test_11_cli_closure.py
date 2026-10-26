@@ -7,6 +7,7 @@
 
 票 05 削过：原来这里钉的是1 条英文句子断言（例如「does not match」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 票 18 削过：三条算子各判一次「两条前端产出的字节相同」收成一条（collapse 那份 VMD）；operator 失败的码相同、InvalidParams 的码与句子相同是同一件坏事的第二、第三次判决；示例脚本那一族（端到端命名四个 step、mise file task 的 shebang/#MISE、源码里不许出现盘符与 UNC、脚本放在 tools/ 下、三条按 step 号当退出码的失败、CLI-only 副本）判的是 tools/ 下那份脚本怎么写的措辞与实现形状，一并删。重新立的条件：示例脚本的入口变成产品面（进包、或它自己的 step 编号进答案的格子）。
+票 15a 改过：脚本自报的那一行不再整行判，改成取 operator 与 ok 两格；两条前端的产物字节仍逐字节相同。
 """
 import os
 import re
@@ -116,7 +117,12 @@ class OperatorDualPathTest(unittest.TestCase):
             "mmdm.execute_operator('collapse', model=%r, motion=%r, bindings=%r, output=%r)"
             % (LEG_PMX, LEG_VMD, graph, py_vmd)))
         self.assertEqual(py.returncode, 0, py.stdout + py.stderr)
-        self.assertIn("[driver] operator=collapse ok=True", py.stdout)
+        driver = dict(part.split("=", 1) for part in text_after(py.stdout, "[driver] ").split())
+        self.assertEqual(driver.get("operator"), "collapse",
+                         "the python front ran %r, not the operator the CLI ran: %s"
+                         % (driver.get("operator"), py.stdout))
+        self.assertEqual(driver.get("ok"), "True",
+                         "the python front reported ok=%r: %s" % (driver.get("ok"), py.stdout))
         self.assertEqual(read_bytes(cli_vmd), read_bytes(py_vmd),
                          "the baked VMDs of the two paths are not the same bytes")
 

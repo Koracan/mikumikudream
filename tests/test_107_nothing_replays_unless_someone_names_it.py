@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 17：删了 6 条。四条把读数造坏（身份格两个方向、什么都没改的那条命令却动了批、光标移动却让世界跑了、光标移动却答了世界的帧号）是弄坏内部读法的反证，红记在票 17 的注入表里；「没改任何东西的那条命令之后具名读数逐字节相同」与「那一拍的相位账没动」是同一件事；「两次没改动的命令之后窗口仍留着那一帧与那份读数」是同一件事在窗口路径上的重演。重新立的条件：那四条反证的坏法改成产品级（改盘上的字节或答案里的值）。"""
+"""票 17：删了 6 条。四条把读数造坏（身份格两个方向、什么都没改的那条命令却动了批、光标移动却让世界跑了、光标移动却答了世界的帧号）是弄坏内部读法的反证，红记在票 17 的注入表里；「没改任何东西的那条命令之后具名读数逐字节相同」与「那一拍的相位账没动」是同一件事；「两次没改动的命令之后窗口仍留着那一帧与那份读数」是同一件事在窗口路径上的重演。重新立的条件：那四条反证的坏法改成产品级（改盘上的字节或答案里的值）。
+票 15a 改过：越界拒绝不再整句判，改成读它点名的 [start, end] 两个端点值，与这趟走到过的帧比（越界帧仍必须在那个区间外）。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import os
@@ -63,6 +64,7 @@ HEX64 = re.compile(r"^[0-9a-f]{64}$")
 BATCH_IDENTITY = re.compile(
     r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:\d+/instances:\d+"
     r"/vertices:\d+/indices:\d+$")
+LIVE_RANGE = re.compile(r"\[start, end\] = \[(?P<low>-?\d+), (?P<high>-?\d+)\]")
 EDIT_VERSION = re.compile(r"^frame:-?\d+/start:-?\d+/preview:[a-z-]+/sequence:\d+/edit:(?P<edit>\d+)/")
 EDIT_COMPONENT = "py"
 EDIT_VALUE = 12.3456789
@@ -519,8 +521,19 @@ class InExportPreviewNothingReplaysUnlessSomeoneNamesItTest(unittest.TestCase):
         self.assertFalse(answer.get("ok"), "an out-of-range cursor move was not refused: %s"
                          % fold(json.dumps(answer)))
         said = str(answer.get("text") or "") + str(answer.get("traceback") or "")
-        self.assertIn("not in [start, end]", said,
-                      "the refusal does not name the range it judged: %s" % fold(json.dumps(answer)))
+        named = LIVE_RANGE.search(said)
+        self.assertIsNotNone(named, "the refusal does not name the two ends of the range it judged: %s"
+                             % fold(json.dumps(answer)))
+        low, high = int(named.group("low")), int(named.group("high"))
+        self.assertLessEqual(low, min(CURSOR_WALK),
+                             "the refusal names a live range that starts after %d, a frame this walk landed on"
+                             " (%d): %s" % (min(CURSOR_WALK), low, fold(said)))
+        self.assertGreaterEqual(high, max(CURSOR_WALK),
+                                "the refusal names a live range that ends before %d, a frame this walk landed"
+                                " on (%d): %s" % (max(CURSOR_WALK), high, fold(said)))
+        self.assertGreater(OUT_OF_RANGE_FRAME, high,
+                           "the refusal names a range holding the frame it refused (%d): %s"
+                           % (OUT_OF_RANGE_FRAME, fold(said)))
         self.assertTrue(answer.get("refused"), "the refusal is not marked as a refusal: %s"
                         % fold(json.dumps(answer)))
         before = self.out_of_range_before.get("state") or {}
