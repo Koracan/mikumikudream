@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""削过（票 11）：删掉的是同一件坏事在第二条入口上的重演（鼠标那一臂的 ik-off 拒绝）与注入缝自己的拼错处理（is not recognised 是措辞）。重新立：那条拒绝只在鼠标那一臂上成立。"""
+"""削过（票 11）：删掉的是同一件坏事在第二条入口上的重演（鼠标那一臂的 ik-off 拒绝）与注入缝自己的拼错处理（is not recognised 是措辞）。重新立：那条拒绝只在鼠标那一臂上成立。
+
+削过（票 15c）：两处拒绝里的 NOTHING was written 改成读 ik_graph_taken_over 那一格（=0）；那句措辞不再判。"""
 import json
 import math
 import os
@@ -255,7 +257,8 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertTrue(result["takeover_refused"], "the frame with IK off was not refused by name")
         self.assertTrue(result["takeover_ik_off"])
         self.assertIn("SWITCHED OFF", result["takeover_problem"])
-        self.assertIn("NOTHING was written", result["takeover_problem"])
+        self.assertEqual(dump["ik_graph_taken_over"], 0,
+                         "the refused frame was handed to the takeover table anyway")
         self.assertIn(IK_BONE, result["takeover_problem"])
         self.assertIn("frame %d" % OFF_FRAME, result["takeover_problem"])
         self.assertFalse(result["edit"]["attempted"], "the refused run handed the key to the operator anyway")
@@ -298,7 +301,8 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         result = dump["results"][2]
         self.assertTrue(result["takeover_refused"], "the rotation handle holding the IK bone was not picked by name")
         self.assertIn("ROTATE handle", result["takeover_problem"])
-        self.assertIn("NOTHING was written", result["takeover_problem"])
+        self.assertEqual(dump["ik_graph_taken_over"], 0,
+                         "the refused rotation handle still wrote a takeover entry")
         self.assertFalse(result["edit"]["attempted"], "the refused run wrote keys anyway")
         self.assertTrue(dump["edit_unchanged"])
         self.assertFalse(result["upload_changed"])

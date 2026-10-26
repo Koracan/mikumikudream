@@ -8,6 +8,8 @@
 check_skill_doc / check_control_port_doc / check_text_files / check_required）：不合格的包根本打不出来，
 测试不再抄第二遍。重新立的条件：打包器不再做那几条对账，或者这些字节开始从打包器之外的地方进包。
 票 19：删了 3 条（「包内能找到目录」与「目录逐字节进了包」是同一件事、把 package_languages 打上补丁的那种反证、白名单两侧收成一条）。重新立的条件：那三份文本开始从打包器之外的地方进包。
+
+削过（票 15c）：删了 render_env(None) 那句 name the language；不点名语言是缺陷这件事仍由抛 ValueError 判。重新立的条件：异常带一个具名的原因码。
 """
 import io
 import os
@@ -348,10 +350,8 @@ class EveryLanguageIsRenderedExplicitlyTest(unittest.TestCase):
                          "the shared purified environment may not carry a language / a locale: %r" % leaked)
 
     def test_a_render_without_a_named_language_is_a_defect(self):
-        with self.assertRaises(ValueError) as caught:
+        with self.assertRaises(ValueError):
             common.render_env(None)
-        self.assertIn("name the language", str(caught.exception),
-                          "rendering without naming it => those bytes follow the locale of the build machine: %s" % caught.exception)
 
     def test_a_named_render_ignores_the_build_machine_locale(self):
         hostile = dict(self.HOSTILE)

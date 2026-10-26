@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""票 19：删了 7 条（自造 census 字典的反证、行数与帧号的深挖、/1 schema 与升版那对、零改动的 ingest 块、README 的措辞与字节表、内存里改一个字节的反证）：字节已由 sha256 与 census 两向钉住，深挖与措辞是副本；红路径改记在票 19 的注入表（翻转一份真 provenance 的那个字节）。重新立的条件：oracle 语料开始从打包之外的另一条路进树。"""
+"""票 19：删了 7 条（自造 census 字典的反证、行数与帧号的深挖、/1 schema 与升版那对、零改动的 ingest 块、README 的措辞与字节表、内存里改一个字节的反证）：字节已由 sha256 与 census 两向钉住，深挖与措辞是副本；红路径改记在票 19 的注入表（翻转一份真 provenance 的那个字节）。重新立的条件：oracle 语料开始从打包之外的另一条路进树。
+
+削过（票 15c）：删了三句判词（disagrees with the bookkeeping / does not match / holds nothing but camera keys）；三条红路径仍由 problems 非空、退出码非 0 与不留产物判。重新立的条件：拒绝把成因做成答案里的一格。"""
 import json
 import os
 import shutil
@@ -173,7 +175,6 @@ class IngestZeroEditTest(unittest.TestCase):
                     handle.write(blob)
                 problems = t28.census_problems(root, status)
                 self.assertTrue(problems, "%s: one digit was flipped yet it did not go red => this pin is void" % name)
-                self.assertIn("disagrees with the bookkeeping", " ".join(problems), name)
                 with open(target, "rb") as handle:
                     blob = bytearray(handle.read())
                 blob[len(blob) // 2] ^= 0x01
@@ -184,7 +185,6 @@ class IngestZeroEditTest(unittest.TestCase):
                 tmp, source=os.path.join(ORACLE, "append-translate", "provenance.json"))
             problems, _, _ = oc.check_all_provenances(root, FIXTURES)
             self.assertTrue(problems, "the read-side threshold did not catch the modified pin")
-            self.assertIn("does not match", " ".join(problems))
 
 
 class AuthoredCameraWitnessTest(unittest.TestCase):
@@ -250,11 +250,8 @@ class AuthoredCameraWitnessTest(unittest.TestCase):
                            "--format", "json", "--rewrite", rewrite)
         text = (process.stdout or "") + (process.stderr or "")
         self.assertNotEqual(process.returncode, 0, "a motion carrying bone keys was let through => the 'camera-only' criterion is empty:\n" + text)
-        self.assertIn("holds nothing but camera keys", text,
-                      "the refusal has to say why the motion is out of scope (a camera action holds "
-                      "nothing but camera keys)")
         self.assertFalse(os.path.exists(rewrite), "a refusal must leave no artifact: %s" % rewrite)
-        print("[REFUSE] %s: rc=%d and it names the reason (no artifact)" % (os.path.basename(victim), process.returncode))
+        print("[REFUSE] %s: rc=%d (no artifact)" % (os.path.basename(victim), process.returncode))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
