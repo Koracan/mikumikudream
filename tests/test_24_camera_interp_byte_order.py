@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""票 18 削过：真 MMD 默认块那一条（默认块是回文的，判不出顺序，且它钉的是那两个文件的 sha256 —— 冻结的旧录制 pin）、两条只判这份文件里两个 Python 打包函数判别力的自检、写侧「默认组等于金标」那一条（与「六组都按 mmd_tools 顺序」同一事实）；两个真文件的 sha256 断言也从留下的那一条里去掉了。重新立的条件：有一份真 MMD 产物带非回文的默认块，或真资产的来源需要用摘要钉住（那是打包清单的事）。"""
+"""票 18 削过：真 MMD 默认块那一条（默认块是回文的，判不出顺序，且它钉的是那两个文件的 sha256 —— 冻结的旧录制 pin）、两条只判这份文件里两个 Python 打包函数判别力的自检、写侧「默认组等于金标」那一条（与「六组都按 mmd_tools 顺序」同一事实）；两个真文件的 sha256 断言也从留下的那一条里去掉了。
+
+票 03 换了 B 段的输入，射程跟着换：那 24 字节不再由生成器的 7 份老样机供给（它们的相机键是配方写出来的，配方与整套重造机制一起退场），改由 fixtures/specs/camera-track.spec 写出来的一份相机 vmd 供给 —— 相机段从这一票起有规格可写，六个组在规格里逐键显式写出。所以本文件的射程是：这份规格写出的三个相机键、每键 24 字节里六组各四字节，是否就是 mmd_tools 的打包次序（x1,x2,y1,y2）。削掉的是「那一批老样机的相机键」：它们不再有写侧，判据对着它们点头等于对着历史点头。
+
+期望值仍是本文件里手抄的那张曲线表（语义次序 x1,y1,x2,y2，与 io 的 VmdBezier 同序），不是从规格里读出来的：读出来就判不出写侧把数挪了格子。反证打在规格上 —— 改掉 camera-track.spec 里某组曲线的一个数，写出来的那四字节就不再等于这张表，读数点名第几个键、哪一组、组内第几字节。规格写出的另外 37 字节（距离、位置、旋转、视角、投影）与键的次序不在这里判，由 test_233_the_camera_section_enters_the_spec.py 判。
+
+重新立的条件：有一批新的相机段字节需要一个写侧判据，或 mmd_tools 的次序变了。"""
 
 import os
 import shutil
@@ -45,20 +51,20 @@ MMD_DEFAULT_GROUP = bytes((20, 107, 20, 107))
 LEGACY_INTUITIVE_GROUP = bytes((20, 20, 107, 107))
 DEFAULT_CURVE = (20, 20, 107, 107)
 
-FIXTURE_CAMERA_CURVES = [
+SPECS = os.path.join(ROOT, "fixtures", "specs")
+CAMERA_SPEC = "camera-track"
+
+# 这张表手抄自 fixtures/specs/camera-track.spec 的三个相机键、每键六组，次序是 VmdBezier 自己的
+# (x1, y1, x2, y2)（规格与 io 的格子同序）；转置成文件里的 (x1, x2, y1, y2) 正是下面 mmd_tools_pack 与这条
+# 判据要判的事。不从规格里读：读出来就判不出写侧把数挪了格子。
+CAMERA_TRACK_CURVES = [
     [DEFAULT_CURVE, DEFAULT_CURVE, DEFAULT_CURVE, DEFAULT_CURVE, (12, 44, 88, 100), DEFAULT_CURVE],
     [(8, 12, 96, 100), (30, 5, 118, 90), DEFAULT_CURVE, (64, 8, 95, 96), (12, 44, 88, 100), (100, 2, 8, 120)],
     [DEFAULT_CURVE, DEFAULT_CURVE, (40, 60, 60, 40), DEFAULT_CURVE, (126, 1, 1, 126), DEFAULT_CURVE],
 ]
-FIXTURE_VMDS = [
-    "single-body-drop.vmd",
-    "single-joint-pendulum.vmd",
-    "chain-hang.vmd",
-    "single-leg-ik.vmd",
-    "append-chain.vmd",
-    "collision-pair.vmd",
-    "pmx21-soft-body.vmd",
-]
+
+# io 的 VmdCameraChannel 那六格：读数的组名就是它们。
+GROUP_NAMES = ("x", "y", "z", "rotation", "distance", "fov")
 
 
 def read_bytes(path):
@@ -108,6 +114,29 @@ def semantic_groups_of(interp):
     return [(g[0], g[2], g[1], g[3]) for g in groups_of(interp)]
 
 
+def interp_problems(keys, curves):
+    """逐键逐组把 24 字节与 mmd_tools 的次序对一遍：空 = 一致；否则每条点名键、帧号、组与组内第几字节。"""
+    problems = []
+    for index, key in enumerate(keys):
+        if index >= len(curves):
+            problems.append("camera key %d (frame %d) has no declared curve group in the table of this test" %
+                            (index, key["frame"]))
+            continue
+        interp = key["interp"]
+        for group, name in enumerate(GROUP_NAMES):
+            expected = mmd_tools_pack([curves[index][group]])
+            at = group * 4
+            got = interp[at:at + 4]
+            if got == expected:
+                continue
+            differ = ",".join(str(at + i) for i in range(4) if got[i:i + 1] != expected[i:i + 1])
+            problems.append(
+                "camera key %d (frame %d): group %s, bytes %d..%d of the 24: expected %s, got %s"
+                " (the bytes that differ: %s)" % (index, key["frame"], name, at, at + 3, hexx(expected), hexx(got),
+                                                  differ))
+    return problems
+
+
 class CameraInterpByteOrderTest(unittest.TestCase):
     def test_real_mmd_x_tweak_changes_only_group_0_contiguously(self):
         path = mmd_authored(*CAM_AUTHORED_2_REL)
@@ -126,7 +155,8 @@ class CameraInterpByteOrderTest(unittest.TestCase):
         keys = camera_keys(mmd_authored(*CAM_AUTHORED_2_REL))
         self.assertEqual(semantic_groups_of(keys[1]["interp"])[0], (0, 127, 127, 0))
 
-    """B. 我们的写侧（走 generate_fixtures 这个 CLI 门）。"""
+class OurCameraWriterTest(unittest.TestCase):
+    """B. 我们的写侧（走 generate_fixtures 这个 CLI 门，输入是 fixtures/specs 的那一份相机规格）。"""
 
     @classmethod
     def setUpClass(cls):
@@ -134,26 +164,21 @@ class CameraInterpByteOrderTest(unittest.TestCase):
             raise unittest.SkipTest("there is no build/mmdm.exe (run mise run build first)")
         shutil.rmtree(WORK, ignore_errors=True)
         os.makedirs(WORK, exist_ok=True)
-        proc = subprocess.run([MMDM, "generate_fixtures", "--output-dir", WORK],
+        proc = subprocess.run([MMDM, "generate_fixtures", "--spec-dir", SPECS, "--output-dir", WORK],
                               capture_output=True, text=True, encoding="utf-8", errors="replace")
         if proc.returncode != 0:
-            raise AssertionError("generate_fixtures failed: %s%s" % (proc.stdout, proc.stderr))
+            raise AssertionError("generate_fixtures --spec-dir failed: %s%s" % (proc.stdout, proc.stderr))
 
     def test_our_writer_packs_all_six_camera_groups_in_mmd_tools_order(self):
-        checked = 0
-        for name in FIXTURE_VMDS:
-            keys = camera_keys(os.path.join(WORK, name))
-            self.assertEqual(len(keys), len(FIXTURE_CAMERA_CURVES), name + " camera key count")
-            for index, key in enumerate(keys):
-                expected = mmd_tools_pack(FIXTURE_CAMERA_CURVES[index])
-                self.assertEqual(hexx(key["interp"]), hexx(expected),
-                                 "%s: the 24 bytes of camera key %d (frame %d): expected %s, got %s" %
-                                 (name, index, key["frame"], hexx(expected), hexx(key["interp"])))
-                checked += 1
-        self.assertGreater(checked, 0, "do the samples carry no camera keys any more? see the note of this case (plan 21.5 action 1)")
+        keys = camera_keys(os.path.join(WORK, CAMERA_SPEC + ".vmd"))
+        self.assertEqual(len(CAMERA_TRACK_CURVES), len(keys),
+                         "the camera motion this spec writes does not carry the three keys it declares")
+        problems = interp_problems(keys, CAMERA_TRACK_CURVES)
+        self.assertEqual([], problems, "our writer did not pack the six camera groups in the mmd_tools order:\n" +
+                         "\n".join(problems))
 
-    """C. 判别力自检（反证）。"""
 
+class TheIoRoundTripTest(unittest.TestCase):
     """D. 读写互为逆（写 -> load_motion_file 读 -> 逐字段相同），由 io 自检钉。"""
 
     @unittest.skipUnless(os.path.isfile(IO_SELFTEST), "it needs build/mmdm_io_selftest.exe")

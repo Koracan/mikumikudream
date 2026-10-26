@@ -32,6 +32,7 @@ enum class FieldKind : std::uint8_t {
     kText,
     kChoice,
     kBone,
+    kBezier,
 };
 
 struct Choice {
@@ -72,6 +73,7 @@ struct RecordElement {
     io::PmxBone bone;
     io::PmxMaterial material;
     io::VmdBoneKey bone_key;
+    io::VmdCameraKey camera_key;
     QuadParams quad;
 };
 
@@ -80,6 +82,8 @@ struct RecordRow {
     FieldTable fields;
     void *(*open)(SpecFile &spec, RecordElement &element);
     bool (*close)(SpecFile &spec, RecordElement &element, std::string *why);
+    // 一行的每一格都必须被写出来：相机键的六组曲线不是由 POD 的默认值兜底的，缺一组就是一行说不全的记录。
+    bool complete;
 };
 
 struct SpecFile {
