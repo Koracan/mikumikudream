@@ -22,7 +22,7 @@
 
 ## Readings
 
-分支 `test-cleanup/16-golden`。`mise run build` 退出 0。验收跑两次全绿：`build/test-results/20261026T154322Z-pattern-j2`、`20261026T154614Z-pattern-j2`，各 `cases=36 passed=36 failed=0`；提交后在干净树上再跑一次 `20261026T154828Z-pattern-j2`（`dirty=no`，`@238c47c9`）同样 `cases=36 passed=36`；模块计数 test_03_start_frame_semantics 2 / test_04_eval 14 / test_05_physics 13 / test_55_fixture_shape 7。
+分支 `test-cleanup/16-golden`。`mise run build` 退出 0。验收跑两次全绿：`build/test-results/20261026T154322Z-pattern-j2`、`20261026T154614Z-pattern-j2`，各 `cases=36 passed=36 failed=0`；提交后在干净树上再跑一次 `20261026T154828Z-pattern-j2`（`dirty=no`，`@238c47c9`）同样 `cases=36 passed=36`；模块计数 test_03_start_frame_semantics 2 / test_04_eval 14 / test_05_physics 13 / test_55_fixture_shape 7。第二刀（删平均半周期带，见未决 4）之后单跑 `--pattern 'test_05_physics*' -j 2`：`20261026T155520Z-pattern-j2` `cases=13 passed=13`；提交后在干净树上跑整条验收 pattern（`20261026T155728Z-pattern-j2`，`dirty=no` `@450148a8`）`cases=36 passed=36`。
 
 ### 期望值的新上游
 
@@ -59,5 +59,8 @@
 1. §7-6 与 Files 打架：票面引的那句 docstring（`越界样本 <= 400`、`最坏 <= 125 度`）不在 `test_55_fixture_shape.py`，在 `test_79_physics_long_range.py` L3（`git log -S"越界样本"` 落到 2866d6c0 / 62771478），而票 21b 已把 test_79 的死常量与这句收走。`test_55_fixture_shape.py` 里没有实测带，所以一个字未改。
 2. `test_05_physics` L253-254 的 `5.0 < mean_interval < 8.0` 是同一族的实测带，但不在 §7 第 1、2 行内，没动。按本票的尺子它该写成"两臂半周期之比 = sqrt(k)"（cadence 判据已经隐含这一条）。
 3. 摆的绝对半周期比 2*pi*sqrt(L/g) 慢 4.6%（插值半周期 6.487 帧 vs 规范 6.201）：杆是胶囊刚体（size 0.05/0.2，绕 z 转 -45 度）挂在 p2p 上，复摆惯量加离散子步把周期推长，本票没能从资产 + Bullet 规范把它算成一个能用的界，所以绝对周期仍不判，cadence 只判"随 profile 重力按 1/sqrt(g) 缩放"。要立绝对周期，得先把胶囊惯量口径（MMD 的 size.y 是圆柱长还是总长）与 p2p 的 ERP 效应量清楚。
-4. `--substeps 4` 在 collision-demo 上会撞既有的 `frames_with_cross_model_contacts >= 3`（只有 2 帧），这与本票的行无关；镜面判据本身在 substeps 4 上仍是绿的（9.0e-04 对 1e-2）。先用过"float32 eps x steps"那种界，被 substeps 4 的合法臂打红（23 倍），所以改成同跑相对关系。
+4. 第二刀（同族补刀）：`test_05_physics` L253-256 的 `5.0 < mean_interval < 8.0` 删了。它是"实测半周期带"，而两个候选上游都立不住：① 绝对量——资产 + 规范给的理想半周期是 `pi*sqrt(L/g)*30 = 6.201` 帧（L = 资产里 pivot(0,1,0) 到 rod(0.3,0.7,0) 的 0.42426），按同跑报的振幅 21.6 度乘椭圆修正得 6.257；再把杆当声明出来的胶囊刚体（r=0.05、size.y=0.2、绕 z 转 -45 度，绕 z 的横向惯量 0.0077）算复摆得 6.411；实测插值半周期 6.487，多出来的 1.2% 是 p2p 软约束与离散子步的，任何 spec 都不给界，能装下今天这个数的带就是实测带 + 余量。② 同跑两臂之比——重力 ×4 臂与参考臂的半周期之比在 substeps 1/2/4 上量到 2.092 / 2.028 / 2.038，对 `sqrt(4) = 2` 偏 +4.6% / +1.4% / +1.9%（乘椭圆修正后 +3.4% / +0.75% / +0.17%，再乘辛普勒欧拉 `(omega*h)^2/24` 修正也不收敛），偏差随合法子步数摆动且不是规范量；而这条关系已经由上面 §7-1 的零穿越计数（±3 次）判着，再写一条 5% 的比值带就是同一件坏事的第二个判据（spec 准则 §0.1）。另外"半周期随振幅衰减而缩短"这条比值判据在 substeps 1 上有 3/24 条腿翻转（效应 0.1% 级别，是量测噪声），也不能立。
+   覆盖没了的是"摆的绝对摆动快慢"：今天没有任何判据判它（`FallingBodyTest` 只判 g 的量级、chain-hang 判垂链几何），所以"摆被算成 3 倍快/慢"这种失败不再红。重新立的条件：产品把摆的有效长度或惯量作为读数报出来（哪怕只是 `physics_probe` 的 `rigid_bodies[*]` 里一格），那时就能拿 `2*pi*sqrt(I/(m*g*d))` + 椭圆振幅修正判绝对半周期；或者这份夹具的杆换成点质量（惯量可忽略），复摆那 2 项就退回理想摆。
+   删掉这条带的另一个证据：它在合法 profile 输入上就会红——把 gravity 换成 ×2 / ×4 / ×0.5（摆仍由重力驱动，产品面完全合法），平均半周期分别 4.562 / 3.178 / 9.267 帧，全在 5.0..8.0 之外，说明它钉的是"今天的 stable profile"而不是"摆对不对"。
+5. `--substeps 4` 在 collision-demo 上会撞既有的 `frames_with_cross_model_contacts >= 3`（只有 2 帧），这与本票的行无关；镜面判据本身在 substeps 4 上仍是绿的（9.0e-04 对 1e-2）。先用过"float32 eps x steps"那种界，被 substeps 4 的合法臂打红（23 倍），所以改成同跑相对关系。
 5. 一条判不出旧覆盖的读数：`UNRESOLVED` 无。四处改写都仍能被产品级 / 资产级反证打红（见上）。

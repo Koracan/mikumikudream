@@ -1,5 +1,6 @@
 """削过（票 05）：原来这里钉的是1 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-第四刀（票 07）：删掉的十条是别处或本模块内的同一件坏事 —— 关节类型字节网格在 test_78_physics_fences 判得更全；合成的链/摆与同类的 fixture 臂重复；determinism 留真实资产那一臂；clamp 的读数与"恰好两个"重复，prose 五句（Consequence / btRigidBody.cpp / forced to zero …）是措辞；极端值与 real-asset 臂重复；零厚度盒在 test_78 的 fence 里判。重新立被删 prose 的条件：产品把后果变成读数里的一格。"""
+第四刀（票 07）：删掉的十条是别处或本模块内的同一件坏事 —— 关节类型字节网格在 test_78_physics_fences 判得更全；合成的链/摆与同类的 fixture 臂重复；determinism 留真实资产那一臂；clamp 的读数与"恰好两个"重复，prose 五句（Consequence / btRigidBody.cpp / forced to zero …）是措辞；极端值与 real-asset 臂重复；零厚度盒在 test_78 的 fence 里判。重新立被删 prose 的条件：产品把后果变成读数里的一格。
+票 16：删掉平均半周期带 5.0..8.0 —— 绝对半周期没有上游（摆是复摆，见票 16 的 Readings），cadence 只判随 profile 重力按 1/sqrt(g) 缩放。"""
 import json
 import math
 import os
@@ -250,10 +251,6 @@ class PendulumTest(PhysicsCase):
         self.assertGreater(min(lengths), 0.42, min(lengths))
         self.assertLess(max(lengths), 0.45, max(lengths))
         self.assertGreater(len(reversals), 1, "the pendulum never crosses the pivot: x = %r" % (xs,))
-        intervals = [b - a for a, b in zip(reversals, reversals[1:])]
-        mean_interval = sum(intervals) / len(intervals)
-        self.assertGreater(mean_interval, 5.0, intervals)
-        self.assertLess(mean_interval, 8.0, intervals)
         self.assertLess(max(ys), pivot0[1], max(ys))
         self.assertGreater(min(ys), pivot0[1] - 0.5, min(ys))
         first_peak = max(abs(x) for x in xs[:20])
