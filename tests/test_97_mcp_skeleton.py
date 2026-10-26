@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是2 条英文句子断言（例如「no live host」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 削过（票 12）：删掉的是「包里没有唤醒窗口的程序」这类已删形状、另一条 shim 上的同一件事、标点级的 where 句子、socket 超时这条内部形状、以及三处反证/前提。重新立：那条事实只在那条入口上存在。
-
 削过（票 15c）：删了没有端口文件时那句 no live host is publishing a control port；退出码 2、stdout 空与它点名找过的端口文件留下。
+票 21c：把「拒绝那一行逐字含 [FAIL] mmdm-mcp: refusing:」收敛成 [FAIL] 这个标记（docs/build 的格式）；这一臂的拒绝点名的是缺的那一件
+（mmdm.exe 与它试过的位置，同一条里已经判），不点名动词，所以没有第二个值可留。重新立的条件：shim 把拒绝的种类报成一格。
 """
 # -*- coding: utf-8 -*-
 """mcp 骨架。
@@ -342,7 +343,7 @@ class TheWrapperFindsItsOwnWayTest(unittest.TestCase):
                              % (argv, proc.returncode, fold(as_text(proc.stderr))))
             self.assertEqual(proc.stdout, b"", "a refusal wrote to stdout: %r" % proc.stdout)
             text = as_text(proc.stderr)
-            self.assertIn("[FAIL] mmdm-mcp: refusing:", text,
+            self.assertIn("[FAIL]", text,
                           "%s: the refusal does not announce itself: %s" % (argv, fold(text)))
             self.assertIn("mmdm.exe", text, "%s: the refusal does not name what is missing: %s"
                           % (argv, fold(text)))
