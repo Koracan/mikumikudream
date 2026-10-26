@@ -192,8 +192,11 @@ void operator_declarations(const std::string& model_path, const std::string& mot
     std::sort(want_context_rule.begin(), want_context_rule.end());
     const std::vector<std::string> want_editors = {"ik_takeover", "motion_delete_key",
                                                    "motion_restore_record", "motion_set_key"};
-    const std::vector<std::string> want_internal = {"beat_schedule", "gizmo_dump", "ik_takeover_probe",
-                                                   "physics_fast_path_probe", "timeline_dump", "viewport_dump"};
+    const std::vector<std::string> want_internal = {"abc_selftest",  "beat_schedule",  "camera_dump",
+                                                   "dump_bones",    "eval_probe",     "generate_fixtures",
+                                                   "gizmo_dump",    "ik_takeover_probe", "internal_ik",
+                                                   "physics_fast_path_probe",           "physics_probe",
+                                                   "physics_selftest", "timeline_dump", "viewport_dump"};
     check(declared_context_rule == want_context_rule,
           "decl: exactly these entries answer whether the context is enough ("
               + join(declared_context_rule) + ")");
