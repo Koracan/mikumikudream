@@ -102,3 +102,21 @@ iterations=<n> / link.count=<n> / link.<k>.{bone,name,limit,lower.degrees,upper.
   `test_37_refuse_ik_solved_keys`、`test_41_fold_agrees_with_the_session` 里凡是用 `ik_takeover --goal` 或
   "标记某几帧"的用例：新的形状把它们换成"用 motion_set_key 给控制器写键"，或者换成 collapse 自己的参数。
   那一条流水线的形状（`collapse` 折哪些帧、`--goal` 躺哪）是票 07 的主体，本票只把它从账上改读到动作的键上。
+
+### 最后一趟（本票收尾时的真实状态）
+
+- 绿：`test_237_constraint_shape` 12/12、`test_193_the_ik_graph_comes_from_the_model` 16/16、
+  `test_40_ik_grab_gui` 8/8、`test_40_ik_graph_from_model` 5/5、`test_40_ik_takeover_invoke` 1/1、
+  `test_40_ik_derive_fold` 3/3、`test_20_project_file` 9/9（一条一条跑：`--pattern` 给多次只认最后一次）。
+- 红（**没修完的旧账，主控接手前必须知道**）：`test_08b_fk_to_ik_snapshot` 13 例。
+  原因分三类，全是"每帧一份账"这个语义的残留：
+  1. `--goal` 在 `ik_takeover` 上按名拒绝了（目标点就是控制器自己的键）→ 用 `--goal` 造输入的用例要改成
+     `motion_set_key --bone <控制器>`；
+  2. 判 `takeover.\d+.frame=` / `takeover.count=` 这些文本格的用例：那几格不存在了；
+  3. `convert -> collapse 立刻 = 源动作逐字节相同` 在这份夹具上不再成立：`single-leg-ik.vmd` 自己在 0 与 30
+     两帧带着 `左足ＩＫ` 的键，按 0029 那两帧就是"由控制器驱动"，于是折叠会真的做活（7451 字节 vs 569）。
+     **这是跨票冲突**：票 05 那条"生成完立刻折叠 = 与源动作逐字节相同"必须换一份控制器不带键的动作，
+     或者由 05/07 决定"资产自带的键算不算编辑"。本票不改这条语义（0029 明写了它就是键）。
+- 同一族里还需要 07 接手重接的模块（本票没动它们）：`test_10_whole_motion_fold`、`test_11_cli_closure`、
+  `test_19_fold_integration`、`test_35_inserted_curve_rule`、`test_37_refuse_ik_solved_keys`、
+  `test_41_fold_agrees_with_the_session`（凡是用 `ik_takeover --goal` 或"标记某几帧"的地方）。
