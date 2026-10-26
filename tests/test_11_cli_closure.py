@@ -105,17 +105,18 @@ class OperatorDualPathTest(unittest.TestCase):
         seed = run_mmdm("fk_to_ik", "--model", LEG_PMX, "--motion", LEG_VMD, "--chain", CHAIN,
                         "--end", END, "--bindings", graph)
         self.assertEqual(seed.returncode, 0, seed.stdout + seed.stderr)
+        keyed = os.path.join(work, "bake_keyed.vmd")
         take = run_mmdm("ik_takeover", "--model", LEG_PMX, "--bindings", graph, "--frames", "all",
-                        "--motion", LEG_VMD)
+                        "--motion", LEG_VMD, "--output", keyed)
         self.assertEqual(take.returncode, 0, take.stdout + take.stderr)
         cli_vmd = os.path.join(work, "bake_cli.vmd")
         py_vmd = os.path.join(work, "bake_py.vmd")
-        cli = run_mmdm("collapse", "--model", LEG_PMX, "--motion", LEG_VMD, "--bindings", graph,
+        cli = run_mmdm("collapse", "--model", LEG_PMX, "--motion", keyed, "--bindings", graph,
                        "--output", cli_vmd)
         self.assertEqual(cli.returncode, 0, cli.stdout + cli.stderr)
         py = run_python_front("bake_front", (
             "mmdm.execute_operator('collapse', model=%r, motion=%r, bindings=%r, output=%r)"
-            % (LEG_PMX, LEG_VMD, graph, py_vmd)))
+            % (LEG_PMX, keyed, graph, py_vmd)))
         self.assertEqual(py.returncode, 0, py.stdout + py.stderr)
         driver = dict(part.split("=", 1) for part in text_after(py.stdout, "[driver] ").split())
         self.assertEqual(driver.get("operator"), "collapse",

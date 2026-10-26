@@ -100,10 +100,12 @@ class BothCallSitesAgreeTest(unittest.TestCase):
         converted = run_mmdm("fk_to_ik", "--model", self.model, "--chain", "左腕,左ひじ", "--end", "左手首",
                              "--bindings", graph)
         self.assertEqual(converted.returncode, 0, converted.stdout + converted.stderr)
+        #   整段都抓 = 控制器（这条链的末端骨）在每一帧上都有一个键；抓这一步写自己的文件。
+        keyed = os.path.join(work, "arm.keyed.vmd")
         marked = run_mmdm("ik_takeover", "--model", self.model, "--bindings", graph,
-                          "--motion", self.source, "--frames", "all")
+                          "--motion", self.source, "--frames", "all", "--output", keyed)
         self.assertEqual(marked.returncode, 0, marked.stdout + marked.stderr)
-        proc = run_mmdm("collapse", "--model", self.model, "--motion", self.source, "--bindings", graph,
+        proc = run_mmdm("collapse", "--model", self.model, "--motion", keyed, "--bindings", graph,
                         "--output", output)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         return output, proc

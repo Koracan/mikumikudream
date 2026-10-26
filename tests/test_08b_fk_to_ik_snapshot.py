@@ -1,7 +1,19 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是9 条英文句子断言（例如「at most one of --goal」），4 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 第四刀（票 07）：删掉的十一条是同一件坏事的变体与前置 —— 约束图的五种拒绝收成"给别的模型建的图"与"脏标记行被删"两条；逐字节相同的两个 fixture 臂留 single-leg-ik 一条；"只有第 12 帧变"留键那条；twist 的逐字节相同与 round-trip 的逐字节相同重复；"源不可复现"那一臂由 test_10_whole_motion_fold 的 BaselineNotRelaxedTest 判。重新立被删拒绝的条件：那条拒绝有不同的读侧原因。
-票 15a 削过：删了拒绝里那句 "was removed"；退出码、盘上没有产物与没有 .partial 仍在判。重新立的条件：拒绝给出具名的 code 格。"""
+票 15a 削过：删了拒绝里那句 "was removed"；退出码、盘上没有产物与没有 .partial 仍在判。重新立的条件：拒绝给出具名的 code 格。
+
+票 02 改判：接管账没有了，「这一帧由 IK 驱动」= 这一帧有没有那个控制器（这条链的 IK 骨）的键。
+- 抓一帧不再是命令行上的一个坐标：用 motion_set_key 给那根控制器写一个键，那一帧从此被它驱动。
+- 由此，折叠对骨目标走的是**快照**（模型自带的求值器已经解好了）而不是我们自己的求解器；
+  "折叠的产物重放出用户看到的画面"这条由 collapse.selfcheck 与 dump_bones 的位姿比对判。
+- "转换后立刻折叠 == 源动作逐字节相同"只在**这份动作一根控制器键都没有**时成立（新的样机
+  arms-without-ik 就是这份输入）；single-leg-ik.vmd 自己在 0/30 两帧带着 左足ＩＫ 的键，所以
+  它就是被驱动的，折叠真的做活 —— 它从"意外"变成一条有判据守着的正控（见 RoundTripByteIdentityTest）。
+- fk_to_ik 的默认目标从"末端骨"改成"模型自带的那根 IK 骨"（它才是这条链的控制器）；模型没有 IK 时
+  仍落在末端骨上。
+- --initial（求解初值）这一档在骨目标上不再有主体（快照不求解），它留给控制器目标的约束；
+  这一档本模块判不了，写在票面的"判不了什么"里。"""
 import json
 import math
 import os
@@ -33,14 +45,24 @@ LEG_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
 APPEND_MODEL = os.path.join(FIXTURES, "append-chain.pmx")
 APPEND_MOTION = os.path.join(FIXTURES, "append-chain.vmd")
 TOGGLE_OFF_MOTION = os.path.join(FIXTURES, "ik-toggle-off-nocam.vmd")
+#   手臂有链、没有 IK，两根腿 IK 在这份动作里一根骨键都没有：转换后立刻折叠逐字节相同的那份输入。
+ARMS_MODEL = os.path.join(FIXTURES, "arms-without-ik.pmx")
+ARMS_MOTION = os.path.join(FIXTURES, "arms-without-ik.vmd")
 
 HIP, KNEE, ANKLE, TOE, IK_BONE = 1, 2, 3, 4, 5
 HIP_NAME, KNEE_NAME, ANKLE_NAME, IK_NAME = "左足", "左ひざ", "左足首", "左足ＩＫ"
 LEG_CHAIN, LEG_END = "hip,knee", "ankle"
+#   控制器的键落在世界坐标 (0.8, 0.45, 0) 上：左足ＩＫ 的静止位置是 (0.5, 0.75, 0)，父骨在原点、无旋转，
+#   所以键里的平移就是"静止位置 -> 目标点"这一段。
+CONTROLLER_AT_GOAL = "0.3,-0.3,0"
+GOAL_MOVED = "0.8,0.45,0"
+GOAL_AT_REST = tuple(float(v) for v in GOAL_MOVED.split(","))
 APPEND_CHAIN, APPEND_END = "parent,rotate_child,move_child", "long_name"
 
-GOAL_MOVED = "0.8,0.45,0"
 IK_OFF_FRAME, IK_ON_FRAME = 12, 20
+#   append-chain 没有 IK：它的目标（控制器）落在末端骨上。
+APPEND_GOAL_BONE, APPEND_CONTROLLER_KEY = "abcd日本語ですテスト", "0.1,0.1,0.1"
+APPEND_SHORT_BONE = "移動付与子"
 TWIST_DEGREES = 35.0
 
 RESIDUAL_RE = re.compile(r"collapse\.solve: frame=(-?\d+) constraint=(\S+) outcome=(\w+) residual=(\S+) "
@@ -79,6 +101,28 @@ def convert(model, motion, chain, end, bindings, *extra):
 
 def take_over(model, bindings, *argv):
     return run_mmdm("ik_takeover", "--model", model, "--bindings", bindings, *argv)
+
+
+def derive_all(model, bindings):
+    """从模型自带的 PMX IK 派生整份图（每一根 IK 骨一条约束，控制器就是那根骨）。"""
+    return run_mmdm("ik_graph_from_model", "--model", model, "--bindings", bindings)
+
+
+def key_the_controller(model, motion, bone, frame, translation, output):
+    """给控制器（IK 骨）写一个键：这一帧从此由它驱动，而键就是它的值。"""
+    return run_mmdm("motion_set_key", "--model", model, "--motion", motion, "--bone", bone,
+                    "--frame", str(frame), "--translation", translation, "--output", output)
+
+
+TAKEOVER_RE = re.compile(r"collapse\.takeover: frames=(\d+)(?: \[([^\]]*)\])?(?: solves=(\d+))?")
+
+
+def takeover_line(stdout):
+    match = TAKEOVER_RE.search(stdout)
+    if match is None:
+        raise AssertionError("no collapse.takeover line: %s" % stdout)
+    frames = [int(text) for text in (match.group(2) or "").split(",") if text.strip() != ""]
+    return {"frames": int(match.group(1)), "list": frames, "solves": int(match.group(3) or 0)}
 
 
 def collapse(model, motion, output, *argv):
@@ -364,15 +408,21 @@ class ConversionIsConstraintOnlyTest(unittest.TestCase):
         proc = convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, self.graph,
                        "--limits", "knee=-180,0,0,-0.5,0,0")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("fk_to_ik.takeover: frames=0", proc.stdout)
         after = sha256_file(LEG_MOTION)
         print("CONVERT motion sha256 %s -> %s (unchanged=%s)" % (before, after, before == after))
         self.assertEqual(before, after, "the transform rewrote the bytes of the motion file: it is only allowed to write the constraint graph")
         text = read_text(self.graph)
         raw = read_bytes(self.graph)
         print("GRAPH %d bytes %d lines, head=%r" % (len(raw), text.count("\n"), text.splitlines()[0]))
-        self.assertTrue(text.startswith("mmdm.ik.constraint-graph/1\n"))
-        self.assertIn("takeover.count=0\n", text)
+        self.assertTrue(text.startswith("mmdm.ik.constraint-graph/2\n"))
+        self.assertIn("constraint.0.source=model\n", text,
+                      "a converted constraint comes from the model and has to say so")
+        self.assertIn("constraint.0.goal.kind=bone\n", text)
+        self.assertIn("constraint.0.goal.bone.name=%s\n" % IK_NAME, text,
+                      "the goal (and therefore the controller) of a chain the model has its own IK for is that IK bone")
+        self.assertIn("constraint.0.pole.controller=\n", text,
+                      "a conversion makes no pole vector, and the empty cell has to be written out")
+        self.assertNotIn("takeover", text, "the graph still carries a per frame account")
         self.assertIn("constraint.0.link.1.lower.degrees=-180,0,0\n", text)
         self.assertNotIn(b"Vocaloid Motion Data", raw)
         self.assertFalse(raw.startswith(b"Pmx "), raw[:4])
@@ -391,68 +441,160 @@ class ConversionIsConstraintOnlyTest(unittest.TestCase):
 
 
 class RoundTripByteIdentityTest(unittest.TestCase):
-    def _round_trip(self, tag, model, motion, chain, end):
-        graph = tmp_path(tag + ".ikgraph")
-        output = tmp_path(tag + "-collapsed.vmd")
-        conversion = convert(model, motion, chain, end, graph)
-        self.assertEqual(conversion.returncode, 0, conversion.stdout + conversion.stderr)
-        proc = collapse(model, motion, output, "--bindings", graph)
+    """转换后立刻折叠：源动作一根控制器键都没有时逐字节相同；有键时就是"那些帧被驱动"，折叠真的做活。"""
+
+    def test_a_motion_with_no_controller_key_round_trips_byte_for_byte(self):
+        graph = tmp_path("arms-roundtrip.ikgraph")
+        output = tmp_path("arms-roundtrip.vmd")
+        derived = derive_all(ARMS_MODEL, graph)
+        self.assertEqual(derived.returncode, 0, derived.stdout + derived.stderr)
+        proc = collapse(ARMS_MODEL, ARMS_MOTION, output, "--bindings", graph)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("collapse.baseline:", proc.stdout)
         self.assertIn("identical=true", proc.stdout)
-        self.assertIn("collapse.takeover: frames=0", proc.stdout)
-        return output, proc
+        reading = takeover_line(proc.stdout)
+        self.assertEqual(reading["frames"], 0,
+                         "no controller of this graph carries a key in this motion (%r), so no frame is driven"
+                         % ("arms-without-ik.vmd keys センター/左腕/左ひじ/左手首, not the leg IK bones",))
+        print("ROUNDTRIP arms-without-ik: source=%d bytes | collapsed=%d bytes | driven frames=%d"
+              % (os.path.getsize(ARMS_MOTION), os.path.getsize(output), reading["frames"]))
+        assert_identical_bytes(self, ARMS_MOTION, output, "derive -> collapse right away (arms-without-ik)")
 
-    def _assert_round_trip_identity(self, tag, model, motion, chain, end):
-        output, proc = self._round_trip(tag, model, motion, chain, end)
-        print("ROUNDTRIP %-14s source=%d bytes sha256=%s | collapsed=%d bytes sha256=%s"
-              % (tag, os.path.getsize(motion), sha256_file(motion), os.path.getsize(output), sha256_file(output)))
-        assert_identical_bytes(self, motion, output, "convert -> collapse right away (%s)" % tag)
+    def test_the_leg_fixtures_own_controller_keys_make_it_driven(self):
+        graph = tmp_path("leg-driven.ikgraph")
+        output = tmp_path("leg-driven.vmd")
+        derived = derive_all(LEG_MODEL, graph)
+        self.assertEqual(derived.returncode, 0, derived.stdout + derived.stderr)
+        proc = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        reading = takeover_line(proc.stdout)
+        print("ROUNDTRIP single-leg-ik: driven frames=%r solves=%d; %d bytes vs source %d"
+              % (reading["list"], reading["solves"], os.path.getsize(output), os.path.getsize(LEG_MOTION)))
+        self.assertEqual(reading["list"], [0, 30],
+                         "this motion carries a key of the controller 左足ＩＫ on exactly frames 0 and 30, so exactly "
+                         "those frames are driven by it (a key IS the value; there is no other record of who put it there)")
+        self.assertEqual(reading["solves"], 0,
+                         "a bone goal is folded as a SNAPSHOT: the model's own evaluator already solved it, our solver "
+                         "must not run again")
+        with self.assertRaises(AssertionError):
+            assert_identical_bytes(self, LEG_MOTION, output, "a driven motion: this one is supposed to go red")
+        source = parse_vmd(LEG_MOTION)
+        collapsed = parse_vmd(output)
+        self.assertEqual(source["morphs"], collapsed["morphs"], "the morph section is not this fold's business")
+        self.assertEqual(source["cameras"], collapsed["cameras"], "the camera section is not this fold's business")
+        self.assertEqual(source["self_shadow_count"], collapsed["self_shadow_count"])
 
-    def test_repo_fixture_single_leg_ik(self):
-        self._assert_round_trip_identity("single-leg-ik", LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END)
+        link_keys = {(record["name"], record["frame"]) for record in collapsed["bones"]
+                     if record["name"] in (HIP_NAME, KNEE_NAME)}
+        self.assertEqual(len(link_keys), 2 * (max(f for _, f in
+                                                   {(r["name"], r["frame"]) for r in source["bones"]}) + 1),
+                         "the fold writes the chain links densely over the whole motion: %d key(s)" % len(link_keys))
+        check = selfcheck(proc.stdout)
+        self.assertLess(check["position"], 1e-4, proc.stdout)
+        self.assertLess(check["rotation"], 1e-4, proc.stdout)
+        print("ROUNDTRIP single-leg-ik: %d dense chain-link keys; the product replays to the source pose "
+              "(max position error %.3g)" % (len(link_keys), check["position"]))
 
 
-class TakeoverBoundaryTest(unittest.TestCase):
+def driven_dense_motion(path, ik_on=True, frame=12, translation=CONTROLLER_AT_GOAL):
+    """整段动作的链键都是静止姿态，只有控制器在 frame 上有一个键：那一帧被它驱动，折叠把求值器解出来的
+    那两只链骨的旋转写下来。"""
+    keys = []
+    for one in range(0, 31):
+        keys.append((HIP_NAME, one, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)))
+        keys.append((KNEE_NAME, one, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)))
+    keys.append((IK_NAME, frame, tuple(float(v) for v in translation.split(",")), (0.0, 0.0, 0.0, 1.0)))
+    return write_vmd(path, "左脚ＩＫ", bone_keys=keys, ik_keys=[(0, [(IK_NAME, ik_on)])])
+
+
+class ControllerKeyBoundaryTest(unittest.TestCase):
+    """一次抓取 = 控制器上的一个键：折叠把那一帧求值器解出来的姿态写下来，其余帧的位姿不动。"""
+
     @classmethod
     def setUpClass(cls):
-        cls.dense = dense_leg_motion(tmp_path("dense-boundary.vmd"))
+        cls.dense = driven_dense_motion(tmp_path("dense-boundary.vmd"))
 
-    def _takeover(self, tag, motion, *argv):
+    def _collapse(self, tag, motion, *marks):
         graph = tmp_path(tag + ".ikgraph")
         output = tmp_path(tag + "-collapsed.vmd")
         self.assertEqual(convert(LEG_MODEL, motion, LEG_CHAIN, LEG_END, graph).returncode, 0)
-        marked = take_over(LEG_MODEL, graph, *argv)
-        self.assertEqual(marked.returncode, 0, marked.stdout + marked.stderr)
-        proc = collapse(LEG_MODEL, motion, output, "--bindings", graph)
+        keyed = motion
+        for index, (frame, translation) in enumerate(marks):
+            keyed_next = tmp_path("%s-keyed-%d.vmd" % (tag, index))
+            wrote = key_the_controller(LEG_MODEL, keyed, IK_NAME, frame, translation, keyed_next)
+            self.assertEqual(wrote.returncode, 0, wrote.stdout + wrote.stderr)
+            keyed = keyed_next
+        proc = collapse(LEG_MODEL, keyed, output, "--bindings", graph)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        print("TAKEOVER %s mark=%s" % (tag, marked.stdout.strip().splitlines()[-1]))
-        return output, proc
+        print("CONTROLLER-KEY %s: %s" % (tag, takeover_line(proc.stdout)))
+        return keyed, output, proc
 
-    def test_dense_motion_only_that_frames_keys_change(self):
-        output, proc = self._takeover("dense-mark12", self.dense, "--frame", "12", "--goal", GOAL_MOVED)
-        frames, details = bone_key_diff(self.dense, output)
-        print("BOUNDARY dense changed frames=%s details=%s" % (frames, details))
-        print("BOUNDARY tool said %s" % tool_diff(proc.stdout))
-        self.assertEqual(frames, [12], "only the key at frame 12 may differ")
-        self.assertEqual(sorted(d[0] for d in details), sorted([HIP_NAME, KNEE_NAME]))
-        self.assertEqual({d[2] for d in details}, {"changed"})
-        source, collapsed = parse_vmd(self.dense), parse_vmd(output)
-        self.assertEqual(source["size"], collapsed["size"])
-        self.assertEqual(source["tail"], collapsed["tail"], "the bytes after the bone section must not change")
-        untouched = {(k["name"], k["frame"]): k["raw"] for k in source["bones"] if k["frame"] != 12}
-        after = {(k["name"], k["frame"]): k["raw"] for k in collapsed["bones"] if k["frame"] != 12}
-        self.assertEqual(untouched, after)
-        print("BOUNDARY %d untouched records byte identical; %d changed records at frame 12"
-              % (len(untouched), len(details)))
-        self.assertEqual(tool_diff(proc.stdout)["frames"], [12])
-        self.assertEqual(tool_diff(proc.stdout)["changed"], 2)
+    def test_a_keyed_frame_is_folded_and_the_goal_is_reached(self):
+        keyed, output, proc = self._collapse("dense-key12", self.dense, (12, CONTROLLER_AT_GOAL))
+        reading = takeover_line(proc.stdout)
+        self.assertEqual(reading["list"], [12], "exactly the keyed frame is driven")
+        check = selfcheck(proc.stdout)
+        self.assertLess(check["position"], 1e-4, proc.stdout)
+        self.assertLess(check["rotation"], 1e-4, proc.stdout)
+        world = dump_world_matrices(LEG_MODEL, output, "dense-key12-world", 12, 12)[12]
+        reached = world_position(world[ANKLE])
+        evaluated = world_position(dump_world_matrices(LEG_MODEL, keyed, "dense-key12-eval", 12, 12)[12][ANKLE])
+        print("CONTROLLER-KEY the product's end effector at frame 12 = (%.6f,%.6f,%.6f); the source's own "
+              "evaluated pose is %.9g away; the keyed goal (%.3f,%.3f,%.3f) is %.3g away (that residual is the "
+              "evaluator's own, the fixture's knee box clamps it)"
+              % (reached[0], reached[1], reached[2], distance(reached, evaluated), GOAL_AT_REST[0], GOAL_AT_REST[1],
+                 GOAL_AT_REST[2], distance(reached, GOAL_AT_REST)))
+        self.assertLess(distance(reached, evaluated), 1e-6,
+                        "the fold's product does not reproduce the pose the model's own evaluator produced")
+        self.assertLess(distance(reached, GOAL_AT_REST), 1e-3,
+                        "the fold's product does not reach the goal the controller's own key names")
+        source = parse_vmd(keyed)
+        collapsed = parse_vmd(output)
+        #   IK 段会动，而且正是被驱动的那一帧：折叠把模型自带的 IK 在那一帧关掉再还原，消费者才不会自己重解。
+        self.assertEqual([entry["morphs"] if False else entry for entry in source["morphs"]], collapsed["morphs"])
+        self.assertEqual(source["cameras"], collapsed["cameras"])
+        self.assertNotEqual(source["iks"], collapsed["iks"],
+                            "the fold left the model's own IK live on a driven frame: a consumer would re-solve it")
+        frames, details = bone_key_diff(keyed, output)
+        self.assertEqual(frames, list(range(0, 31)),
+                         "the fold re-keys the two chain-link tracks densely over the whole motion (ticket 10)")
+        self.assertEqual(sorted({d[0] for d in details}), sorted([HIP_NAME, KNEE_NAME]),
+                         "only the two chain-link tracks may be rewritten, got %r" % sorted({d[0] for d in details}))
+        self.assertEqual({d[2] for d in details}, {"changed"},
+                         "the dense write must not add or drop records here (this motion is already dense)")
+        source_world = dump_world_matrices(LEG_MODEL, keyed, "dense-key12-src", 0, 30)
+        output_world = dump_world_matrices(LEG_MODEL, output, "dense-key12-out", 0, 30)
+        moved = sorted(frame for frame in source_world
+                       if pose_over_tolerance(source_world[frame], output_world[frame]))
+        self.assertEqual(moved, [], "the fold changed what a consumer sees: %r" % moved)
+        self.assertEqual(source["size"], collapsed["size"],
+                         "this motion is already dense, so the fold rewrites records and adds none")
+        untouched = {(k["name"], k["frame"]): k["raw"] for k in source["bones"]
+                     if k["name"] not in (HIP_NAME, KNEE_NAME)}
+        after = {(k["name"], k["frame"]): k["raw"] for k in collapsed["bones"]
+                 if k["name"] not in (HIP_NAME, KNEE_NAME)}
+        self.assertEqual(untouched, after, "a bone that is not a chain link was rewritten")
+        self.assertEqual(tool_diff(proc.stdout)["frames"], list(range(0, 31)))
+        self.assertEqual(tool_diff(proc.stdout)["changed"], 62)
         self.assertEqual(tool_diff(proc.stdout)["added"], 0)
+        print("CONTROLLER-KEY %d non-link records byte identical; the two link tracks are rewritten over %d frames; "
+              "no frame's pose moved" % (len(untouched), len(frames)))
 
-    def test_sparse_repo_fixture_changes_only_that_frames_pose_and_reports_the_segment(self):
-        output, proc = self._takeover("sparse-mark12", LEG_MOTION, "--frame", "12", "--goal", GOAL_MOVED)
-        source, collapsed = parse_vmd(LEG_MOTION), parse_vmd(output)
-        frames, details = bone_key_diff(LEG_MOTION, output)
+    def test_the_repo_fixture_gains_one_driven_frame_and_keeps_every_other_record(self):
+        keyed = tmp_path("sparse-keyed.vmd")
+        wrote = key_the_controller(LEG_MODEL, LEG_MOTION, IK_NAME, 22, CONTROLLER_AT_GOAL, keyed)
+        self.assertEqual(wrote.returncode, 0, wrote.stdout + wrote.stderr)
+        graph = tmp_path("sparse-keyed.ikgraph")
+        output = tmp_path("sparse-keyed-collapsed.vmd")
+        self.assertEqual(convert(LEG_MODEL, keyed, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        proc = collapse(LEG_MODEL, keyed, output, "--bindings", graph)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        reading = takeover_line(proc.stdout)
+        print("CONTROLLER-KEY sparse: %r" % (reading,))
+        self.assertEqual(reading["list"], [0, 22, 30],
+                         "this motion keys the controller on 0 and 30, and the grab added 22")
+        source, collapsed = parse_vmd(keyed), parse_vmd(output)
+        frames, details = bone_key_diff(keyed, output)
         print("BOUNDARY sparse key-level: %d changed/added record(s) over frames %s..%s (the fold re-keys the two "
               "link tracks densely)" % (len(details), frames[0], frames[-1]))
         self.assertEqual(frames, list(range(0, 31)), "the dense fold of ticket 10: the chain-link bones carry keys over the whole segment")
@@ -466,15 +608,16 @@ class TakeoverBoundaryTest(unittest.TestCase):
                 self.assertEqual(record["raw"], untouched[key], "the original record of %s was changed" % (key,))
                 untouched_count += 1
         print("BOUNDARY sparse: %d record(s) of the untouched bones are byte identical" % untouched_count)
-        source_world = dump_world_matrices(LEG_MODEL, LEG_MOTION, "sparse-pose-src", 0, 30)
+        source_world = dump_world_matrices(LEG_MODEL, keyed, "sparse-pose-src", 0, 30)
         output_world = dump_world_matrices(LEG_MODEL, output, "sparse-pose-out", 0, 30)
         bit_different = sorted(frame for frame in source_world if source_world[frame] != output_world[frame])
         moved = sorted(frame for frame in source_world
                        if pose_over_tolerance(source_world[frame], output_world[frame]))
         print("BOUNDARY sparse pose: frames over tolerance=%s (frames with any bit difference=%s)"
               % (moved, bit_different))
-        self.assertEqual(moved, [12], "only the pose of the taken-over frame may exceed the tolerance")
+        self.assertEqual(moved, [], "the fold changed what a consumer sees: %r" % moved)
         self.assertEqual(source_world[0][0], output_world[0][0])
+        self.assertLess(selfcheck(proc.stdout)["position"], 1e-4, proc.stdout)
 
 
 class TwistAmbiguityTest(unittest.TestCase):
@@ -508,76 +651,77 @@ class TwistAmbiguityTest(unittest.TestCase):
         self.assertAlmostEqual(knee_roll, TWIST_DEGREES, places=3)
         self.assertLess(knee_position, 1e-7)
 
-    def test_twist_is_the_initial_value_of_the_solve(self):
-        goal = ("--frame", "12", "--goal", GOAL_MOVED)
+    def test_the_twist_the_evaluator_produced_survives_the_fold(self):
+        #   --initial 这一档在本模块判不了：骨目标走快照，我们的求解器不上场（它留给控制器目标的约束）。
+        #   这里判的是同一件事实的另一半 —— 求值器解出来的那个扭转，折叠之后还在、而且和求值器一致。
+        graph = tmp_path("twist-fold.ikgraph")
+        output = tmp_path("twist-fold.vmd")
+        self.assertEqual(convert(LEG_MODEL, self.twist, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        keyed = tmp_path("twist-fold-keyed.vmd")
+        wrote = key_the_controller(LEG_MODEL, self.twist, IK_NAME, 12, "0,0,0", keyed)
+        self.assertEqual(wrote.returncode, 0, wrote.stdout + wrote.stderr)
+        proc = collapse(LEG_MODEL, keyed, output, "--bindings", graph)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        reading = takeover_line(proc.stdout)
+        self.assertEqual(reading["list"], [12], "the keyed frame is the driven one")
+        source = dump_world_matrices(LEG_MODEL, keyed, "twist-fold-src", 0, 30)
+        product = dump_world_matrices(LEG_MODEL, output, "twist-fold-out", 0, 30)
+        moved = sorted(frame for frame in source if pose_over_tolerance(source[frame], product[frame]))
+        self.assertEqual(moved, [], "the fold changed what a consumer sees: %r" % moved)
+        check = selfcheck(proc.stdout)
+        self.assertLess(check["position"], 1e-4, proc.stdout)
+        self.assertLess(check["rotation"], 1e-4, proc.stdout)
+        print("TWIST-FOLD driven=%r selfcheck=%.3g/%.3g, no frame's pose moved"
+              % (reading["list"], check["position"], check["rotation"]))
 
-        def solve_with(tag, motion, *extra):
-            graph = tmp_path(tag + ".ikgraph")
-            output = tmp_path(tag + "-collapsed.vmd")
-            self.assertEqual(convert(LEG_MODEL, motion, LEG_CHAIN, LEG_END, graph).returncode, 0)
-            marked = take_over(LEG_MODEL, graph, *goal)
-            self.assertEqual(marked.returncode, 0, marked.stdout + marked.stderr)
-            proc = collapse(LEG_MODEL, motion, output, "--bindings", graph, *extra)
-            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-            solves = solve_lines(proc.stdout)
-            self.assertEqual(len(solves), 1, proc.stdout)
-            world = dump_world_matrices(LEG_MODEL, output, tag + "-world", 12, 12)[12]
-            return {"output": output, "proc": proc, "solve": solves[0], "world": world,
-                    "hip": quat_from_matrix(world[HIP]), "end": world_position(world[ANKLE])}
+class ControllerKeysAreWhatDrivesTest(unittest.TestCase):
+    """那一份"这一帧由 IK 驱动"的账换成了动作里的键：没键 = 逐字节相同，有键 = 折叠真的做活。"""
 
-        baseline = solve_with("initial-baseline", self.baseline)
-        source = solve_with("initial-source", self.twist)
-        cleared = solve_with("initial-cleared", self.twist, "--initial", "cleared")
-        print("INITIAL residual: baseline=%.9g source=%.9g cleared=%.9g"
-              % (baseline["solve"]["residual"], source["solve"]["residual"], cleared["solve"]["residual"]))
-        print("INITIAL hip roll: source vs cleared=%.6f deg | source vs baseline=%.6f deg | cleared vs baseline=%.6f deg"
-              % (quat_angle_degrees(source["hip"], cleared["hip"]),
-                 quat_angle_degrees(source["hip"], baseline["hip"]),
-                 quat_angle_degrees(cleared["hip"], baseline["hip"])))
-        print("INITIAL end position delta: source vs cleared=%.9g | source vs baseline=%.9g"
-              % (distance(source["end"], cleared["end"]), distance(source["end"], baseline["end"])))
-        for entry in (baseline, source, cleared):
-            self.assertEqual(entry["solve"]["outcome"], "converged")
-            self.assertLess(entry["solve"]["residual"], 1e-4)
-        self.assertLess(distance(source["end"], cleared["end"]), 1e-5)
-        self.assertLess(distance(source["end"], baseline["end"]), 1e-5)
-        self.assertGreater(quat_angle_degrees(source["hip"], cleared["hip"]), 30.0)
-        self.assertGreater(quat_angle_degrees(source["hip"], baseline["hip"]), 30.0)
-        self.assertLess(quat_angle_degrees(cleared["hip"], baseline["hip"]), 1.0)
-
-class DirtyMarkIsLoadBearingTest(unittest.TestCase):
-    def test_taking_over_every_frame_is_not_a_verbatim_copy(self):
+    def test_keying_every_frame_of_the_motion_is_not_a_verbatim_copy(self):
         graph = tmp_path("all-frames.ikgraph")
         output = tmp_path("all-frames-collapsed.vmd")
         clean = tmp_path("all-frames-clean.vmd")
-        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
-        green = collapse(LEG_MODEL, LEG_MOTION, clean, "--bindings", graph)
+        self.assertEqual(derive_all(ARMS_MODEL, graph).returncode, 0)
+        green = collapse(ARMS_MODEL, ARMS_MOTION, clean, "--bindings", graph)
         self.assertEqual(green.returncode, 0, green.stdout + green.stderr)
-        assert_identical_bytes(self, LEG_MOTION, clean, "the control group: no takeover")
-        marked = take_over(LEG_MODEL, graph, "--frames", "0-30")
-        self.assertEqual(marked.returncode, 0, marked.stdout + marked.stderr)
-        proc = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
+        assert_identical_bytes(self, ARMS_MOTION, clean, "the control group: no controller key at all")
+        self.assertEqual(takeover_line(green.stdout)["frames"], 0)
+        keyed = tmp_path("all-frames-keyed.vmd")
+        marking = take_over(ARMS_MODEL, graph, "--motion", ARMS_MOTION, "--frames", "all", "--output", keyed)
+        self.assertEqual(marking.returncode, 0, marking.stdout + marking.stderr)
+        self.assertNotEqual(read_bytes(keyed), read_bytes(ARMS_MOTION),
+                            "keying every frame wrote nothing at all (the operator has no product)")
+        proc = collapse(ARMS_MODEL, keyed, output, "--bindings", graph)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        frames, details = bone_key_diff(LEG_MOTION, output)
-        print("ALL-FRAMES dirty: %s" % tool_diff(proc.stdout))
+        frames, details = bone_key_diff(keyed, output)
+        print("ALL-FRAMES %s" % takeover_line(proc.stdout))
         print("ALL-FRAMES changed frames=%d first=%s last=%s" % (len(frames), frames[:4], frames[-4:]))
-        print("ALL-FRAMES collapsed=%d bytes vs source=%d bytes"
-              % (os.path.getsize(output), os.path.getsize(LEG_MOTION)))
-        self.assertGreater(len(frames), 20, "a whole-frame takeover must really write something")
+        print("ALL-FRAMES collapsed=%d bytes vs the keyed motion=%d bytes"
+              % (os.path.getsize(output), os.path.getsize(keyed)))
+        reading = takeover_line(proc.stdout)
+        self.assertEqual(reading["list"], list(range(0, 31)),
+                         "every frame of this motion carries the controller's key, so every frame is driven")
+        self.assertGreater(len(frames), 20, "a driven motion must really be folded somewhere")
         with self.assertRaises(AssertionError):
-            assert_identical_bytes(self, LEG_MOTION, output, "the all-frames takeover: this one is supposed to go red")
-        print("ALL-FRAMES the byte identity assertion is RED for the all-frames case (as required)")
+            assert_identical_bytes(self, keyed, output, "a fully keyed motion: this one is supposed to go red")
+        print("ALL-FRAMES the byte identity assertion is RED for the keyed motion (as required)")
 
 
 
 class ModelOwnIkTest(unittest.TestCase):
-    def test_without_the_ik_off_key_the_consumers_replay_would_not_reach_the_goal(self):
+    def test_without_the_ik_off_key_the_consumers_replay_would_land_elsewhere(self):
+        #   目标点由控制器自己的键给出（键里的平移把左足ＩＫ 放到世界坐标 (0.8,0.45,0) 上），
+        #   求值器在那一帧解好了它，折叠把解出来的姿态写下来并用 IK 段把消费者那边的重解关掉。
+        keyed = tmp_path("pmxik-keyed.vmd")
+        wrote = key_the_controller(LEG_MODEL, LEG_MOTION, IK_NAME, IK_ON_FRAME, CONTROLLER_AT_GOAL, keyed)
+        self.assertEqual(wrote.returncode, 0, wrote.stdout + wrote.stderr)
         graph = tmp_path("pmxik-on-b.ikgraph")
         output = tmp_path("pmxik-on-collapsed-b.vmd")
-        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
-        self.assertEqual(take_over(LEG_MODEL, graph, "--frame", str(IK_ON_FRAME), "--goal", GOAL_MOVED).returncode, 0)
-        self.assertEqual(collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph).returncode, 0)
-        source = parse_vmd(LEG_MOTION)
+        self.assertEqual(convert(LEG_MODEL, keyed, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        proc = collapse(LEG_MODEL, keyed, output, "--bindings", graph)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn(IK_ON_FRAME, takeover_line(proc.stdout)["list"])
+        source = parse_vmd(keyed)
         keys = [(record["name"], record["frame"], record["position"], record["rotation"])
                 for record in parse_vmd(output)["bones"]]
         ik_keys = [(entry["frame"], [(name, enabled != 0) for name, enabled in entry["entries"].items()])
@@ -585,26 +729,32 @@ class ModelOwnIkTest(unittest.TestCase):
         rebuilt = write_vmd(tmp_path("pmxik-rebuilt.vmd"), "左脚ＩＫ", bone_keys=keys, ik_keys=ik_keys)
         kept = dump_world_matrices(LEG_MODEL, output, "pmxik-kept", IK_ON_FRAME, IK_ON_FRAME)[IK_ON_FRAME]
         replayed = dump_world_matrices(LEG_MODEL, rebuilt, "pmxik-replayed", IK_ON_FRAME, IK_ON_FRAME)[IK_ON_FRAME]
-        goal = tuple(float(v) for v in GOAL_MOVED.split(","))
-        print("PMX-IK counter proof: end-to-goal with the off key=%.9g, without it=%.9g"
-              % (distance(world_position(kept[ANKLE]), goal), distance(world_position(replayed[ANKLE]), goal)))
-        self.assertLess(distance(world_position(kept[ANKLE]), goal), 1e-4)
-        self.assertGreater(distance(world_position(replayed[ANKLE]), goal), 1e-2)
+        goal = world_position(kept[ANKLE])
+        drift = distance(world_position(replayed[ANKLE]), goal)
+        print("PMX-IK counter proof at frame %d: the product's end effector = (%.6f,%.6f,%.6f); a consumer that "
+              "re-solves on its own lands %.3g away from it" % (IK_ON_FRAME, *(goal + (drift,))))
+        self.assertLess(distance(goal, GOAL_AT_REST), 1e-3,
+                        "the product's end effector is not at the goal the controller's key names")
+        self.assertGreater(drift, 1e-5,
+                           "with the model's own IK left live the consumer landed exactly where the product did: this "
+                           "criterion cannot tell the two apart")
 
-    def test_a_taken_over_frame_that_is_already_ik_off_leaves_the_ik_section_alone(self):
+    def test_a_controller_key_on_a_frame_that_is_already_ik_off_leaves_the_ik_section_alone(self):
+        keyed = tmp_path("pmxik-off-keyed.vmd")
+        wrote = key_the_controller(LEG_MODEL, TOGGLE_OFF_MOTION, IK_NAME, IK_OFF_FRAME, CONTROLLER_AT_GOAL, keyed)
+        self.assertEqual(wrote.returncode, 0, wrote.stdout + wrote.stderr)
         graph = tmp_path("pmxik-off.ikgraph")
         output = tmp_path("pmxik-off-collapsed.vmd")
-        self.assertEqual(convert(LEG_MODEL, TOGGLE_OFF_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
-        self.assertEqual(take_over(LEG_MODEL, graph, "--frame", str(IK_OFF_FRAME), "--goal", GOAL_MOVED).returncode, 0)
-        proc = collapse(LEG_MODEL, TOGGLE_OFF_MOTION, output, "--bindings", graph)
+        self.assertEqual(convert(LEG_MODEL, keyed, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        proc = collapse(LEG_MODEL, keyed, output, "--bindings", graph)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        source, collapsed = parse_vmd(TOGGLE_OFF_MOTION), parse_vmd(output)
+        source, collapsed = parse_vmd(keyed), parse_vmd(output)
         self.assertEqual(source["iks"], collapsed["iks"], "not one byte of the IK section may move")
         self.assertEqual(source["cameras"], collapsed["cameras"])
         print("PMX-IK frame %d: the IK section is untouched (%d entries) because the source says off the whole time"
               % (IK_OFF_FRAME, len(collapsed["iks"])))
         legacy = tmp_path("pmxik-off-legacy.vmd")
-        legacy_proc = collapse(LEG_MODEL, TOGGLE_OFF_MOTION, legacy, "--bindings", graph,
+        legacy_proc = collapse(LEG_MODEL, keyed, legacy, "--bindings", graph,
                                "--pmx_ik_fold", "off")
         self.assertEqual(legacy_proc.returncode, 0, legacy_proc.stdout + legacy_proc.stderr)
         self.assertIn("state=off_in_the_source", legacy_proc.stdout)
@@ -621,13 +771,28 @@ class CollapseGuardsTest(unittest.TestCase):
         proc2 = take_over(APPEND_MODEL, graph, "--frame", "1")
         self.assertNotEqual(proc2.returncode, 0, proc2.stdout + proc2.stderr)
 
-    def test_a_dropped_dirty_mark_line_is_refused(self):
-        graph = tmp_path("dropped-mark.ikgraph")
+    def test_a_dropped_or_misspelled_line_is_refused(self):
+        good = read_text(tmp_path("guards-good.ikgraph")) if os.path.exists(tmp_path("guards-good.ikgraph")) else None
+        graph = tmp_path("guards-good.ikgraph")
         self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
-        self.assertEqual(take_over(LEG_MODEL, graph, "--frame", "12", "--goal", GOAL_MOVED).returncode, 0)
-        write_text(graph, read_text(graph).replace("takeover.count=1", "takeover.count=2"))
-        proc = collapse(LEG_MODEL, LEG_MOTION, tmp_path("dropped-mark.vmd"), "--bindings", graph)
-        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        good = read_text(graph)
+        for name, broken, needle in (
+                ("dropped", good.replace("constraint.0.goal.kind=bone\n", ""),
+                 "missing key 'constraint.0.goal.kind'"),
+                ("misspelled", good.replace("constraint.0.goal.kind=", "constraint.0.goal.knd="),
+                 "missing key 'constraint.0.goal.kind'"),
+                ("extra", good + "constraint.0.bogus=1\n", "unknown key 'constraint.0.bogus'")):
+            with self.subTest(case=name):
+                path = tmp_path("guards-%s.ikgraph" % name)
+                write_text(path, broken)
+                output = tmp_path("guards-%s.vmd" % name)
+                if os.path.exists(output):
+                    os.remove(output)
+                proc = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", path)
+                self.assertNotEqual(proc.returncode, 0, "%s: %s" % (name, proc.stdout + proc.stderr))
+                self.assertIn(needle, proc.stdout + proc.stderr,
+                              "%s: the refusal does not name what is wrong: %s" % (name, proc.stdout + proc.stderr))
+                self.assertFalse(os.path.exists(output), "%s: a refused run left a product behind" % name)
 
 
 class DeterminismTest(unittest.TestCase):
@@ -636,9 +801,10 @@ class DeterminismTest(unittest.TestCase):
         first = tmp_path("determinism-a.vmd")
         second = tmp_path("determinism-b.vmd")
         self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
-        self.assertEqual(take_over(LEG_MODEL, graph, "--frame", "12", "--goal", GOAL_MOVED).returncode, 0)
-        a = collapse(LEG_MODEL, LEG_MOTION, first, "--bindings", graph)
-        b = collapse(LEG_MODEL, LEG_MOTION, second, "--bindings", graph)
+        keyed = tmp_path("determinism-keyed.vmd")
+        self.assertEqual(key_the_controller(LEG_MODEL, LEG_MOTION, IK_NAME, 12, CONTROLLER_AT_GOAL, keyed).returncode, 0)
+        a = collapse(LEG_MODEL, keyed, first, "--bindings", graph)
+        b = collapse(LEG_MODEL, keyed, second, "--bindings", graph)
         for proc in (a, b):
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         assert_identical_bytes(self, first, second, "collapse twice")
@@ -654,18 +820,26 @@ class ClearedInitialIsChainScopedTest(unittest.TestCase):
         graph = tmp_path("cleared-scope.ikgraph")
         source_out = tmp_path("cleared-scope-source.vmd")
         cleared_out = tmp_path("cleared-scope-cleared.vmd")
-        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph,
+        #   这条判的是"清空只清链上那几节"：控制器在 10/11/12 三帧各有键，链上的求值结果不因它而漂。
+        keyed = tmp_path("cleared-scope-keyed.vmd")
+        current = LEG_MOTION
+        for index, frame in enumerate((10, 11, 12)):
+            step = tmp_path("cleared-scope-keyed-%d.vmd" % index)
+            wrote = key_the_controller(LEG_MODEL, current, IK_NAME, frame, CONTROLLER_AT_GOAL, step)
+            self.assertEqual(wrote.returncode, 0, wrote.stdout + wrote.stderr)
+            current = step
+        keyed = current
+        self.assertEqual(convert(LEG_MODEL, keyed, LEG_CHAIN, LEG_END, graph,
                                  "--limits", "knee=-180,0,0,-0.5,0,0").returncode, 0)
-        self.assertEqual(take_over(LEG_MODEL, graph, "--frames", "10-12").returncode, 0)
-        cleared = collapse(LEG_MODEL, LEG_MOTION, cleared_out, "--bindings", graph, "--initial", "cleared")
+        cleared = collapse(LEG_MODEL, keyed, cleared_out, "--bindings", graph, "--initial", "cleared")
         self.assertEqual(cleared.returncode, 0, cleared.stdout + cleared.stderr)
-        source = collapse(LEG_MODEL, LEG_MOTION, source_out, "--bindings", graph)
+        source = collapse(LEG_MODEL, keyed, source_out, "--bindings", graph)
         self.assertEqual(source.returncode, 0, source.stdout + source.stderr)
         check = selfcheck(cleared.stdout)
         self.assertLess(check["position"], 1e-4, cleared.stdout)
         self.assertLess(check["rotation"], 1e-4, cleared.stdout)
         rest = rest_positions()
-        source_world = dump_world_matrices(LEG_MODEL, LEG_MOTION, "cleared-scope-src", 10, 12)
+        source_world = dump_world_matrices(LEG_MODEL, keyed, "cleared-scope-src", 10, 12)
         for frame in (10, 11, 12):
             drift = distance(world_position(source_world[frame][IK_BONE]), rest[IK_BONE])
             print("CLEARED-SCOPE frame %d 左足ＩＫ |pos - rest| = %.9f (this is exactly the number selfcheck named before the fix)"
@@ -680,54 +854,76 @@ class ClearedInitialIsChainScopedTest(unittest.TestCase):
         print("CLEARED-SCOPE frames 10-12: rc=0 on both sides, selfcheck=%.3g / %.3g, the products are byte for byte identical (%d bytes)"
               % (check["position"], check["rotation"], os.path.getsize(cleared_out)))
 
-    def test_the_snapshot_goal_comes_from_the_source_pose_not_from_the_cleared_initial(self):
+    def test_the_goal_is_the_controller_key_and_does_not_move_with_the_initial(self):
+        #   骨目标是快照：--initial 不改变一件已经解好的事。判的是"目标来自控制器自己的键（那一帧的求值姿态），
+        #   不是来自清空之后的初值"。
         bent = folded_leg_motion(tmp_path("folded-leg.vmd"), degrees=40.0)
+        keyed = tmp_path("folded-leg-keyed.vmd")
+        wrote = key_the_controller(LEG_MODEL, bent, IK_NAME, 12, "0,0,0", keyed)
+        self.assertEqual(wrote.returncode, 0, wrote.stdout + wrote.stderr)
         graph = tmp_path("folded-leg.ikgraph")
-        output = tmp_path("folded-leg-cleared.vmd")
-        self.assertEqual(convert(LEG_MODEL, bent, LEG_CHAIN, LEG_END, graph).returncode, 0)
-        self.assertEqual(take_over(LEG_MODEL, graph, "--frame", "12").returncode, 0)
-        proc = collapse(LEG_MODEL, bent, output, "--bindings", graph, "--initial", "cleared")
+        self.assertEqual(convert(LEG_MODEL, keyed, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        source_out = tmp_path("folded-leg-source.vmd")
+        cleared_out = tmp_path("folded-leg-cleared.vmd")
+        source = collapse(LEG_MODEL, keyed, source_out, "--bindings", graph)
+        self.assertEqual(source.returncode, 0, source.stdout + source.stderr)
+        proc = collapse(LEG_MODEL, keyed, cleared_out, "--bindings", graph, "--initial", "cleared")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        source_end = world_position(dump_world_matrices(LEG_MODEL, bent, "folded-src", 12, 12)[12][ANKLE])
+        source_end = world_position(dump_world_matrices(LEG_MODEL, keyed, "folded-src", 12, 12)[12][ANKLE])
         rest_end = rest_positions()[ANKLE]
-        solved_end = world_position(dump_world_matrices(LEG_MODEL, output, "folded-out", 12, 12)[12][ANKLE])
+        solved_end = world_position(dump_world_matrices(LEG_MODEL, cleared_out, "folded-out", 12, 12)[12][ANKLE])
         separation = distance(source_end, rest_end)
-        print("FOLDED-LEG end-effector candidate points: source pose=(%.6f,%.6f,%.6f) rest=(%.6f,%.6f,%.6f) distance=%.6f"
-              % (*source_end, *rest_end, separation))
+        print("FOLDED-LEG end-effector: the controller's key puts it at (%.6f,%.6f,%.6f) (= the frame's own "
+              "evaluated pose); the rest pose is %.6f away"
+              % (source_end[0], source_end[1], source_end[2], separation))
         print("FOLDED-LEG --initial cleared end effector=(%.6f,%.6f,%.6f): to the source pose %.9f, to the rest pose %.6f"
               % (*solved_end, distance(solved_end, source_end), distance(solved_end, rest_end)))
         self.assertGreater(separation, 0.1, "the two candidate points are too close, this criterion has no resolving power")
         self.assertLess(distance(solved_end, source_end), 1e-3, proc.stdout)
         self.assertGreater(distance(solved_end, rest_end), 0.1, proc.stdout)
+        assert_identical_bytes(self, source_out, cleared_out,
+                               "a bone goal is a snapshot: --initial must not change one byte of the product")
 
 
 class RefusalLeavesNoProductTest(unittest.TestCase):
-    def test_a_refused_selfcheck_leaves_no_product_and_no_partial_file(self):
+    def test_a_refused_run_leaves_no_product_and_no_partial_file(self):
+        #   append-chain 的末端骨名字太长（20 CP932 字节 > 15 字节的 VMD 名字段），它的动作写回去就不再是
+        #   源文件的那份字节，于是 collapse 在写之前按名拒绝。这一条判的仍是那件产品级承诺：拒绝时盘上既没有
+        #   产物也没有 .partial。（原来这一条用的是"附与父骨在链上"那条自检拒绝；本票之后那条拒绝在 CLI 上
+        #   造不出来了：它的控制器就是那根名字过长的末端骨，给它写键这一步本身就会毁掉源字节。）
         graph = tmp_path("append-in-chain.ikgraph")
         output = tmp_path("append-in-chain.vmd")
         for stale in (output, output + ".partial"):
             if os.path.exists(stale):
                 os.remove(stale)
+        #   这份模型的末端骨名字是 20 个 CP932 字节（> VMD 的 15 字节名字段），所以给它写键这一步之后
+        #   动作就不再是源文件的那份字节：折叠在写产物之前按名拒绝。
+        #   （原来这一条用的是"附与父骨在链上，自检拒绝"；本票之后那条路在 CLI 上造不出来了 —— 骨目标走快照，
+        #   快照的产物就等于求值器的答案，自检会放行。见票面"判不了什么"。）
         self.assertEqual(convert(APPEND_MODEL, APPEND_MOTION, "parent,rotate_child", APPEND_END, graph).returncode, 0)
-        self.assertEqual(take_over(APPEND_MODEL, graph, "--frame", "10", "--goal", "0.35,0.4,0.6").returncode, 0)
-        proc = collapse(APPEND_MODEL, APPEND_MOTION, output, "--bindings", graph)
+        keyed = tmp_path("append-in-chain-keyed.vmd")
+        wrote = key_the_controller(APPEND_MODEL, APPEND_MOTION, APPEND_GOAL_BONE, 10, APPEND_CONTROLLER_KEY, keyed)
+        self.assertEqual(wrote.returncode, 0, wrote.stdout + wrote.stderr)
+        proc = collapse(APPEND_MODEL, keyed, output, "--bindings", graph)
         self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertFalse(os.path.exists(output), "the self-check refused yet left the product on disk: %s" % output)
-        self.assertFalse(os.path.exists(output + ".partial"), "the self-check refused yet left a .partial on disk")
-        worst = max(float(value) for value in re.findall(r"position_error=(\S+)", proc.stdout))
-        print("REFUSAL append-chain (the append parent is on the chain): rc=%d worst position difference=%.6f, no product on disk and no .partial"
-              % (proc.returncode, worst))
+        self.assertIn("collapse.source_not_reproducible", proc.stdout + proc.stderr,
+                      "the refusal came from somewhere else:\n%s" % (proc.stdout + proc.stderr))
+        self.assertFalse(os.path.exists(output), "the refused run left the product on disk: %s" % output)
+        self.assertFalse(os.path.exists(output + ".partial"), "the refused run left a .partial on disk")
+        print("REFUSAL append-chain (its end bone name does not fit the VMD field): rc=%d, no product on disk and "
+              "no .partial" % proc.returncode)
 
     def test_a_successful_collapse_replaces_an_existing_output_and_leaves_no_partial(self):
         graph = tmp_path("replace.ikgraph")
         output = tmp_path("replace.vmd")
         partial = output + ".partial"
         self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
-        self.assertEqual(take_over(LEG_MODEL, graph, "--frame", "12", "--goal", GOAL_MOVED).returncode, 0)
-        first = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
+        keyed = tmp_path("replace-keyed.vmd")
+        self.assertEqual(key_the_controller(LEG_MODEL, LEG_MOTION, IK_NAME, 12, CONTROLLER_AT_GOAL, keyed).returncode, 0)
+        first = collapse(LEG_MODEL, keyed, output, "--bindings", graph)
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
         first_bytes = read_bytes(output)
-        second = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
+        second = collapse(LEG_MODEL, keyed, output, "--bindings", graph)
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
         self.assertEqual(read_bytes(output), first_bytes, "what is written the second time must be byte for byte identical to the first")
         self.assertFalse(os.path.exists(partial), "a .partial must not be left behind after success")

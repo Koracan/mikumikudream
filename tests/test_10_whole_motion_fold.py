@@ -47,7 +47,10 @@ LEGACY_DRIFT_BONE = "左つま先"
 LEGACY_DRIFT_ROT_BONE = "左ひざ"
 FOLD_KEY = "pmx_ik_fold"
 SELF_REPORT = "collapse.output:"
-TAKEN_OVER_FRAME = 12
+#   控制器的键里写的是"静止位置 -> 目标点"这一段平移：左足ＩＫ 的静止位置是 (0.5, 0.75, 0)。
+CONTROLLER_KEY = "0.3,-0.3,0"
+#   抓一帧要抓在模型自带 IK 醒着的地方，求值器才解得动那个目标（源动作的 IK 段：0 关 / 15 开 / 30 关）。
+TAKEN_OVER_FRAME = 22
 
 
 def ensure_tmp():
@@ -278,26 +281,36 @@ def build_graph(tag, motion=LEG_MOTION, model=LEG_MODEL, *extra):
     return graph
 
 
+def key_the_controller(tag, motion, frame, translation=CONTROLLER_KEY, model=LEG_MODEL, bone=IK_NAME):
+    """抓一帧：给控制器写一个键。键就是它的值，没有第二个地方记着谁抓的。"""
+    keyed = tmp_path(tag + "-keyed.vmd")
+    proc = run_mmdm("motion_set_key", "--model", model, "--motion", motion, "--bone", bone,
+                    "--frame", str(frame), "--translation", translation, "--output", keyed)
+    if proc.returncode != 0:
+        raise AssertionError("motion_set_key failed: %s%s" % (proc.stdout, proc.stderr))
+    return keyed
+
+
 def whole_motion_pipeline(tag, motion=LEG_MOTION, goal_frame=None, goal=None, *extra):
+    """整段都抓：控制器上每一帧都有键。"""
     graph = build_graph(tag, motion)
-    marks = [take_over(LEG_MODEL, graph, "--motion", motion, "--frames", "all")]
+    keyed = motion
     if goal_frame is not None:
-        marks.append(take_over(LEG_MODEL, graph, "--frame", str(goal_frame), "--goal", goal))
-    for mark in marks:
-        if mark.returncode != 0:
-            raise AssertionError("ik_takeover failed: %s%s" % (mark.stdout, mark.stderr))
-    output = tmp_path(tag + ".vmd")
-    proc = collapse(LEG_MODEL, motion, output, "--bindings", graph, *extra)
-    return output, marks, proc
-
-
-def single_frame_pipeline(tag, motion=LEG_MOTION, frame=12, *extra):
-    graph = build_graph(tag, motion)
-    mark = take_over(LEG_MODEL, graph, "--frame", str(frame), "--goal", GOAL_MOVED)
+        keyed = key_the_controller(tag, motion, goal_frame, goal)
+    all_frames = tmp_path(tag + "-all.vmd")
+    mark = take_over(LEG_MODEL, graph, "--motion", keyed, "--frames", "all", "--output", all_frames)
     if mark.returncode != 0:
         raise AssertionError("ik_takeover failed: %s%s" % (mark.stdout, mark.stderr))
     output = tmp_path(tag + ".vmd")
-    proc = collapse(LEG_MODEL, motion, output, "--bindings", graph, *extra)
+    proc = collapse(LEG_MODEL, all_frames, output, "--bindings", graph, *extra)
+    return output, [mark], proc
+
+
+def single_frame_pipeline(tag, motion=LEG_MOTION, frame=TAKEN_OVER_FRAME, *extra):
+    graph = build_graph(tag, motion)
+    keyed = key_the_controller(tag, motion, frame)
+    output = tmp_path(tag + ".vmd")
+    proc = collapse(LEG_MODEL, keyed, output, "--bindings", graph, *extra)
     return output, proc
 
 
@@ -312,23 +325,23 @@ class MmdmTestCase(unittest.TestCase):
 class WholeMotionConversionTest(MmdmTestCase):
     def test_frames_all_needs_a_motion(self):
         graph = build_graph("all-no-motion")
+        before = read_bytes(graph)
         mark = take_over(LEG_MODEL, graph, "--frames", "all")
         self.assertNotEqual(mark.returncode, 0, mark.stdout + mark.stderr)
         self.assertIn("--motion", mark.stdout)
-        text = open(graph, encoding="utf-8").read()
-        self.assertEqual(re.findall(r"takeover\.\d+\.frame=", text), [], "on refusal not one marker may be written")
+        self.assertEqual(read_bytes(graph), before, "on refusal the constraint graph may not be touched")
 
 
 class WholeMotionFoldTest(MmdmTestCase):
 
     def test_collapsing_twice_with_the_fold_is_byte_identical(self):
-        output, marks, proc = whole_motion_pipeline("fold-determinism", LEG_MOTION, goal_frame=12,
-                                                    goal=GOAL_MOVED)
+        output, marks, proc = whole_motion_pipeline("fold-determinism", LEG_MOTION,
+                                                    goal_frame=TAKEN_OVER_FRAME, goal=CONTROLLER_KEY)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         first = read_bytes(output)
         second_out = tmp_path("fold-determinism-2.vmd")
         graph = tmp_path("fold-determinism.ikgraph")
-        again = collapse(LEG_MODEL, LEG_MOTION, second_out, "--bindings", graph)
+        again = collapse(LEG_MODEL, tmp_path("fold-determinism-all.vmd"), second_out, "--bindings", graph)
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
         self.assertEqual(read_bytes(second_out), first, "collapsing the same input twice must be byte for byte identical")
         print("FOLD determinism: %d bytes sha256=%s" % (len(first), sha256_file(output)))
@@ -369,17 +382,21 @@ class CounterProofTest(MmdmTestCase):
                          "of the fold: %r" % (fields,))
         check = selfcheck(proc.stdout)
         self.assertLess(check["position"], 1e-4, proc.stdout)
-        self.assertEqual(check["frames"], 1, proc.stdout)
-        source = dump_world(LEG_MODEL, LEG_MOTION, "no-fold-src")
+        #   这份动作的控制器在 0、22（抓的）、30 三帧有键，所以折叠写的是三帧。
+        driven = (0, TAKEN_OVER_FRAME, 30)
+        self.assertEqual(check["frames"], len(driven), proc.stdout)
+        source = dump_world(LEG_MODEL, tmp_path("no-fold-keyed.vmd"), "no-fold-src")
         product = dump_world(LEG_MODEL, output, "no-fold-out")
-        worst_pos, worst_rot = compare_poses(source, product, "no-fold", skip_frames=(TAKEN_OVER_FRAME,))
-        self.assertGreater(worst_pos[0], 0.5, proc.stdout)
-        self.assertGreater(worst_rot[0], 90.0, proc.stdout)
+        worst_pos, worst_rot = compare_poses(source, product, "no-fold", skip_frames=driven)
+        #   闸门按"这条链自己的尺度"取：链长 0.67 MMD 单位，这里要的是"看得出跑偏"，不是钉死今天的读数。
+        self.assertGreater(worst_pos[0], 0.2, proc.stdout)
+        self.assertGreater(worst_rot[0], 20.0, proc.stdout)
         self.assertEqual(worst_pos[2], LEGACY_DRIFT_BONE,
                          "named: the furthest bone of the fixture's leg chain is where the drift has to show")
-        print("COUNTER-PROOF (--pmx_ik_fold off, only frame 12 taken over): %s at frame %d drifts %.9g MMD "
+        print("COUNTER-PROOF (--pmx_ik_fold off, only frames %r driven): %s at frame %d drifts %.9g MMD "
               "units; %s rotates %.9g deg -- the old per-frame self check was GREEN here (%d frame checked)"
-              % (worst_pos[2], worst_pos[1], worst_pos[0], LEGACY_DRIFT_ROT_BONE, worst_rot[0], check["frames"]))
+              % (driven, worst_pos[2], worst_pos[1], worst_pos[0], LEGACY_DRIFT_ROT_BONE, worst_rot[0],
+                 check["frames"]))
         self.assertTrue(ik_state_at(parse_vmd_ik(output)["records"], IK_NAME, 20),
                         "the behaviour of ticket 08: outside the taken-over frames the IK keeps the shape of the source motion (so the consumer solves it)")
 
@@ -401,13 +418,16 @@ class PmxStaysUntouchedTest(MmdmTestCase):
         model = self._read_only_copy("read-only-model")
         before = sha256_file(model)
         graph = tmp_path("read-only.ikgraph")
+        keyed = tmp_path("read-only-keyed.vmd")
+        all_frames = tmp_path("read-only-all.vmd")
+        output = tmp_path("read-only-out.vmd")
         steps = [
             convert(model, LEG_MOTION, graph),
-            take_over(model, graph, "--motion", LEG_MOTION, "--frames", "all"),
-            take_over(model, graph, "--frame", "12", "--goal", GOAL_MOVED),
+            run_mmdm("motion_set_key", "--model", model, "--motion", LEG_MOTION, "--bone", IK_NAME,
+                     "--frame", str(TAKEN_OVER_FRAME), "--translation", CONTROLLER_KEY, "--output", keyed),
+            take_over(model, graph, "--motion", keyed, "--frames", "all", "--output", all_frames),
         ]
-        output = tmp_path("read-only-out.vmd")
-        steps.append(collapse(model, LEG_MOTION, output, "--bindings", graph))
+        steps.append(collapse(model, all_frames, output, "--bindings", graph))
         for step in steps:
             self.assertEqual(step.returncode, 0, step.stdout + step.stderr)
         after = sha256_file(model)
@@ -432,14 +452,21 @@ class BaselineNotRelaxedTest(MmdmTestCase):
                              "--chain", "parent,rotate_child", "--end", "long_name",
                              "--bindings", graph)
         self.assertEqual(converted.returncode, 0, converted.stdout + converted.stderr)
-        self.assertEqual(take_over(APPEND_MODEL, graph, "--frames", "0-5").returncode, 0)
+        #   抓一帧这一步也拒绝这份源（同一句具名的拒绝），折叠也拒绝：没有任何一步能让这份源过去。
+        keyed = tmp_path("interleaved-10-keyed.vmd")
+        grab = take_over(APPEND_MODEL, graph, "--motion", interleaved, "--frames", "0-5", "--output", keyed)
+        self.assertNotEqual(grab.returncode, 0, grab.stdout + grab.stderr)
+        self.assertIn("source_not_reproducible", grab.stdout + grab.stderr, grab.stdout)
+        self.assertFalse(os.path.exists(keyed), "the refused grab left a product behind")
         output = tmp_path("interleaved-10-out.vmd")
         if os.path.exists(output):
             os.remove(output)
         proc = collapse(APPEND_MODEL, interleaved, output, "--bindings", graph)
         self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("source_not_reproducible", proc.stdout + proc.stderr, proc.stdout)
         self.assertFalse(os.path.exists(output))
-        print("BASELINE guard with a takeover: refused (%s)" % proc.stdout.strip().splitlines()[-1][:140])
+        print("BASELINE guard with a takeover: both the grab and the fold refuse this source by the same name (%s)"
+              % proc.stdout.strip().splitlines()[-1][:140])
 
 
 class MotionHarnessLeavesTheCallersDirectoryAloneTest(MmdmTestCase):
@@ -449,6 +476,8 @@ class MotionHarnessLeavesTheCallersDirectoryAloneTest(MmdmTestCase):
 
 
 APPEND_CHAIN, APPEND_END = "parent,rotate_child", "long_name"
+#   末端骨的名字太长，装不进 VMD 的名字段；控制器点名这根短名字的骨。
+APPEND_SHORT_BONE = "移動付与子"
 # 64 字节插值块：VMD 规范的默认曲线 (20,20,107,107) 即线性，4 轴各一组
 DEFAULT_KEY_CURVES = ((20, 20, 107, 107), (20, 20, 107, 107), (20, 20, 107, 107), (20, 20, 107, 107))
 
@@ -485,14 +514,19 @@ class InsertedLinkKeyCurvesTest(MmdmTestCase):
         cls.source = os.path.join(FIXTURES, "append-chain.vmd")
 
     def fold_whole_motion(self, tag):
+        #   这份模型没有 IK：目标（= 控制器）默认落在末端骨上，而它的名字 20 个 CP932 字节，超过 VMD 的
+        #   15 字节名字段——给它写键之后动作就不是源文件的那份字节了。所以控制器点名一根短名字的骨。
         graph = tmp_path(tag + ".ikgraph")
         output = tmp_path(tag + ".vmd")
         converted = run_mmdm("fk_to_ik", "--model", self.model, "--motion", self.source,
-                             "--chain", APPEND_CHAIN, "--end", APPEND_END, "--bindings", graph)
+                             "--chain", APPEND_CHAIN, "--end", APPEND_END, "--bindings", graph,
+                             "--goal_bone", APPEND_SHORT_BONE)
         self.assertEqual(converted.returncode, 0, converted.stdout + converted.stderr)
-        marked = take_over(self.model, graph, "--motion", self.source, "--frames", "all")
+        all_frames = tmp_path(tag + "-all.vmd")
+        marked = take_over(self.model, graph, "--motion", self.source, "--frames", "all",
+                           "--output", all_frames)
         self.assertEqual(marked.returncode, 0, marked.stdout + marked.stderr)
-        proc = collapse(self.model, self.source, output, "--bindings", graph)
+        proc = collapse(self.model, all_frames, output, "--bindings", graph)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         return output, proc
 

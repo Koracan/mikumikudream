@@ -15,7 +15,7 @@ mmdm 的 pip 包。所以「CLI 与 Python API 双通」唯一能在一只脚本
 ## 四个步骤（每一行都以 `[step N/4] front=<cli|python|local>` 开头）
 
   1. convert   fk_to_ik 建约束图（**不写任何 VMD**： 的「转换只建立约束」）              CLI 前端
-  2. retarget  ik_takeover --frames all（整段标成约束驱动）+ --frame 12 --goal ...（真动一帧）   Python 前端
+  2. retarget  motion_set_key（给控制器写那一帧的键）+ ik_takeover --frames all（整段都由它驱动）  CLI + Python 前端
   3. bake      collapse 把约束塌陷回**纯 FK**，写出烘焙后的 VMD（的交付面）             CLI 前端
   4. export    组装交付面（**未修改**的 PMX + 烘焙 VMD），并用 sha256 证明 PMX 一个字节没动      脚本自己
 
@@ -47,6 +47,8 @@ import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节）
 STEP_COUNT = 4
 CLI = "cli"
 API = "python"   # 嵌入解释器里的 mmdm.execute_operator（的 Python 前端）
+#   样机 single-leg-ik 只有一条腿链，控制器就是那根 IK 骨（值住在它的骨键里）。
+IK_BONE = "左足ＩＫ"
 LOCAL = "local"  # 脚本自己做的事（复制导出面 / 算哈希），不经过算子
 
 try:
@@ -199,14 +201,17 @@ def step1_convert(args, binary):
 
 
 def step2_retarget(args, binary):
-    """改一帧的目标：先把整段标成约束驱动（否则只有一帧接管），再真的动第 12 帧的目标。"""
+    """改一帧的目标：目标就是控制器（这条链的 IK 骨）自己的键。先给那一帧写键，再让整段都带上这个控制器的键。"""
+    invoke(2, front=CLI, operator="motion_set_key",
+           what="retarget: write the controller key on frame %s (its translation %s; that key IS the goal of that "
+                "frame)" % (args.key_frame, args.controller_key),
+           binary=binary, model=args.model, motion=args.motion, bone=IK_BONE,
+           frame=args.key_frame, translation=args.controller_key, output=args.keyed)
     invoke(2, front=API, operator="ik_takeover",
-           what="retarget: mark the whole motion as constraint-driven (ik_takeover --frames all)",
-           binary=binary, model=args.model, bindings=args.bindings, motion=args.motion, frames="all")
-    invoke(2, front=API, operator="ik_takeover",
-           what="retarget: move the goal of frame %s to %s (ik_takeover --frame %s --goal %s)"
-                % (args.goal_frame, args.goal, args.goal_frame, args.goal),
-           binary=binary, model=args.model, bindings=args.bindings, frame=args.goal_frame, goal=args.goal)
+           what="retarget: make every frame of the motion driven by that controller "
+                "(ik_takeover --frames all --output)",
+           binary=binary, model=args.model, bindings=args.bindings, motion=args.keyed, frames="all",
+           output=args.keyed_all)
     print("[INFO] [step 2/4] graph=%s bytes=%d sha256=%s"
           % (args.bindings, os.path.getsize(args.bindings), sha256_file(args.bindings)), flush=True)
 
@@ -215,7 +220,7 @@ def step3_bake(args, binary):
     """烘焙：把约束塌陷回纯 FK，写出交付用的 VMD。"""
     invoke(3, front=CLI, operator="collapse",
            what="bake: collapse collapses the constraints back to pure FK and writes them out (consumers need only the unmodified PMX + this VMD)",
-           binary=binary, model=args.model, motion=args.motion, bindings=args.bindings, output=args.baked)
+           binary=binary, model=args.model, motion=args.keyed_all, bindings=args.bindings, output=args.baked)
     print("[INFO] [step 3/4] baked=%s bytes=%d sha256=%s"
           % (args.baked, os.path.getsize(args.baked), sha256_file(args.baked)), flush=True)
 
@@ -266,9 +271,13 @@ def build_parser(defaults):
     parser.add_argument("--chain", default="hip,knee",
                         help="the chain (root first, comma separated; bone name or index) -- the default for the sample one-leg chain")
     parser.add_argument("--end", default="ankle", help="the end bone (IK target / effector)")
-    parser.add_argument("--goal", default="0.8,0.45,0",
-                        help="the new goal point 'x,y,z' (MMD units) for the frame --goal-frame names")
-    parser.add_argument("--goal-frame", default="12", help="the frame whose goal point gets changed")
+    parser.add_argument("--controller-key", default="0.3,-0.3,0",
+                        help="the controller key's translation 'x,y,z' (MMD units, the animated offset from its rest"
+                             " position) written on the frame --key-frame names; the default puts the sample model's"
+                             " leg IK at (0.8, 0.45, 0)")
+    parser.add_argument("--key-frame", default="22",
+                        help="the frame that gets the controller key (the sample motion has the model's own IK live"
+                             " from frame 15 on, so the solver can reach the goal there)")
     parser.add_argument("--mmdm", default=None,
                         help="the mmdm executable that the CLI steps spawn; default $MMDM_EXE, then the image of this process")
     return parser
@@ -287,6 +296,8 @@ def main(argv=None):
     args = build_parser(defaults).parse_args(sys.argv[1:] if argv is None else argv)
     args.bindings = args.bindings or os.path.join(args.out_dir, "edit.ikgraph")
     args.baked = os.path.join(args.out_dir, os.path.splitext(os.path.basename(args.model))[0] + "-baked.vmd")
+    args.keyed = os.path.join(args.out_dir, "edit-keyed.vmd")
+    args.keyed_all = os.path.join(args.out_dir, "edit-keyed-all.vmd")
 
     binary, how = cli_binary(args.mmdm, root)
     try:

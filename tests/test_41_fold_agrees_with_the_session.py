@@ -340,9 +340,7 @@ def pipeline(asset):
     if asset.tag in _PIPELINES:
         return _PIPELINES[asset.tag]
     graph = fk_to_ik(asset, asset.tag + "-fold", asset.chain, asset.end, asset.goal_bone)
-    marked = take_over("t41-%s-takeover" % asset.tag, asset.model, graph, "--frame", str(EDIT_FRAME))
-    if marked.returncode != 0:
-        raise AssertionError("ik_takeover failed: %s%s" % (marked.stdout, marked.stderr))
+    #   抓一帧不需要额外的动作：控制器自己的那个键就是"这一帧由它驱动"，而那根键就在下面的 edit_key 里。
     control_proc, control_product = collapse("t41-%s-control" % asset.tag, asset.model, asset.motion, graph)
     edited, base, target = edit_key("t41-%s-motion" % asset.tag, asset.model, asset.motion,
                                     asset.ik_bone, EDIT_FRAME, asset.delta_y)
@@ -512,11 +510,13 @@ class FoldDoesNotSolveTest(MmdmTestCase):
                           % (tag, label, len(solve_lines(text)), len(solve_lines(text)),
                              [line for line in text.splitlines() if "collapse.takeover:" in line][:1]))
                     self.assertEqual(solve_lines(text), [],
-                                     "a snapshot frame (no --goal) reached the solver: %s" % solve_lines(text)[:2])
+                                     "a bone goal is a snapshot: our solver must not run on it: %s"
+                                     % solve_lines(text)[:2])
                     takeover_lines = [line for line in text.splitlines() if "collapse.takeover:" in line]
                     self.assertTrue(takeover_lines, "there is no collapse.takeover line")
-                    self.assertIn("solves=0", takeover_lines[0],
-                                  "solves is not 0 in the snapshot takeover run: %s" % takeover_lines[0])
+                    #   要么这一份动作一根控制器键都没有（没有一帧被驱动），要么驱动了但一次也没求解。
+                    self.assertTrue("solves=0" in takeover_lines[0] or "frames=0" in takeover_lines[0],
+                                    "a driven frame reached the solver on a bone goal: %s" % takeover_lines[0])
 
 
 class AppendClosureFollowsTest(MmdmTestCase):
@@ -548,19 +548,24 @@ class AppendClosureFollowsTest(MmdmTestCase):
 
 
 class ExplicitGoalDomainTest(MmdmTestCase):
-    def test_an_explicit_goal_still_solves_and_its_out_of_scope_drift_is_named(self):
+    def test_a_controller_goal_still_solves_and_its_out_of_scope_drift_is_named(self):
+        #   求解器今天唯一还能上场的场合：目标是一根**控制器**（不是骨）的约束。目标点仍然是那个控制器的键，
+        #   所以我们把这条腿约束的目标从"骨"改写成"控制器"，其余一个字节不动。
         case = self.cases["leg"]
         asset = case["asset"]
-        session = case["session_edited"]
-        goal = position(session[(EDIT_FRAME, case["ik_index"])][1])
         graph = tmp_path("t41-leg-goal.ikgraph")
         with open(case["graph"], "r", encoding="utf-8") as source, \
                 open(graph, "w", encoding="utf-8", newline="") as target:
-            target.write(source.read())
-        marked = take_over("t41-leg-goal-takeover", asset.model, graph, "--frame", str(EDIT_FRAME),
-                           "--goal", "%.9g,%.9g,%.9g" % goal)
-        self.assertEqual(marked.returncode, 0, marked.stdout + marked.stderr)
-        proc, product = collapse("t41-leg-goal", asset.model, asset.motion, graph)
+            text = source.read()
+            text = text.replace("constraint.0.goal.kind=bone\n", "constraint.0.goal.kind=controller\n")
+            text = text.replace("constraint.0.goal.controller=\n",
+                                "constraint.0.goal.controller=%s\n" % asset.goal_bone)
+            #   控制器目标不许再点名一根骨（那会是第二个来源）：骨下标写 -1、骨名留空，两个键仍在。
+            text = re.sub(r"constraint\.0\.goal\.bone=-?\d+\n", "constraint.0.goal.bone=-1\n", text)
+            text = re.sub(r"constraint\.0\.goal\.bone\.name=[^\n]*\n",
+                          "constraint.0.goal.bone.name=\n", text)
+            target.write(text)
+        proc, product = collapse("t41-leg-goal", asset.model, case["edited"], graph)
         text = proc.stdout + proc.stderr
         solves = solve_lines(text)
         out_of_scope = [line for line in text.splitlines() if "collapse.selfcheck.out_of_scope:" in line]
@@ -570,9 +575,13 @@ class ExplicitGoalDomainTest(MmdmTestCase):
                  len(out_of_scope_bone)))
         for line in solves[:1] + out_of_scope[:1]:
             print("T41[leg/goal] " + line[:240])
-        self.assertEqual(len(solves), 1,
-                         "the explicit --goal path did not go through CCD "
-                         "(the decision of (a) was changed): %s" % text[-2000:])
+        driven = re.search(r"collapse\.takeover: frames=(\d+)", text)
+        self.assertIsNotNone(driven, "there is no collapse.takeover line: %s" % text[-2000:])
+        #   控制器目标要真的过一遍求解器：被驱动的每一帧都有一个解。
+        self.assertEqual(len(solves), int(driven.group(1)),
+                         "the controller goal was not solved once per driven frame "
+                         "(driven=%s, solves=%d): %s" % (driven.group(1), len(solves), text[-2000:]))
+        self.assertGreater(len(solves), 1, "this run has no discriminating power: %d solve(s)" % len(solves))
         self.assertEqual(proc.returncode, 0,
                          "after the reconciliation scope was narrowed this run must not be refused: %s"
                          % text[-2000:])

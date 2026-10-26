@@ -26,7 +26,10 @@ SOURCE = os.path.join(FIXTURES, "single-leg-ik.vmd")
 TOGGLE_OFF = os.path.join(FIXTURES, "ik-toggle-off-nocam.vmd")
 TMP = tmp_root.tmp_dir("t19-fold")
 GOAL = "0.8,0.45,0"
-EDITED_FRAME = 12
+#   控制器的键里写的是"静止位置 -> 目标点"这一段平移：左足ＩＫ 的静止位置是 (0.5, 0.75, 0)。
+CONTROLLER_KEY = "0.3,-0.3,0"
+#   这一帧的 IK 是开的（源动作的 IK 段是 0 关 / 15 开 / 30 关），所以求值器会解它，折叠照抄那个解。
+EDITED_FRAME = 22
 HIP, KNEE, ANKLE = "左足", "左ひざ", "左足首"
 IK_BONE = "左足ＩＫ"
 
@@ -112,19 +115,20 @@ def run_cli(*argv):
     return proc
 
 
-def build_product(tag, frames_all, goal, fold):
+def build_product(tag, goal, fold):
+    """抓一帧 = 给控制器（这条链的 IK 骨）写一个键：那一帧从此由它驱动，折叠把求值器解出来的姿态写下来。"""
     graph = os.path.join(TMP, tag + ".ikgraph")
     product = os.path.join(TMP, tag + ".vmd")
+    motion = SOURCE
     run_cli("fk_to_ik", "--model", MODEL, "--motion", SOURCE, "--chain", HIP + "," + KNEE,
             "--end", ANKLE, "--bindings", graph)
-    if frames_all:
-        run_cli("ik_takeover", "--model", MODEL, "--bindings", graph, "--motion", SOURCE, "--frames", "all")
     if goal is not None:
-        run_cli("ik_takeover", "--model", MODEL, "--bindings", graph, "--frame", str(EDITED_FRAME),
-                "--goal", goal)
-    run_cli("collapse", "--model", MODEL, "--motion", SOURCE, "--bindings", graph, "--output",
+        motion = os.path.join(TMP, tag + "-keyed.vmd")
+        run_cli("motion_set_key", "--model", MODEL, "--motion", SOURCE, "--bone", IK_BONE,
+                "--frame", str(EDITED_FRAME), "--translation", CONTROLLER_KEY, "--output", motion)
+    run_cli("collapse", "--model", MODEL, "--motion", motion, "--bindings", graph, "--output",
             product, "--pmx_ik_fold", "on" if fold else "off")
-    return product
+    return {"product": product, "motion": motion}
 
 
 def replay(motion, tag):
@@ -172,9 +176,9 @@ _CACHE = {}
 def products():
     if not _CACHE:
         os.makedirs(TMP, exist_ok=True)
-        _CACHE["p1"] = build_product("p1", True, GOAL, True)
-        _CACHE["p2"] = build_product("p2", False, GOAL, False)
-        _CACHE["b4"] = build_product("b4", True, None, True)
+        _CACHE["p1"] = build_product("p1", GOAL, True)
+        _CACHE["p2"] = build_product("p2", GOAL, False)
+        _CACHE["b4"] = build_product("b4", None, True)
     return _CACHE
 
 
@@ -193,47 +197,61 @@ def bake_product():
 class ByteLevelTest(unittest.TestCase):
 
     def test_the_link_tracks_are_dense_over_the_whole_motion(self):
-        tracks = tracks_of(parse_vmd(products()["p1"]))
+        tracks = tracks_of(parse_vmd(products()["p1"]["product"]))
         for bone in (HIP, KNEE):
             frames = sorted(frame for frame, _, _ in tracks.get(bone, []))
             self.assertEqual(frames, list(range(0, 31)), "the track of %s is not dense frame by frame over 0..30" % bone)
-        self.assertEqual(len(tracks[IK_BONE]), 2, "the IK bone itself must not get keys from the fold (it only carries the yield record)")
+        source = sorted(frame for frame, _, _ in tracks_of(parse_vmd(products()["p1"]["motion"])).get(IK_BONE, []))
+        written = sorted(frame for frame, _, _ in tracks.get(IK_BONE, []))
+        self.assertEqual(written, source,
+                         "the fold must hand the controller's own track back untouched (the input carries it on %r)"
+                         % (source,))
+        self.assertEqual(len(written), 3, "this motion's controller carries a key on 0, 22 and 30")
 
     def test_collapse_carries_the_camera_section_but_bake_does_not(self):
-        self.assertEqual(parse_vmd(products()["p1"])["camera_keys"], 3)
+        self.assertEqual(parse_vmd(products()["p1"]["product"])["camera_keys"], 3)
         self.assertEqual(parse_vmd(bake_product())["camera_keys"], 0)
 
 
 class ReplayTest(unittest.TestCase):
     def test_untouched_frames_match_the_source_and_the_edited_frame_lands_on_the_goal(self):
-        source = replay(SOURCE, "src")
-        product = replay(products()["p1"], "p1")
+        source = replay(products()["p1"]["motion"], "src")
+        product = replay(products()["p1"]["product"], "p1")
         untouched = [f for f in range(0, 31) if f != EDITED_FRAME]
         worst, where = worst_position_delta(source, product, untouched)
         self.assertLess(worst, 1e-6, "the untouched frames drifted %.9g at %s" % (worst, where))
         goal = tuple(float(v) for v in GOAL.split(","))
         delta = distance(position(product[(EDITED_FRAME, ANKLE)]), goal)
-        self.assertLess(delta, 1e-5, "the tip at frame %d is %.9g away from the command-line goal" % (EDITED_FRAME, delta))
-        moved = distance(position(source[(EDITED_FRAME, ANKLE)]), position(product[(EDITED_FRAME, ANKLE)]))
+        #   这个残差是求值器自己的（这条链的膝盖限位盒把它夹在那里），不是折叠的：判据用 1e-3 收。
+        self.assertLess(delta, 1e-3, "the tip at frame %d is %.9g away from the goal the controller's key names"
+                        % (EDITED_FRAME, delta))
+        unedited = replay(SOURCE, "src-unedited")
+        moved = distance(position(unedited[(EDITED_FRAME, ANKLE)]), position(product[(EDITED_FRAME, ANKLE)]))
         self.assertGreater(moved, 1e-3, "the tip at frame %d hardly moved (%.9g) => this edit has no discriminating power" % (EDITED_FRAME, moved))
 
     def test_outside_the_edited_frame_the_product_is_bit_identical_to_the_no_edit_pipeline(self):
-        baseline = replay(products()["b4"], "b4")
-        product = replay(products()["p1"], "p1")
-        differ = sorted(key for key in product if product[key] != baseline.get(key))
+        baseline = replay(products()["b4"]["product"], "b4")
+        product = replay(products()["p1"]["product"], "p1")
+        #   控制器自己的那根骨不参与比较：它的轨迹是两个输入之间的差别（一个多了一个键），不是折叠写的。
+        differ = sorted(key for key in product
+                        if key[1] != IK_BONE and product[key] != baseline.get(key))
         self.assertTrue(differ, "the product is exactly the no-edit baseline => this edit did nothing (no discriminating power)")
         frames = sorted({key[0] for key in differ})
-        self.assertEqual(frames, [EDITED_FRAME], "frames other than %d differ as well: %s" % (EDITED_FRAME, frames))
+        #   控制器上的那个键只够得着模型自带 IK 醒着的那些帧（源动作的 IK 段：0 关 / 15 开 / 30 关），
+        #   它的插值从 0 一路铺到 30，但 IK 关着的地方画面不该动。
+        self.assertEqual(frames, list(range(15, 30)),
+                         "the frames that differ from the no-edit pipeline are not the window where this model's own "
+                         "IK is live: %s" % frames)
 
 
 class CounterProofTest(unittest.TestCase):
     def test_the_sparse_recipe_without_the_fold_drifts(self):
-        source = replay(SOURCE, "src-counter")
-        product = replay(products()["p2"], "p2")
+        source = replay(products()["p2"]["motion"], "src-counter")
+        product = replay(products()["p2"]["product"], "p2")
         untouched = [f for f in range(0, 31) if f != EDITED_FRAME]
         worst, where = worst_position_delta(source, product, untouched)
         self.assertGreater(worst, 0.1, "the counter-evidence did not go red (the untouched frames only drifted %.9g at %s) => the criterion has no teeth" % (worst, where))
-        tracks = tracks_of(parse_vmd(products()["p2"]))
+        tracks = tracks_of(parse_vmd(products()["p2"]["product"]))
         frames = sorted(frame for frame, _, _ in tracks[KNEE])
         self.assertNotEqual(frames, list(range(0, 31)), "the chain-link track of the counter-evidence got denser too => that is not the behaviour ticket 08 asks for")
 

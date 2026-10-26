@@ -72,16 +72,16 @@ std::string ik_takeover_flag_scope_error(const Params &params, const Way way) {
                        "refuses instead";
             }
         }
+        if (present(params, "frames") != nullptr) {
+            return "ik_takeover: --frames is not accepted by the interactive entry: one grab is ONE frame (the "
+                   "gesture's granularity is the frame the user is on). Range/whole-motion keying goes through the "
+                   "headless entry, which owns the file";
+        }
         if (present(params, "goal") != nullptr) {
             return "ik_takeover: --goal is not accepted by the interactive entry, and that is the point of the "
                    "channel: the goal point IS the controller's own key (MMD's own semantics: the target is the "
                    "world position of that bone), so a second copy in the request would be a second source of truth. "
                    "The grab keys the controller itself; this entry only makes sure that key exists";
-        }
-        if (present(params, "frames") != nullptr) {
-            return "ik_takeover: --frames is not accepted by the interactive entry: one grab is ONE frame (the "
-                   "gesture's granularity is the frame the user is on). Range/whole-motion keying goes through the "
-                   "headless entry, which owns the file";
         }
         return {};
     }
@@ -90,12 +90,6 @@ std::string ik_takeover_flag_scope_error(const Params &params, const Way way) {
                "headless entry keys every controller of the graph (which is what makes 'carry every intersecting "
                "constraint' a construction property); naming one chain here would be silently ignored, so this "
                "refuses instead";
-    }
-    if (present(params, "goal") != nullptr) {
-        return "ik_takeover: --goal is gone: the goal point is the controller's own key, not a number on the command "
-               "line. Write the key you mean with motion_set_key (--bone <the controller> --translation x,y,z) and "
-               "run this entry on that motion -- it only makes sure the key exists at the frames you name, so a "
-               "second copy of the goal here would be a second source of truth and is refused instead";
     }
     return {};
 }
@@ -262,6 +256,14 @@ OperatorResult run_ik_takeover_execute(const Params &params) {
         const auto it = params.find(name);
         return it == params.end() ? std::string() : it->second;
     };
+
+    if (!param("goal").empty()) {
+        return fail("ik_takeover: --goal is gone: the goal point is the controller's own key, not a number on the "
+                    "command line. Write the key you mean with motion_set_key (--bone <the controller> "
+                    "--translation x,y,z) and run this entry on that motion -- it only makes sure the key exists at "
+                    "the frames you name, so a second copy of the goal here would be a second source of truth and "
+                    "is refused instead -- nothing was written");
+    }
 
     const std::string model_path = param("model");
     const std::string bindings_path = param("bindings");
@@ -479,8 +481,9 @@ Operator make_ik_takeover_operator() {
          "which chain this takeover is about (the window's grab-the-controller handle gesture): the controller's own name, a constraint name, or a constraint index. Only that gesture uses it",
          "", ParamType::Text, kWayInvoke},
         {"goal", false,
-         "refused by both entries: the goal point is the controller's own key (write it with motion_set_key), so a second copy here would be a second source of truth",
-         "", ParamType::Numbers, kWayExecute | kWayInvoke},
+         "gone: the goal point is the controller's own key, so this entry refuses it by name (write the key with motion_set_key and hand the motion over instead)",
+         "", ParamType::Numbers, kWayExecute},
+
     };
     op.rules_of_the_way = ik_takeover_flag_scope_error;
     op.context_requirements = kNeedsWindow | kNeedsSession | kNeedsIkConstraintGraph;

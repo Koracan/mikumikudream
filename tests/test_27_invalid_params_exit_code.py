@@ -172,7 +172,7 @@ PROBE_CHAIN = "左足ＩＫ"
 PROBE_ON_FRAME = "20"
 PROBE_OFF_FRAME = "12"
 
-PROBE_DIR_KEYS = ("pre_graph", "invoke_graph", "execute_graph")
+PROBE_DIR_KEYS = ("pre_graph", "invoke_motion", "execute_motion")
 
 
 def internal_invocation(name, out):
@@ -180,8 +180,8 @@ def internal_invocation(name, out):
         return ["--model", PROBE_MODEL, "--motion", PROBE_MOTION, "--chain", PROBE_CHAIN,
                 "--frame", PROBE_ON_FRAME, "--off_frame", PROBE_OFF_FRAME,
                 "--pre_graph", os.path.join(out, "pre.ikgraph"),
-                "--invoke_graph", os.path.join(out, "invoke.ikgraph"),
-                "--execute_graph", os.path.join(out, "execute.ikgraph")]
+                "--invoke_motion", os.path.join(out, "invoke.vmd"),
+                "--execute_motion", os.path.join(out, "execute.vmd")]
     if name == "beat_schedule":
         return ["--anchor_ns", "0", "--ordinals", "30"]
     if name == "timeline_dump":

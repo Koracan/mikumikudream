@@ -27,6 +27,18 @@ OperatorResult fail(const std::string &message) {
     return result;
 }
 
+//   模型自带的那根 IK 骨就是这条链的控制器（它同时是一根形变骨，值住在它的骨键里）。
+//   找不到就是这条链模型没有 IK：那时目标落在末端骨上（旧语义），由调用点兜底。
+BoneIndex ik_bone_targeting(const DeformSkeleton &skeleton, BoneIndex end_bone) {
+    for (const Bone &bone : skeleton.bones) {
+        if (!bone.ik.enabled)
+            continue;
+        if (bone.ik.target == end_bone)
+            return bone.index;
+    }
+    return -1;
+}
+
 bool write_text_file(const std::string &path, const std::string &text, std::string &error) {
     std::ofstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
     if (!file) {
@@ -62,7 +74,7 @@ Operator make_fk_to_ik_operator() {
          "default goal point in world coordinates (MMD units) as x,y,z; give at most one of --goal and --goal_bone", "",
          ParamType::Numbers},
         {"goal_bone", false,
-         "default goal bone: its world position becomes the goal point. Giving neither means the goal sits on the frame's own end bone position",
+         "default goal bone: its world position becomes the goal point. Giving neither means the goal is the model's own IK bone that drives this chain (that bone IS the controller: this motion's key on it is what makes a frame driven), or, for a chain the model has no IK for, the end bone itself",
          "", ParamType::Text},
         {"limits", false,
          "per link limit boxes in degrees: semicolon separated bone=lx,ly,lz,ux,uy,uz (three lower bounds then three upper bounds) or bone=off. Naming a bone outside the chain is refused",
@@ -159,9 +171,11 @@ Operator make_fk_to_ik_operator() {
             goal_source = "explicit";
         } else {
             constraint.goal_kind = IkGoalKind::kBone;
-            constraint.goal_bone = constraint.end_bone;
+            constraint.goal_bone = ik_bone_targeting(skeleton, constraint.end_bone);
             constraint.goal_position = Vec3{};
-            goal_source = "snapshot_end_bone";
+            goal_source = constraint.goal_bone >= 0 ? "model_ik_bone" : "snapshot_end_bone";
+            if (constraint.goal_bone < 0)
+                constraint.goal_bone = constraint.end_bone;
         }
         if (constraint.goal_kind == IkGoalKind::kBone)
             constraint.goal_bone_name = skeleton.bones[static_cast<std::size_t>(constraint.goal_bone)].name;
