@@ -6,7 +6,7 @@
 #include "gui/shell.h"
 #include "gui/viewport.h"
 #include "gui/viewport_cli.h"
-#include "gui/viewport_rhi.h"
+#include "gpu_render/viewport_rhi.h"
 #include "io/json_writer.h"
 #include "session/digest_sources.h"
 #include "operators/registry.h"

@@ -3,7 +3,7 @@
 #include "cpu_render/material_segment.h"
 #include "cpu_render/vertex_format.h"
 #include "eval/math.h"
-#include "gui/texture_table.h"
+#include "gpu_render/texture_table.h"
 #include "session/app_session.h"
 
 #include <QtCore/QSize>

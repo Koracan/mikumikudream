@@ -1,6 +1,6 @@
 #include "cpu_render/interface_layer_renderers.h"
 
-#include "gui/gpu_frame.h"
+#include "gpu_render/gpu_frame.h"
 
 namespace mmdm {
 

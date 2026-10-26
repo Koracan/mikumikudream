@@ -5,7 +5,15 @@ endif()
 
 file(GLOB MMDM_GUI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
-add_executable(mmdm_gui ${MMDM_GUI_SOURCES}
+#   src/gpu_render 是一组源文件，不是一个 target：GLOB 只认本层，子文件夹要在这里逐份登记。
+set(MMDM_GPU_RENDER_SOURCES
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/gpu_frame.cpp"
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/render_core.cpp"
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/texture_table.cpp"
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/viewport_rhi.cpp"
+  "${CMAKE_SOURCE_DIR}/src/gpu_render/interface_layer_renderers.cpp")
+
+add_executable(mmdm_gui ${MMDM_GUI_SOURCES} ${MMDM_GPU_RENDER_SOURCES}
   "${CMAKE_SOURCE_DIR}/src/cli/embedded_python.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/embedded_python_module.cpp"
   "${CMAKE_SOURCE_DIR}/src/cli/embedded_python_host.cpp"

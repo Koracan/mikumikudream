@@ -2,6 +2,7 @@
 #include "core/env.h"
 
 #include "core/sha256.h"
+#include "gui/rhi_names.h"
 #include "gui/screenshot.h"
 #include "gui/shell.h"
 #include "gui/viewport.h"
@@ -119,7 +120,7 @@ std::string accepted_backends_text() {
 void print_backend_notes(const ViewportArgs &args) {
     std::printf("[INFO] gui viewport: requested_backend=%s (%s) %s\n", args.request.name.c_str(),
                 args.request.source.c_str(), rhi_environment_report().c_str());
-    const std::string env_error = rhi_environment_error(args.request.api);
+    const std::string env_error = rhi_environment_error(args.request.backend);
     if (!env_error.empty()) {
         std::printf("[WARN] %s\n", env_error.c_str());
         std::printf("[WARN] (that one stops viewport_render / the bare window from starting; the data path"

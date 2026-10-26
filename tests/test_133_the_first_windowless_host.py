@@ -679,6 +679,7 @@ def ninja_blocks(path):
 
 
 QT_LIBRARY = re.compile(r"[A-Za-z0-9_.\\/]*Qt6[A-Za-z]*\.lib")
+QT_FOLDERS = ("/src/gui/", "/src/gpu_render/")
 
 
 def qt_libraries_in(text):
@@ -764,11 +765,14 @@ class TheLibraryGraphTest(unittest.TestCase):
                                 "vacuous" % len(core))
         problems = qt_include_problems(core)
         self.assertEqual(problems, [], "the port core is compiled against Qt: %s" % "; ".join(problems))
-        gui = dict((source, command) for source, command in commands.items() if "/src/gui/" in source)
-        self.assertTrue(gui, "no interface-layer translation unit was walked: the control arm is missing")
-        self.assertTrue(qt_include_problems(gui),
-                        "the same reading finds no Qt include directory in any of the %d interface-layer "
-                        "translation units: it cannot see one at all" % len(gui))
+        for folder in QT_FOLDERS:
+            with self.subTest(folder=folder):
+                layer = dict((source, command) for source, command in commands.items() if folder in source)
+                self.assertTrue(layer, "no translation unit under %s was walked: the control arm is missing"
+                                % folder)
+                self.assertTrue(qt_include_problems(layer),
+                                "the same reading finds no Qt include directory in any of the %d translation "
+                                "units under %s: it cannot see one at all" % (len(layer), folder))
 
 
 def want_text(wanted, text):

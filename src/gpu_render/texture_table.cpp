@@ -1,4 +1,4 @@
-#include "gui/texture_table.h"
+#include "gpu_render/texture_table.h"
 
 #include "cpu_render/texture_cache.h"
 
