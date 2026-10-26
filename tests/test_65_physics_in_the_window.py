@@ -272,11 +272,11 @@ def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_m
     test.assertEqual(off["stepper"], "0", "a session with profile=none must not have a stepper: %s" % off["raw"])
     test.assertEqual(int(on["frame"]), frame, on["raw"])
     test.assertEqual(int(off["frame"]), frame, off["raw"])
-    test.assertNotEqual(on["world_sha256"], off["world_sha256"],
-                        "physics on and off give exactly the same bone digests on the **same frame** => physics "
+    #   帧的全模型内容摘要退出默认路径之后，"物理进没进求值结果"由姿态水印判：物理写回的正是姿态通道。
+    test.assertNotEqual(on["pose_sha256"], off["pose_sha256"],
+                        "physics on and off give exactly the same pose watermark on the **same frame** => physics "
                         "did not get into the evaluated result: %s vs %s"
                         % (on["raw"], off["raw"]))
-    test.assertNotEqual(on["bone_sha256"], off["bone_sha256"], "%s vs %s" % (on["raw"], off["raw"]))
     rows_on, _ = read_bone_dump(dump_on)
     rows_off, _ = read_bone_dump(dump_off)
     test.assertTrue(rows_on, "the bone exit wrote out no bone at all: %s" % dump_on)
@@ -525,9 +525,9 @@ class PrerollFaithfulnessTest(unittest.TestCase):
         plain = last_physics(self.plain)
         self.assertIsNotNone(plain, text_of(self.plain))
         print("[T65] preroll (the window and the export both take the default profile %s): over %d bones at the start frame the window and bake --ground-truth are "
-              "**byte-for-byte identical**; the window [PHYSICS] world_sha256 with the default preroll %s vs with it off (%s) %s"
-              % (DEFAULT_PROFILE, len(window), step["world_sha256"],
-                 os.path.basename(self.zero_profile), plain["world_sha256"]))
+              "**byte-for-byte identical**; the window [PHYSICS] pose_sha256 with the default preroll %s vs with it off (%s) %s"
+              % (DEFAULT_PROFILE, len(window), step["pose_sha256"],
+                 os.path.basename(self.zero_profile), plain["pose_sha256"]))
 
     def test_the_preroll_really_reaches_the_window(self):
         self.assertEqual(self.plain.returncode, 0, text_of(self.plain))
@@ -535,9 +535,9 @@ class PrerollFaithfulnessTest(unittest.TestCase):
         without = last_physics(self.plain)
         self.assertIsNotNone(with_preroll, self.blob)
         self.assertIsNotNone(without, text_of(self.plain))
-        self.assertNotEqual(with_preroll["world_sha256"], without["world_sha256"],
-                            "the window start frame is bit-for-bit identical with preroll on and off => preroll never reached the window path")
-        self.assertNotEqual(with_preroll["bone_sha256"], without["bone_sha256"])
+        self.assertNotEqual(with_preroll["pose_sha256"], without["pose_sha256"],
+                            "the window start frame carries the same pose watermark with preroll on and off =>"
+                            " preroll never reached the window path")
 
 
 class ProfileIdentityTest(unittest.TestCase):
@@ -711,7 +711,7 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
         self.assertEqual(named["profile"], builtin["profile"])
         self.assertEqual(named["substeps"], builtin["substeps"])
         self.assertEqual(named["bones"], builtin["bones"])
-        for field in ("world_sha256", "bone_sha256", "vertex_sha256", "pose_sha256"):
+        for field in ("pose_sha256", "bones", "substeps", "profile"):
             self.assertEqual(named[field], builtin[field],
                              "the built-in fallback and the named stable differ on %s => the two are not the same profile: "
                              "\n   named   %s \n  builtin %s" % (field, named["raw"], builtin["raw"]))

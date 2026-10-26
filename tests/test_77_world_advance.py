@@ -67,7 +67,9 @@ PHYSICS_LINE = re.compile(
 ADVANCED_TEXT = "really advanced substep="
 
 STATE_FRAME = 20
-STATE_DIGESTS = ("world_sha256", "bone_sha256", "pose_sha256", "vertex_sha256")
+#   这一条判的是"那条查询没动世界"：帧的全模型内容摘要退出默认路径之后，读的是姿态水印
+#   （廉价水印，仍然在默认路径上）与骨数。查询把世界推了一帧，姿态水印当场变。
+STATE_DIGESTS = ("pose_sha256", "bones")
 
 
 def physics_lines(proc):

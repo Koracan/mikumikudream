@@ -118,8 +118,10 @@ def timeline_dump(name, *argv, **kwargs):
     return proc, data
 
 
-def digests(data):
-    return [request["frames"]["digest"] for request in data["requests"]]
+#   帧的全模型内容摘要退出默认路径之后，"这一帧的字节变了没有"由姿态水印回答（廉价水印，默认路径上仍然算）：
+#   注进去的世界输入改变的是物理写回的那一份姿态，所以它变了没有就是这件事。
+def poses(data):
+    return [request["pose_sha256"] for request in data["requests"]]
 
 
 def reasons(data):
@@ -151,7 +153,7 @@ class TheFrameRewoundJudgmentTest(unittest.TestCase):
               % (reasons(cls.data), reasons(cls.rt)))
         print("[T111] frame-rewound: export rewinds=%d evaluations_delta=%d digest=%s | weakened %s"
               % (cls.data["rewinds"], evaluations_delta(cls.data),
-                 digests(cls.data)[-1][:16], reasons(cls.weak)))
+                 poses(cls.data)[-1][:16], reasons(cls.weak)))
 
     def test_a_backwards_scrub_rebuilds_the_world_from_the_start_frame(self):
         last = self.data["requests"][-1]
@@ -165,7 +167,7 @@ class TheFrameRewoundJudgmentTest(unittest.TestCase):
         self.assertEqual(last["world_frame_after"], BACKWARDS_TO, last)
 
     def test_the_rebuilt_frame_is_the_same_frame_as_a_direct_scrub(self):
-        self.assertEqual(digests(self.data)[-1], digests(self.direct)[-1],
+        self.assertEqual(poses(self.data)[-1], poses(self.direct)[-1],
                          "after the rebuild the same frame number gave other bytes: the rewind did not "
                          "reproduce a first pass")
 
@@ -175,7 +177,7 @@ class TheFrameRewoundJudgmentTest(unittest.TestCase):
         self.assertEqual(self.rt["rewinds"], 0, self.rt.get("log"))
         self.assertEqual(evaluations_delta(self.rt), 1,
                          "a backwards scrub on the real-time path evaluated more than the target frame")
-        self.assertNotEqual(digests(self.rt)[-1], digests(self.data)[-1],
+        self.assertNotEqual(poses(self.rt)[-1], poses(self.data)[-1],
                             "the real-time path reproduced the export path bytes: the world did not keep going")
 
     def test_weakening_this_one_judgment_is_red_and_names_what_it_judged(self):
@@ -186,7 +188,7 @@ class TheFrameRewoundJudgmentTest(unittest.TestCase):
         self.assertEqual(evaluations_delta(self.weak), BACKWARDS_TO + 1,
                          "the weakened run did not evaluate the same number of frames, so the comparison "
                          "is not about the judgment any more: %d" % evaluations_delta(self.weak))
-        self.assertNotEqual(digests(self.weak)[-1], digests(self.direct)[-1],
+        self.assertNotEqual(poses(self.weak)[-1], poses(self.direct)[-1],
                             "weakening the frame-rewound judgment still reproduced the direct scrub: the "
                             "world was rebuilt after all, so the criterion cannot see the weakening")
 
@@ -212,8 +214,8 @@ class TheWorldInputsChangedJudgmentTest(unittest.TestCase):
               " that differ from the control: %s"
               % (INJECT_AT_FRAME, reasons(cls.control)[INJECT_AT_FRAME],
                  reasons(cls.data)[INJECT_AT_FRAME], reasons(cls.weak)[INJECT_AT_FRAME],
-                 [i for i in range(INJECT_AT_FRAME, len(digests(cls.data)))
-                  if digests(cls.data)[i] != digests(cls.control)[i]]))
+                 [i for i in range(INJECT_AT_FRAME, len(poses(cls.data)))
+                  if poses(cls.data)[i] != poses(cls.control)[i]]))
 
     def test_a_changed_world_input_rebuilds_the_world_while_the_frame_number_stands_still(self):
         self.assertEqual(reasons(self.data)[INJECT_AT_FRAME], "world-inputs-changed", reasons(self.data))
@@ -222,18 +224,18 @@ class TheWorldInputsChangedJudgmentTest(unittest.TestCase):
         self.assertGreaterEqual(self.data["rewinds"], 1, self.data.get("log"))
 
     def test_the_injection_takes_effect_from_the_frame_it_names(self):
-        before = digests(self.data)[:INJECT_AT_FRAME]
-        self.assertEqual(before, digests(self.control)[:INJECT_AT_FRAME],
+        before = poses(self.data)[:INJECT_AT_FRAME]
+        self.assertEqual(before, poses(self.control)[:INJECT_AT_FRAME],
                          "the frames BEFORE the injected frame already differ: the injection is not the only "
                          "thing that moved")
-        changed = [index for index in range(INJECT_AT_FRAME, len(digests(self.data)))
-                   if digests(self.data)[index] != digests(self.control)[index]]
+        changed = [index for index in range(INJECT_AT_FRAME, len(poses(self.data)))
+                   if poses(self.data)[index] != poses(self.control)[index]]
         self.assertNotEqual(changed, [],
                             "every frame after the changed input is still the same as the control arm: the "
                             "world was not rebuilt under the new input")
 
     def test_the_injection_with_a_none_mode_moves_nothing(self):
-        self.assertEqual(digests(self.none), digests(self.control),
+        self.assertEqual(poses(self.none), poses(self.control),
                          "the mode=none injection moved the world")
         self.assertEqual(reasons(self.none), ["none"] * len(self.none["requests"]), reasons(self.none))
         self.assertEqual(self.none["rewinds"], 0, self.none.get("log"))
@@ -241,7 +243,7 @@ class TheWorldInputsChangedJudgmentTest(unittest.TestCase):
     def test_weakening_this_one_judgment_is_red_and_names_what_it_judged(self):
         self.assertEqual(reasons(self.weak)[INJECT_AT_FRAME], "none",
                          "weakening the world-input judgment still rebuilt the world: %r" % reasons(self.weak))
-        self.assertEqual(digests(self.weak), digests(self.control),
+        self.assertEqual(poses(self.weak), poses(self.control),
                          "weakening the world-input judgment changed the bytes: the world was rebuilt after "
                          "all, so the criterion cannot see the weakening")
 

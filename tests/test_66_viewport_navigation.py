@@ -412,8 +412,10 @@ class GestureTest(ProbeCase):
         self.assertAlmostEqual(float(nav["distance"]), float(navs(self.proc)[1]["distance"]),
                                delta=1e-4, msg="orbiting must not change the distance: %s" % nav["raw"])
         self.assert_camera_changed(self.proc, 2, 1, changed=True)
-        self.assertEqual(physics(self.proc)[2]["world_sha256"], physics(self.proc)[1]["world_sha256"],
-                         "the camera was turned yet the bone's world matrix changed (is the object moving?): %s" % self.blob)
+        #   帧的全模型内容摘要退出默认路径之后，这一条由姿态水印（廉价水印，仍然在默认路径上）与下一行的
+        #   上传批字节一起判：姿态没动 + 要传的字节没动 = 相机只管相机。
+        self.assertEqual(physics(self.proc)[2]["pose_sha256"], physics(self.proc)[1]["pose_sha256"],
+                         "the camera was turned yet the pose of the frame changed (is the object moving?): %s" % self.blob)
         self.assertRegex(steps(self.proc)[2]["upload"], window_batch.IDENTITY_RE,
                          "the batch cell is not an identity: %s" % self.blob)
         self.assertEqual(batch_digest(self.proc, 2), batch_digest(self.proc, 1),
@@ -514,7 +516,7 @@ class GestureTest(ProbeCase):
         self.assertAlmostEqual(float(nav["pitch"]), float(before["pitch"]), delta=1e-6, msg=nav["raw"])
         self.assertAlmostEqual(float(nav["distance"]), float(before["distance"]), delta=1e-6, msg=nav["raw"])
         self.assert_camera_changed(self.proc, 3, 2, changed=True)
-        self.assertEqual(physics(self.proc)[3]["world_sha256"], physics(self.proc)[2]["world_sha256"],
+        self.assertEqual(physics(self.proc)[3]["pose_sha256"], physics(self.proc)[2]["pose_sha256"],
                          self.blob)
 
     def test_pan_moves_the_projected_pixel_by_exactly_the_mouse_delta(self):
@@ -547,7 +549,7 @@ class GestureTest(ProbeCase):
         self.assertEqual(nav["pivot"], before["pivot"], nav["raw"])
         self.assertAlmostEqual(float(nav["yaw"]), float(before["yaw"]), delta=1e-6, msg=nav["raw"])
         self.assert_camera_changed(self.proc, 4, 3, changed=True)
-        self.assertEqual(physics(self.proc)[4]["world_sha256"], physics(self.proc)[3]["world_sha256"],
+        self.assertEqual(physics(self.proc)[4]["pose_sha256"], physics(self.proc)[3]["pose_sha256"],
                          self.blob)
 
     def test_align_camera_goes_back_to_the_session_camera_byte_for_byte(self):
