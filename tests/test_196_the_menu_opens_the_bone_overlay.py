@@ -1,23 +1,27 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-# WINDOW-MODULE: 本模块起四次真窗口（叠加层关着 / 点一次 / 按一次 C / 按两次 C），所以它在
-#   tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
-"""View 菜单里那一行开的是骨骼叠加层：显示声明的第四格），勾选态读会话那一份。
+# WINDOW-MODULE: the menu row and the key that lands on it are one live widget's cells, and each state of
+#   that switch needs its own run because the menu block the probe prints after the ops is one per process:
+#   four launches, one per state (untouched / one click / one press of C / two presses).
+"""The View menu's row opens the bone overlay: the row is ticked from the session, and the layer appears.
 
-判的是产品自己报出来的两样东西。其一是探针的读数：`[MENU]` 行（这一行挂在哪个菜单、落在哪条命令上、
-参数叫什么、可不可勾选、点之前与点之后的勾选态）与 `[STEP]` 行（render_display 自己那句
-`display: gizmo=off grid=off axes=off bones=on`）。其二是一次真窗口写出的整窗 PNG 里视口那一片的像素：
-骨骼叠加层那三族颜色（关节的圆圈与方框 / IK 目标 / 选中骨高亮）各数一簇，关掉时三族都是零。
+The criterion reads two things the product reports about itself. The probe's rows: the menu row's landing
+(it has to be the render_display operator, on the bones argument, checkable and enabled) and the check
+mark before and after the ops, next to render_display's own sentence (bones=on / bones=off). And the
+pixels: every arm renders one frame through the session's gpu renderer and the picture's four colour
+families are counted by their exact colours (the offscreen frame is device pixels at dpr = 1).
 
-一、这一行在 View 菜单里、落在 render_display 上、参数是 bones、可勾选；会话那一格关着时未勾、
-    点开之后勾。
-二、点它一次：会话那一格从 off 变 on，同一帧的像素从零变成非零。
-三、按 C 一次：同一个动作由键位表落到这一行上，开关翻到 on，像素同样从零变成非零。
-四、再按一次 C：开关回到 off，像素归零。
+One. The row sits in the View menu, lands on render_display with the bones argument, and is not ticked
+     while the session's own cell says the overlay is off.
+Two. One click turns the cell on, and the same frame the arm renders holds the layer's pixels.
+Three. C is the same action: the cell goes on, the picture holds the layer's pixels, and it is the same
+     picture the menu row's own arm produced.
+Four. A second press of C puts it back: the cell says off and not one pixel of the layer is painted.
 
-射程：不判三族各自的形状与位置（test_189 与 test_220 判）、不判离屏那一帧（test_189 判）、不判菜单文案（目录那一份
-判）；不取时间（不读任何钟、不设界，等待就是等那一跑自己结束），也不打开 src/ 下的任何文件。像素只在
-探针自报的视口矩形里数，颜色族读的是显示声明里那三格；每一条都是同一次跑内两臂之差，不与存盘基线比。
+Out of scope: what the layer looks like (its sizes, shapes, colours and bone line are judged by the
+criteria next to this one on their own pictures), the menu's wording (the catalog holds that), and the
+window's own screenshot: the overlay is read on the renderer's offscreen frame, because a window
+screenshot is resampled to the widget's logical pixels and is a second ruler.
 """
 import os
 import re
@@ -31,12 +35,11 @@ for _extra in (HERE, os.path.join(ROOT, "tools")):
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
+import bone_overlay_pixels as overlay  # noqa: E402
 from control_port_support import window_environment  # noqa: E402
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
-from test_152_one_command_one_png import fixture, png_pixels  # noqa: E402
+from test_152_one_command_one_png import fixture  # noqa: E402
 from test_161_the_menu_turns_the_display_switches import menu_rows, step_at  # noqa: E402
-from test_189_the_bone_overlay_of_the_selected_model import (  # noqa: E402
-    drawn_problems, overlay_pixels, taken_out_problems, viewport_of)
 from test_59_window_wiring import action_lines  # noqa: E402
 from test_70_atomic_bake_products import one_call, script_path, script_source  # noqa: E402
 
@@ -48,17 +51,26 @@ ROW = "mmdm_action_view_bones"
 VIEW_MENU = "mmdm_menu_view"
 COMMAND = "render_display"
 
-#   样机是白材质的那一份：带彩的像素只可能来自叠加层（test_189 用同一份样机判同一件事）。
+#   The sample is the white-material model: a coloured pixel can only come from the layer under test.
 MODEL = "content-rich"
 SELECTED_BONE = 2
 
-#   每一臂动几次这一行或这把键：关着的一臂一次都不动（缺省关），菜单那一行点一次，C 键按一次、按两次。
+#   How often each arm moves that row or that key: the untouched arm not at all (the switch starts off),
+#   the menu arm once, the key arm once and the last arm twice.
 CLICK = one_call("trigger_action", action=ROW)
 PRESS = one_call("window_key", key="c")
 ARMS = (("off", ()), ("on", (CLICK,)), ("key-on", (PRESS,)), ("on-then-off", (PRESS, PRESS)))
+#   The five calls every arm makes before its own: open the model and its motion, pick the frame, select a
+#   bone, and switch the two other line layers off so nothing else paints over the viewport.
 SETUP_CALLS = 5
 
 DISPLAY_BONES = re.compile(r"\bbones=(on|off)\b")
+
+#   The four signals of the layer, by the exact colour each is declared with.
+FAMILIES = (("plain", overlay.PLAIN), ("selected", overlay.SELECTED),
+            ("stroke", overlay.SELECTED_LINE), ("ik", overlay.IK))
+#   The layer on this sample is hundreds of pixels; what each arm owes is the layer, not a composition.
+MIN_LAYER_PIXELS = 200
 
 
 def shot_path(name):
@@ -66,17 +78,16 @@ def shot_path(name):
     return os.path.join(TMP, name + ".png")
 
 
-def the_script(clicks):
-    """打开样机、站到第 0 帧、选中一根骨，把网格 / 坐标轴 / 手柄关掉，再点这一行或按这把键若干次。
-
-    前五个调用里那三个开关只为腾出画面：那些线与坐标轴同色系，留着就分不清是谁画的。
-    """
+def the_script(name, clicks):
+    """Open the sample, stand on frame 0, select one bone, switch the two other layers off, then the arm's
+    own calls, then render this session's frame through the gpu renderer."""
     calls = [one_call("open_model", path=fixture(MODEL)),
              one_call("open_motion", path=fixture(MODEL, ".vmd")),
              one_call("set_frame", frame=0),
              one_call("select_bone", index=SELECTED_BONE),
-             one_call("render_display", gizmo="off", grid="off", axes="off")]
-    calls += list(clicks)
+             one_call("render_display", gizmo="off", grid="off", axes="off"),
+             *clicks,
+             one_call("render_frame", output=shot_path(name), device="gpu")]
     return script_source(tuple(calls))
 
 
@@ -91,20 +102,43 @@ def run_the_window(name, source):
     target = shot_path(name)
     if os.path.isfile(target):
         os.remove(target)
-    argv = [environment.exe, "python", "--script", script_path(source), "--shot", target]
-    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          env=env, cwd=ROOT)
+    proc = subprocess.run([environment.exe, "python", "--script", script_path(source)], capture_output=True,
+                          text=True, encoding="utf-8", errors="replace", env=env, cwd=ROOT)
     return proc, target
 
 
 def bones_of(step):
-    """render_display 自己那句话里这一格：\"on\" / \"off\"，那句话没报这一格时是 None。"""
+    """The cell render_display's own sentence carries: "on" / "off", None when it does not report it."""
     match = DISPLAY_BONES.search((step or {}).get("message") or "")
     return match.group(1) if match else None
 
 
-def counts_of(found):
-    return {family: len(found[family]) for family in sorted(found)}
+def counts_of(picture):
+    """How many pixels of each family the picture holds, by the exact colour each is declared with."""
+    return dict((name, len(overlay.mask(picture, (colour,)))) for name, colour in FAMILIES)
+
+
+def drawn_problems(label, counts):
+    problems = []
+    total = sum(counts.values())
+    if total < MIN_LAYER_PIXELS:
+        problems.append("%s: the picture holds %d painted pixel(s) of the layer and its four signals are"
+                        " what a layer of this sample is made of (at least %d)"
+                        % (label, total, MIN_LAYER_PIXELS))
+    for name, _colour in FAMILIES:
+        if counts[name] < 1:
+            problems.append("%s: the %s signal holds not one pixel, so the layer this criterion found is"
+                            " not the one the declaration composes" % (label, name))
+    return problems
+
+
+def taken_out_problems(label, counts):
+    problems = []
+    for name, _colour in FAMILIES:
+        if counts[name]:
+            problems.append("%s: the %s family still holds %d pixel(s) with the overlay switched off"
+                            " (turning it off has to take every one of them out)" % (label, name, counts[name]))
+    return problems
 
 
 def row_problems(label, row):
@@ -131,11 +165,13 @@ class TheMenuOpensTheBoneOverlayTest(unittest.TestCase):
     def setUpClass(cls):
         cls.arms = {}
         for name, clicks in ARMS:
-            proc, target = run_the_window(name, the_script(clicks))
-            arm = {"proc": proc, "target": target, "found": None, "viewport": None, "blob": text_of(proc)}
+            proc, target = run_the_window(name, the_script(name, clicks))
+            arm = {"proc": proc, "target": target, "picture": None, "blob": text_of(proc)}
             if proc.returncode == 0 and os.path.isfile(target):
-                arm["viewport"] = viewport_of(arm["blob"])
-                arm["found"] = overlay_pixels(png_pixels(target), arm["viewport"])
+                arm["picture"] = overlay.read_png(target)
+            with open(os.path.join(TMP, name + ".steps"), "w", encoding="utf-8", newline="\n") as handle:
+                handle.write("\n".join(line for line in arm["blob"].splitlines()
+                                       if line.startswith("[STEP]") or "[MENU]" in line))
             cls.arms[name] = arm
 
     def arm(self, name):
@@ -143,8 +179,8 @@ class TheMenuOpensTheBoneOverlayTest(unittest.TestCase):
         self.assertEqual(arm["proc"].returncode, 0,
                          "the %s arm of the window run has to be green before its readings are read:\n%s"
                          % (name, arm["blob"]))
-        self.assertIsNotNone(arm["found"],
-                             "the %s arm wrote no readable picture of the viewport:\n%s"
+        self.assertIsNotNone(arm["picture"],
+                             "the %s arm wrote no readable frame of the viewport:\n%s"
                              % (name, arm["blob"]))
         return arm
 
@@ -192,7 +228,7 @@ class TheMenuOpensTheBoneOverlayTest(unittest.TestCase):
         if bones_of(setup) != "off":
             problems.append("this session does not start with the overlay switched off (its own line says"
                             " %r): %s" % (bones_of(setup), (setup or {}).get("message")))
-        problems.extend(taken_out_problems("the overlay with the menu row untouched", off["found"]))
+        problems.extend(taken_out_problems("the overlay with the menu row untouched", counts_of(off["picture"])))
         click = step_at(on["blob"], SETUP_CALLS)
         if click is None:
             problems.append("the click on %s left no reading behind" % ROW)
@@ -208,14 +244,11 @@ class TheMenuOpensTheBoneOverlayTest(unittest.TestCase):
             if bones_of(click) != "on":
                 problems.append("after one click the session's own line says %r instead of bones=on: %s"
                                 % (bones_of(click), click["message"]))
-        print("[T196-pixels] off: %s; on: %s" % (counts_of(off["found"]), counts_of(on["found"])))
-        if sum(counts_of(on["found"]).values()) < 1:
-            problems.append("the session says the overlay is on and the viewport holds not one pixel of"
-                            " its four families: %s" % counts_of(on["found"]))
+        print("[T196-pixels] off: %s; on: %s" % (counts_of(off["picture"]), counts_of(on["picture"])))
+        problems.extend(drawn_problems("the overlay one click opened", counts_of(on["picture"])))
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_c_key_turns_the_layer_on_and_the_picture_follows(self):
-        """按一次 C：开关翻到 on，画面里就出现那三族；同一个动作走菜单那一行，两张图必须一样满。"""
         pressed = self.arm("key-on")
         clicked = self.arm("on")
         step = step_at(pressed["blob"], SETUP_CALLS)
@@ -228,9 +261,15 @@ class TheMenuOpensTheBoneOverlayTest(unittest.TestCase):
             if bones_of(step) != "on":
                 problems.append("the press on c says %r where the session's own cell has to read bones=on: %s"
                                 % (bones_of(step), step["message"]))
+        pressed_counts = counts_of(pressed["picture"])
+        clicked_counts = counts_of(clicked["picture"])
         print("[T196-pixels] after one press of c: %s (the menu row's own arm: %s)"
-              % (counts_of(pressed["found"]), counts_of(clicked["found"])))
-        problems.extend(drawn_problems("the overlay the c key opened", pressed["found"]))
+              % (pressed_counts, clicked_counts))
+        problems.extend(drawn_problems("the overlay the c key opened", pressed_counts))
+        if pressed_counts != clicked_counts:
+            problems.append("the key's arm painted %r and the menu row's arm painted %r: both land on"
+                            " the same action of the same session, so the layer they open is one picture"
+                            % (pressed_counts, clicked_counts))
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_second_press_of_c_puts_it_back_to_zero(self):
@@ -248,8 +287,8 @@ class TheMenuOpensTheBoneOverlayTest(unittest.TestCase):
             if bones_of(step) != wanted:
                 problems.append("%s says %r where the session's own cell has to read bones=%s: %s"
                                 % (label, bones_of(step), wanted, step["message"]))
-        print("[T196-pixels] after two presses of c: %s" % counts_of(arm["found"]))
-        problems.extend(taken_out_problems("the overlay after the second press of c", arm["found"]))
+        print("[T196-pixels] after two presses of c: %s" % counts_of(arm["picture"]))
+        problems.extend(taken_out_problems("the overlay after the second press of c", counts_of(arm["picture"])))
         self.assertEqual(problems, [], "\n".join(problems))
 
 
