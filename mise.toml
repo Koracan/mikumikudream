@@ -72,7 +72,7 @@ MMDM_PYTHON_EMBED_ZIP = "${MMDM_PYTHON_EMBED_ZIP:-}"
 MMDM_EMBED_DIR = "${MMDM_EMBED_DIR:-.dsh/embed}"
 
 [tasks.lint]
-description = "源码卫生（整棵 src/）：注释里不许出现票号与文档指针），字符串字面量里不许出现 CJK（白名单是 src/mmd/names.h 一个文件）。钩子只扫这次提交的文件，这个任务扫全树"
+description = "源码卫生（整棵 src/ 与 fixtures/specs/ 下的 .spec）：注释里不许出现票号与文档指针），字符串字面量里不许出现 CJK（白名单是 src/mmd/names.h 一个文件）。钩子只扫这次提交的文件，这个任务扫这两片目录的全树"
 run = "python scripts/lint/source_hygiene.py --all"
 
 [tasks.portable-build]
