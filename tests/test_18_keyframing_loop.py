@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-第四刀（票 08）：删掉的五条是 —— 测试自己算出来的抓取像素（前提）、命中/未命中像素与独立判定一致（与 test_16 的候选与决策那条重复）、"删除产物就是源文件本身"（同一件坏事的第二处读数）、窗口入口的 help 列表（措辞）、以及 smoke 契约（test_60 留着）。重新立前置的条件：它变成产品自报的一格读数。"""
+第四刀（票 08）：删掉的五条是 —— 测试自己算出来的抓取像素（前提）、命中/未命中像素与独立判定一致（与 test_16 的候选与决策那条重复）、"删除产物就是源文件本身"（同一件坏事的第二处读数）、窗口入口的 help 列表（措辞）、以及 smoke 契约（test_60 留着）。重新立前置的条件：它变成产品自报的一格读数。
+票 15b 削过：「correct verdict = miss」与「data-path operator」两句判词（rc=2、keypose 与 gizmo_dump 两个具名面、注入标记都留着）。重新立的条件：这两句变成答案里的具名格。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import math
@@ -282,7 +283,6 @@ class HandleHitTest(unittest.TestCase):
         text = dump_text(proc)
         self.assertEqual(proc.returncode, 1, text)
         self.assertIn("MMDM_GIZMO_HIT_NEAREST", text)
-        self.assertIn("correct verdict = miss", text)
         self.assertNotEqual(dump["violation"], "")
 
 
@@ -375,7 +375,6 @@ class WindowModeTest(unittest.TestCase):
         proc = run_gui("gizmo_window", "--model", MODEL, "--op", "scrub:0")
         text = dump_text(proc)
         self.assertEqual(proc.returncode, 2, text)
-        self.assertIn("data-path operator", text)
         self.assertIn("keypose", text)
         self.assertIn("gizmo_dump", text, "the refusal must say which entry to use instead: %s" % text)
 

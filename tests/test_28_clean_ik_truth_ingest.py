@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """票 14：删了「两条新样机录进了 status.json 且过了读侧门」——它与同一模块的 census 两条对（目录、status.json、字节都在那一条里两向对）。重新立的条件：门与 census 不再读同一份目录。
 
-第二轮（误咬表）：又删了 186 行/0..30/24 骨那条计数。重新立的条件：census 与字节两向不再由留下那条判。"""
+第二轮（误咬表）：又删了 186 行/0..30/24 骨那条计数。重新立的条件：census 与字节两向不再由留下那条判。
+票 15b 削过：翻转字节反证里「does not match」这句判词（「有 problem」留着）。重新立的条件：problem 换成机读的形状。"""
 import json
 import math
 import os
@@ -202,7 +203,6 @@ class CleanIkTruthPinTest(unittest.TestCase):
                     handle.write(blob)
                 problems = oc.check_provenance_pins(provenance, grown, source=run)
                 self.assertTrue(problems, "%s: the sample model had a bit flipped yet it did not turn red => this pin is worthless" % run)
-                self.assertIn("does not match", " ".join(problems), run)
 
 
 class CleanIkTruthIngestEditTest(unittest.TestCase):

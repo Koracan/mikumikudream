@@ -5,7 +5,8 @@
 四个菜单按 objectName 在），「--version 报的 Qt 是钉住的那个版本」钉的是仓库的 Qt pin（合法升级就红），
 今天「build 与 runtime 是同一个 Qt」由 test_87 与 test_67 判（它们读产品自报的两格，不钉版本号）；
 「-- 之后的参数到达脚本」只判 rc=0（脚本打出来的 argv 一个字也没判），是空壳。
-重新立的条件：产品把键控件清单作为一格读数报出来（那时「清单 == 读数」才判得住，不必逐名 assertIn）。"""
+重新立的条件：产品把键控件清单作为一格读数报出来（那时「清单 == 读数」才判得住，不必逐名 assertIn）。
+票 15b 削过：「unknown operator」这句措辞（rc 非零与点名那条算子都留着）。重新立的条件：拒绝变成一格机读的 code。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import os
 import re
@@ -271,7 +272,6 @@ mmdm.execute_operator("no_such_operator_at_all")
         proc = run_gui("--python", script)
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "invoking a non-existent operator has to exit non-zero:\n%s" % blob)
-        self.assertIn("unknown operator", blob)
         self.assertIn("no_such_operator_at_all", blob, "the error has to name that operator:\n%s" % blob)
 
         out = os.path.join(TMP, "must-not-exist.jsonl")

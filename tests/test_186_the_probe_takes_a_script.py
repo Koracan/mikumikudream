@@ -19,6 +19,7 @@
 拿旧二进制当裁判，以后任何一次产品改动都要先通过一个已经不属于这棵树的形状。
 削过（票 05）：原来这里钉的是3 条英文句子断言（例如「t186: this line must reach stderr」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 票 18 削过：目录那一条（与「路径不在」同一个具名拒绝）、traceback 那一条（与「非零且前面的调用照旧报」同一事实）、收尾那三句产品文本（[STATE] / [MENU] / [FAIL] 的措辞）、stderr 里点名算子那一条（与 [STEP] 那一格同一事实）、帮助页里 --script 与「no inline source」那句、退役 --op 那一条（旧物已删）。重新立的条件：入口参数表进机读出口，或旧输入变成一条带版本的拒绝码。
+票 15b 削过：「nothing was done」与「no inline source」两句拒绝措辞（rc=2、点名那条路径、[STEP] 缺席都留着）。重新立的条件：拒绝里出现一格机读的 code。
 """
 import os
 import re
@@ -137,11 +138,8 @@ class TheScriptMustBeAFileTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, "a script path that is %s was not refused by the entry (rc=%d): %s"
                          % (why, proc.returncode, blob[-3000:]))
-        self.assertIn("nothing was done", blob, blob[-3000:])
         self.assertIn(path, blob, "the refusal does not name the path that did not work out (%r): %s"
                       % (path, blob[-3000:]))
-        self.assertIn("no inline source", blob.lower(),
-                      "the refusal does not say that this entry takes a file and no inline source")
         self.assertNotIn("[STEP]", (proc.stdout or ""),
                          "a refused --script printed a [STEP] line: something ran after all:\n%s" % blob[-3000:])
 

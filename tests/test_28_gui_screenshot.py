@@ -4,6 +4,7 @@
 原来 HelpPinsTest 还判四条旧 flag 不在帮助第一段，是旧物已删；
 今天只判帮助真的列出四个当前入口。重新立旧 flag 缺席的判据：产品把入口参数表作为一格读数。
 削过（票 11）：原来还判每个答案里没有相机参数、把钉住的那一句 normalisation 读法逐字重读、报告行里的 fontdir 诊断格、默认 1280x800、与 --smoke-test 同一棵树、相对路径（会话那一条路径已经判过）、--output 缺失（test_152 已判）与目录当路径；这些判的是措辞、今天这个诊断格、或另一条路已经判过的同一件事。重新立：产品把其中哪一件变成答案里的一格读数，或那件事只在 --screenshot 这条路上存在。
+票 15b 削过：不可写输出那条里「cannot write」这句成因（rc=1、点名那个路径、没留下半个产物都留着）。重新立的条件：成因变成一格机读的 code。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import ast
@@ -593,7 +594,6 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
         proc = run_gui("--screenshot", out, "--screenshot-size", "320x240")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, "an unwritable output has to be rc=1:\n%s" % blob)
-        self.assertIn("cannot write", blob, "it has to name which kind of failure it is:\n%s" % blob)
         self.assertIn("must-not-exist.png", blob, "it has to name that path:\n%s" % blob)
         self.assertFalse(os.path.exists(out), "a failure must not leave half a product behind: %s" % out)
 

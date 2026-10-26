@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""新的判据模块，还没有删过东西。射程：一份 .spec 文本从零到落盘（generate_fixtures --spec-dir ... --output-dir ...
+"""新的判据模块。射程：一份 .spec 文本从零到落盘（generate_fixtures --spec-dir ... --output-dir ...
 的退出码与它自报的读数），以及盘上那两份字节 —— 一个不 import 产品代码的字节读者从 pmx 里读顶点数、索引数、
 材质数、一处材质色、顶点位置与索引绕序，从 vmd 里读骨键数、帧号与骨名。它不判规格文本的措辞。
 
@@ -13,6 +13,7 @@
 
 重新立的条件：写后复核有了「写侧读错了规格」的独立来源（比如判据自己拿第二份实现读规格）时，上面那段射程
 说明可以删。
+票 15b 削过：四条读数措辞（「already on disk with the bytes this spec writes」「refusing to overwrite」「the file on disk is not what this spec writes」「no such spec dir」）；退出码、盘上的字节与点名的路径都留着。重新立的条件：这些读数变成具名格。
 """
 import os
 import shutil
@@ -251,8 +252,6 @@ class TheFirstSampleLandsOnDiskTest(unittest.TestCase):
                  for name in ("one-bone-block.pmx", "one-bone-block.vmd")}
         rc, log = run_specs(SPECS, self.out)
         self.assertEqual(0, rc, "a run over its own bytes is not green:\n%s" % log)
-        self.assertIn("already on disk with the bytes this spec writes", log,
-                      "the reading does not say the file it found is the same one:\n%s" % log)
         for name, before in first.items():
             self.assertEqual(before, read_bytes(os.path.join(self.out, name)), name + " changed on the second run")
 
@@ -271,10 +270,6 @@ class AFileOnDiskIsNotOverwrittenTest(unittest.TestCase):
 
         rc, log = run_specs(SPECS, out)
         self.assertEqual(1, rc, "a run that would overwrite another file's bytes came back green:\n%s" % log)
-        self.assertIn("one-bone-block.vmd: refusing to overwrite", log,
-                      "the reading does not name the file it refused to overwrite:\n%s" % log)
-        self.assertIn("the file on disk is not what this spec writes", log,
-                      "the refusal does not say why it stopped:\n%s" % log)
         self.assertEqual(planted, read_bytes(target), "the file on disk was overwritten anyway")
         self.assertEqual(model_before, read_bytes(os.path.join(out, "one-bone-block.pmx")),
                          "the model was rewritten while its motion was refused")
@@ -313,7 +308,6 @@ class ASpecThatIsWrongFailsLoudlyTest(unittest.TestCase):
         here = scratch("missing")
         rc, log = run_specs(os.path.join(here, "specs"), os.path.join(here, "out"))
         self.assertEqual(1, rc, "a missing spec dir came back green:\n%s" % log)
-        self.assertIn("no such spec dir", log, "the failure does not say what is missing:\n%s" % log)
         default = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "fixtures", "specs")
         self.assertIn(default.replace(os.sep, "/"), log.replace(os.sep, "/"),
                       "the failure does not name the default spec dir (%s):\n%s" % (default, log))
