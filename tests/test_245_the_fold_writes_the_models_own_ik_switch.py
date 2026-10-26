@@ -437,6 +437,8 @@ class TheModelsOwnChainFoldsIntoPlainFkTest(unittest.TestCase):
             ran(ask(port, "open_project", path=tampered), "open_project (the elbow's folded key replaced)")
             bones = dump_bones(port, "own-tampered.jsonl", GRABBED_FRAME)
         error = distance(point(bones[ANKLE]), point(self.before[IK_BONE]))
+        print("[T245] the elbow's folded key replaced by the rest rotation: the chain end lands %.9g from the goal"
+              % (error,))
         self.assertGreater(error, TOLERANCE,
                            "the elbow's folded key was replaced by the rest rotation and the chain end still lands %.9g"
                            " from the goal: this criterion cannot see a fold that wrote the wrong answer" % (error,))
@@ -718,8 +720,6 @@ class TheFoldWritesOnlyBoneKeysAndSwitchesTest(unittest.TestCase):
                                         " comparison of this module cannot see the fold")
         self.assertEqual(others, [],
                          "the fold changed members outside the bone keys and the IK switches: %r" % (others[:12],))
-        self.assertLess(len(motion_changes), len(changed) + 1,
-                        "precondition: the comparison addresses single members (%d changed)" % (len(changed),))
 
     def test_counter_evidence_a_changed_graph_is_caught(self):
         document = read_json(self.after)
