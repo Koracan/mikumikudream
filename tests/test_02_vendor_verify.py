@@ -6,6 +6,7 @@
 第二轮（误咬表）：又删了 3 条（tools 脚本里的 --fetch/import、VERDICT 行、DIFFER 行）。重新立的条件：验证器多出一格退出码之外的事实。
 
 票 14（文本 / i18n）：删了 [OK] reference source 那一句与两处 candidates searched；退出码、pin 与测得的 sha256、每条候选路径、取回命令都留下。重新立的条件：验证器多出一格退出码之外的事实。"""
+# SELF-TEST-MODULE: tools/vendor_refs.py -- the reference sources on this machine and the checks that pin them
 import contextlib
 import os
 import re

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SELF-TEST-MODULE: mise.toml and cmake -- the one CPython pin series every entry point shares
 import fnmatch
 import os
 import re

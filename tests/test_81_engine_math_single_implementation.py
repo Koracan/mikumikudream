@@ -23,6 +23,7 @@ out[0] = 1.0 - (yy + zz)），注册点之外出现一次就红。现在这四�
 
 
 票 15：删了「这份读数走过了整棵树」——test_60 的同名那一条判的是同一份链接集合读数（MIN_UNITS / MIN_TARGETS / entry_of），一处就够。重新立的条件：两份读数不再读同一张 build graph。"""
+# SELF-TEST-MODULE: the build graph and the link set -- the engine maths has one home
 import os
 import sys
 import unittest

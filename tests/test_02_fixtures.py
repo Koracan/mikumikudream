@@ -14,6 +14,7 @@ HAND_MAINTAINED 少了 README.template.md：模板与它那条拷贝命令随生
 同一刀新增两条判据，判的是算子入口的新事实（不是已提交的字节）：TheOperatorWritesOnlyWhatTheSpecsNameTest（一次跑只写规格里点名的样机，不写登记册、不写 README、不写畸变样本）与 TheDefaultSpecDirTest（不给 --spec-dir 时读的是 <exe dir>/fixtures/specs，缺这个目录时点名它并退出 1）。重新立的条件：算子重新有第二条「不按规格写」的路。
 
 票 14（文本 / i18n）：删了缺省 spec 目录那句 needle（when --spec-dir is absent）；退出 1、不留产物与「读数点名那条路径」留下。重新立的条件：读数把「这是缺省目录」报成一格。"""
+# SELF-TEST-MODULE: assets/fixtures -- the committed samples and the bytes the spec writer produces
 import json
 import os
 import shutil

@@ -8,6 +8,7 @@ assets/fixtures 的样机上采（对账的右边换成别处的拷贝）。
 
 票 14（文本 / i18n）：删了红里那句 historical fact；红要点名被翻的那一份、且不点名别的样机，仍在判。
 重新立的条件：记账把「为什么这些字节不能动」报成一格。"""
+# SELF-TEST-MODULE: assets/oracle/*/provenance.json -- the committed fixture bytes those shas pin
 import os
 import shutil
 import sys

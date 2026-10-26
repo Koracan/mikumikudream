@@ -4,6 +4,7 @@
 第二轮（误咬表）：又删了空图那条（钉 has no target 这句话）。重新立的条件：空图的形状有一格读数能判。
 
 票 21a：删了「红的理由行数 == 链接边数、每行点名一个 exe」——判的是判据自己那份报告的措辞与形状；拔掉开关就红仍由 test_iii 判、每条边都带开关由 test_i 判。重新立的条件：problems 不再逐边给出。"""
+# SELF-TEST-MODULE: build/build.ninja -- every link edge carries the deterministic-link flag
 import os
 import re
 import sys

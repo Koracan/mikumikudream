@@ -2,6 +2,7 @@
 """票 14：删了「验证器与任务也被跟踪」「pin 只在验证器里且是 40 位」「fetch 任务走验证器」三条：前两条与「每个配方文件在盘上且被跟踪」是同一件坏事，第三条读的是 tools/ 脚本的文本（源码锚点），而它拦的事（pin 漂了就红）由验证器在真机上跑一次判。重新立的条件：配方的定位不再走 vendor_refs 这张表。
 
 第二轮（误咬表）：又删了 vendor_refs 登记那条（读 tools 脚本文本）。重新立的条件：配方的定位不再走那张表。"""
+# SELF-TEST-MODULE: mise run fetch_saba_harness and tools/verify_saba_harness.py -- the saba harness recipe
 import os
 import re
 import shutil

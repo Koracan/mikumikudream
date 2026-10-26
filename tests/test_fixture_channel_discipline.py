@@ -9,6 +9,7 @@
 
 票 14（文本 / i18n）：删了第三条反证里那句 measures the ik segment；那一份文件被点名、problems 非空仍在判。重新立的条件：不变量把不符的那处报成一格。
 """
+# SELF-TEST-MODULE: assets/fixtures/manifest.json -- the fixture channel discipline (the generator and its register)
 import copy
 import glob
 import json

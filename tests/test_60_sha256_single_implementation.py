@@ -28,6 +28,7 @@ src/：唯一实现是 tools/hashing.py。
 票 15：删了「豁免项指向一个已删文件」——它与「豁免项对应的实现已经不在了」是同一个两向登记的第二次判决。重新立的条件：登记表多出一种只有旧的一条能点名的坏法。
 
 第二轮（误咬表）：又删了陈旧豁免那条（钉 [B] 那条消息格式）。重新立的条件：登记表多出一种只有消息才能点名的坏法。"""
+# SELF-TEST-MODULE: tools/check_sha256_implementations.py and the link set -- the one sha256 implementation
 import importlib.util
 import os
 import shutil

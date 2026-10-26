@@ -4,6 +4,7 @@
 第二轮（误咬表）：又删了 profile 的 schema / 2、2.0.0 与 14 个键那份名单那条。行尾规则仍由前面六条判。重新立的条件：被记账的 profile 多出一件不靠键名单判的事实。
 
 票 14（文本 / i18n）：删了 git 那两句说法（has no fixed line endings / text eol=lf）；红要点名具体路径仍在判。重新立的条件：缺规则这件事由本仓自己的读数报。"""
+# SELF-TEST-MODULE: the tree's recorded bytes -- one rule decides the line endings of every recorded path
 import importlib.util
 import json
 import os

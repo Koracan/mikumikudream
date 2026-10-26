@@ -6,6 +6,7 @@
 第二轮（误咬表）：又删了 4 条（候选标签 main checkout 的措辞与顺序、git 的 rc=128/not a git repository、two lines、<anchor> 标签）。重新立的条件：定位多出一种只有消息文本能判的坏法。
 
 票 14（文本 / i18n）：删了首个候选里 main checkout 那半句标注；解析出来的路径与「找到没找到」仍在判。重新立的条件：候选表成为机器消费的产品面。"""
+# SELF-TEST-MODULE: tools/dsh_root.py -- the checkout and asset roots of this tree
 import contextlib
 import os
 import shutil
