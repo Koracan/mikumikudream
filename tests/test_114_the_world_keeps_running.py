@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""第四刀（票 07）：删掉的四条是器械前提（注入的可见性、隐藏跨度落在窗口内、窗口放回来）与一条"探针跑完整串"的前置。这个模块的其余每一条都是一个行为加它的红臂，成对留下。重新立器械前提的条件：器械自身成了被判的对象。"""
+"""第四刀（票 07）：删掉的四条是器械前提（注入的可见性、隐藏跨度落在窗口内、窗口放回来）与一条"探针跑完整串"的前置。这个模块的其余每一条都是一个行为加它的红臂，成对留下。重新立器械前提的条件：器械自身成了被判的对象。
+
+票 14（文本 / i18n）：删了空身份那条判词 needle（nothing was compared）；problems 非空仍在判。重新立的条件：判定函数的问题变成一格 code。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 
@@ -618,7 +620,6 @@ class TheFramePushCarriesItsPhysicsTest(unittest.TestCase):
         empty["vertex_sha256"] = "-"
         problems = one_advance_per_tick_problems("the ticks against the pushed frames", empty, pushed, PLAY_TICKS)
         self.assertTrue(problems, "an arm that reports no vertex identity is still judged as compared")
-        self.assertIn("nothing was compared", "\n".join(problems))
 
 
 if __name__ == "__main__":

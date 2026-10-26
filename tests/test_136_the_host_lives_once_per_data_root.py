@@ -2,6 +2,9 @@
 """削过（票 05）：原来这里钉的是1 条英文句子断言（例如「nothing was done」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 行数与键集合这一族（票 05 补判）：数出来的东西留在原样 —— 这里的「恰好 N 行」判的是「读数少了一条」这件坏法，行数多了不是合法改动会做的事；把字面量换成地板的做法试过，是放宽，已退回。
 票 09 削过：删了5 条只做反证；留下的十二条判的是一个数据根一台宿主、残留与陈旧文件、退出与 kill 清队列。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
+
+票 14（文本 / i18n）：删了判词 needle（2 of the two starts）；两条并发的 start 只留一条 start 行、
+problems 非空仍在判。重新立的条件：判词变成一格读数。
 """
 # -*- coding: utf-8 -*-
 import contextlib
@@ -452,7 +455,6 @@ class TheSecondStartTest(unittest.TestCase):
         problems = one_host_problems([winner, both], 1234, 11, body)
         self.assertTrue(problems, "two hosts on one data root is still green: this criterion would "
                                   "never notice the very thing it is for")
-        self.assertIn("2 of the two starts", "\n".join(problems))
         elsewhere = '{"address":"127.0.0.1","port":5678,"protocol":"p","pid":"22"}'
         problems = one_host_problems([winner, loser], 1234, 11, elsewhere)
         self.assertTrue(problems, "a port file naming another host is still green")

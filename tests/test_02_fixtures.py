@@ -11,7 +11,9 @@
 票 06（fixture-dsl）：GeneratorOutputTest 整条随「重造那 41 份」一起退场——它的主语是 generate_fixtures 这一次写出的产物，而配方、冻结锚、畸变样本的字节手术与 README 模板都删掉了，算子只剩「按规格写」一条路（那一半的判据是 test_232 与 test_233）。它守的六条里五条随产物形状消失（文件集合与它自己那份 manifest 两向、manifest 与产物一致、手写文件不由生成器产出、非空、magic），唯一也判得动已提交字节的那条（vmd 的骨名来自它的 pmx 或它的 CP932 前缀）改读 assets/fixtures，落进 CommittedFixtureBytesTest。重新立的条件：已提交的字节重新成为某个生成器的产物。
 同一刀里 run_generate 失去「不给 --spec-dir」那一形（那条路不存在了）；read_pmx_bones / read_vmd_names 跟挪走的那条判据一起留下。
 HAND_MAINTAINED 少了 README.template.md：模板与它那条拷贝命令随生成器退场，assets/fixtures 下人工维护的只剩 disciplines.md。
-同一刀新增两条判据，判的是算子入口的新事实（不是已提交的字节）：TheOperatorWritesOnlyWhatTheSpecsNameTest（一次跑只写规格里点名的样机，不写登记册、不写 README、不写畸变样本）与 TheDefaultSpecDirTest（不给 --spec-dir 时读的是 <exe dir>/fixtures/specs，缺这个目录时点名它并退出 1）。重新立的条件：算子重新有第二条「不按规格写」的路。"""
+同一刀新增两条判据，判的是算子入口的新事实（不是已提交的字节）：TheOperatorWritesOnlyWhatTheSpecsNameTest（一次跑只写规格里点名的样机，不写登记册、不写 README、不写畸变样本）与 TheDefaultSpecDirTest（不给 --spec-dir 时读的是 <exe dir>/fixtures/specs，缺这个目录时点名它并退出 1）。重新立的条件：算子重新有第二条「不按规格写」的路。
+
+票 14（文本 / i18n）：删了缺省 spec 目录那句 needle（when --spec-dir is absent）；退出 1、不留产物与「读数点名那条路径」留下。重新立的条件：读数把「这是缺省目录」报成一格。"""
 import json
 import os
 import shutil
@@ -545,8 +547,6 @@ class TheDefaultSpecDirTest(unittest.TestCase):
                   % (self.default, self.rc, len(written)))
             return
         self.assertEqual(1, self.rc, "the default spec dir is absent and the run came back green:\n%s" % self.log)
-        self.assertIn("when --spec-dir is absent", self.log,
-                      "the failure does not say that this path is the default one:\n%s" % self.log)
         self.assertEqual([], written,
                          "a run that could not find its spec dir still wrote files: " + ", ".join(written))
         print("[INFO] default spec dir absent: %s -> rc=%d, nothing written, the reading names it"

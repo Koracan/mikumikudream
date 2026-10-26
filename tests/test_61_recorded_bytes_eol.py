@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """票 15：删了 2 条注入（只写 text 不写 eol、src/ 那一族掉规则）——它们与留下的两条是同一件坏事（判字节的路径必须有确定行尾），规则表那一份覆盖了路径清单的两端。重新立的条件：某条路径的行尾规则不再由 check_recorded_bytes_eol 读的那张表判。
 
-第二轮（误咬表）：又删了 profile 的 schema / 2、2.0.0 与 14 个键那份名单那条。行尾规则仍由前面六条判。重新立的条件：被记账的 profile 多出一件不靠键名单判的事实。"""
+第二轮（误咬表）：又删了 profile 的 schema / 2、2.0.0 与 14 个键那份名单那条。行尾规则仍由前面六条判。重新立的条件：被记账的 profile 多出一件不靠键名单判的事实。
+
+票 14（文本 / i18n）：删了 git 那两句说法（has no fixed line endings / text eol=lf）；红要点名具体路径仍在判。重新立的条件：缺规则这件事由本仓自己的读数报。"""
 import importlib.util
 import json
 import os
@@ -101,8 +103,6 @@ class RecordedBytesEolTest(unittest.TestCase):
         joined = "\n".join(bad)
         self.assertIn("assets/oracle/sample/oracle.jsonl", joined, "when red it must name the concrete path:\n" + joined)
         self.assertIn("assets/oracle/sample/provenance.json", joined, joined)
-        self.assertIn("has no fixed line endings", joined, joined)
-        self.assertIn("text eol=lf", joined, "when red it must say which rule to add:\n" + joined)
 
     def test_iii_a_stale_entry_reds(self):
         self.guard.RECORDED = list(self.guard.RECORDED) + [
