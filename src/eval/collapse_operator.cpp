@@ -410,7 +410,8 @@ Operator make_collapse_operator() {
                 any_controller_goal = true;
         }
 
-        if (!graph.constraints.empty()) {
+        //   一帧都没有被驱动（这张图的控制器在这份动作里一个键都没有）时，折叠就是恒等：输出是源动作自己的字节。
+        if (!graph.constraints.empty() && !driven_frames.empty()) {
             MotionSampler sampler(model);
             std::map<FrameIndex, SampledMotion> samples;
             const auto sample_at = [&](FrameIndex frame) -> const SampledMotion & {
