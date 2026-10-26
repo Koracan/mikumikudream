@@ -27,7 +27,7 @@ for _extra in (HERE, TOOLS):
 
 import hashing  # noqa: E402
 from gui_entries_support import PARAM_ROW, declared_params_of  # noqa: E402
-from test_59_window_wiring import assert_one_accounting_line, run_raw, text_of  # noqa: E402
+from test_59_window_wiring import run_raw, text_of  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
 

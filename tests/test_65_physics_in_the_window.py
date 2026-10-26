@@ -24,7 +24,7 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 from test_59_window_wiring import (  # noqa: E402
-    assert_one_accounting_line, run_script_probe, run_raw, script_file, text_of, steps, one_step,
+    run_script_probe, run_raw, script_file, text_of, steps, one_step,
     trigger_call,
 )
 from test_13_gui_shell import gui_environment  # noqa: E402

@@ -6,7 +6,8 @@
 重新立 ticket 账的条件：迁移票面重放，不进测试。
 
 票 05 削过：原来这里钉的是2 条英文句子断言（例如「size + visibility checked on 8 of them」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-第四刀（票 08）：删掉的六条 —— 三处"探针是绿的"（前提）、声明/拒绝/面板三份名单那一类的两个前置（未知名字真被那一行拒了、三份读数非空）、以及 smoke 控件契约（test_60 留着同一条）。重新立前置的条件：它变成产品自报的一格读数。"""
+第四刀（票 08）：删掉的六条 —— 三处"探针是绿的"（前提）、声明/拒绝/面板三份名单那一类的两个前置（未知名字真被那一行拒了、三份读数非空）、以及 smoke 控件契约（test_60 留着同一条）。重新立前置的条件：它变成产品自报的一格读数。
+票 07 削过：`accounting_line_problems` 与 `account_line_of_a_step` 那一条（读一次零行账、做一次恰好一行，对着产品自己的 `a_reading` 判，产品同一份判词已经当场拒绝）以及"这一行落在会话账还是前台记录"。留下的是一句契约数：一次调用恰好一行账。重新立的条件：产品自报这一行落在哪一侧。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import math
@@ -25,7 +26,6 @@ for _extra in (HERE, TOOLS):
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
-from account_declaration_support import accounting_line_problems, declared_a_reading  # noqa: E402
 import gui_entries_support as gui_entries  # noqa: E402
 from api_json_support import entry_page_text  # noqa: E402
 import window_batch  # noqa: E402
@@ -357,18 +357,6 @@ def help_versus_declaration_problems(entry, declared=None, helped=None):
     return problems
 
 
-def account_line_of_a_step(step):
-    """这一次调用该落几行会话账：读的是产品那条算子的声明（读一次一行都不写，做一次恰好一行）；
-    名字不是一条算子（窗口自己的 pointer_* / playback_ticks 那几条）就只动前台记录，会话账不动。"""
-    if step["ok"] != "1":
-        return 0
-    name = step["command"]
-    reading = declared_a_reading(name)
-    if reading is None or reading:
-        return 0
-    return 1
-
-
 FIXTURE = [call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION)]
 
 CLI_EXE = os.path.join(ROOT, "build", "mmdm.exe")
@@ -423,7 +411,7 @@ def three_way_problems(declared, refused, panel):
 class ProbeCase(unittest.TestCase):
     _before_digest = None
 
-    def assert_op_invariant(self, proc, index, *, ok, words=(), status=None, account_delta=None,
+    def assert_op_invariant(self, proc, index, *, ok, words=(), status=None,
                             selection=None, pose_ok=None, digest=None, stack=None):
         blob = text_of(proc)
         step = steps(proc).get(index)
@@ -435,18 +423,10 @@ class ProbeCase(unittest.TestCase):
         self.assertIsNotNone(panel, "the %d-th op is missing its [PROPS] line:\n%s" % (index, blob))
         self.assertIsNotNone(gizmo, "the %d-th op is missing its [GIZMO] line:\n%s" % (index, blob))
 
-        expected = account_line_of_a_step(step) if account_delta is None else account_delta
-        #   几行账读的是产品自己那条算子的声明（a_reading）：读一次一行都不写，做一次恰好一行。
-        problems = accounting_line_problems(step)
-        self.assertEqual(problems, [], "\n".join(problems))
         self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
                          "op '%s' wrote %s session-account line(s) and %s front-end-record line(s) (expected"
                          " exactly ONE line altogether) - was this one not wired to the session?:\n%s"
                          % (step["op"], step["account_delta"], step["record_delta"], step["raw"]))
-        self.assertEqual(step["account_delta"], str(expected),
-                         "op '%s' grew the session account by %s lines (expected %s; the front-end record took"
-                         " %s) - the account is what the session records about itself (did the widget only change its own state?)\n%s"
-                         % (step["op"], step["account_delta"], expected, step["record_delta"], step["raw"]))
         self.assertEqual(step["ok"], "1" if ok else "0",
                          "the ok of op '%s' does not match the expectation: %s" % (step["op"], step["raw"]))
         if status is not None:

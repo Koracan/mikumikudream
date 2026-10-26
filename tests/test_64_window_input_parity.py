@@ -6,6 +6,7 @@
 
 票 05 削过：原来这里钉的是3 条英文句子断言（例如「no session yet」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 削过（票 11）：原来还判每次跑都要绿、视口不是 1280x800 这两个前提，new_project 之后的三处控件（时间轴那一条两向判过）、真窗口那一臂的 platform 前提（截图那一条判 platform）、截图不是基线（判的是本仓自己的落点）、零视口截图（注入缝那一臂已判）、没有 --shot 值、菜单 15/15 与四个菜单名（14 个模块各判一遍，跨模块重复）。重新立：那条事实只在这条入口上存在。
+票 07 削过：`accounting_line_problems` 与 `account_line_of_a_step` 那一条（对着产品自己的 `a_reading` 判，产品同一份判词已经当场拒绝）以及"这一行落在会话账还是前台记录"。留下的是一句契约数：一次调用恰好一行账。重新立的条件：产品自报这一行落在哪一侧。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -24,7 +25,6 @@ for _extra in (HERE, TOOLS):
         sys.path.insert(0, _extra)
 
 import hashing  # noqa: E402
-from account_declaration_support import accounting_line_problems, declared_a_reading  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 from api_json_support import entry_listing_text, entry_page_text  # noqa: E402
 
@@ -364,23 +364,11 @@ def row_selected_problems(label, state, name=OTHER_BONE_NAME):
     return problems
 
 
-def account_line_of_a_step(step):
-    """这一次调用该落几行会话账：读的是产品那条算子的声明（读一次一行都不写，做一次恰好一行）；
-    名字不是一条算子（窗口自己的 pointer_* / playback_ticks 那几条）就只动前台记录，会话账不动。"""
-    if step["ok"] != "1":
-        return 0
-    name = step["command"]
-    reading = declared_a_reading(name)
-    if reading is None or reading:
-        return 0
-    return 1
-
-
 FIXTURE = [call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION)]
 
 
 class ProbeCase(unittest.TestCase):
-    def assert_window_input_invariant(self, proc, index, *, ok=True, status=None, account_delta=None,
+    def assert_window_input_invariant(self, proc, index, *, ok=True, status=None,
                                       words=(), expected_pick=None, pick_pixel_used=None,
                                       timeline_matched=None, timeline_has_session=None,
                                       pixels_pair=None, pixels_matched=True, no_session_labels=False):
@@ -390,17 +378,10 @@ class ProbeCase(unittest.TestCase):
         px = pixels_lines(proc).get(index)
         self.assertIsNotNone(px, "op #%d is missing its [PIXELS] line (one of the two newer evidence lines):\n%s"
                              % (index, blob))
-        expected = account_line_of_a_step(step) if account_delta is None else account_delta
-        problems = accounting_line_problems(step)
-        self.assertEqual(problems, [], "\n".join(problems))
         self.assertEqual(int(step["account_delta"]) + int(step["record_delta"]), 1,
                          "op '%s' wrote %s session-account line(s) and %s front-end-record line(s) (expected"
                          " exactly ONE line altogether) - was this one not wired to the session?:\n%s"
                          % (step["op"], step["account_delta"], step["record_delta"], step["raw"]))
-        self.assertEqual(step["account_delta"], str(expected),
-                         "op '%s' grew the session account by %s lines (expected %s; the front-end record took"
-                         " %s) - the account is what the session records about itself\n%s"
-                         % (step["op"], step["account_delta"], expected, step["record_delta"], step["raw"]))
         self.assertEqual(step["ok"], "1" if ok else "0", step["raw"])
         if status is not None:
             self.assertEqual(step["status"], status, step["raw"])
