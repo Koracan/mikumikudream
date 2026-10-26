@@ -5,7 +5,7 @@
 **Status:** ready-for-agent
 **Type:** task
 **Worktree:** `.dsh/wt/tc21b`（branch `test-cleanup/21b-spotcheck-b`）
-**Files:** `tests/test_72_joint_limit_guard.py`、`tests/test_73_mode2_angular_guard.py`、`tests/test_79_physics_long_range.py`、`tests/test_10_whole_motion_fold.py`。其它文件禁止改。
+**Files:** `tests/test_72_joint_limit_guard.py`、`tests/test_73_mode2_angular_guard.py`、`tests/test_79_physics_long_range.py`、`tests/test_10_whole_motion_fold.py`、`benchmarks/long_range_bake_magnitude.py`（验收时补进来：只改它的文字，判据与常量不动）。其它文件禁止改。
 **Depends on:** 无
 
 - test_72 / test_73：实测带改成同一跑内相对关系或 Bullet / 资产盒子的规范界；不许保留"实测 × 倍数"。
@@ -60,10 +60,17 @@
 | 10 | test_10 折叠关掉（本条自己的正控） | 照常 `--pmx_ik_fold off` | `test_without_the_fold_the_untouched_frames_drift` | 绿；`collapse.output` 那行 `pmx_ik_fold=off`，未接手帧最坏 `左つま先` 0.564432408 单位 / 94.6731237 度 |
 | 11 | test_10 `pmx_ik_fold=on` | 同一条流水线改 `--pmx_ik_fold on` | 同上 | 红两处：`'on' != 'off'`（k=v 那一格）；`2.329e-07 not greater than 0.5`（未接手帧不再漂）与 `4.766e-05 not greater than 90.0` |
 
+### 补一刀：benchmark 头注释（验收时加进来的那个文件）
+
+- 原因：`benchmarks/long_range_bake_magnitude.py` 的头注释仍说 test_79「继续判越界样本数、最坏值、以及它自己那一段仪器自证」——这三样在本票之后都不在了（前两句说的是 130 / 400 那批预算，仪器自证是本票删的）。
+- 改了什么（只有文字：docstring、注释、消息字符串、`bench_item` 的声明文字；判断与常量一条没动）：头注释那句改成 test_79 今天真正判的两样（这一跑的输入与跨度、以及仪器在一份已知更坏的播种上读到越界，量级由规范半转硬界兜），并写明那份预算读数与死常量已随本票从那个模块删掉；`TIME_BUDGET_SECONDS` 的来历、反证臂喂的那个形状、控制臂与反证臂的 `what` 文字、以及三条判词里「围栏自己的原话 / 围栏自己的预算」这类已经无处可指的说法，一起改成「当初那条围栏点名要抓的形状」「本项接过来的预算」。
+- 没有改的：两条臂怎么量、`magnitude_problems` 怎么算、`TIME_BUDGET_SECONDS = 120.0`、`bench_item` 的四个参数结构、逐字命令行那一格与真命令的对账。
+- 验证：`python -m py_compile benchmarks/long_range_bake_magnitude.py` 通过；这个模块没有 `--help`（给它 `--help` 会直接跑那一项），所以按它的正规入口跑了一遍：`python benchmarks/run_bench.py --_item long_range_bake_magnitude:long_range_bake_magnitude` → rc=0。读数里 `control_arm` 绿（长臂 8908.5 ms，是 120000 ms 预算的 7.4%；两条臂之差 −679.3 ms），`counter_proof_arm` 照旧红（喂成十分钟 ⇒ 590412.2 ms 越预算），`item_argv` 仍按声明拼出。登记表标记与 `BENCH_ITEMS` 那一项的对账（收集器读 AST）也照旧成立——那是这次唯一碰过字面量的地方。
+
 ### 未决
 
 1. test_10 的 `0.5` 单位 / `90` 度两个地板仍在（审计 §4 第 7 行裁为"同一跑内的相对量级"）：今天读数 0.564432408 / 94.6731237，只剩 1.13× / 1.05× 余量。本票按裁不动；要统一的话可以换成"远超同一条比较的容差（1e-4 / 1e-3）"的噪声地板。
-2. `benchmarks/long_range_bake_magnitude.py` 的头注释仍说 test_79"继续判越界样本数、最坏值"——那两句在本票之前就已经不成立（审计 §8.4 把死常量送给票 20），头注释不在本票 Files 里，没改。
+2. （已了）`benchmarks/long_range_bake_magnitude.py` 的头注释曾仍说 test_79"继续判越界样本数、最坏值"；验收时把那个文件加进 Files，只改文字、判据与常量没动，见上一节。
 3. test_72 的 2 D 上界是一条"崩坏才开始红"的射线（真资产 51 单位）。想更紧只差一份产品自报的关节残差读数（见"删了哪一面覆盖"第 1 条），但那需要产品面新读数，不在本票射程。
 4. test_73 静置臂那份残差（710/4235、最坏 22.838 度）现在只由半转硬界兜着，等于放掉了 ratchet；它属于"稳态残差是另一张票的缺陷"那一族，本票只记录不修。
 
