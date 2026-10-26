@@ -554,11 +554,34 @@ WINDOW_COLD_START_BUDGETS = {
         " the probe's [MENU] rows), so a second launch would only be a second session; the same two steps are"
         " read a second time on a background host (mmdm.exe), which costs this row no window at all. ONE is"
         " what the worker's own counter reads"),
+    "test_189_the_bone_line_is_a_cone_between_two_markers": (1, "ONE launch of the window program, and it is"
+        " the whole module: three arms (two cones between markers at two distances, one cone of a bone with"
+        " no child) each render this session's frame through the gpu renderer into a file, and the two marker"
+        " centres a cone runs between come from the same session - a second launch would be a second camera"
+        " and a second pair of marker positions, which is a second ruler for the same measurement"),
+    "test_220_the_marker_measures_what_it_picks": (1, "ONE launch of the window program, and it is the whole"
+        " module: five arms (two shapes, one of them selected, the same two after a camera orbit, a control"
+        " skeleton and a copy of it with three bones filtered out) each render this session's frame through"
+        " the gpu renderer into a file. The picks are asked inside that same process because a pick answers"
+        " about the session the picture was drawn from (the same camera and the same viewport size)"),
+    "test_221_the_marker_is_a_circle_or_a_square": (1, "ONE launch of the window program, and it is the whole"
+        " module: the same skeleton in two copies (one bit per bone moved) each renders this session's frame"
+        " through the gpu renderer into a file, and both pictures are read against the marker centres that"
+        " same session projects. A second launch would be a second camera, so the two copies would no longer"
+        " be read at the same places"),
+    "test_231_the_marker_wears_the_colours_of_its_bone": (1, "ONE launch of the window program, and it is the"
+        " whole module: five arms (three selections of one skeleton, the IK constraint moved to another bone,"
+        " and two IK hosts) each render this session's frame through the gpu renderer into a file. Every"
+        " colour is read at the marker centres that same process projects, so one launch is one camera and"
+        " one viewport for all five pictures"),
     "test_196_the_menu_opens_the_bone_overlay": (4, "the menu row, the key that names it, and the picture it"
-        " opens: FOUR real-display windows, and no two of them can share one - --shot writes one picture per"
-        " run, so the arm that leaves the switch alone, the arm that clicks the row once, the arm that presses"
-        " C once and the arm that presses it twice are four runs of their own. Every other reading of the"
-        " module is that same run's [MENU] / [STEP] rows, which only the probe prints"),
+        " opens: FOUR real-display windows, one per state of that switch (untouched / after one click / after"
+        " one press of the key that names that row / after that key's second press). The state is what cannot"
+        " share: the probe prints the menu block before the ops and after them, once per process, so the check"
+        " mark of each of those four states is one run of its own; the picture each arm reads is the frame that"
+        " same run renders through the session's gpu renderer (render_frame, not the window screenshot, so the"
+        " reading is device pixels at dpr = 1). Every other reading of the module is that same run's"
+        " [MENU] / [STEP] rows, which only the probe prints"),
     "test_197_the_properties_follow_the_number": (2, "TWO windows, and no two of them can share one: ONE is"
         " a real-display python script on the window program (the frame, the upload ledger, the state block, the"
         " edit-data digest and the live properties panel are that window's own cells, read after every typed"
@@ -984,11 +1007,29 @@ WINDOW_HOST_REASONS = {
         " answers the phase account (op=phases) the replay half is read from",
     "test_196_the_menu_opens_the_bone_overlay": "[window-run] what it judges is a **menu** row and the"
         " pixels that row opens: the check mark is a live widget's own cell (read from the session it"
-        " follows) and the overlay is counted in a real window's screenshot inside the viewport rectangle"
-        " the probe reports - a host with no widget has neither a row to tick nor a picture to write."
-        " FOUR launches, one per state of that switch (untouched / after one click / after one press of the"
-        " key that names that row / after that key's second press), because --shot writes one picture per run"
-        " and the two states of a switch are two pictures",
+        " follows) and the overlay is counted in the frame that same run renders through the session's gpu"
+        " renderer - a host with no widget has neither a row to tick nor a frame to draw, because the gpu"
+        " renderer needs a real display and an RHI. FOUR launches, one per state of that switch"
+        " (untouched / after one click / after one press of the key that names that row / after that key's"
+        " second press): the probe prints the menu's check mark before and after the ops once per process, so"
+        " four states are four runs",
+    "test_189_the_bone_line_is_a_cone_between_two_markers": "[window-run] what it judges is pixels:"
+        " the two lines of a bone line, their separation at the parent marker's rim, the point where they"
+        " meet, and the length a cone of a bone with no child hangs at. Those pixels exist only where the gpu"
+        " renderer drew a frame, so this host is the one with a real display and an RHI; a host with no"
+        " widget draws no frame at all. ONE launch carries all three arms",
+    "test_220_the_marker_measures_what_it_picks": "[window-run] what it judges is pixels: the marker's"
+        " stroke, gap and solid as run lengths, the reach the product picks with at the marker it drew, and"
+        " the pixels a filtered bone does not paint. A host with no widget has no viewport to draw into and"
+        " no gpu renderer, so it has neither the picture nor the pick about that picture. ONE launch",
+    "test_221_the_marker_is_a_circle_or_a_square": "[window-run] what it judges is pixels: whether a"
+        " marker fills its corners and how far it reaches along a diagonal. The gpu renderer is the only one"
+        " that draws this layer, and it needs a real display and an RHI; a host with no widget paints"
+        " nothing. ONE launch reads both copies of the skeleton",
+    "test_231_the_marker_wears_the_colours_of_its_bone": "[window-run] what it judges is pixels: the exact"
+        " colour of a marker's stroke band, gap band and solid, and every pixel of a selected bone's line."
+        " Those colours exist only where the gpu renderer drew the layer, on the host with a real display and"
+        " an RHI; a host with no widget draws no frame. ONE launch carries the five arms",
     "test_188_the_probe_is_the_python_entry": "[window-run] the object under test is that program's one"
         " window-driving entry and the name that is no longer an entry: the four process-level readings it prints"
         " (key widgets, the menu state, i18n, the i18n tips) are that window's own cells, the 'no such entry' arm"
