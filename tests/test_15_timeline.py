@@ -2,9 +2,10 @@
 """第四刀（票 07）：删掉的十二条是"同一帧换一条路算出来还是同样的字节"这一件坏事的四个路径变体（留三路一致与 cache hit 两条）、一条 edit 数据的重演、三条 CLI 旧旗标与形状判据（旧物已删）、两条把探针十步逐行钉住的控件序列，以及窗口 PNG 与 smoke 契约两条（截图与控件各有自己的模块）。重新立控件序列的条件：它变成控件自报的读数格。
 票 15a 削过：删了 4 句判词（"edit data"、回到第 2 帧两次数值不同那句、缓存交了别的帧那句、"is not in [start, end]"）；退出码、wrote_edit 的帧、cache_mismatch 与两份摘要仍在判。重新立的条件：这些各给出具名的格。
 票 10 改过：帧的全模型内容摘要退出默认路径（只在 --digest 点名时才算），所以这一趟的每一格不再有 frames；
-"同一帧的三条路交同一份答案"改判身份 / 姿态水印 / 时间 / 相机那几格，"回到第 2 帧变了没有"改判身份里的编辑版本，
-缓存交回别的帧那条反证改判 cached_frame / cached_identity / 姿态水印（都是产品自报的格）。frame_mismatch 那一格
-随摘要一起消失：它原来比的是"这一帧的字节"，身份回答不了，而这正是 ADR 0021 说的自证类守卫。"""
+"同一帧的三条路交同一份答案"改判身份 / 姿态水印 / 时间 / 相机那几格，缓存交回别的帧那条反证改判
+cached_frame / cached_identity / 姿态水印（都是产品自报的格）。frame_mismatch 那一格留着，但它现在比的是
+姿态水印（"这一帧的姿态变了没有"），不是整份摘要：同一帧第二次到达而水印不同，就是那条
+"任何一帧 == 从头跑到那一帧"的现场自证在红。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import hashlib
 import json
@@ -405,6 +406,15 @@ class EditDataTest(unittest.TestCase):
                            "frame 2 came out of a scrub that WROTE a key, yet its identity's edit version did"
                            " not move (%r -> %r): the frame that changed is not named as another one"
                            % (revisits[0], revisits[-1]))
+        self.assertTrue(any(s["frame_mismatch"] for s in data["requests"]),
+                        "not one request reports frame_mismatch although frame 2 came out with another pose"
+                        " watermark the second time it was reached: %s" % text_of(proc))
+        rewritten = [s for s in data["requests"] if s["frame_mismatch"]]
+        self.assertEqual([s["frame"] for s in rewritten], [2],
+                         "the guard blamed another frame than the one the injection wrote at: %r"
+                         % ([s["frame"] for s in rewritten],))
+        self.assertIn("pose watermark differs", "\n".join(data["log"]),
+                      "the violation line does not say which watermark moved: %r" % (data["log"][-3:],))
         self.assertFalse(any(s["cache_mismatch"] for s in data["requests"]),
                          "the cache was blamed for handing back another frame while this run only wrote: %s"
                          % text_of(proc))

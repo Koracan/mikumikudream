@@ -54,9 +54,8 @@ PHYSICS = re.compile(
     r"^\[PHYSICS\] window op (?P<index>[0-9]+) has_session=(?P<has_session>[01]) profile=(?P<profile>[^ ]+) "
     r"origin=(?P<origin>[^ ]+) substeps=(?P<substeps>[0-9]+) step_seconds=(?P<step_seconds>[^ ]+) "
     r"stepper=(?P<stepper>[01]) advanced=(?P<advanced>[01]) frame=(?P<frame>-?[0-9]+) "
-    r"bones=(?P<bones>[0-9]+) world_sha256=(?P<world_sha256>[^ ]+) bone_sha256=(?P<bone_sha256>[^ ]+) "
-    r"pose_sha256=(?P<pose_sha256>[^ ]+) vertex_sha256=(?P<vertex_sha256>[^ ]+)")
-WORLD_CELLS = ("frame", "world_sha256", "bone_sha256", "pose_sha256", "vertex_sha256")
+    r"bones=(?P<bones>[0-9]+) pose=(?P<pose>[^ ]+)")
+WORLD_CELLS = ("frame", "bones", "pose")
 VIEWPORT = re.compile(r"^\[VIEWPORT\] window op (?P<index>[0-9]+) .*"
                       r"conclusion_batch_sha256=(?P<batch_sha256>[^ ]+) ")
 UPLOAD_CELLS = ("upload_frame", "upload", "batch_sha256")

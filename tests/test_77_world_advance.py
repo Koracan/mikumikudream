@@ -61,15 +61,14 @@ PHYSICS_LINE = re.compile(
     r"^\[PHYSICS\] window op (?P<index>\d+) has_session=(?P<has_session>[01]) profile=(?P<profile>\S+) "
     r"origin=(?P<origin>\S+) substeps=(?P<substeps>\d+) step_seconds=(?P<step_seconds>\S+) "
     r"stepper=(?P<stepper>[01]) advanced=(?P<advanced>[01]) frame=(?P<frame>-?\d+) bones=(?P<bones>\d+) "
-    r"world_sha256=(?P<world_sha256>\S+) bone_sha256=(?P<bone_sha256>\S+) "
-    r"pose_sha256=(?P<pose_sha256>\S+) vertex_sha256=(?P<vertex_sha256>\S+)$")
+    r"pose=(?P<pose>\S+)$")
 
 ADVANCED_TEXT = "really advanced substep="
 
 STATE_FRAME = 20
 #   这一条判的是"那条查询没动世界"：帧的全模型内容摘要退出默认路径之后，读的是姿态水印
 #   （廉价水印，仍然在默认路径上）与骨数。查询把世界推了一帧，姿态水印当场变。
-STATE_DIGESTS = ("pose_sha256", "bones")
+STATE_DIGESTS = ("pose", "bones")
 
 
 def physics_lines(proc):
