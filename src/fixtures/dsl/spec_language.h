@@ -39,6 +39,8 @@ enum class FieldKind : std::uint8_t {
     kBool,
     kRef,
     kBezier,
+    // 一个词落进 std::string，不是 POD 的一格：规格对动作的声明（哪一类、测哪一段）没有对应的 io 字段。
+    kWord,
 };
 
 struct Choice {
@@ -118,6 +120,8 @@ struct RecordRow {
     bool (*close)(SpecFile &spec, const RecordLine &line, RecordElement &element, std::string *why);
     // 一行的每一格都必须被写出来：相机键的六组曲线不是由 POD 的默认值兜底的，缺一组就是一行说不全的记录。
     bool complete;
+    // 这一行装的是这份规格对动作的声明（哪一类动作、测哪一段）：通道纪律的读数指向这一行的行号。
+    bool declaration = false;
 };
 
 // 解析一行时它写了哪几格（按字段表下标）：close 里「bone= 与 morph= 只写一个」这类判断靠它，不靠哨兵值。
@@ -132,6 +136,12 @@ struct SpecFile {
     io::VmdFile vmd;
     bool has_pmx = false;
     bool has_vmd = false;
+    // vmd 那一行的两条声明：词与 io/manifest 同源（model_motion/camera_motion，以及 bone/morph/camera/light/ik）。
+    // 它们不是 POD 字段：一份规格是什么动作、它要测哪一段，只在这份文本里有。
+    std::string motion_kind;
+    std::string motion_measures;
+    // 声明所在的行号：声明与内容不符时读数指向它，而不是指向文件头。
+    int declaration_line = 0;
 };
 
 struct SpecDiagnostic {
@@ -162,6 +172,9 @@ std::string record_keywords();
 // 符号名的唯一一张表：值只来自 mmd::names，规格里出现的永远是这一格左边的那个 ASCII 词。
 const char *lookup_symbol(const std::string &symbol);
 std::string symbol_names();
+
+// 通道纪律：声明的类与段必须与写出来的内容相符。空串是干净，非空是那句理由（判定发生在解析之后、写第一份字节之前）。
+std::string channel_discipline_problem(const SpecFile &spec);
 
 void emit_quad(SpecFile &spec, const QuadParams &params);
 

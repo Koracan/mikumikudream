@@ -11,6 +11,10 @@
 #   3. a field a record does not name keeps the POD's own default; a name is a quoted symbol, an index field
 #      is a quoted symbol too (the word none is -1), an enum is one of the words of its table, and flags are
 #      the words of the bit table in a tuple.
+#   4. the vmd line declares this a model motion measuring the bone segment. a light key is part of a model
+#      motion, so it needs no exemption; it sits behind the segment this file measures, which is why it blocks
+#      nothing. a camera key here would be refused (a non-empty camera segment makes MMD stop reading the
+#      segments behind it), and so would a measured segment the content does not carry.
 fixture all-sections
 
 pmx version=2.1 model_name="model.all-sections" model_name_en="all-sections"
@@ -79,7 +83,7 @@ soft_body_anchor rigidbody_index="rigid-body.capsule" vertex_index=3 near_mode=f
 pinned_vertex vertex_index=1
 pinned_vertex vertex_index=2
 
-vmd version=2 model_name="model.all-sections"
+vmd version=2 model_name="model.all-sections" kind=model_motion measures=bone
 
 bone_key bone_name="bone.center" frame=0 position=(0,8,0) rotation=(0,0,0,1) curve_x=(20,20,107,107) curve_y=(20,20,107,107) curve_z=(20,20,107,107) curve_rotation=(20,20,107,107)
 bone_key bone_name="bone.leg-ik" frame=10 position=(0.5,7,0) rotation=(0,0,0,1) curve_x=(8,12,96,100) curve_y=(30,5,118,90) curve_z=(40,60,60,40) curve_rotation=(64,8,95,96)
