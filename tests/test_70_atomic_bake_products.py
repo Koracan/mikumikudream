@@ -2,7 +2,9 @@
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """削过（票 13）：原来这里还判「每种观察落进三种判决」（与 tally 那一条重复）、账本七条 doctored 读数（收成摘要不是这一跑的、一次也没看过产物两条）、「两个进程问同一个相对目标」（下面两条的前提）。留下的仍是产物原子落地、出口自报的每条进度与那一次 rename、两个进程共用仓库相对目标时不共用 scratch、轮询从没看见完整但不是最终状态的产物。重新立的条件：观察三段判决或账本多出一种只有旧的一条能点名的坏法。
 
-第二轮（误咬表）：又删了 4 条（观察分类器三段判决与两条阈值、失败算子的问题文本）。重新立的条件：原子落地不再由留下的一读/一 rename/一摘要判。"""
+第二轮（误咬表）：又删了 4 条（观察分类器三段判决与两条阈值、失败算子的问题文本）。重新立的条件：原子落地不再由留下的一读/一 rename/一摘要判。
+
+票 21a：删了「摘要不是这一跑的那种红必须含 this digest is not this run's 这句判词」与那个常量——判的是判据自己的措辞；「这件事必须红」与出口自报的 sha256 对盘上字节仍判。重新立的条件：产品把这条红改成答案里的 code 格。"""
 import ctypes
 import os
 import re
@@ -420,7 +422,6 @@ class ProductWatcher(Drain):
         Drain.run(self)
 
 COMMIT_MISSING = "the premise did not hold: that event was never reported"
-DIGEST_NOT_THIS_RUN = "this digest is not this run's"
 
 
 def watched_path_problems(reading, path):
@@ -463,9 +464,8 @@ def watched_path_problems(reading, path):
         problems.append("the path the export reported it installed could not be read back at all: %s"
                         % one_line(reading.get("disk_note", "")))
     elif (int(commit["bytes"]), commit["sha256"]) != (disk[0], disk[1]):
-        problems.append("%s: the export reported %s byte(s) sha256=%s for %s, the bytes on that path are"
-                        " %d byte(s) sha256=%s" % (DIGEST_NOT_THIS_RUN, commit["bytes"], commit["sha256"],
-                                                   path, disk[0], disk[1]))
+        problems.append("the export reported %s byte(s) sha256=%s for %s, the bytes on that path are"
+                        " %d byte(s) sha256=%s" % (commit["bytes"], commit["sha256"], path, disk[0], disk[1]))
     excuse = unreadable_excuse(account["unreadable"], account["longest_unreadable_run"])
     if excuse:
         problems.append("%s: %s" % (path, excuse))
@@ -581,8 +581,8 @@ class TheExportsOwnReportTest(unittest.TestCase):
                          % (commit["events"], len(events)))
         disk = digest_on_disk(self.product)
         self.assertEqual(commit["sha256"], disk,
-                         "%s: the export reported sha256=%s for %s, the bytes on that path are sha256=%s"
-                         % (DIGEST_NOT_THIS_RUN, commit["sha256"], self.product, disk))
+                         "the export reported sha256=%s for %s, the bytes on that path are sha256=%s"
+                         % (commit["sha256"], self.product, disk))
         print("[T70] with $%s=%s: %d progress event(s), the commit names %s with sha256=%s"
               % (REPORT_SEAM, REPORT_MODE, len(events), commit["path"], commit["sha256"][:16]))
 
@@ -606,13 +606,11 @@ class TheExportsOwnAccountTest(unittest.TestCase):
         self.assertEqual(watched_path_problems(self.healthy(), self.PATH), [],
                          "the judgement is red on a reading where nothing is wrong (it is not a judgement at all)")
 
-    def test_a_digest_that_is_not_this_runs_names_the_digest(self):
+    def test_a_digest_that_is_not_this_runs_is_red(self):
         reading = self.healthy()
         reading["disk"] = (4096, "0" * 64)
         problems = watched_path_problems(reading, self.PATH)
         self.assertTrue(problems, "the bytes on disk are not the reported ones and the judgement is green")
-        self.assertTrue(any(DIGEST_NOT_THIS_RUN in line for line in problems),
-                        "that red does not name the digest: %s" % "\n".join(problems))
 
 class ProductLandsAtomicallyTest(unittest.TestCase):
 
@@ -632,8 +630,8 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         disk = read_once(self.reference_product)[1][:2]
         self.assertEqual((disk[0], disk[1]),
                          (int(self.reference_commit["bytes"]), self.reference_commit["sha256"]),
-                         "%s: the export reported %s byte(s) sha256=%s for %s, the bytes on that path are"
-                         " %d byte(s) sha256=%s" % (DIGEST_NOT_THIS_RUN, self.reference_commit["bytes"],
+                         "the export reported %s byte(s) sha256=%s for %s, the bytes on that path are"
+                         " %d byte(s) sha256=%s" % (self.reference_commit["bytes"],
                                                     self.reference_commit["sha256"], self.reference_product,
                                                     disk[0], disk[1]))
 
