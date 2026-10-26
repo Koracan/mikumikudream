@@ -81,6 +81,12 @@ EXEMPTIONS = [
                " tools/hashing.py is not importable there (that interpreter's path holds the application's modules, not this"
                " repository's tools), and the bytes it hashes are the project file on disk -- the same object sha256_file reads.",
     ),
+    dict(
+        path="tests/bone_overlay_pixels.py",
+        count=1,
+        reason="the digest only names the scratch script a window run is about to execute (two modules must not share that file);"
+               " it hashes the script text as a **name**, not the bytes of any recorded product file.",
+    ),
 ]
 
 #: 这一面扫哪几棵树、什么后缀、按哪些形迹判、红的时候用哪个标号与哪句话收尾。
