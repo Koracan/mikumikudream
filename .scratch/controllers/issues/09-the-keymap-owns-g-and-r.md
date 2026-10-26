@@ -5,7 +5,7 @@
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] 在结构视图里点一行之后按 g，手势起得来（读数报出它起了）
 - [ ] 焦点在属性面板的数值格里按 g，按键归输入框，手势不起来
