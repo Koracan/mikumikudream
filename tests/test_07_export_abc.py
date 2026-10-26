@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是2 条英文句子断言（例如「physics is NOT advanced」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 
-票 13：删了「同一输入跑两遍逐字节相同」那一条——它与 test_08_manifest 里两个 run 各跑一遍真实管线的确定性判据是同一件坏事，判一次就够。重新立的条件：export_abc 不再被那一趟管线覆盖。"""
+票 13：删了「同一输入跑两遍逐字节相同」那一条——它与 test_08_manifest 里两个 run 各跑一遍真实管线的确定性判据是同一件坏事，判一次就够。重新立的条件：export_abc 不再被那一趟管线覆盖。
+
+票 01（fixture-dsl）：setUpClass 不再跑 generate_fixtures——样机取自仓里已提交的 assets/fixtures/single-body-drop.pmx/.vmd 与 chain-hang.pmx/.vmd（它们进版本库，永远在；缺一份是检出坏了，不是「这台机器没有样机」）。ROOT 从 __file__ 来而不是从 exe 路径反推：MMDM_EXE 指向别处时 assets/ 与 profiles/ 该跟着仓库走。重新立的条件：export_abc 的样机重新成为生成器的产物。"""
 import json
 import os
 import shutil
@@ -10,9 +12,8 @@ import sys
 import tempfile
 import unittest
 
-MMDM = os.environ.get("MMDM_EXE") or os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "mmdm.exe")
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(MMDM)))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -31,7 +32,8 @@ PYTHON = sys.executable
 OGAWA_MAGIC = b"Ogawa"
 OGAWA_VERSION = bytes([0xff, 0x00, 0x01])
 
-MOTION = os.path.join(ROOT, "assets", "fixtures", "miku-leg-ik-near-reach.vmd")
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+SAMPLES = ("single-body-drop.pmx", "single-body-drop.vmd", "chain-hang.pmx", "chain-hang.vmd")
 
 
 def require_real_model():
@@ -65,14 +67,18 @@ class ExportAbcFixtureTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
-        cls.fixtures = os.path.join(TMP, "fixtures")
-        process = run_mmdm("generate_fixtures", "--output-dir", cls.fixtures)
-        if process.returncode != 0:
-            raise AssertionError("generate_fixtures failed: %s%s" % (process.stdout, process.stderr))
-        cls.drop_pmx = os.path.join(cls.fixtures, "single-body-drop.pmx")
-        cls.drop_vmd = os.path.join(cls.fixtures, "single-body-drop.vmd")
-        cls.chain_pmx = os.path.join(cls.fixtures, "chain-hang.pmx")
-        cls.chain_vmd = os.path.join(cls.fixtures, "chain-hang.vmd")
+        missing = [name for name in SAMPLES if not os.path.isfile(os.path.join(FIXTURES, name))
+                   or os.path.getsize(os.path.join(FIXTURES, name)) == 0]
+        if missing:
+            raise AssertionError(
+                "the committed samples this class judges are missing or empty in %s: %s (they ship with the "
+                "repository; a missing copy means the checkout is broken, not that there is no sample on this "
+                "machine)" % (FIXTURES, ", ".join(missing)))
+        cls.fixtures = FIXTURES
+        cls.drop_pmx = os.path.join(FIXTURES, "single-body-drop.pmx")
+        cls.drop_vmd = os.path.join(FIXTURES, "single-body-drop.vmd")
+        cls.chain_pmx = os.path.join(FIXTURES, "chain-hang.pmx")
+        cls.chain_vmd = os.path.join(FIXTURES, "chain-hang.vmd")
 
     def export(self, pmx, abc_name, extra=(), motion=None, expected=None, manifest=None):
         abc = os.path.join(TMP, abc_name)
