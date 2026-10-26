@@ -489,13 +489,40 @@ TimelineFrameIdentity TimelineSession::frame_identity_cells(FrameIndex frame) co
     identity.frame = frame;
     identity.start_frame = request_.start_frame;
     identity.preview = world_start_point_text(world_policy_.start());
-    identity.sequence = content_sequence_;
+    //   身份答的是"是不是同一份编辑数据上的同一帧"：会话序号 + 编辑版本 + 帧号就够了。内容序号
+    //   （content_sequence_）记的是驻留字节动过没有，它归上传那条去重账，不在这里。
+    identity.sequence = session_sequence_;
     identity.edit_version = edit_version_;
     for (const ModelInstance &model : scene_.models) {
         identity.bones += model.skeleton.bones.size();
         identity.vertices += model.vertices.size();
     }
     return identity;
+}
+
+//   姿态水印：每根骨 7 个 float 加两个标志，不蒙皮、不喂骨矩阵与顶点。它回答的是"这一帧的姿态变了没有"，
+//   是身份那一侧的廉价水印，不是内容摘要 —— 所以它留在默认路径上，而全模型内容摘要不在。
+std::string TimelineSession::pose_watermark() const {
+    Sha256 pose_hash;
+    for (const ModelInstance &model : scene_.models) {
+        for (const BonePoseSample &pose : model.pose.bones) {
+            const float block[7] = {pose.position.x, pose.position.y, pose.position.z, pose.rotation.x,
+                                    pose.rotation.y, pose.rotation.z, pose.rotation.w};
+            pose_hash.update(block, sizeof(block));
+            const unsigned char driven = pose.physics_driven ? 1u : 0u;
+            pose_hash.update(&driven, 1);
+            const unsigned char position = pose.physics_position ? 1u : 0u;
+            pose_hash.update(&position, 1);
+        }
+    }
+    return pose_hash.hex_digest();
+}
+
+//   点名求摘要的那一处实现：蒙一次皮，喂六份流与一份合并。默认路径不走到这里。
+TimelineFrameDigests TimelineSession::named_frame_digest() {
+    if (evaluator_ == nullptr)
+        return TimelineFrameDigests{};
+    return digest_frame();
 }
 
 TimelineFrameDigests TimelineSession::digest_frame() {
@@ -509,7 +536,6 @@ TimelineFrameDigests TimelineSession::digest_frame() {
     Sha256 local_hash;
     Sha256 position_hash;
     Sha256 normal_hash;
-    Sha256 pose_hash;
     for (std::size_t i = 0; i < results.size(); i++) {
         for (const BonePose &bone : results[i].bones) {
             float block[32];
@@ -530,22 +556,14 @@ TimelineFrameDigests TimelineSession::digest_frame() {
         if (!results[i].skinned_normals.empty()) {
             normal_hash.update(results[i].skinned_normals.data(), results[i].skinned_normals.size() * sizeof(Vec3));
         }
-        for (const BonePoseSample &pose : scene_.models[i].pose.bones) {
-            const float block[7] = {pose.position.x, pose.position.y, pose.position.z, pose.rotation.x,
-                                    pose.rotation.y, pose.rotation.z, pose.rotation.w};
-            pose_hash.update(block, sizeof(block));
-            const unsigned char driven = pose.physics_driven ? 1u : 0u;
-            pose_hash.update(&driven, 1);
-            const unsigned char position = pose.physics_position ? 1u : 0u;
-            pose_hash.update(&position, 1);
-        }
     }
+    digests.pose_sha256 = pose_watermark();
+    content_digests_computed_++;
     digests.bone_sha256 = bone_hash.hex_digest();
     digests.world_sha256 = world_hash.hex_digest();
     digests.local_sha256 = local_hash.hex_digest();
     digests.vertex_sha256 = position_hash.hex_digest();
     digests.normal_sha256 = normal_hash.hex_digest();
-    digests.pose_sha256 = pose_hash.hex_digest();
     Sha256 combined;
     const std::string joined = std::string("mmdm.timeline.frame/1\nbone:") + digests.bone_sha256 +
                                "\nworld:" + digests.world_sha256 + "\nlocal:" + digests.local_sha256 +

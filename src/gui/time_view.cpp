@@ -645,9 +645,6 @@ void TimeView::apply_frame(int frame, bool sync_text) {
         const TimelineFrameSample &sample = session_->go_to(static_cast<FrameIndex>(frame_));
         report_.cache = sample.cache;
         report_.identity = sample.identity.text();
-        report_.digest = sample.frames.digest;
-        report_.bone_sha256 = sample.frames.bone_sha256;
-        report_.vertex_sha256 = sample.frames.vertex_sha256;
         report_.edit_identity = sample.edit_identity;
         report_.error = session_->last_error();
     }
@@ -750,9 +747,6 @@ void TimeView::tick() {
     follow_the_cursor();
     report_.cache = sample.cache;
     report_.identity = sample.identity.text();
-    report_.digest = sample.frames.digest;
-    report_.bone_sha256 = sample.frames.bone_sha256;
-    report_.vertex_sha256 = sample.frames.vertex_sha256;
     report_.edit_identity = sample.edit_identity;
     report_.error = session_->last_error();
     sync_view();
@@ -1015,7 +1009,7 @@ QString TimeView::report_line() const {
     return QString::fromUtf8("[OK] gui time view: rows=%1 zoom=%2 scroll=%3 scroll_row=%4 filter_all=%5 line_x=%6 "
                              "frame=%7 start=%8 end=%9 playing=%10 interval_ms=%11 beat_count=%12 "
                              "schedule_lag_ms=%13 time=%14 seconds=%15 cache=%16 has_session=%17 edit_records=%18 "
-                             "bone=%19 vertex=%20 digest=%21 error=%22 load_end=%23 identity=%24 frame_error=%25")
+                             "error=%19 load_end=%20 identity=%21 frame_error=%22")
         .arg(report_.rows)
         .arg(report_.zoom)
         .arg(report_.scroll_frame)
@@ -1034,9 +1028,6 @@ QString TimeView::report_line() const {
         .arg(QString::fromStdString(report_.cache))
         .arg(report_.has_session ? 1 : 0)
         .arg(static_cast<qlonglong>(report_.edit_records))
-        .arg(QString::fromStdString(report_.bone_sha256))
-        .arg(QString::fromStdString(report_.vertex_sha256))
-        .arg(QString::fromStdString(report_.digest))
         .arg(QString::fromStdString(report_.error))
         .arg(report_.load_end_frame)
         .arg(QString::fromStdString(report_.identity))

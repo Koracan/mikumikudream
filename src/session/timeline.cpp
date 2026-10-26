@@ -707,16 +707,12 @@ TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
     if (request_.frame_cache) {
         const auto cached = cache_.find(cache_lookup_key(frame));
         if (cached != cache_.end()) {
-            state.present = true;
-            state.frames = cached->second.frames;
-            return state;
+            return cached->second.state;
         }
     }
     const auto seen = frames_.find(frame);
-    if (seen != frames_.end()) {
-        state.present = true;
-        state.frames = seen->second;
-    }
+    if (seen != frames_.end())
+        return seen->second;
     return state;
 }
 
@@ -789,7 +785,10 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
         const auto found = cache_.find(key);
         if (found != cache_.end()) {
             sample.cache = "hit";
-            sample.frames = found->second.frames;
+            sample.frames.pose_sha256 = found->second.state.pose_sha256;
+            sample.physics_advanced = found->second.state.physics_advanced;
+            sample.cached_frame = static_cast<FrameIndex>(found->second.frame);
+            sample.cached_identity = found->second.state.identity.text();
             sample.edit_identity = found->second.edit_identity;
             sample.phys_world_frame = static_cast<FrameIndex>(world_frame_);
             sample.world_frame_after = static_cast<FrameIndex>(world_frame_);
@@ -833,24 +832,21 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
     const bool recomputed = evaluations_ != evaluations_before_the_seek;
     if (recomputed) {
         PhaseTimer timer(Phase::EvaluationReplay);
-        sample.frames = digest_frame();
+        //   这一帧的记号只有两样：身份（帧号、起始帧、预览、内容序号、编辑版本、骨数/顶点数）与姿态水印。
+        //   全模型内容摘要不在这里算 —— 它只在有人点名时才算（named_frame_digest）。
+        sample.frames.pose_sha256 = pose_watermark();
         sample.frames.physics_advanced = owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced();
-        const auto seen = frames_.find(frame);
-        if (named_frame_checks_ && starts_over && seen != frames_.end() &&
-            seen->second.digest != sample.frames.digest) {
-            sample.frame_mismatch = true;
-            violation_ = "[FAIL] timeline: after going back to frame " + std::to_string(frame) +
-                         " the computed bytes differ from the FIRST time this frame was reached (bone " +
-                         seen->second.bone_sha256 + " -> " + sample.frames.bone_sha256 + ", vertex " +
-                         seen->second.vertex_sha256 + " -> " + sample.frames.vertex_sha256 +
-                         "): the rewind/rebuild did not reproduce the same frame (the"
-                         " any-frame-equals-running-from-the-start-frame rule is violated on the spot)";
-            log_.push_back(violation_);
-        }
         //   手势覆盖期间这一帧的字节不是帧号的函数（候选姿态只活在那一拍里）：缓存不替它作答，这一份
-        //   "这一帧的字节"的记事本也一样 —— 否则一次播放中的拖动会把候选姿态的摘要记成那一帧的摘要。
-        if (!gesture_.holds())
-            frames_[frame] = sample.frames;
+        //   "这一帧的记号"的记事本也一样 —— 否则一次播放中的拖动会把候选姿态的姿态水印记成那一帧的。
+        if (!gesture_.holds()) {
+            TimelineFrameState state;
+            state.present = true;
+            state.frame = frame;
+            state.identity = sample.identity;
+            state.pose_sha256 = sample.frames.pose_sha256;
+            state.physics_advanced = sample.frames.physics_advanced;
+            frames_[frame] = state;
+        }
     }
 
     if (request_.write_edit_frame == frame && !write_edit_done_) {
@@ -863,16 +859,21 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame, CursorMove w
     if (recomputed && cache_in_play) {
         CacheEntry entry;
         entry.frame = frame;
-        entry.frames = sample.frames;
+        entry.state.present = true;
+        entry.state.frame = frame;
+        entry.state.identity = sample.identity;
+        entry.state.pose_sha256 = sample.frames.pose_sha256;
+        entry.state.physics_advanced = sample.frames.physics_advanced;
         entry.edit_identity = sample.edit_identity;
         cache_[cache_key(frame)] = entry;
     }
     log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=" + sample.cache + " key=" +
                    std::to_string(sample.cache_key_frame) + " world=" + std::to_string(sample.phys_world_frame) + "->" +
                    std::to_string(sample.world_frame_after) + " rewound=" + (sample.rewound ? "yes" : "no") +
-                   " physics_advanced=" + (sample.physics_advanced ? "yes" : "no") + " bone=" +
-                   sample.frames.bone_sha256.substr(0, 16) + " vertex=" + sample.frames.vertex_sha256.substr(0, 16) +
-                   " digest=" + sample.frames.digest.substr(0, 16) + " evaluations=" + std::to_string(evaluations_));
+                   " physics_advanced=" + (sample.physics_advanced ? "yes" : "no") +
+                   " identity=" + sample.identity.text() + " pose=" + sample.frames.pose_sha256.substr(0, 16) +
+                   " content_digests=" + std::to_string(content_digests_computed_) +
+                   " evaluations=" + std::to_string(evaluations_));
     return sample;
 }
 

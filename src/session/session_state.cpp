@@ -126,6 +126,8 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
         return json::quote(state.digest->value);
     case SessionCell::DigestFrame:
         return json::integer(state.digest->frame);
+    case SessionCell::DigestsComputed:
+        return json::integer(state.digest->content_digests);
     case SessionCell::IkGraphConstraints:
         return json::integer(state.ik_graph->constraints);
     case SessionCell::IkGraphTakenOver:
@@ -181,6 +183,7 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::DigestScope, "digest_scope", SessionCellWhen::WhenDigestIsNamed},
         {SessionCell::DigestValue, "digest_value", SessionCellWhen::WhenDigestIsNamed},
         {SessionCell::DigestFrame, "digest_frame", SessionCellWhen::WhenTheDigestIsAboutAFrame},
+        {SessionCell::DigestsComputed, "digests_computed", SessionCellWhen::WhenDigestIsNamed},
         {SessionCell::IkGraphConstraints, "ik_graph_constraints", SessionCellWhen::WhenTheIkGraphIsNamed},
         {SessionCell::IkGraphTakenOver, "ik_graph_taken_over", SessionCellWhen::WhenTheIkGraphIsNamed},
         {SessionCell::IkGraphSource, "ik_graph_source", SessionCellWhen::WhenTheIkGraphIsNamed},

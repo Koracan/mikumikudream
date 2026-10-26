@@ -96,7 +96,12 @@ bool AppSessionDigests::one_frame(int frame, std::string *hex, std::string *prob
                    " there is nothing to digest for it (it was never evaluated)";
         return false;
     }
-    last_value_ = state.frames.digest;
+    last_value_ = session->named_frame_digest().digest;
+    if (last_value_.empty()) {
+        *problem = "the session handed back no content digest for frame " + std::to_string(frame) +
+                   " (its evaluator holds no result for that frame)";
+        return false;
+    }
     *hex = last_value_;
     return true;
 }
@@ -159,11 +164,16 @@ bool TimelineSessionDigests::one_frame(int frame, std::string *hex, std::string 
     const TimelineFrameState state = session_->frame_state(target);
     if (!state.present) {
         *problem = "frame " + std::to_string(frame) +
-                   " has no remembered digests in this session, so"
+                   " is not a frame this session stands on, so"
                    " there is nothing to digest for it (it was never evaluated)";
         return false;
     }
-    last_value_ = state.frames.digest;
+    last_value_ = session_->named_frame_digest().digest;
+    if (last_value_.empty()) {
+        *problem = "the session handed back no content digest for frame " + std::to_string(frame) +
+                   " (its evaluator holds no result for that frame)";
+        return false;
+    }
     *hex = last_value_;
     return true;
 }
@@ -184,6 +194,37 @@ std::string verdict_of(const std::vector<std::string> &lines) {
     }
     return line;
 }
+}
+
+bool named_frame_digest(TimelineSession &session, FrameIndex frame, std::string *hex, std::string *problem) {
+    if (hex != nullptr)
+        hex->clear();
+    if (problem != nullptr)
+        problem->clear();
+    TimelineSessionDigests sources(&session);
+    Params params;
+    params["scope"] = kDigestScopeFrame;
+    InteractionContext ctx;
+    borrow_session_for_operator(kContentDigestOperatorName, &session, &ctx);
+    ctx.active_model = 0;
+    ctx.frame = frame;
+    ctx.digest_sources = &sources;
+    OperatorResult result;
+    std::string why;
+    const CallStatus status = call_operator(kContentDigestOperatorName, params, result, Way::Invoke, &ctx, &why);
+    if (status != CallStatus::Ran || !result.ok) {
+        if (problem != nullptr) {
+            const std::string verdict = verdict_of(result.log);
+            *problem = !verdict.empty() ? verdict
+                                        : (why.empty() ? ("the content digest operator '" +
+                                                          std::string(kContentDigestOperatorName) + "' did not run")
+                                                       : why);
+        }
+        return false;
+    }
+    if (hex != nullptr)
+        *hex = sources.last_value();
+    return true;
 }
 
 bool named_edit_data_digest(TimelineSession &session, std::string *hex, std::string *problem) {

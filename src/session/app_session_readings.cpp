@@ -54,14 +54,11 @@ AppPhysics AppSession::physics() {
     evidence.frame = frame;
     if (!state.present)
         return evidence;
-    evidence.advanced = state.frames.physics_advanced;
-    evidence.bones = state.frames.bone_count;
-    evidence.bone_sha256 = state.frames.bone_sha256;
-    evidence.world_sha256 = state.frames.world_sha256;
-    evidence.local_sha256 = state.frames.local_sha256;
-    evidence.pose_sha256 = state.frames.pose_sha256;
-    evidence.vertex_sha256 = state.frames.vertex_sha256;
-    evidence.digest = state.frames.digest;
+    //   这一格读数不再顺手带出内容摘要：默认路径上一份都不算，所以那四格与 digest 是空的，
+    //   "这一帧是谁"由身份回答，姿态那一格是廉价水印。
+    evidence.advanced = state.physics_advanced;
+    evidence.bones = state.identity.bones;
+    evidence.pose_sha256 = state.pose_sha256;
     return evidence;
 }
 
@@ -158,6 +155,7 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
         return finish_a_reading(std::move(outcome));
     }
     AppSessionDigests sources(this);
+    const long long digests_before = session_->content_digests_computed();
     Params params;
     params["scope"] = scope;
     if (!frame.empty() && frame != "None")
@@ -195,6 +193,9 @@ AppOutcome AppSession::digest_command(const std::string &scope, const std::strin
     if (found.scope != std::string(kDigestScopeEditData)) {
         found.frame = session_->display_frame();
     }
+    //   这一趟算了几份内容摘要：这一条请求自己算出来的那几份（默认路径上一份都不算，所以它是 0；
+    //   点名一帧就是 1）。它不拿上一次的旧值，也不拿整个会话的累计数。
+    found.content_digests = session_->content_digests_computed() - digests_before;
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = one_line_verdict_text(result.log);

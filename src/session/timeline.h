@@ -141,6 +141,17 @@ int beat_schedule_lag_ms(std::int64_t now_ns, std::int64_t due_ns);
 
 std::string nominal_beat_period_ms_text();
 
+struct TimelineFrameIdentity {
+    FrameIndex frame = 0;
+    int start_frame = 0;
+    std::string preview;
+    long long sequence = 0;
+    long long edit_version = 0;
+    std::size_t bones = 0;
+    std::size_t vertices = 0;
+    std::string text() const;
+};
+
 struct TimelineFrameDigests {
     std::string bone_sha256;
     std::string world_sha256;
@@ -154,10 +165,14 @@ struct TimelineFrameDigests {
     bool physics_advanced = false;
 };
 
+//   一帧的身份就是"同一份"的全部答案：帧号、起始帧、预览、内容序号、编辑版本、骨数/顶点数。
+//   那一格廉价水印（姿态）是"这一帧的字节变了没有"的水印，不是内容摘要：它不蒙皮、不喂顶点与骨矩阵。
 struct TimelineFrameState {
     bool present = false;
     FrameIndex frame = 0;
-    TimelineFrameDigests frames;
+    TimelineFrameIdentity identity;
+    std::string pose_sha256;
+    bool physics_advanced = false;
 };
 
 enum class TimelineStepKind { Scrub, Play };
@@ -189,19 +204,10 @@ struct TimelineRequest {
     std::string cache_corrupt;
     std::string time_base = kTimeBaseInteger;
     int write_edit_frame = -1;
+    //   这一趟点名要哪几帧的内容摘要（空 = 一份也不算）。
+    std::vector<FrameIndex> digest_frames;
 
     float camera_aspect = 1.6f;
-};
-
-struct TimelineFrameIdentity {
-    FrameIndex frame = 0;
-    int start_frame = 0;
-    std::string preview;
-    long long sequence = 0;
-    long long edit_version = 0;
-    std::size_t bones = 0;
-    std::size_t vertices = 0;
-    std::string text() const;
 };
 
 struct TimelineFrameSample {
@@ -213,8 +219,9 @@ struct TimelineFrameSample {
     FrameIndex world_frame_after = 0;
     bool rewound = false;
     std::string world_rebuild_reason = "none";
-    bool frame_mismatch = false;
     bool cache_mismatch = false;
+    FrameIndex cached_frame = -1;
+    std::string cached_identity;
     bool wrote_edit = false;
     bool physics_advanced = false;
     FrameIndex phys_world_frame = -1;
@@ -312,7 +319,8 @@ struct TimelineRun {
     int live_max_frame = 0;
     ProjectEvidence project;
     std::vector<TimelineFrameSample> samples;
-    std::map<int, TimelineFrameDigests> frames;
+    std::map<int, std::string> named_digests;
+    long long digests_computed = 0;
     std::vector<std::string> log;
 };
 
@@ -376,6 +384,9 @@ class TimelineSession {
 
     long long content_sequence() const { return content_sequence_; }
     long long edit_version() const { return edit_version_; }
+    //   这一趟算了几份内容摘要（一帧的全模型摘要算一份）。默认路径（播放、切帧、一次手势）上它是 0：
+    //   只有点名要它的请求才会让它长。
+    long long content_digests_computed() const { return content_digests_computed_; }
     std::string preview_text() const { return world_start_point_text(world_policy_.start()); }
 
     std::string edit_graph_slot() const;
@@ -394,6 +405,9 @@ class TimelineSession {
     bool build_ik_graph_from_model(bool force, IkGraphBuildReport *report, std::string *problem);
 
     bool ensure_evaluation_at(FrameIndex frame, std::string *problem);
+    //   点名求这一帧的内容摘要（六个 sha256 与它们的合并）：唯一按请求算摘要的入口，调用方是
+    //   content_digest 算子（scope=frame）。默认路径从不走到这里。
+    TimelineFrameDigests named_frame_digest();
 
     //   用户点名的那一帧：读到它、游标站过去，而一条手势覆盖到这里就结束了（候选姿态说的是用户站着的
     //   那一帧上的那一份姿态）。节拍走的那一格不走这里，见 advance()。
@@ -524,6 +538,8 @@ class TimelineSession {
     std::string out_of_range_text(FrameIndex frame) const;
     bool seek_world(FrameIndex target, TimelineFrameSample *sample);
     TimelineFrameDigests digest_frame();
+    //   廉价的姿态水印（每根骨 7 个 float + 两个标志，不蒙皮）：这一帧的姿态变了没有。
+    std::string pose_watermark() const;
     TimelineFrameIdentity frame_identity_cells(FrameIndex frame) const;
     int cache_key(FrameIndex frame) const;
     int cache_lookup_key(FrameIndex frame) const;
@@ -556,11 +572,11 @@ class TimelineSession {
     std::unique_ptr<SkeletonEvaluator> evaluator_;
     struct CacheEntry {
         int frame = 0;
-        TimelineFrameDigests frames;
+        TimelineFrameState state;
         std::string edit_identity;
     };
     std::map<int, CacheEntry> cache_;
-    std::map<FrameIndex, TimelineFrameDigests> frames_;
+    std::map<FrameIndex, TimelineFrameState> frames_;
     std::vector<std::string> log_;
     std::map<std::string, bool> warned_;
     int display_frame_ = -1;
@@ -593,6 +609,7 @@ class TimelineSession {
     long long resident_gesture_version_ = 0;
     long long session_sequence_ = 0;
     long long content_sequence_ = 0;
+    long long content_digests_computed_ = 0;
     TimelineFrameSample scratch_;
 };
 

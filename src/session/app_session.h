@@ -219,6 +219,7 @@ struct AppDigest {
     std::string scope;
     std::string value;
     int frame = -1;
+    long long content_digests = 0;
     std::string problem;
 };
 

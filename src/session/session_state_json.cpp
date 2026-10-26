@@ -62,6 +62,7 @@ std::string session_state_json(const AppSession &session, const std::string &sur
         named_digest.scope = digest->scope;
         named_digest.value = digest->value;
         named_digest.frame = digest->frame;
+        named_digest.content_digests = digest->content_digests;
         answer.digest = &named_digest;
     }
     mmdm::SessionIkGraph named_ik_graph;

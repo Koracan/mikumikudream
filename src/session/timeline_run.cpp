@@ -51,6 +51,23 @@ TimelineRun run_timeline(const TimelineRequest &request) {
                     named_digest_problem;
         return run;
     }
+    //   这一趟点名要的那几帧的内容摘要：走 content_digest 算子（唯一按请求算摘要的那一处），
+    //   在会话正好站在那一帧上的时候问。空 = 这一趟一份都不算。
+    const auto name_the_digest_of = [&](FrameIndex frame) {
+        for (const FrameIndex wanted : request.digest_frames) {
+            if (wanted != frame || run.named_digests.count(static_cast<int>(frame)) != 0)
+                continue;
+            std::string hex;
+            std::string problem;
+            if (!named_frame_digest(session, frame, &hex, &problem)) {
+                if (run.error.empty())
+                    run.error = "[FAIL] timeline: the content digest of frame " + std::to_string(frame) +
+                                " that this dump named cannot be computed: " + problem;
+                return;
+            }
+            run.named_digests[static_cast<int>(frame)] = hex;
+        }
+    };
     int index = 0;
     const auto push = [&](const TimelineFrameSample &sample, const std::string &kind) {
         TimelineFrameSample copy = sample;
@@ -67,15 +84,22 @@ TimelineRun run_timeline(const TimelineRequest &request) {
                         run.error = session.last_error();
                     if (!run.error.empty())
                         break;
+                    name_the_digest_of(frame);
+                    if (!run.error.empty())
+                        break;
                 }
             } else {
                 push(session.go_to(step.first), "play");
                 if (!session.last_error().empty())
                     run.error = session.last_error();
+                if (run.error.empty())
+                    name_the_digest_of(step.first);
                 while (run.error.empty() && session.display_frame() < static_cast<int>(step.last)) {
                     push(session.advance(), "play");
                     if (!session.last_error().empty())
                         run.error = session.last_error();
+                    if (run.error.empty())
+                        name_the_digest_of(static_cast<FrameIndex>(session.display_frame()));
                 }
             }
         }
@@ -134,6 +158,14 @@ TimelineRun run_timeline(const TimelineRequest &request) {
         run.log.push_back(line);
     if (run.error.empty() && !session.violation().empty())
         run.error = session.violation();
+    run.digests_computed = session.content_digests_computed();
+    for (const FrameIndex wanted : request.digest_frames) {
+        if (run.named_digests.count(static_cast<int>(wanted)) != 0 || !run.error.empty())
+            continue;
+        run.error = "[FAIL] timeline: --digest " + std::to_string(wanted) +
+                    " names a frame this run never stood on: a content digest is always the digest of the frame"
+                    " the session is on, so a frame the scrub / play steps never reached has nothing to digest";
+    }
     run.evaluations = session.evaluations();
     run.world_steps = session.world_steps();
     {
@@ -170,11 +202,13 @@ TimelineRun run_timeline(const TimelineRequest &request) {
         if (!top.empty())
             run.undo_top_sha256 = sha256_of_text(top);
     }
-    for (const TimelineFrameSample &sample : run.samples)
-        run.frames[sample.frame] = sample.frames;
     run.log.push_back("[INFO] timeline: physics world rewinds=" + std::to_string(run.rewinds) + " evaluations=" +
                       std::to_string(run.evaluations) + " cache hits=" + std::to_string(run.cache_hits) +
                       " misses=" + std::to_string(run.cache_misses) + " size=" + std::to_string(run.cache_size));
+    run.log.push_back("[INFO] timeline: content digests this run=" + std::to_string(run.digests_computed) +
+                      " (a frame's whole-model content digest - six sha256 and their combination, with the"
+                      " skinning it needs - is computed only when a request names it: content_digest --scope"
+                      " frame, or --digest on this dump; play and scrub compute none)");
     run.log.push_back("[INFO] timeline: edit data (digest named by this dump) after=" + run.edit_after_sha256 +
                       " unchanged=" + (run.edit_unchanged ? "true" : "false") + " edit records +" +
                       std::to_string(run.edit_records_after - run.edit_records_before));
@@ -198,12 +232,6 @@ TimelineRun run_timeline(const TimelineRequest &request) {
         run.ok = run.error.empty();
     if (run.ok) {
         for (const TimelineFrameSample &sample : run.samples) {
-            if (sample.frame_mismatch) {
-                run.ok = false;
-                run.error = "[FAIL] timeline: frame " + std::to_string(sample.frame) +
-                            " differ after the rewind from the first time it was reached (see the naming above)";
-                break;
-            }
             if (sample.cache_mismatch) {
                 run.ok = false;
                 run.error = "[FAIL] timeline: the frame cache handed back the data of another frame (requested frame " +
@@ -221,17 +249,6 @@ TimelineRun run_timeline(const TimelineRequest &request) {
 }
 
 namespace {
-
-std::string frames_json(const TimelineFrameDigests &frames) {
-    return "{\"bone_sha256\": " + json::quote(frames.bone_sha256) +
-           ", \"world_sha256\": " + json::quote(frames.world_sha256) +
-           ", \"local_sha256\": " + json::quote(frames.local_sha256) +
-           ", \"vertex_sha256\": " + json::quote(frames.vertex_sha256) +
-           ", \"normal_sha256\": " + json::quote(frames.normal_sha256) +
-           ", \"pose_sha256\": " + json::quote(frames.pose_sha256) + ", \"digest\": " + json::quote(frames.digest) +
-           ", \"bone_count\": " + json::integer(static_cast<long long>(frames.bone_count)) +
-           ", \"vertex_count\": " + json::integer(static_cast<long long>(frames.vertex_count)) + "}";
-}
 
 std::string matrix_json(const Mat4 &matrix) {
     std::string out;
@@ -326,6 +343,7 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"seed_preroll_blend_steps\": " + json::integer(run.seed_preroll_blend_steps) + ",\n";
     out += "  \"seed_preroll_hold_steps\": " + json::integer(run.seed_preroll_hold_steps) + ",\n";
     out += "  \"evaluations\": " + json::integer(run.evaluations) + ",\n";
+    out += "  \"digests_computed\": " + json::integer(run.digests_computed) + ",\n";
     out += "  \"cache_hits\": " + json::integer(run.cache_hits) + ",\n";
     out += "  \"cache_misses\": " + json::integer(run.cache_misses) + ",\n";
     out += "  \"cache_size\": " + json::integer(static_cast<long long>(run.cache_size)) + ",\n";
@@ -405,22 +423,24 @@ std::string timeline_run_json(const TimelineRun &run) {
         out += ", \"evaluations\": " + json::integer(sample.evaluations);
         out += ", \"physics_advanced\": " + std::string(sample.physics_advanced ? "true" : "false");
         out += ", \"wrote_edit\": " + std::string(sample.wrote_edit ? "true" : "false");
-        out += ", \"frame_mismatch\": " + std::string(sample.frame_mismatch ? "true" : "false");
         out += ", \"cache_mismatch\": " + std::string(sample.cache_mismatch ? "true" : "false");
+        out += ", \"cached_frame\": " + json::integer(sample.cached_frame);
+        out += ", \"cached_identity\": " + json::quote(sample.cached_identity);
         out += ", \"edit_identity\": " + json::quote(sample.edit_identity);
+        out += ", \"frame_identity\": " + json::quote(sample.identity.text());
+        out += ", \"pose_sha256\": " + json::quote(sample.frames.pose_sha256);
         out += ", \"camera\": " + camera_json(sample, run.camera_aspect);
         out += ", \"time\": " + time_json(sample);
-        out += ", \"frames\": " + frames_json(sample.frames);
         out += "}";
     }
     out += "\n  ],\n";
-    out += "  \"frames\": {";
+    out += "  \"named_digests\": {";
     bool first = true;
-    for (const auto &entry : run.frames) {
+    for (const auto &entry : run.named_digests) {
         if (!first)
             out += ",";
         first = false;
-        out += "\n    \"" + std::to_string(entry.first) + "\": " + frames_json(entry.second);
+        out += "\n    \"" + std::to_string(entry.first) + "\": " + json::quote(entry.second);
     }
     out += "\n  },\n";
     out += "  \"log\": [";
@@ -449,12 +469,8 @@ std::string timeline_run_summary(const TimelineRun &run) {
                "->" + std::to_string(sample.world_frame_after) + " rewound=" + (sample.rewound ? "yes" : "no") +
                " physics_advanced=" + (sample.physics_advanced ? "yes" : "no") +
                " wrote_edit=" + (sample.wrote_edit ? "yes" : "no") + "\n";
-        out += "         bone_sha256=" + sample.frames.bone_sha256 +
-               "\n         world_sha256=" + sample.frames.world_sha256 +
-               "\n         local_sha256=" + sample.frames.local_sha256 +
-               "\n         vertex_sha256=" + sample.frames.vertex_sha256 +
-               "\n         normal_sha256=" + sample.frames.normal_sha256 +
-               "\n         pose_sha256=" + sample.frames.pose_sha256 + "\n         digest=" + sample.frames.digest +
+        out += "         frame_identity=" + sample.identity.text() +
+               "\n         pose_sha256=" + sample.frames.pose_sha256 +
                "\n         time=" + std::to_string(sample.time.numerator) + "/" +
                std::to_string(sample.time.denominator) + " seconds=" + sample.seconds_text +
                " edit_identity=" + sample.edit_identity + "\n         camera_source=" + sample.camera.source +
