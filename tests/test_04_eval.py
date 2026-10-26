@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """削过（票 05）：原来这里钉的是2 条英文句子断言（例如「physical world is not advanced」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
-第四刀（票 07）：删掉的九条判的是别处已有的同一件坏事或注入的前置 —— 物理未推进的 [WARN] 与 step_seconds 两处在 test_05_eval_seam 与 test_78_physics_fences 的 profile 判据里已有；"fixture 真的驱动了模型"、"镜像请求本身是 +30 度"、"链真的动了"是反证臂的前置；frame 20 的手算与手推解析解同一件坏事；baseline 到达目标与单腿 IK 的那条重复；dump 的顶点形状是后面三条的读法；VMD 键序整族（3 条）与 test_23_vmd_key_order 是同一件事，那里判得更全；saba 解释器前缀的两条红臂是器械诊断，不判产品。重新立 VMD 键序的条件：test_23 被删而它又只有这一处来源。"""
+第四刀（票 07）：删掉的九条判的是别处已有的同一件坏事或注入的前置 —— 物理未推进的 [WARN] 与 step_seconds 两处在 test_05_eval_seam 与 test_78_physics_fences 的 profile 判据里已有；"fixture 真的驱动了模型"、"镜像请求本身是 +30 度"、"链真的动了"是反证臂的前置；frame 20 的手算与手推解析解同一件坏事；baseline 到达目标与单腿 IK 的那条重复；dump 的顶点形状是后面三条的读法；VMD 键序整族（3 条）与 test_23_vmd_key_order 是同一件事，那里判得更全；saba 解释器前缀的两条红臂是器械诊断，不判产品。重新立 VMD 键序的条件：test_23 被删而它又只有这一处来源。
+票 16：saba 的适用域改成从块字节算（misread_parameter_gap 给参数差），负控的界取比较器容差，不再量 0.1139 / 0.0363。"""
 import contextlib
 import json
 import math
@@ -907,10 +908,11 @@ SABA_INTERPOLATION_NOTE = (
     "判定这一段属于 **key1（目标键）**。"
     "⇒ **saba 的适用域**：只有当「插值曲线的差异**根本不参与结果**」时它才是有效 oracle —— "
     "动作每个帧都是关键帧（插值不被求值），或者输入被构造成「**两种读法读到同一组曲线**」（见 dual_read_block）。"
-    "实测更正（本次重锚时量的，与 §17 的一句话概括不同）：把样机动作的曲线**全部换成默认/线性曲线"
-    "并不够** —— 稀疏动作上 saba 仍差 0.1139（append-chain）/0.0363（chain-hang），"
-    "因为默认块里 Z 与旋转的 x1 位是填充字节，saba 照样读成 0。"
-    "所以下面每条 saba 比对都用 dual_read_block 构造输入，并把「原封动作上必须差得远」作为负控写进断言。"
+    "把样机动作的曲线全部换成默认/线性曲线也不够：默认块里 Z 与旋转的 x1 位同样是填充字节 0，saba 照样读成 0，"
+    "两种读法在同一段时间上给出不同的内插参数（块起点 16*c + 4*j 读到 20/107，转置读法读到 0）。"
+    "这个差由 misread_parameter_gap 直接从块字节算：稀疏动作上它大于 0，所以「原封动作上 saba 必须差得远」"
+    "是块字节给的，不是量的；dual_read_block 构造的输入上它恰好是 0。"
+    "下面每条 saba 比对都用 dual_read_block 构造输入，并把原封动作上的差距作为负控写进断言。"
 )
 
 
@@ -943,6 +945,24 @@ def dual_read_motion(source, out_name):
         data[offset + 47:offset + 111] = block
         offset += VMD_BONE_KEY_SIZE
     return write_build(out_name, bytes(data))
+
+
+def misread_parameter_gap(bone_keys):
+    """块字节 + VMD 内插规范：同一段（右端键的块）在真实读法与 saba 的转置读法下，内插参数差多少。"""
+    tracks = {}
+    for key in bone_keys:
+        tracks.setdefault(key["name"], []).append(key)
+    worst = 0.0
+    for keys in tracks.values():
+        keys = sorted(keys, key=lambda key: key["frame"])
+        for k0, k1 in zip(keys, keys[1:]):
+            span = k1["frame"] - k0["frame"]
+            for step in range(1, max(span, 1)):
+                time = step / float(span)
+                for channel in range(4):
+                    worst = max(worst, abs(bezier(k1["curves_true"][channel], time)
+                                           - bezier(k1["curves_transposed"][channel], time)))
+    return worst
 
 
 def saba_dump(out_name, pmx, vmd, start, end, extra=()):
@@ -997,7 +1017,12 @@ class OracleCrossCheckTest(unittest.TestCase):
         self.assertLessEqual(report["max_abs_err"], SABA_ALIGNED_TOL, detail)
         return report
 
-    def assert_saba_diverges(self, model, motion, start, end, tag, saba_extra=(), excludes=(), bound=1e-3):
+    def assert_saba_diverges(self, model, motion, start, end, tag, saba_extra=(), excludes=()):
+        bone_keys, _ik_keys = read_vmd(motion)
+        gap = misread_parameter_gap(bone_keys)
+        self.assertGreater(gap, 0.0,
+                           "on this motion the padding misread moves no curve parameter at all, so a divergence below "
+                           "would not be saba's layout bug")
         ours, _ = dump_bones(model, "t04_diverge_%s.jsonl" % tag, motion, start, end)
         theirs = saba_dump("t04_diverge_saba_%s.jsonl" % tag, model, motion, start, end, saba_extra)
         args = ["--key", "idx", "--fail-on-missing"]
@@ -1005,9 +1030,10 @@ class OracleCrossCheckTest(unittest.TestCase):
             args += ["--exclude-bone", name]
         code, out, report = oracle_compare(ours, theirs, ORACLE_TOL, args)
         detail = self.known_difference_detail(report)
-        self.assertGreater(report["max_abs_err"], bound,
-                           "on the untouched motion saba must differ markedly from us (the domain-of-applicability"
-                           " boundary of §17): %s" % detail)
+        self.assertGreater(report["max_abs_err"], ORACLE_TOL,
+                           "on the untouched motion saba must differ from us by more than the tolerance the aligned arm "
+                           "is held to (the domain-of-applicability boundary of §17), the block bytes predict a "
+                           "parameter gap of at least %r: %s" % (gap, detail))
         return report
 
     @staticmethod
@@ -1020,6 +1046,8 @@ class OracleCrossCheckTest(unittest.TestCase):
         motion = dual_read_motion(os.path.join(FIXTURES, "chain-hang.vmd"), "t04_hang_dual.vmd")
         report = self.assert_saba_aligned(model, motion, 0, 60, "hang")
         self.assertEqual(report["paired_samples"], 61 * 7)
+        self.assertEqual(misread_parameter_gap(read_vmd(motion)[0]), 0.0,
+                         "the dual-read block is supposed to read the same under both layouts")
         self.assert_saba_diverges(model, os.path.join(FIXTURES, "chain-hang.vmd"), 0, 60, "hang_fixture")
 
 
