@@ -153,6 +153,26 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          SessionDeclFaceKind::Interactive,
          gui::kBuildIkGraphRow},
+        {"build_controllers",
+         {{"force",
+           "on = replace, as part of this action, a graph this session holds that is not the one this action"
+           " produces (and a controller track captured somewhere else); off = the default: both are refused by name"
+           " and nothing is written",
+           "on,off", "", false, kWayInvoke, ParamType::Switch}},
+         "build IK controllers for this model's arms: the MMD standard bone names and the hierarchy say which chain"
+         " is there (the wrist is the end, the elbow is its middle, a twist bone stays out of the chain and the"
+         " shoulder is outside it), left and right are derived from the names, and one constraint (source=controller)"
+         " with a target controller and a pole vector controller is synthesized per chain. Both controllers capture"
+         " the position they were generated at in the chain root's parent bone space, and no key is written. Chains"
+         " the model's own IK already covers are left alone; a model whose arm bones cannot be recognized is refused"
+         " by name, and a controller name that is also a bone's name is refused rather than renamed. One undo step"
+         " puts back the graph and the controller tracks: build_controllers(force)",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kBuildControllersRow},
         {"open_model",
          {{"path", "the PMX file to open as the session model", "", "", true, kWayInvoke, ParamType::Text}},
          "open a PMX as the session model: open_model(path)",

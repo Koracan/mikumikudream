@@ -2,6 +2,7 @@
 
 #include "eval/ik_cli_text.h"
 #include "eval/ik_pose.h"
+#include "eval/motion_edit.h"
 
 #include <algorithm>
 #include <map>
@@ -97,10 +98,18 @@ std::vector<FrameIndex> ik_constraint_graph_driven_frame_list(const IkConstraint
     std::set<FrameIndex> frames;
     if (controllers.empty())
         return std::vector<FrameIndex>();
+    //   骨型控制器的键住在骨键里，非骨控制器的键住在它自己那一份里：两处都读，否则「这一帧由控制器驱动」
+    //   对生成出来的控制器永远答「没有」。
     for (const BoneTrack &track : motion.bone_tracks) {
         if (controllers.count(track.bone_name) == 0)
             continue;
         for (const BoneKeyframe &key : track.keyframes)
+            frames.insert(key.frame);
+    }
+    for (const ControllerTrack &track : motion.controller_tracks) {
+        if (controllers.count(track.name) == 0)
+            continue;
+        for (const ControllerKeyframe &key : track.keyframes)
             frames.insert(key.frame);
     }
     return std::vector<FrameIndex>(frames.begin(), frames.end());
@@ -424,16 +433,16 @@ bool ik_constraint_graph_matches_model(const IkConstraintGraph &graph, const Mod
         }
         return true;
     };
-    //   控制器按名字寻址，骨型控制器与骨同名；还没有控制器自己那份值时能解析的只有同名的骨。
-    //   解析不到就点名拒绝：静默丢掉一个谁也驱动不了的控制器，等于把一条约束读成了半条。
+    //   控制器按名字寻址：名字同时是一根骨时它住在骨键里，否则问动作里有没有这一条控制器轨道。
+    //   两处都问不到就点名拒绝：静默丢掉一个谁也驱动不了的控制器，等于把一条约束读成了半条。
     const auto check_controller = [&](const std::string &name, const char *what) {
-        if (skeleton.find(name) >= 0)
+        if (locate_controller(skeleton, model.motion, name).kind != ControllerKind::Missing)
             return true;
         error = std::string(what) + " names controller '" + name + "', which is not a bone of this model ('" +
-                model.name +
-                "') and this build has no controller store "
-                "yet: the name resolves to nothing, so the constraint could never be solved -- refusing instead of "
-                "carrying a controller nothing drives";
+                model.name + "') and the motion holds no controller track under that name (" +
+                std::to_string(model.motion.controller_tracks.size()) +
+                " controller track(s)): the name resolves to nothing, so the constraint could never be solved -- "
+                "refusing instead of carrying a controller nothing drives";
         return false;
     };
     for (const IkConstraint &constraint : graph.constraints) {

@@ -801,7 +801,22 @@ ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::s
             return out;
         }
         out.changed = bone.changed;
+        ControllerTrack shadow_before;
+        if (const ControllerTrack *shadow = find_controller_track(motion, name))
+            shadow_before = *shadow;
         out.shadowed_dropped = drop_controller_track(motion, name);
+        if (out.shadowed_dropped && ctx.journal != nullptr) {
+            EditDelta delta;
+            delta.kind = EditDeltaKind::ControllerKeys;
+            delta.controller.model = ctx.active_model;
+            delta.controller.name = name;
+            delta.controller.had_track = true;
+            delta.controller.has_track = false;
+            delta.controller.parent_bone_before = shadow_before.parent_bone;
+            delta.controller.rest_before = shadow_before.rest;
+            delta.controller.keys_before = shadow_before.keyframes;
+            ctx.journal->record(delta);
+        }
         out.ok = true;
         out.note = op + ": '" + name + "' is a bone of this model, so its value lives in that bone's key -- frame " +
                    std::to_string(frame) + " had_key=" + (out.had_key ? "true" : "false") +
@@ -828,9 +843,11 @@ ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::s
                       " operator refuses instead of picking for you -- nothing was written");
     }
     out.had_key = !at.empty();
+    ControllerKeyframe before_key;
     if (out.had_key) {
         ControllerKeyframe &slot = track.keyframes[at[0]];
         const ControllerKeyframe before = slot;
+        before_key = before;
         if (has_position)
             slot.position = position;
         if (has_rotation)
@@ -852,7 +869,127 @@ ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::s
                std::to_string(frame) + " had_key=" + (out.had_key ? "true" : "false") +
                " has_key=true changed=" + (out.changed ? "true" : "false") + "; the motion now holds " +
                std::to_string(motion.controller_keyframe_count()) + " controller key(s)";
+    if (out.changed && ctx.journal != nullptr) {
+        EditDelta delta;
+        delta.kind = EditDeltaKind::ControllerKeys;
+        delta.controller.model = ctx.active_model;
+        delta.controller.name = name;
+        delta.controller.had_track = true;
+        delta.controller.has_track = true;
+        delta.controller.parent_bone_before = track.parent_bone;
+        delta.controller.parent_bone_after = track.parent_bone;
+        delta.controller.rest_before = track.rest;
+        delta.controller.rest_after = track.rest;
+        delta.controller.frame = frame;
+        delta.controller.had_key = out.had_key;
+        delta.controller.has_key = true;
+        if (out.had_key)
+            delta.controller.before = before_key;
+        for (const ControllerKeyframe &key : track.keyframes) {
+            if (key.frame == frame) {
+                delta.controller.after = key;
+                break;
+            }
+        }
+        ctx.journal->record(delta);
+    }
     return out;
+}
+
+namespace {
+
+std::string one_line_text_problem(const std::string &name) {
+    if (name.empty())
+        return "the name is empty";
+    if (name.find('\n') != std::string::npos || name.find('\r') != std::string::npos)
+        return "the name carries a line break";
+    if (name.find('=') != std::string::npos)
+        return "the name carries '=' (the constraint graph and the project file read names as key=value lines)";
+    return {};
+}
+
+}
+
+ControllerTrackCreate add_controller_track(Motion &motion, const std::string &name, const std::string &parent_bone,
+                                           const Vec3 &rest) {
+    ControllerTrackCreate out;
+    const auto refuse = [&](const std::string &text) {
+        out.ok = false;
+        out.refused = true;
+        out.created = false;
+        out.message = "add_controller_track: " + text;
+        return out;
+    };
+    const std::string problem = one_line_text_problem(name);
+    if (!problem.empty())
+        return refuse("refusing to create a controller named '" + name + "': " + problem +
+                      " -- a name that cannot be written out is not a name this session can carry");
+    if (!one_line_text_problem(parent_bone).empty() && !parent_bone.empty())
+        return refuse("refusing to create the controller '" + name + "': the parent bone name '" + parent_bone +
+                      "' is not one line, so the captured position would have no space to live in");
+    if (find_controller_track(motion, name) != nullptr)
+        return refuse("refusing to create the controller '" + name +
+                      "': the motion already holds a controller track under that name. Creation is the generator's"
+                      " path only, and it never rewrites a track somebody already holds");
+    ControllerTrack track;
+    track.name = name;
+    track.parent_bone = parent_bone;
+    track.rest = rest;
+    motion.controller_tracks.push_back(track);
+    out.ok = true;
+    out.created = true;
+    out.track = track;
+    out.message = "add_controller_track: created the controller '" + name + "' (parent bone '" +
+                  (parent_bone.empty() ? std::string("(the world)") : parent_bone) + "', captured position " +
+                  std::to_string(static_cast<double>(rest.x)) + "," + std::to_string(static_cast<double>(rest.y)) +
+                  "," + std::to_string(static_cast<double>(rest.z)) + "'); it carries no key yet";
+    return out;
+}
+
+bool apply_controller_key_restore(Scene &scene, const ControllerKeyRestore &restore, std::string &error) {
+    if (restore.model >= scene.models.size()) {
+        error = "the controller restore names model " + std::to_string(restore.model) + " but the scene holds " +
+                std::to_string(scene.models.size()) + " model instance(s)";
+        return false;
+    }
+    Motion &motion = scene.models[restore.model].motion;
+    std::size_t where = motion.controller_tracks.size();
+    for (std::size_t i = 0; i < motion.controller_tracks.size(); i++) {
+        if (motion.controller_tracks[i].name == restore.name) {
+            where = i;
+            break;
+        }
+    }
+    if (!restore.track_present) {
+        if (where < motion.controller_tracks.size())
+            motion.controller_tracks.erase(motion.controller_tracks.begin() + static_cast<std::ptrdiff_t>(where));
+        return true;
+    }
+    if (where == motion.controller_tracks.size()) {
+        ControllerTrack track;
+        track.name = restore.name;
+        track.keyframes = restore.keys;
+        motion.controller_tracks.push_back(track);
+        where = motion.controller_tracks.size() - 1;
+    }
+    ControllerTrack &track = motion.controller_tracks[where];
+    track.parent_bone = restore.parent_bone;
+    track.rest = restore.rest;
+    if (restore.frame < 0)
+        return true;
+    for (std::size_t i = 0; i < track.keyframes.size(); i++) {
+        if (track.keyframes[i].frame != restore.frame)
+            continue;
+        if (restore.record_present) {
+            track.keyframes[i] = restore.record;
+        } else {
+            track.keyframes.erase(track.keyframes.begin() + static_cast<std::ptrdiff_t>(i));
+        }
+        return true;
+    }
+    if (restore.record_present)
+        track.keyframes.push_back(restore.record);
+    return true;
 }
 
 }

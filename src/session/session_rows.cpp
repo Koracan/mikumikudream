@@ -655,6 +655,32 @@ OperatorResult run_build_ik_graph(SessionMarker &marker, const Params &params, c
                       surface);
 }
 
+std::string refusal_build_controllers(const SessionMarker *session, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(session, "build_controllers"); !early.empty()) {
+        return early;
+    }
+    mmdm::Switch value;
+    const std::string text = mmdm::param_text(params, "force");
+    if (!text.empty() && !mmdm::parse_switch(text, &value)) {
+        return "build_controllers: refusing: --force takes " + mmdm::switch_expectation() + "; nothing was done";
+    }
+    return {};
+}
+
+OperatorResult run_build_controllers(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_build_controllers(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
+    mmdm::Switch value = mmdm::Switch::Off;
+    const std::string text = mmdm::param_text(params, "force");
+    if (!text.empty())
+        (void)mmdm::parse_switch(text, &value);
+    const AppOutcome outcome = SessionLibraryDoor::build_controllers(session, value == mmdm::Switch::On);
+    const AppIkGraph reading = session.ik_graph();
+    return the_answer(session, "build_controllers", outcome, surface, nullptr, nullptr, nullptr, &reading);
+}
+
 //   给了、而且读得出来才算点名（--grid 后面没跟值时读成空串，与"没给"同一支）。
 bool a_named_switch(const Params &params, const char *name, mmdm::Switch *value) {
     const std::string text = mmdm::param_text(params, name);
@@ -830,6 +856,7 @@ const SessionDeclImpl kSelectRowRow{run_select_row, refusal_select_row};
 const SessionDeclImpl kIkGraphRow{run_ik_graph, refusal_ik_graph};
 const SessionDeclImpl kControllerValueRow{run_controller_value, refusal_controller_value};
 const SessionDeclImpl kBuildIkGraphRow{run_build_ik_graph, refusal_build_ik_graph};
+const SessionDeclImpl kBuildControllersRow{run_build_controllers, refusal_build_controllers};
 const SessionDeclImpl kSelectKeyRow{run_select_key, refusal_select_key};
 const SessionDeclImpl kDeleteKeyRow{run_delete_key, refusal_delete_key};
 const SessionDeclImpl kStepFrameRow{run_step_frame, refusal_step_frame};

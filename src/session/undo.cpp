@@ -56,9 +56,27 @@ std::string graph_image_delta_text(const IkGraphDelta &image) {
            ",graph_after=" + image_text(image.graph_after) + "]";
 }
 
+std::string controller_key_text(const ControllerKeyframe &key) {
+    return "frame=" + std::to_string(static_cast<long long>(key.frame)) + ",pos=(" + vec3_text(key.position) +
+           "),rot=(" + vec4_text(key.rotation) + ")";
+}
+
+std::string controller_delta_text(const ControllerKeyDelta &controller) {
+    return "delta[kind=controller_keys,model=" + std::to_string(controller.model) + ",name='" + controller.name +
+           "',had_track=" + bool_text(controller.had_track) + ",has_track=" + bool_text(controller.has_track) +
+           ",parent_before={'" + controller.parent_bone_before + "'},parent_after={'" + controller.parent_bone_after +
+           "'},rest_before=(" + vec3_text(controller.rest_before) + "),rest_after=(" +
+           vec3_text(controller.rest_after) + "),frame=" + std::to_string(static_cast<long long>(controller.frame)) +
+           ",had_key=" + bool_text(controller.had_key) + ",has_key=" + bool_text(controller.has_key) + ",before={" +
+           controller_key_text(controller.before) + "},after={" + controller_key_text(controller.after) +
+           "},keys_before=" + std::to_string(controller.keys_before.size()) + "]";
+}
+
 std::string edit_delta_text(const EditDelta &delta) {
     if (delta.kind == EditDeltaKind::IkGraph)
         return graph_image_delta_text(delta.graph_image);
+    if (delta.kind == EditDeltaKind::ControllerKeys)
+        return controller_delta_text(delta.controller);
     if (delta.kind != EditDeltaKind::BoneKey)
         return "delta[kind=?]";
     const BoneKeyDelta &bone = delta.bone;

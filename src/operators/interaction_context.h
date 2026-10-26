@@ -25,7 +25,7 @@ struct BoneKeyEdit {
     Vec4 rotation; // 四元数 (x,y,z,w) 与 VMD 文件同序：原样写入，不静默归一化。
 };
 
-enum class EditDeltaKind { BoneKey, IkGraph };
+enum class EditDeltaKind { BoneKey, IkGraph, ControllerKeys };
 
 struct BoneKeyDelta {
     std::size_t model = 0;
@@ -36,6 +36,26 @@ struct BoneKeyDelta {
     bool has_key = false;
     BoneKeyframe before;
     BoneKeyframe after;
+};
+
+// 非骨控制器的一笔：轨道在不在（以及它在父骨空间里捕获的那一份形状）与这一帧有没有键，两头都记下来。
+// frame < 0 = 这一笔只说了轨道的存在与形状（生成出来的控制器就是这样，它不写任何键）。
+struct ControllerKeyDelta {
+    std::size_t model = 0;
+    std::string name;
+    bool had_track = false;
+    bool has_track = true;
+    std::string parent_bone_before;
+    std::string parent_bone_after;
+    Vec3 rest_before;
+    Vec3 rest_after;
+    FrameIndex frame = -1;
+    bool had_key = false;
+    bool has_key = false;
+    ControllerKeyframe before;
+    ControllerKeyframe after;
+    // 整条轨道被丢掉的那一笔（同名轨道让位给骨键）：丢掉的那些键也进这笔账，撤销时才真的是原来那一份。
+    std::vector<ControllerKeyframe> keys_before;
 };
 
 struct IkGraphDelta {
@@ -52,6 +72,7 @@ struct EditDelta {
     EditDeltaKind kind = EditDeltaKind::BoneKey;
     BoneKeyDelta bone;
     IkGraphDelta graph_image;
+    ControllerKeyDelta controller;
 };
 
 class EditJournal {

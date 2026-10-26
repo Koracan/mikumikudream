@@ -45,6 +45,8 @@ constexpr const char *kIkGraphOriginNone = "none";
 constexpr const char *kIkGraphOriginModel = "model";
 constexpr const char *kIkGraphOriginProject = "project";
 constexpr const char *kIkGraphOriginFile = "file";
+//   图里既有从模型派生出来的那几条，也有按骨名与层级合成出来的那几条：来源说的是「这一次是谁把它装进来的」。
+constexpr const char *kIkGraphOriginController = "controller";
 
 struct IkGraphBuildReport {
     std::size_t ik_bones = 0;
@@ -52,6 +54,22 @@ struct IkGraphBuildReport {
     std::size_t links = 0;
     std::size_t limit_boxes = 0;
     // 手上那份图与这次派生出来的那一份不是同一份文本（或者手上根本没有图）：派生会覆盖它。
+    bool replaced_a_different_graph = false;
+    bool forced = false;
+    std::string source;
+};
+
+struct IkControllerBuildReport {
+    std::size_t constraints = 0;
+    std::size_t derived = 0;
+    std::size_t generated = 0;
+    std::size_t chains = 0;
+    // 一侧一行：认出来的链与它的末端（骨名来自模型自己）。
+    std::vector<std::string> chain_lines;
+    // 点名的每一侧：认不出什么、或者模型自带的东西挡住了哪一根骨。
+    std::vector<std::string> refused;
+    // 这一次造出来的控制器名（目标与极向量）。已经在那里、捕获位置一模一样的不算造。
+    std::vector<std::string> controllers;
     bool replaced_a_different_graph = false;
     bool forced = false;
     std::string source;
@@ -407,6 +425,7 @@ class TimelineSession {
                            std::string *error);
     void clear_ik_graph();
     bool build_ik_graph_from_model(bool force, IkGraphBuildReport *report, std::string *problem);
+    bool build_controllers_from_model(bool force, IkControllerBuildReport *report, std::string *problem);
 
     bool ensure_evaluation_at(FrameIndex frame, std::string *problem);
     //   点名求这一帧的内容摘要（六个 sha256 与它们的合并）：唯一按请求算摘要的入口，调用方是
