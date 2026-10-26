@@ -2,6 +2,7 @@
 """削过（票 05）：原来这里钉的是2 条英文句子断言（例如「the positive control and」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 
 第二轮（误咬表）：又删了工具自己的反证那条。重新立的条件：pin 的器械需要它自己的读取臂。"""
+# SELF-TEST-MODULE: tools/python_embed.py -- the CPython runtime this tree stages
 import os
 import re
 import shutil

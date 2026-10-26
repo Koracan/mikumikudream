@@ -5,6 +5,7 @@
 """票 15：删了「每一种载体都被点名」——它与「把路径放回一个真实被跟踪文件后判据点名」是同一个判定函数的第二个样本。重新立的条件：出现一种载体（新的文件类型或写法）只有旧的一条能看见。
 
 第二轮（误咬表）：又删了豁免表 == 2 那条计数。重新立的条件：豁免表多出一件不靠计数判的事实。"""
+# SELF-TEST-MODULE: the tracked text tree -- no comment writes out a ticket number or a document pointer
 import os
 import re
 import subprocess

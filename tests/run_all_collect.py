@@ -327,7 +327,57 @@ SELF_TEST_ONLY = {
         " case in the same run still counts as a product red (the exit may never eat a red), and a run where nobody"
         " says it stays green. It judges the repository's non-product half (the runner itself) and needs a fake repo"
         " plus a real whole run, so it belongs to the self-test tier and not to the fast one",
+    "test_71_comments_carry_no_ticket_or_doc_pointer": "the comment rule the pre-commit hook carries, seen from the other side"
+        " (test_157 judges the commits the hook refuses): every case reads this repository's own tracked text -- a doctored"
+        " copy of a source file, the exemption register, the whole tree walked -- so no product change can turn it red while"
+        " the repository's rule is kept. It judges the repository, not the product, so it belongs to the self-test tier and"
+        " not to the fast one",
+    "test_61_recorded_bytes_eol": "the bytes recorded in this repository (.gitattributes against the checked-out files,"
+        " tools/check_recorded_bytes_eol.py): the rules table is judged on a doctored copy of the tree and the verdict is the"
+        " bytes on disk, so no product change can touch it. It judges the repository's recorded bytes, not the product, so it"
+        " belongs to the self-test tier and not to the fast one",
+    "test_fixture_channel_discipline": "the fixture generator and its register (assets/fixtures/manifest.json): the two-way"
+        " invariants, the frozen historical negatives and the byte facts are all read out of that register, which the audit"
+        " keeps out of the product surface by its own out-of-scope clause. It judges the test machine's fixtures, not the"
+        " product, so it belongs to the self-test tier and not to the fast one",
+    "test_02_dsh_root": "where this machine's checkout and assets are found (tools/dsh_root.py): the candidate order, the"
+        " explicit overrides and git's own answers about this tree. It judges a fact about this checkout -- the roots it lands"
+        " in -- not any product behaviour, so it belongs to the self-test tier and not to the fast one",
+    "test_02_fixture_provenance_pins": "the committed samples against the sha256s their provenance records: the register may"
+        " neither shrink nor grow silently and every byte is reconciled, and the module stays green with MMDM_EXE pointing at"
+        " a path that does not exist. It judges the test machine's assets, not the product, so it belongs to the self-test tier"
+        " and not to the fast one",
+    "test_02_fixtures": "the committed samples under assets/fixtures (the register against the files both ways, the strict"
+        " parsers, the spec writer's file set) plus the generator's own reading: every case reads bytes this repository ships,"
+        " not a product behaviour. It judges the test machine's fixtures, so it belongs to the self-test tier and not to the"
+        " fast one",
+    "test_02_python_embed": "the CPython runtime this tree ships (tools/python_embed.py, the pin, the archive on disk and the"
+        " layout it stages into the package): it is the toolchain this machine unpacks, not a product behaviour. It judges the"
+        " test machine's interpreter, so it belongs to the self-test tier and not to the fast one",
+    "test_02_python_pin": "the one CPython pin series (mise.toml, cmake, the three entry points and the interpreter running the"
+        " run): the interpreter this machine resolves, not a product behaviour. It judges the test machine's toolchain, so it"
+        " belongs to the self-test tier and not to the fast one",
+    "test_02_vendor_verify": "the reference sources on this machine (tools/vendor_refs.py, the vendor tree it addresses and the"
+        " verifier scripts): the skip contract, the pins and the tampered tree are all facts about this checkout. It judges the"
+        " test machine's assets, not the product, so it belongs to the self-test tier and not to the fast one",
+    "test_60_sha256_single_implementation": "there is only one sha256 implementation in this repository: the Python half is the"
+        " guard over tools/ + tests/ + scripts/ and the C++ half is the build graph's link set (which target compiles the unit,"
+        " which target links it). It judges the source tree and the build graph, not a product behaviour, so it belongs to the"
+        " self-test tier and not to the fast one",
+    "test_81_engine_math_single_implementation": "the engine maths having one home: which target compiles the double-precision"
+        " unit, that every src/physics source is compiled by exactly one target, and that every reader of that header carries"
+        " the link edge. It judges the source tree and the link set, not a product behaviour, so it belongs to the self-test"
+        " tier and not to the fast one",
+    "test_85_link_determinism_flag": "the deterministic-link flag on the real build graph (build/build.ninja and"
+        " CMakeFiles/rules.ninja): every link edge, the two exes and the doctored-graph arms are read out of that file. It"
+        " judges the build graph, not a product behaviour, so it belongs to the self-test tier and not to the fast one -- the"
+        " same reason test_60 and test_81 move, and the spotcheck named it too",
+    "test_26_saba_harness_recipe": "the build script's own fetch chain (tools/saba_harness, tools/verify_saba_harness.py,"
+        " mise-tasks/fetch_saba_harness.py and vendor_refs): which recipe files are tracked, that the verifier is green on this"
+        " machine, and that a doctored deployment is refused. It judges the build scripts and this machine's deployment, so it"
+        " belongs to the self-test tier and not to the fast one",
 }
+
 
 PACKAGE_STAGE_CONSUMERS = {
     "test_03_qt_whitelist": "it reconciles the Qt files in the package against the windeployqt candidates",
