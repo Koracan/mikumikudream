@@ -1,0 +1,20 @@
+# Spec texts
+
+One file here is one fixture: a PMX model and a VMD motion, written by
+`mmdm generate_fixtures --spec-dir <dir> --output-dir <dir>`.
+
+Declaration order is the write order. Records of one section land on disk in the order they appear, and the
+keys of one track land in the order they appear; nothing sorts by frame number or by name. The sections
+themselves keep the order of the file format (materials, bones, morphs, display frames, rigid bodies, joints,
+soft bodies; bone, morph, camera, light, self shadow, ik) whatever order the lines were declared in: a record
+only sees what is declared above it, so a reference that points forward is refused, not resolved later. A
+child row belongs to the record above it (ik_link to the bone, morph_* to the morph, frame_element to the
+display frame, soft_body_anchor and pinned_vertex to the soft body, ik_enable to the ik_key).
+
+A field name is the field of the io struct it lands in (`src/io/pmx_file.h`, `src/io/vmd_file.h`), one
+table row per field. A name is a quoted symbol; an index field is a quoted symbol too, or the word `none`
+for -1; an enum is one of the words of its table; flags are those words in a tuple; a field a record does
+not name keeps the POD default. `camera_key` is the one record that must name every field of its table.
+
+`all-sections.spec` writes one of each section; `one-bone-block.spec` and `camera-track.spec` are the
+smallest samples of a model motion and a camera motion.
