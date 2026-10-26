@@ -45,6 +45,14 @@
 * `build/mmdm_gui.exe` 受陈旧守卫管（`tests/run_all.py`）：改过源码要先 `mise run build` 再跑测试，否则 rc=2。
 * 档是用例集合的属性：不进快档的模块不被收集（不是 skip），汇总会报「未跑 M 条 + 怎么跑到」。发布与收尾必须显式跑一次全量档并把结果文件路径写下（ADR-0020）；自检族不在 full 里，所以「跑一切」= `--tier full` 与 `--tier self-test` 两条命令连跑（ADR-0028）。
 
+## `src/gpu_render/`：一组源文件，不是一个 target
+
+视口里画像素的那一半住在这里：`gpu_frame`、`render_core`、`texture_table`、`viewport_rhi`，加上回答注入缝的 `interface_layer_renderers.cpp`（无界面那一版交的是空表，见 `src/cli/interface_layer_renderers.cpp`）。它们按显式清单编进 `mmdm_gui`：`src/gui/CMakeLists.txt` 的 `file(GLOB ...)` 只认本层，子文件夹里的源文件不登记就静默不编译，所以新文件要手动加进那份清单。
+
+文件夹不是 target。这里没有 `mmdm_register_module`（注册进 `MMDM_MODULE_LIBS` 会把 Qt 推进 `mmdm.exe` 的链接闭包），也没有声明 `Qt6::Gui` 的静态库（那会让「全树只有一个 target 链接工具链」变假）。它与 `src/cpu_render/` 刻意不对称：后者是一个不链 Qt 的静态库，前者只是一组源文件。
+
+依赖方向只有一条：`src/gui` 可以 include `gpu_render`，反过来不行——渲染器不知道控件那一层。要换后端时，渲染器只说自己的 `RhiBackend`，`QRhiWidget::Api` 那一侧由 `src/gui/viewport.cpp` 翻译。
+
 ## 跑 GUI 与自检
 
 ```sh

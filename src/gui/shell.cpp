@@ -11,7 +11,7 @@
 #include "gui/time_view.h"
 #include "gui/usage_text.h"
 #include "gui/viewport.h"
-#include "gui/viewport_rhi.h"
+#include "gpu_render/viewport_rhi.h"
 #include "io/json_writer.h"
 #include "report/digest.h"
 

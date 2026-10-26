@@ -36,8 +36,8 @@ for _path in (HERE, os.path.join(ROOT, "tools")):
 import build_link_set  # noqa: E402
 
 #: 画法的家：一份编译单元、一张声明、一个目标。
-DRAWING_UNIT = "src/gui/render_core.cpp"
-DRAWING_HEADER = "src/gui/render_core.h"
+DRAWING_UNIT = "src/gpu_render/render_core.cpp"
+DRAWING_HEADER = "src/gpu_render/render_core.h"
 DRAWING_TARGET = "mmdm_gui"
 DRAWING_EXE = "mmdm_gui.exe"
 #: 画图那一套工具（渲染后端的那一层，顶点、管线、命令缓冲都在里面）。

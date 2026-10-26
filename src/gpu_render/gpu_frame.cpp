@@ -1,11 +1,11 @@
-#include "gui/gpu_frame.h"
+#include "gpu_render/gpu_frame.h"
 #include "core/env.h"
 
 #include "cpu_render/display_options.h"
 #include "cpu_render/raster.h"
 #include "cpu_render/vertex_format.h"
-#include "gui/render_core.h"
-#include "gui/viewport_rhi.h"
+#include "gpu_render/render_core.h"
+#include "gpu_render/viewport_rhi.h"
 
 #include <QtCore/QSize>
 #include <QtGui/QColor>

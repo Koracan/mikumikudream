@@ -4,8 +4,8 @@
 #include "session/app_session.h"
 #include "session/editor_camera.h"
 #include "session/gizmo_session.h"
-#include "gui/render_core.h"
-#include "gui/viewport_rhi.h"
+#include "gpu_render/render_core.h"
+#include "gpu_render/viewport_rhi.h"
 #include "session/viewport_scene.h"
 
 #include <functional>

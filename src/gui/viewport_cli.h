@@ -1,7 +1,7 @@
 #pragma once
 
 #include "gui/entries.h"
-#include "gui/viewport_rhi.h"
+#include "gpu_render/viewport_rhi.h"
 #include "session/viewport_scene.h"
 
 #include <QImage>

@@ -79,12 +79,30 @@ RenderCoreWire wire_between(float from_x, float from_y, float to_x, float to_y, 
     return wire;
 }
 
+QRhiWidget::Api widget_api(RhiBackend backend) {
+    switch (backend) {
+    case RhiBackend::Direct3D12:
+        return QRhiWidget::Api::Direct3D12;
+    case RhiBackend::Metal:
+        return QRhiWidget::Api::Metal;
+    case RhiBackend::Vulkan:
+        return QRhiWidget::Api::Vulkan;
+    case RhiBackend::OpenGL:
+        return QRhiWidget::Api::OpenGL;
+    case RhiBackend::Null:
+        return QRhiWidget::Api::Null;
+    case RhiBackend::Direct3D11:
+        break;
+    }
+    return QRhiWidget::Api::Direct3D11;
+}
+
 } // namespace
 
 Viewport::Viewport(QWidget *parent) : QRhiWidget(parent) {
     setApi(QRhiWidget::Api::Direct3D11);
     request_.name = kDefaultRhiName;
-    request_.api = QRhiWidget::Api::Direct3D11;
+    request_.backend = RhiBackend::Direct3D11;
     setFocusPolicy(Qt::StrongFocus); // G / R 要拿到按键：点过视口，视口就是焦点
     setMouseTracking(true);          // 模态拖拽里没有按键按着，指针的移动也要来
 }
@@ -123,7 +141,7 @@ void Viewport::set_rhi_policy(const RhiRequest &request, bool enforce) {
     request_ = request;
     enforce_ = enforce;
     report_.enforced = enforce;
-    setApi(request.api);
+    setApi(widget_api(request.backend));
 }
 
 void Viewport::arm_beat_present() {
@@ -337,8 +355,8 @@ void Viewport::initialize(QRhiCommandBuffer *cb) {
     }
 
     std::string failure;
-    const std::string env_error = rhi_environment_error(request_.api);
-    const std::string device_error = validate_rhi(graphics, request_.api);
+    const std::string env_error = rhi_environment_error(request_.backend);
+    const std::string device_error = validate_rhi(graphics, request_.backend);
     if (!env_error.empty())
         failure += env_error + "\n";
     if (!device_error.empty())

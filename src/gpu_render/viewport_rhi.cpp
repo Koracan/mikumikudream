@@ -1,5 +1,6 @@
-#include "gui/viewport_rhi.h"
+#include "gpu_render/viewport_rhi.h"
 #include "core/env.h"
+#include "session/viewport_backends.h"
 
 #include <QtGui/QGuiApplication>
 #include <QtGui/private/qguiapplication_p.h>
@@ -93,53 +94,53 @@ std::string quoted_device_name(const QByteArray &raw) {
 
 }
 
-QRhiWidget::Api rhi_api_for_name(const std::string &name) {
+RhiBackend rhi_api_for_name(const std::string &name) {
     if (name == "d3d11")
-        return QRhiWidget::Api::Direct3D11;
+        return RhiBackend::Direct3D11;
     if (name == "d3d12")
-        return QRhiWidget::Api::Direct3D12;
+        return RhiBackend::Direct3D12;
     if (name == "metal")
-        return QRhiWidget::Api::Metal;
+        return RhiBackend::Metal;
     if (name == "vulkan")
-        return QRhiWidget::Api::Vulkan;
+        return RhiBackend::Vulkan;
     if (name == "opengl")
-        return QRhiWidget::Api::OpenGL;
+        return RhiBackend::OpenGL;
     if (name == "null")
-        return QRhiWidget::Api::Null;
-    return QRhiWidget::Api::Direct3D11;
+        return RhiBackend::Null;
+    return RhiBackend::Direct3D11;
 }
 
-const char *rhi_api_name(QRhiWidget::Api api) {
-    switch (api) {
-    case QRhiWidget::Api::Direct3D11:
+const char *rhi_api_name(RhiBackend backend) {
+    switch (backend) {
+    case RhiBackend::Direct3D11:
         return "d3d11";
-    case QRhiWidget::Api::Direct3D12:
+    case RhiBackend::Direct3D12:
         return "d3d12";
-    case QRhiWidget::Api::Metal:
+    case RhiBackend::Metal:
         return "metal";
-    case QRhiWidget::Api::Vulkan:
+    case RhiBackend::Vulkan:
         return "vulkan";
-    case QRhiWidget::Api::OpenGL:
+    case RhiBackend::OpenGL:
         return "opengl";
-    case QRhiWidget::Api::Null:
+    case RhiBackend::Null:
         return "null";
     }
     return "unknown";
 }
 
-QRhi::Implementation rhi_implementation(QRhiWidget::Api api) {
-    switch (api) {
-    case QRhiWidget::Api::Direct3D11:
+QRhi::Implementation rhi_implementation(RhiBackend backend) {
+    switch (backend) {
+    case RhiBackend::Direct3D11:
         return QRhi::D3D11;
-    case QRhiWidget::Api::Direct3D12:
+    case RhiBackend::Direct3D12:
         return QRhi::D3D12;
-    case QRhiWidget::Api::Metal:
+    case RhiBackend::Metal:
         return QRhi::Metal;
-    case QRhiWidget::Api::Vulkan:
+    case RhiBackend::Vulkan:
         return QRhi::Vulkan;
-    case QRhiWidget::Api::OpenGL:
+    case RhiBackend::OpenGL:
         return QRhi::OpenGLES2;
-    case QRhiWidget::Api::Null:
+    case RhiBackend::Null:
         return QRhi::Null;
     }
     return QRhi::Null;
@@ -152,7 +153,7 @@ bool rhi_request_from_name(const std::string &name, const std::string &source, R
             out->explicit_request = true;
             out->name = accepted;
             out->source = source;
-            out->api = rhi_api_for_name(accepted);
+            out->backend = rhi_api_for_name(accepted);
             return true;
         }
     }
@@ -202,7 +203,7 @@ RhiArgs resolve_rhi_request(const std::string &cli_name, bool cli_given, const s
     return args;
 }
 
-std::string rhi_environment_error(QRhiWidget::Api requested) {
+std::string rhi_environment_error(RhiBackend requested) {
     const std::string want = rhi_api_name(requested);
     if (env_present("QT_WIDGETS_RHI_BACKEND")) {
         const std::string value = lower(env_value("QT_WIDGETS_RHI_BACKEND"));
@@ -289,7 +290,7 @@ std::string rhi_description(QRhi *rhi) {
     return "backend=" + rhi_backend_name(rhi) + " " + rhi_adapter_line(rhi);
 }
 
-std::string validate_rhi(QRhi *rhi, QRhiWidget::Api requested) {
+std::string validate_rhi(QRhi *rhi, RhiBackend requested) {
     const std::string want = rhi_api_name(requested);
     if (rhi == nullptr) {
         return "[FAIL] viewport: the requested backend '" + want +
@@ -322,7 +323,7 @@ std::string validate_rhi(QRhi *rhi, QRhiWidget::Api requested) {
 }
 
 std::unique_ptr<QRhi> make_verified_rhi(const RhiRequest &request, std::string *failure) {
-    const std::string env_error = rhi_environment_error(request.api);
+    const std::string env_error = rhi_environment_error(request.backend);
     if (!env_error.empty())
         *failure += env_error + "\n";
 
@@ -332,7 +333,7 @@ std::unique_ptr<QRhi> make_verified_rhi(const RhiRequest &request, std::string *
         flags |= QRhi::PreferSoftwareRenderer;
     }
 
-    const QRhi::Implementation impl = rhi_implementation(request.api);
+    const QRhi::Implementation impl = rhi_implementation(request.backend);
     QRhiD3D11InitParams d3d11_params;
     QRhiD3D12InitParams d3d12_params;
     QRhiNullInitParams null_params;
@@ -389,7 +390,7 @@ std::unique_ptr<QRhi> make_verified_rhi(const RhiRequest &request, std::string *
     }
 
     if (rhi) {
-        const std::string device_error = validate_rhi(rhi.get(), request.api);
+        const std::string device_error = validate_rhi(rhi.get(), request.backend);
         if (!device_error.empty())
             *failure += device_error + "\n";
     }

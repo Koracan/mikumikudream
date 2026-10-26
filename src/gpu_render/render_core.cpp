@@ -1,7 +1,7 @@
-#include "gui/render_core.h"
+#include "gpu_render/render_core.h"
 #include "core/env.h"
 
-#include "gui/viewport_rhi.h"
+#include "gpu_render/viewport_rhi.h"
 
 #include <cstdlib>
 #include <cstring>

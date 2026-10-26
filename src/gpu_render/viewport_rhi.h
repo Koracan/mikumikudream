@@ -1,8 +1,5 @@
 #pragma once
 
-#include "gui/rhi_names.h"
-
-#include <QRhiWidget>
 #include <rhi/qrhi.h>
 
 #include <memory>
@@ -14,11 +11,13 @@ namespace gui {
 
 constexpr const char *kDefaultRhiName = "d3d11";
 
+enum class RhiBackend { Direct3D11, Direct3D12, Metal, Vulkan, OpenGL, Null };
+
 struct RhiRequest {
     bool explicit_request = false;
     std::string name = kDefaultRhiName;
     std::string source = "default (D3D11)";
-    QRhiWidget::Api api = QRhiWidget::Api::Direct3D11;
+    RhiBackend backend = RhiBackend::Direct3D11;
 };
 
 bool rhi_request_from_name(const std::string &name, const std::string &source, RhiRequest *out, std::string *error);
@@ -30,16 +29,16 @@ struct RhiArgs {
 };
 RhiArgs resolve_rhi_request(const std::string &cli_name, bool cli_given, const std::string &env_name, bool env_given);
 
-const char *rhi_api_name(QRhiWidget::Api api);
-QRhi::Implementation rhi_implementation(QRhiWidget::Api api);
+const char *rhi_api_name(RhiBackend backend);
+QRhi::Implementation rhi_implementation(RhiBackend backend);
 
-std::string rhi_environment_error(QRhiWidget::Api requested);
+std::string rhi_environment_error(RhiBackend requested);
 
 std::string rhi_environment_report();
 
 bool rhi_can_arrive();
 
-std::string validate_rhi(QRhi *rhi, QRhiWidget::Api requested);
+std::string validate_rhi(QRhi *rhi, RhiBackend requested);
 
 //   建一次设备并过完那几条判（环境、建出来的这一个是不是要的那一个、设备是不是软件光栅器）。失败时
 //   *failure 是整句理由（可能不止一行），成功时交回一个建好的设备。
