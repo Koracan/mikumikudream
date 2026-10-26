@@ -1,6 +1,7 @@
 file(GLOB MMDM_FIXTURES_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+file(GLOB MMDM_FIXTURES_DSL_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/dsl/*.cpp")
 
-add_library(mmdm_fixtures STATIC ${MMDM_FIXTURES_SOURCES})
+add_library(mmdm_fixtures STATIC ${MMDM_FIXTURES_SOURCES} ${MMDM_FIXTURES_DSL_SOURCES})
 
 mmdm_apply_common_settings(mmdm_fixtures)
 

@@ -1,6 +1,7 @@
 #include "fixtures/fixtures_operator.h"
 
 #include "core/app_paths.h"
+#include "fixtures/dsl/spec_write.h"
 #include "fixtures/fixture_specs.h"
 #include "fixtures/probe.h"
 #include "io/pmx_file.h"
@@ -514,12 +515,21 @@ bool readme_md(const std::vector<ManifestEntry> &entries, const std::vector<Malf
 
 Operator make_generate_fixtures_operator() {
     Operator op{"generate_fixtures", {kWayExecute, false, false, OperatorVisibility::Visible, false}};
-    op.summary = "write a set of small sample models and motions (plus a few deliberately broken files and a manifest)";
+    op.summary = "write sample models and motions from a spec directory, or the recipe set (plus a few "
+                 "deliberately broken files and a manifest)";
     op.params = {OperatorParam{"output-dir", true, "directory to write the samples into (created if it does not exist)",
+                               "", ParamType::Text},
+                 OperatorParam{"spec-dir", false,
+                               "directory of .spec files: write <id>.pmx and <id>.vmd for each one instead of the "
+                               "recipe set",
                                "", ParamType::Text}};
     op.execute = [](const Params &params) -> OperatorResult {
         OperatorResult result;
         const std::string output_dir = params.at("output-dir");
+        if (const auto spec_dir = params.find("spec-dir"); spec_dir != params.end()) {
+            dsl::generate_from_spec_dir(spec_dir->second, output_dir, result);
+            return result;
+        }
         const std::string malformed_dir = path_join(output_dir, "malformed");
         std::error_code ec;
         std::filesystem::create_directories(std::filesystem::path(io::utf8_to_wide(output_dir)), ec);

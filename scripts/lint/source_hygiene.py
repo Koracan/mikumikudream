@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""src/ 的两条源码卫生，一份实现：注释里不许出现票号与文档指针，字符串字面量里不许出现 CJK。
+"""源码文本的两条卫生，一份实现：注释里不许出现票号与文档指针，字符串字面量里不许出现 CJK。
 
-CJK 那一条只开一个文件：src/mmd/names.h——会原样进 PMX/VMD 字节的日文名的家。两个入口调同一份实现：
-pre-commit 钩子（判这次提交里的文件，读暂存 blob）与 mise run lint（判 src/ 下被追踪与新增的全部文件，
-读工作树）。
+扫两片文件，两条规则在两边都成立：src/ 的 C/C++ 源文件，与 fixtures/specs/ 下的 .spec 规格文本（规格是
+运行时被读的输入，里面每一段引号括起来的文本都是要进字节的字面量，所以 CJK 在那里同样没有家）。CJK 那一条
+只开一个文件：src/mmd/names.h——会原样进 PMX/VMD 字节的日文名的家。两个入口调同一份实现：pre-commit 钩子
+（判这次提交里的文件，读暂存 blob）与 mise run lint（判这两片目录下被追踪与新增的全部文件，读工作树）。
 
 用法
 ----
@@ -29,11 +30,18 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 #: src/ 下参与这两条规则的后缀：.c 与 .hpp 也算，别让它们成为新的藏身处。
 SOURCE_SUFFIXES = (".c", ".cpp", ".h", ".hpp")
 
+#: 规格文本的家与后缀：它不是源码，但它里面的字面量同样按词法判。
+SPEC_ROOT = "fixtures/specs"
+SPEC_SUFFIXES = (".spec",)
+
 #: 文件级白名单：src/ 下唯一允许写 CJK 字面量的文件。表里多一行就是"又开了一个洞"。
 ALLOWED_FILES = ("src/mmd/names.h",)
 
 #: 整树那一遍的下界：扫到的文件少于这个数就红，免得"扫了个空"也算干净（src/ 现在有 300 多个）。
 MIN_FILES_ALL = 50
+
+#: 规格那一片的下界：目录搬走或后缀改名时，读数不许悄悄变成"干净"。
+MIN_SPEC_FILES_ALL = 1
 
 #: CJK 与随它来的全角 / 标点形式。这张表是仓里 CJK 的唯一定义：哪一个码点算中日韩，只有这一处说。
 CJK = re.compile(
@@ -47,6 +55,13 @@ MARK = re.compile(
     "|GLOSSARY(-MAP)?[.]md|\u672c\u8f6e|\u4e0a\u4e00\u8f6e|\u5f53\u5e74|\u5f53\u65f6|\u90a3\u4e00\u8f6e")
 
 CODE, COMMENT, STRING, RAWSTRING, CHAR = "code", "comment", "string", "rawstring", "char"
+
+
+def in_scope(path):
+    """这条规则管哪些文件：src/ 的 C/C++ 源文件，与 specs 目录下的规格文本。"""
+    if path.startswith("src/") and path.endswith(SOURCE_SUFFIXES):
+        return True
+    return path.startswith(SPEC_ROOT + "/") and path.endswith(SPEC_SUFFIXES)
 
 
 def segments(text):
@@ -191,12 +206,17 @@ def main(argv):
     try:
         wanted = args.paths if args.paths else (files_from_git(mode) if mode else [])
         scope = [path for path in wanted
-                 if path.startswith("src/") and path.endswith(SOURCE_SUFFIXES)
-                 and (mode == "staged" or os.path.isfile(os.path.join(ROOT, path)))]
+                 if in_scope(path) and (mode == "staged" or os.path.isfile(os.path.join(ROOT, path)))]
         whole_tree = mode == "all" and not args.paths
-        if whole_tree and len(scope) < MIN_FILES_ALL:
+        sources = [path for path in scope if path.startswith("src/")]
+        specs = [path for path in scope if path.startswith(SPEC_ROOT + "/")]
+        if whole_tree and len(sources) < MIN_FILES_ALL:
             raise RuntimeError("only %d source file(s) under src/ were found (this tree is not that small): "
-                               "a scan that read nothing is not a clean tree" % len(scope))
+                               "a scan that read nothing is not a clean tree" % len(sources))
+        if whole_tree and len(specs) < MIN_SPEC_FILES_ALL:
+            raise RuntimeError("only %d spec file(s) under %s/ were found (the spec directory is part of this "
+                               "repository): a scan that read nothing is not a clean tree"
+                               % (len(specs), SPEC_ROOT))
         hits = []
         for path in scope:
             text = read_staged(path) if mode == "staged" else read_worktree(path)
