@@ -355,7 +355,7 @@ EXEMPT_SITES = {
     ("tests/test_122_the_beat_clock_keeps_its_schedule.py", "CLOCK", "received = time.perf_counter()"):
         (1, "同上一处：这一对 perf_counter 是同一条采样刻度（发出与收到两个时刻相减），理由逐字同上。"),
     ("tests/test_78_physics_fences.py", "CEILING",
-     'self.assertLess(abs(report["run"]["step_seconds"] - expected) / expected, 1e-8,'):
+     'self.assertLess(relative_gap(report["run"]["step_seconds"]), 1e-8,'):
         (1, "仿真时间，不是墙钟（票 06 Class 5 第 5 条 / census 的「不是墙钟、长得像墙钟」那一节）："
             "step_seconds 是物理子步的**仿真**步长，这条断言比的是它算出来的相对误差（1e-8 的浮点尺子）。"),
     ("tests/test_122_the_beat_clock_keeps_its_schedule.py", "CEILING",
