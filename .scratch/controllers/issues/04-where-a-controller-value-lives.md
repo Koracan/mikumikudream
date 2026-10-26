@@ -129,9 +129,9 @@ API（05/06/07 用）：
    → 14/1。三次注入都从副本还原，还原后 15/15。
 
 相邻判据也跑过：`test_122`、`test_123`、`test_125`、`test_145`、`test_20_project_file`、`test_193`、
-`test_237`、`test_40*`、`test_41*` 共 84 条全绿。收尾整档快档（真跑一次）：
+`test_237`、`test_40*`、`test_41*` 共 84 条全绿。收尾整档快档（真跑一次，跑在提交之后的树上）：
 `mise run test --no-build -j 7` -> `counts: cases=1710 passed=1710 failed=0 errored=0 skipped=0 unknown=0 => green`
-（`build/test-results/20261026T192041Z-fast-j7.txt`，elapsed=224.1s，exe stale=no）。
+（`build/test-results/20261026T192735Z-fast-j7.txt`，elapsed=226.6s，`dirty=no`、`@07081455`、exe stale=no）。
 
 ### 判不了什么
 
