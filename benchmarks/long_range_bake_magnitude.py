@@ -6,8 +6,9 @@
 
 原判据是「0..3000 那一跑不许超过 `TIME_BUDGET_SECONDS = 120` 秒」（实测 ~10.4 秒，余量 11 倍）。它是
 一条**绝对量级**的读数（量的是这台机器 + 这份产品），而本 feature 的口径是：负载属于**测量**，不属于
-**判定**。所以那条读数搬进 `bench` 这个测量入口（`tests/test_79` 里留下的那一半继续判**回归围栏**的
-数字：越界样本数、最坏值、以及它自己那一段仪器自证 —— 那些与时长无关）。
+**判定**。所以那条读数搬进 `bench` 这个测量入口（`tests/test_79` 留下的那一半判的是别的、与时长无关
+的东西：这一跑的输入与跨度就是记录下来的那些，以及仪器在一份已知更坏的播种上真的读到越界——越界 = 相对转角
+离开资产声明的盒子，量级由规范半转硬界兜着；那份预算读数与它带的死常量已随票 21b 从那个模块删掉）。
 
 ## 这一条待测项自己的尺子（同一次跑内的两臂）
 
@@ -16,10 +17,10 @@
 
 判据（一个数都不是新拍的）：`long_ms - span_ratio * shallow_ms <= TIME_BUDGET_SECONDS * 1000`，其中
 `span_ratio = 帧数之比（long / shallow）`。读法：**这一跑里十个 shallow 段解释不了的那部分**留在原来那
-120 秒的预算之内。`TIME_BUDGET_SECONDS` 从 `tests/test_79` **逐字搬来**（第 6 条：改判据与改
-常量是两件事）。为什么这个形状与负载无关：机器一忙两条臂一起被抬起来，`long - span_ratio * shallow`
-里的那一段与负载大致相消（跟着一起缩放的正是它），而**量级回归**（那个围栏自己的原话：「3000 帧突然跑
-成十分钟」）会在这一条上留下一个巨大的正数 ⇒ 红。
+120 秒的预算之内。`TIME_BUDGET_SECONDS` 是那条从 `tests/test_79` 逐字搬来的原上界，今天只活在这里
+（票 21b 已把那个模块里的这份预算删掉；改判据与改常量是两件事）。为什么这个形状与负载无关：机器一忙两条臂
+一起被抬起来，`long - span_ratio * shallow` 里的那一段与负载大致相消（跟着一起缩放的正是它），而
+**量级回归**（当初那条围栏点名要抓的形状：「3000 帧突然跑成十分钟」）会在这一条上留下一个巨大的正数 ⇒ 红。
 
 ## 绝对读数只记不判
 
@@ -28,7 +29,7 @@
 
 ## 控制臂 + 反证臂
 
-控制臂 = 这一跑真量到的两条臂必须绿；反证臂 = 把 long 那一臂喂成**那个围栏自己点名要抓的形状**（3000
+控制臂 = 这一跑真量到的两条臂必须绿；反证臂 = 把 long 那一臂喂成**当初那条围栏点名要抓的形状**（3000
 帧跑成十分钟）⇒ 判据必须红并点名两个数与那个常量。臂判空 ⇒ 这一条待测项作废并点名（读数照进文件但
 标 invalid）。逐字命令行那一格（声明里那一行）与这一跑真的跑的那两条命令当场对账（漂了就红）。
 
@@ -58,7 +59,8 @@ from registry import bench_item                       # noqa: E402 —— 待测
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 
-#: 那条上界常量：**从 tests/test_79 逐字搬来**（它原来的意思是「0..3000 不许超过 120 秒」）。
+#: 那条上界常量：票 21b 之前从 tests/test_79 逐字搬来（那个模块今天已不带这份预算；它原来的意思是
+#: 「0..3000 不许超过 120 秒」）。
 TIME_BUDGET_SECONDS = 120.0
 
 #: 围栏自己那一段（`tests/test_79` 的 START / END）与这一条读数的尺子那一段（它的十分之一）。
@@ -69,13 +71,13 @@ SHALLOW_END = 300
 PROFILE = "stable"
 SUBSTEPS = 2
 
-#: 反证臂喂进去的那个形状：围栏自己的原话是「要抓的是量级回归（例如 3000 帧突然跑成十分钟）」。
+#: 反证臂喂进去的那个形状：那条围栏当初点名要抓的量级回归（例如 3000 帧突然跑成十分钟）。
 REGRESSION_MINUTES = 10
 
 ITEM_NAME = "long_range_bake_magnitude"
 
 #: 反证那一枪（与 benchmarks/session_action_cost.py 同一族同一个名字）：取值 = 待测项名时，把 long 那一臂
-#: 喂成**那个围栏自己点名要抓的形状**（3000 帧跑成十分钟）⇒ 这一跑红并点名它比的两个数。
+#: 喂成**当初那条围栏点名要抓的形状**（3000 帧跑成十分钟）⇒ 这一跑红并点名它比的两个数。
 FAULT_ENV = "MMDM_BENCH_READING_FAULT"
 
 
@@ -113,11 +115,11 @@ def magnitude_problems(label, arms, budget_ms):
     if excess <= budget_ms:
         return []
     return ["%s: the %d frames of the long range cost %.1f ms while ten of the %d-frame arms explain"
-            " %.1f ms of it (%.3f x them): %.1f ms of it is left over, and the fence's own budget for"
-            " exactly that leftover is %.0f ms (TIME_BUDGET_SECONDS). The two arms were measured in this"
-            " one run on this one machine, so what is left over here is what this run could not explain"
-            " by this machine's own rate -- that is the magnitude regression the fence is there to"
-            " catch (its own words: 3000 frames suddenly taking ten minutes)"
+            " %.1f ms of it (%.3f x them): %.1f ms of it is left over, and the budget this item took"
+            " over from that fence for exactly that leftover is %.0f ms (TIME_BUDGET_SECONDS). The two"
+            " arms were measured in this one run on this one machine, so what is left over here is what"
+            " this run could not explain by this machine's own rate -- that is the magnitude regression"
+            " this item is there to catch (3000 frames suddenly taking ten minutes)"
             % (label, frames_long, long_arm["ms"], frames_shallow, explained, ratio, excess, budget_ms)]
 
 
@@ -246,13 +248,13 @@ def arms_of(arms, budget_ms):
     regression["long"] = long_arm
     return [
         {"label": "control:the-two-arms",
-         "what": "this run's own two arms: the leftover over ten shallow spans stays inside the fence's"
-                 " budget",
+         "what": "this run's own two arms: the leftover over ten shallow spans stays inside the budget"
+                 " this item took over",
          "problems": magnitude_problems("the long range", arms, budget_ms),
          "needles": []},
         {"label": "fed-the-regression:%d-minutes" % REGRESSION_MINUTES,
-         "what": "the long arm fed as the magnitude regression the fence names in its own words (3000"
-                 " frames suddenly taking ten minutes)",
+         "what": "the long arm fed as the magnitude regression this item watches for (3000 frames"
+                 " suddenly taking ten minutes)",
          "problems": magnitude_problems("the long range", regression, budget_ms),
          "needles": ["%.1f" % long_arm["ms"], "%.0f" % budget_ms]},
     ]
@@ -296,9 +298,9 @@ def long_range_bake_magnitude():
             "shallow": one_arm("shallow", SHALLOW_END, scratch)}
     budget_ms = TIME_BUDGET_SECONDS * 1000.0
     if os.environ.get(FAULT_ENV) == ITEM_NAME:
-        #   ---- 反证那一枪：long 那一臂喂成那个围栏自己点名要抓的形状（3000 帧跑成十分钟）。
+        #   ---- 反证那一枪：long 那一臂喂成当初那条围栏点名要抓的形状（3000 帧跑成十分钟）。
         print("[BENCH-FAULT] the counter-proof shot is loaded: the long arm is fed as the regression shape"
-              " the fence names (%d minutes) (%s)" % (REGRESSION_MINUTES, FAULT_ENV))
+              " this item watches for (%d minutes) (%s)" % (REGRESSION_MINUTES, FAULT_ENV))
         fed = dict(arms["long"])
         fed["ms"] = REGRESSION_MINUTES * 60.0 * 1000.0
         arms = dict(arms, **{"long": fed})
@@ -314,7 +316,8 @@ def long_range_bake_magnitude():
     explained = ratio * arms["shallow"]["ms"]
     excess = arms["long"]["ms"] - explained
     note("the two arms of this one run: %.3f x the shallow arm, i.e. %.1f ms of the long range are not"
-         " explained by this machine's own rate; the fence's budget for that leftover is %.0f ms"
+         " explained by this machine's own rate; the budget this item took over for that leftover is"
+         " %.0f ms"
          % (ratio, excess, budget_ms))
     note("the absolute reading (recorded, not judged): %s"
          % budget_reading(arms["long"]["ms"], budget_ms))
@@ -361,12 +364,13 @@ def long_range_bake_magnitude():
 # BENCH-ITEM: long_range_bake_magnitude -- the wall clock of the 0..3000 bake against the same run's 0..300 bake, the same machine and the same inputs
 BENCH_ITEMS = (
     bench_item("long_range_bake_magnitude",
-               "the contract this reads: baking 3000 frames keeps the magnitude the fence budgets for it."
+               "the contract this reads: baking 3000 frames keeps the magnitude the retired fence budgeted"
+               " for it (that bound now lives only in this item)."
                " The two arms are BOTH baked in this one run on this one machine, with the same profile /"
                " substeps / asset: the long range (0..3000, the span tests/test_79 fences) and a tenth of"
                " it (0..300, which this run's own rate is read off). The criterion is what this run's own"
                " shallow arm cannot explain of the long one (long_ms - span_ratio * shallow_ms) against"
-               " TIME_BUDGET_SECONDS (120 s, moved verbatim from tests/test_79), never an absolute wall"
+               " TIME_BUDGET_SECONDS (120 s, the bound tests/test_79 used to carry), never an absolute wall"
                " clock on its own; the absolute readings (both wall clocks, both ms/frame and whether the"
                " old 120 s bound held) are recorded, and the header's calibration is this run's scale",
                #   这一格必须是**字面量**（收集器读 AST、不 import 本模块）：它是那两条臂的**形状**
