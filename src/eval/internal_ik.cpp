@@ -181,6 +181,117 @@ void rotate_subtree(std::vector<IkBoneTransform> &world, const std::vector<BoneI
     }
 }
 
+struct LinkState {
+    std::vector<BoneIndex> subtree;
+    Quat initial_local;
+    Vec3 euler;
+};
+
+bool any_limit_enabled(const IkConstraint &constraint) {
+    for (const IkConstraintLink &link : constraint.links) {
+        if (link.limit.enabled)
+            return true;
+    }
+    return false;
+}
+
+// 绕那一节自己的枢轴转，让它（连同子树）指向 to_tip。差小于角容限时一个字都不动：
+// 静置的逐位零位移靠的就是这一条，而不是事后再把结果换回初值。
+void turn_link_towards(std::vector<IkBoneTransform> &world, const std::vector<BoneIndex> &subtree, BoneIndex bone,
+                       const Vec3 &from_tip, const Vec3 &to_tip) {
+    const Vec3 pivot = world[static_cast<std::size_t>(bone)].position;
+    const Vec3 from = from_tip - pivot;
+    const Vec3 to = to_tip - pivot;
+    if (length(from) < kDirectionEpsilon || length(to) < kDirectionEpsilon)
+        return;
+    const Vec3 axis = cross(from, to);
+    const float axis_length = length(axis);
+    const float angle = std::atan2(axis_length, dot(from, to));
+    if (angle < kAngleEpsilon || axis_length < kAxisEpsilon)
+        return;
+    rotate_subtree(world, subtree, bone, quat_from_axis_angle(axis * (1.0f / axis_length), angle));
+}
+
+enum class TwoBoneAnswer { kNotApplicable = 0, kSolved, kUnreachable, kSingular };
+
+// 两节链的闭式解：余弦定理定中间那一节，极向量定那个平面（没有极向量时用初值里中间那一节的去向）。
+// 两种具名失败在这里就判掉，因为迭代解那边没有这两个结论可言。
+TwoBoneAnswer solve_two_bone(const SkeletonLike &skeleton, const IkConstraint &constraint, const IkPole &pole,
+                             std::size_t end_index, const std::vector<LinkState> &states,
+                             std::vector<IkBoneTransform> &world, IkSolveResult &result) {
+    const BoneIndex root_bone = constraint.links[0].bone;
+    const BoneIndex mid_bone = constraint.links[1].bone;
+    const Vec3 root = world[static_cast<std::size_t>(root_bone)].position;
+    const Vec3 mid = world[static_cast<std::size_t>(mid_bone)].position;
+    const Vec3 goal = result.goal;
+    const float upper = distance_between(root, mid);
+    const float lower = distance_between(mid, world[end_index].position);
+    const float reach = distance_between(root, goal);
+    if (upper < kDirectionEpsilon || lower < kDirectionEpsilon)
+        return TwoBoneAnswer::kNotApplicable;
+    const float shortest = std::fabs(upper - lower);
+    if (reach > upper + lower + kConvergedDistance || reach < shortest - kConvergedDistance) {
+        result.outcome = IkSolveOutcome::kUnreachable;
+        result.warnings.push_back(IkSolveWarning{
+            "internal_ik.unreachable",
+            "the goal is outside the reachable annulus of this two link chain: chain root to goal " +
+                text_number(reach) + " is not within [" + text_number(shortest) + ", " + text_number(upper + lower) +
+                "] (the two links " + bone_label(skeleton, root_bone) + " -> " + bone_label(skeleton, mid_bone) +
+                " -> " + bone_label(skeleton, constraint.end_bone) + " are " + text_number(upper) + " and " +
+                text_number(lower) + " long). The residual " +
+                text_number(distance_between(world[end_index].position, goal)) +
+                " is the geometric lower bound, not a solver failure; nothing was moved"});
+        return TwoBoneAnswer::kUnreachable;
+    }
+    if (reach < kDirectionEpsilon) {
+        result.outcome = IkSolveOutcome::kSingularCollinear;
+        result.warnings.push_back(IkSolveWarning{
+            "internal_ik.singular_collinear",
+            "singular straight leg configuration: the goal sits on the chain root " + bone_label(skeleton, root_bone) +
+                ", so there is no direction for the chain to point and no plane to bend in. This is DELIBERATE and "
+                "moves nothing; give the goal a different position to get a solution"});
+        return TwoBoneAnswer::kSingular;
+    }
+    // 静置：目标就是此刻的末端时，答案就是此刻的姿态，一根骨都不动。极向量在场时仍然按它翻肘。
+    if (!pole.has && distance_between(world[end_index].position, goal) <= kConvergedDistance) {
+        result.outcome = IkSolveOutcome::kConverged;
+        return TwoBoneAnswer::kSolved;
+    }
+    const Vec3 axis = (goal - root) * (1.0f / reach);
+    const float along = (reach * reach + upper * upper - lower * lower) / (2.0f * reach);
+    const float height_sq = upper * upper - along * along;
+    const float height = height_sq > 0.0f ? std::sqrt(height_sq) : 0.0f;
+    // 弯量小到毫米以下没有可定平面的必要：直腿那一点落在容差里（残差是 height^2 量级）。
+    Vec3 target_mid = root + axis * upper;
+    if (height > kConvergedDistance) {
+        const Vec3 side = pole.has ? pole.position - root : mid - root;
+        const Vec3 perpendicular = side - axis * dot(side, axis);
+        const float perpendicular_length = length(perpendicular);
+        // 判的是 side 与链线之间的角，不是垂足的长度：垂足只剩浮点噪声时，规范化会把噪声放大成一个方向。
+        if (perpendicular_length <= kAngleEpsilon * length(side)) {
+            result.outcome = IkSolveOutcome::kSingularCollinear;
+            result.warnings.push_back(IkSolveWarning{
+                "internal_ik.singular_collinear",
+                std::string(pole.has ? "the pole" : "the chain") + " gives no bend plane: " +
+                    (pole.has ? "the pole position (" + vec_text(pole.position) + ")"
+                              : "the middle link " + bone_label(skeleton, mid_bone)) +
+                    " lies on the line from the chain root " + bone_label(skeleton, root_bone) + " to the goal (" +
+                    vec_text(goal) + "), so the plane that decides which side " + bone_label(skeleton, mid_bone) +
+                    " bends to is undefined. This is DELIBERATE and moves nothing; the goal is reachable (chain root "
+                    "to goal " +
+                    text_number(reach) + " <= the chain length " + text_number(upper + lower) + "), so move the " +
+                    std::string(pole.has ? "pole" : "goal") + " off that line to get a solution"});
+            return TwoBoneAnswer::kSingular;
+        }
+        target_mid = root + axis * along + perpendicular * (height / perpendicular_length);
+    }
+
+    turn_link_towards(world, states[0].subtree, root_bone, mid, target_mid);
+    turn_link_towards(world, states[1].subtree, mid_bone, world[end_index].position, goal);
+    result.outcome = IkSolveOutcome::kConverged;
+    return TwoBoneAnswer::kSolved;
+}
+
 }
 
 const char *ik_solve_outcome_name(IkSolveOutcome outcome) {
@@ -200,7 +311,7 @@ const char *ik_solve_outcome_name(IkSolveOutcome outcome) {
 }
 
 bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constraint,
-                       const std::vector<IkBoneTransform> &initial, IkSolveResult &result) {
+                       const std::vector<IkBoneTransform> &initial, const IkPole &pole, IkSolveResult &result) {
     result = IkSolveResult{};
     result.zero_displacement = true;
     result.bones = initial;
@@ -284,11 +395,6 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
     result.root_position = world[static_cast<std::size_t>(constraint.links.front().bone)].position;
     result.root_to_goal = distance_between(result.goal, result.root_position);
 
-    struct LinkState {
-        std::vector<BoneIndex> subtree;
-        Quat initial_local;
-        Vec3 euler;
-    };
     std::vector<LinkState> states(constraint.links.size());
     result.links.resize(constraint.links.size());
     bool outside_any = false;
@@ -332,10 +438,16 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
 
     const int initial_collinear_links = count_collinear_links(world, constraint, end_index, result.goal);
 
+    TwoBoneAnswer answer = TwoBoneAnswer::kNotApplicable;
+    if (constraint.links.size() == 2 && !any_limit_enabled(constraint))
+        answer = solve_two_bone(skeleton, constraint, pole, end_index, states, world, result);
+    result.analytic = answer != TwoBoneAnswer::kNotApplicable;
+    result.iterations_used = 0;
+
     std::vector<IkBoneTransform> best = world;
     float best_distance = initial_distance;
     int iterations_used = 0;
-    for (int iteration = 0; iteration < constraint.iteration_count; iteration++) {
+    for (int iteration = 0; !result.analytic && iteration < constraint.iteration_count; iteration++) {
         iterations_used = iteration + 1;
         bool any_rotation = false;
         for (std::size_t k = constraint.links.size(); k-- > 0;) {
@@ -401,7 +513,6 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
         }
     }
     result.zero_displacement = !result.moved;
-    const int final_collinear_links = count_collinear_links(world, constraint, end_index, result.goal);
 
     for (std::size_t k = 0; k < constraint.links.size(); k++) {
         const BoneIndex bone = constraint.links[k].bone;
@@ -410,6 +521,24 @@ bool solve_internal_ik(const SkeletonLike &skeleton, const IkConstraint &constra
         result.links[k].angle_radians = angle_between_rotations(states[k].initial_local, final_local);
         result.links[k].final_euler = clean(euler_xyz_from_quat(final_local, result.links[k].initial_euler));
     }
+
+    if (result.analytic) {
+        // 闭式解报「解出来了」却留下残差时不许叫收敛：那一格是判据要读的。
+        if (result.outcome == IkSolveOutcome::kConverged && result.residual > kConvergedDistance) {
+            result.outcome = IkSolveOutcome::kStalled;
+            result.warnings.push_back(IkSolveWarning{
+                "internal_ik.stalled",
+                "the closed form solution for this two link chain did not land the end bone on the goal: residual " +
+                    text_number(result.residual) + " (chain length " + text_number(result.chain_length) +
+                    ", chain root to goal " + text_number(result.root_to_goal) +
+                    "). A bent chain has an exact answer, so a residual here means a step was skipped as "
+                    "degenerate; this is not reported as converged"});
+        }
+        result.ok = true;
+        return true;
+    }
+
+    const int final_collinear_links = count_collinear_links(world, constraint, end_index, result.goal);
 
     // 「共线」判定必须排在「可达」之后：笔直朝下、目标正下方 0.90 时两者都成立，那个残差是够不到。
 

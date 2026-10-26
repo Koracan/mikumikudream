@@ -685,7 +685,7 @@ Operator make_collapse_operator() {
                     constraint.goal_bone = -1;
                     constraint.goal_position = source_pose[static_cast<std::size_t>(controller_bone)].position;
                     IkSolveResult solved;
-                    if (!solve_internal_ik(skeleton, constraint, pose, solved)) {
+                    if (!solve_internal_ik(skeleton, constraint, pose, IkPole{}, solved)) {
                         std::string detail;
                         for (const IkSolveWarning &warning : solved.warnings) {
                             detail += (detail.empty() ? "" : "; ") + warning.code + ": " + warning.message;

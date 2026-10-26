@@ -116,7 +116,7 @@ Operator make_ik_graph_from_model_operator() {
             info(buffer);
 
             IkSolveResult probe;
-            if (!solve_internal_ik(skeleton, constraint, rest_pose, probe)) {
+            if (!solve_internal_ik(skeleton, constraint, rest_pose, IkPole{}, probe)) {
                 std::string detail;
                 for (const IkSolveWarning &warning : probe.warnings) {
                     detail += (detail.empty() ? "" : "; ") + warning.code + ": " + warning.message;
