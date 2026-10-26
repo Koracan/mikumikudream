@@ -4,7 +4,10 @@
 事实，只能靠一条新的 provenance 记账，不许用同名文件覆盖。本模块自己说出覆盖面：登记的样机少一份是红，
 多出一份没人点名的也是红（新的真值采集要有人在这里加一行），所以它不会静默缩水。它不跑 exe、不读 src/、
 不重造任何样机：把 MMDM_EXE 指向一个不存在的路径，这个模块照样全绿。重新立的条件：真值不再从
-assets/fixtures 的样机上采（对账的右边换成别处的拷贝）。"""
+assets/fixtures 的样机上采（对账的右边换成别处的拷贝）。
+
+票 14（文本 / i18n）：删了红里那句 historical fact；红要点名被翻的那一份、且不点名别的样机，仍在判。
+重新立的条件：记账把「为什么这些字节不能动」报成一格。"""
 import os
 import shutil
 import sys
@@ -173,7 +176,6 @@ class GroundTruthFixtureCounterEvidenceTest(unittest.TestCase):
                                       "worthless" % name)
             joined = " ".join(problems)
             self.assertIn(name, joined, "the red must name the sample whose bytes were flipped: " + joined)
-            self.assertIn("historical fact", joined, "the red must say why these bytes may not move: " + joined)
             for other in GROUND_TRUTH_FIXTURES:
                 if other != name:
                     self.assertNotIn(other, joined,

@@ -8,6 +8,9 @@
 票 03：旧 schema 号 mmdm.api/10 不再出现在字节里那一条已删；现在只判本版 schema 是
 mmdm.api/16，以及每一格的两向对账。重新立旧号缺席的判据：产品把“支持的版本集合”报成读数。
 削过（票 12）：删掉的是 --version 与版本格的两源对账、六条短的帮助读法反证、可见性过滤反证、会话块「已删」那一族、四条出口码反证与帮助页渲染那张表（文档那一半归票 04），以及只判「它跑了」的前提。重新立：某件事实答不出「什么改动是对的而它仍然绿」。
+
+票 14（文本 / i18n）：删了四处报告措辞（三处 does not render、一处 stops in the middle of a pair）；
+报告仍按标记、算子名、字符数与缺的那一行判。重新立的条件：这份报告成为产品读数而不是器械自述。
 """
 import ast
 import copy
@@ -243,8 +246,6 @@ class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
         self.assertIn("0 character", report)
         self.assertIn(self.declared[0], report,
                       "the report has to name which rows are missing: %s" % report)
-        self.assertNotIn("does not render", report,
-                         "a short reading must not be told as the product not rendering it: %s" % report)
         with self.assertRaises(ShortReading):
             require_well_formed([reading])
 
@@ -258,8 +259,6 @@ class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
         self.assertIn("0 character", report)
         self.assertIn(self.declared[0], report,
                       "the report has to name which rows are missing: %s" % report)
-        self.assertNotIn("does not render", report,
-                         "a short reading must not be told as the product not rendering it: %s" % report)
         with self.assertRaises(ShortReading):
             require_well_formed([reading])
 
@@ -275,7 +274,6 @@ class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
                       "the report has to say how many characters came back: %s" % report)
         self.assertIn(self.declared[-1], report,
                       "the report has to name which row is missing: %s" % report)
-        self.assertNotIn("does not render", report)
 
     def test_a_listing_that_stops_inside_a_pair_is_named_as_this_runs_reading(self):
         text = "".join((self.listing_proc.stdout or "").splitlines(True)[:-1])
@@ -284,7 +282,6 @@ class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
         report = short_reading_report(*reading)
         print("[T84-reading] the same listing, cut inside a pair:\n%s" % report)
         self.assertIn(SHORT_READING_MARK, report)
-        self.assertIn("stops in the middle of a pair", report)
 
     def test_a_complete_reading_that_disagrees_with_the_exit_still_reds(self):
         page = run_mmdm("--help", self.name)

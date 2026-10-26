@@ -1,6 +1,8 @@
 """削过（票 05）：原来这里钉的是2 条英文句子断言（例如「profile.not_a_field is not a known profile field and is ignored (typo?」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 行数与键集合这一族（票 05 补判）：行数与计数留在原样 —— 它们判的是「读数少了一条」这件坏法，不是措辞（这一族只有一条退役拼法的出现次数删了）。profile 文档的键集合改成只判已声明字段在场，产品加一个字段不再红。
-票 20：又删了 11 条。①profile 文档的字段清单与数值（frame_rate 30 / substeps 2 / erp 0.2 / preroll 20,200…）是**一份手抄的第二个来源**：产品调一个物理参数它就红，而调参数是合法改动；字段清单由「缺一个字段是一个错误」那条从另一头判 ②notes 那三段散文只判措辞 ③「--profile <路径>」那条单独留着没有意义：本模块每一个 probe 都在传它 ④坏引用被拒四条收成一条（换了名字的那条），prose 的那几句没了 ⑤坏 schema / 版本过旧两条收成一条 ⑥越界值与负数两条是「缺字段」那条的另一个输入，删 ⑦preroll 的两个子字段必填、preroll 的读数那一条（钉 "preroll: blend_steps=20 hold_steps=200" 这句话与键集合）。产品若把 preroll 的拒绝写成答案里的格子，那一半可以按格子重新立。"""
+票 20：又删了 11 条。①profile 文档的字段清单与数值（frame_rate 30 / substeps 2 / erp 0.2 / preroll 20,200…）是**一份手抄的第二个来源**：产品调一个物理参数它就红，而调参数是合法改动；字段清单由「缺一个字段是一个错误」那条从另一头判 ②notes 那三段散文只判措辞 ③「--profile <路径>」那条单独留着没有意义：本模块每一个 probe 都在传它 ④坏引用被拒四条收成一条（换了名字的那条），prose 的那几句没了 ⑤坏 schema / 版本过旧两条收成一条 ⑥越界值与负数两条是「缺字段」那条的另一个输入，删 ⑦preroll 的两个子字段必填、preroll 的读数那一条（钉 "preroll: blend_steps=20 hold_steps=200" 这句话与键集合）。产品若把 preroll 的拒绝写成答案里的格子，那一半可以按格子重新立。
+
+票 14（文本 / i18n）：删了三处 built-in default 的散文 needle；「这一次跑的不是内置默认」与「builtin 这条拼法落到内置默认」由 profile.origin / named_file / name 三格判，未知名字被拒由 rc 与点名那个名字判。重新立的条件：拒绝那一侧也给出一格 source。"""
 import json
 import math
 import os
@@ -77,7 +79,6 @@ class ProfileResolutionTest(ProfileCase):
         self.assertEqual(data["profile"]["origin"], "exe-relative-profiles")
         self.assertTrue(data["profile"]["named_file"])
         self.assertEqual(data["profile"]["name"], "stable")
-        self.assertNotIn("built-in default", data["_stdout"])
 
     def test_env_profiles_dir_is_checked_before_the_executable_directory(self):
         def mutate(p):
@@ -100,11 +101,9 @@ class ProfileResolutionTest(ProfileCase):
         text = self.probe("res-unknown", "--synthetic", "three-modes", "--frames", "5", "--profile",
                           "does-not-exist-yet", expect_ok=False)
         self.assertIn("does-not-exist-yet", text)
-        self.assertNotIn("using the built-in default, NOT a named profile", text)
 
         data = self.probe("res-builtin-spelling", "--synthetic", "three-modes", "--frames", "5",
                           "--profile", "builtin")
-        self.assertIn("built-in default", data["_stdout"])
         self.assertEqual(data["profile"]["origin"], "builtin-default")
         self.assertFalse(data["profile"]["named_file"])
         self.assertEqual(data["run"]["steps"], expected_steps(5, 2))

@@ -3,7 +3,9 @@
 
 票 15：删了 5 条。git 给出意外形状那五条收成两条（不是仓库 / 输出不是两行），其余三条「git 不能跑」「锚不是树顶」「common dir 不叫 .git」是同一个「不猜」的第二个形状；「祖先链长度是 6」钉的是一个默认值，改深一层是合法改动；「第一个自动候选就是那个主检出」与「每条消息把主检出列在锚前」重复。重新立的条件：定位器多出一种会静默落到别的目录的坏法。
 
-第二轮（误咬表）：又删了 4 条（候选标签 main checkout 的措辞与顺序、git 的 rc=128/not a git repository、two lines、<anchor> 标签）。重新立的条件：定位多出一种只有消息文本能判的坏法。"""
+第二轮（误咬表）：又删了 4 条（候选标签 main checkout 的措辞与顺序、git 的 rc=128/not a git repository、two lines、<anchor> 标签）。重新立的条件：定位多出一种只有消息文本能判的坏法。
+
+票 14（文本 / i18n）：删了首个候选里 main checkout 那半句标注；解析出来的路径与「找到没找到」仍在判。重新立的条件：候选表成为机器消费的产品面。"""
 import contextlib
 import os
 import shutil
@@ -113,7 +115,6 @@ class WorktreeOutsideTheRepositoryTest(unittest.TestCase):
             self.assertEqual(gt.require_miku(anchor=self.wt),
                              os.path.join(self.main, ".dsh", "tda", "miku.pmx"))
             self.assertTrue(dsh_root.site(GROUND, anchor=self.wt).found)
-            self.assertIn("main checkout", dsh_root.site(GROUND, anchor=self.wt).candidates[0][0])
 
     def test_the_explicit_override_still_beats_the_main_checkout_candidate(self):
         explicit = os.path.join(self.base, "explicit")

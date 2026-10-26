@@ -10,6 +10,9 @@
 在两条用例里各判一遍（导线计数、另一条连接被读到、答案完整且归属自己、时间轴那几格）。正控与它的反证
 是同一个单位，所以反证并进各自的正控里；"这条判据的前提成立"那一族（算子声明、请求真的跑了、没被停住时
 判词点名前提、前提判词有牙齿）合成 setUpClass 的一次交接与一条自己的用例。
+
+票 14（文本 / i18n）：删了三条判词 needle（before the edit / did not follow / nobody named the appearance）；
+三处 problems 非空仍在判。重新立的条件：判词变成一格读数。
 """
 
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
@@ -258,7 +261,6 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
         stale = widget_readings_problems(step["before"], step["before"], step["before"]["state"])
         self.assertTrue(stale, "feeding the reading from **before** the edit back in is still green => that "
                                "criterion spins on nothing")
-        self.assertIn("before the edit", " ".join(stale))
         doctored = json.loads(json.dumps(step["after"]))
         doctored[WIDGET_OP]["time_view"]["end_frame"] = int(step["after"]["state"]["end_frame"]) + 1
         shifted = widget_readings_problems(step["before"], doctored, doctored["state"])
@@ -298,13 +300,11 @@ class TheWindowFollowsThePortTest(unittest.TestCase):
         named_but_still = handover_problems(step["before"], step["before"], 2)
         self.assertTrue(named_but_still, "a request string that named the appearance twice and did not hand the"
                                          " session over at all is still green")
-        self.assertIn("did not follow", " ".join(named_but_still))
         status_step = self.step_of("status")
         faked = json.loads(json.dumps(status_step["after"]))
         faked[WIDGET_OP]["handovers"] = int(status_step["before"][WIDGET_OP]["handovers"]) + 1
         moved = handover_problems(status_step["before"], faked, 0)
         self.assertTrue(moved, "a status request that handed the session over is still green")
-        self.assertIn("nobody named the appearance", " ".join(moved))
 
 
     def test_the_ordinary_answers_carry_no_widget_readings(self):

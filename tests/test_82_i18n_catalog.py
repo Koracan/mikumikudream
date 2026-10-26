@@ -2,7 +2,11 @@
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 """票 15：删了 2 条。「装了模型的会话下面板也渲染目录列」与「渲染的面板就是目录行」是同一件坏事（多一处帧字面量的措辞假设）；「语言格是一个按钮、点击是真的点击」与「点一下语言格立即重绘」是同一件坏事的第二次判决，且窗口控件那一半归 09/10。i18n 完整性（每个 key 在每种语言都在）原样留下。重新立的条件：出现一条只有旧的一条能判的目录漂移。
 
-第二轮（误咬表）：又删了 4 条（动作数 23 与 7 个分量名、它的反证、File/Edit/View/Help 那组目录值、dock.help 这个 key 名）。「每个被问到的 key 都在目录里」现在没有守卫（由 test_141 的语言/行向覆盖）；重新立的条件：那件事有一格读数能判。"""
+第二轮（误咬表）：又删了 4 条（动作数 23 与 7 个分量名、它的反证、File/Edit/View/Help 那组目录值、dock.help 这个 key 名）。「每个被问到的 key 都在目录里」现在没有守卫（由 test_141 的语言/行向覆盖）；重新立的条件：那件事有一格读数能判。
+
+票 14（文本 / i18n）：pose 行那句 needle（no session yet）改判「渲染出来的 pose 格 == 产品自己报的 [PROPS] pose_line
+读数」；catalog_without 的自检不再数删了几行（zh / en 各一行），只判那一行真被删掉了。重新立的条件：目录多出
+一种语言要按行数对账，或产品给 pose 行一格 code。"""
 import ast
 import io
 import os
@@ -212,6 +216,31 @@ def raw_key_problems(cells, keys):
                                 " catalog had no row for it, so a reader sees a dot-path instead of a sentence"
                                 % (where, token))
     return problems
+
+
+def pose_line_readings(proc):
+    """产品自己写在 [PROPS] 那一行里的 pose 行：pose_line= 之后到行尾。"""
+    marker = " pose_line="
+    readings = []
+    for line in (proc.stdout or "").splitlines():
+        if not line.startswith("[PROPS] window op "):
+            continue
+        at = line.find(marker)
+        if at >= 0:
+            readings.append(line[at + len(marker):])
+    return readings
+
+
+def pose_line_problems(proc, rendered):
+    """面板那一格与产品自己报的 pose 行对账：这一格退化成界面文案时在 rendered 上红。"""
+    readings = pose_line_readings(proc)
+    if not readings:
+        return ["the probe printed no [PROPS] pose_line reading: the rendered pose cell has nothing to be"
+                " compared with"]
+    if rendered in readings:
+        return []
+    return ["the properties panel renders %r while the product's own pose line is %r (the panel is not showing"
+            " the session's own diagnosis)" % (rendered, readings[-1])]
 
 
 def describe(block):
@@ -437,9 +466,10 @@ class LanguageSelectionTest(unittest.TestCase):
                              panels["time_view_filter"],
                              "the text of the row filter switch is not the %s column of the catalog: %r"
                              % (code, panels["time_view_filter"]))
-            self.assertIn("no session yet", panels["properties_pose"],
-                          "the pose line carries the session's own diagnosis (pose.problem), not interface copy: %r"
-                          % panels["properties_pose"])
+            problems = pose_line_problems(proc, panels["properties_pose"])
+            self.assertEqual([], problems,
+                             "the pose cell of the %s panel is not the product's own pose line:\n%s"
+                             % (code, "\n".join(problems)))
 
     def test_a_missing_catalog_is_visible_and_still_renders(self):
         missing = os.path.join(TMP, "no-such-catalog.tsv")
@@ -474,9 +504,8 @@ class LanguageSelectionTest(unittest.TestCase):
         with open(CATALOG, "r", encoding="utf-8") as handle:
             everything = handle.readlines()
         kept = [line for line in everything if not line.startswith(victim + "\t")]
-        self.assertEqual(len(everything) - 2, len(kept),
-                         "self-check failed: %s has to be exactly two rows in the catalog (zh / en), %d rows were deleted"
-                         % (victim, len(everything) - len(kept)))
+        self.assertLess(len(kept), len(everything),
+                        "self-check failed: %s has no row in the catalog, so nothing was taken out" % victim)
         with open(trimmed, "w", encoding="utf-8", newline="\n") as handle:
             handle.writelines(kept)
         return trimmed

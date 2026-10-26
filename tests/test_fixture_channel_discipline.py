@@ -6,6 +6,8 @@
 票 06（fixture-dsl）：删了 FixtureChannelDisciplineTest 里唯一跑 exe 的那一半 —— setUpClass 里那次 generate_fixtures --output-dir 与它读的那份 fresh manifest 都是「样机还能被重造」的产物，配方退场之后那条路不存在了（这条命令现在只按规格写，见 test_232 / test_233）。留下来的判据全部只读 assets/fixtures/manifest.json 这一份登记册：纪律的两向不变量、9 份历史负例的冻结值，以及 -nocam 两对、camera-only 与「没有一个 vmd 混装骨键与相机键」的字节事实。重新立的条件：登记册不再是通道纪律的唯一读源。
 三条反证一条没删，读法改成对着登记册的深拷贝：每一条都先确认原样的登记册干净，再改一格，要求 invariant 红、并且红里点名那份文件。反证落在判据的输入上（登记册副本），不在产品上。
 同一刀删了三个没有调用者的东西：_camera_rows、_documented_violations（它们读的是已随生成器退场的 README / disciplines 那张表）与 TICK / re 两个只为它们存在的名字，以及 NEW_FIXTURES、MMDM、WORK 三个服务那一半的常量。重新立的条件：那张表重新成为机器消费的产品面。
+
+票 14（文本 / i18n）：删了第三条反证里那句 measures the ik segment；那一份文件被点名、problems 非空仍在判。重新立的条件：不变量把不符的那处报成一格。
 """
 import copy
 import glob
@@ -275,8 +277,6 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
                                   "this invariant is empty")
         joined = " ".join(problems)
         self.assertIn(target, joined, "the red does not name the file whose declaration went wrong: " + joined)
-        self.assertIn("measures the ik segment", joined,
-                      "the red does not say which declaration does not match the content: " + joined)
         print("[INFO] counter-evidence 3: %s declares the ik segment and carries only bone -> %d red line(s): %s"
               % (target, len(problems), problems[0]))
 
