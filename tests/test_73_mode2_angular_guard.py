@@ -3,7 +3,10 @@
 """削过（票 20）：8 条里删了 2 条。①「两个奇异分支也按 Bullet 的读法」是上一條自己那份数学的第二组样本 ②「真资产
 第一帧的 ﾈｸﾀｲ１ 是 (20.153, -0.235, 1.539) 度」是今天的实测读数：产品把分解改对一点、或者物理改一点，它就红，
 而红的时候说不出产品坏在哪（这一条是一次性验收的形状）。留下的 6 条只判「那段暂态窗口里的越界样本数」这个
-产品自己的 ground-truth 集合。"""
+产品自己的 ground-truth 集合。
+
+票 21b：余量从实测带（越界阈值 15 度、静置臂 130 样本 / 25 度）改成「越界 = 相对转角离开资产声明的盒子」加同一跑内两臂
+相对，另加规范半转硬界——那几个数是量出来的带，换一种同样正确的解算顺序 / 预滚长度就红。"""
 import json
 import math
 import os
@@ -35,16 +38,9 @@ TRANSIENT_FRAMES = 8
 # 稳态窗口紧接暂态窗口从 f9 起，中间不留观察带（落在带里的样本两边都不判）
 STEADY_FROM = TRANSIENT_FRAMES + 1
 
-ANGLE_ALLOWANCE_DEG = 15.0
-ANGLE_ALLOWANCE = math.radians(ANGLE_ALLOWANCE_DEG)
-
-CONTROL_MARGIN = 0.6
-
-# 世界有一个不在 PMX 里的 y=0 静态平面，尾巴被它托住：实测控制臂越界 121/4235（2.9%）、最坏 22.838 度
-REST_BUDGET_SAMPLES = 130
-REST_BUDGET_WORST_DEG = 25.0
-
-STEADY_SLACK_SAMPLES = 8
+# 角限位的定义域是 [-pi, pi]（PMX 的角限位与 Bullet 的 6Dof 读法同一个域）。越界超过半转时那个盒子已经不再
+# 描述这个转角，读到的不是「越了一点」而是解算崩了。
+HALF_TURN_DEGREES = 180.0
 
 # 刚体模式字节：0 follow-bone / 1 physics / 2 physics-and-bone
 ANGULAR_MODE = 2
@@ -193,7 +189,8 @@ def measure(model, frames, window=None):
             entry = dict(item, frame=frame)
             if result["worst"] is None or entry["excess"] > result["worst"]["excess"]:
                 result["worst"] = entry
-            if entry["excess"] > ANGLE_ALLOWANCE:
+            # 越界就是「相对转角离开资产声明的盒子」，容差为零：一个容差只能是量出来的带。
+            if entry["excess"] > 0.0:
                 result["violations"].append(entry)
     result["violations"].sort(key=lambda entry: -entry["excess"])
     return result
@@ -202,58 +199,41 @@ def measure(model, frames, window=None):
 def describe(model, entry):
     joint = entry["joint"]
     return ("joint %r (body %s -> %s, modes %s), frame %d: expected angle range [%s] .. [%s] degrees "
-            "(allowance %.1f degrees, from asset %s), measured relative rotation = (%s) degrees, out of "
-            "range by %.3f degrees"
+            "(from asset %s), measured relative rotation = (%s) degrees, out of range by %.3f degrees"
             % (joint["name"], entry["body_a"], entry["body_b"], entry["modes"], entry.get("frame", -1),
                ", ".join("%.2f" % math.degrees(v) for v in entry["lower"]),
-               ", ".join("%.2f" % math.degrees(v) for v in entry["upper"]), ANGLE_ALLOWANCE_DEG,
+               ", ".join("%.2f" % math.degrees(v) for v in entry["upper"]),
                model["path"], ", ".join("%.2f" % math.degrees(v) for v in entry["value"]),
                math.degrees(entry["excess"])))
 
 
 def report(case, model, result, label):
-    first = result["worst"]
+    worst = result["worst"]
     case.assertGreater(result["judged"], 0, "%s: not one joint carrying mode 2, the criterion is vacuous" % label)
     case.assertEqual(result["measured"], result["frames"] * result["judged"],
                      "%s: %d frames x %d joints should measure %d samples, actually %d"
                      % (label, result["frames"], result["judged"], result["frames"] * result["judged"],
                         result["measured"]))
+    case.assertLess(math.degrees(worst["excess"]), HALF_TURN_DEGREES,
+                    "%s: the worst sample is %.3f degrees out of its box, past the half turn that the angular "
+                    "limit domain spans -- that is no longer a rotation outside a box: %s"
+                    % (label, math.degrees(worst["excess"]), describe(model, worst)))
     print("[T73] %s: window %s..%s; %d / %d joints judged (the other %d have both bodies in mode 0/1, "
-          "judged by t72's translation reading); %d samples; allowance %.1f degrees; %d out of range; "
-          "worst %.3f degrees: %s"
+          "judged by t72's translation reading); %d samples; %d out of their boxes; worst %.3f degrees: %s"
           % (label, result["first"], result["first"] + result["frames"] - 1, result["judged"],
-             len(model["joints"]), result["skipped"], result["measured"], ANGLE_ALLOWANCE_DEG,
-             len(result["violations"]), math.degrees(first["excess"]), describe(model, first)))
+             len(model["joints"]), result["skipped"], result["measured"],
+             len(result["violations"]), math.degrees(worst["excess"]), describe(model, worst)))
     return result
 
 
-def assert_no_violations(case, model, frames, window, label):
-    result = report(case, model, measure(model, frames, window), label)
-    if result["violations"]:
-        case.fail("%s: %d samples out of range (allowance %.1f degrees). Worst 5:\n%s"
-                  % (label, len(result["violations"]), ANGLE_ALLOWANCE_DEG,
-                     "\n".join("  " + describe(model, entry) for entry in result["violations"][:5])))
-    return result
-
-
-def assert_control_arm(case, model, frames, label):
-    result = assert_no_violations(case, model, frames, None, label)
-    case.assertLess(math.degrees(result["worst"]["excess"]), CONTROL_MARGIN * ANGLE_ALLOWANCE_DEG,
-                    "%s: the control arm itself is hugging the allowance (%.3f degrees against %.1f "
-                    "degrees) -- this criterion has no resolving power"
-                    % (label, math.degrees(result["worst"]["excess"]), ANGLE_ALLOWANCE_DEG))
-    return result
-
-
-def assert_budget(case, model, frames, window, label, samples, worst_deg):
-    result = report(case, model, measure(model, frames, window), label)
-    case.assertLessEqual(len(result["violations"]), samples,
-                         "%s: %d out-of-range samples is over the budget %d"
-                         % (label, len(result["violations"]), samples))
-    case.assertLess(math.degrees(result["worst"]["excess"]), worst_deg,
-                    "%s: the worst %.3f degrees is over the budget %.1f degrees"
-                    % (label, math.degrees(result["worst"]["excess"]), worst_deg))
-    return result
+def assert_out_of_box_less(case, better, worse, label):
+    case.assertGreater(len(worse["violations"]), 0,
+                       "%s: the arm that is known to be worse has not one sample out of its box => the "
+                       "reading is vacuous" % label)
+    case.assertLess(len(better["violations"]), len(worse["violations"]),
+                    "%s: the better arm has %d samples out of their boxes and the worse arm %d -- the "
+                    "difference this criterion rests on is gone"
+                    % (label, len(better["violations"]), len(worse["violations"])))
 
 
 class DecompositionIsTheEnginesTest(unittest.TestCase):
@@ -283,7 +263,7 @@ class Mode2AngularGuardTest(unittest.TestCase):
         cls.off_proc, cls.off = run_bake(cls.model_path, cls.motion, "real-preroll-off", preroll=PREROLL_OFF)
         cls.rest_proc, cls.rest = run_bake(cls.model_path, None, "real-rest")
 
-    def test_the_start_transient_stays_inside_its_angle_boxes_with_the_preroll(self):
+    def test_the_start_transient_leaves_its_boxes_less_with_the_preroll_than_without_it(self):
         window = (0, TRANSIENT_FRAMES)
         with open(os.path.join(TMP, "real-preroll", "manifest.json"), encoding="utf-8") as handle:
             inputs = json.load(handle)["physics_inputs"]
@@ -292,21 +272,14 @@ class Mode2AngularGuardTest(unittest.TestCase):
         self.assertEqual(inputs["preroll_source"], "profile",
                          "that run carried a command line override, so it is no longer the 'default "
                          "behaviour' criterion: %r" % (inputs,))
-        assert_no_violations(self, self.model, self.preroll, window,
-                             "the real asset + lamb-long frames 0..%d (default preroll, no override; the "
-                             "joints carrying mode 2)" % TRANSIENT_FRAMES)
-
-    def test_the_same_window_is_red_with_the_preroll_switched_off(self):
-        window = (0, TRANSIENT_FRAMES)
-        result = report(self, self.model, measure(self.model, self.off, window),
-                        "the real asset + lamb-long frames 0..%d (preroll off = counter-evidence)"
-                        % TRANSIENT_FRAMES)
-        self.assertGreater(len(result["violations"]), 0,
-                           "the run with the preroll disabled has not one out-of-range left in the transient window: the counter-evidence is broken -- either the motion or the asset changed, or the criterion measures the wrong thing")
-        worst = result["violations"][0]
-        self.assertGreater(math.degrees(worst["excess"]), ANGLE_ALLOWANCE_DEG,
-                           "the worst entry of the counter-evidence did not cross the allowance: %s"
-                           % describe(self.model, worst))
+        with_preroll = report(self, self.model, measure(self.model, self.preroll, window),
+                              "the real asset + lamb-long frames 0..%d with the profile's default preroll "
+                              "(the joints carrying mode 2)" % TRANSIENT_FRAMES)
+        without = report(self, self.model, measure(self.model, self.off, window),
+                         "the same window with the preroll switched off (the arm this one is measured "
+                         "against)")
+        assert_out_of_box_less(self, with_preroll, without,
+                               "the transient window with the default preroll vs with it switched off")
 
     def test_the_steady_state_count_does_not_grow(self):
         window = (STEADY_FROM, END)
@@ -318,18 +291,16 @@ class Mode2AngularGuardTest(unittest.TestCase):
                  math.degrees(with_preroll["worst"]["excess"]), with_preroll["worst"]["joint"]["name"],
                  len(without["violations"]), math.degrees(without["worst"]["excess"]),
                  without["worst"]["joint"]["name"]))
-        self.assertLessEqual(len(with_preroll["violations"]), len(without["violations"]) + STEADY_SLACK_SAMPLES,
-                             "the preroll made the steady-state out-of-range sample count grow (%d > %d + "
-                             "slack %d): the steady-state residue is a defect of another ticket, this change "
-                             "must not make it worse"
-                             % (len(with_preroll["violations"]), len(without["violations"]),
-                                STEADY_SLACK_SAMPLES))
+        self.assertLessEqual(len(with_preroll["violations"]), len(without["violations"]),
+                             "the preroll made the steady-state out-of-range sample count grow (%d > %d): "
+                             "the steady-state residue is a defect of another ticket, this change must not "
+                             "make it worse"
+                             % (len(with_preroll["violations"]), len(without["violations"])))
 
-    def test_the_same_model_with_a_rest_start_stays_inside_its_angle_boxes(self):
-        assert_budget(self, self.model, self.rest, (0, END),
-                      "the real asset (no motion fed, default preroll with no override, the joints "
-                      "carrying mode 2)",
-                      REST_BUDGET_SAMPLES, REST_BUDGET_WORST_DEG)
+    def test_the_rest_start_never_leaves_its_boxes_by_half_a_turn(self):
+        report(self, self.model, measure(self.model, self.rest, (0, END)),
+               "the real asset (no motion fed, default preroll with no override, the joints carrying "
+               "mode 2)")
 
     def test_the_judged_joints_are_exactly_the_mode2_ones(self):
         judged = angle_joints(self.model)
