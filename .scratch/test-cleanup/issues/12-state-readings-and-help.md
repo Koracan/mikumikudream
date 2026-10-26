@@ -5,7 +5,7 @@
 **Status:** ready-for-agent
 **Type:** task
 **Worktree:** `.dsh/wt/tc12`（branch `test-cleanup/12-readings`）
-**Files:** `tests/test_123_session_state_shape.py`、`tests/test_125_the_readings_are_their_own_operators.py`、`tests/test_122_operator_answer_carries_data.py`、`tests/test_88_viewport_entries.py`、`tests/test_83_operator_declarations.py`、`tests/test_67_help_is_visible.py`、`tests/test_87_gui_entries.py`、`tests/test_141_the_command_line_declares_its_answers.py`。其它 `tests/*`、`src/` 禁止改。
+**Files:** `tests/test_123_session_state_shape.py`、`tests/test_125_the_readings_are_their_own_operators.py`、`tests/test_122_operator_answer_carries_data.py`、`tests/test_88_viewport_entries.py`、`tests/test_83_operator_declarations.py`、`tests/test_67_help_is_visible.py`、`tests/test_87_gui_entries.py`、`tests/test_141_the_command_line_declares_its_answers.py`、`tests/window_ledger.py`（验收时补：test_125 那一条宿主理由跟着本票改）。其它 `tests/*`、`src/` 禁止改。
 **Depends on:** 无
 
 - §2.1 test_123：删格序（missing/extra 留）与谓词自检；§2.2 test_125：删"恰好五个"、timing 配对自检、state 家族同义反复，改手抄 `per_reading` 为从声明表取族；§2.3 test_122：`stdout.count('"data"')` 改成解析 JSON。
@@ -70,10 +70,22 @@
 - P5（test_83）：今天那份 unit 输出数出 60 条 `[ ok ] ` 行（绿）；少一条即红；把汇总那句改成 `checks: 60/60` 后仍是 60 条 → 新写法绿、旧写法（`"60/60 检查通过"` 针）红。
 - P6（test_87 的布局前提）：入口表 11 个入口、77 条参数（24 个不同名字），前提只读这张表；把同一批名字按"两个参数印在同一行"的合法渲染排出来，以长名字开头的行数从 22 掉到 21，而前提的数不动。
 
+### 收尾两处（验收时补，同一分支）
+
+1. `tests/window_ledger.py` 的 `WINDOWLESS_HOST_MODULES["test_125_the_readings_are_their_own_operators"]`：开头 "the five named readings are asked through the" 改成 "the named readings the declaration table carries are asked through the"——本票不再数五个，理由只说现在还在的那一面（两个面 + 每条 bracket 的 phases 账）。剩下的照旧：ONE session / one mmdm.exe 是这张表每一行要说的契约数（一次启动、不建窗口），不是清单数。看这张表的判据是自检档的 `tests/test_run_all_cold_start_budget.py`（`run_all.host_distribution_problems()`），它对理由只要求非空、模块真在、不在冷启预算表里；改后那条判据绿（读数见下）。
+2. `tests/test_122_operator_answer_carries_data.py` 的 `import copy` 删掉：AST 扫过（`build/test-tmp/t12-proof/copy_check.py`），`copy` 只在第 5 行的 `Import` 节点出现一次，没有任何 `Name` / `Attribute` 读者；全文里 "copy" 也只命中那一行。
+
+### 收尾两处的读数与反证
+
+- 改前（这一趟的起点，20f2a3a5，工作树只差这两处）：上面那三趟 `cases=70` 已在这里；这一趟改成票面写明的 `test_122_operator*`（不再把隔壁的 `test_122_the_beat_clock_keeps_its_schedule` 带进来），所以是 65 条。
+- `mise run build`（无编译请求，exe 未变 `57282ed6…`）后两趟：`20261026T153059Z-pattern-j2.txt` / `20261026T153239Z-pattern-j2.txt` → 每趟 `cases=65 passed=65 failed=0 errored=0 skipped=0 unknown=0 => green`。
+- `window_ledger` 那一边的自检读数：`mise run test --no-build --pattern 'test_run_all_cold_start_budget*' -j 2` → `20261026T153300Z-pattern-j2.txt`，`cases=5 passed=5 => green`；读到那一行的是 `HostDistributionTableTest.test_the_two_tables_cover_the_budget_table_both_ways`（`run_all.host_distribution_problems()`）与 `BudgetTableShapeTest.test_the_table_itself_has_no_problems`（它下面也调同一条）。
+- 反证（`build/test-tmp/t12-proof/ledger_proof.py`，只读这张表并调同一个判定函数）：改后那一条理由 `host_distribution_problems(...) == []`，`"five" in reason` 是 False；把同一条理由换成空白，同一个判定函数点名 `test_125…: the reason is empty […]` —— 这条判据仍有牙齿，它只要求"非空 + 模块真在 + 不在冷启预算表里"，不读理由里的数字。
+- `import copy`：`build/test-tmp/t12-proof/copy_check.py`（AST）在 `tests/test_122_operator_answer_carries_data.py` 里只找到第 5 行那一个 `Import` 节点，没有 `Name` / `Attribute` 读者；全文 "copy" 也只命中那一行。删后 `test_122_operator_answer_carries_data` 的 4 条用例在 65 条那一趟里绿。
+
 ### 未决
 
-- `tests/window_ledger.py:706` 的预算理由还写着 "the five named readings"，本票不再数五个。该文件不在本票 Files 里，没动。
 - 反证 P2 的第六个读数用了一个今天的器械不认的 `when`：`tests/instrument_self_report.py` 的 `WHEN_TOKENS` 是闭集，产品真要长第六族，那份读者也得跟着扩，它不在本票 Files 里。
 - test_123 的"红臂"从此只在票面注入表里（上面 P1）；模块里留的是控制臂与"每个答案恰好是声明的那几格"。
 - `test_122_the_beat_clock_keeps_its_schedule` 被 `test_122*` 带进这一趟（不是本票文件）：它的整段读数是时间读数，每趟都不同（这趟 51.5s→53.1s、槽位计数与滞后都变了），没有判据因此红。
-- test_122 的 `import copy` 在本模块里本来就没有读者（改前也没有），归票 20，没顺手删。
+- 收尾那两处之前，`import copy` 与 `window_ledger.py` 的那句都留在原处（前者归票 20、后者不在 Files 里），这一趟一并清掉了。
