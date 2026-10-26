@@ -45,10 +45,11 @@ std::vector<OperatorParam> render_frame_params() {
          " the session's own display switches, so it refuses --axes by name instead of ignoring it",
          "", ParamType::Switch, kWayExecute},
         {"bones", false,
-         "draw the selected model's skeleton over it, a circle at a joint that cannot translate and a"
-         " square at one that can (both facing the camera), the IK targets and the selected bone"
-         " (default off); the headless entry only: the interactive entry draws the session's own display"
-         " switches, so it refuses --bones by name instead of ignoring it",
+         "draw the selected model's bone overlay: one marker per bone, a circle for a bone that cannot"
+         " translate and a square for one that can (both facing the camera), a line to each child and the"
+         " IK bone's gap filled (default off), and the gpu renderer is the only one that draws it, so the"
+         " cpu renderer refuses --bones on by name; the headless entry only: the interactive entry draws"
+         " the session's own display switches, so it refuses --bones by name instead of ignoring it",
          "", ParamType::Switch, kWayExecute},
         {"output", true, "where the PNG is written (an empty path writes nothing); both entries write it", "",
          ParamType::Text, kWayInvoke | kWayExecute},
@@ -68,6 +69,20 @@ std::string render_frame_answer_line(const FrameImageOutcome &outcome) {
            outcome.backend + "\" adapter=\"" + outcome.adapter + "\"";
 }
 
+namespace {
+
+std::string not_a_switch(const char *name, const std::string &given) {
+    return std::string("render_frame takes ") + switch_expectation() + " for --" + name + ", and '" + given +
+           "' is not one of them; nothing was done";
+}
+
+std::string the_switch_given(const Params &params, const char *name) {
+    const auto at = params.find(name);
+    return at == params.end() ? std::string() : at->second;
+}
+
+} // namespace
+
 std::string render_frame_display_options(const Params &params, cpu_render::DisplayOptions *out) {
     struct One {
         const char *name;
@@ -76,21 +91,29 @@ std::string render_frame_display_options(const Params &params, cpu_render::Displ
     };
     //   缺省就是显示声明那一份（这里不写第二份缺省）：点了名的开关才把那一格换成点名的值。
     *out = cpu_render::DisplayOptions();
-    const One cells[] = {{"gizmo", &out->gizmo, Switch::On},
-                         {"grid", &out->grid, Switch::On},
-                         {"axes", &out->axes, Switch::On},
-                         {"bones", &out->bones, Switch::Off}};
+    const One cells[] = {
+        {"gizmo", &out->gizmo, Switch::On}, {"grid", &out->grid, Switch::On}, {"axes", &out->axes, Switch::On}};
     for (const One &one : cells) {
-        const auto at = params.find(one.name);
-        const std::string given = at == params.end() ? std::string() : at->second;
+        const std::string given = the_switch_given(params, one.name);
         Switch value = one.unspoken;
-        if (!parse_switch_or_default(given, one.unspoken, &value)) {
-            return std::string("render_frame takes ") + switch_expectation() + " for --" + one.name + ", and '" +
-                   given + "' is not one of them; nothing was done";
-        }
+        if (!parse_switch_or_default(given, one.unspoken, &value))
+            return not_a_switch(one.name, given);
         *one.cell = value == Switch::On;
     }
     return {};
+}
+
+std::string render_frame_bones(const Params &params, const std::string &renderer) {
+    const std::string given = the_switch_given(params, "bones");
+    Switch asked = Switch::Off;
+    if (!parse_switch_or_default(given, Switch::Off, &asked))
+        return not_a_switch("bones", given);
+    //   骨骼叠加层只有 gpu 渲染器画：cpu 渲染器是渲染下限，不知道这一层存在，--bones on 落到它身上是具名拒绝。
+    //   --bones off 什么都不要求，落到哪个渲染器上都照收。
+    if (asked == Switch::Off || renderer != cpu_render::kCpuRendererName)
+        return {};
+    return "render_frame: the cpu renderer does not draw a bone overlay, so --bones on asks this run for a layer"
+           " that renderer never draws; nothing was done";
 }
 
 } // namespace render

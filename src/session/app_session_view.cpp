@@ -113,12 +113,6 @@ AppSession::AppViewport AppSession::assemble_viewport() {
     request.frame = result.frame;
     request.width = viewport_width_;
     request.height = viewport_height_;
-    //   骨骼叠加层那个开关与选中项都读会话自己那一份：装配只照着它们生成本批要交出去的那一条线。
-    request.bones = display_.bones;
-    request.selected_model = gizmo_.has_session() ? gizmo_.selection().model : 0;
-    request.selected_bones = selected_bone_indices();
-    request.selected_bone = selected_bone_index();
-    request.device_pixel_ratio = viewport_pixel_ratio_;
     result.scene = assemble_viewport_scene(request, *session_, &resident_assembly_);
     if (!result.scene.ok) {
         result.problem = result.scene.error;
@@ -326,13 +320,6 @@ AppOutcome AppSession::note_viewport_ledger(std::size_t uploads, const std::stri
                        " created_index_buffers=" + std::to_string(facts.created_index_buffers) +
                        " created_material_buffers=" + std::to_string(facts.created_material_buffers) +
                        " created_world_line_buffers=" + std::to_string(facts.created_world_line_buffers) +
-                       " bone_overlay_rebuilds=" + std::to_string(facts.bone_overlay_rebuilds) +
-                       " bone_overlay_vertices=" + std::to_string(facts.bone_overlay_vertices) +
-                       " bone_overlay_budget=" + std::to_string(facts.bone_overlay_budget) +
-                       " bone_overlay_drawn_bones=" + std::to_string(facts.bone_overlay_drawn_bones) +
-                       " bone_overlay_filtered_bones=" + std::to_string(facts.bone_overlay_filtered_bones) +
-                       " bone_overlay_selected_bones=" + std::to_string(facts.bone_overlay_selected_bones) +
-                       " bone_overlay_selected_bone=" + std::to_string(facts.bone_overlay_selected_bone) +
                        " uploaded_vertex_bytes=" + std::to_string(facts.uploaded_vertex_bytes) +
                        " uploaded_index_bytes=" + std::to_string(facts.uploaded_index_bytes) +
                        " skipped=" + answered.skipped;
@@ -722,14 +709,15 @@ AppOutcome AppSession::toggle_panel(AppPanel panel, const std::string &action) {
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::render_display(const cpu_render::DisplayOptions &wanted, const std::string &action) {
+AppOutcome AppSession::render_display(const cpu_render::DisplayOptions &wanted, bool bones, const std::string &action) {
     AppOutcome outcome = begin("render_display", action);
     display_ = wanted;
+    bones_ = bones;
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message = "display: gizmo=" + std::string(display_.gizmo ? "on" : "off") +
                       " grid=" + (display_.grid ? "on" : "off") + " axes=" + (display_.axes ? "on" : "off") +
-                      " bones=" + (display_.bones ? "on" : "off");
+                      " bones=" + (bones_ ? "on" : "off");
     return finish(std::move(outcome));
 }
 

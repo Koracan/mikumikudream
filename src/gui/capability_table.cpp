@@ -105,7 +105,7 @@ const std::vector<CapabilityRow> &capability_table() {
                     {"view.axes_switch", "render_display", CapabilityTrigger::MenuRow, "mmdm_action_view_axes",
                      "the three world axes can be switched on and off for the viewport, and the menu row is ticked from that same cell: the same render_display row, with the axes switch"},
                     {"view.bone_overlay", "render_display", CapabilityTrigger::MenuRow, "mmdm_action_view_bones",
-                     "the bone overlay of the selected model - a cross on each joint, the parent-child links, the IK targets and the selected bone - can be switched on and off for the viewport and is off unless somebody names it: the same render_display row, with the fourth display switch"},
+                     "the bone overlay of the selected model - one marker per bone, a circle for a bone that cannot translate and a square for one that can, a line to each child and the IK bone's gap filled, drawn by the gpu renderer - can be switched on and off for the viewport and is off unless somebody names it: the same render_display row, with the fourth display switch"},
                     {"ui.switch_language", "set_language", CapabilityTrigger::WindowCell, "mmdm_statusbar_language",
                      "clicking the language cell in the status bar puts the window into the other language and redraws its titles, menus and panels in place: set_language takes the language's code"},
     };

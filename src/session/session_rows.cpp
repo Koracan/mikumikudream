@@ -582,6 +582,7 @@ OperatorResult run_render_display(SessionMarker &marker, const Params &params, c
         return the_refusal(early);
     AppSession &session = the_session(marker);
     cpu_render::DisplayOptions wanted = session.display_options();
+    bool bones = session.bones();
     mmdm::Switch value = mmdm::Switch::On;
     if (a_named_switch(params, "gizmo", &value))
         wanted.gizmo = value == mmdm::Switch::On;
@@ -590,8 +591,8 @@ OperatorResult run_render_display(SessionMarker &marker, const Params &params, c
     if (a_named_switch(params, "axes", &value))
         wanted.axes = value == mmdm::Switch::On;
     if (a_named_switch(params, "bones", &value))
-        wanted.bones = value == mmdm::Switch::On;
-    return the_answer(session, "render_display", SessionLibraryDoor::render_display(session, wanted), surface);
+        bones = value == mmdm::Switch::On;
+    return the_answer(session, "render_display", SessionLibraryDoor::render_display(session, wanted, bones), surface);
 }
 
 //   一行一行的寻址：这一格收的是一串身份（row_model 给出的那一串），它说的是"哪一行"，不是"第可见几行"。

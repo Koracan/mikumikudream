@@ -21,9 +21,13 @@ extern const char *const kRenderFrameSummary;
 struct FrameImageOutcome;
 std::string render_frame_answer_line(const FrameImageOutcome &outcome);
 
-//   四个显示开关（gizmo / grid / axes / bones）那一段：值由开关那个类型读（core/switch.h）。
+//   显示声明那三个开关（gizmo / grid / axes）那一段：值由开关那个类型读（core/switch.h）。
 //   空串 = 认了（*out 写好了）；非空 = **一句**具名理由（这一句就是那一次拒绝的全部说法）。
 std::string render_frame_display_options(const Params &params, cpu_render::DisplayOptions *out);
+
+//   --bones 不在显示声明里：它问的是这一跑要不要求骨骼叠加层，而画得了它的只有 gpu 渲染器。
+//   renderer 是这一跑点名（或缺省）的渲染器名。空串 = 认了；非空 = **一句**具名理由。
+std::string render_frame_bones(const Params &params, const std::string &renderer);
 
 } // namespace render
 } // namespace mmdm

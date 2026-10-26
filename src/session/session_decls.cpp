@@ -450,15 +450,17 @@ const std::vector<SessionDecl> &session_decls() {
               " not naming it leaves the switch as it is; name at least one of the four",
               "", "", false, kWayInvoke, ParamType::Switch},
              {"bones",
-              "on = draw the selected model's skeleton over it (a circle at a joint that cannot"
-              " translate and a square at one that can, both facing the camera, the IK targets and the"
-              " selected bone), off = leave that layer out (it is off unless somebody names it), and"
-              " not naming it leaves the switch as it is; name at least one of the four",
+              "on = draw the selected model's bone overlay (one marker per bone - a circle for a bone"
+              " that cannot translate, a square for one that can, both facing the camera - a line to"
+              " each child and the IK bone's gap filled), off = leave that layer out (it is off unless"
+              " somebody names it), and not naming it leaves the switch as it is; the gpu renderer draws"
+              " it, the cpu renderer does not; name at least one of the four",
               "", "", false, kWayInvoke, ParamType::Switch},
          },
          "switch the four display switches - the handles over the selected bone, the world grid, the"
-         " world axes and the bone overlay of the selected model - which is what drawing a frame looks"
-         " like and not what the edit data is: render_display(gizmo, grid, axes, bones), where naming none"
+         " world axes and the bone overlay of the selected model (the gpu renderer draws that one) -"
+         " which is what drawing a frame looks like and not what the edit data is:"
+         " render_display(gizmo, grid, axes, bones), where naming none"
          " of them is refused. It changes a way of looking, not the edit data: not one entry of the undo"
          " stack, not one byte of the project file",
          SessionDeclKind::Action,

@@ -1,8 +1,8 @@
 #include "session/selection.h"
 #include "core/env.h"
 
-#include "cpu_render/bone_marker.h"
 #include "io/json_writer.h"
+#include "session/bone_overlay.h"
 
 #include <algorithm>
 #include <cmath>
@@ -225,7 +225,7 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         candidate.name = bone.name;
         candidate.pickable = the_bone_can_be_handled(model, i);
         //   标记在屏幕上恒定的那个半径：画那一份读的也是它，于是"画出来的"与"点得到的"是同一个数。
-        candidate.marker_radius = cpu_render::kBoneMarkerRadiusLogicalPixels;
+        candidate.marker_radius = bone_overlay::kOuterRadiusLogicalPixels;
         candidate.marker_reach = candidate.marker_radius;
         const Mat4 &world = eval.bones[i].world;
         candidate.joint = Vec3{world.m[3], world.m[7], world.m[11]};

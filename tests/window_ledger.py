@@ -540,12 +540,6 @@ WINDOW_COLD_START_BUDGETS = {
         " started with the two counter-proof injections (each of those two cells is read once per process, so"
         " they cannot ride along with the plain launch). 3 is what the worker's own counter reads: every"
         " counter-proof of that module besides those two is arithmetic over readings the worker builds itself"),
-    "test_189_the_bone_overlay_of_the_selected_model": (2, "the overlay in the picture: TWO windows, and"
-        " no two of them can share one - the switch is turned once per window and the picture is written at"
-        " the end of that window, so the arm that shows the layer and the arm that has it switched off are"
-        " two runs of their own. Everything else this module reads is the command line program (the"
-        " offscreen frame that follows the switch, the 200-bone model's budget and the model over it), and"
-        " that program does not link Qt, so those arms cost this row no window"),
     "test_193_the_ik_graph_comes_from_the_model": (1, "ONE launch of the window program, and it cannot be"
         " shared with anything: the whole window route is one offscreen python entry that presses the menu row,"
         " grabs an IK handle on the viewport's own pixels and saves project files between the steps, so every"
@@ -976,11 +970,6 @@ WINDOW_HOST_REASONS = {
         " has to be its own launch because the profile is chosen when the session is created. Every key number"
         " is read from the VMD bytes the window itself bakes, which is the command line program's operator and"
         " costs this row no window",
-    "test_189_the_bone_overlay_of_the_selected_model": "[window-run] what starts a window here is the"
-        " picture the overlay is read in: the two arms read the viewport's own pixels out of a real window's"
-        " screenshot and the window's own upload ledger, and neither exists on a host that draws no frame."
-        " The switch, the offscreen frame that follows it and the budget are read on the command line"
-        " program, which costs this row no window",
     "test_195_the_keymap_and_the_window_key": "[window-run] what it judges is this window's own key entry:"
         " which widget holds the keyboard (the focus widget's own name, and how many characters the console's"
         " input line holds before and after a key), which menu item a combination lands on, whether that menu"
