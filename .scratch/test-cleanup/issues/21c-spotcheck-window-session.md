@@ -30,9 +30,11 @@
 | `20261026T154516Z` | 改后第 1 趟（55.6 s） | 92 | 92 | 0 | 0 |
 | `20261026T154816Z` | 改后第 2 趟 | 92 | 92 | 0 | 0 |
 | `20261026T154920Z` | 改后第 3 趟 | 92 | 92 | 0 | 0 |
+| `20261026T155243Z` | 提交之后（`b9e25922`，dirty=no） | 92 | 92 | 0 | 0 |
 
 - 改前改后计数完全一致：没有哪一条因为被改写换了 verdict，删掉的断言也没让哪条用例变空（每条仍判 rc / 具名格 / 盘上产物 / 同一跑的另一臂）。
 - 落地改动的用例（都 pass）：`test_113` 的 `test_every_face_of_each_run_reads_the_mode_that_run_asked_for` 与 `test_the_refusal_names_the_value_it_got_and_both_legal_names_and_does_nothing`；`test_153` 的 `test_choosing_gpu_is_refused_and_the_cell_stays_where_it_was` 与 `test_gpu_is_a_named_refusal_and_leaves_no_file`；`test_195` 的 `test_the_table_carries_the_three_rows_and_the_menu_carries_the_same_combination`；`test_102` 的 `test_an_ordinary_answer_carries_no_phase_block` 与 `test_the_names_are_the_ones_the_declaration_declares`；`test_124` 的 `test_the_two_window_actions_are_refused_by_name_and_do_nothing`；`test_127` 的两条 `TheCounterProofTest`；`test_134` 的 `test_the_front_end_without_an_interface_layer_reports_one_table` 与 `test_the_second_table_says_which_block_every_request_of_that_layer_answers_with`；`test_92_limits_and_preferences` 的 `test_all_three_limits_are_reported_where_a_client_can_read_them`、`test_the_status_bits_are_there_and_agree_with_the_measured_time`、`test_the_whole_response_arrived_and_is_one_json_object`；`test_98_mcp_can_act` 的 `test_every_verb_that_needs_an_argument_refuses_a_call_with_no_arguments`。
+- 前三趟跑在未提交的树上（verdict 行记 dirty=yes，树号仍是 `c01c5f83`），第四趟跑在提交后的树上（`b9e25922`、dirty=no）：字节没变，读数一样。
 - 本票只跑了 pattern：快档、全量档、自检档都没跑（票只要求 pattern）。
 
 ### 反证
