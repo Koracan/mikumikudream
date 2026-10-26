@@ -14,7 +14,7 @@
 
 ## 结论
 
-一句话：这两个模块没有 `tests/*.cpp` 见证 —— §11 的定位错了。两份模块的几何全部来自产品自报的读数（`pixel_of` 的像素、`time_view` 的 `px_per_frame` / `x` / `line_x`），唯一抄了今天实现里那个数的是 `test_194` 的 `DEFAULT_ZOOM = 8`。它已改成同一次跑内"第一份会话自己的默认 vs 第二份会话"的两臂之差；`test_160` 一处几何也没抄，不改。
+一句话：这两个模块没有 `tests/*.cpp` 见证 —— §11 的定位错了。两份模块的几何全部来自产品自报的读数（`pixel_of` 的像素、`time_view` 的 `px_per_frame` / `x` / `line_x`），唯一抄了今天实现里那个数的是 `test_194` 的 `DEFAULT_ZOOM = 8`。它已改成同一次跑内"第一份会话自己的默认 vs 第二份会话"的两臂之差；`test_160` 一处几何也没抄，判据不改（只把它 `pixel()` docstring 里那句过头的话改对，见 §2b）。
 
 ## 0. 前提纠正：这两份模块没有 `tests/*.cpp` 见证
 
@@ -30,13 +30,13 @@
 | 2 | `test_160` L49 | `EMPTY_PIXEL = (20.0, 20.0)` | 输入 + 前提。本次读数：pivot 像素 `(349, 474.15036)`、视口 698x543，两点相距 560.8 px；手柄线段最长 90 px，所以这个点离任何手柄至少 470.8 px，远在 8 px 容差之外 —— 它是"空处"，不是边界实测值 | 留（重钉法见未决 2） |
 | 3 | `test_160` L50 | `DRAG_PIXELS = 20.0` | 输入幅值，只用来"移动过"，不与任何容差比 | 留 |
 | 4 | `test_160` L144-155 / L172-189 | 按下点 = `pixel_of` 的像素 | 产品自报的读数。手柄线段起点就是 pivot 的像素（`src/session/gizmo.cpp` L640 `candidate.screen_a = out.pivot_screen`），按下的点就是 pivot（未吸附时距离 0、吸附后 0.0496 px），8 px 容差没参与判定。产品换一种同样正确的选点实现，这一臂仍绿（它按的是产品自己说的那个像素） | 留 |
-| 5 | `test_160` L75-77 | `pixel()` 的 0.1 吸附 | 捕获侧取整，不是阈值。探针印 `%.9g`（实测 `pixel=(349,474.15036)`），它 docstring 说的"那一格一直是一位小数"今天不成立；吸附只把按下点挪 0.0496 px（到 pivot 0.0496 px），仍远在 8 px 内 | 留（未决 1） |
+| 5 | `test_160` L75-78 | `pixel()` 的 0.1 吸附 | 捕获侧取整，不是阈值。探针印 `%.9g`（实测 `pixel=(349,474.15036)`），它 docstring 原来说的"那一格一直是一位小数 / 落在几何判定的边界上"今天不成立；吸附只把按下点挪 0.0496 px（到 pivot 0.0496 px），仍远在 8 px 内 | 留（判据不动，只把 docstring 改对；见 §2b） |
 | 6 | `test_194`（改前 L165-166） | `DEFAULT_ZOOM = 8` | 今天实现量出来的：等于 `src/gui/time_view.h` L141 的 `kDefaultPxPerFrame`（`time_view.cpp` L519 / L596 在换会话 / 摘会话时写回它）。`docs/`（含 glossary / ADR）只说缩放是窗口私有的状态、不给数；算子声明（`src/gui/interface_input_operators.cpp` L1226-1234）只承诺 "a new session puts them back to their defaults"，`zoom` 那一格写 "pixels per whole frame, a whole number above zero"、没有默认值；不来自夹具资产 | 改（见 §2） |
 | 7 | `test_194` L617-623 | "靠左约四分之一"的带 `offset > 0 && offset <= columns // 2` | 规范界：产品按 `frame - max(1, columns/4)` 落点（`src/gui/time_view.cpp` L954），带比产品规则宽（columns/3、columns/5 也在带内），只判"落在左半边、且不是最左一格" | 留 |
 | 8 | `test_194` | 列几何：同行两格 x 差 == 帧差 × `px_per_frame`；游标竖线 == 同帧菱形的 x；纵向夹紧 == `rows - rows_on_screen`；两条滚动条与格子那几格对账 | 同一次跑内两份产品读数之间的关系，或"一个整帧一列"的定义；没有"今天量出来"的数 | 留 |
 | 9 | `test_194` | 脚本里的 8→48 走查、`scroll=10`、`shift == 3`、`text="12"`、`text="9999"`、"the range is [0..30]" | 输入；`0..30` 是动作 `structure-groups.vmd` 的帧域（资产事实，只在拒绝文案里点名） | 留 |
 
-## 2. 改了什么（只 `tests/test_194_the_time_view.py`）
+## 2. 改了什么（`tests/test_194_the_time_view.py` 的判据；另加 `test_160` 的一句 docstring，见 §2b）
 
 改前那条断言连红都红不了：脚本在 `new_project` 之前先 `time_display(zoom=8, scroll=0, filter="selected")` 把缩放拨回默认，于是"换会话"两侧都是 8 —— 产品保不保留旧缩放都绿。所以一并做三件事：
 
@@ -63,6 +63,10 @@ def view(proc, name):
 - 前提臂（`back` 喂成与默认相同的 8）：
   `AssertionError: 8 == 8 : the window was back at its own default zoom before the new session, so this reading cannot tell 'kept' from 'reset': {...}`
 
+## 2b. 补记：`test_160` 的 `pixel()` docstring（只改注释，判据不动）
+
+那个 0.1 吸附不是阈值，判据不动，但它的 docstring 把话说过头了（"那一格一直是一位小数 / 落在几何判定的边界上"）。今天探针印的是 9 位有效数字（实测 `pixel=(349,474.15036)`），取整只把按下的点挪不到 0.05 px，而按下的点就是 pivot 自己（`candidate.screen_a = out.pivot_screen`）。docstring 改成这句事实；`pixel()` 的调用点与每一条断言一个字节没动。`python -m py_compile` 过，`--pattern 'test_160*.py' -j 2` 5 passed / 0 failed（`20261026T154643Z-pattern-j2.txt`）。
+
 ## Readings
 
 工作树 `tc18`，branch `test-cleanup/18-witness-thresholds`，主检出只读、没碰。`test_160` 与 `test_194` 各自一趟 `--pattern`（`-j 2`）：
@@ -73,12 +77,13 @@ def view(proc, name):
 | 改前基线 | `mise run test --no-build --pattern 'test_194*.py' -j 2` | 29 passed / 0 failed，`20261026T153832Z-pattern-j2.txt` |
 | 改后（`mise run build` 无重编：这一刀只动 Python） | `--pattern 'test_160*.py' -j 2` | 5 passed / 0 failed，`20261026T154227Z-pattern-j2.txt` |
 | 改后，隔离跑三趟 | `--pattern 'test_194*.py' -j 2` ×3 | 29 passed / 0 failed 三趟都一样，`20261026T154056Z-pattern-j2.txt` / `20261026T154438Z-pattern-j2.txt` / `20261026T154452Z-pattern-j2.txt` |
+| 改后（§2b，只改 docstring） | `python -m py_compile tests/test_160*.py`；`--pattern 'test_160*.py' -j 2` | py_compile OK；5 passed / 0 failed，`20261026T154643Z-pattern-j2.txt` |
 
 一次不算读数的跑：两条 `--pattern` 同时起，第二条撞上 `build/test-tmp/run-all.lock`，被 runner 拒跑（exit 3，"ran not one module"）—— 之后全部顺序跑。
 
 ## 未决 / 判不了
 
-1. `test_160` 的 `pixel()`：0.1 吸附不是阈值，留着不动。它 docstring 里"那一格一直是一位小数 / 落在几何判定的边界上"今天不成立（探针印 9 位有效数字，按下的点又正好是手柄线段起点）。删它是捕获侧的无风险清理，但不在本票射程（本票只处理阈值），留给下一刀。
+1. `test_160` 的 `pixel()`：0.1 吸附不是阈值，调用点与判据留着不动（§2b 只把 docstring 里那句过头的话改成了事实：探针印 9 位有效数字，按下的点又正好是手柄线段起点）。把整个 helper 删掉也是捕获侧的无风险清理，但那是下一刀的事。
 2. `EMPTY_PIXEL` 换不了一个更可证的落点：产品没有"这个像素下面是哪一件"的读数，从 `pixel_of` 推（镜向、角落）都不比 `(20,20)` 稳。重新钉的条件：默认取景合法变化到让某条手柄落进它的 8 px 内时，B 那一臂会红并点名 "a press on empty pixels reached the write-back"；那时才挪这个点，挪过两次就向产品要一格读数。
 3. 默认缩放的数字不再由判据钉住（见 §2 的"重新立"）。
 
