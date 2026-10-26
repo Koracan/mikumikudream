@@ -275,7 +275,7 @@ std::string jchecks(const std::vector<Check> &checks) {
 }
 
 Operator make_eval_probe_operator() {
-    Operator op{"eval_probe", {kWayExecute, false, false, OperatorVisibility::Visible, true}};
+    Operator op{"eval_probe", {kWayExecute, false, false, OperatorVisibility::Internal, true}};
     op.summary =
         "self-check: evaluating the same thing twice gives the same result, and the model's rest data is not modified";
     op.params = {

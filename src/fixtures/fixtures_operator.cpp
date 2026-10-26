@@ -9,7 +9,7 @@ namespace mmdm {
 namespace fixtures {
 
 Operator make_generate_fixtures_operator() {
-    Operator op{"generate_fixtures", {kWayExecute, false, false, OperatorVisibility::Visible, false}};
+    Operator op{"generate_fixtures", {kWayExecute, false, false, OperatorVisibility::Internal, false}};
     op.summary = "write the samples a spec directory declares: <id>.pmx and <id>.vmd for every .spec file";
     op.params = {OperatorParam{"output-dir", true, "directory to write the samples into (created if it does not exist)",
                                "", ParamType::Text},

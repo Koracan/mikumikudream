@@ -332,7 +332,7 @@ OperatorResult dump_bones_execute(const Params &params) {
 }
 
 Operator dump_bones_headless_half() {
-    Operator op{"dump_bones", {kWayExecute, false, false, OperatorVisibility::Visible, false}};
+    Operator op{"dump_bones", {kWayExecute, false, false, OperatorVisibility::Internal, false}};
     op.execute = dump_bones_execute;
     op.rules_of_the_way = dump_bones_flag_scope_error;
     return op;

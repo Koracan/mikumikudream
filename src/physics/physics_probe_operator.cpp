@@ -205,7 +205,7 @@ RestDiff diff_rest_origins(const RestOrigins &current, const RestOrigins &refere
 }
 
 Operator make_physics_probe_operator() {
-    Operator op{"physics_probe", {kWayExecute, false, false, OperatorVisibility::Visible, true}};
+    Operator op{"physics_probe", {kWayExecute, false, false, OperatorVisibility::Internal, true}};
     op.summary =
         "self-check: step the physics world frame by frame and write what the bodies and the physics bones did";
     op.params = {

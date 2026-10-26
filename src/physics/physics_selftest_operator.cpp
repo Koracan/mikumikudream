@@ -69,7 +69,7 @@ bool parse_int(const std::string &text, int &out) {
 }
 
 Operator make_physics_selftest_operator() {
-    Operator op{"physics_selftest", {kWayExecute, false, false, OperatorVisibility::Visible, false}};
+    Operator op{"physics_selftest", {kWayExecute, false, false, OperatorVisibility::Internal, false}};
     op.summary = "self-check: one body drops and comes to rest under MMD gravity";
     op.params = {
         {"profile", false,

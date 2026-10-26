@@ -19,6 +19,7 @@ import tmp_root
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+SPECS = os.path.join(ROOT, "fixtures", "specs")
 TMP = tmp_root.tmp_dir("t27")
 
 CHAIN = "hip,knee"
@@ -193,6 +194,27 @@ def internal_invocation(name, out):
                 "--motion", PROBE_MOTION, "--op", "pick:640,300"]
     if name == "physics_fast_path_probe":
         return ["--model", PROBE_MODEL, "--motion", PROBE_MOTION, "--frame", PROBE_ON_FRAME]
+    if name == "eval_probe":
+        return ["--model", PROBE_MODEL, "--frames", "1", "--output", os.path.join(out, "eval-probe.json")]
+    if name == "physics_probe":
+        return ["--synthetic", "chain-clean", "--frames", "1",
+                "--output", os.path.join(out, "physics-probe.jsonl")]
+    if name == "physics_selftest":
+        return ["--substeps", "1"]
+    if name == "abc_selftest":
+        return ["--output", os.path.join(out, "abc-selftest.abc"),
+                "--expected-file", os.path.join(out, "abc-selftest.json")]
+    if name == "generate_fixtures":
+        return ["--output-dir", os.path.join(out, "generated"), "--spec-dir", SPECS]
+    if name == "dump_bones":
+        return ["--model", PROBE_MODEL, "--start", "0", "--end", "0",
+                "--output", os.path.join(out, "bones.json"), "--format", "json"]
+    if name == "camera_dump":
+        return ["--motion", os.path.join(FIXTURES, "camera-only.vmd"),
+                "--output", os.path.join(out, "camera.jsonl")]
+    if name == "internal_ik":
+        return ["--model", PROBE_MODEL, "--chain", CHAIN, "--end", END, "--goal", "0.8,0.45,0",
+                "--output", os.path.join(out, "internal-ik.json")]
     raise KeyError("the internal entry %r has no invocation registered here: an internal entry that is not "
                    "driven by this criterion is an internal entry nobody proved is still callable" % name)
 
