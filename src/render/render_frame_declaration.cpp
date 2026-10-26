@@ -103,11 +103,13 @@ std::string render_frame_display_options(const Params &params, cpu_render::Displ
     return {};
 }
 
-std::string render_frame_bones(const Params &params, const std::string &renderer) {
+std::string render_frame_bones(const Params &params, const std::string &renderer, bool *asked_out) {
     const std::string given = the_switch_given(params, "bones");
     Switch asked = Switch::Off;
     if (!parse_switch_or_default(given, Switch::Off, &asked))
         return not_a_switch("bones", given);
+    if (asked_out != nullptr)
+        *asked_out = asked == Switch::On;
     //   骨骼叠加层只有 gpu 渲染器画：cpu 渲染器是渲染下限，不知道这一层存在，--bones on 落到它身上是具名拒绝。
     //   --bones off 什么都不要求，落到哪个渲染器上都照收。
     if (asked == Switch::Off || renderer != cpu_render::kCpuRendererName)

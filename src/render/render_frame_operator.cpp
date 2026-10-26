@@ -53,7 +53,9 @@ Operator make_render_frame_operator() {
         }
         //   --bones 落到哪个渲染器上由这一句答：cpu 渲染器不画骨骼叠加层，那是一次具名拒绝。
         const std::string unnamed_device = device.empty() ? std::string(render::kDefaultRenderDevice) : device;
-        if (const std::string why = render::render_frame_bones(params, unnamed_device); !why.empty()) {
+        bool asked_for_bones = false;
+        if (const std::string why = render::render_frame_bones(params, unnamed_device, &asked_for_bones);
+            !why.empty()) {
             result.refuse(why);
             return result;
         }
@@ -61,6 +63,8 @@ Operator make_render_frame_operator() {
         gui::ViewportSceneRequest scene_request;
         scene_request.model_path = model_path;
         scene_request.motion_path = param_text(params, "motion");
+        //   这一条路没有选中项：要画叠加层时，整组选中是空的、主选中也没有。
+        scene_request.bones = asked_for_bones;
         // 装配的缺省摆放（第二个实例沿 x +12）：留空会让两个实例叠在同一处。
         scene_request.instances_spec = gui::kDefaultInstancesSpec;
         for (const char *const name : {"start", "frame"}) {

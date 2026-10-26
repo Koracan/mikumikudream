@@ -3,6 +3,7 @@
 
 #include "gpu_render/viewport_rhi.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 
@@ -241,6 +242,225 @@ std::vector<float> wire_stream(const std::vector<RenderCoreWire> &wires) {
     return vertices;
 }
 
+//   骨骼叠加层：一族屏幕空间三角形，顶点是设备像素里的位置与颜色。三层标记与那两条锥线都走这一族——
+//   1 逻辑 px 的线在 dpr = 2 时是 2 设备 px，线列表说不出一个宽度来。
+constexpr int kMarkerCircleSegments = 32;
+
+struct ScreenPoint {
+    float x = 0.0f;
+    float y = 0.0f;
+};
+
+bool project_to_screen(const Mat4 &view_projection, const QSize &pixels, const Vec3 &point, ScreenPoint *out) {
+    const float *m = view_projection.m;
+    const float clip_x = m[0] * point.x + m[1] * point.y + m[2] * point.z + m[3];
+    const float clip_y = m[4] * point.x + m[5] * point.y + m[6] * point.z + m[7];
+    const float clip_w = m[12] * point.x + m[13] * point.y + m[14] * point.z + m[15];
+    if (!(clip_w > 0.0f))
+        return false;
+    out->x = (clip_x / clip_w * 0.5f + 0.5f) * static_cast<float>(pixels.width());
+    out->y = (0.5f - clip_y / clip_w * 0.5f) * static_cast<float>(pixels.height());
+    return true;
+}
+
+//   一个世界方向在那个点上落到屏幕上的方向：走投影的导数，于是不必在轴上去取第二个点，也就不会因为
+//   那个点落到相机后面而中断。
+bool screen_direction_of(const Mat4 &view_projection, const QSize &pixels, const Vec3 &point, const Vec3 &axis,
+                         ScreenPoint *out) {
+    const float *m = view_projection.m;
+    float clip[4];
+    for (int row = 0; row < 4; row++)
+        clip[row] = m[row * 4 + 0] * point.x + m[row * 4 + 1] * point.y + m[row * 4 + 2] * point.z + m[row * 4 + 3];
+    if (!(clip[3] > 0.0f))
+        return false;
+    float along[4];
+    for (int row = 0; row < 4; row++)
+        along[row] = m[row * 4 + 0] * axis.x + m[row * 4 + 1] * axis.y + m[row * 4 + 2] * axis.z;
+    const float square = clip[3] * clip[3];
+    const float ndc_x = (along[0] * clip[3] - clip[0] * along[3]) / square;
+    const float ndc_y = (along[1] * clip[3] - clip[1] * along[3]) / square;
+    out->x = ndc_x * 0.5f * static_cast<float>(pixels.width());
+    out->y = -ndc_y * 0.5f * static_cast<float>(pixels.height());
+    return true;
+}
+
+void push_triangle(std::vector<float> &triangles, const ScreenPoint &a, const ScreenPoint &b, const ScreenPoint &c,
+                   const float *colour) {
+    const ScreenPoint corners[3] = {a, b, c};
+    for (const ScreenPoint &corner : corners) {
+        triangles.push_back(corner.x);
+        triangles.push_back(corner.y);
+        triangles.push_back(0.0f);
+        triangles.push_back(colour[0]);
+        triangles.push_back(colour[1]);
+        triangles.push_back(colour[2]);
+    }
+}
+
+ScreenPoint on_circle(const ScreenPoint &centre, float radius, float turn) {
+    return ScreenPoint{centre.x + radius * std::cos(turn), centre.y + radius * std::sin(turn)};
+}
+
+//   圆的那一圈：外半径与内半径之间的一圈四边形（每段两个三角形）。
+void push_circle_ring(std::vector<float> &triangles, const ScreenPoint &centre, float outer, float inner,
+                      const float *colour) {
+    for (int at = 0; at < kMarkerCircleSegments; at++) {
+        const float from = 2.0f * kPi * static_cast<float>(at) / static_cast<float>(kMarkerCircleSegments);
+        const float to = 2.0f * kPi * static_cast<float>(at + 1) / static_cast<float>(kMarkerCircleSegments);
+        const ScreenPoint outer_from = on_circle(centre, outer, from);
+        const ScreenPoint outer_to = on_circle(centre, outer, to);
+        const ScreenPoint inner_to = on_circle(centre, inner, to);
+        const ScreenPoint inner_from = on_circle(centre, inner, from);
+        push_triangle(triangles, outer_from, outer_to, inner_to, colour);
+        push_triangle(triangles, outer_from, inner_to, inner_from, colour);
+    }
+}
+
+void push_circle_disc(std::vector<float> &triangles, const ScreenPoint &centre, float radius, const float *colour) {
+    for (int at = 0; at < kMarkerCircleSegments; at++) {
+        const float from = 2.0f * kPi * static_cast<float>(at) / static_cast<float>(kMarkerCircleSegments);
+        const float to = 2.0f * kPi * static_cast<float>(at + 1) / static_cast<float>(kMarkerCircleSegments);
+        push_triangle(triangles, centre, on_circle(centre, radius, from), on_circle(centre, radius, to), colour);
+    }
+}
+
+ScreenPoint square_corner(const ScreenPoint &centre, float half, int corner) {
+    //   屏幕坐标 y 向下：四个角按顺序绕一圈就够了（这一族不剔除背面）。
+    const float signs[4][2] = {{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}};
+    return ScreenPoint{centre.x + half * signs[corner][0], centre.y + half * signs[corner][1]};
+}
+
+void push_square_ring(std::vector<float> &triangles, const ScreenPoint &centre, float outer, float inner,
+                      const float *colour) {
+    for (int at = 0; at < 4; at++) {
+        const ScreenPoint outer_from = square_corner(centre, outer, at);
+        const ScreenPoint outer_to = square_corner(centre, outer, (at + 1) % 4);
+        const ScreenPoint inner_to = square_corner(centre, inner, (at + 1) % 4);
+        const ScreenPoint inner_from = square_corner(centre, inner, at);
+        push_triangle(triangles, outer_from, outer_to, inner_to, colour);
+        push_triangle(triangles, outer_from, inner_to, inner_from, colour);
+    }
+}
+
+void push_square_solid(std::vector<float> &triangles, const ScreenPoint &centre, float half, const float *colour) {
+    const ScreenPoint a = square_corner(centre, half, 0);
+    const ScreenPoint b = square_corner(centre, half, 1);
+    const ScreenPoint c = square_corner(centre, half, 2);
+    const ScreenPoint d = square_corner(centre, half, 3);
+    push_triangle(triangles, a, b, c, colour);
+    push_triangle(triangles, a, c, d, colour);
+}
+
+//   一条有宽度的线段（一个四边形）：线列表画不出宽度，线的宽度就只能是这两条边之间的距离。
+void push_line_quad(std::vector<float> &triangles, const ScreenPoint &from, const ScreenPoint &to, float half_width,
+                    const float *colour) {
+    const float dx = to.x - from.x;
+    const float dy = to.y - from.y;
+    const float len = std::sqrt(dx * dx + dy * dy);
+    if (!(len > 0.0f))
+        return;
+    const ScreenPoint normal{-dy / len * half_width, dx / len * half_width};
+    const ScreenPoint head_left{from.x + normal.x, from.y + normal.y};
+    const ScreenPoint head_right{from.x - normal.x, from.y - normal.y};
+    const ScreenPoint tip_right{to.x - normal.x, to.y - normal.y};
+    const ScreenPoint tip_left{to.x + normal.x, to.y + normal.y};
+    push_triangle(triangles, head_left, head_right, tip_right, colour);
+    push_triangle(triangles, head_left, tip_right, tip_left, colour);
+}
+
+//   两根线：在父标记中心分开 ±外半径，在子标记中心收成一个尖。两端都被那两个标记盖住。
+void push_cone(std::vector<float> &triangles, const ScreenPoint &head, const ScreenPoint &tip, float mouth_half,
+               float half_width, const float *colour) {
+    const float dx = tip.x - head.x;
+    const float dy = tip.y - head.y;
+    const float len = std::sqrt(dx * dx + dy * dy);
+    if (!(len > 0.0f))
+        return;
+    const ScreenPoint perpendicular{-dy / len * mouth_half, dx / len * mouth_half};
+    const ScreenPoint left{head.x - perpendicular.x, head.y - perpendicular.y};
+    const ScreenPoint right{head.x + perpendicular.x, head.y + perpendicular.y};
+    push_line_quad(triangles, left, tip, half_width, colour);
+    push_line_quad(triangles, right, tip, half_width, colour);
+}
+
+const float *stroke_colour_of(const BoneOverlayBoneFacts &bone, bool selected) {
+    if (bone.ik_link && !bone.ik_bone)
+        return kIkColour;
+    return selected ? kSelectedColour : kPlainColour;
+}
+
+const float *line_colour_of(const BoneOverlayBoneFacts &bone, bool selected) {
+    if (selected)
+        return kSelectedLineColour;
+    return (bone.ik_link && !bone.ik_bone) ? kIkColour : kPlainColour;
+}
+
+//   这一帧的整条叠加层：先锥、后标记（没有深度测试，后面画的盖住前面画的）。
+std::vector<float> bone_overlay_triangles(const BoneOverlayFacts &facts, const QSize &pixels, float scale,
+                                          const Mat4 &view_projection) {
+    std::vector<float> triangles;
+    if (!facts.refusal.empty() || facts.bones.empty() || !(scale > 0.0f))
+        return triangles;
+    std::vector<char> is_selected(facts.bones.size(), 0);
+    for (const int chosen : facts.selected) {
+        for (std::size_t at = 0; at < facts.bones.size(); at++) {
+            if (facts.bones[at].bone == chosen)
+                is_selected[at] = 1;
+        }
+    }
+    const float outer = kOuterRadiusLogicalPixels * scale;
+    const float stroke_inner = (kOuterRadiusLogicalPixels - kStrokeLogicalPixels) * scale;
+    const float gap_inner = (kOuterRadiusLogicalPixels - kStrokeLogicalPixels - kGapLogicalPixels) * scale;
+    const float solid_half = kSolidDiameterLogicalPixels * 0.5f * scale;
+    const float line_half = kBoneLineWidthLogicalPixels * 0.5f * scale;
+    const float tip_length = kConeTipLengthLogicalPixels * scale;
+
+    for (std::size_t at = 0; at < facts.bones.size(); at++) {
+        const BoneOverlayBoneFacts &bone = facts.bones[at];
+        ScreenPoint head;
+        if (!project_to_screen(view_projection, pixels, bone.head, &head))
+            continue;
+        ScreenPoint tip;
+        if (bone.has_child) {
+            if (!project_to_screen(view_projection, pixels, bone.child_head, &tip))
+                continue;
+            if (std::fabs(tip.x - head.x) + std::fabs(tip.y - head.y) < 0.5f)
+                continue;
+        } else {
+            ScreenPoint direction;
+            if (!screen_direction_of(view_projection, pixels, bone.head, bone.axis, &direction))
+                continue;
+            const float len = std::sqrt(direction.x * direction.x + direction.y * direction.y);
+            if (!(len > 1e-4f))
+                continue;
+            tip = ScreenPoint{head.x + direction.x / len * tip_length, head.y + direction.y / len * tip_length};
+        }
+        push_cone(triangles, head, tip, outer, line_half, line_colour_of(bone, is_selected[at] != 0));
+    }
+
+    for (std::size_t at = 0; at < facts.bones.size(); at++) {
+        const BoneOverlayBoneFacts &bone = facts.bones[at];
+        ScreenPoint head;
+        if (!project_to_screen(view_projection, pixels, bone.head, &head))
+            continue;
+        const bool selected = is_selected[at] != 0;
+        const float *stroke = stroke_colour_of(bone, selected);
+        const float *solid = selected ? kSelectedColour : kPlainColour;
+        if (marker_shape_of(bone.movable) == BoneMarkerShape::Square) {
+            push_square_ring(triangles, head, outer, stroke_inner, stroke);
+            if (bone.ik_bone)
+                push_square_ring(triangles, head, stroke_inner, gap_inner, kIkColour);
+            push_square_solid(triangles, head, solid_half, solid);
+        } else {
+            push_circle_ring(triangles, head, outer, stroke_inner, stroke);
+            if (bone.ik_bone)
+                push_circle_ring(triangles, head, stroke_inner, gap_inner, kIkColour);
+            push_circle_disc(triangles, head, solid_half, solid);
+        }
+    }
+    return triangles;
+}
+
 std::size_t segment_count_of(const RenderCoreInstance &instance) {
     return instance.materials == nullptr ? 0 : instance.material_count;
 }
@@ -311,8 +531,13 @@ void RenderCore::release() {
     world_wire_pipeline_ = nullptr;
     delete screen_wire_pipeline_;
     screen_wire_pipeline_ = nullptr;
+    delete screen_triangle_pipeline_;
+    screen_triangle_pipeline_ = nullptr;
     delete screen_wire_buffer_;
     screen_wire_buffer_ = nullptr;
+    delete screen_triangle_buffer_;
+    screen_triangle_buffer_ = nullptr;
+    screen_triangle_capacity_ = 0;
     //   贴图与采样器是这台设备的资源：核心放下它们之前，逐段的着色资源（引用它们的那一批）已经在上一步删掉了。
     textures_.release();
     graphics_ = nullptr;
@@ -353,8 +578,13 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
     world_wire_pipeline_ = nullptr;
     delete screen_wire_pipeline_;
     screen_wire_pipeline_ = nullptr;
+    delete screen_triangle_pipeline_;
+    screen_triangle_pipeline_ = nullptr;
     delete screen_wire_buffer_;
     screen_wire_buffer_ = nullptr;
+    delete screen_triangle_buffer_;
+    screen_triangle_buffer_ = nullptr;
+    screen_triangle_capacity_ = 0;
     ready_ = false;
     graphics_ = graphics;
     target_ = target;
@@ -493,11 +723,33 @@ bool RenderCore::prepare(QRhi *graphics, QRhiRenderTarget *target, const RenderC
         }
         return pipeline;
     };
+    //   叠加层的三角形：同一份像素 uniform 与同一族着色器，只换拓扑；深度测试与深度写都关，不剔除。
+    const auto make_triangle_pipeline = [&](QRhiShaderResourceBindings *resources) {
+        QRhiGraphicsPipeline *pipeline = graphics->newGraphicsPipeline();
+        pipeline->setTopology(QRhiGraphicsPipeline::Triangles);
+        pipeline->setShaderStages(
+            {QRhiShaderStage(QRhiShaderStage::Vertex, make_hlsl_shader(QShader::VertexStage, kWireVertexShaderHlsl)),
+             QRhiShaderStage(QRhiShaderStage::Fragment,
+                             make_hlsl_shader(QShader::FragmentStage, kWireFragmentShaderHlsl))});
+        pipeline->setVertexInputLayout(wire_layout());
+        pipeline->setShaderResourceBindings(resources);
+        pipeline->setRenderPassDescriptor(target_->renderPassDescriptor());
+        pipeline->setDepthTest(false);
+        pipeline->setDepthWrite(false);
+        pipeline->setCullMode(QRhiGraphicsPipeline::None);
+        pipeline->setSampleCount(target_->sampleCount());
+        if (!pipeline->create()) {
+            delete pipeline;
+            return static_cast<QRhiGraphicsPipeline *>(nullptr);
+        }
+        return pipeline;
+    };
     world_wire_pipeline_ = make_wire_pipeline(shader_resources_, true);
     screen_wire_pipeline_ = make_wire_pipeline(pixel_shader_resources_, false);
-    if (world_wire_pipeline_ == nullptr || screen_wire_pipeline_ == nullptr) {
-        *failure = "[FAIL] viewport: cannot create the two line pipelines of the overlays (D3DCompile rejected the "
-                   "line HLSL or the wire layout)";
+    screen_triangle_pipeline_ = make_triangle_pipeline(pixel_shader_resources_);
+    if (world_wire_pipeline_ == nullptr || screen_wire_pipeline_ == nullptr || screen_triangle_pipeline_ == nullptr) {
+        *failure = "[FAIL] viewport: cannot create the line and triangle pipelines of the overlays (D3DCompile "
+                   "rejected the wire HLSL or the wire layout)";
         return false;
     }
     screen_wire_buffer_ = graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer,
@@ -867,6 +1119,26 @@ bool RenderCore::upload(QRhiCommandBuffer *cb, const RenderCoreFrame &frame, Upl
     return true;
 }
 
+bool RenderCore::ensure_screen_triangles(std::size_t vertices) {
+    if (screen_triangle_buffer_ != nullptr && screen_triangle_capacity_ >= vertices)
+        return true;
+    delete screen_triangle_buffer_;
+    screen_triangle_buffer_ = nullptr;
+    screen_triangle_capacity_ = 0;
+    if (graphics_ == nullptr || vertices == 0)
+        return false;
+    const std::size_t bytes = vertices * kWireStride;
+    QRhiBuffer *fresh =
+        graphics_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer, static_cast<quint32>(bytes));
+    if (fresh == nullptr || !fresh->create()) {
+        delete fresh;
+        return false;
+    }
+    screen_triangle_buffer_ = fresh;
+    screen_triangle_capacity_ = vertices;
+    return true;
+}
+
 void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
     if (!ready_ || cb == nullptr || model_pipelines_.cells[0][0] == nullptr ||
         model_pipelines_.cells[0][1] == nullptr || model_pipelines_.cells[1][0] == nullptr ||
@@ -896,6 +1168,12 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
     if (handles.size() / kWireFloats > kMaxScreenWireVertices) {
         handles.clear();
     }
+    //   骨骼叠加层每一帧现生成：屏幕空间的东西随相机走，而位置是这一帧的视口与投影才说得出的。
+    const std::vector<float> overlay =
+        bone_overlay_triangles(frame.bone_overlay, frame.pixels, frame.bone_overlay_scale, frame.view_projection);
+    std::uint32_t overlay_vertices = 0;
+    if (!overlay.empty() && ensure_screen_triangles(overlay.size() / kWireFloats))
+        overlay_vertices = static_cast<std::uint32_t>(overlay.size() / kWireFloats);
 
     QRhiResourceUpdateBatch *batch = graphics_->nextResourceUpdateBatch();
     batch->updateDynamicBuffer(uniform_buffer_, 0, sizeof(uniform), uniform);
@@ -903,6 +1181,9 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
         batch->updateDynamicBuffer(pixel_uniform_buffer_, 0, sizeof(pixels), pixels);
     if (screen_wire_buffer_ != nullptr && !handles.empty())
         batch->updateDynamicBuffer(screen_wire_buffer_, 0, handles.size() * sizeof(float), handles.data());
+    if (screen_triangle_buffer_ != nullptr && overlay_vertices > 0)
+        batch->updateDynamicBuffer(screen_triangle_buffer_, 0, static_cast<quint32>(overlay.size() * sizeof(float)),
+                                   overlay.data());
     cb->resourceUpdate(batch);
 
     cb->beginPass(target_, display_.clear_colour, {1.0f, 0});
@@ -943,6 +1224,13 @@ void RenderCore::draw(QRhiCommandBuffer *cb, const RenderCoreFrame &frame) {
         const QRhiCommandBuffer::VertexInput input(world_wire_buffer_, 0);
         cb->setVertexInput(0, 1, &input);
         cb->draw(world_wire_vertices_);
+    }
+    if (screen_triangle_pipeline_ != nullptr && screen_triangle_buffer_ != nullptr && overlay_vertices > 0) {
+        cb->setGraphicsPipeline(screen_triangle_pipeline_);
+        cb->setShaderResources(pixel_shader_resources_);
+        const QRhiCommandBuffer::VertexInput input(screen_triangle_buffer_, 0);
+        cb->setVertexInput(0, 1, &input);
+        cb->draw(overlay_vertices);
     }
     if (screen_wire_pipeline_ != nullptr && screen_wire_buffer_ != nullptr && !handles.empty()) {
         cb->setGraphicsPipeline(screen_wire_pipeline_);

@@ -11,8 +11,10 @@
 #include "gui/time_view.h"
 #include "gui/usage_text.h"
 #include "gui/viewport.h"
+#include "gpu_render/gpu_frame.h"
 #include "gpu_render/viewport_rhi.h"
 #include "io/json_writer.h"
+#include "session/bone_overlay.h"
 #include "report/digest.h"
 
 #include <QtCore/QCoreApplication>
@@ -327,6 +329,8 @@ MainWindow::MainWindow(QWidget *parent)
     viewport->set_gizmo_mouse_delivery(QGuiApplication::platformName() == QString::fromUtf8("offscreen")
                                            ? Viewport::GizmoMouseDelivery::Direct
                                            : Viewport::GizmoMouseDelivery::QtEvent);
+    //   骨骼叠加层的事实由装配交出来、由这一格递给离屏那一帧的渲染器入口（窗口这一侧的视口读 scene_）。
+    set_the_bone_overlay_facts_provider([] { return the_handed_bone_overlay_facts(); });
     //   视口和会话是同一份：点骨头、拖手柄、按 G / R 都走这条指针路（探针那两个入口也走同一个控件）。
     viewport->set_gizmo_session(&session_.gizmo());
     viewport->set_gizmo_outcome_callback(
@@ -985,7 +989,8 @@ void MainWindow::hand_over_session_scene(ViewportScene &&next) {
         const bool same = !viewport_->scene_dirty() && viewport_->scene().frame == next.frame &&
                           viewport_->scene().instances.size() == next.instances.size() &&
                           viewport_->scene().identity == next.identity &&
-                          viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256;
+                          viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256 &&
+                          the_same_bone_overlay(viewport_->scene().bone_overlay, next.bone_overlay);
         if (!same) {
             viewport_->set_scene(std::move(next));
             batch_width_ = pixels_width_;

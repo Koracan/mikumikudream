@@ -4,6 +4,7 @@
 #include "eval/camera.h"
 #include "eval/math.h"
 #include "eval/skeleton_evaluator.h"
+#include "session/bone_overlay.h"
 
 #include <cstddef>
 #include <string>
@@ -24,6 +25,11 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
 //  骨骼叠加层画哪几根与视口点得中哪一根读的是这一处，于是"画出来的"与"点得到的"永远是同一组骨；
 //  结构视图不读它：要选一根被滤掉的骨，走那条路。
 bool the_bone_can_be_handled(const ModelInstance &model, std::size_t bone);
+
+//  叠加层的事实：画出来的骨就是上面那一组（同一处过滤），形状、颜色与尺寸由 session/bone_overlay.h 说。
+//  selected 与 main 是骨架里的号；不在这一层里的那几根不算标成选中，主选中也一样。
+BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEvaluation &evaluation,
+                                       const std::vector<int> &selected, int main);
 
 struct PickCandidate {
     int bone = -1;

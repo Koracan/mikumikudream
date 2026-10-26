@@ -4,6 +4,7 @@
 #include "cpu_render/renderer_registry.h"
 #include "cpu_render/vertex_format.h"
 #include "report/manifest.h"
+#include "session/bone_overlay.h"
 
 #include <filesystem>
 #include <string>
@@ -59,6 +60,8 @@ FrameImageOutcome render_a_frame(const FrameImageRequest &request) {
         frame.instances.push_back(view);
     }
 
+    //   骨骼叠加层的事实随这一批走：渲染器入口只有一条 RenderRequest，离开这一处就没有第二个来源。
+    hand_the_bone_overlay_facts(request.scene->bone_overlay);
     const cpu_render::RenderImage image = renderer->render(frame);
     if (!image.ok) {
         outcome.problem = image.problem.empty() ? std::string("the renderer drew nothing") : image.problem;

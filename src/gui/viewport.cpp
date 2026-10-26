@@ -251,6 +251,8 @@ RenderCoreFrame Viewport::render_core_frame() {
                                        ? static_cast<float>(frame.pixels.width()) / static_cast<float>(width())
                                        : 1.0f;
     frame.on_the_screen = handle_wires(to_device_pixels);
+    frame.bone_overlay = scene_.bone_overlay;
+    frame.bone_overlay_scale = to_device_pixels;
     return frame;
 }
 

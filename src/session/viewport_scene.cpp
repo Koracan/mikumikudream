@@ -280,6 +280,26 @@ void fill_camera(ViewportScene *scene, const SessionCamera &session_camera, floa
     scene->matrices = camera_view_projection(scene->camera, aspect);
 }
 
+//   骨骼叠加层的事实与它自己那一句读数：两条装配路（文件那一路与会话那一路）都从这一处填，
+//   于是画出来的形状、颜色与"画了几根"永远出自装配的那一份骨架。
+void fill_the_bone_overlay(ViewportScene *scene, const ModelInstance &model, const ModelEvaluation &evaluation,
+                           const std::vector<int> &selected, int main) {
+    scene->bone_overlay = bone_overlay_facts_of(model, evaluation, selected, main);
+    const BoneOverlayFacts &facts = scene->bone_overlay;
+    if (!facts.refusal.empty()) {
+        scene->log.push_back("[WARN] " + facts.refusal);
+        return;
+    }
+    scene->log.push_back("[INFO] viewport: bone overlay: bones " + std::to_string(facts.drawn + facts.filtered) +
+                         ", drawn " + std::to_string(facts.drawn) + ", filtered " + std::to_string(facts.filtered) +
+                         ", ik bones " + std::to_string(facts.ik_bones) + ", ik links " +
+                         std::to_string(facts.ik_links) + ", selected " + std::to_string(facts.selected.size()) +
+                         ", main bone " + std::to_string(facts.main) + ", circles " + std::to_string(facts.circles) +
+                         ", squares " + std::to_string(facts.squares) + ", centre solids " +
+                         std::to_string(facts.solids) + ", cone lines " + std::to_string(facts.cone_lines) +
+                         ", ik fills " + std::to_string(facts.ik_fills));
+}
+
 ViewportBatchIdentity identity_of(const ViewportScene &scene, const std::string &preview, long long sequence,
                                   long long edit_version) {
     ViewportBatchIdentity identity;
@@ -563,6 +583,9 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     fill_camera(&scene, session_camera, scene.aspect);
     scene.camera_matrix_sha256 = session_camera_matrix_sha256(scene.camera, scene.aspect);
 
+    if (request.bones)
+        fill_the_bone_overlay(&scene, world.models[0], results[0], std::vector<int>(), -1);
+
     scene.identity = identity_of(scene, "data-path", 0, 0).text();
 
     scene.log.push_back("[INFO] viewport: model '" + model.name + "' (" + std::to_string(model.vertices.size()) +
@@ -693,6 +716,25 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
     return out;
 }
 
+bool the_same_bone_overlay(const BoneOverlayFacts &a, const BoneOverlayFacts &b) {
+    if (a.refusal != b.refusal || a.selected != b.selected || a.main != b.main || a.drawn != b.drawn ||
+        a.filtered != b.filtered || a.circles != b.circles || a.squares != b.squares || a.solids != b.solids ||
+        a.cone_lines != b.cone_lines || a.ik_fills != b.ik_fills || a.ik_bones != b.ik_bones ||
+        a.ik_links != b.ik_links || a.bones.size() != b.bones.size())
+        return false;
+    for (std::size_t at = 0; at < a.bones.size(); at++) {
+        const BoneOverlayBoneFacts &one = a.bones[at];
+        const BoneOverlayBoneFacts &other = b.bones[at];
+        if (one.bone != other.bone || one.has_child != other.has_child || one.movable != other.movable ||
+            one.ik_bone != other.ik_bone || one.ik_link != other.ik_link || one.head.x != other.head.x ||
+            one.head.y != other.head.y || one.head.z != other.head.z || one.child_head.x != other.child_head.x ||
+            one.child_head.y != other.child_head.y || one.child_head.z != other.child_head.z ||
+            one.axis.x != other.axis.x || one.axis.y != other.axis.y || one.axis.z != other.axis.z)
+            return false;
+    }
+    return true;
+}
+
 ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session) {
     ViewportAssembly assembly;
     return assemble_viewport_scene(request, session, &assembly);
@@ -785,6 +827,11 @@ ViewportScene assemble_viewport_scene(const SessionSceneRequest &request, Timeli
     const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
     fill_camera(&scene, camera, scene.aspect);
     scene.camera_matrix_sha256 = session.camera_matrix_sha256(static_cast<FrameIndex>(request.frame), scene.aspect);
+    if (request.bones) {
+        const std::size_t model = request.selected_model < instance_count ? request.selected_model : 0;
+        fill_the_bone_overlay(&scene, world.models[model], session.evaluator().results()[model], request.selected_bones,
+                              request.main_bone);
+    }
     if (!camera.from_track) {
         scene.log.push_back(
             "[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"
