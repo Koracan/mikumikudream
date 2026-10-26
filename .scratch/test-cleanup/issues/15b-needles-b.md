@@ -25,6 +25,7 @@
 - 一趟 B（`test_232*`、`test_235*`、`test_27_invalid_params*`、`test_13_gui_shell*`、`test_28_gui_screenshot*`、`test_29_tda_miku*`、`test_42*`、`test_43*`）：`20261026T151828Z-pattern-j2` -> `cases=59 passed=59 failed=0 errored=0 skipped=0 unknown=0 => green`。
 - 反证之后 `test_235*` 单练回绿：`20261026T151916Z-pattern-j2` -> `cases=9 passed=9 => green`。
 - 两趟合计 108 条用例；没有跑全量档，也没有跑自检档。
+- 提交之后（树 `3c08dd22`，两趟的头部都是 `dirty=no`）同样两趟各跑一遍：`20261026T152117Z-pattern-j2` -> `cases=49 passed=49 => green`；`20261026T152226Z-pattern-j2` -> `cases=59 passed=59 => green`。exe 仍是 `873d61af…9751c`。
 
 ### 删了什么、留下的那一面
 
