@@ -177,3 +177,18 @@ timeline_dump --play 0-300 --model <miku.pmx> --motion <lamb-long.vmd>
 这一跑用的是 CPU 渲染器，上传账没有那一格，条目当场报
 `one_beat_occupancy raised KeyError: 'vertex_buffers'`，基线臂与新臂都一样。所以"每拍占用"只有上面那组
 "每帧求值开销"的替代读数，没有真窗口那一拍的数。
+
+## 整档快档（收尾那一次）
+
+```
+mise run test --no-build -j 5
+[INFO] tier=fast jobs=5 pattern=test_*.py elapsed=340.8s perf=0
+[RESULT] passed 1664, failed 0, errored 0, skipped 0, unknown 0 ...; not run full tier 178 cases;
+         self-test tier 393 cases; foreign build 0 cases; prestage not run
+#20261026T180529Z-fast-j5 fast ...@f3e71c80 build/mmdm.exe (dirty=no, branch=c10/digests-on-demand,
+  exe-sha256=bc36ba8f504b39a8dd17db3c026fc5c735ea1d3b5f401c1ac52448d7d9a441e5, cpus=14, stale=no)
+counts: cases=1664 passed=1664 failed=0 errored=0 skipped=0 unknown=0 => green
+[OK] tests
+```
+
+收在 f3e71c80（产品与判据都在里面）；这一份票面的最后一段只在文档里，产品与判据的字节没有跟着动。
