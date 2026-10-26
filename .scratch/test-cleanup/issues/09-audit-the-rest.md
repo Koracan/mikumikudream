@@ -2,7 +2,7 @@
 
 **What to build:** 对 `tests/test_*.py` 里尚未进样张、且不在 `SELF_TEST_ONLY` 的模块做 §0.3 审计，产出 `.scratch/test-cleanup/audit-03-remaining.md`，格式与 `audit-03.md` 相同：一行一条断言，候选逐条、留的按用例合并列全行号；helper 根因一行、调用者全列；另附模块级移档表。
 
-**Status:** ready-for-agent
+**Status:** done
 **Type:** research
 **Worktree:** `.dsh/wt/tc09`（branch `test-cleanup/09-audit-rest`）
 **Files:** 只写 `.scratch/test-cleanup/audit-03-remaining.md`。不改任何测试文件、不改产品。

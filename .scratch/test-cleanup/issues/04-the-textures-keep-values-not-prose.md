@@ -2,7 +2,7 @@
 
 **What to build:** 按 `audit-03.md` §2.4 的第 2、3、4、5、7、9 条改 `tests/test_166_the_textures_alpha_test_and_the_cannot_draw_gate.py`。
 
-**Status:** ready-for-agent
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc04`（branch `test-cleanup/04-textures`）
 **Files:** 只改 `tests/test_166_the_textures_alpha_test_and_the_cannot_draw_gate.py`。

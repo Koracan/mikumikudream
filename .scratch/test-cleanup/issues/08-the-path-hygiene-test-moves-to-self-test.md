@@ -2,7 +2,7 @@
 
 **What to build:** `tests/test_no_machine_local_paths_in_tests.py` 判的是测试自己怎么写路径，主题是测试机器。把它从快档移到自检档：在 `tests/run_all_collect.py` 的 `SELF_TEST_ONLY` 里登记并写理由，模块头加 `# SELF-TEST-MODULE:` 行。
 
-**Status:** ready-for-agent
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc08`（branch `test-cleanup/08-tier-move`）
 **Files:** `tests/run_all_collect.py`、`tests/test_no_machine_local_paths_in_tests.py`。

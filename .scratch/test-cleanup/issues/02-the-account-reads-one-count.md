@@ -2,7 +2,7 @@
 
 **What to build:** 按 `audit-03.md` §2.2 的第 4、6、8、10、12 条改 `tests/test_126_the_account_and_the_front_end_record.py`。
 
-**Status:** ready-for-agent
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc02`（branch `test-cleanup/02-account-ledger`）
 **Files:** 只改 `tests/test_126_the_account_and_the_front_end_record.py`。`account_declaration_support.py`、`test_59`、其它 `tests/*` 一律不动。

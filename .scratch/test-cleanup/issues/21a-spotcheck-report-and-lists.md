@@ -2,7 +2,7 @@
 
 **What to build:** 按 `.scratch/test-cleanup/audit-03-spotcheck.md` §2、§4 的候选改下列模块；§7 抽读后留的不动。
 
-**Status:** ready-for-agent
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc21a`（branch `test-cleanup/21a-spotcheck-a`）
 **Files:** `tests/test_06_portable_package.py`、`tests/test_08_manifest.py`、`tests/test_70_atomic_bake_products.py`、`tests/test_85_link_determinism_flag.py`、`tests/test_07_export_abc.py`、`tests/test_09_oracle_vertices.py`、`tests/test_13_oracle_samples.py`、`tests/test_23_vmd_key_order.py`、`tests/test_25_interleaved_tracks.py`。其它文件禁止改。

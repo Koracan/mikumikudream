@@ -2,7 +2,7 @@
 
 **What to build:** 按 `audit-03-remaining.md` §2 与 §3 的候选改下列模块；留的不要动。
 
-**Status:** ready-for-agent
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc12`（branch `test-cleanup/12-readings`）
 **Files:** `tests/test_123_session_state_shape.py`、`tests/test_125_the_readings_are_their_own_operators.py`、`tests/test_122_operator_answer_carries_data.py`、`tests/test_88_viewport_entries.py`、`tests/test_83_operator_declarations.py`、`tests/test_67_help_is_visible.py`、`tests/test_87_gui_entries.py`、`tests/test_141_the_command_line_declares_its_answers.py`、`tests/window_ledger.py`（验收时补：test_125 那一条宿主理由跟着本票改）。其它 `tests/*`、`src/` 禁止改。

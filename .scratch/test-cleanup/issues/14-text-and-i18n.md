@@ -2,7 +2,7 @@
 
 **What to build:** 按 `audit-03-remaining.md` §5.1 的 1-4、7、9-19 行改下列文件；§5.1 的 5、6、8 行是留，不动。
 
-**Status:** ready-for-agent
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc14`（branch `test-cleanup/14-text`）
 **Files:** `tests/test_77_audit_text.py`、`tests/test_82_i18n_catalog.py`、`tests/test_02_vendor_verify.py`、`tests/test_05_profile.py`、`tests/test_08_h1.py`、`tests/test_02_fixtures.py`、`tests/test_02_dsh_root.py`、`tests/test_02_fixture_provenance_pins.py`、`tests/test_114_the_world_keeps_running.py`、`tests/test_136_the_host_lives_once_per_data_root.py`、`tests/test_92_window_follows_the_port.py`、`tests/test_84_api_json_exit.py`、`tests/test_fixture_channel_discipline.py`、`tests/test_61_recorded_bytes_eol.py`、`tests/test_64_window_input_parity.py`（验收时追加）。其它文件禁止改。

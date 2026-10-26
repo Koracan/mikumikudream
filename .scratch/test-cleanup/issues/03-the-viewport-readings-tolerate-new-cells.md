@@ -2,7 +2,7 @@
 
 **What to build:** 按 `audit-03.md` §2.3 的第 1、2、3、4、12、16、18、19、21、22、24 条改 `tests/test_62_viewport_timeline_binding.py`。
 
-**Status:** ready-for-agent
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc03`（branch `test-cleanup/03-viewport-parser`）
 **Files:** 只改 `tests/test_62_viewport_timeline_binding.py`。`account_declaration_support.py`、`gui_entries_support.py`、其它 `tests/*` 一律不动。

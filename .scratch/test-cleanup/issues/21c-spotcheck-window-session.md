@@ -2,7 +2,7 @@
 
 **What to build:** 按 `.scratch/test-cleanup/audit-03-spotcheck.md` §5、§6 的候选改下列模块；§7 抽读后留的不动。
 
-**Status:** ready-for-agent
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc21c`（branch `test-cleanup/21c-spotcheck-c`）
 **Files:** `tests/test_113_the_viewport_entries_take_the_preview.py`、`tests/test_153_the_session_frame_and_its_device.py`、`tests/test_195_the_keymap_and_the_window_key.py`、`tests/test_102_command_phases.py`、`tests/test_124_session_actions_are_operators.py`、`tests/test_127_the_answer_says_it_refused.py`、`tests/test_134_the_port_declares_what_this_host_serves.py`、`tests/test_92_limits_and_preferences.py`、`tests/test_98_mcp_can_act.py`、`tests/test_97_mcp_skeleton.py`、`tests/test_141_a_run_keeps_no_window.py`。其它文件禁止改。

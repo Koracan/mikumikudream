@@ -2,7 +2,7 @@
 
 **What to build:** 按 `audit-03.md` §2.6 的第 5、9 条改 `tests/test_01_cli.py`。
 
-**Status:** done（分支 `test-cleanup/06-cli`；读数与删除理由见 `## Readings`）
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc06`（branch `test-cleanup/06-cli`）
 **Files:** 只改 `tests/test_01_cli.py`。

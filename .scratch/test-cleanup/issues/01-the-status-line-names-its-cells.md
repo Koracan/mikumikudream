@@ -2,7 +2,7 @@
 
 **What to build:** 按 `audit-03.md` §2.1 的第 4、5、8、9、16 条改 `tests/test_210_the_status_line_and_the_star.py`。
 
-**Status:** resolved
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc01`（branch `test-cleanup/01-status-line`）
 **Files:** 只改 `tests/test_210_the_status_line_and_the_star.py`。`src/`、其它 `tests/*` 一律不动。

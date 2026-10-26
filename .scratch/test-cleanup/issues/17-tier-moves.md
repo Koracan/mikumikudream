@@ -2,7 +2,7 @@
 
 **What to build:** 在 14 合入之后，把 `audit-03-remaining.md` §10 的模块移到自检档：改 `tests/run_all_collect.py` 的 `SELF_TEST_ONLY` 与每个模块头的 `# SELF-TEST-MODULE:`。判据本体不动。
 
-**Status:** landed
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc17`（branch `test-cleanup/17-tier-moves`）
 **Files:** `tests/run_all_collect.py`、`tests/test_71_comments_carry_no_ticket_or_doc_pointer.py`、`tests/test_61_recorded_bytes_eol.py`、`tests/test_fixture_channel_discipline.py`、`tests/test_02_python_home.py`、`tests/test_02_python_embed.py`、`tests/test_02_python_pin.py`、`tests/test_02_dsh_root.py`、`tests/test_02_fixtures.py`、`tests/test_02_fixture_provenance_pins.py`、`tests/test_02_vendor_verify.py`、`tests/test_60_sha256_single_implementation.py`、`tests/test_81_engine_math_single_implementation.py`、`tests/test_85_link_determinism_flag.py`、`tests/test_26_saba_harness_recipe.py`、`tests/test_101_the_queued_request_gets_its_answer.py`。

@@ -2,7 +2,7 @@
 
 **What to build:** 在 01-06 合入之后，删掉 `account_declaration_support.py` 的 `accounting_line_problems` / `declared_a_reading`（确认无其余读者），以及 `test_59_window_wiring.py` 的 `assert_one_accounting_line` 与 `ACCOUNT_LINE` 手抄表；把 `test_59/60/61/63/64/65/66` 里剩下的调用/import 全部摘掉。另删 `test_61/62/64/66` 里四份 `account_line_of_a_step` 拷贝与 `test_66` 的 `THE_LINE_LANDS_IN_THE_RECORD`（`audit-03-remaining.md` §4）。
 
-**Status:** ready-for-agent
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc07`（branch `test-cleanup/07-accounting-family`）
 **Files:** `tests/account_declaration_support.py`、`tests/test_59_window_wiring.py`、`tests/test_60_file_actions.py`、`tests/test_61_the_structure_view_and_properties.py`、`tests/test_63_export_baked_vmd.py`、`tests/test_64_window_input_parity.py`、`tests/test_65_physics_in_the_window.py`、`tests/test_66_viewport_navigation.py`；若 01-06 后仍有余留 import，再动 `tests/test_126...` / `tests/test_62...`。

@@ -2,7 +2,7 @@
 
 **What to build:** 按 `audit-03.md` §2.5 的第 2、3、4、6、7、8、10、11、12、14、15、18、19、20、23 条改 `tests/test_78_physics_fences.py`。
 
-**Status:** ready-for-agent
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc05`（branch `test-cleanup/05-physics-fences`）
 **Files:** 只改 `tests/test_78_physics_fences.py`。

@@ -3,7 +3,8 @@
 3	**What to build:** 按 `audit-03-remaining.md` §7 的 1、2、4、5、6 行改四个模块；§7 的资产 / 规范事实留。
 4	
 5	**Status:** ready-for-agent
-6	**Type:** task
+6	**Status:** done
+**Type:** task
 7	**Worktree:** `.dsh/wt/tc16`（branch `test-cleanup/16-golden`）
 8	**Files:** `tests/test_05_physics.py`、`tests/test_03_start_frame_semantics.py`、`tests/test_04_eval.py`、`tests/test_55_fixture_shape.py`。其它文件禁止改。
 9	**Depends on:** 无

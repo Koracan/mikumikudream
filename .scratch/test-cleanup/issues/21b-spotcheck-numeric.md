@@ -2,7 +2,7 @@
 
 **What to build:** 按 `.scratch/test-cleanup/audit-03-spotcheck.md` §3、§4 的候选改下列模块；§7 抽读后留的不动。
 
-**Status:** ready-for-agent
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc21b`（branch `test-cleanup/21b-spotcheck-b`）
 **Files:** `tests/test_72_joint_limit_guard.py`、`tests/test_73_mode2_angular_guard.py`、`tests/test_79_physics_long_range.py`、`tests/test_10_whole_motion_fold.py`、`benchmarks/long_range_bake_magnitude.py`（验收时补进来：只改它的文字，判据与常量不动）。其它文件禁止改。

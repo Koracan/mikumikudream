@@ -2,7 +2,7 @@
 
 **What to build:** 按 `audit-03-remaining.md` §5.2，只改下列模块里点到的 needle：默认删；needle 里带具体值的改判那个值。
 
-**Status:** ready-for-agent
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc15a`（branch `test-cleanup/15a-needles`）
 **Files:** `tests/test_04c_camera.py`、`tests/test_05_instance_transform.py`、`tests/test_08_h2.py`、`tests/test_08b_fk_to_ik_snapshot.py`、`tests/test_107_nothing_replays_unless_someone_names_it.py`、`tests/test_11_cli_closure.py`、`tests/test_11_rest_vs_pose.py`、`tests/test_130_quit_with_save_prompt.py`、`tests/test_133_the_first_windowless_host.py`、`tests/test_141_a_run_keeps_no_window.py`、`tests/test_141_the_flag_matrix_of_the_plain_commands.py`、`tests/test_15_timeline.py`、`tests/test_16_selection.py`、`tests/test_178_the_camera_move_does_not_skin.py`、`tests/test_17_undo.py`。其它文件禁止改。

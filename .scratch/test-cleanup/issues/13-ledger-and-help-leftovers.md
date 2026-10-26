@@ -2,7 +2,7 @@
 
 **What to build:** 按 `audit-03-remaining.md` §4.2 的 2、5、6、7 行改 `test_61` / `test_64` / `test_66`。
 
-**Status:** ready-for-agent
+**Status:** done
 **Type:** task
 **Worktree:** `.dsh/wt/tc13`（branch `test-cleanup/13-ledger-help`）
 **Files:** `tests/test_61_the_structure_view_and_properties.py`、`tests/test_64_window_input_parity.py`、`tests/test_66_viewport_navigation.py`、`tests/window_ledger.py`（验收前追加授权）。其它文件禁止改。
