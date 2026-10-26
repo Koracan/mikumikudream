@@ -2,7 +2,7 @@
 
 文件进出的读侧交 nanoem 的核心库（vendored，只取 MIT 的 `nanoem/` 子目录，`NANOEM_MINIMAL` 裁到只剩这一个 target，commit 钉死）。写侧自研（`src/io/`）：「未识别字段原样保留、不重排序」这条硬要求只有自己写写出端才成立——nanoem 的写出端实测会损坏数据（PMX 2.1 软体的顶点索引宽度用错、未识别尾部被静默丢弃、`info_length != 8` 时返回成功而模型为空、头部索引宽度按对象数重算、材质 point-draw 位连带清掉 bit1~3、VMD 插值键的 48 字节填充写成 0），而且它的 API 里没有任何「未识别块原样保留」的通道。无损的载体是我们保留的输入原字节加自研写出端。
 
-求值器（骨骼求值、IK、付与与付与親、DeformAfterPhysics、物理步进顺序）以 saba（MIT）为起点改写；saba 未 vendor、未链接、未分发，但语义来源关系在 `THIRD_PARTY_NOTICES` 单列并保留其 MIT 声明。烘焙、控制骨架与塌陷自研。
+求值器（骨骼求值、IK、付与与付与親、DeformAfterPhysics、物理步进顺序）以 saba（MIT）为起点改写；saba 未 vendor、未链接、未分发，但语义来源关系在 `THIRD_PARTY_NOTICES` 单列并保留其 MIT 声明。烘焙、控制器与塌陷自研。
 
 nanoem 的 `emapp/`（MPL-2.0）只作行为参考，不复制其代码：MPL 是文件级 copyleft，搬进来之后「整个项目 MIT」就不再成立。
 
