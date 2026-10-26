@@ -7,6 +7,9 @@
 票 05 削过：原来这里钉的是3 条英文句子断言（例如「no session yet」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 削过（票 11）：原来还判每次跑都要绿、视口不是 1280x800 这两个前提，new_project 之后的三处控件（时间轴那一条两向判过）、真窗口那一臂的 platform 前提（截图那一条判 platform）、截图不是基线（判的是本仓自己的落点）、零视口截图（注入缝那一臂已判）、没有 --shot 值、菜单 15/15 与四个菜单名（14 个模块各判一遍，跨模块重复）。重新立：那条事实只在这条入口上存在。
 票 07 削过：`accounting_line_problems` 与 `account_line_of_a_step` 那一条（对着产品自己的 `a_reading` 判，产品同一份判词已经当场拒绝）以及"这一行落在会话账还是前台记录"。留下的是一句契约数：一次调用恰好一行账。重新立的条件：产品自报这一行落在哪一侧。
+
+票 14（文本 / i18n）：new_project 之后那句 pose 行 needle（no session yet）改成同一跑内对账：[PROPS] 自报的
+pose_line 必须等于 i18n 报告里面板渲染出来的 properties_pose 那一格。重新立的条件：产品给 pose 行一格 code。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -84,6 +87,7 @@ PROPS = re.compile(
     r"frame=(?P<frame>-?[0-9]+) has_bone=(?P<has_bone>[01]) fields=(?P<fields>[0-9]+) "
     r"matched=(?P<matched>[01]) live=\[(?P<live>[^\]]*)\] conclusion=\[(?P<conclusion>[^\]]*)\] "
     r"pose_line=(?P<pose_line>.*)$")
+I18N_POSE = re.compile(r'^\[I18N\] (?P<tag>.+?) titles: .*properties_pose="(?P<pose>[^"]*)"')
 STRUCTURE = re.compile(
     r"^\[STRUCTURE\] window op (?P<index>[0-9]+) rows=(?P<rows>[0-9]+) "
     r"row_model_rows=(?P<row_model_rows>[0-9]+) identities_match=(?P<identities_match>[01]) "
@@ -239,6 +243,29 @@ def props(proc):
 
 def structures(proc):
     return _line_map(proc, STRUCTURE)
+
+
+def pose_cells(proc):
+    """面板那一格渲染出来的文本：i18n 报告里 properties_pose= 的值，按块名分组。"""
+    cells = {}
+    for line in proc.stdout.splitlines():
+        match = I18N_POSE.match(line.strip())
+        if match:
+            cells[match.group("tag")] = match.group("pose")
+    return cells
+
+
+def pose_line_problems(proc, reported):
+    """[PROPS] 自报的 pose_line 与面板渲染出来的那一格对账：这一格退化成界面文案时红。"""
+    cells = pose_cells(proc)
+    if not cells:
+        return ["the probe printed no [I18N] ... properties_pose= reading: the panel cell has nothing to be"
+                " compared with"]
+    rendered = cells.get("window i18n after-ops") or list(cells.values())[-1]
+    if rendered == reported:
+        return []
+    return ["[PROPS] reports pose_line=%r while the properties panel renders %r: the panel is not showing the"
+            " product's own pose line" % (reported, rendered)]
 
 
 def probe_info(proc):
@@ -521,7 +548,8 @@ class NewProjectResetTest(ProbeCase):
         panel = props(self.proc)[4]
         structure = structures(self.proc)[4]
         self.assertEqual(panel["has_bone"], "0", panel["raw"])
-        self.assertIn("no session yet", panel["pose_line"], panel["raw"])
+        problems = pose_line_problems(self.proc, panel["pose_line"])
+        self.assertEqual([], problems, "\n".join(problems))
         for key, value in field_map(panel["live"]).items():
             self.assertEqual(float(value), 0.0,
                              "the panel is still repeating the numbers of the previous bone (%s=%s): %s" % (key, value, panel["raw"]))

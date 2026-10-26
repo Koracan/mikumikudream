@@ -249,19 +249,6 @@ class TheShortHelpReadingIsThisRunsReadingTest(unittest.TestCase):
         with self.assertRaises(ShortReading):
             require_well_formed([reading])
 
-    def test_a_reading_that_came_back_with_zero_characters_is_named_as_this_runs_reading(self):
-        reading = self.reading("")
-        self.assertTrue(reading[2], "a reading that came back with 0 characters was judged well formed")
-        report = short_reading_report(*reading)
-        print("[T84-reading] the same reading, 0 characters, rc=0:\n%s" % report)
-        self.assertIn(SHORT_READING_MARK, report)
-        self.assertIn(self.name, report)
-        self.assertIn("0 character", report)
-        self.assertIn(self.declared[0], report,
-                      "the report has to name which rows are missing: %s" % report)
-        with self.assertRaises(ShortReading):
-            require_well_formed([reading])
-
     def test_a_page_that_lost_its_last_row_is_named_as_this_runs_reading(self):
         page = self.cut_at_a_line_boundary()
         reading = self.reading(page)

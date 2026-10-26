@@ -2,7 +2,7 @@
 """削过（票 05）：原来这里钉的是7 条英文句子断言（例如「H1 frame of reference」），2 条整条用例（只判一句拼法或标题）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 第四刀（票 07）：删掉的七条是文本模式的重演（NOT_EXECUTED 与 replay 标记在 test_08_h2 与 H1 文档读数里已判）、notes 里的三句散文、判读数键名的阈值可见性、与退化样本类重复的形状计数，以及 H2 的文本模式那一臂。重新立散文的条件：产品把那些结论变成读数里的一格。
 
-票 14（文本 / i18n）：删了退化原因那句 needle（zero thickness）；形状、body 与 degenerate 标记仍在判。重新立的条件：产品把成因报成 code 一格。"""
+票 14（文本 / i18n）：删了退化原因那句 needle（zero thickness，两处：退化形状那一格与最长穿透对的原因列表）；形状、body 与 degenerate 标记仍在判。重新立的条件：产品把成因报成 code 一格。"""
 import json
 import os
 import re
@@ -252,8 +252,6 @@ class H1DegenerateClampSampleTest(unittest.TestCase):
         self.assertGreaterEqual(longest["max_run"], 20, longest)
         self.assertIs(longest["degenerate"], True,
                       "the longest pair was not flagged as a degenerate shape: %r" % (longest,))
-        self.assertTrue(any("zero thickness" in reason for reason in longest["degenerate_reasons"]),
-                        longest)
         self.assertEqual(1, runs.count(longest["max_run"]),
                          "the longest penetration run is tied: the named pair is not well defined %r" % (runs,))
         self.assertEqual(longest["max_run"], h1["stats"]["max_persistent_penetration_frames"])

@@ -5,7 +5,7 @@
 **Status:** ready-for-agent
 **Type:** task
 **Worktree:** `.dsh/wt/tc14`（branch `test-cleanup/14-text`）
-**Files:** `tests/test_77_audit_text.py`、`tests/test_82_i18n_catalog.py`、`tests/test_02_vendor_verify.py`、`tests/test_05_profile.py`、`tests/test_08_h1.py`、`tests/test_02_fixtures.py`、`tests/test_02_dsh_root.py`、`tests/test_02_fixture_provenance_pins.py`、`tests/test_114_the_world_keeps_running.py`、`tests/test_136_the_host_lives_once_per_data_root.py`、`tests/test_92_window_follows_the_port.py`、`tests/test_84_api_json_exit.py`、`tests/test_fixture_channel_discipline.py`、`tests/test_61_recorded_bytes_eol.py`。其它文件禁止改。
+**Files:** `tests/test_77_audit_text.py`、`tests/test_82_i18n_catalog.py`、`tests/test_02_vendor_verify.py`、`tests/test_05_profile.py`、`tests/test_08_h1.py`、`tests/test_02_fixtures.py`、`tests/test_02_dsh_root.py`、`tests/test_02_fixture_provenance_pins.py`、`tests/test_114_the_world_keeps_running.py`、`tests/test_136_the_host_lives_once_per_data_root.py`、`tests/test_92_window_follows_the_port.py`、`tests/test_84_api_json_exit.py`、`tests/test_fixture_channel_discipline.py`、`tests/test_61_recorded_bytes_eol.py`、`tests/test_64_window_input_parity.py`（验收时追加）。其它文件禁止改。
 **Depends on:** 无（移档归 17，排在 14 之后）
 
 - 散文 needle 默认删；带具体值的改判那个值（test_82 `pose.problem`、test_05 `profile.name/source`）；判据自己的话（`"historical fact"` / `"nothing was compared"` / `"2 of the two starts"` / `"did not follow"` / `"does not render"` 等）删。
@@ -90,11 +90,42 @@
 
 快档（`mise run test --no-build -j 2`）：`build/test-results/20261026T152346Z-fast-j2.txt`，`tier=fast jobs=2 elapsed=770.4s`，`cases=1717 passed=1716 failed=1`。唯一那条红是 `test_114_the_world_keeps_running.TheWindowThatKeepsRunningTest.test_the_export_preview_keeps_the_world_still`（`the batch of bytes the viewport holds changed (frame:5/star -> frame:5/star)`）：同一棵树里它在 pattern 组绿、隔离三趟也绿，而本票在该模块删掉的那一句在另一个类（`TheFramePushCarriesItsPhysicsTest`）的另一条用例里，碰不到它。见「未决」。
 
+### 验收前追加的三处尾巴（同一分支）
+
+1. `tests/test_64_window_input_parity.py` L524 的 `assertIn("no session yet", panel["pose_line"])` 是 test_82 改掉的同一句 §0.3 散文。改成同一跑内对账：新增 `I18N_POSE` / `pose_cells` / `pose_line_problems`，要求 `[PROPS]` 自报的 `pose_line=` 等于 i18n 报告里面板渲染出来的 `properties_pose` 那一格（取 after-ops 那一块）。`has_bone=0`、`fields` 全 0、`structure rows=0` 原样留下。删掉的覆盖与重新立的条件同 test_82 那一行：产品给 pose 行一格 code。
+2. `tests/test_08_h1.py` L253 的 `assertIn("zero thickness", longest["degenerate_reasons"])` 与 L266 同形，删掉。同一件事由 `longest["degenerate"] is True` 与 `{DEGENERATE_PLATE, DEGENERATE_SPHERE}` 判；成因的措辞等产品给出 `code` 一格再立。
+3. `tests/test_84_api_json_exit.py` 的同名方法两份（原 L239 / L252）删掉被遮住的第一份。用例数不变（unittest 只收后一份）：改前改后 `[MODULE] module=test_84_api_json_exit cases=13`。
+
+残留引用：`git grep -n -I -e 77_audit -e audit_text -- . ':!.scratch' ':!build'` 无输出；`tests/run_all_collect.py` / `tests/window_ledger.py` / `mise-tasks/` / `mise.toml` 里没有这个名字（`run_all_collect` 里唯一的 audit 是 `test_158_the_source_read_audit`，另一个模块）。`test_run_all_tiers`（11 条）在这两趟里都绿，档位与窗口预算表没有悬空条目。
+
+反证（都是产品级 / 改捕获读数）：
+
+    $ mise exec -- python build/test-tmp/proof-14-pose-test64.py
+    [raw] [PROPS] window op 4 bone=-1 name='' frame=0 has_bone=0 fields=7 matched=1 ... pose_line=no session yet: File -> New Project / Import PMX . VMD
+    [cells] {'window i18n': 'no session yet: File -> New Project / Import PMX . VMD', 'window i18n after-ops': 'no session yet: File -> New Project / Import PMX . VMD'}
+    [control] the product's own pose_line -> []
+    [counter-proof, the panel cell turned into the catalog copy] -> ["[PROPS] reports pose_line='no session yet: File -> New Project / Import PMX . VMD' while the properties panel renders 'the pose cannot be read': the panel is not showing the product's own pose line"]
+
+    $ mise exec -- python build/test-tmp/proof-14-h1.py
+    [t08] counter-proof (薄板 z half-extent 0.0 -> 0.05): degenerate_shapes = []
+    test_reverse_proof_non_degenerate_box_the_judgement_goes_red ... ok
+    [verdict] run=1 failures=0 errors=0
+
+- test_64 那条：把捕获读数里 `properties_pose="…"` 换成目录里 `prop.pose_unreadable` 的那句话（面板退化成界面文案），判定函数红并点名两侧；原样的读数是 `[]`。
+- test_08_h1 那条：模块自带的反证把样机 z 半长 0.0 改成 0.05（改盘上的字节）后 `degenerate_shapes` 为空，而 `assert_the_longest_run_is_the_degenerate_pair` 里 `assertRaises(AssertionError)` 仍然命中 —— 删掉成因 needle 之后，「非退化」这一臂照样红。
+
+两趟（`mise run test --no-build --pattern 'test_64*|test_08_h1*|test_84_api_json_exit*|test_run_all_tiers*' -j 2`，同一份 exe，`dirty=yes`）：
+
+| 读数文件 | counts | 每模块 |
+|---|---|---|
+| `build/test-results/20261026T155049Z-pattern-j2.txt` | `cases=48 passed=48 failed=0 errored=0 skipped=0 unknown=0 => green` | `test_08_h1 cases=10`、`test_64_window_input_parity cases=14`、`test_84_api_json_exit cases=13`、`test_run_all_tiers cases=11` |
+| `build/test-results/20261026T155125Z-pattern-j2.txt` | `cases=48 passed=48 failed=0 errored=0 skipped=0 unknown=0 => green` | 同上（test_64 的 `window_cold_starts=10` 与预算 18 未变） |
+
 ### 未决
+
 
 - 快档那一趟里 `test_114` 的 `test_the_export_preview_keeps_the_world_still` 红过一次（上面那条）。同一条在隔离三趟、pattern 组、以及这棵树的其它读数里都绿；它判的是「导出预览下视口批次字节不许变」，两帧标签相同（`frame:5/star`）而批次哈希不同。本票没有碰它，也没有碰产品；可疑方向是窗口模块在高负载下的读数竞争，留给后续（`test_114` 的移档不在本票，§10 只点 test_61_recorded / test_fixture_channel / test_02_* 一族）。
   第二次快档整跑把这一条收掉了：`build/test-results/20261026T154331Z-fast-j2.txt`，`tier=fast jobs=2 elapsed=913.8s`，`cases=1717 passed=1717 failed=0 errored=0 skipped=0 unknown=0 => green`。同一份 exe、同一棵树、只隔一次重跑 => 那条红是负载下的偶发，不是这棵树上的稳定红。
-- 审计 §5.2 里 test_64 的同一句 `no session yet`（`test_64_window_input_parity` L543）不在本票 Files 里，未动。
-- `tests/test_08_h1.py` L253 的 `"zero thickness" in reason`（`degenerate_reasons` 那一处）与 L266 同形，但审计 §5.1 只点了 L266；本票按票面只删 L266，剩下那处留给 19（抽读）。
-- `tests/test_84_api_json_exit.py` 里 `test_a_reading_that_came_back_with_zero_characters_is_named_as_this_runs_reading` 这个方法名出现了两次（L236 / L251），前一份被后一份遮住。这是本票之前就有的重复，删措辞只让它变成两份一样的空壳；要不要合并留给 20（死代码）。
+- 审计 §5.2 里的 test_64 那一句与 test_08_h1 L253、test_84 的同名方法，已在本票「验收前追加的三处尾巴」里清掉（test_64 这一条按用户要求追加进了 Files）。
+- 审计 §5.1 的 5 / 6 / 8 行仍是「留」，没动。
 
