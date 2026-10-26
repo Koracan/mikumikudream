@@ -44,23 +44,10 @@ def the_operator_face():
     return _FACE["face"]
 
 
-def capped(names, cap=8):
-    names = list(names)
-    return ", ".join(names[:cap]) + (" ..." if len(names) > cap else "")
-
-
 def capped_of(step, limit=400):
     raw = str(step.get("raw") or "")
     return raw[:limit]
 
-
-def the_two_faces_that_must_differ(face, name):
-    """反证用：把一条算子翻成对面那一面（读<->做），别的一字不动。"""
-    flipped = dict((key, dict(value)) for key, value in face.items())
-    if name not in flipped:
-        raise AssertionError("the face carries no operator named %r" % (name,))
-    flipped[name]["a_reading"] = not flipped[name].get("a_reading")
-    return flipped
 
 def record_only_problems(step, family, face=None):
     """这一族的调用只该动窗口自己那条记录：会话账一格都不许动 -> [点名那一格的行]。"""
