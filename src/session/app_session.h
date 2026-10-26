@@ -221,6 +221,23 @@ struct AppDigest {
     std::string problem;
 };
 
+//   一个名字此刻是谁（bone / controller / missing）、值住在哪、这一帧的值是多少：
+//   这一格就是「这个名字是不是一根骨」那条判定的答案面。
+struct AppControllerValue {
+    bool has_session = false;
+    bool has_model = false;
+    std::string kind = "missing";
+    std::string name;
+    long long frame = 0;
+    bool key = false;
+    Vec3 value;
+    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
+    std::string parent;
+    Vec3 rest;
+    bool shadowed = false;
+    bool motion_empty = true;
+};
+
 //   这一拍上传的那几格：新建了几个缓冲、传了多少字节、凭什么跳过。
 //   顶点字节与索引字节是**真的传上去的那一份**（整条流的那几格在别处，两者的差就是省下的活）。
 struct UploadFacts {
@@ -442,6 +459,9 @@ class AppSession : public mmdm::SessionMarker {
     AppEvidence evidence();
     AppIkGraph ik_graph() const;
     AppOutcome ik_graph_command(AppIkGraph *reading, const std::string &action = std::string());
+    AppControllerValue controller_value(const std::string &name, FrameIndex frame) const;
+    AppOutcome controller_value_command(AppControllerValue *reading, const std::string &name, const std::string &frame,
+                                        const std::string &action = std::string());
     AppOutcome evidence_command(AppEvidence *reading, const std::string &action = std::string());
     AppAppearance appearance();
     AppOutcome appearance_command(AppAppearance *reading, const std::string &action = std::string());
@@ -549,6 +569,8 @@ class AppSession : public mmdm::SessionMarker {
     AppOutcome build_ik_graph(bool force, const std::string &action = std::string());
     AppOutcome edit_pose(const std::string &component, double value, const std::string &action = std::string());
     AppOutcome keypose(const std::string &bone_name, int frame, const std::string &action = std::string());
+    AppOutcome set_controller_value(const std::string &name, int frame, bool has_position, const Vec3 &position,
+                                    bool has_rotation, const Vec4 &rotation, const std::string &action = std::string());
     AppOutcome select_key(const std::string &row, int frame, const std::string &action = std::string());
     AppOutcome delete_key(const std::string &action = std::string());
     AppOutcome undo(const std::string &action = std::string());

@@ -1,6 +1,7 @@
 #include "session/session_rows.h"
 
 #include "core/switch.h"
+#include "eval/ik_cli_text.h"
 #include "operators/interaction_context.h"
 #include "operators/registry.h"
 #include "session/editor_camera.h"
@@ -37,7 +38,8 @@ const AppSession *the_session(const SessionMarker *marker) { return static_cast<
 
 OperatorResult the_answer(AppSession &session, const char *name, const AppOutcome &outcome, const std::string &surface,
                           const AppEvidence *evidence = nullptr, const AppAppearance *appearance = nullptr,
-                          const AppDigest *digest = nullptr, const AppIkGraph *ik_graph = nullptr) {
+                          const AppDigest *digest = nullptr, const AppIkGraph *ik_graph = nullptr,
+                          const AppControllerValue *controller = nullptr) {
     OperatorResult result;
     if (!outcome.ok) {
         result.refuse(outcome.message.empty() ? std::string(name) + ": the action on this session refused it (status " +
@@ -50,7 +52,8 @@ OperatorResult the_answer(AppSession &session, const char *name, const AppOutcom
     result.data_json = session_state_json(session, surface, (evidence != nullptr && outcome.ok) ? evidence : nullptr,
                                           (appearance != nullptr && outcome.ok) ? appearance : nullptr,
                                           (digest != nullptr && outcome.ok) ? digest : nullptr,
-                                          (ik_graph != nullptr && outcome.ok) ? ik_graph : nullptr);
+                                          (ik_graph != nullptr && outcome.ok) ? ik_graph : nullptr,
+                                          (controller != nullptr && outcome.ok) ? controller : nullptr);
     return result;
 }
 
@@ -140,6 +143,26 @@ OperatorResult run_ik_graph(SessionMarker &marker, const Params &params, const s
     AppIkGraph reading;
     const AppOutcome outcome = session.ik_graph_command(&reading);
     return the_answer(session, "ik_graph", outcome, surface, nullptr, nullptr, nullptr, &reading);
+}
+
+std::string refusal_controller_value(const SessionMarker *session, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(session, "controller_value"); !early.empty())
+        return early;
+    const std::string frame = mmdm::param_text(params, "frame");
+    if (frame.empty() || frame == "None")
+        return {};
+    int number = 0;
+    return mmdm::param_integer(params, "controller_value", "frame", &number);
+}
+OperatorResult run_controller_value(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_controller_value(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    AppSession &session = the_session(marker);
+    AppControllerValue reading;
+    const AppOutcome outcome =
+        session.controller_value_command(&reading, mmdm::param_text(params, "name"), mmdm::param_text(params, "frame"));
+    return the_answer(session, "controller_value", outcome, surface, nullptr, nullptr, nullptr, nullptr, &reading);
 }
 
 std::string refusal_new_project(const SessionMarker *session, const Params &, const std::string &) {
@@ -365,6 +388,84 @@ OperatorResult run_keypose(SessionMarker &marker, const Params &params, const st
 std::string refusal_undo(const SessionMarker *session, const Params &, const std::string &) {
     return before_touching_the_session(session, "undo");
 }
+namespace {
+
+struct ControllerWriteRequest {
+    std::string name;
+    int frame = 0;
+    bool has_position = false;
+    Vec3 position;
+    bool has_rotation = false;
+    Vec4 rotation;
+};
+
+std::string parse_controller_write(const Params &params, ControllerWriteRequest *out) {
+    out->name = mmdm::param_text(params, "name");
+    if (out->name.empty() || out->name == "None") {
+        return "set_controller_value: refusing: it has to name the controller (or the bone) whose value is written"
+               " -- an unnamed write would have no target; nothing was done";
+    }
+    if (const std::string bad = mmdm::param_integer(params, "set_controller_value", "frame", &out->frame); !bad.empty())
+        return bad;
+    const std::string position = mmdm::param_text(params, "position");
+    if (!position.empty() && position != "None") {
+        std::string why;
+        if (!mmdm::ik_parse_triple(position, out->position, why)) {
+            return "set_controller_value: refusing: the position needs x,y,z in MMD units (" + why +
+                   "); nothing"
+                   " was written";
+        }
+        out->has_position = true;
+    }
+    const std::string rotation = mmdm::param_text(params, "rotation");
+    if (!rotation.empty() && rotation != "None") {
+        const std::vector<std::string> parts = mmdm::ik_split(rotation, ',');
+        if (parts.size() != 4) {
+            return "set_controller_value: refusing: the rotation needs four comma separated numbers (x,y,z,w), got '" +
+                   rotation + "'; nothing was written";
+        }
+        double values[4] = {0.0, 0.0, 0.0, 0.0};
+        for (int i = 0; i < 4; i++) {
+            if (!mmdm::ik_parse_float(parts[static_cast<std::size_t>(i)], values[i])) {
+                return "set_controller_value: refusing: the rotation expects a number, got '" +
+                       mmdm::ik_trim(parts[static_cast<std::size_t>(i)]) + "' (in '" + rotation +
+                       "'); nothing was written";
+            }
+        }
+        out->rotation = Vec4{static_cast<float>(values[0]), static_cast<float>(values[1]),
+                             static_cast<float>(values[2]), static_cast<float>(values[3])};
+        out->has_rotation = true;
+    }
+    if (!out->has_position && !out->has_rotation) {
+        return "set_controller_value: refusing: name the position and/or the rotation to write -- a call that names"
+               " neither would write no value at all and a green exit code would then be read as an edit that never"
+               " happened; nothing was written";
+    }
+    return {};
+}
+
+}
+
+std::string refusal_set_controller_value(const SessionMarker *session, const Params &params, const std::string &) {
+    if (const std::string early = before_touching_the_session(session, "set_controller_value"); !early.empty())
+        return early;
+    ControllerWriteRequest request;
+    return parse_controller_write(params, &request);
+}
+OperatorResult run_set_controller_value(SessionMarker &marker, const Params &params, const std::string &surface) {
+    const std::string early = refusal_set_controller_value(&marker, params, surface);
+    if (!early.empty())
+        return the_refusal(early);
+    ControllerWriteRequest request;
+    (void)parse_controller_write(params, &request);
+    AppSession &session = the_session(marker);
+    return the_answer(session, "set_controller_value",
+                      SessionLibraryDoor::set_controller_value(session, request.name, request.frame,
+                                                               request.has_position, request.position,
+                                                               request.has_rotation, request.rotation),
+                      surface);
+}
+
 OperatorResult run_undo(SessionMarker &marker, const Params &params, const std::string &surface) {
     const std::string early = refusal_undo(&marker, params, surface);
     if (!early.empty())
@@ -715,6 +816,7 @@ const SessionDeclImpl kPickRow{run_pick, refusal_pick};
 const SessionDeclImpl kSelectModelRow{run_select_model, refusal_select_model};
 const SessionDeclImpl kEditPoseRow{run_edit_pose, refusal_edit_pose};
 const SessionDeclImpl kKeyposeRow{run_keypose, refusal_keypose};
+const SessionDeclImpl kSetControllerValueRow{run_set_controller_value, refusal_set_controller_value};
 const SessionDeclImpl kUndoRow{run_undo, refusal_undo};
 const SessionDeclImpl kRedoRow{run_redo, refusal_redo};
 const SessionDeclImpl kSetPreviewRow{run_set_preview, refusal_set_preview};
@@ -726,6 +828,7 @@ const SessionDeclImpl kTogglePanelRow{run_toggle_panel, refusal_toggle_panel};
 const SessionDeclImpl kRenderDisplayRow{run_render_display, refusal_render_display};
 const SessionDeclImpl kSelectRowRow{run_select_row, refusal_select_row};
 const SessionDeclImpl kIkGraphRow{run_ik_graph, refusal_ik_graph};
+const SessionDeclImpl kControllerValueRow{run_controller_value, refusal_controller_value};
 const SessionDeclImpl kBuildIkGraphRow{run_build_ik_graph, refusal_build_ik_graph};
 const SessionDeclImpl kSelectKeyRow{run_select_key, refusal_select_key};
 const SessionDeclImpl kDeleteKeyRow{run_delete_key, refusal_delete_key};

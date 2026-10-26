@@ -620,4 +620,239 @@ EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore
     return out;
 }
 
+namespace {
+
+bool a_bone_key_at_frame(const Motion &motion, const std::string &bone, FrameIndex frame) {
+    for (const BoneTrack &track : motion.bone_tracks) {
+        if (track.bone_name != bone)
+            continue;
+        for (const BoneKeyframe &key : track.keyframes) {
+            if (key.frame == frame)
+                return true;
+        }
+    }
+    return false;
+}
+
+std::vector<std::size_t> controller_keys_at(const ControllerTrack &track, FrameIndex frame) {
+    std::vector<std::size_t> out;
+    for (std::size_t i = 0; i < track.keyframes.size(); i++) {
+        if (track.keyframes[i].frame == frame)
+            out.push_back(i);
+    }
+    return out;
+}
+
+bool drop_controller_track(Motion &motion, const std::string &name) {
+    for (std::size_t i = 0; i < motion.controller_tracks.size(); i++) {
+        if (motion.controller_tracks[i].name != name)
+            continue;
+        motion.controller_tracks.erase(motion.controller_tracks.begin() + static_cast<std::ptrdiff_t>(i));
+        return true;
+    }
+    return false;
+}
+
+std::string controller_name_list(const Motion &motion, std::size_t cap = 16) {
+    if (motion.controller_tracks.empty())
+        return "(none)";
+    std::string text;
+    const std::size_t shown = std::min(cap, motion.controller_tracks.size());
+    for (std::size_t i = 0; i < shown; i++) {
+        if (i != 0)
+            text += ", ";
+        text += "'" + motion.controller_tracks[i].name + "'";
+    }
+    if (motion.controller_tracks.size() > shown)
+        text += ", ... (" + std::to_string(motion.controller_tracks.size() - shown) + " more)";
+    return text;
+}
+
+}
+
+const char *controller_kind_name(ControllerKind kind) {
+    switch (kind) {
+    case ControllerKind::Bone:
+        return "bone";
+    case ControllerKind::Controller:
+        return "controller";
+    case ControllerKind::Missing:
+        break;
+    }
+    return "missing";
+}
+
+ControllerPlace locate_controller(const DeformSkeleton &skeleton, const Motion &motion, const std::string &name) {
+    ControllerPlace place;
+    const BoneIndex bone = skeleton.find(name);
+    if (bone >= 0) {
+        place.kind = ControllerKind::Bone;
+        place.bone = bone;
+        return place;
+    }
+    for (std::size_t i = 0; i < motion.controller_tracks.size(); i++) {
+        if (motion.controller_tracks[i].name == name) {
+            place.kind = ControllerKind::Controller;
+            place.track = static_cast<int>(i);
+            return place;
+        }
+    }
+    return place;
+}
+
+ControllerReading read_controller_value(const ModelInstance &model, const std::string &name, FrameIndex frame) {
+    const Motion &motion = model.motion;
+    ControllerReading out;
+    out.place = locate_controller(model.skeleton, motion, name);
+    if (out.place.kind == ControllerKind::Missing)
+        return out;
+
+    if (out.place.kind == ControllerKind::Bone) {
+        //   骨型的值是那根骨这一帧的采样值：读的是求值器读的同一份（曲线与 slerp 不另写一遍）。
+        MotionSampler sampler(model);
+        SampledMotion sampled;
+        sampler.sample(frame, sampled);
+        const BoneIndex bone = out.place.bone;
+        out.has_key = a_bone_key_at_frame(motion, name, frame);
+        if (bone >= 0 && static_cast<std::size_t>(bone) < sampled.bones.size()) {
+            const SampledBoneMotion &value = sampled.bones[static_cast<std::size_t>(bone)];
+            if (value.has_keys) {
+                out.value = value.translate;
+                out.rotation = Vec4{value.rotate.x, value.rotate.y, value.rotate.z, value.rotate.w};
+            }
+        }
+        out.shadowed = find_controller_track(motion, name) != nullptr;
+        return out;
+    }
+
+    const ControllerTrack &track = motion.controller_tracks[static_cast<std::size_t>(out.place.track)];
+    SampledController value;
+    sample_controller_track(motion, name, frame, &value);
+    out.has_key = !controller_keys_at(track, frame).empty();
+    out.value = value.offset;
+    out.rotation = value.rotation;
+    out.parent_bone = track.parent_bone;
+    out.rest = track.rest;
+    return out;
+}
+
+ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::string &name, FrameIndex frame,
+                                           bool has_position, const Vec3 &position, bool has_rotation,
+                                           const Vec4 &rotation) {
+    ControllerEditOutcome out;
+    const std::string op = "set_controller_value";
+    const auto refuse = [&](const std::string &text) {
+        out.ok = false;
+        out.refused = true;
+        out.changed = false;
+        out.message = text;
+        return out;
+    };
+
+    if (ctx.scene == nullptr) {
+        return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is nothing"
+                           " to edit -- refusing instead of exiting 0 on an edit that never happened");
+    }
+    if (ctx.active_model >= ctx.scene->models.size()) {
+        return refuse(op + ": model index " + std::to_string(ctx.active_model) + " is out of range: the scene has " +
+                      std::to_string(ctx.scene->models.size()) + " model instance(s)");
+    }
+    ModelInstance &model = ctx.scene->models[ctx.active_model];
+    Motion &motion = model.motion;
+    out.place = locate_controller(model.skeleton, motion, name);
+    if (out.place.kind == ControllerKind::Missing) {
+        return refuse(op + ": '" + name + "' is not a bone of model '" + model.name + "' (" +
+                      std::to_string(model.skeleton.bones.size()) + " bones: " + bone_name_list(model.skeleton) +
+                      ") and the motion holds no controller track under that name (" +
+                      std::to_string(motion.controller_tracks.size()) +
+                      " controller track(s): " + controller_name_list(motion) +
+                      "). A write never creates a controller track -- an empty shell nobody named is exactly what"
+                      " this refuses; nothing was written");
+    }
+    if (!has_position && !has_rotation) {
+        return refuse(op +
+                      ": refusing to run because the position and the rotation were both omitted (or given with"
+                      " an empty value): the call would rewrite the value at (" +
+                      name + ", " + std::to_string(frame) +
+                      ") with no new value at all, and a green exit code would then be read as an edit that never"
+                      " happened; nothing was written");
+    }
+    if (frame < 0 || frame > motion.max_frame) {
+        return refuse(op + ": frame " + std::to_string(frame) + " is outside [0, " + std::to_string(motion.max_frame) +
+                      "] (the motion's max frame): extending a motion's span is a separate operation, not this one"
+                      " -- nothing was written");
+    }
+
+    if (out.place.kind == ControllerKind::Bone) {
+        BoneKeyEdit edit;
+        edit.model = ctx.active_model;
+        edit.bone = name;
+        edit.frame = frame;
+        edit.has_translation = has_position;
+        edit.translation = position;
+        edit.has_rotation = has_rotation;
+        edit.rotation = rotation;
+        const EditOutcome bone = apply_bone_key_edit(ctx, BoneKeyEditKind::Set, edit);
+        out.had_key = bone.delta.bone.had_key;
+        out.has_key = bone.delta.bone.has_key;
+        if (!bone.ok) {
+            out.refused = true;
+            out.message = op + " (the name '" + name + "' is a bone, so its value is that bone's key):" + bone.message;
+            return out;
+        }
+        out.changed = bone.changed;
+        out.shadowed_dropped = drop_controller_track(motion, name);
+        out.ok = true;
+        out.note = op + ": '" + name + "' is a bone of this model, so its value lives in that bone's key -- frame " +
+                   std::to_string(frame) + " had_key=" + (out.had_key ? "true" : "false") +
+                   " has_key=" + (out.has_key ? "true" : "false") + " changed=" + (out.changed ? "true" : "false") +
+                   (out.shadowed_dropped ? "; the controller track that also carried that name was DROPPED (one bone"
+                                           " has one source: the bone key)"
+                                         : "");
+        return out;
+    }
+
+    if (has_rotation && rotation_is_degenerate(rotation)) {
+        return refuse(op + ": the rotation is degenerate (norm below 1e-6): a zero quaternion is not an orientation,"
+                           " and this operator never silently normalizes or substitutes one -- nothing was written");
+    }
+
+    ControllerTrack &track = motion.controller_tracks[static_cast<std::size_t>(out.place.track)];
+    SampledController sampled;
+    sample_controller_track(motion, name, frame, &sampled);
+    const std::vector<std::size_t> at = controller_keys_at(track, frame);
+    if (at.size() >= 2) {
+        return refuse(op + ": the controller '" + name + "' has " + std::to_string(at.size()) + " keys at frame " +
+                      std::to_string(frame) +
+                      ". The value at this frame is AMBIGUOUS (the reader would silently pick one of them), so this"
+                      " operator refuses instead of picking for you -- nothing was written");
+    }
+    out.had_key = !at.empty();
+    if (out.had_key) {
+        ControllerKeyframe &slot = track.keyframes[at[0]];
+        const ControllerKeyframe before = slot;
+        if (has_position)
+            slot.position = position;
+        if (has_rotation)
+            slot.rotation = rotation;
+        out.changed = (has_position && !same_vec3(before.position, slot.position)) ||
+                      (has_rotation && !same_vec4(before.rotation, slot.rotation));
+    } else {
+        ControllerKeyframe key;
+        key.frame = frame;
+        key.position = has_position ? position : sampled.offset;
+        key.rotation = has_rotation ? rotation : sampled.rotation;
+        track.keyframes.push_back(key);
+        out.changed = true;
+    }
+    out.has_key = true;
+    out.ok = true;
+    out.note = op + ": '" + name + "' is not a bone, so its value lives in its own track (parent bone '" +
+               (track.parent_bone.empty() ? std::string("(the world)") : track.parent_bone) + "') -- frame " +
+               std::to_string(frame) + " had_key=" + (out.had_key ? "true" : "false") +
+               " has_key=true changed=" + (out.changed ? "true" : "false") + "; the motion now holds " +
+               std::to_string(motion.controller_keyframe_count()) + " controller key(s)";
+    return out;
+}
+
 }

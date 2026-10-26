@@ -26,6 +26,55 @@ EditOutcome apply_bone_key_edit(InteractionContext &ctx, BoneKeyEditKind kind, c
 
 EditOutcome apply_bone_key_restore(InteractionContext &ctx, const BoneKeyRestore &restore);
 
+enum class ControllerKind { Missing = 0, Bone, Controller };
+const char *controller_kind_name(ControllerKind kind);
+
+struct ControllerPlace {
+    ControllerKind kind = ControllerKind::Missing;
+    // Bone 时是那根骨的下标；其他时候是 -1。
+    BoneIndex bone = -1;
+    // Controller 时是它在 Motion::controller_tracks 里的那一格；其他时候是 -1。
+    int track = -1;
+};
+
+// 「这个名字是不是一根骨」只有这一处判定：名字同时是一根形变骨时值住在骨键里，否则问动作里有没有
+// 这一条控制器轨道。两处都问到就是 Missing（不在这份动作里，也不在这份骨架上）。
+ControllerPlace locate_controller(const DeformSkeleton &skeleton, const Motion &motion, const std::string &name);
+
+struct ControllerReading {
+    ControllerPlace place;
+    // 这一帧有没有这个控制器自己的键（「这一帧由控制器驱动」就是它）。
+    bool has_key = false;
+    // 住处的值：骨型是那根骨键的平移（VMD 同义，相对静置），非骨是相对 rest 的偏移（父骨空间）。
+    Vec3 value;
+    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};
+    // 名字是骨、动作里又有一条同名的控制器轨道：两处来源。读的是骨键那一份，这里把它说出来。
+    bool shadowed = false;
+    std::string parent_bone;
+    Vec3 rest;
+};
+
+ControllerReading read_controller_value(const ModelInstance &model, const std::string &name, FrameIndex frame);
+
+struct ControllerEditOutcome {
+    bool ok = false;
+    bool refused = false;
+    bool changed = false;
+    std::string message;
+    std::string note;
+    ControllerPlace place;
+    // 骨型名字写键之后丢掉的那条同名控制器轨道（两处来源不许同时存在）。
+    bool shadowed_dropped = false;
+    bool had_key = false;
+    bool has_key = false;
+};
+
+// 按名字写一帧的值：骨型走骨键（与 motion_set_key 同一份写入），非骨写它自己的轨道；
+// 动作里没有这个名字时按名拒绝——这个写入者从不新建控制器轨道。
+ControllerEditOutcome set_controller_value(InteractionContext &ctx, const std::string &name, FrameIndex frame,
+                                           bool has_position, const Vec3 &position, bool has_rotation,
+                                           const Vec4 &rotation);
+
 constexpr const char *kMotionRestoreRecordOperatorName = "motion_restore_record";
 
 const char *bone_key_edit_operator_name(BoneKeyEditKind kind);

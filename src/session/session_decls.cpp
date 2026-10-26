@@ -106,6 +106,28 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          SessionDeclFaceKind::Interactive,
          gui::kIkGraphRow},
+        {"controller_value",
+         {
+             {"name",
+              "the controller name to ask about: a bone's own name, or the name of a controller the motion holds."
+              " An empty name (or None) is answered as missing - nothing answers to a name nobody named",
+              "", "", true, kWayInvoke, ParamType::Text},
+             {"frame",
+              "the frame this answer is about, as a whole number, or None for the frame this session stands on", "", "",
+              true, kWayInvoke, ParamType::Integer},
+         },
+         "what a name is and where its value lives, read now: bone / controller / missing, whether this frame"
+         " carries that controller's own key, the value this frame (for a controller: the offset from its captured"
+         " rest, in the parent bone's space; for a bone: the bone key's translation), its rotation, the parent bone"
+         " the captured position lives in, the rest itself, whether the name is a bone that also carries a"
+         " controller track (two sources - the bone key is the one read), and whether this motion has any key at"
+         " all (a controller key counts): controller_value(name, frame)",
+         SessionDeclKind::NamedReading,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kControllerValueRow},
         {"new_project",
          {},
          "clear the session, the undo stack and the selection",
@@ -322,6 +344,32 @@ const std::vector<SessionDecl> &session_decls() {
          "",
          SessionDeclFaceKind::Interactive,
          gui::kKeyposeRow},
+        {"set_controller_value",
+         {
+             {"name",
+              "the controller (or the bone) whose value is written; a name this model and motion do not hold is"
+              " refused by name - a write never creates a controller",
+              "", "", true, kWayInvoke, ParamType::Text},
+             {"frame", "the frame to write, as a whole number", "", "", true, kWayInvoke, ParamType::Integer},
+             {"position",
+              "x,y,z: the value relative to the captured rest position, in the parent bone's space (when the name"
+              " is a bone: the bone key's translation, in MMD units). On an existing key only this part changes",
+              "", "", false, kWayInvoke, ParamType::Numbers},
+             {"rotation",
+              "x,y,z,w quaternion in VMD order (relative to the captured rest rotation); a degenerate quaternion is"
+              " refused. On an existing key only this part changes",
+              "", "", false, kWayInvoke, ParamType::Numbers},
+         },
+         "write one frame of a controller's value: when the name is a bone of this model the value is that bone's"
+         " key (one bone, one source - a same-named controller track is dropped), otherwise it is the controller's"
+         " own key in its own track. A name that is neither is refused by name and nothing is written; the write"
+         " point is not touched at all: set_controller_value(name, frame, position, rotation)",
+         SessionDeclKind::Action,
+         SessionDeclContext::Session,
+         false,
+         "",
+         SessionDeclFaceKind::Interactive,
+         gui::kSetControllerValueRow},
         {"undo",
          {},
          "undo one step of the session undo stack",

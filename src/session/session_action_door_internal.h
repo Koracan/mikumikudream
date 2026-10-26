@@ -43,6 +43,10 @@ struct SessionLibraryDoor {
     static AppOutcome keypose(AppSession &session, const std::string &bone_name, int frame) {
         return session.keypose(bone_name, frame);
     }
+    static AppOutcome set_controller_value(AppSession &session, const std::string &name, int frame, bool has_position,
+                                           const Vec3 &position, bool has_rotation, const Vec4 &rotation) {
+        return session.set_controller_value(name, frame, has_position, position, has_rotation, rotation);
+    }
     static AppOutcome undo(AppSession &session) { return session.undo(); }
     static AppOutcome redo(AppSession &session) { return session.redo(); }
     static AppOutcome set_preview(AppSession &session, const std::string &name) { return session.set_preview(name); }

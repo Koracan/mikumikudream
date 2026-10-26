@@ -8,6 +8,15 @@ namespace {
 
 std::string flag(bool value) { return value ? "true" : "false"; }
 
+std::string vec3_json(const Vec3 &value) {
+    return "[" + json::number(value.x) + "," + json::number(value.y) + "," + json::number(value.z) + "]";
+}
+
+std::string vec4_json(const Vec4 &value) {
+    return "[" + json::number(value.x) + "," + json::number(value.y) + "," + json::number(value.z) + "," +
+           json::number(value.w) + "]";
+}
+
 bool cell_is_there(const SessionCellDecl &decl, const SessionState &state) {
     switch (decl.when) {
     case SessionCellWhen::Always:
@@ -24,6 +33,8 @@ bool cell_is_there(const SessionCellDecl &decl, const SessionState &state) {
         return state.digest != nullptr && state.digest->frame >= 0;
     case SessionCellWhen::WhenTheIkGraphIsNamed:
         return state.ik_graph != nullptr;
+    case SessionCellWhen::WhenTheControllerValueIsNamed:
+        return state.controller != nullptr;
     }
     return false;
 }
@@ -138,6 +149,26 @@ std::string cell_value(const SessionCellDecl &decl, const SessionState &state, c
         return json::integer(state.ik_graph->driven_frames);
     case SessionCell::IkGraphSource:
         return json::quote(state.ik_graph->source);
+    case SessionCell::ControllerKind:
+        return json::quote(state.controller->kind);
+    case SessionCell::ControllerName:
+        return json::quote(state.controller->name);
+    case SessionCell::ControllerFrame:
+        return json::integer(state.controller->frame);
+    case SessionCell::ControllerKey:
+        return flag(state.controller->key);
+    case SessionCell::ControllerValue:
+        return vec3_json(state.controller->value);
+    case SessionCell::ControllerRotation:
+        return vec4_json(state.controller->rotation);
+    case SessionCell::ControllerParent:
+        return json::quote(state.controller->parent);
+    case SessionCell::ControllerRest:
+        return vec3_json(state.controller->rest);
+    case SessionCell::ControllerShadowed:
+        return flag(state.controller->shadowed);
+    case SessionCell::ControllerMotionEmpty:
+        return flag(state.controller->motion_empty);
     }
     return {};
 }
@@ -193,6 +224,16 @@ const std::vector<SessionCellDecl> &session_state_cells() {
         {SessionCell::IkGraphGenerated, "ik_graph_generated", SessionCellWhen::WhenTheIkGraphIsNamed},
         {SessionCell::IkGraphDrivenFrames, "ik_graph_driven_frames", SessionCellWhen::WhenTheIkGraphIsNamed},
         {SessionCell::IkGraphSource, "ik_graph_source", SessionCellWhen::WhenTheIkGraphIsNamed},
+        {SessionCell::ControllerKind, "controller_kind", SessionCellWhen::WhenTheControllerValueIsNamed},
+        {SessionCell::ControllerName, "controller_name", SessionCellWhen::WhenTheControllerValueIsNamed},
+        {SessionCell::ControllerFrame, "controller_frame", SessionCellWhen::WhenTheControllerValueIsNamed},
+        {SessionCell::ControllerKey, "controller_key", SessionCellWhen::WhenTheControllerValueIsNamed},
+        {SessionCell::ControllerValue, "controller_value", SessionCellWhen::WhenTheControllerValueIsNamed},
+        {SessionCell::ControllerRotation, "controller_rotation", SessionCellWhen::WhenTheControllerValueIsNamed},
+        {SessionCell::ControllerParent, "controller_parent", SessionCellWhen::WhenTheControllerValueIsNamed},
+        {SessionCell::ControllerRest, "controller_rest", SessionCellWhen::WhenTheControllerValueIsNamed},
+        {SessionCell::ControllerShadowed, "controller_shadowed", SessionCellWhen::WhenTheControllerValueIsNamed},
+        {SessionCell::ControllerMotionEmpty, "controller_motion_empty", SessionCellWhen::WhenTheControllerValueIsNamed},
     };
     return table;
 }

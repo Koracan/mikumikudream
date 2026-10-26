@@ -524,6 +524,24 @@ JsonNode motion_to_json(const Motion &motion) {
         ik_tracks.items.push_back(std::move(item));
     }
     add_member(&node, "ik_tracks", std::move(ik_tracks));
+    JsonNode controller_tracks = j_array();
+    for (const ControllerTrack &track : motion.controller_tracks) {
+        JsonNode item = j_object();
+        add_text_or_hex(&item, "name", track.name);
+        add_text_or_hex(&item, "parent_bone", track.parent_bone);
+        add_vec3(&item, "rest", track.rest);
+        JsonNode keys = j_array();
+        for (const ControllerKeyframe &key : track.keyframes) {
+            JsonNode record = j_object();
+            add_member(&record, "frame", j_int(key.frame));
+            add_vec3(&record, "position", key.position);
+            add_vec4(&record, "rotation", key.rotation);
+            keys.items.push_back(std::move(record));
+        }
+        add_member(&item, "keys", std::move(keys));
+        controller_tracks.items.push_back(std::move(item));
+    }
+    add_member(&node, "controller_tracks", std::move(controller_tracks));
     add_member(&node, "camera_keys", camera_keys_to_json(motion.camera_keyframes));
     return node;
 }
@@ -593,7 +611,8 @@ bool camera_keys_from_json(const ObjReader &reader, const std::string &key, std:
 bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *out, std::string *message) {
     static const std::vector<std::string> motion_keys = {
         "target_model_name", "target_model_name_hex", "preferred_fps", "model_name_field_hex",
-        "bone_tracks",       "morph_tracks",          "ik_tracks",     "camera_keys"};
+        "bone_tracks",       "morph_tracks",          "ik_tracks",     "controller_tracks",
+        "camera_keys"};
     ObjReader object = child(reader, "motion", value);
     if (!refuse_unknown(value, motion_keys, object.path, message))
         return false;
@@ -776,6 +795,64 @@ bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *ou
             parsed.keyframes.push_back(record);
         }
         out->ik_tracks.push_back(std::move(parsed));
+    }
+
+    //   缺席 = 空：加这一格之前写下的 /2 工程没有它，读进来就是没有控制器（版本不升）。
+    const JsonNode *controller_tracks = object.find("controller_tracks");
+    if (controller_tracks != nullptr) {
+        if (controller_tracks->kind != JsonNode::Kind::Array) {
+            if (message != nullptr)
+                *message = "the field '" + object.path + ".controller_tracks' wants an array";
+            return false;
+        }
+        for (std::size_t t = 0; t < controller_tracks->items.size(); t++) {
+            const std::string track_path = object.path + ".controller_tracks[" + std::to_string(t) + "]";
+            const JsonNode &track_value = controller_tracks->items[t];
+            if (track_value.kind != JsonNode::Kind::Object) {
+                if (message != nullptr)
+                    *message = "the field '" + track_path + "' wants an object";
+                return false;
+            }
+            ObjReader track = at_path(track_value, track_path);
+            static const std::vector<std::string> track_keys = {"name", "name_hex", "parent_bone", "parent_bone_hex",
+                                                                "rest", "keys"};
+            if (!refuse_unknown(track_value, track_keys, track_path, message))
+                return false;
+            ControllerTrack parsed;
+            if (!track.get_text_or_hex("name", &parsed.name, message))
+                return false;
+            if (!track.get_text_or_hex("parent_bone", &parsed.parent_bone, message))
+                return false;
+            if (!track.get_vec3("rest", &parsed.rest, message))
+                return false;
+            const JsonNode *keys = nullptr;
+            if (!track.get_array("keys", &keys, message))
+                return false;
+            for (std::size_t k = 0; k < keys->items.size(); k++) {
+                const std::string key_path = track_path + ".keys[" + std::to_string(k) + "]";
+                const JsonNode &key_value = keys->items[k];
+                if (key_value.kind != JsonNode::Kind::Object) {
+                    if (message != nullptr)
+                        *message = "the field '" + key_path + "' wants an object";
+                    return false;
+                }
+                ObjReader key = at_path(key_value, key_path);
+                static const std::vector<std::string> key_keys = {"frame", "position", "rotation"};
+                if (!refuse_unknown(key_value, key_keys, key_path, message))
+                    return false;
+                ControllerKeyframe record;
+                long long number = 0;
+                if (!key.get_int("frame", &number, message))
+                    return false;
+                record.frame = static_cast<FrameIndex>(number);
+                if (!key.get_vec3("position", &record.position, message))
+                    return false;
+                if (!key.get_vec4("rotation", &record.rotation, message))
+                    return false;
+                parsed.keyframes.push_back(record);
+            }
+            out->controller_tracks.push_back(std::move(parsed));
+        }
     }
     return camera_keys_from_json(object, "camera_keys", &out->camera_keyframes, message);
 }

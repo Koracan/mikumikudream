@@ -1,5 +1,6 @@
 #include "session/app_session.h"
 
+#include "eval/motion_edit.h"
 #include "session/edit_seam.h"
 #include "session/row_model.h"
 #include "session/timeline.h"
@@ -71,6 +72,63 @@ AppOutcome AppSession::select_key(const std::string &row, int frame, const std::
                       " is the selected key and the cursor stands on that frame (the selection is the session's own:"
                       " no undo entry, not a byte of the project file); undo stack depth " +
                       std::to_string(session_->undo_depth()) + " / cursor " + std::to_string(session_->undo_cursor());
+    return finish(std::move(outcome));
+}
+
+AppOutcome AppSession::set_controller_value(const std::string &name, int frame, bool has_position, const Vec3 &position,
+                                            bool has_rotation, const Vec4 &rotation, const std::string &action) {
+    AppOutcome outcome = begin("set_controller_value", action);
+    if (session_ == nullptr || session_->scene().models.empty()) {
+        outcome.status = "refused";
+        outcome.message = "set_controller_value: there is no session whose model and motion a name could be written to"
+                          " (first File -> New Project / Import PMX . VMD) - nothing was written";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    //   名字先在这里问一次（只读）：不是骨、动作里也没有这条控制器时，写入点都不碰，什么都不改。
+    const ModelInstance &model = session_->scene().models[0];
+    if (locate_controller(model.skeleton, model.motion, name).kind == ControllerKind::Missing) {
+        outcome.status = "refused";
+        outcome.message =
+            "set_controller_value: refusing to write '" + name +
+            "': it is not a bone of this model and the motion holds no controller track under that name - a write"
+            " never creates a controller (an empty shell nobody named is exactly what this refuses), so nothing was"
+            " written and the write point was not even touched";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    InteractionContext ctx;
+    ctx.scene = &session_->scene_for_write_back();
+    ctx.active_model = 0;
+    ctx.frame = static_cast<FrameIndex>(frame);
+    ctx.journal = &session_->undo_stack();
+    const ControllerEditOutcome written = [&] {
+        //   一条写入就是一条撤销项（骨型那一半）；非骨那一半今天没有 delta 种，空事务不压栈。
+        EditGesture gesture(session_->undo_stack(), "set_controller_value");
+        return mmdm::set_controller_value(ctx, name, static_cast<FrameIndex>(frame), has_position, position,
+                                          has_rotation, rotation);
+    }();
+    if (!written.ok) {
+        outcome.status = "refused";
+        outcome.message = written.message;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const MotionRange range = session_->refresh_after_edit();
+    const std::string note = reevaluate_at_the_live_frame();
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.edit_attempted = true;
+    outcome.edit_ok = true;
+    outcome.edit_wrote = written.changed;
+    outcome.edit_bone = name;
+    outcome.edit_frame = frame;
+    outcome.edit_status = written.place.kind == ControllerKind::Bone ? kEditOperatorSetName : "set_controller_value";
+    outcome.message = written.note + " (name '" + name + "' is " + controller_kind_name(written.place.kind) +
+                      " in this model/motion) | undo stack depth " + std::to_string(session_->undo_depth()) +
+                      " / cursor " + std::to_string(session_->undo_cursor()) + ", live range " +
+                      std::to_string(range.timeline_end_before) + " -> " + std::to_string(range.timeline_end_after) +
+                      note;
     return finish(std::move(outcome));
 }
 
