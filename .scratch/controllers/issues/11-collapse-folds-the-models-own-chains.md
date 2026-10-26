@@ -141,5 +141,7 @@ BoneIndex ik_bone_driving(skeleton, sampled, bone)      // 这一帧这条骨上
   → 202 passed / 0 failed。
 - 整档快档（收尾那一次，真跑一次，`--no-build -j 7`，跑在提交之后、`dirty=no` 的树上）：
   `counts: cases=1796 passed=1796 failed=0 errored=0 skipped=0 unknown=0 => green`
-  （`build/test-results/20261026T220621Z-fast-j7.txt`，`@ec7820d7`，exe-sha256=f236b363…，stale=no）；跑完之后
-  只有这一行 `docs:` 的改动。
+  （`build/test-results/20261026T221412Z-fast-j7.txt`，`@6bf7c3dc`，exe-sha256=f236b363…，stale=no）。这一趟之后
+  树里只多了这一段 `docs:` 的话，`src/` 与 `tests/` 一个字节没动。
+- 同一份整档快档在更早的 `@0082a941` 上也跑过一次，同样 1796/1796 绿
+  （`build/test-results/20261026T220621Z-fast-j7.txt`）。
