@@ -7,6 +7,9 @@
 （含两次的世界起点不同），与一个不在合法值里的名字被具名拒绝、什么都没做；两条都把自己的反证带在
 同一条用例里（喂另一臂的读数 / 少点一个合法值）。要重新立逐字那一半：产品把参数表作为一格读数报出来，
 那时两边比的是读数，不是渲染出来的句子。
+票 21c：删了四条「判据自己那份报告里要含哪个词」（喂另一臂的读数时必须红，红里含那两个合法的预览名 / 含被抹掉的那个
+值 / 含 exit_code）——红就够了，怎么说不是产品面；「两个模式各报自己的世界起点」改成由 LEGAL 逐模式对自己那一份起点
+判（不再数「起点集合恰好是这两个值」）。重新立的条件：产品把拒绝 / 读数漂移的原因报成答案里的 code 格，那时判那一格。
 """
 
 import json
@@ -238,7 +241,7 @@ class TheSameViewportScriptInBothModesTest(unittest.TestCase):
         return self.arms[name]
 
     def test_every_face_of_each_run_reads_the_mode_that_run_asked_for(self):
-        starts = []
+        starts = {}
         for name in LEGAL:
             with self.subTest(preview=name):
                 proc, document = self.arm(name)
@@ -258,26 +261,28 @@ class TheSameViewportScriptInBothModesTest(unittest.TestCase):
                                                (("JSON report", document_facts(document)),
                                                 ("closing summary line", summary_facts(proc.stdout))))
                 self.assertEqual(problems, [], "\n".join(problems))
-                starts.append(document_facts(document)[1])
-        self.assertEqual(sorted(starts), sorted(WORLD_START.values()),
-                         "the two modes report the same world start %s: the two runs are not two modes" % starts)
+                starts[name] = document_facts(document)[1]
+        for name in LEGAL:
+            with self.subTest(preview=name):
+                self.assertEqual(starts[name], WORLD_START[name],
+                                 "the preview %r means the world starts at %r, and that run reports %r"
+                                 % (name, WORLD_START[name], starts[name]))
+        self.assertEqual(len(set(starts.values())), len(starts),
+                         "the two previews report the same world start %s: the two runs are not two modes"
+                         % sorted(starts.values()))
 
-        #   反证：这一条判的是"读数说它在这一个模式里"，所以把另一臂的读数喂进来必须红并点名两个模式。
+        #   反证：这一条判的是"读数说它在这一个模式里"，所以把另一臂的读数喂进来必须红。
         control = mode_problems("the --preview %s run" % REAL_TIME, REAL_TIME,
                                 document_facts(self.arm(REAL_TIME)[1]))
         self.assertEqual(control, [], "the control arm is red to begin with: %s" % control)
         drifted = mode_problems("the --preview %s run" % REAL_TIME, REAL_TIME,
                                 document_facts(self.arm(EXPORT)[1]))
         self.assertTrue(drifted, "a real-time run that reports the export preview is still judged as fine")
-        self.assertIn(REAL_TIME, "\n".join(drifted))
-        self.assertIn(EXPORT, "\n".join(drifted))
         proc, document = self.arm(REAL_TIME)
         crossed = same_mode_problems("the two faces",
                                      (("JSON report", document_facts(document)),
                                       ("closing summary line", (EXPORT, WORLD_START[EXPORT]))))
         self.assertTrue(crossed, "a closing line that names the other preview is still judged as fine")
-        self.assertIn(EXPORT, "\n".join(crossed))
-        self.assertIn(REAL_TIME, "\n".join(crossed))
 
 
 class AnUnknownNameIsRefusedByNameTest(unittest.TestCase):
@@ -311,7 +316,7 @@ class AnUnknownNameIsRefusedByNameTest(unittest.TestCase):
         self.assertFalse(self.left_a_product,
                          "the refused run left a product behind: %s" % self.product)
 
-        #   反证：少点一个合法值、或把"收下了"当成读数，这条判定必须红并点名。
+        #   反证：少点一个合法值、或把"收下了"当成读数，这条判定必须红。
         for victim in LEGAL:
             with self.subTest(missing=victim):
                 problems = refusal_problems("the refused --preview name",
@@ -319,10 +324,8 @@ class AnUnknownNameIsRefusedByNameTest(unittest.TestCase):
                                             self.proc.returncode, True, False, BAD_NAME)
                 self.assertTrue(problems,
                                 "a refusal that does not name %r is still judged as fine" % victim)
-                self.assertIn(victim, "\n".join(problems))
         fell_back = refusal_problems("the refused --preview name", self.blob, 0, True, True, BAD_NAME)
         self.assertTrue(fell_back, "an unknown name that was ACCEPTED (rc=0) is still judged as fine")
-        self.assertIn("exit_code", "\n".join(fell_back))
 
 
 if __name__ == "__main__":

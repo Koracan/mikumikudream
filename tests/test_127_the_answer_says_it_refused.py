@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""票 19：删了 3 条（「会话已开在 export 预览」这条前提、「两个读者分得开两个桶」的内存反证、「两个面都走到了」被并进目的地判据），并把「日志恰好一行」放宽成「日志里有一行是那句拒绝」。重新立的条件：refused 与 judged-no 之间多出第三种桶。"""
+"""票 19：删了 3 条（「会话已开在 export 预览」这条前提、「两个读者分得开两个桶」的内存反证、「两个面都走到了」被并进目的地判据），并把「日志恰好一行」放宽成「日志里有一行是那句拒绝」。重新立的条件：refused 与 judged-no 之间多出第三种桶。
+票 21c：删了两条反证臂里「红的理由行里要含 refused / exit_code 这两个词」——判的是判据自己那份报告的措辞；「那一格被折叠掉、或被伪造成拒绝时必须红」由同一条的 assertTrue 判。重新立的条件：产品把那一格的名字报成答案里的读数（那时判名字来自产品）。"""
 # -*- coding: utf-8 -*-
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import ast
@@ -408,11 +409,6 @@ class TheCounterProofTest(unittest.TestCase):
             self.assertTrue(problems, "folding the answer's refusal cell away (the shape before this"
                                       " ticket) left the criterion green => it cannot tell the two"
                                       " buckets apart")
-            joined = "\n".join(problems)
-            self.assertIn(REFUSED, joined,
-                          "when it goes red it has to name the cell that is missing: %s" % joined)
-            self.assertIn(EXIT_CODE, joined,
-                          "when it goes red it has to name the code it got: %s" % joined)
             self.assertEqual(judged_no_problems("the judgement ($%s=%s)" % (INJECTION, DROP),
                                                 self.judged_no_reading(port)), [], "\n")
         finally:
@@ -427,11 +423,6 @@ class TheCounterProofTest(unittest.TestCase):
             self.assertTrue(problems, "a run that judged no, injected as a refusal, left the criterion"
                                       " green => 'it ran and judged no' and 'nothing was done' have become"
                                       " one bucket")
-            joined = "\n".join(problems)
-            self.assertIn(REFUSED, joined,
-                          "when it goes red it has to name the cell that changed: %s" % joined)
-            self.assertIn(EXIT_CODE, joined,
-                          "when it goes red it has to name the code it got: %s" % joined)
             refused, needle = self.refusal_reading(port)
             self.assertEqual(refused_problems("the refusal ($%s=%s)" % (INJECTION, FORCE), refused,
                                               needle), [], "\n")

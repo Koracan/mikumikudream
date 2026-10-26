@@ -7,6 +7,10 @@
 「两次读数只增不减」与「一次括号真的推动了至少一个计数」（前者是后者的前提，合成一条：先判累积再判它
 真的在动）。删掉的还有一格"会话状态里不该再有 has_window"——那是旧物已删的一次性验收。
 要重新立那一格：产品把窗口那半的两格拆出来单独报（不再借累积表），那时"没有真窗口时它为零"才有读数可判。
+票 21c：删了口径里的三处「恰好」——「相位答案只许多这一格」（改成 PHASES_OP 在它多出来的格子里；普通答案仍不许带
+相位块，由同一条的 status / widgets 两臂判）、「声明里那九个名字与答案恰好一致」两向对账（改成声明与答案之间的包含：
+声明过的每一个名字答案都得有读数、答案里每一格都得在声明里；PHASE_NAMES 只判「有哪些」）。产品合法地加第十个相位
+不再红。重新立的条件：答案与声明之间出现第三种来源（那时要判的是三处一致）。
 """
 import json
 import os
@@ -82,16 +86,16 @@ def delta_of(before, after):
     return delta
 
 
-def declared_phase_names_problems(label, declared, expected):
+def declared_phase_names_problems(label, declared, carried):
     problems = []
-    missing = sorted(set(expected) - set(declared))
-    extra = sorted(set(declared) - set(expected))
-    if missing:
-        problems.append("%s: the names this criterion expects are missing over there: %s (it declares %s)"
-                        % (label, missing, sorted(declared)))
-    if extra:
-        problems.append("%s: it declares names this criterion does not expect: %s (it declares %s)"
-                        % (label, extra, sorted(declared)))
+    unread = sorted(set(declared) - set(carried))
+    if unread:
+        problems.append("%s: it declares %s and the answer carries no reading for them (it carries %s)"
+                        % (label, unread, sorted(carried)))
+    undeclared = sorted(set(carried) - set(declared))
+    if undeclared:
+        problems.append("%s: the answer carries %s and the declaration has no name for them (it declares %s)"
+                        % (label, undeclared, sorted(declared)))
     return problems
 
 
@@ -230,10 +234,10 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
         missing = sorted(ordinary - with_the_block)
         self.assertEqual(missing, [],
                          "the phases answer is missing fields the ordinary answer carries: %s" % missing)
-        self.assertEqual(extra, [PHASES_OP],
-                         "a phases answer differs from an ordinary answer by %s, and the only thing it"
-                         " may add is %r (an ordinary answer carrying a phase block would make every"
-                         " answer a reading)" % (extra, PHASES_OP))
+        self.assertIn(PHASES_OP, extra,
+                      "a phases answer differs from an ordinary answer by %s, and %r is not one of the"
+                      " cells it adds (an ordinary answer carrying a phase block would make every answer a"
+                      " reading)" % (extra, PHASES_OP))
         for op in ("status", "widgets"):
             keys = self.answers.get(op) or set()
             self.assertNotIn(PHASES_OP, keys,
@@ -244,19 +248,20 @@ class ThePhasesOfACommandAreReadableTest(unittest.TestCase):
     def test_the_names_are_the_ones_the_declaration_declares(self):
         declared = read_declared_phase_names()
         print("[T102] the declaration declares these phase names: %s" % json.dumps(sorted(declared)))
-        problems = declared_phase_names_problems("the port declaration (mmdm --api-json)",
-                                                declared, PHASE_NAMES)
+        for name in sorted(PHASE_NAMES):
+            self.assertIn(name, declared,
+                          "the port declaration (mmdm --api-json) names no phase %r: %s"
+                          % (name, json.dumps(sorted(declared))))
+        problems = declared_phase_names_problems("the port declaration (mmdm --api-json) and the answer"
+                                                " to the phases request", declared, self.phase_block)
         self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(sorted(self.phase_block), sorted(PHASE_NAMES),
-                         "the answer carries %s while this criterion expects %s"
-                         % (sorted(self.phase_block), sorted(PHASE_NAMES)))
         for name in WINDOW_HALF_PHASES:
             self.assertIn(name, self.phase_block,
                           "the half of one beat that %s is read out of the accumulations by name too: %s"
                           % (name, json.dumps(self.phase_block)))
         counter = declared_phase_names_problems(
             "a declaration that has no name for the two halves of the beat",
-            [name for name in declared if name not in WINDOW_HALF_PHASES], PHASE_NAMES)
+            [name for name in declared if name not in WINDOW_HALF_PHASES], self.phase_block)
         self.assertTrue(counter, "a declaration without %s is judged as fine => this criterion spins on"
                                  " nothing" % " and ".join(WINDOW_HALF_PHASES))
         self.assertIn(HAND_OVER_PHASE, "\n".join(counter),

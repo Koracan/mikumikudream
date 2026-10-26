@@ -8,6 +8,9 @@
 期望值全部来自产品自报的格子：键位表那条读数（表里每一行，与菜单项此刻真的带着的组合并排放着）、
 每次按键的答案、会话状态文档的 undo_depth / undo_cursor、探针的 [MENU] 行，以及那句点名的拒绝。
 不读 src/ 下的任何文本、不取时间、不看这台机器当时多忙。
+票 21c：删了「with_a_menu_shortcut / the_two_readers_agree 这两个计数器都等于 count」——同义反复：count 就是表长，
+那两个计数器由同一份表算出，产品换一种同样正确的实现两侧仍是一份读数。逐行的 menu_shortcut 与 same_combination 留下。
+重新立的条件：那两个计数器不再由同一份表算出（各自独立来源）。
 """
 import json
 import os
@@ -264,10 +267,6 @@ class TheKeymapAndTheWindowKeyTest(unittest.TestCase):
                     problems.append("%s: the menu shows %r, and this ticket promises %r"
                                     % (action, row.get("menu_shortcut"), shortcut))
         self.assertEqual(problems, [], "\n".join(problems))
-        self.assertEqual(empty.get("with_a_menu_shortcut"), empty.get("count"),
-                         "not every row of the keymap is carried by a menu item's shortcut")
-        self.assertEqual(empty.get("the_two_readers_agree"), empty.get("count"),
-                         "the keymap and the menu do not carry the same combinations")
 
     def test_each_key_lands_on_the_menu_row_the_table_names(self):
         """表里那一行的两个读者说的是同一件事：菜单项带着那个组合，按那个键落的就是那一行的事。"""

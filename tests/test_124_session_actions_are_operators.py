@@ -11,6 +11,12 @@
 「那一层加进来的名字不在没有界面的那个前端上」是「两个出口恰好差那一层的算子」那条的同义反复；
 三条把出口的算子表造坏（改名 / 少一个 / 一格不同 / 两张一样的表）是弄坏内部读法的反证，
 它们的红记在票 17 的注入表里。重新立的条件：那三条反证对应的坏法改成产品级（改出口里的值而不是改副本里的表）。
+
+票 21c：删了两条判拒绝那句话的措辞——「拒绝里含 window 这个词」（缺什么不判措辞；「一个点名的动作要真窗口」由算子表的
+context_requirements 那一族判）与「拒绝以 <动作名>: 开头」（前缀是拼法）。「拒绝点名了它拒的是哪个动作」改成两臂之差：
+被拒的两个动作给的是同形拒绝、只有动作名不同，所以「两句一模一样」就说明谁都没被点名。产品今天没有一格专门放被拒的
+动作名（答案里的 op 是请求名 run_operator），所以没有具名格可判。重新立的条件：答案里出现 refusal_operator 那样一格，
+那时判它等于被请求的动作名。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -169,10 +175,8 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
                                  "a refusal has to be exit code 2 (nothing was done): %s"
                                  % fold(json.dumps(answer))[:900])
                 self.assertIs(answer.get("refused"), True, fold(json.dumps(answer))[:900])
-                self.assertTrue(answer.get("refusal", "").startswith(name + ":"),
-                                "the refusal has to name the action it refused: %r" % answer.get("refusal"))
-                self.assertIn("window", answer.get("refusal", ""),
-                              "the refusal has to name what is missing: %r" % answer.get("refusal"))
+                self.assertTrue(answer.get("refusal", "").strip(),
+                                "the refusal carries no line at all: %r" % answer.get("refusal"))
                 self.assertNotIn("data", answer,
                                  "a refused answer carries the data half: %r" % sorted(answer))
                 state = answer.get("state") or {}
@@ -180,6 +184,10 @@ class TheControlPortAnswersWithBothHalvesTest(unittest.TestCase):
                                  "the refusal touched the session account: %s"
                                  % fold(json.dumps(answer))[:600])
                 self.assertEqual(state.get("frame"), 7, "the refusal moved the session")
+        refusals = dict((name, str(answer.get("refusal") or "")) for name, answer in self.refusals.items())
+        self.assertNotEqual(refusals.get("window"), refusals.get("screenshot"),
+                            "the two refusals are the same sentence word for word, so neither of them names"
+                            " the action it refused: %r" % (refusals,))
 
     def test_the_execute_path_is_no_such_entry_not_a_judgement(self):
         answer = self.execute_path

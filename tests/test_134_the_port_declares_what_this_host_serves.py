@@ -4,7 +4,11 @@
 """削过（票 20）：删了 7 条。它们都是把 --api-json 的答案复制一份、在内存里换一种形状（清空第二张表、把一条
 请求的 block 写成别人的、删掉一行、把 fields 指到不存在的表、往普通答案里贴一个 window 块）再要求判定函数红：
 坏法落在答案的布局上，不在产品上，一条都不留。留下的正控要红，只需让产品自己少报一条（见票 20 的注入表）。
-两张表到底有哪几条请求由产品自己声明、判据两向对账，所以产品加一条请求不会让它红。"""
+两张表到底有哪几条请求由产品自己声明、判据两向对账，所以产品加一条请求不会让它红。
+
+票 21c：把那两张手抄名单从「恰好这几条、按这次序」改成「每一条在」（SHARED_OPS 的六条都在命令行那张表里、
+INTERFACE_BLOCKS 的每条都以它那一块出现在窗口那张表里）；多出来的是什么由同一模块的两向对账判（两张表互相对、并集 =
+宿主自报的 ops）。产品合法地加一条请求或调换次序不再红 —— 这正是上面 docstring 写的那件事。"""
 import json
 import os
 import sys
@@ -200,9 +204,10 @@ class TheExitReportsTwoTablesTest(unittest.TestCase):
         self.assertEqual(table_problems(self.cli_payload, False, "mmdm.exe --api-json"), [],
                          "the command line's exit is not the shape of a front end without an interface"
                          " layer: %s" % sorted(self.cli_payload))
-        self.assertEqual([row.get("op") for row in op_rows(self.cli_payload, OPERATOR_TABLE)],
-                         list(SHARED_OPS),
-                         "that exit's op table is not the operator layer's half")
+        served = [row.get("op") for row in op_rows(self.cli_payload, OPERATOR_TABLE)]
+        for name in SHARED_OPS:
+            self.assertIn(name, served,
+                          "that exit's op table does not serve %r: it serves %r" % (name, served))
 
     def test_the_front_end_with_an_interface_layer_reports_both(self):
         self.assertEqual(table_problems(self.gui_payload, True, "mmdm_gui.exe --api-json"), [],
@@ -216,10 +221,11 @@ class TheExitReportsTwoTablesTest(unittest.TestCase):
 
     def test_the_second_table_says_which_block_every_request_of_that_layer_answers_with(self):
         rows = op_rows(self.gui_payload, INTERFACE_TABLE)
-        got = tuple((str(row.get("op")), str(row.get("block"))) for row in rows)
-        self.assertEqual(got, INTERFACE_BLOCKS,
-                         "the interface layer's half does not name those requests with those blocks: %r"
-                         " (this is what that layer declares about itself)" % (got,))
+        got = [(str(row.get("op")), str(row.get("block"))) for row in rows]
+        for op, block in INTERFACE_BLOCKS:
+            self.assertIn((op, block), got,
+                          "the interface layer's half names no %r with the block %r: it names %r"
+                          " (this is what that layer declares about itself)" % (op, block, got))
 
     def test_the_two_halves_are_disjoint_and_their_union_is_the_host_s_table(self):
         served = declared_served(self.gui_payload)

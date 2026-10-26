@@ -10,6 +10,9 @@
 原来 test_the_usage_text_lists_no_deleted_verb 只判旧动词 session/shot 不在用法里，是旧物已删；
 现在只判用法里真的有 op / py 两个动词，删除的动词返回 rc=3 由 TheScreenshotVerbWritesTheWindowTest 一带判。
 重新立旧动词缺席的判据：产品把动词表作为一格读数报出来。
+
+票 21c：把「拒绝那一行逐字含 [FAIL] mmdm-mcp: refusing:」改成判那两个值 —— [FAIL] 这个标记（docs/build 里的格式）
+与拒绝身上那个动词名；refusing: 与程序名的排布是措辞，不判。重新立的条件：shim 把拒绝的动词报成一格（那时判那一格）。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/window_ledger.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
@@ -386,7 +389,10 @@ class TheVerbsSpeakTheCommandLinesArgumentsTest(unittest.TestCase):
                     self.assertEqual(proc.returncode, 2, "%s with no arguments is not a refusal: %s"
                                      % (argv, fold(as_text(proc.stderr))))
                     self.assertEqual(proc.stdout, b"", "%s wrote to stdout while refusing" % argv)
-                    self.assertIn("[FAIL] mmdm-mcp: refusing:", as_text(proc.stderr), fold(as_text(proc.stderr)))
+                    self.assertIn("[FAIL]", as_text(proc.stderr), fold(as_text(proc.stderr)))
+                    self.assertIn(argv[0], as_text(proc.stderr),
+                                  "%s is refused without naming the verb it refused: %s"
+                                  % (argv, fold(as_text(proc.stderr))))
             self.assertEqual(stub.requests, [], "a refusal sent a request: %r" % stub.requests)
 
     def test_an_unknown_verb_is_still_no_such_entry(self):
