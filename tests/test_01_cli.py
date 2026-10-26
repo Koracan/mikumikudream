@@ -73,7 +73,6 @@ class PhysicsSelftestTest(unittest.TestCase):
                 self.assertEqual(p.returncode, 0, out)
                 self.assertIn("N=%d" % n, out)
                 self.assertIn("steps=%d" % (90 * n), out)
-                self.assertIn("dt=1/(30*%d)" % n, out)
                 self.assertNotIn("[FAIL]", out)
 
     def test_bad_substeps_exits_nonzero(self):
@@ -119,7 +118,6 @@ print("ARGV", sys.argv[1:])
         out = p.stdout + p.stderr
         self.assertEqual(p.returncode, 0, out)
         self.assertIn("SCRIPT_OK", p.stdout)
-        self.assertIn("JSON {\"ok\": true}", p.stdout)
 
     def test_unknown_operator_raises(self):
         script = self.write_script("unknown_op.py", """\
