@@ -2,7 +2,7 @@
 
 **What to build:** 把写在 `cpu_render` 里的整套骨骼叠加层删干净，连"这一层存在"这件事一起从 CPU 渲染器里拿走。删完之后无界面的那一版一根骨都不画，也不是"读了但忽略"——它读到那格开关是具名拒绝。
 
-**Why:** 用户原话："已经写在 cpu_render 里的整个骨骼叠加层全部删除，它质量很差，而且和 gpu 渲染器用的完全是两种语言，没有移植意义"；以及 [ADR-0063](../../../docs/adr/0063-a-new-rendering-feature-stays-out-of-the-cpu-renderer.md) 的第一条：渲染下限冻结。
+**Why:** 用户原话："已经写在 cpu_render 里的整个骨骼叠加层全部删除，它质量很差，而且和 gpu 渲染器用的完全是两种语言，没有移植意义"；以及 [ADR-0023](../../../docs/adr/0023-render-and-assembly.md) 的那一条：渲染下限冻结。
 
 **Status:** open
 

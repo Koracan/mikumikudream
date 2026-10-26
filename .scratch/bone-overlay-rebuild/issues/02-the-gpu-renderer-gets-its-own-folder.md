@@ -2,7 +2,7 @@
 
 **What to build:** 把视口那一半里"画像素"的代码搬进 `src/gpu_render/`，让它有一个自己的名字与自己的边界；它不是一个新的 target。
 
-**Why:** 用户原话："GPU 渲染器提取成一个单独的文件夹，它现在散落在 src\gui 里"；[ADR-0062](../../../docs/adr/0062-the-gpu-renderer-gets-its-own-folder.md)。
+**Why:** 用户原话："GPU 渲染器提取成一个单独的文件夹，它现在散落在 src\gui 里"；[ADR-0023](../../../docs/adr/0023-render-and-assembly.md) 里"RHI 绘制那一半住进 `src/gpu_render/`"那一条。
 
 **Status:** open
 

@@ -2,7 +2,7 @@
 
 **What to build:** 把按旧形状写的那四张判据换成按新形状写的：像素从 `render_frame --device gpu` 的离屏读回取，读数与像素成对，画得中与点得中互为反证。
 
-**Why:** CPU 预览不再画标记，"图上量像素"的判据必须换一条取像素的路；[ADR-0063](../../../docs/adr/0063-a-new-rendering-feature-stays-out-of-the-cpu-renderer.md) 的代价那一节。
+**Why:** CPU 预览不再画标记，"图上量像素"的判据必须换一条取像素的路；[ADR-0023](../../../docs/adr/0023-render-and-assembly.md) 里"渲染下限冻结"的代价那一面。
 
 **Status:** open
 

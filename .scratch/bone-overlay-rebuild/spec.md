@@ -11,8 +11,7 @@
 
 ## 两条 ADR 与三处词条
 
-- [ADR-0062](../../docs/adr/0062-the-gpu-renderer-gets-its-own-folder.md)：GPU 渲染器单独一个文件夹，它不是一个新的 target。
-- [ADR-0063](../../docs/adr/0063-a-new-rendering-feature-stays-out-of-the-cpu-renderer.md)：新渲染特性默认不进 CPU 渲染器（它是渲染下限，不再长大）。它取代 [ADR-0055](../../docs/adr/0055-the-bone-overlay-is-a-third-line-layer.md) 的一半。
+- [ADR-0023](../../docs/adr/0023-render-and-assembly.md) 承载这一批的两条决定：**GPU 渲染器单独一个文件夹，它不是一个新的 target**；**渲染下限冻结**——新的观感只往 GPU 那一侧加，cpu 读到只有 GPU 认得的那一格是具名拒绝。这一批是后一条的第一次兑现。
 - `docs/glossary/interface.md`：`骨骼叠加层` 整条重写，新增 `标记` 与 `骨线` 两条。
 - `docs/glossary/rendering.md`：`显示选项` 里那格 `bones` 改成"不在这一份里"，`渲染下限` 加了"不再长大"。
 - `docs/glossary/scene-editing.md`：新增 `可操作`、`IK 骨`、`IK 目标`、`IK 链上的骨` 四条。
