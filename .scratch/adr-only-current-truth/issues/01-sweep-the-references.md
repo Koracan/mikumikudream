@@ -1,4 +1,4 @@
-Status: open
+Status: resolved
 
 # 清扫 ADR 引用
 
@@ -9,3 +9,7 @@ Status: open
 不动：`.scratch/`、`assets/oracle/**`、`third_party/**`。`tests/test_02_python_pin.py` 的 `docs/adr/0015-*.md` 豁免随之删掉。
 
 判据：三读数见 `spec.md`；`mise run test` 快档绿。
+
+## Answer
+
+扫掉 242 处：src/ 与 cmake/ 的 18 处直接删（那里本来就禁止文档指针），其余按「删到句子自洽」最小改写；docs/build/ 曾被 SKIP_DIRS 的 build 误跳，后补齐 12 处。三读数归零。

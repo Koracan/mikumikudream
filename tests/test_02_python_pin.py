@@ -34,7 +34,7 @@ PIN_ENTRY_POINTS = ("build.py", "test.py", "fetch_qt.py", "fetch_python_embed.py
 
 PYTHON_ROOT_ENV = "MMDM_PYTHON_ROOT"
 MACHINE_PYTHON_PATH = re.compile(rb"Programs[\\/]Python[\\/]Python3\d\d")
-HARDCODE_EXCEPTIONS = ("docs/adr/0015-*.md", "third_party/nanoem/README.md")
+HARDCODE_EXCEPTIONS = ("third_party/nanoem/README.md",)
 SRC_PREFIX = "src"
 
 

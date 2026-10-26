@@ -336,7 +336,7 @@ class UndoCase(unittest.TestCase):
 
 class UndoRestoresTheRecordedBytesTest(UndoCase):
 
-    def test_5_adr_0009_holds_after_undo_the_world_is_rebuilt(self):
+    def test_5_the_world_is_rebuilt_after_undo(self):
         bone, frame = self.replace_key["bone"], self.replace_key["frame"]
         key = self.replace_key
         proc_ref, ref = timeline_dump("c5-reference", self.model, self.source,
