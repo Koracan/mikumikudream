@@ -4,8 +4,8 @@
 射程：fixtures/specs 下的规格文本与它写出的动作之间的那两条声明 —— vmd 那一行的 kind（model_motion /
 camera_motion）与 measures（bone / morph / camera / light / ik）。判的是三样东西：generate_fixtures
 --spec-dir ... --output-dir ... 的退出码、读数里那句「文件:行: 理由」、以及被拒时输出目录里没有产物。
-另加一条正控：仓里那三份规格（一份模型动作、一份相机动作、一份带光照键的模型动作）仍然绿，且它们的字节由
-本模块那个不 import 产品代码的字节读者读出与声明相符的段（读到最后一位，不留下没被读到的尾巴）。
+另加一条正控：仓里那四份规格（一份模型动作、一份相机动作、一份带光照键的模型动作、一份手臂没有 IK 的样机）
+仍然绿，且它们的字节由本模块那个不 import 产品代码的字节读者读出与声明相符的段（读到最后一位，不留下没被读到的尾巴）。
 
 本票立的判据是三条，票面之外今天那两条也留在这里（相机动作没有一个相机键、模型动作的骨与形态都空）：
   1. 声明模型动作却带相机段：拒绝，理由说出那条实测事实 —— 非空相机段会让 MMD 读不到它后面的段；
@@ -26,7 +26,7 @@ vmd 那一行必须把四格写全（kind 与 measures 没有默认值兜底）�
 
 重新立的条件：声明从 vmd 那一行搬走（比如成为一条自己的记录），或者段名/类别那两个词表换了词，或者 06
 之后算子不再接受 --spec-dir（那时正控那一半要换一条命令），这份账要跟着改。
-票 15b 削过：「stop reading every segment behind it」这句理由（文件:行: 拒绝那一条留着）；「3 spec(s) read from」改成判读到的 spec 条数 == 声明表里那三份。重新立的条件：理由变成一格机读的成因。
+票 15b 削过：「stop reading every segment behind it」这句理由（文件:行: 拒绝那一条留着）；「3 spec(s) read from」改成判读到的 spec 条数 == 声明表。重新立的条件：理由变成一格机读的成因。
 """
 import os
 import re
@@ -55,11 +55,12 @@ MORPH_KEY = 'morph_key morph_name="morph.blink" frame=0 weight=1'
 IK_KEY = "ik_key frame=0 visible=true"
 IK_ENABLE = 'ik_enable bone="bone.arm-ik" enabled=true'
 
-# 三份规格各自声明的段（骨、形态、相机），手抄自那三份文本：正控那一半拿它对着字节读。
+# 每份规格各自声明的段（骨、形态、相机、光照、IK），手抄自那几份文本：正控那一半拿它对着字节读。
 DECLARED = {
     "one-bone-block": {"bone": 1, "morph": 0, "camera": 0, "light": 0, "ik": 0},
     "camera-track": {"bone": 0, "morph": 0, "camera": 3, "light": 0, "ik": 0},
     "all-sections": {"bone": 2, "morph": 2, "camera": 0, "light": 1, "ik": 2},
+    "arms-without-ik": {"bone": 5, "morph": 0, "camera": 0, "light": 0, "ik": 1},
 }
 
 
@@ -148,7 +149,7 @@ class TheSpecsInTheRepositoryDeclareWhatTheyWriteTest(unittest.TestCase):
         cls.out = scratch("controls")
         cls.rc, cls.log = run_specs(SPECS, cls.out)
 
-    def test_the_three_controls_are_green_and_each_writes_its_motion(self):
+    def test_every_declared_control_is_green_and_each_writes_its_motion(self):
         self.assertEqual(0, self.rc, "the committed spec dir did not generate:\n%s" % self.log)
         read_counts = re.findall(r"(\d+) spec\(s\) read from", self.log)
         self.assertTrue(read_counts, "the reading does not count the specs it read:\n%s" % self.log)

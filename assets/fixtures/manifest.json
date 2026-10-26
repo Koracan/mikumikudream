@@ -760,6 +760,26 @@
       "measures": "none",
       "pollution": "",
       "sha256": "c48cfb7614e016de707ca403ae3c754711df929357bb20245b0e50f09aee2113"
+    },
+    {
+      "path": "assets/fixtures/arms-without-ik.pmx",
+      "kind": "pmx",
+      "serves": "c01",
+      "counts": {"vertices": 4, "indices": 6, "materials": 1, "bones": 22, "morphs": 2, "frames": 2, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "sha256": "f16e3fbd71486c14d766da36284a19d76db679743342ae0bd030f2c03dbe4fd8"
+    },
+    {
+      "path": "assets/fixtures/arms-without-ik.vmd",
+      "kind": "vmd",
+      "serves": "c01",
+      "counts": {"bone_keys": 5, "morph_keys": 0, "camera_keys": 0, "ik_keys": 1},
+      "key_frames": {"bone": [0, 30], "morph": [], "camera": [], "ik": [0]},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone", "ik"],
+      "measures": "bone",
+      "pollution": "",
+      "sha256": "e1b1a0768dbf7ca1ae61c0aa06c26759f0204dd2b055d022c54ef7a0f1a64adb"
     }
   ],
   "malformed": [
