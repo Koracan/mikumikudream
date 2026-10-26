@@ -5,6 +5,7 @@
 俯仰撞界后那一段是否被读数点名。期望值全部从 [PIXEL-OF] 那一行自报的视图矩阵与 look_at 里算，不读源码。
 削过（票 05）：原来这里钉的是1 条英文句子断言（例如「not part of a drag」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。票 10 削过：删了7 条（四条探针是绿的材料臂、两条与 test_59 / test_87 重复的契约、一条动作表恰好长了一条的新旧对照、一条读走查笔记的措辞）；留下的二十七条判的是轨转 / 平移 / 缩放 / 对齐、像素重算、按键与滚轮、以及导航不写工程。正控的反证今天由注入的坏法给（票面那张表），要重新立一条只做反证的用例，先答它拦住的是哪件真事。
 票 07 削过：`accounting_line_problems`、`account_line_of_a_step` 与 `THE_LINE_LANDS_IN_THE_RECORD`（读一次零行账、做一次恰好一行、`move_camera` 落前台记录）—— 前两问对着产品自己的 `a_reading` 判，产品同一份判词已经当场拒绝。这一族今天不再判会话账，留下来的契约数在 test_61 / test_64 的"一次调用恰好一行"。重新立的条件：产品自报这一行落在哪一侧。
+票 13 削过：帮助页参数表与入口声明的两向对账（两侧同一份源）、`assert_view_navigation_invariant` 的 `words` needle、`[OK] gui viewport:` 那一行的形状（改成只读 `backend` 一格）—— 措辞与排版不是产品面。重新立的条件：帮助变成机器消费的出口；结论把成因做成答案里的一格。
 """
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import math
@@ -25,15 +26,8 @@ for _path in (HERE, TOOLS):
 from test_13_gui_shell import gui_environment  # noqa: E402
 import hashing  # noqa: E402
 import window_batch  # noqa: E402
-import portable_common as common  # noqa: E402
-
-import gui_entries_support as gui_entries  # noqa: E402
-from api_json_support import entry_page_text  # noqa: E402
-
 import tmp_root
 
-FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
-FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
 PICK_MODEL = "assets/fixtures/pendulum-free.pmx"
 PICK_MOTION = "assets/fixtures/pendulum-free.vmd"
 PICK_BONE = 1
@@ -51,8 +45,6 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS", "MMDM_RESTORE_BYPASS",
               "MMDM_TAKEOVER_BYPASS", "MMDM_VIEWPORT_CORRUPT_VERTEX", "MMDM_RHI_BACKEND",
               "MMDM_WINDOW_NO_FRAME_CACHE", "MMDM_WINDOW_ZERO_VIEWPORT")
-
-HEX64 = r"[0-9a-f]{64}"
 
 # [STEP] 里那一格是"这一次输入怎么写的"：--op 那条路交一个动词串，脚本那条路交算子名加参数（可能带空格）。
 STEP = re.compile(
@@ -88,11 +80,6 @@ PHYSICS = re.compile(
     r"stepper=(?P<stepper>[01]) advanced=(?P<advanced>[01]) frame=(?P<frame>-?[0-9]+) "
     r"bones=(?P<bones>[0-9]+) world_sha256=(?P<world_sha256>[^ ]+) bone_sha256=(?P<bone_sha256>[^ ]+) "
     r"pose_sha256=(?P<pose_sha256>[^ ]+) vertex_sha256=(?P<vertex_sha256>[^ ]+)$")
-PIXELS = re.compile(
-    r"^\[PIXELS\] window op (?P<index>[0-9]+) widget=(?P<widget_w>[0-9]+)x(?P<widget_h>[0-9]+) "
-    r"assembly=(?P<assembly_w>[0-9]+)x(?P<assembly_h>[0-9]+) "
-    r"picking=(?P<picking_w>[0-9]+)x(?P<picking_h>[0-9]+) matched=(?P<matched>[01]) "
-    r"assembly_aspect=(?P<assembly_aspect>[^ ]+) picking_aspect=(?P<picking_aspect>[^ ]+)$")
 SHOT = re.compile(
     r"^\[OK\] gui screenshot: path=(?P<path>.+?) size=(?P<width>[0-9]+)x(?P<height>[0-9]+) "
     r"requested=(?P<req_w>[0-9]+)x(?P<req_h>[0-9]+) bytes=(?P<bytes>[0-9]+) sha256=(?P<sha256>[0-9a-f]{64}) "
@@ -101,7 +88,8 @@ SHOT = re.compile(
 PROBE_INFO = re.compile(
     r"^\[INFO\] gui window probe: platform=(?P<platform>[^ ]+) window=(?P<window>[^ ]+) "
     r"viewport=(?P<width>[0-9]+)x(?P<height>[0-9]+) ")
-ACTION_LINE = re.compile(r"^\[OK\]\s+window action (?P<name>[^ ]+) ")
+#   真窗口那一行视口后端里只读 backend 这一格：前面几格（requested=、adapter=）与后面的排版都不判。
+GUI_VIEWPORT_BACKEND = re.compile(r"^\[OK\] gui viewport: .*?\bbackend=(?P<backend>\S+)")
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
@@ -151,20 +139,6 @@ def run_probe(*ops, **kwargs):
                           encoding="utf-8", errors="replace", env=env, cwd=ROOT)
 
 
-def run_gui(*argv, **kwargs):
-    platform = kwargs.pop("platform", "offscreen")
-    if kwargs:
-        raise TypeError("run_gui got extra keyword arguments: %r" % (kwargs,))
-    environment = gui_environment()
-    env = dict(os.environ)
-    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
-    env["QT_QPA_PLATFORM"] = platform
-    for name in INJECTIONS:
-        env.pop(name, None)
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", env=env, cwd=ROOT)
-
-
 def text_of(proc):
     return proc.stdout + proc.stderr
 
@@ -207,10 +181,6 @@ def batch_digest(proc, index):
     return value
 
 
-def pixels_lines(proc):
-    return _line_map(proc, PIXELS)
-
-
 def probe_info(proc):
     for line in proc.stdout.splitlines():
         match = PROBE_INFO.match(line.strip())
@@ -219,13 +189,14 @@ def probe_info(proc):
     return None
 
 
-def action_names(proc):
-    found = {}
+def gui_viewport_backend(proc):
     for line in proc.stdout.splitlines():
-        match = ACTION_LINE.match(line.strip())
+        match = GUI_VIEWPORT_BACKEND.match(line.strip())
         if match:
-            found[match.group("name")] = line.strip()
-    return found
+            fields = match.groupdict()
+            fields["raw"] = line.strip()
+            return fields
+    return None
 
 
 def shot_line_of(proc):
@@ -289,35 +260,12 @@ def dot_of(a, b):
 
 
 FIXTURE = [call("open_model", path=PICK_MODEL), call("open_motion", path=PICK_MOTION)]
-PROBE_ENTRY = "python"
-#: 帮助页里那一行"这里开始一个长名字"的形状（只读产品打印的文本）
-A_PARAMETER_ROW = re.compile(r"^[ \t]+(?P<name>--[a-z][a-z0-9-]*)\b")
-
-
-def rendered_parameters(entry):
-    page = entry_page_text(run_gui("--help", entry), entry)
-    return [match.group("name")[2:] for match in
-            (A_PARAMETER_ROW.match(line) for line in page.split("\n")) if match is not None]
-
-
-def help_versus_declaration_problems(entry, declared=None, helped=None):
-    """帮助报的参数集合与入口声明 —— 两向对账，多一个少一个都要点名。"""
-    wanted = gui_entries.declared_params_of(entry) if declared is None else declared
-    shown = rendered_parameters(entry) if helped is None else helped
-    problems = []
-    for name in sorted(set(wanted) - set(shown)):
-        problems.append("the entry %r declares --%s and its help starts no line with it: the rendering did not"
-                        " keep up with the declaration" % (entry, name))
-    for name in sorted(set(shown) - set(wanted)):
-        problems.append("the help of %r prints --%s and the declaration gives that entry no such name: the help"
-                        " says something the binary does not have" % (entry, name))
-    return problems
 
 
 class ProbeCase(unittest.TestCase):
     def assert_view_navigation_invariant(self, proc, index, *, ok=True, status=None,
                                         gesture=None, active=None, source=None, phase=None, button=None,
-                                        words=(), cameras_matched=True, cameras_differ_from_session=None,
+                                        cameras_matched=True, cameras_differ_from_session=None,
                                         nav_events=None, handled=None, fell_through=None,
                                         delivery_failures="0", camera_changed=None, distance=None,
                                         clamped=None, clamp=None, digest=None, pixel_bone=None):
@@ -329,9 +277,6 @@ class ProbeCase(unittest.TestCase):
         self.assertEqual(step["ok"], "1" if ok else "0", step["raw"])
         if status is not None:
             self.assertEqual(step["status"], status, step["raw"])
-        for word in words:
-            self.assertIn(word, step["message"],
-                          "op '%s' does not name '%s' in its naming:\n%s" % (step["op"], word, step["raw"]))
         assembly = nav["assembly"]
         picking = nav["picking"]
         session = nav["session"]
@@ -849,8 +794,7 @@ class FailurePathTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step, nav = self.assert_view_navigation_invariant(
-            proc, 0, ok=False, status="refused", words=("move_camera", "no session"),
-            cameras_matched=False)
+            proc, 0, ok=False, status="refused", cameras_matched=False)
         self.assertEqual(step["command"], "move_camera", step["raw"])
         self.assertEqual(nav["active"], "0", nav["raw"])
 
@@ -862,8 +806,7 @@ class FailurePathTest(ProbeCase):
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 is injected", blob, blob)
         step, nav = self.assert_view_navigation_invariant(
-            proc, 0, ok=False, status="refused", words=("real widget pixels", "0x0"),
-            cameras_matched=False)
+            proc, 0, ok=False, status="refused", cameras_matched=False)
         self.assertEqual(step["command"], "open_model", step["raw"])
 
     def test_a_drag_without_a_press_is_refused_by_name(self):
@@ -899,7 +842,12 @@ class RealWindowTest(ProbeCase):
         info = probe_info(self.proc)
         self.assertIsNotNone(info, self.blob)
         self.assertEqual(info["platform"], "windows", info)
-        self.assertIn("[OK] gui viewport: requested=d3d11 backend=D3D11", self.blob, self.blob)
+        backend = gui_viewport_backend(self.proc)
+        self.assertIsNotNone(backend, "the real window printed no '[OK] gui viewport:' line that carries a"
+                                      " backend cell:\n%s" % self.blob)
+        self.assertEqual(backend["backend"], "D3D11",
+                         "this arm asks the d3d11 backend and the viewport came up on backend=%s (another"
+                         " backend drew these pixels): %s" % (backend["backend"], backend["raw"]))
 
     def test_the_real_mouse_events_really_reach_the_widget(self):
         self.assertIn("ledger=real", self.blob, self.blob)

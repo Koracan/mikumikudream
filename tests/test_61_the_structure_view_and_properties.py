@@ -7,7 +7,8 @@
 
 票 05 削过：原来这里钉的是2 条英文句子断言（例如「size + visibility checked on 8 of them」）；措辞不是产品面（PHILOSOPHY「判据只判事实」、test-disciplines §7/§8），删了的那一半，退出码与答案里的格子留下；产品若把这句话变成答案里的 code 格或标记，理由那一半可以重新立。
 第四刀（票 08）：删掉的六条 —— 三处"探针是绿的"（前提）、声明/拒绝/面板三份名单那一类的两个前置（未知名字真被那一行拒了、三份读数非空）、以及 smoke 控件契约（test_60 留着同一条）。重新立前置的条件：它变成产品自报的一格读数。
-票 07 削过：`accounting_line_problems` 与 `account_line_of_a_step` 那一条（读一次零行账、做一次恰好一行，对着产品自己的 `a_reading` 判，产品同一份判词已经当场拒绝）以及"这一行落在会话账还是前台记录"。留下的是一句契约数：一次调用恰好一行账。重新立的条件：产品自报这一行落在哪一侧。"""
+票 07 削过：`accounting_line_problems` 与 `account_line_of_a_step` 那一条（读一次零行账、做一次恰好一行，对着产品自己的 `a_reading` 判，产品同一份判词已经当场拒绝）以及"这一行落在会话账还是前台记录"。留下的是一句契约数：一次调用恰好一行账。重新立的条件：产品自报这一行落在哪一侧。
+票 13 削过：帮助页参数表与入口声明的两向对账（帮助由产品循环 `entry.params` 渲染，两侧同一份源）、`assert_op_invariant` 的 `words` needle —— 措辞不是产品面。重新立的条件：帮助变成机器消费的出口；结论把成因做成答案里的一格。"""
 # WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
 import json
 import math
@@ -26,18 +27,14 @@ for _extra in (HERE, TOOLS):
 
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
-import gui_entries_support as gui_entries  # noqa: E402
-from api_json_support import entry_page_text  # noqa: E402
 import window_batch  # noqa: E402
 
 import tmp_root
 
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
-FIXTURE_BONES = 4
 BONE_PIVOT = 1
 BONE_TIP = 3
-FIXTURE_END = 40
 
 TMP = tmp_root.tmp_dir("t61-structure-view-and-properties")
 VIEWPORT_SIZE = re.compile(r"mmdm_viewport \[[^\]]*\]: visible=1 size=(?P<width>\d+)x(?P<height>\d+)$")
@@ -136,9 +133,6 @@ GIZMO = re.compile(
     r"edit_wrote=(?P<edit_wrote>[01]) edit_bypassed=(?P<edit_bypassed>[01]) "
     r"edit_operator=(?P<edit_operator>\S+) edit_translation=(?P<edit_translation>[01]) "
     r"edit_rotation=(?P<edit_rotation>[01])$")
-ACTION_LINE = re.compile(
-    r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=(?P<objectName>\S+) "
-    r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
 STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
 
 
@@ -323,40 +317,6 @@ def display_value(text):
     return round(float(text), 6)
 
 
-def actions(proc):
-    out = {}
-    for line in proc.stdout.splitlines():
-        match = ACTION_LINE.match(line.strip())
-        if match:
-            out[match.group("name")] = match.groupdict()
-    return out
-
-
-PROBE_ENTRY = "python"
-#: 帮助页里那一行"这里开始一个长名字"的形状（只读产品打印的文本）
-A_PARAMETER_ROW = re.compile(r"^[ \t]+(?P<name>--[a-z][a-z0-9-]*)\b")
-
-
-def rendered_parameters(entry):
-    page = entry_page_text(run_raw("--help", entry), entry)
-    return [match.group("name")[2:] for match in
-            (A_PARAMETER_ROW.match(line) for line in page.split("\n")) if match is not None]
-
-
-def help_versus_declaration_problems(entry, declared=None, helped=None):
-    """帮助报的参数集合与入口声明 —— 两向对账，多一个少一个都要点名。"""
-    wanted = gui_entries.declared_params_of(entry) if declared is None else declared
-    shown = rendered_parameters(entry) if helped is None else helped
-    problems = []
-    for name in sorted(set(wanted) - set(shown)):
-        problems.append("the entry %r declares --%s and its help starts no line with it: the rendering did not"
-                        " keep up with the declaration" % (entry, name))
-    for name in sorted(set(shown) - set(wanted)):
-        problems.append("the help of %r prints --%s and the declaration gives that entry no such name: the help"
-                        " says something the binary does not have" % (entry, name))
-    return problems
-
-
 FIXTURE = [call("open_model", path=FIXTURE_MODEL), call("open_motion", path=FIXTURE_MOTION)]
 
 CLI_EXE = os.path.join(ROOT, "build", "mmdm.exe")
@@ -411,7 +371,7 @@ def three_way_problems(declared, refused, panel):
 class ProbeCase(unittest.TestCase):
     _before_digest = None
 
-    def assert_op_invariant(self, proc, index, *, ok, words=(), status=None,
+    def assert_op_invariant(self, proc, index, *, ok, status=None,
                             selection=None, pose_ok=None, digest=None, stack=None):
         blob = text_of(proc)
         step = steps(proc).get(index)
@@ -431,9 +391,6 @@ class ProbeCase(unittest.TestCase):
                          "the ok of op '%s' does not match the expectation: %s" % (step["op"], step["raw"]))
         if status is not None:
             self.assertEqual(step["status"], status, step["raw"])
-        for word in words:
-            self.assertIn(word, step["message"],
-                          "the conclusion of op '%s' does not name %r: %s" % (step["op"], word, step["raw"]))
         self.assertEqual(structure["selected_identity"], structure["session_identity"],
                          "the row the structure view holds ('%s') and the row the session has selected ('%s') are"
                          " not the same -- the click did not reach the session's own selection: %s"
@@ -502,7 +459,7 @@ class StructureViewTest(ProbeCase):
         proc = run_probe(*(FIXTURE + [call("structure_row", row="bone:9")]))
         self.assertNotEqual(proc.returncode, 0, "clicking a row that does not exist has to be a non-zero rc:\n%s" % text_of(proc))
         step, _, structure, _ = self.assert_op_invariant(
-            proc, 2, ok=False, status="refused", words=("bone:9", "does NOT exist"), selection=-1)
+            proc, 2, ok=False, status="refused", selection=-1)
         self.assertEqual(structure["identities_match"], "1", structure["raw"])
         self.assertEqual(step["state_fields"]["undo_depth"], "0", step["raw"])
 
