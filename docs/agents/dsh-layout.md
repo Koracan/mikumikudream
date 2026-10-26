@@ -33,7 +33,7 @@
 
 - 自造样机派生的真值可以入库（此后换机器不再需要 `.dsh/`）。
 - 第三方模型 / 动作派生的真值只能留在仓库外），永远不能变成依赖；出路是摘要化后删。
-- 我们自己手工产出的文件放 `assets/mmd-authored/`；不许放 `assets/fixtures/`（生成物目录，`tests/test_02_fixtures.py` 断言整树相等）。
+- 我们自己手工产出的文件放 `assets/mmd-authored/`；不许放 `assets/fixtures/`（已提交样机的目录，由登记册对着字节逐条对账，见 `tests/test_02_fixtures.py`）。
 
 ## 2. 例外
 
