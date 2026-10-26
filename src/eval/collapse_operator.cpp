@@ -4,6 +4,8 @@
 #include "eval/ik_pose.h"
 #include "eval/internal_ik.h"
 #include "eval/key_space.h"
+#include "eval/motion_edit.h"
+#include "eval/motion_sampler.h"
 #include "eval/motion_sampler.h"
 #include "eval/skeleton_evaluator.h"
 #include "eval/vmd_draft.h"
@@ -193,6 +195,50 @@ Quat write_back_rotation(const BonePose &source_pose, const Quat &local_new) {
         quat_normalize(quat_mul(quat_conjugate(ik_old), quat_mul(local_old, quat_conjugate(append_old))));
     const Quat base_old = quat_normalize(quat_mul(quat_conjugate(anim_old), c_old));
     return key_space_rotation(local_new, append_old, base_old);
+}
+
+//   一个控制器在哪（世界坐标）：值的唯一来源是 read_controller_value，落地的唯一解是 controller_in_world。
+//   骨型控制器的值就在那根骨里，MMD 的语义是「IK 目标 = 那根骨的世界位置」。
+bool controller_place_in_world(const ModelInstance &model, const std::vector<IkBoneTransform> &pose,
+                               const std::string &name, FrameIndex frame, Vec3 &out, std::string &error) {
+    const ControllerReading reading = read_controller_value(model, name, frame);
+    if (reading.place.kind == ControllerKind::Missing) {
+        error = "'" + name +
+                "' is neither a bone of this model nor a controller track of this motion (a VMD carries"
+                " no controller track, so only a controller that is also a bone can be read back from one)";
+        return false;
+    }
+    if (reading.place.kind == ControllerKind::Bone) {
+        const std::size_t index = static_cast<std::size_t>(reading.place.bone);
+        if (index >= pose.size()) {
+            error = "'" + name + "' is bone " + std::to_string(index) + " and this frame's pose has " +
+                    std::to_string(pose.size()) + " bone(s)";
+            return false;
+        }
+        out = pose[index].position;
+        return true;
+    }
+    ControllerTrack track;
+    track.name = name;
+    track.parent_bone = reading.parent_bone;
+    track.rest = reading.rest;
+    Mat4 parent_world = mat4_identity();
+    if (!reading.parent_bone.empty()) {
+        const BoneIndex parent = model.skeleton.find(reading.parent_bone);
+        if (parent < 0 || static_cast<std::size_t>(parent) >= pose.size()) {
+            error = "the controller '" + name + "' is captured in the parent bone '" + reading.parent_bone +
+                    "', which this model does not carry";
+            return false;
+        }
+        parent_world = mat4_from_trs(pose[static_cast<std::size_t>(parent)].position,
+                                     pose[static_cast<std::size_t>(parent)].rotation);
+    }
+    SampledController value;
+    value.has_keys = reading.has_key;
+    value.offset = reading.value;
+    value.rotation = reading.rotation;
+    out = controller_in_world(track, value, parent_world).position;
+    return true;
 }
 
 struct FoldBoundaryViolation {
@@ -676,16 +722,33 @@ Operator make_collapse_operator() {
                     if (base_constraint.goal_kind != IkGoalKind::kController)
                         continue;
                     IkConstraint constraint = base_constraint;
-                    const BoneIndex controller_bone = skeleton.find(constraint.goal_controller);
-                    if (controller_bone < 0 || static_cast<std::size_t>(controller_bone) >= source_pose.size()) {
-                        return fail_with("collapse: frame " + std::to_string(frame) + " cannot find the controller '" +
-                                         constraint.goal_controller + "' of the constraint '" + constraint.name +
-                                         "' in this model, so its goal has no position");
+                    Vec3 goal_position;
+                    std::string goal_problem;
+                    if (!controller_place_in_world(model, source_pose, constraint.goal_controller, frame, goal_position,
+                                                   goal_problem)) {
+                        return fail_with("collapse: frame " + std::to_string(frame) +
+                                         " cannot read the goal of the constraint '" + constraint.name +
+                                         "' (its controller is '" + constraint.goal_controller + "'): " + goal_problem +
+                                         "; nothing was written");
                     }
                     constraint.goal_bone = -1;
-                    constraint.goal_position = source_pose[static_cast<std::size_t>(controller_bone)].position;
+                    constraint.goal_position = goal_position;
+                    IkPole pole;
+                    if (!constraint.pole_controller.empty()) {
+                        Vec3 pole_position;
+                        std::string pole_problem;
+                        if (!controller_place_in_world(model, source_pose, constraint.pole_controller, frame,
+                                                       pole_position, pole_problem)) {
+                            return fail_with("collapse: frame " + std::to_string(frame) +
+                                             " cannot read the pole of the constraint '" + constraint.name +
+                                             "' (its pole controller is '" + constraint.pole_controller +
+                                             "'): " + pole_problem + "; nothing was written");
+                        }
+                        pole.has = true;
+                        pole.position = pole_position;
+                    }
                     IkSolveResult solved;
-                    if (!solve_internal_ik(skeleton, constraint, pose, IkPole{}, solved)) {
+                    if (!solve_internal_ik(skeleton, constraint, pose, pole, solved)) {
                         std::string detail;
                         for (const IkSolveWarning &warning : solved.warnings) {
                             detail += (detail.empty() ? "" : "; ") + warning.code + ": " + warning.message;
