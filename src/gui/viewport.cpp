@@ -786,6 +786,15 @@ std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &o
     return out;
 }
 
+void Viewport::start_the_gesture(bool rotate) {
+    if (gizmo_ == nullptr || !gizmo_->has_session())
+        return;
+    if (gizmo_->dragging())
+        gizmo_->cancel_drag(); // 再按一次是换成另一种拖拽，不是叠上去
+    modal_axis_ = 0;
+    start_modal_gizmo(rotate);
+}
+
 void Viewport::start_modal_gizmo(bool rotate) {
     if (gizmo_ == nullptr || !gizmo_->has_session())
         return;
@@ -849,14 +858,7 @@ void Viewport::keyPressEvent(QKeyEvent *event) {
         event->accept();
         return;
     }
-    if (key == Qt::Key_G || key == Qt::Key_R) {
-        if (gizmo_->dragging())
-            gizmo_->cancel_drag(); // 再按一次是换成另一种拖拽，不是叠上去
-        modal_axis_ = 0;
-        start_modal_gizmo(key == Qt::Key_R);
-        event->accept();
-        return;
-    }
+    //  g / r 不住在这里：那两行住在键位表里，起手势的处理者是 start_the_gesture（窗口那条按键入口调它）。
     if (modal_dragging_) {
         if (key == Qt::Key_Escape) {
             cancel_modal_gizmo();

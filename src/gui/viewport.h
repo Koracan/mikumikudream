@@ -119,6 +119,10 @@ class Viewport : public QRhiWidget {
 
     std::vector<GizmoOpResult> run_gizmo_ops(const std::vector<GizmoOp> &ops);
 
+    //  键位表里 g / r 那一行的处理者：窗口那条按键入口把"起哪一种手势"交到这里，控件自己问会话
+    //  "当前的手势目标是谁"（视口里选中的骨或控制器），起的是同一门手势。
+    void start_the_gesture(bool rotate);
+
     void deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pressed, bool ctrl = false);
 
   protected:
