@@ -299,7 +299,7 @@ class NewCollectAssetsTest(unittest.TestCase):
     def test_every_new_pmx_parses_to_eof_and_can_load_in_mmd_shape(self):
         for name in NEW_PMX:
             path = os.path.join(FIXTURES, name)
-            self.assertTrue(os.path.isfile(path), name + " does not exist (it needs mmdm generate_fixtures)")
+            self.assertTrue(os.path.isfile(path), name + " does not exist (it is a committed sample: fetch it back with git checkout -- assets/fixtures)")
             walker = PmxWalker(read_bytes(path), name).walk_to_bones()
             self.assertGreaterEqual(len(walker.morphs), 1, name + " must carry at least one morph (a hard requirement of MMD 9.32)")
             names = [frame["name"] for frame in walker.frames]

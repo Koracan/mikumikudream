@@ -144,8 +144,8 @@ def fixture_facts(fixtures=None):
             continue
         digest = common.sha256_file(path)
         # 提交字节的锚有两个来源，按清单自己的规矩取 ：登记了 pollution 的样机，**提交的那份字节**
-        #   是当时真正喂给 MMD 的冻结字节（pollution.frozen_sha256），sha256 是现在这个写手会产出的
-        #   那一份 —— 两者对那 9 份**刻意不同**（assets/fixtures/README.md 有账）。
+        #   是当时真正喂给 MMD 的冻结字节（pollution.frozen_sha256）；sha256 那一格记的是已退场的
+        #   写手为它那条配方产出的值 —— 两者对那 9 份**刻意不同**（assets/fixtures/manifest.json 有账）。
         committed = (entry.get("pollution") or {}).get("frozen_sha256") or entry.get("sha256")
         if committed != digest:
             lines.append("[FAIL] the bytes of %s are not the ones the manifest says (the anchor of the committed bytes %s, on disk %s)"

@@ -54,7 +54,7 @@ def python_from_env():
     return exe
 
 
-# 库内样机（都在 git 里；见 assets/fixtures/README.md）：同一份模型 + 两份不同的动作。
+# 库内样机（都在 git 里；见 assets/fixtures/manifest.json）：同一份模型 + 两份不同的动作。
 MODEL = ("assets", "fixtures", "content-rich.pmx")
 MOTION = ("assets", "fixtures", "content-rich.vmd")
 OTHER_MOTION = ("assets", "fixtures", "shrinkable-tail.vmd")
