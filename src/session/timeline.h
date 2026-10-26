@@ -4,6 +4,7 @@
 #include "physics/physics_profile.h"
 #include "core/scene.h"
 #include "eval/gesture_override.h"
+#include "eval/ik_apply.h"
 #include "eval/skeleton_evaluator.h"
 #include "session/edit_seam.h"
 #include "session/session_camera.h"
@@ -428,6 +429,9 @@ class TimelineSession {
     bool build_controllers_from_model(bool force, IkControllerBuildReport *report, std::string *problem);
 
     bool ensure_evaluation_at(FrameIndex frame, std::string *problem);
+    //   求值之后、蒙皮之前那一半的读数（控制器那几条约束解到哪、残差多少）。默认路径每一帧都跑它，
+    //   没有图时它报 ran=false。
+    const IkApplyReadings &ik_half() const { return ik_half_; }
     //   点名求这一帧的内容摘要（六个 sha256 与它们的合并）：唯一按请求算摘要的入口，调用方是
     //   content_digest 算子（scope=frame）。默认路径从不走到这里。
     TimelineFrameDigests named_frame_digest();
@@ -572,6 +576,9 @@ class TimelineSession {
     //   覆盖本身丢掉（不带那一帧的重算）：用户换了帧（stand_on）与换模型走这一处，它们紧接着就要算别的。
     void drop_the_gesture();
     void write_edit_record(FrameIndex frame);
+    //   求值之后、蒙皮之前：把这一帧交给 eval/ik_apply（只解 source=kController 的那几条）。求值每算一帧
+    //   都要经过它，于是拖动、播放、换帧看到的画面是同一个解。
+    void run_the_ik_half(FrameIndex frame);
     UndoOutcome redo_or_undo(bool undo_direction);
 
     FrameIndex true_max_key_frame() const;
@@ -628,6 +635,7 @@ class TimelineSession {
     //   only while that is still the current one.
     long long resident_edit_version_ = -1;
     GestureOverride gesture_;
+    IkApplyReadings ik_half_;
     long long gesture_version_ = 0;
     long long resident_gesture_version_ = 0;
     long long session_sequence_ = 0;

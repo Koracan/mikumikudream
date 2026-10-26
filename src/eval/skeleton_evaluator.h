@@ -82,6 +82,9 @@ class SkeletonEvaluator {
     void skin(const Scene &scene, std::size_t model_index);
 
     const std::vector<ModelEvaluation> &results() const { return results_; }
+    //   求值之后、蒙皮之前的那一半要写这一帧的姿态：控制器那几条约束的链上骨旋转由 src/eval/ik_apply
+    //   解出来写回这里，蒙皮与摘要读的就是它（这是这一层唯一的第二个写入口）。
+    std::vector<ModelEvaluation> &pose_for_the_ik_half() { return results_; }
     const std::vector<ModelEvaluation> &poses_before_write_back() const { return before_write_back_; }
     const std::vector<EvalWarning> &warnings() const { return warnings_; }
     void add_warning(const std::string &code, const std::string &message);

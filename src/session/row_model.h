@@ -11,7 +11,8 @@ namespace gui {
 
 extern const char *const kRowModelSchema;
 
-enum class RowKind { Model, Group, Bone, Morph, Camera, Ik };
+//  Controller = 一个非骨控制器自己那一行（骨型控制器不进这一档：它仍然只是一行骨）。
+enum class RowKind { Model, Group, Bone, Morph, Camera, Ik, Controller };
 
 const char *row_kind_name(RowKind kind);
 bool row_kind_named(const std::string &name, RowKind *out);
@@ -49,6 +50,8 @@ struct RowModel {
     std::size_t morph_rows = 0;
     std::size_t camera_rows = 0;
     std::size_t ik_rows = 0;
+    //  控制器那一组的行数（只有非骨控制器；骨型控制器是骨那一行）。
+    std::size_t controller_rows = 0;
     std::size_t ungrouped_bones = 0;
     std::size_t duplicate_bone_items = 0;
     std::size_t morph_items_under_display_frames = 0;

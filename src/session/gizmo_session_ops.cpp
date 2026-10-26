@@ -1,14 +1,17 @@
 #include "session/gizmo_session.h"
 #include "core/env.h"
 
+#include "eval/ik_apply.h"
 #include "eval/ik_pose.h"
 #include "eval/ik_takeover.h"
+#include "eval/motion_edit.h"
 #include "eval/motion_sampler.h"
 #include "eval/pose_components.h"
 #include "session/digest_sources.h"
 #include "session/viewport_scene.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"
+#include "report/digest.h"
 
 #include <algorithm>
 #include <cmath>
@@ -41,13 +44,16 @@ GizmoOpResult GizmoSession::press(float px, float py, SelectMode mode) {
     const Scene &scene = timeline().scene();
     const ModelEvaluation &eval = timeline().evaluator().results().front();
     const CameraParameters camera = camera_view().camera;
-    const PickResult pick = pick_bone(scene, eval, camera, request_.width, request_.height, px, py);
+    const PickResult pick = pick_bone(scene, eval, camera, request_.width, request_.height, px, py,
+                                      static_cast<FrameIndex>(request_.frame), timeline().gesture_override());
     result.candidates = pick.pickable_count;
     result.hits = pick.hit_count;
     result.pick_detail = pick.candidates;
     result.picked = pick.decision.hit;
     result.bone = pick.decision.bone;
     result.bone_name = pick.decision.name;
+    result.controller = pick.decision.controller;
+    result.picked_controller = !pick.decision.controller.empty();
     result.source = pick.decision.source;
     result.t = pick.decision.t;
     result.pixel_distance = pick.decision.pixel_distance;
@@ -57,26 +63,33 @@ GizmoOpResult GizmoSession::press(float px, float py, SelectMode mode) {
         return result;
     }
     selection_.model = 0;
-    if (pick.decision.hit) {
+    if (pick.decision.hit && !pick.decision.controller.empty()) {
+        selection_.apply_controller(pick.decision.controller, mode);
+    } else if (pick.decision.hit) {
         selection_.apply(pick.decision.bone, mode);
     } else if (mode != SelectMode::Add) {
         //   点空白取消选择；Ctrl 那一次按空什么都不改（凑到一半按丢了不该把整组丢掉）。
         selection_.bones.clear();
+        selection_.controller.clear();
     }
     result.ok = true;
     if (!drag_armed_)
         return result;
 
-    if (selection_.bones.empty()) {
+    if (selection_.empty()) {
         result.ok = false;
         result.error = "[FAIL] gizmo: pixel (" + float_text(px) + ", " + float_text(py) + ") has no pickable bone (" +
                        std::to_string(pick.pickable_count) + " candidates, " + std::to_string(pick.hit_count) +
-                       " hits): a drag must pick the skeleton bone first.";
+                       " hits): a drag must pick the skeleton bone (or a controller) first.";
         return result;
     }
 
-    if (!begin_drag(drag_spec_, ray, &result))
+    if (!selection_.bones.empty()) {
+        if (!begin_drag(drag_spec_, ray, &result))
+            return result;
+    } else if (!begin_controller_drag(drag_spec_, ray, &result)) {
         return result;
+    }
     result.ok = true;
     return result;
 }
@@ -175,6 +188,8 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     drag_request_.injected_seams = injected_seams;
 
     //   这一次手势开始之前的那一份画面：一次手势只读一次（它在按下这一刻，不在松手那一拍里）。
+    drags_a_controller_ = false;
+    drag_controller_ = DragController{};
     capture_upload_before(*result);
     dragging_ = true;
     drag_violated_ = false;
@@ -234,11 +249,25 @@ bool GizmoSession::hit_request(GizmoHandleMode mode, GizmoHitRequest *out, std::
     request.width = request_.width;
     request.height = request_.height;
     request.mode = mode;
-    if (selection_.bones.empty()) {
+    if (selection_.empty()) {
         *error =
             "[FAIL] gizmo hit: no bone is selected yet - the origin of the handle is the world position of that bone,"
             " pick/select a bone first and only then grab a handle (without a bone there is no which-one-was-clicked)";
         return false;
+    }
+    if (!selection_.controller.empty()) {
+        //   控制器上的手柄：支点是它这一帧的世界位置，局部空间是它捕获在其中的那根父骨。
+        Vec3 pivot;
+        if (!controller_position(selection_.controller, &pivot)) {
+            *error = "[FAIL] gizmo hit: the selected controller '" + selection_.controller +
+                     "' has no position on this frame";
+            return false;
+        }
+        request.pivot = pivot;
+        if (grab_spec_.space == GizmoSpace::Local)
+            request.basis = drag_controller_.parent_world;
+        *out = request;
+        return true;
     }
     const std::vector<ModelEvaluation> &edit_poses = edit_pose_pass(timeline());
     if (edit_poses.empty()) {
@@ -342,7 +371,7 @@ GizmoOpResult GizmoSession::press_grab(float px, float py) {
         return result;
     }
     result.ray = ray;
-    if (!selection_.bones.empty()) {
+    if (!selection_.empty()) {
         const GizmoHandleHit hit = hit_test(px, py, grab_mode_, &error);
         result.handle_hit = hit;
         if (!hit.ok || !hit.error.empty()) {
@@ -352,6 +381,13 @@ GizmoOpResult GizmoSession::press_grab(float px, float py) {
         if (hit.hit) {
             GizmoDragSpec spec = grab_spec_;
             spec.handle = hit.handle;
+            if (!selection_.controller.empty()) {
+                result.controller = selection_.controller;
+                if (!begin_controller_drag(spec, ray, &result))
+                    return result;
+                result.ok = true;
+                return result;
+            }
             const int selected = selection_.main();
             result.bone = selected;
             result.bone_name = timeline().scene().models[0].skeleton.bones[static_cast<std::size_t>(selected)].name;
@@ -372,7 +408,7 @@ GizmoOpResult GizmoSession::press_pointer(float px, float py, SelectMode mode) {
     land_on_the_displayed_frame();
     if (drag_armed_) // 调用者已经点名了这次拖拽（探针的 drag op、脚本那一路）：照它说的拖
         return press(px, py, mode);
-    if (!selection_.bones.empty()) {
+    if (!selection_.empty()) {
         std::string why;
         const GizmoHandleHit hit = hit_test(px, py, grab_mode_, &why);
         if (hit.ok && hit.hit) {
@@ -407,10 +443,17 @@ GizmoOpResult GizmoSession::begin_modal(GizmoHandleMode mode, const GizmoDragSpe
         return result;
     }
     result.ray = ray;
-    if (selection_.bones.empty()) {
+    if (selection_.empty()) {
         result.error =
             "[FAIL] gizmo: no bone is selected yet - a grab writes the pose of the bone that is selected (click one"
             " first; the handles are drawn over it)";
+        return result;
+    }
+    if (!selection_.controller.empty()) {
+        result.controller = selection_.controller;
+        if (!begin_controller_drag(spec, ray, &result))
+            return result;
+        result.ok = true;
         return result;
     }
     result.bone = selection_.main();
@@ -438,14 +481,19 @@ GizmoOpResult GizmoSession::cancel_drag() {
     drag_violated_ = false;
     transform_ = drag_start_;
     drag_bones_.clear();
+    drags_a_controller_ = false;
+    drag_controller_ = DragController{};
     gesture_group_.clear();
     candidate_seed_bone_ = -1;
     candidate_seed_pose_sha256_.clear();
     candidate_seed_bone_world_.clear();
+    result.controller = selection_.controller;
     //   取消丢掉候选姿态（拖拽还在也好、松手之后还握着也好）：画面回到编辑数据的那一份。
     timeline().clear_gesture_override();
     result.ok = true;
     note("[INFO] gizmo: the candidate pose was dropped - nothing was written, the pose is the one the keys put there");
+    //   这一拍再装配一次：判据读的就是这一份"丢掉之后"的画面（它该与拖之前那一份逐字节相同）。
+    fill_range_after_edit(result);
     return result;
 }
 
@@ -479,6 +527,10 @@ GizmoOpResult GizmoSession::move(float px, float py) {
     const GizmoDragOutcome outcome = gizmo_drag(drag_request_, ray);
     if (!outcome.ok) {
         result.error = outcome.error;
+        return result;
+    }
+    if (drags_a_controller_) {
+        the_controller_drag_moved(outcome, result);
         return result;
     }
     //   世界空间的那一个增量在这里换成键空间的数，每根骨各按自己的父骨换算、只做一次，且都在候选姿态之前：
@@ -541,13 +593,15 @@ bool GizmoSession::the_frame_change_took_the_gesture(int live) const {
 }
 
 bool GizmoSession::hold_the_candidate_pose(GizmoOpResult &result) {
+    const bool rotates = gizmo_handle_is_rotate(drag_spec_.handle);
+    if (drags_a_controller_)
+        return hold_the_controller_candidate();
     if (selection_.bones.empty()) {
         result.ok = false;
         result.error =
             "[FAIL] gizmo: this drag frame has no bone selected - a candidate pose belongs to the selected group";
         return false;
     }
-    const bool rotates = gizmo_handle_is_rotate(drag_spec_.handle);
     GestureOverride candidate;
     for (const GizmoBoneKey &one : gesture_group_) {
         GestureOverrideBone entry;
@@ -606,6 +660,9 @@ GizmoOpResult GizmoSession::release() {
     result.group = gesture_group_;
     result.bone = selected_bone();
     result.bone_name = selected_bone_name();
+    result.controller = selection_.controller;
+    if (!selection_.controller.empty())
+        result.bone_name = selection_.controller;
     result.frame = request_.frame;
     result.amount = move_amount_;
     result.snapped = move_snapped_;
@@ -626,6 +683,7 @@ GizmoOpResult GizmoSession::release() {
 GizmoOpResult GizmoSession::run_op(const GizmoOp &op, int index) {
     GizmoOpResult result = run_op_inner(op, index);
     fill_stack_fields(result);
+    fill_ik_fields(result);
     return result;
 }
 
@@ -668,6 +726,14 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
         result.bone_name = skeleton.bones[static_cast<std::size_t>(op.bone)].name;
         return result;
     }
+    if (op.kind == GizmoOp::Kind::Cancel) {
+        GizmoOpResult result = cancel_drag();
+        result.index = index;
+        result.kind = "cancel";
+        return result;
+    }
+    if (op.kind == GizmoOp::Kind::Controllers)
+        return run_controllers_op(op, index);
     if (op.kind == GizmoOp::Kind::Scrub)
         return run_scrub_op(op, index);
     if (op.kind == GizmoOp::Kind::SetKey || op.kind == GizmoOp::Kind::DeleteKey) {
@@ -945,6 +1011,8 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
         result.error = "[FAIL] gizmo: the session has no model instance";
         return result;
     }
+    if (selection_.bones.empty() && !selection_.controller.empty())
+        return key_the_controller(op, result);
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
 
     //   写的目标是选择：回车写出选中的那一组。一根骨的名字是单骨那条老入口，它已经在这组里时写的仍是
@@ -1205,6 +1273,13 @@ std::string GizmoSession::selected_bone_name() const {
 
 void GizmoSession::clear_selection() { selection_ = GizmoSelection{}; }
 
+void GizmoSession::select_controller(const std::string &name, SelectMode mode) {
+    if (name.empty())
+        return;
+    selection_.model = 0;
+    selection_.apply_controller(name, mode);
+}
+
 GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &request, int index) {
     GizmoOpResult result = prepare_result("panel_edit", index);
     result.frame = request.frame;
@@ -1372,28 +1447,6 @@ GizmoOpResult GizmoSession::run_grab_op(const GizmoOp &op, int index) {
     return combined;
 }
 
-GizmoUploadEvidence upload_evidence_of(const ViewportScene &scene) {
-    GizmoUploadEvidence evidence;
-    evidence.attempted = true;
-    evidence.ok = scene.ok;
-    evidence.error = scene.error;
-    evidence.frame = scene.frame;
-    evidence.instances = scene.instances.size();
-    evidence.digest = viewport_scene_digest(scene);
-    evidence.vertex_bytes = scene.vertex_bytes;
-    evidence.index_bytes = scene.index_bytes;
-    evidence.camera_matrix_sha256 = scene.camera_matrix_sha256;
-    if (!scene.instances.empty()) {
-        const ViewportInstanceData &first = scene.instances.front();
-        evidence.instance0_vertex_sha256 = viewport_instance_vertex_sha256(first);
-        evidence.instance0_index_sha256 = viewport_instance_index_sha256(first);
-        evidence.instance0_vertex_count = first.vertex_count;
-        evidence.instance0_index_count = first.indices.size();
-        evidence.instance0_transform = instance_transform_text(first.transform);
-    }
-    return evidence;
-}
-
 GizmoOpResult combine_drag_results(const GizmoOpResult &press, const GizmoOpResult &released, int index) {
     GizmoOpResult combined = released;
     combined.index = index;
@@ -1421,6 +1474,10 @@ GizmoOpResult combine_drag_results(const GizmoOpResult &press, const GizmoOpResu
         combined.bone_name = press.bone_name;
         combined.source = press.source;
         combined.t = press.t;
+    }
+    if (combined.controller.empty()) {
+        combined.controller = press.controller;
+        combined.picked_controller = press.picked_controller;
     }
     return combined;
 }

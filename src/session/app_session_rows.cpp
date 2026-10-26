@@ -50,6 +50,23 @@ AppOutcome AppSession::select_row(const std::string &row, SelectMode mode, const
                             "select_row: the row '" + asked +
                                 "' is a morph row, and this layer has no morph evaluation support: there is no"
                                 " selection to put on it and the selection is unchanged; nothing was done");
+    case RowKind::Controller: {
+        //   非骨控制器那一行：名字即身份，选中的是它自己（它不在骨架里，所以没有骨下标可给）。
+        if (!gizmo_.has_session()) {
+            return note_refusal("select_row", action,
+                                "select_row: the row '" + asked +
+                                    "' is a controller, and there is no viewport session to put the selection on;"
+                                    " nothing was done");
+        }
+        gizmo_.select_controller(found->name, mode);
+        AppOutcome outcome = begin("select_row", action);
+        outcome.ok = true;
+        outcome.status = "ok";
+        outcome.message = "select_row: the row '" + asked + "' is the controller '" + found->name +
+                          "' (a name, not a bone): it is the selection and the chain it drives is solved by the"
+                          " evaluator, so the picture shows where that controller puts the chain; nothing was written";
+        return finish(std::move(outcome));
+    }
     case RowKind::Camera:
         break;
     }

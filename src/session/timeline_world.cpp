@@ -286,6 +286,7 @@ PhysicsResetReadings TimelineSession::reset_physics() {
     {
         PhaseTimer timer(Phase::RealTimeWorldAdvance);
         evaluator_->evaluate(scene_, frame);
+        run_the_ik_half(frame);
         evaluations_++;
         resident_edit_version_ = edit_version_;
         resident_gesture_version_ = gesture_version_;
@@ -345,6 +346,7 @@ bool TimelineSession::continue_the_world_one_beat() {
                 resident_edit_version_ = edit_version_;
                 resident_gesture_version_ = gesture_version_;
             }
+            run_the_ik_half(frame);
             content_sequence_++;
             world_results_stale_ = false;
         }
@@ -392,6 +394,7 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
                     sample->world_rebuild_reason = world_rebuild_reason_text(rebuilt);
             }
             evaluator_->evaluate(scene_, frame);
+            run_the_ik_half(frame);
             evaluations_++;
             resident_edit_version_ = edit_version_;
             resident_gesture_version_ = gesture_version_;

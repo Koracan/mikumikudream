@@ -1,0 +1,59 @@
+#pragma once
+
+#include "core/scene.h"
+#include "eval/gesture_override.h"
+#include "eval/ik_constraint_graph.h"
+#include "eval/skeleton_evaluator.h"
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace mmdm {
+
+//  一条被看过一眼的约束：这一帧它有没有值、解出来是什么、残差是多少、写回了哪几根骨。
+struct IkApplyEntry {
+    std::string constraint;
+    std::string controller;
+    bool has_value = false;
+    bool switched_off = false;
+    bool applied = false;
+    std::string outcome;
+    float residual = 0.0f;
+    //  解完之后那条链的末端在哪、目标在哪（世界坐标）：姿态与残差读的都是这两个点。
+    Vec3 end;
+    Vec3 goal;
+    std::vector<std::string> bones;
+    std::string problem;
+};
+
+//  求值之后、蒙皮之前那一半的读数。只解 source=kController 的那几条：
+//  模型自带的链今天由求值器自己那套 PMX IK 解（同一帧不许解两遍）。
+struct IkApplyReadings {
+    bool ran = false;
+    std::size_t constraints = 0;
+    std::size_t controller_sourced = 0;
+    std::size_t without_a_value = 0;
+    std::size_t switched_off = 0;
+    std::size_t solved = 0;
+    std::size_t refused = 0;
+    //  这一帧解出来的最大残差（米）与它属于哪条约束：产品自报的那一格，与 internal_ik 的 residual 同义。
+    float max_residual = 0.0f;
+    std::string worst;
+    std::vector<IkApplyEntry> entries;
+};
+
+//  一行读数：几条约束里有几条来自控制器、几条这一帧有值、解出几条、最大残差多少。
+std::string ik_apply_text(const IkApplyReadings &readings);
+
+//  「这一帧的目标在哪」只有一处：控制器名 -> 世界位置。手势候选压过键（拖动期间画面跟的是手上那一份），
+//  非骨控制器按 parent_bone 的世界变换把它捕获的 rest 与键上的偏移搬到世界，骨型控制器就是那根骨的头。
+bool controller_world_position(const ModelInstance &model, const ModelEvaluation &evaluation, FrameIndex frame,
+                               const GestureOverride &candidate, const std::string &name, Vec3 *out);
+
+//  求值之后、蒙皮之前的那一半：解 source=kController 且这一帧目标有值的那几条约束，
+//  把解出来的链上骨旋转写进这一帧的姿态（写的是世界变换，蒙皮读的就是它）。
+IkApplyReadings apply_controller_ik(const IkConstraintGraph &graph, const ModelInstance &model, FrameIndex frame,
+                                    const GestureOverride &candidate, ModelEvaluation &evaluation);
+
+}

@@ -1,6 +1,8 @@
 #include "session/selection.h"
 #include "core/env.h"
 
+#include "eval/ik_apply.h"
+#include "eval/motion_edit.h"
 #include "io/json_writer.h"
 #include "session/bone_overlay.h"
 
@@ -40,7 +42,7 @@ std::string jvec3(const Vec3 &v) {
 std::string jvec2(const Vec2 &v) { return "[" + json::number(v.x) + "," + json::number(v.y) + "]"; }
 
 bool same_decision(const PickDecision &a, const PickDecision &b) {
-    return a.hit == b.hit && a.bone == b.bone && a.source == b.source && a.t == b.t;
+    return a.hit == b.hit && a.bone == b.bone && a.controller == b.controller && a.source == b.source && a.t == b.t;
 }
 
 //   一句话说清标记被谁占住：拾取的判据只有一条，屏幕上的那几个数就是它。
@@ -128,12 +130,15 @@ PickDecision best_of(const std::vector<PickCandidate> &candidates, PickRule rule
             best.hit && order == best_order && candidate.pixel_distance == best.pixel_distance && candidate.t < best.t;
         const bool same_all_lower_bone = best.hit && order == best_order &&
                                          candidate.pixel_distance == best.pixel_distance && candidate.t == best.t &&
-                                         candidate.bone < best.bone;
+                                         candidate.sequence < best.sequence;
         if (best.hit && !(closer_to_camera || same_depth_nearer_centre || same_pixel_lower_t || same_all_lower_bone))
             continue;
         best.hit = true;
         best.bone = candidate.bone;
         best.name = candidate.name;
+        best.controller = candidate.controller;
+        best.shape = candidate.shape;
+        best.sequence = candidate.sequence;
         best.source = rule_source(rule);
         best.t = candidate.t;
         best.pixel_distance = candidate.pixel_distance;
@@ -167,6 +172,25 @@ PickInjection pick_injection_from_environment(std::string *warn_line) {
     return injection;
 }
 
+bool controller_markers_dropped_by_injection(std::string *warn_line) {
+    const char *text = mmdm::environment("MMDM_OVERLAY_SKIP_CONTROLLERS");
+    const bool dropped = (text != nullptr && std::strcmp(text, "1") == 0);
+    if (warn_line != nullptr) {
+        warn_line->clear();
+        if (dropped) {
+            *warn_line =
+                "[WARN] overlay: $MMDM_OVERLAY_SKIP_CONTROLLERS=1 is injected: the controller markers are dropped"
+                " from the layer that gets DRAWN (picking still sees them), so 'what is painted is what is picked'"
+                " must go red. This is a TEST INJECTION, not a normal path.";
+        } else if (text != nullptr && *text != '\0') {
+            *warn_line = std::string("[WARN] overlay: $MMDM_OVERLAY_SKIP_CONTROLLERS='") + text +
+                         "' is not recognised (only '1' is); treated as NOT injected - a mistyped injection must"
+                         " never take effect silently.";
+        }
+    }
+    return dropped;
+}
+
 bool the_bone_can_be_handled(const ModelInstance &model, std::size_t bone) {
     if (bone >= model.skeleton.bones.size())
         return false;
@@ -197,8 +221,9 @@ Vec3 bone_head_of(const ModelEvaluation &evaluation, std::size_t bone) {
 
 } // namespace
 
-BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEvaluation &evaluation,
-                                       const std::vector<int> &selected, int main) {
+BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEvaluation &evaluation, FrameIndex frame,
+                                       const GestureOverride &candidate, const std::vector<int> &selected,
+                                       const std::string &selected_controller, int main) {
     BoneOverlayFacts facts;
     const std::vector<Bone> &skeleton = model.skeleton.bones;
     if (skeleton.empty())
@@ -212,6 +237,26 @@ BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEv
     facts.refusal = bone_overlay_refusal(drawn_count);
     if (!facts.refusal.empty())
         return facts;
+    //   非骨控制器：每一条控制器轨道一个标记。名字同时是一根骨的那几条不在这里（它只是那一行骨）。
+    std::string injection;
+    const bool drop_controllers = controller_markers_dropped_by_injection(&injection);
+    for (const ControllerTrack &track : model.motion.controller_tracks) {
+        if (drop_controllers)
+            break;
+        if (locate_controller(model.skeleton, model.motion, track.name).kind != ControllerKind::Controller)
+            continue;
+        Vec3 position;
+        if (!controller_world_position(model, evaluation, frame, candidate, track.name, &position))
+            continue;
+        BoneOverlayControllerFacts one;
+        one.name = track.name;
+        one.position = position;
+        if (!selected_controller.empty() && selected_controller == track.name)
+            facts.selected_controller = track.name;
+        facts.controllers.push_back(std::move(one));
+        facts.diamonds += 1;
+        facts.solids += 1;
+    }
     //  IK 链上的骨：被某条打开的 IK 约束写进连接表的那几根。宿主自己不在那张表里，于是两档可以同时为真。
     std::vector<char> ik_link(skeleton.size(), 0);
     for (const Bone &host : skeleton) {
@@ -280,7 +325,7 @@ BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEv
 }
 
 PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const CameraParameters &camera, int width,
-                     int height, float px, float py) {
+                     int height, float px, float py, FrameIndex frame, const GestureOverride &candidate) {
     PickResult result;
     result.px = px;
     result.py = py;
@@ -318,7 +363,9 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         PickCandidate &candidate = result.candidates[i];
         const Bone &bone = skeleton.bones[i];
         candidate.bone = static_cast<int>(i);
+        candidate.sequence = static_cast<int>(i);
         candidate.name = bone.name;
+        candidate.shape = marker_shape_of(bone.movable);
         candidate.pickable = the_bone_can_be_handled(model, i);
         //   标记在屏幕上恒定的那个半径：画那一份读的也是它，于是"画出来的"与"点得到的"是同一个数。
         candidate.marker_radius = kOuterRadiusLogicalPixels;
@@ -342,6 +389,39 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         result.hit_count += 1;
         candidate.depth = mat4_transform_point(matrices.view, candidate.joint).z;
         candidate.t = dot(candidate.joint - result.ray.origin, result.ray.direction);
+    }
+
+    //   非骨控制器各占一条候选：与叠加层画出来的那些是同一份（同一条轨道、同一个世界位置、同一个半径）。
+    for (const ControllerTrack &track : model.motion.controller_tracks) {
+        if (locate_controller(model.skeleton, model.motion, track.name).kind != ControllerKind::Controller)
+            continue;
+        Vec3 position;
+        if (!controller_world_position(model, eval, frame, candidate, track.name, &position))
+            continue;
+        PickCandidate one;
+        one.bone = -1;
+        one.sequence = static_cast<int>(result.candidates.size());
+        one.name = track.name;
+        one.controller = track.name;
+        one.shape = kControllerMarkerShape;
+        one.pickable = true;
+        one.marker_radius = kOuterRadiusLogicalPixels;
+        one.marker_reach = one.marker_radius;
+        one.joint = position;
+        result.candidates.push_back(one);
+        PickCandidate &at_back = result.candidates.back();
+        result.pickable_count += 1;
+        if (!project_world_to_pixel(matrices.view, matrices.projection, width, height, at_back.joint,
+                                    &at_back.marker_center, nullptr))
+            continue;
+        at_back.pixel_distance = std::sqrt((px - at_back.marker_center.x) * (px - at_back.marker_center.x) +
+                                           (py - at_back.marker_center.y) * (py - at_back.marker_center.y));
+        at_back.inside = at_back.pixel_distance <= at_back.marker_reach;
+        if (!at_back.inside)
+            continue;
+        result.hit_count += 1;
+        at_back.depth = mat4_transform_point(matrices.view, at_back.joint).z;
+        at_back.t = dot(at_back.joint - result.ray.origin, result.ray.direction);
     }
 
     const PickRule correct_rule = PickRule::Marker;
@@ -380,6 +460,8 @@ std::string pick_candidates_json(const std::vector<PickCandidate> &candidates) {
         first = false;
         out += "{\"bone\":" + json::integer(candidate.bone);
         out += ",\"name\":" + json::quote(candidate.name);
+        out += ",\"controller\":" + json::quote(candidate.controller);
+        out += ",\"shape\":" + json::quote(marker_shape_name(candidate.shape));
         out += ",\"head\":" + jvec3(candidate.joint);
         out += ",\"marker_radius\":" + json::number(candidate.marker_radius);
         out += ",\"marker\":" + jvec2(candidate.marker_center);
@@ -410,12 +492,20 @@ std::string pick_result_json(const PickResult &result) {
            ",\"fov_degrees\":" + json::number(result.camera.fov_degrees) +
            ",\"perspective\":" + std::string(result.camera.perspective ? "true" : "false") +
            ",\"eye\":" + jvec3(result.camera.eye) + "}";
-    out += ",\"counts\":{\"bones\":" + json::integer(static_cast<long long>(result.candidates.size())) +
+    long long controllers = 0;
+    for (const PickCandidate &candidate : result.candidates) {
+        if (!candidate.controller.empty())
+            controllers += 1;
+    }
+    out += ",\"counts\":{\"bones\":" + json::integer(static_cast<long long>(result.candidates.size()) - controllers) +
+           ",\"controllers\":" + json::integer(controllers) +
            ",\"pickable\":" + json::integer(static_cast<long long>(result.pickable_count)) +
            ",\"hits\":" + json::integer(static_cast<long long>(result.hit_count)) + "}";
     out += ",\"candidates\":" + pick_candidates_json(result.candidates);
     out += ",\"decision\":{\"hit\":" + std::string(result.decision.hit ? "true" : "false") +
            ",\"bone\":" + json::integer(result.decision.bone) + ",\"name\":" + json::quote(result.decision.name) +
+           ",\"controller\":" + json::quote(result.decision.controller) +
+           ",\"shape\":" + json::quote(marker_shape_name(result.decision.shape)) +
            ",\"source\":" + json::quote(result.decision.source);
     out += ",\"t\":";
     out += (result.decision.t >= 0.0f) ? json::number(result.decision.t) : std::string("null");

@@ -342,6 +342,32 @@ void push_square_ring(std::vector<float> &triangles, const ScreenPoint &centre, 
     }
 }
 
+//   控制器那一档：转了 45 度的方块（四角落在半径 on_circle 的那个圆上，与另外两档同一个外半径）。
+ScreenPoint diamond_corner(const ScreenPoint &centre, float radius, int corner) {
+    return on_circle(centre, radius, kPi * 0.25f + kPi * 0.5f * static_cast<float>(corner));
+}
+
+void push_diamond_ring(std::vector<float> &triangles, const ScreenPoint &centre, float outer, float inner,
+                       const float *colour) {
+    for (int at = 0; at < 4; at++) {
+        const ScreenPoint outer_from = diamond_corner(centre, outer, at);
+        const ScreenPoint outer_to = diamond_corner(centre, outer, (at + 1) % 4);
+        const ScreenPoint inner_to = diamond_corner(centre, inner, (at + 1) % 4);
+        const ScreenPoint inner_from = diamond_corner(centre, inner, at);
+        push_triangle(triangles, outer_from, outer_to, inner_to, colour);
+        push_triangle(triangles, outer_from, inner_to, inner_from, colour);
+    }
+}
+
+void push_diamond_solid(std::vector<float> &triangles, const ScreenPoint &centre, float half, const float *colour) {
+    const ScreenPoint a = diamond_corner(centre, half, 0);
+    const ScreenPoint b = diamond_corner(centre, half, 1);
+    const ScreenPoint c = diamond_corner(centre, half, 2);
+    const ScreenPoint d = diamond_corner(centre, half, 3);
+    push_triangle(triangles, a, b, c, colour);
+    push_triangle(triangles, a, c, d, colour);
+}
+
 void push_square_solid(std::vector<float> &triangles, const ScreenPoint &centre, float half, const float *colour) {
     const ScreenPoint a = square_corner(centre, half, 0);
     const ScreenPoint b = square_corner(centre, half, 1);
@@ -438,6 +464,19 @@ std::vector<float> bone_overlay_triangles(const BoneOverlayFacts &facts, const Q
         push_cone(triangles, head, tip, outer, line_half, line_colour_of(bone, is_selected[at] != 0));
     }
 
+    //   控制器自成那一档：形状由 session/bone_overlay.h 的 kControllerMarkerShape 说，与拾取读的是同一处。
+    for (const BoneOverlayControllerFacts &controller : facts.controllers) {
+        ScreenPoint head;
+        if (!project_to_screen(view_projection, pixels, controller.position, &head))
+            continue;
+        const bool selected = facts.selected_controller == controller.name;
+        const float *stroke = selected ? kSelectedColour : kPlainColour;
+        const float *solid = selected ? kSelectedColour : kPlainColour;
+        push_diamond_ring(triangles, head, outer, stroke_inner, stroke);
+        push_diamond_ring(triangles, head, stroke_inner, gap_inner, kPlainColour);
+        push_diamond_solid(triangles, head, solid_half, solid);
+    }
+
     for (std::size_t at = 0; at < facts.bones.size(); at++) {
         const BoneOverlayBoneFacts &bone = facts.bones[at];
         ScreenPoint head;
@@ -446,7 +485,8 @@ std::vector<float> bone_overlay_triangles(const BoneOverlayFacts &facts, const Q
         const bool selected = is_selected[at] != 0;
         const float *stroke = stroke_colour_of(bone, selected);
         const float *solid = selected ? kSelectedColour : kPlainColour;
-        if (marker_shape_of(bone.movable) == BoneMarkerShape::Square) {
+        const BoneMarkerShape shape = marker_shape_of(bone.movable);
+        if (shape == BoneMarkerShape::Square) {
             push_square_ring(triangles, head, outer, stroke_inner, stroke);
             if (bone.ik_bone)
                 push_square_ring(triangles, head, stroke_inner, gap_inner, kIkColour);

@@ -1,5 +1,6 @@
 #include "session/row_model.h"
 
+#include "eval/motion_edit.h"
 #include "io/json_writer.h"
 
 #include <algorithm>
@@ -19,6 +20,8 @@ const char *const kMorphEmptyReason =
     "this layer has no morph evaluation support: the row is here, its weight is neither evaluated nor written";
 
 const char *const kUngroupedTag = "ungrouped";
+//  控制器那一组的组标签（不是"第几个组"：它像形态的四个类别一样按名字寻址）。
+const char *const kControllerGroupTag = "controller";
 
 std::vector<FrameIndex> sorted_frames(std::vector<FrameIndex> frames) {
     std::sort(frames.begin(), frames.end());
@@ -133,7 +136,7 @@ bool whole_number(const std::string &text, int *out) {
 }
 
 bool known_group_tag(const std::string &tag) {
-    if (tag == kUngroupedTag)
+    if (tag == kUngroupedTag || tag == kControllerGroupTag)
         return true;
     for (const MorphCategory category : {MorphCategory::System, MorphCategory::Eyebrow, MorphCategory::Eye,
                                          MorphCategory::Mouth, MorphCategory::Other}) {
@@ -159,13 +162,15 @@ const char *row_kind_name(RowKind kind) {
         return "camera";
     case RowKind::Ik:
         return "ik";
+    case RowKind::Controller:
+        return "controller";
     }
     return "model";
 }
 
 bool row_kind_named(const std::string &name, RowKind *out) {
-    for (const RowKind kind :
-         {RowKind::Model, RowKind::Group, RowKind::Bone, RowKind::Morph, RowKind::Camera, RowKind::Ik}) {
+    for (const RowKind kind : {RowKind::Model, RowKind::Group, RowKind::Bone, RowKind::Morph, RowKind::Camera,
+                               RowKind::Ik, RowKind::Controller}) {
         if (name == row_kind_name(kind)) {
             *out = kind;
             return true;
@@ -346,6 +351,42 @@ RowModel build_row_model(const Scene &scene) {
         ++model.camera_rows;
     }
 
+    {
+        //   控制器的身份是它的名字（0029），值住在它自己那一份里；名字同时是一根骨的那几条不进这一组，
+        //   它们仍然只是骨那一行（值住在骨键里，不在控制器自己那份）。
+        std::map<std::string, std::vector<FrameIndex>> controller_keys;
+        for (const ControllerTrack &track : motion.controller_tracks) {
+            std::vector<FrameIndex> frames;
+            frames.reserve(track.keyframes.size());
+            for (const ControllerKeyframe &key : track.keyframes)
+                frames.push_back(key.frame);
+            controller_keys[track.name] = sorted_frames(std::move(frames));
+        }
+        std::vector<Row> children;
+        for (std::size_t slot = 0; slot < motion.controller_tracks.size(); ++slot) {
+            const ControllerTrack &track = motion.controller_tracks[slot];
+            if (locate_controller(skeleton, motion, track.name).kind != ControllerKind::Controller)
+                continue;
+            Row child;
+            child.identity = RowIdentity{RowKind::Controller, static_cast<int>(slot), std::string()};
+            child.name = track.name;
+            child.kind_text = "controller";
+            child.level = 2;
+            child.key_frames = frames_named(controller_keys, track.name);
+            children.push_back(std::move(child));
+            ++model.controller_rows;
+        }
+        if (!children.empty()) {
+            Row group;
+            group.identity = RowIdentity{RowKind::Group, 0, std::string(kControllerGroupTag)};
+            group.name = "controllers";
+            group.kind_text = "controllers";
+            group.level = 1;
+            group.parent = model_text;
+            append_group(model, std::move(group), std::move(children));
+        }
+    }
+
     for (std::size_t slot = 0; slot < skeleton.bones.size(); ++slot) {
         const Bone &bone = skeleton.bones[slot];
         if (!bone.ik.enabled)
@@ -459,7 +500,8 @@ std::string row_model_json(const RowModel &model) {
         json::integer(static_cast<long long>(model.bone_rows)) + "," + json::quote("morph_rows") + ":" +
         json::integer(static_cast<long long>(model.morph_rows)) + "," + json::quote("camera_rows") + ":" +
         json::integer(static_cast<long long>(model.camera_rows)) + "," + json::quote("ik_rows") + ":" +
-        json::integer(static_cast<long long>(model.ik_rows)) + "," + json::quote("ungrouped_bones") + ":" +
+        json::integer(static_cast<long long>(model.ik_rows)) + "," + json::quote("controller_rows") + ":" +
+        json::integer(static_cast<long long>(model.controller_rows)) + "," + json::quote("ungrouped_bones") + ":" +
         json::integer(static_cast<long long>(model.ungrouped_bones)) + "," + json::quote("duplicate_bone_items") + ":" +
         json::integer(static_cast<long long>(model.duplicate_bone_items)) + "," +
         json::quote("morph_items_under_display_frames") + ":" +

@@ -2,6 +2,7 @@
 
 #include "core/scene.h"
 #include "eval/camera.h"
+#include "eval/gesture_override.h"
 #include "eval/math.h"
 #include "eval/skeleton_evaluator.h"
 #include "session/bone_overlay.h"
@@ -28,12 +29,25 @@ bool the_bone_can_be_handled(const ModelInstance &model, std::size_t bone);
 
 //  叠加层的事实：画出来的骨就是上面那一组（同一处过滤），形状、颜色与尺寸由 session/bone_overlay.h 说。
 //  selected 与 main 是骨架里的号；不在这一层里的那几根不算标成选中，主选中也一样。
-BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEvaluation &evaluation,
-                                       const std::vector<int> &selected, int main);
+//  非骨控制器也在这份事实里（它自成一档形状）：位置是它这一帧的世界位置，手势候选压过键。
+BoneOverlayFacts bone_overlay_facts_of(const ModelInstance &model, const ModelEvaluation &evaluation, FrameIndex frame,
+                                       const GestureOverride &candidate, const std::vector<int> &selected,
+                                       const std::string &selected_controller, int main);
+
+//  反证缝：让"画出来的"那一侧丢掉控制器这一档（拾取那一侧不动），于是"画与点是同一件事"这条判据必须红。
+//  默认不在，注入时自己报一行。
+bool controller_markers_dropped_by_injection(std::string *warn_line);
 
 struct PickCandidate {
+    //  骨那一档：骨架里的号；控制器那一档是 -1，名字在 controller 那一格。
     int bone = -1;
     std::string name;
+    //  非骨控制器：名字非空时这条候选是它（拾取命中的就是它，不是某根骨）。
+    std::string controller;
+    //  画出来的那块形状：与叠加层读的是同一处定义（session/bone_overlay.h）。
+    BoneMarkerShape shape = BoneMarkerShape::Circle;
+    //  候选在这一张表里的序：深度与像素距离都一样时按它定胜负（骨的号与它同序）。
+    int sequence = 0;
     bool pickable = false;
     Vec3 joint;
     //  这一根骨的标记在屏幕上有多大（视口像素，与画那一份读的是同一个数）与它的中心：拾取判的就是这两个，
@@ -52,6 +66,11 @@ struct PickDecision {
     bool hit = false;
     int bone = -1;
     std::string name;
+    //  命中的是一个非骨控制器（名字即身份），bone 那一格是 -1。
+    std::string controller;
+    BoneMarkerShape shape = BoneMarkerShape::Circle;
+    //  候选的序（深度与像素距离都一样时按它定胜负）。
+    int sequence = -1;
     std::string source;
     float t = -1.0f;
     float pixel_distance = 0.0f;
@@ -88,7 +107,7 @@ struct PickResult {
 //  拾取只认"画出来的那个标记"：投影后的圆心加它的像素半径，于是点哪个标记就选哪根骨。它不读选中项：
 //  标记的尺寸与颜色都不随选中变，谁来点都一样。
 PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const CameraParameters &camera, int width,
-                     int height, float px, float py);
+                     int height, float px, float py, FrameIndex frame, const GestureOverride &candidate);
 
 std::string pick_result_json(const PickResult &result);
 

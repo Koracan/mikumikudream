@@ -177,6 +177,28 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     return run;
 }
 
+GizmoUploadEvidence upload_evidence_of(const ViewportScene &scene) {
+    GizmoUploadEvidence evidence;
+    evidence.attempted = true;
+    evidence.ok = scene.ok;
+    evidence.error = scene.error;
+    evidence.frame = scene.frame;
+    evidence.instances = scene.instances.size();
+    evidence.digest = viewport_scene_digest(scene);
+    evidence.vertex_bytes = scene.vertex_bytes;
+    evidence.index_bytes = scene.index_bytes;
+    evidence.camera_matrix_sha256 = scene.camera_matrix_sha256;
+    if (!scene.instances.empty()) {
+        const ViewportInstanceData &first = scene.instances.front();
+        evidence.instance0_vertex_sha256 = viewport_instance_vertex_sha256(first);
+        evidence.instance0_index_sha256 = viewport_instance_index_sha256(first);
+        evidence.instance0_vertex_count = first.vertex_count;
+        evidence.instance0_index_count = first.indices.size();
+        evidence.instance0_transform = instance_transform_text(first.transform);
+    }
+    return evidence;
+}
+
 std::string gizmo_run_json(const GizmoRun &run) {
     std::string out = "{";
     out += "\"schema\":\"" + std::string(kGizmoSchema) + "\"";
@@ -234,6 +256,42 @@ std::string gizmo_run_json(const GizmoRun &run) {
         out += ",\"picked\":" + std::string(result.picked ? "true" : "false");
         out += ",\"bone\":" + json::integer(result.bone);
         out += ",\"bone_name\":" + json::quote(result.bone_name);
+        out += ",\"controller\":" + json::quote(result.controller);
+        out += ",\"picked_controller\":" + std::string(result.picked_controller ? "true" : "false");
+        out += ",\"selected_controller\":" + json::quote(result.selected_controller);
+        out += ",\"controller_markers\":" + json::integer(static_cast<long long>(result.controller_markers));
+        out += ",\"controllers_built\":" + json::integer(static_cast<long long>(result.controllers_built));
+        out += ",\"controller_names\":[";
+        for (std::size_t at = 0; at < result.controller_names.size(); at++) {
+            if (at != 0)
+                out += ",";
+            out += json::quote(result.controller_names[at]);
+        }
+        out += "]";
+        out += ",\"ik\":{\"ran\":" + std::string(result.ik_ran ? "true" : "false") +
+               ",\"controller_sourced\":" + json::integer(static_cast<long long>(result.ik_controller_sourced)) +
+               ",\"solved\":" + json::integer(static_cast<long long>(result.ik_solved)) +
+               ",\"without_a_value\":" + json::integer(static_cast<long long>(result.ik_without_a_value)) +
+               ",\"switched_off\":" + json::integer(static_cast<long long>(result.ik_switched_off)) +
+               ",\"residual\":" + json::number(result.ik_residual) + ",\"worst\":" + json::quote(result.ik_worst) +
+               ",\"driven_frames\":" + json::integer(static_cast<long long>(result.ik_driven_frames)) +
+               ",\"pose_sha256\":" + json::quote(result.ik_pose_sha256) +
+               ",\"graph_constraints\":" + json::integer(static_cast<long long>(result.ik_graph_constraints)) +
+               ",\"text\":" + json::quote(result.ik_text) + ",\"chains\":[";
+        for (std::size_t at = 0; at < result.ik_chains.size(); at++) {
+            if (at != 0)
+                out += ",";
+            out += "{\"constraint\":" + json::quote(result.ik_chains[at].constraint) +
+                   ",\"controller\":" + json::quote(result.ik_chains[at].controller) +
+                   ",\"applied\":" + std::string(result.ik_chains[at].applied ? "true" : "false") +
+                   ",\"outcome\":" + json::quote(result.ik_chains[at].outcome) +
+                   ",\"residual\":" + json::number(result.ik_chains[at].residual) + ",\"end\":[" +
+                   json::number(result.ik_chains[at].end.x) + "," + json::number(result.ik_chains[at].end.y) + "," +
+                   json::number(result.ik_chains[at].end.z) + "]" + ",\"goal\":[" +
+                   json::number(result.ik_chains[at].goal.x) + "," + json::number(result.ik_chains[at].goal.y) + "," +
+                   json::number(result.ik_chains[at].goal.z) + "]" + "}";
+        }
+        out += "]}";
         out += ",\"source\":" + json::quote(result.source);
         out += ",\"t\":";
         out += (result.t >= 0.0f) ? json::number(result.t) : std::string("null");
@@ -368,7 +426,13 @@ std::string gizmo_run_summary(const GizmoRun &run) {
                             "gizmo op " + std::to_string(result.index) + " " + result.kind + ": " + result.error);
         } else if (result.kind == "pick" || (result.kind == "drag" && !result.transform_sha256.empty())) {
             std::string pick_text;
-            if (result.picked && !result.source.empty()) {
+            if (result.picked && !result.controller.empty()) {
+                pick_text = "controller '" + result.controller +
+                            "' (it is not a bone: the value lives in the"
+                            " controller's own track) t=" +
+                            float_text(result.t) + " (pixel distance " + float_text(result.pixel_distance) +
+                            " of marker reach " + float_text(result.marker_reach) + ")";
+            } else if (result.picked && !result.source.empty()) {
                 pick_text = "bone #" + std::to_string(result.bone) + " '" + result.bone_name + "' via " +
                             result.source + " t=" + float_text(result.t) + " (pixel distance " +
                             float_text(result.pixel_distance) + " of marker reach " + float_text(result.marker_reach) +
@@ -458,6 +522,12 @@ std::string gizmo_run_summary(const GizmoRun &run) {
                                               " visible=" + (result.pose_changed ? "true" : "false")) +
                    " upload " + result.upload_before.digest + " -> " + result.upload_after.digest +
                    " changed=" + (result.upload_changed ? "true" : "false");
+        } else if (result.kind == "controllers") {
+            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " controllers: built " +
+                                              std::to_string(result.controllers_built) + " controller(s) " +
+                                              (result.ok ? std::string() : ("- " + result.error)) +
+                                              " (the graph now holds " + std::to_string(result.ik_graph_constraints) +
+                                              " constraint(s))");
         } else {
             line = log_line(LogLevel::Info, "gizmo op " + std::to_string(result.index) + " " + result.kind + ": ok");
         }
